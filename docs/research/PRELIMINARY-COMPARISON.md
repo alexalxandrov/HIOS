@@ -74,3 +74,54 @@ No weighted score is assigned yet. Agents must gather evidence for:
 ## 7. Key caution
 
 A microkernel's size or formal proof is not a full-system security rating. HIOS's TCB includes boot chain, kernel configuration, memory/device managers, IOMMU setup, firmware interaction, services with authority, driver adapters, cryptography, update mechanisms, and hardware assumptions. Each candidate must be evaluated as a system-building foundation, not only by kernel LOC or headline proof claims.
+
+
+## 8. Additional current findings: Microkit and QNX
+
+### seL4 Microkit x86_64 IOMMU support
+
+Microkit 2.3.0 release notes explicitly announce x86_64 IOMMU support and explain a breaking change: x86_64 systems now build with IOMMU enabled by default, so systems performing DMA must specify their IOMMU setup. This is meaningful implementation progress for an HIOS prototype.
+
+However, this does not erase the formal-assurance caveat above. The seL4 verified-configurations page states that current verified configurations do not account for device address translation via IOMMU. HIOS must record separately:
+- whether the code path exists in the selected seL4/Microkit release;
+- whether the exact IOMMU setup works on Target 001;
+- whether the exact setup is covered by seL4 proofs (currently documented as not covered);
+- what HIOS services, boot code, firmware and drivers remain outside the proof.
+
+Sources:
+- https://docs.sel4.systems/releases/microkit/2.3.0
+- https://docs.sel4.systems/projects/sel4/verified-configurations.html
+
+### QNX Neutrino and BlackBerry-inspired design
+
+QNX Neutrino's official documentation describes each driver as a separate process with its own virtual address space. Drivers and filesystems can be implemented as resource managers using the same user-level process model and message-passing interfaces. This is directly relevant to HIOS's desired fault containment and service restart model.
+
+Current QNX product material also advertises an IOMMU/SMMU manager, secure boot using TPM/TrustZone, secure activity logging and high-availability restart management. These are product-level descriptions and must be verified against the exact QNX version and licensed components before treating them as available features.
+
+QNX Everywhere offers free access to QNX SDP 8.0 for individual non-commercial use, but this is not an open-source license and does not grant HIOS rights to redistribute QNX source or binaries as part of a new OS. QNX remains a design reference and optional learning platform, not an approved donor.
+
+Sources:
+- https://qnx.com/developers/docs/7.1/com.qnx.doc.neutrino.user_guide/topic/os_intro_Unique.html
+- https://www.qnx.com/developers/docs/6.5.0SP1.update/com.qnx.doc.neutrino_sys_arch/resource.html
+- https://blackberry.qnx.com/content/dam/bbcomv4/qnx/software-solutions/embedded-software/qnx-neutrino-rtos/pdf/QNX-Neutrino-Product-Brief-v7.pdf
+- https://qnx.software/en/developers/get-started/qnx-everywhere/licensing
+
+## 9. Driver-framework comparison: useful patterns, not portable code
+
+| Source | Useful concepts to study | Important limitation |
+|---|---|---|
+| Linux | Broadest Target 001 device support; DMA API; firmware loading; subsystem decomposition; DRM, mac80211/cfg80211, NVMe, xHCI | Drivers depend heavily on Linux internal APIs and often GPL licensing; porting requires a compatibility layer or substantial adaptation |
+| FreeBSD | Newbus device tree; resource allocation; bus_space and busdma; USB layers; CAM storage abstraction | Drivers remain kernel components in the conventional FreeBSD model; handbook material may be older than current implementation |
+| ReactOS | NT I/O manager; IRPs; PnP; bus/class/miniport/filter driver stacks; NT compatibility semantics | Not a capability microkernel; alpha quality; source licensing must be checked per file and dependency |
+| QNX | User-process drivers/resource managers; message-passing service boundary; service restart and pathname-space mapping | Proprietary product; do not copy implementation code without explicit redistribution rights |
+| L4Re | User-level device/resource management, ACPI/PCIe discovery, I/O memory and IRQ delegation, existing NVMe/AHCI/network services | Evaluate exact component maturity and licenses; do not assume the framework is a turnkey laptop desktop |
+| Redox | User-space drivers and schemes; Rust service components; integrated general-purpose OS development | Driver porting from monolithic kernels requires rework; assess maturity, unsafe code and capability enforcement per component |
+
+Primary references:
+- Linux DMA API: https://docs.kernel.org/next/core-api/dma-api.html
+- FreeBSD Architecture Handbook: https://docs.freebsd.org/en/books/arch-handbook/book/
+- ReactOS architecture: https://reactos.org/architecture/
+- QNX driver/resource-manager model: https://qnx.com/developers/docs/7.1/com.qnx.doc.neutrino.user_guide/topic/os_intro_Unique.html
+- L4Re introduction: https://www.l4re.org/detailed_introduction/index.html
+- Redox driver documentation: https://github.com/redox-os/book
+
