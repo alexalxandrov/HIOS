@@ -298,6 +298,83 @@ static int run_retype_experiment(const seL4_BootInfo *bootinfo, seL4_CPtr *endpo
     return 0;
 }
 
+
+static untyped_candidate_t select_ram_untyped_excluding(const seL4_BootInfo *bootinfo,
+                                                         seL4_Word minimum_bits,
+                                                         seL4_CPtr exclude_a,
+                                                         seL4_CPtr exclude_b)
+{
+    untyped_candidate_t selected = {0};
+    const seL4_Word count = bootinfo->untyped.end - bootinfo->untyped.start;
+
+    for (seL4_Word i = 0; i < count; ++i) {
+        const seL4_CPtr cap = bootinfo->untyped.start + i;
+        const seL4_UntypedDesc descriptor = bootinfo->untypedList[i];
+        if (descriptor.isDevice || descriptor.sizeBits < minimum_bits ||
+            cap == exclude_a || cap == exclude_b) {
+            continue;
+        }
+        if (!selected.found || descriptor.sizeBits < selected.descriptor.sizeBits) {
+            selected.cap = cap;
+            selected.descriptor_index = i;
+            selected.descriptor = descriptor;
+            selected.found = true;
+        }
+    }
+    return selected;
+}
+
+static int find_two_empty_parent_slots(const seL4_BootInfo *bootinfo,
+                                       seL4_CPtr endpoint_slot,
+                                       seL4_CPtr *first,
+                                       seL4_CPtr *second)
+{
+    if (endpoint_slot == (seL4_CPtr)-1) {
+        return -1;
+    }
+    seL4_Word found = 0;
+    for (seL4_CPtr slot = endpoint_slot + 1; slot < bootinfo->empty.end; ++slot) {
+        if (seL4_DebugCapIdentify(slot) != HIOS_CAP_TAG_NULL) {
+            continue;
+        }
+        if (found == 0) {
+            *first = slot;
+            found = 1;
+        } else {
+            *second = slot;
+            return 0;
+        }
+    }
+    return -1;
+}
+
+static void child_task_entry(void)
+{
+    const seL4_Uint32 slot0_tag = seL4_DebugCapIdentify(0);
+    const seL4_Uint32 slot1_tag = seL4_DebugCapIdentify(1);
+
+    if (slot0_tag != HIOS_CAP_TAG_NULL) {
+        child_result = 2;
+    } else if (slot1_tag != HIOS_CAP_TAG_ENDPOINT) {
+        child_result = 3;
+    } else {
+        child_result = 1;
+    }
+
+    printf("HIOS_CHILD_CSPACE child_slot0=%" PRIu32
+           " child_slot1=%" PRIu32 " result=%" PRIuPTR "\n",
+           (uint32_t)slot0_tag, (uint32_t)slot1_tag, (uintptr_t)child_result);
+    fflush(stdout);
+
+    if (slot1_tag == HIOS_CAP_TAG_ENDPOINT) {
+        seL4_Send(1, seL4_MessageInfo_new(HIOS_CHILD_MESSAGE_LABEL, 0, 0, 0));
+    }
+
+    for (;;) {
+        seL4_Yield();
+    }
+}
+
 int main(int argc, char *argv[])
 {
     (void)argc;
