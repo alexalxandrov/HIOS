@@ -147,6 +147,21 @@ Do not change BIOS, UEFI variables, IOMMU settings, or boot parameters during th
 
 **Pass:** a source-backed chipset support assessment and a device-by-device interrupt/DMA threat argument. If the chosen seL4 release cannot satisfy the required isolation boundary, record a blocking HIOS requirement and return to the owner with the evidence; do not silently weaken the security requirement.
 
+## Gate 5B — x86 information-flow and microarchitectural channels
+
+The release-17.0.0 CAVEATS explicitly state that no x86 configuration provides timing or other microarchitectural channel guarantees. It warns that a user-level thread may extract another thread's secrets via timing channels and that existing mitigations are unlikely to be sufficient for dynamic systems.
+
+HIOS is a dynamic desktop, so this cannot be dismissed as an embedded-only concern. Before multi-user or multi-trust-level co-residency:
+- specify adversaries and secret classes that can share a CPU package, core, SMT sibling, cache hierarchy and memory subsystem;
+- document whether SMT is enabled, whether untrusted tasks can migrate, and which services process cryptographic or authentication secrets;
+- evaluate time partitioning, CPU affinity, core/cache sharing, predictor state and constant-time implementation requirements;
+- distinguish mitigations that are measured, mitigations that are assumed, and properties that remain unproved;
+- define what HIOS will and will not claim for confidentiality between concurrently running protection domains.
+
+Do not claim that seL4 capability isolation alone prevents microarchitectural information leakage. If HIOS cannot accept this residual risk for a particular workload, isolate that workload or exclude it from concurrent untrusted co-residency until an adequate mitigation is demonstrated.
+
+**Pass:** an owner-reviewed x86 information-flow policy and explicit residual-risk statement. This gate does not create or imply a formal timing-channel proof.
+
 ## Gate 6 — UEFI/GOP boot chain and recovery
 
 The documented seL4 PC99 route is Multiboot-compatible; HIOS must separately design/review its UEFI loader chain, image trust, rollback, recovery and GOP framebuffer handoff. Preserve framebuffer metadata before ExitBootServices. This release's generic PC99 support is not proof of the HP laptop's UEFI/ACPI/APIC/IOMMU compatibility.
@@ -171,6 +186,7 @@ Initial qualification exit requires:
 - reproducible pinned seL4 17.0.0 test and proof source sets, plus upstream test results;
 - a reconciled answer for the X64 fast-path config/proof discrepancy;
 - a documented decision whether the absent MSI-remapping capability blocks the HIOS target-device security model;
+- an owner-reviewed policy for x86 timing and microarchitectural channels in a dynamic desktop;
 - proof-scope matrix for exact chosen config;
 - emulated read-only ACPI/PCI/DMAR discovery;
 - explicit SMP and IOMMU risk evidence/plans;
