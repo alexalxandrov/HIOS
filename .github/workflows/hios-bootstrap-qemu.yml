@@ -189,15 +189,13 @@ jobs:
           retention-days: 30
  "$BUILD/CMakeCache.txt"
           cp "$BUILD/CMakeCache.txt" "$OUT/CMakeCache.txt"
-          mapfile -t config_headers < <(
-            find "$BUILD" -type f \( -name 'gen_config.h' -o -name 'config.h' \) -print | sort
-          )
-          if [[ ${#config_headers[@]} -eq 0 ]]; then
+          find "$BUILD" -type f \( -name 'gen_config.h' -o -name 'config.h' \) -print | sort > "$OUT/headers.list"
+          if ! grep -q . "$OUT/headers.list"; then
             echo "No generated seL4 config header found"
             exit 1
           fi
           macro_found=0
-          for header in "${config_headers[@]}"; do
+          while IFS= read -r header; do
             if grep -Eq '^#define CONFIG_MAX_NUM_BOOTINFO_UNTYPED_CAPS[[:space:]]+230        run: |
           set -Eeuo pipefail
           BUILD="$RUNNER_TEMP/hios-workspace/build-hios"
@@ -252,10 +250,10 @@ jobs:
  "$header"; then
               macro_found=1
             fi
-            relative="${header#"$BUILD"/}"
+            relative="$(realpath --relative-to="$BUILD" "$header")"
             mkdir -p "$OUT/generated/$(dirname "$relative")"
             cp "$header" "$OUT/generated/$relative"
-          done
+          done < "$OUT/headers.list"
           if [[ "$macro_found" -ne 1 ]]; then
             echo "Generated headers do not define CONFIG_MAX_NUM_BOOTINFO_UNTYPED_CAPS=230"
             exit 1
@@ -316,9 +314,9 @@ jobs:
             ${{ runner.temp }}/hios-debugcon.log
           if-no-files-found: warn
           retention-days: 30
- "$BUILD" --include='gen_config.h' --include='config.h'
+ "$OUT/generated" --include='gen_config.h' --include='config.h'
             echo "SHA-256:"
-            find "$OUT" -type f -print0 | sort -z | xargs -0 sha256sum
+            find "$OUT" -type f ! -name 'report.txt' -print0 | sort -z | xargs -0 sha256sum
           } | tee "$OUT/report.txt"
           cat "$OUT/report.txt" >> "$GITHUB_STEP_SUMMARY"
 
