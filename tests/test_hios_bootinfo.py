@@ -13,6 +13,9 @@ from tools.hios_bootinfo import (
     BOOTINFO_ID_X86_TSC_FREQ,
     BOOTINFO_UNTYPED_LIST_OFFSET,
     DEFAULT_MAX_UNTYPED_CAPS,
+    SEL4_MULTIBOOT_MAX_MMAP_ENTRIES,
+    X86_MMAP_ENTRY_BYTES,
+    X86_MMAP_ARRAY_BYTES,
     BootInfoError,
     BootInfoProfile,
     parse_bootinfo,
@@ -51,6 +54,18 @@ def make_fixture(*, extra_chunks: bytes = b"", extra_len: int | None = None,
         struct.pack_into("<QBB6s", frame, offset, paddr, size_bits, is_device, b"\x00" * 6)
         offset += 16
     return frame, extra_chunks
+
+
+def make_mmap_chunk(entries: list[tuple[int, int, int, int]]) -> bytes:
+    records = b"".join(struct.pack("<IQQI", size, base, length, kind)
+                       for size, base, length, kind in entries)
+    payload = struct.pack("<I", len(records)) + records
+    payload += b"\x00" * (X86_MMAP_ARRAY_BYTES - len(records))
+    # seL4 embeds the fixed mmap struct in a naturally aligned x86_64 struct;
+    # allow its tail padding after the fixed 50-entry array.
+    payload += b"\x00" * 4
+    chunk_length = 16 + len(payload)
+    return struct.pack("<QQ", 2, chunk_length) + payload
 
 
 class BootInfoParserTests(unittest.TestCase):
@@ -186,6 +201,52 @@ class BootInfoParserTests(unittest.TestCase):
         chunk = struct.pack("<QQ", BOOTINFO_ID_X86_TSC_FREQ, 24) + b"1234"
         frame, extra = make_fixture(extra_chunks=chunk, extra_len=20)
         with self.assertRaisesRegex(BootInfoError, "exceeds extraLen"):
+            parse_bootinfo(frame, extra)
+
+    def test_x86_memory_map_chunk_decodes_byte_length_and_entries(self) -> None:
+        chunk = make_mmap_chunk([
+            (20, 0x100000, 0x3F00000, 1),
+            (20, 0x4000000, 0x100000, 2),
+        ])
+        frame, extra = make_fixture(extra_chunks=chunk)
+        info = parse_bootinfo(frame, extra)
+        self.assertEqual(len(info.memory_map_entries), 2)
+        self.assertTrue(info.memory_map_entries[0].is_ram)
+        self.assertFalse(info.memory_map_entries[1].is_ram)
+        self.assertEqual(info.memory_map_entries[1].memory_type, 2)
+
+    def test_x86_memory_map_length_is_bytes_and_bounded(self) -> None:
+        chunk = bytearray(make_mmap_chunk([(20, 0x100000, 0x100000, 1)]))
+        struct.pack_into("<I", chunk, 16, X86_MMAP_ARRAY_BYTES + X86_MMAP_ENTRY_BYTES)
+        frame, extra = make_fixture(extra_chunks=bytes(chunk))
+        with self.assertRaisesRegex(BootInfoError, "exceeds the pinned 50-entry"):
+            parse_bootinfo(frame, extra)
+
+    def test_x86_memory_map_length_must_be_whole_records(self) -> None:
+        chunk = bytearray(make_mmap_chunk([(20, 0x100000, 0x100000, 1)]))
+        struct.pack_into("<I", chunk, 16, X86_MMAP_ENTRY_BYTES - 1)
+        frame, extra = make_fixture(extra_chunks=bytes(chunk))
+        with self.assertRaisesRegex(BootInfoError, "whole number"):
+            parse_bootinfo(frame, extra)
+
+    def test_x86_memory_map_payload_must_contain_declared_bytes(self) -> None:
+        payload = struct.pack("<I", X86_MMAP_ENTRY_BYTES)
+        chunk_length = 16 + len(payload)
+        chunk = struct.pack("<QQ", 2, chunk_length) + payload
+        frame, extra = make_fixture(extra_chunks=chunk)
+        with self.assertRaisesRegex(BootInfoError, "exceeds the supplied chunk payload"):
+            parse_bootinfo(frame, extra)
+
+    def test_x86_memory_map_entry_size_is_checked(self) -> None:
+        chunk = make_mmap_chunk([(19, 0x100000, 0x100000, 1)])
+        frame, extra = make_fixture(extra_chunks=chunk)
+        with self.assertRaisesRegex(BootInfoError, "20-byte payload"):
+            parse_bootinfo(frame, extra)
+
+    def test_x86_memory_map_physical_range_overflow_is_rejected(self) -> None:
+        chunk = make_mmap_chunk([(20, (1 << 64) - 0x1000, 0x2000, 1)])
+        frame, extra = make_fixture(extra_chunks=chunk)
+        with self.assertRaisesRegex(BootInfoError, "wraps the 64-bit"):
             parse_bootinfo(frame, extra)
 
     def test_unknown_extra_chunk_is_preserved(self) -> None:
