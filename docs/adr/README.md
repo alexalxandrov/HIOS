@@ -1,0 +1,22 @@
+# HIOS Architecture Decision Records
+
+ADRs document architectural choices and their consequences. A document with status PROPOSED is a research record, not an approved decision.
+
+Only the project owner may mark a major ADR ACCEPTED. Agents must not treat a proposed ADR as implementation authorization.
+
+## Current records
+
+| ADR | Topic | Status |
+|---|---|---|
+| [0001](0001-kernel-foundation.md) | Kernel foundation | PROPOSED |
+| [0002](0002-native-abi-ipc.md) | Native ABI and IPC | PROPOSED |
+| [0003](0003-driver-model.md) | Native driver architecture and donor ports | PROPOSED |
+| [0004](0004-dma-iommu-policy.md) | DMA and IOMMU security | PROPOSED |
+| [0005](0005-graphics-and-input.md) | Graphics and input bring-up | PROPOSED |
+
+## Status meanings
+
+- PROPOSED: options and evidence are being evaluated.
+- ACCEPTED: owner-approved decision; implementation may follow the documented scope.
+- REJECTED: option explicitly not selected, with rationale.
+- SUPERSEDED: replaced by a later ADR.
