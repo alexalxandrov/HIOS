@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - feature/bootstrap-root-task-v0
+      - feature/untyped-retype-one-object
     paths:
       - "bootstrap/**"
       - "docs/components/sel4-tutorial-build-glue.md"
