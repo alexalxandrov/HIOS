@@ -81,3 +81,12 @@ The owner makes all final architecture decisions. Research completion does not a
 | F — independent critical review | [#6](https://github.com/alexalxandrov/HIOS/issues/6) |
 
 These are ready-to-delegate work orders. Creating an issue does not itself start an autonomous agent; an agent must be launched or assigned by the project owner using the chosen coding-agent workflow.
+## Current report status
+
+| Report | Status | Notes |
+|---|---|---|
+| [Target 001 driver survey](reports/REPORT-C-DRIVERS.md) | INITIAL / PARTIAL | Source-based synthesis added 2026-12-20. Not an independent-agent report, hardware validation, code-import approval, or completion of Issue #3. |
+
+The report currently recommends GOP for first display, FreeBSD NVMe and xHCI as the first driver donor candidates, and FreeBSD native iwx as a later AX200 candidate subject to firmware and file-level licensing review. The observed xHCI IOMMU group includes Intel shared SRAM; do not assume function-level separation.
+
+The research index and preliminary comparison do not select a kernel or change ADR status. Issue #3 remains open for a deeper, independently checked driver/dependency analysis.
