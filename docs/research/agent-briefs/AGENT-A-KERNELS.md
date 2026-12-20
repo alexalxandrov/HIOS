@@ -51,3 +51,24 @@ Do not mark an ADR accepted. Do not change kernel selection in project docs.
 ## Acceptance criteria
 
 The report must cite primary sources, distinguish verified facts from inference, and explain why a kernel suitable for embedded certification may or may not be a practical foundation for a rich desktop OS.
+
+## Mandatory release baseline update — 2026-12-20
+
+Evaluate the current official release pair, **seL4 17.0.0 + Microkit 2.4.0**, not only older 16.0.0/2.3.x material. Both 17.0.0 and Microkit 2.4.0 are breaking releases; document the exact tags/commits and migration implications.
+
+The report must explicitly assess these release-note items against HIOS:
+- x86_64 kernel-entry RFLAGS sanitisation fix (the old behaviour could crash the kernel; affected verified x86_64 configurations);
+- VT-d IOMMU cache invalidation/unmap fix (the affected `KernelIOMMU` path is documented as unverified);
+- Microkit 2.4.0 reply-capability and child fault-endpoint authority changes;
+- the x86_64 IOMMU support first introduced in Microkit 2.3.0, including its 4 KiB IOMMU-page limitation.
+
+Do not conflate implementation support with proof coverage. The current verified-configurations page states that no verified configuration accounts for IOMMU/SMMU device address translation or kernel startup at boot. The X64 verified configuration is C-level functional correctness without the fast path and lists PC99 as its platform. Record that Target 001 is not thereby a verified platform.
+
+Use the current x86 configuration page to verify the supported `KernelX86MicroArch` values. Whiskey Lake is not explicitly listed in the currently documented set; do not assume equivalence to Skylake without an evidence-backed compatibility argument and a test plan.
+
+Primary sources, checked 2026-12-20:
+- https://docs.sel4.systems/releases/sel4/17.0.0.html
+- https://docs.sel4.systems/releases/microkit/2.4.0.html
+- https://docs.sel4.systems/releases/microkit/2.3.0.html
+- https://docs.sel4.systems/projects/sel4/verified-configurations.html
+- https://docs.sel4.systems/projects/sel4/configurations.html
