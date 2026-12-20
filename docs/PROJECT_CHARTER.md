@@ -1,6 +1,6 @@
 # HIOS project charter
 
-Status: PROPOSED baseline; owner review required.
+Status: OWNER-APPROVED PROJECT BASELINE. Kernel foundation: standalone upstream seL4 (ADR-0001 ACCEPTED, 2026-12-20). Other ADRs remain individually subject to owner approval.
 
 ## Mission
 
@@ -45,7 +45,8 @@ Development-tool availability, spare test media and a tested physical recovery p
 
 ## Engineering principles
 
-1. Define interfaces before integrating donor code.
+1. Use standalone upstream seL4 as the accepted kernel foundation; HIOS owns the native service architecture and ABI around it (ADR-0001).
+2. Define interfaces before integrating donor code.
 2. Isolate imported components and constrain their authority.
 3. Prefer simple, reviewable implementations in the trusted path.
 4. Keep complex parsers and drivers out of the kernel where possible.
