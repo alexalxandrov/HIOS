@@ -75,8 +75,9 @@ Status: **KERNEL FOUNDATION ACCEPTED — QUALIFICATION IN PROGRESS**. Standalone
 
 - [ ] Cross-check `tools/hios_bootinfo.py`'s default `max_untyped_caps=230` against the generated X64 CMake configuration; add property/fuzz tests and only then integrate it into a host-testable initial-task prototype.
 - [x] Build and run bootstrap prototype 0 under disposable x86_64 PC99 QEMU; [run #25](https://github.com/alexalxandrov/HIOS/actions/runs/50677422023) passed and captured the BootInfo summary plus readiness marker. This validates only initial-task entry and bounded metadata checks.
-- [ ] Complete and validate the full HIOS bootstrap/root-task prototype and two isolated services before accepting ADR-0002; follow [the detailed bootstrap prototype plan](research/HIOS-BOOTSTRAP-PROTOTYPE-PLAN.md). Draft PR [#8](https://github.com/alexalxandrov/HIOS/pull/8) remains unmerged; capability delegation, CSpace/VSpace isolation, IPC, revocation, shared memory and restart tests remain outstanding.
-- [ ] Define HIOS-native capability and authority allocation policy.
+- [ ] Complete and validate the full HIOS bootstrap/root-task prototype and two isolated services before accepting ADR-0002; follow [the detailed bootstrap prototype plan](research/HIOS-BOOTSTRAP-PROTOTYPE-PLAN.md). PR [#8](https://github.com/alexalxandrov/HIOS/pull/8) was merged as prototype 0; capability delegation, CSpace/VSpace isolation, IPC, revocation, shared memory and restart tests remain outstanding.
+- [x] Add a host-only non-mutating untyped inventory and RAM-candidate ranking model; device untypeds are excluded and 53 host tests pass.
+- [ ] Define HIOS-native capability and authority allocation policy; this still requires pinned freeIndex/retype semantics and an object-specific QEMU test.
 - [ ] Define typed IPC, asynchronous notifications, cancellation, queue limits and service lifecycle.
 - [ ] Define the device/resource manager boundary and HIOS-native driver contracts.
 - [ ] Define block-device IPC, NVMe service and storage ownership.
