@@ -1,8 +1,9 @@
 # HIOS engineering status and agent handoff
 
-Last checked: **2026-12-20 20:18:09 UTC**  
+Last checked: **2026-12-20 UTC; refreshed after bootstrap workflow run #12 was queued**  
 Repository: [alexalxandrov/HIOS](https://github.com/alexalxandrov/HIOS)  
-Main HEAD at branch start: `0ff94bb8e4538e1403a9dca6aebd143928b0c4bc`
+Main HEAD at branch start: `0ff94bb8e4538e1403a9dca6aebd143928b0c4bc`  
+Bootstrap branch HEAD at this refresh: `16582f21e96f1feb9aa0fde806dd963408dfbb9f`
 
 This file is the short operational handoff for every new contributor or AI agent. It is a dated snapshot, not a live status page: re-check linked GitHub Actions runs before making workflow changes or claiming a result.
 
@@ -18,7 +19,7 @@ This file is the short operational handoff for every new contributor or AI agent
 - The pinned upstream seL4Test QEMU smoke test previously passed 124 tests, with 59 disabled. It is upstream kernel test evidence, not a HIOS system test.
 - A host-side seL4 BootInfo metadata decoder and synthetic tests now exist.
 - A first HIOS-owned initial root-task prototype now exists on branch [`feature/bootstrap-root-task-v0`](https://github.com/alexalxandrov/HIOS/tree/feature/bootstrap-root-task-v0): `bootstrap/src/main.c` obtains BootInfo through the pinned seL4 runtime, validates a bounded metadata subset and emits a readiness marker. It deliberately creates no kernel objects, child tasks or delegated capabilities.
-- The disposable build/QEMU workflow is [run #9](https://github.com/alexalxandrov/HIOS/actions/runs/50674876367), currently installing dependencies. Runs #1–#8 failed before the CMake build: #1–#6 exposed manifest-ref or YAML editing defects; #7–#8 had invalid YAML and produced no jobs. The workflow was rewritten cleanly and run #9 is the first valid retry after those fixes. No build or QEMU result is claimed yet.
+- The disposable build/QEMU workflow has not reached a HIOS CMake build yet. Runs #1–#8 failed during workflow setup/YAML correction. Run [#9](https://github.com/alexalxandrov/HIOS/actions/runs/50674876367) was cancelled during dependency installation when the upstream-CMake correction was committed; run [#10](https://github.com/alexalxandrov/HIOS/actions/runs/50675138590) was superseded/cancelled; run [#11](https://github.com/alexalxandrov/HIOS/actions/runs/50675149189) was in progress at the last API check and run [#12](https://github.com/alexalxandrov/HIOS/actions/runs/50675214611) was pending. The latest workflow stages `bootstrap/` into the path expected by the pinned tutorials settings. No native build or QEMU result is claimed.
 - No HIOS service, process manager, device driver, bootloader or desktop exists yet.
 
 ## 2. Active formal-proof CI runs
@@ -61,8 +62,8 @@ The shell wrapper was locally tested with a successful command and a synthetic f
 - Scope: runtime BootInfo pointer acquisition, basic bounds/topology checks, bounded untyped slot count and extra BootInfo mapped-capacity check, readiness marker, then yield loop.
 - No object retype, CNode mutation, capability delegation, service creation, device access, or DMA/IRQ authority.
 - Build uses seL4 tutorials manifest `c92a2da705bee6efd69e8a5a329bba44f58c312e`, tutorials repo `9fa3ebef81e84e77029373b80a32bb87f884a356`, and overrides the kernel to exact source-lock commit `62e345c240a15671484530b4e6e069ce266c28d7`.
-- Build glue is recorded in `docs/components/sel4-tutorial-build-glue.md`; no tutorial application code is copied or linked.
-- Workflow [run #1](https://github.com/alexalxandrov/HIOS/actions/runs/50674681213) is queued. No build or QEMU result is claimed yet.
+- Build glue is recorded in `docs/components/sel4-tutorial-build-glue.md`. `bootstrap/CMakeLists.txt` now follows the pinned upstream root-task setup pattern (`sel4_tutorials_regenerate_tutorial` and `sel4_tutorials_setup_roottask_tutorial_environment`); no tutorial application source is copied into HIOS or linked as a HIOS runtime service.
+- Latest workflow [run #12](https://github.com/alexalxandrov/HIOS/actions/runs/50675214611) is pending behind the earlier run at the last API check. Runs #9–#11 were cancelled or superseded during the CMake/workflow corrections. No native build or QEMU result is claimed yet.
 
 ## 3. seL4 17.0.0 source qualification
 
@@ -121,11 +122,11 @@ Next: verify the configured untyped descriptor capacity against generated build 
 
 ## 7. Next tasks for the next agent
 
-1. Check live status and logs for [run #22](https://github.com/alexalxandrov/HIOS/actions/runs/50661948723) and [run #23](https://github.com/alexalxandrov/HIOS/actions/runs/50670329015). Preserve the exact result and evidence artifacts. Do not cancel or restart either run without a concrete reason.
-2. Run #23 has reached the verbose regression step. Retrieve its live logs/telemetry when available to identify the exact inner regression test and resource use. At 20:18:09 UTC the job-log endpoint still returned `BlobNotFound`; record this limitation and do not guess.
-3. Review `tools/hios_bootinfo.py` against the exact generated X64 C configuration, especially `KernelMaxNumBootinfoUntypedCaps`; add property/fuzz tests and decide which extra-chunk payloads need bounded sub-parsers. Keep the parser host-only until the initial task exists.
-4. Define the initial task's minimum authority partition and service grants. Keep ADR-0002 PROPOSED; do not freeze the public ABI.
-5. Only after parser tests pass and a native non-Docker workspace is approved, build a disposable single-core QEMU rootserver/two-service prototype.
+1. Check [bootstrap run #12](https://github.com/alexalxandrov/HIOS/actions/runs/50675214611) and its job logs first. It must reach source sync, CMake configure, native compile, ELF artifact checks and the QEMU readiness marker. Fix concrete failures and rerun; do not merge PR #8 until all checks pass.
+2. Check live status/logs for CRefine [run #22](https://github.com/alexalxandrov/HIOS/actions/runs/50661948723) and [run #23](https://github.com/alexalxandrov/HIOS/actions/runs/50670329015). Preserve exact results and evidence; do not cancel either without a concrete reason.
+3. Review `tools/hios_bootinfo.py` against generated X64 C configuration, especially `KernelMaxNumBootinfoUntypedCaps`; add property/fuzz tests and bounded parsers for any required extra-chunk payloads.
+4. After root-task QEMU passes, implement a host-testable, non-mutating untyped descriptor inventory/allocator policy. Keep device untypeds reserved and do not retype or delegate capabilities until a separate QEMU test and authority review.
+5. Define the minimum authority partition and service grants. Keep ADR-0002 PROPOSED; do not freeze the public ABI.
 
 ## 8. Workflow editing caution
 
