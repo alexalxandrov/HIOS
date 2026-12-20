@@ -123,3 +123,12 @@ Issue #5 remains open for independent red-team review and deeper platform qualif
 | [Native component OS and IPC survey](reports/REPORT-B-COMPONENT-OS.md) | INITIAL / PARTIAL | Source-based synthesis added 2026-12-20. Not an independent-agent report or final ABI specification. |
 
 The main architectural constraint is separation of naming from authority: service names and paths are for discovery; access is granted by a capability checked against caller identity, rights and policy. The report proposes a native HIOS IPC contract with bounded typed messages, sync request/reply plus async notifications, explicit shared-memory capabilities and safe service restart semantics. ADR-0002 remains PROPOSED; no wire format or syscall ABI is selected.
+
+
+## Critical feasibility review
+
+| Track | Status | Notes |
+|---|---|---|
+| [Critical architecture and feasibility review](reports/REPORT-F-CRITICAL-REVIEW.md) | INITIAL / NOT INDEPENDENT | Same-session adversarial synthesis added 2026-12-20. Issue #6 remains open for a truly independent blind review. |
+
+The review identifies DMA/ACS, proof-scope mismatch, boot/recovery, driver coverage, desktop scope, driver trust, ABI leakage, file-ingestion limitations and single-socket side channels as top risks. It recommends a reduced native prototype and explicitly does not accept a kernel choice.
