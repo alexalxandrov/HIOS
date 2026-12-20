@@ -72,3 +72,39 @@ Primary sources, checked 2026-12-20:
 - https://docs.sel4.systems/releases/microkit/2.3.0.html
 - https://docs.sel4.systems/projects/sel4/verified-configurations.html
 - https://docs.sel4.systems/projects/sel4/configurations.html
+
+
+## Mandatory L4Re evaluation update — 2026-12-20
+
+Do not evaluate L4Re as a kernel-only alternative. Compare the **Fiasco kernel**, the **public L4Re operating-system framework**, and the **L4Re Secure Separation Kernel CC 1.0.2 evaluated product** as three distinct subjects.
+
+The report must address:
+- the exact scope of EUCC High / EAL4+ certification for SSK 1.0.2; do not transfer the certificate to the public upstream framework, HIOS, hardware, boot chain or drivers;
+- the Security Target's supported Intel Broadwell–Meteor Lake range, VT-x/EPT and Intel IOMMU requirements, and whether Target 001 satisfies the stated platform prerequisites;
+- the requirement to reassign exclusive PCI devices only by rebooting into another configuration;
+- the stated strong-separation / side-channel assumptions about separate CPU sockets and cache sharing, and the consequences for a single-socket laptop;
+- PCI ACS / root-port topology requirements and how they relate to Target 001's observed Linux IOMMU groups;
+- public L4Re UEFI image generation, ACPI/PCI/Io resource management, DMA-space/IOMMU mechanisms, service lifecycle, NVMe server and desktop-service maturity;
+- exact package SPDX files, MIT license transition from 2025-09-15, excluded third-party dependencies, and current commercial security-support requirements for the certified SSK;
+- L4Re NVMe server dependencies and whether its use of Virtio is only a component protocol or would force a VM-based HIOS architecture (it must not);
+- L4Re USB coverage (currently documented OHCI/HID, not an assumed xHCI implementation) and Ixl NIC coverage (do not assume AX200 support).
+
+Do not let the L4Re certificate automatically make L4Re the chosen kernel. The exact certified product has restrictions that may conflict with HIOS goals; test the public framework independently.
+
+## Mandatory seL4 / Microkit distinction
+
+Compare these separately:
+1. standalone seL4 kernel with an HIOS-owned boot/runtime/service system;
+2. Microkit 2.4.0 static MCS system-construction SDK.
+
+Microkit always uses MCS configuration and a static resource assignment model. Record the current MCS proof status separately from the standalone X64 proof. Do not claim the standalone X64 proof covers MCS, SMP, IOMMU, kernel startup, bootloader or HIOS services.
+
+Primary L4Re sources:
+- https://github.com/L4Re/fiasco
+- https://github.com/L4Re/l4re-core
+- https://github.com/kernkonzept/nvme-driver
+- https://github.com/l4re/usb
+- https://github.com/l4re/ixl
+- https://www.commoncriteriaportal.org/nfs/ccpfiles/files/epfiles/EUCC-3087-2026-04-0003.pdf
+- https://www.commoncriteriaportal.org/nfs/ccpfiles/files/epfiles/EUCC-3087-2026-04-0003_ST.pdf
+- https://www.kernkonzept.com/security/
