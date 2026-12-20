@@ -137,7 +137,7 @@ The generated profile is now cross-checked in [run #28](https://github.com/alexa
 
 1. Review [the pinned untyped retype source audit](research/SEL4-17.0.0-UNTYPED-RETYPE-AUDIT.md) and [the passing one-object experiment record](research/ONE-OBJECT-RETYPE-EXPERIMENT.md). Confirm that the QEMU log supports each claim and that no freeIndex/rights/physical-address guarantee is overstated.
 2. Keep `tools/hios_untyped_inventory.py` explicitly host-only. It ranks descriptors but cannot inspect live free-index state and is not an allocator.
-3. Design the next disposable test around a child CNode and TCB with a deliberately restricted capability set. First write the authority graph, slot layout, object sizes, failure paths and cleanup/revocation plan.
+3. Review the design-only [child TCB/CSpace isolation plan](research/CHILD-TCB-CSPACE-ISOLATION-PLAN.md). It proposes a distinct CSpace with one send-only Endpoint cap but a shared VSpace; it is not memory isolation and is not approved for implementation.
 4. Do not implement a persistent allocator, service manager, IPC ABI or device authority based only on the one-Endpoint test. The next child-task experiment requires separate owner review before implementation.
 5. Keep ADR-0002 PROPOSED. Continue monitoring CRefine [run #22](https://github.com/alexalxandrov/HIOS/actions/runs/50661948723) and [run #23](https://github.com/alexalxandrov/HIOS/actions/runs/50670329015); both were still in progress at this handoff and have no theorem result.
 ## 8. Workflow editing caution
