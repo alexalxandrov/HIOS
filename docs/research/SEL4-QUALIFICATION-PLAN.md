@@ -90,6 +90,21 @@ Ubuntu package versions and transitive Python dependencies are recorded by each 
 
 Run it from [GitHub Actions](https://github.com/alexalxandrov/HIOS/actions/workflows/sel4-17.0.0-smoke.yml) only when an actual test run is desired. A green result will mean the pinned upstream single-core simulation passed that run; it will not extend formal proof coverage.
 
+## X64 proof-scope source audit — 2026-12-20
+
+The exact release-matched l4v source was inspected and the findings are recorded in [SEL4-17.0.0-X64-PROOF-MAP.md](SEL4-17.0.0-X64-PROOF-MAP.md).
+
+- The pinned X64 `CRefine` session uses `proof/crefine/X64/Refine_C.thy`. That theory explicitly says `Fastpath_C left out`; its entry/refinement lemmas assume `fp = False`; and the fastpath correspondence/refinement theorems are commented out.
+- The pinned ARM `Refine_C.thy` imports `Fastpath_Equiv` and `Fastpath_C` and has an active `seL4_fastpath_refinement` theorem. This is a real architecture-specific difference.
+- X64 `run_tests` excludes `Access`; the pinned tree has no X64 access-control or infoflow theory directory. Do not assign ARM-style access-control, integrity or information-flow proof claims to X64.
+- The upstream `configs/X64_verified.cmake` sets `KernelVerificationBuild=ON`, `KernelMaxNumNodes=1` and `KernelFastpath=ON`. The kernel's x86 syscall entry calls fastpath functions when `CONFIG_FASTPATH` is defined. The verified-config documentation nevertheless describes X64 as C-level functional correctness with no fast path. This configuration/proof mismatch remains unresolved.
+- The successful HIOS smoke CI #2 did **not** use `configs/X64_verified.cmake`. seL4Test's `easy-settings.cmake` defaults `VERIFICATION=OFF`; its `settings.cmake` passes that setting to the pinned `ApplyCommonReleaseVerificationSettings` helper, which sets `KernelVerificationBuild=OFF`. The workflow does not explicitly override `KernelFastpath`, whose kernel default is ON. It sets single-core and `KernelIOMMU=OFF`. This is a test configuration, not proof validation.
+- Run #2 did not preserve its CMakeCache or generated kernel headers as an artifact, so the actual generated macro values are not available for forensic confirmation. The configuration above is established from the exact pinned test/build-system inputs and workflow arguments; the next run is intended to capture the actual outputs.
+
+A dedicated manual workflow, [X64 proof-scope configuration audit](../../.github/workflows/sel4-17.0.0-x64-proof-scope.yml), now builds the exact upstream `X64_verified.cmake` and a separate `KernelFastpath=OFF` comparison variant in disposable directories. [capture-sel4-x64-build-evidence.sh](../../tools/capture-sel4-x64-build-evidence.sh) collects each CMakeCache, generated config header, preprocessed kernel, kernel ELF, relevant Ninja command lines and hashes. The second variant is a deliberate configuration deviation, not the upstream verified configuration. The workflow does not run Isabelle/l4v and cannot itself establish proof coverage. It still requires a manual dispatch and artifact review.
+
+**Gate remains open:** inspect the actual artifacts; prove whether fastpath call sites are present/reachable in each build; reconcile all other config assumptions with the X64 CRefine session; and execute the pinned X64 `CRefine` proof session on a host with sufficient RAM. Never infer proof coverage from `KernelVerificationBuild=ON` or a filename containing `verified`.
+
 ## Gate 1 — upstream kernel and proof-scope ledger
 
 Use the release-specific upstream sources, not only web summaries:
