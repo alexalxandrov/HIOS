@@ -1,10 +1,10 @@
 # Child TCB and CSpace isolation experiment plan
 
-Status: **DESIGN ONLY — NOT APPROVED FOR IMPLEMENTATION**
+Status: **OWNER APPROVED FOR PROTOTYPE IMPLEMENTATION — QEMU VALIDATION IN PROGRESS**
 
 Baseline: seL4 17.0.0, classic non-MCS X64, single-core, Fastpath OFF, IOMMU OFF. Source lock: `62e345c240a15671484530b4e6e069ce266c28d7`.
 
-This plan is the next gate after prototype 1's one-Endpoint QEMU pass. It is not an authorization to allocate more objects or start another task. The owner must approve the detailed experiment before code is written.
+This plan is the next gate after prototype 1's one-Endpoint QEMU pass. It is not an authorization to allocate more objects or start another task. The project owner explicitly approved implementation in the conversation on 2026-12-20. Scope remains limited to this disposable QEMU experiment.
 
 ## Goal
 
@@ -31,7 +31,7 @@ Child CSpace:
 - slot 1 contains only the minted send-only Endpoint capability;
 - no root CNode, untyped, IRQControl, IOPortControl, IOSpace, device untyped, MMIO or DMA capability is delegated.
 
-The child root is installed with `seL4_TCB_Configure` using the child CNode cap. The pinned API requires the CNode, VSpace and IPC-buffer extra-cap arguments; its fault endpoint CPtr is interpreted in the child CSpace. Verify the exact null-fault-endpoint behaviour against the pinned `validFaultHandler` path before implementation.
+The child root is installed with `seL4_TCB_Configure` using the child CNode cap. For a radix-4 CNode, the root cap must carry a zero-valued 60-bit guard: `seL4_CNode_CapData_new(0, 60)`. Child CPtrs therefore resolve with depth 4. The pinned non-MCS `TCB_Configure` stores the supplied fault-endpoint CPtr directly in `tcbFaultHandler`; CPtr 0 resolves to the null slot in the child CSpace and intentionally provides no fault handler. The API also requires the child CNode, initial VSpace and initial IPC-buffer frame as extra caps.
 
 ## Proposed execution sequence
 
@@ -39,10 +39,10 @@ The child root is installed with `seL4_TCB_Configure` using the child CNode cap.
 2. Validate two distinct RAM untyped candidates and two empty parent CNode slots. Record their descriptor indices, physical bases, sizeBits and cap tags.
 3. Retype one 16-slot CNode and one TCB. Check exact expected error codes and cap tags after each call.
 4. Mint the existing Endpoint into child CNode slot 1 using `seL4_CanWrite`, badge 0. Verify the destination slot is an Endpoint cap and the parent Endpoint cap remains unchanged.
-5. Configure the child TCB with the new CSpace root and the initial VSpace root. For the first test, a dedicated static child stack in the shared VSpace may be used. If an IPC buffer is needed, use a separately reviewed mapping; do not silently share a live parent buffer.
+5. Configure the child TCB with the new CSpace root and initial VSpace root. Use a dedicated static child stack in the shared VSpace. The prototype deliberately reuses the initial IPC-buffer virtual address and frame cap; the parent blocks in receive while the child sends a zero-word message. This shared buffer is a test convenience, not a safe concurrent-service design. The child entry must not use libc/TLS because a separate TLS block is not configured.
 6. Set the child instruction pointer and stack pointer with `seL4_TCB_WriteRegisters`, then resume it.
-7. Child code verifies slot 0 is null and slot 1 is an Endpoint cap using debug-only cap identification, then sends a zero-word message through slot 1. Parent blocks on the original receive-cap and verifies the message/badge and child-written test result.
-8. Suspend the child. Delete the child Endpoint cap from the child CNode, then delete the child TCB and CNode caps from the parent CSpace. Verify the parent Endpoint remains valid and the child slots are null. Do not claim memory reclamation until the untyped descendant/reset semantics are separately tested.
+7. Child code verifies slot 0 is null and slot 1 is an Endpoint cap using debug-only cap identification, then sends a zero-word message through slot 1. The capability is minted with `seL4_CanWrite` only. Parent blocks on the original receive-cap and verifies the message label/badge and child-written test result. The debug cap tag confirms object type, not the rights bits; send-only authority is established by the exact Mint invocation and successful send.
+8. Suspend the child. Delete the child Endpoint cap from the child CNode, then delete the child TCB and CNode caps from the parent CSpace. Revoke each of the two distinct source untypeds to remove the retyped descendants and reset the objects. Verify the parent Endpoint remains valid and both parent destination slots are null.
 
 ## Why the first child test shares VSpace
 
@@ -74,4 +74,4 @@ Every expected error must be asserted by the program, not inferred from a debug 
 
 A passing result would establish one child TCB with a distinct CSpace and one send-only Endpoint cap under a shared VSpace. It would **not** establish memory isolation, a process model, service manager, stable IPC ABI, scheduler policy, robust fault handling, restart/revocation safety, device isolation, DMA/IOMMU safety, SMP, UEFI, or physical hardware readiness.
 
-The owner must review and explicitly approve this plan before implementation. ADR-0002 remains PROPOSED.
+Implementation is underway on `feature/child-cspace-one-endpoint`; it is not merged and has no passing QEMU result yet. ADR-0002 remains PROPOSED.
