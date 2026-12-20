@@ -60,4 +60,4 @@ Evidence artifact [17388177650](https://github.com/alexalxandrov/HIOS/actions/ru
 
 ## Next gate
 
-Review the exact run log and generated config, then design a separate disposable experiment for a child CNode/TCB with a deliberately restricted capability set. Do not turn this one-object test into a persistent allocator or service manager. ADR-0002 remains PROPOSED.
+The design-only [child TCB/CSpace isolation plan](CHILD-TCB-CSPACE-ISOLATION-PLAN.md) now records the proposed next experiment. It requires a separate owner approval before implementation, starts with a distinct CSpace but shared VSpace, and does not claim process memory isolation. Do not turn this one-object test into a persistent allocator or service manager. ADR-0002 remains PROPOSED.
