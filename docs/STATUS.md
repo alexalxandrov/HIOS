@@ -1,6 +1,6 @@
 # HIOS engineering status and agent handoff
 
-Last checked: **2026-12-20 20:59 UTC**  
+Last checked: **2026-12-20 21:00 UTC**  
 Repository: [alexalxandrov/HIOS](https://github.com/alexalxandrov/HIOS)  
 Main HEAD at branch start: `0ff94bb8e4538e1403a9dca6aebd143928b0c4bc`  
 Bootstrap code/workflow revision at this refresh: `c999894caf45c86c92cac958bf4a8b6dad4ce682`
@@ -65,7 +65,7 @@ The shell wrapper was locally tested with a successful command and a synthetic f
 - No object retype, CNode mutation, capability delegation, service creation, device access, or DMA/IRQ authority.
 - Build uses seL4 tutorials manifest `c92a2da705bee6efd69e8a5a329bba44f58c312e`, tutorials repo `9fa3ebef81e84e77029373b80a32bb87f884a356`, and overrides the kernel to exact source-lock commit `62e345c240a15671484530b4e6e069ce266c28d7`.
 - Build glue is recorded in `docs/components/sel4-tutorial-build-glue.md`. `bootstrap/CMakeLists.txt` now follows the pinned upstream root-task setup pattern (`sel4_tutorials_regenerate_tutorial` and `sel4_tutorials_setup_roottask_tutorial_environment`); no tutorial application source is copied into HIOS or linked as a HIOS runtime service.
-- QEMU run [#25](https://github.com/alexalxandrov/HIOS/actions/runs/50677422023) passed the initial-task smoke test. A later [run #28](https://github.com/alexalxandrov/HIOS/actions/runs/50678294694) also passed and archived the generated profile: CMake cache and generated header both set untyped capacity to 230; Fastpath and IOMMU are OFF; max nodes is 1. The live BootInfo count is 95. Config artifact [17386887338](https://github.com/alexalxandrov/HIOS/actions/runs/50678294694/artifacts/17386887338), SHA-256 `978e967ceac0d67a332e7e924a0ad1dcfe1de02bcad6e07eb3ac8d53bcba446b`. This validates only the initial task and bounded metadata checks, not a full bootstrap/two-service test or physical boot.
+- QEMU run [#25](https://github.com/alexalxandrov/HIOS/actions/runs/50677422023) passed the initial-task smoke test. A later [run #28](https://github.com/alexalxandrov/HIOS/actions/runs/50678294694) also passed and archived the generated profile: CMake cache and generated header both set untyped capacity to 230; Fastpath and IOMMU are OFF; max nodes is 1. The live BootInfo count is 95. Config artifact [17386887338](https://github.com/alexalxandrov/HIOS/actions/runs/50678294694/artifacts/17386887338), SHA-256 `978e967ceac0d67a332e7e924a0ad1dcfe1de02bcad6e07eb3ac8d53bcba446b`. Post-merge main QEMU [run #29](https://github.com/alexalxandrov/HIOS/actions/runs/50678974003) also passed native build, config evidence and readiness marker on merge commit `f35c954d43f505de7411df8552913f30db7ca5d3`; artifact [17387890547](https://github.com/alexalxandrov/HIOS/actions/runs/50678974003/artifacts/17387890547), SHA-256 `93956b9b137cdd269adbf7b63c48cbd634d7203d5953ba99dfc9e24033bf1011`. Post-merge host CI [run #30](https://github.com/alexalxandrov/HIOS/actions/runs/50678974004) passed all 53 tests. This validates only the initial task and bounded metadata checks, not a full bootstrap/two-service test or physical boot.
 
 ## 3. seL4 17.0.0 source qualification
 
@@ -100,7 +100,7 @@ The source audit itself was research-only and predates the root-task prototype. 
 Implemented:
 - `tools/hios_bootinfo.py` decodes the classic, non-MCS seL4 17.0.0 x86_64 base BootInfo frame, slot regions, untyped descriptors and extra-data chunk headers. It also parses the x86 MBMMAP payload's byte length and up to 50 fixed 24-byte entries, validates the 20-byte entry payload-size field and rejects 64-bit physical-range overflow.
 - The default profile uses the pinned x86_64 4 KiB page layout and the upstream `KernelMaxNumBootinfoUntypedCaps=230` default. A different kernel build must provide a separately reviewed profile.
-- `tests/test_hios_bootinfo.py` contains 53 deterministic synthetic positive/negative and property/mutation tests covering frame size, slot ranges, overlaps, untyped descriptor bounds/flags/alignment, malformed extra chunks and x86 memory-map payloads.
+- `tests/test_hios_bootinfo.py` contains 53 deterministic synthetic positive/negative and property/mutation tests covering frame size, slot ranges, overlaps, untyped descriptor bounds/flags/alignment, malformed extra chunks, x86 memory-map payloads and the host-only untyped inventory model.
 - Host Python workflow [run #4](https://github.com/alexalxandrov/HIOS/actions/runs/50672120855) passed after the memory-map parser was added. Host CI [run #31](https://github.com/alexalxandrov/HIOS/actions/runs/50678650004) passed compilation and all 53 tests, including deterministic property/mutation tests and non-mutating untyped inventory policy tests (0.735 seconds). Earlier host run #1 also passed.
 
 Limitations:
@@ -109,7 +109,7 @@ Limitations:
 - It does not authenticate the boot chain, verify actual CNode slot contents/object types/rights, or delegate capabilities.
 - It is not linked into a HIOS root task; no ABI or service authority policy was approved.
 
-The generated profile is now cross-checked in [run #28](https://github.com/alexalxandrov/HIOS/actions/runs/50678294694): `KernelMaxNumBootinfoUntypedCaps=230` and `CONFIG_MAX_NUM_BOOTINFO_UNTYPED_CAPS=230` match, while the live descriptor count is 95. The host-only inventory model in `tools/hios_untyped_inventory.py` is covered by CI [run #31](https://github.com/alexalxandrov/HIOS/actions/runs/50678650004); it is not an allocator and never calls a seL4 capability operation. Next, review pinned untyped freeIndex/retype semantics and design a one-object experiment only after the policy is approved.
+The generated profile is now cross-checked in [run #28](https://github.com/alexalxandrov/HIOS/actions/runs/50678294694): `KernelMaxNumBootinfoUntypedCaps=230` and `CONFIG_MAX_NUM_BOOTINFO_UNTYPED_CAPS=230` match, while the live descriptor count is 95. The host-only inventory model in `tools/hios_untyped_inventory.py` is covered by CI [run #31](https://github.com/alexalxandrov/HIOS/actions/runs/50678650004) and post-merge main run [#30](https://github.com/alexalxandrov/HIOS/actions/runs/50678974004); it is not an allocator and never calls a seL4 capability operation. Next, review pinned untyped freeIndex/retype semantics and design a one-object experiment only after the policy is approved.
 
 ## 6. Architecture and security guardrails
 
@@ -124,11 +124,11 @@ The generated profile is now cross-checked in [run #28](https://github.com/alexa
 
 ## 7. Next tasks for the next agent
 
-1. Review the pinned seL4 17.0.0 untyped.c implementation and document exact Untyped freeIndex, retype alignment, object-size and failure semantics before writing any allocator or retype code.
-2. Review the host-only inventory model in `tools/hios_untyped_inventory.py` and its policy note. It ranks candidates but cannot know object-specific free-index state; do not call it an allocator.
-3. Define a non-mutating object-specific selection policy and negative tests, including device exclusion and stale/duplicate inventory rejection.
-4. Only after owner review, design a disposable QEMU test that creates exactly one harmless kernel object and verifies its object type, rights, slot, physical range and failure behaviour. Do not start child services or delegate device authority.
-5. Keep ADR-0002 PROPOSED. Read the pinned BootInfo audit before changing root CSpace or capability handoff. Continue to monitor CRefine [run #22](https://github.com/alexalxandrov/HIOS/actions/runs/50661948723) and [run #23](https://github.com/alexalxandrov/HIOS/actions/runs/50670329015); do not cancel either without a concrete reason.
+1. Review [the pinned untyped retype source audit](research/SEL4-17.0.0-UNTYPED-RETYPE-AUDIT.md) and verify its freeIndex, alignment, object-size and failure-semantics conclusions against the exact source lock.
+2. Review the host-only inventory model in `tools/hios_untyped_inventory.py` and [its policy note](research/UNTYPED-INVENTORY-POLICY.md). It ranks candidates but cannot know object-specific free-index state; do not call it an allocator.
+3. Define a non-mutating object-specific selection policy and negative tests for the exact first object type, including destination CNode/slot selection and failure atomicity.
+4. Only after explicit owner approval, design a disposable QEMU test that creates exactly one harmless kernel object and verifies its object type, rights, slot, physical range, freeIndex transition and failure behaviour. Do not start child services or delegate device authority.
+5. Keep ADR-0002 PROPOSED. No root CSpace mutation, capability handoff or persistent allocator until the one-object test and authority graph are reviewed. Continue to monitor CRefine [run #22](https://github.com/alexalxandrov/HIOS/actions/runs/50661948723) and [run #23](https://github.com/alexalxandrov/HIOS/actions/runs/50670329015); do not cancel either without a concrete reason.
 
 ## 8. Workflow editing caution
 
