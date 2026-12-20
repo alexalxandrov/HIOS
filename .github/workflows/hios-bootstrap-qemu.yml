@@ -145,8 +145,8 @@ jobs:
           cat "$RUNNER_TEMP/qemu-diagnostics.log"
           set +e
           timeout --signal=TERM 30s "$BUILD/simulate" \
-            --serial "-serial file:$RUNNER_TEMP/hios-serial.log" \
-            --extra-qemu-args "-debugcon file:$RUNNER_TEMP/hios-debugcon.log" \
+            --serial="-serial file:$RUNNER_TEMP/hios-serial.log" \
+            --extra-qemu-args="-debugcon file:$RUNNER_TEMP/hios-debugcon.log" \
             > "$RUNNER_TEMP/hios-qemu.log" 2>&1
           qemu_rc=$?
           set -e
