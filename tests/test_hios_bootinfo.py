@@ -27,7 +27,11 @@ from tools.hios_bootinfo import (
     parse_x86_memory_map_chunk,
 )
 
-from tools.hios_untyped_inventory import build_untyped_inventory, rank_ram_candidates
+from tools.hios_untyped_inventory import (
+    UntypedRecord,
+    build_untyped_inventory,
+    rank_ram_candidates,
+)
 
 PAGE_BYTES = 4096
 
@@ -408,6 +412,44 @@ class BootInfoParserTests(unittest.TestCase):
         inconsistent = replace(info, untyped_descriptors=())
         with self.assertRaisesRegex(ValueError, "does not match"):
             build_untyped_inventory(inconsistent)
+
+
+
+    def test_untyped_inventory_rejects_misaligned_manual_descriptor(self) -> None:
+        frame, extra = make_fixture()
+        info = parse_bootinfo(frame, extra)
+        malformed = replace(
+            info,
+            untyped_descriptors=(UntypedDescriptor(0x10000001, 20, False),),
+        )
+        with self.assertRaisesRegex(ValueError, "misaligned"):
+            build_untyped_inventory(malformed)
+
+    def test_untyped_inventory_rejects_overlapping_manual_descriptors(self) -> None:
+        frame, extra = make_fixture()
+        info = parse_bootinfo(frame, extra)
+        malformed = replace(
+            info,
+            untyped_descriptors=(
+                UntypedDescriptor(0x10000000, 20, False),
+                UntypedDescriptor(0x10000000, 20, True),
+            ),
+        )
+        with self.assertRaisesRegex(ValueError, "overlap physically"):
+            build_untyped_inventory(malformed)
+
+    def test_candidate_ranking_rejects_duplicate_slots(self) -> None:
+        record = UntypedRecord(28, 0x10000000, 20, False)
+        with self.assertRaisesRegex(ValueError, "duplicate CNode slot"):
+            rank_ram_candidates((record, record), 20)
+
+    def test_candidate_ranking_rejects_overlapping_inventory_ranges(self) -> None:
+        records = (
+            UntypedRecord(28, 0x10000000, 20, False),
+            UntypedRecord(29, 0x10000000, 20, True),
+        )
+        with self.assertRaisesRegex(ValueError, "overlap physically"):
+            rank_ram_candidates(records, 20)
 
 
 
