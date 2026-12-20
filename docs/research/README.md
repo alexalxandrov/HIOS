@@ -25,7 +25,7 @@ If any instruction conflicts, follow AGENTS.md and report the conflict.
 
 | Track | Work order | Topic | Required output |
 |---|---|---|---|
-| A | [Kernel foundations](agent-briefs/AGENT-A-KERNELS.md) | seL4, L4Re/Fiasco, NOVA, other candidates | Kernel comparison and recommendation |
+| A | [Kernel foundations](agent-briefs/AGENT-A-KERNELS.md) | Independently challenge selected seL4 foundation; proof/configuration/SMP/IOMMU risks; alternatives only as fallback evidence | Assurance review and disconfirming evidence |
 | B | [Native component architectures](agent-briefs/AGENT-B-COMPONENT-OS.md) | HelenOS, Redox, QNX principles, native services | Service architecture comparison |
 | C | [Target hardware drivers](agent-briefs/AGENT-C-DRIVERS.md) | Exact HP PCI/USB/I2C/GPU/NVMe/Wi-Fi devices | Driver source and porting matrix |
 | D | [ReactOS and Windows ecosystem](agent-briefs/AGENT-D-REACTOS.md) | WDM, KMDF, NT, Win32, licensing | Selective reuse and compatibility report |
