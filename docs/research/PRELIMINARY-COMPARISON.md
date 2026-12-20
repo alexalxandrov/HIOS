@@ -1,6 +1,6 @@
 # Preliminary comparison — kernel and component OS candidates
 
-Status: RESEARCHING. This document records initial source-based observations, not a ranking or a decision. Checked 2026-12-20.
+Status: HISTORICAL RESEARCH INPUT. ADR-0001 accepted standalone seL4 as HIOS kernel foundation on 2026-12-20. This comparison remains useful for alternative context and fallback rationale; it is not a live equal-candidate ranking.
 
 ## 1. seL4
 
