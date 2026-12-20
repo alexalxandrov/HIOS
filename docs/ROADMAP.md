@@ -1,6 +1,6 @@
 # HIOS roadmap
 
-Status: **KERNEL FOUNDATION ACCEPTED — QUALIFICATION IN PROGRESS**. Standalone seL4 is the selected kernel (ADR-0001). No kernel build, HIOS implementation, donor import or physical boot has been completed.
+Status: **KERNEL FOUNDATION ACCEPTED — QUALIFICATION IN PROGRESS**. Standalone seL4 is the selected kernel (ADR-0001). A disposable GitHub-hosted runner has synced, built and tested the pinned upstream seL4Test 17.0.0 baseline in QEMU; this is not a HIOS kernel or HIOS system implementation. No HIOS services, donor imports or physical boot have been completed.
 
 ## Phase 0 — repository, target and development-environment inventory
 
