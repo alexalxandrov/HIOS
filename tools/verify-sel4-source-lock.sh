@@ -37,8 +37,9 @@ check_repo() {
   local label="$1"
   local relative="$2"
   local expected="$3"
-  local path="$WORKSPACE/$relative"
+  local path
   local actual
+  path="$WORKSPACE/$relative"
 
   if [[ ! -d "$path" ]]; then
     fail "$label: missing directory $relative"
