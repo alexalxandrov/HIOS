@@ -52,6 +52,11 @@ The raw reports remain local and are ignored by Git. Do not publish them without
 
 See [inventory/README.md](inventory/README.md) for collector details and privacy guidance.
 
+
+## Research program
+
+The six parallel research tracks and agent instructions are indexed in [docs/research/README.md](docs/research/README.md). Each track has a ready-to-delegate GitHub issue. Research tasks do not authorize code imports or architecture decisions.
+
 ## Repository status labels
 
 Use these labels in documentation and issues:
