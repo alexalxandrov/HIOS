@@ -215,10 +215,20 @@ jobs:
             'HIOS_RETYPE_NEGATIVE case=occupied_destination' \
             'HIOS_RETYPE_CREATE type=endpoint' \
             'HIOS_CAP_TAG label=created_endpoint slot=' \
+            'HIOS_CHILD_NEGATIVE case=cnode_radix_zero' \
+            'HIOS_CHILD_NEGATIVE case=cnode_insufficient_memory' \
+            'HIOS_CHILD_NEGATIVE case=occupied_parent_destination' \
+            'HIOS_CHILD_NEGATIVE case=device_cnode' \
+            'HIOS_CHILD_NEGATIVE case=device_tcb' \
             'HIOS_CHILD_CREATE type=cnode' \
             'HIOS_CHILD_CREATE type=tcb' \
+            'HIOS_CHILD_NEGATIVE case=configure_wrong_cspace' \
+            'HIOS_CHILD_NEGATIVE case=configure_wrong_vspace' \
+            'HIOS_CHILD_NEGATIVE case=configure_misaligned_ipc_buffer' \
             'HIOS_CHILD_MINT endpoint_source=' \
             'HIOS_CHILD_IPC label=0x48494f53' \
+            'child_slot0=0 child_slot1=4' \
+            'HIOS_CHILD_CSPACE child_nonempty_slots=1' \
             'HIOS_CHILD_CLEANUP revoke_tcb=0 revoke_cnode=0' \
             'HIOS_CHILD_READY cspace_slots=16 delegated_caps=1 endpoint_rights=CanWrite'; do
             if ! grep -Fq "$marker" "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log" 2>/dev/null; then
@@ -226,8 +236,13 @@ jobs:
               exit 1
             fi
           done
-          if grep -Fq 'HIOS_BOOTSTRAP_ERROR' "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log" 2>/dev/null; then
+          if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD)_ERROR' "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log" 2>/dev/null; then
             echo "Bootstrap reported a fatal experiment error"
+            exit 1
+          fi
+          if ! grep -Fq 'HIOS_BOOTSTRAP_READY prototype=2 authority=child-cspace-send-only services=0' \
+            "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log" 2>/dev/null; then
+            echo "Missing prototype 2 final readiness marker"
             exit 1
           fi
           echo "QEMU completed the one-object retype experiment before the bounded test timeout (exit=$qemu_rc)." >> "$GITHUB_STEP_SUMMARY"
