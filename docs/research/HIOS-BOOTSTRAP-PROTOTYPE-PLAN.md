@@ -149,6 +149,19 @@ Every negative test must check both the returned error and the absence of an uni
 
 Do not collapse these gates into one large initial implementation. A failing isolation or revocation test blocks further service-framework work.
 
+## 9A. Prototype 0 evidence (2026-12-20)
+
+The first HIOS-owned root-task prototype is implemented on [Draft PR #8](https://github.com/alexalxandrov/HIOS/pull/8), branch `feature/bootstrap-root-task-v0`.
+
+- Source: `bootstrap/src/main.c` and `bootstrap/CMakeLists.txt`.
+- Pinned build: seL4 17.0.0 kernel commit `62e345c240a15671484530b4e6e069ce266c28d7`; tutorials manifest content lock `default.xml` blob `cd48ebb9026cb44e528be5f20f8e22c4d3f51f86`; tutorials project commit `9fa3ebef81e84e77029373b80a32bb87f884a356`.
+- Configuration: x86_64 PC99, one node, `KernelFastpath=OFF`, `KernelIOMMU=OFF`, `KernelMaxNumUntypedCaps=230`.
+- CI evidence: [run #25](https://github.com/alexalxandrov/HIOS/actions/runs/50677422023) completed successfully. Native compilation, root-task/kernel ELF checks, simulator launch and the required serial readiness marker all passed.
+- Observed serial output: `HIOS_BOOTINFO node=0/1 cnode_bits=16 untyped_slots=95 extra_bytes=1292`, followed by `HIOS_BOOTSTRAP_READY prototype=0 authority=unchanged services=0`.
+- QEMU ran until the workflow's 30-second bound and was terminated (timeout exit 124). This is expected for the current infinite yield loop; the test passes because the marker was observed before termination.
+
+This validates only that the initial user task starts under the disposable QEMU configuration, obtains a non-null BootInfo pointer, passes its current bounded metadata checks and reaches its readiness point. It does **not** validate the meaning or object types/rights of all reported capabilities, live parsing by the host decoder, capability allocation/revocation, service isolation, IPC, service restart, UEFI, DMA/IOMMU, SMP, or physical hardware. Bootstrap gate 2 is therefore only partially complete; gates 3–7 remain unstarted.
+
 ## 10. Evidence bundle
 
 For every CI run, retain:
