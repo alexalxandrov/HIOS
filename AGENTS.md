@@ -10,7 +10,7 @@ HIOS is an independent, security-first, native bare-metal operating system. The 
 
 1. **Do not introduce virtual machines as an architectural layer.** Do not propose or implement Linux VM, QNX VM, Windows VM, or a VM-based composition model as the normal system design. Emulator use for development/testing is allowed; it is not part of the target OS architecture.
 2. **Do not turn HIOS into Genode or import Genode subsystems.** Genode is reference-only: inspect its architecture, source code, interfaces, and techniques to learn. No copied code, linked dependencies, wholesale subsystem adoption, or Genode-derived base unless the owner explicitly revises this rule.
-3. **Do not silently select the kernel.** seL4 is a serious candidate, not yet a final decision. Keep alternatives and evidence visible until the owner approves an Architecture Decision Record (ADR).
+3. **Use the accepted kernel decision.** Standalone upstream seL4 is the owner-approved HIOS kernel foundation (ADR-0001 ACCEPTED, 2026-12-20). Do not silently replace it or treat L4Re/Fiasco as an equal primary candidate. L4Re remains a conditional fallback/reference only if evidence shows a mandatory requirement is blocked. The exact seL4 configuration, SMP, IOMMU, boot chain and hardware still require qualification.
 4. **Do not import code just because it is open source.** Check the exact repository, version, file-level license, copyright notices, provenance, dependencies, security history, architecture assumptions, and maintenance status.
 5. **ReactOS is a candidate donor, not a blanket permission.** Review files and licensing individually. Keep any future NT/Win32 compatibility work outside the trusted core unless explicitly approved.
 6. **QNX is primarily an architectural reference unless a specific component is demonstrably available under terms permitting the intended use.** Never copy proprietary QNX code or assets.
@@ -20,6 +20,7 @@ HIOS is an independent, security-first, native bare-metal operating system. The 
 10. **No destructive host operations.** Do not repartition disks, flash firmware, change Secure Boot keys, install bootloaders, overwrite EFI entries, alter kernel parameters, or run privileged hardware changes without explicit user approval.
 11. **Do not install packages or modify the owner's Kali machine.** Provide commands first; the owner executes them. Inventory collection must remain read-only apart from writing its report file.
 12. **Do not invent hardware facts.** Use the checked-in inventory or request fresh command output. Mark unknown fields as unknown.
+13. **Do not introduce Docker into HIOS development or architecture.** Build/test environments must use a native, reproducible non-Docker toolchain. QEMU may be used only as a disposable emulator for development tests; it is not part of HIOS's runtime architecture.
 
 ## Required workflow
 
