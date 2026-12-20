@@ -130,6 +130,22 @@ jobs:
           ./isabelle/bin/isabelle components -a
           ./isabelle/bin/isabelle build -bv HOL 2>&1 | tee "$RUNNER_TEMP/isabelle-hol.log"
 
+      - name: Generate pinned C parser lexer and grammar sources
+        if: steps.capacity.outputs.can_run == 'true'
+        env:
+          L4V_ARCH: X64
+        run: |
+          set -Eeuo pipefail
+          cd "$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0/l4v"
+          make -C tools/c-parser c-parser-deps 2>&1 | tee "$RUNNER_TEMP/x64-cparser-grammar-build.log"
+          test -s tools/c-parser/StrictC.lex.sml
+          test -s tools/c-parser/StrictC.grm.sig
+          test -s tools/c-parser/StrictC.grm.sml
+          {
+            echo "## Pinned X64 C parser grammar generation: PASS"
+            sha256sum tools/c-parser/StrictC.lex.sml tools/c-parser/StrictC.grm.sig tools/c-parser/StrictC.grm.sml
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Build and assert proof-aligned X64 C specification inputs
         if: steps.capacity.outputs.can_run == 'true'
         env:
@@ -156,8 +172,9 @@ jobs:
           grep -Eq '^[[:space:]]*#define[[:space:]]+CONFIG_VERIFICATION_BUILD[[:space:]]+1([[:space:]]|$)' "$HEADER"
           PREPROCESSED="$BUILD/kernel_all_pp.c"
           test -s "$PREPROCESSED"
-          if grep -Eq 'fastpath_(call|reply_recv)[[:space:]]*\(' "$PREPROCESSED"; then
-            echo "FAIL: fastpath call/definition remains in preprocessed X64 C input"
+          # Function declarations and definitions may remain; fp=False requires syscall-entry calls to be absent.
+          if grep -Eq '^[[:space:]]*(fastpath_call|fastpath_reply_recv)[[:space:]]*\(' "$PREPROCESSED"; then
+            echo "FAIL: fastpath syscall-entry call site remains in preprocessed X64 C input"
             exit 1
           fi
           {
@@ -198,6 +215,7 @@ jobs:
           cp -a "$RUNNER_TEMP/sel4-python-freeze.txt" "$OUT/" 2>/dev/null || true
           cp -a "$RUNNER_TEMP/isabelle-hol.log" "$OUT/" 2>/dev/null || true
           cp -a "$RUNNER_TEMP/x64-cspec-build.log" "$OUT/" 2>/dev/null || true
+          cp -a "$RUNNER_TEMP/x64-cparser-grammar-build.log" "$OUT/" 2>/dev/null || true
           cp -a "$RUNNER_TEMP/x64-crefine.log" "$OUT/" 2>/dev/null || true
           cp -a "$RUNNER_TEMP/x64-crefine.exit-code" "$OUT/" 2>/dev/null || true
           ROOT="$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0"
