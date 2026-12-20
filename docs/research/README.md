@@ -1,10 +1,10 @@
 # HIOS parallel research program
 
-Status: RESEARCHING. These work orders are designed for independent AI coding/research agents. They are not implementation authorization.
+Status: RESEARCHING for remaining architecture, security and donor questions. Standalone seL4 is ACCEPTED as the primary kernel in ADR-0001 (2026-12-20). These work orders do not authorize implementation or code imports.
 
 ## Why parallelize
 
-The next decision is not simply "which kernel is best". HIOS needs evidence about kernel properties, native service architecture, donor-driver porting costs on Target 001, compatibility and licensing, and the end-to-end security boundary. Independent reports should expose disagreements instead of converging prematurely.
+The kernel-family decision is settled: standalone seL4 is HIOS's primary kernel. Remaining work qualifies the exact configuration/platform and develops evidence about native services, donor-driver costs on Target 001, compatibility, licensing and end-to-end security. Independent reports should expose risks without silently reopening ADR-0001.
 
 ## Mandatory reading
 
@@ -37,7 +37,7 @@ GitHub issues are the execution tickets for these work orders. Each ticket links
 ## Agent rules
 
 - These are research tasks. Do not write kernel, driver, bootloader, or security-critical implementation code in this phase.
-- Do not change ADR status. Do not select a kernel on behalf of the owner.
+- Do not change ADR status or reopen the accepted kernel-family choice absent concrete blocking evidence. Configuration/framework recommendations must be separately scoped.
 - Do not add Genode code, dependencies, or wholesale Genode subsystems. Genode is reference-only.
 - No VM-based system composition. QEMU or another emulator may be used for research/testing only.
 - Do not import source code while researching. Identify exact candidate files and licenses; request a separate import review.
@@ -89,7 +89,7 @@ These are ready-to-delegate work orders. Creating an issue does not itself start
 
 The report currently recommends GOP for first display, FreeBSD NVMe and xHCI as the first driver donor candidates, and FreeBSD native iwx as a later AX200 candidate subject to firmware and file-level licensing review. The observed xHCI IOMMU group includes Intel shared SRAM; do not assume function-level separation.
 
-The research index and preliminary comparison do not select a kernel or change ADR status. Issue #3 remains open for a deeper, independently checked driver/dependency analysis.
+The preliminary comparison is historical context; ADR-0001 selects standalone seL4. Issue #3 remains open for deeper, independently checked driver/dependency analysis.
 
 
 ## Kernel foundation report
@@ -100,7 +100,7 @@ The research index and preliminary comparison do not select a kernel or change A
 
 The current research priority is to compare the public L4Re/Fiasco framework and standalone seL4 using the same boot, platform-discovery, DMA/IOMMU and native-service milestones. Microkit is tracked separately as a static MCS SDK. The L4Re SSK 1.0.2 certificate is relevant evidence for an exact evaluated product, not a certification of HIOS or the HP laptop. The single-socket side-channel assumptions and reboot-only PCI reassignment constraints must remain visible.
 
-Issue #1 remains open for the independent kernel survey and review. ADR-0001 remains PROPOSED.
+Issue #1 remains open for independent review and seL4 qualification counter-analysis; ADR-0001 is ACCEPTED. Track A must not treat L4Re/Fiasco as an equal primary candidate.
 
 
 ## Platform security report
@@ -131,7 +131,7 @@ The main architectural constraint is separation of naming from authority: servic
 |---|---|---|
 | [Critical architecture and feasibility review](reports/REPORT-F-CRITICAL-REVIEW.md) | INITIAL / NOT INDEPENDENT | Same-session adversarial synthesis added 2026-12-20. Issue #6 remains open for a truly independent blind review. |
 
-The review identifies DMA/ACS, proof-scope mismatch, boot/recovery, driver coverage, desktop scope, driver trust, ABI leakage, file-ingestion limitations and single-socket side channels as top risks. It recommends a reduced native prototype and explicitly does not accept a kernel choice.
+The review identifies DMA/ACS, proof-scope mismatch, boot/recovery, driver coverage, desktop scope, driver trust, ABI leakage, file-ingestion limitations and single-socket side channels as top risks. These remain qualification risks under accepted seL4; reopen ADR-0001 only if a mandatory requirement is blocked.
 
 
 ## ReactOS / NT architecture report
@@ -145,7 +145,7 @@ The conclusion is to use ReactOS as an NT architecture reference, not as a HIOS 
 
 ## Matched prototype comparison plan
 
-[PROTOTYPE-COMPARISON-PLAN.md](PROTOTYPE-COMPARISON-PLAN.md) defines the next gated step: first collect a read-only development-tool inventory, then compare public L4Re/Fiasco and standalone seL4 with separate pinned source trees, QEMU TCG boot, read-only ACPI/PCI discovery, two-service capability/IPC tests and an emulator IOMMU gate. Microkit 2.4.0 is kept as an optional, separate static MCS comparator. No physical boot or kernel selection is authorized by the plan.
+[SEL4-QUALIFICATION-PLAN.md](SEL4-QUALIFICATION-PLAN.md) is the active next step: pin seL4 17.0.0 and matching proof/test sources, reproduce upstream x86_64 baseline, then qualify platform discovery, SMP, VT-d/IOMMU, UEFI/GOP and recovery in staged gates. L4Re/Fiasco is conditional fallback/reference only. The old [PROTOTYPE-COMPARISON-PLAN.md](PROTOTYPE-COMPARISON-PLAN.md) is historical context, not an equal-candidate plan.
 
 A read-only local inventory collector is available at tools/collect-dev-environment.sh. Its output is Git-ignored and should be reviewed before sharing.
 
