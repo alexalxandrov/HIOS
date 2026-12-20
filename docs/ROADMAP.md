@@ -1,106 +1,97 @@
 # HIOS roadmap
 
-Status: PROPOSED. Work is gated by evidence and owner decisions. Research syntheses are not independent-agent deliverables unless explicitly stated; none of the ADRs below has been accepted.
+Status: **KERNEL FOUNDATION ACCEPTED — QUALIFICATION IN PROGRESS**. Standalone seL4 is the selected kernel (ADR-0001). No kernel build, HIOS implementation, donor import or physical boot has been completed.
 
-## Phase 0 — repository and target inventory
+## Phase 0 — repository, target and development-environment inventory
 
-- [x] Establish project charter and agent rules.
-- [x] Establish donor/reference policy.
-- [x] Collect target HP hardware inventory from Kali Linux (owner-provided read-only reports, 2026-12-20).
-- [x] Review the report and create a sanitized engineering summary; raw reports remain local and are not committed.
-- [x] Identify the reported HP model, CPU, OS-visible RAM, board/firmware identifiers, GPU, storage, network, Wi-Fi, USB controllers, audio, TPM, IOMMU observations, Secure Boot state, and boot mode; see PLATFORM_TARGET_001.md.
-- [x] Add read-only development-environment inventory collector; output remains local and Git-ignored.
-- [ ] Collect available compilers, build tools, emulator/UEFI firmware, CPU feature flags and free space with tools/collect-dev-environment.sh.
-- [ ] Record remaining constraints: spare test disk/USB, firmware access and a tested physical recovery path. Current Kali storage free-space values are not a reserved build allocation.
-- [ ] Confirm sufficient free space for pinned L4Re and seL4 worktrees/build directories before fetching or compiling either candidate.
+- [x] Establish project charter, agent rules and donor/reference policy.
+- [x] Collect and review the read-only Target 001 hardware inventory; publish only the sanitized engineering profile.
+- [x] Add a read-only development-environment collector; output remains local and Git-ignored.
+- [x] Collect the development-environment report on 2026-12-20.
+- [x] Confirm the HIOS checkout filesystem had 317.3 GiB free at collection; this is not reserved space.
+- [x] Record target CPU flags relevant to x86_64/Microkit generic: PAT, XSAVE, FPU, SSE, PDPE1GB and FSGSBASE were all exposed by Linux.
+- [x] Record tool availability: Git, GNU Make, GCC/G++, Clang and x86_64-linux-gnu binutils are present. CMake, Ninja, QEMU, repo, Ham, Rust toolchain, OVMF in checked standard locations, xorriso and several supporting tools are absent.
+- [ ] Decide and prepare a reproducible, separate development toolchain/workspace. Do not install packages or change Kali without explicit owner approval.
+- [ ] Record remaining constraints: spare test disk/USB, firmware access and a tested physical recovery path.
 
-## Phase 1 — architecture research and decision records
+## Phase 1 — architecture decisions and source qualification
 
-- [x] Establish initial source-based comparison notes for seL4, L4Re/Fiasco, NOVA, HelenOS and Redox.
-- [x] Complete preliminary source-based synthesis for Tracks A (kernel), B (component OS/IPC), C (Target 001 drivers), D (ReactOS/NT), E (security/DMA/boot), and F (critical feasibility review). Reports A/B/C/D/E/F are same-session syntheses, not six independent agent outputs.
-- [x] Study QNX resource-manager and restartability concepts as a reference.
-- [x] Study ReactOS NT subsystem boundaries and a sample of per-file licensing/provenance.
-- [x] Create an initial Linux/FreeBSD/other donor survey for Target 001. Full driver dependency closure and hardware validation remain open.
-- [x] Draft initial HIOS-native ABI/IPC principles; final wire format, kernel objects and syscalls remain undecided.
-- [x] Draft proposed ADRs for kernel, native ABI/IPC, driver model, DMA/IOMMU, and graphics/input. They remain PROPOSED, not owner-approved.
-- [x] Add a matched native prototype comparison plan for public L4Re/Fiasco, standalone seL4 and optional Microkit evaluation.
-- [ ] Study Genode as reference-only; record lessons without adopting its code or subsystems.
-- [ ] Obtain genuinely independent blind reviews for research Tracks A–F; GitHub issues are work orders and do not start autonomous agents.
-- [ ] Pin L4Re manifest and every resolved component SHA; pin seL4 sel4test manifest and all project revisions.
-- [ ] Build and test both candidates in separate QEMU TCG workspaces using identical acceptance gates.
-- [ ] Record the exact CPU flags required by Microkit x86_64 generic before attempting that optional comparison.
-- [ ] Decide first boot path and minimum hardware target after matched evidence.
-- [ ] Obtain owner decisions on ADRs before committing to major implementation choices.
+- [x] Complete initial source-based surveys for kernel, component OS/IPC, Target 001 drivers, ReactOS/NT, platform security and critical feasibility. Reports A–F are same-session syntheses, not six independent agent outputs.
+- [x] Accept standalone upstream seL4 as the HIOS kernel foundation in ADR-0001 (2026-12-20).
+- [x] Update README, ARCHITECTURE, ADR index and research guidance to make the decision unambiguous.
+- [x] Set seL4 17.0.0 as the initial upstream qualification baseline; exact immutable source/proof/manifest pins remain pending.
+- [x] Record the current assurance limits: X64 proof is C-level functional correctness without fast path; verified configurations exclude IOMMU translation and kernel startup; x86 SMP requires separate validation.
+- [ ] Pin seL4 17.0.0, matching l4v proof sources, sel4test manifest and every transitive project SHA.
+- [ ] Inspect the exact X64 verified configuration and generated build configuration; record every deviation.
+- [ ] Complete independent blind review of the selected seL4 decision, with explicit disconfirmation criteria. Track A issue #1 is now a challenge/review task, not an equal-candidate vote.
+- [ ] Study Genode as reference-only; record lessons without adopting code or subsystems.
+- [ ] Keep ADRs 0002–0005 PROPOSED until their individual decisions are owner-approved.
 
-## Phase 2 — development environment and bring-up
+## Phase 2 — seL4 bring-up and qualification
 
-- [ ] Reproducible cross-toolchain and SDK.
-- [ ] Emulator-based boot tests (emulation is a development tool, not a target VM architecture).
-- [ ] UEFI boot path and recoverable image for each compared candidate.
-- [ ] Serial/debug console and structured logging.
-- [ ] Physical memory map, CPU topology, interrupt controller, timer and SMP discovery.
-- [ ] ACPI table parsing and read-only PCI enumeration.
-- [ ] DMAR/VT-d parsing and emulator IOMMU tests before physical device bus mastering.
-- [ ] Minimal native service manager and capability/IPC prototype.
-- [ ] Native HP boot only after a safe recovery path and separate owner approval.
+- [ ] Prepare a reproducible cross-toolchain and SDK in a separate workspace; owner approval is required before installing anything on Kali.
+- [ ] Build the pinned seL4 baseline and matching upstream tests.
+- [ ] Run repeatable QEMU TCG boot tests; emulation is for development only and is not HIOS's system architecture.
+- [ ] Document the Multiboot-compatible kernel image and UEFI loader chain, including the loader's TCB and recovery implications.
+- [ ] Validate physical memory map, ACPI, MADT/APIC, timer, CPU topology and read-only PCI discovery.
+- [ ] Validate the exact x86 SMP configuration separately from the X64 proof baseline: AP startup, scheduler, TLB shootdowns, interrupts and cross-core fault behaviour.
+- [ ] Implement a minimal HIOS initial task and two isolated user services; test capability delegation/revocation and typed IPC.
+- [ ] Design and test VT-d/DMAR handling, default-deny domains, invalidation completion, interrupt remapping and fault behaviour in emulation.
+- [ ] Keep all physical bus mastering disabled until the complete device isolation group and DMA lifecycle have passed the security gate.
+- [ ] Obtain owner approval for a physical HP boot only after a tested recovery path exists. No physical boot is authorised yet.
 
-## Phase 3 — essential native services
+## Phase 3 — HIOS native service foundation
 
-- [ ] Capability/authority management.
-- [ ] Typed IPC, asynchronous notifications, cancellation and service lifecycle.
-- [ ] Block-device interface and storage service.
-- [ ] VFS and first read-only filesystem.
-- [ ] USB host stack and safe device discovery.
-- [ ] Basic network interface and network stack.
-- [ ] Input broker and framebuffer/display service.
-- [ ] Isolated driver framework and restart tests.
+- [ ] Define HIOS-native capability and authority allocation policy.
+- [ ] Define typed IPC, asynchronous notifications, cancellation, queue limits and service lifecycle.
+- [ ] Define the device/resource manager boundary and HIOS-native driver contracts.
+- [ ] Define block-device IPC, NVMe service and storage ownership.
+- [ ] Build VFS and first read-only filesystem.
+- [ ] Build USB discovery and HID-only input path after xHCI/IOMMU qualification.
+- [ ] Build the basic network service and network stack.
+- [ ] Build UEFI GOP framebuffer, software display service and input broker.
+- [ ] Test fault containment, driver quiesce/reset/revocation and controlled restart.
 
-## Phase 4 — security foundation
+## Phase 4 — platform and data security
 
-- [ ] Secure/measured boot design.
-- [ ] Key management and recovery.
-- [ ] File quarantine and object identity.
-- [ ] Content inspection services with parser isolation.
+- [ ] Secure/measured boot design, key ownership, recovery and rollback.
+- [ ] TPM usage model and attestation scope; presence alone is not proof of provisioning or trust.
+- [ ] File quarantine, immutable object identity and provenance.
+- [ ] Content-inspection services with parser isolation and resource limits.
 - [ ] Execution policy separate from scan verdicts.
 - [ ] Integrity verification and signed updates.
-- [ ] Tamper-evident audit.
-- [ ] Fail-closed and recovery testing.
+- [ ] Tamper-evident audit, fail-closed handling and recovery testing.
 
-## Phase 5 — usable desktop
+## Phase 5 — usable native desktop
 
 - [ ] Native display server/compositor using software rendering first.
 - [ ] Window management and input routing.
-- [ ] Terminal and file manager.
-- [ ] Settings and security status interface.
+- [ ] Terminal, file manager, settings and security status interface.
 - [ ] Audio.
 - [ ] Basic native SDK and applications.
-- [ ] GPU acceleration only after a stable framebuffer fallback and DMA model.
+- [ ] GPU acceleration only after stable framebuffer fallback and validated DMA isolation.
 
 ## Phase 6 — source-based software ecosystem
 
-- [ ] Package recipe format.
-- [ ] Dependency solver.
-- [ ] Isolated source builds.
-- [ ] Provenance and license registry.
+- [ ] Package recipe format and dependency solver.
+- [ ] Isolated source builds, provenance and license registry.
 - [ ] Reproducible build verification.
 - [ ] Signed package repository and rollback controls.
 - [ ] Application permission profiles.
 
 ## Phase 7 — compatibility and hardening
 
-- [ ] Selective Linux/BSD driver coverage.
+- [ ] Selective Linux/BSD driver coverage after file-level donor review.
 - [ ] Optional POSIX compatibility layer.
 - [ ] Evaluate ReactOS/Wine user-mode Win32 compatibility as a separate subsystem; no WDM .sys compatibility in the initial architecture.
 - [ ] Fuzzing, static analysis, code review and security testing.
 - [ ] Independent review of the trusted computing base.
 - [ ] Documented hardware qualification.
 
+## Conditional fallback
+
+L4Re/Fiasco is not the selected base and is not being built in parallel. Reopen it only if a documented, mandatory HIOS requirement cannot be met by seL4 within acceptable residual risk. Any switch requires an owner-approved superseding ADR and migration analysis.
+
 ## Definition of done for each phase
 
-A phase is complete only when:
-- source and design decisions are documented;
-- tests are reproducible;
-- known limitations are explicit;
-- no unreviewed donor code is present;
-- no unsupported security claims are made;
-- the owner has reviewed the result.
+A phase is complete only when source/design decisions are documented, tests are reproducible, known limitations are explicit, no unreviewed donor code is present, security claims are scoped to evidence, and the owner has reviewed the result.
