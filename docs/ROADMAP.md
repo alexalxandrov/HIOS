@@ -36,7 +36,9 @@ Status: **KERNEL FOUNDATION ACCEPTED — QUALIFICATION IN PROGRESS**. Standalone
 ## Phase 2 — seL4 bring-up and qualification
 
 - [ ] Prepare a reproducible cross-toolchain and SDK in a separate workspace; owner approval is required before installing anything on Kali.
-- [ ] Build the pinned seL4 baseline and matching upstream tests.
+- [x] Add a manual GitHub Actions workflow for pinned seL4Test 17.0.0 single-core PC99/QEMU smoke testing; validate YAML/shell syntax and confirm Actions recognises it.
+- [ ] Dispatch the manual CI workflow and inspect the build/test output; record exact runner/toolchain versions.
+- [ ] Build the pinned seL4 baseline and matching upstream tests (CI run not yet executed).
 - [ ] Run repeatable QEMU TCG boot tests; emulation is for development only and is not HIOS's system architecture.
 - [ ] Document the Multiboot-compatible kernel image and UEFI loader chain, including the loader's TCB and recovery implications.
 - [ ] Validate physical memory map, ACPI, MADT/APIC, timer, CPU topology and read-only PCI discovery.
