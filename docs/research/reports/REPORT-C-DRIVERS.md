@@ -323,3 +323,17 @@ Primary sources:
 - HelenOS hardware support: https://www.helenos.org/wiki/HardwareSupport
 
 **Updated recommendation:** use GOP and a HIOS-owned software compositor for the first desktop. Treat UHD 620 acceleration as a later, high-effort optional backend. Keep I2C-HID touchpad, Wacom pen and USB HID as separate driver milestones.
+
+## 14. L4Re NVMe server protocol and security controls — clarification
+
+The official L4Re NVMe server documentation makes the client boundary more explicit than the repository README alone:
+
+- The server has a hardware-driver half that communicates with the PCIe NVMe controller and handles interrupts, plus a virtual block-device half that translates client requests into NVMe requests.
+- It exports namespaces or partitions to clients through a Virtio block interface. Virtio here is a message/device protocol used between native services; it does not require HIOS to run a guest VM or to adopt VM-based OS composition.
+- Clients can be configured statically at server startup or connected/disconnected dynamically at runtime.
+- The client interface exposes a read-only option for a session. The server can also be configured with an allow-list of trusted dataspace capabilities; when that list is supplied, communication through unregistered dataspaces is disabled.
+- The server requires a vbus capability to discover NVMe controllers and a capability-based client/session interface.
+
+**HIOS implication:** this is a useful reference for per-client block sessions, read-only exports and dataspace allow-listing. It is not yet a direct HIOS block service: adapt or replace the Virtio-block client contract with the native HIOS block IPC and check the driver’s DMA/interrupt/reset dependencies. A read-only setting is session policy, not a substitute for kernel-enforced storage write authority or safe NVMe controller ownership.
+
+Primary source: https://www.l4re.org/doc/l4re_servers_nvme_driver.html
