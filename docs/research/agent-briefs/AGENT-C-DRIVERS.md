@@ -45,3 +45,18 @@ Genode is not a driver donor. It may be consulted to understand adapter patterns
 Write `docs/research/reports/REPORT-C-DRIVERS.md`.
 
 Include a per-device matrix and rank the first three practical drivers for an early native HIOS prototype. Do not infer that a driver exists because Linux currently binds it. Do not call a port "easy" without mapping dependencies. Do not perform hardware changes or privileged host commands.
+
+
+## Additional mandatory seL4 device-isolation checks — 2026-12-20
+
+ADR-0001 accepts standalone seL4 17.0.0 as the kernel baseline. Driver research must be evaluated against that exact release:
+- its CAVEATS list VT-d tests only for Intel Q35 Express and Intel 5500; Target 001's Cannon Point-LP PCH is not in this test matrix;
+- x86 IOMMU translation is outside the verified configuration set;
+- this release does not implement VT-d interrupt remapping for MSI/MSI-X;
+- DMA-capable drivers must be treated as trusted unless and until a restrictive IOMMU and interrupt-delivery boundary is demonstrated.
+
+For each PCIe device, identify MSI/MSI-X/INTx usage, whether it can be forced to legacy mode, who controls the message address/data and masking, requester ID and ACS/P2P topology, and whether the selected kernel release can contain the interrupt source. Do not call an INTx fallback safe without source- and device-specific analysis.
+
+Prioritize safety of xHCI, NVMe, AX200 and UHD 620 over feature completeness. If no defensible interrupt/DMA containment exists, recommend the device remain disabled or explicitly trusted; do not weaken the HIOS driver-isolation requirement merely to obtain a demo.
+
+Reference: https://github.com/seL4/seL4/blob/17.0.0/CAVEATS.md
