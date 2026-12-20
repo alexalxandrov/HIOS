@@ -92,6 +92,13 @@ The report currently recommends GOP for first display, FreeBSD NVMe and xHCI as 
 The preliminary comparison is historical context; ADR-0001 selects standalone seL4. Issue #3 remains open for deeper, independently checked driver/dependency analysis.
 
 
+## seL4 initial-task and bootstrap audit
+
+| Artifact | Status | Notes |
+|---|---|---|
+| [Pinned seL4 17.0.0 BootInfo / initial-task audit](SEL4-17.0.0-BOOTINFO-AUDIT.md) | SOURCE AUDIT COMPLETE / IMPLEMENTATION OPEN | Exact kernel commit `62e345c…`: initial task receives the root CNode and global capabilities; `BootInfo.untyped` mixes device and non-device untyped caps; extra x86 BootInfo chunks are variable-length. The audit defines parser and least-authority tests. No HIOS implementation or ABI decision is made. |
+| [Bootstrap and two-service prototype plan](HIOS-BOOTSTRAP-PROTOTYPE-PLAN.md) | PROPOSED / NOT IMPLEMENTED | Defines isolated CSpaces/VSpaces, typed IPC, capability revocation, restart generations and bounded shared memory. ADR-0002 remains PROPOSED. |
+
 ## seL4 17.0.0 X64 proof-scope audit
 
 | Artifact | Status | Notes |
