@@ -1,0 +1,78 @@
+# HIOS — mandatory instructions for AI agents and contributors
+
+Read this file and the documents listed in the root README before doing any work. These rules apply to every task, agent, sub-agent, and automated coding tool.
+
+## Project identity
+
+HIOS is an independent, security-first, native bare-metal operating system. The target is a usable desktop OS, not a VM host or a distribution of another OS.
+
+## Hard constraints
+
+1. **Do not introduce virtual machines as an architectural layer.** Do not propose or implement Linux VM, QNX VM, Windows VM, or a VM-based composition model as the normal system design. Emulator use for development/testing is allowed; it is not part of the target OS architecture.
+2. **Do not turn HIOS into Genode or import Genode subsystems.** Genode is reference-only: inspect its architecture, source code, interfaces, and techniques to learn. No copied code, linked dependencies, wholesale subsystem adoption, or Genode-derived base unless the owner explicitly revises this rule.
+3. **Do not silently select the kernel.** seL4 is a serious candidate, not yet a final decision. Keep alternatives and evidence visible until the owner approves an Architecture Decision Record (ADR).
+4. **Do not import code just because it is open source.** Check the exact repository, version, file-level license, copyright notices, provenance, dependencies, security history, architecture assumptions, and maintenance status.
+5. **ReactOS is a candidate donor, not a blanket permission.** Review files and licensing individually. Keep any future NT/Win32 compatibility work outside the trusted core unless explicitly approved.
+6. **QNX is primarily an architectural reference unless a specific component is demonstrably available under terms permitting the intended use.** Never copy proprietary QNX code or assets.
+7. **Never claim formal verification for the complete HIOS system because seL4 is verified.** Verification properties apply only to the exact verified kernel/configuration and assumptions, not automatically to drivers, boot chain, services, hardware, or the desktop.
+8. **Do not claim that scanning proves a file safe.** Use quarantine, provenance, signatures, execution control, isolation, and integrity enforcement as separate mechanisms.
+9. **Never weaken security to make a demo work without documenting the trade-off and obtaining owner approval.**
+10. **No destructive host operations.** Do not repartition disks, flash firmware, change Secure Boot keys, install bootloaders, overwrite EFI entries, alter kernel parameters, or run privileged hardware changes without explicit user approval.
+11. **Do not install packages or modify the owner's Kali machine.** Provide commands first; the owner executes them. Inventory collection must remain read-only apart from writing its report file.
+12. **Do not invent hardware facts.** Use the checked-in inventory or request fresh command output. Mark unknown fields as unknown.
+
+## Required workflow
+
+Before editing:
+- read the relevant project documents;
+- inspect the current repository state and git history;
+- identify the exact task, affected components, interfaces, and threat impact;
+- state assumptions and unresolved questions in the task notes.
+
+During implementation:
+- keep changes small and reviewable;
+- do not make unrelated refactors;
+- use explicit error handling;
+- preserve least privilege;
+- document every imported source and license;
+- add tests for both expected behaviour and failure cases;
+- keep privileged code and parsers as small as practical.
+
+Before finishing:
+- run relevant tests/builds where possible;
+- report exact commands and results;
+- distinguish tested, untested, simulated, and assumed behaviour;
+- update docs and ADRs;
+- list security implications and remaining risks;
+- never claim hardware validation unless it was actually performed on the target machine.
+
+## Required component record
+
+Every external code component must have a record under `docs/components/` containing:
+- component name and purpose;
+- upstream URL and exact revision;
+- source files or subdirectory imported;
+- license/SPDX identifier and notices;
+- local modifications;
+- dependencies and ABI assumptions;
+- required privileges and hardware access;
+- attack surface and known limitations;
+- tests and validation status;
+- update/patch tracking plan.
+
+## Architecture decision records
+
+Put approved decisions in `docs/adr/NNNN-short-title.md`. Each ADR must include:
+- status: proposed / accepted / rejected / superseded;
+- context and requirements;
+- options considered;
+- decision and rationale;
+- security consequences;
+- licensing consequences;
+- migration/reversal plan.
+
+Only the project owner can mark a major architectural decision accepted.
+
+## Communication
+
+Be precise. Do not disguise a prototype as production code. Do not say a component is secure merely because it is written in Rust, uses a microkernel, has a signature, or passes a scanner. Explain the actual enforcement boundary.
