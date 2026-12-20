@@ -245,8 +245,8 @@ Key rules:
 
 **Proposed required properties:**
 - IOMMU default-deny and explicit device/group ownership before enabling DMA.
-- Interrupt remapping where platform-supported.
 - No device reassignment/restart until DMA quiescence and invalidation are proven.
+- DMA-capable devices must not be assigned to untrusted drivers or allowed to bus-master unless both DMA translation and interrupt delivery are isolated and demonstrated.
 - Secure Boot using HIOS-owned keys only after a recovery plan exists.
 - Measured boot/event-log validation for the HIOS boot chain.
 - Quarantine, object identity, parser sandboxing and independent execution policy.
@@ -262,7 +262,21 @@ Key rules:
 
 ADR-0004 remains PROPOSED. This report does not authorize firmware changes or driver implementation.
 
-## 10. Primary sources
+## 10. seL4 17.0.0 release-specific qualification blocker (checked 2026-12-20)
+
+The selected HIOS kernel baseline is standalone seL4 17.0.0 (ADR-0001 ACCEPTED). Its pinned release `CAVEATS.md` says VT-d was tested only on Intel Q35 Express and Intel 5500; on other chipsets seL4 may disable IOMMU support, hang during bootstrap or behave incorrectly. The same release does **not** provide VT-d IOMMU interrupt remapping for MSI/MSI-X. The X64 verified configuration excludes VT-d, and x86 `KernelIOMMU` remains unverified. Target 001's Linux log showing VT-d and interrupt remapping says nothing about whether seL4 17.0.0 can configure and enforce those controls.
+
+**HIOS consequence:** the earlier generic recommendation to use interrupt remapping must not be interpreted as a feature delivered by seL4 17.0.0. Until HIOS demonstrates a separate, protected solution for both DMA and interrupt-source isolation, DMA-capable devices must remain bus-master-disabled or be excluded from untrusted driver assignment. A trusted-driver exception is a separate owner decision: the driver/resource manager becomes part of the TCB and the residual risk must be recorded. Do not silently treat signed drivers, Linux firmware setup, or an enabled BIOS switch as a substitute for runtime interrupt isolation.
+
+The release CAVEATS also say that SMP is supported but not formally verified; the X64 verified configuration is single-core. The fast-path source/config discrepancy (`KernelFastpath=ON` in `X64_verified.cmake` versus no x64 fast-path proof in CAVEATS) is a separate open assurance item. See ADR-0001 and [SEL4-QUALIFICATION-PLAN.md](../SEL4-QUALIFICATION-PLAN.md).
+
+**Updated DMA acceptance tests:**
+- Inspect DMAR/DRHD/RMRR and PCIe requester/root-port/ACS/P2P topology; preserve xHCI + shared SRAM grouping until disproven.
+- In emulation, test DMA default-deny, map/unmap, invalidation completion, faults, revoke-before-reuse and device reset races.
+- Explicitly determine whether a secure MSI/MSI-X source/destination isolation path exists without seL4 17.0.0 VT-d interrupt remapping. If not, mark untrusted DMA-device support blocked; no bus mastering.
+- Do not claim Target 001 VT-d compatibility from QEMU or Linux logs. Hardware qualification requires a separately approved recovery path and owner-approved physical test.
+
+## 11. Primary sources
 
 - Intel VT-d Architecture Specification, revision 5.0: https://cdrdv2-public.intel.com/831418/vt-directed-io-spec.pdf
 - Intel VT-d Architecture Specification, DMA remapping and cache invalidation: https://cdrdv2-public.intel.com/774206/vt-directed-io-spec%20.pdf
@@ -272,10 +286,13 @@ ADR-0004 remains PROPOSED. This report does not authorize firmware changes or dr
 - TCG PC Client Firmware Integrity Measurement Specification: https://trustedcomputinggroup.org/resource/pc-client-firmware-integrity-measurement-specification/
 - TCG PC Client Reference Integrity Manifest Specification: https://trustedcomputinggroup.org/resource/tcg-pc-client-reference-integrity-manifest-specification/
 - seL4 verified configurations: https://docs.sel4.systems/projects/sel4/verified-configurations.html
-- seL4 caveats: https://github.com/seL4/seL4/blob/master/CAVEATS.md
+- seL4 17.0.0 release-specific caveats: https://github.com/seL4/seL4/blob/17.0.0/CAVEATS.md
+- seL4 17.0.0 X64 verified configuration: https://github.com/seL4/seL4/blob/17.0.0/configs/X64_verified.cmake
+- HIOS accepted kernel decision: ../../adr/0001-kernel-foundation.md
+- HIOS seL4 qualification plan: ../SEL4-QUALIFICATION-PLAN.md
 - L4Re IOMMU / Io documentation: https://www.l4re.org/doc/io.html
 - HIOS Target 001 hardware profile: ../../PLATFORM_TARGET_001.md
 
 ---
 
-**Current recommendation:** keep device DMA disabled until its complete IOMMU group has a verified domain; build HIOS boot trust as two layers (UEFI authentication plus HIOS-measured stages); and treat all untrusted file content as quarantined until policy explicitly allows a narrowly defined use.
+**Current recommendation:** for seL4 17.0.0, keep DMA-capable devices bus-master-disabled and outside untrusted driver assignment until HIOS demonstrates both safe DMA translation and a separate interrupt-isolation solution. In parallel, build HIOS boot trust as two layers (UEFI authentication plus HIOS-measured stages); treat all untrusted file content as quarantined until policy explicitly allows a narrowly defined use.
