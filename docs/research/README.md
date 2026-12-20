@@ -96,9 +96,9 @@ The preliminary comparison is historical context; ADR-0001 selects standalone se
 
 | Artifact | Status | Notes |
 |---|---|---|
-| [Pinned seL4 17.0.0 BootInfo / initial-task audit](SEL4-17.0.0-BOOTINFO-AUDIT.md) | SOURCE AUDIT COMPLETE / HOST DECODER IMPLEMENTED | Exact kernel commit `62e345c…`: initial task receives root CNode/global caps; `BootInfo.untyped` mixes device and non-device caps; extra x86 chunks are variable-length. The host decoder parses bounded x86 MBMMAP records; 44 synthetic/property tests pass in host CI run #26. Prototype 0 now reads BootInfo under QEMU; no capability allocation or service integration yet. |
+| [Pinned seL4 17.0.0 BootInfo / initial-task audit](SEL4-17.0.0-BOOTINFO-AUDIT.md) | SOURCE AUDIT COMPLETE / HOST DECODER IMPLEMENTED | Exact kernel commit `62e345c…`: initial task receives root CNode/global caps; `BootInfo.untyped` mixes device and non-device caps; extra x86 chunks are variable-length. The host decoder parses bounded x86 MBMMAP records; 53 synthetic/property tests pass in host CI run #31. Prototype 0 now reads BootInfo under QEMU; no capability allocation or service integration yet. |
 | [Bootstrap and two-service prototype plan](HIOS-BOOTSTRAP-PROTOTYPE-PLAN.md) | PROPOSED / PROTOTYPE 0 VALIDATED | Initial root task builds and emits its readiness marker under disposable QEMU run #25; later gates for CSpace/VSpace isolation, IPC, revocation, restart generations and shared memory remain open. ADR-0002 remains PROPOSED. |
-| [Untyped inventory and candidate policy](UNTYPED-INVENTORY-POLICY.md) | PROPOSED / HOST-ONLY MODEL | Pairs BootInfo descriptors with initial CNode slots and excludes device untypeds from RAM candidates. It performs no retype, capability delegation or kernel mutation. |
+| [Untyped inventory and candidate policy](UNTYPED-INVENTORY-POLICY.md) | PROPOSED / HOST-ONLY MODEL | Pairs BootInfo descriptors with initial CNode slots and excludes device untypeds from RAM candidates. It performs no retype, capability delegation or kernel mutation; the host inventory policy is covered by run #31. |
 
 ## seL4 17.0.0 X64 proof-scope audit
 
