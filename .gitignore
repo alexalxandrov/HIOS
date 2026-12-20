@@ -25,3 +25,6 @@ inventory/hardware-report.md
 *.swp
 .DS_Store
 Thumbs.db
+
+# Local development environment inventory; contains host tool versions and resource figures
+inventory/dev-environment-report.md
