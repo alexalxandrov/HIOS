@@ -39,11 +39,13 @@ The official verified-configurations documentation explicitly states that none o
 - kernel startup at boot;
 - debug, profiling and printing interfaces.
 
-The current x86 SMP implementation is supported, but the official FAQ describes a big-lock approach and says multicore-kernel verification is in progress. HIOS must therefore validate the exact SMP build and must not claim that Target 001's four-core/eight-thread operation is formally covered by the X64 proof.
+The release-specific `CAVEATS.md` states that SMP is supported but is not formally verified, and that SMP is not expected to satisfy strong intransitive non-interference for information flow. The official FAQ describes the SMP implementation's big-lock approach. The exact release-17.0.0 `configs/X64_verified.cmake` sets `KernelMaxNumNodes=1`. HIOS must therefore treat SMP as a separate security decision, validate the exact SMP build and must not claim that Target 001's four-core/eight-thread operation is formally covered by the X64 proof.
 
-The x86 configuration exposes `KernelIOMMU` for VT-d, but IOMMU address translation remains outside the current verified-configuration proof scope. seL4 17.0.0 fixes a previously incorrect VT-d invalidation path that could leave devices with DMA access to unmapped/reallocated memory. The release notes still classify x86 `KernelIOMMU` as unverified. HIOS must test mapping, unmapping, invalidation completion, faults, revocation and memory-reuse ordering before granting any physical device bus mastering.
+The x86 configuration exposes `KernelIOMMU` for VT-d, but IOMMU address translation remains outside the current verified-configuration proof scope. seL4 17.0.0 fixes a previously incorrect VT-d invalidation path that could leave devices with DMA access to unmapped/reallocated memory. The release notes still classify x86 `KernelIOMMU` as unverified. Release-specific `CAVEATS.md` further states that, where IOMMU restrictions are unavailable or unverified, DMA-capable device drivers must be trusted to configure devices safely and the initial user-level task is responsible for granting device authority only to sufficiently trusted drivers. HIOS must treat those device-authority holders as part of its TCB and test mapping, unmapping, invalidation completion, faults, revocation and memory-reuse ordering before granting any physical device bus mastering.
 
 The official x86 microarchitecture option list names `generic` and generations through Skylake; it does not name Whiskey Lake. HIOS will begin with the generic x86_64 configuration and verify the exact CPU features and runtime behaviour. Do not silently equate Whiskey Lake with Skylake.
+
+The release-17.0.0 source file `configs/X64_verified.cmake` sets `KernelMaxNumNodes=1`, so the proof-oriented X64 baseline is single-core. It also sets `KernelFastpath=ON`, while the release `CAVEATS.md` and current verified-configurations documentation describe X64 as having no fast-path proof. HIOS must resolve this source/configuration/proof discrepancy by inspecting the exact preprocessed kernel and matching `l4v` sessions before making any statement about fast-path coverage.
 
 The PC99 x86-64 documentation describes a Multiboot-compatible image and a GRUB2 route. A tested UEFI path, loader configuration and their trusted-computing-base implications remain required work. seL4 kernel support does not establish that the complete UEFI/ACPI/APIC/PCI laptop platform is qualified.
 
@@ -100,5 +102,7 @@ The decision may be superseded only by a later owner-approved ADR backed by repr
 - Verified configurations and explicit proof exclusions: https://docs.sel4.systems/projects/sel4/verified-configurations.html
 - x86 configuration options, including `KernelIOMMU` and microarchitecture values: https://docs.sel4.systems/projects/sel4/configurations.html
 - seL4 FAQ (SMP implementation and verification status): https://docs.sel4.systems/projects/sel4/frequently-asked-questions.html
+- Release-specific seL4 17.0.0 caveats, including SMP and DMA trust assumptions: https://github.com/seL4/seL4/blob/17.0.0/CAVEATS.md
+- Exact release-17.0.0 X64 verified build configuration: https://github.com/seL4/seL4/blob/17.0.0/configs/X64_verified.cmake
 - seL4 17.0.0 release notes (2026-10-30): https://docs.sel4.systems/releases/sel4/17.0.0.html
 - seL4 17.0.0 matching proof release: https://github.com/seL4/l4v/releases
