@@ -24,13 +24,14 @@ This is **not** a Linux distribution, a Qubes-like VM workstation, or a Genode f
 
 This is an architectural decision, not a claim that a production kernel configuration or complete operating system has already been built or validated.
 
-- The upstream seL4 17.0.0 release is the initial qualification baseline; exact source, proof, manifest and toolchain revisions still need to be pinned.
+- The upstream seL4 17.0.0 release is the initial qualification baseline; exact kernel, manifest and matching proof commit IDs are recorded in the active qualification plan. Signature verification, transitive source lock and toolchain lock remain to be completed.
 - HIOS will implement its own native system manager, ABI, IPC contracts, capability-allocation policy, driver services, storage/network/graphics stack and desktop.
 - L4Re/Fiasco is no longer the primary candidate. It remains a reference and conditional fallback only if qualification reveals a blocking seL4 limitation.
 - Microkit/CAmkES/MCS are not implicitly selected; optional evaluation is separate from the standalone seL4 decision.
 - Formal assurance remains narrow: the documented X64 proof is C-level functional correctness without the fast path. IOMMU translation, kernel startup, SMP qualification, boot chain, drivers, HIOS services and hardware require separate assessment.
 - The active next step is seL4 qualification using the plan in [docs/research/SEL4-QUALIFICATION-PLAN.md](docs/research/SEL4-QUALIFICATION-PLAN.md), not an equal L4Re-versus-seL4 selection exercise.
 - No code has been imported and no implementation build or physical boot has been performed.
+- HIOS development uses a native, reproducible non-Docker toolchain; QEMU is allowed only for disposable development tests.
 
 ## Start here
 
