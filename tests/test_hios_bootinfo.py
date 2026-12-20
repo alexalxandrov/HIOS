@@ -426,7 +426,10 @@ class BootInfoParserTests(unittest.TestCase):
             build_untyped_inventory(malformed)
 
     def test_untyped_inventory_rejects_overlapping_manual_descriptors(self) -> None:
-        frame, extra = make_fixture()
+        frame, extra = make_fixture(untyped_descs=[
+            (0x10000000, 20, 0),
+            (0x20000000, 20, 1),
+        ])
         info = parse_bootinfo(frame, extra)
         malformed = replace(
             info,
