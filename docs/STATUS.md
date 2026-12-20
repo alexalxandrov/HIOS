@@ -1,8 +1,8 @@
 # HIOS engineering status and agent handoff
 
-Last checked: **2026-12-20 19:50:10 UTC**  
+Last checked: **2026-12-20 19:52:27 UTC**  
 Repository: [alexalxandrov/HIOS](https://github.com/alexalxandrov/HIOS)  
-Main HEAD observed immediately before this status refresh: `ba611ae0ab7b29037bf5a9c3cbe7909993e24e24`
+Main HEAD observed immediately before this status refresh: `a4fc0bc710d5d68ede7f823bd651a17d737ca195`
 
 This file is the short operational handoff for every new contributor or AI agent. It is a dated snapshot, not a live status page: re-check linked GitHub Actions runs before making workflow changes or claiming a result.
 
@@ -81,13 +81,13 @@ The source audit was research-only. A host-side metadata decoder was subsequentl
 ## 5. Host-side BootInfo decoder
 
 Implemented:
-- `tools/hios_bootinfo.py` decodes the classic, non-MCS seL4 17.0.0 x86_64 base BootInfo frame, slot regions, untyped descriptors and extra-data chunk headers.
+- `tools/hios_bootinfo.py` decodes the classic, non-MCS seL4 17.0.0 x86_64 base BootInfo frame, slot regions, untyped descriptors and extra-data chunk headers. It also parses the x86 MBMMAP payload's byte length and up to 50 fixed 24-byte entries, validates the 20-byte entry payload-size field and rejects 64-bit physical-range overflow.
 - The default profile uses the pinned x86_64 4 KiB page layout and the upstream `KernelMaxNumBootinfoUntypedCaps=230` default. A different kernel build must provide a separately reviewed profile.
-- `tests/test_hios_bootinfo.py` contains 26 synthetic positive/negative tests covering frame size, slot ranges, overlaps, untyped descriptor bounds/flags/alignment and malformed extra chunks.
-- Host Python workflow [run #1](https://github.com/alexalxandrov/HIOS/actions/runs/50671532061) completed successfully: Python compilation and `python -m unittest discover -s tests -v` both passed.
+- `tests/test_hios_bootinfo.py` contains 32 synthetic positive/negative tests covering frame size, slot ranges, overlaps, untyped descriptor bounds/flags/alignment, malformed extra chunks and x86 memory-map payloads.
+- Host Python workflow [run #4](https://github.com/alexalxandrov/HIOS/actions/runs/50672120855) completed successfully after the memory-map parser was added: Python compilation and full `python -m unittest discover -s tests -v` both passed. Earlier host run #1 also passed.
 
 Limitations:
-- The decoder handles metadata only; extra chunk payloads are retained as raw bytes. It does not parse the Multiboot memory-map payload internals.
+- The decoder handles metadata only. It parses the pinned x86 MBMMAP payload; other extra-chunk payloads (ACPI, framebuffer and VBE) remain raw bytes. It does not authenticate or interpret ACPI tables or framebuffer state.
 - Synthetic fixtures are not captured from a running seL4 initial task.
 - It does not authenticate the boot chain, verify actual CNode slot contents/object types/rights, or delegate capabilities.
 - It is not linked into a HIOS root task; no ABI or service authority policy was approved.
@@ -108,7 +108,7 @@ Next: verify the configured untyped descriptor capacity against generated build 
 ## 7. Next tasks for the next agent
 
 1. Check live status and logs for [run #22](https://github.com/alexalxandrov/HIOS/actions/runs/50661948723) and [run #23](https://github.com/alexalxandrov/HIOS/actions/runs/50670329015). Preserve the exact result and evidence artifacts. Do not cancel or restart either run without a concrete reason.
-2. Run #23 has reached the verbose regression step. Retrieve its live logs/telemetry when available to identify the exact inner regression test and resource use. At 19:50:10 UTC the job-log endpoint still returned `BlobNotFound`; record this limitation and do not guess.
+2. Run #23 has reached the verbose regression step. Retrieve its live logs/telemetry when available to identify the exact inner regression test and resource use. At 19:52:27 UTC the job-log endpoint still returned `BlobNotFound`; record this limitation and do not guess.
 3. Review `tools/hios_bootinfo.py` against the exact generated X64 C configuration, especially `KernelMaxNumBootinfoUntypedCaps`; add property/fuzz tests and decide which extra-chunk payloads need bounded sub-parsers. Keep the parser host-only until the initial task exists.
 4. Define the initial task's minimum authority partition and service grants. Keep ADR-0002 PROPOSED; do not freeze the public ABI.
 5. Only after parser tests pass and a native non-Docker workspace is approved, build a disposable single-core QEMU rootserver/two-service prototype.
