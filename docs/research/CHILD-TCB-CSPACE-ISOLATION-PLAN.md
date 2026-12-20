@@ -1,10 +1,10 @@
 # Child TCB and CSpace isolation experiment plan
 
-Status: **DESIGN ONLY — NOT APPROVED FOR IMPLEMENTATION**
+Status: **OWNER APPROVED — NINE QEMU PASSES, INCLUDING EIGHT HARDENED REPEATS**
 
 Baseline: seL4 17.0.0, classic non-MCS X64, single-core, Fastpath OFF, IOMMU OFF. Source lock: `62e345c240a15671484530b4e6e069ce266c28d7`.
 
-This plan is the next gate after prototype 1's one-Endpoint QEMU pass. It is not an authorization to allocate more objects or start another task. The owner must approve the detailed experiment before code is written.
+This plan is the next gate after prototype 1's one-Endpoint QEMU pass. It is not an authorization to allocate more objects or start another task. The project owner explicitly approved implementation in the conversation on 2026-12-20. Scope remains limited to this disposable QEMU experiment.
 
 ## Goal
 
@@ -31,7 +31,7 @@ Child CSpace:
 - slot 1 contains only the minted send-only Endpoint capability;
 - no root CNode, untyped, IRQControl, IOPortControl, IOSpace, device untyped, MMIO or DMA capability is delegated.
 
-The child root is installed with `seL4_TCB_Configure` using the child CNode cap. The pinned API requires the CNode, VSpace and IPC-buffer extra-cap arguments; its fault endpoint CPtr is interpreted in the child CSpace. Verify the exact null-fault-endpoint behaviour against the pinned `validFaultHandler` path before implementation.
+The child root is installed with `seL4_TCB_Configure` using the child CNode cap. For a radix-4 CNode, the root cap must carry a zero-valued 60-bit guard: `seL4_CNode_CapData_new(0, 60)`. Child CPtrs therefore resolve with depth 4. The pinned non-MCS `TCB_Configure` stores the supplied fault-endpoint CPtr directly in `tcbFaultHandler`; CPtr 0 resolves to the null slot in the child CSpace and intentionally provides no fault handler. The API also requires the child CNode, initial VSpace and initial IPC-buffer frame as extra caps.
 
 ## Proposed execution sequence
 
@@ -39,27 +39,39 @@ The child root is installed with `seL4_TCB_Configure` using the child CNode cap.
 2. Validate two distinct RAM untyped candidates and two empty parent CNode slots. Record their descriptor indices, physical bases, sizeBits and cap tags.
 3. Retype one 16-slot CNode and one TCB. Check exact expected error codes and cap tags after each call.
 4. Mint the existing Endpoint into child CNode slot 1 using `seL4_CanWrite`, badge 0. Verify the destination slot is an Endpoint cap and the parent Endpoint cap remains unchanged.
-5. Configure the child TCB with the new CSpace root and the initial VSpace root. For the first test, a dedicated static child stack in the shared VSpace may be used. If an IPC buffer is needed, use a separately reviewed mapping; do not silently share a live parent buffer.
+5. Configure the child TCB with the new CSpace root and initial VSpace root. Use a dedicated static child stack in the shared VSpace. The prototype deliberately reuses the initial IPC-buffer virtual address and frame cap; the parent blocks in receive while the child sends a zero-word message. This shared buffer is a test convenience, not a safe concurrent-service design. The child entry must not use libc/TLS because a separate TLS block is not configured.
 6. Set the child instruction pointer and stack pointer with `seL4_TCB_WriteRegisters`, then resume it.
-7. Child code verifies slot 0 is null and slot 1 is an Endpoint cap using debug-only cap identification, then sends a zero-word message through slot 1. Parent blocks on the original receive-cap and verifies the message/badge and child-written test result.
-8. Suspend the child. Delete the child Endpoint cap from the child CNode, then delete the child TCB and CNode caps from the parent CSpace. Verify the parent Endpoint remains valid and the child slots are null. Do not claim memory reclamation until the untyped descendant/reset semantics are separately tested.
+7. Child code verifies slot 0 is null and slot 1 is an Endpoint cap using debug-only cap identification, then sends a zero-word message through slot 1. The capability is minted with `seL4_CanWrite` only. Parent blocks on the original receive-cap and verifies the message label/badge and child-written test result. The debug cap tag confirms object type, not the rights bits; send-only authority is established by the exact Mint invocation and successful send.
+8. Suspend the child. Delete the child Endpoint cap from the child CNode, then delete the child TCB and CNode caps from the parent CSpace. Revoke each of the two distinct source untypeds to remove the retyped descendants and reset the objects. Verify the parent Endpoint remains valid and both parent destination slots are null.
 
 ## Why the first child test shares VSpace
 
 A separate x86_64 VSpace requires its own page-table hierarchy, ASID assignment, mappings for code/data/stack/IPC buffer and teardown. That is a distinct authority and memory-isolation gate. Reusing the initial VSpace allows a smaller test of CSpace root installation and attenuated endpoint authority, but all parent/child virtual memory remains mutually accessible. The child must not be trusted with secrets or treated as an isolated service.
 
-## Required negative tests
+## Validation matrix
 
-- invalid CNode size and insufficient source memory;
-- device untyped rejected for both CNode and TCB creation;
-- non-empty destination slot rejected without consuming source state;
-- invalid child CSpace root / VSpace root rejected by TCB Configure;
-- invalid or misaligned IPC-buffer configuration rejected;
-- endpoint cap mint with no rights rejected or produces a cap that cannot perform send;
-- child slot 0 remains null and parent control caps are not reachable through the child root;
-- child is suspended before any cleanup/revocation, and no stale TCB or endpoint capability remains after teardown.
+Passed in first QEMU run #50:
 
-Every expected error must be asserted by the program, not inferred from a debug log. The test must fail closed if an object or capability appears in an unexpected slot.
+- CNode radix zero rejected with seL4_InvalidArgument.
+- Device untyped rejected for both CNode and TCB creation with seL4_InvalidArgument.
+- Wrong CSpace root and wrong VSpace root rejected by TCB Configure with seL4_IllegalOperation.
+- Misaligned IPC-buffer address rejected with seL4_AlignmentError.
+- A real 16-slot CNode and TCB were created from distinct non-device untyped descriptors.
+- seL4_CNode_Mint installed the existing Endpoint in child slot 1 using seL4_CanWrite; child observed slot 0 null and slot 1 Endpoint, then successfully sent a zero-word IPC message.
+- Parent received label 0x48494f53, length 0 and badge 0; child result was 1.
+- Child was suspended; its endpoint cap, TCB and CNode caps were deleted; both source untypeds were revoked; parent slots became null and the original Endpoint remained valid.
+
+Runs #56 through #61 and final PR-head validation [#63](https://github.com/alexalxandrov/HIOS/actions/runs/50685154973) all passed the hardened checks:
+- CNode insufficient-memory rejection using a requested object one bit larger than its source untyped.
+- Occupied parent destination rejection without consuming the CNode source.
+- Full scan of all 16 child CSpace slots; slot 1 is the only non-null slot.
+
+Known test limitations:
+- The available BootInfo RAM untypeds have minimum sizeBits=11, equal to the generated TCB object size, so a too-small RAM source cannot be used to exercise TCB-specific insufficient-memory rejection. The CNode path covers this failure class.
+- Endpoint rights are set by the exact seL4_CNode_Mint(..., seL4_CanWrite, ...) call. DebugCapIdentify reports cap type, not rights bits; a separate negative receive-rights syscall test is not yet implemented.
+- The test scans all 16 child slots but does not deliberately trigger a guard fault using an out-of-range CPtr.
+
+Every expected error is asserted by the program, not inferred from a debug log. The test fails closed if any child slot has an unexpected cap type or the final cleanup invariants do not hold.
 
 ## Pinned source references
 
@@ -74,4 +86,4 @@ Every expected error must be asserted by the program, not inferred from a debug 
 
 A passing result would establish one child TCB with a distinct CSpace and one send-only Endpoint cap under a shared VSpace. It would **not** establish memory isolation, a process model, service manager, stable IPC ABI, scheduler policy, robust fault handling, restart/revocation safety, device isolation, DMA/IOMMU safety, SMP, UEFI, or physical hardware readiness.
 
-The owner must review and explicitly approve this plan before implementation. ADR-0002 remains PROPOSED.
+Prototype 2 passed native build and disposable QEMU in [run #50](https://github.com/alexalxandrov/HIOS/actions/runs/50683266072), hardened repeats [#56](https://github.com/alexalxandrov/HIOS/actions/runs/50683655953), [#57](https://github.com/alexalxandrov/HIOS/actions/runs/50683898633), [#58](https://github.com/alexalxandrov/HIOS/actions/runs/50684103223), [#59](https://github.com/alexalxandrov/HIOS/actions/runs/50684325368), [#60](https://github.com/alexalxandrov/HIOS/actions/runs/50684508786), [#61](https://github.com/alexalxandrov/HIOS/actions/runs/50684702572), final PR-head [#63](https://github.com/alexalxandrov/HIOS/actions/runs/50685154973), and same-source repeat [#64](https://github.com/alexalxandrov/HIOS/actions/runs/50685378032). All nine passed the implemented child TCB/CSpace/IPC/cleanup checks. Hardened repeats #56–#61 and #63 passed CNode insufficient-memory/occupied-destination rejection and full 16-slot CSpace inventory; #64 confirmed IPC, cleanup/revocation and readiness markers. PR #10 contains the implementation; its merge state is recorded in `docs/STATUS.md`. Run #50 artifact [17389201316](https://github.com/alexalxandrov/HIOS/actions/runs/50683266072/artifacts/17389201316), SHA-256 `ec04a4be2e9f1378952f011613a952739dc636f9f0f2fadde76b2b7aeac59cea`; run #56 artifact [17389327245](https://github.com/alexalxandrov/HIOS/actions/runs/50683655953/artifacts/17389327245), SHA-256 `8b30ef53c2335b1e3d85b679ea12f1f24d95cf4f4e9122308417a91d0162c6dc`; run #57 artifact [17390030247](https://github.com/alexalxandrov/HIOS/actions/runs/50683898633/artifacts/17390030247), SHA-256 `b2c372e078f26448ef9f9cb62f9f1c1961a4495bfd184534079fe0ec7ccdb9a0`; run #58 artifact [17389601576](https://github.com/alexalxandrov/HIOS/actions/runs/50684103223/artifacts/17389601576), SHA-256 `6fa57ead7e316d42c2e281f3525b0b79e7a6393772b3723356891a754fab3f46`; run #59 artifact [17389637791](https://github.com/alexalxandrov/HIOS/actions/runs/50684325368/artifacts/17389637791), SHA-256 `3b967dd03ec84ddf36b718b5c4ad3e18b535e981ed29fd580b85efbd14dfa41f`; run #60 artifact [17389432503](https://github.com/alexalxandrov/HIOS/actions/runs/50684508786/artifacts/17389432503), SHA-256 `01689ee606da2471ec48e4b1fff8a89a5af5e057c6b41e10121db06acb294537`; run #61 artifact [17389388900](https://github.com/alexalxandrov/HIOS/actions/runs/50684702572/artifacts/17389388900), SHA-256 `5b8cc1d8dfd0571986b61c0b45e1c305e2d1e07c1f79ee2c50558158496c4f66`; run #63 artifact [17389069500](https://github.com/alexalxandrov/HIOS/actions/runs/50685154973/artifacts/17389069500), SHA-256 `a50783a0c79ea6a852b0d69057b91bb682eae843c2bfa8a9ff16c53434ded6cd`. Evidence artifact for run #64: [17389912269](https://github.com/alexalxandrov/HIOS/actions/runs/50685378032/artifacts/17389912269). ADR-0002 remains PROPOSED.

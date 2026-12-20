@@ -1,10 +1,11 @@
 /*
- * HIOS bootstrap — one-object untyped retype experiment, prototype 1.
+ * HIOS bootstrap — bounded child CSpace experiment, prototype 2.
  *
- * This is a disposable single-core QEMU experiment. It creates exactly one
- * Endpoint object from a non-device BootInfo untyped capability. It does not
- * create child tasks, delegate capabilities, access devices, or implement an
- * allocator/service ABI.
+ * Disposable single-core QEMU only. It creates one Endpoint, one 16-slot
+ * child CNode and one child TCB from three distinct non-device untypeds.
+ * The child receives only a send-only minted Endpoint capability. Parent and
+ * child intentionally share the initial VSpace and IPC-buffer mapping; this
+ * is not memory isolation, a sandbox, a service manager or an allocator.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -30,6 +31,20 @@
 #define HIOS_CAP_TAG_NULL 0u
 #define HIOS_CAP_TAG_UNTYPED 2u
 #define HIOS_CAP_TAG_ENDPOINT 4u
+#define HIOS_CHILD_CNODE_RADIX 4u
+#define HIOS_CHILD_CNODE_GUARD_BITS (seL4_WordBits - HIOS_CHILD_CNODE_RADIX)
+#define HIOS_CHILD_MESSAGE_LABEL 0x48494f53u
+#define HIOS_CHILD_PRIORITY 100u
+
+#ifdef CONFIG_KERNEL_MCS
+#error "Prototype 2 is qualified only for classic non-MCS seL4"
+#endif
+
+static uint8_t child_stack[8192] __attribute__((aligned(16)));
+static volatile seL4_Word child_result;
+static volatile seL4_Uint32 child_slot0_tag;
+static volatile seL4_Uint32 child_slot1_tag;
+static volatile seL4_Uint32 child_nonempty_slots;
 
 #if CONFIG_MAX_NUM_BOOTINFO_UNTYPED_CAPS != HIOS_EXPECTED_MAX_UNTYPED_CAPS
 #error "HIOS bootstrap profile and generated seL4 BootInfo capacity differ"
@@ -148,7 +163,7 @@ static int require_cap_tag(seL4_CPtr slot, seL4_Uint32 expected, const char *lab
     return actual == expected ? 0 : -1;
 }
 
-static int run_retype_experiment(const seL4_BootInfo *bootinfo)
+static int run_retype_experiment(const seL4_BootInfo *bootinfo, seL4_CPtr *endpoint_out, seL4_CPtr *endpoint_source_out)
 {
     if (bootinfo->empty.start >= bootinfo->empty.end) {
         puts("HIOS_RETYPE_ERROR no_empty_destination_slot");
@@ -280,9 +295,407 @@ static int run_retype_experiment(const seL4_BootInfo *bootinfo)
         return -1;
     }
 
+    *endpoint_out = destination;
+    *endpoint_source_out = ram.cap;
     puts("HIOS_RETYPE_READY objects_created=1 type=endpoint device_authority=unchanged services=0");
     return 0;
 }
+
+
+static untyped_candidate_t select_ram_untyped_excluding(const seL4_BootInfo *bootinfo,
+                                                         seL4_Word minimum_bits,
+                                                         seL4_CPtr exclude_a,
+                                                         seL4_CPtr exclude_b)
+{
+    untyped_candidate_t selected = {0};
+    const seL4_Word count = bootinfo->untyped.end - bootinfo->untyped.start;
+
+    for (seL4_Word i = 0; i < count; ++i) {
+        const seL4_CPtr cap = bootinfo->untyped.start + i;
+        const seL4_UntypedDesc descriptor = bootinfo->untypedList[i];
+        if (descriptor.isDevice || descriptor.sizeBits < minimum_bits ||
+            cap == exclude_a || cap == exclude_b) {
+            continue;
+        }
+        if (!selected.found || descriptor.sizeBits < selected.descriptor.sizeBits) {
+            selected.cap = cap;
+            selected.descriptor_index = i;
+            selected.descriptor = descriptor;
+            selected.found = true;
+        }
+    }
+    return selected;
+}
+
+static int find_two_empty_parent_slots(const seL4_BootInfo *bootinfo,
+                                       seL4_CPtr endpoint_slot,
+                                       seL4_CPtr *first,
+                                       seL4_CPtr *second)
+{
+    if (endpoint_slot == (seL4_CPtr)-1) {
+        return -1;
+    }
+    seL4_Word found = 0;
+    for (seL4_CPtr slot = endpoint_slot + 1; slot < bootinfo->empty.end; ++slot) {
+        if (seL4_DebugCapIdentify(slot) != HIOS_CAP_TAG_NULL) {
+            continue;
+        }
+        if (found == 0) {
+            *first = slot;
+            found = 1;
+        } else {
+            *second = slot;
+            return 0;
+        }
+    }
+    return -1;
+}
+
+static void __attribute__((no_stack_protector)) child_task_entry(void)
+{
+    child_slot0_tag = seL4_DebugCapIdentify(0);
+    child_slot1_tag = seL4_DebugCapIdentify(1);
+    child_nonempty_slots = 0;
+    child_result = 1;
+
+    for (seL4_CPtr slot = 0; slot < (1u << HIOS_CHILD_CNODE_RADIX); ++slot) {
+        const seL4_Uint32 tag = seL4_DebugCapIdentify(slot);
+        if (tag != HIOS_CAP_TAG_NULL) {
+            ++child_nonempty_slots;
+        }
+        if ((slot == 1 && tag != HIOS_CAP_TAG_ENDPOINT) ||
+            (slot != 1 && tag != HIOS_CAP_TAG_NULL)) {
+            child_result = 4;
+        }
+    }
+    if (child_slot0_tag != HIOS_CAP_TAG_NULL) {
+        child_result = 2;
+    } else if (child_slot1_tag != HIOS_CAP_TAG_ENDPOINT) {
+        child_result = 3;
+    }
+
+    if (child_slot1_tag == HIOS_CAP_TAG_ENDPOINT) {
+        seL4_SendWithMRs(1, seL4_MessageInfo_new(HIOS_CHILD_MESSAGE_LABEL, 0, 0, 0),
+                       seL4_Null, seL4_Null, seL4_Null, seL4_Null);
+    }
+
+    for (;;) {
+        seL4_Yield();
+    }
+}
+
+
+static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
+                                       seL4_CPtr endpoint_slot,
+                                       seL4_CPtr endpoint_source_slot)
+{
+    const seL4_Word cnode_object_bits = seL4_SlotBits + HIOS_CHILD_CNODE_RADIX;
+    const untyped_candidate_t cnode_source =
+        select_ram_untyped_excluding(bootinfo, cnode_object_bits,
+                                     endpoint_source_slot, (seL4_CPtr)-1);
+    const untyped_candidate_t tcb_source =
+        select_ram_untyped_excluding(bootinfo, seL4_TCBBits,
+                                     endpoint_source_slot,
+                                     cnode_source.found ? cnode_source.cap : (seL4_CPtr)-1);
+    const untyped_candidate_t device =
+        select_device_untyped(bootinfo, seL4_TCBBits);
+
+    if (!cnode_source.found || !tcb_source.found || !device.found) {
+        puts("HIOS_CHILD_ERROR missing_distinct_ram_or_device_untyped");
+        return -1;
+    }
+    if (endpoint_source_slot < bootinfo->untyped.start ||
+        endpoint_source_slot >= bootinfo->untyped.end) {
+        puts("HIOS_CHILD_ERROR endpoint_source_outside_untyped_region");
+        return -1;
+    }
+    const seL4_UntypedDesc endpoint_source_desc =
+        bootinfo->untypedList[endpoint_source_slot - bootinfo->untyped.start];
+    if (cnode_source.cap == tcb_source.cap ||
+        cnode_source.descriptor.paddr == tcb_source.descriptor.paddr ||
+        cnode_source.descriptor.paddr == endpoint_source_desc.paddr ||
+        tcb_source.descriptor.paddr == endpoint_source_desc.paddr) {
+        puts("HIOS_CHILD_ERROR untyped_sources_not_physically_distinct");
+        return -1;
+    }
+
+    seL4_CPtr cnode_slot = 0;
+    seL4_CPtr tcb_slot = 0;
+    if (find_two_empty_parent_slots(bootinfo, endpoint_slot,
+                                    &cnode_slot, &tcb_slot) != 0) {
+        puts("HIOS_CHILD_ERROR no_two_empty_parent_slots");
+        return -1;
+    }
+    if (require_cap_tag(cnode_slot, HIOS_CAP_TAG_NULL, "child_cnode_destination") != 0 ||
+        require_cap_tag(tcb_slot, HIOS_CAP_TAG_NULL, "child_tcb_destination") != 0) {
+        puts("HIOS_CHILD_ERROR parent_destination_not_null");
+        return -1;
+    }
+
+    printf("HIOS_CHILD_SOURCE kind=cnode slot=%" PRIuPTR
+           " descriptor=%" PRIuPTR " paddr=0x%" PRIxPTR " size_bits=%u\n",
+           (uintptr_t)cnode_source.cap, (uintptr_t)cnode_source.descriptor_index,
+           (uintptr_t)cnode_source.descriptor.paddr,
+           (unsigned)cnode_source.descriptor.sizeBits);
+    printf("HIOS_CHILD_SOURCE kind=tcb slot=%" PRIuPTR
+           " descriptor=%" PRIuPTR " paddr=0x%" PRIxPTR " size_bits=%u\n",
+           (uintptr_t)tcb_source.cap, (uintptr_t)tcb_source.descriptor_index,
+           (uintptr_t)tcb_source.descriptor.paddr,
+           (unsigned)tcb_source.descriptor.sizeBits);
+
+    const seL4_Error invalid_cnode_size = seL4_Untyped_Retype(
+        cnode_source.cap, seL4_CapTableObject, 0,
+        seL4_CapInitThreadCNode, 0, 0, cnode_slot, 1);
+    printf("HIOS_CHILD_NEGATIVE case=cnode_radix_zero expected=%u actual=%u\n",
+           (unsigned)seL4_InvalidArgument, (unsigned)invalid_cnode_size);
+    if (invalid_cnode_size != seL4_InvalidArgument ||
+        require_cap_tag(cnode_slot, HIOS_CAP_TAG_NULL, "after_invalid_cnode_size") != 0 ||
+        require_cap_tag(cnode_source.cap, HIOS_CAP_TAG_UNTYPED, "cnode_source_after_invalid_size") != 0) {
+        puts("HIOS_CHILD_ERROR invalid_cnode_size_test_failed");
+        return -1;
+    }
+
+    const seL4_Word oversized_cnode_radix =
+        (seL4_Word)cnode_source.descriptor.sizeBits - seL4_SlotBits + 1;
+    const seL4_Error insufficient_cnode_memory = seL4_Untyped_Retype(
+        cnode_source.cap, seL4_CapTableObject, oversized_cnode_radix,
+        seL4_CapInitThreadCNode, 0, 0, cnode_slot, 1);
+    printf("HIOS_CHILD_NEGATIVE case=cnode_insufficient_memory expected=%u actual=%u"
+           " requested_object_size_bits=%" PRIuPTR " source_size_bits=%u\n",
+           (unsigned)seL4_NotEnoughMemory, (unsigned)insufficient_cnode_memory,
+           (uintptr_t)(oversized_cnode_radix + seL4_SlotBits),
+           (unsigned)cnode_source.descriptor.sizeBits);
+    if (insufficient_cnode_memory != seL4_NotEnoughMemory ||
+        require_cap_tag(cnode_slot, HIOS_CAP_TAG_NULL, "after_cnode_insufficient_memory") != 0 ||
+        require_cap_tag(cnode_source.cap, HIOS_CAP_TAG_UNTYPED, "cnode_source_after_insufficient_memory") != 0) {
+        puts("HIOS_CHILD_ERROR cnode_insufficient_memory_test_failed");
+        return -1;
+    }
+
+    const seL4_Error occupied_parent_destination = seL4_Untyped_Retype(
+        cnode_source.cap, seL4_CapTableObject, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, 0, 0, endpoint_slot, 1);
+    printf("HIOS_CHILD_NEGATIVE case=occupied_parent_destination expected=%u actual=%u\n",
+           (unsigned)seL4_DeleteFirst, (unsigned)occupied_parent_destination);
+    if (occupied_parent_destination != seL4_DeleteFirst ||
+        require_cap_tag(endpoint_slot, HIOS_CAP_TAG_ENDPOINT, "endpoint_after_child_occupied_reject") != 0 ||
+        require_cap_tag(cnode_source.cap, HIOS_CAP_TAG_UNTYPED, "cnode_source_after_occupied_reject") != 0) {
+        puts("HIOS_CHILD_ERROR occupied_parent_destination_test_failed");
+        return -1;
+    }
+
+    const seL4_Error device_cnode = seL4_Untyped_Retype(
+        device.cap, seL4_CapTableObject, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, 0, 0, cnode_slot, 1);
+    const seL4_Error device_tcb = seL4_Untyped_Retype(
+        device.cap, seL4_TCBObject, 0,
+        seL4_CapInitThreadCNode, 0, 0, tcb_slot, 1);
+    printf("HIOS_CHILD_NEGATIVE case=device_cnode expected=%u actual=%u\n",
+           (unsigned)seL4_InvalidArgument, (unsigned)device_cnode);
+    printf("HIOS_CHILD_NEGATIVE case=device_tcb expected=%u actual=%u\n",
+           (unsigned)seL4_InvalidArgument, (unsigned)device_tcb);
+    if (device_cnode != seL4_InvalidArgument || device_tcb != seL4_InvalidArgument ||
+        require_cap_tag(cnode_slot, HIOS_CAP_TAG_NULL, "after_device_cnode") != 0 ||
+        require_cap_tag(tcb_slot, HIOS_CAP_TAG_NULL, "after_device_tcb") != 0 ||
+        require_cap_tag(device.cap, HIOS_CAP_TAG_UNTYPED, "device_source_after_child_rejects") != 0) {
+        puts("HIOS_CHILD_ERROR device_untyped_negative_test_failed");
+        return -1;
+    }
+
+    const seL4_Error cnode_result = seL4_Untyped_Retype(
+        cnode_source.cap, seL4_CapTableObject, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, 0, 0, cnode_slot, 1);
+    printf("HIOS_CHILD_CREATE type=cnode radix=%u object_size_bits=%" PRIuPTR
+           " result=%u slot=%" PRIuPTR "\n",
+           HIOS_CHILD_CNODE_RADIX, (uintptr_t)cnode_object_bits,
+           (unsigned)cnode_result, (uintptr_t)cnode_slot);
+    if (cnode_result != seL4_NoError) {
+        puts("HIOS_CHILD_ERROR cnode_retype_failed");
+        return -1;
+    }
+
+    const seL4_Error tcb_result = seL4_Untyped_Retype(
+        tcb_source.cap, seL4_TCBObject, 0,
+        seL4_CapInitThreadCNode, 0, 0, tcb_slot, 1);
+    printf("HIOS_CHILD_CREATE type=tcb object_size_bits=%u result=%u slot=%" PRIuPTR "\n",
+           (unsigned)seL4_TCBBits, (unsigned)tcb_result, (uintptr_t)tcb_slot);
+    if (tcb_result != seL4_NoError) {
+        puts("HIOS_CHILD_ERROR tcb_retype_failed");
+        return -1;
+    }
+
+    if (seL4_DebugCapIdentify(cnode_slot) == HIOS_CAP_TAG_NULL ||
+        seL4_DebugCapIdentify(tcb_slot) == HIOS_CAP_TAG_NULL ||
+        require_cap_tag(endpoint_slot, HIOS_CAP_TAG_ENDPOINT, "parent_endpoint_before_mint") != 0 ||
+        require_cap_tag(cnode_source.cap, HIOS_CAP_TAG_UNTYPED, "cnode_source_after_create") != 0 ||
+        require_cap_tag(tcb_source.cap, HIOS_CAP_TAG_UNTYPED, "tcb_source_after_create") != 0) {
+        puts("HIOS_CHILD_ERROR created_object_source_verification_failed");
+        return -1;
+    }
+
+    const seL4_Word cspace_data =
+        seL4_CNode_CapData_new(0, HIOS_CHILD_CNODE_GUARD_BITS).words[0];
+    if (bootinfo->ipcBuffer == NULL) {
+        puts("HIOS_CHILD_ERROR initial_ipc_buffer_null");
+        return -1;
+    }
+    const seL4_Word ipc_buffer = (seL4_Word)(uintptr_t)bootinfo->ipcBuffer;
+    if ((ipc_buffer & (((seL4_Word)1 << seL4_IPCBufferSizeBits) - 1)) != 0) {
+        puts("HIOS_CHILD_ERROR initial_ipc_buffer_not_aligned");
+        return -1;
+    }
+
+    const seL4_Error invalid_cspace = seL4_TCB_Configure(
+        tcb_slot, 0, endpoint_slot, 0,
+        seL4_CapInitThreadVSpace, 0,
+        ipc_buffer, seL4_CapInitThreadIPCBuffer);
+    printf("HIOS_CHILD_NEGATIVE case=configure_wrong_cspace expected=%u actual=%u\n",
+           (unsigned)seL4_IllegalOperation, (unsigned)invalid_cspace);
+    if (invalid_cspace != seL4_IllegalOperation) {
+        puts("HIOS_CHILD_ERROR invalid_cspace_test_failed");
+        return -1;
+    }
+
+    const seL4_Error invalid_vspace = seL4_TCB_Configure(
+        tcb_slot, 0, cnode_slot, cspace_data,
+        endpoint_slot, 0,
+        ipc_buffer, seL4_CapInitThreadIPCBuffer);
+    printf("HIOS_CHILD_NEGATIVE case=configure_wrong_vspace expected=%u actual=%u\n",
+           (unsigned)seL4_IllegalOperation, (unsigned)invalid_vspace);
+    if (invalid_vspace != seL4_IllegalOperation) {
+        puts("HIOS_CHILD_ERROR invalid_vspace_test_failed");
+        return -1;
+    }
+
+    const seL4_Error invalid_ipc_buffer = seL4_TCB_Configure(
+        tcb_slot, 0, cnode_slot, cspace_data,
+        seL4_CapInitThreadVSpace, 0,
+        ipc_buffer + 1, seL4_CapInitThreadIPCBuffer);
+    printf("HIOS_CHILD_NEGATIVE case=configure_misaligned_ipc_buffer expected=%u actual=%u\n",
+           (unsigned)seL4_AlignmentError, (unsigned)invalid_ipc_buffer);
+    if (invalid_ipc_buffer != seL4_AlignmentError) {
+        puts("HIOS_CHILD_ERROR invalid_ipc_buffer_test_failed");
+        return -1;
+    }
+
+    const seL4_Error configure_result = seL4_TCB_Configure(
+        tcb_slot, 0, cnode_slot, cspace_data,
+        seL4_CapInitThreadVSpace, 0,
+        ipc_buffer, seL4_CapInitThreadIPCBuffer);
+    printf("HIOS_CHILD_CONFIGURE cspace_radix=%u cspace_guard_bits=%u"
+           " shared_vspace=1 shared_ipc_buffer=1 result=%u\n",
+           HIOS_CHILD_CNODE_RADIX, HIOS_CHILD_CNODE_GUARD_BITS,
+           (unsigned)configure_result);
+    if (configure_result != seL4_NoError) {
+        puts("HIOS_CHILD_ERROR tcb_configure_failed");
+        return -1;
+    }
+
+    const seL4_Error mint_result = seL4_CNode_Mint(
+        cnode_slot, 1, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, endpoint_slot, seL4_WordBits,
+        seL4_CanWrite, 0);
+    printf("HIOS_CHILD_MINT endpoint_source=%" PRIuPTR
+           " child_slot=1 rights=CanWrite result=%u\n",
+           (uintptr_t)endpoint_slot, (unsigned)mint_result);
+    if (mint_result != seL4_NoError ||
+        require_cap_tag(endpoint_slot, HIOS_CAP_TAG_ENDPOINT, "parent_endpoint_after_mint") != 0) {
+        puts("HIOS_CHILD_ERROR endpoint_mint_failed");
+        return -1;
+    }
+
+    const seL4_Error priority_result =
+        seL4_TCB_SetPriority(tcb_slot, seL4_CapInitThreadTCB, HIOS_CHILD_PRIORITY);
+    if (priority_result != seL4_NoError) {
+        printf("HIOS_CHILD_ERROR set_priority result=%u\n", (unsigned)priority_result);
+        return -1;
+    }
+
+    child_result = 0;
+    seL4_UserContext registers = {0};
+    uintptr_t stack_top = (uintptr_t)(child_stack + sizeof(child_stack));
+    stack_top &= ~(uintptr_t)0x0f;
+    stack_top -= sizeof(uintptr_t);
+    *(uintptr_t *)stack_top = 0;
+    registers.rip = (seL4_Word)(uintptr_t)child_task_entry;
+    registers.rsp = (seL4_Word)stack_top;
+    registers.rflags = 0x202;
+
+    const seL4_Error registers_result =
+        seL4_TCB_WriteRegisters(tcb_slot, false, 0, 3, &registers);
+    printf("HIOS_CHILD_REGISTERS rip=0x%" PRIxPTR
+           " rsp=0x%" PRIxPTR " result=%u\n",
+           (uintptr_t)registers.rip, (uintptr_t)registers.rsp,
+           (unsigned)registers_result);
+    if (registers_result != seL4_NoError) {
+        puts("HIOS_CHILD_ERROR write_registers_failed");
+        return -1;
+    }
+
+    const seL4_Error resume_result = seL4_TCB_Resume(tcb_slot);
+    if (resume_result != seL4_NoError) {
+        printf("HIOS_CHILD_ERROR resume_failed result=%u\n", (unsigned)resume_result);
+        return -1;
+    }
+
+    seL4_Word badge = 0;
+    const seL4_MessageInfo_t received = seL4_Recv(endpoint_slot, &badge);
+    const seL4_Word received_label = seL4_MessageInfo_get_label(received);
+    const seL4_Word received_length = seL4_MessageInfo_get_length(received);
+    printf("HIOS_CHILD_IPC label=0x%" PRIxPTR " length=%" PRIuPTR
+           " badge=%" PRIuPTR " child_result=%" PRIuPTR
+           " child_slot0=%" PRIu32 " child_slot1=%" PRIu32 "\n",
+           (uintptr_t)received_label, (uintptr_t)received_length,
+           (uintptr_t)badge, (uintptr_t)child_result,
+           (uint32_t)child_slot0_tag, (uint32_t)child_slot1_tag);
+    printf("HIOS_CHILD_CSPACE child_nonempty_slots=%" PRIu32 "\n",
+           (uint32_t)child_nonempty_slots);
+    if (received_label != HIOS_CHILD_MESSAGE_LABEL || received_length != 0 ||
+        badge != 0 || child_result != 1) {
+        puts("HIOS_CHILD_ERROR child_ipc_or_cspace_validation_failed");
+        return -1;
+    }
+
+    const seL4_Error suspend_result = seL4_TCB_Suspend(tcb_slot);
+    if (suspend_result != seL4_NoError) {
+        printf("HIOS_CHILD_ERROR suspend_failed result=%u\n", (unsigned)suspend_result);
+        return -1;
+    }
+
+    const seL4_Error delete_child_endpoint =
+        seL4_CNode_Delete(cnode_slot, 1, HIOS_CHILD_CNODE_RADIX);
+    if (delete_child_endpoint != seL4_NoError) {
+        printf("HIOS_CHILD_ERROR delete_child_endpoint result=%u\n",
+               (unsigned)delete_child_endpoint);
+        return -1;
+    }
+    const seL4_Error delete_tcb =
+        seL4_CNode_Delete(seL4_CapInitThreadCNode, tcb_slot, seL4_WordBits);
+    const seL4_Error delete_cnode =
+        seL4_CNode_Delete(seL4_CapInitThreadCNode, cnode_slot, seL4_WordBits);
+    if (delete_tcb != seL4_NoError || delete_cnode != seL4_NoError) {
+        printf("HIOS_CHILD_ERROR delete_parent_caps tcb=%u cnode=%u\n",
+               (unsigned)delete_tcb, (unsigned)delete_cnode);
+        return -1;
+    }
+
+    const seL4_Error revoke_tcb_source = seL4_CNode_Revoke(seL4_CapInitThreadCNode, tcb_source.cap, seL4_WordBits);
+    const seL4_Error revoke_cnode_source = seL4_CNode_Revoke(seL4_CapInitThreadCNode, cnode_source.cap, seL4_WordBits);
+    printf("HIOS_CHILD_CLEANUP revoke_tcb=%u revoke_cnode=%u\n",
+           (unsigned)revoke_tcb_source, (unsigned)revoke_cnode_source);
+    if (revoke_tcb_source != seL4_NoError || revoke_cnode_source != seL4_NoError ||
+        require_cap_tag(tcb_slot, HIOS_CAP_TAG_NULL, "tcb_slot_after_revoke") != 0 ||
+        require_cap_tag(cnode_slot, HIOS_CAP_TAG_NULL, "cnode_slot_after_revoke") != 0 ||
+        require_cap_tag(endpoint_slot, HIOS_CAP_TAG_ENDPOINT, "parent_endpoint_after_cleanup") != 0) {
+        puts("HIOS_CHILD_ERROR cleanup_or_capability_invariant_failed");
+        return -1;
+    }
+
+    puts("HIOS_CHILD_READY cspace_slots=16 delegated_caps=1 endpoint_rights=CanWrite"
+         " shared_vspace=1 memory_isolation=0 services=0");
+    return 0;
+}
+
 
 int main(int argc, char *argv[])
 {
@@ -296,7 +709,9 @@ int main(int argc, char *argv[])
         }
     }
 
-    if (run_retype_experiment(bootinfo) != 0) {
+    seL4_CPtr endpoint_slot = 0;
+    seL4_CPtr endpoint_source_slot = 0;
+    if (run_retype_experiment(bootinfo, &endpoint_slot, &endpoint_source_slot) != 0) {
         puts("HIOS_BOOTSTRAP_ERROR retype_experiment_failed");
         fflush(stdout);
         for (;;) {
@@ -304,10 +719,17 @@ int main(int argc, char *argv[])
         }
     }
 
-    puts("HIOS_BOOTSTRAP_READY prototype=1 authority=single-endpoint services=0");
+    if (run_child_cspace_experiment(bootinfo, endpoint_slot, endpoint_source_slot) != 0) {
+        puts("HIOS_BOOTSTRAP_ERROR child_cspace_experiment_failed");
+        fflush(stdout);
+        for (;;) {
+            seL4_Yield();
+        }
+    }
+
+    puts("HIOS_BOOTSTRAP_READY prototype=2 authority=child-cspace-send-only services=0");
     fflush(stdout);
 
-    /* Keep the initial task alive; no other capability is consumed. */
     for (;;) {
         seL4_Yield();
     }

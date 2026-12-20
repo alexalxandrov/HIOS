@@ -202,9 +202,25 @@ Prototype 1 was merged to `main` by [PR #9](https://github.com/alexalxandrov/HIO
 - Build profile: `KernelMaxNumBootinfoUntypedCaps=230`, `KernelDebugBuild=ON`, Fastpath OFF, IOMMU OFF, one node. Live BootInfo had 94 untyped descriptors in this debug build.
 - Evidence artifact [17388177650](https://github.com/alexalxandrov/HIOS/actions/runs/50680747218/artifacts/17388177650), SHA-256 `6824439d02ee61cba94c1af8fde9880be29a693bc19f838ce51d521844323683`.
 
-This validates a single object-creation path and selected failure paths only. `seL4_DebugCapIdentify` reveals cap type, not rights or `capFreeIndex`; the experiment does not measure the resulting object physical address. It does not validate rollback after success, revocation, child CNode/TCB isolation, IPC, restart, devices, DMA, IOMMU, SMP, UEFI or physical hardware. QEMU's exit 124 is the expected 30-second timeout after marker capture, not a failed test.
+This validates a single object-creation path and selected failure paths only. `seL4_DebugCapIdentify` reveals cap type, not rights or `capFreeIndex`; the experiment does not measure the resulting object physical address. It does not validate child task isolation, IPC, restart, devices, DMA, IOMMU, SMP, UEFI or physical hardware. QEMU's exit 124 is the expected 30-second timeout after marker capture, not a failed test.
 
-Next gate: design a child CNode/TCB experiment with an explicit authority graph, restricted grants, failure paths and cleanup/revocation before implementation. ADR-0002 remains PROPOSED.
+Prototype 2 now separately validates child CSpace separation, attenuated Endpoint mint, zero-word IPC and cleanup under a shared VSpace; see [CHILD-TCB-CSPACE-ISOLATION-PLAN.md](CHILD-TCB-CSPACE-ISOLATION-PLAN.md). ADR-0002 remains PROPOSED.
+
+## 9E. Child TCB / CSpace prototype 2 — shared VSpace
+
+Owner-approved implementation is on [feature/child-cspace-one-endpoint](https://github.com/alexalxandrov/HIOS/tree/feature/child-cspace-one-endpoint); PR [#10](https://github.com/alexalxandrov/HIOS/pull/10) is open pending merge. Nine native-build + disposable-QEMU runs passed: first end-to-end [#50](https://github.com/alexalxandrov/HIOS/actions/runs/50683266072), six hardened repeats [#56](https://github.com/alexalxandrov/HIOS/actions/runs/50683655953), [#57](https://github.com/alexalxandrov/HIOS/actions/runs/50683898633), [#58](https://github.com/alexalxandrov/HIOS/actions/runs/50684103223), [#59](https://github.com/alexalxandrov/HIOS/actions/runs/50684325368), [#60](https://github.com/alexalxandrov/HIOS/actions/runs/50684508786) and [#61](https://github.com/alexalxandrov/HIOS/actions/runs/50684702572), final PR-head [#63](https://github.com/alexalxandrov/HIOS/actions/runs/50685154973), and same-source repeat [#64](https://github.com/alexalxandrov/HIOS/actions/runs/50685378032). Evidence artifact #64: [17389912269](https://github.com/alexalxandrov/HIOS/actions/runs/50685378032/artifacts/17389912269).
+
+- Uses three physically distinct non-device RAM untypeds: one for the Endpoint, one for a radix-4 CNode, and one for the TCB.
+- Creates a 16-slot child CNode and one TCB. The child CSpace root is configured with a 60-bit zero guard; slot 0 remains null.
+- Mints the existing Endpoint into child slot 1 using seL4_CanWrite only. The child sends a zero-word message using TLS-independent seL4_SendWithMRs; the parent receives the expected label, zero badge and zero message length.
+- TCB_Configure negative checks reject wrong CSpace root, wrong VSpace root and misaligned IPC buffer. Device untypeds are rejected for both CNode and TCB retype.
+- Hardened runs #56–#61 and #63 also verify CNode insufficient-memory rejection, occupied parent destination rejection and exactly one non-null slot across the full child CSpace. Run #64 independently confirms child-to-parent IPC, cleanup/revocation and final readiness markers. Shared VSpace remains an explicit limitation.
+- Cleanup suspends the child, deletes its Endpoint cap and parent TCB/CNode caps, then invokes seL4_CNode_Revoke on both object source untypeds. Parent slots return to null and the parent Endpoint remains valid.
+- Latest evidence artifact [17389388900](https://github.com/alexalxandrov/HIOS/actions/runs/50684702572/artifacts/17389388900), SHA-256 5b8cc1d8dfd0571986b61c0b45e1c305e2d1e07c1f79ee2c50558158496c4f66.
+- Limitations: shared initial VSpace and IPC buffer; no memory isolation, child TLS, service ABI, restart protocol, rights-bit introspection, separate VSpace or hardware validation. The generated TCB object size is 11 bits, equal to the smallest available RAM untyped, so a TCB-specific insufficient-memory case is unavailable in this BootInfo profile.
+
+Next gate: design a distinct VSpace/ASID experiment before calling this a process-isolation or service prototype. ADR-0002 remains PROPOSED.
+
 ## 10. Evidence bundle
 
 For every CI run, retain:
