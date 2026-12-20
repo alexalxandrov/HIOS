@@ -11,7 +11,7 @@ target_compile_options(hios-bootstrap PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(hios-bootstrap
     sel4
     muslc utils sel4tutorials
-    sel4runtime sel4muslcsys sel4platsupport sel4utils sel4debug)
+    sel4muslcsys sel4platsupport sel4utils sel4debug)
 
 include(rootserver)
 DeclareRootserver(hios-bootstrap)
