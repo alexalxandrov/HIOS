@@ -135,59 +135,7 @@ jobs:
           OUT="$RUNNER_TEMP/hios-config-evidence"
           mkdir -p "$OUT/generated"
           test -f "$BUILD/CMakeCache.txt"
-          grep -Eq '^KernelMaxNumBootinfoUntypedCaps:(STRING|INTERNAL)=230        run: |
-          set -Eeuo pipefail
-          BUILD="$RUNNER_TEMP/hios-workspace/build-hios"
-          cd "$BUILD"
-          test -x "$BUILD/simulate"
-          {
-            echo "=== simulate executable ==="
-            file "$BUILD/simulate"
-            sed -n '1,100p' "$BUILD/simulate"
-            echo "=== simulate dry run ==="
-            "$BUILD/simulate" --dry-run
-            echo "=== QEMU version ==="
-            qemu-system-x86_64 --version
-          } > "$RUNNER_TEMP/qemu-diagnostics.log" 2>&1
-          cat "$RUNNER_TEMP/qemu-diagnostics.log"
-          set +e
-          timeout --signal=TERM 30s "$BUILD/simulate" \
-            --serial="-serial file:$RUNNER_TEMP/hios-serial.log" \
-            --extra-qemu-args="-debugcon file:$RUNNER_TEMP/hios-debugcon.log" \
-            > "$RUNNER_TEMP/hios-qemu.log" 2>&1
-          qemu_rc=$?
-          set -e
-          echo "QEMU exit code: $qemu_rc"
-          for log in "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log"; do
-            if [[ -f "$log" ]]; then
-              echo "=== $log ($(wc -c < "$log") bytes) ==="
-              cat "$log"
-              cat "$log" >> "$GITHUB_STEP_SUMMARY"
-            fi
-          done
-          if ! grep -Fq 'HIOS_BOOTSTRAP_READY prototype=0 authority=unchanged services=0' \
-            "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log" 2>/dev/null; then
-            echo "QEMU did not emit the HIOS root-task readiness marker (exit=$qemu_rc)"
-            exit 1
-          fi
-          echo "QEMU ended after the bounded test window (exit=$qemu_rc); marker observed." >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload build and QEMU evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: hios-bootstrap-qemu-evidence
-          path: |
-            ${{ runner.temp }}/python-freeze.txt
-            ${{ runner.temp }}/build-files.txt
-            ${{ runner.temp }}/hios-qemu.log
-            ${{ runner.temp }}/qemu-diagnostics.log
-            ${{ runner.temp }}/hios-serial.log
-            ${{ runner.temp }}/hios-debugcon.log
-            ${{ runner.temp }}/hios-config-evidence/
-          if-no-files-found: warn
-          retention-days: 30
- "$BUILD/CMakeCache.txt"
+          grep -Eq '^KernelMaxNumBootinfoUntypedCaps:(STRING|INTERNAL)=230$' "$BUILD/CMakeCache.txt"
           cp "$BUILD/CMakeCache.txt" "$OUT/CMakeCache.txt"
           find "$BUILD" -type f \( -name 'gen_config.h' -o -name 'config.h' \) -print | sort > "$OUT/headers.list"
           if ! grep -q . "$OUT/headers.list"; then
@@ -196,58 +144,7 @@ jobs:
           fi
           macro_found=0
           while IFS= read -r header; do
-            if grep -Eq '^#define CONFIG_MAX_NUM_BOOTINFO_UNTYPED_CAPS[[:space:]]+230        run: |
-          set -Eeuo pipefail
-          BUILD="$RUNNER_TEMP/hios-workspace/build-hios"
-          cd "$BUILD"
-          test -x "$BUILD/simulate"
-          {
-            echo "=== simulate executable ==="
-            file "$BUILD/simulate"
-            sed -n '1,100p' "$BUILD/simulate"
-            echo "=== simulate dry run ==="
-            "$BUILD/simulate" --dry-run
-            echo "=== QEMU version ==="
-            qemu-system-x86_64 --version
-          } > "$RUNNER_TEMP/qemu-diagnostics.log" 2>&1
-          cat "$RUNNER_TEMP/qemu-diagnostics.log"
-          set +e
-          timeout --signal=TERM 30s "$BUILD/simulate" \
-            --serial="-serial file:$RUNNER_TEMP/hios-serial.log" \
-            --extra-qemu-args="-debugcon file:$RUNNER_TEMP/hios-debugcon.log" \
-            > "$RUNNER_TEMP/hios-qemu.log" 2>&1
-          qemu_rc=$?
-          set -e
-          echo "QEMU exit code: $qemu_rc"
-          for log in "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log"; do
-            if [[ -f "$log" ]]; then
-              echo "=== $log ($(wc -c < "$log") bytes) ==="
-              cat "$log"
-              cat "$log" >> "$GITHUB_STEP_SUMMARY"
-            fi
-          done
-          if ! grep -Fq 'HIOS_BOOTSTRAP_READY prototype=0 authority=unchanged services=0' \
-            "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log" 2>/dev/null; then
-            echo "QEMU did not emit the HIOS root-task readiness marker (exit=$qemu_rc)"
-            exit 1
-          fi
-          echo "QEMU ended after the bounded test window (exit=$qemu_rc); marker observed." >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload build and QEMU evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: hios-bootstrap-qemu-evidence
-          path: |
-            ${{ runner.temp }}/python-freeze.txt
-            ${{ runner.temp }}/build-files.txt
-            ${{ runner.temp }}/hios-qemu.log
-            ${{ runner.temp }}/qemu-diagnostics.log
-            ${{ runner.temp }}/hios-serial.log
-            ${{ runner.temp }}/hios-debugcon.log
-          if-no-files-found: warn
-          retention-days: 30
- "$header"; then
+            if grep -Eq '^#define CONFIG_MAX_NUM_BOOTINFO_UNTYPED_CAPS[[:space:]]+230$' "$header"; then
               macro_found=1
             fi
             relative="$(realpath --relative-to="$BUILD" "$header")"
@@ -263,58 +160,7 @@ jobs:
             echo "CMake cache: KernelMaxNumBootinfoUntypedCaps=230"
             grep -E '^Kernel(MaxNumBootinfoUntypedCaps|Fastpath|IOMMU|MaxNumNodes):' "$BUILD/CMakeCache.txt"
             echo "Generated macro:"
-            grep -R -n -E '^#define CONFIG_MAX_NUM_BOOTINFO_UNTYPED_CAPS[[:space:]]+230        run: |
-          set -Eeuo pipefail
-          BUILD="$RUNNER_TEMP/hios-workspace/build-hios"
-          cd "$BUILD"
-          test -x "$BUILD/simulate"
-          {
-            echo "=== simulate executable ==="
-            file "$BUILD/simulate"
-            sed -n '1,100p' "$BUILD/simulate"
-            echo "=== simulate dry run ==="
-            "$BUILD/simulate" --dry-run
-            echo "=== QEMU version ==="
-            qemu-system-x86_64 --version
-          } > "$RUNNER_TEMP/qemu-diagnostics.log" 2>&1
-          cat "$RUNNER_TEMP/qemu-diagnostics.log"
-          set +e
-          timeout --signal=TERM 30s "$BUILD/simulate" \
-            --serial="-serial file:$RUNNER_TEMP/hios-serial.log" \
-            --extra-qemu-args="-debugcon file:$RUNNER_TEMP/hios-debugcon.log" \
-            > "$RUNNER_TEMP/hios-qemu.log" 2>&1
-          qemu_rc=$?
-          set -e
-          echo "QEMU exit code: $qemu_rc"
-          for log in "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log"; do
-            if [[ -f "$log" ]]; then
-              echo "=== $log ($(wc -c < "$log") bytes) ==="
-              cat "$log"
-              cat "$log" >> "$GITHUB_STEP_SUMMARY"
-            fi
-          done
-          if ! grep -Fq 'HIOS_BOOTSTRAP_READY prototype=0 authority=unchanged services=0' \
-            "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log" 2>/dev/null; then
-            echo "QEMU did not emit the HIOS root-task readiness marker (exit=$qemu_rc)"
-            exit 1
-          fi
-          echo "QEMU ended after the bounded test window (exit=$qemu_rc); marker observed." >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload build and QEMU evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: hios-bootstrap-qemu-evidence
-          path: |
-            ${{ runner.temp }}/python-freeze.txt
-            ${{ runner.temp }}/build-files.txt
-            ${{ runner.temp }}/hios-qemu.log
-            ${{ runner.temp }}/qemu-diagnostics.log
-            ${{ runner.temp }}/hios-serial.log
-            ${{ runner.temp }}/hios-debugcon.log
-          if-no-files-found: warn
-          retention-days: 30
- "$OUT/generated" --include='gen_config.h' --include='config.h'
+            grep -R -n -E '^#define CONFIG_MAX_NUM_BOOTINFO_UNTYPED_CAPS[[:space:]]+230$' "$OUT/generated" --include='gen_config.h' --include='config.h'
             echo "SHA-256:"
             find "$OUT" -type f ! -name 'report.txt' -print0 | sort -z | xargs -0 sha256sum
           } | tee "$OUT/report.txt"
@@ -370,5 +216,6 @@ jobs:
             ${{ runner.temp }}/qemu-diagnostics.log
             ${{ runner.temp }}/hios-serial.log
             ${{ runner.temp }}/hios-debugcon.log
+            ${{ runner.temp }}/hios-config-evidence/
           if-no-files-found: warn
           retention-days: 30
