@@ -1,8 +1,8 @@
 # HIOS engineering status and agent handoff
 
-Last checked: **2026-12-20 19:39:21 UTC**  
+Last checked: **2026-12-20 19:47:04 UTC**  
 Repository: [alexalxandrov/HIOS](https://github.com/alexalxandrov/HIOS)  
-Main HEAD observed immediately before this status refresh: `a08fb154ac6bc29b24d95fa8c9938f97f3902fc9`
+Main HEAD observed before this handoff refresh: `c00151e6d7eb1ef23eac18b55b71c06349e33377`
 
 This file is the short operational handoff for every new contributor or AI agent. It is a dated snapshot, not a live status page: re-check linked GitHub Actions runs before making workflow changes or claiming a result.
 
@@ -16,7 +16,7 @@ This file is the short operational handoff for every new contributor or AI agent
 - The initial release qualification baseline is seL4 17.0.0, classic X64, single-core, proof-aligned CSpec with `KernelFastpath=OFF`, `KernelIOMMU=OFF`, `KernelMaxNumNodes=1`, and `KernelX86MicroArch=nehalem`.
 - The CRefine scope is X64 slowpath C-level refinement only. It is not linked-kernel-ELF verification, fastpath proof, HIOS verification, boot-chain proof, IOMMU qualification or target-hardware qualification.
 - The pinned upstream seL4Test QEMU smoke test previously passed 124 tests, with 59 disabled. It is upstream kernel test evidence, not a HIOS system test.
-- No HIOS initial task/rootserver, native service, device driver, bootloader or desktop has been implemented yet.
+- A host-side seL4 BootInfo metadata decoder and synthetic tests now exist. No HIOS initial task/rootserver, native service, device driver, bootloader or desktop has been implemented yet.
 
 ## 2. Active formal-proof CI runs
 
@@ -25,7 +25,7 @@ Both runs were verified active at the timestamp above. Neither has a theorem res
 | Run | Status at last check | Current step | Notes |
 |---|---|---|---|
 | [#22 — 50661948723](https://github.com/alexalxandrov/HIOS/actions/runs/50661948723) | `in_progress` | Run exact X64 CRefine session; started 18:24:39 UTC | Legacy workflow without verbose output. Active since 18:24:39 UTC. Live log endpoint returned `BlobNotFound`. |
-| [#23 — 50670329015](https://github.com/alexalxandrov/HIOS/actions/runs/50670329015) | `in_progress` | Build and assert proof-aligned X64 C specification inputs; started 19:39:21 UTC | New diagnostic workflow. Setup, exact source-lock sync, Isabelle 2025-2 initialization and parser generation had advanced; CSpec/preprocessed-input gate was active. |
+| [#23 — 50670329015](https://github.com/alexalxandrov/HIOS/actions/runs/50670329015) | `in_progress` | Run exact X64 CRefine invocation; started 19:44:09 UTC | New diagnostic workflow passed its preflight and entered the verbose regression-runner step. The active-job log endpoint still returns `BlobNotFound`; no theorem result is available. |
 
 ### Why there are two runs
 
@@ -41,11 +41,11 @@ The merged workflow now:
 
 Run #22 was started with the previous concurrency group. Changing the group in the merged workflow allowed #22 to remain active; the push triggered run #23 under the new group. Do not merge a workflow change that restores the old shared group while either run is active.
 
-The shell wrapper was locally tested with a successful command and a synthetic failure: exit 0 was saved/reported as 0, and exit 7 as 7. The merged workflow's YAML and execution path are now being tested by run #23. The diagnostic implementation has **not** yet been validated end-to-end in CI.
+The shell wrapper was locally tested with a successful command and a synthetic failure: exit 0 was saved/reported as 0, and exit 7 as 7. The merged workflow's YAML and execution path have passed preflight in run #23, which has entered the verbose regression step. Live log retrieval still fails with `BlobNotFound`, so the per-test output and telemetry are not independently visible yet.
 
 ### CRefine caveats
 
-- The upstream X64 regression chain includes CParser and Haskell translator prerequisites, then `c-kernel`, `CKernel`, `CSpec`, `CBaseRefine`, and `CRefine`. Until verbose output is available, do not infer which inner test is active merely from the outer workflow step.
+- The upstream X64 regression chain includes CParser and Haskell translator prerequisites, then `c-kernel`, `CKernel`, `CSpec`, `CBaseRefine`, and `CRefine`. Run #23 has entered the outer `run_tests --verbose CRefine` step; until its live log is readable, do not infer which inner test is active.
 - Upstream runner default `--stuck-timeout=600` classifies a test as STUCK after less than 5% average process-tree CPU across that window. Absence of STUCK is only indirect evidence of activity, not evidence that a particular theorem is progressing.
 - The upstream CRefine test has a 36,000-second CPU timeout; the GitHub job wall-clock timeout is 300 minutes.
 - A CRefine pass would validate only the exact pinned X64 slowpath C-level refinement session/configuration. Do not broaden the claim.
@@ -76,9 +76,25 @@ Key findings:
 5. Extra x86 BootInfo data is variable-length, chunked data. Parse `extraLen`, chunk header/length and extra page capacity with overflow-safe checks. Use `seL4_BootInfoFrameBits`, not a hard-coded 4 KiB assumption.
 6. The kernel's Multiboot parser and ELF structural checks are not a substitute for signed-artifact authentication by a trusted boot stage.
 
-This is a source audit only. No HIOS parser, bootstrap implementation, physical boot, EFI/TPM/firmware action or disk modification has been performed.
+The source audit was research-only. A host-side metadata decoder was subsequently added; it is not integrated into an initial task and has not been tested against a live BootInfo frame. No bootstrap implementation, physical boot, EFI/TPM/firmware action or disk modification has been performed.
 
-## 5. Architecture and security guardrails
+## 5. Host-side BootInfo decoder
+
+Implemented:
+- `tools/hios_bootinfo.py` decodes the classic, non-MCS seL4 17.0.0 x86_64 base BootInfo frame, slot regions, untyped descriptors and extra-data chunk headers.
+- The default profile uses the pinned x86_64 4 KiB page layout and the upstream `KernelMaxNumBootinfoUntypedCaps=230` default. A different kernel build must provide a separately reviewed profile.
+- `tests/test_hios_bootinfo.py` contains 26 synthetic positive/negative tests covering frame size, slot ranges, overlaps, untyped descriptor bounds/flags/alignment and malformed extra chunks.
+- Host Python workflow [run #1](https://github.com/alexalxandrov/HIOS/actions/runs/50671532061) completed successfully: Python compilation and `python -m unittest discover -s tests -v` both passed.
+
+Limitations:
+- The decoder handles metadata only; extra chunk payloads are retained as raw bytes. It does not parse the Multiboot memory-map payload internals.
+- Synthetic fixtures are not captured from a running seL4 initial task.
+- It does not authenticate the boot chain, verify actual CNode slot contents/object types/rights, or delegate capabilities.
+- It is not linked into a HIOS root task; no ABI or service authority policy was approved.
+
+Next: verify the configured untyped descriptor capacity against generated build metadata, add fuzz/property tests and payload-specific parsers only where required, then integrate with a disposable root-task prototype.
+
+## 6. Architecture and security guardrails
 
 - HIOS owns its ABI, service manager, driver model, desktop and security policy. Do not wholesale adopt Linux/BSD/NT/QNX/Redox/Genode ABI or subsystems.
 - No Docker anywhere in HIOS development or architecture.
@@ -89,15 +105,15 @@ This is a source audit only. No HIOS parser, bootstrap implementation, physical 
 - Do not touch the owner's Kali installation, disk partitions, EFI variables, bootloader, Secure Boot keys, firmware or TPM without explicit approval and a reviewed recovery path.
 - Do not claim hardware validation without an actual, explicitly authorized target-hardware test.
 
-## 6. Next tasks for the next agent
+## 7. Next tasks for the next agent
 
 1. Check live status and logs for [run #22](https://github.com/alexalxandrov/HIOS/actions/runs/50661948723) and [run #23](https://github.com/alexalxandrov/HIOS/actions/runs/50670329015). Preserve the exact result and evidence artifacts. Do not cancel or restart either run without a concrete reason.
 2. Once run #23 reaches the verbose proof step, use its live logs and telemetry to identify the exact inner regression test, resource use and real progress. If logs remain unavailable, record the specific endpoint/status and do not guess.
-3. Add a small, host-testable HIOS BootInfo/authority-inventory parser with synthetic fixtures derived from the pinned seL4 headers. Include overflow, malformed chunk, inconsistent slot-range, descriptor-count and device-untyped negative tests. Do not use real target BootInfo or hardware yet.
+3. Review `tools/hios_bootinfo.py` against the exact generated X64 C configuration, especially `KernelMaxNumBootinfoUntypedCaps`; add property/fuzz tests and decide which extra-chunk payloads need bounded sub-parsers. Keep the parser host-only until the initial task exists.
 4. Define the initial task's minimum authority partition and service grants. Keep ADR-0002 PROPOSED; do not freeze the public ABI.
 5. Only after parser tests pass and a native non-Docker workspace is approved, build a disposable single-core QEMU rootserver/two-service prototype.
 
-## 7. Workflow editing caution
+## 8. Workflow editing caution
 
 The proof workflow's push filter includes both the workflow file and `tools/verify-sel4-source-lock.sh`. A change to either path triggers a new 5-hour workflow run. The workflow uses `cancel-in-progress: true` within its concurrency group. Check active run groups before editing either path. Documentation-only updates do not trigger this workflow.
 
