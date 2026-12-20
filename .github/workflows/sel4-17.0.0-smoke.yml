@@ -23,6 +23,11 @@ jobs:
           git -C hios checkout --detach "${GITHUB_SHA}"
           echo "HIOS checkout: $(git -C hios rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Validate non-interactive QEMU runner
+        run: |
+          set -Eeuo pipefail
+          python3 -m py_compile hios/tools/run-sel4test-qemu.py
+
       - name: Install build and simulation dependencies on ephemeral runner
         run: |
           set -Eeuo pipefail
@@ -83,11 +88,11 @@ jobs:
           cd "$RUNNER_TEMP/hios-lab/sel4test-17.0.0/build-x86_64"
           ninja -j2
 
-      - name: Run QEMU TCG simulation
+      - name: Run seL4Test QEMU simulation (automatic exit)
         run: |
           set -Eeuo pipefail
           cd "$RUNNER_TEMP/hios-lab/sel4test-17.0.0/build-x86_64"
-          ./simulate 2>&1 | tee "$RUNNER_TEMP/sel4test-qemu.log"
+          python3 "$GITHUB_WORKSPACE/hios/tools/run-sel4test-qemu.py" --timeout 900 2>&1 | tee "$RUNNER_TEMP/sel4test-qemu.log"
 
       - name: Record scope and result
         if: always()
