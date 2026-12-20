@@ -125,3 +125,36 @@ Primary references:
 - L4Re introduction: https://www.l4re.org/detailed_introduction/index.html
 - Redox driver documentation: https://github.com/redox-os/book
 
+## 10. seL4/Microkit release and security update — checked 2026-12-20
+
+The previous notes described Microkit 2.3.0 as the current practical baseline. That is now outdated. The official release material identifies **seL4 17.0.0** and **Microkit 2.4.0** as the October 30, 2026 release pair. Microkit 2.4.0 updates its bundled seL4 from 16.0.0 to 17.0.0 and is a breaking release.
+
+### Changes relevant to HIOS
+
+- **x86_64 kernel-entry hardening:** seL4 17.0.0 fixes a kernel crash reachable by any thread without capabilities: user-controlled flags could remain set across kernel entry; `NT` could cause a triple fault on return, and `DF` was not cleared on syscall, interrupt, and exception entry. The release notes classify the issue as critical and say it affected x86_64 and ia32, including verified configurations. This is a concrete reminder that formal verification does not cover every assumption and code path.
+- **VT-d/IOMMU stale-state fix:** the release fixes incorrect IOMMU cache invalidation on VT-d unmap operations. The changelog says the prior defect could leave DMA access to unmapped/reallocated memory. It explicitly classifies x86 `KernelIOMMU` as unverified. Exploitability required IOSpace or IO page-table authority and a DMA-capable device; the notes state standard Microkit and CAmkES systems do not expose those capabilities to user level.
+- **Other x86 changes:** seL4 17.0.0 includes fixes to IOAPIC redirection-table initialization, ASID validation in the fastpath, and SMP alignment/state. The fastpath ASID fix is not part of the verified x64 configuration.
+- **Microkit protection-domain authority:** Microkit 2.4.0 removes grant-reply permission from reply capabilities and stops child protection domains from inheriting their parent's fault-endpoint capability. The release notes describe the prior fault-endpoint behaviour as allowing a child to send fake faults to its parent (2.3.1) or receive/consume parent faults (2.3.0 and earlier).
+- **IOMMU feature history:** Microkit 2.3.0 introduced x86_64 IOMMU support, enabled it by default for x86_64 builds, and added the `<io_address_space>` configuration plus an `x86_64_iommu_dma_test` example. Its notes say the IOMMU path supports only 4 KiB pages due to kernel limitations. Microkit 2.4.0's release notes do not announce a new IOMMU feature or a change in its proof status; do not treat the release bump as proof coverage.
+
+### Assurance boundary — unchanged critical caveat
+
+The current seL4 verified-configurations documentation still says that **none** of the verified configurations account for device address translation through an IOMMU/SMMU, debug/profiling/printing interfaces, or kernel startup at boot. The X64 verified configuration remains described as Intel x64, floating point enabled, no hypervisor/VT-x mode, and C-level functional correctness **without the fast path**; PC99 is the listed verified platform. This is not a claim that HIOS Target 001 is itself a verified platform.
+
+The x86 configuration documentation currently lists `KernelIOMMU` as supported for VT-d and enabled by default, but lists microarchitecture options only through Skylake (plus generic and older families). Whiskey Lake is still not named. Do not silently equate Whiskey Lake with Skylake: test the generic configuration and document the CPU feature set explicitly.
+
+### HIOS evaluation consequences
+
+1. Track the release baseline as **seL4 17.0.0 + Microkit 2.4.0**, not 16.0.0 + 2.3.0.
+2. Read and follow the 17.0.0 and 2.4.0 upgrade notes before any prototype work; both releases contain breaking changes.
+3. Add regression tests for untrusted x86 RFLAGS on entry/return, IOMMU map/unmap and cache invalidation, IOAPIC routing, SMP startup, and device DMA isolation.
+4. Keep three separate status fields in the decision record: (a) code/configuration support, (b) successful VT-d operation on Target 001, and (c) inclusion in the exact formal-proof scope. The current source documentation supports (a), but does not establish (b) or (c).
+5. No kernel decision is made here. This update changes the research baseline, not an ADR status.
+
+Sources (official primary sources; checked 2026-12-20):
+- seL4 17.0.0 release notes: https://docs.sel4.systems/releases/sel4/17.0.0.html
+- Microkit 2.4.0 release notes: https://docs.sel4.systems/releases/microkit/2.4.0.html
+- Microkit 2.3.0 release notes (x86_64 IOMMU introduction): https://docs.sel4.systems/releases/microkit/2.3.0.html
+- Verified configurations and explicit IOMMU/startup exclusions: https://docs.sel4.systems/projects/sel4/verified-configurations.html
+- Current x86 configuration options: https://docs.sel4.systems/projects/sel4/configurations.html
+- seL4 release announcements: https://sel4.discourse.group/t/october-2026-releases-of-sel4-microkit-camkes-capdl-and-rust-support/1089
