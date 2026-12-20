@@ -1,16 +1,16 @@
 # HIOS engineering status and agent handoff
 
-Last checked: **2026-12-20 22:00 UTC**  
+Last checked: **2026-12-20 22:10 UTC**  
 Repository: [alexalxandrov/HIOS](https://github.com/alexalxandrov/HIOS)  
-Main HEAD before PR #10 merge: `5b4362121e035f7ca882bb293ada1b182eeca0ff`  
+Main HEAD after PR #10 merge: `62dcf5f431c75de27c3bfcf81f4c10c134728d89`  
 Prototype 1 merged by [PR #9](https://github.com/alexalxandrov/HIOS/pull/9), squash commit `26e86106cd8ce29946c4ec1eb6d82fe3c71422af`  
-Prototype 2: implementation and evidence are tracked in [PR #10](https://github.com/alexalxandrov/HIOS/pull/10) from `feature/child-cspace-one-endpoint`; merge state must be checked live.
+Prototype 2 merged by [PR #10](https://github.com/alexalxandrov/HIOS/pull/10) at **2026-12-20 22:09:49 UTC** (squash commit above).
 
 This file is the short operational handoff for every new contributor or AI agent. It is a dated snapshot, not a live status page: re-check linked GitHub Actions runs before making workflow changes or claiming a result.
 
 ## 1. Project state
 
-**Current stage: seL4 foundation qualification; bootstrap prototypes 0 and 1 are merged. Prototype 2 has nine successful native-build/disposable-QEMU runs. It demonstrates a child TCB, distinct CSpace, attenuated Endpoint IPC and cleanup/revocation, but no memory isolation or production service.**
+**Current stage: seL4 foundation qualification; bootstrap prototypes 0, 1 and 2 are merged. Prototype 2 has nine successful native-build/disposable-QEMU runs and demonstrates a child TCB, distinct CSpace, attenuated Endpoint IPC and cleanup/revocation. It does not establish memory isolation or a production service.**
 
 - HIOS is a native bare-metal x86_64 security-first desktop OS.
 - ADR-0001 — standalone upstream seL4 — is **ACCEPTED**.
@@ -82,7 +82,7 @@ The shell wrapper was locally tested with a successful command and a synthetic f
 - Evidence artifact [17388177650](https://github.com/alexalxandrov/HIOS/actions/runs/50680747218/artifacts/17388177650), SHA-256 `6824439d02ee61cba94c1af8fde9880be29a693bc19f838ce51d521844323683`.
 ## 2C. Child TCB and CSpace prototype 2 — nine QEMU passes
 
-- Owner approved the bounded experiment on 2026-12-20. Implementation branch: [feature/child-cspace-one-endpoint](https://github.com/alexalxandrov/HIOS/tree/feature/child-cspace-one-endpoint); PR [#10](https://github.com/alexalxandrov/HIOS/pull/10) is open and mergeable.
+- Owner approved the bounded experiment on 2026-12-20. Implementation was merged from [feature/child-cspace-one-endpoint](https://github.com/alexalxandrov/HIOS/tree/feature/child-cspace-one-endpoint) by [PR #10](https://github.com/alexalxandrov/HIOS/pull/10); squash commit `62dcf5f431c75de27c3bfcf81f4c10c134728d89`.
 - First end-to-end native build and QEMU pass: [run #50](https://github.com/alexalxandrov/HIOS/actions/runs/50683266072). Evidence artifact [17389201316](https://github.com/alexalxandrov/HIOS/actions/runs/50683266072/artifacts/17389201316), SHA-256 `ec04a4be2e9f1378952f011613a952739dc636f9f0f2fadde76b2b7aeac59cea`.
 - Live BootInfo reported 92 untyped descriptors and 65,123 empty slots. Three physically distinct RAM untypeds were used: Endpoint source slot 402 / descriptor 81 / sizeBits 11; child CNode source slot 403 / descriptor 82 / sizeBits 12; child TCB source slot 404 / descriptor 83 / sizeBits 13.
 - Created one 16-slot child CNode (radix 4, object exponent 9 / 512 bytes) in parent slot 414 and one TCB (generated exponent 11 / 2048 bytes) in parent slot 415.
@@ -150,7 +150,7 @@ The generated profile is now cross-checked in [run #28](https://github.com/alexa
 
 ## 7. Next tasks for the next agent
 
-1. Treat PR #10 as the validated Prototype 2 change set. Before merge, compare the exact PR head with `main`; after merge, verify the resulting `main` commit and repeat the live Actions check.
+1. Verify post-merge CI [run #66](https://github.com/alexalxandrov/HIOS/actions/runs/50686654407) on the merged `main` commit before treating the merge as end-to-end validated. Recheck the live run state and record its result here.
 2. Keep `tools/hios_untyped_inventory.py` explicitly host-only. It ranks BootInfo descriptors but cannot inspect the live Untyped free index and is not an allocator.
 3. The next architecture task is a **design-only** proposal for distinct child VSpace/ASID and explicit code/data/stack/IPC mappings, address-space teardown, mapping revocation and all failure/rollback paths. Do not start implementation until the owner approves that design. Shared VSpace is not a sandbox.
 4. Do not infer that `seL4_CanWrite` rights were read back from `DebugCapIdentify`; that syscall checks cap type only. A separate negative receive-rights syscall test is still missing. TCB-specific insufficient-memory coverage is also unavailable in the current source-size profile.
