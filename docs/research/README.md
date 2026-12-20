@@ -68,3 +68,16 @@ Each agent report must contain:
 Agents should not read other agents' conclusions until they have completed their own first draft. Afterward, the critical-review agent (Track F) reviews all reports and identifies disagreements.
 
 The owner makes all final architecture decisions. Research completion does not authorize implementation.
+
+## GitHub execution tickets
+
+| Track | Issue |
+|---|---|
+| A — kernel foundations | [#1](https://github.com/alexalxandrov/HIOS/issues/1) |
+| B — component OS architecture | [#2](https://github.com/alexalxandrov/HIOS/issues/2) |
+| C — Target 001 drivers | [#3](https://github.com/alexalxandrov/HIOS/issues/3) |
+| D — ReactOS / Windows | [#4](https://github.com/alexalxandrov/HIOS/issues/4) |
+| E — security / IOMMU / trust | [#5](https://github.com/alexalxandrov/HIOS/issues/5) |
+| F — independent critical review | [#6](https://github.com/alexalxandrov/HIOS/issues/6) |
+
+These are ready-to-delegate work orders. Creating an issue does not itself start an autonomous agent; an agent must be launched or assigned by the project owner using the chosen coding-agent workflow.
