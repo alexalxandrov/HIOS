@@ -23,10 +23,11 @@ Status: **KERNEL FOUNDATION ACCEPTED — QUALIFICATION IN PROGRESS**. Standalone
 - [x] Record immutable IDs for the sel4test 17.0.0 manifest (655b1f2a…), seL4 kernel 17.0.0 (62e345c…), and matching l4v proof release (12c300e…).
 - [x] Record all sel4test manifest project commits and the separate verification manifest's pinned Isabelle/HOL4/PolyML/l4v inputs in `docs/research/SEL4-17.0.0-SOURCE-LOCK.md`.
 - [x] Add a read-only local source-lock validator for synced test/proof workspaces; no checkout or build has been run.
-- [x] Record the current assurance limits: X64 proof is C-level functional correctness without fast path; verified configurations exclude IOMMU translation and kernel startup; x86 SMP requires separate validation.
+- [x] Record X64 assurance limits and the fast-path configuration/proof discrepancy; x86 SMP and IOMMU remain outside the verified X64 configuration.
+- [x] Record seL4 17.0.0 VT-d limitation: MSI/MSI-X interrupt remapping is not implemented; release CAVEATS list Intel Q35 Express and Intel 5500 as tested VT-d chipsets only.
 - [ ] Authenticate release signatures against an independently trusted upstream key.
 - [ ] Run the read-only validator after approved sync, and retain a reviewed local lock report. The validator does not inspect untracked/ignored files or authenticate signatures.
-- [ ] Inspect the exact X64 verified configuration and generated build configuration; record every deviation.
+- [ ] Resolve the X64 fast-path gap: the verified config sets `KernelFastpath=ON`, while release caveats and proof docs exclude x64 fast-path verification. Inspect generated config, preprocessed source, compile definitions, binary reachability and the exact matching l4v sessions.
 - [ ] Complete independent blind review of the selected seL4 decision, with explicit disconfirmation criteria. Track A issue #1 is now a challenge/review task, not an equal-candidate vote.
 - [ ] Study Genode as reference-only; record lessons without adopting code or subsystems.
 - [ ] Keep ADRs 0002–0005 PROPOSED until their individual decisions are owner-approved.
@@ -40,8 +41,10 @@ Status: **KERNEL FOUNDATION ACCEPTED — QUALIFICATION IN PROGRESS**. Standalone
 - [ ] Validate physical memory map, ACPI, MADT/APIC, timer, CPU topology and read-only PCI discovery.
 - [ ] Validate the exact x86 SMP configuration separately from the X64 proof baseline: AP startup, scheduler, TLB shootdowns, interrupts and cross-core fault behaviour.
 - [ ] Implement a minimal HIOS initial task and two isolated user services; test capability delegation/revocation and typed IPC.
-- [ ] Design and test VT-d/DMAR handling, default-deny domains, invalidation completion, interrupt remapping and fault behaviour in emulation.
-- [ ] Keep all physical bus mastering disabled until the complete device isolation group and DMA lifecycle have passed the security gate.
+- [ ] Design and test VT-d/DMAR handling, default-deny domains, invalidation completion and fault behaviour in emulation.
+- [ ] Resolve the seL4 17.0.0 MSI/MSI-X interrupt-remapping gap. Do not describe the task as ordinary support validation: this release does not provide VT-d IOMMU interrupt remapping.
+- [ ] Confirm whether Target 001's chipset is compatible with any supported/tested VT-d path; it is not currently qualified and is not one of the two chipsets listed in release CAVEATS.
+- [ ] Keep all physical bus mastering disabled, and do not assign DMA-capable devices to untrusted drivers, until a complete DMA + interrupt isolation design is independently demonstrated. A trusted-driver exception requires separate owner approval and explicit TCB/residual-risk documentation.
 - [ ] Obtain owner approval for a physical HP boot only after a tested recovery path exists. No physical boot is authorised yet.
 
 ## Phase 3 — HIOS native service foundation
