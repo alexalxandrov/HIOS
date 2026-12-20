@@ -225,3 +225,30 @@ No physical test is authorized by this report. Follow `AGENTS.md`: no privileged
 ---
 
 **Current recommendation:** keep the kernel undecided. Use GOP for the first visible boot; evaluate FreeBSD NVMe and xHCI as the primary early code-donor candidates; keep AX200 as the first serious network-driver candidate after the native packet/network service and firmware licensing are resolved. No source code has been imported.
+
+
+## 12. L4Re driver/service ecosystem findings — checked 2026-12-20
+
+L4Re itself provides a useful comparator for the target's service architecture and should be evaluated alongside BSD donor drivers:
+
+### NVMe server
+
+The public `kernkonzept/nvme-driver` repository contains a native L4Re NVMe server. The inspected package commit is `4019a0a9333eb8de397176c3669ebee5468a6f2f` (2026-11-30); its package SPDX manifest declares MIT. Its README describes an NVMe driver/server that makes devices available to L4Re applications (and optional virtualization use) through a block-device service. Its `Control` manifest declares dependencies on `libblock-device`, `libio-vbus`, standard libraries and `drivers-frst`.
+
+This is an important service-architecture and code candidate. Do not assume it is a ready HIOS driver: map each dependency, DMA/IRQ path, controller reset lifecycle and license before reuse. HIOS can define its own native block IPC; it does not need to use VMs or adopt Virtio as a product architecture. The report's FreeBSD NVMe driver remains a strong alternate source for controller mechanics and permissive source terms.
+
+### USB
+
+The inspected L4Re USB package README describes OHCI host-controller support and HID keyboard/pointing devices. It does not document a ready xHCI controller driver for Target 001's Intel Cannon Point-LP xHCI. Thus L4Re provides a useful HID service and class-driver architecture reference, but **does not close the target xHCI gap**. The FreeBSD xHCI implementation remains the current code-donor candidate for the controller path.
+
+### Networking
+
+The inspected L4Re Ixl userspace driver collection lists e1000, I350/82576, I225, X520 and X540 NICs. It does not list Intel AX200. Its README notes that advanced offloads and SR-IOV are missing. Therefore, no native L4Re AX200 driver has been identified; FreeBSD native `iwx` remains the stronger target-specific candidate for later evaluation, with firmware and license review.
+
+### Consequence for the initial driver shortlist
+
+- Keep UEFI GOP first for visible output.
+- Evaluate L4Re NVMe server as a first-class native service candidate and compare it with FreeBSD's NVMe driver sources.
+- Use FreeBSD xHCI as the primary xHCI driver donor candidate; L4Re USB package is currently OHCI/HID, not xHCI.
+- Keep AX200 after core IOMMU, packet, networking and firmware-policy work; neither L4Re Ixl nor the L4Re USB package solves it.
+- Do not import any of these components until exact file-level license and dependency audits are complete.
