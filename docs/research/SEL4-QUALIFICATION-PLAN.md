@@ -130,6 +130,23 @@ The seL4 caveats explicitly place responsibility on the initial user-level task 
 
 **Pass:** unmapped DMA is contained and adversarial sequences confirm safe revocation ordering; the MSI/MSI-X limitation is either solved by a separately evidenced protected mechanism or recorded as a blocker for untrusted DMA-device support. Emulator behavior is not physical VT-d qualification.
 
+## Gate 5A — Target 001 chipset and interrupt-source qualification (blocking)
+
+The seL4 17.0.0 release caveats list only Intel Q35 Express and Intel 5500 as tested VT-d chipsets. Target 001's observed PCI inventory identifies Cannon Point-LP PCH functions and an HP 8637 board; this target is not in the documented test matrix. On other chipsets, upstream warns VT-d may be disabled, bootstrapping may hang, or runtime behaviour may be incorrect. The current Linux observation of two DMAR units and enabled interrupt remapping cannot be carried over to the seL4 boot.
+
+The same release has no VT-d interrupt remapping for MSI/MSI-X. Treat this as a missing isolation primitive, not a routine test checkbox. While HIOS has no VM-based architecture, a user-level driver is still a separate trust domain; upstream's caveats require DMA-capable drivers to be trusted unless IOMMU restrictions are actually enforced. Without interrupt remapping, HIOS cannot claim that an MSI/MSI-X-capable device is safely isolated from untrusted driver code or the rest of the OS.
+
+Required actions before any device assignment:
+1. Identify exact DMAR units, device scopes, interrupt-remapping table support (IR/EIM), PCI requester IDs, root-port topology and ACS/P2P properties from read-only firmware/platform data.
+2. For every target device, identify whether it uses MSI, MSI-X, INTx or another interrupt path; do not assume a fallback is safe merely because a device can be configured for it.
+3. Determine whether a future seL4 release or a separately reviewed HIOS/loader implementation provides complete interrupt remapping and requester validation. No such implementation is currently selected or imported.
+4. If remapping remains absent, keep the device and its driver inside an explicitly trusted TCB boundary or leave the device disabled. Any trusted-device exception requires an owner-approved, device-specific residual-risk record.
+5. Keep the NVMe controller, AX200, xHCI controllers, GPU and Thunderbolt functions disabled from bus mastering until both DMA isolation and interrupt-source containment have passed independent review. The xHCI + shared SRAM group remains one initial trust boundary.
+
+Do not change BIOS, UEFI variables, IOMMU settings, or boot parameters during this research stage. The old workaround of disabling VT-d is not a HIOS security solution and is not authorized on Target 001.
+
+**Pass:** a source-backed chipset support assessment and a device-by-device interrupt/DMA threat argument. If the chosen seL4 release cannot satisfy the required isolation boundary, record a blocking HIOS requirement and return to the owner with the evidence; do not silently weaken the security requirement.
+
 ## Gate 6 — UEFI/GOP boot chain and recovery
 
 The documented seL4 PC99 route is Multiboot-compatible; HIOS must separately design/review its UEFI loader chain, image trust, rollback, recovery and GOP framebuffer handoff. Preserve framebuffer metadata before ExitBootServices. This release's generic PC99 support is not proof of the HP laptop's UEFI/ACPI/APIC/IOMMU compatibility.
@@ -144,7 +161,7 @@ Target: HP EliteBook x360 1030 G4, Intel i7-8665U / Whiskey Lake. Kali occupies 
 
 The 2026-10-30 release fixed a critical x86_64 kernel-entry bug involving user-controlled flags and a VT-d invalidation issue that could leave DMA access to unmapped/reallocated memory. Add explicit regression tests for x86 RFLAGS sanitization at syscall/interrupt/exception entry, IOMMU map/unmap invalidation completion and safe memory reuse. The release also contains x86 IOAPIC/ASID/SMP-related fixes; match tests to the exact configuration used.
 
-The same release's CAVEATS say the kernel does not implement VT-d interrupt remapping for MSI/MSI-X and notes the limited chipset test matrix (Q35 Express and Intel 5500). Treat this as an active architectural gap rather than a test that can pass by merely observing Linux's IR log.
+The same release's CAVEATS say the kernel does not implement VT-d interrupt remapping for MSI/MSI-X and notes the limited chipset test matrix (Q35 Express and Intel 5500). Target 001's Cannon Point-LP PCH is not in that matrix. Treat this as an active blocking device-isolation gap rather than a test that can pass by merely observing Linux's IR log. Gate 5A defines the required response.
 
 ## Assurance ledger and exit criteria
 
