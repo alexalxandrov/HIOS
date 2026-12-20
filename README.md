@@ -10,6 +10,7 @@ This is **not** a Linux distribution, a Qubes-like VM workstation, or a Genode f
 
 - **Native execution, no VM-based OS composition.** The target system runs its kernel, system services, drivers, graphics stack, and applications natively. Virtual machines are not the architecture or a required compatibility layer.
 - **Own system design.** HIOS owns its architecture, system contracts, security policy, user experience, and integration decisions.
+- **Accepted kernel foundation: standalone seL4.** ADR-0001 is ACCEPTED. HIOS owns the service graph, ABI, IPC policy, drivers, desktop and security services around the seL4 kernel. This does not imply that the target laptop, SMP, IOMMU, boot chain or complete HIOS system is verified.
 - **Selective reuse, not wholesale replacement.** Code may be written from scratch or selectively ported from explicitly approved donor projects. Every imported component must have a documented source, license, version, changeset, dependencies, and security boundary.
 - **Genode is reference-only.** Study its architecture, interfaces, implementation techniques, and code for understanding. Do not adopt Genode as the base, copy subsystems, or add Genode dependencies unless the project owner explicitly changes this rule.
 - **ReactOS is an approved research/donor candidate.** Evaluate its code selectively and file-by-file, with license and provenance review. It is not automatically approved for the trusted core.
@@ -19,16 +20,17 @@ This is **not** a Linux distribution, a Qubes-like VM workstation, or a Genode f
 
 ## Current status
 
-The repository currently contains the project charter, contributor/agent rules, donor policy, threat model, roadmap, an initial target-hardware profile, and proposed ADRs. These documents do **not** mean that a kernel, bootloader, driver, ABI, or desktop implementation has been selected or completed.
+**Kernel foundation selected: standalone seL4 (ADR-0001 ACCEPTED, 2026-12-20).**
 
-Current working hypothesis:
-- evaluate the public L4Re/Fiasco framework as the leading practical prototype candidate because it supplies a native x86-64 service environment and UEFI path;
-- evaluate standalone seL4 as the principal formal-kernel-assurance comparator, keeping its proof scope separate from SMP, IOMMU, startup, drivers, and HIOS services;
-- evaluate Microkit 2.4.0 separately as a static MCS system-construction SDK, not as a desktop OS;
-- use Redox and HelenOS as complete component-OS comparators, and NOVA as a capability/multi-server alternative;
-- investigate Linux and BSD drivers for Target 001, while using ReactOS primarily for NT architecture research and optional user-mode compatibility study;
-- use QNX/BlackBerry and Genode only as architectural references under the current donor policy;
-- keep all kernel/framework and ABI decisions PROPOSED until the same reproducible prototype gates have been passed and the owner approves the relevant ADR.
+This is an architectural decision, not a claim that a production kernel configuration or complete operating system has already been built or validated.
+
+- The upstream seL4 17.0.0 release is the initial qualification baseline; exact source, proof, manifest and toolchain revisions still need to be pinned.
+- HIOS will implement its own native system manager, ABI, IPC contracts, capability-allocation policy, driver services, storage/network/graphics stack and desktop.
+- L4Re/Fiasco is no longer the primary candidate. It remains a reference and conditional fallback only if qualification reveals a blocking seL4 limitation.
+- Microkit/CAmkES/MCS are not implicitly selected; optional evaluation is separate from the standalone seL4 decision.
+- Formal assurance remains narrow: the documented X64 proof is C-level functional correctness without the fast path. IOMMU translation, kernel startup, SMP qualification, boot chain, drivers, HIOS services and hardware require separate assessment.
+- The active next step is seL4 qualification using the plan in [docs/research/SEL4-QUALIFICATION-PLAN.md](docs/research/SEL4-QUALIFICATION-PLAN.md), not an equal L4Re-versus-seL4 selection exercise.
+- No code has been imported and no implementation build or physical boot has been performed.
 
 ## Start here
 
