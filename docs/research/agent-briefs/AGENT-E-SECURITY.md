@@ -73,3 +73,26 @@ Primary references:
 - https://uefi.org/specs/UEFI/2.10/03_Boot_Manager.html
 - https://trustedcomputinggroup.org/resource/pc-client-firmware-integrity-measurement-specification/
 - https://docs.sel4.systems/projects/sel4/verified-configurations.html
+
+
+## Mandatory seL4 17.0.0 release-specific caveats — 2026-12-20
+
+The owner has accepted standalone seL4 as the HIOS kernel (ADR-0001). The report must evaluate the exact baseline release 17.0.0, not generic seL4 assumptions.
+
+The release CAVEATS.md says:
+- DMA-capable user-level drivers must be trusted to configure devices safely unless the IOMMU is genuinely restricting DMA;
+- IOMMU/SMMU is outside current verified configurations;
+- Intel VT-d testing is listed only for Q35 Express and Intel 5500; other chipsets may disable IOMMU, hang during bootstrap or behave incorrectly;
+- IOMMU interrupt remapping for MSI/MSI-X is not implemented in this release;
+- no x86 configuration has timing or other microarchitectural-channel guarantees; timing channels may leak secrets between user-level threads, with existing mitigations unlikely to be sufficient for dynamic systems.
+
+Target 001's inventory identifies Cannon Point-LP PCH functions and reports Linux interrupt remapping. Explicitly distinguish this Linux state from what seL4 17.0.0 actually configures. The target is outside the documented chipset test matrix.
+
+Required output additions:
+1. A per-device matrix for NVMe, AX200, xHCI, UHD 620, Thunderbolt and other DMA/interrupt sources: bus mastering, DMA, MSI/MSI-X/INTx, requester ID, isolation boundary, reset/fence behaviour and seL4 support evidence.
+2. A decision tree for keeping a device disabled, treating its driver as TCB, or enabling it only after a demonstrable DMA plus interrupt isolation implementation.
+3. A threat analysis for dynamic x86 side channels, SMT, co-residency, CPU/cache partitioning, constant-time cryptography and what HIOS cannot claim.
+4. Conditions under which these gaps would justify reopening ADR-0001, with testable evidence rather than general preference.
+
+Do not suggest changing BIOS/EFI settings or using the disable_iommu boot parameter on Target 001. The current owner inventory and active seL4 qualification plan remain read-only.
+Reference: https://github.com/seL4/seL4/blob/17.0.0/CAVEATS.md
