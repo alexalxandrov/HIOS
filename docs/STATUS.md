@@ -1,8 +1,8 @@
 # HIOS engineering status and agent handoff
 
-Last checked: **2026-12-20 19:38:38 UTC**  
+Last checked: **2026-12-20 19:39:21 UTC**  
 Repository: [alexalxandrov/HIOS](https://github.com/alexalxandrov/HIOS)  
-Main HEAD observed at this check: `7ecb9df5459be91114b15e7b605fce5556ffd1d4`
+Main HEAD observed immediately before this status refresh: `a08fb154ac6bc29b24d95fa8c9938f97f3902fc9`
 
 This file is the short operational handoff for every new contributor or AI agent. It is a dated snapshot, not a live status page: re-check linked GitHub Actions runs before making workflow changes or claiming a result.
 
@@ -25,7 +25,7 @@ Both runs were verified active at the timestamp above. Neither has a theorem res
 | Run | Status at last check | Current step | Notes |
 |---|---|---|---|
 | [#22 — 50661948723](https://github.com/alexalxandrov/HIOS/actions/runs/50661948723) | `in_progress` | Run exact X64 CRefine session; started 18:24:39 UTC | Legacy workflow without verbose output. Active since 18:24:39 UTC. Live log endpoint returned `BlobNotFound`. |
-| [#23 — 50670329015](https://github.com/alexalxandrov/HIOS/actions/runs/50670329015) | `in_progress` | Sync exact seL4 17.0.0 verification manifest; started 19:35:54 UTC | New diagnostic workflow. Setup, source-lock sync and cache restore were complete; Isabelle 2025-2 component initialization was active. |
+| [#23 — 50670329015](https://github.com/alexalxandrov/HIOS/actions/runs/50670329015) | `in_progress` | Build and assert proof-aligned X64 C specification inputs; started 19:39:21 UTC | New diagnostic workflow. Setup, exact source-lock sync, Isabelle 2025-2 initialization and parser generation had advanced; CSpec/preprocessed-input gate was active. |
 
 ### Why there are two runs
 
