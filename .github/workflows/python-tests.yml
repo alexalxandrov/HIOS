@@ -1,0 +1,43 @@
+name: HIOS host-side Python tests
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "tests/**"
+      - "tools/**"
+      - ".github/workflows/python-tests.yml"
+  pull_request:
+    paths:
+      - "tests/**"
+      - "tools/**"
+      - ".github/workflows/python-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hios-python-tests-\${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host-tests:
+    name: Host-side tests (Python 3.12)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout HIOS
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Compile Python tools and tests
+        run: python -m compileall -q tools tests
+
+      - name: Run host-side unit tests
+        run: python -m unittest discover -s tests -v
