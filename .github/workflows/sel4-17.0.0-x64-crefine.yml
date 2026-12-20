@@ -73,7 +73,7 @@ jobs:
             mlton haskell-stack \
             texlive-latex-base texlive-luatex texlive-fonts-recommended \
             texlive-latex-recommended texlive-latex-extra \
-            texlive-metapost texlive-bibtex-extra
+            texlive-metapost texlive-bibtex-extra texlive-plain-generic
           {
             echo "## Proof build tools"
             uname -a
@@ -85,6 +85,10 @@ jobs:
             dpkg-query -W -f='MLton package: ${Version}\n' mlton-compiler
             command -v lualatex
             lualatex --version | head -n 1
+            command -v kpsewhich
+            ulem_path="$(kpsewhich ulem.sty)"
+            test -n "$ulem_path" && test -s "$ulem_path"
+            echo "TeX package ulem.sty: $ulem_path"
             dpkg-query -W -f='TeX Live LaTeX base: ${Version}\n' texlive-latex-base
             dpkg-query -W -f='TeX Live LuaTeX: ${Version}\n' texlive-luatex
             repo --version
@@ -118,6 +122,7 @@ jobs:
           cat "$RUNNER_TEMP/proof-source-lock.txt" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Restore pinned Isabelle components and HOL heap cache
+        id: isabelle-cache
         uses: actions/cache@v4
         with:
           path: |
@@ -134,6 +139,7 @@ jobs:
           command -v python3
           python3 -c 'import sys, ply, ply.yacc; print("Python:", sys.executable); print("PLY:", ply.__version__)'
           command -v lualatex
+          test -s "$(kpsewhich ulem.sty)"
           cd "$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0/l4v"
           mkdir -p "$HOME/.isabelle/etc"
           cp misc/etc/settings "$HOME/.isabelle/etc/settings"
@@ -142,7 +148,7 @@ jobs:
           ./isabelle/bin/isabelle build -bv HOL 2>&1 | tee "$RUNNER_TEMP/isabelle-hol.log"
 
       - name: Save pinned Isabelle components and HOL heap cache
-        if: success() && steps.capacity.outputs.can_run == 'true'
+        if: success() && steps.capacity.outputs.can_run == 'true' && steps.isabelle-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: |
@@ -178,6 +184,7 @@ jobs:
           command -v python3
           python3 -c 'import sys, ply, ply.yacc; print("Python:", sys.executable); print("PLY:", ply.__version__)'
           command -v lualatex
+          test -s "$(kpsewhich ulem.sty)"
           ROOT="$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0/l4v"
           # CSpec's UmmTypes session imports CParser. Generate its ML-Lex/ML-Yacc
           # sources first; the manifest checkout does not contain generated outputs.
