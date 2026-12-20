@@ -5,7 +5,7 @@ Status: **ACTIVE QUALIFICATION PLAN**. Standalone seL4 is owner-approved by ADR-
 ## Objective and decision boundary
 
 - **Selected kernel:** standalone upstream seL4.
-- **Initial baseline:** seL4 17.0.0. Pin immutable source, matching l4v proof release, sel4test manifest and all transitive revisions before any build.
+- **Initial baseline:** seL4 17.0.0. Pin immutable source, matching l4v proof release, sel4test manifest and all transitive revisions before any build. The official seL4Test instructions use manifest tag `refs/tags/17.0.0` for a compatible release checkout.
 - **Architecture:** x86_64 generic / documented PC99 path initially. Whiskey Lake must not be presumed equivalent to Skylake.
 - **System ownership:** HIOS builds its own initial task/system manager, ABI, IPC policy, capability allocation, drivers/services, storage/network/graphics, desktop and security policy.
 - **Conditional alternative:** L4Re/Fiasco is a research reference/fallback only if concrete qualification evidence blocks a mandatory HIOS requirement.
@@ -14,11 +14,26 @@ Status: **ACTIVE QUALIFICATION PLAN**. Standalone seL4 is owner-approved by ADR-
 
 ## Gate 0 — source and build reproducibility
 
-1. Pin seL4 17.0.0, matching l4v release, sel4test manifest and all resolved project SHAs.
-2. Record source provenance, licenses, toolchain versions, exact configuration, commands and sanitized logs.
-3. Use a fresh, isolated workspace and QEMU TCG. Do not install missing tools without explicit owner approval.
-4. Reproduce upstream x86_64 simulation build and tests; explain each skip/failure.
-5. Keep raw paths and host-specific logs private; commit only reviewed sanitized evidence.
+1. Use official versioned seL4Test manifest tag `refs/tags/17.0.0`; confirm it resolves and record its immutable commit SHA before syncing.
+2. Pin matching proof release `seL4-17.0.0` (l4v release tag; published short commit `12c300e`) and record full SHA. Record all project SHAs resolved by the manifest.
+3. Record source provenance, licenses, toolchain versions, exact configuration, commands and sanitized logs.
+4. Use a fresh, isolated workspace and QEMU TCG. Do not install missing tools without explicit owner approval.
+5. Reproduce upstream x86_64 simulation build and tests; explain each skip/failure.
+6. Keep raw paths and host-specific logs private; commit only reviewed sanitized evidence.
+
+Official checkout/build reference sequence (documentation only; not yet run):
+
+~~~bash
+repo init -u https://github.com/seL4/sel4test-manifest.git -b refs/tags/17.0.0
+repo sync
+mkdir build-x86_64
+cd build-x86_64
+../init-build.sh -DPLATFORM=x86_64 -DSIMULATION=TRUE
+ninja
+./simulate
+~~~
+
+Before syncing, verify that the tag exists and resolves to the expected release; after sync, record the full SHA of every project. This does not authorize running the commands on Kali.
 
 **Pass:** clean workspace reproduces the build/config from pinned inputs. This is not physical validation or proof of the whole HIOS system.
 
@@ -94,4 +109,6 @@ Never claim HIOS, its boot chain, SMP, IOMMU, drivers, services or laptop as for
 - https://docs.sel4.systems/projects/sel4/frequently-asked-questions.html
 - https://docs.sel4.systems/releases/sel4/17.0.0.html
 - https://github.com/seL4/l4v/releases
+- https://docs.sel4.systems/seL4Test.html
+- https://docs.sel4.systems/Developing/Building/Using
 - https://github.com/seL4/sel4test-manifest
