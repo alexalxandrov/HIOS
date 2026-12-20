@@ -63,7 +63,7 @@ The shell wrapper was locally tested with a successful command and a synthetic f
 - No object retype, CNode mutation, capability delegation, service creation, device access, or DMA/IRQ authority.
 - Build uses seL4 tutorials manifest `c92a2da705bee6efd69e8a5a329bba44f58c312e`, tutorials repo `9fa3ebef81e84e77029373b80a32bb87f884a356`, and overrides the kernel to exact source-lock commit `62e345c240a15671484530b4e6e069ce266c28d7`.
 - Build glue is recorded in `docs/components/sel4-tutorial-build-glue.md`. `bootstrap/CMakeLists.txt` now follows the pinned upstream root-task setup pattern (`sel4_tutorials_regenerate_tutorial` and `sel4_tutorials_setup_roottask_tutorial_environment`); no tutorial application source is copied into HIOS or linked as a HIOS runtime service.
-- Latest completed workflow [run #24](https://github.com/alexalxandrov/HIOS/actions/runs/50677226472) built both ELF files and launched the generated simulator, but QEMU could not locate the kernel image because the process ran from the wrong working directory. The workflow now changes into the build directory before simulation; a fresh run is required. No QEMU boot is claimed.
+- Latest completed workflow [run #24](https://github.com/alexalxandrov/HIOS/actions/runs/50677226472) built both ELF files and launched the generated simulator, but QEMU could not locate the kernel image because the process ran from the wrong working directory. The workflow now changes into the build directory before simulation. Run [#25](https://github.com/alexalxandrov/HIOS/actions/runs/50677422023) is in progress and was syncing pinned tutorial dependencies at last check. No QEMU boot is claimed.
 
 ## 3. seL4 17.0.0 source qualification
 
