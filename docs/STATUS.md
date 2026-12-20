@@ -1,10 +1,10 @@
 # HIOS engineering status and agent handoff
 
-Last checked: **2026-12-20 21:53 UTC**  
+Last checked: **2026-12-20 21:55 UTC**  
 Repository: [alexalxandrov/HIOS](https://github.com/alexalxandrov/HIOS)  
 Main HEAD at this refresh: `5b4362121e035f7ca882bb293ada1b182eeca0ff`  
 Prototype 1 merged by [PR #9](https://github.com/alexalxandrov/HIOS/pull/9), squash commit `26e86106cd8ce29946c4ec1eb6d82fe3c71422af`  
-Prototype 2 branch: `feature/child-cspace-one-endpoint` (not merged); last committed revision at this refresh: `4a1711f54fe8370a76c5e4fc9497dd1132d80387`
+Prototype 2 branch: `feature/child-cspace-one-endpoint` (not merged); last committed revision at this refresh: `091f0ce035e104ea274034f6b422ad46ace31f0b`
 
 This file is the short operational handoff for every new contributor or AI agent. It is a dated snapshot, not a live status page: re-check linked GitHub Actions runs before making workflow changes or claiming a result.
 
