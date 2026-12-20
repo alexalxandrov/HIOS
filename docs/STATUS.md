@@ -1,15 +1,15 @@
 # HIOS engineering status and agent handoff
 
-Last checked: **2026-12-20 21:27 UTC**  
+Last checked: **2026-12-20 21:31 UTC**  
 Repository: [alexalxandrov/HIOS](https://github.com/alexalxandrov/HIOS)  
-Main HEAD at branch start: `491245c7206e3aec6eff37feda5d901d52e1a272`  
-Prototype 1 branch head at this refresh: `c1f0836e54b50c295085eb2a473c29f0d019345b`
+Main HEAD before this status refresh: `26e86106cd8ce29946c4ec1eb6d82fe3c71422af`  
+Prototype 1 merged by [PR #9](https://github.com/alexalxandrov/HIOS/pull/9), squash commit `26e86106cd8ce29946c4ec1eb6d82fe3c71422af`
 
 This file is the short operational handoff for every new contributor or AI agent. It is a dated snapshot, not a live status page: re-check linked GitHub Actions runs before making workflow changes or claiming a result.
 
 ## 1. Project state
 
-**Current stage: seL4 foundation qualification; bootstrap prototype 0 is merged; prototype 1 has passed one real Endpoint retype in disposable QEMU. General allocation and service isolation remain gated.**
+**Current stage: seL4 foundation qualification; bootstrap prototypes 0 and 1 are merged; one Endpoint retype is QEMU-validated. Child-task/CSpace isolation remains design-only; general allocation and services remain gated.**
 
 - HIOS is a native bare-metal x86_64 security-first desktop OS.
 - ADR-0001 — standalone upstream seL4 — is **ACCEPTED**.
@@ -71,11 +71,12 @@ The shell wrapper was locally tested with a successful command and a synthetic f
 
 ## 2B. HIOS one-object retype prototype 1
 
-- Branch: `feature/untyped-retype-one-object`; the work is not yet merged to `main`.
+- Merged to `main` by [PR #9](https://github.com/alexalxandrov/HIOS/pull/9), squash commit `26e86106cd8ce29946c4ec1eb6d82fe3c71422af`.
 - Source: `bootstrap/src/main.c`; evidence/limitations: [ONE-OBJECT-RETYPE-EXPERIMENT.md](research/ONE-OBJECT-RETYPE-EXPERIMENT.md).
-- QEMU [run #40](https://github.com/alexalxandrov/HIOS/actions/runs/50680747218) passed native build, ELF checks, generated-config evidence and one successful `seL4_Untyped_Retype`.
+- QEMU [run #40](https://github.com/alexalxandrov/HIOS/actions/runs/50680747218) passed native build, ELF checks, generated-config evidence and one successful `seL4_Untyped_Retype`. Repeat branch runs [#43](https://github.com/alexalxandrov/HIOS/actions/runs/50681276110) and [#44](https://github.com/alexalxandrov/HIOS/actions/runs/50681582429) passed too.
 - Exactly one Endpoint was created: 16 bytes (`seL4_EndpointBits=4`), source CPtr 399 / descriptor 83 / `sizeBits=11`, destination CPtr 410. Live BootInfo had 94 untyped descriptors and 65,126 empty slots in this debug build.
 - Negative cases passed: undersized Untyped (`seL4_InvalidArgument`), too-large CNode (`seL4_NotEnoughMemory`), device untyped (`seL4_InvalidArgument`) and occupied destination (`seL4_DeleteFirst`). Cap tags matched X64 values null=0, untyped=2, endpoint=4.
+- Post-merge main QEMU [run #45](https://github.com/alexalxandrov/HIOS/actions/runs/50681856107) is validating the merged commit; its final result is pending at this status timestamp.
 - The experiment does not expose `capFreeIndex`, object physical address or endpoint rights. It creates no child task/service and grants no device authority. No persistent allocator, IPC, revocation or physical boot is implemented.
 - Evidence artifact [17388177650](https://github.com/alexalxandrov/HIOS/actions/runs/50680747218/artifacts/17388177650), SHA-256 `6824439d02ee61cba94c1af8fde9880be29a693bc19f838ce51d521844323683`.
 ## 3. seL4 17.0.0 source qualification
