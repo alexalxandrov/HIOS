@@ -208,18 +208,18 @@ Prototype 2 now separately validates child CSpace separation, attenuated Endpoin
 
 ## 9E. Child TCB / CSpace prototype 2 — shared VSpace
 
-Owner-approved implementation is on [feature/child-cspace-one-endpoint](https://github.com/alexalxandrov/HIOS/tree/feature/child-cspace-one-endpoint); it is not merged. First native build and disposable QEMU [run #50](https://github.com/alexalxandrov/HIOS/actions/runs/50683266072) passed.
+Owner-approved implementation is on [feature/child-cspace-one-endpoint](https://github.com/alexalxandrov/HIOS/tree/feature/child-cspace-one-endpoint); PR [#10](https://github.com/alexalxandrov/HIOS/pull/10) is open. Seven native-build + disposable-QEMU runs passed: first end-to-end [#50](https://github.com/alexalxandrov/HIOS/actions/runs/50683266072), then six hardened repeats [#56](https://github.com/alexalxandrov/HIOS/actions/runs/50683655953), [#57](https://github.com/alexalxandrov/HIOS/actions/runs/50683898633), [#58](https://github.com/alexalxandrov/HIOS/actions/runs/50684103223), [#59](https://github.com/alexalxandrov/HIOS/actions/runs/50684325368), [#60](https://github.com/alexalxandrov/HIOS/actions/runs/50684508786) and [#61](https://github.com/alexalxandrov/HIOS/actions/runs/50684702572).
 
 - Uses three physically distinct non-device RAM untypeds: one for the Endpoint, one for a radix-4 CNode, and one for the TCB.
 - Creates a 16-slot child CNode and one TCB. The child CSpace root is configured with a 60-bit zero guard; slot 0 remains null.
 - Mints the existing Endpoint into child slot 1 using seL4_CanWrite only. The child sends a zero-word message using TLS-independent seL4_SendWithMRs; the parent receives the expected label, zero badge and zero message length.
 - TCB_Configure negative checks reject wrong CSpace root, wrong VSpace root and misaligned IPC buffer. Device untypeds are rejected for both CNode and TCB retype.
+- Hardened runs #56–#61 also verify CNode insufficient-memory rejection, occupied parent destination rejection and exactly one non-null slot across the full child CSpace.
 - Cleanup suspends the child, deletes its Endpoint cap and parent TCB/CNode caps, then invokes seL4_CNode_Revoke on both object source untypeds. Parent slots return to null and the parent Endpoint remains valid.
-- Evidence artifact [17389201316](https://github.com/alexalxandrov/HIOS/actions/runs/50683266072/artifacts/17389201316), SHA-256 ec04a4be2e9f1378952f011613a952739dc636f9f0f2fadde76b2b7aeac59cea.
-- Hardened repeat [run #55](https://github.com/alexalxandrov/HIOS/actions/runs/50683612538) adds CNode insufficient-memory and occupied-destination negatives plus a full 16-slot inventory assertion; pending at this document revision.
+- Latest evidence artifact [17389388900](https://github.com/alexalxandrov/HIOS/actions/runs/50684702572/artifacts/17389388900), SHA-256 5b8cc1d8dfd0571986b61c0b45e1c305e2d1e07c1f79ee2c50558158496c4f66.
 - Limitations: shared initial VSpace and IPC buffer; no memory isolation, child TLS, service ABI, restart protocol, rights-bit introspection, separate VSpace or hardware validation. The generated TCB object size is 11 bits, equal to the smallest available RAM untyped, so a TCB-specific insufficient-memory case is unavailable in this BootInfo profile.
 
-Next gate: repeat and review prototype 2, then design a distinct VSpace/ASID experiment before calling this a process-isolation or service prototype. ADR-0002 remains PROPOSED.
+Next gate: design a distinct VSpace/ASID experiment before calling this a process-isolation or service prototype. ADR-0002 remains PROPOSED.
 
 ## 10. Evidence bundle
 
