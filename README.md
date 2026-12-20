@@ -19,7 +19,7 @@ This is **not** a Linux distribution, a Qubes-like VM workstation, or a Genode f
 
 ## Current status
 
-This repository was initially empty. The files in this first commit establish project rules and a research plan; they do **not** mean that a kernel, bootloader, driver, ABI, or desktop implementation has been selected or completed.
+The repository currently contains the project charter, contributor/agent rules, donor policy, threat model, roadmap, an initial target-hardware profile, and proposed ADRs. These documents do **not** mean that a kernel, bootloader, driver, ABI, or desktop implementation has been selected or completed.
 
 Current working hypothesis:
 - investigate seL4 as a possible trusted kernel foundation;
@@ -38,7 +38,9 @@ Every human or AI contributor must read, in order:
 4. [docs/DONOR_POLICY.md](docs/DONOR_POLICY.md) — what may and may not be reused.
 5. [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) — security goals and assumptions.
 6. [docs/ROADMAP.md](docs/ROADMAP.md) — staged work and decision gates.
-7. [inventory/README.md](inventory/README.md) — hardware inventory instructions.
+7. [docs/PLATFORM_TARGET_001.md](docs/PLATFORM_TARGET_001.md) — sanitized HP target hardware profile.
+8. [docs/adr/README.md](docs/adr/README.md) — proposed architecture decision records.
+9. [inventory/README.md](inventory/README.md) — hardware inventory instructions.
 
 Do not begin implementation based on assumptions that are not recorded in these documents. Update the relevant documentation when a decision is made.
 
