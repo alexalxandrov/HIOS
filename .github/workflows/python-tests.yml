@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: hios-python-tests-\${{ github.ref }}
+  group: hios-python-tests
   cancel-in-progress: true
 
 jobs:
