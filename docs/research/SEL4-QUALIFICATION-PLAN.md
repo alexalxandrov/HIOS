@@ -12,6 +12,14 @@ Status: **ACTIVE QUALIFICATION PLAN**. Standalone seL4 is owner-approved by ADR-
 - **Frameworks:** Microkit, CAmkES, MCS and similar tools are not implicitly selected. Track their configuration/proof scope separately.
 - **Source reuse:** kernel choice does not approve any driver, loader, service, library or donor code import.
 
+## Target and toolchain facts recorded on 2026-12-20
+
+- Target 001 is HP EliteBook x360 1030 G4, Intel Core i7-8665U (Whiskey Lake), 4 cores / 8 threads, 15 GiB OS-visible RAM. Linux observed VT-d/DMAR and interrupt remapping; this is not HIOS validation.
+- Kali inventory: 8 logical CPUs, 15.4 GiB RAM, 10.4 GiB available at collection, 317.3 GiB free on the HIOS checkout filesystem (not reserved build space).
+- Present: Git 2.53.0, GNU Make 4.4.1, GCC/G++ 16.2, Clang 21.1, x86_64-linux-gnu GCC/G++/ld.
+- Missing: CMake, Ninja, QEMU, repo, Ham, Rust/cargo/rustup, xorriso and OVMF in checked standard locations. Do not install automatically. The architecture decision is independent of local tool availability.
+- Linux reported PAT, XSAVE, FPU, SSE, PDPE1GB and FSGSBASE present; re-check exact CPUID/runtime assumptions in the chosen seL4 configuration.
+
 ## Gate 0 — source and build reproducibility
 
 1. Use official versioned seL4Test manifest tag `refs/tags/17.0.0`; confirm it resolves and record its immutable commit SHA before syncing.
@@ -39,9 +47,20 @@ Before syncing, verify that the tag exists and resolves to the expected release;
 
 ## Gate 1 — upstream kernel and proof-scope ledger
 
-Record the exact kernel config, fast-path setting, debug interfaces and matching proof artifacts. Explicitly map proof claims versus exclusions. The documented X64 proof is C-level functional correctness without the fast path; current verified-config exclusions include IOMMU address translation, kernel startup and debug/profiling/printing interfaces. x86 SMP is separately supported but not covered by the X64 proof scope.
+Use the release-specific upstream sources, not only web summaries:
+- `seL4/seL4` tag `17.0.0`;
+- `seL4/l4v` tag `seL4-17.0.0`;
+- `configs/X64_verified.cmake` and `CAVEATS.md` from that same kernel tag.
 
-**Pass:** each assurance claim is traceable to exact artifact, configuration, assumptions and exclusions.
+The X64 verified config targets PC99/x86_64 and sets `KernelMaxNumNodes=1`. Release-specific `CAVEATS.md` describes X64 proof as without VT-x and VT-d, with FPU, and no fast path; it describes the proof as C-level functional correctness. The proof does not cover machine code, compiler/linker, boot code, cache/TLB management, IOMMU address translation, or kernel startup. Do not claim integrity/confidentiality/non-interference proof for X64 based on the ARM/RISC-V proof properties.
+
+**Important source discrepancy:** `configs/X64_verified.cmake` in tag `17.0.0` sets `KernelFastpath=ON`, while the release `CAVEATS.md` and current verified-configurations page describe X64 as having no fast-path proof. Inspect generated/preprocessed code and matching `l4v` sessions before deciding what the setting means. Do not resolve this discrepancy by assumption.
+
+**SMP:** release `CAVEATS.md` says SMP is supported but not formally verified; it also says the SMP configuration is not expected to satisfy strong intransitive non-interference for information flow. The proof-oriented X64 config is single-core. SMP must be a separate HIOS security decision, not a default performance toggle.
+
+**IOMMU:** x86 `KernelIOMMU` support exists, but address translation is not included in current verified configurations. Release 17.0.0 fixed a previous VT-d IOTLB invalidation defect, but the release still labels x86 `KernelIOMMU` unverified. The release caveats say DMA-capable device drivers must be trusted to configure devices safely unless IOMMU restrictions are established. HIOS must treat the device/resource manager and any component with IOSpace/IO page-table/device authority as TCB.
+
+**Pass:** each assurance claim is traceable to exact artifact, configuration, assumptions and exclusions; the fastpath discrepancy is resolved from source/proof evidence.
 
 ## Gate 2 — HIOS-owned runtime design
 
@@ -72,6 +91,8 @@ This is security-critical and outside current X64 proof scope. Emulated tests mu
 - PCI isolation-group, root-port, ACS and P2P analysis;
 - driver quiesce/reset/restart lifecycle.
 
+The seL4 caveats explicitly place responsibility on the initial user-level task to grant DMA-capable device authority only to sufficiently trusted drivers when IOMMU isolation is unavailable or unverified. HIOS must not expose IOSpace, IO-page-table or device-untyped capabilities to ordinary applications.
+
 No broad identity mapping. Unknown isolation means the device stays disabled.
 
 **Pass:** unmapped DMA is contained and adversarial sequences confirm safe revocation ordering. Emulator behavior is not physical VT-d qualification.
@@ -85,6 +106,10 @@ No EFI variable writes, Secure Boot key operations, firmware modifications, disk
 ## Gate 7 — Target 001 physical qualification (separate approval)
 
 Target: HP EliteBook x360 1030 G4, Intel i7-8665U / Whiskey Lake. Kali occupies the internal system disk, which is not to be written or used for raw-device testing. After all emulator gates, physical tests may be separately proposed for ACPI/APIC, CPU features, memory map, timer, PCI/DMAR, GOP and safe read-only input/storage. Wi-Fi, LTE, audio, suspend, GPU acceleration and remaining devices require individual gates.
+
+## seL4 17.0.0 release-specific regression focus
+
+The 2026-10-30 release fixed a critical x86_64 kernel-entry bug involving user-controlled flags and a VT-d invalidation issue that could leave DMA access to unmapped/reallocated memory. Add explicit regression tests for x86 RFLAGS sanitization at syscall/interrupt/exception entry, IOMMU map/unmap invalidation completion and safe memory reuse. The release also contains x86 IOAPIC/ASID/SMP-related fixes; match tests to the exact configuration used.
 
 ## Assurance ledger and exit criteria
 
