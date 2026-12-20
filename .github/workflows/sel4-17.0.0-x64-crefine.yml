@@ -153,7 +153,14 @@ jobs:
           KERNEL_CMAKE_EXTRA_OPTIONS: -DKernelFastpath=OFF
         run: |
           set -Eeuo pipefail
-          cd "$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0/l4v/spec/cspec/c"
+          ROOT="$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0/l4v"
+          # CSpec's UmmTypes session imports CParser. Generate its ML-Lex/ML-Yacc
+          # sources first; the manifest checkout does not contain generated outputs.
+          make -C "$ROOT/tools/c-parser" c-parser-deps L4V_ARCH=X64 2>&1 | tee "$RUNNER_TEMP/x64-cparser-bootstrap.log"
+          test -s "$ROOT/tools/c-parser/StrictC.grm.sig"
+          test -s "$ROOT/tools/c-parser/StrictC.grm.sml"
+          test -s "$ROOT/tools/c-parser/StrictC.lex.sml"
+          cd "$ROOT/spec/cspec/c"
           make cspec 2>&1 | tee "$RUNNER_TEMP/x64-cspec-build.log"
           BUILD="$PWD/build/X64"
           CACHE="$BUILD/CMakeCache.txt"
@@ -215,6 +222,7 @@ jobs:
           cp -a "$RUNNER_TEMP/sel4-python-freeze.txt" "$OUT/" 2>/dev/null || true
           cp -a "$RUNNER_TEMP/isabelle-hol.log" "$OUT/" 2>/dev/null || true
           cp -a "$RUNNER_TEMP/x64-cspec-build.log" "$OUT/" 2>/dev/null || true
+          cp -a "$RUNNER_TEMP/x64-cparser-bootstrap.log" "$OUT/" 2>/dev/null || true
           cp -a "$RUNNER_TEMP/x64-cparser-grammar-build.log" "$OUT/" 2>/dev/null || true
           cp -a "$RUNNER_TEMP/x64-crefine.log" "$OUT/" 2>/dev/null || true
           cp -a "$RUNNER_TEMP/x64-crefine.exit-code" "$OUT/" 2>/dev/null || true
