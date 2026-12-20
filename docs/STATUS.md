@@ -91,7 +91,7 @@ Key findings:
 5. Extra x86 BootInfo data is variable-length, chunked data. Parse `extraLen`, chunk header/length and extra page capacity with overflow-safe checks. Use `seL4_BootInfoFrameBits`, not a hard-coded 4 KiB assumption.
 6. The kernel's Multiboot parser and ELF structural checks are not a substitute for signed-artifact authentication by a trusted boot stage.
 
-The source audit was research-only. A host-side metadata decoder was subsequently added; it is not integrated into an initial task and has not been tested against a live BootInfo frame. No bootstrap implementation, physical boot, EFI/TPM/firmware action or disk modification has been performed.
+The source audit itself was research-only and predates the root-task prototype. The host-side metadata decoder is still not integrated into the initial task and has not been tested against a captured live BootInfo frame. Prototype 0 reads BootInfo through the seL4 runtime and reports a bounded subset, but does not call the host decoder. No physical boot, EFI/TPM/firmware action or disk modification has been performed.
 
 ## 5. Host-side BootInfo decoder
 
@@ -122,13 +122,11 @@ Next: cross-check the live BootInfo summary (`untyped_slots=95`) against the gen
 
 ## 7. Next tasks for the next agent
 
-1. Review the exact generated CMakeCache and kernel config from run #25; verify `KernelMaxNumBootinfoUntypedCaps=230` and document the relation between that build limit and the observed `untyped_slots=95`.
-2. Add a host-testable cross-check so the BootInfo decoder profile cannot silently drift from the generated kernel build configuration.
-3. Design the next minimal authority experiment: allocate exactly one object/capability in QEMU, inspect type/rights, and add negative checks before introducing child services. Keep root CNode and global control capabilities private. Read the pinned BootInfo audit first.
-4. Check live status/logs for CRefine [run #22](https://github.com/alexalxandrov/HIOS/actions/runs/50661948723) and [run #23](https://github.com/alexalxandrov/HIOS/actions/runs/50670329015). Preserve exact results and evidence; do not cancel either without a concrete reason.
-3. Review `tools/hios_bootinfo.py` against generated X64 C configuration, especially `KernelMaxNumBootinfoUntypedCaps`; add property/fuzz tests and bounded parsers for any required extra-chunk payloads.
-4. After root-task QEMU passes, implement a host-testable, non-mutating untyped descriptor inventory/allocator policy. Keep device untypeds reserved and do not retype or delegate capabilities until a separate QEMU test and authority review.
-5. Define the minimum authority partition and service grants. Keep ADR-0002 PROPOSED; do not freeze the public ABI.
+1. Review the exact generated CMakeCache and kernel configuration from run #25; verify `KernelMaxNumBootinfoUntypedCaps=230` and document why the observed live `untyped_slots=95` is below that maximum.
+2. Add a host-testable cross-check so the BootInfo decoder profile cannot silently drift from the generated kernel configuration; keep the parser host-only until that check passes.
+3. Implement a non-mutating untyped descriptor inventory and allocation-policy model. Classify device versus RAM untypeds, reserve all device untypeds, and add negative tests for overlap, exhaustion, alignment, size bounds and accidental authority grants. Do not call `seL4_Untyped_Retype` yet.
+4. Only after the host policy and negative tests are reviewed, design a disposable QEMU experiment that creates one harmless kernel object and verifies its exact type/rights. No child service or device authority yet.
+5. Keep ADR-0002 PROPOSED. Read the pinned BootInfo audit before changing root CSpace or capability handoff. Continue to monitor CRefine [run #22](https://github.com/alexalxandrov/HIOS/actions/runs/50661948723) and [run #23](https://github.com/alexalxandrov/HIOS/actions/runs/50670329015); do not cancel either without a concrete reason.
 
 ## 8. Workflow editing caution
 
