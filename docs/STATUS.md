@@ -98,8 +98,8 @@ The source audit was research-only. A host-side metadata decoder was subsequentl
 Implemented:
 - `tools/hios_bootinfo.py` decodes the classic, non-MCS seL4 17.0.0 x86_64 base BootInfo frame, slot regions, untyped descriptors and extra-data chunk headers. It also parses the x86 MBMMAP payload's byte length and up to 50 fixed 24-byte entries, validates the 20-byte entry payload-size field and rejects 64-bit physical-range overflow.
 - The default profile uses the pinned x86_64 4 KiB page layout and the upstream `KernelMaxNumBootinfoUntypedCaps=230` default. A different kernel build must provide a separately reviewed profile.
-- `tests/test_hios_bootinfo.py` contains 32 synthetic positive/negative tests covering frame size, slot ranges, overlaps, untyped descriptor bounds/flags/alignment, malformed extra chunks and x86 memory-map payloads.
-- Host Python workflow [run #4](https://github.com/alexalxandrov/HIOS/actions/runs/50672120855) completed successfully after the memory-map parser was added: Python compilation and full `python -m unittest discover -s tests -v` both passed. Earlier host run #1 also passed.
+- `tests/test_hios_bootinfo.py` contains 44 deterministic synthetic positive/negative and property/mutation tests covering frame size, slot ranges, overlaps, untyped descriptor bounds/flags/alignment, malformed extra chunks and x86 memory-map payloads.
+- Host Python workflow [run #4](https://github.com/alexalxandrov/HIOS/actions/runs/50672120855) passed after the memory-map parser was added. The expanded host CI [run #26](https://github.com/alexalxandrov/HIOS/actions/runs/50677869295) passed compilation and all 44 tests, including four deterministic property/mutation tests (0.730 seconds). Earlier host run #1 also passed.
 
 Limitations:
 - The decoder handles metadata only. It parses the pinned x86 MBMMAP payload; other extra-chunk payloads (ACPI, framebuffer and VBE) remain raw bytes. It does not authenticate or interpret ACPI tables or framebuffer state.
@@ -107,7 +107,7 @@ Limitations:
 - It does not authenticate the boot chain, verify actual CNode slot contents/object types/rights, or delegate capabilities.
 - It is not linked into a HIOS root task; no ABI or service authority policy was approved.
 
-Next: cross-check the live BootInfo summary (`untyped_slots=95`) against the generated kernel build configuration and decoder assumptions; complete the new deterministic property/mutation tests in PR CI, then design the first explicit capability-allocation test. Do not add child services until the authority inventory and negative tests are reviewed.
+Next: cross-check the live BootInfo summary (`untyped_slots=95`) against the generated kernel build configuration and decoder assumptions; add explicit evidence that the configured descriptor capacity of 230 matches the compiled kernel; then design the first explicit capability-allocation test. Do not add child services until the authority inventory and negative tests are reviewed.
 
 ## 6. Architecture and security guardrails
 
@@ -122,8 +122,8 @@ Next: cross-check the live BootInfo summary (`untyped_slots=95`) against the gen
 
 ## 7. Next tasks for the next agent
 
-1. Verify host Python CI [run #26](https://github.com/alexalxandrov/HIOS/actions/runs/50677859149) for the four new deterministic property/mutation tests. At the last check it was still running; do not claim a pass until complete.
-2. Cross-check the live QEMU BootInfo report (`untyped_slots=95`, `extra_bytes=1292`) against the pinned generated kernel configuration and the host decoder's expected profile. Add a test/report that makes the configured `KernelMaxNumBootinfoUntypedCaps=230` provenance explicit.
+1. Review the exact generated CMakeCache and kernel config from run #25; verify `KernelMaxNumBootinfoUntypedCaps=230` and document the relation between that build limit and the observed `untyped_slots=95`.
+2. Add a host-testable cross-check so the BootInfo decoder profile cannot silently drift from the generated kernel build configuration.
 3. Design the next minimal authority experiment: allocate exactly one object/capability in QEMU, inspect type/rights, and add negative checks before introducing child services. Keep root CNode and global control capabilities private. Read the pinned BootInfo audit first.
 4. Check live status/logs for CRefine [run #22](https://github.com/alexalxandrov/HIOS/actions/runs/50661948723) and [run #23](https://github.com/alexalxandrov/HIOS/actions/runs/50670329015). Preserve exact results and evidence; do not cancel either without a concrete reason.
 3. Review `tools/hios_bootinfo.py` against generated X64 C configuration, especially `KernelMaxNumBootinfoUntypedCaps`; add property/fuzz tests and bounded parsers for any required extra-chunk payloads.
