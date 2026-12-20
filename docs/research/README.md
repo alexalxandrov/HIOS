@@ -1,0 +1,70 @@
+# HIOS parallel research program
+
+Status: RESEARCHING. These work orders are designed for independent AI coding/research agents. They are not implementation authorization.
+
+## Why parallelize
+
+The next decision is not simply "which kernel is best". HIOS needs evidence about kernel properties, native service architecture, donor-driver porting costs on Target 001, compatibility and licensing, and the end-to-end security boundary. Independent reports should expose disagreements instead of converging prematurely.
+
+## Mandatory reading
+
+Every agent must read, in order:
+1. `/AGENTS.md`
+2. `/README.md`
+3. `/docs/PROJECT_CHARTER.md`
+4. `/docs/ARCHITECTURE.md`
+5. `/docs/DONOR_POLICY.md`
+6. `/docs/THREAT_MODEL.md`
+7. `/docs/PLATFORM_TARGET_001.md`
+8. `/docs/ROADMAP.md`
+9. Relevant ADRs in `/docs/adr/`
+
+If any instruction conflicts, follow AGENTS.md and report the conflict.
+
+## Work orders
+
+| Track | Work order | Topic | Required output |
+|---|---|---|---|
+| A | [Kernel foundations](agent-briefs/AGENT-A-KERNELS.md) | seL4, L4Re/Fiasco, NOVA, other candidates | Kernel comparison and recommendation |
+| B | [Native component architectures](agent-briefs/AGENT-B-COMPONENT-OS.md) | HelenOS, Redox, QNX principles, native services | Service architecture comparison |
+| C | [Target hardware drivers](agent-briefs/AGENT-C-DRIVERS.md) | Exact HP PCI/USB/I2C/GPU/NVMe/Wi-Fi devices | Driver source and porting matrix |
+| D | [ReactOS and Windows ecosystem](agent-briefs/AGENT-D-REACTOS.md) | WDM, KMDF, NT, Win32, licensing | Selective reuse and compatibility report |
+| E | [Platform security](agent-briefs/AGENT-E-SECURITY.md) | IOMMU, TPM, UEFI, DMA, file trust, failure modes | Security architecture and gaps |
+| F | [Independent critical review](agent-briefs/AGENT-F-RED-TEAM.md) | Challenge the whole proposal | Risks, contradictions, simpler alternatives |
+
+GitHub issues are the execution tickets for these work orders. Each ticket links its corresponding brief.
+
+## Agent rules
+
+- These are research tasks. Do not write kernel, driver, bootloader, or security-critical implementation code in this phase.
+- Do not change ADR status. Do not select a kernel on behalf of the owner.
+- Do not add Genode code, dependencies, or wholesale Genode subsystems. Genode is reference-only.
+- No VM-based system composition. QEMU or another emulator may be used for research/testing only.
+- Do not import source code while researching. Identify exact candidate files and licenses; request a separate import review.
+- Prefer primary sources: official project documentation, upstream repositories, specifications, release notes, and papers.
+- For every important claim, provide a URL and the date checked. Distinguish source fact, inference, and recommendation.
+- Never assume that a Linux driver can be moved unchanged to a microkernel. Map its kernel dependencies.
+- Never claim that seL4's proof automatically covers HIOS, its drivers, boot chain, IOMMU, services, or hardware.
+- Do not publish raw host inventory or sensitive host data.
+- Do not run privileged commands, modify Kali, change UEFI settings, flash firmware, or alter disks.
+- Keep conclusions specific to Target 001 when relevant; clearly mark anything untested.
+
+## Required report structure
+
+Each agent report must contain:
+1. Executive conclusion (maximum 10 bullets).
+2. Scope and method.
+3. Findings, with primary-source URLs and checked dates.
+4. Target 001 relevance.
+5. Porting/integration cost, with assumptions.
+6. Security boundary and failure modes.
+7. License/provenance concerns.
+8. Unknowns and experiments required.
+9. Recommendation with confidence level.
+10. A short list of proposed ADR amendments (do not apply them).
+
+## Independence and review
+
+Agents should not read other agents' conclusions until they have completed their own first draft. Afterward, the critical-review agent (Track F) reviews all reports and identifies disagreements.
+
+The owner makes all final architecture decisions. Research completion does not authorize implementation.
