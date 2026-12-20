@@ -252,3 +252,74 @@ The inspected L4Re Ixl userspace driver collection lists e1000, I350/82576, I225
 - Use FreeBSD xHCI as the primary xHCI driver donor candidate; L4Re USB package is currently OHCI/HID, not xHCI.
 - Keep AX200 after core IOMMU, packet, networking and firmware-policy work; neither L4Re Ixl nor the L4Re USB package solves it.
 - Do not import any of these components until exact file-level license and dependency audits are complete.
+
+
+## 13. Graphics and input path — Target 001
+
+### Early display: UEFI GOP, not legacy VESA
+
+UEFI GOP exposes supported modes, pixel-format information, framebuffer base and size. The UEFI specification explicitly describes it as an early-boot interface for software to access a linear framebuffer before a high-performance graphics driver is loaded. It is not a full GPU driver or accelerated desktop API.
+
+HIOS should capture the GOP mode and framebuffer metadata before ExitBootServices, reserve the framebuffer range in its physical-memory map, map it with the correct device-memory/cache attributes, and retain exclusive compositor ownership. After the boot-services transition, HIOS must not assume it can continue calling UEFI GOP methods; it should use the captured framebuffer directly until a native display driver takes over.
+
+### First desktop: software compositor and own display contract
+
+The first HIOS graphical milestone should consist of:
+- a compositor/display server that owns the scanout framebuffer and mode metadata;
+- shared-memory surface objects with explicit client write rights, dimensions, stride, format and revocation/lifetime rules;
+- compositor-side validation of surface bounds and clipping (never trust client-provided pointers or dimensions);
+- software composition and damage tracking;
+- separate input event service and focus broker;
+- a headless/serial fallback for recovery.
+
+Applications must not receive raw physical framebuffer addresses or arbitrary scanout controls. The compositor is a security boundary because it consumes untrusted pixel buffers, geometry, damage regions and input focus requests.
+
+### Intel UHD 620 acceleration is a separate large project
+
+The target GPU is Intel UHD Graphics 620 (8086:3ea0). Intel documentation lists UHD 620 in its 7th–10th Generation graphics driver family and classifies 6th–10th Generation graphics as legacy support with critical fixes/security vulnerabilities only. That vendor support status is a long-term maintenance risk, not a statement that the Linux i915 source cannot run or that HIOS has a driver.
+
+Intel's Gen9+ graphics stack includes microcontrollers such as GuC, HuC and DMC; Linux i915 documentation describes firmware loading, GPU workload scheduling, command submission and media offload. A complete accelerated driver therefore entails far more than setting a display mode: GPU memory management, command submission, synchronization/fences, reset and fault recovery, firmware provenance/loading, display engine, power states and a userspace graphics API.
+
+FreeBSD's drm-kmod is a port of Linux DRM drivers using linuxkpi and is built against a matching FreeBSD kernel source version. This is evidence that even FreeBSD chose a compatibility layer to keep a relatively small delta from Linux DRM; it is not a portable, standalone HIOS graphics driver. HIOS should not copy drm-kmod plus LinuxKPI wholesale into its initial kernel.
+
+### Existing component OS graphics references
+
+- L4Re provides fb-drv and Mag. fb-drv provides low-level graphics access and has VESA BIOS calls on Intel x86; Mag multiplexes graphics and input among applications/windowing environments but explicitly is not a full window manager. Do not assume legacy VESA support is available when the target boots through UEFI without CSM; prefer GOP.
+- Redox provides Orbital (display server, window manager and compositor) plus VESA and input services. This is a useful full desktop architecture reference, but the current published driver list does not establish Intel UHD 620 acceleration for Target 001.
+- HelenOS documents framebuffer-based display output and no general runtime mode setting on its listed real display paths; its graphics stack is an architectural reference, not a target GPU solution.
+
+### Input is not one HID driver
+
+Target 001 input devices require distinct discovery/transport paths:
+- AT-compatible internal keyboard and ACPI buttons: the actual controller/interrupt path remains to be confirmed; do not assume a PS/2 controller just from the inventory label.
+- Synaptics touchpad: I2C-HID path through Intel Serial IO controller and ACPI-described resources; requires I2C controller, HID-over-I2C, report descriptor and multitouch semantics.
+- Wacom pen/finger device: separate HID report parsing and stylus pressure/buttons/coordinates; must be tested independently.
+- External USB keyboard/mouse: xHCI plus USB HID class; depends on the xHCI/IOMMU gate.
+- Touch orientation/hinge: likely needs ACPI sensor/platform events and screen-orientation policy; exact device/resource mapping is unknown.
+
+Do not make the desktop input service responsible for raw device access. Device services should produce normalized event streams; a policy-aware input broker routes them to the focused session/application.
+
+### Initial graphics/input ordering
+
+1. UEFI GOP snapshot + serial console, then a reserved software framebuffer.
+2. HIOS display service and software compositor with bounded client surfaces.
+3. Input broker; first available safe keyboard path, then USB HID after xHCI is safe.
+4. I2C-HID touchpad and Wacom pen as separate drivers/services.
+5. Display mode/EDID and power-management research.
+6. Intel UHD 620 native acceleration only after service ABI, DMA, GPU memory management and firmware provenance are in place.
+
+No GPU code was imported or target graphics hardware tested by this report.
+
+Primary sources:
+- UEFI GOP: https://uefi.org/specs/UEFI/2.10/12_Protocols_Console_Support.html
+- Intel graphics support policy: https://www.intel.com/content/www/us/en/support/articles/000091662/graphics.html
+- Intel Gen9+ i915 architecture/firmware: https://github.com/torvalds/linux/blob/master/Documentation/gpu/i915.rst
+- FreeBSD DRM porting: https://github.com/freebsd/drm-kmod
+- FreeBSD 2026 DRM update: https://www.freebsd.org/status/report-2026-04-2026-06/drm-drivers/
+- L4Re servers: https://l4re.org/doc/l4re_servers.html
+- L4Re Mag: https://l4re.org/doc/l4re_servers_mag.html
+- Redox drivers: https://github.com/redox-os/drivers
+- Redox Orbital: https://github.com/redox-os/orbital
+- HelenOS hardware support: https://www.helenos.org/wiki/HardwareSupport
+
+**Updated recommendation:** use GOP and a HIOS-owned software compositor for the first desktop. Treat UHD 620 acceleration as a later, high-effort optional backend. Keep I2C-HID touchpad, Wacom pen and USB HID as separate driver milestones.
