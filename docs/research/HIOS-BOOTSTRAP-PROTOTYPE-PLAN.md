@@ -159,8 +159,22 @@ The first HIOS-owned root-task prototype is implemented on [Draft PR #8](https:/
 - CI evidence: [run #25](https://github.com/alexalxandrov/HIOS/actions/runs/50677422023) completed successfully. Native compilation, root-task/kernel ELF checks, simulator launch and the required serial readiness marker all passed.
 - Observed serial output: `HIOS_BOOTINFO node=0/1 cnode_bits=16 untyped_slots=95 extra_bytes=1292`, followed by `HIOS_BOOTSTRAP_READY prototype=0 authority=unchanged services=0`.
 - QEMU ran until the workflow's 30-second bound and was terminated (timeout exit 124). This is expected for the current infinite yield loop; the test passes because the marker was observed before termination.
+- Evidence artifact: [hios-bootstrap-qemu-evidence](https://github.com/alexalxandrov/HIOS/actions/runs/50677422023/artifacts/17387076595), SHA-256 `ab17c60f8d37de31d2ecb76a271a01e025ea0d57bd73365b214cd0b760519202` (retention expires 2027-01-19).
 
 This validates only that the initial user task starts under the disposable QEMU configuration, obtains a non-null BootInfo pointer, passes its current bounded metadata checks and reaches its readiness point. It does **not** validate the meaning or object types/rights of all reported capabilities, live parsing by the host decoder, capability allocation/revocation, service isolation, IPC, service restart, UEFI, DMA/IOMMU, SMP, or physical hardware. Bootstrap gate 2 is therefore only partially complete; gates 3–7 remain unstarted.
+## 9B. Host BootInfo decoder property/mutation coverage
+
+The host-side decoder was extended with four deterministic, seeded property/mutation tests in `tests/test_hios_bootinfo.py`:
+
+- 128 generated valid untyped descriptor tables are round-tripped, including mixed RAM/device flags and varied aligned object sizes.
+- 512 byte-level mutations of a valid BootInfo frame/extra-data area are checked to ensure malformed input either parses consistently or fails through the public `BootInfoError`, not an unexpected exception.
+- 128 generated valid x86 MBMMAP chunks are round-tripped across the 0–50 entry range.
+- 512 malformed MBMMAP payloads are checked for bounded, typed failure behaviour.
+
+Host CI [run #26](https://github.com/alexalxandrov/HIOS/actions/runs/50677869295) passed compilation and all **44** unit tests (0.730 seconds). These are deterministic synthetic tests, not fuzzing of live BootInfo or captured hardware data. They do not prove semantic correctness of unobserved capability slots.
+
+The next parser gate is to cross-check the build-specific descriptor capacity against the generated kernel configuration and compare the root-task's observed live summary against the host decoder's assumptions before adding any object allocation or capability delegation.
+
 
 ## 10. Evidence bundle
 
