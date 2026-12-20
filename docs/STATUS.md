@@ -1,6 +1,6 @@
 # HIOS engineering status and agent handoff
 
-Last checked: **2026-12-20 20:40 UTC**  
+Last checked: **2026-12-20 20:43 UTC**  
 Repository: [alexalxandrov/HIOS](https://github.com/alexalxandrov/HIOS)  
 Main branch contains the architecture proposal updates recorded in ADR-0006; bootstrap implementation remains isolated in Draft PR #8.
 
@@ -16,7 +16,7 @@ This file is the short operational handoff for every new contributor or AI agent
 - The initial release qualification baseline is seL4 17.0.0, classic X64, single-core, proof-aligned CSpec with `KernelFastpath=OFF`, `KernelIOMMU=OFF`, `KernelMaxNumNodes=1`, and `KernelX86MicroArch=nehalem`.
 - The CRefine scope is X64 slowpath C-level refinement only. It is not linked-kernel-ELF verification, fastpath proof, HIOS verification, boot-chain proof, IOMMU qualification or target-hardware qualification.
 - The pinned upstream seL4Test QEMU smoke test previously passed 124 tests, with 59 disabled. It is upstream kernel test evidence, not a HIOS system test.
-- A host-side seL4 BootInfo metadata decoder and synthetic tests now exist. Draft PR [#8](https://github.com/alexalxandrov/HIOS/pull/8) contains a HIOS-owned root-task prototype; native x86_64 compilation and ELF artifact checks passed in run [#21](https://github.com/alexalxandrov/HIOS/actions/runs/50676071262), but no QEMU readiness marker has been observed and the PR is not merged. Run [#23](https://github.com/alexalxandrov/HIOS/actions/runs/50676553002) failed in its QEMU wrapper argument parsing (`simulate: error: argument -s/--serial: expected one argument`), not in C compilation. The workflow was corrected to pass dash-prefixed simulator options using `--option=value`; a new validation run is expected from that workflow commit. No HIOS service, device driver, bootloader or desktop has been implemented.
+- A host-side seL4 BootInfo metadata decoder and synthetic tests now exist. Draft PR [#8](https://github.com/alexalxandrov/HIOS/pull/8) contains a HIOS-owned root-task prototype; native x86_64 compilation and ELF artifact checks passed in run [#21](https://github.com/alexalxandrov/HIOS/actions/runs/50676071262). Run [#23](https://github.com/alexalxandrov/HIOS/actions/runs/50676553002) failed because argparse rejected the dash-prefixed serial value; run [#24](https://github.com/alexalxandrov/HIOS/actions/runs/50677226472) confirmed argument parsing is fixed but QEMU could not find its kernel image because `simulate` was launched outside the build directory. The workflow now changes into `$BUILD` before launching the simulator; a fresh run is required. No QEMU readiness marker has been observed and the PR is not merged. No HIOS service, device driver, bootloader or desktop has been implemented.
 
 ## 2. Active formal-proof CI runs
 
@@ -109,7 +109,7 @@ Next: verify the configured untyped descriptor capacity against generated build 
 
 1. Check live status and logs for [run #22](https://github.com/alexalxandrov/HIOS/actions/runs/50661948723) and [run #23](https://github.com/alexalxandrov/HIOS/actions/runs/50670329015). Preserve the exact result and evidence artifacts. Do not cancel or restart either run without a concrete reason.
 2. Retrieve the new bootstrap workflow run created by the simulator argument fix. Confirm that `simulate --dry-run` includes the intended serial/debugcon parameters, then inspect QEMU output for the readiness marker. Do not equate a timeout after marker observation with a clean shutdown; the root task is designed to yield indefinitely.
-3. The latest failed bootstrap run #23 reached QEMU but argparse rejected the dash-prefixed serial value because it was passed as a separate argument. The workflow now uses `--serial=...` and `--extra-qemu-args=...` so argparse receives each value; this correction still requires a fresh CI result.
+3. Bootstrap run #23 exposed argparse option parsing; run #24 confirmed the `--option=value` correction and exposed a working-directory issue (`images/kernel-x86_64-pc99` was resolved relative to the repository root). The workflow now executes `simulate` from `$BUILD`; verify the next run before claiming QEMU boot.
 3. Review `tools/hios_bootinfo.py` against the exact generated X64 C configuration, especially `KernelMaxNumBootinfoUntypedCaps`; add property/fuzz tests and decide which extra-chunk payloads need bounded sub-parsers. Keep the parser host-only until the initial task exists.
 4. Define the initial task's minimum authority partition and service grants. Keep ADR-0002 PROPOSED; do not freeze the public ABI.
 5. Only after parser tests pass and a native non-Docker workspace is approved, build a disposable single-core QEMU rootserver/two-service prototype.
