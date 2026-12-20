@@ -95,6 +95,40 @@ A plausible staged architecture to evaluate:
 
 This is a hypothesis to test, not an accepted design. In particular, it does not yet decide whether the initial static graph should be emitted by capDL, a HIOS-owned manifest compiler, or hand-written bootstrap code.
 
+## 3.1. Proposed service topology (research hypothesis)
+
+The diagram shows logical authority boundaries, not a selected process layout. Arrows labelled “bounded capabilities” mean that the receiver gets only the explicit object/rights set; they do not represent ambient access.
+
+```mermaid
+flowchart TB
+    FW[UEFI firmware] --> BL[Reviewed boot chain]
+    BL --> K[Standalone seL4 kernel]
+    K --> ROOT[Initial task / bootstrap]
+    ROOT -->|RAM untyped + object authority, reduced after bootstrap| RM[RAM and kernel-object resource manager]
+    ROOT -->|minimal policy and delegation authority| CA[Capability authority manager]
+    ROOT -->|initial service endpoints only| SR[Service registry / discovery]
+    RM --> PM[Dynamic process manager]
+    CA --> PM
+    SR --> PM
+    PM --> S1[System service A]
+    PM --> S2[System service B]
+    PM --> APP[User applications]
+    CA --> DM[Device authority manager]
+    DM --> DRV[Isolated device drivers]
+    DRV --> HW[Physical devices - disabled until DMA + IRQ gate]
+    SR -->|authorized capability handoff| S1
+    SR -->|authorized capability handoff| S2
+    SR -->|authorized capability handoff| APP
+```
+
+Security observations:
+- The initial task starts with unusually broad authority and must explicitly partition it; the diagram does not imply the bootstrap can simply exit while capabilities remain untracked.
+- The RAM/object manager may hold RAM untyped and a bounded ability to retype kernel objects. It must never receive device-untyped as general-purpose memory.
+- The process manager should consume pre-authorized resource grants rather than own the root CNode or global untyped authority.
+- The device authority manager is deliberately separate. In the initial two-service prototype it should hold no physical bus-mastering device authority; no driver starts with DMA-capable hardware.
+- The service registry handles naming and discovery only. It returns an authorized capability or rejects the lookup; a name does not grant authority.
+- Whether the capability authority manager is a separate process or a small part of the bootstrap is open. Splitting a manager into more processes does not automatically reduce TCB if those processes retain broad authority or can mint it.
+
 ## 4. Minimum prototype that should precede ADR-0002
 
 On the pinned seL4 17.0.0 **single-core proof-oriented baseline** (or a clearly labelled unverified test configuration):
