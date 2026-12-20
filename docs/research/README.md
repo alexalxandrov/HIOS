@@ -90,3 +90,14 @@ These are ready-to-delegate work orders. Creating an issue does not itself start
 The report currently recommends GOP for first display, FreeBSD NVMe and xHCI as the first driver donor candidates, and FreeBSD native iwx as a later AX200 candidate subject to firmware and file-level licensing review. The observed xHCI IOMMU group includes Intel shared SRAM; do not assume function-level separation.
 
 The research index and preliminary comparison do not select a kernel or change ADR status. Issue #3 remains open for a deeper, independently checked driver/dependency analysis.
+
+
+## Kernel foundation report
+
+| Track | Status | Notes |
+|---|---|---|
+| [Kernel foundation survey](reports/REPORT-A-KERNELS.md) | INITIAL / PARTIAL | Source-based synthesis added 2026-12-20. Not an independent-agent report; no kernel decision or implementation authorization. |
+
+The current research priority is to compare the public L4Re/Fiasco framework and standalone seL4 using the same boot, platform-discovery, DMA/IOMMU and native-service milestones. Microkit is tracked separately as a static MCS SDK. The L4Re SSK 1.0.2 certificate is relevant evidence for an exact evaluated product, not a certification of HIOS or the HP laptop. The single-socket side-channel assumptions and reboot-only PCI reassignment constraints must remain visible.
+
+Issue #1 remains open for the independent kernel survey and review. ADR-0001 remains PROPOSED.
