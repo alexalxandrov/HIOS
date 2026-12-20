@@ -19,13 +19,13 @@ section() {
 run_cmd() {
   local title="$1"; shift
   printf '**%s**\n\n' "$title" >> "$OUTPUT"
-  printf '\`\`\`text\n' >> "$OUTPUT"
+  printf '```text\n' >> "$OUTPUT"
   if "$@" >> "$OUTPUT" 2>&1; then
     :
   else
     printf '[command returned non-zero status]\n' >> "$OUTPUT"
   fi
-  printf '\`\`\`\n' >> "$OUTPUT"
+  printf '```\n' >> "$OUTPUT"
 }
 
 {
@@ -98,9 +98,9 @@ fi
 section "Storage devices"
 if have lsblk; then
   printf '**Block devices (serials and mount paths omitted)**\n\n' >> "$OUTPUT"
-  printf '\`\`\`text\n' >> "$OUTPUT"
+  printf '```text\n' >> "$OUTPUT"
   lsblk -e 7 -o NAME,PATH,TYPE,SIZE,MODEL,TRAN,ROTA,RM,FSTYPE >> "$OUTPUT" 2>&1 || true
-  printf '\`\`\`\n' >> "$OUTPUT"
+  printf '```\n' >> "$OUTPUT"
 else
   printf 'lsblk is unavailable\n' >> "$OUTPUT"
 fi
@@ -137,7 +137,7 @@ section "Graphics"
 if have glxinfo; then
   renderer="$(glxinfo -B 2>/dev/null | grep -E '^(    )?(OpenGL vendor string|OpenGL renderer string|OpenGL core profile version string):' || true)"
   if [[ -n "$renderer" ]]; then
-    printf '\`\`\`text\n%s\n\`\`\`\n' "$renderer" >> "$OUTPUT"
+    printf '```text\n%s\n```\n' "$renderer" >> "$OUTPUT"
   else
     printf 'glxinfo exists but did not return renderer details (possibly no active graphical session).\n' >> "$OUTPUT"
   fi
