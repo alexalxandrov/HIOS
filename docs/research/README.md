@@ -96,7 +96,7 @@ The preliminary comparison is historical context; ADR-0001 selects standalone se
 
 | Artifact | Status | Notes |
 |---|---|---|
-| [Pinned seL4 17.0.0 BootInfo / initial-task audit](SEL4-17.0.0-BOOTINFO-AUDIT.md) | SOURCE AUDIT COMPLETE / IMPLEMENTATION OPEN | Exact kernel commit `62e345c…`: initial task receives the root CNode and global capabilities; `BootInfo.untyped` mixes device and non-device untyped caps; extra x86 BootInfo chunks are variable-length. The audit defines parser and least-authority tests. No HIOS implementation or ABI decision is made. |
+| [Pinned seL4 17.0.0 BootInfo / initial-task audit](SEL4-17.0.0-BOOTINFO-AUDIT.md) | SOURCE AUDIT COMPLETE / HOST DECODER IMPLEMENTED | Exact kernel commit `62e345c…`: initial task receives root CNode/global caps; `BootInfo.untyped` mixes device and non-device caps; extra x86 chunks are variable-length. The host decoder and 26 synthetic tests exist; live initial-task integration and ABI remain open. |
 | [Bootstrap and two-service prototype plan](HIOS-BOOTSTRAP-PROTOTYPE-PLAN.md) | PROPOSED / NOT IMPLEMENTED | Defines isolated CSpaces/VSpaces, typed IPC, capability revocation, restart generations and bounded shared memory. ADR-0002 remains PROPOSED. |
 
 ## seL4 17.0.0 X64 proof-scope audit
