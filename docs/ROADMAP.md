@@ -19,9 +19,11 @@ Status: **KERNEL FOUNDATION ACCEPTED — QUALIFICATION IN PROGRESS**. Standalone
 - [x] Complete initial source-based surveys for kernel, component OS/IPC, Target 001 drivers, ReactOS/NT, platform security and critical feasibility. Reports A–F are same-session syntheses, not six independent agent outputs.
 - [x] Accept standalone upstream seL4 as the HIOS kernel foundation in ADR-0001 (2026-12-20).
 - [x] Update README, ARCHITECTURE, ADR index and research guidance to make the decision unambiguous.
-- [x] Set seL4 17.0.0 as the initial upstream qualification baseline; exact immutable source/proof/manifest pins remain pending.
+- [x] Set seL4 17.0.0 as the initial upstream qualification baseline.
+- [x] Record immutable IDs for the sel4test 17.0.0 manifest (655b1f2a…), seL4 kernel 17.0.0 (62e345c…), and matching l4v proof release (12c300e…).
+- [x] Record the release-manifest project revisions; a complete resolved source lock still requires sync in the approved native build environment.
 - [x] Record the current assurance limits: X64 proof is C-level functional correctness without fast path; verified configurations exclude IOMMU translation and kernel startup; x86 SMP requires separate validation.
-- [ ] Pin seL4 17.0.0, matching l4v proof sources, sel4test manifest and every transitive project SHA.
+- [ ] Verify release tags/signatures against an independently trusted upstream key and create the full post-sync source lock.
 - [ ] Inspect the exact X64 verified configuration and generated build configuration; record every deviation.
 - [ ] Complete independent blind review of the selected seL4 decision, with explicit disconfirmation criteria. Track A issue #1 is now a challenge/review task, not an equal-candidate vote.
 - [ ] Study Genode as reference-only; record lessons without adopting code or subsystems.
