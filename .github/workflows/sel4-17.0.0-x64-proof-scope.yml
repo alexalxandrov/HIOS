@@ -2,6 +2,14 @@ name: seL4 17.0.0 X64 proof-scope configuration audit
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/sel4-17.0.0-x64-proof-scope.yml"
+      - "tools/capture-sel4-x64-build-evidence.sh"
+      - "tests/test_capture_sel4_x64_build_evidence.py"
+      - "tools/verify-sel4-source-lock.sh"
 
 permissions:
   contents: read
