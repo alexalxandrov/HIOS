@@ -107,7 +107,7 @@ Limitations:
 - It does not authenticate the boot chain, verify actual CNode slot contents/object types/rights, or delegate capabilities.
 - It is not linked into a HIOS root task; no ABI or service authority policy was approved.
 
-The generated profile is now cross-checked: `KernelMaxNumBootinfoUntypedCaps=230` and `CONFIG_MAX_NUM_BOOTINFO_UNTYPED_CAPS=230` match, while the live descriptor count is 95. The host-only inventory model is covered by CI; it is not an allocator and never calls a seL4 capability operation. Next, review pinned untyped freeIndex/retype semantics and design a one-object experiment only after the policy is approved.
+The generated profile is now cross-checked in [run #28](https://github.com/alexalxandrov/HIOS/actions/runs/50678294694): `KernelMaxNumBootinfoUntypedCaps=230` and `CONFIG_MAX_NUM_BOOTINFO_UNTYPED_CAPS=230` match, while the live descriptor count is 95. The host-only inventory model is covered by CI [run #31](https://github.com/alexalxandrov/HIOS/actions/runs/50678650004); it is not an allocator and never calls a seL4 capability operation. Next, review pinned untyped freeIndex/retype semantics and design a one-object experiment only after the policy is approved.
 
 ## 6. Architecture and security guardrails
 
