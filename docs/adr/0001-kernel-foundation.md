@@ -17,7 +17,7 @@ The decision is deliberately scoped:
 2. HIOS will own its initial task/system manager, native ABI, IPC contracts, capability-allocation policy, device/resource services, driver model, storage/network/graphics services, desktop, package system and security policy.
 3. HIOS will not adopt L4Re/Fiasco as its kernel or system framework. L4Re/Fiasco remains a comparative reference and a possible fallback only if concrete qualification evidence exposes a blocking seL4 limitation.
 4. Microkit, CAmkES and MCS are not implicitly selected by this decision. They may be evaluated as separate system-construction/runtime options, but they do not replace the standalone seL4 decision or inherit its proof claims.
-5. The initial research/build baseline is the upstream seL4 17.0.0 release. The exact source manifest, compiler/toolchain, kernel configuration, boot chain and proof artifacts must still be pinned before a reproducible build. This is a baseline for qualification, not a production release approval.
+5. The initial research/build baseline is the upstream seL4 17.0.0 release. Immutable commit IDs and both the sel4test and formal-proof manifests, including transitive source revisions, are recorded in [SEL4-17.0.0-SOURCE-LOCK.md](../research/SEL4-17.0.0-SOURCE-LOCK.md). Publisher-signature authentication, the local checkout, compiler/toolchain lock, exact generated configuration and build/proof reproduction remain pending. This is a baseline for qualification, not a production release approval.
 6. No driver code, bootloader, user-space framework or other donor code is approved for import by this ADR.
 
 The owner has approved the kernel-family choice before implementation. Remaining configuration and hardware questions are qualification work; they do not make L4Re an equal primary candidate.
@@ -77,7 +77,7 @@ The seL4 17.0.0 release (2026-10-30) also fixes an x86 kernel-entry bug involvin
 
 ## Required qualification work
 
-1. Pin seL4 17.0.0, the matching `l4v` proof release, sel4test manifest and every transitive project revision.
+1. Verify the release tags against a separately trusted upstream signing key; preserve the source lock and validate every synced project with `tools/verify-sel4-source-lock.sh`.
 2. Build the documented x86_64 baseline in a separate disposable workspace with a recorded toolchain.
 3. Reproduce upstream tests and record the exact generated configuration; confirm which proof artefacts correspond to it.
 4. Validate boot and platform discovery in QEMU TCG: memory map, ACPI, MADT/APIC, timer, CPU topology, PCI and DMAR.
