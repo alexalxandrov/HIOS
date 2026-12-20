@@ -148,3 +148,6 @@ The conclusion is to use ReactOS as an NT architecture reference, not as a HIOS 
 [PROTOTYPE-COMPARISON-PLAN.md](PROTOTYPE-COMPARISON-PLAN.md) defines the next gated step: first collect a read-only development-tool inventory, then compare public L4Re/Fiasco and standalone seL4 with separate pinned source trees, QEMU TCG boot, read-only ACPI/PCI discovery, two-service capability/IPC tests and an emulator IOMMU gate. Microkit 2.4.0 is kept as an optional, separate static MCS comparator. No physical boot or kernel selection is authorized by the plan.
 
 A read-only local inventory collector is available at tools/collect-dev-environment.sh. Its output is Git-ignored and should be reviewed before sharing.
+
+
+The read-only source lock recorder at tools/record-source-lock.sh records exact Git revisions after a multi-repository sync. Use it before building a candidate so the source state can be reproduced; review its local output before sharing.
