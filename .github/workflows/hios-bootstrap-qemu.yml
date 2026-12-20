@@ -86,7 +86,8 @@ jobs:
             -DKernelMaxNumBootinfoUntypedCaps=230 \
             -C ../projects/sel4-tutorials/settings.cmake \
             "$GITHUB_WORKSPACE/bootstrap"
-          grep -Eq '^KernelMaxNumBootinfoUntypedCaps:(STRING|INTERNAL)=230
+          grep -Eq '^KernelMaxNumBootinfoUntypedCaps:(STRING|INTERNAL)=230$' CMakeCache.txt
+
       - name: Verify generated root-task and kernel ELF artifacts
         run: |
           set -Eeuo pipefail
