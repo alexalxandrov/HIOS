@@ -7,7 +7,6 @@ on:
       - main
     paths:
       - ".github/workflows/sel4-17.0.0-x64-crefine.yml"
-      - "docs/research/SEL4-17.0.0-X64-PROOF-MAP.md"
       - "tools/verify-sel4-source-lock.sh"
 
 permissions:
@@ -111,6 +110,15 @@ jobs:
           bash "$GITHUB_WORKSPACE/hios/tools/verify-sel4-source-lock.sh" proof "$PWD" | tee "$RUNNER_TEMP/proof-source-lock.txt"
           cat "$RUNNER_TEMP/proof-source-lock.txt" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Restore pinned Isabelle components and HOL heap cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.isabelle/contrib
+            ~/.isabelle/heaps
+            ~/.isabelle/browser_info
+          key: isabelle-2025-2-${{ runner.os }}-e64f55a6b7d0e803f73f13e346e7630f3f021dc8-l4v-12c300e75bb0ca0c82f76496fafacd7e614c0aba-v1
+
       - name: Initialize Isabelle 2025-2 components
         if: steps.capacity.outputs.can_run == 'true'
         run: |
@@ -158,7 +166,6 @@ jobs:
             echo "Generated config header: $HEADER"
             sha256sum "$CACHE" "$HEADER" "$PREPROCESSED"
           } | tee -a "$GITHUB_STEP_SUMMARY"
-          cp "$RUNNER_TEMP/x64-cspec-build.log" "$RUNNER_TEMP/" 2>/dev/null || true
 
       - name: Run exact X64 CRefine session with proof-aligned fastpath setting
         if: steps.capacity.outputs.can_run == 'true'
@@ -190,6 +197,7 @@ jobs:
           cp -a "$RUNNER_TEMP/proof-source-lock.txt" "$OUT/" 2>/dev/null || true
           cp -a "$RUNNER_TEMP/sel4-python-freeze.txt" "$OUT/" 2>/dev/null || true
           cp -a "$RUNNER_TEMP/isabelle-hol.log" "$OUT/" 2>/dev/null || true
+          cp -a "$RUNNER_TEMP/x64-cspec-build.log" "$OUT/" 2>/dev/null || true
           cp -a "$RUNNER_TEMP/x64-crefine.log" "$OUT/" 2>/dev/null || true
           cp -a "$RUNNER_TEMP/x64-crefine.exit-code" "$OUT/" 2>/dev/null || true
           ROOT="$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0"
