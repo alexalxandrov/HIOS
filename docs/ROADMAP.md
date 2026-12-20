@@ -96,3 +96,16 @@ A phase is complete only when:
 - no unreviewed donor code is present;
 - no unsupported security claims are made;
 - the owner has reviewed the result.
+
+## Phase 0 — repository and target inventory
+
+- [x] Add read-only development-environment inventory collector; output remains local and Git-ignored.
+- [ ] Collect available compilers, build tools, emulator/UEFI firmware, CPU feature flags and free space with tools/collect-dev-environment.sh.
+- [ ] Confirm there is sufficient free space for pinned L4Re and seL4 worktrees/build directories before fetching or compiling either candidate.
+
+## Phase 1 — architecture research and decision records
+
+- [x] Add a matched native prototype comparison plan for public L4Re/Fiasco, standalone seL4 and optional Microkit evaluation: docs/research/PROTOTYPE-COMPARISON-PLAN.md.
+- [ ] Pin L4Re manifest and every resolved component SHA; pin seL4 sel4test manifest and all project revisions.
+- [ ] Build and test both candidates in separate QEMU TCG workspaces using identical acceptance gates.
+- [ ] Record the exact CPU flags required by Microkit x86_64 generic before attempting that optional comparison.
