@@ -70,7 +70,9 @@ Status: **KERNEL FOUNDATION ACCEPTED — QUALIFICATION IN PROGRESS**. Standalone
 ## Phase 3 — HIOS native service foundation
 
 - [x] Audit the pinned seL4 17.0.0 x86 initial-task entry, fixed initial CNode slots, BootInfo extras and mixed RAM/device untyped handoff. Record the source-level requirements and parser/authority test gates in [SEL4-17.0.0-BOOTINFO-AUDIT.md](research/SEL4-17.0.0-BOOTINFO-AUDIT.md). This is research only; no HIOS bootstrap code or ABI was implemented.
+- [x] Add a host-side metadata decoder for the pinned classic x86_64 BootInfo layout in `tools/hios_bootinfo.py`, with 26 synthetic positive/negative tests in `tests/test_hios_bootinfo.py`. Add a separate Python 3.12 host-test workflow; [run #1](https://github.com/alexalxandrov/HIOS/actions/runs/50671532061) passed compilation and full unittest discovery. This does not parse live BootInfo, validate actual CNode slot contents/rights, or implement the HIOS root task.
 
+- [ ] Cross-check `tools/hios_bootinfo.py`'s default `max_untyped_caps=230` against the generated X64 CMake configuration; add property/fuzz tests and only then integrate it into a host-testable initial-task prototype.
 - [ ] Prototype the HIOS bootstrap/root task and two isolated services before accepting ADR-0002; follow [the detailed bootstrap prototype plan](research/HIOS-BOOTSTRAP-PROTOTYPE-PLAN.md).
 - [ ] Define HIOS-native capability and authority allocation policy.
 - [ ] Define typed IPC, asynchronous notifications, cancellation, queue limits and service lifecycle.
