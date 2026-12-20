@@ -1,6 +1,6 @@
 # HIOS project charter
 
-Status: OWNER-APPROVED PROJECT BASELINE. Kernel foundation: standalone upstream seL4 (ADR-0001 ACCEPTED, 2026-12-20). Other ADRs remain individually subject to owner approval.
+Status: CURRENT PROJECT BASELINE. Kernel foundation: standalone upstream seL4 (ADR-0001 ACCEPTED, 2026-12-20). Other ADRs remain individually subject to owner approval.
 
 ## Mission
 
@@ -47,12 +47,12 @@ Development-tool availability, spare test media and a tested physical recovery p
 
 1. Use standalone upstream seL4 as the accepted kernel foundation; HIOS owns the native service architecture and ABI around it (ADR-0001).
 2. Define interfaces before integrating donor code.
-2. Isolate imported components and constrain their authority.
-3. Prefer simple, reviewable implementations in the trusted path.
-4. Keep complex parsers and drivers out of the kernel where possible.
-5. Preserve source provenance and license obligations.
-6. Test failure paths, not only successful demos.
-7. Make security policy explicit and observable.
-8. Treat the hardware inventory as a source of facts, not assumptions.
-9. Keep experimental and production-ready components clearly distinguished.
-10. Use owner-approved ADRs for irreversible or high-impact decisions.
+3. Isolate imported components and constrain their authority.
+4. Prefer simple, reviewable implementations in the trusted path.
+5. Keep complex parsers and drivers out of the kernel where possible.
+6. Preserve source provenance and license obligations.
+7. Test failure paths, not only successful demos.
+8. Make security policy explicit and observable.
+9. Treat the hardware inventory as a source of facts, not assumptions.
+10. Keep experimental and production-ready components clearly distinguished.
+11. Use owner-approved ADRs for irreversible or high-impact decisions.
