@@ -146,7 +146,34 @@ jobs:
           BUILD="$PWD/build/X64"
           CACHE="$BUILD/CMakeCache.txt"
           test -s "$CACHE"
-          grep -Eq '^KernelFastpath:BOOL=OFF        if: steps.capacity.outputs.can_run == 'true'
+          grep -Eq '^KernelFastpath:BOOL=OFF$' "$CACHE"
+          grep -Eq '^KernelVerificationBuild:BOOL=ON$' "$CACHE"
+          grep -Eq '^KernelMaxNumNodes:(STRING|INTERNAL)=1$' "$CACHE"
+          grep -Eq '^KernelIOMMU:(BOOL|INTERNAL)=OFF$' "$CACHE"
+          grep -Eq '^KernelX86MicroArch:STRING=nehalem$' "$CACHE"
+          HEADER="$(find "$BUILD" -type f -name gen_config.h -print -quit)"
+          test -n "$HEADER" && test -s "$HEADER"
+          if grep -Eq '^[[:space:]]*#define[[:space:]]+CONFIG_FASTPATH([[:space:]]|$)' "$HEADER"; then
+            echo "FAIL: generated X64 proof input unexpectedly enables CONFIG_FASTPATH"
+            exit 1
+          fi
+          grep -Eq '^[[:space:]]*#define[[:space:]]+CONFIG_VERIFICATION_BUILD[[:space:]]+1([[:space:]]|$)' "$HEADER"
+          PREPROCESSED="$BUILD/kernel_all_pp.c"
+          test -s "$PREPROCESSED"
+          if grep -Eq 'fastpath_(call|reply_recv)[[:space:]]*\(' "$PREPROCESSED"; then
+            echo "FAIL: fastpath call/definition remains in preprocessed X64 C input"
+            exit 1
+          fi
+          {
+            echo "## Proof-aligned X64 C specification inputs: PASS"
+            grep -E '^(KernelFastpath|KernelVerificationBuild|KernelMaxNumNodes|KernelIOMMU|KernelX86MicroArch):' "$CACHE"
+            echo "Generated config header: $HEADER"
+            sha256sum "$CACHE" "$HEADER" "$PREPROCESSED"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          cp "$RUNNER_TEMP/x64-cspec-build.log" "$RUNNER_TEMP/" 2>/dev/null || true
+
+      - name: Run exact X64 CRefine session with proof-aligned fastpath setting
+        if: steps.capacity.outputs.can_run == 'true'
         env:
           L4V_ARCH: X64
           KERNEL_CMAKE_EXTRA_OPTIONS: -DKernelFastpath=OFF
