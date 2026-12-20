@@ -96,8 +96,9 @@ The preliminary comparison is historical context; ADR-0001 selects standalone se
 
 | Artifact | Status | Notes |
 |---|---|---|
-| [Pinned seL4 17.0.0 BootInfo / initial-task audit](SEL4-17.0.0-BOOTINFO-AUDIT.md) | SOURCE AUDIT COMPLETE / HOST DECODER IMPLEMENTED | Exact kernel commit `62e345c…`: initial task receives root CNode/global caps; `BootInfo.untyped` mixes device and non-device caps; extra x86 chunks are variable-length. The host decoder parses bounded x86 MBMMAP records; 32 synthetic tests pass in host CI run #4. Live initial-task integration and ABI remain open. |
-| [Bootstrap and two-service prototype plan](HIOS-BOOTSTRAP-PROTOTYPE-PLAN.md) | PROPOSED / NOT IMPLEMENTED | Defines isolated CSpaces/VSpaces, typed IPC, capability revocation, restart generations and bounded shared memory. ADR-0002 remains PROPOSED. |
+| [Pinned seL4 17.0.0 BootInfo / initial-task audit](SEL4-17.0.0-BOOTINFO-AUDIT.md) | SOURCE AUDIT COMPLETE / HOST DECODER IMPLEMENTED | Exact kernel commit `62e345c…`: initial task receives root CNode/global caps; `BootInfo.untyped` mixes device and non-device caps; extra x86 chunks are variable-length. The host decoder parses bounded x86 MBMMAP records; 44 synthetic/property tests pass in host CI run #26. Prototype 0 now reads BootInfo under QEMU; no capability allocation or service integration yet. |
+| [Bootstrap and two-service prototype plan](HIOS-BOOTSTRAP-PROTOTYPE-PLAN.md) | PROPOSED / PROTOTYPE 0 VALIDATED | Initial root task builds and emits its readiness marker under disposable QEMU run #25; later gates for CSpace/VSpace isolation, IPC, revocation, restart generations and shared memory remain open. ADR-0002 remains PROPOSED. |
+| [Untyped inventory and candidate policy](UNTYPED-INVENTORY-POLICY.md) | PROPOSED / HOST-ONLY MODEL | Pairs BootInfo descriptors with initial CNode slots and excludes device untypeds from RAM candidates. It performs no retype, capability delegation or kernel mutation. |
 
 ## seL4 17.0.0 X64 proof-scope audit
 
@@ -162,7 +163,7 @@ The conclusion is to use ReactOS as an NT architecture reference, not as a HIOS 
 
 ## Selected-kernel qualification and source locks
 
-[SEL4-QUALIFICATION-PLAN.md](SEL4-QUALIFICATION-PLAN.md) is the active technical plan. The manual [seL4 17.0.0 QEMU smoke workflow](../../.github/workflows/sel4-17.0.0-smoke.yml) is active but has not been dispatched; it runs only on a disposable GitHub-hosted runner. [SEL4-17.0.0-SOURCE-LOCK.md](SEL4-17.0.0-SOURCE-LOCK.md) records the immutable sel4test and formal-proof manifests, transitive commits, release tag objects and signature-authentication status. `tools/verify-sel4-source-lock.sh` checks local workspace HEADs and manifest blobs without network access or writes. These are source identities only: no checkout, build, proof run or physical boot has been performed. L4Re/Fiasco is conditional fallback/reference only. The old [PROTOTYPE-COMPARISON-PLAN.md](PROTOTYPE-COMPARISON-PLAN.md) is historical context, not an equal-candidate plan.
+[SEL4-QUALIFICATION-PLAN.md](SEL4-QUALIFICATION-PLAN.md) is the active technical plan. The manual [seL4 17.0.0 QEMU smoke workflow](../../.github/workflows/sel4-17.0.0-smoke.yml) is active but has not been dispatched; it runs only on a disposable GitHub-hosted runner. [SEL4-17.0.0-SOURCE-LOCK.md](SEL4-17.0.0-SOURCE-LOCK.md) records the immutable sel4test and formal-proof manifests, transitive commits, release tag objects and signature-authentication status. `tools/verify-sel4-source-lock.sh` checks local workspace HEADs and manifest blobs without network access or writes. These source identities are reproducibility anchors, not independent signature authentication. CI has performed a pinned native build and disposable QEMU root-task smoke test; no formal theorem result or physical boot has been established. L4Re/Fiasco is conditional fallback/reference only. The old [PROTOTYPE-COMPARISON-PLAN.md](PROTOTYPE-COMPARISON-PLAN.md) is historical context, not an equal-candidate plan.
 
 A read-only local inventory collector is available at tools/collect-dev-environment.sh. Its output is Git-ignored and should be reviewed before sharing.
 
