@@ -1,6 +1,6 @@
 # HIOS engineering status and agent handoff
 
-Last checked: **2026-12-20 21:00 UTC**  
+Last checked: **2026-12-20 21:01 UTC**  
 Repository: [alexalxandrov/HIOS](https://github.com/alexalxandrov/HIOS)  
 Main HEAD at branch start: `0ff94bb8e4538e1403a9dca6aebd143928b0c4bc`  
 Bootstrap code/workflow revision at this refresh: `c999894caf45c86c92cac958bf4a8b6dad4ce682`
@@ -9,7 +9,7 @@ This file is the short operational handoff for every new contributor or AI agent
 
 ## 1. Project state
 
-**Current stage: seL4 foundation qualification in parallel with HIOS bootstrap prototype 0.**
+**Current stage: seL4 foundation qualification; bootstrap prototype 0 is merged and QEMU-validated; object-allocation/service prototype remains gated.**
 
 - HIOS is a native bare-metal x86_64 security-first desktop OS.
 - ADR-0001 — standalone upstream seL4 — is **ACCEPTED**.
