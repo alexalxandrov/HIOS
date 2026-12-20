@@ -658,7 +658,9 @@ int main(int argc, char *argv[])
         }
     }
 
-    if (run_retype_experiment(bootinfo) != 0) {
+    seL4_CPtr endpoint_slot = 0;
+    seL4_CPtr endpoint_source_slot = 0;
+    if (run_retype_experiment(bootinfo, &endpoint_slot, &endpoint_source_slot) != 0) {
         puts("HIOS_BOOTSTRAP_ERROR retype_experiment_failed");
         fflush(stdout);
         for (;;) {
@@ -666,10 +668,17 @@ int main(int argc, char *argv[])
         }
     }
 
-    puts("HIOS_BOOTSTRAP_READY prototype=1 authority=single-endpoint services=0");
+    if (run_child_cspace_experiment(bootinfo, endpoint_slot, endpoint_source_slot) != 0) {
+        puts("HIOS_BOOTSTRAP_ERROR child_cspace_experiment_failed");
+        fflush(stdout);
+        for (;;) {
+            seL4_Yield();
+        }
+    }
+
+    puts("HIOS_BOOTSTRAP_READY prototype=2 authority=child-cspace-send-only services=0");
     fflush(stdout);
 
-    /* Keep the initial task alive; no other capability is consumed. */
     for (;;) {
         seL4_Yield();
     }
