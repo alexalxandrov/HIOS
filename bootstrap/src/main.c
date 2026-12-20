@@ -455,6 +455,35 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
         return -1;
     }
 
+    const seL4_Word oversized_cnode_radix =
+        (seL4_Word)cnode_source.descriptor.sizeBits - seL4_SlotBits + 1;
+    const seL4_Error insufficient_cnode_memory = seL4_Untyped_Retype(
+        cnode_source.cap, seL4_CapTableObject, oversized_cnode_radix,
+        seL4_CapInitThreadCNode, 0, 0, cnode_slot, 1);
+    printf("HIOS_CHILD_NEGATIVE case=cnode_insufficient_memory expected=%u actual=%u"
+           " requested_object_size_bits=%" PRIuPTR " source_size_bits=%u\n",
+           (unsigned)seL4_NotEnoughMemory, (unsigned)insufficient_cnode_memory,
+           (uintptr_t)(oversized_cnode_radix + seL4_SlotBits),
+           (unsigned)cnode_source.descriptor.sizeBits);
+    if (insufficient_cnode_memory != seL4_NotEnoughMemory ||
+        require_cap_tag(cnode_slot, HIOS_CAP_TAG_NULL, "after_cnode_insufficient_memory") != 0 ||
+        require_cap_tag(cnode_source.cap, HIOS_CAP_TAG_UNTYPED, "cnode_source_after_insufficient_memory") != 0) {
+        puts("HIOS_CHILD_ERROR cnode_insufficient_memory_test_failed");
+        return -1;
+    }
+
+    const seL4_Error occupied_parent_destination = seL4_Untyped_Retype(
+        cnode_source.cap, seL4_CapTableObject, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, 0, 0, endpoint_slot, 1);
+    printf("HIOS_CHILD_NEGATIVE case=occupied_parent_destination expected=%u actual=%u\n",
+           (unsigned)seL4_DeleteFirst, (unsigned)occupied_parent_destination);
+    if (occupied_parent_destination != seL4_DeleteFirst ||
+        require_cap_tag(endpoint_slot, HIOS_CAP_TAG_ENDPOINT, "endpoint_after_child_occupied_reject") != 0 ||
+        require_cap_tag(cnode_source.cap, HIOS_CAP_TAG_UNTYPED, "cnode_source_after_occupied_reject") != 0) {
+        puts("HIOS_CHILD_ERROR occupied_parent_destination_test_failed");
+        return -1;
+    }
+
     const seL4_Error device_cnode = seL4_Untyped_Retype(
         device.cap, seL4_CapTableObject, HIOS_CHILD_CNODE_RADIX,
         seL4_CapInitThreadCNode, 0, 0, cnode_slot, 1);
