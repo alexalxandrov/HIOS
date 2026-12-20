@@ -41,15 +41,16 @@ Every human or AI contributor must read, in order:
 
 1. [AGENTS.md](AGENTS.md) — mandatory rules for all agents.
 2. [docs/STATUS.md](docs/STATUS.md) — dated active-state and next-task handoff.
-2. [docs/PROJECT_CHARTER.md](docs/PROJECT_CHARTER.md) — scope and non-goals.
-3. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — current architectural hypotheses and boundaries.
-4. [docs/DONOR_POLICY.md](docs/DONOR_POLICY.md) — what may and may not be reused.
-5. [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) — security goals and assumptions.
-6. [docs/ROADMAP.md](docs/ROADMAP.md) — staged work and decision gates.
-7. [docs/PLATFORM_TARGET_001.md](docs/PLATFORM_TARGET_001.md) — sanitized HP target hardware profile.
-8. [docs/adr/README.md](docs/adr/README.md) — proposed architecture decision records.
-9. [docs/adr/0006-application-runtime-and-packages.md](docs/adr/0006-application-runtime-and-packages.md) — proposed application runtime and package architecture.
-9. [inventory/README.md](inventory/README.md) — hardware inventory instructions.
+3. [docs/PROJECT_CHARTER.md](docs/PROJECT_CHARTER.md) — scope and non-goals.
+4. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — current architectural hypotheses and boundaries.
+5. [docs/DONOR_POLICY.md](docs/DONOR_POLICY.md) — what may and may not be reused.
+6. [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) — security goals and assumptions.
+7. [docs/ROADMAP.md](docs/ROADMAP.md) — staged work and decision gates.
+8. [docs/PLATFORM_TARGET_001.md](docs/PLATFORM_TARGET_001.md) — sanitized HP target hardware profile.
+9. [docs/adr/README.md](docs/adr/README.md) — proposed architecture decision records.
+10. [docs/adr/0006-application-runtime-and-packages.md](docs/adr/0006-application-runtime-and-packages.md) — proposed application runtime and package architecture.
+11. [docs/research/SEL4-17.0.0-UNTYPED-RETYPE-AUDIT.md](docs/research/SEL4-17.0.0-UNTYPED-RETYPE-AUDIT.md) — pinned untyped retype semantics and next authority gate.
+12. [inventory/README.md](inventory/README.md) — hardware inventory instructions.
 
 Do not begin implementation based on assumptions that are not recorded in these documents. Update the relevant documentation when a decision is made.
 
