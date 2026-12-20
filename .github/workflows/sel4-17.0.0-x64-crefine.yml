@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: sel4-17.0.0-x64-crefine
+  group: sel4-17.0.0-x64-crefine-observable
   cancel-in-progress: true
 
 jobs:
