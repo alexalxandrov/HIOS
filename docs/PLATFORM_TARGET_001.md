@@ -27,7 +27,8 @@ Serial numbers, UUIDs, MAC addresses, IP addresses, usernames, hostnames, and mo
 | CPU | Intel Core i7-8665U |
 | CPU family / model / stepping | 6 / 142 / 12 |
 | Cores / threads | 4 / 8 |
-| Reported base / maximum frequency | 1.90 GHz / 1.90 GHz |
+| Linux lscpu frequency fields | CPU max MHz 1900; CPU min MHz 400 (as reported by the running kernel) |
+| Intel published base / maximum turbo frequency | 1.90 GHz / up to 4.80 GHz |
 | Physical / virtual address widths | 39 bits / 48 bits |
 | Microcode revision reported by Linux | 0x100 |
 | OS-visible memory | 15 GiB |
@@ -35,7 +36,9 @@ Serial numbers, UUIDs, MAC addresses, IP addresses, usernames, hostnames, and mo
 
 Relevant CPU flags reported by Linux include VMX, EPT/VPID-related virtualization support, NX, AES-NI, AVX, AVX2, FMA, SMEP, SMAP, PCID, x2APIC, and TSC-deadline timer. These are CPUID/runtime observations from the current firmware and operating-system environment; HIOS must independently enumerate and validate the features it uses.
 
-The target is suitable for early x86-64 kernel and native-service development. 15 GiB OS-visible RAM is adequate for bring-up and moderate builds, but concurrent large builds should be bounded.
+Intel's processor specification lists 1.90 GHz base frequency and up to 4.80 GHz maximum turbo frequency. The 1.90 GHz value shown by this Linux lscpu report must not be mistaken for the CPU's published maximum turbo frequency; actual sustained/turbo behaviour depends on firmware, power and thermal policy. Source: https://www.intel.com/content/www/us/en/products/sku/193563/intel-core-i78665u-processor-8m-cache-up-to-4-80-ghz/specifications.html
+
+The target is suitable for early x86-64 kernel and native-service development. 15 GiB OS-visible RAM is adequate for bring-up and moderate builds, but concurrent large builds should be bounded. The collected report does not establish the installed memory technology or exact DIMM/package configuration; do not infer it from CPU capabilities.
 
 ## 3. PCI devices
 
