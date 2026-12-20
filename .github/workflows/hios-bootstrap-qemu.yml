@@ -58,13 +58,19 @@ jobs:
           repo init -u https://github.com/seL4/sel4-tutorials-manifest.git -b master
           # repo init checks out the manifest branch tip; record and assert its exact identity.
           set -x
-          manifest_sha="$(git -C .repo/manifests rev-parse HEAD)"
-          echo "Manifest checkout: $manifest_sha"
+          manifest_sha="$(git -C .repo/manifests rev-parse HEAD | tr -d '\\r\\n')"
+          manifest_blob="$(git -C .repo/manifests hash-object default.xml)"
+          echo "Manifest commit: $manifest_sha"
+          echo "Manifest default.xml blob: $manifest_blob"
           git -C .repo/manifests status --short --branch
           git -C .repo/manifests log -1 --oneline --decorate
           git -C .repo/manifests remote -v
           if [[ "$manifest_sha" != "c92a2da705bee6efd69e8a5a329bba44f58c312e" ]]; then
-            echo "Unexpected tutorial manifest revision: $manifest_sha"
+            echo "Unexpected tutorial manifest commit: $(printf '%q' "$manifest_sha")"
+            exit 1
+          fi
+          if [[ "$manifest_blob" != "cd48ebb9026cb44e528be5f20f8e22c4d3f51f86" ]]; then
+            echo "Unexpected tutorial manifest default.xml blob: $manifest_blob"
             exit 1
           fi
           echo "Starting repo sync"
