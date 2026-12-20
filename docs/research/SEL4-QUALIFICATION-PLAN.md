@@ -44,13 +44,13 @@ Official dependency guidance: https://docs.sel4.systems/HostDependencies
 
 ## Gate 0 — source and build reproducibility
 
-Use [SEL4-17.0.0-SOURCE-LOCK.md](SEL4-17.0.0-SOURCE-LOCK.md) as the authoritative inventory of the seL4Test and proof workspaces. The read-only [verify-sel4-source-lock.sh](../../tools/verify-sel4-source-lock.sh) checks manifest commits, manifest XML blob hashes, all project HEAD revisions and tracked modifications. It does not fetch, build or install anything.
+Use [SEL4-17.0.0-SOURCE-LOCK.md](SEL4-17.0.0-SOURCE-LOCK.md) as the authoritative inventory of the seL4Test and proof workspaces. The read-only [verify-sel4-source-lock.sh](../../tools/verify-sel4-source-lock.sh) checks manifest commits, manifest XML blob hashes, all project HEAD revisions, tracked modifications and rejects non-empty `.repo/local_manifests` overrides. It does not fetch, build or install anything.
 
 1. Pin the seL4Test manifest at commit `655b1f2a67de058571b5f653688aa55440745192` (tag `refs/tags/17.0.0`).
 2. Pin the seL4 kernel at commit `62e345c240a15671484530b4e6e069ce266c28d7` (annotated tag `17.0.0`).
 3. Pin matching l4v proof sources at commit `12c300e75bb0ca0c82f76496fafacd7e614c0aba` (tag `seL4-17.0.0`). Record all project SHAs resolved by the manifest.
 4. Record source provenance, licenses, toolchain versions, exact configuration, commands and sanitized logs.
-5. Use a fresh, isolated workspace and QEMU TCG. Do not install missing tools without explicit owner approval. After syncing, run the read-only HIOS validator: `bash tools/verify-sel4-source-lock.sh test "$HOME/hios-lab/sel4test-17.0.0"` (or `proof` for the proof workspace). Review the validator's limits: it does not authenticate signatures or inspect ignored/untracked files.
+5. Use a fresh, isolated workspace and QEMU TCG. Do not install missing tools without explicit owner approval. After syncing, run the read-only HIOS validator: `bash tools/verify-sel4-source-lock.sh test "$HOME/hios-lab/sel4test-17.0.0"` (or `proof` for the proof workspace). Review the validator's limits: it does not authenticate signatures, inspect ignored/untracked files, verify build outputs, or validate formal proof results.
 6. Reproduce upstream x86_64 simulation build and tests; explain each skip/failure.
 7. Keep raw paths and host-specific logs private; commit only reviewed sanitized evidence.
 
