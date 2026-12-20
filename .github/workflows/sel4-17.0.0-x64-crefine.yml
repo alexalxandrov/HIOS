@@ -84,9 +84,8 @@ jobs:
             repo --version
           # Follow the pinned l4v setup guide: install a current Stack and cabal-install.
           stack upgrade --binary-only
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          "$HOME/.local/bin/stack" --version
-          "$HOME/.local/bin/stack" install cabal-install
+          stack --version
+          stack install cabal-install
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install pinned seL4 Python dependencies
