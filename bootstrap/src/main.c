@@ -42,6 +42,8 @@
 
 static uint8_t child_stack[8192] __attribute__((aligned(16)));
 static volatile seL4_Word child_result;
+static volatile seL4_Uint32 child_slot0_tag;
+static volatile seL4_Uint32 child_slot1_tag;
 
 #if CONFIG_MAX_NUM_BOOTINFO_UNTYPED_CAPS != HIOS_EXPECTED_MAX_UNTYPED_CAPS
 #error "HIOS bootstrap profile and generated seL4 BootInfo capacity differ"
@@ -348,25 +350,20 @@ static int find_two_empty_parent_slots(const seL4_BootInfo *bootinfo,
     return -1;
 }
 
-static void child_task_entry(void)
+static void __attribute__((no_stack_protector)) child_task_entry(void)
 {
-    const seL4_Uint32 slot0_tag = seL4_DebugCapIdentify(0);
-    const seL4_Uint32 slot1_tag = seL4_DebugCapIdentify(1);
+    child_slot0_tag = seL4_DebugCapIdentify(0);
+    child_slot1_tag = seL4_DebugCapIdentify(1);
 
-    if (slot0_tag != HIOS_CAP_TAG_NULL) {
+    if (child_slot0_tag != HIOS_CAP_TAG_NULL) {
         child_result = 2;
-    } else if (slot1_tag != HIOS_CAP_TAG_ENDPOINT) {
+    } else if (child_slot1_tag != HIOS_CAP_TAG_ENDPOINT) {
         child_result = 3;
     } else {
         child_result = 1;
     }
 
-    printf("HIOS_CHILD_CSPACE child_slot0=%" PRIu32
-           " child_slot1=%" PRIu32 " result=%" PRIuPTR "\n",
-           (uint32_t)slot0_tag, (uint32_t)slot1_tag, (uintptr_t)child_result);
-    fflush(stdout);
-
-    if (slot1_tag == HIOS_CAP_TAG_ENDPOINT) {
+    if (child_slot1_tag == HIOS_CAP_TAG_ENDPOINT) {
         seL4_Send(1, seL4_MessageInfo_new(HIOS_CHILD_MESSAGE_LABEL, 0, 0, 0));
     }
 
@@ -596,9 +593,11 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
     const seL4_Word received_label = seL4_MessageInfo_get_label(received);
     const seL4_Word received_length = seL4_MessageInfo_get_length(received);
     printf("HIOS_CHILD_IPC label=0x%" PRIxPTR " length=%" PRIuPTR
-           " badge=%" PRIuPTR " child_result=%" PRIuPTR "\n",
+           " badge=%" PRIuPTR " child_result=%" PRIuPTR
+           " child_slot0=%" PRIu32 " child_slot1=%" PRIu32 "\n",
            (uintptr_t)received_label, (uintptr_t)received_length,
-           (uintptr_t)badge, (uintptr_t)child_result);
+           (uintptr_t)badge, (uintptr_t)child_result,
+           (uint32_t)child_slot0_tag, (uint32_t)child_slot1_tag);
     if (received_label != HIOS_CHILD_MESSAGE_LABEL || received_length != 0 ||
         badge != 0 || child_result != 1) {
         puts("HIOS_CHILD_ERROR child_ipc_or_cspace_validation_failed");
