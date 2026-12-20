@@ -1,0 +1,139 @@
+# ADR-0006: Application runtime, package management and compatibility
+
+- Status: **PROPOSED**
+- Date: 2026-12-20
+- Decision owner: HIOS project owner
+- Related: ADR-0002 (native ABI/IPC), ADR-0003 (drivers), ADR-0005 (graphics/input)
+
+## Context
+
+HIOS needs a coherent way to install, build, update, remove and run software without inheriting another operating system's kernel ABI or turning the project into a Linux distribution. The desired ecosystem should combine the maintainability of signed binary repositories with the configurability and source-build discipline associated with Gentoo, while allowing carefully isolated compatibility environments for selected Windows, POSIX/Linux and eventually macOS applications.
+
+The native HIOS ABI, process model, IPC, filesystem interfaces, graphics API and permission model are not yet finalized. Therefore this ADR records a proposed direction and staged research plan; it does not authorize implementation of a public ABI or compatibility runtime.
+
+## Requirements
+
+1. Native HIOS applications must use HIOS-owned ABI and capability-mediated services.
+2. Installing software must not require arbitrary privileged package scripts.
+3. Binary installation, source builds, dependency resolution, updates and rollback must be reproducible and auditable.
+4. Compatibility code must be isolated from the trusted core and must not receive ambient device, kernel or administrator authority.
+5. Imported code requires exact revision, license, provenance, dependency and threat-surface review.
+6. Porting automation must report uncertainty and tests; it must not claim universal or verified compatibility.
+7. The system must remain non-VM-based. QEMU is a disposable development/test tool only, not the normal application compatibility architecture.
+
+## Proposed architecture
+
+### 1. Native runtime
+
+HIOS-native executables are the primary application format. They link against a versioned HIOS SDK and use HIOS-native service contracts. The native loader validates executable metadata and policy before creating a process. Application permissions are expressed as explicit capability grants, not inferred from file extensions or installer identity.
+
+The exact executable format, ABI versioning, dynamic linker, runtime libraries and process lifecycle remain coupled to ADR-0002 and are not frozen here.
+
+### 2. HPM package manager
+
+Working name: **HPM (HIOS Package Manager)**. HPM is a proposal, not an existing implementation or approved command-line interface.
+
+HPM should manage system components and applications through a transactional package database and content-addressed store. The intended user experience is binary-first, with optional source builds:
+
+- Binary mode: resolve dependencies, download signed artifacts, verify repository metadata and package hashes/signatures, stage files, validate declared permissions, then atomically commit the transaction.
+- Source mode: build a reviewed recipe in an isolated, resource-limited build environment, capture source revision and patches, dependencies, toolchain identity, build options and outputs, then emit a package with provenance metadata.
+- Removal/update: preserve dependency integrity, prevent partial upgrades, and support rollback to a known-good system generation.
+- Repository trust: signed repository metadata, key rotation/revocation, freshness/rollback protection, transparency/audit records and reproducible-build comparison are separate requirements; a package signature alone is not proof that software is safe.
+
+Illustrative future commands (not an approved CLI contract):
+
+```text
+hpm search <query>
+hpm info <package>
+hpm install <package>
+hpm install <package> --source
+hpm remove <package>
+hpm configure <package>
+hpm rollback
+```
+
+### 3. Declarative package recipes
+
+Prefer a constrained declarative recipe format over unrestricted Bash ebuilds. A recipe should describe:
+
+- package identity, version and target ABI/architecture;
+- immutable source URLs/revisions and checksums;
+- license and copyright notices;
+- build-system adapter and declared build dependencies;
+- feature options and dependency conditions;
+- patch set with provenance;
+- build and test commands executed only inside the build sandbox;
+- output files, runtime dependencies, service declarations and permission requests;
+- reproducibility/provenance metadata.
+
+Any unavoidable hook must execute unprivileged in the build sandbox. Package installation should be performed by a small trusted transaction engine from validated package metadata, not by executing arbitrary package-supplied root scripts.
+
+### 4. Portable application formats and compatibility layers
+
+Compatibility is a separate subsystem, never an extension of the trusted kernel or native service authority.
+
+- **POSIX/Linux user-space compatibility (candidate P1/P2):** evaluate a narrow POSIX API and Linux syscall compatibility layer for porting applications. Linux kernel modules and drivers are explicitly out of scope. A Linux application may require more than POSIX: Linux-specific syscalls, procfs semantics, namespaces, epoll, io_uring, graphics and audio interfaces may require individual work.
+- **Windows PE/Win32 compatibility (candidate P2):** investigate a user-mode PE loader and Win32 API implementation inspired by Wine's compatibility approach. Native x86-64 machine instructions can run on the CPU, but executable loading alone is insufficient: Win32/NT user-mode APIs, synchronization, process/thread semantics, registry/configuration, filesystem, networking, graphics and installer behaviour must be implemented or adapted. Kernel-mode Windows drivers are not supported. No promise of universal .exe/.msi compatibility is made. A Wine-derived implementation cannot be assumed to work unchanged because its Unix host interfaces and dependencies may not exist on HIOS.
+- **WASM/WASI runtime (candidate P1):** evaluate as an early portable application target with explicit, capability-limited filesystem, network and graphics interfaces. WASM does not replace native applications or automatically provide a complete desktop API.
+- **Darwin/macOS compatibility (candidate P3):** research Mach-O loading, Darwin syscall/Mach IPC semantics and selected framework compatibility only after the native runtime, POSIX and Win32 architecture are stable. Apple frameworks, entitlements, signing, proprietary components and licensing constraints require separate review. .app/.pkg/.dmg are container/installer formats, not a complete runtime compatibility solution.
+
+No compatibility layer may load foreign kernel drivers, bypass HIOS permission policy, or directly access hardware. Compatibility processes receive only brokered HIOS service capabilities.
+
+### 5. Assisted porting workflow
+
+A future `hpm port` workflow may accept a source repository or archive and:
+
+1. identify language, build system, target architecture, license and immutable source revision;
+2. inspect imports, syscalls, libraries, graphics/audio dependencies and OS-specific assumptions;
+3. map known APIs to HIOS-native or compatibility APIs;
+4. produce a proposed porting report and patch set;
+5. build and test in an isolated, resource-limited environment;
+6. emit a package only when metadata, license checks and declared tests pass.
+
+Automation may generate patches and identify blockers; it must not silently rewrite security-sensitive behaviour, execute untrusted build hooks with elevated authority, or label a port compatible without a defined test matrix and observed results. Manual porting remains expected for many applications.
+
+## Alternatives considered
+
+- **Binary-only app store:** easy installation but insufficient for source transparency, custom features and long-term porting.
+- **Unrestricted source recipes:** flexible, but package-supplied privileged scripts enlarge the trusted computing base and undermine reproducibility.
+- **Linux ABI as the system foundation:** rejected as inconsistent with HIOS's independent native architecture; Linux/POSIX compatibility may exist only as a separately isolated interface.
+- **Universal automatic porting:** technically unrealistic across kernel APIs, graphics, DRM, drivers and proprietary frameworks; automation is advisory and test-driven.
+- **Full OS virtualization for compatibility:** excluded by the project charter and non-VM architecture rule.
+
+## Security consequences
+
+Positive:
+- package transactions, signed metadata, provenance and rollback can reduce supply-chain and update risks;
+- constrained recipes and isolated builds reduce the authority of package authors;
+- compatibility layers can be sandboxed behind explicit HIOS capabilities;
+- foreign drivers and ambient hardware access remain outside the compatibility model.
+
+Risks and required controls:
+- package repositories and signing keys become high-value trust anchors;
+- build sandboxes themselves require syscall, filesystem, network, CPU, memory and process limits;
+- dependency confusion, stale metadata, compromised builders, malicious source and reproducibility gaps remain possible;
+- compatibility APIs expand attack surface and may weaken isolation if they expose overly broad host interfaces;
+- transactional rollback must include metadata and service state, not just file replacement.
+
+## Licensing and provenance
+
+No donor code is approved by this ADR. Wine, ReactOS, Darling, POSIX libraries, WASM runtimes and other candidate projects require file-level license and dependency review, exact revision pinning, attribution and security assessment before import. macOS/Apple framework compatibility must not rely on redistributing proprietary Apple binaries or circumventing platform licensing.
+
+## Migration and reversal
+
+Start with native HIOS packages and a small binary/source package workflow after ADR-0002 defines the minimum executable and service interfaces. Keep HPM metadata versioned and migration-capable. Add WASM/WASI only after capability APIs exist. Treat POSIX, Win32 and Darwin as independently optional layers with separate milestones and threat models; they can be disabled or removed without changing the native kernel ABI or trusted core.
+
+## Open questions
+
+- What package and repository metadata format best supports signatures, rollback, reproducibility and mirrors?
+- What is the minimum native package transaction and recovery model?
+- Which build sandbox can be implemented safely with the chosen seL4 service model?
+- Which POSIX/Linux application subset has measurable value for the target?
+- Is Wine adaptation technically and legally viable without a Linux host ABI?
+- Which WASI version and component model should be targeted?
+- Which Windows application classes are in scope (console, Win32 GUI, .NET, games)?
+- What exact macOS subset, if any, is worth supporting?
+
+## Acceptance gate
+
+The owner must explicitly accept or supersede this ADR before the package format, public HPM CLI, compatibility ABI or runtime is treated as a committed architecture. ADR-0002 and the security/driver/graphics ADRs remain independent prerequisites.
