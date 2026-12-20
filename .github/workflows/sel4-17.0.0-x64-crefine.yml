@@ -82,23 +82,11 @@ jobs:
             stack --version
             dpkg-query -W -f='MLton package: ${Version}\n' mlton-compiler
             repo --version
-          # Follow the pinned l4v setup guide: install a current Stack and cabal-install.
-          stack upgrade --binary-only
+          # l4v's pinned spec/haskell/stack.yaml uses LTS 20.25.
+          # Its spec/haskell/Makefile bootstraps GHC and cabal-install via:
+          # stack --install-ghc build cabal-install
+          # Do not create a second, floating global Stack resolver here.
           stack --version
-          # Stack 3.11.1 selects lts-25.0; cabal-install 3.14.2.0 requires
-          # semaphore-compat <1.1, while that snapshot contains 2.0.1.
-          # Add the compatible upstream Hackage release instead of relaxing constraints.
-          mkdir -p "$HOME/.stack/global-project"
-          cat > "$HOME/.stack/global-project/stack.yaml" <<'STACK_YAML'
-          resolver: lts-25.0
-          packages: []
-          extra-deps:
-            - semaphore-compat-1.0.0
-          STACK_YAML
-          cat "$HOME/.stack/global-project/stack.yaml"
-          stack install cabal-install-3.14.2.0
-          "$HOME/.local/bin/cabal" --version
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install pinned seL4 Python dependencies
