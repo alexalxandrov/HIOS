@@ -1,8 +1,8 @@
 # HIOS engineering status and agent handoff
 
-Last checked: **2026-12-20 19:47:04 UTC**  
+Last checked: **2026-12-20 19:50:10 UTC**  
 Repository: [alexalxandrov/HIOS](https://github.com/alexalxandrov/HIOS)  
-Main HEAD observed before this handoff refresh: `c00151e6d7eb1ef23eac18b55b71c06349e33377`
+Main HEAD observed immediately before this status refresh: `ba611ae0ab7b29037bf5a9c3cbe7909993e24e24`
 
 This file is the short operational handoff for every new contributor or AI agent. It is a dated snapshot, not a live status page: re-check linked GitHub Actions runs before making workflow changes or claiming a result.
 
@@ -108,7 +108,7 @@ Next: verify the configured untyped descriptor capacity against generated build 
 ## 7. Next tasks for the next agent
 
 1. Check live status and logs for [run #22](https://github.com/alexalxandrov/HIOS/actions/runs/50661948723) and [run #23](https://github.com/alexalxandrov/HIOS/actions/runs/50670329015). Preserve the exact result and evidence artifacts. Do not cancel or restart either run without a concrete reason.
-2. Once run #23 reaches the verbose proof step, use its live logs and telemetry to identify the exact inner regression test, resource use and real progress. If logs remain unavailable, record the specific endpoint/status and do not guess.
+2. Run #23 has reached the verbose regression step. Retrieve its live logs/telemetry when available to identify the exact inner regression test and resource use. At 19:50:10 UTC the job-log endpoint still returned `BlobNotFound`; record this limitation and do not guess.
 3. Review `tools/hios_bootinfo.py` against the exact generated X64 C configuration, especially `KernelMaxNumBootinfoUntypedCaps`; add property/fuzz tests and decide which extra-chunk payloads need bounded sub-parsers. Keep the parser host-only until the initial task exists.
 4. Define the initial task's minimum authority partition and service grants. Keep ADR-0002 PROPOSED; do not freeze the public ABI.
 5. Only after parser tests pass and a native non-Docker workspace is approved, build a disposable single-core QEMU rootserver/two-service prototype.
