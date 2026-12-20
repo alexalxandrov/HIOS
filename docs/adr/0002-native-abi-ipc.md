@@ -82,3 +82,11 @@ No final interface, syscall numbering or kernel object inventory is selected. AD
 The selected-kernel follow-on study is recorded in [SEL4-SYSTEM-CONSTRUCTION.md](../research/SEL4-SYSTEM-CONSTRUCTION.md). It compares the direct seL4 API, capDL, Microkit 2.4.0 and CAmkES without choosing a framework. A HIOS-owned dynamic process/service manager with a small static bootstrap is the current hypothesis, not a decision.
 
 Before accepting this ADR, prototype a root/bootstrap task and two isolated services with distinct CSpaces and VSpaces, typed IPC, capability transfer/revocation, restart generations and bounded shared memory. Microkit's fixed static composition model is not assumed to be the HIOS desktop runtime. No ABI, manager, process model or framework is accepted by this addendum; status remains PROPOSED.
+
+
+## Microkit / MCS configuration caveat — 2026-12-20
+
+The Microkit 2.4.0 manual states that Microkit always uses the seL4 MCS configuration. MCS is a distinct scheduling-context ABI/configuration; the accepted seL4 17.0.0 X64 classic verified configuration does not prove an x86-64 MCS kernel. The current verified-configuration list does not list x86-64 MCS as a proved configuration. Microkit's domain scheduler is also limited to non-SMP configurations.
+
+Therefore ADR-0002 must not select Microkit merely as an easier system-builder while assuming the accepted X64 proof remains applicable. Any Microkit/MCS prototype is a separate unverified configuration unless exact matching proof artifacts establish otherwise. The active direct-seL4 prototype plan remains based on the single-core classic X64 baseline; it does not implicitly select classic scheduling for the final desktop.
+Reference: https://docs.sel4.systems/projects/microkit/manual/2.4.0/
