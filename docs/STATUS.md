@@ -1,8 +1,8 @@
 # HIOS engineering status and agent handoff
 
-Last checked: **2026-12-20 21:31 UTC**  
+Last checked: **2026-12-20 21:33 UTC**  
 Repository: [alexalxandrov/HIOS](https://github.com/alexalxandrov/HIOS)  
-Main HEAD before this status refresh: `26e86106cd8ce29946c4ec1eb6d82fe3c71422af`  
+Main HEAD before this status refresh: `1100a1ccf66044199d174171363bdc1da37af923`  
 Prototype 1 merged by [PR #9](https://github.com/alexalxandrov/HIOS/pull/9), squash commit `26e86106cd8ce29946c4ec1eb6d82fe3c71422af`
 
 This file is the short operational handoff for every new contributor or AI agent. It is a dated snapshot, not a live status page: re-check linked GitHub Actions runs before making workflow changes or claiming a result.
@@ -76,7 +76,7 @@ The shell wrapper was locally tested with a successful command and a synthetic f
 - QEMU [run #40](https://github.com/alexalxandrov/HIOS/actions/runs/50680747218) passed native build, ELF checks, generated-config evidence and one successful `seL4_Untyped_Retype`. Repeat branch runs [#43](https://github.com/alexalxandrov/HIOS/actions/runs/50681276110) and [#44](https://github.com/alexalxandrov/HIOS/actions/runs/50681582429) passed too.
 - Exactly one Endpoint was created: 16 bytes (`seL4_EndpointBits=4`), source CPtr 399 / descriptor 83 / `sizeBits=11`, destination CPtr 410. Live BootInfo had 94 untyped descriptors and 65,126 empty slots in this debug build.
 - Negative cases passed: undersized Untyped (`seL4_InvalidArgument`), too-large CNode (`seL4_NotEnoughMemory`), device untyped (`seL4_InvalidArgument`) and occupied destination (`seL4_DeleteFirst`). Cap tags matched X64 values null=0, untyped=2, endpoint=4.
-- Post-merge main QEMU [run #45](https://github.com/alexalxandrov/HIOS/actions/runs/50681856107) is validating the merged commit; its final result is pending at this status timestamp.
+- Post-merge main QEMU [run #45](https://github.com/alexalxandrov/HIOS/actions/runs/50681856107) passed on merge commit `26e86106cd8ce29946c4ec1eb6d82fe3c71422af`, including native build, ELF/config checks, all four negative paths and both readiness markers. Evidence artifact [17388477515](https://github.com/alexalxandrov/HIOS/actions/runs/50681856107/artifacts/17388477515), SHA-256 `81da3e15ef7442175d7a6759255dbaf39164ecc20c45b0b1bbe01b3b0676cdd0`.
 - The experiment does not expose `capFreeIndex`, object physical address or endpoint rights. It creates no child task/service and grants no device authority. No persistent allocator, IPC, revocation or physical boot is implemented.
 - Evidence artifact [17388177650](https://github.com/alexalxandrov/HIOS/actions/runs/50680747218/artifacts/17388177650), SHA-256 `6824439d02ee61cba94c1af8fde9880be29a693bc19f838ce51d521844323683`.
 ## 3. seL4 17.0.0 source qualification
