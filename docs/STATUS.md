@@ -1,6 +1,6 @@
 # HIOS engineering status and agent handoff
 
-Last checked: **2026-12-20 20:43 UTC**  
+Last checked: **2026-12-20 20:44:25 UTC**  
 Repository: [alexalxandrov/HIOS](https://github.com/alexalxandrov/HIOS)  
 Main branch contains the architecture proposal updates recorded in ADR-0006; bootstrap implementation remains isolated in Draft PR #8.
 
@@ -16,7 +16,7 @@ This file is the short operational handoff for every new contributor or AI agent
 - The initial release qualification baseline is seL4 17.0.0, classic X64, single-core, proof-aligned CSpec with `KernelFastpath=OFF`, `KernelIOMMU=OFF`, `KernelMaxNumNodes=1`, and `KernelX86MicroArch=nehalem`.
 - The CRefine scope is X64 slowpath C-level refinement only. It is not linked-kernel-ELF verification, fastpath proof, HIOS verification, boot-chain proof, IOMMU qualification or target-hardware qualification.
 - The pinned upstream seL4Test QEMU smoke test previously passed 124 tests, with 59 disabled. It is upstream kernel test evidence, not a HIOS system test.
-- A host-side seL4 BootInfo metadata decoder and synthetic tests now exist. Draft PR [#8](https://github.com/alexalxandrov/HIOS/pull/8) contains a HIOS-owned root-task prototype; native x86_64 compilation and ELF artifact checks passed in run [#21](https://github.com/alexalxandrov/HIOS/actions/runs/50676071262). Run [#23](https://github.com/alexalxandrov/HIOS/actions/runs/50676553002) failed because argparse rejected the dash-prefixed serial value; run [#24](https://github.com/alexalxandrov/HIOS/actions/runs/50677226472) confirmed argument parsing is fixed but QEMU could not find its kernel image because `simulate` was launched outside the build directory. The workflow now changes into `$BUILD` before launching the simulator. Validation run [#25](https://github.com/alexalxandrov/HIOS/actions/runs/50677422023) is in progress; at 20:43 UTC it was syncing the pinned tutorial workspace. No QEMU readiness marker has been observed and the PR is not merged. No HIOS service, device driver, bootloader or desktop has been implemented.
+- A host-side seL4 BootInfo metadata decoder and synthetic tests now exist. Draft PR [#8](https://github.com/alexalxandrov/HIOS/pull/8) contains the first HIOS-owned root-task prototype. Native x86_64 compilation and ELF checks passed; QEMU smoke test [#25](https://github.com/alexalxandrov/HIOS/actions/runs/50677422023) also passed and captured `HIOS_BOOTINFO node=0/1 cnode_bits=16 untyped_slots=95 extra_bytes=1292` plus `HIOS_BOOTSTRAP_READY prototype=0 authority=unchanged services=0`. QEMU was stopped by the configured 30-second timeout after the marker was observed. This validates initial-task entry and its current bounded BootInfo checks only; it does not validate capability allocation/revocation, service isolation, IPC, UEFI, physical hardware or the full system. PR #8 remains unmerged. No HIOS service, device driver, bootloader or desktop has been implemented.
 
 ## 2. Active formal-proof CI runs
 
