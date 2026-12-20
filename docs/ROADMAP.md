@@ -58,7 +58,7 @@ Status: **KERNEL FOUNDATION ACCEPTED — QUALIFICATION IN PROGRESS**. Standalone
 - [ ] Validate physical memory map, ACPI, MADT/APIC, timer, CPU topology and read-only PCI discovery.
 - [ ] Validate the exact x86 SMP configuration separately from the X64 proof baseline: AP startup, scheduler, TLB shootdowns, interrupts and cross-core fault behaviour.
 - [ ] Define an x86 timing/microarchitectural side-channel policy for dynamic workloads, including SMT, CPU/cache sharing, co-residency and sensitive services; do not claim protection inherited from seL4.
-- [ ] Implement a minimal HIOS initial task and two isolated user services; test capability delegation/revocation and typed IPC against [the bootstrap prototype acceptance plan](HIOS-BOOTSTRAP-PROTOTYPE-PLAN.md).
+- [ ] Implement a minimal HIOS initial task and two isolated user services; test capability delegation/revocation and typed IPC against [the bootstrap prototype acceptance plan](research/HIOS-BOOTSTRAP-PROTOTYPE-PLAN.md).
 - [ ] Design and test VT-d/DMAR handling, default-deny domains, invalidation completion and fault behaviour in emulation.
 - [ ] Resolve the seL4 17.0.0 MSI/MSI-X interrupt-remapping gap. Do not describe the task as ordinary support validation: this release does not provide VT-d IOMMU interrupt remapping.
 - [ ] Confirm whether Target 001's chipset is compatible with any supported/tested VT-d path; it is not currently qualified and is not one of the two chipsets listed in release CAVEATS.
@@ -67,7 +67,7 @@ Status: **KERNEL FOUNDATION ACCEPTED — QUALIFICATION IN PROGRESS**. Standalone
 
 ## Phase 3 — HIOS native service foundation
 
-- [ ] Prototype the HIOS bootstrap/root task and two isolated services before accepting ADR-0002; follow [the detailed bootstrap prototype plan](HIOS-BOOTSTRAP-PROTOTYPE-PLAN.md).
+- [ ] Prototype the HIOS bootstrap/root task and two isolated services before accepting ADR-0002; follow [the detailed bootstrap prototype plan](research/HIOS-BOOTSTRAP-PROTOTYPE-PLAN.md).
 - [ ] Define HIOS-native capability and authority allocation policy.
 - [ ] Define typed IPC, asynchronous notifications, cancellation, queue limits and service lifecycle.
 - [ ] Define the device/resource manager boundary and HIOS-native driver contracts.
