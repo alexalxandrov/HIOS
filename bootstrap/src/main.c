@@ -44,6 +44,7 @@ static uint8_t child_stack[8192] __attribute__((aligned(16)));
 static volatile seL4_Word child_result;
 static volatile seL4_Uint32 child_slot0_tag;
 static volatile seL4_Uint32 child_slot1_tag;
+static volatile seL4_Uint32 child_nonempty_slots;
 
 #if CONFIG_MAX_NUM_BOOTINFO_UNTYPED_CAPS != HIOS_EXPECTED_MAX_UNTYPED_CAPS
 #error "HIOS bootstrap profile and generated seL4 BootInfo capacity differ"
@@ -354,13 +355,23 @@ static void __attribute__((no_stack_protector)) child_task_entry(void)
 {
     child_slot0_tag = seL4_DebugCapIdentify(0);
     child_slot1_tag = seL4_DebugCapIdentify(1);
+    child_nonempty_slots = 0;
+    child_result = 1;
 
+    for (seL4_CPtr slot = 0; slot < (1u << HIOS_CHILD_CNODE_RADIX); ++slot) {
+        const seL4_Uint32 tag = seL4_DebugCapIdentify(slot);
+        if (tag != HIOS_CAP_TAG_NULL) {
+            ++child_nonempty_slots;
+        }
+        if ((slot == 1 && tag != HIOS_CAP_TAG_ENDPOINT) ||
+            (slot != 1 && tag != HIOS_CAP_TAG_NULL)) {
+            child_result = 4;
+        }
+    }
     if (child_slot0_tag != HIOS_CAP_TAG_NULL) {
         child_result = 2;
     } else if (child_slot1_tag != HIOS_CAP_TAG_ENDPOINT) {
         child_result = 3;
-    } else {
-        child_result = 1;
     }
 
     if (child_slot1_tag == HIOS_CAP_TAG_ENDPOINT) {
