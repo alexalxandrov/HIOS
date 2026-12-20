@@ -60,3 +60,21 @@ This ADR concerns architecture and behaviour. Any imported IOMMU implementation 
 ## Reversal / migration
 
 If the target firmware cannot provide adequate isolation, HIOS must document a reduced hardware support profile or disable high-risk devices. Security must not be weakened silently to make unsupported devices work.
+
+
+## Additional implementation constraints — 2026-12-20
+
+The security survey in [REPORT-E-SECURITY.md](../research/reports/REPORT-E-SECURITY.md) refines the proposed policy:
+
+1. Treat the ACPI DMAR table as authoritative platform input only after strict bounds, length, checksum, device-scope and reserved-region validation.
+2. Resolve each PCI requester ID to the correct DRHD/IOMMU unit and isolation group; include bridges, aliases, shared functions, root ports and ACS/P2P behaviour.
+3. Keep default-deny mappings. Avoid broad identity mappings; explicitly document any firmware-reserved/RMRR mapping and its security consequences.
+4. Do not enable PCI bus mastering until a device/group has a valid context and DMA domain and the required invalidations have completed.
+5. Keep interrupt remapping enabled where supported; validate MSI/MSI-X source and destination handling.
+6. Treat context-cache/IOTLB invalidation completion and memory-reuse ordering as correctness/security invariants.
+7. On driver crash, first mask interrupts and quiesce/reset the device, then invalidate/revoke DMA mappings; never reuse buffers while a device may still reach them.
+8. PCIe ACS and root-port topology must be evaluated rather than inferred from Linux IOMMU group numbers alone. An unsafe or ambiguous group stays together.
+9. HIOS Secure Boot and measured boot are distinct. DMA policy does not become trusted merely because an EFI image was signed or a TPM exists.
+10. TPM and firmware changes are out of scope until a physical recovery path is demonstrated and owner approval is obtained.
+
+Intel VT-d implementation details and the Target 001 Linux observations are described in the linked report. No HIOS implementation or target hardware validation is claimed by this addendum.
