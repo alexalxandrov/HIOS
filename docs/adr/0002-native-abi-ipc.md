@@ -60,7 +60,6 @@ The HIOS ABI specification should be original project documentation. Donor code 
 
 Before public application ABI stability, interfaces may evolve through versioned specifications. After ABI stabilization, incompatible changes require a migration plan and compatibility policy.
 
-
 ## Additional research findings — component OS and service models
 
 The initial service-architecture comparison is recorded in [REPORT-B-COMPONENT-OS.md](../research/reports/REPORT-B-COMPONENT-OS.md). It is a proposal input, not a final ABI choice.
@@ -76,13 +75,11 @@ Reference lessons: L4Re's local capability model and synchronous IPC, HelenOS's 
 
 No final interface, syscall numbering or kernel object inventory is selected. ADR-0002 remains PROPOSED.
 
-
 ## seL4-specific construction research — 2026-12-20
 
 The selected-kernel follow-on study is recorded in [SEL4-SYSTEM-CONSTRUCTION.md](../research/SEL4-SYSTEM-CONSTRUCTION.md). It compares the direct seL4 API, capDL, Microkit 2.4.0 and CAmkES without choosing a framework. A HIOS-owned dynamic process/service manager with a small static bootstrap is the current hypothesis, not a decision.
 
-Before accepting this ADR, prototype a root/bootstrap task and two isolated services with distinct CSpaces and VSpaces, typed IPC, capability transfer/revocation, restart generations and bounded shared memory. Microkit's fixed static composition model is not assumed to be the HIOS desktop runtime. No ABI, manager, process model or framework is accepted by this addendum; status remains PROPOSED.
-
+Before accepting this ADR, prototype a root/bootstrap task and two isolated services with distinct CSpaces and VSpaces, typed IPC, capability transfer/revocation, restart generations and bounded shared memory. See the concrete [HIOS bootstrap and two-service prototype plan](../research/HIOS-BOOTSTRAP-PROTOTYPE-PLAN.md). That plan defines a test matrix and acceptance gate without fixing the public ABI. Microkit's fixed static composition model is not assumed to be the HIOS desktop runtime. No ABI, manager, process model or framework is accepted by this addendum; status remains PROPOSED.
 
 ## Microkit / MCS configuration caveat — 2026-12-20
 
