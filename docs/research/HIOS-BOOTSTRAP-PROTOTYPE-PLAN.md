@@ -36,6 +36,8 @@ QEMU is a disposable test environment only. The implementation toolchain must re
 
 ## 3. Qualification baseline
 
+Before implementing the initial task or authority allocator, read [the pinned seL4 17.0.0 BootInfo/initial-task audit](SEL4-17.0.0-BOOTINFO-AUDIT.md). It records the exact initial CNode slots, `capRegister` BootInfo handoff, extra x86 BootInfo chunks and mixed RAM/device untyped range. The prototype must add a host-testable BootInfo/authority-inventory parser and negative tests before service creation. This source audit does not approve an ABI or code import.
+
 Use the exact pinned seL4 17.0.0 test and verification inputs recorded in `SEL4-17.0.0-SOURCE-LOCK.md`.
 
 The initial experiment is limited to the classic x86-64, single-core, PC99 configuration. The proof-aligned CSpec experiment uses:
