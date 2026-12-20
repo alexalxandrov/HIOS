@@ -1,10 +1,11 @@
 /*
- * HIOS bootstrap — one-object untyped retype experiment, prototype 1.
+ * HIOS bootstrap — bounded child CSpace experiment, prototype 2.
  *
- * This is a disposable single-core QEMU experiment. It creates exactly one
- * Endpoint object from a non-device BootInfo untyped capability. It does not
- * create child tasks, delegate capabilities, access devices, or implement an
- * allocator/service ABI.
+ * Disposable single-core QEMU only. It creates one Endpoint, one 16-slot
+ * child CNode and one child TCB from three distinct non-device untypeds.
+ * The child receives only a send-only minted Endpoint capability. Parent and
+ * child intentionally share the initial VSpace and IPC-buffer mapping; this
+ * is not memory isolation, a sandbox, a service manager or an allocator.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -30,6 +31,17 @@
 #define HIOS_CAP_TAG_NULL 0u
 #define HIOS_CAP_TAG_UNTYPED 2u
 #define HIOS_CAP_TAG_ENDPOINT 4u
+#define HIOS_CHILD_CNODE_RADIX 4u
+#define HIOS_CHILD_CNODE_GUARD_BITS (seL4_WordBits - HIOS_CHILD_CNODE_RADIX)
+#define HIOS_CHILD_MESSAGE_LABEL 0x48494f53u
+#define HIOS_CHILD_PRIORITY 100u
+
+#ifdef CONFIG_KERNEL_MCS
+#error "Prototype 2 is qualified only for classic non-MCS seL4"
+#endif
+
+static uint8_t child_stack[8192] __attribute__((aligned(16)));
+static volatile seL4_Word child_result;
 
 #if CONFIG_MAX_NUM_BOOTINFO_UNTYPED_CAPS != HIOS_EXPECTED_MAX_UNTYPED_CAPS
 #error "HIOS bootstrap profile and generated seL4 BootInfo capacity differ"
@@ -148,7 +160,7 @@ static int require_cap_tag(seL4_CPtr slot, seL4_Uint32 expected, const char *lab
     return actual == expected ? 0 : -1;
 }
 
-static int run_retype_experiment(const seL4_BootInfo *bootinfo)
+static int run_retype_experiment(const seL4_BootInfo *bootinfo, seL4_CPtr *endpoint_out, seL4_CPtr *endpoint_source_out)
 {
     if (bootinfo->empty.start >= bootinfo->empty.end) {
         puts("HIOS_RETYPE_ERROR no_empty_destination_slot");
@@ -280,6 +292,8 @@ static int run_retype_experiment(const seL4_BootInfo *bootinfo)
         return -1;
     }
 
+    *endpoint_out = destination;
+    *endpoint_source_out = ram.cap;
     puts("HIOS_RETYPE_READY objects_created=1 type=endpoint device_authority=unchanged services=0");
     return 0;
 }
