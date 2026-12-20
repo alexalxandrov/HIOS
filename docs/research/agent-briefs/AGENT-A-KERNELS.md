@@ -1,20 +1,21 @@
 # Agent A — kernel foundation survey
 
-Status: OPEN RESEARCH TASK. Do not implement or choose the kernel.
+Status: OPEN INDEPENDENT CHALLENGE TASK. ADR-0001 has accepted standalone seL4 as the HIOS kernel. Do not change the decision; test it rigorously and report disconfirming evidence.
 
 ## Objective
 
-Independently evaluate the kernel foundation for HIOS Target 001, an HP EliteBook x360 1030 G4 with Intel Core i7-8665U (Whiskey Lake), x86_64, UEFI, 4 cores/8 threads, 15 GiB OS-visible memory, Linux-observed VT-d/IOMMU, and TPM 2.0.
+Independently assess whether the accepted standalone seL4 foundation can satisfy HIOS Target 001 requirements: HP EliteBook x360 1030 G4, Intel Core i7-8665U (Whiskey Lake), x86_64, UEFI, 4 cores/8 threads, 15 GiB OS-visible memory, Linux-observed VT-d/IOMMU and TPM 2.0. The goal is to find real blockers or confirm the decision with bounded evidence, not to run an equal-candidate popularity contest.
 
 The target architecture is native and bare-metal. No VM-based OS composition is permitted. Emulator use for development tests is allowed.
 
 ## Candidates
 
-At minimum:
-- seL4 PC99 x86-64;
-- L4Re/Fiasco.OC x86-64;
-- NOVA x86-64, considering its non-VM native multi-server environment;
-- one alternative or custom-kernel option if evidence justifies it.
+Required subject:
+- standalone seL4 17.0.0, matching proof sources and exact X64/SMP/IOMMU configurations.
+
+Conditional fallback evidence:
+- public L4Re/Fiasco.OC x86-64, only to test whether it resolves a specific mandatory requirement seL4 cannot meet;
+- NOVA or a new HIOS kernel only if a concrete blocking gap justifies reopening ADR-0001.
 
 Genode is reference-only; do not recommend adopting it as the base or importing its subsystems.
 
@@ -33,20 +34,20 @@ Genode is reference-only; do not recommend adopting it as the base or importing 
 
 ## Required output
 
-Write `docs/research/reports/REPORT-A-KERNELS.md`.
+Write a new independent report at `docs/research/reports/REPORT-A-SEL4-CHALLENGE.md`. Preserve the existing Report A as historical research; do not overwrite its pre-decision findings.
 
 Include:
-- a comparison table;
+- a requirement-by-requirement assessment of the accepted seL4 decision;
 - exact upstream repositories, tags/commits, and license files;
 - build instructions for a minimal kernel-only configuration (do not run on the host; document only);
 - boot protocol requirements;
 - seL4 proof matrix and precise caveats;
 - IOMMU/DMA matrix;
 - target-specific gaps;
-- a reasoned recommendation and confidence level;
-- explicit counterarguments against your recommendation.
+- a clear result: support the accepted decision, or identify a blocking requirement and the evidence that justifies reopening ADR-0001;
+- explicit counterarguments and the lowest-cost mitigations.
 
-Do not mark an ADR accepted. Do not change kernel selection in project docs.
+Do not change ADR status or kernel selection in project docs. Only the owner may reopen ADR-0001. The task is to challenge, not silently replace, the accepted decision.
 
 ## Acceptance criteria
 
