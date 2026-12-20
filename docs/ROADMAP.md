@@ -1,6 +1,6 @@
 # HIOS roadmap
 
-Status: **KERNEL FOUNDATION ACCEPTED — QUALIFICATION IN PROGRESS**. Standalone seL4 is the selected kernel (ADR-0001). Bootstrap prototypes 0 and 1 are merged; prototype 2 is owner-approved and validated in PR #10 with nine successful native-build/disposable-QEMU runs. Its child CSpace is separate, but parent and child share a VSpace, so it is not memory isolation, a sandbox or a production service. No HIOS service manager, driver, desktop or physical boot has been completed.
+Status: **KERNEL FOUNDATION ACCEPTED — QUALIFICATION IN PROGRESS**. Standalone seL4 is the selected kernel (ADR-0001). Bootstrap prototypes 0, 1 and 2 are merged to `main`; prototype 2 has nine successful native-build/disposable-QEMU runs. Its child CSpace is separate, but parent and child share a VSpace, so it is not memory isolation, a sandbox or a production service. No HIOS service manager, driver, desktop or physical boot has been completed.
 
 ## Phase 0 — repository, target and development-environment inventory
 
