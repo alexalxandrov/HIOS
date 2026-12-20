@@ -45,6 +45,10 @@ BOOTINFO_ID_X86_MBMMAP: Final = 2
 BOOTINFO_ID_X86_ACPI_RSDP: Final = 3
 BOOTINFO_ID_X86_FRAMEBUFFER: Final = 4
 BOOTINFO_ID_X86_TSC_FREQ: Final = 5
+SEL4_MULTIBOOT_MAX_MMAP_ENTRIES: Final = 50
+X86_MMAP_ENTRY_BYTES: Final = 24
+X86_MMAP_ENTRY_SIZE_FIELD: Final = 20
+X86_MMAP_ARRAY_BYTES: Final = SEL4_MULTIBOOT_MAX_MMAP_ENTRIES * X86_MMAP_ENTRY_BYTES
 _SINGLETON_CHUNK_IDS: Final = frozenset({
     BOOTINFO_ID_X86_VBE,
     BOOTINFO_ID_X86_MBMMAP,
@@ -93,6 +97,20 @@ class ExtraBootInfoChunk:
 
 
 @dataclass(frozen=True, slots=True)
+class X86MemoryMapEntry:
+    """One fixed-size Multiboot memory-map entry copied into seL4 BootInfo."""
+
+    entry_size: int
+    physical_base: int
+    length_bytes: int
+    memory_type: int
+
+    @property
+    def is_ram(self) -> bool:
+        return self.memory_type == 1
+
+
+@dataclass(frozen=True, slots=True)
 class BootInfoProfile:
     """Build-specific constants not encoded in the BootInfo structure."""
     max_untyped_caps: int = DEFAULT_MAX_UNTYPED_CAPS
@@ -137,6 +155,7 @@ class BootInfo:
     slot_regions: tuple[tuple[str, SlotRegion], ...]
     untyped_descriptors: tuple[UntypedDescriptor, ...]
     extra_chunks: tuple[ExtraBootInfoChunk, ...]
+    memory_map_entries: tuple[X86MemoryMapEntry, ...]
 
     @property
     def cnode_slot_count(self) -> int:
@@ -197,6 +216,40 @@ def _parse_extra_chunks(extra_len: int, extra_data: bytes | bytearray | memoryvi
         ))
         offset = payload_end
     return tuple(chunks)
+
+
+def parse_x86_memory_map_chunk(chunk: ExtraBootInfoChunk) -> tuple[X86MemoryMapEntry, ...]:
+    """Decode the pinned x86 MBMMAP chunk payload.
+
+    In seL4 17.0.0 the payload begins with a uint32 byte length followed by
+    a fixed array of 50 packed 24-byte Multiboot entries. The length counts
+    bytes, not records. The kernel copies at most 50 entries and uses fixed
+    24-byte strides, so this decoder rejects partial records and entry-size
+    values other than the standard 20 bytes following the size field.
+    """
+    if chunk.chunk_id != BOOTINFO_ID_X86_MBMMAP:
+        raise BootInfoError("memory-map parser received a non-MBMMAP chunk")
+    payload = memoryview(chunk.payload).cast("B")
+    if len(payload) < 4:
+        raise BootInfoError("x86 MBMMAP chunk is missing its byte-length field")
+    mmap_length = struct.unpack_from("<I", payload, 0)[0]
+    if mmap_length > X86_MMAP_ARRAY_BYTES:
+        raise BootInfoError("x86 MBMMAP byte length exceeds the pinned 50-entry array")
+    if mmap_length % X86_MMAP_ENTRY_BYTES:
+        raise BootInfoError("x86 MBMMAP byte length is not a whole number of 24-byte entries")
+    if 4 + mmap_length > len(payload):
+        raise BootInfoError("x86 MBMMAP byte length exceeds the supplied chunk payload")
+
+    entries: list[X86MemoryMapEntry] = []
+    address_limit = 1 << WORD_BITS
+    for offset in range(4, 4 + mmap_length, X86_MMAP_ENTRY_BYTES):
+        entry_size, base, length, memory_type = struct.unpack_from("<IQQI", payload, offset)
+        if entry_size != X86_MMAP_ENTRY_SIZE_FIELD:
+            raise BootInfoError("x86 MBMMAP entry size is not the supported 20-byte payload")
+        if base > address_limit - length:
+            raise BootInfoError("x86 MBMMAP physical range wraps the 64-bit address space")
+        entries.append(X86MemoryMapEntry(entry_size, base, length, memory_type))
+    return tuple(entries)
 
 
 def parse_bootinfo(
@@ -296,6 +349,8 @@ def parse_bootinfo(
 
     extra_capacity = dict(regions)["extra_bi_pages"].count * profile.page_bytes
     chunks = _parse_extra_chunks(extra_len, extra_data, extra_capacity)
+    mmap_chunks = [chunk for chunk in chunks if chunk.chunk_id == BOOTINFO_ID_X86_MBMMAP]
+    memory_map_entries = parse_x86_memory_map_chunk(mmap_chunks[0]) if mmap_chunks else ()
     return BootInfo(
         extra_len=extra_len,
         node_id=node_id,
@@ -307,4 +362,5 @@ def parse_bootinfo(
         slot_regions=regions,
         untyped_descriptors=tuple(descriptors),
         extra_chunks=chunks,
+        memory_map_entries=memory_map_entries,
     )
