@@ -8,7 +8,7 @@ Only the project owner may mark a major ADR ACCEPTED. Agents must not treat a pr
 
 | ADR | Topic | Status |
 |---|---|---|
-| [0001](0001-kernel-foundation.md) | Kernel foundation | PROPOSED |
+| [0001](0001-kernel-foundation.md) | Kernel foundation — standalone seL4 | **ACCEPTED** |
 | [0002](0002-native-abi-ipc.md) | Native ABI and IPC | PROPOSED |
 | [0003](0003-driver-model.md) | Native driver architecture and donor ports | PROPOSED |
 | [0004](0004-dma-iommu-policy.md) | DMA and IOMMU security | PROPOSED |
