@@ -6,11 +6,11 @@ Status: PROPOSED. Work is gated by evidence and owner decisions.
 
 - [x] Establish project charter and agent rules.
 - [x] Establish donor/reference policy.
-- [ ] Collect target HP hardware inventory from Kali Linux.
-- [ ] Review the report for private/fingerprinting information.
-- [ ] Identify exact HP model, CPU, RAM, motherboard/chipset, BIOS/UEFI, GPU, storage, network, Wi-Fi, USB controllers, audio, TPM, IOMMU, Secure Boot, and boot mode.
+- [x] Collect target HP hardware inventory from Kali Linux (owner-provided read-only reports, 2026-12-20).
+- [x] Review the report and create a sanitized engineering summary; raw reports remain local and are not committed.
+- [x] Identify the reported HP model, CPU, OS-visible RAM, board/firmware identifiers, GPU, storage, network, Wi-Fi, USB controllers, audio, TPM, IOMMU observations, Secure Boot state, and boot mode; see PLATFORM_TARGET_001.md.
 - [ ] Identify available development tools without installing or changing the host.
-- [ ] Record constraints: available storage, spare disk/USB, firmware access, and recovery path.
+- [ ] Record remaining constraints: spare disk/USB, firmware access, and a tested recovery path. Current Kali storage free-space figures are documented but are not a reserved build allocation.
 
 ## Phase 1 — architecture research and decision records
 
@@ -21,7 +21,8 @@ Status: PROPOSED. Work is gated by evidence and owner decisions.
 - [ ] Study Linux/FreeBSD/NetBSD/OpenBSD driver-porting options for the exact target hardware.
 - [ ] Define native HIOS ABI and IPC principles.
 - [ ] Decide first boot path and minimum hardware target.
-- [ ] Write owner-approved ADRs before major implementation choices.
+- [x] Draft initial proposed ADRs for kernel, native ABI/IPC, driver model, DMA/IOMMU, and graphics/input. (They remain PROPOSED, not owner-approved.)
+- [ ] Obtain owner decisions on ADRs before committing to major implementation choices.
 
 ## Phase 2 — development environment and bring-up
 
