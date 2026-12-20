@@ -14,6 +14,9 @@
 #include <sel4/sel4.h>
 #include <sel4runtime.h>
 
+/* Keep this prototype profile aligned with KernelMaxNumBootinfoUntypedCaps;
+ * the compile-time assertion and CI evidence step verify the generated value.
+ */
 #define HIOS_EXPECTED_MAX_UNTYPED_CAPS 230u
 #if CONFIG_MAX_NUM_BOOTINFO_UNTYPED_CAPS != HIOS_EXPECTED_MAX_UNTYPED_CAPS
 #error "HIOS bootstrap profile and generated seL4 BootInfo capacity differ"
