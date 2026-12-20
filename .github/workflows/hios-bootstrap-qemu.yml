@@ -132,6 +132,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           BUILD="$RUNNER_TEMP/hios-workspace/build-hios"
+          cd "$BUILD"
           test -x "$BUILD/simulate"
           {
             echo "=== simulate executable ==="
