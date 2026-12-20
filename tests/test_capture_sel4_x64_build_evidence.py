@@ -25,7 +25,8 @@ class CaptureEvidenceTests(unittest.TestCase):
         (self.build / "CMakeCache.txt").write_text(
             "KernelVerificationBuild:BOOL=ON\n"
             f"KernelFastpath:BOOL={'ON' if fastpath else 'OFF'}\n"
-            "KernelMaxNumNodes:STRING=1\n",
+            "KernelMaxNumNodes:STRING=1\n"
+            "KernelX86MicroArch:STRING=nehalem\n",
             encoding="utf-8",
         )
         generated = self.build / "generated"
@@ -58,6 +59,7 @@ class CaptureEvidenceTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         report = (self.out / "report.txt").read_text(encoding="utf-8")
         self.assertIn("KernelFastpath:BOOL=ON", report)
+        self.assertIn("KernelX86MicroArch:STRING=nehalem", report)
         self.assertIn("fastpath_call call site: present", report)
         self.assertIn("fastpath_reply_recv call site: present", report)
         self.assertTrue((self.out / "files/kernel.elf").is_file())
@@ -68,6 +70,7 @@ class CaptureEvidenceTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         report = (self.out / "report.txt").read_text(encoding="utf-8")
         self.assertIn("KernelFastpath:BOOL=OFF", report)
+        self.assertIn("KernelX86MicroArch:STRING=nehalem", report)
         self.assertIn("fastpath_call call site: absent", report)
         self.assertIn("fastpath_reply_recv call site: absent", report)
 
