@@ -27,6 +27,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           python3 -m py_compile hios/tools/run-sel4test-qemu.py
+          python3 -m unittest discover -s hios/tests -p 'test_run_sel4test_qemu.py' -v
 
       - name: Install build and simulation dependencies on ephemeral runner
         run: |
