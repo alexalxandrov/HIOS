@@ -49,3 +49,16 @@ Do not add unredacted output from `dmidecode`, `lshw`, `ip addr`, `ifconfig`, or
 ## Why the inventory matters
 
 The exact device IDs determine whether a boot path, storage driver, GPU path, Wi-Fi driver, USB host controller, audio driver, TPM, IOMMU, and Secure Boot design are feasible. Do not select a target driver based only on the HP brand or a guessed model.
+
+
+## Commit only after review
+
+The generated report is ignored by Git by default to prevent accidental disclosure. After inspecting it and deciding that the hardware fingerprint is acceptable for a public repository, add it explicitly:
+
+```bash
+git add -f inventory/hardware-report.md
+git commit -m "Add reviewed target hardware inventory"
+git push
+```
+
+If you do not want to publish the report, keep it local and share only selected fields or a redacted copy.
