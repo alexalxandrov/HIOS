@@ -32,7 +32,7 @@ The decision is not based on the available tools in the owner's Kali installatio
 
 ## Evidence and assurance limits
 
-The official seL4 documentation describes PC99 x86-64 support and an X64 verified configuration. The documented X64 properties are **C-level functional correctness without the fast path**. That is valuable but narrower than a complete security proof of a laptop operating system.
+The official seL4 documentation describes PC99 x86-64 support and an X64 verified configuration. The documented X64 property is **C-level functional correctness** only. The release-specific caveats describe the x64 proof as excluding the fast path, VT-x and VT-d. X64 does not currently carry the high-level integrity, confidentiality or intransitive non-interference proofs listed for certain ARM/RISC-V configurations. This is a useful implementation-correctness result, not a complete security proof of HIOS or a laptop operating system.
 
 The official verified-configurations documentation explicitly states that none of the current verified configurations account for:
 - device address translation through an IOMMU/System MMU;
@@ -83,7 +83,7 @@ The seL4 17.0.0 release (2026-10-30) also fixes an x86 kernel-entry bug involvin
 4. Validate boot and platform discovery in QEMU TCG: memory map, ACPI, MADT/APIC, timer, CPU topology, PCI and DMAR.
 5. Validate HIOS-owned initial task plus two isolated user services, capability delegation/revocation, typed IPC and restart semantics.
 6. Evaluate the x86 SMP configuration separately from the uniprocessor proof baseline; test startup, scheduling, TLB shootdowns, interrupts and fault handling across all target cores.
-7. Evaluate VT-d/IOMMU as a distinct unverified security-critical subsystem; demonstrate default-deny domains, invalidation completion, fault handling, interrupt remapping and safe device lifecycle in emulation before any physical DMA.
+7. Evaluate VT-d/IOMMU as a distinct unverified security-critical subsystem. Explicitly account for the release's lack of IOMMU interrupt remapping and limited tested-chipset list. Do not grant bus mastering to untrusted drivers unless a safe interrupt/DMA isolation mechanism is independently demonstrated; default-deny domains, invalidation completion, fault handling and safe device lifecycle must be tested in emulation first.
 8. Qualify the UEFI loader path and its trust/recovery design. Physical boot remains a separate owner-approved gate after a tested recovery path exists.
 9. Reopen this ADR only if concrete evidence shows that seL4 cannot meet a mandatory HIOS requirement within acceptable residual risk. Any replacement requires a new owner-approved decision and explicit migration analysis.
 
@@ -105,4 +105,7 @@ The decision may be superseded only by a later owner-approved ADR backed by repr
 - Release-specific seL4 17.0.0 caveats, including SMP and DMA trust assumptions: https://github.com/seL4/seL4/blob/17.0.0/CAVEATS.md
 - Exact release-17.0.0 X64 verified build configuration: https://github.com/seL4/seL4/blob/17.0.0/configs/X64_verified.cmake
 - seL4 17.0.0 release notes (2026-10-30): https://docs.sel4.systems/releases/sel4/17.0.0.html
+- seL4 17.0.0 release-specific implementation caveats (SMP, DMA, VT-d chipset coverage and missing MSI remapping): https://github.com/seL4/seL4/blob/17.0.0/CAVEATS.md
+- seL4 17.0.0 exact X64 verified configuration: https://github.com/seL4/seL4/blob/17.0.0/configs/X64_verified.cmake
 - seL4 17.0.0 matching proof release: https://github.com/seL4/l4v/releases
+- Exact versioned test and proof source identities: [SEL4-17.0.0-SOURCE-LOCK.md](../research/SEL4-17.0.0-SOURCE-LOCK.md)
