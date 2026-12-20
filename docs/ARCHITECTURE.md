@@ -24,14 +24,14 @@ Microkit, CAmkES and MCS are not automatically part of the selected base. They m
 
 ### Initial qualification baseline
 
-- Upstream release baseline: seL4 17.0.0; immutable source and matching proof revisions still need to be pinned.
+- Upstream release baseline: seL4 17.0.0; exact retrieved source IDs are recorded in [SEL4-QUALIFICATION-PLAN.md](research/SEL4-QUALIFICATION-PLAN.md): kernel `62e345c…`, manifest `655b1f2…`, matching l4v `12c300e…`. Tag/signature and resolved-manifest checks are still required before syncing or building.
 - Initial architecture target: x86_64 PC99/generic path for Target 001; Whiskey Lake must not be silently equated with Skylake.
 - The X64 proof covers C-level functional correctness without the fast path. It does not cover IOMMU address translation, kernel startup, debug/profiling/printing interfaces, the HIOS boot chain, drivers, services or the laptop as a whole.
 - x86 SMP is supported but must be tested separately; its multicore verification status is not covered by the X64 proof.
 - `KernelIOMMU` exists for VT-d, but its x86 configuration remains unverified. No device bus mastering is permitted until HIOS's restrictive DMA policy is demonstrated.
 - The seL4 PC99 x86 image uses a Multiboot-compatible boot path. A UEFI loader chain and recovery design remain to be qualified.
 
-See [SEL4-QUALIFICATION-PLAN.md](research/SEL4-QUALIFICATION-PLAN.md) for the active technical work plan. The earlier equal-candidate comparison is historical and superseded.
+See [SEL4-QUALIFICATION-PLAN.md](research/SEL4-QUALIFICATION-PLAN.md) for the active technical work plan. HIOS development must remain non-Docker; prepare a native, reproducible toolchain in a separate approved environment. The earlier equal-candidate comparison is historical and superseded.
 
 ## Proposed layers
 
