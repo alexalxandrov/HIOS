@@ -216,7 +216,7 @@ No test result from this plan alone automatically accepts an ADR. The project ow
 
 ---
 
-**Current recommendation:** first run the read-only development inventory. Then build L4Re/Fiasco and seL4/sel4test in separate workspaces, compare the same early boot/service gates, and leave physical boot untouched until the recovery gate is satisfied.
+**Historical recommendation (superseded):** the owner has since accepted standalone seL4 in ADR-0001. Do not follow this equal-candidate build sequence. Use [SEL4-QUALIFICATION-PLAN.md](SEL4-QUALIFICATION-PLAN.md) for current work. L4Re/Fiasco is a conditional fallback/reference only.
 
 
 ### Source-lock utility
