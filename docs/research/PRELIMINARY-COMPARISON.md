@@ -212,3 +212,19 @@ Microkit 2.4.0 always uses the MCS seL4 configuration and targets static archite
 4. NOVA/NRE — capability architecture comparator with larger maturity gaps.
 
 Keep the kernel ADR PROPOSED. Compare the same UEFI boot, ACPI/APIC/SMP, PCI, restrictive DMA/IOMMU, framebuffer, NVMe and HID-service milestones before any selection.
+
+
+## 13. Owner decision — standalone seL4 selected (2026-12-20)
+
+The owner has accepted **standalone upstream seL4 as the HIOS kernel foundation** in [ADR-0001](../adr/0001-kernel-foundation.md). The L4Re-first ordering in earlier sections is historical and no longer represents the project's active direction.
+
+The active next step is to qualify seL4 17.0.0 and its matching proof sources against Target 001. L4Re/Fiasco remains a conditional fallback/reference only if a mandatory requirement is shown to be unachievable with seL4 at acceptable residual risk. This is not an instruction to build both kernels in parallel.
+
+The most consequential remaining evidence gaps are:
+- the X64 verified config is single-core; x86 SMP is supported but explicitly unverified;
+- seL4's x86 SMP caveats say the SMP configuration is not expected to satisfy strong intransitive non-interference for information flow;
+- the X64 proof does not cover IOMMU translation, kernel startup or the full boot chain;
+- unverified DMA-capable devices require trusted driver authority and strict capability allocation;
+- the release-17.0.0 X64 configuration sets `KernelFastpath=ON`, while the release caveats and overview describe X64 proof as having no fast-path proof; this must be resolved from the matching source and proof artifacts before relying on it.
+
+See [SEL4-QUALIFICATION-PLAN.md](SEL4-QUALIFICATION-PLAN.md). The selected kernel family is decided; exact configuration and hardware qualification are not.
