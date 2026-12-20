@@ -13,6 +13,7 @@ Only the project owner may mark a major ADR ACCEPTED. Agents must not treat a pr
 | [0003](0003-driver-model.md) | Native driver architecture and donor ports | PROPOSED |
 | [0004](0004-dma-iommu-policy.md) | DMA and IOMMU security | PROPOSED |
 | [0005](0005-graphics-and-input.md) | Graphics and input bring-up | PROPOSED |
+| [0006](0006-application-runtime-and-packages.md) | Application runtime, package management and compatibility | PROPOSED |
 
 ## Status meanings
 
