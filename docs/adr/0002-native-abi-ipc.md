@@ -59,3 +59,19 @@ The HIOS ABI specification should be original project documentation. Donor code 
 ## Reversal / migration
 
 Before public application ABI stability, interfaces may evolve through versioned specifications. After ABI stabilization, incompatible changes require a migration plan and compatibility policy.
+
+
+## Additional research findings — component OS and service models
+
+The initial service-architecture comparison is recorded in [REPORT-B-COMPONENT-OS.md](../research/reports/REPORT-B-COMPONENT-OS.md). It is a proposal input, not a final ABI choice.
+
+Important constraints for any future HIOS ABI:
+- A service name, path or device ID is a discovery/routing key, not access authority. A successful lookup must return a policy-approved, unforgeable capability with bounded rights.
+- Support both bounded request/reply and asynchronous event/completion patterns. A timeout is not proof that a hardware operation was cancelled.
+- Shared memory is an explicit capability with direction, bounds, lifetime, cache/ownership rules and revocation; do not pass raw addresses in IPC messages.
+- Service restart creates a new generation; stale handles must fail closed. Device-driver restart additionally requires interrupt and DMA quiescence; it cannot be treated as an ordinary process restart.
+- Keep file/path facades and any future POSIX compatibility layer above the capability layer. The desktop must not possess device-manager, IOMMU or package-signing authority.
+
+Reference lessons: L4Re's local capability model and synchronous IPC, HelenOS's asynchronous DDF/device tree and class interfaces, QNX's resource-manager open/session pattern, and Redox's per-process namespaces. Do not import their ABI wholesale. See the report for caveats and sources.
+
+No final interface, syscall numbering or kernel object inventory is selected. ADR-0002 remains PROPOSED.
