@@ -24,7 +24,7 @@ HIOS is an independent, security-first, native bare-metal operating system. The 
 ## Required workflow
 
 Before editing:
-- read the relevant project documents;
+- read the relevant project documents, including docs/PLATFORM_TARGET_001.md before hardware-specific work and docs/adr/README.md before architecture changes;
 - inspect the current repository state and git history;
 - identify the exact task, affected components, interfaces, and threat impact;
 - state assumptions and unresolved questions in the task notes.
