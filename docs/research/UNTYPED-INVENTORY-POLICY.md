@@ -46,7 +46,7 @@ The model is pure and non-mutating. It has no access to seL4, CSpace, untyped fr
 
 ## Validation
 
-The host tests cover slot-to-descriptor mapping, device exclusion, deterministic candidate ranking, invalid request sizes and inconsistent descriptor counts. Additional adversarial tests should cover duplicate slots, overlapping physical ranges, invalid alignment, address overflow and malformed manually constructed inventory records.
+Host CI [run #31](https://github.com/alexalxandrov/HIOS/actions/runs/50678650004) passed all 53 tests. The inventory tests cover slot-to-descriptor mapping, device exclusion, deterministic candidate ranking, invalid request sizes, inconsistent descriptor counts, duplicate slots, overlapping physical ranges and misaligned manually constructed descriptors. These remain synthetic tests; the QEMU root task does not yet enumerate or validate live capability object types and rights.
 
 A successful host test proves only the Python model's tested behaviour. It does not prove the kernel's live capability objects, rights, untyped free-index state or physical memory safety.
 
