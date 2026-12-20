@@ -210,6 +210,7 @@ jobs:
           fi
           for marker in \
             'HIOS_RETYPE_NEGATIVE case=undersized_untyped' \
+            'HIOS_RETYPE_NEGATIVE case=insufficient_memory' \
             'HIOS_RETYPE_NEGATIVE case=occupied_destination' \
             'HIOS_RETYPE_CREATE type=endpoint' \
             'HIOS_CAP_TAG label=created_endpoint slot='; do
