@@ -49,9 +49,10 @@ Every human or AI contributor must read, in order:
 8. [docs/PLATFORM_TARGET_001.md](docs/PLATFORM_TARGET_001.md) — sanitized HP target hardware profile.
 9. [docs/adr/README.md](docs/adr/README.md) — proposed architecture decision records.
 10. [docs/adr/0006-application-runtime-and-packages.md](docs/adr/0006-application-runtime-and-packages.md) — proposed application runtime and package architecture.
-11. [docs/research/SEL4-17.0.0-UNTYPED-RETYPE-AUDIT.md](docs/research/SEL4-17.0.0-UNTYPED-RETYPE-AUDIT.md) — pinned untyped retype semantics and next authority gate.
-12. [docs/research/CHILD-TCB-CSPACE-ISOLATION-PLAN.md](docs/research/CHILD-TCB-CSPACE-ISOLATION-PLAN.md) — design-only next experiment; not approved for implementation.
-13. [inventory/README.md](inventory/README.md) — hardware inventory instructions.
+11. [docs/research/SEL4-17.0.0-UNTYPED-RETYPE-AUDIT.md](docs/research/SEL4-17.0.0-UNTYPED-RETYPE-AUDIT.md) — pinned untyped retype semantics and authority constraints.
+12. [docs/research/ONE-OBJECT-RETYPE-EXPERIMENT.md](docs/research/ONE-OBJECT-RETYPE-EXPERIMENT.md) — validated prototype 1, evidence and limitations.
+13. [docs/research/CHILD-TCB-CSPACE-ISOLATION-PLAN.md](docs/research/CHILD-TCB-CSPACE-ISOLATION-PLAN.md) — design-only next experiment; not approved for implementation.
+14. [inventory/README.md](inventory/README.md) — hardware inventory instructions.
 
 Do not begin implementation based on assumptions that are not recorded in these documents. Update the relevant documentation when a decision is made.
 
