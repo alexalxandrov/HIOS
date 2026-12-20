@@ -258,3 +258,25 @@ The strongest outstanding concerns are:
 - the release-17.0.0 X64 config sets `KernelFastpath=ON`, while the release caveats describe X64 proof as having no fast path; the exact proof/configuration relationship needs source-level reconciliation.
 
 See [SEL4-QUALIFICATION-PLAN.md](../SEL4-QUALIFICATION-PLAN.md). This report remains useful as historical research, not as the active kernel recommendation.
+
+
+---
+
+## 12. Owner decision and release-specific qualification update (2026-12-20)
+
+This report is historical pre-decision research. Its L4Re-first ordering and equal-candidate comparison are superseded. The owner accepted **standalone upstream seL4** as the HIOS kernel in [ADR-0001](../../adr/0001-kernel-foundation.md). L4Re/Fiasco is now a conditional fallback/reference only, not an equal primary candidate.
+
+The exact seL4 17.0.0 source/proof manifest pins are recorded in [SEL4-17.0.0-SOURCE-LOCK.md](../SEL4-17.0.0-SOURCE-LOCK.md). That source lock identifies code; it does not authenticate release signatures, prove the local build or validate Target 001.
+
+The pinned release sources add important limits that must be treated as active qualification gates:
+
+1. **X64 proof scope:** C-level functional correctness only. It does not establish the high-level integrity, confidentiality or intransitive non-interference properties available on some other seL4 architectures/configurations.
+2. **Fastpath discrepancy:** `configs/X64_verified.cmake` sets `KernelFastpath=ON`, while release 17.0.0 CAVEATS and the proof documentation say the X64 fast path is not verified. The actual generated configuration, preprocessed kernel, compile definitions, binary reachability and exact `l4v` sessions must be reconciled before any proof-alignment claim.
+3. **SMP:** supported but not formally verified; the proof-oriented X64 config is single-core. CAVEATS also warns that SMP is not expected to satisfy strong intransitive non-interference for information flow.
+4. **VT-d/IOMMU:** x86 `KernelIOMMU` remains unverified and IOMMU address translation is outside the verified X64 proof. Release 17.0.0 lists only Intel Q35 Express and Intel 5500 as tested VT-d chipsets. Other chipsets may disable IOMMU, hang during bootstrap or behave incorrectly.
+5. **Interrupt remapping:** release 17.0.0 does not provide VT-d IOMMU interrupt remapping for MSI/MSI-X. Target 001's Linux logs showing interrupt remapping do not demonstrate that seL4 configures or preserves it. Do not enable bus mastering or assign DMA devices to untrusted drivers until a separate protected DMA and interrupt-isolation solution is demonstrated. A trusted-driver exception is a separate owner-approved TCB/residual-risk decision.
+6. **Target 001:** the sanitized profile reports Intel Cannon Point-LP PCH/HP 8637 platform identifiers. This is not one of the two chipsets listed in seL4 17.0.0's VT-d test matrix. The target is therefore not qualified for that release's VT-d path.
+
+The primary source is the pinned [seL4 17.0.0 CAVEATS.md](https://github.com/seL4/seL4/blob/17.0.0/CAVEATS.md), together with [X64_verified.cmake](https://github.com/seL4/seL4/blob/17.0.0/configs/X64_verified.cmake), the matching [l4v proof revision](https://github.com/seL4/l4v/tree/12c300e75bb0ca0c82f76496fafacd7e614c0aba), and [seL4 release notes](https://docs.sel4.systems/releases/sel4/17.0.0.html).
+
+This update does **not** revoke the accepted kernel-family decision. It narrows what HIOS may claim and requires separate evidence for SMP, the fast path, DMA and interrupts. Any reconsideration of the kernel choice must be grounded in a concrete mandatory HIOS requirement that cannot be met within acceptable residual risk and must go through a new owner-approved ADR.
