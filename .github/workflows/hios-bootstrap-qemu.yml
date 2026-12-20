@@ -71,6 +71,13 @@ jobs:
             echo "- HIOS root-task source: $GITHUB_SHA"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Stage HIOS root-task project in pinned tutorial workspace
+        run: |
+          set -Eeuo pipefail
+          cp -a "$GITHUB_WORKSPACE/bootstrap" "$RUNNER_TEMP/hios-workspace/HIOS"
+          test -f "$RUNNER_TEMP/hios-workspace/HIOS/CMakeLists.txt"
+          test -f "$RUNNER_TEMP/hios-workspace/HIOS/src/main.c"
+
       - name: Configure HIOS root task
         run: |
           set -Eeuo pipefail
@@ -85,7 +92,7 @@ jobs:
             -DKernelMaxNumNodes=1 \
             -DKernelMaxNumBootinfoUntypedCaps=230 \
             -C ../projects/sel4-tutorials/settings.cmake \
-            "$GITHUB_WORKSPACE/bootstrap"
+            ../HIOS
           grep -Eq '^KernelMaxNumBootinfoUntypedCaps:(STRING|INTERNAL)=230$' CMakeCache.txt
           cmake --build . --parallel 2
 
