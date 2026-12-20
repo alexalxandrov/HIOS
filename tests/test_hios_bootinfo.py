@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+"""Host-side negative and boundary tests for the HIOS seL4 BootInfo decoder."""
+from __future__ import annotations
+
+import struct
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from tools.hios_bootinfo import (
+    BOOTINFO_ID_X86_TSC_FREQ,
+    BOOTINFO_UNTYPED_LIST_OFFSET,
+    DEFAULT_MAX_UNTYPED_CAPS,
+    BootInfoError,
+    BootInfoProfile,
+    parse_bootinfo,
+)
+
+PAGE_BYTES = 4096
+
+
+def make_fixture(*, extra_chunks: bytes = b"", extra_len: int | None = None,
+                 untyped_descs: list[tuple[int, int, int]] | None = None,
+                 cnode_bits: int = 12) -> tuple[bytearray, bytes]:
+    descriptors = untyped_descs if untyped_descs is not None else [(0x01000000, 20, 0)]
+    frame = bytearray(PAGE_BYTES)
+    if extra_len is None:
+        extra_len = len(extra_chunks)
+    struct.pack_into("<QQQQQ", frame, 0, extra_len, 0, 1, (1 << 64) - 1, 0x200000)
+    regions = {
+        "empty": (60, 1 << cnode_bits),
+        "shared_frames": (0, 0),
+        "user_image_frames": (20, 24),
+        "user_image_paging": (24, 28),
+        "io_space_caps": (0, 0),
+        "extra_bi_pages": (16, 17),
+    }
+    offsets = {
+        "empty": 40, "shared_frames": 56, "user_image_frames": 72,
+        "user_image_paging": 88, "io_space_caps": 104, "extra_bi_pages": 120,
+    }
+    for name, (start, end) in regions.items():
+        struct.pack_into("<QQ", frame, offsets[name], start, end)
+    struct.pack_into("<Q", frame, 136, cnode_bits)
+    struct.pack_into("<Q", frame, 144, 0)
+    struct.pack_into("<QQ", frame, 152, 28, 28 + len(descriptors))
+    offset = BOOTINFO_UNTYPED_LIST_OFFSET
+    for paddr, size_bits, is_device in descriptors:
+        struct.pack_into("<QBB6s", frame, offset, paddr, size_bits, is_device, b"\x00" * 6)
+        offset += 16
+    return frame, extra_chunks
+
+
+class BootInfoParserTests(unittest.TestCase):
+    def test_valid_frame_and_tsc_chunk(self) -> None:
+        chunk = struct.pack("<QQI", BOOTINFO_ID_X86_TSC_FREQ, 20, 2400)
+        frame, extra = make_fixture(extra_chunks=chunk)
+        info = parse_bootinfo(frame, extra)
+        self.assertEqual(info.node_id, 0)
+        self.assertEqual(info.num_nodes, 1)
+        self.assertEqual(info.init_thread_cnode_size_bits, 12)
+        self.assertEqual(info.region("untyped").count, 1)
+        self.assertFalse(info.untyped_descriptors[0].is_device)
+        self.assertEqual(info.extra_chunks[0].payload, struct.pack("<I", 2400))
+
+    def test_padding_after_extra_len_is_ignored(self) -> None:
+        chunk = struct.pack("<QQI", BOOTINFO_ID_X86_TSC_FREQ, 20, 1000)
+        frame, _ = make_fixture(extra_chunks=chunk)
+        info = parse_bootinfo(frame, chunk + b"\xAA" * (PAGE_BYTES - len(chunk)))
+        self.assertEqual(len(info.extra_chunks), 1)
+
+    def test_wrong_frame_size_is_rejected(self) -> None:
+        frame, extra = make_fixture()
+        with self.assertRaisesRegex(BootInfoError, "exactly 4096"):
+            parse_bootinfo(frame[:-1], extra)
+
+    def test_node_id_and_count_are_checked(self) -> None:
+        frame, extra = make_fixture()
+        struct.pack_into("<Q", frame, 8, 1)
+        with self.assertRaisesRegex(BootInfoError, "nodeID/numNodes"):
+            parse_bootinfo(frame, extra)
+
+    def test_ipc_buffer_alignment_is_checked(self) -> None:
+        frame, extra = make_fixture()
+        struct.pack_into("<Q", frame, 32, 0x200001)
+        with self.assertRaisesRegex(BootInfoError, "IPC buffer"):
+            parse_bootinfo(frame, extra)
+
+    def test_cnode_radix_limits_are_checked(self) -> None:
+        frame, extra = make_fixture(cnode_bits=6)
+        with self.assertRaisesRegex(BootInfoError, "CNode size bits"):
+            parse_bootinfo(frame, extra)
+
+    def test_expected_cnode_radix_can_be_pinned(self) -> None:
+        frame, extra = make_fixture(cnode_bits=12)
+        with self.assertRaisesRegex(BootInfoError, "expected build value"):
+            parse_bootinfo(frame, extra, expected_cnode_size_bits=11)
+
+    def test_slot_region_out_of_bounds_is_rejected(self) -> None:
+        frame, extra = make_fixture()
+        struct.pack_into("<QQ", frame, 120, 16, 5000)
+        with self.assertRaisesRegex(BootInfoError, "extra_bi_pages.*exceeds"):
+            parse_bootinfo(frame, extra)
+
+    def test_overlapping_slot_regions_are_rejected(self) -> None:
+        frame, extra = make_fixture()
+        struct.pack_into("<QQ", frame, 88, 23, 29)
+        with self.assertRaisesRegex(BootInfoError, "slot regions overlap"):
+            parse_bootinfo(frame, extra)
+
+    def test_variable_region_cannot_overlap_fixed_initial_slots(self) -> None:
+        frame, extra = make_fixture()
+        struct.pack_into("<QQ", frame, 120, 10, 11)
+        with self.assertRaisesRegex(BootInfoError, "fixed initial"):
+            parse_bootinfo(frame, extra)
+
+    def test_empty_region_must_reach_cnode_end(self) -> None:
+        frame, extra = make_fixture()
+        struct.pack_into("<QQ", frame, 40, 60, 4000)
+        with self.assertRaisesRegex(BootInfoError, "empty slot region"):
+            parse_bootinfo(frame, extra)
+
+    def test_untyped_count_cannot_exceed_capacity(self) -> None:
+        frame, extra = make_fixture()
+        struct.pack_into("<QQ", frame, 152, 28, 28 + DEFAULT_MAX_UNTYPED_CAPS + 1)
+        with self.assertRaisesRegex(BootInfoError, "descriptor capacity"):
+            parse_bootinfo(frame, extra)
+
+    def test_untyped_alignment_is_checked(self) -> None:
+        frame, extra = make_fixture(untyped_descs=[(0x01000001, 20, 0)])
+        with self.assertRaisesRegex(BootInfoError, "not size-aligned"):
+            parse_bootinfo(frame, extra)
+
+    def test_untyped_size_bits_are_checked(self) -> None:
+        frame, extra = make_fixture(untyped_descs=[(0x1000, 3, 0)])
+        with self.assertRaisesRegex(BootInfoError, "sizeBits"):
+            parse_bootinfo(frame, extra)
+
+    def test_untyped_is_device_must_be_boolean(self) -> None:
+        frame, extra = make_fixture(untyped_descs=[(0x01000000, 20, 2)])
+        with self.assertRaisesRegex(BootInfoError, "isDevice"):
+            parse_bootinfo(frame, extra)
+
+    def test_device_untyped_is_reported(self) -> None:
+        frame, extra = make_fixture(untyped_descs=[(0x01000000, 20, 1)])
+        info = parse_bootinfo(frame, extra)
+        self.assertTrue(info.untyped_descriptors[0].is_device)
+
+    def test_untyped_padding_must_be_zero(self) -> None:
+        frame, extra = make_fixture()
+        frame[BOOTINFO_UNTYPED_LIST_OFFSET + 10] = 1
+        with self.assertRaisesRegex(BootInfoError, "padding"):
+            parse_bootinfo(frame, extra)
+
+    def test_untyped_physical_ranges_cannot_overlap(self) -> None:
+        frame, extra = make_fixture(untyped_descs=[
+            (0x01000000, 20, 0), (0x01000000, 20, 1),
+        ])
+        with self.assertRaisesRegex(BootInfoError, "overlap physically"):
+            parse_bootinfo(frame, extra)
+
+    def test_extra_len_must_fit_mapped_pages(self) -> None:
+        frame, extra = make_fixture(extra_len=5000)
+        with self.assertRaisesRegex(BootInfoError, "mapped extra BootInfo capacity"):
+            parse_bootinfo(frame, extra)
+
+    def test_extra_len_must_fit_supplied_bytes(self) -> None:
+        frame, extra = make_fixture(extra_len=16)
+        with self.assertRaisesRegex(BootInfoError, "supplied extra BootInfo bytes"):
+            parse_bootinfo(frame, extra)
+
+    def test_extra_chunk_header_must_be_complete(self) -> None:
+        frame, extra = make_fixture(extra_chunks=b"12345678")
+        with self.assertRaisesRegex(BootInfoError, "truncated chunk header"):
+            parse_bootinfo(frame, extra)
+
+    def test_extra_chunk_length_must_include_header(self) -> None:
+        chunk = struct.pack("<QQ", BOOTINFO_ID_X86_TSC_FREQ, 8)
+        frame, extra = make_fixture(extra_chunks=chunk)
+        with self.assertRaisesRegex(BootInfoError, "smaller than its header"):
+            parse_bootinfo(frame, extra)
+
+    def test_extra_chunk_cannot_run_past_extra_len(self) -> None:
+        chunk = struct.pack("<QQ", BOOTINFO_ID_X86_TSC_FREQ, 24) + b"1234"
+        frame, extra = make_fixture(extra_chunks=chunk, extra_len=20)
+        with self.assertRaisesRegex(BootInfoError, "exceeds extraLen"):
+            parse_bootinfo(frame, extra)
+
+    def test_unknown_extra_chunk_is_preserved(self) -> None:
+        chunk = struct.pack("<QQ", 0xFFFF, 16)
+        frame, extra = make_fixture(extra_chunks=chunk)
+        info = parse_bootinfo(frame, extra)
+        self.assertEqual(info.extra_chunks[0].chunk_id, 0xFFFF)
+
+    def test_profile_rejects_mcs_and_oversized_struct(self) -> None:
+        with self.assertRaisesRegex(ValueError, "MCS"):
+            BootInfoProfile(mcs=True)
+        frame, extra = make_fixture()
+        with self.assertRaisesRegex(BootInfoError, "does not fit"):
+            parse_bootinfo(frame, extra, profile=BootInfoProfile(max_untyped_caps=250))
+
+    def test_duplicate_known_chunk_is_rejected(self) -> None:
+        one = struct.pack("<QQI", BOOTINFO_ID_X86_TSC_FREQ, 20, 2400)
+        frame, extra = make_fixture(extra_chunks=one + one)
+        struct.pack_into("<QQ", frame, 120, 16, 18)
+        with self.assertRaisesRegex(BootInfoError, "duplicate singleton"):
+            parse_bootinfo(frame, extra + b"\x00" * (PAGE_BYTES - len(extra)))
+
+
+if __name__ == "__main__":
+    unittest.main()
