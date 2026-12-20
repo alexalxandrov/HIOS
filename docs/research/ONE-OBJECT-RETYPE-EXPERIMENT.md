@@ -33,7 +33,7 @@ The cap-tag checks use debug-only `seL4_DebugCapIdentify`. In the pinned X64 tag
 
 ## QEMU result — run #40
 
-<badge color="success">PASS</badge> [GitHub Actions run #40](https://github.com/alexalxandrov/HIOS/actions/runs/50680747218)
+**PASS** — [GitHub Actions run #40](https://github.com/alexalxandrov/HIOS/actions/runs/50680747218)
 
 - Native x86_64 build, root-task/kernel ELF checks and generated-config evidence all passed.
 - CMake cache: `KernelMaxNumBootinfoUntypedCaps=230`, `KernelDebugBuild=ON`, `KernelFastpath=OFF`, `KernelIOMMU=OFF`, `KernelMaxNumNodes=1`.
