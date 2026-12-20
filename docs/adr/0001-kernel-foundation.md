@@ -1,85 +1,104 @@
 # ADR-0001: Kernel foundation
 
-- Status: PROPOSED
-- Date: 2026-12-20
+- Status: ACCEPTED
+- Decision date: 2026-12-20
 - Decision owner: HIOS project owner
-- Scope: initial native x86_64 bare-metal target
-
-## Context
-
-HIOS is a native, component-oriented operating system. Its target architecture does not use virtual machines as the normal mechanism for composing operating-system subsystems.
-
-The first hardware target is documented in PLATFORM_TARGET_001.md: HP EliteBook x360 1030 G4, Intel Core i7-8665U, x86_64, UEFI, 4 cores / 8 threads, 15 GiB OS-visible memory.
-
-The project needs a small authority-enforcing kernel, native user-space services, isolated drivers, and a practical path to a general-purpose desktop.
-
-## Options to evaluate
-
-1. seL4 PC99 x86_64.
-2. NOVA or another capability-oriented microkernel.
-3. L4Re/Fiasco.OC family.
-4. HelenOS or another complete microkernel OS as an architectural reference and possible code donor, subject to review.
-5. A new HIOS kernel.
-6. A hybrid design in which a donor kernel is modified extensively; this option must be compared carefully against a clean native architecture.
-
-## seL4 evidence and caveats
-
-Official seL4 documentation lists PC99-style 64-bit x86 support. It lists the x64 proof configuration separately from the general platform support.
-
-The official verified-configurations page states that the x64 proof configuration excludes VT-x and VT-d. It also states that current verified configurations do not include device address translation through an IOMMU. Therefore:
-- seL4 x86_64 support is a credible candidate for this machine;
-- the presence of VT-x/VT-d in the HP does not mean those features are covered by the x64 proof;
-- enabling the seL4 x86 KernelIOMMU option must be treated as an unverified configuration unless the project establishes otherwise;
-- the proof for the kernel must not be represented as a proof of the bootloader, drivers, HIOS services, or hardware.
-
-The current documented x86 microarchitecture selections include generic and several named generations up to Skylake. Whiskey Lake is not a named target in that list. The generic configuration should be evaluated first; do not silently claim Whiskey Lake equals Skylake.
-
-References:
-- https://docs.sel4.systems/Hardware/
-- https://docs.sel4.systems/projects/sel4/verified-configurations.html
-- https://docs.sel4.systems/projects/sel4/configurations.html
-- https://docs.sel4.systems/projects/sel4/frequently-asked-questions.html
+- Scope: HIOS native x86_64 bare-metal kernel foundation; initial hardware target is Target 001
 
 ## Decision
 
-No kernel is selected by this ADR. seL4 remains a leading candidate for prototype evaluation, not an approved final foundation.
+**HIOS adopts the standalone upstream seL4 microkernel as its kernel foundation.**
 
-## Required evaluation
+This is the project's accepted primary kernel choice, not merely a prototype preference.
 
-- Build the documented x86_64 generic configuration with a pinned toolchain.
-- Inspect the exact generated kernel configuration and proof applicability.
-- Run upstream tests in an emulator for early iteration; emulator use is development-only.
-- Boot on the physical HP only after a recovery path exists.
-- Test memory map, APIC, timer, SMP, PCI enumeration, fault handling, and performance.
-- Separately evaluate IOMMU support and record the proof status of the exact configuration.
-- Compare the development effort and service ecosystem with at least one alternative microkernel.
+The decision is deliberately scoped:
 
-## Security consequences
+1. HIOS will use the standalone seL4 kernel as the privileged kernel layer.
+2. HIOS will own its initial task/system manager, native ABI, IPC contracts, capability-allocation policy, device/resource services, driver model, storage/network/graphics services, desktop, package system and security policy.
+3. HIOS will not adopt L4Re/Fiasco as its kernel or system framework. L4Re/Fiasco remains a comparative reference and a possible fallback only if concrete qualification evidence exposes a blocking seL4 limitation.
+4. Microkit, CAmkES and MCS are not implicitly selected by this decision. They may be evaluated as separate system-construction/runtime options, but they do not replace the standalone seL4 decision or inherit its proof claims.
+5. The initial research/build baseline is the upstream seL4 17.0.0 release. The exact source manifest, compiler/toolchain, kernel configuration, boot chain and proof artifacts must still be pinned before a reproducible build. This is a baseline for qualification, not a production release approval.
+6. No driver code, bootloader, user-space framework or other donor code is approved for import by this ADR.
 
-A smaller kernel can reduce the privileged code base, but does not eliminate vulnerabilities in drivers, startup code, services, or hardware. Any capability model must be paired with a clear authority-allocation policy.
+The owner has approved the kernel-family choice before implementation. Remaining configuration and hardware questions are qualification work; they do not make L4Re an equal primary candidate.
 
-## Licensing consequences
+## Context and rationale
 
-Review the exact upstream repository, version, license files, generated code, and dependencies before importing seL4 or any alternative kernel into HIOS. This ADR does not grant blanket code-import approval.
+HIOS is intended to be an independent, security-first, native desktop operating system. Virtual machines are not the normal composition mechanism. The kernel should enforce a small authority boundary while HIOS builds its own services and user experience.
 
-## Reversal / migration
+The choice favours seL4 because its capability-oriented kernel model and narrowly scoped formal-verification work best match HIOS's priority: an explicit, reviewable authority model and the ability to keep the privileged kernel small. The project accepts the cost of developing more of the operating-system environment itself rather than making a larger framework the architectural base.
 
-Because no kernel is selected, no migration is required. When a kernel is accepted, record the kernel ABI, boot protocol, IPC assumptions, and migration cost in a new or amended ADR.
+The decision is not based on the available tools in the owner's Kali installation. Build-tool availability affects sequencing and development setup only.
 
+## Evidence and assurance limits
 
-## Additional L4Re evidence — 2026-12-20
+The official seL4 documentation describes PC99 x86-64 support and an X64 verified configuration. The documented X64 properties are **C-level functional correctness without the fast path**. That is valuable but narrower than a complete security proof of a laptop operating system.
 
-L4Re/Fiasco is now a serious practical alternative to seL4 alone because its public framework includes x86-64 support, a generic ACPI-oriented PC path, a UEFI image workflow, the Io resource manager, DMA-space/IOMMU mechanisms, and user-level services including NVMe. These are framework capabilities, not proof that the HP laptop or all its peripherals will work.
+The official verified-configurations documentation explicitly states that none of the current verified configurations account for:
+- device address translation through an IOMMU/System MMU;
+- kernel startup at boot;
+- debug, profiling and printing interfaces.
 
-L4Re Secure Separation Kernel CC 1.0.2 separately received EUCC High / EAL4+ certification for its exact evaluated TOE/configuration. The certificate and Security Target must not be attributed to public upstream Fiasco `main`, all L4Re components, HIOS, the HP firmware, drivers, or a future HIOS image. Its published target hardware range (Intel Broadwell–Meteor Lake, VT-x/EPT and Intel IOMMU) makes Target 001 relevant, but does not certify the laptop.
+The current x86 SMP implementation is supported, but the official FAQ describes a big-lock approach and says multicore-kernel verification is in progress. HIOS must therefore validate the exact SMP build and must not claim that Target 001's four-core/eight-thread operation is formally covered by the X64 proof.
 
-The Security Target has material constraints:
-- exclusive PCI-device reassignment is done by rebooting into another configuration;
-- its strongest side-channel separation assumptions include CPU cores on different sockets with no shared L1/L2 and other microarchitectural structures; Target 001 is single-socket;
-- device isolation depends on ACS / PCI topology constraints, which must be checked against the target's actual root-port and requester-ID topology.
+The x86 configuration exposes `KernelIOMMU` for VT-d, but IOMMU address translation remains outside the current verified-configuration proof scope. seL4 17.0.0 fixes a previously incorrect VT-d invalidation path that could leave devices with DMA access to unmapped/reallocated memory. The release notes still classify x86 `KernelIOMMU` as unverified. HIOS must test mapping, unmapping, invalidation completion, faults, revocation and memory-reuse ordering before granting any physical device bus mastering.
 
-The current public L4Re framework moved to MIT for Kernkonzept-controlled components from 2025-09-15, but third-party dependencies retain their own licenses. The certified SSK's security support/advisories are associated with a purchased support option. Treat public framework licensing, the certified commercial product, and support availability as separate questions.
+The official x86 microarchitecture option list names `generic` and generations through Skylake; it does not name Whiskey Lake. HIOS will begin with the generic x86_64 configuration and verify the exact CPU features and runtime behaviour. Do not silently equate Whiskey Lake with Skylake.
 
-The current research priority is therefore **L4Re/Fiasco public framework first for a practical prototype comparison, standalone seL4 second for a formal-assurance comparison**. Microkit 2.4.0 must be evaluated separately because it uses MCS and a static architecture model; the standalone X64 seL4 proof does not cover MCS, SMP, IOMMU, boot startup, or HIOS services.
+The PC99 x86-64 documentation describes a Multiboot-compatible image and a GRUB2 route. A tested UEFI path, loader configuration and their trusted-computing-base implications remain required work. seL4 kernel support does not establish that the complete UEFI/ACPI/APIC/PCI laptop platform is qualified.
 
-No selection is made by this addendum. ADR-0001 remains PROPOSED until the owner explicitly approves a decision after matched prototype testing.
+The seL4 17.0.0 release (2026-10-30) also fixes an x86 kernel-entry bug involving user-controlled flags that affected x86_64 including verified configurations. This reinforces the requirement to use a reviewed, pinned release and its matching proof sources rather than a floating branch.
+
+## Consequences
+
+### Positive
+
+- HIOS gets a capability-based kernel authority model as its foundation.
+- The privileged kernel can remain separate from the HIOS-owned service graph and desktop.
+- The formal-verification work provides a concrete assurance baseline and explicit proof assumptions to track.
+- HIOS avoids inheriting L4Re-specific framework ABI/service decisions as architectural dependencies.
+
+### Costs and risks accepted
+
+- HIOS must build most native operating-system services itself.
+- Boot, startup, SMP, IOMMU, drivers and the complete service graph require independent engineering and qualification.
+- The strongest currently documented X64 proof does not cover several features required for the target laptop.
+- An x86_64-capable kernel is not automatically a usable laptop OS; display, input, storage, networking, suspend/power and firmware interfaces remain substantial work.
+
+### Mandatory security constraints
+
+- No physical DMA-capable device may be allowed to bus-master until its complete isolation group is understood and a restrictive IOMMU domain, invalidation completion and interrupt policy are demonstrated.
+- Unknown or failed IOMMU/device-isolation state means the device remains disabled. No broad identity-mapped DMA fallback.
+- Driver restart is a device lifecycle operation: mask/quiesce interrupts, stop DMA, reset or fence the device, invalidate and revoke mappings, confirm completion, and only then restart/reuse memory.
+- Formal claims must name the exact seL4 release, config, proof artefacts and assumptions. Never describe HIOS, its drivers, boot chain, services or hardware as formally verified merely because seL4 is used.
+- No physical boot, firmware/UEFI changes, disk writes, Secure Boot key operations or TPM provisioning are authorised by this ADR.
+
+## Required qualification work
+
+1. Pin seL4 17.0.0, the matching `l4v` proof release, sel4test manifest and every transitive project revision.
+2. Build the documented x86_64 baseline in a separate disposable workspace with a recorded toolchain.
+3. Reproduce upstream tests and record the exact generated configuration; confirm which proof artefacts correspond to it.
+4. Validate boot and platform discovery in QEMU TCG: memory map, ACPI, MADT/APIC, timer, CPU topology, PCI and DMAR.
+5. Validate HIOS-owned initial task plus two isolated user services, capability delegation/revocation, typed IPC and restart semantics.
+6. Evaluate the x86 SMP configuration separately from the uniprocessor proof baseline; test startup, scheduling, TLB shootdowns, interrupts and fault handling across all target cores.
+7. Evaluate VT-d/IOMMU as a distinct unverified security-critical subsystem; demonstrate default-deny domains, invalidation completion, fault handling, interrupt remapping and safe device lifecycle in emulation before any physical DMA.
+8. Qualify the UEFI loader path and its trust/recovery design. Physical boot remains a separate owner-approved gate after a tested recovery path exists.
+9. Reopen this ADR only if concrete evidence shows that seL4 cannot meet a mandatory HIOS requirement within acceptable residual risk. Any replacement requires a new owner-approved decision and explicit migration analysis.
+
+## Licensing and provenance
+
+This ADR selects the upstream kernel family, not a blanket code import. Before source incorporation, record the exact repository, immutable revision, applicable license and notices, source provenance, modifications, dependencies, build inputs, security history and update strategy under `docs/components/`. Review kernel, proof, libraries, bootloader and user-space components separately.
+
+## Reversal
+
+The decision may be superseded only by a later owner-approved ADR backed by reproducible technical evidence. L4Re/Fiasco remains the principal fallback/reference candidate; a new HIOS kernel remains a strategic alternative, not the default response to missing tools or short-term porting inconvenience.
+
+## Primary references (checked 2026-12-20)
+
+- seL4 PC99 x86-64 platform: https://docs.sel4.systems/Hardware/X64.html
+- Supported platforms and verification-status definitions: https://docs.sel4.systems/Hardware/
+- Verified configurations and explicit proof exclusions: https://docs.sel4.systems/projects/sel4/verified-configurations.html
+- x86 configuration options, including `KernelIOMMU` and microarchitecture values: https://docs.sel4.systems/projects/sel4/configurations.html
+- seL4 FAQ (SMP implementation and verification status): https://docs.sel4.systems/projects/sel4/frequently-asked-questions.html
+- seL4 17.0.0 release notes (2026-10-30): https://docs.sel4.systems/releases/sel4/17.0.0.html
+- seL4 17.0.0 matching proof release: https://github.com/seL4/l4v/releases
