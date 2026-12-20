@@ -192,7 +192,7 @@ Host CI run #31 and post-merge main run #30 passed all 53 tests, including devic
 
 ## 9D. One-object retype prototype 1
 
-Prototype 1 was merged to `main` by [PR #9](https://github.com/alexalxandrov/HIOS/pull/9), squash commit `26e86106cd8ce29946c4ec1eb6d82fe3c71422af`. It passed disposable QEMU [run #40](https://github.com/alexalxandrov/HIOS/actions/runs/50680747218) and repeat runs [#43](https://github.com/alexalxandrov/HIOS/actions/runs/50681276110) and [#44](https://github.com/alexalxandrov/HIOS/actions/runs/50681582429). It performs exactly one successful `seL4_Untyped_Retype` for a 16-byte X64 Endpoint, with no child task or service.
+Prototype 1 was merged to `main` by [PR #9](https://github.com/alexalxandrov/HIOS/pull/9), squash commit `26e86106cd8ce29946c4ec1eb6d82fe3c71422af`. It passed disposable QEMU [run #40](https://github.com/alexalxandrov/HIOS/actions/runs/50680747218), repeat runs [#43](https://github.com/alexalxandrov/HIOS/actions/runs/50681276110) and [#44](https://github.com/alexalxandrov/HIOS/actions/runs/50681582429), and post-merge main [run #45](https://github.com/alexalxandrov/HIOS/actions/runs/50681856107). It performs exactly one successful `seL4_Untyped_Retype` for a 16-byte X64 Endpoint, with no child task or service.
 
 - Selects the smallest BootInfo RAM untyped with `sizeBits >= seL4_EndpointBits`; QEMU selected CPtr 399 / descriptor 83 / sizeBits 11.
 - Uses `BootInfo.empty.start` as the destination and verifies the slot is null before retype.
