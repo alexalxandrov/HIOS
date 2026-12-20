@@ -1,0 +1,101 @@
+name: seL4 17.0.0 x86_64 qualification smoke test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sel4test-x86_64:
+    name: Pinned seL4Test 17.0.0 / QEMU TCG
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout HIOS qualification tools at selected commit
+        run: |
+          set -Eeuo pipefail
+          git clone --filter=blob:none "https://github.com/${GITHUB_REPOSITORY}.git" hios
+          git -C hios checkout --detach "${GITHUB_SHA}"
+          echo "HIOS checkout: $(git -C hios rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install build and simulation dependencies on ephemeral runner
+        run: |
+          set -Eeuo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            build-essential cmake ninja-build git curl repo \
+            qemu-system-x86 python3-venv python3-pip \
+            libxml2-utils ncurses-dev libarchive-dev protobuf-compiler \
+            python3-protobuf libxml2-dev pkg-config
+          {
+            echo "## Build host"
+            uname -a
+            cmake --version | head -n 1
+            ninja --version
+            repo --version
+            qemu-system-x86_64 --version | head -n 1
+            gcc --version | head -n 1
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install pinned seL4 Python dependency metapackage
+        run: |
+          set -Eeuo pipefail
+          python3 -m venv "$RUNNER_TEMP/sel4-venv"
+          "$RUNNER_TEMP/sel4-venv/bin/pip" install --disable-pip-version-check --no-cache-dir "sel4-deps==0.9.0"
+          "$RUNNER_TEMP/sel4-venv/bin/pip" freeze | sort > "$RUNNER_TEMP/sel4-python-freeze.txt"
+          cat "$RUNNER_TEMP/sel4-python-freeze.txt" >> "$GITHUB_STEP_SUMMARY"
+          echo "$RUNNER_TEMP/sel4-venv/bin" >> "$GITHUB_PATH"
+
+      - name: Sync immutable seL4Test 17.0.0 manifest
+        run: |
+          set -Eeuo pipefail
+          mkdir -p "$RUNNER_TEMP/hios-lab/sel4test-17.0.0"
+          cd "$RUNNER_TEMP/hios-lab/sel4test-17.0.0"
+          repo init -u https://github.com/seL4/sel4test-manifest.git -b refs/tags/17.0.0
+          repo sync -j2
+          bash "$GITHUB_WORKSPACE/hios/tools/verify-sel4-source-lock.sh" test "$PWD"
+
+      - name: Configure single-core PC99 simulation baseline
+        run: |
+          set -Eeuo pipefail
+          cd "$RUNNER_TEMP/hios-lab/sel4test-17.0.0"
+          mkdir -p build-x86_64
+          cd build-x86_64
+          ../init-build.sh \
+            -DPLATFORM=x86_64 \
+            -DRELEASE=TRUE \
+            -DSIMULATION=TRUE \
+            -DKernelMaxNumNodes=1 \
+            -DKernelIOMMU=OFF
+          {
+            echo "## Generated CMake configuration"
+            grep -E '^(PLATFORM|SIMULATION|RELEASE|KernelFastpath|KernelIOMMU|KernelMaxNumNodes|KernelVerificationBuild):' CMakeCache.txt || true
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build pinned seL4Test
+        run: |
+          set -Eeuo pipefail
+          cd "$RUNNER_TEMP/hios-lab/sel4test-17.0.0/build-x86_64"
+          ninja -j2
+
+      - name: Run QEMU TCG simulation
+        run: |
+          set -Eeuo pipefail
+          cd "$RUNNER_TEMP/hios-lab/sel4test-17.0.0/build-x86_64"
+          ./simulate 2>&1 | tee "$RUNNER_TEMP/sel4test-qemu.log"
+
+      - name: Record scope and result
+        if: always()
+        run: |
+          {
+            echo "## Scope and assurance limits"
+            echo "- This is an upstream seL4Test smoke test, not HIOS implementation."
+            echo "- Single-core x86_64 PC99 QEMU simulation; KernelIOMMU explicitly disabled."
+            echo "- It does not run the formal l4v proof sessions or qualify SMP, VT-d, MSI/MSI-X remapping, UEFI, or Target 001."
+            echo "- No owner machine, local disk, EFI variables, TPM, or firmware are accessed."
+          } >> "$GITHUB_STEP_SUMMARY"
