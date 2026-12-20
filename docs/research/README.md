@@ -141,3 +141,10 @@ The review identifies DMA/ACS, proof-scope mismatch, boot/recovery, driver cover
 | [ReactOS and NT driver compatibility survey](reports/REPORT-D-REACTOS.md) | INITIAL / PARTIAL | Source-based synthesis added 2026-12-20; no code imported and no NT compatibility subsystem selected. |
 
 The conclusion is to use ReactOS as an NT architecture reference, not as a HIOS kernel or direct donor for native HIOS drivers. WDM/IRP/PnP/Object Manager code is tightly coupled to the NT Executive. A future Win32 compatibility effort should begin with a restricted user-mode layer/Wine research, not .sys driver compatibility. uACPI is a conditional separate MIT library candidate; FastFAT and Wine DDK files remain provenance/licensing holds. Issue #4 remains open for independent review.
+
+
+## Matched prototype comparison plan
+
+[PROTOTYPE-COMPARISON-PLAN.md](PROTOTYPE-COMPARISON-PLAN.md) defines the next gated step: first collect a read-only development-tool inventory, then compare public L4Re/Fiasco and standalone seL4 with separate pinned source trees, QEMU TCG boot, read-only ACPI/PCI discovery, two-service capability/IPC tests and an emulator IOMMU gate. Microkit 2.4.0 is kept as an optional, separate static MCS comparator. No physical boot or kernel selection is authorized by the plan.
+
+A read-only local inventory collector is available at tools/collect-dev-environment.sh. Its output is Git-ignored and should be reviewed before sharing.
