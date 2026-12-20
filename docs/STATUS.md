@@ -1,9 +1,9 @@
 # HIOS engineering status and agent handoff
 
-Last checked: **2026-12-20 UTC; refreshed after bootstrap workflow run #12 was queued**  
+Last checked: **2026-12-20 UTC; refreshed after bootstrap workflow run #13 entered dependency installation**  
 Repository: [alexalxandrov/HIOS](https://github.com/alexalxandrov/HIOS)  
 Main HEAD at branch start: `0ff94bb8e4538e1403a9dca6aebd143928b0c4bc`  
-Bootstrap branch HEAD at this refresh: `16582f21e96f1feb9aa0fde806dd963408dfbb9f`
+Bootstrap branch HEAD at this refresh: `295115ff70067071f2a1b9cf6e170f57b48055d6`
 
 This file is the short operational handoff for every new contributor or AI agent. It is a dated snapshot, not a live status page: re-check linked GitHub Actions runs before making workflow changes or claiming a result.
 
@@ -19,7 +19,7 @@ This file is the short operational handoff for every new contributor or AI agent
 - The pinned upstream seL4Test QEMU smoke test previously passed 124 tests, with 59 disabled. It is upstream kernel test evidence, not a HIOS system test.
 - A host-side seL4 BootInfo metadata decoder and synthetic tests now exist.
 - A first HIOS-owned initial root-task prototype now exists on branch [`feature/bootstrap-root-task-v0`](https://github.com/alexalxandrov/HIOS/tree/feature/bootstrap-root-task-v0): `bootstrap/src/main.c` obtains BootInfo through the pinned seL4 runtime, validates a bounded metadata subset and emits a readiness marker. It deliberately creates no kernel objects, child tasks or delegated capabilities.
-- The disposable build/QEMU workflow has not reached a HIOS CMake build yet. Runs #1–#8 failed during workflow setup/YAML correction. Run [#9](https://github.com/alexalxandrov/HIOS/actions/runs/50674876367) was cancelled during dependency installation when the upstream-CMake correction was committed; run [#10](https://github.com/alexalxandrov/HIOS/actions/runs/50675138590) was superseded/cancelled; run [#11](https://github.com/alexalxandrov/HIOS/actions/runs/50675149189) was in progress at the last API check and run [#12](https://github.com/alexalxandrov/HIOS/actions/runs/50675214611) was pending. The latest workflow stages `bootstrap/` into the path expected by the pinned tutorials settings. No native build or QEMU result is claimed.
+- The disposable build/QEMU workflow has not reached a HIOS CMake build yet. Runs #1–#8 failed during workflow setup/YAML correction. Runs [#9](https://github.com/alexalxandrov/HIOS/actions/runs/50674876367), [#10](https://github.com/alexalxandrov/HIOS/actions/runs/50675138590) and [#11](https://github.com/alexalxandrov/HIOS/actions/runs/50675149189) were cancelled/superseded during corrections. Run [#12](https://github.com/alexalxandrov/HIOS/actions/runs/50675214611) failed in manifest sync: a redundant checkout of the manifest branch-tip SHA failed with `fatal: unable to read tree`; no HIOS source was compiled. The redundant checkout has been removed; [run #13](https://github.com/alexalxandrov/HIOS/actions/runs/50675346324) was in progress during native dependency installation. No native build or QEMU result is claimed.
 - No HIOS service, process manager, device driver, bootloader or desktop exists yet.
 
 ## 2. Active formal-proof CI runs
@@ -63,7 +63,7 @@ The shell wrapper was locally tested with a successful command and a synthetic f
 - No object retype, CNode mutation, capability delegation, service creation, device access, or DMA/IRQ authority.
 - Build uses seL4 tutorials manifest `c92a2da705bee6efd69e8a5a329bba44f58c312e`, tutorials repo `9fa3ebef81e84e77029373b80a32bb87f884a356`, and overrides the kernel to exact source-lock commit `62e345c240a15671484530b4e6e069ce266c28d7`.
 - Build glue is recorded in `docs/components/sel4-tutorial-build-glue.md`. `bootstrap/CMakeLists.txt` now follows the pinned upstream root-task setup pattern (`sel4_tutorials_regenerate_tutorial` and `sel4_tutorials_setup_roottask_tutorial_environment`); no tutorial application source is copied into HIOS or linked as a HIOS runtime service.
-- Latest workflow [run #12](https://github.com/alexalxandrov/HIOS/actions/runs/50675214611) is pending behind the earlier run at the last API check. Runs #9–#11 were cancelled or superseded during the CMake/workflow corrections. No native build or QEMU result is claimed yet.
+- Latest workflow [run #13](https://github.com/alexalxandrov/HIOS/actions/runs/50675346324) is in progress; native dependency installation is active. Run #12 failed before HIOS project staging/configuration because manifest sync could not read the redundant checkout tree. Runs #9–#11 were cancelled or superseded during CMake/workflow corrections. No native build or QEMU result is claimed yet.
 
 ## 3. seL4 17.0.0 source qualification
 
