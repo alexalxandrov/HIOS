@@ -232,7 +232,7 @@ jobs:
             'HIOS_CHILD_CLEANUP revoke_tcb=0 revoke_cnode=0' \
             'HIOS_CHILD_READY cspace_slots=16 delegated_caps=1 endpoint_rights=CanWrite'; do
             if ! grep -Fq "$marker" "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log" 2>/dev/null; then
-              echo "Missing required retype evidence marker: $marker"
+              echo "Missing required bootstrap evidence marker: $marker"
               exit 1
             fi
           done
@@ -245,7 +245,7 @@ jobs:
             echo "Missing prototype 2 final readiness marker"
             exit 1
           fi
-          echo "QEMU completed the one-object retype experiment before the bounded test timeout (exit=$qemu_rc)." >> "$GITHUB_STEP_SUMMARY"
+          echo "QEMU completed the child CSpace prototype 2 experiment before the bounded test timeout (exit=$qemu_rc)." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload build and QEMU evidence
         if: always()
