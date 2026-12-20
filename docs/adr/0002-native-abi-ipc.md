@@ -75,3 +75,10 @@ Important constraints for any future HIOS ABI:
 Reference lessons: L4Re's local capability model and synchronous IPC, HelenOS's asynchronous DDF/device tree and class interfaces, QNX's resource-manager open/session pattern, and Redox's per-process namespaces. Do not import their ABI wholesale. See the report for caveats and sources.
 
 No final interface, syscall numbering or kernel object inventory is selected. ADR-0002 remains PROPOSED.
+
+
+## seL4-specific construction research — 2026-12-20
+
+The selected-kernel follow-on study is recorded in [SEL4-SYSTEM-CONSTRUCTION.md](../research/SEL4-SYSTEM-CONSTRUCTION.md). It compares the direct seL4 API, capDL, Microkit 2.4.0 and CAmkES without choosing a framework. A HIOS-owned dynamic process/service manager with a small static bootstrap is the current hypothesis, not a decision.
+
+Before accepting this ADR, prototype a root/bootstrap task and two isolated services with distinct CSpaces and VSpaces, typed IPC, capability transfer/revocation, restart generations and bounded shared memory. Microkit's fixed static composition model is not assumed to be the HIOS desktop runtime. No ABI, manager, process model or framework is accepted by this addendum; status remains PROPOSED.
