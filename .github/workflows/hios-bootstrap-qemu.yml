@@ -56,7 +56,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/hios-workspace"
           cd "$RUNNER_TEMP/hios-workspace"
           repo init -u https://github.com/seL4/sel4-tutorials-manifest.git -b master
-          git -C .repo/manifests checkout --detach c92a2da705bee6efd69e8a5a329bba44f58c312e
+          # repo init checks out the manifest branch tip; assert its exact pinned identity.
           test "$(git -C .repo/manifests rev-parse HEAD)" = "c92a2da705bee6efd69e8a5a329bba44f58c312e"
           repo sync -j2
           test "$(git -C projects/sel4-tutorials rev-parse HEAD)" = "9fa3ebef81e84e77029373b80a32bb87f884a356"
