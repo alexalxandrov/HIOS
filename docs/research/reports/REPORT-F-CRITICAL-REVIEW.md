@@ -1,6 +1,6 @@
 # Report F — critical architecture and feasibility review
 
-Status: **INITIAL ADVERSARIAL SYNTHESIS — NOT INDEPENDENT**. Checked 2026-12-20. This review was prepared in the same research session as Reports A, B, C and E. It is not the independent review requested by Issue #6 and must not be presented as independent-agent consensus.
+Status: **HISTORICAL PRE-DECISION ADVERSARIAL SYNTHESIS — NOT INDEPENDENT**. Checked 2026-12-20. This review predates the owner-approved standalone seL4 decision in ADR-0001 and was prepared in the same research session as Reports A, B, C and E. It is not the independent review requested by Issue #6 and must not be presented as independent-agent consensus.
 
 ## 1. Bottom line
 
@@ -163,3 +163,17 @@ A precise total effort estimate is not defensible until the toolchain, candidate
 ---
 
 **Reviewer conclusion:** proceed as a research-gated native OS prototype. Do not start the daily-driver desktop before the boot, DMA and authority model is truthful and testable. L4Re/Fiasco is the strongest practical comparison candidate at present, not an approved foundation.
+
+## 10. Post-decision review requirement — 2026-12-20
+
+The owner has accepted standalone seL4 as the HIOS kernel foundation in ADR-0001. Statements in this report that recommend an equal L4Re-versus-seL4 comparison or identify L4Re as the practical lead are historical and are superseded.
+
+A genuinely independent review must now challenge the accepted decision specifically:
+- is the X64 proof scope sufficient as a foundation, given it is C-level functional correctness only and excludes IOMMU translation and kernel startup?
+- can HIOS accept x86 SMP as an unverified configuration, especially given the upstream caveat about strong intransitive non-interference?
+- can HIOS design a safe DMA authority model where seL4's unverified x86 IOMMU path and trusted-driver assumptions are explicit?
+- what are the implications of the single-core X64 proof configuration for the 4-core/8-thread target?
+- is the fastpath discrepancy between `configs/X64_verified.cmake` and release caveats resolved?
+- what concrete failure would justify reopening ADR-0001, and is L4Re actually better for that specific requirement?
+
+See [SEL4-QUALIFICATION-PLAN.md](../SEL4-QUALIFICATION-PLAN.md). The accepted decision remains in force unless the owner approves a superseding ADR.
