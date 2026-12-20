@@ -30,6 +30,7 @@ Status: **KERNEL FOUNDATION ACCEPTED — QUALIFICATION IN PROGRESS**. Standalone
 - [ ] Resolve the X64 fast-path gap: the verified config sets `KernelFastpath=ON`, while release caveats and proof docs exclude x64 fast-path verification. Inspect generated config, preprocessed source, compile definitions, binary reachability and the exact matching l4v sessions.
 - [ ] Complete independent blind review of the selected seL4 decision, with explicit disconfirmation criteria. Track A issue #1 is now a challenge/review task, not an equal-candidate vote.
 - [ ] Study Genode as reference-only; record lessons without adopting code or subsystems.
+- [x] Add seL4 system-construction research: direct API, capDL, Microkit and CAmkES; ADR-0002 remains PROPOSED.
 - [ ] Keep ADRs 0002–0005 PROPOSED until their individual decisions are owner-approved.
 
 ## Phase 2 — seL4 bring-up and qualification
@@ -49,6 +50,7 @@ Status: **KERNEL FOUNDATION ACCEPTED — QUALIFICATION IN PROGRESS**. Standalone
 
 ## Phase 3 — HIOS native service foundation
 
+- [ ] Prototype the HIOS bootstrap/root task and two isolated services before accepting ADR-0002; see `docs/research/SEL4-SYSTEM-CONSTRUCTION.md`.
 - [ ] Define HIOS-native capability and authority allocation policy.
 - [ ] Define typed IPC, asynchronous notifications, cancellation, queue limits and service lifecycle.
 - [ ] Define the device/resource manager boundary and HIOS-native driver contracts.
