@@ -2,6 +2,7 @@
 """Host-side negative and boundary tests for the HIOS seL4 BootInfo decoder."""
 from __future__ import annotations
 
+import random
 import struct
 import sys
 import unittest
@@ -18,7 +19,9 @@ from tools.hios_bootinfo import (
     X86_MMAP_ARRAY_BYTES,
     BootInfoError,
     BootInfoProfile,
+    ExtraBootInfoChunk,
     parse_bootinfo,
+    parse_x86_memory_map_chunk,
 )
 
 PAGE_BYTES = 4096
@@ -268,6 +271,88 @@ class BootInfoParserTests(unittest.TestCase):
         struct.pack_into("<QQ", frame, 120, 16, 18)
         with self.assertRaisesRegex(BootInfoError, "duplicate singleton"):
             parse_bootinfo(frame, extra + b"\x00" * (PAGE_BYTES - len(extra)))
+
+
+    def test_deterministic_random_valid_untyped_tables_round_trip(self) -> None:
+        rng = random.Random(0x48494F53)
+        for _ in range(128):
+            descriptors: list[tuple[int, int, int]] = []
+            cursor = 0x10000000
+            for _ in range(rng.randrange(0, 25)):
+                size_bits = rng.randrange(4, 21)
+                size_bytes = 1 << size_bits
+                cursor = (cursor + size_bytes - 1) & ~(size_bytes - 1)
+                descriptors.append((cursor, size_bits, rng.randrange(0, 2)))
+                cursor += size_bytes + PAGE_BYTES
+
+            frame, extra = make_fixture(untyped_descs=descriptors)
+            info = parse_bootinfo(frame, extra)
+            self.assertEqual(info.region("untyped").count, len(descriptors))
+            self.assertEqual(
+                [(item.physical_base, item.size_bits, int(item.is_device))
+                 for item in info.untyped_descriptors],
+                descriptors,
+            )
+
+    def test_deterministic_byte_mutations_never_escape_as_unexpected_exceptions(self) -> None:
+        rng = random.Random(0xB0071F0)
+        chunk = struct.pack("<QQI", BOOTINFO_ID_X86_TSC_FREQ, 20, 2400)
+        base_frame, base_extra = make_fixture(extra_chunks=chunk)
+
+        for _ in range(512):
+            frame = bytearray(base_frame)
+            extra = bytearray(base_extra)
+            target = rng.randrange(2)
+            buffer = frame if target == 0 else extra
+            if buffer:
+                for _ in range(rng.randrange(1, 5)):
+                    index = rng.randrange(len(buffer))
+                    buffer[index] = rng.randrange(256)
+            try:
+                parse_bootinfo(frame, extra)
+            except BootInfoError:
+                pass
+            except Exception as exc:  # parser must fail closed with its public error type
+                self.fail(f"mutation escaped as {type(exc).__name__}: {exc}")
+
+    def test_random_valid_memory_map_chunks_round_trip(self) -> None:
+        rng = random.Random(0x4D4D4150)
+        for _ in range(128):
+            expected: list[tuple[int, int, int, int]] = []
+            records = bytearray()
+            for _ in range(rng.randrange(0, SEL4_MULTIBOOT_MAX_MMAP_ENTRIES + 1)):
+                base = rng.randrange(0, 1 << 52)
+                length = rng.randrange(0, min(1 << 32, (1 << 64) - base))
+                memory_type = rng.randrange(1, 6)
+                expected.append((X86_MMAP_ENTRY_SIZE_FIELD, base, length, memory_type))
+                records.extend(struct.pack(
+                    "<IQQI", X86_MMAP_ENTRY_SIZE_FIELD, base, length, memory_type
+                ))
+            payload = struct.pack("<I", len(records)) + bytes(records)
+            chunk = ExtraBootInfoChunk(
+                chunk_id=2, length=16 + len(payload), payload=payload
+            )
+            parsed = parse_x86_memory_map_chunk(chunk)
+            self.assertEqual(
+                [(item.entry_size, item.physical_base, item.length_bytes, item.memory_type)
+                 for item in parsed],
+                expected,
+            )
+
+    def test_random_malformed_memory_map_payloads_only_raise_bootinfo_error(self) -> None:
+        rng = random.Random(0xBAD0C0DE)
+        for _ in range(512):
+            payload = bytes(rng.randrange(256) for _ in range(rng.randrange(0, 96)))
+            chunk = ExtraBootInfoChunk(
+                chunk_id=2, length=16 + len(payload), payload=payload
+            )
+            try:
+                parse_x86_memory_map_chunk(chunk)
+            except BootInfoError:
+                pass
+            except Exception as exc:
+                self.fail(f"malformed mmap escaped as {type(exc).__name__}: {exc}")
+
 
 
 if __name__ == "__main__":
