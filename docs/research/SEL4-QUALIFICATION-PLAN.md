@@ -5,7 +5,7 @@ Status: **ACTIVE QUALIFICATION PLAN**. Standalone seL4 is owner-approved by ADR-
 ## Objective and decision boundary
 
 - **Selected kernel:** standalone upstream seL4.
-- **Initial baseline:** seL4 17.0.0. Pin immutable source, matching l4v proof release, sel4test manifest and all transitive revisions before any build. The official seL4Test instructions use manifest tag `refs/tags/17.0.0` for a compatible release checkout. Retrieved Git object IDs on 2026-12-20: manifest tag resolves directly to commit `655b1f2a67de058571b5f653688aa55440745192`; seL4 annotated tag `17.0.0` resolves to commit `62e345c240a15671484530b4e6e069ce266c28d7`; l4v tag `seL4-17.0.0` resolves to commit `12c300e75bb0ca0c82f76496fafacd7e614c0aba`.
+- **Initial baseline:** seL4 17.0.0. Pin immutable source, matching l4v proof release, sel4test manifest and all transitive revisions before any build. The official seL4Test instructions use manifest tag `refs/tags/17.0.0` for a compatible release checkout. The complete test and formal-proof source locks, including transitive commits and manifest blob IDs, are recorded in [SEL4-17.0.0-SOURCE-LOCK.md](SEL4-17.0.0-SOURCE-LOCK.md). Retrieved Git object IDs on 2026-12-20: manifest tag resolves directly to commit `655b1f2a67de058571b5f653688aa55440745192`; seL4 annotated tag `17.0.0` resolves to commit `62e345c240a15671484530b4e6e069ce266c28d7`; l4v tag `seL4-17.0.0` resolves to commit `12c300e75bb0ca0c82f76496fafacd7e614c0aba`.
 - **Architecture:** x86_64 generic / documented PC99 path initially. Whiskey Lake must not be presumed equivalent to Skylake.
 - **System ownership:** HIOS builds its own initial task/system manager, ABI, IPC policy, capability allocation, drivers/services, storage/network/graphics, desktop and security policy.
 - **Conditional alternative:** L4Re/Fiasco is a research reference/fallback only if concrete qualification evidence blocks a mandatory HIOS requirement.
@@ -48,7 +48,7 @@ Official dependency guidance: https://docs.sel4.systems/HostDependencies
 2. Pin the seL4 kernel at commit `62e345c240a15671484530b4e6e069ce266c28d7` (annotated tag `17.0.0`).
 3. Pin matching l4v proof sources at commit `12c300e75bb0ca0c82f76496fafacd7e614c0aba` (tag `seL4-17.0.0`). Record all project SHAs resolved by the manifest.
 4. Record source provenance, licenses, toolchain versions, exact configuration, commands and sanitized logs.
-5. Use a fresh, isolated workspace and QEMU TCG. Do not install missing tools without explicit owner approval.
+5. Use a fresh, isolated workspace and QEMU TCG. Do not install missing tools without explicit owner approval. After syncing, run the read-only HIOS validator: `bash tools/verify-sel4-source-lock.sh test "$HOME/hios-lab/sel4test-17.0.0"` (or `proof` for the proof workspace). Review the validator's limits: it does not authenticate signatures or inspect ignored/untracked files.
 6. Reproduce upstream x86_64 simulation build and tests; explain each skip/failure.
 7. Keep raw paths and host-specific logs private; commit only reviewed sanitized evidence.
 
