@@ -73,8 +73,24 @@ check_manifest_blob() {
   fi
 }
 
+
+check_local_manifests() {
+  local directory="$WORKSPACE/.repo/local_manifests"
+  local entry
+  if [[ ! -d "$directory" ]]; then
+    return
+  fi
+  entry="$(find "$directory" -mindepth 1 -print -quit 2>/dev/null || true)"
+  if [[ -n "$entry" ]]; then
+    fail "local repo manifests are present; review them before trusting the source lock"
+  else
+    printf 'OK: no local repo manifest overrides\n'
+  fi
+}
+
 printf 'HIOS seL4 source lock verification\n'
 printf 'Mode: %s\nWorkspace: %s\n\n' "$MODE" "$WORKSPACE"
+check_local_manifests
 
 if [[ "$MODE" == "test" ]]; then
   check_repo "seL4Test manifest" ".repo/manifests" "655b1f2a67de058571b5f653688aa55440745192"
