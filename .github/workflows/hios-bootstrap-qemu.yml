@@ -62,10 +62,19 @@ jobs:
           git -C .repo/manifests log -1 --oneline --decorate
           git -C .repo/manifests remote -v
           test "$(git -C .repo/manifests rev-parse HEAD)" = "c92a2da705bee6efd69e8a5a329bba44f58c312e"
-          repo sync -j2
+          set +e
+          repo sync -j2 --fail-fast -v
+          sync_rc=$?
+          set -e
+          echo "repo sync exit: $sync_rc"
+          if [[ "$sync_rc" -ne 0 ]]; then
+            exit "$sync_rc"
+          fi
+          echo "Tutorial project revision: $(git -C projects/sel4-tutorials rev-parse HEAD)"
           test "$(git -C projects/sel4-tutorials rev-parse HEAD)" = "9fa3ebef81e84e77029373b80a32bb87f884a356"
           git -C kernel fetch https://github.com/seL4/seL4.git 62e345c240a15671484530b4e6e069ce266c28d7
           git -C kernel checkout --detach 62e345c240a15671484530b4e6e069ce266c28d7
+          echo "Kernel project revision: $(git -C kernel rev-parse HEAD)"
           test "$(git -C kernel rev-parse HEAD)" = "62e345c240a15671484530b4e6e069ce266c28d7"
           {
             echo "## Source identities"
