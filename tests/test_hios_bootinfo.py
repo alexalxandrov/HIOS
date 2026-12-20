@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import random
 import struct
+from dataclasses import replace
 import sys
 import unittest
 from pathlib import Path
@@ -21,9 +22,12 @@ from tools.hios_bootinfo import (
     BootInfoError,
     BootInfoProfile,
     ExtraBootInfoChunk,
+    UntypedDescriptor,
     parse_bootinfo,
     parse_x86_memory_map_chunk,
 )
+
+from tools.hios_untyped_inventory import build_untyped_inventory, rank_ram_candidates
 
 PAGE_BYTES = 4096
 
@@ -353,6 +357,57 @@ class BootInfoParserTests(unittest.TestCase):
                 pass
             except Exception as exc:
                 self.fail(f"malformed mmap escaped as {type(exc).__name__}: {exc}")
+
+
+
+    def test_untyped_inventory_pairs_descriptors_with_initial_slots(self) -> None:
+        descriptors = [
+            (0x10000000, 20, 0),
+            (0x40000000, 30, 1),
+            (0x20000000, 24, 0),
+        ]
+        frame, extra = make_fixture(untyped_descs=descriptors)
+        info = parse_bootinfo(frame, extra)
+        inventory = build_untyped_inventory(info)
+
+        self.assertEqual([item.slot for item in inventory], [28, 29, 30])
+        self.assertEqual([item.kind for item in inventory], ["ram", "device", "ram"])
+        self.assertEqual([item.size_bytes for item in inventory], [1 << 20, 1 << 30, 1 << 24])
+        self.assertEqual([item.eligible_for_ram_allocation for item in inventory],
+                         [True, False, True])
+
+    def test_untyped_candidate_ranking_is_smallest_sufficient_ram_first(self) -> None:
+        descriptors = [
+            (0x10000000, 20, 0),
+            (0x40000000, 30, 1),
+            (0x20000000, 24, 0),
+        ]
+        frame, extra = make_fixture(untyped_descs=descriptors)
+        inventory = build_untyped_inventory(parse_bootinfo(frame, extra))
+
+        candidates = rank_ram_candidates(inventory, 20)
+        self.assertEqual([item.slot for item in candidates], [28, 30])
+        self.assertEqual([item.size_bits for item in candidates], [20, 24])
+
+    def test_device_untyped_is_never_a_ram_candidate(self) -> None:
+        frame, extra = make_fixture(untyped_descs=[(0x40000000, 30, 1)])
+        inventory = build_untyped_inventory(parse_bootinfo(frame, extra))
+        self.assertEqual(rank_ram_candidates(inventory, 20), ())
+
+    def test_untyped_candidate_request_rejects_invalid_size_bits(self) -> None:
+        frame, extra = make_fixture()
+        inventory = build_untyped_inventory(parse_bootinfo(frame, extra))
+        for invalid in (True, False, 3, 48, 20.0, "20"):
+            with self.subTest(invalid=invalid):
+                with self.assertRaises(ValueError):
+                    rank_ram_candidates(inventory, invalid)  # type: ignore[arg-type]
+
+    def test_untyped_inventory_rejects_descriptor_count_mismatch(self) -> None:
+        frame, extra = make_fixture()
+        info = parse_bootinfo(frame, extra)
+        inconsistent = replace(info, untyped_descriptors=())
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            build_untyped_inventory(inconsistent)
 
 
 
