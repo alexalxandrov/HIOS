@@ -51,3 +51,25 @@ Include:
 - source URLs, dates, and uncertainty labels.
 
 Do not claim that signatures, antivirus, TPM presence, Secure Boot, or a microkernel alone make the system secure.
+
+
+## Additional required findings — checked 2026-12-20
+
+The report must explicitly distinguish:
+- UEFI Secure Boot image authentication from TPM measured boot/PCR logging;
+- TPM device presence from provisioning, active PCR banks, event-log validity and successful HIOS attestation;
+- a TPM quote from a policy decision that interprets its PCR/event-log state;
+- signed content from benign content, and malware-scan verdicts from execution authorization.
+
+For Intel VT-d, map the full flow from ACPI DMAR parsing through requester-ID/device-scope resolution, default-deny DMA domains, context/IOTLB invalidation and completion, interrupt remapping, ACS/P2P isolation, bus-master enablement and driver teardown. Explain when a device must be disabled rather than mapped permissively.
+
+Use Target 001's xHCI/shared-SRAM group as a concrete case study. Do not treat Linux IOMMU group numbers alone as proof of hardware isolation.
+
+For file trust, explicitly cover immutable object identity, scan/parse TOCTOU, archives and decompression limits, path traversal/link handling, alternate streams/metadata, encrypted containers, mmap/execute paths, signature provenance, and scanner/policy fail-closed behaviour.
+
+Primary references:
+- https://cdrdv2-public.intel.com/831418/vt-directed-io-spec.pdf
+- https://uefi.org/specs/UEFI/2.10/32_Secure_Boot_and_Driver_Signing.html
+- https://uefi.org/specs/UEFI/2.10/03_Boot_Manager.html
+- https://trustedcomputinggroup.org/resource/pc-client-firmware-integrity-measurement-specification/
+- https://docs.sel4.systems/projects/sel4/verified-configurations.html
