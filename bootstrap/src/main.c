@@ -46,11 +46,12 @@ static int validate_bootinfo(const seL4_BootInfo *bootinfo)
     }
     const seL4_Word extra_pages =
         bootinfo->extraBIPages.end - bootinfo->extraBIPages.start;
-    if (extra_pages > ((seL4_Word)-1) / seL4_PageSize) {
+    const seL4_Word page_size = (seL4_Word)1 << seL4_PageBits;
+    if (extra_pages > ((seL4_Word)-1) / page_size) {
         puts("HIOS_BOOTSTRAP_ERROR extra_bi_pages_capacity_overflow");
         return -1;
     }
-    const seL4_Word extra_capacity = extra_pages * seL4_PageSize;
+    const seL4_Word extra_capacity = extra_pages * page_size;
     if (bootinfo->extraLen > extra_capacity) {
         puts("HIOS_BOOTSTRAP_ERROR extra_bootinfo_length_exceeds_mapped_capacity");
         return -1;
