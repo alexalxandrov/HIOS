@@ -6,6 +6,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: sel4-17.0.0-smoke
+  cancel-in-progress: true
+
 jobs:
   sel4test-x86_64:
     name: Pinned seL4Test 17.0.0 / QEMU TCG
