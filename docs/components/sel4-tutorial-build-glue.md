@@ -5,7 +5,8 @@ Status: **build-tooling dependency only; not part of the HIOS runtime**.
 - Upstream: https://github.com/seL4/sel4-tutorials
 - Exact revision: `9fa3ebef81e84e77029373b80a32bb87f884a356`
 - Manifest repository: https://github.com/seL4/sel4-tutorials-manifest
-- Manifest revision: `c92a2da705bee6efd69e8a5a329bba44f58c312e`
+- Manifest branch tip observed by CI: `c92a2da705bee6efd69e8a5a329bba44f58c312e`.
+- Exact `default.xml` Git blob: `cd48ebb9026cb44e528be5f20f8e22c4d3f51f86`; CI verifies this blob before syncing. The XML pins every project revision.
 - License: BSD-2-Clause. No tutorial source files are copied into HIOS.
 - Purpose: use upstream CMake package discovery and rootserver/elfloader integration in the disposable build workspace.
 - HIOS-owned files: `bootstrap/CMakeLists.txt` and `bootstrap/src/main.c`.
