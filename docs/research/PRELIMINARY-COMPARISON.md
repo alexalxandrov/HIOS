@@ -158,3 +158,21 @@ Sources (official primary sources; checked 2026-12-20):
 - Verified configurations and explicit IOMMU/startup exclusions: https://docs.sel4.systems/projects/sel4/verified-configurations.html
 - Current x86 configuration options: https://docs.sel4.systems/projects/sel4/configurations.html
 - seL4 release announcements: https://sel4.discourse.group/t/october-2026-releases-of-sel4-microkit-camkes-capdl-and-rust-support/1089
+
+
+## 11. Target 001 driver evidence — initial donor shortlist
+
+A partial device survey is now recorded in [REPORT-C-DRIVERS.md](reports/REPORT-C-DRIVERS.md). It is a source-based synthesis, not an independent agent report, hardware validation, code-import approval, or implementation authorization.
+
+The first practical sequence is:
+
+1. **UEFI GOP framebuffer** for first visible output; defer i915/DRM and GPU acceleration.
+2. **FreeBSD NVMe** as the leading initial storage code-donor candidate. The inspected PCI/controller/queue/namespace files carry BSD-2-Clause headers. Their FreeBSD device, DMA, interrupt, and memory dependencies still need replacement by HIOS interfaces.
+3. **FreeBSD xHCI** as the leading USB controller code-donor candidate. The inspected xHCI PCI glue, controller core, and register header carry BSD-2-Clause headers; the wider USB stack remains a separate porting and license audit. Start with HID-only.
+4. **FreeBSD native iwx** as a later AX200 candidate. It explicitly lists PCI 8086:2723, but its support is not full 802.11ax or hardware crypto-offload parity. Its source has mixed SPDX expressions and needs a file-by-file audit. The required `iwlwifi-cc-a0-77.ucode` firmware blob has separate licensing terms.
+
+The target's observed Linux IOMMU topology puts NVMe and AX200 in their own groups, while the built-in xHCI controller shares a group with Intel shared SRAM. HIOS must reproduce and validate this topology before device assignment; Linux observations are not HIOS enforcement.
+
+These findings change the initial **driver donor shortlist**, not the kernel choice. The kernel and all ADRs remain undecided/PROPOSED. No donor code has been imported.
+
+Checked 2026-12-20. Exact source revisions, file paths, license samples, limitations, validation gates, and unknowns are in the report.
