@@ -1,16 +1,16 @@
 # HIOS engineering status and agent handoff
 
-Last checked: **2026-12-20 21:40 UTC**  
+Last checked: **2026-12-20 21:44 UTC**  
 Repository: [alexalxandrov/HIOS](https://github.com/alexalxandrov/HIOS)  
 Main HEAD at this refresh: `5b4362121e035f7ca882bb293ada1b182eeca0ff`  
 Prototype 1 merged by [PR #9](https://github.com/alexalxandrov/HIOS/pull/9), squash commit `26e86106cd8ce29946c4ec1eb6d82fe3c71422af`  
-Prototype 2 branch: `feature/child-cspace-one-endpoint` (not merged); last committed revision at this refresh: `35208eabe79966abfe611fe2fdc81d37521c018f`
+Prototype 2 branch: `feature/child-cspace-one-endpoint` (not merged); last committed revision at this refresh: `a3557ba8e3889054f3640e0d00a198e9e2906ed7`
 
 This file is the short operational handoff for every new contributor or AI agent. It is a dated snapshot, not a live status page: re-check linked GitHub Actions runs before making workflow changes or claiming a result.
 
 ## 1. Project state
 
-**Current stage: seL4 foundation qualification; bootstrap prototypes 0 and 1 are merged. Prototype 2 has one passing QEMU child-TCB/CSpace/IPC/cleanup run on a feature branch; a hardened repeat is pending. No memory isolation or production service exists.**
+**Current stage: seL4 foundation qualification; bootstrap prototypes 0 and 1 are merged. Prototype 2 has one passing QEMU child-TCB/CSpace/IPC/cleanup run on a feature branch; two QEMU passes, including hardened negative tests, have succeeded. No memory isolation or production service exists.**
 
 - HIOS is a native bare-metal x86_64 security-first desktop OS.
 - ADR-0001 — standalone upstream seL4 — is **ACCEPTED**.
@@ -89,7 +89,7 @@ The shell wrapper was locally tested with a successful command and a synthetic f
 - CSpace root guard is 60 zero bits; slot 0 is null and slot 1 contains the only minted Endpoint capability. Mint used `seL4_CanWrite`; debug tags were slot0=0, slot1=4. The child sent a zero-word message; parent received label `0x48494f53`, length 0, badge 0, child result 1.
 - Negative paths passed: CNode radix zero, device untyped for CNode and TCB, wrong CSpace root, wrong VSpace root and misaligned IPC buffer. Error values matched `seL4_InvalidArgument`, `seL4_IllegalOperation` and `seL4_AlignmentError`.
 - Cleanup passed: child suspended, child Endpoint cap deleted, TCB/CNode caps deleted, both source untypeds revoked through `seL4_CNode_Revoke`; both parent destination slots became null and original parent Endpoint remained valid.
-- Hardened repeat [run #55](https://github.com/alexalxandrov/HIOS/actions/runs/50683612538) adds CNode insufficient-memory, occupied parent destination and a full 16-slot inventory assertion. It was pending at this status timestamp.
+- Hardened repeat [run #56](https://github.com/alexalxandrov/HIOS/actions/runs/50683655953) passed CNode insufficient-memory, occupied parent destination and full 16-slot inventory assertions. Evidence artifact [17389327245](https://github.com/alexalxandrov/HIOS/actions/runs/50683655953/artifacts/17389327245), SHA-256 `8b30ef53c2335b1e3d85b679ea12f1f24d95cf4f4e9122308417a91d0162c6dc`.
 - Scope boundary: child shares initial VSpace and IPC-buffer mapping; no memory isolation, independent TLS, process model, service manager, stable IPC ABI, device capability, DMA, IOMMU, SMP, UEFI or physical boot is validated. Child entry avoids libc/TLS and uses TLS-independent zero-word IPC.
 - TCB-specific insufficient-memory rejection cannot currently be tested: smallest live RAM untyped is 11 bits, equal to the generated TCB object exponent. The CNode path exercises the insufficient-memory error class. Endpoint rights are configured with `seL4_CanWrite`, but the debug cap tag does not introspect rights bits; no separate negative receive-rights syscall test exists.
 
