@@ -4,6 +4,7 @@ Status: **PROPOSED HOST-ONLY MODEL — NOT AN ALLOCATOR OR AUTHORITY DECISION**
 
 Related evidence:
 - [Pinned seL4 17.0.0 BootInfo audit](SEL4-17.0.0-BOOTINFO-AUDIT.md)
+- [Pinned seL4 17.0.0 untyped retype audit](SEL4-17.0.0-UNTYPED-RETYPE-AUDIT.md)
 - [Bootstrap/two-service prototype plan](HIOS-BOOTSTRAP-PROTOTYPE-PLAN.md)
 - [ADR-0002: native ABI and IPC](../adr/0002-native-abi-ipc.md), still PROPOSED
 
