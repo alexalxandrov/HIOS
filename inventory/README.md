@@ -62,3 +62,19 @@ git push
 ```
 
 If you do not want to publish the report, keep it local and share only selected fields or a redacted copy.
+
+## Development toolchain inventory
+
+Before building L4Re/Fiasco or seL4, collect the installed tools and target CPU features without changing the Kali host:
+
+~~~bash
+bash tools/collect-dev-environment.sh
+~~~
+
+Default output:
+
+~~~text
+inventory/dev-environment-report.md
+~~~
+
+The file is ignored by Git. The collector does not install packages, run builds, use root, change firmware/EFI/TPM, or write to disks beyond its own report. It records the CPU flags needed by the Microkit x86_64 generic configuration, available compiler/build/emulator tools, RAM and free space on the filesystem containing the HIOS checkout. It deliberately omits hostname, username, serials, UUIDs, network addresses and full filesystem paths. Review before sharing.
