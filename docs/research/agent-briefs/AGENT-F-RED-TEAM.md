@@ -4,13 +4,13 @@ Status: OPEN RESEARCH TASK. This agent must be skeptical and independent.
 
 ## Objective
 
-Challenge HIOS's proposed direction as if reviewing a high-assurance OS project with limited engineering resources. Do not assume the current preferred ideas are correct.
+Independently challenge HIOS's owner-approved standalone seL4 kernel decision and the system architecture around it, as if reviewing a high-assurance OS project with limited engineering resources. Do not assume the decision is correct; identify concrete blockers or confirm it within a bounded threat model. Only the owner may reopen ADR-0001.
 
 ## Required review scope
 
 - Native no-VM component architecture.
-- seL4 as a kernel candidate.
-- L4Re/Fiasco.OC and NOVA alternatives.
+- standalone seL4 17.0.0 as the selected kernel, including X64 proof scope, SMP, IOMMU, boot/startup and DMA trust assumptions.
+- L4Re/Fiasco.OC as a conditional fallback only; NOVA only if evidence identifies a concrete reason to reopen ADR-0001.
 - QNX/BlackBerry-inspired service model.
 - Selective code reuse from Linux/BSD/ReactOS/Redox/GrapheneOS.
 - Genode reference-only constraint.
@@ -43,7 +43,7 @@ Must contain:
 - proposed ADR changes;
 - a deliberately strong counterproposal to the current direction.
 
-Do not modify the kernel choice, ADR status, or implementation. This is a review, not a decision.
+Do not modify the kernel choice, ADR status, or implementation. This is an independent challenge of the accepted decision, not a decision-making authority.
 
 
 ## Independence protocol — 2026-12-20
@@ -53,3 +53,18 @@ A same-session preliminary review exists at docs/research/reports/REPORT-F-CRITI
 For a genuinely independent review, first produce a blind assessment of the project charter, platform target, ADRs and roadmap without reading Reports A/B/C/E/F. Commit that initial assessment. Only then read the research reports and write a second section identifying agreement, disagreement, overlooked risks and factual corrections. Do not merely reproduce the current risk table.
 
 The independent reviewer must specifically test the L4Re SSK certification interpretation, single-socket side-channel constraints, seL4 proof scope, PCI ACS/IOMMU assumptions, driver dependency closures, and the feasibility of the reduced native prototype. It must distinguish a framework's general features from actual Target 001 validation.
+
+
+## Post-selection review requirements — 2026-12-20
+
+ADR-0001 now ACCEPTS standalone seL4 as the HIOS kernel foundation. The independent review must:
+- examine release 17.0.0 sources and matching l4v proofs, not rely on summary statements;
+- resolve the `KernelFastpath=ON` setting in `X64_verified.cmake` versus the documented "no fast path" proof scope;
+- analyse that the proof-oriented X64 config has `KernelMaxNumNodes=1`, while SMP is supported but unverified;
+- address the release caveat that SMP is not expected to provide strong intransitive non-interference for information flow;
+- assess trusted-driver/device-untyped authority and the unverified x86 IOMMU path;
+- propose a small credible single-core baseline and identify what must change to reach a secure four-core laptop;
+- state explicit, testable conditions that would justify reopening ADR-0001;
+- use [SEL4-QUALIFICATION-PLAN.md](../SEL4-QUALIFICATION-PLAN.md) as the active baseline, but independently verify its claims.
+
+Do not simply restate the same-session Report F. Commit the blind assessment first, then compare it against the existing reports.
