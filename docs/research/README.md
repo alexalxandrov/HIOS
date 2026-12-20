@@ -114,3 +114,12 @@ The critical platform rule is now explicit: do not enable bus mastering for a de
 Secure Boot and measured boot are separate controls. The target was reported with Secure Boot disabled and TPM 2.0 present; neither observation establishes that HIOS boot trust is configured or validated. HIOS file scanning must remain separate from execution authorization.
 
 Issue #5 remains open for independent red-team review and deeper platform qualification. ADR-0004 remains PROPOSED.
+
+
+## Component OS and native service architecture report
+
+| Track | Status | Notes |
+|---|---|---|
+| [Native component OS and IPC survey](reports/REPORT-B-COMPONENT-OS.md) | INITIAL / PARTIAL | Source-based synthesis added 2026-12-20. Not an independent-agent report or final ABI specification. |
+
+The main architectural constraint is separation of naming from authority: service names and paths are for discovery; access is granted by a capability checked against caller identity, rights and policy. The report proposes a native HIOS IPC contract with bounded typed messages, sync request/reply plus async notifications, explicit shared-memory capabilities and safe service restart semantics. ADR-0002 remains PROPOSED; no wire format or syscall ABI is selected.
