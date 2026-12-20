@@ -2,7 +2,9 @@
 """Host-side negative and boundary tests for the HIOS seL4 BootInfo decoder."""
 from __future__ import annotations
 
+import random
 import struct
+from dataclasses import replace
 import sys
 import unittest
 from pathlib import Path
@@ -15,10 +17,20 @@ from tools.hios_bootinfo import (
     DEFAULT_MAX_UNTYPED_CAPS,
     SEL4_MULTIBOOT_MAX_MMAP_ENTRIES,
     X86_MMAP_ENTRY_BYTES,
+    X86_MMAP_ENTRY_SIZE_FIELD,
     X86_MMAP_ARRAY_BYTES,
     BootInfoError,
     BootInfoProfile,
+    ExtraBootInfoChunk,
+    UntypedDescriptor,
     parse_bootinfo,
+    parse_x86_memory_map_chunk,
+)
+
+from tools.hios_untyped_inventory import (
+    UntypedRecord,
+    build_untyped_inventory,
+    rank_ram_candidates,
 )
 
 PAGE_BYTES = 4096
@@ -268,6 +280,180 @@ class BootInfoParserTests(unittest.TestCase):
         struct.pack_into("<QQ", frame, 120, 16, 18)
         with self.assertRaisesRegex(BootInfoError, "duplicate singleton"):
             parse_bootinfo(frame, extra + b"\x00" * (PAGE_BYTES - len(extra)))
+
+
+    def test_deterministic_random_valid_untyped_tables_round_trip(self) -> None:
+        rng = random.Random(0x48494F53)
+        for _ in range(128):
+            descriptors: list[tuple[int, int, int]] = []
+            cursor = 0x10000000
+            for _ in range(rng.randrange(0, 25)):
+                size_bits = rng.randrange(4, 21)
+                size_bytes = 1 << size_bits
+                cursor = (cursor + size_bytes - 1) & ~(size_bytes - 1)
+                descriptors.append((cursor, size_bits, rng.randrange(0, 2)))
+                cursor += size_bytes + PAGE_BYTES
+
+            frame, extra = make_fixture(untyped_descs=descriptors)
+            info = parse_bootinfo(frame, extra)
+            self.assertEqual(info.region("untyped").count, len(descriptors))
+            self.assertEqual(
+                [(item.physical_base, item.size_bits, int(item.is_device))
+                 for item in info.untyped_descriptors],
+                descriptors,
+            )
+
+    def test_deterministic_byte_mutations_never_escape_as_unexpected_exceptions(self) -> None:
+        rng = random.Random(0xB0071F0)
+        chunk = struct.pack("<QQI", BOOTINFO_ID_X86_TSC_FREQ, 20, 2400)
+        base_frame, base_extra = make_fixture(extra_chunks=chunk)
+
+        for _ in range(512):
+            frame = bytearray(base_frame)
+            extra = bytearray(base_extra)
+            target = rng.randrange(2)
+            buffer = frame if target == 0 else extra
+            if buffer:
+                for _ in range(rng.randrange(1, 5)):
+                    index = rng.randrange(len(buffer))
+                    buffer[index] = rng.randrange(256)
+            try:
+                parse_bootinfo(frame, extra)
+            except BootInfoError:
+                pass
+            except Exception as exc:  # parser must fail closed with its public error type
+                self.fail(f"mutation escaped as {type(exc).__name__}: {exc}")
+
+    def test_random_valid_memory_map_chunks_round_trip(self) -> None:
+        rng = random.Random(0x4D4D4150)
+        for _ in range(128):
+            expected: list[tuple[int, int, int, int]] = []
+            records = bytearray()
+            for _ in range(rng.randrange(0, SEL4_MULTIBOOT_MAX_MMAP_ENTRIES + 1)):
+                base = rng.randrange(0, 1 << 52)
+                length = rng.randrange(0, min(1 << 32, (1 << 64) - base))
+                memory_type = rng.randrange(1, 6)
+                expected.append((X86_MMAP_ENTRY_SIZE_FIELD, base, length, memory_type))
+                records.extend(struct.pack(
+                    "<IQQI", X86_MMAP_ENTRY_SIZE_FIELD, base, length, memory_type
+                ))
+            payload = struct.pack("<I", len(records)) + bytes(records)
+            chunk = ExtraBootInfoChunk(
+                chunk_id=2, length=16 + len(payload), payload=payload
+            )
+            parsed = parse_x86_memory_map_chunk(chunk)
+            self.assertEqual(
+                [(item.entry_size, item.physical_base, item.length_bytes, item.memory_type)
+                 for item in parsed],
+                expected,
+            )
+
+    def test_random_malformed_memory_map_payloads_only_raise_bootinfo_error(self) -> None:
+        rng = random.Random(0xBAD0C0DE)
+        for _ in range(512):
+            payload = bytes(rng.randrange(256) for _ in range(rng.randrange(0, 96)))
+            chunk = ExtraBootInfoChunk(
+                chunk_id=2, length=16 + len(payload), payload=payload
+            )
+            try:
+                parse_x86_memory_map_chunk(chunk)
+            except BootInfoError:
+                pass
+            except Exception as exc:
+                self.fail(f"malformed mmap escaped as {type(exc).__name__}: {exc}")
+
+
+
+    def test_untyped_inventory_pairs_descriptors_with_initial_slots(self) -> None:
+        descriptors = [
+            (0x10000000, 20, 0),
+            (0x40000000, 30, 1),
+            (0x20000000, 24, 0),
+        ]
+        frame, extra = make_fixture(untyped_descs=descriptors)
+        info = parse_bootinfo(frame, extra)
+        inventory = build_untyped_inventory(info)
+
+        self.assertEqual([item.slot for item in inventory], [28, 29, 30])
+        self.assertEqual([item.kind for item in inventory], ["ram", "device", "ram"])
+        self.assertEqual([item.size_bytes for item in inventory], [1 << 20, 1 << 30, 1 << 24])
+        self.assertEqual([item.eligible_for_ram_allocation for item in inventory],
+                         [True, False, True])
+
+    def test_untyped_candidate_ranking_is_smallest_sufficient_ram_first(self) -> None:
+        descriptors = [
+            (0x10000000, 20, 0),
+            (0x40000000, 30, 1),
+            (0x20000000, 24, 0),
+        ]
+        frame, extra = make_fixture(untyped_descs=descriptors)
+        inventory = build_untyped_inventory(parse_bootinfo(frame, extra))
+
+        candidates = rank_ram_candidates(inventory, 20)
+        self.assertEqual([item.slot for item in candidates], [28, 30])
+        self.assertEqual([item.size_bits for item in candidates], [20, 24])
+
+    def test_device_untyped_is_never_a_ram_candidate(self) -> None:
+        frame, extra = make_fixture(untyped_descs=[(0x40000000, 30, 1)])
+        inventory = build_untyped_inventory(parse_bootinfo(frame, extra))
+        self.assertEqual(rank_ram_candidates(inventory, 20), ())
+
+    def test_untyped_candidate_request_rejects_invalid_size_bits(self) -> None:
+        frame, extra = make_fixture()
+        inventory = build_untyped_inventory(parse_bootinfo(frame, extra))
+        for invalid in (True, False, 3, 48, 20.0, "20"):
+            with self.subTest(invalid=invalid):
+                with self.assertRaises(ValueError):
+                    rank_ram_candidates(inventory, invalid)  # type: ignore[arg-type]
+
+    def test_untyped_inventory_rejects_descriptor_count_mismatch(self) -> None:
+        frame, extra = make_fixture()
+        info = parse_bootinfo(frame, extra)
+        inconsistent = replace(info, untyped_descriptors=())
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            build_untyped_inventory(inconsistent)
+
+
+
+    def test_untyped_inventory_rejects_misaligned_manual_descriptor(self) -> None:
+        frame, extra = make_fixture()
+        info = parse_bootinfo(frame, extra)
+        malformed = replace(
+            info,
+            untyped_descriptors=(UntypedDescriptor(0x10000001, 20, False),),
+        )
+        with self.assertRaisesRegex(ValueError, "misaligned"):
+            build_untyped_inventory(malformed)
+
+    def test_untyped_inventory_rejects_overlapping_manual_descriptors(self) -> None:
+        frame, extra = make_fixture(untyped_descs=[
+            (0x10000000, 20, 0),
+            (0x20000000, 20, 1),
+        ])
+        info = parse_bootinfo(frame, extra)
+        malformed = replace(
+            info,
+            untyped_descriptors=(
+                UntypedDescriptor(0x10000000, 20, False),
+                UntypedDescriptor(0x10000000, 20, True),
+            ),
+        )
+        with self.assertRaisesRegex(ValueError, "overlap physically"):
+            build_untyped_inventory(malformed)
+
+    def test_candidate_ranking_rejects_duplicate_slots(self) -> None:
+        record = UntypedRecord(28, 0x10000000, 20, False)
+        with self.assertRaisesRegex(ValueError, "duplicate CNode slot"):
+            rank_ram_candidates((record, record), 20)
+
+    def test_candidate_ranking_rejects_overlapping_inventory_ranges(self) -> None:
+        records = (
+            UntypedRecord(28, 0x10000000, 20, False),
+            UntypedRecord(29, 0x10000000, 20, True),
+        )
+        with self.assertRaisesRegex(ValueError, "overlap physically"):
+            rank_ram_candidates(records, 20)
+
 
 
 if __name__ == "__main__":

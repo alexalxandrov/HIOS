@@ -2,13 +2,14 @@
 
 Last checked: **2026-12-20 20:55 UTC**  
 Repository: [alexalxandrov/HIOS](https://github.com/alexalxandrov/HIOS)  
-Main branch contains the architecture proposal updates recorded in ADR-0006; bootstrap implementation remains isolated in Draft PR #8.
+Main HEAD at branch start: `0ff94bb8e4538e1403a9dca6aebd143928b0c4bc`  
+Bootstrap code/workflow revision at this refresh: `c999894caf45c86c92cac958bf4a8b6dad4ce682`
 
 This file is the short operational handoff for every new contributor or AI agent. It is a dated snapshot, not a live status page: re-check linked GitHub Actions runs before making workflow changes or claiming a result.
 
 ## 1. Project state
 
-**Current stage: seL4 foundation qualification, then HIOS bootstrap engineering.**
+**Current stage: seL4 foundation qualification in parallel with HIOS bootstrap prototype 0.**
 
 - HIOS is a native bare-metal x86_64 security-first desktop OS.
 - ADR-0001 — standalone upstream seL4 — is **ACCEPTED**.
@@ -16,7 +17,10 @@ This file is the short operational handoff for every new contributor or AI agent
 - The initial release qualification baseline is seL4 17.0.0, classic X64, single-core, proof-aligned CSpec with `KernelFastpath=OFF`, `KernelIOMMU=OFF`, `KernelMaxNumNodes=1`, and `KernelX86MicroArch=nehalem`.
 - The CRefine scope is X64 slowpath C-level refinement only. It is not linked-kernel-ELF verification, fastpath proof, HIOS verification, boot-chain proof, IOMMU qualification or target-hardware qualification.
 - The pinned upstream seL4Test QEMU smoke test previously passed 124 tests, with 59 disabled. It is upstream kernel test evidence, not a HIOS system test.
-- A host-side seL4 BootInfo metadata decoder and synthetic tests now exist. Draft PR [#8](https://github.com/alexalxandrov/HIOS/pull/8) contains the first HIOS-owned root-task prototype. Native x86_64 compilation and ELF checks passed; QEMU smoke test [#25](https://github.com/alexalxandrov/HIOS/actions/runs/50677422023) also passed and captured `HIOS_BOOTINFO node=0/1 cnode_bits=16 untyped_slots=95 extra_bytes=1292` plus `HIOS_BOOTSTRAP_READY prototype=0 authority=unchanged services=0`. QEMU was stopped by the configured 30-second timeout after the marker was observed. The evidence bundle is artifact [17387076595](https://github.com/alexalxandrov/HIOS/actions/runs/50677422023/artifacts/17387076595), SHA-256 `ab17c60f8d37de31d2ecb76a271a01e025ea0d57bd73365b214cd0b760519202`. A second successful run [#28](https://github.com/alexalxandrov/HIOS/actions/runs/50678294694) captured the generated CMake cache and header: `KernelMaxNumBootinfoUntypedCaps=230`, `CONFIG_MAX_NUM_BOOTINFO_UNTYPED_CAPS=230`, `KernelFastpath=OFF`, `KernelIOMMU=OFF`, `KernelMaxNumNodes=1`; the live count 95 is below the configured cap of 230. Config evidence artifact [17386887338](https://github.com/alexalxandrov/HIOS/actions/runs/50678294694/artifacts/17386887338), SHA-256 `978e967ceac0d67a332e7e924a0ad1dcfe1de02bcad6e07eb3ac8d53bcba446b`. This validates initial-task entry and its current bounded BootInfo checks only; it does not validate capability allocation/revocation, service isolation, IPC, UEFI, physical hardware or the full system. PR #8 remains unmerged. No HIOS service, device driver, bootloader or desktop has been implemented. The PR branch now includes four deterministic property/mutation tests and a host-only non-mutating untyped inventory/candidate-ranking model. Host CI [run #31](https://github.com/alexalxandrov/HIOS/actions/runs/50678650004) passed Python compilation and all 53 tests (0.735 seconds), including device-untyped exclusion, descriptor-to-slot mapping, candidate ordering and adversarial inventory checks. These tests remain synthetic and do not validate live CNode object types or rights.
+- A host-side seL4 BootInfo metadata decoder and synthetic tests now exist.
+- A first HIOS-owned initial root-task prototype now exists on branch [`feature/bootstrap-root-task-v0`](https://github.com/alexalxandrov/HIOS/tree/feature/bootstrap-root-task-v0): `bootstrap/src/main.c` obtains BootInfo through the pinned seL4 runtime, validates a bounded metadata subset and emits a readiness marker. It deliberately creates no kernel objects, child tasks or delegated capabilities. [Run #25](https://github.com/alexalxandrov/HIOS/actions/runs/50677422023) passed in disposable QEMU; serial output reported `node=0/1`, `cnode_bits=16`, `untyped_slots=95`, `extra_bytes=1292`, followed by the exact readiness marker. The process was stopped by the expected 30-second timeout after marker capture. Run [#28](https://github.com/alexalxandrov/HIOS/actions/runs/50678294694) independently confirmed the generated build profile: CMake cache and generated header both set the untyped-capacity maximum to 230; Fastpath and IOMMU are OFF, max nodes is 1. The live count 95 is below the maximum. Config artifact [17386887338](https://github.com/alexalxandrov/HIOS/actions/runs/50678294694/artifacts/17386887338) SHA-256 `978e967ceac0d67a332e7e924a0ad1dcfe1de02bcad6e07eb3ac8d53bcba446b`.
+- The disposable build/QEMU workflow has passed its first end-to-end initial-task smoke test in QEMU; the remaining work is service isolation, IPC, authority lifecycle and the rest of the prototype acceptance matrix. Runs #1–#8 failed during initial workflow/YAML setup. Runs #9–#11 and #18–#19 were cancelled/superseded by later branch commits. Run [#12](https://github.com/alexalxandrov/HIOS/actions/runs/50675214611) failed before source sync because the workflow redundantly checked out the manifest tip. Runs [#13](https://github.com/alexalxandrov/HIOS/actions/runs/50675346324)–[#16](https://github.com/alexalxandrov/HIOS/actions/runs/50675641737) failed at the manifest-revision assertion; run #17 also failed at that assertion. The latest workflow verifies the exact upstream `default.xml` Git blob `cd48ebb9026cb44e528be5f20f8e22c4d3f51f86`. Early failures were resolved in sequence: the pinned page-size constant, explicit simulator generation, argparse's dash-prefixed argument handling, and simulator working directory. [Run #25](https://github.com/alexalxandrov/HIOS/actions/runs/50677422023) passed the full native build, ELF checks and QEMU readiness-marker test. The QEMU output and evidence bundle are recorded in [the bootstrap prototype plan](research/HIOS-BOOTSTRAP-PROTOTYPE-PLAN.md).
+- No HIOS service, process manager, device driver, bootloader or desktop exists yet.
 
 ## 2. Active formal-proof CI runs
 
@@ -50,6 +54,17 @@ The shell wrapper was locally tested with a successful command and a synthetic f
 - The upstream CRefine test has a 36,000-second CPU timeout; the GitHub job wall-clock timeout is 300 minutes.
 - A CRefine pass would validate only the exact pinned X64 slowpath C-level refinement session/configuration. Do not broaden the claim.
 
+
+## 2A. HIOS bootstrap prototype 0
+
+- Branch: `feature/bootstrap-root-task-v0` (not merged to main yet).
+- Source: `bootstrap/CMakeLists.txt`, `bootstrap/src/main.c`.
+- Scope: runtime BootInfo pointer acquisition, basic bounds/topology checks, bounded untyped slot count and extra BootInfo mapped-capacity check, readiness marker, then yield loop.
+- No object retype, CNode mutation, capability delegation, service creation, device access, or DMA/IRQ authority.
+- Build uses seL4 tutorials manifest `c92a2da705bee6efd69e8a5a329bba44f58c312e`, tutorials repo `9fa3ebef81e84e77029373b80a32bb87f884a356`, and overrides the kernel to exact source-lock commit `62e345c240a15671484530b4e6e069ce266c28d7`.
+- Build glue is recorded in `docs/components/sel4-tutorial-build-glue.md`. `bootstrap/CMakeLists.txt` now follows the pinned upstream root-task setup pattern (`sel4_tutorials_regenerate_tutorial` and `sel4_tutorials_setup_roottask_tutorial_environment`); no tutorial application source is copied into HIOS or linked as a HIOS runtime service.
+- Latest workflow [run #25](https://github.com/alexalxandrov/HIOS/actions/runs/50677422023) passed: native build and ELF checks succeeded; QEMU ran the image and the serial log contained `HIOS_BOOTINFO node=0/1 cnode_bits=16 untyped_slots=95 extra_bytes=1292` and `HIOS_BOOTSTRAP_READY prototype=0 authority=unchanged services=0`. The process was terminated by the expected 30-second test timeout (exit 124) after marker capture. Evidence artifact [17387076595](https://github.com/alexalxandrov/HIOS/actions/runs/50677422023/artifacts/17387076595) has SHA-256 `ab17c60f8d37de31d2ecb76a271a01e025ea0d57bd73365b214cd0b760519202`. This is a successful disposable QEMU initial-task smoke test, not a full bootstrap/two-service test or physical boot.
+
 ## 3. seL4 17.0.0 source qualification
 
 Formal proof source lock:
@@ -76,15 +91,15 @@ Key findings:
 5. Extra x86 BootInfo data is variable-length, chunked data. Parse `extraLen`, chunk header/length and extra page capacity with overflow-safe checks. Use `seL4_BootInfoFrameBits`, not a hard-coded 4 KiB assumption.
 6. The kernel's Multiboot parser and ELF structural checks are not a substitute for signed-artifact authentication by a trusted boot stage.
 
-The source audit was research-only. A host-side metadata decoder was subsequently added; it is not integrated into an initial task and has not been tested against a live BootInfo frame. No bootstrap implementation, physical boot, EFI/TPM/firmware action or disk modification has been performed.
+The source audit itself was research-only and predates the root-task prototype. The host-side metadata decoder is still not integrated into the initial task and has not been tested against a captured live BootInfo frame. Prototype 0 reads BootInfo through the seL4 runtime and reports a bounded subset, but does not call the host decoder. No physical boot, EFI/TPM/firmware action or disk modification has been performed.
 
 ## 5. Host-side BootInfo decoder
 
 Implemented:
 - `tools/hios_bootinfo.py` decodes the classic, non-MCS seL4 17.0.0 x86_64 base BootInfo frame, slot regions, untyped descriptors and extra-data chunk headers. It also parses the x86 MBMMAP payload's byte length and up to 50 fixed 24-byte entries, validates the 20-byte entry payload-size field and rejects 64-bit physical-range overflow.
 - The default profile uses the pinned x86_64 4 KiB page layout and the upstream `KernelMaxNumBootinfoUntypedCaps=230` default. A different kernel build must provide a separately reviewed profile.
-- `tests/test_hios_bootinfo.py` contains 32 synthetic positive/negative tests covering frame size, slot ranges, overlaps, untyped descriptor bounds/flags/alignment, malformed extra chunks and x86 memory-map payloads.
-- Host Python workflow [run #4](https://github.com/alexalxandrov/HIOS/actions/runs/50672120855) completed successfully after the memory-map parser was added: Python compilation and full `python -m unittest discover -s tests -v` both passed. Earlier host run #1 also passed.
+- `tests/test_hios_bootinfo.py` contains 44 deterministic synthetic positive/negative and property/mutation tests covering frame size, slot ranges, overlaps, untyped descriptor bounds/flags/alignment, malformed extra chunks and x86 memory-map payloads.
+- Host Python workflow [run #4](https://github.com/alexalxandrov/HIOS/actions/runs/50672120855) passed after the memory-map parser was added. Host CI [run #31](https://github.com/alexalxandrov/HIOS/actions/runs/50678650004) passed compilation and all 53 tests, including deterministic property/mutation tests and non-mutating untyped inventory policy tests (0.735 seconds). Earlier host run #1 also passed.
 
 Limitations:
 - The decoder handles metadata only. It parses the pinned x86 MBMMAP payload; other extra-chunk payloads (ACPI, framebuffer and VBE) remain raw bytes. It does not authenticate or interpret ACPI tables or framebuffer state.
@@ -92,7 +107,7 @@ Limitations:
 - It does not authenticate the boot chain, verify actual CNode slot contents/object types/rights, or delegate capabilities.
 - It is not linked into a HIOS root task; no ABI or service authority policy was approved.
 
-Next: verify the configured untyped descriptor capacity against generated build metadata, add fuzz/property tests and payload-specific parsers only where required, then integrate with a disposable root-task prototype.
+The generated profile is now cross-checked in [run #28](https://github.com/alexalxandrov/HIOS/actions/runs/50678294694): `KernelMaxNumBootinfoUntypedCaps=230` and `CONFIG_MAX_NUM_BOOTINFO_UNTYPED_CAPS=230` match, while the live descriptor count is 95. The host-only inventory model is covered by CI [run #31](https://github.com/alexalxandrov/HIOS/actions/runs/50678650004); it is not an allocator and never calls a seL4 capability operation. Next, review pinned untyped freeIndex/retype semantics and design a one-object experiment only after the policy is approved.
 
 ## 6. Architecture and security guardrails
 
@@ -107,12 +122,11 @@ Next: verify the configured untyped descriptor capacity against generated build 
 
 ## 7. Next tasks for the next agent
 
-1. Check live status and logs for [run #22](https://github.com/alexalxandrov/HIOS/actions/runs/50661948723) and [run #23](https://github.com/alexalxandrov/HIOS/actions/runs/50670329015). Preserve the exact result and evidence artifacts. Do not cancel or restart either run without a concrete reason.
-2. Retrieve the new bootstrap workflow run created by the simulator argument fix. Confirm that `simulate --dry-run` includes the intended serial/debugcon parameters, then inspect QEMU output for the readiness marker. Do not equate a timeout after marker observation with a clean shutdown; the root task is designed to yield indefinitely.
-3. Bootstrap run #23 exposed argparse option parsing; run #24 confirmed the `--option=value` correction and exposed a working-directory issue (`images/kernel-x86_64-pc99` was resolved relative to the repository root). The workflow now executes `simulate` from `$BUILD`; verify the next run before claiming QEMU boot.
-3. Review `tools/hios_bootinfo.py` against the exact generated X64 C configuration, especially `KernelMaxNumBootinfoUntypedCaps`; add property/fuzz tests and decide which extra-chunk payloads need bounded sub-parsers. Keep the parser host-only until the initial task exists.
-4. Define the initial task's minimum authority partition and service grants. Keep ADR-0002 PROPOSED; do not freeze the public ABI.
-5. Only after parser tests pass and a native non-Docker workspace is approved, build a disposable single-core QEMU rootserver/two-service prototype.
+1. Review the pinned seL4 17.0.0 untyped.c implementation and document exact Untyped freeIndex, retype alignment, object-size and failure semantics before writing any allocator or retype code.
+2. Review the host-only inventory model in `tools/hios_untyped_inventory.py` and its policy note. It ranks candidates but cannot know object-specific free-index state; do not call it an allocator.
+3. Define a non-mutating object-specific selection policy and negative tests, including device exclusion and stale/duplicate inventory rejection.
+4. Only after owner review, design a disposable QEMU test that creates exactly one harmless kernel object and verifies its object type, rights, slot, physical range and failure behaviour. Do not start child services or delegate device authority.
+5. Keep ADR-0002 PROPOSED. Read the pinned BootInfo audit before changing root CSpace or capability handoff. Continue to monitor CRefine [run #22](https://github.com/alexalxandrov/HIOS/actions/runs/50661948723) and [run #23](https://github.com/alexalxandrov/HIOS/actions/runs/50670329015); do not cancel either without a concrete reason.
 
 ## 8. Workflow editing caution
 
