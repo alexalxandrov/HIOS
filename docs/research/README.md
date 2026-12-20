@@ -151,3 +151,9 @@ A read-only local inventory collector is available at tools/collect-dev-environm
 
 
 The read-only source lock recorder at tools/record-source-lock.sh records exact Git revisions after a multi-repository sync. Use it before building a candidate so the source state can be reproduced; review its local output before sharing.
+
+
+## seL4 system-construction research
+
+[SEL4-SYSTEM-CONSTRUCTION.md](SEL4-SYSTEM-CONSTRUCTION.md) compares direct seL4 API + HIOS-owned dynamic manager, capDL, Microkit 2.4.0 and CAmkES. Its preliminary hypothesis is a HIOS-owned dynamic process/service manager with a small static boot graph; no framework or ABI is selected. ADR-0002 remains PROPOSED. The same note describes the minimum two-service capability/IPC prototype that should precede an ADR-0002 decision.
+
