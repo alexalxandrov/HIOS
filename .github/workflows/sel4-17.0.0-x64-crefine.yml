@@ -134,6 +134,389 @@ jobs:
           ./isabelle/bin/isabelle components -a
           ./isabelle/bin/isabelle build -bv HOL 2>&1 | tee "$RUNNER_TEMP/isabelle-hol.log"
 
+      - name: Build and assert proof-aligned X64 C specification inputs
+        if: steps.capacity.outputs.can_run == 'true'
+        env:
+          L4V_ARCH: X64
+          KERNEL_CMAKE_EXTRA_OPTIONS: -DKernelFastpath=OFF
+        run: |
+          set -Eeuo pipefail
+          cd "$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0/l4v/spec/cspec/c"
+          make cspec 2>&1 | tee "$RUNNER_TEMP/x64-cspec-build.log"
+          BUILD="$PWD/build/X64"
+          CACHE="$BUILD/CMakeCache.txt"
+          test -s "$CACHE"
+          grep -Eq '^KernelFastpath:BOOL=OFF        if: steps.capacity.outputs.can_run == 'true'
+        env:
+          L4V_ARCH: X64
+          KERNEL_CMAKE_EXTRA_OPTIONS: -DKernelFastpath=OFF
+        run: |
+          set -Eeuo pipefail
+          cd "$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0/l4v"
+          {
+            echo "## Proof invocation"
+            echo 'L4V_ARCH=X64 KERNEL_CMAKE_EXTRA_OPTIONS=-DKernelFastpath=OFF ./run_tests CRefine'
+            echo "This uses the pinned X64 verified base config but explicitly disables fastpath to match the X64 Refine_C theory's fp=False assumption."
+          } >> "$GITHUB_STEP_SUMMARY"
+          set +e
+          ./run_tests CRefine 2>&1 | tee "$RUNNER_TEMP/x64-crefine.log"
+          proof_rc=${PIPESTATUS[0]}
+          set -e
+          echo "$proof_rc" > "$RUNNER_TEMP/x64-crefine.exit-code"
+          exit "$proof_rc"
+
+      - name: Capture generated proof configuration
+        if: always()
+        run: |
+          set -Eeuo pipefail
+          OUT="$RUNNER_TEMP/x64-crefine-evidence"
+          mkdir -p "$OUT"
+          cp -a "$RUNNER_TEMP/proof-capacity.txt" "$OUT/" 2>/dev/null || true
+          cp -a "$RUNNER_TEMP/proof-source-lock.txt" "$OUT/" 2>/dev/null || true
+          cp -a "$RUNNER_TEMP/sel4-python-freeze.txt" "$OUT/" 2>/dev/null || true
+          cp -a "$RUNNER_TEMP/isabelle-hol.log" "$OUT/" 2>/dev/null || true
+          cp -a "$RUNNER_TEMP/x64-crefine.log" "$OUT/" 2>/dev/null || true
+          cp -a "$RUNNER_TEMP/x64-crefine.exit-code" "$OUT/" 2>/dev/null || true
+          ROOT="$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0"
+          if [[ -d "$ROOT/l4v/spec/cspec/c/build/X64" ]]; then
+            mkdir -p "$OUT/l4v-cspec-build"
+            find "$ROOT/l4v/spec/cspec/c/build/X64" -maxdepth 3 -type f \
+              \( -name 'CMakeCache.txt' -o -name 'gen_config.h' -o -name 'kernel_all.c_pp' -o -name 'kernel.elf' -o -name 'umm_types.txt' \) \
+              -exec cp --parents '{}' "$OUT/l4v-cspec-build" \;
+          fi
+          if [[ -f "$ROOT/l4v/machine/X64/Kernel_Config.thy" ]]; then
+            cp "$ROOT/l4v/machine/X64/Kernel_Config.thy" "$OUT/"
+          fi
+          if [[ -f "$ROOT/l4v/spec/cspec/c/build/X64/CMakeCache.txt" ]]; then
+            grep -E '^(KernelFastpath|KernelVerificationBuild|KernelMaxNumNodes|KernelIOMMU|KernelX86MicroArch):' \
+              "$ROOT/l4v/spec/cspec/c/build/X64/CMakeCache.txt" > "$OUT/x64-cmake-config.txt" || true
+          fi
+          find "$OUT" -type f -print0 | sort -z | xargs -0 -r sha256sum > "$OUT/SHA256SUMS.txt"
+
+      - name: Upload proof run evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sel4-17.0.0-x64-crefine-evidence
+          path: ${{ runner.temp }}/x64-crefine-evidence
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Report whether the proof session actually ran
+        if: always()
+        run: |
+          if [[ "${{ steps.capacity.outputs.can_run }}" != "true" ]]; then
+            echo "## RESULT: NOT RUN — insufficient runner capacity" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [[ -f "$RUNNER_TEMP/x64-crefine.exit-code" ]] && [[ "$(cat "$RUNNER_TEMP/x64-crefine.exit-code")" == "0" ]]; then
+            echo "## RESULT: CRefine session completed successfully. This is the pinned X64 slowpath/fastpath-disabled C-level refinement proof only; it is not binary verification, fastpath proof, HIOS verification or hardware qualification." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "## RESULT: proof session failed or did not complete. Review uploaded logs; do not treat this as proof success." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+ "$CACHE"
+          grep -Eq '^KernelVerificationBuild:BOOL=ON        if: steps.capacity.outputs.can_run == 'true'
+        env:
+          L4V_ARCH: X64
+          KERNEL_CMAKE_EXTRA_OPTIONS: -DKernelFastpath=OFF
+        run: |
+          set -Eeuo pipefail
+          cd "$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0/l4v"
+          {
+            echo "## Proof invocation"
+            echo 'L4V_ARCH=X64 KERNEL_CMAKE_EXTRA_OPTIONS=-DKernelFastpath=OFF ./run_tests CRefine'
+            echo "This uses the pinned X64 verified base config but explicitly disables fastpath to match the X64 Refine_C theory's fp=False assumption."
+          } >> "$GITHUB_STEP_SUMMARY"
+          set +e
+          ./run_tests CRefine 2>&1 | tee "$RUNNER_TEMP/x64-crefine.log"
+          proof_rc=${PIPESTATUS[0]}
+          set -e
+          echo "$proof_rc" > "$RUNNER_TEMP/x64-crefine.exit-code"
+          exit "$proof_rc"
+
+      - name: Capture generated proof configuration
+        if: always()
+        run: |
+          set -Eeuo pipefail
+          OUT="$RUNNER_TEMP/x64-crefine-evidence"
+          mkdir -p "$OUT"
+          cp -a "$RUNNER_TEMP/proof-capacity.txt" "$OUT/" 2>/dev/null || true
+          cp -a "$RUNNER_TEMP/proof-source-lock.txt" "$OUT/" 2>/dev/null || true
+          cp -a "$RUNNER_TEMP/sel4-python-freeze.txt" "$OUT/" 2>/dev/null || true
+          cp -a "$RUNNER_TEMP/isabelle-hol.log" "$OUT/" 2>/dev/null || true
+          cp -a "$RUNNER_TEMP/x64-crefine.log" "$OUT/" 2>/dev/null || true
+          cp -a "$RUNNER_TEMP/x64-crefine.exit-code" "$OUT/" 2>/dev/null || true
+          ROOT="$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0"
+          if [[ -d "$ROOT/l4v/spec/cspec/c/build/X64" ]]; then
+            mkdir -p "$OUT/l4v-cspec-build"
+            find "$ROOT/l4v/spec/cspec/c/build/X64" -maxdepth 3 -type f \
+              \( -name 'CMakeCache.txt' -o -name 'gen_config.h' -o -name 'kernel_all.c_pp' -o -name 'kernel.elf' -o -name 'umm_types.txt' \) \
+              -exec cp --parents '{}' "$OUT/l4v-cspec-build" \;
+          fi
+          if [[ -f "$ROOT/l4v/machine/X64/Kernel_Config.thy" ]]; then
+            cp "$ROOT/l4v/machine/X64/Kernel_Config.thy" "$OUT/"
+          fi
+          if [[ -f "$ROOT/l4v/spec/cspec/c/build/X64/CMakeCache.txt" ]]; then
+            grep -E '^(KernelFastpath|KernelVerificationBuild|KernelMaxNumNodes|KernelIOMMU|KernelX86MicroArch):' \
+              "$ROOT/l4v/spec/cspec/c/build/X64/CMakeCache.txt" > "$OUT/x64-cmake-config.txt" || true
+          fi
+          find "$OUT" -type f -print0 | sort -z | xargs -0 -r sha256sum > "$OUT/SHA256SUMS.txt"
+
+      - name: Upload proof run evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sel4-17.0.0-x64-crefine-evidence
+          path: ${{ runner.temp }}/x64-crefine-evidence
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Report whether the proof session actually ran
+        if: always()
+        run: |
+          if [[ "${{ steps.capacity.outputs.can_run }}" != "true" ]]; then
+            echo "## RESULT: NOT RUN — insufficient runner capacity" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [[ -f "$RUNNER_TEMP/x64-crefine.exit-code" ]] && [[ "$(cat "$RUNNER_TEMP/x64-crefine.exit-code")" == "0" ]]; then
+            echo "## RESULT: CRefine session completed successfully. This is the pinned X64 slowpath/fastpath-disabled C-level refinement proof only; it is not binary verification, fastpath proof, HIOS verification or hardware qualification." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "## RESULT: proof session failed or did not complete. Review uploaded logs; do not treat this as proof success." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+ "$CACHE"
+          grep -Eq '^KernelMaxNumNodes:(STRING|INTERNAL)=1        if: steps.capacity.outputs.can_run == 'true'
+        env:
+          L4V_ARCH: X64
+          KERNEL_CMAKE_EXTRA_OPTIONS: -DKernelFastpath=OFF
+        run: |
+          set -Eeuo pipefail
+          cd "$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0/l4v"
+          {
+            echo "## Proof invocation"
+            echo 'L4V_ARCH=X64 KERNEL_CMAKE_EXTRA_OPTIONS=-DKernelFastpath=OFF ./run_tests CRefine'
+            echo "This uses the pinned X64 verified base config but explicitly disables fastpath to match the X64 Refine_C theory's fp=False assumption."
+          } >> "$GITHUB_STEP_SUMMARY"
+          set +e
+          ./run_tests CRefine 2>&1 | tee "$RUNNER_TEMP/x64-crefine.log"
+          proof_rc=${PIPESTATUS[0]}
+          set -e
+          echo "$proof_rc" > "$RUNNER_TEMP/x64-crefine.exit-code"
+          exit "$proof_rc"
+
+      - name: Capture generated proof configuration
+        if: always()
+        run: |
+          set -Eeuo pipefail
+          OUT="$RUNNER_TEMP/x64-crefine-evidence"
+          mkdir -p "$OUT"
+          cp -a "$RUNNER_TEMP/proof-capacity.txt" "$OUT/" 2>/dev/null || true
+          cp -a "$RUNNER_TEMP/proof-source-lock.txt" "$OUT/" 2>/dev/null || true
+          cp -a "$RUNNER_TEMP/sel4-python-freeze.txt" "$OUT/" 2>/dev/null || true
+          cp -a "$RUNNER_TEMP/isabelle-hol.log" "$OUT/" 2>/dev/null || true
+          cp -a "$RUNNER_TEMP/x64-crefine.log" "$OUT/" 2>/dev/null || true
+          cp -a "$RUNNER_TEMP/x64-crefine.exit-code" "$OUT/" 2>/dev/null || true
+          ROOT="$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0"
+          if [[ -d "$ROOT/l4v/spec/cspec/c/build/X64" ]]; then
+            mkdir -p "$OUT/l4v-cspec-build"
+            find "$ROOT/l4v/spec/cspec/c/build/X64" -maxdepth 3 -type f \
+              \( -name 'CMakeCache.txt' -o -name 'gen_config.h' -o -name 'kernel_all.c_pp' -o -name 'kernel.elf' -o -name 'umm_types.txt' \) \
+              -exec cp --parents '{}' "$OUT/l4v-cspec-build" \;
+          fi
+          if [[ -f "$ROOT/l4v/machine/X64/Kernel_Config.thy" ]]; then
+            cp "$ROOT/l4v/machine/X64/Kernel_Config.thy" "$OUT/"
+          fi
+          if [[ -f "$ROOT/l4v/spec/cspec/c/build/X64/CMakeCache.txt" ]]; then
+            grep -E '^(KernelFastpath|KernelVerificationBuild|KernelMaxNumNodes|KernelIOMMU|KernelX86MicroArch):' \
+              "$ROOT/l4v/spec/cspec/c/build/X64/CMakeCache.txt" > "$OUT/x64-cmake-config.txt" || true
+          fi
+          find "$OUT" -type f -print0 | sort -z | xargs -0 -r sha256sum > "$OUT/SHA256SUMS.txt"
+
+      - name: Upload proof run evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sel4-17.0.0-x64-crefine-evidence
+          path: ${{ runner.temp }}/x64-crefine-evidence
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Report whether the proof session actually ran
+        if: always()
+        run: |
+          if [[ "${{ steps.capacity.outputs.can_run }}" != "true" ]]; then
+            echo "## RESULT: NOT RUN — insufficient runner capacity" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [[ -f "$RUNNER_TEMP/x64-crefine.exit-code" ]] && [[ "$(cat "$RUNNER_TEMP/x64-crefine.exit-code")" == "0" ]]; then
+            echo "## RESULT: CRefine session completed successfully. This is the pinned X64 slowpath/fastpath-disabled C-level refinement proof only; it is not binary verification, fastpath proof, HIOS verification or hardware qualification." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "## RESULT: proof session failed or did not complete. Review uploaded logs; do not treat this as proof success." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+ "$CACHE"
+          grep -Eq '^KernelIOMMU:(BOOL|INTERNAL)=OFF        if: steps.capacity.outputs.can_run == 'true'
+        env:
+          L4V_ARCH: X64
+          KERNEL_CMAKE_EXTRA_OPTIONS: -DKernelFastpath=OFF
+        run: |
+          set -Eeuo pipefail
+          cd "$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0/l4v"
+          {
+            echo "## Proof invocation"
+            echo 'L4V_ARCH=X64 KERNEL_CMAKE_EXTRA_OPTIONS=-DKernelFastpath=OFF ./run_tests CRefine'
+            echo "This uses the pinned X64 verified base config but explicitly disables fastpath to match the X64 Refine_C theory's fp=False assumption."
+          } >> "$GITHUB_STEP_SUMMARY"
+          set +e
+          ./run_tests CRefine 2>&1 | tee "$RUNNER_TEMP/x64-crefine.log"
+          proof_rc=${PIPESTATUS[0]}
+          set -e
+          echo "$proof_rc" > "$RUNNER_TEMP/x64-crefine.exit-code"
+          exit "$proof_rc"
+
+      - name: Capture generated proof configuration
+        if: always()
+        run: |
+          set -Eeuo pipefail
+          OUT="$RUNNER_TEMP/x64-crefine-evidence"
+          mkdir -p "$OUT"
+          cp -a "$RUNNER_TEMP/proof-capacity.txt" "$OUT/" 2>/dev/null || true
+          cp -a "$RUNNER_TEMP/proof-source-lock.txt" "$OUT/" 2>/dev/null || true
+          cp -a "$RUNNER_TEMP/sel4-python-freeze.txt" "$OUT/" 2>/dev/null || true
+          cp -a "$RUNNER_TEMP/isabelle-hol.log" "$OUT/" 2>/dev/null || true
+          cp -a "$RUNNER_TEMP/x64-crefine.log" "$OUT/" 2>/dev/null || true
+          cp -a "$RUNNER_TEMP/x64-crefine.exit-code" "$OUT/" 2>/dev/null || true
+          ROOT="$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0"
+          if [[ -d "$ROOT/l4v/spec/cspec/c/build/X64" ]]; then
+            mkdir -p "$OUT/l4v-cspec-build"
+            find "$ROOT/l4v/spec/cspec/c/build/X64" -maxdepth 3 -type f \
+              \( -name 'CMakeCache.txt' -o -name 'gen_config.h' -o -name 'kernel_all.c_pp' -o -name 'kernel.elf' -o -name 'umm_types.txt' \) \
+              -exec cp --parents '{}' "$OUT/l4v-cspec-build" \;
+          fi
+          if [[ -f "$ROOT/l4v/machine/X64/Kernel_Config.thy" ]]; then
+            cp "$ROOT/l4v/machine/X64/Kernel_Config.thy" "$OUT/"
+          fi
+          if [[ -f "$ROOT/l4v/spec/cspec/c/build/X64/CMakeCache.txt" ]]; then
+            grep -E '^(KernelFastpath|KernelVerificationBuild|KernelMaxNumNodes|KernelIOMMU|KernelX86MicroArch):' \
+              "$ROOT/l4v/spec/cspec/c/build/X64/CMakeCache.txt" > "$OUT/x64-cmake-config.txt" || true
+          fi
+          find "$OUT" -type f -print0 | sort -z | xargs -0 -r sha256sum > "$OUT/SHA256SUMS.txt"
+
+      - name: Upload proof run evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sel4-17.0.0-x64-crefine-evidence
+          path: ${{ runner.temp }}/x64-crefine-evidence
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Report whether the proof session actually ran
+        if: always()
+        run: |
+          if [[ "${{ steps.capacity.outputs.can_run }}" != "true" ]]; then
+            echo "## RESULT: NOT RUN — insufficient runner capacity" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [[ -f "$RUNNER_TEMP/x64-crefine.exit-code" ]] && [[ "$(cat "$RUNNER_TEMP/x64-crefine.exit-code")" == "0" ]]; then
+            echo "## RESULT: CRefine session completed successfully. This is the pinned X64 slowpath/fastpath-disabled C-level refinement proof only; it is not binary verification, fastpath proof, HIOS verification or hardware qualification." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "## RESULT: proof session failed or did not complete. Review uploaded logs; do not treat this as proof success." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+ "$CACHE"
+          grep -Eq '^KernelX86MicroArch:STRING=nehalem        if: steps.capacity.outputs.can_run == 'true'
+        env:
+          L4V_ARCH: X64
+          KERNEL_CMAKE_EXTRA_OPTIONS: -DKernelFastpath=OFF
+        run: |
+          set -Eeuo pipefail
+          cd "$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0/l4v"
+          {
+            echo "## Proof invocation"
+            echo 'L4V_ARCH=X64 KERNEL_CMAKE_EXTRA_OPTIONS=-DKernelFastpath=OFF ./run_tests CRefine'
+            echo "This uses the pinned X64 verified base config but explicitly disables fastpath to match the X64 Refine_C theory's fp=False assumption."
+          } >> "$GITHUB_STEP_SUMMARY"
+          set +e
+          ./run_tests CRefine 2>&1 | tee "$RUNNER_TEMP/x64-crefine.log"
+          proof_rc=${PIPESTATUS[0]}
+          set -e
+          echo "$proof_rc" > "$RUNNER_TEMP/x64-crefine.exit-code"
+          exit "$proof_rc"
+
+      - name: Capture generated proof configuration
+        if: always()
+        run: |
+          set -Eeuo pipefail
+          OUT="$RUNNER_TEMP/x64-crefine-evidence"
+          mkdir -p "$OUT"
+          cp -a "$RUNNER_TEMP/proof-capacity.txt" "$OUT/" 2>/dev/null || true
+          cp -a "$RUNNER_TEMP/proof-source-lock.txt" "$OUT/" 2>/dev/null || true
+          cp -a "$RUNNER_TEMP/sel4-python-freeze.txt" "$OUT/" 2>/dev/null || true
+          cp -a "$RUNNER_TEMP/isabelle-hol.log" "$OUT/" 2>/dev/null || true
+          cp -a "$RUNNER_TEMP/x64-crefine.log" "$OUT/" 2>/dev/null || true
+          cp -a "$RUNNER_TEMP/x64-crefine.exit-code" "$OUT/" 2>/dev/null || true
+          ROOT="$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0"
+          if [[ -d "$ROOT/l4v/spec/cspec/c/build/X64" ]]; then
+            mkdir -p "$OUT/l4v-cspec-build"
+            find "$ROOT/l4v/spec/cspec/c/build/X64" -maxdepth 3 -type f \
+              \( -name 'CMakeCache.txt' -o -name 'gen_config.h' -o -name 'kernel_all.c_pp' -o -name 'kernel.elf' -o -name 'umm_types.txt' \) \
+              -exec cp --parents '{}' "$OUT/l4v-cspec-build" \;
+          fi
+          if [[ -f "$ROOT/l4v/machine/X64/Kernel_Config.thy" ]]; then
+            cp "$ROOT/l4v/machine/X64/Kernel_Config.thy" "$OUT/"
+          fi
+          if [[ -f "$ROOT/l4v/spec/cspec/c/build/X64/CMakeCache.txt" ]]; then
+            grep -E '^(KernelFastpath|KernelVerificationBuild|KernelMaxNumNodes|KernelIOMMU|KernelX86MicroArch):' \
+              "$ROOT/l4v/spec/cspec/c/build/X64/CMakeCache.txt" > "$OUT/x64-cmake-config.txt" || true
+          fi
+          find "$OUT" -type f -print0 | sort -z | xargs -0 -r sha256sum > "$OUT/SHA256SUMS.txt"
+
+      - name: Upload proof run evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sel4-17.0.0-x64-crefine-evidence
+          path: ${{ runner.temp }}/x64-crefine-evidence
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Report whether the proof session actually ran
+        if: always()
+        run: |
+          if [[ "${{ steps.capacity.outputs.can_run }}" != "true" ]]; then
+            echo "## RESULT: NOT RUN — insufficient runner capacity" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [[ -f "$RUNNER_TEMP/x64-crefine.exit-code" ]] && [[ "$(cat "$RUNNER_TEMP/x64-crefine.exit-code")" == "0" ]]; then
+            echo "## RESULT: CRefine session completed successfully. This is the pinned X64 slowpath/fastpath-disabled C-level refinement proof only; it is not binary verification, fastpath proof, HIOS verification or hardware qualification." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "## RESULT: proof session failed or did not complete. Review uploaded logs; do not treat this as proof success." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+ "$CACHE"
+          HEADER="$(find "$BUILD" -type f -name gen_config.h -print -quit)"
+          test -n "$HEADER" && test -s "$HEADER"
+          if grep -Eq '^[[:space:]]*#define[[:space:]]+CONFIG_FASTPATH([[:space:]]|$)' "$HEADER"; then
+            echo "FAIL: generated X64 proof input unexpectedly enables CONFIG_FASTPATH"
+            exit 1
+          fi
+          grep -Eq '^[[:space:]]*#define[[:space:]]+CONFIG_VERIFICATION_BUILD[[:space:]]+1([[:space:]]|$)' "$HEADER"
+          PREPROCESSED="$BUILD/kernel_all_pp.c"
+          test -s "$PREPROCESSED"
+          if grep -Eq 'fastpath_(call|reply_recv)[[:space:]]*\(' "$PREPROCESSED"; then
+            echo "FAIL: fastpath call/definition remains in preprocessed X64 C input"
+            exit 1
+          fi
+          {
+            echo "## Proof-aligned X64 C specification inputs: PASS"
+            grep -E '^(KernelFastpath|KernelVerificationBuild|KernelMaxNumNodes|KernelIOMMU|KernelX86MicroArch):' "$CACHE"
+            echo "Generated config header: $HEADER"
+            sha256sum "$CACHE" "$HEADER" "$PREPROCESSED"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          cp "$RUNNER_TEMP/x64-cspec-build.log" "$RUNNER_TEMP/" 2>/dev/null || true
+
       - name: Run exact X64 CRefine session with proof-aligned fastpath setting
         if: steps.capacity.outputs.can_run == 'true'
         env:
