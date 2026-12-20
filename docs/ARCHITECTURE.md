@@ -33,6 +33,10 @@ Microkit, CAmkES and MCS are not automatically part of the selected base. They m
 
 See [SEL4-QUALIFICATION-PLAN.md](research/SEL4-QUALIFICATION-PLAN.md) for the active technical work plan. HIOS development must remain non-Docker; prepare a native, reproducible toolchain in a separate approved environment. The earlier equal-candidate comparison is historical and superseded.
 
+## seL4 system-construction research
+
+[SEL4-SYSTEM-CONSTRUCTION.md](research/SEL4-SYSTEM-CONSTRUCTION.md) records the current bootstrap, capability-allocation, process-lifecycle, IPC and scheduling research. The working hypothesis is a HIOS-owned dynamic manager over the direct seL4 API with a small static boot graph. This is not an accepted framework or ABI decision; ADR-0002 remains PROPOSED.
+
 ## Proposed layers
 
 ### 1. Boot and platform establishment
