@@ -52,7 +52,8 @@ jobs:
             echo "- l4v README guidance for C refinement: approximately 16 GB RAM, 64-bit Poly/ML."
           } >> "$GITHUB_STEP_SUMMARY"
           printf 'total_kib=%s\navail_kib=%s\nfree_kib=%s\n' "$total_kib" "$avail_kib" "$free_kib" > "$RUNNER_TEMP/proof-capacity.txt"
-          if (( total_kib >= 16*1024*1024 && avail_kib >= 14*1024*1024 && free_kib >= 20*1024*1024 )); then
+          # 15 GiB is approximately 16.1 decimal GB, matching the l4v README's ~16 GB guidance.
+          if (( total_kib >= 15*1024*1024 && avail_kib >= 14*1024*1024 && free_kib >= 20*1024*1024 )); then
             echo "can_run=true" >> "$GITHUB_OUTPUT"
             echo "Capacity gate: PASS" >> "$GITHUB_STEP_SUMMARY"
           else
