@@ -1,6 +1,6 @@
 # Child TCB and CSpace isolation experiment plan
 
-Status: **OWNER APPROVED — TWO QEMU PASSES, INCLUDING HARDENED NEGATIVE TESTS**
+Status: **OWNER APPROVED — THREE QEMU PASSES, INCLUDING HARDENED NEGATIVE TESTS**
 
 Baseline: seL4 17.0.0, classic non-MCS X64, single-core, Fastpath OFF, IOMMU OFF. Source lock: `62e345c240a15671484530b4e6e069ce266c28d7`.
 
@@ -86,4 +86,4 @@ Every expected error is asserted by the program, not inferred from a debug log. 
 
 A passing result would establish one child TCB with a distinct CSpace and one send-only Endpoint cap under a shared VSpace. It would **not** establish memory isolation, a process model, service manager, stable IPC ABI, scheduler policy, robust fault handling, restart/revocation safety, device isolation, DMA/IOMMU safety, SMP, UEFI, or physical hardware readiness.
 
-Prototype 2 passed native build and disposable QEMU in [run #50](https://github.com/alexalxandrov/HIOS/actions/runs/50683266072) and hardened repeat [run #56](https://github.com/alexalxandrov/HIOS/actions/runs/50683655953). Run #56 adds explicit CNode insufficient-memory/occupied-destination checks and a full 16-slot child-CSpace inventory. The branch is not merged. Run #50 artifact [17389201316](https://github.com/alexalxandrov/HIOS/actions/runs/50683266072/artifacts/17389201316), SHA-256 `ec04a4be2e9f1378952f011613a952739dc636f9f0f2fadde76b2b7aeac59cea`; run #56 artifact [17389327245](https://github.com/alexalxandrov/HIOS/actions/runs/50683655953/artifacts/17389327245), SHA-256 `8b30ef53c2335b1e3d85b679ea12f1f24d95cf4f4e9122308417a91d0162c6dc`. ADR-0002 remains PROPOSED.
+Prototype 2 passed native build and disposable QEMU in [run #50](https://github.com/alexalxandrov/HIOS/actions/runs/50683266072), hardened repeat [run #56](https://github.com/alexalxandrov/HIOS/actions/runs/50683655953), and another repeat [run #57](https://github.com/alexalxandrov/HIOS/actions/runs/50683898633). Runs #56 and #57 both passed CNode insufficient-memory/occupied-destination checks and the full 16-slot child-CSpace inventory. The branch is not merged. Run #50 artifact [17389201316](https://github.com/alexalxandrov/HIOS/actions/runs/50683266072/artifacts/17389201316), SHA-256 `ec04a4be2e9f1378952f011613a952739dc636f9f0f2fadde76b2b7aeac59cea`; run #56 artifact [17389327245](https://github.com/alexalxandrov/HIOS/actions/runs/50683655953/artifacts/17389327245), SHA-256 `8b30ef53c2335b1e3d85b679ea12f1f24d95cf4f4e9122308417a91d0162c6dc`; run #57 artifact [17390030247](https://github.com/alexalxandrov/HIOS/actions/runs/50683898633/artifacts/17390030247), SHA-256 `b2c372e078f26448ef9f9cb62f9f1c1961a4495bfd184534079fe0ec7ccdb9a0`. ADR-0002 remains PROPOSED.
