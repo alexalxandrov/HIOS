@@ -44,21 +44,13 @@ Every human or AI contributor must read, in order:
 
 Do not begin implementation based on assumptions that are not recorded in these documents. Update the relevant documentation when a decision is made.
 
-## First practical task: inventory the target machine
+## Target platform status
 
-The owner currently runs Kali Linux on the target HP x86_64 machine.
+Read-only hardware reports have been collected from Kali Linux on the owner's HP EliteBook x360 1030 G4. The sanitized engineering profile is maintained in [docs/PLATFORM_TARGET_001.md](docs/PLATFORM_TARGET_001.md).
 
-Run the read-only collector:
+The raw reports remain local and are ignored by Git. Do not publish them without explicit review. Hardware-specific implementation must use the platform profile and distinguish Linux-observed behaviour from HIOS validation.
 
-```bash
-git clone https://github.com/alexalxandrov/HIOS.git
-cd HIOS
-bash tools/collect-hardware.sh
-```
-
-The script writes `inventory/hardware-report.md`. Review the report before committing or publishing it. It intentionally avoids serial numbers, UUIDs, MAC addresses, IP addresses, usernames, and mounted-file paths.
-
-See [inventory/README.md](inventory/README.md).
+See [inventory/README.md](inventory/README.md) for collector details and privacy guidance.
 
 ## Repository status labels
 
