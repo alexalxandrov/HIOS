@@ -19,7 +19,7 @@
 
 /* The experiment uses DebugCapIdentify to observe cap tags in the debug
  * kernel. In the pinned seL4 17.0.0 structures_64.bf order:
- * null_cap=0, untyped_cap=1, endpoint_cap=2.
+ * null_cap=0, untyped_cap=2, endpoint_cap=4.
  */
 #if !defined(CONFIG_DEBUG_BUILD)
 #error "HIOS retype experiment requires the debug-only cap identification syscall"
@@ -27,8 +27,8 @@
 
 #define HIOS_EXPECTED_MAX_UNTYPED_CAPS 230u
 #define HIOS_CAP_TAG_NULL 0u
-#define HIOS_CAP_TAG_UNTYPED 1u
-#define HIOS_CAP_TAG_ENDPOINT 2u
+#define HIOS_CAP_TAG_UNTYPED 2u
+#define HIOS_CAP_TAG_ENDPOINT 4u
 
 #if CONFIG_MAX_NUM_BOOTINFO_UNTYPED_CAPS != HIOS_EXPECTED_MAX_UNTYPED_CAPS
 #error "HIOS bootstrap profile and generated seL4 BootInfo capacity differ"
@@ -192,6 +192,30 @@ static int run_retype_experiment(const seL4_BootInfo *bootinfo)
         require_cap_tag(ram.cap, HIOS_CAP_TAG_UNTYPED, "ram_after_invalid_size") != 0) {
         puts("HIOS_RETYPE_ERROR invalid_size_negative_test_failed");
         return -1;
+    }
+
+    /* Request a CNode one bit larger than the selected untyped block. This
+     * reaches the kernel's capacity check but must not invoke/reset the cap.
+     */
+    if (ram.descriptor.sizeBits < seL4_MaxUntypedBits) {
+        const seL4_Word oversized_cnode_bits =
+            (seL4_Word)ram.descriptor.sizeBits + 1 - seL4_SlotBits;
+        const seL4_Error insufficient = seL4_Untyped_Retype(
+            ram.cap, seL4_CapTableObject, oversized_cnode_bits,
+            seL4_CapInitThreadCNode, 0, 0, destination, 1);
+        printf("HIOS_RETYPE_NEGATIVE case=insufficient_memory expected=%u actual=%u"
+               " requested_object_size_bits=%" PRIuPTR " source_size_bits=%u\n",
+               (unsigned)seL4_NotEnoughMemory, (unsigned)insufficient,
+               (uintptr_t)(oversized_cnode_bits + seL4_SlotBits),
+               (unsigned)ram.descriptor.sizeBits);
+        if (insufficient != seL4_NotEnoughMemory ||
+            require_cap_tag(destination, HIOS_CAP_TAG_NULL, "after_insufficient_memory") != 0 ||
+            require_cap_tag(ram.cap, HIOS_CAP_TAG_UNTYPED, "ram_after_insufficient_memory") != 0) {
+            puts("HIOS_RETYPE_ERROR insufficient_memory_negative_test_failed");
+            return -1;
+        }
+    } else {
+        puts("HIOS_RETYPE_NEGATIVE case=insufficient_memory result=SKIP reason=source_at_max_size");
     }
 
     /* A device untyped must not create an Endpoint. The test is skipped only
