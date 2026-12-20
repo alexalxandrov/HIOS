@@ -98,7 +98,7 @@ The preliminary comparison is historical context; ADR-0001 selects standalone se
 |---|---|---|
 | [Kernel foundation survey](reports/REPORT-A-KERNELS.md) | INITIAL / PARTIAL | Source-based synthesis added 2026-12-20. Not an independent-agent report; no kernel decision or implementation authorization. |
 
-The current research priority is to compare the public L4Re/Fiasco framework and standalone seL4 using the same boot, platform-discovery, DMA/IOMMU and native-service milestones. Microkit is tracked separately as a static MCS SDK. The L4Re SSK 1.0.2 certificate is relevant evidence for an exact evaluated product, not a certification of HIOS or the HP laptop. The single-socket side-channel assumptions and reboot-only PCI reassignment constraints must remain visible.
+Track A now challenges the accepted seL4 decision against mandatory requirements; it is not an equal-candidate vote. Focus specifically on the X64 fast-path config/proof mismatch, single-core verified X64 versus unverified SMP, absent seL4 17.0.0 VT-d MSI/MSI-X interrupt remapping, and the release's limited VT-d tested-chipset list. L4Re/Fiasco may be used only as conditional fallback/reference evidence. The L4Re SSK 1.0.2 certificate applies only to its exact evaluated product, not HIOS or the HP laptop.
 
 Issue #1 remains open for independent review and seL4 qualification counter-analysis; ADR-0001 is ACCEPTED. Track A must not treat L4Re/Fiasco as an equal primary candidate.
 
@@ -109,7 +109,7 @@ Issue #1 remains open for independent review and seL4 qualification counter-anal
 |---|---|---|
 | [Platform security, boot chain, DMA and file trust](reports/REPORT-E-SECURITY.md) | INITIAL / PARTIAL | Source-based synthesis added 2026-12-20. Not an independent-agent report or target hardware validation. |
 
-The critical platform rule is now explicit: do not enable bus mastering for a device until its complete isolation group has a default-deny IOMMU domain and required invalidations/interrupt remapping are working. The current Linux observation of xHCI + shared SRAM in one group must be preserved as a single trust boundary until independently proven otherwise.
+The critical platform rule is stricter under the selected seL4 17.0.0 baseline: its release CAVEATS say VT-d interrupt remapping for MSI/MSI-X is not implemented, and list only Intel Q35 Express and Intel 5500 as tested VT-d chipsets. Target 001 is not yet qualified. Therefore, do not grant bus mastering or assign DMA-capable devices to untrusted drivers until a complete DMA and interrupt-isolation solution is independently demonstrated; Linux-observed interrupt remapping does not establish this for seL4. The current Linux observation of xHCI + shared SRAM in one group must remain a single trust boundary until independently proven otherwise.
 
 Secure Boot and measured boot are separate controls. The target was reported with Secure Boot disabled and TPM 2.0 present; neither observation establishes that HIOS boot trust is configured or validated. HIOS file scanning must remain separate from execution authorization.
 
