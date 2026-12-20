@@ -1,15 +1,16 @@
 # HIOS engineering status and agent handoff
 
-Last checked: **2026-12-20 21:36 UTC**  
+Last checked: **2026-12-20 21:40 UTC**  
 Repository: [alexalxandrov/HIOS](https://github.com/alexalxandrov/HIOS)  
-Main HEAD before this status refresh: `07258558a45cf9308056b14c441b138a663be664`  
-Prototype 1 merged by [PR #9](https://github.com/alexalxandrov/HIOS/pull/9), squash commit `26e86106cd8ce29946c4ec1eb6d82fe3c71422af`
+Main HEAD at this refresh: `5b4362121e035f7ca882bb293ada1b182eeca0ff`  
+Prototype 1 merged by [PR #9](https://github.com/alexalxandrov/HIOS/pull/9), squash commit `26e86106cd8ce29946c4ec1eb6d82fe3c71422af`  
+Prototype 2 branch: `feature/child-cspace-one-endpoint` (not merged); last committed revision at this refresh: `35208eabe79966abfe611fe2fdc81d37521c018f`
 
 This file is the short operational handoff for every new contributor or AI agent. It is a dated snapshot, not a live status page: re-check linked GitHub Actions runs before making workflow changes or claiming a result.
 
 ## 1. Project state
 
-**Current stage: seL4 foundation qualification; bootstrap prototypes 0 and 1 are merged; one Endpoint retype is QEMU-validated. Child-task/CSpace isolation remains design-only; general allocation and services remain gated.**
+**Current stage: seL4 foundation qualification; bootstrap prototypes 0 and 1 are merged. Prototype 2 has one passing QEMU child-TCB/CSpace/IPC/cleanup run on a feature branch; a hardened repeat is pending. No memory isolation or production service exists.**
 
 - HIOS is a native bare-metal x86_64 security-first desktop OS.
 - ADR-0001 — standalone upstream seL4 — is **ACCEPTED**.
@@ -79,6 +80,19 @@ The shell wrapper was locally tested with a successful command and a synthetic f
 - Post-merge main QEMU [run #45](https://github.com/alexalxandrov/HIOS/actions/runs/50681856107) passed on merge commit `26e86106cd8ce29946c4ec1eb6d82fe3c71422af`, including native build, ELF/config checks, all four negative paths and both readiness markers. Evidence artifact [17388477515](https://github.com/alexalxandrov/HIOS/actions/runs/50681856107/artifacts/17388477515), SHA-256 `81da3e15ef7442175d7a6759255dbaf39164ecc20c45b0b1bbe01b3b0676cdd0`.
 - The experiment does not expose `capFreeIndex`, object physical address or endpoint rights. It creates no child task/service and grants no device authority. No persistent allocator, IPC, revocation or physical boot is implemented.
 - Evidence artifact [17388177650](https://github.com/alexalxandrov/HIOS/actions/runs/50680747218/artifacts/17388177650), SHA-256 `6824439d02ee61cba94c1af8fde9880be29a693bc19f838ce51d521844323683`.
+## 2C. Child TCB and CSpace prototype 2 — QEMU pass, repeat pending
+
+- Owner approved the bounded experiment on 2026-12-20. Implementation branch: [feature/child-cspace-one-endpoint](https://github.com/alexalxandrov/HIOS/tree/feature/child-cspace-one-endpoint); not merged.
+- First end-to-end native build and QEMU pass: [run #50](https://github.com/alexalxandrov/HIOS/actions/runs/50683266072). Evidence artifact [17389201316](https://github.com/alexalxandrov/HIOS/actions/runs/50683266072/artifacts/17389201316), SHA-256 `ec04a4be2e9f1378952f011613a952739dc636f9f0f2fadde76b2b7aeac59cea`.
+- Live BootInfo reported 92 untyped descriptors and 65,123 empty slots. Three physically distinct RAM untypeds were used: Endpoint source slot 402 / descriptor 81 / sizeBits 11; child CNode source slot 403 / descriptor 82 / sizeBits 12; child TCB source slot 404 / descriptor 83 / sizeBits 13.
+- Created one 16-slot child CNode (radix 4, object exponent 9 / 512 bytes) in parent slot 414 and one TCB (generated exponent 11 / 2048 bytes) in parent slot 415.
+- CSpace root guard is 60 zero bits; slot 0 is null and slot 1 contains the only minted Endpoint capability. Mint used `seL4_CanWrite`; debug tags were slot0=0, slot1=4. The child sent a zero-word message; parent received label `0x48494f53`, length 0, badge 0, child result 1.
+- Negative paths passed: CNode radix zero, device untyped for CNode and TCB, wrong CSpace root, wrong VSpace root and misaligned IPC buffer. Error values matched `seL4_InvalidArgument`, `seL4_IllegalOperation` and `seL4_AlignmentError`.
+- Cleanup passed: child suspended, child Endpoint cap deleted, TCB/CNode caps deleted, both source untypeds revoked through `seL4_CNode_Revoke`; both parent destination slots became null and original parent Endpoint remained valid.
+- Hardened repeat [run #55](https://github.com/alexalxandrov/HIOS/actions/runs/50683612538) adds CNode insufficient-memory, occupied parent destination and a full 16-slot inventory assertion. It was pending at this status timestamp.
+- Scope boundary: child shares initial VSpace and IPC-buffer mapping; no memory isolation, independent TLS, process model, service manager, stable IPC ABI, device capability, DMA, IOMMU, SMP, UEFI or physical boot is validated. Child entry avoids libc/TLS and uses TLS-independent zero-word IPC.
+- TCB-specific insufficient-memory rejection cannot currently be tested: smallest live RAM untyped is 11 bits, equal to the generated TCB object exponent. The CNode path exercises the insufficient-memory error class. Endpoint rights are configured with `seL4_CanWrite`, but the debug cap tag does not introspect rights bits; no separate negative receive-rights syscall test exists.
+
 ## 3. seL4 17.0.0 source qualification
 
 Formal proof source lock:
@@ -138,8 +152,8 @@ The generated profile is now cross-checked in [run #28](https://github.com/alexa
 
 1. Review [the pinned untyped retype source audit](research/SEL4-17.0.0-UNTYPED-RETYPE-AUDIT.md) and [the passing one-object experiment record](research/ONE-OBJECT-RETYPE-EXPERIMENT.md). Confirm that the QEMU log supports each claim and that no freeIndex/rights/physical-address guarantee is overstated.
 2. Keep `tools/hios_untyped_inventory.py` explicitly host-only. It ranks descriptors but cannot inspect live free-index state and is not an allocator.
-3. Review the design-only [child TCB/CSpace isolation plan](research/CHILD-TCB-CSPACE-ISOLATION-PLAN.md). It proposes a distinct CSpace with one send-only Endpoint cap but a shared VSpace; it is not memory isolation and is not approved for implementation.
-4. Do not implement a persistent allocator, service manager, IPC ABI or device authority based only on the one-Endpoint test. The next child-task experiment requires separate owner review before implementation.
+3. Inspect hardened child CSpace QEMU [run #55](https://github.com/alexalxandrov/HIOS/actions/runs/50683612538), then repeat independently and review all logs/cleanup invariants before opening a PR.
+4. Keep the child TCB/CSpace implementation limited to the approved experiment. Do not add a persistent allocator, service manager, IPC ABI, separate VSpace or device authority without a separate design and owner approval.
 5. Keep ADR-0002 PROPOSED. Continue monitoring CRefine [run #22](https://github.com/alexalxandrov/HIOS/actions/runs/50661948723) and [run #23](https://github.com/alexalxandrov/HIOS/actions/runs/50670329015); both were still in progress at this handoff and have no theorem result.
 ## 8. Workflow editing caution
 
