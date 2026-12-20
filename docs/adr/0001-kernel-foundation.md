@@ -65,3 +65,21 @@ Review the exact upstream repository, version, license files, generated code, an
 ## Reversal / migration
 
 Because no kernel is selected, no migration is required. When a kernel is accepted, record the kernel ABI, boot protocol, IPC assumptions, and migration cost in a new or amended ADR.
+
+
+## Additional L4Re evidence — 2026-12-20
+
+L4Re/Fiasco is now a serious practical alternative to seL4 alone because its public framework includes x86-64 support, a generic ACPI-oriented PC path, a UEFI image workflow, the Io resource manager, DMA-space/IOMMU mechanisms, and user-level services including NVMe. These are framework capabilities, not proof that the HP laptop or all its peripherals will work.
+
+L4Re Secure Separation Kernel CC 1.0.2 separately received EUCC High / EAL4+ certification for its exact evaluated TOE/configuration. The certificate and Security Target must not be attributed to public upstream Fiasco `main`, all L4Re components, HIOS, the HP firmware, drivers, or a future HIOS image. Its published target hardware range (Intel Broadwell–Meteor Lake, VT-x/EPT and Intel IOMMU) makes Target 001 relevant, but does not certify the laptop.
+
+The Security Target has material constraints:
+- exclusive PCI-device reassignment is done by rebooting into another configuration;
+- its strongest side-channel separation assumptions include CPU cores on different sockets with no shared L1/L2 and other microarchitectural structures; Target 001 is single-socket;
+- device isolation depends on ACS / PCI topology constraints, which must be checked against the target's actual root-port and requester-ID topology.
+
+The current public L4Re framework moved to MIT for Kernkonzept-controlled components from 2025-09-15, but third-party dependencies retain their own licenses. The certified SSK's security support/advisories are associated with a purchased support option. Treat public framework licensing, the certified commercial product, and support availability as separate questions.
+
+The current research priority is therefore **L4Re/Fiasco public framework first for a practical prototype comparison, standalone seL4 second for a formal-assurance comparison**. Microkit 2.4.0 must be evaluated separately because it uses MCS and a static architecture model; the standalone X64 seL4 proof does not cover MCS, SMP, IOMMU, boot startup, or HIOS services.
+
+No selection is made by this addendum. ADR-0001 remains PROPOSED until the owner explicitly approves a decision after matched prototype testing.
