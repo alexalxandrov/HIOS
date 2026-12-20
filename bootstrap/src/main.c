@@ -364,7 +364,7 @@ static void __attribute__((no_stack_protector)) child_task_entry(void)
     }
 
     if (child_slot1_tag == HIOS_CAP_TAG_ENDPOINT) {
-        seL4_Send(1, seL4_MessageInfo_new(HIOS_CHILD_MESSAGE_LABEL, 0, 0, 0));
+        seL4_SendWithMRs(1, seL4_MessageInfo_new(HIOS_CHILD_MESSAGE_LABEL, 0, 0, 0),\n                       seL4_Null, seL4_Null, seL4_Null, seL4_Null);
     }
 
     for (;;) {
