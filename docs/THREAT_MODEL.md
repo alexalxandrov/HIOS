@@ -106,3 +106,33 @@ A prototype is not "secure" merely because:
 - it runs drivers in user space.
 
 For every security claim, document the enforcement mechanism, trust assumptions, bypasses considered, tests, and remaining limitations.
+
+
+## Platform-specific refinement — 2026-12-20
+
+The initial Target 001 research is recorded in [REPORT-E-SECURITY.md](research/reports/REPORT-E-SECURITY.md). This section captures proposed security boundaries, not completed controls.
+
+### Boot integrity
+
+- The inventory reported Secure Boot disabled at collection time and a TPM 2.0 device exposed. Do not represent either as proof that HIOS has a trusted boot chain.
+- UEFI Secure Boot authenticates EFI images against firmware key databases; TPM measured boot records measurements in PCRs and an event log. These are distinct functions.
+- HIOS must verify the firmware event log against PCR values and explicitly measure later HIOS stages (EFI loader, kernel, initial policy and critical services).
+- Boot, package, update and recovery signing keys should be separated. Offline recovery and rollback procedures are required before firmware key changes.
+
+### DMA and device ownership
+
+- A DMA-capable PCI device must not be allowed to bus-master before HIOS has discovered its DMAR coverage and installed a restrictive domain.
+- Treat PCI isolation groups and root-port / ACS constraints as hardware trust boundaries; do not infer per-function isolation from separate device addresses.
+- Target 001's observed xHCI + shared-SRAM grouping remains one trust boundary unless HIOS demonstrates otherwise.
+- IOMMU invalidation completion, interrupt remapping, device quiescence, reset and buffer revocation are part of the driver lifecycle, not optional optimizations.
+- If a DMA device cannot be safely constrained or recovered, leave it disabled rather than identity-map arbitrary RAM.
+
+### File trust
+
+- Quarantine and object identity precede parsing.
+- Parsing occurs in a low-authority, resource-limited sandbox.
+- A scan verdict or valid signature is not an execution grant.
+- Scanner/policy failure or timeout yields UNKNOWN, never implicit ALLOW.
+- Revalidate after mutation and account for archives, links, alternate streams, memory maps, encrypted containers and TOCTOU.
+
+The threat model remains incomplete and does not claim protection against compromised firmware/CPU/chipset, physical invasive attacks, all side channels, unknown vulnerabilities, or compromise of owner-held signing keys.
