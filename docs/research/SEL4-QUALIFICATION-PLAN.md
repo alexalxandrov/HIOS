@@ -5,7 +5,7 @@ Status: **ACTIVE QUALIFICATION PLAN**. Standalone seL4 is owner-approved by ADR-
 ## Objective and decision boundary
 
 - **Selected kernel:** standalone upstream seL4.
-- **Initial baseline:** seL4 17.0.0. Pin immutable source, matching l4v proof release, sel4test manifest and all transitive revisions before any build. The official seL4Test instructions use manifest tag `refs/tags/17.0.0` for a compatible release checkout.
+- **Initial baseline:** seL4 17.0.0. Pin immutable source, matching l4v proof release, sel4test manifest and all transitive revisions before any build. The official seL4Test instructions use manifest tag `refs/tags/17.0.0` for a compatible release checkout. Retrieved Git object IDs on 2026-12-20: manifest tag resolves directly to commit `655b1f2a67de058571b5f653688aa55440745192`; seL4 annotated tag `17.0.0` resolves to commit `62e345c240a15671484530b4e6e069ce266c28d7`; l4v tag `seL4-17.0.0` resolves to commit `12c300e75bb0ca0c82f76496fafacd7e614c0aba`.
 - **Architecture:** x86_64 generic / documented PC99 path initially. Whiskey Lake must not be presumed equivalent to Skylake.
 - **System ownership:** HIOS builds its own initial task/system manager, ABI, IPC policy, capability allocation, drivers/services, storage/network/graphics, desktop and security policy.
 - **Conditional alternative:** L4Re/Fiasco is a research reference/fallback only if concrete qualification evidence blocks a mandatory HIOS requirement.
@@ -22,12 +22,13 @@ Status: **ACTIVE QUALIFICATION PLAN**. Standalone seL4 is owner-approved by ADR-
 
 ## Gate 0 — source and build reproducibility
 
-1. Use official versioned seL4Test manifest tag `refs/tags/17.0.0`; confirm it resolves and record its immutable commit SHA before syncing.
-2. Pin matching proof release `seL4-17.0.0` (l4v release tag; published short commit `12c300e`) and record full SHA. Record all project SHAs resolved by the manifest.
-3. Record source provenance, licenses, toolchain versions, exact configuration, commands and sanitized logs.
-4. Use a fresh, isolated workspace and QEMU TCG. Do not install missing tools without explicit owner approval.
-5. Reproduce upstream x86_64 simulation build and tests; explain each skip/failure.
-6. Keep raw paths and host-specific logs private; commit only reviewed sanitized evidence.
+1. Pin the seL4Test manifest at commit `655b1f2a67de058571b5f653688aa55440745192` (tag `refs/tags/17.0.0`).
+2. Pin the seL4 kernel at commit `62e345c240a15671484530b4e6e069ce266c28d7` (annotated tag `17.0.0`).
+3. Pin matching l4v proof sources at commit `12c300e75bb0ca0c82f76496fafacd7e614c0aba` (tag `seL4-17.0.0`). Record all project SHAs resolved by the manifest.
+4. Record source provenance, licenses, toolchain versions, exact configuration, commands and sanitized logs.
+5. Use a fresh, isolated workspace and QEMU TCG. Do not install missing tools without explicit owner approval.
+6. Reproduce upstream x86_64 simulation build and tests; explain each skip/failure.
+7. Keep raw paths and host-specific logs private; commit only reviewed sanitized evidence.
 
 Official checkout/build reference sequence (documentation only; not yet run):
 
@@ -41,7 +42,7 @@ ninja
 ./simulate
 ~~~
 
-Before syncing, verify that the tag exists and resolves to the expected release; after sync, record the full SHA of every project. This does not authorize running the commands on Kali.
+Before syncing, verify each tag and immutable SHA, record all project SHAs after sync, and verify release signatures against a trusted upstream key. GitHub currently reports the annotated release tags as signature verification `unknown_key`; do not treat that display alone as signature validation. This does not authorize running the commands on Kali.
 
 **Pass:** clean workspace reproduces the build/config from pinned inputs. This is not physical validation or proof of the whole HIOS system.
 
