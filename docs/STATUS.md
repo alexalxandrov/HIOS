@@ -1,6 +1,6 @@
 # HIOS engineering status and agent handoff
 
-Last checked: **2026-12-20 22:11 UTC**  
+Last checked: **2026-12-20 22:12 UTC**  
 Repository: [alexalxandrov/HIOS](https://github.com/alexalxandrov/HIOS)  
 Prototype 2 merge commit from PR #10: `62dcf5f431c75de27c3bfcf81f4c10c134728d89`  
 Prototype 1 merged by [PR #9](https://github.com/alexalxandrov/HIOS/pull/9), squash commit `26e86106cd8ce29946c4ec1eb6d82fe3c71422af`  
@@ -150,7 +150,7 @@ The generated profile is now cross-checked in [run #28](https://github.com/alexa
 
 ## 7. Next tasks for the next agent
 
-1. Post-merge QEMU CI [run #66](https://github.com/alexalxandrov/HIOS/actions/runs/50686654407) is not yet validated. Attempt 1 was cancelled during source sync while PR-branch run #65 was active; the same job was re-queued as attempt 2 and was `pending` at 2026-12-20 22:11:24 UTC. Recheck its final state and record the result before calling main validation complete.
+1. Post-merge QEMU CI [run #66](https://github.com/alexalxandrov/HIOS/actions/runs/50686654407) is not yet validated. Attempt 1 was cancelled during source sync while PR-branch run #65 was active. Attempt 2 completed checkout, dependency installation, pinned source synchronization and staging; it was still running `Configure HIOS root task` at 2026-12-20 22:12 UTC. The active-step log endpoint returned `BlobNotFound`, so no build/QEMU conclusion is inferred. Recheck its final state before calling main validation complete.
 2. Keep `tools/hios_untyped_inventory.py` explicitly host-only. It ranks BootInfo descriptors but cannot inspect the live Untyped free index and is not an allocator.
 3. The next architecture task is a **design-only** proposal for distinct child VSpace/ASID and explicit code/data/stack/IPC mappings, address-space teardown, mapping revocation and all failure/rollback paths. Do not start implementation until the owner approves that design. Shared VSpace is not a sandbox.
 4. Do not infer that `seL4_CanWrite` rights were read back from `DebugCapIdentify`; that syscall checks cap type only. A separate negative receive-rights syscall test is still missing. TCB-specific insufficient-memory coverage is also unavailable in the current source-size profile.
