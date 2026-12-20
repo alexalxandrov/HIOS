@@ -1,6 +1,6 @@
 # HIOS architecture
 
-Status: RESEARCHING. No kernel, ABI, or driver framework has been finally selected.
+Status: **KERNEL SELECTED — standalone seL4** (ADR-0001 ACCEPTED, 2026-12-20). ABI, service framework, driver model and target configuration remain under research.
 
 ## Core architectural rule
 
@@ -8,17 +8,30 @@ HIOS is a native, component-oriented operating system. Its kernel and system ser
 
 A development emulator may be used to test boot images, but that does not change the target architecture.
 
-## Working hypothesis
+## Accepted kernel foundation
 
-Evaluate the public L4Re/Fiasco framework as the current practical prototype candidate because it has a native x86-64 service environment, generic ACPI PC path, UEFI image workflow, platform resource manager and existing services. This is a test priority, not a final selection; the certified L4Re Secure Separation Kernel is a separate evaluated product with specific scope and constraints.
+**Standalone upstream seL4 is the accepted HIOS kernel foundation.** This is an owner-approved architectural decision recorded in [ADR-0001](adr/0001-kernel-foundation.md), not a temporary prototype preference.
 
-Evaluate standalone seL4 as the principal formal-kernel-assurance comparator. Its capability model and formal proof are valuable, but the proof applies only to exact configurations and assumptions; it does not automatically cover IOMMU translation, kernel startup, target SMP, drivers, HIOS services or the whole laptop.
+HIOS will build its own native system around seL4:
+- HIOS-owned initial task/system manager and service graph;
+- HIOS-native ABI, capability allocation policy and typed IPC contracts;
+- HIOS device/resource manager and isolated drivers;
+- HIOS storage, networking, graphics/input, desktop and package/security services.
 
-Evaluate Microkit 2.4.0 separately as a static MCS system-construction SDK, not as a synonym for standalone seL4 or as an assumed desktop runtime.
+L4Re/Fiasco is not the selected framework. It remains the main comparative reference/fallback if concrete qualification evidence exposes a blocking seL4 limitation. Redox and HelenOS remain full-system architectural comparators and selective donor research sources.
 
-Investigate QNX-style resource managers and restartable user-space services as design references. Do not assume QNX code is available for reuse.
+Microkit, CAmkES and MCS are not automatically part of the selected base. They may be evaluated as optional system-construction tools or alternative user-space frameworks, but their use requires separate evidence and must not blur the distinction between standalone seL4 X64 proof claims and other configurations.
 
-Investigate Genode only as a reference implementation and source of ideas. HIOS must own its architecture and implementation; do not make Genode a dependency or copy its subsystems.
+### Initial qualification baseline
+
+- Upstream release baseline: seL4 17.0.0; immutable source and matching proof revisions still need to be pinned.
+- Initial architecture target: x86_64 PC99/generic path for Target 001; Whiskey Lake must not be silently equated with Skylake.
+- The X64 proof covers C-level functional correctness without the fast path. It does not cover IOMMU address translation, kernel startup, debug/profiling/printing interfaces, the HIOS boot chain, drivers, services or the laptop as a whole.
+- x86 SMP is supported but must be tested separately; its multicore verification status is not covered by the X64 proof.
+- `KernelIOMMU` exists for VT-d, but its x86 configuration remains unverified. No device bus mastering is permitted until HIOS's restrictive DMA policy is demonstrated.
+- The seL4 PC99 x86 image uses a Multiboot-compatible boot path. A UEFI loader chain and recovery design remain to be qualified.
+
+See [SEL4-QUALIFICATION-PLAN.md](research/SEL4-QUALIFICATION-PLAN.md) for the active technical work plan. The earlier equal-candidate comparison is historical and superseded.
 
 ## Proposed layers
 
@@ -92,8 +105,9 @@ Define a native network-device contract and a separately testable network stack.
 
 ## Major unknowns
 
-- Is seL4 the right kernel for the target desktop workload and hardware?
-- Should HIOS use a custom kernel instead?
+- Which exact seL4 release, x86 configuration and SMP mode meet HIOS requirements?
+- Can the target's VT-d/IOMMU topology be enforced safely despite the current proof-scope exclusion?
+- Which UEFI loader chain and recovery design provide an acceptable trusted computing base?
 - Which services and drivers can be ported without importing excessive kernel assumptions?
 - What is the minimum driver set needed for the HP machine?
 - Which graphics hardware is present, and what is the realistic acceleration path?
