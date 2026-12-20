@@ -10,10 +10,14 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include <sel4/config.h>
 #include <sel4/sel4.h>
 #include <sel4runtime.h>
 
 #define HIOS_EXPECTED_MAX_UNTYPED_CAPS 230u
+#if CONFIG_MAX_NUM_BOOTINFO_UNTYPED_CAPS != HIOS_EXPECTED_MAX_UNTYPED_CAPS
+#error "HIOS bootstrap profile and generated seL4 BootInfo capacity differ"
+#endif
 
 static int validate_bootinfo(const seL4_BootInfo *bootinfo)
 {
@@ -36,8 +40,17 @@ static int validate_bootinfo(const seL4_BootInfo *bootinfo)
         return -1;
     }
 
-    const seL4_Word extra_capacity =
-        (bootinfo->extraBIPages.end - bootinfo->extraBIPages.start) * seL4_PageSize;
+    if (bootinfo->extraBIPages.end < bootinfo->extraBIPages.start) {
+        puts("HIOS_BOOTSTRAP_ERROR extra_bi_pages_region_inverted");
+        return -1;
+    }
+    const seL4_Word extra_pages =
+        bootinfo->extraBIPages.end - bootinfo->extraBIPages.start;
+    if (extra_pages > ((seL4_Word)-1) / seL4_PageSize) {
+        puts("HIOS_BOOTSTRAP_ERROR extra_bi_pages_capacity_overflow");
+        return -1;
+    }
+    const seL4_Word extra_capacity = extra_pages * seL4_PageSize;
     if (bootinfo->extraLen > extra_capacity) {
         puts("HIOS_BOOTSTRAP_ERROR extra_bootinfo_length_exceeds_mapped_capacity");
         return -1;
