@@ -37,7 +37,11 @@ The project values verifiable boundaries and transparent provenance over compati
 
 ## Initial target
 
-The first development and validation target is the owner's HP x86_64 computer, currently running Kali Linux. Exact model, CPU, RAM, firmware, chipset, graphics, storage, network, USB controllers, and security capabilities are not yet documented. They must be collected before selecting a boot strategy or promising driver compatibility.
+The first development and validation target is Target 001: HP EliteBook x360 1030 G4, Intel Core i7-8665U (Whiskey Lake), x86_64, UEFI, 4 cores / 8 threads, and 15 GiB OS-visible RAM. The sanitized hardware profile is maintained in docs/PLATFORM_TARGET_001.md.
+
+The profile records the observed chipset/platform, graphics, NVMe, Wi-Fi, USB, audio, input, camera, LTE, Thunderbolt, TPM, Secure Boot state and Linux IOMMU observations. These are inventory facts from the owner's Kali installation, not proof that HIOS supports them or that HIOS will reproduce the same IOMMU topology. Unknowns and unverified capabilities remain explicitly marked in the target profile and research reports. Raw host reports remain local and must not be published without privacy review.
+
+Development-tool availability, spare test media and a tested physical recovery path remain open Phase 0 tasks. No firmware, EFI variables, bootloader, partition or host configuration may be changed without explicit owner approval.
 
 ## Engineering principles
 
