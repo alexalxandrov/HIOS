@@ -143,9 +143,9 @@ The review identifies DMA/ACS, proof-scope mismatch, boot/recovery, driver cover
 The conclusion is to use ReactOS as an NT architecture reference, not as a HIOS kernel or direct donor for native HIOS drivers. WDM/IRP/PnP/Object Manager code is tightly coupled to the NT Executive. A future Win32 compatibility effort should begin with a restricted user-mode layer/Wine research, not .sys driver compatibility. uACPI is a conditional separate MIT library candidate; FastFAT and Wine DDK files remain provenance/licensing holds. Issue #4 remains open for independent review.
 
 
-## Matched prototype comparison plan
+## Selected-kernel qualification and source locks
 
-[SEL4-QUALIFICATION-PLAN.md](SEL4-QUALIFICATION-PLAN.md) is the active next step: pin seL4 17.0.0 and matching proof/test sources, reproduce upstream x86_64 baseline, then qualify platform discovery, SMP, VT-d/IOMMU, UEFI/GOP and recovery in staged gates. L4Re/Fiasco is conditional fallback/reference only. The old [PROTOTYPE-COMPARISON-PLAN.md](PROTOTYPE-COMPARISON-PLAN.md) is historical context, not an equal-candidate plan.
+[SEL4-QUALIFICATION-PLAN.md](SEL4-QUALIFICATION-PLAN.md) is the active technical plan. [SEL4-17.0.0-SOURCE-LOCK.md](SEL4-17.0.0-SOURCE-LOCK.md) records the immutable sel4test and formal-proof manifests, transitive commits, release tag objects and signature-authentication status. `tools/verify-sel4-source-lock.sh` checks local workspace HEADs and manifest blobs without network access or writes. These are source identities only: no checkout, build, proof run or physical boot has been performed. L4Re/Fiasco is conditional fallback/reference only. The old [PROTOTYPE-COMPARISON-PLAN.md](PROTOTYPE-COMPARISON-PLAN.md) is historical context, not an equal-candidate plan.
 
 A read-only local inventory collector is available at tools/collect-dev-environment.sh. Its output is Git-ignored and should be reviewed before sharing.
 
