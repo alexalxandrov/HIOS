@@ -119,3 +119,12 @@ Define a native network-device contract and a separately testable network stack.
 - Which storage and network implementations meet the security and licensing constraints?
 
 Resolve these with evidence and ADRs, not intuition.
+
+
+## Application ecosystem — proposed direction
+
+[ADR-0006](adr/0006-application-runtime-and-packages.md) records a **PROPOSED** design for native applications, a binary-first/source-capable HIOS package manager (working name HPM), constrained declarative recipes, transactional updates, provenance and optional compatibility layers. It is not an accepted ABI or implementation authorization.
+
+The native HIOS ABI remains primary and is governed separately by ADR-0002. Candidate application targets are staged: WASM/WASI as an early portable runtime after capability APIs exist; POSIX/Linux user-space compatibility as a separately isolated porting interface; PE/Win32 compatibility as a later user-mode subsystem; and Darwin/Mach-O compatibility only as long-term research. Foreign kernel drivers are out of scope. Compatibility processes receive brokered HIOS capabilities and cannot bypass native security policy.
+
+Source builds should use isolated, resource-limited environments and declarative recipes. The privileged package transaction engine must consume validated metadata rather than execute arbitrary package-supplied root scripts. Signatures establish artifact provenance/integrity relative to a trust key; they do not establish that an application is safe.
