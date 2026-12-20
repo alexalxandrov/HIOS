@@ -1,3 +1,4 @@
+- [ ] Build and run the first HIOS-owned root task (`bootstrap/`) on disposable x86_64 QEMU. Prototype 0 only validates the seL4 runtime BootInfo handoff and prints a readiness marker; it does not create objects or services. The first CI run is [#1](https://github.com/alexalxandrov/HIOS/actions/runs/50674681213) and is pending.
 # HIOS roadmap
 
 Status: **KERNEL FOUNDATION ACCEPTED — QUALIFICATION IN PROGRESS**. Standalone seL4 is the selected kernel (ADR-0001). A disposable GitHub-hosted runner has synced, built and tested the pinned upstream seL4Test 17.0.0 baseline in QEMU; this is not a HIOS kernel or HIOS system implementation. No HIOS services, donor imports or physical boot have been completed.
