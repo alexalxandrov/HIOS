@@ -20,6 +20,28 @@ Status: **ACTIVE QUALIFICATION PLAN**. Standalone seL4 is owner-approved by ADR-
 - Missing: CMake, Ninja, QEMU, repo, Ham, Rust/cargo/rustup, xorriso and OVMF in checked standard locations. Do not install automatically. The architecture decision is independent of local tool availability.
 - Linux reported PAT, XSAVE, FPU, SSE, PDPE1GB and FSGSBASE present; re-check exact CPUID/runtime assumptions in the chosen seL4 configuration.
 
+## Non-Docker build-environment policy and dependencies
+
+The HIOS repository rule prohibits Docker. Do not use Docker to build seL4 or to isolate its dependencies. QEMU remains allowed as a disposable hardware emulator; this does not make virtual machines part of HIOS.
+
+The upstream host-dependency guide describes the native Linux build path using:
+- Google `repo` to obtain the multi-repository source tree;
+- CMake and Ninja for configuration/build generation;
+- a C/C++ compiler and standard build utilities;
+- Python 3 and the upstream `sel4-deps` requirements in a Python virtual environment;
+- QEMU system emulation for the x86_64 simulation flow;
+- supporting tools such as XML utilities, ncurses, protobuf compiler/runtime, device-tree compiler, xxd, curl and Git.
+
+The upstream package examples target Ubuntu LTS, not Kali Rolling. Do not copy its `apt` commands onto Kali without a Kali-specific dependency audit and owner approval. The owner's inventory already has GCC, G++, Clang, Git, GNU Make and x86_64-linux-gnu binutils; it lacks CMake, Ninja, `repo`, QEMU and other dependencies. Do not infer a full buildable toolchain from the presence of GCC/Make alone.
+
+Preferred sequence:
+1. Identify an approved native Linux build host or native user-level toolchain location separate from the active Kali system installation.
+2. Pin exact tool versions and Python dependencies; keep generated toolchain files and source worktrees under a dedicated development directory.
+3. If this requires modifying the owner's Kali installation, stop and obtain explicit approval before any install or configuration change.
+4. Do not use Docker or substitute a VM as a permanent HIOS development/runtime architecture.
+
+Official dependency guidance: https://docs.sel4.systems/HostDependencies
+
 ## Gate 0 — source and build reproducibility
 
 1. Pin the seL4Test manifest at commit `655b1f2a67de058571b5f653688aa55440745192` (tag `refs/tags/17.0.0`).
