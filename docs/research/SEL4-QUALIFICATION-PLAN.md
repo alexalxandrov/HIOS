@@ -44,6 +44,8 @@ Official dependency guidance: https://docs.sel4.systems/HostDependencies
 
 ## Gate 0 — source and build reproducibility
 
+Use [SEL4-17.0.0-SOURCE-LOCK.md](SEL4-17.0.0-SOURCE-LOCK.md) as the authoritative inventory of the seL4Test and proof workspaces. The read-only [verify-sel4-source-lock.sh](../../tools/verify-sel4-source-lock.sh) checks manifest commits, manifest XML blob hashes, all project HEAD revisions and tracked modifications. It does not fetch, build or install anything.
+
 1. Pin the seL4Test manifest at commit `655b1f2a67de058571b5f653688aa55440745192` (tag `refs/tags/17.0.0`).
 2. Pin the seL4 kernel at commit `62e345c240a15671484530b4e6e069ce266c28d7` (annotated tag `17.0.0`).
 3. Pin matching l4v proof sources at commit `12c300e75bb0ca0c82f76496fafacd7e614c0aba` (tag `seL4-17.0.0`). Record all project SHAs resolved by the manifest.
@@ -52,7 +54,7 @@ Official dependency guidance: https://docs.sel4.systems/HostDependencies
 6. Reproduce upstream x86_64 simulation build and tests; explain each skip/failure.
 7. Keep raw paths and host-specific logs private; commit only reviewed sanitized evidence.
 
-Official checkout/build reference sequence (documentation only; not yet run):
+Official checkout/build reference sequence (documentation only; not yet run; exact project pins are in the source-lock file):
 
 ~~~bash
 repo init -u https://github.com/seL4/sel4test-manifest.git -b refs/tags/17.0.0
@@ -124,7 +126,7 @@ No broad identity mapping. Unknown isolation means the device stays disabled.
 
 ## Gate 6 — UEFI/GOP boot chain and recovery
 
-The documented seL4 PC99 route is Multiboot-compatible; HIOS must separately design/review its UEFI loader chain, image trust, rollback, recovery and GOP framebuffer handoff. Preserve framebuffer metadata before ExitBootServices.
+The documented seL4 PC99 route is Multiboot-compatible; HIOS must separately design/review its UEFI loader chain, image trust, rollback, recovery and GOP framebuffer handoff. Preserve framebuffer metadata before ExitBootServices. This release's generic PC99 support is not proof of the HP laptop's UEFI/ACPI/APIC/IOMMU compatibility.
 
 No EFI variable writes, Secure Boot key operations, firmware modifications, disk/USB image writes or physical boot without separate explicit owner approval and a tested recovery route.
 
@@ -136,12 +138,16 @@ Target: HP EliteBook x360 1030 G4, Intel i7-8665U / Whiskey Lake. Kali occupies 
 
 The 2026-10-30 release fixed a critical x86_64 kernel-entry bug involving user-controlled flags and a VT-d invalidation issue that could leave DMA access to unmapped/reallocated memory. Add explicit regression tests for x86 RFLAGS sanitization at syscall/interrupt/exception entry, IOMMU map/unmap invalidation completion and safe memory reuse. The release also contains x86 IOAPIC/ASID/SMP-related fixes; match tests to the exact configuration used.
 
+The same release's CAVEATS say the kernel does not implement VT-d interrupt remapping for MSI/MSI-X and notes the limited chipset test matrix (Q35 Express and Intel 5500). Treat this as an active architectural gap rather than a test that can pass by merely observing Linux's IR log.
+
 ## Assurance ledger and exit criteria
 
 For every claim, record release, config hash, source SHA, proof artifact, assumptions, exclusions, test evidence and responsible reviewer. Distinguish upstream formal proof, upstream tests, HIOS tests, emulator observations and Target 001 validation.
 
 Initial qualification exit requires:
-- reproducible pinned seL4 17.0.0 baseline and upstream test results;
+- reproducible pinned seL4 17.0.0 test and proof source sets, plus upstream test results;
+- a reconciled answer for the X64 fast-path config/proof discrepancy;
+- a documented decision whether the absent MSI-remapping capability blocks the HIOS target-device security model;
 - proof-scope matrix for exact chosen config;
 - emulated read-only ACPI/PCI/DMAR discovery;
 - explicit SMP and IOMMU risk evidence/plans;
@@ -162,3 +168,6 @@ Never claim HIOS, its boot chain, SMP, IOMMU, drivers, services or laptop as for
 - https://docs.sel4.systems/seL4Test.html
 - https://docs.sel4.systems/Developing/Building/Using
 - https://github.com/seL4/sel4test-manifest
+- https://github.com/seL4/verification-manifest/blob/769124de60692b1ad9f52596a1db439f4fccd8f6/17.0.0.xml
+- https://github.com/seL4/seL4/blob/17.0.0/CAVEATS.md
+- https://github.com/seL4/seL4/blob/17.0.0/configs/X64_verified.cmake
