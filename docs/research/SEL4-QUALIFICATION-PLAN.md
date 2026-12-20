@@ -109,20 +109,26 @@ Treat SMP as distinct from the formally covered X64 baseline. Test core startup,
 
 ## Gate 5 — VT-d/IOMMU and interrupt remapping
 
-This is security-critical and outside current X64 proof scope. Emulated tests must demonstrate:
+This is security-critical and outside current X64 proof scope. Release 17.0.0 has two additional constraints from its pinned `CAVEATS.md`:
+- VT-d support was tested only on Intel Q35 Express and Intel 5500. Other chipsets may disable IOMMU support, hang during bootstrap or behave incorrectly.
+- The release does **not** provide VT-d IOMMU interrupt remapping for MSI/MSI-X.
+
+Target 001 is not qualified against the release's chipset test matrix. The Linux boot log showing VT-d and interrupt remapping does not establish that seL4 can configure or preserve either mechanism.
+
+Emulated tests must demonstrate:
 - restrictive default-deny DMA domains;
 - safe mapping/unmapping and confirmed IOTLB invalidation completion;
 - fault containment and audit;
 - revoke/invalidate before memory reuse;
-- interrupt remapping and requester identity controls;
-- PCI isolation-group, root-port, ACS and P2P analysis;
-- driver quiesce/reset/restart lifecycle.
+- PCI isolation-group, requester identity, root-port, ACS and P2P analysis;
+- driver quiesce/reset/restart lifecycle;
+- an explicit analysis of the MSI/MSI-X interrupt path and any alternative isolation mechanism that does not rely on seL4 17.0.0's unavailable VT-d interrupt remapping.
 
 The seL4 caveats explicitly place responsibility on the initial user-level task to grant DMA-capable device authority only to sufficiently trusted drivers when IOMMU isolation is unavailable or unverified. HIOS must not expose IOSpace, IO-page-table or device-untyped capabilities to ordinary applications.
 
-No broad identity mapping. Unknown isolation means the device stays disabled.
+**Security rule for this baseline:** do not grant bus mastering or assign DMA-capable devices to untrusted drivers until both DMA translation and interrupt-source isolation are independently demonstrated. A trusted-driver exception requires a separate owner-approved residual-risk decision and inclusion of the driver/resource manager in the TCB. No broad identity mapping. Unknown isolation means the device stays disabled.
 
-**Pass:** unmapped DMA is contained and adversarial sequences confirm safe revocation ordering. Emulator behavior is not physical VT-d qualification.
+**Pass:** unmapped DMA is contained and adversarial sequences confirm safe revocation ordering; the MSI/MSI-X limitation is either solved by a separately evidenced protected mechanism or recorded as a blocker for untrusted DMA-device support. Emulator behavior is not physical VT-d qualification.
 
 ## Gate 6 — UEFI/GOP boot chain and recovery
 
