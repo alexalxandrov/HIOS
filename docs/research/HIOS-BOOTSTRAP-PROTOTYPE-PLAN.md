@@ -174,7 +174,7 @@ The host-side decoder was extended with four deterministic, seeded property/muta
 
 Host CI [run #31](https://github.com/alexalxandrov/HIOS/actions/runs/50678650004) passed compilation and all **53** unit tests (0.735 seconds), including inventory policy tests. These are deterministic synthetic tests, not fuzzing of live BootInfo or captured hardware data. They do not prove semantic correctness of unobserved capability slots.
 
-The next parser gate is to cross-check the build-specific descriptor capacity against the generated kernel configuration and compare the root-task's observed live summary against the host decoder's assumptions before adding any object allocation or capability delegation.
+The generated profile is now cross-checked by QEMU build-profile run #28 and post-merge main run #29: the CMake cache and generated header both specify 230, while the live root task reports 95 untyped slots. The remaining parser gate is to compare every field the host decoder claims to parse against the live root-task summary or a captured frame before adding any object allocation or capability delegation.
 
 
 
@@ -187,7 +187,7 @@ A separate pure-Python model is implemented in `tools/hios_untyped_inventory.py`
 - It classifies `isDevice=true` descriptors as device and excludes them from RAM candidates.
 - It ranks non-device candidates by smallest sufficient size, then physical base and slot.
 
-Host CI run #31 passed all 53 tests, including device exclusion, slot mapping, deterministic candidate ranking and malformed manually constructed inventory checks. This is not a kernel allocator: it does not inspect or mutate seL4 Untyped freeIndex, perform a retype, create a capability or authorize delegation. Object-specific retype semantics must be source-reviewed before the next experiment.
+Host CI run #31 and post-merge main run #30 passed all 53 tests, including device exclusion, slot mapping, deterministic candidate ranking and malformed manually constructed inventory checks. This is not a kernel allocator: it does not inspect or mutate seL4 Untyped freeIndex, perform a retype, create a capability or authorize delegation. Object-specific retype semantics must be source-reviewed before the next experiment.
 
 
 ## 10. Evidence bundle
