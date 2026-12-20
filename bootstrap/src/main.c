@@ -364,7 +364,8 @@ static void __attribute__((no_stack_protector)) child_task_entry(void)
     }
 
     if (child_slot1_tag == HIOS_CAP_TAG_ENDPOINT) {
-        seL4_SendWithMRs(1, seL4_MessageInfo_new(HIOS_CHILD_MESSAGE_LABEL, 0, 0, 0),\n                       seL4_Null, seL4_Null, seL4_Null, seL4_Null);
+        seL4_SendWithMRs(1, seL4_MessageInfo_new(HIOS_CHILD_MESSAGE_LABEL, 0, 0, 0),
+                       seL4_Null, seL4_Null, seL4_Null, seL4_Null);
     }
 
     for (;;) {
@@ -627,8 +628,8 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
         return -1;
     }
 
-    const seL4_Error revoke_tcb_source = seL4_Untyped_Revoke(tcb_source.cap);
-    const seL4_Error revoke_cnode_source = seL4_Untyped_Revoke(cnode_source.cap);
+    const seL4_Error revoke_tcb_source = seL4_CNode_Revoke(seL4_CapInitThreadCNode, tcb_source.cap, seL4_WordBits);
+    const seL4_Error revoke_cnode_source = seL4_CNode_Revoke(seL4_CapInitThreadCNode, cnode_source.cap, seL4_WordBits);
     printf("HIOS_CHILD_CLEANUP revoke_tcb=%u revoke_cnode=%u\n",
            (unsigned)revoke_tcb_source, (unsigned)revoke_cnode_source);
     if (revoke_tcb_source != seL4_NoError || revoke_cnode_source != seL4_NoError ||
