@@ -31,7 +31,7 @@ REPORT="$OUT_DIR/report.txt"
   echo "Captured at: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
   echo
   echo "## CMake cache values"
-  grep -E '^(CMAKE_BUILD_TYPE|CMAKE_C_COMPILER|CMAKE_C_COMPILER_VERSION|CMAKE_LINKER|KernelPlatform|KernelSel4Arch|KernelVerificationBuild|KernelFastpath|KernelIOMMU|KernelMaxNumNodes|KernelOptimisation|KernelIsMCS|KernelNumDomains|PLATFORM|RELEASE|SIMULATION|VERIFICATION):' "$BUILD_DIR/CMakeCache.txt" || true
+  grep -E '^(CMAKE_BUILD_TYPE|CMAKE_C_COMPILER|CMAKE_C_COMPILER_VERSION|CMAKE_LINKER|KernelPlatform|KernelSel4Arch|KernelVerificationBuild|KernelFastpath|KernelIOMMU|KernelMaxNumNodes|KernelOptimisation|KernelIsMCS|KernelNumDomains|KernelX86MicroArch|PLATFORM|RELEASE|SIMULATION|VERIFICATION):' "$BUILD_DIR/CMakeCache.txt" || true
   echo
   echo "## Generated and built files"
 } | tee "$REPORT"
