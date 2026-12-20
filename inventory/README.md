@@ -1,0 +1,51 @@
+# Target hardware inventory
+
+The initial target is the owner's HP x86_64 machine, currently running Kali Linux.
+
+## Collect
+
+From the HIOS repository root, run:
+
+```bash
+bash tools/collect-hardware.sh
+```
+
+The collector is read-only with respect to the system. It does not install packages, load kernel modules, write firmware, change boot settings, mount devices, or require root. Its only write is the Markdown report.
+
+Default output:
+
+```
+inventory/hardware-report.md
+```
+
+You may choose another output path:
+
+```bash
+bash tools/collect-hardware.sh /tmp/hios-hardware-report.md
+```
+
+## What it records
+
+- OS release, kernel, architecture, and boot mode;
+- CPU model, topology, and supported features exposed by `lscpu`;
+- RAM summary;
+- DMI system, motherboard, and firmware model/version fields (not serial numbers);
+- PCI devices and bound kernel driver/module names;
+- USB device vendor/product IDs and descriptions;
+- storage device model, size, transport, rotational/removable flags, and filesystem type;
+- Secure Boot state if `mokutil` is already installed;
+- TPM presence/version when exposed by sysfs;
+- IOMMU availability and group count;
+- graphics renderer if `glxinfo` is already installed.
+
+Missing optional tools are reported as unavailable. The script does not install them.
+
+## Privacy review before publishing
+
+The collector intentionally omits serial numbers, UUIDs, MAC addresses, IP addresses, usernames, hostnames, mounted paths, and full kernel logs. Hardware model and PCI/USB IDs can still fingerprint a machine, so review the report before committing it to a public repository.
+
+Do not add unredacted output from `dmidecode`, `lshw`, `ip addr`, `ifconfig`, or full `dmesg` unless it has been reviewed and sanitized.
+
+## Why the inventory matters
+
+The exact device IDs determine whether a boot path, storage driver, GPU path, Wi-Fi driver, USB host controller, audio driver, TPM, IOMMU, and Secure Boot design are feasible. Do not select a target driver based only on the HP brand or a guessed model.
