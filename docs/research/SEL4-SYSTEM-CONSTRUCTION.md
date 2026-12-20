@@ -255,3 +255,39 @@ Prototype classic and MCS as separate configurations only after the single-core 
 - x64 proof and absence of x86 timing-channel guarantees: https://github.com/seL4/seL4/blob/17.0.0/CAVEATS.md
 - capDL loader's model-level (not implementation-level) correctness statement: https://docs.sel4.systems/projects/capdl/c-loader-app.html
 - Microkit domain scheduling is non-SMP only: https://docs.sel4.systems/projects/microkit/manual/2.4.0/
+
+
+## 10. Prototype test matrix before ADR-0002
+
+The following tests are the minimum evidence for accepting a HIOS-native process/service architecture. They are user-level prototype tests on an emulated development build; passing them is not a formal proof and does not qualify SMP, DMA, physical devices or the laptop.
+
+| ID | Test | Required result |
+|---|---|---|
+| BOOT-01 | Parse initial BootInfo and enumerate all untyped/device-untyped capabilities | Every region is uniquely identified by physical range, size, device flag and parent; malformed/overlapping records fail closed |
+| MEM-01 | Retype RAM untyped into frames, CNodes, TCBs and VSpaces | Only authorized manager can create kernel objects; allocation ledger agrees with kernel state |
+| MEM-02 | Allocation exhaustion, alignment waste and partial retype failure | No overlapping allocation, silent leak, or reuse before the parent/child derivation is safely reclaimed |
+| MEM-03 | Pass device-untyped to ordinary allocator | Rejected; device memory never enters general RAM allocation |
+| CAP-01 | Create two distinct service CSpaces/VSpaces | No default authority from service A is present in service B or vice versa |
+| CAP-02 | Delegate a read-only capability, attempt write/mint/retype outside rights | Only explicitly granted operations succeed; all forbidden operations fail |
+| CAP-03 | Copy/mint a test capability into multiple service CSpaces, then revoke from the tracked derivation root | All derived children are removed; stale HIOS handles reject; no slot reuse confusion |
+| PROC-01 | Create valid process from a bounded ELF image | New TCB gets only its intended CSpace, VSpace, IPC buffer, fault endpoint, stack and executable mappings |
+| PROC-02 | Malformed ELF, integer overflow, bad alignment, overlapping segments, W+X request, missing resource | Parser remains confined; process never starts; all allocated objects/caps are rolled back |
+| PROC-03 | Attempt to inherit bootstrap/root/device capabilities | Denied unless a specific capability appears in the process manifest and policy |
+| IPC-01 | Valid request/reply with typed/versioned messages | Schema checked, maximum size enforced, unknown version/opcode rejected |
+| IPC-02 | Capability transfer with attenuated rights | Receiver gets only expected object type and rights; sender cannot cause ambient authority |
+| IPC-03 | Repeated notifications before consumer runs | Event coalescing is detected/handled through explicit queue or sequence counter; no lost critical completion |
+| IPC-04 | Client timeout while service/hardware operation continues | Timeout is reported as unknown/in-flight until explicit cancellation or completion acknowledgement |
+| LIFE-01 | Crash/restart service with active clients and pending work | Old generation unavailable, old capabilities revoked, handles stale, pending work resolved/failed explicitly |
+| LIFE-02 | Fail at each process-construction step | No orphan TCB, CNode, VSpace, frame mapping or authority grant after rollback |
+| NEG-01 | Ordinary app attempts to access device-untyped, IRQControl, IOSpace, IO-page-table or PCI config authority | All access denied; no physical device is enabled in this prototype |
+| NEG-02 | Malicious service sends oversized, malformed and reordered requests | Receiver rejects safely; resource quotas/backpressure prevent unbounded allocation or queue growth |
+
+### Test execution discipline
+
+- Keep the first HIOS prototype single-core and non-MCS until the proof/configuration question and scheduling decision are separately resolved.
+- Keep the fastpath build/proof discrepancy visible; test configuration must record its exact generated config and cannot be called proof-covered based solely on a config filename.
+- Use separate positive and negative tests. A test suite that only demonstrates successful service creation is insufficient.
+- For every test, record exact commit lock, compiler/toolchain versions, config hash, QEMU version, logs and binary hashes.
+- Fault injection and emulator results establish prototype behaviour only. They do not replace formal verification or Target 001 physical validation.
+- No driver, IOMMU, interrupt-remapping, USB, NVMe, network or GPU path is part of this prototype.
+
