@@ -65,12 +65,13 @@ Relevant properties for HIOS:
 - the x86-64 generic target documents PAT, XSAVE, FPU, SSE, PDPE1GB and FSGSBASE requirements. Target 001's read-only inventory reported these flags present, but this does not qualify the platform or SMP configuration.
 
 Assessment:
-- strong candidate for a small, statically composed prototype or isolated system-control subsystem;
-- potentially useful for validating capability distribution and event-driven IPC with a small number of domains;
+- useful as a separate static-composition reference or experiment for capability distribution and event-driven IPC;
+- **not suitable as the first proof-oriented HIOS prototype** if that prototype is intended to stay on the classic X64 proof baseline: Microkit changes the kernel configuration to MCS, and no matching x86-64 MCS proof is documented;
 - poor fit as the entire HIOS desktop runtime if HIOS requires dynamic process creation, a general process lifecycle and an extensible application environment;
-- does not remove the seL4 x86 SMP/IOMMU proof gaps; static composition is not a substitute for those guarantees.
+- its uniprocessor-only domain scheduler conflicts with a straightforward SMP desktop target;
+- does not remove the seL4 x86 SMP/IOMMU/interrupt-remapping proof gaps; static composition is not a substitute for those guarantees.
 
-Microkit is not selected by ADR-0001. No Microkit SDK has been pinned or imported by this note.
+Microkit is not selected by ADR-0001 or ADR-0002. No Microkit SDK has been pinned or imported by this note. A future Microkit experiment must be recorded as a separate MCS configuration, not as a build of the accepted classic X64 qualification baseline.
 
 ### CAmkES
 
