@@ -31,7 +31,7 @@ This is an architectural decision, not a claim that a production kernel configur
 - Formal assurance remains narrow: X64 has C-level functional-correctness proof only, not the high-level integrity/confidentiality proofs available on some other architectures. The release caveats say no x64 fast-path proof, while its `X64_verified.cmake` sets `KernelFastpath=ON`; this mismatch remains unresolved. seL4 17.0.0 also lacks VT-d IOMMU interrupt remapping for MSI/MSI-X, and lists only Intel Q35 Express and Intel 5500 as tested VT-d chipsets. IOMMU translation, startup, SMP, boot chain, drivers, HIOS services and Target 001 therefore require separate assessment. The same release offers no x86 timing or microarchitectural-channel guarantees; dynamic HIOS workloads need an explicit co-residency and SMT risk policy.
 - The active next step is seL4 qualification using [docs/research/SEL4-QUALIFICATION-PLAN.md](docs/research/SEL4-QUALIFICATION-PLAN.md), not an equal L4Re-versus-seL4 selection exercise.
 - HIOS's proposed bootstrap, capability, dynamic-process, IPC and scheduling model is under study in [SEL4-SYSTEM-CONSTRUCTION.md](docs/research/SEL4-SYSTEM-CONSTRUCTION.md); ADR-0002 remains PROPOSED.
-- No code has been imported and no implementation build or physical boot has been performed.
+- A manual GitHub Actions smoke-test workflow exists for the pinned seL4 17.0.0 single-core QEMU baseline; it is active but has not been dispatched. Its YAML and shell syntax passed local static checks. No local or CI build/test has run, no code has been imported, and no physical boot has been performed.
 - HIOS development uses a native, reproducible non-Docker toolchain; QEMU is allowed only for disposable development tests.
 
 ## Start here
