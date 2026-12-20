@@ -1,0 +1,77 @@
+# Child TCB and CSpace isolation experiment plan
+
+Status: **DESIGN ONLY — NOT APPROVED FOR IMPLEMENTATION**
+
+Baseline: seL4 17.0.0, classic non-MCS X64, single-core, Fastpath OFF, IOMMU OFF. Source lock: `62e345c240a15671484530b4e6e069ce266c28d7`.
+
+This plan is the next gate after prototype 1's one-Endpoint QEMU pass. It is not an authorization to allocate more objects or start another task. The owner must approve the detailed experiment before code is written.
+
+## Goal
+
+Demonstrate a child thread with a separate CSpace root and one deliberately attenuated capability. The first test may share the initial task's VSpace and a controlled IPC-buffer mapping. That demonstrates **CSpace separation only**; it is not address-space or memory isolation and must not be called a sandbox or production service.
+
+## Proposed minimal object set
+
+1. One CNode with radix 4 (16 slots). In the pinned X64 object-size rule, `seL4_CapTableObject` size exponent is `seL4_SlotBits + userObjSize`. X64 `seL4_SlotBits=5`, so radix 4 requires exponent 9 (512 bytes).
+2. One TCB. Its size exponent is `seL4_TCBBits`; the pinned X64 header makes this 11 or 12 depending on generated `CONFIG_XSAVE_SIZE`. The actual value must be read from the captured generated configuration, never hard-coded from a different build.
+3. Reuse the Endpoint created by prototype 1. Do not create another endpoint object. Mint a child capability with `seL4_CanWrite` (send-only) into child CNode slot 1; retain the parent receive capability.
+
+Use two distinct non-device untyped source caps for the CNode and TCB so the test does not depend on multiple allocations from one untyped free-index. Select each from live BootInfo descriptors with sizeBits sufficient for the exact generated object exponent. Device untypeds remain ineligible.
+
+## Proposed CSpace layout
+
+Parent initial CSpace:
+- retains its root CNode and all global/control capabilities;
+- retains the original full-rights Endpoint capability;
+- holds the child CNode cap and child TCB cap in two verified empty initial slots;
+- holds both untyped source caps and never delegates them.
+
+Child CSpace:
+- slot 0 remains null, proving the child did not inherit the parent's slot 0;
+- slot 1 contains only the minted send-only Endpoint capability;
+- no root CNode, untyped, IRQControl, IOPortControl, IOSpace, device untyped, MMIO or DMA capability is delegated.
+
+The child root is installed with `seL4_TCB_Configure` using the child CNode cap. The pinned API requires the CNode, VSpace and IPC-buffer extra-cap arguments; its fault endpoint CPtr is interpreted in the child CSpace. Verify the exact null-fault-endpoint behaviour against the pinned `validFaultHandler` path before implementation.
+
+## Proposed execution sequence
+
+1. Capture the exact generated `seL4_TCBBits`, `seL4_SlotBits`, `seL4_IPCBufferSizeBits`, `CONFIG_KERNEL_MCS` and `CONFIG_DEBUG_BUILD` values.
+2. Validate two distinct RAM untyped candidates and two empty parent CNode slots. Record their descriptor indices, physical bases, sizeBits and cap tags.
+3. Retype one 16-slot CNode and one TCB. Check exact expected error codes and cap tags after each call.
+4. Mint the existing Endpoint into child CNode slot 1 using `seL4_CanWrite`, badge 0. Verify the destination slot is an Endpoint cap and the parent Endpoint cap remains unchanged.
+5. Configure the child TCB with the new CSpace root and the initial VSpace root. For the first test, a dedicated static child stack in the shared VSpace may be used. If an IPC buffer is needed, use a separately reviewed mapping; do not silently share a live parent buffer.
+6. Set the child instruction pointer and stack pointer with `seL4_TCB_WriteRegisters`, then resume it.
+7. Child code verifies slot 0 is null and slot 1 is an Endpoint cap using debug-only cap identification, then sends a zero-word message through slot 1. Parent blocks on the original receive-cap and verifies the message/badge and child-written test result.
+8. Suspend the child. Delete the child Endpoint cap from the child CNode, then delete the child TCB and CNode caps from the parent CSpace. Verify the parent Endpoint remains valid and the child slots are null. Do not claim memory reclamation until the untyped descendant/reset semantics are separately tested.
+
+## Why the first child test shares VSpace
+
+A separate x86_64 VSpace requires its own page-table hierarchy, ASID assignment, mappings for code/data/stack/IPC buffer and teardown. That is a distinct authority and memory-isolation gate. Reusing the initial VSpace allows a smaller test of CSpace root installation and attenuated endpoint authority, but all parent/child virtual memory remains mutually accessible. The child must not be trusted with secrets or treated as an isolated service.
+
+## Required negative tests
+
+- invalid CNode size and insufficient source memory;
+- device untyped rejected for both CNode and TCB creation;
+- non-empty destination slot rejected without consuming source state;
+- invalid child CSpace root / VSpace root rejected by TCB Configure;
+- invalid or misaligned IPC-buffer configuration rejected;
+- endpoint cap mint with no rights rejected or produces a cap that cannot perform send;
+- child slot 0 remains null and parent control caps are not reachable through the child root;
+- child is suspended before any cleanup/revocation, and no stale TCB or endpoint capability remains after teardown.
+
+Every expected error must be asserted by the program, not inferred from a debug log. The test must fail closed if an object or capability appears in an unexpected slot.
+
+## Pinned source references
+
+- `libsel4/include/interfaces/object-api.xml`: Untyped Retype, CNode Mint, TCB Configure, TCB WriteRegisters, TCB SetPriority, TCB Suspend and TCB Resume contracts.
+- `src/object/untyped.c`: object-size, free-index, destination-slot and device-untyped checks.
+- `src/object/tcb.c`: TCB Configure validation and state update.
+- `src/object/cnode.c`: CNode Mint/Copy and destination-slot validation.
+- `libsel4/include/sel4/shared_types.h`: `seL4_CanWrite` and other rights constructors.
+- `libsel4/sel4_arch_include/x86_64/sel4/sel4_arch/constants.h`: X64 TCB, CNode-slot, endpoint and page-size constants.
+
+## Acceptance boundary
+
+A passing result would establish one child TCB with a distinct CSpace and one send-only Endpoint cap under a shared VSpace. It would **not** establish memory isolation, a process model, service manager, stable IPC ABI, scheduler policy, robust fault handling, restart/revocation safety, device isolation, DMA/IOMMU safety, SMP, UEFI, or physical hardware readiness.
+
+The owner must review and explicitly approve this plan before implementation. ADR-0002 remains PROPOSED.
