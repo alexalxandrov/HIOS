@@ -187,9 +187,24 @@ A separate pure-Python model is implemented in `tools/hios_untyped_inventory.py`
 - It classifies `isDevice=true` descriptors as device and excludes them from RAM candidates.
 - It ranks non-device candidates by smallest sufficient size, then physical base and slot.
 
-Host CI run #31 and post-merge main run #30 passed all 53 tests, including device exclusion, slot mapping, deterministic candidate ranking and malformed manually constructed inventory checks. This is not a kernel allocator: it does not inspect or mutate seL4 Untyped freeIndex, perform a retype, create a capability or authorize delegation. Object-specific retype semantics must be source-reviewed before the next experiment.
+Host CI run #31 and post-merge main run #30 passed all 53 tests, including device exclusion, slot mapping, deterministic candidate ranking and malformed manually constructed inventory checks. This is not a kernel allocator: it does not inspect or mutate seL4 Untyped freeIndex, perform a retype, create a capability or authorize delegation. The separate object-specific QEMU experiment is documented below.
 
 
+## 9D. One-object retype prototype 1
+
+Prototype 1 is implemented on `feature/untyped-retype-one-object` and passed disposable QEMU [run #40](https://github.com/alexalxandrov/HIOS/actions/runs/50680747218). It performs exactly one successful `seL4_Untyped_Retype` for a 16-byte X64 Endpoint, with no child task or service.
+
+- Selects the smallest BootInfo RAM untyped with `sizeBits >= seL4_EndpointBits`; QEMU selected CPtr 399 / descriptor 83 / sizeBits 11.
+- Uses `BootInfo.empty.start` as the destination and verifies the slot is null before retype.
+- Checks debug cap tags against the pinned X64 tagged union: null=0, untyped=2, endpoint=4.
+- Negative tests: undersized Untyped (`seL4_InvalidArgument`), CNode one bit larger than the source (`seL4_NotEnoughMemory`), device untyped Endpoint creation (`seL4_InvalidArgument`), and occupied destination (`seL4_DeleteFirst`).
+- Exactly one Endpoint was created: object size exponent 4 / 16 bytes, destination slot 410. Both readiness markers were observed.
+- Build profile: `KernelMaxNumBootinfoUntypedCaps=230`, `KernelDebugBuild=ON`, Fastpath OFF, IOMMU OFF, one node. Live BootInfo had 94 untyped descriptors in this debug build.
+- Evidence artifact [17388177650](https://github.com/alexalxandrov/HIOS/actions/runs/50680747218/artifacts/17388177650), SHA-256 `6824439d02ee61cba94c1af8fde9880be29a693bc19f838ce51d521844323683`.
+
+This validates a single object-creation path and selected failure paths only. `seL4_DebugCapIdentify` reveals cap type, not rights or `capFreeIndex`; the experiment does not measure the resulting object physical address. It does not validate rollback after success, revocation, child CNode/TCB isolation, IPC, restart, devices, DMA, IOMMU, SMP, UEFI or physical hardware. QEMU's exit 124 is the expected 30-second timeout after marker capture, not a failed test.
+
+Next gate: design a child CNode/TCB experiment with an explicit authority graph, restricted grants, failure paths and cleanup/revocation before implementation. ADR-0002 remains PROPOSED.
 ## 10. Evidence bundle
 
 For every CI run, retain:
