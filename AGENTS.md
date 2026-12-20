@@ -58,7 +58,7 @@ The current bootstrap evidence is deliberately staged:
 
 - Prototype 0: HIOS initial root task obtains BootInfo and reports bounded metadata under disposable QEMU.
 - Prototype 1: one 16-byte Endpoint is retyped from a non-device Untyped capability under disposable QEMU.
-- Prototype 2: one child TCB and a 16-slot child CSpace are created; one Endpoint capability is minted with `seL4_CanWrite`; child-to-parent zero-word IPC succeeds; child caps/objects are cleaned up and source Untypeds are revoked. The experiment has nine successful native-build/disposable-QEMU runs recorded in `docs/research/CHILD-TCB-CSPACE-ISOLATION-PLAN.md`.
+- Prototype 2: one child TCB and a 16-slot child CSpace are created; one Endpoint capability is minted with `seL4_CanWrite`; child-to-parent zero-word IPC succeeds; child caps/objects are cleaned up and source Untypeds are revoked. The experiment has nine successful native-build/disposable-QEMU runs and was merged into `main` by PR #10, squash commit `62dcf5f431c75de27c3bfcf81f4c10c134728d89`; evidence is recorded in `docs/research/CHILD-TCB-CSPACE-ISOLATION-PLAN.md`.
 
 **Prototype 2 is CSpace-separation evidence only.** Parent and child share the initial VSpace and IPC-buffer mapping. It is not memory isolation, a sandbox, an independently address-spaced service, a process manager, a stable IPC ABI, or a production service. `DebugCapIdentify` checks cap type, not rights bits; send-only rights are supplied by the exact `seL4_CNode_Mint(..., seL4_CanWrite, ...)` call. A separate negative receive-rights syscall test is still absent. The TCB-specific insufficient-memory negative is not covered by this BootInfo profile; the equivalent CNode insufficient-memory case is covered.
 
