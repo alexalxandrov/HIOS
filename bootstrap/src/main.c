@@ -648,6 +648,8 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
            (uintptr_t)received_label, (uintptr_t)received_length,
            (uintptr_t)badge, (uintptr_t)child_result,
            (uint32_t)child_slot0_tag, (uint32_t)child_slot1_tag);
+    printf("HIOS_CHILD_CSPACE child_nonempty_slots=%" PRIu32 "\n",
+           (uint32_t)child_nonempty_slots);
     if (received_label != HIOS_CHILD_MESSAGE_LABEL || received_length != 0 ||
         badge != 0 || child_result != 1) {
         puts("HIOS_CHILD_ERROR child_ipc_or_cspace_validation_failed");
