@@ -1,15 +1,15 @@
 # HIOS engineering status and agent handoff
 
-Last checked: **2026-12-20 21:02 UTC**  
+Last checked: **2026-12-20 21:27 UTC**  
 Repository: [alexalxandrov/HIOS](https://github.com/alexalxandrov/HIOS)  
-Main HEAD at branch start: `0ff94bb8e4538e1403a9dca6aebd143928b0c4bc`  
-Bootstrap code/workflow revision at this refresh: `c999894caf45c86c92cac958bf4a8b6dad4ce682`
+Main HEAD at branch start: `491245c7206e3aec6eff37feda5d901d52e1a272`  
+Prototype 1 branch head at this refresh: `c1f0836e54b50c295085eb2a473c29f0d019345b`
 
 This file is the short operational handoff for every new contributor or AI agent. It is a dated snapshot, not a live status page: re-check linked GitHub Actions runs before making workflow changes or claiming a result.
 
 ## 1. Project state
 
-**Current stage: seL4 foundation qualification; bootstrap prototype 0 is merged and QEMU-validated; object-allocation/service prototype remains gated.**
+**Current stage: seL4 foundation qualification; bootstrap prototype 0 is merged; prototype 1 has passed one real Endpoint retype in disposable QEMU. General allocation and service isolation remain gated.**
 
 - HIOS is a native bare-metal x86_64 security-first desktop OS.
 - ADR-0001 — standalone upstream seL4 — is **ACCEPTED**.
@@ -22,6 +22,8 @@ This file is the short operational handoff for every new contributor or AI agent
 - The disposable build/QEMU workflow has passed its first end-to-end initial-task smoke test in QEMU; the remaining work is service isolation, IPC, authority lifecycle and the rest of the prototype acceptance matrix. Runs #1–#8 failed during initial workflow/YAML setup. Runs #9–#11 and #18–#19 were cancelled/superseded by later branch commits. Run [#12](https://github.com/alexalxandrov/HIOS/actions/runs/50675214611) failed before source sync because the workflow redundantly checked out the manifest tip. Runs [#13](https://github.com/alexalxandrov/HIOS/actions/runs/50675346324)–[#16](https://github.com/alexalxandrov/HIOS/actions/runs/50675641737) failed at the manifest-revision assertion; run #17 also failed at that assertion. The latest workflow verifies the exact upstream `default.xml` Git blob `cd48ebb9026cb44e528be5f20f8e22c4d3f51f86`. Early failures were resolved in sequence: the pinned page-size constant, explicit simulator generation, argparse's dash-prefixed argument handling, and simulator working directory. [Run #25](https://github.com/alexalxandrov/HIOS/actions/runs/50677422023) passed the full native build, ELF checks and QEMU readiness-marker test. The QEMU output and evidence bundle are recorded in [the bootstrap prototype plan](research/HIOS-BOOTSTRAP-PROTOTYPE-PLAN.md).
 - A host-only untyped inventory/candidate-ranking model exists in `tools/hios_untyped_inventory.py`; it excludes device untypeds and performs no kernel operation. Host CI [run #31](https://github.com/alexalxandrov/HIOS/actions/runs/50678650004) passed all 53 tests.
 - Post-merge main CI [run #29](https://github.com/alexalxandrov/HIOS/actions/runs/50678974003) passed the native build, generated-config evidence step and QEMU readiness-marker smoke test on the merge commit. It again reported 95 untyped slots against a generated maximum of 230. Artifact [17387890547](https://github.com/alexalxandrov/HIOS/actions/runs/50678974003/artifacts/17387890547), SHA-256 `93956b9b137cdd269adbf7b63c48cbd634d7203d5953ba99dfc9e24033bf1011`.
+- Prototype 1 is implemented on `feature/untyped-retype-one-object`. QEMU [run #40](https://github.com/alexalxandrov/HIOS/actions/runs/50680747218) passed native build, generated config, one Endpoint retype, cap-tag checks and four negative retype cases. Live BootInfo reported 94 untyped descriptors; the selected RAM source was slot 399 / descriptor 83 / sizeBits 11; the selected device source was slot 316 / sizeBits 20. Exactly one 16-byte Endpoint was created in slot 410. Evidence artifact [17388177650](https://github.com/alexalxandrov/HIOS/actions/runs/50680747218/artifacts/17388177650), SHA-256 `6824439d02ee61cba94c1af8fde9880be29a693bc19f838ce51d521844323683`. The QEMU process ended at the expected 30-second timeout after both readiness markers. Repeat [run #44](https://github.com/alexalxandrov/HIOS/actions/runs/50681582429) also passed the same one-object test on the updated branch tree; artifact [17388402058](https://github.com/alexalxandrov/HIOS/actions/runs/50681582429/artifacts/17388402058), SHA-256 `53e13dd384fdf56a56413b7b3c952bd36110b52da58bb1c09c4a33c2d95118e5`.
+- The test verifies null/untyped/endpoint cap tags (0/2/4), undersized Untyped rejection, insufficient-memory rejection, device-untyped rejection and occupied-slot rejection. It does not inspect the internal freeIndex, object physical address, or endpoint rights.
 - No HIOS service, process manager, device driver, bootloader or desktop exists yet.
 
 ## 2. Active formal-proof CI runs
@@ -67,6 +69,15 @@ The shell wrapper was locally tested with a successful command and a synthetic f
 - Build glue is recorded in `docs/components/sel4-tutorial-build-glue.md`. `bootstrap/CMakeLists.txt` now follows the pinned upstream root-task setup pattern (`sel4_tutorials_regenerate_tutorial` and `sel4_tutorials_setup_roottask_tutorial_environment`); no tutorial application source is copied into HIOS or linked as a HIOS runtime service.
 - QEMU run [#25](https://github.com/alexalxandrov/HIOS/actions/runs/50677422023) passed the initial-task smoke test. A later [run #28](https://github.com/alexalxandrov/HIOS/actions/runs/50678294694) also passed and archived the generated profile: CMake cache and generated header both set untyped capacity to 230; Fastpath and IOMMU are OFF; max nodes is 1. The live BootInfo count is 95. Config artifact [17386887338](https://github.com/alexalxandrov/HIOS/actions/runs/50678294694/artifacts/17386887338), SHA-256 `978e967ceac0d67a332e7e924a0ad1dcfe1de02bcad6e07eb3ac8d53bcba446b`. Post-merge main QEMU [run #29](https://github.com/alexalxandrov/HIOS/actions/runs/50678974003) also passed native build, config evidence and readiness marker on merge commit `f35c954d43f505de7411df8552913f30db7ca5d3`; artifact [17387890547](https://github.com/alexalxandrov/HIOS/actions/runs/50678974003/artifacts/17387890547), SHA-256 `93956b9b137cdd269adbf7b63c48cbd634d7203d5953ba99dfc9e24033bf1011`. Post-merge host CI [run #30](https://github.com/alexalxandrov/HIOS/actions/runs/50678974004) passed all 53 tests. This validates only the initial task and bounded metadata checks, not a full bootstrap/two-service test or physical boot.
 
+## 2B. HIOS one-object retype prototype 1
+
+- Branch: `feature/untyped-retype-one-object`; the work is not yet merged to `main`.
+- Source: `bootstrap/src/main.c`; evidence/limitations: [ONE-OBJECT-RETYPE-EXPERIMENT.md](research/ONE-OBJECT-RETYPE-EXPERIMENT.md).
+- QEMU [run #40](https://github.com/alexalxandrov/HIOS/actions/runs/50680747218) passed native build, ELF checks, generated-config evidence and one successful `seL4_Untyped_Retype`.
+- Exactly one Endpoint was created: 16 bytes (`seL4_EndpointBits=4`), source CPtr 399 / descriptor 83 / `sizeBits=11`, destination CPtr 410. Live BootInfo had 94 untyped descriptors and 65,126 empty slots in this debug build.
+- Negative cases passed: undersized Untyped (`seL4_InvalidArgument`), too-large CNode (`seL4_NotEnoughMemory`), device untyped (`seL4_InvalidArgument`) and occupied destination (`seL4_DeleteFirst`). Cap tags matched X64 values null=0, untyped=2, endpoint=4.
+- The experiment does not expose `capFreeIndex`, object physical address or endpoint rights. It creates no child task/service and grants no device authority. No persistent allocator, IPC, revocation or physical boot is implemented.
+- Evidence artifact [17388177650](https://github.com/alexalxandrov/HIOS/actions/runs/50680747218/artifacts/17388177650), SHA-256 `6824439d02ee61cba94c1af8fde9880be29a693bc19f838ce51d521844323683`.
 ## 3. seL4 17.0.0 source qualification
 
 Formal proof source lock:
@@ -124,12 +135,11 @@ The generated profile is now cross-checked in [run #28](https://github.com/alexa
 
 ## 7. Next tasks for the next agent
 
-1. Review [the pinned untyped retype source audit](research/SEL4-17.0.0-UNTYPED-RETYPE-AUDIT.md) and verify its freeIndex, alignment, object-size and failure-semantics conclusions against the exact source lock.
-2. Review the host-only inventory model in `tools/hios_untyped_inventory.py` and [its policy note](research/UNTYPED-INVENTORY-POLICY.md). It ranks candidates but cannot know object-specific free-index state; do not call it an allocator.
-3. Define a non-mutating object-specific selection policy and negative tests for the exact first object type, including destination CNode/slot selection and failure atomicity.
-4. Only after explicit owner approval, design a disposable QEMU test that creates exactly one harmless kernel object and verifies its object type, rights, slot, physical range, freeIndex transition and failure behaviour. Do not start child services or delegate device authority.
-5. Keep ADR-0002 PROPOSED. No root CSpace mutation, capability handoff or persistent allocator until the one-object test and authority graph are reviewed. Continue to monitor CRefine [run #22](https://github.com/alexalxandrov/HIOS/actions/runs/50661948723) and [run #23](https://github.com/alexalxandrov/HIOS/actions/runs/50670329015); do not cancel either without a concrete reason.
-
+1. Review [the pinned untyped retype source audit](research/SEL4-17.0.0-UNTYPED-RETYPE-AUDIT.md) and [the passing one-object experiment record](research/ONE-OBJECT-RETYPE-EXPERIMENT.md). Confirm that the QEMU log supports each claim and that no freeIndex/rights/physical-address guarantee is overstated.
+2. Keep `tools/hios_untyped_inventory.py` explicitly host-only. It ranks descriptors but cannot inspect live free-index state and is not an allocator.
+3. Review the design-only [child TCB/CSpace isolation plan](research/CHILD-TCB-CSPACE-ISOLATION-PLAN.md). It proposes a distinct CSpace with one send-only Endpoint cap but a shared VSpace; it is not memory isolation and is not approved for implementation.
+4. Do not implement a persistent allocator, service manager, IPC ABI or device authority based only on the one-Endpoint test. The next child-task experiment requires separate owner review before implementation.
+5. Keep ADR-0002 PROPOSED. Continue monitoring CRefine [run #22](https://github.com/alexalxandrov/HIOS/actions/runs/50661948723) and [run #23](https://github.com/alexalxandrov/HIOS/actions/runs/50670329015); both were still in progress at this handoff and have no theorem result.
 ## 8. Workflow editing caution
 
 The proof workflow's push filter includes both the workflow file and `tools/verify-sel4-source-lock.sh`. A change to either path triggers a new 5-hour workflow run. The workflow uses `cancel-in-progress: true` within its concurrency group. Check active run groups before editing either path. Documentation-only updates do not trigger this workflow.

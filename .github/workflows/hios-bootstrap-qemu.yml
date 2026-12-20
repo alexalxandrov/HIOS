@@ -7,9 +7,11 @@ on:
       - main
       - feature/bootstrap-root-task-v0
       - feature/untyped-retype-one-object
+      - feature/untyped-retype-one-object
     paths:
       - "bootstrap/**"
       - "docs/components/sel4-tutorial-build-glue.md"
+      - "docs/research/ONE-OBJECT-RETYPE-EXPERIMENT.md"
       - ".github/workflows/hios-bootstrap-qemu.yml"
 
 permissions:
@@ -111,11 +113,13 @@ jobs:
             -DTUTORIAL_DIR=HIOS \
             -DKernelFastpath=OFF \
             -DKernelIOMMU=OFF \
+            -DKernelDebugBuild=ON \
             -DKernelMaxNumNodes=1 \
             -DKernelMaxNumBootinfoUntypedCaps=230 \
             -C ../projects/sel4-tutorials/settings.cmake \
             ../HIOS
           grep -Eq '^KernelMaxNumBootinfoUntypedCaps:(STRING|INTERNAL)=230$' CMakeCache.txt
+          grep -Eq '^KernelDebugBuild:(BOOL|STRING|INTERNAL)=ON$' CMakeCache.txt
           cmake --build . --parallel 2
 
       - name: Verify generated root-task and kernel ELF artifacts
@@ -137,6 +141,7 @@ jobs:
           mkdir -p "$OUT/generated"
           test -f "$BUILD/CMakeCache.txt"
           grep -Eq '^KernelMaxNumBootinfoUntypedCaps:(STRING|INTERNAL)=230$' "$BUILD/CMakeCache.txt"
+          grep -Eq '^KernelDebugBuild:(BOOL|STRING|INTERNAL)=ON$' "$BUILD/CMakeCache.txt"
           cp "$BUILD/CMakeCache.txt" "$OUT/CMakeCache.txt"
           find "$BUILD" -type f \( -name 'gen_config.h' -o -name 'config.h' \) -print | sort > "$OUT/headers.list"
           if ! grep -q . "$OUT/headers.list"; then
@@ -158,8 +163,8 @@ jobs:
           fi
           {
             echo "HIOS BootInfo build-profile evidence"
-            echo "CMake cache: KernelMaxNumBootinfoUntypedCaps=230"
-            grep -E '^Kernel(MaxNumBootinfoUntypedCaps|Fastpath|IOMMU|MaxNumNodes):' "$BUILD/CMakeCache.txt"
+            echo "CMake cache: KernelMaxNumBootinfoUntypedCaps=230; KernelDebugBuild=ON"
+            grep -E '^Kernel(MaxNumBootinfoUntypedCaps|Fastpath|IOMMU|MaxNumNodes|DebugBuild):' "$BUILD/CMakeCache.txt"
             echo "Generated macro:"
             grep -R -n -E '^#define CONFIG_MAX_NUM_BOOTINFO_UNTYPED_CAPS[[:space:]]+230$' "$OUT/generated" --include='gen_config.h' --include='config.h'
             echo "SHA-256:"
@@ -198,12 +203,27 @@ jobs:
               cat "$log" >> "$GITHUB_STEP_SUMMARY"
             fi
           done
-          if ! grep -Fq 'HIOS_BOOTSTRAP_READY prototype=0 authority=unchanged services=0' \
+          if ! grep -Fq 'HIOS_RETYPE_READY objects_created=1 type=endpoint device_authority=unchanged services=0' \
             "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log" 2>/dev/null; then
-            echo "QEMU did not emit the HIOS root-task readiness marker (exit=$qemu_rc)"
+            echo "QEMU did not complete the one-object retype experiment (exit=$qemu_rc)"
             exit 1
           fi
-          echo "QEMU ended after the bounded test window (exit=$qemu_rc); marker observed." >> "$GITHUB_STEP_SUMMARY"
+          for marker in \
+            'HIOS_RETYPE_NEGATIVE case=undersized_untyped' \
+            'HIOS_RETYPE_NEGATIVE case=insufficient_memory' \
+            'HIOS_RETYPE_NEGATIVE case=occupied_destination' \
+            'HIOS_RETYPE_CREATE type=endpoint' \
+            'HIOS_CAP_TAG label=created_endpoint slot='; do
+            if ! grep -Fq "$marker" "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log" 2>/dev/null; then
+              echo "Missing required retype evidence marker: $marker"
+              exit 1
+            fi
+          done
+          if grep -Fq 'HIOS_BOOTSTRAP_ERROR' "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log" 2>/dev/null; then
+            echo "Bootstrap reported a fatal experiment error"
+            exit 1
+          fi
+          echo "QEMU completed the one-object retype experiment before the bounded test timeout (exit=$qemu_rc)." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload build and QEMU evidence
         if: always()
