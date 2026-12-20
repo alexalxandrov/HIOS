@@ -117,7 +117,9 @@ jobs:
             -DKernelMaxNumBootinfoUntypedCaps=230 \
             -C ../projects/sel4-tutorials/settings.cmake \
             ../HIOS
-          grep -Eq '^KernelMaxNumBootinfoUntypedCaps:(STRING|INTERNAL)=230
+          grep -Eq '^KernelMaxNumBootinfoUntypedCaps:(STRING|INTERNAL)=230$' CMakeCache.txt
+          grep -Eq '^KernelDebugBuild:(BOOL|STRING|INTERNAL)=ON$' CMakeCache.txt
+          cmake --build . --parallel 2
 
       - name: Verify generated root-task and kernel ELF artifacts
         run: |
@@ -137,7 +139,9 @@ jobs:
           OUT="$RUNNER_TEMP/hios-config-evidence"
           mkdir -p "$OUT/generated"
           test -f "$BUILD/CMakeCache.txt"
-          grep -Eq '^KernelMaxNumBootinfoUntypedCaps:(STRING|INTERNAL)=230
+          grep -Eq '^KernelMaxNumBootinfoUntypedCaps:(STRING|INTERNAL)=230$' "$BUILD/CMakeCache.txt"
+          grep -Eq '^KernelDebugBuild:(BOOL|STRING|INTERNAL)=ON$' "$BUILD/CMakeCache.txt"
+          cp "$BUILD/CMakeCache.txt" "$OUT/CMakeCache.txt"
           find "$BUILD" -type f \( -name 'gen_config.h' -o -name 'config.h' \) -print | sort > "$OUT/headers.list"
           if ! grep -q . "$OUT/headers.list"; then
             echo "No generated seL4 config header found"
