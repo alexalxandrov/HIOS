@@ -30,6 +30,8 @@ The choice favours seL4 because its capability-oriented kernel model and narrowl
 
 The decision is not based on the available tools in the owner's Kali installation. Build-tool availability affects sequencing and development setup only.
 
+[Exact release-matched proof-source findings and the current generated-configuration gate are tracked in the HIOS X64 proof map](../research/SEL4-17.0.0-X64-PROOF-MAP.md) and [active qualification plan](../research/SEL4-QUALIFICATION-PLAN.md). The successful seL4Test 17.0.0 QEMU smoke run is separate from formal proof validation and does not alter the assurance limits below.
+
 ## Evidence and assurance limits
 
 The official seL4 documentation describes PC99 x86-64 support and an X64 verified configuration. The documented X64 property is **C-level functional correctness** only. The release-specific caveats describe the x64 proof as excluding the fast path, VT-x and VT-d. X64 does not currently carry the high-level integrity, confidentiality or intransitive non-interference proofs listed for certain ARM/RISC-V configurations. This is a useful implementation-correctness result, not a complete security proof of HIOS or a laptop operating system.
