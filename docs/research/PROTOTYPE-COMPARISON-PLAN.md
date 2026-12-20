@@ -78,11 +78,12 @@ mkdir -p "$HOME/hios-candidate-l"
 cd "$HOME/hios-candidate-l"
 
 # Initialize from a reviewed, pinned L4Re manifest revision.
-ham init -u https://github.com/L4Re/manifest.git
+ham init -u https://github.com/L4Re/manifest.git -r 5ff21e46799a4f333fb5ebc5a44d89c76474101b
 ham sync
 
-# Record every checked-out repository and its exact commit before building.
-# Use the checked-in source-lock template in this plan.
+# From the HIOS checkout, capture every checked-out repository SHA:
+# bash tools/record-source-lock.sh "$HOME/hios-candidate-l"
+# The local lock file is created at the workspace root and has mode 0600.
 
 # Build L4Re and Fiasco in separate out-of-tree directories.
 # Exact make variables and parallelism are filled after the tool inventory.
@@ -216,3 +217,16 @@ No test result from this plan alone automatically accepts an ADR. The project ow
 ---
 
 **Current recommendation:** first run the read-only development inventory. Then build L4Re/Fiasco and seL4/sel4test in separate workspaces, compare the same early boot/service gates, and leave physical boot untouched until the recovery gate is satisfied.
+
+
+### Source-lock utility
+
+After a successful L4Re sync, run the HIOS read-only lock recorder from the HIOS checkout:
+
+~~~bash
+bash tools/record-source-lock.sh "$HOME/hios-candidate-l"
+~~~
+
+It scans the workspace for Git repositories and records each relative path, sanitized origin URL, full commit SHA, branch and clean/dirty status. It does not fetch, checkout, reset, build or otherwise modify any source repository. By default it writes HIOS-source-lock.md at the workspace root with mode 0600.
+
+The L4Re manifest itself is pinned in the example to commit 5ff21e46799a4f333fb5ebc5a44d89c76474101b. Its current default.xml does not pin every component revision. The source lock therefore captures the actual resolved component commits after sync. Preserve this lock for the run; do not re-run sync and assume it recreates the same source state.
