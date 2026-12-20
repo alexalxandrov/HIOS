@@ -223,6 +223,17 @@ jobs:
             sha256sum "$CACHE" "$HEADER" "$PREPROCESSED"
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
+      - name: Record exact CRefine regression plan
+        if: steps.capacity.outputs.can_run == 'true'
+        env:
+          L4V_ARCH: X64
+          KERNEL_CMAKE_EXTRA_OPTIONS: -DKernelFastpath=OFF
+        run: |
+          set -Eeuo pipefail
+          cd "$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0/l4v"
+          ./run_tests --dry-run --verbose CRefine 2>&1 | tee "$RUNNER_TEMP/x64-crefine-plan.log"
+          cat "$RUNNER_TEMP/x64-crefine-plan.log" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Run exact X64 CRefine session with proof-aligned fastpath setting
         if: steps.capacity.outputs.can_run == 'true'
         env:
@@ -233,12 +244,27 @@ jobs:
           cd "$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0/l4v"
           {
             echo "## Proof invocation"
-            echo 'L4V_ARCH=X64 KERNEL_CMAKE_EXTRA_OPTIONS=-DKernelFastpath=OFF ./run_tests CRefine'
+            echo 'L4V_ARCH=X64 KERNEL_CMAKE_EXTRA_OPTIONS=-DKernelFastpath=OFF ./run_tests --verbose --junit-report x64-crefine-junit.xml CRefine'
             echo "This uses the pinned X64 verified base config but explicitly disables fastpath to match the X64 Refine_C theory's fp=False assumption."
           } >> "$GITHUB_STEP_SUMMARY"
           set +e
-          ./run_tests CRefine 2>&1 | tee "$RUNNER_TEMP/x64-crefine.log"
-          proof_rc=${PIPESTATUS[0]}
+          ./run_tests --verbose --junit-report "$RUNNER_TEMP/x64-crefine-junit.xml" CRefine 2>&1 | tee "$RUNNER_TEMP/x64-crefine.log" &
+          proof_pid=$!
+          (
+            while kill -0 "$proof_pid" 2>/dev/null; do
+              echo "::group::CRefine runner telemetry $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+              free -h
+              df -h "$RUNNER_TEMP"
+              ps -eo pid,ppid,etime,pcpu,pmem,rss,stat,comm --sort=-pcpu | head -n 18
+              echo "::endgroup::"
+              sleep 60
+            done
+          ) &
+          monitor_pid=$!
+          wait "$proof_pid"
+          proof_rc=$?
+          kill "$monitor_pid" 2>/dev/null || true
+          wait "$monitor_pid" 2>/dev/null || true
           set -e
           echo "$proof_rc" > "$RUNNER_TEMP/x64-crefine.exit-code"
           exit "$proof_rc"
@@ -257,6 +283,8 @@ jobs:
           cp -a "$RUNNER_TEMP/x64-cparser-bootstrap.log" "$OUT/" 2>/dev/null || true
           cp -a "$RUNNER_TEMP/x64-cparser-grammar-build.log" "$OUT/" 2>/dev/null || true
           cp -a "$RUNNER_TEMP/x64-crefine.log" "$OUT/" 2>/dev/null || true
+          cp -a "$RUNNER_TEMP/x64-crefine-plan.log" "$OUT/" 2>/dev/null || true
+          cp -a "$RUNNER_TEMP/x64-crefine-junit.xml" "$OUT/" 2>/dev/null || true
           cp -a "$RUNNER_TEMP/x64-crefine.exit-code" "$OUT/" 2>/dev/null || true
           ROOT="$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0"
           if [[ -d "$ROOT/l4v/spec/cspec/c/build/X64" ]]; then
