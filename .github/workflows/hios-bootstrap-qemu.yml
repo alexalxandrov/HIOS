@@ -133,13 +133,33 @@ jobs:
           set -Eeuo pipefail
           BUILD="$RUNNER_TEMP/hios-workspace/build-hios"
           test -x "$BUILD/simulate"
+          {
+            echo "=== simulate executable ==="
+            file "$BUILD/simulate"
+            sed -n '1,100p' "$BUILD/simulate"
+            echo "=== simulate dry run ==="
+            "$BUILD/simulate" --dry-run
+            echo "=== QEMU version ==="
+            qemu-system-x86_64 --version
+          } > "$RUNNER_TEMP/qemu-diagnostics.log" 2>&1
+          cat "$RUNNER_TEMP/qemu-diagnostics.log"
           set +e
-          timeout --signal=TERM 30s "$BUILD/simulate" > "$RUNNER_TEMP/hios-qemu.log" 2>&1
+          timeout --signal=TERM 30s "$BUILD/simulate" \
+            --serial "-serial file:$RUNNER_TEMP/hios-serial.log" \
+            --extra-qemu-args "-debugcon file:$RUNNER_TEMP/hios-debugcon.log" \
+            > "$RUNNER_TEMP/hios-qemu.log" 2>&1
           qemu_rc=$?
           set -e
-          cat "$RUNNER_TEMP/hios-qemu.log"
-          cat "$RUNNER_TEMP/hios-qemu.log" >> "$GITHUB_STEP_SUMMARY"
-          if ! grep -Fq 'HIOS_BOOTSTRAP_READY prototype=0 authority=unchanged services=0' "$RUNNER_TEMP/hios-qemu.log"; then
+          echo "QEMU exit code: $qemu_rc"
+          for log in "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log"; do
+            if [[ -f "$log" ]]; then
+              echo "=== $log ($(wc -c < "$log") bytes) ==="
+              cat "$log"
+              cat "$log" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+          if ! grep -Fq 'HIOS_BOOTSTRAP_READY prototype=0 authority=unchanged services=0' \
+            "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log" 2>/dev/null; then
             echo "QEMU did not emit the HIOS root-task readiness marker (exit=$qemu_rc)"
             exit 1
           fi
@@ -154,5 +174,8 @@ jobs:
             ${{ runner.temp }}/python-freeze.txt
             ${{ runner.temp }}/build-files.txt
             ${{ runner.temp }}/hios-qemu.log
+            ${{ runner.temp }}/qemu-diagnostics.log
+            ${{ runner.temp }}/hios-serial.log
+            ${{ runner.temp }}/hios-debugcon.log
           if-no-files-found: warn
           retention-days: 30
