@@ -26,3 +26,6 @@ target_link_libraries(hios-bootstrap
 
 include(rootserver)
 DeclareRootserver(hios-bootstrap)
+
+include(simulation)
+GenerateSimulateScript()
