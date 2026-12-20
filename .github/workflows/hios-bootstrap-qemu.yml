@@ -57,17 +57,22 @@ jobs:
           cd "$RUNNER_TEMP/hios-workspace"
           repo init -u https://github.com/seL4/sel4-tutorials-manifest.git -b master
           # repo init checks out the manifest branch tip; record and assert its exact identity.
-          echo "Manifest checkout: $(git -C .repo/manifests rev-parse HEAD)"
+          set -x
+          manifest_sha="$(git -C .repo/manifests rev-parse HEAD)"
+          echo "Manifest checkout: $manifest_sha"
           git -C .repo/manifests status --short --branch
           git -C .repo/manifests log -1 --oneline --decorate
           git -C .repo/manifests remote -v
-          test "$(git -C .repo/manifests rev-parse HEAD)" = "c92a2da705bee6efd69e8a5a329bba44f58c312e"
-          set +e
-          repo sync -j2 --fail-fast -v
-          sync_rc=$?
-          set -e
-          echo "repo sync exit: $sync_rc"
-          if [[ "$sync_rc" -ne 0 ]]; then
+          if [[ "$manifest_sha" != "c92a2da705bee6efd69e8a5a329bba44f58c312e" ]]; then
+            echo "Unexpected tutorial manifest revision: $manifest_sha"
+            exit 1
+          fi
+          echo "Starting repo sync"
+          if repo sync -j2 --fail-fast -v; then
+            echo "repo sync succeeded"
+          else
+            sync_rc=$?
+            echo "repo sync failed with exit: $sync_rc"
             exit "$sync_rc"
           fi
           echo "Tutorial project revision: $(git -C projects/sel4-tutorials rev-parse HEAD)"
