@@ -70,6 +70,20 @@ Before syncing, verify each tag and immutable SHA, record all project SHAs after
 
 **Pass:** clean workspace reproduces the build/config from pinned inputs. This is not physical validation or proof of the whole HIOS system.
 
+## Manual CI smoke test
+
+A manual GitHub Actions workflow is available at [seL4 17.0.0 x86_64 qualification smoke test](../../.github/workflows/sel4-17.0.0-smoke.yml). It runs on a disposable GitHub-hosted Ubuntu 22.04 runner and does not install or change anything on the owner's Kali host.
+
+- Trigger: GitHub Actions `workflow_dispatch` only; it does not run on every push.
+- Source: seL4Test manifest tag `17.0.0`, followed by the HIOS read-only source-lock validator.
+- Configuration: x86_64 PC99, single-core, QEMU simulation, with `KernelIOMMU=OFF`.
+- Output: build and QEMU test log, runner tool versions, and a Python dependency freeze in the Actions run summary.
+- Scope: upstream smoke test only. It does not run l4v formal proof sessions, validate the fast-path proof discrepancy, exercise SMP/VT-d/MSI remapping, build HIOS services, or qualify Target 001.
+
+The workflow YAML and embedded shell scripts were syntax-checked locally in an isolated scratch directory. The Actions API recognises the workflow as active. **The workflow has not been dispatched and no CI build/test result exists yet.** Ubuntu package versions and transitive Python dependencies are recorded by the run, not yet locked to immutable artifact hashes; this is an initial smoke-test pipeline, not the final reproducible toolchain.
+
+Run it from [GitHub Actions](https://github.com/alexalxandrov/HIOS/actions/workflows/sel4-17.0.0-smoke.yml) only when an actual test run is desired. A green result will mean the pinned upstream single-core simulation passed that run; it will not extend formal proof coverage.
+
 ## Gate 1 — upstream kernel and proof-scope ledger
 
 Use the release-specific upstream sources, not only web summaries:
