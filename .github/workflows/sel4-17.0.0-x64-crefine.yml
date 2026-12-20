@@ -80,7 +80,7 @@ jobs:
             gcc --version | head -n 1
             ld --version | head -n 1
             stack --version
-            mlton -version
+            dpkg-query -W -f='MLton package: ${Version}\n' mlton-compiler
             repo --version
           # Follow the pinned l4v setup guide: install a current Stack and cabal-install.
           stack upgrade --binary-only
