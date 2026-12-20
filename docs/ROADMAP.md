@@ -14,6 +14,8 @@ Status: PROPOSED. Work is gated by evidence and owner decisions.
 
 ## Phase 1 — architecture research and decision records
 
+- [ ] Complete six independent research tracks (A–F) listed in docs/research/README.md and GitHub issues #1–#6.
+- [x] Establish initial source-based comparison notes for seL4, L4Re/Fiasco, NOVA, HelenOS and Redox in docs/research/PRELIMINARY-COMPARISON.md.
 - [ ] Compare seL4, NOVA, Fiasco.OC/L4Re, custom-kernel options, and other relevant microkernel approaches.
 - [ ] Study Genode as reference-only; record lessons without adopting its code or subsystems.
 - [ ] Study QNX service/resource-manager and restartability concepts.
