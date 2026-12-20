@@ -42,3 +42,18 @@ UEFI GOP use is an interface dependency, not permission to import firmware code.
 ## Reversal / migration
 
 The software renderer remains a supported fallback even after hardware acceleration is implemented. GPU-specific backends should be replaceable without changing the application-facing display ABI.
+
+
+## Updated research findings — graphics and input
+
+UEFI GOP is the correct first display interface for Target 001. The UEFI specification exposes supported modes and linear framebuffer metadata so the OS loader can draw before a high-performance graphics driver is loaded. Capture mode, pixel format, stride, framebuffer base/size before ExitBootServices; reserve and map the framebuffer correctly. Do not call boot-services GOP methods after the firmware transition.
+
+The first HIOS desktop should use a HIOS-owned display service and software compositor. Clients receive bounded shared-memory surface capabilities, never raw physical framebuffer access. The compositor owns scanout, validates dimensions/stride/format and clipping, and enforces focus/input routing. Keep a serial/headless recovery console.
+
+Intel UHD 620 hardware acceleration is a separate, high-cost stage. i915 includes GPU memory management, command submission/synchronization, reset/recovery and Gen9+ firmware components (GuC/HuC/DMC). FreeBSD DRM is a Linux DRM port using linuxkpi and matching FreeBSD kernel sources; this is not a small standalone donor. Intel lists UHD 620 in the 7th–10th Gen driver family and has moved 6th–10th Gen graphics to legacy support (critical fixes/security vulnerabilities only). This is a maintenance concern, not a proof of incompatibility.
+
+Component-OS references: L4Re fb-drv and Mag provide framebuffer/multiplexing ideas; Mag explicitly is not a complete window manager. Redox Orbital provides a display server/window manager/compositor and a VESA driver reference, but no Target 001 UHD 620 acceleration is established. HelenOS framebuffer graphics are useful architecture references, not a modern GPU solution.
+
+Input support must be decomposed: AT-compatible keyboard path (controller not yet confirmed), ACPI buttons, I2C-HID Synaptics touchpad, separate Wacom pen/HID reports, USB HID via xHCI, and orientation/hinge sensors. Do not treat them as one generic HID problem.
+
+**Proposed order:** GOP + serial, software compositor, basic input broker, USB HID after xHCI/DMA safety, then I2C-HID/Wacom, and only later i915/UHD 620 acceleration. This remains a proposal; no compositor, GPU driver or toolkit is selected.
