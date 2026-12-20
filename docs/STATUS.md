@@ -10,7 +10,7 @@ This file is the short operational handoff for every new contributor or AI agent
 
 ## 1. Project state
 
-**Current stage: seL4 foundation qualification; bootstrap prototypes 0 and 1 are merged. Prototype 2 has one passing QEMU child-TCB/CSpace/IPC/cleanup run on a feature branch; six QEMU passes, including five hardened repeats, have succeeded. No memory isolation or production service exists.**
+**Current stage: seL4 foundation qualification; bootstrap prototypes 0 and 1 are merged. Prototype 2 has passed seven QEMU runs on a feature branch, including six hardened repeats with CSpace inventory, IPC and cleanup assertions. No memory isolation or production service exists.**
 
 - HIOS is a native bare-metal x86_64 security-first desktop OS.
 - ADR-0001 — standalone upstream seL4 — is **ACCEPTED**.
@@ -80,7 +80,7 @@ The shell wrapper was locally tested with a successful command and a synthetic f
 - Post-merge main QEMU [run #45](https://github.com/alexalxandrov/HIOS/actions/runs/50681856107) passed on merge commit `26e86106cd8ce29946c4ec1eb6d82fe3c71422af`, including native build, ELF/config checks, all four negative paths and both readiness markers. Evidence artifact [17388477515](https://github.com/alexalxandrov/HIOS/actions/runs/50681856107/artifacts/17388477515), SHA-256 `81da3e15ef7442175d7a6759255dbaf39164ecc20c45b0b1bbe01b3b0676cdd0`.
 - The experiment does not expose `capFreeIndex`, object physical address or endpoint rights. It creates no child task/service and grants no device authority. No persistent allocator, IPC, revocation or physical boot is implemented.
 - Evidence artifact [17388177650](https://github.com/alexalxandrov/HIOS/actions/runs/50680747218/artifacts/17388177650), SHA-256 `6824439d02ee61cba94c1af8fde9880be29a693bc19f838ce51d521844323683`.
-## 2C. Child TCB and CSpace prototype 2 — QEMU pass, repeat pending
+## 2C. Child TCB and CSpace prototype 2 — seven QEMU passes
 
 - Owner approved the bounded experiment on 2026-12-20. Implementation branch: [feature/child-cspace-one-endpoint](https://github.com/alexalxandrov/HIOS/tree/feature/child-cspace-one-endpoint); not merged.
 - First end-to-end native build and QEMU pass: [run #50](https://github.com/alexalxandrov/HIOS/actions/runs/50683266072). Evidence artifact [17389201316](https://github.com/alexalxandrov/HIOS/actions/runs/50683266072/artifacts/17389201316), SHA-256 `ec04a4be2e9f1378952f011613a952739dc636f9f0f2fadde76b2b7aeac59cea`.
@@ -152,7 +152,7 @@ The generated profile is now cross-checked in [run #28](https://github.com/alexa
 
 1. Review [the pinned untyped retype source audit](research/SEL4-17.0.0-UNTYPED-RETYPE-AUDIT.md) and [the passing one-object experiment record](research/ONE-OBJECT-RETYPE-EXPERIMENT.md). Confirm that the QEMU log supports each claim and that no freeIndex/rights/physical-address guarantee is overstated.
 2. Keep `tools/hios_untyped_inventory.py` explicitly host-only. It ranks descriptors but cannot inspect live free-index state and is not an allocator.
-3. Inspect hardened child CSpace QEMU [run #55](https://github.com/alexalxandrov/HIOS/actions/runs/50683612538), then repeat independently and review all logs/cleanup invariants before opening a PR.
+3. Review child CSpace [PR #10](https://github.com/alexalxandrov/HIOS/pull/10) and its six hardened QEMU repeats [#56–#61](https://github.com/alexalxandrov/HIOS/actions/runs/50684702572); keep the PR limited to the validated shared-VSpace experiment.
 4. Keep the child TCB/CSpace implementation limited to the approved experiment. Do not add a persistent allocator, service manager, IPC ABI, separate VSpace or device authority without a separate design and owner approval.
 5. Keep ADR-0002 PROPOSED. Continue monitoring CRefine [run #22](https://github.com/alexalxandrov/HIOS/actions/runs/50661948723) and [run #23](https://github.com/alexalxandrov/HIOS/actions/runs/50670329015); both were still in progress at this handoff and have no theorem result.
 ## 8. Workflow editing caution
