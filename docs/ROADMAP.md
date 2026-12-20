@@ -73,7 +73,7 @@ Status: **KERNEL FOUNDATION ACCEPTED — QUALIFICATION IN PROGRESS**. Standalone
 - [x] Add a host-side metadata decoder for the pinned classic x86_64 BootInfo layout in `tools/hios_bootinfo.py`, including bounded x86 MBMMAP payload parsing, with 32 synthetic positive/negative tests in `tests/test_hios_bootinfo.py`. Add a separate Python 3.12 host-test workflow; [run #4](https://github.com/alexalxandrov/HIOS/actions/runs/50672120855) passed compilation and full unittest discovery. This does not parse live BootInfo, validate actual CNode slot contents/rights, or implement the HIOS root task.
 
 - [ ] Cross-check `tools/hios_bootinfo.py`'s default `max_untyped_caps=230` against the generated X64 CMake configuration; add property/fuzz tests and only then integrate it into a host-testable initial-task prototype.
-- [ ] Prototype the HIOS bootstrap/root task and two isolated services before accepting ADR-0002; follow [the detailed bootstrap prototype plan](research/HIOS-BOOTSTRAP-PROTOTYPE-PLAN.md).
+- [ ] Complete and validate the HIOS bootstrap/root-task prototype and two isolated services before accepting ADR-0002; follow [the detailed bootstrap prototype plan](research/HIOS-BOOTSTRAP-PROTOTYPE-PLAN.md). Draft PR [#8](https://github.com/alexalxandrov/HIOS/pull/8) contains a first root-task prototype: native x86_64 compilation and ELF checks pass, but QEMU readiness is not yet demonstrated and the PR remains unmerged.
 - [ ] Define HIOS-native capability and authority allocation policy.
 - [ ] Define typed IPC, asynchronous notifications, cancellation, queue limits and service lifecycle.
 - [ ] Define the device/resource manager boundary and HIOS-native driver contracts.
@@ -105,17 +105,20 @@ Status: **KERNEL FOUNDATION ACCEPTED — QUALIFICATION IN PROGRESS**. Standalone
 
 ## Phase 6 — source-based software ecosystem
 
-- [ ] Package recipe format and dependency solver.
-- [ ] Isolated source builds, provenance and license registry.
-- [ ] Reproducible build verification.
-- [ ] Signed package repository and rollback controls.
-- [ ] Application permission profiles.
+- [ ] Define and owner-accept the package/runtime architecture in [ADR-0006](adr/0006-application-runtime-and-packages.md); it is currently PROPOSED.
+- [ ] Specify HPM package/repository metadata, dependency solver, transaction journal and rollback semantics.
+- [ ] Implement binary-first package installation and removal with signed repository metadata and explicit permission requests.
+- [ ] Implement constrained declarative recipes and isolated, resource-limited source builds.
+- [ ] Record source provenance, licenses, toolchain identity and reproducibility evidence.
+- [ ] Define application permission profiles and brokered service capabilities.
+- [ ] Evaluate WASM/WASI as an early portable runtime after capability APIs exist.
 
 ## Phase 7 — compatibility and hardening
 
 - [ ] Selective Linux/BSD driver coverage after file-level donor review.
-- [ ] Optional POSIX compatibility layer.
-- [ ] Evaluate ReactOS/Wine user-mode Win32 compatibility as a separate subsystem; no WDM .sys compatibility in the initial architecture.
+- [ ] Evaluate a bounded POSIX/Linux user-space compatibility layer; Linux kernel modules remain out of scope.
+- [ ] Evaluate ReactOS/Wine-inspired user-mode PE/Win32 compatibility as a separate subsystem; no WDM .sys compatibility and no universal .exe promise.
+- [ ] Consider Darwin/Mach-O and selected framework compatibility only as a long-term optional research track; no proprietary Apple framework redistribution.
 - [ ] Fuzzing, static analysis, code review and security testing.
 - [ ] Independent review of the trusted computing base.
 - [ ] Documented hardware qualification.
