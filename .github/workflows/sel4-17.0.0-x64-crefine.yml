@@ -248,7 +248,13 @@ jobs:
             echo "This uses the pinned X64 verified base config but explicitly disables fastpath to match the X64 Refine_C theory's fp=False assumption."
           } >> "$GITHUB_STEP_SUMMARY"
           set +e
-          ./run_tests --verbose --junit-report "$RUNNER_TEMP/x64-crefine-junit.xml" CRefine 2>&1 | tee "$RUNNER_TEMP/x64-crefine.log" &
+          run_proof() {
+            ./run_tests --verbose --junit-report "$RUNNER_TEMP/x64-crefine-junit.xml" CRefine 2>&1 | tee "$RUNNER_TEMP/x64-crefine.log"
+            proof_rc=${PIPESTATUS[0]}
+            echo "$proof_rc" > "$RUNNER_TEMP/x64-crefine.exit-code"
+            return "$proof_rc"
+          }
+          run_proof &
           proof_pid=$!
           (
             while kill -0 "$proof_pid" 2>/dev/null; do
@@ -266,7 +272,10 @@ jobs:
           kill "$monitor_pid" 2>/dev/null || true
           wait "$monitor_pid" 2>/dev/null || true
           set -e
-          echo "$proof_rc" > "$RUNNER_TEMP/x64-crefine.exit-code"
+          if [[ ! -s "$RUNNER_TEMP/x64-crefine.exit-code" ]]; then
+            echo "FAIL: the CRefine wrapper did not capture the run_tests exit code"
+            exit 1
+          fi
           exit "$proof_rc"
 
       - name: Capture generated proof configuration
