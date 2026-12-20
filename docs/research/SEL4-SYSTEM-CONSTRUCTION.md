@@ -141,3 +141,117 @@ No physical devices, DMA, IOMMU or physical boot are needed for this prototype. 
 - seL4 tutorials' current framework guidance: https://docs.sel4.systems/Tutorials/
 
 
+
+
+## 8. HIOS bootstrap and authority model sketch
+
+This is a research-derived proposal to guide the first prototype. It is **not an accepted implementation design** and does not authorize code imports.
+
+### 8.1 What seL4 gives the initial task
+
+The seL4 boot protocol starts the initial root task with a CSpace, VSpace and TCB plus capabilities to the initial kernel objects and untyped physical memory. The initial `seL4_BootInfo` describes untyped regions, including device-untyped regions. Most physical memory is managed by user level rather than by the kernel.
+
+Important consequence: the initial task begins with very broad authority. HIOS must make the bootstrap's authority partition explicit and testable; the root task must not become an unreviewed permanent "god process".
+
+### 8.2 Proposed authority compartments
+
+Evaluate a staged authority split:
+
+| Component | Proposed authority | Explicitly excluded |
+|---|---|---|
+| Bootstrap / initial task | Read boot information; create the first minimal services; transfer only selected capabilities | Long-lived general device authority after bootstrap; policy-edit authority for ordinary apps |
+| RAM / object resource manager | Selected RAM untyped caps; controlled object retype and memory accounting | Device-untyped, MMIO, IRQControl, IOSpace, IO-page-table and PCI configuration authority |
+| Capability / process manager | Create process CSpaces, VSpaces and TCBs from delegated resources; install a policy-approved capability set | General device-untyped and unrestricted device authority |
+| Service registry | Names, service metadata and lookup policy; return a capability only after authorization | Authority merely because a caller knows a name/path |
+| Device manager | PCI discovery, device-untyped/MMIO/IRQ authority and any qualified IOMMU operations | Package signing, user-file policy, arbitrary app process authority |
+| Driver service | Only the exact MMIO, IRQ, I/O-port and memory/shared-buffer capabilities required for its device | Global untyped, root CNode, unrelated device caps or unrestricted DMA buffers |
+| Application process | Its own CSpace/VSpace, executable/data frames and explicit service capabilities | Untyped, root CNode, device-untyped, IRQControl, IOSpace or IO-page-table authority |
+
+This table deliberately separates the process manager from device authority. The exact split between resource and capability managers remains open: creating a TCB/CSpace/VSpace requires kernel-object authority, so the bootstrap and manager design must be reasoned about at the capability level, not merely by service names.
+
+### 8.3 Memory and kernel-object allocation
+
+seL4 gives the root task untyped capabilities for physical memory. An untyped capability can be retyped into kernel objects (and capabilities to those objects) or into child untyped capabilities. Retype is incremental: each untyped tracks a watermark, alignment can waste gaps, and memory cannot be reclaimed until all relevant children are revoked.
+
+Consequences for HIOS:
+- The resource manager must track parent/child untyped derivation, physical ranges, object type, alignment, ownership and reclamation state.
+- Do not treat physical memory as an ordinary heap. RAM untyped authority can create kernel objects and is therefore powerful authority.
+- Keep device-untyped separate from RAM untyped. Device-untyped is not a generic memory pool and must never be passed to ordinary applications.
+- Prototype allocator policy with explicit failure tests: exhaustion, alignment waste, partial retype failure, capability-slot exhaustion, revocation and attempted reuse before reclaim.
+- Prefer deterministic reservations for kernel objects and system services; define separately how application pages are granted/reclaimed.
+
+### 8.4 CSpace and capability lifecycle
+
+A seL4 capability is an unforgeable permission token; a CNode stores capabilities in CSlots and each TCB has a CSpace root. Two caps to the same object may carry different permissions. CNode operations include Copy, Mint, Move, Delete and Revoke.
+
+Proposed HIOS rules:
+- Every process/service receives a fresh, bounded CSpace tree. Never share the bootstrap's root CNode.
+- A public HIOS handle is an opaque, per-process handle-table entry, not a raw physical address or service name. Resolve it to a capability in the caller's own CSpace.
+- Every delegated capability has an explicit rights set, intended recipient, derivation parent, owner, lifetime, and revocation path.
+- Track a derivation root for each revocable authority grant. seL4 `CNode_Revoke` deletes child capabilities derived from the selected capability; test this with copies/minted caps distributed to multiple services.
+- HIOS generation counters are useful to reject stale handles after service restart or slot reuse, but generation checks are not a substitute for deleting/revoking the kernel capabilities themselves.
+- Service lookup returns a newly delegated or policy-approved capability; lookup success by name alone never authorizes access.
+- Treat authority to retype RAM, create CNodes/TCBs/VSpaces, set priorities, manage IRQs, or configure I/O address spaces as separate high-impact authorities.
+
+### 8.5 Process creation transaction
+
+A preliminary dynamic-process creation transaction should be atomic from the service/API perspective and fail closed on partial construction:
+
+1. Validate package identity, signature/provenance policy and executable format. Keep executable parsing low-authority and resource-limited; a valid signature is not proof that a parser or binary is safe.
+2. Ask the RAM/resource manager for bounded frames and kernel-object allocations; record every capability and parent derivation.
+3. Construct a fresh CSpace tree with no inherited authority except the deliberate bootstrap/application ABI set.
+4. Construct a VSpace; map only the approved ELF segments, stack, TLS, IPC buffer and read-only system interfaces.
+5. Create the TCB and configure its CSpace, VSpace, IPC buffer, fault endpoint, scheduling parameters and initial register state.
+6. Install only the process's approved service capabilities, with rights attenuation and explicit delegation ancestry.
+7. Start the TCB only after all mappings, IPC endpoints, fault routes and policy records are complete.
+8. On any failure, suspend the TCB if it was started, revoke/delete created capabilities and reclaim objects only after all mappings and derived authorities are safely removed.
+
+The exact order and kernel calls must be prototyped against the pinned seL4 release. This is a logical transaction boundary, not a claim that the kernel offers an all-in-one atomic process-create syscall.
+
+### 8.6 Service crash, restart and revocation
+
+A restart is a new service generation, not just a new TCB:
+- mark the old generation unavailable in the registry;
+- stop new client requests and explicitly cancel or drain in-flight operations;
+- suspend/stop the old service and its worker TCBs;
+- revoke all delegated capabilities rooted in the old generation's grant tree;
+- remove IPC endpoints/notifications and mappings only after references and shared-buffer ownership are resolved;
+- reclaim kernel objects/untyped children only after all derived caps are revoked and the kernel's reclamation conditions are met;
+- allocate a fresh CSpace/VSpace/TCB set and a new generation identifier;
+- re-authorize clients individually; do not silently copy old capabilities into the new generation.
+
+For device drivers, process restart is insufficient. IRQ masking/acknowledgement, DMA quiescence, reset/fencing, IOMMU invalidation and completion, and interrupt-source containment must occur before buffers or device state are reused. Under seL4 17.0.0 on Target 001, the DMA and MSI-remapping gates remain blocking.
+
+### 8.7 IPC contract shape
+
+A first HIOS IPC protocol can be built above seL4 endpoints and notifications:
+- bounded typed request/reply messages for control operations;
+- notifications for asynchronous completion/events (with explicit queues or sequence counters where event coalescing is unacceptable);
+- shared-memory regions passed as explicit capabilities with owner, direction, bounds, lifetime, cache/ownership rules and revocation;
+- per-request IDs, service generations, cancellation tokens and explicit operation state;
+- backpressure and quotas enforced at the service boundary, not assumed from a timeout;
+- errors distinguish rejected, expired, cancelled, completed and unknown state. A client timeout does not prove that a server or hardware operation stopped.
+
+Protocol serialization and validation remain HIOS-owned. Kernel CPtrs and raw device addresses are not public application ABI.
+
+### 8.8 Scheduling: classic versus MCS
+
+Do not decide this from taste or from a single performance benchmark.
+
+- The classic seL4 scheduler uses TCB priorities and round-robin time slices.
+- MCS adds scheduling-context capabilities with budget/period limits, per-CPU scheduling control and passive RPC servers that can execute on a client's donated scheduling context.
+- MCS may help HIOS enforce CPU-use budgets and contain denial-of-service from services. It changes IPC/reply and thread lifecycle semantics and needs careful resource-accounting design.
+- The seL4 17.0.0 verified-configuration list includes an MCS proof configuration for RISC-V but no x86-64 MCS proof configuration. Treat x86 MCS as unverified unless exact future upstream evidence changes this.
+- The documented domain scheduler for strict confidentiality is a separate mechanism; Microkit 2.4.0 says domain scheduling is only available in non-SMP (unicore) configurations. Verify the exact kernel configuration before relying on temporal partitioning.
+
+Prototype classic and MCS as separate configurations only after the single-core X64 baseline is reproducible. Do not mix proof claims across them. ADR-0002 must explicitly decide which scheduling model HIOS needs and what temporal-isolation assurance it can claim.
+
+## 9. Primary references added for this sketch
+
+- seL4 capability objects, CNodes, CSpaces and rights: https://docs.sel4.systems/Tutorials/capabilities.html
+- Physical memory, untyped/device-untyped, retype watermarks and reclamation: https://docs.sel4.systems/Tutorials/untyped.html
+- TCB CSpace/VSpace/fault endpoints and base scheduler: https://docs.sel4.systems/Tutorials/threads.html
+- MCS scheduling-context budgets, periods and passive servers: https://docs.sel4.systems/Tutorials/mcs.html
+- x64 proof and absence of x86 timing-channel guarantees: https://github.com/seL4/seL4/blob/17.0.0/CAVEATS.md
+- capDL loader's model-level (not implementation-level) correctness statement: https://docs.sel4.systems/projects/capdl/c-loader-app.html
+- Microkit domain scheduling is non-SMP only: https://docs.sel4.systems/projects/microkit/manual/2.4.0/
