@@ -130,7 +130,9 @@ jobs:
         if: steps.capacity.outputs.can_run == 'true'
         run: |
           set -Eeuo pipefail
-          export PATH="/usr/bin:/bin:$PATH"
+          export PATH="$RUNNER_TEMP/sel4-venv/bin:$PATH"
+          command -v python3
+          python3 -c 'import sys, ply, ply.yacc; print("Python:", sys.executable); print("PLY:", ply.__version__)'
           command -v lualatex
           cd "$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0/l4v"
           mkdir -p "$HOME/.isabelle/etc"
@@ -172,7 +174,9 @@ jobs:
           KERNEL_CMAKE_EXTRA_OPTIONS: -DKernelFastpath=OFF
         run: |
           set -Eeuo pipefail
-          export PATH="/usr/bin:/bin:$PATH"
+          export PATH="$RUNNER_TEMP/sel4-venv/bin:$PATH"
+          command -v python3
+          python3 -c 'import sys, ply, ply.yacc; print("Python:", sys.executable); print("PLY:", ply.__version__)'
           command -v lualatex
           ROOT="$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0/l4v"
           # CSpec's UmmTypes session imports CParser. Generate its ML-Lex/ML-Yacc
