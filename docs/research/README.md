@@ -92,6 +92,16 @@ The report currently recommends GOP for first display, FreeBSD NVMe and xHCI as 
 The preliminary comparison is historical context; ADR-0001 selects standalone seL4. Issue #3 remains open for deeper, independently checked driver/dependency analysis.
 
 
+## seL4 17.0.0 X64 proof-scope audit
+
+| Artifact | Status | Notes |
+|---|---|---|
+| [X64 formal-proof map](SEL4-17.0.0-X64-PROOF-MAP.md) | SOURCE AUDIT COMPLETE / BUILD RECONCILIATION OPEN | Exact pinned l4v source confirms X64 CRefine leaves the fastpath out, assumes `fp = False`, and omits the X64 Access/InfoFlow sessions. The upstream `X64_verified.cmake` nevertheless sets `KernelFastpath=ON`. |
+| [Build-evidence capture](../../tools/capture-sel4-x64-build-evidence.sh) and [manual audit workflow](../../.github/workflows/sel4-17.0.0-x64-proof-scope.yml) | READY FOR DISPATCH | Compares the upstream configuration with a separate fastpath-disabled deviation and preserves cache, generated headers, preprocessed C, ELF and hashes. Four collector regression tests pass locally. No formal proof run or configuration-artifact review yet. |
+
+The successful upstream QEMU smoke test (#2) is distinct from this formal-proof/configuration audit. Do not treat test-suite success or `KernelVerificationBuild=ON` as proof that the produced binary is covered by l4v.
+
+
 ## Kernel foundation report
 
 | Track | Status | Notes |
