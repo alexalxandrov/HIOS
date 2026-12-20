@@ -10,7 +10,11 @@ A development emulator may be used to test boot images, but that does not change
 
 ## Working hypothesis
 
-Investigate seL4 as a possible low-level trusted foundation because of its capability model and formal-verification work. This is a hypothesis, not a final choice. Evaluate its actual x86_64 support, boot path, interrupt/timer/APIC support, SMP, IOMMU/DMA model, memory management, and the scope of applicable proof.
+Evaluate the public L4Re/Fiasco framework as the current practical prototype candidate because it has a native x86-64 service environment, generic ACPI PC path, UEFI image workflow, platform resource manager and existing services. This is a test priority, not a final selection; the certified L4Re Secure Separation Kernel is a separate evaluated product with specific scope and constraints.
+
+Evaluate standalone seL4 as the principal formal-kernel-assurance comparator. Its capability model and formal proof are valuable, but the proof applies only to exact configurations and assumptions; it does not automatically cover IOMMU translation, kernel startup, target SMP, drivers, HIOS services or the whole laptop.
+
+Evaluate Microkit 2.4.0 separately as a static MCS system-construction SDK, not as a synonym for standalone seL4 or as an assumed desktop runtime.
 
 Investigate QNX-style resource managers and restartable user-space services as design references. Do not assume QNX code is available for reuse.
 
