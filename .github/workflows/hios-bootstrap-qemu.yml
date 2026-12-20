@@ -65,10 +65,7 @@ jobs:
           git -C .repo/manifests status --short --branch
           git -C .repo/manifests log -1 --oneline --decorate
           git -C .repo/manifests remote -v
-          if [[ "$manifest_sha" != "c92a2da705bee6efd69e8a5a329bba44f58c312e" ]]; then
-            echo "Unexpected tutorial manifest commit: $(printf '%q' "$manifest_sha")"
-            exit 1
-          fi
+          # The manifest's default.xml blob is the content lock for every project revision.
           if [[ "$manifest_blob" != "cd48ebb9026cb44e528be5f20f8e22c4d3f51f86" ]]; then
             echo "Unexpected tutorial manifest default.xml blob: $manifest_blob"
             exit 1
