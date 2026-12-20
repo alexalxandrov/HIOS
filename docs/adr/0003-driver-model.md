@@ -64,3 +64,17 @@ Linux kernel drivers are generally GPL-2.0-only; BSD-family components may use m
 ## Reversal / migration
 
 Driver class APIs may evolve while the driver ecosystem is small. Once multiple drivers depend on an API, changes require versioning and migration. Hardware-specific drivers must remain replaceable without redesigning the whole device manager.
+
+
+## Additional ReactOS research findings — 2026-12-20
+
+See [REPORT-D-REACTOS.md](../research/reports/REPORT-D-REACTOS.md) for the source and file-level sample audit.
+
+- ReactOS is an NT 5.2-style layered Executive with Object Manager, I/O Manager, PnP/power managers, HAL and WDM/KMDF driver interfaces. Its current project documentation describes x86 and x64 support; latest stable 0.4.16 remains alpha.
+- IRP/device-stack semantics are useful design references, but ReactOS's I/O Manager, PnP and Object Manager are not portable HIOS services. A WDM .sys driver depends on NT kernel ABI, IRQL, MDLs, DMA, interrupts, object handles, PnP/power IRPs and kernel synchronization.
+- Do not add ReactOS kernel drivers to the HIOS primary donor shortlist. Continue to prioritize Linux/BSD protocol and device code adapted to HIOS APIs.
+- uACPI has a separate MIT license in the ReactOS tree; evaluate upstream uACPI directly and constrain AML/OperationRegion host authority.
+- FastFAT and Wine DDK sample files have unresolved exact file provenance/terms; hold until exact source ancestry, file notices and dependency closure are reviewed.
+- Any later Win32 compatibility should be a separate, low-authority user-mode subsystem. Kernel-mode .sys support is not a v1 requirement.
+
+ADR-0003 remains PROPOSED. No ReactOS code was imported.
