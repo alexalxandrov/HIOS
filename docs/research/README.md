@@ -101,3 +101,16 @@ The research index and preliminary comparison do not select a kernel or change A
 The current research priority is to compare the public L4Re/Fiasco framework and standalone seL4 using the same boot, platform-discovery, DMA/IOMMU and native-service milestones. Microkit is tracked separately as a static MCS SDK. The L4Re SSK 1.0.2 certificate is relevant evidence for an exact evaluated product, not a certification of HIOS or the HP laptop. The single-socket side-channel assumptions and reboot-only PCI reassignment constraints must remain visible.
 
 Issue #1 remains open for the independent kernel survey and review. ADR-0001 remains PROPOSED.
+
+
+## Platform security report
+
+| Track | Status | Notes |
+|---|---|---|
+| [Platform security, boot chain, DMA and file trust](reports/REPORT-E-SECURITY.md) | INITIAL / PARTIAL | Source-based synthesis added 2026-12-20. Not an independent-agent report or target hardware validation. |
+
+The critical platform rule is now explicit: do not enable bus mastering for a device until its complete isolation group has a default-deny IOMMU domain and required invalidations/interrupt remapping are working. The current Linux observation of xHCI + shared SRAM in one group must be preserved as a single trust boundary until independently proven otherwise.
+
+Secure Boot and measured boot are separate controls. The target was reported with Secure Boot disabled and TPM 2.0 present; neither observation establishes that HIOS boot trust is configured or validated. HIOS file scanning must remain separate from execution authorization.
+
+Issue #5 remains open for independent red-team review and deeper platform qualification. ADR-0004 remains PROPOSED.
