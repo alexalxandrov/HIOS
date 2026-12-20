@@ -88,6 +88,8 @@ The seL4 17.0.0 release (2026-10-30) also fixes an x86 kernel-entry bug involvin
 
 ## Required qualification work
 
+The boot chain has a separate TCB and qualification document: [SEL4-BOOT-CHAIN-PLAN.md](../research/SEL4-BOOT-CHAIN-PLAN.md). No loader is selected by ADR-0001.
+
 1. Verify the release tags against a separately trusted upstream signing key; preserve the source lock and validate every synced project with `tools/verify-sel4-source-lock.sh`.
 2. Build the documented x86_64 baseline in a separate disposable workspace with a recorded toolchain.
 3. Reproduce upstream tests and record the exact generated configuration; confirm which proof artefacts correspond to it.
