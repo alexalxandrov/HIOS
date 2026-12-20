@@ -27,11 +27,13 @@ jobs:
           git -C hios checkout --detach "${GITHUB_SHA}"
           echo "HIOS checkout: $(git -C hios rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Validate evidence-capture script
+      - name: Validate evidence-capture script and regression tests
         run: |
           set -Eeuo pipefail
           bash -n hios/tools/verify-sel4-source-lock.sh
           bash -n hios/tools/capture-sel4-x64-build-evidence.sh
+          python3 -m py_compile hios/tests/test_capture_sel4_x64_build_evidence.py
+          python3 -m unittest discover -s hios/tests -p 'test_capture_sel4_x64_build_evidence.py' -v
 
       - name: Install native build dependencies on ephemeral runner
         run: |
