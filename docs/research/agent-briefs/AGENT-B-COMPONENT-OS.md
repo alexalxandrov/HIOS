@@ -45,3 +45,25 @@ Deliver:
 - a "do not copy" section identifying attractive but tightly coupled subsystems.
 
 Do not change ADR status or create implementation code.
+
+
+## Additional requirements from current service-model survey — 2026-12-20
+
+Read the current partial reports before completing the independent comparison:
+- `docs/research/reports/REPORT-A-KERNELS.md`
+- `docs/research/reports/REPORT-C-DRIVERS.md`
+- `docs/research/reports/REPORT-E-SECURITY.md`
+
+The service-model report must make an explicit distinction between discovery and authority. Compare capability handles, service registries, pathname namespaces, per-open session objects and inherited file-descriptor namespaces. Do not treat a path or globally registered service name as a permission grant.
+
+For the IPC comparison, cover:
+- synchronous calls, asynchronous calls, notifications and event coalescing;
+- bounded timeouts versus actual cancellation of the underlying operation;
+- shared-memory object authority, direction, lifetime, synchronization, cache coherency and revocation;
+- malformed-message validation, queue/backpressure quotas and priority inversion/deadlock risks;
+- generation numbers and stale-capability invalidation after service restart;
+- device-driver restart as a distinct lifecycle requiring DMA and interrupt quiescence.
+
+For Redox, describe the current capability-oriented namespace/file-descriptor evolution instead of treating older UID/GID namespace descriptions as the final model. For Microkit, explain the tradeoff between static declared channels/protection domains and a dynamic desktop process model.
+
+The output remains research-only. Do not select an ABI, change ADR status or implement a runtime.
