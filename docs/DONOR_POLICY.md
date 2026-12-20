@@ -81,3 +81,15 @@ Create `docs/components/<component>.md` with:
 - Required capabilities, MMIO, IRQ, DMA and firmware access.
 - Security review, tests, known limitations.
 - Update and vulnerability tracking plan.
+
+
+## ReactOS-specific donor restriction update — 2026-12-20
+
+ReactOS remains a candidate for **reference and selectively licensed components only**, not as a kernel, driver framework or hidden NT ABI for native HIOS.
+
+- Do not import the NT Executive, Object Manager, I/O Manager, PnP Manager, Power Manager, HAL, WDM/KMDF infrastructure or ReactOS .sys drivers as HIOS-native services.
+- Do not treat ReactOS's project exception for runtime-linking proprietary modules as permission to reuse GPL source in HIOS.
+- Review uACPI as its own MIT-licensed upstream dependency; do not infer that ReactOS's surrounding ACPI integration glue shares that license.
+- FastFAT sources with Microsoft copyright headers and no local license statement remain on hold until exact source ancestry and MS-PL applicability are demonstrated. Audit the upstream Microsoft sample separately.
+- Wine DDK headers and user-mode components require exact upstream revision and per-file LGPL/other-license review.
+- Any future Win32 compatibility remains optional, user-mode, and outside the HIOS trusted computing base. Native HIOS applications and drivers must not depend on NT object or IRP semantics.
