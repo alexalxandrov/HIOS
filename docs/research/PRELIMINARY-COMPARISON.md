@@ -176,3 +176,39 @@ The target's observed Linux IOMMU topology puts NVMe and AX200 in their own grou
 These findings change the initial **driver donor shortlist**, not the kernel choice. The kernel and all ADRs remain undecided/PROPOSED. No donor code has been imported.
 
 Checked 2026-12-20. Exact source revisions, file paths, license samples, limitations, validation gates, and unknowns are in the report.
+
+
+## 12. Kernel foundation comparison — L4Re vs standalone seL4 vs Microkit
+
+The initial kernel survey is now recorded in [REPORT-A-KERNELS.md](reports/REPORT-A-KERNELS.md). This is a preliminary source-based synthesis, not an independent-agent deliverable or an accepted architecture decision.
+
+### L4Re/Fiasco moves to the practical lead
+
+The public L4Re framework has native x86-64 support, an ACPI-oriented generic PC platform, a documented x86-64 UEFI image path, a user-level Io/resource manager, DMA-space/IOMMU facilities, and additional native OS components including an NVMe server. Current L4Re packages controlled by Kernkonzept declare MIT at package level from the 2025 license transition; third-party components and their dependencies retain their own licenses. This is a more complete starting ecosystem than seL4 alone.
+
+This does **not** mean the certified L4Re Secure Separation Kernel is equivalent to current public upstream Fiasco, or that the full framework is a ready-made laptop desktop.
+
+### Certification boundary and Target 001 caveats
+
+The specific L4Re Secure Separation Kernel CC 1.0.2 target received EUCC High / EAL4+ certification. Its Security Target lists Intel Broadwell through Meteor Lake with VT-x/EPT and Intel IOMMU. Target 001's i7-8665U is within the stated generation range and Linux inventory observes VT-x/EPT and VT-d, but this does not certify the HP platform or HIOS.
+
+Two constraints materially affect HIOS:
+- the evaluated model permits reassignment of PCI devices only after rebooting into another configuration;
+- the strongest separation assumptions include CPU cores on different sockets without shared L1/L2 and related microarchitectural structures. Target 001 is a single-socket laptop, so do not claim the evaluated strong side-channel separation between workloads on this machine.
+
+The certificate applies only to exact SSK 1.0.2 TOE/configurations and assumptions. It does not certify public upstream main, HIOS, device drivers, laptop firmware, bootloader, or the cryptographic strength of mechanisms. Security updates/advisories for the certified SSK are supplied through a purchased support option; access/terms must be evaluated separately.
+
+### seL4 and Microkit must be evaluated separately
+
+The documented seL4 X64 configuration is C-level functional correctness without the fast path and is scoped to PC99. Current verified configurations do not account for IOMMU device address translation or kernel startup. SMP and IOMMU code paths must not be represented as covered by the X64 proof.
+
+Microkit 2.4.0 always uses the MCS seL4 configuration and targets static architectures with resources assigned at initialization. Its security and authority improvements are valuable, but MCS C implementation proof is not complete for x86. Microkit is a useful static-system SDK, not a ready general-purpose desktop OS nor a shortcut to transferring the X64 proof to an MCS/SMP/IOMMU laptop configuration.
+
+### Preliminary research order, not a decision
+
+1. L4Re/Fiasco public framework — practical prototype lead.
+2. Standalone seL4 — formal-assurance / capability-model comparator.
+3. Redox and HelenOS — complete native OS/service comparators.
+4. NOVA/NRE — capability architecture comparator with larger maturity gaps.
+
+Keep the kernel ADR PROPOSED. Compare the same UEFI boot, ACPI/APIC/SMP, PCI, restrictive DMA/IOMMU, framebuffer, NVMe and HID-service milestones before any selection.
