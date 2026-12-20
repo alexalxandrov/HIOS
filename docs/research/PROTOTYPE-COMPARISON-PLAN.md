@@ -1,6 +1,6 @@
 # Native prototype comparison plan — L4Re/Fiasco vs seL4
 
-Status: **PROPOSED TEST PLAN**. Checked 2026-12-20. This plan authorizes no kernel selection, code import, package installation, host change, firmware operation or physical boot.
+Status: **HISTORICAL COMPARISON PLAN — SUPERSEDED FOR KERNEL SELECTION**. ADR-0001 accepted standalone seL4 on 2026-12-20. Retained as fallback/reference evidence only; authorizes no code import, package installation, host change, firmware operation or physical boot.
 
 ## 1. Objective
 
