@@ -21,9 +21,11 @@ Status: **KERNEL FOUNDATION ACCEPTED — QUALIFICATION IN PROGRESS**. Standalone
 - [x] Update README, ARCHITECTURE, ADR index and research guidance to make the decision unambiguous.
 - [x] Set seL4 17.0.0 as the initial upstream qualification baseline.
 - [x] Record immutable IDs for the sel4test 17.0.0 manifest (655b1f2a…), seL4 kernel 17.0.0 (62e345c…), and matching l4v proof release (12c300e…).
-- [x] Record the release-manifest project revisions; a complete resolved source lock still requires sync in the approved native build environment.
+- [x] Record all sel4test manifest project commits and the separate verification manifest's pinned Isabelle/HOL4/PolyML/l4v inputs in `docs/research/SEL4-17.0.0-SOURCE-LOCK.md`.
+- [x] Add a read-only local source-lock validator for synced test/proof workspaces; no checkout or build has been run.
 - [x] Record the current assurance limits: X64 proof is C-level functional correctness without fast path; verified configurations exclude IOMMU translation and kernel startup; x86 SMP requires separate validation.
-- [ ] Verify release tags/signatures against an independently trusted upstream key and create the full post-sync source lock.
+- [ ] Authenticate release signatures against an independently trusted upstream key.
+- [ ] Run the read-only validator after approved sync, and retain a reviewed local lock report. The validator does not inspect untracked/ignored files or authenticate signatures.
 - [ ] Inspect the exact X64 verified configuration and generated build configuration; record every deviation.
 - [ ] Complete independent blind review of the selected seL4 decision, with explicit disconfirmation criteria. Track A issue #1 is now a challenge/review task, not an equal-candidate vote.
 - [ ] Study Genode as reference-only; record lessons without adopting code or subsystems.
