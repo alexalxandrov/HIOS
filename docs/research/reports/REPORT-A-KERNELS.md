@@ -1,6 +1,6 @@
 # Report A — kernel and native OS foundation survey
 
-Status: **INITIAL RESEARCH SYNTHESIS — PARTIAL**. Checked 2026-12-20. This report is not an independent-agent report, does not select a kernel, does not authorize code imports, and does not mark an ADR accepted.
+Status: **HISTORICAL PRE-DECISION RESEARCH SYNTHESIS — PARTIAL**. Checked 2026-12-20. The owner later accepted standalone seL4 in ADR-0001 on 2026-12-20. Earlier L4Re-first ordering and candidate rankings in this report are superseded; preserve them only as historical source observations. This is not an independent-agent report and does not authorize code imports.
 
 ## 1. Executive conclusion
 
@@ -243,3 +243,18 @@ Do not build a different toy for every kernel. Use the same acceptance sequence 
 ---
 
 **Conclusion:** advance L4Re/Fiasco and standalone seL4 to a matched, evidence-driven boot/service prototype. Do not accept an ADR or import code yet. Keep Microkit as a separate static-system tool evaluation, Redox/HelenOS as full-system comparators, and NOVA/custom-kernel as lower-priority alternatives.
+
+## 13. Owner decision superseding the preliminary ranking — 2026-12-20
+
+The project owner has accepted **standalone upstream seL4 as the HIOS kernel foundation** in [ADR-0001](../../adr/0001-kernel-foundation.md). This decision supersedes the earlier L4Re-first practical-prototype ranking in this report.
+
+The active task is no longer to choose between L4Re and seL4. It is to qualify the selected seL4 release/configuration for HIOS and Target 001. L4Re/Fiasco remains a conditional fallback/reference only if evidence demonstrates a blocking requirement that seL4 cannot meet at acceptable residual risk.
+
+The strongest outstanding concerns are:
+- the documented X64 proof is narrowly scoped and does not cover the entire HIOS boot/runtime;
+- release-17.0.0 X64 verified configuration is single-core; SMP is supported but unverified and has an explicit information-flow caveat;
+- IOMMU translation and kernel startup remain outside the verified configuration set;
+- the seL4 release-specific device caveats make the initial task responsible for granting DMA-capable device authority only to sufficiently trusted drivers where IOMMU restrictions are not established;
+- the release-17.0.0 X64 config sets `KernelFastpath=ON`, while the release caveats describe X64 proof as having no fast path; the exact proof/configuration relationship needs source-level reconciliation.
+
+See [SEL4-QUALIFICATION-PLAN.md](../SEL4-QUALIFICATION-PLAN.md). This report remains useful as historical research, not as the active kernel recommendation.
