@@ -18,7 +18,8 @@
 #include <sel4runtime.h>
 
 /* The experiment uses DebugCapIdentify to observe cap tags in the debug
- * kernel. In the pinned seL4 17.0.0 structures_64.bf order:
+ * kernel. In the pinned seL4 17.0.0 X64 tagged union at
+ * include/arch/x86/arch/64/mode/object/structures.bf:
  * null_cap=0, untyped_cap=2, endpoint_cap=4.
  */
 #if !defined(CONFIG_DEBUG_BUILD)
