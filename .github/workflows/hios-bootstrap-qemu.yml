@@ -7,11 +7,12 @@ on:
       - main
       - feature/bootstrap-root-task-v0
       - feature/untyped-retype-one-object
-      - feature/untyped-retype-one-object
+      - feature/child-cspace-one-endpoint
     paths:
       - "bootstrap/**"
       - "docs/components/sel4-tutorial-build-glue.md"
       - "docs/research/ONE-OBJECT-RETYPE-EXPERIMENT.md"
+      - "docs/research/CHILD-TCB-CSPACE-ISOLATION-PLAN.md"
       - ".github/workflows/hios-bootstrap-qemu.yml"
 
 permissions:
@@ -213,7 +214,13 @@ jobs:
             'HIOS_RETYPE_NEGATIVE case=insufficient_memory' \
             'HIOS_RETYPE_NEGATIVE case=occupied_destination' \
             'HIOS_RETYPE_CREATE type=endpoint' \
-            'HIOS_CAP_TAG label=created_endpoint slot='; do
+            'HIOS_CAP_TAG label=created_endpoint slot=' \
+            'HIOS_CHILD_CREATE type=cnode' \
+            'HIOS_CHILD_CREATE type=tcb' \
+            'HIOS_CHILD_MINT endpoint_source=' \
+            'HIOS_CHILD_IPC label=0x48494f53' \
+            'HIOS_CHILD_CLEANUP revoke_tcb=0 revoke_cnode=0' \
+            'HIOS_CHILD_READY cspace_slots=16 delegated_caps=1 endpoint_rights=CanWrite'; do
             if ! grep -Fq "$marker" "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log" 2>/dev/null; then
               echo "Missing required retype evidence marker: $marker"
               exit 1
