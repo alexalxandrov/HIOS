@@ -81,111 +81,9 @@ jobs:
           cd "$build"
           cmake -P "$kernel/configs/X64_verified.cmake"
           bash "$GITHUB_WORKSPACE/hios/tools/capture-sel4-x64-build-evidence.sh" "$build" "$evidence"
-          grep -Eq '^KernelVerificationBuild:BOOL=ON
-      - name: Build separate X64_verified comparison with fastpath disabled
-        run: |
-          set -Eeuo pipefail
-          kernel="$RUNNER_TEMP/hios-lab/sel4test-17.0.0/kernel"
-          build="$RUNNER_TEMP/hios-lab/x64-proof-scope/fastpath-off-deviation"
-          evidence="$RUNNER_TEMP/sel4-x64-proof-scope-evidence/fastpath-off-deviation"
-          mkdir -p "$build"
-          cd "$build"
-          cmake -P "$kernel/configs/X64_verified.cmake" -DKernelFastpath=OFF
-          bash "$GITHUB_WORKSPACE/hios/tools/capture-sel4-x64-build-evidence.sh" "$build" "$evidence"
-          cat "$evidence/report.txt" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload exact generated configuration and kernel evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: sel4-17.0.0-x64-proof-scope-evidence
-          path: ${{ runner.temp }}/sel4-x64-proof-scope-evidence
-          if-no-files-found: warn
-          retention-days: 30
-
-      - name: Record scope and assurance limits
-        if: always()
-        run: |
-          {
-            echo "## Scope and assurance limits"
-            echo "- This audit compares two disposable builds from the immutable seL4 17.0.0 source lock."
-            echo "- One build uses upstream configs/X64_verified.cmake unchanged."
-            echo "- The second build overrides KernelFastpath=OFF and is a deliberate configuration deviation."
-            echo "- Captured cache, generated headers, preprocessed C, compile commands and kernel ELF hashes are evidence for review, not proof results."
-            echo "- No Isabelle/l4v proof session runs in this workflow."
-            echo "- No owner machine, local disk, EFI variables, TPM, firmware or physical hardware is accessed."
-          } >> "$GITHUB_STEP_SUMMARY"
- "$evidence/report.txt"
-          grep -Eq '^KernelFastpath:BOOL=ON
-      - name: Build separate X64_verified comparison with fastpath disabled
-        run: |
-          set -Eeuo pipefail
-          kernel="$RUNNER_TEMP/hios-lab/sel4test-17.0.0/kernel"
-          build="$RUNNER_TEMP/hios-lab/x64-proof-scope/fastpath-off-deviation"
-          evidence="$RUNNER_TEMP/sel4-x64-proof-scope-evidence/fastpath-off-deviation"
-          mkdir -p "$build"
-          cd "$build"
-          cmake -P "$kernel/configs/X64_verified.cmake" -DKernelFastpath=OFF
-          bash "$GITHUB_WORKSPACE/hios/tools/capture-sel4-x64-build-evidence.sh" "$build" "$evidence"
-          cat "$evidence/report.txt" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload exact generated configuration and kernel evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: sel4-17.0.0-x64-proof-scope-evidence
-          path: ${{ runner.temp }}/sel4-x64-proof-scope-evidence
-          if-no-files-found: warn
-          retention-days: 30
-
-      - name: Record scope and assurance limits
-        if: always()
-        run: |
-          {
-            echo "## Scope and assurance limits"
-            echo "- This audit compares two disposable builds from the immutable seL4 17.0.0 source lock."
-            echo "- One build uses upstream configs/X64_verified.cmake unchanged."
-            echo "- The second build overrides KernelFastpath=OFF and is a deliberate configuration deviation."
-            echo "- Captured cache, generated headers, preprocessed C, compile commands and kernel ELF hashes are evidence for review, not proof results."
-            echo "- No Isabelle/l4v proof session runs in this workflow."
-            echo "- No owner machine, local disk, EFI variables, TPM, firmware or physical hardware is accessed."
-          } >> "$GITHUB_STEP_SUMMARY"
- "$evidence/report.txt"
-          grep -Eq '^KernelMaxNumNodes:STRING=1
-      - name: Build separate X64_verified comparison with fastpath disabled
-        run: |
-          set -Eeuo pipefail
-          kernel="$RUNNER_TEMP/hios-lab/sel4test-17.0.0/kernel"
-          build="$RUNNER_TEMP/hios-lab/x64-proof-scope/fastpath-off-deviation"
-          evidence="$RUNNER_TEMP/sel4-x64-proof-scope-evidence/fastpath-off-deviation"
-          mkdir -p "$build"
-          cd "$build"
-          cmake -P "$kernel/configs/X64_verified.cmake" -DKernelFastpath=OFF
-          bash "$GITHUB_WORKSPACE/hios/tools/capture-sel4-x64-build-evidence.sh" "$build" "$evidence"
-          cat "$evidence/report.txt" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload exact generated configuration and kernel evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: sel4-17.0.0-x64-proof-scope-evidence
-          path: ${{ runner.temp }}/sel4-x64-proof-scope-evidence
-          if-no-files-found: warn
-          retention-days: 30
-
-      - name: Record scope and assurance limits
-        if: always()
-        run: |
-          {
-            echo "## Scope and assurance limits"
-            echo "- This audit compares two disposable builds from the immutable seL4 17.0.0 source lock."
-            echo "- One build uses upstream configs/X64_verified.cmake unchanged."
-            echo "- The second build overrides KernelFastpath=OFF and is a deliberate configuration deviation."
-            echo "- Captured cache, generated headers, preprocessed C, compile commands and kernel ELF hashes are evidence for review, not proof results."
-            echo "- No Isabelle/l4v proof session runs in this workflow."
-            echo "- No owner machine, local disk, EFI variables, TPM, firmware or physical hardware is accessed."
-          } >> "$GITHUB_STEP_SUMMARY"
- "$evidence/report.txt"
+          grep -Eq '^KernelVerificationBuild:BOOL=ON$' "$evidence/report.txt"
+          grep -Eq '^KernelFastpath:BOOL=ON$' "$evidence/report.txt"
+          grep -Eq '^KernelMaxNumNodes:STRING=1$' "$evidence/report.txt"
           grep -Fq 'fastpath_call call site: present' "$evidence/report.txt"
           grep -Fq 'fastpath_reply_recv call site: present' "$evidence/report.txt"
           cat "$evidence/report.txt" >> "$GITHUB_STEP_SUMMARY"
@@ -200,6 +98,11 @@ jobs:
           cd "$build"
           cmake -P "$kernel/configs/X64_verified.cmake" -DKernelFastpath=OFF
           bash "$GITHUB_WORKSPACE/hios/tools/capture-sel4-x64-build-evidence.sh" "$build" "$evidence"
+          grep -Eq '^KernelVerificationBuild:BOOL=ON$' "$evidence/report.txt"
+          grep -Eq '^KernelFastpath:BOOL=OFF$' "$evidence/report.txt"
+          grep -Eq '^KernelMaxNumNodes:STRING=1$' "$evidence/report.txt"
+          grep -Fq 'fastpath_call call site: absent' "$evidence/report.txt"
+          grep -Fq 'fastpath_reply_recv call site: absent' "$evidence/report.txt"
           cat "$evidence/report.txt" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload exact generated configuration and kernel evidence
