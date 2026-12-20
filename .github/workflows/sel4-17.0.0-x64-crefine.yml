@@ -236,3 +236,9 @@ jobs:
             echo "## RESULT: NOT RUN — insufficient runner capacity" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
+          if [[ -f "$RUNNER_TEMP/x64-crefine.exit-code" ]] && [[ "$(cat "$RUNNER_TEMP/x64-crefine.exit-code")" == "0" ]]; then
+            echo "## RESULT: CRefine session completed successfully. This is the pinned X64 slowpath/fastpath-disabled C-level refinement proof only; it is not binary verification, fastpath proof, HIOS verification or hardware qualification." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "## RESULT: proof session failed or did not complete. Review uploaded logs; do not treat this as proof success." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
