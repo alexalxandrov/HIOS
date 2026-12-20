@@ -132,3 +132,12 @@ The main architectural constraint is separation of naming from authority: servic
 | [Critical architecture and feasibility review](reports/REPORT-F-CRITICAL-REVIEW.md) | INITIAL / NOT INDEPENDENT | Same-session adversarial synthesis added 2026-12-20. Issue #6 remains open for a truly independent blind review. |
 
 The review identifies DMA/ACS, proof-scope mismatch, boot/recovery, driver coverage, desktop scope, driver trust, ABI leakage, file-ingestion limitations and single-socket side channels as top risks. It recommends a reduced native prototype and explicitly does not accept a kernel choice.
+
+
+## ReactOS / NT architecture report
+
+| Track | Status | Notes |
+|---|---|---|
+| [ReactOS and NT driver compatibility survey](reports/REPORT-D-REACTOS.md) | INITIAL / PARTIAL | Source-based synthesis added 2026-12-20; no code imported and no NT compatibility subsystem selected. |
+
+The conclusion is to use ReactOS as an NT architecture reference, not as a HIOS kernel or direct donor for native HIOS drivers. WDM/IRP/PnP/Object Manager code is tightly coupled to the NT Executive. A future Win32 compatibility effort should begin with a restricted user-mode layer/Wine research, not .sys driver compatibility. uACPI is a conditional separate MIT library candidate; FastFAT and Wine DDK files remain provenance/licensing holds. Issue #4 remains open for independent review.
