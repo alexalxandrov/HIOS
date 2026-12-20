@@ -1,0 +1,27 @@
+# Build output
+/build/
+/out/
+/dist/
+/target/
+/sysroot/
+/toolchain/
+
+# Generated local artifacts
+*.img
+*.iso
+*.bin
+*.elf
+*.map
+*.log
+*.dump
+*.core
+
+# Local machine inventory is private until explicitly reviewed
+inventory/hardware-report.md
+
+# Editor and OS files
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
