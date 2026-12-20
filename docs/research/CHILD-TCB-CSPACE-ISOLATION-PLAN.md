@@ -1,6 +1,6 @@
 # Child TCB and CSpace isolation experiment plan
 
-Status: **OWNER APPROVED FOR PROTOTYPE IMPLEMENTATION — QEMU VALIDATION IN PROGRESS**
+Status: **OWNER APPROVED — FIRST QEMU PASS; HARDENED REPEAT VALIDATION IN PROGRESS**
 
 Baseline: seL4 17.0.0, classic non-MCS X64, single-core, Fastpath OFF, IOMMU OFF. Source lock: `62e345c240a15671484530b4e6e069ce266c28d7`.
 
@@ -48,18 +48,30 @@ The child root is installed with `seL4_TCB_Configure` using the child CNode cap.
 
 A separate x86_64 VSpace requires its own page-table hierarchy, ASID assignment, mappings for code/data/stack/IPC buffer and teardown. That is a distinct authority and memory-isolation gate. Reusing the initial VSpace allows a smaller test of CSpace root installation and attenuated endpoint authority, but all parent/child virtual memory remains mutually accessible. The child must not be trusted with secrets or treated as an isolated service.
 
-## Required negative tests
+## Validation matrix
 
-- invalid CNode size and insufficient source memory;
-- device untyped rejected for both CNode and TCB creation;
-- non-empty destination slot rejected without consuming source state;
-- invalid child CSpace root / VSpace root rejected by TCB Configure;
-- invalid or misaligned IPC-buffer configuration rejected;
-- endpoint cap mint with no rights rejected or produces a cap that cannot perform send;
-- child slot 0 remains null and parent control caps are not reachable through the child root;
-- child is suspended before any cleanup/revocation, and no stale TCB or endpoint capability remains after teardown.
+Passed in first QEMU run #50:
 
-Every expected error must be asserted by the program, not inferred from a debug log. The test must fail closed if an object or capability appears in an unexpected slot.
+- CNode radix zero rejected with seL4_InvalidArgument.
+- Device untyped rejected for both CNode and TCB creation with seL4_InvalidArgument.
+- Wrong CSpace root and wrong VSpace root rejected by TCB Configure with seL4_IllegalOperation.
+- Misaligned IPC-buffer address rejected with seL4_AlignmentError.
+- A real 16-slot CNode and TCB were created from distinct non-device untyped descriptors.
+- seL4_CNode_Mint installed the existing Endpoint in child slot 1 using seL4_CanWrite; child observed slot 0 null and slot 1 Endpoint, then successfully sent a zero-word IPC message.
+- Parent received label 0x48494f53, length 0 and badge 0; child result was 1.
+- Child was suspended; its endpoint cap, TCB and CNode caps were deleted; both source untypeds were revoked; parent slots became null and the original Endpoint remained valid.
+
+The hardened repeat adds:
+- CNode insufficient-memory rejection using a requested object one bit larger than its source untyped.
+- Occupied parent destination rejection without consuming the CNode source.
+- Full scan of all 16 child CSpace slots; slot 1 must be the only non-null slot.
+
+Known test limitations:
+- The available BootInfo RAM untypeds have minimum sizeBits=11, equal to the generated TCB object size, so a too-small RAM source cannot be used to exercise TCB-specific insufficient-memory rejection. The CNode path covers this failure class.
+- Endpoint rights are set by the exact seL4_CNode_Mint(..., seL4_CanWrite, ...) call. DebugCapIdentify reports cap type, not rights bits; a separate negative receive-rights syscall test is not yet implemented.
+- The test scans all 16 child slots but does not deliberately trigger a guard fault using an out-of-range CPtr.
+
+Every expected error is asserted by the program, not inferred from a debug log. The test fails closed if any child slot has an unexpected cap type or the final cleanup invariants do not hold.
 
 ## Pinned source references
 
@@ -74,4 +86,4 @@ Every expected error must be asserted by the program, not inferred from a debug 
 
 A passing result would establish one child TCB with a distinct CSpace and one send-only Endpoint cap under a shared VSpace. It would **not** establish memory isolation, a process model, service manager, stable IPC ABI, scheduler policy, robust fault handling, restart/revocation safety, device isolation, DMA/IOMMU safety, SMP, UEFI, or physical hardware readiness.
 
-Implementation is underway on `feature/child-cspace-one-endpoint`; it is not merged and has no passing QEMU result yet. ADR-0002 remains PROPOSED.
+Prototype 2 first passed native build and disposable QEMU in [run #50](https://github.com/alexalxandrov/HIOS/actions/runs/50683266072). The hardened repeat, including explicit CNode insufficient-memory/occupied-destination checks and a full 16-slot child-CSpace inventory, is running on `feature/child-cspace-one-endpoint`; this branch is not merged. Evidence artifact [17389201316](https://github.com/alexalxandrov/HIOS/actions/runs/50683266072/artifacts/17389201316), SHA-256 `ec04a4be2e9f1378952f011613a952739dc636f9f0f2fadde76b2b7aeac59cea`. ADR-0002 remains PROPOSED.
