@@ -136,3 +136,26 @@ The initial Target 001 research is recorded in [REPORT-E-SECURITY.md](research/r
 - Revalidate after mutation and account for archives, links, alternate streams, memory maps, encrypted containers and TOCTOU.
 
 The threat model remains incomplete and does not claim protection against compromised firmware/CPU/chipset, physical invasive attacks, all side channels, unknown vulnerabilities, or compromise of owner-held signing keys.
+
+
+## seL4 17.0.0 x86-specific risks — 2026-12-20
+
+The selected kernel and release add the following explicit constraints. These are not mitigated merely by placing a driver in user space or assigning an address space.
+
+### DMA-capable drivers and interrupt delivery
+
+- seL4 17.0.0 passes device-untyped capabilities to the initial user-level task. DMA-capable devices, including network and graphics devices and even some timers, can bypass ordinary kernel protection by writing memory, causing unrecoverable system errors or generating excessive interrupts.
+- The release caveats state that such drivers must be trusted to configure devices safely, and the initial task must grant device authority only to sufficiently trusted driver components.
+- The x86 IOMMU path is not part of the verified configurations. VT-d was tested only on Intel Q35 Express and Intel 5500; other chipsets may disable IOMMU, hang at bootstrap or behave incorrectly.
+- seL4 17.0.0 does not implement VT-d interrupt remapping for MSI/MSI-X. The driver/device boundary cannot be treated as safely isolated on the strength of DMA remapping alone.
+- Target 001's Linux report observed interrupt remapping and translated DMA domains, but that says nothing about whether seL4 17.0.0 can configure or preserve the same protections. Its Cannon Point-LP PCH is not among the two chipsets in seL4's listed test matrix.
+- Until DMA mappings, invalidation completion, requester identity and interrupt-source containment are independently demonstrated, DMA-capable devices remain disabled or are treated as part of the TCB under a separate owner-approved residual-risk record.
+
+### x86 microarchitectural information flow
+
+- The release CAVEATS state that no x86 configuration provides timing or other microarchitectural-channel guarantees.
+- Timing channels may allow one user-level thread to extract another thread's secrets; upstream notes existing mitigations may be insufficient for dynamic systems.
+- HIOS must define co-residency, SMT, core/cache sharing, CPU affinity, timing-sensitive service and constant-time cryptographic policies before claiming confidentiality between concurrently executing untrusted workloads.
+- Capability/address-space isolation must not be presented as a complete side-channel defense.
+
+These risks are release- and architecture-specific. Recheck them whenever HIOS updates the seL4 source baseline; do not automatically carry this 17.0.0 assessment into a later release without reviewing its matching CAVEATS and source.
