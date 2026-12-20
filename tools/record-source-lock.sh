@@ -43,8 +43,8 @@ while IFS= read -r -d '' marker; do
   [[ "$relative" != "$repo_real" ]] || relative="."
   remote="$(git -C "$repo_real" remote get-url origin 2>/dev/null || printf 'no origin remote')"
   remote="$(printf '%s' "$remote" | sed -E \
-    -e 's#(https?://)[^/@]+:[^/@]+@#\\1[REDACTED]@#' \
-    -e 's#([?&](access_token|token|password)=)[^&[:space:]]+#\\1[REDACTED]#Ig')"
+    -e 's#(https?://)[^/@]*@#\1[REDACTED]@#' \
+    -e 's#([?&](access_token|token|password)=)[^&[:space:]]+#\1[REDACTED]#Ig')"
   remote="${remote//|/\\|}"
   relative="${relative//|/\\|}"
   commit="$(git -C "$repo_real" rev-parse --verify HEAD 2>/dev/null || printf 'UNKNOWN')"
