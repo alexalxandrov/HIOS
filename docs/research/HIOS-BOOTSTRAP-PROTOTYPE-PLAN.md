@@ -151,7 +151,7 @@ Do not collapse these gates into one large initial implementation. A failing iso
 
 ## 9A. Prototype 0 evidence (2026-12-20)
 
-The first HIOS-owned root-task prototype is implemented on [Draft PR #8](https://github.com/alexalxandrov/HIOS/pull/8), branch `feature/bootstrap-root-task-v0`.
+The first HIOS-owned root-task prototype was merged to `main` by [PR #8](https://github.com/alexalxandrov/HIOS/pull/8), squash commit `f35c954d43f505de7411df8552913f30db7ca5d3`.
 
 - Source: `bootstrap/src/main.c` and `bootstrap/CMakeLists.txt`.
 - Pinned build: seL4 17.0.0 kernel commit `62e345c240a15671484530b4e6e069ce266c28d7`; tutorials manifest content lock `default.xml` blob `cd48ebb9026cb44e528be5f20f8e22c4d3f51f86`; tutorials project commit `9fa3ebef81e84e77029373b80a32bb87f884a356`.
