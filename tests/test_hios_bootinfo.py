@@ -16,6 +16,7 @@ from tools.hios_bootinfo import (
     DEFAULT_MAX_UNTYPED_CAPS,
     SEL4_MULTIBOOT_MAX_MMAP_ENTRIES,
     X86_MMAP_ENTRY_BYTES,
+    X86_MMAP_ENTRY_SIZE_FIELD,
     X86_MMAP_ARRAY_BYTES,
     BootInfoError,
     BootInfoProfile,
