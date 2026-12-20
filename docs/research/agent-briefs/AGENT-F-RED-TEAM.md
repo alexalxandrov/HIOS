@@ -44,3 +44,12 @@ Must contain:
 - a deliberately strong counterproposal to the current direction.
 
 Do not modify the kernel choice, ADR status, or implementation. This is a review, not a decision.
+
+
+## Independence protocol — 2026-12-20
+
+A same-session preliminary review exists at docs/research/reports/REPORT-F-CRITICAL-REVIEW.md. It is explicitly **not independent** and must be treated as a hypothesis list, not as the answer.
+
+For a genuinely independent review, first produce a blind assessment of the project charter, platform target, ADRs and roadmap without reading Reports A/B/C/E/F. Commit that initial assessment. Only then read the research reports and write a second section identifying agreement, disagreement, overlooked risks and factual corrections. Do not merely reproduce the current risk table.
+
+The independent reviewer must specifically test the L4Re SSK certification interpretation, single-socket side-channel constraints, seL4 proof scope, PCI ACS/IOMMU assumptions, driver dependency closures, and the feasibility of the reduced native prototype. It must distinguish a framework's general features from actual Target 001 validation.
