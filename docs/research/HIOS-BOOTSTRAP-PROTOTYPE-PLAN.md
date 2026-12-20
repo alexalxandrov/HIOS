@@ -172,9 +172,22 @@ The host-side decoder was extended with four deterministic, seeded property/muta
 - 128 generated valid x86 MBMMAP chunks are round-tripped across the 0–50 entry range.
 - 512 malformed MBMMAP payloads are checked for bounded, typed failure behaviour.
 
-Host CI [run #26](https://github.com/alexalxandrov/HIOS/actions/runs/50677869295) passed compilation and all **44** unit tests (0.730 seconds). These are deterministic synthetic tests, not fuzzing of live BootInfo or captured hardware data. They do not prove semantic correctness of unobserved capability slots.
+Host CI [run #31](https://github.com/alexalxandrov/HIOS/actions/runs/50678650004) passed compilation and all **53** unit tests (0.735 seconds), including inventory policy tests. These are deterministic synthetic tests, not fuzzing of live BootInfo or captured hardware data. They do not prove semantic correctness of unobserved capability slots.
 
 The next parser gate is to cross-check the build-specific descriptor capacity against the generated kernel configuration and compare the root-task's observed live summary against the host decoder's assumptions before adding any object allocation or capability delegation.
+
+
+
+## 9C. Host-only untyped inventory model
+
+A separate pure-Python model is implemented in `tools/hios_untyped_inventory.py`, with its constraints recorded in [UNTYPED-INVENTORY-POLICY.md](UNTYPED-INVENTORY-POLICY.md).
+
+- It maps descriptor index (i) to initial CNode slot `BootInfo.untyped.start + i`.
+- It validates descriptor/slot count, descriptor types, size bits, physical alignment, address overflow and physical overlap.
+- It classifies `isDevice=true` descriptors as device and excludes them from RAM candidates.
+- It ranks non-device candidates by smallest sufficient size, then physical base and slot.
+
+Host CI run #31 passed all 53 tests, including device exclusion, slot mapping, deterministic candidate ranking and malformed manually constructed inventory checks. This is not a kernel allocator: it does not inspect or mutate seL4 Untyped freeIndex, perform a retype, create a capability or authorize delegation. Object-specific retype semantics must be source-reviewed before the next experiment.
 
 
 ## 10. Evidence bundle
