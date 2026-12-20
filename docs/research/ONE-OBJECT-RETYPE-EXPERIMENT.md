@@ -26,7 +26,7 @@ The experiment selects one source and does not scan/retry after a non-memory err
 
 1. Request an Untyped object smaller than \`seL4_MinUntypedBits\`. The pinned kernel returns \`seL4_InvalidArgument\` before free-index handling. Verify the destination remains null and the source remains an untyped cap.
 2. If a device untyped of sufficient size exists, attempt to create an Endpoint from it. The pinned kernel returns \`seL4_InvalidArgument\`; verify the destination remains null and the source remains an untyped cap. If no qualifying device untyped exists, emit an explicit SKIP marker.
-3. After successful Endpoint creation, attempt to retype into the occupied source CNode slot itself. The pinned kernel checks destination emptiness before untyped free-index handling and returns \`seL4_DeleteFirst\`. Verify the endpoint and source capability tags remain as expected. This does not create a second object.
+4. After successful Endpoint creation, attempt to retype into the occupied source CNode slot itself. The pinned kernel checks destination emptiness before untyped free-index handling and returns \`seL4_DeleteFirst\`. Verify the endpoint and source capability tags remain as expected. This does not create a second object.
 
 The cap-tag checks use debug-only \`seL4_DebugCapIdentify\`. In the pinned X64 \`structures_64.bf\` declaration order, the tags are null=0, untyped=1 and endpoint=2. The QEMU build explicitly enables \`KernelDebugBuild=ON\`; this is a test configuration, not a release-kernel policy.
 
