@@ -20,7 +20,7 @@ concurrency:
 jobs:
   x64-crefine:
     name: Pinned l4v X64 CRefine (fastpath disabled)
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 300
     defaults:
       run:
@@ -71,7 +71,7 @@ jobs:
             python3 python3-dev python3-pip python3-venv \
             libxml2-utils ccache ncurses-dev librsvg2-bin \
             device-tree-compiler zlib1g-dev libarchive-dev \
-            mlton-compiler haskell-stack
+            mlton haskell-stack
           {
             echo "## Proof build tools"
             uname -a
@@ -82,6 +82,11 @@ jobs:
             stack --version
             mlton -version
             repo --version
+          # Follow the pinned l4v setup guide: install a current Stack and cabal-install.
+          stack upgrade --binary-only
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/stack" --version
+          "$HOME/.local/bin/stack" install cabal-install
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install pinned seL4 Python dependencies
