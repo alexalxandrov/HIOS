@@ -157,3 +157,8 @@ The read-only source lock recorder at tools/record-source-lock.sh records exact 
 
 [SEL4-SYSTEM-CONSTRUCTION.md](SEL4-SYSTEM-CONSTRUCTION.md) compares direct seL4 API + HIOS-owned dynamic manager, capDL, Microkit 2.4.0 and CAmkES. Its preliminary hypothesis is a HIOS-owned dynamic process/service manager with a small static boot graph; no framework or ABI is selected. ADR-0002 remains PROPOSED. The same note describes the minimum two-service capability/IPC prototype that should precede an ADR-0002 decision.
 
+
+
+## seL4 boot-chain qualification
+
+[SEL4-BOOT-CHAIN-PLAN.md](SEL4-BOOT-CHAIN-PLAN.md) treats UEFI → bootloader → Multiboot → seL4 → initial task as a separate TCB. GRUB2 UEFI + Multiboot is the first emulated candidate based on the upstream PC99 example, but is not selected. Signed ELF kernel/rootserver validation, GRUB lockdown, TPM measurement, rollback and recovery must be demonstrated before any physical boot.
