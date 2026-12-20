@@ -37,8 +37,9 @@ Status: **KERNEL FOUNDATION ACCEPTED — QUALIFICATION IN PROGRESS**. Standalone
 
 - [ ] Prepare a reproducible cross-toolchain and SDK in a separate workspace; owner approval is required before installing anything on Kali.
 - [x] Add a manual GitHub Actions workflow for pinned seL4Test 17.0.0 single-core PC99/QEMU smoke testing; validate YAML/shell syntax and confirm Actions recognises it.
-- [ ] Dispatch the manual CI workflow and inspect the build/test output; record exact runner/toolchain versions.
-- [ ] Build the pinned seL4 baseline and matching upstream tests (CI run not yet executed).
+- [x] Dispatch the first manual CI run (#1); manifest sync/source-lock validation, configuration and `ninja` build all passed on the disposable GitHub-hosted runner. [Run #1](https://github.com/alexalxandrov/HIOS/actions/runs/50643727553).
+- [x] Diagnose and fix the CI QEMU lifecycle: upstream `./simulate` is interactive and requires Ctrl-A/X to exit; added `tools/run-sel4test-qemu.py` and updated the workflow to detect the success marker and close QEMU. Local success/timeout fixtures pass.
+- [ ] Dispatch the updated workflow and confirm a real seL4Test success marker plus clean QEMU exit; record exact runner/toolchain versions.
 - [ ] Run repeatable QEMU TCG boot tests; emulation is for development only and is not HIOS's system architecture.
 - [ ] Qualify the UEFI loader chain using `docs/research/SEL4-BOOT-CHAIN-PLAN.md`: GRUB2 UEFI + Multiboot candidate, kernel/rootserver signature enforcement, lockdown, TPM measurements, rollback and recovery. No bootloader is selected yet.
 - [ ] Validate physical memory map, ACPI, MADT/APIC, timer, CPU topology and read-only PCI discovery.
