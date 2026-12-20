@@ -22,11 +22,13 @@ This is **not** a Linux distribution, a Qubes-like VM workstation, or a Genode f
 The repository currently contains the project charter, contributor/agent rules, donor policy, threat model, roadmap, an initial target-hardware profile, and proposed ADRs. These documents do **not** mean that a kernel, bootloader, driver, ABI, or desktop implementation has been selected or completed.
 
 Current working hypothesis:
-- investigate seL4 as a possible trusted kernel foundation;
-- investigate native component/service architectures inspired by QNX and other microkernel systems;
-- investigate Linux, BSD, ReactOS, GrapheneOS, Fuchsia, Redox, and other explicitly approved sources for selected implementations and design ideas;
-- use Genode only as a reference for study;
-- decide the actual kernel and component framework only after the hardware inventory, threat model, and comparative research.
+- evaluate the public L4Re/Fiasco framework as the leading practical prototype candidate because it supplies a native x86-64 service environment and UEFI path;
+- evaluate standalone seL4 as the principal formal-kernel-assurance comparator, keeping its proof scope separate from SMP, IOMMU, startup, drivers, and HIOS services;
+- evaluate Microkit 2.4.0 separately as a static MCS system-construction SDK, not as a desktop OS;
+- use Redox and HelenOS as complete component-OS comparators, and NOVA as a capability/multi-server alternative;
+- investigate Linux and BSD drivers for Target 001, while using ReactOS primarily for NT architecture research and optional user-mode compatibility study;
+- use QNX/BlackBerry and Genode only as architectural references under the current donor policy;
+- keep all kernel/framework and ABI decisions PROPOSED until the same reproducible prototype gates have been passed and the owner approves the relevant ADR.
 
 ## Start here
 
