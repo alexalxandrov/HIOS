@@ -1,14 +1,14 @@
 # HIOS engineering status and agent handoff
 
-Last checked: **2026-12-20 19:54:06 UTC**  
+Last checked: **2026-12-20 20:02:00 UTC**  
 Repository: [alexalxandrov/HIOS](https://github.com/alexalxandrov/HIOS)  
-Main HEAD observed immediately before this status refresh: `8ba267de03eff09ae4ff9de9cb621d823e62d940`
+Main HEAD at branch start: `0ff94bb8e4538e1403a9dca6aebd143928b0c4bc`
 
 This file is the short operational handoff for every new contributor or AI agent. It is a dated snapshot, not a live status page: re-check linked GitHub Actions runs before making workflow changes or claiming a result.
 
 ## 1. Project state
 
-**Current stage: seL4 foundation qualification, then HIOS bootstrap engineering.**
+**Current stage: seL4 foundation qualification in parallel with HIOS bootstrap prototype 0.**
 
 - HIOS is a native bare-metal x86_64 security-first desktop OS.
 - ADR-0001 — standalone upstream seL4 — is **ACCEPTED**.
@@ -16,7 +16,10 @@ This file is the short operational handoff for every new contributor or AI agent
 - The initial release qualification baseline is seL4 17.0.0, classic X64, single-core, proof-aligned CSpec with `KernelFastpath=OFF`, `KernelIOMMU=OFF`, `KernelMaxNumNodes=1`, and `KernelX86MicroArch=nehalem`.
 - The CRefine scope is X64 slowpath C-level refinement only. It is not linked-kernel-ELF verification, fastpath proof, HIOS verification, boot-chain proof, IOMMU qualification or target-hardware qualification.
 - The pinned upstream seL4Test QEMU smoke test previously passed 124 tests, with 59 disabled. It is upstream kernel test evidence, not a HIOS system test.
-- A host-side seL4 BootInfo metadata decoder and synthetic tests now exist. No HIOS initial task/rootserver, native service, device driver, bootloader or desktop has been implemented yet.
+- A host-side seL4 BootInfo metadata decoder and synthetic tests now exist.
+- A first HIOS-owned initial root-task prototype now exists on branch [`feature/bootstrap-root-task-v0`](https://github.com/alexalxandrov/HIOS/tree/feature/bootstrap-root-task-v0): `bootstrap/src/main.c` obtains BootInfo through the pinned seL4 runtime, validates a bounded metadata subset and emits a readiness marker. It deliberately creates no kernel objects, child tasks or delegated capabilities.
+- The new disposable build/QEMU workflow is [run #1](https://github.com/alexalxandrov/HIOS/actions/runs/50674681213), queued at the last check. It pins the tutorials manifest/tooling, overrides the kernel checkout to the exact seL4 17.0.0 source-lock commit, builds the root task and expects the marker under QEMU.
+- No HIOS service, process manager, device driver, bootloader or desktop exists yet.
 
 ## 2. Active formal-proof CI runs
 
@@ -49,6 +52,17 @@ The shell wrapper was locally tested with a successful command and a synthetic f
 - Upstream runner default `--stuck-timeout=600` classifies a test as STUCK after less than 5% average process-tree CPU across that window. Absence of STUCK is only indirect evidence of activity, not evidence that a particular theorem is progressing.
 - The upstream CRefine test has a 36,000-second CPU timeout; the GitHub job wall-clock timeout is 300 minutes.
 - A CRefine pass would validate only the exact pinned X64 slowpath C-level refinement session/configuration. Do not broaden the claim.
+
+
+## 2A. HIOS bootstrap prototype 0
+
+- Branch: `feature/bootstrap-root-task-v0` (not merged to main yet).
+- Source: `bootstrap/CMakeLists.txt`, `bootstrap/src/main.c`.
+- Scope: runtime BootInfo pointer acquisition, basic bounds/topology checks, bounded untyped slot count and extra BootInfo mapped-capacity check, readiness marker, then yield loop.
+- No object retype, CNode mutation, capability delegation, service creation, device access, or DMA/IRQ authority.
+- Build uses seL4 tutorials manifest `c92a2da705bee6efd69e8a5a329bba44f58c312e`, tutorials repo `9fa3ebef81e84e77029373b80a32bb87f884a356`, and overrides the kernel to exact source-lock commit `62e345c240a15671484530b4e6e069ce266c28d7`.
+- Build glue is recorded in `docs/components/sel4-tutorial-build-glue.md`; no tutorial application code is copied or linked.
+- Workflow [run #1](https://github.com/alexalxandrov/HIOS/actions/runs/50674681213) is queued. No build or QEMU result is claimed yet.
 
 ## 3. seL4 17.0.0 source qualification
 
