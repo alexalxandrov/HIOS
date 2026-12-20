@@ -40,7 +40,7 @@ Status: **KERNEL FOUNDATION ACCEPTED — QUALIFICATION IN PROGRESS**. Standalone
 - [ ] Dispatch the manual CI workflow and inspect the build/test output; record exact runner/toolchain versions.
 - [ ] Build the pinned seL4 baseline and matching upstream tests (CI run not yet executed).
 - [ ] Run repeatable QEMU TCG boot tests; emulation is for development only and is not HIOS's system architecture.
-- [ ] Document the Multiboot-compatible kernel image and UEFI loader chain, including the loader's TCB and recovery implications.
+- [ ] Qualify the UEFI loader chain using `docs/research/SEL4-BOOT-CHAIN-PLAN.md`: GRUB2 UEFI + Multiboot candidate, kernel/rootserver signature enforcement, lockdown, TPM measurements, rollback and recovery. No bootloader is selected yet.
 - [ ] Validate physical memory map, ACPI, MADT/APIC, timer, CPU topology and read-only PCI discovery.
 - [ ] Validate the exact x86 SMP configuration separately from the X64 proof baseline: AP startup, scheduler, TLB shootdowns, interrupts and cross-core fault behaviour.
 - [ ] Define an x86 timing/microarchitectural side-channel policy for dynamic workloads, including SMT, CPU/cache sharing, co-residency and sensitive services; do not claim protection inherited from seL4.
