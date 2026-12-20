@@ -404,9 +404,18 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
         puts("HIOS_CHILD_ERROR missing_distinct_ram_or_device_untyped");
         return -1;
     }
+    if (endpoint_source_slot < bootinfo->untyped.start ||
+        endpoint_source_slot >= bootinfo->untyped.end) {
+        puts("HIOS_CHILD_ERROR endpoint_source_outside_untyped_region");
+        return -1;
+    }
+    const seL4_UntypedDesc endpoint_source_desc =
+        bootinfo->untypedList[endpoint_source_slot - bootinfo->untyped.start];
     if (cnode_source.cap == tcb_source.cap ||
-        cnode_source.descriptor.paddr == tcb_source.descriptor.paddr) {
-        puts("HIOS_CHILD_ERROR untyped_sources_not_distinct");
+        cnode_source.descriptor.paddr == tcb_source.descriptor.paddr ||
+        cnode_source.descriptor.paddr == endpoint_source_desc.paddr ||
+        tcb_source.descriptor.paddr == endpoint_source_desc.paddr) {
+        puts("HIOS_CHILD_ERROR untyped_sources_not_physically_distinct");
         return -1;
     }
 
