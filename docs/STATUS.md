@@ -111,14 +111,15 @@ Security constraint: HIOS is a public repository. The proof job never runs for p
 Runbook: [`docs/SEL4-PROOF-RUNNER.md`](SEL4-PROOF-RUNNER.md). **The next proof has not been launched:** GitHub needs an online self-hosted runner registered with the exact custom label. Once registered, manually dispatch `cbase` on `main`; after a successful checkpoint, register another ephemeral runner and dispatch `crefine`.
 
 
-## 5. Proof timeout policy extension — PR #15
+## 5. Proof timeout policy — merged via PR #15
 
-The self-hosted X64 proof workflow previously had an 18-hour wall timeout, but the pinned l4v regression suite still had independent per-test CPU budgets from `proof/tests.xml`: `CBaseRefine` 28,800 seconds (8 CPU-hours) and `CRefine` 36,000 seconds (10 CPU-hours). Merely raising the GitHub job wall timeout did not raise those inner limits.
+[PR #15](https://github.com/alexalxandrov/HIOS/pull/15) was merged on **2026-12-21** as commit [`841aacd`](https://github.com/alexalxandrov/HIOS/commit/841aacd2212c4d78dfeb0a583e6b4c0b6a5a7e3f). This fixes two independent timeout layers:
 
-[PR #15](https://github.com/alexalxandrov/HIOS/pull/15) proposes:
-- `run_tests --scale-timeouts 2.0`: effective `CBaseRefine` budget 16 CPU-hours and `CRefine` budget 20 CPU-hours. The pinned upstream sources and proof assumptions remain unchanged.
-- GitHub Actions job wall timeout: **21 hours**.
-- The timeout scale is applied to both regression wall/CPU timers; the separate 21-hour job limit remains the final watchdog and is below the 24-hour GitHub token lifetime caveat.
-- The proof workflow remains manual-only on `main`, requires the dedicated 64-GiB-class ephemeral runner, and does not fall back to GitHub-hosted runners.
+- GitHub Actions proof job wall timeout: **21 hours** (`timeout-minutes: 1260`).
+- Pinned l4v regression invocation uses `--scale-timeouts 2.0`: the upstream `CBaseRefine` budget rises from 8 to **16 CPU-hours**, and `CRefine` from 10 to **20 CPU-hours**. The original pinned l4v source and theorem scope are unchanged.
+- The 21-hour job limit remains below the 24-hour GitHub token lifetime caveat for post-job cache/artifact operations.
+- The workflow remains manual-only on `main`; proof execution requires the dedicated 64-GiB-class ephemeral runner and will not fall back to a GitHub-hosted runner.
 
-These values provide substantially more than five hours of execution headroom, but they do not guarantee proof completion. No proof is launched by this PR; the runner still has to be provisioned and registered.
+Validation: [PR workflow run #50827879958](https://github.com/alexalxandrov/HIOS/actions/runs/50827879958) passed actionlint; the updated proof invocation shell block passed `bash -n`.
+
+**No proof was launched by this merge.** The remaining infrastructure step is to provision and register an ephemeral Ubuntu 24.04 x86_64 runner with labels `self-hosted, linux, x64, hios-proof-64gb`. Only then manually dispatch `cbase` on `main`.
