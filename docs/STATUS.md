@@ -64,7 +64,7 @@ The pinned upstream `proof/tests.xml` gives separate CPU limits: **CBaseRefine 2
 
 The merged workflow has a short `workflow-lint` job on pull requests. It runs actionlint only; both the multi-hour proof job and the diagnostic collector are explicitly skipped on pull requests.
 
-### Run #27 — staged CBaseRefine attempt
+### Run #27 — staged CBaseRefine attempt: runner lost
 
 [Run #27](https://github.com/alexalxandrov/HIOS/actions/runs/50808085847) started on merge commit `9aa9d1e5bc5dfd4ab0844df31dfa397ce8f0a727` at **2026-12-21 13:11:15 UTC**. The push event selected the default `cbase` stage.
 
@@ -75,10 +75,14 @@ Infrastructure and pre-proof stages passed:
 - Pre-proof evidence artifact uploaded: `sel4-17.0.0-x64-crefine-preproof` (178,036 bytes).
 - Exact CBaseRefine checkpoint restore/verification was skipped, as expected for the initial `cbase` run.
 
-**Progress evidence supplied from live runner telemetry at 2026-12-21 13:52:53 UTC:**
+**Proof progress supplied from live runner telemetry at 2026-12-21 13:52:53 UTC:**
 - Runner reported `23:40 elapsed time, 0:39:02 cpu time, factor 1.65`.
-- `CKernel` completed successfully: 23:43 real, 40:13 CPU, 14.64 GB.
-- `CSpec` was actively executing. At the time of the snapshot, `CSpec.Substitute` reached 100% (36.797s cumulated time), and the following theories `shared_types_defs`, `structures_defs`, and `shared_types_proofs` had begun.
-- Repeated `local_setup` command durations around 28–32 seconds were followed by theory progress; this is evidence of ongoing work, not a confirmed deadlock.
+- `CKernel` completed successfully: 23:43 real, 40:13 CPU, `14.64GB`.
+- `CSpec` was actively executing. `CSpec.Substitute` reached 100% (36.797s cumulated time), and `shared_types_defs`, `structures_defs`, and `shared_types_proofs` had begun.
+- Repeated `local_setup` command durations around 28–32 seconds were followed by theory progress; the supplied snapshot shows work, not a deadlock.
 
-This corrects the earlier assessment that the run might be hung: the supplied telemetry establishes real Isabelle progress at that timestamp. The GitHub Actions API at 2026-12-21 14:07 UTC still reports the overall proof step as `in_progress`, but its `updated_at` field remains stale at 13:11:18 UTC; it does not expose the current theory line or live CPU data. No CBaseRefine completion, heap checkpoint or CRefine result is claimed yet.
+**Final result at 2026-12-21 14:38:36 UTC: job failed because the GitHub-hosted runner lost communication with the server.** The check-run annotation states: “The hosted runner lost communication with the server.” It lists process termination, CPU/memory starvation and blocked network access as possible causes; it does not identify which one occurred. The proof-step logs and workflow log archive returned HTTP 404 after the runner loss, so no final Isabelle error, OOM-killer record or last-theory line is available.
+
+**Memory finding:** `14.64GB` is not a heap-file size. In the pinned l4v regression runner, test memory is read from `memusage.process_poller` and formatted as bytes divided by `1024^3`; the pinned `memusage.py` samples proportional-set-size (PSS) for the test process and its children. Thus the `CKernel` test reached about **14.64 GiB peak process-tree PSS**. The pre-proof capacity snapshot shows 16,367,496 KiB total RAM and 15,465,492 KiB available (about 15.61 GiB total / 14.75 GiB available), with 88,943,100 KiB free filesystem space. This places the measured CKernel peak close to the runner's available-RAM budget and makes memory pressure the leading explanation for the later runner communication loss, but the unavailable final telemetry means an actual OOM kill is **not proven**.
+
+No successful `CBaseRefine` session completion, no `.hios-cbase-refine-checkpoint` marker or heap checkpoint, and no `CRefine` run resulted. This is an infrastructure/runner failure, not evidence that a seL4 theorem failed. Do not retry this workload on the same 16-GiB hosted runner. The next attempt needs a runner with substantially more RAM (32 GiB is a practical minimum to test; 64 GiB provides safer headroom) and telemetry retained outside the proof runner if possible. A complete `CBaseRefine` session is still required before moving to `CRefine`.
