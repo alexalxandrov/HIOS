@@ -435,10 +435,25 @@ jobs:
           proof_pid=$!
           (
             while kill -0 "$proof_pid" 2>/dev/null; do
-              echo "::group::CRefine runner telemetry $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+              echo "::group::HIOS proof runner telemetry $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+              uptime
               free -h
               df -h "$RUNNER_TEMP"
-              ps -eo pid,ppid,etime,pcpu,pmem,rss,stat,comm --sort=-pcpu | head -n 18
+              for pressure in /proc/pressure/cpu /proc/pressure/memory /proc/pressure/io; do
+                if [[ -r "$pressure" ]]; then
+                  echo "--- $pressure"
+                  cat "$pressure"
+                fi
+              done
+              cgroup_rel="$(awk -F: '$1 == "0" {print $3}' /proc/self/cgroup)"
+              cgroup_dir="/sys/fs/cgroup${cgroup_rel}"
+              for metric in memory.current memory.peak memory.max memory.events cpu.stat; do
+                if [[ -r "$cgroup_dir/$metric" ]]; then
+                  echo "--- $cgroup_dir/$metric"
+                  cat "$cgroup_dir/$metric"
+                fi
+              done
+              ps -eo pid,ppid,etime,pcpu,pmem,rss,stat,comm --sort=-pcpu | head -n 24
               echo "::endgroup::"
               sleep 60
             done
