@@ -1,8 +1,8 @@
 # HIOS engineering status and agent handoff
 
-Last checked: **2026-12-21 06:57 UTC**  
+Last checked: **2026-12-21 07:06 UTC**  
 Repository: [alexalxandrov/HIOS](https://github.com/alexalxandrov/HIOS)  
-Current `main` HEAD before this status refresh: `1be9d461751101611918dbb4da0c0594c5b26d6b`  
+Current `main` HEAD after PR #11 diagnostics merge: `0aa18dc8c93972b52af3285d0c18bbc4b80808e6`  
 Prototype 2 merge commit from PR #10: `62dcf5f431c75de27c3bfcf81f4c10c134728d89`  
 Prototype 1 merged by [PR #9](https://github.com/alexalxandrov/HIOS/pull/9), squash commit `26e86106cd8ce29946c4ec1eb6d82fe3c71422af`  
 Prototype 2 merged by [PR #10](https://github.com/alexalxandrov/HIOS/pull/10) at **2026-12-20 22:09:49 UTC** (squash commit above).
@@ -31,6 +31,16 @@ This file is the short operational handoff for every new contributor or AI agent
 ## 2. X64 CRefine workflow results
 
 Two long-running X64 CRefine attempts have now completed with workflow conclusion `failure`. The exact CRefine step failed in both; no theorem success is recorded. The workflow job-log endpoints return `BlobNotFound`, and neither run has an uploaded evidence artifact. Therefore the current evidence does **not** distinguish a theorem/test failure from a runner, resource, or orchestration failure.
+
+### Diagnostic workflow fix merged; run #24 in progress
+
+PR [#11](https://github.com/alexalxandrov/HIOS/pull/11) was merged on 2026-12-21 07:05:35 UTC as commit [`0aa18dc`](https://github.com/alexalxandrov/HIOS/commit/0aa18dc8c93972b52af3285d0c18bbc4b80808e6).
+
+The workflow now uploads a pre-proof evidence checkpoint before the long CRefine session, uses a separate `collect-run-diagnostics` job to retrieve completed-job logs and check annotations even if the proof job fails, and attempts to retain the full workflow log archive. `cancel-in-progress` is disabled for this multi-hour workflow so later pushes do not cancel an active proof. The evidence matcher now uses the generated `kernel_all_pp.c` path.
+
+The merge triggered [run #24](https://github.com/alexalxandrov/HIOS/actions/runs/50748270157) on `main` commit `0aa18dc8c93972b52af3285d0c18bbc4b80808e6`. At 2026-12-21 07:06 UTC it had passed the capacity gate, checkout and job setup, and was installing X64 proof host dependencies. The pre-proof checkpoint, CRefine and independent collector had not yet run; no artifacts were present at that time.
+
+Static pre-merge validation: the new YAML fragments parsed with PyYAML and the added Bash snippets passed `bash -n`. This is not yet an end-to-end validation of the full workflow or collector. Run #24 must reach pre-proof upload and the downstream collector before this change is considered fully validated.
 
 | Run | Final status | Duration window | Evidence |
 |---|---|---|---|
@@ -141,7 +151,7 @@ The generated profile is now cross-checked in [run #28](https://github.com/alexa
 
 ## 7. Next tasks for the next agent
 
-1. **Triage failed X64 CRefine runs #22 and #23 before launching another long proof job.** Both exact CRefine steps ended in workflow failure, but the log endpoints are unavailable and no artifacts were uploaded. Recover the failure annotation/logs from GitHub or harden the workflow to preserve diagnostics on failure; do not guess the cause or claim a theorem failure/pass.
+1. **Validate the diagnostic pipeline in run #24** ([Actions](https://github.com/alexalxandrov/HIOS/actions/runs/50748270157)). At 2026-12-21 07:06 UTC it had passed the capacity gate and was installing proof host dependencies. Confirm the pre-proof artifact is uploaded before CRefine starts, then confirm the independent collector uploads run metadata, check annotations and completed-job logs after the proof job ends. Do not claim the instrumentation is complete until both artifacts exist and are inspected. Historical runs #22/#23 remain unexplained.
 2. **Prepare a design-only child VSpace/ASID isolation proposal** against the exact pinned seL4 17.0.0 source. Cover x86_64 page-table object hierarchy, ASID pool/control lifecycle, mapping and rights, child code/data/stack/IPC-buffer mapping, fault endpoint, unmap/revoke order, teardown, and rollback after every partial failure. Include explicit source references and avoid assuming that CSpace separation implies memory isolation.
 3. Keep `tools/hios_untyped_inventory.py` explicitly host-only. It ranks BootInfo descriptors but cannot inspect the live Untyped free index and is not an allocator.
 4. Add a separately reviewed negative syscall test proving the child cannot receive through the `seL4_CanWrite`-only Endpoint cap; `DebugCapIdentify` reports cap type, not rights bits. TCB-specific insufficient-memory rejection remains unavailable in the current BootInfo source-size profile.
