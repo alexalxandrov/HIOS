@@ -7,13 +7,17 @@ on:
         description: "Build exactly one complete Isabelle session from its verified parent checkpoint."
         type: choice
         required: true
-        default: ainvs
+        default: aspec
         options:
+          - aspec
           - ainvs
+          - corresk
           - baserefine
           - refine
+          - autocorres
           - cbase
           - crefine
+
   pull_request:
     paths:
       - ".github/workflows/sel4-17.0.0-x64-hosted-refinement.yml"
@@ -141,7 +145,7 @@ jobs:
             ${{ steps.isabelle-paths.outputs.components_base }}
             ${{ steps.isabelle-paths.outputs.heaps }}
             ${{ steps.isabelle-paths.outputs.browser_info }}
-          key: ${{ env.PROOF_STAGE == 'ainvs' && format('{0}-hosted-cspec-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'baserefine' && format('{0}-hosted-ainvs-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'refine' && format('{0}-hosted-baserefine-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'cbase' && format('{0}-hosted-refine-v1', env.CACHE_PREFIX) || env.CBASE_CACHE_KEY }}
+          key: ${{ env.PROOF_STAGE == 'aspec' && format('{0}-hosted-cspec-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'ainvs' && format('{0}-hosted-aspec-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'corresk' && format('{0}-hosted-ainvs-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'baserefine' && format('{0}-hosted-corresk-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'refine' && format('{0}-hosted-baserefine-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'autocorres' && format('{0}-hosted-refine-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'cbase' && format('{0}-hosted-autocorres-v1', env.CACHE_PREFIX) || env.CBASE_CACHE_KEY }}
 
       - name: Verify source, configuration and parent heap checkpoint
         if: steps.capacity.outputs.can_run == 'true'
@@ -166,6 +170,8 @@ jobs:
               "l4v=12c300e75bb0ca0c82f76496fafacd7e614c0aba" \
               "kernel=62e345c240a15671484530b4e6e069ce266c28d7" \
               "isabelle=e64f55a6b7d0e803f73f13e346e7630f3f021dc8" \
+              "ml_platform=x86_64_32-linux" \
+              "ml_system=polyml-5.9.2" \
               "arch=X64" \
               "KernelFastpath=OFF" \
               "KernelIOMMU=OFF" \
@@ -186,21 +192,30 @@ jobs:
             echo "Verified $expected_session heap: $heap_rel ($actual_sha)" >> "$GITHUB_STEP_SUMMARY"
           }
 
-          # Every rolling checkpoint must retain the successful CSpec parent heap.
+          # Every rolling checkpoint must retain the completed CSpec parent heap.
           verify_heap_marker "$ISABELLE_HEAPS/.hios-hosted-proof-checkpoint" "CSpec" "cspec"
 
           case "$PROOF_STAGE" in
+            aspec)
+              echo "Parent: verified CSpec checkpoint; ASpec dependencies are handled by run_tests."
+              ;;
             ainvs)
-              echo "Parent: verified CSpec checkpoint."
+              verify_heap_marker "$ISABELLE_HEAPS/.hios-hosted-proof-aspec-checkpoint" "ASpec" "aspec"
+              ;;
+            corresk)
+              verify_heap_marker "$ISABELLE_HEAPS/.hios-hosted-proof-ainvs-checkpoint" "AInvs" "ainvs"
               ;;
             baserefine)
-              verify_heap_marker "$ISABELLE_HEAPS/.hios-hosted-proof-ainvs-checkpoint" "AInvs" "ainvs"
+              verify_heap_marker "$ISABELLE_HEAPS/.hios-hosted-proof-corresk-checkpoint" "CorresK" "corresk"
               ;;
             refine)
               verify_heap_marker "$ISABELLE_HEAPS/.hios-hosted-proof-baserefine-checkpoint" "BaseRefine" "baserefine"
               ;;
-            cbase)
+            autocorres)
               verify_heap_marker "$ISABELLE_HEAPS/.hios-hosted-proof-refine-checkpoint" "Refine" "refine"
+              ;;
+            cbase)
+              verify_heap_marker "$ISABELLE_HEAPS/.hios-hosted-proof-autocorres-checkpoint" "AutoCorres" "autocorres"
               ;;
             crefine)
               verify_heap_marker "$ISABELLE_HEAPS/.hios-cbase-refine-checkpoint" "CBaseRefine" ""
