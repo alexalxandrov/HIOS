@@ -252,13 +252,13 @@ jobs:
           # ASpec-files regenerates the documentation inputs that are also consumed
           # through the ASpec dependency of the CorresK session.
           make -C spec ASpec-files ExecSpec 2>&1 | tee "$RUNNER_TEMP/corresk-prerequisites.log"
-          for generated in \\
-            spec/design/API_H.thy \\
-            spec/design/X64/ArchIntermediate_H.thy \\
-            spec/machine/X64/MachineTypes.thy \\
-            spec/machine/X64/Kernel_Config.thy \\
-            spec/abstract/document/VERSION.tex \\
-            spec/abstract/document/git-root.tex \\
+          for generated in \
+            spec/design/API_H.thy \
+            spec/design/X64/ArchIntermediate_H.thy \
+            spec/machine/X64/MachineTypes.thy \
+            spec/machine/X64/Kernel_Config.thy \
+            spec/abstract/document/VERSION.tex \
+            spec/abstract/document/git-root.tex \
             spec/abstract/document/gitrev.tex; do
             test -s "$generated" || {
               echo "Missing generated CorresK input: $generated"
