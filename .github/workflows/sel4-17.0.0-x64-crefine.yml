@@ -586,7 +586,7 @@ jobs:
   collect-run-diagnostics:
     name: Collect proof diagnostics on an independent runner
     # This job must still run if the proof runner or proof step fails.
-    if: always() && github.event_name != 'pull_request'
+    if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs:
       - x64-crefine
     runs-on: ubuntu-24.04
