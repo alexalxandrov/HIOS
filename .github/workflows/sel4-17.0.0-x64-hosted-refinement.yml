@@ -283,20 +283,26 @@ jobs:
           set -Eeuo pipefail
           cd "$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0/l4v"
           case "$PROOF_STAGE" in
-            ainvs) target="AInvs"; dependencies="--no-dependencies" ;;
-            baserefine) target="BaseRefine"; dependencies="--no-dependencies" ;;
-            refine) target="Refine"; dependencies="--no-dependencies" ;;
-            cbase) target="CBaseRefine"; dependencies="" ;;
-            crefine) target="CRefine"; dependencies="--no-dependencies" ;;
-            *) exit 2 ;;
+            aspec) target="ASpec"; kind="regression"; dependencies="" ;;
+            ainvs) target="AInvs"; kind="regression"; dependencies="--no-dependencies" ;;
+            corresk) target="CorresK"; kind="isabelle"; dependencies="" ;;
+            baserefine) target="BaseRefine"; kind="regression"; dependencies="--no-dependencies" ;;
+            refine) target="Refine"; kind="regression"; dependencies="--no-dependencies" ;;
+            autocorres) target="AutoCorres"; kind="isabelle"; dependencies="" ;;
+            cbase) target="CBaseRefine"; kind="regression"; dependencies="" ;;
+            crefine) target="CRefine"; kind="regression"; dependencies="--no-dependencies" ;;
+            *) echo "Unsupported proof stage: $PROOF_STAGE"; exit 2 ;;
           esac
-          echo "## Planned Isabelle target: $target" >> "$GITHUB_STEP_SUMMARY"
-          # The CBaseRefine test keeps its upstream CParser/Haskell-translator
-          # prerequisites. The other stages select one named regression target.
-          if [[ -n "$dependencies" ]]; then
-            ./run_tests --dry-run --verbose $dependencies "$target" 2>&1 | tee "$RUNNER_TEMP/hosted-refinement-plan.log"
+          echo "## Planned Isabelle target: $target ($kind)" >> "$GITHUB_STEP_SUMMARY"
+          # ASpec and CBaseRefine retain upstream regression prerequisites for generated inputs.
+          if [[ "$kind" == "regression" ]]; then
+            if [[ -n "$dependencies" ]]; then
+              ./run_tests --dry-run --verbose $dependencies "$target" 2>&1 | tee "$RUNNER_TEMP/hosted-refinement-plan.log"
+            else
+              ./run_tests --dry-run --verbose "$target" 2>&1 | tee "$RUNNER_TEMP/hosted-refinement-plan.log"
+            fi
           else
-            ./run_tests --dry-run --verbose "$target" 2>&1 | tee "$RUNNER_TEMP/hosted-refinement-plan.log"
+            echo "Direct Isabelle session build: ./isabelle/bin/isabelle build -v -d . $target" | tee "$RUNNER_TEMP/hosted-refinement-plan.log"
           fi
 
       - name: Run one proof session with telemetry and memory guard
@@ -306,25 +312,34 @@ jobs:
           set -Eeuo pipefail
           cd "$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0/l4v"
           case "$PROOF_STAGE" in
-            ainvs) target="AInvs"; no_dependencies="true" ;;
-            baserefine) target="BaseRefine"; no_dependencies="true" ;;
-            refine) target="Refine"; no_dependencies="true" ;;
-            cbase) target="CBaseRefine"; no_dependencies="false" ;;
-            crefine) target="CRefine"; no_dependencies="true" ;;
+            aspec) target="ASpec"; kind="regression"; no_dependencies="false" ;;
+            ainvs) target="AInvs"; kind="regression"; no_dependencies="true" ;;
+            corresk) target="CorresK"; kind="isabelle"; no_dependencies="false" ;;
+            baserefine) target="BaseRefine"; kind="regression"; no_dependencies="true" ;;
+            refine) target="Refine"; kind="regression"; no_dependencies="true" ;;
+            autocorres) target="AutoCorres"; kind="isabelle"; no_dependencies="false" ;;
+            cbase) target="CBaseRefine"; kind="regression"; no_dependencies="false" ;;
+            crefine) target="CRefine"; kind="regression"; no_dependencies="true" ;;
             *) exit 2 ;;
           esac
 
-          args=(--verbose --scale-timeouts 1.0 --junit-report "$RUNNER_TEMP/hosted-refinement-junit.xml")
-          if [[ "$no_dependencies" == "true" ]]; then args+=(--no-dependencies); fi
-          args+=("$target")
           LOG="$RUNNER_TEMP/hosted-refinement.log"
           : > "$LOG"
-          echo "## Running exactly one target: $target" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Regression timeout scale: 1.0 (pinned upstream CPU budgets)" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$kind" == "regression" ]]; then
+            args=(--verbose --scale-timeouts 1.0 --junit-report "$RUNNER_TEMP/hosted-refinement-junit.xml")
+            if [[ "$no_dependencies" == "true" ]]; then args+=(--no-dependencies); fi
+            args+=("$target")
+            echo "## Running one regression target: $target" >> "$GITHUB_STEP_SUMMARY"
+            echo "- Regression timeout scale: 1.0 (pinned upstream CPU budgets)" >> "$GITHUB_STEP_SUMMARY"
+            proof_command=(./run_tests "${args[@]}")
+          else
+            echo "## Running one Isabelle session: $target" >> "$GITHUB_STEP_SUMMARY"
+            proof_command=(./isabelle/bin/isabelle build -v -d . "$target")
+          fi
 
           # Isolate the proof process group so the memory guard can stop all
           # Isabelle/PolyML children without killing the evidence collector.
-          setsid --wait ./run_tests "${args[@]}" > "$LOG" 2>&1 &
+          setsid --wait "${proof_command[@]}" > "$LOG" 2>&1 &
           proof_pid=$!
           sleep 1
           proof_pgid="$(ps -o pgid= -p "$proof_pid" | tr -d ' ')"
@@ -397,9 +412,12 @@ jobs:
         run: |
           set -Eeuo pipefail
           case "$PROOF_STAGE" in
+            aspec) SESSION="ASpec"; MARKER=".hios-hosted-proof-aspec-checkpoint" ;;
             ainvs) SESSION="AInvs"; MARKER=".hios-hosted-proof-ainvs-checkpoint" ;;
+            corresk) SESSION="CorresK"; MARKER=".hios-hosted-proof-corresk-checkpoint" ;;
             baserefine) SESSION="BaseRefine"; MARKER=".hios-hosted-proof-baserefine-checkpoint" ;;
             refine) SESSION="Refine"; MARKER=".hios-hosted-proof-refine-checkpoint" ;;
+            autocorres) SESSION="AutoCorres"; MARKER=".hios-hosted-proof-autocorres-checkpoint" ;;
             cbase) SESSION="CBaseRefine"; MARKER=".hios-cbase-refine-checkpoint" ;;
             *) exit 2 ;;
           esac
@@ -474,7 +492,7 @@ jobs:
             ${{ steps.isabelle-paths.outputs.components_base }}
             ${{ steps.isabelle-paths.outputs.heaps }}
             ${{ steps.isabelle-paths.outputs.browser_info }}
-          key: ${{ env.PROOF_STAGE == 'ainvs' && format('{0}-hosted-ainvs-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'baserefine' && format('{0}-hosted-baserefine-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'refine' && format('{0}-hosted-refine-v1', env.CACHE_PREFIX) || env.CBASE_CACHE_KEY }}
+          key: ${{ env.PROOF_STAGE == 'aspec' && format('{0}-hosted-aspec-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'ainvs' && format('{0}-hosted-ainvs-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'corresk' && format('{0}-hosted-corresk-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'baserefine' && format('{0}-hosted-baserefine-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'refine' && format('{0}-hosted-refine-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'autocorres' && format('{0}-hosted-autocorres-v1', env.CACHE_PREFIX) || env.CBASE_CACHE_KEY }}
 
       - name: Capture hosted refinement evidence
         if: always()
