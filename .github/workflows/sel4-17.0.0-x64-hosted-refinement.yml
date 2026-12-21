@@ -18,21 +18,29 @@ on:
           - cbase
           - crefine
 
+  workflow_call:
+    inputs:
+      stage:
+        description: "Single proof stage requested by the full X64 pipeline."
+        type: string
+        required: true
+
   pull_request:
     paths:
       - ".github/workflows/sel4-17.0.0-x64-hosted-refinement.yml"
+      - ".github/workflows/sel4-17.0.0-x64-full-verification.yml"
       - "docs/STATUS.md"
 
 permissions:
   contents: read
 
 concurrency:
-  group: sel4-17.0.0-x64-hosted-refinement
+  group: sel4-17.0.0-x64-hosted-refinement-${{ inputs.stage || github.event.inputs.stage || 'manual' }}
   cancel-in-progress: false
 
 jobs:
   x64-hosted-refinement:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call') && github.ref == 'refs/heads/main'
     name: X64 one-session proof checkpoint (public hosted runner)
     runs-on: ubuntu-24.04
     timeout-minutes: 360
@@ -41,7 +49,7 @@ jobs:
       KERNEL_CMAKE_EXTRA_OPTIONS: -DKernelFastpath=OFF
       # Keep the same Isabelle thread setting used to create the CSpec checkpoint.
       ISABELLE_BUILD_OPTS: "-j1 -o threads=2"
-      PROOF_STAGE: ${{ github.event.inputs.stage || 'ainvs' }}
+      PROOF_STAGE: ${{ inputs.stage || github.event.inputs.stage || 'ainvs' }}
       CACHE_PREFIX: isabelle-2025-2-Linux-l4v-12c300e75bb0ca0c82f76496fafacd7e614c0aba-kernel-62e345c240a15671484530b4e6e069ce266c28d7-manifest-769124de60692b1ad9f52596a1db439f4fccd8f6-x64-kfast-off-iommu-off-nodes1-nehalem-threads2
       # Must match the existing primary workflow's CBaseRefine checkpoint key exactly.
       CBASE_CACHE_KEY: isabelle-2025-2-Linux-l4v-12c300e75bb0ca0c82f76496fafacd7e614c0aba-kernel-62e345c240a15671484530b4e6e069ce266c28d7-manifest-769124de60692b1ad9f52596a1db439f4fccd8f6-x64-kfast-off-iommu-off-nodes1-nehalem-cbase-paths-v2
@@ -303,6 +311,32 @@ jobs:
           if grep -Eq '^[[:space:]]*(fastpath_call|fastpath_reply_recv)[[:space:]]*\(' "$PREPROCESSED"; then exit 1; fi
           sha256sum "$CACHE" "$HEADER" "$PREPROCESSED" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Prepare generated X64 specifications required by CorresK
+        if: env.PROOF_STAGE == 'corresk' && steps.capacity.outputs.can_run == 'true'
+        run: |
+          set -Eeuo pipefail
+          export PATH="$RUNNER_TEMP/sel4-venv/bin:$PATH"
+          cd "$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0/l4v"
+          # CorresK imports ExecSpec and ASpec. Their Haskell-translated theories,
+          # machine types, kernel configuration and ASpec document inputs are
+          # generated in the workspace and are not part of the Isabelle heap cache.
+          make -C spec design-spec ASpec-files L4V_ARCH=X64
+          for generated in \\
+            spec/design/API_H.thy \\
+            spec/design/X64/ArchIntermediate_H.thy \\
+            spec/machine/X64/MachineTypes.thy \\
+            spec/machine/X64/Kernel_Config.thy \\
+            spec/abstract/document/VERSION.tex \\
+            spec/abstract/document/git-root.tex \\
+            spec/abstract/document/gitrev.tex; do
+            test -s "$generated" || { echo "Missing generated CorresK prerequisite: $generated"; exit 1; }
+          done
+          {
+            echo "## CorresK generated-input preparation passed"
+            sha256sum spec/design/API_H.thy spec/design/X64/ArchIntermediate_H.thy \\
+              spec/machine/X64/MachineTypes.thy spec/machine/X64/Kernel_Config.thy
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Plan the requested proof session
         if: steps.capacity.outputs.can_run == 'true'
         run: |
@@ -328,7 +362,7 @@ jobs:
               ./run_tests --dry-run --verbose "$target" 2>&1 | tee "$RUNNER_TEMP/hosted-refinement-plan.log"
             fi
           else
-            echo "Direct Isabelle session build: ./isabelle/bin/isabelle build -v -j1 -o threads=2 -d . $target" | tee "$RUNNER_TEMP/hosted-refinement-plan.log"
+            echo "Direct Isabelle session build: ./isabelle/bin/isabelle build -b -v -j1 -o threads=2 -d . $target" | tee "$RUNNER_TEMP/hosted-refinement-plan.log"
           fi
 
       - name: Run one proof session with telemetry and memory guard
@@ -360,7 +394,7 @@ jobs:
             proof_command=(./run_tests "${args[@]}")
           else
             echo "## Running one Isabelle session: $target" >> "$GITHUB_STEP_SUMMARY"
-            proof_command=(./isabelle/bin/isabelle build -v -j1 -o threads=2 -d . "$target")
+            proof_command=(./isabelle/bin/isabelle build -b -v -j1 -o threads=2 -d . "$target")
           fi
 
           # Isolate the proof process group so the memory guard can stop all
@@ -614,4 +648,4 @@ jobs:
           go-version: "1.26.0"
 
       - name: Validate GitHub Actions workflow
-        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 .github/workflows/sel4-17.0.0-x64-hosted-refinement.yml
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 .github/workflows/sel4-17.0.0-x64-hosted-refinement.yml .github/workflows/sel4-17.0.0-x64-full-verification.yml
