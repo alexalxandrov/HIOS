@@ -187,7 +187,7 @@ jobs:
             ${{ steps.isabelle-paths.outputs.components_base }}
             ${{ steps.isabelle-paths.outputs.heaps }}
             ${{ steps.isabelle-paths.outputs.browser_info }}
-          key: isabelle-2025-2-${{ runner.os }}-e64f55a6b7d0e803f73f13e346e7630f3f021dc8-l4v-12c300e75bb0ca0c82f76496fafacd7e614c0aba-paths-v2
+          key: isabelle-2025-2-${{ runner.os }}-e64f55a6b7d0e803f73f13e346e7630f3f021dc8-l4v-12c300e75bb0ca0c82f76496fafacd7e614c0aba-v1
 
       - name: Restore exact CBaseRefine checkpoint
         id: cbase-checkpoint-cache
@@ -269,16 +269,6 @@ jobs:
           ./isabelle/bin/isabelle version
           ./isabelle/bin/isabelle components -a
           ./isabelle/bin/isabelle build -bv HOL 2>&1 | tee "$RUNNER_TEMP/isabelle-hol.log"
-
-      - name: Save pinned Isabelle components and HOL heap cache
-        if: success() && env.PROOF_STAGE == 'cbase' && steps.capacity.outputs.can_run == 'true' && steps.isabelle-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            ${{ steps.isabelle-paths.outputs.components_base }}
-            ${{ steps.isabelle-paths.outputs.heaps }}
-            ${{ steps.isabelle-paths.outputs.browser_info }}
-          key: isabelle-2025-2-${{ runner.os }}-e64f55a6b7d0e803f73f13e346e7630f3f021dc8-l4v-12c300e75bb0ca0c82f76496fafacd7e614c0aba-paths-v2
 
       - name: Generate pinned C parser lexer and grammar sources
         if: steps.capacity.outputs.can_run == 'true'
