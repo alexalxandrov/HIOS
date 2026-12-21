@@ -137,13 +137,13 @@ Purpose: test whether the standard public-repository GitHub-hosted runner can sa
 - Per-minute memory, cgroup, PSI, CPU and disk telemetry.
 - SHA-256 marker validation before restoring the CKernel heap for the CSpec stage.
 
-Validation: PR check [run #50831307107](https://github.com/alexalxandrov/HIOS/actions/runs/50831307107) passed actionlint. The PR did not start a proof. **No hosted calibration stage has been manually dispatched yet.**
+Validation: PR check [run #50831307107](https://github.com/alexalxandrov/HIOS/actions/runs/50831307107) passed actionlint. The PR did not start a proof. Both manual calibration stages were subsequently completed: CKernel in Run #4 and CSpec in Run #5 (details in Section 7).
 
 Important storage constraint: the default Actions cache allowance is 10 GB per repository and unused entries are removed after seven days. The current calibration saves complete Isabelle component/heap directories at each completed stage; it records their directory sizes, but cache upload/eviction is still a possible blocker. Do not increase cache storage beyond the included 10 GB; no paid storage is authorized.
 
-The workflow is available under **Actions → seL4 17.0.0 X64 hosted-runner calibration**. First dispatch stage `ckernel`. Only if it finishes and the CKernel cache/checkpoint saves successfully, dispatch stage `cspec`. If either stage fails, inspect the telemetry and cache sizes before changing the proof graph. This is a feasibility experiment, not proof completion.
+The workflow remains available under **Actions → seL4 17.0.0 X64 hosted-runner calibration**. The prescribed `ckernel` → `cspec` sequence completed successfully in Runs #4 and #5. This is prerequisite-session evidence, not completion of the refinement proof.
 
-**Safe split points:** complete Isabelle sessions only. In the pinned graph, `CBaseRefine` depends on `CSpec`, `Refine` and `AutoCorres`; splitting a theory mid-run is not a valid resume mechanism. A further free-runner plan must separately stage any large parent sessions and preserve their exact heaps/configuration.
+**Safe split points:** complete Isabelle sessions only. In the pinned graph, `CBaseRefine` depends on `CSpec`, `Refine` and `AutoCorres`; splitting a theory mid-run is not a valid resume mechanism. The follow-on workflow in Section 7 stages these parent sessions separately and preserves their exact heaps/configuration.
 
 ## 7. Hosted X64 CRefine continuation — 2026-12-21
 
@@ -154,16 +154,16 @@ The free public-repository calibration has now completed both prerequisite stage
 
 These results establish that the split `CKernel` → `CSpec` checkpoint workflow works. **They do not establish completion of `CBaseRefine` or `CRefine`.** The original 16-GiB hosted-runner monolithic attempt remains unsuitable: Run #24 hit its five-hour wall limit while still working through the `Refine` dependency graph.
 
-### Candidate next path — per-session hosted checkpoints
+### Follow-on path — per-session hosted checkpoints
 
-A separate manual-only workflow is being prepared on branch `feat/sel4-hosted-refinement-stages`:
+The separate manual-only workflow `.github/workflows/sel4-17.0.0-x64-hosted-refinement.yml` was added by [PR #18](https://github.com/alexalxandrov/HIOS/pull/18), merged on 2026-12-21 as commit [`49064a1`](https://github.com/alexalxandrov/HIOS/commit/49064a11874f669876e8c16032dd687304b5f863):
 
 `CSpec → ASpec → AInvs → CorresK → BaseRefine → Refine → AutoCorres → CBaseRefine → CRefine`
 
 Each dispatch requests one complete Isabelle session, saves its heap plus an exact source/configuration marker and SHA-256, and the next dispatch refuses to continue unless the parent cache and heap hash verify. `ASpec` keeps the upstream regression prerequisites for generated specification inputs; `CorresK` and `AutoCorres` are built as individual Isabelle sessions; `CBaseRefine` retains the upstream C parser/Haskell translator prerequisite chain. All previously completed parent sessions are expected to be restored from the rolling cache rather than rebuilt.
 
-The proposed workflow uses the standard `ubuntu-24.04` public hosted runner with the six-hour Actions job cap, the same pinned Isabelle 2025-2/l4v/kernel/manifest commits and X64 slowpath proof-aligned configuration, and `ISABELLE_BUILD_OPTS="-j1 -o threads=2"`. A memory guard stops the isolated proof process group if `MemAvailable` stays below 768 MiB for three consecutive one-minute samples. Such a stop is an infrastructure/resource stop, not a theorem failure; it saves no checkpoint.
+The merged workflow uses the standard `ubuntu-24.04` public hosted runner with the six-hour Actions job cap, the same pinned Isabelle 2025-2/l4v/kernel/manifest commits and X64 slowpath proof-aligned configuration, and `ISABELLE_BUILD_OPTS="-j1 -o threads=2"`. A memory guard stops the isolated proof process group if `MemAvailable` stays below 768 MiB for three consecutive one-minute samples. Such a stop is an infrastructure/resource stop, not a theorem failure; it saves no checkpoint.
 
 Cache constraints remain strict: GitHub Actions cache is limited to 10 GB per repository and unused entries expire after seven days. The staged chain may fail closed if GitHub evicts the parent checkpoint or the heap set grows beyond the free quota. Do not enable paid storage or use a personal workstation as a public-repository runner.
 
-The workflow is manual-only on `main`; PR checks validate workflow syntax only and do not start a proof. No `ASpec`, `AInvs`, `CorresK`, `BaseRefine`, `Refine`, `AutoCorres`, `CBaseRefine` or `CRefine` result is claimed until an individual run finishes successfully and its checkpoint is verified. No local machine or running local AI process is part of this execution path.
+The workflow is available under **Actions → seL4 17.0.0 X64 hosted refinement stages** and is manual-only on `main`; PR checks validate workflow syntax only and do not start a proof. No `ASpec`, `AInvs`, `CorresK`, `BaseRefine`, `Refine`, `AutoCorres`, `CBaseRefine` or `CRefine` result is claimed until an individual run finishes successfully and its checkpoint is verified. No local machine or running local AI process is part of this execution path.
