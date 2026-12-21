@@ -12,7 +12,7 @@ The proof workflow therefore requires a dedicated x86_64 Linux runner with this 
 - Ubuntu 24.04 LTS x86_64.
 - Non-interactive access to the installed host tools. The workflow no longer uses `sudo` to install packages while a proof is running.
 
-The job timeout is **18 hours**, not five hours. GitHub permits self-hosted jobs to run up to five days; the 18-hour workflow timeout is deliberately below the 24-hour `GITHUB_TOKEN` lifetime caveat. A standard or larger GitHub-hosted runner remains subject to the six-hour hosted-job ceiling.
+The proof job wall timeout is **21 hours**, not five hours. The invocation also passes `--scale-timeouts 2.0` to the pinned l4v regression runner: its `CBaseRefine` CPU timeout rises from 8 to **16 CPU-hours**, and `CRefine` from 10 to **20 CPU-hours**. These are CPU-time budgets, not promised wall-clock durations. GitHub permits self-hosted jobs to run up to five days; the 21-hour workflow timeout remains below the 24-hour `GITHUB_TOKEN` lifetime caveat. A standard or larger GitHub-hosted runner remains subject to the six-hour hosted-job ceiling.
 
 ## Security model
 
@@ -73,4 +73,4 @@ Only after `cbase` succeeds and the `CBaseRefine` heap checkpoint is saved and h
 - Do not add Docker; it is not used or required.
 - Retain the runner's local `_diag` logs and host journal until the job has been reviewed. This is especially important if the runner itself loses communication.
 - The workflow prints per-minute telemetry: CPU/RAM, disk, CPU/memory/I/O PSI, cgroup memory and CPU counters, and the highest-RSS processes.
-- The proof stage's l4v regression timeout and the workflow job timeout are separate limits. The workflow timeout is 18 hours; do not increase it beyond 24 hours without revisiting the GitHub token used for post-job operations.
+- The proof stage's l4v regression timeout and the workflow job timeout are separate limits. The workflow sets `--scale-timeouts 2.0`, giving `CBaseRefine` 16 CPU-hours and `CRefine` 20 CPU-hours, and sets a 21-hour wall timeout for the job. The workflow timeout must remain below the 24-hour token lifetime caveat so post-job cache/artifact operations can complete.

@@ -29,7 +29,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     name: Pinned l4v X64 CRefine staged proof (64 GiB self-hosted)
     runs-on: [self-hosted, linux, x64, hios-proof-64gb]
-    timeout-minutes: 1080
+    timeout-minutes: 1260
     env:
       PROOF_STAGE: ${{ github.event.inputs.stage || 'cbase' }}
     defaults:
@@ -397,7 +397,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           cd "$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0/l4v"
-          args=(--verbose --junit-report "$RUNNER_TEMP/x64-crefine-junit.xml")
+          args=(--verbose --scale-timeouts 2.0 --junit-report "$RUNNER_TEMP/x64-crefine-junit.xml")
           if [[ "$PROOF_STAGE" == "crefine" ]]; then
             args+=(--no-dependencies CRefine)
             target="CRefine"
@@ -410,6 +410,7 @@ jobs:
             printf 'L4V_ARCH=X64 KERNEL_CMAKE_EXTRA_OPTIONS=-DKernelFastpath=OFF ./run_tests'
             printf ' %q' "${args[@]}"
             printf '\n'
+            echo "Per-test l4v timeout scale: 2.0x (CBaseRefine: 16 CPU-hours; CRefine: 20 CPU-hours)."
             echo "Pinned X64 proof assumptions remain unchanged: fastpath OFF, IOMMU OFF, one node, nehalem."
           } >> "$GITHUB_STEP_SUMMARY"
           set +e

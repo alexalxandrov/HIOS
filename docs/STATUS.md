@@ -109,3 +109,16 @@ Merged workflow contract:
 Security constraint: HIOS is a public repository. The proof job never runs for pull requests; PRs use only the standard hosted lint job. The runbook requires an ephemeral, disposable VM dedicated to HIOS, without personal credentials or private-network access. Do not use a persistent personal workstation as a public-repository runner.
 
 Runbook: [`docs/SEL4-PROOF-RUNNER.md`](SEL4-PROOF-RUNNER.md). **The next proof has not been launched:** GitHub needs an online self-hosted runner registered with the exact custom label. Once registered, manually dispatch `cbase` on `main`; after a successful checkpoint, register another ephemeral runner and dispatch `crefine`.
+
+
+## 5. Proof timeout policy extension — PR #15
+
+The self-hosted X64 proof workflow previously had an 18-hour wall timeout, but the pinned l4v regression suite still had independent per-test CPU budgets from `proof/tests.xml`: `CBaseRefine` 28,800 seconds (8 CPU-hours) and `CRefine` 36,000 seconds (10 CPU-hours). Merely raising the GitHub job wall timeout did not raise those inner limits.
+
+[PR #15](https://github.com/alexalxandrov/HIOS/pull/15) proposes:
+- `run_tests --scale-timeouts 2.0`: effective `CBaseRefine` budget 16 CPU-hours and `CRefine` budget 20 CPU-hours. The pinned upstream sources and proof assumptions remain unchanged.
+- GitHub Actions job wall timeout: **21 hours**.
+- The timeout scale is applied to both regression wall/CPU timers; the separate 21-hour job limit remains the final watchdog and is below the 24-hour GitHub token lifetime caveat.
+- The proof workflow remains manual-only on `main`, requires the dedicated 64-GiB-class ephemeral runner, and does not fall back to GitHub-hosted runners.
+
+These values provide substantially more than five hours of execution headroom, but they do not guarantee proof completion. No proof is launched by this PR; the runner still has to be provisioned and registered.
