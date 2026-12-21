@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
-      PROOF_STAGE: ${{ inputs.stage || 'cbase' }}
+      PROOF_STAGE: ${{ github.event.inputs.stage || 'cbase' }}
     defaults:
       run:
         shell: bash
@@ -206,7 +206,7 @@ jobs:
             echo "- Cache key: exact source/config checkpoint"
             echo "- Heap: $HEAP_REL"
             echo "- SHA-256: $ACTUAL_SHA"
-            du -sh "$HOME/.isabelle/contrib" "$HOME/.isabelle/heaps" "$HOME/.isabelle/browser_info"
+            du -sh "$HOME/.isabelle/contrib" "$HOME/.isabelle/heaps" "$HOME/.isabelle/browser_info" 2>/dev/null || true
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Initialize Isabelle 2025-2 components
@@ -459,7 +459,7 @@ jobs:
             echo "- Heap: $HEAP_REL"
             echo "- SHA-256: $HEAP_SHA"
             echo "- Checkpoint directory sizes:"
-            du -sh "$HOME/.isabelle/contrib" "$HOME/.isabelle/heaps" "$HOME/.isabelle/browser_info"
+            du -sh "$HOME/.isabelle/contrib" "$HOME/.isabelle/heaps" "$HOME/.isabelle/browser_info" 2>/dev/null || true
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Save completed CBaseRefine session checkpoint
