@@ -144,3 +144,26 @@ Important storage constraint: the default Actions cache allowance is 10 GB per r
 The workflow is available under **Actions → seL4 17.0.0 X64 hosted-runner calibration**. First dispatch stage `ckernel`. Only if it finishes and the CKernel cache/checkpoint saves successfully, dispatch stage `cspec`. If either stage fails, inspect the telemetry and cache sizes before changing the proof graph. This is a feasibility experiment, not proof completion.
 
 **Safe split points:** complete Isabelle sessions only. In the pinned graph, `CBaseRefine` depends on `CSpec`, `Refine` and `AutoCorres`; splitting a theory mid-run is not a valid resume mechanism. A further free-runner plan must separately stage any large parent sessions and preserve their exact heaps/configuration.
+
+## 7. Hosted X64 CRefine continuation — 2026-12-21
+
+The free public-repository calibration has now completed both prerequisite stages on the exact pinned source/configuration:
+
+- [Hosted calibration Run #4](https://github.com/alexalxandrov/HIOS/actions/runs/50832770034): the `CKernel` Isabelle session completed, its heap checkpoint was SHA-256 recorded, and the cache save succeeded.
+- [Hosted calibration Run #5](https://github.com/alexalxandrov/HIOS/actions/runs/50849988793): the workflow restored and verified the exact `CKernel` parent heap, completed `CSpec`, and saved its heap/cache. The regression test reported 16:07 real, 31:06 CPU and 11.73 GiB peak process-tree memory.
+
+These results establish that the split `CKernel` → `CSpec` checkpoint workflow works. **They do not establish completion of `CBaseRefine` or `CRefine`.** The original 16-GiB hosted-runner monolithic attempt remains unsuitable: Run #24 hit its five-hour wall limit while still working through the `Refine` dependency graph.
+
+### Candidate next path — per-session hosted checkpoints
+
+A separate manual-only workflow is being prepared on branch `feat/sel4-hosted-refinement-stages`:
+
+`CSpec → ASpec → AInvs → CorresK → BaseRefine → Refine → AutoCorres → CBaseRefine → CRefine`
+
+Each dispatch requests one complete Isabelle session, saves its heap plus an exact source/configuration marker and SHA-256, and the next dispatch refuses to continue unless the parent cache and heap hash verify. `ASpec` keeps the upstream regression prerequisites for generated specification inputs; `CorresK` and `AutoCorres` are built as individual Isabelle sessions; `CBaseRefine` retains the upstream C parser/Haskell translator prerequisite chain. All previously completed parent sessions are expected to be restored from the rolling cache rather than rebuilt.
+
+The proposed workflow uses the standard `ubuntu-24.04` public hosted runner with the six-hour Actions job cap, the same pinned Isabelle 2025-2/l4v/kernel/manifest commits and X64 slowpath proof-aligned configuration, and `ISABELLE_BUILD_OPTS="-j1 -o threads=2"`. A memory guard stops the isolated proof process group if `MemAvailable` stays below 768 MiB for three consecutive one-minute samples. Such a stop is an infrastructure/resource stop, not a theorem failure; it saves no checkpoint.
+
+Cache constraints remain strict: GitHub Actions cache is limited to 10 GB per repository and unused entries expire after seven days. The staged chain may fail closed if GitHub evicts the parent checkpoint or the heap set grows beyond the free quota. Do not enable paid storage or use a personal workstation as a public-repository runner.
+
+The workflow is manual-only on `main`; PR checks validate workflow syntax only and do not start a proof. No `ASpec`, `AInvs`, `CorresK`, `BaseRefine`, `Refine`, `AutoCorres`, `CBaseRefine` or `CRefine` result is claimed until an individual run finishes successfully and its checkpoint is verified. No local machine or running local AI process is part of this execution path.
