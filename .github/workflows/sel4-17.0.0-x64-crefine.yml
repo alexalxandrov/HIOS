@@ -170,7 +170,7 @@ jobs:
           test -s "$MARKER"
           for expected in \
             "schema=1" \
-            "session=Proofs/CBaseRefine" \
+            "session=CBaseRefine" \
             "manifest=769124de60692b1ad9f52596a1db439f4fccd8f6" \
             "l4v=12c300e75bb0ca0c82f76496fafacd7e614c0aba" \
             "kernel=62e345c240a15671484530b4e6e069ce266c28d7" \
@@ -191,7 +191,7 @@ jobs:
           test -n "$EXPECTED_SHA"
           case "$HEAP_REL" in
             /*|*..*) echo "FAIL: unsafe heap path in checkpoint marker"; exit 1 ;;
-            */Proofs/CBaseRefine) ;;
+            */CBaseRefine) ;;
             *) echo "FAIL: checkpoint marker does not identify the CBaseRefine heap"; exit 1 ;;
           esac
           HEAP="$HOME/.isabelle/heaps/$HEAP_REL"
@@ -432,14 +432,14 @@ jobs:
           HEAP="${CBASE_HEAPS[0]}"
           HEAP_REL="${HEAP#"$HEAPS"/}"
           case "$HEAP_REL" in
-            */Proofs/CBaseRefine) ;;
+            */CBaseRefine) ;;
             *) echo "FAIL: unexpected Isabelle heap path: $HEAP_REL"; exit 1 ;;
           esac
           HEAP_SHA="$(sha256sum "$HEAP" | awk '{print $1}')"
           MARKER="$HEAPS/.hios-cbase-refine-checkpoint"
           cat > "$MARKER" <<EOF
           schema=1
-          session=Proofs/CBaseRefine
+          session=CBaseRefine
           manifest=769124de60692b1ad9f52596a1db439f4fccd8f6
           l4v=12c300e75bb0ca0c82f76496fafacd7e614c0aba
           kernel=62e345c240a15671484530b4e6e069ce266c28d7
