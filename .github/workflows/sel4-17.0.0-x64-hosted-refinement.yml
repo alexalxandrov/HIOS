@@ -17,22 +17,31 @@ on:
           - autocorres
           - cbase
           - crefine
+          - regression
+
+  workflow_call:
+    inputs:
+      stage:
+        description: "Single proof stage requested by the full X64 pipeline."
+        type: string
+        required: true
 
   pull_request:
     paths:
       - ".github/workflows/sel4-17.0.0-x64-hosted-refinement.yml"
+      - ".github/workflows/sel4-17.0.0-x64-full-verification.yml"
       - "docs/STATUS.md"
 
 permissions:
   contents: read
 
 concurrency:
-  group: sel4-17.0.0-x64-hosted-refinement
+  group: sel4-17.0.0-x64-hosted-refinement-${{ inputs.stage || github.event.inputs.stage || 'manual' }}
   cancel-in-progress: false
 
 jobs:
   x64-hosted-refinement:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' || github.event_name == 'push') && github.ref == 'refs/heads/main'
     name: X64 one-session proof checkpoint (public hosted runner)
     runs-on: ubuntu-24.04
     timeout-minutes: 360
@@ -41,7 +50,7 @@ jobs:
       KERNEL_CMAKE_EXTRA_OPTIONS: -DKernelFastpath=OFF
       # Keep the same Isabelle thread setting used to create the CSpec checkpoint.
       ISABELLE_BUILD_OPTS: "-j1 -o threads=2"
-      PROOF_STAGE: ${{ github.event.inputs.stage || 'ainvs' }}
+      PROOF_STAGE: ${{ inputs.stage || github.event.inputs.stage || 'ainvs' }}
       CACHE_PREFIX: isabelle-2025-2-Linux-l4v-12c300e75bb0ca0c82f76496fafacd7e614c0aba-kernel-62e345c240a15671484530b4e6e069ce266c28d7-manifest-769124de60692b1ad9f52596a1db439f4fccd8f6-x64-kfast-off-iommu-off-nodes1-nehalem-threads2
       # Must match the existing primary workflow's CBaseRefine checkpoint key exactly.
       CBASE_CACHE_KEY: isabelle-2025-2-Linux-l4v-12c300e75bb0ca0c82f76496fafacd7e614c0aba-kernel-62e345c240a15671484530b4e6e069ce266c28d7-manifest-769124de60692b1ad9f52596a1db439f4fccd8f6-x64-kfast-off-iommu-off-nodes1-nehalem-cbase-paths-v2
@@ -145,7 +154,7 @@ jobs:
             ${{ steps.isabelle-paths.outputs.components_base }}
             ${{ steps.isabelle-paths.outputs.heaps }}
             ${{ steps.isabelle-paths.outputs.browser_info }}
-          key: ${{ env.PROOF_STAGE == 'aspec' && format('{0}-hosted-cspec-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'ainvs' && format('{0}-hosted-aspec-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'corresk' && format('{0}-hosted-ainvs-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'baserefine' && format('{0}-hosted-corresk-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'refine' && format('{0}-hosted-baserefine-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'autocorres' && format('{0}-hosted-refine-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'cbase' && format('{0}-hosted-autocorres-v1', env.CACHE_PREFIX) || env.CBASE_CACHE_KEY }}
+          key: ${{ env.PROOF_STAGE == 'aspec' && format('{0}-hosted-cspec-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'ainvs' && format('{0}-hosted-aspec-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'corresk' && format('{0}-hosted-ainvs-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'baserefine' && format('{0}-hosted-corresk-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'refine' && format('{0}-hosted-baserefine-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'autocorres' && format('{0}-hosted-refine-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'cbase' && format('{0}-hosted-autocorres-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'regression' && format('{0}-hosted-crefine-v1', env.CACHE_PREFIX) || env.CBASE_CACHE_KEY }}
 
       - name: Verify source, configuration and parent heap checkpoint
         if: steps.capacity.outputs.can_run == 'true'
@@ -220,6 +229,9 @@ jobs:
             crefine)
               verify_heap_marker "$ISABELLE_HEAPS/.hios-cbase-refine-checkpoint" "CBaseRefine" ""
               ;;
+            regression)
+              verify_heap_marker "$ISABELLE_HEAPS/.hios-hosted-proof-crefine-checkpoint" "CRefine" "crefine"
+              ;;
             *)
               echo "Unsupported proof stage: $PROOF_STAGE"
               exit 2
@@ -268,7 +280,7 @@ jobs:
           echo "Generated X64 specification inputs and built ExecSpec before CorresK." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Generate pinned X64 C parser sources
-        if: (env.PROOF_STAGE == 'autocorres' || env.PROOF_STAGE == 'cbase' || env.PROOF_STAGE == 'crefine') && steps.capacity.outputs.can_run == 'true'
+        if: (env.PROOF_STAGE == 'autocorres' || env.PROOF_STAGE == 'cbase' || env.PROOF_STAGE == 'crefine' || env.PROOF_STAGE == 'regression') && steps.capacity.outputs.can_run == 'true'
         run: |
           set -Eeuo pipefail
           cd "$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0/l4v"
@@ -278,7 +290,7 @@ jobs:
           test -s tools/c-parser/StrictC.grm.sml
 
       - name: Build and assert proof-aligned X64 C inputs
-        if: (env.PROOF_STAGE == 'cbase' || env.PROOF_STAGE == 'crefine') && steps.capacity.outputs.can_run == 'true'
+        if: (env.PROOF_STAGE == 'cbase' || env.PROOF_STAGE == 'crefine' || env.PROOF_STAGE == 'regression') && steps.capacity.outputs.can_run == 'true'
         run: |
           set -Eeuo pipefail
           export PATH="$RUNNER_TEMP/sel4-venv/bin:$PATH"
@@ -317,18 +329,21 @@ jobs:
             autocorres) target="AutoCorres"; kind="isabelle"; dependencies="" ;;
             cbase) target="CBaseRefine"; kind="regression"; dependencies="" ;;
             crefine) target="CRefine"; kind="regression"; dependencies="--no-dependencies" ;;
+            regression) target="all X64 upstream regression tests"; kind="full-regression"; dependencies="" ;;
             *) echo "Unsupported proof stage: $PROOF_STAGE"; exit 2 ;;
           esac
           echo "## Planned Isabelle target: $target ($kind)" >> "$GITHUB_STEP_SUMMARY"
           # ASpec and CBaseRefine retain upstream regression prerequisites for generated inputs.
-          if [[ "$kind" == "regression" ]]; then
+          if [[ "$kind" == "full-regression" ]]; then
+            ./run_tests --dry-run --verbose 2>&1 | tee "$RUNNER_TEMP/hosted-refinement-plan.log"
+          elif [[ "$kind" == "regression" ]]; then
             if [[ -n "$dependencies" ]]; then
               ./run_tests --dry-run --verbose $dependencies "$target" 2>&1 | tee "$RUNNER_TEMP/hosted-refinement-plan.log"
             else
               ./run_tests --dry-run --verbose "$target" 2>&1 | tee "$RUNNER_TEMP/hosted-refinement-plan.log"
             fi
           else
-            echo "Direct Isabelle session build: ./isabelle/bin/isabelle build -v -j1 -o threads=2 -d . $target" | tee "$RUNNER_TEMP/hosted-refinement-plan.log"
+            echo "Direct Isabelle session build: ./isabelle/bin/isabelle build -b -v -j1 -o threads=2 -d . $target" | tee "$RUNNER_TEMP/hosted-refinement-plan.log"
           fi
 
       - name: Run one proof session with telemetry and memory guard
@@ -346,12 +361,17 @@ jobs:
             autocorres) target="AutoCorres"; kind="isabelle"; no_dependencies="false" ;;
             cbase) target="CBaseRefine"; kind="regression"; no_dependencies="false" ;;
             crefine) target="CRefine"; kind="regression"; no_dependencies="true" ;;
+            regression) target=""; kind="full-regression"; no_dependencies="false" ;;
             *) exit 2 ;;
           esac
 
           LOG="$RUNNER_TEMP/hosted-refinement.log"
           : > "$LOG"
-          if [[ "$kind" == "regression" ]]; then
+          if [[ "$kind" == "full-regression" ]]; then
+            echo "## Running the complete upstream X64 regression suite" >> "$GITHUB_STEP_SUMMARY"
+            echo "- Architecture exclusions are applied by the pinned upstream run_tests wrapper." >> "$GITHUB_STEP_SUMMARY"
+            proof_command=(./run_tests --verbose --scale-timeouts 1.0 --stuck-timeout 1800 --junit-report "$RUNNER_TEMP/hosted-refinement-junit.xml")
+          elif [[ "$kind" == "regression" ]]; then
             args=(--verbose --scale-timeouts 1.0 --junit-report "$RUNNER_TEMP/hosted-refinement-junit.xml")
             if [[ "$no_dependencies" == "true" ]]; then args+=(--no-dependencies); fi
             args+=("$target")
@@ -360,7 +380,7 @@ jobs:
             proof_command=(./run_tests "${args[@]}")
           else
             echo "## Running one Isabelle session: $target" >> "$GITHUB_STEP_SUMMARY"
-            proof_command=(./isabelle/bin/isabelle build -v -j1 -o threads=2 -d . "$target")
+            proof_command=(./isabelle/bin/isabelle build -b -v -j1 -o threads=2 -d . "$target")
           fi
 
           # Isolate the proof process group so the memory guard can stop all
@@ -434,7 +454,7 @@ jobs:
           exit "$proof_rc"
 
       - name: Record completed Isabelle session checkpoint
-        if: success() && steps.capacity.outputs.can_run == 'true' && env.PROOF_STAGE != 'crefine'
+        if: success() && steps.capacity.outputs.can_run == 'true' && env.PROOF_STAGE != 'crefine' && env.PROOF_STAGE != 'regression'
         run: |
           set -Eeuo pipefail
           case "$PROOF_STAGE" in
@@ -509,16 +529,35 @@ jobs:
           } > "$ISABELLE_HEAPS/.hios-hosted-proof-crefine-checkpoint"
           echo "## CRefine session heap: $HEAP_REL ($HEAP_SHA)" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Record completed full X64 upstream regression suite
+        if: success() && steps.capacity.outputs.can_run == 'true' && env.PROOF_STAGE == 'regression'
+        run: |
+          set -Eeuo pipefail
+          test -s "$RUNNER_TEMP/hosted-refinement-junit.xml"
+          JUNIT_SHA="$(sha256sum "$RUNNER_TEMP/hosted-refinement-junit.xml" | awk '{print $1}')"
+          {
+            echo "schema=1"
+            echo "stage=regression"
+            echo "session=X64-upstream-run_tests"
+            echo "manifest=769124de60692b1ad9f52596a1db439f4fccd8f6"
+            echo "l4v=12c300e75bb0ca0c82f76496fafacd7e614c0aba"
+            echo "kernel=62e345c240a15671484530b4e6e069ce266c28d7"
+            echo "isabelle=e64f55a6b7d0e803f73f13e346e7630f3f021dc8"
+            echo "arch=X64"
+            echo "junit_sha256=$JUNIT_SHA"
+          } > "$ISABELLE_HEAPS/.hios-hosted-x64-regression-checkpoint"
+          echo "## Complete upstream X64 regression suite passed (JUnit SHA-256: $JUNIT_SHA)" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Save completed parent session cache
         id: checkpoint-cache-save
-        if: success() && steps.capacity.outputs.can_run == 'true' && env.PROOF_STAGE != 'crefine'
+        if: success() && steps.capacity.outputs.can_run == 'true' && env.PROOF_STAGE != 'regression'
         uses: actions/cache/save@v4
         with:
           path: |
             ${{ steps.isabelle-paths.outputs.components_base }}
             ${{ steps.isabelle-paths.outputs.heaps }}
             ${{ steps.isabelle-paths.outputs.browser_info }}
-          key: ${{ env.PROOF_STAGE == 'aspec' && format('{0}-hosted-aspec-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'ainvs' && format('{0}-hosted-ainvs-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'corresk' && format('{0}-hosted-corresk-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'baserefine' && format('{0}-hosted-baserefine-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'refine' && format('{0}-hosted-refine-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'autocorres' && format('{0}-hosted-autocorres-v1', env.CACHE_PREFIX) || env.CBASE_CACHE_KEY }}
+          key: ${{ env.PROOF_STAGE == 'aspec' && format('{0}-hosted-aspec-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'ainvs' && format('{0}-hosted-ainvs-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'corresk' && format('{0}-hosted-corresk-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'baserefine' && format('{0}-hosted-baserefine-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'refine' && format('{0}-hosted-refine-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'autocorres' && format('{0}-hosted-autocorres-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'crefine' && format('{0}-hosted-crefine-v1', env.CACHE_PREFIX) || env.CBASE_CACHE_KEY }}
 
       - name: Capture hosted refinement evidence
         if: always()
@@ -542,7 +581,8 @@ jobs:
               .hios-hosted-proof-refine-checkpoint \
               .hios-hosted-proof-autocorres-checkpoint \
               .hios-cbase-refine-checkpoint \
-              .hios-hosted-proof-crefine-checkpoint; do
+              .hios-hosted-proof-crefine-checkpoint \
+              .hios-hosted-x64-regression-checkpoint; do
               cp -a "$ISABELLE_HEAPS/$marker" "$OUT/" 2>/dev/null || true
             done
             du -sh "$ISABELLE_COMPONENTS_BASE" "$ISABELLE_HEAPS" "$ISABELLE_BROWSER_INFO" > "$OUT/isabelle-cache-sizes.txt" 2>&1 || true
@@ -589,14 +629,18 @@ jobs:
             autocorres) marker="$ISABELLE_HEAPS/.hios-hosted-proof-autocorres-checkpoint" ;;
             cbase) marker="$ISABELLE_HEAPS/.hios-cbase-refine-checkpoint" ;;
             crefine) marker="$ISABELLE_HEAPS/.hios-hosted-proof-crefine-checkpoint" ;;
+            regression) marker="$ISABELLE_HEAPS/.hios-hosted-x64-regression-checkpoint" ;;
             *) exit 2 ;;
           esac
           test -s "$marker"
-          if [[ "$PROOF_STAGE" != "crefine" ]]; then
+          if [[ "$PROOF_STAGE" == "regression" ]]; then
+            echo "## RESULT: the complete upstream X64 run_tests suite passed; inspect the attached JUnit report for all included tests and statuses." >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$PROOF_STAGE" == "crefine" ]]; then
+            test "${{ steps.checkpoint-cache-save.outcome }}" = "success"
+            echo "## RESULT: CRefine session completed for the pinned X64 slowpath C-level proof scope only; this is not binary verification or full-HIOS verification." >> "$GITHUB_STEP_SUMMARY"
+          else
             test "${{ steps.checkpoint-cache-save.outcome }}" = "success"
             echo "## RESULT: $PROOF_STAGE completed; exact session heap and SHA-256 checkpoint were saved." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "## RESULT: CRefine session completed for the pinned X64 slowpath C-level proof scope only; this is not binary verification or full-HIOS verification." >> "$GITHUB_STEP_SUMMARY"
           fi
 
   workflow-lint:
@@ -614,4 +658,4 @@ jobs:
           go-version: "1.26.0"
 
       - name: Validate GitHub Actions workflow
-        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 .github/workflows/sel4-17.0.0-x64-hosted-refinement.yml
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 .github/workflows/sel4-17.0.0-x64-hosted-refinement.yml .github/workflows/sel4-17.0.0-x64-full-verification.yml

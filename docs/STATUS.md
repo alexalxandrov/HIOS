@@ -174,3 +174,16 @@ The workflow is available under **Actions → seL4 17.0.0 X64 hosted refinement 
 [Run #6](https://github.com/alexalxandrov/HIOS/actions/runs/50872486061) was manually dispatched for `corresk` on 2026-12-21 at 18:44:22 UTC. The exact AInvs parent cache was restored successfully and its marker/source/configuration/heap SHA-256 checks passed. Isabelle then failed while loading generated prerequisite theories, before the CorresK proof theories could be checked: `spec/design/API_H.thy`, `spec/design/X64/ArchIntermediate_H.thy`, `spec/machine/X64/MachineTypes.thy`, `spec/machine/X64/Kernel_Config.thy` and ASpec document inputs were absent from the fresh job workspace. The rolling Actions cache contains Isabelle components and heaps, not these generated working-tree files. The cgroup reported `oom_kill=0`; the memory guard did not trigger. This is a hosted-workflow preparation failure, **not a theorem failure**; no CorresK checkpoint was created.
 
 The correction in [PR #19](https://github.com/alexalxandrov/HIOS/pull/19) adds a CorresK-only prerequisite step that runs the pinned upstream `make -C spec ASpec-files ExecSpec` target. `ExecSpec` depends on `design-spec`, which in turn regenerates `c-config`/Haskell-generated X64 design and machine inputs. The step asserts the formerly missing files and captures `corresk-prerequisites.log` as evidence. The CorresK target and exact AInvs parent checkpoint remain unchanged. The corrected workflow passed actionlint in [PR run #8](https://github.com/alexalxandrov/HIOS/actions/runs/50878300029); the proof job was skipped on the PR as intended. **CorresK has not yet been rerun with this correction.**
+
+
+### Full X64 verification pipeline
+
+A single end-to-end GitHub Actions workflow, `.github/workflows/sel4-17.0.0-x64-full-verification.yml`, now chains the per-stage runner as nine sequential jobs:
+
+`ASpec → AInvs → CorresK → BaseRefine → Refine → AutoCorres → CBaseRefine → CRefine → upstream X64 regression suite`.
+
+The CorresK job uses the upstream `make -C spec ASpec-files ExecSpec` preparation so generated Haskell/design/machine theories and the ExecSpec heap exist in the fresh job workspace. CRefine now saves a verified cache for the final regression job. The final job runs the upstream `L4V_ARCH=X64 ./run_tests` suite and uploads JUnit/log evidence. The upstream wrapper applies its X64 exclusions, so the report means all tests supported by that pinned X64 test configuration passed—not every proof session available on other architectures.
+
+The full workflow is triggered manually or by a push to `main` that changes either of these workflow files. Each stage gets a separate standard `ubuntu-24.04` hosted job with a six-hour maximum, so the overall workflow can span multiple jobs and more than six hours. It does not use the local workstation, Docker, paid runners, or the local AI model. The cache remains subject to GitHub's free storage/eviction policy; a missing exact parent checkpoint fails closed.
+
+A green end-to-end run will establish the selected seL4 17.0.0 X64 formal-proof and upstream regression scope only. It is not, by itself, a HIOS OS image build, hardware boot test, binary verification, or full-HIOS verification. Those remain distinct follow-on acceptance steps.
