@@ -36,7 +36,7 @@ for command_name in cmake ninja gcc ld stack lualatex kpsewhich repo python3 git
 done
 
 stack --version
-mlton --version
+# Debian/Ubuntu's MLton does not support --version; query the installed package.
 dpkg-query -W -f='MLton package: ${Version}\n' mlton-compiler
 dpkg-query -W -f='TeX Live LaTeX base: ${Version}\n' texlive-latex-base
 dpkg-query -W -f='TeX Live LuaTeX: ${Version}\n' texlive-luatex
