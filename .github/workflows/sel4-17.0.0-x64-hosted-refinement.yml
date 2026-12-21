@@ -41,7 +41,7 @@ concurrency:
 
 jobs:
   x64-hosted-refinement:
-    if: (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call') && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' || github.event_name == 'push') && github.ref == 'refs/heads/main'
     name: X64 one-session proof checkpoint (public hosted runner)
     runs-on: ubuntu-24.04
     timeout-minutes: 360
