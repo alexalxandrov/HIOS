@@ -2,7 +2,7 @@
 
 Last checked: **2026-12-21 13:12 UTC**  
 Repository: [alexalxandrov/HIOS](https://github.com/alexalxandrov/HIOS)  
-Current `main` HEAD: `9aa9d1e5bc5dfd4ab0844df31dfa397ce8f0a727`  
+Current `main` HEAD: `64aadeda5334b7efa8f1ed2aba9d5f4f83d4a4e4` (status-only refresh after the proof run was queued).  
 Staged X64 CRefine checkpoint workflow merged by [PR #13](https://github.com/alexalxandrov/HIOS/pull/13).  
 Prototype 2 merge commit from PR #10: `62dcf5f431c75de27c3bfcf81f4c10c134728d89`  
 Prototype 1 merged by [PR #9](https://github.com/alexalxandrov/HIOS/pull/9), squash commit `26e86106cd8ce29946c4ec1eb6d82fe3c71422af`  
