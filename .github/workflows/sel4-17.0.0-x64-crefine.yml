@@ -237,6 +237,7 @@ jobs:
 
       - name: Capture pre-proof baseline evidence
         if: steps.capacity.outputs.can_run == 'true'
+        continue-on-error: true
         run: |
           set -Eeuo pipefail
           OUT="$RUNNER_TEMP/x64-crefine-preproof-evidence"
@@ -273,6 +274,7 @@ jobs:
 
       - name: Upload pre-proof baseline evidence
         if: always() && steps.capacity.outputs.can_run == 'true'
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: sel4-17.0.0-x64-crefine-preproof
@@ -388,7 +390,7 @@ jobs:
     needs:
       - x64-crefine
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       actions: read
       checks: read
@@ -435,18 +437,34 @@ jobs:
           printf 'jobs_http=%s curl_rc=%s\n' "$jobs_http" "$jobs_rc" >> "$OUT/collector-metadata.txt"
 
           if [[ "$jobs_rc" -eq 0 && "$jobs_http" == "200" && -s "$OUT/workflow-jobs.json" ]]; then
-            while IFS= read -r check_id; do
-              [[ -n "$check_id" ]] || continue
+            while IFS= read -r job_id; do
+              [[ -n "$job_id" ]] || continue
+
               annotation_rc=0
-              annotation_http="$(curl --silent --show-error --location \
-                --output "$OUT/check-run-$check_id-annotations.json" --write-out '%{http_code}' \
+              annotation_http="$(curl --silent --show-error --location --max-time 120 \
+                --output "$OUT/check-run-$job_id-annotations.json" --write-out '%{http_code}' \
                 -H "Accept: application/vnd.github+json" \
                 -H "Authorization: Bearer $GH_TOKEN" \
                 -H "X-GitHub-Api-Version: 2022-11-28" \
-                "$API/check-runs/$check_id/annotations?per_page=100")" || annotation_rc=$?
+                "$API/check-runs/$job_id/annotations?per_page=100")" || annotation_rc=$?
               printf 'check_run=%s annotations_http=%s curl_rc=%s\n' \
-                "$check_id" "$annotation_http" "$annotation_rc" >> "$OUT/collector-metadata.txt"
-            done < <(jq -r '.jobs[]?.id // empty' "$OUT/workflow-jobs.json")
+                "$job_id" "$annotation_http" "$annotation_rc" >> "$OUT/collector-metadata.txt"
+
+              job_log_rc=0
+              job_log_http="$(curl --silent --show-error --location --max-time 600 \
+                --output "$OUT/job-$job_id-logs.zip" --write-out '%{http_code}' \
+                -H "Accept: application/vnd.github+json" \
+                -H "Authorization: Bearer $GH_TOKEN" \
+                -H "X-GitHub-Api-Version: 2022-11-28" \
+                "$API/actions/jobs/$job_id/logs")" || job_log_rc=$?
+              printf 'job_id=%s logs_http=%s curl_rc=%s\n' \
+                "$job_id" "$job_log_http" "$job_log_rc" >> "$OUT/collector-metadata.txt"
+              if [[ "$job_log_rc" -eq 0 && "$job_log_http" == "200" && -s "$OUT/job-$job_id-logs.zip" ]]; then
+                unzip -t "$OUT/job-$job_id-logs.zip" > "$OUT/job-$job_id-logs-validation.txt" 2>&1 || true
+              else
+                rm -f "$OUT/job-$job_id-logs.zip"
+              fi
+            done < <(jq -r '.jobs[]? | select(.status == "completed") | .id // empty' "$OUT/workflow-jobs.json")
           fi
 
           log_rc=0
