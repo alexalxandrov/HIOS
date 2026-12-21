@@ -61,12 +61,12 @@ jobs:
             echo "- Total RAM: $total_gib GiB"
             echo "- Available RAM at start: $avail_gib GiB"
             echo "- Free runner filesystem: $free_gib GiB"
-            echo "- Required profile: at least 60 GiB total RAM, 56 GiB available RAM, 16 CPU threads and 80 GiB free disk."
+            echo "- Required profile: at least 58 GiB total RAM, 54 GiB available RAM, 16 CPU threads and 80 GiB free disk."
           } >> "$GITHUB_STEP_SUMMARY"
           printf 'cpu_count=%s\ntotal_kib=%s\navail_kib=%s\nfree_kib=%s\n' "$cpu_count" "$total_kib" "$avail_kib" "$free_kib" > "$RUNNER_TEMP/proof-capacity.txt"
           # Run #27 measured 14.64 GiB peak PSS for CKernel alone on a 16-GiB host.
           # Require a 64-GiB-class machine with adequate free memory and workspace disk.
-          if (( cpu_count >= 16 && total_kib >= 60*1024*1024 && avail_kib >= 56*1024*1024 && free_kib >= 80*1024*1024 )); then
+          if (( cpu_count >= 16 && total_kib >= 58*1024*1024 && avail_kib >= 54*1024*1024 && free_kib >= 80*1024*1024 )); then
             echo "can_run=true" >> "$GITHUB_OUTPUT"
             echo "Capacity gate: PASS (64-GiB-class proof runner)" >> "$GITHUB_STEP_SUMMARY"
           else
