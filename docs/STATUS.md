@@ -1,9 +1,9 @@
 # HIOS engineering status and agent handoff
 
-Last checked: **2026-12-21 12:52 UTC**  
+Last checked: **2026-12-21 13:12 UTC**  
 Repository: [alexalxandrov/HIOS](https://github.com/alexalxandrov/HIOS)  
-Current `main` HEAD at the latest live check: `895c0d7bb70ef4f6515a62cdfd8ec437a7b10a30`  
-Unmerged staged CRefine checkpoint workflow proposal: [draft PR #13](https://github.com/alexalxandrov/HIOS/pull/13) (`ci/c-refine-session-checkpoint`).  
+Current `main` HEAD: `9aa9d1e5bc5dfd4ab0844df31dfa397ce8f0a727`  
+Staged X64 CRefine checkpoint workflow merged by [PR #13](https://github.com/alexalxandrov/HIOS/pull/13).  
 Prototype 2 merge commit from PR #10: `62dcf5f431c75de27c3bfcf81f4c10c134728d89`  
 Prototype 1 merged by [PR #9](https://github.com/alexalxandrov/HIOS/pull/9), squash commit `26e86106cd8ce29946c4ec1eb6d82fe3c71422af`  
 Prototype 2 merged by [PR #10](https://github.com/alexalxandrov/HIOS/pull/10) at **2026-12-20 22:09:49 UTC** (squash commit above).
@@ -56,13 +56,17 @@ The earlier [run #22](https://github.com/alexalxandrov/HIOS/actions/runs/5066194
 
 The pinned upstream `proof/tests.xml` gives separate CPU limits: **CBaseRefine 28,800 seconds (8 hours)** and **CRefine 36,000 seconds (10 hours)**. The regression runner accepts individual test names, and the pinned `proof/ROOT` declares `CRefine` as a child session of `CBaseRefine`. Thus the safe resumable boundary is a **fully completed Isabelle session**, not an individual in-progress theory.
 
-[Draft PR #13](https://github.com/alexalxandrov/HIOS/pull/13) contains the staged workflow proposal on branch `ci/c-refine-session-checkpoint`. It is not merged, and no proof job was launched by opening the draft PR:
+[PR #13](https://github.com/alexalxandrov/HIOS/pull/13) was merged into `main` on 2026-12-21 as commit [`9aa9d1e`](https://github.com/alexalxandrov/HIOS/commit/9aa9d1e5bc5dfd4ab0844df31dfa397ce8f0a727). PR lint run [#26](https://github.com/alexalxandrov/HIOS/actions/runs/50807847646) passed actionlint; the proof and collector jobs were skipped on the pull request as intended.
 
 1. **Stage `cbase`:** restore the previously populated pinned Isabelle/HOL baseline cache (`...-v1`) and run the normal dependency chain through `CBaseRefine`. To avoid duplicating the entire HOL cache under two immutable cache keys, do not write a separate intermediate HOL cache from this workflow. Only after `CBaseRefine` returns success, record the exact `CBaseRefine` session heap file (the `Proofs` label in Isabelle's log is its chapter, not a directory prefix) and SHA-256. Resolve `ISABELLE_HOME_USER`, `ISABELLE_HEAPS`, `ISABELLE_BROWSER_INFO` and `ISABELLE_COMPONENTS_BASE` from the pinned Isabelle executable with `isabelle getenv`; install the l4v settings into that exact user directory, then save the full resolved component, heap and browser-info directories once under a key bound to the exact verification manifest, l4v commit, kernel commit, Isabelle build and X64 configuration.
-2. **Stage `crefine`:** restore that exact checkpoint, require an exact cache hit, validate the marker and heap SHA-256, then run `CRefine` with regression dependencies disabled. Isabelle still validates and resolves the session's own parent dependencies from the pinned session database.
+2. **Stage `crefine`:** manually dispatch the workflow with stage `crefine` only after a successful `cbase` checkpoint. The second stage requires an exact cache hit, validates the marker and heap SHA-256, then runs `CRefine` with regression dependencies disabled. Isabelle still validates and resolves the session's own parent dependencies from the pinned session database.
 3. A cache miss, missing marker, mismatched configuration or heap hash fails closed; the workflow must not silently start a full dependency rebuild and call it a resumed proof.
 
-The PR also adds a short `workflow-lint` job for `pull_request` events. It runs actionlint only; both the multi-hour proof job and the diagnostic collector are explicitly skipped on pull requests. This provides a real GitHub Actions syntax/expression check without starting proof work.
+The merged workflow has a short `workflow-lint` job on pull requests. It runs actionlint only; both the multi-hour proof job and the diagnostic collector are explicitly skipped on pull requests.
+
+### Run #27 — first staged CBaseRefine attempt
+
+[Run #27](https://github.com/alexalxandrov/HIOS/actions/runs/50808085847) started on merge commit `9aa9d1e5bc5dfd4ab0844df31dfa397ce8f0a727` at **2026-12-21 13:11:15 UTC**. The push event selected the default `cbase` stage. At the latest check (13:12 UTC), checkout and runner-capacity gate had passed; dependency installation was still running. Manifest sync, Isabelle cache restore and the `CBaseRefine` session had not yet started. No claim of proof progress or checkpoint success is made.
 
 This design does **not** resume an unfinished Isabelle theory. If `CBaseRefine` is cancelled before session completion, that attempt cannot produce the checkpoint and the same stage must be rerun.
 
