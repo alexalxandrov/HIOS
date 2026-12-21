@@ -64,117 +64,16 @@ The pinned upstream `proof/tests.xml` gives separate CPU limits: **CBaseRefine 2
 
 The merged workflow has a short `workflow-lint` job on pull requests. It runs actionlint only; both the multi-hour proof job and the diagnostic collector are explicitly skipped on pull requests.
 
-### Run #27 — first staged CBaseRefine attempt
+### Run #27 — staged CBaseRefine attempt
 
-[Run #27](https://github.com/alexalxandrov/HIOS/actions/runs/50808085847) started on merge commit `9aa9d1e5bc5dfd4ab0844df31dfa397ce8f0a727` at **2026-12-21 13:11:15 UTC**. The push event selected the default `cbase` stage. At the latest check (13:12 UTC), checkout and runner-capacity gate had passed; dependency installation was still running. Manifest sync, Isabelle cache restore and the `CBaseRefine` session had not yet started. No claim of proof progress or checkpoint success is made.
+[Run #27](https://github.com/alexalxandrov/HIOS/actions/runs/50808085847) started on merge commit `9aa9d1e5bc5dfd4ab0844df31dfa397ce8f0a727` at **2026-12-21 13:11:15 UTC**. The push event selected the default `cbase` stage.
 
-This design does **not** resume an unfinished Isabelle theory. If `CBaseRefine` is cancelled before session completion, that attempt cannot produce the checkpoint and the same stage must be rerun.
+At **14:07 UTC**, the GitHub job state reports:
+- Runner capacity gate, host dependencies, pinned Python dependencies and exact manifest sync: passed.
+- Isabelle path resolution and restore of the pinned Isabelle/HOL baseline cache: passed.
+- Exact CBaseRefine checkpoint restore/verification: skipped, as expected for the initial `cbase` run.
+- Isabelle 2025-2 initialization, C parser generation and proof-aligned X64 CSpec build/assertions: passed.
+- Pre-proof evidence artifact uploaded: `sel4-17.0.0-x64-crefine-preproof` (178,036 bytes).
+- Step **Run selected X64 proof stage with proof-aligned fastpath setting**: still reported `in_progress`.
 
-The staged workflow sets the job timeout to the GitHub-hosted maximum of **360 minutes**. That is a hard upper bound, not a guarantee: if either stage exceeds six hours, a suitably provisioned self-hosted runner will be required. The default Actions cache allowance is 10 GB per repository with seven-day unused-cache eviction; the full checkpoint size must be measured and the repository cache policy checked before relying on it. Expanded cache storage can incur charges. See [GitHub Actions job limits](https://docs.github.com/en/actions/reference/limits) and [cache usage and eviction policy](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching).
-
-The proof inputs and security assumptions remain unchanged: seL4 kernel `62e345c240a15671484530b4e6e069ce266c28d7`, l4v `12c300e75bb0ca0c82f76496fafacd7e614c0aba`, verification manifest `769124de60692b1ad9f52596a1db439f4fccd8f6`, X64, fastpath OFF, IOMMU OFF, one node, and `nehalem`. No `QUICK_AND_DIRTY`, `skip_proofs`, modified upstream proof source or weakened configuration is permitted.
-
-A completed `CBaseRefine` checkpoint is only an intermediate prerequisite; it is **not** a completed CRefine proof. Even a future CRefine pass applies only to this pinned X64 slowpath C-level refinement. It is not linked-kernel-ELF verification, fastpath proof, HIOS verification, boot-chain proof, IOMMU qualification or Target 001 hardware validation.
-
-## 2A. HIOS bootstrap prototype 0
-
-- Merged to `main` by [PR #8](https://github.com/alexalxandrov/HIOS/pull/8), squash commit `f35c954d43f505de7411df8552913f30db7ca5d3`.
-- Source: `bootstrap/CMakeLists.txt`, `bootstrap/src/main.c`.
-- Scope: runtime BootInfo pointer acquisition, basic bounds/topology checks, bounded untyped slot count and extra BootInfo mapped-capacity check, readiness marker, then yield loop.
-- No object retype, CNode mutation, capability delegation, service creation, device access, or DMA/IRQ authority.
-- Build uses seL4 tutorials manifest `c92a2da705bee6efd69e8a5a329bba44f58c312e`, tutorials repo `9fa3ebef81e84e77029373b80a32bb87f884a356`, and overrides the kernel to exact source-lock commit `62e345c240a15671484530b4e6e069ce266c28d7`.
-- Build glue is recorded in `docs/components/sel4-tutorial-build-glue.md`. `bootstrap/CMakeLists.txt` now follows the pinned upstream root-task setup pattern (`sel4_tutorials_regenerate_tutorial` and `sel4_tutorials_setup_roottask_tutorial_environment`); no tutorial application source is copied into HIOS or linked as a HIOS runtime service.
-- QEMU run [#25](https://github.com/alexalxandrov/HIOS/actions/runs/50677422023) passed the initial-task smoke test. A later [run #28](https://github.com/alexalxandrov/HIOS/actions/runs/50678294694) also passed and archived the generated profile: CMake cache and generated header both set untyped capacity to 230; Fastpath and IOMMU are OFF; max nodes is 1. The live BootInfo count is 95. Config artifact [17386887338](https://github.com/alexalxandrov/HIOS/actions/runs/50678294694/artifacts/17386887338), SHA-256 `978e967ceac0d67a332e7e924a0ad1dcfe1de02bcad6e07eb3ac8d53bcba446b`. Post-merge main QEMU [run #29](https://github.com/alexalxandrov/HIOS/actions/runs/50678974003) also passed native build, config evidence and readiness marker on merge commit `f35c954d43f505de7411df8552913f30db7ca5d3`; artifact [17387890547](https://github.com/alexalxandrov/HIOS/actions/runs/50678974003/artifacts/17387890547), SHA-256 `93956b9b137cdd269adbf7b63c48cbd634d7203d5953ba99dfc9e24033bf1011`. Post-merge host CI [run #30](https://github.com/alexalxandrov/HIOS/actions/runs/50678974004) passed all 53 tests. This validates only the initial task and bounded metadata checks, not a full bootstrap/two-service test or physical boot.
-
-## 2B. HIOS one-object retype prototype 1
-
-- Merged to `main` by [PR #9](https://github.com/alexalxandrov/HIOS/pull/9), squash commit `26e86106cd8ce29946c4ec1eb6d82fe3c71422af`.
-- Source: `bootstrap/src/main.c`; evidence/limitations: [ONE-OBJECT-RETYPE-EXPERIMENT.md](research/ONE-OBJECT-RETYPE-EXPERIMENT.md).
-- QEMU [run #40](https://github.com/alexalxandrov/HIOS/actions/runs/50680747218) passed native build, ELF checks, generated-config evidence and one successful `seL4_Untyped_Retype`. Repeat branch runs [#43](https://github.com/alexalxandrov/HIOS/actions/runs/50681276110) and [#44](https://github.com/alexalxandrov/HIOS/actions/runs/50681582429) passed too.
-- Exactly one Endpoint was created: 16 bytes (`seL4_EndpointBits=4`), source CPtr 399 / descriptor 83 / `sizeBits=11`, destination CPtr 410. Live BootInfo had 94 untyped descriptors and 65,126 empty slots in this debug build.
-- Negative cases passed: undersized Untyped (`seL4_InvalidArgument`), too-large CNode (`seL4_NotEnoughMemory`), device untyped (`seL4_InvalidArgument`) and occupied destination (`seL4_DeleteFirst`). Cap tags matched X64 values null=0, untyped=2, endpoint=4.
-- Post-merge main QEMU [run #45](https://github.com/alexalxandrov/HIOS/actions/runs/50681856107) passed on merge commit `26e86106cd8ce29946c4ec1eb6d82fe3c71422af`, including native build, ELF/config checks, all four negative paths and both readiness markers. Evidence artifact [17388477515](https://github.com/alexalxandrov/HIOS/actions/runs/50681856107/artifacts/17388477515), SHA-256 `81da3e15ef7442175d7a6759255dbaf39164ecc20c45b0b1bbe01b3b0676cdd0`.
-- The experiment does not expose `capFreeIndex`, object physical address or endpoint rights. It creates no child task/service and grants no device authority. No persistent allocator, IPC, revocation or physical boot is implemented.
-- Evidence artifact [17388177650](https://github.com/alexalxandrov/HIOS/actions/runs/50680747218/artifacts/17388177650), SHA-256 `6824439d02ee61cba94c1af8fde9880be29a693bc19f838ce51d521844323683`.
-## 2C. Child TCB and CSpace prototype 2 — nine QEMU passes
-
-- Owner approved the bounded experiment on 2026-12-20. Implementation was merged from [feature/child-cspace-one-endpoint](https://github.com/alexalxandrov/HIOS/tree/feature/child-cspace-one-endpoint) by [PR #10](https://github.com/alexalxandrov/HIOS/pull/10); squash commit `62dcf5f431c75de27c3bfcf81f4c10c134728d89`.
-- First end-to-end native build and QEMU pass: [run #50](https://github.com/alexalxandrov/HIOS/actions/runs/50683266072). Evidence artifact [17389201316](https://github.com/alexalxandrov/HIOS/actions/runs/50683266072/artifacts/17389201316), SHA-256 `ec04a4be2e9f1378952f011613a952739dc636f9f0f2fadde76b2b7aeac59cea`.
-- Live BootInfo reported 92 untyped descriptors and 65,123 empty slots. Three physically distinct RAM untypeds were used: Endpoint source slot 402 / descriptor 81 / sizeBits 11; child CNode source slot 403 / descriptor 82 / sizeBits 12; child TCB source slot 404 / descriptor 83 / sizeBits 13.
-- Created one 16-slot child CNode (radix 4, object exponent 9 / 512 bytes) in parent slot 414 and one TCB (generated exponent 11 / 2048 bytes) in parent slot 415.
-- CSpace root guard is 60 zero bits; slot 0 is null and slot 1 contains the only minted Endpoint capability. Mint used `seL4_CanWrite`; debug tags were slot0=0, slot1=4. The child sent a zero-word message; parent received label `0x48494f53`, length 0, badge 0, child result 1.
-- Negative paths passed: CNode radix zero, device untyped for CNode and TCB, wrong CSpace root, wrong VSpace root and misaligned IPC buffer. Error values matched `seL4_InvalidArgument`, `seL4_IllegalOperation` and `seL4_AlignmentError`.
-- Cleanup passed: child suspended, child Endpoint cap deleted, TCB/CNode caps deleted, both source untypeds revoked through `seL4_CNode_Revoke`; both parent destination slots became null and original parent Endpoint remained valid.
-- Hardened repeat [run #56](https://github.com/alexalxandrov/HIOS/actions/runs/50683655953) passed CNode insufficient-memory, occupied parent destination and full 16-slot inventory assertions. Evidence artifact [17389327245](https://github.com/alexalxandrov/HIOS/actions/runs/50683655953/artifacts/17389327245), SHA-256 `8b30ef53c2335b1e3d85b679ea12f1f24d95cf4f4e9122308417a91d0162c6dc`. Repeat [run #57](https://github.com/alexalxandrov/HIOS/actions/runs/50683898633) also passed the same hardened matrix. Evidence artifact [17390030247](https://github.com/alexalxandrov/HIOS/actions/runs/50683898633/artifacts/17390030247), SHA-256 `b2c372e078f26448ef9f9cb62f9f1c1961a4495bfd184534079fe0ec7ccdb9a0`. Third hardened repeat [run #58](https://github.com/alexalxandrov/HIOS/actions/runs/50684103223) also passed. Evidence artifact [17389601576](https://github.com/alexalxandrov/HIOS/actions/runs/50684103223/artifacts/17389601576), SHA-256 `6fa57ead7e316d42c2e281f3525b0b79e7a6393772b3723356891a754fab3f46`. Fourth hardened repeat [run #59](https://github.com/alexalxandrov/HIOS/actions/runs/50684325368) also passed. Evidence artifact [17389637791](https://github.com/alexalxandrov/HIOS/actions/runs/50684325368/artifacts/17389637791), SHA-256 `3b967dd03ec84ddf36b718b5c4ad3e18b535e981ed29fd580b85efbd14dfa41f`. Fifth hardened repeat [run #60](https://github.com/alexalxandrov/HIOS/actions/runs/50684508786) also passed. Evidence artifact [17389432503](https://github.com/alexalxandrov/HIOS/actions/runs/50684508786/artifacts/17389432503), SHA-256 `01689ee606da2471ec48e4b1fff8a89a5af5e057c6b41e10121db06acb294537`. Sixth hardened repeat [run #61](https://github.com/alexalxandrov/HIOS/actions/runs/50684702572) also passed. Evidence artifact [17389388900](https://github.com/alexalxandrov/HIOS/actions/runs/50684702572/artifacts/17389388900), SHA-256 `5b8cc1d8dfd0571986b61c0b45e1c305e2d1e07c1f79ee2c50558158496c4f66`. Final PR-head validation [run #63](https://github.com/alexalxandrov/HIOS/actions/runs/50685154973) passed. Evidence artifact [17389069500](https://github.com/alexalxandrov/HIOS/actions/runs/50685154973/artifacts/17389069500), SHA-256 `a50783a0c79ea6a852b0d69057b91bb682eae843c2bfa8a9ff16c53434ded6cd`. Further repeat [run #64](https://github.com/alexalxandrov/HIOS/actions/runs/50685378032) also passed on the same bootstrap source: native build, generated-config checks, Endpoint retype, child IPC, cleanup/revoke, one-capability CSpace invariant and readiness markers all succeeded. Evidence artifact [17389912269](https://github.com/alexalxandrov/HIOS/actions/runs/50685378032/artifacts/17389912269). Post-merge `main` validation [run #66](https://github.com/alexalxandrov/HIOS/actions/runs/50686654407), attempt 2, passed on merge commit `62dcf5f431c75de27c3bfcf81f4c10c134728d89`: native build, generated configuration, ELF checks, QEMU and all Prototype 2 readiness/IPC/cleanup markers succeeded. Artifact [17390671441](https://github.com/alexalxandrov/HIOS/actions/runs/50686654407/artifacts/17390671441). QEMU exited with the workflow's expected 30-second timeout code 124 after the markers were observed; the workflow verified the markers and concluded success.
-- Scope boundary: child shares initial VSpace and IPC-buffer mapping; no memory isolation, independent TLS, process model, service manager, stable IPC ABI, device capability, DMA, IOMMU, SMP, UEFI or physical boot is validated. Child entry avoids libc/TLS and uses TLS-independent zero-word IPC.
-- TCB-specific insufficient-memory rejection cannot currently be tested: smallest live RAM untyped is 11 bits, equal to the generated TCB object exponent. The CNode path exercises the insufficient-memory error class. Endpoint rights are configured with `seL4_CanWrite`, but the debug cap tag does not introspect rights bits; no separate negative receive-rights syscall test exists.
-
-## 3. seL4 17.0.0 source qualification
-
-Formal proof source lock:
-
-- seL4 kernel: `62e345c240a15671484530b4e6e069ce266c28d7`
-- matching l4v: `12c300e75bb0ca0c82f76496fafacd7e614c0aba`
-- Isabelle 2025-2: `e64f55a6b7d0e803f73f13e346e7630f3f021dc8`
-- verification manifest commit: `769124de60692b1ad9f52596a1db439f4fccd8f6`
-
-Read [SEL4-17.0.0-SOURCE-LOCK.md](research/SEL4-17.0.0-SOURCE-LOCK.md) before reproducing a proof/test workspace. Pinned IDs provide reproducibility, not independent authentication of release signatures; signature authentication against a separately trusted upstream key remains open.
-
-The exact X64 proof-scope findings and CI evidence are in [SEL4-17.0.0-X64-PROOF-MAP.md](research/SEL4-17.0.0-X64-PROOF-MAP.md).
-
-## 4. New pinned-source BootInfo audit
-
-Completed a source audit against the exact seL4 17.0.0 kernel commit. Read [SEL4-17.0.0-BOOTINFO-AUDIT.md](research/SEL4-17.0.0-BOOTINFO-AUDIT.md) before changing bootstrap or service authority code.
-
-Key findings:
-
-1. The initial task receives the root CNode as its CSpace root. The fixed initial CNode slots 0–15 include the initial TCB/CNode/VSpace, IRQControl, ASIDControl, IOPortControl, IOSpace, Domain control and BootInfo/IPC objects (some entries may be null depending on configuration).
-2. The kernel passes the BootInfo virtual pointer in the architecture's `capRegister` when entering the initial user image. The exact x86 startup shim still needs to be validated against the selected HIOS ELF entry/runtime.
-3. The `BootInfo.untyped` range contains a mixed list of untyped caps. The descriptor list provides `paddr`, `sizeBits` and `isDevice`; device and non-device untypeds occupy the same slot range.
-4. The root task must not hand its root CNode, global control caps or device untyped caps to ordinary services. Create isolated service CNodes and delegate only explicit, attenuated capabilities.
-5. Extra x86 BootInfo data is variable-length, chunked data. Parse `extraLen`, chunk header/length and extra page capacity with overflow-safe checks. Use `seL4_BootInfoFrameBits`, not a hard-coded 4 KiB assumption.
-6. The kernel's Multiboot parser and ELF structural checks are not a substitute for signed-artifact authentication by a trusted boot stage.
-
-The source audit itself was research-only and predates the root-task prototype. The host-side metadata decoder is still not integrated into the initial task and has not been tested against a captured live BootInfo frame. Prototype 0 reads BootInfo through the seL4 runtime and reports a bounded subset, but does not call the host decoder. No physical boot, EFI/TPM/firmware action or disk modification has been performed.
-
-## 5. Host-side BootInfo decoder
-
-Implemented:
-- `tools/hios_bootinfo.py` decodes the classic, non-MCS seL4 17.0.0 x86_64 base BootInfo frame, slot regions, untyped descriptors and extra-data chunk headers. It also parses the x86 MBMMAP payload's byte length and up to 50 fixed 24-byte entries, validates the 20-byte entry payload-size field and rejects 64-bit physical-range overflow.
-- The default profile uses the pinned x86_64 4 KiB page layout and the upstream `KernelMaxNumBootinfoUntypedCaps=230` default. A different kernel build must provide a separately reviewed profile.
-- `tests/test_hios_bootinfo.py` contains 53 deterministic synthetic positive/negative and property/mutation tests covering frame size, slot ranges, overlaps, untyped descriptor bounds/flags/alignment, malformed extra chunks, x86 memory-map payloads and the host-only untyped inventory model.
-- Host Python workflow [run #4](https://github.com/alexalxandrov/HIOS/actions/runs/50672120855) passed after the memory-map parser was added. Host CI [run #31](https://github.com/alexalxandrov/HIOS/actions/runs/50678650004) passed compilation and all 53 tests, including deterministic property/mutation tests and non-mutating untyped inventory policy tests (0.735 seconds). Earlier host run #1 also passed.
-
-Limitations:
-- The decoder handles metadata only. It parses the pinned x86 MBMMAP payload; other extra-chunk payloads (ACPI, framebuffer and VBE) remain raw bytes. It does not authenticate or interpret ACPI tables or framebuffer state.
-- Synthetic fixtures are not captured from a running seL4 initial task.
-- It does not authenticate the boot chain, verify actual CNode slot contents/object types/rights, or delegate capabilities.
-- It is not linked into a HIOS root task; no ABI or service authority policy was approved.
-
-The generated profile is now cross-checked in [run #28](https://github.com/alexalxandrov/HIOS/actions/runs/50678294694): `KernelMaxNumBootinfoUntypedCaps=230` and `CONFIG_MAX_NUM_BOOTINFO_UNTYPED_CAPS=230` match, while the live descriptor count is 95. The host-only inventory model in `tools/hios_untyped_inventory.py` is covered by CI [run #31](https://github.com/alexalxandrov/HIOS/actions/runs/50678650004) and post-merge main run [#30](https://github.com/alexalxandrov/HIOS/actions/runs/50678974004); it is not an allocator and never calls a seL4 capability operation. Next, review pinned untyped freeIndex/retype semantics and design a one-object experiment only after the policy is approved.
-
-## 6. Architecture and security guardrails
-
-- HIOS owns its ABI, service manager, driver model, desktop and security policy. Do not wholesale adopt Linux/BSD/NT/QNX/Redox/Genode ABI or subsystems.
-- No Docker anywhere in HIOS development or architecture.
-- QEMU is allowed only as a disposable development/test emulator, not a runtime/architectural layer.
-- Keep ordinary services free of root CNode, untyped, IRQ-control, I/O-port, IOSpace, I/O-page-table, PCI configuration, MMIO and DMA authority.
-- Do not assign DMA-capable devices to untrusted drivers. The pinned seL4 release lacks VT-d MSI/MSI-X interrupt remapping; target IOMMU/SMP paths are not qualified.
-- UEFI GOP is the initial display direction; no early i915/GPU acceleration.
-- Do not touch the owner's Kali installation, disk partitions, EFI variables, bootloader, Secure Boot keys, firmware or TPM without explicit approval and a reviewed recovery path.
-- Do not claim hardware validation without an actual, explicitly authorized target-hardware test.
-
-## 7. Next tasks for the next agent
-
-1. **Validate the diagnostic pipeline in run #24** ([Actions](https://github.com/alexalxandrov/HIOS/actions/runs/50748270157)). At 2026-12-21 07:06 UTC it had passed the capacity gate and was installing proof host dependencies. Confirm the pre-proof artifact is uploaded before CRefine starts, then confirm the independent collector uploads run metadata, check annotations and completed-job logs after the proof job ends. Do not claim the instrumentation is complete until both artifacts exist and are inspected. Historical runs #22/#23 remain unexplained.
-2. **Prepare a design-only child VSpace/ASID isolation proposal** against the exact pinned seL4 17.0.0 source. Cover x86_64 page-table object hierarchy, ASID pool/control lifecycle, mapping and rights, child code/data/stack/IPC-buffer mapping, fault endpoint, unmap/revoke order, teardown, and rollback after every partial failure. Include explicit source references and avoid assuming that CSpace separation implies memory isolation.
-3. Keep `tools/hios_untyped_inventory.py` explicitly host-only. It ranks BootInfo descriptors but cannot inspect the live Untyped free index and is not an allocator.
-4. Add a separately reviewed negative syscall test proving the child cannot receive through the `seL4_CanWrite`-only Endpoint cap; `DebugCapIdentify` reports cap type, not rights bits. TCB-specific insufficient-memory rejection remains unavailable in the current BootInfo source-size profile.
-5. Define a Prototype 3 acceptance matrix before implementation: parent/child private-page isolation, explicit shared-page allowlist, page permissions/W^X, unmapped-address fault handling, unique ASID, no residual mappings/caps after teardown, frame reuse only after unmap/revoke, and fault-injected rollback at every allocation/map step. Do not start coding until the owner approves the design.
-6. Keep ADR-0002 PROPOSED until the design and a later two-service prototype demonstrate independent address spaces, typed IPC, bounded resource usage, fault containment, restart generations and capability revocation.
-
-## 8. Workflow editing caution
-
-The proof workflow's push filter includes both the workflow file and `tools/verify-sel4-source-lock.sh`. A change to either path triggers a new 5-hour workflow run. The workflow uses `cancel-in-progress: true` within its concurrency group. Check active run groups before editing either path. Documentation-only updates do not trigger this workflow.
-
-Update this status file whenever any active run changes state, a major validation gate changes, or an agent completes a task that materially changes the handoff.
+The proof invocation is therefore active according to GitHub, but this status alone does not establish CPU/theory progress. The workflow's proof wrapper runs `./run_tests` through `tee` and emits runner telemetry (RAM, disk and top processes) every 60 seconds while the child process exists. GitHub's job-log download endpoint did not return a readable live log while the job remained active; no proof completion or checkpoint is claimed. Previous Run #24 shows that CBaseRefine can exceed five hours, so an extended proof stage is not by itself evidence of a deadlock. The run must be judged from its live telemetry/logs or its final exit status, not from the step label alone.
