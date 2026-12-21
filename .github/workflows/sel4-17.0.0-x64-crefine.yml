@@ -133,16 +133,61 @@ jobs:
           bash "$GITHUB_WORKSPACE/hios/tools/verify-sel4-source-lock.sh" proof "$PWD" | tee "$RUNNER_TEMP/proof-source-lock.txt"
           cat "$RUNNER_TEMP/proof-source-lock.txt" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Resolve pinned Isabelle user and cache directories
+        id: isabelle-paths
+        if: steps.capacity.outputs.can_run == 'true'
+        run: |
+          set -Eeuo pipefail
+          ISABELLE="$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0/l4v/isabelle/bin/isabelle"
+          HOME_USER="$("$ISABELLE" getenv -b ISABELLE_HOME_USER)"
+          HEAPS="$("$ISABELLE" getenv -b ISABELLE_HEAPS)"
+          BROWSER_INFO="$("$ISABELLE" getenv -b ISABELLE_BROWSER_INFO)"
+          COMPONENTS_BASE="$("$ISABELLE" getenv -b ISABELLE_COMPONENTS_BASE)"
+
+          for value in "$HOME_USER" "$HEAPS" "$BROWSER_INFO" "$COMPONENTS_BASE"; do
+            test -n "$value"
+          done
+          case "$HOME_USER" in
+            "$HOME"/.isabelle*) ;;
+            *) echo "FAIL: Isabelle user directory is outside HOME/.isabelle: $HOME_USER"; exit 1 ;;
+          esac
+          test "$HEAPS" = "$HOME_USER/heaps"
+          test "$BROWSER_INFO" = "$HOME_USER/browser_info"
+          case "$COMPONENTS_BASE" in
+            "$HOME"/.isabelle/contrib) ;;
+            *) echo "FAIL: unexpected Isabelle components directory: $COMPONENTS_BASE"; exit 1 ;;
+          esac
+
+          {
+            echo "home_user=$HOME_USER"
+            echo "heaps=$HEAPS"
+            echo "browser_info=$BROWSER_INFO"
+            echo "components_base=$COMPONENTS_BASE"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "ISABELLE_HOME_USER=$HOME_USER"
+            echo "ISABELLE_HEAPS=$HEAPS"
+            echo "ISABELLE_BROWSER_INFO=$BROWSER_INFO"
+            echo "ISABELLE_COMPONENTS_BASE=$COMPONENTS_BASE"
+          } >> "$GITHUB_ENV"
+          {
+            echo "## Isabelle 2025-2 storage paths"
+            printf -- "- ISABELLE_HOME_USER: %s\n" "$HOME_USER"
+            printf -- "- ISABELLE_HEAPS: %s\n" "$HEAPS"
+            printf -- "- ISABELLE_BROWSER_INFO: %s\n" "$BROWSER_INFO"
+            printf -- "- ISABELLE_COMPONENTS_BASE: %s\n" "$COMPONENTS_BASE"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Restore pinned Isabelle components and HOL heap cache
         id: isabelle-cache
         if: env.PROOF_STAGE == 'cbase'
         uses: actions/cache/restore@v4
         with:
           path: |
-            ~/.isabelle/contrib
-            ~/.isabelle/heaps
-            ~/.isabelle/browser_info
-          key: isabelle-2025-2-${{ runner.os }}-e64f55a6b7d0e803f73f13e346e7630f3f021dc8-l4v-12c300e75bb0ca0c82f76496fafacd7e614c0aba-v1
+            ${{ steps.isabelle-paths.outputs.components_base }}
+            ${{ steps.isabelle-paths.outputs.heaps }}
+            ${{ steps.isabelle-paths.outputs.browser_info }}
+          key: isabelle-2025-2-${{ runner.os }}-e64f55a6b7d0e803f73f13e346e7630f3f021dc8-l4v-12c300e75bb0ca0c82f76496fafacd7e614c0aba-paths-v2
 
       - name: Restore exact CBaseRefine checkpoint
         id: cbase-checkpoint-cache
@@ -150,10 +195,10 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: |
-            ~/.isabelle/contrib
-            ~/.isabelle/heaps
-            ~/.isabelle/browser_info
-          key: isabelle-2025-2-Linux-l4v-12c300e75bb0ca0c82f76496fafacd7e614c0aba-kernel-62e345c240a15671484530b4e6e069ce266c28d7-manifest-769124de60692b1ad9f52596a1db439f4fccd8f6-x64-kfast-off-iommu-off-nodes1-nehalem-cbase-v1
+            ${{ steps.isabelle-paths.outputs.components_base }}
+            ${{ steps.isabelle-paths.outputs.heaps }}
+            ${{ steps.isabelle-paths.outputs.browser_info }}
+          key: isabelle-2025-2-Linux-l4v-12c300e75bb0ca0c82f76496fafacd7e614c0aba-kernel-62e345c240a15671484530b4e6e069ce266c28d7-manifest-769124de60692b1ad9f52596a1db439f4fccd8f6-x64-kfast-off-iommu-off-nodes1-nehalem-cbase-paths-v2
 
       - name: Verify exact CBaseRefine checkpoint before continuing
         if: env.PROOF_STAGE == 'crefine'
@@ -166,7 +211,7 @@ jobs:
             exit 1
           fi
 
-          MARKER="$HOME/.isabelle/heaps/.hios-cbase-refine-checkpoint"
+          MARKER="$ISABELLE_HEAPS/.hios-cbase-refine-checkpoint"
           test -s "$MARKER"
           for expected in \
             "schema=1" \
@@ -194,7 +239,7 @@ jobs:
             */CBaseRefine) ;;
             *) echo "FAIL: checkpoint marker does not identify the CBaseRefine heap"; exit 1 ;;
           esac
-          HEAP="$HOME/.isabelle/heaps/$HEAP_REL"
+          HEAP="$ISABELLE_HEAPS/$HEAP_REL"
           test -s "$HEAP"
           ACTUAL_SHA="$(sha256sum "$HEAP" | awk '{print $1}')"
           if [[ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]]; then
@@ -206,7 +251,7 @@ jobs:
             echo "- Cache key: exact source/config checkpoint"
             echo "- Heap: $HEAP_REL"
             echo "- SHA-256: $ACTUAL_SHA"
-            du -sh "$HOME/.isabelle/contrib" "$HOME/.isabelle/heaps" "$HOME/.isabelle/browser_info" 2>/dev/null || true
+            du -sh "$ISABELLE_COMPONENTS_BASE" "$ISABELLE_HEAPS" "$ISABELLE_BROWSER_INFO" 2>/dev/null || true
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Initialize Isabelle 2025-2 components
@@ -219,8 +264,8 @@ jobs:
           command -v lualatex
           test -s "$(kpsewhich ulem.sty)"
           cd "$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0/l4v"
-          mkdir -p "$HOME/.isabelle/etc"
-          cp misc/etc/settings "$HOME/.isabelle/etc/settings"
+          mkdir -p "$ISABELLE_HOME_USER/etc"
+          cp misc/etc/settings "$ISABELLE_HOME_USER/etc/settings"
           ./isabelle/bin/isabelle version
           ./isabelle/bin/isabelle components -a
           ./isabelle/bin/isabelle build -bv HOL 2>&1 | tee "$RUNNER_TEMP/isabelle-hol.log"
@@ -230,10 +275,10 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: |
-            ~/.isabelle/contrib
-            ~/.isabelle/heaps
-            ~/.isabelle/browser_info
-          key: isabelle-2025-2-${{ runner.os }}-e64f55a6b7d0e803f73f13e346e7630f3f021dc8-l4v-12c300e75bb0ca0c82f76496fafacd7e614c0aba-v1
+            ${{ steps.isabelle-paths.outputs.components_base }}
+            ${{ steps.isabelle-paths.outputs.heaps }}
+            ${{ steps.isabelle-paths.outputs.browser_info }}
+          key: isabelle-2025-2-${{ runner.os }}-e64f55a6b7d0e803f73f13e346e7630f3f021dc8-l4v-12c300e75bb0ca0c82f76496fafacd7e614c0aba-paths-v2
 
       - name: Generate pinned C parser lexer and grammar sources
         if: steps.capacity.outputs.can_run == 'true'
@@ -422,7 +467,7 @@ jobs:
         if: success() && env.PROOF_STAGE == 'cbase' && steps.capacity.outputs.can_run == 'true'
         run: |
           set -Eeuo pipefail
-          HEAPS="$HOME/.isabelle/heaps"
+          HEAPS="$ISABELLE_HEAPS"
           mapfile -t CBASE_HEAPS < <(find "$HEAPS" -type f -name 'CBaseRefine' -size +0c -print)
           if [[ "${#CBASE_HEAPS[@]}" -ne 1 ]]; then
             printf 'FAIL: expected exactly one completed CBaseRefine heap, found %s\n' "${#CBASE_HEAPS[@]}"
@@ -459,7 +504,7 @@ jobs:
             echo "- Heap: $HEAP_REL"
             echo "- SHA-256: $HEAP_SHA"
             echo "- Checkpoint directory sizes:"
-            du -sh "$HOME/.isabelle/contrib" "$HOME/.isabelle/heaps" "$HOME/.isabelle/browser_info" 2>/dev/null || true
+            du -sh "$ISABELLE_COMPONENTS_BASE" "$ISABELLE_HEAPS" "$ISABELLE_BROWSER_INFO" 2>/dev/null || true
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Save completed CBaseRefine session checkpoint
@@ -468,10 +513,10 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: |
-            ~/.isabelle/contrib
-            ~/.isabelle/heaps
-            ~/.isabelle/browser_info
-          key: isabelle-2025-2-Linux-l4v-12c300e75bb0ca0c82f76496fafacd7e614c0aba-kernel-62e345c240a15671484530b4e6e069ce266c28d7-manifest-769124de60692b1ad9f52596a1db439f4fccd8f6-x64-kfast-off-iommu-off-nodes1-nehalem-cbase-v1
+            ${{ steps.isabelle-paths.outputs.components_base }}
+            ${{ steps.isabelle-paths.outputs.heaps }}
+            ${{ steps.isabelle-paths.outputs.browser_info }}
+          key: isabelle-2025-2-Linux-l4v-12c300e75bb0ca0c82f76496fafacd7e614c0aba-kernel-62e345c240a15671484530b4e6e069ce266c28d7-manifest-769124de60692b1ad9f52596a1db439f4fccd8f6-x64-kfast-off-iommu-off-nodes1-nehalem-cbase-paths-v2
 
       - name: Capture generated proof configuration
         if: always()
@@ -490,7 +535,7 @@ jobs:
           cp -a "$RUNNER_TEMP/x64-crefine-plan.log" "$OUT/" 2>/dev/null || true
           cp -a "$RUNNER_TEMP/x64-crefine-junit.xml" "$OUT/" 2>/dev/null || true
           cp -a "$RUNNER_TEMP/x64-crefine.exit-code" "$OUT/" 2>/dev/null || true
-          cp -a "$HOME/.isabelle/heaps/.hios-cbase-refine-checkpoint" "$OUT/" 2>/dev/null || true
+          cp -a "$ISABELLE_HEAPS/.hios-cbase-refine-checkpoint" "$OUT/" 2>/dev/null || true
           ROOT="$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0"
           if [[ -d "$ROOT/l4v/spec/cspec/c/build/X64" ]]; then
             mkdir -p "$OUT/l4v-cspec-build"
@@ -525,7 +570,7 @@ jobs:
           fi
           if [[ -f "$RUNNER_TEMP/x64-crefine.exit-code" ]] && [[ "$(cat "$RUNNER_TEMP/x64-crefine.exit-code")" == "0" ]]; then
             if [[ "$PROOF_STAGE" == "cbase" ]]; then
-              if [[ -s "$HOME/.isabelle/heaps/.hios-cbase-refine-checkpoint" ]] && [[ "${{ steps.cbase-checkpoint-save.outcome }}" == "success" ]]; then
+              if [[ -s "$ISABELLE_HEAPS/.hios-cbase-refine-checkpoint" ]] && [[ "${{ steps.cbase-checkpoint-save.outcome }}" == "success" ]]; then
                 echo "## RESULT: CBaseRefine completed; exact pinned session heap and metadata checkpoint saved. CRefine has NOT yet run." >> "$GITHUB_STEP_SUMMARY"
               else
                 echo "## RESULT: CBaseRefine ran, but its resumable checkpoint was not saved. Do not start CRefine." >> "$GITHUB_STEP_SUMMARY"
