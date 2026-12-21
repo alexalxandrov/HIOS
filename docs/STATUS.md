@@ -1,8 +1,8 @@
 # HIOS engineering status and agent handoff
 
-Last checked: **2026-12-21 14:50 UTC**  
+Last checked: **2026-12-21 14:52 UTC**  
 Repository: [alexalxandrov/HIOS](https://github.com/alexalxandrov/HIOS)  
-Current `main` HEAD: `aa584b78030803b21c625780f11e216275e762ee`.  
+Current `main` HEAD: `052b8c6f58ec221f175e684e07de8c3a344158c4`.  
 Staged X64 CRefine checkpoint workflow merged by [PR #13](https://github.com/alexalxandrov/HIOS/pull/13).  
 Prototype 2 merge commit from PR #10: `62dcf5f431c75de27c3bfcf81f4c10c134728d89`  
 Prototype 1 merged by [PR #9](https://github.com/alexalxandrov/HIOS/pull/9), squash commit `26e86106cd8ce29946c4ec1eb6d82fe3c71422af`  
@@ -89,16 +89,23 @@ No successful `CBaseRefine` session completion, no `.hios-cbase-refine-checkpoin
 
 ### Next attempt — dedicated 64-GiB-class self-hosted runner
 
-Implementation branch: [`ci/self-hosted-64gb-long-proof`](https://github.com/alexalxandrov/HIOS/tree/ci/self-hosted-64gb-long-proof).
+The self-hosted proof-runner change was merged by [PR #14](https://github.com/alexalxandrov/HIOS/pull/14) at commit `052b8c6f58ec221f175e684e07de8c3a344158c4`.
 
-The next proof attempt is prepared but **not dispatched**:
-- Proof execution is now manual-only and restricted to `workflow_dispatch` on `refs/heads/main`; merging or pushing workflow edits will not automatically queue a proof job.
+Validation:
+- [PR lint run #50826565774](https://github.com/alexalxandrov/HIOS/actions/runs/50826565774): actionlint passed. The proof runner and diagnostic collector were skipped on the PR as intended.
+- [PR host-side Python tests #50826566221](https://github.com/alexalxandrov/HIOS/actions/runs/50826566221): passed.
+- `bash -n tools/provision-sel4-proof-host.sh`: passed locally.
+- Post-merge host-side Python tests [run #50826742277](https://github.com/alexalxandrov/HIOS/actions/runs/50826742277) were still in progress at the latest check; no result is claimed.
+
+Merged workflow contract:
+- Proof execution is manual-only and restricted to `workflow_dispatch` on `refs/heads/main`; workflow edits and pushes do not automatically queue a proof job.
 - The proof job targets `[self-hosted, linux, x64, hios-proof-64gb]`.
-- Job timeout is **1080 minutes (18 hours)**. Self-hosted job execution is limited by GitHub to five days; the selected timeout stays below the 24-hour `GITHUB_TOKEN` lifetime caveat.
+- Job timeout is **1080 minutes (18 hours)**. GitHub's documented self-hosted job execution ceiling is five days; the selected timeout stays below the 24-hour `GITHUB_TOKEN` lifetime caveat.
 - Capacity gate requires at least 58 GiB total RAM, 54 GiB initially available, 16 logical CPU threads and 80 GiB free workspace disk.
 - Host dependencies are provisioned once via `tools/provision-sel4-proof-host.sh`; the workflow verifies them rather than running privileged package installation during proof execution.
-- Per-minute telemetry now records memory/cpu/io PSI, cgroup memory and CPU counters, RAM, disk, uptime and top processes.
+- Per-minute telemetry records memory/CPU/I/O PSI, cgroup memory and CPU counters, RAM, disk, uptime and top processes.
+- `.github/actionlint.yaml` declares the custom `hios-proof-64gb` runner label for workflow linting.
 
-Security constraint: HIOS is a public repository. The proof job never runs for pull requests; PRs use only the standard hosted lint job. The runner is documented as an ephemeral, disposable VM dedicated to HIOS, without personal credentials or private-network access. Do not use a persistent personal workstation as a public-repository runner.
+Security constraint: HIOS is a public repository. The proof job never runs for pull requests; PRs use only the standard hosted lint job. The runbook requires an ephemeral, disposable VM dedicated to HIOS, without personal credentials or private-network access. Do not use a persistent personal workstation as a public-repository runner.
 
-Runbook: [`docs/SEL4-PROOF-RUNNER.md`](SEL4-PROOF-RUNNER.md). The workflow has no eligible runner until the owner registers an online runner with the exact custom label. The current PR's actionlint check must pass before merge; no new proof run should be attempted on the old 16-GiB hosted runner.
+Runbook: [`docs/SEL4-PROOF-RUNNER.md`](SEL4-PROOF-RUNNER.md). **The next proof has not been launched:** GitHub needs an online self-hosted runner registered with the exact custom label. Once registered, manually dispatch `cbase` on `main`; after a successful checkpoint, register another ephemeral runner and dispatch `crefine`.
