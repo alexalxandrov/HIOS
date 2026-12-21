@@ -33,7 +33,7 @@ jobs:
       KERNEL_CMAKE_EXTRA_OPTIONS: -DKernelFastpath=OFF
       # Restrict Isabelle's ML thread farm to reduce peak memory use.
       ISABELLE_BUILD_OPTS: "-j1 -o threads=2"
-      PROOF_STAGE: \${{ github.event.inputs.stage || 'ckernel' }}
+      PROOF_STAGE: ${{ github.event.inputs.stage || 'ckernel' }}
     defaults:
       run:
         shell: bash
@@ -42,8 +42,8 @@ jobs:
       - name: Checkout HIOS source-lock tooling
         run: |
           set -Eeuo pipefail
-          git clone --filter=blob:none "https://github.com/\${GITHUB_REPOSITORY}.git" hios
-          git -C hios checkout --detach "\${GITHUB_SHA}"
+          git clone --filter=blob:none "https://github.com/${GITHUB_REPOSITORY}.git" hios
+          git -C hios checkout --detach "${GITHUB_SHA}"
           echo "HIOS commit: $(git -C hios rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Measure hosted-runner capacity
@@ -129,9 +129,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: |
-            \${{ steps.isabelle-paths.outputs.components_base }}
-            \${{ steps.isabelle-paths.outputs.heaps }}
-            \${{ steps.isabelle-paths.outputs.browser_info }}
+            ${{ steps.isabelle-paths.outputs.components_base }}
+            ${{ steps.isabelle-paths.outputs.heaps }}
+            ${{ steps.isabelle-paths.outputs.browser_info }}
           key: isabelle-2025-2-Linux-e64f55a6b7d0e803f73f13e346e7630f3f021dc8-l4v-12c300e75bb0ca0c82f76496fafacd7e614c0aba-v1
 
       - name: Restore completed CKernel heap for CSpec
@@ -140,15 +140,15 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: |
-            \${{ steps.isabelle-paths.outputs.components_base }}
-            \${{ steps.isabelle-paths.outputs.heaps }}
-            \${{ steps.isabelle-paths.outputs.browser_info }}
+            ${{ steps.isabelle-paths.outputs.components_base }}
+            ${{ steps.isabelle-paths.outputs.heaps }}
+            ${{ steps.isabelle-paths.outputs.browser_info }}
           key: isabelle-2025-2-Linux-l4v-12c300e75bb0ca0c82f76496fafacd7e614c0aba-kernel-62e345c240a15671484530b4e6e069ce266c28d7-manifest-769124de60692b1ad9f52596a1db439f4fccd8f6-x64-kfast-off-iommu-off-nodes1-nehalem-threads2-hosted-ckernel-v1
 
       - name: Verify CKernel checkpoint before CSpec
         if: env.PROOF_STAGE == 'cspec' && steps.capacity.outputs.can_run == 'true'
         env:
-          CKERNEL_CACHE_HIT: \${{ steps.ckernel-cache.outputs.cache-hit }}
+          CKERNEL_CACHE_HIT: ${{ steps.ckernel-cache.outputs.cache-hit }}
         run: |
           set -Eeuo pipefail
           test "$CKERNEL_CACHE_HIT" = "true"
@@ -232,7 +232,7 @@ jobs:
           set +e
           run_proof() {
             ./run_tests --verbose --junit-report "$RUNNER_TEMP/hosted-calibration-junit.xml" "$target" 2>&1 | tee "$RUNNER_TEMP/hosted-calibration.log"
-            proof_rc=\${PIPESTATUS[0]}
+            proof_rc=${PIPESTATUS[0]}
             echo "$proof_rc" > "$RUNNER_TEMP/hosted-calibration.exit-code"
             return "$proof_rc"
           }
@@ -248,7 +248,7 @@ jobs:
                 if [[ -r "$pressure" ]]; then echo "--- $pressure"; cat "$pressure"; fi
               done
               cgroup_rel="$(awk -F: '$1 == "0" {print $3}' /proc/self/cgroup)"
-              cgroup_dir="/sys/fs/cgroup\${cgroup_rel}"
+              cgroup_dir="/sys/fs/cgroup${cgroup_rel}"
               for metric in memory.current memory.peak memory.max memory.events cpu.stat; do
                 if [[ -r "$cgroup_dir/$metric" ]]; then echo "--- $cgroup_dir/$metric"; cat "$cgroup_dir/$metric"; fi
               done
@@ -271,12 +271,12 @@ jobs:
           set -Eeuo pipefail
           if [[ "$PROOF_STAGE" == "ckernel" ]]; then SESSION="CKernel"; else SESSION="CSpec"; fi
           mapfile -t HEAP_FILES < <(find "$ISABELLE_HEAPS" -type f -name "$SESSION" -size +0c -print)
-          if [[ "\${#HEAP_FILES[@]}" -ne 1 ]]; then
-            echo "FAIL: expected exactly one completed $SESSION heap, found \${#HEAP_FILES[@]}"
+          if [[ "${#HEAP_FILES[@]}" -ne 1 ]]; then
+            echo "FAIL: expected exactly one completed $SESSION heap, found ${#HEAP_FILES[@]}"
             exit 1
           fi
-          HEAP="\${HEAP_FILES[0]}"
-          HEAP_REL="\${HEAP#"$ISABELLE_HEAPS"/}"
+          HEAP="${HEAP_FILES[0]}"
+          HEAP_REL="${HEAP#"$ISABELLE_HEAPS"/}"
           case "$HEAP_REL" in */"$SESSION") ;; *) exit 1 ;; esac
           HEAP_SHA="$(sha256sum "$HEAP" | awk '{print $1}')"
           {
@@ -310,9 +310,9 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: |
-            \${{ steps.isabelle-paths.outputs.components_base }}
-            \${{ steps.isabelle-paths.outputs.heaps }}
-            \${{ steps.isabelle-paths.outputs.browser_info }}
+            ${{ steps.isabelle-paths.outputs.components_base }}
+            ${{ steps.isabelle-paths.outputs.heaps }}
+            ${{ steps.isabelle-paths.outputs.browser_info }}
           key: isabelle-2025-2-Linux-l4v-12c300e75bb0ca0c82f76496fafacd7e614c0aba-kernel-62e345c240a15671484530b4e6e069ce266c28d7-manifest-769124de60692b1ad9f52596a1db439f4fccd8f6-x64-kfast-off-iommu-off-nodes1-nehalem-threads2-hosted-ckernel-v1
 
       - name: Save completed CSpec cache
@@ -320,9 +320,9 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: |
-            \${{ steps.isabelle-paths.outputs.components_base }}
-            \${{ steps.isabelle-paths.outputs.heaps }}
-            \${{ steps.isabelle-paths.outputs.browser_info }}
+            ${{ steps.isabelle-paths.outputs.components_base }}
+            ${{ steps.isabelle-paths.outputs.heaps }}
+            ${{ steps.isabelle-paths.outputs.browser_info }}
           key: isabelle-2025-2-Linux-l4v-12c300e75bb0ca0c82f76496fafacd7e614c0aba-kernel-62e345c240a15671484530b4e6e069ce266c28d7-manifest-769124de60692b1ad9f52596a1db439f4fccd8f6-x64-kfast-off-iommu-off-nodes1-nehalem-threads2-hosted-cspec-v1
 
       - name: Capture hosted calibration evidence
@@ -336,10 +336,10 @@ jobs:
             hosted-calibration.log hosted-calibration.exit-code hosted-calibration-junit.xml; do
             if [[ -f "$RUNNER_TEMP/$file" ]]; then cp -a "$RUNNER_TEMP/$file" "$OUT/"; fi
           done
-          if [[ -n "\${ISABELLE_HEAPS:-}" && -s "$ISABELLE_HEAPS/.hios-hosted-proof-checkpoint" ]]; then
+          if [[ -n "${ISABELLE_HEAPS:-}" && -s "$ISABELLE_HEAPS/.hios-hosted-proof-checkpoint" ]]; then
             cp "$ISABELLE_HEAPS/.hios-hosted-proof-checkpoint" "$OUT/"
           fi
-          if [[ -n "\${ISABELLE_HEAPS:-}" ]]; then
+          if [[ -n "${ISABELLE_HEAPS:-}" ]]; then
             du -sh "$ISABELLE_COMPONENTS_BASE" "$ISABELLE_HEAPS" "$ISABELLE_BROWSER_INFO" > "$OUT/isabelle-cache-sizes.txt" 2>&1 || true
           fi
           find "$OUT" -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 -r sha256sum > "$OUT/SHA256SUMS.txt"
@@ -349,14 +349,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: sel4-x64-hosted-calibration-evidence
-          path: \${{ runner.temp }}/hosted-calibration-evidence
+          path: ${{ runner.temp }}/hosted-calibration-evidence
           if-no-files-found: warn
           retention-days: 7
 
       - name: Report calibration outcome
         if: always()
         run: |
-          if [[ "\${{ steps.capacity.outputs.can_run }}" != "true" ]]; then
+          if [[ "${{ steps.capacity.outputs.can_run }}" != "true" ]]; then
             echo "## RESULT: NOT RUN — hosted runner below resource floor" >> "$GITHUB_STEP_SUMMARY"
           elif [[ -s "$RUNNER_TEMP/hosted-calibration.exit-code" ]] && [[ "$(cat "$RUNNER_TEMP/hosted-calibration.exit-code")" == "0" ]]; then
             echo "## RESULT: prerequisite session completed and checkpoint saved" >> "$GITHUB_STEP_SUMMARY"
