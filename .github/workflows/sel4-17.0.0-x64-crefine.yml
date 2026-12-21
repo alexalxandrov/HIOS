@@ -276,7 +276,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: sel4-17.0.0-x64-crefine-preproof
-          path: \${{ runner.temp }}/x64-crefine-preproof-evidence
+          path: ${{ runner.temp }}/x64-crefine-preproof-evidence
           if-no-files-found: warn
           retention-days: 30
 
@@ -400,7 +400,7 @@ jobs:
     steps:
       - name: Collect run metadata, job annotations and workflow log archive
         env:
-          GH_TOKEN: \${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -Eeuo pipefail
           OUT="$RUNNER_TEMP/x64-crefine-independent-diagnostics"
@@ -411,7 +411,7 @@ jobs:
             echo "run_id=$GITHUB_RUN_ID"
             echo "run_attempt=$GITHUB_RUN_ATTEMPT"
             echo "commit=$GITHUB_SHA"
-            echo "proof_job_result=\${{ needs.x64-crefine.result }}"
+            echo "proof_job_result=${{ needs.x64-crefine.result }}"
             echo "collector_runner=$(uname -a)"
             echo "captured_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           } > "$OUT/collector-metadata.txt"
@@ -474,7 +474,7 @@ jobs:
         continue-on-error: true
         with:
           name: sel4-17.0.0-x64-crefine-preproof
-          path: \${{ runner.temp }}/x64-crefine-independent-diagnostics/preproof
+          path: ${{ runner.temp }}/x64-crefine-independent-diagnostics/preproof
 
       - name: Hash independent diagnostics
         if: always()
@@ -488,6 +488,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: sel4-17.0.0-x64-crefine-independent-diagnostics
-          path: \${{ runner.temp }}/x64-crefine-independent-diagnostics
+          path: ${{ runner.temp }}/x64-crefine-independent-diagnostics
           if-no-files-found: warn
           retention-days: 30
