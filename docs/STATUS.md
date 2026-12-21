@@ -68,12 +68,17 @@ The merged workflow has a short `workflow-lint` job on pull requests. It runs ac
 
 [Run #27](https://github.com/alexalxandrov/HIOS/actions/runs/50808085847) started on merge commit `9aa9d1e5bc5dfd4ab0844df31dfa397ce8f0a727` at **2026-12-21 13:11:15 UTC**. The push event selected the default `cbase` stage.
 
-At **14:07 UTC**, the GitHub job state reports:
-- Runner capacity gate, host dependencies, pinned Python dependencies and exact manifest sync: passed.
-- Isabelle path resolution and restore of the pinned Isabelle/HOL baseline cache: passed.
-- Exact CBaseRefine checkpoint restore/verification: skipped, as expected for the initial `cbase` run.
-- Isabelle 2025-2 initialization, C parser generation and proof-aligned X64 CSpec build/assertions: passed.
+Infrastructure and pre-proof stages passed:
+- Runner capacity gate, host dependencies, pinned Python dependencies and exact manifest sync.
+- Isabelle path resolution and restore of pinned Isabelle/HOL baseline cache.
+- Isabelle 2025-2 initialization, C parser generation and proof-aligned X64 CSpec build/assertions.
 - Pre-proof evidence artifact uploaded: `sel4-17.0.0-x64-crefine-preproof` (178,036 bytes).
-- Step **Run selected X64 proof stage with proof-aligned fastpath setting**: still reported `in_progress`.
+- Exact CBaseRefine checkpoint restore/verification was skipped, as expected for the initial `cbase` run.
 
-The proof invocation is therefore active according to GitHub, but this status alone does not establish CPU/theory progress. The workflow's proof wrapper runs `./run_tests` through `tee` and emits runner telemetry (RAM, disk and top processes) every 60 seconds while the child process exists. GitHub's job-log download endpoint did not return a readable live log while the job remained active; no proof completion or checkpoint is claimed. Previous Run #24 shows that CBaseRefine can exceed five hours, so an extended proof stage is not by itself evidence of a deadlock. The run must be judged from its live telemetry/logs or its final exit status, not from the step label alone.
+**Progress evidence supplied from live runner telemetry at 2026-12-21 13:52:53 UTC:**
+- Runner reported `23:40 elapsed time, 0:39:02 cpu time, factor 1.65`.
+- `CKernel` completed successfully: 23:43 real, 40:13 CPU, 14.64 GB.
+- `CSpec` was actively executing. At the time of the snapshot, `CSpec.Substitute` reached 100% (36.797s cumulated time), and the following theories `shared_types_defs`, `structures_defs`, and `shared_types_proofs` had begun.
+- Repeated `local_setup` command durations around 28–32 seconds were followed by theory progress; this is evidence of ongoing work, not a confirmed deadlock.
+
+This corrects the earlier assessment that the run might be hung: the supplied telemetry establishes real Isabelle progress at that timestamp. The GitHub Actions API at 2026-12-21 14:07 UTC still reports the overall proof step as `in_progress`, but its `updated_at` field remains stale at 13:11:18 UTC; it does not expose the current theory line or live CPU data. No CBaseRefine completion, heap checkpoint or CRefine result is claimed yet.
