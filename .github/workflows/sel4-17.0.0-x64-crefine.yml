@@ -419,7 +419,7 @@ jobs:
           } > "$OUT/collector-metadata.txt"
 
           run_rc=0
-          run_http="$(curl --silent --show-error --location \
+          run_http="$(curl --silent --show-error --location --max-time 120 \
             --output "$OUT/workflow-run.json" --write-out '%{http_code}' \
             -H "Accept: application/vnd.github+json" \
             -H "Authorization: Bearer $GH_TOKEN" \
@@ -428,7 +428,7 @@ jobs:
           printf 'run_metadata_http=%s curl_rc=%s\n' "$run_http" "$run_rc" >> "$OUT/collector-metadata.txt"
 
           jobs_rc=0
-          jobs_http="$(curl --silent --show-error --location \
+          jobs_http="$(curl --silent --show-error --location --max-time 120 \
             --output "$OUT/workflow-jobs.json" --write-out '%{http_code}' \
             -H "Accept: application/vnd.github+json" \
             -H "Authorization: Bearer $GH_TOKEN" \
@@ -468,7 +468,7 @@ jobs:
           fi
 
           log_rc=0
-          log_http="$(curl --silent --show-error --location \
+          log_http="$(curl --silent --show-error --location --max-time 600 \
             --output "$OUT/workflow-run-logs.zip" --write-out '%{http_code}' \
             -H "Accept: application/vnd.github+json" \
             -H "Authorization: Bearer $GH_TOKEN" \
