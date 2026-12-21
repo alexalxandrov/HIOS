@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
-      PROOF_STAGE: ${{ github.event_name == 'workflow_dispatch' && inputs.stage == 'crefine' && 'crefine' || 'cbase' }}
+      PROOF_STAGE: ${{ inputs.stage || 'cbase' }}
     defaults:
       run:
         shell: bash
@@ -301,7 +301,7 @@ jobs:
             sha256sum "$CACHE" "$HEADER" "$PREPROCESSED"
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: Record exact CRefine regression plan
+      - name: Record stage-specific regression plan
         if: steps.capacity.outputs.can_run == 'true'
         env:
           L4V_ARCH: X64
@@ -363,7 +363,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
-      - name: Run exact X64 CRefine session with proof-aligned fastpath setting
+      - name: Run selected X64 proof stage with proof-aligned fastpath setting
         if: steps.capacity.outputs.can_run == 'true'
         env:
           L4V_ARCH: X64
