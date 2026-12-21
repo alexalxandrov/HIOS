@@ -1,8 +1,9 @@
 # HIOS engineering status and agent handoff
 
-Last checked: **2026-12-21 07:07 UTC**  
+Last checked: **2026-12-21 12:52 UTC**  
 Repository: [alexalxandrov/HIOS](https://github.com/alexalxandrov/HIOS)  
-Current `main` HEAD after PR #11 diagnostics merge and this status refresh: `dd98e8c103cb9443d8af44c767f1facab0cdf79a`  
+Current `main` HEAD at the latest live check: `895c0d7bb70ef4f6515a62cdfd8ec437a7b10a30`  
+Unmerged staged CRefine checkpoint workflow proposal: [draft PR #13](https://github.com/alexalxandrov/HIOS/pull/13) (`ci/c-refine-session-checkpoint`).  
 Prototype 2 merge commit from PR #10: `62dcf5f431c75de27c3bfcf81f4c10c134728d89`  
 Prototype 1 merged by [PR #9](https://github.com/alexalxandrov/HIOS/pull/9), squash commit `26e86106cd8ce29946c4ec1eb6d82fe3c71422af`  
 Prototype 2 merged by [PR #10](https://github.com/alexalxandrov/HIOS/pull/10) at **2026-12-20 22:09:49 UTC** (squash commit above).
@@ -30,36 +31,46 @@ This file is the short operational handoff for every new contributor or AI agent
 
 ## 2. X64 CRefine workflow results
 
-Two long-running X64 CRefine attempts have now completed with workflow conclusion `failure`. The exact CRefine step failed in both; no theorem success is recorded. The workflow job-log endpoints return `BlobNotFound`, and neither run has an uploaded evidence artifact. Therefore the current evidence does **not** distinguish a theorem/test failure from a runner, resource, or orchestration failure.
+**No X64 CRefine proof has passed.** The latest diagnostic attempt, run #24, was cancelled by the GitHub-hosted job wall-time limit while the upstream `CBaseRefine` Isabelle session was still running. This is an orchestration timeout, not evidence of a failed seL4 theorem.
 
-### Diagnostic workflow fix merged; run #24 in progress
+### Run #24 — timeout at the five-hour job limit
 
-PR [#11](https://github.com/alexalxandrov/HIOS/pull/11) was merged on 2026-12-21 07:05:35 UTC as commit [`0aa18dc`](https://github.com/alexalxandrov/HIOS/commit/0aa18dc8c93972b52af3285d0c18bbc4b80808e6).
+[Run #24](https://github.com/alexalxandrov/HIOS/actions/runs/50748270157) ran on commit `0aa18dc8c93972b52af3285d0c18bbc4b80808e6`, started at **2026-12-21 07:05:37 UTC**, and reached the five-hour GitHub Actions job limit at approximately **12:05:47 UTC**. The check annotation explicitly says: `The job has exceeded the maximum execution time of 5h0m0s`. The workflow had `timeout-minutes: 300`.
 
-The workflow now uploads a pre-proof evidence checkpoint before the long CRefine session, uses a separate `collect-run-diagnostics` job to retrieve completed-job logs and check annotations even if the proof job fails, and attempts to retain the full workflow log archive. `cancel-in-progress` is disabled for this multi-hour workflow so later pushes do not cancel an active proof. The evidence matcher now uses the generated `kernel_all_pp.c` path.
+The diagnostic evidence establishes:
 
-The merge triggered [run #24](https://github.com/alexalxandrov/HIOS/actions/runs/50748270157) on `main` commit `0aa18dc8c93972b52af3285d0c18bbc4b80808e6`. At 2026-12-21 07:06 UTC it had passed the capacity gate, checkout and job setup, and was installing X64 proof host dependencies. The pre-proof checkpoint, CRefine and independent collector had not yet run; no artifacts were present at that time.
+- The setup, source-lock validation, Isabelle 2025-2 initialization, parser generation and proof-aligned X64 CSpec input build completed.
+- The regression chain reached the Isabelle session `CBaseRefine`, displayed in logs as `Proofs/CBaseRefine` because `Proofs` is the chapter label. The verbose output contains **323 completed theory progress markers**; at cancellation, Isabelle was still executing proof commands in `Refine.Ipc_R` and `Refine.ArchArch_R`.
+- `CBaseRefine` did **not** finish. No complete CBaseRefine session heap/checkpoint exists from this run. `CRefine` was not reached.
+- Runner capacity at start was 16,367,500 KiB total RAM, 15,448,120 KiB available RAM and 88,943,060 KiB free disk (about 84.8 GiB). These initial figures do not prove that resource use remained healthy throughout, but the captured failure is the explicit five-hour wall-time cap, not an OOM report.
+- The independent diagnostic collector completed successfully and preserved job annotations, job metadata and a 392,506-byte diagnostic artifact. The proof evidence artifact is 217,820 bytes.
 
-Static pre-merge validation: the new YAML fragments parsed with PyYAML and the added Bash snippets passed `bash -n`. This is not yet an end-to-end validation of the full workflow or collector. Run #24 must reach pre-proof upload and the downstream collector before this change is considered fully validated.
+Artifacts:
+- [CRefine evidence — artifact 17435509652](https://github.com/alexalxandrov/HIOS/actions/runs/50748270157/artifacts/17435509652), SHA-256 `abec9d6c81705836f92a794587feea152eb03f089f082e04202d70576e295249`.
+- [Independent diagnostics — artifact 17434719243](https://github.com/alexalxandrov/HIOS/actions/runs/50748270157/artifacts/17434719243), SHA-256 `f9bcece763985b499963d6d7fc34e9ac88c23315299e16b5a2a437224fc0d218`.
+- [Pre-proof checkpoint — artifact 17415088615](https://github.com/alexalxandrov/HIOS/actions/runs/50748270157/artifacts/17415088615), SHA-256 `5d99e567940e80dc8ebb0a2685b3025c50550879d313c7bac44e3cac5b2d4346`.
 
-| Run | Final status | Duration window | Evidence |
-|---|---|---|---|
-| [#22 — 50661948723](https://github.com/alexalxandrov/HIOS/actions/runs/50661948723) | `completed / failure` | 2026-12-20 18:16:19–22:20:29 UTC | CRefine step failed; legacy non-verbose workflow; job logs unavailable; no artifact. |
-| [#23 — 50670329015](https://github.com/alexalxandrov/HIOS/actions/runs/50670329015) | `completed / failure` | 2026-12-20 19:34:24–23:25:44 UTC | Diagnostic workflow passed preflight and reached the exact CRefine step, which failed; completed job logs unavailable; no artifact. |
+The earlier [run #22](https://github.com/alexalxandrov/HIOS/actions/runs/50661948723) and [run #23](https://github.com/alexalxandrov/HIOS/actions/runs/50670329015) remain historical failures with unavailable logs; their underlying cause must not be inferred retrospectively.
 
-### Interpretation and next diagnostic action
+### Staged session-boundary checkpoint proposal
 
-- Do not describe either run as a CRefine theorem failure until the actual test output is recovered. The GitHub Actions check conclusion is failure, but the underlying cause is unknown.
-- Do not claim the X64 CRefine session passed. No successful theorem result exists.
-- Before another multi-hour run, recover the failure detail from the GitHub Actions UI/check annotation or revise the diagnostic capture so the exact `run_tests` exit status, JUnit, Isabelle/Poly-ML output, resource telemetry and final log bundle are retained even when the proof step fails.
-- Compare the terminal point of #22 and #23. #23 includes the verbose wrapper and is the better starting point for diagnosing whether the failure was inside the test chain or due to the runner.
-- Keep the proof scope narrow: even a future pass applies only to the exact pinned X64 slowpath C-level refinement configuration. It is not linked-kernel-ELF verification, fastpath proof, HIOS verification, boot-chain proof, IOMMU qualification or Target 001 validation.
+The pinned upstream `proof/tests.xml` gives separate CPU limits: **CBaseRefine 28,800 seconds (8 hours)** and **CRefine 36,000 seconds (10 hours)**. The regression runner accepts individual test names, and the pinned `proof/ROOT` declares `CRefine` as a child session of `CBaseRefine`. Thus the safe resumable boundary is a **fully completed Isabelle session**, not an individual in-progress theory.
 
-### Workflow context and caveats
+[Draft PR #13](https://github.com/alexalxandrov/HIOS/pull/13) contains the staged workflow proposal on branch `ci/c-refine-session-checkpoint`. It is not merged, and no proof job was launched by opening the draft PR:
 
-PR [#7](https://github.com/alexalxandrov/HIOS/pull/7) was merged into `main` by squash commit [`e3aa0fc`](https://github.com/alexalxandrov/HIOS/commit/e3aa0fc2e05d33b5a68e00b4e6c7eb853a916ae6). The workflow records a dry-run dependency plan, verbose regression output, JUnit, CPU/process/memory/disk telemetry and preserves the exact `run_tests` exit status through its wrapper. Its concurrency group is `sel4-17.0.0-x64-crefine-observable`.
+1. **Stage `cbase`:** restore the previously populated pinned Isabelle/HOL baseline cache (`...-v1`) and run the normal dependency chain through `CBaseRefine`. To avoid duplicating the entire HOL cache under two immutable cache keys, do not write a separate intermediate HOL cache from this workflow. Only after `CBaseRefine` returns success, record the exact `CBaseRefine` session heap file (the `Proofs` label in Isabelle's log is its chapter, not a directory prefix) and SHA-256. Resolve `ISABELLE_HOME_USER`, `ISABELLE_HEAPS`, `ISABELLE_BROWSER_INFO` and `ISABELLE_COMPONENTS_BASE` from the pinned Isabelle executable with `isabelle getenv`; install the l4v settings into that exact user directory, then save the full resolved component, heap and browser-info directories once under a key bound to the exact verification manifest, l4v commit, kernel commit, Isabelle build and X64 configuration.
+2. **Stage `crefine`:** restore that exact checkpoint, require an exact cache hit, validate the marker and heap SHA-256, then run `CRefine` with regression dependencies disabled. Isabelle still validates and resolves the session's own parent dependencies from the pinned session database.
+3. A cache miss, missing marker, mismatched configuration or heap hash fails closed; the workflow must not silently start a full dependency rebuild and call it a resumed proof.
 
-The upstream X64 regression chain includes CParser and Haskell translator prerequisites, then `c-kernel`, `CKernel`, `CSpec`, `CBaseRefine` and `CRefine`. Upstream runner STUCK detection and timeout behaviour are documented in the workflow and its source; absence of STUCK is not evidence of theorem progress.
+The PR also adds a short `workflow-lint` job for `pull_request` events. It runs actionlint only; both the multi-hour proof job and the diagnostic collector are explicitly skipped on pull requests. This provides a real GitHub Actions syntax/expression check without starting proof work.
+
+This design does **not** resume an unfinished Isabelle theory. If `CBaseRefine` is cancelled before session completion, that attempt cannot produce the checkpoint and the same stage must be rerun.
+
+The staged workflow sets the job timeout to the GitHub-hosted maximum of **360 minutes**. That is a hard upper bound, not a guarantee: if either stage exceeds six hours, a suitably provisioned self-hosted runner will be required. The default Actions cache allowance is 10 GB per repository with seven-day unused-cache eviction; the full checkpoint size must be measured and the repository cache policy checked before relying on it. Expanded cache storage can incur charges. See [GitHub Actions job limits](https://docs.github.com/en/actions/reference/limits) and [cache usage and eviction policy](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching).
+
+The proof inputs and security assumptions remain unchanged: seL4 kernel `62e345c240a15671484530b4e6e069ce266c28d7`, l4v `12c300e75bb0ca0c82f76496fafacd7e614c0aba`, verification manifest `769124de60692b1ad9f52596a1db439f4fccd8f6`, X64, fastpath OFF, IOMMU OFF, one node, and `nehalem`. No `QUICK_AND_DIRTY`, `skip_proofs`, modified upstream proof source or weakened configuration is permitted.
+
+A completed `CBaseRefine` checkpoint is only an intermediate prerequisite; it is **not** a completed CRefine proof. Even a future CRefine pass applies only to this pinned X64 slowpath C-level refinement. It is not linked-kernel-ELF verification, fastpath proof, HIOS verification, boot-chain proof, IOMMU qualification or Target 001 hardware validation.
 
 ## 2A. HIOS bootstrap prototype 0
 
