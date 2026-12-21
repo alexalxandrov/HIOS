@@ -14,7 +14,8 @@ permissions:
 
 concurrency:
   group: sel4-17.0.0-x64-crefine-observable
-  cancel-in-progress: true
+  # Never destroy a multi-hour proof run because a newer workflow revision was pushed.
+  cancel-in-progress: false
 
 jobs:
   x64-crefine:
@@ -234,6 +235,53 @@ jobs:
           ./run_tests --dry-run --verbose CRefine 2>&1 | tee "$RUNNER_TEMP/x64-crefine-plan.log"
           cat "$RUNNER_TEMP/x64-crefine-plan.log" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Capture pre-proof baseline evidence
+        if: steps.capacity.outputs.can_run == 'true'
+        continue-on-error: true
+        run: |
+          set -Eeuo pipefail
+          OUT="$RUNNER_TEMP/x64-crefine-preproof-evidence"
+          mkdir -p "$OUT"
+          for file in \
+            proof-capacity.txt \
+            proof-source-lock.txt \
+            sel4-python-freeze.txt \
+            isabelle-hol.log \
+            x64-cparser-grammar-build.log \
+            x64-cparser-bootstrap.log \
+            x64-cspec-build.log \
+            x64-crefine-plan.log; do
+            if [[ -f "$RUNNER_TEMP/$file" ]]; then
+              cp -a "$RUNNER_TEMP/$file" "$OUT/"
+            fi
+          done
+          ROOT="$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0"
+          BUILD="$ROOT/l4v/spec/cspec/c/build/X64"
+          if [[ -d "$BUILD" ]]; then
+            mkdir -p "$OUT/l4v-cspec-build"
+            find "$BUILD" -maxdepth 3 -type f \
+              \( -name 'CMakeCache.txt' -o -name 'gen_config.h' -o -name 'kernel_all_pp.c' -o -name 'kernel.elf' -o -name 'umm_types.txt' \) \
+              -exec cp --parents '{}' "$OUT/l4v-cspec-build" \;
+          fi
+          if [[ -f "$ROOT/l4v/machine/X64/Kernel_Config.thy" ]]; then
+            cp "$ROOT/l4v/machine/X64/Kernel_Config.thy" "$OUT/"
+          fi
+          find "$OUT" -type f -print0 | sort -z | xargs -0 -r sha256sum > "$OUT/SHA256SUMS.txt"
+          {
+            echo "## Pre-proof evidence captured"
+            find "$OUT" -type f -printf '%P\n' | sort
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload pre-proof baseline evidence
+        if: always() && steps.capacity.outputs.can_run == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: sel4-17.0.0-x64-crefine-preproof
+          path: ${{ runner.temp }}/x64-crefine-preproof-evidence
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Run exact X64 CRefine session with proof-aligned fastpath setting
         if: steps.capacity.outputs.can_run == 'true'
         env:
@@ -299,7 +347,7 @@ jobs:
           if [[ -d "$ROOT/l4v/spec/cspec/c/build/X64" ]]; then
             mkdir -p "$OUT/l4v-cspec-build"
             find "$ROOT/l4v/spec/cspec/c/build/X64" -maxdepth 3 -type f \
-              \( -name 'CMakeCache.txt' -o -name 'gen_config.h' -o -name 'kernel_all.c_pp' -o -name 'kernel.elf' -o -name 'umm_types.txt' \) \
+              \( -name 'CMakeCache.txt' -o -name 'gen_config.h' -o -name 'kernel_all_pp.c' -o -name 'kernel.elf' -o -name 'umm_types.txt' \) \
               -exec cp --parents '{}' "$OUT/l4v-cspec-build" \;
           fi
           if [[ -f "$ROOT/l4v/machine/X64/Kernel_Config.thy" ]]; then
@@ -333,3 +381,131 @@ jobs:
             echo "## RESULT: proof session failed or did not complete. Review uploaded logs; do not treat this as proof success." >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
+
+
+  collect-run-diagnostics:
+    name: Collect proof diagnostics on an independent runner
+    # This job must still run if the proof runner or proof step fails.
+    if: always()
+    needs:
+      - x64-crefine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Collect run metadata, job annotations and workflow log archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          OUT="$RUNNER_TEMP/x64-crefine-independent-diagnostics"
+          mkdir -p "$OUT"
+          API="https://api.github.com/repos/$GITHUB_REPOSITORY"
+          {
+            echo "repository=$GITHUB_REPOSITORY"
+            echo "run_id=$GITHUB_RUN_ID"
+            echo "run_attempt=$GITHUB_RUN_ATTEMPT"
+            echo "commit=$GITHUB_SHA"
+            echo "proof_job_result=${{ needs.x64-crefine.result }}"
+            echo "collector_runner=$(uname -a)"
+            echo "captured_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } > "$OUT/collector-metadata.txt"
+
+          run_rc=0
+          run_http="$(curl --silent --show-error --location --max-time 120 \
+            --output "$OUT/workflow-run.json" --write-out '%{http_code}' \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "$API/actions/runs/$GITHUB_RUN_ID")" || run_rc=$?
+          printf 'run_metadata_http=%s curl_rc=%s\n' "$run_http" "$run_rc" >> "$OUT/collector-metadata.txt"
+
+          jobs_rc=0
+          jobs_http="$(curl --silent --show-error --location --max-time 120 \
+            --output "$OUT/workflow-jobs.json" --write-out '%{http_code}' \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "$API/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100")" || jobs_rc=$?
+          printf 'jobs_http=%s curl_rc=%s\n' "$jobs_http" "$jobs_rc" >> "$OUT/collector-metadata.txt"
+
+          if [[ "$jobs_rc" -eq 0 && "$jobs_http" == "200" && -s "$OUT/workflow-jobs.json" ]]; then
+            while IFS= read -r job_id; do
+              [[ -n "$job_id" ]] || continue
+
+              annotation_rc=0
+              annotation_http="$(curl --silent --show-error --location --max-time 120 \
+                --output "$OUT/check-run-$job_id-annotations.json" --write-out '%{http_code}' \
+                -H "Accept: application/vnd.github+json" \
+                -H "Authorization: Bearer $GH_TOKEN" \
+                -H "X-GitHub-Api-Version: 2022-11-28" \
+                "$API/check-runs/$job_id/annotations?per_page=100")" || annotation_rc=$?
+              printf 'check_run=%s annotations_http=%s curl_rc=%s\n' \
+                "$job_id" "$annotation_http" "$annotation_rc" >> "$OUT/collector-metadata.txt"
+
+              job_log_rc=0
+              job_log_http="$(curl --silent --show-error --location --max-time 600 \
+                --output "$OUT/job-$job_id-logs.zip" --write-out '%{http_code}' \
+                -H "Accept: application/vnd.github+json" \
+                -H "Authorization: Bearer $GH_TOKEN" \
+                -H "X-GitHub-Api-Version: 2022-11-28" \
+                "$API/actions/jobs/$job_id/logs")" || job_log_rc=$?
+              printf 'job_id=%s logs_http=%s curl_rc=%s\n' \
+                "$job_id" "$job_log_http" "$job_log_rc" >> "$OUT/collector-metadata.txt"
+              if [[ "$job_log_rc" -eq 0 && "$job_log_http" == "200" && -s "$OUT/job-$job_id-logs.zip" ]]; then
+                unzip -t "$OUT/job-$job_id-logs.zip" > "$OUT/job-$job_id-logs-validation.txt" 2>&1 || true
+              else
+                rm -f "$OUT/job-$job_id-logs.zip"
+              fi
+            done < <(jq -r '.jobs[]? | select(.status == "completed") | .id // empty' "$OUT/workflow-jobs.json")
+          fi
+
+          log_rc=0
+          log_http="$(curl --silent --show-error --location --max-time 600 \
+            --output "$OUT/workflow-run-logs.zip" --write-out '%{http_code}' \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "$API/actions/runs/$GITHUB_RUN_ID/logs")" || log_rc=$?
+          printf 'workflow_logs_http=%s curl_rc=%s\n' "$log_http" "$log_rc" >> "$OUT/collector-metadata.txt"
+          if [[ "$log_rc" -eq 0 && "$log_http" == "200" && -s "$OUT/workflow-run-logs.zip" ]]; then
+            unzip -t "$OUT/workflow-run-logs.zip" > "$OUT/workflow-run-logs-validation.txt" 2>&1 || true
+          else
+            rm -f "$OUT/workflow-run-logs.zip"
+          fi
+
+          {
+            echo "## Independent diagnostics collection"
+            cat "$OUT/collector-metadata.txt"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Download pre-proof checkpoint if it exists
+        if: always()
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: sel4-17.0.0-x64-crefine-preproof
+          path: ${{ runner.temp }}/x64-crefine-independent-diagnostics/preproof
+
+      - name: Hash independent diagnostics
+        if: always()
+        run: |
+          set -Eeuo pipefail
+          OUT="$RUNNER_TEMP/x64-crefine-independent-diagnostics"
+          find "$OUT" -type f ! -name 'SHA256SUMS.txt' -print0 | sort -z | xargs -0 -r sha256sum > "$OUT/SHA256SUMS.txt"
+
+      - name: Upload independent proof diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sel4-17.0.0-x64-crefine-independent-diagnostics
+          path: ${{ runner.temp }}/x64-crefine-independent-diagnostics
+          if-no-files-found: warn
+          retention-days: 30
