@@ -123,3 +123,24 @@ Runbook: [`docs/SEL4-PROOF-RUNNER.md`](SEL4-PROOF-RUNNER.md). **The next proof h
 Validation: [PR workflow run #50827879958](https://github.com/alexalxandrov/HIOS/actions/runs/50827879958) passed actionlint; the updated proof invocation shell block passed `bash -n`.
 
 **No proof was launched by this merge.** The remaining infrastructure step is to provision and register an ephemeral Ubuntu 24.04 x86_64 runner with labels `self-hosted, linux, x64, hios-proof-64gb`. Only then manually dispatch `cbase` on `main`.
+
+
+## 6. Free GitHub-hosted X64 proof calibration — PR #16 merged
+
+[PR #16](https://github.com/alexalxandrov/HIOS/pull/16) was merged on **2026-12-21** as commit [`345729a`](https://github.com/alexalxandrov/HIOS/commit/345729a75c969e1c5862e6ded0dc3d7bde014c79). It adds `.github/workflows/sel4-17.0.0-x64-hosted-calibration.yml` without changing the primary self-hosted proof workflow.
+
+Purpose: test whether the standard public-repository GitHub-hosted runner can safely build pinned prerequisite sessions using reduced Isabelle parallelism. Public repositories can use standard GitHub-hosted runners without Actions compute charges; each hosted job is still capped at six hours. The calibration uses:
+- `ubuntu-24.04`, `timeout-minutes: 360`.
+- `ISABELLE_BUILD_OPTS="-j1 -o threads=2"`, including the initial HOL bootstrap command.
+- Manual-only stages `ckernel` then `cspec`, each stopping at a completed Isabelle heap boundary.
+- Exact seL4 17.0.0 manifest, l4v, kernel and Isabelle commits; X64, Fastpath OFF, IOMMU OFF, one node and nehalem remain unchanged.
+- Per-minute memory, cgroup, PSI, CPU and disk telemetry.
+- SHA-256 marker validation before restoring the CKernel heap for the CSpec stage.
+
+Validation: PR check [run #50831307107](https://github.com/alexalxandrov/HIOS/actions/runs/50831307107) passed actionlint. The PR did not start a proof. **No hosted calibration stage has been manually dispatched yet.**
+
+Important storage constraint: the default Actions cache allowance is 10 GB per repository and unused entries are removed after seven days. The current calibration saves complete Isabelle component/heap directories at each completed stage; it records their directory sizes, but cache upload/eviction is still a possible blocker. Do not increase cache storage beyond the included 10 GB; no paid storage is authorized.
+
+The workflow is available under **Actions → seL4 17.0.0 X64 hosted-runner calibration**. First dispatch stage `ckernel`. Only if it finishes and the CKernel cache/checkpoint saves successfully, dispatch stage `cspec`. If either stage fails, inspect the telemetry and cache sizes before changing the proof graph. This is a feasibility experiment, not proof completion.
+
+**Safe split points:** complete Isabelle sessions only. In the pinned graph, `CBaseRefine` depends on `CSpec`, `Refine` and `AutoCorres`; splitting a theory mid-run is not a valid resume mechanism. A further free-runner plan must separately stage any large parent sessions and preserve their exact heaps/configuration.
