@@ -40,7 +40,7 @@ This file is the short operational handoff for every new contributor or AI agent
 The diagnostic evidence establishes:
 
 - The setup, source-lock validation, Isabelle 2025-2 initialization, parser generation and proof-aligned X64 CSpec input build completed.
-- The regression chain reached `CBaseRefine` (session `Proofs/CBaseRefine`). The verbose output contains **323 completed theory progress markers**; at cancellation, Isabelle was still executing proof commands in `Refine.Ipc_R` and `Refine.ArchArch_R`.
+- The regression chain reached `CBaseRefine` (session `CBaseRefine heap`). The verbose output contains **323 completed theory progress markers**; at cancellation, Isabelle was still executing proof commands in `Refine.Ipc_R` and `Refine.ArchArch_R`.
 - `CBaseRefine` did **not** finish. No complete CBaseRefine session heap/checkpoint exists from this run. `CRefine` was not reached.
 - Runner capacity at start was 16,367,500 KiB total RAM, 15,448,120 KiB available RAM and 88,943,060 KiB free disk (about 84.8 GiB). These initial figures do not prove that resource use remained healthy throughout, but the captured failure is the explicit five-hour wall-time cap, not an OOM report.
 - The independent diagnostic collector completed successfully and preserved job annotations, job metadata and a 392,506-byte diagnostic artifact. The proof evidence artifact is 217,820 bytes.
@@ -58,7 +58,7 @@ The pinned upstream `proof/tests.xml` gives separate CPU limits: **CBaseRefine 2
 
 [Draft PR #13](https://github.com/alexalxandrov/HIOS/pull/13) contains the staged workflow proposal on branch `ci/c-refine-session-checkpoint`. It is not merged, and no proof job was launched by opening the draft PR:
 
-1. **Stage `cbase`:** restore the pinned Isabelle/HOL baseline cache, run the normal dependency chain through `CBaseRefine`, and only after that session returns success, record the exact `Proofs/CBaseRefine` heap path and SHA-256. Save the Isabelle component, heap and browser-info directories under a cache key bound to the exact verification manifest, l4v commit, kernel commit, Isabelle build and X64 configuration.
+1. **Stage `cbase`:** restore the pinned Isabelle/HOL baseline cache, run the normal dependency chain through `CBaseRefine`, and only after that session returns success, record the exact `CBaseRefine heap` heap path and SHA-256. Save the Isabelle component, heap and browser-info directories under a cache key bound to the exact verification manifest, l4v commit, kernel commit, Isabelle build and X64 configuration.
 2. **Stage `crefine`:** restore that exact checkpoint, require an exact cache hit, validate the marker and heap SHA-256, then run `CRefine` with regression dependencies disabled. Isabelle still validates and resolves the session's own parent dependencies from the pinned session database.
 3. A cache miss, missing marker, mismatched configuration or heap hash fails closed; the workflow must not silently start a full dependency rebuild and call it a resumed proof.
 
