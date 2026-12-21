@@ -42,7 +42,7 @@ The diagnostic evidence establishes:
 - The setup, source-lock validation, Isabelle 2025-2 initialization, parser generation and proof-aligned X64 CSpec input build completed.
 - The regression chain reached `CBaseRefine` (session `Proofs/CBaseRefine`). The verbose output contains **323 completed theory progress markers**; at cancellation, Isabelle was still executing proof commands in `Refine.Ipc_R` and `Refine.ArchArch_R`.
 - `CBaseRefine` did **not** finish. No complete CBaseRefine session heap/checkpoint exists from this run. `CRefine` was not reached.
-- Runner capacity at start was 16,367,500 KiB total RAM, 15,448,120 KiB available RAM and 88,943,060 KiB free disk KiB. These initial figures do not prove that resource use remained healthy throughout, but the captured failure is the explicit five-hour wall-time cap, not an OOM report.
+- Runner capacity at start was 16,367,500 KiB total RAM, 15,448,120 KiB available RAM and 88,943,060 KiB free disk (about 84.8 GiB). These initial figures do not prove that resource use remained healthy throughout, but the captured failure is the explicit five-hour wall-time cap, not an OOM report.
 - The independent diagnostic collector completed successfully and preserved job annotations, job metadata and a 392,506-byte diagnostic artifact. The proof evidence artifact is 217,820 bytes.
 
 Artifacts:
@@ -64,7 +64,7 @@ The pinned upstream `proof/tests.xml` gives separate CPU limits: **CBaseRefine 2
 
 This design does **not** resume an unfinished Isabelle theory. If `CBaseRefine` is cancelled before session completion, that attempt cannot produce the checkpoint and the same stage must be rerun.
 
-The staged workflow sets the job timeout to the GitHub-hosted maximum of **360 minutes**. That is a hard upper bound, not a guarantee: if either stage exceeds six hours, a suitably provisioned self-hosted runner (or separately configured larger runner) will be required. The default Actions cache allowance is 10 GB per repository with seven-day unused-cache eviction; the full checkpoint size must be measured and the repository cache policy checked before relying on it. Expanded cache storage can incur charges. See [GitHub Actions job limits](https://docs.github.com/en/actions/reference/limits) and [cache usage and eviction policy](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching).
+The staged workflow sets the job timeout to the GitHub-hosted maximum of **360 minutes**. That is a hard upper bound, not a guarantee: if either stage exceeds six hours, a suitably provisioned self-hosted runner will be required. The default Actions cache allowance is 10 GB per repository with seven-day unused-cache eviction; the full checkpoint size must be measured and the repository cache policy checked before relying on it. Expanded cache storage can incur charges. See [GitHub Actions job limits](https://docs.github.com/en/actions/reference/limits) and [cache usage and eviction policy](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching).
 
 The proof inputs and security assumptions remain unchanged: seL4 kernel `62e345c240a15671484530b4e6e069ce266c28d7`, l4v `12c300e75bb0ca0c82f76496fafacd7e614c0aba`, verification manifest `769124de60692b1ad9f52596a1db439f4fccd8f6`, X64, fastpath OFF, IOMMU OFF, one node, and `nehalem`. No `QUICK_AND_DIRTY`, `skip_proofs`, modified upstream proof source or weakened configuration is permitted.
 
