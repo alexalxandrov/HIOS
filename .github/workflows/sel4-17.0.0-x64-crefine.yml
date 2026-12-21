@@ -410,7 +410,8 @@ jobs:
             printf 'L4V_ARCH=X64 KERNEL_CMAKE_EXTRA_OPTIONS=-DKernelFastpath=OFF ./run_tests'
             printf ' %q' "${args[@]}"
             printf '\n'
-            echo "Per-test l4v timeout scale: 2.0x (CBaseRefine: 16 CPU-hours; CRefine: 20 CPU-hours)."\n            echo "Pinned X64 proof assumptions remain unchanged: fastpath OFF, IOMMU OFF, one node, nehalem."
+            echo "Per-test l4v timeout scale: 2.0x (CBaseRefine: 16 CPU-hours; CRefine: 20 CPU-hours)."
+            echo "Pinned X64 proof assumptions remain unchanged: fastpath OFF, IOMMU OFF, one node, nehalem."
           } >> "$GITHUB_STEP_SUMMARY"
           set +e
           run_proof() {
