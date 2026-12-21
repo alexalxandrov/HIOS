@@ -1,8 +1,9 @@
 # HIOS engineering status and agent handoff
 
-Last checked: **2026-12-21 07:07 UTC**  
+Last checked: **2026-12-21 12:52 UTC**  
 Repository: [alexalxandrov/HIOS](https://github.com/alexalxandrov/HIOS)  
-Current `main` HEAD after PR #11 diagnostics merge and this status refresh: `dd98e8c103cb9443d8af44c767f1facab0cdf79a`  
+Current `main` HEAD at the latest live check: `895c0d7bb70ef4f6515a62cdfd8ec437a7b10a30`  
+Unmerged staged CRefine checkpoint workflow proposal: [draft PR #13](https://github.com/alexalxandrov/HIOS/pull/13) (`ci/c-refine-session-checkpoint`).  
 Prototype 2 merge commit from PR #10: `62dcf5f431c75de27c3bfcf81f4c10c134728d89`  
 Prototype 1 merged by [PR #9](https://github.com/alexalxandrov/HIOS/pull/9), squash commit `26e86106cd8ce29946c4ec1eb6d82fe3c71422af`  
 Prototype 2 merged by [PR #10](https://github.com/alexalxandrov/HIOS/pull/10) at **2026-12-20 22:09:49 UTC** (squash commit above).
@@ -55,7 +56,7 @@ The earlier [run #22](https://github.com/alexalxandrov/HIOS/actions/runs/5066194
 
 The pinned upstream `proof/tests.xml` gives separate CPU limits: **CBaseRefine 28,800 seconds (8 hours)** and **CRefine 36,000 seconds (10 hours)**. The regression runner accepts individual test names, and the pinned `proof/ROOT` declares `CRefine` as a child session of `CBaseRefine`. Thus the safe resumable boundary is a **fully completed Isabelle session**, not an individual in-progress theory.
 
-A draft workflow change is being prepared on branch `ci/c-refine-session-checkpoint`:
+[Draft PR #13](https://github.com/alexalxandrov/HIOS/pull/13) contains the staged workflow proposal on branch `ci/c-refine-session-checkpoint`. It is not merged, and no proof job was launched by opening the draft PR:
 
 1. **Stage `cbase`:** restore the pinned Isabelle/HOL baseline cache, run the normal dependency chain through `CBaseRefine`, and only after that session returns success, record the exact `Proofs/CBaseRefine` heap path and SHA-256. Save the Isabelle component, heap and browser-info directories under a cache key bound to the exact verification manifest, l4v commit, kernel commit, Isabelle build and X64 configuration.
 2. **Stage `crefine`:** restore that exact checkpoint, require an exact cache hit, validate the marker and heap SHA-256, then run `CRefine` with regression dependencies disabled. Isabelle still validates and resolves the session's own parent dependencies from the pinned session database.
