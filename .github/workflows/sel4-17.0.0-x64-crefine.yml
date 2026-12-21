@@ -17,6 +17,9 @@ on:
     paths:
       - ".github/workflows/sel4-17.0.0-x64-crefine.yml"
       - "tools/verify-sel4-source-lock.sh"
+  pull_request:
+    paths:
+      - ".github/workflows/sel4-17.0.0-x64-crefine.yml"
 
 permissions:
   contents: read
@@ -28,6 +31,7 @@ concurrency:
 
 jobs:
   x64-crefine:
+    if: github.event_name != 'pull_request'
     name: Pinned l4v X64 CRefine staged proof
     runs-on: ubuntu-24.04
     timeout-minutes: 360
@@ -580,7 +584,7 @@ jobs:
   collect-run-diagnostics:
     name: Collect proof diagnostics on an independent runner
     # This job must still run if the proof runner or proof step fails.
-    if: always()
+    if: always() && github.event_name != 'pull_request'
     needs:
       - x64-crefine
     runs-on: ubuntu-24.04
@@ -703,3 +707,20 @@ jobs:
           path: ${{ runner.temp }}/x64-crefine-independent-diagnostics
           if-no-files-found: warn
           retention-days: 30
+
+  workflow-lint:
+    name: Lint proof workflow (no proof execution)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout PR workflow
+        uses: actions/checkout@v4
+
+      - name: Set up Go for actionlint
+        uses: actions/setup-go@v6
+        with:
+          go-version: "1.26.0"
+
+      - name: Validate GitHub Actions workflow
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 .github/workflows/sel4-17.0.0-x64-crefine.yml
