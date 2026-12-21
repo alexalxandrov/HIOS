@@ -95,7 +95,7 @@ Validation:
 - [PR lint run #50826565774](https://github.com/alexalxandrov/HIOS/actions/runs/50826565774): actionlint passed. The proof runner and diagnostic collector were skipped on the PR as intended.
 - [PR host-side Python tests #50826566221](https://github.com/alexalxandrov/HIOS/actions/runs/50826566221): passed.
 - `bash -n tools/provision-sel4-proof-host.sh`: passed locally.
-- Post-merge host-side Python tests [run #50826742277](https://github.com/alexalxandrov/HIOS/actions/runs/50826742277) were still in progress at the latest check; no result is claimed.
+- Post-merge host-side Python tests [run #50826742277](https://github.com/alexalxandrov/HIOS/actions/runs/50826742277): passed.
 
 Merged workflow contract:
 - Proof execution is manual-only and restricted to `workflow_dispatch` on `refs/heads/main`; workflow edits and pushes do not automatically queue a proof job.
