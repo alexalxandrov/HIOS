@@ -454,7 +454,7 @@ jobs:
           exit "$proof_rc"
 
       - name: Record completed Isabelle session checkpoint
-        if: success() && steps.capacity.outputs.can_run == 'true' && env.PROOF_STAGE != 'crefine'
+        if: success() && steps.capacity.outputs.can_run == 'true' && env.PROOF_STAGE != 'crefine' && env.PROOF_STAGE != 'regression'
         run: |
           set -Eeuo pipefail
           case "$PROOF_STAGE" in
@@ -581,7 +581,7 @@ jobs:
               .hios-hosted-proof-refine-checkpoint \
               .hios-hosted-proof-autocorres-checkpoint \
               .hios-cbase-refine-checkpoint \
-              .hios-hosted-proof-crefine-checkpoint \\
+              .hios-hosted-proof-crefine-checkpoint \
               .hios-hosted-x64-regression-checkpoint; do
               cp -a "$ISABELLE_HEAPS/$marker" "$OUT/" 2>/dev/null || true
             done
