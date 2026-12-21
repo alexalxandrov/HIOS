@@ -180,7 +180,7 @@ jobs:
 
       - name: Restore pinned Isabelle components and HOL heap cache
         id: isabelle-cache
-        if: env.PROOF_STAGE == 'cbase'
+        if: env.PROOF_STAGE == 'cbase' && steps.capacity.outputs.can_run == 'true'
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -191,7 +191,7 @@ jobs:
 
       - name: Restore exact CBaseRefine checkpoint
         id: cbase-checkpoint-cache
-        if: env.PROOF_STAGE == 'crefine'
+        if: env.PROOF_STAGE == 'crefine' && steps.capacity.outputs.can_run == 'true'
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -201,7 +201,7 @@ jobs:
           key: isabelle-2025-2-Linux-l4v-12c300e75bb0ca0c82f76496fafacd7e614c0aba-kernel-62e345c240a15671484530b4e6e069ce266c28d7-manifest-769124de60692b1ad9f52596a1db439f4fccd8f6-x64-kfast-off-iommu-off-nodes1-nehalem-cbase-paths-v2
 
       - name: Verify exact CBaseRefine checkpoint before continuing
-        if: env.PROOF_STAGE == 'crefine'
+        if: env.PROOF_STAGE == 'crefine' && steps.capacity.outputs.can_run == 'true'
         env:
           CBASE_CACHE_HIT: ${{ steps.cbase-checkpoint-cache.outputs.cache-hit }}
         run: |
@@ -535,7 +535,9 @@ jobs:
           cp -a "$RUNNER_TEMP/x64-crefine-plan.log" "$OUT/" 2>/dev/null || true
           cp -a "$RUNNER_TEMP/x64-crefine-junit.xml" "$OUT/" 2>/dev/null || true
           cp -a "$RUNNER_TEMP/x64-crefine.exit-code" "$OUT/" 2>/dev/null || true
-          cp -a "$ISABELLE_HEAPS/.hios-cbase-refine-checkpoint" "$OUT/" 2>/dev/null || true
+          if [[ -n "${ISABELLE_HEAPS:-}" ]]; then
+            cp -a "$ISABELLE_HEAPS/.hios-cbase-refine-checkpoint" "$OUT/" 2>/dev/null || true
+          fi
           ROOT="$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0"
           if [[ -d "$ROOT/l4v/spec/cspec/c/build/X64" ]]; then
             mkdir -p "$OUT/l4v-cspec-build"
