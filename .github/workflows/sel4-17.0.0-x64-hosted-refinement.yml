@@ -509,9 +509,12 @@ jobs:
           if [[ -n "${ISABELLE_HEAPS:-}" ]]; then
             for marker in \
               .hios-hosted-proof-checkpoint \
+              .hios-hosted-proof-aspec-checkpoint \
               .hios-hosted-proof-ainvs-checkpoint \
+              .hios-hosted-proof-corresk-checkpoint \
               .hios-hosted-proof-baserefine-checkpoint \
               .hios-hosted-proof-refine-checkpoint \
+              .hios-hosted-proof-autocorres-checkpoint \
               .hios-cbase-refine-checkpoint \
               .hios-hosted-proof-crefine-checkpoint; do
               cp -a "$ISABELLE_HEAPS/$marker" "$OUT/" 2>/dev/null || true
@@ -552,9 +555,12 @@ jobs:
             exit 1
           fi
           case "$PROOF_STAGE" in
+            aspec) marker="$ISABELLE_HEAPS/.hios-hosted-proof-aspec-checkpoint" ;;
             ainvs) marker="$ISABELLE_HEAPS/.hios-hosted-proof-ainvs-checkpoint" ;;
+            corresk) marker="$ISABELLE_HEAPS/.hios-hosted-proof-corresk-checkpoint" ;;
             baserefine) marker="$ISABELLE_HEAPS/.hios-hosted-proof-baserefine-checkpoint" ;;
             refine) marker="$ISABELLE_HEAPS/.hios-hosted-proof-refine-checkpoint" ;;
+            autocorres) marker="$ISABELLE_HEAPS/.hios-hosted-proof-autocorres-checkpoint" ;;
             cbase) marker="$ISABELLE_HEAPS/.hios-cbase-refine-checkpoint" ;;
             crefine) marker="$ISABELLE_HEAPS/.hios-hosted-proof-crefine-checkpoint" ;;
             *) exit 2 ;;
