@@ -39,6 +39,8 @@ jobs:
       ISABELLE_BUILD_OPTS: "-j1 -o threads=2"
       PROOF_STAGE: ${{ github.event.inputs.stage || 'ainvs' }}
       CACHE_PREFIX: isabelle-2025-2-Linux-l4v-12c300e75bb0ca0c82f76496fafacd7e614c0aba-kernel-62e345c240a15671484530b4e6e069ce266c28d7-manifest-769124de60692b1ad9f52596a1db439f4fccd8f6-x64-kfast-off-iommu-off-nodes1-nehalem-threads2
+      # Must match the existing primary workflow's CBaseRefine checkpoint key exactly.
+      CBASE_CACHE_KEY: isabelle-2025-2-Linux-l4v-12c300e75bb0ca0c82f76496fafacd7e614c0aba-kernel-62e345c240a15671484530b4e6e069ce266c28d7-manifest-769124de60692b1ad9f52596a1db439f4fccd8f6-x64-kfast-off-iommu-off-nodes1-nehalem-cbase-paths-v2
     defaults:
       run:
         shell: bash
@@ -139,7 +141,7 @@ jobs:
             ${{ steps.isabelle-paths.outputs.components_base }}
             ${{ steps.isabelle-paths.outputs.heaps }}
             ${{ steps.isabelle-paths.outputs.browser_info }}
-          key: ${{ env.PROOF_STAGE == 'ainvs' && format('{0}-hosted-cspec-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'baserefine' && format('{0}-hosted-ainvs-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'refine' && format('{0}-hosted-baserefine-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'cbase' && format('{0}-hosted-refine-v1', env.CACHE_PREFIX) || format('{0}-cbase-paths-v2', env.CACHE_PREFIX) }}
+          key: ${{ env.PROOF_STAGE == 'ainvs' && format('{0}-hosted-cspec-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'baserefine' && format('{0}-hosted-ainvs-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'refine' && format('{0}-hosted-baserefine-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'cbase' && format('{0}-hosted-refine-v1', env.CACHE_PREFIX) || env.CBASE_CACHE_KEY }}
 
       - name: Verify source, configuration and parent heap checkpoint
         if: steps.capacity.outputs.can_run == 'true'
@@ -457,7 +459,7 @@ jobs:
             ${{ steps.isabelle-paths.outputs.components_base }}
             ${{ steps.isabelle-paths.outputs.heaps }}
             ${{ steps.isabelle-paths.outputs.browser_info }}
-          key: ${{ env.PROOF_STAGE == 'ainvs' && format('{0}-hosted-ainvs-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'baserefine' && format('{0}-hosted-baserefine-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'refine' && format('{0}-hosted-refine-v1', env.CACHE_PREFIX) || format('{0}-cbase-paths-v2', env.CACHE_PREFIX) }}
+          key: ${{ env.PROOF_STAGE == 'ainvs' && format('{0}-hosted-ainvs-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'baserefine' && format('{0}-hosted-baserefine-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'refine' && format('{0}-hosted-refine-v1', env.CACHE_PREFIX) || env.CBASE_CACHE_KEY }}
 
       - name: Capture hosted refinement evidence
         if: always()
