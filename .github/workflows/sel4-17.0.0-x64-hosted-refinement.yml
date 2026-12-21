@@ -302,7 +302,7 @@ jobs:
               ./run_tests --dry-run --verbose "$target" 2>&1 | tee "$RUNNER_TEMP/hosted-refinement-plan.log"
             fi
           else
-            echo "Direct Isabelle session build: ./isabelle/bin/isabelle build -v -d . $target" | tee "$RUNNER_TEMP/hosted-refinement-plan.log"
+            echo "Direct Isabelle session build: ./isabelle/bin/isabelle build -v -j1 -o threads=2 -d . $target" | tee "$RUNNER_TEMP/hosted-refinement-plan.log"
           fi
 
       - name: Run one proof session with telemetry and memory guard
@@ -334,7 +334,7 @@ jobs:
             proof_command=(./run_tests "${args[@]}")
           else
             echo "## Running one Isabelle session: $target" >> "$GITHUB_STEP_SUMMARY"
-            proof_command=(./isabelle/bin/isabelle build -v -d . "$target")
+            proof_command=(./isabelle/bin/isabelle build -v -j1 -o threads=2 -d . "$target")
           fi
 
           # Isolate the proof process group so the memory guard can stop all
