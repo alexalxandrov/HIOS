@@ -1,0 +1,591 @@
+name: seL4 17.0.0 X64 hosted refinement stages
+
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: "Build exactly one complete Isabelle session from its verified parent checkpoint."
+        type: choice
+        required: true
+        default: aspec
+        options:
+          - aspec
+          - ainvs
+          - corresk
+          - baserefine
+          - refine
+          - autocorres
+          - cbase
+          - crefine
+
+  pull_request:
+    paths:
+      - ".github/workflows/sel4-17.0.0-x64-hosted-refinement.yml"
+      - "docs/STATUS.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sel4-17.0.0-x64-hosted-refinement
+  cancel-in-progress: false
+
+jobs:
+  x64-hosted-refinement:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    name: X64 one-session proof checkpoint (public hosted runner)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      L4V_ARCH: X64
+      KERNEL_CMAKE_EXTRA_OPTIONS: -DKernelFastpath=OFF
+      # Keep the same Isabelle thread setting used to create the CSpec checkpoint.
+      ISABELLE_BUILD_OPTS: "-j1 -o threads=2"
+      PROOF_STAGE: ${{ github.event.inputs.stage || 'ainvs' }}
+      CACHE_PREFIX: isabelle-2025-2-Linux-l4v-12c300e75bb0ca0c82f76496fafacd7e614c0aba-kernel-62e345c240a15671484530b4e6e069ce266c28d7-manifest-769124de60692b1ad9f52596a1db439f4fccd8f6-x64-kfast-off-iommu-off-nodes1-nehalem-threads2
+      # Must match the existing primary workflow's CBaseRefine checkpoint key exactly.
+      CBASE_CACHE_KEY: isabelle-2025-2-Linux-l4v-12c300e75bb0ca0c82f76496fafacd7e614c0aba-kernel-62e345c240a15671484530b4e6e069ce266c28d7-manifest-769124de60692b1ad9f52596a1db439f4fccd8f6-x64-kfast-off-iommu-off-nodes1-nehalem-cbase-paths-v2
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Checkout HIOS source-lock tooling
+        run: |
+          set -Eeuo pipefail
+          git clone --filter=blob:none "https://github.com/${GITHUB_REPOSITORY}.git" hios
+          git -C hios checkout --detach "${GITHUB_SHA}"
+          echo "HIOS commit: $(git -C hios rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Measure hosted-runner capacity
+        id: capacity
+        run: |
+          set -Eeuo pipefail
+          total_kib="$(awk '/MemTotal:/ {print $2}' /proc/meminfo)"
+          avail_kib="$(awk '/MemAvailable:/ {print $2}' /proc/meminfo)"
+          free_kib="$(df -Pk "$RUNNER_TEMP" | awk 'NR==2 {print $4}')"
+          cpu_count="$(nproc --all)"
+          {
+            echo "## Public GitHub-hosted runner"
+            echo "- Stage: $PROOF_STAGE"
+            echo "- CPU threads: $cpu_count"
+            awk -v n="$total_kib" 'BEGIN {printf "- Total RAM: %.2f GiB\n", n/1048576}'
+            awk -v n="$avail_kib" 'BEGIN {printf "- Available RAM at start: %.2f GiB\n", n/1048576}'
+            awk -v n="$free_kib" 'BEGIN {printf "- Free filesystem: %.2f GiB\n", n/1048576}'
+            echo "- Isabelle build options: $ISABELLE_BUILD_OPTS"
+            echo "- Job wall limit: six hours"
+            echo "- Memory guard: stop after three consecutive one-minute samples below 768 MiB MemAvailable."
+          } >> "$GITHUB_STEP_SUMMARY"
+          printf 'cpu_count=%s\ntotal_kib=%s\navail_kib=%s\nfree_kib=%s\n' "$cpu_count" "$total_kib" "$avail_kib" "$free_kib" > "$RUNNER_TEMP/proof-capacity.txt"
+          if (( cpu_count >= 4 && total_kib >= 15*1024*1024 && avail_kib >= 14*1024*1024 && free_kib >= 10*1024*1024 )); then
+            echo "can_run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "FAIL: hosted runner is below the calibrated resource floor." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+      - name: Provision native seL4 proof dependencies
+        if: steps.capacity.outputs.can_run == 'true'
+        run: sudo bash hios/tools/provision-sel4-proof-host.sh
+
+      - name: Sync exact seL4 17.0.0 verification manifest
+        if: steps.capacity.outputs.can_run == 'true'
+        run: |
+          set -Eeuo pipefail
+          mkdir -p "$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0"
+          cd "$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0"
+          repo init -u https://github.com/seL4/verification-manifest.git \
+            -b 769124de60692b1ad9f52596a1db439f4fccd8f6 -m 17.0.0.xml
+          repo sync -j2
+          bash "$GITHUB_WORKSPACE/hios/tools/verify-sel4-source-lock.sh" proof "$PWD" | tee "$RUNNER_TEMP/proof-source-lock.txt"
+
+      - name: Install pinned seL4 Python dependencies
+        if: steps.capacity.outputs.can_run == 'true'
+        run: |
+          set -Eeuo pipefail
+          python3 -m venv "$RUNNER_TEMP/sel4-venv"
+          "$RUNNER_TEMP/sel4-venv/bin/pip" install --disable-pip-version-check --no-cache-dir "sel4-deps==0.9.0"
+          "$RUNNER_TEMP/sel4-venv/bin/pip" freeze | sort > "$RUNNER_TEMP/sel4-python-freeze.txt"
+          echo "$RUNNER_TEMP/sel4-venv/bin" >> "$GITHUB_PATH"
+
+      - name: Resolve pinned Isabelle user and cache directories
+        id: isabelle-paths
+        if: steps.capacity.outputs.can_run == 'true'
+        run: |
+          set -Eeuo pipefail
+          ISABELLE="$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0/l4v/isabelle/bin/isabelle"
+          HOME_USER="$("$ISABELLE" getenv -b ISABELLE_HOME_USER)"
+          HEAPS="$("$ISABELLE" getenv -b ISABELLE_HEAPS)"
+          BROWSER_INFO="$("$ISABELLE" getenv -b ISABELLE_BROWSER_INFO)"
+          COMPONENTS_BASE="$("$ISABELLE" getenv -b ISABELLE_COMPONENTS_BASE)"
+          for value in "$HOME_USER" "$HEAPS" "$BROWSER_INFO" "$COMPONENTS_BASE"; do test -n "$value"; done
+          case "$HOME_USER" in "$HOME"/.isabelle*) ;; *) exit 1 ;; esac
+          test "$HEAPS" = "$HOME_USER/heaps"
+          test "$BROWSER_INFO" = "$HOME_USER/browser_info"
+          case "$COMPONENTS_BASE" in "$HOME"/.isabelle/contrib) ;; *) exit 1 ;; esac
+          {
+            echo "home_user=$HOME_USER"
+            echo "heaps=$HEAPS"
+            echo "browser_info=$BROWSER_INFO"
+            echo "components_base=$COMPONENTS_BASE"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "ISABELLE_HOME_USER=$HOME_USER"
+            echo "ISABELLE_HEAPS=$HEAPS"
+            echo "ISABELLE_BROWSER_INFO=$BROWSER_INFO"
+            echo "ISABELLE_COMPONENTS_BASE=$COMPONENTS_BASE"
+          } >> "$GITHUB_ENV"
+
+      - name: Restore exact parent Isabelle checkpoint
+        id: parent-cache
+        if: steps.capacity.outputs.can_run == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ steps.isabelle-paths.outputs.components_base }}
+            ${{ steps.isabelle-paths.outputs.heaps }}
+            ${{ steps.isabelle-paths.outputs.browser_info }}
+          key: ${{ env.PROOF_STAGE == 'aspec' && format('{0}-hosted-cspec-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'ainvs' && format('{0}-hosted-aspec-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'corresk' && format('{0}-hosted-ainvs-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'baserefine' && format('{0}-hosted-corresk-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'refine' && format('{0}-hosted-baserefine-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'autocorres' && format('{0}-hosted-refine-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'cbase' && format('{0}-hosted-autocorres-v1', env.CACHE_PREFIX) || env.CBASE_CACHE_KEY }}
+
+      - name: Verify source, configuration and parent heap checkpoint
+        if: steps.capacity.outputs.can_run == 'true'
+        env:
+          PARENT_CACHE_HIT: ${{ steps.parent-cache.outputs.cache-hit }}
+        run: |
+          set -Eeuo pipefail
+          test "$PARENT_CACHE_HIT" = "true" || {
+            echo "FAIL: exact parent cache is missing; refusing to build a child session."
+            exit 1
+          }
+
+          verify_heap_marker() {
+            local marker="$1"
+            local expected_session="$2"
+            local expected_stage="$3"
+            test -s "$marker"
+            for expected in \
+              "schema=1" \
+              "session=$expected_session" \
+              "manifest=769124de60692b1ad9f52596a1db439f4fccd8f6" \
+              "l4v=12c300e75bb0ca0c82f76496fafacd7e614c0aba" \
+              "kernel=62e345c240a15671484530b4e6e069ce266c28d7" \
+              "isabelle=e64f55a6b7d0e803f73f13e346e7630f3f021dc8" \
+              "ml_platform=x86_64_32-linux" \
+              "ml_system=polyml-5.9.2" \
+              "arch=X64" \
+              "KernelFastpath=OFF" \
+              "KernelIOMMU=OFF" \
+              "KernelMaxNumNodes=1" \
+              "KernelX86MicroArch=nehalem"; do
+              grep -Fqx "$expected" "$marker"
+            done
+            if [[ -n "$expected_stage" ]]; then grep -Fqx "stage=$expected_stage" "$marker"; fi
+            local heap_rel expected_sha heap actual_sha
+            heap_rel="$(sed -n 's/^heap_relpath=//p' "$marker")"
+            expected_sha="$(sed -n 's/^heap_sha256=//p' "$marker")"
+            test -n "$heap_rel" && test -n "$expected_sha"
+            case "$heap_rel" in /*|*..*) exit 1 ;; */"$expected_session") ;; *) exit 1 ;; esac
+            heap="$ISABELLE_HEAPS/$heap_rel"
+            test -s "$heap"
+            actual_sha="$(sha256sum "$heap" | awk '{print $1}')"
+            test "$actual_sha" = "$expected_sha"
+            echo "Verified $expected_session heap: $heap_rel ($actual_sha)" >> "$GITHUB_STEP_SUMMARY"
+          }
+
+          # Every rolling checkpoint must retain the completed CSpec parent heap.
+          verify_heap_marker "$ISABELLE_HEAPS/.hios-hosted-proof-checkpoint" "CSpec" "cspec"
+
+          case "$PROOF_STAGE" in
+            aspec)
+              echo "Parent: verified CSpec checkpoint; ASpec dependencies are handled by run_tests."
+              ;;
+            ainvs)
+              verify_heap_marker "$ISABELLE_HEAPS/.hios-hosted-proof-aspec-checkpoint" "ASpec" "aspec"
+              ;;
+            corresk)
+              verify_heap_marker "$ISABELLE_HEAPS/.hios-hosted-proof-ainvs-checkpoint" "AInvs" "ainvs"
+              ;;
+            baserefine)
+              verify_heap_marker "$ISABELLE_HEAPS/.hios-hosted-proof-corresk-checkpoint" "CorresK" "corresk"
+              ;;
+            refine)
+              verify_heap_marker "$ISABELLE_HEAPS/.hios-hosted-proof-baserefine-checkpoint" "BaseRefine" "baserefine"
+              ;;
+            autocorres)
+              verify_heap_marker "$ISABELLE_HEAPS/.hios-hosted-proof-refine-checkpoint" "Refine" "refine"
+              ;;
+            cbase)
+              verify_heap_marker "$ISABELLE_HEAPS/.hios-hosted-proof-autocorres-checkpoint" "AutoCorres" "autocorres"
+              ;;
+            crefine)
+              verify_heap_marker "$ISABELLE_HEAPS/.hios-cbase-refine-checkpoint" "CBaseRefine" ""
+              ;;
+            *)
+              echo "Unsupported proof stage: $PROOF_STAGE"
+              exit 2
+              ;;
+          esac
+
+      - name: Initialize Isabelle 2025-2 components
+        if: steps.capacity.outputs.can_run == 'true'
+        run: |
+          set -Eeuo pipefail
+          export PATH="$RUNNER_TEMP/sel4-venv/bin:$PATH"
+          python3 -c 'import sys, ply, ply.yacc; print("Python:", sys.executable); print("PLY:", ply.__version__)'
+          command -v lualatex
+          test -s "$(kpsewhich ulem.sty)"
+          cd "$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0/l4v"
+          mkdir -p "$ISABELLE_HOME_USER/etc"
+          cp misc/etc/settings "$ISABELLE_HOME_USER/etc/settings"
+          ./isabelle/bin/isabelle version
+          ./isabelle/bin/isabelle components -a
+          ./isabelle/bin/isabelle build -bv -j1 -o threads=2 HOL 2>&1 | tee "$RUNNER_TEMP/isabelle-hol.log"
+
+      - name: Generate pinned X64 C parser sources
+        if: (env.PROOF_STAGE == 'autocorres' || env.PROOF_STAGE == 'cbase' || env.PROOF_STAGE == 'crefine') && steps.capacity.outputs.can_run == 'true'
+        run: |
+          set -Eeuo pipefail
+          cd "$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0/l4v"
+          make -C tools/c-parser c-parser-deps L4V_ARCH=X64 2>&1 | tee "$RUNNER_TEMP/x64-cparser-grammar-build.log"
+          test -s tools/c-parser/StrictC.lex.sml
+          test -s tools/c-parser/StrictC.grm.sig
+          test -s tools/c-parser/StrictC.grm.sml
+
+      - name: Build and assert proof-aligned X64 C inputs
+        if: (env.PROOF_STAGE == 'cbase' || env.PROOF_STAGE == 'crefine') && steps.capacity.outputs.can_run == 'true'
+        run: |
+          set -Eeuo pipefail
+          export PATH="$RUNNER_TEMP/sel4-venv/bin:$PATH"
+          ROOT="$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0/l4v"
+          make -C "$ROOT/tools/c-parser" c-parser-deps L4V_ARCH=X64 2>&1 | tee "$RUNNER_TEMP/x64-cparser-bootstrap.log"
+          cd "$ROOT/spec/cspec/c"
+          make cspec 2>&1 | tee "$RUNNER_TEMP/x64-cspec-build.log"
+          BUILD="$PWD/build/X64"
+          CACHE="$BUILD/CMakeCache.txt"
+          test -s "$CACHE"
+          grep -Eq '^KernelFastpath:BOOL=OFF$' "$CACHE"
+          grep -Eq '^KernelVerificationBuild:BOOL=ON$' "$CACHE"
+          grep -Eq '^KernelMaxNumNodes:(STRING|INTERNAL)=1$' "$CACHE"
+          grep -Eq '^KernelIOMMU:(BOOL|INTERNAL)=OFF$' "$CACHE"
+          grep -Eq '^KernelX86MicroArch:STRING=nehalem$' "$CACHE"
+          HEADER="$(find "$BUILD" -type f -name gen_config.h -print -quit)"
+          test -n "$HEADER" && test -s "$HEADER"
+          if grep -Eq '^[[:space:]]*#define[[:space:]]+CONFIG_FASTPATH([[:space:]]|$)' "$HEADER"; then exit 1; fi
+          grep -Eq '^[[:space:]]*#define[[:space:]]+CONFIG_VERIFICATION_BUILD[[:space:]]+1([[:space:]]|$)' "$HEADER"
+          PREPROCESSED="$BUILD/kernel_all_pp.c"
+          test -s "$PREPROCESSED"
+          if grep -Eq '^[[:space:]]*(fastpath_call|fastpath_reply_recv)[[:space:]]*\(' "$PREPROCESSED"; then exit 1; fi
+          sha256sum "$CACHE" "$HEADER" "$PREPROCESSED" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Plan the requested proof session
+        if: steps.capacity.outputs.can_run == 'true'
+        run: |
+          set -Eeuo pipefail
+          cd "$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0/l4v"
+          case "$PROOF_STAGE" in
+            aspec) target="ASpec"; kind="regression"; dependencies="" ;;
+            ainvs) target="AInvs"; kind="regression"; dependencies="--no-dependencies" ;;
+            corresk) target="CorresK"; kind="isabelle"; dependencies="" ;;
+            baserefine) target="BaseRefine"; kind="regression"; dependencies="--no-dependencies" ;;
+            refine) target="Refine"; kind="regression"; dependencies="--no-dependencies" ;;
+            autocorres) target="AutoCorres"; kind="isabelle"; dependencies="" ;;
+            cbase) target="CBaseRefine"; kind="regression"; dependencies="" ;;
+            crefine) target="CRefine"; kind="regression"; dependencies="--no-dependencies" ;;
+            *) echo "Unsupported proof stage: $PROOF_STAGE"; exit 2 ;;
+          esac
+          echo "## Planned Isabelle target: $target ($kind)" >> "$GITHUB_STEP_SUMMARY"
+          # ASpec and CBaseRefine retain upstream regression prerequisites for generated inputs.
+          if [[ "$kind" == "regression" ]]; then
+            if [[ -n "$dependencies" ]]; then
+              ./run_tests --dry-run --verbose $dependencies "$target" 2>&1 | tee "$RUNNER_TEMP/hosted-refinement-plan.log"
+            else
+              ./run_tests --dry-run --verbose "$target" 2>&1 | tee "$RUNNER_TEMP/hosted-refinement-plan.log"
+            fi
+          else
+            echo "Direct Isabelle session build: ./isabelle/bin/isabelle build -v -j1 -o threads=2 -d . $target" | tee "$RUNNER_TEMP/hosted-refinement-plan.log"
+          fi
+
+      - name: Run one proof session with telemetry and memory guard
+        id: proof
+        if: steps.capacity.outputs.can_run == 'true'
+        run: |
+          set -Eeuo pipefail
+          cd "$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0/l4v"
+          case "$PROOF_STAGE" in
+            aspec) target="ASpec"; kind="regression"; no_dependencies="false" ;;
+            ainvs) target="AInvs"; kind="regression"; no_dependencies="true" ;;
+            corresk) target="CorresK"; kind="isabelle"; no_dependencies="false" ;;
+            baserefine) target="BaseRefine"; kind="regression"; no_dependencies="true" ;;
+            refine) target="Refine"; kind="regression"; no_dependencies="true" ;;
+            autocorres) target="AutoCorres"; kind="isabelle"; no_dependencies="false" ;;
+            cbase) target="CBaseRefine"; kind="regression"; no_dependencies="false" ;;
+            crefine) target="CRefine"; kind="regression"; no_dependencies="true" ;;
+            *) exit 2 ;;
+          esac
+
+          LOG="$RUNNER_TEMP/hosted-refinement.log"
+          : > "$LOG"
+          if [[ "$kind" == "regression" ]]; then
+            args=(--verbose --scale-timeouts 1.0 --junit-report "$RUNNER_TEMP/hosted-refinement-junit.xml")
+            if [[ "$no_dependencies" == "true" ]]; then args+=(--no-dependencies); fi
+            args+=("$target")
+            echo "## Running one regression target: $target" >> "$GITHUB_STEP_SUMMARY"
+            echo "- Regression timeout scale: 1.0 (pinned upstream CPU budgets)" >> "$GITHUB_STEP_SUMMARY"
+            proof_command=(./run_tests "${args[@]}")
+          else
+            echo "## Running one Isabelle session: $target" >> "$GITHUB_STEP_SUMMARY"
+            proof_command=(./isabelle/bin/isabelle build -v -j1 -o threads=2 -d . "$target")
+          fi
+
+          # Isolate the proof process group so the memory guard can stop all
+          # Isabelle/PolyML children without killing the evidence collector.
+          setsid --wait "${proof_command[@]}" > "$LOG" 2>&1 &
+          proof_pid=$!
+          sleep 1
+          proof_pgid="$(ps -o pgid= -p "$proof_pid" | tr -d ' ')"
+          if [[ -z "$proof_pgid" ]]; then
+            echo "FAIL: cannot identify the isolated proof process group."
+            exit 1
+          fi
+          tail -n +1 -f "$LOG" &
+          tail_pid=$!
+
+          low_memory_samples=0
+          guard_triggered=false
+          while kill -0 "$proof_pid" 2>/dev/null; do
+            process_state="$(ps -o stat= -p "$proof_pid" 2>/dev/null | tr -d ' ' || true)"
+            [[ "$process_state" == Z* ]] && break
+
+            echo "::group::Proof telemetry $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            uptime
+            free -h
+            df -h "$RUNNER_TEMP"
+            avail_kib="$(awk '/MemAvailable:/ {print $2}' /proc/meminfo)"
+            for pressure in /proc/pressure/cpu /proc/pressure/memory /proc/pressure/io; do
+              if [[ -r "$pressure" ]]; then echo "--- $pressure"; cat "$pressure"; fi
+            done
+            cgroup_rel="$(awk -F: '$1 == "0" {print $3}' /proc/self/cgroup)"
+            cgroup_dir="/sys/fs/cgroup${cgroup_rel}"
+            for metric in memory.current memory.peak memory.max memory.events cpu.stat; do
+              if [[ -r "$cgroup_dir/$metric" ]]; then echo "--- $cgroup_dir/$metric"; cat "$cgroup_dir/$metric"; fi
+            done
+            ps -eo pid,ppid,etime,pcpu,pmem,rss,stat,comm --sort=-pcpu | head -n 24
+            echo "::endgroup::"
+
+            if (( avail_kib < 768*1024 )); then
+              low_memory_samples=$((low_memory_samples + 1))
+            else
+              low_memory_samples=0
+            fi
+            if (( low_memory_samples >= 3 )); then
+              guard_triggered=true
+              {
+                echo "reason=MemAvailable below 768 MiB for three consecutive one-minute samples"
+                echo "stage=$PROOF_STAGE"
+                echo "target=$target"
+                echo "captured_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+              } > "$RUNNER_TEMP/hosted-proof-memory-guard.txt"
+              echo "## MEMORY GUARD: stopping the proof process group before host exhaustion." >> "$GITHUB_STEP_SUMMARY"
+              kill -TERM -- "-$proof_pgid" 2>/dev/null || true
+              sleep 10
+              kill -KILL -- "-$proof_pgid" 2>/dev/null || true
+              break
+            fi
+            sleep 60
+          done
+
+          set +e
+          wait "$proof_pid"
+          proof_rc=$?
+          set -e
+          kill "$tail_pid" 2>/dev/null || true
+          wait "$tail_pid" 2>/dev/null || true
+          echo "$proof_rc" > "$RUNNER_TEMP/hosted-refinement.exit-code"
+          if [[ "$guard_triggered" == "true" ]]; then
+            echo "Proof stopped by the low-memory guard; this is an infrastructure stop, not a theorem failure."
+            exit 75
+          fi
+          exit "$proof_rc"
+
+      - name: Record completed Isabelle session checkpoint
+        if: success() && steps.capacity.outputs.can_run == 'true' && env.PROOF_STAGE != 'crefine'
+        run: |
+          set -Eeuo pipefail
+          case "$PROOF_STAGE" in
+            aspec) SESSION="ASpec"; MARKER=".hios-hosted-proof-aspec-checkpoint" ;;
+            ainvs) SESSION="AInvs"; MARKER=".hios-hosted-proof-ainvs-checkpoint" ;;
+            corresk) SESSION="CorresK"; MARKER=".hios-hosted-proof-corresk-checkpoint" ;;
+            baserefine) SESSION="BaseRefine"; MARKER=".hios-hosted-proof-baserefine-checkpoint" ;;
+            refine) SESSION="Refine"; MARKER=".hios-hosted-proof-refine-checkpoint" ;;
+            autocorres) SESSION="AutoCorres"; MARKER=".hios-hosted-proof-autocorres-checkpoint" ;;
+            cbase) SESSION="CBaseRefine"; MARKER=".hios-cbase-refine-checkpoint" ;;
+            *) exit 2 ;;
+          esac
+          mapfile -t HEAP_FILES < <(find "$ISABELLE_HEAPS" -type f -name "$SESSION" -size +0c -print)
+          if [[ "${#HEAP_FILES[@]}" -ne 1 ]]; then
+            echo "FAIL: expected exactly one completed $SESSION heap, found ${#HEAP_FILES[@]}"
+            exit 1
+          fi
+          HEAP="${HEAP_FILES[0]}"
+          HEAP_REL="${HEAP#"$ISABELLE_HEAPS"/}"
+          case "$HEAP_REL" in /*|*..*) exit 1 ;; */"$SESSION") ;; *) exit 1 ;; esac
+          HEAP_SHA="$(sha256sum "$HEAP" | awk '{print $1}')"
+          {
+            echo "schema=1"
+            echo "stage=$PROOF_STAGE"
+            echo "session=$SESSION"
+            echo "manifest=769124de60692b1ad9f52596a1db439f4fccd8f6"
+            echo "l4v=12c300e75bb0ca0c82f76496fafacd7e614c0aba"
+            echo "kernel=62e345c240a15671484530b4e6e069ce266c28d7"
+            echo "isabelle=e64f55a6b7d0e803f73f13e346e7630f3f021dc8"
+            echo "ml_platform=x86_64_32-linux"
+            echo "ml_system=polyml-5.9.2"
+            echo "arch=X64"
+            echo "KernelFastpath=OFF"
+            echo "KernelIOMMU=OFF"
+            echo "KernelMaxNumNodes=1"
+            echo "KernelX86MicroArch=nehalem"
+            echo "isabelle_build_opts=$ISABELLE_BUILD_OPTS"
+            echo "heap_relpath=$HEAP_REL"
+            echo "heap_sha256=$HEAP_SHA"
+          } > "$ISABELLE_HEAPS/$MARKER"
+          {
+            echo "## Completed Isabelle session checkpoint: $SESSION"
+            echo "- Heap: $HEAP_REL"
+            echo "- SHA-256: $HEAP_SHA"
+            du -sh "$ISABELLE_COMPONENTS_BASE" "$ISABELLE_HEAPS" "$ISABELLE_BROWSER_INFO" 2>/dev/null || true
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Record successful CRefine result
+        if: success() && steps.capacity.outputs.can_run == 'true' && env.PROOF_STAGE == 'crefine'
+        run: |
+          set -Eeuo pipefail
+          mapfile -t HEAP_FILES < <(find "$ISABELLE_HEAPS" -type f -name CRefine -size +0c -print)
+          test "${#HEAP_FILES[@]}" -eq 1
+          HEAP="${HEAP_FILES[0]}"
+          HEAP_REL="${HEAP#"$ISABELLE_HEAPS"/}"
+          HEAP_SHA="$(sha256sum "$HEAP" | awk '{print $1}')"
+          {
+            echo "schema=1"
+            echo "session=CRefine"
+            echo "stage=crefine"
+            echo "manifest=769124de60692b1ad9f52596a1db439f4fccd8f6"
+            echo "l4v=12c300e75bb0ca0c82f76496fafacd7e614c0aba"
+            echo "kernel=62e345c240a15671484530b4e6e069ce266c28d7"
+            echo "isabelle=e64f55a6b7d0e803f73f13e346e7630f3f021dc8"
+            echo "arch=X64"
+            echo "KernelFastpath=OFF"
+            echo "KernelIOMMU=OFF"
+            echo "KernelMaxNumNodes=1"
+            echo "KernelX86MicroArch=nehalem"
+            echo "heap_relpath=$HEAP_REL"
+            echo "heap_sha256=$HEAP_SHA"
+          } > "$ISABELLE_HEAPS/.hios-hosted-proof-crefine-checkpoint"
+          echo "## CRefine session heap: $HEAP_REL ($HEAP_SHA)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save completed parent session cache
+        id: checkpoint-cache-save
+        if: success() && steps.capacity.outputs.can_run == 'true' && env.PROOF_STAGE != 'crefine'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ steps.isabelle-paths.outputs.components_base }}
+            ${{ steps.isabelle-paths.outputs.heaps }}
+            ${{ steps.isabelle-paths.outputs.browser_info }}
+          key: ${{ env.PROOF_STAGE == 'aspec' && format('{0}-hosted-aspec-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'ainvs' && format('{0}-hosted-ainvs-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'corresk' && format('{0}-hosted-corresk-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'baserefine' && format('{0}-hosted-baserefine-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'refine' && format('{0}-hosted-refine-v1', env.CACHE_PREFIX) || env.PROOF_STAGE == 'autocorres' && format('{0}-hosted-autocorres-v1', env.CACHE_PREFIX) || env.CBASE_CACHE_KEY }}
+
+      - name: Capture hosted refinement evidence
+        if: always()
+        run: |
+          set -Eeuo pipefail
+          OUT="$RUNNER_TEMP/hosted-refinement-evidence"
+          mkdir -p "$OUT"
+          for file in proof-capacity.txt proof-source-lock.txt sel4-python-freeze.txt isabelle-hol.log \
+            x64-cparser-grammar-build.log x64-cparser-bootstrap.log x64-cspec-build.log \
+            hosted-refinement-plan.log hosted-refinement.log hosted-refinement.exit-code \
+            hosted-refinement-junit.xml hosted-proof-memory-guard.txt; do
+            if [[ -f "$RUNNER_TEMP/$file" ]]; then cp -a "$RUNNER_TEMP/$file" "$OUT/"; fi
+          done
+          if [[ -n "${ISABELLE_HEAPS:-}" ]]; then
+            for marker in \
+              .hios-hosted-proof-checkpoint \
+              .hios-hosted-proof-aspec-checkpoint \
+              .hios-hosted-proof-ainvs-checkpoint \
+              .hios-hosted-proof-corresk-checkpoint \
+              .hios-hosted-proof-baserefine-checkpoint \
+              .hios-hosted-proof-refine-checkpoint \
+              .hios-hosted-proof-autocorres-checkpoint \
+              .hios-cbase-refine-checkpoint \
+              .hios-hosted-proof-crefine-checkpoint; do
+              cp -a "$ISABELLE_HEAPS/$marker" "$OUT/" 2>/dev/null || true
+            done
+            du -sh "$ISABELLE_COMPONENTS_BASE" "$ISABELLE_HEAPS" "$ISABELLE_BROWSER_INFO" > "$OUT/isabelle-cache-sizes.txt" 2>&1 || true
+          fi
+          ROOT="$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0/l4v"
+          if [[ -f "$ROOT/machine/X64/Kernel_Config.thy" ]]; then cp "$ROOT/machine/X64/Kernel_Config.thy" "$OUT/"; fi
+          if [[ -f "$ROOT/spec/cspec/c/build/X64/CMakeCache.txt" ]]; then
+            grep -E '^(KernelFastpath|KernelVerificationBuild|KernelMaxNumNodes|KernelIOMMU|KernelX86MicroArch):' \
+              "$ROOT/spec/cspec/c/build/X64/CMakeCache.txt" > "$OUT/x64-cmake-config.txt" || true
+          fi
+          find "$OUT" -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 -r sha256sum > "$OUT/SHA256SUMS.txt"
+
+      - name: Upload hosted refinement evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sel4-x64-hosted-refinement-evidence
+          path: ${{ runner.temp }}/hosted-refinement-evidence
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Report hosted refinement outcome
+        if: always()
+        run: |
+          set -Eeuo pipefail
+          if [[ "${{ steps.capacity.outputs.can_run }}" != "true" ]]; then
+            echo "## RESULT: NOT RUN — hosted runner below capacity floor." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if [[ -f "$RUNNER_TEMP/hosted-proof-memory-guard.txt" ]]; then
+            echo "## RESULT: STOPPED BY MEMORY GUARD — no theorem failure is inferred; no checkpoint was saved." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if [[ ! -s "$RUNNER_TEMP/hosted-refinement.exit-code" ]] || [[ "$(cat "$RUNNER_TEMP/hosted-refinement.exit-code")" != "0" ]]; then
+            echo "## RESULT: requested stage did not complete; inspect the attached evidence. No proof success is claimed." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          case "$PROOF_STAGE" in
+            aspec) marker="$ISABELLE_HEAPS/.hios-hosted-proof-aspec-checkpoint" ;;
+            ainvs) marker="$ISABELLE_HEAPS/.hios-hosted-proof-ainvs-checkpoint" ;;
+            corresk) marker="$ISABELLE_HEAPS/.hios-hosted-proof-corresk-checkpoint" ;;
+            baserefine) marker="$ISABELLE_HEAPS/.hios-hosted-proof-baserefine-checkpoint" ;;
+            refine) marker="$ISABELLE_HEAPS/.hios-hosted-proof-refine-checkpoint" ;;
+            autocorres) marker="$ISABELLE_HEAPS/.hios-hosted-proof-autocorres-checkpoint" ;;
+            cbase) marker="$ISABELLE_HEAPS/.hios-cbase-refine-checkpoint" ;;
+            crefine) marker="$ISABELLE_HEAPS/.hios-hosted-proof-crefine-checkpoint" ;;
+            *) exit 2 ;;
+          esac
+          test -s "$marker"
+          if [[ "$PROOF_STAGE" != "crefine" ]]; then
+            test "${{ steps.checkpoint-cache-save.outcome }}" = "success"
+            echo "## RESULT: $PROOF_STAGE completed; exact session heap and SHA-256 checkpoint were saved." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "## RESULT: CRefine session completed for the pinned X64 slowpath C-level proof scope only; this is not binary verification or full-HIOS verification." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  workflow-lint:
+    name: Lint hosted refinement workflow (no proof execution)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout PR workflow
+        uses: actions/checkout@v4
+
+      - name: Set up Go for actionlint
+        uses: actions/setup-go@v6
+        with:
+          go-version: "1.26.0"
+
+      - name: Validate GitHub Actions workflow
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 .github/workflows/sel4-17.0.0-x64-hosted-refinement.yml
