@@ -2,6 +2,15 @@ name: seL4 17.0.0 X64 CRefine proof run
 
 on:
   workflow_dispatch:
+    inputs:
+      stage:
+        description: "Proof stage to run. crefine requires a successful CBaseRefine checkpoint."
+        type: choice
+        required: true
+        default: cbase
+        options:
+          - cbase
+          - crefine
   push:
     branches:
       - main
@@ -19,9 +28,11 @@ concurrency:
 
 jobs:
   x64-crefine:
-    name: Pinned l4v X64 CRefine (fastpath disabled)
+    name: Pinned l4v X64 CRefine staged proof
     runs-on: ubuntu-24.04
-    timeout-minutes: 300
+    timeout-minutes: 360
+    env:
+      PROOF_STAGE: ${{ github.event_name == 'workflow_dispatch' && inputs.stage == 'crefine' && 'crefine' || 'cbase' }}
     defaults:
       run:
         shell: bash
@@ -124,13 +135,79 @@ jobs:
 
       - name: Restore pinned Isabelle components and HOL heap cache
         id: isabelle-cache
-        uses: actions/cache@v4
+        if: env.PROOF_STAGE == 'cbase'
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.isabelle/contrib
             ~/.isabelle/heaps
             ~/.isabelle/browser_info
           key: isabelle-2025-2-${{ runner.os }}-e64f55a6b7d0e803f73f13e346e7630f3f021dc8-l4v-12c300e75bb0ca0c82f76496fafacd7e614c0aba-v1
+
+      - name: Restore exact CBaseRefine checkpoint
+        id: cbase-checkpoint-cache
+        if: env.PROOF_STAGE == 'crefine'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.isabelle/contrib
+            ~/.isabelle/heaps
+            ~/.isabelle/browser_info
+          key: isabelle-2025-2-Linux-l4v-12c300e75bb0ca0c82f76496fafacd7e614c0aba-kernel-62e345c240a15671484530b4e6e069ce266c28d7-manifest-769124de60692b1ad9f52596a1db439f4fccd8f6-x64-kfast-off-iommu-off-nodes1-nehalem-cbase-v1
+
+      - name: Verify exact CBaseRefine checkpoint before continuing
+        if: env.PROOF_STAGE == 'crefine'
+        env:
+          CBASE_CACHE_HIT: ${{ steps.cbase-checkpoint-cache.outputs.cache-hit }}
+        run: |
+          set -Eeuo pipefail
+          if [[ "$CBASE_CACHE_HIT" != "true" ]]; then
+            echo "FAIL: exact CBaseRefine checkpoint cache is missing; refusing to run CRefine."
+            exit 1
+          fi
+
+          MARKER="$HOME/.isabelle/heaps/.hios-cbase-refine-checkpoint"
+          test -s "$MARKER"
+          for expected in \
+            "schema=1" \
+            "session=Proofs/CBaseRefine" \
+            "manifest=769124de60692b1ad9f52596a1db439f4fccd8f6" \
+            "l4v=12c300e75bb0ca0c82f76496fafacd7e614c0aba" \
+            "kernel=62e345c240a15671484530b4e6e069ce266c28d7" \
+            "isabelle=e64f55a6b7d0e803f73f13e346e7630f3f021dc8" \
+            "ml_platform=x86_64_32-linux" \
+            "ml_system=polyml-5.9.2" \
+            "arch=X64" \
+            "KernelFastpath=OFF" \
+            "KernelIOMMU=OFF" \
+            "KernelMaxNumNodes=1" \
+            "KernelX86MicroArch=nehalem"; do
+            grep -Fqx "$expected" "$MARKER"
+          done
+
+          HEAP_REL="$(sed -n 's/^heap_relpath=//p' "$MARKER")"
+          EXPECTED_SHA="$(sed -n 's/^heap_sha256=//p' "$MARKER")"
+          test -n "$HEAP_REL"
+          test -n "$EXPECTED_SHA"
+          case "$HEAP_REL" in
+            /*|*..*) echo "FAIL: unsafe heap path in checkpoint marker"; exit 1 ;;
+            */Proofs/CBaseRefine) ;;
+            *) echo "FAIL: checkpoint marker does not identify the CBaseRefine heap"; exit 1 ;;
+          esac
+          HEAP="$HOME/.isabelle/heaps/$HEAP_REL"
+          test -s "$HEAP"
+          ACTUAL_SHA="$(sha256sum "$HEAP" | awk '{print $1}')"
+          if [[ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]]; then
+            echo "FAIL: cached CBaseRefine heap SHA-256 mismatch"
+            exit 1
+          fi
+          {
+            echo "## CBaseRefine checkpoint verified"
+            echo "- Cache key: exact source/config checkpoint"
+            echo "- Heap: $HEAP_REL"
+            echo "- SHA-256: $ACTUAL_SHA"
+            du -sh "$HOME/.isabelle/contrib" "$HOME/.isabelle/heaps" "$HOME/.isabelle/browser_info"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Initialize Isabelle 2025-2 components
         if: steps.capacity.outputs.can_run == 'true'
@@ -149,7 +226,7 @@ jobs:
           ./isabelle/bin/isabelle build -bv HOL 2>&1 | tee "$RUNNER_TEMP/isabelle-hol.log"
 
       - name: Save pinned Isabelle components and HOL heap cache
-        if: success() && steps.capacity.outputs.can_run == 'true' && steps.isabelle-cache.outputs.cache-hit != 'true'
+        if: success() && env.PROOF_STAGE == 'cbase' && steps.capacity.outputs.can_run == 'true' && steps.isabelle-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: |
@@ -232,7 +309,11 @@ jobs:
         run: |
           set -Eeuo pipefail
           cd "$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0/l4v"
-          ./run_tests --dry-run --verbose CRefine 2>&1 | tee "$RUNNER_TEMP/x64-crefine-plan.log"
+          if [[ "$PROOF_STAGE" == "crefine" ]]; then
+            ./run_tests --dry-run --verbose --no-dependencies CRefine 2>&1 | tee "$RUNNER_TEMP/x64-crefine-plan.log"
+          else
+            ./run_tests --dry-run --verbose CBaseRefine 2>&1 | tee "$RUNNER_TEMP/x64-crefine-plan.log"
+          fi
           cat "$RUNNER_TEMP/x64-crefine-plan.log" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Capture pre-proof baseline evidence
@@ -290,14 +371,24 @@ jobs:
         run: |
           set -Eeuo pipefail
           cd "$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0/l4v"
+          args=(--verbose --junit-report "$RUNNER_TEMP/x64-crefine-junit.xml")
+          if [[ "$PROOF_STAGE" == "crefine" ]]; then
+            args+=(--no-dependencies CRefine)
+            target="CRefine"
+          else
+            args+=(CBaseRefine)
+            target="CBaseRefine"
+          fi
           {
-            echo "## Proof invocation"
-            echo 'L4V_ARCH=X64 KERNEL_CMAKE_EXTRA_OPTIONS=-DKernelFastpath=OFF ./run_tests --verbose --junit-report x64-crefine-junit.xml CRefine'
-            echo "This uses the pinned X64 verified base config but explicitly disables fastpath to match the X64 Refine_C theory's fp=False assumption."
+            echo "## Proof invocation: $target"
+            printf 'L4V_ARCH=X64 KERNEL_CMAKE_EXTRA_OPTIONS=-DKernelFastpath=OFF ./run_tests'
+            printf ' %q' "${args[@]}"
+            printf '\n'
+            echo "Pinned X64 proof assumptions remain unchanged: fastpath OFF, IOMMU OFF, one node, nehalem."
           } >> "$GITHUB_STEP_SUMMARY"
           set +e
           run_proof() {
-            ./run_tests --verbose --junit-report "$RUNNER_TEMP/x64-crefine-junit.xml" CRefine 2>&1 | tee "$RUNNER_TEMP/x64-crefine.log"
+            ./run_tests "${args[@]}" 2>&1 | tee "$RUNNER_TEMP/x64-crefine.log"
             proof_rc=${PIPESTATUS[0]}
             echo "$proof_rc" > "$RUNNER_TEMP/x64-crefine.exit-code"
             return "$proof_rc"
@@ -326,6 +417,62 @@ jobs:
           fi
           exit "$proof_rc"
 
+      - name: Record completed CBaseRefine checkpoint
+        id: cbase-checkpoint
+        if: success() && env.PROOF_STAGE == 'cbase' && steps.capacity.outputs.can_run == 'true'
+        run: |
+          set -Eeuo pipefail
+          HEAPS="$HOME/.isabelle/heaps"
+          mapfile -t CBASE_HEAPS < <(find "$HEAPS" -type f -name 'CBaseRefine' -size +0c -print)
+          if [[ "${#CBASE_HEAPS[@]}" -ne 1 ]]; then
+            printf 'FAIL: expected exactly one completed CBaseRefine heap, found %s\n' "${#CBASE_HEAPS[@]}"
+            printf '%s\n' "${CBASE_HEAPS[@]}"
+            exit 1
+          fi
+          HEAP="${CBASE_HEAPS[0]}"
+          HEAP_REL="${HEAP#"$HEAPS"/}"
+          case "$HEAP_REL" in
+            */Proofs/CBaseRefine) ;;
+            *) echo "FAIL: unexpected Isabelle heap path: $HEAP_REL"; exit 1 ;;
+          esac
+          HEAP_SHA="$(sha256sum "$HEAP" | awk '{print $1}')"
+          MARKER="$HEAPS/.hios-cbase-refine-checkpoint"
+          cat > "$MARKER" <<EOF
+          schema=1
+          session=Proofs/CBaseRefine
+          manifest=769124de60692b1ad9f52596a1db439f4fccd8f6
+          l4v=12c300e75bb0ca0c82f76496fafacd7e614c0aba
+          kernel=62e345c240a15671484530b4e6e069ce266c28d7
+          isabelle=e64f55a6b7d0e803f73f13e346e7630f3f021dc8
+          ml_platform=x86_64_32-linux
+          ml_system=polyml-5.9.2
+          arch=X64
+          KernelFastpath=OFF
+          KernelIOMMU=OFF
+          KernelMaxNumNodes=1
+          KernelX86MicroArch=nehalem
+          heap_relpath=$HEAP_REL
+          heap_sha256=$HEAP_SHA
+          EOF
+          {
+            echo "## Completed CBaseRefine session checkpoint prepared"
+            echo "- Heap: $HEAP_REL"
+            echo "- SHA-256: $HEAP_SHA"
+            echo "- Checkpoint directory sizes:"
+            du -sh "$HOME/.isabelle/contrib" "$HOME/.isabelle/heaps" "$HOME/.isabelle/browser_info"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save completed CBaseRefine session checkpoint
+        id: cbase-checkpoint-save
+        if: success() && env.PROOF_STAGE == 'cbase' && steps.capacity.outputs.can_run == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.isabelle/contrib
+            ~/.isabelle/heaps
+            ~/.isabelle/browser_info
+          key: isabelle-2025-2-Linux-l4v-12c300e75bb0ca0c82f76496fafacd7e614c0aba-kernel-62e345c240a15671484530b4e6e069ce266c28d7-manifest-769124de60692b1ad9f52596a1db439f4fccd8f6-x64-kfast-off-iommu-off-nodes1-nehalem-cbase-v1
+
       - name: Capture generated proof configuration
         if: always()
         run: |
@@ -343,6 +490,7 @@ jobs:
           cp -a "$RUNNER_TEMP/x64-crefine-plan.log" "$OUT/" 2>/dev/null || true
           cp -a "$RUNNER_TEMP/x64-crefine-junit.xml" "$OUT/" 2>/dev/null || true
           cp -a "$RUNNER_TEMP/x64-crefine.exit-code" "$OUT/" 2>/dev/null || true
+          cp -a "$HOME/.isabelle/heaps/.hios-cbase-refine-checkpoint" "$OUT/" 2>/dev/null || true
           ROOT="$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0"
           if [[ -d "$ROOT/l4v/spec/cspec/c/build/X64" ]]; then
             mkdir -p "$OUT/l4v-cspec-build"
@@ -376,9 +524,18 @@ jobs:
             exit 0
           fi
           if [[ -f "$RUNNER_TEMP/x64-crefine.exit-code" ]] && [[ "$(cat "$RUNNER_TEMP/x64-crefine.exit-code")" == "0" ]]; then
-            echo "## RESULT: CRefine session completed successfully. This is the pinned X64 slowpath/fastpath-disabled C-level refinement proof only; it is not binary verification, fastpath proof, HIOS verification or hardware qualification." >> "$GITHUB_STEP_SUMMARY"
+            if [[ "$PROOF_STAGE" == "cbase" ]]; then
+              if [[ -s "$HOME/.isabelle/heaps/.hios-cbase-refine-checkpoint" ]] && [[ "${{ steps.cbase-checkpoint-save.outcome }}" == "success" ]]; then
+                echo "## RESULT: CBaseRefine completed; exact pinned session heap and metadata checkpoint saved. CRefine has NOT yet run." >> "$GITHUB_STEP_SUMMARY"
+              else
+                echo "## RESULT: CBaseRefine ran, but its resumable checkpoint was not saved. Do not start CRefine." >> "$GITHUB_STEP_SUMMARY"
+                exit 1
+              fi
+            else
+              echo "## RESULT: CRefine session completed successfully. This is the pinned X64 slowpath/fastpath-disabled C-level refinement proof only; it is not binary verification, fastpath proof, HIOS verification or hardware qualification." >> "$GITHUB_STEP_SUMMARY"
+            fi
           else
-            echo "## RESULT: proof session failed or did not complete. Review uploaded logs; do not treat this as proof success." >> "$GITHUB_STEP_SUMMARY"
+            echo "## RESULT: requested proof stage failed, timed out or did not complete. Review uploaded logs; do not treat this as proof success." >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
 
