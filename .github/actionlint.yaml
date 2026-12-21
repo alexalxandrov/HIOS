@@ -1,0 +1,4 @@
+# Custom labels used by the dedicated self-hosted formal-proof runner.
+self-hosted-runner:
+  labels:
+    - hios-proof-64gb

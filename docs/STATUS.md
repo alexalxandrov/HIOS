@@ -1,8 +1,8 @@
 # HIOS engineering status and agent handoff
 
-Last checked: **2026-12-21 13:12 UTC**  
+Last checked: **2026-12-21 14:50 UTC**  
 Repository: [alexalxandrov/HIOS](https://github.com/alexalxandrov/HIOS)  
-Current `main` HEAD: `64aadeda5334b7efa8f1ed2aba9d5f4f83d4a4e4` (status-only refresh after the proof run was queued).  
+Current `main` HEAD: `aa584b78030803b21c625780f11e216275e762ee`.  
 Staged X64 CRefine checkpoint workflow merged by [PR #13](https://github.com/alexalxandrov/HIOS/pull/13).  
 Prototype 2 merge commit from PR #10: `62dcf5f431c75de27c3bfcf81f4c10c134728d89`  
 Prototype 1 merged by [PR #9](https://github.com/alexalxandrov/HIOS/pull/9), squash commit `26e86106cd8ce29946c4ec1eb6d82fe3c71422af`  
@@ -86,3 +86,19 @@ Infrastructure and pre-proof stages passed:
 **Memory finding:** `14.64GB` is not a heap-file size. In the pinned l4v regression runner, test memory is read from `memusage.process_poller` and formatted as bytes divided by `1024^3`; the pinned `memusage.py` samples proportional-set-size (PSS) for the test process and its children. Thus the `CKernel` test reached about **14.64 GiB peak process-tree PSS**. The pre-proof capacity snapshot shows 16,367,496 KiB total RAM and 15,465,492 KiB available (about 15.61 GiB total / 14.75 GiB available), with 88,943,100 KiB free filesystem space. This places the measured CKernel peak close to the runner's available-RAM budget and makes memory pressure the leading explanation for the later runner communication loss, but the unavailable final telemetry means an actual OOM kill is **not proven**.
 
 No successful `CBaseRefine` session completion, no `.hios-cbase-refine-checkpoint` marker or heap checkpoint, and no `CRefine` run resulted. This is an infrastructure/runner failure, not evidence that a seL4 theorem failed. Do not retry this workload on the same 16-GiB hosted runner. The next attempt needs a runner with substantially more RAM (32 GiB is a practical minimum to test; 64 GiB provides safer headroom) and telemetry retained outside the proof runner if possible. A complete `CBaseRefine` session is still required before moving to `CRefine`.
+
+### Next attempt — dedicated 64-GiB-class self-hosted runner
+
+Implementation branch: [`ci/self-hosted-64gb-long-proof`](https://github.com/alexalxandrov/HIOS/tree/ci/self-hosted-64gb-long-proof).
+
+The next proof attempt is prepared but **not dispatched**:
+- Proof execution is now manual-only and restricted to `workflow_dispatch` on `refs/heads/main`; merging or pushing workflow edits will not automatically queue a proof job.
+- The proof job targets `[self-hosted, linux, x64, hios-proof-64gb]`.
+- Job timeout is **1080 minutes (18 hours)**. Self-hosted job execution is limited by GitHub to five days; the selected timeout stays below the 24-hour `GITHUB_TOKEN` lifetime caveat.
+- Capacity gate requires at least 58 GiB total RAM, 54 GiB initially available, 16 logical CPU threads and 80 GiB free workspace disk.
+- Host dependencies are provisioned once via `tools/provision-sel4-proof-host.sh`; the workflow verifies them rather than running privileged package installation during proof execution.
+- Per-minute telemetry now records memory/cpu/io PSI, cgroup memory and CPU counters, RAM, disk, uptime and top processes.
+
+Security constraint: HIOS is a public repository. The proof job never runs for pull requests; PRs use only the standard hosted lint job. The runner is documented as an ephemeral, disposable VM dedicated to HIOS, without personal credentials or private-network access. Do not use a persistent personal workstation as a public-repository runner.
+
+Runbook: [`docs/SEL4-PROOF-RUNNER.md`](SEL4-PROOF-RUNNER.md). The workflow has no eligible runner until the owner registers an online runner with the exact custom label. The current PR's actionlint check must pass before merge; no new proof run should be attempted on the old 16-GiB hosted runner.

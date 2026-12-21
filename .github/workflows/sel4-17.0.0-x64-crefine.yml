@@ -11,12 +11,6 @@ on:
         options:
           - cbase
           - crefine
-  push:
-    branches:
-      - main
-    paths:
-      - ".github/workflows/sel4-17.0.0-x64-crefine.yml"
-      - "tools/verify-sel4-source-lock.sh"
   pull_request:
     paths:
       - ".github/workflows/sel4-17.0.0-x64-crefine.yml"
@@ -31,10 +25,11 @@ concurrency:
 
 jobs:
   x64-crefine:
-    if: github.event_name != 'pull_request'
-    name: Pinned l4v X64 CRefine staged proof
-    runs-on: ubuntu-24.04
-    timeout-minutes: 360
+    # Formal proof execution is manual and restricted to the trusted default branch.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    name: Pinned l4v X64 CRefine staged proof (64 GiB self-hosted)
+    runs-on: [self-hosted, linux, x64, hios-proof-64gb]
+    timeout-minutes: 1080
     env:
       PROOF_STAGE: ${{ github.event.inputs.stage || 'cbase' }}
     defaults:
@@ -56,42 +51,39 @@ jobs:
           total_kib="$(awk '/MemTotal:/ {print $2}' /proc/meminfo)"
           avail_kib="$(awk '/MemAvailable:/ {print $2}' /proc/meminfo)"
           free_kib="$(df -Pk "$RUNNER_TEMP" | awk 'NR==2 {print $4}')"
+          cpu_count="$(nproc --all)"
           total_gib="$(awk -v n="$total_kib" 'BEGIN {printf "%.2f", n/1048576}')"
           avail_gib="$(awk -v n="$avail_kib" 'BEGIN {printf "%.2f", n/1048576}')"
           free_gib="$(awk -v n="$free_kib" 'BEGIN {printf "%.2f", n/1048576}')"
           {
             echo "## Proof runner capacity"
-            echo "- Total RAM: ${total_gib} GiB"
-            echo "- Available RAM at start: ${avail_gib} GiB"
-            echo "- Free runner filesystem: ${free_gib} GiB"
-            echo "- l4v README guidance for C refinement: approximately 16 GB RAM, 64-bit Poly/ML."
+            echo "- CPU threads: $cpu_count"
+            echo "- Total RAM: $total_gib GiB"
+            echo "- Available RAM at start: $avail_gib GiB"
+            echo "- Free runner filesystem: $free_gib GiB"
+            echo "- Required profile: at least 58 GiB total RAM, 54 GiB available RAM, 16 CPU threads and 80 GiB free disk."
           } >> "$GITHUB_STEP_SUMMARY"
-          printf 'total_kib=%s\navail_kib=%s\nfree_kib=%s\n' "$total_kib" "$avail_kib" "$free_kib" > "$RUNNER_TEMP/proof-capacity.txt"
-          # 15 GiB is approximately 16.1 decimal GB, matching the l4v README's ~16 GB guidance.
-          if (( total_kib >= 15*1024*1024 && avail_kib >= 14*1024*1024 && free_kib >= 20*1024*1024 )); then
+          printf 'cpu_count=%s\ntotal_kib=%s\navail_kib=%s\nfree_kib=%s\n' "$cpu_count" "$total_kib" "$avail_kib" "$free_kib" > "$RUNNER_TEMP/proof-capacity.txt"
+          # Run #27 measured 14.64 GiB peak PSS for CKernel alone on a 16-GiB host.
+          # Require a 64-GiB-class machine with adequate free memory and workspace disk.
+          if (( cpu_count >= 16 && total_kib >= 58*1024*1024 && avail_kib >= 54*1024*1024 && free_kib >= 80*1024*1024 )); then
             echo "can_run=true" >> "$GITHUB_OUTPUT"
-            echo "Capacity gate: PASS" >> "$GITHUB_STEP_SUMMARY"
+            echo "Capacity gate: PASS (64-GiB-class proof runner)" >> "$GITHUB_STEP_SUMMARY"
           else
             echo "can_run=false" >> "$GITHUB_OUTPUT"
-            echo "Capacity gate: NOT RUN — runner does not meet the minimum RAM/disk threshold. No proof session will be started." >> "$GITHUB_STEP_SUMMARY"
+            echo "Capacity gate: NOT RUN — runner is below the HIOS proof resource profile. No proof session will be started." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
           fi
 
-      - name: Install X64 proof host dependencies
+      - name: Verify preinstalled X64 proof host dependencies
         if: steps.capacity.outputs.can_run == 'true'
         run: |
           set -Eeuo pipefail
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends \
-            build-essential cmake ninja-build git curl repo \
-            python3 python3-dev python3-pip python3-venv \
-            libxml2-utils ccache ncurses-dev librsvg2-bin \
-            device-tree-compiler zlib1g-dev libarchive-dev \
-            mlton haskell-stack \
-            texlive-latex-base texlive-luatex texlive-fonts-recommended \
-            texlive-latex-recommended texlive-latex-extra \
-            texlive-metapost texlive-bibtex-extra texlive-plain-generic
+          for command_name in cmake ninja gcc ld stack lualatex kpsewhich repo python3 git curl; do
+            command -v "$command_name"
+          done
           {
-            echo "## Proof build tools"
+            echo "## Preinstalled proof build tools"
             uname -a
             cmake --version | head -n 1
             ninja --version
@@ -99,20 +91,15 @@ jobs:
             ld --version | head -n 1
             stack --version
             dpkg-query -W -f='MLton package: ${Version}\n' mlton-compiler
-            command -v lualatex
             lualatex --version | head -n 1
-            command -v kpsewhich
             ulem_path="$(kpsewhich ulem.sty)"
             test -n "$ulem_path" && test -s "$ulem_path"
             echo "TeX package ulem.sty: $ulem_path"
             dpkg-query -W -f='TeX Live LaTeX base: ${Version}\n' texlive-latex-base
             dpkg-query -W -f='TeX Live LuaTeX: ${Version}\n' texlive-luatex
             repo --version
-          # l4v's pinned spec/haskell/stack.yaml uses LTS 20.25.
-          # Its spec/haskell/Makefile bootstraps GHC and cabal-install via:
-          # stack --install-ghc build cabal-install
-          # Do not create a second, floating global Stack resolver here.
-          stack --version
+            # l4v's pinned spec/haskell/stack.yaml uses LTS 20.25.
+            # Its Makefile bootstraps GHC and cabal-install through Stack.
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install pinned seL4 Python dependencies
@@ -436,10 +423,25 @@ jobs:
           proof_pid=$!
           (
             while kill -0 "$proof_pid" 2>/dev/null; do
-              echo "::group::CRefine runner telemetry $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+              echo "::group::HIOS proof runner telemetry $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+              uptime
               free -h
               df -h "$RUNNER_TEMP"
-              ps -eo pid,ppid,etime,pcpu,pmem,rss,stat,comm --sort=-pcpu | head -n 18
+              for pressure in /proc/pressure/cpu /proc/pressure/memory /proc/pressure/io; do
+                if [[ -r "$pressure" ]]; then
+                  echo "--- $pressure"
+                  cat "$pressure"
+                fi
+              done
+              cgroup_rel="$(awk -F: '$1 == "0" {print $3}' /proc/self/cgroup)"
+              cgroup_dir="/sys/fs/cgroup${cgroup_rel}"
+              for metric in memory.current memory.peak memory.max memory.events cpu.stat; do
+                if [[ -r "$cgroup_dir/$metric" ]]; then
+                  echo "--- $cgroup_dir/$metric"
+                  cat "$cgroup_dir/$metric"
+                fi
+              done
+              ps -eo pid,ppid,etime,pcpu,pmem,rss,stat,comm --sort=-pcpu | head -n 24
               echo "::endgroup::"
               sleep 60
             done
@@ -584,7 +586,7 @@ jobs:
   collect-run-diagnostics:
     name: Collect proof diagnostics on an independent runner
     # This job must still run if the proof runner or proof step fails.
-    if: always() && github.event_name != 'pull_request'
+    if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs:
       - x64-crefine
     runs-on: ubuntu-24.04
