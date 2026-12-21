@@ -18,56 +18,63 @@ concurrency:
 
 jobs:
   aspec:
-    name: "1/8 — ASpec"
+    name: "1/9 — ASpec"
     uses: ./.github/workflows/sel4-17.0.0-x64-hosted-refinement.yml
     with:
       stage: aspec
 
   ainvs:
-    name: "2/8 — AInvs"
+    name: "2/9 — AInvs"
     needs: aspec
     uses: ./.github/workflows/sel4-17.0.0-x64-hosted-refinement.yml
     with:
       stage: ainvs
 
   corresk:
-    name: "3/8 — CorresK"
+    name: "3/9 — CorresK"
     needs: ainvs
     uses: ./.github/workflows/sel4-17.0.0-x64-hosted-refinement.yml
     with:
       stage: corresk
 
   baserefine:
-    name: "4/8 — BaseRefine"
+    name: "4/9 — BaseRefine"
     needs: corresk
     uses: ./.github/workflows/sel4-17.0.0-x64-hosted-refinement.yml
     with:
       stage: baserefine
 
   refine:
-    name: "5/8 — Refine"
+    name: "5/9 — Refine"
     needs: baserefine
     uses: ./.github/workflows/sel4-17.0.0-x64-hosted-refinement.yml
     with:
       stage: refine
 
   autocorres:
-    name: "6/8 — AutoCorres"
+    name: "6/9 — AutoCorres"
     needs: refine
     uses: ./.github/workflows/sel4-17.0.0-x64-hosted-refinement.yml
     with:
       stage: autocorres
 
   cbase:
-    name: "7/8 — CBaseRefine"
+    name: "7/9 — CBaseRefine"
     needs: autocorres
     uses: ./.github/workflows/sel4-17.0.0-x64-hosted-refinement.yml
     with:
       stage: cbase
 
   crefine:
-    name: "8/8 — CRefine"
+    name: "8/9 — CRefine"
     needs: cbase
     uses: ./.github/workflows/sel4-17.0.0-x64-hosted-refinement.yml
     with:
       stage: crefine
+
+  regression:
+    name: "9/9 — Complete upstream X64 regression suite"
+    needs: crefine
+    uses: ./.github/workflows/sel4-17.0.0-x64-hosted-refinement.yml
+    with:
+      stage: regression
