@@ -11,12 +11,6 @@ on:
         options:
           - cbase
           - crefine
-  push:
-    branches:
-      - main
-    paths:
-      - ".github/workflows/sel4-17.0.0-x64-crefine.yml"
-      - "tools/verify-sel4-source-lock.sh"
   pull_request:
     paths:
       - ".github/workflows/sel4-17.0.0-x64-crefine.yml"
@@ -31,10 +25,11 @@ concurrency:
 
 jobs:
   x64-crefine:
-    if: github.event_name != 'pull_request'
-    name: Pinned l4v X64 CRefine staged proof
-    runs-on: ubuntu-24.04
-    timeout-minutes: 360
+    # Formal proof execution is manual and restricted to the trusted default branch.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    name: Pinned l4v X64 CRefine staged proof (64 GiB self-hosted)
+    runs-on: [self-hosted, linux, x64, hios-proof-64gb]
+    timeout-minutes: 1080
     env:
       PROOF_STAGE: ${{ github.event.inputs.stage || 'cbase' }}
     defaults:
@@ -56,24 +51,28 @@ jobs:
           total_kib="$(awk '/MemTotal:/ {print $2}' /proc/meminfo)"
           avail_kib="$(awk '/MemAvailable:/ {print $2}' /proc/meminfo)"
           free_kib="$(df -Pk "$RUNNER_TEMP" | awk 'NR==2 {print $4}')"
+          cpu_count="$(nproc --all)"
           total_gib="$(awk -v n="$total_kib" 'BEGIN {printf "%.2f", n/1048576}')"
           avail_gib="$(awk -v n="$avail_kib" 'BEGIN {printf "%.2f", n/1048576}')"
           free_gib="$(awk -v n="$free_kib" 'BEGIN {printf "%.2f", n/1048576}')"
           {
             echo "## Proof runner capacity"
-            echo "- Total RAM: ${total_gib} GiB"
-            echo "- Available RAM at start: ${avail_gib} GiB"
-            echo "- Free runner filesystem: ${free_gib} GiB"
-            echo "- l4v README guidance for C refinement: approximately 16 GB RAM, 64-bit Poly/ML."
+            echo "- CPU threads: $cpu_count"
+            echo "- Total RAM: $total_gib GiB"
+            echo "- Available RAM at start: $avail_gib GiB"
+            echo "- Free runner filesystem: $free_gib GiB"
+            echo "- Required profile: at least 60 GiB total RAM, 56 GiB available RAM, 16 CPU threads and 80 GiB free disk."
           } >> "$GITHUB_STEP_SUMMARY"
-          printf 'total_kib=%s\navail_kib=%s\nfree_kib=%s\n' "$total_kib" "$avail_kib" "$free_kib" > "$RUNNER_TEMP/proof-capacity.txt"
-          # 15 GiB is approximately 16.1 decimal GB, matching the l4v README's ~16 GB guidance.
-          if (( total_kib >= 15*1024*1024 && avail_kib >= 14*1024*1024 && free_kib >= 20*1024*1024 )); then
+          printf 'cpu_count=%s\ntotal_kib=%s\navail_kib=%s\nfree_kib=%s\n' "$cpu_count" "$total_kib" "$avail_kib" "$free_kib" > "$RUNNER_TEMP/proof-capacity.txt"
+          # Run #27 measured 14.64 GiB peak PSS for CKernel alone on a 16-GiB host.
+          # Require a 64-GiB-class machine with adequate free memory and workspace disk.
+          if (( cpu_count >= 16 && total_kib >= 60*1024*1024 && avail_kib >= 56*1024*1024 && free_kib >= 80*1024*1024 )); then
             echo "can_run=true" >> "$GITHUB_OUTPUT"
-            echo "Capacity gate: PASS" >> "$GITHUB_STEP_SUMMARY"
+            echo "Capacity gate: PASS (64-GiB-class proof runner)" >> "$GITHUB_STEP_SUMMARY"
           else
             echo "can_run=false" >> "$GITHUB_OUTPUT"
-            echo "Capacity gate: NOT RUN — runner does not meet the minimum RAM/disk threshold. No proof session will be started." >> "$GITHUB_STEP_SUMMARY"
+            echo "Capacity gate: NOT RUN — runner is below the HIOS proof resource profile. No proof session will be started." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
           fi
 
       - name: Install X64 proof host dependencies
