@@ -179,7 +179,7 @@ jobs:
           cp misc/etc/settings "$ISABELLE_HOME_USER/etc/settings"
           ./isabelle/bin/isabelle version
           ./isabelle/bin/isabelle components -a
-          ./isabelle/bin/isabelle build -bv HOL 2>&1 | tee "$RUNNER_TEMP/isabelle-hol.log"
+          ./isabelle/bin/isabelle build -bv -j1 -o threads=2 HOL 2>&1 | tee "$RUNNER_TEMP/isabelle-hol.log"
 
       - name: Generate pinned X64 C parser sources
         if: steps.capacity.outputs.can_run == 'true'
