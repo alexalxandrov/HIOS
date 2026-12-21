@@ -241,6 +241,32 @@ jobs:
           ./isabelle/bin/isabelle components -a
           ./isabelle/bin/isabelle build -bv -j1 -o threads=2 HOL 2>&1 | tee "$RUNNER_TEMP/isabelle-hol.log"
 
+      # Generated design/machine theories are workspace outputs, not part of the AInvs heap cache.
+      - name: Prepare generated X64 specification theories for CorresK
+        if: env.PROOF_STAGE == 'corresk' && steps.capacity.outputs.can_run == 'true'
+        run: |
+          set -Eeuo pipefail
+          ROOT="$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0/l4v"
+          cd "$ROOT"
+          # ExecSpec depends on the Haskell-generated X64 design and machine theories.
+          # ASpec-files regenerates the documentation inputs that are also consumed
+          # through the ASpec dependency of the CorresK session.
+          make -C spec ASpec-files ExecSpec 2>&1 | tee "$RUNNER_TEMP/corresk-prerequisites.log"
+          for generated in \\
+            spec/design/API_H.thy \\
+            spec/design/X64/ArchIntermediate_H.thy \\
+            spec/machine/X64/MachineTypes.thy \\
+            spec/machine/X64/Kernel_Config.thy \\
+            spec/abstract/document/VERSION.tex \\
+            spec/abstract/document/git-root.tex \\
+            spec/abstract/document/gitrev.tex; do
+            test -s "$generated" || {
+              echo "Missing generated CorresK input: $generated"
+              exit 1
+            }
+          done
+          echo "Generated X64 specification inputs and built ExecSpec before CorresK." >> "$GITHUB_STEP_SUMMARY"
+
       - name: Generate pinned X64 C parser sources
         if: (env.PROOF_STAGE == 'autocorres' || env.PROOF_STAGE == 'cbase' || env.PROOF_STAGE == 'crefine') && steps.capacity.outputs.can_run == 'true'
         run: |
@@ -503,7 +529,7 @@ jobs:
           for file in proof-capacity.txt proof-source-lock.txt sel4-python-freeze.txt isabelle-hol.log \
             x64-cparser-grammar-build.log x64-cparser-bootstrap.log x64-cspec-build.log \
             hosted-refinement-plan.log hosted-refinement.log hosted-refinement.exit-code \
-            hosted-refinement-junit.xml hosted-proof-memory-guard.txt; do
+            hosted-refinement-junit.xml hosted-proof-memory-guard.txt corresk-prerequisites.log; do
             if [[ -f "$RUNNER_TEMP/$file" ]]; then cp -a "$RUNNER_TEMP/$file" "$OUT/"; fi
           done
           if [[ -n "${ISABELLE_HEAPS:-}" ]]; then
