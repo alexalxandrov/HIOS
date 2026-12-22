@@ -780,8 +780,9 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
         return -1;
     }
 
+    /* fault_ep is a CPtr in the child's CSpace; slot 1 holds its send-only endpoint cap. */
     const seL4_Error fault_config = seL4_TCB_Configure(
-        tcb_slot, endpoint_slot, cnode_slot, cspace_data,
+        tcb_slot, 1, cnode_slot, cspace_data,
         seL4_CapInitThreadVSpace, 0,
         ipc_buffer, seL4_CapInitThreadIPCBuffer);
     if (fault_config != seL4_NoError) {
