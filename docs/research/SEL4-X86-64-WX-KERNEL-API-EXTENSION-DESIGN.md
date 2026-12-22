@@ -72,6 +72,18 @@ Compatibility alternatives that must be evaluated before implementation:
 
 Current recommendation for review: prefer option 1 for HIOS if the compatibility break is accepted and fully migrated in the pinned tree. It avoids split generic/X86 authority semantics. Do not implement until the generated interface, every in-tree call site, tutorial build glue and all affected architectures have been enumerated. The 64-bit rights object remains one machine word, so adding one low-word bit does not by itself enlarge the syscall argument or rights-object storage; the generated constructor/API change is the primary compatibility concern.
 
+## 3c. Cross-architecture layout audit
+
+The Execute authority storage cannot be added blindly to the common X86 frame-cap code:
+
+- X86-64 frame caps have four padding bits in the second word, as noted above.
+- X86-32 frame caps do not have an equivalent free bit in the same layout: their fields occupy the available positions, with only one padding bit in each word and a different split layout.
+- ARM64 frame caps have six padding bits; RISC-V64 has fifteen. These are not evidence that those architectures already enforce the proposed Execute semantics.
+- `src/arch/x86/object/objecttype.c:Arch_maskCapRights()` is shared by X86-32 and X86-64. Any new `capFExecute` getter/setter must therefore be guarded by the actual build architecture or moved into mode-specific helpers. An unconditional X64 field access would break the X86-32 build.
+- X86 EPT mappings are a separate path in `src/arch/x86/kernel/ept.c`; the HIOS X64 user-VSpace W^X change must not accidentally claim or alter guest-EPT execute semantics.
+
+This strengthens the case for keeping the initial change explicitly X86-64-only and compiling a configuration matrix that includes at least the selected PC99 X64 profile plus an X86-32 compile check for shared source compatibility. ARM and RISC-V should either reject unsupported Execute-right requests or receive separately designed semantics; silently ignoring the new bit is not acceptable.
+
 ## 4. Kernel enforcement path to audit and modify
 
 Before implementation, trace the exact pinned call chain from generated syscall stub through the X86 page invocation decoder to PTE creation. The patch must cover:
