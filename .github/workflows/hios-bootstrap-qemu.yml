@@ -295,6 +295,7 @@ jobs:
             exit 1
           fi
           for marker in \
+            'HIOS_CHILD_ELF_EMBEDDED' \
             'HIOS_RETYPE_NEGATIVE case=undersized_untyped' \
             'HIOS_RETYPE_NEGATIVE case=insufficient_memory' \
             'HIOS_RETYPE_NEGATIVE case=occupied_destination' \
@@ -326,7 +327,7 @@ jobs:
             echo "CPU NX support or EFER.NXE readback check failed"
             exit 1
           fi
-          if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|EXEC)_ERROR' "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log" 2>/dev/null; then
+          if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|CHILD_ELF|EXEC)_ERROR' "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log" 2>/dev/null; then
             echo "Bootstrap reported a fatal experiment error"
             exit 1
           fi
