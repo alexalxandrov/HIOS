@@ -119,12 +119,15 @@ jobs:
           set -Eeuo pipefail
           KERNEL="$RUNNER_TEMP/hios-workspace/kernel"
           PATCH="$GITHUB_WORKSPACE/patches/sel4-17.0.0/0001-x86-64-require-nx-and-enable-nxe.patch"
+          EXEC_PATCH="$GITHUB_WORKSPACE/patches/sel4-17.0.0/0002-x86-64-frame-execute-right.patch"
           git -C "$KERNEL" apply --check "$PATCH"
           git -C "$KERNEL" apply "$PATCH"
+          git -C "$KERNEL" apply --recount --check "$EXEC_PATCH"
+          git -C "$KERNEL" apply --recount "$EXEC_PATCH"
           git -C "$KERNEL" diff --check
           git -C "$KERNEL" diff --stat
           git -C "$KERNEL" diff --binary > "$RUNNER_TEMP/hios-kernel-patch.diff"
-          sha256sum "$PATCH" | tee "$RUNNER_TEMP/hios-kernel-patch.sha256"
+          sha256sum "$PATCH" "$EXEC_PATCH" | tee "$RUNNER_TEMP/hios-kernel-patch.sha256"
           cat "$RUNNER_TEMP/hios-kernel-patch.sha256" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Stage HIOS root-task project in pinned tutorial workspace
