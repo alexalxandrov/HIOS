@@ -316,8 +316,10 @@ jobs:
             'child_slot0=0 child_slot1=4' \
             'HIOS_CHILD_CSPACE child_nonempty_slots=1' \
             'HIOS_CHILD_CLEANUP revoke_tcb=0 revoke_cnode=0' \
-            'HIOS_CHILD_READY cspace_slots=16 delegated_caps=2 normal_endpoint=CanWrite fault_endpoint=CanWrite+CanGrantReply' \
-            'HIOS_EXEC_PROTECTION_READY wx_rejected=1 execute_cap_attenuated=1 nx_instruction_fault=1'; do
+            'HIOS_CHILD_READY cspace_slots=16 delegated_caps=2 normal_endpoint=CanWrite fault_endpoint=CanWrite+CanGrantReply shared_vspace=0 memory_isolation=1 child_payload=1' \
+            'HIOS_EXEC_PROTECTION_READY wx_rejected=1 execute_cap_attenuated=1 nx_instruction_fault=1' \
+            'HIOS_CHILD_VSPACE_READY separate_pml4=1 asid_assigned=1 private_segments=3 shared_frames=1 parent_memory_fault=1' \
+            'HIOS_CHILD_VSPACE_CLEANUP revoke_frames=0 unmap_page_tables=0 release_asid=1'; do
             if ! grep -Fq "$marker" "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log" 2>/dev/null; then
               echo "Missing required bootstrap evidence marker: $marker"
               exit 1
@@ -327,16 +329,16 @@ jobs:
             echo "CPU NX support or EFER.NXE readback check failed"
             exit 1
           fi
-          if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|CHILD_ELF|EXEC)_ERROR' "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log" 2>/dev/null; then
+          if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|CHILD_ELF|EXEC|VSPACE)_ERROR' "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log" 2>/dev/null; then
             echo "Bootstrap reported a fatal experiment error"
             exit 1
           fi
-          if ! grep -Fq 'HIOS_BOOTSTRAP_READY prototype=2 authority=child-cspace-send-only-fault-reply services=0' \
+          if ! grep -Fq 'HIOS_BOOTSTRAP_READY prototype=3 authority=child-cspace-send-only-fault-reply vspace=separate-asid memory_isolation=1 services=0' \
             "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log" 2>/dev/null; then
-            echo "Missing prototype 2 final readiness marker"
+            echo "Missing prototype 3 final readiness marker"
             exit 1
           fi
-          echo "QEMU completed the child CSpace prototype 2 experiment before the bounded test timeout (exit=$qemu_rc)." >> "$GITHUB_STEP_SUMMARY"
+          echo "QEMU completed the isolated child VSpace prototype 3 experiment before the bounded test timeout (exit=$qemu_rc)." >> "$GITHUB_STEP_SUMMARY"
 
           # Negative CPU-feature test: disable NX and require the kernel to halt
           # before paging/user execution rather than silently boot without XD.
