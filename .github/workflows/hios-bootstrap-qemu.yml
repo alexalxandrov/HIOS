@@ -157,9 +157,10 @@ jobs:
           done
           (
             cd "$OUT"
-            find . -maxdepth 1 -type f ! -name 'report.txt' ! -name 'SHA256SUMS' -printf '%f\\n' \
-              | sort | xargs -r sha256sum
-          ) > "$OUT/SHA256SUMS"
+            find . -maxdepth 1 -type f ! -name 'report.txt' ! -name 'SHA256SUMS' -exec basename {} \\; \
+              | sort | xargs -r sha256sum > SHA256SUMS
+            sha256sum --check SHA256SUMS
+          )
           {
             cat "$OUT/report.txt"
             echo "SHA-256 checksums (report and checksum file intentionally excluded):"
