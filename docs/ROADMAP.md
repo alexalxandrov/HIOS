@@ -67,6 +67,10 @@ Status: **KERNEL FOUNDATION ACCEPTED — QUALIFICATION IN PROGRESS**. Standalone
 - [ ] Keep all physical bus mastering disabled, and do not assign DMA-capable devices to untrusted drivers, until a complete DMA + interrupt isolation design is independently demonstrated. A trusted-driver exception requires separate owner approval and explicit TCB/residual-risk documentation.
 - [ ] Obtain owner approval for a physical HP boot only after a tested recovery path exists. No physical boot is authorised yet.
 
+## Detailed OS implementation plan
+
+The end-to-end implementation sequence, from the current bootstrap to first meaningful QEMU boot, text mode, storage, networking, USB/input, graphics, desktop, applications and physical qualification, is maintained in [HIOS-OS-IMPLEMENTATION-PLAN.md](HIOS-OS-IMPLEMENTATION-PLAN.md). This is the detailed execution checklist; this roadmap remains the high-level phase index. HIOS implementation proceeds in parallel with seL4 proof qualification where dependencies permit.
+
 ## Phase 3 — HIOS native service foundation
 
 - [x] Audit the pinned seL4 17.0.0 x86 initial-task entry, fixed initial CNode slots, BootInfo extras and mixed RAM/device untyped handoff. Record the source-level requirements and parser/authority test gates in [SEL4-17.0.0-BOOTINFO-AUDIT.md](research/SEL4-17.0.0-BOOTINFO-AUDIT.md). This source audit preceded prototype 0; it does not approve a public ABI or capability delegation.
