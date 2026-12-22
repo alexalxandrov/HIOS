@@ -344,3 +344,22 @@ The kernel extension must therefore:
 5. Verify that the selected QEMU CPU model exposes NX; do not rely on an implicit emulator default.
 
 This makes early boot assembly and CPU feature validation part of the W^X patch and proof/provenance scope.
+
+
+### Cross-architecture Execute-right semantics audit
+
+The pinned non-X64 implementations confirm that the generic Execute field cannot simply be added and ignored elsewhere:
+
+- ARM64 `src/arch/arm/64/object/objecttype.c:Arch_maskCapRights()` masks only `capFVMRights`.
+- ARM32 `src/arch/arm/32/object/objecttype.c:Arch_maskCapRights()` does the same for both small-frame and frame caps.
+- RISC-V `src/arch/riscv/object/objecttype.c:Arch_maskCapRights()` masks only `capFVMRights`.
+- The corresponding architecture mapping implementations do not receive an Execute permission through the current generic `vm_rights_t` path.
+
+If the shared `seL4_CapRights_t` grows an Execute field, a non-X64 kernel must not silently accept a nonzero Execute request and behave as though it were honored. A safe API design needs an explicit unsupported-right validation point before CNode Copy/Mint rights masking and before Page Map decoding, or an architecture-specific API that cannot express Execute on those targets. The current `Arch_maskCapRights()` return type cannot report a syscall error, so simply adding an Execute mask there is insufficient for fail-closed rejection.
+
+The implementation matrix must therefore include:
+- X64: Execute authority can be created, attenuated, and mapped with XD semantics.
+- ARM32/ARM64/RISC-V: a nonzero Execute request is rejected with a defined syscall error until those architectures have separately designed and verified semantics.
+- All targets: legacy constructors and clients that leave Execute clear preserve existing behavior.
+
+This is a source/API compatibility issue, not merely a frame-cap bitfield-layout issue.
