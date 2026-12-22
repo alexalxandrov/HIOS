@@ -780,9 +780,21 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
         return -1;
     }
 
-    /* fault_ep is a CPtr in the child's CSpace; slot 1 holds its send-only endpoint cap. */
+    /* Fault delivery needs GrantReply as the kernel attaches a reply cap. Keep
+     * the ordinary child endpoint send-only in slot 1; add a dedicated fault
+     * endpoint cap in slot 2 with CanWrite+CanGrantReply.
+     */
+    const seL4_Error mint_fault_endpoint = seL4_CNode_Mint(
+        cnode_slot, 2, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, endpoint_slot, seL4_WordBits,
+        seL4_CanWrite | seL4_CanGrantReply, 0);
+    if (mint_fault_endpoint != seL4_NoError) {
+        printf("HIOS_EXEC_ERROR fault_endpoint_mint_failed result=%u\n", (unsigned)mint_fault_endpoint);
+        return -1;
+    }
+
     const seL4_Error fault_config = seL4_TCB_Configure(
-        tcb_slot, 1, cnode_slot, cspace_data,
+        tcb_slot, 2, cnode_slot, cspace_data,
         seL4_CapInitThreadVSpace, 0,
         ipc_buffer, seL4_CapInitThreadIPCBuffer);
     if (fault_config != seL4_NoError) {
@@ -844,9 +856,11 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
 
     const seL4_Error delete_child_endpoint =
         seL4_CNode_Delete(cnode_slot, 1, HIOS_CHILD_CNODE_RADIX);
-    if (delete_child_endpoint != seL4_NoError) {
-        printf("HIOS_CHILD_ERROR delete_child_endpoint result=%u\n",
-               (unsigned)delete_child_endpoint);
+    const seL4_Error delete_fault_endpoint =
+        seL4_CNode_Delete(cnode_slot, 2, HIOS_CHILD_CNODE_RADIX);
+    if (delete_child_endpoint != seL4_NoError || delete_fault_endpoint != seL4_NoError) {
+        printf("HIOS_CHILD_ERROR delete_child_endpoints normal=%u fault=%u\n",
+               (unsigned)delete_child_endpoint, (unsigned)delete_fault_endpoint);
         return -1;
     }
     const seL4_Error delete_tcb =
@@ -871,8 +885,8 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
         return -1;
     }
 
-    puts("HIOS_CHILD_READY cspace_slots=16 delegated_caps=1 endpoint_rights=CanWrite"
-         " shared_vspace=1 memory_isolation=0 services=0");
+    puts("HIOS_CHILD_READY cspace_slots=16 delegated_caps=2 normal_endpoint=CanWrite"
+         " fault_endpoint=CanWrite+CanGrantReply shared_vspace=1 memory_isolation=0 services=0");
     return 0;
 }
 
@@ -907,7 +921,7 @@ int main(int argc, char *argv[])
         }
     }
 
-    puts("HIOS_BOOTSTRAP_READY prototype=2 authority=child-cspace-send-only services=0");
+    puts("HIOS_BOOTSTRAP_READY prototype=2 authority=child-cspace-send-only-fault-reply services=0");
     fflush(stdout);
 
     for (;;) {
