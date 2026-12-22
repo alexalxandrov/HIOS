@@ -102,7 +102,7 @@ jobs:
           sudo chmod 600 "$SWAPFILE"
           sudo mkswap "$SWAPFILE"
           sudo swapon "$SWAPFILE"
-          sudo sysctl -w vm.swappiness=80
+          sudo sysctl -w vm.swappiness=100
           {
             echo "## CBaseRefine additional memory headroom"
             free -h
@@ -457,11 +457,16 @@ jobs:
           tail_pid=$!
 
           low_memory_samples=0
+          low_swap_samples=0
           guard_triggered=false
           guard_min_kib=$((768*1024))
+          swap_guard_kib=$((2*1024*1024))
+          cbase_pressure_swap_kib=$((4*1024*1024))
           if [[ "$PROOF_STAGE" == "cbase" ]]; then
-            guard_min_kib=$((384*1024))
-            echo "CBaseRefine memory guard threshold: 384 MiB (16 GiB additional swap provisioned)." >> "$GITHUB_STEP_SUMMARY"
+            # CBaseRefine intentionally uses swap: low physical MemAvailable alone
+            # is not a safe reason to terminate while substantial swap remains.
+            guard_min_kib=$((128*1024))
+            echo "CBaseRefine adaptive memory guard: stop only after 3 samples with SwapFree below 2 GiB, or MemAvailable below 128 MiB together with SwapFree below 4 GiB. vm.swappiness=100; 16 GiB additional swap." >> "$GITHUB_STEP_SUMMARY"
           fi
           while kill -0 "$proof_pid" 2>/dev/null; do
             process_state="$(ps -o stat= -p "$proof_pid" 2>/dev/null | tr -d ' ' || true)"
@@ -472,6 +477,7 @@ jobs:
             free -h
             df -h "$RUNNER_TEMP"
             avail_kib="$(awk '/MemAvailable:/ {print $2}' /proc/meminfo)"
+            swap_free_kib="$(awk '/SwapFree:/ {print $2}' /proc/meminfo)"
             for pressure in /proc/pressure/cpu /proc/pressure/memory /proc/pressure/io; do
               if [[ -r "$pressure" ]]; then echo "--- $pressure"; cat "$pressure"; fi
             done
@@ -483,15 +489,34 @@ jobs:
             ps -eo pid,ppid,etime,pcpu,pmem,rss,stat,comm --sort=-pcpu | head -n 24
             echo "::endgroup::"
 
-            if (( avail_kib < guard_min_kib )); then
+            if [[ "$PROOF_STAGE" == "cbase" ]]; then
+              if (( swap_free_kib < swap_guard_kib )); then
+                low_swap_samples=$((low_swap_samples + 1))
+              else
+                low_swap_samples=0
+              fi
+              if (( avail_kib < guard_min_kib && swap_free_kib < cbase_pressure_swap_kib )); then
+                low_memory_samples=$((low_memory_samples + 1))
+              else
+                low_memory_samples=0
+              fi
+            elif (( avail_kib < guard_min_kib )); then
               low_memory_samples=$((low_memory_samples + 1))
             else
               low_memory_samples=0
             fi
-            if (( low_memory_samples >= 3 )); then
+            if (( low_memory_samples >= 3 || low_swap_samples >= 3 )); then
               guard_triggered=true
               {
-                echo "reason=MemAvailable below $((guard_min_kib / 1024)) MiB for three consecutive one-minute samples"
+                if [[ "$PROOF_STAGE" == "cbase" ]]; then
+                  echo "reason=three samples of SwapFree below 2 GiB or MemAvailable below 128 MiB with SwapFree below 4 GiB"
+                  echo "mem_available_kib=$avail_kib"
+                  echo "swap_free_kib=$swap_free_kib"
+                else
+                  echo "reason=MemAvailable below $((guard_min_kib / 1024)) MiB for three consecutive one-minute samples"
+                  echo "mem_available_kib=$avail_kib"
+                  echo "swap_free_kib=$swap_free_kib"
+                fi
                 echo "stage=$PROOF_STAGE"
                 echo "target=$target"
                 echo "captured_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
