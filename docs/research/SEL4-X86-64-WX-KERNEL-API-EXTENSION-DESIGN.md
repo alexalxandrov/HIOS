@@ -211,3 +211,38 @@ Confirmed locations and implications:
 This audit establishes the formal work is wider than adding a field and setting PTE XD. At minimum, the abstract `CapRights` and X64 `PageCap` models, word conversion, capability masking, C/abstract cap relation, PTE specification, and relevant C/refinement correspondence must move together. The existing upstream proof result does not cover any such modified source until these obligations are rebuilt and proved.
 
 The exact first implementation patch should therefore be prepared as a coordinated kernel + libsel4 + l4v change set, with generated interfaces regenerated from source definitions rather than hand-edited. No source patch has been applied yet.
+
+
+## 6b. Candidate physical-frame W^X transition using MDB revocation
+
+A further source trace identifies a possible way to avoid a global per-page alias database. This is a **candidate requiring formal and implementation validation**, not an approved implementation claim.
+
+### Pinned-source facts
+
+- X86 frame-cap map state (`capFMappedASID`, `capFMappedAddress`, `capFMapType`) is stored in each capability. The Page Map decoder rejects remapping a mapped frame cap to a different address, but this is per-cap state.
+- `Arch_deriveCap()` falls through to `Mode_deriveCap()` for ordinary frame caps; the current code does not prohibit deriving an unmapped frame cap.
+- `Arch_isCapRevocable()` in the pinned X86 header returns false for frame caps (only IO-port caps are revocable).
+- Consequently, the existing mapping metadata alone does not establish physical-frame alias exclusion: copies/derived caps can carry independent per-cap state unless the derivation model prevents them.
+- CNode Copy/Mint pass the result of `maskCapRights()` to `deriveCap()`, and `cteInsert()` records the result of `isCapRevocable()` in the MDB. `cteRevoke()` deletes descendants marked revocable.
+
+### Candidate transition
+
+Use a single authoritative frame-cap lineage for each retyped physical frame:
+
+1. Make every frame-cap derivation from another frame cap revocable in the MDB, including same-rights copies. Rights attenuation remains monotonic: Copy/Mint can remove Execute or Write but cannot add either.
+2. Add a privileged X64 frame-cap operation to *seal* a frame as executable. It is only valid on the authoritative retype-result frame cap, never on a derived frame cap.
+3. Require the authoritative cap to be unmapped. The manager first loads bytes while the cap is writable, removes its writable mapping, then asks the kernel to seal.
+4. The seal operation revokes all derived frame-cap descendants using the MDB lineage, verifies that no descendants remain, and atomically changes the authoritative cap's maximum mapping rights from writable to executable/read-only. It must not create a second cap or leave the original writable cap alive.
+5. Subsequent copies can only derive from the sealed RX authority. A later writable transition must require the inverse exclusive transition and revoke all RX descendants first; preferably HIOS should make executable sealing one-way for the initial implementation.
+6. Device frame caps never receive Execute authority. Boot-created initial-task code frames are created RX from the loader's ELF executable flag; IPC, BootInfo, data and stack frames are created non-executable.
+
+### Blocking questions before implementation
+
+- Prove how to identify an authoritative retype-result cap in the MDB without trusting user-controlled CSpace placement or an arbitrary ancestor.
+- Confirm all ways frame caps can be created, copied, minted, moved, retyped, and mapped, including BootInfo/initial-task caps, and that no second independent root capability can name the same physical region.
+- Confirm the MDB revoke operation can safely remove every derived frame cap before the rights transition, including preemption/restart behavior and capability deletion corner cases.
+- Specify whether revocation should apply to every frame-cap derivation (observable API semantic change) or use a dedicated HIOS frame-cap lineage marker.
+- Update abstract Haskell and Isabelle C/refinement models for the new MDB/frame-cap invariants and the seal invocation.
+- Ensure the kernel's own direct map and boot mappings are explicitly outside the user-mapping W^X property or are themselves handled by the kernel's trusted mapping policy.
+
+This candidate is attractive because it can make alias exclusion capability-lineage based rather than requiring a global physical-page registry. It is not yet proven sound. If the MDB cannot provide a unique, trustworthy root/lineage for every physical frame, the design must fall back to kernel-tracked physical-frame alias metadata; it must not weaken ADR-0007 to per-PTE W^X.
