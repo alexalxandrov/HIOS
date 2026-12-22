@@ -340,3 +340,14 @@ The first pinned seL4 X64 kernel-source patch is now applied by the hosted build
 The workflow successfully applied the patch to the exact pinned kernel checkout, built all ELF artifacts, validated the root-task non-executable stack and child ELF segment metadata, and passed disposable QEMU regression. QEMU serial output includes `HIOS_CPU_NX_READY`, retype positive/negative markers, and `HIOS_BOOTSTRAP_READY prototype=2 authority=child-cspace-send-only services=0`. Evidence artifact: [hios-bootstrap-qemu-evidence.zip](https://github.com/alexalxandrov/HIOS/actions/runs/51182150233/artifacts/17600072491).
 
 **What this does not yet prove:** no user PTE has XD enforced by the kernel; no frame-cap Execute authority exists; child and root still share VSpace; child payload is not loaded/executed; no service is started. The patch enables hardware NXE and proves its readback only. The next kernel milestone is a reviewed X64-only Execute capability design propagated through frame-cap derivation and Page Map, followed by PTE XD enforcement and formal/build matrix checks.
+
+
+### NX fail-closed negative QEMU test — run #111 passed
+
+The hosted workflow now performs two boots:
+1. Normal Nehalem CPU: kernel emits `HIOS_CPU_NX_READY`, passes Prototype 2 retype/child-Cspace regression and reaches `HIOS_BOOTSTRAP_READY`.
+2. NX-disabled Nehalem CPU (`--extra-cpu-opts="-nx"`): kernel emits `HIOS_CPU_NX_REQUIRED`, enters the intentional halt loop (timeout exit 124), and never emits `HIOS_CPU_NX_READY` or `HIOS_BOOTSTRAP_READY`.
+
+[QEMU run #111](https://github.com/alexalxandrov/HIOS/actions/runs/51184359780) passed end-to-end, including both boots and artifact upload. Evidence: [hios-bootstrap-qemu-evidence.zip](https://github.com/alexalxandrov/HIOS/actions/runs/51184359780/artifacts/17601085717). Host tests [run #74](https://github.com/alexalxandrov/HIOS/actions/runs/51184359765) passed; refinement workflow lint [run #80](https://github.com/alexalxandrov/HIOS/actions/runs/51184359897) passed, while proof execution remains skipped on PRs.
+
+This validates CPU feature detection and fail-closed NXE boot behavior only. It does not yet validate XD on user PTEs, Execute capability attenuation, alias exclusion, isolated VSpaces or a running child service.
