@@ -179,6 +179,12 @@ jobs:
           PARENT_CACHE_HIT: ${{ steps.parent-cache.outputs.cache-hit }}
         run: |
           set -Eeuo pipefail
+          # ASpec is the bootstrap stage: if its rolling CSpec cache is absent,
+          # rebuild CSpec from the pinned sources below instead of failing here.
+          if [[ "$PROOF_STAGE" == "aspec" && "$PARENT_CACHE_HIT" != "true" ]]; then
+            echo "CSpec parent cache is absent; ASpec bootstrap will build CSpec locally."
+            exit 0
+          fi
           test "$PARENT_CACHE_HIT" = "true" || {
             echo "FAIL: exact parent cache is missing; refusing to build a child session."
             exit 1
@@ -269,6 +275,43 @@ jobs:
           ./isabelle/bin/isabelle version
           ./isabelle/bin/isabelle components -a
           ./isabelle/bin/isabelle build -bv -j1 -o threads=2 HOL 2>&1 | tee "$RUNNER_TEMP/isabelle-hol.log"
+
+      - name: Bootstrap CSpec checkpoint when the rolling cache is absent
+        if: env.PROOF_STAGE == 'aspec' && steps.parent-cache.outputs.cache-hit != 'true' && steps.capacity.outputs.can_run == 'true'
+        run: |
+          set -Eeuo pipefail
+          cd "$RUNNER_TEMP/hios-lab/sel4-verification-17.0.0/l4v"
+          echo "## Rebuilding the missing CSpec parent checkpoint from pinned sources" >> "$GITHUB_STEP_SUMMARY"
+          # CSpec's upstream regression target prepares its own C-kernel and
+          # design-spec prerequisites through the pinned l4v Makefiles.
+          ./run_tests --verbose --scale-timeouts 1.0 --junit-report "$RUNNER_TEMP/cspec-bootstrap-junit.xml" CSpec 2>&1 | tee "$RUNNER_TEMP/cspec-bootstrap.log"
+          mapfile -t HEAP_FILES < <(find "$ISABELLE_HEAPS" -type f -name CSpec -size +0c -print)
+          test "${#HEAP_FILES[@]}" -eq 1
+          HEAP="${HEAP_FILES[0]}"
+          HEAP_REL="${HEAP#"$ISABELLE_HEAPS"/}"
+          case "$HEAP_REL" in /*|*..*) exit 1 ;; */CSpec) ;; *) exit 1 ;; esac
+          HEAP_SHA="$(sha256sum "$HEAP" | awk '{print $1}')"
+          {
+            echo "schema=1"
+            echo "stage=cspec"
+            echo "session=CSpec"
+            echo "manifest=769124de60692b1ad9f52596a1db439f4fccd8f6"
+            echo "l4v=12c300e75bb0ca0c82f76496fafacd7e614c0aba"
+            echo "kernel=62e345c240a15671484530b4e6e069ce266c28d7"
+            echo "isabelle=e64f55a6b7d0e803f73f13e346e7630f3f021dc8"
+            echo "ml_platform=x86_64_32-linux"
+            echo "ml_system=polyml-5.9.2"
+            echo "arch=X64"
+            echo "KernelFastpath=OFF"
+            echo "KernelIOMMU=OFF"
+            echo "KernelMaxNumNodes=1"
+            echo "KernelX86MicroArch=nehalem"
+            echo "isabelle_build_opts=$ISABELLE_BUILD_OPTS"
+            echo "heap_relpath=$HEAP_REL"
+            echo "heap_sha256=$HEAP_SHA"
+          } > "$ISABELLE_HEAPS/.hios-hosted-proof-checkpoint"
+          echo "- Rebuilt CSpec heap: $HEAP_REL" >> "$GITHUB_STEP_SUMMARY"
+          echo "- CSpec SHA-256: $HEAP_SHA" >> "$GITHUB_STEP_SUMMARY"
 
       # Generated design/machine theories are workspace outputs, not part of the AInvs heap cache.
       - name: Prepare generated X64 specification theories for CorresK
