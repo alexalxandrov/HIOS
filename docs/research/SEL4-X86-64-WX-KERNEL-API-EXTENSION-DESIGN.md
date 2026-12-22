@@ -260,3 +260,17 @@ The retype path gives the candidate a more concrete basis, but does not yet prov
 This suggests a concrete root test candidate: a frame cap whose immediate MDB predecessor is the untyped cap from which it was retyped is the root authority; a frame cap whose predecessor is another frame cap is derived and may not seal. This must be checked against list insertion/reordering, CNode Move/Rotate, deletion, boot-created frame caps and all MDB corner cases before implementation. A dedicated root-authority marker in the frame cap may be safer if MDB predecessor identity is not stable enough.
 
 Do not interpret the above as proof that one frame cap root per physical region always exists. That still depends on untyped retype non-overlap, boot-time frame creation, and the complete set of object creation paths.
+
+
+### Boot-created frame caps and root-marker refinement
+
+The boot path rules out relying only on the immediate MDB predecessor to identify the sealing authority:
+
+- `create_frames_of_region()` creates initial-task frame caps through `create_mapped_it_frame_cap()` / `create_unmapped_it_frame_cap()`, then exposes them with `provide_cap()`.
+- `provide_cap()` calls `write_slot()`; `write_slot()` sets the CTE's MDB node to `nullMDBNode` (with revocable/first-badged flags set) rather than linking it to an untyped-cap parent.
+- By contrast, user retype uses `createNewObjects()` -> `insertNewCap()`, which links the new CTE into the MDB under the source untyped cap.
+- The initial thread's IPC-buffer setup also derives a copy through `deriveCap()` and `cteInsert()`.
+
+Therefore an immediate-MDB-predecessor test would not uniformly identify all trusted frame-cap roots. A more robust candidate is a dedicated X64 frame-cap bit, e.g. `capFSealRoot`, set only by trusted kernel creation paths (user retype result and boot frame-cap creation) and cleared by `Arch_deriveCap()` for every CNode Copy/Mint-derived frame cap. CNode Move/Rotate would preserve the bit because they move the same authority rather than derive a new one. The seal operation would require this marker, require the cap to be unmapped, and revoke all frame-cap descendants before changing its rights.
+
+This uses one of the X64 frame-cap padding bits, but the marker itself is not enough: every frame-cap constructor must initialize it; every derivation path must clear it; and every cap-creation path must be enumerated. Boot-created code frames should preferably be created RX directly from the ELF executable flag; the seal transition is primarily for dynamically retyped frames. Boot-created data, IPC and BootInfo frames remain non-executable. A dedicated marker is a candidate design improvement, not an implementation decision until the derivation and proof obligations are fully checked.
