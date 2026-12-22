@@ -7,18 +7,17 @@
  *
  * SPDX-License-Identifier: MIT
  */
-#include <stdint.h>
 #include <sel4/sel4.h>
 
-#define HIOS_CHILD_SHARED_VADDR ((uintptr_t)0x00720000u)
+#define HIOS_CHILD_SHARED_VADDR ((seL4_Word)0x00720000u)
 #define HIOS_CHILD_MESSAGE_LABEL ((seL4_Word)0x48494f53u)
-#define HIOS_CHILD_SHARED_MAGIC UINT64_C(0x48494f5356535041)
+#define HIOS_CHILD_SHARED_MAGIC 0x48494f5356535041ULL
 
 __attribute__((used, section(".rodata")))
-const uint64_t hios_child_rodata_cookie = UINT64_C(0x4348494c44524f31);
+const seL4_Word hios_child_rodata_cookie = 0x4348494c44524f31ULL;
 
 __attribute__((used, section(".data")))
-volatile uint64_t hios_child_private_state = UINT64_C(0x5052495641544531);
+volatile uint64_t hios_child_private_state = 0x5052495641544531ULL;
 
 __attribute__((noreturn, no_stack_protector, section(".text.entry")))
 void hios_child_entry(void)
