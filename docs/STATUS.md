@@ -223,3 +223,12 @@ Current hosted validation:
 - Host-side Python tests [#29](https://github.com/alexalxandrov/HIOS/actions/runs/51173420107) passed on the latest branch commit, including valid ELF and negative TLS/W+X/relocation cases.
 
 **Blocking source finding:** pinned seL4 17.0.0 X64 `makeUserPTE()` passes literal zero for the PTE XD bit, and the public Page Map API has no execute-disable permission. Thus ELF PF_* flags and GNU_STACK metadata do not enforce runtime W^X. See [SEL4-17.0.0-X64-EXECUTE-PERMISSIONS.md](research/SEL4-17.0.0-X64-EXECUTE-PERMISSIONS.md). ADR-0007 remains ACCEPTED, but its W^X requirement is not currently implementable with the unmodified pinned API. No runtime mapping code will be added until the owner chooses between a separately reviewed kernel/libsel4 NX extension and an explicit disposable-prototype-only exception with no W^X claim.
+
+
+## W^X kernel-extension decision (2026-12-22)
+
+The owner selected the strict path: preserve W^X and develop a seL4 X86-64 kernel/libsel4 API extension. A prototype-only RWX exception is not authorized. The decision is recorded in ADR-0007 and the design is tracked in `docs/research/SEL4-X86-64-WX-KERNEL-API-EXTENSION-DESIGN.md`.
+
+Pinned-source audit now identifies the main enforcement path: X64 frame-cap storage has an unused bit available for execute authority; `Arch_maskCapRights()` is the frame-cap derivation/attenuation point; the X86 frame Map decoder and `makeUserPTE()` must enforce the requested execute right. The generic public `seL4_CapRights_t` is shared across architectures, so its API/ABI compatibility impact remains under design review. No kernel implementation or runtime VSpace mapping has been added.
+
+The latest recorded QEMU workflow run (#77) failed during compilation of `hios-child-payload`: `sel4/config.h` could not find generated `autoconf.h`. The child target was updated to link `sel4_autoconf` directly so the generated configuration include path propagates. This fix has not yet been validated by a subsequent hosted run. The existing child ELF remains an unexecuted build artifact.
