@@ -46,6 +46,18 @@ Candidate API shapes to compare:
 
 A design is not complete until capability derivation can attenuate execute authority. A Map-only boolean is insufficient.
 
+## 3a. Confirmed pinned-source details
+
+The follow-up audit narrowed the implementation points:
+
+- `include/arch/x86/arch/64/mode/object/structures.bf` defines the X64 `frame_cap`. Its second word currently stores `capFVMRights` (2 bits), `capFIsDevice` (1 bit), and four padding bits. One padding bit is available for a frame-cap execute-authority flag without changing the cap's overall word size.
+- `src/arch/x86/object/objecttype.c:Arch_maskCapRights()` handles frame-cap derivation. It currently applies `maskVMRights()` to `capFVMRights` and returns the updated frame cap. This is the natural place to attenuate a new `capFExecute` bit using the new execute bit in `seL4_CapRights_t`.
+- `src/arch/x86/kernel/vspace.c:maskVMRights()` currently derives only read/write mapping rights. The X86 frame Map decoder reads the caller's rights mask, reads `capFVMRights`, and calls `maskVMRights()` before constructing the mapping. Execute authority/request must be checked alongside this path, not inferred from `vm_rights_t`.
+- `src/arch/x86/64/object/objecttype.c` creates small, large and huge frame caps with `capFVMRights=VMReadWrite` and `capFIsDevice=deviceMemory`; all frame-cap constructors must initialize the new execute-authority field explicitly.
+- The X64 frame-cap layout has room for the authority bit, but the public `seL4_CapRights_t` layout and generated `seL4_CapRights_new` interface are shared. Adding Execute there has cross-architecture API consequences. The implementation must settle a compatibility strategy and audit every architecture before changing the shared bitfield.
+
+These findings establish feasible storage and enforcement points; they do not yet settle the authority default for newly retyped frames, the public constructor compatibility strategy, or the formal proof impact.
+
 ## 4. Kernel enforcement path to audit and modify
 
 Before implementation, trace the exact pinned call chain from generated syscall stub through the X86 page invocation decoder to PTE creation. The patch must cover:
