@@ -167,9 +167,14 @@ jobs:
           cp "$ROOT_ELF" "$OUT/hios-bootstrap.elf"
           cp "$KERNEL_ELF" "$OUT/kernel.elf"
           cp "$BOOT_MODULE" "$OUT/hios-bootstrap-image-x86_64-pc99"
+          # The root task stack is writable and must not request execution.
+          if ! readelf -W -l "$ROOT_ELF" | awk '$1 == "GNU_STACK" { found=1; if ($7 ~ /E/) bad=1 } END { exit !(found && !bad) }'; then
+            echo "Root-task ELF must contain a non-executable GNU_STACK program header"
+            exit 1
+          fi
           for elf in "$OUT/hios-bootstrap.elf" "$OUT/kernel.elf"; do
             name="$(basename "$elf")"
-            readelf -h -l -S -r "$elf" > "$OUT/$name.readelf.txt"
+            readelf -W -h -l -S -r "$elf" > "$OUT/$name.readelf.txt"
             file "$elf" >> "$OUT/report.txt"
           done
           (
