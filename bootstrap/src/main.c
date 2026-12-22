@@ -787,7 +787,7 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
     const seL4_Error mint_fault_endpoint = seL4_CNode_Mint(
         cnode_slot, 2, HIOS_CHILD_CNODE_RADIX,
         seL4_CapInitThreadCNode, endpoint_slot, seL4_WordBits,
-        seL4_CanWrite | seL4_CanGrantReply, 0);
+        seL4_CapRights_new(1, 0, 0, 1), 0);
     if (mint_fault_endpoint != seL4_NoError) {
         printf("HIOS_EXEC_ERROR fault_endpoint_mint_failed result=%u\n", (unsigned)mint_fault_endpoint);
         return -1;
