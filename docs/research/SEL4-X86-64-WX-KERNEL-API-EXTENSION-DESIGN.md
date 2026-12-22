@@ -303,3 +303,17 @@ To enforce W^X for the HIOS root task from its first instruction, the boot path 
 This is an X86 boot ABI/source change in addition to the Page Map API extension. It must be versioned with the exact seL4 source pin and reflected in the boot-state and formal models. The existing boot image ELF metadata is already available at `load_boot_module()`; the missing piece is carrying validated per-segment permissions through the boot-state interface instead of collapsing them into one contiguous region.
 
 No claim is made that the existing boot loader currently enforces ELF segment permissions. It does not.
+
+
+### ELF loader validation scope and a bounded boot permission table
+
+The pinned `src/arch/x86/kernel/elf.c` audit narrows the boot change:
+
+- `elf_checkFile()` already validates the ELF identity/class/machine, program-header table bounds, PT_LOAD file ranges, `p_filesz <= p_memsz`, and `p_vaddr + p_memsz` overflow.
+- It currently accepts ET_EXEC and ET_DYN, does not bound `e_phnum` by a HIOS policy limit, and does not validate PT_LOAD `p_flags`, `p_align`, or page-level permission overlap.
+- `elf_getMemoryBounds()` collapses all PT_LOAD segments to one minimum/maximum virtual range.
+- `elf_load()` copies each PT_LOAD's file bytes to its virtual destination; it relies on the caller having zeroed the full destination region.
+
+A practical HIOS boot ABI can avoid retaining pointers into the original boot module: while `load_boot_module()` still has the validated ELF header/program-header table, copy a bounded set of normalized PT_LOAD descriptors into kernel-owned boot state. The proposed descriptor needs only the page-rounded virtual range and normalized R/W/X flags (plus physical offset if later needed). The initial X64 profile should reject more than a small fixed maximum (candidate: 64 PT_LOAD entries), reject unsupported flags/invalid alignment, and reject any page whose union of segment flags contains both PF_W and PF_X. This bounds boot-time memory and processing and makes later `create_frames_of_region()` decisions independent of the boot module's lifetime.
+
+The boot mapping loop should consume a normalized per-page permission lookup rather than a raw ELF pointer. Since `elf_load()` already zeroes BSS via the full-region `memzero()`, BSS pages inherit the flags of their containing PT_LOAD segment. The permission table must be validated before the first user mapping is installed. This also creates a clean host-test contract: given a synthetic ELF program-header table, the same normalized page plan must be produced or the image rejected.
