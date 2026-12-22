@@ -201,3 +201,8 @@ Therefore, the child-payload decision remains open. Before implementation, updat
 ### Consequence for the next implementation review
 
 The initial-pool option is now the preferred design, subject to a runtime free-ASID assertion. The remaining blockers are the exact linked ELF/payload strategy, fixed user virtual layout against generated kernel configuration, fault-endpoint design, and the full capability-safe teardown order. This audit does not accept ADR-0007 and does not authorize VSpace implementation.
+
+Additional fault-path source check:
+- `src/kernel/faulthandler.c`, non-MCS `sendFaultIPC`: the kernel resolves the configured fault-endpoint CPtr in the faulting TCB's own CSpace. The cap must be an Endpoint with `CanSend` and either `CanGrant` or `CanGrantReply`; otherwise fault delivery itself becomes a fault and the kernel enters double-fault handling.
+- Therefore the ordinary application IPC capability minted with `seL4_CanWrite` is **not sufficient** as the child's fault endpoint. Use a separate, dedicated fault endpoint cap with only the minimum required fault-reply authority (prefer testing `CanSend | CanGrantReply`), placed at a known child CSpace slot. The parent retains the receive side and validates the fault message before replying or terminating the child.
+- Negative tests must include: missing fault CPtr, wrong cap type, endpoint without send, endpoint with send but no grant/grant-reply, and a valid fault endpoint that delivers a guard-page fault to the parent. The fault handler must not resume a child after an unclassified or unexpected fault.
