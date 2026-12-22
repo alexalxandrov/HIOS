@@ -312,3 +312,18 @@ The same evidence captures current boot artifacts: root-task ELF has TLS and an 
 Added `-Wl,-z,noexecstack` to the root-task link and made the hosted evidence workflow reject an ELF whose `PT_GNU_STACK` header has Execute set. [Run #98](https://github.com/alexalxandrov/HIOS/actions/runs/51180771634) passed the new check, child ELF validation and Prototype 2 QEMU regression. Captured root-task ELF now reports `GNU_STACK RW` rather than `RWE`. Evidence artifact: [hios-bootstrap-qemu-evidence.zip](https://github.com/alexalxandrov/HIOS/actions/runs/51180771634/artifacts/17598993564).
 
 This is ELF metadata hardening only. The pinned kernel's initial-task mapper still maps one contiguous image region and does not apply PT_LOAD page permissions; no runtime W^X claim is made.
+
+
+### First seL4 kernel-source patch: X64 NX/NXE boot — validated
+
+Added a pinned overlay patch at `patches/sel4-17.0.0/0001-x86-64-require-nx-and-enable-nxe.patch`, applied by the hosted workflow after verifying upstream kernel commit `62e345c240a15671484530b4e6e069ce266c28d7`.
+
+The patch:
+- checks CPUID extended leaf `0x80000001`, EDX bit 20, and halts if NX is absent;
+- sets EFER.NXE (bit 11) together with LME before paging is enabled;
+- reads EFER back and halts if NXE did not stick;
+- emits `HIOS_CPU_NX_READY` only after the readback check.
+
+[Hosted run #104](https://github.com/alexalxandrov/HIOS/actions/runs/51182150233) passed: patch applied, patched kernel compiled, root task/child ELF checks passed, NX-ready serial marker appeared, and the Prototype 2 QEMU regression completed. Evidence artifact: [hios-bootstrap-qemu-evidence.zip](https://github.com/alexalxandrov/HIOS/actions/runs/51182150233/artifacts/17600072491). Patch SHA-256: `f8ac15c05af2e251d1dd36325a9fd65a469446c635f3101ef796bde8115b1728`.
+
+**Scope limitation:** this patch only enables and verifies the CPU NX mechanism. It does not yet set XD on user PTE/PDE leaves, add Execute authority to frame caps, implement the RW-to-RX sealing/alias exclusion transition, or create a child VSpace. QEMU still reports `shared_vspace=1 memory_isolation=0 services=0`.
