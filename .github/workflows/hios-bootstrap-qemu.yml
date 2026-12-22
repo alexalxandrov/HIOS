@@ -8,6 +8,7 @@ on:
       - feature/bootstrap-root-task-v0
       - feature/untyped-retype-one-object
       - feature/child-cspace-one-endpoint
+      - feature/vspace-asid-design
     paths:
       - "bootstrap/**"
       - "docs/components/sel4-tutorial-build-glue.md"
@@ -133,6 +134,29 @@ jobs:
           find "$BUILD" -type f -name 'kernel.elf' -print -quit | grep -q .
           file "$(find "$BUILD" -type f -name 'hios-bootstrap' -print -quit)"
           file "$(find "$BUILD" -type f -name 'kernel.elf' -print -quit)"
+
+      - name: Capture exact linked ELF and boot-module evidence
+        run: |
+          set -Eeuo pipefail
+          BUILD="$RUNNER_TEMP/hios-workspace/build-hios"
+          OUT="$RUNNER_TEMP/hios-elf-evidence"
+          mkdir -p "$OUT"
+          ROOT_ELF="$(find "$BUILD" -type f -name 'hios-bootstrap' -print -quit)"
+          KERNEL_ELF="$(find "$BUILD" -type f -name 'kernel.elf' -print -quit)"
+          BOOT_MODULE="$BUILD/images/hios-bootstrap-image-x86_64-pc99"
+          test -n "$ROOT_ELF" && test -s "$ROOT_ELF"
+          test -n "$KERNEL_ELF" && test -s "$KERNEL_ELF"
+          test -s "$BOOT_MODULE"
+          cp "$ROOT_ELF" "$OUT/hios-bootstrap.elf"
+          cp "$KERNEL_ELF" "$OUT/kernel.elf"
+          cp "$BOOT_MODULE" "$OUT/hios-bootstrap-image-x86_64-pc99"
+          for elf in "$OUT/hios-bootstrap.elf" "$OUT/kernel.elf"; do
+            name="$(basename "$elf")"
+            readelf -h -l -S -r "$elf" > "$OUT/$name.readelf.txt"
+            file "$elf" >> "$OUT/report.txt"
+          done
+          sha256sum "$OUT"/* | tee -a "$OUT/report.txt"
+          cat "$OUT/report.txt" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Capture generated BootInfo configuration evidence
         run: |
@@ -260,5 +284,6 @@ jobs:
             ${{ runner.temp }}/hios-serial.log
             ${{ runner.temp }}/hios-debugcon.log
             ${{ runner.temp }}/hios-config-evidence/
+            ${{ runner.temp }}/hios-elf-evidence/
           if-no-files-found: warn
           retention-days: 30
