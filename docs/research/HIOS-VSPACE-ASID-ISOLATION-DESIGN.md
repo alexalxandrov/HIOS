@@ -153,3 +153,51 @@ Implementation begins only after this design and its threat boundary are reviewe
 - Common TCB API: `libsel4/include/interfaces/object-api.xml`
 - HIOS BootInfo audit: `docs/research/SEL4-17.0.0-BOOTINFO-AUDIT.md`
 - Existing child CSpace experiment: `docs/research/CHILD-TCB-CSPACE-ISOLATION-PLAN.md`
+
+## 12. Pinned implementation audit (2026-12-22)
+
+This section records implementation behaviour checked directly at the pinned kernel commit, not merely API declarations.
+
+### ASID-pool decision
+
+**Preferred for the first single-child experiment: reuse the initial ASID pool in BootInfo slot 6. Do not create a second pool unless a concrete test proves reuse is unavailable.**
+
+Evidence:
+- `src/arch/x86/kernel/vspace.c`, `ASIDPool_Assign` decoder: validates that the supplied pool cap matches the live kernel ASID table entry, then scans the pool for the first free ASID, skipping ASID 0. It returns `seL4_DeleteFirst` when all 1024 entries are occupied.
+- `performASIDPoolInvocation` records the selected ASID-to-PML4 association in the pool and marks the PML4 cap mapped.
+- `src/arch/x86/64/kernel/vspace.c`, initial-task setup: the initial VSpace is inserted into its ASID pool at `IT_ASID`.
+- `src/arch/x86/kernel/vspace.c`, `deleteASID`: final deletion of the matching mapped PML4 cap invalidates that ASID and clears only its pool entry.
+- `src/arch/x86/object/objecttype.c`, `Arch_finaliseCap`: final deletion of an ASID-pool cap calls `deleteASIDPool`; that function invalidates every VSpace in the pool and removes the pool from the kernel ASID table. Therefore, a pool cap is an authority over the entire pool lifecycle, not a per-child handle.
+
+A dedicated pool would consume an exact 4 KiB non-device Untyped. Its final-cap deletion invalidates every ASID in that pool. This adds no benefit for one child and complicates cleanup. Keep the initial pool cap in bootstrap only; never delegate it to a child. The exact runtime free-slot result must still be recorded and asserted in QEMU.
+
+### Mapping hierarchy and automatic global mappings
+
+- `src/arch/x86/64/object/objecttype.c`, PML4 retype path calls `copyGlobalMappings()` immediately after creating a PML4 object.
+- `src/arch/x86/64/kernel/vspace.c`, `copyGlobalMappings` copies the kernel's global PML4 entries from `TLBBITMAP_PPTR` through the end of the PML4. A new child PML4 is therefore not literally empty: it inherits the kernel-global high-half mappings required by this kernel build.
+- User payload, data, stack, IPC and shared test mappings must remain in a deliberately selected user range and must not overlap those reserved global entries.
+- The user mapping sequence is: assign the PML4 to an ASID; map PDPT into PML4; map PageDirectory into PDPT; map PageTable into PageDirectory; map 4 KiB frames into PageTable. Every operation must be checked for success. The mapping APIs reject unassigned VSpaces and occupied slots.
+
+### TCB configuration and fault endpoint
+
+For this pinned **non-MCS** build, `src/object/tcb.c`, `decodeTCBConfigure` consumes four message words: fault-endpoint CPtr, CSpace data, VSpace data and IPC-buffer virtual address; the three extra capabilities are the CSpace root, VSpace root and IPC-buffer frame. The fault-endpoint CPtr must be designed explicitly in the child's CSpace for fault-reporting tests. A zero fault endpoint is not a substitute for a tested recovery path.
+
+The IPC buffer is validated against the supplied frame capability by `checkValidIPCBuffer`; retain the API's alignment and single-page constraints and test rejection paths.
+
+### Teardown semantics and limits
+
+- Final deletion of the matching PML4 cap calls `deleteASID`, which invalidates and clears that one ASID mapping.
+- Final deletion of the ASID-pool cap calls `deleteASIDPool`, invalidating every live VSpace in the pool. The initial pool must remain live for the bootstrap.
+- Final deletion of mapped PDPT, PageDirectory and PageTable caps unmaps their paging structures. The x86 PageTable unmap path explicitly returns `seL4_RevokeFirst` if more than one cap exists; teardown must account for all derived caps before unmapping.
+- Frame unmap invalidates the translation for the mapped ASID. Do not free/retype a frame until its mapping is removed and all relevant caps are accounted for.
+- The first prototype should retain paging objects and frames until QEMU exits if the complete dependency-safe cleanup sequence is not yet proven. It must not destroy or retype the shared initial ASID pool.
+
+### Exact ELF evidence gap
+
+The successful post-merge Prototype 2 run is [run #66](https://github.com/alexalxandrov/HIOS/actions/runs/50686654407), artifact [17390671441](https://github.com/alexalxandrov/HIOS/actions/runs/50686654407/artifacts/17390671441), SHA-256 `9986f2d5f3039154aa390f3ddea0cbf78222b0e67656b78c9c93085ccab790d4`. Its archive contains serial output, generated configuration, CMake cache, diagnostics and a build-file listing, but **does not contain the linked HIOS user-task ELF or boot-module image**. The log confirms that the userland image is loaded as a boot module, but that is not enough to inspect its program headers or relocations.
+
+Therefore, the child-payload decision remains open. Before implementation, update the QEMU evidence workflow to retain the exact linked root-task ELF and boot-module image, plus `readelf -h -l -S -r` output and SHA-256, for the exact tested commit. Do not infer ELF layout from the build-file listing.
+
+### Consequence for the next implementation review
+
+The initial-pool option is now the preferred design, subject to a runtime free-ASID assertion. The remaining blockers are the exact linked ELF/payload strategy, fixed user virtual layout against generated kernel configuration, fault-endpoint design, and the full capability-safe teardown order. This audit does not accept ADR-0007 and does not authorize VSpace implementation.
