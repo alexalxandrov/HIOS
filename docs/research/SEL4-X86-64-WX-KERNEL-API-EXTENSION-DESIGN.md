@@ -246,3 +246,17 @@ Use a single authoritative frame-cap lineage for each retyped physical frame:
 - Ensure the kernel's own direct map and boot mappings are explicitly outside the user-mapping W^X property or are themselves handled by the kernel's trusted mapping policy.
 
 This candidate is attractive because it can make alias exclusion capability-lineage based rather than requiring a global physical-page registry. It is not yet proven sound. If the MDB cannot provide a unique, trustworthy root/lineage for every physical frame, the design must fall back to kernel-tracked physical-frame alias metadata; it must not weaken ADR-0007 to per-PTE W^X.
+
+
+### MDB lineage refinement from retype insertion
+
+The retype path gives the candidate a more concrete basis, but does not yet prove it:
+
+- `src/object/objecttype.c:createNewObjects()` calls `insertNewCap(parent, destination, cap)` for every retyped object.
+- `src/object/cnode.c:insertNewCap()` creates the new MDB node with its `mdb_prev` pointing to the source untyped-cap slot and marks the new node revocable.
+- CNode Copy/Mint instead use `cteInsert()`, which sets the new node's revocable flag from `isCapRevocable(newCap, srcCap)`.
+- X86 `Arch_isMDBParentOf()` currently returns true, after the generic same-region test. Therefore a proposed change that marks frame-cap-to-frame-cap derivations revocable could make the MDB revoke walk traverse the frame-cap descendants of a retype-result frame cap, while leaving the ordinary untyped-to-frame insertion semantics unchanged.
+
+This suggests a concrete root test candidate: a frame cap whose immediate MDB predecessor is the untyped cap from which it was retyped is the root authority; a frame cap whose predecessor is another frame cap is derived and may not seal. This must be checked against list insertion/reordering, CNode Move/Rotate, deletion, boot-created frame caps and all MDB corner cases before implementation. A dedicated root-authority marker in the frame cap may be safer if MDB predecessor identity is not stable enough.
+
+Do not interpret the above as proof that one frame cap root per physical region always exists. That still depends on untyped retype non-overlap, boot-time frame creation, and the complete set of object creation paths.
