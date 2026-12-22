@@ -192,15 +192,26 @@ The IPC buffer is validated against the supplied frame capability by `checkValid
 - Frame unmap invalidates the translation for the mapped ASID. Do not free/retype a frame until its mapping is removed and all relevant caps are accounted for.
 - The first prototype should retain paging objects and frames until QEMU exits if the complete dependency-safe cleanup sequence is not yet proven. It must not destroy or retype the shared initial ASID pool.
 
-### Exact ELF evidence gap
+### Exact ELF evidence and child-payload decision
 
-The successful post-merge Prototype 2 run is [run #66](https://github.com/alexalxandrov/HIOS/actions/runs/50686654407), artifact [17390671441](https://github.com/alexalxandrov/HIOS/actions/runs/50686654407/artifacts/17390671441), SHA-256 `9986f2d5f3039154aa390f3ddea0cbf78222b0e67656b78c9c93085ccab790d4`. Its archive contains serial output, generated configuration, CMake cache, diagnostics and a build-file listing, but **does not contain the linked HIOS user-task ELF or boot-module image**. The log confirms that the userland image is loaded as a boot module, but that is not enough to inspect its program headers or relocations.
+The earlier post-merge Prototype 2 run #66 did not retain the linked user ELF. The evidence workflow was extended on this branch and run #69 completed successfully:
+- [Run #69](https://github.com/alexalxandrov/HIOS/actions/runs/51169826114), commit `d5bc9233c47bd145b0378e423c3bcf874a3a1cdb`.
+- [Artifact 17595156488](https://github.com/alexalxandrov/HIOS/actions/runs/51169826114/artifacts/17595156488), ZIP SHA-256 `2d074d2aa4b4e6ba9d10a2d3d16642da73c48db7404c9760eed642197617dbe2`.
+- The native build, ELF-evidence capture, generated-config capture and existing Prototype 2 QEMU checks all passed. QEMU again reported `HIOS_CHILD_READY ... shared_vspace=1 memory_isolation=0` and `HIOS_BOOTSTRAP_READY prototype=2 ...`. This remains CSpace-only evidence.
 
-Therefore, the child-payload decision remains open. Before implementation, update the QEMU evidence workflow to retain the exact linked root-task ELF and boot-module image, plus `readelf -h -l -S -r` output and SHA-256, for the exact tested commit. Do not infer ELF layout from the build-file listing.
+Exact root-task ELF findings from `readelf -h -l -S -r`:
+- `hios-bootstrap.elf` is ELF64 x86-64, statically linked, entry point `0x40b87a`, BuildID `60552fb7943aa1d0d4b9ba4a8c6b9fefe71b7e3b`.
+- SHA-256: `fc0d84ab8682a9b7638204e36a263ec8de78ca74d109244d612dd7eb31f2db89`.
+- The boot-module image is byte-identical to `hios-bootstrap.elf` in this build (same size and SHA-256).
+- LOAD segments: R at `0x400000`; RX at `0x401000` (file/memory size `0x153b2`); RW at `0x417000` (file size `0x89f8`, memory size `0x1150c0`). The RW segment groups `.rodata`, `.eh_frame`, init/fini arrays, `.data`, `__vsyscall` and `.bss`; it is not a W^X-ready split image.
+- The ELF has an 8-byte `.tbss` TLS segment and advertises a GNU_STACK with RWE flags. It has no relocations.
+- The large BSS, TLS requirement and executable-stack declaration make the current root-task ELF unsuitable as the child payload. Do not copy or reuse its code/data pages as a shortcut.
+
+**Payload recommendation:** build a separate, freestanding child ELF/test image with no libc, no TLS, no external relocations, an explicit entry point and separate R-X code, R-- read-only data, and R-W non-executable data. Give it a private non-executable stack and a dedicated IPC frame. Validate its ELF program headers and SHA-256 in CI before mapping it. This is a design recommendation, not implementation approval.
 
 ### Consequence for the next implementation review
 
-The initial-pool option is now the preferred design, subject to a runtime free-ASID assertion. The remaining blockers are the exact linked ELF/payload strategy, fixed user virtual layout against generated kernel configuration, fault-endpoint design, and the full capability-safe teardown order. This audit does not accept ADR-0007 and does not authorize VSpace implementation.
+The initial-pool option is preferred, subject to a runtime free-ASID assertion. The child payload should be a separate minimal freestanding image, not the existing root-task ELF. Remaining blockers are the fixed user virtual layout against generated kernel configuration, the precise fault-endpoint test/reply policy, and the complete capability-safe teardown order. This audit does not accept ADR-0007 and does not authorize VSpace implementation.
 
 Additional fault-path source check:
 - `src/kernel/faulthandler.c`, non-MCS `sendFaultIPC`: the kernel resolves the configured fault-endpoint CPtr in the faulting TCB's own CSpace. The cap must be an Endpoint with `CanSend` and either `CanGrant` or `CanGrantReply`; otherwise fault delivery itself becomes a fault and the kernel enters double-fault handling.
