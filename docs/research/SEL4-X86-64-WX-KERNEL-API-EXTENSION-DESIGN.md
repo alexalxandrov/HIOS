@@ -395,3 +395,16 @@ A check that rejects a single mapping with both Write and Execute is **per-mappi
 ### Outstanding constructor and boot-path audit
 
 The X64 frame-cap constructor is also used by boot-time initial-task frame creation. Adding `capFExecute` changes the generated constructor signature and every X64 call site, including boot-created initial-task frame caps. Those call sites must explicitly initialize Execute authority. The X86-64 kernel boot mapper and the initial-task ELF PT_LOAD permission path are separate from the ordinary `seL4_X86_Page_Map` path and must be audited before claiming whole-system W^X. The first ADR-0007 gate remains limited to the isolated child mappings; the bootstrap/root task is trusted during this experiment, but its exception must be documented.
+
+
+### Boot-time initial-task mapping: confirmed separate RWX path
+
+A further pinned-source audit found that the X64 initial-task mapping path is distinct from the user `X86PageMap` syscall:
+- `src/kernel/boot.c:create_frames_of_region()` maps each frame in the initial-task region by calling `create_mapped_it_frame_cap(..., false, true)`; the last `true` is the executable argument.
+- `src/arch/x86/64/kernel/vspace.c:create_mapped_it_frame_cap()` currently marks that argument `UNUSED`.
+- `map_it_frame_cap()` writes the boot PTE directly with `xd=0` and `read_write=1`.
+- `create_it_frame_cap()` records `VMReadWrite` for the frame cap.
+
+Therefore, the initial task is currently mapped RWX across the region handled by this boot path, even though its ELF `PT_GNU_STACK` metadata is now RW. The no-exec stack linker flag does not alter these kernel-created PTEs. This is not a regression in the user-child Map API; it is a separate, known boot-mapping limitation.
+
+For ADR-0007, the initial child VSpace must receive the stricter per-segment policy through the new Map/Execute-cap path. The trusted initial task remains a bootstrap exception for the first prototype and must be described as such. A later hardening milestone must stop treating the initial task as one uniform RWX region: it needs segment-aware mapping based on validated ELF `PT_LOAD` permissions, including writable and executable flags, plus explicit stack/data non-executable mappings. Do not advertise whole-system W^X until this boot path is fixed.
