@@ -393,3 +393,29 @@ The archived \`hios-kernel-patch.diff\` confirms the implemented code path:
 - boot-created frame caps now carry the existing executable flag; boot PTE XD follows that cap flag.
 
 **Scope limitation:** the QEMU program still does not create a user Page Map with the new Execute bit, so runtime XD behavior and W+X rejection have not yet been exercised. The child payload is still not mapped or executed; parent/child still share the initial VSpace; no isolated service exists. Per-mapping W^X is not physical-frame alias exclusion. The initial task image still uses the pinned contiguous RWX boot mapping path. The modified kernel is an unverified HIOS fork until the corresponding l4v model and X64 refinement obligations are updated and proved.
+
+
+### Runtime X64 Execute-capability and hardware XD test — run #135 passed
+
+[Hosted QEMU run #135](https://github.com/alexalxandrov/HIOS/actions/runs/51188372072) passed end-to-end, including the new runtime Execute test and the NX-disabled fail-closed boot. Evidence artifact: [hios-bootstrap-qemu-evidence.zip](https://github.com/alexalxandrov/HIOS/actions/runs/51188372072/artifacts/17600864252).
+
+The root task now performs the following test against a real retyped 4 KiB frame:
+1. Maps the frame RW/NX at \`0x580000\`, writes \`UD2\`, and unmaps it.
+2. Maps the same frame RX using \`seL4_X86_CapRights_setExecute(seL4_CanRead, 1)\`; this succeeds and is unmapped.
+3. Requests RWX on one mapping; the kernel rejects it with \`seL4_IllegalOperation\` (numeric 3).
+4. Mints a derived frame cap with \`seL4_CanRead\` only, removing Execute authority.
+5. Requests RX using that derived cap; Page Map succeeds but effective Execute is false, so the PTE is NX.
+6. Runs the child TCB at \`0x580000\`. Instruction fetch faults and the parent receives \`seL4_Fault_VMFault\`: \`label=5 ip=0x580000 addr=0x580000 prefetch=1\`.
+7. Deletes both frame caps, unmaps the frame and revokes the source untyped; the child fault endpoint is cleaned up.
+
+The first attempt correctly produced a code-page VM fault but could not deliver it because the child's fault endpoint lacked GrantReply. The test now keeps the normal endpoint send-only in child CSpace slot 1 and mints a dedicated fault endpoint with \`seL4_CapRights_new(1,0,0,1)\` in slot 2. Fault delivery and cleanup now pass.
+
+Final serial markers:
+- \`HIOS_EXEC_NEGATIVE case=write_execute expected=3 actual=3\`
+- \`HIOS_EXEC_FAULT label=5 badge=0 ip=0x580000 addr=0x580000 prefetch=1\`
+- \`HIOS_EXEC_PROTECTION_READY wx_rejected=1 execute_cap_attenuated=1 nx_instruction_fault=1\`
+- \`HIOS_BOOTSTRAP_READY prototype=2 authority=child-cspace-send-only-fault-reply services=0\`
+
+Host tests [run #90](https://github.com/alexalxandrov/HIOS/actions/runs/51188372034) passed. Refinement workflow lint [run #96](https://github.com/alexalxandrov/HIOS/actions/runs/51188372199) passed; formal proof execution was skipped by PR policy.
+
+**Remaining limitations:** this is a shared-VSpace test, not separate address-space isolation; no child service is running. The runtime test demonstrates per-mapping W^X, CNode Mint Execute attenuation and hardware XD on X64 4 KiB mappings. It does not prevent writable/executable aliases of one physical frame. 2 MiB/1 GiB user mappings are NX-only in this implementation. The initial task's contiguous boot mapping remains RWX. The modified kernel has not been re-proved in l4v; upstream assurance claims do not transfer.
