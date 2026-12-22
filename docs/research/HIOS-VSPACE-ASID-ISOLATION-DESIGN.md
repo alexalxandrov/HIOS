@@ -217,3 +217,22 @@ Additional fault-path source check:
 - `src/kernel/faulthandler.c`, non-MCS `sendFaultIPC`: the kernel resolves the configured fault-endpoint CPtr in the faulting TCB's own CSpace. The cap must be an Endpoint with `CanSend` and either `CanGrant` or `CanGrantReply`; otherwise fault delivery itself becomes a fault and the kernel enters double-fault handling.
 - Therefore the ordinary application IPC capability minted with `seL4_CanWrite` is **not sufficient** as the child's fault endpoint. Use a separate, dedicated fault endpoint cap with only the minimum required fault-reply authority (prefer testing `CanSend | CanGrantReply`), placed at a known child CSpace slot. The parent retains the receive side and validates the fault message before replying or terminating the child.
 - Negative tests must include: missing fault CPtr, wrong cap type, endpoint without send, endpoint with send but no grant/grant-reply, and a valid fault endpoint that delivers a guard-page fault to the parent. The fault handler must not resume a child after an unclassified or unexpected fault.
+
+## 13. Candidate low-user virtual layout (proposal)
+
+The retained root-task ELF occupies the parent image range beginning at `0x400000`; its last loadable memory byte is below `0x530000`. The child should use a separate low-canonical range so a parent-only mapping can be tested without aliasing the child's own payload.
+
+Candidate child layout, all addresses page-aligned:
+
+| Region | Candidate virtual range | Mapping |
+|---|---:|---|
+| Child ELF reservation | `0x00600000–0x00610000` | Only the payload's actual PT_LOAD pages; R-X code, R-- rodata, R-W/NX data |
+| Guard | `0x006ff000–0x00700000` | Unmapped |
+| Child stack | `0x00700000–0x00702000` | Private R-W/NX, 8 KiB |
+| Child IPC buffer | `0x00710000–0x00711000` | Private frame, IPC-buffer alignment checked |
+| Shared test frame | `0x00720000–0x00721000` | One explicit shared physical frame; parent virtual alias still to be selected after parent runtime/stack mapping audit |
+| Parent-only negative-test address | `0x00401000` | Known parent RX code page from the captured root ELF; must remain unmapped in child |
+
+All candidate child addresses are in the low canonical user half and occupy one 2 MiB PageDirectory window (one child PageTable after the upper hierarchy is mapped). The candidate payload window is a bound, not a promise that the eventual ELF fits: CI must reject an image whose PT_LOAD pages exceed it or overlap another region. The parent-only negative test must fault when the child reads `0x00401000`; the parent must remain able to execute its own code.
+
+Before accepting these addresses, the implementation branch must assert from the generated kernel build that the PML4 index of every candidate user address is below the first automatically copied global entry beginning at `TLBBITMAP_PPTR`. It must also verify the parent's actual initial stack/runtime mappings before selecting the parent alias for the shared frame. This is a candidate layout only, not an accepted ABI or implementation authorization.
