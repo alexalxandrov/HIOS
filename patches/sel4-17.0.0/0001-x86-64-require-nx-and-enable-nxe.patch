@@ -1,7 +1,7 @@
 diff --git a/src/arch/x86/64/head.S b/src/arch/x86/64/head.S
 --- a/src/arch/x86/64/head.S
 +++ b/src/arch/x86/64/head.S
-@@ -51,6 +51,32 @@ BEGIN_FUNC(hang)
+@@ -51,6 +51,34 @@ BEGIN_FUNC(hang)
      jmp  1b
  END_FUNC(hang)
  
@@ -24,13 +24,13 @@ diff --git a/src/arch/x86/64/head.S b/src/arch/x86/64/head.S
 +    call print_string
 +    call hang
 +2:
-+    movl $nx_ready_string, %ebx
-+    movl $nx_ready_size, %ecx
-+    call print_string
 +    ret
 +nx_error_string:
 +    .string "HIOS_CPU_NX_REQUIRED\r\n"
 +    .set nx_error_size, . - nx_error_string
++nx_efer_error_string:
++    .string "HIOS_EFER_NXE_REQUIRED\r\n"
++    .set nx_efer_error_size, . - nx_efer_error_string
 +nx_ready_string:
 +    .string "HIOS_CPU_NX_READY\r\n"
 +    .set nx_ready_size, . - nx_ready_string
@@ -39,19 +39,31 @@ diff --git a/src/arch/x86/64/head.S b/src/arch/x86/64/head.S
  #ifdef CONFIG_HUGE_PAGE
  BEGIN_FUNC(huge_page_check)
      movl $0x80000001, %eax
-@@ -77,6 +103,7 @@ END_FUNC(huge_page_check)
+@@ -77,6 +105,7 @@ END_FUNC(huge_page_check)
  
  BEGIN_FUNC(setup_pml4)
 +    call nx_check
  #ifdef CONFIG_HUGE_PAGE
      call huge_page_check
  #endif /* CONFIG_HUGE_PAGE */
-@@ -234,7 +261,7 @@ BEGIN_FUNC(enable_x64_mode)
+@@ -234,7 +263,17 @@ BEGIN_FUNC(enable_x64_mode)
      /* Set LME (bit 8) in the extended feature MSR. */
      movl $IA32_EFER_MSR, %ecx
      rdmsr
 -    orl $0x100, %eax
 +    orl $0x900, %eax
      wrmsr
++    rdmsr
++    testl $0x800, %eax
++    jnz  1f
++    movl $nx_efer_error_string, %ebx
++    movl $nx_efer_error_size, %ecx
++    call print_string
++    call hang
++1:
++    movl $nx_ready_string, %ebx
++    movl $nx_ready_size, %ecx
++    call print_string
      /* Set PG (bit 31) of cr0 to enable paging. */
      movl %cr0, %eax
+     orl $0x80000000, %eax

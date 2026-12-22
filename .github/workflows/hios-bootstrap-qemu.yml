@@ -114,6 +114,19 @@ jobs:
             echo "- HIOS root-task source: $GITHUB_SHA"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Apply HIOS X64 NX kernel patch
+        run: |
+          set -Eeuo pipefail
+          KERNEL="$RUNNER_TEMP/hios-workspace/kernel"
+          PATCH="$GITHUB_WORKSPACE/patches/sel4-17.0.0/0001-x86-64-require-nx-and-enable-nxe.patch"
+          git -C "$KERNEL" apply --check "$PATCH"
+          git -C "$KERNEL" apply "$PATCH"
+          git -C "$KERNEL" diff --check
+          git -C "$KERNEL" diff --stat
+          git -C "$KERNEL" diff --binary > "$RUNNER_TEMP/hios-kernel-patch.diff"
+          sha256sum "$PATCH" | tee "$RUNNER_TEMP/hios-kernel-patch.sha256"
+          cat "$RUNNER_TEMP/hios-kernel-patch.sha256" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Stage HIOS root-task project in pinned tutorial workspace
         run: |
           set -Eeuo pipefail
@@ -306,6 +319,10 @@ jobs:
               exit 1
             fi
           done
+          if ! grep -Fq 'HIOS_CPU_NX_READY' "$RUNNER_TEMP/hios-serial.log"; then
+            echo "CPU NX support or EFER.NXE readback check failed"
+            exit 1
+          fi
           if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD)_ERROR' "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log" 2>/dev/null; then
             echo "Bootstrap reported a fatal experiment error"
             exit 1
@@ -325,6 +342,8 @@ jobs:
           path: |
             ${{ runner.temp }}/python-freeze.txt
             ${{ runner.temp }}/build-files.txt
+            ${{ runner.temp }}/hios-kernel-patch.diff
+            ${{ runner.temp }}/hios-kernel-patch.sha256
             ${{ runner.temp }}/hios-qemu.log
             ${{ runner.temp }}/qemu-diagnostics.log
             ${{ runner.temp }}/hios-serial.log
