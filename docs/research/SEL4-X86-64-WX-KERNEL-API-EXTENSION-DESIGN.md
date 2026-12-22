@@ -159,3 +159,36 @@ This extension does not introduce a general process ABI, dynamic loader, user-mo
 ## 9. Current status
 
 No kernel code has been changed. No execute permission is currently enforced by the pinned kernel. The separate child ELF remains a build artifact only and is not loaded or executed. The design remains open until the capability attenuation and public API shape are resolved by source audit.
+
+
+## 3d. Boot-time executable authority and frame-cap defaults (follow-up audit)
+
+The pinned X86-64 boot path exposes an additional compatibility requirement:
+
+- `create_mapped_it_frame_cap(..., bool_t executable UNUSED)` explicitly ignores its `executable` argument in `src/arch/x86/64/kernel/vspace.c`.
+- The helper `create_it_frame_cap()` currently creates initial-task frame caps with `VMReadWrite`; the executable property is not retained in the cap.
+- The same boot helper is used for the initial task's ELF image, while `src/kernel/boot.c` creates the initial IPC-buffer and BootInfo frame caps by passing `executable=false`. Those non-code mappings must remain non-executable after the extension.
+- The X64 frame-cap constructors used for newly retyped small, large and huge frames currently initialize only `capFVMRights` and `capFIsDevice`. An execute-authority bit must be initialized explicitly at every constructor, including boot-created caps.
+
+Therefore the extension cannot be implemented only in the ordinary Page Map syscall. It must also update the boot-time initial-task mapping path so ELF executable segments receive the intended execute permission, while the IPC buffer, BootInfo, data, stack and other non-code frames remain XD. The existing `executable` parameter is an intended integration point, but the pinned X64 implementation currently marks it UNUSED.
+
+### Authority default remains an explicit design gate
+
+The frame-cap execute-authority default for retyped RAM is **not decided**. Two superficially simple defaults both have costs:
+
+- Default execute authority on every non-device RAM frame preserves the ability of a trusted loader to map code, but any holder of an unattenuated frame cap can request execution. Capability delegation must reliably remove execute authority from ordinary services.
+- Default no execute authority is safer for ordinary data frames, but the current API has no reviewed operation that can safely promote a populated frame to executable after code loading. A Map-only flag would improperly create execute authority from nothing.
+
+The design must specify the trusted code-loading transition, including how writable aliases are removed before executable authority is granted. A future API must not let an existing writable cap coexist with a newly granted executable alias to the same physical frame.
+
+## 3e. Physical-frame alias invariant (not just per-PTE W^X)
+
+Rejecting a single mapping that requests Write+Execute is necessary but not sufficient for the stronger HIOS invariant. Two different frame capabilities may refer to the same physical frame region; if one can create a writable mapping and another an executable mapping, each PTE can individually satisfy W^X while the physical page still has a writable+executable alias pair.
+
+The implementation must choose and prove one of these models before coding:
+
+1. **Capability-authority partition:** the kernel ensures a physical frame cannot have writable authority and executable authority simultaneously across derived caps. This requires a sound derivation/retype model and a way to transition a frame from writable to executable only after writable descendants and mappings are revoked.
+2. **Kernel-tracked alias exclusion:** maintain enough physical-frame mapping/authority metadata to reject executable mappings while any writable alias exists, and reject writable mappings while any executable alias exists. This is a broader kernel change with concurrency, revocation, large-page overlap and lifecycle implications.
+3. **Explicitly weaker claim:** enforce W^X per individual PTE only and state that physical-frame alias exclusion is not guaranteed. This does not satisfy the current stronger ADR-0007 design statement and therefore cannot be silently substituted.
+
+Current status: unresolved design gate. No claim is made that per-PTE XD alone proves alias-safe W^X.
