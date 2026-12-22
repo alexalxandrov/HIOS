@@ -218,7 +218,8 @@ Completed in the implementation branch:
 - No runtime VSpace mapping or memory-isolation claim yet.
 
 Current hosted validation:
-- Child ELF/QEMU workflow run [#74](https://github.com/alexalxandrov/HIOS/actions/runs/51172849521) is running.
-- Host-side Python test run [#75](https://github.com/alexalxandrov/HIOS/actions/runs/51173038490) is running.
+- First child ELF/QEMU build [#75](https://github.com/alexalxandrov/HIOS/actions/runs/51172849521) failed at compile because the freestanding target inherited `-nostdinc` and included `stdint.h`; the payload now uses only seL4 word types.
+- Corrected native build and existing QEMU regression [#77](https://github.com/alexalxandrov/HIOS/actions/runs/51173334293) is running.
+- Host-side Python tests [#29](https://github.com/alexalxandrov/HIOS/actions/runs/51173420107) passed on the latest branch commit, including valid ELF and negative TLS/W+X/relocation cases.
 
 **Blocking source finding:** pinned seL4 17.0.0 X64 `makeUserPTE()` passes literal zero for the PTE XD bit, and the public Page Map API has no execute-disable permission. Thus ELF PF_* flags and GNU_STACK metadata do not enforce runtime W^X. See [SEL4-17.0.0-X64-EXECUTE-PERMISSIONS.md](research/SEL4-17.0.0-X64-EXECUTE-PERMISSIONS.md). ADR-0007 remains ACCEPTED, but its W^X requirement is not currently implementable with the unmodified pinned API. No runtime mapping code will be added until the owner chooses between a separately reviewed kernel/libsel4 NX extension and an explicit disposable-prototype-only exception with no W^X claim.
