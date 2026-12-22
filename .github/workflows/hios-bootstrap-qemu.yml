@@ -155,8 +155,11 @@ jobs:
             readelf -h -l -S -r "$elf" > "$OUT/$name.readelf.txt"
             file "$elf" >> "$OUT/report.txt"
           done
-          find "$OUT" -maxdepth 1 -type f ! -name 'report.txt' ! -name 'SHA256SUMS' -print0 \
-            | sort -z | xargs -0 sha256sum > "$OUT/SHA256SUMS"
+          (
+            cd "$OUT"
+            find . -maxdepth 1 -type f ! -name 'report.txt' ! -name 'SHA256SUMS' -printf '%f\\n' \
+              | sort | xargs -r sha256sum
+          ) > "$OUT/SHA256SUMS"
           {
             cat "$OUT/report.txt"
             echo "SHA-256 checksums (report and checksum file intentionally excluded):"
