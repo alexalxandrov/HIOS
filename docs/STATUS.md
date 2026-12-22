@@ -199,3 +199,10 @@ The CorresK job uses the upstream `make -C spec ASpec-files ExecSpec` preparatio
 The full workflow is triggered manually or by a push to `main` that changes either of these workflow files. Each stage gets a separate standard `ubuntu-24.04` hosted job with a six-hour maximum, so the overall workflow can span multiple jobs and more than six hours. It does not use the local workstation, Docker, paid runners, or the local AI model. The cache remains subject to GitHub's free storage/eviction policy; a missing exact parent checkpoint fails closed.
 
 A green end-to-end run will establish the selected seL4 17.0.0 X64 formal-proof and upstream regression scope only. It is not, by itself, a HIOS OS image build, hardware boot test, binary verification, or full-HIOS verification. Those remain distinct follow-on acceptance steps.
+
+
+## ADR-0007 owner decision — 2026-12-22
+
+The project owner explicitly accepted [ADR-0007](adr/0007-vspace-asid-isolation.md) on 2026-12-22. The accepted scope is the first isolated child process on the pinned seL4 17.0.0 X64 single-core classic non-MCS profile: distinct CSpace and VSpace/ASID, private code/data/stack/IPC-buffer frames, one explicitly shared test frame, constrained Endpoint delegation, fault-path tests, and capability-safe cleanup. No permanent ABI, allocator, service manager, SMP, DMA/IOMMU, driver, physical boot or hardware qualification is accepted by this decision.
+
+The owner decision is reflected in the ADR status and ADR register on the VSpace design branch. The design PR's hosted validation run #73 passed, including native build, evidence capture, and disposable QEMU Prototype 2 regression: https://github.com/alexalxandrov/HIOS/actions/runs/51171272676. The regression still proves only the existing shared-VSpace/CSpace prototype, not the newly accepted memory-isolation experiment. Implementation starts after this design PR is merged.
