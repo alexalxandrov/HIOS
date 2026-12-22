@@ -29,3 +29,22 @@ DeclareRootserver(hios-bootstrap)
 
 include(simulation)
 GenerateSimulateScript()
+
+# Build the child payload as an independent freestanding ELF. It is not
+# linked into the root task; the root task will later validate and load it.
+add_executable(hios-child-payload child/payload.c)
+target_link_libraries(hios-child-payload PRIVATE sel4)
+target_compile_options(hios-child-payload PRIVATE
+    -Wall -Wextra -Werror
+    -ffreestanding -fno-stack-protector -fno-pie -fno-pic
+    -fno-asynchronous-unwind-tables -fno-unwind-tables
+    -fno-builtin -fomit-frame-pointer -mno-red-zone)
+target_link_options(hios-child-payload PRIVATE
+    -nostdlib -static -no-pie
+    -Wl,-T,${CMAKE_CURRENT_SOURCE_DIR}/child/child.ld
+    -Wl,-e,hios_child_entry
+    -Wl,--build-id=none
+    -Wl,-z,noexecstack
+    -Wl,--no-dynamic-linker
+    -Wl,--fatal-warnings)
+set_target_properties(hios-child-payload PROPERTIES SUFFIX ".elf")
