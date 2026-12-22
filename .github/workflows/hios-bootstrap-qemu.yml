@@ -274,71 +274,88 @@ jobs:
             qemu-system-x86_64 --version
           } > "$RUNNER_TEMP/qemu-diagnostics.log" 2>&1
           cat "$RUNNER_TEMP/qemu-diagnostics.log"
-          set +e
-          timeout --signal=TERM 30s "$BUILD/simulate" \
-            --serial="-serial file:$RUNNER_TEMP/hios-serial.log" \
-            --extra-qemu-args="-debugcon file:$RUNNER_TEMP/hios-debugcon.log" \
-            > "$RUNNER_TEMP/hios-qemu.log" 2>&1
-          qemu_rc=$?
-          set -e
-          echo "QEMU exit code: $qemu_rc"
-          for log in "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log"; do
-            if [[ -f "$log" ]]; then
-              echo "=== $log ($(wc -c < "$log") bytes) ==="
-              cat "$log"
-              cat "$log" >> "$GITHUB_STEP_SUMMARY"
-            fi
-          done
-          if ! grep -Fq 'HIOS_RETYPE_READY objects_created=1 type=endpoint device_authority=unchanged services=0' \
-            "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log" 2>/dev/null; then
-            echo "QEMU did not complete the one-object retype experiment (exit=$qemu_rc)"
-            exit 1
-          fi
-          for marker in \
-            'HIOS_CHILD_ELF_EMBEDDED' \
-            'HIOS_RETYPE_NEGATIVE case=undersized_untyped' \
-            'HIOS_RETYPE_NEGATIVE case=insufficient_memory' \
-            'HIOS_RETYPE_NEGATIVE case=occupied_destination' \
-            'HIOS_RETYPE_CREATE type=endpoint' \
-            'HIOS_CAP_TAG label=created_endpoint slot=' \
-            'HIOS_CHILD_NEGATIVE case=cnode_radix_zero' \
-            'HIOS_CHILD_NEGATIVE case=cnode_insufficient_memory' \
-            'HIOS_CHILD_NEGATIVE case=occupied_parent_destination' \
-            'HIOS_CHILD_NEGATIVE case=device_cnode' \
-            'HIOS_CHILD_NEGATIVE case=device_tcb' \
-            'HIOS_CHILD_CREATE type=cnode' \
-            'HIOS_CHILD_CREATE type=tcb' \
-            'HIOS_CHILD_NEGATIVE case=configure_wrong_cspace' \
-            'HIOS_CHILD_NEGATIVE case=configure_wrong_vspace' \
-            'HIOS_CHILD_NEGATIVE case=configure_misaligned_ipc_buffer' \
-            'HIOS_CHILD_MINT endpoint_source=' \
-            'HIOS_CHILD_IPC label=0x48494f53' \
-            'child_slot0=0 child_slot1=4' \
-            'HIOS_CHILD_CSPACE child_nonempty_slots=1' \
-            'HIOS_CHILD_CLEANUP revoke_tcb=0 revoke_cnode=0' \
-            'HIOS_CHILD_READY cspace_slots=16 delegated_caps=2 normal_endpoint=CanWrite fault_endpoint=CanWrite+CanGrantReply shared_vspace=0 memory_isolation=1 child_payload=1' \
-            'HIOS_EXEC_PROTECTION_READY wx_rejected=1 execute_cap_attenuated=1 nx_instruction_fault=1' \
-            'HIOS_CHILD_VSPACE_READY separate_pml4=1 asid_assigned=1 private_segments=3 shared_frames=1 parent_memory_fault=1' \
-            'HIOS_CHILD_VSPACE_CLEANUP revoke_frames=0 unmap_page_tables=0 release_asid=1'; do
-            if ! grep -Fq "$marker" "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log" 2>/dev/null; then
-              echo "Missing required bootstrap evidence marker: $marker"
+          mkdir -p "$RUNNER_TEMP/hios-cold-logs"
+          : > "$RUNNER_TEMP/hios-qemu.log"
+          : > "$RUNNER_TEMP/hios-serial.log"
+          : > "$RUNNER_TEMP/hios-debugcon.log"
+          required_markers=(
+            'HIOS_CHILD_ELF_EMBEDDED'
+            'HIOS_RETYPE_NEGATIVE case=undersized_untyped'
+            'HIOS_RETYPE_NEGATIVE case=insufficient_memory'
+            'HIOS_RETYPE_NEGATIVE case=occupied_destination'
+            'HIOS_RETYPE_CREATE type=endpoint'
+            'HIOS_CAP_TAG label=created_endpoint slot='
+            'HIOS_CHILD_NEGATIVE case=cnode_radix_zero'
+            'HIOS_CHILD_NEGATIVE case=cnode_insufficient_memory'
+            'HIOS_CHILD_NEGATIVE case=occupied_parent_destination'
+            'HIOS_CHILD_NEGATIVE case=device_cnode'
+            'HIOS_CHILD_NEGATIVE case=device_tcb'
+            'HIOS_CHILD_CREATE type=cnode'
+            'HIOS_CHILD_CREATE type=tcb'
+            'HIOS_CHILD_NEGATIVE case=configure_wrong_cspace'
+            'HIOS_CHILD_NEGATIVE case=configure_wrong_vspace'
+            'HIOS_CHILD_NEGATIVE case=configure_misaligned_ipc_buffer'
+            'HIOS_CHILD_MINT endpoint_source='
+            'HIOS_CHILD_IPC label=0x48494f53'
+            'child_slot0=0 child_slot1=4'
+            'HIOS_CHILD_CSPACE child_nonempty_slots=1'
+            'HIOS_CHILD_CLEANUP revoke_tcb=0 revoke_cnode=0'
+            'HIOS_CHILD_READY cspace_slots=16 delegated_caps=2 normal_endpoint=CanWrite fault_endpoint=CanWrite+CanGrantReply shared_vspace=0 memory_isolation=1 child_payload=1'
+            'HIOS_EXEC_PROTECTION_READY wx_rejected=1 execute_cap_attenuated=1 nx_instruction_fault=1'
+            'HIOS_CHILD_VSPACE_READY separate_pml4=1 asid_assigned=1 private_segments=3 shared_frames=1 parent_memory_fault=1'
+            'HIOS_CHILD_VSPACE_CLEANUP revoke_frames=0 unmap_page_tables=0 release_asid=1'
+          )
+
+          # ADR-0007 requires ten independent cold starts. Each iteration
+          # launches a new QEMU process with fresh guest RAM and validates
+          # every bootstrap/isolation marker independently.
+          for run_index in $(seq 1 10); do
+            printf -v run_tag '%02d' "$run_index"
+            qemu_log="$RUNNER_TEMP/hios-cold-logs/run-$run_tag-qemu.log"
+            serial_log="$RUNNER_TEMP/hios-cold-logs/run-$run_tag-serial.log"
+            debugcon_log="$RUNNER_TEMP/hios-cold-logs/run-$run_tag-debugcon.log"
+            set +e
+            timeout --signal=TERM 30s "$BUILD/simulate" --serial="-serial file:$serial_log" --extra-qemu-args="-debugcon file:$debugcon_log" > "$qemu_log" 2>&1
+            qemu_rc=$?
+            set -e
+
+            echo "Cold QEMU run $run_index/10 exit code: $qemu_rc"
+            for log in "$qemu_log" "$serial_log" "$debugcon_log"; do
+              if [[ -f "$log" ]]; then
+                cat "$log" >> "$RUNNER_TEMP/hios-qemu.log"
+                cat "$log" >> "$GITHUB_STEP_SUMMARY"
+                case "$log" in
+                  *-serial.log) cat "$log" >> "$RUNNER_TEMP/hios-serial.log" ;;
+                  *-debugcon.log) cat "$log" >> "$RUNNER_TEMP/hios-debugcon.log" ;;
+                esac
+              fi
+            done
+
+            if ! grep -Fq 'HIOS_RETYPE_READY objects_created=1 type=endpoint device_authority=unchanged services=0' "$qemu_log" "$serial_log" "$debugcon_log" 2>/dev/null; then
+              echo "Cold QEMU run $run_index/10 missed the retype readiness marker (exit=$qemu_rc)"
               exit 1
             fi
+            for marker in ${required_markers[@]}; do
+              if ! grep -Fq "$marker" "$qemu_log" "$serial_log" "$debugcon_log" 2>/dev/null; then
+                echo "Cold QEMU run $run_index/10 missing marker: $marker"
+                exit 1
+              fi
+            done
+            if ! grep -Fq 'HIOS_CPU_NX_READY' "$serial_log"; then
+              echo "Cold QEMU run $run_index/10 did not verify CPU NX/EFER.NXE"
+              exit 1
+            fi
+            if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|CHILD_ELF|EXEC|VSPACE)_ERROR' "$qemu_log" "$serial_log" "$debugcon_log" 2>/dev/null; then
+              echo "Cold QEMU run $run_index/10 reported a fatal bootstrap error"
+              exit 1
+            fi
+            if ! grep -Fq 'HIOS_BOOTSTRAP_READY prototype=3 authority=child-cspace-send-only-fault-reply vspace=separate-asid memory_isolation=1 services=0' "$qemu_log" "$serial_log" "$debugcon_log" 2>/dev/null; then
+              echo "Cold QEMU run $run_index/10 missed prototype 3 final readiness marker"
+              exit 1
+            fi
+            echo "Cold QEMU run $run_index/10 passed all bootstrap, W^X, separate-VSpace and cleanup checks." | tee -a "$GITHUB_STEP_SUMMARY"
           done
-          if ! grep -Fq 'HIOS_CPU_NX_READY' "$RUNNER_TEMP/hios-serial.log"; then
-            echo "CPU NX support or EFER.NXE readback check failed"
-            exit 1
-          fi
-          if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|CHILD_ELF|EXEC|VSPACE)_ERROR' "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log" 2>/dev/null; then
-            echo "Bootstrap reported a fatal experiment error"
-            exit 1
-          fi
-          if ! grep -Fq 'HIOS_BOOTSTRAP_READY prototype=3 authority=child-cspace-send-only-fault-reply vspace=separate-asid memory_isolation=1 services=0' \
-            "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log" 2>/dev/null; then
-            echo "Missing prototype 3 final readiness marker"
-            exit 1
-          fi
-          echo "QEMU completed the isolated child VSpace prototype 3 experiment before the bounded test timeout (exit=$qemu_rc)." >> "$GITHUB_STEP_SUMMARY"
+          echo "All 10 independent cold QEMU runs passed ADR-0007 runtime checks." | tee -a "$GITHUB_STEP_SUMMARY"
 
           # Negative CPU-feature test: disable NX and require the kernel to halt
           # before paging/user execution rather than silently boot without XD.
@@ -385,6 +402,7 @@ jobs:
             ${{ runner.temp }}/hios-nx-disabled-qemu.log
             ${{ runner.temp }}/hios-nx-disabled-serial.log
             ${{ runner.temp }}/hios-nx-disabled-debugcon.log
+            ${{ runner.temp }}/hios-cold-logs/
             ${{ runner.temp }}/hios-config-evidence/
             ${{ runner.temp }}/hios-child-elf-evidence/
             ${{ runner.temp }}/hios-elf-evidence/
