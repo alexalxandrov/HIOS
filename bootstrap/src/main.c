@@ -186,6 +186,395 @@ static int validate_embedded_child_elf(void)
     return 0;
 }
 
+#define HIOS_CHILD_STACK_VADDR ((seL4_Word)0x007f0000u)
+#define HIOS_CHILD_IPC_VADDR ((seL4_Word)0x007e0000u)
+#define HIOS_CHILD_PARENT_PROBE_VADDR ((seL4_Word)0x00400000u)
+#define HIOS_CHILD_PARENT_READ_MARKER ((seL4_Word)0x504152454e545f52ULL)
+
+typedef struct {
+    seL4_CPtr frame_source;
+    seL4_CPtr pml4_slot;
+    seL4_CPtr pdpt_slot;
+    seL4_CPtr pd_slot;
+    seL4_CPtr child_pt_slot;
+    seL4_CPtr parent_pt_slot;
+    seL4_CPtr text_frame_slot;
+    seL4_CPtr rodata_frame_slot;
+    seL4_CPtr data_frame_slot;
+    seL4_CPtr shared_parent_frame_slot;
+    seL4_CPtr shared_child_frame_slot;
+    seL4_CPtr stack_frame_slot;
+    seL4_CPtr ipc_frame_slot;
+    bool active;
+} hios_child_vspace_context_t;
+
+static int retype_child_object(seL4_CPtr untyped, seL4_Word object_type,
+                               seL4_CPtr destination, const char *name)
+{
+    const seL4_Error result = seL4_Untyped_Retype(
+        untyped, object_type, 0, seL4_CapInitThreadCNode, 0, 0, destination, 1);
+    printf("HIOS_VSPACE_RETYPE name=%s slot=%" PRIuPTR " result=%u\n",
+           name, (uintptr_t)destination, (unsigned)result);
+    if (result != seL4_NoError ||
+        seL4_DebugCapIdentify(destination) == HIOS_CAP_TAG_NULL) {
+        printf("HIOS_VSPACE_ERROR retype_failed name=%s\n", name);
+        return -1;
+    }
+    return 0;
+}
+
+static int map_child_frame(seL4_CPtr frame, seL4_CPtr vspace, seL4_Word vaddr,
+                           seL4_CapRights_t rights, const char *name)
+{
+    const seL4_Error result = seL4_X86_Page_Map(
+        frame, vspace, vaddr, rights, seL4_X86_Default_VMAttributes);
+    if (result != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR page_map_failed name=%s vaddr=0x%" PRIxPTR " result=%u\n",
+               name, (uintptr_t)vaddr, (unsigned)result);
+        return -1;
+    }
+    return 0;
+}
+
+static int unmap_child_frame(seL4_CPtr frame, const char *name)
+{
+    const seL4_Error result = seL4_X86_Page_Unmap(frame);
+    if (result != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR page_unmap_failed name=%s result=%u\n",
+               name, (unsigned)result);
+        return -1;
+    }
+    return 0;
+}
+
+static int populate_frame_from_embedded_elf(seL4_CPtr frame, seL4_Word vaddr,
+                                             uint64_t file_offset, uint64_t file_size)
+{
+    if (map_child_frame(frame, seL4_CapInitThreadVSpace, vaddr,
+                        seL4_ReadWrite, "parent_elf_staging") != 0) {
+        return -1;
+    }
+
+    volatile uint8_t *destination = (volatile uint8_t *)(uintptr_t)vaddr;
+    const size_t page_size = (size_t)1 << seL4_PageBits;
+    for (size_t i = 0; i < page_size; i++) {
+        destination[i] = 0;
+    }
+    for (uint64_t i = 0; i < file_size; i++) {
+        destination[i] = hios_child_payload_elf_start[file_offset + i];
+    }
+
+    return unmap_child_frame(frame, "parent_elf_staging");
+}
+
+static int zero_parent_staging_frame(seL4_CPtr frame, seL4_Word vaddr, bool keep_mapped)
+{
+    if (map_child_frame(frame, seL4_CapInitThreadVSpace, vaddr,
+                        seL4_ReadWrite, "parent_zero_staging") != 0) {
+        return -1;
+    }
+
+    volatile uint8_t *destination = (volatile uint8_t *)(uintptr_t)vaddr;
+    const size_t page_size = (size_t)1 << seL4_PageBits;
+    for (size_t i = 0; i < page_size; i++) {
+        destination[i] = 0;
+    }
+    if (!keep_mapped) {
+        return unmap_child_frame(frame, "parent_zero_staging");
+    }
+    return 0;
+}
+
+static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
+                                             seL4_CPtr frame_source,
+                                             seL4_CPtr endpoint_slot,
+                                             seL4_CPtr cnode_slot,
+                                             seL4_CPtr tcb_slot,
+                                             seL4_Word cspace_data,
+                                             hios_child_vspace_context_t *ctx)
+{
+    if (bootinfo->empty.end - bootinfo->empty.start < 12) {
+        puts("HIOS_VSPACE_ERROR insufficient_empty_cspace_slots");
+        return -1;
+    }
+
+    ctx->frame_source = frame_source;
+    ctx->pml4_slot = bootinfo->empty.end - 12;
+    ctx->pdpt_slot = bootinfo->empty.end - 11;
+    ctx->pd_slot = bootinfo->empty.end - 10;
+    ctx->child_pt_slot = bootinfo->empty.end - 9;
+    ctx->parent_pt_slot = bootinfo->empty.end - 8;
+    ctx->text_frame_slot = bootinfo->empty.end - 7;
+    ctx->rodata_frame_slot = bootinfo->empty.end - 6;
+    ctx->data_frame_slot = bootinfo->empty.end - 5;
+    ctx->shared_parent_frame_slot = bootinfo->empty.end - 4;
+    ctx->shared_child_frame_slot = bootinfo->empty.end - 3;
+    ctx->stack_frame_slot = bootinfo->empty.end - 2;
+    ctx->ipc_frame_slot = bootinfo->empty.end - 1;
+    ctx->active = false;
+
+    const seL4_CPtr reserved_slots[] = {
+        ctx->pml4_slot, ctx->pdpt_slot, ctx->pd_slot, ctx->child_pt_slot,
+        ctx->parent_pt_slot, ctx->text_frame_slot, ctx->rodata_frame_slot,
+        ctx->data_frame_slot, ctx->shared_parent_frame_slot,
+        ctx->shared_child_frame_slot, ctx->stack_frame_slot, ctx->ipc_frame_slot
+    };
+    for (size_t i = 0; i < sizeof(reserved_slots) / sizeof(reserved_slots[0]); i++) {
+        if (require_cap_tag(reserved_slots[i], HIOS_CAP_TAG_NULL, "child_vspace_destination") != 0) {
+            return -1;
+        }
+    }
+
+    if (retype_child_object(frame_source, seL4_X64_PML4Object, ctx->pml4_slot, "pml4") != 0 ||
+        retype_child_object(frame_source, seL4_X86_PDPTObject, ctx->pdpt_slot, "pdpt") != 0 ||
+        retype_child_object(frame_source, seL4_X86_PageDirectoryObject, ctx->pd_slot, "page_directory") != 0 ||
+        retype_child_object(frame_source, seL4_X86_PageTableObject, ctx->child_pt_slot, "child_page_table") != 0 ||
+        retype_child_object(frame_source, seL4_X86_PageTableObject, ctx->parent_pt_slot, "parent_shared_page_table") != 0 ||
+        retype_child_object(frame_source, seL4_X86_4K, ctx->text_frame_slot, "child_text_frame") != 0 ||
+        retype_child_object(frame_source, seL4_X86_4K, ctx->rodata_frame_slot, "child_rodata_frame") != 0 ||
+        retype_child_object(frame_source, seL4_X86_4K, ctx->data_frame_slot, "child_data_frame") != 0 ||
+        retype_child_object(frame_source, seL4_X86_4K, ctx->shared_parent_frame_slot, "shared_parent_frame") != 0 ||
+        retype_child_object(frame_source, seL4_X86_4K, ctx->stack_frame_slot, "child_stack_frame") != 0 ||
+        retype_child_object(frame_source, seL4_X86_4K, ctx->ipc_frame_slot, "child_ipc_frame") != 0) {
+        return -1;
+    }
+
+    const seL4_Error shared_copy = seL4_CNode_Copy(
+        seL4_CapInitThreadCNode, ctx->shared_child_frame_slot, seL4_WordBits,
+        seL4_CapInitThreadCNode, ctx->shared_parent_frame_slot, seL4_WordBits,
+        seL4_ReadWrite);
+    if (shared_copy != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR shared_frame_copy_failed result=%u\n", (unsigned)shared_copy);
+        return -1;
+    }
+
+    const seL4_Error asid_result =
+        seL4_X86_ASIDPool_Assign(seL4_CapInitThreadASIDPool, ctx->pml4_slot);
+    if (asid_result != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR asid_assign_failed result=%u\n", (unsigned)asid_result);
+        return -1;
+    }
+    const seL4_Error pdpt_map = seL4_X86_PDPT_Map(
+        ctx->pdpt_slot, ctx->pml4_slot, 0, seL4_X86_Default_VMAttributes);
+    if (pdpt_map != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR pdpt_map_failed result=%u\n", (unsigned)pdpt_map);
+        return -1;
+    }
+    const seL4_Error pd_map = seL4_X86_PageDirectory_Map(
+        ctx->pd_slot, ctx->pml4_slot, 0, seL4_X86_Default_VMAttributes);
+    if (pd_map != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR page_directory_map_failed result=%u\n", (unsigned)pd_map);
+        return -1;
+    }
+    const seL4_Error child_pt_map = seL4_X86_PageTable_Map(
+        ctx->child_pt_slot, ctx->pml4_slot, 0x00600000u, seL4_X86_Default_VMAttributes);
+    if (child_pt_map != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR child_page_table_map_failed result=%u\n", (unsigned)child_pt_map);
+        return -1;
+    }
+    const seL4_Error parent_pt_map = seL4_X86_PageTable_Map(
+        ctx->parent_pt_slot, seL4_CapInitThreadVSpace, 0x00600000u,
+        seL4_X86_Default_VMAttributes);
+    if (parent_pt_map != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR parent_page_table_map_failed result=%u\n", (unsigned)parent_pt_map);
+        return -1;
+    }
+
+    const hios_elf64_ehdr_t *header =
+        (const hios_elf64_ehdr_t *)hios_child_payload_elf_start;
+    const hios_elf64_phdr_t *program_headers =
+        (const hios_elf64_phdr_t *)(hios_child_payload_elf_start + header->phoff);
+    for (seL4_Word i = 0; i < header->phnum; i++) {
+        const hios_elf64_phdr_t *ph = &program_headers[i];
+        if (ph->type != HIOS_ELF_PT_LOAD) {
+            continue;
+        }
+
+        seL4_CPtr frame_slot;
+        seL4_CapRights_t child_rights;
+        const char *segment_name;
+        if (ph->flags == (HIOS_ELF_PF_R | HIOS_ELF_PF_X)) {
+            frame_slot = ctx->text_frame_slot;
+            child_rights = seL4_X86_CapRights_setExecute(seL4_CanRead, 1);
+            segment_name = "text_rx";
+        } else if (ph->flags == HIOS_ELF_PF_R) {
+            frame_slot = ctx->rodata_frame_slot;
+            child_rights = seL4_CanRead;
+            segment_name = "rodata_r_nx";
+        } else {
+            frame_slot = ctx->data_frame_slot;
+            child_rights = seL4_ReadWrite;
+            segment_name = "data_rw_nx";
+        }
+
+        if (populate_frame_from_embedded_elf(frame_slot, (seL4_Word)ph->vaddr,
+                                              ph->offset, ph->filesz) != 0 ||
+            map_child_frame(frame_slot, ctx->pml4_slot, (seL4_Word)ph->vaddr,
+                            child_rights, segment_name) != 0) {
+            return -1;
+        }
+        printf("HIOS_CHILD_SEGMENT_MAPPED name=%s vaddr=0x%" PRIxPTR
+               " filesz=%" PRIuPTR " memsz=%" PRIuPTR "\n",
+               segment_name, (uintptr_t)ph->vaddr,
+               (uintptr_t)ph->filesz, (uintptr_t)ph->memsz);
+    }
+
+    if (zero_parent_staging_frame(ctx->shared_parent_frame_slot,
+                                  0x00720000u, true) != 0 ||
+        map_child_frame(ctx->shared_child_frame_slot, ctx->pml4_slot,
+                        0x00720000u, seL4_ReadWrite, "shared_child_rw_nx") != 0 ||
+        zero_parent_staging_frame(ctx->stack_frame_slot,
+                                  HIOS_CHILD_STACK_VADDR, false) != 0 ||
+        map_child_frame(ctx->stack_frame_slot, ctx->pml4_slot,
+                        HIOS_CHILD_STACK_VADDR, seL4_ReadWrite, "stack_rw_nx") != 0 ||
+        zero_parent_staging_frame(ctx->ipc_frame_slot,
+                                  HIOS_CHILD_IPC_VADDR, false) != 0 ||
+        map_child_frame(ctx->ipc_frame_slot, ctx->pml4_slot,
+                        HIOS_CHILD_IPC_VADDR, seL4_ReadWrite, "ipc_rw_nx") != 0) {
+        return -1;
+    }
+
+    const seL4_Error configure = seL4_TCB_Configure(
+        tcb_slot, 2, cnode_slot, cspace_data,
+        ctx->pml4_slot, 0, HIOS_CHILD_IPC_VADDR, ctx->ipc_frame_slot);
+    if (configure != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR child_tcb_configure_failed result=%u\n", (unsigned)configure);
+        return -1;
+    }
+
+    seL4_UserContext registers = {0};
+    registers.rip = (seL4_Word)header->entry;
+    registers.rsp = HIOS_CHILD_STACK_VADDR + (((seL4_Word)1 << seL4_PageBits) - 16);
+    registers.rflags = 0x202;
+    const seL4_Error write_registers =
+        seL4_TCB_WriteRegisters(tcb_slot, false, 0, 3, &registers);
+    if (write_registers != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR child_register_setup_failed result=%u\n", (unsigned)write_registers);
+        return -1;
+    }
+    const seL4_Error resume = seL4_TCB_Resume(tcb_slot);
+    if (resume != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR child_resume_failed result=%u\n", (unsigned)resume);
+        return -1;
+    }
+
+    seL4_Word badge = 0;
+    const seL4_MessageInfo_t child_message = seL4_Recv(endpoint_slot, &badge);
+    const seL4_Word child_message_label = seL4_MessageInfo_get_label(child_message);
+    const seL4_Word child_message_length = seL4_MessageInfo_get_length(child_message);
+    const seL4_Word child_message_word = seL4_GetMR(0);
+    volatile seL4_Word *shared =
+        (volatile seL4_Word *)(uintptr_t)0x00720000u;
+    const seL4_Word expected_private =
+        (seL4_Word)0x5052495641544531ULL + (seL4_Word)0x4348494c44524f31ULL;
+    const seL4_Word expected_shared =
+        (seL4_Word)0x48494f5356535041ULL ^ expected_private;
+    printf("HIOS_CHILD_ISOLATED_IPC label=0x%" PRIxPTR
+           " length=%" PRIuPTR " badge=%" PRIuPTR
+           " mr0=0x%" PRIxPTR " shared=0x%" PRIxPTR "\n",
+           (uintptr_t)child_message_label, (uintptr_t)child_message_length,
+           (uintptr_t)badge, (uintptr_t)child_message_word, (uintptr_t)shared[0]);
+    if (child_message_label != (seL4_Word)0x48494f53u ||
+        child_message_length != 1 || child_message_word != expected_shared ||
+        shared[0] != expected_shared) {
+        puts("HIOS_VSPACE_ERROR isolated_child_shared_ipc_mismatch");
+        return -1;
+    }
+
+    const seL4_MessageInfo_t parent_memory_fault = seL4_Recv(endpoint_slot, &badge);
+    const seL4_Word fault_ip = seL4_GetMR(seL4_VMFault_IP);
+    const seL4_Word fault_address = seL4_GetMR(seL4_VMFault_Addr);
+    const seL4_Word prefetch_fault = seL4_GetMR(seL4_VMFault_PrefetchFault);
+    printf("HIOS_CHILD_ISOLATION_FAULT label=%" PRIuPTR
+           " ip=0x%" PRIxPTR " addr=0x%" PRIxPTR
+           " prefetch=%" PRIuPTR " shared_marker=0x%" PRIxPTR "\n",
+           (uintptr_t)seL4_MessageInfo_get_label(parent_memory_fault),
+           (uintptr_t)fault_ip, (uintptr_t)fault_address,
+           (uintptr_t)prefetch_fault, (uintptr_t)shared[1]);
+    if (!seL4_isVMFault_tag(parent_memory_fault) ||
+        fault_address != HIOS_CHILD_PARENT_PROBE_VADDR ||
+        prefetch_fault != 0 ||
+        fault_ip < 0x00600000u || fault_ip >= 0x00601000u ||
+        shared[1] != HIOS_CHILD_PARENT_READ_MARKER ||
+        shared[2] != 0) {
+        puts("HIOS_VSPACE_ERROR parent_memory_was_not_isolated");
+        return -1;
+    }
+
+    const seL4_Error suspend = seL4_TCB_Suspend(tcb_slot);
+    if (suspend != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR suspend_after_isolation_fault_failed result=%u\n",
+               (unsigned)suspend);
+        return -1;
+    }
+
+    ctx->active = true;
+    puts("HIOS_CHILD_VSPACE_READY separate_pml4=1 asid_assigned=1"
+         " private_segments=3 shared_frames=1 parent_memory_fault=1");
+    return 0;
+}
+
+static int cleanup_child_elf_vspace(hios_child_vspace_context_t *ctx)
+{
+    if (!ctx->active) {
+        return 0;
+    }
+
+    if (unmap_child_frame(ctx->text_frame_slot, "child_text") != 0 ||
+        unmap_child_frame(ctx->rodata_frame_slot, "child_rodata") != 0 ||
+        unmap_child_frame(ctx->data_frame_slot, "child_data") != 0 ||
+        unmap_child_frame(ctx->shared_child_frame_slot, "child_shared") != 0 ||
+        unmap_child_frame(ctx->stack_frame_slot, "child_stack") != 0 ||
+        unmap_child_frame(ctx->ipc_frame_slot, "child_ipc") != 0 ||
+        unmap_child_frame(ctx->shared_parent_frame_slot, "parent_shared") != 0) {
+        return -1;
+    }
+
+    const seL4_Error unmap_child_pt = seL4_X86_PageTable_Unmap(ctx->child_pt_slot);
+    const seL4_Error unmap_child_pd = seL4_X86_PageDirectory_Unmap(ctx->pd_slot);
+    const seL4_Error unmap_child_pdpt = seL4_X86_PDPT_Unmap(ctx->pdpt_slot);
+    const seL4_Error unmap_parent_pt = seL4_X86_PageTable_Unmap(ctx->parent_pt_slot);
+    if (unmap_child_pt != seL4_NoError || unmap_child_pd != seL4_NoError ||
+        unmap_child_pdpt != seL4_NoError || unmap_parent_pt != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR page_table_cleanup child_pt=%u child_pd=%u child_pdpt=%u parent_pt=%u\n",
+               (unsigned)unmap_child_pt, (unsigned)unmap_child_pd,
+               (unsigned)unmap_child_pdpt, (unsigned)unmap_parent_pt);
+        return -1;
+    }
+
+    const seL4_CPtr slots[] = {
+        ctx->shared_child_frame_slot, ctx->shared_parent_frame_slot,
+        ctx->text_frame_slot, ctx->rodata_frame_slot, ctx->data_frame_slot,
+        ctx->stack_frame_slot, ctx->ipc_frame_slot,
+        ctx->child_pt_slot, ctx->parent_pt_slot, ctx->pd_slot,
+        ctx->pdpt_slot, ctx->pml4_slot
+    };
+    for (size_t i = 0; i < sizeof(slots) / sizeof(slots[0]); i++) {
+        const seL4_Error deleted =
+            seL4_CNode_Delete(seL4_CapInitThreadCNode, slots[i], seL4_WordBits);
+        if (deleted != seL4_NoError) {
+            printf("HIOS_VSPACE_ERROR cap_delete_failed slot=%" PRIuPTR " result=%u\n",
+                   (uintptr_t)slots[i], (unsigned)deleted);
+            return -1;
+        }
+    }
+
+    const seL4_Error revoke =
+        seL4_CNode_Revoke(seL4_CapInitThreadCNode, ctx->frame_source, seL4_WordBits);
+    if (revoke != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR frame_source_revoke_failed result=%u\n", (unsigned)revoke);
+        return -1;
+    }
+    for (size_t i = 0; i < sizeof(slots) / sizeof(slots[0]); i++) {
+        if (require_cap_tag(slots[i], HIOS_CAP_TAG_NULL, "child_vspace_slot_after_cleanup") != 0) {
+            return -1;
+        }
+    }
+    puts("HIOS_CHILD_VSPACE_CLEANUP revoke_frames=0 unmap_page_tables=0 release_asid=1");
+    ctx->active = false;
+    return 0;
+}
+
 static int validate_bootinfo(const seL4_BootInfo *bootinfo)
 {
     if (bootinfo == NULL) {
