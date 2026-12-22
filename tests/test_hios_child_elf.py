@@ -52,6 +52,13 @@ class ChildElfValidatorTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "W\^X"):
             validate(make_elf(code_flags=7))
 
+    def test_rejects_distinct_segments_sharing_one_page(self):
+        # RX code and RW data are byte-disjoint but share a 4 KiB page.
+        # Hardware permissions apply to the page, so this would become RWX.
+        shared_page_rw = (1, 6, 0x800, 0x600800, 0, 0, 0x100, 0x1000)
+        with self.assertRaisesRegex(ValueError, "page-level W\\^X"):
+            validate(make_elf(extra_phdr=shared_page_rw))
+
     def test_rejects_tls_program_header(self):
         tls = (7, 4, 0, 0x603000, 0, 0, 0x1000, 0x1000)
         with self.assertRaisesRegex(ValueError, "forbidden program header"):
