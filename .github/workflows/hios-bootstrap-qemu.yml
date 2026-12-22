@@ -315,7 +315,8 @@ jobs:
             'child_slot0=0 child_slot1=4' \
             'HIOS_CHILD_CSPACE child_nonempty_slots=1' \
             'HIOS_CHILD_CLEANUP revoke_tcb=0 revoke_cnode=0' \
-            'HIOS_CHILD_READY cspace_slots=16 delegated_caps=1 endpoint_rights=CanWrite'; do
+            'HIOS_CHILD_READY cspace_slots=16 delegated_caps=1 endpoint_rights=CanWrite' \
+            'HIOS_EXEC_PROTECTION_READY wx_rejected=1 execute_cap_attenuated=1 nx_instruction_fault=1'; do
             if ! grep -Fq "$marker" "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log" 2>/dev/null; then
               echo "Missing required bootstrap evidence marker: $marker"
               exit 1
@@ -325,7 +326,7 @@ jobs:
             echo "CPU NX support or EFER.NXE readback check failed"
             exit 1
           fi
-          if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD)_ERROR' "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log" 2>/dev/null; then
+          if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|EXEC)_ERROR' "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log" 2>/dev/null; then
             echo "Bootstrap reported a fatal experiment error"
             exit 1
           fi
