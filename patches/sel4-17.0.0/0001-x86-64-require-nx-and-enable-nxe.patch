@@ -46,7 +46,7 @@ diff --git a/src/arch/x86/64/head.S b/src/arch/x86/64/head.S
  #ifdef CONFIG_HUGE_PAGE
      call huge_page_check
  #endif /* CONFIG_HUGE_PAGE */
-@@ -234,8 +266,17 @@ BEGIN_FUNC(enable_x64_mode)
+@@ -234,8 +266,19 @@ BEGIN_FUNC(enable_x64_mode)
      /* Set LME (bit 8) in the extended feature MSR. */
      movl $IA32_EFER_MSR, %ecx
      rdmsr
