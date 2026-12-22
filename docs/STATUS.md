@@ -243,3 +243,13 @@ Additional pinned-source findings:
 - Execute authority defaults for retyped RAM remain intentionally unresolved. Default-no-execute requires a safe trusted code-loading promotion path; default-execute requires a rigorous attenuation/delegation policy. No kernel code has been changed.
 
 Hosted status on current implementation branch: host-side Python tests passed (run #38). The X64 hosted refinement workflow run #44 passed its workflow lint job; its proof checkpoint job was skipped. No new bootstrap/QEMU run has been returned for the latest branch head, so the `sel4_autoconf` CMake correction remains unvalidated. The draft implementation PR remains open and unmerged.
+
+### Formal refinement impact — pinned l4v audit
+
+The pinned l4v source (`12c300e75bb0ca0c82f76496fafacd7e614c0aba`) confirms this is a coordinated kernel + libsel4 + abstract-model + C-refinement change, not kernel C alone:
+- `spec/haskell/src/SEL4/API/Types.lhs` decodes/encodes exactly four rights bits.
+- `proof/crefine/X64/SR_lemmas_C.thy` models the four-bit rights word and proves its conversion to the abstract rights type.
+- `proof/crefine/X64/CSpace_C.thy` contains the frame-cap rights mask and C correspondence lemmas.
+- `proof/crefine/X64/Wellformed_C.thy` relates the C frame-cap fields to abstract `PageCap`.
+- `proof/crefine/X64/VSpace_C.thy` currently proves `makeUserPTE` returns `xd=0`; that specification must be revised to depend on executable permission.
+This widens the patch and proof gate substantially. The design now records the exact files and obligations. No seL4 or l4v source patch has been applied.
