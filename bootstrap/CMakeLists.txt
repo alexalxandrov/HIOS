@@ -19,6 +19,8 @@ sel4_libs_import_libraries()
 
 add_executable(hios-bootstrap src/main.c)
 target_compile_options(hios-bootstrap PRIVATE -Wall -Wextra -Werror)
+# The initial task uses a writable stack; it must not request an executable one.
+target_link_options(hios-bootstrap PRIVATE -Wl,-z,noexecstack)
 target_link_libraries(hios-bootstrap
     sel4
     muslc utils
