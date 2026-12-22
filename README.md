@@ -48,6 +48,7 @@ Every human or AI contributor must read, in order:
 5. [docs/DONOR_POLICY.md](docs/DONOR_POLICY.md) — what may and may not be reused.
 6. [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) — security goals and assumptions.
 7. [docs/ROADMAP.md](docs/ROADMAP.md) — staged work and decision gates.
+8. [docs/HIOS-OS-IMPLEMENTATION-PLAN.md](docs/HIOS-OS-IMPLEMENTATION-PLAN.md) — detailed implementation path from bootstrap to first boot, desktop and hardware-qualified release.
 8. [docs/PLATFORM_TARGET_001.md](docs/PLATFORM_TARGET_001.md) — sanitized HP target hardware profile.
 9. [docs/adr/README.md](docs/adr/README.md) — proposed architecture decision records.
 10. [docs/adr/0006-application-runtime-and-packages.md](docs/adr/0006-application-runtime-and-packages.md) — proposed application runtime and package architecture.
