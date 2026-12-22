@@ -372,3 +372,24 @@ This is an implementation attempt, **not yet a validated kernel change**. The ho
 The first unified-diff version of the Execute patch did not apply cleanly in hosted run #115: the \`git apply --recount --check\` step reported context mismatches in the X86 rights and mapping files, so no kernel source was changed and all later build/QEMU steps were skipped. This was a patch-context failure, not a C compiler failure.
 
 Replaced the brittle diff with \`tools/apply_sel4_x64_execute_patch.py\`. It performs exact-string, expected-count-checked edits against the pinned kernel tree, validates every source match before writing any file, and then the workflow archives the actual resulting \`git diff\` plus SHA-256 hashes of both kernel overlays. The Execute transformation is now under hosted validation in [QEMU run #120](https://github.com/alexalxandrov/HIOS/actions/runs/51185612024). No Execute/XD enforcement success is claimed until this run passes the patch transformer, generated-header build, kernel compile and QEMU regression.
+
+
+### First X64 Execute-right / XD kernel patch compiled and booted — run #122 passed
+
+The exact-match transformer was corrected to use \`seL4_Word\` in the libsel4 helpers (the freestanding kernel include context does not expose \`seL4_Bool\`). Hosted [run #122](https://github.com/alexalxandrov/HIOS/actions/runs/51186005426) passed end-to-end:
+- transformer applied the X64 Execute changes to 9 pinned seL4 source files;
+- generated frame-cap headers and all kernel/root-task targets compiled;
+- root/child ELF and BootInfo evidence checks passed;
+- normal QEMU boot emitted \`HIOS_CPU_NX_READY\` and completed Prototype 2;
+- NX-disabled QEMU boot emitted \`HIOS_CPU_NX_REQUIRED\` and halted before bootstrap;
+- evidence artifact: [hios-bootstrap-qemu-evidence.zip](https://github.com/alexalxandrov/HIOS/actions/runs/51186005426/artifacts/17600707674).
+
+The archived \`hios-kernel-patch.diff\` confirms the implemented code path:
+- X64 frame-cap layout gains \`capFExecute\`; newly retyped non-device RAM frame caps carry maximum Execute authority and device frame caps do not.
+- X64-only libsel4 \`seL4_X86_CapRights_setExecute/getExecute\` helpers use the next rights-word bit without changing the generic four-field \`seL4_CapRights_new\` constructor.
+- X64 \`wordFromRights()\` preserves the additional bit; \`Arch_maskCapRights()\` attenuates frame-cap Execute authority during CNode Copy/Mint.
+- X86 Page Map intersects the Execute request with frame-cap authority, rejects a single mapping with Write+Execute, and passes effective Execute to the 4 KiB PTE constructor.
+- 2 MiB and 1 GiB user mappings are forced NX and executable requests for those sizes are rejected.
+- boot-created frame caps now carry the existing executable flag; boot PTE XD follows that cap flag.
+
+**Scope limitation:** the QEMU program still does not create a user Page Map with the new Execute bit, so runtime XD behavior and W+X rejection have not yet been exercised. The child payload is still not mapped or executed; parent/child still share the initial VSpace; no isolated service exists. Per-mapping W^X is not physical-frame alias exclusion. The initial task image still uses the pinned contiguous RWX boot mapping path. The modified kernel is an unverified HIOS fork until the corresponding l4v model and X64 refinement obligations are updated and proved.
