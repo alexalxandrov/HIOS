@@ -253,3 +253,11 @@ The pinned l4v source (`12c300e75bb0ca0c82f76496fafacd7e614c0aba`) confirms this
 - `proof/crefine/X64/Wellformed_C.thy` relates the C frame-cap fields to abstract `PageCap`.
 - `proof/crefine/X64/VSpace_C.thy` currently proves `makeUserPTE` returns `xd=0`; that specification must be revised to depend on executable permission.
 This widens the patch and proof gate substantially. The design now records the exact files and obligations. No seL4 or l4v source patch has been applied.
+
+### Candidate W^X alias-control model — MDB revocation audit
+
+Pinned X86 source confirms frame-cap copies are currently not marked revocable by `Arch_isCapRevocable()`; ordinary frame-cap derivation falls through to `Mode_deriveCap()`. Each frame cap stores its own mapping ASID/address, and Page Map only prevents remapping that particular cap at a different address. Therefore per-cap mapping state is not proof of physical-frame alias exclusion.
+
+A candidate model is now documented in `docs/research/SEL4-X86-64-WX-KERNEL-API-EXTENSION-DESIGN.md`: make frame-cap descendants revocable, then permit a privileged one-way RW-to-RX seal only on the authoritative retype-result cap after it is unmapped and all derived caps are revoked. The model still requires proof that the MDB identifies one authoritative lineage per physical frame, including boot-created frames, and that no alternate retype path can create an alias. If that cannot be established, a kernel-tracked physical-frame alias registry is required. This is a research candidate, not implemented or proven.
+
+No kernel/libsel4/l4v source patch has been made. The PR remains draft. Current host test run #41 passed; refinement workflow run #47 has its proof job skipped and lint status still pending at last poll.
