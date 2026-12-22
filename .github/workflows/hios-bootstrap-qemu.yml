@@ -8,9 +8,11 @@ on:
       - feature/bootstrap-root-task-v0
       - feature/untyped-retype-one-object
       - feature/child-cspace-one-endpoint
+      - feature/child-vspace-isolation-prototype
       - feature/vspace-asid-design
     paths:
       - "bootstrap/**"
+      - "tools/verify_hios_child_elf.py"
       - "docs/components/sel4-tutorial-build-glue.md"
       - "docs/research/ONE-OBJECT-RETYPE-EXPERIMENT.md"
       - "docs/research/CHILD-TCB-CSPACE-ISOLATION-PLAN.md"
@@ -167,6 +169,21 @@ jobs:
             cat "$OUT/SHA256SUMS"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Verify freestanding child ELF
+        run: |
+          set -Eeuo pipefail
+          BUILD="$RUNNER_TEMP/hios-workspace/build-hios"
+          OUT="$RUNNER_TEMP/hios-child-elf-evidence"
+          mkdir -p "$OUT"
+          CHILD="$(find "$BUILD" -type f -name 'hios-child-payload.elf' -print -quit)"
+          test -n "$CHILD"
+          readelf -h -l -S -r "$CHILD" | tee "$OUT/child-payload.readelf.txt"
+          python3 "$GITHUB_WORKSPACE/tools/verify_hios_child_elf.py" "$CHILD" | tee "$OUT/validation.txt"
+          cp "$CHILD" "$OUT/hios-child-payload.elf"
+          sha256sum "$OUT/hios-child-payload.elf" "$OUT/child-payload.readelf.txt" "$OUT/validation.txt" | tee "$OUT/SHA256SUMS"
+          cat "$OUT/validation.txt" >> "$GITHUB_STEP_SUMMARY"
+          cat "$OUT/SHA256SUMS" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Capture generated BootInfo configuration evidence
         run: |
           set -Eeuo pipefail
@@ -293,6 +310,7 @@ jobs:
             ${{ runner.temp }}/hios-serial.log
             ${{ runner.temp }}/hios-debugcon.log
             ${{ runner.temp }}/hios-config-evidence/
+            ${{ runner.temp }}/hios-child-elf-evidence/
             ${{ runner.temp }}/hios-elf-evidence/
           if-no-files-found: warn
           retention-days: 30
