@@ -458,3 +458,16 @@ Final markers:
 This is the first end-to-end child ELF execution in a separate address space with an explicit shared-memory channel and a negative test proving the child cannot read the parent's user mapping.
 
 **Remaining:** this is one disposable child payload that deliberately faults after its IPC test, not a persistent OS service. Ten cold QEMU runs required by ADR-0007 have not yet been completed. The system still lacks a service manager, general IPC protocol, restart lifecycle, device manager, drivers and storage/network stack. The current alias policy is explicit for this shared frame but is not a global physical-frame alias tracker. The initial task boot mapping remains RWX, large user pages are NX-only, and the modified kernel has not been formally re-proved in l4v.
+
+
+### ADR-0007 ten cold QEMU runs — all passed
+
+[Hosted QEMU run #162](https://github.com/alexalxandrov/HIOS/actions/runs/51192865480) completed ten independent cold boots. Each iteration starts a fresh QEMU process with fresh guest RAM and independently checks the complete bootstrap, NXE, W^X, child ELF, separate PML4/ASID, explicit shared frame, parent-memory fault and cleanup markers. All ten passed:
+- Runs 1–10 each emitted exactly one \`HIOS_BOOTSTRAP_READY prototype=3\` marker.
+- Each run emitted \`HIOS_CHILD_VSPACE_READY\` and \`HIOS_CHILD_VSPACE_CLEANUP\`.
+- Per-run serial, QEMU and debugcon logs are retained in \`hios-cold-logs/run-01..10-*\` in the [evidence artifact](https://github.com/alexalxandrov/HIOS/actions/runs/51192865480/artifacts/17602644387).
+- The separate NX-disabled fail-closed boot also passed.
+
+Host tests [run #105](https://github.com/alexalxandrov/HIOS/actions/runs/51192865304) passed. Refinement workflow lint [run #111](https://github.com/alexalxandrov/HIOS/actions/runs/51192865303) passed; formal proof execution remains skipped by PR policy.
+
+This satisfies ADR-0007's ten-cold-QEMU-run acceptance criterion. The explicit guard-page fault test remains to be added; the current stack layout leaves the page immediately below the child stack unmapped, but it is not yet exercised by a negative runtime test.
