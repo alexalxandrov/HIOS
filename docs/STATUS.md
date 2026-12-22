@@ -274,3 +274,10 @@ Boot-path refinement: initial-task frame caps are not linked into the MDB under 
 Pinned X86 boot source confirms `ui_info_t` carries only the contiguous physical region, virtual/physical offset and entry point; it does not carry ELF PT_LOAD segment permissions. `load_boot_module()` parses the ELF only to get memory bounds and entry point, then calls `elf_load()`. Later, `create_frames_of_region()` maps every page in the contiguous image range with `executable=true`; X64 frame creation currently assigns RW rights and the boot PTE path clears XD. Therefore the initial HIOS root task is also RWX today.
 
 The design now requires carrying a bounded, validated PT_LOAD permission table from `load_boot_module()` into the boot mapping loop, computing per-page permissions, rejecting page-level W+X segment overlap, and mapping code RX, rodata R--/XD, data+BSS RW/XD. BootInfo and IPC remain XD. This is necessary to honor the owner's no-RWX-exception decision from the first root-task instruction. No code patch has been made.
+
+
+### ELF page-granularity W^X validation (implemented in HIOS host tooling)
+
+Extended `tools/verify_hios_child_elf.py` to state and enforce the page-table granularity rule explicitly: distinct PT_LOAD byte ranges that share one 4 KiB page are rejected, because their combined hardware mapping permissions could become W+X even if neither segment individually has both PF_W and PF_X. Added `test_rejects_distinct_segments_sharing_one_page`.
+
+Hosted validation: [host-side tests run #50](https://github.com/alexalxandrov/HIOS/actions/runs/51177495923) passed. Log confirms **60 tests**, including the new shared-page W^X negative test. This validates HIOS's ELF metadata gate only; it does not establish runtime seL4 XD enforcement or initial-task boot permissions.
