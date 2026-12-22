@@ -503,16 +503,57 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
         return -1;
     }
 
-    const seL4_Error suspend = seL4_TCB_Suspend(tcb_slot);
-    if (suspend != seL4_NoError) {
-        printf("HIOS_VSPACE_ERROR suspend_after_isolation_fault_failed result=%u\n",
-               (unsigned)suspend);
+    const seL4_Error suspend_after_parent_fault = seL4_TCB_Suspend(tcb_slot);
+    if (suspend_after_parent_fault != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR suspend_after_parent_fault_failed result=%u\n",
+               (unsigned)suspend_after_parent_fault);
+        return -1;
+    }
+
+    /* Re-enter a fixed child-code probe that writes to the unmapped page
+     * immediately below the one-page child stack (the stack guard page).
+     */
+    seL4_UserContext guard_registers = {0};
+    guard_registers.rip = 0x00600800u;
+    guard_registers.rsp = HIOS_CHILD_STACK_VADDR + (((seL4_Word)1 << seL4_PageBits) - 16);
+    guard_registers.rflags = 0x202;
+    const seL4_Error guard_write_registers =
+        seL4_TCB_WriteRegisters(tcb_slot, false, 0, 3, &guard_registers);
+    if (guard_write_registers != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR guard_probe_registers_failed result=%u\n",
+               (unsigned)guard_write_registers);
+        return -1;
+    }
+    const seL4_Error guard_resume = seL4_TCB_Resume(tcb_slot);
+    if (guard_resume != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR guard_probe_resume_failed result=%u\n", (unsigned)guard_resume);
+        return -1;
+    }
+    const seL4_MessageInfo_t guard_fault = seL4_Recv(endpoint_slot, &badge);
+    const seL4_Word guard_fault_ip = seL4_GetMR(seL4_VMFault_IP);
+    const seL4_Word guard_fault_address = seL4_GetMR(seL4_VMFault_Addr);
+    const seL4_Word guard_prefetch_fault = seL4_GetMR(seL4_VMFault_PrefetchFault);
+    printf("HIOS_CHILD_GUARD_FAULT label=%" PRIuPTR
+           " ip=0x%" PRIxPTR " addr=0x%" PRIxPTR " prefetch=%" PRIuPTR "\n",
+           (uintptr_t)seL4_MessageInfo_get_label(guard_fault),
+           (uintptr_t)guard_fault_ip, (uintptr_t)guard_fault_address,
+           (uintptr_t)guard_prefetch_fault);
+    if (!seL4_isVMFault_tag(guard_fault) ||
+        guard_fault_address != 0x007ef000u || guard_prefetch_fault != 0 ||
+        guard_fault_ip < 0x00600800u || guard_fault_ip >= 0x00600900u) {
+        puts("HIOS_VSPACE_ERROR stack_guard_fault_not_observed");
+        return -1;
+    }
+    const seL4_Error suspend_after_guard_fault = seL4_TCB_Suspend(tcb_slot);
+    if (suspend_after_guard_fault != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR suspend_after_guard_fault_failed result=%u\n",
+               (unsigned)suspend_after_guard_fault);
         return -1;
     }
 
     ctx->active = true;
     puts("HIOS_CHILD_VSPACE_READY separate_pml4=1 asid_assigned=1"
-         " private_segments=3 shared_frames=1 parent_memory_fault=1");
+         " private_segments=3 shared_frames=1 parent_memory_fault=1 guard_page_fault=1");
     return 0;
 }
 
