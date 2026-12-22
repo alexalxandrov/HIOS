@@ -236,3 +236,15 @@ Candidate child layout, all addresses page-aligned:
 All candidate child addresses are in the low canonical user half and occupy one 2 MiB PageDirectory window (one child PageTable after the upper hierarchy is mapped). The candidate payload window is a bound, not a promise that the eventual ELF fits: CI must reject an image whose PT_LOAD pages exceed it or overlap another region. The parent-only negative test must fault when the child reads `0x00401000`; the parent must remain able to execute its own code.
 
 The pinned PC99 X64 hardware header `include/plat/pc99/plat/64/plat_mode/machine/hardware.h` defines `USER_TOP=0x7fffffffffff` and `PPTR_BASE=0xffffff8000000000`. The captured generated kernel header for this build has `CONFIG_MAX_NUM_NODES=1` and explicitly disables `CONFIG_ENABLE_SMP_SUPPORT`. Therefore `TLBBITMAP_ROOT_ENTRIES=0`, `TLBBITMAP_PPTR=PPTR_BASE=0xffffff8000000000` (PML4 index 511), and `copyGlobalMappings()` copies only PML4 index 511. Every candidate user address above is below `USER_TOP` and has PML4 index 0, so it is outside the automatically copied kernel-global range for this pinned non-SMP configuration. If SMP support is enabled in a future build, the TLB-bitmap reservation and copied range change and must be re-derived from that build's generated configuration; do not carry this address claim across configurations. CI must assert these generated values and fail closed if they change. The parent's actual initial stack/runtime mappings still need to be checked before selecting the parent alias for the shared frame. This is the accepted prototype's candidate layout, not a permanent ABI. The implementation must still validate it against the generated build and actual parent mappings.
+
+## 14. Implementation gate discovered after owner acceptance: X64 NX
+
+The owner accepted ADR-0007, and implementation branch `feature/child-vspace-isolation-prototype` has begun the separate freestanding child-ELF build. Before runtime mapping, the exact pinned X64 leaf mapping implementation was rechecked. `makeUserPTE()` passes literal `0` for the PTE XD bit; the public Page Map API exposes only read/write rights and cache attributes. Therefore the accepted W^X requirement cannot be met by the unmodified pinned seL4 17.0.0 API. The ELF's R-X/R--/R-W program headers and non-executable GNU_STACK do not enforce runtime NX.
+
+The detailed source evidence and choices are in [SEL4-17.0.0-X64-EXECUTE-PERMISSIONS.md](SEL4-17.0.0-X64-EXECUTE-PERMISSIONS.md). No runtime page mapping has been implemented. The child ELF build and validator are image-metadata work only.
+
+The two safe choices are:
+1. Preserve W^X and design/review a kernel+libsel4 extension (with a new kernel pin/configuration and new assurance work).
+2. Obtain explicit owner approval for a disposable-prototype-only W^X exception, documenting that writable child data/stack/IPC pages are executable and making no W^X claim.
+
+This is a concrete blocker, not an ordinary test failure. The accepted ADR remains accepted; its W^X requirement remains unsatisfied until one of those choices is approved.
