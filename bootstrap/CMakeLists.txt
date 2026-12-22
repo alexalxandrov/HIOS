@@ -33,7 +33,7 @@ GenerateSimulateScript()
 # Build the child payload as an independent freestanding ELF. It is not
 # linked into the root task; the root task will later validate and load it.
 add_executable(hios-child-payload child/payload.c)
-target_link_libraries(hios-child-payload PRIVATE sel4)
+target_link_libraries(hios-child-payload PRIVATE sel4 sel4_autoconf)
 target_compile_options(hios-child-payload PRIVATE
     -Wall -Wextra -Werror
     -ffreestanding -fno-stack-protector -fno-pie -fno-pic
