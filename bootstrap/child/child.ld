@@ -17,6 +17,8 @@ SECTIONS
     .text : ALIGN(0x1000)
     {
         KEEP(*(.text.entry))
+        . = 0x00600800;
+        KEEP(*(.text.guard_probe))
         *(.text .text.*)
     } :text
 
