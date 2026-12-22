@@ -335,7 +335,7 @@ jobs:
               echo "Cold QEMU run $run_index/10 missed the retype readiness marker (exit=$qemu_rc)"
               exit 1
             fi
-            for marker in ${required_markers[@]}; do
+            for marker in "${required_markers[@]}"; do
               if ! grep -Fq "$marker" "$qemu_log" "$serial_log" "$debugcon_log" 2>/dev/null; then
                 echo "Cold QEMU run $run_index/10 missing marker: $marker"
                 exit 1
