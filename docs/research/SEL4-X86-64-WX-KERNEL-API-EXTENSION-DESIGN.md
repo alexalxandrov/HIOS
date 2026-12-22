@@ -363,3 +363,35 @@ The implementation matrix must therefore include:
 - All targets: legacy constructors and clients that leave Execute clear preserve existing behavior.
 
 This is a source/API compatibility issue, not merely a frame-cap bitfield-layout issue.
+
+
+## 15. Refined ABI strategy after tracing CNode and Page Map
+
+The first proposal to add a fifth field to the generic `seL4_CapRights_t` bitfield is not the preferred implementation after tracing the pinned ABI more closely. The generic rights object is one machine word, but `seL4_CapRightsBits` is explicitly 4 and `wordFromRights()` masks to those four bits. The generated `seL4_CapRights_new` constructor is currently four-argument and is used by the public convenience macros. Changing the shared bitfield would unnecessarily change the constructor ABI and touch every architecture's generated interface.
+
+A lower-impact X64-only alternative is now preferred for the HIOS fork, subject to a compile/test spike:
+
+1. Keep the existing four-field generic `seL4_CapRights_t` bitfield and four-argument constructor unchanged.
+2. Reserve the next low word bit (`BIT(seL4_CapRightsBits)`, currently bit 4) as an X86-64-only Execute mask bit. Expose typed helpers only in the X86-64 libsel4 architecture include, e.g. `seL4_X86_CapRights_setExecute()` / `getExecute()`, operating on `seL4_CapRights_t.words[0]`.
+3. In the X64 kernel configuration, make `wordFromRights()` preserve the fifth bit. Keep the IA32 path's existing four-bit mask unchanged. The public generic constructor and structure size remain unchanged.
+4. In the X64 frame-cap bitfield, replace one of the four padding bits with `capFExecute`; keep the X86-32 frame-cap layout untouched. The shared X86 `Arch_maskCapRights()` implementation must access this field only under the X64 build guard.
+5. Make newly retyped RAM frame caps carry maximum Execute authority; device-memory frame caps carry none. CNode Copy/Mint then attenuates that authority through the same raw rights mask used for the existing Read/Write rights. The initial-task memory manager must not delegate executable frame caps indiscriminately.
+6. In X86 Page Map, compute effective Execute as the intersection of frame-cap authority and the caller's X64 Execute mask. Reject a mapping that is both writable and executable. Pass the effective permission to the X64 PTE/PDE constructors; set XD when Execute is absent. Keep EPT mapping semantics separate.
+
+This avoids a generic source/constructor break while retaining one capability-attenuation channel for X64 CNode Copy, Mint and Page Map. It does require a narrowly documented architecture-specific rights bit in the existing word encoding and a conditional `wordFromRights()` mask. No user-visible generic Execute right is claimed for IA32, ARM or RISC-V. This strategy is not yet implemented or validated.
+
+### Mapping enforcement path established from the pinned source
+
+- `src/object/cnode.c`: CNode Copy and Mint both call `rightsFromWord(getSyscallArg(4,...))`, then `maskCapRights()`. This is the authority-attenuation point.
+- `src/arch/x86/object/objecttype.c`: X86 `Arch_maskCapRights()` currently intersects only `capFVMRights` through `maskVMRights()`; this is where the X64-only `capFExecute` attenuation must be added.
+- `src/arch/x86/kernel/vspace.c`: `decodeX86FrameInvocation()` reads the Page Map rights word, intersects Read/Write, then calls `createSafeMappingEntries_PTE/PDE`. Execute must be intersected independently before constructing the mapping.
+- `src/arch/x86/64/kernel/vspace.c`: `makeUserPTE()` currently passes literal `0` for the PTE XD field. The X64 PTE builder must instead receive effective Execute and set XD to its inverse. The large-page PDE builder must receive the same policy. X64 huge-page/EPT paths require separate audit; EPT must not be modified accidentally.
+- `include/arch/x86/arch/64/mode/object/structures.bf`: X64 frame cap currently has four padding bits after `capFIsDevice`; X86-32's cap layout differs and has no equivalent field slot in the same layout.
+
+### W^X scope and aliasing caveat
+
+A check that rejects a single mapping with both Write and Execute is **per-mapping W^X**, not a proof that the same physical frame cannot be writable through one alias and executable through another. seL4 allows derived frame caps to be mapped independently after mapping state is reset by capability derivation. The first HIOS child prototype can maintain a stronger operational invariant by keeping frame caps in the trusted bootstrap/memory manager, never delegating frame caps to the child, mapping each private frame once, and using only the explicitly shared non-executable page for cross-VSpace sharing. A general-purpose memory manager would need a physical-frame alias policy or a disciplined authority-transfer protocol (e.g. remove all writable authority before granting executable authority); the current kernel mapping check alone must not be advertised as global physical-frame W^X.
+
+### Outstanding constructor and boot-path audit
+
+The X64 frame-cap constructor is also used by boot-time initial-task frame creation. Adding `capFExecute` changes the generated constructor signature and every X64 call site, including boot-created initial-task frame caps. Those call sites must explicitly initialize Execute authority. The X86-64 kernel boot mapper and the initial-task ELF PT_LOAD permission path are separate from the ordinary `seL4_X86_Page_Map` path and must be audited before claiming whole-system W^X. The first ADR-0007 gate remains limited to the isolated child mappings; the bootstrap/root task is trusted during this experiment, but its exception must be documented.
