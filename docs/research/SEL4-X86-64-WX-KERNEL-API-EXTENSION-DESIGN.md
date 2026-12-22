@@ -192,3 +192,22 @@ The implementation must choose and prove one of these models before coding:
 3. **Explicitly weaker claim:** enforce W^X per individual PTE only and state that physical-frame alias exclusion is not guaranteed. This does not satisfy the current stronger ADR-0007 design statement and therefore cannot be silently substituted.
 
 Current status: unresolved design gate. No claim is made that per-PTE XD alone proves alias-safe W^X.
+
+
+## 6a. Pinned l4v refinement-source impact audit
+
+The pinned l4v source at `12c300e75bb0ca0c82f76496fafacd7e614c0aba` confirms that the change crosses the abstract Haskell model, generated C representation and X64 C-refinement layer. This is not a kernel-C-only patch.
+
+Confirmed locations and implications:
+
+- `spec/haskell/src/SEL4/API/Types.lhs`: `rightsFromWord` currently decodes exactly four low-word bits into `CapRights`; `wordFromRights` is its inverse. Adding Execute requires updating this model and its word round-trip properties.
+- `spec/haskell/src/SEL4/Object/ObjectType.lhs`: architecture-specific capability derivation and `maskCapRights` are delegated to the architecture module. The X64 abstract frame-cap model and its rights masking must gain the same execute-authority semantics as C.
+- `proof/crefine/X64/SR_lemmas_C.thy`: `cap_rights_from_word_canon` and `cap_rights_from_word` explicitly describe the four rights bits; `cap_rights_to_H_from_word` proves the C-to-Haskell rights conversion. These definitions/lemmas must be extended consistently.
+- `proof/crefine/X64/CSpace_C.thy`: `maskCapRights_cap_cases`, `maskVMRights_spec`, `frame_cap_rights`, `Arch_maskCapRights_ccorres` and the bitfield-to-boolean lemmas cover rights masking and frame-cap correspondence. They are direct proof touchpoints for execute-right attenuation.
+- `proof/crefine/X64/Wellformed_C.thy`: the C frame-cap lift maps the current C fields into the abstract `PageCap`. The new execute-authority bit must appear in the C/abstract relation and the cap well-formedness constraints.
+- `proof/crefine/X64/VSpace_C.thy`: the current `makeUserPTE_spec` explicitly fixes `pte_CL.xd_CL = 0`. This postcondition must be changed to relate XD to the new executable mapping permission; downstream VSpace correspondence lemmas must then prove the same relation.
+- `proof/crefine/X64/Arch_C.thy` and the X64 CSpace/refinement theories contain the mapping/unmapping and capability-state correspondence obligations that can be affected by new frame-cap state and permission checks.
+
+This audit establishes the formal work is wider than adding a field and setting PTE XD. At minimum, the abstract `CapRights` and X64 `PageCap` models, word conversion, capability masking, C/abstract cap relation, PTE specification, and relevant C/refinement correspondence must move together. The existing upstream proof result does not cover any such modified source until these obligations are rebuilt and proved.
+
+The exact first implementation patch should therefore be prepared as a coordinated kernel + libsel4 + l4v change set, with generated interfaces regenerated from source definitions rather than hand-edited. No source patch has been applied yet.
