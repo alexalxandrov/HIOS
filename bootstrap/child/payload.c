@@ -44,3 +44,20 @@ void hios_child_entry(void)
         seL4_Yield();
     }
 }
+
+
+/*
+ * Dedicated second entry point used by the parent after the parent-memory
+ * probe fault. The page immediately below the child stack is intentionally
+ * unmapped; this instruction must raise a data-write VMFault.
+ */
+__attribute__((naked, noreturn, used, section(".text.guard_probe")))
+void hios_child_guard_probe(void)
+{
+    __asm__ volatile(
+        "movabs $0x007ef000, %rax\n\t"
+        "movabs $0x47415244, %rcx\n\t"
+        "movq %rcx, (%rax)\n\t"
+        "1: pause\n\t"
+        "jmp 1b\n\t");
+}
