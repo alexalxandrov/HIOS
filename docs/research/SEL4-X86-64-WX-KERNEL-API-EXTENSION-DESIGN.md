@@ -274,3 +274,32 @@ The boot path rules out relying only on the immediate MDB predecessor to identif
 Therefore an immediate-MDB-predecessor test would not uniformly identify all trusted frame-cap roots. A more robust candidate is a dedicated X64 frame-cap bit, e.g. `capFSealRoot`, set only by trusted kernel creation paths (user retype result and boot frame-cap creation) and cleared by `Arch_deriveCap()` for every CNode Copy/Mint-derived frame cap. CNode Move/Rotate would preserve the bit because they move the same authority rather than derive a new one. The seal operation would require this marker, require the cap to be unmapped, and revoke all frame-cap descendants before changing its rights.
 
 This uses one of the X64 frame-cap padding bits, but the marker itself is not enough: every frame-cap constructor must initialize it; every derivation path must clear it; and every cap-creation path must be enumerated. Boot-created code frames should preferably be created RX directly from the ELF executable flag; the seal transition is primarily for dynamically retyped frames. Boot-created data, IPC and BootInfo frames remain non-executable. A dedicated marker is a candidate design improvement, not an implementation decision until the derivation and proof obligations are fully checked.
+
+
+## 6c. Initial-task ELF segment permissions are not available to the current boot mapping loop
+
+A source audit of the X86 boot loader found a more fundamental boot-time integration issue:
+
+- `src/arch/x86/kernel/boot_sys.c:load_boot_module()` validates the boot module as ELF, calls `elf_getMemoryBounds()`, records only `p_reg`, `pv_offset` and `v_entry` in `ui_info_t`, zeroes the complete image region, then calls `elf_load()`.
+- The pinned `ui_info_t` in `include/arch/x86/arch/kernel/boot.h` contains only those three fields. It does not carry PT_LOAD segment boundaries or `p_flags`.
+- `src/arch/x86/kernel/boot.c:init_sys_state()` derives one contiguous `ui_reg` from `ui_info.p_reg` and maps the entire region through `create_frames_of_region()`.
+- `src/kernel/boot.c:create_frames_of_region()` iterates every page in that region and currently calls `create_mapped_it_frame_cap(..., executable=true)` for every page.
+- The X64 `create_it_frame_cap()` currently assigns `VMReadWrite` to every frame; `map_it_frame_cap()` installs writable PTEs with XD=0.
+
+Therefore the initial task is effectively given a contiguous RWX image mapping today. Simply starting to honor the existing `executable` argument would still be wrong: the current caller passes `true` for every page in the user image region, and the frame-cap constructor currently has no per-page read/write policy.
+
+### Required boot-loader interface change
+
+To enforce W^X for the HIOS root task from its first instruction, the boot path must preserve ELF PT_LOAD permissions through to per-page frame-cap creation. Candidate design:
+
+1. Extend the X86 boot image metadata from a single `ui_info_t` range/entry tuple to a bounded, validated list of load-segment descriptors containing virtual start/end, physical correspondence (or image offset), and ELF `PF_R/PF_W/PF_X` flags.
+2. Parse descriptors from the already-validated ELF program-header table in `load_boot_module()`; do not retain an unchecked pointer into the boot module after it is no longer guaranteed to exist.
+3. Validate segment count bounds, integer overflow, `p_filesz <= p_memsz`, user-address bounds, alignment, and that every page's effective permissions can be represented without W+X.
+4. Build a per-page permission plan over the image's page-rounded extent. For each page, combine all PT_LOAD segments covering it; reject the image if any page would become both writable and executable. Do not silently grant Execute to a page merely because some other segment in the same contiguous image is executable.
+5. Map code pages RX, rodata R--/XD, data and BSS RW/XD. Pages not covered by a PT_LOAD segment should remain unmapped where the boot ABI permits; otherwise map them with the least authority and document why.
+6. Set frame-cap rights and leaf PTE XD from that per-page plan. Keep BootInfo, extra BootInfo and IPC buffer explicitly non-executable.
+7. Add malformed ELF tests for overlapping segments, page-level W+X conflicts, truncated headers, overflow and excessive segment count, plus QEMU checks that the initial task's code is executable and data/stack/IPC pages fault on instruction fetch.
+
+This is an X86 boot ABI/source change in addition to the Page Map API extension. It must be versioned with the exact seL4 source pin and reflected in the boot-state and formal models. The existing boot image ELF metadata is already available at `load_boot_module()`; the missing piece is carrying validated per-segment permissions through the boot-state interface instead of collapsing them into one contiguous region.
+
+No claim is made that the existing boot loader currently enforces ELF segment permissions. It does not.
