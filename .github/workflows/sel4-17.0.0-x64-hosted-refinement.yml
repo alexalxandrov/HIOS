@@ -83,7 +83,7 @@ jobs:
             awk -v n="$free_kib" 'BEGIN {printf "- Free filesystem: %.2f GiB\n", n/1048576}'
             echo "- Isabelle build options: $ISABELLE_BUILD_OPTS"
             echo "- Job wall limit: six hours"
-            echo "- Memory guard: stop after three consecutive one-minute samples below 768 MiB MemAvailable."
+            echo "- Memory guard: 768 MiB normally; CBaseRefine uses 16 GiB additional swap and a 384 MiB threshold, with three consecutive one-minute samples."
           } >> "$GITHUB_STEP_SUMMARY"
           printf 'cpu_count=%s\ntotal_kib=%s\navail_kib=%s\nfree_kib=%s\n' "$cpu_count" "$total_kib" "$avail_kib" "$free_kib" > "$RUNNER_TEMP/proof-capacity.txt"
           if (( cpu_count >= 4 && total_kib >= 15*1024*1024 && avail_kib >= 14*1024*1024 && free_kib >= 10*1024*1024 )); then
@@ -92,6 +92,23 @@ jobs:
             echo "FAIL: hosted runner is below the calibrated resource floor." >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
+
+      - name: Add 16 GiB swap for CBaseRefine memory headroom
+        if: env.PROOF_STAGE == 'cbase' && steps.capacity.outputs.can_run == 'true'
+        run: |
+          set -Eeuo pipefail
+          SWAPFILE="$RUNNER_TEMP/hios-cbase-refine.swap"
+          sudo fallocate -l 16G "$SWAPFILE"
+          sudo chmod 600 "$SWAPFILE"
+          sudo mkswap "$SWAPFILE"
+          sudo swapon "$SWAPFILE"
+          sudo sysctl -w vm.swappiness=80
+          {
+            echo "## CBaseRefine additional memory headroom"
+            free -h
+            swapon --show
+            df -h "$RUNNER_TEMP"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Provision native seL4 proof dependencies
         if: steps.capacity.outputs.can_run == 'true'
@@ -398,6 +415,11 @@ jobs:
 
           low_memory_samples=0
           guard_triggered=false
+          guard_min_kib=$((768*1024))
+          if [[ "$PROOF_STAGE" == "cbase" ]]; then
+            guard_min_kib=$((384*1024))
+            echo "CBaseRefine memory guard threshold: 384 MiB (16 GiB additional swap provisioned)." >> "$GITHUB_STEP_SUMMARY"
+          fi
           while kill -0 "$proof_pid" 2>/dev/null; do
             process_state="$(ps -o stat= -p "$proof_pid" 2>/dev/null | tr -d ' ' || true)"
             [[ "$process_state" == Z* ]] && break
@@ -418,7 +440,7 @@ jobs:
             ps -eo pid,ppid,etime,pcpu,pmem,rss,stat,comm --sort=-pcpu | head -n 24
             echo "::endgroup::"
 
-            if (( avail_kib < 768*1024 )); then
+            if (( avail_kib < guard_min_kib )); then
               low_memory_samples=$((low_memory_samples + 1))
             else
               low_memory_samples=0
@@ -426,7 +448,7 @@ jobs:
             if (( low_memory_samples >= 3 )); then
               guard_triggered=true
               {
-                echo "reason=MemAvailable below 768 MiB for three consecutive one-minute samples"
+                echo "reason=MemAvailable below $((guard_min_kib / 1024)) MiB for three consecutive one-minute samples"
                 echo "stage=$PROOF_STAGE"
                 echo "target=$target"
                 echo "captured_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
