@@ -58,6 +58,20 @@ The follow-up audit narrowed the implementation points:
 
 These findings establish feasible storage and enforcement points; they do not yet settle the authority default for newly retyped frames, the public constructor compatibility strategy, or the formal proof impact.
 
+## 3b. Rights-word and CNode derivation path
+
+The pinned sources confirm that the generic rights object is represented as a single machine word: `include/api/types.h` implements `rightsFromWord()` by assigning `seL4_CapRights_t.words[0]`, while `wordFromRights()` masks the value with `MASK(seL4_CapRightsBits)`. The current shared bitfield in `libsel4/mode_include/64/sel4/shared_types.bf` allocates four low bits to GrantReply, Grant, Read and Write, with the remaining 28 low-word bits and upper word reserved as padding.
+
+The CNode path is also confirmed: `src/object/cnode.c` obtains the rights mask from the syscall word for both CNode Copy and Mint, calls `maskCapRights()`, and then derives the resulting capability. For architecture frame caps, `src/object/objecttype.c` dispatches to `Arch_maskCapRights()`. This makes the generic rights word the natural propagation channel for Execute authority, but changing the generated shared bitfield also changes the generated `seL4_CapRights_new` constructor signature from four to five parameters.
+
+Compatibility alternatives that must be evaluated before implementation:
+
+1. **Extend generic `seL4_CapRights_t`:** add an Execute field in the existing padding, update generated bit-count/constructor/getter, and migrate all in-tree call sites. This is the cleanest single rights model for both CNode derivation and Page Map, but it is a public source/API change and must be explicitly versioned.
+2. **Keep the generic four-field API and add X86-specific raw-rights helpers:** preserve the old constructor and ordinary API, but provide X86-specific Copy/Mint/Map helpers that encode the execute bit in a reserved rights-word bit. Ordinary legacy Copy/Mint masks would deliberately clear Execute. This reduces source breakage but adds architecture-specific wrappers and risks divergence between generic and X86 rights semantics.
+3. **Map-only Execute argument plus separate capability attenuation mechanism:** not preferred. It creates a second authority channel and is harder to reason about consistently than one rights word.
+
+Current recommendation for review: prefer option 1 for HIOS if the compatibility break is accepted and fully migrated in the pinned tree. It avoids split generic/X86 authority semantics. Do not implement until the generated interface, every in-tree call site, tutorial build glue and all affected architectures have been enumerated. The 64-bit rights object remains one machine word, so adding one low-word bit does not by itself enlarge the syscall argument or rights-object storage; the generated constructor/API change is the primary compatibility concern.
+
 ## 4. Kernel enforcement path to audit and modify
 
 Before implementation, trace the exact pinned call chain from generated syscall stub through the X86 page invocation decoder to PTE creation. The patch must cover:
