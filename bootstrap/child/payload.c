@@ -30,7 +30,7 @@ void hios_child_entry(void)
 
     seL4_Word message_word = (seL4_Word)*shared;
     seL4_SendWithMRs(1, seL4_MessageInfo_new(HIOS_CHILD_MESSAGE_LABEL, 0, 0, 1),
-                     &message_word, NULL, NULL, NULL);
+                     &message_word, 0, 0, 0);
 
     for (;;) {
         seL4_Yield();
