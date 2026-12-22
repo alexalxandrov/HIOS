@@ -17,13 +17,13 @@ __attribute__((used, section(".rodata")))
 const seL4_Word hios_child_rodata_cookie = 0x4348494c44524f31ULL;
 
 __attribute__((used, section(".data")))
-volatile uint64_t hios_child_private_state = 0x5052495641544531ULL;
+volatile seL4_Word hios_child_private_state = 0x5052495641544531ULL;
 
 __attribute__((noreturn, no_stack_protector, section(".text.entry")))
 void hios_child_entry(void)
 {
-    volatile uint64_t *shared =
-        (volatile uint64_t *)HIOS_CHILD_SHARED_VADDR;
+    volatile seL4_Word *shared =
+        (volatile seL4_Word *)HIOS_CHILD_SHARED_VADDR;
 
     hios_child_private_state += hios_child_rodata_cookie;
     *shared = HIOS_CHILD_SHARED_MAGIC ^ hios_child_private_state;
