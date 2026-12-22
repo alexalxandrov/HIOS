@@ -1,7 +1,7 @@
 diff --git a/src/arch/x86/64/head.S b/src/arch/x86/64/head.S
 --- a/src/arch/x86/64/head.S
 +++ b/src/arch/x86/64/head.S
-@@ -51,6 +51,34 @@ BEGIN_FUNC(hang)
+@@ -51,6 +51,37 @@ BEGIN_FUNC(hang)
      jmp  1b
  END_FUNC(hang)
  
@@ -39,14 +39,14 @@ diff --git a/src/arch/x86/64/head.S b/src/arch/x86/64/head.S
  #ifdef CONFIG_HUGE_PAGE
  BEGIN_FUNC(huge_page_check)
      movl $0x80000001, %eax
-@@ -77,6 +105,7 @@ END_FUNC(huge_page_check)
+@@ -77,5 +108,6 @@ END_FUNC(huge_page_check)
  
  BEGIN_FUNC(setup_pml4)
 +    call nx_check
  #ifdef CONFIG_HUGE_PAGE
      call huge_page_check
  #endif /* CONFIG_HUGE_PAGE */
-@@ -234,7 +263,17 @@ BEGIN_FUNC(enable_x64_mode)
+@@ -234,8 +266,17 @@ BEGIN_FUNC(enable_x64_mode)
      /* Set LME (bit 8) in the extended feature MSR. */
      movl $IA32_EFER_MSR, %ecx
      rdmsr
