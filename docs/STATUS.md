@@ -431,3 +431,30 @@ At startup, the root task parses the embedded ELF64 header and program headers f
 [Hosted QEMU run #146](https://github.com/alexalxandrov/HIOS/actions/runs/51190278867) passed with this marker, the runtime Execute/XD protection test, and the NX-disabled fail-closed boot. Evidence artifact: [hios-bootstrap-qemu-evidence.zip](https://github.com/alexalxandrov/HIOS/actions/runs/51190278867/artifacts/17602941873). Host tests [run #96](https://github.com/alexalxandrov/HIOS/actions/runs/51190278832) passed; refinement workflow lint [run #102](https://github.com/alexalxandrov/HIOS/actions/runs/51190278895) passed with proof execution skipped.
 
 **Remaining:** the embedded child ELF is parsed but not yet copied into frames, mapped into a separate PML4/ASID, or executed. The current child TCB still runs the bootstrap C function in the shared initial VSpace.
+
+
+### Separate child PML4/ASID, embedded ELF execution and parent-memory isolation — run #157 passed
+
+[Hosted QEMU run #157](https://github.com/alexalxandrov/HIOS/actions/runs/51192062515) passed end-to-end. Evidence artifact: [hios-bootstrap-qemu-evidence.zip](https://github.com/alexalxandrov/HIOS/actions/runs/51192062515/artifacts/17604736076). Host tests [run #102](https://github.com/alexalxandrov/HIOS/actions/runs/51192062502) passed. Refinement workflow lint [run #108](https://github.com/alexalxandrov/HIOS/actions/runs/51192062490) passed; formal proof execution was skipped by PR policy.
+
+The root task now:
+1. Allocates a distinct X64 PML4, PDPT, PageDirectory and PageTable from a 64 KiB-or-larger RAM untyped.
+2. Assigns the PML4 a fresh ASID from \`seL4_CapInitThreadASIDPool\`.
+3. Maps the PDPT, PD and private PT into the child PML4; maps a separate PT into the initial parent VSpace for the explicit shared page.
+4. Loads the embedded child ELF's three one-page PT_LOAD segments into distinct frames at \`0x600000\` (RX), \`0x601000\` (R/NX), and \`0x602000\` (RW/NX). The child stack is at \`0x7f0000\`, IPC buffer at \`0x7e0000\`, and explicit shared page at \`0x720000\`.
+5. Maps only the child-owned segments, stack, IPC buffer and shared page into the child VSpace. The shared frame is represented by two frame capabilities: parent mapping and a CNode-Copied child capability attenuated to Read/Write (no Execute).
+6. Reconfigures the child TCB to use the new PML4/ASID and executes the embedded ELF at \`0x600000\`.
+7. Receives child IPC and verifies the private data + rodata calculation through the shared page:
+   \`label=0x48494f53 length=1 mr0=0xdbd3ddf1d3f5c423 shared=0xdbd3ddf1d3f5c423\`.
+8. The child writes a marker to the shared page and attempts to read the parent's code at \`0x400000\`. The parent receives the expected data-access VMFault:
+   \`label=5 ip=0x6000b1 addr=0x400000 prefetch=0 shared_marker=0x504152454e545f52\`.
+9. The child is suspended and deleted. All child frames are unmapped, page tables are unmapped in reverse order, all caps are deleted, the PML4 finalisation releases its ASID, and the source untyped is revoked. The workflow requires the cleanup marker.
+
+Final markers:
+- \`HIOS_CHILD_VSPACE_READY separate_pml4=1 asid_assigned=1 private_segments=3 shared_frames=1 parent_memory_fault=1\`
+- \`HIOS_CHILD_VSPACE_CLEANUP revoke_frames=0 unmap_page_tables=0 release_asid=1\`
+- \`HIOS_BOOTSTRAP_READY prototype=3 authority=child-cspace-send-only-fault-reply vspace=separate-asid memory_isolation=1 services=0\`
+
+This is the first end-to-end child ELF execution in a separate address space with an explicit shared-memory channel and a negative test proving the child cannot read the parent's user mapping.
+
+**Remaining:** this is one disposable child payload that deliberately faults after its IPC test, not a persistent OS service. Ten cold QEMU runs required by ADR-0007 have not yet been completed. The system still lacks a service manager, general IPC protocol, restart lifecycle, device manager, drivers and storage/network stack. The current alias policy is explicit for this shared frame but is not a global physical-frame alias tracker. The initial task boot mapping remains RWX, large user pages are NX-only, and the modified kernel has not been formally re-proved in l4v.
