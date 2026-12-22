@@ -17,6 +17,21 @@ on:
       - "docs/research/ONE-OBJECT-RETYPE-EXPERIMENT.md"
       - "docs/research/CHILD-TCB-CSPACE-ISOLATION-PLAN.md"
       - ".github/workflows/hios-bootstrap-qemu.yml"
+  pull_request:
+    branches:
+      - main
+      - feature/bootstrap-root-task-v0
+      - feature/untyped-retype-one-object
+      - feature/child-cspace-one-endpoint
+      - feature/child-vspace-isolation-prototype
+      - feature/vspace-asid-design
+    paths:
+      - "bootstrap/**"
+      - "tools/verify_hios_child_elf.py"
+      - "docs/components/sel4-tutorial-build-glue.md"
+      - "docs/research/ONE-OBJECT-RETYPE-EXPERIMENT.md"
+      - "docs/research/CHILD-TCB-CSPACE-ISOLATION-PLAN.md"
+      - ".github/workflows/hios-bootstrap-qemu.yml"
 
 permissions:
   contents: read
