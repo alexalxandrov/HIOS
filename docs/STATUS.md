@@ -351,3 +351,17 @@ The hosted workflow now performs two boots:
 [QEMU run #111](https://github.com/alexalxandrov/HIOS/actions/runs/51184359780) passed end-to-end, including both boots and artifact upload. Evidence: [hios-bootstrap-qemu-evidence.zip](https://github.com/alexalxandrov/HIOS/actions/runs/51184359780/artifacts/17601085717). Host tests [run #74](https://github.com/alexalxandrov/HIOS/actions/runs/51184359765) passed; refinement workflow lint [run #80](https://github.com/alexalxandrov/HIOS/actions/runs/51184359897) passed, while proof execution remains skipped on PRs.
 
 This validates CPU feature detection and fail-closed NXE boot behavior only. It does not yet validate XD on user PTEs, Execute capability attenuation, alias exclusion, isolated VSpaces or a running child service.
+
+
+### X64 Execute-capability / XD mapping patch added — validation pending
+
+Added `patches/sel4-17.0.0/0002-x86-64-frame-execute-right.patch` and wired it into the hosted kernel overlay after the already-validated NX/NXE patch. The patch attempts the first end-to-end implementation of the selected X64-only rights strategy:
+- adds `capFExecute` to the X64 frame-cap padding without changing the IA32 frame-cap layout;
+- keeps the generic four-field `seL4_CapRights_t` constructor intact and adds X64-only `seL4_X86_CapRights_setExecute/getExecute` helpers using the next rights-word bit;
+- preserves that fifth bit in X64 kernel `wordFromRights()`;
+- attenuates `capFExecute` through X64 CNode Copy/Mint rights masking;
+- computes effective Execute in Page Map, rejects per-mapping Write+Execute, and passes Execute to the 4 KiB PTE constructor so XD is set when Execute is absent;
+- forces 2 MiB and 1 GiB user mappings NX for this first implementation and rejects Execute requests for those sizes;
+- initializes device frame caps as non-executable and carries the boot helper's existing executable flag into boot-created frame caps.
+
+This is an implementation attempt, **not yet a validated kernel change**. The hosted [QEMU run #115](https://github.com/alexalxandrov/HIOS/actions/runs/51185052122) is queued/running the patch-application, generated-header, compile and regression checks. Formal l4v model/proof updates are not included in this patch; no proof claim is made. Physical-frame alias exclusion also remains unresolved, so this patch's W^X check is per mapping only and is not a global physical-frame W^X guarantee.
