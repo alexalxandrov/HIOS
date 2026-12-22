@@ -28,8 +28,9 @@ void hios_child_entry(void)
     hios_child_private_state += hios_child_rodata_cookie;
     *shared = HIOS_CHILD_SHARED_MAGIC ^ hios_child_private_state;
 
-    seL4_SetMR(0, (seL4_Word)*shared);
-    seL4_Send(1, seL4_MessageInfo_new(HIOS_CHILD_MESSAGE_LABEL, 0, 0, 1));
+    seL4_Word message_word = (seL4_Word)*shared;
+    seL4_SendWithMRs(1, seL4_MessageInfo_new(HIOS_CHILD_MESSAGE_LABEL, 0, 0, 1),
+                     &message_word, NULL, NULL, NULL);
 
     for (;;) {
         seL4_Yield();
