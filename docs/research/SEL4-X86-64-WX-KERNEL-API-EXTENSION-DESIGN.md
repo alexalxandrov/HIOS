@@ -1,0 +1,123 @@
+# HIOS X86-64 W^X kernel/API extension design
+
+Status: **DESIGN IN PROGRESS — implementation not started**
+
+Target kernel base: seL4 17.0.0, commit `62e345c240a15671484530b4e6e069ce266c28d7`.
+
+Owner decision: preserve W^X; do not introduce a prototype-only RWX exception. This design is the selected direction under ADR-0007.
+
+## 1. Problem statement
+
+The pinned X86-64 user-page mapping path constructs leaf PTEs with XD cleared unconditionally. The public `seL4_X86_Page_Map` operation accepts `seL4_CapRights_t` and cache attributes, but the current rights type has no execute permission. Consequently, a writable mapping is also executable on this kernel.
+
+The relevant pinned implementation is `src/arch/x86/64/kernel/vspace.c:makeUserPTE()`. The X86-64 frame-cap representation is in `include/arch/x86/arch/64/mode/object/structures.bf`; the frame cap currently contains `capFVMRights`, `capFIsDevice`, and four padding bits in its second word.
+
+## 2. Security objective
+
+For every user leaf mapping, the kernel must enforce:
+
+- executable mappings are never writable;
+- writable mappings are never executable;
+- read-only executable mappings are permitted;
+- read-only non-executable mappings are permitted;
+- writable non-executable mappings are permitted;
+- a caller cannot gain execute permission by passing a Map argument that exceeds the authority of its frame capability;
+- a derived frame capability may attenuate execute authority, and cannot amplify it;
+- unmap/remap and mapping updates must preserve the same checks;
+- parent and child address spaces receive independent PTE permissions.
+
+This is a per-mapping permission model. It does not claim protection against speculative execution, cache side channels, DMA, or writable aliases outside the kernel's managed user mappings.
+
+## 3. Candidate permission representation
+
+The design must distinguish two things:
+
+1. **Authority carried by the frame capability.** This is the maximum permission that can be granted when the frame is mapped.
+2. **Permissions requested for a particular mapping.** These are a subset of the frame capability's authority.
+
+The current frame capability stores read/write authority in `capFVMRights`. The X86-64 frame-cap bitfield has four currently unused padding bits, so one candidate is a `capFExecute` bit. The Map invocation also needs an execute request bit. The kernel must reject an executable request if the frame capability lacks execute authority.
+
+The public generic `seL4_CapRights_t` currently has four fields (GrantReply, Grant, Read, Write), and its shared bitfield is used beyond X86. Extending that generic type is an API/ABI change with cross-architecture consequences. Do not silently repurpose padding or change the constructor signature until all users and generated interfaces have been audited.
+
+Candidate API shapes to compare:
+
+- Extend `seL4_CapRights_t` with an Execute bit, with a compatibility plan for existing four-argument constructors and all architectures.
+- Add an X86-specific mapping-rights type and a corresponding capability attenuation mechanism, avoiding an accidental generic API change but requiring careful integration with CNode Mint/Copy semantics.
+
+A design is not complete until capability derivation can attenuate execute authority. A Map-only boolean is insufficient.
+
+## 4. Kernel enforcement path to audit and modify
+
+Before implementation, trace the exact pinned call chain from generated syscall stub through the X86 page invocation decoder to PTE creation. The patch must cover:
+
+- frame-cap creation/retype defaults;
+- frame-cap copy/mint/rights masking and derivation;
+- frame-cap finalization and mapping metadata;
+- Map invocation argument decoding;
+- conversion from frame-cap authority plus requested mapping rights to effective execute permission;
+- `makeUserPTE()` and all user leaf-PTE creation/update paths;
+- large-page mappings, if enabled by the selected configuration;
+- any alternate mapping paths (including EPT, IOMMU, kernel mappings and IPC-buffer setup) so the X86-64 change does not accidentally alter unrelated permissions.
+
+The XD bit must be set for non-executable user leaf mappings and clear only for mappings with explicit execute authority and request. Upper-level paging entries must not accidentally override the intended leaf restriction. The design must check CPU NX support and the kernel's existing NXE setup assumptions.
+
+## 5. Required invariants and negative tests
+
+At minimum, the kernel/API test matrix must establish:
+
+| Frame-cap execute authority | Requested mapping | Expected |
+|---|---|---|
+| absent | read-only, non-executable | success; XD=1 |
+| absent | writable, non-executable | success; XD=1 |
+| absent | executable | reject |
+| present | read-only, executable | success; XD=0 |
+| present | writable, non-executable | success; XD=1 |
+| present | writable + executable | reject |
+| attenuated child cap | executable | reject |
+| attenuated child cap | read-only, non-executable | success; XD=1 |
+
+Also test:
+- remapping an existing frame with changed execute permission;
+- unmap followed by remap;
+- capability copy/mint attenuation and attempted amplification;
+- IPC-buffer frame mappings;
+- code, rodata, data, stack, shared page and guard page in a distinct child VSpace;
+- parent-private page access from child and child-private page access from parent;
+- execution attempt from writable data/stack/IPC pages faults;
+- execution from read-only code page succeeds;
+- writable data remains writable but non-executable;
+- no writable executable aliases of the same physical frame across either address space.
+
+The QEMU test must inspect effective page-table entries or use controlled execution-fault probes. ELF program-header validation alone is not evidence of runtime W^X.
+
+## 6. Formal assurance and provenance
+
+The modified kernel is a new HIOS kernel revision, not the unchanged upstream seL4 17.0.0 binary. Existing upstream proof results do not automatically prove the modified kernel.
+
+Required assurance work:
+- keep the upstream kernel pin and patch series reproducible;
+- identify all modified C, bitfield, API XML, generated interface and proof sources;
+- determine which Isabelle theories and C refinement proofs are affected;
+- run the relevant proof targets on the exact modified source;
+- record resource-limit stops separately from theorem failures;
+- do not claim full seL4 verification unless the modified implementation is covered by the corresponding proof chain;
+- add focused proof obligations for capability attenuation and the W^X invariant if the existing proof framework does not cover them.
+
+## 7. Implementation sequencing
+
+1. Complete source audit of frame-cap layout, rights masking, Map invocation decoding, PTE creation and all alternate X86 mapping paths.
+2. Select and document the public API shape and compatibility impact.
+3. Create a reproducible patch against the exact pinned kernel commit and a matching libsel4 API update.
+4. Build kernel and HIOS root task on hosted GitHub Actions.
+5. Add kernel-level negative tests for rights escalation and RWX.
+6. Add the ADR-0007 child-VSpace QEMU experiment only after the kernel enforces the new permission model.
+7. Run at least ten cold QEMU boots and preserve logs, ELF metadata, page-table evidence and checksums.
+8. Run the affected formal proof targets and publish an explicit assurance statement.
+
+## 8. Non-goals
+
+This extension does not introduce a general process ABI, dynamic loader, user-mode allocator, service manager, SMP policy, DMA isolation, IOMMU policy, device drivers or physical-hardware qualification.
+
+## 9. Current status
+
+No kernel code has been changed. No execute permission is currently enforced by the pinned kernel. The separate child ELF remains a build artifact only and is not loaded or executed. The design remains open until the capability attenuation and public API shape are resolved by source audit.
