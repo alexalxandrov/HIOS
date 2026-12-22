@@ -1,5 +1,17 @@
 # HIOS engineering status and agent handoff
 
+## 2026-12-22 — VSpace/ASID design gate and hosted proof result
+
+- Hosted full X64 verification run [#51075056706](https://github.com/alexalxandrov/HIOS/actions/runs/51075056706) is **completed / failure**. ASpec, AInvs, CorresK, BaseRefine, Refine and AutoCorres passed. CBaseRefine was stopped by the workflow memory guard; CRefine and final upstream regression were skipped. No CBaseRefine heap/checkpoint was produced. This is a resource/runtime stop, not a theorem failure. Evidence artifact: [17593117440](https://github.com/alexalxandrov/HIOS/actions/runs/51075056706/artifacts/17593117440).
+- The next HIOS service-isolation gate is distinct VSpace/ASID construction. Prototype 2 remains CSpace-only; parent and child share VSpace and IPC buffer.
+- Proposed ADR-0007 and its detailed design are on branch `feature/vspace-asid-design`: [ADR-0007](adr/0007-vspace-asid-isolation.md), [HIOS-VSPACE-ASID-ISOLATION-DESIGN.md](research/HIOS-VSPACE-ASID-ISOLATION-DESIGN.md).
+- Pinned seL4 implementation audit confirms: reuse of the initial ASID pool (slot 6) is preferred for one child; Assign selects the first free ASID; final PML4-cap deletion clears one ASID, while final ASID-pool-cap deletion invalidates the entire pool; new PML4 objects automatically copy kernel-global high-half mappings; and PageTable unmap can require revocation of derived caps. Non-MCS fault delivery resolves the fault CPtr in the child CSpace and requires an Endpoint with CanSend plus CanGrant or CanGrantReply.
+- The QEMU evidence workflow now retains exact linked root-task ELF, kernel ELF, boot-module image, readelf output and hashes. [Run #69](https://github.com/alexalxandrov/HIOS/actions/runs/51169826114) passed native build, artifact capture and existing Prototype 2 QEMU checks. Artifact [17595156488](https://github.com/alexalxandrov/HIOS/actions/runs/51169826114/artifacts/17595156488), ZIP SHA-256 `2d074d2aa4b4e6ba9d10a2d3d16642da73c48db7404c9760eed642197617dbe2`. The exact root-task ELF has TLS, a large BSS and an RWE GNU_STACK declaration; it is unsuitable as a child image. The design now recommends a separate freestanding child ELF without libc/TLS/relocations and with explicit R-X/R--/R-W segments. Run #70 passed QEMU but its checksum manifest contained runner-absolute paths; independent extraction verification caught this. Run #71 then failed during checksum capture because of shell escaping, before the QEMU step. Run #73 reruns the explicit relative-file checksum list with in-run verification.
+- **Implementation is deliberately gated:** ADR-0007 remains PROPOSED. Remaining design work is fixed user virtual layout, dedicated child payload build, explicit fault endpoint/reply policy and complete cap-safe teardown. Owner must explicitly accept ADR-0007 before VSpace code changes. No implementation or memory-isolation claim is made yet.
+- No local machine, Docker, physical hardware, firmware or disk was used or changed.
+
+
+
 Last checked: **2026-12-21 14:52 UTC**  
 Repository: [alexalxandrov/HIOS](https://github.com/alexalxandrov/HIOS)  
 Current `main` HEAD: `052b8c6f58ec221f175e684e07de8c3a344158c4`.  
@@ -187,3 +199,10 @@ The CorresK job uses the upstream `make -C spec ASpec-files ExecSpec` preparatio
 The full workflow is triggered manually or by a push to `main` that changes either of these workflow files. Each stage gets a separate standard `ubuntu-24.04` hosted job with a six-hour maximum, so the overall workflow can span multiple jobs and more than six hours. It does not use the local workstation, Docker, paid runners, or the local AI model. The cache remains subject to GitHub's free storage/eviction policy; a missing exact parent checkpoint fails closed.
 
 A green end-to-end run will establish the selected seL4 17.0.0 X64 formal-proof and upstream regression scope only. It is not, by itself, a HIOS OS image build, hardware boot test, binary verification, or full-HIOS verification. Those remain distinct follow-on acceptance steps.
+
+
+## ADR-0007 owner decision — 2026-12-22
+
+The project owner explicitly accepted [ADR-0007](adr/0007-vspace-asid-isolation.md) on 2026-12-22. The accepted scope is the first isolated child process on the pinned seL4 17.0.0 X64 single-core classic non-MCS profile: distinct CSpace and VSpace/ASID, private code/data/stack/IPC-buffer frames, one explicitly shared test frame, constrained Endpoint delegation, fault-path tests, and capability-safe cleanup. No permanent ABI, allocator, service manager, SMP, DMA/IOMMU, driver, physical boot or hardware qualification is accepted by this decision.
+
+The owner decision is reflected in the ADR status and ADR register on the VSpace design branch. The design PR's hosted validation run #73 passed, including native build, evidence capture, and disposable QEMU Prototype 2 regression: https://github.com/alexalxandrov/HIOS/actions/runs/51171272676. The regression still proves only the existing shared-VSpace/CSpace prototype, not the newly accepted memory-isolation experiment. Implementation starts after this design PR is merged.

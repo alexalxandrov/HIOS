@@ -14,6 +14,8 @@ Only the project owner may mark a major ADR ACCEPTED. Agents must not treat a pr
 | [0004](0004-dma-iommu-policy.md) | DMA and IOMMU security | PROPOSED |
 | [0005](0005-graphics-and-input.md) | Graphics and input bring-up | PROPOSED |
 | [0006](0006-application-runtime-and-packages.md) | Application runtime, package management and compatibility | PROPOSED |
+| [0007](0007-vspace-asid-isolation.md) | First isolated child VSpace and ASID ownership | **ACCEPTED** |
+| [0007](0007-vspace-asid-isolation.md) | VSpace construction and ASID ownership | PROPOSED |
 
 ## Status meanings
 
