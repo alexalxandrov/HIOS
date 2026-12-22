@@ -327,3 +327,16 @@ The patch:
 [Hosted run #104](https://github.com/alexalxandrov/HIOS/actions/runs/51182150233) passed: patch applied, patched kernel compiled, root task/child ELF checks passed, NX-ready serial marker appeared, and the Prototype 2 QEMU regression completed. Evidence artifact: [hios-bootstrap-qemu-evidence.zip](https://github.com/alexalxandrov/HIOS/actions/runs/51182150233/artifacts/17600072491). Patch SHA-256: `f8ac15c05af2e251d1dd36325a9fd65a469446c635f3101ef796bde8115b1728`.
 
 **Scope limitation:** this patch only enables and verifies the CPU NX mechanism. It does not yet set XD on user PTE/PDE leaves, add Execute authority to frame caps, implement the RW-to-RX sealing/alias exclusion transition, or create a child VSpace. QEMU still reports `shared_vspace=1 memory_isolation=0 services=0`.
+
+
+### NX/NXE kernel boot patch — validated by hosted QEMU run #104
+
+The first pinned seL4 X64 kernel-source patch is now applied by the hosted build workflow and has passed end-to-end validation: [run #104](https://github.com/alexalxandrov/HIOS/actions/runs/51182150233). The patch:
+- checks CPUID extended feature leaf availability and NX support;
+- sets EFER.NXE together with LME before paging;
+- reads EFER back and halts if NXE did not remain set;
+- emits `HIOS_CPU_NX_READY` only after the readback check.
+
+The workflow successfully applied the patch to the exact pinned kernel checkout, built all ELF artifacts, validated the root-task non-executable stack and child ELF segment metadata, and passed disposable QEMU regression. QEMU serial output includes `HIOS_CPU_NX_READY`, retype positive/negative markers, and `HIOS_BOOTSTRAP_READY prototype=2 authority=child-cspace-send-only services=0`. Evidence artifact: [hios-bootstrap-qemu-evidence.zip](https://github.com/alexalxandrov/HIOS/actions/runs/51182150233/artifacts/17600072491).
+
+**What this does not yet prove:** no user PTE has XD enforced by the kernel; no frame-cap Execute authority exists; child and root still share VSpace; child payload is not loaded/executed; no service is started. The patch enables hardware NXE and proves its readback only. The next kernel milestone is a reviewed X64-only Execute capability design propagated through frame-cap derivation and Page Map, followed by PTE XD enforcement and formal/build matrix checks.
