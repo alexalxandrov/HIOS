@@ -157,8 +157,8 @@ jobs:
           done
           (
             cd "$OUT"
-            find . -maxdepth 1 -type f ! -name 'report.txt' ! -name 'SHA256SUMS' -exec basename {} \\; \
-              | sort | xargs -r sha256sum > SHA256SUMS
+            sha256sum hios-bootstrap-image-x86_64-pc99 hios-bootstrap.elf \
+              hios-bootstrap.elf.readelf.txt kernel.elf kernel.elf.readelf.txt > SHA256SUMS
             sha256sum --check SHA256SUMS
           )
           {
