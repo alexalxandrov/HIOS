@@ -334,6 +334,34 @@ jobs:
           fi
           echo "QEMU completed the child CSpace prototype 2 experiment before the bounded test timeout (exit=$qemu_rc)." >> "$GITHUB_STEP_SUMMARY"
 
+          # Negative CPU-feature test: disable NX and require the kernel to halt
+          # before paging/user execution rather than silently boot without XD.
+          set +e
+          timeout --signal=TERM 5s "$BUILD/simulate" \
+            --serial="-serial file:$RUNNER_TEMP/hios-nx-disabled-serial.log" \
+            --extra-qemu-args="-debugcon file:$RUNNER_TEMP/hios-nx-disabled-debugcon.log" \
+            --extra-cpu-opts="-nx" \
+            > "$RUNNER_TEMP/hios-nx-disabled-qemu.log" 2>&1
+          nx_rc=$?
+          set -e
+          echo "NX-disabled QEMU exit code: $nx_rc"
+          for log in "$RUNNER_TEMP/hios-nx-disabled-qemu.log" "$RUNNER_TEMP/hios-nx-disabled-serial.log" "$RUNNER_TEMP/hios-nx-disabled-debugcon.log"; do
+            if [[ -f "$log" ]]; then
+              echo "=== $log ($(wc -c < "$log") bytes) ==="
+              cat "$log"
+              cat "$log" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+          if ! grep -Fq 'HIOS_CPU_NX_REQUIRED' "$RUNNER_TEMP/hios-nx-disabled-serial.log"; then
+            echo "NX-disabled CPU did not trigger the fail-closed kernel marker"
+            exit 1
+          fi
+          if grep -Eq 'HIOS_CPU_NX_READY|HIOS_BOOTSTRAP_READY' "$RUNNER_TEMP/hios-nx-disabled-serial.log"; then
+            echo "Kernel continued booting despite NX being disabled"
+            exit 1
+          fi
+          echo "NX-disabled QEMU correctly halted before bootstrap." >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload build and QEMU evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -348,6 +376,9 @@ jobs:
             ${{ runner.temp }}/qemu-diagnostics.log
             ${{ runner.temp }}/hios-serial.log
             ${{ runner.temp }}/hios-debugcon.log
+            ${{ runner.temp }}/hios-nx-disabled-qemu.log
+            ${{ runner.temp }}/hios-nx-disabled-serial.log
+            ${{ runner.temp }}/hios-nx-disabled-debugcon.log
             ${{ runner.temp }}/hios-config-evidence/
             ${{ runner.temp }}/hios-child-elf-evidence/
             ${{ runner.temp }}/hios-elf-evidence/
