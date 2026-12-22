@@ -365,3 +365,10 @@ Added `patches/sel4-17.0.0/0002-x86-64-frame-execute-right.patch` and wired it i
 - initializes device frame caps as non-executable and carries the boot helper's existing executable flag into boot-created frame caps.
 
 This is an implementation attempt, **not yet a validated kernel change**. The hosted [QEMU run #115](https://github.com/alexalxandrov/HIOS/actions/runs/51185052122) is queued/running the patch-application, generated-header, compile and regression checks. Formal l4v model/proof updates are not included in this patch; no proof claim is made. Physical-frame alias exclusion also remains unresolved, so this patch's W^X check is per mapping only and is not a global physical-frame W^X guarantee.
+
+
+### Execute overlay switched to guarded source transformation
+
+The first unified-diff version of the Execute patch did not apply cleanly in hosted run #115: the \`git apply --recount --check\` step reported context mismatches in the X86 rights and mapping files, so no kernel source was changed and all later build/QEMU steps were skipped. This was a patch-context failure, not a C compiler failure.
+
+Replaced the brittle diff with \`tools/apply_sel4_x64_execute_patch.py\`. It performs exact-string, expected-count-checked edits against the pinned kernel tree, validates every source match before writing any file, and then the workflow archives the actual resulting \`git diff\` plus SHA-256 hashes of both kernel overlays. The Execute transformation is now under hosted validation in [QEMU run #120](https://github.com/alexalxandrov/HIOS/actions/runs/51185612024). No Execute/XD enforcement success is claimed until this run passes the patch transformer, generated-header build, kernel compile and QEMU regression.
