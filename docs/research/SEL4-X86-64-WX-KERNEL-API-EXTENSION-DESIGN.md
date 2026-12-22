@@ -328,3 +328,19 @@ The X64 paging source has two user leaf constructors that both currently clear X
 The 2 MiB path must receive and enforce the same effective execute permission as the 4 KiB path; otherwise a large-page mapping bypasses the new W^X policy. The ordinary upper-level `makeUserPDEPageTable()` also sets its XD bit to zero, which permits execution to be decided by lower-level entries; the implementation must preserve the architectural rule that upper-level XD can only further restrict execution, never re-enable a non-executable leaf. Invalid-entry constructors are not permission-bearing mappings. The boot-only `map_it_frame_cap()` separately constructs a PTE with `xd=0` and must be updated from boot per-page metadata.
 
 Required code-level checklist is now explicit: 4 KiB user PTE, 2 MiB user large-page PDE, boot initial-task PTE, and every map/remap path that writes those entries. The 1 GiB page path is not enabled by the selected HIOS X64 configuration today, but must be audited if it is enabled later.
+
+
+### CPU NX capability and EFER.NXE boot requirement
+
+The X64 early boot assembly at pinned `src/arch/x86/64/head.S` currently enables syscall support by setting EFER.SCE (bit 0), and long mode by setting EFER.LME (bit 8). The audited `enable_x64_mode()` path does not set EFER.NXE (bit 11), and the boot assembly has no NX feature check in the inspected path.
+
+Setting XD in a user PTE/PDE is not sufficient unless the processor supports NX and EFER.NXE is enabled. With NXE disabled, the XD bit is reserved and may cause a reserved-bit page fault rather than provide execute protection.
+
+The kernel extension must therefore:
+1. Check extended CPUID leaf `0x80000001`, EDX bit 20 (NX support) before enabling any user mapping with XD.
+2. Fail closed during boot if NX is absent; do not silently fall back to RWX.
+3. Set EFER.NXE (bit 11) while preserving existing EFER bits, alongside the existing SCE/LME setup, before page tables containing XD entries can be used.
+4. Include the NX capability and EFER.NXE state in boot evidence and QEMU tests.
+5. Verify that the selected QEMU CPU model exposes NX; do not rely on an implicit emulator default.
+
+This makes early boot assembly and CPU feature validation part of the W^X patch and proof/provenance scope.
