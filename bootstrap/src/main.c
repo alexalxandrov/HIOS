@@ -78,6 +78,8 @@ typedef struct __attribute__((packed)) {
     uint16_t shstrndx;
 } hios_elf64_ehdr_t;
 
+static int require_cap_tag(seL4_CPtr slot, seL4_Uint32 expected, const char *label);
+
 typedef struct __attribute__((packed)) {
     uint32_t type;
     uint32_t flags;
