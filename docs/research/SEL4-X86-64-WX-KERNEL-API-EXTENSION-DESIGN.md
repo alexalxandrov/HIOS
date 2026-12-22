@@ -317,3 +317,14 @@ The pinned `src/arch/x86/kernel/elf.c` audit narrows the boot change:
 A practical HIOS boot ABI can avoid retaining pointers into the original boot module: while `load_boot_module()` still has the validated ELF header/program-header table, copy a bounded set of normalized PT_LOAD descriptors into kernel-owned boot state. The proposed descriptor needs only the page-rounded virtual range and normalized R/W/X flags (plus physical offset if later needed). The initial X64 profile should reject more than a small fixed maximum (candidate: 64 PT_LOAD entries), reject unsupported flags/invalid alignment, and reject any page whose union of segment flags contains both PF_W and PF_X. This bounds boot-time memory and processing and makes later `create_frames_of_region()` decisions independent of the boot module's lifetime.
 
 The boot mapping loop should consume a normalized per-page permission lookup rather than a raw ELF pointer. Since `elf_load()` already zeroes BSS via the full-region `memzero()`, BSS pages inherit the flags of their containing PT_LOAD segment. The permission table must be validated before the first user mapping is installed. This also creates a clean host-test contract: given a synthetic ELF program-header table, the same normalized page plan must be produced or the image rejected.
+
+
+### Complete X64 user leaf-entry audit: 4 KiB and 2 MiB
+
+The X64 paging source has two user leaf constructors that both currently clear XD unconditionally:
+- `makeUserPTE()` builds 4 KiB user leaf PTEs with `xd=0`.
+- `makeUserPDELargePage()` builds 2 MiB user leaf PDEs with `xd=0`.
+
+The 2 MiB path must receive and enforce the same effective execute permission as the 4 KiB path; otherwise a large-page mapping bypasses the new W^X policy. The ordinary upper-level `makeUserPDEPageTable()` also sets its XD bit to zero, which permits execution to be decided by lower-level entries; the implementation must preserve the architectural rule that upper-level XD can only further restrict execution, never re-enable a non-executable leaf. Invalid-entry constructors are not permission-bearing mappings. The boot-only `map_it_frame_cap()` separately constructs a PTE with `xd=0` and must be updated from boot per-page metadata.
+
+Required code-level checklist is now explicit: 4 KiB user PTE, 2 MiB user large-page PDE, boot initial-task PTE, and every map/remap path that writes those entries. The 1 GiB page path is not enabled by the selected HIOS X64 configuration today, but must be audited if it is enabled later.
