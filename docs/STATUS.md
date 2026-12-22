@@ -1,5 +1,14 @@
 # HIOS engineering status and agent handoff
 
+## OS implementation roadmap
+
+The detailed living plan is [HIOS-OS-IMPLEMENTATION-PLAN.md](HIOS-OS-IMPLEMENTATION-PLAN.md). It separates the first meaningful HIOS QEMU boot (F1) from text mode, storage, networking, USB/input, graphics, desktop, applications and physical qualification. Immediate implementation priority: distinct VSpaces and private-memory isolation for the existing two-service prototype; seL4 proof qualification remains a separate parallel lane.
+
+### Latest hosted X64 refinement run
+
+Full workflow run [#51075056706](https://github.com/alexalxandrov/HIOS/actions/runs/51075056706) completed with failure at CBaseRefine. Its log reports CBaseRefine as **STUCK** after 1:47:30 real / 3:07:02 CPU and 14.52 GB process-tree memory; the memory guard stopped the attempt. This is a resource/runtime stop, not a theorem failure. CRefine and final regression were skipped; no CBaseRefine checkpoint was produced. The previous six sessions (ASpec through AutoCorres) completed successfully. The captured evidence artifact is [17593117440](https://github.com/alexalxandrov/HIOS/actions/runs/51075056706/artifacts/17593117440).
+
+
 Last checked: **2026-12-21 14:52 UTC**  
 Repository: [alexalxandrov/HIOS](https://github.com/alexalxandrov/HIOS)  
 Current `main` HEAD: `052b8c6f58ec221f175e684e07de8c3a344158c4`.  
