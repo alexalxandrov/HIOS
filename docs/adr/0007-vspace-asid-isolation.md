@@ -27,7 +27,7 @@ Do not yet select a permanent process ABI, allocator, service manager, SMP polic
 
 - The child must not receive untyped, ASIDControl, ASID-pool, page-table, unrelated frame, IRQ, device, MMIO or DMA capabilities.
 - Private frames must not be mapped into both spaces; a distinct PML4 alone is insufficient if frames are aliased.
-- Child code must not reuse the parent's function pointer, stack, TLS or libc state. A dedicated minimal payload is preferred pending ELF inspection.
+- Child code must not reuse the parent's function pointer, stack, TLS or libc state. Run #69's exact root-task ELF has TLS, a large BSS and an RWE GNU_STACK declaration; it is unsuitable as a child image. Use a separately linked freestanding payload with no libc/TLS/relocations and explicit R-X/R--/R-W segments.
 - A newly retyped PML4 automatically receives kernel-global high-half mappings through `copyGlobalMappings()`; user mappings must avoid the reserved global range. The child VSpace is distinct, but not literally empty.
 - W^X, unmapped guard pages, IPC-buffer alignment, an explicit child fault-endpoint CPtr and all syscall error paths must be tested. On this non-MCS kernel, the fault endpoint is looked up in the child CSpace and must have CanSend plus CanGrant or CanGrantReply; the ordinary send-only application Endpoint is insufficient.
 - Final deletion of the ASID-pool cap invalidates the whole pool; final deletion of a matching PML4 cap clears only that VSpace's ASID. PageTable unmap can return `seL4_RevokeFirst` when derived caps remain. If safe reclamation cannot be proven end-to-end, retain paging objects and frames until QEMU exits.
@@ -43,7 +43,7 @@ See the design document's validation matrix. Required evidence includes generate
 
 ## Pinned implementation audit
 
-The source-level lifecycle, mapping and TCB configuration findings are recorded in [the VSpace/ASID design](../research/HIOS-VSPACE-ASID-ISOLATION-DESIGN.md), section 12. In brief: reuse the initial pool is preferred; PML4 creation copies kernel-global mappings; non-MCS TCB_Configure includes a fault-endpoint CPtr whose Endpoint requires send plus grant/grant-reply authority; and ASID-pool destruction is pool-wide. The current Prototype 2 artifact does not include the linked HIOS user-task ELF or boot-module image, so payload selection remains blocked on a future evidence-artifact update.
+The source-level lifecycle, mapping and TCB configuration findings are recorded in [the VSpace/ASID design](../research/HIOS-VSPACE-ASID-ISOLATION-DESIGN.md), section 12. In brief: reuse the initial pool is preferred; PML4 creation copies kernel-global mappings; non-MCS TCB_Configure includes a fault-endpoint CPtr whose Endpoint requires send plus grant/grant-reply authority; and ASID-pool destruction is pool-wide. Run #69 now retains the exact root-task ELF and boot-module image. Inspection shows the current root-task ELF is not suitable as the child payload; the design recommends a separate minimal freestanding image. See the exact hashes and program headers in section 12 of the research design.
 
 ## Owner decision
 
