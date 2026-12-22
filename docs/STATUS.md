@@ -1,5 +1,16 @@
 # HIOS engineering status and agent handoff
 
+## 2026-12-22 — VSpace/ASID design gate and hosted proof result
+
+- Hosted full X64 verification run [#51075056706](https://github.com/alexalxandrov/HIOS/actions/runs/51075056706) is **completed / failure**. ASpec, AInvs, CorresK, BaseRefine, Refine and AutoCorres passed. CBaseRefine was stopped by the workflow memory guard; CRefine and final upstream regression were skipped. No CBaseRefine heap/checkpoint was produced. This is a resource/runtime stop, not a theorem failure. Evidence artifact: [17593117440](https://github.com/alexalxandrov/HIOS/actions/runs/51075056706/artifacts/17593117440).
+- The next HIOS service-isolation gate is distinct VSpace/ASID construction. Prototype 2 remains CSpace-only; parent and child share VSpace and IPC buffer.
+- Proposed ADR-0007 and its detailed design are on branch `feature/vspace-asid-design`: [ADR-0007](adr/0007-vspace-asid-isolation.md), [HIOS-VSPACE-ASID-ISOLATION-DESIGN.md](research/HIOS-VSPACE-ASID-ISOLATION-DESIGN.md).
+- Pinned seL4 x86 API review confirms the X64 PML4 object, x86 PDPT/PageDirectory/PageTable objects, ASIDControl MakePool (exact 4 KiB non-device Untyped; pool capacity 1024 VSpaces), ASIDPool Assign, and frame/page mapping APIs. Initial CNode audit identifies ASIDControl slot 5 and initial ASID pool slot 6.
+- **Implementation is deliberately gated:** inspect linked ELF/runtime and settle ASID-pool reuse/teardown, mapping hierarchy, child payload, fault handling and safe cleanup; owner must accept ADR-0007 before code changes. No implementation or memory-isolation claim is made yet.
+- No local machine, Docker, physical hardware, firmware or disk was used or changed.
+
+
+
 Last checked: **2026-12-21 14:52 UTC**  
 Repository: [alexalxandrov/HIOS](https://github.com/alexalxandrov/HIOS)  
 Current `main` HEAD: `052b8c6f58ec221f175e684e07de8c3a344158c4`.  
