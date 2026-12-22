@@ -267,3 +267,10 @@ Further MDB tracing: retype uses `createNewObjects()` -> `insertNewCap()`; the n
 
 
 Boot-path refinement: initial-task frame caps are not linked into the MDB under an untyped parent. `create_frames_of_region()` uses `provide_cap()` -> `write_slot()`, and `write_slot()` initializes a `nullMDBNode`. Therefore an immediate-MDB-predecessor root test is insufficient across boot and retype creation paths. The design now considers a dedicated X64 `capFSealRoot` marker set only by trusted kernel frame-cap creation and cleared on every CNode Copy/Mint derivation; Move/Rotate preserve it. Boot code frames should be RX directly from ELF metadata; the seal transition is for dynamically retyped frames. This remains a candidate, not implemented or proven.
+
+
+### Initial-task boot W^X is a separate blocking path
+
+Pinned X86 boot source confirms `ui_info_t` carries only the contiguous physical region, virtual/physical offset and entry point; it does not carry ELF PT_LOAD segment permissions. `load_boot_module()` parses the ELF only to get memory bounds and entry point, then calls `elf_load()`. Later, `create_frames_of_region()` maps every page in the contiguous image range with `executable=true`; X64 frame creation currently assigns RW rights and the boot PTE path clears XD. Therefore the initial HIOS root task is also RWX today.
+
+The design now requires carrying a bounded, validated PT_LOAD permission table from `load_boot_module()` into the boot mapping loop, computing per-page permissions, rejecting page-level W+X segment overlap, and mapping code RX, rodata R--/XD, data+BSS RW/XD. BootInfo and IPC remain XD. This is necessary to honor the owner's no-RWX-exception decision from the first root-task instruction. No code patch has been made.
