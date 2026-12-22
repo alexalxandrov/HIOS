@@ -305,3 +305,10 @@ QEMU serial regression passed all Prototype 2 retype negative/positive cases, ch
 **Scope limitation remains explicit:** serial output says `shared_vspace=1 memory_isolation=0 services=0`. The child ELF is built and validated but not yet mapped or executed. No isolated VSpace, runtime XD enforcement, child service or production OS is claimed.
 
 The same evidence captures current boot artifacts: root-task ELF has TLS and an RWE GNU_STACK; kernel ELF has RWE LOAD segments. The root-task image is not reused as the child payload. ADR-0007's W^X requirement for user child mappings remains blocked on the kernel/libsel4 extension and the separate boot PT_LOAD permission work described in the W^X design.
+
+
+### Root-task non-executable stack metadata — run #98 passed
+
+Added `-Wl,-z,noexecstack` to the root-task link and made the hosted evidence workflow reject an ELF whose `PT_GNU_STACK` header has Execute set. [Run #98](https://github.com/alexalxandrov/HIOS/actions/runs/51180771634) passed the new check, child ELF validation and Prototype 2 QEMU regression. Captured root-task ELF now reports `GNU_STACK RW` rather than `RWE`. Evidence artifact: [hios-bootstrap-qemu-evidence.zip](https://github.com/alexalxandrov/HIOS/actions/runs/51180771634/artifacts/17598993564).
+
+This is ELF metadata hardening only. The pinned kernel's initial-task mapper still maps one contiguous image region and does not apply PT_LOAD page permissions; no runtime W^X claim is made.
