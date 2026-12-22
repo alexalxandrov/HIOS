@@ -89,11 +89,14 @@ def validate(data: bytes) -> dict[str, object]:
     if stack_flags is None or stack_flags & PF_X:
         raise ValueError("missing non-executable GNU_STACK metadata")
 
+    # Page tables enforce permissions at 4 KiB granularity. Even if two
+    # PT_LOAD byte ranges do not overlap, sharing one page can combine RX
+    # and RW permissions into a physical W+X mapping. Reject all page overlap.
     ordered = sorted(segments, key=lambda s: s.vaddr)
     for left, right in zip(ordered, ordered[1:]):
         left_end = (left.vaddr + left.memsz + 0xFFF) & ~0xFFF
         if left_end > (right.vaddr & ~0xFFF):
-            raise ValueError("PT_LOAD pages overlap")
+            raise ValueError("PT_LOAD pages overlap; page-level W^X cannot be guaranteed")
 
     for i in range(shnum):
         sh_type = SECTION_HEADER.unpack_from(data, shoff + i * shentsize)[1]
