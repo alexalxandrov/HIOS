@@ -1,6 +1,6 @@
 # ADR-0007: VSpace construction and ASID ownership
 
-- **Status:** PROPOSED — owner review required
+- **Status:** ACCEPTED — owner approval recorded 2026-12-22
 - **Date:** 2026-12-22
 - **Scope:** first isolated child-service experiment on pinned seL4 17.0.0 X64, single-core, classic non-MCS
 - **Related:** ADR-0001 (accepted seL4 foundation), ADR-0002 (native ABI/IPC, proposed), ADR-0004 (DMA/IOMMU policy, proposed)
@@ -47,4 +47,4 @@ The source-level lifecycle, mapping and TCB configuration findings are recorded 
 
 ## Owner decision
 
-This ADR remains PROPOSED until the owner reviews the ASID-pool lifecycle, child payload/ELF strategy, mapping hierarchy, fault handling and teardown sequence and explicitly accepts or rejects it.
+The project owner explicitly accepted this ADR on 2026-12-22 with the scope and security boundaries above. Implementation may proceed within this scope. Acceptance does not approve a permanent process ABI, allocator, service manager, SMP, DMA/IOMMU, drivers, physical boot or hardware qualification.
