@@ -408,3 +408,16 @@ A further pinned-source audit found that the X64 initial-task mapping path is di
 Therefore, the initial task is currently mapped RWX across the region handled by this boot path, even though its ELF `PT_GNU_STACK` metadata is now RW. The no-exec stack linker flag does not alter these kernel-created PTEs. This is not a regression in the user-child Map API; it is a separate, known boot-mapping limitation.
 
 For ADR-0007, the initial child VSpace must receive the stricter per-segment policy through the new Map/Execute-cap path. The trusted initial task remains a bootstrap exception for the first prototype and must be described as such. A later hardening milestone must stop treating the initial task as one uniform RWX region: it needs segment-aware mapping based on validated ELF `PT_LOAD` permissions, including writable and executable flags, plus explicit stack/data non-executable mappings. Do not advertise whole-system W^X until this boot path is fixed.
+
+
+### Formal assurance impact: pinned l4v model is not permission-equivalent yet
+
+The matching pinned l4v source was inspected at `12c300e75bb0ca0c82f76496fafacd7e614c0aba`. Its X64 abstract model and C-refinement proofs currently encode the upstream no-XD behavior and do not represent an independent Execute capability right:
+- `spec/haskell/src/SEL4/Object/ObjectType/X64.lhs` models `PageCap` with read/write `capVPRights`; `maskCapRights` only applies `maskVMRights`.
+- `spec/haskell/src/SEL4/Kernel/VSpace/X64.lhs` computes Page Map permissions from `maskVMRights` and calls `createMappingEntries` with only those rights and VM attributes.
+- `proof/crefine/X64/VSpace_C.thy` has `makeUserPTE_spec` requiring `pte_CL.xd_CL = 0`; this must be replaced with a theorem relating XD to the effective Execute permission.
+- `proof/crefine/X64/CSpace_C.thy` proves `Arch_maskCapRights_ccorres`; the X64 abstract PageCap model and its C correspondence must gain the Execute authority field and attenuation.
+- `proof/crefine/X64/CSpace_RAB_C.thy` contains `rightsFromWord_spec`; the X64 rights-word canonicalization must account for the reserved Execute bit without changing the generic four-rights model on other architectures.
+- `proof/crefine/X64/Arch_C.thy` proves the X64 MMU decoder correspondence and must be updated for the new Page Map Execute mask and W^X rejection path.
+
+The kernel patch therefore changes a verified kernel's implementation and its abstract contract. The existing upstream Isabelle proof result cannot be transferred to the modified kernel. The HIOS PR's current refinement workflow is lint-only for pull requests, and the earlier full upstream proof run stopped at the configured memory guard during CBaseRefine before completing the full regression. Until the X64 Haskell model, C-refinement, abstract refinement, and generated-code correspondence are updated and pass on the modified source, the extension must be described as an unverified HIOS kernel fork—not as covered by seL4's upstream proof.
