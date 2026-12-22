@@ -419,3 +419,15 @@ Final serial markers:
 Host tests [run #90](https://github.com/alexalxandrov/HIOS/actions/runs/51188372034) passed. Refinement workflow lint [run #96](https://github.com/alexalxandrov/HIOS/actions/runs/51188372199) passed; formal proof execution was skipped by PR policy.
 
 **Remaining limitations:** this is a shared-VSpace test, not separate address-space isolation; no child service is running. The runtime test demonstrates per-mapping W^X, CNode Mint Execute attenuation and hardware XD on X64 4 KiB mappings. It does not prevent writable/executable aliases of one physical frame. 2 MiB/1 GiB user mappings are NX-only in this implementation. The initial task's contiguous boot mapping remains RWX. The modified kernel has not been re-proved in l4v; upstream assurance claims do not transfer.
+
+
+### Child ELF embedded in root task and parsed at boot — run #146 passed
+
+The build now generates \`hios_child_payload_blob.S\` using \`bootstrap/embed_binary_asm.py\`, embedding the independently linked child ELF as read-only data in the root task. The helper lives under \`bootstrap/\` because the hosted workflow stages that directory as the root-task project; an initial attempt referenced \`../tools\` and failed because that path is not present in the staged workspace. The corrected staged helper is validated.
+
+At startup, the root task parses the embedded ELF64 header and program headers fail-closed. It requires ET_EXEC / x86-64 / little-endian, three one-page PT_LOAD segments within the child address window, exact RX/R/RW permissions, an entry point in RX text, no W+X segment, no PT_TLS/PT_DYNAMIC/PT_INTERP, and a non-executable GNU_STACK. It emits:
+\`HIOS_CHILD_ELF_EMBEDDED size=18880 entry=0x600000 load_segments=3\`.
+
+[Hosted QEMU run #146](https://github.com/alexalxandrov/HIOS/actions/runs/51190278867) passed with this marker, the runtime Execute/XD protection test, and the NX-disabled fail-closed boot. Evidence artifact: [hios-bootstrap-qemu-evidence.zip](https://github.com/alexalxandrov/HIOS/actions/runs/51190278867/artifacts/17602941873). Host tests [run #96](https://github.com/alexalxandrov/HIOS/actions/runs/51190278832) passed; refinement workflow lint [run #102](https://github.com/alexalxandrov/HIOS/actions/runs/51190278895) passed with proof execution skipped.
+
+**Remaining:** the embedded child ELF is parsed but not yet copied into frames, mapped into a separate PML4/ASID, or executed. The current child TCB still runs the bootstrap C function in the shared initial VSpace.
