@@ -281,3 +281,27 @@ The design now requires carrying a bounded, validated PT_LOAD permission table f
 Extended `tools/verify_hios_child_elf.py` to state and enforce the page-table granularity rule explicitly: distinct PT_LOAD byte ranges that share one 4 KiB page are rejected, because their combined hardware mapping permissions could become W+X even if neither segment individually has both PF_W and PF_X. Added `test_rejects_distinct_segments_sharing_one_page`.
 
 Hosted validation: [host-side tests run #50](https://github.com/alexalxandrov/HIOS/actions/runs/51177495923) passed. Log confirms **60 tests**, including the new shared-page W^X negative test. This validates HIOS's ELF metadata gate only; it does not establish runtime seL4 XD enforcement or initial-task boot permissions.
+
+
+### Hosted child ELF build and Prototype 2 QEMU regression — passed
+
+[GitHub Actions run #93](https://github.com/alexalxandrov/HIOS/actions/runs/51180000439) passed end-to-end on the hosted Ubuntu runner. The run completed native build setup, pinned tutorial sync, root-task/kernel build, child ELF link, ELF validation, BootInfo evidence capture and disposable QEMU regression. Evidence artifact: [hios-bootstrap-qemu-evidence.zip](https://github.com/alexalxandrov/HIOS/actions/runs/51180000439/artifacts/17598836249).
+
+The freestanding child link fix:
+- isolates the child target in `bootstrap/child/CMakeLists.txt` with a directory-local link rule that omits root-task CRT startup objects while retaining architecture flags and libgcc;
+- uses `seL4_SendWithMRs()` to avoid TLS IPC-buffer access;
+- compiles the inline message-info constructor with `NDEBUG`;
+- passes unused MR pointers as C null pointer constants, requiring no libc headers.
+
+Validated child ELF:
+- SHA-256 `3dc492695761b301a509fe8fcd902971c31e08f616d3c3ea6dc5fd9005aada8a`
+- ELF64 ET_EXEC, entry `0x600000`
+- three non-overlapping PT_LOAD segments: RX text, R-- rodata, RW data
+- GNU_STACK RW/non-executable; no PT_TLS; no relocations
+- validator marker: `HIOS_CHILD_ELF_VALID entry=0x600000 segments=3 stack_flags=6`
+
+QEMU serial regression passed all Prototype 2 retype negative/positive cases, child CNode/TCB creation/configuration, endpoint mint and cleanup. Final marker: `HIOS_BOOTSTRAP_READY prototype=2 authority=child-cspace-send-only services=0`.
+
+**Scope limitation remains explicit:** serial output says `shared_vspace=1 memory_isolation=0 services=0`. The child ELF is built and validated but not yet mapped or executed. No isolated VSpace, runtime XD enforcement, child service or production OS is claimed.
+
+The same evidence captures current boot artifacts: root-task ELF has TLS and an RWE GNU_STACK; kernel ELF has RWE LOAD segments. The root-task image is not reused as the child payload. ADR-0007's W^X requirement for user child mappings remains blocked on the kernel/libsel4 extension and the separate boot PT_LOAD permission work described in the W^X design.
