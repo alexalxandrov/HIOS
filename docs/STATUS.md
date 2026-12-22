@@ -232,3 +232,14 @@ The owner selected the strict path: preserve W^X and develop a seL4 X86-64 kerne
 Pinned-source audit now identifies the main enforcement path: X64 frame-cap storage has an unused bit available for execute authority; `Arch_maskCapRights()` is the frame-cap derivation/attenuation point; the X86 frame Map decoder and `makeUserPTE()` must enforce the requested execute right. The generic public `seL4_CapRights_t` is shared across architectures, so its API/ABI compatibility impact remains under design review. No kernel implementation or runtime VSpace mapping has been added.
 
 The latest recorded QEMU workflow run (#77) failed during compilation of `hios-child-payload`: `sel4/config.h` could not find generated `autoconf.h`. The child target was updated to link `sel4_autoconf` directly so the generated configuration include path propagates. This fix has not yet been validated by a subsequent hosted run. The existing child ELF remains an unexecuted build artifact.
+
+
+### Follow-up source audit — boot permissions and physical aliases
+
+Additional pinned-source findings:
+- X64 `create_mapped_it_frame_cap(..., executable)` currently declares `executable UNUSED`; initial-task ELF executable flags are not carried into frame-cap authority. `create_it_frame_cap()` creates initial-task frames with read/write VM rights. The initial IPC-buffer and BootInfo frame caps are created with `executable=false`, so the extension must preserve their non-executable status.
+- Newly retyped small/large/huge frame-cap constructors also need an explicit execute-authority initialization.
+- A per-PTE Write/Execute exclusion alone is insufficient for the stronger physical-frame W^X property: two different caps can potentially map the same frame with writable and executable permissions in separate address spaces. The design now records this alias-exclusion problem and the required transition/revocation analysis.
+- Execute authority defaults for retyped RAM remain intentionally unresolved. Default-no-execute requires a safe trusted code-loading promotion path; default-execute requires a rigorous attenuation/delegation policy. No kernel code has been changed.
+
+Hosted status on current implementation branch: host-side Python tests passed (run #38). The X64 hosted refinement workflow run #44 passed its workflow lint job; its proof checkpoint job was skipped. No new bootstrap/QEMU run has been returned for the latest branch head, so the `sel4_autoconf` CMake correction remains unvalidated. The draft implementation PR remains open and unmerged.
