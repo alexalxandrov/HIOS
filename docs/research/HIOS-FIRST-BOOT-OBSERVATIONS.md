@@ -149,7 +149,7 @@ HIOS_GRUB_MODULE_LOADED
 HIOS_GRUB_BOOT_HANDOFF_BEGIN
 ```
 
-The owner reports that the display then appeared stalled and that the USB flash drive disconnected/stopped being detected; the exact meaning and observation method for “USB disconnected” have not yet been established.
+The owner clarifies that the flash drive's activity LED merely went dark; the USB device was not reported as physically removed, reset or lost by the firmware/OS.
 
 ### What this establishes
 
@@ -169,7 +169,7 @@ The exact tested feature commit `0bc468001df18cc713411c9b8877dccf3e678219` does 
 
 ### USB interpretation
 
-The first-boot profile intentionally has no USB-storage, xHCI, keyboard, or other device driver/authority path. GRUB has already copied both the kernel and root-task module into memory before the `boot` handoff. HIOS does not need to read the flash drive after that point. A flash-drive LED going idle or the firmware's USB storage path ceasing to be available is therefore not, by itself, evidence of a kernel crash. A confirmed electrical disconnect, port reset, or physical loss of the device would be a separate hardware observation and needs a precise description.
+The first-boot profile intentionally has no USB-storage, xHCI, keyboard, or other device driver/authority path. GRUB has already copied both the kernel and root-task module into memory before the `boot` handoff. HIOS does not need to read the flash drive after that point. The owner confirms only that its activity LED went dark; this is consistent with GRUB finishing disk reads and does not indicate a USB disconnect or kernel crash.
 
 ### Next engineering action — improve visibility before another physical test
 
@@ -181,3 +181,18 @@ The first-boot profile intentionally has no USB-storage, xHCI, keyboard, or othe
 6. Only after those checks, refresh the read-only Target 001 hardware inventory and recovery review before considering another physical run.
 
 **Current physical result:** GRUB-to-kernel handoff invoked; seL4 entry and HIOS root-task readiness remain unverified. The USB observation is not yet sufficiently specified to classify as a fault.
+
+
+## Follow-up — USB activity LED clarification and early visual checkpoint implementation
+
+The owner clarified that the flash drive's activity LED merely went dark. No device-removal notification, USB reset, or actual loss of USB enumeration was observed. This is an ordinary end-of-I/O observation and is not a separate hardware fault. The physical stop remains localized to the GRUB `boot` handoff / subsequent early kernel-root-task path.
+
+A diagnostic change is now present on the feature branch, pending validation:
+
+- Feature commits [327feba](https://github.com/alexalxandrov/HIOS/commit/327feba0e88f5257b96db89185e57406adc04e06), [d81c420](https://github.com/alexalxandrov/HIOS/commit/d81c420b45a0bcb237258df4acce03d536f81335) and [5c8d78b](https://github.com/alexalxandrov/HIOS/commit/5c8d78b751466a51b7638d8c7a5b6889491bc60a) add a separate `HIOS_ROOT_TASK` GOP framebuffer marker after BootInfo/framebuffer validation and before runtime experiments.
+- The early marker is drawn/read back at virtual address `0x005a0000`, separate from `HIOS_EXEC_TEST_VADDR` (`0x00580000`).
+- Framebuffer caps are allocated below the final 32-slot service block, preserving the service lifecycle experiment's required empty CSpace range; the final 12 slots within that block remain available to the child VSpace/execute tests.
+- The final `HIOS_PC_BOOTED` marker remains after the runtime/supervisor checks and is not moved earlier.
+- OVMF CI now requires the early marker in its primary run and all ten cold runs. Matching QEMU and OVMF validation for exact commit `5c8d78b751466a51b7638d8c7a5b6889491bc60a` has been queued; no result is claimed yet.
+
+No new physical attempt or USB write has been made. Wait for both hosted workflows to pass on the same exact commit before considering any further physical test.
