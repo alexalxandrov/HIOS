@@ -14,8 +14,14 @@ from tools.hios_bootinfo import (
     BootInfoError,
     ExtraBootInfoChunk,
     parse_bootinfo,
+    UntypedDescriptor,
 )
-from tools.hios_framebuffer import parse_x86_framebuffer_chunk
+from tools.hios_framebuffer import (
+    X86FramebufferInfo,
+    framebuffer_banner_mapping_bytes,
+    parse_x86_framebuffer_chunk,
+    select_framebuffer_untyped_descriptor_index,
+)
 from tools.verify_multiboot2_framebuffer_header import (
     HeaderError,
     verify_multiboot2_framebuffer_header,
@@ -149,6 +155,88 @@ class X86FramebufferBootInfoTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(BootInfoError, "pixel type"):
             parse_x86_framebuffer_chunk(chunk)
+
+
+
+class FramebufferUntypedSelectionTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.framebuffer = X86FramebufferInfo(
+            physical_address=0xE0000000,
+            pitch_bytes=7680,
+            width=1920,
+            height=1080,
+            bits_per_pixel=32,
+            pixel_type=1,
+        )
+
+    def test_exact_device_untyped_base_is_selected(self) -> None:
+        descriptors = (
+            UntypedDescriptor(0x01000000, 20, False),
+            UntypedDescriptor(0xE0000000, 16, True),
+        )
+        self.assertEqual(
+            select_framebuffer_untyped_descriptor_index(
+                self.framebuffer, descriptors
+            ),
+            1,
+        )
+        self.assertEqual(
+            framebuffer_banner_mapping_bytes(self.framebuffer),
+            12 * PAGE_BYTES,
+        )
+
+    def test_containing_device_untyped_with_different_base_is_rejected(self) -> None:
+        # [0xC0000000, 0x100000000) contains the framebuffer, but Retype
+        # starts at 0xC0000000 rather than the GOP address 0xE0000000.
+        descriptors = (UntypedDescriptor(0xC0000000, 30, True),)
+        self.assertIsNone(
+            select_framebuffer_untyped_descriptor_index(
+                self.framebuffer, descriptors
+            )
+        )
+
+    def test_non_device_untyped_is_rejected(self) -> None:
+        descriptors = (UntypedDescriptor(0xE0000000, 16, False),)
+        self.assertIsNone(
+            select_framebuffer_untyped_descriptor_index(
+                self.framebuffer, descriptors
+            )
+        )
+
+    def test_exact_base_but_insufficient_region_is_rejected(self) -> None:
+        descriptors = (UntypedDescriptor(0xE0000000, 15, True),)
+        self.assertIsNone(
+            select_framebuffer_untyped_descriptor_index(
+                self.framebuffer, descriptors
+            )
+        )
+
+    def test_unaligned_framebuffer_base_is_rejected(self) -> None:
+        framebuffer = X86FramebufferInfo(
+            physical_address=0xE0000100,
+            pitch_bytes=7680,
+            width=1920,
+            height=1080,
+            bits_per_pixel=32,
+            pixel_type=1,
+        )
+        self.assertIsNone(framebuffer_banner_mapping_bytes(framebuffer))
+        self.assertIsNone(
+            select_framebuffer_untyped_descriptor_index(
+                framebuffer, (UntypedDescriptor(0xE0000000, 16, True),)
+            )
+        )
+
+    def test_unsupported_mode_is_not_mapped(self) -> None:
+        framebuffer = X86FramebufferInfo(
+            physical_address=0xE0000000,
+            pitch_bytes=7680,
+            width=1920,
+            height=1080,
+            bits_per_pixel=24,
+            pixel_type=1,
+        )
+        self.assertIsNone(framebuffer_banner_mapping_bytes(framebuffer))
 
 
 if __name__ == "__main__":
