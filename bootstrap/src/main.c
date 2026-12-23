@@ -3360,7 +3360,7 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
         return -1;
     }
     printf("HIOS_FRAMEBUFFER_PAGE_TABLE_PLAN additional=0 existing_vaddr=0x%" PRIx64
-           " next_boundary=0x%" PRIx64 " map_end=0x%" PRIx64 "\\n",
+           " next_boundary=0x%" PRIx64 " map_end=0x%" PRIx64 "\n",
            existing_page_table_vaddr, existing_page_table_end, virtual_map_end);
     const seL4_Word actual_slots =
         hios_framebuffer_carve_step_count + page_count;
@@ -3470,7 +3470,7 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
 
     hios_debug_screen_log("GOP PAGE MAP PASS");
     printf("HIOS_FRAMEBUFFER_PAGE_TABLE_READY additional=0 active_vaddr=0x%" PRIx64
-           " verification=page_map_pass\\n",
+           " verification=page_map_pass\n",
            existing_page_table_vaddr);
     hios_debug_screen_log("GOP EXISTING PAGE TABLE READY");
     hios_framebuffer_page_count = page_count;
