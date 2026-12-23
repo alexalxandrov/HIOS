@@ -441,6 +441,10 @@ jobs:
             echo "HIOS did not map the bounded RW/NX uncacheable framebuffer window"
             exit 1
           fi
+          if ! grep -Fq 'HIOS_ROOT_TASK_ENTERED display=gop stage=before_runtime_experiments' "$SERIAL"; then
+            echo "HIOS root task did not render the early pre-experiment GOP checkpoint"
+            exit 1
+          fi
           if ! grep -Fq 'HIOS_PERSISTENT_SUPERVISOR_LOOP_READY' "$SERIAL"; then
             echo "HIOS did not start the isolated resident supervisor loop before the display-ready marker"
             exit 1
@@ -596,6 +600,7 @@ jobs:
               'HIOS_FRAMEBUFFER_INFO_READY' \
               'HIOS_FRAMEBUFFER_DEVICE_UNTYPED_MATCH' \
               'HIOS_FRAMEBUFFER_MAP_READY' \
+              'HIOS_ROOT_TASK_ENTERED display=gop stage=before_runtime_experiments' \
               'HIOS_PERSISTENT_SUPERVISOR_LOOP_READY' \
               'HIOS_FRAMEBUFFER_PIXELS_READY width=84 height=7 white_pixels=200 checksum=0xa274bbad52080b27' \
               'HIOS_PC_BOOTED display=gop'; do
