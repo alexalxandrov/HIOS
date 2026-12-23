@@ -603,6 +603,7 @@ jobs:
               'ACPI: MADT' \
               'HIOS_FRAMEBUFFER_INFO_READY' \
               'HIOS_FRAMEBUFFER_DEVICE_UNTYPED_CARVE_PLAN' \
+              'HIOS_FRAMEBUFFER_CARVE_READY' \
               'HIOS_FRAMEBUFFER_MAP_READY' \
               'HIOS_ROOT_TASK_ENTERED display=gop stage=before_runtime_experiments' \
               'HIOS_PERSISTENT_SUPERVISOR_LOOP_READY' \
