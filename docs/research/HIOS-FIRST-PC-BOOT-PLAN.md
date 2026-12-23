@@ -63,7 +63,7 @@ The emulated qualification must use QEMU + OVMF and test:
 - valid signatures for the EFI loader, kernel, root task, modules and configuration;
 - deliberate signature/hash corruption and wrong-key rejection before kernel handoff;
 - immutable/embedded configuration and resistance to GRUB console/configuration bypass;
-- [x] Multiboot2, ACPI and framebuffer metadata handoff into seL4/HIOS in OVMF (runs #51350298505 and #51350785047). Physical framebuffer mapping and display output remain untested;
+- [x] Multiboot2, ACPI and framebuffer metadata handoff into seL4/HIOS in OVMF (runs #51350298505 and #51350785047). The owner now also reports a physical Target 001 GOP display with HIOS_PC_BOOTED and the bootstrap/supervisor diagnostics through FINAL IDLE LOOP (2026-12-23); the exact image hash and serial capture are still outstanding.
 - TPM event log/PCR measurements only where a TPM module is loaded early enough and measurement failures are configured to fail closed;
 - recovery entry and rollback/anti-rollback behaviour;
 - artifact hashes and exact serial/debug logs.
@@ -89,7 +89,7 @@ This restricted profile is intentional. Storage, USB input, network, ACPI-driven
 
 ## 6. Physical execution and recovery procedure
 
-Physical execution is a separate, explicitly approved operation. This document does not authorize it.
+The first physical Target 001 boot was owner-reported on 2026-12-23. Any subsequent physical-media write or boot remains a separate, explicitly approved operation; this document does not authorize another destructive write.
 
 Before that operation:
 1. Complete Gate 0–3 in `docs/ROADMAP.md`, including persistent supervisor, QEMU/OVMF boot chain, signature negatives and recovery.
@@ -118,8 +118,8 @@ A first physical PC boot is accepted only when all items below are evidenced:
 - [ ] Supervisor and log/health services pass their lifecycle and fault tests.
 - [ ] No device/IRQ/DMA/IO-port/MMIO caps are delegated; no storage service is started.
 - [ ] Recovery path tested in QEMU and a separate physical recovery medium is available.
-- [ ] Owner explicitly approves writing the identified external medium and making the first physical boot attempt.
-- [ ] First physical boot shows `HIOS_PC_BOOTED` and the required healthy-service state.
+- [x] Owner confirmed the first physical Target 001 boot attempt (2026-12-23); exact media identity and image hash still need attaching to the evidence bundle.
+- [x] Owner reports that the first physical boot showed HIOS_PC_BOOTED, supervisor/service PASS checkpoints and FINAL IDLE LOOP; exact image SHA-256 and captured serial evidence remain outstanding.
 - [ ] Three subsequent cold external-media boots reproduce the same readiness and evidence.
 - [ ] External media removal returns the machine to the existing Kali installation without internal-disk repair.
 
@@ -131,5 +131,5 @@ A first physical PC boot is accepted only when all items below are evidenced:
 - No Secure Boot database or firmware setting changes.
 - No package installation or modifications to Kali.
 - No device, IRQ, DMA or IOMMU use in the first boot.
-- No physical boot without explicit approval for the identified external medium and operation.
+- No subsequent physical boot or destructive external-media write without explicit approval for the identified medium and operation.
 - Passing the first boot does not qualify the display/GPU, keyboard, touch, NVMe, Wi-Fi, IOMMU, SMP or any other untested hardware path.
