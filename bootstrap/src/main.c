@@ -1438,9 +1438,9 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     seL4_Word fault_badge = 0, fault_mr0 = 0, fault_mr1 = 0, fault_mr2 = 0, fault_mr3 = 0;
     const seL4_MessageInfo_t private_fault = seL4_RecvWithMRs(
         fault_endpoint_slot, &fault_badge, &fault_mr0, &fault_mr1, &fault_mr2, &fault_mr3);
-    const seL4_Word fault_ip = seL4_GetMR(seL4_VMFault_IP);
-    const seL4_Word fault_address = seL4_GetMR(seL4_VMFault_Addr);
-    const seL4_Word prefetch = seL4_GetMR(seL4_VMFault_PrefetchFault);
+    const seL4_Word fault_ip = fault_mr0;
+    const seL4_Word fault_address = fault_mr1;
+    const seL4_Word prefetch = fault_mr2;
     printf("HIOS_SERVICE_PRIVATE_FAULT label=%" PRIuPTR
            " badge=%" PRIuPTR " ip=0x%" PRIxPTR
            " addr=0x%" PRIxPTR " prefetch=%" PRIuPTR "\n",
