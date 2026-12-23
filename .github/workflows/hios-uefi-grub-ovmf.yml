@@ -625,6 +625,7 @@ jobs:
               'HIOS_FRAMEBUFFER_DEVICE_UNTYPED_OFFSET_RETYPE_TEST_CLEANUP_PASS' \
               'HIOS_FRAMEBUFFER_CARVE_READY' \
               'HIOS_FRAMEBUFFER_MAP_READY' \
+              'HIOS_DEBUG_SCREEN_READY cols=80 rows=12 char_height=8 mapped_pages=' \
               'HIOS_ROOT_TASK_ENTERED display=gop stage=before_runtime_experiments' \
               'HIOS_PERSISTENT_SUPERVISOR_LOOP_READY' \
               'HIOS_FRAMEBUFFER_PIXELS_READY width=84 height=7 white_pixels=200 checksum=0xa274bbad52080b27' \
