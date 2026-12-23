@@ -218,6 +218,43 @@ class FramebufferUntypedSelectionTests(unittest.TestCase):
         self.assertEqual(plan.prefix_size_bits, (29, 24))
         self.assertEqual(plan.prefix_bytes, framebuffer.physical_address - 0xC0000000)
 
+    def test_prefix_retypes_have_no_alignment_gaps_and_end_at_framebuffer(self) -> None:
+        source_base = 0xC0000000
+        descriptor = UntypedDescriptor(source_base, 30, True)
+        offsets = (
+            0,
+            0x20000000,
+            0x21000000,
+            0x30000000,
+            0x3FFF0000,
+        )
+        for offset in offsets:
+            with self.subTest(offset=hex(offset)):
+                framebuffer = X86FramebufferInfo(
+                    physical_address=source_base + offset,
+                    pitch_bytes=7680,
+                    width=1920,
+                    height=1080,
+                    bits_per_pixel=32,
+                    pixel_type=1,
+                )
+                plan = plan_framebuffer_untyped_carve(framebuffer, (descriptor,))
+                self.assertIsNotNone(plan)
+                assert plan is not None
+                cursor = source_base
+                for size_bits in plan.prefix_size_bits:
+                    block_bytes = 1 << size_bits
+                    # This mirrors the pinned kernel alignUp(freeRef, objectSize).
+                    aligned_cursor = (cursor + block_bytes - 1) & ~(block_bytes - 1)
+                    self.assertEqual(aligned_cursor, cursor)
+                    cursor = aligned_cursor + block_bytes
+                self.assertEqual(cursor, framebuffer.physical_address)
+                page_aligned_frame_start = (
+                    cursor + PAGE_BYTES - 1
+                ) & ~(PAGE_BYTES - 1)
+                self.assertEqual(page_aligned_frame_start, framebuffer.physical_address)
+                self.assertEqual(plan.prefix_bytes, offset)
+
     def test_prefix_carve_respects_step_limit(self) -> None:
         framebuffer = X86FramebufferInfo(
             physical_address=0xE1000000,
