@@ -23,6 +23,7 @@ volatile seL4_Word hios_child_private_state = 0x5052495641544531ULL;
 
 
 
+#define HIOS_SERVICE_CNODE_RADIX 4u
 #define HIOS_SERVICE_ROLE_SERVER ((seL4_Word)1)
 #define HIOS_SERVICE_ROLE_CLIENT ((seL4_Word)2)
 #define HIOS_SERVICE_REQUEST_LABEL ((seL4_Word)0x48495352u)
@@ -210,8 +211,6 @@ static void hios_service_client(seL4_Word generation)
                         HIOS_SERVICE_STATUS_BAD_SHARED_DESCRIPTOR, 4);
 }
 
-
-#define HIOS_SERVICE_CNODE_RADIX 4u
 
 __attribute__((noreturn, no_stack_protector, section(".text.entry")))
 void hios_child_entry(seL4_Word role, seL4_Word generation)
