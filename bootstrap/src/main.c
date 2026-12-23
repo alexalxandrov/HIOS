@@ -60,6 +60,8 @@ static volatile seL4_Word child_result;
 static volatile seL4_Uint32 child_slot0_tag;
 static volatile seL4_Uint32 child_slot1_tag;
 static volatile seL4_Uint32 child_nonempty_slots;
+static seL4_CPtr hios_used_untyped_caps[24];
+static seL4_Word hios_used_untyped_count;
 
 #if CONFIG_MAX_NUM_BOOTINFO_UNTYPED_CAPS != HIOS_EXPECTED_MAX_UNTYPED_CAPS
 #error "HIOS bootstrap profile and generated seL4 BootInfo capacity differ"
@@ -93,6 +95,25 @@ typedef struct __attribute__((packed)) {
 } hios_elf64_ehdr_t;
 
 static int require_cap_tag(seL4_CPtr slot, seL4_Uint32 expected, const char *label);
+static bool find_empty_root_slot_range(const seL4_BootInfo *bootinfo,
+                                       seL4_Word count,
+                                       seL4_CPtr *first_out);
+
+static int remember_untyped_source(seL4_CPtr slot)
+{
+    for (seL4_Word i = 0; i < hios_used_untyped_count; ++i) {
+        if (hios_used_untyped_caps[i] == slot) {
+            return 0;
+        }
+    }
+    if (hios_used_untyped_count >=
+        sizeof(hios_used_untyped_caps) / sizeof(hios_used_untyped_caps[0])) {
+        puts("HIOS_SUPERVISOR_ERROR untyped_source_inventory_full");
+        return -1;
+    }
+    hios_used_untyped_caps[hios_used_untyped_count++] = slot;
+    return 0;
+}
 
 typedef struct __attribute__((packed)) {
     uint32_t type;
@@ -1287,7 +1308,8 @@ static int prepare_service_vspace(seL4_CPtr service_source,
 {
     const seL4_Word cspace_data =
         seL4_CNode_CapData_new(0, HIOS_CHILD_CNODE_GUARD_BITS).words[0];
-    const char *prefix = ctx->server ? "server" : "client";
+    const char *prefix = ctx->role == HIOS_SERVICE_SUPERVISOR_ROLE ? "supervisor" :
+                         ctx->server ? "server" : "client";
 
     if (retype_service_object(service_source, seL4_X64_PML4Object, 0,
                               ctx->slots[HIOS_SVC_PML4], "service_pml4") != 0 ||
@@ -1456,6 +1478,198 @@ static int prepare_service_vspace(seL4_CPtr service_source,
     return 0;
 }
 
+
+/*
+ * Phase-1 resident-supervisor proof.
+ *
+ * This creates a separate supervisor TCB, CSpace, PML4/VSpace and ASID. The
+ * child receives only two endpoint caps (receive request / send reply). The
+ * guardian retains the TCB, CNode and source Untyped caps. Service-management
+ * authority remains in the root task in this phase; this is not yet the final
+ * delegated service manager.
+ */
+static int run_persistent_supervisor_tcb_experiment(
+    const seL4_BootInfo *bootinfo,
+    seL4_CPtr endpoint_source,
+    seL4_CPtr cnode_source,
+    seL4_CPtr tcb_source,
+    seL4_CPtr frame_source)
+{
+    if (remember_untyped_source(endpoint_source) != 0 ||
+        remember_untyped_source(cnode_source) != 0 ||
+        remember_untyped_source(tcb_source) != 0 ||
+        remember_untyped_source(frame_source) != 0) {
+        return -1;
+    }
+
+    const untyped_candidate_t supervisor_source =
+        select_ram_untyped_inventory(bootinfo, 17,
+                                    hios_used_untyped_caps,
+                                    hios_used_untyped_count);
+    if (!supervisor_source.found || supervisor_source.descriptor.isDevice) {
+        puts("HIOS_SUPERVISOR_ERROR no_dedicated_non_device_untyped_source");
+        return -1;
+    }
+    for (seL4_Word i = 0; i < hios_used_untyped_count; ++i) {
+        const seL4_CPtr used = hios_used_untyped_caps[i];
+        const seL4_UntypedDesc descriptor =
+            bootinfo->untypedList[used - bootinfo->untyped.start];
+        if (!untyped_ranges_disjoint(&supervisor_source.descriptor, &descriptor)) {
+            puts("HIOS_SUPERVISOR_ERROR supervisor_source_overlaps_existing_pool");
+            return -1;
+        }
+    }
+    if (remember_untyped_source(supervisor_source.cap) != 0) {
+        return -1;
+    }
+
+    enum {
+        SUPERVISOR_ROOT_SLOT_COUNT = 16,
+        SUPERVISOR_REQUEST_ENDPOINT = 0,
+        SUPERVISOR_REPLY_ENDPOINT = 1,
+        SUPERVISOR_CNODE = 2,
+        SUPERVISOR_TCB = 3,
+        SUPERVISOR_SHARED_OWNER = 4,
+        SUPERVISOR_VSPACE_BASE = 5
+    };
+    seL4_CPtr root_slots = 0;
+    if (!find_empty_root_slot_range(bootinfo, SUPERVISOR_ROOT_SLOT_COUNT,
+                                    &root_slots)) {
+        puts("HIOS_SUPERVISOR_ERROR no_root_cspace_slot_range");
+        return -1;
+    }
+
+    const seL4_CPtr request_endpoint = root_slots + SUPERVISOR_REQUEST_ENDPOINT;
+    const seL4_CPtr reply_endpoint = root_slots + SUPERVISOR_REPLY_ENDPOINT;
+    const seL4_CPtr supervisor_cnode = root_slots + SUPERVISOR_CNODE;
+    const seL4_CPtr supervisor_tcb = root_slots + SUPERVISOR_TCB;
+    const seL4_CPtr shared_owner = root_slots + SUPERVISOR_SHARED_OWNER;
+
+    if (retype_service_object(supervisor_source.cap, seL4_EndpointObject, 0,
+                              request_endpoint, "supervisor_request_endpoint") != 0 ||
+        retype_service_object(supervisor_source.cap, seL4_EndpointObject, 0,
+                              reply_endpoint, "supervisor_reply_endpoint") != 0 ||
+        retype_service_object(supervisor_source.cap, seL4_CapTableObject,
+                              HIOS_CHILD_CNODE_RADIX, supervisor_cnode,
+                              "supervisor_cnode") != 0 ||
+        retype_service_object(supervisor_source.cap, seL4_TCBObject, 0,
+                              supervisor_tcb, "supervisor_tcb") != 0 ||
+        retype_service_object(supervisor_source.cap, seL4_X86_4K, 0,
+                              shared_owner, "supervisor_shared_owner_frame") != 0) {
+        return -1;
+    }
+
+    hios_service_context_t supervisor = {0};
+    supervisor.cnode_slot = supervisor_cnode;
+    supervisor.tcb_slot = supervisor_tcb;
+    supervisor.role = HIOS_SERVICE_SUPERVISOR_ROLE;
+    supervisor.generation = 1;
+    supervisor.flags = 0;
+    supervisor.slot_count = HIOS_SERVICE_SERVER_SLOT_COUNT;
+    supervisor.server = false;
+    for (seL4_Word i = 0; i < supervisor.slot_count; ++i) {
+        supervisor.slots[i] =
+            root_slots + SUPERVISOR_VSPACE_BASE + i;
+    }
+
+    const seL4_CapRights_t receive_only = seL4_CanRead;
+    const seL4_CapRights_t send_only = seL4_CanWrite;
+    const seL4_Error request_mint = seL4_CNode_Mint(
+        supervisor_cnode, 1, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, request_endpoint, seL4_WordBits,
+        receive_only, 0);
+    const seL4_Error reply_mint = seL4_CNode_Mint(
+        supervisor_cnode, 2, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, reply_endpoint, seL4_WordBits,
+        send_only, 0);
+    if (request_mint != seL4_NoError || reply_mint != seL4_NoError) {
+        printf("HIOS_SUPERVISOR_ERROR endpoint_mint request=%u reply=%u\n",
+               (unsigned)request_mint, (unsigned)reply_mint);
+        return -1;
+    }
+
+    if (prepare_service_vspace(supervisor_source.cap, shared_owner,
+                               &supervisor) != 0) {
+        puts("HIOS_SUPERVISOR_ERROR separate_vspace_setup_failed");
+        return -1;
+    }
+    const seL4_Error resume = seL4_TCB_Resume(supervisor_tcb);
+    if (resume != seL4_NoError) {
+        printf("HIOS_SUPERVISOR_ERROR tcb_resume result=%u\n", (unsigned)resume);
+        return -1;
+    }
+
+    seL4_Word badge = 0;
+    seL4_Word ready_generation = 0;
+    seL4_Word endpoint_count = 0;
+    seL4_Word authority_class = 0;
+    const seL4_MessageInfo_t ready = seL4_RecvWithMRs(
+        reply_endpoint, &badge, &ready_generation, &endpoint_count,
+        &authority_class, 0);
+    if (seL4_MessageInfo_get_label(ready) != HIOS_SUPERVISOR_READY_LABEL ||
+        seL4_MessageInfo_get_length(ready) != 3 ||
+        seL4_MessageInfo_get_extraCaps(ready) != 0 ||
+        badge != 0 || ready_generation != 1 || endpoint_count != 2 ||
+        authority_class != 1) {
+        puts("HIOS_SUPERVISOR_ERROR ready_handshake_invalid");
+        return -1;
+    }
+    puts("HIOS_PERSISTENT_SUPERVISOR_TCB_READY cspace=separate vspace=separate"
+         " asid=assigned delegated_caps=2 delegated_untyped=0 device_caps=0");
+
+    /*
+     * A stale generation is rejected before four valid pings. The fifth reply
+     * proves the task remains in its receive loop after the original handshake.
+     */
+    for (seL4_Word request_id = 0; request_id <= 4; ++request_id) {
+        const seL4_Word request_generation = request_id == 0 ? 0 : 1;
+        seL4_Word version = HIOS_SUPERVISOR_PROTOCOL_VERSION;
+        seL4_Word opcode = HIOS_SUPERVISOR_OP_PING;
+        seL4_Word id = request_id;
+        seL4_Word generation = request_generation;
+        seL4_SendWithMRs(
+            request_endpoint,
+            seL4_MessageInfo_new(HIOS_SUPERVISOR_REQUEST_LABEL, 0, 0, 4),
+            &version, &opcode, &id, &generation);
+
+        seL4_Word reply_version = 0;
+        seL4_Word reply_opcode = 0;
+        seL4_Word reply_id = 0;
+        seL4_Word reply_status = 0;
+        const seL4_MessageInfo_t reply = seL4_RecvWithMRs(
+            reply_endpoint, &badge, &reply_version, &reply_opcode,
+            &reply_id, &reply_status);
+        const seL4_Word expected_status =
+            request_id == 0 ? HIOS_SUPERVISOR_STATUS_STALE_GENERATION :
+                              HIOS_SUPERVISOR_STATUS_OK;
+        if (seL4_MessageInfo_get_label(reply) != HIOS_SUPERVISOR_REPLY_LABEL ||
+            seL4_MessageInfo_get_length(reply) != 4 ||
+            seL4_MessageInfo_get_extraCaps(reply) != 0 ||
+            badge != 0 || reply_version != HIOS_SUPERVISOR_PROTOCOL_VERSION ||
+            reply_opcode != HIOS_SUPERVISOR_OP_PING || reply_id != request_id ||
+            reply_status != expected_status) {
+            printf("HIOS_SUPERVISOR_ERROR request_reply_invalid id=%" PRIuPTR
+                   " status=%" PRIuPTR "\n",
+                   (uintptr_t)request_id, (uintptr_t)reply_status);
+            return -1;
+        }
+    }
+
+    if (seL4_DebugCapIdentify(supervisor_tcb) == HIOS_CAP_TAG_NULL ||
+        seL4_DebugCapIdentify(supervisor_cnode) == HIOS_CAP_TAG_NULL ||
+        seL4_DebugCapIdentify(supervisor_source.cap) != HIOS_CAP_TAG_UNTYPED) {
+        puts("HIOS_SUPERVISOR_ERROR guardian_recovery_caps_missing");
+        return -1;
+    }
+    printf("HIOS_PERSISTENT_SUPERVISOR_LOOP_READY tcb=%" PRIuPTR
+           " cnode=%" PRIuPTR " source=%" PRIuPTR
+           " vspace=separate asid=assigned events=5 stale_generation_rejected=1"
+           " resident=1 guardian=root-task delegated_untyped=0 device_caps=0\n",
+           (uintptr_t)supervisor_tcb, (uintptr_t)supervisor_cnode,
+           (uintptr_t)supervisor_source.cap);
+    return 0;
+}
+
 static int cleanup_service_vspace(hios_service_context_t *ctx)
 {
     const char *prefix = ctx->server ? "server" : "client";
@@ -1559,6 +1773,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         puts("HIOS_SERVICE_ERROR no_server_128k_ram_untyped");
         return -1;
     }
+    if (remember_untyped_source(server_source.cap) != 0) return -1;
     excluded_caps[4] = server_source.cap;
     const untyped_candidate_t client_source =
         select_ram_untyped_inventory(bootinfo, 17, excluded_caps, 5);
@@ -1566,6 +1781,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         puts("HIOS_SERVICE_ERROR no_client_128k_ram_untyped");
         return -1;
     }
+    if (remember_untyped_source(client_source.cap) != 0) return -1;
     excluded_caps[5] = client_source.cap;
     const untyped_candidate_t control_source =
         select_ram_untyped_inventory(bootinfo, 17, excluded_caps, 6);
@@ -1573,6 +1789,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         puts("HIOS_SERVICE_ERROR no_control_128k_ram_untyped");
         return -1;
     }
+    if (remember_untyped_source(control_source.cap) != 0) return -1;
 
     const seL4_UntypedDesc endpoint_desc =
         bootinfo->untypedList[endpoint_source_slot - bootinfo->untyped.start];
@@ -2182,6 +2399,13 @@ static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
             puts("HIOS_SUPERVISOR_ERROR cycle_not_fully_stopped");
             return -1;
         }
+    }
+
+    if (run_persistent_supervisor_tcb_experiment(
+            bootinfo, endpoint_source_slot, cnode_source_slot,
+            tcb_source_slot, frame_source_slot) != 0) {
+        puts("HIOS_SUPERVISOR_ERROR persistent_tcb_experiment_failed");
+        return -1;
     }
 
     const seL4_Error revoke_original_endpoint_source = seL4_CNode_Revoke(
