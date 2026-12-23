@@ -1,6 +1,6 @@
 # HIOS UEFI framebuffer metadata handoff
 
-**Status:** UEFI metadata handoff, device-Untyped coverage audit, bounded framebuffer banner write, and pixel-by-pixel readback passed in hosted OVMF; ten cold OVMF runs and hardware qualification remain open.
+**Status:** UEFI metadata handoff, device-Untyped coverage audit, bounded framebuffer banner write, and pixel-by-pixel readback passed in ten cold hosted OVMF runs; hardware qualification remains open.
 **Pinned kernel:** seL4 17.0.0 X64, source commit `62e345c240a15671484530b4e6e069ce266c28d7`.
 **Feature branch:** `feature/grub-uefi-ovmf-prototype`, PR #31.
 
@@ -38,12 +38,13 @@ UEFI/OVMF metadata and first-banner write:
 - Device-Untyped cap slot `366` covers `[0x80000000, 0xc0000000)`, size bits `30`.
 - The initial task mapped eight 4-KiB pages at virtual `0x580000`, rights RW/NX, memory type UC, no capability delegation.
 - The root task read all 588 pixels back, compared every pixel against the expected monochrome 5×7 glyph matrix, and emitted `HIOS_FRAMEBUFFER_PIXELS_READY width=84 height=7 white_pixels=200 checksum=0xa274bbad52080b27`.
+- [UEFI workflow run #51360920186](https://github.com/alexalxandrov/HIOS/actions/runs/51360920186) passed 10/10 independent cold boots, each with a fresh OVMF variables copy and identical pixel checksum.
 - `HIOS_PC_BOOTED` is emitted only after the readback succeeds.
 - The framebuffer is mapped only for the first banner; no display service, compositor, input service or general renderer exists.
 
 ## Scope and limitations
 
-This proves transfer and validation of framebuffer metadata, device-Untyped coverage, a bounded frame mapping, banner writes, and pixel-by-pixel readback in the disposable OVMF environment. It does **not** prove a physical GOP handoff or physical display output on Target 001. Ten independent cold OVMF runs are now required by the workflow but their result remains pending.
+This proves transfer and validation of framebuffer metadata, device-Untyped coverage, a bounded frame mapping, banner writes, and pixel-by-pixel readback in the disposable OVMF environment. It does **not** prove a physical GOP handoff or physical display output on Target 001. Ten independent cold OVMF runs passed in workflow run #51360920186.
 
 Current mapping contract:
 - only eight 4-KiB device frames (32 KiB) are retyped for the first banner;
