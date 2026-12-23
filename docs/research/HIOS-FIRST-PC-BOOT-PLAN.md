@@ -1,13 +1,13 @@
 # HIOS first physical PC boot — Target 001 plan
 
-**Status:** OWNER-CONFIRMED PHYSICAL BOOT — latest main image, enlarged 2× GOP panel and FINAL IDLE LOOP behaved as expected on Target 001 (2026-12-23); full platform qualification remains incomplete  
+**Status:** OWNER-CONFIRMED PHYSICAL BOOT — pre-ledger main image, enlarged 2× GOP panel and FINAL IDLE LOOP behaved as expected on Target 001 (2026-12-23). Current ledger image awaits physical retest; full platform qualification remains incomplete  
 **Target 001:** HP EliteBook x360 1030 G4, based on the sanitized read-only report collected 2026-12-20  
 **First media:** external USB flash drive or external SSD only; no internal installation  
 **Runtime scope:** single-core x86_64 seL4 17.0.0-derived kernel, HIOS supervisor, minimal log/health services, UEFI framebuffer/serial output only
 
 ## 1. What counts as the first successful PC boot
 
-**Owner-confirmed result (2026-12-23):** the latest main-branch physical Target 001 boot behaved as expected, including the enlarged 2× GOP diagnostics panel and final idle-loop checkpoint. This confirms physical bootstrap execution and readable display. It does not complete the acceptance checklist below: exact image identity/hash mapped to the physical attempt, captured serial evidence, fresh target inventory, a controlled physical failure test, repeat cold boots and clean recovery to the existing Kali installation still need retained evidence.
+**Owner-confirmed result (2026-12-23):** the pre-ledger main-branch image on physical Target 001 behaved as expected, including the enlarged 2× GOP diagnostics panel and final idle-loop checkpoint. The newer ledger image is main commit `bd9ec4d585512bd7b1286796c0d88052de210e07`; it passed QEMU and 10/10 UEFI/OVMF boots, but has not yet been physically booted. The earlier physical result does not complete the acceptance checklist below: exact image identity/hash mapped to the physical attempt, captured serial evidence, fresh target inventory, controlled physical failure testing, repeat physical cold boots and clean recovery to Kali remain outstanding.
 
 The first physical boot is deliberately smaller than a usable desktop. It is complete only when the target laptop, started from external media, has:
 

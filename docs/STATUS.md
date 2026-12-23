@@ -1,8 +1,17 @@
+## 2026-12-23 — bounded Supervisor state ledger merged to main
+
+- [PR #35](https://github.com/alexalxandrov/HIOS/pull/35) merged by squash as `bd9ec4d585512bd7b1286796c0d88052de210e07`.
+- The resident Supervisor now has a fixed, allocation-free metadata ledger for the two existing test services. Its private v2 IPC uses four standard seL4 message registers per request/reply. It validates lifecycle transitions, monotonic generations, stale requests, queries and unregister-only-when-stopped.
+- Authority did not expand: Supervisor retains the existing two Endpoint capabilities only. Bootstrap remains the only task able to perform actual service lifecycle actions. This is not a production service manager; ADR-0002 remains PROPOSED.
+- Post-merge main CI: [host tests #51445201119](https://github.com/alexalxandrov/HIOS/actions/runs/51445201119), [QEMU #51445201200](https://github.com/alexalxandrov/HIOS/actions/runs/51445201200), and [UEFI/OVMF #51445201222](https://github.com/alexalxandrov/HIOS/actions/runs/51445201222) all passed. OVMF completed 10/10 cold boots. Each serial log contains the ledger PASS marker, 2× GOP readback and final idle loop.
+- The 128 MiB developer image in the UEFI evidence bundle is bound by its manifest to this exact main commit. Raw image SHA-256: `a307c2020289a6640af1a5ad6e4a24964776c3bf6eb06902c83622d080a3708e`. The image is unsigned and not Secure Boot-qualified.
+- Physical boundary: the owner-confirmed physical boot predates this ledger merge. The new ledger image still needs one physical Target 001 boot; do not treat OVMF as hardware qualification.
+
 ## 2026-12-23 — owner-confirmed physical boot of enlarged diagnostics panel
 
-- The owner confirms that the latest main-branch physical HIOS boot behaved as expected on Target 001, including the enlarged 2× GOP diagnostics display and progress through the final idle-loop checkpoint. This supersedes the earlier note that the enlarged display had not yet been retested physically.
+- The owner confirmed that the pre-ledger main-branch image (before PR #35) booted as expected on physical Target 001, including the enlarged 2× GOP diagnostics display and final idle-loop checkpoint. The new ledger image from merge commit `bd9ec4d585512bd7b1286796c0d88052de210e07` has passed QEMU and 10/10 UEFI/OVMF cold boots but has not yet been physically retested.
 - Evidence classification: owner-confirmed physical test feedback. The exact physical-media image SHA-to-boot mapping, captured serial/debug log, fresh read-only firmware/ACPI/memory inventory, multiple subsequent cold boots, controlled physical failure injection and clean recovery to Kali are still not retained as repository artifacts. Do not infer Secure Boot, measured boot, SMP, IOMMU/DMA, driver, storage, network, input, desktop or whole-system formal-verification qualification.
-- The bounded resident-supervisor metadata-ledger prototype is being implemented on feature/supervisor-state-ledger-prototype. It adds a fixed two-service metadata ledger over the existing two Endpoint capabilities only. Bootstrap remains the sole lifecycle executor; ADR-0002 remains PROPOSED. Design: research/HIOS-SUPERVISOR-STATE-LEDGER-DESIGN.md.
+- PR #35 merged the bounded resident-supervisor metadata-ledger prototype into `main` as `bd9ec4d585512bd7b1286796c0d88052de210e07`. It adds a fixed two-service metadata ledger over the existing two Endpoint capabilities only. Bootstrap remains the sole lifecycle executor; ADR-0002 remains PROPOSED. Design: research/HIOS-SUPERVISOR-STATE-LEDGER-DESIGN.md.
 
 ## 2026-12-23 — owner-reported physical HIOS bootstrap and merged 2x GOP diagnostics
 

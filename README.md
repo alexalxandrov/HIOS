@@ -2,7 +2,7 @@
 
 **HIOS is an independent, native, bare-metal operating-system research and development project.**
 
-**Milestone (2026-12-23):** the owner confirms that the latest main-branch HIOS image booted as expected on physical Target 001, including the enlarged 2× GOP diagnostics panel and final idle-loop checkpoint. This is a physical bootstrap milestone, not full hardware qualification; exact physical image-to-boot hash mapping, serial capture, fresh hardware inventory and clean recovery evidence remain to be retained.
+**Physical milestone (2026-12-23):** the owner confirmed that the pre-ledger main-branch image booted as expected on physical Target 001, including the enlarged 2× GOP diagnostics panel and final idle-loop checkpoint. The newer main image containing the Supervisor state ledger passed QEMU and 10/10 UEFI/OVMF boots, but still needs a physical Target 001 retest. This is not full hardware qualification.
 
 The goal is to design and build a security-first, general-purpose desktop OS by combining carefully selected ideas and ported implementations from established operating systems, while keeping one coherent native architecture, ABI, security model, and user experience.
 
@@ -24,9 +24,9 @@ This is **not** a Linux distribution, a Qubes-like VM workstation, or a Genode f
 
 **Kernel foundation selected: standalone seL4 (ADR-0001 ACCEPTED, 2026-12-20).**
 
-**Bootstrap milestone (2026-12-23):** the owner confirms that the latest main-branch HIOS image booted as expected on physical Target 001 and that the enlarged 2× GOP diagnostics panel behaved correctly through `FINAL IDLE LOOP`. This establishes physical bootstrap execution, not complete hardware qualification. Exact physical image identity/hash mapping, captured serial evidence, fresh read-only hardware inventory, repeat cold boots and clean recovery to Kali remain open.
+**Bootstrap milestone (2026-12-23):** the owner confirms that the pre-ledger main-branch HIOS image booted as expected on physical Target 001 and that the enlarged 2× GOP diagnostics panel behaved correctly through `FINAL IDLE LOOP`. This establishes physical bootstrap execution, not complete hardware qualification. Exact physical image identity/hash mapping, captured serial evidence, fresh read-only hardware inventory, repeat cold boots and clean recovery to Kali remain open. The current ledger image is separately verified by 10/10 UEFI/OVMF runs and is awaiting physical validation.
 
-The current integrated bootstrap includes separate child CSpace/VSpace/ASID experiments, two-service IPC and recovery checks, plus a resident supervisor TCB with endpoint-only request/reply authority. The next prototype adds only a bounded two-service lifecycle metadata ledger; the supervisor is not yet a production service manager, and ADR-0002 remains PROPOSED. Secure Boot, measured boot, SMP, IOMMU/DMA, device drivers, storage, input, networking and the desktop are not qualified.
+The current integrated bootstrap includes separate child CSpace/VSpace/ASID experiments, two-service IPC and recovery checks, plus a resident supervisor TCB with endpoint-only request/reply authority and a bounded two-service lifecycle metadata ledger. The ledger validates registration, transitions, queries and generations; it does not execute lifecycle actions or allocate resources. The supervisor is not yet a production service manager, and ADR-0002 remains PROPOSED. Secure Boot, measured boot, SMP, IOMMU/DMA, device drivers, storage, input, networking and the desktop are not qualified.
 
 This is an architectural and prototype status, not a claim that a production kernel configuration or complete operating system has already been built or validated.
 

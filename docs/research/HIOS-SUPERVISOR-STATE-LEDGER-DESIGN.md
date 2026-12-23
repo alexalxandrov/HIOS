@@ -1,6 +1,6 @@
 # HIOS resident supervisor — bounded state-ledger prototype
 
-**Status:** scoped implementation proposal; ADR-0002 remains PROPOSED.
+**Status:** implemented bounded prototype, merged in PR #35 as main commit `bd9ec4d585512bd7b1286796c0d88052de210e07`; host, QEMU and UEFI/OVMF validation passed (10/10 cold boots). Not a frozen public ABI; ADR-0002 remains PROPOSED. Physical validation of this ledger image is still pending.
 **Kernel profile:** standalone seL4 17.0.0, classic X64, single-core, non-MCS.
 
 ## Goal
