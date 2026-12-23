@@ -150,3 +150,19 @@ The UEFI GRUB configuration now presents a **five-second visible menu** with two
 The GRUB output is configured for both serial and EFI console when the GRUB serial terminal initializes; if serial initialization is unavailable, EFI console remains active. The menu permits selecting the HP-specific port without changing firmware or AMT provisioning. Kernel serial output on the KT interface is only a local UART routing configuration; because AMT is unprovisioned, this does not claim external SOL capture is available.
 
 The UEFI workflow's dependency resolver now accepts a successful native/QEMU bootstrap run for the exact same SHA and branch from either `push` or `pull_request`. It still rejects any run with a different commit, branch, workflow name, or failed conclusion.
+
+## 10. Missing root PageTable at the GOP mapping boundary — fixed in source, CI pending
+
+The expanded panel exposed a previously hidden virtual-memory boundary issue in OVMF. The kernel successfully retyped 160–170 framebuffer frames, but mapping stopped at virtual address `0x600000` with `seL4_FailedLookup` (error 6). The first 96 pages had mapped; the next PDE-sized 2-MiB region did not yet have a PageTable in the initial root VSpace.
+
+The bootstrap now computes the mapped virtual extent before reserving CSpace slots. If the framebuffer range crosses a 2-MiB boundary, it:
+- selects a dedicated non-device RAM Untyped with at least 128 KiB;
+- records and excludes that source from later root-task, child, supervisor and service Untyped selection;
+- reserves one extra root CSpace slot after the prefix and Frame caps;
+- retypes a PageTable object from the dedicated RAM source;
+- maps it into the initial VSpace at the exact next 2-MiB boundary (for the current GOP mapping, `0x600000`);
+- emits `HIOS_FRAMEBUFFER_PAGE_TABLE_PLAN` and `HIOS_FRAMEBUFFER_PAGE_TABLE_READY` markers before mapping the framebuffer frames.
+
+The code fails closed if the framebuffer extent overflows, requires more than one additional PageTable, no suitable RAM Untyped exists, no CSpace destination is available, or retype/map fails. The PageTable and source Untyped remain held by the root task; they are not delegated to services.
+
+The UEFI/OVMF workflow now requires the plan and ready markers plus the diagnostic-screen pixel readback, final banner readback and `HIOS_DIAG_STAGE final_idle_loop`. The latest exact-head CI run must pass before this fix is considered validated. The earlier failure is retained as evidence and is not described as a successful boot.
