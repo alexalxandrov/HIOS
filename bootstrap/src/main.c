@@ -1337,8 +1337,6 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         client.slots[i] = block + HIOS_SERVICE_CLIENT_BASE + i;
     }
 
-    const seL4_Word cspace_data =
-        seL4_CNode_CapData_new(0, HIOS_CHILD_CNODE_GUARD_BITS).words[0];
     const seL4_CapRights_t fault_rights = seL4_CapRights_new(1, 0, 0, 1);
     const seL4_Error server_req = seL4_CNode_Mint(
         server_cnode, 1, HIOS_CHILD_CNODE_RADIX,
@@ -1389,10 +1387,6 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         puts("HIOS_SERVICE_ERROR vspace_prepare_failed");
         return -1;
     }
-
-    /* Mint all service endpoint capabilities before TCB_Configure:
-     * the kernel validates the child fault endpoint at configuration time.
-     */
 
     const seL4_Error server_resume = seL4_TCB_Resume(server_tcb);
     if (server_resume != seL4_NoError) {
