@@ -1,3 +1,12 @@
+## 2026-12-23 — Second physical attempt reaches GRUB handoff; post-handoff remains unobservable
+
+- Owner-reported output now reaches `HIOS_GRUB_SERIAL_UNAVAILABLE_USING_CONSOLE`, `HIOS_GRUB_ROOT_FOUND`, `HIOS_GRUB_KERNEL_LOADED`, `HIOS_GRUB_MODULE_LOADED` and `HIOS_GRUB_BOOT_HANDOFF_BEGIN`. This confirms GRUB's search and both file-load stages; the previous COM0 warning is followed by a successful console fallback.
+- The display then appeared stalled. Owner also reported that the USB flash drive disconnected/stopped being detected; the exact observation is not yet specified.
+- **Do not claim seL4 entry or HIOS boot.** The last physical marker is immediately before GRUB's `boot` command. The current root task writes its framebuffer banner only after BootInfo validation and runtime experiments; earlier progress is emitted through the kernel debug port (hosted log: `0x3f8`) and root-task stdout, which may not be visible on a laptop with no usable COM port.
+- The first-boot profile intentionally has no xHCI/USB-storage driver. GRUB loads kernel and root-task module into memory before handoff, so the flash is not needed after `boot`; loss of USB activity/detection alone is not proof of a crash.
+- Next implementation task: add a bounded, distinct early framebuffer progress marker after safe root-task BootInfo/framebuffer validation, preserve `HIOS_PC_BOOTED` as the final acceptance marker, and add visual stage checkpoints. Re-run matching QEMU + 10× OVMF tests before considering another physical boot.
+- No repeat physical attempt is authorized by this observation. Keep internal BC511/Kali, EFI NVRAM/BootOrder, Secure Boot keys/settings and firmware untouched. See [full physical observations and diagnostic limits](research/HIOS-FIRST-BOOT-OBSERVATIONS.md).
+
 ## 2026-12-23 — Corrected UEFI boot-chain candidate passes hosted validation
 
 - On exact feature SHA `0bc468001df18cc713411c9b8877dccf3e678219`, bootstrap/QEMU [#239](https://github.com/alexalxandrov/HIOS/actions/runs/51378466228) and GRUB2 UEFI/OVMF [#54](https://github.com/alexalxandrov/HIOS/actions/runs/51378466234) both completed **success** on the same commit. QEMU: **10/10** independent cold runs passed ADR-0007 runtime checks. OVMF: **10/10** cold runs passed UEFI → GRUB2 → Multiboot2 → seL4 → HIOS and GOP banner readback.
