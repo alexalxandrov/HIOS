@@ -27,9 +27,9 @@ SECTIONS
     } :text
 
     ASSERT(__hios_guard_probe_end <= 0x00600900,
-           "guard-page probe exceeds its reserved 0x600880-0x600900 window");
+           "guard-page probe exceeds its reserved 0x600880-0x600900 window")
     ASSERT(SIZEOF(.text) <= 0x1000,
-           "child executable text exceeds its single mapped RX page");
+           "child executable text exceeds its single mapped RX page")
 
     . = ALIGN(0x1000);
     .rodata :

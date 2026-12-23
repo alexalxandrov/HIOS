@@ -549,7 +549,7 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
      * immediately below the one-page child stack (the stack guard page).
      */
     seL4_UserContext guard_registers = {0};
-    guard_registers.rip = 0x00600880u;
+    guard_registers.rip = 0x00600800u;
     guard_registers.rsp = HIOS_CHILD_STACK_VADDR + (((seL4_Word)1 << seL4_PageBits) - 16);
     guard_registers.rflags = 0x202;
     const seL4_Error guard_write_registers =
@@ -575,7 +575,7 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
            (uintptr_t)guard_prefetch_fault);
     if (!seL4_isVMFault_tag(guard_fault) ||
         guard_fault_address != 0x007ef000u || guard_prefetch_fault != 0 ||
-        guard_fault_ip < 0x00600880u || guard_fault_ip >= 0x00600900u) {
+        guard_fault_ip < 0x00600800u || guard_fault_ip >= 0x00600900u) {
         puts("HIOS_VSPACE_ERROR stack_guard_fault_not_observed");
         return -1;
     }
