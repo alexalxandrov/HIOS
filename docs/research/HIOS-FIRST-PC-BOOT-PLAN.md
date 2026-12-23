@@ -51,7 +51,7 @@ The first test medium must not contain an installer and must not write to the in
 
 ## 4. Boot-chain qualification
 
-GRUB2 UEFI + Multiboot remains a candidate, not a selected or qualified production boot chain. The official seL4 PC99 64-bit documentation describes the x86 image as Multiboot-compliant. Hosted OVMF CI [run #51346770700](https://github.com/alexalxandrov/HIOS/actions/runs/51346770700) has now demonstrated one successful developer-mode path: OVMF → removable GPT/FAT32 disk → GRUB2 EFI → Multiboot2 → seL4 17.0.0 → HIOS prototype-9 root task. ACPI RSDT/MADT were parsed, NX was enabled, and the finite HIOS bootstrap reached readiness. The run was unsigned and did not test Secure Boot, shim-lock, TPM measured boot, anti-rollback, GOP framebuffer handoff, Target 001 firmware or physical hardware.
+GRUB2 UEFI + Multiboot remains a candidate, not a selected or qualified production boot chain. The official seL4 PC99 64-bit documentation describes the x86 image as Multiboot-compliant. Hosted OVMF CI [run #51350785047](https://github.com/alexalxandrov/HIOS/actions/runs/51350785047) demonstrates the current developer-mode path: OVMF → removable GPT/FAT32 disk → GRUB2 EFI → Multiboot2 → seL4 17.0.0 → HIOS prototype-9 root task. ACPI RSDT/MADT were parsed, NX was enabled, kernel/module placement was non-overlapping, and the finite HIOS bootstrap reached readiness. The same run now confirms the GOP framebuffer metadata handoff: `0x80000000`, `1280x800`, `32 bpp`, pitch `5120`, type `1`; the HIOS root task validates the corresponding BootInfo extra chunk. This is metadata-only: no physical framebuffer mapping or pixel writes have been performed. The run is unsigned and does not test Secure Boot, shim-lock, TPM measured boot, anti-rollback, Target 001 firmware or physical hardware.
 
 The first observed kernel physical reservation was `[0x100000, 0xa13000)`; the rootserver module was `[0x1992000, 0x23a5000)`. The packaging step adds trailing zero padding after the unchanged rootserver ELF payload/program headers so the GRUB module allocator cannot place the module in a PT_LOAD gap inside seL4's contiguous kernel-image reservation. The workflow asserts `module.start >= kernel.end`.
 
@@ -61,7 +61,7 @@ The emulated qualification must use QEMU + OVMF and test:
 - valid signatures for the EFI loader, kernel, root task, modules and configuration;
 - deliberate signature/hash corruption and wrong-key rejection before kernel handoff;
 - immutable/embedded configuration and resistance to GRUB console/configuration bypass;
-- Multiboot memory-map, ACPI and framebuffer handoff into seL4/HIOS;
+- [x] Multiboot2, ACPI and framebuffer metadata handoff into seL4/HIOS in OVMF (runs #51350298505 and #51350785047). Physical framebuffer mapping and display output remain untested;
 - TPM event log/PCR measurements only where a TPM module is loaded early enough and measurement failures are configured to fail closed;
 - recovery entry and rollback/anti-rollback behaviour;
 - artifact hashes and exact serial/debug logs.
