@@ -462,7 +462,7 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
     registers.rsp = HIOS_CHILD_STACK_VADDR + (((seL4_Word)1 << seL4_PageBits) - 16);
     registers.rflags = 0x202;
     const seL4_Error write_registers =
-        seL4_TCB_WriteRegisters(tcb_slot, false, 0, 3, &registers);
+        seL4_TCB_WriteRegisters(tcb_slot, false, 0, 9, &registers);
     if (write_registers != seL4_NoError) {
         printf("HIOS_VSPACE_ERROR child_register_setup_failed result=%u\n", (unsigned)write_registers);
         return -1;
@@ -531,7 +531,7 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
     guard_registers.rsp = HIOS_CHILD_STACK_VADDR + (((seL4_Word)1 << seL4_PageBits) - 16);
     guard_registers.rflags = 0x202;
     const seL4_Error guard_write_registers =
-        seL4_TCB_WriteRegisters(tcb_slot, false, 0, 3, &guard_registers);
+        seL4_TCB_WriteRegisters(tcb_slot, false, 0, 9, &guard_registers);
     if (guard_write_registers != seL4_NoError) {
         printf("HIOS_VSPACE_ERROR guard_probe_registers_failed result=%u\n",
                (unsigned)guard_write_registers);
