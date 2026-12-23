@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""Fail-closed validator for the HIOS freestanding child ELF image.
+
+The validator checks ELF metadata only. It does not prove that seL4 enforces
+ELF PF_* permissions; the pinned X64 mapping implementation must be audited
+separately.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import struct
+from dataclasses import dataclass
+from pathlib import Path
+
+ELF_HEADER = struct.Struct("<16sHHIQQQIHHHHHH")
+PROGRAM_HEADER = struct.Struct("<IIQQQQQQ")
+SECTION_HEADER = struct.Struct("<IIQQQQIIQQ")
+
+PT_LOAD = 1
+PT_DYNAMIC = 2
+PT_INTERP = 3
+PT_TLS = 7
+PT_GNU_STACK = 0x6474E551
+PF_X, PF_W, PF_R = 1, 2, 4
+SHT_RELA, SHT_REL = 4, 9
+
+@dataclass(frozen=True)
+class Segment:
+    flags: int
+    offset: int
+    vaddr: int
+    filesz: int
+    memsz: int
+    align: int
+
+def validate(data: bytes) -> dict[str, object]:
+    if len(data) < ELF_HEADER.size:
+        raise ValueError("truncated ELF header")
+    (ident, e_type, machine, version, entry, phoff, shoff, _flags,
+     ehsize, phentsize, phnum, shentsize, shnum, _shstrndx) = ELF_HEADER.unpack_from(data)
+    if ident[:4] != b"\x7fELF" or ident[4] != 2 or ident[5] != 1 or ident[6] != 1:
+        raise ValueError("expected ELF64 little-endian version 1")
+    if e_type != 2 or machine != 62 or version != 1:
+        raise ValueError("expected static ET_EXEC for x86-64")
+    if ehsize != ELF_HEADER.size or phentsize != PROGRAM_HEADER.size:
+        raise ValueError("unexpected ELF header/program-header size")
+    if phnum == 0 or phnum > 16 or phoff + phnum * phentsize > len(data):
+        raise ValueError("invalid program-header table bounds")
+    if shnum == 0 or shnum > 128 or shentsize != SECTION_HEADER.size:
+        raise ValueError("missing or invalid section-header table")
+    if shoff + shnum * shentsize > len(data):
+        raise ValueError("section-header table out of bounds")
+
+    segments: list[Segment] = []
+    stack_flags: int | None = None
+    for i in range(phnum):
+        p_type, p_flags, p_offset, p_vaddr, _paddr, p_filesz, p_memsz, p_align = (
+            PROGRAM_HEADER.unpack_from(data, phoff + i * phentsize)
+        )
+        if p_type in (PT_DYNAMIC, PT_INTERP, PT_TLS):
+            raise ValueError(f"forbidden program header type {p_type}")
+        if p_type == PT_GNU_STACK:
+            stack_flags = p_flags
+        if p_type != PT_LOAD:
+            continue
+        if p_filesz > p_memsz or p_offset + p_filesz > len(data):
+            raise ValueError("PT_LOAD file range invalid")
+        if p_memsz == 0 or p_vaddr < 0x00600000 or p_vaddr + p_memsz > 0x00610000:
+            raise ValueError("PT_LOAD outside bounded child image window")
+        if p_align < 0x1000 or p_align & (p_align - 1):
+            raise ValueError("PT_LOAD alignment must be a power of two >= 4 KiB")
+        if p_vaddr % 0x1000 != p_offset % 0x1000:
+            raise ValueError("PT_LOAD virtual/file page offsets differ")
+        if not (p_flags & PF_R):
+            raise ValueError("PT_LOAD must be readable")
+        if (p_flags & (PF_W | PF_X)) == (PF_W | PF_X):
+            raise ValueError("ELF PT_LOAD violates W^X metadata policy")
+        segments.append(Segment(p_flags, p_offset, p_vaddr, p_filesz, p_memsz, p_align))
+
+    if len(segments) < 3:
+        raise ValueError("expected separate code, read-only data and writable data PT_LOAD segments")
+    if not any(s.flags & PF_X and not s.flags & PF_W for s in segments):
+        raise ValueError("missing read-only executable PT_LOAD")
+    if not any(s.flags & PF_W and not s.flags & PF_X for s in segments):
+        raise ValueError("missing writable non-executable PT_LOAD")
+    if not any(not s.flags & (PF_W | PF_X) for s in segments):
+        raise ValueError("missing read-only non-executable PT_LOAD")
+    if stack_flags is None or stack_flags & PF_X:
+        raise ValueError("missing non-executable GNU_STACK metadata")
+
+    # Page tables enforce permissions at 4 KiB granularity. Even if two
+    # PT_LOAD byte ranges do not overlap, sharing one page can combine RX
+    # and RW permissions into a physical W+X mapping. Reject all page overlap.
+    ordered = sorted(segments, key=lambda s: s.vaddr)
+    for left, right in zip(ordered, ordered[1:]):
+        left_end = (left.vaddr + left.memsz + 0xFFF) & ~0xFFF
+        if left_end > (right.vaddr & ~0xFFF):
+            raise ValueError("PT_LOAD pages overlap; page-level W^X cannot be guaranteed")
+
+    for i in range(shnum):
+        sh_type = SECTION_HEADER.unpack_from(data, shoff + i * shentsize)[1]
+        if sh_type in (SHT_RELA, SHT_REL):
+            raise ValueError("relocation section present")
+
+    if not any(s.flags & PF_X and s.vaddr <= entry < s.vaddr + s.memsz for s in segments):
+        raise ValueError("entry point is not inside executable PT_LOAD")
+
+    return {
+        "entry": entry,
+        "segments": len(segments),
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "stack_flags": stack_flags,
+    }
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("elf", type=Path)
+    args = parser.parse_args()
+    try:
+        result = validate(args.elf.read_bytes())
+    except (OSError, ValueError, struct.error) as exc:
+        parser.error(str(exc))
+    print("HIOS_CHILD_ELF_VALID "
+          f"entry=0x{result['entry']:x} segments={result['segments']} "
+          f"stack_flags={result['stack_flags']} sha256={result['sha256']}")
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())

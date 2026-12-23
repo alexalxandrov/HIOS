@@ -8,19 +8,54 @@ on:
       - feature/bootstrap-root-task-v0
       - feature/untyped-retype-one-object
       - feature/child-cspace-one-endpoint
+      - feature/child-vspace-isolation-prototype
       - feature/vspace-asid-design
+      - feature/supervisor-lifecycle-prototype
+      - feature/independent-client-restart-prototype
+      - feature/supervisor-event-loop-prototype
+      - feature/grub-uefi-ovmf-prototype
+      - feature/persistent-supervisor-tcb-prototype
     paths:
       - "bootstrap/**"
+      - "tools/verify_hios_child_elf.py"
+      - "tools/verify_multiboot2_framebuffer_header.py"
+      - "patches/sel4-17.0.0/*.patch"
       - "docs/components/sel4-tutorial-build-glue.md"
       - "docs/research/ONE-OBJECT-RETYPE-EXPERIMENT.md"
       - "docs/research/CHILD-TCB-CSPACE-ISOLATION-PLAN.md"
+      - "docs/research/HIOS-PHYSICAL-DIAGNOSTICS.md"
+      - "docs/STATUS.md"
       - ".github/workflows/hios-bootstrap-qemu.yml"
+      - ".github/workflows/hios-uefi-grub-ovmf.yml"
+  pull_request:
+    branches:
+      - main
+      - feature/bootstrap-root-task-v0
+      - feature/untyped-retype-one-object
+      - feature/child-cspace-one-endpoint
+      - feature/child-vspace-isolation-prototype
+      - feature/vspace-asid-design
+      - feature/supervisor-lifecycle-prototype
+      - feature/independent-client-restart-prototype
+      - feature/supervisor-event-loop-prototype
+    paths:
+      - "bootstrap/**"
+      - "tools/verify_hios_child_elf.py"
+      - "tools/verify_multiboot2_framebuffer_header.py"
+      - "patches/sel4-17.0.0/*.patch"
+      - "docs/components/sel4-tutorial-build-glue.md"
+      - "docs/research/ONE-OBJECT-RETYPE-EXPERIMENT.md"
+      - "docs/research/CHILD-TCB-CSPACE-ISOLATION-PLAN.md"
+      - "docs/research/HIOS-PHYSICAL-DIAGNOSTICS.md"
+      - "docs/STATUS.md"
+      - ".github/workflows/hios-bootstrap-qemu.yml"
+      - ".github/workflows/hios-uefi-grub-ovmf.yml"
 
 permissions:
   contents: read
 
 concurrency:
-  group: hios-bootstrap-qemu
+  group: hios-bootstrap-qemu-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -97,6 +132,24 @@ jobs:
             echo "- HIOS root-task source: $GITHUB_SHA"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Apply HIOS NX and Multiboot2 framebuffer kernel patches
+        run: |
+          set -Eeuo pipefail
+          KERNEL="$RUNNER_TEMP/hios-workspace/kernel"
+          NX_PATCH="$GITHUB_WORKSPACE/patches/sel4-17.0.0/0001-x86-64-require-nx-and-enable-nxe.patch"
+          FRAMEBUFFER_PATCH="$GITHUB_WORKSPACE/patches/sel4-17.0.0/0002-multiboot2-request-framebuffer.patch"
+          EXEC_SCRIPT="$GITHUB_WORKSPACE/tools/apply_sel4_x64_execute_patch.py"
+          git -C "$KERNEL" apply --check "$NX_PATCH"
+          git -C "$KERNEL" apply "$NX_PATCH"
+          git -C "$KERNEL" apply --check "$FRAMEBUFFER_PATCH"
+          git -C "$KERNEL" apply "$FRAMEBUFFER_PATCH"
+          python3 "$EXEC_SCRIPT" "$KERNEL"
+          git -C "$KERNEL" diff --check
+          git -C "$KERNEL" diff --stat
+          git -C "$KERNEL" diff --binary > "$RUNNER_TEMP/hios-kernel-patch.diff"
+          sha256sum "$NX_PATCH" "$FRAMEBUFFER_PATCH" "$EXEC_SCRIPT" | tee "$RUNNER_TEMP/hios-kernel-patch.sha256"
+          cat "$RUNNER_TEMP/hios-kernel-patch.sha256" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Stage HIOS root-task project in pinned tutorial workspace
         run: |
           set -Eeuo pipefail
@@ -133,7 +186,9 @@ jobs:
           find "$BUILD" -type f -name 'hios-bootstrap' -print -quit | grep -q .
           find "$BUILD" -type f -name 'kernel.elf' -print -quit | grep -q .
           file "$(find "$BUILD" -type f -name 'hios-bootstrap' -print -quit)"
-          file "$(find "$BUILD" -type f -name 'kernel.elf' -print -quit)"
+          KERNEL_ELF="$(find "$BUILD" -type f -name 'kernel.elf' -print -quit)"
+          file "$KERNEL_ELF"
+          python3 "$GITHUB_WORKSPACE/tools/verify_multiboot2_framebuffer_header.py" "$KERNEL_ELF"
 
       - name: Capture exact linked ELF and boot-module evidence
         run: |
@@ -150,9 +205,14 @@ jobs:
           cp "$ROOT_ELF" "$OUT/hios-bootstrap.elf"
           cp "$KERNEL_ELF" "$OUT/kernel.elf"
           cp "$BOOT_MODULE" "$OUT/hios-bootstrap-image-x86_64-pc99"
+          # The root task stack is writable and must not request execution.
+          if ! readelf -W -l "$ROOT_ELF" | awk '$1 == "GNU_STACK" { found=1; if ($7 ~ /E/) bad=1 } END { exit !(found && !bad) }'; then
+            echo "Root-task ELF must contain a non-executable GNU_STACK program header"
+            exit 1
+          fi
           for elf in "$OUT/hios-bootstrap.elf" "$OUT/kernel.elf"; do
             name="$(basename "$elf")"
-            readelf -h -l -S -r "$elf" > "$OUT/$name.readelf.txt"
+            readelf -W -h -l -S -r "$elf" > "$OUT/$name.readelf.txt"
             file "$elf" >> "$OUT/report.txt"
           done
           (
@@ -166,6 +226,21 @@ jobs:
             echo "SHA-256 checksums (report and checksum file intentionally excluded):"
             cat "$OUT/SHA256SUMS"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify freestanding child ELF
+        run: |
+          set -Eeuo pipefail
+          BUILD="$RUNNER_TEMP/hios-workspace/build-hios"
+          OUT="$RUNNER_TEMP/hios-child-elf-evidence"
+          mkdir -p "$OUT"
+          CHILD="$(find "$BUILD" -type f -name 'hios-child-payload.elf' -print -quit)"
+          test -n "$CHILD"
+          readelf -h -l -S -r "$CHILD" | tee "$OUT/child-payload.readelf.txt"
+          python3 "$GITHUB_WORKSPACE/tools/verify_hios_child_elf.py" "$CHILD" | tee "$OUT/validation.txt"
+          cp "$CHILD" "$OUT/hios-child-payload.elf"
+          sha256sum "$OUT/hios-child-payload.elf" "$OUT/child-payload.readelf.txt" "$OUT/validation.txt" | tee "$OUT/SHA256SUMS"
+          cat "$OUT/validation.txt" >> "$GITHUB_STEP_SUMMARY"
+          cat "$OUT/SHA256SUMS" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Capture generated BootInfo configuration evidence
         run: |
@@ -222,63 +297,177 @@ jobs:
             qemu-system-x86_64 --version
           } > "$RUNNER_TEMP/qemu-diagnostics.log" 2>&1
           cat "$RUNNER_TEMP/qemu-diagnostics.log"
+          mkdir -p "$RUNNER_TEMP/hios-cold-logs"
+          : > "$RUNNER_TEMP/hios-qemu.log"
+          : > "$RUNNER_TEMP/hios-serial.log"
+          : > "$RUNNER_TEMP/hios-debugcon.log"
+          required_markers=(
+            'HIOS_CHILD_ELF_EMBEDDED'
+            'HIOS_RETYPE_NEGATIVE case=undersized_untyped'
+            'HIOS_RETYPE_NEGATIVE case=insufficient_memory'
+            'HIOS_RETYPE_NEGATIVE case=occupied_destination'
+            'HIOS_RETYPE_CREATE type=endpoint'
+            'HIOS_CAP_TAG label=created_endpoint slot='
+            'HIOS_CHILD_NEGATIVE case=cnode_radix_zero'
+            'HIOS_CHILD_NEGATIVE case=cnode_insufficient_memory'
+            'HIOS_CHILD_NEGATIVE case=occupied_parent_destination'
+            'HIOS_CHILD_NEGATIVE case=device_cnode'
+            'HIOS_CHILD_NEGATIVE case=device_tcb'
+            'HIOS_CHILD_CREATE type=cnode'
+            'HIOS_CHILD_CREATE type=tcb'
+            'HIOS_CHILD_NEGATIVE case=configure_wrong_cspace'
+            'HIOS_CHILD_NEGATIVE case=configure_wrong_vspace'
+            'HIOS_CHILD_NEGATIVE case=configure_misaligned_ipc_buffer'
+            'HIOS_CHILD_MINT endpoint_source='
+            'HIOS_CHILD_IPC label=0x48494f53'
+            'child_slot0=0 child_slot1=4'
+            'HIOS_CHILD_CSPACE child_nonempty_slots=1'
+            'HIOS_CHILD_CLEANUP revoke_tcb=0 revoke_cnode=0'
+            'HIOS_CHILD_READY cspace_slots=16 delegated_caps=2 normal_endpoint=CanWrite fault_endpoint=CanWrite+CanGrantReply shared_vspace=0 memory_isolation=1 child_payload=1'
+            'HIOS_EXEC_PROTECTION_READY wx_rejected=1 execute_cap_attenuated=1 nx_instruction_fault=1'
+            'HIOS_CHILD_VSPACE_READY separate_pml4=1 asid_assigned=1 private_segments=3 shared_frames=1 parent_memory_fault=1 guard_page_fault=1'
+            'HIOS_CHILD_GUARD_FAULT label=5'
+            'HIOS_CHILD_VSPACE_CLEANUP revoke_frames=0 unmap_page_tables=0 release_asid=1'
+            'HIOS_SERVICE_MONITOR label=0x48495354'
+            'HIOS_SERVICE_PRIVATE_FAULT label=5'
+            'HIOS_SUPERVISOR_TRANSITION_POLICY invalid=reject legal=bounded'
+            'HIOS_SUPERVISOR_EVENT_STREAM_READY endpoint=shared service_events=2 fault_events=1 badge_routing=1'
+            'HIOS_SUPERVISOR_EVENT_STREAM_READY endpoint=shared service_events=2 fault_events=0 badge_routing=1'
+            'HIOS_SUPERVISOR_CYCLE_START generation=1 recovery=0'
+            'HIOS_SUPERVISOR_CYCLE_START generation=2 recovery=1'
+            'HIOS_SERVICE_GENERATION_READY generation=1 expected_private_fault=1 stale_cap_revoked=1'
+            'HIOS_SERVICE_GENERATION_READY generation=2 expected_private_fault=0 stale_cap_revoked=1'
+            'HIOS_NOTIFICATION_EVENT_READY generation=1 badge=0xc33 asynchronous=1'
+            'HIOS_NOTIFICATION_EVENT_READY generation=2 badge=0xc33 asynchronous=1'
+            'HIOS_SUPERVISOR_FAULT role=client event=private_vspace_fault'
+            'HIOS_SUPERVISOR_RESTART_READY services=2 generations=2 fault_recovered=1 stale_cap_revoked=1 stale_generation_rejected=1 independent_client_restart=1 original_server_preserved=1 cleanup=1'
+            'HIOS_INDEPENDENT_CLIENT_RESTART_READY old_client_generation=1 new_client_generation=2 server_generation=1 client_only_revoke=1 server_kept_running=1 recovery_ping=1'
+            'HIOS_SERVICE_SOURCE_DOMAINS server=1 client=1 control=1 physical_nonoverlap=1'
+            'HIOS_SERVICE_REVOKE_ISOLATION client_source_revoked=1 client_caps_gone=1 server_caps_retained=1 server_still_running=1 control_caps_retained=1'
+            'HIOS_SERVICE_CLIENT_POOL_FINAL_REVOKE generations=1,2 descendants=0'
+            'HIOS_SERVICE_SOURCE_CLEANUP server=1 client=1 control=1 all_root_slots_null=1'
+            'HIOS_TWO_SERVICE_IPC_READY services=2 separate_cspaces=1 separate_vspaces=1 requests=4 invalid_operation=1 stale_generation=1 shared_frame=1 notification=1 separate_untyped_sources=1 selective_revoke=1 recovery_ping=1 independent_client_restart=1 peer_private_fault=1 cleanup=1'
+            'HIOS_PERSISTENT_SUPERVISOR_TCB_READY cspace=separate vspace=separate asid=assigned delegated_caps=2 delegated_untyped=0 device_caps=0'
+            'HIOS_PERSISTENT_SUPERVISOR_LOOP_READY'
+          )
+
+          # ADR-0007 requires ten independent cold starts. Each iteration
+          # launches a new QEMU process with fresh guest RAM and validates
+          # every bootstrap/isolation marker independently.
+          for run_index in $(seq 1 10); do
+            printf -v run_tag '%02d' "$run_index"
+            qemu_log="$RUNNER_TEMP/hios-cold-logs/run-$run_tag-qemu.log"
+            serial_log="$RUNNER_TEMP/hios-cold-logs/run-$run_tag-serial.log"
+            debugcon_log="$RUNNER_TEMP/hios-cold-logs/run-$run_tag-debugcon.log"
+            # The bootstrap is intentionally resident after readiness. Poll the
+            # serial stream and stop only the disposable QEMU guest as soon as
+            # its final marker appears; keep the original 30s boot-failure bound.
+            set +e
+            "$BUILD/simulate" --serial="-serial file:$serial_log" --extra-qemu-args="-debugcon file:$debugcon_log" > "$qemu_log" 2>&1 &
+            qemu_pid=$!
+            final_marker='HIOS_BOOTSTRAP_READY prototype=9'
+            marker_seen=0
+            qemu_rc=124
+            for poll_index in $(seq 1 300); do
+              if grep -Fq "$final_marker" "$serial_log" "$qemu_log" "$debugcon_log" 2>/dev/null; then
+                marker_seen=1
+                break
+              fi
+              if ! kill -0 "$qemu_pid" 2>/dev/null; then
+                wait "$qemu_pid"
+                qemu_rc=$?
+                break
+              fi
+              sleep 0.1
+            done
+            if [[ "$marker_seen" -eq 1 ]]; then
+              # simulate is a wrapper; terminate its QEMU child, then reap it.
+              pkill -TERM -f '(^|/)qemu-system-x86_64([[:space:]]|$)' 2>/dev/null
+              kill -TERM "$qemu_pid" 2>/dev/null
+              wait "$qemu_pid" 2>/dev/null
+              qemu_rc=0
+            else
+              pkill -TERM -f '(^|/)qemu-system-x86_64([[:space:]]|$)' 2>/dev/null
+              kill -TERM "$qemu_pid" 2>/dev/null
+              wait "$qemu_pid" 2>/dev/null
+            fi
+            set -e
+
+            echo "Cold QEMU run $run_index/10 exit code: $qemu_rc"
+            for log in "$qemu_log" "$serial_log" "$debugcon_log"; do
+              if [[ -f "$log" ]]; then
+                cat "$log" >> "$RUNNER_TEMP/hios-qemu.log"
+                cat "$log" >> "$GITHUB_STEP_SUMMARY"
+                case "$log" in
+                  *-serial.log) cat "$log" >> "$RUNNER_TEMP/hios-serial.log" ;;
+                  *-debugcon.log) cat "$log" >> "$RUNNER_TEMP/hios-debugcon.log" ;;
+                esac
+              fi
+            done
+
+            if ! grep -Fq 'HIOS_RETYPE_READY objects_created=1 type=endpoint device_authority=unchanged services=0' "$qemu_log" "$serial_log" "$debugcon_log" 2>/dev/null; then
+              echo "Cold QEMU run $run_index/10 missed the retype readiness marker (exit=$qemu_rc)"
+              exit 1
+            fi
+            for marker in "${required_markers[@]}"; do
+              if ! grep -Fq "$marker" "$qemu_log" "$serial_log" "$debugcon_log" 2>/dev/null; then
+                echo "Cold QEMU run $run_index/10 missing marker: $marker"
+                exit 1
+              fi
+            done
+            monitor_count="$(grep -c 'HIOS_SERVICE_MONITOR label=0x48495354' "$serial_log" || true)"
+            recovery_monitor_count="$(grep -c 'HIOS_SERVICE_RECOVERY_MONITOR label=0x48495354' "$serial_log" || true)"
+            if [[ "$monitor_count" -ne 4 || "$recovery_monitor_count" -ne 2 ]]; then
+              echo "Cold QEMU run $run_index/10 expected four initial and two recovery monitor reports, observed initial=$monitor_count recovery=$recovery_monitor_count"
+              exit 1
+            fi
+            if ! grep -Fq 'HIOS_CPU_NX_READY' "$serial_log"; then
+              echo "Cold QEMU run $run_index/10 did not verify CPU NX/EFER.NXE"
+              exit 1
+            fi
+            if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|CHILD_ELF|EXEC|VSPACE|SERVICE|SUPERVISOR)_ERROR' "$qemu_log" "$serial_log" "$debugcon_log" 2>/dev/null; then
+              echo "Cold QEMU run $run_index/10 reported a fatal bootstrap error"
+              exit 1
+            fi
+            if ! grep -Fq 'HIOS_BOOTSTRAP_READY prototype=9 authority=child-cspace-send-only-fault-reply vspace=separate-asid memory_isolation=1 services=2 supervisor=lifecycle generations=2 notification=async source-domains=3 independent-client-restart=1 event-stream=shared-endpoint' "$qemu_log" "$serial_log" "$debugcon_log" 2>/dev/null; then
+              echo "Cold QEMU run $run_index/10 missed prototype 9 shared-endpoint event-stream readiness marker"
+              exit 1
+            fi
+            if ! grep -Fq 'HIOS_PERSISTENT_SUPERVISOR_LOOP_READY' "$qemu_log" "$serial_log" "$debugcon_log" 2>/dev/null; then
+              echo "Cold QEMU run $run_index/10 did not prove the resident supervisor loop"
+              exit 1
+            fi
+            echo "Cold QEMU run $run_index/10 passed bootstrap, isolated services, resident supervisor, W^X and cleanup checks." | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          echo "All 10 independent cold QEMU runs passed ADR-0007 runtime checks." | tee -a "$GITHUB_STEP_SUMMARY"
+
+          # Negative CPU-feature test: disable NX and require the kernel to halt
+          # before paging/user execution rather than silently boot without XD.
           set +e
-          timeout --signal=TERM 30s "$BUILD/simulate" \
-            --serial="-serial file:$RUNNER_TEMP/hios-serial.log" \
-            --extra-qemu-args="-debugcon file:$RUNNER_TEMP/hios-debugcon.log" \
-            > "$RUNNER_TEMP/hios-qemu.log" 2>&1
-          qemu_rc=$?
+          timeout --signal=TERM 5s "$BUILD/simulate" \
+            --serial="-serial file:$RUNNER_TEMP/hios-nx-disabled-serial.log" \
+            --extra-qemu-args="-debugcon file:$RUNNER_TEMP/hios-nx-disabled-debugcon.log" \
+            --extra-cpu-opts="-nx" \
+            > "$RUNNER_TEMP/hios-nx-disabled-qemu.log" 2>&1
+          nx_rc=$?
           set -e
-          echo "QEMU exit code: $qemu_rc"
-          for log in "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log"; do
+          echo "NX-disabled QEMU exit code: $nx_rc"
+          for log in "$RUNNER_TEMP/hios-nx-disabled-qemu.log" "$RUNNER_TEMP/hios-nx-disabled-serial.log" "$RUNNER_TEMP/hios-nx-disabled-debugcon.log"; do
             if [[ -f "$log" ]]; then
               echo "=== $log ($(wc -c < "$log") bytes) ==="
               cat "$log"
               cat "$log" >> "$GITHUB_STEP_SUMMARY"
             fi
           done
-          if ! grep -Fq 'HIOS_RETYPE_READY objects_created=1 type=endpoint device_authority=unchanged services=0' \
-            "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log" 2>/dev/null; then
-            echo "QEMU did not complete the one-object retype experiment (exit=$qemu_rc)"
+          if ! grep -Fq 'HIOS_CPU_NX_REQUIRED' "$RUNNER_TEMP/hios-nx-disabled-serial.log"; then
+            echo "NX-disabled CPU did not trigger the fail-closed kernel marker"
             exit 1
           fi
-          for marker in \
-            'HIOS_RETYPE_NEGATIVE case=undersized_untyped' \
-            'HIOS_RETYPE_NEGATIVE case=insufficient_memory' \
-            'HIOS_RETYPE_NEGATIVE case=occupied_destination' \
-            'HIOS_RETYPE_CREATE type=endpoint' \
-            'HIOS_CAP_TAG label=created_endpoint slot=' \
-            'HIOS_CHILD_NEGATIVE case=cnode_radix_zero' \
-            'HIOS_CHILD_NEGATIVE case=cnode_insufficient_memory' \
-            'HIOS_CHILD_NEGATIVE case=occupied_parent_destination' \
-            'HIOS_CHILD_NEGATIVE case=device_cnode' \
-            'HIOS_CHILD_NEGATIVE case=device_tcb' \
-            'HIOS_CHILD_CREATE type=cnode' \
-            'HIOS_CHILD_CREATE type=tcb' \
-            'HIOS_CHILD_NEGATIVE case=configure_wrong_cspace' \
-            'HIOS_CHILD_NEGATIVE case=configure_wrong_vspace' \
-            'HIOS_CHILD_NEGATIVE case=configure_misaligned_ipc_buffer' \
-            'HIOS_CHILD_MINT endpoint_source=' \
-            'HIOS_CHILD_IPC label=0x48494f53' \
-            'child_slot0=0 child_slot1=4' \
-            'HIOS_CHILD_CSPACE child_nonempty_slots=1' \
-            'HIOS_CHILD_CLEANUP revoke_tcb=0 revoke_cnode=0' \
-            'HIOS_CHILD_READY cspace_slots=16 delegated_caps=1 endpoint_rights=CanWrite'; do
-            if ! grep -Fq "$marker" "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log" 2>/dev/null; then
-              echo "Missing required bootstrap evidence marker: $marker"
-              exit 1
-            fi
-          done
-          if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD)_ERROR' "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log" 2>/dev/null; then
-            echo "Bootstrap reported a fatal experiment error"
+          if grep -Eq 'HIOS_CPU_NX_READY|HIOS_BOOTSTRAP_READY' "$RUNNER_TEMP/hios-nx-disabled-serial.log"; then
+            echo "Kernel continued booting despite NX being disabled"
             exit 1
           fi
-          if ! grep -Fq 'HIOS_BOOTSTRAP_READY prototype=2 authority=child-cspace-send-only services=0' \
-            "$RUNNER_TEMP/hios-qemu.log" "$RUNNER_TEMP/hios-serial.log" "$RUNNER_TEMP/hios-debugcon.log" 2>/dev/null; then
-            echo "Missing prototype 2 final readiness marker"
-            exit 1
-          fi
-          echo "QEMU completed the child CSpace prototype 2 experiment before the bounded test timeout (exit=$qemu_rc)." >> "$GITHUB_STEP_SUMMARY"
+          echo "NX-disabled QEMU correctly halted before bootstrap." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload build and QEMU evidence
         if: always()
@@ -288,11 +477,18 @@ jobs:
           path: |
             ${{ runner.temp }}/python-freeze.txt
             ${{ runner.temp }}/build-files.txt
+            ${{ runner.temp }}/hios-kernel-patch.diff
+            ${{ runner.temp }}/hios-kernel-patch.sha256
             ${{ runner.temp }}/hios-qemu.log
             ${{ runner.temp }}/qemu-diagnostics.log
             ${{ runner.temp }}/hios-serial.log
             ${{ runner.temp }}/hios-debugcon.log
+            ${{ runner.temp }}/hios-nx-disabled-qemu.log
+            ${{ runner.temp }}/hios-nx-disabled-serial.log
+            ${{ runner.temp }}/hios-nx-disabled-debugcon.log
+            ${{ runner.temp }}/hios-cold-logs/
             ${{ runner.temp }}/hios-config-evidence/
+            ${{ runner.temp }}/hios-child-elf-evidence/
             ${{ runner.temp }}/hios-elf-evidence/
           if-no-files-found: warn
           retention-days: 30

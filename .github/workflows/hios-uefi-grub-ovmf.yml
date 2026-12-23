@@ -1,0 +1,716 @@
+name: HIOS UEFI GRUB2 / OVMF boot-chain prototype
+
+on:
+  workflow_dispatch:
+    inputs:
+      bootstrap_run_id:
+        description: Optional exact successful HIOS bootstrap/QEMU run ID; otherwise resolve the run for this commit
+        required: false
+        type: string
+  push:
+    branches:
+      - feature/grub-uefi-ovmf-prototype
+      - feature/persistent-supervisor-tcb-prototype
+    paths:
+      - "bootstrap/**"
+      - "patches/sel4-17.0.0/*.patch"
+      - "tools/verify_hios_child_elf.py"
+      - "tools/verify_multiboot2_framebuffer_header.py"
+      - "tools/verify_uefi_image.py"
+      - "docs/research/HIOS-PHYSICAL-DIAGNOSTICS.md"
+      - "docs/STATUS.md"
+      - ".github/workflows/hios-bootstrap-qemu.yml"
+      - ".github/workflows/hios-uefi-grub-ovmf.yml"
+  pull_request:
+    branches:
+      - main
+      - feature/supervisor-event-loop-prototype
+    paths:
+      - "bootstrap/**"
+      - "patches/sel4-17.0.0/*.patch"
+      - "tools/verify_hios_child_elf.py"
+      - "tools/verify_multiboot2_framebuffer_header.py"
+      - "tools/verify_uefi_image.py"
+      - "docs/research/HIOS-PHYSICAL-DIAGNOSTICS.md"
+      - "docs/STATUS.md"
+      - ".github/workflows/hios-bootstrap-qemu.yml"
+      - ".github/workflows/hios-uefi-grub-ovmf.yml"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: hios-uefi-ovmf-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  grub-uefi-ovmf:
+    name: GRUB2 UEFI removable-media boot / disposable OVMF
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+
+
+    steps:
+      - name: Checkout HIOS boot-chain test
+        uses: actions/checkout@v4
+
+      - name: Resolve exact successful bootstrap run for this commit
+        id: source-run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BOOTSTRAP_RUN_ID_INPUT: ${{ inputs.bootstrap_run_id || '' }}
+        run: |
+          set -Eeuo pipefail
+          api="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY"
+          run_json="$RUNNER_TEMP/bootstrap-run.json"
+
+          if [[ -n "$BOOTSTRAP_RUN_ID_INPUT" ]]; then
+            curl --fail --silent --show-error \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "$api/actions/runs/$BOOTSTRAP_RUN_ID_INPUT" -o "$run_json"
+            jq -e \
+              --arg branch "$GITHUB_REF_NAME" \
+              '.name == "HIOS bootstrap prototype / QEMU" and
+               .status == "completed" and .conclusion == "success" and
+               .head_branch == $branch' "$run_json" >/dev/null
+          else
+            if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+              expected_sha="$(jq -r '.pull_request.head.sha' "$GITHUB_EVENT_PATH")"
+              expected_branch="$GITHUB_HEAD_REF"
+            else
+              expected_sha="$GITHUB_SHA"
+              expected_branch="$GITHUB_REF_NAME"
+            fi
+
+            found=0
+            for attempt in $(seq 1 240); do
+              runs_json="$RUNNER_TEMP/bootstrap-runs.json"
+              curl --fail --silent --show-error \
+                -H "Authorization: Bearer $GH_TOKEN" \
+                -H "Accept: application/vnd.github+json" \
+                "$api/actions/runs?branch=$expected_branch&per_page=100" -o "$runs_json"
+
+              run_id="$(jq -r \
+                --arg sha "$expected_sha" \
+                --arg branch "$expected_branch" \
+                '[.workflow_runs[]
+                  | select(.name == "HIOS bootstrap prototype / QEMU"
+                    and .head_branch == $branch
+                    and .head_sha == $sha
+                    and (.event == "push" or .event == "pull_request")
+                    and .status == "completed"
+                    and .conclusion == "success")]
+                 | sort_by(.created_at) | last | .id // empty' "$runs_json")"
+
+              if [[ -n "$run_id" ]]; then
+                curl --fail --silent --show-error \
+                  -H "Authorization: Bearer $GH_TOKEN" \
+                  -H "Accept: application/vnd.github+json" \
+                  "$api/actions/runs/$run_id" -o "$run_json"
+                status="$(jq -r '.status' "$run_json")"
+                conclusion="$(jq -r '.conclusion // empty' "$run_json")"
+                if [[ "$status" == "completed" ]]; then
+                  if [[ "$conclusion" != "success" ]]; then
+                    cat "$run_json"
+                    echo "Bootstrap/QEMU run for $expected_sha completed with $conclusion"
+                    exit 1
+                  fi
+                  found=1
+                  break
+                fi
+              fi
+              sleep 5
+            done
+            if [[ "$found" -ne 1 ]]; then
+              echo "No successful bootstrap/QEMU run completed for exact commit $expected_sha"
+              exit 1
+            fi
+          fi
+
+          if [[ -n "$BOOTSTRAP_RUN_ID_INPUT" ]]; then
+            jq -e '.status == "completed" and .conclusion == "success" and
+                   .name == "HIOS bootstrap prototype / QEMU"' "$run_json" >/dev/null
+          else
+            jq -e --arg sha "$expected_sha" \
+              '.status == "completed" and .conclusion == "success" and
+               .name == "HIOS bootstrap prototype / QEMU" and
+               .head_sha == $sha' \
+              "$run_json" >/dev/null
+          fi
+          run_id="$(jq -r '.id' "$run_json")"
+          run_sha="$(jq -r '.head_sha' "$run_json")"
+          jq '{id, name, event, status, conclusion, head_branch, head_sha, pull_requests, created_at, updated_at}' "$run_json" \
+            | tee "$RUNNER_TEMP/bootstrap-run-identity.json"
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          echo "head_sha=$run_sha" >> "$GITHUB_OUTPUT"
+          if [[ -n "${expected_sha:-}" ]]; then
+            echo "source_sha=$expected_sha" >> "$GITHUB_OUTPUT"
+          fi
+          cat "$RUNNER_TEMP/bootstrap-run-identity.json" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Download exact bootstrap ELF evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: hios-bootstrap-qemu-evidence
+          path: ${{ runner.temp }}/hios-bootstrap-source
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ steps.source-run.outputs.run_id }}
+
+      - name: Verify kernel and root-task artifacts
+        run: |
+          set -Eeuo pipefail
+          EVIDENCE="$RUNNER_TEMP/hios-bootstrap-source/hios-elf-evidence"
+          test -s "$EVIDENCE/kernel.elf"
+          test -s "$EVIDENCE/hios-bootstrap-image-x86_64-pc99"
+          test -s "$EVIDENCE/SHA256SUMS"
+          (
+            cd "$EVIDENCE"
+            sha256sum --check SHA256SUMS
+          )
+          # Prefer Multiboot2: the pinned x86 kernel accepts explicit ACPI RSDP
+          # and framebuffer tags, which a UEFI loader must hand off.
+          grub-file --is-x86-multiboot2 "$EVIDENCE/kernel.elf"
+          python3 "$GITHUB_WORKSPACE/tools/verify_multiboot2_framebuffer_header.py" "$EVIDENCE/kernel.elf"
+          file "$EVIDENCE/kernel.elf" "$EVIDENCE/hios-bootstrap-image-x86_64-pc99"
+          readelf -W -h -l "$EVIDENCE/kernel.elf" > "$RUNNER_TEMP/kernel-readelf.txt"
+          {
+            echo "## Input ELF identity"
+            cat "$EVIDENCE/SHA256SUMS"
+            echo
+            echo "## Kernel program headers"
+            cat "$RUNNER_TEMP/kernel-readelf.txt"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install GRUB2 UEFI, OVMF and image tools
+        run: |
+          set -Eeuo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            grub-efi-amd64-bin grub-common ovmf \
+            qemu-system-x86 mtools dosfstools gdisk
+          dpkg-query -W -f='${Package}=${Version}\n' \
+            grub-efi-amd64-bin grub-common ovmf \
+            qemu-system-x86 mtools dosfstools gdisk \
+            | sort | tee "$RUNNER_TEMP/uefi-tool-versions.txt"
+          cat "$RUNNER_TEMP/uefi-tool-versions.txt" >> "$GITHUB_STEP_SUMMARY"
+          grub-mkimage --version
+          qemu-system-x86_64 --version
+
+      - name: Build a removable GPT/FAT32 UEFI image
+        run: |
+          set -Eeuo pipefail
+          OUT="$RUNNER_TEMP/hios-uefi-image"
+          SOURCE="$RUNNER_TEMP/hios-bootstrap-source/hios-elf-evidence"
+          mkdir -p "$OUT"
+          DISK="$OUT/hios-uefi-usb.img"
+          ESP_START_LBA=2048
+          ESP_SECTORS=258048
+          ESP_END_LBA=$((ESP_START_LBA + ESP_SECTORS - 1))
+          ESP_OFFSET_BYTES=$((ESP_START_LBA * 512))
+          truncate -s 128M "$DISK"
+          sgdisk --zap-all \
+            --new="1:${ESP_START_LBA}:${ESP_END_LBA}" \
+            --typecode=1:ef00 \
+            --change-name=1:HIOSBOOT \
+            "$DISK"
+          sgdisk --verify "$DISK"
+          # Format exactly the GPT ESP extent. Without -T, mformat detects all
+          # bytes after the 1-MiB offset and can declare a FAT volume larger
+          # than its GPT partition. -H records the ESP's starting LBA in BPB.
+          mformat -i "$DISK@@${ESP_OFFSET_BYTES}" -F -T "$ESP_SECTORS" \
+            -H "$ESP_START_LBA" -v HIOSBOOT ::
+          mmd -i "$DISK@@${ESP_OFFSET_BYTES}" ::/EFI
+          mmd -i "$DISK@@${ESP_OFFSET_BYTES}" ::/EFI/BOOT
+          mmd -i "$DISK@@${ESP_OFFSET_BYTES}" ::/boot
+          mmd -i "$DISK@@${ESP_OFFSET_BYTES}" ::/boot/grub
+
+          cp "$SOURCE/kernel.elf" "$OUT/kernel.elf"
+          cp "$SOURCE/hios-bootstrap-image-x86_64-pc99" "$OUT/hios-rootserver"
+          # seL4 reserves the complete contiguous kernel-image envelope, not
+          # merely each ELF PT_LOAD segment. GRUB may otherwise put the module
+          # in a hole between PT_LOADs that still lies inside that envelope.
+          # Pad the module beyond the whole kernel span so no such hole can
+          # hold it. The ELF program headers and payload remain unchanged;
+          # trailing zero bytes are ignored by seL4's ELF loader.
+          python3 - "$OUT/kernel.elf" "$OUT/hios-rootserver" <<'PY'
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          kernel = Path(sys.argv[1])
+          module = Path(sys.argv[2])
+          readelf = subprocess.check_output(
+              ["readelf", "-W", "-l", str(kernel)], text=True
+          )
+          spans = []
+          for line in readelf.splitlines():
+              fields = line.split()
+              if fields and fields[0] == "LOAD" and len(fields) >= 6:
+                  paddr = int(fields[3], 16)
+                  memsz = int(fields[5], 16)
+                  if memsz:
+                      spans.append((paddr, paddr + memsz))
+          if not spans:
+              raise SystemExit("kernel ELF has no non-empty PT_LOAD segments")
+          image_start = min(start for start, _ in spans)
+          image_end = max(end for _, end in spans)
+          image_span = image_end - image_start
+          original_size = module.stat().st_size
+          padded_size = max(original_size, image_span + 0x100000)
+          padded_size = (padded_size + 0xFFF) & ~0xFFF
+          with module.open("r+b") as stream:
+              stream.truncate(padded_size)
+          print(
+              f"HIOS_MODULE_PADDING kernel_start=0x{image_start:x} "
+              f"kernel_end=0x{image_end:x} kernel_span=0x{image_span:x} "
+              f"original={original_size} padded={padded_size}"
+          )
+          PY
+          # The embedded early config runs before GRUB's normal scripting parser.
+          # Keep it to search + prefix; GRUB then loads normal and reads /boot/grub/grub.cfg.
+          cat > "$OUT/grub-early.cfg" <<'EARLYCFG'
+          search --no-floppy --label --set=root HIOSBOOT
+          set prefix=($root)/boot/grub
+          EARLYCFG
+
+          cat > "$OUT/grub.cfg" <<'GRUBCFG'
+          # Keep a visible boot menu for the two validated UART profiles.
+          # OVMF/QEMU uses COM1. Target 001 uses its discovered KT Redirection BAR.
+          set default=0
+          set timeout=5
+          set timeout_style=menu
+          set gfxmode=auto
+          set gfxpayload=keep
+          if serial --unit=0 --speed=115200; then
+            terminal_output serial console
+            terminal_input console serial
+            echo HIOS_GRUB_SERIAL_READY
+          else
+            terminal_output console
+            terminal_input console
+            echo HIOS_GRUB_SERIAL_UNAVAILABLE_USING_CONSOLE
+          fi
+
+          echo HIOS_GRUB_UEFI_ENTRY
+          echo HIOS_GRUB_SEARCH_BEGIN
+          if search --no-floppy --label --set=root HIOSBOOT; then
+            echo HIOS_GRUB_ROOT_FOUND
+          else
+            echo HIOS_GRUB_ROOT_SEARCH_FAILED
+            halt
+          fi
+
+          echo HIOS_GRUB_BOOT_MENU_READY profiles=2 timeout=5 default=0
+          menuentry "HIOS - Standard UEFI / COM1 (OVMF)" {
+            echo HIOS_GRUB_PROFILE_STANDARD_COM1
+            echo HIOS_GRUB_KERNEL_LOAD_BEGIN
+            if multiboot2 /boot/sel4kernel console_port=0x3f8 debug_port=0x3f8; then
+              echo HIOS_GRUB_KERNEL_LOADED
+            else
+              echo HIOS_GRUB_KERNEL_LOAD_FAILED
+              halt
+            fi
+
+            echo HIOS_GRUB_MODULE_LOAD_BEGIN
+            if module2 /boot/hios-rootserver; then
+              echo HIOS_GRUB_MODULE_LOADED
+            else
+              echo HIOS_GRUB_MODULE_LOAD_FAILED
+              halt
+            fi
+
+            echo HIOS_GRUB_BOOT_HANDOFF_BEGIN
+            boot
+            echo HIOS_GRUB_BOOT_RETURNED_UNEXPECTEDLY
+            halt
+          }
+
+          menuentry "HIOS - HP EliteBook x360 1030 G4 / KT UART 0x4060" {
+            echo HIOS_GRUB_TARGET_HP_ELITEBOOK_KT_4060
+            echo HIOS_GRUB_KERNEL_LOAD_BEGIN
+            if multiboot2 /boot/sel4kernel console_port=0x4060 debug_port=0x4060; then
+              echo HIOS_GRUB_KERNEL_LOADED
+            else
+              echo HIOS_GRUB_KERNEL_LOAD_FAILED
+              halt
+            fi
+
+            echo HIOS_GRUB_MODULE_LOAD_BEGIN
+            if module2 /boot/hios-rootserver; then
+              echo HIOS_GRUB_MODULE_LOADED
+            else
+              echo HIOS_GRUB_MODULE_LOAD_FAILED
+              halt
+            fi
+
+            echo HIOS_GRUB_BOOT_HANDOFF_BEGIN
+            boot
+            echo HIOS_GRUB_BOOT_RETURNED_UNEXPECTEDLY
+            halt
+          }
+          GRUBCFG
+          grub-script-check "$OUT/grub-early.cfg"
+
+          GRUB_MODULE_DIR="$(dirname "$(find /usr/lib/grub -type f -name multiboot2.mod -print -quit)")"
+          test -d "$GRUB_MODULE_DIR"
+          test -s "$GRUB_MODULE_DIR/multiboot2.mod"
+          test -s "$GRUB_MODULE_DIR/efi_gop.mod"
+          test -s "$GRUB_MODULE_DIR/halt.mod"
+          test -s "$GRUB_MODULE_DIR/normal.mod"
+          grub-script-check "$OUT/grub.cfg"
+          grub-mkimage \
+            --directory="$GRUB_MODULE_DIR" \
+            --format=x86_64-efi \
+            --output="$OUT/BOOTX64.EFI" \
+            --prefix=/boot/grub \
+            --config="$OUT/grub-early.cfg" \
+            part_gpt fat search search_label multiboot2 serial terminal echo halt normal video efi_gop video_fb
+
+          mcopy -i "$DISK@@${ESP_OFFSET_BYTES}" "$OUT/BOOTX64.EFI" ::/EFI/BOOT/BOOTX64.EFI
+          mcopy -i "$DISK@@${ESP_OFFSET_BYTES}" "$OUT/grub.cfg" ::/boot/grub/grub.cfg
+          mcopy -i "$DISK@@${ESP_OFFSET_BYTES}" "$OUT/kernel.elf" ::/boot/sel4kernel
+          mcopy -i "$DISK@@${ESP_OFFSET_BYTES}" "$OUT/hios-rootserver" ::/boot/hios-rootserver
+
+          python3 "$GITHUB_WORKSPACE/tools/verify_uefi_image.py" "$DISK" \
+            | tee "$OUT/image-validation.txt"
+          cat "$OUT/image-validation.txt" >> "$GITHUB_STEP_SUMMARY"
+
+          mdir -i "$DISK@@${ESP_OFFSET_BYTES}" ::/
+          mdir -i "$DISK@@${ESP_OFFSET_BYTES}" ::/EFI/BOOT
+          mdir -i "$DISK@@${ESP_OFFSET_BYTES}" ::/boot
+          mdir -i "$DISK@@${ESP_OFFSET_BYTES}" ::/boot/grub
+          file "$OUT/BOOTX64.EFI"
+          objdump -h "$OUT/BOOTX64.EFI" > "$OUT/grub-efi-sections.txt"
+          cp "$RUNNER_TEMP/bootstrap-run-identity.json" "$OUT/"
+          cp "$RUNNER_TEMP/uefi-tool-versions.txt" "$OUT/"
+          (
+            cd "$OUT"
+            sha256sum BOOTX64.EFI kernel.elf hios-rootserver grub-early.cfg grub.cfg hios-uefi-usb.img \
+              > SHA256SUMS
+            sha256sum --check SHA256SUMS
+          )
+          cat "$OUT/SHA256SUMS" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Boot removable-media image through UEFI OVMF
+        run: |
+          set -Eeuo pipefail
+          OUT="$RUNNER_TEMP/hios-uefi-image"
+          OVMF_CODE=""
+          OVMF_VARS=""
+          for candidate in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd /usr/share/edk2/ovmf/OVMF_CODE.fd; do
+            if [[ -s "$candidate" ]]; then OVMF_CODE="$candidate"; break; fi
+          done
+          for candidate in /usr/share/OVMF/OVMF_VARS_4M.fd /usr/share/OVMF/OVMF_VARS.fd /usr/share/edk2/ovmf/OVMF_VARS.fd; do
+            if [[ -s "$candidate" ]]; then OVMF_VARS="$candidate"; break; fi
+          done
+          test -n "$OVMF_CODE" && test -n "$OVMF_VARS"
+          cp "$OVMF_VARS" "$OUT/OVMF_VARS.fd"
+          printf 'OVMF_CODE=%s\nOVMF_VARS_TEMPLATE=%s\n' "$OVMF_CODE" "$OVMF_VARS" \
+            | tee "$OUT/ovmf-files.txt"
+
+          SERIAL="$OUT/ovmf-serial.log"
+          DEBUG="$OUT/ovmf-debugcon.log"
+          QEMU_LOG="$OUT/ovmf-qemu.log"
+          : > "$SERIAL"
+          : > "$DEBUG"
+          : > "$QEMU_LOG"
+
+          qemu-system-x86_64 \
+            -machine q35,accel=tcg \
+            -cpu max -m 2048 -smp 1 \
+            -display none -monitor none -no-reboot \
+            -serial "file:$SERIAL" \
+            -debugcon "file:$DEBUG" \
+            -global isa-debugcon.iobase=0x402 \
+            -drive if=pflash,format=raw,unit=0,readonly=on,file="$OVMF_CODE" \
+            -drive if=pflash,format=raw,unit=1,file="$OUT/OVMF_VARS.fd" \
+            -drive if=none,id=uefi-usb,format=raw,file="$OUT/hios-uefi-usb.img" \
+            -device qemu-xhci,id=xhci \
+            -device usb-storage,bus=xhci.0,drive=uefi-usb,removable=on \
+            > "$QEMU_LOG" 2>&1 &
+          qemu_pid=$!
+          marker_seen=0
+          qemu_rc=124
+          for poll_index in $(seq 1 300); do
+            if grep -Fq 'HIOS_PC_BOOTED display=gop' "$SERIAL" "$DEBUG" "$QEMU_LOG" 2>/dev/null; then
+              marker_seen=1
+              break
+            fi
+            if ! kill -0 "$qemu_pid" 2>/dev/null; then
+              set +e
+              wait "$qemu_pid"
+              qemu_rc=$?
+              set -e
+              break
+            fi
+            sleep 0.1
+          done
+          if [[ "$marker_seen" -eq 1 ]]; then
+            kill -TERM "$qemu_pid" 2>/dev/null || true
+            set +e
+            wait "$qemu_pid" 2>/dev/null
+            set -e
+            qemu_rc=0
+          else
+            kill -TERM "$qemu_pid" 2>/dev/null || true
+            set +e
+            wait "$qemu_pid" 2>/dev/null
+            set -e
+          fi
+          echo "UEFI OVMF QEMU exit code: $qemu_rc"
+          cat "$QEMU_LOG"
+          cat "$SERIAL"
+          cat "$DEBUG"
+          cat "$SERIAL" >> "$GITHUB_STEP_SUMMARY"
+          cat "$DEBUG" >> "$GITHUB_STEP_SUMMARY"
+
+          if [[ "$marker_seen" -ne 1 ]]; then
+            echo "UEFI/GRUB path did not map the GOP framebuffer and write the HIOS_PC_BOOTED banner"
+            exit 1
+          fi
+          if ! grep -Fq 'HIOS_GRUB_UEFI_ENTRY' "$SERIAL"; then
+            echo "OVMF did not enter the embedded GRUB configuration on serial"
+            exit 1
+          fi
+          if ! grep -Fq 'HIOS_CPU_NX_READY' "$SERIAL"; then
+            echo "HIOS kernel did not validate NX after UEFI/Multiboot handoff"
+            exit 1
+          fi
+          if ! grep -Fq 'ACPI: RSDT' "$SERIAL" || ! grep -Fq 'ACPI: MADT' "$SERIAL"; then
+            echo "seL4 did not report the required UEFI ACPI handoff"
+            exit 1
+          fi
+          if ! grep -Fq 'Got framebuffer info in multiboot2.' "$SERIAL"; then
+            echo "seL4 did not receive a Multiboot2 framebuffer tag from GRUB/OVMF"
+            exit 1
+          fi
+          if ! grep -Fq 'HIOS_FRAMEBUFFER_INFO_READY' "$SERIAL"; then
+            echo "HIOS root task did not validate the seL4 framebuffer BootInfo chunk"
+            exit 1
+          fi
+          if ! grep -Fq 'HIOS_FRAMEBUFFER_DEVICE_UNTYPED_CARVE_PLAN' "$SERIAL"; then
+            echo "HIOS did not find a device-Untyped capability covering the GOP framebuffer"
+            exit 1
+          fi
+          if ! grep -Fq 'HIOS_FRAMEBUFFER_DEVICE_UNTYPED_OFFSET_RETYPE_TEST_PASS' "$SERIAL" ||
+              ! grep -Fq 'HIOS_FRAMEBUFFER_DEVICE_UNTYPED_OFFSET_RETYPE_TEST_CLEANUP_PASS' "$SERIAL"; then
+            echo "HIOS device-Untyped prefix/frame offset retype self-test or cleanup did not pass"
+            exit 1
+          fi
+          if ! grep -Fq 'HIOS_FRAMEBUFFER_CARVE_READY' "$SERIAL"; then
+            echo "HIOS did not advance the device-Untyped free index to the exact GOP physical address"
+            exit 1
+          fi
+          if ! grep -Fq 'HIOS_FRAMEBUFFER_MAP_READY' "$SERIAL"; then
+            echo "HIOS did not map the bounded RW/NX uncacheable framebuffer window"
+            exit 1
+          fi
+          if ! grep -Fq 'HIOS_ROOT_TASK_ENTERED display=gop stage=before_runtime_experiments' "$SERIAL"; then
+            echo "HIOS root task did not render the early pre-experiment GOP checkpoint"
+            exit 1
+          fi
+          if ! grep -Fq 'HIOS_PERSISTENT_SUPERVISOR_LOOP_READY' "$SERIAL"; then
+            echo "HIOS did not start the isolated resident supervisor loop before the display-ready marker"
+            exit 1
+          fi
+          if ! grep -Fq 'HIOS_FRAMEBUFFER_PIXELS_READY' "$SERIAL"; then
+            echo "HIOS did not verify all banner pixels by reading them back from the GOP mapping"
+            exit 1
+          fi
+          if ! grep -Fq 'HIOS_PC_BOOTED display=gop' "$SERIAL"; then
+            echo "HIOS did not write and validate the first-boot banner in the GOP framebuffer"
+            exit 1
+          fi
+          if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|EXEC|VSPACE|SERVICE|SUPERVISOR|FRAMEBUFFER_CARVE|FRAMEBUFFER_PROGRESS|FRAMEBUFFER_OFFSET_RETYPE_TEST|FRAMEBUFFER_RENDER|FRAMEBUFFER_READBACK|DEBUG_SCREEN_READBACK)_ERROR' "$SERIAL" "$DEBUG" "$QEMU_LOG"; then
+            echo "UEFI/GRUB boot emitted a fatal HIOS error"
+            exit 1
+          fi
+          python3 - "$SERIAL" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          log = Path(sys.argv[1]).read_text(errors="replace")
+          pixels = re.search(
+              r"HIOS_FRAMEBUFFER_PIXELS_READY width=([0-9]+) height=([0-9]+) "
+              r"white_pixels=([0-9]+) checksum=0x([0-9a-fA-F]+)",
+              log,
+          )
+          if not pixels:
+              raise SystemExit("missing full framebuffer pixel readback evidence")
+          pixel_width, pixel_height, white_pixels, checksum = (
+              int(pixels.group(1)), int(pixels.group(2)),
+              int(pixels.group(3)), int(pixels.group(4), 16)
+          )
+          if (pixel_width, pixel_height) != (84, 7) or white_pixels == 0 or checksum == 0:
+              raise SystemExit("framebuffer readback geometry, ink count or checksum is invalid")
+          print(
+              f"HIOS_UEFI_FRAMEBUFFER_PIXELS_READY geometry={pixel_width}x{pixel_height} "
+              f"white_pixels={white_pixels} checksum={checksum:#x}"
+          )
+          fb = re.search(
+              r"HIOS_FRAMEBUFFER_INFO_READY address=(0x[0-9a-fA-F]+) "
+              r"pitch=([0-9]+) width=([0-9]+) height=([0-9]+) "
+              r"bpp=([0-9]+) type=([0-9]+) bytes=([0-9]+)",
+              log,
+          )
+          if not fb:
+              raise SystemExit("missing validated HIOS framebuffer metadata")
+          address, pitch, width, height, bpp, pixel_type, byte_length = (
+              int(value, 16) if index == 0 else int(value)
+              for index, value in enumerate(fb.groups())
+          )
+          if address == 0 or width == 0 or height == 0 or pitch == 0:
+              raise SystemExit("framebuffer contains a null address or zero geometry")
+          if bpp not in (8, 15, 16, 24, 32) or pixel_type not in (0, 1, 2):
+              raise SystemExit("framebuffer uses an unsupported pixel layout")
+          if pitch < (width * bpp + 7) // 8 or byte_length != pitch * height:
+              raise SystemExit("framebuffer pitch/size does not cover the reported geometry")
+          if address + byte_length >= (1 << 64):
+              raise SystemExit("framebuffer physical range overflows")
+          print(
+              f"HIOS_UEFI_FRAMEBUFFER_HANDOFF_READY address={address:#x} "
+              f"resolution={width}x{height} bpp={bpp} type={pixel_type} "
+              f"pitch={pitch} bytes={byte_length}"
+          )
+          PY
+          python3 - "$SERIAL" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          log = Path(sys.argv[1]).read_text(errors="replace")
+          kernel = re.search(
+              r"Kernel loaded to: start=(0x[0-9a-fA-F]+) end=(0x[0-9a-fA-F]+)", log
+          )
+          module = re.search(
+              r"module #0: start=(0x[0-9a-fA-F]+) end=(0x[0-9a-fA-F]+)", log
+          )
+          if not kernel or not module:
+              raise SystemExit("missing kernel/module physical-placement evidence")
+          kernel_start, kernel_end = (int(v, 16) for v in kernel.groups())
+          module_start, module_end = (int(v, 16) for v in module.groups())
+          if not (kernel_start < kernel_end <= module_start < module_end):
+              raise SystemExit(
+                  f"unsafe boot layout: kernel=[{kernel_start:#x},{kernel_end:#x}) "
+                  f"module=[{module_start:#x},{module_end:#x})"
+              )
+          print(
+              f"HIOS_UEFI_MODULE_PLACEMENT_READY kernel=[{kernel_start:#x},{kernel_end:#x}) "
+              f"module=[{module_start:#x},{module_end:#x}) nonoverlap=1"
+          )
+          PY
+          # Repeat the complete UEFI boot ten times with fresh firmware variables
+          # and fresh guest RAM. Every run must rewrite and read back the same banner.
+          mkdir -p "$OUT/cold-uefi-runs"
+          for run_index in $(seq 1 10); do
+            printf -v run_tag '%02d' "$run_index"
+            run_vars="$OUT/cold-uefi-runs/run-$run_tag-vars.fd"
+            run_serial="$OUT/cold-uefi-runs/run-$run_tag-serial.log"
+            run_debug="$OUT/cold-uefi-runs/run-$run_tag-debugcon.log"
+            run_qemu="$OUT/cold-uefi-runs/run-$run_tag-qemu.log"
+            cp "$OVMF_VARS" "$run_vars"
+            : > "$run_serial"
+            : > "$run_debug"
+            : > "$run_qemu"
+
+            qemu-system-x86_64 \
+              -machine q35,accel=tcg \
+              -cpu max -m 2048 -smp 1 \
+              -display none -monitor none -no-reboot \
+              -serial "file:$run_serial" \
+              -debugcon "file:$run_debug" \
+              -global isa-debugcon.iobase=0x402 \
+              -drive if=pflash,format=raw,unit=0,readonly=on,file="$OVMF_CODE" \
+              -drive if=pflash,format=raw,unit=1,file="$run_vars" \
+              -drive if=none,id=uefi-usb,format=raw,file="$OUT/hios-uefi-usb.img" \
+              -device qemu-xhci,id=xhci \
+              -device usb-storage,bus=xhci.0,drive=uefi-usb,removable=on \
+              > "$run_qemu" 2>&1 &
+            run_pid=$!
+            run_marker=0
+            for poll_index in $(seq 1 300); do
+              if grep -Fq 'HIOS_PC_BOOTED display=gop' "$run_serial" &&
+                 grep -Fq 'HIOS_DIAG_STAGE final_idle_loop' "$run_serial"; then
+                run_marker=1
+                break
+              fi
+              if ! kill -0 "$run_pid" 2>/dev/null; then
+                break
+              fi
+              sleep 0.1
+            done
+            kill -TERM "$run_pid" 2>/dev/null || true
+            set +e
+            wait "$run_pid" 2>/dev/null
+            set -e
+
+            if [[ "$run_marker" -ne 1 ]]; then
+              cat "$run_qemu" "$run_serial" "$run_debug"
+              echo "UEFI cold run $run_index/10 did not reach HIOS_PC_BOOTED and final_idle_loop"
+              exit 1
+            fi
+            for required in \
+              'HIOS_GRUB_UEFI_ENTRY' \
+              'HIOS_GRUB_SEARCH_BEGIN' \
+              'HIOS_GRUB_ROOT_FOUND' \
+              'HIOS_GRUB_BOOT_MENU_READY' \
+              'HIOS_GRUB_PROFILE_STANDARD_COM1' \
+              'HIOS_GRUB_KERNEL_LOAD_BEGIN' \
+              'HIOS_GRUB_KERNEL_LOADED' \
+              'HIOS_GRUB_MODULE_LOAD_BEGIN' \
+              'HIOS_GRUB_MODULE_LOADED' \
+              'HIOS_GRUB_BOOT_HANDOFF_BEGIN' \
+              'HIOS_CPU_NX_READY' \
+              'ACPI: RSDT' \
+              'ACPI: MADT' \
+              'HIOS_FRAMEBUFFER_INFO_READY' \
+              'HIOS_FRAMEBUFFER_DEVICE_UNTYPED_CARVE_PLAN' \
+              'HIOS_FRAMEBUFFER_DEVICE_UNTYPED_OFFSET_RETYPE_TEST_PASS' \
+              'HIOS_FRAMEBUFFER_DEVICE_UNTYPED_OFFSET_RETYPE_TEST_CLEANUP_PASS' \
+              'HIOS_FRAMEBUFFER_CARVE_READY' \
+              'HIOS_FRAMEBUFFER_PAGE_TABLE_PLAN' \
+              'HIOS_FRAMEBUFFER_PAGE_TABLE_READY' \
+              'HIOS_FRAMEBUFFER_MAP_READY' \
+              'HIOS_DEBUG_SCREEN_READY cols=80 rows=16 char_height=8 top_pixels=8 mapped_pages=' \
+              'HIOS_DEBUG_SCREEN_READBACK_PASS cols=80 rows=16 top_pixels=8' \
+              'HIOS_ROOT_TASK_ENTERED display=gop stage=before_runtime_experiments' \
+              'HIOS_PERSISTENT_SUPERVISOR_LOOP_READY' \
+              'HIOS_FRAMEBUFFER_PIXELS_READY width=84 height=7 white_pixels=200 checksum=0xa274bbad52080b27' \
+              'HIOS_PC_BOOTED display=gop' \
+              'HIOS_DIAG_STAGE final_idle_loop'; do
+              if ! grep -Fq "$required" "$run_serial"; then
+                echo "UEFI cold run $run_index/10 missing marker: $required"
+                cat "$run_serial"
+                exit 1
+              fi
+            done
+            if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|EXEC|VSPACE|SERVICE|SUPERVISOR|FRAMEBUFFER_CARVE|FRAMEBUFFER_PROGRESS|FRAMEBUFFER_OFFSET_RETYPE_TEST|FRAMEBUFFER_RENDER|FRAMEBUFFER_READBACK|DEBUG_SCREEN_READBACK)_ERROR' "$run_serial" "$run_debug" "$run_qemu"; then
+              echo "UEFI cold run $run_index/10 reported a fatal HIOS error"
+              cat "$run_serial"
+              exit 1
+            fi
+            cat "$run_serial" >> "$GITHUB_STEP_SUMMARY"
+            echo "UEFI OVMF cold run $run_index/10 passed: GOP banner written and 588 pixels read back." \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          echo "All ten independent UEFI/OVMF cold boots passed GOP banner write/readback." \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
+          echo "UEFI OVMF -> GRUB2 -> Multiboot2 -> seL4 -> HIOS GOP banner written and all 588 pixels read back successfully." \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload UEFI/OVMF boot evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hios-grub-uefi-ovmf-evidence
+          path: ${{ runner.temp }}/hios-uefi-image/
+          if-no-files-found: warn
+          retention-days: 30

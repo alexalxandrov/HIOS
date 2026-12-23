@@ -1,0 +1,463 @@
+/*
+ * HIOS isolated-child payload — freestanding ELF build artifact.
+ *
+ * This image is built independently from the root task and loaded into a
+ * separate X64 PML4/ASID by the bootstrap test. After its IPC message it
+ * intentionally probes the root task's address space; that read must fault.
+ *
+ * SPDX-License-Identifier: MIT
+ */
+#include <sel4/sel4.h>
+#include "hios_supervisor_protocol.h"
+
+#define HIOS_CHILD_SHARED_VADDR ((seL4_Word)0x00720000u)
+#define HIOS_CHILD_MESSAGE_LABEL ((seL4_Word)0x48494f53u)
+#define HIOS_CHILD_SHARED_MAGIC 0x48494f5356535041ULL
+#define HIOS_CHILD_PARENT_PROBE_VADDR ((seL4_Word)0x00400000u)
+#define HIOS_CHILD_PARENT_READ_MARKER 0x504152454e545f52ULL
+
+__attribute__((used, section(".rodata")))
+const seL4_Word hios_child_rodata_cookie = 0x4348494c44524f31ULL;
+
+__attribute__((used, section(".data")))
+volatile seL4_Word hios_child_private_state = 0x5052495641544531ULL;
+
+
+
+#define HIOS_SERVICE_CNODE_RADIX 4u
+#define HIOS_SERVICE_ROLE_SERVER ((seL4_Word)1)
+#define HIOS_SERVICE_ROLE_CLIENT ((seL4_Word)2)
+#define HIOS_SERVICE_REQUEST_LABEL ((seL4_Word)0x48495352u)
+#define HIOS_SERVICE_REPLY_LABEL ((seL4_Word)0x48495350u)
+#define HIOS_SERVICE_STATUS_LABEL ((seL4_Word)0x48495354u)
+#define HIOS_SERVICE_PROTOCOL_VERSION ((seL4_Word)1)
+#define HIOS_SERVICE_OP_PING ((seL4_Word)1)
+#define HIOS_SERVICE_OP_INVALID ((seL4_Word)0xdead)
+#define HIOS_SERVICE_STATUS_OK ((seL4_Word)0)
+#define HIOS_SERVICE_STATUS_BAD_MESSAGE ((seL4_Word)1)
+#define HIOS_SERVICE_STATUS_BAD_OPERATION ((seL4_Word)2)
+#define HIOS_SERVICE_STATUS_STALE_GENERATION ((seL4_Word)3)
+#define HIOS_SERVICE_STATUS_BAD_SHARED_DESCRIPTOR ((seL4_Word)4)
+#define HIOS_SERVICE_SERVER_BADGE ((seL4_Word)0xa11)
+#define HIOS_SERVICE_CLIENT_BADGE ((seL4_Word)0xb22)
+#define HIOS_SERVICE_SHARED_MAGIC ((seL4_Word)0x48494f5353484d31ULL)
+#define HIOS_SERVICE_SHARED_VADDR ((seL4_Word)0x00720000u)
+#define HIOS_SERVICE_PRIVATE_SERVER_VADDR ((seL4_Word)0x00603000u)
+#define HIOS_SERVICE_PRIVATE_SERVER_MARKER ((seL4_Word)0x5352565052495631ULL)
+#define HIOS_SERVICE_RESULT_XOR ((seL4_Word)0x9e3779b97f4a7c15ULL)
+#define HIOS_SERVICE_MONITOR_SLOTS 5
+#define HIOS_SERVICE_MODE_NO_PRIVATE_FAULT ((seL4_Word)1u)
+#define HIOS_SERVICE_NOTIFICATION_TAG_SHIFT 8u
+#define HIOS_SERVICE_NOTIFICATION_CLIENT_BADGE ((seL4_Word)0xc33u)
+#define HIOS_SERVICE_STATUS_NOTIFICATION_RECEIVED ((seL4_Word)5u)
+#define HIOS_SERVICE_STATUS_NOTIFICATION_BAD_BADGE ((seL4_Word)7u)
+#define HIOS_SERVICE_STATUS_RECOVERY_ACCEPTED ((seL4_Word)8u)
+#define HIOS_SERVICE_MODE_RECOVERY_CLIENT ((seL4_Word)2u)
+
+static int hios_service_validate_cspace(seL4_Word notification_tag)
+{
+    if (notification_tag == 0 || notification_tag == 4u) {
+        return -1;
+    }
+    for (seL4_Word slot = 0; slot < (1u << HIOS_SERVICE_CNODE_RADIX); slot++) {
+        const seL4_Uint32 actual = seL4_DebugCapIdentify((seL4_CPtr)slot);
+        const seL4_Uint32 expected =
+            (slot >= 1 && slot <= 4) ? 4u :
+            (slot == 5) ? (seL4_Uint32)notification_tag : 0u;
+        if (actual != expected) {
+            return -1;
+        }
+    }
+    return 0;
+}
+
+static void hios_service_status_send(seL4_Word role, seL4_Word generation,
+                                      seL4_Word status, seL4_Word processed)
+{
+    seL4_Word mr0 = role;
+    seL4_Word mr1 = generation;
+    seL4_Word mr2 = status;
+    seL4_Word mr3 = processed;
+    seL4_SendWithMRs(3, seL4_MessageInfo_new(HIOS_SERVICE_STATUS_LABEL, 0, 0, 4),
+                     &mr0, &mr1, &mr2, &mr3);
+}
+
+__attribute__((noreturn, no_stack_protector))
+static void hios_service_report(seL4_Word role, seL4_Word generation,
+                                seL4_Word status, seL4_Word processed)
+{
+    hios_service_status_send(role, generation, status, processed);
+    for (;;) {
+        seL4_Yield();
+    }
+}
+
+__attribute__((noreturn, no_stack_protector))
+static void hios_service_server(seL4_Word generation, seL4_Word flags)
+{
+    const seL4_Word notification_tag = flags >> HIOS_SERVICE_NOTIFICATION_TAG_SHIFT;
+    if (hios_service_validate_cspace(notification_tag) != 0) {
+        hios_service_report(HIOS_SERVICE_ROLE_SERVER, generation,
+                            HIOS_SERVICE_STATUS_BAD_MESSAGE, 0);
+    }
+
+    volatile seL4_Word *shared =
+        (volatile seL4_Word *)HIOS_SERVICE_SHARED_VADDR;
+    if (*(volatile seL4_Word *)HIOS_SERVICE_PRIVATE_SERVER_VADDR !=
+        HIOS_SERVICE_PRIVATE_SERVER_MARKER) {
+        hios_service_report(HIOS_SERVICE_ROLE_SERVER, generation,
+                            HIOS_SERVICE_STATUS_BAD_SHARED_DESCRIPTOR, 0);
+    }
+
+    for (seL4_Word processed = 0; processed < 4; processed++) {
+        seL4_Word badge = 0;
+        seL4_Word version = 0;
+        seL4_Word opcode = 0;
+        seL4_Word request_id = 0;
+        seL4_Word request_generation = 0;
+        const seL4_MessageInfo_t request = seL4_RecvWithMRs(
+            1, &badge, &version, &opcode, &request_id, &request_generation);
+
+        seL4_Word status = HIOS_SERVICE_STATUS_OK;
+        if (seL4_MessageInfo_get_label(request) != HIOS_SERVICE_REQUEST_LABEL ||
+            seL4_MessageInfo_get_length(request) != 4 ||
+            seL4_MessageInfo_get_extraCaps(request) != 0 ||
+            badge != HIOS_SERVICE_CLIENT_BADGE ||
+            version != HIOS_SERVICE_PROTOCOL_VERSION) {
+            status = HIOS_SERVICE_STATUS_BAD_MESSAGE;
+        } else if (request_generation != generation) {
+            status = HIOS_SERVICE_STATUS_STALE_GENERATION;
+        } else if (opcode != HIOS_SERVICE_OP_PING) {
+            status = HIOS_SERVICE_STATUS_BAD_OPERATION;
+        } else if (shared[0] != HIOS_SERVICE_SHARED_MAGIC ||
+                   shared[1] != request_generation ||
+                   shared[2] != request_id) {
+            status = HIOS_SERVICE_STATUS_BAD_SHARED_DESCRIPTOR;
+        } else {
+            shared[4] = shared[3] ^ HIOS_SERVICE_RESULT_XOR;
+            shared[5] = request_id;
+            shared[6] = generation;
+        }
+
+        seL4_Word mr0 = HIOS_SERVICE_PROTOCOL_VERSION;
+        seL4_Word mr1 = request_id;
+        seL4_Word mr2 = request_generation;
+        seL4_Word mr3 = status;
+        seL4_SendWithMRs(2, seL4_MessageInfo_new(HIOS_SERVICE_REPLY_LABEL, 0, 0, 4),
+                         &mr0, &mr1, &mr2, &mr3);
+    }
+
+    seL4_Word notification_badge = 0;
+    seL4_Word notification_mr0 = 0, notification_mr1 = 0;
+    seL4_Word notification_mr2 = 0, notification_mr3 = 0;
+    const seL4_MessageInfo_t notification_info = seL4_RecvWithMRs(
+        5, &notification_badge, &notification_mr0, &notification_mr1,
+        &notification_mr2, &notification_mr3);
+    (void)notification_info;
+    (void)notification_mr0;
+    (void)notification_mr1;
+    (void)notification_mr2;
+    (void)notification_mr3;
+    if (notification_badge != HIOS_SERVICE_NOTIFICATION_CLIENT_BADGE) {
+        hios_service_report(HIOS_SERVICE_ROLE_SERVER, generation,
+                            HIOS_SERVICE_STATUS_NOTIFICATION_BAD_BADGE,
+                            notification_badge);
+    }
+    hios_service_status_send(HIOS_SERVICE_ROLE_SERVER, generation,
+                             HIOS_SERVICE_STATUS_NOTIFICATION_RECEIVED, 4);
+
+    /* Keep generation-1 server alive. It accepts exactly one replacement-client
+     * request before returning to its resident idle loop. */
+    seL4_Word recovery_badge = 0;
+    seL4_Word recovery_version = 0, recovery_opcode = 0;
+    seL4_Word recovery_request_id = 0, recovery_generation = 0;
+    const seL4_MessageInfo_t recovery_request = seL4_RecvWithMRs(
+        1, &recovery_badge, &recovery_version, &recovery_opcode,
+        &recovery_request_id, &recovery_generation);
+    seL4_Word recovery_status = HIOS_SERVICE_STATUS_OK;
+    if (seL4_MessageInfo_get_label(recovery_request) != HIOS_SERVICE_REQUEST_LABEL ||
+        seL4_MessageInfo_get_length(recovery_request) != 4 ||
+        seL4_MessageInfo_get_extraCaps(recovery_request) != 0 ||
+        recovery_badge != HIOS_SERVICE_CLIENT_BADGE ||
+        recovery_version != HIOS_SERVICE_PROTOCOL_VERSION) {
+        recovery_status = HIOS_SERVICE_STATUS_BAD_MESSAGE;
+    } else if (recovery_generation != generation) {
+        recovery_status = HIOS_SERVICE_STATUS_STALE_GENERATION;
+    } else if (recovery_opcode != HIOS_SERVICE_OP_PING ||
+               recovery_request_id != 5) {
+        recovery_status = HIOS_SERVICE_STATUS_BAD_OPERATION;
+    } else if (shared[0] != HIOS_SERVICE_SHARED_MAGIC ||
+               shared[1] != generation ||
+               shared[2] != recovery_request_id) {
+        recovery_status = HIOS_SERVICE_STATUS_BAD_SHARED_DESCRIPTOR;
+    } else {
+        shared[4] = shared[3] ^ HIOS_SERVICE_RESULT_XOR;
+        shared[5] = recovery_request_id;
+        shared[6] = generation;
+    }
+
+    seL4_Word reply_mr0 = HIOS_SERVICE_PROTOCOL_VERSION;
+    seL4_Word reply_mr1 = recovery_request_id;
+    seL4_Word reply_mr2 = recovery_generation;
+    seL4_Word reply_mr3 = recovery_status;
+    seL4_SendWithMRs(2, seL4_MessageInfo_new(HIOS_SERVICE_REPLY_LABEL, 0, 0, 4),
+                     &reply_mr0, &reply_mr1, &reply_mr2, &reply_mr3);
+    if (recovery_status != HIOS_SERVICE_STATUS_OK) {
+        hios_service_report(HIOS_SERVICE_ROLE_SERVER, generation,
+                            recovery_status, 4);
+    }
+    hios_service_status_send(HIOS_SERVICE_ROLE_SERVER, generation,
+                             HIOS_SERVICE_STATUS_RECOVERY_ACCEPTED, 5);
+    for (;;) {
+        seL4_Yield();
+    }
+}
+
+__attribute__((noreturn, no_stack_protector))
+static void hios_service_client(seL4_Word generation, seL4_Word flags)
+{
+    const seL4_Word notification_tag = flags >> HIOS_SERVICE_NOTIFICATION_TAG_SHIFT;
+    if (hios_service_validate_cspace(notification_tag) != 0) {
+        hios_service_report(HIOS_SERVICE_ROLE_CLIENT, generation,
+                            HIOS_SERVICE_STATUS_BAD_MESSAGE, 0);
+    }
+
+    volatile seL4_Word *shared =
+        (volatile seL4_Word *)HIOS_SERVICE_SHARED_VADDR;
+    if ((flags & HIOS_SERVICE_MODE_RECOVERY_CLIENT) != 0) {
+        if (generation < 2) {
+            hios_service_report(HIOS_SERVICE_ROLE_CLIENT, generation,
+                                HIOS_SERVICE_STATUS_STALE_GENERATION, 0);
+        }
+        const seL4_Word server_generation = generation - 1;
+        const seL4_Word request_id = 5;
+        const seL4_Word input = (seL4_Word)0x13570005u;
+        shared[0] = HIOS_SERVICE_SHARED_MAGIC;
+        shared[1] = server_generation;
+        shared[2] = request_id;
+        shared[3] = input;
+        shared[4] = (seL4_Word)0xd00d0005u;
+
+        seL4_Word request_mr0 = HIOS_SERVICE_PROTOCOL_VERSION;
+        seL4_Word request_mr1 = HIOS_SERVICE_OP_PING;
+        seL4_Word request_mr2 = request_id;
+        seL4_Word request_mr3 = server_generation;
+        seL4_SendWithMRs(1, seL4_MessageInfo_new(HIOS_SERVICE_REQUEST_LABEL, 0, 0, 4),
+                         &request_mr0, &request_mr1, &request_mr2, &request_mr3);
+
+        seL4_Word badge = 0, reply_version = 0, reply_id = 0;
+        seL4_Word reply_generation = 0, reply_status = 0;
+        const seL4_MessageInfo_t reply = seL4_RecvWithMRs(
+            2, &badge, &reply_version, &reply_id, &reply_generation, &reply_status);
+        const seL4_Word expected_result = input ^ HIOS_SERVICE_RESULT_XOR;
+        if (seL4_MessageInfo_get_label(reply) != HIOS_SERVICE_REPLY_LABEL ||
+            seL4_MessageInfo_get_length(reply) != 4 ||
+            seL4_MessageInfo_get_extraCaps(reply) != 0 ||
+            badge != HIOS_SERVICE_SERVER_BADGE ||
+            reply_version != HIOS_SERVICE_PROTOCOL_VERSION ||
+            reply_id != request_id || reply_generation != server_generation ||
+            reply_status != HIOS_SERVICE_STATUS_OK ||
+            shared[4] != expected_result ||
+            shared[5] != request_id || shared[6] != server_generation) {
+            hios_service_report(HIOS_SERVICE_ROLE_CLIENT, generation,
+                                HIOS_SERVICE_STATUS_BAD_MESSAGE, 0);
+        }
+        hios_service_status_send(HIOS_SERVICE_ROLE_CLIENT, generation,
+                                 HIOS_SERVICE_STATUS_OK, 1);
+        for (;;) {
+            seL4_Yield();
+        }
+    }
+
+    for (seL4_Word request_id = 1; request_id <= 4; request_id++) {
+        const seL4_Word request_generation =
+            request_id == 4 ? generation - 1 : generation;
+        const seL4_Word opcode =
+            request_id == 3 ? HIOS_SERVICE_OP_INVALID : HIOS_SERVICE_OP_PING;
+        const seL4_Word input = ((seL4_Word)0x13570000u) + request_id;
+        const seL4_Word sentinel =
+            ((seL4_Word)0xd00d0000u) + request_id;
+
+        shared[0] = HIOS_SERVICE_SHARED_MAGIC;
+        shared[1] = request_generation;
+        shared[2] = request_id;
+        shared[3] = input;
+        shared[4] = sentinel;
+
+        seL4_Word mr0 = HIOS_SERVICE_PROTOCOL_VERSION;
+        seL4_Word mr1 = opcode;
+        seL4_Word mr2 = request_id;
+        seL4_Word mr3 = request_generation;
+        seL4_SendWithMRs(1, seL4_MessageInfo_new(HIOS_SERVICE_REQUEST_LABEL, 0, 0, 4),
+                         &mr0, &mr1, &mr2, &mr3);
+
+        seL4_Word badge = 0;
+        seL4_Word reply_version = 0;
+        seL4_Word reply_id = 0;
+        seL4_Word reply_generation = 0;
+        seL4_Word reply_status = 0;
+        const seL4_MessageInfo_t reply = seL4_RecvWithMRs(
+            2, &badge, &reply_version, &reply_id, &reply_generation, &reply_status);
+
+        const seL4_Word expected_status =
+            request_id == 3 ? HIOS_SERVICE_STATUS_BAD_OPERATION :
+            request_id == 4 ? HIOS_SERVICE_STATUS_STALE_GENERATION :
+            HIOS_SERVICE_STATUS_OK;
+        if (seL4_MessageInfo_get_label(reply) != HIOS_SERVICE_REPLY_LABEL ||
+            seL4_MessageInfo_get_length(reply) != 4 ||
+            seL4_MessageInfo_get_extraCaps(reply) != 0 ||
+            badge != HIOS_SERVICE_SERVER_BADGE ||
+            reply_version != HIOS_SERVICE_PROTOCOL_VERSION ||
+            reply_id != request_id || reply_generation != request_generation ||
+            reply_status != expected_status) {
+            hios_service_report(HIOS_SERVICE_ROLE_CLIENT, generation,
+                                HIOS_SERVICE_STATUS_BAD_MESSAGE, request_id - 1);
+        }
+
+        if (request_id <= 2) {
+            const seL4_Word expected_result = input ^ HIOS_SERVICE_RESULT_XOR;
+            if (shared[4] != expected_result ||
+                shared[5] != request_id || shared[6] != generation) {
+                hios_service_report(HIOS_SERVICE_ROLE_CLIENT, generation,
+                                    HIOS_SERVICE_STATUS_BAD_SHARED_DESCRIPTOR, request_id - 1);
+            }
+        } else if (shared[4] != sentinel) {
+            hios_service_report(HIOS_SERVICE_ROLE_CLIENT, generation,
+                                HIOS_SERVICE_STATUS_BAD_SHARED_DESCRIPTOR, request_id - 1);
+        }
+    }
+
+    hios_service_status_send(HIOS_SERVICE_ROLE_CLIENT, generation,
+                             HIOS_SERVICE_STATUS_OK, 4);
+    seL4_Word notification_mr0 = 0, notification_mr1 = 0;
+    seL4_Word notification_mr2 = 0, notification_mr3 = 0;
+    seL4_SendWithMRs(5, seL4_MessageInfo_new(0, 0, 0, 0),
+                     &notification_mr0, &notification_mr1,
+                     &notification_mr2, &notification_mr3);
+
+    if ((flags & HIOS_SERVICE_MODE_NO_PRIVATE_FAULT) == 0) {
+        /* Generation one deliberately faults; the replacement generation
+         * takes the clean-stop path after reporting the same protocol result. */
+        volatile seL4_Word server_private =
+            *(volatile seL4_Word *)HIOS_SERVICE_PRIVATE_SERVER_VADDR;
+        (void)server_private;
+        hios_service_report(HIOS_SERVICE_ROLE_CLIENT, generation,
+                            HIOS_SERVICE_STATUS_BAD_SHARED_DESCRIPTOR, 4);
+    }
+    for (;;) {
+        seL4_Yield();
+    }
+}
+
+
+
+/*
+ * Experimental resident supervisor task, phase 1.
+ *
+ * The task has its own CSpace, VSpace and ASID. It receives only a dedicated
+ * request endpoint and can write only to a separate reply endpoint. It has
+ * no Untyped, device, IRQ, DMA or service-management capabilities yet.
+ */
+__attribute__((noreturn, no_stack_protector))
+static void hios_persistent_supervisor_loop(seL4_Word generation)
+{
+    for (seL4_Word slot = 0; slot < (1u << HIOS_SERVICE_CNODE_RADIX); ++slot) {
+        const seL4_Uint32 actual = seL4_DebugCapIdentify((seL4_CPtr)slot);
+        const seL4_Uint32 expected = (slot == 1 || slot == 2) ? 4u : 0u;
+        if (actual != expected) {
+            for (;;) {
+                seL4_Yield();
+            }
+        }
+    }
+
+    seL4_Word ready_generation = generation;
+    seL4_Word endpoint_count = 2;
+    seL4_Word authority_class = 1; /* endpoint-only; no Untyped/device caps */
+    seL4_Word ready_reserved = 0;
+    seL4_SendWithMRs(2, seL4_MessageInfo_new(HIOS_SUPERVISOR_READY_LABEL, 0, 0, 3),
+                     &ready_generation, &endpoint_count, &authority_class, &ready_reserved);
+
+    for (;;) {
+        seL4_Word badge = 0;
+        seL4_Word version = 0;
+        seL4_Word opcode = 0;
+        seL4_Word request_id = 0;
+        seL4_Word request_generation = 0;
+        const seL4_MessageInfo_t request = seL4_RecvWithMRs(
+            1, &badge, &version, &opcode, &request_id, &request_generation);
+
+        seL4_Word status = HIOS_SUPERVISOR_STATUS_OK;
+        if (seL4_MessageInfo_get_label(request) != HIOS_SUPERVISOR_REQUEST_LABEL ||
+            seL4_MessageInfo_get_length(request) != 4 ||
+            seL4_MessageInfo_get_extraCaps(request) != 0 ||
+            badge != 0 ||
+            version != HIOS_SUPERVISOR_PROTOCOL_VERSION) {
+            status = HIOS_SUPERVISOR_STATUS_BAD_MESSAGE;
+        } else if (request_generation != generation) {
+            status = HIOS_SUPERVISOR_STATUS_STALE_GENERATION;
+        } else if (opcode != HIOS_SUPERVISOR_OP_PING) {
+            status = HIOS_SUPERVISOR_STATUS_BAD_OPERATION;
+        }
+
+        seL4_Word reply_version = HIOS_SUPERVISOR_PROTOCOL_VERSION;
+        seL4_Word reply_opcode = opcode;
+        seL4_Word reply_id = request_id;
+        seL4_Word reply_status = status;
+        seL4_SendWithMRs(
+            2, seL4_MessageInfo_new(HIOS_SUPERVISOR_REPLY_LABEL, 0, 0, 4),
+            &reply_version, &reply_opcode, &reply_id, &reply_status);
+    }
+}
+
+__attribute__((noreturn, no_stack_protector, section(".text.entry")))
+void hios_child_entry(seL4_Word role, seL4_Word generation, seL4_Word flags)
+{
+    if (role == HIOS_SERVICE_ROLE_SUPERVISOR) {
+        (void)flags;
+        hios_persistent_supervisor_loop(generation);
+    }
+    if (role == HIOS_SERVICE_ROLE_SERVER) {
+        hios_service_server(generation, flags);
+    }
+    if (role == HIOS_SERVICE_ROLE_CLIENT) {
+        hios_service_client(generation, flags);
+    }
+
+    volatile seL4_Word *shared =
+        (volatile seL4_Word *)HIOS_CHILD_SHARED_VADDR;
+
+    hios_child_private_state += hios_child_rodata_cookie;
+    *shared = HIOS_CHILD_SHARED_MAGIC ^ hios_child_private_state;
+
+    seL4_Word message_word = (seL4_Word)*shared;
+    seL4_SendWithMRs(1, seL4_MessageInfo_new(HIOS_CHILD_MESSAGE_LABEL, 0, 0, 1),
+                     &message_word, 0, 0, 0);
+
+    /* Explicitly verify that the child cannot read the root task's code page. */
+    shared[1] = HIOS_CHILD_PARENT_READ_MARKER;
+    volatile seL4_Word parent_probe =
+        *(volatile seL4_Word *)HIOS_CHILD_PARENT_PROBE_VADDR;
+    shared[2] = parent_probe;
+
+    for (;;) {
+        seL4_Yield();
+    }
+}
+
+
+/*
+ * Dedicated second entry point used by the parent after the parent-memory
+ * probe fault. The page immediately below the child stack is intentionally
+ * unmapped; this instruction must raise a data-write VMFault.
+ */
+__attribute__((naked, noreturn, used, section(".text.guard_probe")))
+void hios_child_guard_probe(void)
+{
+    __asm__ volatile(
+        "movabs $0x007ef000, %rax\n\t"
+        "movabs $0x47415244, %rcx\n\t"
+        "movq %rcx, (%rax)\n\t"
+        "1: pause\n\t"
+        "jmp 1b\n\t");
+}

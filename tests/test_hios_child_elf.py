@@ -1,0 +1,72 @@
+import struct
+import unittest
+
+from tools.verify_hios_child_elf import validate
+
+ELF_HEADER = struct.Struct("<16sHHIQQQIHHHHHH")
+PROGRAM_HEADER = struct.Struct("<IIQQQQQQ")
+SECTION_HEADER = struct.Struct("<IIQQQQIIQQ")
+
+def make_elf(code_flags=5, extra_phdr=None, section_type=0):
+    phdrs = [
+        (1, code_flags, 0x1000, 0x600000, 0, 1, 1, 0x1000),
+        (1, 4, 0x2000, 0x601000, 0, 1, 1, 0x1000),
+        (1, 6, 0x3000, 0x602000, 0, 1, 1, 0x1000),
+        (0x6474E551, 6, 0, 0, 0, 0, 0, 16),
+    ]
+    if extra_phdr is not None:
+        phdrs.append(extra_phdr)
+    phoff = ELF_HEADER.size
+    shoff = phoff + len(phdrs) * PROGRAM_HEADER.size
+    shnum = 2 if section_type else 1
+    data = bytearray(0x3001)
+    ident = b"\x7fELF" + bytes([2, 1, 1]) + bytes(9)
+    ELF_HEADER.pack_into(data, 0, ident, 2, 62, 1, 0x600000,
+                         phoff, shoff, 0, ELF_HEADER.size,
+                         PROGRAM_HEADER.size, len(phdrs),
+                         SECTION_HEADER.size, shnum, 0)
+    for index, phdr in enumerate(phdrs):
+        PROGRAM_HEADER.pack_into(data, phoff + index * PROGRAM_HEADER.size, *phdr)
+    if section_type:
+        SECTION_HEADER.pack_into(data, shoff + SECTION_HEADER.size,
+                                 0, section_type, 0, 0, 0, 0, 0, 0, 0, 0)
+    return bytes(data)
+
+class ChildElfValidatorTests(unittest.TestCase):
+    def test_rejects_non_elf(self):
+        with self.assertRaisesRegex(ValueError, "truncated ELF header"):
+            validate(b"not an elf")
+
+    def test_rejects_bad_magic(self):
+        data = bytearray(make_elf())
+        data[0:4] = b"BAD!"
+        with self.assertRaisesRegex(ValueError, "ELF64 little-endian"):
+            validate(bytes(data))
+
+    def test_accepts_separated_read_execute_and_write_segments(self):
+        result = validate(make_elf())
+        self.assertEqual(result["entry"], 0x600000)
+        self.assertEqual(result["segments"], 3)
+
+    def test_rejects_writable_executable_segment(self):
+        with self.assertRaisesRegex(ValueError, "W\^X"):
+            validate(make_elf(code_flags=7))
+
+    def test_rejects_distinct_segments_sharing_one_page(self):
+        # RX code and RW data are byte-disjoint but share a 4 KiB page.
+        # Hardware permissions apply to the page, so this would become RWX.
+        shared_page_rw = (1, 6, 0x800, 0x600800, 0, 0, 0x100, 0x1000)
+        with self.assertRaisesRegex(ValueError, "page-level W\\^X"):
+            validate(make_elf(extra_phdr=shared_page_rw))
+
+    def test_rejects_tls_program_header(self):
+        tls = (7, 4, 0, 0x603000, 0, 0, 0x1000, 0x1000)
+        with self.assertRaisesRegex(ValueError, "forbidden program header"):
+            validate(make_elf(extra_phdr=tls))
+
+    def test_rejects_relocation_section(self):
+        with self.assertRaisesRegex(ValueError, "relocation section"):
+            validate(make_elf(section_type=4))
+
+if __name__ == "__main__":
+    unittest.main()

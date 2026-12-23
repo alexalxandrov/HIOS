@@ -1,0 +1,69 @@
+diff --git a/src/arch/x86/64/head.S b/src/arch/x86/64/head.S
+--- a/src/arch/x86/64/head.S
++++ b/src/arch/x86/64/head.S
+@@ -51,6 +51,37 @@ BEGIN_FUNC(hang)
+     jmp  1b
+ END_FUNC(hang)
+ 
++/*
++ * HIOS requires hardware execute-disable support. Fail closed rather than
++ * silently booting a configuration in which XD page-table bits are reserved.
++ */
++BEGIN_FUNC(nx_check)
++    movl $0x80000000, %eax
++    cpuid
++    cmpl $0x80000001, %eax
++    jb   1f
++    movl $0x80000001, %eax
++    cpuid
++    testl $0x00100000, %edx
++    jnz  2f
++1:
++    movl $nx_error_string, %ebx
++    movl $nx_error_size, %ecx
++    call print_string
++    call hang
++2:
++    ret
++nx_error_string:
++    .string "HIOS_CPU_NX_REQUIRED\r\n"
++    .set nx_error_size, . - nx_error_string
++nx_efer_error_string:
++    .string "HIOS_EFER_NXE_REQUIRED\r\n"
++    .set nx_efer_error_size, . - nx_efer_error_string
++nx_ready_string:
++    .string "HIOS_CPU_NX_READY\r\n"
++    .set nx_ready_size, . - nx_ready_string
++END_FUNC(nx_check)
++
+ #ifdef CONFIG_HUGE_PAGE
+ BEGIN_FUNC(huge_page_check)
+     movl $0x80000001, %eax
+@@ -77,5 +108,6 @@ END_FUNC(huge_page_check)
+ 
+ BEGIN_FUNC(setup_pml4)
++    call nx_check
+ #ifdef CONFIG_HUGE_PAGE
+     call huge_page_check
+ #endif /* CONFIG_HUGE_PAGE */
+@@ -234,8 +266,19 @@ BEGIN_FUNC(enable_x64_mode)
+     /* Set LME (bit 8) in the extended feature MSR. */
+     movl $IA32_EFER_MSR, %ecx
+     rdmsr
+-    orl $0x100, %eax
++    orl $0x900, %eax
+     wrmsr
++    rdmsr
++    testl $0x800, %eax
++    jnz  1f
++    movl $nx_efer_error_string, %ebx
++    movl $nx_efer_error_size, %ecx
++    call print_string
++    call hang
++1:
++    movl $nx_ready_string, %ebx
++    movl $nx_ready_size, %ecx
++    call print_string
+     /* Set PG (bit 31) of cr0 to enable paging. */
+     movl %cr0, %eax
+     orl $0x80000000, %eax

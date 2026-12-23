@@ -18,7 +18,10 @@ util_libs_import_libraries()
 sel4_libs_import_libraries()
 
 add_executable(hios-bootstrap src/main.c)
+target_include_directories(hios-bootstrap PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_compile_options(hios-bootstrap PRIVATE -Wall -Wextra -Werror)
+# The initial task uses a writable stack; it must not request an executable one.
+target_link_options(hios-bootstrap PRIVATE -Wl,-z,noexecstack)
 target_link_libraries(hios-bootstrap
     sel4
     muslc utils
@@ -29,3 +32,21 @@ DeclareRootserver(hios-bootstrap)
 
 include(simulation)
 GenerateSimulateScript()
+
+# Build the child payload as an independent freestanding ELF. Its subdirectory
+# uses an isolated C linker rule so the tutorial's root-task CRT is not injected.
+# The root task will later validate and load this image.
+add_subdirectory(child)
+
+# Embed the independently linked child ELF as read-only data in the root task.
+# The root task will parse the ELF program headers and later load its PT_LOAD
+# segments into a separately constructed child VSpace.
+set(HIOS_CHILD_BLOB_ASM ${CMAKE_CURRENT_BINARY_DIR}/hios_child_payload_blob.S)
+add_custom_command(
+    OUTPUT ${HIOS_CHILD_BLOB_ASM}
+    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/embed_binary_asm.py
+            $<TARGET_FILE:hios-child-payload> ${HIOS_CHILD_BLOB_ASM}
+    DEPENDS hios-child-payload ${CMAKE_CURRENT_SOURCE_DIR}/embed_binary_asm.py
+    VERBATIM)
+target_sources(hios-bootstrap PRIVATE ${HIOS_CHILD_BLOB_ASM})
+add_dependencies(hios-bootstrap hios-child-payload)

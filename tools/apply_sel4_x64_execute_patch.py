@@ -1,0 +1,282 @@
+#!/usr/bin/env python3
+"""Apply the HIOS X64 Execute-capability patch to the pinned seL4 checkout.
+
+Every source edit is guarded by an exact-match count. The script is intentionally
+fail-closed: it validates all expected upstream snippets before writing any file.
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+
+def replace_exact(content: str, old: str, new: str, *, count: int = 1, label: str) -> str:
+    actual = content.count(old)
+    if actual != count:
+        raise RuntimeError(f"{label}: expected {count} exact match(es), found {actual}")
+    return content.replace(old, new)
+
+
+def main() -> int:
+    if len(sys.argv) != 2:
+        raise SystemExit("usage: apply_sel4_x64_execute_patch.py KERNEL_SOURCE_DIR")
+    root = Path(sys.argv[1]).resolve()
+    if not (root / "src/arch/x86/64/kernel/vspace.c").is_file():
+        raise SystemExit(f"not a pinned seL4 kernel source tree: {root}")
+
+    files: dict[str, str] = {}
+
+    def edit(relative: str, old: str, new: str, *, count: int = 1, label: str) -> None:
+        content = files.get(relative)
+        if content is None:
+            content = (root / relative).read_text(encoding="utf-8")
+        files[relative] = replace_exact(content, old, new, count=count, label=label)
+
+    edit(
+        "include/arch/x86/arch/64/mode/object/structures.bf",
+        "    field       capFVMRights        2\n"
+        "    field       capFIsDevice        1\n"
+        "    padding                         4",
+        "    field       capFVMRights        2\n"
+        "    field       capFIsDevice        1\n"
+        "    field       capFExecute         1\n"
+        "    padding                         3",
+        label="X64 frame-cap Execute bit",
+    )
+
+    edit(
+        "include/api/types.h",
+        "static inline word_t CONST wordFromRights(seL4_CapRights_t seL4_CapRights)\n"
+        "{\n"
+        "    return seL4_CapRights.words[0] & MASK(seL4_CapRightsBits);\n"
+        "}",
+        "static inline word_t CONST wordFromRights(seL4_CapRights_t seL4_CapRights)\n"
+        "{\n"
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "    return seL4_CapRights.words[0] & MASK(seL4_CapRightsBits + 1);\n"
+        "#else\n"
+        "    return seL4_CapRights.words[0] & MASK(seL4_CapRightsBits);\n"
+        "#endif\n"
+        "}",
+        label="X64 rights-word Execute preservation",
+    )
+
+    edit(
+        "libsel4/include/sel4/shared_types.h",
+        "#define seL4_NoRights      seL4_CapRights_new(0, 0, 0, 0)\n",
+        "#define seL4_NoRights      seL4_CapRights_new(0, 0, 0, 0)\n"
+        "\n"
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "static inline seL4_CapRights_t seL4_X86_CapRights_setExecute(seL4_CapRights_t rights, seL4_Word allowExecute)\n"
+        "{\n"
+        "    const seL4_Word executeBit = ((seL4_Word)1) << seL4_CapRightsBits;\n"
+        "    rights.words[0] = (rights.words[0] & ~executeBit) | ((allowExecute != 0) ? executeBit : 0);\n"
+        "    return rights;\n"
+        "}\n"
+        "\n"
+        "static inline seL4_Word seL4_X86_CapRights_getExecute(seL4_CapRights_t rights)\n"
+        "{\n"
+        "    return (rights.words[0] >> seL4_CapRightsBits) & 1;\n"
+        "}\n"
+        "#endif\n",
+        label="X64 libsel4 Execute-right helpers",
+    )
+
+    edit(
+        "src/arch/x86/object/objecttype.c",
+        "cap_t CONST Arch_maskCapRights(seL4_CapRights_t cap_rights_mask, cap_t cap)\n"
+        "{\n"
+        "    if (cap_get_capType(cap) == cap_frame_cap) {\n"
+        "        vm_rights_t vm_rights;\n"
+        "\n"
+        "        vm_rights = vmRightsFromWord(cap_frame_cap_get_capFVMRights(cap));\n"
+        "        vm_rights = maskVMRights(vm_rights, cap_rights_mask);\n"
+        "        return cap_frame_cap_set_capFVMRights(cap, wordFromVMRights(vm_rights));\n"
+        "    } else {\n"
+        "        return cap;\n"
+        "    }\n"
+        "}",
+        "cap_t CONST Arch_maskCapRights(seL4_CapRights_t cap_rights_mask, cap_t cap)\n"
+        "{\n"
+        "    if (cap_get_capType(cap) == cap_frame_cap) {\n"
+        "        vm_rights_t vm_rights;\n"
+        "\n"
+        "        vm_rights = vmRightsFromWord(cap_frame_cap_get_capFVMRights(cap));\n"
+        "        vm_rights = maskVMRights(vm_rights, cap_rights_mask);\n"
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "        cap = cap_frame_cap_set_capFExecute(cap, cap_frame_cap_get_capFExecute(cap) &&\n"
+        "                                           ((cap_rights_mask.words[0] >> seL4_CapRightsBits) & 1));\n"
+        "#endif\n"
+        "        return cap_frame_cap_set_capFVMRights(cap, wordFromVMRights(vm_rights));\n"
+        "    } else {\n"
+        "        return cap;\n"
+        "    }\n"
+        "}",
+        label="X64 CNode frame-cap Execute attenuation",
+    )
+
+    edit(
+        "src/arch/x86/64/object/objecttype.c",
+        "                   VMReadWrite,        /* capFVMRights             */\n"
+        "                   deviceMemory        /* capFIsDevice             */",
+        "                   VMReadWrite,        /* capFVMRights             */\n"
+        "                   deviceMemory,       /* capFIsDevice             */\n"
+        "                   !deviceMemory       /* capFExecute              */",
+        count=3,
+        label="X64 retyped frame Execute authority initialization",
+    )
+
+    edit(
+        "include/arch/x86/arch/kernel/vspace.h",
+        "pte_t CONST makeUserPTE(paddr_t paddr, vm_attributes_t vm_attr, vm_rights_t vm_rights);",
+        "pte_t CONST makeUserPTE(paddr_t paddr, vm_attributes_t vm_attr, vm_rights_t vm_rights, bool_t executable);",
+        label="X86 PTE builder declaration",
+    )
+
+    edit(
+        "src/arch/x86/32/kernel/vspace.c",
+        "pte_t CONST makeUserPTE(paddr_t paddr, vm_attributes_t vm_attr, vm_rights_t vm_rights)",
+        "pte_t CONST makeUserPTE(paddr_t paddr, vm_attributes_t vm_attr, vm_rights_t vm_rights, bool_t executable UNUSED)",
+        label="IA32 PTE builder compatibility",
+    )
+
+    edit(
+        "src/arch/x86/64/kernel/vspace.c",
+        "*(pt + GET_PT_INDEX(vptr)) = pte_new(\n"
+        "                                     0,                      /* xd                   */",
+        "*(pt + GET_PT_INDEX(vptr)) = pte_new(\n"
+        "                                     !cap_frame_cap_get_capFExecute(frame_cap), /* xd                   */",
+        label="boot frame mapping XD from frame cap",
+    )
+    edit(
+        "src/arch/x86/64/kernel/vspace.c",
+        "static BOOT_CODE cap_t create_it_frame_cap(pptr_t pptr, vptr_t vptr, asid_t asid, bool_t use_large, seL4_Word map_type)",
+        "static BOOT_CODE cap_t create_it_frame_cap(pptr_t pptr, vptr_t vptr, asid_t asid, bool_t use_large, seL4_Word map_type, bool_t executable)",
+        label="boot frame-cap constructor signature",
+    )
+    edit(
+        "src/arch/x86/64/kernel/vspace.c",
+        "            wordFromVMRights(VMReadWrite), /* capFVMRights       */\n"
+        "            0                              /* capFIsDevice       */",
+        "            wordFromVMRights(VMReadWrite), /* capFVMRights       */\n"
+        "            0,                             /* capFIsDevice       */\n"
+        "            executable                     /* capFExecute        */",
+        label="boot frame-cap Execute initialization",
+    )
+    edit(
+        "src/arch/x86/64/kernel/vspace.c",
+        "return create_it_frame_cap(pptr, 0, asidInvalid, use_large, X86_MappingNone);",
+        "return create_it_frame_cap(pptr, 0, asidInvalid, use_large, X86_MappingNone, false);",
+        label="unmapped boot frame defaults NX",
+    )
+    edit(
+        "src/arch/x86/64/kernel/vspace.c",
+        "BOOT_CODE cap_t create_mapped_it_frame_cap(cap_t vspace_cap, pptr_t pptr, vptr_t vptr, asid_t asid, bool_t use_large,\n"
+        "                                           bool_t executable UNUSED)\n"
+        "{\n"
+        "    cap_t cap = create_it_frame_cap(pptr, vptr, asid, use_large, X86_MappingVSpace);",
+        "BOOT_CODE cap_t create_mapped_it_frame_cap(cap_t vspace_cap, pptr_t pptr, vptr_t vptr, asid_t asid, bool_t use_large,\n"
+        "                                           bool_t executable)\n"
+        "{\n"
+        "    cap_t cap = create_it_frame_cap(pptr, vptr, asid, use_large, X86_MappingVSpace, executable);",
+        label="boot mapped frame executable argument",
+    )
+    edit(
+        "src/arch/x86/64/kernel/vspace.c",
+        "pde_t CONST makeUserPDELargePage(paddr_t paddr, vm_attributes_t vm_attr, vm_rights_t vm_rights)\n"
+        "{\n"
+        "    return pde_pde_large_new(\n"
+        "               0,                                              /* xd                   */",
+        "pde_t CONST makeUserPDELargePage(paddr_t paddr, vm_attributes_t vm_attr, vm_rights_t vm_rights)\n"
+        "{\n"
+        "    return pde_pde_large_new(\n"
+        "               1,                                              /* xd                   */",
+        label="2 MiB user mapping defaults NX",
+    )
+    edit(
+        "src/arch/x86/64/kernel/vspace.c",
+        "static pdpte_t CONST makeUserPDPTEHugePage(paddr_t paddr, vm_attributes_t vm_attr, vm_rights_t vm_rights)\n"
+        "{\n"
+        "    return pdpte_pdpte_1g_new(\n"
+        "               0,          /* xd               */",
+        "static pdpte_t CONST makeUserPDPTEHugePage(paddr_t paddr, vm_attributes_t vm_attr, vm_rights_t vm_rights)\n"
+        "{\n"
+        "    return pdpte_pdpte_1g_new(\n"
+        "               1,          /* xd               */",
+        label="1 GiB user mapping defaults NX",
+    )
+    edit(
+        "src/arch/x86/64/kernel/vspace.c",
+        "pte_t CONST makeUserPTE(paddr_t paddr, vm_attributes_t vm_attr, vm_rights_t vm_rights)\n"
+        "{\n"
+        "    return pte_new(\n"
+        "               0,                                              /* xd                   */",
+        "pte_t CONST makeUserPTE(paddr_t paddr, vm_attributes_t vm_attr, vm_rights_t vm_rights, bool_t executable)\n"
+        "{\n"
+        "    return pte_new(\n"
+        "               !executable,                                    /* xd                   */",
+        label="4 KiB user PTE Execute permission",
+    )
+
+    edit(
+        "src/arch/x86/kernel/vspace.c",
+        "static create_mapping_pte_return_t createSafeMappingEntries_PTE(paddr_t base, word_t vaddr, vm_rights_t vmRights,\n"
+        "                                                                vm_attributes_t attr,",
+        "static create_mapping_pte_return_t createSafeMappingEntries_PTE(paddr_t base, word_t vaddr, vm_rights_t vmRights, bool_t executable,\n"
+        "                                                                vm_attributes_t attr,",
+        label="common X86 safe PTE mapping signature",
+    )
+    edit(
+        "src/arch/x86/kernel/vspace.c",
+        "    ret.pte = makeUserPTE(base, attr, vmRights);",
+        "    ret.pte = makeUserPTE(base, attr, vmRights, executable);",
+        label="common X86 PTE Execute propagation",
+    )
+    edit(
+        "src/arch/x86/kernel/vspace.c",
+        "        vm_rights_t     vmRights;\n"
+        "        vm_attributes_t vmAttr;",
+        "        vm_rights_t     vmRights;\n"
+        "        bool_t          executable;\n"
+        "        vm_attributes_t vmAttr;",
+        label="Page Map effective Execute local",
+    )
+    edit(
+        "src/arch/x86/kernel/vspace.c",
+        "        vmRights = maskVMRights(capVMRights, rightsFromWord(w_rightsMask));\n",
+        "        vmRights = maskVMRights(capVMRights, rightsFromWord(w_rightsMask));\n"
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "        executable = cap_frame_cap_get_capFExecute(cap) &&\n"
+        "                     ((w_rightsMask >> seL4_CapRightsBits) & 1);\n"
+        "#else\n"
+        "        executable = false;\n"
+        "#endif\n"
+        "        if (executable && vmRights == VMReadWrite) {\n"
+        "            userError(\"X86FrameMap: Writable and executable mapping rejected.\");\n"
+        "            current_syscall_error.type = seL4_IllegalOperation;\n"
+        "            return EXCEPTION_SYSCALL_ERROR;\n"
+        "        }\n"
+        "        if (executable && frameSize != X86_SmallPage) {\n"
+        "            current_syscall_error.type = seL4_IllegalOperation;\n"
+        "            return EXCEPTION_SYSCALL_ERROR;\n"
+        "        }\n",
+        label="Page Map Execute intersection and W^X rejection",
+    )
+    edit(
+        "src/arch/x86/kernel/vspace.c",
+        "map_ret = createSafeMappingEntries_PTE(paddr, vaddr, vmRights, vmAttr, vspace);",
+        "map_ret = createSafeMappingEntries_PTE(paddr, vaddr, vmRights, executable, vmAttr, vspace);",
+        label="Page Map PTE Execute argument",
+    )
+
+    # Only write after every exact source match has been validated.
+    for relative, content in files.items():
+        (root / relative).write_text(content, encoding="utf-8")
+    print(f"HIOS_X64_EXECUTE_PATCH_APPLIED files={len(files)}")
+    for relative in sorted(files):
+        print(f"  {relative}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

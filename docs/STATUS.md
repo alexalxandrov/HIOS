@@ -1,4 +1,83 @@
+## 2026-12-23 — expanded GOP boot diagnostics panel
+
+- `bootstrap/src/main.c` now maintains a buffered, rolling **80×16 GOP text panel** (5×7 glyphs, 6×8 cells), positioned eight pixels below the dedicated top status banner. It shows boot checkpoints and selected fatal-stage messages. Early root-task/BootInfo/GOP parsing records are retained before the display mapping is established and replayed on screen when mapping succeeds.
+- The mapping extent is calculated from GOP pitch and panel dimensions; the frame allocation is bounded at 256 4-KiB pages. The GOP region now uses a dedicated high canonical user-VA window at `0x0000008000000000`, avoiding root-task code, stack, IPC, and BSS. Bootstrap retypes and maps a PDPT, PageDirectory, and PageTable from RAM Untyped; all three caps are included in the CSpace reservation. Missing RAM Untyped, contiguous slots, or hierarchy/frame mapping success remains fail-closed. The top 84×7 final status banner remains separate from the panel; both the diagnostic panel and the final banner have independent pixel readback acceptance markers.
+- The UEFI/OVMF workflow now requires `HIOS_DEBUG_SCREEN_READBACK_PASS cols=80 rows=16 top_pixels=8` and `HIOS_DEBUG_SCREEN_READY cols=80 rows=16 char_height=8 top_pixels=8` as CI gates. Exact-head workflows are in progress; this commit is not yet physical evidence.
+- Target 001 read-only hardware findings: KT Redirection PCI `00:16.3 / 8086:9de3`, BAR0 I/O `0x4060–0x4067`, tty `/dev/ttyS0`, 16550A at 115200 baud, IRQ 19; MEI `/dev/mei0` active; Intel AMT present but `unprovisioned`. SOL reachability remains unconfirmed.
+- Owner explicitly requested cumulative integration into `main`. The cumulative feature branch is ahead of main with no divergence; see the repository compare view for the live commit count; integration is gated on exact-head CI and merge verification.
+
+
+## 2026-12-23 — GRUB UART menu profiles
+
+- The UEFI boot image now displays a five-second boot menu. Entry 1 routes seL4 console/debug output to COM1 (`0x3f8`) for OVMF/QEMU; entry 2 routes to the HP EliteBook x360 1030 G4 KT Redirection UART (`0x4060`) using the freshly verified PCI BAR.
+- EFI console output remains active even if GRUB's COM1 serial initialization fails. The HP-specific route does not modify AMT, MEI, BIOS, UEFI variables or Secure Boot.
+- UEFI CI's exact-commit bootstrap-artifact resolver now accepts a successful matching QEMU run triggered by either push or pull_request; exact SHA, branch, workflow and successful conclusion remain required.
+
+## 2026-12-23 — second physical retest and serial diagnostics
+
+- The owner used Parrot OS to write `HIOS-UEFI-20261223-offset-carve.img` to the freshly identified Transcend USB (`/dev/sdc`). The v5 writer reported exact byte comparison PASS, backup GPT relocation success, and `sgdisk -v` with no problems. The image's FAT32 ESP remains at its image-defined 126 MiB size.
+- The owner performed another one-time UEFI boot on Target 001. The visible result was unchanged: the display remained at `HIOS_GRUB_BOOT_HANDOFF_BEGIN`. This is not sufficient evidence to determine whether the seL4 kernel entered, whether the HIOS initial task started, or whether display output alone failed.
+- Commit `164e9af41b8d4f0d3bad5aa06b0020e50678d513` adds root-task serial checkpoints independent of GOP availability, separates BootInfo/framebuffer stage results, and emits explicit fatal-stage markers before the existing fail-stop loops. Automated QEMU validation is running separately; this source change is not yet physical evidence.
+- Pinned seL4 17.0.0 source audit confirms that x86 Multiboot2 command-line arguments support `console_port=` and `debug_port=`; PC99 initialization configures the selected 16550 UART I/O base at 115200 8N1. The actual Target 001 I/O BAR for PCI function `00:16.3` has not yet been captured and must not be guessed.
+- Target 001's existing sanitized hardware inventory identifies `00:16.3` as Intel Cannon Point-LP Keyboard and Text (KT) Redirection, `8086:9de3`, Linux driver `serial`. This is a candidate serial path, not proof that AMT/SOL is provisioned or externally reachable. A read-only Parrot inventory procedure is documented in [HIOS-PHYSICAL-DIAGNOSTICS.md](research/HIOS-PHYSICAL-DIAGNOSTICS.md).
+- Do not reflash or boot the USB again until the exact serial-port resource/capture route is understood, automated gates pass, and a new physical write is explicitly approved. No internal storage, UEFI NVRAM, BootOrder, Secure Boot state/keys, firmware or AMT provisioning was changed.
+
+## 2026-12-23 — physical retest, GOP offset carve, and corrected ESP geometry
+
+- The owner wrote the then-current corrected image to the freshly identified Transcend 8GB USB (`/dev/sda`); byte comparison, backup GPT relocation, and `sgdisk -v` passed. The owner repeated the one-time UEFI boot on Target 001, but the display again remained at the last GRUB handoff marker. There is still no physical COM1 trace. This does **not** establish whether seL4 entered or the HIOS root task ran.
+- The unchanged screen is ambiguous: the earlier exact-base-only GOP code could skip display setup non-fatally and continue to the final `seL4_Yield()` loop. The USB LED going dark after GRUB loads the kernel and module is not itself a failure signal.
+- On `feature/persistent-supervisor-tcb-prototype`, `tools/hios_framebuffer.py` now plans a bounded, aligned power-of-two prefix carve through a covering device Untyped. `bootstrap/src/main.c` retains the generated child Untyped caps, then creates the banner Frame caps directly from the original source at the exact GOP address. Device authority remains in the initial task; no derived device/frame caps are delegated to services.
+- A capability-only runtime self-test retypes a 4-KiB child Untyped, then a Frame from the parent at the next-page offset, checks cap presence/type, deletes both caps, and confirms empty slots. The temporary Frame is not mapped or accessed. Since seL4 exposes no direct physical-address query for that Frame cap, the expected offset follows from the audited pinned v17.0.0 free-index/alignment semantics.
+- Host-side Python CI [run #51402041736](https://github.com/alexalxandrov/HIOS/actions/runs/51402041736) passed **88 tests**, including planner coverage, GPT CRC validation and FAT32/GPT geometry negative tests.
+- Native/QEMU bootstrap CI [run #51401891734](https://github.com/alexalxandrov/HIOS/actions/runs/51401891734) passed the native build and **10/10 independent cold QEMU runtime checks**.
+- UEFI/OVMF CI [run #51401891719](https://github.com/alexalxandrov/HIOS/actions/runs/51401891719) passed **10/10 independent cold UEFI boots**. The runtime offset-retype self-test and cleanup passed; the GOP mapping/readback passed, including all 588 pixels with checksum `0xa274bbad52080b27`. OVMF uses framebuffer base `0x80000000), so the production mapping reported `prefix_steps=0`; the separate one-page offset self-test exercises a nonzero free-index offset. Host tests cover one- and multi-block prefix plans.
+- The image builder previously formatted the FAT32 filesystem over the entire remaining image after the 1-MiB offset, rather than limiting it to the 126-MiB GPT ESP. Independent inspection found the old image BPB declared 260,096 sectors while the GPT partition held 258,048; that image is superseded and must not be used for another physical write.
+- The builder now sets mformat's total sectors to exactly 258,048 and BPB hidden sectors to 2,048. New `tools/verify_uefi_image.py` checks protective MBR, both GPT header/array CRCs, reciprocal GPT metadata, ESP type/name, and requires FAT32 BPB total sectors and hidden sectors to match the GPT partition. The CI build emitted: `HIOS_UEFI_IMAGE_VALID bytes=134217728 disk_sectors=262144 esp=2048-260095 esp_sectors=258048 fat32_clusters=128007 sectors_per_cluster=2`.
+- UEFI artifact [17691478072](https://github.com/alexalxandrov/HIOS/actions/runs/51401891719/artifacts/17691478072), archive SHA-256 `c4afe17d946f27280da54331f6071dbf6a1f5da799f412579aa27879cd32e78d`. The generated 128-MiB image SHA-256 is `d885742b3a8c2a49ed89c826c2bed5562881d17413edebea890ef2c4798eb1a0`; internal `SHA256SUMS), independent GPT CRC checks and exact FAT32/ESP boundary checks passed.
+- **Physical Target 001 remains UNQUALIFIED.** The new validated image has not been written to USB or physically booted. A new destructive write requires a fresh device inventory/recovery review and explicit owner approval for this image. Do not touch the internal NVMe, Kali installation, UEFI NVRAM, BootOrder, Secure Boot settings, keys or firmware.
+
+
 # HIOS engineering status and agent handoff
+
+## 2026-12-23 — physical Target 001 handoff repeat and GOP Untyped safety correction
+
+- The owner repeated the removable-USB boot on the HP EliteBook x360 1030 G4 using the image built from feature commit `5c8d78b751466a51b7638d8c7a5b6889491bc60a`. The visible display again remained at `HIOS_GRUB_BOOT_HANDOFF_BEGIN`; the Transcend activity LED went dark. No USB disconnect, reset or host-side unmount was reported. This is the last visible GRUB marker only: without a physical serial capture, it does **not** establish whether seL4 entered, whether the initial task ran, or whether the task reached its final yield loop without a usable GOP mapping.
+- A source audit found a safety defect in the previous GOP backing selection. It accepted any device Untyped whose physical interval contained the framebuffer, then retyped frames from that Untyped and mapped them as though their physical base were the GOP framebuffer address. The pinned seL4 17.0.0 implementation allocates from the Untyped capability base plus its free index; `Untyped_Retype` has no arbitrary physical-offset argument. See upstream `src/object/untyped.c` at commit `62e345c240a15671484530b4e6e069ce266c28d7` (free-reference calculation and aligned retype base), and `src/kernel/boot.c` (the BootInfo descriptor physical base is also the Untyped cap base).
+- This explains why hosted OVMF did not expose the defect: the QEMU GOP address `0x80000000` exactly matched the selected device-Untyped base `0x80000000`. That emulated layout did not test the containing-but-different-base case. A mismatch on Target 001 is a plausible explanation for the static display, but it is not yet confirmed because the physical BootInfo/serial data is unavailable.
+- The exact-base-only guard on branch `fix/gop-untyped-base-alignment` was a temporary safety correction: it prevented mapping a wrong physical base while the more general aligned offset-carve design was investigated. The current feature-branch implementation supersedes the exact-base restriction with a bounded carve and exact-address Frame retype. The embedded child-ELF validation remains deferred until after the earliest root-task/GOP checkpoint.
+- Added host-side tests for exact-base selection, mismatched containing ranges, non-device regions, undersized regions, unaligned framebuffer addresses and unsupported pixel layouts. The corrected source commit `f80ec155e34d93c3531a6742ab95f25d3c8d4712` passed native/QEMU workflow [#51392857445](https://github.com/alexalxandrov/HIOS/actions/runs/51392857445) (10/10 independent cold boots) and UEFI/OVMF workflow [#51392857667](https://github.com/alexalxandrov/HIOS/actions/runs/51392857667) (10/10 independent cold boots with early GOP and final pixel readback). The host-side Python workflow [#51393803940](https://github.com/alexalxandrov/HIOS/actions/runs/51393803940) passed 77 tests, including all six new framebuffer-Untyped tests.
+- UEFI evidence artifact [17687607348](https://github.com/alexalxandrov/HIOS/actions/runs/51392857667/artifacts/17687607348), ZIP SHA-256 `2b42726482be2aa254cefcf66632d0252b9d4f588f3d0f803251959f81ded06b`. The generated 128 MiB USB image was independently extracted and checked: internal SHA256SUMS passed; primary/backup GPT header and partition-array CRCs passed; ESP FAT32 BPB was valid. Image SHA-256 `9dc666b80918edacffcf4bb80ec7deeb70c5a4aacda24e178ffde3959e748796`.
+- The new corrected image is prepared but has **not** been written to physical USB. The previous Transcend image must not be booted again because it contains the old containing-range mapping logic. A new physical write requires a fresh owner approval after re-identifying the removable drive.
+- **Physical status remains UNQUALIFIED.** No evidence currently distinguishes an early seL4 halt from a root task running without visible display output. Do not reflash or boot the existing image again: it contains the old framebuffer backing-selection logic. No internal NVMe, Kali, UEFI variables, firmware or Secure Boot settings were changed.
+
+## 2026-12-23 — first UEFI/OVMF end-to-end HIOS boot path passed
+
+- Draft [PR #31](https://github.com/alexalxandrov/HIOS/pull/31) adds a removable GPT/FAT32 UEFI image with `EFI/BOOT/BOOTX64.EFI`, GRUB2 x86_64-efi and a direct Multiboot2 handoff.
+- Hosted QEMU/OVMF run [#51346770700](https://github.com/alexalxandrov/HIOS/actions/runs/51346770700) passed. It booted the pinned seL4 kernel and HIOS root task from an emulated removable USB device; the kernel validated NX, accepted ACPI RSDT/MADT, started both isolated services, exercised the client fault/revoke/restart path and reached `HIOS_BOOTSTRAP_READY prototype=9`.
+- Assertion-enforced repeat [#51347288055](https://github.com/alexalxandrov/HIOS/actions/runs/51347288055) also passed on the current PR head. CI independently parsed the serial evidence and asserted `kernel=[0x100000,0xa13000)`, `module=[0x1992000,0x23a5000)`, `nonoverlap=1`, ACPI RSDT/MADT and final prototype-9 readiness.
+- The observed physical ranges were kernel `[0x100000, 0xa13000)` and first boot module `[0x1992000, 0x23a5000)`; the module starts above the complete kernel-image reservation. The module ELF content/program headers were not modified: the packaging step adds zero padding after the ELF payload so GRUB cannot place it in a PT_LOAD gap inside seL4's contiguous kernel reservation.
+- The boot chain used unsigned developer GRUB under OVMF with Secure Boot not enabled. It does **not** qualify Secure Boot/shim-lock, signed manifests, TPM measurements, anti-rollback, framebuffer display, Target 001 firmware or physical hardware.
+- The HIOS supervisor in this result is still the finite prototype-9 root-task experiment; it is not the persistent supervisor proposed by PR #30. The kernel/boot artifact is not a desktop.
+- No physical USB stick was written, no internal disk or Kali was touched, and no EFI NVRAM, Secure Boot, key database or firmware setting was changed. The physical Target 001 boot remains unauthorized and separately gated.
+
+## 2026-12-23 — shared supervisor event endpoint validated
+
+- [PR #29](https://github.com/alexalxandrov/HIOS/pull/29) remains Draft and is stacked on PR #28. No prototype branches are merged to `main`; current main HEAD remains `045412695a03a24a979a417ee6bf5da72d3ad5b0`.
+- Prototype 9 CI [run #51336315466](https://github.com/alexalxandrov/HIOS/actions/runs/51336315466) passed native x86_64 build, child ELF/BootInfo evidence, ten independent cold QEMU boots and NX-disabled fail-closed validation. Evidence artifact [17663502882](https://github.com/alexalxandrov/HIOS/actions/runs/51336315466/artifacts/17663502882).
+- The service status Endpoint and TCB fault endpoint now share one kernel Endpoint object. Ordinary status caps retain `CanWrite`; fault endpoint caps use `CanWrite + CanGrantReply` and carry role badges. A bounded dispatcher routes by MessageInfo label and checks the badge and the expected fault address/IP.
+- The QEMU gate required two service events plus one client VMFault for the faulting generation, and two service events with no fault for the clean generation. Ten independent cold boots passed. The existing independent-client-restart scenario also remained green.
+- **Important limit:** this is a finite test dispatcher (two service events plus zero or one fault), not a resident supervisor loop. It has no persistent task lifecycle, event queue, timeout/cancellation, policy-driven restart/backoff, resource quotas, stable ABI or final service registry. ADR-0002 remains PROPOSED.
+- Builds and QEMU remained on disposable GitHub-hosted runners. No local Kali changes, physical boot, disk, EFI, firmware, hardware device, DMA or IOMMU operation was performed.
+
+## 2026-12-23 — independent client restart prototype validated
+
+- Current `main` remains `045412695a03a24a979a417ee6bf5da72d3ad5b0`. No prototype code from the stacked branches has been merged to `main`.
+- Open Draft PR stack: [#25](https://github.com/alexalxandrov/HIOS/pull/25) (child ELF / separate VSpace and service isolation, base `main`), [#26](https://github.com/alexalxandrov/HIOS/pull/26) (execution gates / roadmap, base `main`), [#27](https://github.com/alexalxandrov/HIOS/pull/27) (supervisor lifecycle and three resource domains, stacked on #25), and [#28](https://github.com/alexalxandrov/HIOS/pull/28) (independent client restart while preserving the server, stacked on #27), and [#29](https://github.com/alexalxandrov/HIOS/pull/29) (shared supervisor event endpoint, stacked on #28). All remain Draft; no merge is authorised by this status entry.
+- Prototype 7 CI [run #51332208662](https://github.com/alexalxandrov/HIOS/actions/runs/51332208662) passed 10/10 independent cold QEMU boots. It verified three physically non-overlapping non-device Untyped pools (server, client, control), selective client source revocation, server CNode/TCB/PML4 preservation, and separate final cleanup. Evidence artifact [17661194198](https://github.com/alexalxandrov/HIOS/actions/runs/51332208662/artifacts/17661194198).
+- Prototype 8 CI [run #51334464535](https://github.com/alexalxandrov/HIOS/actions/runs/51334464535) passed native build, ELF/BootInfo evidence, 10/10 cold QEMU boots and NX-disabled fail-closed validation. During generation 1 the client faults, its own Untyped derivation tree is revoked, and its TCB/CNode/VSpace are removed while the generation-1 server remains RUNNING. A replacement client is created as generation 2 from the reclaimed client pool; its recovery PING is accepted by the original generation-1 server, which returns a validated reply and reports recovery status. The monitor path validates four initial service reports and two replacement/recovery reports. Final cleanup revokes the client pool again after both client generations have been torn down. Evidence artifact [17664210106](https://github.com/alexalxandrov/HIOS/actions/runs/51334464535/artifacts/17664210106).
+- This is a bounded hosted-QEMU mechanism test, **not** a persistent supervisor. The original server accepts one controlled recovery request and then the experiment shuts down both services. A permanent event loop, queued asynchronous health events, timeout/cancellation semantics, restart policy/backoff, quotas, stable service registry and ABI remain unimplemented. ADR-0002 remains PROPOSED.
+- The custom HIOS NX/Execute kernel patch is not covered by upstream seL4 proof claims. X64 formal assurance remains limited to the previously documented C-level slowpath scope; HIOS services, the linked kernel binary, boot chain and target hardware are not thereby formally verified or qualified.
+- All builds and QEMU tests ran on disposable GitHub-hosted runners. No local Kali changes, physical boot, disk, EFI variables, firmware, devices, DMA or IOMMU operations were performed.
 
 ## 2026-12-22 — VSpace/ASID design gate and hosted proof result
 
@@ -206,3 +285,335 @@ A green end-to-end run will establish the selected seL4 17.0.0 X64 formal-proof 
 The project owner explicitly accepted [ADR-0007](adr/0007-vspace-asid-isolation.md) on 2026-12-22. The accepted scope is the first isolated child process on the pinned seL4 17.0.0 X64 single-core classic non-MCS profile: distinct CSpace and VSpace/ASID, private code/data/stack/IPC-buffer frames, one explicitly shared test frame, constrained Endpoint delegation, fault-path tests, and capability-safe cleanup. No permanent ABI, allocator, service manager, SMP, DMA/IOMMU, driver, physical boot or hardware qualification is accepted by this decision.
 
 The owner decision is reflected in the ADR status and ADR register on the VSpace design branch. The design PR's hosted validation run #73 passed, including native build, evidence capture, and disposable QEMU Prototype 2 regression: https://github.com/alexalxandrov/HIOS/actions/runs/51171272676. The regression still proves only the existing shared-VSpace/CSpace prototype, not the newly accepted memory-isolation experiment. Implementation starts after this design PR is merged.
+
+## First isolated child VSpace implementation — 2026-12-22
+
+Owner acceptance of ADR-0007 is recorded in main via PR #24 (squash commit `045412695a03a24a979a417ee6bf5da72d3ad5b0`). Implementation branch: `feature/child-vspace-isolation-prototype`; draft PR #25.
+
+Completed in the implementation branch:
+- A separate freestanding child payload source and linker script (`bootstrap/child/payload.c`, `bootstrap/child/child.ld`), not linked into the root task.
+- A fail-closed ELF64/x86-64 host validator (`tools/verify_hios_child_elf.py`) and negative unit tests.
+- Hosted QEMU workflow builds, validates, hashes and retains the child ELF, while retaining the existing Prototype 2 QEMU regression.
+- No runtime VSpace mapping or memory-isolation claim yet.
+
+Current hosted validation:
+- First child ELF/QEMU build [#75](https://github.com/alexalxandrov/HIOS/actions/runs/51172849521) failed at compile because the freestanding target inherited `-nostdinc` and included `stdint.h`; the payload now uses only seL4 word types.
+- Corrected native build and existing QEMU regression [#77](https://github.com/alexalxandrov/HIOS/actions/runs/51173334293) is running.
+- Host-side Python tests [#29](https://github.com/alexalxandrov/HIOS/actions/runs/51173420107) passed on the latest branch commit, including valid ELF and negative TLS/W+X/relocation cases.
+
+**Blocking source finding:** pinned seL4 17.0.0 X64 `makeUserPTE()` passes literal zero for the PTE XD bit, and the public Page Map API has no execute-disable permission. Thus ELF PF_* flags and GNU_STACK metadata do not enforce runtime W^X. See [SEL4-17.0.0-X64-EXECUTE-PERMISSIONS.md](research/SEL4-17.0.0-X64-EXECUTE-PERMISSIONS.md). ADR-0007 remains ACCEPTED, but its W^X requirement is not currently implementable with the unmodified pinned API. No runtime mapping code will be added until the owner chooses between a separately reviewed kernel/libsel4 NX extension and an explicit disposable-prototype-only exception with no W^X claim.
+
+
+## W^X kernel-extension decision (2026-12-22)
+
+The owner selected the strict path: preserve W^X and develop a seL4 X86-64 kernel/libsel4 API extension. A prototype-only RWX exception is not authorized. The decision is recorded in ADR-0007 and the design is tracked in `docs/research/SEL4-X86-64-WX-KERNEL-API-EXTENSION-DESIGN.md`.
+
+Pinned-source audit now identifies the main enforcement path: X64 frame-cap storage has an unused bit available for execute authority; `Arch_maskCapRights()` is the frame-cap derivation/attenuation point; the X86 frame Map decoder and `makeUserPTE()` must enforce the requested execute right. The generic public `seL4_CapRights_t` is shared across architectures, so its API/ABI compatibility impact remains under design review. No kernel implementation or runtime VSpace mapping has been added.
+
+The latest recorded QEMU workflow run (#77) failed during compilation of `hios-child-payload`: `sel4/config.h` could not find generated `autoconf.h`. The child target was updated to link `sel4_autoconf` directly so the generated configuration include path propagates. This fix has not yet been validated by a subsequent hosted run. The existing child ELF remains an unexecuted build artifact.
+
+
+### Follow-up source audit — boot permissions and physical aliases
+
+Additional pinned-source findings:
+- X64 `create_mapped_it_frame_cap(..., executable)` currently declares `executable UNUSED`; initial-task ELF executable flags are not carried into frame-cap authority. `create_it_frame_cap()` creates initial-task frames with read/write VM rights. The initial IPC-buffer and BootInfo frame caps are created with `executable=false`, so the extension must preserve their non-executable status.
+- Newly retyped small/large/huge frame-cap constructors also need an explicit execute-authority initialization.
+- A per-PTE Write/Execute exclusion alone is insufficient for the stronger physical-frame W^X property: two different caps can potentially map the same frame with writable and executable permissions in separate address spaces. The design now records this alias-exclusion problem and the required transition/revocation analysis.
+- Execute authority defaults for retyped RAM remain intentionally unresolved. Default-no-execute requires a safe trusted code-loading promotion path; default-execute requires a rigorous attenuation/delegation policy. No kernel code has been changed.
+
+Hosted status on current implementation branch: host-side Python tests passed (run #38). The X64 hosted refinement workflow run #44 passed its workflow lint job; its proof checkpoint job was skipped. No new bootstrap/QEMU run has been returned for the latest branch head, so the `sel4_autoconf` CMake correction remains unvalidated. The draft implementation PR remains open and unmerged.
+
+### Formal refinement impact — pinned l4v audit
+
+The pinned l4v source (`12c300e75bb0ca0c82f76496fafacd7e614c0aba`) confirms this is a coordinated kernel + libsel4 + abstract-model + C-refinement change, not kernel C alone:
+- `spec/haskell/src/SEL4/API/Types.lhs` decodes/encodes exactly four rights bits.
+- `proof/crefine/X64/SR_lemmas_C.thy` models the four-bit rights word and proves its conversion to the abstract rights type.
+- `proof/crefine/X64/CSpace_C.thy` contains the frame-cap rights mask and C correspondence lemmas.
+- `proof/crefine/X64/Wellformed_C.thy` relates the C frame-cap fields to abstract `PageCap`.
+- `proof/crefine/X64/VSpace_C.thy` currently proves `makeUserPTE` returns `xd=0`; that specification must be revised to depend on executable permission.
+This widens the patch and proof gate substantially. The design now records the exact files and obligations. No seL4 or l4v source patch has been applied.
+
+### Candidate W^X alias-control model — MDB revocation audit
+
+Pinned X86 source confirms frame-cap copies are currently not marked revocable by `Arch_isCapRevocable()`; ordinary frame-cap derivation falls through to `Mode_deriveCap()`. Each frame cap stores its own mapping ASID/address, and Page Map only prevents remapping that particular cap at a different address. Therefore per-cap mapping state is not proof of physical-frame alias exclusion.
+
+A candidate model is now documented in `docs/research/SEL4-X86-64-WX-KERNEL-API-EXTENSION-DESIGN.md`: make frame-cap descendants revocable, then permit a privileged one-way RW-to-RX seal only on the authoritative retype-result cap after it is unmapped and all derived caps are revoked. The model still requires proof that the MDB identifies one authoritative lineage per physical frame, including boot-created frames, and that no alternate retype path can create an alias. If that cannot be established, a kernel-tracked physical-frame alias registry is required. This is a research candidate, not implemented or proven.
+
+No kernel/libsel4/l4v source patch has been made. The PR remains draft. Current host test run #41 passed; refinement workflow run #47 has its proof job skipped and lint status still pending at last poll.
+
+
+Further MDB tracing: retype uses `createNewObjects()` -> `insertNewCap()`; the new frame-cap MDB node points back to its source untyped cap and is marked revocable. CNode Copy/Mint instead use `cteInsert()`, whose revocable flag comes from `isCapRevocable()`. X86 `Arch_isMDBParentOf()` returns true after the generic same-region check. This supports a candidate distinction between a retype-result frame-cap root and frame-cap descendants, if frame-cap-to-frame-cap derivations are marked revocable. Root identification via the immediate MDB predecessor (untyped vs frame cap) still requires validation against moves, rotates, deletion, boot-created frames and all creation paths. No implementation or proof claim yet.
+
+
+Boot-path refinement: initial-task frame caps are not linked into the MDB under an untyped parent. `create_frames_of_region()` uses `provide_cap()` -> `write_slot()`, and `write_slot()` initializes a `nullMDBNode`. Therefore an immediate-MDB-predecessor root test is insufficient across boot and retype creation paths. The design now considers a dedicated X64 `capFSealRoot` marker set only by trusted kernel frame-cap creation and cleared on every CNode Copy/Mint derivation; Move/Rotate preserve it. Boot code frames should be RX directly from ELF metadata; the seal transition is for dynamically retyped frames. This remains a candidate, not implemented or proven.
+
+
+### Initial-task boot W^X is a separate blocking path
+
+Pinned X86 boot source confirms `ui_info_t` carries only the contiguous physical region, virtual/physical offset and entry point; it does not carry ELF PT_LOAD segment permissions. `load_boot_module()` parses the ELF only to get memory bounds and entry point, then calls `elf_load()`. Later, `create_frames_of_region()` maps every page in the contiguous image range with `executable=true`; X64 frame creation currently assigns RW rights and the boot PTE path clears XD. Therefore the initial HIOS root task is also RWX today.
+
+The design now requires carrying a bounded, validated PT_LOAD permission table from `load_boot_module()` into the boot mapping loop, computing per-page permissions, rejecting page-level W+X segment overlap, and mapping code RX, rodata R--/XD, data+BSS RW/XD. BootInfo and IPC remain XD. This is necessary to honor the owner's no-RWX-exception decision from the first root-task instruction. No code patch has been made.
+
+
+### ELF page-granularity W^X validation (implemented in HIOS host tooling)
+
+Extended `tools/verify_hios_child_elf.py` to state and enforce the page-table granularity rule explicitly: distinct PT_LOAD byte ranges that share one 4 KiB page are rejected, because their combined hardware mapping permissions could become W+X even if neither segment individually has both PF_W and PF_X. Added `test_rejects_distinct_segments_sharing_one_page`.
+
+Hosted validation: [host-side tests run #50](https://github.com/alexalxandrov/HIOS/actions/runs/51177495923) passed. Log confirms **60 tests**, including the new shared-page W^X negative test. This validates HIOS's ELF metadata gate only; it does not establish runtime seL4 XD enforcement or initial-task boot permissions.
+
+
+### Hosted child ELF build and Prototype 2 QEMU regression — passed
+
+[GitHub Actions run #93](https://github.com/alexalxandrov/HIOS/actions/runs/51180000439) passed end-to-end on the hosted Ubuntu runner. The run completed native build setup, pinned tutorial sync, root-task/kernel build, child ELF link, ELF validation, BootInfo evidence capture and disposable QEMU regression. Evidence artifact: [hios-bootstrap-qemu-evidence.zip](https://github.com/alexalxandrov/HIOS/actions/runs/51180000439/artifacts/17598836249).
+
+The freestanding child link fix:
+- isolates the child target in `bootstrap/child/CMakeLists.txt` with a directory-local link rule that omits root-task CRT startup objects while retaining architecture flags and libgcc;
+- uses `seL4_SendWithMRs()` to avoid TLS IPC-buffer access;
+- compiles the inline message-info constructor with `NDEBUG`;
+- passes unused MR pointers as C null pointer constants, requiring no libc headers.
+
+Validated child ELF:
+- SHA-256 `3dc492695761b301a509fe8fcd902971c31e08f616d3c3ea6dc5fd9005aada8a`
+- ELF64 ET_EXEC, entry `0x600000`
+- three non-overlapping PT_LOAD segments: RX text, R-- rodata, RW data
+- GNU_STACK RW/non-executable; no PT_TLS; no relocations
+- validator marker: `HIOS_CHILD_ELF_VALID entry=0x600000 segments=3 stack_flags=6`
+
+QEMU serial regression passed all Prototype 2 retype negative/positive cases, child CNode/TCB creation/configuration, endpoint mint and cleanup. Final marker: `HIOS_BOOTSTRAP_READY prototype=2 authority=child-cspace-send-only services=0`.
+
+**Scope limitation remains explicit:** serial output says `shared_vspace=1 memory_isolation=0 services=0`. The child ELF is built and validated but not yet mapped or executed. No isolated VSpace, runtime XD enforcement, child service or production OS is claimed.
+
+The same evidence captures current boot artifacts: root-task ELF has TLS and an RWE GNU_STACK; kernel ELF has RWE LOAD segments. The root-task image is not reused as the child payload. ADR-0007's W^X requirement for user child mappings remains blocked on the kernel/libsel4 extension and the separate boot PT_LOAD permission work described in the W^X design.
+
+
+### Root-task non-executable stack metadata — run #98 passed
+
+Added `-Wl,-z,noexecstack` to the root-task link and made the hosted evidence workflow reject an ELF whose `PT_GNU_STACK` header has Execute set. [Run #98](https://github.com/alexalxandrov/HIOS/actions/runs/51180771634) passed the new check, child ELF validation and Prototype 2 QEMU regression. Captured root-task ELF now reports `GNU_STACK RW` rather than `RWE`. Evidence artifact: [hios-bootstrap-qemu-evidence.zip](https://github.com/alexalxandrov/HIOS/actions/runs/51180771634/artifacts/17598993564).
+
+This is ELF metadata hardening only. The pinned kernel's initial-task mapper still maps one contiguous image region and does not apply PT_LOAD page permissions; no runtime W^X claim is made.
+
+
+### First seL4 kernel-source patch: X64 NX/NXE boot — validated
+
+Added a pinned overlay patch at `patches/sel4-17.0.0/0001-x86-64-require-nx-and-enable-nxe.patch`, applied by the hosted workflow after verifying upstream kernel commit `62e345c240a15671484530b4e6e069ce266c28d7`.
+
+The patch:
+- checks CPUID extended leaf `0x80000001`, EDX bit 20, and halts if NX is absent;
+- sets EFER.NXE (bit 11) together with LME before paging is enabled;
+- reads EFER back and halts if NXE did not stick;
+- emits `HIOS_CPU_NX_READY` only after the readback check.
+
+[Hosted run #104](https://github.com/alexalxandrov/HIOS/actions/runs/51182150233) passed: patch applied, patched kernel compiled, root task/child ELF checks passed, NX-ready serial marker appeared, and the Prototype 2 QEMU regression completed. Evidence artifact: [hios-bootstrap-qemu-evidence.zip](https://github.com/alexalxandrov/HIOS/actions/runs/51182150233/artifacts/17600072491). Patch SHA-256: `f8ac15c05af2e251d1dd36325a9fd65a469446c635f3101ef796bde8115b1728`.
+
+**Scope limitation:** this patch only enables and verifies the CPU NX mechanism. It does not yet set XD on user PTE/PDE leaves, add Execute authority to frame caps, implement the RW-to-RX sealing/alias exclusion transition, or create a child VSpace. QEMU still reports `shared_vspace=1 memory_isolation=0 services=0`.
+
+
+### NX/NXE kernel boot patch — validated by hosted QEMU run #104
+
+The first pinned seL4 X64 kernel-source patch is now applied by the hosted build workflow and has passed end-to-end validation: [run #104](https://github.com/alexalxandrov/HIOS/actions/runs/51182150233). The patch:
+- checks CPUID extended feature leaf availability and NX support;
+- sets EFER.NXE together with LME before paging;
+- reads EFER back and halts if NXE did not remain set;
+- emits `HIOS_CPU_NX_READY` only after the readback check.
+
+The workflow successfully applied the patch to the exact pinned kernel checkout, built all ELF artifacts, validated the root-task non-executable stack and child ELF segment metadata, and passed disposable QEMU regression. QEMU serial output includes `HIOS_CPU_NX_READY`, retype positive/negative markers, and `HIOS_BOOTSTRAP_READY prototype=2 authority=child-cspace-send-only services=0`. Evidence artifact: [hios-bootstrap-qemu-evidence.zip](https://github.com/alexalxandrov/HIOS/actions/runs/51182150233/artifacts/17600072491).
+
+**What this does not yet prove:** no user PTE has XD enforced by the kernel; no frame-cap Execute authority exists; child and root still share VSpace; child payload is not loaded/executed; no service is started. The patch enables hardware NXE and proves its readback only. The next kernel milestone is a reviewed X64-only Execute capability design propagated through frame-cap derivation and Page Map, followed by PTE XD enforcement and formal/build matrix checks.
+
+
+### NX fail-closed negative QEMU test — run #111 passed
+
+The hosted workflow now performs two boots:
+1. Normal Nehalem CPU: kernel emits `HIOS_CPU_NX_READY`, passes Prototype 2 retype/child-Cspace regression and reaches `HIOS_BOOTSTRAP_READY`.
+2. NX-disabled Nehalem CPU (`--extra-cpu-opts="-nx"`): kernel emits `HIOS_CPU_NX_REQUIRED`, enters the intentional halt loop (timeout exit 124), and never emits `HIOS_CPU_NX_READY` or `HIOS_BOOTSTRAP_READY`.
+
+[QEMU run #111](https://github.com/alexalxandrov/HIOS/actions/runs/51184359780) passed end-to-end, including both boots and artifact upload. Evidence: [hios-bootstrap-qemu-evidence.zip](https://github.com/alexalxandrov/HIOS/actions/runs/51184359780/artifacts/17601085717). Host tests [run #74](https://github.com/alexalxandrov/HIOS/actions/runs/51184359765) passed; refinement workflow lint [run #80](https://github.com/alexalxandrov/HIOS/actions/runs/51184359897) passed, while proof execution remains skipped on PRs.
+
+This validates CPU feature detection and fail-closed NXE boot behavior only. It does not yet validate XD on user PTEs, Execute capability attenuation, alias exclusion, isolated VSpaces or a running child service.
+
+
+### X64 Execute-capability / XD mapping patch added — validation pending
+
+Added `patches/sel4-17.0.0/0002-x86-64-frame-execute-right.patch` and wired it into the hosted kernel overlay after the already-validated NX/NXE patch. The patch attempts the first end-to-end implementation of the selected X64-only rights strategy:
+- adds `capFExecute` to the X64 frame-cap padding without changing the IA32 frame-cap layout;
+- keeps the generic four-field `seL4_CapRights_t` constructor intact and adds X64-only `seL4_X86_CapRights_setExecute/getExecute` helpers using the next rights-word bit;
+- preserves that fifth bit in X64 kernel `wordFromRights()`;
+- attenuates `capFExecute` through X64 CNode Copy/Mint rights masking;
+- computes effective Execute in Page Map, rejects per-mapping Write+Execute, and passes Execute to the 4 KiB PTE constructor so XD is set when Execute is absent;
+- forces 2 MiB and 1 GiB user mappings NX for this first implementation and rejects Execute requests for those sizes;
+- initializes device frame caps as non-executable and carries the boot helper's existing executable flag into boot-created frame caps.
+
+This is an implementation attempt, **not yet a validated kernel change**. The hosted [QEMU run #115](https://github.com/alexalxandrov/HIOS/actions/runs/51185052122) is queued/running the patch-application, generated-header, compile and regression checks. Formal l4v model/proof updates are not included in this patch; no proof claim is made. Physical-frame alias exclusion also remains unresolved, so this patch's W^X check is per mapping only and is not a global physical-frame W^X guarantee.
+
+
+### Execute overlay switched to guarded source transformation
+
+The first unified-diff version of the Execute patch did not apply cleanly in hosted run #115: the \`git apply --recount --check\` step reported context mismatches in the X86 rights and mapping files, so no kernel source was changed and all later build/QEMU steps were skipped. This was a patch-context failure, not a C compiler failure.
+
+Replaced the brittle diff with \`tools/apply_sel4_x64_execute_patch.py\`. It performs exact-string, expected-count-checked edits against the pinned kernel tree, validates every source match before writing any file, and then the workflow archives the actual resulting \`git diff\` plus SHA-256 hashes of both kernel overlays. The Execute transformation is now under hosted validation in [QEMU run #120](https://github.com/alexalxandrov/HIOS/actions/runs/51185612024). No Execute/XD enforcement success is claimed until this run passes the patch transformer, generated-header build, kernel compile and QEMU regression.
+
+
+### First X64 Execute-right / XD kernel patch compiled and booted — run #122 passed
+
+The exact-match transformer was corrected to use \`seL4_Word\` in the libsel4 helpers (the freestanding kernel include context does not expose \`seL4_Bool\`). Hosted [run #122](https://github.com/alexalxandrov/HIOS/actions/runs/51186005426) passed end-to-end:
+- transformer applied the X64 Execute changes to 9 pinned seL4 source files;
+- generated frame-cap headers and all kernel/root-task targets compiled;
+- root/child ELF and BootInfo evidence checks passed;
+- normal QEMU boot emitted \`HIOS_CPU_NX_READY\` and completed Prototype 2;
+- NX-disabled QEMU boot emitted \`HIOS_CPU_NX_REQUIRED\` and halted before bootstrap;
+- evidence artifact: [hios-bootstrap-qemu-evidence.zip](https://github.com/alexalxandrov/HIOS/actions/runs/51186005426/artifacts/17600707674).
+
+The archived \`hios-kernel-patch.diff\` confirms the implemented code path:
+- X64 frame-cap layout gains \`capFExecute\`; newly retyped non-device RAM frame caps carry maximum Execute authority and device frame caps do not.
+- X64-only libsel4 \`seL4_X86_CapRights_setExecute/getExecute\` helpers use the next rights-word bit without changing the generic four-field \`seL4_CapRights_new\` constructor.
+- X64 \`wordFromRights()\` preserves the additional bit; \`Arch_maskCapRights()\` attenuates frame-cap Execute authority during CNode Copy/Mint.
+- X86 Page Map intersects the Execute request with frame-cap authority, rejects a single mapping with Write+Execute, and passes effective Execute to the 4 KiB PTE constructor.
+- 2 MiB and 1 GiB user mappings are forced NX and executable requests for those sizes are rejected.
+- boot-created frame caps now carry the existing executable flag; boot PTE XD follows that cap flag.
+
+**Scope limitation:** the QEMU program still does not create a user Page Map with the new Execute bit, so runtime XD behavior and W+X rejection have not yet been exercised. The child payload is still not mapped or executed; parent/child still share the initial VSpace; no isolated service exists. Per-mapping W^X is not physical-frame alias exclusion. The initial task image still uses the pinned contiguous RWX boot mapping path. The modified kernel is an unverified HIOS fork until the corresponding l4v model and X64 refinement obligations are updated and proved.
+
+
+### Runtime X64 Execute-capability and hardware XD test — run #135 passed
+
+[Hosted QEMU run #135](https://github.com/alexalxandrov/HIOS/actions/runs/51188372072) passed end-to-end, including the new runtime Execute test and the NX-disabled fail-closed boot. Evidence artifact: [hios-bootstrap-qemu-evidence.zip](https://github.com/alexalxandrov/HIOS/actions/runs/51188372072/artifacts/17600864252).
+
+The root task now performs the following test against a real retyped 4 KiB frame:
+1. Maps the frame RW/NX at \`0x580000\`, writes \`UD2\`, and unmaps it.
+2. Maps the same frame RX using \`seL4_X86_CapRights_setExecute(seL4_CanRead, 1)\`; this succeeds and is unmapped.
+3. Requests RWX on one mapping; the kernel rejects it with \`seL4_IllegalOperation\` (numeric 3).
+4. Mints a derived frame cap with \`seL4_CanRead\` only, removing Execute authority.
+5. Requests RX using that derived cap; Page Map succeeds but effective Execute is false, so the PTE is NX.
+6. Runs the child TCB at \`0x580000\`. Instruction fetch faults and the parent receives \`seL4_Fault_VMFault\`: \`label=5 ip=0x580000 addr=0x580000 prefetch=1\`.
+7. Deletes both frame caps, unmaps the frame and revokes the source untyped; the child fault endpoint is cleaned up.
+
+The first attempt correctly produced a code-page VM fault but could not deliver it because the child's fault endpoint lacked GrantReply. The test now keeps the normal endpoint send-only in child CSpace slot 1 and mints a dedicated fault endpoint with \`seL4_CapRights_new(1,0,0,1)\` in slot 2. Fault delivery and cleanup now pass.
+
+Final serial markers:
+- \`HIOS_EXEC_NEGATIVE case=write_execute expected=3 actual=3\`
+- \`HIOS_EXEC_FAULT label=5 badge=0 ip=0x580000 addr=0x580000 prefetch=1\`
+- \`HIOS_EXEC_PROTECTION_READY wx_rejected=1 execute_cap_attenuated=1 nx_instruction_fault=1\`
+- \`HIOS_BOOTSTRAP_READY prototype=2 authority=child-cspace-send-only-fault-reply services=0\`
+
+Host tests [run #90](https://github.com/alexalxandrov/HIOS/actions/runs/51188372034) passed. Refinement workflow lint [run #96](https://github.com/alexalxandrov/HIOS/actions/runs/51188372199) passed; formal proof execution was skipped by PR policy.
+
+**Remaining limitations:** this is a shared-VSpace test, not separate address-space isolation; no child service is running. The runtime test demonstrates per-mapping W^X, CNode Mint Execute attenuation and hardware XD on X64 4 KiB mappings. It does not prevent writable/executable aliases of one physical frame. 2 MiB/1 GiB user mappings are NX-only in this implementation. The initial task's contiguous boot mapping remains RWX. The modified kernel has not been re-proved in l4v; upstream assurance claims do not transfer.
+
+
+### Child ELF embedded in root task and parsed at boot — run #146 passed
+
+The build now generates \`hios_child_payload_blob.S\` using \`bootstrap/embed_binary_asm.py\`, embedding the independently linked child ELF as read-only data in the root task. The helper lives under \`bootstrap/\` because the hosted workflow stages that directory as the root-task project; an initial attempt referenced \`../tools\` and failed because that path is not present in the staged workspace. The corrected staged helper is validated.
+
+At startup, the root task parses the embedded ELF64 header and program headers fail-closed. It requires ET_EXEC / x86-64 / little-endian, three one-page PT_LOAD segments within the child address window, exact RX/R/RW permissions, an entry point in RX text, no W+X segment, no PT_TLS/PT_DYNAMIC/PT_INTERP, and a non-executable GNU_STACK. It emits:
+\`HIOS_CHILD_ELF_EMBEDDED size=18880 entry=0x600000 load_segments=3\`.
+
+[Hosted QEMU run #146](https://github.com/alexalxandrov/HIOS/actions/runs/51190278867) passed with this marker, the runtime Execute/XD protection test, and the NX-disabled fail-closed boot. Evidence artifact: [hios-bootstrap-qemu-evidence.zip](https://github.com/alexalxandrov/HIOS/actions/runs/51190278867/artifacts/17602941873). Host tests [run #96](https://github.com/alexalxandrov/HIOS/actions/runs/51190278832) passed; refinement workflow lint [run #102](https://github.com/alexalxandrov/HIOS/actions/runs/51190278895) passed with proof execution skipped.
+
+**Remaining:** the embedded child ELF is parsed but not yet copied into frames, mapped into a separate PML4/ASID, or executed. The current child TCB still runs the bootstrap C function in the shared initial VSpace.
+
+
+### Separate child PML4/ASID, embedded ELF execution and parent-memory isolation — run #157 passed
+
+[Hosted QEMU run #157](https://github.com/alexalxandrov/HIOS/actions/runs/51192062515) passed end-to-end. Evidence artifact: [hios-bootstrap-qemu-evidence.zip](https://github.com/alexalxandrov/HIOS/actions/runs/51192062515/artifacts/17604736076). Host tests [run #102](https://github.com/alexalxandrov/HIOS/actions/runs/51192062502) passed. Refinement workflow lint [run #108](https://github.com/alexalxandrov/HIOS/actions/runs/51192062490) passed; formal proof execution was skipped by PR policy.
+
+The root task now:
+1. Allocates a distinct X64 PML4, PDPT, PageDirectory and PageTable from a 64 KiB-or-larger RAM untyped.
+2. Assigns the PML4 a fresh ASID from \`seL4_CapInitThreadASIDPool\`.
+3. Maps the PDPT, PD and private PT into the child PML4; maps a separate PT into the initial parent VSpace for the explicit shared page.
+4. Loads the embedded child ELF's three one-page PT_LOAD segments into distinct frames at \`0x600000\` (RX), \`0x601000\` (R/NX), and \`0x602000\` (RW/NX). The child stack is at \`0x7f0000\`, IPC buffer at \`0x7e0000\`, and explicit shared page at \`0x720000\`.
+5. Maps only the child-owned segments, stack, IPC buffer and shared page into the child VSpace. The shared frame is represented by two frame capabilities: parent mapping and a CNode-Copied child capability attenuated to Read/Write (no Execute).
+6. Reconfigures the child TCB to use the new PML4/ASID and executes the embedded ELF at \`0x600000\`.
+7. Receives child IPC and verifies the private data + rodata calculation through the shared page:
+   \`label=0x48494f53 length=1 mr0=0xdbd3ddf1d3f5c423 shared=0xdbd3ddf1d3f5c423\`.
+8. The child writes a marker to the shared page and attempts to read the parent's code at \`0x400000\`. The parent receives the expected data-access VMFault:
+   \`label=5 ip=0x6000b1 addr=0x400000 prefetch=0 shared_marker=0x504152454e545f52\`.
+9. The child is suspended and deleted. All child frames are unmapped, page tables are unmapped in reverse order, all caps are deleted, the PML4 finalisation releases its ASID, and the source untyped is revoked. The workflow requires the cleanup marker.
+
+Final markers:
+- \`HIOS_CHILD_VSPACE_READY separate_pml4=1 asid_assigned=1 private_segments=3 shared_frames=1 parent_memory_fault=1\`
+- \`HIOS_CHILD_VSPACE_CLEANUP revoke_frames=0 unmap_page_tables=0 release_asid=1\`
+- \`HIOS_BOOTSTRAP_READY prototype=3 authority=child-cspace-send-only-fault-reply vspace=separate-asid memory_isolation=1 services=0\`
+
+This is the first end-to-end child ELF execution in a separate address space with an explicit shared-memory channel and a negative test proving the child cannot read the parent's user mapping.
+
+**Remaining:** this is one disposable child payload that deliberately faults after its IPC test, not a persistent OS service. Ten cold QEMU runs required by ADR-0007 have not yet been completed. The system still lacks a service manager, general IPC protocol, restart lifecycle, device manager, drivers and storage/network stack. The current alias policy is explicit for this shared frame but is not a global physical-frame alias tracker. The initial task boot mapping remains RWX, large user pages are NX-only, and the modified kernel has not been formally re-proved in l4v.
+
+
+### ADR-0007 ten cold QEMU runs — all passed
+
+[Hosted QEMU run #162](https://github.com/alexalxandrov/HIOS/actions/runs/51192865480) completed ten independent cold boots. Each iteration starts a fresh QEMU process with fresh guest RAM and independently checks the complete bootstrap, NXE, W^X, child ELF, separate PML4/ASID, explicit shared frame, parent-memory fault and cleanup markers. All ten passed:
+- Runs 1–10 each emitted exactly one \`HIOS_BOOTSTRAP_READY prototype=3\` marker.
+- Each run emitted \`HIOS_CHILD_VSPACE_READY\` and \`HIOS_CHILD_VSPACE_CLEANUP\`.
+- Per-run serial, QEMU and debugcon logs are retained in \`hios-cold-logs/run-01..10-*\` in the [evidence artifact](https://github.com/alexalxandrov/HIOS/actions/runs/51192865480/artifacts/17602644387).
+- The separate NX-disabled fail-closed boot also passed.
+
+Host tests [run #105](https://github.com/alexalxandrov/HIOS/actions/runs/51192865304) passed. Refinement workflow lint [run #111](https://github.com/alexalxandrov/HIOS/actions/runs/51192865303) passed; formal proof execution remains skipped by PR policy.
+
+This satisfies ADR-0007's ten-cold-QEMU-run acceptance criterion. The explicit guard-page fault test remains to be added; the current stack layout leaves the page immediately below the child stack unmapped, but it is not yet exercised by a negative runtime test.
+
+
+### Child stack guard-page fault — run #172 passed
+
+The child prototype now deliberately probes the unmapped page immediately below its one-page stack after the parent-memory isolation fault. The guard probe is entered at the dedicated child payload section offset and writes to the guard page while the child remains in its separate PML4/ASID.
+
+[Hosted QEMU run #172](https://github.com/alexalxandrov/HIOS/actions/runs/51194962055) passed. The serial log records:
+`HIOS_CHILD_GUARD_FAULT label=5 ip=0x600818 addr=0x7ef000 prefetch=0`.
+
+The same guard-fault marker also appears in every one of the ten cold-boot serial logs retained by the run #172 artifact; all ten boots passed the complete child runtime, W^X, parent-memory isolation, guard-page and cleanup checks. Artifact: [hios-bootstrap-qemu-evidence.zip](https://github.com/alexalxandrov/HIOS/actions/runs/51194962055/artifacts/17606450762).
+
+Host tests [run #110](https://github.com/alexalxandrov/HIOS/actions/runs/51194961990) passed. Hosted refinement workflow lint [run #116](https://github.com/alexalxandrov/HIOS/actions/runs/51194961989) passed; the formal proof checkpoint remains skipped on PRs by policy.
+
+This closes ADR-0007's explicit guard-page negative test. It does not make this disposable child a persistent service. ADR-0002's two-service protocol, transferred-capability revocation, stale-generation rejection, bounded shared-memory ownership and restart tests remain outstanding.
+
+
+### UEFI GOP framebuffer metadata handoff — OVMF passed
+
+The x86 Multiboot2 kernel header now requests one mandatory framebuffer mode (type 5, flags 0, size 20; zero width/height/depth lets GRUB choose). GRUB2 UEFI is built with `efi_gop` and `video_fb`; the kernel reports the incoming framebuffer tag, seL4 copies the 22-byte framebuffer record into BootInfo extra chunk ID 4, and the HIOS root task walks and validates the extra-chunk sequence.
+
+- Bootstrap build/QEMU [run #51350298505](https://github.com/alexalxandrov/HIOS/actions/runs/51350298505) passed at `c0b18d07c5d172cec0f0d75e974f76082614b7fb`.
+- UEFI/OVMF [run #51350785047](https://github.com/alexalxandrov/HIOS/actions/runs/51350785047) passed at `e5481a630e0e1f0b2995e1eac1c1ea2a797ffa33`.
+- OVMF reported framebuffer physical address `0x80000000`, `1280x800`, `32 bpp`, type `1`, pitch `5120`, size `4096000` bytes.
+- HIOS emitted `HIOS_FRAMEBUFFER_INFO_READY` and CI emitted `HIOS_UEFI_FRAMEBUFFER_HANDOFF_READY`.
+- Kernel/module placement remained non-overlapping: kernel `[0x100000, 0xa13000)`, module `[0x1992000, 0x23a5000)`.
+
+At the time of this initial handoff run, the result was metadata-only. The later OVMF run #51356117694 extended it to bounded RW/NX/UC mapping and a first banner write; see the following entry. No physical hardware, internal disk, EFI variables, firmware or Secure Boot state was touched. See [HIOS-FRAMEBUFFER-HANDOFF.md](research/HIOS-FRAMEBUFFER-HANDOFF.md) for the exact ABI and current limitations.
+
+
+### First UEFI GOP framebuffer mapping and HIOS banner — OVMF passed
+
+The initial task now uses the validated device-Untyped capability only after the UEFI framebuffer record and physical coverage are checked. It retypes eight 4-KiB device frames, maps them into the initial task's VSpace as RW/NX with the x86 UC memory attribute, and writes a 5×7-pixel `HIOS_PC_BOOTED` banner. The mapping is bounded to the banner region (32 KiB) and no framebuffer/device capability is copied into a service CSpace.
+
+Evidence:
+- [UEFI/OVMF run #51356117694](https://github.com/alexalxandrov/HIOS/actions/runs/51356117694) passed.
+- Bootstrap artifact source: [run #51354268974](https://github.com/alexalxandrov/HIOS/actions/runs/51354268974), commit `50ac5f63a54f2ede6d9ebf7ea1f4ec4e9895ca3d`.
+- seL4 reported framebuffer `0x80000000`, `1280x800`, `32 bpp`, pitch `5120`.
+- Device-Untyped coverage: slot `366`, physical range `[0x80000000, 0xc0000000)`, size bits `30`.
+- HIOS mapped `8` pages at virtual `0x580000`, with `RW`, `NX`, `UC`, and `device_caps_delegated=0`.
+- Serial emitted `HIOS_PC_BOOTED display=gop` after the framebuffer stores.
+
+This proves one successful OVMF banner-write path only. It does not prove the physical laptop display, a screenshot of the rendered output, ten cold OVMF repeats, a persistent supervisor, signed boot, or hardware qualification. The current source adds pixel-by-pixel framebuffer readback; CI evidence for that additional check is pending. No physical hardware, internal disk, EFI variables, firmware or Secure Boot state was modified.
+
+
+### GOP banner pixel readback — OVMF passed
+
+The root task now verifies the framebuffer contents after writing the banner. The UEFI/OVMF run [#51358132361](https://github.com/alexalxandrov/HIOS/actions/runs/51358132361) passed on bootstrap artifact commit `b7f895cb0d4ec88b505626beddf47e35e6f9b472`:
+- `HIOS_FRAMEBUFFER_PIXELS_READY width=84 height=7 white_pixels=200 checksum=0xa274bbad52080b27`;
+- `HIOS_PC_BOOTED ... readback=verified`;
+- workflow independently parsed and validated the readback record.
+
+The UEFI workflow has now been extended to require ten independent cold OVMF starts, with fresh OVMF variable stores and per-run GOP write/readback evidence. That ten-run result is pending. The earlier single-run proof remains valid; it is not being presented as ten-run qualification.
+
+
+### Ten cold UEFI/OVMF boots — GOP write/readback passed 10/10
+
+[UEFI workflow run #51360920186](https://github.com/alexalxandrov/HIOS/actions/runs/51360920186) passed all ten independent cold boots. Each run copied a fresh OVMF variable store, started a new QEMU process with fresh guest RAM, reached `HIOS_PC_BOOTED`, and independently verified the 84×7 banner pixels (200 white pixels; checksum `0xa274bbad52080b27`). The workflow commit was `65357ac808f8cea0b7f72cf783cf0f77787a1d17`.
+
+This closes the ten-cold-OVMF display-mapping gate for the emulator. It does not qualify Target 001 firmware or its physical display, and it does not complete the persistent-supervisor, signed-loader, recovery or physical-media gates.
+
+## 2026-12-23 — GOP mapping boundary and exact-SHA artifact correction
+
+- UEFI/OVMF run [51415130131](https://github.com/alexalxandrov/HIOS/actions/runs/51415130131) logged `seL4_FailedLookup` at `0x600000` after 96 mapped pages. The run used an older bootstrap/QEMU artifact whose own `head_sha` was `7cedc0e45d34ca1284abfbbbaadf731eadbdd31d`; the PR metadata had since refreshed to a newer head, so the run did not test the intended source revision.
+- The current GOP debug-buffer base is `0x00500000`; the full banner gap plus 80×16 panel extent is bounded below the existing `0x00600000` 2-MiB boundary. The bootstrap computes the actual mapped end and fails closed if the range would cross the active root PageTable window. It does not claim to provision a second PageTable.
+- The UEFI artifact resolver now requires the selected successful bootstrap/QEMU workflow run's own `head_sha` to equal the expected source commit. PR metadata's mutable `pull_requests[].head.sha` field is not accepted as artifact identity.
+- Generic `HIOS_FRAMEBUFFER_PAGE_TABLE_PLAN` and `HIOS_FRAMEBUFFER_PAGE_TABLE_READY` markers describe the active existing page-table window; READY is emitted only after the full framebuffer `Page_Map` loop succeeds.
+- UEFI CI also requires the 80×16 debug-panel readback, final banner readback and `HIOS_DIAG_STAGE final_idle_loop`. Exact-head CI is pending; physical Target 001 remains UNQUALIFIED.

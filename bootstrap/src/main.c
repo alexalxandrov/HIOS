@@ -1,11 +1,12 @@
 /*
- * HIOS bootstrap — bounded child CSpace experiment, prototype 2.
+ * HIOS bootstrap — isolated service and supervisor lifecycle prototype.
  *
- * Disposable single-core QEMU only. It creates one Endpoint, one 16-slot
- * child CNode and one child TCB from three distinct non-device untypeds.
- * The child receives only a send-only minted Endpoint capability. Parent and
- * child intentionally share the initial VSpace and IPC-buffer mapping; this
- * is not memory isolation, a sandbox, a service manager or an allocator.
+ * Disposable single-core QEMU only. The root task constructs isolated test
+ * services, supervises their bounded lifecycle, detects a controlled fault,
+ * revokes old authority, and starts a fresh service generation.
+ *
+ * This is not a permanent ABI, general allocator, production service manager,
+ * or a physical-boot implementation.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -13,9 +14,11 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 #include <sel4/config.h>
 #include <sel4/sel4.h>
+#include "hios_supervisor_protocol.h"
 #include <sel4runtime.h>
 
 /* The experiment uses DebugCapIdentify to observe cap tags in the debug
@@ -35,6 +38,19 @@
 #define HIOS_CHILD_CNODE_GUARD_BITS (seL4_WordBits - HIOS_CHILD_CNODE_RADIX)
 #define HIOS_CHILD_MESSAGE_LABEL 0x48494f53u
 #define HIOS_CHILD_PRIORITY 100u
+#define HIOS_EXEC_TEST_VADDR 0x00580000u
+#define HIOS_SERVICE_REQUEST_LABEL ((seL4_Word)0x48495352u)
+#define HIOS_SERVICE_REPLY_LABEL ((seL4_Word)0x48495350u)
+#define HIOS_SERVICE_STATUS_LABEL ((seL4_Word)0x48495354u)
+#define HIOS_SERVICE_SERVER_BADGE ((seL4_Word)0xa11u)
+#define HIOS_SERVICE_CLIENT_BADGE ((seL4_Word)0xb22u)
+#define HIOS_SERVICE_SERVER_ROLE ((seL4_Word)1u)
+#define HIOS_SERVICE_CLIENT_ROLE ((seL4_Word)2u)
+#define HIOS_SERVICE_SHARED_VADDR ((seL4_Word)0x00720000u)
+#define HIOS_SERVICE_PRIVATE_SERVER_VADDR ((seL4_Word)0x00603000u)
+#define HIOS_SERVICE_PRIVATE_SERVER_MARKER ((seL4_Word)0x5352565052495631ULL)
+#define HIOS_SERVICE_SLOT_BLOCK 32u
+#define HIOS_SERVICE_VSPACE_SLOT_COUNT 11u
 
 #ifdef CONFIG_KERNEL_MCS
 #error "Prototype 2 is qualified only for classic non-MCS seL4"
@@ -45,6 +61,12 @@ static volatile seL4_Word child_result;
 static volatile seL4_Uint32 child_slot0_tag;
 static volatile seL4_Uint32 child_slot1_tag;
 static volatile seL4_Uint32 child_nonempty_slots;
+static seL4_CPtr hios_used_untyped_caps[24];
+static seL4_Word hios_used_untyped_count;
+static seL4_CPtr hios_framebuffer_page_table_source_slot = (seL4_CPtr)-1;
+static seL4_CPtr hios_framebuffer_page_table_slot = (seL4_CPtr)-1;
+static uint64_t hios_framebuffer_page_table_vaddr;
+static bool hios_framebuffer_page_table_mapped;
 
 #if CONFIG_MAX_NUM_BOOTINFO_UNTYPED_CAPS != HIOS_EXPECTED_MAX_UNTYPED_CAPS
 #error "HIOS bootstrap profile and generated seL4 BootInfo capacity differ"
@@ -56,6 +78,674 @@ typedef struct {
     seL4_UntypedDesc descriptor;
     bool found;
 } untyped_candidate_t;
+
+extern const uint8_t hios_child_payload_elf_start[];
+extern const uint8_t hios_child_payload_elf_end[];
+
+typedef struct __attribute__((packed)) {
+    uint8_t ident[16];
+    uint16_t type;
+    uint16_t machine;
+    uint32_t version;
+    uint64_t entry;
+    uint64_t phoff;
+    uint64_t shoff;
+    uint32_t flags;
+    uint16_t ehsize;
+    uint16_t phentsize;
+    uint16_t phnum;
+    uint16_t shentsize;
+    uint16_t shnum;
+    uint16_t shstrndx;
+} hios_elf64_ehdr_t;
+
+static int require_cap_tag(seL4_CPtr slot, seL4_Uint32 expected, const char *label);
+static bool find_empty_root_slot_range(const seL4_BootInfo *bootinfo,
+                                       seL4_Word count,
+                                       seL4_CPtr *first_out);
+static bool untyped_ranges_disjoint(const seL4_UntypedDesc *a,
+                                    const seL4_UntypedDesc *b);
+
+static bool disjoint_from_framebuffer_page_table_source(
+    const seL4_BootInfo *bootinfo, const seL4_UntypedDesc *candidate)
+{
+    if (hios_framebuffer_page_table_source_slot == (seL4_CPtr)-1) {
+        return true;
+    }
+    if (candidate == NULL ||
+        hios_framebuffer_page_table_source_slot < bootinfo->untyped.start ||
+        hios_framebuffer_page_table_source_slot >= bootinfo->untyped.end) {
+        return false;
+    }
+    const seL4_UntypedDesc *reserved =
+        &bootinfo->untypedList[hios_framebuffer_page_table_source_slot -
+                               bootinfo->untyped.start];
+    return untyped_ranges_disjoint(candidate, reserved);
+}
+
+static int remember_untyped_source(seL4_CPtr slot)
+{
+    for (seL4_Word i = 0; i < hios_used_untyped_count; ++i) {
+        if (hios_used_untyped_caps[i] == slot) {
+            return 0;
+        }
+    }
+    if (hios_used_untyped_count >=
+        sizeof(hios_used_untyped_caps) / sizeof(hios_used_untyped_caps[0])) {
+        puts("HIOS_SUPERVISOR_ERROR untyped_source_inventory_full");
+        return -1;
+    }
+    hios_used_untyped_caps[hios_used_untyped_count++] = slot;
+    return 0;
+}
+
+typedef struct __attribute__((packed)) {
+    uint32_t type;
+    uint32_t flags;
+    uint64_t offset;
+    uint64_t vaddr;
+    uint64_t paddr;
+    uint64_t filesz;
+    uint64_t memsz;
+    uint64_t align;
+} hios_elf64_phdr_t;
+
+#define HIOS_ELF_PT_LOAD 1u
+#define HIOS_ELF_PT_DYNAMIC 2u
+#define HIOS_ELF_PT_INTERP 3u
+#define HIOS_ELF_PT_TLS 7u
+#define HIOS_ELF_PT_GNU_STACK 0x6474e551u
+#define HIOS_ELF_PF_X 1u
+#define HIOS_ELF_PF_W 2u
+#define HIOS_ELF_PF_R 4u
+
+static int validate_embedded_child_elf(void)
+{
+    const size_t blob_size =
+        (size_t)(hios_child_payload_elf_end - hios_child_payload_elf_start);
+    if (blob_size < sizeof(hios_elf64_ehdr_t)) {
+        puts("HIOS_CHILD_ELF_ERROR truncated_header");
+        return -1;
+    }
+
+    const hios_elf64_ehdr_t *header =
+        (const hios_elf64_ehdr_t *)hios_child_payload_elf_start;
+    if (header->ident[0] != 0x7f || header->ident[1] != 'E' ||
+        header->ident[2] != 'L' || header->ident[3] != 'F' ||
+        header->ident[4] != 2 || header->ident[5] != 1 ||
+        header->ident[6] != 1 || header->type != 2 ||
+        header->machine != 62 || header->version != 1 ||
+        header->ehsize != sizeof(hios_elf64_ehdr_t) ||
+        header->phentsize != sizeof(hios_elf64_phdr_t) ||
+        header->phnum == 0 || header->phnum > 16 ||
+        header->phoff > blob_size ||
+        header->phnum > (blob_size - (size_t)header->phoff) / sizeof(hios_elf64_phdr_t)) {
+        puts("HIOS_CHILD_ELF_ERROR invalid_elf64_header");
+        return -1;
+    }
+
+    const hios_elf64_phdr_t *program_headers =
+        (const hios_elf64_phdr_t *)(hios_child_payload_elf_start + header->phoff);
+    seL4_Word load_segments = 0;
+    seL4_Word rx_segments = 0;
+    seL4_Word r_segments = 0;
+    seL4_Word rw_segments = 0;
+    bool entry_is_executable = false;
+
+    for (seL4_Word i = 0; i < header->phnum; i++) {
+        const hios_elf64_phdr_t *ph = &program_headers[i];
+        if (ph->type == HIOS_ELF_PT_DYNAMIC || ph->type == HIOS_ELF_PT_INTERP ||
+            ph->type == HIOS_ELF_PT_TLS) {
+            puts("HIOS_CHILD_ELF_ERROR unsupported_program_header");
+            return -1;
+        }
+        if (ph->type == HIOS_ELF_PT_GNU_STACK && (ph->flags & HIOS_ELF_PF_X) != 0) {
+            puts("HIOS_CHILD_ELF_ERROR executable_stack");
+            return -1;
+        }
+        if (ph->type != HIOS_ELF_PT_LOAD) {
+            continue;
+        }
+
+        if (ph->filesz > ph->memsz || ph->memsz == 0 ||
+            ph->memsz > ((seL4_Word)1 << seL4_PageBits) ||
+            ph->vaddr < 0x00600000u || ph->vaddr >= 0x00610000u ||
+            (ph->vaddr & (((seL4_Word)1 << seL4_PageBits) - 1)) != 0 ||
+            ph->align != ((seL4_Word)1 << seL4_PageBits) ||
+            ph->offset > blob_size || ph->filesz > blob_size - (size_t)ph->offset ||
+            (ph->flags & (HIOS_ELF_PF_W | HIOS_ELF_PF_X)) ==
+            (HIOS_ELF_PF_W | HIOS_ELF_PF_X)) {
+            puts("HIOS_CHILD_ELF_ERROR unsafe_or_out_of_range_load_segment");
+            return -1;
+        }
+
+        if (ph->flags == (HIOS_ELF_PF_R | HIOS_ELF_PF_X)) {
+            rx_segments++;
+            if (header->entry >= ph->vaddr && header->entry < ph->vaddr + ph->memsz) {
+                entry_is_executable = true;
+            }
+        } else if (ph->flags == HIOS_ELF_PF_R) {
+            r_segments++;
+        } else if (ph->flags == (HIOS_ELF_PF_R | HIOS_ELF_PF_W)) {
+            rw_segments++;
+        } else {
+            puts("HIOS_CHILD_ELF_ERROR unsupported_load_permissions");
+            return -1;
+        }
+        load_segments++;
+    }
+
+    if (load_segments != 3 || rx_segments != 1 || r_segments != 1 ||
+        rw_segments != 1 || !entry_is_executable || header->entry != 0x00600000u) {
+        puts("HIOS_CHILD_ELF_ERROR load_segment_layout_mismatch");
+        return -1;
+    }
+
+    printf("HIOS_CHILD_ELF_EMBEDDED size=%" PRIuPTR
+           " entry=0x%" PRIxPTR " load_segments=%" PRIuPTR "\n",
+           (uintptr_t)blob_size, (uintptr_t)header->entry, (uintptr_t)load_segments);
+    return 0;
+}
+
+#define HIOS_CHILD_STACK_VADDR ((seL4_Word)0x007f0000u)
+#define HIOS_CHILD_IPC_VADDR ((seL4_Word)0x007e0000u)
+#define HIOS_CHILD_PARENT_PROBE_VADDR ((seL4_Word)0x00400000u)
+#define HIOS_CHILD_PARENT_READ_MARKER ((seL4_Word)0x504152454e545f52ULL)
+
+typedef struct {
+    seL4_CPtr frame_source;
+    seL4_CPtr pml4_slot;
+    seL4_CPtr pdpt_slot;
+    seL4_CPtr pd_slot;
+    seL4_CPtr child_pt_slot;
+    seL4_CPtr parent_pt_slot;
+    seL4_CPtr text_frame_slot;
+    seL4_CPtr rodata_frame_slot;
+    seL4_CPtr data_frame_slot;
+    seL4_CPtr shared_parent_frame_slot;
+    seL4_CPtr shared_child_frame_slot;
+    seL4_CPtr stack_frame_slot;
+    seL4_CPtr ipc_frame_slot;
+    bool parent_pt_reused;
+    bool active;
+} hios_child_vspace_context_t;
+
+static int retype_child_object(seL4_CPtr untyped, seL4_Word object_type,
+                               seL4_CPtr destination, const char *name)
+{
+    const seL4_Error result = seL4_Untyped_Retype(
+        untyped, object_type, 0, seL4_CapInitThreadCNode, 0, 0, destination, 1);
+    printf("HIOS_VSPACE_RETYPE name=%s slot=%" PRIuPTR " result=%u\n",
+           name, (uintptr_t)destination, (unsigned)result);
+    if (result != seL4_NoError ||
+        seL4_DebugCapIdentify(destination) == HIOS_CAP_TAG_NULL) {
+        printf("HIOS_VSPACE_ERROR retype_failed name=%s\n", name);
+        return -1;
+    }
+    return 0;
+}
+
+static int map_child_frame(seL4_CPtr frame, seL4_CPtr vspace, seL4_Word vaddr,
+                           seL4_CapRights_t rights, const char *name)
+{
+    const seL4_Error result = seL4_X86_Page_Map(
+        frame, vspace, vaddr, rights, seL4_X86_Default_VMAttributes);
+    if (result != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR page_map_failed name=%s vaddr=0x%" PRIxPTR " result=%u\n",
+               name, (uintptr_t)vaddr, (unsigned)result);
+        return -1;
+    }
+    return 0;
+}
+
+static int unmap_child_frame(seL4_CPtr frame, const char *name)
+{
+    const seL4_Error result = seL4_X86_Page_Unmap(frame);
+    if (result != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR page_unmap_failed name=%s result=%u\n",
+               name, (unsigned)result);
+        return -1;
+    }
+    return 0;
+}
+
+static int populate_frame_from_embedded_elf(seL4_CPtr frame, seL4_Word vaddr,
+                                             uint64_t file_offset, uint64_t file_size)
+{
+    if (map_child_frame(frame, seL4_CapInitThreadVSpace, vaddr,
+                        seL4_ReadWrite, "parent_elf_staging") != 0) {
+        return -1;
+    }
+
+    volatile uint8_t *destination = (volatile uint8_t *)(uintptr_t)vaddr;
+    const size_t page_size = (size_t)1 << seL4_PageBits;
+    for (size_t i = 0; i < page_size; i++) {
+        destination[i] = 0;
+    }
+    for (uint64_t i = 0; i < file_size; i++) {
+        destination[i] = hios_child_payload_elf_start[file_offset + i];
+    }
+
+    return unmap_child_frame(frame, "parent_elf_staging");
+}
+
+static int zero_parent_staging_frame(seL4_CPtr frame, seL4_Word vaddr, bool keep_mapped)
+{
+    if (map_child_frame(frame, seL4_CapInitThreadVSpace, vaddr,
+                        seL4_ReadWrite, "parent_zero_staging") != 0) {
+        return -1;
+    }
+
+    volatile uint8_t *destination = (volatile uint8_t *)(uintptr_t)vaddr;
+    const size_t page_size = (size_t)1 << seL4_PageBits;
+    for (size_t i = 0; i < page_size; i++) {
+        destination[i] = 0;
+    }
+    if (!keep_mapped) {
+        return unmap_child_frame(frame, "parent_zero_staging");
+    }
+    return 0;
+}
+
+static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
+                                             seL4_CPtr frame_source,
+                                             seL4_CPtr endpoint_slot,
+                                             seL4_CPtr cnode_slot,
+                                             seL4_CPtr tcb_slot,
+                                             seL4_Word cspace_data,
+                                             hios_child_vspace_context_t *ctx)
+{
+    if (bootinfo->empty.end - bootinfo->empty.start < 12) {
+        puts("HIOS_VSPACE_ERROR insufficient_empty_cspace_slots");
+        return -1;
+    }
+
+    ctx->frame_source = frame_source;
+    ctx->pml4_slot = bootinfo->empty.end - 12;
+    ctx->pdpt_slot = bootinfo->empty.end - 11;
+    ctx->pd_slot = bootinfo->empty.end - 10;
+    ctx->child_pt_slot = bootinfo->empty.end - 9;
+    ctx->parent_pt_slot = bootinfo->empty.end - 8;
+    ctx->parent_pt_reused = hios_framebuffer_page_table_mapped &&
+        hios_framebuffer_page_table_vaddr == UINT64_C(0x00600000);
+    if (ctx->parent_pt_reused) {
+        ctx->parent_pt_slot = hios_framebuffer_page_table_slot;
+    }
+    ctx->text_frame_slot = bootinfo->empty.end - 7;
+    ctx->rodata_frame_slot = bootinfo->empty.end - 6;
+    ctx->data_frame_slot = bootinfo->empty.end - 5;
+    ctx->shared_parent_frame_slot = bootinfo->empty.end - 4;
+    ctx->shared_child_frame_slot = bootinfo->empty.end - 3;
+    ctx->stack_frame_slot = bootinfo->empty.end - 2;
+    ctx->ipc_frame_slot = bootinfo->empty.end - 1;
+    ctx->active = false;
+
+    const seL4_CPtr reserved_slots[] = {
+        ctx->pml4_slot, ctx->pdpt_slot, ctx->pd_slot, ctx->child_pt_slot,
+        ctx->parent_pt_slot, ctx->text_frame_slot, ctx->rodata_frame_slot,
+        ctx->data_frame_slot, ctx->shared_parent_frame_slot,
+        ctx->shared_child_frame_slot, ctx->stack_frame_slot, ctx->ipc_frame_slot
+    };
+    for (size_t i = 0; i < sizeof(reserved_slots) / sizeof(reserved_slots[0]); i++) {
+        if (ctx->parent_pt_reused && reserved_slots[i] == ctx->parent_pt_slot) {
+            continue;
+        }
+        if (require_cap_tag(reserved_slots[i], HIOS_CAP_TAG_NULL, "child_vspace_destination") != 0) {
+            return -1;
+        }
+    }
+
+    if (retype_child_object(frame_source, seL4_X64_PML4Object, ctx->pml4_slot, "pml4") != 0 ||
+        retype_child_object(frame_source, seL4_X86_PDPTObject, ctx->pdpt_slot, "pdpt") != 0 ||
+        retype_child_object(frame_source, seL4_X86_PageDirectoryObject, ctx->pd_slot, "page_directory") != 0 ||
+        retype_child_object(frame_source, seL4_X86_PageTableObject, ctx->child_pt_slot, "child_page_table") != 0 ||
+        retype_child_object(frame_source, seL4_X86_4K, ctx->text_frame_slot, "child_text_frame") != 0 ||
+        retype_child_object(frame_source, seL4_X86_4K, ctx->rodata_frame_slot, "child_rodata_frame") != 0 ||
+        retype_child_object(frame_source, seL4_X86_4K, ctx->data_frame_slot, "child_data_frame") != 0 ||
+        retype_child_object(frame_source, seL4_X86_4K, ctx->shared_parent_frame_slot, "shared_parent_frame") != 0 ||
+        retype_child_object(frame_source, seL4_X86_4K, ctx->stack_frame_slot, "child_stack_frame") != 0 ||
+        retype_child_object(frame_source, seL4_X86_4K, ctx->ipc_frame_slot, "child_ipc_frame") != 0) {
+        return -1;
+    }
+    if (!ctx->parent_pt_reused &&
+        retype_child_object(frame_source, seL4_X86_PageTableObject,
+                            ctx->parent_pt_slot, "parent_shared_page_table") != 0) {
+        return -1;
+    }
+
+    const seL4_Error shared_copy = seL4_CNode_Copy(
+        seL4_CapInitThreadCNode, ctx->shared_child_frame_slot, seL4_WordBits,
+        seL4_CapInitThreadCNode, ctx->shared_parent_frame_slot, seL4_WordBits,
+        seL4_ReadWrite);
+    if (shared_copy != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR shared_frame_copy_failed result=%u\n", (unsigned)shared_copy);
+        return -1;
+    }
+
+    const seL4_Error asid_result =
+        seL4_X86_ASIDPool_Assign(seL4_CapInitThreadASIDPool, ctx->pml4_slot);
+    if (asid_result != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR asid_assign_failed result=%u\n", (unsigned)asid_result);
+        return -1;
+    }
+    const seL4_Error pdpt_map = seL4_X86_PDPT_Map(
+        ctx->pdpt_slot, ctx->pml4_slot, 0, seL4_X86_Default_VMAttributes);
+    if (pdpt_map != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR pdpt_map_failed result=%u\n", (unsigned)pdpt_map);
+        return -1;
+    }
+    const seL4_Error pd_map = seL4_X86_PageDirectory_Map(
+        ctx->pd_slot, ctx->pml4_slot, 0, seL4_X86_Default_VMAttributes);
+    if (pd_map != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR page_directory_map_failed result=%u\n", (unsigned)pd_map);
+        return -1;
+    }
+    const seL4_Error child_pt_map = seL4_X86_PageTable_Map(
+        ctx->child_pt_slot, ctx->pml4_slot, 0x00600000u, seL4_X86_Default_VMAttributes);
+    if (child_pt_map != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR child_page_table_map_failed result=%u\n", (unsigned)child_pt_map);
+        return -1;
+    }
+    if (ctx->parent_pt_reused) {
+        printf("HIOS_VSPACE_PARENT_PAGE_TABLE_REUSED cap_slot=%" PRIuPTR
+               " vaddr=0x600000 source=gop_framebuffer result=0\n",
+               (uintptr_t)ctx->parent_pt_slot);
+    } else {
+        const seL4_Error parent_pt_map = seL4_X86_PageTable_Map(
+            ctx->parent_pt_slot, seL4_CapInitThreadVSpace, 0x00600000u,
+            seL4_X86_Default_VMAttributes);
+        if (parent_pt_map != seL4_NoError) {
+            printf("HIOS_VSPACE_ERROR parent_page_table_map_failed result=%u\n",
+                   (unsigned)parent_pt_map);
+            return -1;
+        }
+    }
+
+    const hios_elf64_ehdr_t *header =
+        (const hios_elf64_ehdr_t *)hios_child_payload_elf_start;
+    const hios_elf64_phdr_t *program_headers =
+        (const hios_elf64_phdr_t *)(hios_child_payload_elf_start + header->phoff);
+    for (seL4_Word i = 0; i < header->phnum; i++) {
+        const hios_elf64_phdr_t *ph = &program_headers[i];
+        if (ph->type != HIOS_ELF_PT_LOAD) {
+            continue;
+        }
+
+        seL4_CPtr frame_slot;
+        seL4_CapRights_t child_rights;
+        const char *segment_name;
+        if (ph->flags == (HIOS_ELF_PF_R | HIOS_ELF_PF_X)) {
+            frame_slot = ctx->text_frame_slot;
+            child_rights = seL4_X86_CapRights_setExecute(seL4_CanRead, 1);
+            segment_name = "text_rx";
+        } else if (ph->flags == HIOS_ELF_PF_R) {
+            frame_slot = ctx->rodata_frame_slot;
+            child_rights = seL4_CanRead;
+            segment_name = "rodata_r_nx";
+        } else {
+            frame_slot = ctx->data_frame_slot;
+            child_rights = seL4_ReadWrite;
+            segment_name = "data_rw_nx";
+        }
+
+        if (populate_frame_from_embedded_elf(frame_slot, (seL4_Word)ph->vaddr,
+                                              ph->offset, ph->filesz) != 0 ||
+            map_child_frame(frame_slot, ctx->pml4_slot, (seL4_Word)ph->vaddr,
+                            child_rights, segment_name) != 0) {
+            return -1;
+        }
+        printf("HIOS_CHILD_SEGMENT_MAPPED name=%s vaddr=0x%" PRIxPTR
+               " filesz=%" PRIuPTR " memsz=%" PRIuPTR "\n",
+               segment_name, (uintptr_t)ph->vaddr,
+               (uintptr_t)ph->filesz, (uintptr_t)ph->memsz);
+    }
+
+    if (zero_parent_staging_frame(ctx->shared_parent_frame_slot,
+                                  0x00720000u, true) != 0 ||
+        map_child_frame(ctx->shared_child_frame_slot, ctx->pml4_slot,
+                        0x00720000u, seL4_ReadWrite, "shared_child_rw_nx") != 0 ||
+        zero_parent_staging_frame(ctx->stack_frame_slot,
+                                  HIOS_CHILD_STACK_VADDR, false) != 0 ||
+        map_child_frame(ctx->stack_frame_slot, ctx->pml4_slot,
+                        HIOS_CHILD_STACK_VADDR, seL4_ReadWrite, "stack_rw_nx") != 0 ||
+        zero_parent_staging_frame(ctx->ipc_frame_slot,
+                                  HIOS_CHILD_IPC_VADDR, false) != 0 ||
+        map_child_frame(ctx->ipc_frame_slot, ctx->pml4_slot,
+                        HIOS_CHILD_IPC_VADDR, seL4_ReadWrite, "ipc_rw_nx") != 0) {
+        return -1;
+    }
+
+    const seL4_Error configure = seL4_TCB_Configure(
+        tcb_slot, 2, cnode_slot, cspace_data,
+        ctx->pml4_slot, 0, HIOS_CHILD_IPC_VADDR, ctx->ipc_frame_slot);
+    if (configure != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR child_tcb_configure_failed result=%u\n", (unsigned)configure);
+        return -1;
+    }
+
+    seL4_UserContext registers = {0};
+    registers.rip = (seL4_Word)header->entry;
+    registers.rsp = HIOS_CHILD_STACK_VADDR + (((seL4_Word)1 << seL4_PageBits) - 16);
+    registers.rflags = 0x202;
+    const seL4_Error write_registers =
+        seL4_TCB_WriteRegisters(tcb_slot, false, 0, 9, &registers);
+    if (write_registers != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR child_register_setup_failed result=%u\n", (unsigned)write_registers);
+        return -1;
+    }
+    const seL4_Error resume = seL4_TCB_Resume(tcb_slot);
+    if (resume != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR child_resume_failed result=%u\n", (unsigned)resume);
+        return -1;
+    }
+
+    seL4_Word badge = 0;
+    const seL4_MessageInfo_t child_message = seL4_Recv(endpoint_slot, &badge);
+    const seL4_Word child_message_label = seL4_MessageInfo_get_label(child_message);
+    const seL4_Word child_message_length = seL4_MessageInfo_get_length(child_message);
+    const seL4_Word child_message_word = seL4_GetMR(0);
+    volatile seL4_Word *shared =
+        (volatile seL4_Word *)(uintptr_t)0x00720000u;
+    const seL4_Word expected_private =
+        (seL4_Word)0x5052495641544531ULL + (seL4_Word)0x4348494c44524f31ULL;
+    const seL4_Word expected_shared =
+        (seL4_Word)0x48494f5356535041ULL ^ expected_private;
+    printf("HIOS_CHILD_ISOLATED_IPC label=0x%" PRIxPTR
+           " length=%" PRIuPTR " badge=%" PRIuPTR
+           " mr0=0x%" PRIxPTR " shared=0x%" PRIxPTR "\n",
+           (uintptr_t)child_message_label, (uintptr_t)child_message_length,
+           (uintptr_t)badge, (uintptr_t)child_message_word, (uintptr_t)shared[0]);
+    if (child_message_label != (seL4_Word)0x48494f53u ||
+        child_message_length != 1 || child_message_word != expected_shared ||
+        shared[0] != expected_shared) {
+        puts("HIOS_VSPACE_ERROR isolated_child_shared_ipc_mismatch");
+        return -1;
+    }
+
+    const seL4_MessageInfo_t parent_memory_fault = seL4_Recv(endpoint_slot, &badge);
+    const seL4_Word fault_ip = seL4_GetMR(seL4_VMFault_IP);
+    const seL4_Word fault_address = seL4_GetMR(seL4_VMFault_Addr);
+    const seL4_Word prefetch_fault = seL4_GetMR(seL4_VMFault_PrefetchFault);
+    printf("HIOS_CHILD_ISOLATION_FAULT label=%" PRIuPTR
+           " ip=0x%" PRIxPTR " addr=0x%" PRIxPTR
+           " prefetch=%" PRIuPTR " shared_marker=0x%" PRIxPTR "\n",
+           (uintptr_t)seL4_MessageInfo_get_label(parent_memory_fault),
+           (uintptr_t)fault_ip, (uintptr_t)fault_address,
+           (uintptr_t)prefetch_fault, (uintptr_t)shared[1]);
+    if (!seL4_isVMFault_tag(parent_memory_fault) ||
+        fault_address != HIOS_CHILD_PARENT_PROBE_VADDR ||
+        prefetch_fault != 0 ||
+        fault_ip < 0x00600000u || fault_ip >= 0x00601000u ||
+        shared[1] != HIOS_CHILD_PARENT_READ_MARKER ||
+        shared[2] != 0) {
+        puts("HIOS_VSPACE_ERROR parent_memory_was_not_isolated");
+        return -1;
+    }
+
+    const seL4_Error suspend_after_parent_fault = seL4_TCB_Suspend(tcb_slot);
+    if (suspend_after_parent_fault != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR suspend_after_parent_fault_failed result=%u\n",
+               (unsigned)suspend_after_parent_fault);
+        return -1;
+    }
+
+    /* Re-enter a fixed child-code probe that writes to the unmapped page
+     * immediately below the one-page child stack (the stack guard page).
+     */
+    seL4_UserContext guard_registers = {0};
+    guard_registers.rip = 0x00600880u;
+    guard_registers.rsp = HIOS_CHILD_STACK_VADDR + (((seL4_Word)1 << seL4_PageBits) - 16);
+    guard_registers.rflags = 0x202;
+    const seL4_Error guard_write_registers =
+        seL4_TCB_WriteRegisters(tcb_slot, false, 0, 9, &guard_registers);
+    if (guard_write_registers != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR guard_probe_registers_failed result=%u\n",
+               (unsigned)guard_write_registers);
+        return -1;
+    }
+    const seL4_Error guard_resume = seL4_TCB_Resume(tcb_slot);
+    if (guard_resume != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR guard_probe_resume_failed result=%u\n", (unsigned)guard_resume);
+        return -1;
+    }
+    const seL4_MessageInfo_t guard_fault = seL4_Recv(endpoint_slot, &badge);
+    const seL4_Word guard_fault_ip = seL4_GetMR(seL4_VMFault_IP);
+    const seL4_Word guard_fault_address = seL4_GetMR(seL4_VMFault_Addr);
+    const seL4_Word guard_prefetch_fault = seL4_GetMR(seL4_VMFault_PrefetchFault);
+    printf("HIOS_CHILD_GUARD_FAULT label=%" PRIuPTR
+           " ip=0x%" PRIxPTR " addr=0x%" PRIxPTR " prefetch=%" PRIuPTR "\n",
+           (uintptr_t)seL4_MessageInfo_get_label(guard_fault),
+           (uintptr_t)guard_fault_ip, (uintptr_t)guard_fault_address,
+           (uintptr_t)guard_prefetch_fault);
+    if (!seL4_isVMFault_tag(guard_fault) ||
+        guard_fault_address != 0x007ef000u || guard_prefetch_fault != 0 ||
+        guard_fault_ip < 0x00600880u || guard_fault_ip >= 0x00600900u) {
+        puts("HIOS_VSPACE_ERROR stack_guard_fault_not_observed");
+        return -1;
+    }
+    const seL4_Error suspend_after_guard_fault = seL4_TCB_Suspend(tcb_slot);
+    if (suspend_after_guard_fault != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR suspend_after_guard_fault_failed result=%u\n",
+               (unsigned)suspend_after_guard_fault);
+        return -1;
+    }
+
+    ctx->active = true;
+    puts("HIOS_CHILD_VSPACE_READY separate_pml4=1 asid_assigned=1"
+         " private_segments=3 shared_frames=1 parent_memory_fault=1 guard_page_fault=1");
+    return 0;
+}
+
+static int cleanup_child_elf_vspace(hios_child_vspace_context_t *ctx)
+{
+    if (!ctx->active) {
+        return 0;
+    }
+
+    if (unmap_child_frame(ctx->text_frame_slot, "child_text") != 0 ||
+        unmap_child_frame(ctx->rodata_frame_slot, "child_rodata") != 0 ||
+        unmap_child_frame(ctx->data_frame_slot, "child_data") != 0 ||
+        unmap_child_frame(ctx->shared_child_frame_slot, "child_shared") != 0 ||
+        unmap_child_frame(ctx->stack_frame_slot, "child_stack") != 0 ||
+        unmap_child_frame(ctx->ipc_frame_slot, "child_ipc") != 0 ||
+        unmap_child_frame(ctx->shared_parent_frame_slot, "parent_shared") != 0) {
+        return -1;
+    }
+
+    const seL4_Error unmap_child_pt = seL4_X86_PageTable_Unmap(ctx->child_pt_slot);
+    const seL4_Error unmap_child_pd = seL4_X86_PageDirectory_Unmap(ctx->pd_slot);
+    const seL4_Error unmap_child_pdpt = seL4_X86_PDPT_Unmap(ctx->pdpt_slot);
+    const seL4_Error unmap_parent_pt = ctx->parent_pt_reused ? seL4_NoError :
+        seL4_X86_PageTable_Unmap(ctx->parent_pt_slot);
+    if (unmap_child_pt != seL4_NoError || unmap_child_pd != seL4_NoError ||
+        unmap_child_pdpt != seL4_NoError || unmap_parent_pt != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR page_table_cleanup child_pt=%u child_pd=%u child_pdpt=%u parent_pt=%u\n",
+               (unsigned)unmap_child_pt, (unsigned)unmap_child_pd,
+               (unsigned)unmap_child_pdpt, (unsigned)unmap_parent_pt);
+        return -1;
+    }
+
+    const seL4_CPtr slots[] = {
+        ctx->shared_child_frame_slot, ctx->shared_parent_frame_slot,
+        ctx->text_frame_slot, ctx->rodata_frame_slot, ctx->data_frame_slot,
+        ctx->stack_frame_slot, ctx->ipc_frame_slot,
+        ctx->child_pt_slot, ctx->parent_pt_slot, ctx->pd_slot,
+        ctx->pdpt_slot, ctx->pml4_slot
+    };
+    for (size_t i = 0; i < sizeof(slots) / sizeof(slots[0]); i++) {
+        if (ctx->parent_pt_reused && slots[i] == ctx->parent_pt_slot) {
+            continue;
+        }
+        const seL4_Error deleted =
+            seL4_CNode_Delete(seL4_CapInitThreadCNode, slots[i], seL4_WordBits);
+        if (deleted != seL4_NoError) {
+            printf("HIOS_VSPACE_ERROR cap_delete_failed slot=%" PRIuPTR " result=%u\n",
+                   (uintptr_t)slots[i], (unsigned)deleted);
+            return -1;
+        }
+    }
+
+    const seL4_Error revoke =
+        seL4_CNode_Revoke(seL4_CapInitThreadCNode, ctx->frame_source, seL4_WordBits);
+    if (revoke != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR frame_source_revoke_failed result=%u\n", (unsigned)revoke);
+        return -1;
+    }
+    for (size_t i = 0; i < sizeof(slots) / sizeof(slots[0]); i++) {
+        if (ctx->parent_pt_reused && slots[i] == ctx->parent_pt_slot) {
+            continue;
+        }
+        if (require_cap_tag(slots[i], HIOS_CAP_TAG_NULL, "child_vspace_slot_after_cleanup") != 0) {
+            return -1;
+        }
+    }
+    puts("HIOS_CHILD_VSPACE_CLEANUP revoke_frames=0 unmap_page_tables=0 release_asid=1");
+    ctx->active = false;
+    return 0;
+}
+
+typedef struct __attribute__((packed)) {
+    uint64_t addr;
+    uint32_t pitch;
+    uint32_t width;
+    uint32_t height;
+    uint8_t bpp;
+    uint8_t type;
+} hios_multiboot2_fb_t;
+
+_Static_assert(sizeof(hios_multiboot2_fb_t) == 22,
+               "seL4 17.0.0 X64 framebuffer payload must be 22 bytes");
+
+#define HIOS_FB_BANNER_VADDR 0x0000008000000000u
+#define HIOS_FB_BANNER_WIDTH 84u
+#define HIOS_FB_BANNER_HEIGHT 7u
+#define HIOS_FB_DEBUG_COLS 80u
+#define HIOS_FB_DEBUG_ROWS 16u
+#define HIOS_FB_DEBUG_CHAR_HEIGHT 8u
+#define HIOS_FB_DEBUG_TOP_PIXELS 8u
+#define HIOS_FB_DEBUG_WIDTH_PIXELS (HIOS_FB_DEBUG_COLS * 6u)
+#define HIOS_FB_DEBUG_HEIGHT_PIXELS (HIOS_FB_DEBUG_ROWS * HIOS_FB_DEBUG_CHAR_HEIGHT)
+#define HIOS_FB_DEBUG_TOTAL_HEIGHT_PIXELS (HIOS_FB_DEBUG_TOP_PIXELS + HIOS_FB_DEBUG_HEIGHT_PIXELS)
+#define HIOS_FB_MAX_CARVE_STEPS 128u
+#define HIOS_FB_MIN_UNTYPED_BITS 4u
+#define HIOS_FB_PAGE_TABLE_MIN_UNTYPED_BITS 17u
+#define HIOS_FB_PAGE_TABLE_SPAN_BYTES (UINT64_C(1) << 21)
+#define HIOS_FB_MAX_UNTYPED_BITS 47u
+
+static hios_multiboot2_fb_t hios_framebuffer_info;
+static bool hios_framebuffer_info_valid;
+static seL4_CPtr hios_framebuffer_device_untyped_slot;
+static bool hios_framebuffer_device_untyped_valid;
+static bool hios_framebuffer_mapped;
+static seL4_Word hios_framebuffer_page_count;
+static seL4_Word hios_framebuffer_carve_step_count;
+static uint8_t hios_framebuffer_carve_size_bits[HIOS_FB_MAX_CARVE_STEPS];
+static uint64_t hios_framebuffer_mapping_bytes;
+static char hios_debug_screen_lines[HIOS_FB_DEBUG_ROWS][HIOS_FB_DEBUG_COLS + 1u];
+static seL4_Word hios_debug_screen_line_count;
+
+static void hios_debug_screen_log(const char *message);
+static int hios_debug_screen_verify(uint64_t *checksum_out);
 
 static int validate_bootinfo(const seL4_BootInfo *bootinfo)
 {
@@ -113,6 +803,261 @@ static int validate_bootinfo(const seL4_BootInfo *bootinfo)
     return 0;
 }
 
+
+static bool report_framebuffer_device_untyped(
+    const seL4_BootInfo *bootinfo,
+    const hios_multiboot2_fb_t *fb,
+    seL4_CPtr *slot_out)
+{
+    const uint64_t page_size = (uint64_t)1 << seL4_PageBits;
+
+    /*
+     * The initial BootInfo Untyped caps are created with freeIndex=0 and no
+     * children. We can therefore advance one selected device Untyped to the
+     * GOP address by retyping a bounded sequence of aligned child Untypeds.
+     * Every child consumes exactly 2^sizeBits bytes at the current cursor.
+     * The frame caps are then retyped directly from the original source cap.
+     *
+     * seL4 17.0.0 explicitly permits UntypedObject creation from device
+     * memory and preserves the device flag in the child cap. Prefix caps are
+     * retained until after frame retype so the parent freeIndex cannot reset.
+     */
+    if (fb->addr % page_size != 0) {
+        puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=unaligned_framebuffer_base");
+        return false;
+    }
+    if (fb->type != 1 || fb->bpp != 32 ||
+        fb->width < HIOS_FB_DEBUG_WIDTH_PIXELS ||
+        fb->height < HIOS_FB_DEBUG_TOTAL_HEIGHT_PIXELS ||
+        (fb->pitch & 3u) != 0 ||
+        fb->pitch < fb->width * sizeof(uint32_t)) {
+        puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=unsupported_debug_console_mode");
+        return false;
+    }
+
+    /*
+     * Map only the bounded top-left debug console rectangle: 80 glyph columns
+     * by 16 rows, each glyph 6x8 pixels. Extent includes the native GOP pitch
+     * for every scanline, but the renderer touches only 480 pixels per row.
+     */
+    const uint64_t required_bytes =
+        (uint64_t)(HIOS_FB_DEBUG_TOTAL_HEIGHT_PIXELS - 1u) * fb->pitch +
+        (uint64_t)HIOS_FB_DEBUG_WIDTH_PIXELS * sizeof(uint32_t);
+    if (required_bytes > UINT64_MAX - (page_size - 1)) {
+        puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=banner_extent_overflow");
+        return false;
+    }
+    const uint64_t map_bytes =
+        (required_bytes + page_size - 1) & ~(page_size - 1);
+    if (fb->addr > UINT64_MAX - map_bytes) {
+        puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=physical_range_overflow");
+        return false;
+    }
+    if (required_bytes > (uint64_t)fb->pitch * fb->height) {
+        puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=banner_exceeds_framebuffer");
+        return false;
+    }
+
+    const uint64_t framebuffer_end = fb->addr + map_bytes;
+    const seL4_Word count = bootinfo->untyped.end - bootinfo->untyped.start;
+    bool covering_device_region_seen = false;
+    bool carve_limit_seen = false;
+    bool have_best = false;
+    seL4_Word best_slot = 0;
+    seL4_Word best_size_bits = 0;
+    seL4_Word best_step_count = 0;
+    uint8_t best_steps[HIOS_FB_MAX_CARVE_STEPS] = {0};
+
+    for (seL4_Word i = 0; i < count; ++i) {
+        const seL4_UntypedDesc descriptor = bootinfo->untypedList[i];
+        const seL4_Word region_bits = descriptor.sizeBits;
+        if (!descriptor.isDevice ||
+            region_bits < HIOS_FB_MIN_UNTYPED_BITS ||
+            region_bits > HIOS_FB_MAX_UNTYPED_BITS ||
+            region_bits >= seL4_WordBits) {
+            continue;
+        }
+
+        const uint64_t region_bytes = (uint64_t)1 << region_bits;
+        if ((descriptor.paddr & (region_bytes - 1)) != 0 ||
+            descriptor.paddr > UINT64_MAX - region_bytes) {
+            continue;
+        }
+        const uint64_t region_end = descriptor.paddr + region_bytes;
+        if (fb->addr < descriptor.paddr || framebuffer_end > region_end) {
+            continue;
+        }
+        covering_device_region_seen = true;
+
+        uint64_t cursor = descriptor.paddr;
+        seL4_Word step_count = 0;
+        uint8_t candidate_steps[HIOS_FB_MAX_CARVE_STEPS] = {0};
+        bool candidate_valid = true;
+
+        while (cursor < fb->addr) {
+            const uint64_t remaining = fb->addr - cursor;
+            const unsigned remaining_bits =
+                63u - (unsigned)__builtin_clzll(remaining);
+            const unsigned alignment_bits =
+                cursor == 0 ? HIOS_FB_MAX_UNTYPED_BITS :
+                (unsigned)__builtin_ctzll(cursor);
+            unsigned object_bits = remaining_bits;
+            if (object_bits > alignment_bits) {
+                object_bits = alignment_bits;
+            }
+            if (object_bits > region_bits) {
+                object_bits = (unsigned)region_bits;
+            }
+            if (object_bits < HIOS_FB_MIN_UNTYPED_BITS) {
+                candidate_valid = false;
+                break;
+            }
+            if (step_count >= HIOS_FB_MAX_CARVE_STEPS) {
+                carve_limit_seen = true;
+                candidate_valid = false;
+                break;
+            }
+
+            const uint64_t object_bytes = (uint64_t)1 << object_bits;
+            if ((cursor & (object_bytes - 1)) != 0 ||
+                object_bytes > remaining) {
+                candidate_valid = false;
+                break;
+            }
+            candidate_steps[step_count++] = (uint8_t)object_bits;
+            cursor += object_bytes;
+        }
+
+        if (!candidate_valid || cursor != fb->addr) {
+            continue;
+        }
+
+        if (!have_best || step_count < best_step_count ||
+            (step_count == best_step_count && region_bits < best_size_bits)) {
+            have_best = true;
+            best_slot = bootinfo->untyped.start + i;
+            best_size_bits = region_bits;
+            best_step_count = step_count;
+            memcpy(best_steps, candidate_steps,
+                   (size_t)step_count * sizeof(candidate_steps[0]));
+        }
+    }
+
+    if (!have_best) {
+        if (carve_limit_seen) {
+            puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=carve_step_limit");
+        } else if (covering_device_region_seen) {
+            puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=unalignable_prefix");
+        } else {
+            puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=no_covering_device_untyped");
+        }
+        return false;
+    }
+
+    *slot_out = best_slot;
+    hios_framebuffer_carve_step_count = best_step_count;
+    hios_framebuffer_mapping_bytes = map_bytes;
+    memcpy(hios_framebuffer_carve_size_bits, best_steps,
+           (size_t)best_step_count * sizeof(best_steps[0]));
+
+    const seL4_UntypedDesc selected =
+        bootinfo->untypedList[best_slot - bootinfo->untyped.start];
+    const uint64_t selected_end =
+        selected.paddr + ((uint64_t)1 << selected.sizeBits);
+    printf("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_CARVE_PLAN slot=%" PRIuPTR
+           " base=0x%" PRIx64 " end=0x%" PRIx64
+           " framebuffer=0x%" PRIx64 " size_bits=%u"
+           " mapped_bytes=%" PRIu64 " prefix_steps=%" PRIuPTR
+           " exact_base=%u\n",
+           (uintptr_t)best_slot, (uint64_t)selected.paddr, selected_end,
+           fb->addr, (unsigned)selected.sizeBits, map_bytes,
+           (uintptr_t)best_step_count, selected.paddr == fb->addr ? 1u : 0u);
+    uint64_t planned_prefix_bytes = 0;
+    for (seL4_Word i = 0; i < best_step_count; ++i) {
+        const uint8_t bits = best_steps[i];
+        const uint64_t bytes = (uint64_t)1 << bits;
+        planned_prefix_bytes += bytes;
+        printf("HIOS_FRAMEBUFFER_CARVE_PLAN_STEP index=%" PRIuPTR
+               " size_bits=%u bytes=%" PRIu64 "\n",
+               (uintptr_t)i, (unsigned)bits, bytes);
+    }
+    if (planned_prefix_bytes != fb->addr - selected.paddr) {
+        puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=planner_sum_mismatch");
+        hios_framebuffer_carve_step_count = 0;
+        hios_framebuffer_mapping_bytes = 0;
+        return false;
+    }
+    return true;
+}
+
+static int validate_framebuffer_bootinfo(const seL4_BootInfo *bootinfo)
+{
+    const uint8_t *cursor =
+        (const uint8_t *)bootinfo + seL4_BootInfoFrameSize;
+    seL4_Word remaining = bootinfo->extraLen;
+    bool found = false;
+
+    while (remaining > 0) {
+        if (remaining < sizeof(seL4_BootInfoHeader)) {
+            puts("HIOS_BOOTSTRAP_ERROR truncated_extra_bootinfo_header");
+            return -1;
+        }
+
+        seL4_BootInfoHeader header;
+        memcpy(&header, cursor, sizeof(header));
+        if (header.len < sizeof(header) || header.len > remaining) {
+            puts("HIOS_BOOTSTRAP_ERROR invalid_extra_bootinfo_chunk_length");
+            return -1;
+        }
+
+        if (header.id == SEL4_BOOTINFO_HEADER_X86_FRAMEBUFFER) {
+            if (found || header.len != sizeof(header) + sizeof(hios_multiboot2_fb_t)) {
+                puts("HIOS_BOOTSTRAP_ERROR framebuffer_bootinfo_chunk_invalid");
+                return -1;
+            }
+
+            hios_multiboot2_fb_t fb;
+            memcpy(&fb, cursor + sizeof(header), sizeof(fb));
+
+            if (fb.addr == 0 || fb.pitch == 0 || fb.width == 0 || fb.height == 0 ||
+                (fb.bpp != 8 && fb.bpp != 15 && fb.bpp != 16 &&
+                 fb.bpp != 24 && fb.bpp != 32) || fb.type > 2) {
+                puts("HIOS_BOOTSTRAP_ERROR framebuffer_bootinfo_fields_invalid");
+                return -1;
+            }
+
+            const uint64_t minimum_pitch =
+                ((uint64_t)fb.width * fb.bpp + 7u) / 8u;
+            const uint64_t bytes = (uint64_t)fb.pitch * fb.height;
+            if (fb.pitch < minimum_pitch || bytes == 0 ||
+                fb.addr > UINT64_MAX - bytes) {
+                puts("HIOS_BOOTSTRAP_ERROR framebuffer_bootinfo_range_invalid");
+                return -1;
+            }
+
+            hios_framebuffer_info = fb;
+            hios_framebuffer_info_valid = true;
+            printf("HIOS_FRAMEBUFFER_INFO_READY address=0x%" PRIx64
+                   " pitch=%" PRIu32 " width=%" PRIu32
+                   " height=%" PRIu32 " bpp=%u type=%u bytes=%" PRIu64 "\n",
+                   fb.addr, fb.pitch, fb.width, fb.height,
+                   (unsigned)fb.bpp, (unsigned)fb.type, bytes);
+            hios_framebuffer_device_untyped_valid =
+                report_framebuffer_device_untyped(
+                    bootinfo, &fb, &hios_framebuffer_device_untyped_slot);
+            found = true;
+        }
+
+        cursor += header.len;
+        remaining -= header.len;
+    }
+
+    if (!found) {
+        puts("HIOS_FRAMEBUFFER_INFO_UNAVAILABLE");
+    }
+    return 0;
+}
+
 static untyped_candidate_t select_smallest_ram_untyped(const seL4_BootInfo *bootinfo,
                                                         seL4_Word minimum_bits)
 {
@@ -121,7 +1066,8 @@ static untyped_candidate_t select_smallest_ram_untyped(const seL4_BootInfo *boot
 
     for (seL4_Word i = 0; i < count; ++i) {
         const seL4_UntypedDesc descriptor = bootinfo->untypedList[i];
-        if (descriptor.isDevice || descriptor.sizeBits < minimum_bits) {
+        if (descriptor.isDevice || descriptor.sizeBits < minimum_bits ||
+            !disjoint_from_framebuffer_page_table_source(bootinfo, &descriptor)) {
             continue;
         }
         if (!selected.found || descriptor.sizeBits < selected.descriptor.sizeBits) {
@@ -305,7 +1251,9 @@ static int run_retype_experiment(const seL4_BootInfo *bootinfo, seL4_CPtr *endpo
 static untyped_candidate_t select_ram_untyped_excluding(const seL4_BootInfo *bootinfo,
                                                          seL4_Word minimum_bits,
                                                          seL4_CPtr exclude_a,
-                                                         seL4_CPtr exclude_b)
+                                                         seL4_CPtr exclude_b,
+                                                         seL4_CPtr exclude_c,
+                                                         seL4_CPtr exclude_d)
 {
     untyped_candidate_t selected = {0};
     const seL4_Word count = bootinfo->untyped.end - bootinfo->untyped.start;
@@ -314,7 +1262,9 @@ static untyped_candidate_t select_ram_untyped_excluding(const seL4_BootInfo *boo
         const seL4_CPtr cap = bootinfo->untyped.start + i;
         const seL4_UntypedDesc descriptor = bootinfo->untypedList[i];
         if (descriptor.isDevice || descriptor.sizeBits < minimum_bits ||
-            cap == exclude_a || cap == exclude_b) {
+            !disjoint_from_framebuffer_page_table_source(bootinfo, &descriptor) ||
+            cap == exclude_a || cap == exclude_b || cap == exclude_c ||
+            cap == exclude_d) {
             continue;
         }
         if (!selected.found || descriptor.sizeBits < selected.descriptor.sizeBits) {
@@ -325,6 +1275,55 @@ static untyped_candidate_t select_ram_untyped_excluding(const seL4_BootInfo *boo
         }
     }
     return selected;
+}
+
+static untyped_candidate_t select_ram_untyped_inventory(
+    const seL4_BootInfo *bootinfo, seL4_Word minimum_bits,
+    const seL4_CPtr *excluded_caps, seL4_Word excluded_count)
+{
+    untyped_candidate_t selected = {0};
+    const seL4_Word count = bootinfo->untyped.end - bootinfo->untyped.start;
+
+    for (seL4_Word i = 0; i < count; ++i) {
+        const seL4_CPtr cap = bootinfo->untyped.start + i;
+        const seL4_UntypedDesc descriptor = bootinfo->untypedList[i];
+        bool excluded = false;
+        for (seL4_Word j = 0; j < excluded_count; ++j) {
+            if (cap == excluded_caps[j]) {
+                excluded = true;
+                break;
+            }
+        }
+        if (excluded || descriptor.isDevice || descriptor.sizeBits < minimum_bits ||
+            !disjoint_from_framebuffer_page_table_source(bootinfo, &descriptor)) {
+            continue;
+        }
+        if (!selected.found || descriptor.sizeBits < selected.descriptor.sizeBits) {
+            selected.cap = cap;
+            selected.descriptor_index = i;
+            selected.descriptor = descriptor;
+            selected.found = true;
+        }
+    }
+    return selected;
+}
+
+static bool untyped_ranges_disjoint(const seL4_UntypedDesc *a,
+                                    const seL4_UntypedDesc *b)
+{
+    if (a == NULL || b == NULL ||
+        a->sizeBits >= seL4_WordBits || b->sizeBits >= seL4_WordBits) {
+        return false;
+    }
+    const seL4_Word a_size = (seL4_Word)1 << a->sizeBits;
+    const seL4_Word b_size = (seL4_Word)1 << b->sizeBits;
+    const seL4_Word max_word = (seL4_Word)-1;
+    if (a->paddr > max_word - a_size || b->paddr > max_word - b_size) {
+        return false;
+    }
+    const seL4_Word a_end = a->paddr + a_size;
+    const seL4_Word b_end = b->paddr + b_size;
+    return a_end <= b->paddr || b_end <= a->paddr;
 }
 
 static int find_two_empty_parent_slots(const seL4_BootInfo *bootinfo,
@@ -385,6 +1384,1272 @@ static void __attribute__((no_stack_protector)) child_task_entry(void)
 }
 
 
+#define HIOS_SERVICE_SLOT_COUNT 32u
+#define HIOS_SERVICE_SERVER_BASE 8u
+#define HIOS_SERVICE_CLIENT_BASE 19u
+#define HIOS_SERVICE_SERVER_SLOT_COUNT 11u
+#define HIOS_SERVICE_CLIENT_SLOT_COUNT 10u
+#define HIOS_SERVICE_NOTIFICATION_TAG_SHIFT 8u
+#define HIOS_SERVICE_NOTIFICATION_CLIENT_BADGE ((seL4_Word)0xc33u)
+#define HIOS_SERVICE_STATUS_OK ((seL4_Word)0u)
+#define HIOS_SERVICE_STATUS_NOTIFICATION_RECEIVED ((seL4_Word)5u)
+#define HIOS_SERVICE_STATUS_RECOVERY_ACCEPTED ((seL4_Word)8u)
+
+enum {
+    HIOS_SVC_PML4 = 0,
+    HIOS_SVC_PDPT,
+    HIOS_SVC_PD,
+    HIOS_SVC_PT,
+    HIOS_SVC_TEXT,
+    HIOS_SVC_RODATA,
+    HIOS_SVC_DATA,
+    HIOS_SVC_STACK,
+    HIOS_SVC_IPC,
+    HIOS_SVC_SHARED,
+    HIOS_SVC_PRIVATE
+};
+
+typedef struct {
+    seL4_CPtr cnode_slot;
+    seL4_CPtr tcb_slot;
+    seL4_CPtr slots[HIOS_SERVICE_SERVER_SLOT_COUNT];
+    seL4_Word role;
+    seL4_Word generation;
+    seL4_Word flags;
+    seL4_Word slot_count;
+    bool server;
+} hios_service_context_t;
+
+#define HIOS_SERVICE_MODE_NO_PRIVATE_FAULT ((seL4_Word)1u)
+#define HIOS_SERVICE_MODE_RECOVERY_CLIENT ((seL4_Word)2u)
+
+typedef enum {
+    HIOS_SUPERVISOR_STOPPED = 0,
+    HIOS_SUPERVISOR_STARTING,
+    HIOS_SUPERVISOR_RUNNING,
+    HIOS_SUPERVISOR_FAULTED,
+    HIOS_SUPERVISOR_STOPPING
+} hios_supervisor_state_t;
+
+typedef struct {
+    seL4_Word role;
+    seL4_Word generation;
+    hios_supervisor_state_t state;
+} hios_supervisor_service_t;
+
+static const char *hios_supervisor_state_name(hios_supervisor_state_t state)
+{
+    switch (state) {
+    case HIOS_SUPERVISOR_STOPPED: return "stopped";
+    case HIOS_SUPERVISOR_STARTING: return "starting";
+    case HIOS_SUPERVISOR_RUNNING: return "running";
+    case HIOS_SUPERVISOR_FAULTED: return "faulted";
+    case HIOS_SUPERVISOR_STOPPING: return "stopping";
+    }
+    return "invalid";
+}
+
+static bool hios_supervisor_transition_allowed(hios_supervisor_state_t from,
+                                               hios_supervisor_state_t to)
+{
+    return (from == HIOS_SUPERVISOR_STOPPED && to == HIOS_SUPERVISOR_STARTING) ||
+           (from == HIOS_SUPERVISOR_STARTING && to == HIOS_SUPERVISOR_RUNNING) ||
+           (from == HIOS_SUPERVISOR_RUNNING &&
+            (to == HIOS_SUPERVISOR_FAULTED || to == HIOS_SUPERVISOR_STOPPING)) ||
+           (from == HIOS_SUPERVISOR_FAULTED && to == HIOS_SUPERVISOR_STOPPING) ||
+           (from == HIOS_SUPERVISOR_STOPPING && to == HIOS_SUPERVISOR_STOPPED);
+}
+
+static int hios_supervisor_transition(hios_supervisor_service_t *service,
+                                      hios_supervisor_state_t next)
+{
+    if (service == NULL ||
+        !hios_supervisor_transition_allowed(service->state, next)) {
+        puts("HIOS_SUPERVISOR_ERROR illegal_state_transition");
+        return -1;
+    }
+    const hios_supervisor_state_t previous = service->state;
+    service->state = next;
+    printf("HIOS_SUPERVISOR_STATE role=%" PRIuPTR " generation=%" PRIuPTR
+           " from=%s to=%s\n",
+           (uintptr_t)service->role, (uintptr_t)service->generation,
+           hios_supervisor_state_name(previous), hios_supervisor_state_name(next));
+    return 0;
+}
+
+static int hios_supervisor_test_transition_policy(void)
+{
+    if (hios_supervisor_transition_allowed(HIOS_SUPERVISOR_STOPPED,
+                                           HIOS_SUPERVISOR_RUNNING) ||
+        !hios_supervisor_transition_allowed(HIOS_SUPERVISOR_STOPPED,
+                                            HIOS_SUPERVISOR_STARTING) ||
+        !hios_supervisor_transition_allowed(HIOS_SUPERVISOR_RUNNING,
+                                            HIOS_SUPERVISOR_FAULTED) ||
+        !hios_supervisor_transition_allowed(HIOS_SUPERVISOR_FAULTED,
+                                            HIOS_SUPERVISOR_STOPPING) ||
+        !hios_supervisor_transition_allowed(HIOS_SUPERVISOR_STOPPING,
+                                            HIOS_SUPERVISOR_STOPPED)) {
+        puts("HIOS_SUPERVISOR_ERROR transition_policy_test_failed");
+        return -1;
+    }
+    puts("HIOS_SUPERVISOR_TRANSITION_POLICY invalid=reject legal=bounded");
+    hios_debug_screen_log("SUPERVISOR TRANSITION POLICY PASS");
+    return 0;
+}
+
+static int retype_service_object(seL4_CPtr source, seL4_Word object_type,
+                                 seL4_Word size_bits, seL4_CPtr destination,
+                                 const char *name)
+{
+    const seL4_Error result = seL4_Untyped_Retype(
+        source, object_type, size_bits, seL4_CapInitThreadCNode,
+        0, 0, destination, 1);
+    printf("HIOS_SERVICE_RETYPE name=%s slot=%" PRIuPTR
+           " size_bits=%" PRIuPTR " result=%u\n",
+           name, (uintptr_t)destination, (uintptr_t)size_bits, (unsigned)result);
+    if (result != seL4_NoError ||
+        seL4_DebugCapIdentify(destination) == HIOS_CAP_TAG_NULL) {
+        printf("HIOS_SERVICE_ERROR retype_failed name=%s result=%u\n",
+               name, (unsigned)result);
+        return -1;
+    }
+    return 0;
+}
+
+static int prepare_service_vspace(seL4_CPtr service_source,
+                                  seL4_CPtr shared_owner_slot,
+                                  hios_service_context_t *ctx)
+{
+    const seL4_Word cspace_data =
+        seL4_CNode_CapData_new(0, HIOS_CHILD_CNODE_GUARD_BITS).words[0];
+    const char *prefix = ctx->role == HIOS_SERVICE_SUPERVISOR_ROLE ? "supervisor" :
+                         ctx->server ? "server" : "client";
+
+    if (retype_service_object(service_source, seL4_X64_PML4Object, 0,
+                              ctx->slots[HIOS_SVC_PML4], "service_pml4") != 0 ||
+        retype_service_object(service_source, seL4_X86_PDPTObject, 0,
+                              ctx->slots[HIOS_SVC_PDPT], "service_pdpt") != 0 ||
+        retype_service_object(service_source, seL4_X86_PageDirectoryObject, 0,
+                              ctx->slots[HIOS_SVC_PD], "service_page_directory") != 0 ||
+        retype_service_object(service_source, seL4_X86_PageTableObject, 0,
+                              ctx->slots[HIOS_SVC_PT], "service_page_table") != 0 ||
+        retype_service_object(service_source, seL4_X86_4K, 0,
+                              ctx->slots[HIOS_SVC_TEXT], "service_text_frame") != 0 ||
+        retype_service_object(service_source, seL4_X86_4K, 0,
+                              ctx->slots[HIOS_SVC_RODATA], "service_rodata_frame") != 0 ||
+        retype_service_object(service_source, seL4_X86_4K, 0,
+                              ctx->slots[HIOS_SVC_DATA], "service_data_frame") != 0 ||
+        retype_service_object(service_source, seL4_X86_4K, 0,
+                              ctx->slots[HIOS_SVC_STACK], "service_stack_frame") != 0 ||
+        retype_service_object(service_source, seL4_X86_4K, 0,
+                              ctx->slots[HIOS_SVC_IPC], "service_ipc_frame") != 0) {
+        return -1;
+    }
+
+    const seL4_Error shared_copy = seL4_CNode_Copy(
+        seL4_CapInitThreadCNode, ctx->slots[HIOS_SVC_SHARED], seL4_WordBits,
+        seL4_CapInitThreadCNode, shared_owner_slot, seL4_WordBits,
+        seL4_ReadWrite);
+    printf("HIOS_SERVICE_SHARED_COPY role=%" PRIuPTR " result=%u\n",
+           (uintptr_t)ctx->role, (unsigned)shared_copy);
+    if (shared_copy != seL4_NoError) {
+        puts("HIOS_SERVICE_ERROR shared_frame_copy_failed");
+        return -1;
+    }
+
+    if (ctx->server &&
+        retype_service_object(service_source, seL4_X86_4K, 0,
+                              ctx->slots[HIOS_SVC_PRIVATE], "server_private_frame") != 0) {
+        return -1;
+    }
+
+    const seL4_Error asid = seL4_X86_ASIDPool_Assign(
+        seL4_CapInitThreadASIDPool, ctx->slots[HIOS_SVC_PML4]);
+    const seL4_Error pdpt = asid == seL4_NoError
+        ? seL4_X86_PDPT_Map(ctx->slots[HIOS_SVC_PDPT],
+                            ctx->slots[HIOS_SVC_PML4], 0,
+                            seL4_X86_Default_VMAttributes)
+        : asid;
+    const seL4_Error pd = pdpt == seL4_NoError
+        ? seL4_X86_PageDirectory_Map(ctx->slots[HIOS_SVC_PD],
+                                     ctx->slots[HIOS_SVC_PML4], 0,
+                                     seL4_X86_Default_VMAttributes)
+        : pdpt;
+    const seL4_Error pt = pd == seL4_NoError
+        ? seL4_X86_PageTable_Map(ctx->slots[HIOS_SVC_PT],
+                                 ctx->slots[HIOS_SVC_PML4], 0x00600000u,
+                                 seL4_X86_Default_VMAttributes)
+        : pd;
+    if (asid != seL4_NoError || pdpt != seL4_NoError ||
+        pd != seL4_NoError || pt != seL4_NoError) {
+        printf("HIOS_SERVICE_ERROR page_table_setup role=%s asid=%u pdpt=%u pd=%u pt=%u\n",
+               prefix, (unsigned)asid, (unsigned)pdpt, (unsigned)pd, (unsigned)pt);
+        return -1;
+    }
+
+    const hios_elf64_ehdr_t *header =
+        (const hios_elf64_ehdr_t *)hios_child_payload_elf_start;
+    const hios_elf64_phdr_t *program_headers =
+        (const hios_elf64_phdr_t *)(hios_child_payload_elf_start + header->phoff);
+    for (seL4_Word i = 0; i < header->phnum; i++) {
+        const hios_elf64_phdr_t *ph = &program_headers[i];
+        if (ph->type != HIOS_ELF_PT_LOAD) {
+            continue;
+        }
+
+        seL4_CPtr frame_slot;
+        seL4_CapRights_t rights;
+        const char *segment_name;
+        if (ph->flags == (HIOS_ELF_PF_R | HIOS_ELF_PF_X)) {
+            frame_slot = ctx->slots[HIOS_SVC_TEXT];
+            rights = seL4_X86_CapRights_setExecute(seL4_CanRead, 1);
+            segment_name = "text_rx";
+        } else if (ph->flags == HIOS_ELF_PF_R) {
+            frame_slot = ctx->slots[HIOS_SVC_RODATA];
+            rights = seL4_CanRead;
+            segment_name = "rodata_r_nx";
+        } else if (ph->flags == (HIOS_ELF_PF_R | HIOS_ELF_PF_W)) {
+            frame_slot = ctx->slots[HIOS_SVC_DATA];
+            rights = seL4_ReadWrite;
+            segment_name = "data_rw_nx";
+        } else {
+            puts("HIOS_SERVICE_ERROR unexpected_elf_segment_flags");
+            return -1;
+        }
+        if (populate_frame_from_embedded_elf(frame_slot, 0x00580000u,
+                                              ph->offset, ph->filesz) != 0 ||
+            map_child_frame(frame_slot, ctx->slots[HIOS_SVC_PML4],
+                            (seL4_Word)ph->vaddr, rights, segment_name) != 0) {
+            return -1;
+        }
+        printf("HIOS_SERVICE_SEGMENT role=%s name=%s vaddr=0x%" PRIxPTR "\n",
+               prefix, segment_name, (uintptr_t)ph->vaddr);
+    }
+
+    if (zero_parent_staging_frame(ctx->slots[HIOS_SVC_STACK],
+                                  0x00580000u, false) != 0 ||
+        map_child_frame(ctx->slots[HIOS_SVC_STACK], ctx->slots[HIOS_SVC_PML4],
+                        HIOS_CHILD_STACK_VADDR, seL4_ReadWrite, "service_stack_rw_nx") != 0 ||
+        zero_parent_staging_frame(ctx->slots[HIOS_SVC_IPC],
+                                  0x00580000u, false) != 0 ||
+        map_child_frame(ctx->slots[HIOS_SVC_IPC], ctx->slots[HIOS_SVC_PML4],
+                        HIOS_CHILD_IPC_VADDR, seL4_ReadWrite, "service_ipc_rw_nx") != 0 ||
+        map_child_frame(ctx->slots[HIOS_SVC_SHARED], ctx->slots[HIOS_SVC_PML4],
+                        HIOS_SERVICE_SHARED_VADDR, seL4_ReadWrite,
+                        "service_shared_rw_nx") != 0) {
+        return -1;
+    }
+
+    if (ctx->server) {
+        if (zero_parent_staging_frame(ctx->slots[HIOS_SVC_PRIVATE],
+                                      0x00580000u, true) != 0) {
+            return -1;
+        }
+        *(volatile seL4_Word *)(uintptr_t)0x00580000u =
+            HIOS_SERVICE_PRIVATE_SERVER_MARKER;
+        if (unmap_child_frame(ctx->slots[HIOS_SVC_PRIVATE],
+                              "server_private_staging") != 0 ||
+            map_child_frame(ctx->slots[HIOS_SVC_PRIVATE],
+                            ctx->slots[HIOS_SVC_PML4],
+                            HIOS_SERVICE_PRIVATE_SERVER_VADDR,
+                            seL4_ReadWrite, "server_private_rw_nx") != 0) {
+            return -1;
+        }
+    }
+
+    const seL4_Error configure = seL4_TCB_Configure(
+        ctx->tcb_slot, 4, ctx->cnode_slot, cspace_data,
+        ctx->slots[HIOS_SVC_PML4], 0,
+        HIOS_CHILD_IPC_VADDR, ctx->slots[HIOS_SVC_IPC]);
+    if (configure != seL4_NoError) {
+        printf("HIOS_SERVICE_ERROR tcb_configure role=%s result=%u\n",
+               prefix, (unsigned)configure);
+        return -1;
+    }
+    const seL4_Error priority = seL4_TCB_SetPriority(
+        ctx->tcb_slot, seL4_CapInitThreadTCB, HIOS_CHILD_PRIORITY);
+    if (priority != seL4_NoError) {
+        printf("HIOS_SERVICE_ERROR tcb_priority role=%s result=%u\n",
+               prefix, (unsigned)priority);
+        return -1;
+    }
+
+    seL4_UserContext registers = {0};
+    registers.rip = (seL4_Word)header->entry;
+    registers.rsp = HIOS_CHILD_STACK_VADDR +
+                    (((seL4_Word)1 << seL4_PageBits) - 16);
+    registers.rflags = 0x202;
+    registers.rdi = ctx->role;
+    registers.rsi = ctx->generation;
+    registers.rdx = ctx->flags;
+    const seL4_Error write_registers =
+        seL4_TCB_WriteRegisters(ctx->tcb_slot, false, 0, 9, &registers);
+    if (write_registers != seL4_NoError) {
+        printf("HIOS_SERVICE_ERROR write_registers role=%s result=%u\n",
+               prefix, (unsigned)write_registers);
+        return -1;
+    }
+    return 0;
+}
+
+
+/*
+ * Phase-1 resident-supervisor proof.
+ *
+ * This creates a separate supervisor TCB, CSpace, PML4/VSpace and ASID. The
+ * child receives only two endpoint caps (receive request / send reply). The
+ * guardian retains the TCB, CNode and source Untyped caps. Service-management
+ * authority remains in the root task in this phase; this is not yet the final
+ * delegated service manager.
+ */
+static int run_persistent_supervisor_tcb_experiment(
+    const seL4_BootInfo *bootinfo,
+    seL4_CPtr endpoint_source,
+    seL4_CPtr cnode_source,
+    seL4_CPtr tcb_source,
+    seL4_CPtr frame_source)
+{
+    if (remember_untyped_source(endpoint_source) != 0 ||
+        remember_untyped_source(cnode_source) != 0 ||
+        remember_untyped_source(tcb_source) != 0 ||
+        remember_untyped_source(frame_source) != 0) {
+        return -1;
+    }
+
+    const untyped_candidate_t supervisor_source =
+        select_ram_untyped_inventory(bootinfo, 17,
+                                    hios_used_untyped_caps,
+                                    hios_used_untyped_count);
+    if (!supervisor_source.found || supervisor_source.descriptor.isDevice) {
+        puts("HIOS_SUPERVISOR_ERROR no_dedicated_non_device_untyped_source");
+        return -1;
+    }
+    for (seL4_Word i = 0; i < hios_used_untyped_count; ++i) {
+        const seL4_CPtr used = hios_used_untyped_caps[i];
+        const seL4_UntypedDesc descriptor =
+            bootinfo->untypedList[used - bootinfo->untyped.start];
+        if (!untyped_ranges_disjoint(&supervisor_source.descriptor, &descriptor)) {
+            puts("HIOS_SUPERVISOR_ERROR supervisor_source_overlaps_existing_pool");
+            return -1;
+        }
+    }
+    if (remember_untyped_source(supervisor_source.cap) != 0) {
+        return -1;
+    }
+
+    enum {
+        SUPERVISOR_ROOT_SLOT_COUNT = 16,
+        SUPERVISOR_REQUEST_ENDPOINT = 0,
+        SUPERVISOR_REPLY_ENDPOINT = 1,
+        SUPERVISOR_CNODE = 2,
+        SUPERVISOR_TCB = 3,
+        SUPERVISOR_SHARED_OWNER = 4,
+        SUPERVISOR_VSPACE_BASE = 5
+    };
+    seL4_CPtr root_slots = 0;
+    if (!find_empty_root_slot_range(bootinfo, SUPERVISOR_ROOT_SLOT_COUNT,
+                                    &root_slots)) {
+        puts("HIOS_SUPERVISOR_ERROR no_root_cspace_slot_range");
+        return -1;
+    }
+
+    const seL4_CPtr request_endpoint = root_slots + SUPERVISOR_REQUEST_ENDPOINT;
+    const seL4_CPtr reply_endpoint = root_slots + SUPERVISOR_REPLY_ENDPOINT;
+    const seL4_CPtr supervisor_cnode = root_slots + SUPERVISOR_CNODE;
+    const seL4_CPtr supervisor_tcb = root_slots + SUPERVISOR_TCB;
+    const seL4_CPtr shared_owner = root_slots + SUPERVISOR_SHARED_OWNER;
+
+    if (retype_service_object(supervisor_source.cap, seL4_EndpointObject, 0,
+                              request_endpoint, "supervisor_request_endpoint") != 0 ||
+        retype_service_object(supervisor_source.cap, seL4_EndpointObject, 0,
+                              reply_endpoint, "supervisor_reply_endpoint") != 0 ||
+        retype_service_object(supervisor_source.cap, seL4_CapTableObject,
+                              HIOS_CHILD_CNODE_RADIX, supervisor_cnode,
+                              "supervisor_cnode") != 0 ||
+        retype_service_object(supervisor_source.cap, seL4_TCBObject, 0,
+                              supervisor_tcb, "supervisor_tcb") != 0 ||
+        retype_service_object(supervisor_source.cap, seL4_X86_4K, 0,
+                              shared_owner, "supervisor_shared_owner_frame") != 0) {
+        return -1;
+    }
+
+    hios_service_context_t supervisor = {0};
+    supervisor.cnode_slot = supervisor_cnode;
+    supervisor.tcb_slot = supervisor_tcb;
+    supervisor.role = HIOS_SERVICE_SUPERVISOR_ROLE;
+    supervisor.generation = 1;
+    supervisor.flags = 0;
+    supervisor.slot_count = HIOS_SERVICE_SERVER_SLOT_COUNT;
+    supervisor.server = false;
+    for (seL4_Word i = 0; i < supervisor.slot_count; ++i) {
+        supervisor.slots[i] =
+            root_slots + SUPERVISOR_VSPACE_BASE + i;
+    }
+
+    const seL4_CapRights_t receive_only = seL4_CanRead;
+    const seL4_CapRights_t send_only = seL4_CanWrite;
+    const seL4_Error request_mint = seL4_CNode_Mint(
+        supervisor_cnode, 1, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, request_endpoint, seL4_WordBits,
+        receive_only, 0);
+    const seL4_Error reply_mint = seL4_CNode_Mint(
+        supervisor_cnode, 2, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, reply_endpoint, seL4_WordBits,
+        send_only, 0);
+    if (request_mint != seL4_NoError || reply_mint != seL4_NoError) {
+        printf("HIOS_SUPERVISOR_ERROR endpoint_mint request=%u reply=%u\n",
+               (unsigned)request_mint, (unsigned)reply_mint);
+        return -1;
+    }
+
+    if (prepare_service_vspace(supervisor_source.cap, shared_owner,
+                               &supervisor) != 0) {
+        puts("HIOS_SUPERVISOR_ERROR separate_vspace_setup_failed");
+        return -1;
+    }
+    const seL4_Error resume = seL4_TCB_Resume(supervisor_tcb);
+    if (resume != seL4_NoError) {
+        printf("HIOS_SUPERVISOR_ERROR tcb_resume result=%u\n", (unsigned)resume);
+        return -1;
+    }
+
+    seL4_Word badge = 0;
+    seL4_Word ready_generation = 0;
+    seL4_Word endpoint_count = 0;
+    seL4_Word authority_class = 0;
+    seL4_Word ready_reserved = 0;
+    const seL4_MessageInfo_t ready = seL4_RecvWithMRs(
+        reply_endpoint, &badge, &ready_generation, &endpoint_count,
+        &authority_class, &ready_reserved);
+    if (seL4_MessageInfo_get_label(ready) != HIOS_SUPERVISOR_READY_LABEL ||
+        seL4_MessageInfo_get_length(ready) != 3 ||
+        seL4_MessageInfo_get_extraCaps(ready) != 0 ||
+        badge != 0 || ready_generation != 1 || endpoint_count != 2 ||
+        authority_class != 1) {
+        puts("HIOS_SUPERVISOR_ERROR ready_handshake_invalid");
+        return -1;
+    }
+    puts("HIOS_PERSISTENT_SUPERVISOR_TCB_READY cspace=separate vspace=separate"
+         " asid=assigned delegated_caps=2 delegated_untyped=0 device_caps=0");
+    hios_debug_screen_log("PERSISTENT SUPERVISOR TCB READY");
+
+    /*
+     * A stale generation is rejected before four valid pings. The fifth reply
+     * proves the task remains in its receive loop after the original handshake.
+     */
+    for (seL4_Word request_id = 0; request_id <= 4; ++request_id) {
+        const seL4_Word request_generation = request_id == 0 ? 0 : 1;
+        seL4_Word version = HIOS_SUPERVISOR_PROTOCOL_VERSION;
+        seL4_Word opcode = HIOS_SUPERVISOR_OP_PING;
+        seL4_Word id = request_id;
+        seL4_Word generation = request_generation;
+        seL4_SendWithMRs(
+            request_endpoint,
+            seL4_MessageInfo_new(HIOS_SUPERVISOR_REQUEST_LABEL, 0, 0, 4),
+            &version, &opcode, &id, &generation);
+
+        seL4_Word reply_version = 0;
+        seL4_Word reply_opcode = 0;
+        seL4_Word reply_id = 0;
+        seL4_Word reply_status = 0;
+        const seL4_MessageInfo_t reply = seL4_RecvWithMRs(
+            reply_endpoint, &badge, &reply_version, &reply_opcode,
+            &reply_id, &reply_status);
+        const seL4_Word expected_status =
+            request_id == 0 ? HIOS_SUPERVISOR_STATUS_STALE_GENERATION :
+                              HIOS_SUPERVISOR_STATUS_OK;
+        if (seL4_MessageInfo_get_label(reply) != HIOS_SUPERVISOR_REPLY_LABEL ||
+            seL4_MessageInfo_get_length(reply) != 4 ||
+            seL4_MessageInfo_get_extraCaps(reply) != 0 ||
+            badge != 0 || reply_version != HIOS_SUPERVISOR_PROTOCOL_VERSION ||
+            reply_opcode != HIOS_SUPERVISOR_OP_PING || reply_id != request_id ||
+            reply_status != expected_status) {
+            printf("HIOS_SUPERVISOR_ERROR request_reply_invalid id=%" PRIuPTR
+                   " status=%" PRIuPTR "\n",
+                   (uintptr_t)request_id, (uintptr_t)reply_status);
+            return -1;
+        }
+    }
+
+    if (seL4_DebugCapIdentify(supervisor_tcb) == HIOS_CAP_TAG_NULL ||
+        seL4_DebugCapIdentify(supervisor_cnode) == HIOS_CAP_TAG_NULL ||
+        seL4_DebugCapIdentify(supervisor_source.cap) != HIOS_CAP_TAG_UNTYPED) {
+        puts("HIOS_SUPERVISOR_ERROR guardian_recovery_caps_missing");
+        return -1;
+    }
+    printf("HIOS_PERSISTENT_SUPERVISOR_LOOP_READY tcb=%" PRIuPTR
+           " cnode=%" PRIuPTR " source=%" PRIuPTR
+           " vspace=separate asid=assigned events=5 stale_generation_rejected=1"
+           " resident=1 guardian=root-task delegated_untyped=0 device_caps=0\n",
+           (uintptr_t)supervisor_tcb, (uintptr_t)supervisor_cnode,
+           (uintptr_t)supervisor_source.cap);
+    hios_debug_screen_log("PERSISTENT SUPERVISOR LOOP READY");
+    return 0;
+}
+
+static int cleanup_service_vspace(hios_service_context_t *ctx)
+{
+    const char *prefix = ctx->server ? "server" : "client";
+    const seL4_Word frame_indices[] = {
+        HIOS_SVC_TEXT, HIOS_SVC_RODATA, HIOS_SVC_DATA,
+        HIOS_SVC_STACK, HIOS_SVC_IPC, HIOS_SVC_SHARED
+    };
+    const seL4_Word frame_count = ctx->server ? 7 : 6;
+    for (seL4_Word i = 0; i < frame_count; i++) {
+        const seL4_Word index = i < 6 ? frame_indices[i] : HIOS_SVC_PRIVATE;
+        if (unmap_child_frame(ctx->slots[index], prefix) != 0) {
+            return -1;
+        }
+    }
+
+    const seL4_Error pt = seL4_X86_PageTable_Unmap(ctx->slots[HIOS_SVC_PT]);
+    const seL4_Error pd = seL4_X86_PageDirectory_Unmap(ctx->slots[HIOS_SVC_PD]);
+    const seL4_Error pdpt = seL4_X86_PDPT_Unmap(ctx->slots[HIOS_SVC_PDPT]);
+    if (pt != seL4_NoError || pd != seL4_NoError || pdpt != seL4_NoError) {
+        printf("HIOS_SERVICE_ERROR unmap_tables role=%s pt=%u pd=%u pdpt=%u\n",
+               prefix, (unsigned)pt, (unsigned)pd, (unsigned)pdpt);
+        return -1;
+    }
+
+    for (seL4_Word slot = 1; slot <= 5; slot++) {
+        const seL4_Error deleted =
+            seL4_CNode_Delete(ctx->cnode_slot, slot, HIOS_CHILD_CNODE_RADIX);
+        if (deleted != seL4_NoError) {
+            printf("HIOS_SERVICE_ERROR delete_child_cspace role=%s child_slot=%" PRIuPTR " result=%u\n",
+                   prefix, (uintptr_t)slot, (unsigned)deleted);
+            return -1;
+        }
+    }
+    const seL4_Error tcb = seL4_CNode_Delete(
+        seL4_CapInitThreadCNode, ctx->tcb_slot, seL4_WordBits);
+    const seL4_Error cnode = seL4_CNode_Delete(
+        seL4_CapInitThreadCNode, ctx->cnode_slot, seL4_WordBits);
+    if (tcb != seL4_NoError || cnode != seL4_NoError) {
+        printf("HIOS_SERVICE_ERROR delete_service_roots role=%s tcb=%u cnode=%u\n",
+               prefix, (unsigned)tcb, (unsigned)cnode);
+        return -1;
+    }
+
+    for (seL4_Word i = 0; i < ctx->slot_count; i++) {
+        const seL4_Error deleted = seL4_CNode_Delete(
+            seL4_CapInitThreadCNode, ctx->slots[i], seL4_WordBits);
+        if (deleted != seL4_NoError) {
+            printf("HIOS_SERVICE_ERROR delete_vspace_object role=%s slot=%" PRIuPTR " result=%u\n",
+                   prefix, (uintptr_t)ctx->slots[i], (unsigned)deleted);
+            return -1;
+        }
+    }
+    return 0;
+}
+
+static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
+                                           seL4_CPtr endpoint_source_slot,
+                                           seL4_CPtr cnode_source_slot,
+                                           seL4_CPtr tcb_source_slot,
+                                           seL4_CPtr frame_source_slot,
+                                           seL4_Word service_generation,
+                                           bool expect_private_fault,
+                                           hios_supervisor_service_t *server_state,
+                                           hios_supervisor_service_t *client_state)
+{
+    if (server_state == NULL || client_state == NULL ||
+        server_state->role != HIOS_SERVICE_SERVER_ROLE ||
+        client_state->role != HIOS_SERVICE_CLIENT_ROLE ||
+        server_state->state != HIOS_SUPERVISOR_STOPPED ||
+        client_state->state != HIOS_SUPERVISOR_STOPPED ||
+        service_generation == 0) {
+        puts("HIOS_SUPERVISOR_ERROR invalid_service_generation_state");
+        return -1;
+    }
+    server_state->generation = service_generation;
+    client_state->generation = service_generation;
+    if (hios_supervisor_transition(server_state, HIOS_SUPERVISOR_STARTING) != 0 ||
+        hios_supervisor_transition(client_state, HIOS_SUPERVISOR_STARTING) != 0) {
+        return -1;
+    }
+    if (bootinfo->empty.end - bootinfo->empty.start < HIOS_SERVICE_SLOT_BLOCK) {
+        puts("HIOS_SERVICE_ERROR insufficient_root_cspace_slots");
+        return -1;
+    }
+
+    const seL4_CPtr block = bootinfo->empty.end - HIOS_SERVICE_SLOT_BLOCK;
+    for (seL4_Word i = 0; i < HIOS_SERVICE_SLOT_BLOCK; i++) {
+        if (require_cap_tag(block + i, HIOS_CAP_TAG_NULL, "service_root_destination") != 0) {
+            puts("HIOS_SERVICE_ERROR root_destination_not_empty");
+            return -1;
+        }
+    }
+
+    seL4_CPtr excluded_caps[6] = {
+        endpoint_source_slot, cnode_source_slot, tcb_source_slot, frame_source_slot,
+        (seL4_CPtr)-1, (seL4_CPtr)-1
+    };
+    const untyped_candidate_t server_source =
+        select_ram_untyped_inventory(bootinfo, 17, excluded_caps, 4);
+    if (!server_source.found) {
+        puts("HIOS_SERVICE_ERROR no_server_128k_ram_untyped");
+        return -1;
+    }
+    if (remember_untyped_source(server_source.cap) != 0) return -1;
+    excluded_caps[4] = server_source.cap;
+    const untyped_candidate_t client_source =
+        select_ram_untyped_inventory(bootinfo, 17, excluded_caps, 5);
+    if (!client_source.found) {
+        puts("HIOS_SERVICE_ERROR no_client_128k_ram_untyped");
+        return -1;
+    }
+    if (remember_untyped_source(client_source.cap) != 0) return -1;
+    excluded_caps[5] = client_source.cap;
+    const untyped_candidate_t control_source =
+        select_ram_untyped_inventory(bootinfo, 17, excluded_caps, 6);
+    if (!control_source.found) {
+        puts("HIOS_SERVICE_ERROR no_control_128k_ram_untyped");
+        return -1;
+    }
+    if (remember_untyped_source(control_source.cap) != 0) return -1;
+
+    const seL4_UntypedDesc endpoint_desc =
+        bootinfo->untypedList[endpoint_source_slot - bootinfo->untyped.start];
+    const seL4_UntypedDesc cnode_desc =
+        bootinfo->untypedList[cnode_source_slot - bootinfo->untyped.start];
+    const seL4_UntypedDesc tcb_desc =
+        bootinfo->untypedList[tcb_source_slot - bootinfo->untyped.start];
+    const seL4_UntypedDesc frame_desc =
+        bootinfo->untypedList[frame_source_slot - bootinfo->untyped.start];
+    const seL4_UntypedDesc reserved_sources[] = {
+        endpoint_desc, cnode_desc, tcb_desc, frame_desc
+    };
+    const untyped_candidate_t owned_sources[] = {
+        server_source, client_source, control_source
+    };
+    for (seL4_Word i = 0; i < 3; ++i) {
+        if (owned_sources[i].descriptor.isDevice) {
+            puts("HIOS_SERVICE_ERROR device_untyped_selected_for_service");
+            return -1;
+        }
+        for (seL4_Word j = i + 1; j < 3; ++j) {
+            if (!untyped_ranges_disjoint(&owned_sources[i].descriptor,
+                                         &owned_sources[j].descriptor)) {
+                puts("HIOS_SERVICE_ERROR service_untyped_ranges_overlap");
+                return -1;
+            }
+        }
+        for (seL4_Word j = 0; j < 4; ++j) {
+            if (!untyped_ranges_disjoint(&owned_sources[i].descriptor,
+                                         &reserved_sources[j])) {
+                puts("HIOS_SERVICE_ERROR service_untyped_overlaps_existing_source");
+                return -1;
+            }
+        }
+    }
+    printf("HIOS_SERVICE_SOURCE role=server slot=%" PRIuPTR " descriptor=%" PRIuPTR
+           " paddr=0x%" PRIxPTR " size_bits=%u\n",
+           (uintptr_t)server_source.cap, (uintptr_t)server_source.descriptor_index,
+           (uintptr_t)server_source.descriptor.paddr, (unsigned)server_source.descriptor.sizeBits);
+    printf("HIOS_SERVICE_SOURCE role=client slot=%" PRIuPTR " descriptor=%" PRIuPTR
+           " paddr=0x%" PRIxPTR " size_bits=%u\n",
+           (uintptr_t)client_source.cap, (uintptr_t)client_source.descriptor_index,
+           (uintptr_t)client_source.descriptor.paddr, (unsigned)client_source.descriptor.sizeBits);
+    printf("HIOS_SERVICE_SOURCE role=control slot=%" PRIuPTR " descriptor=%" PRIuPTR
+           " paddr=0x%" PRIxPTR " size_bits=%u\n",
+           (uintptr_t)control_source.cap, (uintptr_t)control_source.descriptor_index,
+           (uintptr_t)control_source.descriptor.paddr, (unsigned)control_source.descriptor.sizeBits);
+
+    const seL4_CPtr request_endpoint = block + 0;
+    const seL4_CPtr response_endpoint = block + 1;
+    const seL4_CPtr monitor_endpoint = block + 2;
+    const seL4_CPtr server_cnode = block + 3;
+    const seL4_CPtr server_tcb = block + 4;
+    const seL4_CPtr client_cnode = block + 5;
+    const seL4_CPtr client_tcb = block + 6;
+    const seL4_CPtr shared_owner = block + 7;
+    /* One event endpoint receives normal supervisor messages and TCB faults. */
+    const seL4_CPtr fault_endpoint_slot = monitor_endpoint;
+    const seL4_CPtr stale_handle_slot = block + 30;
+    const seL4_CPtr notification_slot = block + 31;
+
+    if (retype_service_object(control_source.cap, seL4_EndpointObject, 0,
+                              request_endpoint, "request_endpoint") != 0 ||
+        retype_service_object(control_source.cap, seL4_EndpointObject, 0,
+                              response_endpoint, "response_endpoint") != 0 ||
+        retype_service_object(control_source.cap, seL4_EndpointObject, 0,
+                              monitor_endpoint, "supervisor_event_endpoint") != 0 ||
+        retype_service_object(server_source.cap, seL4_CapTableObject,
+                              HIOS_CHILD_CNODE_RADIX, server_cnode, "server_cnode") != 0 ||
+        retype_service_object(server_source.cap, seL4_TCBObject, 0,
+                              server_tcb, "server_tcb") != 0 ||
+        retype_service_object(client_source.cap, seL4_CapTableObject,
+                              HIOS_CHILD_CNODE_RADIX, client_cnode, "client_cnode") != 0 ||
+        retype_service_object(client_source.cap, seL4_TCBObject, 0,
+                              client_tcb, "client_tcb") != 0 ||
+        retype_service_object(control_source.cap, seL4_X86_4K, 0,
+                              shared_owner, "service_shared_owner_frame") != 0 ||
+        retype_service_object(control_source.cap, seL4_NotificationObject, 0,
+                              notification_slot, "service_notification") != 0) {
+        return -1;
+    }
+
+    const seL4_Uint32 notification_tag = seL4_DebugCapIdentify(notification_slot);
+    if (notification_tag == HIOS_CAP_TAG_NULL ||
+        notification_tag == HIOS_CAP_TAG_ENDPOINT) {
+        puts("HIOS_SUPERVISOR_ERROR notification_object_tag_invalid");
+        return -1;
+    }
+    printf("HIOS_NOTIFICATION_OBJECT_READY cap_tag=%u client_badge=0x%" PRIxPTR "\n",
+           (unsigned)notification_tag,
+           (uintptr_t)HIOS_SERVICE_NOTIFICATION_CLIENT_BADGE);
+
+    const seL4_Error stale_copy = seL4_CNode_Copy(
+        seL4_CapInitThreadCNode, stale_handle_slot, seL4_WordBits,
+        seL4_CapInitThreadCNode, request_endpoint, seL4_WordBits,
+        seL4_CapRights_new(1, 1, 1, 1));
+    if (stale_copy != seL4_NoError ||
+        require_cap_tag(stale_handle_slot, HIOS_CAP_TAG_ENDPOINT,
+                        "stale_endpoint_before_revoke") != 0) {
+        printf("HIOS_SUPERVISOR_ERROR stale_endpoint_copy result=%u\n",
+               (unsigned)stale_copy);
+        return -1;
+    }
+
+    hios_service_context_t server = {0};
+    hios_service_context_t client = {0};
+    server.cnode_slot = server_cnode;
+    server.tcb_slot = server_tcb;
+    server.role = HIOS_SERVICE_SERVER_ROLE;
+    server.generation = service_generation;
+    server.flags = ((seL4_Word)notification_tag << HIOS_SERVICE_NOTIFICATION_TAG_SHIFT);
+    server.slot_count = HIOS_SERVICE_SERVER_SLOT_COUNT;
+    server.server = true;
+    client.cnode_slot = client_cnode;
+    client.tcb_slot = client_tcb;
+    client.role = HIOS_SERVICE_CLIENT_ROLE;
+    client.generation = service_generation;
+    client.flags = ((seL4_Word)notification_tag << HIOS_SERVICE_NOTIFICATION_TAG_SHIFT) |
+                   (expect_private_fault ? 0 : HIOS_SERVICE_MODE_NO_PRIVATE_FAULT);
+    client.slot_count = HIOS_SERVICE_CLIENT_SLOT_COUNT;
+    client.server = false;
+
+    for (seL4_Word i = 0; i < server.slot_count; i++) {
+        server.slots[i] = block + HIOS_SERVICE_SERVER_BASE + i;
+    }
+    for (seL4_Word i = 0; i < client.slot_count; i++) {
+        client.slots[i] = block + HIOS_SERVICE_CLIENT_BASE + i;
+    }
+
+    const seL4_CapRights_t fault_rights = seL4_CapRights_new(1, 0, 0, 1);
+    const seL4_Error server_req = seL4_CNode_Mint(
+        server_cnode, 1, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, request_endpoint, seL4_WordBits,
+        seL4_CanRead, 0);
+    const seL4_Error server_reply = seL4_CNode_Mint(
+        server_cnode, 2, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, response_endpoint, seL4_WordBits,
+        seL4_CanWrite, HIOS_SERVICE_SERVER_BADGE);
+    const seL4_Error server_monitor = seL4_CNode_Mint(
+        server_cnode, 3, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, monitor_endpoint, seL4_WordBits,
+        seL4_CanWrite, HIOS_SERVICE_SERVER_BADGE);
+    const seL4_Error server_fault = seL4_CNode_Mint(
+        server_cnode, 4, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, fault_endpoint_slot, seL4_WordBits,
+        fault_rights, HIOS_SERVICE_SERVER_BADGE);
+    const seL4_Error client_req = seL4_CNode_Mint(
+        client_cnode, 1, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, request_endpoint, seL4_WordBits,
+        seL4_CanWrite, HIOS_SERVICE_CLIENT_BADGE);
+    const seL4_Error client_reply = seL4_CNode_Mint(
+        client_cnode, 2, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, response_endpoint, seL4_WordBits,
+        seL4_CanRead, 0);
+    const seL4_Error client_monitor = seL4_CNode_Mint(
+        client_cnode, 3, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, monitor_endpoint, seL4_WordBits,
+        seL4_CanWrite, HIOS_SERVICE_CLIENT_BADGE);
+    const seL4_Error client_fault = seL4_CNode_Mint(
+        client_cnode, 4, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, fault_endpoint_slot, seL4_WordBits,
+        fault_rights, HIOS_SERVICE_CLIENT_BADGE);
+    const seL4_Error server_notification = seL4_CNode_Mint(
+        server_cnode, 5, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, notification_slot, seL4_WordBits,
+        seL4_CanRead, 0);
+    const seL4_Error client_notification = seL4_CNode_Mint(
+        client_cnode, 5, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, notification_slot, seL4_WordBits,
+        seL4_CanWrite, HIOS_SERVICE_NOTIFICATION_CLIENT_BADGE);
+    if (server_req != seL4_NoError || server_reply != seL4_NoError ||
+        server_monitor != seL4_NoError || server_fault != seL4_NoError ||
+        server_notification != seL4_NoError ||
+        client_req != seL4_NoError || client_reply != seL4_NoError ||
+        client_monitor != seL4_NoError || client_fault != seL4_NoError ||
+        client_notification != seL4_NoError) {
+        printf("HIOS_SERVICE_ERROR capability_delegation server=%u/%u/%u/%u/%u client=%u/%u/%u/%u/%u\n",
+               (unsigned)server_req, (unsigned)server_reply, (unsigned)server_monitor,
+               (unsigned)server_fault, (unsigned)server_notification,
+               (unsigned)client_req, (unsigned)client_reply,
+               (unsigned)client_monitor, (unsigned)client_fault,
+               (unsigned)client_notification);
+        return -1;
+    }
+
+    if (zero_parent_staging_frame(shared_owner, 0x00580000u, false) != 0 ||
+        prepare_service_vspace(server_source.cap, shared_owner, &server) != 0 ||
+        prepare_service_vspace(client_source.cap, shared_owner, &client) != 0) {
+        puts("HIOS_SERVICE_ERROR vspace_prepare_failed");
+        return -1;
+    }
+
+    const seL4_Error server_resume = seL4_TCB_Resume(server_tcb);
+    if (server_resume != seL4_NoError) {
+        printf("HIOS_SERVICE_ERROR server_resume result=%u\n", (unsigned)server_resume);
+        return -1;
+    }
+    const seL4_Error client_resume = seL4_TCB_Resume(client_tcb);
+    if (client_resume != seL4_NoError) {
+        printf("HIOS_SERVICE_ERROR client_resume result=%u\n", (unsigned)client_resume);
+        return -1;
+    }
+    if (hios_supervisor_transition(server_state, HIOS_SUPERVISOR_RUNNING) != 0 ||
+        hios_supervisor_transition(client_state, HIOS_SUPERVISOR_RUNNING) != 0) {
+        return -1;
+    }
+
+    seL4_Word seen_roles = 0;
+    seL4_Word service_events = 0;
+    seL4_Word fault_events = 0;
+    const seL4_Word expected_event_count = expect_private_fault ? 3 : 2;
+
+    /* One endpoint is the supervisor event stream. Normal service messages
+     * use CanWrite; TCB fault delivery uses CanWrite+CanGrantReply. */
+    for (seL4_Word event_index = 0; event_index < expected_event_count; ++event_index) {
+        seL4_Word badge = 0, mr0 = 0, mr1 = 0, mr2 = 0, mr3 = 0;
+        const seL4_MessageInfo_t info = seL4_RecvWithMRs(
+            monitor_endpoint, &badge, &mr0, &mr1, &mr2, &mr3);
+        if (seL4_isVMFault_tag(info)) {
+            const seL4_Word fault_ip = mr0;
+            const seL4_Word fault_address = mr1;
+            const seL4_Word prefetch = mr2;
+            printf("HIOS_SUPERVISOR_EVENT type=vm_fault badge=0x%" PRIxPTR
+                   " ip=0x%" PRIxPTR " addr=0x%" PRIxPTR
+                   " prefetch=%" PRIuPTR "\n",
+                   (uintptr_t)badge, (uintptr_t)fault_ip,
+                   (uintptr_t)fault_address, (uintptr_t)prefetch);
+            if (!expect_private_fault || fault_events != 0 ||
+                badge != HIOS_SERVICE_CLIENT_BADGE ||
+                fault_address != HIOS_SERVICE_PRIVATE_SERVER_VADDR ||
+                prefetch != 0 || fault_ip < 0x00600000u || fault_ip >= 0x00601000u) {
+                puts("HIOS_SUPERVISOR_ERROR unexpected_or_invalid_fault_event");
+                return -1;
+            }
+            if (hios_supervisor_transition(client_state, HIOS_SUPERVISOR_FAULTED) != 0) {
+                return -1;
+            }
+            fault_events++;
+            puts("HIOS_SERVICE_PRIVATE_FAULT label=5");
+            puts("HIOS_SUPERVISOR_FAULT role=client event=private_vspace_fault");
+            continue;
+        }
+
+        const seL4_Word role = mr0;
+        const seL4_Word generation = mr1;
+        const seL4_Word status = mr2;
+        const seL4_Word processed = mr3;
+        printf("HIOS_SERVICE_MONITOR label=0x%" PRIxPTR " badge=0x%" PRIxPTR
+               " role=%" PRIuPTR " generation=%" PRIuPTR
+               " status=%" PRIuPTR " processed=%" PRIuPTR "\n",
+               (uintptr_t)seL4_MessageInfo_get_label(info), (uintptr_t)badge,
+               (uintptr_t)role, (uintptr_t)generation,
+               (uintptr_t)status, (uintptr_t)processed);
+        const seL4_Word expected_badge =
+            role == HIOS_SERVICE_SERVER_ROLE ? HIOS_SERVICE_SERVER_BADGE :
+            role == HIOS_SERVICE_CLIENT_ROLE ? HIOS_SERVICE_CLIENT_BADGE : 0;
+        const seL4_Word expected_status =
+            role == HIOS_SERVICE_SERVER_ROLE ? HIOS_SERVICE_STATUS_NOTIFICATION_RECEIVED :
+            role == HIOS_SERVICE_CLIENT_ROLE ? HIOS_SERVICE_STATUS_OK : (seL4_Word)-1;
+        if (seL4_MessageInfo_get_label(info) != HIOS_SERVICE_STATUS_LABEL ||
+            seL4_MessageInfo_get_length(info) != 4 ||
+            seL4_MessageInfo_get_extraCaps(info) != 0 ||
+            badge != expected_badge ||
+            generation != service_generation ||
+            status != expected_status || processed != 4 ||
+            (role != HIOS_SERVICE_SERVER_ROLE && role != HIOS_SERVICE_CLIENT_ROLE)) {
+            puts("HIOS_SERVICE_ERROR monitor_validation_failed");
+            return -1;
+        }
+        const seL4_Word role_bit = role == HIOS_SERVICE_SERVER_ROLE ? 1 : 2;
+        if ((seen_roles & role_bit) != 0) {
+            puts("HIOS_SERVICE_ERROR duplicate_service_status");
+            return -1;
+        }
+        seen_roles |= role_bit;
+        service_events++;
+        if (role == HIOS_SERVICE_SERVER_ROLE) {
+            printf("HIOS_NOTIFICATION_EVENT_READY generation=%" PRIuPTR
+                   " badge=0x%" PRIxPTR " asynchronous=1\n",
+                   (uintptr_t)generation,
+                   (uintptr_t)HIOS_SERVICE_NOTIFICATION_CLIENT_BADGE);
+        }
+    }
+    if (seen_roles != 3 ||
+        (expect_private_fault && fault_events != 1) ||
+        (!expect_private_fault && fault_events != 0)) {
+        puts("HIOS_SUPERVISOR_ERROR event_stream_incomplete");
+        return -1;
+    }
+    printf("HIOS_SUPERVISOR_EVENT_STREAM_READY endpoint=shared service_events=%" PRIuPTR
+           " fault_events=%" PRIuPTR " badge_routing=1\n",
+           (uintptr_t)service_events, (uintptr_t)fault_events);
+    if (!expect_private_fault) {
+        printf("HIOS_SERVICE_PRIVATE_FAULT_SKIPPED generation=%" PRIuPTR "\n",
+               (uintptr_t)service_generation);
+    }
+
+    if (expect_private_fault) {
+        /* Stop and revoke only the failed client. The generation-1 server stays
+         * RUNNING and blocked on its existing request endpoint. */
+        if (hios_supervisor_transition(client_state, HIOS_SUPERVISOR_STOPPING) != 0) {
+            return -1;
+        }
+        const seL4_Error suspend_failed_client = seL4_TCB_Suspend(client_tcb);
+        if (suspend_failed_client != seL4_NoError ||
+            cleanup_service_vspace(&client) != 0) {
+            printf("HIOS_SUPERVISOR_ERROR failed_client_teardown suspend=%u\n",
+                   (unsigned)suspend_failed_client);
+            return -1;
+        }
+        const seL4_Error revoke_failed_client_source = seL4_CNode_Revoke(
+            seL4_CapInitThreadCNode, client_source.cap, seL4_WordBits);
+        bool failed_client_caps_gone =
+            revoke_failed_client_source == seL4_NoError &&
+            seL4_DebugCapIdentify(client.cnode_slot) == HIOS_CAP_TAG_NULL &&
+            seL4_DebugCapIdentify(client.tcb_slot) == HIOS_CAP_TAG_NULL;
+        for (seL4_Word i = 0; i < client.slot_count; ++i) {
+            if (seL4_DebugCapIdentify(client.slots[i]) != HIOS_CAP_TAG_NULL) {
+                failed_client_caps_gone = false;
+            }
+        }
+        const bool original_server_retained =
+            seL4_DebugCapIdentify(server.cnode_slot) != HIOS_CAP_TAG_NULL &&
+            seL4_DebugCapIdentify(server.tcb_slot) != HIOS_CAP_TAG_NULL &&
+            seL4_DebugCapIdentify(server.slots[HIOS_SVC_PML4]) != HIOS_CAP_TAG_NULL &&
+            seL4_DebugCapIdentify(server.slots[HIOS_SVC_TEXT]) != HIOS_CAP_TAG_NULL &&
+            seL4_DebugCapIdentify(server.slots[HIOS_SVC_DATA]) != HIOS_CAP_TAG_NULL &&
+            seL4_DebugCapIdentify(server_source.cap) == HIOS_CAP_TAG_UNTYPED &&
+            seL4_DebugCapIdentify(control_source.cap) == HIOS_CAP_TAG_UNTYPED &&
+            server_state->state == HIOS_SUPERVISOR_RUNNING;
+        if (!failed_client_caps_gone || !original_server_retained) {
+            printf("HIOS_SUPERVISOR_ERROR client_only_revoke result=%u client_gone=%u server_running=%u\n",
+                   (unsigned)revoke_failed_client_source,
+                   failed_client_caps_gone ? 1u : 0u,
+                   original_server_retained ? 1u : 0u);
+            return -1;
+        }
+        puts("HIOS_SERVICE_REVOKE_ISOLATION client_source_revoked=1 client_caps_gone=1"
+             " server_caps_retained=1 server_still_running=1 control_caps_retained=1");
+        if (hios_supervisor_transition(client_state, HIOS_SUPERVISOR_STOPPED) != 0) {
+            return -1;
+        }
+
+        /* Recreate only the client using the same reclaimed client-owned Untyped. */
+        client_state->generation = service_generation + 1;
+        if (hios_supervisor_transition(client_state, HIOS_SUPERVISOR_STARTING) != 0 ||
+            retype_service_object(client_source.cap, seL4_CapTableObject,
+                                  HIOS_CHILD_CNODE_RADIX, client_cnode,
+                                  "replacement_client_cnode") != 0 ||
+            retype_service_object(client_source.cap, seL4_TCBObject, 0,
+                                  client_tcb, "replacement_client_tcb") != 0) {
+            puts("HIOS_SUPERVISOR_ERROR replacement_client_object_creation");
+            return -1;
+        }
+        client.cnode_slot = client_cnode;
+        client.tcb_slot = client_tcb;
+        client.role = HIOS_SERVICE_CLIENT_ROLE;
+        client.generation = service_generation + 1;
+        client.flags = ((seL4_Word)notification_tag << HIOS_SERVICE_NOTIFICATION_TAG_SHIFT) |
+                       HIOS_SERVICE_MODE_RECOVERY_CLIENT;
+        client.slot_count = HIOS_SERVICE_CLIENT_SLOT_COUNT;
+        client.server = false;
+        for (seL4_Word i = 0; i < client.slot_count; i++) {
+            client.slots[i] = block + HIOS_SERVICE_CLIENT_BASE + i;
+        }
+
+        const seL4_Error replacement_client_req = seL4_CNode_Mint(
+            client_cnode, 1, HIOS_CHILD_CNODE_RADIX,
+            seL4_CapInitThreadCNode, request_endpoint, seL4_WordBits,
+            seL4_CanWrite, HIOS_SERVICE_CLIENT_BADGE);
+        const seL4_Error replacement_client_reply = seL4_CNode_Mint(
+            client_cnode, 2, HIOS_CHILD_CNODE_RADIX,
+            seL4_CapInitThreadCNode, response_endpoint, seL4_WordBits,
+            seL4_CanRead, 0);
+        const seL4_Error replacement_client_monitor = seL4_CNode_Mint(
+            client_cnode, 3, HIOS_CHILD_CNODE_RADIX,
+            seL4_CapInitThreadCNode, monitor_endpoint, seL4_WordBits,
+            seL4_CanWrite, HIOS_SERVICE_CLIENT_BADGE);
+        const seL4_Error replacement_client_fault = seL4_CNode_Mint(
+            client_cnode, 4, HIOS_CHILD_CNODE_RADIX,
+            seL4_CapInitThreadCNode, fault_endpoint_slot, seL4_WordBits,
+            fault_rights, HIOS_SERVICE_CLIENT_BADGE);
+        const seL4_Error replacement_client_notification = seL4_CNode_Mint(
+            client_cnode, 5, HIOS_CHILD_CNODE_RADIX,
+            seL4_CapInitThreadCNode, notification_slot, seL4_WordBits,
+            seL4_CanWrite, HIOS_SERVICE_NOTIFICATION_CLIENT_BADGE);
+        if (replacement_client_req != seL4_NoError ||
+            replacement_client_reply != seL4_NoError ||
+            replacement_client_monitor != seL4_NoError ||
+            replacement_client_fault != seL4_NoError ||
+            replacement_client_notification != seL4_NoError ||
+            zero_parent_staging_frame(shared_owner, 0x00580000u, false) != 0 ||
+            prepare_service_vspace(client_source.cap, shared_owner, &client) != 0) {
+            printf("HIOS_SUPERVISOR_ERROR replacement_client_setup req=%u reply=%u monitor=%u fault=%u notification=%u\n",
+                   (unsigned)replacement_client_req, (unsigned)replacement_client_reply,
+                   (unsigned)replacement_client_monitor, (unsigned)replacement_client_fault,
+                   (unsigned)replacement_client_notification);
+            return -1;
+        }
+        const seL4_Error replacement_client_resume = seL4_TCB_Resume(client_tcb);
+        if (replacement_client_resume != seL4_NoError ||
+            hios_supervisor_transition(client_state, HIOS_SUPERVISOR_RUNNING) != 0) {
+            printf("HIOS_SUPERVISOR_ERROR replacement_client_resume result=%u\n",
+                   (unsigned)replacement_client_resume);
+            return -1;
+        }
+
+        seL4_Word recovery_seen_roles = 0;
+        for (seL4_Word i = 0; i < 2; ++i) {
+            seL4_Word badge = 0, role = 0, generation = 0, status = 0, processed = 0;
+            const seL4_MessageInfo_t info = seL4_RecvWithMRs(
+                monitor_endpoint, &badge, &role, &generation, &status, &processed);
+            printf("HIOS_SERVICE_RECOVERY_MONITOR label=0x%" PRIxPTR " badge=0x%" PRIxPTR
+                   " role=%" PRIuPTR " generation=%" PRIuPTR
+                   " status=%" PRIuPTR " processed=%" PRIuPTR "\n",
+                   (uintptr_t)seL4_MessageInfo_get_label(info), (uintptr_t)badge,
+                   (uintptr_t)role, (uintptr_t)generation,
+                   (uintptr_t)status, (uintptr_t)processed);
+            const seL4_Word expected_badge =
+                role == HIOS_SERVICE_SERVER_ROLE ? HIOS_SERVICE_SERVER_BADGE :
+                role == HIOS_SERVICE_CLIENT_ROLE ? HIOS_SERVICE_CLIENT_BADGE : 0;
+            const seL4_Word expected_generation =
+                role == HIOS_SERVICE_SERVER_ROLE ? service_generation :
+                role == HIOS_SERVICE_CLIENT_ROLE ? service_generation + 1 : 0;
+            const seL4_Word expected_status =
+                role == HIOS_SERVICE_SERVER_ROLE ? HIOS_SERVICE_STATUS_RECOVERY_ACCEPTED :
+                role == HIOS_SERVICE_CLIENT_ROLE ? HIOS_SERVICE_STATUS_OK : (seL4_Word)-1;
+            const seL4_Word expected_processed =
+                role == HIOS_SERVICE_SERVER_ROLE ? 5 :
+                role == HIOS_SERVICE_CLIENT_ROLE ? 1 : 0;
+            if (seL4_MessageInfo_get_label(info) != HIOS_SERVICE_STATUS_LABEL ||
+                seL4_MessageInfo_get_length(info) != 4 ||
+                seL4_MessageInfo_get_extraCaps(info) != 0 ||
+                badge != expected_badge || generation != expected_generation ||
+                status != expected_status || processed != expected_processed ||
+                (role != HIOS_SERVICE_SERVER_ROLE && role != HIOS_SERVICE_CLIENT_ROLE)) {
+                puts("HIOS_SUPERVISOR_ERROR replacement_recovery_monitor_invalid");
+                return -1;
+            }
+            const seL4_Word role_bit =
+                role == HIOS_SERVICE_SERVER_ROLE ? 1 : 2;
+            if ((recovery_seen_roles & role_bit) != 0) {
+                puts("HIOS_SUPERVISOR_ERROR duplicate_recovery_monitor_status");
+                return -1;
+            }
+            recovery_seen_roles |= role_bit;
+        }
+        if (recovery_seen_roles != 3 ||
+            server_state->generation != service_generation ||
+            server_state->state != HIOS_SUPERVISOR_RUNNING ||
+            client_state->generation != service_generation + 1 ||
+            client_state->state != HIOS_SUPERVISOR_RUNNING) {
+            puts("HIOS_SUPERVISOR_ERROR independent_client_restart_state_invalid");
+            return -1;
+        }
+        puts("HIOS_INDEPENDENT_CLIENT_RESTART_READY old_client_generation=1"
+             " new_client_generation=2 server_generation=1 client_only_revoke=1"
+             " server_kept_running=1 recovery_ping=1");
+    }
+
+    if (hios_supervisor_transition(server_state, HIOS_SUPERVISOR_STOPPING) != 0 ||
+        hios_supervisor_transition(client_state, HIOS_SUPERVISOR_STOPPING) != 0) {
+        return -1;
+    }
+    const seL4_Error suspend_client = seL4_TCB_Suspend(client_tcb);
+    const seL4_Error suspend_server = seL4_TCB_Suspend(server_tcb);
+    if (suspend_client != seL4_NoError || suspend_server != seL4_NoError) {
+        printf("HIOS_SERVICE_ERROR suspend_service_tcb client=%u server=%u\n",
+               (unsigned)suspend_client, (unsigned)suspend_server);
+        return -1;
+    }
+    if (cleanup_service_vspace(&client) != 0 ||
+        cleanup_service_vspace(&server) != 0) {
+        puts("HIOS_SERVICE_ERROR service_vspace_cleanup_failed");
+        return -1;
+    }
+    const seL4_Error revoke_final_client_source = seL4_CNode_Revoke(
+        seL4_CapInitThreadCNode, client_source.cap, seL4_WordBits);
+    if (revoke_final_client_source != seL4_NoError ||
+        require_cap_tag(client_source.cap, HIOS_CAP_TAG_UNTYPED,
+                        "client_source_after_final_revoke") != 0) {
+        printf("HIOS_SUPERVISOR_ERROR final_client_source_revoke result=%u\n",
+               (unsigned)revoke_final_client_source);
+        return -1;
+    }
+    puts("HIOS_SERVICE_CLIENT_POOL_FINAL_REVOKE generations=1,2 descendants=0");
+    if (hios_supervisor_transition(server_state, HIOS_SUPERVISOR_STOPPED) != 0 ||
+        hios_supervisor_transition(client_state, HIOS_SUPERVISOR_STOPPED) != 0) {
+        return -1;
+    }
+
+    const seL4_Error delete_shared_owner =
+        seL4_CNode_Delete(seL4_CapInitThreadCNode, shared_owner, seL4_WordBits);
+    const seL4_Error delete_request =
+        seL4_CNode_Delete(seL4_CapInitThreadCNode, request_endpoint, seL4_WordBits);
+    const seL4_Error delete_response =
+        seL4_CNode_Delete(seL4_CapInitThreadCNode, response_endpoint, seL4_WordBits);
+    const seL4_Error delete_event_endpoint =
+        seL4_CNode_Delete(seL4_CapInitThreadCNode, monitor_endpoint, seL4_WordBits);
+    const seL4_Error delete_notification =
+        seL4_CNode_Delete(seL4_CapInitThreadCNode, notification_slot, seL4_WordBits);
+    if (delete_shared_owner != seL4_NoError ||
+        delete_request != seL4_NoError ||
+        delete_response != seL4_NoError ||
+        delete_event_endpoint != seL4_NoError ||
+        delete_notification != seL4_NoError) {
+        printf("HIOS_SERVICE_ERROR delete_control_objects owner=%u request=%u response=%u event=%u notification=%u\n",
+               (unsigned)delete_shared_owner, (unsigned)delete_request,
+               (unsigned)delete_response, (unsigned)delete_event_endpoint,
+               (unsigned)delete_notification);
+        return -1;
+    }
+
+    const seL4_Error revoke_server_source = seL4_CNode_Revoke(
+        seL4_CapInitThreadCNode, server_source.cap, seL4_WordBits);
+    if (revoke_server_source != seL4_NoError ||
+        seL4_DebugCapIdentify(server.cnode_slot) != HIOS_CAP_TAG_NULL ||
+        seL4_DebugCapIdentify(server.tcb_slot) != HIOS_CAP_TAG_NULL) {
+        printf("HIOS_SUPERVISOR_ERROR server_source_revoke result=%u\n",
+               (unsigned)revoke_server_source);
+        return -1;
+    }
+    if (seL4_DebugCapIdentify(stale_handle_slot) == HIOS_CAP_TAG_NULL ||
+        seL4_DebugCapIdentify(request_endpoint) != HIOS_CAP_TAG_NULL ||
+        seL4_DebugCapIdentify(control_source.cap) != HIOS_CAP_TAG_UNTYPED) {
+        puts("HIOS_SUPERVISOR_ERROR control_domain_changed_by_server_revoke");
+        return -1;
+    }
+    const seL4_Error revoke_control_source = seL4_CNode_Revoke(
+        seL4_CapInitThreadCNode, control_source.cap, seL4_WordBits);
+    if (revoke_control_source != seL4_NoError ||
+        seL4_DebugCapIdentify(stale_handle_slot) != HIOS_CAP_TAG_NULL ||
+        seL4_DebugCapIdentify(control_source.cap) != HIOS_CAP_TAG_UNTYPED) {
+        printf("HIOS_SUPERVISOR_ERROR control_source_revoke result=%u\n",
+               (unsigned)revoke_control_source);
+        return -1;
+    }
+    for (seL4_Word i = 0; i < HIOS_SERVICE_SLOT_BLOCK; i++) {
+        if (require_cap_tag(block + i, HIOS_CAP_TAG_NULL,
+                            "service_slot_after_cleanup") != 0) {
+            puts("HIOS_SERVICE_ERROR root_slot_leaked");
+            return -1;
+        }
+    }
+    if (require_cap_tag(client_source.cap, HIOS_CAP_TAG_UNTYPED,
+                        "client_source_retained_after_revoke") != 0 ||
+        require_cap_tag(server_source.cap, HIOS_CAP_TAG_UNTYPED,
+                        "server_source_retained_after_revoke") != 0 ||
+        require_cap_tag(control_source.cap, HIOS_CAP_TAG_UNTYPED,
+                        "control_source_retained_after_revoke") != 0) {
+        puts("HIOS_SUPERVISOR_ERROR source_capability_not_retained");
+        return -1;
+    }
+
+    printf("HIOS_SERVICE_GENERATION_READY generation=%" PRIuPTR
+           " expected_private_fault=%u stale_cap_revoked=1\n",
+           (uintptr_t)service_generation, expect_private_fault ? 1u : 0u);
+    puts("HIOS_SERVICE_SOURCE_DOMAINS server=1 client=1 control=1 physical_nonoverlap=1");
+    puts("HIOS_SERVICE_SOURCE_CLEANUP server=1 client=1 control=1 all_root_slots_null=1");
+    puts("HIOS_TWO_SERVICE_IPC_READY services=2 separate_cspaces=1 separate_vspaces=1"
+         " requests=4 invalid_operation=1 stale_generation=1 shared_frame=1"
+         " notification=1 separate_untyped_sources=1 selective_revoke=1"
+         " recovery_ping=1 independent_client_restart=1 peer_private_fault=1 cleanup=1");
+    return 0;
+}
+
+static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
+                                                seL4_CPtr original_endpoint,
+                                                seL4_CPtr endpoint_source_slot,
+                                                seL4_CPtr cnode_source_slot,
+                                                seL4_CPtr tcb_source_slot,
+                                                seL4_CPtr frame_source_slot)
+{
+    if (hios_supervisor_test_transition_policy() != 0) {
+        return -1;
+    }
+
+    hios_supervisor_service_t server_state = {
+        .role = HIOS_SERVICE_SERVER_ROLE,
+        .generation = 0,
+        .state = HIOS_SUPERVISOR_STOPPED
+    };
+    hios_supervisor_service_t client_state = {
+        .role = HIOS_SERVICE_CLIENT_ROLE,
+        .generation = 0,
+        .state = HIOS_SUPERVISOR_STOPPED
+    };
+
+    for (seL4_Word service_generation = 1; service_generation <= 2;
+         service_generation++) {
+        const bool expect_private_fault = service_generation == 1;
+        printf("HIOS_SUPERVISOR_CYCLE_START generation=%" PRIuPTR
+               " recovery=%u\n", (uintptr_t)service_generation,
+               service_generation == 2 ? 1u : 0u);
+        hios_debug_screen_log(service_generation == 1 ?
+                              "SUPERVISOR CYCLE 1 BEGIN" :
+                              "SUPERVISOR CYCLE 2 RECOVERY BEGIN");
+        if (run_two_service_ipc_experiment(
+                bootinfo, endpoint_source_slot, cnode_source_slot,
+                tcb_source_slot, frame_source_slot, service_generation,
+                expect_private_fault, &server_state, &client_state) != 0) {
+            return -1;
+        }
+        hios_debug_screen_log(service_generation == 1 ?
+                              "TWO SERVICE IPC CYCLE 1 PASS" :
+                              "TWO SERVICE IPC RECOVERY PASS");
+        const seL4_Word expected_client_generation =
+            expect_private_fault ? service_generation + 1 : service_generation;
+        if (server_state.state != HIOS_SUPERVISOR_STOPPED ||
+            client_state.state != HIOS_SUPERVISOR_STOPPED ||
+            server_state.generation != service_generation ||
+            client_state.generation != expected_client_generation) {
+            puts("HIOS_SUPERVISOR_ERROR cycle_not_fully_stopped");
+            return -1;
+        }
+    }
+
+    if (run_persistent_supervisor_tcb_experiment(
+            bootinfo, endpoint_source_slot, cnode_source_slot,
+            tcb_source_slot, frame_source_slot) != 0) {
+        puts("HIOS_SUPERVISOR_ERROR persistent_tcb_experiment_failed");
+        return -1;
+    }
+
+    const seL4_Error revoke_original_endpoint_source = seL4_CNode_Revoke(
+        seL4_CapInitThreadCNode, endpoint_source_slot, seL4_WordBits);
+    if (revoke_original_endpoint_source != seL4_NoError ||
+        require_cap_tag(original_endpoint, HIOS_CAP_TAG_NULL,
+                        "prototype_endpoint_after_final_revoke") != 0 ||
+        require_cap_tag(endpoint_source_slot, HIOS_CAP_TAG_UNTYPED,
+                        "prototype_endpoint_source_after_revoke") != 0) {
+        printf("HIOS_SUPERVISOR_ERROR final_endpoint_revoke result=%u\n",
+               (unsigned)revoke_original_endpoint_source);
+        return -1;
+    }
+
+    puts("HIOS_SUPERVISOR_RESTART_READY services=2 generations=2"
+         " fault_recovered=1 stale_cap_revoked=1 stale_generation_rejected=1"
+         " independent_client_restart=1 original_server_preserved=1 cleanup=1");
+    hios_debug_screen_log("SUPERVISOR RESTART READY");
+    return 0;
+}
+
 static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
                                        seL4_CPtr endpoint_slot,
                                        seL4_CPtr endpoint_source_slot)
@@ -392,15 +2657,21 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
     const seL4_Word cnode_object_bits = seL4_SlotBits + HIOS_CHILD_CNODE_RADIX;
     const untyped_candidate_t cnode_source =
         select_ram_untyped_excluding(bootinfo, cnode_object_bits,
-                                     endpoint_source_slot, (seL4_CPtr)-1);
+                                     endpoint_source_slot, (seL4_CPtr)-1,
+                                     (seL4_CPtr)-1, (seL4_CPtr)-1);
     const untyped_candidate_t tcb_source =
         select_ram_untyped_excluding(bootinfo, seL4_TCBBits,
                                      endpoint_source_slot,
-                                     cnode_source.found ? cnode_source.cap : (seL4_CPtr)-1);
+                                     cnode_source.found ? cnode_source.cap : (seL4_CPtr)-1,
+                                     (seL4_CPtr)-1, (seL4_CPtr)-1);
+    const untyped_candidate_t frame_source =
+        select_ram_untyped_excluding(bootinfo, 16,
+                                     endpoint_source_slot, cnode_source.cap,
+                                     tcb_source.cap, (seL4_CPtr)-1);
     const untyped_candidate_t device =
         select_device_untyped(bootinfo, seL4_TCBBits);
 
-    if (!cnode_source.found || !tcb_source.found || !device.found) {
+    if (!cnode_source.found || !tcb_source.found || !frame_source.found || !device.found) {
         puts("HIOS_CHILD_ERROR missing_distinct_ram_or_device_untyped");
         return -1;
     }
@@ -414,7 +2685,10 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
     if (cnode_source.cap == tcb_source.cap ||
         cnode_source.descriptor.paddr == tcb_source.descriptor.paddr ||
         cnode_source.descriptor.paddr == endpoint_source_desc.paddr ||
-        tcb_source.descriptor.paddr == endpoint_source_desc.paddr) {
+        tcb_source.descriptor.paddr == endpoint_source_desc.paddr ||
+        frame_source.descriptor.paddr == endpoint_source_desc.paddr ||
+        frame_source.descriptor.paddr == cnode_source.descriptor.paddr ||
+        frame_source.descriptor.paddr == tcb_source.descriptor.paddr) {
         puts("HIOS_CHILD_ERROR untyped_sources_not_physically_distinct");
         return -1;
     }
@@ -442,6 +2716,11 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
            (uintptr_t)tcb_source.cap, (uintptr_t)tcb_source.descriptor_index,
            (uintptr_t)tcb_source.descriptor.paddr,
            (unsigned)tcb_source.descriptor.sizeBits);
+    printf("HIOS_EXEC_SOURCE kind=frame slot=%" PRIuPTR
+           " descriptor=%" PRIuPTR " paddr=0x%" PRIxPTR " size_bits=%u\n",
+           (uintptr_t)frame_source.cap, (uintptr_t)frame_source.descriptor_index,
+           (uintptr_t)frame_source.descriptor.paddr,
+           (unsigned)frame_source.descriptor.sizeBits);
 
     const seL4_Error invalid_cnode_size = seL4_Untyped_Retype(
         cnode_source.cap, seL4_CapTableObject, 0,
@@ -662,20 +2941,209 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
         return -1;
     }
 
-    const seL4_Error delete_child_endpoint =
-        seL4_CNode_Delete(cnode_slot, 1, HIOS_CHILD_CNODE_RADIX);
-    if (delete_child_endpoint != seL4_NoError) {
-        printf("HIOS_CHILD_ERROR delete_child_endpoint result=%u\n",
-               (unsigned)delete_child_endpoint);
+    /* Exercise the X64 Execute capability end-to-end in an unused 4 KiB
+     * slot inside the initial task's already-created page table. The address
+     * is after the root ELF LOAD range (0x400000..0x52c0c0), but in the same
+     * 2 MiB page-table region.
+     */
+    if (bootinfo->empty.end - bootinfo->empty.start < 4) {
+        puts("HIOS_EXEC_ERROR insufficient_empty_slots");
         return -1;
     }
+    const seL4_CPtr execute_frame_slot = bootinfo->empty.end - 2;
+    const seL4_CPtr execute_derived_slot = bootinfo->empty.end - 1;
+    if (execute_frame_slot == endpoint_slot || execute_frame_slot == cnode_slot ||
+        execute_frame_slot == tcb_slot || execute_derived_slot == endpoint_slot ||
+        execute_derived_slot == cnode_slot || execute_derived_slot == tcb_slot ||
+        require_cap_tag(execute_frame_slot, HIOS_CAP_TAG_NULL, "execute_frame_destination") != 0 ||
+        require_cap_tag(execute_derived_slot, HIOS_CAP_TAG_NULL, "execute_derived_destination") != 0) {
+        puts("HIOS_EXEC_ERROR invalid_execute_test_slots");
+        return -1;
+    }
+
+    const seL4_Error frame_result = seL4_Untyped_Retype(
+        frame_source.cap, seL4_X86_4K, 0,
+        seL4_CapInitThreadCNode, 0, 0, execute_frame_slot, 1);
+    printf("HIOS_EXEC_FRAME_CREATE type=x86_4k slot=%" PRIuPTR " result=%u\n",
+           (uintptr_t)execute_frame_slot, (unsigned)frame_result);
+    if (frame_result != seL4_NoError ||
+        seL4_DebugCapIdentify(execute_frame_slot) == HIOS_CAP_TAG_NULL) {
+        puts("HIOS_EXEC_ERROR frame_retype_failed");
+        return -1;
+    }
+
+    const seL4_Error map_rw_result = seL4_X86_Page_Map(
+        execute_frame_slot, seL4_CapInitThreadVSpace, HIOS_EXEC_TEST_VADDR,
+        seL4_ReadWrite, seL4_X86_Default_VMAttributes);
+    printf("HIOS_EXEC_MAP mode=rw_nx vaddr=0x%" PRIxPTR " result=%u\n",
+           (uintptr_t)HIOS_EXEC_TEST_VADDR, (unsigned)map_rw_result);
+    if (map_rw_result != seL4_NoError) {
+        puts("HIOS_EXEC_ERROR rw_mapping_failed");
+        return -1;
+    }
+    volatile uint8_t *execute_test_page =
+        (volatile uint8_t *)(uintptr_t)HIOS_EXEC_TEST_VADDR;
+    execute_test_page[0] = 0x0f; /* UD2: must not execute through an NX mapping. */
+    execute_test_page[1] = 0x0b;
+    const seL4_Error unmap_rw_result = seL4_X86_Page_Unmap(execute_frame_slot);
+    if (unmap_rw_result != seL4_NoError) {
+        printf("HIOS_EXEC_ERROR unmap_rw_failed result=%u\n", (unsigned)unmap_rw_result);
+        return -1;
+    }
+
+    const seL4_CapRights_t execute_read =
+        seL4_X86_CapRights_setExecute(seL4_CanRead, 1);
+    const seL4_Error map_rx_result = seL4_X86_Page_Map(
+        execute_frame_slot, seL4_CapInitThreadVSpace, HIOS_EXEC_TEST_VADDR,
+        execute_read, seL4_X86_Default_VMAttributes);
+    printf("HIOS_EXEC_MAP mode=rx vaddr=0x%" PRIxPTR " result=%u\n",
+           (uintptr_t)HIOS_EXEC_TEST_VADDR, (unsigned)map_rx_result);
+    if (map_rx_result != seL4_NoError) {
+        puts("HIOS_EXEC_ERROR rx_mapping_failed");
+        return -1;
+    }
+    const seL4_Error unmap_rx_result = seL4_X86_Page_Unmap(execute_frame_slot);
+    if (unmap_rx_result != seL4_NoError) {
+        printf("HIOS_EXEC_ERROR unmap_rx_failed result=%u\n", (unsigned)unmap_rx_result);
+        return -1;
+    }
+
+    const seL4_CapRights_t write_execute =
+        seL4_X86_CapRights_setExecute(seL4_ReadWrite, 1);
+    const seL4_Error wx_result = seL4_X86_Page_Map(
+        execute_frame_slot, seL4_CapInitThreadVSpace, HIOS_EXEC_TEST_VADDR,
+        write_execute, seL4_X86_Default_VMAttributes);
+    printf("HIOS_EXEC_NEGATIVE case=write_execute expected=%u actual=%u\n",
+           (unsigned)seL4_IllegalOperation, (unsigned)wx_result);
+    if (wx_result != seL4_IllegalOperation) {
+        puts("HIOS_EXEC_ERROR write_execute_not_rejected");
+        return -1;
+    }
+
+    const seL4_Error mint_no_execute = seL4_CNode_Mint(
+        seL4_CapInitThreadCNode, execute_derived_slot, seL4_WordBits,
+        seL4_CapInitThreadCNode, execute_frame_slot, seL4_WordBits,
+        seL4_CanRead, 0);
+    printf("HIOS_EXEC_MINT derived_slot=%" PRIuPTR " rights=CanRead execute=0 result=%u\n",
+           (uintptr_t)execute_derived_slot, (unsigned)mint_no_execute);
+    if (mint_no_execute != seL4_NoError) {
+        puts("HIOS_EXEC_ERROR execute_attenuation_mint_failed");
+        return -1;
+    }
+
+    /* Request Execute from a cap whose Execute authority was attenuated away.
+     * The kernel must map it NX; the child's instruction fetch must fault as a
+     * VMFault with PrefetchFault=1 rather than executing the UD2 instruction.
+     */
+    const seL4_Error map_attenuated = seL4_X86_Page_Map(
+        execute_derived_slot, seL4_CapInitThreadVSpace, HIOS_EXEC_TEST_VADDR,
+        execute_read, seL4_X86_Default_VMAttributes);
+    printf("HIOS_EXEC_MAP mode=request_rx_cap_no_execute vaddr=0x%" PRIxPTR " result=%u\n",
+           (uintptr_t)HIOS_EXEC_TEST_VADDR, (unsigned)map_attenuated);
+    if (map_attenuated != seL4_NoError) {
+        puts("HIOS_EXEC_ERROR attenuated_cap_mapping_failed");
+        return -1;
+    }
+
+    /* Fault delivery needs GrantReply as the kernel attaches a reply cap. Keep
+     * the ordinary child endpoint send-only in slot 1; add a dedicated fault
+     * endpoint cap in slot 2 with CanWrite+CanGrantReply.
+     */
+    const seL4_Error mint_fault_endpoint = seL4_CNode_Mint(
+        cnode_slot, 2, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, endpoint_slot, seL4_WordBits,
+        seL4_CapRights_new(1, 0, 0, 1), 0);
+    if (mint_fault_endpoint != seL4_NoError) {
+        printf("HIOS_EXEC_ERROR fault_endpoint_mint_failed result=%u\n", (unsigned)mint_fault_endpoint);
+        return -1;
+    }
+
+    const seL4_Error fault_config = seL4_TCB_Configure(
+        tcb_slot, 2, cnode_slot, cspace_data,
+        seL4_CapInitThreadVSpace, 0,
+        ipc_buffer, seL4_CapInitThreadIPCBuffer);
+    if (fault_config != seL4_NoError) {
+        printf("HIOS_EXEC_ERROR fault_endpoint_configure_failed result=%u\n", (unsigned)fault_config);
+        return -1;
+    }
+
+    registers.rip = HIOS_EXEC_TEST_VADDR;
+    registers.rsp = (seL4_Word)stack_top;
+    registers.rflags = 0x202;
+    const seL4_Error fault_registers =
+        seL4_TCB_WriteRegisters(tcb_slot, false, 0, 3, &registers);
+    if (fault_registers != seL4_NoError) {
+        printf("HIOS_EXEC_ERROR fault_registers_failed result=%u\n", (unsigned)fault_registers);
+        return -1;
+    }
+    const seL4_Error fault_resume = seL4_TCB_Resume(tcb_slot);
+    if (fault_resume != seL4_NoError) {
+        printf("HIOS_EXEC_ERROR fault_resume_failed result=%u\n", (unsigned)fault_resume);
+        return -1;
+    }
+
+    seL4_Word fault_badge = 0;
+    const seL4_MessageInfo_t execute_fault = seL4_Recv(endpoint_slot, &fault_badge);
+    const seL4_Word fault_ip = seL4_GetMR(seL4_VMFault_IP);
+    const seL4_Word fault_address = seL4_GetMR(seL4_VMFault_Addr);
+    const seL4_Word prefetch_fault = seL4_GetMR(seL4_VMFault_PrefetchFault);
+    printf("HIOS_EXEC_FAULT label=%" PRIuPTR " badge=%" PRIuPTR
+           " ip=0x%" PRIxPTR " addr=0x%" PRIxPTR " prefetch=%" PRIuPTR "\n",
+           (uintptr_t)seL4_MessageInfo_get_label(execute_fault), (uintptr_t)fault_badge,
+           (uintptr_t)fault_ip, (uintptr_t)fault_address, (uintptr_t)prefetch_fault);
+    if (!seL4_isVMFault_tag(execute_fault) ||
+        fault_ip != HIOS_EXEC_TEST_VADDR ||
+        fault_address != HIOS_EXEC_TEST_VADDR ||
+        prefetch_fault == 0) {
+        puts("HIOS_EXEC_ERROR expected_instruction_fetch_vm_fault_not_observed");
+        return -1;
+    }
+
+    const seL4_Error suspend_faulted_child = seL4_TCB_Suspend(tcb_slot);
+    const seL4_Error unmap_attenuated = seL4_X86_Page_Unmap(execute_derived_slot);
+    const seL4_Error delete_derived = seL4_CNode_Delete(
+        seL4_CapInitThreadCNode, execute_derived_slot, seL4_WordBits);
+    const seL4_Error delete_frame = seL4_CNode_Delete(
+        seL4_CapInitThreadCNode, execute_frame_slot, seL4_WordBits);
+    const seL4_Error revoke_frame_source =
+        seL4_CNode_Revoke(seL4_CapInitThreadCNode, frame_source.cap, seL4_WordBits);
+    if (suspend_faulted_child != seL4_NoError ||
+        unmap_attenuated != seL4_NoError ||
+        delete_derived != seL4_NoError ||
+        delete_frame != seL4_NoError ||
+        revoke_frame_source != seL4_NoError) {
+        printf("HIOS_EXEC_ERROR cleanup suspend=%u unmap=%u derived=%u frame=%u revoke=%u\n",
+               (unsigned)suspend_faulted_child, (unsigned)unmap_attenuated,
+               (unsigned)delete_derived, (unsigned)delete_frame, (unsigned)revoke_frame_source);
+        return -1;
+    }
+    puts("HIOS_EXEC_PROTECTION_READY wx_rejected=1 execute_cap_attenuated=1 nx_instruction_fault=1");
+
+    hios_child_vspace_context_t child_vspace = {0};
+    if (run_child_elf_in_separate_vspace(bootinfo, frame_source.cap,
+                                         endpoint_slot, cnode_slot, tcb_slot,
+                                         cspace_data, &child_vspace) != 0) {
+        puts("HIOS_CHILD_ERROR separate_vspace_test_failed");
+        return -1;
+    }
+
     const seL4_Error delete_tcb =
         seL4_CNode_Delete(seL4_CapInitThreadCNode, tcb_slot, seL4_WordBits);
+    const seL4_Error delete_child_endpoint =
+        seL4_CNode_Delete(cnode_slot, 1, HIOS_CHILD_CNODE_RADIX);
+    const seL4_Error delete_fault_endpoint =
+        seL4_CNode_Delete(cnode_slot, 2, HIOS_CHILD_CNODE_RADIX);
     const seL4_Error delete_cnode =
         seL4_CNode_Delete(seL4_CapInitThreadCNode, cnode_slot, seL4_WordBits);
-    if (delete_tcb != seL4_NoError || delete_cnode != seL4_NoError) {
-        printf("HIOS_CHILD_ERROR delete_parent_caps tcb=%u cnode=%u\n",
-               (unsigned)delete_tcb, (unsigned)delete_cnode);
+    if (delete_tcb != seL4_NoError || delete_child_endpoint != seL4_NoError ||
+        delete_fault_endpoint != seL4_NoError || delete_cnode != seL4_NoError) {
+        printf("HIOS_CHILD_ERROR delete_parent_caps tcb=%u normal_ep=%u fault_ep=%u cnode=%u\n",
+               (unsigned)delete_tcb, (unsigned)delete_child_endpoint,
+               (unsigned)delete_fault_endpoint, (unsigned)delete_cnode);
+        return -1;
+    }
+    if (cleanup_child_elf_vspace(&child_vspace) != 0) {
+        puts("HIOS_CHILD_ERROR separate_vspace_cleanup_failed");
         return -1;
     }
 
@@ -691,45 +3159,926 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
         return -1;
     }
 
-    puts("HIOS_CHILD_READY cspace_slots=16 delegated_caps=1 endpoint_rights=CanWrite"
-         " shared_vspace=1 memory_isolation=0 services=0");
+    puts("HIOS_CHILD_READY cspace_slots=16 delegated_caps=2 normal_endpoint=CanWrite"
+         " fault_endpoint=CanWrite+CanGrantReply shared_vspace=0 memory_isolation=1 child_payload=1");
+
+    if (run_supervisor_lifecycle_experiment(bootinfo, endpoint_slot,
+                                              endpoint_source_slot,
+                                              cnode_source.cap, tcb_source.cap,
+                                              frame_source.cap) != 0) {
+        puts("HIOS_SERVICE_ERROR two_service_experiment_failed");
+        return -1;
+    }
     return 0;
 }
 
+
+static bool find_empty_root_slot_range(const seL4_BootInfo *bootinfo,
+                                       seL4_Word count,
+                                       seL4_CPtr *first_out)
+{
+    if (count == 0 || bootinfo->empty.end < bootinfo->empty.start ||
+        count > bootinfo->empty.end - bootinfo->empty.start) {
+        return false;
+    }
+    const seL4_CPtr last_start = bootinfo->empty.end - count;
+    for (seL4_CPtr first = bootinfo->empty.start; first <= last_start; ++first) {
+        bool empty = true;
+        for (seL4_Word i = 0; i < count; ++i) {
+            if (seL4_DebugCapIdentify(first + i) != HIOS_CAP_TAG_NULL) {
+                empty = false;
+                break;
+            }
+        }
+        if (empty) {
+            *first_out = first;
+            return true;
+        }
+    }
+    return false;
+}
+
+static uint8_t hios_font5x7_row(char character, unsigned row)
+{
+    static const uint8_t glyphs[][7] = {
+        /* A */ {0x0e,0x11,0x11,0x1f,0x11,0x11,0x11},
+        /* B */ {0x1e,0x11,0x11,0x1e,0x11,0x11,0x1e},
+        /* C */ {0x0f,0x10,0x10,0x10,0x10,0x10,0x0f},
+        /* D */ {0x1e,0x11,0x11,0x11,0x11,0x11,0x1e},
+        /* E */ {0x1f,0x10,0x10,0x1e,0x10,0x10,0x1f},
+        /* F */ {0x1f,0x10,0x10,0x1e,0x10,0x10,0x10},
+        /* G */ {0x0f,0x10,0x10,0x17,0x11,0x11,0x0f},
+        /* H */ {0x11,0x11,0x11,0x1f,0x11,0x11,0x11},
+        /* I */ {0x1f,0x04,0x04,0x04,0x04,0x04,0x1f},
+        /* J */ {0x07,0x02,0x02,0x02,0x12,0x12,0x0c},
+        /* K */ {0x11,0x12,0x14,0x18,0x14,0x12,0x11},
+        /* L */ {0x10,0x10,0x10,0x10,0x10,0x10,0x1f},
+        /* M */ {0x11,0x1b,0x15,0x15,0x11,0x11,0x11},
+        /* N */ {0x11,0x19,0x19,0x15,0x13,0x13,0x11},
+        /* O */ {0x0e,0x11,0x11,0x11,0x11,0x11,0x0e},
+        /* P */ {0x1e,0x11,0x11,0x1e,0x10,0x10,0x10},
+        /* Q */ {0x0e,0x11,0x11,0x11,0x15,0x12,0x0d},
+        /* R */ {0x1e,0x11,0x11,0x1e,0x14,0x12,0x11},
+        /* S */ {0x0f,0x10,0x10,0x0e,0x01,0x01,0x1e},
+        /* T */ {0x1f,0x04,0x04,0x04,0x04,0x04,0x04},
+        /* U */ {0x11,0x11,0x11,0x11,0x11,0x11,0x0e},
+        /* V */ {0x11,0x11,0x11,0x11,0x11,0x0a,0x04},
+        /* W */ {0x11,0x11,0x11,0x15,0x15,0x15,0x0a},
+        /* X */ {0x11,0x11,0x0a,0x04,0x0a,0x11,0x11},
+        /* Y */ {0x11,0x11,0x0a,0x04,0x04,0x04,0x04},
+        /* Z */ {0x1f,0x01,0x02,0x04,0x08,0x10,0x1f},
+        /* 0 */ {0x0e,0x11,0x13,0x15,0x19,0x11,0x0e},
+        /* 1 */ {0x04,0x0c,0x04,0x04,0x04,0x04,0x0e},
+        /* 2 */ {0x0e,0x11,0x01,0x02,0x04,0x08,0x1f},
+        /* 3 */ {0x1e,0x01,0x01,0x0e,0x01,0x01,0x1e},
+        /* 4 */ {0x02,0x06,0x0a,0x12,0x1f,0x02,0x02},
+        /* 5 */ {0x1f,0x10,0x10,0x1e,0x01,0x01,0x1e},
+        /* 6 */ {0x0e,0x10,0x10,0x1e,0x11,0x11,0x0e},
+        /* 7 */ {0x1f,0x01,0x02,0x04,0x08,0x08,0x08},
+        /* 8 */ {0x0e,0x11,0x11,0x0e,0x11,0x11,0x0e},
+        /* 9 */ {0x0e,0x11,0x11,0x0f,0x01,0x01,0x0e},
+        /* _ */ {0x00,0x00,0x00,0x00,0x00,0x00,0x1f},
+        /* : */ {0x00,0x04,0x04,0x00,0x04,0x04,0x00},
+        /*   */ {0x00,0x00,0x00,0x00,0x00,0x00,0x00},
+        /* - */ {0x00,0x00,0x00,0x1f,0x00,0x00,0x00},
+        /* . */ {0x00,0x00,0x00,0x00,0x00,0x0c,0x0c},
+        /* / */ {0x01,0x02,0x02,0x04,0x08,0x08,0x10}
+    };
+    unsigned glyph = 38u; /* space */
+    if (row >= 7u) return 0;
+    if (character >= 'A' && character <= 'Z') glyph = (unsigned)(character - 'A');
+    else if (character >= '0' && character <= '9') glyph = 26u + (unsigned)(character - '0');
+    else {
+        switch (character) {
+        case '_': glyph = 36u; break;
+        case ':': glyph = 37u; break;
+        case ' ': glyph = 38u; break;
+        case '-': glyph = 39u; break;
+        case '.': glyph = 40u; break;
+        case '/': glyph = 41u; break;
+        default: glyph = 38u; break;
+        }
+    }
+    return glyphs[glyph][row];
+}
+
+/*
+ * Reserve framebuffer frame caps below the final service-owned CSpace
+ * block. That 32-slot block includes the child VSpace/execute test slots and
+ * is checked as an all-null range by the later service lifecycle experiment.
+ */
+static bool find_framebuffer_root_slot_range(const seL4_BootInfo *bootinfo,
+                                             seL4_Word count,
+                                             seL4_CPtr *first_out)
+{
+    enum { HIOS_RESERVED_TAIL_SLOTS = HIOS_SERVICE_SLOT_BLOCK };
+    if (bootinfo->empty.end < bootinfo->empty.start ||
+        bootinfo->empty.end - bootinfo->empty.start <
+            (seL4_Word)HIOS_RESERVED_TAIL_SLOTS + count) {
+        return false;
+    }
+
+    const seL4_CPtr usable_end = bootinfo->empty.end - HIOS_RESERVED_TAIL_SLOTS;
+    const seL4_CPtr last_start = usable_end - count;
+    for (seL4_CPtr candidate = last_start;; --candidate) {
+        bool empty = true;
+        for (seL4_Word i = 0; i < count; ++i) {
+            if (seL4_DebugCapIdentify(candidate + i) != HIOS_CAP_TAG_NULL) {
+                empty = false;
+                break;
+            }
+        }
+        if (empty) {
+            *first_out = candidate;
+            return true;
+        }
+        if (candidate == bootinfo->empty.start) {
+            break;
+        }
+    }
+    return false;
+}
+
+static int exercise_framebuffer_device_untyped_offset_retype(
+    seL4_CPtr source_slot, seL4_CPtr temporary_untyped_slot,
+    seL4_CPtr temporary_frame_slot)
+{
+    if (require_cap_tag(temporary_untyped_slot, HIOS_CAP_TAG_NULL,
+                        "framebuffer_offset_test_untyped_destination") != 0 ||
+        require_cap_tag(temporary_frame_slot, HIOS_CAP_TAG_NULL,
+                        "framebuffer_offset_test_frame_destination") != 0) {
+        return -1;
+    }
+
+    const seL4_Error prefix = seL4_Untyped_Retype(
+        source_slot, seL4_UntypedObject, seL4_PageBits,
+        seL4_CapInitThreadCNode, 0, 0, temporary_untyped_slot, 1);
+    if (prefix != seL4_NoError) {
+        printf("HIOS_FRAMEBUFFER_OFFSET_RETYPE_TEST_ERROR prefix_retype result=%u\n",
+               (unsigned)prefix);
+        return -1;
+    }
+    if (seL4_DebugCapIdentify(temporary_untyped_slot) != HIOS_CAP_TAG_UNTYPED) {
+        puts("HIOS_FRAMEBUFFER_OFFSET_RETYPE_TEST_ERROR prefix_cap_not_untyped");
+        (void)seL4_CNode_Delete(seL4_CapInitThreadCNode,
+                                temporary_untyped_slot, seL4_WordBits);
+        return -1;
+    }
+
+    /*
+     * The first retained child consumed one page at the device-Untyped base.
+     * Retyping this Frame from the original parent must therefore use the
+     * following page. We intentionally do not map or access this device frame.
+     */
+    const seL4_Error frame = seL4_Untyped_Retype(
+        source_slot, seL4_X86_4K, 0,
+        seL4_CapInitThreadCNode, 0, 0, temporary_frame_slot, 1);
+    if (frame != seL4_NoError) {
+        printf("HIOS_FRAMEBUFFER_OFFSET_RETYPE_TEST_ERROR frame_retype result=%u\n",
+               (unsigned)frame);
+        const seL4_Error cleanup = seL4_CNode_Delete(
+            seL4_CapInitThreadCNode, temporary_untyped_slot, seL4_WordBits);
+        if (cleanup != seL4_NoError) {
+            printf("HIOS_FRAMEBUFFER_OFFSET_RETYPE_TEST_ERROR cleanup_untyped result=%u\n",
+                   (unsigned)cleanup);
+        }
+        return -1;
+    }
+    if (seL4_DebugCapIdentify(temporary_frame_slot) == HIOS_CAP_TAG_NULL) {
+        puts("HIOS_FRAMEBUFFER_OFFSET_RETYPE_TEST_ERROR frame_cap_null");
+        (void)seL4_CNode_Delete(seL4_CapInitThreadCNode,
+                                temporary_frame_slot, seL4_WordBits);
+        (void)seL4_CNode_Delete(seL4_CapInitThreadCNode,
+                                temporary_untyped_slot, seL4_WordBits);
+        return -1;
+    }
+
+    puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_OFFSET_RETYPE_TEST_PASS"
+         " prefix_bytes=4096 frame_offset=4096 mapped=0 device_authority_delegated=0");
+    hios_debug_screen_log("GOP OFFSET RETYPE TEST PASS");
+
+    const seL4_Error delete_frame = seL4_CNode_Delete(
+        seL4_CapInitThreadCNode, temporary_frame_slot, seL4_WordBits);
+    const seL4_Error delete_untyped = seL4_CNode_Delete(
+        seL4_CapInitThreadCNode, temporary_untyped_slot, seL4_WordBits);
+    if (delete_frame != seL4_NoError || delete_untyped != seL4_NoError ||
+        require_cap_tag(temporary_frame_slot, HIOS_CAP_TAG_NULL,
+                        "framebuffer_offset_test_frame_cleanup") != 0 ||
+        require_cap_tag(temporary_untyped_slot, HIOS_CAP_TAG_NULL,
+                        "framebuffer_offset_test_untyped_cleanup") != 0) {
+        printf("HIOS_FRAMEBUFFER_OFFSET_RETYPE_TEST_ERROR cleanup frame=%u untyped=%u\n",
+               (unsigned)delete_frame, (unsigned)delete_untyped);
+        return -1;
+    }
+
+    puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_OFFSET_RETYPE_TEST_CLEANUP_PASS");
+    hios_debug_screen_log("GOP OFFSET RETYPE CLEANUP PASS");
+    return 0;
+}
+
+static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
+{
+    if (!hios_framebuffer_info_valid || !hios_framebuffer_device_untyped_valid ||
+        hios_framebuffer_mapping_bytes == 0) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_UNAVAILABLE reason=no_validated_device_untyped");
+        return 1;
+    }
+    const hios_multiboot2_fb_t *fb = &hios_framebuffer_info;
+    const seL4_Word page_size = (seL4_Word)1 << seL4_PageBits;
+    if ((hios_framebuffer_mapping_bytes % page_size) != 0) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR mapping_size_not_page_multiple");
+        return -1;
+    }
+    const seL4_Word page_count =
+        (seL4_Word)(hios_framebuffer_mapping_bytes / page_size);
+    if (page_count == 0 || page_count > 256 ||
+        hios_framebuffer_carve_step_count > HIOS_FB_MAX_CARVE_STEPS ||
+        hios_framebuffer_carve_step_count > (seL4_Word)-1 - page_count) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR invalid_mapping_or_carve_extent");
+        return -1;
+    }
+    const uint64_t virtual_map_start = HIOS_FB_BANNER_VADDR;
+    if (virtual_map_start > UINT64_MAX - hios_framebuffer_mapping_bytes) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR virtual_map_extent_overflow");
+        return -1;
+    }
+    const uint64_t virtual_map_end =
+        virtual_map_start + hios_framebuffer_mapping_bytes;
+    const uint64_t page_table_span = HIOS_FB_PAGE_TABLE_SPAN_BYTES;
+    if ((virtual_map_start & (page_table_span - 1u)) != 0 ||
+        hios_framebuffer_mapping_bytes > page_table_span) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR high_vspace_extent_not_aligned_or_too_large");
+        return -1;
+    }
+
+    const seL4_Word actual_slots =
+        hios_framebuffer_carve_step_count + page_count;
+    const seL4_Word base_required_slots = actual_slots < 2 ? 2 : actual_slots;
+    const seL4_Word page_table_slot_count = 3u; /* PDPT + PD + PT */
+    if (page_table_slot_count > (seL4_Word)-1 - base_required_slots) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR cspace_slot_extent_overflow");
+        return -1;
+    }
+    const seL4_Word required_slots = base_required_slots + page_table_slot_count;
+
+    seL4_CPtr reserved_slots = 0;
+    if (!find_framebuffer_root_slot_range(bootinfo, required_slots, &reserved_slots)) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR no_dedicated_root_cspace_slot_range");
+        return -1;
+    }
+
+    const seL4_CPtr page_table_pdpt_slot = reserved_slots + actual_slots;
+    const seL4_CPtr page_table_pd_slot = page_table_pdpt_slot + 1u;
+    const seL4_CPtr page_table_pt_slot = page_table_pd_slot + 1u;
+    const untyped_candidate_t page_table_source =
+        select_smallest_ram_untyped(bootinfo, HIOS_FB_PAGE_TABLE_MIN_UNTYPED_BITS);
+    if (!page_table_source.found) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR no_ram_untyped_for_high_vspace_hierarchy");
+        return -1;
+    }
+    hios_framebuffer_page_table_source_slot = page_table_source.cap;
+    if (remember_untyped_source(page_table_source.cap) != 0) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR page_table_source_inventory_failed");
+        return -1;
+    }
+    if (require_cap_tag(page_table_pdpt_slot, HIOS_CAP_TAG_NULL,
+                        "framebuffer_pdpt_destination") != 0 ||
+        require_cap_tag(page_table_pd_slot, HIOS_CAP_TAG_NULL,
+                        "framebuffer_pd_destination") != 0 ||
+        require_cap_tag(page_table_pt_slot, HIOS_CAP_TAG_NULL,
+                        "framebuffer_pt_destination") != 0 ||
+        require_cap_tag(page_table_source.cap, HIOS_CAP_TAG_UNTYPED,
+                        "framebuffer_page_table_source") != 0) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR high_vspace_cap_invariant_failed");
+        return -1;
+    }
+    const seL4_Word page_table_source_bytes =
+        (seL4_Word)1 << page_table_source.descriptor.sizeBits;
+    printf("HIOS_FRAMEBUFFER_PAGE_TABLE_PLAN hierarchy=PDPT+PD+PT"
+           " source_slot=%" PRIuPTR " base=0x%" PRIxPTR " end=0x%" PRIxPTR
+           " size_bits=%u pdpt_slot=%" PRIuPTR
+           " pd_slot=%" PRIuPTR " pt_slot=%" PRIuPTR
+           " root_vaddr=0x%" PRIx64 " map_end=0x%" PRIx64 "\n",
+           (uintptr_t)page_table_source.cap,
+           (uintptr_t)page_table_source.descriptor.paddr,
+           (uintptr_t)(page_table_source.descriptor.paddr + page_table_source_bytes),
+           (unsigned)page_table_source.descriptor.sizeBits,
+           (uintptr_t)page_table_pdpt_slot, (uintptr_t)page_table_pd_slot,
+           (uintptr_t)page_table_pt_slot, virtual_map_start, virtual_map_end);
+    hios_debug_screen_log("GOP OFFSET RETYPE TEST BEGIN");
+    if (exercise_framebuffer_device_untyped_offset_retype(
+            hios_framebuffer_device_untyped_slot,
+            reserved_slots, reserved_slots + 1) != 0) {
+        return -1;
+    }
+
+    hios_debug_screen_log("GOP PREFIX CARVE BEGIN");
+    /*
+     * Keep each prefix child cap alive until the direct frame retype completes.
+     * If all children of the source Untyped disappeared, seL4 may reset its
+     * freeIndex to zero and the next retype would silently begin at its base.
+     */
+    for (seL4_Word i = 0; i < hios_framebuffer_carve_step_count; ++i) {
+        const seL4_Word destination = reserved_slots + i;
+        if (require_cap_tag(destination, HIOS_CAP_TAG_NULL,
+                            "framebuffer_carve_destination") != 0) {
+            return -1;
+        }
+        const seL4_Word object_bits = hios_framebuffer_carve_size_bits[i];
+        if (object_bits < HIOS_FB_MIN_UNTYPED_BITS ||
+            object_bits > HIOS_FB_MAX_UNTYPED_BITS) {
+            printf("HIOS_FRAMEBUFFER_CARVE_ERROR invalid_size_bits index=%" PRIuPTR
+                   " size_bits=%" PRIuPTR "\n",
+                   (uintptr_t)i, (uintptr_t)object_bits);
+            return -1;
+        }
+
+        const seL4_Error carve = seL4_Untyped_Retype(
+            hios_framebuffer_device_untyped_slot, seL4_UntypedObject, object_bits,
+            seL4_CapInitThreadCNode, 0, 0, destination, 1);
+        if (carve != seL4_NoError) {
+            printf("HIOS_FRAMEBUFFER_CARVE_ERROR retype_failed index=%" PRIuPTR
+                   " size_bits=%" PRIuPTR " result=%u\n",
+                   (uintptr_t)i, (uintptr_t)object_bits, (unsigned)carve);
+            return -1;
+        }
+        if (seL4_DebugCapIdentify(destination) != HIOS_CAP_TAG_UNTYPED) {
+            printf("HIOS_FRAMEBUFFER_CARVE_ERROR wrong_cap_type index=%" PRIuPTR
+                   " slot=%" PRIuPTR "\n",
+                   (uintptr_t)i, (uintptr_t)destination);
+            return -1;
+        }
+        printf("HIOS_FRAMEBUFFER_CARVE_STEP index=%" PRIuPTR
+               " cap_slot=%" PRIuPTR " size_bits=%" PRIuPTR
+               " result=0 device_source=1\n",
+               (uintptr_t)i, (uintptr_t)destination, (uintptr_t)object_bits);
+    }
+    hios_debug_screen_log("GOP PREFIX CARVE PASS");
+
+    const seL4_CPtr frame_slots = reserved_slots + hios_framebuffer_carve_step_count;
+    hios_debug_screen_log("GOP FRAME RETYPE BEGIN");
+    if (require_cap_tag(hios_framebuffer_device_untyped_slot,
+                        HIOS_CAP_TAG_UNTYPED,
+                        "framebuffer_device_untyped_before_frame_retype") != 0) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR source_untyped_cap_invalid");
+        return -1;
+    }
+    for (seL4_Word i = 0; i < page_count; ++i) {
+        if (require_cap_tag(frame_slots + i, HIOS_CAP_TAG_NULL,
+                            "framebuffer_frame_destination") != 0) {
+            return -1;
+        }
+    }
+
+    printf("HIOS_FRAMEBUFFER_CARVE_READY source_slot=%" PRIuPTR
+           " prefix_steps=%" PRIuPTR " frame_count=%" PRIuPTR
+           " physical_start=0x%" PRIx64 " prefix_caps_retained=1"
+           " first_frame_slot=%" PRIuPTR " page_table_cap_count=3"
+           " page_table_first_slot=%" PRIuPTR " cnode_bits=%u fanout_limit=%u\n",
+           (uintptr_t)hios_framebuffer_device_untyped_slot,
+           (uintptr_t)hios_framebuffer_carve_step_count,
+           (uintptr_t)page_count, fb->addr, (uintptr_t)frame_slots,
+           (uintptr_t)page_table_pdpt_slot,
+           (unsigned)bootinfo->initThreadCNodeSizeBits,
+           (unsigned)seL4_UntypedRetypeMaxObjects);
+
+    /*
+     * Keep the device-frame retype operation bounded and observable. This
+     * avoids making one opaque high-fanout syscall for the complete GOP span;
+     * the parent Untyped remains live across batches so its freeIndex advances
+     * monotonically and frame addresses remain contiguous.
+     */
+    enum { HIOS_FB_RETYPE_BATCH_OBJECTS = 8u };
+    for (seL4_Word base = 0; base < page_count;) {
+        seL4_Word batch = page_count - base;
+        if (batch > HIOS_FB_RETYPE_BATCH_OBJECTS) {
+            batch = HIOS_FB_RETYPE_BATCH_OBJECTS;
+        }
+        const seL4_CPtr destination = frame_slots + base;
+        printf("HIOS_FRAMEBUFFER_RETYPE_BATCH_BEGIN index=%" PRIuPTR
+               " count=%" PRIuPTR " source_slot=%" PRIuPTR
+               " destination_slot=%" PRIuPTR "\n",
+               (uintptr_t)base, (uintptr_t)batch,
+               (uintptr_t)hios_framebuffer_device_untyped_slot,
+               (uintptr_t)destination);
+        hios_debug_screen_log("GOP FRAME RETYPE BATCH");
+        const seL4_Error retype = seL4_Untyped_Retype(
+            hios_framebuffer_device_untyped_slot, seL4_X86_4K, 0,
+            seL4_CapInitThreadCNode, 0, 0, destination, batch);
+        printf("HIOS_FRAMEBUFFER_RETYPE_BATCH_RESULT index=%" PRIuPTR
+               " count=%" PRIuPTR " result=%u\n",
+               (uintptr_t)base, (uintptr_t)batch, (unsigned)retype);
+        if (retype != seL4_NoError) {
+            puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR device_frame_retype_batch_failed");
+            return -1;
+        }
+        for (seL4_Word i = 0; i < batch; ++i) {
+            if (seL4_DebugCapIdentify(destination + i) == HIOS_CAP_TAG_NULL) {
+                printf("HIOS_FRAMEBUFFER_PROGRESS_ERROR null_frame_cap index=%" PRIuPTR "\n",
+                       (uintptr_t)(base + i));
+                return -1;
+            }
+        }
+        printf("HIOS_FRAMEBUFFER_RETYPE_BATCH_PASS index=%" PRIuPTR
+               " count=%" PRIuPTR "\n",
+               (uintptr_t)base, (uintptr_t)batch);
+        base += batch;
+    }
+
+    hios_debug_screen_log("GOP FRAME RETYPE PASS");
+    hios_debug_screen_log("GOP HIGH VSPACE HIERARCHY BEGIN");
+    const seL4_Error pdpt_retype = seL4_Untyped_Retype(
+        hios_framebuffer_page_table_source_slot, seL4_X86_PDPTObject, 0,
+        seL4_CapInitThreadCNode, 0, 0, page_table_pdpt_slot, 1);
+    printf("HIOS_FRAMEBUFFER_HIERARCHY_RETYPE name=PDPT slot=%" PRIuPTR
+           " result=%u\n", (uintptr_t)page_table_pdpt_slot, (unsigned)pdpt_retype);
+    if (pdpt_retype != seL4_NoError ||
+        seL4_DebugCapIdentify(page_table_pdpt_slot) == HIOS_CAP_TAG_NULL) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR pdpt_retype_failed");
+        return -1;
+    }
+    const seL4_Error pd_retype = seL4_Untyped_Retype(
+        hios_framebuffer_page_table_source_slot, seL4_X86_PageDirectoryObject, 0,
+        seL4_CapInitThreadCNode, 0, 0, page_table_pd_slot, 1);
+    printf("HIOS_FRAMEBUFFER_HIERARCHY_RETYPE name=PD slot=%" PRIuPTR
+           " result=%u\n", (uintptr_t)page_table_pd_slot, (unsigned)pd_retype);
+    if (pd_retype != seL4_NoError ||
+        seL4_DebugCapIdentify(page_table_pd_slot) == HIOS_CAP_TAG_NULL) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR pd_retype_failed");
+        return -1;
+    }
+    const seL4_Error pt_retype = seL4_Untyped_Retype(
+        hios_framebuffer_page_table_source_slot, seL4_X86_PageTableObject, 0,
+        seL4_CapInitThreadCNode, 0, 0, page_table_pt_slot, 1);
+    printf("HIOS_FRAMEBUFFER_HIERARCHY_RETYPE name=PT slot=%" PRIuPTR
+           " result=%u\n", (uintptr_t)page_table_pt_slot, (unsigned)pt_retype);
+    if (pt_retype != seL4_NoError ||
+        seL4_DebugCapIdentify(page_table_pt_slot) == HIOS_CAP_TAG_NULL) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR pt_retype_failed");
+        return -1;
+    }
+
+    const seL4_Error pdpt_map = seL4_X86_PDPT_Map(
+        page_table_pdpt_slot, seL4_CapInitThreadVSpace,
+        (seL4_Word)virtual_map_start, seL4_X86_Default_VMAttributes);
+    printf("HIOS_FRAMEBUFFER_HIERARCHY_MAP level=PDPT vaddr=0x%" PRIx64
+           " result=%u\n", virtual_map_start, (unsigned)pdpt_map);
+    if (pdpt_map != seL4_NoError) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR pdpt_map_failed");
+        return -1;
+    }
+    const seL4_Error pd_map = seL4_X86_PageDirectory_Map(
+        page_table_pd_slot, seL4_CapInitThreadVSpace,
+        (seL4_Word)virtual_map_start, seL4_X86_Default_VMAttributes);
+    printf("HIOS_FRAMEBUFFER_HIERARCHY_MAP level=PD vaddr=0x%" PRIx64
+           " result=%u\n", virtual_map_start, (unsigned)pd_map);
+    if (pd_map != seL4_NoError) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR pd_map_failed");
+        return -1;
+    }
+    const seL4_Error pt_map = seL4_X86_PageTable_Map(
+        page_table_pt_slot, seL4_CapInitThreadVSpace,
+        (seL4_Word)virtual_map_start, seL4_X86_Default_VMAttributes);
+    printf("HIOS_FRAMEBUFFER_HIERARCHY_MAP level=PT vaddr=0x%" PRIx64
+           " result=%u\n", virtual_map_start, (unsigned)pt_map);
+    if (pt_map != seL4_NoError) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR pt_map_failed");
+        return -1;
+    }
+    printf("HIOS_FRAMEBUFFER_PAGE_TABLE_READY hierarchy=PDPT+PD+PT"
+           " pdpt_slot=%" PRIuPTR " pd_slot=%" PRIuPTR " pt_slot=%" PRIuPTR
+           " root_vaddr=0x%" PRIx64 " result=0\n",
+           (uintptr_t)page_table_pdpt_slot, (uintptr_t)page_table_pd_slot,
+           (uintptr_t)page_table_pt_slot, virtual_map_start);
+    hios_framebuffer_page_table_slot = page_table_pt_slot;
+    hios_framebuffer_page_table_vaddr = virtual_map_start;
+    hios_framebuffer_page_table_mapped = true;
+    hios_debug_screen_log("GOP HIGH VSPACE HIERARCHY READY");
+    hios_debug_screen_log("GOP PAGE MAP BEGIN");
+    for (seL4_Word i = 0; i < page_count; ++i) {
+        const seL4_Word vaddr = HIOS_FB_BANNER_VADDR + i * page_size;
+        const seL4_Error map = seL4_X86_Page_Map(
+            frame_slots + i, seL4_CapInitThreadVSpace, vaddr,
+            seL4_ReadWrite, seL4_X86_Uncacheable);
+        if (map != seL4_NoError) {
+            printf("HIOS_FRAMEBUFFER_PROGRESS_ERROR page_map index=%" PRIuPTR
+                   " vaddr=0x%" PRIxPTR " result=%u\n",
+                   (uintptr_t)i, (uintptr_t)vaddr, (unsigned)map);
+            return -1;
+        }
+    }
+
+    hios_debug_screen_log("GOP PAGE MAP PASS");
+    hios_framebuffer_page_count = page_count;
+    hios_framebuffer_mapped = true;
+    hios_debug_screen_log("HIOS BOOT DEBUG READY");
+    uint64_t debug_screen_checksum = 0;
+    if (hios_debug_screen_verify(&debug_screen_checksum) != 0) {
+        puts("HIOS_DEBUG_SCREEN_READBACK_FAILED");
+        return -1;
+    }
+    printf("HIOS_DEBUG_SCREEN_READY cols=%u rows=%u char_height=%u top_pixels=%u"
+           " mapped_pages=%" PRIuPTR " checksum=0x%016" PRIx64 "\n",
+           HIOS_FB_DEBUG_COLS, HIOS_FB_DEBUG_ROWS, HIOS_FB_DEBUG_CHAR_HEIGHT,
+           HIOS_FB_DEBUG_TOP_PIXELS, (uintptr_t)page_count, debug_screen_checksum);
+    printf("HIOS_FRAMEBUFFER_MAP_READY pages=%" PRIuPTR
+           " physical=0x%" PRIx64 " virtual=0x%" PRIxPTR
+           " rights=RW execute=0 cache=UC device_caps_delegated=0"
+           " carved_prefix_steps=%" PRIuPTR "\n",
+           (uintptr_t)page_count, fb->addr, (uintptr_t)HIOS_FB_BANNER_VADDR,
+           (uintptr_t)hios_framebuffer_carve_step_count);
+    return 0;
+}
+
+static int render_hios_framebuffer_text(const char *banner,
+                                        uint32_t *white_pixels_out,
+                                        uint64_t *pixel_checksum_out)
+{
+    if (!hios_framebuffer_mapped || banner == NULL ||
+        white_pixels_out == NULL || pixel_checksum_out == NULL) {
+        return -1;
+    }
+    const size_t banner_length = strlen(banner);
+    if (banner_length == 0 || banner_length * 6u > HIOS_FB_BANNER_WIDTH) {
+        return -1;
+    }
+
+    const hios_multiboot2_fb_t *fb = &hios_framebuffer_info;
+    volatile uint32_t *framebuffer =
+        (volatile uint32_t *)(uintptr_t)HIOS_FB_BANNER_VADDR;
+    for (unsigned y = 0; y < HIOS_FB_BANNER_HEIGHT; ++y) {
+        volatile uint32_t *row =
+            (volatile uint32_t *)((uintptr_t)framebuffer +
+                                  (uint64_t)y * fb->pitch);
+        for (unsigned x = 0; x < HIOS_FB_BANNER_WIDTH; ++x) {
+            row[x] = 0x00000000u;
+        }
+        for (unsigned character = 0; character < banner_length; ++character) {
+            const uint8_t bits = hios_font5x7_row(banner[character], y);
+            for (unsigned glyph_x = 0; glyph_x < 5; ++glyph_x) {
+                if ((bits & (1u << (4u - glyph_x))) != 0) {
+                    row[character * 6u + glyph_x] = 0xffffffffu;
+                }
+            }
+        }
+    }
+    __sync_synchronize();
+
+    uint64_t pixel_checksum = UINT64_C(1469598103934665603);
+    uint32_t white_pixels = 0;
+    for (unsigned y = 0; y < HIOS_FB_BANNER_HEIGHT; ++y) {
+        volatile uint32_t *row =
+            (volatile uint32_t *)((uintptr_t)framebuffer +
+                                  (uint64_t)y * fb->pitch);
+        for (unsigned x = 0; x < HIOS_FB_BANNER_WIDTH; ++x) {
+            uint32_t expected = 0;
+            const unsigned character = x / 6u;
+            const unsigned glyph_x = x % 6u;
+            if (character < banner_length && glyph_x < 5u) {
+                const uint8_t bits = hios_font5x7_row(banner[character], y);
+                if ((bits & (1u << (4u - glyph_x))) != 0) {
+                    expected = 0xffffffffu;
+                }
+            }
+
+            const uint32_t actual = row[x];
+            if (actual != expected) {
+                printf("HIOS_FRAMEBUFFER_READBACK_ERROR x=%u y=%u"
+                       " expected=0x%08" PRIx32 " actual=0x%08" PRIx32 "\n",
+                       x, y, expected, actual);
+                return -1;
+            }
+            if (actual == 0xffffffffu) {
+                ++white_pixels;
+            }
+            pixel_checksum ^= actual;
+            pixel_checksum *= UINT64_C(1099511628211);
+        }
+    }
+    *white_pixels_out = white_pixels;
+    *pixel_checksum_out = pixel_checksum;
+    return 0;
+}
+
+static void hios_debug_screen_log(const char *message)
+{
+    if (message == NULL) {
+        return;
+    }
+
+    if (hios_debug_screen_line_count >= HIOS_FB_DEBUG_ROWS) {
+        memmove(hios_debug_screen_lines[0], hios_debug_screen_lines[1],
+                (HIOS_FB_DEBUG_ROWS - 1u) * sizeof(hios_debug_screen_lines[0]));
+        hios_debug_screen_line_count = HIOS_FB_DEBUG_ROWS - 1u;
+    }
+
+    char *line = hios_debug_screen_lines[hios_debug_screen_line_count++];
+    memset(line, ' ', HIOS_FB_DEBUG_COLS);
+    line[HIOS_FB_DEBUG_COLS] = '\0';
+    const size_t message_length = strlen(message);
+    const size_t copy_length = message_length < HIOS_FB_DEBUG_COLS ?
+                               message_length : HIOS_FB_DEBUG_COLS;
+    memcpy(line, message, copy_length);
+
+    /* Keep early boot checkpoints in RAM until GOP mapping becomes available. */
+    if (!hios_framebuffer_mapped) {
+        return;
+    }
+
+    const hios_multiboot2_fb_t *fb = &hios_framebuffer_info;
+    volatile uint32_t *framebuffer =
+        (volatile uint32_t *)(uintptr_t)HIOS_FB_BANNER_VADDR;
+
+    for (unsigned y = 0; y < HIOS_FB_DEBUG_HEIGHT_PIXELS; ++y) {
+        volatile uint32_t *row =
+            (volatile uint32_t *)((uintptr_t)framebuffer +
+                                  (uint64_t)(HIOS_FB_DEBUG_TOP_PIXELS + y) * fb->pitch);
+        for (unsigned x = 0; x < HIOS_FB_DEBUG_WIDTH_PIXELS; ++x) {
+            row[x] = 0x00000000u;
+        }
+        const unsigned text_row = y / HIOS_FB_DEBUG_CHAR_HEIGHT;
+        const unsigned glyph_row = y % HIOS_FB_DEBUG_CHAR_HEIGHT;
+        if (glyph_row >= 7u || text_row >= hios_debug_screen_line_count) {
+            continue;
+        }
+        const char *text_line = hios_debug_screen_lines[text_row];
+        for (unsigned character = 0; character < HIOS_FB_DEBUG_COLS; ++character) {
+            const uint8_t bits = hios_font5x7_row(text_line[character], glyph_row);
+            for (unsigned glyph_x = 0; glyph_x < 5u; ++glyph_x) {
+                if ((bits & (1u << (4u - glyph_x))) != 0) {
+                    row[character * 6u + glyph_x] = 0xffffffffu;
+                }
+            }
+        }
+    }
+    __sync_synchronize();
+}
+
+
+static int hios_debug_screen_verify(uint64_t *checksum_out)
+{
+    if (!hios_framebuffer_mapped || checksum_out == NULL) {
+        return -1;
+    }
+
+    const hios_multiboot2_fb_t *fb = &hios_framebuffer_info;
+    volatile uint32_t *framebuffer =
+        (volatile uint32_t *)(uintptr_t)HIOS_FB_BANNER_VADDR;
+    uint64_t checksum = UINT64_C(1469598103934665603);
+
+    for (unsigned y = 0; y < HIOS_FB_DEBUG_HEIGHT_PIXELS; ++y) {
+        volatile uint32_t *row =
+            (volatile uint32_t *)((uintptr_t)framebuffer +
+                                  (uint64_t)(HIOS_FB_DEBUG_TOP_PIXELS + y) * fb->pitch);
+        const unsigned text_row = y / HIOS_FB_DEBUG_CHAR_HEIGHT;
+        const unsigned glyph_row = y % HIOS_FB_DEBUG_CHAR_HEIGHT;
+        for (unsigned x = 0; x < HIOS_FB_DEBUG_WIDTH_PIXELS; ++x) {
+            uint32_t expected = 0;
+            if (text_row < hios_debug_screen_line_count && glyph_row < 7u) {
+                const unsigned character = x / 6u;
+                const unsigned glyph_x = x % 6u;
+                if (character < HIOS_FB_DEBUG_COLS && glyph_x < 5u) {
+                    const uint8_t bits =
+                        hios_font5x7_row(hios_debug_screen_lines[text_row][character],
+                                         glyph_row);
+                    if ((bits & (1u << (4u - glyph_x))) != 0) {
+                        expected = 0xffffffffu;
+                    }
+                }
+            }
+            const uint32_t actual = row[x];
+            if (actual != expected) {
+                printf("HIOS_DEBUG_SCREEN_READBACK_ERROR x=%u y=%u"
+                       " expected=0x%08" PRIx32 " actual=0x%08" PRIx32 "\n",
+                       x, y, expected, actual);
+                return -1;
+            }
+            checksum ^= actual;
+            checksum *= UINT64_C(1099511628211);
+        }
+    }
+
+    *checksum_out = checksum;
+    printf("HIOS_DEBUG_SCREEN_READBACK_PASS cols=%u rows=%u top_pixels=%u"
+           " checksum=0x%016" PRIx64 "\n",
+           HIOS_FB_DEBUG_COLS, HIOS_FB_DEBUG_ROWS,
+           HIOS_FB_DEBUG_TOP_PIXELS, checksum);
+    return 0;
+}
+
+static int render_hios_root_task_marker(void)
+{
+    uint32_t white_pixels = 0;
+    uint64_t pixel_checksum = 0;
+    if (render_hios_framebuffer_text("HIOS_ROOT_TASK",
+                                     &white_pixels, &pixel_checksum) != 0) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR early_marker_render_failed");
+        return -1;
+    }
+    printf("HIOS_ROOT_TASK_ENTERED display=gop stage=before_runtime_experiments"
+           " width=%u height=%u white_pixels=%" PRIu32
+           " checksum=0x%" PRIx64 "\n",
+           HIOS_FB_BANNER_WIDTH, HIOS_FB_BANNER_HEIGHT,
+           white_pixels, pixel_checksum);
+    return 0;
+}
+
+/* Final acceptance marker remains after all runtime/supervisor checks. */
+static int render_hios_boot_banner(const seL4_BootInfo *bootinfo)
+{
+    (void)bootinfo;
+    if (!hios_framebuffer_mapped) {
+        puts("HIOS_FRAMEBUFFER_RENDER_SKIPPED reason=no_early_validated_mapping");
+        return 0;
+    }
+
+    uint32_t white_pixels = 0;
+    uint64_t pixel_checksum = 0;
+    if (render_hios_framebuffer_text("HIOS_PC_BOOTED",
+                                     &white_pixels, &pixel_checksum) != 0) {
+        return -1;
+    }
+
+    const hios_multiboot2_fb_t *fb = &hios_framebuffer_info;
+    printf("HIOS_FRAMEBUFFER_PIXELS_READY width=%u height=%u"
+           " white_pixels=%" PRIu32 " checksum=0x%" PRIx64 "\n",
+           HIOS_FB_BANNER_WIDTH, HIOS_FB_BANNER_HEIGHT,
+           white_pixels, pixel_checksum);
+    printf("HIOS_PC_BOOTED display=gop resolution=%ux%u bpp=%u"
+           " banner=HIOS_PC_BOOTED pages=%" PRIuPTR " write=UC_RW_NX readback=verified\n",
+           (unsigned)fb->width, (unsigned)fb->height, (unsigned)fb->bpp,
+           (uintptr_t)hios_framebuffer_page_count);
+    return 0;
+}
 
 int main(int argc, char *argv[])
 {
     (void)argc;
     (void)argv;
 
+    /*
+     * Serial checkpoints are deliberately independent of GOP availability.
+     * The physical target may boot the root task while its display path is
+     * unavailable; do not make root-task evidence conditional on framebuffer
+     * mapping or pixel readback.
+     */
+    hios_debug_screen_log("HIOS ROOT TASK ENTRY");
+    puts("HIOS_DIAG_ROOT_TASK_ENTRY");
+    fflush(stdout);
+
     const seL4_BootInfo *bootinfo = sel4runtime_bootinfo();
-    if (validate_bootinfo(bootinfo) != 0) {
+    if (bootinfo == NULL) {
+        puts("HIOS_DIAG_FATAL stage=bootinfo_lookup reason=null");
+        fflush(stdout);
         for (;;) {
             seL4_Yield();
         }
     }
 
+    puts("HIOS_DIAG_STAGE bootinfo_validation_begin");
+    hios_debug_screen_log("BOOTINFO VALIDATION BEGIN");
+    fflush(stdout);
+    if (validate_bootinfo(bootinfo) != 0) {
+        puts("HIOS_DIAG_FATAL stage=bootinfo_validation");
+        fflush(stdout);
+        for (;;) {
+            seL4_Yield();
+        }
+    }
+    puts("HIOS_DIAG_STAGE bootinfo_validation_pass");
+    hios_debug_screen_log("BOOTINFO VALIDATION PASS");
+    fflush(stdout);
+
+    puts("HIOS_DIAG_STAGE framebuffer_metadata_parse_begin");
+    hios_debug_screen_log("GOP METADATA PARSE BEGIN");
+    fflush(stdout);
+    if (validate_framebuffer_bootinfo(bootinfo) != 0) {
+        puts("HIOS_DIAG_FATAL stage=framebuffer_metadata_parse");
+        fflush(stdout);
+        for (;;) {
+            seL4_Yield();
+        }
+    }
+    puts("HIOS_DIAG_STAGE framebuffer_metadata_parse_pass");
+    hios_debug_screen_log("GOP METADATA PARSE PASS");
+    if (!hios_framebuffer_info_valid) {
+        puts("HIOS_DIAG_DISPLAY_PATH unavailable=framebuffer_info_absent");
+        hios_debug_screen_log("GOP INFO NOT PRESENT");
+    } else if (!hios_framebuffer_device_untyped_valid) {
+        puts("HIOS_DIAG_DISPLAY_PATH unavailable=device_untyped_not_found");
+        hios_debug_screen_log("GOP DEVICE UNTYPED MISSING");
+    } else {
+        puts("HIOS_DIAG_DISPLAY_PATH candidate=validated_gop_and_device_untyped");
+        hios_debug_screen_log("GOP INFO AND DEVICE CAP READY");
+    }
+    fflush(stdout);
+
+    /*
+     * Render an early visual checkpoint before the disposable runtime tests.
+     * The serial checkpoint above is emitted even when display setup is
+     * unavailable. Framebuffer caps occupy a dedicated range below the final
+     * 12 CNode slots reserved by the child execute/VSpace experiments.
+     */
+    puts("HIOS_DIAG_STAGE framebuffer_prepare_begin");
+    hios_debug_screen_log("FRAMEBUFFER MAP BEGIN");
+    fflush(stdout);
+    const int framebuffer_setup = prepare_hios_framebuffer(bootinfo);
+    if (framebuffer_setup < 0) {
+        puts("HIOS_DIAG_FATAL stage=framebuffer_prepare");
+        fflush(stdout);
+        for (;;) {
+            seL4_Yield();
+        }
+    }
+    if (framebuffer_setup == 1) {
+        puts("HIOS_DIAG_STAGE framebuffer_prepare_skipped_nonfatal");
+    } else {
+        puts("HIOS_DIAG_STAGE framebuffer_prepare_pass");
+        hios_debug_screen_log("FRAMEBUFFER MAP PASS");
+        if (render_hios_root_task_marker() != 0) {
+            hios_debug_screen_log("FATAL EARLY FRAMEBUFFER MARKER");
+            puts("HIOS_DIAG_FATAL stage=early_framebuffer_marker");
+            fflush(stdout);
+            for (;;) {
+                seL4_Yield();
+            }
+        }
+        hios_debug_screen_log("ROOT TASK DISPLAY PASS");
+    }
+    fflush(stdout);
+
+    /*
+     * Defer validation of the embedded child ELF until after the first
+     * framebuffer checkpoint. A malformed payload must not hide evidence
+     * that the initial root task itself was entered.
+     */
+    puts("HIOS_DIAG_STAGE child_elf_validation_begin");
+    hios_debug_screen_log("CHILD ELF VALIDATION BEGIN");
+    fflush(stdout);
+    if (validate_embedded_child_elf() != 0) {
+        hios_debug_screen_log("FATAL CHILD ELF VALIDATION");
+        puts("HIOS_DIAG_FATAL stage=child_elf_validation");
+        fflush(stdout);
+        for (;;) {
+            seL4_Yield();
+        }
+    }
+    puts("HIOS_DIAG_STAGE child_elf_validation_pass");
+    hios_debug_screen_log("CHILD ELF VALIDATION PASS");
+    fflush(stdout);
+
     seL4_CPtr endpoint_slot = 0;
     seL4_CPtr endpoint_source_slot = 0;
+    puts("HIOS_DIAG_STAGE retype_experiment_begin");
+    hios_debug_screen_log("UNTYPED RETYPE EXPERIMENT BEGIN");
+    fflush(stdout);
     if (run_retype_experiment(bootinfo, &endpoint_slot, &endpoint_source_slot) != 0) {
+        hios_debug_screen_log("FATAL RETYPE EXPERIMENT");
         puts("HIOS_BOOTSTRAP_ERROR retype_experiment_failed");
         fflush(stdout);
         for (;;) {
             seL4_Yield();
         }
     }
+    puts("HIOS_DIAG_STAGE retype_experiment_pass");
+    hios_debug_screen_log("UNTYPED RETYPE EXPERIMENT PASS");
+    fflush(stdout);
 
+    puts("HIOS_DIAG_STAGE child_cspace_experiment_begin");
+    hios_debug_screen_log("CHILD CSPACE EXPERIMENT BEGIN");
+    fflush(stdout);
     if (run_child_cspace_experiment(bootinfo, endpoint_slot, endpoint_source_slot) != 0) {
+        hios_debug_screen_log("FATAL CHILD CSPACE EXPERIMENT");
         puts("HIOS_BOOTSTRAP_ERROR child_cspace_experiment_failed");
         fflush(stdout);
         for (;;) {
             seL4_Yield();
         }
     }
-
-    puts("HIOS_BOOTSTRAP_READY prototype=2 authority=child-cspace-send-only services=0");
+    puts("HIOS_DIAG_STAGE child_cspace_experiment_pass");
+    hios_debug_screen_log("SUPERVISOR EXPERIMENT PASS");
     fflush(stdout);
 
+    hios_debug_screen_log("HIOS BOOTSTRAP READY");
+    puts("HIOS_BOOTSTRAP_READY prototype=9 authority=child-cspace-send-only-fault-reply"
+         " vspace=separate-asid memory_isolation=1 services=2"
+         " supervisor=lifecycle generations=2 notification=async source-domains=3"
+         " independent-client-restart=1 event-stream=shared-endpoint");
+    fflush(stdout);
+
+
+    if (render_hios_boot_banner(bootinfo) != 0) {
+        hios_debug_screen_log("FATAL FINAL BOOT BANNER");
+        puts("HIOS_FRAMEBUFFER_RENDER_ERROR banner_render_failed");
+        fflush(stdout);
+        for (;;) {
+            seL4_Yield();
+        }
+    }
+
+    hios_debug_screen_log("FINAL IDLE LOOP");
+    puts("HIOS_DIAG_STAGE final_idle_loop");
+    fflush(stdout);
     for (;;) {
         seL4_Yield();
     }
