@@ -1893,6 +1893,16 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         puts("HIOS_SERVICE_ERROR service_vspace_cleanup_failed");
         return -1;
     }
+    const seL4_Error revoke_final_client_source = seL4_CNode_Revoke(
+        seL4_CapInitThreadCNode, client_source.cap, seL4_WordBits);
+    if (revoke_final_client_source != seL4_NoError ||
+        require_cap_tag(client_source.cap, HIOS_CAP_TAG_UNTYPED,
+                        "client_source_after_final_revoke") != 0) {
+        printf("HIOS_SUPERVISOR_ERROR final_client_source_revoke result=%u\\n",
+               (unsigned)revoke_final_client_source);
+        return -1;
+    }
+    puts("HIOS_SERVICE_CLIENT_POOL_FINAL_REVOKE generations=1,2 descendants=0");
     if (hios_supervisor_transition(server_state, HIOS_SUPERVISOR_STOPPED) != 0 ||
         hios_supervisor_transition(client_state, HIOS_SUPERVISOR_STOPPED) != 0) {
         return -1;
@@ -1972,7 +1982,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     puts("HIOS_TWO_SERVICE_IPC_READY services=2 separate_cspaces=1 separate_vspaces=1"
          " requests=4 invalid_operation=1 stale_generation=1 shared_frame=1"
          " notification=1 separate_untyped_sources=1 selective_revoke=1"
-         " peer_private_fault=1 cleanup=1");
+         " recovery_ping=1 independent_client_restart=1 peer_private_fault=1 cleanup=1");
     return 0;
 }
 
