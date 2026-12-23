@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/persistent-supervisor-tcb-prototype
+      - feature/supervisor-state-ledger-prototype
     paths:
       - "tests/**"
       - "tools/**"

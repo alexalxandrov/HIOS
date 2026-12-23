@@ -15,6 +15,7 @@ on:
       - feature/supervisor-event-loop-prototype
       - feature/grub-uefi-ovmf-prototype
       - feature/persistent-supervisor-tcb-prototype
+      - feature/supervisor-state-ledger-prototype
     paths:
       - "bootstrap/**"
       - "tools/verify_hios_child_elf.py"
