@@ -2,6 +2,8 @@
 
 **HIOS is an independent, native, bare-metal operating-system research and development project.**
 
+**Milestone (2026-12-23):** the owner reports the first physical Target 001 boot, with the HIOS GOP display showing the bootstrap and supervisor PASS checkpoints through FINAL IDLE LOOP. This is a first physical bootstrap success, not full hardware qualification; the exact image hash, serial capture, fresh hardware inventory and clean recovery test remain to be retained.
+
 The goal is to design and build a security-first, general-purpose desktop OS by combining carefully selected ideas and ported implementations from established operating systems, while keeping one coherent native architecture, ABI, security model, and user experience.
 
 This is **not** a Linux distribution, a Qubes-like VM workstation, or a Genode fork.
