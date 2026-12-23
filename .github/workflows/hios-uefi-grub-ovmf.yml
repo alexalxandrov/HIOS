@@ -403,12 +403,14 @@ jobs:
       - name: Create exact-source UEFI image provenance manifest
         env:
           SOURCE_SHA: ${{ steps.source-run.outputs.source_sha || steps.source-run.outputs.head_sha }}
+          WORKFLOW_COMMIT: ${{ github.sha }}
         run: |
           set -Eeuo pipefail
           python3 "$GITHUB_WORKSPACE/tools/hios_build_manifest.py" \
             --artifact-dir "$RUNNER_TEMP/hios-uefi-image" \
             --repository "$GITHUB_REPOSITORY" \
             --source-commit "$SOURCE_SHA" \
+            --workflow-commit "$WORKFLOW_COMMIT" \
             --ref "$GITHUB_REF" \
             --workflow-run-id "$GITHUB_RUN_ID" \
             --workflow-run-attempt "$GITHUB_RUN_ATTEMPT"
