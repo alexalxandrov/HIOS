@@ -7,7 +7,7 @@ on:
         description: Successful HIOS bootstrap/QEMU run whose kernel and root-task artifacts are used
         required: true
         type: string
-        default: "51351666055"
+        default: "51354268974"
   push:
     branches:
       - feature/grub-uefi-ovmf-prototype
@@ -37,7 +37,7 @@ jobs:
         shell: bash
 
     env:
-      BOOTSTRAP_RUN_ID: ${{ inputs.bootstrap_run_id || '51351666055' }}
+      BOOTSTRAP_RUN_ID: ${{ inputs.bootstrap_run_id || '51354268974' }}
       EXPECTED_BOOTSTRAP_SHA: "5174993810c4e2ae1bf7368f67c8261e1e876de7"
 
     steps:
@@ -260,7 +260,7 @@ jobs:
           marker_seen=0
           qemu_rc=124
           for poll_index in $(seq 1 300); do
-            if grep -Fq 'HIOS_BOOTSTRAP_READY prototype=9' "$SERIAL" "$DEBUG" "$QEMU_LOG" 2>/dev/null; then
+            if grep -Fq 'HIOS_PC_BOOTED display=gop' "$SERIAL" "$DEBUG" "$QEMU_LOG" 2>/dev/null; then
               marker_seen=1
               break
             fi
@@ -293,7 +293,7 @@ jobs:
           cat "$DEBUG" >> "$GITHUB_STEP_SUMMARY"
 
           if [[ "$marker_seen" -ne 1 ]]; then
-            echo "UEFI/GRUB path did not reach the HIOS prototype-9 readiness marker"
+            echo "UEFI/GRUB path did not map the GOP framebuffer and write the HIOS_PC_BOOTED banner"
             exit 1
           fi
           if ! grep -Fq 'HIOS_GRUB_UEFI_ENTRY' "$SERIAL"; then
@@ -316,11 +316,19 @@ jobs:
             echo "HIOS root task did not validate the seL4 framebuffer BootInfo chunk"
             exit 1
           fi
-          if ! grep -Eq 'HIOS_FRAMEBUFFER_DEVICE_UNTYPED_(MATCH|COVERAGE_UNAVAILABLE)' "$SERIAL"; then
-            echo "HIOS did not complete the read-only framebuffer/device-Untyped coverage audit"
+          if ! grep -Fq 'HIOS_FRAMEBUFFER_DEVICE_UNTYPED_MATCH' "$SERIAL"; then
+            echo "HIOS did not find a device-Untyped capability covering the GOP framebuffer"
             exit 1
           fi
-          if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|EXEC|VSPACE|SERVICE|SUPERVISOR)_ERROR' "$SERIAL" "$DEBUG" "$QEMU_LOG"; then
+          if ! grep -Fq 'HIOS_FRAMEBUFFER_MAP_READY' "$SERIAL"; then
+            echo "HIOS did not map the bounded RW/NX uncacheable framebuffer window"
+            exit 1
+          fi
+          if ! grep -Fq 'HIOS_PC_BOOTED display=gop' "$SERIAL"; then
+            echo "HIOS did not write the first-boot banner to the GOP framebuffer"
+            exit 1
+          fi
+          if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|EXEC|VSPACE|SERVICE|SUPERVISOR|FRAMEBUFFER_RENDER)_ERROR' "$SERIAL" "$DEBUG" "$QEMU_LOG"; then
             echo "UEFI/GRUB boot emitted a fatal HIOS error"
             exit 1
           fi
@@ -382,7 +390,7 @@ jobs:
               f"module=[{module_start:#x},{module_end:#x}) nonoverlap=1"
           )
           PY
-          echo "UEFI OVMF -> GRUB2 -> Multiboot2 -> seL4 -> HIOS bootstrap passed." \
+          echo "UEFI OVMF -> GRUB2 -> Multiboot2 -> seL4 -> HIOS framebuffer mapped and HIOS_PC_BOOTED banner written." \
             | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Upload UEFI/OVMF boot evidence
