@@ -251,14 +251,45 @@ jobs:
           set timeout=0
           set gfxmode=auto
           set gfxpayload=keep
-          serial --unit=0 --speed=115200
-          terminal_output serial
-          terminal_input serial
+          # Serial is optional on physical laptops. Keep GRUB's default console
+          # if COM0 is absent; only add serial when firmware exposes it.
+          if serial --unit=0 --speed=115200; then
+            terminal_output serial console
+            terminal_input serial console
+            echo HIOS_GRUB_SERIAL_READY
+          else
+            echo HIOS_GRUB_SERIAL_UNAVAILABLE_USING_CONSOLE
+          fi
+
           echo HIOS_GRUB_UEFI_ENTRY
-          search --no-floppy --label --set=root HIOSBOOT
-          multiboot2 /boot/sel4kernel
-          module2 /boot/hios-rootserver
+          echo HIOS_GRUB_SEARCH_BEGIN
+          if search --no-floppy --label --set=root HIOSBOOT; then
+            echo HIOS_GRUB_ROOT_FOUND
+          else
+            echo HIOS_GRUB_ROOT_SEARCH_FAILED
+            exit
+          fi
+
+          echo HIOS_GRUB_KERNEL_LOAD_BEGIN
+          if multiboot2 /boot/sel4kernel; then
+            echo HIOS_GRUB_KERNEL_LOADED
+          else
+            echo HIOS_GRUB_KERNEL_LOAD_FAILED
+            exit
+          fi
+
+          echo HIOS_GRUB_MODULE_LOAD_BEGIN
+          if module2 /boot/hios-rootserver; then
+            echo HIOS_GRUB_MODULE_LOADED
+          else
+            echo HIOS_GRUB_MODULE_LOAD_FAILED
+            exit
+          fi
+
+          echo HIOS_GRUB_BOOT_HANDOFF_BEGIN
           boot
+          echo HIOS_GRUB_BOOT_RETURNED_UNEXPECTEDLY
+          exit
           GRUBCFG
 
           GRUB_MODULE_DIR="$(dirname "$(find /usr/lib/grub -type f -name multiboot2.mod -print -quit)")"
@@ -271,7 +302,7 @@ jobs:
             --output="$OUT/BOOTX64.EFI" \
             --prefix=/boot/grub \
             --config="$OUT/grub.cfg" \
-            part_gpt fat search search_label multiboot2 serial terminal echo video efi_gop video_fb
+            part_gpt fat search search_label multiboot2 serial terminal echo exit video efi_gop video_fb
 
           mcopy -i "$DISK@@1048576" "$OUT/BOOTX64.EFI" ::/EFI/BOOT/BOOTX64.EFI
           mcopy -i "$DISK@@1048576" "$OUT/kernel.elf" ::/boot/sel4kernel
@@ -539,6 +570,13 @@ jobs:
             fi
             for required in \
               'HIOS_GRUB_UEFI_ENTRY' \
+              'HIOS_GRUB_SEARCH_BEGIN' \
+              'HIOS_GRUB_ROOT_FOUND' \
+              'HIOS_GRUB_KERNEL_LOAD_BEGIN' \
+              'HIOS_GRUB_KERNEL_LOADED' \
+              'HIOS_GRUB_MODULE_LOAD_BEGIN' \
+              'HIOS_GRUB_MODULE_LOADED' \
+              'HIOS_GRUB_BOOT_HANDOFF_BEGIN' \
               'HIOS_CPU_NX_READY' \
               'ACPI: RSDT' \
               'ACPI: MADT' \
