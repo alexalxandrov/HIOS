@@ -7,7 +7,7 @@ on:
         description: Successful HIOS bootstrap/QEMU run whose kernel and root-task artifacts are used
         required: true
         type: string
-        default: "51354268974"
+        default: "51356781883"
   push:
     branches:
       - feature/grub-uefi-ovmf-prototype
@@ -37,8 +37,8 @@ jobs:
         shell: bash
 
     env:
-      BOOTSTRAP_RUN_ID: ${{ inputs.bootstrap_run_id || '51354268974' }}
-      EXPECTED_BOOTSTRAP_SHA: "50ac5f63a54f2ede6d9ebf7ea1f4ec4e9895ca3d"
+      BOOTSTRAP_RUN_ID: ${{ inputs.bootstrap_run_id || '51356781883' }}
+      EXPECTED_BOOTSTRAP_SHA: "b7f895cb0d4ec88b505626beddf47e35e6f9b472"
 
     steps:
       - name: Checkout HIOS boot-chain test
@@ -324,11 +324,15 @@ jobs:
             echo "HIOS did not map the bounded RW/NX uncacheable framebuffer window"
             exit 1
           fi
-          if ! grep -Fq 'HIOS_PC_BOOTED display=gop' "$SERIAL"; then
-            echo "HIOS did not write the first-boot banner to the GOP framebuffer"
+          if ! grep -Fq 'HIOS_FRAMEBUFFER_PIXELS_READY' "$SERIAL"; then
+            echo "HIOS did not verify all banner pixels by reading them back from the GOP mapping"
             exit 1
           fi
-          if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|EXEC|VSPACE|SERVICE|SUPERVISOR|FRAMEBUFFER_RENDER)_ERROR' "$SERIAL" "$DEBUG" "$QEMU_LOG"; then
+          if ! grep -Fq 'HIOS_PC_BOOTED display=gop' "$SERIAL"; then
+            echo "HIOS did not write and validate the first-boot banner in the GOP framebuffer"
+            exit 1
+          fi
+          if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|EXEC|VSPACE|SERVICE|SUPERVISOR|FRAMEBUFFER_RENDER|FRAMEBUFFER_READBACK)_ERROR' "$SERIAL" "$DEBUG" "$QEMU_LOG"; then
             echo "UEFI/GRUB boot emitted a fatal HIOS error"
             exit 1
           fi
@@ -338,6 +342,23 @@ jobs:
           from pathlib import Path
 
           log = Path(sys.argv[1]).read_text(errors="replace")
+          pixels = re.search(
+              r"HIOS_FRAMEBUFFER_PIXELS_READY width=([0-9]+) height=([0-9]+) "
+              r"white_pixels=([0-9]+) checksum=0x([0-9a-fA-F]+)",
+              log,
+          )
+          if not pixels:
+              raise SystemExit("missing full framebuffer pixel readback evidence")
+          pixel_width, pixel_height, white_pixels, checksum = (
+              int(pixels.group(1)), int(pixels.group(2)),
+              int(pixels.group(3)), int(pixels.group(4), 16)
+          )
+          if (pixel_width, pixel_height) != (84, 7) or white_pixels == 0 or checksum == 0:
+              raise SystemExit("framebuffer readback geometry, ink count or checksum is invalid")
+          print(
+              f"HIOS_UEFI_FRAMEBUFFER_PIXELS_READY geometry={pixel_width}x{pixel_height} "
+              f"white_pixels={white_pixels} checksum={checksum:#x}"
+          )
           fb = re.search(
               r"HIOS_FRAMEBUFFER_INFO_READY address=(0x[0-9a-fA-F]+) "
               r"pitch=([0-9]+) width=([0-9]+) height=([0-9]+) "
@@ -390,7 +411,7 @@ jobs:
               f"module=[{module_start:#x},{module_end:#x}) nonoverlap=1"
           )
           PY
-          echo "UEFI OVMF -> GRUB2 -> Multiboot2 -> seL4 -> HIOS framebuffer mapped and HIOS_PC_BOOTED banner written." \
+          echo "UEFI OVMF -> GRUB2 -> Multiboot2 -> seL4 -> HIOS GOP banner written and all 588 pixels read back successfully." \
             | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Upload UEFI/OVMF boot evidence
