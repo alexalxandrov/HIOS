@@ -7,7 +7,7 @@ on:
         description: Successful HIOS bootstrap/QEMU run whose kernel and root-task artifacts are used
         required: true
         type: string
-        default: "51350298505"
+        default: "51351666055"
   push:
     branches:
       - feature/grub-uefi-ovmf-prototype
@@ -37,8 +37,8 @@ jobs:
         shell: bash
 
     env:
-      BOOTSTRAP_RUN_ID: ${{ inputs.bootstrap_run_id || '51350298505' }}
-      EXPECTED_BOOTSTRAP_SHA: "c0b18d07c5d172cec0f0d75e974f76082614b7fb"
+      BOOTSTRAP_RUN_ID: ${{ inputs.bootstrap_run_id || '51351666055' }}
+      EXPECTED_BOOTSTRAP_SHA: "5174993810c4e2ae1bf7368f67c8261e1e876de7"
 
     steps:
       - name: Checkout HIOS boot-chain test
@@ -314,6 +314,10 @@ jobs:
           fi
           if ! grep -Fq 'HIOS_FRAMEBUFFER_INFO_READY' "$SERIAL"; then
             echo "HIOS root task did not validate the seL4 framebuffer BootInfo chunk"
+            exit 1
+          fi
+          if ! grep -Eq 'HIOS_FRAMEBUFFER_DEVICE_UNTYPED_(MATCH|COVERAGE_UNAVAILABLE)' "$SERIAL"; then
+            echo "HIOS did not complete the read-only framebuffer/device-Untyped coverage audit"
             exit 1
           fi
           if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|EXEC|VSPACE|SERVICE|SUPERVISOR)_ERROR' "$SERIAL" "$DEBUG" "$QEMU_LOG"; then
