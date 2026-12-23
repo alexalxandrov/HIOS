@@ -4,7 +4,7 @@
 - The mapping extent is calculated from the GOP pitch and panel dimensions; the cap allocation is bounded at 256 4-KiB frames and remains fail-closed if the initial CSpace lacks a contiguous empty slot range. The top 84×7 final status banner remains separate from the panel; both the diagnostic panel and the final banner have independent pixel readback acceptance markers.
 - The UEFI/OVMF workflow now requires `HIOS_DEBUG_SCREEN_READBACK_PASS cols=80 rows=16 top_pixels=8` and `HIOS_DEBUG_SCREEN_READY cols=80 rows=16 char_height=8 top_pixels=8` as CI gates. Exact-head workflows are in progress; this commit is not yet physical evidence.
 - Target 001 read-only hardware findings: KT Redirection PCI `00:16.3 / 8086:9de3`, BAR0 I/O `0x4060–0x4067`, tty `/dev/ttyS0`, 16550A at 115200 baud, IRQ 19; MEI `/dev/mei0` active; Intel AMT present but `unprovisioned`. SOL reachability remains unconfirmed.
-- Owner explicitly requested cumulative integration into `main`. The cumulative feature branch is currently 279 commits ahead of main with no divergence; integration is gated on exact-head CI and merge verification.
+- Owner explicitly requested cumulative integration into `main`. The cumulative feature branch is currently 284 commits ahead of main with no divergence; integration is gated on exact-head CI and merge verification.
 
 
 ## 2026-12-23 — GRUB UART menu profiles
