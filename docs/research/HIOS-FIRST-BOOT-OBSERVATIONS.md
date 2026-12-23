@@ -53,7 +53,7 @@ A diagnostic candidate has been committed to `feature/persistent-supervisor-tcb-
 - emits separate markers around the volume search, Multiboot2 kernel load, root-task module load and final handoff;
 - makes the OVMF workflow require the new stage markers.
 
-Validation update: bootstrap/QEMU run [#233](https://github.com/alexalxandrov/HIOS/actions/runs/51375525428) passed native build and the existing disposable-QEMU checks. UEFI/OVMF run [#48](https://github.com/alexalxandrov/HIOS/actions/runs/51375525573) is still in progress at the tool-install stage. The candidate has not yet passed OVMF and has not been written to the USB.
+Validation update: bootstrap/QEMU run [#233](https://github.com/alexalxandrov/HIOS/actions/runs/51375525428) passed native build and the existing disposable-QEMU checks. UEFI/OVMF run [#48](https://github.com/alexalxandrov/HIOS/actions/runs/51375525573) failed during image assembly because `grub-mkimage` was asked to include a nonexistent `exit.mod`; OVMF did not run. This is a build-script failure, not a hardware or GRUB runtime result. The correction is commit `75cc1c1af07028f0b900fd16d89721b289bf0f75`: replace the nonexistent module with the available `halt` module and run `grub-script-check` before image generation. Bootstrap/QEMU run #234 and UEFI/OVMF run #49 are in progress. No diagnostic candidate has been written to the USB.
 
 **Current physical observation:** screen remains at `HIOS_GRUB_UEFI_ENTRY`; the next-stage failure location is not yet isolated.
 
