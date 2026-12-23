@@ -1,6 +1,6 @@
 # HIOS UEFI framebuffer metadata handoff
 
-**Status:** UEFI metadata handoff, device-Untyped coverage audit, and one bounded framebuffer banner write passed in hosted OVMF; pixel readback and hardware qualification remain open.
+**Status:** UEFI metadata handoff, device-Untyped coverage audit, bounded framebuffer banner write, and pixel-by-pixel readback passed in hosted OVMF; ten cold OVMF runs and hardware qualification remain open.
 **Pinned kernel:** seL4 17.0.0 X64, source commit `62e345c240a15671484530b4e6e069ce266c28d7`.
 **Feature branch:** `feature/grub-uefi-ovmf-prototype`, PR #31.
 
@@ -36,12 +36,14 @@ UEFI/OVMF metadata and first-banner write:
 - Rootserver module interval: `[0x1992000, 0x23a5000)`; intervals do not overlap.
 - Framebuffer reported by seL4: address `0x80000000`, pitch `5120`, resolution `1280x800`, `32 bpp`, type `1`, length `4096000` bytes.
 - Device-Untyped cap slot `366` covers `[0x80000000, 0xc0000000)`, size bits `30`.
-- The initial task mapped eight 4-KiB pages at virtual `0x580000`, rights RW/NX, memory type UC, no capability delegation, then emitted `HIOS_PC_BOOTED display=gop`.
+- The initial task mapped eight 4-KiB pages at virtual `0x580000`, rights RW/NX, memory type UC, no capability delegation.
+- The root task read all 588 pixels back, compared every pixel against the expected monochrome 5×7 glyph matrix, and emitted `HIOS_FRAMEBUFFER_PIXELS_READY width=84 height=7 white_pixels=200 checksum=0xa274bbad52080b27`.
+- `HIOS_PC_BOOTED` is emitted only after the readback succeeds.
 - The framebuffer is mapped only for the first banner; no display service, compositor, input service or general renderer exists.
 
 ## Scope and limitations
 
-This proves transfer and validation of framebuffer metadata, device-Untyped coverage, a bounded frame mapping, and banner writes in the disposable OVMF environment. It does **not** prove a physical GOP handoff or physical display output on Target 001. The current source adds pixel-by-pixel readback of all 588 banner pixels and a checksum; that additional check awaits hosted OVMF CI evidence.
+This proves transfer and validation of framebuffer metadata, device-Untyped coverage, a bounded frame mapping, banner writes, and pixel-by-pixel readback in the disposable OVMF environment. It does **not** prove a physical GOP handoff or physical display output on Target 001. Ten independent cold OVMF runs are now required by the workflow but their result remains pending.
 
 Current mapping contract:
 - only eight 4-KiB device frames (32 KiB) are retyped for the first banner;
