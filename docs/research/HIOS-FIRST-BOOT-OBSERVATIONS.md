@@ -128,3 +128,56 @@ This is a successful **hosted OVMF** result. It does not prove that the physical
 The image is an **unsigned developer-mode test image**, not a Secure Boot installer. It must not be used to alter firmware settings, Secure Boot keys/settings, EFI NVRAM/BootOrder or the internal BC511/Kali disk.
 
 Before another physical attempt, perform a fresh read-only Target 001 inventory on the actual HP laptop, review the recovery path, confirm the external USB identity and use only the one-time firmware Boot Menu. No new image has been written to the Transcend USB as part of this hosted verification.
+
+
+## 2026-12-23 — Second physical attempt reaches GRUB boot handoff
+
+**Evidence class:** owner-reported live-screen output from the physical HP EliteBook; no physical serial/debug capture is available.
+
+Observed output, preserved verbatim:
+
+```text
+error: serial port 'com0' isn't found.
+HIOS_GRUB_SERIAL_UNAVAILABLE_USING_CONSOLE
+HIOS_GRUB_UEFI_ENTRY
+HIOS_GRUB_SEARCH_BEGIN
+HIOS_GRUB_ROOT_FOUND
+HIOS_GRUB_KERNEL_LOAD_BEGIN
+HIOS_GRUB_KERNEL_LOADED
+HIOS_GRUB_MODULE_LOAD_BEGIN
+HIOS_GRUB_MODULE_LOADED
+HIOS_GRUB_BOOT_HANDOFF_BEGIN
+```
+
+The owner reports that the display then appeared stalled and that the USB flash drive disconnected/stopped being detected; the exact meaning and observation method for “USB disconnected” have not yet been established.
+
+### What this establishes
+
+- The GRUB serial probe failed, but the explicit console fallback ran. The COM-port warning is therefore not the stopping point.
+- GRUB found the HIOS volume, loaded the Multiboot2 kernel, loaded the root-task module and reached the line immediately before `boot`.
+- This is materially further than the first physical attempt, which stopped at `HIOS_GRUB_UEFI_ENTRY`.
+- The physical evidence now localizes the unknown transition to **after GRUB's `boot` invocation begins**. It does not establish whether the seL4 kernel entered, whether it reached user space, or whether HIOS root-task execution completed.
+
+### Critical observability limitation found in the current implementation
+
+The exact tested feature commit `0bc468001df18cc713411c9b8877dccf3e678219` does not provide visible framebuffer progress immediately after handoff:
+
+- Hosted OVMF serial logs show `HIOS_CPU_NX_READY` immediately after `HIOS_GRUB_BOOT_HANDOFF_BEGIN`, followed by seL4 boot diagnostics. The emulated OVMF machine has a serial capture path; the physical laptop reports no GRUB COM0 port.
+- The seL4 boot log in hosted evidence reports `debug_port = 0x3f8`. HIOS `printf`/ `puts` progress is consequently not guaranteed to be visible on the laptop's internal display or through a usable physical serial connector.
+- In `bootstrap/src/main.c`, `main()` validates the child ELF and BootInfo, then runs the retype and child-CSpace experiments. Only after those operations does it call `render_hios_boot_banner()`; the final framebuffer marker `HIOS_PC_BOOTED` is deliberately late.
+- Early validation failures enter a permanent `seL4_Yield()` loop after emitting only serial output. A static screen ending at `HIOS_GRUB_BOOT_HANDOFF_BEGIN` therefore cannot distinguish a kernel-entry failure, an early root-task validation failure, a silent but progressing test sequence, or an unavailable framebuffer path.
+
+### USB interpretation
+
+The first-boot profile intentionally has no USB-storage, xHCI, keyboard, or other device driver/authority path. GRUB has already copied both the kernel and root-task module into memory before the `boot` handoff. HIOS does not need to read the flash drive after that point. A flash-drive LED going idle or the firmware's USB storage path ceasing to be available is therefore not, by itself, evidence of a kernel crash. A confirmed electrical disconnect, port reset, or physical loss of the device would be a separate hardware observation and needs a precise description.
+
+### Next engineering action — improve visibility before another physical test
+
+1. Keep the current USB image and internal Kali disk unchanged; do not repeat the physical boot yet.
+2. Add a bounded early framebuffer progress marker as soon as the root task has safely validated BootInfo/framebuffer metadata and obtained the required device-Untyped mapping. Use a distinct marker such as `HIOS_ROOT_TASK_ENTERED`, not the final acceptance marker.
+3. Preserve the existing final `HIOS_PC_BOOTED` marker as the last-stage acceptance marker, after the required supervisor/service checks and framebuffer readback. Do not move the acceptance marker earlier.
+4. Add intermediate progress checkpoints or a tiny visual stage code around root-task validation and the runtime experiments; retain serial logs for OVMF/QEMU.
+5. Run the exact same-commit QEMU and 10× cold OVMF checks, including assertions that the early diagnostic is visible and the final marker remains late.
+6. Only after those checks, refresh the read-only Target 001 hardware inventory and recovery review before considering another physical run.
+
+**Current physical result:** GRUB-to-kernel handoff invoked; seL4 entry and HIOS root-task readiness remain unverified. The USB observation is not yet sufficiently specified to classify as a fault.
