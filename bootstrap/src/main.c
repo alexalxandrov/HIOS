@@ -3360,6 +3360,12 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
     const uint64_t next_page_table_vaddr =
         (virtual_map_start + page_table_span - 1u) & ~(page_table_span - 1u);
     const bool needs_additional_page_table = virtual_map_end > next_page_table_vaddr;
+    const uint64_t existing_page_table_vaddr =
+        virtual_map_start & ~(page_table_span - 1u);
+    printf("HIOS_FRAMEBUFFER_PAGE_TABLE_PLAN additional=%u existing_vaddr=0x%" PRIx64
+           " next_boundary=0x%" PRIx64 " map_end=0x%" PRIx64 "\n",
+           (unsigned)needs_additional_page_table, existing_page_table_vaddr,
+           next_page_table_vaddr, virtual_map_end);
     if (needs_additional_page_table &&
         virtual_map_end > next_page_table_vaddr + page_table_span) {
         puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR framebuffer_requires_multiple_missing_page_tables");
@@ -3403,7 +3409,7 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
             puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR page_table_cap_invariant_failed");
             return -1;
         }
-        printf("HIOS_FRAMEBUFFER_PAGE_TABLE_PLAN source_slot=%" PRIuPTR
+        printf("HIOS_FRAMEBUFFER_PAGE_TABLE_ALLOC_PLAN source_slot=%" PRIuPTR
                " size_bits=%u destination_slot=%" PRIuPTR
                " vaddr=0x%" PRIx64 "\n",
                (uintptr_t)page_table_source.cap,
@@ -3512,7 +3518,7 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
                    " result=%u\n", next_page_table_vaddr, (unsigned)page_table_map);
             return -1;
         }
-        printf("HIOS_FRAMEBUFFER_PAGE_TABLE_READY source_slot=%" PRIuPTR
+        printf("HIOS_FRAMEBUFFER_PAGE_TABLE_ALLOC_READY source_slot=%" PRIuPTR
                " cap_slot=%" PRIuPTR " vaddr=0x%" PRIx64 " result=0\n",
                (uintptr_t)hios_framebuffer_page_table_source_slot,
                (uintptr_t)page_table_slot, next_page_table_vaddr);
@@ -3533,6 +3539,14 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
     }
 
     hios_debug_screen_log("GOP PAGE MAP PASS");
+    const uint64_t active_page_table_vaddr = needs_additional_page_table ?
+        next_page_table_vaddr : existing_page_table_vaddr;
+    printf("HIOS_FRAMEBUFFER_PAGE_TABLE_READY additional=%u active_vaddr=0x%" PRIx64
+           " verification=page_map_pass\n",
+           (unsigned)needs_additional_page_table, active_page_table_vaddr);
+    if (!needs_additional_page_table) {
+        hios_debug_screen_log("GOP EXISTING PAGE TABLE READY");
+    }
     hios_framebuffer_page_count = page_count;
     hios_framebuffer_mapped = true;
     hios_debug_screen_log("HIOS BOOT DEBUG READY");
