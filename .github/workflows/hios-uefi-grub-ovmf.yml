@@ -433,8 +433,12 @@ jobs:
             echo "HIOS root task did not validate the seL4 framebuffer BootInfo chunk"
             exit 1
           fi
-          if ! grep -Fq 'HIOS_FRAMEBUFFER_DEVICE_UNTYPED_MATCH' "$SERIAL"; then
+          if ! grep -Fq 'HIOS_FRAMEBUFFER_DEVICE_UNTYPED_CARVE_PLAN' "$SERIAL"; then
             echo "HIOS did not find a device-Untyped capability covering the GOP framebuffer"
+            exit 1
+          fi
+          if ! grep -Fq 'HIOS_FRAMEBUFFER_CARVE_READY' "$SERIAL"; then
+            echo "HIOS did not advance the device-Untyped free index to the exact GOP physical address"
             exit 1
           fi
           if ! grep -Fq 'HIOS_FRAMEBUFFER_MAP_READY' "$SERIAL"; then
@@ -457,7 +461,7 @@ jobs:
             echo "HIOS did not write and validate the first-boot banner in the GOP framebuffer"
             exit 1
           fi
-          if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|EXEC|VSPACE|SERVICE|SUPERVISOR|FRAMEBUFFER_RENDER|FRAMEBUFFER_READBACK)_ERROR' "$SERIAL" "$DEBUG" "$QEMU_LOG"; then
+          if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|EXEC|VSPACE|SERVICE|SUPERVISOR|FRAMEBUFFER_CARVE|FRAMEBUFFER_PROGRESS|FRAMEBUFFER_RENDER|FRAMEBUFFER_READBACK)_ERROR' "$SERIAL" "$DEBUG" "$QEMU_LOG"; then
             echo "UEFI/GRUB boot emitted a fatal HIOS error"
             exit 1
           fi
@@ -598,7 +602,7 @@ jobs:
               'ACPI: RSDT' \
               'ACPI: MADT' \
               'HIOS_FRAMEBUFFER_INFO_READY' \
-              'HIOS_FRAMEBUFFER_DEVICE_UNTYPED_MATCH' \
+              'HIOS_FRAMEBUFFER_DEVICE_UNTYPED_CARVE_PLAN' \
               'HIOS_FRAMEBUFFER_MAP_READY' \
               'HIOS_ROOT_TASK_ENTERED display=gop stage=before_runtime_experiments' \
               'HIOS_PERSISTENT_SUPERVISOR_LOOP_READY' \
@@ -610,7 +614,7 @@ jobs:
                 exit 1
               fi
             done
-            if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|EXEC|VSPACE|SERVICE|SUPERVISOR|FRAMEBUFFER_RENDER|FRAMEBUFFER_READBACK)_ERROR' "$run_serial" "$run_debug" "$run_qemu"; then
+            if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|EXEC|VSPACE|SERVICE|SUPERVISOR|FRAMEBUFFER_CARVE|FRAMEBUFFER_PROGRESS|FRAMEBUFFER_RENDER|FRAMEBUFFER_READBACK)_ERROR' "$run_serial" "$run_debug" "$run_qemu"; then
               echo "UEFI cold run $run_index/10 reported a fatal HIOS error"
               cat "$run_serial"
               exit 1
