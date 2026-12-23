@@ -100,7 +100,9 @@ jobs:
                   | select(.name == "HIOS bootstrap prototype / QEMU"
                     and .head_sha == $sha
                     and .head_branch == $branch
-                    and .event == $event)]
+                    and .event == $event
+                    and .status == "completed"
+                    and .conclusion == "success")]
                  | sort_by(.created_at) | last | .id // empty' "$runs_json")"
 
               if [[ -n "$run_id" ]]; then
