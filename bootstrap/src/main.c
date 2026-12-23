@@ -669,6 +669,9 @@ _Static_assert(sizeof(hios_multiboot2_fb_t) == 22,
 #define HIOS_FB_BANNER_VADDR 0x005a0000u
 #define HIOS_FB_BANNER_WIDTH 84u
 #define HIOS_FB_BANNER_HEIGHT 7u
+#define HIOS_FB_MAX_CARVE_STEPS 128u
+#define HIOS_FB_MIN_UNTYPED_BITS 4u
+#define HIOS_FB_MAX_UNTYPED_BITS 47u
 
 static hios_multiboot2_fb_t hios_framebuffer_info;
 static bool hios_framebuffer_info_valid;
@@ -676,6 +679,9 @@ static seL4_CPtr hios_framebuffer_device_untyped_slot;
 static bool hios_framebuffer_device_untyped_valid;
 static bool hios_framebuffer_mapped;
 static seL4_Word hios_framebuffer_page_count;
+static seL4_Word hios_framebuffer_carve_step_count;
+static uint8_t hios_framebuffer_carve_size_bits[HIOS_FB_MAX_CARVE_STEPS];
+static uint64_t hios_framebuffer_mapping_bytes;
 
 static int validate_bootinfo(const seL4_BootInfo *bootinfo)
 {
@@ -742,12 +748,15 @@ static bool report_framebuffer_device_untyped(
     const uint64_t page_size = (uint64_t)1 << seL4_PageBits;
 
     /*
-     * Untyped_Retype allocates from the Untyped capability's physical base
-     * (plus its freeIndex); it has no argument for an arbitrary physical
-     * offset. The framebuffer must therefore begin exactly at the selected
-     * Untyped base. A containing range is not sufficient.
+     * The initial BootInfo Untyped caps are created with freeIndex=0 and no
+     * children. We can therefore advance one selected device Untyped to the
+     * GOP address by retyping a bounded sequence of aligned child Untypeds.
+     * Every child consumes exactly 2^sizeBits bytes at the current cursor.
+     * The frame caps are then retyped directly from the original source cap.
      *
-     * Only the bounded banner window is retyped/mapped, not the whole panel.
+     * seL4 17.0.0 explicitly permits UntypedObject creation from device
+     * memory and preserves the device flag in the child cap. Prefix caps are
+     * retained until after frame retype so the parent freeIndex cannot reset.
      */
     if (fb->addr % page_size != 0) {
         puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=unaligned_framebuffer_base");
@@ -756,7 +765,8 @@ static bool report_framebuffer_device_untyped(
     if (fb->type != 1 || fb->bpp != 32 ||
         fb->width < HIOS_FB_BANNER_WIDTH ||
         fb->height < HIOS_FB_BANNER_HEIGHT ||
-        (fb->pitch & 3u) != 0) {
+        (fb->pitch & 3u) != 0 ||
+        fb->pitch < fb->width * sizeof(uint32_t)) {
         puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=unsupported_banner_mode");
         return false;
     }
@@ -774,59 +784,141 @@ static bool report_framebuffer_device_untyped(
         puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=physical_range_overflow");
         return false;
     }
+    if (required_bytes > (uint64_t)fb->pitch * fb->height) {
+        puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=banner_exceeds_framebuffer");
+        return false;
+    }
 
+    const uint64_t framebuffer_end = fb->addr + map_bytes;
     const seL4_Word count = bootinfo->untyped.end - bootinfo->untyped.start;
-    bool containing_region_has_wrong_base = false;
-    bool exact_base_region_too_small = false;
-    uint64_t mismatched_region_base = 0;
+    bool covering_device_region_seen = false;
+    bool carve_limit_seen = false;
+    bool have_best = false;
+    seL4_Word best_slot = 0;
+    seL4_Word best_size_bits = 0;
+    seL4_Word best_step_count = 0;
+    uint8_t best_steps[HIOS_FB_MAX_CARVE_STEPS] = {0};
 
     for (seL4_Word i = 0; i < count; ++i) {
         const seL4_UntypedDesc descriptor = bootinfo->untypedList[i];
-        if (!descriptor.isDevice || descriptor.sizeBits >= seL4_WordBits) {
+        const seL4_Word region_bits = descriptor.sizeBits;
+        if (!descriptor.isDevice ||
+            region_bits < HIOS_FB_MIN_UNTYPED_BITS ||
+            region_bits > HIOS_FB_MAX_UNTYPED_BITS ||
+            region_bits >= seL4_WordBits) {
             continue;
         }
 
-        const uint64_t region_bytes = (uint64_t)1 << descriptor.sizeBits;
-        if (descriptor.paddr > UINT64_MAX - region_bytes) {
+        const uint64_t region_bytes = (uint64_t)1 << region_bits;
+        if ((descriptor.paddr & (region_bytes - 1)) != 0 ||
+            descriptor.paddr > UINT64_MAX - region_bytes) {
             continue;
         }
         const uint64_t region_end = descriptor.paddr + region_bytes;
+        if (fb->addr < descriptor.paddr || framebuffer_end > region_end) {
+            continue;
+        }
+        covering_device_region_seen = true;
 
-        if (descriptor.paddr == fb->addr) {
-            if (region_bytes < map_bytes) {
-                exact_base_region_too_small = true;
-                continue;
+        uint64_t cursor = descriptor.paddr;
+        seL4_Word step_count = 0;
+        uint8_t candidate_steps[HIOS_FB_MAX_CARVE_STEPS] = {0};
+        bool candidate_valid = true;
+
+        while (cursor < fb->addr) {
+            const uint64_t remaining = fb->addr - cursor;
+            const unsigned remaining_bits =
+                63u - (unsigned)__builtin_clzll(remaining);
+            const unsigned alignment_bits =
+                cursor == 0 ? HIOS_FB_MAX_UNTYPED_BITS :
+                (unsigned)__builtin_ctzll(cursor);
+            unsigned object_bits = remaining_bits;
+            if (object_bits > alignment_bits) {
+                object_bits = alignment_bits;
+            }
+            if (object_bits > region_bits) {
+                object_bits = (unsigned)region_bits;
+            }
+            if (object_bits < HIOS_FB_MIN_UNTYPED_BITS) {
+                candidate_valid = false;
+                break;
+            }
+            if (step_count >= HIOS_FB_MAX_CARVE_STEPS) {
+                carve_limit_seen = true;
+                candidate_valid = false;
+                break;
             }
 
-            *slot_out = bootinfo->untyped.start + i;
-            printf("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_MATCH slot=%" PRIuPTR
-                   " base=0x%" PRIx64 " end=0x%" PRIx64
-                   " framebuffer=0x%" PRIx64
-                   " size_bits=%u mapped_bytes=%" PRIu64
-                   " exact_base=1\n",
-                   (uintptr_t)*slot_out,
-                   (uint64_t)descriptor.paddr, region_end,
-                   fb->addr, (unsigned)descriptor.sizeBits, map_bytes);
-            return true;
+            const uint64_t object_bytes = (uint64_t)1 << object_bits;
+            if ((cursor & (object_bytes - 1)) != 0 ||
+                object_bytes > remaining) {
+                candidate_valid = false;
+                break;
+            }
+            candidate_steps[step_count++] = (uint8_t)object_bits;
+            cursor += object_bytes;
         }
 
-        if (descriptor.paddr < fb->addr && fb->addr < region_end) {
-            containing_region_has_wrong_base = true;
-            mismatched_region_base = descriptor.paddr;
+        if (!candidate_valid || cursor != fb->addr) {
+            continue;
+        }
+
+        if (!have_best || step_count < best_step_count ||
+            (step_count == best_step_count && region_bits < best_size_bits)) {
+            have_best = true;
+            best_slot = bootinfo->untyped.start + i;
+            best_size_bits = region_bits;
+            best_step_count = step_count;
+            memcpy(best_steps, candidate_steps,
+                   (size_t)step_count * sizeof(candidate_steps[0]));
         }
     }
 
-    if (containing_region_has_wrong_base) {
-        printf("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE"
-               " reason=untyped_base_mismatch framebuffer=0x%" PRIx64
-               " containing_base=0x%" PRIx64 "\n",
-               fb->addr, mismatched_region_base);
-    } else if (exact_base_region_too_small) {
-        puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=exact_base_region_too_small");
-    } else {
-        puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=no_exact_base_device_untyped");
+    if (!have_best) {
+        if (carve_limit_seen) {
+            puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=carve_step_limit");
+        } else if (covering_device_region_seen) {
+            puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=unalignable_prefix");
+        } else {
+            puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=no_covering_device_untyped");
+        }
+        return false;
     }
-    return false;
+
+    *slot_out = best_slot;
+    hios_framebuffer_carve_step_count = best_step_count;
+    hios_framebuffer_mapping_bytes = map_bytes;
+    memcpy(hios_framebuffer_carve_size_bits, best_steps,
+           (size_t)best_step_count * sizeof(best_steps[0]));
+
+    const seL4_UntypedDesc selected =
+        bootinfo->untypedList[best_slot - bootinfo->untyped.start];
+    const uint64_t selected_end =
+        selected.paddr + ((uint64_t)1 << selected.sizeBits);
+    printf("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_CARVE_PLAN slot=%" PRIuPTR
+           " base=0x%" PRIx64 " end=0x%" PRIx64
+           " framebuffer=0x%" PRIx64 " size_bits=%u"
+           " mapped_bytes=%" PRIu64 " prefix_steps=%" PRIuPTR
+           " exact_base=%u\n",
+           (uintptr_t)best_slot, (uint64_t)selected.paddr, selected_end,
+           fb->addr, (unsigned)selected.sizeBits, map_bytes,
+           (uintptr_t)best_step_count, selected.paddr == fb->addr ? 1u : 0u);
+    uint64_t planned_prefix_bytes = 0;
+    for (seL4_Word i = 0; i < best_step_count; ++i) {
+        const uint8_t bits = best_steps[i];
+        const uint64_t bytes = (uint64_t)1 << bits;
+        planned_prefix_bytes += bytes;
+        printf("HIOS_FRAMEBUFFER_CARVE_PLAN_STEP index=%" PRIuPTR
+               " size_bits=%u bytes=%" PRIu64 "\n",
+               (uintptr_t)i, (unsigned)bits, bytes);
+    }
+    if (planned_prefix_bytes != fb->addr - selected.paddr) {
+        puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=planner_sum_mismatch");
+        hios_framebuffer_carve_step_count = 0;
+        hios_framebuffer_mapping_bytes = 0;
+        return false;
+    }
+    return true;
 }
 
 static int validate_framebuffer_bootinfo(const seL4_BootInfo *bootinfo)
@@ -3093,35 +3185,90 @@ static bool find_framebuffer_root_slot_range(const seL4_BootInfo *bootinfo,
 
 static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
 {
-    if (!hios_framebuffer_info_valid || !hios_framebuffer_device_untyped_valid) {
+    if (!hios_framebuffer_info_valid || !hios_framebuffer_device_untyped_valid ||
+        hios_framebuffer_mapping_bytes == 0) {
         puts("HIOS_FRAMEBUFFER_PROGRESS_UNAVAILABLE reason=no_validated_device_untyped");
         return 1;
     }
     const hios_multiboot2_fb_t *fb = &hios_framebuffer_info;
-    if (fb->type != 1 || fb->bpp != 32 ||
-        fb->width < HIOS_FB_BANNER_WIDTH || fb->height < HIOS_FB_BANNER_HEIGHT ||
-        (fb->pitch & 3u) != 0) {
-        puts("HIOS_FRAMEBUFFER_PROGRESS_UNAVAILABLE reason=unsupported_mode");
-        return 1;
-    }
-
-    const uint64_t required_bytes =
-        (uint64_t)(HIOS_FB_BANNER_HEIGHT - 1u) * fb->pitch +
-        (uint64_t)HIOS_FB_BANNER_WIDTH * sizeof(uint32_t);
     const seL4_Word page_size = (seL4_Word)1 << seL4_PageBits;
-    const seL4_Word page_count =
-        (seL4_Word)((required_bytes + page_size - 1) / page_size);
-    if (page_count == 0 || page_count > 16 ||
-        required_bytes > (uint64_t)fb->pitch * fb->height) {
-        puts("HIOS_FRAMEBUFFER_PROGRESS_UNAVAILABLE reason=invalid_banner_extent");
-        return 1;
+    if ((hios_framebuffer_mapping_bytes % page_size) != 0) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR mapping_size_not_page_multiple");
+        return -1;
     }
+    const seL4_Word page_count =
+        (seL4_Word)(hios_framebuffer_mapping_bytes / page_size);
+    if (page_count == 0 || page_count > 16 ||
+        hios_framebuffer_carve_step_count > HIOS_FB_MAX_CARVE_STEPS ||
+        hios_framebuffer_carve_step_count > (seL4_Word)-1 - page_count) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR invalid_mapping_or_carve_extent");
+        return -1;
+    }
+    const seL4_Word required_slots =
+        hios_framebuffer_carve_step_count + page_count;
 
-    seL4_CPtr frame_slots = 0;
-    if (!find_framebuffer_root_slot_range(bootinfo, page_count, &frame_slots)) {
+    seL4_CPtr reserved_slots = 0;
+    if (!find_framebuffer_root_slot_range(bootinfo, required_slots, &reserved_slots)) {
         puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR no_dedicated_root_cspace_slot_range");
         return -1;
     }
+
+    /*
+     * Keep each prefix child cap alive until the direct frame retype completes.
+     * If all children of the source Untyped disappeared, seL4 may reset its
+     * freeIndex to zero and the next retype would silently begin at its base.
+     */
+    for (seL4_Word i = 0; i < hios_framebuffer_carve_step_count; ++i) {
+        const seL4_Word destination = reserved_slots + i;
+        if (require_cap_tag(destination, HIOS_CAP_TAG_NULL,
+                            "framebuffer_carve_destination") != 0) {
+            return -1;
+        }
+        const seL4_Word object_bits = hios_framebuffer_carve_size_bits[i];
+        if (object_bits < HIOS_FB_MIN_UNTYPED_BITS ||
+            object_bits > HIOS_FB_MAX_UNTYPED_BITS) {
+            printf("HIOS_FRAMEBUFFER_CARVE_ERROR invalid_size_bits index=%" PRIuPTR
+                   " size_bits=%" PRIuPTR "\n",
+                   (uintptr_t)i, (uintptr_t)object_bits);
+            return -1;
+        }
+
+        const seL4_Error carve = seL4_Untyped_Retype(
+            hios_framebuffer_device_untyped_slot, seL4_UntypedObject, object_bits,
+            seL4_CapInitThreadCNode, 0, 0, destination, 1);
+        if (carve != seL4_NoError) {
+            printf("HIOS_FRAMEBUFFER_CARVE_ERROR retype_failed index=%" PRIuPTR
+                   " size_bits=%" PRIuPTR " result=%u\n",
+                   (uintptr_t)i, (uintptr_t)object_bits, (unsigned)carve);
+            return -1;
+        }
+        if (seL4_DebugCapIdentify(destination) != HIOS_CAP_TAG_UNTYPED) {
+            printf("HIOS_FRAMEBUFFER_CARVE_ERROR wrong_cap_type index=%" PRIuPTR
+                   " slot=%" PRIuPTR "\n",
+                   (uintptr_t)i, (uintptr_t)destination);
+            return -1;
+        }
+        printf("HIOS_FRAMEBUFFER_CARVE_STEP index=%" PRIuPTR
+               " cap_slot=%" PRIuPTR " size_bits=%" PRIuPTR
+               " result=0 device_source=1\n",
+               (uintptr_t)i, (uintptr_t)destination, (uintptr_t)object_bits);
+    }
+
+    const seL4_CPtr frame_slots = reserved_slots + hios_framebuffer_carve_step_count;
+    for (seL4_Word i = 0; i < page_count; ++i) {
+        if (require_cap_tag(frame_slots + i, HIOS_CAP_TAG_NULL,
+                            "framebuffer_frame_destination") != 0) {
+            return -1;
+        }
+    }
+
+    printf("HIOS_FRAMEBUFFER_CARVE_READY source_slot=%" PRIuPTR
+           " prefix_steps=%" PRIuPTR " frame_count=%" PRIuPTR
+           " physical_start=0x%" PRIx64 " prefix_caps_retained=1\n",
+           (uintptr_t)hios_framebuffer_device_untyped_slot,
+           (uintptr_t)hios_framebuffer_carve_step_count,
+           (uintptr_t)page_count, fb->addr);
+
     const seL4_Error retype = seL4_Untyped_Retype(
         hios_framebuffer_device_untyped_slot, seL4_X86_4K, 0,
         seL4_CapInitThreadCNode, 0, 0, frame_slots, page_count);
@@ -3129,6 +3276,13 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
         printf("HIOS_FRAMEBUFFER_PROGRESS_ERROR device_frame_retype result=%u\n",
                (unsigned)retype);
         return -1;
+    }
+    for (seL4_Word i = 0; i < page_count; ++i) {
+        if (seL4_DebugCapIdentify(frame_slots + i) == HIOS_CAP_TAG_NULL) {
+            printf("HIOS_FRAMEBUFFER_PROGRESS_ERROR null_frame_cap index=%" PRIuPTR "\n",
+                   (uintptr_t)i);
+            return -1;
+        }
     }
 
     for (seL4_Word i = 0; i < page_count; ++i) {
@@ -3148,8 +3302,10 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
     hios_framebuffer_mapped = true;
     printf("HIOS_FRAMEBUFFER_MAP_READY pages=%" PRIuPTR
            " physical=0x%" PRIx64 " virtual=0x%" PRIxPTR
-           " rights=RW execute=0 cache=UC device_caps_delegated=0\n",
-           (uintptr_t)page_count, fb->addr, (uintptr_t)HIOS_FB_BANNER_VADDR);
+           " rights=RW execute=0 cache=UC device_caps_delegated=0"
+           " carved_prefix_steps=%" PRIuPTR "\n",
+           (uintptr_t)page_count, fb->addr, (uintptr_t)HIOS_FB_BANNER_VADDR,
+           (uintptr_t)hios_framebuffer_carve_step_count);
     return 0;
 }
 
