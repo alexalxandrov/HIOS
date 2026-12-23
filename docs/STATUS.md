@@ -542,3 +542,13 @@ Evidence:
 - Serial emitted `HIOS_PC_BOOTED display=gop` after the framebuffer stores.
 
 This proves one successful OVMF banner-write path only. It does not prove the physical laptop display, a screenshot of the rendered output, ten cold OVMF repeats, a persistent supervisor, signed boot, or hardware qualification. The current source adds pixel-by-pixel framebuffer readback; CI evidence for that additional check is pending. No physical hardware, internal disk, EFI variables, firmware or Secure Boot state was modified.
+
+
+### GOP banner pixel readback — OVMF passed
+
+The root task now verifies the framebuffer contents after writing the banner. The UEFI/OVMF run [#51358132361](https://github.com/alexalxandrov/HIOS/actions/runs/51358132361) passed on bootstrap artifact commit `b7f895cb0d4ec88b505626beddf47e35e6f9b472`:
+- `HIOS_FRAMEBUFFER_PIXELS_READY width=84 height=7 white_pixels=200 checksum=0xa274bbad52080b27`;
+- `HIOS_PC_BOOTED ... readback=verified`;
+- workflow independently parsed and validated the readback record.
+
+The UEFI workflow has now been extended to require ten independent cold OVMF starts, with fresh OVMF variable stores and per-run GOP write/readback evidence. That ten-run result is pending. The earlier single-run proof remains valid; it is not being presented as ten-run qualification.
