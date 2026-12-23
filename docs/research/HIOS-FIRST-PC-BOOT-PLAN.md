@@ -1,11 +1,13 @@
 # HIOS first physical PC boot — Target 001 plan
 
-**Status:** PREPARATION PLAN — hosted OVMF has passed one GOP framebuffer mapping/banner-write run; no physical boot is authorized  
+**Status:** FIRST OWNER-REPORTED PHYSICAL BOOT — HIOS display reached FINAL IDLE LOOP on Target 001 (2026-12-23); full platform qualification remains incomplete  
 **Target 001:** HP EliteBook x360 1030 G4, based on the sanitized read-only report collected 2026-12-20  
 **First media:** external USB flash drive or external SSD only; no internal installation  
 **Runtime scope:** single-core x86_64 seL4 17.0.0-derived kernel, HIOS supervisor, minimal log/health services, UEFI framebuffer/serial output only
 
 ## 1. What counts as the first successful PC boot
+
+**Owner-reported result (2026-12-23):** the physical Target 001 display showed HIOS_PC_BOOTED, the Child ELF/Untyped Retype and supervisor/IPC/recovery PASS checkpoints, both persistent-supervisor readiness markers, and FINAL IDLE LOOP. This records the first physical bootstrap execution. It does not complete the acceptance checklist below: image identity/hash, captured serial evidence, fresh target inventory, a controlled physical failure test, and clean recovery to the existing Kali installation still need explicit evidence.
 
 The first physical boot is deliberately smaller than a usable desktop. It is complete only when the target laptop, started from external media, has:
 
@@ -105,9 +107,10 @@ Stop immediately on any unexpected disk selection, EFI-variable prompt, Secure B
 
 A first physical PC boot is accepted only when all items below are evidenced:
 
-- [ ] Current read-only Target 001 inventory reviewed.
+- [ ] Current read-only Target 001 inventory reviewed and attached to this exact boot attempt.
 - [ ] Reproducible kernel/root-task/supervisor build and artifact hashes retained.
-- [ ] QEMU + OVMF UEFI boot succeeds across ten cold runs.
+- [x] QEMU + OVMF UEFI boot succeeds across ten cold runs (emulator qualification only).
+- [ ] Preserve the exact image/build SHA-256 and map it to the physical boot attempt.
 - [ ] Positive and negative signature/manifest tests pass; invalid artifacts fail before kernel handoff.
 - [x] ACPI RSDT/MADT and Multiboot2 GOP framebuffer handoff validated in hosted OVMF; device-Untyped coverage found and the first RW/NX/UC banner mapping completed [run #51356117694](https://github.com/alexalxandrov/HIOS/actions/runs/51356117694).
 - [x] Verify all 588 banner pixels by readback in OVMF [run #51358132361](https://github.com/alexalxandrov/HIOS/actions/runs/51358132361).
