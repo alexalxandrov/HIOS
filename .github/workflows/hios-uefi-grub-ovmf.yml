@@ -294,7 +294,9 @@ jobs:
             halt
           fi
 
-          menuentry "HIOS — Standard UEFI / COM1 (OVMF)" {
+          echo HIOS_GRUB_BOOT_MENU_READY profiles=2 timeout=5 default=0
+          menuentry "HIOS - Standard UEFI / COM1 (OVMF)" {
+            echo HIOS_GRUB_PROFILE_STANDARD_COM1
             echo HIOS_GRUB_KERNEL_LOAD_BEGIN
             if multiboot2 /boot/sel4kernel console_port=0x3f8 debug_port=0x3f8; then
               echo HIOS_GRUB_KERNEL_LOADED
@@ -317,7 +319,7 @@ jobs:
             halt
           }
 
-          menuentry "HIOS — HP EliteBook x360 1030 G4 / KT UART 0x4060" {
+          menuentry "HIOS - HP EliteBook x360 1030 G4 / KT UART 0x4060" {
             echo HIOS_GRUB_TARGET_HP_ELITEBOOK_KT_4060
             echo HIOS_GRUB_KERNEL_LOAD_BEGIN
             if multiboot2 /boot/sel4kernel console_port=0x4060 debug_port=0x4060; then
@@ -645,6 +647,8 @@ jobs:
               'HIOS_GRUB_UEFI_ENTRY' \
               'HIOS_GRUB_SEARCH_BEGIN' \
               'HIOS_GRUB_ROOT_FOUND' \
+              'HIOS_GRUB_BOOT_MENU_READY profiles=2 timeout=5 default=0' \
+              'HIOS_GRUB_PROFILE_STANDARD_COM1' \
               'HIOS_GRUB_KERNEL_LOAD_BEGIN' \
               'HIOS_GRUB_KERNEL_LOADED' \
               'HIOS_GRUB_MODULE_LOAD_BEGIN' \
