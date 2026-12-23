@@ -6,6 +6,13 @@
 - Target 001 read-only hardware findings: KT Redirection PCI `00:16.3 / 8086:9de3`, BAR0 I/O `0x4060–0x4067`, tty `/dev/ttyS0`, 16550A at 115200 baud, IRQ 19; MEI `/dev/mei0` active; Intel AMT present but `unprovisioned`. SOL reachability remains unconfirmed.
 - Owner explicitly requested cumulative integration into `main`. The cumulative feature branch is currently 242 commits ahead of main with no divergence; integration is gated on exact-head CI and merge verification.
 
+
+## 2026-12-23 — GRUB UART menu profiles
+
+- The UEFI boot image now displays a five-second boot menu. Entry 1 routes seL4 console/debug output to COM1 (`0x3f8`) for OVMF/QEMU; entry 2 routes to the HP EliteBook x360 1030 G4 KT Redirection UART (`0x4060`) using the freshly verified PCI BAR.
+- EFI console output remains active even if GRUB's COM1 serial initialization fails. The HP-specific route does not modify AMT, MEI, BIOS, UEFI variables or Secure Boot.
+- UEFI CI's exact-commit bootstrap-artifact resolver now accepts a successful matching QEMU run triggered by either push or pull_request; exact SHA, branch, workflow and successful conclusion remain required.
+
 ## 2026-12-23 — second physical retest and serial diagnostics
 
 - The owner used Parrot OS to write `HIOS-UEFI-20261223-offset-carve.img` to the freshly identified Transcend USB (`/dev/sdc`). The v5 writer reported exact byte comparison PASS, backup GPT relocation success, and `sgdisk -v` with no problems. The image's FAT32 ESP remains at its image-defined 126 MiB size.
