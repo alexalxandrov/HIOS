@@ -138,3 +138,15 @@ This confirms the KT serial function and its I/O BAR and confirms the MEI transp
 5. Physical root-task entry and visible GOP output remain UNQUALIFIED until demonstrated on Target 001.
 
 AMT provisioning/network changes are not required for the visible GOP diagnostic panel and remain separate owner-controlled operations. No internal storage, UEFI NVRAM, BootOrder, Secure Boot state/keys, firmware, PCI configuration or AMT provisioning has been changed by this work.
+
+
+## 9. GRUB-visible serial profiles — added 2026-12-23
+
+The UEFI GRUB configuration now presents a **five-second visible menu** with two boot entries:
+
+- `HIOS — Standard UEFI / COM1 (OVMF)`: explicit `console_port=0x3f8 debug_port=0x3f8`, default entry for reproducible OVMF/QEMU serial evidence.
+- `HIOS — HP EliteBook x360 1030 G4 / KT UART 0x4060`: explicit `console_port=0x4060 debug_port=0x4060`, based on the owner's read-only PCI BAR and ttyS0 inventory.
+
+The GRUB output is configured for both serial and EFI console when the GRUB serial terminal initializes; if serial initialization is unavailable, EFI console remains active. The menu permits selecting the HP-specific port without changing firmware or AMT provisioning. Kernel serial output on the KT interface is only a local UART routing configuration; because AMT is unprovisioned, this does not claim external SOL capture is available.
+
+The UEFI workflow's dependency resolver now accepts a successful native/QEMU bootstrap run for the exact same SHA and branch from either `push` or `pull_request`. It still rejects any run with a different commit, branch, workflow name, or failed conclusion.
