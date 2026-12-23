@@ -552,3 +552,10 @@ The root task now verifies the framebuffer contents after writing the banner. Th
 - workflow independently parsed and validated the readback record.
 
 The UEFI workflow has now been extended to require ten independent cold OVMF starts, with fresh OVMF variable stores and per-run GOP write/readback evidence. That ten-run result is pending. The earlier single-run proof remains valid; it is not being presented as ten-run qualification.
+
+
+### Ten cold UEFI/OVMF boots — GOP write/readback passed 10/10
+
+[UEFI workflow run #51360920186](https://github.com/alexalxandrov/HIOS/actions/runs/51360920186) passed all ten independent cold boots. Each run copied a fresh OVMF variable store, started a new QEMU process with fresh guest RAM, reached `HIOS_PC_BOOTED`, and independently verified the 84×7 banner pixels (200 white pixels; checksum `0xa274bbad52080b27`). The workflow commit was `65357ac808f8cea0b7f72cf783cf0f77787a1d17`.
+
+This closes the ten-cold-OVMF display-mapping gate for the emulator. It does not qualify Target 001 firmware or its physical display, and it does not complete the persistent-supervisor, signed-loader, recovery or physical-media gates.
