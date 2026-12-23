@@ -295,6 +295,7 @@ jobs:
           test -s "$GRUB_MODULE_DIR/multiboot2.mod"
           test -s "$GRUB_MODULE_DIR/efi_gop.mod"
           test -s "$GRUB_MODULE_DIR/halt.mod"
+          test -s "$GRUB_MODULE_DIR/normal.mod"
           grub-script-check "$OUT/grub.cfg"
           grub-mkimage \
             --directory="$GRUB_MODULE_DIR" \
@@ -302,7 +303,7 @@ jobs:
             --output="$OUT/BOOTX64.EFI" \
             --prefix=/boot/grub \
             --config="$OUT/grub.cfg" \
-            part_gpt fat search search_label multiboot2 serial terminal echo halt video efi_gop video_fb
+            part_gpt fat search search_label multiboot2 serial terminal echo halt normal video efi_gop video_fb
 
           mcopy -i "$DISK@@1048576" "$OUT/BOOTX64.EFI" ::/EFI/BOOT/BOOTX64.EFI
           mcopy -i "$DISK@@1048576" "$OUT/kernel.elf" ::/boot/sel4kernel
