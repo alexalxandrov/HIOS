@@ -697,7 +697,7 @@ typedef struct __attribute__((packed)) {
 _Static_assert(sizeof(hios_multiboot2_fb_t) == 22,
                "seL4 17.0.0 X64 framebuffer payload must be 22 bytes");
 
-#define HIOS_FB_BANNER_VADDR 0x005a0000u
+#define HIOS_FB_BANNER_VADDR 0x0000008000000000u
 #define HIOS_FB_BANNER_WIDTH 84u
 #define HIOS_FB_BANNER_HEIGHT 7u
 #define HIOS_FB_DEBUG_COLS 80u
@@ -3387,19 +3387,16 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
     const uint64_t virtual_map_end =
         virtual_map_start + hios_framebuffer_mapping_bytes;
     const uint64_t page_table_span = HIOS_FB_PAGE_TABLE_SPAN_BYTES;
-    const uint64_t next_page_table_vaddr =
-        (virtual_map_start + page_table_span - 1u) & ~(page_table_span - 1u);
-    const bool needs_additional_page_table = virtual_map_end > next_page_table_vaddr;
-    if (needs_additional_page_table &&
-        virtual_map_end > next_page_table_vaddr + page_table_span) {
-        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR framebuffer_requires_multiple_missing_page_tables");
+    if ((virtual_map_start & (page_table_span - 1u)) != 0 ||
+        hios_framebuffer_mapping_bytes > page_table_span) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR high_vspace_extent_not_aligned_or_too_large");
         return -1;
     }
 
     const seL4_Word actual_slots =
         hios_framebuffer_carve_step_count + page_count;
     const seL4_Word base_required_slots = actual_slots < 2 ? 2 : actual_slots;
-    const seL4_Word page_table_slot_count = needs_additional_page_table ? 1u : 0u;
+    const seL4_Word page_table_slot_count = 3u; /* PDPT + PD + PT */
     if (page_table_slot_count > (seL4_Word)-1 - base_required_slots) {
         puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR cspace_slot_extent_overflow");
         return -1;
@@ -3412,34 +3409,39 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
         return -1;
     }
 
-    seL4_CPtr page_table_slot = (seL4_CPtr)-1;
-    if (needs_additional_page_table) {
-        const untyped_candidate_t page_table_source =
-            select_smallest_ram_untyped(bootinfo, HIOS_FB_PAGE_TABLE_MIN_UNTYPED_BITS);
-        if (!page_table_source.found) {
-            puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR no_ram_untyped_for_additional_page_table");
-            return -1;
-        }
-        hios_framebuffer_page_table_source_slot = page_table_source.cap;
-        if (remember_untyped_source(page_table_source.cap) != 0) {
-            puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR page_table_source_inventory_failed");
-            return -1;
-        }
-        page_table_slot = reserved_slots + actual_slots;
-        if (require_cap_tag(page_table_slot, HIOS_CAP_TAG_NULL,
-                            "framebuffer_additional_page_table_destination") != 0 ||
-            require_cap_tag(page_table_source.cap, HIOS_CAP_TAG_UNTYPED,
-                            "framebuffer_additional_page_table_source") != 0) {
-            puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR page_table_cap_invariant_failed");
-            return -1;
-        }
-        printf("HIOS_FRAMEBUFFER_PAGE_TABLE_PLAN source_slot=%" PRIuPTR
-               " size_bits=%u destination_slot=%" PRIuPTR
-               " vaddr=0x%" PRIx64 "\n",
-               (uintptr_t)page_table_source.cap,
-               (unsigned)page_table_source.descriptor.sizeBits,
-               (uintptr_t)page_table_slot, next_page_table_vaddr);
+    const seL4_CPtr page_table_pdpt_slot = reserved_slots + actual_slots;
+    const seL4_CPtr page_table_pd_slot = page_table_pdpt_slot + 1u;
+    const seL4_CPtr page_table_pt_slot = page_table_pd_slot + 1u;
+    const untyped_candidate_t page_table_source =
+        select_smallest_ram_untyped(bootinfo, HIOS_FB_PAGE_TABLE_MIN_UNTYPED_BITS);
+    if (!page_table_source.found) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR no_ram_untyped_for_high_vspace_hierarchy");
+        return -1;
     }
+    hios_framebuffer_page_table_source_slot = page_table_source.cap;
+    if (remember_untyped_source(page_table_source.cap) != 0) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR page_table_source_inventory_failed");
+        return -1;
+    }
+    if (require_cap_tag(page_table_pdpt_slot, HIOS_CAP_TAG_NULL,
+                        "framebuffer_pdpt_destination") != 0 ||
+        require_cap_tag(page_table_pd_slot, HIOS_CAP_TAG_NULL,
+                        "framebuffer_pd_destination") != 0 ||
+        require_cap_tag(page_table_pt_slot, HIOS_CAP_TAG_NULL,
+                        "framebuffer_pt_destination") != 0 ||
+        require_cap_tag(page_table_source.cap, HIOS_CAP_TAG_UNTYPED,
+                        "framebuffer_page_table_source") != 0) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR high_vspace_cap_invariant_failed");
+        return -1;
+    }
+    printf("HIOS_FRAMEBUFFER_PAGE_TABLE_PLAN hierarchy=PDPT+PD+PT"
+           " source_slot=%" PRIuPTR " size_bits=%u"
+           " pdpt_slot=%" PRIuPTR " pd_slot=%" PRIuPTR " pt_slot=%" PRIuPTR
+           " root_vaddr=0x%" PRIx64 " map_end=0x%" PRIx64 "\n",
+           (uintptr_t)page_table_source.cap,
+           (unsigned)page_table_source.descriptor.sizeBits,
+           (uintptr_t)page_table_pdpt_slot, (uintptr_t)page_table_pd_slot,
+           (uintptr_t)page_table_pt_slot, virtual_map_start, virtual_map_end);
     hios_debug_screen_log("GOP OFFSET RETYPE TEST BEGIN");
     if (exercise_framebuffer_device_untyped_offset_retype(
             hios_framebuffer_device_untyped_slot,
@@ -3508,10 +3510,12 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
     printf("HIOS_FRAMEBUFFER_CARVE_READY source_slot=%" PRIuPTR
            " prefix_steps=%" PRIuPTR " frame_count=%" PRIuPTR
            " physical_start=0x%" PRIx64 " prefix_caps_retained=1"
-           " first_frame_slot=%" PRIuPTR " cnode_bits=%u fanout_limit=%u\n",
+           " first_frame_slot=%" PRIuPTR " page_table_cap_count=3"
+           " page_table_first_slot=%" PRIuPTR " cnode_bits=%u fanout_limit=%u\n",
            (uintptr_t)hios_framebuffer_device_untyped_slot,
            (uintptr_t)hios_framebuffer_carve_step_count,
            (uintptr_t)page_count, fb->addr, (uintptr_t)frame_slots,
+           (uintptr_t)page_table_pdpt_slot,
            (unsigned)bootinfo->initThreadCNodeSizeBits,
            (unsigned)seL4_UntypedRetypeMaxObjects);
 
@@ -3559,34 +3563,74 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
     }
 
     hios_debug_screen_log("GOP FRAME RETYPE PASS");
-    if (needs_additional_page_table) {
-        hios_debug_screen_log("GOP ADDITIONAL PAGE TABLE BEGIN");
-        const seL4_Error page_table_retype = seL4_Untyped_Retype(
-            hios_framebuffer_page_table_source_slot, seL4_X86_PageTableObject, 0,
-            seL4_CapInitThreadCNode, 0, 0, page_table_slot, 1);
-        if (page_table_retype != seL4_NoError ||
-            seL4_DebugCapIdentify(page_table_slot) == HIOS_CAP_TAG_NULL) {
-            printf("HIOS_FRAMEBUFFER_PROGRESS_ERROR page_table_retype result=%u\n",
-                   (unsigned)page_table_retype);
-            return -1;
-        }
-        const seL4_Error page_table_map = seL4_X86_PageTable_Map(
-            page_table_slot, seL4_CapInitThreadVSpace,
-            (seL4_Word)next_page_table_vaddr, seL4_X86_Default_VMAttributes);
-        if (page_table_map != seL4_NoError) {
-            printf("HIOS_FRAMEBUFFER_PROGRESS_ERROR page_table_map vaddr=0x%" PRIx64
-                   " result=%u\n", next_page_table_vaddr, (unsigned)page_table_map);
-            return -1;
-        }
-        printf("HIOS_FRAMEBUFFER_PAGE_TABLE_READY source_slot=%" PRIuPTR
-               " cap_slot=%" PRIuPTR " vaddr=0x%" PRIx64 " result=0\n",
-               (uintptr_t)hios_framebuffer_page_table_source_slot,
-               (uintptr_t)page_table_slot, next_page_table_vaddr);
-        hios_framebuffer_page_table_slot = page_table_slot;
-        hios_framebuffer_page_table_vaddr = next_page_table_vaddr;
-        hios_framebuffer_page_table_mapped = true;
-        hios_debug_screen_log("GOP ADDITIONAL PAGE TABLE READY");
+    hios_debug_screen_log("GOP HIGH VSPACE HIERARCHY BEGIN");
+    const seL4_Error pdpt_retype = seL4_Untyped_Retype(
+        hios_framebuffer_page_table_source_slot, seL4_X86_PDPTObject, 0,
+        seL4_CapInitThreadCNode, 0, 0, page_table_pdpt_slot, 1);
+    printf("HIOS_FRAMEBUFFER_HIERARCHY_RETYPE name=PDPT slot=%" PRIuPTR
+           " result=%u\n", (uintptr_t)page_table_pdpt_slot, (unsigned)pdpt_retype);
+    if (pdpt_retype != seL4_NoError ||
+        seL4_DebugCapIdentify(page_table_pdpt_slot) == HIOS_CAP_TAG_NULL) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR pdpt_retype_failed");
+        return -1;
     }
+    const seL4_Error pd_retype = seL4_Untyped_Retype(
+        hios_framebuffer_page_table_source_slot, seL4_X86_PageDirectoryObject, 0,
+        seL4_CapInitThreadCNode, 0, 0, page_table_pd_slot, 1);
+    printf("HIOS_FRAMEBUFFER_HIERARCHY_RETYPE name=PD slot=%" PRIuPTR
+           " result=%u\n", (uintptr_t)page_table_pd_slot, (unsigned)pd_retype);
+    if (pd_retype != seL4_NoError ||
+        seL4_DebugCapIdentify(page_table_pd_slot) == HIOS_CAP_TAG_NULL) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR pd_retype_failed");
+        return -1;
+    }
+    const seL4_Error pt_retype = seL4_Untyped_Retype(
+        hios_framebuffer_page_table_source_slot, seL4_X86_PageTableObject, 0,
+        seL4_CapInitThreadCNode, 0, 0, page_table_pt_slot, 1);
+    printf("HIOS_FRAMEBUFFER_HIERARCHY_RETYPE name=PT slot=%" PRIuPTR
+           " result=%u\n", (uintptr_t)page_table_pt_slot, (unsigned)pt_retype);
+    if (pt_retype != seL4_NoError ||
+        seL4_DebugCapIdentify(page_table_pt_slot) == HIOS_CAP_TAG_NULL) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR pt_retype_failed");
+        return -1;
+    }
+
+    const seL4_Error pdpt_map = seL4_X86_PDPT_Map(
+        page_table_pdpt_slot, seL4_CapInitThreadVSpace,
+        (seL4_Word)virtual_map_start, seL4_X86_Default_VMAttributes);
+    printf("HIOS_FRAMEBUFFER_HIERARCHY_MAP level=PDPT vaddr=0x%" PRIx64
+           " result=%u\n", virtual_map_start, (unsigned)pdpt_map);
+    if (pdpt_map != seL4_NoError) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR pdpt_map_failed");
+        return -1;
+    }
+    const seL4_Error pd_map = seL4_X86_PageDirectory_Map(
+        page_table_pd_slot, page_table_pdpt_slot,
+        (seL4_Word)virtual_map_start, seL4_X86_Default_VMAttributes);
+    printf("HIOS_FRAMEBUFFER_HIERARCHY_MAP level=PD vaddr=0x%" PRIx64
+           " result=%u\n", virtual_map_start, (unsigned)pd_map);
+    if (pd_map != seL4_NoError) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR pd_map_failed");
+        return -1;
+    }
+    const seL4_Error pt_map = seL4_X86_PageTable_Map(
+        page_table_pt_slot, seL4_CapInitThreadVSpace,
+        (seL4_Word)virtual_map_start, seL4_X86_Default_VMAttributes);
+    printf("HIOS_FRAMEBUFFER_HIERARCHY_MAP level=PT vaddr=0x%" PRIx64
+           " result=%u\n", virtual_map_start, (unsigned)pt_map);
+    if (pt_map != seL4_NoError) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR pt_map_failed");
+        return -1;
+    }
+    printf("HIOS_FRAMEBUFFER_PAGE_TABLE_READY hierarchy=PDPT+PD+PT"
+           " pdpt_slot=%" PRIuPTR " pd_slot=%" PRIuPTR " pt_slot=%" PRIuPTR
+           " root_vaddr=0x%" PRIx64 " result=0\n",
+           (uintptr_t)page_table_pdpt_slot, (uintptr_t)page_table_pd_slot,
+           (uintptr_t)page_table_pt_slot, virtual_map_start);
+    hios_framebuffer_page_table_slot = page_table_pt_slot;
+    hios_framebuffer_page_table_vaddr = virtual_map_start;
+    hios_framebuffer_page_table_mapped = true;
+    hios_debug_screen_log("GOP HIGH VSPACE HIERARCHY READY");
     hios_debug_screen_log("GOP PAGE MAP BEGIN");
     for (seL4_Word i = 0; i < page_count; ++i) {
         const seL4_Word vaddr = HIOS_FB_BANNER_VADDR + i * page_size;
