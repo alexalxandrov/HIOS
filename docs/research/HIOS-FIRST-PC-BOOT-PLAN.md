@@ -24,7 +24,7 @@ Candidate revision: `feature/persistent-supervisor-tcb-prototype` commit `fb77cc
 | Resident supervisor task | PASS as a limited prototype | Separate TCB/CSpace/VSpace/ASID; endpoint-only delegated caps; five request/reply events and resident receive loop. Bootstrap still owns service construction/lifecycle; this is not yet the final service manager. |
 | Final first-boot logging and system-control/health services | OPEN | The current server/client test workloads are not the final named first-boot services. Implement and validate those roles and a fail-closed boot-health contract before physical boot. |
 | Signed boot, Secure Boot, TPM measurement, anti-rollback and recovery | OPEN | Current image is unsigned developer-mode OVMF media. Do not change firmware settings or keys to make it pass. |
-| Fresh Target 001 inventory and physical boot | OPEN / NOT AUTHORIZED | The hardware report is from 2026-12-20 and must be refreshed read-only. No physical device was written or booted. |
+| Fresh Target 001 inventory and first-boot acceptance | OPEN / NOT PASSED | The hardware report is from 2026-12-20 and must be refreshed read-only. The first reported attempt reached the GRUB UEFI entry marker only; no seL4/HIOS readiness evidence exists yet. The external Transcend USB was written with the test image; no internal-disk or firmware change has been reported, and this must be verified during the fresh inventory. |
 
 ### Candidate removable image
 
@@ -119,7 +119,7 @@ This restricted profile is intentional. Storage, USB input, network, ACPI-driven
 
 ## 6. Physical execution and recovery procedure
 
-Physical execution is a separate, explicitly approved operation. This document does not authorize it.
+A limited first physical attempt was reported on 2026-12-23 and reached only the GRUB UEFI entry marker; it did not satisfy first-boot acceptance. Do not treat this observation as qualification or as permission to skip any gate below. This document does not authorize additional physical boot attempts.
 
 Before that operation:
 1. Complete Gate 0–3 in `docs/ROADMAP.md`, including persistent supervisor, QEMU/OVMF boot chain, signature negatives and recovery.
