@@ -666,7 +666,7 @@ typedef struct __attribute__((packed)) {
 _Static_assert(sizeof(hios_multiboot2_fb_t) == 22,
                "seL4 17.0.0 X64 framebuffer payload must be 22 bytes");
 
-#define HIOS_FB_BANNER_VADDR HIOS_EXEC_TEST_VADDR
+#define HIOS_FB_BANNER_VADDR 0x005a0000u
 #define HIOS_FB_BANNER_WIDTH 84u
 #define HIOS_FB_BANNER_HEIGHT 7u
 
@@ -3080,7 +3080,7 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
         hios_framebuffer_device_untyped_slot, seL4_X86_4K, 0,
         seL4_CapInitThreadCNode, 0, 0, frame_slots, page_count);
     if (retype != seL4_NoError) {
-        printf("HIOS_FRAMEBUFFER_PROGRESS_ERROR device_frame_retype result=%u\\n",
+        printf("HIOS_FRAMEBUFFER_PROGRESS_ERROR device_frame_retype result=%u\n",
                (unsigned)retype);
         return -1;
     }
@@ -3092,7 +3092,7 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
             seL4_ReadWrite, seL4_X86_Uncacheable);
         if (map != seL4_NoError) {
             printf("HIOS_FRAMEBUFFER_PROGRESS_ERROR page_map index=%" PRIuPTR
-                   " vaddr=0x%" PRIxPTR " result=%u\\n",
+                   " vaddr=0x%" PRIxPTR " result=%u\n",
                    (uintptr_t)i, (uintptr_t)vaddr, (unsigned)map);
             return -1;
         }
@@ -3102,7 +3102,7 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
     hios_framebuffer_mapped = true;
     printf("HIOS_FRAMEBUFFER_MAP_READY pages=%" PRIuPTR
            " physical=0x%" PRIx64 " virtual=0x%" PRIxPTR
-           " rights=RW execute=0 cache=UC device_caps_delegated=0\\n",
+           " rights=RW execute=0 cache=UC device_caps_delegated=0\n",
            (uintptr_t)page_count, fb->addr, (uintptr_t)HIOS_FB_BANNER_VADDR);
     return 0;
 }
@@ -3161,7 +3161,7 @@ static int render_hios_framebuffer_text(const char *banner,
             const uint32_t actual = row[x];
             if (actual != expected) {
                 printf("HIOS_FRAMEBUFFER_READBACK_ERROR x=%u y=%u"
-                       " expected=0x%08" PRIx32 " actual=0x%08" PRIx32 "\\n",
+                       " expected=0x%08" PRIx32 " actual=0x%08" PRIx32 "\n",
                        x, y, expected, actual);
                 return -1;
             }
@@ -3188,7 +3188,7 @@ static int render_hios_root_task_marker(void)
     }
     printf("HIOS_ROOT_TASK_ENTERED display=gop stage=before_runtime_experiments"
            " width=%u height=%u white_pixels=%" PRIu32
-           " checksum=0x%" PRIx64 "\\n",
+           " checksum=0x%" PRIx64 "\n",
            HIOS_FB_BANNER_WIDTH, HIOS_FB_BANNER_HEIGHT,
            white_pixels, pixel_checksum);
     return 0;
@@ -3212,11 +3212,11 @@ static int render_hios_boot_banner(const seL4_BootInfo *bootinfo)
 
     const hios_multiboot2_fb_t *fb = &hios_framebuffer_info;
     printf("HIOS_FRAMEBUFFER_PIXELS_READY width=%u height=%u"
-           " white_pixels=%" PRIu32 " checksum=0x%" PRIx64 "\\n",
+           " white_pixels=%" PRIu32 " checksum=0x%" PRIx64 "\n",
            HIOS_FB_BANNER_WIDTH, HIOS_FB_BANNER_HEIGHT,
            white_pixels, pixel_checksum);
     printf("HIOS_PC_BOOTED display=gop resolution=%ux%u bpp=%u"
-           " banner=HIOS_PC_BOOTED pages=%" PRIuPTR " write=UC_RW_NX readback=verified\\n",
+           " banner=HIOS_PC_BOOTED pages=%" PRIuPTR " write=UC_RW_NX readback=verified\n",
            (unsigned)fb->width, (unsigned)fb->height, (unsigned)fb->bpp,
            (uintptr_t)hios_framebuffer_page_count);
     return 0;
