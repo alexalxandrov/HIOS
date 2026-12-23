@@ -133,6 +133,46 @@ jobs:
 
           cp "$SOURCE/kernel.elf" "$OUT/kernel.elf"
           cp "$SOURCE/hios-bootstrap-image-x86_64-pc99" "$OUT/hios-rootserver"
+          # seL4 reserves the complete contiguous kernel-image envelope, not
+          # merely each ELF PT_LOAD segment. GRUB may otherwise put the module
+          # in a hole between PT_LOADs that still lies inside that envelope.
+          # Pad the module beyond the whole kernel span so no such hole can
+          # hold it. The ELF program headers and payload remain unchanged;
+          # trailing zero bytes are ignored by seL4's ELF loader.
+          python3 - "$OUT/kernel.elf" "$OUT/hios-rootserver" <<'PY'
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          kernel = Path(sys.argv[1])
+          module = Path(sys.argv[2])
+          readelf = subprocess.check_output(
+              ["readelf", "-W", "-l", str(kernel)], text=True
+          )
+          spans = []
+          for line in readelf.splitlines():
+              fields = line.split()
+              if fields and fields[0] == "LOAD" and len(fields) >= 6:
+                  paddr = int(fields[3], 16)
+                  memsz = int(fields[5], 16)
+                  if memsz:
+                      spans.append((paddr, paddr + memsz))
+          if not spans:
+              raise SystemExit("kernel ELF has no non-empty PT_LOAD segments")
+          image_start = min(start for start, _ in spans)
+          image_end = max(end for _, end in spans)
+          image_span = image_end - image_start
+          original_size = module.stat().st_size
+          padded_size = max(original_size, image_span + 0x100000)
+          padded_size = (padded_size + 0xFFF) & ~0xFFF
+          with module.open("r+b") as stream:
+              stream.truncate(padded_size)
+          print(
+              f"HIOS_MODULE_PADDING kernel_start=0x{image_start:x} "
+              f"kernel_end=0x{image_end:x} kernel_span=0x{image_span:x} "
+              f"original={original_size} padded={padded_size}"
+          )
+          PY
           cat > "$OUT/grub.cfg" <<'GRUBCFG'
           set timeout=0
           set gfxmode=auto
