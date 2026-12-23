@@ -99,7 +99,9 @@ Status: **KERNEL FOUNDATION ACCEPTED — PROTOTYPE 9 AND THE FIRST UEFI/OVMF BOO
 - [ ] Build VFS and first read-only filesystem.
 - [ ] Build USB discovery and HID-only input path after xHCI/IOMMU qualification.
 - [ ] Build the basic network service and network stack.
-- [ ] Build UEFI GOP framebuffer, software display service and input broker.
+- [x] Request and validate UEFI GOP framebuffer metadata through Multiboot2 → seL4 BootInfo in disposable OVMF. [Bootstrap run #51350298505](https://github.com/alexalxandrov/HIOS/actions/runs/51350298505), [UEFI/OVMF run #51350785047](https://github.com/alexalxandrov/HIOS/actions/runs/51350785047). This is metadata-only; no framebuffer mapping or pixel writes.
+- [ ] Establish a bounded, non-executable framebuffer mapping in the trusted first task only; prove device-Untyped coverage and x86 memory/cache attributes, then render a black/white test pattern and `HIOS_PC_BOOTED` in QEMU/OVMF. Do not transfer device/framebuffer authority to service CSpaces.
+- [ ] Build a software display service and input broker after the first-boot framebuffer contract is reviewed.
 - [ ] Test fault containment, driver quiesce/reset/revocation and controlled restart.
 
 ## Phase 4 — platform and data security
