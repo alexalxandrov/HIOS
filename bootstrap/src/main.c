@@ -1438,6 +1438,7 @@ static int hios_supervisor_test_transition_policy(void)
         return -1;
     }
     puts("HIOS_SUPERVISOR_TRANSITION_POLICY invalid=reject legal=bounded");
+    hios_debug_screen_log("SUPERVISOR TRANSITION POLICY PASS");
     return 0;
 }
 
@@ -1775,6 +1776,7 @@ static int run_persistent_supervisor_tcb_experiment(
     }
     puts("HIOS_PERSISTENT_SUPERVISOR_TCB_READY cspace=separate vspace=separate"
          " asid=assigned delegated_caps=2 delegated_untyped=0 device_caps=0");
+    hios_debug_screen_log("PERSISTENT SUPERVISOR TCB READY");
 
     /*
      * A stale generation is rejected before four valid pings. The fifth reply
@@ -1826,6 +1828,7 @@ static int run_persistent_supervisor_tcb_experiment(
            " resident=1 guardian=root-task delegated_untyped=0 device_caps=0\n",
            (uintptr_t)supervisor_tcb, (uintptr_t)supervisor_cnode,
            (uintptr_t)supervisor_source.cap);
+    hios_debug_screen_log("PERSISTENT SUPERVISOR LOOP READY");
     return 0;
 }
 
@@ -2543,12 +2546,18 @@ static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
         printf("HIOS_SUPERVISOR_CYCLE_START generation=%" PRIuPTR
                " recovery=%u\n", (uintptr_t)service_generation,
                service_generation == 2 ? 1u : 0u);
+        hios_debug_screen_log(service_generation == 1 ?
+                              "SUPERVISOR CYCLE 1 BEGIN" :
+                              "SUPERVISOR CYCLE 2 RECOVERY BEGIN");
         if (run_two_service_ipc_experiment(
                 bootinfo, endpoint_source_slot, cnode_source_slot,
                 tcb_source_slot, frame_source_slot, service_generation,
                 expect_private_fault, &server_state, &client_state) != 0) {
             return -1;
         }
+        hios_debug_screen_log(service_generation == 1 ?
+                              "TWO SERVICE IPC CYCLE 1 PASS" :
+                              "TWO SERVICE IPC RECOVERY PASS");
         const seL4_Word expected_client_generation =
             expect_private_fault ? service_generation + 1 : service_generation;
         if (server_state.state != HIOS_SUPERVISOR_STOPPED ||
@@ -2582,6 +2591,7 @@ static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
     puts("HIOS_SUPERVISOR_RESTART_READY services=2 generations=2"
          " fault_recovered=1 stale_cap_revoked=1 stale_generation_rejected=1"
          " independent_client_restart=1 original_server_preserved=1 cleanup=1");
+    hios_debug_screen_log("SUPERVISOR RESTART READY");
     return 0;
 }
 
@@ -3290,6 +3300,7 @@ static int exercise_framebuffer_device_untyped_offset_retype(
 
     puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_OFFSET_RETYPE_TEST_PASS"
          " prefix_bytes=4096 frame_offset=4096 mapped=0 device_authority_delegated=0");
+    hios_debug_screen_log("GOP OFFSET RETYPE TEST PASS");
 
     const seL4_Error delete_frame = seL4_CNode_Delete(
         seL4_CapInitThreadCNode, temporary_frame_slot, seL4_WordBits);
@@ -3306,6 +3317,7 @@ static int exercise_framebuffer_device_untyped_offset_retype(
     }
 
     puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_OFFSET_RETYPE_TEST_CLEANUP_PASS");
+    hios_debug_screen_log("GOP OFFSET RETYPE CLEANUP PASS");
     return 0;
 }
 
@@ -3339,12 +3351,14 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
         puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR no_dedicated_root_cspace_slot_range");
         return -1;
     }
+    hios_debug_screen_log("GOP OFFSET RETYPE TEST BEGIN");
     if (exercise_framebuffer_device_untyped_offset_retype(
             hios_framebuffer_device_untyped_slot,
             reserved_slots, reserved_slots + 1) != 0) {
         return -1;
     }
 
+    hios_debug_screen_log("GOP PREFIX CARVE BEGIN");
     /*
      * Keep each prefix child cap alive until the direct frame retype completes.
      * If all children of the source Untyped disappeared, seL4 may reset its
@@ -3385,8 +3399,10 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
                " result=0 device_source=1\n",
                (uintptr_t)i, (uintptr_t)destination, (uintptr_t)object_bits);
     }
+    hios_debug_screen_log("GOP PREFIX CARVE PASS");
 
     const seL4_CPtr frame_slots = reserved_slots + hios_framebuffer_carve_step_count;
+    hios_debug_screen_log("GOP FRAME RETYPE BEGIN");
     for (seL4_Word i = 0; i < page_count; ++i) {
         if (require_cap_tag(frame_slots + i, HIOS_CAP_TAG_NULL,
                             "framebuffer_frame_destination") != 0) {
@@ -3417,6 +3433,8 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
         }
     }
 
+    hios_debug_screen_log("GOP FRAME RETYPE PASS");
+    hios_debug_screen_log("GOP PAGE MAP BEGIN");
     for (seL4_Word i = 0; i < page_count; ++i) {
         const seL4_Word vaddr = HIOS_FB_BANNER_VADDR + i * page_size;
         const seL4_Error map = seL4_X86_Page_Map(
@@ -3430,6 +3448,7 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
         }
     }
 
+    hios_debug_screen_log("GOP PAGE MAP PASS");
     hios_framebuffer_page_count = page_count;
     hios_framebuffer_mapped = true;
     hios_debug_screen_log("HIOS BOOT DEBUG READY");
