@@ -1306,6 +1306,8 @@ static void __attribute__((no_stack_protector)) child_task_entry(void)
                        seL4_Null, seL4_Null, seL4_Null, seL4_Null);
     }
 
+    puts("HIOS_DIAG_STAGE final_idle_loop");
+    fflush(stdout);
     for (;;) {
         seL4_Yield();
     }
@@ -3510,30 +3512,81 @@ int main(int argc, char *argv[])
     (void)argc;
     (void)argv;
 
+    /*
+     * Serial checkpoints are deliberately independent of GOP availability.
+     * The physical target may boot the root task while its display path is
+     * unavailable; do not make root-task evidence conditional on framebuffer
+     * mapping or pixel readback.
+     */
+    puts("HIOS_DIAG_ROOT_TASK_ENTRY");
+    fflush(stdout);
+
     const seL4_BootInfo *bootinfo = sel4runtime_bootinfo();
-    if (validate_bootinfo(bootinfo) != 0 ||
-        validate_framebuffer_bootinfo(bootinfo) != 0) {
+    if (bootinfo == NULL) {
+        puts("HIOS_DIAG_FATAL stage=bootinfo_lookup reason=null");
+        fflush(stdout);
         for (;;) {
             seL4_Yield();
         }
     }
 
-    /*
-     * Render an early visual checkpoint before the disposable runtime tests.
-     * The framebuffer caps occupy a dedicated range below the final 12 CNode
-     * slots, which are reserved by the child execute/VSpace experiments.
-     */
-    const int framebuffer_setup = prepare_hios_framebuffer(bootinfo);
-    if (framebuffer_setup < 0) {
+    puts("HIOS_DIAG_STAGE bootinfo_validation_begin");
+    fflush(stdout);
+    if (validate_bootinfo(bootinfo) != 0) {
+        puts("HIOS_DIAG_FATAL stage=bootinfo_validation");
         fflush(stdout);
         for (;;) {
             seL4_Yield();
         }
     }
-    if (framebuffer_setup == 0 && render_hios_root_task_marker() != 0) {
+    puts("HIOS_DIAG_STAGE bootinfo_validation_pass");
+    fflush(stdout);
+
+    puts("HIOS_DIAG_STAGE framebuffer_metadata_parse_begin");
+    fflush(stdout);
+    if (validate_framebuffer_bootinfo(bootinfo) != 0) {
+        puts("HIOS_DIAG_FATAL stage=framebuffer_metadata_parse");
         fflush(stdout);
         for (;;) {
             seL4_Yield();
+        }
+    }
+    puts("HIOS_DIAG_STAGE framebuffer_metadata_parse_pass");
+    if (!hios_framebuffer_info_valid) {
+        puts("HIOS_DIAG_DISPLAY_PATH unavailable=framebuffer_info_absent");
+    } else if (!hios_framebuffer_device_untyped_valid) {
+        puts("HIOS_DIAG_DISPLAY_PATH unavailable=device_untyped_not_found");
+    } else {
+        puts("HIOS_DIAG_DISPLAY_PATH candidate=validated_gop_and_device_untyped");
+    }
+    fflush(stdout);
+
+    /*
+     * Render an early visual checkpoint before the disposable runtime tests.
+     * The serial checkpoint above is emitted even when display setup is
+     * unavailable. Framebuffer caps occupy a dedicated range below the final
+     * 12 CNode slots reserved by the child execute/VSpace experiments.
+     */
+    puts("HIOS_DIAG_STAGE framebuffer_prepare_begin");
+    fflush(stdout);
+    const int framebuffer_setup = prepare_hios_framebuffer(bootinfo);
+    if (framebuffer_setup < 0) {
+        puts("HIOS_DIAG_FATAL stage=framebuffer_prepare");
+        fflush(stdout);
+        for (;;) {
+            seL4_Yield();
+        }
+    }
+    if (framebuffer_setup == 1) {
+        puts("HIOS_DIAG_STAGE framebuffer_prepare_skipped_nonfatal");
+    } else {
+        puts("HIOS_DIAG_STAGE framebuffer_prepare_pass");
+        if (render_hios_root_task_marker() != 0) {
+            puts("HIOS_DIAG_FATAL stage=early_framebuffer_marker");
+            fflush(stdout);
+            for (;;) {
+                seL4_Yield();
+            }
         }
     }
     fflush(stdout);
@@ -3543,15 +3596,22 @@ int main(int argc, char *argv[])
      * framebuffer checkpoint. A malformed payload must not hide evidence
      * that the initial root task itself was entered.
      */
+    puts("HIOS_DIAG_STAGE child_elf_validation_begin");
+    fflush(stdout);
     if (validate_embedded_child_elf() != 0) {
+        puts("HIOS_DIAG_FATAL stage=child_elf_validation");
         fflush(stdout);
         for (;;) {
             seL4_Yield();
         }
     }
+    puts("HIOS_DIAG_STAGE child_elf_validation_pass");
+    fflush(stdout);
 
     seL4_CPtr endpoint_slot = 0;
     seL4_CPtr endpoint_source_slot = 0;
+    puts("HIOS_DIAG_STAGE retype_experiment_begin");
+    fflush(stdout);
     if (run_retype_experiment(bootinfo, &endpoint_slot, &endpoint_source_slot) != 0) {
         puts("HIOS_BOOTSTRAP_ERROR retype_experiment_failed");
         fflush(stdout);
@@ -3559,7 +3619,11 @@ int main(int argc, char *argv[])
             seL4_Yield();
         }
     }
+    puts("HIOS_DIAG_STAGE retype_experiment_pass");
+    fflush(stdout);
 
+    puts("HIOS_DIAG_STAGE child_cspace_experiment_begin");
+    fflush(stdout);
     if (run_child_cspace_experiment(bootinfo, endpoint_slot, endpoint_source_slot) != 0) {
         puts("HIOS_BOOTSTRAP_ERROR child_cspace_experiment_failed");
         fflush(stdout);
@@ -3567,6 +3631,8 @@ int main(int argc, char *argv[])
             seL4_Yield();
         }
     }
+    puts("HIOS_DIAG_STAGE child_cspace_experiment_pass");
+    fflush(stdout);
 
     puts("HIOS_BOOTSTRAP_READY prototype=9 authority=child-cspace-send-only-fault-reply"
          " vspace=separate-asid memory_isolation=1 services=2"
