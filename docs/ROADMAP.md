@@ -6,6 +6,7 @@ Status: **KERNEL FOUNDATION ACCEPTED — PROTOTYPE 9 AND THE FIRST UEFI/OVMF BOO
 
 - [Draft PR #31](https://github.com/alexalxandrov/HIOS/pull/31) packages a GPT/FAT32 removable-media image with `EFI/BOOT/BOOTX64.EFI`.
 - [Hosted OVMF run #51346770700](https://github.com/alexalxandrov/HIOS/actions/runs/51346770700) passed: OVMF discovered the emulated USB disk, GRUB2 executed Multiboot2, seL4 enabled NX and parsed ACPI RSDT/MADT, and HIOS reached `HIOS_BOOTSTRAP_READY prototype=9`.
+- [Assertion-enforced repeat #51347288055](https://github.com/alexalxandrov/HIOS/actions/runs/51347288055) passed on the latest PR head. CI parsed the physical addresses from serial output and required `kernel.end <= module.start`, in addition to ACPI and readiness checks.
 - The first boot-module range was `[0x1992000, 0x23a5000)`, while seL4 reserved the kernel range `[0x100000, 0xa13000)`. The boot-module packaging pads the rootserver file beyond the kernel-image envelope (without changing the ELF payload/program headers), forcing GRUB to allocate it outside the reserved kernel range.
 - The CI gate also checks that the module's physical start is at or above the kernel's physical end. It checks ACPI RSDT/MADT and the final HIOS readiness marker.
 - This result does not establish signed boot, Secure Boot/shim-lock, TPM measured boot, anti-rollback, GOP/framebuffer output, a persistent supervisor, or hardware compatibility. The current HIOS bootstrap remains a finite QEMU prototype.
