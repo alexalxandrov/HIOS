@@ -4,7 +4,7 @@
 - The mapping extent is calculated from the GOP pitch and panel dimensions; the cap allocation is bounded at 256 4-KiB frames and remains fail-closed if the initial CSpace lacks a contiguous empty slot range. The top 84×7 final status banner remains separate from the panel; both the diagnostic panel and the final banner have independent pixel readback acceptance markers.
 - The UEFI/OVMF workflow now requires `HIOS_DEBUG_SCREEN_READBACK_PASS cols=80 rows=16 top_pixels=8` and `HIOS_DEBUG_SCREEN_READY cols=80 rows=16 char_height=8 top_pixels=8` as CI gates. Exact-head workflows are in progress; this commit is not yet physical evidence.
 - Target 001 read-only hardware findings: KT Redirection PCI `00:16.3 / 8086:9de3`, BAR0 I/O `0x4060–0x4067`, tty `/dev/ttyS0`, 16550A at 115200 baud, IRQ 19; MEI `/dev/mei0` active; Intel AMT present but `unprovisioned`. SOL reachability remains unconfirmed.
-- Owner explicitly requested cumulative integration into `main`. The cumulative feature branch is currently 264 commits ahead of main with no divergence; integration is gated on exact-head CI and merge verification.
+- Owner explicitly requested cumulative integration into `main`. The cumulative feature branch is currently 276 commits ahead of main with no divergence; integration is gated on exact-head CI and merge verification.
 
 
 ## 2026-12-23 — GRUB UART menu profiles
@@ -614,6 +614,7 @@ This closes the ten-cold-OVMF display-mapping gate for the emulator. It does not
 
 - Exact OVMF evidence identified `seL4_FailedLookup` at `0x600000` after 96 successful page mappings. This is the next 2-MiB virtual region, missing a PageTable in the initial root VSpace; framebuffer physical coverage and frame retype had succeeded.
 - Bootstrap now provisions a dedicated RAM-backed root PageTable when the GOP range crosses a 2-MiB boundary, maps it at the exact next boundary, and reserves a distinct CSpace slot after framebuffer prefix/frame caps.
+- The final `HIOS_FRAMEBUFFER_PAGE_TABLE_READY` marker is emitted after the full framebuffer `Page_Map` loop for both cases: additional PageTable allocated, or existing PageTable confirmed by successful mapping. CI therefore verifies actual mapping progress rather than assuming allocation was required.
 - The PageTable source Untyped is recorded and excluded from all later Untyped selectors so it cannot be reused by root experiments, child setup, supervisor, or services.
 - UEFI CI now requires `HIOS_FRAMEBUFFER_PAGE_TABLE_PLAN`, `HIOS_FRAMEBUFFER_PAGE_TABLE_READY`, and `HIOS_DIAG_STAGE final_idle_loop`, in addition to the 80×16 panel readback and final banner readback.
 - This is a source-level fix awaiting exact-head QEMU/OVMF validation; physical boot remains unqualified.
