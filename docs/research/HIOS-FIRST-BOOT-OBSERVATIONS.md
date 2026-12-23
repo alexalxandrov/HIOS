@@ -107,3 +107,24 @@ Implementation commits: 5a5bc89 introduced the split; 08c2246 corrected the earl
 On exact commit 0bc468001df18cc713411c9b8877dccf3e678219, bootstrap/QEMU [#239](https://github.com/alexalxandrov/HIOS/actions/runs/51378466228) was in progress and UEFI/OVMF [#54](https://github.com/alexalxandrov/HIOS/actions/runs/51378466234) was in progress waiting for the successful same-SHA bootstrap artifact at the time this entry was written. No conclusion about this corrected path is claimed yet.
 
 **Physical-media gate:** no candidate from runs #49–#54 has been written to the Transcend USB. The previous physical observation still ends at HIOS_GRUB_UEFI_ENTRY, and Kali was reported to boot successfully after that attempt. Do not repeat physical boot until the corrected QEMU and OVMF runs pass on the same SHA, the generated image and SHA-256 are inspected, and the independent target-inventory/recovery gates are refreshed.
+
+
+## 2026-12-23 — Corrected removable-media boot path passes hosted QEMU and OVMF
+
+**Evidence class:** completed GitHub Actions logs and downloaded artifact for the exact implementation commit; hosted emulation only.
+
+On exact feature-branch commit `0bc468001df18cc713411c9b8877dccf3e678219`:
+
+- Bootstrap/QEMU [run #239](https://github.com/alexalxandrov/HIOS/actions/runs/51378466228) completed successfully. All **10/10 independent cold QEMU runs** passed the bootstrap, isolated-service, resident-supervisor, W^X and cleanup checks.
+- UEFI/OVMF [run #54](https://github.com/alexalxandrov/HIOS/actions/runs/51378466234) completed successfully on the same SHA and exact QEMU evidence. All **10/10 independent cold OVMF runs** passed the removable-media path. Each serial log contains `HIOS_GRUB_UEFI_ENTRY`, `HIOS_BOOTSTRAP_READY` and `HIOS_PC_BOOTED`; each reports GOP output and successful 588-pixel banner readback.
+- The resulting chain is explicitly reported by the workflow as `UEFI OVMF -> GRUB2 -> Multiboot2 -> seL4 -> HIOS`. The OVMF framebuffer report is 1280×800, 32 bpp; the HIOS banner geometry is 84×7.
+- Artifact [17681942333](https://github.com/alexalxandrov/HIOS/actions/runs/51378466234/artifacts/17681942333), ZIP SHA-256 `e22dd9d09cd5d43da8ad5abc9c6fc35a6027006756fd5c10fd31185959ab6f57`, was downloaded and inspected. Its internal `SHA256SUMS` manifest validates `BOOTX64.EFI`, `kernel.elf`, `hios-rootserver`, both GRUB configs and the disk image. All ten retained cold-run serial logs contain the three boot markers above and no matching GRUB/parser/panic error keywords.
+- Disk image `hios-uefi-usb.img` is 134,217,728 bytes (128 MiB), SHA-256 `a1c802725b7fed378e7d21dfb6c5dd5a179b9204a2f45666f83594a3882a35a4`. Independent inspection confirmed a valid GPT header and partition-entry CRC, one EFI System Partition named `HIOSBOOT`, and a FAT32 filesystem boot sector.
+
+### Evidence boundary and next physical gate
+
+This is a successful **hosted OVMF** result. It does not prove that the physical HP EliteBook has successfully booted HIOS, nor does it qualify its firmware, keyboard, storage, power management, TPM, Secure Boot or other hardware. The earlier physical attempt still only established the GRUB-entry marker and subsequent successful Kali recovery; it must not be rewritten as a HIOS physical boot.
+
+The image is an **unsigned developer-mode test image**, not a Secure Boot installer. It must not be used to alter firmware settings, Secure Boot keys/settings, EFI NVRAM/BootOrder or the internal BC511/Kali disk.
+
+Before another physical attempt, perform a fresh read-only Target 001 inventory on the actual HP laptop, review the recovery path, confirm the external USB identity and use only the one-time firmware Boot Menu. No new image has been written to the Transcend USB as part of this hosted verification.
