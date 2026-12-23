@@ -411,6 +411,83 @@ jobs:
               f"module=[{module_start:#x},{module_end:#x}) nonoverlap=1"
           )
           PY
+          # Repeat the complete UEFI boot ten times with fresh firmware variables
+          # and fresh guest RAM. Every run must rewrite and read back the same banner.
+          mkdir -p "$OUT/cold-uefi-runs"
+          for run_index in $(seq 1 10); do
+            printf -v run_tag '%02d' "$run_index"
+            run_vars="$OUT/cold-uefi-runs/run-$run_tag-vars.fd"
+            run_serial="$OUT/cold-uefi-runs/run-$run_tag-serial.log"
+            run_debug="$OUT/cold-uefi-runs/run-$run_tag-debugcon.log"
+            run_qemu="$OUT/cold-uefi-runs/run-$run_tag-qemu.log"
+            cp "$OVMF_VARS" "$run_vars"
+            : > "$run_serial"
+            : > "$run_debug"
+            : > "$run_qemu"
+
+            qemu-system-x86_64 \
+              -machine q35,accel=tcg \
+              -cpu max -m 2048 -smp 1 \
+              -display none -monitor none -no-reboot \
+              -serial "file:$run_serial" \
+              -debugcon "file:$run_debug" \
+              -global isa-debugcon.iobase=0x402 \
+              -drive if=pflash,format=raw,unit=0,readonly=on,file="$OVMF_CODE" \
+              -drive if=pflash,format=raw,unit=1,file="$run_vars" \
+              -drive if=none,id=uefi-usb,format=raw,file="$OUT/hios-uefi-usb.img" \
+              -device qemu-xhci,id=xhci \
+              -device usb-storage,bus=xhci.0,drive=uefi-usb,removable=on \
+              > "$run_qemu" 2>&1 &
+            run_pid=$!
+            run_marker=0
+            for poll_index in $(seq 1 300); do
+              if grep -Fq 'HIOS_PC_BOOTED display=gop' "$run_serial"; then
+                run_marker=1
+                break
+              fi
+              if ! kill -0 "$run_pid" 2>/dev/null; then
+                break
+              fi
+              sleep 0.1
+            done
+            kill -TERM "$run_pid" 2>/dev/null || true
+            set +e
+            wait "$run_pid" 2>/dev/null
+            set -e
+
+            if [[ "$run_marker" -ne 1 ]]; then
+              cat "$run_qemu" "$run_serial" "$run_debug"
+              echo "UEFI cold run $run_index/10 did not reach HIOS_PC_BOOTED"
+              exit 1
+            fi
+            for required in \
+              'HIOS_GRUB_UEFI_ENTRY' \
+              'HIOS_CPU_NX_READY' \
+              'ACPI: RSDT' \
+              'ACPI: MADT' \
+              'HIOS_FRAMEBUFFER_INFO_READY' \
+              'HIOS_FRAMEBUFFER_DEVICE_UNTYPED_MATCH' \
+              'HIOS_FRAMEBUFFER_MAP_READY' \
+              'HIOS_FRAMEBUFFER_PIXELS_READY width=84 height=7 white_pixels=200 checksum=0xa274bbad52080b27' \
+              'HIOS_PC_BOOTED display=gop'; do
+              if ! grep -Fq "$required" "$run_serial"; then
+                echo "UEFI cold run $run_index/10 missing marker: $required"
+                cat "$run_serial"
+                exit 1
+              fi
+            done
+            if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|EXEC|VSPACE|SERVICE|SUPERVISOR|FRAMEBUFFER_RENDER|FRAMEBUFFER_READBACK)_ERROR' "$run_serial" "$run_debug" "$run_qemu"; then
+              echo "UEFI cold run $run_index/10 reported a fatal HIOS error"
+              cat "$run_serial"
+              exit 1
+            fi
+            cat "$run_serial" >> "$GITHUB_STEP_SUMMARY"
+            echo "UEFI OVMF cold run $run_index/10 passed: GOP banner written and 588 pixels read back." \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          echo "All ten independent UEFI/OVMF cold boots passed GOP banner write/readback." \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
           echo "UEFI OVMF -> GRUB2 -> Multiboot2 -> seL4 -> HIOS GOP banner written and all 588 pixels read back successfully." \
             | tee -a "$GITHUB_STEP_SUMMARY"
 
