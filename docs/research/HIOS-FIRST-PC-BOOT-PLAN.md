@@ -1,6 +1,6 @@
 # HIOS first physical PC boot — Target 001 plan
 
-**Status:** PREPARATION PLAN — first GRUB2/Multiboot2 UEFI path passes hosted OVMF once; no physical boot is authorized  
+**Status:** PREPARATION PLAN — hosted OVMF has passed one GOP framebuffer mapping/banner-write run; no physical boot is authorized  
 **Target 001:** HP EliteBook x360 1030 G4, based on the sanitized read-only report collected 2026-12-20  
 **First media:** external USB flash drive or external SSD only; no internal installation  
 **Runtime scope:** single-core x86_64 seL4 17.0.0-derived kernel, HIOS supervisor, minimal log/health services, UEFI framebuffer/serial output only
@@ -51,7 +51,7 @@ The first test medium must not contain an installer and must not write to the in
 
 ## 4. Boot-chain qualification
 
-GRUB2 UEFI + Multiboot remains a candidate, not a selected or qualified production boot chain. The official seL4 PC99 64-bit documentation describes the x86 image as Multiboot-compliant. Hosted OVMF CI [run #51350785047](https://github.com/alexalxandrov/HIOS/actions/runs/51350785047) demonstrates the current developer-mode path: OVMF → removable GPT/FAT32 disk → GRUB2 EFI → Multiboot2 → seL4 17.0.0 → HIOS prototype-9 root task. ACPI RSDT/MADT were parsed, NX was enabled, kernel/module placement was non-overlapping, and the finite HIOS bootstrap reached readiness. The same run now confirms the GOP framebuffer metadata handoff: `0x80000000`, `1280x800`, `32 bpp`, pitch `5120`, type `1`; the HIOS root task validates the corresponding BootInfo extra chunk. This is metadata-only: no physical framebuffer mapping or pixel writes have been performed. The run is unsigned and does not test Secure Boot, shim-lock, TPM measured boot, anti-rollback, Target 001 firmware or physical hardware.
+GRUB2 UEFI + Multiboot remains a candidate, not a selected or qualified production boot chain. The official seL4 PC99 64-bit documentation describes the x86 image as Multiboot-compliant. Hosted OVMF CI [run #51356117694](https://github.com/alexalxandrov/HIOS/actions/runs/51356117694) demonstrates one successful developer-mode path: OVMF → removable GPT/FAT32 disk → GRUB2 EFI → Multiboot2 → seL4 17.0.0 → HIOS prototype-9 root task. ACPI RSDT/MADT were parsed, NX was enabled, and kernel/module placement was non-overlapping. The kernel reported GOP framebuffer metadata `0x80000000`, `1280x800`, `32 bpp`, pitch `5120`, type `1`; the initial task found a covering device-Untyped capability, mapped eight 4-KiB device frames RW/NX with x86 UC attributes, and wrote the `HIOS_PC_BOOTED` 5×7 banner. This is a single emulator run; pixel readback evidence and ten cold OVMF repeats are still pending. The run is unsigned and does not test Secure Boot, shim-lock, TPM measured boot, anti-rollback, Target 001 firmware or physical hardware.
 
 The first observed kernel physical reservation was `[0x100000, 0xa13000)`; the rootserver module was `[0x1992000, 0x23a5000)`. The packaging step adds trailing zero padding after the unchanged rootserver ELF payload/program headers so the GRUB module allocator cannot place the module in a PT_LOAD gap inside seL4's contiguous kernel-image reservation. The workflow asserts `module.start >= kernel.end`.
 
@@ -109,7 +109,8 @@ A first physical PC boot is accepted only when all items below are evidenced:
 - [ ] Reproducible kernel/root-task/supervisor build and artifact hashes retained.
 - [ ] QEMU + OVMF UEFI boot succeeds across ten cold runs.
 - [ ] Positive and negative signature/manifest tests pass; invalid artifacts fail before kernel handoff.
-- [ ] ACPI/memory-map/GOP handoff validators pass against captured QEMU firmware data.
+- [x] ACPI RSDT/MADT and Multiboot2 GOP framebuffer handoff validated in hosted OVMF; device-Untyped coverage found and the first RW/NX/UC banner mapping completed [run #51356117694](https://github.com/alexalxandrov/HIOS/actions/runs/51356117694).
+- [ ] Complete explicit memory-map range sanity checks, pixel readback proof and ten cold OVMF UEFI runs.
 - [ ] Supervisor and log/health services pass their lifecycle and fault tests.
 - [ ] No device/IRQ/DMA/IO-port/MMIO caps are delegated; no storage service is started.
 - [ ] Recovery path tested in QEMU and a separate physical recovery medium is available.
