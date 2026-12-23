@@ -33,6 +33,7 @@ on:
       - "tools/verify_hios_child_elf.py"
       - "tools/verify_multiboot2_framebuffer_header.py"
       - "tools/verify_uefi_image.py"
+      - "tools/hios_build_manifest.py"
       - "docs/research/HIOS-PHYSICAL-DIAGNOSTICS.md"
       - "docs/STATUS.md"
       - ".github/workflows/hios-bootstrap-qemu.yml"
