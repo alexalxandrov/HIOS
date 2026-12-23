@@ -117,7 +117,7 @@ No wall-clock timeout is introduced before a timer source has been designed and 
 ## 8. Implementation gates
 
 1. **ADR and capability map:** owner-accept placement, guardian role, CSpace map, endpoint rights/badges, Untyped ancestry, memory budgets and failure policy.
-2. **Separate supervisor image:** freestanding ELF with explicit RX/R/NX/RW/NX segments, no libc/TLS/dynamic relocations; verify with the existing ELF checker.
+2. **Separate supervisor image:** freestanding ELF with explicit RX/R--/RW-NX segments, no libc/TLS/dynamic relocations; verify with the existing ELF checker.
 3. **Supervisor construction:** distinct CNode, TCB, PML4/VSpace and ASID; map code/data/stack/IPC; configure fault endpoint and scheduling parameters.
 4. **Authority handoff:** delegate exact caps, validate the supervisor CSpace at entry, then remove bootstrap copies not required for guardian recovery.
 5. **Service manager:** move service create, selective revoke and independent restart into the supervisor; retain disjoint per-service pools.
