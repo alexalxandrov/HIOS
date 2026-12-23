@@ -610,10 +610,49 @@ The UEFI workflow has now been extended to require ten independent cold OVMF sta
 
 This closes the ten-cold-OVMF display-mapping gate for the emulator. It does not qualify Target 001 firmware or its physical display, and it does not complete the persistent-supervisor, signed-loader, recovery or physical-media gates.
 
-## 2026-12-23 — GOP mapping boundary and exact-SHA artifact correction
+## 2026-12-23 — exact-head GOP high-VSpace and boot-chain qualification
 
-- UEFI/OVMF run [51415130131](https://github.com/alexalxandrov/HIOS/actions/runs/51415130131) logged `seL4_FailedLookup` at `0x600000` after 96 mapped pages. The run used an older bootstrap/QEMU artifact whose own `head_sha` was `7cedc0e45d34ca1284abfbbbaadf731eadbdd31d`; the PR metadata had since refreshed to a newer head, so the run did not test the intended source revision.
-- The current GOP debug-buffer base is `0x00500000`; the full banner gap plus 80×16 panel extent is bounded below the existing `0x00600000` 2-MiB boundary. The bootstrap computes the actual mapped end and fails closed if the range would cross the active root PageTable window. It does not claim to provision a second PageTable.
-- The UEFI artifact resolver now requires the selected successful bootstrap/QEMU workflow run's own `head_sha` to equal the expected source commit. PR metadata's mutable `pull_requests[].head.sha` field is not accepted as artifact identity.
-- Generic `HIOS_FRAMEBUFFER_PAGE_TABLE_PLAN` and `HIOS_FRAMEBUFFER_PAGE_TABLE_READY` markers describe the active existing page-table window; READY is emitted only after the full framebuffer `Page_Map` loop succeeds.
-- UEFI CI also requires the 80×16 debug-panel readback, final banner readback and `HIOS_DIAG_STAGE final_idle_loop`. Exact-head CI is pending; physical Target 001 remains UNQUALIFIED.
+### GOP address-space correction
+
+The earlier low-address GOP experiment is superseded. The current bootstrap uses the dedicated high canonical user virtual address `0x0000008000000000`, which does not overlap the root-task ELF, stack, IPC buffer, or BSS.
+
+- The GOP mapping uses **170 4-KiB device Frames** for the OVMF-reported 1280×800×32 framebuffer, mapped RW/NX with the x86 UC memory attribute.
+- The high virtual mapping has a dedicated RAM-backed `PDPT → PD → PT` hierarchy. HIOS retypes these three paging objects from a non-device Untyped source and maps them into the initial task's VSpace. The hierarchy uses three dedicated root CSpace slots and remains outside all service CSpaces.
+- The validated OVMF plan was `root_vaddr=0x8000000000`, `map_end=0x80000aa000`; hierarchy source slot 436 (RAM Untyped, 128 KiB) and destination slots 65501–65503.
+- The device-Untyped source is used only for GOP Frames. The framebuffer map reports `device_caps_delegated=0`.
+- The visible rolling GOP diagnostic panel is 80×16 characters, using 5×7 glyphs in 6×8 cells, placed eight pixels below the 84×7 boot banner. HIOS reads back the complete panel and verifies its checksum before continuing.
+
+### Exact-head CI — all hosted gates passed
+
+The exact branch/PR head `319dcee3d4137dc018b25c8d26c06e68acbc625e` passed all four current workflow gates:
+
+- Host-side Python tests: [run #51425223099](https://github.com/alexalxandrov/HIOS/actions/runs/51425223099), **88 tests passed**.
+- Native QEMU bootstrap: [run #51425222984](https://github.com/alexalxandrov/HIOS/actions/runs/51425222984), **10/10 independent cold runs** reached `HIOS_BOOTSTRAP_READY` and `HIOS_DIAG_STAGE final_idle_loop`.
+- Hosted seL4 refinement: [run #51425223036](https://github.com/alexalxandrov/HIOS/actions/runs/51425223036), workflow lint passed. The one-session proof checkpoint was skipped under the existing pull-request policy; this is not a completed formal proof.
+- UEFI/GRUB2/OVMF: [run #51425222989](https://github.com/alexalxandrov/HIOS/actions/runs/51425222989), **10/10 independent cold UEFI boots** passed using fresh OVMF variable stores and fresh QEMU guest RAM. The workflow's source resolver selected a successful bootstrap run whose own `head_sha` equals the exact source commit above.
+
+Every one of the ten retained UEFI serial logs contains the validated framebuffer metadata, device-Untyped offset-retype test and cleanup, completed prefix carve, PDPT/PD/PT plan and READY markers, GOP mapping, 80×16 debug-panel pixel readback, supervisor loop readiness, 84×7 banner readback, and the complete `HIOS_DIAG_STAGE final_idle_loop` marker. No `HIOS_*_ERROR` marker was found in the ten cold-run logs.
+
+Representative OVMF evidence:
+
+- Framebuffer: physical `0x80000000`, 1280×800, 32 bpp, pitch 5120.
+- GOP mapping: 170 pages, virtual `0x8000000000`, RW/NX/UC.
+- Debug panel: `HIOS_DEBUG_SCREEN_READBACK_PASS cols=80 rows=16 top_pixels=8 checksum=0xfc95200274261567`.
+- Boot banner: `HIOS_FRAMEBUFFER_PIXELS_READY width=84 height=7 white_pixels=200 checksum=0xa274bbad52080b27`.
+
+UEFI artifact: [run #51425222989 / artifact #17702171598](https://github.com/alexalxandrov/HIOS/actions/runs/51425222989/artifacts/17702171598), ZIP SHA-256 `2123069d4f8059ed5b404d10327dd0d79287e28faddf48fe4ef709d7606747b6`.
+
+### Reproducible 128-MiB UEFI image
+
+The exact-head UEFI workflow produced `hios-uefi-usb.img`:
+
+- Size: 134,217,728 bytes.
+- SHA-256: `52e31273e907840c02a45cdce6d01d0df640719678fd82abb4ddbb99e0c78859`.
+- GPT/FAT32 validation: `HIOS_UEFI_IMAGE_VALID bytes=134217728 disk_sectors=262144 esp=2048-260095 esp_sectors=258048 fat32_clusters=128007 sectors_per_cluster=2`.
+- The artifact's internal `SHA256SUMS` verification passed for BOOTX64.EFI, kernel, root task, GRUB configuration and disk image.
+
+The earlier UEFI run [#51424499036](https://github.com/alexalxandrov/HIOS/actions/runs/51424499036) failed because its cold-run harness stopped QEMU on the earlier `HIOS_PC_BOOTED` marker, before the following final-idle marker had fully reached the serial log. Its sixth captured log ended at the partial text `HIOS_DIAG_STAG`. Commit [`319dcee`](https://github.com/alexalxandrov/HIOS/commit/319dcee3d4137dc018b25c8d26c06e68acbc625e) corrected the cold-run poll condition to wait for both `HIOS_PC_BOOTED` and `HIOS_DIAG_STAGE final_idle_loop`. The exact-head 10/10 OVMF run above validates that correction.
+
+### Physical qualification boundary
+
+Hosted UEFI/QEMU qualification is complete for this commit, but **Target 001 physical boot remains UNQUALIFIED**. The new image has not been written to the Transcend USB or booted on the HP EliteBook. No internal disk, EFI NVRAM, BootOrder, Secure Boot state, firmware, PCI configuration, or AMT provisioning was changed. Any new physical-media write still requires a fresh read-only USB inventory and explicit owner approval for this exact image.
