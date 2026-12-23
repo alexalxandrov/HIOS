@@ -1011,16 +1011,10 @@ static int retype_service_object(seL4_CPtr source, seL4_Word object_type,
     return 0;
 }
 
-static int prepare_service_vspace(const seL4_BootInfo *bootinfo,
-                                  seL4_CPtr service_source,
+static int prepare_service_vspace(seL4_CPtr service_source,
                                   seL4_CPtr shared_owner_slot,
-                                  seL4_CPtr fault_endpoint_slot,
-                                  seL4_CPtr request_endpoint_slot,
-                                  seL4_CPtr response_endpoint_slot,
-                                  seL4_CPtr monitor_endpoint_slot,
                                   hios_service_context_t *ctx)
 {
-    (void)bootinfo;
     const seL4_Word cspace_data =
         seL4_CNode_CapData_new(0, HIOS_CHILD_CNODE_GUARD_BITS).words[0];
     const char *prefix = ctx->server ? "server" : "client";
@@ -1343,17 +1337,6 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         client.slots[i] = block + HIOS_SERVICE_CLIENT_BASE + i;
     }
 
-    if (zero_parent_staging_frame(shared_owner, 0x00580000u, false) != 0 ||
-        prepare_service_vspace(bootinfo, source.cap, shared_owner,
-                               fault_endpoint_slot, request_endpoint,
-                               response_endpoint, monitor_endpoint, &server) != 0 ||
-        prepare_service_vspace(bootinfo, source.cap, shared_owner,
-                               fault_endpoint_slot, request_endpoint,
-                               response_endpoint, monitor_endpoint, &client) != 0) {
-        puts("HIOS_SERVICE_ERROR vspace_prepare_failed");
-        return -1;
-    }
-
     const seL4_Word cspace_data =
         seL4_CNode_CapData_new(0, HIOS_CHILD_CNODE_GUARD_BITS).words[0];
     const seL4_CapRights_t fault_rights = seL4_CapRights_new(1, 0, 0, 1);
@@ -1400,16 +1383,16 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         return -1;
     }
 
-    for (seL4_Word i = 0; i < 4; i++) {
-        if (seL4_DebugCapIdentify(i + 1) != HIOS_CAP_TAG_ENDPOINT) {
-            puts("HIOS_SERVICE_ERROR server_cspace_validation_failed");
-            return -1;
-        }
-        if (seL4_DebugCapIdentify(i + 1) != HIOS_CAP_TAG_ENDPOINT) {
-            puts("HIOS_SERVICE_ERROR client_cspace_validation_failed");
-            return -1;
-        }
+    if (zero_parent_staging_frame(shared_owner, 0x00580000u, false) != 0 ||
+        prepare_service_vspace(source.cap, shared_owner, &server) != 0 ||
+        prepare_service_vspace(source.cap, shared_owner, &client) != 0) {
+        puts("HIOS_SERVICE_ERROR vspace_prepare_failed");
+        return -1;
     }
+
+    /* Mint all service endpoint capabilities before TCB_Configure:
+     * the kernel validates the child fault endpoint at configuration time.
+     */
 
     const seL4_Error server_resume = seL4_TCB_Resume(server_tcb);
     if (server_resume != seL4_NoError) {
