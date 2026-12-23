@@ -327,9 +327,38 @@ jobs:
             qemu_log="$RUNNER_TEMP/hios-cold-logs/run-$run_tag-qemu.log"
             serial_log="$RUNNER_TEMP/hios-cold-logs/run-$run_tag-serial.log"
             debugcon_log="$RUNNER_TEMP/hios-cold-logs/run-$run_tag-debugcon.log"
+            # The bootstrap is intentionally resident after readiness. Poll the
+            # serial stream and stop only the disposable QEMU guest as soon as
+            # its final marker appears; keep the original 30s boot-failure bound.
             set +e
-            timeout --signal=TERM 30s "$BUILD/simulate" --serial="-serial file:$serial_log" --extra-qemu-args="-debugcon file:$debugcon_log" > "$qemu_log" 2>&1
-            qemu_rc=$?
+            "$BUILD/simulate" --serial="-serial file:$serial_log" --extra-qemu-args="-debugcon file:$debugcon_log" > "$qemu_log" 2>&1 &
+            qemu_pid=$!
+            final_marker='HIOS_BOOTSTRAP_READY prototype=6'
+            marker_seen=0
+            qemu_rc=124
+            for poll_index in $(seq 1 300); do
+              if grep -Fq "$final_marker" "$serial_log" "$qemu_log" "$debugcon_log" 2>/dev/null; then
+                marker_seen=1
+                break
+              fi
+              if ! kill -0 "$qemu_pid" 2>/dev/null; then
+                wait "$qemu_pid"
+                qemu_rc=$?
+                break
+              fi
+              sleep 0.1
+            done
+            if [[ "$marker_seen" -eq 1 ]]; then
+              # simulate is a wrapper; terminate its QEMU child, then reap it.
+              pkill -TERM -f '(^|/)qemu-system-x86_64([[:space:]]|$)' 2>/dev/null
+              kill -TERM "$qemu_pid" 2>/dev/null
+              wait "$qemu_pid" 2>/dev/null
+              qemu_rc=0
+            else
+              pkill -TERM -f '(^|/)qemu-system-x86_64([[:space:]]|$)' 2>/dev/null
+              kill -TERM "$qemu_pid" 2>/dev/null
+              wait "$qemu_pid" 2>/dev/null
+            fi
             set -e
 
             echo "Cold QEMU run $run_index/10 exit code: $qemu_rc"
