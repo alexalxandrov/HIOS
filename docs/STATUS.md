@@ -1,3 +1,11 @@
+## 2026-12-23 — expanded GOP boot diagnostics panel
+
+- `bootstrap/src/main.c` now maintains a buffered, rolling **80×12 GOP text panel** (5×7 glyphs, 6×8 cells) with boot checkpoints and selected fatal-stage messages. Early root-task/BootInfo/GOP parsing records are retained before the display mapping is established and replayed on screen when mapping succeeds.
+- The mapping extent is calculated from the GOP pitch and panel dimensions; the cap allocation is bounded at 256 4-KiB frames and remains fail-closed if the initial CSpace lacks a contiguous empty slot range. Existing 84×7 final-banner pixel checksum/readback acceptance remains preserved.
+- The UEFI/OVMF workflow now requires `HIOS_DEBUG_SCREEN_READY cols=80 rows=12 char_height=8 mapped_pages=` as a CI gate. Exact-head workflows are in progress; this commit is not yet physical evidence.
+- Target 001 read-only hardware findings: KT Redirection PCI `00:16.3 / 8086:9de3`, BAR0 I/O `0x4060–0x4067`, tty `/dev/ttyS0`, 16550A at 115200 baud, IRQ 19; MEI `/dev/mei0` active; Intel AMT present but `unprovisioned`. SOL reachability remains unconfirmed.
+- Owner explicitly requested cumulative integration into `main`. The cumulative feature branch is currently 242 commits ahead of main with no divergence; integration is gated on exact-head CI and merge verification.
+
 ## 2026-12-23 — second physical retest and serial diagnostics
 
 - The owner used Parrot OS to write `HIOS-UEFI-20261223-offset-carve.img` to the freshly identified Transcend USB (`/dev/sdc`). The v5 writer reported exact byte comparison PASS, backup GPT relocation success, and `sgdisk -v` with no problems. The image's FAT32 ESP remains at its image-defined 126 MiB size.
