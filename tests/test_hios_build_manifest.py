@@ -129,7 +129,6 @@ class HIOSBuildManifestTests(unittest.TestCase):
 
     def test_missing_component_is_rejected(self) -> None:
         (self.root / "kernel.elf").unlink()
-        self._write_sums()
         with self.assertRaisesRegex(ManifestError, "missing or not a regular file"):
             self._create()
 
