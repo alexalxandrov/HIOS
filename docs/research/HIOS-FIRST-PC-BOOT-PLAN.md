@@ -1,5 +1,30 @@
 # HIOS first physical PC boot — Target 001 plan
 
+## 0. Current hosted qualification result — 2026-12-23
+
+**Hosted first-boot path: PASS in QEMU/OVMF. Physical Target 001 boot: NOT YET ATTEMPTED.**
+
+Candidate revision: `feature/persistent-supervisor-tcb-prototype` commit `fb77ccc450cb8dc8e46c44d81ade5d0a79c6d62e`.
+
+| Gate | Result | Evidence / boundary |
+|---|---|---|
+| Native build, exact kernel/root-task evidence, freestanding child ELF and BootInfo configuration | PASS | Included in bootstrap/QEMU [run #51367425945](https://github.com/alexalxandrov/HIOS/actions/runs/51367425945). |
+| Isolated child and service test path, W^X/NX, guard fault, cleanup/ASID release, supervisor TCB/loop | PASS, 10/10 cold QEMU boots | Same run; evidence artifact [17677177078](https://github.com/alexalxandrov/HIOS/actions/runs/51367425945/artifacts/17677177078). This is a hosted prototype, not physical validation or a frozen ABI. |
+| UEFI removable-media path through GRUB2/Multiboot2, seL4 and HIOS | PASS, 10/10 cold OVMF boots | [Run #51367425903](https://github.com/alexalxandrov/HIOS/actions/runs/51367425903), exact same commit and bootstrap artifact; evidence artifact [17677597719](https://github.com/alexalxandrov/HIOS/actions/runs/51367425903/artifacts/17677597719). |
+| GOP/framebuffer mapping and visible banner readback | PASS in OVMF | Virtual mode 1280×800×32; HIOS verified the 84×7 banner pixel readback and emitted `HIOS_PC_BOOTED`. This does not qualify the HP panel/GOP mode. |
+| Resident supervisor task | PASS as a limited prototype | Separate TCB/CSpace/VSpace/ASID; endpoint-only delegated caps; five request/reply events and resident receive loop. Bootstrap still owns service construction/lifecycle; this is not yet the final service manager. |
+| Final first-boot logging and system-control/health services | OPEN | The current server/client test workloads are not the final named first-boot services. Implement and validate those roles and a fail-closed boot-health contract before physical boot. |
+| Signed boot, Secure Boot, TPM measurement, anti-rollback and recovery | OPEN | Current image is unsigned developer-mode OVMF media. Do not change firmware settings or keys to make it pass. |
+| Fresh Target 001 inventory and physical boot | OPEN / NOT AUTHORIZED | The hardware report is from 2026-12-20 and must be refreshed read-only. No physical device was written or booted. |
+
+### Candidate removable image
+
+The workflow produced `hios-uefi-usb.img`, 128 MiB, SHA-256:
+
+`f8af50c1d37304060db355fa72ad7ae7213474dca896f8b2acac5f31484d659f`.
+
+It is a hosted-test candidate, not an installer or an authorization to write a USB device. Its OVMF success is scoped to the tested virtual hardware. Writing it to an external medium is a separate destructive operation requiring explicit approval for the exact identified device. The internal BC511/Kali disk, EFI NVRAM/BootOrder, Secure Boot state and firmware must remain untouched.
+
 **Status:** PREPARATION PLAN — no physical boot is authorized  
 **Target 001:** HP EliteBook x360 1030 G4, based on the sanitized read-only report collected 2026-12-20  
 **First media:** external USB flash drive or external SSD only; no internal installation  
