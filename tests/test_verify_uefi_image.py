@@ -141,7 +141,7 @@ class UEFIImageVerifierTests(unittest.TestCase):
 
     def test_corrupt_primary_gpt_header_crc_is_rejected(self) -> None:
         image = make_valid_image()
-        image[SECTOR + 24] ^= 0x01
+        image[SECTOR + 56] ^= 0x01  # disk GUID byte: structurally valid field, bad header CRC
         with self.assertRaisesRegex(ImageValidationError, "header CRC"):
             verify_uefi_image(image)
 
