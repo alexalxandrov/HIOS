@@ -1,3 +1,12 @@
+## 2026-12-23 — Corrected UEFI boot-chain candidate passes hosted validation
+
+- On exact feature SHA `0bc468001df18cc713411c9b8877dccf3e678219`, bootstrap/QEMU [#239](https://github.com/alexalxandrov/HIOS/actions/runs/51378466228) and GRUB2 UEFI/OVMF [#54](https://github.com/alexalxandrov/HIOS/actions/runs/51378466234) both completed **success** on the same commit. QEMU: **10/10** independent cold runs passed ADR-0007 runtime checks. OVMF: **10/10** cold runs passed UEFI → GRUB2 → Multiboot2 → seL4 → HIOS and GOP banner readback.
+- The OVMF artifact [17681942333](https://github.com/alexalxandrov/HIOS/actions/runs/51378466234/artifacts/17681942333) was downloaded and independently checked. ZIP SHA-256: `e22dd9d09cd5d43da8ad5abc9c6fc35a6027006756fd5c10fd31185959ab6f57`. All ten retained serial logs contain `HIOS_GRUB_UEFI_ENTRY`, `HIOS_BOOTSTRAP_READY` and `HIOS_PC_BOOTED`; all ten report GOP banner pixel readback.
+- Candidate disk image: 128 MiB; SHA-256 `a1c802725b7fed378e7d21dfb6c5dd5a179b9204a2f45666f83594a3882a35a4`. GPT header and partition-entry CRCs validate; the image contains an EFI System Partition named `HIOSBOOT` with FAT32.
+- **Physical HIOS boot remains NOT YET VERIFIED.** The earlier laptop test stopped at `HIOS_GRUB_UEFI_ENTRY`, after which Kali booted successfully. The new hosted image has not been written to USB.
+- Next physical gate: refresh the read-only Target 001 hardware inventory on the actual HP EliteBook, review the recovery path, re-identify the external Transcend device, then use only the one-time Boot Menu. No changes to internal storage, EFI NVRAM/BootOrder, Secure Boot settings/keys or firmware.
+- The generated candidate is unsigned developer-mode test media, not a Secure Boot installer. Detailed evidence and limits: [first-boot observations](research/HIOS-FIRST-BOOT-OBSERVATIONS.md).
+
 ## 2026-12-23 — GRUB early/normal configuration split
 
 - Run [#51](https://github.com/alexalxandrov/HIOS/actions/runs/51377622775) showed that embedding normal.mod alone does not make if/else/fi available inside the grub-mkimage -c early configuration. It is executed before normal mode; the serial and branch markers in that run are not valid branch evidence because the parser reported unknown control-flow commands.
