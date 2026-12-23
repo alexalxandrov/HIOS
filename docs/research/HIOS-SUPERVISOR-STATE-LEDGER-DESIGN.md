@@ -27,9 +27,9 @@ Legal transitions are STOPPED → STARTING, STARTING → RUNNING, RUNNING → FA
 
 ## Private IPC contract v2
 
-The transport is a private prototype, not a frozen public ABI. A request has six machine words: protocol version, opcode, request ID, fixed service ID (zero only for PING), service generation, and opcode-specific value (target state for TRANSITION or REGISTER).
+The transport is a private prototype, not a frozen public ABI. It uses the four standard seL4 message registers and does not require an IPC-buffer TLS mapping. Request MR0 packs protocol version, opcode and fixed service ID (zero only for PING); MR1 is request ID; MR2 is service generation; MR3 is opcode-specific value (target state for TRANSITION or REGISTER).
 
-A reply has seven machine words: protocol version, opcode echo, request ID echo, status, service ID, authoritative current generation, and authoritative current state.
+A reply also uses four MRs: MR0 packs protocol version, opcode and service ID; MR1 echoes request ID; MR2 packs status and state into separate low-order bytes; MR3 carries the authoritative current generation.
 
 The transport validates the IPC label, exact word count, absence of extra capabilities and sender badge before calling the state module. The state module separately validates protocol version, service ID, opcode, state, registration status and generation.
 
@@ -56,7 +56,7 @@ The transport validates the IPC label, exact word count, absence of extra capabi
 
 The same hios_supervisor_state.c source is built into the freestanding child ELF and compiled by host-side unit tests. The host matrix covers legal and illegal transitions, duplicate registration, monotonic generation, stale generation, queries, unregister-only-when-stopped, invalid service IDs, unknown operations, protocol-version mismatch and null-pointer handling.
 
-The disposable QEMU runtime test exercises the real IPC transport end-to-end, including the six-word request and seven-word reply layout, and requires a HIOS_SUPERVISOR_LEDGER_PASS marker. UEFI/OVMF cold-boot tests require the same marker before the final idle-loop checkpoint.
+The disposable QEMU runtime test exercises the real IPC transport end-to-end, including the four-MR request/reply layout, and requires a HIOS_SUPERVISOR_LEDGER_PASS marker. UEFI/OVMF cold-boot tests require the same marker before the final idle-loop checkpoint.
 
 ## Explicitly out of scope
 
