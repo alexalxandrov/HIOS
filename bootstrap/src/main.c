@@ -1065,7 +1065,6 @@ static untyped_candidate_t select_smallest_ram_untyped(const seL4_BootInfo *boot
     const seL4_Word count = bootinfo->untyped.end - bootinfo->untyped.start;
 
     for (seL4_Word i = 0; i < count; ++i) {
-        const seL4_CPtr cap = bootinfo->untyped.start + i;
         const seL4_UntypedDesc descriptor = bootinfo->untypedList[i];
         if (descriptor.isDevice || descriptor.sizeBits < minimum_bits ||
             !disjoint_from_framebuffer_page_table_source(bootinfo, &descriptor)) {
