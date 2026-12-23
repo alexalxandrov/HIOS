@@ -251,8 +251,6 @@ jobs:
           set timeout=0
           set gfxmode=auto
           set gfxpayload=keep
-          # Serial is optional on physical laptops. Keep GRUB's default console
-          # if COM0 is absent; only add serial when firmware exposes it.
           if serial --unit=0 --speed=115200; then
             terminal_output serial console
             terminal_input serial console
