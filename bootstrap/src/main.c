@@ -1851,7 +1851,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         service_events++;
         if (role == HIOS_SERVICE_SERVER_ROLE) {
             printf("HIOS_NOTIFICATION_EVENT_READY generation=%" PRIuPTR
-                   " badge=0x%" PRIxPTR " asynchronous=1\\n",
+                   " badge=0x%" PRIxPTR " asynchronous=1\n",
                    (uintptr_t)generation,
                    (uintptr_t)HIOS_SERVICE_NOTIFICATION_CLIENT_BADGE);
         }
@@ -2054,7 +2054,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     if (revoke_final_client_source != seL4_NoError ||
         require_cap_tag(client_source.cap, HIOS_CAP_TAG_UNTYPED,
                         "client_source_after_final_revoke") != 0) {
-        printf("HIOS_SUPERVISOR_ERROR final_client_source_revoke result=%u\\n",
+        printf("HIOS_SUPERVISOR_ERROR final_client_source_revoke result=%u\n",
                (unsigned)revoke_final_client_source);
         return -1;
     }
@@ -2875,7 +2875,7 @@ static int render_hios_boot_banner(const seL4_BootInfo *bootinfo)
             const uint32_t actual = row[x];
             if (actual != expected) {
                 printf("HIOS_FRAMEBUFFER_READBACK_ERROR x=%u y=%u"
-                       " expected=0x%08" PRIx32 " actual=0x%08" PRIx32 "\\n",
+                       " expected=0x%08" PRIx32 " actual=0x%08" PRIx32 "\n",
                        x, y, expected, actual);
                 return -1;
             }
@@ -2888,11 +2888,11 @@ static int render_hios_boot_banner(const seL4_BootInfo *bootinfo)
     }
 
     printf("HIOS_FRAMEBUFFER_PIXELS_READY width=%u height=%u"
-           " white_pixels=%" PRIu32 " checksum=0x%" PRIx64 "\\n",
+           " white_pixels=%" PRIu32 " checksum=0x%" PRIx64 "\n",
            HIOS_FB_BANNER_WIDTH, HIOS_FB_BANNER_HEIGHT,
            white_pixels, pixel_checksum);
     printf("HIOS_PC_BOOTED display=gop resolution=%ux%u bpp=%u"
-           " banner=HIOS_PC_BOOTED pages=%" PRIuPTR " write=UC_RW_NX readback=verified\\n",
+           " banner=HIOS_PC_BOOTED pages=%" PRIuPTR " write=UC_RW_NX readback=verified\n",
            (unsigned)fb->width, (unsigned)fb->height, (unsigned)fb->bpp,
            (uintptr_t)page_count);
     return 0;
