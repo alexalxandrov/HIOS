@@ -13,6 +13,8 @@ HIOS_GRUB_UEFI_ENTRY
 ```
 This confirms the UEFI → GRUB EFI entry stage only. The missing COM0/serial-terminal messages are GRUB console diagnostics; they do not prove a fatal boot failure, but the observation also does not prove Multiboot2 handoff, seL4 entry, physical BootInfo validation or `HIOS_PC_BOOTED`. Retained details and the next diagnostic gate are in [HIOS-FIRST-BOOT-OBSERVATIONS.md](HIOS-FIRST-BOOT-OBSERVATIONS.md).
 
+The owner reports that the screen remains stuck at `HIOS_GRUB_UEFI_ENTRY`. In the current embedded script, the next command is `search --no-floppy --label --set=root HIOSBOOT`; the following commands load the Multiboot2 kernel and root-task module. A diagnostic candidate adds stage markers and makes serial optional. It is under hosted QEMU/OVMF validation and is not yet a replacement USB image.
+
 Candidate revision: `feature/persistent-supervisor-tcb-prototype` commit `fb77ccc450cb8dc8e46c44d81ade5d0a79c6d62e`.
 
 | Gate | Result | Evidence / boundary |
