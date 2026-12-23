@@ -740,22 +740,46 @@ static bool report_framebuffer_device_untyped(
     seL4_CPtr *slot_out)
 {
     const uint64_t page_size = (uint64_t)1 << seL4_PageBits;
-    const uint64_t bytes = (uint64_t)fb->pitch * fb->height;
 
-    if (fb->addr % page_size != 0 ||
-        bytes > UINT64_MAX - (page_size - 1)) {
-        puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_COVERAGE_UNAVAILABLE reason=unaligned_or_overflow");
+    /*
+     * Untyped_Retype allocates from the Untyped capability's physical base
+     * (plus its freeIndex); it has no argument for an arbitrary physical
+     * offset. The framebuffer must therefore begin exactly at the selected
+     * Untyped base. A containing range is not sufficient.
+     *
+     * Only the bounded banner window is retyped/mapped, not the whole panel.
+     */
+    if (fb->addr % page_size != 0) {
+        puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=unaligned_framebuffer_base");
+        return false;
+    }
+    if (fb->type != 1 || fb->bpp != 32 ||
+        fb->width < HIOS_FB_BANNER_WIDTH ||
+        fb->height < HIOS_FB_BANNER_HEIGHT ||
+        (fb->pitch & 3u) != 0) {
+        puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=unsupported_banner_mode");
         return false;
     }
 
-    const uint64_t map_bytes = (bytes + page_size - 1) & ~(page_size - 1);
+    const uint64_t required_bytes =
+        (uint64_t)(HIOS_FB_BANNER_HEIGHT - 1u) * fb->pitch +
+        (uint64_t)HIOS_FB_BANNER_WIDTH * sizeof(uint32_t);
+    if (required_bytes > UINT64_MAX - (page_size - 1)) {
+        puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=banner_extent_overflow");
+        return false;
+    }
+    const uint64_t map_bytes =
+        (required_bytes + page_size - 1) & ~(page_size - 1);
     if (fb->addr > UINT64_MAX - map_bytes) {
-        puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_COVERAGE_UNAVAILABLE reason=physical_range_overflow");
+        puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=physical_range_overflow");
         return false;
     }
-    const uint64_t framebuffer_end = fb->addr + map_bytes;
 
     const seL4_Word count = bootinfo->untyped.end - bootinfo->untyped.start;
+    bool containing_region_has_wrong_base = false;
+    bool exact_base_region_too_small = false;
+    uint64_t mismatched_region_base = 0;
+
     for (seL4_Word i = 0; i < count; ++i) {
         const seL4_UntypedDesc descriptor = bootinfo->untypedList[i];
         if (!descriptor.isDevice || descriptor.sizeBits >= seL4_WordBits) {
@@ -767,19 +791,41 @@ static bool report_framebuffer_device_untyped(
             continue;
         }
         const uint64_t region_end = descriptor.paddr + region_bytes;
-        if (descriptor.paddr <= fb->addr && framebuffer_end <= region_end) {
+
+        if (descriptor.paddr == fb->addr) {
+            if (region_bytes < map_bytes) {
+                exact_base_region_too_small = true;
+                continue;
+            }
+
             *slot_out = bootinfo->untyped.start + i;
             printf("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_MATCH slot=%" PRIuPTR
                    " base=0x%" PRIx64 " end=0x%" PRIx64
-                   " size_bits=%u mapped_bytes=%" PRIu64 "\n",
+                   " framebuffer=0x%" PRIx64
+                   " size_bits=%u mapped_bytes=%" PRIu64
+                   " exact_base=1\n",
                    (uintptr_t)*slot_out,
                    (uint64_t)descriptor.paddr, region_end,
-                   (unsigned)descriptor.sizeBits, map_bytes);
+                   fb->addr, (unsigned)descriptor.sizeBits, map_bytes);
             return true;
+        }
+
+        if (descriptor.paddr < fb->addr && fb->addr < region_end) {
+            containing_region_has_wrong_base = true;
+            mismatched_region_base = descriptor.paddr;
         }
     }
 
-    puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_COVERAGE_UNAVAILABLE");
+    if (containing_region_has_wrong_base) {
+        printf("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE"
+               " reason=untyped_base_mismatch framebuffer=0x%" PRIx64
+               " containing_base=0x%" PRIx64 "\n",
+               fb->addr, mismatched_region_base);
+    } else if (exact_base_region_too_small) {
+        puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=exact_base_region_too_small");
+    } else {
+        puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=no_exact_base_device_untyped");
+    }
     return false;
 }
 
@@ -3227,12 +3273,6 @@ int main(int argc, char *argv[])
     (void)argc;
     (void)argv;
 
-    if (validate_embedded_child_elf() != 0) {
-        for (;;) {
-            seL4_Yield();
-        }
-    }
-
     const seL4_BootInfo *bootinfo = sel4runtime_bootinfo();
     if (validate_bootinfo(bootinfo) != 0 ||
         validate_framebuffer_bootinfo(bootinfo) != 0) {
@@ -3260,6 +3300,18 @@ int main(int argc, char *argv[])
         }
     }
     fflush(stdout);
+
+    /*
+     * Defer validation of the embedded child ELF until after the first
+     * framebuffer checkpoint. A malformed payload must not hide evidence
+     * that the initial root task itself was entered.
+     */
+    if (validate_embedded_child_elf() != 0) {
+        fflush(stdout);
+        for (;;) {
+            seL4_Yield();
+        }
+    }
 
     seL4_CPtr endpoint_slot = 0;
     seL4_CPtr endpoint_source_slot = 0;
