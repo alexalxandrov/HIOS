@@ -312,9 +312,11 @@ jobs:
             'HIOS_SUPERVISOR_CYCLE_START generation=2 recovery=1'
             'HIOS_SERVICE_GENERATION_READY generation=1 expected_private_fault=1 stale_cap_revoked=1'
             'HIOS_SERVICE_GENERATION_READY generation=2 expected_private_fault=0 stale_cap_revoked=1'
+            'HIOS_NOTIFICATION_EVENT_READY generation=1 badge=0xc33 asynchronous=1'
+            'HIOS_NOTIFICATION_EVENT_READY generation=2 badge=0xc33 asynchronous=1'
             'HIOS_SUPERVISOR_FAULT role=client event=private_vspace_fault'
             'HIOS_SUPERVISOR_RESTART_READY services=2 generations=2 fault_recovered=1 stale_cap_revoked=1 stale_generation_rejected=1 cleanup=1'
-            'HIOS_TWO_SERVICE_IPC_READY services=2 separate_cspaces=1 separate_vspaces=1 requests=4 invalid_operation=1 stale_generation=1 shared_frame=1 peer_private_fault=1 cleanup=1'
+            'HIOS_TWO_SERVICE_IPC_READY services=2 separate_cspaces=1 separate_vspaces=1 requests=4 invalid_operation=1 stale_generation=1 shared_frame=1 notification=1 peer_private_fault=1 cleanup=1'
           )
 
           # ADR-0007 requires ten independent cold starts. Each iteration
@@ -365,8 +367,8 @@ jobs:
               echo "Cold QEMU run $run_index/10 reported a fatal bootstrap error"
               exit 1
             fi
-            if ! grep -Fq 'HIOS_BOOTSTRAP_READY prototype=5 authority=child-cspace-send-only-fault-reply vspace=separate-asid memory_isolation=1 services=2 supervisor=lifecycle generations=2' "$qemu_log" "$serial_log" "$debugcon_log" 2>/dev/null; then
-              echo "Cold QEMU run $run_index/10 missed prototype 5 supervisor readiness marker"
+            if ! grep -Fq 'HIOS_BOOTSTRAP_READY prototype=6 authority=child-cspace-send-only-fault-reply vspace=separate-asid memory_isolation=1 services=2 supervisor=lifecycle generations=2 notification=async' "$qemu_log" "$serial_log" "$debugcon_log" 2>/dev/null; then
+              echo "Cold QEMU run $run_index/10 missed prototype 6 async-notification readiness marker"
               exit 1
             fi
             echo "Cold QEMU run $run_index/10 passed all bootstrap, W^X, separate-VSpace and cleanup checks." | tee -a "$GITHUB_STEP_SUMMARY"
