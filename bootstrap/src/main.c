@@ -666,7 +666,7 @@ typedef struct __attribute__((packed)) {
 _Static_assert(sizeof(hios_multiboot2_fb_t) == 22,
                "seL4 17.0.0 X64 framebuffer payload must be 22 bytes");
 
-#define HIOS_FB_BANNER_VADDR 0x005a0000u
+#define HIOS_FB_BANNER_VADDR 0x00500000u
 #define HIOS_FB_BANNER_WIDTH 84u
 #define HIOS_FB_BANNER_HEIGHT 7u
 #define HIOS_FB_DEBUG_COLS 80u
