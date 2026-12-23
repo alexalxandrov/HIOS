@@ -49,6 +49,8 @@ volatile seL4_Word hios_child_private_state = 0x5052495641544531ULL;
 #define HIOS_SERVICE_NOTIFICATION_TAG_SHIFT 8u
 #define HIOS_SERVICE_NOTIFICATION_CLIENT_BADGE ((seL4_Word)0xc33u)
 #define HIOS_SERVICE_STATUS_NOTIFICATION_RECEIVED ((seL4_Word)5u)
+#define HIOS_SERVICE_STATUS_NOTIFICATION_BAD_INFO ((seL4_Word)6u)
+#define HIOS_SERVICE_STATUS_NOTIFICATION_BAD_BADGE ((seL4_Word)7u)
 
 static int hios_service_validate_cspace(seL4_Word notification_tag)
 {
@@ -149,12 +151,21 @@ static void hios_service_server(seL4_Word generation, seL4_Word flags)
     const seL4_MessageInfo_t notification_info = seL4_RecvWithMRs(
         5, &notification_badge, &notification_mr0, &notification_mr1,
         &notification_mr2, &notification_mr3);
+    const seL4_Word notification_info_summary =
+        (seL4_MessageInfo_get_label(notification_info) << 16) |
+        (seL4_MessageInfo_get_length(notification_info) << 8) |
+        seL4_MessageInfo_get_extraCaps(notification_info);
     if (seL4_MessageInfo_get_label(notification_info) != 0 ||
         seL4_MessageInfo_get_length(notification_info) != 0 ||
-        seL4_MessageInfo_get_extraCaps(notification_info) != 0 ||
-        notification_badge != HIOS_SERVICE_NOTIFICATION_CLIENT_BADGE) {
+        seL4_MessageInfo_get_extraCaps(notification_info) != 0) {
         hios_service_report(HIOS_SERVICE_ROLE_SERVER, generation,
-                            HIOS_SERVICE_STATUS_BAD_MESSAGE, 4);
+                            HIOS_SERVICE_STATUS_NOTIFICATION_BAD_INFO,
+                            notification_info_summary);
+    }
+    if (notification_badge != HIOS_SERVICE_NOTIFICATION_CLIENT_BADGE) {
+        hios_service_report(HIOS_SERVICE_ROLE_SERVER, generation,
+                            HIOS_SERVICE_STATUS_NOTIFICATION_BAD_BADGE,
+                            notification_badge);
     }
     hios_service_report(HIOS_SERVICE_ROLE_SERVER, generation,
                         HIOS_SERVICE_STATUS_NOTIFICATION_RECEIVED, 4);
