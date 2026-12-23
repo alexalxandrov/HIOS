@@ -1318,9 +1318,6 @@ static void __attribute__((no_stack_protector)) child_task_entry(void)
                        seL4_Null, seL4_Null, seL4_Null, seL4_Null);
     }
 
-    puts("HIOS_DIAG_STAGE final_idle_loop");
-    fflush(stdout);
-    hios_debug_screen_log("FINAL IDLE LOOP");
     for (;;) {
         seL4_Yield();
     }
@@ -3776,6 +3773,9 @@ int main(int argc, char *argv[])
         }
     }
 
+    hios_debug_screen_log("FINAL IDLE LOOP");
+    puts("HIOS_DIAG_STAGE final_idle_loop");
+    fflush(stdout);
     for (;;) {
         seL4_Yield();
     }
