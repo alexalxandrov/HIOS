@@ -59,9 +59,8 @@ static int hios_service_validate_cspace(void)
     return 0;
 }
 
-__attribute__((noreturn, no_stack_protector))
-static void hios_service_report(seL4_Word role, seL4_Word generation,
-                                seL4_Word status, seL4_Word processed)
+static void hios_service_status_send(seL4_Word role, seL4_Word generation,
+                                      seL4_Word status, seL4_Word processed)
 {
     seL4_Word mr0 = role;
     seL4_Word mr1 = generation;
@@ -69,6 +68,13 @@ static void hios_service_report(seL4_Word role, seL4_Word generation,
     seL4_Word mr3 = processed;
     seL4_SendWithMRs(3, seL4_MessageInfo_new(HIOS_SERVICE_STATUS_LABEL, 0, 0, 4),
                      &mr0, &mr1, &mr2, &mr3);
+}
+
+__attribute__((noreturn, no_stack_protector))
+static void hios_service_report(seL4_Word role, seL4_Word generation,
+                                seL4_Word status, seL4_Word processed)
+{
+    hios_service_status_send(role, generation, status, processed);
     for (;;) {
         seL4_Yield();
     }
@@ -200,8 +206,8 @@ static void hios_service_client(seL4_Word generation)
         }
     }
 
-    hios_service_report(HIOS_SERVICE_ROLE_CLIENT, generation,
-                        HIOS_SERVICE_STATUS_OK, 4);
+    hios_service_status_send(HIOS_SERVICE_ROLE_CLIENT, generation,
+                             HIOS_SERVICE_STATUS_OK, 4);
 
     /* This address is mapped only in the server VSpace. The client must fault. */
     volatile seL4_Word server_private =
