@@ -471,3 +471,17 @@ This is the first end-to-end child ELF execution in a separate address space wit
 Host tests [run #105](https://github.com/alexalxandrov/HIOS/actions/runs/51192865304) passed. Refinement workflow lint [run #111](https://github.com/alexalxandrov/HIOS/actions/runs/51192865303) passed; formal proof execution remains skipped by PR policy.
 
 This satisfies ADR-0007's ten-cold-QEMU-run acceptance criterion. The explicit guard-page fault test remains to be added; the current stack layout leaves the page immediately below the child stack unmapped, but it is not yet exercised by a negative runtime test.
+
+
+### Child stack guard-page fault — run #172 passed
+
+The child prototype now deliberately probes the unmapped page immediately below its one-page stack after the parent-memory isolation fault. The guard probe is entered at the dedicated child payload section offset and writes to the guard page while the child remains in its separate PML4/ASID.
+
+[Hosted QEMU run #172](https://github.com/alexalxandrov/HIOS/actions/runs/51194962055) passed. The serial log records:
+`HIOS_CHILD_GUARD_FAULT label=5 ip=0x600818 addr=0x7ef000 prefetch=0`.
+
+The same guard-fault marker also appears in every one of the ten cold-boot serial logs retained by the run #172 artifact; all ten boots passed the complete child runtime, W^X, parent-memory isolation, guard-page and cleanup checks. Artifact: [hios-bootstrap-qemu-evidence.zip](https://github.com/alexalxandrov/HIOS/actions/runs/51194962055/artifacts/17606450762).
+
+Host tests [run #110](https://github.com/alexalxandrov/HIOS/actions/runs/51194961990) passed. Hosted refinement workflow lint [run #116](https://github.com/alexalxandrov/HIOS/actions/runs/51194961989) passed; the formal proof checkpoint remains skipped on PRs by policy.
+
+This closes ADR-0007's explicit guard-page negative test. It does not make this disposable child a persistent service. ADR-0002's two-service protocol, transferred-capability revocation, stale-generation rejection, bounded shared-memory ownership and restart tests remain outstanding.
