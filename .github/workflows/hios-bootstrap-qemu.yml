@@ -315,11 +315,12 @@ jobs:
             'HIOS_NOTIFICATION_EVENT_READY generation=1 badge=0xc33 asynchronous=1'
             'HIOS_NOTIFICATION_EVENT_READY generation=2 badge=0xc33 asynchronous=1'
             'HIOS_SUPERVISOR_FAULT role=client event=private_vspace_fault'
-            'HIOS_SUPERVISOR_RESTART_READY services=2 generations=2 fault_recovered=1 stale_cap_revoked=1 stale_generation_rejected=1 cleanup=1'
+            'HIOS_SUPERVISOR_RESTART_READY services=2 generations=2 fault_recovered=1 stale_cap_revoked=1 stale_generation_rejected=1 independent_client_restart=1 original_server_preserved=1 cleanup=1'
+            'HIOS_INDEPENDENT_CLIENT_RESTART_READY old_client_generation=1 new_client_generation=2 server_generation=1 client_only_revoke=1 server_kept_running=1 recovery_ping=1'
             'HIOS_SERVICE_SOURCE_DOMAINS server=1 client=1 control=1 physical_nonoverlap=1'
             'HIOS_SERVICE_REVOKE_ISOLATION client_source_revoked=1 client_caps_gone=1 server_caps_retained=1 control_caps_retained=1'
             'HIOS_SERVICE_SOURCE_CLEANUP server=1 client=1 control=1 all_root_slots_null=1'
-            'HIOS_TWO_SERVICE_IPC_READY services=2 separate_cspaces=1 separate_vspaces=1 requests=4 invalid_operation=1 stale_generation=1 shared_frame=1 notification=1 separate_untyped_sources=1 selective_revoke=1 peer_private_fault=1 cleanup=1'
+            'HIOS_TWO_SERVICE_IPC_READY services=2 separate_cspaces=1 separate_vspaces=1 requests=4 invalid_operation=1 stale_generation=1 shared_frame=1 notification=1 separate_untyped_sources=1 selective_revoke=1 recovery_ping=1 independent_client_restart=1 peer_private_fault=1 cleanup=1'
           )
 
           # ADR-0007 requires ten independent cold starts. Each iteration
@@ -336,7 +337,7 @@ jobs:
             set +e
             "$BUILD/simulate" --serial="-serial file:$serial_log" --extra-qemu-args="-debugcon file:$debugcon_log" > "$qemu_log" 2>&1 &
             qemu_pid=$!
-            final_marker='HIOS_BOOTSTRAP_READY prototype=7'
+            final_marker='HIOS_BOOTSTRAP_READY prototype=8'
             marker_seen=0
             qemu_rc=124
             for poll_index in $(seq 1 300); do
@@ -387,8 +388,8 @@ jobs:
               fi
             done
             monitor_count="$(grep -c 'HIOS_SERVICE_MONITOR label=0x48495354' "$serial_log" || true)"
-            if [[ "$monitor_count" -ne 4 ]]; then
-              echo "Cold QEMU run $run_index/10 expected four service monitor reports across two generations, observed $monitor_count"
+            if [[ "$monitor_count" -ne 6 ]]; then
+              echo "Cold QEMU run $run_index/10 expected six service monitor reports including independent client restart, observed $monitor_count"
               exit 1
             fi
             if ! grep -Fq 'HIOS_CPU_NX_READY' "$serial_log"; then
@@ -399,8 +400,8 @@ jobs:
               echo "Cold QEMU run $run_index/10 reported a fatal bootstrap error"
               exit 1
             fi
-            if ! grep -Fq 'HIOS_BOOTSTRAP_READY prototype=7 authority=child-cspace-send-only-fault-reply vspace=separate-asid memory_isolation=1 services=2 supervisor=lifecycle generations=2 notification=async source-domains=3' "$qemu_log" "$serial_log" "$debugcon_log" 2>/dev/null; then
-              echo "Cold QEMU run $run_index/10 missed prototype 7 independent-source readiness marker"
+            if ! grep -Fq 'HIOS_BOOTSTRAP_READY prototype=8 authority=child-cspace-send-only-fault-reply vspace=separate-asid memory_isolation=1 services=2 supervisor=lifecycle generations=2 notification=async source-domains=3 independent-client-restart=1' "$qemu_log" "$serial_log" "$debugcon_log" 2>/dev/null; then
+              echo "Cold QEMU run $run_index/10 missed prototype 8 independent-client-restart readiness marker"
               exit 1
             fi
             echo "Cold QEMU run $run_index/10 passed all bootstrap, W^X, separate-VSpace and cleanup checks." | tee -a "$GITHUB_STEP_SUMMARY"
