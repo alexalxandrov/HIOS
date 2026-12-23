@@ -670,13 +670,16 @@ jobs:
               'HIOS_FRAMEBUFFER_DEVICE_UNTYPED_OFFSET_RETYPE_TEST_PASS' \
               'HIOS_FRAMEBUFFER_DEVICE_UNTYPED_OFFSET_RETYPE_TEST_CLEANUP_PASS' \
               'HIOS_FRAMEBUFFER_CARVE_READY' \
+              'HIOS_FRAMEBUFFER_PAGE_TABLE_PLAN' \
+              'HIOS_FRAMEBUFFER_PAGE_TABLE_READY' \
               'HIOS_FRAMEBUFFER_MAP_READY' \
               'HIOS_DEBUG_SCREEN_READY cols=80 rows=16 char_height=8 top_pixels=8 mapped_pages=' \
               'HIOS_DEBUG_SCREEN_READBACK_PASS cols=80 rows=16 top_pixels=8' \
               'HIOS_ROOT_TASK_ENTERED display=gop stage=before_runtime_experiments' \
               'HIOS_PERSISTENT_SUPERVISOR_LOOP_READY' \
               'HIOS_FRAMEBUFFER_PIXELS_READY width=84 height=7 white_pixels=200 checksum=0xa274bbad52080b27' \
-              'HIOS_PC_BOOTED display=gop'; do
+              'HIOS_PC_BOOTED display=gop' \
+              'HIOS_DIAG_STAGE final_idle_loop'; do
               if ! grep -Fq "$required" "$run_serial"; then
                 echo "UEFI cold run $run_index/10 missing marker: $required"
                 cat "$run_serial"
