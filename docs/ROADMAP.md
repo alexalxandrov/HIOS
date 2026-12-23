@@ -30,7 +30,7 @@ Evidence classification and limits:
 - **Not yet qualified:** Secure Boot/shim-lock, TPM measured boot/anti-rollback, CPU SMP, VT-d/IOMMU and DMA isolation, PCI/device drivers, storage, input, networking, and recovery by removing the external medium and booting Kali.
 - Do not describe this as a usable desktop or full-system verification. It is a first physical bootstrap milestone.
 
-The next physical acceptance pass must preserve the exact image and SHA-256, collect a fresh read-only Target 001 inventory, capture serial/debug evidence where possible, verify clean recovery to the existing Kali installation, and repeat the boot with the enlarged GOP diagnostics panel. PR #33 merged the 2× glyph scaling and OVMF readback gate; the enlarged layout is not yet physically retested.
+The next physical acceptance pass must use the new ledger image from main commit `bd9ec4d585512bd7b1286796c0d88052de210e07` (raw image SHA-256 `a307c2020289a6640af1a5ad6e4a24964776c3bf6eb06902c83622d080a3708e`). Preserve the exact image/hash, collect a fresh read-only Target 001 inventory, capture serial/debug evidence where possible, and verify clean recovery to the existing Kali installation. The owner already confirmed the enlarged 2× GOP panel on the pre-ledger image; the new ledger image itself still awaits physical boot.
 
 ## Phase 0 — repository, target and development-environment inventory
 
