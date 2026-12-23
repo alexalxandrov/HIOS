@@ -12,6 +12,7 @@ target_link_libraries(hios-child-payload PRIVATE sel4 sel4_autoconf)
 target_compile_definitions(hios-child-payload PRIVATE NDEBUG)
 target_compile_options(hios-child-payload PRIVATE
     -Wall -Wextra -Werror
+    -Os
     -ffreestanding -fno-stack-protector -fno-pie -fno-pic
     -fno-asynchronous-unwind-tables -fno-unwind-tables
     -fno-builtin -fomit-frame-pointer -mno-red-zone)
