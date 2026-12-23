@@ -311,6 +311,8 @@ jobs:
             'HIOS_SERVICE_MONITOR label=0x48495354'
             'HIOS_SERVICE_PRIVATE_FAULT label=5'
             'HIOS_SUPERVISOR_TRANSITION_POLICY invalid=reject legal=bounded'
+            'HIOS_SUPERVISOR_EVENT_STREAM_READY endpoint=shared service_events=2 fault_events=1 badge_routing=1'
+            'HIOS_SUPERVISOR_EVENT_STREAM_READY endpoint=shared service_events=2 fault_events=0 badge_routing=1'
             'HIOS_SUPERVISOR_CYCLE_START generation=1 recovery=0'
             'HIOS_SUPERVISOR_CYCLE_START generation=2 recovery=1'
             'HIOS_SERVICE_GENERATION_READY generation=1 expected_private_fault=1 stale_cap_revoked=1'
@@ -341,7 +343,7 @@ jobs:
             set +e
             "$BUILD/simulate" --serial="-serial file:$serial_log" --extra-qemu-args="-debugcon file:$debugcon_log" > "$qemu_log" 2>&1 &
             qemu_pid=$!
-            final_marker='HIOS_BOOTSTRAP_READY prototype=8'
+            final_marker='HIOS_BOOTSTRAP_READY prototype=9'
             marker_seen=0
             qemu_rc=124
             for poll_index in $(seq 1 300); do
@@ -405,8 +407,8 @@ jobs:
               echo "Cold QEMU run $run_index/10 reported a fatal bootstrap error"
               exit 1
             fi
-            if ! grep -Fq 'HIOS_BOOTSTRAP_READY prototype=8 authority=child-cspace-send-only-fault-reply vspace=separate-asid memory_isolation=1 services=2 supervisor=lifecycle generations=2 notification=async source-domains=3 independent-client-restart=1' "$qemu_log" "$serial_log" "$debugcon_log" 2>/dev/null; then
-              echo "Cold QEMU run $run_index/10 missed prototype 8 independent-client-restart readiness marker"
+            if ! grep -Fq 'HIOS_BOOTSTRAP_READY prototype=9 authority=child-cspace-send-only-fault-reply vspace=separate-asid memory_isolation=1 services=2 supervisor=lifecycle generations=2 notification=async source-domains=3 independent-client-restart=1 event-stream=shared-endpoint' "$qemu_log" "$serial_log" "$debugcon_log" 2>/dev/null; then
+              echo "Cold QEMU run $run_index/10 missed prototype 9 shared-endpoint event-stream readiness marker"
               exit 1
             fi
             echo "Cold QEMU run $run_index/10 passed all bootstrap, W^X, separate-VSpace and cleanup checks." | tee -a "$GITHUB_STEP_SUMMARY"
