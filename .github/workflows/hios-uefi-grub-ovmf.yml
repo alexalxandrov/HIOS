@@ -515,7 +515,7 @@ jobs:
             echo "HIOS did not write and validate the first-boot banner in the GOP framebuffer"
             exit 1
           fi
-          if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|EXEC|VSPACE|SERVICE|SUPERVISOR|FRAMEBUFFER_CARVE|FRAMEBUFFER_PROGRESS|FRAMEBUFFER_OFFSET_RETYPE_TEST|FRAMEBUFFER_RENDER|FRAMEBUFFER_READBACK)_ERROR' "$SERIAL" "$DEBUG" "$QEMU_LOG"; then
+          if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|EXEC|VSPACE|SERVICE|SUPERVISOR|FRAMEBUFFER_CARVE|FRAMEBUFFER_PROGRESS|FRAMEBUFFER_OFFSET_RETYPE_TEST|FRAMEBUFFER_RENDER|FRAMEBUFFER_READBACK|DEBUG_SCREEN_READBACK)_ERROR' "$SERIAL" "$DEBUG" "$QEMU_LOG"; then
             echo "UEFI/GRUB boot emitted a fatal HIOS error"
             exit 1
           fi
@@ -663,7 +663,8 @@ jobs:
               'HIOS_FRAMEBUFFER_DEVICE_UNTYPED_OFFSET_RETYPE_TEST_CLEANUP_PASS' \
               'HIOS_FRAMEBUFFER_CARVE_READY' \
               'HIOS_FRAMEBUFFER_MAP_READY' \
-              'HIOS_DEBUG_SCREEN_READY cols=80 rows=16 char_height=8 mapped_pages=' \
+              'HIOS_DEBUG_SCREEN_READY cols=80 rows=16 char_height=8 top_pixels=8 mapped_pages=' \
+              'HIOS_DEBUG_SCREEN_READBACK_PASS cols=80 rows=16 top_pixels=8' \
               'HIOS_ROOT_TASK_ENTERED display=gop stage=before_runtime_experiments' \
               'HIOS_PERSISTENT_SUPERVISOR_LOOP_READY' \
               'HIOS_FRAMEBUFFER_PIXELS_READY width=84 height=7 white_pixels=200 checksum=0xa274bbad52080b27' \
@@ -674,7 +675,7 @@ jobs:
                 exit 1
               fi
             done
-            if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|EXEC|VSPACE|SERVICE|SUPERVISOR|FRAMEBUFFER_CARVE|FRAMEBUFFER_PROGRESS|FRAMEBUFFER_OFFSET_RETYPE_TEST|FRAMEBUFFER_RENDER|FRAMEBUFFER_READBACK)_ERROR' "$run_serial" "$run_debug" "$run_qemu"; then
+            if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|EXEC|VSPACE|SERVICE|SUPERVISOR|FRAMEBUFFER_CARVE|FRAMEBUFFER_PROGRESS|FRAMEBUFFER_OFFSET_RETYPE_TEST|FRAMEBUFFER_RENDER|FRAMEBUFFER_READBACK|DEBUG_SCREEN_READBACK)_ERROR' "$run_serial" "$run_debug" "$run_qemu"; then
               echo "UEFI cold run $run_index/10 reported a fatal HIOS error"
               cat "$run_serial"
               exit 1
