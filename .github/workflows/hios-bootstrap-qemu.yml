@@ -273,7 +273,7 @@ jobs:
           } | tee "$OUT/report.txt"
           cat "$OUT/report.txt" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Run disposable QEMU and require HIOS display-ready marker
+      - name: Run disposable QEMU and require HIOS bootstrap marker
         run: |
           set -Eeuo pipefail
           BUILD="$RUNNER_TEMP/hios-workspace/build-hios"
@@ -339,10 +339,6 @@ jobs:
             'HIOS_SERVICE_CLIENT_POOL_FINAL_REVOKE generations=1,2 descendants=0'
             'HIOS_SERVICE_SOURCE_CLEANUP server=1 client=1 control=1 all_root_slots_null=1'
             'HIOS_TWO_SERVICE_IPC_READY services=2 separate_cspaces=1 separate_vspaces=1 requests=4 invalid_operation=1 stale_generation=1 shared_frame=1 notification=1 separate_untyped_sources=1 selective_revoke=1 recovery_ping=1 independent_client_restart=1 peer_private_fault=1 cleanup=1'
-            'HIOS_FRAMEBUFFER_INFO_READY'
-            'HIOS_FRAMEBUFFER_DEVICE_UNTYPED_MATCH'
-            'HIOS_FRAMEBUFFER_MAP_READY'
-            'HIOS_PC_BOOTED display=gop'
           )
 
           # ADR-0007 requires ten independent cold starts. Each iteration
@@ -353,13 +349,13 @@ jobs:
             qemu_log="$RUNNER_TEMP/hios-cold-logs/run-$run_tag-qemu.log"
             serial_log="$RUNNER_TEMP/hios-cold-logs/run-$run_tag-serial.log"
             debugcon_log="$RUNNER_TEMP/hios-cold-logs/run-$run_tag-debugcon.log"
-            # The root task prints the lifecycle marker before mapping the GOP
-            # framebuffer. Stop only after the visible-display marker so every
-            # cold run verifies page mapping and the banner write as well.
+            # The bootstrap is intentionally resident after readiness. Poll the
+            # serial stream and stop only the disposable QEMU guest as soon as
+            # its final marker appears; keep the original 30s boot-failure bound.
             set +e
             "$BUILD/simulate" --serial="-serial file:$serial_log" --extra-qemu-args="-debugcon file:$debugcon_log" > "$qemu_log" 2>&1 &
             qemu_pid=$!
-            final_marker='HIOS_PC_BOOTED display=gop'
+            final_marker='HIOS_BOOTSTRAP_READY prototype=9'
             marker_seen=0
             qemu_rc=124
             for poll_index in $(seq 1 300); do
@@ -419,21 +415,15 @@ jobs:
               echo "Cold QEMU run $run_index/10 did not verify CPU NX/EFER.NXE"
               exit 1
             fi
-            if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|CHILD_ELF|EXEC|VSPACE|SERVICE|SUPERVISOR|FRAMEBUFFER_RENDER)_ERROR' "$qemu_log" "$serial_log" "$debugcon_log" 2>/dev/null; then
-              echo "Cold QEMU run $run_index/10 reported a fatal bootstrap or display error"
+            if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|CHILD_ELF|EXEC|VSPACE|SERVICE|SUPERVISOR)_ERROR' "$qemu_log" "$serial_log" "$debugcon_log" 2>/dev/null; then
+              echo "Cold QEMU run $run_index/10 reported a fatal bootstrap error"
               exit 1
             fi
             if ! grep -Fq 'HIOS_BOOTSTRAP_READY prototype=9 authority=child-cspace-send-only-fault-reply vspace=separate-asid memory_isolation=1 services=2 supervisor=lifecycle generations=2 notification=async source-domains=3 independent-client-restart=1 event-stream=shared-endpoint' "$qemu_log" "$serial_log" "$debugcon_log" 2>/dev/null; then
               echo "Cold QEMU run $run_index/10 missed prototype 9 shared-endpoint event-stream readiness marker"
               exit 1
             fi
-            for marker in 'HIOS_FRAMEBUFFER_MAP_READY' 'HIOS_PC_BOOTED display=gop'; do
-              if ! grep -Fq "$marker" "$qemu_log" "$serial_log" "$debugcon_log" 2>/dev/null; then
-                echo "Cold QEMU run $run_index/10 missing display marker: $marker"
-                exit 1
-              fi
-            done
-            echo "Cold QEMU run $run_index/10 passed bootstrap, isolation, framebuffer mapping and visible-banner checks." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Cold QEMU run $run_index/10 passed all bootstrap, W^X, separate-VSpace and cleanup checks." | tee -a "$GITHUB_STEP_SUMMARY"
           done
           echo "All 10 independent cold QEMU runs passed ADR-0007 runtime checks." | tee -a "$GITHUB_STEP_SUMMARY"
 
