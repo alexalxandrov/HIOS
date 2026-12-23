@@ -527,3 +527,18 @@ The x86 Multiboot2 kernel header now requests one mandatory framebuffer mode (ty
 - Kernel/module placement remained non-overlapping: kernel `[0x100000, 0xa13000)`, module `[0x1992000, 0x23a5000)`.
 
 This is metadata handoff only. The root task has not mapped or written the framebuffer; there is no visible HIOS banner yet. No physical hardware, internal disk, EFI variables, firmware or Secure Boot state was touched. See [HIOS-FRAMEBUFFER-HANDOFF.md](research/HIOS-FRAMEBUFFER-HANDOFF.md) for the exact ABI and next safety gate.
+
+
+### First UEFI GOP framebuffer mapping and HIOS banner — OVMF passed
+
+The initial task now uses the validated device-Untyped capability only after the UEFI framebuffer record and physical coverage are checked. It retypes eight 4-KiB device frames, maps them into the initial task's VSpace as RW/NX with the x86 UC memory attribute, and writes a 5×7-pixel `HIOS_PC_BOOTED` banner. The mapping is bounded to the banner region (32 KiB) and no framebuffer/device capability is copied into a service CSpace.
+
+Evidence:
+- [UEFI/OVMF run #51356117694](https://github.com/alexalxandrov/HIOS/actions/runs/51356117694) passed.
+- Bootstrap artifact source: [run #51354268974](https://github.com/alexalxandrov/HIOS/actions/runs/51354268974), commit `50ac5f63a54f2ede6d9ebf7ea1f4ec4e9895ca3d`.
+- seL4 reported framebuffer `0x80000000`, `1280x800`, `32 bpp`, pitch `5120`.
+- Device-Untyped coverage: slot `366`, physical range `[0x80000000, 0xc0000000)`, size bits `30`.
+- HIOS mapped `8` pages at virtual `0x580000`, with `RW`, `NX`, `UC`, and `device_caps_delegated=0`.
+- Serial emitted `HIOS_PC_BOOTED display=gop` after the framebuffer stores.
+
+This proves one successful OVMF banner-write path only. It does not prove the physical laptop display, a screenshot of the rendered output, ten cold OVMF repeats, a persistent supervisor, signed boot, or hardware qualification. The current source adds pixel-by-pixel framebuffer readback; CI evidence for that additional check is pending. No physical hardware, internal disk, EFI variables, firmware or Secure Boot state was modified.
