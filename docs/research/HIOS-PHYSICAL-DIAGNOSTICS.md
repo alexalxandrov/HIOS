@@ -38,7 +38,9 @@ The intent is to separate two independent facts:
 
 The existing visible `HIOS_ROOT_TASK_ENTERED display=gop` message remains a framebuffer-pixel checkpoint and is intentionally not used as the only root-task-entry signal.
 
-The source change is awaiting automated QEMU/OVMF validation. The markers themselves are not yet physical-hardware evidence.
+The root-task marker commit was followed by a GOP diagnostic text panel implementation on the same branch. The panel is a bounded top-left framebuffer region with **80 columns × 12 rows**, 5×7 glyphs in 6×8 cells, and a rolling 12-line log. The framebuffer mapping is sized from the actual GOP pitch and debug-panel dimensions (not from the small 84×7 final-banner area); page count is bounded at 256, and the CSpace range search fails closed if enough empty slots are unavailable. Early checkpoints are buffered before GOP mapping and replayed when the display path becomes ready. The panel reports stage pass/begin checkpoints and selected fatal stages; serial `printf` checkpoints remain independent of display availability.
+
+The UEFI/OVMF workflow now requires `HIOS_DEBUG_SCREEN_READY cols=80 rows=12 char_height=8 mapped_pages=` in addition to the existing final-banner pixel readback. CI must pass on the exact current head before this is considered validated. The screen-panel code and its OVMF marker are still not physical-hardware evidence.
 
 ## 3. seL4 serial-port configuration: source-audited
 
@@ -62,7 +64,7 @@ References:
 
 The checked-in hardware inventory records PCI function `00:16.3`, Intel Cannon Point-LP Keyboard and Text (KT) Redirection, PCI ID `8086:9de3`, with Linux driver `serial`. This is a plausible serial diagnostic endpoint, distinct from assuming a legacy COM1 at `0x3f8`.
 
-The prior hardware report did **not** preserve its live BAR/I/O-port address, ttyS mapping, or whether Intel AMT Serial-over-LAN is provisioned. Those fields remain unknown. A separate Linux report is not enough to infer this laptop's BAR.
+A fresh read-only inventory supplied by the owner now preserves the live BAR/I/O-port address and ttyS mapping. Intel AMT provisioning was checked independently and is `unprovisioned`; this does not establish that Serial-over-LAN is enabled or reachable.
 
 Intel's Cannon Point-LP PCH datasheet identifies device `9de3` as D22:F3, Keyboard and Text Redirection. Intel describes the KT/SOL function as a standard PCI serial device that can redirect serial data to a management console through integrated LAN. That establishes the device's intended role, not that AMT/SOL is enabled or remotely reachable on this particular HP.
 
@@ -110,3 +112,29 @@ Record the actual I/O BAR start/length and the matching ttyS mapping. If the dev
 6. Only then prepare a new USB image. Physical write and one-time F9 boot require fresh owner approval and fresh USB identification.
 
 No internal storage, UEFI NVRAM, BootOrder, Secure Boot state/keys, firmware, PCI configuration or AMT provisioning has been changed by this work.
+
+
+## 7. Updated Target 001 findings — 2026-12-23
+
+The owner supplied a fresh inventory from Linux on the HP EliteBook x360 1030 G4, BIOS R94 01.32.00. The shell prompt identified the session as Kali; the USB image writing itself was performed on Parrot OS.
+
+- PCI function `00:16.3`: Intel Cannon Point-LP KT Redirection, PCI ID `8086:9de3`, driver `serial`, module `8250_pci`.
+- BAR0: I/O ports `0x4060–0x4067` (8 bytes).
+- BAR1: MMIO `0xe9213000–0xe9213fff` (4 KiB).
+- tty: `/dev/ttyS0`, sysfs device path resolves to PCI function `0000:00:16.3`.
+- Kernel driver report: `ttyS0 at I/O 0x4060 (irq = 19, base_baud = 115200) is a 16550A`.
+- MEI: PCI `00:16.0`, `8086:9de0`, driver `mei_me`; `/dev/mei0` exists, state `ENABLED`.
+- MEI firmware version `12.0.96.2562`; HBM `2.2`.
+- `mei-amt-check`: AMT present true, provisioning state `unprovisioned`, legacy mode false.
+
+This confirms the KT serial function and its I/O BAR and confirms the MEI transport responds. It does **not** prove AMT provisioning or SOL availability. No AMT, BIOS or firmware settings were changed. The I/O base is a Target 001 observation and must not be treated as a universal HIOS constant.
+
+## 8. Updated next gates
+
+1. Complete exact-head native QEMU and ten cold UEFI/OVMF CI for the expanded GOP diagnostic screen; require the panel-ready marker and retain evidence.
+2. Integrate the cumulative tested feature branch into `main`, as explicitly requested by the owner, and verify the resulting main SHA and CI state.
+3. Prepare a new UEFI image from the merged main commit, with exact SHA-256 and image-validation evidence.
+4. Obtain fresh USB inventory and explicit approval before any new physical write; then test via the one-time F9 boot menu.
+5. Physical root-task entry and visible GOP output remain UNQUALIFIED until demonstrated on Target 001.
+
+AMT provisioning/network changes are not required for the visible GOP diagnostic panel and remain separate owner-controlled operations. No internal storage, UEFI NVRAM, BootOrder, Secure Boot state/keys, firmware, PCI configuration or AMT provisioning has been changed by this work.
