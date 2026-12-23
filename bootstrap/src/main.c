@@ -785,7 +785,7 @@ static bool report_framebuffer_device_untyped(
 
     /*
      * Map only the bounded top-left debug console rectangle: 80 glyph columns
-     * by 12 rows, each glyph 6x8 pixels. Extent includes the native GOP pitch
+     * by 16 rows, each glyph 6x8 pixels. Extent includes the native GOP pitch
      * for every scanline, but the renderer touches only 480 pixels per row.
      */
     const uint64_t required_bytes =
