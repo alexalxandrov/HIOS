@@ -63,6 +63,7 @@ static volatile seL4_Uint32 child_slot1_tag;
 static volatile seL4_Uint32 child_nonempty_slots;
 static seL4_CPtr hios_used_untyped_caps[24];
 static seL4_Word hios_used_untyped_count;
+static seL4_CPtr hios_framebuffer_page_table_source_slot = (seL4_CPtr)-1;
 
 #if CONFIG_MAX_NUM_BOOTINFO_UNTYPED_CAPS != HIOS_EXPECTED_MAX_UNTYPED_CAPS
 #error "HIOS bootstrap profile and generated seL4 BootInfo capacity differ"
@@ -666,7 +667,7 @@ typedef struct __attribute__((packed)) {
 _Static_assert(sizeof(hios_multiboot2_fb_t) == 22,
                "seL4 17.0.0 X64 framebuffer payload must be 22 bytes");
 
-#define HIOS_FB_BANNER_VADDR 0x00500000u
+#define HIOS_FB_BANNER_VADDR 0x005a0000u
 #define HIOS_FB_BANNER_WIDTH 84u
 #define HIOS_FB_BANNER_HEIGHT 7u
 #define HIOS_FB_DEBUG_COLS 80u
@@ -678,6 +679,8 @@ _Static_assert(sizeof(hios_multiboot2_fb_t) == 22,
 #define HIOS_FB_DEBUG_TOTAL_HEIGHT_PIXELS (HIOS_FB_DEBUG_TOP_PIXELS + HIOS_FB_DEBUG_HEIGHT_PIXELS)
 #define HIOS_FB_MAX_CARVE_STEPS 128u
 #define HIOS_FB_MIN_UNTYPED_BITS 4u
+#define HIOS_FB_PAGE_TABLE_MIN_UNTYPED_BITS 17u
+#define HIOS_FB_PAGE_TABLE_SPAN_BYTES (UINT64_C(1) << 21)
 #define HIOS_FB_MAX_UNTYPED_BITS 47u
 
 static hios_multiboot2_fb_t hios_framebuffer_info;
@@ -1013,8 +1016,10 @@ static untyped_candidate_t select_smallest_ram_untyped(const seL4_BootInfo *boot
     const seL4_Word count = bootinfo->untyped.end - bootinfo->untyped.start;
 
     for (seL4_Word i = 0; i < count; ++i) {
+        const seL4_CPtr cap = bootinfo->untyped.start + i;
         const seL4_UntypedDesc descriptor = bootinfo->untypedList[i];
-        if (descriptor.isDevice || descriptor.sizeBits < minimum_bits) {
+        if (descriptor.isDevice || descriptor.sizeBits < minimum_bits ||
+            cap == hios_framebuffer_page_table_source_slot) {
             continue;
         }
         if (!selected.found || descriptor.sizeBits < selected.descriptor.sizeBits) {
@@ -1209,6 +1214,7 @@ static untyped_candidate_t select_ram_untyped_excluding(const seL4_BootInfo *boo
         const seL4_CPtr cap = bootinfo->untyped.start + i;
         const seL4_UntypedDesc descriptor = bootinfo->untypedList[i];
         if (descriptor.isDevice || descriptor.sizeBits < minimum_bits ||
+            cap == hios_framebuffer_page_table_source_slot ||
             cap == exclude_a || cap == exclude_b || cap == exclude_c ||
             cap == exclude_d) {
             continue;
@@ -1240,7 +1246,8 @@ static untyped_candidate_t select_ram_untyped_inventory(
                 break;
             }
         }
-        if (excluded || descriptor.isDevice || descriptor.sizeBits < minimum_bits) {
+        if (excluded || descriptor.isDevice || descriptor.sizeBits < minimum_bits ||
+            cap == hios_framebuffer_page_table_source_slot) {
             continue;
         }
         if (!selected.found || descriptor.sizeBits < selected.descriptor.sizeBits) {
@@ -3342,7 +3349,6 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
         puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR invalid_mapping_or_carve_extent");
         return -1;
     }
-
     const uint64_t virtual_map_start = HIOS_FB_BANNER_VADDR;
     if (virtual_map_start > UINT64_MAX - hios_framebuffer_mapping_bytes) {
         puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR virtual_map_extent_overflow");
@@ -3350,26 +3356,59 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
     }
     const uint64_t virtual_map_end =
         virtual_map_start + hios_framebuffer_mapping_bytes;
-    const uint64_t page_table_span = UINT64_C(1) << 21;
-    const uint64_t existing_page_table_vaddr =
-        virtual_map_start & ~(page_table_span - 1u);
-    const uint64_t existing_page_table_end =
-        existing_page_table_vaddr + page_table_span;
-    if (virtual_map_end > existing_page_table_end) {
-        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR framebuffer_crosses_existing_page_table_window");
+    const uint64_t page_table_span = HIOS_FB_PAGE_TABLE_SPAN_BYTES;
+    const uint64_t next_page_table_vaddr =
+        (virtual_map_start + page_table_span - 1u) & ~(page_table_span - 1u);
+    const bool needs_additional_page_table = virtual_map_end > next_page_table_vaddr;
+    if (needs_additional_page_table &&
+        virtual_map_end > next_page_table_vaddr + page_table_span) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR framebuffer_requires_multiple_missing_page_tables");
         return -1;
     }
-    printf("HIOS_FRAMEBUFFER_PAGE_TABLE_PLAN additional=0 existing_vaddr=0x%" PRIx64
-           " next_boundary=0x%" PRIx64 " map_end=0x%" PRIx64 "\n",
-           existing_page_table_vaddr, existing_page_table_end, virtual_map_end);
+
     const seL4_Word actual_slots =
         hios_framebuffer_carve_step_count + page_count;
-    const seL4_Word required_slots = actual_slots < 2 ? 2 : actual_slots;
+    const seL4_Word base_required_slots = actual_slots < 2 ? 2 : actual_slots;
+    const seL4_Word page_table_slot_count = needs_additional_page_table ? 1u : 0u;
+    if (page_table_slot_count > (seL4_Word)-1 - base_required_slots) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR cspace_slot_extent_overflow");
+        return -1;
+    }
+    const seL4_Word required_slots = base_required_slots + page_table_slot_count;
 
     seL4_CPtr reserved_slots = 0;
     if (!find_framebuffer_root_slot_range(bootinfo, required_slots, &reserved_slots)) {
         puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR no_dedicated_root_cspace_slot_range");
         return -1;
+    }
+
+    seL4_CPtr page_table_slot = (seL4_CPtr)-1;
+    if (needs_additional_page_table) {
+        const untyped_candidate_t page_table_source =
+            select_smallest_ram_untyped(bootinfo, HIOS_FB_PAGE_TABLE_MIN_UNTYPED_BITS);
+        if (!page_table_source.found) {
+            puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR no_ram_untyped_for_additional_page_table");
+            return -1;
+        }
+        hios_framebuffer_page_table_source_slot = page_table_source.cap;
+        if (remember_untyped_source(page_table_source.cap) != 0) {
+            puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR page_table_source_inventory_failed");
+            return -1;
+        }
+        page_table_slot = reserved_slots + actual_slots;
+        if (require_cap_tag(page_table_slot, HIOS_CAP_TAG_NULL,
+                            "framebuffer_additional_page_table_destination") != 0 ||
+            require_cap_tag(page_table_source.cap, HIOS_CAP_TAG_UNTYPED,
+                            "framebuffer_additional_page_table_source") != 0) {
+            puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR page_table_cap_invariant_failed");
+            return -1;
+        }
+        printf("HIOS_FRAMEBUFFER_PAGE_TABLE_PLAN source_slot=%" PRIuPTR
+               " size_bits=%u destination_slot=%" PRIuPTR
+               " vaddr=0x%" PRIx64 "\n",
+               (uintptr_t)page_table_source.cap,
+               (unsigned)page_table_source.descriptor.sizeBits,
+               (uintptr_t)page_table_slot, next_page_table_vaddr);
     }
     hios_debug_screen_log("GOP OFFSET RETYPE TEST BEGIN");
     if (exercise_framebuffer_device_untyped_offset_retype(
@@ -3454,6 +3493,31 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
     }
 
     hios_debug_screen_log("GOP FRAME RETYPE PASS");
+    if (needs_additional_page_table) {
+        hios_debug_screen_log("GOP ADDITIONAL PAGE TABLE BEGIN");
+        const seL4_Error page_table_retype = seL4_Untyped_Retype(
+            hios_framebuffer_page_table_source_slot, seL4_X86_PageTableObject, 0,
+            seL4_CapInitThreadCNode, 0, 0, page_table_slot, 1);
+        if (page_table_retype != seL4_NoError ||
+            seL4_DebugCapIdentify(page_table_slot) == HIOS_CAP_TAG_NULL) {
+            printf("HIOS_FRAMEBUFFER_PROGRESS_ERROR page_table_retype result=%u\n",
+                   (unsigned)page_table_retype);
+            return -1;
+        }
+        const seL4_Error page_table_map = seL4_X86_PageTable_Map(
+            page_table_slot, seL4_CapInitThreadVSpace,
+            (seL4_Word)next_page_table_vaddr, seL4_X86_Default_VMAttributes);
+        if (page_table_map != seL4_NoError) {
+            printf("HIOS_FRAMEBUFFER_PROGRESS_ERROR page_table_map vaddr=0x%" PRIx64
+                   " result=%u\n", next_page_table_vaddr, (unsigned)page_table_map);
+            return -1;
+        }
+        printf("HIOS_FRAMEBUFFER_PAGE_TABLE_READY source_slot=%" PRIuPTR
+               " cap_slot=%" PRIuPTR " vaddr=0x%" PRIx64 " result=0\n",
+               (uintptr_t)hios_framebuffer_page_table_source_slot,
+               (uintptr_t)page_table_slot, next_page_table_vaddr);
+        hios_debug_screen_log("GOP ADDITIONAL PAGE TABLE READY");
+    }
     hios_debug_screen_log("GOP PAGE MAP BEGIN");
     for (seL4_Word i = 0; i < page_count; ++i) {
         const seL4_Word vaddr = HIOS_FB_BANNER_VADDR + i * page_size;
@@ -3469,10 +3533,6 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
     }
 
     hios_debug_screen_log("GOP PAGE MAP PASS");
-    printf("HIOS_FRAMEBUFFER_PAGE_TABLE_READY additional=0 active_vaddr=0x%" PRIx64
-           " verification=page_map_pass\n",
-           existing_page_table_vaddr);
-    hios_debug_screen_log("GOP EXISTING PAGE TABLE READY");
     hios_framebuffer_page_count = page_count;
     hios_framebuffer_mapped = true;
     hios_debug_screen_log("HIOS BOOT DEBUG READY");
