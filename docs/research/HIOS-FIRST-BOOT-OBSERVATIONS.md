@@ -33,3 +33,27 @@ HIOS_GRUB_UEFI_ENTRY
 4. Do not change firmware settings, Secure Boot, EFI NVRAM/BootOrder or the internal Kali disk as part of this diagnosis.
 
 **Current result:** `UEFI → GRUB EFI entry` observed; `GRUB → Multiboot2 → seL4 → HIOS_PC_BOOTED` remains unverified.
+
+## Follow-up — execution stopped after the entry marker
+
+The owner confirmed that the display remained stuck on `HIOS_GRUB_UEFI_ENTRY`; no subsequent GRUB marker or kernel output was observed.
+
+The exact GRUB script embedded by the candidate workflow prints that marker immediately before:
+```grub
+search --no-floppy --label --set=root HIOSBOOT
+multiboot2 /boot/sel4kernel
+module2 /boot/hios-rootserver
+boot
+```
+
+Therefore, the visible output alone cannot distinguish a stall/failure in `search` from the following kernel-load step. The serial-console errors are emitted before the entry marker and are separately addressed by making serial optional.
+
+A diagnostic candidate has been committed to `feature/persistent-supervisor-tcb-prototype` as `aec60e488e1ddfc6fee97bd2ff677cda01e3404e`. It:
+- attempts COM0 only conditionally and retains the default console if serial is unavailable;
+- emits separate markers around the volume search, Multiboot2 kernel load, root-task module load and final handoff;
+- makes the OVMF workflow require the new stage markers.
+
+Validation is running in GitHub Actions (bootstrap/QEMU run #233 and UEFI/OVMF run #48); results must be checked before using a rebuilt image. This candidate has not yet been validated or written to the USB.
+
+**Current physical observation:** screen remains at `HIOS_GRUB_UEFI_ENTRY`; the next-stage failure location is not yet isolated.
+
