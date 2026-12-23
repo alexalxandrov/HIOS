@@ -1707,6 +1707,21 @@ static int prepare_service_vspace(seL4_CPtr service_source,
  * authority remains in the root task in this phase; this is not yet the final
  * delegated service manager.
  */
+static int hios_supervisor_test_rpc(seL4_CPtr request_endpoint, seL4_CPtr reply_endpoint,
+    seL4_Word request_id, seL4_Word opcode, seL4_Word service_id, seL4_Word generation,
+    seL4_Word value, seL4_Word expected_status, seL4_Word expected_generation, seL4_Word expected_state) {
+    seL4_Word version=HIOS_SUPERVISOR_PROTOCOL_VERSION,op=opcode,id=request_id,service=service_id;
+    seL4_SetMR(4,generation); seL4_SetMR(5,value);
+    seL4_SendWithMRs(request_endpoint,seL4_MessageInfo_new(HIOS_SUPERVISOR_REQUEST_LABEL,0,0,6),&version,&op,&id,&service);
+    seL4_Word badge=0,rv=0,rop=0,rid=0,status=0;
+    const seL4_MessageInfo_t reply=seL4_RecvWithMRs(reply_endpoint,&badge,&rv,&rop,&rid,&status);
+    const seL4_Word rs=seL4_GetMR(4),rg=seL4_GetMR(5),state=seL4_GetMR(6);
+    if (seL4_MessageInfo_get_label(reply)!=HIOS_SUPERVISOR_REPLY_LABEL || seL4_MessageInfo_get_length(reply)!=7 || seL4_MessageInfo_get_extraCaps(reply)!=0 || badge!=0 || rv!=HIOS_SUPERVISOR_PROTOCOL_VERSION || rop!=opcode || rid!=request_id || status!=expected_status || rs!=service_id || rg!=expected_generation || state!=expected_state) {
+        printf("HIOS_SUPERVISOR_ERROR ledger_rpc id=%" PRIuPTR " op=%" PRIuPTR " status=%" PRIuPTR " expected=%" PRIuPTR "\n",(uintptr_t)request_id,(uintptr_t)opcode,(uintptr_t)status,(uintptr_t)expected_status); return -1;
+    }
+    return 0;
+}
+
 static int run_persistent_supervisor_tcb_experiment(
     const seL4_BootInfo *bootinfo,
     seL4_CPtr endpoint_source,
@@ -1838,43 +1853,32 @@ static int run_persistent_supervisor_tcb_experiment(
          " asid=assigned delegated_caps=2 delegated_untyped=0 device_caps=0");
     hios_debug_screen_log("PERSISTENT SUPERVISOR TCB READY");
 
-    /*
-     * A stale generation is rejected before four valid pings. The fifth reply
-     * proves the task remains in its receive loop after the original handshake.
-     */
-    for (seL4_Word request_id = 0; request_id <= 4; ++request_id) {
-        const seL4_Word request_generation = request_id == 0 ? 0 : 1;
-        seL4_Word version = HIOS_SUPERVISOR_PROTOCOL_VERSION;
-        seL4_Word opcode = HIOS_SUPERVISOR_OP_PING;
-        seL4_Word id = request_id;
-        seL4_Word generation = request_generation;
-        seL4_SendWithMRs(
-            request_endpoint,
-            seL4_MessageInfo_new(HIOS_SUPERVISOR_REQUEST_LABEL, 0, 0, 4),
-            &version, &opcode, &id, &generation);
-
-        seL4_Word reply_version = 0;
-        seL4_Word reply_opcode = 0;
-        seL4_Word reply_id = 0;
-        seL4_Word reply_status = 0;
-        const seL4_MessageInfo_t reply = seL4_RecvWithMRs(
-            reply_endpoint, &badge, &reply_version, &reply_opcode,
-            &reply_id, &reply_status);
-        const seL4_Word expected_status =
-            request_id == 0 ? HIOS_SUPERVISOR_STATUS_STALE_GENERATION :
-                              HIOS_SUPERVISOR_STATUS_OK;
-        if (seL4_MessageInfo_get_label(reply) != HIOS_SUPERVISOR_REPLY_LABEL ||
-            seL4_MessageInfo_get_length(reply) != 4 ||
-            seL4_MessageInfo_get_extraCaps(reply) != 0 ||
-            badge != 0 || reply_version != HIOS_SUPERVISOR_PROTOCOL_VERSION ||
-            reply_opcode != HIOS_SUPERVISOR_OP_PING || reply_id != request_id ||
-            reply_status != expected_status) {
-            printf("HIOS_SUPERVISOR_ERROR request_reply_invalid id=%" PRIuPTR
-                   " status=%" PRIuPTR "\n",
-                   (uintptr_t)request_id, (uintptr_t)reply_status);
-            return -1;
-        }
-    }
+    /* Fixed two-service ledger is exercised over the resident seL4 IPC path. */
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,1u,1u,0u,0u,0u,2u,0u,0u)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,2u,1u,0u,1u,0u,0u,1u,0u)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,3u,2u,1u,1u,1u,0u,1u,1u)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,4u,2u,1u,1u,1u,4u,1u,1u)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,5u,3u,1u,1u,0u,7u,1u,1u)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,6u,3u,1u,1u,2u,0u,1u,2u)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,7u,3u,1u,0u,3u,2u,1u,2u)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,8u,4u,1u,0u,0u,0u,1u,2u)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,9u,3u,1u,1u,3u,0u,1u,3u)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,10u,3u,1u,1u,4u,0u,1u,4u)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,11u,3u,1u,1u,0u,0u,1u,0u)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,12u,5u,1u,1u,0u,0u,1u,0u)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,13u,4u,1u,0u,0u,8u,1u,0u)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,14u,2u,1u,1u,1u,2u,1u,0u)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,15u,2u,1u,2u,1u,0u,2u,1u)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,16u,3u,1u,2u,2u,0u,2u,2u)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,17u,2u,2u,1u,1u,0u,1u,1u)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,18u,3u,2u,1u,2u,0u,1u,2u)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,19u,5u,2u,1u,0u,6u,1u,2u)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,20u,3u,2u,1u,4u,0u,1u,4u)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,21u,3u,2u,1u,0u,0u,1u,0u)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,22u,5u,2u,1u,0u,0u,1u,0u)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,23u,2u,99u,1u,1u,5u,1u,0u)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,24u,65535u,1u,2u,0u,3u,2u,2u)!=0) return -1;
+    puts("HIOS_SUPERVISOR_LEDGER_PASS services=2 monotonic_generations=1 bounded_transitions=1 stale_rejected=1 query=1 unregister_stopped_only=1 authority=endpoint_only");
 
     if (seL4_DebugCapIdentify(supervisor_tcb) == HIOS_CAP_TAG_NULL ||
         seL4_DebugCapIdentify(supervisor_cnode) == HIOS_CAP_TAG_NULL ||
