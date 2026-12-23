@@ -87,6 +87,7 @@ def create_manifest(
     *,
     repository: str,
     source_commit: str,
+    workflow_commit: str,
     git_ref: str,
     workflow_run_id: str,
     workflow_run_attempt: str,
@@ -96,7 +97,9 @@ def create_manifest(
     if not root.is_dir():
         raise ManifestError(f"artifact directory does not exist: {root}")
     if not COMMIT_SHA.fullmatch(source_commit):
-        raise ManifestError("source commit must be a full 40-character lowercase SHA")
+        raise ManifestError("bootstrap commit must be a full 40-character lowercase SHA")
+    if not COMMIT_SHA.fullmatch(workflow_commit):
+        raise ManifestError("UEFI workflow commit must be a full 40-character lowercase SHA")
     if not repository.strip() or not git_ref.strip():
         raise ManifestError("repository and git ref must be non-empty")
     if not workflow_run_id.isdigit() or not workflow_run_attempt.isdigit():
@@ -130,7 +133,8 @@ def create_manifest(
         "schema": SCHEMA,
         "source": {
             "repository": repository,
-            "commit": source_commit,
+            "workflow_commit": workflow_commit,
+            "bootstrap_commit": source_commit,
             "ref": git_ref,
         },
         "workflow": {
@@ -178,6 +182,7 @@ def write_manifest(
     *,
     repository: str,
     source_commit: str,
+    workflow_commit: str,
     git_ref: str,
     workflow_run_id: str,
     workflow_run_attempt: str,
@@ -186,6 +191,7 @@ def write_manifest(
         artifact_dir,
         repository=repository,
         source_commit=source_commit,
+        workflow_commit=workflow_commit,
         git_ref=git_ref,
         workflow_run_id=workflow_run_id,
         workflow_run_attempt=workflow_run_attempt,
@@ -206,7 +212,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--artifact-dir", type=Path, required=True)
     parser.add_argument("--repository", required=True)
-    parser.add_argument("--source-commit", required=True)
+    parser.add_argument("--source-commit", required=True, help="Exact commit for the bootstrap/QEMU input ELF")
+    parser.add_argument("--workflow-commit", required=True, help="Exact commit checked out by the UEFI image builder")
     parser.add_argument("--ref", required=True)
     parser.add_argument("--workflow-run-id", required=True)
     parser.add_argument("--workflow-run-attempt", required=True)
@@ -216,6 +223,7 @@ def main() -> int:
             args.artifact_dir,
             repository=args.repository,
             source_commit=args.source_commit,
+            workflow_commit=args.workflow_commit,
             git_ref=args.ref,
             workflow_run_id=args.workflow_run_id,
             workflow_run_attempt=args.workflow_run_attempt,
@@ -226,7 +234,8 @@ def main() -> int:
     image = data["image"]
     print(
         "HIOS_BUILD_MANIFEST_VALID "
-        f"source_commit={data['source']['commit']} "
+        f"workflow_commit={data['source']['workflow_commit']} "
+        f"bootstrap_commit={data['source']['bootstrap_commit']} "
         f"image={image['filename']} bytes={image['bytes']} "
         f"sha256={image['sha256']} "
         f"manifest_sha256={sha256_file(manifest_path)}"
