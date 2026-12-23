@@ -636,7 +636,8 @@ jobs:
             run_pid=$!
             run_marker=0
             for poll_index in $(seq 1 300); do
-              if grep -Fq 'HIOS_PC_BOOTED display=gop' "$run_serial"; then
+              if grep -Fq 'HIOS_PC_BOOTED display=gop' "$run_serial" &&
+                 grep -Fq 'HIOS_DIAG_STAGE final_idle_loop' "$run_serial"; then
                 run_marker=1
                 break
               fi
@@ -652,7 +653,7 @@ jobs:
 
             if [[ "$run_marker" -ne 1 ]]; then
               cat "$run_qemu" "$run_serial" "$run_debug"
-              echo "UEFI cold run $run_index/10 did not reach HIOS_PC_BOOTED"
+              echo "UEFI cold run $run_index/10 did not reach HIOS_PC_BOOTED and final_idle_loop"
               exit 1
             fi
             for required in \
