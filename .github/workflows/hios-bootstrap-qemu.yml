@@ -13,9 +13,12 @@ on:
       - feature/supervisor-lifecycle-prototype
       - feature/independent-client-restart-prototype
       - feature/supervisor-event-loop-prototype
+      - feature/grub-uefi-ovmf-prototype
     paths:
       - "bootstrap/**"
       - "tools/verify_hios_child_elf.py"
+      - "tools/verify_multiboot2_framebuffer_header.py"
+      - "patches/sel4-17.0.0/*.patch"
       - "docs/components/sel4-tutorial-build-glue.md"
       - "docs/research/ONE-OBJECT-RETYPE-EXPERIMENT.md"
       - "docs/research/CHILD-TCB-CSPACE-ISOLATION-PLAN.md"
@@ -33,6 +36,8 @@ on:
     paths:
       - "bootstrap/**"
       - "tools/verify_hios_child_elf.py"
+      - "tools/verify_multiboot2_framebuffer_header.py"
+      - "patches/sel4-17.0.0/*.patch"
       - "docs/components/sel4-tutorial-build-glue.md"
       - "docs/research/ONE-OBJECT-RETYPE-EXPERIMENT.md"
       - "docs/research/CHILD-TCB-CSPACE-ISOLATION-PLAN.md"
@@ -119,19 +124,22 @@ jobs:
             echo "- HIOS root-task source: $GITHUB_SHA"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Apply HIOS X64 NX kernel patch
+      - name: Apply HIOS NX and Multiboot2 framebuffer kernel patches
         run: |
           set -Eeuo pipefail
           KERNEL="$RUNNER_TEMP/hios-workspace/kernel"
-          PATCH="$GITHUB_WORKSPACE/patches/sel4-17.0.0/0001-x86-64-require-nx-and-enable-nxe.patch"
+          NX_PATCH="$GITHUB_WORKSPACE/patches/sel4-17.0.0/0001-x86-64-require-nx-and-enable-nxe.patch"
+          FRAMEBUFFER_PATCH="$GITHUB_WORKSPACE/patches/sel4-17.0.0/0002-multiboot2-request-framebuffer.patch"
           EXEC_SCRIPT="$GITHUB_WORKSPACE/tools/apply_sel4_x64_execute_patch.py"
-          git -C "$KERNEL" apply --check "$PATCH"
-          git -C "$KERNEL" apply "$PATCH"
+          git -C "$KERNEL" apply --check "$NX_PATCH"
+          git -C "$KERNEL" apply "$NX_PATCH"
+          git -C "$KERNEL" apply --check "$FRAMEBUFFER_PATCH"
+          git -C "$KERNEL" apply "$FRAMEBUFFER_PATCH"
           python3 "$EXEC_SCRIPT" "$KERNEL"
           git -C "$KERNEL" diff --check
           git -C "$KERNEL" diff --stat
           git -C "$KERNEL" diff --binary > "$RUNNER_TEMP/hios-kernel-patch.diff"
-          sha256sum "$PATCH" "$EXEC_SCRIPT" | tee "$RUNNER_TEMP/hios-kernel-patch.sha256"
+          sha256sum "$NX_PATCH" "$FRAMEBUFFER_PATCH" "$EXEC_SCRIPT" | tee "$RUNNER_TEMP/hios-kernel-patch.sha256"
           cat "$RUNNER_TEMP/hios-kernel-patch.sha256" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Stage HIOS root-task project in pinned tutorial workspace
@@ -170,7 +178,9 @@ jobs:
           find "$BUILD" -type f -name 'hios-bootstrap' -print -quit | grep -q .
           find "$BUILD" -type f -name 'kernel.elf' -print -quit | grep -q .
           file "$(find "$BUILD" -type f -name 'hios-bootstrap' -print -quit)"
-          file "$(find "$BUILD" -type f -name 'kernel.elf' -print -quit)"
+          KERNEL_ELF="$(find "$BUILD" -type f -name 'kernel.elf' -print -quit)"
+          file "$KERNEL_ELF"
+          python3 "$GITHUB_WORKSPACE/tools/verify_multiboot2_framebuffer_header.py" "$KERNEL_ELF"
 
       - name: Capture exact linked ELF and boot-module evidence
         run: |
