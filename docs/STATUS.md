@@ -1,5 +1,14 @@
 # HIOS engineering status and agent handoff
 
+## 2026-12-23 — first UEFI/OVMF end-to-end HIOS boot path passed
+
+- Draft [PR #31](https://github.com/alexalxandrov/HIOS/pull/31) adds a removable GPT/FAT32 UEFI image with `EFI/BOOT/BOOTX64.EFI`, GRUB2 x86_64-efi and a direct Multiboot2 handoff.
+- Hosted QEMU/OVMF run [#51346770700](https://github.com/alexalxandrov/HIOS/actions/runs/51346770700) passed. It booted the pinned seL4 kernel and HIOS root task from an emulated removable USB device; the kernel validated NX, accepted ACPI RSDT/MADT, started both isolated services, exercised the client fault/revoke/restart path and reached `HIOS_BOOTSTRAP_READY prototype=9`.
+- The observed physical ranges were kernel `[0x100000, 0xa13000)` and first boot module `[0x1992000, 0x23a5000)`; the module starts above the complete kernel-image reservation. The module ELF content/program headers were not modified: the packaging step adds zero padding after the ELF payload so GRUB cannot place it in a PT_LOAD gap inside seL4's contiguous kernel reservation.
+- The boot chain used unsigned developer GRUB under OVMF with Secure Boot not enabled. It does **not** qualify Secure Boot/shim-lock, signed manifests, TPM measurements, anti-rollback, framebuffer display, Target 001 firmware or physical hardware.
+- The HIOS supervisor in this result is still the finite prototype-9 root-task experiment; it is not the persistent supervisor proposed by PR #30. The kernel/boot artifact is not a desktop.
+- No physical USB stick was written, no internal disk or Kali was touched, and no EFI NVRAM, Secure Boot, key database or firmware setting was changed. The physical Target 001 boot remains unauthorized and separately gated.
+
 ## 2026-12-23 — shared supervisor event endpoint validated
 
 - [PR #29](https://github.com/alexalxandrov/HIOS/pull/29) remains Draft and is stacked on PR #28. No prototype branches are merged to `main`; current main HEAD remains `045412695a03a24a979a417ee6bf5da72d3ad5b0`.
