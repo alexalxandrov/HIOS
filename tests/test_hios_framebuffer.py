@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Tests for Multiboot2 framebuffer request and seL4 BootInfo parsing."""
+from __future__ import annotations
+
+import struct
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from tools.hios_bootinfo import (
+    BOOTINFO_ID_X86_FRAMEBUFFER,
+    BootInfoError,
+    ExtraBootInfoChunk,
+    parse_bootinfo,
+)
+from tools.hios_framebuffer import parse_x86_framebuffer_chunk
+from tools.verify_multiboot2_framebuffer_header import (
+    HeaderError,
+    verify_multiboot2_framebuffer_header,
+)
+
+PAGE_BYTES = 4096
+MB2_MAGIC = 0xE85250D6
+
+
+def make_framebuffer_payload(
+    *, address: int = 0xE0000000, pitch: int = 7680,
+    width: int = 1920, height: int = 1080, bpp: int = 32,
+    pixel_type: int = 1,
+) -> bytes:
+    return struct.pack("<QIIIBB", address, pitch, width, height, bpp, pixel_type)
+
+
+def make_bootinfo_with_extra(extra: bytes) -> tuple[bytearray, bytes]:
+    frame = bytearray(PAGE_BYTES)
+    struct.pack_into("<QQQQQ", frame, 0, len(extra), 0, 1, 0, 0x200000)
+    regions = {
+        "empty": (60, 1 << 12),
+        "shared_frames": (0, 0),
+        "user_image_frames": (20, 24),
+        "user_image_paging": (24, 28),
+        "io_space_caps": (0, 0),
+        "extra_bi_pages": (16, 17),
+    }
+    offsets = {
+        "empty": 40, "shared_frames": 56, "user_image_frames": 72,
+        "user_image_paging": 88, "io_space_caps": 104, "extra_bi_pages": 120,
+    }
+    for name, (start, end) in regions.items():
+        struct.pack_into("<QQ", frame, offsets[name], start, end)
+    struct.pack_into("<Q", frame, 136, 12)
+    struct.pack_into("<Q", frame, 144, 0)
+    struct.pack_into("<QQ", frame, 152, 28, 28)
+    return frame, extra
+
+
+def make_mb2_kernel_header(*, framebuffer_flags: int = 0, corrupt_checksum: bool = False) -> bytes:
+    framebuffer_tag = struct.pack("<HHI", 5, framebuffer_flags, 20) + struct.pack("<III", 0, 0, 0)
+    framebuffer_tag += b"\x00" * 4  # next header tag starts on an 8-byte boundary
+    end_tag = struct.pack("<HHI", 0, 0, 8)
+    header_length = 16 + len(framebuffer_tag) + len(end_tag)
+    checksum = (-(MB2_MAGIC + header_length)) & 0xFFFFFFFF
+    if corrupt_checksum:
+        checksum ^= 1
+    header = struct.pack("<IIII", MB2_MAGIC, 0, header_length, checksum)
+    return b"\x00" * 64 + header + framebuffer_tag + end_tag
+
+
+class Multiboot2FramebufferHeaderTests(unittest.TestCase):
+    def test_required_zero-mode_framebuffer_request_is_accepted(self) -> None:
+        offset, length = verify_multiboot2_framebuffer_header(make_mb2_kernel_header())
+        self.assertEqual(offset, 64)
+        self.assertEqual(length, 48)
+
+    def test_optional_framebuffer_request_is_rejected(self) -> None:
+        with self.assertRaisesRegex(HeaderError, "mandatory"):
+            verify_multiboot2_framebuffer_header(make_mb2_kernel_header(framebuffer_flags=1))
+
+    def test_bad_multiboot2_checksum_is_rejected(self) -> None:
+        with self.assertRaisesRegex(HeaderError, "checksum"):
+            verify_multiboot2_framebuffer_header(make_mb2_kernel_header(corrupt_checksum=True))
+
+    def test_missing_framebuffer_request_is_rejected(self) -> None:
+        header_length = 24
+        checksum = (-(MB2_MAGIC + header_length)) & 0xFFFFFFFF
+        header = struct.pack("<IIII", MB2_MAGIC, 0, header_length, checksum)
+        return_blob = b"\x00" * 64 + header + struct.pack("<HHI", 0, 0, 8)
+        with self.assertRaisesRegex(HeaderError, "framebuffer request"):
+            verify_multiboot2_framebuffer_header(return_blob)
+
+
+class X86FramebufferBootInfoTests(unittest.TestCase):
+    def test_bootinfo_extra_chunk_decodes_1920x1080x32(self) -> None:
+        payload = make_framebuffer_payload()
+        extra = struct.pack("<QQ", BOOTINFO_ID_X86_FRAMEBUFFER, 16 + len(payload)) + payload
+        frame, supplied_extra = make_bootinfo_with_extra(extra)
+        info = parse_bootinfo(frame, supplied_extra)
+        framebuffer = parse_x86_framebuffer_chunk(info.extra_chunks[0])
+        self.assertEqual(framebuffer.width, 1920)
+        self.assertEqual(framebuffer.height, 1080)
+        self.assertEqual(framebuffer.bits_per_pixel, 32)
+        self.assertEqual(framebuffer.pitch_bytes, 7680)
+        self.assertEqual(framebuffer.byte_length, 8_294_400)
+        self.assertEqual(framebuffer.physical_address, 0xE0000000)
+        self.assertEqual(framebuffer.physical_end, 0xE07E9000)
+
+    def test_wrong_chunk_id_is_rejected(self) -> None:
+        chunk = ExtraBootInfoChunk(2, 16 + 22, make_framebuffer_payload())
+        with self.assertRaisesRegex(BootInfoError, "non-framebuffer"):
+            parse_x86_framebuffer_chunk(chunk)
+
+    def test_payload_size_must_match_pinned_kernel_structure(self) -> None:
+        chunk = ExtraBootInfoChunk(BOOTINFO_ID_X86_FRAMEBUFFER, 16 + 21, b"\x00" * 21)
+        with self.assertRaisesRegex(BootInfoError, "exactly 22"):
+            parse_x86_framebuffer_chunk(chunk)
+
+    def test_zero_address_and_dimensions_are_rejected(self) -> None:
+        for payload in (
+            make_framebuffer_payload(address=0),
+            make_framebuffer_payload(width=0),
+            make_framebuffer_payload(height=0),
+        ):
+            chunk = ExtraBootInfoChunk(BOOTINFO_ID_X86_FRAMEBUFFER, 38, payload)
+            with self.assertRaises(BootInfoError):
+                parse_x86_framebuffer_chunk(chunk)
+
+    def test_pitch_must_cover_a_complete_pixel_row(self) -> None:
+        chunk = ExtraBootInfoChunk(
+            BOOTINFO_ID_X86_FRAMEBUFFER, 38,
+            make_framebuffer_payload(pitch=7679),
+        )
+        with self.assertRaisesRegex(BootInfoError, "smaller than one pixel row"):
+            parse_x86_framebuffer_chunk(chunk)
+
+    def test_physical_range_overflow_is_rejected(self) -> None:
+        chunk = ExtraBootInfoChunk(
+            BOOTINFO_ID_X86_FRAMEBUFFER, 38,
+            make_framebuffer_payload(address=(1 << 64) - 4096, pitch=7680),
+        )
+        with self.assertRaisesRegex(BootInfoError, "wraps"):
+            parse_x86_framebuffer_chunk(chunk)
+
+    def test_unknown_pixel_layout_is_rejected(self) -> None:
+        chunk = ExtraBootInfoChunk(
+            BOOTINFO_ID_X86_FRAMEBUFFER, 38,
+            make_framebuffer_payload(pixel_type=3),
+        )
+        with self.assertRaisesRegex(BootInfoError, "pixel type"):
+            parse_x86_framebuffer_chunk(chunk)
+
+
+if __name__ == "__main__":
+    unittest.main()
