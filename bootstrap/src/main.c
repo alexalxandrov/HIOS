@@ -3628,7 +3628,7 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
         return -1;
     }
     const seL4_Error pd_map = seL4_X86_PageDirectory_Map(
-        page_table_pd_slot, page_table_pdpt_slot,
+        page_table_pd_slot, seL4_CapInitThreadVSpace,
         (seL4_Word)virtual_map_start, seL4_X86_Default_VMAttributes);
     printf("HIOS_FRAMEBUFFER_HIERARCHY_MAP level=PD vaddr=0x%" PRIx64
            " result=%u\n", virtual_map_start, (unsigned)pd_map);
