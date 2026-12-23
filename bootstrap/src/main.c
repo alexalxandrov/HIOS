@@ -2725,50 +2725,6 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
 }
 
 
-int main(int argc, char *argv[])
-{
-    (void)argc;
-    (void)argv;
-
-    if (validate_embedded_child_elf() != 0) {
-        for (;;) {
-            seL4_Yield();
-        }
-    }
-
-    const seL4_BootInfo *bootinfo = sel4runtime_bootinfo();
-    if (validate_bootinfo(bootinfo) != 0 ||
-        validate_framebuffer_bootinfo(bootinfo) != 0) {
-        for (;;) {
-            seL4_Yield();
-        }
-    }
-
-    seL4_CPtr endpoint_slot = 0;
-    seL4_CPtr endpoint_source_slot = 0;
-    if (run_retype_experiment(bootinfo, &endpoint_slot, &endpoint_source_slot) != 0) {
-        puts("HIOS_BOOTSTRAP_ERROR retype_experiment_failed");
-        fflush(stdout);
-        for (;;) {
-            seL4_Yield();
-        }
-    }
-
-    if (run_child_cspace_experiment(bootinfo, endpoint_slot, endpoint_source_slot) != 0) {
-        puts("HIOS_BOOTSTRAP_ERROR child_cspace_experiment_failed");
-        fflush(stdout);
-        for (;;) {
-            seL4_Yield();
-        }
-    }
-
-    puts("HIOS_BOOTSTRAP_READY prototype=9 authority=child-cspace-send-only-fault-reply"
-         " vspace=separate-asid memory_isolation=1 services=2"
-         " supervisor=lifecycle generations=2 notification=async source-domains=3"
-         " independent-client-restart=1 event-stream=shared-endpoint");
-    fflush(stdout);
-
-
 static bool find_empty_root_slot_range(const seL4_BootInfo *bootinfo,
                                        seL4_Word count,
                                        seL4_CPtr *first_out)
@@ -2903,6 +2859,51 @@ static int render_hios_boot_banner(const seL4_BootInfo *bootinfo)
            (uintptr_t)page_count);
     return 0;
 }
+
+
+int main(int argc, char *argv[])
+{
+    (void)argc;
+    (void)argv;
+
+    if (validate_embedded_child_elf() != 0) {
+        for (;;) {
+            seL4_Yield();
+        }
+    }
+
+    const seL4_BootInfo *bootinfo = sel4runtime_bootinfo();
+    if (validate_bootinfo(bootinfo) != 0 ||
+        validate_framebuffer_bootinfo(bootinfo) != 0) {
+        for (;;) {
+            seL4_Yield();
+        }
+    }
+
+    seL4_CPtr endpoint_slot = 0;
+    seL4_CPtr endpoint_source_slot = 0;
+    if (run_retype_experiment(bootinfo, &endpoint_slot, &endpoint_source_slot) != 0) {
+        puts("HIOS_BOOTSTRAP_ERROR retype_experiment_failed");
+        fflush(stdout);
+        for (;;) {
+            seL4_Yield();
+        }
+    }
+
+    if (run_child_cspace_experiment(bootinfo, endpoint_slot, endpoint_source_slot) != 0) {
+        puts("HIOS_BOOTSTRAP_ERROR child_cspace_experiment_failed");
+        fflush(stdout);
+        for (;;) {
+            seL4_Yield();
+        }
+    }
+
+    puts("HIOS_BOOTSTRAP_READY prototype=9 authority=child-cspace-send-only-fault-reply"
+         " vspace=separate-asid memory_isolation=1 services=2"
+         " supervisor=lifecycle generations=2 notification=async source-domains=3"
+         " independent-client-restart=1 event-stream=shared-endpoint");
+    fflush(stdout);
+
 
     if (render_hios_boot_banner(bootinfo) != 0) {
         puts("HIOS_FRAMEBUFFER_RENDER_ERROR banner_render_failed");
