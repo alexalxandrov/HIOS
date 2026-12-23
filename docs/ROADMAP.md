@@ -1,6 +1,6 @@
 # HIOS roadmap
 
-Status: **KERNEL FOUNDATION ACCEPTED — PROTOTYPE 9, PERSISTENT SUPERVISOR EXPERIMENT, UEFI/OVMF BOOT, AND OWNER-REPORTED FIRST PHYSICAL BOOT**. Standalone seL4 is the selected foundation (ADR-0001). The cumulative integration PR #32 is merged to `main`; stacked PRs #25–#31 remain open as review/history branches. Prototype 9 and the UEFI/OVMF path have ten successful cold emulator runs. On 2026-12-23 the owner reported a physical Target 001 boot whose GOP display showed the bootstrap/supervisor PASS checkpoints through `FINAL IDLE LOOP`. Record this as a first physical bootstrap success, not complete hardware qualification: exact image SHA-256, captured serial evidence, fresh hardware inventory and clean Kali recovery are still outstanding. The boot chain remains unsigned developer GRUB; Secure Boot, measured boot, IOMMU/DMA, SMP, drivers, and desktop are not qualified.
+Status: **KERNEL FOUNDATION ACCEPTED — PROTOTYPE 9, RESIDENT SUPERVISOR EXPERIMENT, UEFI/OVMF BOOT, AND OWNER-REPORTED FIRST PHYSICAL BOOT**. Standalone seL4 is the selected foundation (ADR-0001). PR #25, cumulative integration PR #32 and readable-GOP PR #33 are merged to `main`; PRs #26–#31 remain open as earlier staged/review branches whose cumulative bootstrap work was integrated by PR #32. The 2× GOP diagnostic panel is now in main. On 2026-12-23 the owner reported a physical Target 001 boot through `FINAL IDLE LOOP`; this is a first physical bootstrap result, not complete hardware qualification. Exact image SHA-256, captured serial evidence, fresh hardware inventory, repeat cold boots and clean Kali recovery remain outstanding. The boot chain remains unsigned developer GRUB; Secure Boot, measured boot, IOMMU/DMA, SMP, drivers and desktop are not qualified.
 
 ## First UEFI boot-chain result — 2026-12-23
 
@@ -9,7 +9,7 @@ Status: **KERNEL FOUNDATION ACCEPTED — PROTOTYPE 9, PERSISTENT SUPERVISOR EXPE
 - [Assertion-enforced repeat #51347288055](https://github.com/alexalxandrov/HIOS/actions/runs/51347288055) passed on the latest PR head. CI parsed the physical addresses from serial output and required `kernel.end <= module.start`, in addition to ACPI and readiness checks.
 - The first boot-module range was `[0x1992000, 0x23a5000)`, while seL4 reserved the kernel range `[0x100000, 0xa13000)`. The boot-module packaging pads the rootserver file beyond the kernel-image envelope (without changing the ELF payload/program headers), forcing GRUB to allocate it outside the reserved kernel range.
 - The CI gate also checks that the module's physical start is at or above the kernel's physical end. It checks ACPI RSDT/MADT and the final HIOS readiness marker.
-- This result does not establish signed boot, Secure Boot/shim-lock, TPM measured boot, anti-rollback, a persistent dedicated supervisor, a software display service, or hardware compatibility. The current HIOS lifecycle is still a finite bootstrap prototype.
+- At this initial UEFI bring-up stage, the result did not yet establish signed boot, Secure Boot/shim-lock, TPM measured boot, anti-rollback, a persistent dedicated supervisor, a software display service, or hardware compatibility. Later cumulative PR #32 added the bounded resident supervisor experiment; the later owner-reported physical boot is recorded separately below.
 
 
 
@@ -23,7 +23,7 @@ Evidence classification and limits:
 - **Not yet qualified:** Secure Boot/shim-lock, TPM measured boot/anti-rollback, CPU SMP, VT-d/IOMMU and DMA isolation, PCI/device drivers, storage, input, networking, and recovery by removing the external medium and booting Kali.
 - Do not describe this as a usable desktop or full-system verification. It is a first physical bootstrap milestone.
 
-The next physical acceptance pass must preserve the exact image and SHA-256, collect a fresh read-only Target 001 inventory, capture serial/debug evidence where possible, verify clean recovery to the existing Kali installation, and repeat the boot with the enlarged GOP diagnostics panel.
+The next physical acceptance pass must preserve the exact image and SHA-256, collect a fresh read-only Target 001 inventory, capture serial/debug evidence where possible, verify clean recovery to the existing Kali installation, and repeat the boot with the enlarged GOP diagnostics panel. PR #33 merged the 2× glyph scaling and OVMF readback gate; the enlarged layout is not yet physically retested.
 
 ## Phase 0 — repository, target and development-environment inventory
 
