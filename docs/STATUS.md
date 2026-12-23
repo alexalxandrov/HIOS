@@ -514,3 +514,16 @@ The same guard-fault marker also appears in every one of the ten cold-boot seria
 Host tests [run #110](https://github.com/alexalxandrov/HIOS/actions/runs/51194961990) passed. Hosted refinement workflow lint [run #116](https://github.com/alexalxandrov/HIOS/actions/runs/51194961989) passed; the formal proof checkpoint remains skipped on PRs by policy.
 
 This closes ADR-0007's explicit guard-page negative test. It does not make this disposable child a persistent service. ADR-0002's two-service protocol, transferred-capability revocation, stale-generation rejection, bounded shared-memory ownership and restart tests remain outstanding.
+
+
+### UEFI GOP framebuffer metadata handoff — OVMF passed
+
+The x86 Multiboot2 kernel header now requests one mandatory framebuffer mode (type 5, flags 0, size 20; zero width/height/depth lets GRUB choose). GRUB2 UEFI is built with `efi_gop` and `video_fb`; the kernel reports the incoming framebuffer tag, seL4 copies the 22-byte framebuffer record into BootInfo extra chunk ID 4, and the HIOS root task walks and validates the extra-chunk sequence.
+
+- Bootstrap build/QEMU [run #51350298505](https://github.com/alexalxandrov/HIOS/actions/runs/51350298505) passed at `c0b18d07c5d172cec0f0d75e974f76082614b7fb`.
+- UEFI/OVMF [run #51350785047](https://github.com/alexalxandrov/HIOS/actions/runs/51350785047) passed at `e5481a630e0e1f0b2995e1eac1c1ea2a797ffa33`.
+- OVMF reported framebuffer physical address `0x80000000`, `1280x800`, `32 bpp`, type `1`, pitch `5120`, size `4096000` bytes.
+- HIOS emitted `HIOS_FRAMEBUFFER_INFO_READY` and CI emitted `HIOS_UEFI_FRAMEBUFFER_HANDOFF_READY`.
+- Kernel/module placement remained non-overlapping: kernel `[0x100000, 0xa13000)`, module `[0x1992000, 0x23a5000)`.
+
+This is metadata handoff only. The root task has not mapped or written the framebuffer; there is no visible HIOS banner yet. No physical hardware, internal disk, EFI variables, firmware or Secure Boot state was touched. See [HIOS-FRAMEBUFFER-HANDOFF.md](research/HIOS-FRAMEBUFFER-HANDOFF.md) for the exact ABI and next safety gate.
