@@ -14,6 +14,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 #include <sel4/config.h>
 #include <sel4/sel4.h>
@@ -631,6 +632,18 @@ static int cleanup_child_elf_vspace(hios_child_vspace_context_t *ctx)
     return 0;
 }
 
+typedef struct __attribute__((packed)) {
+    uint64_t addr;
+    uint32_t pitch;
+    uint32_t width;
+    uint32_t height;
+    uint8_t bpp;
+    uint8_t type;
+} hios_multiboot2_fb_t;
+
+_Static_assert(sizeof(hios_multiboot2_fb_t) == 22,
+               "seL4 17.0.0 X64 framebuffer payload must be 22 bytes");
+
 static int validate_bootinfo(const seL4_BootInfo *bootinfo)
 {
     if (bootinfo == NULL) {
@@ -684,6 +697,70 @@ static int validate_bootinfo(const seL4_BootInfo *bootinfo)
            (uintptr_t)untyped_count,
            (uintptr_t)(bootinfo->empty.end - bootinfo->empty.start),
            (uintptr_t)bootinfo->extraLen);
+    return 0;
+}
+
+
+static int validate_framebuffer_bootinfo(const seL4_BootInfo *bootinfo)
+{
+    const uint8_t *cursor =
+        (const uint8_t *)bootinfo + seL4_BootInfoFrameSize;
+    seL4_Word remaining = bootinfo->extraLen;
+    bool found = false;
+
+    while (remaining > 0) {
+        if (remaining < sizeof(seL4_BootInfoHeader)) {
+            puts("HIOS_BOOTSTRAP_ERROR truncated_extra_bootinfo_header");
+            return -1;
+        }
+
+        seL4_BootInfoHeader header;
+        memcpy(&header, cursor, sizeof(header));
+        if (header.len < sizeof(header) || header.len > remaining) {
+            puts("HIOS_BOOTSTRAP_ERROR invalid_extra_bootinfo_chunk_length");
+            return -1;
+        }
+
+        if (header.id == SEL4_BOOTINFO_HEADER_X86_FRAMEBUFFER) {
+            if (found || header.len != sizeof(header) + sizeof(hios_multiboot2_fb_t)) {
+                puts("HIOS_BOOTSTRAP_ERROR framebuffer_bootinfo_chunk_invalid");
+                return -1;
+            }
+
+            hios_multiboot2_fb_t fb;
+            memcpy(&fb, cursor + sizeof(header), sizeof(fb));
+
+            if (fb.addr == 0 || fb.pitch == 0 || fb.width == 0 || fb.height == 0 ||
+                (fb.bpp != 8 && fb.bpp != 15 && fb.bpp != 16 &&
+                 fb.bpp != 24 && fb.bpp != 32) || fb.type > 2) {
+                puts("HIOS_BOOTSTRAP_ERROR framebuffer_bootinfo_fields_invalid");
+                return -1;
+            }
+
+            const uint64_t minimum_pitch =
+                ((uint64_t)fb.width * fb.bpp + 7u) / 8u;
+            const uint64_t bytes = (uint64_t)fb.pitch * fb.height;
+            if (fb.pitch < minimum_pitch || bytes == 0 ||
+                fb.addr > UINT64_MAX - bytes) {
+                puts("HIOS_BOOTSTRAP_ERROR framebuffer_bootinfo_range_invalid");
+                return -1;
+            }
+
+            printf("HIOS_FRAMEBUFFER_INFO_READY address=0x%" PRIx64
+                   " pitch=%" PRIu32 " width=%" PRIu32
+                   " height=%" PRIu32 " bpp=%u type=%u bytes=%" PRIu64 "\n",
+                   fb.addr, fb.pitch, fb.width, fb.height,
+                   (unsigned)fb.bpp, (unsigned)fb.type, bytes);
+            found = true;
+        }
+
+        cursor += header.len;
+        remaining -= header.len;
+    }
+
+    if (!found) {
+        puts("HIOS_FRAMEBUFFER_INFO_UNAVAILABLE");
+    }
     return 0;
 }
 
@@ -2597,7 +2674,8 @@ int main(int argc, char *argv[])
     }
 
     const seL4_BootInfo *bootinfo = sel4runtime_bootinfo();
-    if (validate_bootinfo(bootinfo) != 0) {
+    if (validate_bootinfo(bootinfo) != 0 ||
+        validate_framebuffer_bootinfo(bootinfo) != 0) {
         for (;;) {
             seL4_Yield();
         }
