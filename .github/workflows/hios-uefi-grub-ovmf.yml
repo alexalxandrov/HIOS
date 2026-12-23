@@ -97,7 +97,7 @@ jobs:
                 '[.workflow_runs[]
                   | select(.name == "HIOS bootstrap prototype / QEMU"
                     and .head_branch == $branch
-                    and (.head_sha == $sha or any(.pull_requests[]?; .head.sha == $sha))
+                    and .head_sha == $sha
                     and (.event == "push" or .event == "pull_request")
                     and .status == "completed"
                     and .conclusion == "success")]
@@ -135,7 +135,7 @@ jobs:
             jq -e --arg sha "$expected_sha" \
               '.status == "completed" and .conclusion == "success" and
                .name == "HIOS bootstrap prototype / QEMU" and
-               (.head_sha == $sha or any(.pull_requests[]?; .head.sha == $sha))' \
+               .head_sha == $sha' \
               "$run_json" >/dev/null
           fi
           run_id="$(jq -r '.id' "$run_json")"
