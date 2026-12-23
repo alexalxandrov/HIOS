@@ -21,9 +21,208 @@ const seL4_Word hios_child_rodata_cookie = 0x4348494c44524f31ULL;
 __attribute__((used, section(".data")))
 volatile seL4_Word hios_child_private_state = 0x5052495641544531ULL;
 
-__attribute__((noreturn, no_stack_protector, section(".text.entry")))
-void hios_child_entry(void)
+
+
+#define HIOS_SERVICE_ROLE_SERVER ((seL4_Word)1)
+#define HIOS_SERVICE_ROLE_CLIENT ((seL4_Word)2)
+#define HIOS_SERVICE_REQUEST_LABEL ((seL4_Word)0x48495352u)
+#define HIOS_SERVICE_REPLY_LABEL ((seL4_Word)0x48495350u)
+#define HIOS_SERVICE_STATUS_LABEL ((seL4_Word)0x48495354u)
+#define HIOS_SERVICE_PROTOCOL_VERSION ((seL4_Word)1)
+#define HIOS_SERVICE_OP_PING ((seL4_Word)1)
+#define HIOS_SERVICE_OP_INVALID ((seL4_Word)0xdead)
+#define HIOS_SERVICE_STATUS_OK ((seL4_Word)0)
+#define HIOS_SERVICE_STATUS_BAD_MESSAGE ((seL4_Word)1)
+#define HIOS_SERVICE_STATUS_BAD_OPERATION ((seL4_Word)2)
+#define HIOS_SERVICE_STATUS_STALE_GENERATION ((seL4_Word)3)
+#define HIOS_SERVICE_STATUS_BAD_SHARED_DESCRIPTOR ((seL4_Word)4)
+#define HIOS_SERVICE_SERVER_BADGE ((seL4_Word)0xa11)
+#define HIOS_SERVICE_CLIENT_BADGE ((seL4_Word)0xb22)
+#define HIOS_SERVICE_SHARED_MAGIC ((seL4_Word)0x48494f5353484d31ULL)
+#define HIOS_SERVICE_SHARED_VADDR ((seL4_Word)0x00720000u)
+#define HIOS_SERVICE_PRIVATE_SERVER_VADDR ((seL4_Word)0x00603000u)
+#define HIOS_SERVICE_PRIVATE_SERVER_MARKER ((seL4_Word)0x5352565052495631ULL)
+#define HIOS_SERVICE_RESULT_XOR ((seL4_Word)0x9e3779b97f4a7c15ULL)
+#define HIOS_SERVICE_MONITOR_SLOTS 4
+
+static int hios_service_validate_cspace(void)
 {
+    for (seL4_Word slot = 0; slot < (1u << HIOS_SERVICE_CNODE_RADIX); slot++) {
+        const seL4_Uint32 actual = seL4_DebugCapIdentify((seL4_CPtr)slot);
+        const seL4_Uint32 expected =
+            (slot >= 1 && slot <= HIOS_SERVICE_MONITOR_SLOTS) ? 4u : 0u;
+        if (actual != expected) {
+            return -1;
+        }
+    }
+    return 0;
+}
+
+__attribute__((noreturn, no_stack_protector))
+static void hios_service_report(seL4_Word role, seL4_Word generation,
+                                seL4_Word status, seL4_Word processed)
+{
+    seL4_Word mr0 = role;
+    seL4_Word mr1 = generation;
+    seL4_Word mr2 = status;
+    seL4_Word mr3 = processed;
+    seL4_SendWithMRs(3, seL4_MessageInfo_new(HIOS_SERVICE_STATUS_LABEL, 0, 0, 4),
+                     &mr0, &mr1, &mr2, &mr3);
+    for (;;) {
+        seL4_Yield();
+    }
+}
+
+__attribute__((noreturn, no_stack_protector))
+static void hios_service_server(seL4_Word generation)
+{
+    if (hios_service_validate_cspace() != 0) {
+        hios_service_report(HIOS_SERVICE_ROLE_SERVER, generation,
+                            HIOS_SERVICE_STATUS_BAD_MESSAGE, 0);
+    }
+
+    volatile seL4_Word *shared =
+        (volatile seL4_Word *)HIOS_SERVICE_SHARED_VADDR;
+    if (*(volatile seL4_Word *)HIOS_SERVICE_PRIVATE_SERVER_VADDR !=
+        HIOS_SERVICE_PRIVATE_SERVER_MARKER) {
+        hios_service_report(HIOS_SERVICE_ROLE_SERVER, generation,
+                            HIOS_SERVICE_STATUS_BAD_SHARED_DESCRIPTOR, 0);
+    }
+
+    for (seL4_Word processed = 0; processed < 4; processed++) {
+        seL4_Word badge = 0;
+        seL4_Word version = 0;
+        seL4_Word opcode = 0;
+        seL4_Word request_id = 0;
+        seL4_Word request_generation = 0;
+        const seL4_MessageInfo_t request = seL4_RecvWithMRs(
+            1, &badge, &version, &opcode, &request_id, &request_generation);
+
+        seL4_Word status = HIOS_SERVICE_STATUS_OK;
+        if (seL4_MessageInfo_get_label(request) != HIOS_SERVICE_REQUEST_LABEL ||
+            seL4_MessageInfo_get_length(request) != 4 ||
+            seL4_MessageInfo_get_extraCaps(request) != 0 ||
+            badge != HIOS_SERVICE_CLIENT_BADGE ||
+            version != HIOS_SERVICE_PROTOCOL_VERSION) {
+            status = HIOS_SERVICE_STATUS_BAD_MESSAGE;
+        } else if (request_generation != generation) {
+            status = HIOS_SERVICE_STATUS_STALE_GENERATION;
+        } else if (opcode != HIOS_SERVICE_OP_PING) {
+            status = HIOS_SERVICE_STATUS_BAD_OPERATION;
+        } else if (shared[0] != HIOS_SERVICE_SHARED_MAGIC ||
+                   shared[1] != request_generation ||
+                   shared[2] != request_id) {
+            status = HIOS_SERVICE_STATUS_BAD_SHARED_DESCRIPTOR;
+        } else {
+            shared[4] = shared[3] ^ HIOS_SERVICE_RESULT_XOR;
+            shared[5] = request_id;
+            shared[6] = generation;
+        }
+
+        seL4_Word mr0 = HIOS_SERVICE_PROTOCOL_VERSION;
+        seL4_Word mr1 = request_id;
+        seL4_Word mr2 = request_generation;
+        seL4_Word mr3 = status;
+        seL4_SendWithMRs(2, seL4_MessageInfo_new(HIOS_SERVICE_REPLY_LABEL, 0, 0, 4),
+                         &mr0, &mr1, &mr2, &mr3);
+    }
+
+    hios_service_report(HIOS_SERVICE_ROLE_SERVER, generation,
+                        HIOS_SERVICE_STATUS_OK, 4);
+}
+
+__attribute__((noreturn, no_stack_protector))
+static void hios_service_client(seL4_Word generation)
+{
+    if (hios_service_validate_cspace() != 0) {
+        hios_service_report(HIOS_SERVICE_ROLE_CLIENT, generation,
+                            HIOS_SERVICE_STATUS_BAD_MESSAGE, 0);
+    }
+
+    volatile seL4_Word *shared =
+        (volatile seL4_Word *)HIOS_SERVICE_SHARED_VADDR;
+    for (seL4_Word request_id = 1; request_id <= 4; request_id++) {
+        const seL4_Word request_generation =
+            request_id == 4 ? generation - 1 : generation;
+        const seL4_Word opcode =
+            request_id == 3 ? HIOS_SERVICE_OP_INVALID : HIOS_SERVICE_OP_PING;
+        const seL4_Word input = ((seL4_Word)0x13570000u) + request_id;
+        const seL4_Word sentinel =
+            ((seL4_Word)0xd00d0000u) + request_id;
+
+        shared[0] = HIOS_SERVICE_SHARED_MAGIC;
+        shared[1] = request_generation;
+        shared[2] = request_id;
+        shared[3] = input;
+        shared[4] = sentinel;
+
+        seL4_Word mr0 = HIOS_SERVICE_PROTOCOL_VERSION;
+        seL4_Word mr1 = opcode;
+        seL4_Word mr2 = request_id;
+        seL4_Word mr3 = request_generation;
+        seL4_SendWithMRs(1, seL4_MessageInfo_new(HIOS_SERVICE_REQUEST_LABEL, 0, 0, 4),
+                         &mr0, &mr1, &mr2, &mr3);
+
+        seL4_Word badge = 0;
+        seL4_Word reply_version = 0;
+        seL4_Word reply_id = 0;
+        seL4_Word reply_generation = 0;
+        seL4_Word reply_status = 0;
+        const seL4_MessageInfo_t reply = seL4_RecvWithMRs(
+            2, &badge, &reply_version, &reply_id, &reply_generation, &reply_status);
+
+        const seL4_Word expected_status =
+            request_id == 3 ? HIOS_SERVICE_STATUS_BAD_OPERATION :
+            request_id == 4 ? HIOS_SERVICE_STATUS_STALE_GENERATION :
+            HIOS_SERVICE_STATUS_OK;
+        if (seL4_MessageInfo_get_label(reply) != HIOS_SERVICE_REPLY_LABEL ||
+            seL4_MessageInfo_get_length(reply) != 4 ||
+            seL4_MessageInfo_get_extraCaps(reply) != 0 ||
+            badge != HIOS_SERVICE_SERVER_BADGE ||
+            reply_version != HIOS_SERVICE_PROTOCOL_VERSION ||
+            reply_id != request_id || reply_generation != request_generation ||
+            reply_status != expected_status) {
+            hios_service_report(HIOS_SERVICE_ROLE_CLIENT, generation,
+                                HIOS_SERVICE_STATUS_BAD_MESSAGE, request_id - 1);
+        }
+
+        if (request_id <= 2) {
+            const seL4_Word expected_result = input ^ HIOS_SERVICE_RESULT_XOR;
+            if (shared[4] != expected_result ||
+                shared[5] != request_id || shared[6] != generation) {
+                hios_service_report(HIOS_SERVICE_ROLE_CLIENT, generation,
+                                    HIOS_SERVICE_STATUS_BAD_SHARED_DESCRIPTOR, request_id - 1);
+            }
+        } else if (shared[4] != sentinel) {
+            hios_service_report(HIOS_SERVICE_ROLE_CLIENT, generation,
+                                HIOS_SERVICE_STATUS_BAD_SHARED_DESCRIPTOR, request_id - 1);
+        }
+    }
+
+    hios_service_report(HIOS_SERVICE_ROLE_CLIENT, generation,
+                        HIOS_SERVICE_STATUS_OK, 4);
+
+    /* This address is mapped only in the server VSpace. The client must fault. */
+    volatile seL4_Word server_private =
+        *(volatile seL4_Word *)HIOS_SERVICE_PRIVATE_SERVER_VADDR;
+    (void)server_private;
+    hios_service_report(HIOS_SERVICE_ROLE_CLIENT, generation,
+                        HIOS_SERVICE_STATUS_BAD_SHARED_DESCRIPTOR, 4);
+}
+
+
+#define HIOS_SERVICE_CNODE_RADIX 4u
+
+__attribute__((noreturn, no_stack_protector, section(".text.entry")))
+void hios_child_entry(seL4_Word role, seL4_Word generation)
+{
+    if (role == HIOS_SERVICE_ROLE_SERVER) {
+        hios_service_server(generation);
+    }
+    if (role == HIOS_SERVICE_ROLE_CLIENT) {
+        hios_service_client(generation);
+    }
+
     volatile seL4_Word *shared =
         (volatile seL4_Word *)HIOS_CHILD_SHARED_VADDR;
 
