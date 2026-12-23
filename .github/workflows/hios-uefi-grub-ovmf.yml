@@ -16,6 +16,7 @@ on:
       - "patches/sel4-17.0.0/*.patch"
       - "tools/verify_hios_child_elf.py"
       - "tools/verify_multiboot2_framebuffer_header.py"
+      - "tools/verify_uefi_image.py"
       - ".github/workflows/hios-bootstrap-qemu.yml"
       - ".github/workflows/hios-uefi-grub-ovmf.yml"
   pull_request:
