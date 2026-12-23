@@ -1,3 +1,12 @@
+## 2026-12-23 — second physical retest and serial diagnostics
+
+- The owner used Parrot OS to write `HIOS-UEFI-20261223-offset-carve.img` to the freshly identified Transcend USB (`/dev/sdc`). The v5 writer reported exact byte comparison PASS, backup GPT relocation success, and `sgdisk -v` with no problems. The image's FAT32 ESP remains at its image-defined 126 MiB size.
+- The owner performed another one-time UEFI boot on Target 001. The visible result was unchanged: the display remained at `HIOS_GRUB_BOOT_HANDOFF_BEGIN`. This is not sufficient evidence to determine whether the seL4 kernel entered, whether the HIOS initial task started, or whether display output alone failed.
+- Commit `164e9af41b8d4f0d3bad5aa06b0020e50678d513` adds root-task serial checkpoints independent of GOP availability, separates BootInfo/framebuffer stage results, and emits explicit fatal-stage markers before the existing fail-stop loops. Automated QEMU validation is running separately; this source change is not yet physical evidence.
+- Pinned seL4 17.0.0 source audit confirms that x86 Multiboot2 command-line arguments support `console_port=` and `debug_port=`; PC99 initialization configures the selected 16550 UART I/O base at 115200 8N1. The actual Target 001 I/O BAR for PCI function `00:16.3` has not yet been captured and must not be guessed.
+- Target 001's existing sanitized hardware inventory identifies `00:16.3` as Intel Cannon Point-LP Keyboard and Text (KT) Redirection, `8086:9de3`, Linux driver `serial`. This is a candidate serial path, not proof that AMT/SOL is provisioned or externally reachable. A read-only Parrot inventory procedure is documented in [HIOS-PHYSICAL-DIAGNOSTICS.md](research/HIOS-PHYSICAL-DIAGNOSTICS.md).
+- Do not reflash or boot the USB again until the exact serial-port resource/capture route is understood, automated gates pass, and a new physical write is explicitly approved. No internal storage, UEFI NVRAM, BootOrder, Secure Boot state/keys, firmware or AMT provisioning was changed.
+
 ## 2026-12-23 — physical retest, GOP offset carve, and corrected ESP geometry
 
 - The owner wrote the then-current corrected image to the freshly identified Transcend 8GB USB (`/dev/sda`); byte comparison, backup GPT relocation, and `sgdisk -v` passed. The owner repeated the one-time UEFI boot on Target 001, but the display again remained at the last GRUB handoff marker. There is still no physical COM1 trace. This does **not** establish whether seL4 entered or the HIOS root task ran.
