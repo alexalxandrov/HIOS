@@ -151,18 +151,15 @@ The GRUB output is configured for both serial and EFI console when the GRUB seri
 
 The UEFI workflow's dependency resolver now accepts a successful native/QEMU bootstrap run for the exact same SHA and branch from either `push` or `pull_request`. It still rejects any run with a different commit, branch, workflow name, or failed conclusion.
 
-## 10. Missing root PageTable at the GOP mapping boundary — fixed in source, CI pending
+## 10. GOP virtual mapping boundary and exact-SHA CI artifact — corrected in source, CI pending
 
-The expanded panel exposed a previously hidden virtual-memory boundary issue in OVMF. The kernel successfully retyped 160–170 framebuffer frames, but mapping stopped at virtual address `0x600000` with `seL4_FailedLookup` (error 6). The first 96 pages had mapped; the next PDE-sized 2-MiB region did not yet have a PageTable in the initial root VSpace.
+The UEFI/OVMF run [51415130131](https://github.com/alexalxandrov/HIOS/actions/runs/51415130131) reported `seL4_FailedLookup` (error 6) at virtual address `0x600000`, frame index 96. The log's mapping base was `0x005a0000`. Investigation of the workflow's bootstrap-artifact resolver found that it had accepted an older QEMU run: the run's own `head_sha` was `7cedc0e45d34ca1284abfbbbaadf731eadbdd31d`, while its PR metadata had dynamically refreshed to the newer branch head. Thus this OVMF failure did **not** exercise the newer source revision whose GOP mapping base had already been changed.
 
-The bootstrap now computes the mapped virtual extent before reserving CSpace slots. If the framebuffer range crosses a 2-MiB boundary, it:
-- selects a dedicated non-device RAM Untyped with at least 128 KiB;
-- records and excludes that source from later root-task, child, supervisor and service Untyped selection;
-- reserves one extra root CSpace slot after the prefix and Frame caps;
-- retypes a PageTable object from the dedicated RAM source;
-- maps it into the initial VSpace at the exact next 2-MiB boundary (for the current GOP mapping, `0x600000`);
-- emits `HIOS_FRAMEBUFFER_PAGE_TABLE_PLAN` and `HIOS_FRAMEBUFFER_PAGE_TABLE_READY` markers before mapping the framebuffer frames.
+Corrections now present in the cumulative feature branch:
 
-The code fails closed if the framebuffer extent overflows, requires more than one additional PageTable, no suitable RAM Untyped exists, no CSpace destination is available, or retype/map fails. The PageTable and source Untyped remain held by the root task; they are not delegated to services.
+- The UEFI artifact resolver requires the successful bootstrap/QEMU run's own `head_sha` to equal the exact expected source SHA. It no longer treats a dynamically updated `pull_requests[].head.sha` field as exact artifact identity.
+- The GOP diagnostic panel virtual base is `0x00500000`. The mapped extent is calculated from GOP pitch and the 8-pixel banner gap plus the 80×16 debug panel.
+- The frame mapping is bounded at 256 4-KiB pages (1 MiB). Before CSpace reservation, the bootstrap computes the active 2-MiB page-table window and fails closed if the requested mapping would cross that window. For this fixed base and page cap, the mapping must remain below the `0x00600000` boundary.
+- Generic `HIOS_FRAMEBUFFER_PAGE_TABLE_PLAN` and `HIOS_FRAMEBUFFER_PAGE_TABLE_READY` markers are emitted for the existing root PageTable path; READY is reported only after all framebuffer Page_Map operations succeed. No additional PageTable object or RAM Untyped allocation is required for the bounded current panel.
 
-The UEFI/OVMF workflow now requires the plan and ready markers plus the diagnostic-screen pixel readback, final banner readback and `HIOS_DIAG_STAGE final_idle_loop`. The latest exact-head CI run must pass before this fix is considered validated. The earlier failure is retained as evidence and is not described as a successful boot.
+The earlier failure is retained as diagnostic evidence, not as a successful boot. The latest exact-head native QEMU and UEFI/OVMF cold-boot CI must pass before this source correction is considered validated. Physical Target 001 boot remains UNQUALIFIED.
