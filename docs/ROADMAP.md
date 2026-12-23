@@ -1,6 +1,6 @@
 # HIOS roadmap
 
-Status: **KERNEL FOUNDATION ACCEPTED — PROTOTYPE 9, UEFI/OVMF BOOT, AND FIRST GOP BANNER WRITE VALIDATED IN HOSTED QEMU**. Standalone seL4 is the selected foundation (ADR-0001). Draft PRs #25–#31 remain feature-branch work and are not merged to `main`. Prototype 9 has ten successful cold BIOS/QEMU runs. Draft PR #31 boots the pinned seL4 kernel and HIOS root task through UEFI OVMF → GRUB2 → Multiboot2, parses ACPI, validates NX, completes the finite prototype-9 lifecycle/fault/restart experiment, maps a bounded RW/NX/UC GOP framebuffer window, and writes the `HIOS_PC_BOOTED` banner. This remains an unsigned emulator-only proof with one confirmed OVMF banner run, not a persistent OS, desktop, signed production loader or physical boot.
+Status: **KERNEL FOUNDATION ACCEPTED — PROTOTYPE 9, PERSISTENT SUPERVISOR EXPERIMENT, UEFI/OVMF BOOT, AND OWNER-REPORTED FIRST PHYSICAL BOOT**. Standalone seL4 is the selected foundation (ADR-0001). The cumulative integration PR #32 is merged to `main`; stacked PRs #25–#31 remain open as review/history branches. Prototype 9 and the UEFI/OVMF path have ten successful cold emulator runs. On 2026-12-23 the owner reported a physical Target 001 boot whose GOP display showed the bootstrap/supervisor PASS checkpoints through `FINAL IDLE LOOP`. Record this as a first physical bootstrap success, not complete hardware qualification: exact image SHA-256, captured serial evidence, fresh hardware inventory and clean Kali recovery are still outstanding. The boot chain remains unsigned developer GRUB; Secure Boot, measured boot, IOMMU/DMA, SMP, drivers, and desktop are not qualified.
 
 ## First UEFI boot-chain result — 2026-12-23
 
@@ -12,6 +12,18 @@ Status: **KERNEL FOUNDATION ACCEPTED — PROTOTYPE 9, UEFI/OVMF BOOT, AND FIRST 
 - This result does not establish signed boot, Secure Boot/shim-lock, TPM measured boot, anti-rollback, a persistent dedicated supervisor, a software display service, or hardware compatibility. The current HIOS lifecycle is still a finite bootstrap prototype.
 
 
+
+## First owner-reported physical boot — 2026-12-23
+
+The owner reports that the HIOS external-media image booted on physical Target 001 (HP EliteBook x360 1030 G4). The visible GOP panel showed the HIOS banner, child ELF validation, Untyped Retype, supervisor transition policy, two-service IPC cycle and recovery, persistent supervisor TCB/loop readiness, supervisor experiment pass, and final idle loop. This is the first reported physical execution of the current HIOS bootstrap path.
+
+Evidence classification and limits:
+- **Observed by owner:** physical display output reached FINAL IDLE LOOP; the displayed checkpoints indicate the bootstrap path completed its current runtime experiment.
+- **Not yet retained in Git:** exact USB image/build hash, a full serial/debug capture, a fresh read-only firmware/ACPI/physical-memory inventory, and a reproducible image-to-commit mapping.
+- **Not yet qualified:** Secure Boot/shim-lock, TPM measured boot/anti-rollback, CPU SMP, VT-d/IOMMU and DMA isolation, PCI/device drivers, storage, input, networking, and recovery by removing the external medium and booting Kali.
+- Do not describe this as a usable desktop or full-system verification. It is a first physical bootstrap milestone.
+
+The next physical acceptance pass must preserve the exact image and SHA-256, collect a fresh read-only Target 001 inventory, capture serial/debug evidence where possible, verify clean recovery to the existing Kali installation, and repeat the boot with the enlarged GOP diagnostics panel.
 
 ## Phase 0 — repository, target and development-environment inventory
 
@@ -76,7 +88,7 @@ Status: **KERNEL FOUNDATION ACCEPTED — PROTOTYPE 9, UEFI/OVMF BOOT, AND FIRST 
 - [ ] Resolve the seL4 17.0.0 MSI/MSI-X interrupt-remapping gap. Do not describe the task as ordinary support validation: this release does not provide VT-d IOMMU interrupt remapping.
 - [ ] Confirm whether Target 001's chipset is compatible with any supported/tested VT-d path; it is not currently qualified and is not one of the two chipsets listed in release CAVEATS.
 - [ ] Keep all physical bus mastering disabled, and do not assign DMA-capable devices to untrusted drivers, until a complete DMA + interrupt isolation design is independently demonstrated. A trusted-driver exception requires separate owner approval and explicit TCB/residual-risk documentation.
-- [ ] Obtain owner approval for a physical HP boot only after a tested recovery path exists. No physical boot is authorised yet.
+- [x] Record the owner's first reported physical Target 001 bootstrap run (2026-12-23): HIOS banner and diagnostic sequence reached FINAL IDLE LOOP. This is owner-reported bring-up evidence only; preserve the exact image hash, fresh inventory, serial capture and Kali recovery result before marking the platform qualified.
 
 ## Phase 3 — HIOS native service foundation
 
