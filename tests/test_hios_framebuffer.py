@@ -20,6 +20,7 @@ from tools.hios_framebuffer import (
     X86FramebufferInfo,
     framebuffer_banner_mapping_bytes,
     parse_x86_framebuffer_chunk,
+    plan_framebuffer_untyped_carve,
     select_framebuffer_untyped_descriptor_index,
 )
 from tools.verify_multiboot2_framebuffer_header import (
@@ -169,31 +170,79 @@ class FramebufferUntypedSelectionTests(unittest.TestCase):
             pixel_type=1,
         )
 
-    def test_exact_device_untyped_base_is_selected(self) -> None:
+    def test_exact_device_untyped_base_needs_no_prefix_carve(self) -> None:
         descriptors = (
             UntypedDescriptor(0x01000000, 20, False),
             UntypedDescriptor(0xE0000000, 16, True),
         )
-        self.assertEqual(
-            select_framebuffer_untyped_descriptor_index(
-                self.framebuffer, descriptors
-            ),
-            1,
-        )
+        plan = plan_framebuffer_untyped_carve(self.framebuffer, descriptors)
+        self.assertIsNotNone(plan)
+        assert plan is not None
+        self.assertEqual(plan.descriptor_index, 1)
+        self.assertEqual(plan.prefix_size_bits, ())
+        self.assertEqual(plan.prefix_bytes, 0)
         self.assertEqual(
             framebuffer_banner_mapping_bytes(self.framebuffer),
             12 * PAGE_BYTES,
         )
 
-    def test_containing_device_untyped_with_different_base_is_rejected(self) -> None:
-        # [0xC0000000, 0x100000000) contains the framebuffer, but Retype
-        # starts at 0xC0000000 rather than the GOP address 0xE0000000.
+    def test_containing_device_untyped_gets_exact_aligned_prefix_carve(self) -> None:
+        # [0xC0000000, 0x100000000) contains the framebuffer. The first
+        # child Untyped consumes [0xC0000000, 0xE0000000), then the parent
+        # can create frame caps beginning exactly at 0xE0000000.
+        descriptors = (UntypedDescriptor(0xC0000000, 30, True),)
+        plan = plan_framebuffer_untyped_carve(self.framebuffer, descriptors)
+        self.assertIsNotNone(plan)
+        assert plan is not None
+        self.assertEqual(plan.descriptor_index, 0)
+        self.assertEqual(plan.prefix_size_bits, (29,))
+        self.assertEqual(plan.prefix_bytes, 0x20000000)
+        self.assertEqual(
+            select_framebuffer_untyped_descriptor_index(self.framebuffer, descriptors),
+            0,
+        )
+
+    def test_prefix_carve_can_require_multiple_aligned_blocks(self) -> None:
+        framebuffer = X86FramebufferInfo(
+            physical_address=0xE1000000,
+            pitch_bytes=7680,
+            width=1920,
+            height=1080,
+            bits_per_pixel=32,
+            pixel_type=1,
+        )
+        descriptors = (UntypedDescriptor(0xC0000000, 30, True),)
+        plan = plan_framebuffer_untyped_carve(framebuffer, descriptors)
+        self.assertIsNotNone(plan)
+        assert plan is not None
+        self.assertEqual(plan.prefix_size_bits, (29, 24))
+        self.assertEqual(plan.prefix_bytes, framebuffer.physical_address - 0xC0000000)
+
+    def test_prefix_carve_respects_step_limit(self) -> None:
+        framebuffer = X86FramebufferInfo(
+            physical_address=0xE1000000,
+            pitch_bytes=7680,
+            width=1920,
+            height=1080,
+            bits_per_pixel=32,
+            pixel_type=1,
+        )
         descriptors = (UntypedDescriptor(0xC0000000, 30, True),)
         self.assertIsNone(
-            select_framebuffer_untyped_descriptor_index(
-                self.framebuffer, descriptors
-            )
+            plan_framebuffer_untyped_carve(framebuffer, descriptors, max_steps=1)
         )
+        with self.assertRaises(ValueError):
+            plan_framebuffer_untyped_carve(framebuffer, descriptors, max_steps=-1)
+
+    def test_device_untyped_must_cover_the_entire_mapping(self) -> None:
+        # The descriptor ends exactly at the framebuffer base, so it cannot
+        # back even the first page of the banner mapping.
+        descriptors = (UntypedDescriptor(0xC0000000, 29, True),)
+        self.assertIsNone(plan_framebuffer_untyped_carve(self.framebuffer, descriptors))
+
+    def test_unaligned_device_descriptor_is_rejected(self) -> None:
+        descriptors = (UntypedDescriptor(0xC0001000, 30, True),)
+        self.assertIsNone(plan_framebuffer_untyped_carve(self.framebuffer, descriptors))
 
     def test_non_device_untyped_is_rejected(self) -> None:
         descriptors = (UntypedDescriptor(0xE0000000, 16, False),)
