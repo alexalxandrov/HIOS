@@ -50,21 +50,24 @@ Before finishing:
 - list security implications and remaining risks;
 - never claim hardware validation unless it was actually performed on the target machine.
 
-## Current engineering handoff — 2026-12-20
+## Current engineering handoff — 2026-12-23
 
-`docs/STATUS.md` is the operational source of truth for the current branch/merge state, validated prototypes, active CI runs and next-task handoff. Read it before relying on any older summary in a research report or issue. Re-check live GitHub Actions and the current `main` HEAD before making claims or changing workflows.
+`docs/STATUS.md` is the operational source of truth for the current branch/merge state, validated prototypes, active Actions runs and next-task handoff. Re-check the live `main` HEAD and GitHub Actions before every implementation or status claim.
 
-The current bootstrap evidence is deliberately staged:
+The current main branch includes:
+- Standalone seL4 17.0.0 as the accepted kernel foundation (ADR-0001), using the current classic X64 single-core bootstrap profile. Do not transfer proof claims to SMP, IOMMU-enabled, MCS or other configurations.
+- A HIOS-owned initial root task, BootInfo validation, embedded child ELF validation, Untyped retype experiments, child CSpace/VSpace/ASID setup, and separate service address spaces for the current bounded prototype.
+- Two-service typed IPC, bounded shared-memory checks, client fault/revocation/restart-generation experiments, asynchronous Notification delivery and a shared-endpoint event-stream experiment.
+- A separate resident supervisor TCB with its own CSpace, VSpace and ASID. Its current child-side loop is deliberately PING-only and holds only request/reply Endpoint capabilities; it has no Untyped, device, IRQ, DMA or service-management authority. The root task remains the creator/guardian in the experiment. This is not yet a production service manager, registry, persistent allocator or final ABI.
+- A UEFI/GRUB2/Multiboot2 removable-media image path, GOP diagnostics and a distinct HIOS_PC_BOOTED banner. PR #33 scaled the 80×16 diagnostics panel to 12×16-pixel character cells; the mapping is bounded to one 2-MiB page-table span and UEFI/OVMF checks exact pixel readback.
 
-- Prototype 0: HIOS initial root task obtains BootInfo and reports bounded metadata under disposable QEMU.
-- Prototype 1: one 16-byte Endpoint is retyped from a non-device Untyped capability under disposable QEMU.
-- Prototype 2: one child TCB and a 16-slot child CSpace are created; one Endpoint capability is minted with `seL4_CanWrite`; child-to-parent zero-word IPC succeeds; child caps/objects are cleaned up and source Untypeds are revoked. The experiment has nine successful feature-branch native-build/disposable-QEMU runs and was merged into `main` by PR #10, squash commit `62dcf5f431c75de27c3bfcf81f4c10c134728d89`. Post-merge main QEMU run #66 also passed on the merge commit; evidence is recorded in `docs/research/CHILD-TCB-CSPACE-ISOLATION-PLAN.md`.
+PR #32 integrated the cumulative bootstrap/supervisor work into main. PR #33 merged the 2× GOP diagnostic display change as commit `9a407b1bb6814aca4ee93a4c5942f22e1b65f47b`. The exact PR-head QEMU and UEFI/OVMF runs passed; post-merge QEMU run #51436715104 passed. See `docs/STATUS.md` for the current post-merge UEFI run and image-artifact status.
 
-**Prototype 2 is CSpace-separation evidence only.** Parent and child share the initial VSpace and IPC-buffer mapping. It is not memory isolation, a sandbox, an independently address-spaced service, a process manager, a stable IPC ABI, or a production service. `DebugCapIdentify` checks cap type, not rights bits; send-only rights are supplied by the exact `seL4_CNode_Mint(..., seL4_CanWrite, ...)` call. A separate negative receive-rights syscall test is still absent. The TCB-specific insufficient-memory negative is not covered by this BootInfo profile; the equivalent CNode insufficient-memory case is covered.
+**Physical status:** the owner reports that Target 001 (HP EliteBook x360 1030 G4) booted the earlier external-media HIOS build and that the visible display reached `FINAL IDLE LOOP`. Treat this as owner-reported first physical bootstrap evidence, not full hardware qualification. The exact image SHA-256/build manifest, serial capture, fresh read-only Target 001 inventory, physical repeat boots and clean recovery to Kali remain outstanding. The newly enlarged 2× display has not yet been physically retested.
 
-Do not turn these prototypes into a persistent allocator, public ABI, service manager, independent VSpace, driver or device-authority path without a separate design, threat review, tests and owner approval. ADR-0002 remains PROPOSED. The next architecture gate is a separately reviewed VSpace/ASID and memory-mapping design; passing the shared-VSpace prototype does not authorize its implementation.
+**Architecture boundary:** ADR-0002 (Native ABI and IPC) remains PROPOSED. The current prototype wire formats and slot numbers are not a frozen public ABI. Do not extend the resident PING loop into a production service manager, add service-management/allocator authority, or delegate device/IRQ/DMA capabilities without a separately reviewed design, threat analysis, tests and explicit owner approval. Only the project owner may accept a major architecture decision.
 
-The selected baseline remains standalone seL4 17.0.0, classic non-MCS X64, single-core, `KernelFastpath=OFF`, `KernelIOMMU=OFF`, and `KernelMaxNumNodes=1` for the current bootstrap experiment. Do not transfer proof claims to other configurations. Target 001, SMP, VT-d/IOMMU, MSI/MSI-X interrupt remapping, UEFI boot, drivers and physical hardware remain unqualified. Never claim a physical boot or full-HIOS verification from QEMU results.
+**Physical-operation boundary:** never write an external USB, repartition media, change firmware/UEFI variables, modify Secure Boot keys, touch the internal NVMe or modify Kali without the user's explicit approval for the exact operation and device. QEMU/OVMF is permitted only as a disposable development/test environment, never as HIOS's target runtime architecture.
 
 ## Required component record
 
