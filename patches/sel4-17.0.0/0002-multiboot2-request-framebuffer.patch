@@ -1,7 +1,7 @@
 diff --git a/src/arch/x86/multiboot.S b/src/arch/x86/multiboot.S
 --- a/src/arch/x86/multiboot.S
 +++ b/src/arch/x86/multiboot.S
-@@
+@@ -65,8 +65,16 @@
      .long   0xe85250d6
      .long   0x0
      .long   (__mbi2_end - __mbi2_start)
