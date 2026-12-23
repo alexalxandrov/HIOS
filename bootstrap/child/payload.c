@@ -44,15 +44,24 @@ volatile seL4_Word hios_child_private_state = 0x5052495641544531ULL;
 #define HIOS_SERVICE_PRIVATE_SERVER_VADDR ((seL4_Word)0x00603000u)
 #define HIOS_SERVICE_PRIVATE_SERVER_MARKER ((seL4_Word)0x5352565052495631ULL)
 #define HIOS_SERVICE_RESULT_XOR ((seL4_Word)0x9e3779b97f4a7c15ULL)
-#define HIOS_SERVICE_MONITOR_SLOTS 4
+#define HIOS_SERVICE_MONITOR_SLOTS 5
 #define HIOS_SERVICE_MODE_NO_PRIVATE_FAULT ((seL4_Word)1u)
+#define HIOS_SERVICE_NOTIFICATION_TAG_SHIFT 8u
+#define HIOS_SERVICE_NOTIFICATION_CLIENT_BADGE ((seL4_Word)0xc33u)
+#define HIOS_SERVICE_STATUS_OK ((seL4_Word)0u)
+#define HIOS_SERVICE_STATUS_BAD_MESSAGE ((seL4_Word)1u)
+#define HIOS_SERVICE_STATUS_NOTIFICATION_RECEIVED ((seL4_Word)5u)
 
-static int hios_service_validate_cspace(void)
+static int hios_service_validate_cspace(seL4_Word notification_tag)
 {
+    if (notification_tag == 0 || notification_tag == 4u) {
+        return -1;
+    }
     for (seL4_Word slot = 0; slot < (1u << HIOS_SERVICE_CNODE_RADIX); slot++) {
         const seL4_Uint32 actual = seL4_DebugCapIdentify((seL4_CPtr)slot);
         const seL4_Uint32 expected =
-            (slot >= 1 && slot <= HIOS_SERVICE_MONITOR_SLOTS) ? 4u : 0u;
+            (slot >= 1 && slot <= 4) ? 4u :
+            (slot == 5) ? (seL4_Uint32)notification_tag : 0u;
         if (actual != expected) {
             return -1;
         }
@@ -82,9 +91,10 @@ static void hios_service_report(seL4_Word role, seL4_Word generation,
 }
 
 __attribute__((noreturn, no_stack_protector))
-static void hios_service_server(seL4_Word generation)
+static void hios_service_server(seL4_Word generation, seL4_Word flags)
 {
-    if (hios_service_validate_cspace() != 0) {
+    const seL4_Word notification_tag = flags >> HIOS_SERVICE_NOTIFICATION_TAG_SHIFT;
+    if (hios_service_validate_cspace(notification_tag) != 0) {
         hios_service_report(HIOS_SERVICE_ROLE_SERVER, generation,
                             HIOS_SERVICE_STATUS_BAD_MESSAGE, 0);
     }
@@ -135,14 +145,21 @@ static void hios_service_server(seL4_Word generation)
                          &mr0, &mr1, &mr2, &mr3);
     }
 
+    seL4_Word notification_badge = 0;
+    seL4_Wait(5, &notification_badge);
+    if (notification_badge != HIOS_SERVICE_NOTIFICATION_CLIENT_BADGE) {
+        hios_service_report(HIOS_SERVICE_ROLE_SERVER, generation,
+                            HIOS_SERVICE_STATUS_BAD_MESSAGE, 4);
+    }
     hios_service_report(HIOS_SERVICE_ROLE_SERVER, generation,
-                        HIOS_SERVICE_STATUS_OK, 4);
+                        HIOS_SERVICE_STATUS_NOTIFICATION_RECEIVED, 4);
 }
 
 __attribute__((noreturn, no_stack_protector))
 static void hios_service_client(seL4_Word generation, seL4_Word flags)
 {
-    if (hios_service_validate_cspace() != 0) {
+    const seL4_Word notification_tag = flags >> HIOS_SERVICE_NOTIFICATION_TAG_SHIFT;
+    if (hios_service_validate_cspace(notification_tag) != 0) {
         hios_service_report(HIOS_SERVICE_ROLE_CLIENT, generation,
                             HIOS_SERVICE_STATUS_BAD_MESSAGE, 0);
     }
@@ -209,6 +226,7 @@ static void hios_service_client(seL4_Word generation, seL4_Word flags)
 
     hios_service_status_send(HIOS_SERVICE_ROLE_CLIENT, generation,
                              HIOS_SERVICE_STATUS_OK, 4);
+    seL4_Signal(5);
 
     if ((flags & HIOS_SERVICE_MODE_NO_PRIVATE_FAULT) == 0) {
         /* Generation one deliberately faults; the replacement generation
@@ -229,7 +247,7 @@ __attribute__((noreturn, no_stack_protector, section(".text.entry")))
 void hios_child_entry(seL4_Word role, seL4_Word generation, seL4_Word flags)
 {
     if (role == HIOS_SERVICE_ROLE_SERVER) {
-        hios_service_server(generation);
+        hios_service_server(generation, flags);
     }
     if (role == HIOS_SERVICE_ROLE_CLIENT) {
         hios_service_client(generation, flags);
