@@ -679,6 +679,7 @@ jobs:
               'HIOS_FRAMEBUFFER_PAGE_TABLE_PLAN' \
               'HIOS_FRAMEBUFFER_PAGE_TABLE_READY' \
               'HIOS_FRAMEBUFFER_MAP_READY' \
+              # Require the enlarged 2x diagnostic glyph geometry and exact pixel readback.
               'HIOS_DEBUG_SCREEN_READY cols=80 rows=16 cell_width=12 char_height=16 top_pixels=8 mapped_pages=' \
               'HIOS_DEBUG_SCREEN_READBACK_PASS cols=80 rows=16 cell_width=12 char_height=16 top_pixels=8' \
               'HIOS_ROOT_TASK_ENTERED display=gop stage=before_runtime_experiments' \
