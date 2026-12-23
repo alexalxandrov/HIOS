@@ -89,3 +89,21 @@ After the display remained stuck at `HIOS_GRUB_UEFI_ENTRY`, the owner restarted/
 - The next correction, commit [6279927](https://github.com/alexalxandrov/HIOS/commit/6279927eeab0db00948635311f4b7d8e2cbf9009), asserts that `normal.mod` exists and embeds the `normal` module in `BOOTX64.EFI`, so GRUB's script control-flow commands are available. Bootstrap/QEMU [#236](https://github.com/alexalxandrov/HIOS/actions/runs/51377622522) and UEFI/OVMF [#51](https://github.com/alexalxandrov/HIOS/actions/runs/51377622775) were started on the exact same commit and were still running at the time of this entry.
 
 **Current gate:** no candidate from these diagnostic runs has been written to the Transcend USB. Do not perform another physical attempt until QEMU and OVMF both pass on the same commit, the new image/hash is inspected, and the physical-device safety gates are revisited.
+
+## 2026-12-23 — Embedded GRUB configuration phase corrected
+
+**Evidence class:** GNU GRUB manual plus hosted OVMF logs; no new physical boot has occurred.
+
+The OVMF run [#51](https://github.com/alexalxandrov/HIOS/actions/runs/51377622775) on commit 6279927eeab0db00948635311f4b7d8e2cbf9009 still logged "Unknown command if", "Unknown command else" and "Unknown command fi". Embedding normal.mod in the core image did not make full scripting commands available while the -c embedded configuration itself was running. The embedded configuration is executed before GRUB transitions into normal mode; the full scripting parser is available only after that transition.
+
+The GNU GRUB manual's documented flow is: the embedded configuration locates the filesystem and sets prefix; after it completes, GRUB loads normal, which reads $prefix/grub.cfg. The implementation now follows that division:
+
+- grub-early.cfg, embedded with grub-mkimage -c, contains only filesystem search and set prefix=($root)/boot/grub.
+- The full script, including serial fallback and stage-by-stage conditional checks, is written to the ESP at /boot/grub/grub.cfg.
+- normal.mod is checked and embedded; the full normal-mode config is included in the image checksum manifest, and the workflow lists the created directory.
+
+Implementation commits: 5a5bc89 introduced the split; 08c2246 corrected the early prefix expression and a workflow block; 0bc4680 removed redundant syntax checking and added an explicit /boot/grub ESP listing.
+
+On exact commit 0bc468001df18cc713411c9b8877dccf3e678219, bootstrap/QEMU [#239](https://github.com/alexalxandrov/HIOS/actions/runs/51378466228) was in progress and UEFI/OVMF [#54](https://github.com/alexalxandrov/HIOS/actions/runs/51378466234) was in progress waiting for the successful same-SHA bootstrap artifact at the time this entry was written. No conclusion about this corrected path is claimed yet.
+
+**Physical-media gate:** no candidate from runs #49–#54 has been written to the Transcend USB. The previous physical observation still ends at HIOS_GRUB_UEFI_ENTRY, and Kali was reported to boot successfully after that attempt. Do not repeat physical boot until the corrected QEMU and OVMF runs pass on the same SHA, the generated image and SHA-256 are inspected, and the independent target-inventory/recovery gates are refreshed.
