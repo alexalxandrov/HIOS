@@ -23,6 +23,8 @@ on:
       - "docs/components/sel4-tutorial-build-glue.md"
       - "docs/research/ONE-OBJECT-RETYPE-EXPERIMENT.md"
       - "docs/research/CHILD-TCB-CSPACE-ISOLATION-PLAN.md"
+      - "docs/research/HIOS-PHYSICAL-DIAGNOSTICS.md"
+      - "docs/STATUS.md"
       - ".github/workflows/hios-bootstrap-qemu.yml"
       - ".github/workflows/hios-uefi-grub-ovmf.yml"
   pull_request:
@@ -44,6 +46,8 @@ on:
       - "docs/components/sel4-tutorial-build-glue.md"
       - "docs/research/ONE-OBJECT-RETYPE-EXPERIMENT.md"
       - "docs/research/CHILD-TCB-CSPACE-ISOLATION-PLAN.md"
+      - "docs/research/HIOS-PHYSICAL-DIAGNOSTICS.md"
+      - "docs/STATUS.md"
       - ".github/workflows/hios-bootstrap-qemu.yml"
       - ".github/workflows/hios-uefi-grub-ovmf.yml"
 
