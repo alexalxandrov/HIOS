@@ -7,7 +7,12 @@ on:
         description: Successful HIOS bootstrap/QEMU run whose kernel and root-task artifacts are used
         required: true
         type: string
-        default: "51339149397"
+        default: "51336315466"
+  push:
+    branches:
+      - feature/grub-uefi-ovmf-prototype
+    paths:
+      - ".github/workflows/hios-uefi-grub-ovmf.yml"
   pull_request:
     branches:
       - feature/supervisor-event-loop-prototype
@@ -32,8 +37,8 @@ jobs:
         shell: bash
 
     env:
-      BOOTSTRAP_RUN_ID: ${{ inputs.bootstrap_run_id || '51339149397' }}
-      EXPECTED_BOOTSTRAP_SHA: "1acda416587892816c290d3785033eff6fb71699"
+      BOOTSTRAP_RUN_ID: ${{ inputs.bootstrap_run_id || '51336315466' }}
+      EXPECTED_BOOTSTRAP_SHA: "f97d8faa4e714764b1d6032cde596907c1ada1d8"
 
     steps:
       - name: Checkout HIOS boot-chain test
@@ -128,17 +133,14 @@ jobs:
           cp "$SOURCE/hios-bootstrap-image-x86_64-pc99" "$OUT/hios-rootserver"
           cat > "$OUT/grub.cfg" <<'GRUBCFG'
           set timeout=0
-          set default=0
           serial --unit=0 --speed=115200
           terminal_output serial
           terminal_input serial
           echo HIOS_GRUB_UEFI_ENTRY
-          search --no-floppy --label HIOSBOOT --set=root
-          menuentry "HIOS developer UEFI / Multiboot test" {
-              multiboot /boot/sel4kernel
-              module /boot/hios-rootserver
-              boot
-          }
+          search --no-floppy --label --set=root HIOSBOOT
+          multiboot /boot/sel4kernel
+          module /boot/hios-rootserver
+          boot
           GRUBCFG
 
           GRUB_MODULE_DIR="$(dirname "$(find /usr/lib/grub -type f -name multiboot.mod -print -quit)")"
