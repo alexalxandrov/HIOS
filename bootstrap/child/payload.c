@@ -45,6 +45,7 @@ volatile seL4_Word hios_child_private_state = 0x5052495641544531ULL;
 #define HIOS_SERVICE_PRIVATE_SERVER_MARKER ((seL4_Word)0x5352565052495631ULL)
 #define HIOS_SERVICE_RESULT_XOR ((seL4_Word)0x9e3779b97f4a7c15ULL)
 #define HIOS_SERVICE_MONITOR_SLOTS 4
+#define HIOS_SERVICE_MODE_NO_PRIVATE_FAULT ((seL4_Word)1u)
 
 static int hios_service_validate_cspace(void)
 {
@@ -139,7 +140,7 @@ static void hios_service_server(seL4_Word generation)
 }
 
 __attribute__((noreturn, no_stack_protector))
-static void hios_service_client(seL4_Word generation)
+static void hios_service_client(seL4_Word generation, seL4_Word flags)
 {
     if (hios_service_validate_cspace() != 0) {
         hios_service_report(HIOS_SERVICE_ROLE_CLIENT, generation,
@@ -209,23 +210,29 @@ static void hios_service_client(seL4_Word generation)
     hios_service_status_send(HIOS_SERVICE_ROLE_CLIENT, generation,
                              HIOS_SERVICE_STATUS_OK, 4);
 
-    /* This address is mapped only in the server VSpace. The client must fault. */
-    volatile seL4_Word server_private =
-        *(volatile seL4_Word *)HIOS_SERVICE_PRIVATE_SERVER_VADDR;
-    (void)server_private;
-    hios_service_report(HIOS_SERVICE_ROLE_CLIENT, generation,
-                        HIOS_SERVICE_STATUS_BAD_SHARED_DESCRIPTOR, 4);
+    if ((flags & HIOS_SERVICE_MODE_NO_PRIVATE_FAULT) == 0) {
+        /* Generation one deliberately faults; the replacement generation
+         * takes the clean-stop path after reporting the same protocol result. */
+        volatile seL4_Word server_private =
+            *(volatile seL4_Word *)HIOS_SERVICE_PRIVATE_SERVER_VADDR;
+        (void)server_private;
+        hios_service_report(HIOS_SERVICE_ROLE_CLIENT, generation,
+                            HIOS_SERVICE_STATUS_BAD_SHARED_DESCRIPTOR, 4);
+    }
+    for (;;) {
+        seL4_Yield();
+    }
 }
 
 
 __attribute__((noreturn, no_stack_protector, section(".text.entry")))
-void hios_child_entry(seL4_Word role, seL4_Word generation)
+void hios_child_entry(seL4_Word role, seL4_Word generation, seL4_Word flags)
 {
     if (role == HIOS_SERVICE_ROLE_SERVER) {
         hios_service_server(generation);
     }
     if (role == HIOS_SERVICE_ROLE_CLIENT) {
-        hios_service_client(generation);
+        hios_service_client(generation, flags);
     }
 
     volatile seL4_Word *shared =
