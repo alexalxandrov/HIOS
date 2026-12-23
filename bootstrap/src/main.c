@@ -1176,7 +1176,7 @@ static int prepare_service_vspace(seL4_CPtr service_source,
     registers.rdi = ctx->role;
     registers.rsi = ctx->generation;
     const seL4_Error write_registers =
-        seL4_TCB_WriteRegisters(ctx->tcb_slot, false, 0, 3, &registers);
+        seL4_TCB_WriteRegisters(ctx->tcb_slot, false, 0, 9, &registers);
     if (write_registers != seL4_NoError) {
         printf("HIOS_SERVICE_ERROR write_registers role=%s result=%u\n",
                prefix, (unsigned)write_registers);
