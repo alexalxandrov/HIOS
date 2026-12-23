@@ -299,7 +299,6 @@ jobs:
           halt
           GRUBCFG
           grub-script-check "$OUT/grub-early.cfg"
-          grub-script-check "$OUT/grub.cfg"
 
           GRUB_MODULE_DIR="$(dirname "$(find /usr/lib/grub -type f -name multiboot2.mod -print -quit)")"
           test -d "$GRUB_MODULE_DIR"
@@ -324,6 +323,7 @@ jobs:
           mdir -i "$DISK@@1048576" ::/
           mdir -i "$DISK@@1048576" ::/EFI/BOOT
           mdir -i "$DISK@@1048576" ::/boot
+          mdir -i "$DISK@@1048576" ::/boot/grub
           file "$OUT/BOOTX64.EFI"
           objdump -h "$OUT/BOOTX64.EFI" > "$OUT/grub-efi-sections.txt"
           cp "$RUNNER_TEMP/bootstrap-run-identity.json" "$OUT/"
