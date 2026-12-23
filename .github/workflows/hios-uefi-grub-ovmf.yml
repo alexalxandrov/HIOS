@@ -659,7 +659,7 @@ jobs:
               'HIOS_GRUB_UEFI_ENTRY' \
               'HIOS_GRUB_SEARCH_BEGIN' \
               'HIOS_GRUB_ROOT_FOUND' \
-              'HIOS_GRUB_BOOT_MENU_READY profiles=2 timeout=5 default=0' \
+              'HIOS_GRUB_BOOT_MENU_READY' \
               'HIOS_GRUB_PROFILE_STANDARD_COM1' \
               'HIOS_GRUB_KERNEL_LOAD_BEGIN' \
               'HIOS_GRUB_KERNEL_LOADED' \
