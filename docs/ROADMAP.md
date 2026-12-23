@@ -1,6 +1,6 @@
 # HIOS roadmap
 
-Status: **KERNEL FOUNDATION ACCEPTED — PROTOTYPE 9 AND THE FIRST UEFI/OVMF BOOT PATH VALIDATED IN HOSTED QEMU**. Standalone seL4 is the selected foundation (ADR-0001). Draft PRs #25–#31 remain feature-branch work and are not merged to `main`. Prototype 9 has ten successful cold QEMU runs. Draft PR #31 now boots the pinned seL4 kernel and HIOS root task through UEFI OVMF → GRUB2 → Multiboot2, with ACPI handoff, NX validation and the full finite prototype-9 service/fault/restart experiment reaching `HIOS_BOOTSTRAP_READY`. This remains an unsigned emulator-only boot-chain proof, not a persistent OS, desktop, signed production loader or physical boot.
+Status: **KERNEL FOUNDATION ACCEPTED — PROTOTYPE 9, UEFI/OVMF BOOT, AND FIRST GOP BANNER WRITE VALIDATED IN HOSTED QEMU**. Standalone seL4 is the selected foundation (ADR-0001). Draft PRs #25–#31 remain feature-branch work and are not merged to `main`. Prototype 9 has ten successful cold BIOS/QEMU runs. Draft PR #31 boots the pinned seL4 kernel and HIOS root task through UEFI OVMF → GRUB2 → Multiboot2, parses ACPI, validates NX, completes the finite prototype-9 lifecycle/fault/restart experiment, maps a bounded RW/NX/UC GOP framebuffer window, and writes the `HIOS_PC_BOOTED` banner. This remains an unsigned emulator-only proof with one confirmed OVMF banner run, not a persistent OS, desktop, signed production loader or physical boot.
 
 ## First UEFI boot-chain result — 2026-12-23
 
@@ -9,7 +9,7 @@ Status: **KERNEL FOUNDATION ACCEPTED — PROTOTYPE 9 AND THE FIRST UEFI/OVMF BOO
 - [Assertion-enforced repeat #51347288055](https://github.com/alexalxandrov/HIOS/actions/runs/51347288055) passed on the latest PR head. CI parsed the physical addresses from serial output and required `kernel.end <= module.start`, in addition to ACPI and readiness checks.
 - The first boot-module range was `[0x1992000, 0x23a5000)`, while seL4 reserved the kernel range `[0x100000, 0xa13000)`. The boot-module packaging pads the rootserver file beyond the kernel-image envelope (without changing the ELF payload/program headers), forcing GRUB to allocate it outside the reserved kernel range.
 - The CI gate also checks that the module's physical start is at or above the kernel's physical end. It checks ACPI RSDT/MADT and the final HIOS readiness marker.
-- This result does not establish signed boot, Secure Boot/shim-lock, TPM measured boot, anti-rollback, GOP/framebuffer output, a persistent supervisor, or hardware compatibility. The current HIOS bootstrap remains a finite QEMU prototype.
+- This result does not establish signed boot, Secure Boot/shim-lock, TPM measured boot, anti-rollback, a persistent dedicated supervisor, a software display service, or hardware compatibility. The current HIOS lifecycle is still a finite bootstrap prototype.
 
 
 
@@ -99,8 +99,10 @@ Status: **KERNEL FOUNDATION ACCEPTED — PROTOTYPE 9 AND THE FIRST UEFI/OVMF BOO
 - [ ] Build VFS and first read-only filesystem.
 - [ ] Build USB discovery and HID-only input path after xHCI/IOMMU qualification.
 - [ ] Build the basic network service and network stack.
-- [x] Request and validate UEFI GOP framebuffer metadata through Multiboot2 → seL4 BootInfo in disposable OVMF. [Bootstrap run #51350298505](https://github.com/alexalxandrov/HIOS/actions/runs/51350298505), [UEFI/OVMF run #51350785047](https://github.com/alexalxandrov/HIOS/actions/runs/51350785047). This is metadata-only; no framebuffer mapping or pixel writes.
-- [ ] Establish a bounded, non-executable framebuffer mapping in the trusted first task only; prove device-Untyped coverage and x86 memory/cache attributes, then render a black/white test pattern and `HIOS_PC_BOOTED` in QEMU/OVMF. Do not transfer device/framebuffer authority to service CSpaces.
+- [x] Request and validate UEFI GOP framebuffer metadata through Multiboot2 → seL4 BootInfo in disposable OVMF. [Bootstrap run #51350298505](https://github.com/alexalxandrov/HIOS/actions/runs/51350298505), [UEFI/OVMF run #51350785047](https://github.com/alexalxandrov/HIOS/actions/runs/51350785047).
+- [x] Audit device-Untyped coverage of the page-rounded GOP framebuffer range without retyping or mapping it. This found one covering device capability in OVMF.
+- [x] Map eight 4-KiB device frames in the trusted first task only, RW/NX, x86 UC, then write the bounded `HIOS_PC_BOOTED` banner. [UEFI/OVMF run #51356117694](https://github.com/alexalxandrov/HIOS/actions/runs/51356117694). No device/framebuffer capability is delegated to service CSpaces.
+- [ ] Verify all banner pixels by readback in OVMF and repeat the full UEFI boot across ten independent cold runs. Pixel readback code is present in the current source; hosted CI evidence is pending.
 - [ ] Build a software display service and input broker after the first-boot framebuffer contract is reviewed.
 - [ ] Test fault containment, driver quiesce/reset/revocation and controlled restart.
 
