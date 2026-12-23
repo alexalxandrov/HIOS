@@ -1,0 +1,112 @@
+# HIOS physical boot diagnostics — Target 001
+
+**Status:** diagnostic preparation in progress; physical seL4/root-task entry remains unproven.
+**Target:** HP EliteBook x360 1030 G4, Intel Core i7-8665U / Cannon Point-LP PCH.
+**Branch:** `feature/persistent-supervisor-tcb-prototype`.
+
+## 1. Latest physical observation
+
+On 2026-12-23 the owner wrote the corrected 128-MiB UEFI image to the Transcend 8GB USB from Parrot OS. The writer reported:
+- image byte comparison: PASS;
+- backup GPT relocation: completed;
+- `sgdisk -v`: no problems found;
+- target: `/dev/sdc`, Transcend 8GB.
+
+The owner repeated the one-time UEFI boot on Target 001. The visible result was unchanged from the prior attempt: the display remained at the last GRUB handoff marker, `HIOS_GRUB_BOOT_HANDOFF_BEGIN`. This is not proof that GRUB failed to transfer control. There is still no physical serial capture, so the current evidence does not distinguish kernel entry, kernel early failure, initial-task entry, or a running root task without a visible GOP mapping.
+
+Do not reflash the USB until a diagnostic image has passed its CI gates and the owner explicitly approves a fresh write to a freshly identified USB device.
+
+## 2. Root-task diagnostic markers
+
+Commit `164e9af41b8d4f0d3bad5aa06b0020e50678d513` adds serial checkpoints to `bootstrap/src/main.c` which are independent of GOP availability:
+
+- `HIOS_DIAG_ROOT_TASK_ENTRY`
+- `HIOS_DIAG_STAGE bootinfo_validation_begin/pass`
+- `HIOS_DIAG_STAGE framebuffer_metadata_parse_begin/pass`
+- `HIOS_DIAG_DISPLAY_PATH ...`
+- `HIOS_DIAG_STAGE framebuffer_prepare_begin/pass/skipped_nonfatal`
+- `HIOS_DIAG_STAGE child_elf_validation_begin/pass`
+- `HIOS_DIAG_STAGE retype_experiment_begin/pass`
+- `HIOS_DIAG_STAGE child_cspace_experiment_begin/pass`
+- `HIOS_DIAG_STAGE final_idle_loop`
+
+Fatal validation paths emit `HIOS_DIAG_FATAL stage=...` before entering the existing fail-stop `seL4_Yield()` loop.
+
+The intent is to separate two independent facts:
+1. whether the root task has started and how far it progressed;
+2. whether an early GOP mapping was available and the screen banner could be written.
+
+The existing visible `HIOS_ROOT_TASK_ENTERED display=gop` message remains a framebuffer-pixel checkpoint and is intentionally not used as the only root-task-entry signal.
+
+The source change is awaiting automated QEMU/OVMF validation. The markers themselves are not yet physical-hardware evidence.
+
+## 3. seL4 serial-port configuration: source-audited
+
+The pinned seL4 source revision is `62e345c240a15671484530b4e6e069ce266c28d7`.
+
+Source inspection confirms:
+
+- `src/arch/x86/kernel/cmdline.c` parses `console_port=` when kernel printing is enabled.
+- The same file parses `debug_port=` for debug builds / kernel printing.
+- `src/arch/x86/kernel/boot_sys.c` passes the Multiboot2 command-line tag to `cmdline_parse()`.
+- `src/plat/pc99/machine/io.c` initializes the selected I/O base as a 16550-compatible UART at 115200 baud, 8 data bits, no parity, one stop bit, and sends kernel debug output through that port.
+
+Therefore a GRUB Multiboot2 command line can direct seL4 kernel output to a verified I/O-port base instead of assuming the default COM1 address `0x3f8`. The chosen port must first be confirmed from Target 001's live PCI resources. Do not guess an I/O address or change firmware/AMT provisioning as part of this diagnostic.
+
+References:
+- [Pinned seL4 cmdline.c](https://github.com/seL4/seL4/blob/62e345c240a15671484530b4e6e069ce266c28d7/src/arch/x86/kernel/cmdline.c)
+- [Pinned seL4 Multiboot2 boot parser](https://github.com/seL4/seL4/blob/62e345c240a15671484530b4e6e069ce266c28d7/src/arch/x86/kernel/boot_sys.c)
+- [Pinned PC99 UART initialization](https://github.com/seL4/seL4/blob/62e345c240a15671484530b4e6e069ce266c28d7/src/plat/pc99/machine/io.c)
+
+## 4. Target 001 serial-controller candidate
+
+The checked-in hardware inventory records PCI function `00:16.3`, Intel Cannon Point-LP Keyboard and Text (KT) Redirection, PCI ID `8086:9de3`, with Linux driver `serial`. This is a plausible serial diagnostic endpoint, distinct from assuming a legacy COM1 at `0x3f8`.
+
+The prior hardware report did **not** preserve its live BAR/I/O-port address, ttyS mapping, or whether Intel AMT Serial-over-LAN is provisioned. Those fields remain unknown. A separate Linux report is not enough to infer this laptop's BAR.
+
+Intel's Cannon Point-LP PCH datasheet identifies device `9de3` as D22:F3, Keyboard and Text Redirection. Intel describes the KT/SOL function as a standard PCI serial device that can redirect serial data to a management console through integrated LAN. That establishes the device's intended role, not that AMT/SOL is enabled or remotely reachable on this particular HP.
+
+- [Intel Cannon Point-LP PCH datasheet](https://cdrdv2-public.intel.com/337867/337867_CNL_PCH_LP_Datasheet_rev006.pdf)
+- [PCI ID 8086:9de3 details](https://manuals.plus/devices/pci/8086/device/9de3)
+
+## 5. Read-only Parrot inventory required
+
+Before adding the target-specific `console_port=` and `debug_port=` arguments to the GRUB image, run the following in Parrot. These commands only inspect PCI resources, tty registration, kernel logs and I/O-port allocation; they do not write to the controller or alter firmware settings.
+
+```bash
+printf '\n=== PCI KT Redirection function ===\n'
+sudo lspci -nnk -s 00:16.3
+sudo lspci -vv -s 00:16.3
+
+printf '\n=== PCI resource BARs ===\n'
+cat /sys/bus/pci/devices/0000:00:16.3/resource
+
+printf '\n=== ttyS device mapping ===\n'
+for p in /sys/class/tty/ttyS*; do
+    [ -e "$p" ] || continue
+    printf '%s -> ' "$(basename "$p")"
+    readlink -f "$p/device"
+done
+
+printf '\n=== Serial driver inventory ===\n'
+sudo cat /proc/tty/driver/serial
+
+printf '\n=== I/O port allocation ===\n'
+grep -Ei 'serial|uart|2060' /proc/ioports || true
+
+printf '\n=== Relevant boot messages ===\n'
+sudo dmesg --color=never | grep -Ei 'ttyS|serial|9de3|KT Redirection|AMT|SOL' || true
+```
+
+Record the actual I/O BAR start/length and the matching ttyS mapping. If the device exposes an 8-byte I/O region and a matching 16550 tty, compare the values rather than inferring them from a device name.
+
+## 6. Next gates
+
+1. Complete the read-only Parrot inspection above.
+2. Confirm the exact UART I/O base and whether it is the KT Redirection function.
+3. Validate the root-task marker changes in native QEMU and UEFI/OVMF CI.
+4. If a reliable capture route exists, add the exact verified `console_port=` and `debug_port=` values to the GRUB Multiboot2 command line and verify the complete diagnostic stream under OVMF.
+5. Determine whether physical capture is possible through Intel AMT SOL or another supported serial route. AMT provisioning/network changes are separate owner-controlled actions and are not assumed.
+6. Only then prepare a new USB image. Physical write and one-time F9 boot require fresh owner approval and fresh USB identification.
+
+No internal storage, UEFI NVRAM, BootOrder, Secure Boot state/keys, firmware, PCI configuration or AMT provisioning has been changed by this work.
