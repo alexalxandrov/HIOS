@@ -1,3 +1,10 @@
+## 2026-12-23 — GRUB embedded-script parser correction
+
+- Hosted diagnostic run #49 exposed that the embedded GRUB EFI image did not accept comment lines in the initial configuration and fell into rescue without embedded `normal.mod`. Run #50 then showed that the script's `if/else/fi` statements were not registered, so branch bodies executed unconditionally; the OVMF test did not reach `HIOS_PC_BOOTED`.
+- The feature branch now has commit [6279927](https://github.com/alexalxandrov/HIOS/commit/6279927eeab0db00948635311f4b7d8e2cbf9009), which checks and embeds GRUB's `normal.mod` module to provide script control-flow commands. QEMU [#236](https://github.com/alexalxandrov/HIOS/actions/runs/51377622522) and OVMF [#51](https://github.com/alexalxandrov/HIOS/actions/runs/51377622775) were still running when this update was recorded.
+- **No new image has been approved for physical use or written to USB.** The Transcend retains the earlier test image. Do not repeat the physical attempt until matching QEMU and OVMF runs pass and a fresh image is verified.
+- Detailed evidence and exact log conclusions: [HIOS-FIRST-BOOT-OBSERVATIONS.md](research/HIOS-FIRST-BOOT-OBSERVATIONS.md).
+
 ## 2026-12-23 — Physical HIOS stall and Kali recovery
 
 - Follow-up to the first physical attempt: the owner reports the screen remained stuck at `HIOS_GRUB_UEFI_ENTRY`; afterward, Kali successfully booted on the laptop.
