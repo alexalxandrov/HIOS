@@ -526,7 +526,7 @@ The x86 Multiboot2 kernel header now requests one mandatory framebuffer mode (ty
 - HIOS emitted `HIOS_FRAMEBUFFER_INFO_READY` and CI emitted `HIOS_UEFI_FRAMEBUFFER_HANDOFF_READY`.
 - Kernel/module placement remained non-overlapping: kernel `[0x100000, 0xa13000)`, module `[0x1992000, 0x23a5000)`.
 
-This is metadata handoff only. The root task has not mapped or written the framebuffer; there is no visible HIOS banner yet. No physical hardware, internal disk, EFI variables, firmware or Secure Boot state was touched. See [HIOS-FRAMEBUFFER-HANDOFF.md](research/HIOS-FRAMEBUFFER-HANDOFF.md) for the exact ABI and next safety gate.
+At the time of this initial handoff run, the result was metadata-only. The later OVMF run #51356117694 extended it to bounded RW/NX/UC mapping and a first banner write; see the following entry. No physical hardware, internal disk, EFI variables, firmware or Secure Boot state was touched. See [HIOS-FRAMEBUFFER-HANDOFF.md](research/HIOS-FRAMEBUFFER-HANDOFF.md) for the exact ABI and current limitations.
 
 
 ### First UEFI GOP framebuffer mapping and HIOS banner — OVMF passed
