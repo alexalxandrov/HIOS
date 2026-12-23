@@ -5,35 +5,42 @@ Status: **KERNEL FOUNDATION ACCEPTED — QUALIFICATION IN PROGRESS**. Standalone
 
 ## Immediate execution sequence — owner decision, 2026-12-23
 
-This section records the agreed order from the current bootstrap prototypes to the first meaningful HIOS boot and, much later, a possible physical boot. It is an execution gate, not a claim that any future stage is implemented or qualified.
+This section records the agreed order from the current bootstrap prototypes to the first meaningful HIOS boot and, ultimately, the first controlled boot on Target 001. The final goal is a native HIOS boot on the owner's HP EliteBook, not merely a successful QEMU demo. Physical operations remain separately approval-gated.
 
-### Gate 0 — close the current isolation prototype
+The first PC-boot milestone is intentionally **not** a usable desktop: it is a verified UEFI-to-seL4 handoff, HIOS supervisor + log/health services, visible framebuffer banner, and a tested return to the existing Kali installation from external removable media. The acceptance checklist is maintained in [HIOS-FIRST-PC-BOOT-PLAN.md](research/HIOS-FIRST-PC-BOOT-PLAN.md).
 
-The current implementation work is on [PR #25](https://github.com/alexalxandrov/HIOS/pull/25), branch `feature/child-vspace-isolation-prototype`. As of this decision, PR #25 is still open and draft; its branch contains work beyond the old PR title/body, so its description and linked status documents must be reconciled with the actual source before review/merge.
+### Gate 0 — close and review the isolation/service prototype stack
 
-Before treating this gate as complete:
+The current implementation is recorded in the stacked Draft PRs [#25](https://github.com/alexalxandrov/HIOS/pull/25) through [#29](https://github.com/alexalxandrov/HIOS/pull/29). These are still feature-branch prototypes and are **not merged to `main`**. Their latest evidence is:
 
-- Review the child ELF, separate CSpace/VSpace/ASID mappings, explicit shared-frame boundary, two-service IPC checks, fault containment and teardown as one coherent prototype.
-- Refresh PR #25's title/body and the branch's status/research documents so they describe what the source and CI actually test. Preserve the distinction between one-shot test services and persistent OS services.
-- Recheck the current PR-head CI and retained evidence. The latest checked hosted run at the time of this decision was [run #51287555614](https://github.com/alexalxandrov/HIOS/actions/runs/51287555614), which passed its native build and disposable-QEMU job. Recheck live Actions before merge; this link is evidence for that exact run, not a standing guarantee.
-- Keep the kernel-modification caveats explicit: the NX/Execute/W^X changes are an HIOS-modified, not upstream-verified kernel; the current W^X rule is per mapping, not a global physical-frame alias policy; the initial task mapping is still RWX; and matching l4v model/C-refinement work remains outstanding.
-- Do not infer a public ABI, general allocator, scheduler, persistent service manager, driver model, SMP, DMA/IOMMU or hardware qualification from this prototype.
+- Prototype 7, [run #51332208662](https://github.com/alexalxandrov/HIOS/actions/runs/51332208662): separate server/client/control Untyped ownership and selective revocation, 10/10 cold QEMU boots.
+- Prototype 8, [run #51334464535](https://github.com/alexalxandrov/HIOS/actions/runs/51334464535): client generation 1 fault/revoke, client generation 2 replacement while the original server generation 1 remains alive and serves a recovery PING, 10/10 cold boots.
+- Prototype 9, [run #51336315466](https://github.com/alexalxandrov/HIOS/actions/runs/51336315466): a shared Endpoint for normal service events and TCB VMFault dispatch by MessageInfo label and badge, 10/10 cold boots.
 
-### Gate 1 — implement a persistent root supervisor and service manager
+Before treating Gate 0 as closed:
 
-After Gate 0 is reviewed and merged, replace the disposable two-service experiment with a deliberately small persistent lifecycle manager. Its design and threat boundary must be reviewed before it becomes a general system contract.
+- Review the complete stacked diff from #25 through #29 as one coherent implementation. In particular, check CSpace/VSpace/ASID construction, private/shared mapping boundaries, exact capability rights/badges, separate Untyped physical ranges, independent restart, event dispatch, cleanup and negative tests.
+- Refresh/reconcile #25's older description/status material with what later stacked PRs actually test. Keep every PR Draft until its parent dependency and complete diff are reviewed.
+- Verify the current live Actions run and its exact commit/artifact before any merge decision; historical CI links are evidence only for those commits.
+- Preserve the kernel caveats: HIOS NX/Execute/W^X is a modified kernel and not upstream-verified; the current W^X rule is per mapping, not a global physical-frame alias policy; the initial task mapping remains RWX; matching l4v model/C-refinement work remains outstanding.
+- Do not infer a production service manager, stable ABI, general allocator, scheduler, device manager, SMP, DMA/IOMMU or hardware qualification from these bounded QEMU experiments.
 
-Minimum engineering scope:
+### Gate 1 — build the persistent supervisor and guardian
 
-- Create/start a service in a fresh, least-authority CSpace and VSpace; define explicit service identity and generation.
-- Delegate only the endpoints, notification rights and shared-memory frames required for that service.
-- Define typed, versioned, bounded IPC, including message/descriptor size limits, queue/back-pressure policy, timeout/cancellation semantics and malformed-message rejection.
-- Track service health and fault events; distinguish expected shutdown from crash, fault and protocol violation.
-- On stop or fault, quiesce the service, revoke delegated authority, reclaim its address-space resources and invalidate stale generations before reuse.
-- Implement controlled restart only after teardown is complete; add bounded memory/CPU/resource accounting and fail-closed behaviour when limits are reached.
-- Test start/stop, valid and invalid IPC, stale-generation rejection, peer-private memory faults, service crash, cleanup, restart, stale-capability rejection and resource-limit failure.
+The current architectural proposal is [PR #30](https://github.com/alexalxandrov/HIOS/pull/30), with the design in [HIOS-PERSISTENT-SUPERVISOR-DESIGN.md](research/HIOS-PERSISTENT-SUPERVISOR-DESIGN.md). It recommends a **dedicated supervisor TCB with its own CSpace/VSpace/ASID**, while the initial task becomes a constrained bootstrap/guardian. This is still a proposal: ADR-0002 remains PROPOSED, and the exact authority map and supervisor placement require owner approval before implementation.
 
-This gate does not automatically accept ADR-0002 or approve a permanent public ABI. Any lasting architecture decision remains subject to its ADR and owner review.
+After that decision, implementation must proceed in small gates:
+
+1. Build and validate a separate freestanding supervisor ELF (RX code, read-only data, RW/NX data/stack; no libc, TLS or dynamic relocations).
+2. Have the bootstrap construct a separate supervisor CNode, TCB, VSpace and ASID, then delegate only the exact event Endpoint receive cap, non-device service Untyped pools and service-control caps in a reviewed authority map.
+3. Give the guardian a separate supervisor-fault endpoint and a bounded supervisor-generation Untyped source so that a faulted supervisor can be suspended and all descendants revoked. The first recovery policy may fail closed rather than recreate automatically.
+4. Move service start/stop, health tracking, selective revoke and independent restart out of the initial task and into the supervisor.
+5. Implement a resident event loop. The finite PR #29 dispatcher is only the starting point; production code must not terminate after a fixed number of test messages.
+6. Add bounded resource accounting and explicit overload/failure states. Do not invent wall-clock timeouts until a hardware-independent timer contract is designed and tested.
+
+Required tests include: service fault preserves peers; supervisor fault is delivered to the guardian; the supervisor-generation derivation tree is revoked; stale supervisor caps fail; restart uses a fresh generation; malformed badges/generations fail closed; no device/IRQ/DMA authority is delegated; all cleanup invariants hold over ten cold QEMU boots.
+
+This gate does not by itself accept ADR-0002, freeze a public ABI or qualify hardware. PR #30 is a design proposal, not permission to merge implementation.
 
 ### Gate 2 — F1: first meaningful HIOS boot in disposable QEMU
 
@@ -61,13 +68,26 @@ After F1 is stable:
 - Retain reproducible boot logs and artifact hashes. Do not alter host EFI variables, Secure Boot keys or firmware during emulated qualification.
 - Select a boot chain only after its security and recovery requirements pass review.
 
-### Gate 4 — possible physical boot, only after explicit authorization
+### Gate 4 — first physical boot on Target 001, only after explicit authorization
 
-**No physical boot is authorized by this plan.** It may be considered only after Gates 0–3 are complete, the recovery path has been tested, and the owner gives separate explicit approval for the specific operation.
+**No physical boot or external-media write is authorized by this plan.** This gate may begin only after Gates 0–3 pass, the recovery path is tested, the Target 001 inventory is refreshed read-only, and the owner explicitly approves writing the identified external medium and attempting that specific boot.
 
-The first physical experiment must use external USB or external SSD media and preserve the existing Kali/internal NVMe installation. No repartitioning, internal-disk writes, bootloader installation, EFI-variable changes, firmware changes, Secure Boot-key changes or package installation are permitted without separate explicit authorization.
+The concrete target is [HP EliteBook x360 1030 G4](PLATFORM_TARGET_001.md). The full acceptance procedure is [HIOS-FIRST-PC-BOOT-PLAN.md](research/HIOS-FIRST-PC-BOOT-PLAN.md).
 
-Before enabling physical hardware, separately resolve the Target 001 qualification gaps: CPU/platform startup behaviour, memory map and interrupt handling, and especially DMA/IOMMU isolation and the seL4 17.0.0 MSI/MSI-X interrupt-remapping limitation. DMA-capable devices remain excluded or disabled until their isolation path is demonstrated. The HP target is not qualified merely because Linux currently boots on it.
+The first physical boot is intentionally small: boot the HIOS kernel and root task from external UEFI media; validate real BootInfo and memory map; start the dedicated supervisor, logging and health services; show a visible `HIOS_PC_BOOTED` banner through a validated GOP/framebuffer handoff (and serial log where available); then shut down. This is not yet a desktop, filesystem, network or general hardware release.
+
+Non-negotiable conditions:
+
+- External USB or external SSD only. Internal SK hynix BC511/Kali partitions remain untouched and are not mounted or accessed by HIOS.
+- Use the firmware's one-time boot menu; do not create an EFI NVRAM entry or change BootOrder.
+- Do not repartition, install a bootloader internally, change firmware, Secure Boot state or keys, or install packages.
+- The current Secure Boot observation in the 2026-12-20 inventory is historical; refresh it before the attempt. Never disable or weaken the current firmware policy to make the image boot.
+- No NVMe, xHCI, Wi-Fi, audio, Thunderbolt or other device service in the first boot. No device Untyped, IRQ, I/O-port, MMIO or DMA capability may be delegated; no IOMMU enablement or isolation claim is made.
+- Keep a separate, known-good recovery route. After the attempt, remove the external medium and verify that the existing Kali boot path still works.
+
+For first-boot acceptance, require one successful run followed by three subsequent cold boots with the same build ID, healthy supervisor/services and visible readiness marker; retain the exact media image hash and serial/video evidence. Any unexpected internal-disk selection, firmware/EFI prompt, Secure Boot/key prompt, storage write request or unexplained hardware fault aborts the attempt.
+
+The HP target is not hardware-qualified merely because Linux currently boots on it. SMP, DMA/IOMMU, MSI/MSI-X interrupt remapping and all device drivers remain separate qualification gates.
 
 ### Constraints that apply to every gate
 
@@ -149,7 +169,12 @@ Before enabling physical hardware, separately resolve the Target 001 qualificati
 
 - [x] Cross-check `tools/hios_bootinfo.py`'s default `max_untyped_caps=230` against generated X64 CMake and header configuration; QEMU build-profile [run #28](https://github.com/alexalxandrov/HIOS/actions/runs/50678294694) confirmed both are 230. The live BootInfo reports 95 descriptors.
 - [x] Build and run bootstrap prototype 0 under disposable x86_64 PC99 QEMU; [runs #25](https://github.com/alexalxandrov/HIOS/actions/runs/50677422023), [#28](https://github.com/alexalxandrov/HIOS/actions/runs/50678294694) and post-merge main [#29](https://github.com/alexalxandrov/HIOS/actions/runs/50678974003) passed and captured the BootInfo summary plus readiness marker. PR #8 is merged. This validates only initial-task entry and bounded metadata checks.
-- [ ] Complete the full HIOS bootstrap/root-task prototype and two genuinely isolated services before accepting ADR-0002; follow [the detailed bootstrap prototype plan](research/HIOS-BOOTSTRAP-PROTOTYPE-PLAN.md). Prototypes 0 and 1 are merged by PRs #8 and #9. Prototype 2 is owner-approved and validated in PR #10, with nine successful QEMU runs; it proves CSpace separation and IPC under a shared VSpace only. A distinct VSpace/ASID, separate mappings, independent fault containment, service lifecycle, restart generations and bounded shared-memory tests remain outstanding.
+- [x] Validate the isolated service/resource foundation in stacked Draft PRs #25–#27: child ELF, separate CSpace/VSpace/ASID, per-service Untyped ownership and selective revocation. Prototype 7 [run #51332208662](https://github.com/alexalxandrov/HIOS/actions/runs/51332208662) passed ten independent cold QEMU boots.
+- [x] Validate independent client restart while the original server stays alive in Draft PR #28. Prototype 8 [run #51334464535](https://github.com/alexalxandrov/HIOS/actions/runs/51334464535) passed ten cold boots and a recovery PING through the original server.
+- [x] Validate the shared service/fault event Endpoint and finite MessageInfo/badge dispatcher in Draft PR #29. Prototype 9 [run #51336315466](https://github.com/alexalxandrov/HIOS/actions/runs/51336315466) passed ten cold boots for both fault and no-fault sequences.
+- [ ] Review/approve the dedicated persistent-supervisor TCB and bootstrap-guardian architecture proposal in Draft PR #30; ADR-0002 remains PROPOSED.
+- [ ] Implement a resident supervisor task/event loop and logging/health services, then reach F1 in disposable QEMU.
+- [ ] Build and qualify the UEFI/Multiboot external-media artifact under QEMU + OVMF; do not select GRUB2 until UEFI/lockdown/signature/rollback/recovery tests pass.
 - [x] Add a host-only non-mutating untyped inventory and RAM-candidate ranking model; device untypeds are excluded and 53 host tests pass.
 - [x] Validate one object-specific retype in disposable QEMU: one 16-byte Endpoint from a non-device untyped; negative checks cover undersized Untyped, insufficient memory, device source and occupied destination. [Run #40](https://github.com/alexalxandrov/HIOS/actions/runs/50680747218) passed, with repeat runs #43 and #44 and post-merge main run #45 also passing. Merged to `main` by [PR #9](https://github.com/alexalxandrov/HIOS/pull/9). This is not a general allocator and does not expose freeIndex or prove capability rights.
 - [x] Implement and validate the owner-approved child CNode/TCB authority experiment: 16-slot CSpace, one Endpoint minted with `seL4_CanWrite`, shared VSpace, zero-word IPC and explicit cleanup/revocation. Nine successful feature-branch native-build/disposable-QEMU runs: [#50](https://github.com/alexalxandrov/HIOS/actions/runs/50683266072), [#56](https://github.com/alexalxandrov/HIOS/actions/runs/50683655953)–[#61](https://github.com/alexalxandrov/HIOS/actions/runs/50684702572), [#63](https://github.com/alexalxandrov/HIOS/actions/runs/50685154973) and [#64](https://github.com/alexalxandrov/HIOS/actions/runs/50685378032). Merged through PR #10. Post-merge `main` QEMU [run #66](https://github.com/alexalxandrov/HIOS/actions/runs/50686654407), attempt 2, passed on merge commit `62dcf5f431c75de27c3bfcf81f4c10c134728d89`; artifact [17390671441](https://github.com/alexalxandrov/HIOS/actions/runs/50686654407/artifacts/17390671441). This is CSpace separation only, not memory isolation.
