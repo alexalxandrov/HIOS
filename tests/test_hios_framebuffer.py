@@ -202,6 +202,24 @@ class FramebufferUntypedSelectionTests(unittest.TestCase):
             0,
         )
 
+    def test_prefix_carve_can_advance_by_one_page_inside_a_small_device_region(self) -> None:
+        # A 64-KiB device Untyped begins at 0xDFFF0000; the framebuffer
+        # starts one 4-KiB page into it and the complete banner still fits.
+        framebuffer = X86FramebufferInfo(
+            physical_address=0xDFFF1000,
+            pitch_bytes=7680,
+            width=1920,
+            height=1080,
+            bits_per_pixel=32,
+            pixel_type=1,
+        )
+        descriptors = (UntypedDescriptor(0xDFFF0000, 16, True),)
+        plan = plan_framebuffer_untyped_carve(framebuffer, descriptors)
+        self.assertIsNotNone(plan)
+        assert plan is not None
+        self.assertEqual(plan.prefix_size_bits, (12,))
+        self.assertEqual(plan.prefix_bytes, PAGE_BYTES)
+
     def test_prefix_carve_can_require_multiple_aligned_blocks(self) -> None:
         framebuffer = X86FramebufferInfo(
             physical_address=0xE1000000,
