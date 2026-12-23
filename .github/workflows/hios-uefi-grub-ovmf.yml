@@ -204,6 +204,7 @@ jobs:
           mmd -i "$DISK@@1048576" ::/EFI
           mmd -i "$DISK@@1048576" ::/EFI/BOOT
           mmd -i "$DISK@@1048576" ::/boot
+          mmd -i "$DISK@@1048576" ::/boot/grub
 
           cp "$SOURCE/kernel.elf" "$OUT/kernel.elf"
           cp "$SOURCE/hios-bootstrap-image-x86_64-pc99" "$OUT/hios-rootserver"
@@ -247,10 +248,18 @@ jobs:
               f"original={original_size} padded={padded_size}"
           )
           PY
+          # The embedded early config runs before GRUB's normal scripting parser.
+          # Keep it to search + prefix; GRUB then loads normal and reads /boot/grub/grub.cfg.
+          cat > "$OUT/grub-early.cfg" <<'EARLYCFG'
+          search --no-floppy --label --set=root HIOSBOOT
+          set prefix=(\$root)/boot/grub
+          EARLYCFG
+
           cat > "$OUT/grub.cfg" <<'GRUBCFG'
           set timeout=0
           set gfxmode=auto
           set gfxpayload=keep
+          # Normal-mode config: scripting commands and conditional flow are available here.
           if serial --unit=0 --speed=115200; then
             terminal_output serial console
             terminal_input serial console
@@ -289,8 +298,10 @@ jobs:
           echo HIOS_GRUB_BOOT_RETURNED_UNEXPECTEDLY
           halt
           GRUBCFG
+          grub-script-check "$OUT/grub-early.cfg"
+          grub-script-check "$OUT/grub.cfg"
 
-          GRUB_MODULE_DIR="$(dirname "$(find /usr/lib/grub -type f -name multiboot2.mod -print -quit)")"
+          GRUB_MODULE_DIR=          GRUB_MODULE_DIR="$(dirname "$(find /usr/lib/grub -type f -name multiboot2.mod -print -quit)")"
           test -d "$GRUB_MODULE_DIR"
           test -s "$GRUB_MODULE_DIR/multiboot2.mod"
           test -s "$GRUB_MODULE_DIR/efi_gop.mod"
@@ -302,10 +313,11 @@ jobs:
             --format=x86_64-efi \
             --output="$OUT/BOOTX64.EFI" \
             --prefix=/boot/grub \
-            --config="$OUT/grub.cfg" \
+            --config="$OUT/grub-early.cfg" \
             part_gpt fat search search_label multiboot2 serial terminal echo halt normal video efi_gop video_fb
 
           mcopy -i "$DISK@@1048576" "$OUT/BOOTX64.EFI" ::/EFI/BOOT/BOOTX64.EFI
+          mcopy -i "$DISK@@1048576" "$OUT/grub.cfg" ::/boot/grub/grub.cfg
           mcopy -i "$DISK@@1048576" "$OUT/kernel.elf" ::/boot/sel4kernel
           mcopy -i "$DISK@@1048576" "$OUT/hios-rootserver" ::/boot/hios-rootserver
 
@@ -318,7 +330,7 @@ jobs:
           cp "$RUNNER_TEMP/uefi-tool-versions.txt" "$OUT/"
           (
             cd "$OUT"
-            sha256sum BOOTX64.EFI kernel.elf hios-rootserver grub.cfg hios-uefi-usb.img \
+            sha256sum BOOTX64.EFI kernel.elf hios-rootserver grub-early.cfg grub.cfg hios-uefi-usb.img \
               > SHA256SUMS
             sha256sum --check SHA256SUMS
           )
