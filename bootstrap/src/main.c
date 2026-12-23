@@ -2621,10 +2621,10 @@ int main(int argc, char *argv[])
         }
     }
 
-    puts("HIOS_BOOTSTRAP_READY prototype=8 authority=child-cspace-send-only-fault-reply"
+    puts("HIOS_BOOTSTRAP_READY prototype=9 authority=child-cspace-send-only-fault-reply"
          " vspace=separate-asid memory_isolation=1 services=2"
          " supervisor=lifecycle generations=2 notification=async source-domains=3"
-         " independent-client-restart=1");
+         " independent-client-restart=1 event-stream=shared-endpoint");
     fflush(stdout);
 
     for (;;) {
