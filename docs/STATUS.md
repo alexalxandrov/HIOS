@@ -1,3 +1,11 @@
+## 2026-12-23 — GRUB early/normal configuration split
+
+- Run [#51](https://github.com/alexalxandrov/HIOS/actions/runs/51377622775) showed that embedding normal.mod alone does not make if/else/fi available inside the grub-mkimage -c early configuration. It is executed before normal mode; the serial and branch markers in that run are not valid branch evidence because the parser reported unknown control-flow commands.
+- Corrected architecture now keeps the embedded grub-early.cfg to filesystem search plus prefix assignment, then places the full conditional script at ESP path /boot/grub/grub.cfg, which is loaded by GRUB normal mode. The change is on the feature branch; implementation commits: [5a5bc89](https://github.com/alexalxandrov/HIOS/commit/5a5bc89df62295c00a84d66b666b32c06073a926), [08c2246](https://github.com/alexalxandrov/HIOS/commit/08c2246f62d399ce59b0daa816ec3a14fe5dd099), [0bc4680](https://github.com/alexalxandrov/HIOS/commit/0bc468001df18cc713411c9b8877dccf3e678219).
+- Matching bootstrap/QEMU [#239](https://github.com/alexalxandrov/HIOS/actions/runs/51378466228) and UEFI/OVMF [#54](https://github.com/alexalxandrov/HIOS/actions/runs/51378466234) were in progress at this update. No green OVMF result or physical-boot authorization is claimed.
+- Transcend retains the previous image. No new image has been written, and no internal disk, UEFI NVRAM/BootOrder, Secure Boot setting/key or firmware has been changed.
+- Details and evidence boundaries: [HIOS-FIRST-BOOT-OBSERVATIONS.md](research/HIOS-FIRST-BOOT-OBSERVATIONS.md).
+
 ## 2026-12-23 — GRUB embedded-script parser correction
 
 - Hosted diagnostic run #49 exposed that the embedded GRUB EFI image did not accept comment lines in the initial configuration and fell into rescue without embedded `normal.mod`. Run #50 then showed that the script's `if/else/fi` statements were not registered, so branch bodies executed unconditionally; the OVMF test did not reach `HIOS_PC_BOOTED`.
