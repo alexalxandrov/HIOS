@@ -12,6 +12,7 @@ on:
       - feature/vspace-asid-design
       - feature/supervisor-lifecycle-prototype
       - feature/independent-client-restart-prototype
+      - feature/supervisor-event-loop-prototype
     paths:
       - "bootstrap/**"
       - "tools/verify_hios_child_elf.py"
@@ -28,6 +29,7 @@ on:
       - feature/child-vspace-isolation-prototype
       - feature/vspace-asid-design
       - feature/supervisor-lifecycle-prototype
+      - feature/independent-client-restart-prototype
     paths:
       - "bootstrap/**"
       - "tools/verify_hios_child_elf.py"
