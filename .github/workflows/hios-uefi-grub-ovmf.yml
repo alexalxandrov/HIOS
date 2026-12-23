@@ -303,11 +303,41 @@ jobs:
             echo "HIOS kernel did not validate NX after UEFI/Multiboot handoff"
             exit 1
           fi
+          if ! grep -Fq 'ACPI: RSDT' "$SERIAL" || ! grep -Fq 'ACPI: MADT' "$SERIAL"; then
+            echo "seL4 did not report the required UEFI ACPI handoff"
+            exit 1
+          fi
           if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|EXEC|VSPACE|SERVICE|SUPERVISOR)_ERROR' "$SERIAL" "$DEBUG" "$QEMU_LOG"; then
             echo "UEFI/GRUB boot emitted a fatal HIOS error"
             exit 1
           fi
-          echo "UEFI OVMF -> GRUB2 -> Multiboot -> seL4 -> HIOS bootstrap passed." \
+          python3 - "$SERIAL" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          log = Path(sys.argv[1]).read_text(errors="replace")
+          kernel = re.search(
+              r"Kernel loaded to: start=(0x[0-9a-fA-F]+) end=(0x[0-9a-fA-F]+)", log
+          )
+          module = re.search(
+              r"module #0: start=(0x[0-9a-fA-F]+) end=(0x[0-9a-fA-F]+)", log
+          )
+          if not kernel or not module:
+              raise SystemExit("missing kernel/module physical-placement evidence")
+          kernel_start, kernel_end = (int(v, 16) for v in kernel.groups())
+          module_start, module_end = (int(v, 16) for v in module.groups())
+          if not (kernel_start < kernel_end <= module_start < module_end):
+              raise SystemExit(
+                  f"unsafe boot layout: kernel=[{kernel_start:#x},{kernel_end:#x}) "
+                  f"module=[{module_start:#x},{module_end:#x})"
+              )
+          print(
+              f"HIOS_UEFI_MODULE_PLACEMENT_READY kernel=[{kernel_start:#x},{kernel_end:#x}) "
+              f"module=[{module_start:#x},{module_end:#x}) nonoverlap=1"
+          )
+          PY
+          echo "UEFI OVMF -> GRUB2 -> Multiboot2 -> seL4 -> HIOS bootstrap passed." \
             | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Upload UEFI/OVMF boot evidence
