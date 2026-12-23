@@ -11,6 +11,7 @@ on:
   push:
     branches:
       - feature/grub-uefi-ovmf-prototype
+      - feature/persistent-supervisor-tcb-prototype
     paths:
       - ".github/workflows/hios-uefi-grub-ovmf.yml"
   pull_request:
@@ -322,6 +323,10 @@ jobs:
           fi
           if ! grep -Fq 'HIOS_FRAMEBUFFER_MAP_READY' "$SERIAL"; then
             echo "HIOS did not map the bounded RW/NX uncacheable framebuffer window"
+            exit 1
+          fi
+          if ! grep -Fq 'HIOS_PERSISTENT_SUPERVISOR_LOOP_READY' "$SERIAL"; then
+            echo "HIOS did not start the isolated resident supervisor loop before the display-ready marker"
             exit 1
           fi
           if ! grep -Fq 'HIOS_FRAMEBUFFER_PIXELS_READY' "$SERIAL"; then
