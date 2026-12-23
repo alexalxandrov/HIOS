@@ -3515,7 +3515,7 @@ static int render_hios_framebuffer_text(const char *banner,
 
 static void hios_debug_screen_log(const char *message)
 {
-    if (!hios_framebuffer_mapped || message == NULL) {
+    if (message == NULL) {
         return;
     }
 
@@ -3532,6 +3532,11 @@ static void hios_debug_screen_log(const char *message)
     const size_t copy_length = message_length < HIOS_FB_DEBUG_COLS ?
                                message_length : HIOS_FB_DEBUG_COLS;
     memcpy(line, message, copy_length);
+
+    /* Keep early boot checkpoints in RAM until GOP mapping becomes available. */
+    if (!hios_framebuffer_mapped) {
+        return;
+    }
 
     const hios_multiboot2_fb_t *fb = &hios_framebuffer_info;
     volatile uint32_t *framebuffer =
@@ -3617,6 +3622,7 @@ int main(int argc, char *argv[])
      * unavailable; do not make root-task evidence conditional on framebuffer
      * mapping or pixel readback.
      */
+    hios_debug_screen_log("HIOS ROOT TASK ENTRY");
     puts("HIOS_DIAG_ROOT_TASK_ENTRY");
     fflush(stdout);
 
@@ -3690,12 +3696,14 @@ int main(int argc, char *argv[])
         puts("HIOS_DIAG_STAGE framebuffer_prepare_pass");
         hios_debug_screen_log("FRAMEBUFFER MAP PASS");
         if (render_hios_root_task_marker() != 0) {
+            hios_debug_screen_log("FATAL EARLY FRAMEBUFFER MARKER");
             puts("HIOS_DIAG_FATAL stage=early_framebuffer_marker");
             fflush(stdout);
             for (;;) {
                 seL4_Yield();
             }
         }
+        hios_debug_screen_log("ROOT TASK DISPLAY PASS");
     }
     fflush(stdout);
 
@@ -3708,6 +3716,7 @@ int main(int argc, char *argv[])
     hios_debug_screen_log("CHILD ELF VALIDATION BEGIN");
     fflush(stdout);
     if (validate_embedded_child_elf() != 0) {
+        hios_debug_screen_log("FATAL CHILD ELF VALIDATION");
         puts("HIOS_DIAG_FATAL stage=child_elf_validation");
         fflush(stdout);
         for (;;) {
@@ -3724,6 +3733,7 @@ int main(int argc, char *argv[])
     hios_debug_screen_log("UNTYPED RETYPE EXPERIMENT BEGIN");
     fflush(stdout);
     if (run_retype_experiment(bootinfo, &endpoint_slot, &endpoint_source_slot) != 0) {
+        hios_debug_screen_log("FATAL RETYPE EXPERIMENT");
         puts("HIOS_BOOTSTRAP_ERROR retype_experiment_failed");
         fflush(stdout);
         for (;;) {
@@ -3738,6 +3748,7 @@ int main(int argc, char *argv[])
     hios_debug_screen_log("CHILD CSPACE EXPERIMENT BEGIN");
     fflush(stdout);
     if (run_child_cspace_experiment(bootinfo, endpoint_slot, endpoint_source_slot) != 0) {
+        hios_debug_screen_log("FATAL CHILD CSPACE EXPERIMENT");
         puts("HIOS_BOOTSTRAP_ERROR child_cspace_experiment_failed");
         fflush(stdout);
         for (;;) {
@@ -3757,6 +3768,7 @@ int main(int argc, char *argv[])
 
 
     if (render_hios_boot_banner(bootinfo) != 0) {
+        hios_debug_screen_log("FATAL FINAL BOOT BANNER");
         puts("HIOS_FRAMEBUFFER_RENDER_ERROR banner_render_failed");
         fflush(stdout);
         for (;;) {
