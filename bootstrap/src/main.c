@@ -669,6 +669,11 @@ _Static_assert(sizeof(hios_multiboot2_fb_t) == 22,
 #define HIOS_FB_BANNER_VADDR 0x005a0000u
 #define HIOS_FB_BANNER_WIDTH 84u
 #define HIOS_FB_BANNER_HEIGHT 7u
+#define HIOS_FB_DEBUG_COLS 80u
+#define HIOS_FB_DEBUG_ROWS 12u
+#define HIOS_FB_DEBUG_CHAR_HEIGHT 8u
+#define HIOS_FB_DEBUG_WIDTH_PIXELS (HIOS_FB_DEBUG_COLS * 6u)
+#define HIOS_FB_DEBUG_HEIGHT_PIXELS (HIOS_FB_DEBUG_ROWS * HIOS_FB_DEBUG_CHAR_HEIGHT)
 #define HIOS_FB_MAX_CARVE_STEPS 128u
 #define HIOS_FB_MIN_UNTYPED_BITS 4u
 #define HIOS_FB_MAX_UNTYPED_BITS 47u
@@ -682,6 +687,8 @@ static seL4_Word hios_framebuffer_page_count;
 static seL4_Word hios_framebuffer_carve_step_count;
 static uint8_t hios_framebuffer_carve_size_bits[HIOS_FB_MAX_CARVE_STEPS];
 static uint64_t hios_framebuffer_mapping_bytes;
+static char hios_debug_screen_lines[HIOS_FB_DEBUG_ROWS][HIOS_FB_DEBUG_COLS + 1u];
+static seL4_Word hios_debug_screen_line_count;
 
 static int validate_bootinfo(const seL4_BootInfo *bootinfo)
 {
@@ -763,17 +770,22 @@ static bool report_framebuffer_device_untyped(
         return false;
     }
     if (fb->type != 1 || fb->bpp != 32 ||
-        fb->width < HIOS_FB_BANNER_WIDTH ||
-        fb->height < HIOS_FB_BANNER_HEIGHT ||
+        fb->width < HIOS_FB_DEBUG_WIDTH_PIXELS ||
+        fb->height < HIOS_FB_DEBUG_HEIGHT_PIXELS ||
         (fb->pitch & 3u) != 0 ||
         fb->pitch < fb->width * sizeof(uint32_t)) {
-        puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=unsupported_banner_mode");
+        puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=unsupported_debug_console_mode");
         return false;
     }
 
+    /*
+     * Map only the bounded top-left debug console rectangle: 80 glyph columns
+     * by 12 rows, each glyph 6x8 pixels. Extent includes the native GOP pitch
+     * for every scanline, but the renderer touches only 480 pixels per row.
+     */
     const uint64_t required_bytes =
-        (uint64_t)(HIOS_FB_BANNER_HEIGHT - 1u) * fb->pitch +
-        (uint64_t)HIOS_FB_BANNER_WIDTH * sizeof(uint32_t);
+        (uint64_t)(HIOS_FB_DEBUG_HEIGHT_PIXELS - 1u) * fb->pitch +
+        (uint64_t)HIOS_FB_DEBUG_WIDTH_PIXELS * sizeof(uint32_t);
     if (required_bytes > UINT64_MAX - (page_size - 1)) {
         puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=banner_extent_overflow");
         return false;
@@ -1308,6 +1320,7 @@ static void __attribute__((no_stack_protector)) child_task_entry(void)
 
     puts("HIOS_DIAG_STAGE final_idle_loop");
     fflush(stdout);
+    hios_debug_screen_log("FINAL IDLE LOOP");
     for (;;) {
         seL4_Yield();
     }
@@ -3120,32 +3133,66 @@ static bool find_empty_root_slot_range(const seL4_BootInfo *bootinfo,
 
 static uint8_t hios_font5x7_row(char character, unsigned row)
 {
-    static const uint8_t H[7] = {0x11,0x11,0x11,0x1f,0x11,0x11,0x11};
-    static const uint8_t I[7] = {0x1f,0x04,0x04,0x04,0x04,0x04,0x1f};
-    static const uint8_t O[7] = {0x0e,0x11,0x11,0x11,0x11,0x11,0x0e};
-    static const uint8_t S[7] = {0x0f,0x10,0x10,0x0e,0x01,0x01,0x1e};
-    static const uint8_t P[7] = {0x1e,0x11,0x11,0x1e,0x10,0x10,0x10};
-    static const uint8_t C[7] = {0x0f,0x10,0x10,0x10,0x10,0x10,0x0f};
-    static const uint8_t B[7] = {0x1e,0x11,0x11,0x1e,0x11,0x11,0x1e};
-    static const uint8_t T[7] = {0x1f,0x04,0x04,0x04,0x04,0x04,0x04};
-    static const uint8_t E[7] = {0x1f,0x10,0x10,0x1e,0x10,0x10,0x1f};
-    static const uint8_t D[7] = {0x1e,0x11,0x11,0x11,0x11,0x11,0x1e};
-    static const uint8_t R[7] = {0x1e,0x11,0x11,0x1e,0x14,0x12,0x11};
-    static const uint8_t A[7] = {0x0e,0x11,0x11,0x1f,0x11,0x11,0x11};
-    static const uint8_t K[7] = {0x11,0x12,0x14,0x18,0x14,0x12,0x11};
-    static const uint8_t N[7] = {0x11,0x19,0x19,0x15,0x13,0x13,0x11};
-    if (row >= 7) return 0;
-    switch (character) {
-    case 'H': return H[row]; case 'I': return I[row];
-    case 'O': return O[row]; case 'S': return S[row];
-    case 'P': return P[row]; case 'C': return C[row];
-    case 'B': return B[row]; case 'T': return T[row];
-    case 'E': return E[row]; case 'D': return D[row];
-    case 'R': return R[row]; case 'A': return A[row];
-    case 'K': return K[row]; case 'N': return N[row];
-    case '_': return row == 6 ? 0x1f : 0;
-    default: return 0;
+    static const uint8_t glyphs[][7] = {
+        /* A */ {0x0e,0x11,0x11,0x1f,0x11,0x11,0x11},
+        /* B */ {0x1e,0x11,0x11,0x1e,0x11,0x11,0x1e},
+        /* C */ {0x0f,0x10,0x10,0x10,0x10,0x10,0x0f},
+        /* D */ {0x1e,0x11,0x11,0x11,0x11,0x11,0x1e},
+        /* E */ {0x1f,0x10,0x10,0x1e,0x10,0x10,0x1f},
+        /* F */ {0x1f,0x10,0x10,0x1e,0x10,0x10,0x10},
+        /* G */ {0x0f,0x10,0x10,0x17,0x11,0x11,0x0f},
+        /* H */ {0x11,0x11,0x11,0x1f,0x11,0x11,0x11},
+        /* I */ {0x1f,0x04,0x04,0x04,0x04,0x04,0x1f},
+        /* J */ {0x07,0x02,0x02,0x02,0x12,0x12,0x0c},
+        /* K */ {0x11,0x12,0x14,0x18,0x14,0x12,0x11},
+        /* L */ {0x10,0x10,0x10,0x10,0x10,0x10,0x1f},
+        /* M */ {0x11,0x1b,0x15,0x15,0x11,0x11,0x11},
+        /* N */ {0x11,0x19,0x19,0x15,0x13,0x13,0x11},
+        /* O */ {0x0e,0x11,0x11,0x11,0x11,0x11,0x0e},
+        /* P */ {0x1e,0x11,0x11,0x1e,0x10,0x10,0x10},
+        /* Q */ {0x0e,0x11,0x11,0x11,0x15,0x12,0x0d},
+        /* R */ {0x1e,0x11,0x11,0x1e,0x14,0x12,0x11},
+        /* S */ {0x0f,0x10,0x10,0x0e,0x01,0x01,0x1e},
+        /* T */ {0x1f,0x04,0x04,0x04,0x04,0x04,0x04},
+        /* U */ {0x11,0x11,0x11,0x11,0x11,0x11,0x0e},
+        /* V */ {0x11,0x11,0x11,0x11,0x11,0x0a,0x04},
+        /* W */ {0x11,0x11,0x11,0x15,0x15,0x15,0x0a},
+        /* X */ {0x11,0x11,0x0a,0x04,0x0a,0x11,0x11},
+        /* Y */ {0x11,0x11,0x0a,0x04,0x04,0x04,0x04},
+        /* Z */ {0x1f,0x01,0x02,0x04,0x08,0x10,0x1f},
+        /* 0 */ {0x0e,0x11,0x13,0x15,0x19,0x11,0x0e},
+        /* 1 */ {0x04,0x0c,0x04,0x04,0x04,0x04,0x0e},
+        /* 2 */ {0x0e,0x11,0x01,0x02,0x04,0x08,0x1f},
+        /* 3 */ {0x1e,0x01,0x01,0x0e,0x01,0x01,0x1e},
+        /* 4 */ {0x02,0x06,0x0a,0x12,0x1f,0x02,0x02},
+        /* 5 */ {0x1f,0x10,0x10,0x1e,0x01,0x01,0x1e},
+        /* 6 */ {0x0e,0x10,0x10,0x1e,0x11,0x11,0x0e},
+        /* 7 */ {0x1f,0x01,0x02,0x04,0x08,0x08,0x08},
+        /* 8 */ {0x0e,0x11,0x11,0x0e,0x11,0x11,0x0e},
+        /* 9 */ {0x0e,0x11,0x11,0x0f,0x01,0x01,0x0e},
+        /* _ */ {0x00,0x00,0x00,0x00,0x00,0x00,0x1f},
+        /* : */ {0x00,0x04,0x04,0x00,0x04,0x04,0x00},
+        /*   */ {0x00,0x00,0x00,0x00,0x00,0x00,0x00},
+        /* - */ {0x00,0x00,0x00,0x1f,0x00,0x00,0x00},
+        /* . */ {0x00,0x00,0x00,0x00,0x00,0x0c,0x0c},
+        /* / */ {0x01,0x02,0x02,0x04,0x08,0x08,0x10}
+    };
+    unsigned glyph = 38u; /* space */
+    if (row >= 7u) return 0;
+    if (character >= 'A' && character <= 'Z') glyph = (unsigned)(character - 'A');
+    else if (character >= '0' && character <= '9') glyph = 26u + (unsigned)(character - '0');
+    else {
+        switch (character) {
+        case '_': glyph = 36u; break;
+        case ':': glyph = 37u; break;
+        case ' ': glyph = 38u; break;
+        case '-': glyph = 39u; break;
+        case '.': glyph = 40u; break;
+        case '/': glyph = 41u; break;
+        default: glyph = 38u; break;
+        }
     }
+    return glyphs[glyph][row];
 }
 
 /*
@@ -3275,7 +3322,7 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
     }
     const seL4_Word page_count =
         (seL4_Word)(hios_framebuffer_mapping_bytes / page_size);
-    if (page_count == 0 || page_count > 16 ||
+    if (page_count == 0 || page_count > 256 ||
         hios_framebuffer_carve_step_count > HIOS_FB_MAX_CARVE_STEPS ||
         hios_framebuffer_carve_step_count > (seL4_Word)-1 - page_count) {
         puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR invalid_mapping_or_carve_extent");
@@ -3383,6 +3430,10 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
 
     hios_framebuffer_page_count = page_count;
     hios_framebuffer_mapped = true;
+    printf("HIOS_DEBUG_SCREEN_READY cols=%u rows=%u char_height=%u mapped_pages=%" PRIuPTR "\n",
+           HIOS_FB_DEBUG_COLS, HIOS_FB_DEBUG_ROWS, HIOS_FB_DEBUG_CHAR_HEIGHT,
+           (uintptr_t)page_count);
+    hios_debug_screen_log("HIOS BOOT DEBUG READY");
     printf("HIOS_FRAMEBUFFER_MAP_READY pages=%" PRIuPTR
            " physical=0x%" PRIx64 " virtual=0x%" PRIxPTR
            " rights=RW execute=0 cache=UC device_caps_delegated=0"
@@ -3462,6 +3513,54 @@ static int render_hios_framebuffer_text(const char *banner,
     return 0;
 }
 
+static void hios_debug_screen_log(const char *message)
+{
+    if (!hios_framebuffer_mapped || message == NULL) {
+        return;
+    }
+
+    if (hios_debug_screen_line_count >= HIOS_FB_DEBUG_ROWS) {
+        memmove(hios_debug_screen_lines[0], hios_debug_screen_lines[1],
+                (HIOS_FB_DEBUG_ROWS - 1u) * sizeof(hios_debug_screen_lines[0]));
+        hios_debug_screen_line_count = HIOS_FB_DEBUG_ROWS - 1u;
+    }
+
+    char *line = hios_debug_screen_lines[hios_debug_screen_line_count++];
+    memset(line, ' ', HIOS_FB_DEBUG_COLS);
+    line[HIOS_FB_DEBUG_COLS] = '\0';
+    const size_t message_length = strlen(message);
+    const size_t copy_length = message_length < HIOS_FB_DEBUG_COLS ?
+                               message_length : HIOS_FB_DEBUG_COLS;
+    memcpy(line, message, copy_length);
+
+    const hios_multiboot2_fb_t *fb = &hios_framebuffer_info;
+    volatile uint32_t *framebuffer =
+        (volatile uint32_t *)(uintptr_t)HIOS_FB_BANNER_VADDR;
+
+    for (unsigned y = 0; y < HIOS_FB_DEBUG_HEIGHT_PIXELS; ++y) {
+        volatile uint32_t *row =
+            (volatile uint32_t *)((uintptr_t)framebuffer + (uint64_t)y * fb->pitch);
+        for (unsigned x = 0; x < HIOS_FB_DEBUG_WIDTH_PIXELS; ++x) {
+            row[x] = 0x00000000u;
+        }
+        const unsigned text_row = y / HIOS_FB_DEBUG_CHAR_HEIGHT;
+        const unsigned glyph_row = y % HIOS_FB_DEBUG_CHAR_HEIGHT;
+        if (glyph_row >= 7u || text_row >= hios_debug_screen_line_count) {
+            continue;
+        }
+        const char *text_line = hios_debug_screen_lines[text_row];
+        for (unsigned character = 0; character < HIOS_FB_DEBUG_COLS; ++character) {
+            const uint8_t bits = hios_font5x7_row(text_line[character], glyph_row);
+            for (unsigned glyph_x = 0; glyph_x < 5u; ++glyph_x) {
+                if ((bits & (1u << (4u - glyph_x))) != 0) {
+                    row[character * 6u + glyph_x] = 0xffffffffu;
+                }
+            }
+        }
+    }
+    __sync_synchronize();
+}
+
 static int render_hios_root_task_marker(void)
 {
     uint32_t white_pixels = 0;
@@ -3531,6 +3630,7 @@ int main(int argc, char *argv[])
     }
 
     puts("HIOS_DIAG_STAGE bootinfo_validation_begin");
+    hios_debug_screen_log("BOOTINFO VALIDATION BEGIN");
     fflush(stdout);
     if (validate_bootinfo(bootinfo) != 0) {
         puts("HIOS_DIAG_FATAL stage=bootinfo_validation");
@@ -3540,9 +3640,11 @@ int main(int argc, char *argv[])
         }
     }
     puts("HIOS_DIAG_STAGE bootinfo_validation_pass");
+    hios_debug_screen_log("BOOTINFO VALIDATION PASS");
     fflush(stdout);
 
     puts("HIOS_DIAG_STAGE framebuffer_metadata_parse_begin");
+    hios_debug_screen_log("GOP METADATA PARSE BEGIN");
     fflush(stdout);
     if (validate_framebuffer_bootinfo(bootinfo) != 0) {
         puts("HIOS_DIAG_FATAL stage=framebuffer_metadata_parse");
@@ -3552,12 +3654,16 @@ int main(int argc, char *argv[])
         }
     }
     puts("HIOS_DIAG_STAGE framebuffer_metadata_parse_pass");
+    hios_debug_screen_log("GOP METADATA PARSE PASS");
     if (!hios_framebuffer_info_valid) {
         puts("HIOS_DIAG_DISPLAY_PATH unavailable=framebuffer_info_absent");
+        hios_debug_screen_log("GOP INFO NOT PRESENT");
     } else if (!hios_framebuffer_device_untyped_valid) {
         puts("HIOS_DIAG_DISPLAY_PATH unavailable=device_untyped_not_found");
+        hios_debug_screen_log("GOP DEVICE UNTYPED MISSING");
     } else {
         puts("HIOS_DIAG_DISPLAY_PATH candidate=validated_gop_and_device_untyped");
+        hios_debug_screen_log("GOP INFO AND DEVICE CAP READY");
     }
     fflush(stdout);
 
@@ -3568,6 +3674,7 @@ int main(int argc, char *argv[])
      * 12 CNode slots reserved by the child execute/VSpace experiments.
      */
     puts("HIOS_DIAG_STAGE framebuffer_prepare_begin");
+    hios_debug_screen_log("FRAMEBUFFER MAP BEGIN");
     fflush(stdout);
     const int framebuffer_setup = prepare_hios_framebuffer(bootinfo);
     if (framebuffer_setup < 0) {
@@ -3581,6 +3688,7 @@ int main(int argc, char *argv[])
         puts("HIOS_DIAG_STAGE framebuffer_prepare_skipped_nonfatal");
     } else {
         puts("HIOS_DIAG_STAGE framebuffer_prepare_pass");
+        hios_debug_screen_log("FRAMEBUFFER MAP PASS");
         if (render_hios_root_task_marker() != 0) {
             puts("HIOS_DIAG_FATAL stage=early_framebuffer_marker");
             fflush(stdout);
@@ -3597,6 +3705,7 @@ int main(int argc, char *argv[])
      * that the initial root task itself was entered.
      */
     puts("HIOS_DIAG_STAGE child_elf_validation_begin");
+    hios_debug_screen_log("CHILD ELF VALIDATION BEGIN");
     fflush(stdout);
     if (validate_embedded_child_elf() != 0) {
         puts("HIOS_DIAG_FATAL stage=child_elf_validation");
@@ -3606,11 +3715,13 @@ int main(int argc, char *argv[])
         }
     }
     puts("HIOS_DIAG_STAGE child_elf_validation_pass");
+    hios_debug_screen_log("CHILD ELF VALIDATION PASS");
     fflush(stdout);
 
     seL4_CPtr endpoint_slot = 0;
     seL4_CPtr endpoint_source_slot = 0;
     puts("HIOS_DIAG_STAGE retype_experiment_begin");
+    hios_debug_screen_log("UNTYPED RETYPE EXPERIMENT BEGIN");
     fflush(stdout);
     if (run_retype_experiment(bootinfo, &endpoint_slot, &endpoint_source_slot) != 0) {
         puts("HIOS_BOOTSTRAP_ERROR retype_experiment_failed");
@@ -3620,9 +3731,11 @@ int main(int argc, char *argv[])
         }
     }
     puts("HIOS_DIAG_STAGE retype_experiment_pass");
+    hios_debug_screen_log("UNTYPED RETYPE EXPERIMENT PASS");
     fflush(stdout);
 
     puts("HIOS_DIAG_STAGE child_cspace_experiment_begin");
+    hios_debug_screen_log("CHILD CSPACE EXPERIMENT BEGIN");
     fflush(stdout);
     if (run_child_cspace_experiment(bootinfo, endpoint_slot, endpoint_source_slot) != 0) {
         puts("HIOS_BOOTSTRAP_ERROR child_cspace_experiment_failed");
@@ -3632,8 +3745,10 @@ int main(int argc, char *argv[])
         }
     }
     puts("HIOS_DIAG_STAGE child_cspace_experiment_pass");
+    hios_debug_screen_log("SUPERVISOR EXPERIMENT PASS");
     fflush(stdout);
 
+    hios_debug_screen_log("HIOS BOOTSTRAP READY");
     puts("HIOS_BOOTSTRAP_READY prototype=9 authority=child-cspace-send-only-fault-reply"
          " vspace=separate-asid memory_isolation=1 services=2"
          " supervisor=lifecycle generations=2 notification=async source-domains=3"
