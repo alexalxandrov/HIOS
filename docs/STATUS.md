@@ -1,3 +1,10 @@
+## 2026-12-23 — owner-reported first physical HIOS boot and readable GOP panel
+
+- The owner reports that HIOS was booted on the physical Target 001 computer from external media and that the display showed HIOS_PC_BOOTED, the Child ELF and Untyped Retype PASS checkpoints, supervisor transition/IPC/recovery checkpoints, PERSISTENT SUPERVISOR TCB READY, PERSISTENT SUPERVISOR LOOP READY, SUPERVISOR EXPERIMENT PASS, and FINAL IDLE LOOP.
+- This is recorded as an **owner-reported first physical bootstrap success**, not full hardware qualification. The exact USB image SHA-256/build manifest, captured serial log, fresh firmware/ACPI/memory inventory, explicit failure-injection on hardware, and clean Kali recovery result are not yet attached to the repository. Do not infer Secure Boot, TPM measured boot, SMP, IOMMU/DMA, device-driver, desktop or whole-system formal-verification status from this run.
+- The GOP text panel is being enlarged 2x: 80×16 cells change from 6×8 to 12×16 pixels (960×256 pixels total), while the independent 84×7 HIOS_PC_BOOTED banner remains unchanged. The required GOP mapping is now bounded at 512 4-KiB frames (one 2-MiB x86 page-table span); the UEFI/OVMF workflow requires pixel-by-pixel readback of the enlarged panel on every cold run.
+- Next physical-evidence gate: preserve the exact image and hash, obtain a fresh read-only Target 001 inventory, capture the serial/debug output where possible, verify removal of external media and normal boot of the existing Kali installation, and repeat the enlarged-panel build before treating the hardware as qualified.
+
 ## 2026-12-23 — expanded GOP boot diagnostics panel
 
 - `bootstrap/src/main.c` now maintains a buffered, rolling **80×16 GOP text panel** (5×7 glyphs, 6×8 cells), positioned eight pixels below the dedicated top status banner. It shows boot checkpoints and selected fatal-stage messages. Early root-task/BootInfo/GOP parsing records are retained before the display mapping is established and replayed on screen when mapping succeeds.
