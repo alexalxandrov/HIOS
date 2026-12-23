@@ -1,0 +1,273 @@
+name: HIOS UEFI GRUB2 / OVMF boot-chain prototype
+
+on:
+  workflow_dispatch:
+    inputs:
+      bootstrap_run_id:
+        description: Successful HIOS bootstrap/QEMU run whose kernel and root-task artifacts are used
+        required: true
+        type: string
+        default: "51339149397"
+  pull_request:
+    branches:
+      - feature/supervisor-event-loop-prototype
+    paths:
+      - ".github/workflows/hios-uefi-grub-ovmf.yml"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: hios-uefi-ovmf-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  grub-uefi-ovmf:
+    name: GRUB2 UEFI removable-media boot / disposable OVMF
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+
+    env:
+      BOOTSTRAP_RUN_ID: ${{ inputs.bootstrap_run_id || '51339149397' }}
+      EXPECTED_BOOTSTRAP_SHA: "1acda416587892816c290d3785033eff6fb71699"
+
+    steps:
+      - name: Checkout HIOS boot-chain test
+        uses: actions/checkout@v4
+
+      - name: Verify source bootstrap run identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          run_json="$RUNNER_TEMP/bootstrap-run.json"
+          curl --fail --silent --show-error \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$BOOTSTRAP_RUN_ID" \
+            -o "$run_json"
+          jq -e \
+            --arg sha "$EXPECTED_BOOTSTRAP_SHA" \
+            '.status == "completed" and .conclusion == "success" and .head_sha == $sha and .name == "HIOS bootstrap prototype / QEMU"' \
+            "$run_json" >/dev/null
+          jq '{id, name, event, status, conclusion, head_sha, created_at, updated_at}' "$run_json" \
+            | tee "$RUNNER_TEMP/bootstrap-run-identity.json"
+          cat "$RUNNER_TEMP/bootstrap-run-identity.json" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Download exact bootstrap ELF evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: hios-bootstrap-qemu-evidence
+          path: ${{ runner.temp }}/hios-bootstrap-source
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ env.BOOTSTRAP_RUN_ID }}
+
+      - name: Verify kernel and root-task artifacts
+        run: |
+          set -Eeuo pipefail
+          EVIDENCE="$RUNNER_TEMP/hios-bootstrap-source/hios-elf-evidence"
+          test -s "$EVIDENCE/kernel.elf"
+          test -s "$EVIDENCE/hios-bootstrap-image-x86_64-pc99"
+          test -s "$EVIDENCE/SHA256SUMS"
+          (
+            cd "$EVIDENCE"
+            sha256sum --check SHA256SUMS
+          )
+          grub-file --is-x86-multiboot "$EVIDENCE/kernel.elf"
+          file "$EVIDENCE/kernel.elf" "$EVIDENCE/hios-bootstrap-image-x86_64-pc99"
+          readelf -W -h -l "$EVIDENCE/kernel.elf" > "$RUNNER_TEMP/kernel-readelf.txt"
+          {
+            echo "## Input ELF identity"
+            cat "$EVIDENCE/SHA256SUMS"
+            echo
+            echo "## Kernel program headers"
+            cat "$RUNNER_TEMP/kernel-readelf.txt"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install GRUB2 UEFI, OVMF and image tools
+        run: |
+          set -Eeuo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            grub-efi-amd64-bin grub-common ovmf \
+            qemu-system-x86 mtools dosfstools gdisk
+          dpkg-query -W -f='${Package}=${Version}\n' \
+            grub-efi-amd64-bin grub-common ovmf \
+            qemu-system-x86 mtools dosfstools gdisk \
+            | sort | tee "$RUNNER_TEMP/uefi-tool-versions.txt"
+          cat "$RUNNER_TEMP/uefi-tool-versions.txt" >> "$GITHUB_STEP_SUMMARY"
+          grub-mkimage --version
+          qemu-system-x86_64 --version
+
+      - name: Build a removable GPT/FAT32 UEFI image
+        run: |
+          set -Eeuo pipefail
+          OUT="$RUNNER_TEMP/hios-uefi-image"
+          SOURCE="$RUNNER_TEMP/hios-bootstrap-source/hios-elf-evidence"
+          mkdir -p "$OUT"
+          DISK="$OUT/hios-uefi-usb.img"
+          truncate -s 128M "$DISK"
+          sgdisk --zap-all \
+            --new=1:2048:+126M \
+            --typecode=1:ef00 \
+            --change-name=1:HIOSBOOT \
+            "$DISK"
+          sgdisk --verify "$DISK"
+          # The ESP starts at LBA 2048 (1 MiB). mtools writes directly at that offset.
+          mformat -i "$DISK@@1048576" -F -v HIOSBOOT ::
+          mmd -i "$DISK@@1048576" ::/EFI
+          mmd -i "$DISK@@1048576" ::/EFI/BOOT
+          mmd -i "$DISK@@1048576" ::/boot
+
+          cp "$SOURCE/kernel.elf" "$OUT/kernel.elf"
+          cp "$SOURCE/hios-bootstrap-image-x86_64-pc99" "$OUT/hios-rootserver"
+          cat > "$OUT/grub.cfg" <<'GRUBCFG'
+          set timeout=0
+          set default=0
+          serial --unit=0 --speed=115200
+          terminal_output serial
+          terminal_input serial
+          echo HIOS_GRUB_UEFI_ENTRY
+          search --no-floppy --label HIOSBOOT --set=root
+          menuentry "HIOS developer UEFI / Multiboot test" {
+              multiboot /boot/sel4kernel
+              module /boot/hios-rootserver
+              boot
+          }
+          GRUBCFG
+
+          GRUB_MODULE_DIR="$(dirname "$(find /usr/lib/grub -type f -name multiboot.mod -print -quit)")"
+          test -d "$GRUB_MODULE_DIR"
+          test -s "$GRUB_MODULE_DIR/multiboot.mod"
+          grub-mkimage \
+            --directory="$GRUB_MODULE_DIR" \
+            --format=x86_64-efi \
+            --output="$OUT/BOOTX64.EFI" \
+            --prefix=/boot/grub \
+            --config="$OUT/grub.cfg" \
+            part_gpt fat search search_label multiboot normal serial terminal echo
+
+          mcopy -i "$DISK@@1048576" "$OUT/BOOTX64.EFI" ::/EFI/BOOT/BOOTX64.EFI
+          mcopy -i "$DISK@@1048576" "$OUT/kernel.elf" ::/boot/sel4kernel
+          mcopy -i "$DISK@@1048576" "$OUT/hios-rootserver" ::/boot/hios-rootserver
+
+          mdir -i "$DISK@@1048576" ::/
+          mdir -i "$DISK@@1048576" ::/EFI/BOOT
+          mdir -i "$DISK@@1048576" ::/boot
+          file "$OUT/BOOTX64.EFI"
+          objdump -h "$OUT/BOOTX64.EFI" > "$OUT/grub-efi-sections.txt"
+          cp "$RUNNER_TEMP/bootstrap-run-identity.json" "$OUT/"
+          cp "$RUNNER_TEMP/uefi-tool-versions.txt" "$OUT/"
+          (
+            cd "$OUT"
+            sha256sum BOOTX64.EFI kernel.elf hios-rootserver grub.cfg hios-uefi-usb.img \
+              > SHA256SUMS
+            sha256sum --check SHA256SUMS
+          )
+          cat "$OUT/SHA256SUMS" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Boot removable-media image through UEFI OVMF
+        run: |
+          set -Eeuo pipefail
+          OUT="$RUNNER_TEMP/hios-uefi-image"
+          OVMF_CODE=""
+          OVMF_VARS=""
+          for candidate in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd /usr/share/edk2/ovmf/OVMF_CODE.fd; do
+            if [[ -s "$candidate" ]]; then OVMF_CODE="$candidate"; break; fi
+          done
+          for candidate in /usr/share/OVMF/OVMF_VARS_4M.fd /usr/share/OVMF/OVMF_VARS.fd /usr/share/edk2/ovmf/OVMF_VARS.fd; do
+            if [[ -s "$candidate" ]]; then OVMF_VARS="$candidate"; break; fi
+          done
+          test -n "$OVMF_CODE" && test -n "$OVMF_VARS"
+          cp "$OVMF_VARS" "$OUT/OVMF_VARS.fd"
+          printf 'OVMF_CODE=%s\nOVMF_VARS_TEMPLATE=%s\n' "$OVMF_CODE" "$OVMF_VARS" \
+            | tee "$OUT/ovmf-files.txt"
+
+          SERIAL="$OUT/ovmf-serial.log"
+          DEBUG="$OUT/ovmf-debugcon.log"
+          QEMU_LOG="$OUT/ovmf-qemu.log"
+          : > "$SERIAL"
+          : > "$DEBUG"
+          : > "$QEMU_LOG"
+
+          qemu-system-x86_64 \
+            -machine q35,accel=tcg \
+            -cpu max -m 2048 -smp 1 \
+            -display none -monitor none -no-reboot \
+            -serial "file:$SERIAL" \
+            -debugcon "file:$DEBUG" \
+            -global isa-debugcon.iobase=0x402 \
+            -drive if=pflash,format=raw,unit=0,readonly=on,file="$OVMF_CODE" \
+            -drive if=pflash,format=raw,unit=1,file="$OUT/OVMF_VARS.fd" \
+            -drive if=none,id=uefi-usb,format=raw,file="$OUT/hios-uefi-usb.img" \
+            -device qemu-xhci,id=xhci \
+            -device usb-storage,bus=xhci.0,drive=uefi-usb,removable=on \
+            > "$QEMU_LOG" 2>&1 &
+          qemu_pid=$!
+          marker_seen=0
+          qemu_rc=124
+          for poll_index in $(seq 1 300); do
+            if grep -Fq 'HIOS_BOOTSTRAP_READY prototype=9' "$SERIAL" "$DEBUG" "$QEMU_LOG" 2>/dev/null; then
+              marker_seen=1
+              break
+            fi
+            if ! kill -0 "$qemu_pid" 2>/dev/null; then
+              set +e
+              wait "$qemu_pid"
+              qemu_rc=$?
+              set -e
+              break
+            fi
+            sleep 0.1
+          done
+          if [[ "$marker_seen" -eq 1 ]]; then
+            kill -TERM "$qemu_pid" 2>/dev/null || true
+            set +e
+            wait "$qemu_pid" 2>/dev/null
+            set -e
+            qemu_rc=0
+          else
+            kill -TERM "$qemu_pid" 2>/dev/null || true
+            set +e
+            wait "$qemu_pid" 2>/dev/null
+            set -e
+          fi
+          echo "UEFI OVMF QEMU exit code: $qemu_rc"
+          cat "$QEMU_LOG"
+          cat "$SERIAL"
+          cat "$DEBUG"
+          cat "$SERIAL" >> "$GITHUB_STEP_SUMMARY"
+          cat "$DEBUG" >> "$GITHUB_STEP_SUMMARY"
+
+          if [[ "$marker_seen" -ne 1 ]]; then
+            echo "UEFI/GRUB path did not reach the HIOS prototype-9 readiness marker"
+            exit 1
+          fi
+          if ! grep -Fq 'HIOS_GRUB_UEFI_ENTRY' "$SERIAL"; then
+            echo "OVMF did not enter the embedded GRUB configuration on serial"
+            exit 1
+          fi
+          if ! grep -Fq 'HIOS_CPU_NX_READY' "$SERIAL"; then
+            echo "HIOS kernel did not validate NX after UEFI/Multiboot handoff"
+            exit 1
+          fi
+          if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|EXEC|VSPACE|SERVICE|SUPERVISOR)_ERROR' "$SERIAL" "$DEBUG" "$QEMU_LOG"; then
+            echo "UEFI/GRUB boot emitted a fatal HIOS error"
+            exit 1
+          fi
+          echo "UEFI OVMF -> GRUB2 -> Multiboot -> seL4 -> HIOS bootstrap passed." \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload UEFI/OVMF boot evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hios-grub-uefi-ovmf-evidence
+          path: ${{ runner.temp }}/hios-uefi-image/
+          if-no-files-found: warn
+          retention-days: 30
