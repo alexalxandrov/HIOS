@@ -69,7 +69,7 @@ def make_mb2_kernel_header(*, framebuffer_flags: int = 0, corrupt_checksum: bool
 
 
 class Multiboot2FramebufferHeaderTests(unittest.TestCase):
-    def test_required_zero-mode_framebuffer_request_is_accepted(self) -> None:
+    def test_required_zero_mode_framebuffer_request_is_accepted(self) -> None:
         offset, length = verify_multiboot2_framebuffer_header(make_mb2_kernel_header())
         self.assertEqual(offset, 64)
         self.assertEqual(length, 48)
