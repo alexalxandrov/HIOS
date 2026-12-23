@@ -78,12 +78,10 @@ jobs:
             if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
               expected_sha="$(jq -r '.pull_request.head.sha' "$GITHUB_EVENT_PATH")"
               expected_branch="$GITHUB_HEAD_REF"
-              expected_event="pull_request"
-            else
+                        else
               expected_sha="$GITHUB_SHA"
               expected_branch="$GITHUB_REF_NAME"
-              expected_event="push"
-            fi
+                        fi
 
             found=0
             for attempt in $(seq 1 240); do
@@ -91,17 +89,16 @@ jobs:
               curl --fail --silent --show-error \
                 -H "Authorization: Bearer $GH_TOKEN" \
                 -H "Accept: application/vnd.github+json" \
-                "$api/actions/runs?head_sha=$expected_sha&per_page=100" -o "$runs_json"
+                "$api/actions/runs?branch=$expected_branch&per_page=100" -o "$runs_json"
 
               run_id="$(jq -r \
                 --arg sha "$expected_sha" \
                 --arg branch "$expected_branch" \
-                --arg event "$expected_event" \
                 '[.workflow_runs[]
                   | select(.name == "HIOS bootstrap prototype / QEMU"
-                    and .head_sha == $sha
                     and .head_branch == $branch
-                    and (.event == $event or ($event == "push" and .event == "pull_request"))
+                    and (.head_sha == $sha or any(.pull_requests[]?; .head.sha == $sha))
+                    and (.event == "push" or .event == "pull_request")
                     and .status == "completed"
                     and .conclusion == "success")]
                  | sort_by(.created_at) | last | .id // empty' "$runs_json")"
@@ -131,14 +128,25 @@ jobs:
             fi
           fi
 
-          jq -e '.status == "completed" and .conclusion == "success" and
-                 .name == "HIOS bootstrap prototype / QEMU"' "$run_json" >/dev/null
+          if [[ -n "$BOOTSTRAP_RUN_ID_INPUT" ]]; then
+            jq -e '.status == "completed" and .conclusion == "success" and
+                   .name == "HIOS bootstrap prototype / QEMU"' "$run_json" >/dev/null
+          else
+            jq -e --arg sha "$expected_sha" \
+              '.status == "completed" and .conclusion == "success" and
+               .name == "HIOS bootstrap prototype / QEMU" and
+               (.head_sha == $sha or any(.pull_requests[]?; .head.sha == $sha))' \
+              "$run_json" >/dev/null
+          fi
           run_id="$(jq -r '.id' "$run_json")"
           run_sha="$(jq -r '.head_sha' "$run_json")"
-          jq '{id, name, event, status, conclusion, head_branch, head_sha, created_at, updated_at}' "$run_json" \
+          jq '{id, name, event, status, conclusion, head_branch, head_sha, pull_requests, created_at, updated_at}' "$run_json" \
             | tee "$RUNNER_TEMP/bootstrap-run-identity.json"
           echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
           echo "head_sha=$run_sha" >> "$GITHUB_OUTPUT"
+          if [[ -n "${expected_sha:-}" ]]; then
+            echo "source_sha=$expected_sha" >> "$GITHUB_OUTPUT"
+          fi
           cat "$RUNNER_TEMP/bootstrap-run-identity.json" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Download exact bootstrap ELF evidence
