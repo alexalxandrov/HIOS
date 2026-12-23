@@ -4,20 +4,29 @@ on:
   workflow_dispatch:
     inputs:
       bootstrap_run_id:
-        description: Successful HIOS bootstrap/QEMU run whose kernel and root-task artifacts are used
-        required: true
+        description: Optional exact successful HIOS bootstrap/QEMU run ID; otherwise resolve the run for this commit
+        required: false
         type: string
-        default: "51356781883"
   push:
     branches:
       - feature/grub-uefi-ovmf-prototype
       - feature/persistent-supervisor-tcb-prototype
     paths:
+      - "bootstrap/**"
+      - "patches/sel4-17.0.0/*.patch"
+      - "tools/verify_hios_child_elf.py"
+      - "tools/verify_multiboot2_framebuffer_header.py"
+      - ".github/workflows/hios-bootstrap-qemu.yml"
       - ".github/workflows/hios-uefi-grub-ovmf.yml"
   pull_request:
     branches:
       - feature/supervisor-event-loop-prototype
     paths:
+      - "bootstrap/**"
+      - "patches/sel4-17.0.0/*.patch"
+      - "tools/verify_hios_child_elf.py"
+      - "tools/verify_multiboot2_framebuffer_header.py"
+      - ".github/workflows/hios-bootstrap-qemu.yml"
       - ".github/workflows/hios-uefi-grub-ovmf.yml"
 
 permissions:
@@ -37,31 +46,94 @@ jobs:
       run:
         shell: bash
 
-    env:
-      BOOTSTRAP_RUN_ID: ${{ inputs.bootstrap_run_id || '51356781883' }}
-      EXPECTED_BOOTSTRAP_SHA: "b7f895cb0d4ec88b505626beddf47e35e6f9b472"
 
     steps:
       - name: Checkout HIOS boot-chain test
         uses: actions/checkout@v4
 
-      - name: Verify source bootstrap run identity
+      - name: Resolve exact successful bootstrap run for this commit
+        id: source-run
         env:
           GH_TOKEN: ${{ github.token }}
+          BOOTSTRAP_RUN_ID_INPUT: ${{ inputs.bootstrap_run_id || '' }}
         run: |
           set -Eeuo pipefail
+          api="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY"
           run_json="$RUNNER_TEMP/bootstrap-run.json"
-          curl --fail --silent --show-error \
-            -H "Authorization: Bearer $GH_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$BOOTSTRAP_RUN_ID" \
-            -o "$run_json"
-          jq -e \
-            --arg sha "$EXPECTED_BOOTSTRAP_SHA" \
-            '.status == "completed" and .conclusion == "success" and .head_sha == $sha and .name == "HIOS bootstrap prototype / QEMU"' \
-            "$run_json" >/dev/null
-          jq '{id, name, event, status, conclusion, head_sha, created_at, updated_at}' "$run_json" \
+
+          if [[ -n "$BOOTSTRAP_RUN_ID_INPUT" ]]; then
+            curl --fail --silent --show-error \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "$api/actions/runs/$BOOTSTRAP_RUN_ID_INPUT" -o "$run_json"
+            jq -e \
+              --arg branch "$GITHUB_REF_NAME" \
+              '.name == "HIOS bootstrap prototype / QEMU" and
+               .status == "completed" and .conclusion == "success" and
+               .head_branch == $branch' "$run_json" >/dev/null
+          else
+            if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+              expected_sha="$(jq -r '.pull_request.head.sha' "$GITHUB_EVENT_PATH")"
+              expected_branch="$GITHUB_HEAD_REF"
+              expected_event="pull_request"
+            else
+              expected_sha="$GITHUB_SHA"
+              expected_branch="$GITHUB_REF_NAME"
+              expected_event="push"
+            fi
+
+            found=0
+            for attempt in $(seq 1 240); do
+              runs_json="$RUNNER_TEMP/bootstrap-runs.json"
+              curl --fail --silent --show-error \
+                -H "Authorization: Bearer $GH_TOKEN" \
+                -H "Accept: application/vnd.github+json" \
+                "$api/actions/runs?head_sha=$expected_sha&per_page=100" -o "$runs_json"
+
+              run_id="$(jq -r \
+                --arg sha "$expected_sha" \
+                --arg branch "$expected_branch" \
+                --arg event "$expected_event" \
+                '[.workflow_runs[]
+                  | select(.name == "HIOS bootstrap prototype / QEMU"
+                    and .head_sha == $sha
+                    and .head_branch == $branch
+                    and .event == $event)]
+                 | sort_by(.created_at) | last | .id // empty' "$runs_json")"
+
+              if [[ -n "$run_id" ]]; then
+                curl --fail --silent --show-error \
+                  -H "Authorization: Bearer $GH_TOKEN" \
+                  -H "Accept: application/vnd.github+json" \
+                  "$api/actions/runs/$run_id" -o "$run_json"
+                status="$(jq -r '.status' "$run_json")"
+                conclusion="$(jq -r '.conclusion // empty' "$run_json")"
+                if [[ "$status" == "completed" ]]; then
+                  if [[ "$conclusion" != "success" ]]; then
+                    cat "$run_json"
+                    echo "Bootstrap/QEMU run for $expected_sha completed with $conclusion"
+                    exit 1
+                  fi
+                  found=1
+                  break
+                fi
+              fi
+              sleep 5
+            done
+            if [[ "$found" -ne 1 ]]; then
+              echo "No successful bootstrap/QEMU run completed for exact commit $expected_sha"
+              exit 1
+            fi
+          fi
+
+          jq -e '.status == "completed" and .conclusion == "success" and
+                 .name == "HIOS bootstrap prototype / QEMU"' "$run_json" >/dev/null
+          run_id="$(jq -r '.id' "$run_json")"
+          run_sha="$(jq -r '.head_sha' "$run_json")"
+          jq '{id, name, event, status, conclusion, head_branch, head_sha, created_at, updated_at}' "$run_json" \
             | tee "$RUNNER_TEMP/bootstrap-run-identity.json"
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          echo "head_sha=$run_sha" >> "$GITHUB_OUTPUT"
           cat "$RUNNER_TEMP/bootstrap-run-identity.json" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Download exact bootstrap ELF evidence
@@ -71,7 +143,7 @@ jobs:
           path: ${{ runner.temp }}/hios-bootstrap-source
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
-          run-id: ${{ env.BOOTSTRAP_RUN_ID }}
+          run-id: ${{ steps.source-run.outputs.run_id }}
 
       - name: Verify kernel and root-task artifacts
         run: |
@@ -473,6 +545,7 @@ jobs:
               'HIOS_FRAMEBUFFER_INFO_READY' \
               'HIOS_FRAMEBUFFER_DEVICE_UNTYPED_MATCH' \
               'HIOS_FRAMEBUFFER_MAP_READY' \
+              'HIOS_PERSISTENT_SUPERVISOR_LOOP_READY' \
               'HIOS_FRAMEBUFFER_PIXELS_READY width=84 height=7 white_pixels=200 checksum=0xa274bbad52080b27' \
               'HIOS_PC_BOOTED display=gop'; do
               if ! grep -Fq "$required" "$run_serial"; then
