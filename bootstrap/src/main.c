@@ -721,12 +721,16 @@ _Static_assert(sizeof(hios_multiboot2_fb_t) == 22,
 #define HIOS_FB_BANNER_HEIGHT 7u
 #define HIOS_FB_DEBUG_COLS 80u
 #define HIOS_FB_DEBUG_ROWS 16u
-#define HIOS_FB_DEBUG_CHAR_HEIGHT 8u
+#define HIOS_FB_DEBUG_GLYPH_SCALE 2u
+#define HIOS_FB_DEBUG_CELL_WIDTH (6u * HIOS_FB_DEBUG_GLYPH_SCALE)
+#define HIOS_FB_DEBUG_CHAR_HEIGHT (8u * HIOS_FB_DEBUG_GLYPH_SCALE)
 #define HIOS_FB_DEBUG_TOP_PIXELS 8u
-#define HIOS_FB_DEBUG_WIDTH_PIXELS (HIOS_FB_DEBUG_COLS * 6u)
+#define HIOS_FB_DEBUG_WIDTH_PIXELS (HIOS_FB_DEBUG_COLS * HIOS_FB_DEBUG_CELL_WIDTH)
 #define HIOS_FB_DEBUG_HEIGHT_PIXELS (HIOS_FB_DEBUG_ROWS * HIOS_FB_DEBUG_CHAR_HEIGHT)
 #define HIOS_FB_DEBUG_TOTAL_HEIGHT_PIXELS (HIOS_FB_DEBUG_TOP_PIXELS + HIOS_FB_DEBUG_HEIGHT_PIXELS)
 #define HIOS_FB_MAX_CARVE_STEPS 128u
+/* One 2-MiB x86 page-table span: 512 contiguous 4-KiB framebuffer frames. */
+#define HIOS_FB_MAX_FRAME_PAGES 512u
 #define HIOS_FB_MIN_UNTYPED_BITS 4u
 #define HIOS_FB_PAGE_TABLE_MIN_UNTYPED_BITS 17u
 #define HIOS_FB_PAGE_TABLE_SPAN_BYTES (UINT64_C(1) << 21)
@@ -837,8 +841,9 @@ static bool report_framebuffer_device_untyped(
 
     /*
      * Map only the bounded top-left debug console rectangle: 80 glyph columns
-     * by 16 rows, each glyph 6x8 pixels. Extent includes the native GOP pitch
-     * for every scanline, but the renderer touches only 480 pixels per row.
+     * by 16 rows, each character cell 12x16 pixels (a 2x enlargement of the
+     * 5x7 glyph). Extent includes the native GOP pitch for every scanline;
+     * the renderer touches only 960 pixels per row.
      */
     const uint64_t required_bytes =
         (uint64_t)(HIOS_FB_DEBUG_TOTAL_HEIGHT_PIXELS - 1u) * fb->pitch +
@@ -3391,7 +3396,7 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
     }
     const seL4_Word page_count =
         (seL4_Word)(hios_framebuffer_mapping_bytes / page_size);
-    if (page_count == 0 || page_count > 256 ||
+    if (page_count == 0 || page_count > HIOS_FB_MAX_FRAME_PAGES ||
         hios_framebuffer_carve_step_count > HIOS_FB_MAX_CARVE_STEPS ||
         hios_framebuffer_carve_step_count > (seL4_Word)-1 - page_count) {
         puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR invalid_mapping_or_carve_extent");
@@ -3677,10 +3682,11 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
         puts("HIOS_DEBUG_SCREEN_READBACK_FAILED");
         return -1;
     }
-    printf("HIOS_DEBUG_SCREEN_READY cols=%u rows=%u char_height=%u top_pixels=%u"
+    printf("HIOS_DEBUG_SCREEN_READY cols=%u rows=%u cell_width=%u char_height=%u top_pixels=%u"
            " mapped_pages=%" PRIuPTR " checksum=0x%016" PRIx64 "\n",
-           HIOS_FB_DEBUG_COLS, HIOS_FB_DEBUG_ROWS, HIOS_FB_DEBUG_CHAR_HEIGHT,
-           HIOS_FB_DEBUG_TOP_PIXELS, (uintptr_t)page_count, debug_screen_checksum);
+           HIOS_FB_DEBUG_COLS, HIOS_FB_DEBUG_ROWS, HIOS_FB_DEBUG_CELL_WIDTH,
+           HIOS_FB_DEBUG_CHAR_HEIGHT, HIOS_FB_DEBUG_TOP_PIXELS,
+           (uintptr_t)page_count, debug_screen_checksum);
     printf("HIOS_FRAMEBUFFER_MAP_READY pages=%" PRIuPTR
            " physical=0x%" PRIx64 " virtual=0x%" PRIxPTR
            " rights=RW execute=0 cache=UC device_caps_delegated=0"
@@ -3797,7 +3803,8 @@ static void hios_debug_screen_log(const char *message)
             row[x] = 0x00000000u;
         }
         const unsigned text_row = y / HIOS_FB_DEBUG_CHAR_HEIGHT;
-        const unsigned glyph_row = y % HIOS_FB_DEBUG_CHAR_HEIGHT;
+        const unsigned glyph_row =
+            (y % HIOS_FB_DEBUG_CHAR_HEIGHT) / HIOS_FB_DEBUG_GLYPH_SCALE;
         if (glyph_row >= 7u || text_row >= hios_debug_screen_line_count) {
             continue;
         }
@@ -3806,7 +3813,12 @@ static void hios_debug_screen_log(const char *message)
             const uint8_t bits = hios_font5x7_row(text_line[character], glyph_row);
             for (unsigned glyph_x = 0; glyph_x < 5u; ++glyph_x) {
                 if ((bits & (1u << (4u - glyph_x))) != 0) {
-                    row[character * 6u + glyph_x] = 0xffffffffu;
+                    for (unsigned scale_x = 0;
+                         scale_x < HIOS_FB_DEBUG_GLYPH_SCALE; ++scale_x) {
+                        row[character * HIOS_FB_DEBUG_CELL_WIDTH +
+                            glyph_x * HIOS_FB_DEBUG_GLYPH_SCALE + scale_x] =
+                            0xffffffffu;
+                    }
                 }
             }
         }
@@ -3831,12 +3843,14 @@ static int hios_debug_screen_verify(uint64_t *checksum_out)
             (volatile uint32_t *)((uintptr_t)framebuffer +
                                   (uint64_t)(HIOS_FB_DEBUG_TOP_PIXELS + y) * fb->pitch);
         const unsigned text_row = y / HIOS_FB_DEBUG_CHAR_HEIGHT;
-        const unsigned glyph_row = y % HIOS_FB_DEBUG_CHAR_HEIGHT;
+        const unsigned glyph_row =
+            (y % HIOS_FB_DEBUG_CHAR_HEIGHT) / HIOS_FB_DEBUG_GLYPH_SCALE;
         for (unsigned x = 0; x < HIOS_FB_DEBUG_WIDTH_PIXELS; ++x) {
             uint32_t expected = 0;
             if (text_row < hios_debug_screen_line_count && glyph_row < 7u) {
-                const unsigned character = x / 6u;
-                const unsigned glyph_x = x % 6u;
+                const unsigned character = x / HIOS_FB_DEBUG_CELL_WIDTH;
+                const unsigned glyph_x =
+                    (x % HIOS_FB_DEBUG_CELL_WIDTH) / HIOS_FB_DEBUG_GLYPH_SCALE;
                 if (character < HIOS_FB_DEBUG_COLS && glyph_x < 5u) {
                     const uint8_t bits =
                         hios_font5x7_row(hios_debug_screen_lines[text_row][character],
@@ -3859,10 +3873,10 @@ static int hios_debug_screen_verify(uint64_t *checksum_out)
     }
 
     *checksum_out = checksum;
-    printf("HIOS_DEBUG_SCREEN_READBACK_PASS cols=%u rows=%u top_pixels=%u"
+    printf("HIOS_DEBUG_SCREEN_READBACK_PASS cols=%u rows=%u cell_width=%u char_height=%u top_pixels=%u"
            " checksum=0x%016" PRIx64 "\n",
-           HIOS_FB_DEBUG_COLS, HIOS_FB_DEBUG_ROWS,
-           HIOS_FB_DEBUG_TOP_PIXELS, checksum);
+           HIOS_FB_DEBUG_COLS, HIOS_FB_DEBUG_ROWS, HIOS_FB_DEBUG_CELL_WIDTH,
+           HIOS_FB_DEBUG_CHAR_HEIGHT, HIOS_FB_DEBUG_TOP_PIXELS, checksum);
     return 0;
 }
 
