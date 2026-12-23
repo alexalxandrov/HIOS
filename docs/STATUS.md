@@ -2,9 +2,9 @@
 
 - `bootstrap/src/main.c` now maintains a buffered, rolling **80×16 GOP text panel** (5×7 glyphs, 6×8 cells), positioned eight pixels below the dedicated top status banner. It shows boot checkpoints and selected fatal-stage messages. Early root-task/BootInfo/GOP parsing records are retained before the display mapping is established and replayed on screen when mapping succeeds.
 - The mapping extent is calculated from GOP pitch and panel dimensions; the frame allocation is bounded at 256 4-KiB pages. The GOP region now uses a dedicated high canonical user-VA window at `0x0000008000000000`, avoiding root-task code, stack, IPC, and BSS. Bootstrap retypes and maps a PDPT, PageDirectory, and PageTable from RAM Untyped; all three caps are included in the CSpace reservation. Missing RAM Untyped, contiguous slots, or hierarchy/frame mapping success remains fail-closed. The top 84×7 final status banner remains separate from the panel; both the diagnostic panel and the final banner have independent pixel readback acceptance markers.
-- The UEFI/OVMF workflow now requires `HIOS_DEBUG_SCREEN_READBACK_PASS cols=80 rows=16 top_pixels=8` and `HIOS_DEBUG_SCREEN_READY cols=80 rows=16 char_height=8 top_pixels=8` as CI gates. Exact-head workflows are in progress; this commit is not yet physical evidence.
+- The UEFI/OVMF workflow requires `HIOS_DEBUG_SCREEN_READBACK_PASS cols=80 rows=16 top_pixels=8` and `HIOS_DEBUG_SCREEN_READY cols=80 rows=16 char_height=8 top_pixels=8` as CI gates. Exact-head checks passed on the integrated PR head `319dcee3d4137dc018b25c8d26c06e68acbc625e`: native QEMU PASS, host tests PASS, hosted seL4 refinement PASS, and UEFI/OVMF 10/10 cold boots PASS. This proves the emulated boot chain only; physical Target 001 remains unqualified.
 - Target 001 read-only hardware findings: KT Redirection PCI `00:16.3 / 8086:9de3`, BAR0 I/O `0x4060–0x4067`, tty `/dev/ttyS0`, 16550A at 115200 baud, IRQ 19; MEI `/dev/mei0` active; Intel AMT present but `unprovisioned`. SOL reachability remains unconfirmed.
-- Owner explicitly requested cumulative integration into `main`. The cumulative feature branch is ahead of main with no divergence; see the repository compare view for the live commit count; integration is gated on exact-head CI and merge verification.
+- Owner-authorized cumulative integration PR #32 was merged into `main` on 2026-12-23. Merge commit: `be82765837b208a8773427f4dc36745b953e13ea`. The integrated PR head `319dcee3d4137dc018b25c8d26c06e68acbc625e` passed exact-head QEMU/OVMF and host/refinement CI.
 
 
 ## 2026-12-23 — GRUB UART menu profiles
@@ -617,3 +617,16 @@ This closes the ten-cold-OVMF display-mapping gate for the emulator. It does not
 - The UEFI artifact resolver now requires the selected successful bootstrap/QEMU workflow run's own `head_sha` to equal the expected source commit. PR metadata's mutable `pull_requests[].head.sha` field is not accepted as artifact identity.
 - Generic `HIOS_FRAMEBUFFER_PAGE_TABLE_PLAN` and `HIOS_FRAMEBUFFER_PAGE_TABLE_READY` markers describe the active existing page-table window; READY is emitted only after the full framebuffer `Page_Map` loop succeeds.
 - UEFI CI also requires the 80×16 debug-panel readback, final banner readback and `HIOS_DIAG_STAGE final_idle_loop`. Exact-head CI is pending; physical Target 001 remains UNQUALIFIED.
+
+## 2026-12-23 — cumulative boot diagnostics integrated into main
+
+- PR [#32](https://github.com/alexalxandrov/HIOS/pull/32) was merged by explicit owner authorization. Merge commit: `be82765837b208a8773427f4dc36745b953e13ea`. The PR integrated the cumulative implementation branch (300 commits), preserving the feature branch for audit.
+- Exact PR-head validation at `319dcee3d4137dc018b25c8d26c06e68acbc625e`:
+  - Native/QEMU bootstrap: push and PR workflows **PASS**.
+  - Host-side Python tests: **PASS**.
+  - Hosted seL4 refinement stages: **PASS**.
+  - UEFI/OVMF: push and PR workflows **PASS**, **10/10** independent cold boots each.
+  - Each OVMF run verifies the 80×16 GOP debug panel readback, 84×7 final banner readback, child VSpace isolation/cleanup, persistent supervisor loop, service restart/recovery, and final idle-loop marker.
+- The final GRUB UEFI workflow polling change waits for both `HIOS_PC_BOOTED display=gop` and `HIOS_DIAG_STAGE final_idle_loop` before terminating each QEMU process; this prevents a serial-output timing race from truncating the final diagnostic marker.
+- The UEFI/OVMF workflow's push trigger now also includes `main`, so the integrated source can receive its own post-merge image/build verification. The post-merge workflows are tracked separately and must match the current main SHA.
+- Physical HIOS boot on Target 001 remains **UNQUALIFIED**. No new USB image has been written to physical media, and no AMT/BIOS/UEFI/Secure Boot setting was changed.
