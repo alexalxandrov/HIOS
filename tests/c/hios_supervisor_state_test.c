@@ -3,7 +3,7 @@
 #include <stdio.h>
 static unsigned checks;
 #define CHECK(x) do { ++checks; if (!(x)) { fprintf(stderr, "FAIL line=%d: %s\n", __LINE__, #x); return 1; } } while (0)
-static int call(hios_supervisor_registry_t *r, uint64_t op, uint64_t sid, uint64_t gen, uint64_t value, uint64_t status, uint64_t outgen, uint64_t state) {
+static int call(hios_supervisor_registry_t *r, hios_word_t op, hios_word_t sid, hios_word_t gen, hios_word_t value, hios_word_t status, hios_word_t outgen, hios_word_t state) {
     hios_supervisor_request_t q = { HIOS_SUPERVISOR_PROTOCOL_VERSION, op, checks + 1, sid, gen, value }; hios_supervisor_response_t p = {0};
     if (hios_supervisor_registry_handle(r, 1, &q, &p) != 0) return 1;
     CHECK(p.version == HIOS_SUPERVISOR_PROTOCOL_VERSION); CHECK(p.opcode == op); CHECK(p.request_id == q.request_id);
