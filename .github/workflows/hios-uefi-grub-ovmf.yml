@@ -9,6 +9,7 @@ on:
         type: string
   push:
     branches:
+      - main
       - feature/grub-uefi-ovmf-prototype
       - feature/persistent-supervisor-tcb-prototype
     paths:
