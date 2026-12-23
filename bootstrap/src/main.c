@@ -47,7 +47,7 @@
 #define HIOS_SERVICE_SHARED_VADDR ((seL4_Word)0x00720000u)
 #define HIOS_SERVICE_PRIVATE_SERVER_VADDR ((seL4_Word)0x00603000u)
 #define HIOS_SERVICE_PRIVATE_SERVER_MARKER ((seL4_Word)0x5352565052495631ULL)
-#define HIOS_SERVICE_SLOT_BLOCK 31u
+#define HIOS_SERVICE_SLOT_BLOCK 32u
 #define HIOS_SERVICE_VSPACE_SLOT_COUNT 11u
 
 #ifdef CONFIG_KERNEL_MCS
@@ -962,11 +962,15 @@ static void __attribute__((no_stack_protector)) child_task_entry(void)
 }
 
 
-#define HIOS_SERVICE_SLOT_COUNT 30u
+#define HIOS_SERVICE_SLOT_COUNT 32u
 #define HIOS_SERVICE_SERVER_BASE 8u
 #define HIOS_SERVICE_CLIENT_BASE 19u
 #define HIOS_SERVICE_SERVER_SLOT_COUNT 11u
 #define HIOS_SERVICE_CLIENT_SLOT_COUNT 10u
+#define HIOS_SERVICE_NOTIFICATION_TAG_SHIFT 8u
+#define HIOS_SERVICE_NOTIFICATION_CLIENT_BADGE ((seL4_Word)0xc33u)
+#define HIOS_SERVICE_STATUS_OK ((seL4_Word)0u)
+#define HIOS_SERVICE_STATUS_NOTIFICATION_RECEIVED ((seL4_Word)5u)
 
 enum {
     HIOS_SVC_PML4 = 0,
@@ -1286,7 +1290,7 @@ static int cleanup_service_vspace(hios_service_context_t *ctx)
         return -1;
     }
 
-    for (seL4_Word slot = 1; slot <= 4; slot++) {
+    for (seL4_Word slot = 1; slot <= 5; slot++) {
         const seL4_Error deleted =
             seL4_CNode_Delete(ctx->cnode_slot, slot, HIOS_CHILD_CNODE_RADIX);
         if (deleted != seL4_NoError) {
@@ -1392,6 +1396,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     const seL4_CPtr shared_owner = block + 7;
     const seL4_CPtr fault_endpoint_slot = block + 29;
     const seL4_CPtr stale_handle_slot = block + 30;
+    const seL4_CPtr notification_slot = block + 31;
 
     if (retype_service_object(source.cap, seL4_EndpointObject, 0,
                               request_endpoint, "request_endpoint") != 0 ||
@@ -1410,9 +1415,21 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         retype_service_object(source.cap, seL4_TCBObject, 0,
                               client_tcb, "client_tcb") != 0 ||
         retype_service_object(source.cap, seL4_X86_4K, 0,
-                              shared_owner, "service_shared_owner_frame") != 0) {
+                              shared_owner, "service_shared_owner_frame") != 0 ||
+        retype_service_object(source.cap, seL4_NotificationObject, 0,
+                              notification_slot, "service_notification") != 0) {
         return -1;
     }
+
+    const seL4_Uint32 notification_tag = seL4_DebugCapIdentify(notification_slot);
+    if (notification_tag == HIOS_CAP_TAG_NULL ||
+        notification_tag == HIOS_CAP_TAG_ENDPOINT) {
+        puts("HIOS_SUPERVISOR_ERROR notification_object_tag_invalid");
+        return -1;
+    }
+    printf("HIOS_NOTIFICATION_OBJECT_READY cap_tag=%u client_badge=0x%" PRIxPTR "\n",
+           (unsigned)notification_tag,
+           (uintptr_t)HIOS_SERVICE_NOTIFICATION_CLIENT_BADGE);
 
     const seL4_Error stale_copy = seL4_CNode_Copy(
         seL4_CapInitThreadCNode, stale_handle_slot, seL4_WordBits,
@@ -1432,13 +1449,15 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     server.tcb_slot = server_tcb;
     server.role = HIOS_SERVICE_SERVER_ROLE;
     server.generation = service_generation;
+    server.flags = ((seL4_Word)notification_tag << HIOS_SERVICE_NOTIFICATION_TAG_SHIFT);
     server.slot_count = HIOS_SERVICE_SERVER_SLOT_COUNT;
     server.server = true;
     client.cnode_slot = client_cnode;
     client.tcb_slot = client_tcb;
     client.role = HIOS_SERVICE_CLIENT_ROLE;
     client.generation = service_generation;
-    client.flags = expect_private_fault ? 0 : HIOS_SERVICE_MODE_NO_PRIVATE_FAULT;
+    client.flags = ((seL4_Word)notification_tag << HIOS_SERVICE_NOTIFICATION_TAG_SHIFT) |
+                   (expect_private_fault ? 0 : HIOS_SERVICE_MODE_NO_PRIVATE_FAULT);
     client.slot_count = HIOS_SERVICE_CLIENT_SLOT_COUNT;
     client.server = false;
 
@@ -1482,14 +1501,26 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         client_cnode, 4, HIOS_CHILD_CNODE_RADIX,
         seL4_CapInitThreadCNode, fault_endpoint_slot, seL4_WordBits,
         fault_rights, 0);
+    const seL4_Error server_notification = seL4_CNode_Mint(
+        server_cnode, 5, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, notification_slot, seL4_WordBits,
+        seL4_CanRead, 0);
+    const seL4_Error client_notification = seL4_CNode_Mint(
+        client_cnode, 5, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, notification_slot, seL4_WordBits,
+        seL4_CanWrite, HIOS_SERVICE_NOTIFICATION_CLIENT_BADGE);
     if (server_req != seL4_NoError || server_reply != seL4_NoError ||
         server_monitor != seL4_NoError || server_fault != seL4_NoError ||
+        server_notification != seL4_NoError ||
         client_req != seL4_NoError || client_reply != seL4_NoError ||
-        client_monitor != seL4_NoError || client_fault != seL4_NoError) {
-        printf("HIOS_SERVICE_ERROR endpoint_delegation server=%u/%u/%u/%u client=%u/%u/%u/%u\n",
+        client_monitor != seL4_NoError || client_fault != seL4_NoError ||
+        client_notification != seL4_NoError) {
+        printf("HIOS_SERVICE_ERROR capability_delegation server=%u/%u/%u/%u/%u client=%u/%u/%u/%u/%u\n",
                (unsigned)server_req, (unsigned)server_reply, (unsigned)server_monitor,
-               (unsigned)server_fault, (unsigned)client_req, (unsigned)client_reply,
-               (unsigned)client_monitor, (unsigned)client_fault);
+               (unsigned)server_fault, (unsigned)server_notification,
+               (unsigned)client_req, (unsigned)client_reply,
+               (unsigned)client_monitor, (unsigned)client_fault,
+               (unsigned)client_notification);
         return -1;
     }
 
@@ -1529,12 +1560,15 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         const seL4_Word expected_badge =
             role == HIOS_SERVICE_SERVER_ROLE ? HIOS_SERVICE_SERVER_BADGE :
             role == HIOS_SERVICE_CLIENT_ROLE ? HIOS_SERVICE_CLIENT_BADGE : 0;
+        const seL4_Word expected_status =
+            role == HIOS_SERVICE_SERVER_ROLE ? HIOS_SERVICE_STATUS_NOTIFICATION_RECEIVED :
+            role == HIOS_SERVICE_CLIENT_ROLE ? HIOS_SERVICE_STATUS_OK : (seL4_Word)-1;
         if (seL4_MessageInfo_get_label(info) != HIOS_SERVICE_STATUS_LABEL ||
             seL4_MessageInfo_get_length(info) != 4 ||
             seL4_MessageInfo_get_extraCaps(info) != 0 ||
             badge != expected_badge ||
             generation != service_generation ||
-            status != 0 || processed != 4 ||
+            status != expected_status || processed != 4 ||
             (role != HIOS_SERVICE_SERVER_ROLE && role != HIOS_SERVICE_CLIENT_ROLE)) {
             puts("HIOS_SERVICE_ERROR monitor_validation_failed");
             return -1;
@@ -1545,6 +1579,12 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             return -1;
         }
         seen_roles |= role_bit;
+        if (role == HIOS_SERVICE_SERVER_ROLE) {
+            printf("HIOS_NOTIFICATION_EVENT_READY generation=%" PRIuPTR
+                   " badge=0x%" PRIxPTR " asynchronous=1\\n",
+                   (uintptr_t)generation,
+                   (uintptr_t)HIOS_SERVICE_NOTIFICATION_CLIENT_BADGE);
+        }
     }
     if (seen_roles != 3) {
         puts("HIOS_SERVICE_ERROR missing_service_status");
@@ -1640,6 +1680,8 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                         "stale_endpoint_after_service_revoke") != 0 ||
         require_cap_tag(fault_endpoint_slot, HIOS_CAP_TAG_NULL,
                         "fault_endpoint_after_service_cleanup") != 0 ||
+        require_cap_tag(notification_slot, HIOS_CAP_TAG_NULL,
+                        "notification_cap_after_service_revoke") != 0 ||
         require_cap_tag(source.cap, HIOS_CAP_TAG_UNTYPED,
                         "service_source_retained_after_revoke") != 0) {
         puts("HIOS_SUPERVISOR_ERROR stale_capability_survived_revoke");
@@ -1651,7 +1693,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
            (uintptr_t)service_generation, expect_private_fault ? 1u : 0u);
     puts("HIOS_TWO_SERVICE_IPC_READY services=2 separate_cspaces=1 separate_vspaces=1"
          " requests=4 invalid_operation=1 stale_generation=1 shared_frame=1"
-         " peer_private_fault=1 cleanup=1");
+         " notification=1 peer_private_fault=1 cleanup=1");
     return 0;
 }
 
@@ -2275,9 +2317,9 @@ int main(int argc, char *argv[])
         }
     }
 
-    puts("HIOS_BOOTSTRAP_READY prototype=5 authority=child-cspace-send-only-fault-reply"
+    puts("HIOS_BOOTSTRAP_READY prototype=6 authority=child-cspace-send-only-fault-reply"
          " vspace=separate-asid memory_isolation=1 services=2"
-         " supervisor=lifecycle generations=2");
+         " supervisor=lifecycle generations=2 notification=async");
     fflush(stdout);
 
     for (;;) {
