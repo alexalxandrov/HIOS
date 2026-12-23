@@ -2853,8 +2853,46 @@ static int render_hios_boot_banner(const seL4_BootInfo *bootinfo)
         }
     }
     __sync_synchronize();
+
+    uint64_t pixel_checksum = UINT64_C(1469598103934665603);
+    uint32_t white_pixels = 0;
+    for (unsigned y = 0; y < HIOS_FB_BANNER_HEIGHT; ++y) {
+        volatile uint32_t *row =
+            (volatile uint32_t *)((uintptr_t)framebuffer +
+                                  (uint64_t)y * fb->pitch);
+        const size_t banner_length = sizeof(banner) - 1;
+        for (unsigned x = 0; x < HIOS_FB_BANNER_WIDTH; ++x) {
+            uint32_t expected = 0;
+            const unsigned character = x / 6u;
+            const unsigned glyph_x = x % 6u;
+            if (character < banner_length && glyph_x < 5u) {
+                const uint8_t bits = hios_font5x7_row(banner[character], y);
+                if ((bits & (1u << (4u - glyph_x))) != 0) {
+                    expected = 0xffffffffu;
+                }
+            }
+
+            const uint32_t actual = row[x];
+            if (actual != expected) {
+                printf("HIOS_FRAMEBUFFER_READBACK_ERROR x=%u y=%u"
+                       " expected=0x%08" PRIx32 " actual=0x%08" PRIx32 "\\n",
+                       x, y, expected, actual);
+                return -1;
+            }
+            if (actual == 0xffffffffu) {
+                ++white_pixels;
+            }
+            pixel_checksum ^= actual;
+            pixel_checksum *= UINT64_C(1099511628211);
+        }
+    }
+
+    printf("HIOS_FRAMEBUFFER_PIXELS_READY width=%u height=%u"
+           " white_pixels=%" PRIu32 " checksum=0x%" PRIx64 "\\n",
+           HIOS_FB_BANNER_WIDTH, HIOS_FB_BANNER_HEIGHT,
+           white_pixels, pixel_checksum);
     printf("HIOS_PC_BOOTED display=gop resolution=%ux%u bpp=%u"
-           " banner=HIOS_PC_BOOTED pages=%" PRIuPTR " write=UC_RW_NX\n",
+           " banner=HIOS_PC_BOOTED pages=%" PRIuPTR " write=UC_RW_NX readback=verified\\n",
            (unsigned)fb->width, (unsigned)fb->height, (unsigned)fb->bpp,
            (uintptr_t)page_count);
     return 0;
