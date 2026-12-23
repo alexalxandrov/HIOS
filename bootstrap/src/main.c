@@ -3482,7 +3482,7 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
            (uintptr_t)hios_framebuffer_device_untyped_slot,
            (uintptr_t)hios_framebuffer_carve_step_count,
            (uintptr_t)page_count, fb->addr, (uintptr_t)frame_slots,
-           (unsigned)seL4_CapInitThreadCNodeSizeBits,
+           (unsigned)bootinfo->initThreadCNodeSizeBits,
            (unsigned)seL4_UntypedRetypeMaxObjects);
 
     /*
