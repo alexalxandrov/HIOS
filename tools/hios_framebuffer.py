@@ -14,8 +14,10 @@ from typing import Final
 
 from tools.hios_bootinfo import (
     BOOTINFO_ID_X86_FRAMEBUFFER,
+    PAGE_BYTES,
     BootInfoError,
     ExtraBootInfoChunk,
+    UntypedDescriptor,
 )
 
 _FRAMEBUFFER_INFO: Final = struct.Struct("<QIIIBB")
@@ -85,3 +87,65 @@ def parse_x86_framebuffer_chunk(chunk: ExtraBootInfoChunk) -> X86FramebufferInfo
         bits_per_pixel=bpp,
         pixel_type=pixel_type,
     )
+
+
+
+# The first-boot diagnostic paints only this bounded 5x7-pixel text window.
+_BANNER_WIDTH: Final = 84
+_BANNER_HEIGHT: Final = 7
+
+
+def framebuffer_banner_mapping_bytes(
+    framebuffer: X86FramebufferInfo,
+) -> int | None:
+    """Return the page-rounded physical span needed for the first banner.
+
+    None means that the current root-task GOP writer cannot safely use the
+    reported mode. This intentionally mirrors the bounded C mapping policy.
+    """
+    if (
+        framebuffer.pixel_type != 1
+        or framebuffer.bits_per_pixel != 32
+        or framebuffer.width < _BANNER_WIDTH
+        or framebuffer.height < _BANNER_HEIGHT
+        or framebuffer.pitch_bytes < framebuffer.width * 4
+        or framebuffer.pitch_bytes % 4 != 0
+        or framebuffer.physical_address % PAGE_BYTES != 0
+    ):
+        return None
+
+    required_bytes = (
+        (_BANNER_HEIGHT - 1) * framebuffer.pitch_bytes
+        + _BANNER_WIDTH * 4
+    )
+    mapped_bytes = (required_bytes + PAGE_BYTES - 1) & ~(PAGE_BYTES - 1)
+    if (
+        required_bytes <= 0
+        or framebuffer.physical_address > _U64_LIMIT - mapped_bytes
+    ):
+        return None
+    return mapped_bytes
+
+
+def select_framebuffer_untyped_descriptor_index(
+    framebuffer: X86FramebufferInfo,
+    descriptors: tuple[UntypedDescriptor, ...],
+) -> int | None:
+    """Select a device Untyped whose base is exactly the GOP physical base.
+
+    seL4 Untyped_Retype allocates from the Untyped capability's base plus its
+    freeIndex; it cannot retype at an arbitrary offset inside a containing
+    region. A larger range that merely contains the framebuffer is unsafe.
+    """
+    mapped_bytes = framebuffer_banner_mapping_bytes(framebuffer)
+    if mapped_bytes is None:
+        return None
+
+    for index, descriptor in enumerate(descriptors):
+        if (
+            descriptor.is_device
+            and descriptor.physical_base == framebuffer.physical_address
+            and descriptor.size_bytes >= mapped_bytes
+        ):
+            return index
+    return None
