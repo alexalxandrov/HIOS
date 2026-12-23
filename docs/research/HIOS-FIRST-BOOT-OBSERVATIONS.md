@@ -196,3 +196,24 @@ A diagnostic change is now present on the feature branch, pending validation:
 - OVMF CI now requires the early marker in its primary run and all ten cold runs. Matching QEMU and OVMF validation for exact commit `5c8d78b751466a51b7638d8c7a5b6889491bc60a` has been queued; no result is claimed yet.
 
 No new physical attempt or USB write has been made. Wait for both hosted workflows to pass on the same exact commit before considering any further physical test.
+
+
+## 2026-12-23 — Early root-task GOP checkpoint passes on QEMU and OVMF
+
+**Evidence class:** completed hosted CI logs and downloaded OVMF artifact for exact feature commit; no new physical boot has occurred.
+
+Exact feature commit: `5c8d78b751466a51b7638d8c7a5b6889491bc60a`.
+
+- Bootstrap/QEMU [run #51384843095](https://github.com/alexalxandrov/HIOS/actions/runs/51384843095): completed success; **10/10** independent cold QEMU runs passed the bootstrap, isolated-service, resident-supervisor, W^X and cleanup checks.
+- UEFI/OVMF [run #51384843053](https://github.com/alexalxandrov/HIOS/actions/runs/51384843053): completed success on the exact same commit and exact successful QEMU evidence; **10/10** independent cold OVMF runs passed.
+- Every retained OVMF serial log contains the ordered sequence `HIOS_GRUB_BOOT_HANDOFF_BEGIN` → `HIOS_ROOT_TASK_ENTERED display=gop stage=before_runtime_experiments` → `HIOS_PERSISTENT_SUPERVISOR_LOOP_READY` → `HIOS_PC_BOOTED display=gop`. All ten logs also confirm the final 84×7 banner readback, 200 white pixels and checksum `0xa274bbad52080b27`. The early marker's 84×7 readback has 192 white pixels and is distinct from the final acceptance marker.
+- OVMF evidence artifact [17685442498](https://github.com/alexalxandrov/HIOS/actions/runs/51384843053/artifacts/17685442498), ZIP SHA-256 `a967a83a356890bf4c8eee8c02b4902db6e26a02c20f46462f8754824255bb4f`, was downloaded. Its `SHA256SUMS` validates `BOOTX64.EFI`, `kernel.elf`, `hios-rootserver`, both GRUB configs and the disk image.
+- New diagnostic disk image: 134,217,728 bytes (128 MiB), SHA-256 `15ba4ba4a29bbf62fa860c314c5b0cc388f1f3b7cab6eefa1efd814ea52417c5`. Primary and backup GPT header CRCs and partition-array CRCs validate; one EFI System Partition named `HIOSBOOT` is present; its FAT32 boot sector and BPB geometry validate.
+
+### Interpretation and next gate
+
+The early GOP marker is now proven in hosted OVMF to render after BootInfo/framebuffer validation and before runtime experiments. This directly addresses the previous observability gap after GRUB handoff. It does not yet establish that the physical HP entered seL4 or HIOS; that remains an independent physical acceptance test.
+
+The owner clarified that the Transcend activity LED merely went dark during the second attempt. No USB removal, reset or enumeration loss was observed; this is consistent with GRUB finishing the reads and is not evidence of a USB fault.
+
+The newly generated diagnostic image has **not** been written to the Transcend. Before the next physical attempt: refresh read-only Target 001 inventory on the actual HP laptop; review the recovery path; re-identify the Transcend device by model/capacity and current block-device identity; then use only the one-time Boot Menu. This remains an unsigned developer-mode test image, not a Secure Boot installer. Do not modify the internal BC511/Kali disk, EFI NVRAM/BootOrder, Secure Boot settings/keys or firmware.
