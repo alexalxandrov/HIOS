@@ -78,10 +78,10 @@ jobs:
             if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
               expected_sha="$(jq -r '.pull_request.head.sha' "$GITHUB_EVENT_PATH")"
               expected_branch="$GITHUB_HEAD_REF"
-                        else
+            else
               expected_sha="$GITHUB_SHA"
               expected_branch="$GITHUB_REF_NAME"
-                        fi
+            fi
 
             found=0
             for attempt in $(seq 1 240); do
