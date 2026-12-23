@@ -21,6 +21,7 @@ on:
       - ".github/workflows/hios-uefi-grub-ovmf.yml"
   pull_request:
     branches:
+      - main
       - feature/supervisor-event-loop-prototype
     paths:
       - "bootstrap/**"
