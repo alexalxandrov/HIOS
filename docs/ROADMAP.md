@@ -102,7 +102,8 @@ Status: **KERNEL FOUNDATION ACCEPTED — PROTOTYPE 9, UEFI/OVMF BOOT, AND FIRST 
 - [x] Request and validate UEFI GOP framebuffer metadata through Multiboot2 → seL4 BootInfo in disposable OVMF. [Bootstrap run #51350298505](https://github.com/alexalxandrov/HIOS/actions/runs/51350298505), [UEFI/OVMF run #51350785047](https://github.com/alexalxandrov/HIOS/actions/runs/51350785047).
 - [x] Audit device-Untyped coverage of the page-rounded GOP framebuffer range without retyping or mapping it. This found one covering device capability in OVMF.
 - [x] Map eight 4-KiB device frames in the trusted first task only, RW/NX, x86 UC, then write the bounded `HIOS_PC_BOOTED` banner. [UEFI/OVMF run #51356117694](https://github.com/alexalxandrov/HIOS/actions/runs/51356117694). No device/framebuffer capability is delegated to service CSpaces.
-- [ ] Verify all banner pixels by readback in OVMF and repeat the full UEFI boot across ten independent cold runs. Pixel readback code is present in the current source; hosted CI evidence is pending.
+- [x] Verify all 588 banner pixels by readback in OVMF. [Run #51358132361](https://github.com/alexalxandrov/HIOS/actions/runs/51358132361) recorded 200 white pixels and checksum `0xa274bbad52080b27`.
+- [ ] Repeat the complete UEFI boot across ten independent cold OVMF runs with fresh firmware variables. The CI gate now enforces this; result pending.
 - [ ] Build a software display service and input broker after the first-boot framebuffer contract is reviewed.
 - [ ] Test fault containment, driver quiesce/reset/revocation and controlled restart.
 
