@@ -26,6 +26,16 @@ volatile seL4_Word hios_child_private_state = 0x5052495641544531ULL;
 #define HIOS_SERVICE_CNODE_RADIX 4u
 #define HIOS_SERVICE_ROLE_SERVER ((seL4_Word)1)
 #define HIOS_SERVICE_ROLE_CLIENT ((seL4_Word)2)
+#define HIOS_SERVICE_ROLE_SUPERVISOR ((seL4_Word)3)
+#define HIOS_SUPERVISOR_READY_LABEL ((seL4_Word)0x48535244u)
+#define HIOS_SUPERVISOR_REQUEST_LABEL ((seL4_Word)0x48535251u)
+#define HIOS_SUPERVISOR_REPLY_LABEL ((seL4_Word)0x48535250u)
+#define HIOS_SUPERVISOR_PROTOCOL_VERSION ((seL4_Word)1u)
+#define HIOS_SUPERVISOR_OP_PING ((seL4_Word)1u)
+#define HIOS_SUPERVISOR_STATUS_OK ((seL4_Word)0u)
+#define HIOS_SUPERVISOR_STATUS_BAD_MESSAGE ((seL4_Word)1u)
+#define HIOS_SUPERVISOR_STATUS_STALE_GENERATION ((seL4_Word)2u)
+#define HIOS_SUPERVISOR_STATUS_BAD_OPERATION ((seL4_Word)3u)
 #define HIOS_SERVICE_REQUEST_LABEL ((seL4_Word)0x48495352u)
 #define HIOS_SERVICE_REPLY_LABEL ((seL4_Word)0x48495350u)
 #define HIOS_SERVICE_STATUS_LABEL ((seL4_Word)0x48495354u)
@@ -349,9 +359,72 @@ static void hios_service_client(seL4_Word generation, seL4_Word flags)
 }
 
 
+
+/*
+ * Experimental resident supervisor task, phase 1.
+ *
+ * The task has its own CSpace, VSpace and ASID. It receives only a dedicated
+ * request endpoint and can write only to a separate reply endpoint. It has
+ * no Untyped, device, IRQ, DMA or service-management capabilities yet.
+ */
+__attribute__((noreturn, no_stack_protector))
+static void hios_persistent_supervisor_loop(seL4_Word generation)
+{
+    for (seL4_Word slot = 0; slot < (1u << HIOS_SERVICE_CNODE_RADIX); ++slot) {
+        const seL4_Uint32 actual = seL4_DebugCapIdentify((seL4_CPtr)slot);
+        const seL4_Uint32 expected = (slot == 1 || slot == 2) ? 4u : 0u;
+        if (actual != expected) {
+            for (;;) {
+                seL4_Yield();
+            }
+        }
+    }
+
+    seL4_Word ready_generation = generation;
+    seL4_Word endpoint_count = 2;
+    seL4_Word authority_class = 1; /* endpoint-only; no Untyped/device caps */
+    seL4_SendWithMRs(2, seL4_MessageInfo_new(HIOS_SUPERVISOR_READY_LABEL, 0, 0, 3),
+                     &ready_generation, &endpoint_count, &authority_class, 0);
+
+    for (;;) {
+        seL4_Word badge = 0;
+        seL4_Word version = 0;
+        seL4_Word opcode = 0;
+        seL4_Word request_id = 0;
+        seL4_Word request_generation = 0;
+        const seL4_MessageInfo_t request = seL4_RecvWithMRs(
+            1, &badge, &version, &opcode, &request_id, &request_generation);
+
+        seL4_Word status = HIOS_SUPERVISOR_STATUS_OK;
+        if (seL4_MessageInfo_get_label(request) != HIOS_SUPERVISOR_REQUEST_LABEL ||
+            seL4_MessageInfo_get_length(request) != 4 ||
+            seL4_MessageInfo_get_extraCaps(request) != 0 ||
+            badge != 0 ||
+            version != HIOS_SUPERVISOR_PROTOCOL_VERSION) {
+            status = HIOS_SUPERVISOR_STATUS_BAD_MESSAGE;
+        } else if (request_generation != generation) {
+            status = HIOS_SUPERVISOR_STATUS_STALE_GENERATION;
+        } else if (opcode != HIOS_SUPERVISOR_OP_PING) {
+            status = HIOS_SUPERVISOR_STATUS_BAD_OPERATION;
+        }
+
+        seL4_Word reply_version = HIOS_SUPERVISOR_PROTOCOL_VERSION;
+        seL4_Word reply_opcode = opcode;
+        seL4_Word reply_id = request_id;
+        seL4_Word reply_status = status;
+        seL4_SendWithMRs(
+            2, seL4_MessageInfo_new(HIOS_SUPERVISOR_REPLY_LABEL, 0, 0, 4),
+            &reply_version, &reply_opcode, &reply_id, &reply_status);
+    }
+}
+
 __attribute__((noreturn, no_stack_protector, section(".text.entry")))
 void hios_child_entry(seL4_Word role, seL4_Word generation, seL4_Word flags)
 {
+    if (role == HIOS_SERVICE_ROLE_SUPERVISOR) {
+        (void)flags;
+        hios_persistent_supervisor_loop(generation);
+    }
     if (role == HIOS_SERVICE_ROLE_SERVER) {
         hios_service_server(generation, flags);
     }
