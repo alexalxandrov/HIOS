@@ -2,6 +2,81 @@
 
 Status: **KERNEL FOUNDATION ACCEPTED — QUALIFICATION IN PROGRESS**. Standalone seL4 is the selected kernel (ADR-0001). Bootstrap prototypes 0, 1 and 2 are merged to `main`; prototype 2 has nine successful native-build/disposable-QEMU runs. Its child CSpace is separate, but parent and child share a VSpace, so it is not memory isolation, a sandbox or a production service. No HIOS service manager, driver, desktop or physical boot has been completed.
 
+
+## Immediate execution sequence — owner decision, 2026-12-23
+
+This section records the agreed order from the current bootstrap prototypes to the first meaningful HIOS boot and, much later, a possible physical boot. It is an execution gate, not a claim that any future stage is implemented or qualified.
+
+### Gate 0 — close the current isolation prototype
+
+The current implementation work is on [PR #25](https://github.com/alexalxandrov/HIOS/pull/25), branch `feature/child-vspace-isolation-prototype`. As of this decision, PR #25 is still open and draft; its branch contains work beyond the old PR title/body, so its description and linked status documents must be reconciled with the actual source before review/merge.
+
+Before treating this gate as complete:
+
+- Review the child ELF, separate CSpace/VSpace/ASID mappings, explicit shared-frame boundary, two-service IPC checks, fault containment and teardown as one coherent prototype.
+- Refresh PR #25's title/body and the branch's status/research documents so they describe what the source and CI actually test. Preserve the distinction between one-shot test services and persistent OS services.
+- Recheck the current PR-head CI and retained evidence. The latest checked hosted run at the time of this decision was [run #51287555614](https://github.com/alexalxandrov/HIOS/actions/runs/51287555614), which passed its native build and disposable-QEMU job. Recheck live Actions before merge; this link is evidence for that exact run, not a standing guarantee.
+- Keep the kernel-modification caveats explicit: the NX/Execute/W^X changes are an HIOS-modified, not upstream-verified kernel; the current W^X rule is per mapping, not a global physical-frame alias policy; the initial task mapping is still RWX; and matching l4v model/C-refinement work remains outstanding.
+- Do not infer a public ABI, general allocator, scheduler, persistent service manager, driver model, SMP, DMA/IOMMU or hardware qualification from this prototype.
+
+### Gate 1 — implement a persistent root supervisor and service manager
+
+After Gate 0 is reviewed and merged, replace the disposable two-service experiment with a deliberately small persistent lifecycle manager. Its design and threat boundary must be reviewed before it becomes a general system contract.
+
+Minimum engineering scope:
+
+- Create/start a service in a fresh, least-authority CSpace and VSpace; define explicit service identity and generation.
+- Delegate only the endpoints, notification rights and shared-memory frames required for that service.
+- Define typed, versioned, bounded IPC, including message/descriptor size limits, queue/back-pressure policy, timeout/cancellation semantics and malformed-message rejection.
+- Track service health and fault events; distinguish expected shutdown from crash, fault and protocol violation.
+- On stop or fault, quiesce the service, revoke delegated authority, reclaim its address-space resources and invalidate stale generations before reuse.
+- Implement controlled restart only after teardown is complete; add bounded memory/CPU/resource accounting and fail-closed behaviour when limits are reached.
+- Test start/stop, valid and invalid IPC, stale-generation rejection, peer-private memory faults, service crash, cleanup, restart, stale-capability rejection and resource-limit failure.
+
+This gate does not automatically accept ADR-0002 or approve a permanent public ABI. Any lasting architecture decision remains subject to its ADR and owner review.
+
+### Gate 2 — F1: first meaningful HIOS boot in disposable QEMU
+
+Only after a persistent supervisor/service foundation exists, define F1 as a complete, repeatable boot of the HIOS-owned system—not merely seL4 entering the initial task.
+
+F1 acceptance target:
+
+- Validate the pinned seL4 BootInfo and the HIOS boot contract before creating services.
+- Start the root supervisor and persistent service manager.
+- Start at least a logging service and a system-control/health service in isolated address spaces.
+- Demonstrate bounded health/status IPC and a controlled service-failure path.
+- Emit a serial readiness marker such as `HIOS_SYSTEM_READY` only after all required services report healthy.
+- Emit a distinct controlled-failure marker such as `HIOS_BOOT_FAILED` when a required invariant or service startup fails; do not emit readiness on partial startup.
+- Exercise positive and negative paths over repeated cold disposable-QEMU boots and retain the exact binaries, configuration, serial logs and checksums.
+
+A passing F1 QEMU boot is not a physical boot, a usable desktop, a hardware qualification or whole-system formal verification.
+
+### Gate 3 — build and validate a bootable artifact and boot chain
+
+After F1 is stable:
+
+- Produce a reproducible bootable artifact containing the exact kernel and root task.
+- Evaluate the GRUB2 UEFI + Multiboot route as a candidate, not as an already selected boot architecture.
+- Validate the full launch path under disposable QEMU + OVMF first: image layout, kernel/root-task identity, signature verification, fail-closed rejection, lockdown policy, measured-boot/TPM claims where actually implemented, rollback handling and a tested recovery route.
+- Retain reproducible boot logs and artifact hashes. Do not alter host EFI variables, Secure Boot keys or firmware during emulated qualification.
+- Select a boot chain only after its security and recovery requirements pass review.
+
+### Gate 4 — possible physical boot, only after explicit authorization
+
+**No physical boot is authorized by this plan.** It may be considered only after Gates 0–3 are complete, the recovery path has been tested, and the owner gives separate explicit approval for the specific operation.
+
+The first physical experiment must use external USB or external SSD media and preserve the existing Kali/internal NVMe installation. No repartitioning, internal-disk writes, bootloader installation, EFI-variable changes, firmware changes, Secure Boot-key changes or package installation are permitted without separate explicit authorization.
+
+Before enabling physical hardware, separately resolve the Target 001 qualification gaps: CPU/platform startup behaviour, memory map and interrupt handling, and especially DMA/IOMMU isolation and the seL4 17.0.0 MSI/MSI-X interrupt-remapping limitation. DMA-capable devices remain excluded or disabled until their isolation path is demonstrated. The HP target is not qualified merely because Linux currently boots on it.
+
+### Constraints that apply to every gate
+
+- HIOS remains a native bare-metal OS; no VM-based OS composition and no Docker.
+- QEMU is a disposable development/test emulator only; it is not part of the HIOS runtime architecture.
+- Do not install packages or modify the owner's Kali environment as part of this plan.
+- Do not touch physical disks, EFI state, firmware or Secure Boot configuration without the separate explicit approval described above.
+- Report exactly what was built, tested, simulated, proved, reviewed and left untested. Do not transfer upstream seL4 proof claims to the modified kernel, HIOS services, boot chain or hardware.
+
 ## Phase 0 — repository, target and development-environment inventory
 
 - [x] Establish project charter, agent rules and donor/reference policy.
