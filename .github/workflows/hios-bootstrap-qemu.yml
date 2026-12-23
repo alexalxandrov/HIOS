@@ -10,6 +10,8 @@ on:
       - feature/child-cspace-one-endpoint
       - feature/child-vspace-isolation-prototype
       - feature/vspace-asid-design
+      - feature/supervisor-lifecycle-prototype
+      - feature/independent-client-restart-prototype
     paths:
       - "bootstrap/**"
       - "tools/verify_hios_child_elf.py"
@@ -25,6 +27,7 @@ on:
       - feature/child-cspace-one-endpoint
       - feature/child-vspace-isolation-prototype
       - feature/vspace-asid-design
+      - feature/supervisor-lifecycle-prototype
     paths:
       - "bootstrap/**"
       - "tools/verify_hios_child_elf.py"
