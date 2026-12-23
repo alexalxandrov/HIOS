@@ -383,8 +383,9 @@ static void hios_persistent_supervisor_loop(seL4_Word generation)
     seL4_Word ready_generation = generation;
     seL4_Word endpoint_count = 2;
     seL4_Word authority_class = 1; /* endpoint-only; no Untyped/device caps */
+    seL4_Word ready_reserved = 0;
     seL4_SendWithMRs(2, seL4_MessageInfo_new(HIOS_SUPERVISOR_READY_LABEL, 0, 0, 3),
-                     &ready_generation, &endpoint_count, &authority_class, 0);
+                     &ready_generation, &endpoint_count, &authority_class, &ready_reserved);
 
     for (;;) {
         seL4_Word badge = 0;
