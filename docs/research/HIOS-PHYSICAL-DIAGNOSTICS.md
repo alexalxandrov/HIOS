@@ -151,19 +151,20 @@ The GRUB output is configured for both serial and EFI console when the GRUB seri
 
 The UEFI workflow's dependency resolver now accepts a successful native/QEMU bootstrap run for the exact same SHA and branch from either `push` or `pull_request`. It still rejects any run with a different commit, branch, workflow name, or failed conclusion.
 
-## 10. GOP virtual mapping boundary, root-task stack, and exact-SHA artifact — corrected in source, CI pending
+## 10. GOP virtual-address isolation and exact-SHA artifact — corrected in source, CI pending
 
-Two distinct failures were observed and separated by artifact/source identity:
+The framebuffer mapping had two low-address conflicts after the extent was expanded for the 80×16 panel:
 
 1. UEFI/OVMF run [51415130131](https://github.com/alexalxandrov/HIOS/actions/runs/51415130131) reported `seL4_FailedLookup` (error 6) at virtual address `0x600000`, frame index 96, with mapping base `0x005a0000`. The workflow resolver had accepted an older QEMU artifact: the artifact run's own `head_sha` was `7cedc0e45d34ca1284abfbbbaadf731eadbdd31d`, while PR metadata had dynamically refreshed to a newer branch head. This OVMF run therefore did not validate the source revision it was associated with.
-2. A trial mapping base `0x00500000` avoided that 2-MiB page-table boundary but overlapped the root-task stack. UEFI/OVMF run [51417450450](https://github.com/alexalxandrov/HIOS/actions/runs/51417450450) captured the root-task stack address `0x53ef80`, which lies inside the expanded GOP mapping range at base `0x00500000`; the root task then faulted. This base is unsafe.
+2. Trial base `0x00500000` overlapped the root-task stack at `0x53ef80`; OVMF faulted during the expanded mapping.
+3. Restoring base `0x005a0000` avoided the stack but overlapped root-task data/BSS at `0x600400`, observed after the framebuffer map became ready. The low VSpace region is therefore not safe for the expanded GOP extent.
 
 Current cumulative branch correction:
 
-- The GOP region returns to `0x005a0000`, above the root-task stack.
-- The mapped extent crosses `0x00600000`; bootstrap now selects a RAM Untyped cap, retypes one additional x86 PageTable, reserves a separate CSpace slot for it, and maps it into the root VSpace at the 6-MiB boundary before mapping framebuffer Frames. The PageTable cap is retained and is not delegated to services.
-- Frame allocation remains bounded at 256 4-KiB pages. Bootstrap fails closed on missing RAM Untyped, CSpace range/slot availability, PageTable retype/map errors, or framebuffer Page_Map errors.
+- GOP mapping base is a dedicated high canonical user virtual address: `0x0000008000000000` (PML4 index 1), away from root-task ELF, stack, IPC buffer, and BSS.
+- Bootstrap allocates three RAM-backed hierarchy objects (PDPT, PageDirectory, PageTable), reserves three CSpace slots after the Frame-cap range, and maps the hierarchy into the initial root PML4/PDPT/PD before mapping GOP Frames. The GOP extent is bounded at 256 4-KiB pages and fits within one 2-MiB leaf PageTable window.
+- Each hierarchy retype and map step has a serial checkpoint; failures are fail-closed. The root PageTable cap is retained and not delegated to services. The child VSpace experiment continues to build its own low-address hierarchy, so the GOP mapping no longer occupies its test window.
 - The UEFI artifact resolver requires the successful bootstrap/QEMU run's own `head_sha` to equal the exact expected source SHA. It no longer accepts a dynamically updated `pull_requests[].head.sha` field as artifact identity.
-- `HIOS_FRAMEBUFFER_PAGE_TABLE_PLAN` and `HIOS_FRAMEBUFFER_PAGE_TABLE_READY` are asserted by OVMF CI; READY is emitted after the additional PageTable is mapped and the framebuffer Page_Map loop completes.
+- OVMF CI requires `HIOS_FRAMEBUFFER_PAGE_TABLE_PLAN`, `HIOS_FRAMEBUFFER_PAGE_TABLE_READY`, framebuffer map/readback markers, and the final banner.
 
-These are source/CI corrections, not proof of physical Target 001 boot. The exact-head native QEMU and UEFI/OVMF cold-boot gates must pass before integration. Physical Target 001 remains UNQUALIFIED.
+The prior failures are retained as diagnostic evidence, not as successful physical boot. The exact-head native QEMU and UEFI/OVMF cold-boot gates must pass before integration. Physical Target 001 remains UNQUALIFIED.
