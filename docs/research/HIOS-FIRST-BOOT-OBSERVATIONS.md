@@ -79,3 +79,13 @@ After the display remained stuck at `HIOS_GRUB_UEFI_ENTRY`, the owner restarted/
 - It is not a substitute for a fresh read-only inventory and a separately documented recovery-path review before another physical attempt.
 
 **Current physical result:** GRUB UEFI entry marker observed; HIOS then stalled at that visible stage; existing Kali successfully booted afterward. No physical HIOS kernel-entry or readiness marker has been reported.
+
+## 2026-12-23 — Hosted GRUB diagnostics and second parser correction
+
+**Evidence class:** GitHub Actions workflow logs for exact HIOS feature-branch commits; hosted QEMU/OVMF only, not physical hardware.
+
+- Commit [75cc1c1](https://github.com/alexalxandrov/HIOS/commit/75cc1c1af07028f0b900fd16d89721b289bf0f75) fixed the missing GRUB `exit.mod` build dependency by using `halt`. Its bootstrap/QEMU run [#234](https://github.com/alexalxandrov/HIOS/actions/runs/51376084703) passed. UEFI/OVMF [#49](https://github.com/alexalxandrov/HIOS/actions/runs/51376084839) built the image but failed during GRUB execution: the embedded EFI image could not process the initial `#` comment lines and then entered rescue because `normal.mod` was not embedded.
+- Commit [8d167bc](https://github.com/alexalxandrov/HIOS/commit/8d167bc1cc5857c2549e22feb354b2a4e8aa714d) removed those embedded comment lines. Bootstrap/QEMU [#235](https://github.com/alexalxandrov/HIOS/actions/runs/51376868641) passed. UEFI/OVMF [#50](https://github.com/alexalxandrov/HIOS/actions/runs/51376868735) then executed the script but logged `Unknown command 'if'`, `Unknown command 'else'` and `Unknown command 'fi'`. GRUB consequently executed both sides of the conditional blocks as ordinary commands; this made the serial selection and root-search marker sequence misleading. The OVMF test did not reach `HIOS_PC_BOOTED`.
+- The next correction, commit [6279927](https://github.com/alexalxandrov/HIOS/commit/6279927eeab0db00948635311f4b7d8e2cbf9009), asserts that `normal.mod` exists and embeds the `normal` module in `BOOTX64.EFI`, so GRUB's script control-flow commands are available. Bootstrap/QEMU [#236](https://github.com/alexalxandrov/HIOS/actions/runs/51377622522) and UEFI/OVMF [#51](https://github.com/alexalxandrov/HIOS/actions/runs/51377622775) were started on the exact same commit and were still running at the time of this entry.
+
+**Current gate:** no candidate from these diagnostic runs has been written to the Transcend USB. Do not perform another physical attempt until QEMU and OVMF both pass on the same commit, the new image/hash is inspected, and the physical-device safety gates are revisited.
