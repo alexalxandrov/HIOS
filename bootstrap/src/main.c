@@ -3462,6 +3462,12 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
 
     const seL4_CPtr frame_slots = reserved_slots + hios_framebuffer_carve_step_count;
     hios_debug_screen_log("GOP FRAME RETYPE BEGIN");
+    if (require_cap_tag(hios_framebuffer_device_untyped_slot,
+                        HIOS_CAP_TAG_UNTYPED,
+                        "framebuffer_device_untyped_before_frame_retype") != 0) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR source_untyped_cap_invalid");
+        return -1;
+    }
     for (seL4_Word i = 0; i < page_count; ++i) {
         if (require_cap_tag(frame_slots + i, HIOS_CAP_TAG_NULL,
                             "framebuffer_frame_destination") != 0) {
@@ -3471,25 +3477,55 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
 
     printf("HIOS_FRAMEBUFFER_CARVE_READY source_slot=%" PRIuPTR
            " prefix_steps=%" PRIuPTR " frame_count=%" PRIuPTR
-           " physical_start=0x%" PRIx64 " prefix_caps_retained=1\n",
+           " physical_start=0x%" PRIx64 " prefix_caps_retained=1"
+           " first_frame_slot=%" PRIuPTR " cnode_bits=%u fanout_limit=%u\n",
            (uintptr_t)hios_framebuffer_device_untyped_slot,
            (uintptr_t)hios_framebuffer_carve_step_count,
-           (uintptr_t)page_count, fb->addr);
+           (uintptr_t)page_count, fb->addr, (uintptr_t)frame_slots,
+           (unsigned)seL4_CapInitThreadCNodeSizeBits,
+           (unsigned)seL4_UntypedRetypeMaxObjects);
 
-    const seL4_Error retype = seL4_Untyped_Retype(
-        hios_framebuffer_device_untyped_slot, seL4_X86_4K, 0,
-        seL4_CapInitThreadCNode, 0, 0, frame_slots, page_count);
-    if (retype != seL4_NoError) {
-        printf("HIOS_FRAMEBUFFER_PROGRESS_ERROR device_frame_retype result=%u\n",
-               (unsigned)retype);
-        return -1;
-    }
-    for (seL4_Word i = 0; i < page_count; ++i) {
-        if (seL4_DebugCapIdentify(frame_slots + i) == HIOS_CAP_TAG_NULL) {
-            printf("HIOS_FRAMEBUFFER_PROGRESS_ERROR null_frame_cap index=%" PRIuPTR "\n",
-                   (uintptr_t)i);
+    /*
+     * Keep the device-frame retype operation bounded and observable. This
+     * avoids making one opaque high-fanout syscall for the complete GOP span;
+     * the parent Untyped remains live across batches so its freeIndex advances
+     * monotonically and frame addresses remain contiguous.
+     */
+    enum { HIOS_FB_RETYPE_BATCH_OBJECTS = 8u };
+    for (seL4_Word base = 0; base < page_count;) {
+        seL4_Word batch = page_count - base;
+        if (batch > HIOS_FB_RETYPE_BATCH_OBJECTS) {
+            batch = HIOS_FB_RETYPE_BATCH_OBJECTS;
+        }
+        const seL4_CPtr destination = frame_slots + base;
+        printf("HIOS_FRAMEBUFFER_RETYPE_BATCH_BEGIN index=%" PRIuPTR
+               " count=%" PRIuPTR " source_slot=%" PRIuPTR
+               " destination_slot=%" PRIuPTR "\n",
+               (uintptr_t)base, (uintptr_t)batch,
+               (uintptr_t)hios_framebuffer_device_untyped_slot,
+               (uintptr_t)destination);
+        hios_debug_screen_log("GOP FRAME RETYPE BATCH");
+        const seL4_Error retype = seL4_Untyped_Retype(
+            hios_framebuffer_device_untyped_slot, seL4_X86_4K, 0,
+            seL4_CapInitThreadCNode, 0, 0, destination, batch);
+        printf("HIOS_FRAMEBUFFER_RETYPE_BATCH_RESULT index=%" PRIuPTR
+               " count=%" PRIuPTR " result=%u\n",
+               (uintptr_t)base, (uintptr_t)batch, (unsigned)retype);
+        if (retype != seL4_NoError) {
+            puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR device_frame_retype_batch_failed");
             return -1;
         }
+        for (seL4_Word i = 0; i < batch; ++i) {
+            if (seL4_DebugCapIdentify(destination + i) == HIOS_CAP_TAG_NULL) {
+                printf("HIOS_FRAMEBUFFER_PROGRESS_ERROR null_frame_cap index=%" PRIuPTR "\n",
+                       (uintptr_t)(base + i));
+                return -1;
+            }
+        }
+        printf("HIOS_FRAMEBUFFER_RETYPE_BATCH_PASS index=%" PRIuPTR
+               " count=%" PRIuPTR "\n",
+               (uintptr_t)base, (uintptr_t)batch);
+        base += batch;
     }
 
     hios_debug_screen_log("GOP FRAME RETYPE PASS");
