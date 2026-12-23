@@ -53,7 +53,7 @@ A diagnostic candidate has been committed to `feature/persistent-supervisor-tcb-
 - emits separate markers around the volume search, Multiboot2 kernel load, root-task module load and final handoff;
 - makes the OVMF workflow require the new stage markers.
 
-Validation is running in GitHub Actions (bootstrap/QEMU run #233 and UEFI/OVMF run #48); results must be checked before using a rebuilt image. This candidate has not yet been validated or written to the USB.
+Validation update: bootstrap/QEMU run [#233](https://github.com/alexalxandrov/HIOS/actions/runs/51375525428) passed native build and the existing disposable-QEMU checks. UEFI/OVMF run [#48](https://github.com/alexalxandrov/HIOS/actions/runs/51375525573) is still in progress at the tool-install stage. The candidate has not yet passed OVMF and has not been written to the USB.
 
 **Current physical observation:** screen remains at `HIOS_GRUB_UEFI_ENTRY`; the next-stage failure location is not yet isolated.
 
