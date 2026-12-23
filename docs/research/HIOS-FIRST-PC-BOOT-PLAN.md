@@ -51,6 +51,39 @@ The bootloader must load the kernel and root task into RAM before seL4 takes con
 
 The first test medium must not contain an installer and must not write to the internal BC511 NVMe.
 
+### Build artifact and integrity verification
+
+The UEFI/OVMF evidence artifact contains the raw `hios-uefi-usb.img`, component files, `SHA256SUMS`, `BUILD-MANIFEST.json`, and `BUILD-MANIFEST.sha256`. The manifest binds:
+- the exact commit checked out by the UEFI image-builder workflow;
+- the separate commit of the successful bootstrap/QEMU input artifact;
+- the workflow run/attempt and bootstrap run identity;
+- the raw image size and SHA-256;
+- the component hashes, tool-version evidence, and GPT/ESP/FAT32 verification result.
+
+After downloading and extracting the artifact, verify it before any physical-media operation:
+
+```sh
+sha256sum --check SHA256SUMS
+sha256sum --check BUILD-MANIFEST.sha256
+python3 tools/verify_uefi_image.py hios-uefi-usb.img
+python3 - <<'PY'
+import hashlib
+import json
+from pathlib import Path
+
+manifest = json.loads(Path("BUILD-MANIFEST.json").read_text(encoding="utf-8"))
+image = Path(manifest["image"]["filename"])
+assert image.stat().st_size == manifest["image"]["bytes"]
+assert hashlib.sha256(image.read_bytes()).hexdigest() == manifest["image"]["sha256"]
+print("HIOS image manifest verified:", manifest["source"]["workflow_commit"])
+print("Bootstrap input commit:", manifest["source"]["bootstrap_commit"])
+print("Image SHA-256:", manifest["image"]["sha256"])
+PY
+```
+
+`BUILD-MANIFEST.sha256` detects accidental manifest corruption; it is **not a digital signature** and does not authenticate the artifact against a trusted signing key. The current developer image remains unsigned and is not Secure Boot qualified. Never treat the manifest as a substitute for future signature verification.
+
+
 ## 4. Boot-chain qualification
 
 GRUB2 UEFI + Multiboot remains a candidate, not a selected or qualified production boot chain. The official seL4 PC99 64-bit documentation describes the x86 image as Multiboot-compliant. Hosted OVMF CI [run #51356117694](https://github.com/alexalxandrov/HIOS/actions/runs/51356117694) demonstrates one successful developer-mode path: OVMF → removable GPT/FAT32 disk → GRUB2 EFI → Multiboot2 → seL4 17.0.0 → HIOS prototype-9 root task. ACPI RSDT/MADT were parsed, NX was enabled, and kernel/module placement was non-overlapping. The kernel reported GOP framebuffer metadata `0x80000000`, `1280x800`, `32 bpp`, pitch `5120`, type `1`; the initial task found a covering device-Untyped capability, mapped eight 4-KiB device frames RW/NX with x86 UC attributes, and wrote the `HIOS_PC_BOOTED` 5×7 banner. [Run #51358132361](https://github.com/alexalxandrov/HIOS/actions/runs/51358132361) additionally read back all 588 banner pixels and matched the expected pattern (200 white pixels, checksum `0xa274bbad52080b27`). Ten independent cold OVMF repeats now pass in [run #51360920186](https://github.com/alexalxandrov/HIOS/actions/runs/51360920186); each run starts with fresh OVMF variables and reproduces the banner pixel checksum. The run is unsigned and does not test Secure Boot, shim-lock, TPM measured boot, anti-rollback, Target 001 firmware or physical hardware.

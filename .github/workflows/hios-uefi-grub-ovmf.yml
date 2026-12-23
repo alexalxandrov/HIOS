@@ -18,6 +18,7 @@ on:
       - "tools/verify_hios_child_elf.py"
       - "tools/verify_multiboot2_framebuffer_header.py"
       - "tools/verify_uefi_image.py"
+      - "tools/hios_build_manifest.py"
       - "docs/research/HIOS-PHYSICAL-DIAGNOSTICS.md"
       - "docs/STATUS.md"
       - ".github/workflows/hios-bootstrap-qemu.yml"
@@ -32,6 +33,7 @@ on:
       - "tools/verify_hios_child_elf.py"
       - "tools/verify_multiboot2_framebuffer_header.py"
       - "tools/verify_uefi_image.py"
+      - "tools/hios_build_manifest.py"
       - "docs/research/HIOS-PHYSICAL-DIAGNOSTICS.md"
       - "docs/STATUS.md"
       - ".github/workflows/hios-bootstrap-qemu.yml"
@@ -397,6 +399,23 @@ jobs:
             sha256sum --check SHA256SUMS
           )
           cat "$OUT/SHA256SUMS" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Create exact-source UEFI image provenance manifest
+        env:
+          SOURCE_SHA: ${{ steps.source-run.outputs.source_sha || steps.source-run.outputs.head_sha }}
+          WORKFLOW_COMMIT: ${{ github.sha }}
+        run: |
+          set -Eeuo pipefail
+          python3 "$GITHUB_WORKSPACE/tools/hios_build_manifest.py" \
+            --artifact-dir "$RUNNER_TEMP/hios-uefi-image" \
+            --repository "$GITHUB_REPOSITORY" \
+            --source-commit "$SOURCE_SHA" \
+            --workflow-commit "$WORKFLOW_COMMIT" \
+            --ref "$GITHUB_REF" \
+            --workflow-run-id "$GITHUB_RUN_ID" \
+            --workflow-run-attempt "$GITHUB_RUN_ATTEMPT"
+          cat "$RUNNER_TEMP/hios-uefi-image/BUILD-MANIFEST.json" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/hios-uefi-image/BUILD-MANIFEST.sha256" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Boot removable-media image through UEFI OVMF
         run: |
