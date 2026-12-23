@@ -610,11 +610,10 @@ The UEFI workflow has now been extended to require ten independent cold OVMF sta
 
 This closes the ten-cold-OVMF display-mapping gate for the emulator. It does not qualify Target 001 firmware or its physical display, and it does not complete the persistent-supervisor, signed-loader, recovery or physical-media gates.
 
-## 2026-12-23 — GOP second-level PageTable boundary fix
+## 2026-12-23 — GOP mapping boundary and exact-SHA artifact correction
 
-- Exact OVMF evidence identified `seL4_FailedLookup` at `0x600000` after 96 successful page mappings. This is the next 2-MiB virtual region, missing a PageTable in the initial root VSpace; framebuffer physical coverage and frame retype had succeeded.
-- Bootstrap now provisions a dedicated RAM-backed root PageTable when the GOP range crosses a 2-MiB boundary, maps it at the exact next boundary, and reserves a distinct CSpace slot after framebuffer prefix/frame caps.
-- The final `HIOS_FRAMEBUFFER_PAGE_TABLE_READY` marker is emitted after the full framebuffer `Page_Map` loop for both cases: additional PageTable allocated, or existing PageTable confirmed by successful mapping. CI therefore verifies actual mapping progress rather than assuming allocation was required.
-- The PageTable source Untyped is recorded and excluded from all later Untyped selectors so it cannot be reused by root experiments, child setup, supervisor, or services.
-- UEFI CI now requires `HIOS_FRAMEBUFFER_PAGE_TABLE_PLAN`, `HIOS_FRAMEBUFFER_PAGE_TABLE_READY`, and `HIOS_DIAG_STAGE final_idle_loop`, in addition to the 80×16 panel readback and final banner readback.
-- This is a source-level fix awaiting exact-head QEMU/OVMF validation; physical boot remains unqualified.
+- UEFI/OVMF run [51415130131](https://github.com/alexalxandrov/HIOS/actions/runs/51415130131) logged `seL4_FailedLookup` at `0x600000` after 96 mapped pages. The run used an older bootstrap/QEMU artifact whose own `head_sha` was `7cedc0e45d34ca1284abfbbbaadf731eadbdd31d`; the PR metadata had since refreshed to a newer head, so the run did not test the intended source revision.
+- The current GOP debug-buffer base is `0x00500000`; the full banner gap plus 80×16 panel extent is bounded below the existing `0x00600000` 2-MiB boundary. The bootstrap computes the actual mapped end and fails closed if the range would cross the active root PageTable window. It does not claim to provision a second PageTable.
+- The UEFI artifact resolver now requires the selected successful bootstrap/QEMU workflow run's own `head_sha` to equal the expected source commit. PR metadata's mutable `pull_requests[].head.sha` field is not accepted as artifact identity.
+- Generic `HIOS_FRAMEBUFFER_PAGE_TABLE_PLAN` and `HIOS_FRAMEBUFFER_PAGE_TABLE_READY` markers describe the active existing page-table window; READY is emitted only after the full framebuffer `Page_Map` loop succeeds.
+- UEFI CI also requires the 80×16 debug-panel readback, final banner readback and `HIOS_DIAG_STAGE final_idle_loop`. Exact-head CI is pending; physical Target 001 remains UNQUALIFIED.
