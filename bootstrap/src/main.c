@@ -1019,6 +1019,7 @@ static void __attribute__((no_stack_protector)) child_task_entry(void)
 #define HIOS_SERVICE_NOTIFICATION_CLIENT_BADGE ((seL4_Word)0xc33u)
 #define HIOS_SERVICE_STATUS_OK ((seL4_Word)0u)
 #define HIOS_SERVICE_STATUS_NOTIFICATION_RECEIVED ((seL4_Word)5u)
+#define HIOS_SERVICE_STATUS_RECOVERY_ACCEPTED ((seL4_Word)8u)
 
 enum {
     HIOS_SVC_PML4 = 0,
@@ -1046,6 +1047,7 @@ typedef struct {
 } hios_service_context_t;
 
 #define HIOS_SERVICE_MODE_NO_PRIVATE_FAULT ((seL4_Word)1u)
+#define HIOS_SERVICE_MODE_RECOVERY_CLIENT ((seL4_Word)2u)
 
 typedef enum {
     HIOS_SUPERVISOR_STOPPED = 0,
@@ -1712,6 +1714,169 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                (uintptr_t)service_generation);
     }
 
+    if (expect_private_fault) {
+        /* Stop and revoke only the failed client. The generation-1 server stays
+         * RUNNING and blocked on its existing request endpoint. */
+        if (hios_supervisor_transition(client_state, HIOS_SUPERVISOR_STOPPING) != 0) {
+            return -1;
+        }
+        const seL4_Error suspend_failed_client = seL4_TCB_Suspend(client_tcb);
+        if (suspend_failed_client != seL4_NoError ||
+            cleanup_service_vspace(&client) != 0) {
+            printf("HIOS_SUPERVISOR_ERROR failed_client_teardown suspend=%u\n",
+                   (unsigned)suspend_failed_client);
+            return -1;
+        }
+        const seL4_Error revoke_failed_client_source = seL4_CNode_Revoke(
+            seL4_CapInitThreadCNode, client_source.cap, seL4_WordBits);
+        bool failed_client_caps_gone =
+            revoke_failed_client_source == seL4_NoError &&
+            seL4_DebugCapIdentify(client.cnode_slot) == HIOS_CAP_TAG_NULL &&
+            seL4_DebugCapIdentify(client.tcb_slot) == HIOS_CAP_TAG_NULL;
+        for (seL4_Word i = 0; i < client.slot_count; ++i) {
+            if (seL4_DebugCapIdentify(client.slots[i]) != HIOS_CAP_TAG_NULL) {
+                failed_client_caps_gone = false;
+            }
+        }
+        const bool original_server_retained =
+            seL4_DebugCapIdentify(server.cnode_slot) != HIOS_CAP_TAG_NULL &&
+            seL4_DebugCapIdentify(server.tcb_slot) != HIOS_CAP_TAG_NULL &&
+            seL4_DebugCapIdentify(server.slots[HIOS_SVC_PML4]) != HIOS_CAP_TAG_NULL &&
+            seL4_DebugCapIdentify(server.slots[HIOS_SVC_TEXT]) != HIOS_CAP_TAG_NULL &&
+            seL4_DebugCapIdentify(server.slots[HIOS_SVC_DATA]) != HIOS_CAP_TAG_NULL &&
+            seL4_DebugCapIdentify(server_source.cap) == HIOS_CAP_TAG_UNTYPED &&
+            seL4_DebugCapIdentify(control_source.cap) == HIOS_CAP_TAG_UNTYPED &&
+            server_state->state == HIOS_SUPERVISOR_RUNNING;
+        if (!failed_client_caps_gone || !original_server_retained) {
+            printf("HIOS_SUPERVISOR_ERROR client_only_revoke result=%u client_gone=%u server_running=%u\n",
+                   (unsigned)revoke_failed_client_source,
+                   failed_client_caps_gone ? 1u : 0u,
+                   original_server_retained ? 1u : 0u);
+            return -1;
+        }
+        puts("HIOS_SERVICE_REVOKE_ISOLATION client_source_revoked=1 client_caps_gone=1"
+             " server_caps_retained=1 server_still_running=1 control_caps_retained=1");
+        if (hios_supervisor_transition(client_state, HIOS_SUPERVISOR_STOPPED) != 0) {
+            return -1;
+        }
+
+        /* Recreate only the client using the same reclaimed client-owned Untyped. */
+        client_state->generation = service_generation + 1;
+        if (hios_supervisor_transition(client_state, HIOS_SUPERVISOR_STARTING) != 0 ||
+            retype_service_object(client_source.cap, seL4_CapTableObject,
+                                  HIOS_CHILD_CNODE_RADIX, client_cnode,
+                                  "replacement_client_cnode") != 0 ||
+            retype_service_object(client_source.cap, seL4_TCBObject, 0,
+                                  client_tcb, "replacement_client_tcb") != 0) {
+            puts("HIOS_SUPERVISOR_ERROR replacement_client_object_creation");
+            return -1;
+        }
+        client.cnode_slot = client_cnode;
+        client.tcb_slot = client_tcb;
+        client.role = HIOS_SERVICE_CLIENT_ROLE;
+        client.generation = service_generation + 1;
+        client.flags = ((seL4_Word)notification_tag << HIOS_SERVICE_NOTIFICATION_TAG_SHIFT) |
+                       HIOS_SERVICE_MODE_RECOVERY_CLIENT;
+        client.slot_count = HIOS_SERVICE_CLIENT_SLOT_COUNT;
+        client.server = false;
+        for (seL4_Word i = 0; i < client.slot_count; i++) {
+            client.slots[i] = block + HIOS_SERVICE_CLIENT_BASE + i;
+        }
+
+        const seL4_Error replacement_client_req = seL4_CNode_Mint(
+            client_cnode, 1, HIOS_CHILD_CNODE_RADIX,
+            seL4_CapInitThreadCNode, request_endpoint, seL4_WordBits,
+            seL4_CanWrite, HIOS_SERVICE_CLIENT_BADGE);
+        const seL4_Error replacement_client_reply = seL4_CNode_Mint(
+            client_cnode, 2, HIOS_CHILD_CNODE_RADIX,
+            seL4_CapInitThreadCNode, response_endpoint, seL4_WordBits,
+            seL4_CanRead, 0);
+        const seL4_Error replacement_client_monitor = seL4_CNode_Mint(
+            client_cnode, 3, HIOS_CHILD_CNODE_RADIX,
+            seL4_CapInitThreadCNode, monitor_endpoint, seL4_WordBits,
+            seL4_CanWrite, HIOS_SERVICE_CLIENT_BADGE);
+        const seL4_Error replacement_client_fault = seL4_CNode_Mint(
+            client_cnode, 4, HIOS_CHILD_CNODE_RADIX,
+            seL4_CapInitThreadCNode, fault_endpoint_slot, seL4_WordBits,
+            fault_rights, 0);
+        const seL4_Error replacement_client_notification = seL4_CNode_Mint(
+            client_cnode, 5, HIOS_CHILD_CNODE_RADIX,
+            seL4_CapInitThreadCNode, notification_slot, seL4_WordBits,
+            seL4_CanWrite, HIOS_SERVICE_NOTIFICATION_CLIENT_BADGE);
+        if (replacement_client_req != seL4_NoError ||
+            replacement_client_reply != seL4_NoError ||
+            replacement_client_monitor != seL4_NoError ||
+            replacement_client_fault != seL4_NoError ||
+            replacement_client_notification != seL4_NoError ||
+            zero_parent_staging_frame(shared_owner, 0x00580000u, false) != 0 ||
+            prepare_service_vspace(client_source.cap, shared_owner, &client) != 0) {
+            printf("HIOS_SUPERVISOR_ERROR replacement_client_setup req=%u reply=%u monitor=%u fault=%u notification=%u\n",
+                   (unsigned)replacement_client_req, (unsigned)replacement_client_reply,
+                   (unsigned)replacement_client_monitor, (unsigned)replacement_client_fault,
+                   (unsigned)replacement_client_notification);
+            return -1;
+        }
+        const seL4_Error replacement_client_resume = seL4_TCB_Resume(client_tcb);
+        if (replacement_client_resume != seL4_NoError ||
+            hios_supervisor_transition(client_state, HIOS_SUPERVISOR_RUNNING) != 0) {
+            printf("HIOS_SUPERVISOR_ERROR replacement_client_resume result=%u\n",
+                   (unsigned)replacement_client_resume);
+            return -1;
+        }
+
+        seL4_Word recovery_seen_roles = 0;
+        for (seL4_Word i = 0; i < 2; ++i) {
+            seL4_Word badge = 0, role = 0, generation = 0, status = 0, processed = 0;
+            const seL4_MessageInfo_t info = seL4_RecvWithMRs(
+                monitor_endpoint, &badge, &role, &generation, &status, &processed);
+            printf("HIOS_SERVICE_RECOVERY_MONITOR label=0x%" PRIxPTR " badge=0x%" PRIxPTR
+                   " role=%" PRIuPTR " generation=%" PRIuPTR
+                   " status=%" PRIuPTR " processed=%" PRIuPTR "\n",
+                   (uintptr_t)seL4_MessageInfo_get_label(info), (uintptr_t)badge,
+                   (uintptr_t)role, (uintptr_t)generation,
+                   (uintptr_t)status, (uintptr_t)processed);
+            const seL4_Word expected_badge =
+                role == HIOS_SERVICE_SERVER_ROLE ? HIOS_SERVICE_SERVER_BADGE :
+                role == HIOS_SERVICE_CLIENT_ROLE ? HIOS_SERVICE_CLIENT_BADGE : 0;
+            const seL4_Word expected_generation =
+                role == HIOS_SERVICE_SERVER_ROLE ? service_generation :
+                role == HIOS_SERVICE_CLIENT_ROLE ? service_generation + 1 : 0;
+            const seL4_Word expected_status =
+                role == HIOS_SERVICE_SERVER_ROLE ? HIOS_SERVICE_STATUS_RECOVERY_ACCEPTED :
+                role == HIOS_SERVICE_CLIENT_ROLE ? HIOS_SERVICE_STATUS_OK : (seL4_Word)-1;
+            const seL4_Word expected_processed =
+                role == HIOS_SERVICE_SERVER_ROLE ? 5 :
+                role == HIOS_SERVICE_CLIENT_ROLE ? 1 : 0;
+            if (seL4_MessageInfo_get_label(info) != HIOS_SERVICE_STATUS_LABEL ||
+                seL4_MessageInfo_get_length(info) != 4 ||
+                seL4_MessageInfo_get_extraCaps(info) != 0 ||
+                badge != expected_badge || generation != expected_generation ||
+                status != expected_status || processed != expected_processed ||
+                (role != HIOS_SERVICE_SERVER_ROLE && role != HIOS_SERVICE_CLIENT_ROLE)) {
+                puts("HIOS_SUPERVISOR_ERROR replacement_recovery_monitor_invalid");
+                return -1;
+            }
+            const seL4_Word role_bit =
+                role == HIOS_SERVICE_SERVER_ROLE ? 1 : 2;
+            if ((recovery_seen_roles & role_bit) != 0) {
+                puts("HIOS_SUPERVISOR_ERROR duplicate_recovery_monitor_status");
+                return -1;
+            }
+            recovery_seen_roles |= role_bit;
+        }
+        if (recovery_seen_roles != 3 ||
+            server_state->generation != service_generation ||
+            server_state->state != HIOS_SUPERVISOR_RUNNING ||
+            client_state->generation != service_generation + 1 ||
+            client_state->state != HIOS_SUPERVISOR_RUNNING) {
+            puts("HIOS_SUPERVISOR_ERROR independent_client_restart_state_invalid");
+            return -1;
+        }
+        puts("HIOS_INDEPENDENT_CLIENT_RESTART_READY old_client_generation=1"
+             " new_client_generation=2 server_generation=1 client_only_revoke=1"
+             " server_kept_running=1 recovery_ping=1");
+    }
+
     if (hios_supervisor_transition(server_state, HIOS_SUPERVISOR_STOPPING) != 0 ||
         hios_supervisor_transition(client_state, HIOS_SUPERVISOR_STOPPING) != 0) {
         return -1;
@@ -1723,39 +1888,9 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                (unsigned)suspend_client, (unsigned)suspend_server);
         return -1;
     }
-    if (cleanup_service_vspace(&client) != 0) {
-        puts("HIOS_SERVICE_ERROR client_vspace_cleanup_failed");
-        return -1;
-    }
-    const seL4_Error revoke_client_source = seL4_CNode_Revoke(
-        seL4_CapInitThreadCNode, client_source.cap, seL4_WordBits);
-    bool client_caps_gone = revoke_client_source == seL4_NoError &&
-        seL4_DebugCapIdentify(client.cnode_slot) == HIOS_CAP_TAG_NULL &&
-        seL4_DebugCapIdentify(client.tcb_slot) == HIOS_CAP_TAG_NULL;
-    for (seL4_Word i = 0; i < client.slot_count; ++i) {
-        if (seL4_DebugCapIdentify(client.slots[i]) != HIOS_CAP_TAG_NULL) {
-            client_caps_gone = false;
-        }
-    }
-    bool server_caps_retained =
-        seL4_DebugCapIdentify(server.cnode_slot) != HIOS_CAP_TAG_NULL &&
-        seL4_DebugCapIdentify(server.tcb_slot) != HIOS_CAP_TAG_NULL &&
-        seL4_DebugCapIdentify(server.slots[HIOS_SVC_PML4]) != HIOS_CAP_TAG_NULL &&
-        seL4_DebugCapIdentify(server.slots[HIOS_SVC_TEXT]) != HIOS_CAP_TAG_NULL &&
-        seL4_DebugCapIdentify(server.slots[HIOS_SVC_DATA]) != HIOS_CAP_TAG_NULL &&
-        seL4_DebugCapIdentify(server_source.cap) == HIOS_CAP_TAG_UNTYPED &&
-        seL4_DebugCapIdentify(control_source.cap) == HIOS_CAP_TAG_UNTYPED;
-    if (!client_caps_gone || !server_caps_retained) {
-        printf("HIOS_SUPERVISOR_ERROR client_revoke_isolation result=%u client_gone=%u server_retained=%u\n",
-               (unsigned)revoke_client_source, client_caps_gone ? 1u : 0u,
-               server_caps_retained ? 1u : 0u);
-        return -1;
-    }
-    puts("HIOS_SERVICE_REVOKE_ISOLATION client_source_revoked=1 client_caps_gone=1"
-         " server_caps_retained=1 control_caps_retained=1");
-
-    if (cleanup_service_vspace(&server) != 0) {
-        puts("HIOS_SERVICE_ERROR server_vspace_cleanup_failed");
+    if (cleanup_service_vspace(&client) != 0 ||
+        cleanup_service_vspace(&server) != 0) {
+        puts("HIOS_SERVICE_ERROR service_vspace_cleanup_failed");
         return -1;
     }
     if (hios_supervisor_transition(server_state, HIOS_SUPERVISOR_STOPPED) != 0 ||
@@ -1875,10 +2010,12 @@ static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
                 expect_private_fault, &server_state, &client_state) != 0) {
             return -1;
         }
+        const seL4_Word expected_client_generation =
+            expect_private_fault ? service_generation + 1 : service_generation;
         if (server_state.state != HIOS_SUPERVISOR_STOPPED ||
             client_state.state != HIOS_SUPERVISOR_STOPPED ||
             server_state.generation != service_generation ||
-            client_state.generation != service_generation) {
+            client_state.generation != expected_client_generation) {
             puts("HIOS_SUPERVISOR_ERROR cycle_not_fully_stopped");
             return -1;
         }
@@ -1898,7 +2035,7 @@ static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
 
     puts("HIOS_SUPERVISOR_RESTART_READY services=2 generations=2"
          " fault_recovered=1 stale_cap_revoked=1 stale_generation_rejected=1"
-         " cleanup=1");
+         " independent_client_restart=1 original_server_preserved=1 cleanup=1");
     return 0;
 }
 
@@ -2461,9 +2598,10 @@ int main(int argc, char *argv[])
         }
     }
 
-    puts("HIOS_BOOTSTRAP_READY prototype=7 authority=child-cspace-send-only-fault-reply"
+    puts("HIOS_BOOTSTRAP_READY prototype=8 authority=child-cspace-send-only-fault-reply"
          " vspace=separate-asid memory_isolation=1 services=2"
-         " supervisor=lifecycle generations=2 notification=async source-domains=3");
+         " supervisor=lifecycle generations=2 notification=async source-domains=3"
+         " independent-client-restart=1");
     fflush(stdout);
 
     for (;;) {
