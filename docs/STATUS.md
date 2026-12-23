@@ -609,3 +609,11 @@ The UEFI workflow has now been extended to require ten independent cold OVMF sta
 [UEFI workflow run #51360920186](https://github.com/alexalxandrov/HIOS/actions/runs/51360920186) passed all ten independent cold boots. Each run copied a fresh OVMF variable store, started a new QEMU process with fresh guest RAM, reached `HIOS_PC_BOOTED`, and independently verified the 84×7 banner pixels (200 white pixels; checksum `0xa274bbad52080b27`). The workflow commit was `65357ac808f8cea0b7f72cf783cf0f77787a1d17`.
 
 This closes the ten-cold-OVMF display-mapping gate for the emulator. It does not qualify Target 001 firmware or its physical display, and it does not complete the persistent-supervisor, signed-loader, recovery or physical-media gates.
+
+## 2026-12-23 — GOP second-level PageTable boundary fix
+
+- Exact OVMF evidence identified `seL4_FailedLookup` at `0x600000` after 96 successful page mappings. This is the next 2-MiB virtual region, missing a PageTable in the initial root VSpace; framebuffer physical coverage and frame retype had succeeded.
+- Bootstrap now provisions a dedicated RAM-backed root PageTable when the GOP range crosses a 2-MiB boundary, maps it at the exact next boundary, and reserves a distinct CSpace slot after framebuffer prefix/frame caps.
+- The PageTable source Untyped is recorded and excluded from all later Untyped selectors so it cannot be reused by root experiments, child setup, supervisor, or services.
+- UEFI CI now requires `HIOS_FRAMEBUFFER_PAGE_TABLE_PLAN`, `HIOS_FRAMEBUFFER_PAGE_TABLE_READY`, and `HIOS_DIAG_STAGE final_idle_loop`, in addition to the 80×16 panel readback and final banner readback.
+- This is a source-level fix awaiting exact-head QEMU/OVMF validation; physical boot remains unqualified.
