@@ -15,6 +15,8 @@ from typing import Final
 from tools.hios_bootinfo import (
     BOOTINFO_ID_X86_FRAMEBUFFER,
     PAGE_BYTES,
+    MIN_UNTYPED_BITS,
+    MAX_UNTYPED_BITS,
     BootInfoError,
     ExtraBootInfoChunk,
     UntypedDescriptor,
@@ -127,25 +129,137 @@ def framebuffer_banner_mapping_bytes(
     return mapped_bytes
 
 
-def select_framebuffer_untyped_descriptor_index(
+@dataclass(frozen=True, slots=True)
+class FramebufferUntypedCarvePlan:
+    """A bounded sequence of prefix Untyped retypes before exact GOP frames.
+
+    Each prefix object is created from the same initial device-Untyped cap.
+    Retaining these child caps prevents the parent Untyped free index from
+    resetting before the frame retype. The resulting frame objects are then
+    created directly from that parent at the framebuffer's exact physical
+    address; prefix caps are never delegated to a service.
+    """
+
+    descriptor_index: int
+    physical_base: int
+    framebuffer_address: int
+    mapped_bytes: int
+    prefix_size_bits: tuple[int, ...]
+
+    @property
+    def prefix_bytes(self) -> int:
+        return sum(1 << bits for bits in self.prefix_size_bits)
+
+
+def plan_framebuffer_untyped_carve(
     framebuffer: X86FramebufferInfo,
     descriptors: tuple[UntypedDescriptor, ...],
-) -> int | None:
-    """Select a device Untyped whose base is exactly the GOP physical base.
+    *,
+    max_steps: int = 128,
+) -> FramebufferUntypedCarvePlan | None:
+    """Plan an aligned Untyped prefix carve to the exact GOP page range.
 
-    seL4 Untyped_Retype allocates from the Untyped capability's base plus its
-    freeIndex; it cannot retype at an arbitrary offset inside a containing
-    region. A larger range that merely contains the framebuffer is unsafe.
+    The pinned seL4 17.0.0 Untyped_Retype implementation starts at the
+    capability base plus its free index, rounds that address up to the
+    requested object's size, and advances the free index after a successful
+    retype. This planner partitions [device_base, framebuffer_address) into
+    power-of-two blocks that are each already aligned at the current cursor.
+    Consequently, no hidden alignment gap is introduced and the next direct
+    Frame retype begins at framebuffer_address.
+
+    This is a pure metadata planner. It neither performs a retype nor proves
+    that a live capability has a particular free index. It is intended for
+    an initial BootInfo Untyped capability with no pre-existing children.
     """
+    if isinstance(max_steps, bool) or not isinstance(max_steps, int) or max_steps < 0:
+        raise ValueError("max_steps must be a non-negative integer")
+
     mapped_bytes = framebuffer_banner_mapping_bytes(framebuffer)
     if mapped_bytes is None:
         return None
 
+    target = framebuffer.physical_address
+    address_limit = _U64_LIMIT
+    if target > address_limit - mapped_bytes:
+        return None
+    target_end = target + mapped_bytes
+
+    candidates: list[FramebufferUntypedCarvePlan] = []
     for index, descriptor in enumerate(descriptors):
+        if not descriptor.is_device:
+            continue
+        base = descriptor.physical_base
+        bits = descriptor.size_bits
         if (
-            descriptor.is_device
-            and descriptor.physical_base == framebuffer.physical_address
-            and descriptor.size_bytes >= mapped_bytes
+            isinstance(base, bool)
+            or not isinstance(base, int)
+            or isinstance(bits, bool)
+            or not isinstance(bits, int)
+            or not MIN_UNTYPED_BITS <= bits <= MAX_UNTYPED_BITS
+            or base < 0
+            or base >= address_limit
         ):
-            return index
-    return None
+            continue
+
+        region_bytes = 1 << bits
+        if base % region_bytes or base > address_limit - region_bytes:
+            continue
+        region_end = base + region_bytes
+        if target < base or target_end > region_end:
+            continue
+
+        cursor = base
+        prefix: list[int] = []
+        valid = True
+        while cursor < target:
+            remaining = target - cursor
+            remaining_bits = remaining.bit_length() - 1
+            alignment_bits = (
+                MAX_UNTYPED_BITS
+                if cursor == 0
+                else (cursor & -cursor).bit_length() - 1
+            )
+            object_bits = min(remaining_bits, alignment_bits, bits)
+            if object_bits < MIN_UNTYPED_BITS or len(prefix) >= max_steps:
+                valid = False
+                break
+
+            object_bytes = 1 << object_bits
+            if cursor % object_bytes or object_bytes > remaining:
+                valid = False
+                break
+            prefix.append(object_bits)
+            cursor += object_bytes
+
+        if not valid or cursor != target:
+            continue
+        candidates.append(FramebufferUntypedCarvePlan(
+            descriptor_index=index,
+            physical_base=base,
+            framebuffer_address=target,
+            mapped_bytes=mapped_bytes,
+            prefix_size_bits=tuple(prefix),
+        ))
+
+    if not candidates:
+        return None
+    # Prefer the least number of intermediate caps, then the smallest source
+    # region. This is deterministic even if malformed input contains overlap.
+    return min(
+        candidates,
+        key=lambda plan: (
+            len(plan.prefix_size_bits),
+            descriptors[plan.descriptor_index].size_bits,
+            plan.physical_base,
+            plan.descriptor_index,
+        ),
+    )
+
+
+def select_framebuffer_untyped_descriptor_index(
+    framebuffer: X86FramebufferInfo,
+    descriptors: tuple[UntypedDescriptor, ...],
+) -> int | None:
+    """Return the selected device descriptor when a safe carve can be planned."""
+    plan = plan_framebuffer_untyped_carve(framebuffer, descriptors)
+    return None if plan is None else plan.descriptor_index
