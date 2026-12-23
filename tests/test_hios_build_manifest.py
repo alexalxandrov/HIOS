@@ -20,6 +20,7 @@ from tools.hios_build_manifest import (
 )
 
 SOURCE_SHA = "0123456789abcdef0123456789abcdef01234567"
+WORKFLOW_SHA = "abcdef0123456789abcdef0123456789abcdef01"
 REQUIRED_FILES = (
     "BOOTX64.EFI",
     "kernel.elf",
@@ -72,6 +73,7 @@ class HIOSBuildManifestTests(unittest.TestCase):
             self.root,
             repository="alexalxandrov/HIOS",
             source_commit=SOURCE_SHA,
+            workflow_commit=WORKFLOW_SHA,
             git_ref="refs/heads/main",
             workflow_run_id="67890",
             workflow_run_attempt="2",
@@ -80,7 +82,8 @@ class HIOSBuildManifestTests(unittest.TestCase):
     def test_manifest_binds_image_hash_and_source_commit(self) -> None:
         manifest = self._create()
         self.assertEqual(manifest["schema"], "hios-uefi-build-manifest/v1")
-        self.assertEqual(manifest["source"]["commit"], SOURCE_SHA)
+        self.assertEqual(manifest["source"]["bootstrap_commit"], SOURCE_SHA)
+        self.assertEqual(manifest["source"]["workflow_commit"], WORKFLOW_SHA)
         self.assertEqual(manifest["bootstrap_input"]["head_sha"], SOURCE_SHA)
         self.assertEqual(
             manifest["image"]["sha256"],
@@ -98,6 +101,7 @@ class HIOSBuildManifestTests(unittest.TestCase):
             self.root,
             repository="alexalxandrov/HIOS",
             source_commit=SOURCE_SHA,
+            workflow_commit=WORKFLOW_SHA,
             git_ref="refs/heads/main",
             workflow_run_id="67890",
             workflow_run_attempt="2",
@@ -148,6 +152,7 @@ class HIOSBuildManifestTests(unittest.TestCase):
                 self.root,
                 repository="alexalxandrov/HIOS",
                 source_commit="0123",
+                workflow_commit=WORKFLOW_SHA,
                 git_ref="refs/heads/main",
                 workflow_run_id="67890",
                 workflow_run_attempt="1",
