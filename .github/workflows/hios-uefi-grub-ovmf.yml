@@ -17,6 +17,8 @@ on:
       - "tools/verify_hios_child_elf.py"
       - "tools/verify_multiboot2_framebuffer_header.py"
       - "tools/verify_uefi_image.py"
+      - "docs/research/HIOS-PHYSICAL-DIAGNOSTICS.md"
+      - "docs/STATUS.md"
       - ".github/workflows/hios-bootstrap-qemu.yml"
       - ".github/workflows/hios-uefi-grub-ovmf.yml"
   pull_request:
@@ -29,6 +31,8 @@ on:
       - "tools/verify_hios_child_elf.py"
       - "tools/verify_multiboot2_framebuffer_header.py"
       - "tools/verify_uefi_image.py"
+      - "docs/research/HIOS-PHYSICAL-DIAGNOSTICS.md"
+      - "docs/STATUS.md"
       - ".github/workflows/hios-bootstrap-qemu.yml"
       - ".github/workflows/hios-uefi-grub-ovmf.yml"
 
