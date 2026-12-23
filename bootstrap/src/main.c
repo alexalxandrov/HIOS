@@ -701,6 +701,52 @@ static int validate_bootinfo(const seL4_BootInfo *bootinfo)
 }
 
 
+static void report_framebuffer_device_untyped(
+    const seL4_BootInfo *bootinfo,
+    const hios_multiboot2_fb_t *fb)
+{
+    const uint64_t page_size = (uint64_t)1 << seL4_PageBits;
+    const uint64_t bytes = (uint64_t)fb->pitch * fb->height;
+
+    if (fb->addr % page_size != 0 ||
+        bytes > UINT64_MAX - (page_size - 1)) {
+        puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_COVERAGE_UNAVAILABLE reason=unaligned_or_overflow");
+        return;
+    }
+
+    const uint64_t map_bytes = (bytes + page_size - 1) & ~(page_size - 1);
+    if (fb->addr > UINT64_MAX - map_bytes) {
+        puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_COVERAGE_UNAVAILABLE reason=physical_range_overflow");
+        return;
+    }
+    const uint64_t framebuffer_end = fb->addr + map_bytes;
+
+    const seL4_Word count = bootinfo->untyped.end - bootinfo->untyped.start;
+    for (seL4_Word i = 0; i < count; ++i) {
+        const seL4_UntypedDesc descriptor = bootinfo->untypedList[i];
+        if (!descriptor.isDevice || descriptor.sizeBits >= seL4_WordBits) {
+            continue;
+        }
+
+        const uint64_t region_bytes = (uint64_t)1 << descriptor.sizeBits;
+        if (descriptor.paddr > UINT64_MAX - region_bytes) {
+            continue;
+        }
+        const uint64_t region_end = descriptor.paddr + region_bytes;
+        if (descriptor.paddr <= fb->addr && framebuffer_end <= region_end) {
+            printf("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_MATCH slot=%" PRIuPTR
+                   " base=0x%" PRIx64 " end=0x%" PRIx64
+                   " size_bits=%u mapped_bytes=%" PRIu64 "\n",
+                   (uintptr_t)(bootinfo->untyped.start + i),
+                   (uint64_t)descriptor.paddr, region_end,
+                   (unsigned)descriptor.sizeBits, map_bytes);
+            return;
+        }
+    }
+
+    puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_COVERAGE_UNAVAILABLE");
+}
+
 static int validate_framebuffer_bootinfo(const seL4_BootInfo *bootinfo)
 {
     const uint8_t *cursor =
@@ -751,6 +797,7 @@ static int validate_framebuffer_bootinfo(const seL4_BootInfo *bootinfo)
                    " height=%" PRIu32 " bpp=%u type=%u bytes=%" PRIu64 "\n",
                    fb.addr, fb.pitch, fb.width, fb.height,
                    (unsigned)fb.bpp, (unsigned)fb.type, bytes);
+            report_framebuffer_device_untyped(bootinfo, &fb);
             found = true;
         }
 
