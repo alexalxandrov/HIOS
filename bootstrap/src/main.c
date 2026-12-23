@@ -674,6 +674,8 @@ static hios_multiboot2_fb_t hios_framebuffer_info;
 static bool hios_framebuffer_info_valid;
 static seL4_CPtr hios_framebuffer_device_untyped_slot;
 static bool hios_framebuffer_device_untyped_valid;
+static bool hios_framebuffer_mapped;
+static seL4_Word hios_framebuffer_page_count;
 
 static int validate_bootinfo(const seL4_BootInfo *bootinfo)
 {
@@ -2988,6 +2990,10 @@ static uint8_t hios_font5x7_row(char character, unsigned row)
     static const uint8_t T[7] = {0x1f,0x04,0x04,0x04,0x04,0x04,0x04};
     static const uint8_t E[7] = {0x1f,0x10,0x10,0x1e,0x10,0x10,0x1f};
     static const uint8_t D[7] = {0x1e,0x11,0x11,0x11,0x11,0x11,0x1e};
+    static const uint8_t R[7] = {0x1e,0x11,0x11,0x1e,0x14,0x12,0x11};
+    static const uint8_t A[7] = {0x0e,0x11,0x11,0x1f,0x11,0x11,0x11};
+    static const uint8_t K[7] = {0x11,0x12,0x14,0x18,0x14,0x12,0x11};
+    static const uint8_t N[7] = {0x11,0x19,0x19,0x15,0x13,0x13,0x11};
     if (row >= 7) return 0;
     switch (character) {
     case 'H': return H[row]; case 'I': return I[row];
@@ -2995,24 +3001,62 @@ static uint8_t hios_font5x7_row(char character, unsigned row)
     case 'P': return P[row]; case 'C': return C[row];
     case 'B': return B[row]; case 'T': return T[row];
     case 'E': return E[row]; case 'D': return D[row];
+    case 'R': return R[row]; case 'A': return A[row];
+    case 'K': return K[row]; case 'N': return N[row];
     case '_': return row == 6 ? 0x1f : 0;
     default: return 0;
     }
 }
 
-/* One-shot display proof: eight device frames, RW/NX, UC, root-task only. */
-static int render_hios_boot_banner(const seL4_BootInfo *bootinfo)
+/*
+ * Reserve framebuffer frame caps immediately below the final 12 BootInfo
+ * empty slots. The child VSpace/execute experiments use those final slots;
+ * keeping the GOP mapping in a separate high CSpace range prevents overlap.
+ */
+static bool find_framebuffer_root_slot_range(const seL4_BootInfo *bootinfo,
+                                             seL4_Word count,
+                                             seL4_CPtr *first_out)
+{
+    enum { HIOS_RESERVED_TAIL_SLOTS = 12 };
+    if (bootinfo->empty.end < bootinfo->empty.start ||
+        bootinfo->empty.end - bootinfo->empty.start <
+            (seL4_Word)HIOS_RESERVED_TAIL_SLOTS + count) {
+        return false;
+    }
+
+    const seL4_CPtr usable_end = bootinfo->empty.end - HIOS_RESERVED_TAIL_SLOTS;
+    const seL4_CPtr last_start = usable_end - count;
+    for (seL4_CPtr candidate = last_start;; --candidate) {
+        bool empty = true;
+        for (seL4_Word i = 0; i < count; ++i) {
+            if (seL4_DebugCapIdentify(candidate + i) != HIOS_CAP_TAG_NULL) {
+                empty = false;
+                break;
+            }
+        }
+        if (empty) {
+            *first_out = candidate;
+            return true;
+        }
+        if (candidate == bootinfo->empty.start) {
+            break;
+        }
+    }
+    return false;
+}
+
+static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
 {
     if (!hios_framebuffer_info_valid || !hios_framebuffer_device_untyped_valid) {
-        puts("HIOS_FRAMEBUFFER_RENDER_SKIPPED reason=no_validated_device_untyped");
-        return 0;
+        puts("HIOS_FRAMEBUFFER_PROGRESS_UNAVAILABLE reason=no_validated_device_untyped");
+        return 1;
     }
     const hios_multiboot2_fb_t *fb = &hios_framebuffer_info;
     if (fb->type != 1 || fb->bpp != 32 ||
         fb->width < HIOS_FB_BANNER_WIDTH || fb->height < HIOS_FB_BANNER_HEIGHT ||
         (fb->pitch & 3u) != 0) {
-        puts("HIOS_FRAMEBUFFER_RENDER_SKIPPED reason=unsupported_mode");
-        return 0;
+        puts("HIOS_FRAMEBUFFER_PROGRESS_UNAVAILABLE reason=unsupported_mode");
+        return 1;
     }
 
     const uint64_t required_bytes =
@@ -3023,20 +3067,20 @@ static int render_hios_boot_banner(const seL4_BootInfo *bootinfo)
         (seL4_Word)((required_bytes + page_size - 1) / page_size);
     if (page_count == 0 || page_count > 16 ||
         required_bytes > (uint64_t)fb->pitch * fb->height) {
-        puts("HIOS_FRAMEBUFFER_RENDER_SKIPPED reason=invalid_banner_extent");
-        return 0;
+        puts("HIOS_FRAMEBUFFER_PROGRESS_UNAVAILABLE reason=invalid_banner_extent");
+        return 1;
     }
 
     seL4_CPtr frame_slots = 0;
-    if (!find_empty_root_slot_range(bootinfo, page_count, &frame_slots)) {
-        puts("HIOS_FRAMEBUFFER_RENDER_ERROR no_contiguous_root_cspace_slots");
+    if (!find_framebuffer_root_slot_range(bootinfo, page_count, &frame_slots)) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR no_dedicated_root_cspace_slot_range");
         return -1;
     }
     const seL4_Error retype = seL4_Untyped_Retype(
         hios_framebuffer_device_untyped_slot, seL4_X86_4K, 0,
         seL4_CapInitThreadCNode, 0, 0, frame_slots, page_count);
     if (retype != seL4_NoError) {
-        printf("HIOS_FRAMEBUFFER_RENDER_ERROR device_frame_retype result=%u\n",
+        printf("HIOS_FRAMEBUFFER_PROGRESS_ERROR device_frame_retype result=%u\\n",
                (unsigned)retype);
         return -1;
     }
@@ -3047,19 +3091,36 @@ static int render_hios_boot_banner(const seL4_BootInfo *bootinfo)
             frame_slots + i, seL4_CapInitThreadVSpace, vaddr,
             seL4_ReadWrite, seL4_X86_Uncacheable);
         if (map != seL4_NoError) {
-            printf("HIOS_FRAMEBUFFER_RENDER_ERROR page_map index=%" PRIuPTR
-                   " vaddr=0x%" PRIxPTR " result=%u\n",
+            printf("HIOS_FRAMEBUFFER_PROGRESS_ERROR page_map index=%" PRIuPTR
+                   " vaddr=0x%" PRIxPTR " result=%u\\n",
                    (uintptr_t)i, (uintptr_t)vaddr, (unsigned)map);
             return -1;
         }
     }
 
+    hios_framebuffer_page_count = page_count;
+    hios_framebuffer_mapped = true;
     printf("HIOS_FRAMEBUFFER_MAP_READY pages=%" PRIuPTR
            " physical=0x%" PRIx64 " virtual=0x%" PRIxPTR
-           " rights=RW execute=0 cache=UC device_caps_delegated=0\n",
+           " rights=RW execute=0 cache=UC device_caps_delegated=0\\n",
            (uintptr_t)page_count, fb->addr, (uintptr_t)HIOS_FB_BANNER_VADDR);
+    return 0;
+}
 
-    static const char banner[] = "HIOS_PC_BOOTED";
+static int render_hios_framebuffer_text(const char *banner,
+                                        uint32_t *white_pixels_out,
+                                        uint64_t *pixel_checksum_out)
+{
+    if (!hios_framebuffer_mapped || banner == NULL ||
+        white_pixels_out == NULL || pixel_checksum_out == NULL) {
+        return -1;
+    }
+    const size_t banner_length = strlen(banner);
+    if (banner_length == 0 || banner_length * 6u > HIOS_FB_BANNER_WIDTH) {
+        return -1;
+    }
+
+    const hios_multiboot2_fb_t *fb = &hios_framebuffer_info;
     volatile uint32_t *framebuffer =
         (volatile uint32_t *)(uintptr_t)HIOS_FB_BANNER_VADDR;
     for (unsigned y = 0; y < HIOS_FB_BANNER_HEIGHT; ++y) {
@@ -3069,7 +3130,7 @@ static int render_hios_boot_banner(const seL4_BootInfo *bootinfo)
         for (unsigned x = 0; x < HIOS_FB_BANNER_WIDTH; ++x) {
             row[x] = 0x00000000u;
         }
-        for (unsigned character = 0; character < sizeof(banner) - 1; ++character) {
+        for (unsigned character = 0; character < banner_length; ++character) {
             const uint8_t bits = hios_font5x7_row(banner[character], y);
             for (unsigned glyph_x = 0; glyph_x < 5; ++glyph_x) {
                 if ((bits & (1u << (4u - glyph_x))) != 0) {
@@ -3086,7 +3147,6 @@ static int render_hios_boot_banner(const seL4_BootInfo *bootinfo)
         volatile uint32_t *row =
             (volatile uint32_t *)((uintptr_t)framebuffer +
                                   (uint64_t)y * fb->pitch);
-        const size_t banner_length = sizeof(banner) - 1;
         for (unsigned x = 0; x < HIOS_FB_BANNER_WIDTH; ++x) {
             uint32_t expected = 0;
             const unsigned character = x / 6u;
@@ -3101,7 +3161,7 @@ static int render_hios_boot_banner(const seL4_BootInfo *bootinfo)
             const uint32_t actual = row[x];
             if (actual != expected) {
                 printf("HIOS_FRAMEBUFFER_READBACK_ERROR x=%u y=%u"
-                       " expected=0x%08" PRIx32 " actual=0x%08" PRIx32 "\n",
+                       " expected=0x%08" PRIx32 " actual=0x%08" PRIx32 "\\n",
                        x, y, expected, actual);
                 return -1;
             }
@@ -3112,18 +3172,55 @@ static int render_hios_boot_banner(const seL4_BootInfo *bootinfo)
             pixel_checksum *= UINT64_C(1099511628211);
         }
     }
-
-    printf("HIOS_FRAMEBUFFER_PIXELS_READY width=%u height=%u"
-           " white_pixels=%" PRIu32 " checksum=0x%" PRIx64 "\n",
-           HIOS_FB_BANNER_WIDTH, HIOS_FB_BANNER_HEIGHT,
-           white_pixels, pixel_checksum);
-    printf("HIOS_PC_BOOTED display=gop resolution=%ux%u bpp=%u"
-           " banner=HIOS_PC_BOOTED pages=%" PRIuPTR " write=UC_RW_NX readback=verified\n",
-           (unsigned)fb->width, (unsigned)fb->height, (unsigned)fb->bpp,
-           (uintptr_t)page_count);
+    *white_pixels_out = white_pixels;
+    *pixel_checksum_out = pixel_checksum;
     return 0;
 }
 
+static int render_hios_root_task_marker(void)
+{
+    uint32_t white_pixels = 0;
+    uint64_t pixel_checksum = 0;
+    if (render_hios_framebuffer_text("HIOS_ROOT_TASK",
+                                     &white_pixels, &pixel_checksum) != 0) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR early_marker_render_failed");
+        return -1;
+    }
+    printf("HIOS_ROOT_TASK_ENTERED display=gop stage=before_runtime_experiments"
+           " width=%u height=%u white_pixels=%" PRIu32
+           " checksum=0x%" PRIx64 "\\n",
+           HIOS_FB_BANNER_WIDTH, HIOS_FB_BANNER_HEIGHT,
+           white_pixels, pixel_checksum);
+    return 0;
+}
+
+/* Final acceptance marker remains after all runtime/supervisor checks. */
+static int render_hios_boot_banner(const seL4_BootInfo *bootinfo)
+{
+    (void)bootinfo;
+    if (!hios_framebuffer_mapped) {
+        puts("HIOS_FRAMEBUFFER_RENDER_SKIPPED reason=no_early_validated_mapping");
+        return 0;
+    }
+
+    uint32_t white_pixels = 0;
+    uint64_t pixel_checksum = 0;
+    if (render_hios_framebuffer_text("HIOS_PC_BOOTED",
+                                     &white_pixels, &pixel_checksum) != 0) {
+        return -1;
+    }
+
+    const hios_multiboot2_fb_t *fb = &hios_framebuffer_info;
+    printf("HIOS_FRAMEBUFFER_PIXELS_READY width=%u height=%u"
+           " white_pixels=%" PRIu32 " checksum=0x%" PRIx64 "\\n",
+           HIOS_FB_BANNER_WIDTH, HIOS_FB_BANNER_HEIGHT,
+           white_pixels, pixel_checksum);
+    printf("HIOS_PC_BOOTED display=gop resolution=%ux%u bpp=%u"
+           " banner=HIOS_PC_BOOTED pages=%" PRIuPTR " write=UC_RW_NX readback=verified\\n",
+           (unsigned)fb->width, (unsigned)fb->height, (unsigned)fb->bpp,
+           (uintptr_t)hios_framebuffer_page_count);
+    return 0;
+}
 
 int main(int argc, char *argv[])
 {
@@ -3143,6 +3240,26 @@ int main(int argc, char *argv[])
             seL4_Yield();
         }
     }
+
+    /*
+     * Render an early visual checkpoint before the disposable runtime tests.
+     * The framebuffer caps occupy a dedicated range below the final 12 CNode
+     * slots, which are reserved by the child execute/VSpace experiments.
+     */
+    const int framebuffer_setup = prepare_hios_framebuffer(bootinfo);
+    if (framebuffer_setup < 0) {
+        fflush(stdout);
+        for (;;) {
+            seL4_Yield();
+        }
+    }
+    if (framebuffer_setup == 0 && render_hios_root_task_marker() != 0) {
+        fflush(stdout);
+        for (;;) {
+            seL4_Yield();
+        }
+    }
+    fflush(stdout);
 
     seL4_CPtr endpoint_slot = 0;
     seL4_CPtr endpoint_source_slot = 0;
