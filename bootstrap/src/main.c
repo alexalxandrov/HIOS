@@ -103,6 +103,25 @@ static int require_cap_tag(seL4_CPtr slot, seL4_Uint32 expected, const char *lab
 static bool find_empty_root_slot_range(const seL4_BootInfo *bootinfo,
                                        seL4_Word count,
                                        seL4_CPtr *first_out);
+static bool untyped_ranges_disjoint(const seL4_UntypedDesc *a,
+                                    const seL4_UntypedDesc *b);
+
+static bool disjoint_from_framebuffer_page_table_source(
+    const seL4_BootInfo *bootinfo, const seL4_UntypedDesc *candidate)
+{
+    if (hios_framebuffer_page_table_source_slot == (seL4_CPtr)-1) {
+        return true;
+    }
+    if (candidate == NULL ||
+        hios_framebuffer_page_table_source_slot < bootinfo->untyped.start ||
+        hios_framebuffer_page_table_source_slot >= bootinfo->untyped.end) {
+        return false;
+    }
+    const seL4_UntypedDesc *reserved =
+        &bootinfo->untypedList[hios_framebuffer_page_table_source_slot -
+                               bootinfo->untyped.start];
+    return untyped_ranges_disjoint(candidate, reserved);
+}
 
 static int remember_untyped_source(seL4_CPtr slot)
 {
@@ -1049,7 +1068,7 @@ static untyped_candidate_t select_smallest_ram_untyped(const seL4_BootInfo *boot
         const seL4_CPtr cap = bootinfo->untyped.start + i;
         const seL4_UntypedDesc descriptor = bootinfo->untypedList[i];
         if (descriptor.isDevice || descriptor.sizeBits < minimum_bits ||
-            cap == hios_framebuffer_page_table_source_slot) {
+            !disjoint_from_framebuffer_page_table_source(bootinfo, &descriptor)) {
             continue;
         }
         if (!selected.found || descriptor.sizeBits < selected.descriptor.sizeBits) {
@@ -1244,7 +1263,7 @@ static untyped_candidate_t select_ram_untyped_excluding(const seL4_BootInfo *boo
         const seL4_CPtr cap = bootinfo->untyped.start + i;
         const seL4_UntypedDesc descriptor = bootinfo->untypedList[i];
         if (descriptor.isDevice || descriptor.sizeBits < minimum_bits ||
-            cap == hios_framebuffer_page_table_source_slot ||
+            !disjoint_from_framebuffer_page_table_source(bootinfo, &descriptor) ||
             cap == exclude_a || cap == exclude_b || cap == exclude_c ||
             cap == exclude_d) {
             continue;
@@ -1277,7 +1296,7 @@ static untyped_candidate_t select_ram_untyped_inventory(
             }
         }
         if (excluded || descriptor.isDevice || descriptor.sizeBits < minimum_bits ||
-            cap == hios_framebuffer_page_table_source_slot) {
+            !disjoint_from_framebuffer_page_table_source(bootinfo, &descriptor)) {
             continue;
         }
         if (!selected.found || descriptor.sizeBits < selected.descriptor.sizeBits) {
@@ -3434,11 +3453,16 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
         puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR high_vspace_cap_invariant_failed");
         return -1;
     }
+    const seL4_Word page_table_source_bytes =
+        (seL4_Word)1 << page_table_source.descriptor.sizeBits;
     printf("HIOS_FRAMEBUFFER_PAGE_TABLE_PLAN hierarchy=PDPT+PD+PT"
-           " source_slot=%" PRIuPTR " size_bits=%u"
-           " pdpt_slot=%" PRIuPTR " pd_slot=%" PRIuPTR " pt_slot=%" PRIuPTR
+           " source_slot=%" PRIuPTR " base=0x%" PRIxPTR " end=0x%" PRIxPTR
+           " size_bits=%u pdpt_slot=%" PRIuPTR
+           " pd_slot=%" PRIuPTR " pt_slot=%" PRIuPTR
            " root_vaddr=0x%" PRIx64 " map_end=0x%" PRIx64 "\n",
            (uintptr_t)page_table_source.cap,
+           (uintptr_t)page_table_source.descriptor.paddr,
+           (uintptr_t)(page_table_source.descriptor.paddr + page_table_source_bytes),
            (unsigned)page_table_source.descriptor.sizeBits,
            (uintptr_t)page_table_pdpt_slot, (uintptr_t)page_table_pd_slot,
            (uintptr_t)page_table_pt_slot, virtual_map_start, virtual_map_end);
