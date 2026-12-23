@@ -3009,15 +3009,15 @@ static uint8_t hios_font5x7_row(char character, unsigned row)
 }
 
 /*
- * Reserve framebuffer frame caps immediately below the final 12 BootInfo
- * empty slots. The child VSpace/execute experiments use those final slots;
- * keeping the GOP mapping in a separate high CSpace range prevents overlap.
+ * Reserve framebuffer frame caps below the final service-owned CSpace
+ * block. That 32-slot block includes the child VSpace/execute test slots and
+ * is checked as an all-null range by the later service lifecycle experiment.
  */
 static bool find_framebuffer_root_slot_range(const seL4_BootInfo *bootinfo,
                                              seL4_Word count,
                                              seL4_CPtr *first_out)
 {
-    enum { HIOS_RESERVED_TAIL_SLOTS = 12 };
+    enum { HIOS_RESERVED_TAIL_SLOTS = HIOS_SERVICE_SLOT_BLOCK };
     if (bootinfo->empty.end < bootinfo->empty.start ||
         bootinfo->empty.end - bootinfo->empty.start <
             (seL4_Word)HIOS_RESERVED_TAIL_SLOTS + count) {
