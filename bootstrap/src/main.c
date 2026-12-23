@@ -3183,6 +3183,81 @@ static bool find_framebuffer_root_slot_range(const seL4_BootInfo *bootinfo,
     return false;
 }
 
+static int exercise_framebuffer_device_untyped_offset_retype(
+    seL4_CPtr source_slot, seL4_CPtr temporary_untyped_slot,
+    seL4_CPtr temporary_frame_slot)
+{
+    if (require_cap_tag(temporary_untyped_slot, HIOS_CAP_TAG_NULL,
+                        "framebuffer_offset_test_untyped_destination") != 0 ||
+        require_cap_tag(temporary_frame_slot, HIOS_CAP_TAG_NULL,
+                        "framebuffer_offset_test_frame_destination") != 0) {
+        return -1;
+    }
+
+    const seL4_Error prefix = seL4_Untyped_Retype(
+        source_slot, seL4_UntypedObject, seL4_PageBits,
+        seL4_CapInitThreadCNode, 0, 0, temporary_untyped_slot, 1);
+    if (prefix != seL4_NoError) {
+        printf("HIOS_FRAMEBUFFER_OFFSET_RETYPE_TEST_ERROR prefix_retype result=%u\n",
+               (unsigned)prefix);
+        return -1;
+    }
+    if (seL4_DebugCapIdentify(temporary_untyped_slot) != HIOS_CAP_TAG_UNTYPED) {
+        puts("HIOS_FRAMEBUFFER_OFFSET_RETYPE_TEST_ERROR prefix_cap_not_untyped");
+        (void)seL4_CNode_Delete(seL4_CapInitThreadCNode,
+                                temporary_untyped_slot, seL4_WordBits);
+        return -1;
+    }
+
+    /*
+     * The first retained child consumed one page at the device-Untyped base.
+     * Retyping this Frame from the original parent must therefore use the
+     * following page. We intentionally do not map or access this device frame.
+     */
+    const seL4_Error frame = seL4_Untyped_Retype(
+        source_slot, seL4_X86_4K, 0,
+        seL4_CapInitThreadCNode, 0, 0, temporary_frame_slot, 1);
+    if (frame != seL4_NoError) {
+        printf("HIOS_FRAMEBUFFER_OFFSET_RETYPE_TEST_ERROR frame_retype result=%u\n",
+               (unsigned)frame);
+        const seL4_Error cleanup = seL4_CNode_Delete(
+            seL4_CapInitThreadCNode, temporary_untyped_slot, seL4_WordBits);
+        if (cleanup != seL4_NoError) {
+            printf("HIOS_FRAMEBUFFER_OFFSET_RETYPE_TEST_ERROR cleanup_untyped result=%u\n",
+                   (unsigned)cleanup);
+        }
+        return -1;
+    }
+    if (seL4_DebugCapIdentify(temporary_frame_slot) == HIOS_CAP_TAG_NULL) {
+        puts("HIOS_FRAMEBUFFER_OFFSET_RETYPE_TEST_ERROR frame_cap_null");
+        (void)seL4_CNode_Delete(seL4_CapInitThreadCNode,
+                                temporary_frame_slot, seL4_WordBits);
+        (void)seL4_CNode_Delete(seL4_CapInitThreadCNode,
+                                temporary_untyped_slot, seL4_WordBits);
+        return -1;
+    }
+
+    puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_OFFSET_RETYPE_TEST_PASS"
+         " prefix_bytes=4096 frame_offset=4096 mapped=0 device_authority_delegated=0");
+
+    const seL4_Error delete_frame = seL4_CNode_Delete(
+        seL4_CapInitThreadCNode, temporary_frame_slot, seL4_WordBits);
+    const seL4_Error delete_untyped = seL4_CNode_Delete(
+        seL4_CapInitThreadCNode, temporary_untyped_slot, seL4_WordBits);
+    if (delete_frame != seL4_NoError || delete_untyped != seL4_NoError ||
+        require_cap_tag(temporary_frame_slot, HIOS_CAP_TAG_NULL,
+                        "framebuffer_offset_test_frame_cleanup") != 0 ||
+        require_cap_tag(temporary_untyped_slot, HIOS_CAP_TAG_NULL,
+                        "framebuffer_offset_test_untyped_cleanup") != 0) {
+        printf("HIOS_FRAMEBUFFER_OFFSET_RETYPE_TEST_ERROR cleanup frame=%u untyped=%u\n",
+               (unsigned)delete_frame, (unsigned)delete_untyped);
+        return -1;
+    }
+
+    puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_OFFSET_RETYPE_TEST_CLEANUP_PASS");
+    return 0;
+}
+
 static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
 {
     if (!hios_framebuffer_info_valid || !hios_framebuffer_device_untyped_valid ||
@@ -3204,12 +3279,18 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
         puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR invalid_mapping_or_carve_extent");
         return -1;
     }
-    const seL4_Word required_slots =
+    const seL4_Word actual_slots =
         hios_framebuffer_carve_step_count + page_count;
+    const seL4_Word required_slots = actual_slots < 2 ? 2 : actual_slots;
 
     seL4_CPtr reserved_slots = 0;
     if (!find_framebuffer_root_slot_range(bootinfo, required_slots, &reserved_slots)) {
         puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR no_dedicated_root_cspace_slot_range");
+        return -1;
+    }
+    if (exercise_framebuffer_device_untyped_offset_retype(
+            hios_framebuffer_device_untyped_slot,
+            reserved_slots, reserved_slots + 1) != 0) {
         return -1;
     }
 
