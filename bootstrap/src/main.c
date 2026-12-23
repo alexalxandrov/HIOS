@@ -1489,7 +1489,8 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     const seL4_CPtr client_cnode = block + 5;
     const seL4_CPtr client_tcb = block + 6;
     const seL4_CPtr shared_owner = block + 7;
-    const seL4_CPtr fault_endpoint_slot = block + 29;
+    /* One event endpoint receives normal supervisor messages and TCB faults. */
+    const seL4_CPtr fault_endpoint_slot = monitor_endpoint;
     const seL4_CPtr stale_handle_slot = block + 30;
     const seL4_CPtr notification_slot = block + 31;
 
@@ -1498,9 +1499,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         retype_service_object(control_source.cap, seL4_EndpointObject, 0,
                               response_endpoint, "response_endpoint") != 0 ||
         retype_service_object(control_source.cap, seL4_EndpointObject, 0,
-                              monitor_endpoint, "monitor_endpoint") != 0 ||
-        retype_service_object(control_source.cap, seL4_EndpointObject, 0,
-                              fault_endpoint_slot, "fault_endpoint") != 0 ||
+                              monitor_endpoint, "supervisor_event_endpoint") != 0 ||
         retype_service_object(server_source.cap, seL4_CapTableObject,
                               HIOS_CHILD_CNODE_RADIX, server_cnode, "server_cnode") != 0 ||
         retype_service_object(server_source.cap, seL4_TCBObject, 0,
@@ -1579,7 +1578,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     const seL4_Error server_fault = seL4_CNode_Mint(
         server_cnode, 4, HIOS_CHILD_CNODE_RADIX,
         seL4_CapInitThreadCNode, fault_endpoint_slot, seL4_WordBits,
-        fault_rights, 0);
+        fault_rights, HIOS_SERVICE_SERVER_BADGE);
     const seL4_Error client_req = seL4_CNode_Mint(
         client_cnode, 1, HIOS_CHILD_CNODE_RADIX,
         seL4_CapInitThreadCNode, request_endpoint, seL4_WordBits,
@@ -1595,7 +1594,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     const seL4_Error client_fault = seL4_CNode_Mint(
         client_cnode, 4, HIOS_CHILD_CNODE_RADIX,
         seL4_CapInitThreadCNode, fault_endpoint_slot, seL4_WordBits,
-        fault_rights, 0);
+        fault_rights, HIOS_SERVICE_CLIENT_BADGE);
     const seL4_Error server_notification = seL4_CNode_Mint(
         server_cnode, 5, HIOS_CHILD_CNODE_RADIX,
         seL4_CapInitThreadCNode, notification_slot, seL4_WordBits,
@@ -1642,10 +1641,45 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     }
 
     seL4_Word seen_roles = 0;
-    for (seL4_Word i = 0; i < 2; i++) {
-        seL4_Word badge = 0, role = 0, generation = 0, status = 0, processed = 0;
+    seL4_Word service_events = 0;
+    seL4_Word fault_events = 0;
+    const seL4_Word expected_event_count = expect_private_fault ? 3 : 2;
+
+    /* One endpoint is the supervisor event stream. Normal service messages
+     * use CanWrite; TCB fault delivery uses CanWrite+CanGrantReply. */
+    for (seL4_Word event_index = 0; event_index < expected_event_count; ++event_index) {
+        seL4_Word badge = 0, mr0 = 0, mr1 = 0, mr2 = 0, mr3 = 0;
         const seL4_MessageInfo_t info = seL4_RecvWithMRs(
-            monitor_endpoint, &badge, &role, &generation, &status, &processed);
+            monitor_endpoint, &badge, &mr0, &mr1, &mr2, &mr3);
+        if (seL4_isVMFault_tag(info)) {
+            const seL4_Word fault_ip = mr0;
+            const seL4_Word fault_address = mr1;
+            const seL4_Word prefetch = mr2;
+            printf("HIOS_SUPERVISOR_EVENT type=vm_fault badge=0x%" PRIxPTR
+                   " ip=0x%" PRIxPTR " addr=0x%" PRIxPTR
+                   " prefetch=%" PRIuPTR "\n",
+                   (uintptr_t)badge, (uintptr_t)fault_ip,
+                   (uintptr_t)fault_address, (uintptr_t)prefetch);
+            if (!expect_private_fault || fault_events != 0 ||
+                badge != HIOS_SERVICE_CLIENT_BADGE ||
+                fault_address != HIOS_SERVICE_PRIVATE_SERVER_VADDR ||
+                prefetch != 0 || fault_ip < 0x00600000u || fault_ip >= 0x00601000u) {
+                puts("HIOS_SUPERVISOR_ERROR unexpected_or_invalid_fault_event");
+                return -1;
+            }
+            if (hios_supervisor_transition(client_state, HIOS_SUPERVISOR_FAULTED) != 0) {
+                return -1;
+            }
+            fault_events++;
+            puts("HIOS_SERVICE_PRIVATE_FAULT label=5");
+            puts("HIOS_SUPERVISOR_FAULT role=client event=private_vspace_fault");
+            continue;
+        }
+
+        const seL4_Word role = mr0;
+        const seL4_Word generation = mr1;
+        const seL4_Word status = mr2;
+        const seL4_Word processed = mr3;
         printf("HIOS_SERVICE_MONITOR label=0x%" PRIxPTR " badge=0x%" PRIxPTR
                " role=%" PRIuPTR " generation=%" PRIuPTR
                " status=%" PRIuPTR " processed=%" PRIuPTR "\n",
@@ -1674,6 +1708,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             return -1;
         }
         seen_roles |= role_bit;
+        service_events++;
         if (role == HIOS_SERVICE_SERVER_ROLE) {
             printf("HIOS_NOTIFICATION_EVENT_READY generation=%" PRIuPTR
                    " badge=0x%" PRIxPTR " asynchronous=1\\n",
@@ -1681,35 +1716,16 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                    (uintptr_t)HIOS_SERVICE_NOTIFICATION_CLIENT_BADGE);
         }
     }
-    if (seen_roles != 3) {
-        puts("HIOS_SERVICE_ERROR missing_service_status");
+    if (seen_roles != 3 ||
+        (expect_private_fault && fault_events != 1) ||
+        (!expect_private_fault && fault_events != 0)) {
+        puts("HIOS_SUPERVISOR_ERROR event_stream_incomplete");
         return -1;
     }
-
-    if (expect_private_fault) {
-        seL4_Word fault_badge = 0, fault_mr0 = 0, fault_mr1 = 0, fault_mr2 = 0, fault_mr3 = 0;
-        const seL4_MessageInfo_t private_fault = seL4_RecvWithMRs(
-            fault_endpoint_slot, &fault_badge, &fault_mr0, &fault_mr1, &fault_mr2, &fault_mr3);
-        const seL4_Word fault_ip = fault_mr0;
-        const seL4_Word fault_address = fault_mr1;
-        const seL4_Word prefetch = fault_mr2;
-        printf("HIOS_SERVICE_PRIVATE_FAULT label=%" PRIuPTR
-               " badge=%" PRIuPTR " ip=0x%" PRIxPTR
-               " addr=0x%" PRIxPTR " prefetch=%" PRIuPTR "\n",
-               (uintptr_t)seL4_MessageInfo_get_label(private_fault),
-               (uintptr_t)fault_badge, (uintptr_t)fault_ip,
-               (uintptr_t)fault_address, (uintptr_t)prefetch);
-        if (!seL4_isVMFault_tag(private_fault) ||
-            fault_address != HIOS_SERVICE_PRIVATE_SERVER_VADDR ||
-            prefetch != 0 || fault_ip < 0x00600000u || fault_ip >= 0x00601000u) {
-            puts("HIOS_SERVICE_ERROR peer_private_memory_was_accessible");
-            return -1;
-        }
-        if (hios_supervisor_transition(client_state, HIOS_SUPERVISOR_FAULTED) != 0) {
-            return -1;
-        }
-        puts("HIOS_SUPERVISOR_FAULT role=client event=private_vspace_fault");
-    } else {
+    printf("HIOS_SUPERVISOR_EVENT_STREAM_READY endpoint=shared service_events=%" PRIuPTR
+           " fault_events=%" PRIuPTR " badge_routing=1\n",
+           (uintptr_t)service_events, (uintptr_t)fault_events);
+    if (!expect_private_fault) {
         printf("HIOS_SERVICE_PRIVATE_FAULT_SKIPPED generation=%" PRIuPTR "\n",
                (uintptr_t)service_generation);
     }
@@ -1798,7 +1814,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         const seL4_Error replacement_client_fault = seL4_CNode_Mint(
             client_cnode, 4, HIOS_CHILD_CNODE_RADIX,
             seL4_CapInitThreadCNode, fault_endpoint_slot, seL4_WordBits,
-            fault_rights, 0);
+            fault_rights, HIOS_SERVICE_CLIENT_BADGE);
         const seL4_Error replacement_client_notification = seL4_CNode_Mint(
             client_cnode, 5, HIOS_CHILD_CNODE_RADIX,
             seL4_CapInitThreadCNode, notification_slot, seL4_WordBits,
@@ -1914,22 +1930,19 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         seL4_CNode_Delete(seL4_CapInitThreadCNode, request_endpoint, seL4_WordBits);
     const seL4_Error delete_response =
         seL4_CNode_Delete(seL4_CapInitThreadCNode, response_endpoint, seL4_WordBits);
-    const seL4_Error delete_monitor =
+    const seL4_Error delete_event_endpoint =
         seL4_CNode_Delete(seL4_CapInitThreadCNode, monitor_endpoint, seL4_WordBits);
-    const seL4_Error delete_fault =
-        seL4_CNode_Delete(seL4_CapInitThreadCNode, fault_endpoint_slot, seL4_WordBits);
     const seL4_Error delete_notification =
         seL4_CNode_Delete(seL4_CapInitThreadCNode, notification_slot, seL4_WordBits);
     if (delete_shared_owner != seL4_NoError ||
         delete_request != seL4_NoError ||
         delete_response != seL4_NoError ||
-        delete_monitor != seL4_NoError ||
-        delete_fault != seL4_NoError ||
+        delete_event_endpoint != seL4_NoError ||
         delete_notification != seL4_NoError) {
-        printf("HIOS_SERVICE_ERROR delete_control_objects owner=%u request=%u response=%u monitor=%u fault=%u notification=%u\n",
+        printf("HIOS_SERVICE_ERROR delete_control_objects owner=%u request=%u response=%u event=%u notification=%u\n",
                (unsigned)delete_shared_owner, (unsigned)delete_request,
-               (unsigned)delete_response, (unsigned)delete_monitor,
-               (unsigned)delete_fault, (unsigned)delete_notification);
+               (unsigned)delete_response, (unsigned)delete_event_endpoint,
+               (unsigned)delete_notification);
         return -1;
     }
 
