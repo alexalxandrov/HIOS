@@ -38,7 +38,7 @@ jobs:
 
     env:
       BOOTSTRAP_RUN_ID: ${{ inputs.bootstrap_run_id || '51354268974' }}
-      EXPECTED_BOOTSTRAP_SHA: "5174993810c4e2ae1bf7368f67c8261e1e876de7"
+      EXPECTED_BOOTSTRAP_SHA: "50ac5f63a54f2ede6d9ebf7ea1f4ec4e9895ca3d"
 
     steps:
       - name: Checkout HIOS boot-chain test
