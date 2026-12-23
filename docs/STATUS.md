@@ -1,3 +1,10 @@
+## 2026-12-23 — Physical HIOS stall and Kali recovery
+
+- Follow-up to the first physical attempt: the owner reports the screen remained stuck at `HIOS_GRUB_UEFI_ENTRY`; afterward, Kali successfully booted on the laptop.
+- This confirms that the existing Kali boot path remained usable after the HIOS test. It does **not** establish kernel handoff, seL4 entry, `HIOS_PC_BOOTED`, or full first-boot acceptance.
+- No additional physical HIOS attempt is implied or authorized by this recovery result. Before another attempt, inspect the diagnostic candidate and its completed hosted checks, refresh the read-only target inventory, and preserve the existing recovery constraints.
+- Verbatim sequence and evidence boundaries: [HIOS-FIRST-BOOT-OBSERVATIONS.md](research/HIOS-FIRST-BOOT-OBSERVATIONS.md).
+
 ## 2026-12-23 — hosted UEFI first-boot path reached (physical boot still gated)
 
 - **First physical-device observation:** owner-reported boot output reached `HIOS_GRUB_UEFI_ENTRY`; GRUB also reported missing `com0` / `serial` terminal. This establishes UEFI → GRUB EFI entry only, not seL4/HIOS kernel entry or `HIOS_PC_BOOTED`. Verbatim output and diagnostic boundary: [HIOS-FIRST-BOOT-OBSERVATIONS.md](research/HIOS-FIRST-BOOT-OBSERVATIONS.md).
