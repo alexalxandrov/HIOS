@@ -100,7 +100,7 @@ jobs:
                   | select(.name == "HIOS bootstrap prototype / QEMU"
                     and .head_sha == $sha
                     and .head_branch == $branch
-                    and .event == $event
+                    and (.event == $event or ($event == "push" and .event == "pull_request"))
                     and .status == "completed"
                     and .conclusion == "success")]
                  | sort_by(.created_at) | last | .id // empty' "$runs_json")"
@@ -267,15 +267,20 @@ jobs:
           EARLYCFG
 
           cat > "$OUT/grub.cfg" <<'GRUBCFG'
-          set timeout=0
+          # Keep a visible boot menu for the two validated UART profiles.
+          # OVMF/QEMU uses COM1. Target 001 uses its discovered KT Redirection BAR.
+          set default=0
+          set timeout=5
+          set timeout_style=menu
           set gfxmode=auto
           set gfxpayload=keep
-          # Normal-mode config: scripting commands and conditional flow are available here.
           if serial --unit=0 --speed=115200; then
             terminal_output serial console
-            terminal_input serial console
+            terminal_input console serial
             echo HIOS_GRUB_SERIAL_READY
           else
+            terminal_output console
+            terminal_input console
             echo HIOS_GRUB_SERIAL_UNAVAILABLE_USING_CONSOLE
           fi
 
@@ -288,26 +293,52 @@ jobs:
             halt
           fi
 
-          echo HIOS_GRUB_KERNEL_LOAD_BEGIN
-          if multiboot2 /boot/sel4kernel; then
-            echo HIOS_GRUB_KERNEL_LOADED
-          else
-            echo HIOS_GRUB_KERNEL_LOAD_FAILED
-            halt
-          fi
+          menuentry "HIOS — Standard UEFI / COM1 (OVMF)" {
+            echo HIOS_GRUB_KERNEL_LOAD_BEGIN
+            if multiboot2 /boot/sel4kernel console_port=0x3f8 debug_port=0x3f8; then
+              echo HIOS_GRUB_KERNEL_LOADED
+            else
+              echo HIOS_GRUB_KERNEL_LOAD_FAILED
+              halt
+            fi
 
-          echo HIOS_GRUB_MODULE_LOAD_BEGIN
-          if module2 /boot/hios-rootserver; then
-            echo HIOS_GRUB_MODULE_LOADED
-          else
-            echo HIOS_GRUB_MODULE_LOAD_FAILED
-            halt
-          fi
+            echo HIOS_GRUB_MODULE_LOAD_BEGIN
+            if module2 /boot/hios-rootserver; then
+              echo HIOS_GRUB_MODULE_LOADED
+            else
+              echo HIOS_GRUB_MODULE_LOAD_FAILED
+              halt
+            fi
 
-          echo HIOS_GRUB_BOOT_HANDOFF_BEGIN
-          boot
-          echo HIOS_GRUB_BOOT_RETURNED_UNEXPECTEDLY
-          halt
+            echo HIOS_GRUB_BOOT_HANDOFF_BEGIN
+            boot
+            echo HIOS_GRUB_BOOT_RETURNED_UNEXPECTEDLY
+            halt
+          }
+
+          menuentry "HIOS — HP EliteBook x360 1030 G4 / KT UART 0x4060" {
+            echo HIOS_GRUB_TARGET_HP_ELITEBOOK_KT_4060
+            echo HIOS_GRUB_KERNEL_LOAD_BEGIN
+            if multiboot2 /boot/sel4kernel console_port=0x4060 debug_port=0x4060; then
+              echo HIOS_GRUB_KERNEL_LOADED
+            else
+              echo HIOS_GRUB_KERNEL_LOAD_FAILED
+              halt
+            fi
+
+            echo HIOS_GRUB_MODULE_LOAD_BEGIN
+            if module2 /boot/hios-rootserver; then
+              echo HIOS_GRUB_MODULE_LOADED
+            else
+              echo HIOS_GRUB_MODULE_LOAD_FAILED
+              halt
+            fi
+
+            echo HIOS_GRUB_BOOT_HANDOFF_BEGIN
+            boot
+            echo HIOS_GRUB_BOOT_RETURNED_UNEXPECTEDLY
+            halt
+          }
           GRUBCFG
           grub-script-check "$OUT/grub-early.cfg"
 
