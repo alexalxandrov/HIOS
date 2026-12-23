@@ -151,15 +151,19 @@ The GRUB output is configured for both serial and EFI console when the GRUB seri
 
 The UEFI workflow's dependency resolver now accepts a successful native/QEMU bootstrap run for the exact same SHA and branch from either `push` or `pull_request`. It still rejects any run with a different commit, branch, workflow name, or failed conclusion.
 
-## 10. GOP virtual mapping boundary and exact-SHA CI artifact — corrected in source, CI pending
+## 10. GOP virtual mapping boundary, root-task stack, and exact-SHA artifact — corrected in source, CI pending
 
-The UEFI/OVMF run [51415130131](https://github.com/alexalxandrov/HIOS/actions/runs/51415130131) reported `seL4_FailedLookup` (error 6) at virtual address `0x600000`, frame index 96. The log's mapping base was `0x005a0000`. Investigation of the workflow's bootstrap-artifact resolver found that it had accepted an older QEMU run: the run's own `head_sha` was `7cedc0e45d34ca1284abfbbbaadf731eadbdd31d`, while its PR metadata had dynamically refreshed to the newer branch head. Thus this OVMF failure did **not** exercise the newer source revision whose GOP mapping base had already been changed.
+Two distinct failures were observed and separated by artifact/source identity:
 
-Corrections now present in the cumulative feature branch:
+1. UEFI/OVMF run [51415130131](https://github.com/alexalxandrov/HIOS/actions/runs/51415130131) reported `seL4_FailedLookup` (error 6) at virtual address `0x600000`, frame index 96, with mapping base `0x005a0000`. The workflow resolver had accepted an older QEMU artifact: the artifact run's own `head_sha` was `7cedc0e45d34ca1284abfbbbaadf731eadbdd31d`, while PR metadata had dynamically refreshed to a newer branch head. This OVMF run therefore did not validate the source revision it was associated with.
+2. A trial mapping base `0x00500000` avoided that 2-MiB page-table boundary but overlapped the root-task stack. UEFI/OVMF run [51417450450](https://github.com/alexalxandrov/HIOS/actions/runs/51417450450) captured the root-task stack address `0x53ef80`, which lies inside the expanded GOP mapping range at base `0x00500000`; the root task then faulted. This base is unsafe.
 
-- The UEFI artifact resolver requires the successful bootstrap/QEMU run's own `head_sha` to equal the exact expected source SHA. It no longer treats a dynamically updated `pull_requests[].head.sha` field as exact artifact identity.
-- The GOP diagnostic panel virtual base is `0x00500000`. The mapped extent is calculated from GOP pitch and the 8-pixel banner gap plus the 80×16 debug panel.
-- The frame mapping is bounded at 256 4-KiB pages (1 MiB). Before CSpace reservation, the bootstrap computes the active 2-MiB page-table window and fails closed if the requested mapping would cross that window. For this fixed base and page cap, the mapping must remain below the `0x00600000` boundary.
-- Generic `HIOS_FRAMEBUFFER_PAGE_TABLE_PLAN` and `HIOS_FRAMEBUFFER_PAGE_TABLE_READY` markers are emitted for the existing root PageTable path; READY is reported only after all framebuffer Page_Map operations succeed. No additional PageTable object or RAM Untyped allocation is required for the bounded current panel.
+Current cumulative branch correction:
 
-The earlier failure is retained as diagnostic evidence, not as a successful boot. The latest exact-head native QEMU and UEFI/OVMF cold-boot CI must pass before this source correction is considered validated. Physical Target 001 boot remains UNQUALIFIED.
+- The GOP region returns to `0x005a0000`, above the root-task stack.
+- The mapped extent crosses `0x00600000`; bootstrap now selects a RAM Untyped cap, retypes one additional x86 PageTable, reserves a separate CSpace slot for it, and maps it into the root VSpace at the 6-MiB boundary before mapping framebuffer Frames. The PageTable cap is retained and is not delegated to services.
+- Frame allocation remains bounded at 256 4-KiB pages. Bootstrap fails closed on missing RAM Untyped, CSpace range/slot availability, PageTable retype/map errors, or framebuffer Page_Map errors.
+- The UEFI artifact resolver requires the successful bootstrap/QEMU run's own `head_sha` to equal the exact expected source SHA. It no longer accepts a dynamically updated `pull_requests[].head.sha` field as artifact identity.
+- `HIOS_FRAMEBUFFER_PAGE_TABLE_PLAN` and `HIOS_FRAMEBUFFER_PAGE_TABLE_READY` are asserted by OVMF CI; READY is emitted after the additional PageTable is mapped and the framebuffer Page_Map loop completes.
+
+These are source/CI corrections, not proof of physical Target 001 boot. The exact-head native QEMU and UEFI/OVMF cold-boot gates must pass before integration. Physical Target 001 remains UNQUALIFIED.
