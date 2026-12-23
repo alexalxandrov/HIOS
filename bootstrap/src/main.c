@@ -36,6 +36,19 @@
 #define HIOS_CHILD_MESSAGE_LABEL 0x48494f53u
 #define HIOS_CHILD_PRIORITY 100u
 #define HIOS_EXEC_TEST_VADDR 0x00580000u
+#define HIOS_SERVICE_REQUEST_LABEL ((seL4_Word)0x48495352u)
+#define HIOS_SERVICE_REPLY_LABEL ((seL4_Word)0x48495350u)
+#define HIOS_SERVICE_STATUS_LABEL ((seL4_Word)0x48495354u)
+#define HIOS_SERVICE_SERVER_BADGE ((seL4_Word)0xa11u)
+#define HIOS_SERVICE_CLIENT_BADGE ((seL4_Word)0xb22u)
+#define HIOS_SERVICE_SERVER_ROLE ((seL4_Word)1u)
+#define HIOS_SERVICE_CLIENT_ROLE ((seL4_Word)2u)
+#define HIOS_SERVICE_PROTOCOL_GENERATION ((seL4_Word)1u)
+#define HIOS_SERVICE_SHARED_VADDR ((seL4_Word)0x00720000u)
+#define HIOS_SERVICE_PRIVATE_SERVER_VADDR ((seL4_Word)0x00603000u)
+#define HIOS_SERVICE_PRIVATE_SERVER_MARKER ((seL4_Word)0x5352565052495631ULL)
+#define HIOS_SERVICE_SLOT_BLOCK 30u
+#define HIOS_SERVICE_VSPACE_SLOT_COUNT 11u
 
 #ifdef CONFIG_KERNEL_MCS
 #error "Prototype 2 is qualified only for classic non-MCS seL4"
@@ -867,7 +880,8 @@ static untyped_candidate_t select_ram_untyped_excluding(const seL4_BootInfo *boo
                                                          seL4_Word minimum_bits,
                                                          seL4_CPtr exclude_a,
                                                          seL4_CPtr exclude_b,
-                                                         seL4_CPtr exclude_c)
+                                                         seL4_CPtr exclude_c,
+                                                         seL4_CPtr exclude_d)
 {
     untyped_candidate_t selected = {0};
     const seL4_Word count = bootinfo->untyped.end - bootinfo->untyped.start;
@@ -876,7 +890,8 @@ static untyped_candidate_t select_ram_untyped_excluding(const seL4_BootInfo *boo
         const seL4_CPtr cap = bootinfo->untyped.start + i;
         const seL4_UntypedDesc descriptor = bootinfo->untypedList[i];
         if (descriptor.isDevice || descriptor.sizeBits < minimum_bits ||
-            cap == exclude_a || cap == exclude_b || cap == exclude_c) {
+            cap == exclude_a || cap == exclude_b || cap == exclude_c ||
+            cap == exclude_d) {
             continue;
         }
         if (!selected.found || descriptor.sizeBits < selected.descriptor.sizeBits) {
@@ -947,6 +962,13 @@ static void __attribute__((no_stack_protector)) child_task_entry(void)
 }
 
 
+static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
+                                           seL4_CPtr fault_endpoint_slot,
+                                           seL4_CPtr endpoint_source_slot,
+                                           seL4_CPtr cnode_source_slot,
+                                           seL4_CPtr tcb_source_slot,
+                                           seL4_CPtr frame_source_slot);
+
 static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
                                        seL4_CPtr endpoint_slot,
                                        seL4_CPtr endpoint_source_slot)
@@ -954,15 +976,17 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
     const seL4_Word cnode_object_bits = seL4_SlotBits + HIOS_CHILD_CNODE_RADIX;
     const untyped_candidate_t cnode_source =
         select_ram_untyped_excluding(bootinfo, cnode_object_bits,
-                                     endpoint_source_slot, (seL4_CPtr)-1, (seL4_CPtr)-1);
+                                     endpoint_source_slot, (seL4_CPtr)-1,
+                                     (seL4_CPtr)-1, (seL4_CPtr)-1);
     const untyped_candidate_t tcb_source =
         select_ram_untyped_excluding(bootinfo, seL4_TCBBits,
                                      endpoint_source_slot,
                                      cnode_source.found ? cnode_source.cap : (seL4_CPtr)-1,
-                                     (seL4_CPtr)-1);
+                                     (seL4_CPtr)-1, (seL4_CPtr)-1);
     const untyped_candidate_t frame_source =
         select_ram_untyped_excluding(bootinfo, 16,
-                                     endpoint_source_slot, cnode_source.cap, tcb_source.cap);
+                                     endpoint_source_slot, cnode_source.cap,
+                                     tcb_source.cap, (seL4_CPtr)-1);
     const untyped_candidate_t device =
         select_device_untyped(bootinfo, seL4_TCBBits);
 
