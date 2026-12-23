@@ -690,6 +690,8 @@ static uint64_t hios_framebuffer_mapping_bytes;
 static char hios_debug_screen_lines[HIOS_FB_DEBUG_ROWS][HIOS_FB_DEBUG_COLS + 1u];
 static seL4_Word hios_debug_screen_line_count;
 
+static void hios_debug_screen_log(const char *message);
+
 static int validate_bootinfo(const seL4_BootInfo *bootinfo)
 {
     if (bootinfo == NULL) {
