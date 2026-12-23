@@ -32,7 +32,7 @@ typedef struct { hios_word_t version, opcode, request_id, status, service_id, ge
 typedef struct { hios_word_t generation, state; hios_bool_t registered; } hios_supervisor_service_record_t;
 typedef struct { hios_supervisor_service_record_t services[HIOS_SUPERVISOR_MAX_SERVICES]; } hios_supervisor_registry_t;
 void hios_supervisor_registry_init(hios_supervisor_registry_t *registry);
-hios_bool_t hios_supervisor_transition_allowed(hios_word_t from, hios_word_t to);
+hios_bool_t hios_ledger_transition_allowed(hios_word_t from, hios_word_t to);
 /* IPC framing, label, extra caps and sender badge must be validated by caller. */
 int hios_supervisor_registry_handle(hios_supervisor_registry_t *registry, hios_word_t supervisor_generation, const hios_supervisor_request_t *request, hios_supervisor_response_t *response);
 #endif

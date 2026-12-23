@@ -11,7 +11,7 @@ static int call(hios_supervisor_registry_t *r, hios_word_t op, hios_word_t sid, 
 }
 int main(void) {
     hios_supervisor_registry_t r; hios_supervisor_registry_init(&r);
-    CHECK(!hios_supervisor_transition_allowed(0, 2)); CHECK(hios_supervisor_transition_allowed(0, 1)); CHECK(hios_supervisor_transition_allowed(1, 2)); CHECK(!hios_supervisor_transition_allowed(2, 0));
+    CHECK(!hios_ledger_transition_allowed(0, 2)); CHECK(hios_ledger_transition_allowed(0, 1)); CHECK(hios_ledger_transition_allowed(1, 2)); CHECK(!hios_ledger_transition_allowed(2, 0));
     CHECK(call(&r,1,0,0,0,2,0,0)==0); CHECK(call(&r,1,0,1,0,0,1,0)==0);
     CHECK(call(&r,2,1,1,1,0,1,1)==0); CHECK(call(&r,2,1,1,1,4,1,1)==0);
     CHECK(call(&r,3,1,1,0,7,1,1)==0); CHECK(call(&r,3,1,1,2,0,1,2)==0);

@@ -11,7 +11,7 @@ void hios_supervisor_registry_init(hios_supervisor_registry_t *r) {
         r->services[i].generation = 0; r->services[i].state = HIOS_SUPERVISOR_STATE_STOPPED; r->services[i].registered = 0u;
     }
 }
-hios_bool_t hios_supervisor_transition_allowed(hios_word_t from, hios_word_t to) {
+hios_bool_t hios_ledger_transition_allowed(hios_word_t from, hios_word_t to) {
     return (from == HIOS_SUPERVISOR_STATE_STOPPED && to == HIOS_SUPERVISOR_STATE_STARTING) ||
            (from == HIOS_SUPERVISOR_STATE_STARTING && to == HIOS_SUPERVISOR_STATE_RUNNING) ||
            (from == HIOS_SUPERVISOR_STATE_RUNNING && (to == HIOS_SUPERVISOR_STATE_FAULTED || to == HIOS_SUPERVISOR_STATE_STOPPING)) ||
@@ -45,7 +45,7 @@ int hios_supervisor_registry_handle(hios_supervisor_registry_t *r, hios_word_t s
         if (!s->registered) p->status = HIOS_SUPERVISOR_STATUS_NOT_FOUND;
         else if (q->generation != s->generation) p->status = HIOS_SUPERVISOR_STATUS_STALE_GENERATION;
         else if (q->value > HIOS_SUPERVISOR_STATE_STOPPING) p->status = HIOS_SUPERVISOR_STATUS_BAD_STATE;
-        else if (!hios_supervisor_transition_allowed(s->state, q->value)) p->status = HIOS_SUPERVISOR_STATUS_ILLEGAL_TRANSITION;
+        else if (!hios_ledger_transition_allowed(s->state, q->value)) p->status = HIOS_SUPERVISOR_STATUS_ILLEGAL_TRANSITION;
         else s->state = q->value;
         break;
     case HIOS_SUPERVISOR_OP_QUERY:
