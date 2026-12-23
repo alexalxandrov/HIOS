@@ -644,6 +644,15 @@ typedef struct __attribute__((packed)) {
 _Static_assert(sizeof(hios_multiboot2_fb_t) == 22,
                "seL4 17.0.0 X64 framebuffer payload must be 22 bytes");
 
+#define HIOS_FB_BANNER_VADDR HIOS_EXEC_TEST_VADDR
+#define HIOS_FB_BANNER_WIDTH 84u
+#define HIOS_FB_BANNER_HEIGHT 7u
+
+static hios_multiboot2_fb_t hios_framebuffer_info;
+static bool hios_framebuffer_info_valid;
+static seL4_CPtr hios_framebuffer_device_untyped_slot;
+static bool hios_framebuffer_device_untyped_valid;
+
 static int validate_bootinfo(const seL4_BootInfo *bootinfo)
 {
     if (bootinfo == NULL) {
@@ -701,9 +710,10 @@ static int validate_bootinfo(const seL4_BootInfo *bootinfo)
 }
 
 
-static void report_framebuffer_device_untyped(
+static bool report_framebuffer_device_untyped(
     const seL4_BootInfo *bootinfo,
-    const hios_multiboot2_fb_t *fb)
+    const hios_multiboot2_fb_t *fb,
+    seL4_CPtr *slot_out)
 {
     const uint64_t page_size = (uint64_t)1 << seL4_PageBits;
     const uint64_t bytes = (uint64_t)fb->pitch * fb->height;
@@ -711,13 +721,13 @@ static void report_framebuffer_device_untyped(
     if (fb->addr % page_size != 0 ||
         bytes > UINT64_MAX - (page_size - 1)) {
         puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_COVERAGE_UNAVAILABLE reason=unaligned_or_overflow");
-        return;
+        return false;
     }
 
     const uint64_t map_bytes = (bytes + page_size - 1) & ~(page_size - 1);
     if (fb->addr > UINT64_MAX - map_bytes) {
         puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_COVERAGE_UNAVAILABLE reason=physical_range_overflow");
-        return;
+        return false;
     }
     const uint64_t framebuffer_end = fb->addr + map_bytes;
 
@@ -734,17 +744,19 @@ static void report_framebuffer_device_untyped(
         }
         const uint64_t region_end = descriptor.paddr + region_bytes;
         if (descriptor.paddr <= fb->addr && framebuffer_end <= region_end) {
+            *slot_out = bootinfo->untyped.start + i;
             printf("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_MATCH slot=%" PRIuPTR
                    " base=0x%" PRIx64 " end=0x%" PRIx64
                    " size_bits=%u mapped_bytes=%" PRIu64 "\n",
-                   (uintptr_t)(bootinfo->untyped.start + i),
+                   (uintptr_t)*slot_out,
                    (uint64_t)descriptor.paddr, region_end,
                    (unsigned)descriptor.sizeBits, map_bytes);
-            return;
+            return true;
         }
     }
 
     puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_COVERAGE_UNAVAILABLE");
+    return false;
 }
 
 static int validate_framebuffer_bootinfo(const seL4_BootInfo *bootinfo)
@@ -792,12 +804,16 @@ static int validate_framebuffer_bootinfo(const seL4_BootInfo *bootinfo)
                 return -1;
             }
 
+            hios_framebuffer_info = fb;
+            hios_framebuffer_info_valid = true;
             printf("HIOS_FRAMEBUFFER_INFO_READY address=0x%" PRIx64
                    " pitch=%" PRIu32 " width=%" PRIu32
                    " height=%" PRIu32 " bpp=%u type=%u bytes=%" PRIu64 "\n",
                    fb.addr, fb.pitch, fb.width, fb.height,
                    (unsigned)fb.bpp, (unsigned)fb.type, bytes);
-            report_framebuffer_device_untyped(bootinfo, &fb);
+            hios_framebuffer_device_untyped_valid =
+                report_framebuffer_device_untyped(
+                    bootinfo, &fb, &hios_framebuffer_device_untyped_slot);
             found = true;
         }
 
@@ -2751,6 +2767,150 @@ int main(int argc, char *argv[])
          " supervisor=lifecycle generations=2 notification=async source-domains=3"
          " independent-client-restart=1 event-stream=shared-endpoint");
     fflush(stdout);
+
+
+static bool find_empty_root_slot_range(const seL4_BootInfo *bootinfo,
+                                       seL4_Word count,
+                                       seL4_CPtr *first_out)
+{
+    if (count == 0 || bootinfo->empty.end < bootinfo->empty.start ||
+        count > bootinfo->empty.end - bootinfo->empty.start) {
+        return false;
+    }
+    const seL4_CPtr last_start = bootinfo->empty.end - count;
+    for (seL4_CPtr first = bootinfo->empty.start; first <= last_start; ++first) {
+        bool empty = true;
+        for (seL4_Word i = 0; i < count; ++i) {
+            if (seL4_DebugCapIdentify(first + i) != HIOS_CAP_TAG_NULL) {
+                empty = false;
+                break;
+            }
+        }
+        if (empty) {
+            *first_out = first;
+            return true;
+        }
+    }
+    return false;
+}
+
+static uint8_t hios_font5x7_row(char character, unsigned row)
+{
+    static const uint8_t H[7] = {0x11,0x11,0x11,0x1f,0x11,0x11,0x11};
+    static const uint8_t I[7] = {0x1f,0x04,0x04,0x04,0x04,0x04,0x1f};
+    static const uint8_t O[7] = {0x0e,0x11,0x11,0x11,0x11,0x11,0x0e};
+    static const uint8_t S[7] = {0x0f,0x10,0x10,0x0e,0x01,0x01,0x1e};
+    static const uint8_t P[7] = {0x1e,0x11,0x11,0x1e,0x10,0x10,0x10};
+    static const uint8_t C[7] = {0x0f,0x10,0x10,0x10,0x10,0x10,0x0f};
+    static const uint8_t B[7] = {0x1e,0x11,0x11,0x1e,0x11,0x11,0x1e};
+    static const uint8_t T[7] = {0x1f,0x04,0x04,0x04,0x04,0x04,0x04};
+    static const uint8_t E[7] = {0x1f,0x10,0x10,0x1e,0x10,0x10,0x1f};
+    static const uint8_t D[7] = {0x1e,0x11,0x11,0x11,0x11,0x11,0x1e};
+    if (row >= 7) return 0;
+    switch (character) {
+    case 'H': return H[row]; case 'I': return I[row];
+    case 'O': return O[row]; case 'S': return S[row];
+    case 'P': return P[row]; case 'C': return C[row];
+    case 'B': return B[row]; case 'T': return T[row];
+    case 'E': return E[row]; case 'D': return D[row];
+    case '_': return row == 6 ? 0x1f : 0;
+    default: return 0;
+    }
+}
+
+/* One-shot display proof: eight device frames, RW/NX, UC, root-task only. */
+static int render_hios_boot_banner(const seL4_BootInfo *bootinfo)
+{
+    if (!hios_framebuffer_info_valid || !hios_framebuffer_device_untyped_valid) {
+        puts("HIOS_FRAMEBUFFER_RENDER_SKIPPED reason=no_validated_device_untyped");
+        return 0;
+    }
+    const hios_multiboot2_fb_t *fb = &hios_framebuffer_info;
+    if (fb->type != 1 || fb->bpp != 32 ||
+        fb->width < HIOS_FB_BANNER_WIDTH || fb->height < HIOS_FB_BANNER_HEIGHT ||
+        (fb->pitch & 3u) != 0) {
+        puts("HIOS_FRAMEBUFFER_RENDER_SKIPPED reason=unsupported_mode");
+        return 0;
+    }
+
+    const uint64_t required_bytes =
+        (uint64_t)(HIOS_FB_BANNER_HEIGHT - 1u) * fb->pitch +
+        (uint64_t)HIOS_FB_BANNER_WIDTH * sizeof(uint32_t);
+    const seL4_Word page_size = (seL4_Word)1 << seL4_PageBits;
+    const seL4_Word page_count =
+        (seL4_Word)((required_bytes + page_size - 1) / page_size);
+    if (page_count == 0 || page_count > 16 ||
+        required_bytes > (uint64_t)fb->pitch * fb->height) {
+        puts("HIOS_FRAMEBUFFER_RENDER_SKIPPED reason=invalid_banner_extent");
+        return 0;
+    }
+
+    seL4_CPtr frame_slots = 0;
+    if (!find_empty_root_slot_range(bootinfo, page_count, &frame_slots)) {
+        puts("HIOS_FRAMEBUFFER_RENDER_ERROR no_contiguous_root_cspace_slots");
+        return -1;
+    }
+    const seL4_Error retype = seL4_Untyped_Retype(
+        hios_framebuffer_device_untyped_slot, seL4_X86_4K, 0,
+        seL4_CapInitThreadCNode, 0, 0, frame_slots, page_count);
+    if (retype != seL4_NoError) {
+        printf("HIOS_FRAMEBUFFER_RENDER_ERROR device_frame_retype result=%u\n",
+               (unsigned)retype);
+        return -1;
+    }
+
+    for (seL4_Word i = 0; i < page_count; ++i) {
+        const seL4_Word vaddr = HIOS_FB_BANNER_VADDR + i * page_size;
+        const seL4_Error map = seL4_X86_Page_Map(
+            frame_slots + i, seL4_CapInitThreadVSpace, vaddr,
+            seL4_ReadWrite, seL4_X86_Uncacheable);
+        if (map != seL4_NoError) {
+            printf("HIOS_FRAMEBUFFER_RENDER_ERROR page_map index=%" PRIuPTR
+                   " vaddr=0x%" PRIxPTR " result=%u\n",
+                   (uintptr_t)i, (uintptr_t)vaddr, (unsigned)map);
+            return -1;
+        }
+    }
+
+    printf("HIOS_FRAMEBUFFER_MAP_READY pages=%" PRIuPTR
+           " physical=0x%" PRIx64 " virtual=0x%" PRIxPTR
+           " rights=RW execute=0 cache=UC device_caps_delegated=0\n",
+           (uintptr_t)page_count, fb->addr, (uintptr_t)HIOS_FB_BANNER_VADDR);
+
+    static const char banner[] = "HIOS_PC_BOOTED";
+    volatile uint32_t *framebuffer =
+        (volatile uint32_t *)(uintptr_t)HIOS_FB_BANNER_VADDR;
+    for (unsigned y = 0; y < HIOS_FB_BANNER_HEIGHT; ++y) {
+        volatile uint32_t *row =
+            (volatile uint32_t *)((uintptr_t)framebuffer +
+                                  (uint64_t)y * fb->pitch);
+        for (unsigned x = 0; x < HIOS_FB_BANNER_WIDTH; ++x) {
+            row[x] = 0x00000000u;
+        }
+        for (unsigned character = 0; character < sizeof(banner) - 1; ++character) {
+            const uint8_t bits = hios_font5x7_row(banner[character], y);
+            for (unsigned glyph_x = 0; glyph_x < 5; ++glyph_x) {
+                if ((bits & (1u << (4u - glyph_x))) != 0) {
+                    row[character * 6u + glyph_x] = 0xffffffffu;
+                }
+            }
+        }
+    }
+    __sync_synchronize();
+    printf("HIOS_PC_BOOTED display=gop resolution=%ux%u bpp=%u"
+           " banner=HIOS_PC_BOOTED pages=%" PRIuPTR " write=UC_RW_NX\n",
+           (unsigned)fb->width, (unsigned)fb->height, (unsigned)fb->bpp,
+           (uintptr_t)page_count);
+    return 0;
+}
+
+    if (render_hios_boot_banner(bootinfo) != 0) {
+        puts("HIOS_FRAMEBUFFER_RENDER_ERROR banner_render_failed");
+        fflush(stdout);
+        for (;;) {
+            seL4_Yield();
+        }
+    }
 
     for (;;) {
         seL4_Yield();
