@@ -231,7 +231,11 @@ static void hios_service_client(seL4_Word generation, seL4_Word flags)
 
     hios_service_status_send(HIOS_SERVICE_ROLE_CLIENT, generation,
                              HIOS_SERVICE_STATUS_OK, 4);
-    seL4_Send(5, seL4_MessageInfo_new(0, 0, 0, 0));
+    seL4_Word notification_mr0 = 0, notification_mr1 = 0;
+    seL4_Word notification_mr2 = 0, notification_mr3 = 0;
+    seL4_SendWithMRs(5, seL4_MessageInfo_new(0, 0, 0, 0),
+                     &notification_mr0, &notification_mr1,
+                     &notification_mr2, &notification_mr3);
 
     if ((flags & HIOS_SERVICE_MODE_NO_PRIVATE_FAULT) == 0) {
         /* Generation one deliberately faults; the replacement generation
