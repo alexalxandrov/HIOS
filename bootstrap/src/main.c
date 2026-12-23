@@ -1603,9 +1603,10 @@ static int run_persistent_supervisor_tcb_experiment(
     seL4_Word ready_generation = 0;
     seL4_Word endpoint_count = 0;
     seL4_Word authority_class = 0;
+    seL4_Word ready_reserved = 0;
     const seL4_MessageInfo_t ready = seL4_RecvWithMRs(
         reply_endpoint, &badge, &ready_generation, &endpoint_count,
-        &authority_class, 0);
+        &authority_class, &ready_reserved);
     if (seL4_MessageInfo_get_label(ready) != HIOS_SUPERVISOR_READY_LABEL ||
         seL4_MessageInfo_get_length(ready) != 3 ||
         seL4_MessageInfo_get_extraCaps(ready) != 0 ||
