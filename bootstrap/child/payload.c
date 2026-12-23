@@ -144,8 +144,15 @@ static void hios_service_server(seL4_Word generation, seL4_Word flags)
     }
 
     seL4_Word notification_badge = 0;
-    seL4_Wait(5, &notification_badge);
-    if (notification_badge != HIOS_SERVICE_NOTIFICATION_CLIENT_BADGE) {
+    seL4_Word notification_mr0 = 0, notification_mr1 = 0;
+    seL4_Word notification_mr2 = 0, notification_mr3 = 0;
+    const seL4_MessageInfo_t notification_info = seL4_RecvWithMRs(
+        5, &notification_badge, &notification_mr0, &notification_mr1,
+        &notification_mr2, &notification_mr3);
+    if (seL4_MessageInfo_get_label(notification_info) != 0 ||
+        seL4_MessageInfo_get_length(notification_info) != 0 ||
+        seL4_MessageInfo_get_extraCaps(notification_info) != 0 ||
+        notification_badge != HIOS_SERVICE_NOTIFICATION_CLIENT_BADGE) {
         hios_service_report(HIOS_SERVICE_ROLE_SERVER, generation,
                             HIOS_SERVICE_STATUS_BAD_MESSAGE, 4);
     }
@@ -224,7 +231,7 @@ static void hios_service_client(seL4_Word generation, seL4_Word flags)
 
     hios_service_status_send(HIOS_SERVICE_ROLE_CLIENT, generation,
                              HIOS_SERVICE_STATUS_OK, 4);
-    seL4_Signal(5);
+    seL4_Send(5, seL4_MessageInfo_new(0, 0, 0, 0));
 
     if ((flags & HIOS_SERVICE_MODE_NO_PRIVATE_FAULT) == 0) {
         /* Generation one deliberately faults; the replacement generation
