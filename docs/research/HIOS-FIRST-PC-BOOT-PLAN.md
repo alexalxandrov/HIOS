@@ -2,7 +2,16 @@
 
 ## 0. Current hosted qualification result — 2026-12-23
 
-**Hosted first-boot path: PASS in QEMU/OVMF. Physical Target 001 boot: NOT YET ATTEMPTED.**
+**Hosted first-boot path: PASS in QEMU/OVMF. First physical attempt: reached the GRUB UEFI entry marker only; HIOS first-boot acceptance remains NOT PASSED.**
+
+Owner-reported physical attempt on 2026-12-23:
+```text
+error: serial port 'com0' isn't found.
+error: terminal 'serial' isn't found.
+error: terminal 'serial' isn't found.
+HIOS_GRUB_UEFI_ENTRY
+```
+This confirms the UEFI → GRUB EFI entry stage only. The missing COM0/serial-terminal messages are GRUB console diagnostics; they do not prove a fatal boot failure, but the observation also does not prove Multiboot2 handoff, seL4 entry, physical BootInfo validation or `HIOS_PC_BOOTED`. Retained details and the next diagnostic gate are in [HIOS-FIRST-BOOT-OBSERVATIONS.md](HIOS-FIRST-BOOT-OBSERVATIONS.md).
 
 Candidate revision: `feature/persistent-supervisor-tcb-prototype` commit `fb77ccc450cb8dc8e46c44d81ade5d0a79c6d62e`.
 
