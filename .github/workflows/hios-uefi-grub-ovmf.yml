@@ -192,19 +192,26 @@ jobs:
           SOURCE="$RUNNER_TEMP/hios-bootstrap-source/hios-elf-evidence"
           mkdir -p "$OUT"
           DISK="$OUT/hios-uefi-usb.img"
+          ESP_START_LBA=2048
+          ESP_SECTORS=258048
+          ESP_END_LBA=$((ESP_START_LBA + ESP_SECTORS - 1))
+          ESP_OFFSET_BYTES=$((ESP_START_LBA * 512))
           truncate -s 128M "$DISK"
           sgdisk --zap-all \
-            --new=1:2048:+126M \
+            --new="1:${ESP_START_LBA}:${ESP_END_LBA}" \
             --typecode=1:ef00 \
             --change-name=1:HIOSBOOT \
             "$DISK"
           sgdisk --verify "$DISK"
-          # The ESP starts at LBA 2048 (1 MiB). mtools writes directly at that offset.
-          mformat -i "$DISK@@1048576" -F -v HIOSBOOT ::
-          mmd -i "$DISK@@1048576" ::/EFI
-          mmd -i "$DISK@@1048576" ::/EFI/BOOT
-          mmd -i "$DISK@@1048576" ::/boot
-          mmd -i "$DISK@@1048576" ::/boot/grub
+          # Format exactly the GPT ESP extent. Without -T, mformat detects all
+          # bytes after the 1-MiB offset and can declare a FAT volume larger
+          # than its GPT partition. -H records the ESP's starting LBA in BPB.
+          mformat -i "$DISK@@${ESP_OFFSET_BYTES}" -F -T "$ESP_SECTORS" \
+            -H "$ESP_START_LBA" -v HIOSBOOT ::
+          mmd -i "$DISK@@${ESP_OFFSET_BYTES}" ::/EFI
+          mmd -i "$DISK@@${ESP_OFFSET_BYTES}" ::/EFI/BOOT
+          mmd -i "$DISK@@${ESP_OFFSET_BYTES}" ::/boot
+          mmd -i "$DISK@@${ESP_OFFSET_BYTES}" ::/boot/grub
 
           cp "$SOURCE/kernel.elf" "$OUT/kernel.elf"
           cp "$SOURCE/hios-bootstrap-image-x86_64-pc99" "$OUT/hios-rootserver"
@@ -315,15 +322,19 @@ jobs:
             --config="$OUT/grub-early.cfg" \
             part_gpt fat search search_label multiboot2 serial terminal echo halt normal video efi_gop video_fb
 
-          mcopy -i "$DISK@@1048576" "$OUT/BOOTX64.EFI" ::/EFI/BOOT/BOOTX64.EFI
-          mcopy -i "$DISK@@1048576" "$OUT/grub.cfg" ::/boot/grub/grub.cfg
-          mcopy -i "$DISK@@1048576" "$OUT/kernel.elf" ::/boot/sel4kernel
-          mcopy -i "$DISK@@1048576" "$OUT/hios-rootserver" ::/boot/hios-rootserver
+          mcopy -i "$DISK@@${ESP_OFFSET_BYTES}" "$OUT/BOOTX64.EFI" ::/EFI/BOOT/BOOTX64.EFI
+          mcopy -i "$DISK@@${ESP_OFFSET_BYTES}" "$OUT/grub.cfg" ::/boot/grub/grub.cfg
+          mcopy -i "$DISK@@${ESP_OFFSET_BYTES}" "$OUT/kernel.elf" ::/boot/sel4kernel
+          mcopy -i "$DISK@@${ESP_OFFSET_BYTES}" "$OUT/hios-rootserver" ::/boot/hios-rootserver
 
-          mdir -i "$DISK@@1048576" ::/
-          mdir -i "$DISK@@1048576" ::/EFI/BOOT
-          mdir -i "$DISK@@1048576" ::/boot
-          mdir -i "$DISK@@1048576" ::/boot/grub
+          python3 "$GITHUB_WORKSPACE/tools/verify_uefi_image.py" "$DISK" \
+            | tee "$OUT/image-validation.txt"
+          cat "$OUT/image-validation.txt" >> "$GITHUB_STEP_SUMMARY"
+
+          mdir -i "$DISK@@${ESP_OFFSET_BYTES}" ::/
+          mdir -i "$DISK@@${ESP_OFFSET_BYTES}" ::/EFI/BOOT
+          mdir -i "$DISK@@${ESP_OFFSET_BYTES}" ::/boot
+          mdir -i "$DISK@@${ESP_OFFSET_BYTES}" ::/boot/grub
           file "$OUT/BOOTX64.EFI"
           objdump -h "$OUT/BOOTX64.EFI" > "$OUT/grub-efi-sections.txt"
           cp "$RUNNER_TEMP/bootstrap-run-identity.json" "$OUT/"
