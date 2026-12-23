@@ -7,7 +7,7 @@ on:
         description: Successful HIOS bootstrap/QEMU run whose kernel and root-task artifacts are used
         required: true
         type: string
-        default: "51336315466"
+        default: "51350298505"
   push:
     branches:
       - feature/grub-uefi-ovmf-prototype
@@ -37,8 +37,8 @@ jobs:
         shell: bash
 
     env:
-      BOOTSTRAP_RUN_ID: ${{ inputs.bootstrap_run_id || '51336315466' }}
-      EXPECTED_BOOTSTRAP_SHA: "f97d8faa4e714764b1d6032cde596907c1ada1d8"
+      BOOTSTRAP_RUN_ID: ${{ inputs.bootstrap_run_id || '51350298505' }}
+      EXPECTED_BOOTSTRAP_SHA: "c0b18d07c5d172cec0f0d75e974f76082614b7fb"
 
     steps:
       - name: Checkout HIOS boot-chain test
@@ -86,6 +86,7 @@ jobs:
           # Prefer Multiboot2: the pinned x86 kernel accepts explicit ACPI RSDP
           # and framebuffer tags, which a UEFI loader must hand off.
           grub-file --is-x86-multiboot2 "$EVIDENCE/kernel.elf"
+          python3 "$GITHUB_WORKSPACE/tools/verify_multiboot2_framebuffer_header.py" "$EVIDENCE/kernel.elf"
           file "$EVIDENCE/kernel.elf" "$EVIDENCE/hios-bootstrap-image-x86_64-pc99"
           readelf -W -h -l "$EVIDENCE/kernel.elf" > "$RUNNER_TEMP/kernel-readelf.txt"
           {
@@ -307,10 +308,50 @@ jobs:
             echo "seL4 did not report the required UEFI ACPI handoff"
             exit 1
           fi
+          if ! grep -Fq 'Got framebuffer info in multiboot2.' "$SERIAL"; then
+            echo "seL4 did not receive a Multiboot2 framebuffer tag from GRUB/OVMF"
+            exit 1
+          fi
+          if ! grep -Fq 'HIOS_FRAMEBUFFER_INFO_READY' "$SERIAL"; then
+            echo "HIOS root task did not validate the seL4 framebuffer BootInfo chunk"
+            exit 1
+          fi
           if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|EXEC|VSPACE|SERVICE|SUPERVISOR)_ERROR' "$SERIAL" "$DEBUG" "$QEMU_LOG"; then
             echo "UEFI/GRUB boot emitted a fatal HIOS error"
             exit 1
           fi
+          python3 - "$SERIAL" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          log = Path(sys.argv[1]).read_text(errors="replace")
+          fb = re.search(
+              r"HIOS_FRAMEBUFFER_INFO_READY address=(0x[0-9a-fA-F]+) "
+              r"pitch=([0-9]+) width=([0-9]+) height=([0-9]+) "
+              r"bpp=([0-9]+) type=([0-9]+) bytes=([0-9]+)",
+              log,
+          )
+          if not fb:
+              raise SystemExit("missing validated HIOS framebuffer metadata")
+          address, pitch, width, height, bpp, pixel_type, byte_length = (
+              int(value, 16) if index == 0 else int(value)
+              for index, value in enumerate(fb.groups())
+          )
+          if address == 0 or width == 0 or height == 0 or pitch == 0:
+              raise SystemExit("framebuffer contains a null address or zero geometry")
+          if bpp not in (8, 15, 16, 24, 32) or pixel_type not in (0, 1, 2):
+              raise SystemExit("framebuffer uses an unsupported pixel layout")
+          if pitch < (width * bpp + 7) // 8 or byte_length != pitch * height:
+              raise SystemExit("framebuffer pitch/size does not cover the reported geometry")
+          if address + byte_length >= (1 << 64):
+              raise SystemExit("framebuffer physical range overflows")
+          print(
+              f"HIOS_UEFI_FRAMEBUFFER_HANDOFF_READY address={address:#x} "
+              f"resolution={width}x{height} bpp={bpp} type={pixel_type} "
+              f"pitch={pitch} bytes={byte_length}"
+          )
+          PY
           python3 - "$SERIAL" <<'PY'
           import re
           import sys
