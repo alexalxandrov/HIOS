@@ -48,8 +48,6 @@ volatile seL4_Word hios_child_private_state = 0x5052495641544531ULL;
 #define HIOS_SERVICE_MODE_NO_PRIVATE_FAULT ((seL4_Word)1u)
 #define HIOS_SERVICE_NOTIFICATION_TAG_SHIFT 8u
 #define HIOS_SERVICE_NOTIFICATION_CLIENT_BADGE ((seL4_Word)0xc33u)
-#define HIOS_SERVICE_STATUS_OK ((seL4_Word)0u)
-#define HIOS_SERVICE_STATUS_BAD_MESSAGE ((seL4_Word)1u)
 #define HIOS_SERVICE_STATUS_NOTIFICATION_RECEIVED ((seL4_Word)5u)
 
 static int hios_service_validate_cspace(seL4_Word notification_tag)
