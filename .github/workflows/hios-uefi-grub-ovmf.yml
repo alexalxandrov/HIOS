@@ -83,7 +83,9 @@ jobs:
             cd "$EVIDENCE"
             sha256sum --check SHA256SUMS
           )
-          grub-file --is-x86-multiboot "$EVIDENCE/kernel.elf"
+          # Prefer Multiboot2: the pinned x86 kernel accepts explicit ACPI RSDP
+          # and framebuffer tags, which a UEFI loader must hand off.
+          grub-file --is-x86-multiboot2 "$EVIDENCE/kernel.elf"
           file "$EVIDENCE/kernel.elf" "$EVIDENCE/hios-bootstrap-image-x86_64-pc99"
           readelf -W -h -l "$EVIDENCE/kernel.elf" > "$RUNNER_TEMP/kernel-readelf.txt"
           {
@@ -133,26 +135,29 @@ jobs:
           cp "$SOURCE/hios-bootstrap-image-x86_64-pc99" "$OUT/hios-rootserver"
           cat > "$OUT/grub.cfg" <<'GRUBCFG'
           set timeout=0
+          set gfxmode=auto
+          set gfxpayload=keep
           serial --unit=0 --speed=115200
           terminal_output serial
           terminal_input serial
           echo HIOS_GRUB_UEFI_ENTRY
           search --no-floppy --label --set=root HIOSBOOT
-          multiboot /boot/sel4kernel
-          module /boot/hios-rootserver
+          multiboot2 /boot/sel4kernel
+          module2 /boot/hios-rootserver
           boot
           GRUBCFG
 
-          GRUB_MODULE_DIR="$(dirname "$(find /usr/lib/grub -type f -name multiboot.mod -print -quit)")"
+          GRUB_MODULE_DIR="$(dirname "$(find /usr/lib/grub -type f -name multiboot2.mod -print -quit)")"
           test -d "$GRUB_MODULE_DIR"
-          test -s "$GRUB_MODULE_DIR/multiboot.mod"
+          test -s "$GRUB_MODULE_DIR/multiboot2.mod"
+          test -s "$GRUB_MODULE_DIR/efi_gop.mod"
           grub-mkimage \
             --directory="$GRUB_MODULE_DIR" \
             --format=x86_64-efi \
             --output="$OUT/BOOTX64.EFI" \
             --prefix=/boot/grub \
             --config="$OUT/grub.cfg" \
-            part_gpt fat search search_label multiboot normal serial terminal echo
+            part_gpt fat search search_label multiboot2 serial terminal echo video efi_gop video_fb
 
           mcopy -i "$DISK@@1048576" "$OUT/BOOTX64.EFI" ::/EFI/BOOT/BOOTX64.EFI
           mcopy -i "$DISK@@1048576" "$OUT/kernel.elf" ::/boot/sel4kernel
