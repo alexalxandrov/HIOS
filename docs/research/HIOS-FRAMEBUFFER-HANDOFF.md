@@ -1,6 +1,6 @@
 # HIOS UEFI framebuffer metadata handoff
 
-**Status:** implemented and tested in hosted OVMF, metadata-only.
+**Status:** UEFI metadata handoff, device-Untyped coverage audit, and one bounded framebuffer banner write passed in hosted OVMF; pixel readback and hardware qualification remain open.
 **Pinned kernel:** seL4 17.0.0 X64, source commit `62e345c240a15671484530b4e6e069ce266c28d7`.
 **Feature branch:** `feature/grub-uefi-ovmf-prototype`, PR #31.
 
@@ -12,6 +12,8 @@
 4. In OVMF, the pinned seL4 kernel reports `Got framebuffer info in multiboot2.` and parses the type-8 framebuffer information tag.
 5. seL4 copies the common 22-byte framebuffer record into an extra BootInfo chunk with ID `SEL4_BOOTINFO_HEADER_X86_FRAMEBUFFER` (ID 4).
 6. HIOS root task walks the extra BootInfo chunk sequence with bounds checks, validates the framebuffer record and reports `HIOS_FRAMEBUFFER_INFO_READY`.
+7. The root task audits the BootInfo Untyped descriptors without modifying them and identifies a device-Untyped covering the full page-rounded framebuffer range.
+8. The initial task retypes eight 4-KiB device frames, maps them at virtual `0x580000` with RW/NX rights and the x86 UC memory attribute, and writes the `HIOS_PC_BOOTED` 5×7 banner. The device cap is not transferred to a service CSpace.
 
 The 22-byte payload layout in the pinned kernel is:
 
@@ -27,25 +29,28 @@ Bootstrap build and disposable QEMU:
 - [Run #51350298505](https://github.com/alexalxandrov/HIOS/actions/runs/51350298505) — successful.
 - Commit: `c0b18d07c5d172cec0f0d75e974f76082614b7fb`.
 
-UEFI/OVMF:
-- [Run #51350785047](https://github.com/alexalxandrov/HIOS/actions/runs/51350785047) — successful.
-- Commit: `e5481a630e0e1f0b2995e1eac1c1ea2a797ffa33`.
+UEFI/OVMF metadata and first-banner write:
+- [Run #51356117694](https://github.com/alexalxandrov/HIOS/actions/runs/51356117694) — successful.
+- Workflow commit: `17a6eab79f86140fb593f963882d858142b423e7`; bootstrap artifact source commit: `50ac5f63a54f2ede6d9ebf7ea1f4ec4e9895ca3d`.
 - Kernel physical interval: `[0x100000, 0xa13000)`.
 - Rootserver module interval: `[0x1992000, 0x23a5000)`; intervals do not overlap.
-- Framebuffer reported by seL4: address `0x80000000`, pitch `5120`, resolution `1280x800`, `32 bpp`, type `1` (RGB), length `4096000` bytes.
-- HIOS root task emitted `HIOS_FRAMEBUFFER_INFO_READY`; CI parsed it and emitted `HIOS_UEFI_FRAMEBUFFER_HANDOFF_READY`.
+- Framebuffer reported by seL4: address `0x80000000`, pitch `5120`, resolution `1280x800`, `32 bpp`, type `1`, length `4096000` bytes.
+- Device-Untyped cap slot `366` covers `[0x80000000, 0xc0000000)`, size bits `30`.
+- The initial task mapped eight 4-KiB pages at virtual `0x580000`, rights RW/NX, memory type UC, no capability delegation, then emitted `HIOS_PC_BOOTED display=gop`.
+- The framebuffer is mapped only for the first banner; no display service, compositor, input service or general renderer exists.
 
 ## Scope and limitations
 
-This proves transfer and validation of framebuffer metadata in the disposable OVMF environment. It does **not** prove a physical GOP handoff on Target 001, establish the corresponding physical memory as safe to map, or perform any framebuffer memory access.
+This proves transfer and validation of framebuffer metadata, device-Untyped coverage, a bounded frame mapping, and banner writes in the disposable OVMF environment. It does **not** prove a physical GOP handoff or physical display output on Target 001. The current source adds pixel-by-pixel readback of all 588 banner pixels and a checksum; that additional check awaits hosted OVMF CI evidence.
 
-The current root task does not map or write the physical framebuffer. No display banner, pixel renderer or display service exists yet. The first-pixel gate must separately establish:
+Current mapping contract:
+- only eight 4-KiB device frames (32 KiB) are retyped for the first banner;
+- the entire page-rounded range is first checked against BootInfo device-Untyped descriptors;
+- mapping is in the initial task's VSpace only, with RW/NX rights and x86 Uncacheable (UC) memory type;
+- the device-Untyped and derived frame capabilities are not copied into a service CSpace;
+- the banner write occurs after the finite service/fault/restart bootstrap experiment.
 
-- which device Untyped capability (if any) safely covers the entire framebuffer range;
-- exact page alignment, size and memory-type/cache attributes for mapping on x86_64;
-- minimal read/write, non-executable authority retained by the trusted first task only;
-- no framebuffer/device capability transfer into service CSpaces in the first-boot profile;
-- a bounded black/white test pattern and visible `HIOS_PC_BOOTED` banner in QEMU/OVMF before considering physical hardware.
+The mapping is not a display driver or a general framebuffer allocator. No display service, compositor, input service or graphics acceleration exists. Do not infer RGB channel masks from the BootInfo record: the pinned seL4 type retains only the common 22-byte fields. The 5×7 banner is restricted to the RGB 32-bpp mode currently selected by OVMF.
 
 Do not infer RGB channel masks from this BootInfo record: the pinned seL4 type retains only the common 22-byte fields. A first diagnostic should use color-independent black/white values or obtain and validate richer pixel-format metadata before introducing a general renderer.
 
