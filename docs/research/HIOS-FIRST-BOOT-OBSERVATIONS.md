@@ -57,3 +57,25 @@ Validation update: bootstrap/QEMU run [#233](https://github.com/alexalxandrov/HI
 
 **Current physical observation:** screen remains at `HIOS_GRUB_UEFI_ENTRY`; the next-stage failure location is not yet isolated.
 
+
+
+## 2026-12-23 — Kali recovery after the physical HIOS stall
+
+**Evidence class:** owner-reported outcome immediately after the first physical HIOS boot attempt.
+
+After the display remained stuck at `HIOS_GRUB_UEFI_ENTRY`, the owner restarted/returned to the existing system and reported: **“Kali загрузилась.”** The existing Kali boot path was therefore available and successfully booted after the HIOS test.
+
+### What this establishes
+
+- The laptop successfully returned to a working Kali boot after the unsuccessful HIOS attempt.
+- The external-media test did not leave the machine unable to boot its existing Kali installation.
+- This is a useful recovery observation, separate from the GRUB-entry observation.
+
+### What this does not establish
+
+- It does not locate the HIOS stall beyond the last visible `HIOS_GRUB_UEFI_ENTRY` marker.
+- It does not prove that GRUB loaded the Multiboot2 kernel/module, that seL4 entered, or that HIOS ran.
+- It does not satisfy `HIOS_PC_BOOTED` or the complete first-boot acceptance criteria.
+- It is not a substitute for a fresh read-only inventory and a separately documented recovery-path review before another physical attempt.
+
+**Current physical result:** GRUB UEFI entry marker observed; HIOS then stalled at that visible stage; existing Kali successfully booted afterward. No physical HIOS kernel-entry or readiness marker has been reported.
