@@ -962,12 +962,580 @@ static void __attribute__((no_stack_protector)) child_task_entry(void)
 }
 
 
+#define HIOS_SERVICE_SLOT_COUNT 30u
+#define HIOS_SERVICE_SERVER_BASE 8u
+#define HIOS_SERVICE_CLIENT_BASE 19u
+#define HIOS_SERVICE_SERVER_SLOT_COUNT 11u
+#define HIOS_SERVICE_CLIENT_SLOT_COUNT 10u
+
+enum {
+    HIOS_SVC_PML4 = 0,
+    HIOS_SVC_PDPT,
+    HIOS_SVC_PD,
+    HIOS_SVC_PT,
+    HIOS_SVC_TEXT,
+    HIOS_SVC_RODATA,
+    HIOS_SVC_DATA,
+    HIOS_SVC_STACK,
+    HIOS_SVC_IPC,
+    HIOS_SVC_SHARED,
+    HIOS_SVC_PRIVATE
+};
+
+typedef struct {
+    seL4_CPtr cnode_slot;
+    seL4_CPtr tcb_slot;
+    seL4_CPtr slots[HIOS_SERVICE_SERVER_SLOT_COUNT];
+    seL4_Word role;
+    seL4_Word generation;
+    seL4_Word slot_count;
+    bool server;
+} hios_service_context_t;
+
+static int retype_service_object(seL4_CPtr source, seL4_Word object_type,
+                                 seL4_Word size_bits, seL4_CPtr destination,
+                                 const char *name)
+{
+    const seL4_Error result = seL4_Untyped_Retype(
+        source, object_type, size_bits, seL4_CapInitThreadCNode,
+        0, 0, destination, 1);
+    printf("HIOS_SERVICE_RETYPE name=%s slot=%" PRIuPTR
+           " size_bits=%" PRIuPTR " result=%u\n",
+           name, (uintptr_t)destination, (uintptr_t)size_bits, (unsigned)result);
+    if (result != seL4_NoError ||
+        seL4_DebugCapIdentify(destination) == HIOS_CAP_TAG_NULL) {
+        printf("HIOS_SERVICE_ERROR retype_failed name=%s result=%u\n",
+               name, (unsigned)result);
+        return -1;
+    }
+    return 0;
+}
+
+static int prepare_service_vspace(const seL4_BootInfo *bootinfo,
+                                  seL4_CPtr service_source,
+                                  seL4_CPtr shared_owner_slot,
+                                  seL4_CPtr fault_endpoint_slot,
+                                  seL4_CPtr request_endpoint_slot,
+                                  seL4_CPtr response_endpoint_slot,
+                                  seL4_CPtr monitor_endpoint_slot,
+                                  hios_service_context_t *ctx)
+{
+    (void)bootinfo;
+    const seL4_Word cspace_data =
+        seL4_CNode_CapData_new(0, HIOS_CHILD_CNODE_GUARD_BITS).words[0];
+    const char *prefix = ctx->server ? "server" : "client";
+
+    if (retype_service_object(service_source, seL4_X64_PML4Object, 0,
+                              ctx->slots[HIOS_SVC_PML4], "service_pml4") != 0 ||
+        retype_service_object(service_source, seL4_X86_PDPTObject, 0,
+                              ctx->slots[HIOS_SVC_PDPT], "service_pdpt") != 0 ||
+        retype_service_object(service_source, seL4_X86_PageDirectoryObject, 0,
+                              ctx->slots[HIOS_SVC_PD], "service_page_directory") != 0 ||
+        retype_service_object(service_source, seL4_X86_PageTableObject, 0,
+                              ctx->slots[HIOS_SVC_PT], "service_page_table") != 0 ||
+        retype_service_object(service_source, seL4_X86_4K, 0,
+                              ctx->slots[HIOS_SVC_TEXT], "service_text_frame") != 0 ||
+        retype_service_object(service_source, seL4_X86_4K, 0,
+                              ctx->slots[HIOS_SVC_RODATA], "service_rodata_frame") != 0 ||
+        retype_service_object(service_source, seL4_X86_4K, 0,
+                              ctx->slots[HIOS_SVC_DATA], "service_data_frame") != 0 ||
+        retype_service_object(service_source, seL4_X86_4K, 0,
+                              ctx->slots[HIOS_SVC_STACK], "service_stack_frame") != 0 ||
+        retype_service_object(service_source, seL4_X86_4K, 0,
+                              ctx->slots[HIOS_SVC_IPC], "service_ipc_frame") != 0) {
+        return -1;
+    }
+
+    const seL4_Error shared_copy = seL4_CNode_Copy(
+        seL4_CapInitThreadCNode, ctx->slots[HIOS_SVC_SHARED], seL4_WordBits,
+        seL4_CapInitThreadCNode, shared_owner_slot, seL4_WordBits,
+        seL4_ReadWrite);
+    printf("HIOS_SERVICE_SHARED_COPY role=%" PRIuPTR " result=%u\n",
+           (uintptr_t)ctx->role, (unsigned)shared_copy);
+    if (shared_copy != seL4_NoError) {
+        puts("HIOS_SERVICE_ERROR shared_frame_copy_failed");
+        return -1;
+    }
+
+    if (ctx->server &&
+        retype_service_object(service_source, seL4_X86_4K, 0,
+                              ctx->slots[HIOS_SVC_PRIVATE], "server_private_frame") != 0) {
+        return -1;
+    }
+
+    const seL4_Error asid = seL4_X86_ASIDPool_Assign(
+        seL4_CapInitThreadASIDPool, ctx->slots[HIOS_SVC_PML4]);
+    const seL4_Error pdpt = asid == seL4_NoError
+        ? seL4_X86_PDPT_Map(ctx->slots[HIOS_SVC_PDPT],
+                            ctx->slots[HIOS_SVC_PML4], 0,
+                            seL4_X86_Default_VMAttributes)
+        : asid;
+    const seL4_Error pd = pdpt == seL4_NoError
+        ? seL4_X86_PageDirectory_Map(ctx->slots[HIOS_SVC_PD],
+                                     ctx->slots[HIOS_SVC_PML4], 0,
+                                     seL4_X86_Default_VMAttributes)
+        : pdpt;
+    const seL4_Error pt = pd == seL4_NoError
+        ? seL4_X86_PageTable_Map(ctx->slots[HIOS_SVC_PT],
+                                 ctx->slots[HIOS_SVC_PML4], 0x00600000u,
+                                 seL4_X86_Default_VMAttributes)
+        : pd;
+    if (asid != seL4_NoError || pdpt != seL4_NoError ||
+        pd != seL4_NoError || pt != seL4_NoError) {
+        printf("HIOS_SERVICE_ERROR page_table_setup role=%s asid=%u pdpt=%u pd=%u pt=%u\n",
+               prefix, (unsigned)asid, (unsigned)pdpt, (unsigned)pd, (unsigned)pt);
+        return -1;
+    }
+
+    const hios_elf64_ehdr_t *header =
+        (const hios_elf64_ehdr_t *)hios_child_payload_elf_start;
+    const hios_elf64_phdr_t *program_headers =
+        (const hios_elf64_phdr_t *)(hios_child_payload_elf_start + header->phoff);
+    for (seL4_Word i = 0; i < header->phnum; i++) {
+        const hios_elf64_phdr_t *ph = &program_headers[i];
+        if (ph->type != HIOS_ELF_PT_LOAD) {
+            continue;
+        }
+
+        seL4_CPtr frame_slot;
+        seL4_CapRights_t rights;
+        const char *segment_name;
+        if (ph->flags == (HIOS_ELF_PF_R | HIOS_ELF_PF_X)) {
+            frame_slot = ctx->slots[HIOS_SVC_TEXT];
+            rights = seL4_X86_CapRights_setExecute(seL4_CanRead, 1);
+            segment_name = "text_rx";
+        } else if (ph->flags == HIOS_ELF_PF_R) {
+            frame_slot = ctx->slots[HIOS_SVC_RODATA];
+            rights = seL4_CanRead;
+            segment_name = "rodata_r_nx";
+        } else if (ph->flags == (HIOS_ELF_PF_R | HIOS_ELF_PF_W)) {
+            frame_slot = ctx->slots[HIOS_SVC_DATA];
+            rights = seL4_ReadWrite;
+            segment_name = "data_rw_nx";
+        } else {
+            puts("HIOS_SERVICE_ERROR unexpected_elf_segment_flags");
+            return -1;
+        }
+        if (populate_frame_from_embedded_elf(frame_slot, 0x00580000u,
+                                              ph->offset, ph->filesz) != 0 ||
+            map_child_frame(frame_slot, ctx->slots[HIOS_SVC_PML4],
+                            (seL4_Word)ph->vaddr, rights, segment_name) != 0) {
+            return -1;
+        }
+        printf("HIOS_SERVICE_SEGMENT role=%s name=%s vaddr=0x%" PRIxPTR "\n",
+               prefix, segment_name, (uintptr_t)ph->vaddr);
+    }
+
+    if (zero_parent_staging_frame(ctx->slots[HIOS_SVC_STACK],
+                                  0x00580000u, false) != 0 ||
+        map_child_frame(ctx->slots[HIOS_SVC_STACK], ctx->slots[HIOS_SVC_PML4],
+                        HIOS_CHILD_STACK_VADDR, seL4_ReadWrite, "service_stack_rw_nx") != 0 ||
+        zero_parent_staging_frame(ctx->slots[HIOS_SVC_IPC],
+                                  0x00580000u, false) != 0 ||
+        map_child_frame(ctx->slots[HIOS_SVC_IPC], ctx->slots[HIOS_SVC_PML4],
+                        HIOS_CHILD_IPC_VADDR, seL4_ReadWrite, "service_ipc_rw_nx") != 0 ||
+        map_child_frame(ctx->slots[HIOS_SVC_SHARED], ctx->slots[HIOS_SVC_PML4],
+                        HIOS_SERVICE_SHARED_VADDR, seL4_ReadWrite,
+                        "service_shared_rw_nx") != 0) {
+        return -1;
+    }
+
+    if (ctx->server) {
+        if (zero_parent_staging_frame(ctx->slots[HIOS_SVC_PRIVATE],
+                                      0x00580000u, true) != 0) {
+            return -1;
+        }
+        *(volatile seL4_Word *)(uintptr_t)0x00580000u =
+            HIOS_SERVICE_PRIVATE_SERVER_MARKER;
+        if (unmap_child_frame(ctx->slots[HIOS_SVC_PRIVATE],
+                              "server_private_staging") != 0 ||
+            map_child_frame(ctx->slots[HIOS_SVC_PRIVATE],
+                            ctx->slots[HIOS_SVC_PML4],
+                            HIOS_SERVICE_PRIVATE_SERVER_VADDR,
+                            seL4_ReadWrite, "server_private_rw_nx") != 0) {
+            return -1;
+        }
+    }
+
+    const seL4_Error configure = seL4_TCB_Configure(
+        ctx->tcb_slot, 4, ctx->cnode_slot, cspace_data,
+        ctx->slots[HIOS_SVC_PML4], 0,
+        HIOS_CHILD_IPC_VADDR, ctx->slots[HIOS_SVC_IPC]);
+    if (configure != seL4_NoError) {
+        printf("HIOS_SERVICE_ERROR tcb_configure role=%s result=%u\n",
+               prefix, (unsigned)configure);
+        return -1;
+    }
+    const seL4_Error priority = seL4_TCB_SetPriority(
+        ctx->tcb_slot, seL4_CapInitThreadTCB, HIOS_CHILD_PRIORITY);
+    if (priority != seL4_NoError) {
+        printf("HIOS_SERVICE_ERROR tcb_priority role=%s result=%u\n",
+               prefix, (unsigned)priority);
+        return -1;
+    }
+
+    seL4_UserContext registers = {0};
+    registers.rip = (seL4_Word)header->entry;
+    registers.rsp = HIOS_CHILD_STACK_VADDR +
+                    (((seL4_Word)1 << seL4_PageBits) - 16);
+    registers.rflags = 0x202;
+    registers.rdi = ctx->role;
+    registers.rsi = ctx->generation;
+    const seL4_Error write_registers =
+        seL4_TCB_WriteRegisters(ctx->tcb_slot, false, 0, 3, &registers);
+    if (write_registers != seL4_NoError) {
+        printf("HIOS_SERVICE_ERROR write_registers role=%s result=%u\n",
+               prefix, (unsigned)write_registers);
+        return -1;
+    }
+    return 0;
+}
+
+static int cleanup_service_vspace(hios_service_context_t *ctx)
+{
+    const char *prefix = ctx->server ? "server" : "client";
+    const seL4_Word frame_indices[] = {
+        HIOS_SVC_TEXT, HIOS_SVC_RODATA, HIOS_SVC_DATA,
+        HIOS_SVC_STACK, HIOS_SVC_IPC, HIOS_SVC_SHARED
+    };
+    const seL4_Word frame_count = ctx->server ? 7 : 6;
+    for (seL4_Word i = 0; i < frame_count; i++) {
+        const seL4_Word index = i < 6 ? frame_indices[i] : HIOS_SVC_PRIVATE;
+        if (unmap_child_frame(ctx->slots[index], prefix) != 0) {
+            return -1;
+        }
+    }
+
+    const seL4_Error pt = seL4_X86_PageTable_Unmap(ctx->slots[HIOS_SVC_PT]);
+    const seL4_Error pd = seL4_X86_PageDirectory_Unmap(ctx->slots[HIOS_SVC_PD]);
+    const seL4_Error pdpt = seL4_X86_PDPT_Unmap(ctx->slots[HIOS_SVC_PDPT]);
+    if (pt != seL4_NoError || pd != seL4_NoError || pdpt != seL4_NoError) {
+        printf("HIOS_SERVICE_ERROR unmap_tables role=%s pt=%u pd=%u pdpt=%u\n",
+               prefix, (unsigned)pt, (unsigned)pd, (unsigned)pdpt);
+        return -1;
+    }
+
+    for (seL4_Word slot = 1; slot <= 4; slot++) {
+        const seL4_Error deleted =
+            seL4_CNode_Delete(ctx->cnode_slot, slot, HIOS_CHILD_CNODE_RADIX);
+        if (deleted != seL4_NoError) {
+            printf("HIOS_SERVICE_ERROR delete_child_cspace role=%s child_slot=%" PRIuPTR " result=%u\n",
+                   prefix, (uintptr_t)slot, (unsigned)deleted);
+            return -1;
+        }
+    }
+    const seL4_Error tcb = seL4_CNode_Delete(
+        seL4_CapInitThreadCNode, ctx->tcb_slot, seL4_WordBits);
+    const seL4_Error cnode = seL4_CNode_Delete(
+        seL4_CapInitThreadCNode, ctx->cnode_slot, seL4_WordBits);
+    if (tcb != seL4_NoError || cnode != seL4_NoError) {
+        printf("HIOS_SERVICE_ERROR delete_service_roots role=%s tcb=%u cnode=%u\n",
+               prefix, (unsigned)tcb, (unsigned)cnode);
+        return -1;
+    }
+
+    for (seL4_Word i = 0; i < ctx->slot_count; i++) {
+        const seL4_Error deleted = seL4_CNode_Delete(
+            seL4_CapInitThreadCNode, ctx->slots[i], seL4_WordBits);
+        if (deleted != seL4_NoError) {
+            printf("HIOS_SERVICE_ERROR delete_vspace_object role=%s slot=%" PRIuPTR " result=%u\n",
+                   prefix, (uintptr_t)ctx->slots[i], (unsigned)deleted);
+            return -1;
+        }
+    }
+    return 0;
+}
+
 static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                                            seL4_CPtr fault_endpoint_slot,
                                            seL4_CPtr endpoint_source_slot,
                                            seL4_CPtr cnode_source_slot,
                                            seL4_CPtr tcb_source_slot,
-                                           seL4_CPtr frame_source_slot);
+                                           seL4_CPtr frame_source_slot)
+{
+    if (bootinfo->empty.end - bootinfo->empty.start < HIOS_SERVICE_SLOT_BLOCK) {
+        puts("HIOS_SERVICE_ERROR insufficient_root_cspace_slots");
+        return -1;
+    }
+
+    const seL4_CPtr block = bootinfo->empty.end - HIOS_SERVICE_SLOT_BLOCK;
+    for (seL4_Word i = 0; i < HIOS_SERVICE_SLOT_BLOCK; i++) {
+        if (require_cap_tag(block + i, HIOS_CAP_TAG_NULL, "service_root_destination") != 0) {
+            puts("HIOS_SERVICE_ERROR root_destination_not_empty");
+            return -1;
+        }
+    }
+
+    const untyped_candidate_t source = select_ram_untyped_excluding(
+        bootinfo, 17, endpoint_source_slot, cnode_source_slot,
+        tcb_source_slot, frame_source_slot);
+    if (!source.found) {
+        puts("HIOS_SERVICE_ERROR no_128k_ram_untyped");
+        return -1;
+    }
+    const seL4_UntypedDesc endpoint_desc =
+        bootinfo->untypedList[endpoint_source_slot - bootinfo->untyped.start];
+    const seL4_UntypedDesc cnode_desc =
+        bootinfo->untypedList[cnode_source_slot - bootinfo->untyped.start];
+    const seL4_UntypedDesc tcb_desc =
+        bootinfo->untypedList[tcb_source_slot - bootinfo->untyped.start];
+    const seL4_UntypedDesc frame_desc =
+        bootinfo->untypedList[frame_source_slot - bootinfo->untyped.start];
+    if (source.descriptor.paddr == endpoint_desc.paddr ||
+        source.descriptor.paddr == cnode_desc.paddr ||
+        source.descriptor.paddr == tcb_desc.paddr ||
+        source.descriptor.paddr == frame_desc.paddr) {
+        puts("HIOS_SERVICE_ERROR service_untyped_not_physically_distinct");
+        return -1;
+    }
+    printf("HIOS_SERVICE_SOURCE slot=%" PRIuPTR " descriptor=%" PRIuPTR
+           " paddr=0x%" PRIxPTR " size_bits=%u\n",
+           (uintptr_t)source.cap, (uintptr_t)source.descriptor_index,
+           (uintptr_t)source.descriptor.paddr, (unsigned)source.descriptor.sizeBits);
+
+    const seL4_CPtr request_endpoint = block + 0;
+    const seL4_CPtr response_endpoint = block + 1;
+    const seL4_CPtr monitor_endpoint = block + 2;
+    const seL4_CPtr server_cnode = block + 3;
+    const seL4_CPtr server_tcb = block + 4;
+    const seL4_CPtr client_cnode = block + 5;
+    const seL4_CPtr client_tcb = block + 6;
+    const seL4_CPtr shared_owner = block + 7;
+
+    if (retype_service_object(endpoint_source_slot, seL4_EndpointObject, 0,
+                              request_endpoint, "request_endpoint") != 0 ||
+        retype_service_object(endpoint_source_slot, seL4_EndpointObject, 0,
+                              response_endpoint, "response_endpoint") != 0 ||
+        retype_service_object(endpoint_source_slot, seL4_EndpointObject, 0,
+                              monitor_endpoint, "monitor_endpoint") != 0 ||
+        retype_service_object(source.cap, seL4_CapTableObject,
+                              HIOS_CHILD_CNODE_RADIX, server_cnode, "server_cnode") != 0 ||
+        retype_service_object(source.cap, seL4_TCBObject, 0,
+                              server_tcb, "server_tcb") != 0 ||
+        retype_service_object(source.cap, seL4_CapTableObject,
+                              HIOS_CHILD_CNODE_RADIX, client_cnode, "client_cnode") != 0 ||
+        retype_service_object(source.cap, seL4_TCBObject, 0,
+                              client_tcb, "client_tcb") != 0 ||
+        retype_service_object(source.cap, seL4_X86_4K, 0,
+                              shared_owner, "service_shared_owner_frame") != 0) {
+        return -1;
+    }
+
+    hios_service_context_t server = {0};
+    hios_service_context_t client = {0};
+    server.cnode_slot = server_cnode;
+    server.tcb_slot = server_tcb;
+    server.role = HIOS_SERVICE_SERVER_ROLE;
+    server.generation = HIOS_SERVICE_PROTOCOL_GENERATION;
+    server.slot_count = HIOS_SERVICE_SERVER_SLOT_COUNT;
+    server.server = true;
+    client.cnode_slot = client_cnode;
+    client.tcb_slot = client_tcb;
+    client.role = HIOS_SERVICE_CLIENT_ROLE;
+    client.generation = HIOS_SERVICE_PROTOCOL_GENERATION;
+    client.slot_count = HIOS_SERVICE_CLIENT_SLOT_COUNT;
+    client.server = false;
+
+    for (seL4_Word i = 0; i < server.slot_count; i++) {
+        server.slots[i] = block + HIOS_SERVICE_SERVER_BASE + i;
+    }
+    for (seL4_Word i = 0; i < client.slot_count; i++) {
+        client.slots[i] = block + HIOS_SERVICE_CLIENT_BASE + i;
+    }
+
+    if (zero_parent_staging_frame(shared_owner, 0x00580000u, false) != 0 ||
+        prepare_service_vspace(bootinfo, source.cap, shared_owner,
+                               fault_endpoint_slot, request_endpoint,
+                               response_endpoint, monitor_endpoint, &server) != 0 ||
+        prepare_service_vspace(bootinfo, source.cap, shared_owner,
+                               fault_endpoint_slot, request_endpoint,
+                               response_endpoint, monitor_endpoint, &client) != 0) {
+        puts("HIOS_SERVICE_ERROR vspace_prepare_failed");
+        return -1;
+    }
+
+    const seL4_Word cspace_data =
+        seL4_CNode_CapData_new(0, HIOS_CHILD_CNODE_GUARD_BITS).words[0];
+    const seL4_CapRights_t fault_rights = seL4_CapRights_new(1, 0, 0, 1);
+    const seL4_Error server_req = seL4_CNode_Mint(
+        server_cnode, 1, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, request_endpoint, seL4_WordBits,
+        seL4_CanRead, 0);
+    const seL4_Error server_reply = seL4_CNode_Mint(
+        server_cnode, 2, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, response_endpoint, seL4_WordBits,
+        seL4_CanWrite, HIOS_SERVICE_SERVER_BADGE);
+    const seL4_Error server_monitor = seL4_CNode_Mint(
+        server_cnode, 3, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, monitor_endpoint, seL4_WordBits,
+        seL4_CanWrite, HIOS_SERVICE_SERVER_BADGE);
+    const seL4_Error server_fault = seL4_CNode_Mint(
+        server_cnode, 4, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, fault_endpoint_slot, seL4_WordBits,
+        fault_rights, 0);
+    const seL4_Error client_req = seL4_CNode_Mint(
+        client_cnode, 1, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, request_endpoint, seL4_WordBits,
+        seL4_CanWrite, HIOS_SERVICE_CLIENT_BADGE);
+    const seL4_Error client_reply = seL4_CNode_Mint(
+        client_cnode, 2, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, response_endpoint, seL4_WordBits,
+        seL4_CanRead, 0);
+    const seL4_Error client_monitor = seL4_CNode_Mint(
+        client_cnode, 3, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, monitor_endpoint, seL4_WordBits,
+        seL4_CanWrite, HIOS_SERVICE_CLIENT_BADGE);
+    const seL4_Error client_fault = seL4_CNode_Mint(
+        client_cnode, 4, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, fault_endpoint_slot, seL4_WordBits,
+        fault_rights, 0);
+    if (server_req != seL4_NoError || server_reply != seL4_NoError ||
+        server_monitor != seL4_NoError || server_fault != seL4_NoError ||
+        client_req != seL4_NoError || client_reply != seL4_NoError ||
+        client_monitor != seL4_NoError || client_fault != seL4_NoError) {
+        printf("HIOS_SERVICE_ERROR endpoint_delegation server=%u/%u/%u/%u client=%u/%u/%u/%u\n",
+               (unsigned)server_req, (unsigned)server_reply, (unsigned)server_monitor,
+               (unsigned)server_fault, (unsigned)client_req, (unsigned)client_reply,
+               (unsigned)client_monitor, (unsigned)client_fault);
+        return -1;
+    }
+
+    for (seL4_Word i = 0; i < 4; i++) {
+        if (seL4_DebugCapIdentify(i + 1) != HIOS_CAP_TAG_ENDPOINT) {
+            puts("HIOS_SERVICE_ERROR server_cspace_validation_failed");
+            return -1;
+        }
+        if (seL4_DebugCapIdentify(i + 1) != HIOS_CAP_TAG_ENDPOINT) {
+            puts("HIOS_SERVICE_ERROR client_cspace_validation_failed");
+            return -1;
+        }
+    }
+
+    const seL4_Error server_resume = seL4_TCB_Resume(server_tcb);
+    if (server_resume != seL4_NoError) {
+        printf("HIOS_SERVICE_ERROR server_resume result=%u\n", (unsigned)server_resume);
+        return -1;
+    }
+    const seL4_Error client_resume = seL4_TCB_Resume(client_tcb);
+    if (client_resume != seL4_NoError) {
+        printf("HIOS_SERVICE_ERROR client_resume result=%u\n", (unsigned)client_resume);
+        return -1;
+    }
+
+    seL4_Word seen_roles = 0;
+    for (seL4_Word i = 0; i < 2; i++) {
+        seL4_Word badge = 0, role = 0, generation = 0, status = 0, processed = 0;
+        const seL4_MessageInfo_t info = seL4_RecvWithMRs(
+            monitor_endpoint, &badge, &role, &generation, &status, &processed);
+        printf("HIOS_SERVICE_MONITOR label=0x%" PRIxPTR " badge=0x%" PRIxPTR
+               " role=%" PRIuPTR " generation=%" PRIuPTR
+               " status=%" PRIuPTR " processed=%" PRIuPTR "\n",
+               (uintptr_t)seL4_MessageInfo_get_label(info), (uintptr_t)badge,
+               (uintptr_t)role, (uintptr_t)generation,
+               (uintptr_t)status, (uintptr_t)processed);
+        const seL4_Word expected_badge =
+            role == HIOS_SERVICE_SERVER_ROLE ? HIOS_SERVICE_SERVER_BADGE :
+            role == HIOS_SERVICE_CLIENT_ROLE ? HIOS_SERVICE_CLIENT_BADGE : 0;
+        if (seL4_MessageInfo_get_label(info) != HIOS_SERVICE_STATUS_LABEL ||
+            seL4_MessageInfo_get_length(info) != 4 ||
+            seL4_MessageInfo_get_extraCaps(info) != 0 ||
+            badge != expected_badge ||
+            generation != HIOS_SERVICE_PROTOCOL_GENERATION ||
+            status != 0 || processed != 4 ||
+            (role != HIOS_SERVICE_SERVER_ROLE && role != HIOS_SERVICE_CLIENT_ROLE)) {
+            puts("HIOS_SERVICE_ERROR monitor_validation_failed");
+            return -1;
+        }
+        const seL4_Word role_bit = role == HIOS_SERVICE_SERVER_ROLE ? 1 : 2;
+        if ((seen_roles & role_bit) != 0) {
+            puts("HIOS_SERVICE_ERROR duplicate_service_status");
+            return -1;
+        }
+        seen_roles |= role_bit;
+    }
+    if (seen_roles != 3) {
+        puts("HIOS_SERVICE_ERROR missing_service_status");
+        return -1;
+    }
+
+    seL4_Word fault_badge = 0, fault_mr0 = 0, fault_mr1 = 0, fault_mr2 = 0, fault_mr3 = 0;
+    const seL4_MessageInfo_t private_fault = seL4_RecvWithMRs(
+        fault_endpoint_slot, &fault_badge, &fault_mr0, &fault_mr1, &fault_mr2, &fault_mr3);
+    const seL4_Word fault_ip = seL4_GetMR(seL4_VMFault_IP);
+    const seL4_Word fault_address = seL4_GetMR(seL4_VMFault_Addr);
+    const seL4_Word prefetch = seL4_GetMR(seL4_VMFault_PrefetchFault);
+    printf("HIOS_SERVICE_PRIVATE_FAULT label=%" PRIuPTR
+           " badge=%" PRIuPTR " ip=0x%" PRIxPTR
+           " addr=0x%" PRIxPTR " prefetch=%" PRIuPTR "\n",
+           (uintptr_t)seL4_MessageInfo_get_label(private_fault),
+           (uintptr_t)fault_badge, (uintptr_t)fault_ip,
+           (uintptr_t)fault_address, (uintptr_t)prefetch);
+    if (!seL4_isVMFault_tag(private_fault) ||
+        fault_address != HIOS_SERVICE_PRIVATE_SERVER_VADDR ||
+        prefetch != 0 || fault_ip < 0x00600000u || fault_ip >= 0x00601000u) {
+        puts("HIOS_SERVICE_ERROR peer_private_memory_was_accessible");
+        return -1;
+    }
+
+    const seL4_Error suspend_client = seL4_TCB_Suspend(client_tcb);
+    const seL4_Error suspend_server = seL4_TCB_Suspend(server_tcb);
+    if (suspend_client != seL4_NoError || suspend_server != seL4_NoError) {
+        printf("HIOS_SERVICE_ERROR suspend_service_tcb client=%u server=%u\n",
+               (unsigned)suspend_client, (unsigned)suspend_server);
+        return -1;
+    }
+    if (cleanup_service_vspace(&client) != 0 ||
+        cleanup_service_vspace(&server) != 0) {
+        puts("HIOS_SERVICE_ERROR service_vspace_cleanup_failed");
+        return -1;
+    }
+
+    const seL4_Error delete_shared_owner =
+        seL4_CNode_Delete(seL4_CapInitThreadCNode, shared_owner, seL4_WordBits);
+    const seL4_Error delete_request =
+        seL4_CNode_Delete(seL4_CapInitThreadCNode, request_endpoint, seL4_WordBits);
+    const seL4_Error delete_response =
+        seL4_CNode_Delete(seL4_CapInitThreadCNode, response_endpoint, seL4_WordBits);
+    const seL4_Error delete_monitor =
+        seL4_CNode_Delete(seL4_CapInitThreadCNode, monitor_endpoint, seL4_WordBits);
+    if (delete_shared_owner != seL4_NoError ||
+        delete_request != seL4_NoError ||
+        delete_response != seL4_NoError ||
+        delete_monitor != seL4_NoError) {
+        printf("HIOS_SERVICE_ERROR delete_shared_or_endpoints owner=%u request=%u response=%u monitor=%u\n",
+               (unsigned)delete_shared_owner, (unsigned)delete_request,
+               (unsigned)delete_response, (unsigned)delete_monitor);
+        return -1;
+    }
+
+    const seL4_Error revoke_service_source = seL4_CNode_Revoke(
+        seL4_CapInitThreadCNode, source.cap, seL4_WordBits);
+    const seL4_Error revoke_endpoint_source = seL4_CNode_Revoke(
+        seL4_CapInitThreadCNode, endpoint_source_slot, seL4_WordBits);
+    if (revoke_service_source != seL4_NoError ||
+        revoke_endpoint_source != seL4_NoError) {
+        printf("HIOS_SERVICE_ERROR revoke_sources service=%u endpoint=%u\n",
+               (unsigned)revoke_service_source, (unsigned)revoke_endpoint_source);
+        return -1;
+    }
+    for (seL4_Word i = 0; i < HIOS_SERVICE_SLOT_BLOCK; i++) {
+        if (require_cap_tag(block + i, HIOS_CAP_TAG_NULL,
+                            "service_slot_after_cleanup") != 0) {
+            puts("HIOS_SERVICE_ERROR root_slot_leaked");
+            return -1;
+        }
+    }
+    if (require_cap_tag(fault_endpoint_slot, HIOS_CAP_TAG_NULL,
+                        "original_fault_endpoint_after_service_cleanup") != 0) {
+        puts("HIOS_SERVICE_ERROR original_endpoint_not_revoked");
+        return -1;
+    }
+
+    puts("HIOS_TWO_SERVICE_IPC_READY services=2 separate_cspaces=1 separate_vspaces=1"
+         " requests=4 invalid_operation=1 stale_generation=1 shared_frame=1"
+         " peer_private_fault=1 cleanup=1");
+    return 0;
+}
 
 static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
                                        seL4_CPtr endpoint_slot,
@@ -1480,6 +2048,13 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
 
     puts("HIOS_CHILD_READY cspace_slots=16 delegated_caps=2 normal_endpoint=CanWrite"
          " fault_endpoint=CanWrite+CanGrantReply shared_vspace=0 memory_isolation=1 child_payload=1");
+
+    if (run_two_service_ipc_experiment(bootinfo, endpoint_slot, endpoint_source_slot,
+                                       cnode_source.cap, tcb_source.cap,
+                                       frame_source.cap) != 0) {
+        puts("HIOS_SERVICE_ERROR two_service_experiment_failed");
+        return -1;
+    }
     return 0;
 }
 
@@ -1520,7 +2095,7 @@ int main(int argc, char *argv[])
         }
     }
 
-    puts("HIOS_BOOTSTRAP_READY prototype=3 authority=child-cspace-send-only-fault-reply vspace=separate-asid memory_isolation=1 services=0");
+    puts("HIOS_BOOTSTRAP_READY prototype=4 authority=child-cspace-send-only-fault-reply vspace=separate-asid memory_isolation=1 services=2");
     fflush(stdout);
 
     for (;;) {
