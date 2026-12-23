@@ -17,10 +17,19 @@ SECTIONS
     .text : ALIGN(0x1000)
     {
         KEEP(*(.text.entry))
-        . = 0x800;
+        /* The supervisor entry has grown beyond the former 0x800 offset.
+         * Keep the dedicated guard probe in a bounded region after it.
+         */
+        . = 0x880;
         KEEP(*(.text.guard_probe))
+        __hios_guard_probe_end = .;
         *(.text .text.*)
     } :text
+
+    ASSERT(__hios_guard_probe_end <= 0x00600900,
+           "guard-page probe exceeds its reserved 0x600880-0x600900 window");
+    ASSERT(SIZEOF(.text) <= 0x1000,
+           "child executable text exceeds its single mapped RX page");
 
     . = ALIGN(0x1000);
     .rodata :
