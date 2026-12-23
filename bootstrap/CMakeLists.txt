@@ -18,6 +18,7 @@ util_libs_import_libraries()
 sel4_libs_import_libraries()
 
 add_executable(hios-bootstrap src/main.c)
+target_include_directories(hios-bootstrap PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_compile_options(hios-bootstrap PRIVATE -Wall -Wextra -Werror)
 # The initial task uses a writable stack; it must not request an executable one.
 target_link_options(hios-bootstrap PRIVATE -Wl,-z,noexecstack)

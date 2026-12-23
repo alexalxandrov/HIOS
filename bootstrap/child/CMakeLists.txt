@@ -8,6 +8,7 @@ set(CMAKE_C_LINK_EXECUTABLE
     "<CMAKE_C_COMPILER> <FLAGS> <CMAKE_C_LINK_FLAGS> <LINK_FLAGS> <OBJECTS> -Wl,--start-group -lgcc -lgcc_eh <LINK_LIBRARIES> -Wl,--end-group -o <TARGET>")
 
 add_executable(hios-child-payload payload.c)
+target_include_directories(hios-child-payload PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../include)
 target_link_libraries(hios-child-payload PRIVATE sel4 sel4_autoconf)
 target_compile_definitions(hios-child-payload PRIVATE NDEBUG)
 target_compile_options(hios-child-payload PRIVATE

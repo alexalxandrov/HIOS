@@ -18,6 +18,7 @@
 
 #include <sel4/config.h>
 #include <sel4/sel4.h>
+#include "hios_supervisor_protocol.h"
 #include <sel4runtime.h>
 
 /* The experiment uses DebugCapIdentify to observe cap tags in the debug
