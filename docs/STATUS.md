@@ -1,3 +1,9 @@
+## 2026-12-23 — owner-confirmed physical boot of enlarged diagnostics panel
+
+- The owner confirms that the latest main-branch physical HIOS boot behaved as expected on Target 001, including the enlarged 2× GOP diagnostics display and progress through the final idle-loop checkpoint. This supersedes the earlier note that the enlarged display had not yet been retested physically.
+- Evidence classification: owner-confirmed physical test feedback. The exact physical-media image SHA-to-boot mapping, captured serial/debug log, fresh read-only firmware/ACPI/memory inventory, multiple subsequent cold boots, controlled physical failure injection and clean recovery to Kali are still not retained as repository artifacts. Do not infer Secure Boot, measured boot, SMP, IOMMU/DMA, driver, storage, network, input, desktop or whole-system formal-verification qualification.
+- The bounded resident-supervisor metadata-ledger prototype is being implemented on feature/supervisor-state-ledger-prototype. It adds a fixed two-service metadata ledger over the existing two Endpoint capabilities only. Bootstrap remains the sole lifecycle executor; ADR-0002 remains PROPOSED. Design: research/HIOS-SUPERVISOR-STATE-LEDGER-DESIGN.md.
+
 ## 2026-12-23 — owner-reported physical HIOS bootstrap and merged 2x GOP diagnostics
 
 - The owner reports that HIOS booted on physical Target 001 from external media and displayed HIOS_PC_BOOTED, Child ELF and Untyped Retype PASS checkpoints, supervisor transition/IPC/recovery checkpoints, PERSISTENT SUPERVISOR TCB READY, PERSISTENT SUPERVISOR LOOP READY, SUPERVISOR EXPERIMENT PASS, and FINAL IDLE LOOP.

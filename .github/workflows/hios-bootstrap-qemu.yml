@@ -15,6 +15,7 @@ on:
       - feature/supervisor-event-loop-prototype
       - feature/grub-uefi-ovmf-prototype
       - feature/persistent-supervisor-tcb-prototype
+      - feature/supervisor-state-ledger-prototype
     paths:
       - "bootstrap/**"
       - "tools/verify_hios_child_elf.py"
@@ -349,6 +350,7 @@ jobs:
             'HIOS_TWO_SERVICE_IPC_READY services=2 separate_cspaces=1 separate_vspaces=1 requests=4 invalid_operation=1 stale_generation=1 shared_frame=1 notification=1 separate_untyped_sources=1 selective_revoke=1 recovery_ping=1 independent_client_restart=1 peer_private_fault=1 cleanup=1'
             'HIOS_PERSISTENT_SUPERVISOR_TCB_READY cspace=separate vspace=separate asid=assigned delegated_caps=2 delegated_untyped=0 device_caps=0'
             'HIOS_PERSISTENT_SUPERVISOR_LOOP_READY'
+            'HIOS_SUPERVISOR_LEDGER_PASS services=2 monotonic_generations=1 bounded_transitions=1 stale_rejected=1 query=1 unregister_stopped_only=1 authority=endpoint_only'
           )
 
           # ADR-0007 requires ten independent cold starts. Each iteration

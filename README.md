@@ -2,7 +2,7 @@
 
 **HIOS is an independent, native, bare-metal operating-system research and development project.**
 
-**Milestone (2026-12-23):** the owner reports the first physical Target 001 boot, with the HIOS GOP display showing the bootstrap and supervisor PASS checkpoints through FINAL IDLE LOOP. This is a first physical bootstrap success, not full hardware qualification; the exact image hash, serial capture, fresh hardware inventory and clean recovery test remain to be retained.
+**Milestone (2026-12-23):** the owner confirms that the latest main-branch HIOS image booted as expected on physical Target 001, including the enlarged 2× GOP diagnostics panel and final idle-loop checkpoint. This is a physical bootstrap milestone, not full hardware qualification; exact physical image-to-boot hash mapping, serial capture, fresh hardware inventory and clean recovery evidence remain to be retained.
 
 The goal is to design and build a security-first, general-purpose desktop OS by combining carefully selected ideas and ported implementations from established operating systems, while keeping one coherent native architecture, ABI, security model, and user experience.
 
@@ -24,9 +24,9 @@ This is **not** a Linux distribution, a Qubes-like VM workstation, or a Genode f
 
 **Kernel foundation selected: standalone seL4 (ADR-0001 ACCEPTED, 2026-12-20).**
 
-**Bootstrap milestone (2026-12-23):** the owner reports that HIOS booted on physical Target 001 from external media and displayed the current bootstrap/supervisor PASS sequence through `FINAL IDLE LOOP`. This establishes a first physical bootstrap result, not complete hardware qualification. Exact image identity/hash, captured serial evidence, fresh read-only hardware inventory, repeat cold boots and clean recovery to Kali remain open. The 2× GOP diagnostic text change is merged in [PR #33](https://github.com/alexalxandrov/HIOS/pull/33); it has passed its PR-head QEMU and UEFI/OVMF checks but has not yet been physically retested.
+**Bootstrap milestone (2026-12-23):** the owner confirms that the latest main-branch HIOS image booted as expected on physical Target 001 and that the enlarged 2× GOP diagnostics panel behaved correctly through `FINAL IDLE LOOP`. This establishes physical bootstrap execution, not complete hardware qualification. Exact physical image identity/hash mapping, captured serial evidence, fresh read-only hardware inventory, repeat cold boots and clean recovery to Kali remain open.
 
-The current integrated bootstrap includes separate child CSpace/VSpace/ASID experiments, two-service IPC and recovery checks, plus a resident supervisor TCB with an endpoint-only PING loop. The supervisor is not yet a production service manager, and ADR-0002 remains PROPOSED. Secure Boot, measured boot, SMP, IOMMU/DMA, device drivers, storage, input, networking and the desktop are not qualified.
+The current integrated bootstrap includes separate child CSpace/VSpace/ASID experiments, two-service IPC and recovery checks, plus a resident supervisor TCB with endpoint-only request/reply authority. The next prototype adds only a bounded two-service lifecycle metadata ledger; the supervisor is not yet a production service manager, and ADR-0002 remains PROPOSED. Secure Boot, measured boot, SMP, IOMMU/DMA, device drivers, storage, input, networking and the desktop are not qualified.
 
 This is an architectural and prototype status, not a claim that a production kernel configuration or complete operating system has already been built or validated.
 
