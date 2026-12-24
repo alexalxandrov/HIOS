@@ -1709,7 +1709,7 @@ static int prepare_service_vspace(seL4_CPtr service_source,
  */
 static int hios_supervisor_test_rpc(seL4_CPtr request_endpoint, seL4_CPtr reply_endpoint,
     seL4_Word request_id, seL4_Word opcode, seL4_Word service_id, seL4_Word generation,
-    seL4_Word value, seL4_Word expected_status, seL4_Word expected_generation, seL4_Word expected_state) {
+    seL4_Word value, seL4_Word expected_status, seL4_Word expected_generation, seL4_Word expected_state, seL4_Word expected_action) {
     seL4_Word wire=HIOS_SUPERVISOR_WIRE_HEADER(HIOS_SUPERVISOR_PROTOCOL_VERSION,opcode,service_id);
     seL4_Word id=request_id;
     seL4_SendWithMRs(request_endpoint,seL4_MessageInfo_new(HIOS_SUPERVISOR_REQUEST_LABEL,0,0,4),&wire,&id,&generation,&value);
@@ -1718,7 +1718,7 @@ static int hios_supervisor_test_rpc(seL4_CPtr request_endpoint, seL4_CPtr reply_
     if (seL4_MessageInfo_get_label(reply)!=HIOS_SUPERVISOR_REPLY_LABEL || seL4_MessageInfo_get_length(reply)!=4 || seL4_MessageInfo_get_extraCaps(reply)!=0 || badge!=0 ||
         HIOS_SUPERVISOR_WIRE_VERSION(reply_wire)!=HIOS_SUPERVISOR_PROTOCOL_VERSION || HIOS_SUPERVISOR_WIRE_OPCODE(reply_wire)!=opcode ||
         HIOS_SUPERVISOR_WIRE_SERVICE_ID(reply_wire)!=service_id || reply_id!=request_id ||
-        HIOS_SUPERVISOR_WIRE_STATUS(status_state)!=expected_status || HIOS_SUPERVISOR_WIRE_STATE(status_state)!=expected_state || reply_generation!=expected_generation) {
+        HIOS_SUPERVISOR_WIRE_STATUS(status_state)!=expected_status || HIOS_SUPERVISOR_WIRE_STATE(status_state)!=expected_state || HIOS_SUPERVISOR_WIRE_ACTION(status_state)!=expected_action || reply_generation!=expected_generation) {
         printf("HIOS_SUPERVISOR_ERROR ledger_rpc id=%" PRIuPTR " op=%" PRIuPTR " status=%" PRIuPTR " expected=%" PRIuPTR "\n",(uintptr_t)request_id,(uintptr_t)opcode,(uintptr_t)HIOS_SUPERVISOR_WIRE_STATUS(status_state),(uintptr_t)expected_status);
         return -1;
     }
@@ -1856,31 +1856,32 @@ static int run_persistent_supervisor_tcb_experiment(
     hios_debug_screen_log("PERSISTENT SUPERVISOR TCB READY");
 
     /* Fixed two-service ledger is exercised over the resident seL4 IPC path. */
-    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,1u,1u,0u,0u,0u,2u,0u,0u)!=0) return -1;
-    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,2u,1u,0u,1u,0u,0u,1u,0u)!=0) return -1;
-    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,3u,2u,1u,1u,1u,0u,1u,1u)!=0) return -1;
-    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,4u,2u,1u,1u,1u,4u,1u,1u)!=0) return -1;
-    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,5u,3u,1u,1u,0u,7u,1u,1u)!=0) return -1;
-    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,6u,3u,1u,1u,2u,0u,1u,2u)!=0) return -1;
-    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,7u,3u,1u,0u,3u,2u,1u,2u)!=0) return -1;
-    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,8u,4u,1u,0u,0u,0u,1u,2u)!=0) return -1;
-    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,9u,3u,1u,1u,3u,0u,1u,3u)!=0) return -1;
-    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,10u,3u,1u,1u,4u,0u,1u,4u)!=0) return -1;
-    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,11u,3u,1u,1u,0u,0u,1u,0u)!=0) return -1;
-    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,12u,5u,1u,1u,0u,0u,1u,0u)!=0) return -1;
-    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,13u,4u,1u,0u,0u,8u,1u,0u)!=0) return -1;
-    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,14u,2u,1u,1u,1u,2u,1u,0u)!=0) return -1;
-    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,15u,2u,1u,2u,1u,0u,2u,1u)!=0) return -1;
-    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,16u,3u,1u,2u,2u,0u,2u,2u)!=0) return -1;
-    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,17u,2u,2u,1u,1u,0u,1u,1u)!=0) return -1;
-    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,18u,3u,2u,1u,2u,0u,1u,2u)!=0) return -1;
-    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,19u,5u,2u,1u,0u,6u,1u,2u)!=0) return -1;
-    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,20u,3u,2u,1u,4u,0u,1u,4u)!=0) return -1;
-    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,21u,3u,2u,1u,0u,0u,1u,0u)!=0) return -1;
-    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,22u,5u,2u,1u,0u,0u,1u,0u)!=0) return -1;
-    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,23u,2u,99u,1u,1u,5u,1u,0u)!=0) return -1;
-    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,24u,6u,1u,2u,0u,3u,2u,2u)!=0) return -1;
-    puts("HIOS_SUPERVISOR_LEDGER_PASS services=2 monotonic_generations=1 bounded_transitions=1 stale_rejected=1 query=1 unregister_stopped_only=1 authority=endpoint_only");
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,1u,1u,0u,0u,0u,2u,0u,0u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,2u,1u,0u,1u,0u,0u,1u,0u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,3u,2u,1u,1u,1u,0u,1u,1u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,4u,2u,1u,1u,1u,4u,1u,1u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,5u,3u,1u,1u,0u,7u,1u,1u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,6u,3u,1u,1u,2u,0u,1u,2u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,7u,3u,1u,0u,3u,2u,1u,2u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,8u,4u,1u,0u,0u,0u,1u,2u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,9u,3u,1u,1u,3u,0u,1u,3u,HIOS_SUPERVISOR_ACTION_ESCALATE_FAULT_TO_GUARDIAN)!=0) return -1;
+    puts("HIOS_SUPERVISOR_GUARDIAN_INTENT action=ESCALATE_FAULT_TO_GUARDIAN service=1 capability_grant=0 guardian_executes=0");
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,10u,3u,1u,1u,4u,0u,1u,4u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,11u,3u,1u,1u,0u,0u,1u,0u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,12u,5u,1u,1u,0u,0u,1u,0u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,13u,4u,1u,0u,0u,8u,1u,0u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,14u,2u,1u,1u,1u,2u,1u,0u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,15u,2u,1u,2u,1u,0u,2u,1u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,16u,3u,1u,2u,2u,0u,2u,2u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,17u,2u,2u,1u,1u,0u,1u,1u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,18u,3u,2u,1u,2u,0u,1u,2u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,19u,5u,2u,1u,0u,6u,1u,2u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,20u,3u,2u,1u,4u,0u,1u,4u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,21u,3u,2u,1u,0u,0u,1u,0u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,22u,5u,2u,1u,0u,0u,1u,0u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,23u,2u,99u,1u,1u,5u,1u,0u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,24u,6u,1u,2u,0u,3u,2u,2u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    puts("HIOS_SUPERVISOR_LEDGER_PASS services=2 monotonic_generations=1 bounded_transitions=1 stale_rejected=1 query=1 fault_escalation_intent=1 guardian_executes=0 authority=endpoint_only");
 
     if (seL4_DebugCapIdentify(supervisor_tcb) == HIOS_CAP_TAG_NULL ||
         seL4_DebugCapIdentify(supervisor_cnode) == HIOS_CAP_TAG_NULL ||

@@ -367,13 +367,13 @@ static void hios_persistent_supervisor_loop(seL4_Word generation) {
         seL4_Word badge=0,wire=0,request_id=0,request_generation=0,value=0;
         const seL4_MessageInfo_t info=seL4_RecvWithMRs(1,&badge,&wire,&request_id,&request_generation,&value);
         hios_supervisor_request_t q={HIOS_SUPERVISOR_WIRE_VERSION(wire),HIOS_SUPERVISOR_WIRE_OPCODE(wire),request_id,HIOS_SUPERVISOR_WIRE_SERVICE_ID(wire),request_generation,value};
-        hios_supervisor_response_t p={HIOS_SUPERVISOR_PROTOCOL_VERSION,q.opcode,q.request_id,HIOS_SUPERVISOR_STATUS_BAD_MESSAGE,q.service_id,q.generation,HIOS_SUPERVISOR_STATE_STOPPED};
+        hios_supervisor_response_t p={HIOS_SUPERVISOR_PROTOCOL_VERSION,q.opcode,q.request_id,HIOS_SUPERVISOR_STATUS_BAD_MESSAGE,q.service_id,q.generation,HIOS_SUPERVISOR_STATE_STOPPED,HIOS_SUPERVISOR_ACTION_NONE};
         if (seL4_MessageInfo_get_label(info)==HIOS_SUPERVISOR_REQUEST_LABEL && seL4_MessageInfo_get_length(info)==4 && seL4_MessageInfo_get_extraCaps(info)==0 && badge==0) {
             if (hios_supervisor_registry_handle(&registry,generation,&q,&p)!=0) p.status=HIOS_SUPERVISOR_STATUS_BAD_MESSAGE;
         }
         seL4_Word reply_wire=HIOS_SUPERVISOR_WIRE_HEADER(p.version,p.opcode,p.service_id);
         seL4_Word reply_id=p.request_id;
-        seL4_Word reply_status_state=HIOS_SUPERVISOR_WIRE_STATUS_STATE(p.status,p.state);
+        seL4_Word reply_status_state=HIOS_SUPERVISOR_WIRE_STATUS_STATE_ACTION(p.status,p.state,p.action);
         seL4_Word reply_generation=p.generation;
         seL4_SendWithMRs(2,seL4_MessageInfo_new(HIOS_SUPERVISOR_REPLY_LABEL,0,0,4),&reply_wire,&reply_id,&reply_status_state,&reply_generation);
     }

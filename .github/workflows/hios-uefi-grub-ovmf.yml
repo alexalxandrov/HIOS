@@ -13,6 +13,7 @@ on:
       - feature/grub-uefi-ovmf-prototype
       - feature/persistent-supervisor-tcb-prototype
       - feature/supervisor-state-ledger-prototype
+      - feature/supervisor-guardian-intents
     paths:
       - "bootstrap/**"
       - "patches/sel4-17.0.0/*.patch"
@@ -704,7 +705,7 @@ jobs:
               'HIOS_DEBUG_SCREEN_READBACK_PASS cols=80 rows=16 cell_width=12 char_height=16 top_pixels=8' \
               'HIOS_ROOT_TASK_ENTERED display=gop stage=before_runtime_experiments' \
               'HIOS_PERSISTENT_SUPERVISOR_LOOP_READY' \
-              'HIOS_SUPERVISOR_LEDGER_PASS services=2 monotonic_generations=1 bounded_transitions=1 stale_rejected=1 query=1 unregister_stopped_only=1 authority=endpoint_only' \
+              'HIOS_SUPERVISOR_LEDGER_PASS services=2 monotonic_generations=1 bounded_transitions=1 stale_rejected=1 query=1 fault_escalation_intent=1 guardian_executes=0 authority=endpoint_only' \
               'HIOS_FRAMEBUFFER_PIXELS_READY width=84 height=7 white_pixels=200 checksum=0xa274bbad52080b27' \
               'HIOS_PC_BOOTED display=gop' \
               'HIOS_DIAG_STAGE final_idle_loop'; do

@@ -20,7 +20,7 @@ hios_bool_t hios_ledger_transition_allowed(hios_word_t from, hios_word_t to) {
 }
 static void response_init(const hios_supervisor_request_t *q, hios_supervisor_response_t *p) {
     p->version = HIOS_SUPERVISOR_PROTOCOL_VERSION; p->opcode = q->opcode; p->request_id = q->request_id;
-    p->status = HIOS_SUPERVISOR_STATUS_OK; p->service_id = q->service_id; p->generation = q->generation; p->state = HIOS_SUPERVISOR_STATE_STOPPED;
+    p->status = HIOS_SUPERVISOR_STATUS_OK; p->service_id = q->service_id; p->generation = q->generation; p->state = HIOS_SUPERVISOR_STATE_STOPPED; p->action = HIOS_SUPERVISOR_ACTION_NONE;
 }
 int hios_supervisor_registry_handle(hios_supervisor_registry_t *r, hios_word_t supervisor_generation, const hios_supervisor_request_t *q, hios_supervisor_response_t *p) {
     if (!r || !q || !p) return -1;
@@ -46,7 +46,12 @@ int hios_supervisor_registry_handle(hios_supervisor_registry_t *r, hios_word_t s
         else if (q->generation != s->generation) p->status = HIOS_SUPERVISOR_STATUS_STALE_GENERATION;
         else if (q->value > HIOS_SUPERVISOR_STATE_STOPPING) p->status = HIOS_SUPERVISOR_STATUS_BAD_STATE;
         else if (!hios_ledger_transition_allowed(s->state, q->value)) p->status = HIOS_SUPERVISOR_STATUS_ILLEGAL_TRANSITION;
-        else s->state = q->value;
+        else {
+            if (s->state == HIOS_SUPERVISOR_STATE_RUNNING && q->value == HIOS_SUPERVISOR_STATE_FAULTED) {
+                p->action = HIOS_SUPERVISOR_ACTION_ESCALATE_FAULT_TO_GUARDIAN;
+            }
+            s->state = q->value;
+        }
         break;
     case HIOS_SUPERVISOR_OP_QUERY:
         if (!s->registered) p->status = HIOS_SUPERVISOR_STATUS_NOT_FOUND;
