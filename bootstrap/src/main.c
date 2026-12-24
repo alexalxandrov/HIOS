@@ -1727,6 +1727,7 @@ typedef struct {
     uint16_t suspend_token;
     uint16_t tcb_delete_token;
     uint16_t child_slot_tokens[5];
+    uint8_t child_slots_minted_mask;
     uint16_t cnode_delete_token;
     uint16_t revoke_token;
     bool tcb_running;
@@ -2061,8 +2062,16 @@ static int service_rollback_delete_child_slot(void *opaque, uintptr_t resource)
     if (ctx == NULL || resource == 0 || resource > 5) {
         return -1;
     }
-    return seL4_CNode_Delete(ctx->cnode_slot, (seL4_CPtr)resource,
-                             HIOS_CHILD_CNODE_RADIX) == seL4_NoError ? 0 : -1;
+    const uint8_t bit = (uint8_t)(1u << ((unsigned)resource - 1u));
+    if ((ctx->child_slots_minted_mask & bit) == 0) {
+        return 0;
+    }
+    if (seL4_CNode_Delete(ctx->cnode_slot, (seL4_CPtr)resource,
+                         HIOS_CHILD_CNODE_RADIX) != seL4_NoError) {
+        return -1;
+    }
+    ctx->child_slots_minted_mask &= (uint8_t)~bit;
+    return 0;
 }
 
 static int service_rollback_revoke_source(void *opaque, uintptr_t resource)
@@ -2108,6 +2117,8 @@ static int service_transaction_begin(hios_service_context_t *ctx,
     ctx->cnode_delete_token = 0;
     ctx->revoke_token = 0;
     ctx->tcb_running = false;
+    ctx->child_slots_minted_mask = 0;
+    ctx->journal_ready = true;
     if (service_reserve_action(ctx, service_rollback_revoke_source,
                                (uintptr_t)service_source,
                                &ctx->revoke_token) != 0 ||
