@@ -145,3 +145,31 @@ Reviewed selected ranges in `bootstrap/src/main.c` (see the exact line ranges in
 ### No confirmed vulnerability from this pass
 
 No exploitable vulnerability is asserted from these selected ranges. Remaining review includes complete error-path resource cleanup, all callers and invariants, fuzzing malformed ELF/BootInfo, independent review, and actual compile/test evidence. The initial build-profile policy gap remains open.
+
+## ELF loader/parser findings and remediation work (2026-12-24)
+
+The following issues were found while comparing the privileged runtime parser with the host-side ELF verifier. They were hardening/consistency defects; no code-execution exploit was demonstrated.
+
+| ID | Severity | Location at audit baseline | Finding | Remediation in current PR |
+|---|---|---|---|---|
+| HIOS-AUDIT-ELF-001 | Hardening / P2 | bootstrap/src/main.c:175-260 at baseline 911fa20 | The C parser bounded each PT_LOAD to one aligned page but did not reject two PT_LOAD headers naming the same virtual page. The Python verifier rejected page overlap. A duplicate mapping would be expected to fail during seL4 mapping and abort child setup; no W+X or privilege escalation was demonstrated. | Extracted a shared host-testable C validator; it rejects duplicate load pages before mapping. Added a C regression case. |
+| HIOS-AUDIT-ELF-002 | Validator consistency / P2 | tools/verify_hios_child_elf.py:57-93 at baseline | The Python verifier retained only the last PT_GNU_STACK entry, so an executable stack header followed by a non-executable one could pass. The C parser rejected an executable entry. | Both validators now require exactly one non-executable GNU_STACK entry; added a duplicate-header regression case. |
+| HIOS-AUDIT-ELF-003 | Validator consistency / P2 | Python verifier vs. validate_embedded_child_elf | Python accepted more than three PT_LOAD segments and some multi-page/misaligned layouts that the runtime loader did not support. CI and runtime therefore enforced different image contracts. | Both validators now require exactly three single-page PT_LOAD segments, 4 KiB alignment, the fixed entry, exact RX/R/RW layout and bounded file ranges. |
+| HIOS-AUDIT-BUILD-001 | Build-gate gap / P2 | bootstrap/CMakeLists.txt at baseline | The host ELF verifier ran in CI after the build but was not a dependency of the local CMake embed step. A local build could embed an ELF without running that verifier. | Added the verifier as a command and dependency before the ELF is embedded. |
+
+### Current implementation delta (PR branch; pending CI)
+
+| File | Blob SHA | Lines | Review status |
+|---|---|---:|---|
+| bootstrap/include/hios_elf.h | 248e9356716a1e973d9f44de413550c7939f4ffc | 39 | PARTIAL — API reviewed; CI pending |
+| bootstrap/src/hios_elf.c | 7b0eec22e041deec6ed379a1382b609a5a45b81b | 211 | PARTIAL — manual implementation review; C tests pending |
+| bootstrap/src/main.c | 7fbbb76184b67934325d08d09c4b68be4c6ff33f | 4590 | PARTIAL — validation call replaced; loader call sites remain under review |
+| bootstrap/CMakeLists.txt | 8fb8688005ddb4ed453ebcb76507c812fada5302 | 65 | PARTIAL — build-gate change reviewed; actual build pending |
+| tools/verify_hios_child_elf.py | 233d67e85ed51b91601f31a172686f06dd227021 | 141 | PARTIAL — manual review; Python tests pending |
+| tests/c/hios_elf_test.c | 9ea601d183c0ab0c52dcd1198f31ba7f88e03c56 | 168 | PARTIAL — regression cases added; compiler execution pending |
+| tests/test_hios_child_elf.py | 60ecc820139ecddbdefbea85805472d3fcaab004 | 104 | PARTIAL — regression cases added; Python test execution pending |
+| .github/workflows/python-tests.yml | d2760fd6f05c80458bfb4ec8c9dc1e7faa54baee | 104 | PARTIAL — new C test command reviewed; CI pending |
+
+The new C validator uses bounded range arithmetic, memcpy for potentially unaligned on-disk structures, compile-time ELF structure-size assertions, fixed x86-64/4 KiB constraints, duplicate-page rejection, a single non-executable GNU_STACK entry, exact segment layout and relocation-section rejection. The same contract is enforced by the Python verifier.
+
+**Validation status:** no local test/build execution is claimed. The PR's CI must compile and execute the new host C tests, run the Python suite, and build the QEMU/UEFI artifacts. If any result fails, the PR remains open until fixed. Even after CI passes, this is not a full audit sign-off; ELF loader error-path cleanup, BootInfo and capability lifecycle audits remain open.
