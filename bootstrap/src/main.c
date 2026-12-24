@@ -23,8 +23,12 @@
 #include "hios_framebuffer.h"
 #include "hios_guardian_policy.h"
 #include "hios_resource_accounting.h"
+#include "hios_tsc_frequency.h"
 #include "hios_rollback.h"
 #include <sel4runtime.h>
+
+_Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
+               "HIOS TSC BootInfo parser requires 64-bit seL4_Word");
 
 /* The experiment uses DebugCapIdentify to observe cap tags in the debug
  * kernel. In the pinned seL4 17.0.0 X64 tagged union at
@@ -82,6 +86,17 @@ static seL4_CPtr hios_framebuffer_page_table_source_slot = (seL4_CPtr)-1;
 static seL4_CPtr hios_framebuffer_page_table_slot = (seL4_CPtr)-1;
 static uint64_t hios_framebuffer_page_table_vaddr;
 static bool hios_framebuffer_page_table_mapped;
+
+typedef enum {
+    HIOS_TSC_DIAG_STATUS_UNRECORDED = 0,
+    HIOS_TSC_DIAG_STATUS_READY,
+    HIOS_TSC_DIAG_STATUS_UNAVAILABLE,
+    HIOS_TSC_DIAG_STATUS_INVALID
+} hios_tsc_diag_status_t;
+
+static hios_tsc_diag_status_t hios_tsc_diag_status =
+    HIOS_TSC_DIAG_STATUS_UNRECORDED;
+static uint32_t hios_tsc_diag_frequency_mhz;
 
 #if CONFIG_MAX_NUM_BOOTINFO_UNTYPED_CAPS != HIOS_EXPECTED_MAX_UNTYPED_CAPS
 #error "HIOS bootstrap profile and generated seL4 BootInfo capacity differ"
@@ -1289,7 +1304,27 @@ static int validate_framebuffer_bootinfo(const seL4_BootInfo *bootinfo)
     const uint8_t *cursor =
         (const uint8_t *)bootinfo + seL4_BootInfoFrameSize;
     seL4_Word remaining = bootinfo->extraLen;
+    uint32_t tsc_frequency_mhz = 0u;
+    const hios_tsc_freq_status_t tsc_status =
+        hios_tsc_frequency_parse_extra(
+            cursor, (size_t)remaining, &tsc_frequency_mhz);
     bool found = false;
+
+    hios_tsc_diag_frequency_mhz = 0u;
+    if (tsc_status == HIOS_TSC_FREQ_STATUS_OK) {
+        hios_tsc_diag_frequency_mhz = tsc_frequency_mhz;
+        hios_tsc_diag_status = HIOS_TSC_DIAG_STATUS_READY;
+        printf("HIOS_TSC_FREQUENCY_INFO_READY mhz=%" PRIu32
+               " source=sel4_bootinfo_integer_mhz\n",
+               tsc_frequency_mhz);
+    } else if (tsc_status == HIOS_TSC_FREQ_STATUS_NOT_FOUND) {
+        hios_tsc_diag_status = HIOS_TSC_DIAG_STATUS_UNAVAILABLE;
+        puts("HIOS_TSC_FREQUENCY_INFO_UNAVAILABLE");
+    } else {
+        hios_tsc_diag_status = HIOS_TSC_DIAG_STATUS_INVALID;
+        puts("HIOS_BOOTSTRAP_ERROR tsc_frequency_bootinfo_invalid");
+        return -1;
+    }
 
     while (remaining > 0) {
         if (remaining < sizeof(seL4_BootInfoHeader)) {
@@ -5397,6 +5432,37 @@ static int render_hios_boot_banner(const seL4_BootInfo *bootinfo)
     return 0;
 }
 
+static void report_tsc_frequency_final(void)
+{
+    char message[HIOS_FB_DEBUG_COLS + 1u];
+
+    switch (hios_tsc_diag_status) {
+    case HIOS_TSC_DIAG_STATUS_READY:
+        (void)snprintf(message, sizeof(message),
+                       "HIOS_TSC_FINAL READY mhz=%" PRIu32
+                       " src=sel4_bootinfo_integer_mhz",
+                       hios_tsc_diag_frequency_mhz);
+        break;
+    case HIOS_TSC_DIAG_STATUS_UNAVAILABLE:
+        (void)snprintf(message, sizeof(message),
+                       "HIOS_TSC_FINAL UNAVAILABLE src=sel4_bootinfo");
+        break;
+    case HIOS_TSC_DIAG_STATUS_INVALID:
+        (void)snprintf(message, sizeof(message),
+                       "HIOS_TSC_FINAL INVALID src=sel4_bootinfo");
+        break;
+    case HIOS_TSC_DIAG_STATUS_UNRECORDED:
+    default:
+        (void)snprintf(message, sizeof(message),
+                       "HIOS_TSC_FINAL UNRECORDED");
+        break;
+    }
+
+    hios_debug_screen_log(message);
+    puts(message);
+    fflush(stdout);
+}
+
 int main(int argc, char *argv[])
 {
     (void)argc;
@@ -5564,6 +5630,7 @@ int main(int argc, char *argv[])
     }
 
     hios_debug_screen_log("FINAL IDLE LOOP");
+    report_tsc_frequency_final();
     puts("HIOS_DIAG_STAGE final_idle_loop");
     fflush(stdout);
     for (;;) {
