@@ -1,6 +1,6 @@
 # HIOS ext2 read-only filesystem core
 
-**Status:** host-testable read-only ext2 prototype. It is not yet a mountable VFS service or boot root filesystem.
+**Status:** host-testable optional ext2 read-only parser. It is not the selected first ready-made filesystem integration, a production filesystem service or a boot root filesystem.
 
 ## Implemented surface
 
@@ -15,9 +15,9 @@
 
 ## Deliberate exclusions
 
-No writes, journal replay, extents, ext4 metadata checksums, metadata block groups, inline data, compression, encryption, casefolding, symlink traversal, hard-link policy, directory mutation, permission enforcement, mount namespace, VFS, page cache or file locking are implemented. Unsupported features are rejected at mount or while traversing metadata. The VFS will own path parsing and policy.
+No writes, journal replay, extents, ext4 metadata checksums, metadata block groups, inline data, compression, encryption, casefolding, symlink traversal, hard-link policy, directory mutation, permission enforcement, mount namespace, page cache or file locking are implemented. Unsupported features are rejected at mount or while traversing metadata. A separate experimental VFS-style path layer provides bounded absolute-path lookup and regular-file reads; it does not create an IPC service, mount namespace or permission model.
 
-The block API remains read-only. Only a synthetic in-memory device is used in tests. There is no PCI/NVMe/AHCI/USB driver, DMA or interrupt path, no hardware discovery, and no target disk access. The user's active Kali NVMe, EFI partition, LVM and firmware are outside scope and must not be modified.
+The block API remains read-only. Only synthetic in-memory devices are used in tests. There is no PCI/NVMe/AHCI/USB driver, DMA or interrupt path, no hardware discovery, and no target disk access. The user's active Kali NVMe, EFI partition, LVM and firmware are outside scope.
 
 ## Validation
 
