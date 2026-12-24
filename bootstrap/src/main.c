@@ -2251,7 +2251,7 @@ static int service_populate_frame_from_embedded_elf(
 
 static int service_zero_parent_staging_frame(
     hios_service_context_t *ctx, seL4_CPtr frame,
-    seL4_Word vaddr, bool keep_mapped)
+    seL4_Word vaddr, bool keep_mapped, uint16_t *token_out)
 {
     uint16_t token = 0;
     if (service_track_frame_map(ctx, frame, seL4_CapInitThreadVSpace,
@@ -2266,6 +2266,9 @@ static int service_zero_parent_staging_frame(
     if (!keep_mapped) {
         return service_unmap_frame_now(ctx, frame, token,
                                        "service_parent_zero_staging");
+    }
+    if (token_out != NULL) {
+        *token_out = token;
     }
     return 0;
 }
@@ -2385,6 +2388,74 @@ static int service_set_dependencies(hios_service_context_t *ctx)
     }
     (void)cnode_delete_dependency;
     return 0;
+}
+
+
+static int service_retype_dispatch(
+    hios_service_context_t *ctx, seL4_CPtr source, seL4_Word object_type,
+    seL4_Word size_bits, seL4_CPtr destination, const char *name,
+    hios_resource_word_t kind, hios_resource_word_t amount)
+{
+    if (ctx->journal_ready) {
+        return service_retype_object_accounted(ctx, source, object_type,
+            size_bits, destination, name, kind, amount);
+    }
+    return retype_service_object_accounted(source, object_type, size_bits,
+        destination, name, ctx->resource_service_id, kind, amount);
+}
+
+static int service_map_dispatch(
+    hios_service_context_t *ctx, seL4_CPtr frame, seL4_CPtr vspace,
+    seL4_Word vaddr, seL4_CapRights_t rights, const char *name)
+{
+    return ctx->journal_ready
+        ? service_track_frame_map(ctx, frame, vspace, vaddr, rights, name, NULL)
+        : map_child_frame(frame, vspace, vaddr, rights, name);
+}
+
+static int service_populate_dispatch(
+    hios_service_context_t *ctx, seL4_CPtr frame, seL4_Word vaddr,
+    uint64_t file_offset, uint64_t file_size)
+{
+    return ctx->journal_ready
+        ? service_populate_frame_from_embedded_elf(ctx, frame, vaddr,
+                                                   file_offset, file_size)
+        : populate_frame_from_embedded_elf(frame, vaddr, file_offset, file_size);
+}
+
+static int service_zero_dispatch(
+    hios_service_context_t *ctx, seL4_CPtr frame, seL4_Word vaddr,
+    bool keep_mapped, uint16_t *token_out)
+{
+    if (ctx->journal_ready) {
+        return service_zero_parent_staging_frame(ctx, frame, vaddr,
+                                                  keep_mapped, token_out);
+    }
+    if (token_out != NULL) {
+        *token_out = 0;
+    }
+    return zero_parent_staging_frame(frame, vaddr, keep_mapped);
+}
+
+static int service_table_map_dispatch(
+    hios_service_context_t *ctx, uint8_t kind, seL4_CPtr slot,
+    seL4_CPtr vspace, seL4_Word vaddr)
+{
+    if (ctx->journal_ready) {
+        return service_track_table_map(ctx, kind, slot, vspace, vaddr);
+    }
+    seL4_Error error = seL4_InvalidArgument;
+    if (kind == HIOS_SERVICE_TABLE_PDPT) {
+        error = seL4_X86_PDPT_Map(slot, vspace, vaddr,
+                                  seL4_X86_Default_VMAttributes);
+    } else if (kind == HIOS_SERVICE_TABLE_PD) {
+        error = seL4_X86_PageDirectory_Map(slot, vspace, vaddr,
+                                           seL4_X86_Default_VMAttributes);
+    } else if (kind == HIOS_SERVICE_TABLE_PT) {
+        error = seL4_X86_PageTable_Map(slot, vspace, vaddr,
+                                       seL4_X86_Default_VMAttributes);
+    }
+    return error == seL4_NoError ? 0 : -1;
 }
 
 static int prepare_service_vspace(seL4_CPtr service_source,
