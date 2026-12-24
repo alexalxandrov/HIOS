@@ -1,6 +1,6 @@
 # Guardian fault-event policy and root-owned lifecycle prototype
 
-**Status:** Runtime integration implemented on feature/guardian-resource-accounting-prototype; exact-head host, QEMU and UEFI CI validation pending. This is a root-task Guardian path, not a separate privileged service.
+**Status:** Runtime integration implemented on feature/guardian-resource-accounting-prototype. Exact-head host, native/QEMU and UEFI/OVMF validation passed for `09b6a185362daaf0010ea0a1467fec3cc4e86270`, including ten cold QEMU and ten cold OVMF runs. This is a root-task Guardian path, not a separate privileged service.
 
 ## Runtime path
 
@@ -39,4 +39,4 @@ The Guardian policy helper is compiled into the root task and executes there. It
 
 ## Validation
 
-Host tests cover event pointer/argument checks, exact-sequence mismatch, wrong service, stale generation, wrong state and wrong type. The integrated QEMU test must emit HIOS_GUARDIAN_RESTART_AUTHORIZED for the actual controlled VMFault and HIOS_GUARDIAN_RUNTIME_PASS only after recovery and cleanup complete. Ten cold QEMU runs plus ten cold OVMF runs are required on the exact PR head. Physical Target 001 execution is a separate owner/hardware gate.
+Host tests cover event pointer/argument checks, exact-sequence mismatch, wrong service, stale generation, wrong state and wrong type. On the exact validated PR head, the integrated QEMU/OVMF path emitted HIOS_GUARDIAN_RESTART_AUTHORIZED for the controlled VMFault and HIOS_GUARDIAN_RUNTIME_PASS only after recovery and cleanup completed. Ten cold QEMU runs and ten cold OVMF runs passed. Physical Target 001 execution remains a separate owner/hardware gate and is NOT RUN.
