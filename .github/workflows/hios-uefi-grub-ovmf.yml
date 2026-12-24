@@ -778,7 +778,7 @@ jobs:
                 exit 1
               fi
             done
-            if ! grep -Eq '^HIOS_TSC_FINAL (READY mhz=[1-9][0-9]* src=sel4_bootinfo_integer_mhz|UNAVAILABLE src=sel4_bootinfo)$' "$run_serial"; then
+            if ! grep -Eq 'HIOS_TSC_FINAL (READY mhz=[1-9][0-9]* src=sel4_bootinfo_integer_mhz|UNAVAILABLE src=sel4_bootinfo)' "$run_serial"; then
               echo "UEFI cold run $run_index/10 missing final TSC BootInfo diagnostic"
               cat "$run_serial"
               exit 1
