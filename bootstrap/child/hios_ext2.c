@@ -340,6 +340,7 @@ hios_ext2_status_t hios_ext2_mount_read_only(
     const uint32_t log_block_size = read_le32(superblock + 24u);
     const int32_t log_frag_size = (int32_t)read_le32(superblock + 28u);
     const uint32_t blocks_per_group = read_le32(superblock + 32u);
+    const uint32_t fragments_per_group = read_le32(superblock + 36u);
     const uint32_t inodes_per_group = read_le32(superblock + 40u);
     const uint16_t state = read_le16(superblock + 58u);
     const uint32_t creator_os = read_le32(superblock + 72u);
@@ -348,6 +349,10 @@ hios_ext2_status_t hios_ext2_mount_read_only(
         log_block_size > 2u || log_frag_size < 0 ||
         (uint32_t)log_frag_size != log_block_size ||
         blocks_per_group == 0u || inodes_per_group == 0u ||
+        fragments_per_group != blocks_per_group ||
+        read_le32(superblock + 8u) > block_count ||
+        read_le32(superblock + 12u) > block_count ||
+        read_le32(superblock + 16u) > inode_count ||
         state != EXT2_VALID_FS ||
         (revision != EXT2_GOOD_OLD_REV && revision != EXT2_DYNAMIC_REV) ||
         creator_os != 0u ||
@@ -397,7 +402,10 @@ hios_ext2_status_t hios_ext2_mount_read_only(
         ? read_le32(superblock + 100u) : 0u;
     if ((feature_compat & ~EXT2_FEATURE_COMPAT_SUPPORTED) != 0u ||
         (feature_incompat & ~EXT2_FEATURE_INCOMPAT_SUPPORTED) != 0u ||
-        (feature_ro_compat & ~EXT2_FEATURE_RO_COMPAT_SUPPORTED) != 0u) {
+        (feature_ro_compat & ~EXT2_FEATURE_RO_COMPAT_SUPPORTED) != 0u ||
+        read_le16(superblock + 206u) != 0u) {
+        /* resize_inode / reserved GDT blocks and unknown feature bits are
+         * outside this parser's deliberately small read-only subset. */
         return HIOS_EXT2_UNSUPPORTED_FEATURE;
     }
     const uint32_t first_inode = revision == EXT2_GOOD_OLD_REV
