@@ -207,8 +207,25 @@ No physical USB write, internal-storage operation, UEFI NVRAM/BootOrder update, 
 
 ## 12. Current four-owner developer image — 2026-12-24
 
-The exact-head implementation source `901c4b2eb9eb9439d449f9d20ce216d14192b021` passed host tests, 10/10 native QEMU cold boots and 10/10 UEFI/OVMF cold boots. The UEFI evidence artifact is [#17774685967](https://github.com/alexalxandrov/HIOS/actions/runs/51600547571/artifacts/17774685967), archive SHA-256 `6921bcb8d0d2b9741127d2f10a27215d89020bf7a16ca85d5e38455173e9f2a9`. Its raw 128-MiB GPT/FAT32 image SHA-256 is `1d564ff2893ce4f3d792287af752bb1f1ce94eca0945972a43d89899bd43daef`.
+The exact PR-head source `27ae9367bacb9cfc4501d9d41a104cc0867812c6` passed host tests, 10/10 native QEMU cold boots and 10/10 UEFI/OVMF cold boots. The UEFI evidence artifact is [#17775355445](https://github.com/alexalxandrov/HIOS/actions/runs/51601611633/artifacts/17775355445), archive SHA-256 `cce38359f80b4960266fb5522c3415035017792ccc0e6590f85b65817ee38a31`. Its raw 128-MiB GPT/FAT32 image SHA-256 is `482ee7d0b89fcf1e3805d2bfcca9f71c61a8c664bfd5d19c49871794661d4196`.
 
 The image's visible five-second GRUB menu has two profiles: standard COM1 (`0x3f8`) for OVMF/QEMU and the HP EliteBook x360 1030 G4 KT UART (`0x4060`) based on the owner's 2026-12-23 read-only inventory. Re-run that inventory before selecting the HP profile; `0x4060` is a target-specific observation, not a global constant. The image is an **unsigned developer image and is not Secure Boot qualified**.
 
-Emulator validation does not qualify Target 001. The image has not been written to a USB device in this session; no physical boot, internal-disk operation, firmware change, BootOrder/NVRAM change, Secure Boot change, PCI write or AMT provisioning has been performed. Obtain explicit authorization and freshly identify the USB before writing. PR #39 remains Draft/unmerged and `main` is unchanged.
+Emulator validation alone does not qualify Target 001. The owner subsequently reported a successful physical boot and runtime test, recorded in section 13. This report does not establish full hardware qualification or independently bind the tested media to the image hash.
+
+
+## 13. Owner-reported physical validation of PR #39 image — 2026-12-24
+
+**Status: LIMITED PHYSICAL BRING-UP REPORTED SUCCESSFUL; FULL HARDWARE QUALIFICATION REMAINS OPEN.**
+
+After receiving the 128-MiB developer image from PR-head commit `27ae9367bacb9cfc4501d9d41a104cc0867812c6`, the owner confirmed all of the following for Target 001 (HP EliteBook x360 1030 G4):
+
+- The system booted from the USB image successfully.
+- Guardian Recovery operated successfully.
+- The system remained stable during the reported test, without hangs or unexpected reboots.
+
+**Evidence classification:** owner-reported test result. The report is not independently observed by CI or this repository. The exact USB media identity and read-back checksum transcript, raw KT UART capture, physical GOP pixel-readback evidence, and number of independent cold-power-cycle repetitions were not supplied with this confirmation. Therefore the physical test is recorded as successful bring-up, not as full hardware qualification.
+
+The image published for this test has raw SHA-256 `482ee7d0b89fcf1e3805d2bfcca9f71c61a8c664bfd5d19c49871794661d4196`; the owner confirmation does not independently prove that the bytes written to the USB matched this hash.
+
+Still not qualified: Secure Boot, TPM measured boot/anti-rollback, SMP, VT-d/IOMMU and DMA isolation, device/IRQ ownership, production timer/IRQ integration, storage, input, networking, desktop operation, and whole-system formal verification. ADR-0002 remains PROPOSED. No claim is made that AMT/SOL was provisioned or used.
