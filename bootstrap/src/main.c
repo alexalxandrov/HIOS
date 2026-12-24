@@ -2859,9 +2859,11 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             puts("HIOS_SUPERVISOR_ERROR independent_client_restart_state_invalid");
             return -1;
         }
-        puts("HIOS_INDEPENDENT_CLIENT_RESTART_READY old_client_generation=1"
-             " new_client_generation=2 server_generation=1 client_only_revoke=1"
-             " server_kept_running=1 recovery_ping=1");
+        printf("HIOS_INDEPENDENT_CLIENT_RESTART_READY old_client_generation=%" PRIuPTR
+               " new_client_generation=%" PRIuPTR " server_generation=%" PRIuPTR
+               " client_only_revoke=1 server_kept_running=1 recovery_ping=1\n",
+               (uintptr_t)service_generation, (uintptr_t)(service_generation + 1),
+               (uintptr_t)service_generation);
     }
 
     if (hios_supervisor_runtime_transition(supervisor_request_endpoint, supervisor_reply_endpoint,
@@ -2904,7 +2906,8 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     if (hios_resource_release_service_after_revoke(HIOS_RESOURCE_CLIENT_ID) != 0) {
         return -1;
     }
-    puts("HIOS_SERVICE_CLIENT_POOL_FINAL_REVOKE generations=1,2 descendants=0");
+    printf("HIOS_SERVICE_CLIENT_POOL_FINAL_REVOKE generation=%" PRIuPTR " descendants=0\n",
+           (uintptr_t)client_state->generation);
     if (hios_supervisor_transition(server_state, HIOS_SUPERVISOR_STOPPED) != 0 ||
         hios_supervisor_transition(client_state, HIOS_SUPERVISOR_STOPPED) != 0) {
         return -1;
@@ -3042,8 +3045,8 @@ static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
         const bool expect_private_fault = service_generation == 3;
         printf("HIOS_SUPERVISOR_CYCLE_START generation=%" PRIuPTR
                " recovery=%u\n", (uintptr_t)service_generation,
-               service_generation == 2 ? 1u : 0u);
-        hios_debug_screen_log(service_generation == 1 ?
+               service_generation == 5 ? 1u : 0u);
+        hios_debug_screen_log(service_generation == 3 ?
                               "SUPERVISOR CYCLE 1 BEGIN" :
                               "SUPERVISOR CYCLE 2 RECOVERY BEGIN");
         if (run_two_service_ipc_experiment(
@@ -4508,10 +4511,11 @@ int main(int argc, char *argv[])
     fflush(stdout);
 
     hios_debug_screen_log("HIOS BOOTSTRAP READY");
-    puts("HIOS_BOOTSTRAP_READY prototype=9 authority=child-cspace-send-only-fault-reply"
+    puts("HIOS_BOOTSTRAP_READY prototype=10 authority=root-bootstrap-guardian"
          " vspace=separate-asid memory_isolation=1 services=2"
-         " supervisor=lifecycle generations=2 notification=async source-domains=3"
-         " independent-client-restart=1 event-stream=shared-endpoint");
+         " supervisor=resident-ipc generations=3,4,5 notification=async source-domains=3"
+         " guardian=exact-sequence-generation-policy event-stream=peek-ack"
+         " resource-accounting=allocation-coupled independent-client-restart=1");
     fflush(stdout);
 
 
