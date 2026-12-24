@@ -161,11 +161,9 @@ static int mem_provider_read(
         return -1;
     }
     /* Geometry checks are repeated at the provider boundary. */
-    if (lba > (uint64_t)(SIZE_MAX / HIOS_BLOCK_SIZE_MIN)) {
-        return -1;
-    }
     const uint32_t block_size = provider->logical_block_size;
-    if (block_size != 512u && block_size != 4096u) {
+    if ((block_size != 512u && block_size != 4096u) ||
+        lba > (uint64_t)(SIZE_MAX / (size_t)block_size)) {
         return -1;
     }
     if ((size_t)block_count > SIZE_MAX / (size_t)block_size) {
