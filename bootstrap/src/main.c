@@ -3391,7 +3391,7 @@ static int run_persistent_supervisor_tcb_experiment(
     goto supervisor_fail;
 #endif
     puts("HIOS_PERSISTENT_SUPERVISOR_TCB_READY cspace=separate vspace=separate"
-         " asid=assigned delegated_caps=2 delegated_untyped=0 device_caps=0");
+         " asid=assigned notification_caps=2 shared_page=1 delegated_untyped=0 device_caps=0");
     hios_debug_screen_log("PERSISTENT SUPERVISOR TCB READY");
 
     /* Fixed two-service ledger is exercised over the resident seL4 IPC path. */
@@ -3485,6 +3485,9 @@ static int run_persistent_supervisor_tcb_experiment(
            " resident=1 guardian=root-task delegated_untyped=0 device_caps=0\n",
            (uintptr_t)supervisor_tcb, (uintptr_t)supervisor_cnode,
            (uintptr_t)supervisor_source.cap);
+    hios_fault_injection_supervisor_scope = false;
+    puts("HIOS_SUPERVISOR_IPC_READY transport=shared_page+notifications"
+         " deadline_source=invariant_tsc timeout_ticks=250000000 max_polls=1000000");
     hios_debug_screen_log("PERSISTENT SUPERVISOR LOOP READY");
     return 0;
 supervisor_fail:
@@ -3497,6 +3500,9 @@ supervisor_fail:
     }
     hios_supervisor_request_endpoint = (seL4_CPtr)-1;
     hios_supervisor_reply_endpoint = (seL4_CPtr)-1;
+    hios_supervisor_ipc_area = NULL;
+    hios_supervisor_notification_tag = 0;
+    hios_fault_injection_supervisor_scope = false;
     hios_supervisor_source_slot = (seL4_CPtr)-1;
     hios_supervisor_cnode_slot = (seL4_CPtr)-1;
     hios_supervisor_tcb_slot = (seL4_CPtr)-1;
@@ -4493,7 +4499,7 @@ static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
     }
 
     if (hios_resource_verify_supervisor_retained() != 0) return -1;
-    puts("HIOS_RESOURCE_LEDGER_PASS owners=4 services=3 control_pool=1 source_bytes=tracked tcb=tracked cspace_slots=tracked page_tables=tracked frames=tracked endpoints=tracked notifications=tracked reserve_before_retype=1 release_after_revoke=1 user_usage_zero=1 control_pool_usage_zero=1 supervisor_retained=1");
+    puts("HIOS_RESOURCE_LEDGER_PASS owners=4 services=3 control_pool=1 source_bytes=tracked tcb=tracked cspace_slots=tracked page_tables=tracked frames=tracked notifications=tracked reserve_before_retype=1 release_after_revoke=1 user_usage_zero=1 control_pool_usage_zero=1 supervisor_retained=1");
     hios_debug_screen_log("RESOURCE LEDGER PASS OWNERS=4");
     hios_debug_screen_log("SUPERVISOR LIVE CONTROL POOL REVOKED");
     puts("HIOS_GUARDIAN_RUNTIME_PASS actual_vm_fault=1 exact_sequence=1 service_identity=1 generation=1 state=1 peek=1 policy=1 ack_after_validation=1 root_owns_lifecycle=1 supervisor_has_no_allocation_caps=1");
