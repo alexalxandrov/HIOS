@@ -1852,6 +1852,87 @@ static int hios_supervisor_test_rpc(seL4_CPtr request_endpoint, seL4_CPtr reply_
     return 0;
 }
 
+/* Decode the actual Supervisor queue-head reply. Do not synthesize the
+ * Guardian input from locally expected values: policy must see the returned
+ * sequence/service/generation/type tuple before it can authorize recovery. */
+static int hios_supervisor_event_peek(
+    seL4_CPtr request_endpoint, seL4_CPtr reply_endpoint,
+    seL4_Word expected_sequence, seL4_Word requested_service_id,
+    seL4_Word requested_generation, hios_guardian_event_t *event)
+{
+    if (event == NULL || expected_sequence == 0 ||
+        requested_service_id == 0 || requested_generation == 0) {
+        puts("HIOS_GUARDIAN_ERROR invalid_event_peek_arguments");
+        return -1;
+    }
+
+    seL4_Word wire = HIOS_SUPERVISOR_WIRE_HEADER(
+        HIOS_SUPERVISOR_PROTOCOL_VERSION, HIOS_SUPERVISOR_OP_EVENT_PEEK,
+        requested_service_id);
+    seL4_Word request_id = expected_sequence;
+    seL4_Word generation = requested_generation;
+    seL4_Word value = 0;
+    seL4_SendWithMRs(request_endpoint,
+        seL4_MessageInfo_new(HIOS_SUPERVISOR_REQUEST_LABEL, 0, 0, 4),
+        &wire, &request_id, &generation, &value);
+
+    seL4_Word badge = 0, reply_wire = 0, reply_id = 0;
+    seL4_Word status_state = 0, reply_generation = 0;
+    const seL4_MessageInfo_t reply = seL4_RecvWithMRs(
+        reply_endpoint, &badge, &reply_wire, &reply_id,
+        &status_state, &reply_generation);
+    const seL4_Word reply_service_id =
+        HIOS_SUPERVISOR_WIRE_SERVICE_ID(reply_wire);
+    const seL4_Word reply_event_type =
+        HIOS_SUPERVISOR_WIRE_STATE(status_state);
+
+    if (seL4_MessageInfo_get_label(reply) != HIOS_SUPERVISOR_REPLY_LABEL ||
+        seL4_MessageInfo_get_length(reply) != 4 ||
+        seL4_MessageInfo_get_extraCaps(reply) != 0 || badge != 0 ||
+        HIOS_SUPERVISOR_WIRE_VERSION(reply_wire) !=
+            HIOS_SUPERVISOR_PROTOCOL_VERSION ||
+        HIOS_SUPERVISOR_WIRE_OPCODE(reply_wire) !=
+            HIOS_SUPERVISOR_OP_EVENT_PEEK ||
+        reply_id != expected_sequence ||
+        HIOS_SUPERVISOR_WIRE_STATUS(status_state) !=
+            HIOS_SUPERVISOR_STATUS_OK ||
+        HIOS_SUPERVISOR_WIRE_ACTION(status_state) !=
+            HIOS_SUPERVISOR_ACTION_NONE ||
+        reply_service_id == 0 || reply_generation == 0 ||
+        reply_event_type < HIOS_SUPERVISOR_EVENT_STARTING ||
+        reply_event_type > HIOS_SUPERVISOR_EVENT_STOPPED) {
+        printf("HIOS_GUARDIAN_ERROR event_peek_reply_invalid sequence=%lu status=%lu service=%lu generation=%lu type=%lu\\n",
+            (unsigned long)expected_sequence,
+            (unsigned long)HIOS_SUPERVISOR_WIRE_STATUS(status_state),
+            (unsigned long)reply_service_id,
+            (unsigned long)reply_generation,
+            (unsigned long)reply_event_type);
+        return -1;
+    }
+
+    event->sequence = reply_id;
+    event->service_id = reply_service_id;
+    event->generation = reply_generation;
+    event->type = reply_event_type;
+    return 0;
+}
+
+static int hios_supervisor_event_ack(
+    seL4_CPtr request_endpoint, seL4_CPtr reply_endpoint,
+    const hios_guardian_event_t *event)
+{
+    if (event == NULL || event->sequence == 0 ||
+        event->service_id == 0 || event->generation == 0) {
+        puts("HIOS_GUARDIAN_ERROR invalid_event_ack_arguments");
+        return -1;
+    }
+    return hios_supervisor_test_rpc(
+        request_endpoint, reply_endpoint, event->sequence,
+        HIOS_SUPERVISOR_OP_EVENT_ACK, event->service_id,
+        event->generation, 0, HIOS_SUPERVISOR_STATUS_OK,
+        event->generation, event->type, HIOS_SUPERVISOR_ACTION_NONE);
+}
+
 static seL4_Word hios_next_supervisor_rpc_id(void)
 {
     if (hios_supervisor_rpc_id == (seL4_Word)-1) return 0;
@@ -1922,39 +2003,45 @@ static int hios_supervisor_publish_event(
         : HIOS_SUPERVISOR_ACTION_NONE;
     if (hios_supervisor_test_rpc(request_endpoint, reply_endpoint, sequence,
             HIOS_SUPERVISOR_OP_EVENT_PUSH, service_id, generation, event_type,
-            HIOS_SUPERVISOR_STATUS_OK, generation, observed_state, action) != 0 ||
-        hios_supervisor_test_rpc(request_endpoint, reply_endpoint, sequence,
-            HIOS_SUPERVISOR_OP_EVENT_PEEK, service_id, generation, 0,
-            HIOS_SUPERVISOR_STATUS_OK, generation, event_type,
-            HIOS_SUPERVISOR_ACTION_NONE) != 0) {
-        puts("HIOS_GUARDIAN_ERROR event_push_or_peek_failed");
+            HIOS_SUPERVISOR_STATUS_OK, generation, observed_state, action) != 0) {
+        puts("HIOS_GUARDIAN_ERROR event_push_failed");
+        return -1;
+    }
+
+    hios_guardian_event_t peeked_event = {0};
+    if (hios_supervisor_event_peek(request_endpoint, reply_endpoint,
+            sequence, service_id, generation, &peeked_event) != 0) {
+        puts("HIOS_GUARDIAN_ERROR event_peek_failed");
         return -1;
     }
 
     if (event_type == HIOS_SUPERVISOR_EVENT_FAULTED) {
-        const hios_guardian_event_t event = {
-            sequence, service_id, generation, event_type
-        };
         const hios_guardian_result_t decision =
             hios_guardian_validate_fault_event(
-                sequence, service_id, generation, observed_state, &event);
+                sequence, service_id, generation, observed_state,
+                &peeked_event);
         if (decision.decision != HIOS_GUARDIAN_DECISION_RESTART_INTENT ||
             decision.reason != HIOS_GUARDIAN_REASON_NONE) {
-            printf("HIOS_GUARDIAN_ERROR fault_event_rejected sequence=%lu reason=%lu\n",
+            printf("HIOS_GUARDIAN_ERROR fault_event_rejected sequence=%lu reason=%lu\\n",
                    (unsigned long)sequence, (unsigned long)decision.reason);
             return -1;
         }
-        printf("HIOS_GUARDIAN_RESTART_AUTHORIZED service=%lu generation=%lu sequence=%lu identity=verified state=faulted\n",
-               (unsigned long)service_id, (unsigned long)generation,
-               (unsigned long)sequence);
-        if (sequence_out != NULL) *sequence_out = sequence;
+        printf("HIOS_GUARDIAN_RESTART_AUTHORIZED service=%lu generation=%lu sequence=%lu identity=verified state=faulted\\n",
+               (unsigned long)peeked_event.service_id,
+               (unsigned long)peeked_event.generation,
+               (unsigned long)peeked_event.sequence);
+        if (sequence_out != NULL) *sequence_out = peeked_event.sequence;
+    } else if (peeked_event.sequence != sequence ||
+               peeked_event.service_id != service_id ||
+               peeked_event.generation != generation ||
+               peeked_event.type != event_type) {
+        puts("HIOS_GUARDIAN_ERROR nonfault_event_identity_mismatch");
+        return -1;
     }
 
-    /* ACK is deliberately after Guardian has validated the exact PEEK tuple. */
-    if (hios_supervisor_test_rpc(request_endpoint, reply_endpoint, sequence,
-            HIOS_SUPERVISOR_OP_EVENT_ACK, service_id, generation, 0,
-            HIOS_SUPERVISOR_STATUS_OK, generation, event_type,
-            HIOS_SUPERVISOR_ACTION_NONE) != 0) {
+    /* ACK the decoded queue-head tuple only after validation has succeeded. */
+    if (hios_supervisor_event_ack(request_endpoint, reply_endpoint,
+                                  &peeked_event) != 0) {
         puts("HIOS_GUARDIAN_ERROR exact_event_ack_failed");
         return -1;
     }
