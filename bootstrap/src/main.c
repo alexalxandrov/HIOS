@@ -3988,12 +3988,16 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
         return -1;
     }
 
-    const seL4_Error delete_tcb =
-        seL4_CNode_Delete(seL4_CapInitThreadCNode, tcb_slot, seL4_WordBits);
+    if (cleanup_child_elf_vspace_with_retries(&child_vspace) != 0) {
+        puts("HIOS_CHILD_ERROR separate_vspace_cleanup_failed");
+        return -1;
+    }
     const seL4_Error delete_child_endpoint =
         seL4_CNode_Delete(cnode_slot, 1, HIOS_CHILD_CNODE_RADIX);
     const seL4_Error delete_fault_endpoint =
         seL4_CNode_Delete(cnode_slot, 2, HIOS_CHILD_CNODE_RADIX);
+    const seL4_Error delete_tcb =
+        seL4_CNode_Delete(seL4_CapInitThreadCNode, tcb_slot, seL4_WordBits);
     const seL4_Error delete_cnode =
         seL4_CNode_Delete(seL4_CapInitThreadCNode, cnode_slot, seL4_WordBits);
     if (delete_tcb != seL4_NoError || delete_child_endpoint != seL4_NoError ||
@@ -4001,10 +4005,6 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
         printf("HIOS_CHILD_ERROR delete_parent_caps tcb=%u normal_ep=%u fault_ep=%u cnode=%u\n",
                (unsigned)delete_tcb, (unsigned)delete_child_endpoint,
                (unsigned)delete_fault_endpoint, (unsigned)delete_cnode);
-        return -1;
-    }
-    if (cleanup_child_elf_vspace_with_retries(&child_vspace) != 0) {
-        puts("HIOS_CHILD_ERROR separate_vspace_cleanup_failed");
         return -1;
     }
 
