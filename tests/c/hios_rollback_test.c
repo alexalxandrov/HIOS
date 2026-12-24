@@ -97,6 +97,20 @@ static void test_invalid_dependency_is_non_destructive(void)
     CHECK(hios_rollback_pending_count(&journal) == 1);
 }
 
+
+static void test_dependency_must_be_later_registered(void)
+{
+    hios_rollback_journal_t journal;
+    fake_context_t context = {0};
+    uint16_t first_token = 0, second_token = 0;
+    hios_rollback_init(&journal);
+    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 1, 0, &first_token) == HIOS_ROLLBACK_OK);
+    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 2, first_token, &second_token) == HIOS_ROLLBACK_OK);
+    CHECK(hios_rollback_execute(&journal) == HIOS_ROLLBACK_BAD_DEPENDENCY);
+    CHECK(context.event_count == 0);
+    CHECK(hios_rollback_pending_count(&journal) == 2);
+}
+
 static void test_argument_and_capacity_checks(void)
 {
     hios_rollback_journal_t journal;
@@ -118,6 +132,7 @@ int main(void)
     test_reverse_order();
     test_dependency_failure_and_retry();
     test_invalid_dependency_is_non_destructive();
+    test_dependency_must_be_later_registered();
     test_argument_and_capacity_checks();
     printf("HIOS_ROLLBACK_TEST checks=%u failures=%u\n", checks, failures);
     return failures == 0 ? 0 : 1;
