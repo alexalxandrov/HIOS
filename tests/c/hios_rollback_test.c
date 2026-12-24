@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
+
 #define CHECK(condition) do { \
     checks++; \
     if (!(condition)) { \
@@ -111,8 +112,6 @@ static void test_argument_and_capacity_checks(void)
 
 int main(void)
 {
-    unsigned start_checks = checks;
-    (void)start_checks;
     test_reverse_order();
     test_dependency_failure_and_retry();
     test_invalid_dependency_is_non_destructive();
