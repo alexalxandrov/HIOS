@@ -271,7 +271,7 @@ For each negative test, verify both the returned status and that no unexpected s
 
 ### Gate 0 — design and read-only block substrate
 
-<badge color="success">Host tests PASS</badge>
+**Status: host tests PASS.**
 
 Implemented in the stacked block/GPT tranche:
 - Deterministic memory-image provider; no host block device or physical driver.
@@ -282,7 +282,7 @@ Exit for the prototype host layer: passed. seL4 capability-backed sessions and i
 
 ### Gate 1 — read-only GPT parser
 
-<badge color="success">Host tests PASS</badge>
+**Status: host tests PASS.**
 
 Implemented:
 - Protective MBR validation; hybrid MBR rejected.
@@ -293,7 +293,7 @@ Remaining before Gate 1 acceptance: dedicated fuzz/property corpus, sanitizer ru
 
 ### Gate 2 — read-only ext2 filesystem prototype
 
-<badge color="success">Initial parser host tests PASS</badge>
+**Status: initial parser host tests PASS.**
 
 Implemented in the ext2 prototype tranche:
 - ext2 revision 0/1 subset, 1/2/4 KiB filesystem-block support, feature-mask rejection, clean-state requirement.
