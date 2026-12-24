@@ -979,7 +979,8 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
     }
 
     puts("HIOS_CHILD_VSPACE_READY separate_pml4=1 asid_assigned=1"
-         " private_segments=3 shared_frames=1 parent_memory_fault=1 guard_page_fault=1");
+         " private_segments=4 private_rx_pages=2 shared_frames=1"
+         " parent_memory_fault=1 guard_page_fault=1");
     return 0;
 }
 
