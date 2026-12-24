@@ -4,15 +4,19 @@
 static hios_resource_service_t *find_service(hios_resource_ledger_t *ledger, hios_resource_word_t id) {
     if (id == HIOS_RESOURCE_SERVER_ID) return &ledger->services[0];
     if (id == HIOS_RESOURCE_CLIENT_ID) return &ledger->services[1];
+    if (id == HIOS_RESOURCE_SUPERVISOR_ID) return &ledger->services[2];
+    if (id == HIOS_RESOURCE_CONTROL_POOL_ID) return &ledger->services[3];
     return 0;
 }
 static const hios_resource_service_t *find_service_const(const hios_resource_ledger_t *ledger, hios_resource_word_t id) {
     if (id == HIOS_RESOURCE_SERVER_ID) return &ledger->services[0];
     if (id == HIOS_RESOURCE_CLIENT_ID) return &ledger->services[1];
+    if (id == HIOS_RESOURCE_SUPERVISOR_ID) return &ledger->services[2];
+    if (id == HIOS_RESOURCE_CONTROL_POOL_ID) return &ledger->services[3];
     return 0;
 }
 static int validate(hios_resource_word_t service_id, hios_resource_word_t kind) {
-    if (service_id != HIOS_RESOURCE_SERVER_ID && service_id != HIOS_RESOURCE_CLIENT_ID) return HIOS_RESOURCE_STATUS_BAD_SERVICE;
+    if (service_id != HIOS_RESOURCE_SERVER_ID && service_id != HIOS_RESOURCE_CLIENT_ID && service_id != HIOS_RESOURCE_SUPERVISOR_ID && service_id != HIOS_RESOURCE_CONTROL_POOL_ID) return HIOS_RESOURCE_STATUS_BAD_SERVICE;
     if (kind >= HIOS_RESOURCE_KIND_COUNT) return HIOS_RESOURCE_STATUS_BAD_KIND;
     return HIOS_RESOURCE_STATUS_OK;
 }
