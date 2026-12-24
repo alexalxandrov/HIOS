@@ -155,6 +155,12 @@ int main(void)
     memcpy(data, &eh, sizeof(eh));
     CHECK(validate(data, sizeof(data)) == HIOS_ELF_BAD_SECTION_HEADER_TABLE);
 
+    make_valid_elf(data, sizeof(data));
+    memcpy(&eh, data, sizeof(eh));
+    eh.shoff = eh.phoff + sizeof(test_phdr_t);
+    memcpy(data, &eh, sizeof(eh));
+    CHECK(validate(data, sizeof(data)) == HIOS_ELF_BAD_PROGRAM_HEADER_TABLE);
+
     CHECK(hios_elf_validate_child(data, sizeof(data), 2048, &result) == HIOS_ELF_BAD_ARGUMENT);
     printf("HIOS_ELF_TEST_PASS checks=%u\n", checks);
     return 0;
