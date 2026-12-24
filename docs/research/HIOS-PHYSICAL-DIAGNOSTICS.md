@@ -1,6 +1,6 @@
 # HIOS physical boot diagnostics — Target 001
 
-**Status:** diagnostic preparation in progress; physical seL4/root-task entry remains unproven.
+**Status:** exact-head host/QEMU/OVMF diagnostics passed for the current developer image; physical Target 001 entry remains UNQUALIFIED and no new USB write has been performed.
 **Target:** HP EliteBook x360 1030 G4, Intel Core i7-8665U / Cannon Point-LP PCH.
 **Branch:** `feature/persistent-supervisor-tcb-prototype`.
 
@@ -132,10 +132,11 @@ This confirms the KT serial function and its I/O BAR and confirms the MEI transp
 ## 8. Updated next gates
 
 1. Complete exact-head native QEMU and ten cold UEFI/OVMF CI for the expanded GOP diagnostic screen; require the panel-ready marker and retain evidence.
-2. Integrate the cumulative tested feature branch into `main`, as explicitly requested by the owner, and verify the resulting main SHA and CI state.
-3. Prepare a new UEFI image from the merged main commit, with exact SHA-256 and image-validation evidence.
-4. Obtain fresh USB inventory and explicit approval before any new physical write; then test via the one-time F9 boot menu.
-5. Physical root-task entry and visible GOP output remain UNQUALIFIED until demonstrated on Target 001.
+2. Keep PR #39 Draft/unmerged and `main` unchanged; no merge is authorized by the current workflow instruction.
+3. Use the exact-SHA UEFI image from the feature branch only after fresh USB identification and explicit owner authorization for the write.
+4. Re-run the read-only Target 001 PCI/tty inventory and confirm that `00:16.3` still maps to `ttyS0` at I/O base `0x4060` before selecting the HP-specific GRUB profile.
+5. Use the one-time F9 boot menu; do not change BootOrder, Secure Boot keys/state, firmware, NVRAM or AMT provisioning. Capture the local KT UART output and photograph the GOP panel.
+6. Physical root-task entry, UART capture and visible GOP output remain UNQUALIFIED until demonstrated on Target 001.
 
 AMT provisioning/network changes are not required for the visible GOP diagnostic panel and remain separate owner-controlled operations. No internal storage, UEFI NVRAM, BootOrder, Secure Boot state/keys, firmware, PCI configuration or AMT provisioning has been changed by this work.
 
@@ -202,3 +203,12 @@ The prior failures are retained as diagnostic evidence, not as successful physic
 - AMT/SOL: **not claimed; provisioning remains owner-controlled**
 
 No physical USB write, internal-storage operation, UEFI NVRAM/BootOrder update, Secure Boot change, firmware change, PCI configuration write or AMT provisioning was performed by this session.
+
+
+## 12. Current four-owner developer image — 2026-12-24
+
+The exact-head implementation source `901c4b2eb9eb9439d449f9d20ce216d14192b021` passed host tests, 10/10 native QEMU cold boots and 10/10 UEFI/OVMF cold boots. The UEFI evidence artifact is [#17774685967](https://github.com/alexalxandrov/HIOS/actions/runs/51600547571/artifacts/17774685967), archive SHA-256 `6921bcb8d0d2b9741127d2f10a27215d89020bf7a16ca85d5e38455173e9f2a9`. Its raw 128-MiB GPT/FAT32 image SHA-256 is `1d564ff2893ce4f3d792287af752bb1f1ce94eca0945972a43d89899bd43daef`.
+
+The image's visible five-second GRUB menu has two profiles: standard COM1 (`0x3f8`) for OVMF/QEMU and the HP EliteBook x360 1030 G4 KT UART (`0x4060`) based on the owner's 2026-12-23 read-only inventory. Re-run that inventory before selecting the HP profile; `0x4060` is a target-specific observation, not a global constant. The image is an **unsigned developer image and is not Secure Boot qualified**.
+
+Emulator validation does not qualify Target 001. The image has not been written to a USB device in this session; no physical boot, internal-disk operation, firmware change, BootOrder/NVRAM change, Secure Boot change, PCI write or AMT provisioning has been performed. Obtain explicit authorization and freshly identify the USB before writing. PR #39 remains Draft/unmerged and `main` is unchanged.

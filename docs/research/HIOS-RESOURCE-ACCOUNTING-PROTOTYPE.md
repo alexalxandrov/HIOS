@@ -1,6 +1,6 @@
 # HIOS resource accounting prototype
 
-**Status:** Four-owner, seven-dimension Resource Accounting prototype integrated into the freestanding Bootstrap. The current increment adds a separately accounted temporary shared control-plane pool. Its exact-head host/QEMU/OVMF validation is pending. This is not a production allocator, general quota manager or complete global seL4 object taxonomy.
+**Status:** Four-owner, seven-dimension Resource Accounting prototype integrated into the freestanding Bootstrap. Exact-head host tests, 10/10 native QEMU cold boots and 10/10 UEFI/OVMF cold boots passed on implementation source SHA `901c4b2eb9eb9439d449f9d20ce216d14192b021`. This is not a production allocator, general quota manager or complete global seL4 object taxonomy.
 
 ## Scope and service identities
 
@@ -15,14 +15,15 @@ The fixed-capacity, allocation-free ledger tracks three long-lived service ident
 
 Seven resource dimensions are tracked across the owner rows (with per-owner quotas):
 
-| Dimension | Server quota | Client quota | Supervisor quota | What is counted |
-|---|---:|---:|---:|---|
-| TCB | 1 | 1 | 1 | One service TCB |
-| CSpace slots | 16 | 16 | 16 | Full reserved capacity of each service CNode |
-| Frames | 6 | 5 | 6 | Five child mappings (text, rodata, data, stack, IPC); server-only private Frame; Supervisor shared-owner Frame |
-| Page-table objects | 4 | 4 | 4 | PML4, PDPT, PageDirectory and PageTable |
-| Endpoint objects | 0 | 0 | 2 | Supervisor's dedicated request and reply Endpoint objects |
-| Untyped bytes | Descriptor-sized | Descriptor-sized | Descriptor-sized | Full size of each distinct service-owned RAM Untyped source descriptor |
+| Dimension | Server quota | Client quota | Supervisor quota | Control-pool quota | What is counted |
+|---|---:|---:|---:|---:|---|
+| TCB | 1 | 1 | 1 | 0 | One TCB for each runnable service; the pool is not a service |
+| CSpace slots | 16 | 16 | 16 | 0 | Full reserved capacity of each service CNode |
+| Frames | 6 | 5 | 6 | 1 | Five service child mappings; server-only private Frame; Supervisor/control-pool shared-owner Frames |
+| Page-table objects | 4 | 4 | 4 | 0 | PML4, PDPT, PageDirectory and PageTable |
+| Endpoint objects | 0 | 0 | 2 | 3 | Supervisor request/reply Endpoints; three shared control-plane Endpoints |
+| Notifications | 0 | 0 | 0 | 1 | Shared control-plane Notification |
+| Untyped bytes | Descriptor-sized | Descriptor-sized | Descriptor-sized | Descriptor-sized | Full size of each distinct owned RAM Untyped source descriptor |
 
 The Supervisor Endpoint quota covers its two dedicated request/reply Endpoints. The separate control-pool owner tracks the three shared Endpoints used by server/client IPC and monitoring, one Notification object, one shared-owner Frame, and the full source Untyped footprint. It has no TCB, CSpace or page-table quota; it is not a runnable service.
 
@@ -44,10 +45,10 @@ The resident Supervisor is different: it is deliberately not stopped or revoked 
 - its owned Untyped source cap remains present and its byte usage equals the full reserved descriptor;
 - both root-owned Endpoint caps remain present;
 - its CNode, TCB and shared-owner Frame caps remain non-null;
-- the four page-table and five child-mapping VSpace slots remain non-null; and
+- the four page-table caps and six Frame slots (five child mappings plus the shared-owner Frame) remain non-null; and
 - the unused private VSpace slot remains NULL.
 
-The corresponding runtime markers are `HIOS_RESOURCE_SUPERVISOR_RETAINED`, `HIOS_RESOURCE_CONTROL_POOL_RELEASED`, and `HIOS_RESOURCE_LEDGER_PASS owners=4 services=3 control_pool=1 ... user_usage_zero=1 control_pool_usage_zero=1 supervisor_retained=1`.
+The corresponding runtime markers are `HIOS_RESOURCE_SUPERVISOR_RETAINED`, `HIOS_RESOURCE_CONTROL_POOL_RELEASED`, and `HIOS_RESOURCE_LEDGER_PASS owners=4 services=3 control_pool=1 ... user_usage_zero=1 control_pool_usage_zero=1 supervisor_retained=1`. The root task also emits framebuffer diagnostics `RESOURCE LEDGER PASS OWNERS=4` and `SUPERVISOR LIVE CONTROL POOL REVOKED` before the final banner.
 
 ## Contract and limitations
 
@@ -65,12 +66,13 @@ This increment is stronger than a detached metadata-only ledger because reservat
 
 ## Exact-head validation
 
-The previous three-service/six-dimension baseline was validated on `b0221b257fa34165bb5e864a59fe2d8cd30fc151`; those run results remain valid only for that SHA. The current four-owner/seven-dimension source SHA is `135cca9ebd143b6ec26f146bc87ddc98b5653f41` and is pending a fresh single-SHA host/QEMU/OVMF run.
+Exact implementation source SHA: `901c4b2eb9eb9439d449f9d20ce216d14192b021`. Exact-head host, QEMU and UEFI/OVMF validation passed; see the run and artifact references in `docs/STATUS.md`.
 
-- Host [run #51595017176](https://github.com/alexalxandrov/HIOS/actions/runs/51595017176): **PASS** — 498 Resource Accounting checks, 11 Guardian policy checks, 58,850 Deadline Queue checks including 10,000 deterministic model operations, 169,235 Supervisor wire-decoder checks including 50,000 mutated frames, and 99 Python tests.
-- Native x86_64 QEMU [run #51595017327](https://github.com/alexalxandrov/HIOS/actions/runs/51595017327): **PASS**, 10/10 independent cold starts. Runtime markers include `HIOS_RESOURCE_SUPERVISOR_RETAINED`, the three-service/six-dimension `HIOS_RESOURCE_LEDGER_PASS`, Guardian runtime validation, and client-only Supervisor recovery. [Evidence artifact #17771552143](https://github.com/alexalxandrov/HIOS/actions/runs/51595017327/artifacts/17771552143), archive SHA-256 `35cfd72eae73b1e351d2a0eded43ee29ca3f701f70009545efe4cf44125b4417`.
-- UEFI/GRUB2/OVMF [run #51595017148](https://github.com/alexalxandrov/HIOS/actions/runs/51595017148): **PASS**, 10/10 independent cold boots. Each run wrote and read back all 588 GOP banner pixels and emitted the retained-Supervisor and ledger markers. [Evidence artifact #17771368589](https://github.com/alexalxandrov/HIOS/actions/runs/51595017148/artifacts/17771368589), archive SHA-256 `36e4a02bfe2300b1b035643b77d72f696cdf768c041ffb90a12a5988c352fdaf`.
-- Hosted workflow lint [run #51595017278](https://github.com/alexalxandrov/HIOS/actions/runs/51595017278): **PASS**. The separate X64 one-session formal-proof checkpoint was **SKIPPED** by the public runner; no new formal-proof result is claimed.
+- Host [run #51600547566](https://github.com/alexalxandrov/HIOS/actions/runs/51600547566): **PASS** — Resource Accounting 882 checks; Guardian 11; Deadline Queue 58,850 (10,000 model steps); Supervisor wire decoder 169,235 (50,000 mutated frames); 99 Python tests.
+- Native QEMU [run #51600547634](https://github.com/alexalxandrov/HIOS/actions/runs/51600547634): **PASS**, 10/10 cold runs; actual VMFault/Guardian/ACK/restart path and four-owner ledger passed.
+- UEFI/OVMF [run #51600547571](https://github.com/alexalxandrov/HIOS/actions/runs/51600547571): **PASS**, 10/10 cold boots; 588-pixel GOP banner readback, 1280×800 fallback and 1920×1080 mode validated.
+- Hosted workflow lint [run #51600547720](https://github.com/alexalxandrov/HIOS/actions/runs/51600547720): **PASS**; the separate one-session formal-proof checkpoint was **SKIPPED**.
+
 
 These are emulator and host-test results, not physical Target 001 qualification. ADR-0002 remains PROPOSED. PR #39 remains Draft/unmerged; `main` is unchanged.
 

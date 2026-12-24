@@ -154,3 +154,10 @@ Exact tested code SHA: `b0221b257fa34165bb5e864a59fe2d8cd30fc151`. Host, QEMU 10
 The current branch ledger distinguishes four owners: server, client, resident Supervisor, and a temporary shared control-plane pool. Seven resource kinds are tracked: TCB, CSpace capacity, Frames, owned Untyped bytes, page-table objects, Endpoints and Notifications. The temporary control pool owns three shared Endpoints, one Notification, one shared-owner Frame and a dedicated Untyped source. Bootstrap reserves before retype, deletes descendants, revokes the source, and only then releases the counters. The resident Supervisor's dedicated pool remains live and fully accounted.
 
 This is a prototype accounting taxonomy, not a complete system-wide allocator or public ABI. Bootstrap/root-task objects, ASID-pool occupancy and individual CSpace slot occupancy remain outside the model. The new four-owner increment is awaiting exact-head host/QEMU/OVMF validation. This evidence does not select or accept a public ABI, and ADR-0002 remains PROPOSED.
+
+
+## Four-owner Resource Accounting / Guardian runtime evidence — 2026-12-24
+
+Implementation source SHA `901c4b2eb9eb9439d449f9d20ce216d14192b021` passed host tests, ten independent cold QEMU boots and ten independent cold UEFI/OVMF boots. The resource ledger tracks server, client, resident Supervisor and temporary shared control-pool owners across TCB, CSpace capacity, Frames, owned Untyped bytes, page tables, Endpoints and Notifications. The Supervisor's dedicated objects remain live and verified; user-service and control-pool usage is released only after successful source revoke. The actual client VMFault was checked against the Supervisor event tuple before Guardian authorization and ACK, then recovered by root-owned cleanup/restart.
+
+This is prototype evidence only. The deadline queue is not yet connected to a live hardware timer/IRQ; timeout/cancellation, concurrent accounting, exhaustive resource taxonomy, performance on Target 001 and public ABI stability remain open. The hosted one-session formal proof was skipped. ADR-0002 remains PROPOSED.

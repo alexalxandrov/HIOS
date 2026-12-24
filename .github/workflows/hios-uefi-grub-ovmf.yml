@@ -494,8 +494,6 @@ jobs:
           cat "$QEMU_LOG"
           cat "$SERIAL"
           cat "$DEBUG"
-          cat "$SERIAL" >> "$GITHUB_STEP_SUMMARY"
-          cat "$DEBUG" >> "$GITHUB_STEP_SUMMARY"
 
           if [[ "$marker_seen" -ne 1 ]]; then
             echo "UEFI/GRUB path did not map the GOP framebuffer and write the HIOS_PC_BOOTED banner"
@@ -785,7 +783,6 @@ jobs:
               cat "$run_serial"
               exit 1
             fi
-            cat "$run_serial" >> "$GITHUB_STEP_SUMMARY"
             echo "UEFI OVMF cold run $run_index/10 passed: GOP banner written and 588 pixels read back." \
               | tee -a "$GITHUB_STEP_SUMMARY"
           done
