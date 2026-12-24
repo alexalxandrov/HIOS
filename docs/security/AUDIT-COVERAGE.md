@@ -213,14 +213,14 @@ Do not simply set `ctx->active = true` earlier or call the existing cleanup unco
 
 | File | Blob SHA | Lines | Review status |
 |---|---|---:|---|
-| `bootstrap/include/hios_rollback.h` | `5b8a9d7088f31dabb63274a47bd2f4743e8fda93` | 82 | PARTIAL — multi-edge dependency API; latest CI pending |
-| `bootstrap/src/hios_rollback.c` | `47ecc0745a50fb8c3d2439926becb7a5c13fb2ec` | 215 | PARTIAL — dependency DAG, retries and completion markers; latest CI pending |
-| `tests/c/hios_rollback_test.c` | `ea57689eb80ef0d8a13ef3cbed1937b44c9c54fb` | 176 | PARTIAL — 110 assertions and sanitizer run pending |
+| `bootstrap/include/hios_rollback.h` | `5b8a9d7088f31dabb63274a47bd2f4743e8fda93` | 82 | PASS 1 — API review and host/sanitizer tests passed; no integration sign-off |
+| `bootstrap/src/hios_rollback.c` | `47ecc0745a50fb8c3d2439926becb7a5c13fb2ec` | 215 | PASS 1 — dependency DAG, retries and completion markers passed host/sanitizer tests; no integration sign-off |
+| `tests/c/hios_rollback_test.c` | `ea57689eb80ef0d8a13ef3cbed1937b44c9c54fb` | 176 | PASS 1 — 111 host assertions and ASan/UBSan run passed |
 | `bootstrap/CMakeLists.txt` | `026691ce7364adfb73e41df29aee5ad87c880bb1` | 66 | PARTIAL — journal added to target; QEMU/UEFI CI pending |
-| `.github/workflows/python-tests.yml` | `e77eedf44c4aa34c55ca62b7ae13126a818082c9` | 125 | PARTIAL — strict host test and ASan/UBSan steps added; latest workflow pending |
+| `.github/workflows/python-tests.yml` | `e77eedf44c4aa34c55ca62b7ae13126a818082c9` | 125 | PASS 1 — GCC strict build, 111 host assertions, ASan/UBSan and 103 Python tests passed |
 
 The journal uses fixed storage (64 actions, no heap allocation), reverse-order execution, explicit single-action dependency edges, retry retention for failed actions, independent-action continuation, and a clear operation that refuses to discard pending work. Dependency tokens must resolve to a later-registered action, ensuring a rollback dependency is visited earlier in reverse order.
 
 **Scope limitation:** this is a tested generic primitive only. It is not yet called by child/service VSpace construction or cleanup. Findings HIOS-AUDIT-VSPACE-001/002 and HIOS-AUDIT-SERVICE-001/002 remain OPEN. No lifecycle defect is closed by this PR until integration and fault-injection tests exist.
 
-**Validation history:** initial single-edge journal head passed host CI with 95 assertions. Subsequent multi-edge dependency and completion-marker changes exposed two intermediate test/build issues (missing `<stdbool.h>` in one revision and an escaped newline in the test source); both were corrected. Latest head adds cycle detection, multi-prerequisite ordering and explicit completion tests; current 110-assertion host and ASan/UBSan workflows are pending. No pass is claimed for the latest revision yet.
+**Validation history:** the initial single-edge journal head passed host CI with 95 assertions. Intermediate multi-edge revisions exposed two issues (a missing `<stdbool.h>` include and an escaped newline in the test source); both were corrected before the current successful run. Latest host job `159532586452` PASS: `HIOS_ROLLBACK_TEST checks=111 failures=0`; the same test passed under AddressSanitizer and UndefinedBehaviorSanitizer; existing Python unittest discovery passed 103 tests. QEMU and UEFI/OVMF checks remain pending.
