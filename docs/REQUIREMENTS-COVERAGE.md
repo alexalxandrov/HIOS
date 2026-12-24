@@ -12,7 +12,7 @@ Status meanings:
 | Requirement | Current status on main | Evidence / limitation |
 |---|---|---|
 | Native bare-metal x86_64 OS | PROTOTYPE | seL4 bootstrap, GRUB2/UEFI and disposable QEMU/OVMF paths exist. This is not a usable general-purpose OS. |
-| Standalone upstream seL4 kernel foundation | DOCUMENTED / PARTIAL | ADR-0001 is accepted and seL4 17.0.0 inputs are pinned. Release-signature authentication and full target qualification remain open. |
+| Standalone upstream seL4 kernel foundation | DOCUMENTED / PARTIAL | ADR-0001 is accepted and seL4 17.0.0 source identities are recorded. The lock explicitly says the local source checkout has not yet been created or built; release-signature authentication and full target qualification remain open. |
 | Minimal trusted computing base | PROTOTYPE | Root task and endpoint-only resident Supervisor prototype exist. The final service manager and full authority model are not implemented. |
 | Capability-oriented authority and least privilege | PROTOTYPE | CSpace separation, attenuated endpoint capabilities, separate child VSpaces/ASIDs and bounded resource accounting are exercised in emulation. This is not a complete system authority policy. |
 | Isolated native services and restart lifecycle | PROTOTYPE | Two service contexts and client restart/recovery paths exist in the current prototype. PR #47 proposes service VSpace rollback integration but is not merged into this snapshot. |
