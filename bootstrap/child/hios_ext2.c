@@ -276,10 +276,6 @@ static hios_ext2_status_t validate_group_descriptor(
     const uint64_t gdt_blocks =
         ((uint64_t)filesystem->group_count * EXT2_GROUP_DESC_SIZE +
          filesystem->block_size - 1u) / filesystem->block_size;
-    uint64_t gdt_end = 0u;
-    if (!add_u64(filesystem->group_descriptor_start, gdt_blocks, &gdt_end)) {
-        return HIOS_EXT2_BAD_GROUP_DESCRIPTOR;
-    }
     if (group_has_backup_super(filesystem, group)) {
         uint64_t reserved_end = 0u;
         if (!add_u64(group_start, 1u + gdt_blocks, &reserved_end) ||
