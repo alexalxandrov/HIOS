@@ -18,7 +18,7 @@ This is **not** a Linux distribution, a Qubes-like VM workstation, or a Genode f
 - **Genode is reference-only.** Study its architecture, interfaces, implementation techniques, and code for understanding. Do not adopt Genode as the base, copy subsystems, or add Genode dependencies unless the project owner explicitly changes this rule.
 - **ReactOS is an approved research/donor candidate.** Evaluate its code selectively and file-by-file, with license and provenance review. It is not automatically approved for the trusted core.
 - **Security is architectural.** File scanning is not a substitute for isolation, least privilege, integrity enforcement, secure update, and fail-closed policy.
-- **Build from source.** The long-term package/build system should support source recipes, dependency declarations, sandboxed builds, provenance, reproducibility checks, and signed outputs.
+- **Compile everything during installation.** Every program and component—including all system components and user applications—is compiled by the compiler during installation. Prebuilt binaries are not the normal installation path. Maximum debug/diagnostic information is enabled, with isolated builds, dependency declarations, provenance and reproducibility checks.
 - **Hardware-first validation.** The initial target is the owner's actual x86_64 HP machine. Hardware facts must be collected from the installed Kali Linux environment and stored as a reviewed inventory artifact.
 
 ## Current status
@@ -52,7 +52,7 @@ Every human or AI contributor must read, in order:
 2. [docs/STATUS.md](docs/STATUS.md) — dated active-state and next-task handoff.
 3. [docs/PROJECT_CHARTER.md](docs/PROJECT_CHARTER.md) — scope and non-goals.
 4. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — current architectural hypotheses and boundaries.
-5. [docs/DONOR_POLICY.md](docs/DONOR_POLICY.md) — what may and may not be reused.
+5. [docs/DONOR_POLICY.md](docs/DONOR_POLICY.md) — universal donor, direct-copying, provenance and security-review policy.\n6. [docs/SECURITY-AND-SOURCE-BUILD-POLICY.md](docs/SECURITY-AND-SOURCE-BUILD-POLICY.md) — mandatory full-code security review and compile-at-installation policy.
 6. [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) — security goals and assumptions.
 7. [docs/ROADMAP.md](docs/ROADMAP.md) — staged work and decision gates.
 8. [docs/PLATFORM_TARGET_001.md](docs/PLATFORM_TARGET_001.md) — sanitized HP target hardware profile.
