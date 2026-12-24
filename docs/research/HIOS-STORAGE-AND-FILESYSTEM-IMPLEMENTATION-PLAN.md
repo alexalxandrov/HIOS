@@ -26,6 +26,17 @@ This package establishes an implementation path without pretending the underlyin
 
 No source code is imported in this plan.
 
+
+### Owner-selected initial direction (2026-12-24)
+
+**This section supersedes the provisional APFS-inspired HIOSFS recommendation, FAT32-first mount candidate, and Tahoe 26 primary visual reference stated in earlier paragraphs of this plan.** Those earlier statements are retained as research history only.
+
+- Initial root FS: **ext2 read-only**. File sizes >4 GiB are supported; FAT32's 4 GiB-minus-one-byte single-file ceiling makes it unsuitable for this root requirement. ext2 is chosen as the first comparatively bounded read-only parser/server milestone.
+- Desktop visual baseline: **macOS Big Sur 11.0**. Monterey 12 is a secondary source for interaction refinements, not an equal visual target.
+- ext4 remains a future writable-volume candidate; exFAT may be considered for removable/interchange storage. Neither is selected for implementation yet.
+- HIOS must independently implement the UX and create original brand/assets. This design reference is not a macOS compatibility claim or authorization to copy Apple proprietary source/artwork.
+- ADR-0008 remains PROPOSED. No physical disk operation, donor code import, writable FS, firmware or partition change is authorized by this decision.
+
 ## 2. Current repository and target baseline
 
 ### Repository baseline
