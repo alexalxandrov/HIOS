@@ -16,6 +16,7 @@ target_compile_options(hios-child-payload PRIVATE
     -Os
     -ffreestanding -fno-stack-protector -fno-pie -fno-pic
     -fno-asynchronous-unwind-tables -fno-unwind-tables
+    -ffunction-sections -fdata-sections
     -fno-builtin -fomit-frame-pointer -mno-red-zone)
 target_link_options(hios-child-payload PRIVATE
     -nostdlib -static -no-pie
@@ -24,6 +25,7 @@ target_link_options(hios-child-payload PRIVATE
     -Wl,--build-id=none
     -Wl,-z,noexecstack
     -Wl,--no-dynamic-linker
+    -Wl,--gc-sections
     -Wl,--no-undefined
     -Wl,--fatal-warnings)
 set_target_properties(hios-child-payload PROPERTIES
