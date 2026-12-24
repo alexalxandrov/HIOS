@@ -8,6 +8,7 @@ set(HIOS_FAULT_INJECT_OPERATION "0" CACHE STRING "Optional one-shot seL4 operati
 set(HIOS_FAULT_INJECT_OCCURRENCE "1" CACHE STRING "Matching operation occurrence to fail")
 option(HIOS_FAULT_INJECT_STARTUP_ABORT "Force the resident Supervisor into rollback immediately after READY" OFF)
 option(HIOS_FAULT_INJECT_SUPERVISOR_HANG_AFTER_READY "Keep the resident Supervisor from servicing requests after READY for timeout tests" OFF)
+option(HIOS_ALLOW_NONINVARIANT_TSC_TEST_ONLY "Allow non-invariant TSC only in disposable single-vCPU emulator tests" OFF)
 
 find_package(seL4 REQUIRED)
 find_package(elfloader-tool REQUIRED)
@@ -38,7 +39,8 @@ target_include_directories(hios-bootstrap PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/in
 target_compile_definitions(hios-bootstrap PRIVATE
     HIOS_FAULT_INJECT_OPERATION=${HIOS_FAULT_INJECT_OPERATION}
     HIOS_FAULT_INJECT_OCCURRENCE=${HIOS_FAULT_INJECT_OCCURRENCE}
-    HIOS_FAULT_INJECT_STARTUP_ABORT=$<BOOL:${HIOS_FAULT_INJECT_STARTUP_ABORT}>)
+    HIOS_FAULT_INJECT_STARTUP_ABORT=$<BOOL:${HIOS_FAULT_INJECT_STARTUP_ABORT}>
+    HIOS_ALLOW_NONINVARIANT_TSC_TEST_ONLY=$<BOOL:${HIOS_ALLOW_NONINVARIANT_TSC_TEST_ONLY}>)
 target_compile_options(hios-bootstrap PRIVATE -Wall -Wextra -Werror)
 # The initial task uses a writable stack; it must not request an executable one.
 target_link_options(hios-bootstrap PRIVATE -Wl,-z,noexecstack)
