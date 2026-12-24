@@ -3241,8 +3241,8 @@ static int run_persistent_supervisor_tcb_experiment(
 
     enum {
         SUPERVISOR_ROOT_SLOT_COUNT = 16,
-        SUPERVISOR_REQUEST_ENDPOINT = 0,
-        SUPERVISOR_REPLY_ENDPOINT = 1,
+        SUPERVISOR_REQUEST_NOTIFICATION = 0,
+        SUPERVISOR_RESPONSE_NOTIFICATION = 1,
         SUPERVISOR_CNODE = 2,
         SUPERVISOR_TCB = 3,
         SUPERVISOR_SHARED_OWNER = 4,
@@ -3255,8 +3255,10 @@ static int run_persistent_supervisor_tcb_experiment(
         return -1;
     }
 
-    const seL4_CPtr request_endpoint = root_slots + SUPERVISOR_REQUEST_ENDPOINT;
-    const seL4_CPtr reply_endpoint = root_slots + SUPERVISOR_REPLY_ENDPOINT;
+    const seL4_CPtr request_notification = root_slots + SUPERVISOR_REQUEST_NOTIFICATION;
+    const seL4_CPtr response_notification = root_slots + SUPERVISOR_RESPONSE_NOTIFICATION;
+    const seL4_CPtr request_endpoint = request_notification;
+    const seL4_CPtr reply_endpoint = response_notification;
     const seL4_CPtr supervisor_cnode = root_slots + SUPERVISOR_CNODE;
     const seL4_CPtr supervisor_tcb = root_slots + SUPERVISOR_TCB;
     const seL4_CPtr shared_owner = root_slots + SUPERVISOR_SHARED_OWNER;
@@ -3276,6 +3278,7 @@ static int run_persistent_supervisor_tcb_experiment(
         hios_supervisor_vspace_slots[i] = supervisor.slots[i];
     }
 
+    hios_fault_injection_supervisor_scope = true;
     if (service_transaction_begin(&supervisor, supervisor_source.cap) != 0) {
         puts("HIOS_SUPERVISOR_ERROR transaction_begin_failed");
         goto supervisor_fail;
@@ -3283,13 +3286,13 @@ static int run_persistent_supervisor_tcb_experiment(
     if (hios_resource_account_source(HIOS_RESOURCE_SUPERVISOR_ID,
                                      &supervisor_source.descriptor) != 0 ||
         service_retype_root_aux_object_accounted(
-            &supervisor, supervisor_source.cap, seL4_EndpointObject, 0,
-            request_endpoint, "supervisor_request_endpoint",
-            HIOS_RESOURCE_ENDPOINTS, 1) != 0 ||
+            &supervisor, supervisor_source.cap, seL4_NotificationObject, 0,
+            request_notification, "supervisor_request_notification",
+            HIOS_RESOURCE_NOTIFICATIONS, 1) != 0 ||
         service_retype_root_aux_object_accounted(
-            &supervisor, supervisor_source.cap, seL4_EndpointObject, 0,
-            reply_endpoint, "supervisor_reply_endpoint",
-            HIOS_RESOURCE_ENDPOINTS, 1) != 0 ||
+            &supervisor, supervisor_source.cap, seL4_NotificationObject, 0,
+            response_notification, "supervisor_response_notification",
+            HIOS_RESOURCE_NOTIFICATIONS, 1) != 0 ||
         retype_service_object_accounted(
             supervisor_source.cap, seL4_CapTableObject,
             HIOS_CHILD_CNODE_RADIX, supervisor_cnode, "supervisor_cnode",
@@ -3310,25 +3313,55 @@ static int run_persistent_supervisor_tcb_experiment(
     hios_supervisor_tcb_slot = supervisor_tcb;
     hios_supervisor_shared_owner_slot = shared_owner;
 
+    hios_supervisor_notification_tag = seL4_DebugCapIdentify(request_notification);
+    if (hios_supervisor_notification_tag == HIOS_CAP_TAG_NULL ||
+        hios_supervisor_notification_tag == HIOS_CAP_TAG_ENDPOINT ||
+        seL4_DebugCapIdentify(response_notification) !=
+            hios_supervisor_notification_tag) {
+        puts("HIOS_SUPERVISOR_ERROR notification_cap_tag_invalid");
+        goto supervisor_fail;
+    }
+
+    if (service_track_frame_map(
+            &supervisor, shared_owner, seL4_CapInitThreadVSpace,
+            HIOS_SUPERVISOR_SHARED_ROOT_VADDR, seL4_ReadWrite,
+            "supervisor_parent_shared_page", NULL) != 0) {
+        puts("HIOS_SUPERVISOR_ERROR shared_page_root_map_failed");
+        goto supervisor_fail;
+    }
+    volatile uint8_t *shared_page =
+        (volatile uint8_t *)(uintptr_t)HIOS_SUPERVISOR_SHARED_ROOT_VADDR;
+    for (size_t i = 0; i < ((size_t)1u << seL4_PageBits); ++i) {
+        shared_page[i] = 0;
+    }
+    hios_supervisor_ipc_area =
+        (hios_supervisor_ipc_area_t *)(uintptr_t)HIOS_SUPERVISOR_SHARED_ROOT_VADDR;
+    hios_supervisor_ipc_area_init(hios_supervisor_ipc_area);
+
+    supervisor.flags = (seL4_Word)hios_supervisor_notification_tag;
     const seL4_CapRights_t receive_only = seL4_CanRead;
     const seL4_CapRights_t send_only = seL4_CanWrite;
-    const seL4_Error request_mint = seL4_CNode_Mint(
-        supervisor_cnode, 1, HIOS_CHILD_CNODE_RADIX,
-        seL4_CapInitThreadCNode, request_endpoint, seL4_WordBits,
-        receive_only, 0);
+    const seL4_Error request_mint = hios_fault_point(HIOS_FAULT_OP_MINT)
+        ? seL4_InvalidArgument
+        : seL4_CNode_Mint(
+            supervisor_cnode, 1, HIOS_CHILD_CNODE_RADIX,
+            seL4_CapInitThreadCNode, request_notification, seL4_WordBits,
+            receive_only, 0);
     if (request_mint != seL4_NoError) {
-        printf("HIOS_SUPERVISOR_ERROR request_endpoint_mint result=%u\n",
+        printf("HIOS_SUPERVISOR_ERROR request_notification_mint result=%u\n",
                (unsigned)request_mint);
         goto supervisor_fail;
     }
     supervisor.child_slots_minted_mask |= (uint8_t)(1u << 0);
-    const seL4_Error reply_mint = seL4_CNode_Mint(
-        supervisor_cnode, 2, HIOS_CHILD_CNODE_RADIX,
-        seL4_CapInitThreadCNode, reply_endpoint, seL4_WordBits,
-        send_only, 0);
-    if (reply_mint != seL4_NoError) {
-        printf("HIOS_SUPERVISOR_ERROR reply_endpoint_mint result=%u\n",
-               (unsigned)reply_mint);
+    const seL4_Error response_mint = hios_fault_point(HIOS_FAULT_OP_MINT)
+        ? seL4_InvalidArgument
+        : seL4_CNode_Mint(
+            supervisor_cnode, 2, HIOS_CHILD_CNODE_RADIX,
+            seL4_CapInitThreadCNode, response_notification, seL4_WordBits,
+            send_only, HIOS_SUPERVISOR_RESPONSE_BADGE);
+    if (response_mint != seL4_NoError) {
+        printf("HIOS_SUPERVISOR_ERROR response_notification_mint result=%u\n",
+               (unsigned)response_mint);
         goto supervisor_fail;
     }
     supervisor.child_slots_minted_mask |= (uint8_t)(1u << 1);
@@ -3341,28 +3374,22 @@ static int run_persistent_supervisor_tcb_experiment(
     /* Treat the resume attempt conservatively: rollback always suspends before
      * deleting the TCB, even if the syscall's result is unexpected. */
     supervisor.tcb_running = true;
-    const seL4_Error resume = seL4_TCB_Resume(supervisor_tcb);
+    const seL4_Error resume = hios_fault_point(HIOS_FAULT_OP_TCB_RESUME)
+        ? seL4_InvalidArgument : seL4_TCB_Resume(supervisor_tcb);
     if (resume != seL4_NoError) {
         printf("HIOS_SUPERVISOR_ERROR tcb_resume result=%u\n", (unsigned)resume);
         goto supervisor_fail;
     }
 
-    seL4_Word badge = 0;
-    seL4_Word ready_generation = 0;
-    seL4_Word endpoint_count = 0;
-    seL4_Word authority_class = 0;
-    seL4_Word ready_reserved = 0;
-    const seL4_MessageInfo_t ready = seL4_RecvWithMRs(
-        reply_endpoint, &badge, &ready_generation, &endpoint_count,
-        &authority_class, &ready_reserved);
-    if (seL4_MessageInfo_get_label(ready) != HIOS_SUPERVISOR_READY_LABEL ||
-        seL4_MessageInfo_get_length(ready) != 3 ||
-        seL4_MessageInfo_get_extraCaps(ready) != 0 ||
-        badge != 0 || ready_generation != 1 || endpoint_count != 2 ||
-        authority_class != 1) {
-        puts("HIOS_SUPERVISOR_ERROR ready_handshake_invalid");
+    if (hios_supervisor_ipc_wait_ready(
+            request_notification, response_notification, 1) != 0) {
+        puts("HIOS_SUPERVISOR_ERROR bounded_ready_handshake_failed");
         goto supervisor_fail;
     }
+#if HIOS_FAULT_INJECT_STARTUP_ABORT
+    puts("HIOS_FAULT_INJECTION_STARTUP_ABORT after_ready=1");
+    goto supervisor_fail;
+#endif
     puts("HIOS_PERSISTENT_SUPERVISOR_TCB_READY cspace=separate vspace=separate"
          " asid=assigned delegated_caps=2 delegated_untyped=0 device_caps=0");
     hios_debug_screen_log("PERSISTENT SUPERVISOR TCB READY");
