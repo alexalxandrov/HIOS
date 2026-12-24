@@ -1864,9 +1864,8 @@ static int hios_supervisor_test_rpc(seL4_CPtr request_endpoint, seL4_CPtr reply_
     return 0;
 }
 
-/* Decode the actual Supervisor queue-head reply. Do not synthesize the
- * Guardian input from locally expected values: policy must see the returned
- * sequence/service/generation/type tuple before it can authorize recovery. */
+/* seL4 transports the IPC; the pure decoder validates the envelope and
+ * copies the actual returned sequence/service/generation/type tuple. */
 static int hios_supervisor_event_peek(
     seL4_CPtr request_endpoint, seL4_CPtr reply_endpoint,
     seL4_Word expected_sequence, seL4_Word requested_service_id,
@@ -1893,39 +1892,30 @@ static int hios_supervisor_event_peek(
     const seL4_MessageInfo_t reply = seL4_RecvWithMRs(
         reply_endpoint, &badge, &reply_wire, &reply_id,
         &status_state, &reply_generation);
-    const seL4_Word reply_service_id =
-        HIOS_SUPERVISOR_WIRE_SERVICE_ID(reply_wire);
-    const seL4_Word reply_event_type =
-        HIOS_SUPERVISOR_WIRE_STATE(status_state);
-
-    if (seL4_MessageInfo_get_label(reply) != HIOS_SUPERVISOR_REPLY_LABEL ||
-        seL4_MessageInfo_get_length(reply) != 4 ||
-        seL4_MessageInfo_get_extraCaps(reply) != 0 || badge != 0 ||
-        HIOS_SUPERVISOR_WIRE_VERSION(reply_wire) !=
-            HIOS_SUPERVISOR_PROTOCOL_VERSION ||
-        HIOS_SUPERVISOR_WIRE_OPCODE(reply_wire) !=
-            HIOS_SUPERVISOR_OP_EVENT_PEEK ||
-        reply_id != expected_sequence ||
-        HIOS_SUPERVISOR_WIRE_STATUS(status_state) !=
-            HIOS_SUPERVISOR_STATUS_OK ||
-        HIOS_SUPERVISOR_WIRE_ACTION(status_state) !=
-            HIOS_SUPERVISOR_ACTION_NONE ||
-        reply_service_id == 0 || reply_generation == 0 ||
-        reply_event_type < HIOS_SUPERVISOR_EVENT_STARTING ||
-        reply_event_type > HIOS_SUPERVISOR_EVENT_STOPPED) {
-        printf("HIOS_GUARDIAN_ERROR event_peek_reply_invalid sequence=%lu status=%lu service=%lu generation=%lu type=%lu\\n",
-            (unsigned long)expected_sequence,
-            (unsigned long)HIOS_SUPERVISOR_WIRE_STATUS(status_state),
-            (unsigned long)reply_service_id,
-            (unsigned long)reply_generation,
-            (unsigned long)reply_event_type);
+    const hios_supervisor_reply_frame_t frame = {
+        (hios_word_t)seL4_MessageInfo_get_label(reply),
+        (hios_word_t)seL4_MessageInfo_get_length(reply),
+        (hios_word_t)seL4_MessageInfo_get_extraCaps(reply),
+        (hios_word_t)badge,
+        (hios_word_t)reply_wire,
+        (hios_word_t)reply_id,
+        (hios_word_t)status_state,
+        (hios_word_t)reply_generation
+    };
+    hios_supervisor_event_t decoded = {0};
+    const hios_supervisor_wire_decode_status_t status =
+        hios_supervisor_decode_event_peek_reply(
+            (hios_word_t)expected_sequence, &frame, &decoded);
+    if (status != HIOS_SUPERVISOR_WIRE_DECODE_OK) {
+        printf("HIOS_GUARDIAN_ERROR event_peek_reply_invalid sequence=%lu decode=%lu\n",
+               (unsigned long)expected_sequence, (unsigned long)status);
         return -1;
     }
 
-    event->sequence = reply_id;
-    event->service_id = reply_service_id;
-    event->generation = reply_generation;
-    event->type = reply_event_type;
+    event->sequence = decoded.sequence;
+    event->service_id = decoded.service_id;
+    event->generation = decoded.generation;
+    event->type = decoded.type;
     return 0;
 }
 
