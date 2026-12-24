@@ -314,7 +314,7 @@ int main(void)
     test_entry_geometry_and_array_range();
     test_array_crc_and_primary_backup_mismatch();
     test_duplicate_guid_overlap_and_bad_extent();
-    test_primary_backup_array_bytes_must_match();
+    test_backup_array_crc_rejects_changed_copy();
     printf("HIOS_GPT_TEST checks=%u failures=%u\n", checks, failures);
     return failures == 0u ? 0 : 1;
 }
