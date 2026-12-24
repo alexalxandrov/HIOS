@@ -64,7 +64,7 @@ Baseline tree contains 122 tracked files (62 executable, source, build, test, pa
 | Bootstrap / C / headers / linker / embed | `bootstrap/child/hios_resource_accounting.c` | 4231 | `53bc8323ba53849d438eaa885c094b01fae6e3ad` | PASS 1 — manual read; no sign-off |
 | Bootstrap / C / headers / linker / embed | `bootstrap/child/hios_supervisor_state.c` | 10907 | `9b41fc4de34820c4136a441f88fe850d804d9b3f` | PASS 1 — manual read; no sign-off |
 | Bootstrap / C / headers / linker / embed | `bootstrap/child/hios_supervisor_wire.c` | 2355 | `5da75352b135aa1192c2b1ab32faebf135d14ad9` | PASS 1 — manual read; no sign-off |
-| Bootstrap / C / headers / linker / embed | `bootstrap/child/payload.c` | 19632 | `6cf4919ac197ce6838641ecc265f0ac73a72de90` | PARTIAL — incomplete read |
+| Bootstrap / C / headers / linker / embed | `bootstrap/child/payload.c` | 19632 | `6cf4919ac197ce6838641ecc265f0ac73a72de90` | PARTIAL — 1–90 and 278–433; 91–277 not reviewed |
 | Bootstrap / C / headers / linker / embed | `bootstrap/embed_binary_asm.py` | 1427 | `75c2d685b6612159bb0109e84e525d7a66da32ed` | NOT REVIEWED |
 | Bootstrap / C / headers / linker / embed | `bootstrap/include/hios_deadline_queue.h` | 2437 | `1a24e95dcbd6dea2073587622b6cffbf5021f01b` | PASS 1 — manual read; no sign-off |
 | Bootstrap / C / headers / linker / embed | `bootstrap/include/hios_framebuffer.h` | 1837 | `4f0d7486ceea1e8cec97f841be71b43c9aaa632a` | PASS 1 — manual read; no sign-off |
@@ -74,7 +74,7 @@ Baseline tree contains 122 tracked files (62 executable, source, build, test, pa
 | Bootstrap / C / headers / linker / embed | `bootstrap/include/hios_supervisor_state.h` | 3209 | `18e7519f9c2bf4735a42b7ada4f617553e0d0093` | PASS 1 — manual read; no sign-off |
 | Bootstrap / C / headers / linker / embed | `bootstrap/include/hios_supervisor_wire.h` | 2350 | `103bf5c96b8f45d86c52d5d9a2dcce29e0ece953` | PASS 1 — manual read; no sign-off |
 | Bootstrap / C / headers / linker / embed | `bootstrap/src/hios_framebuffer.c` | 2427 | `1277ca871c06967059ce1689b4eba6b109f5f5ff` | PASS 1 — manual read; no sign-off |
-| Bootstrap / C / headers / linker / embed | `bootstrap/src/main.c` | 225000 | `604526ab09883a071c74ec0c2e28a069d800518c` | PARTIAL — selected ranges only |
+| Bootstrap / C / headers / linker / embed | `bootstrap/src/main.c` | 225000 | `604526ab09883a071c74ec0c2e28a069d800518c` | PARTIAL — 175–753, 757–814, 996–1425, 1460–1567, 1616–1874, 1970–2078, 2298–2352, 2750–2820, 2960–3025, 3630–3725, 4483–4656 |
 | Upstream patches | `patches/sel4-17.0.0/0001-x86-64-require-nx-and-enable-nxe.patch` | 1804 | `0f73c16adfcfd53fd122f1f1a055fbbd7f98c9b4` | NOT REVIEWED |
 | Upstream patches | `patches/sel4-17.0.0/0002-multiboot2-request-framebuffer.patch` | 741 | `88525bcea87d982b711ea8487e2134b610c4ab37` | NOT REVIEWED |
 | Tests | `tests/c/hios_deadline_queue_test.c` | 14964 | `0a6aa7a93c2f0f2695e0da965bd975e445968b84` | NOT REVIEWED |
@@ -129,3 +129,19 @@ For each file, record:
 7. Test harnesses, fuzz/property coverage and negative/failure-path tests.
 
 A successful existing test suite is regression evidence, not a substitute for source review. The first implementation priority is the most privileged code and parsers, not the easiest files.
+
+## Bootstrap / ELF / VSpace audit — pass 1 (2026-12-24)
+
+Reviewed selected ranges in `bootstrap/src/main.c` (see the exact line ranges in the inventory row). This is partial coverage of a 4,656-line translation unit; no final security sign-off is granted.
+
+### Confirmed observations from inspected ranges
+
+- The embedded ELF parser bounds the ELF header and program-header table against the embedded blob, caps the program-header count, rejects dynamic/interpreter/TLS segments and writable+executable load segments, restricts load segments to one-page mappings in a bounded virtual range, and requires exactly one RX, one R and one RW segment with the fixed entry address. This is a useful set of checks, not a proof that the parser is complete.
+- The ELF parser does not visibly enforce an explicit alignment check on `e_phoff` or pairwise non-overlap of PT_LOAD virtual ranges. Record these as hardening questions for dedicated malformed-ELF tests; no exploitable issue is confirmed because the payload is currently an embedded build artifact and the current mapping path has further kernel map checks.
+- The BootInfo validation checks region ordering/count limits and bounds `extraLen` by the mapped extra-BI page capacity. The framebuffer extra-BI parser validates chunk lengths and framebuffer arithmetic/ranges before retaining metadata. Add malformed chunk alignment/sequence tests; the BootInfo producer is the trusted seL4 boot chain, but parser hardening remains appropriate.
+- The inspected service teardown paths suspend the affected TCB(s) before VSpace cleanup; the isolated-child fault path suspends after the expected fault before deleting its TCB and cleaning the VSpace. This is a positive lifecycle invariant observed in the current call paths, not a general proof for all error paths.
+- `prepare_service_vspace` reuses the embedded ELF program-header table after the validation stage. Keep this call ordering explicit if code is refactored; consider passing a validated parsed-image object rather than reparsing global bytes.
+
+### No confirmed vulnerability from this pass
+
+No exploitable vulnerability is asserted from these selected ranges. Remaining review includes complete error-path resource cleanup, all callers and invariants, fuzzing malformed ELF/BootInfo, independent review, and actual compile/test evidence. The initial build-profile policy gap remains open.

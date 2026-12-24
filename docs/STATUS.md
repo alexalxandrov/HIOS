@@ -1,3 +1,13 @@
+## 2026-12-24 — Bootstrap/ELF/VSpace audit pass 1
+
+- PR [#41](https://github.com/alexalxandrov/HIOS/pull/41) merged as `1d1a058c36c66a848884bb6050f09cc5eaa795c0`; the repository-wide audit ledger is now in `main`.
+- Began manual review of selected `bootstrap/src/main.c` ranges covering embedded ELF validation/loading, BootInfo/framebuffer metadata parsing, Untyped selection/retype, VSpace creation, service resource accounting, Guardian event publication, teardown and the root-task entry point. Exact ranges and observations are recorded in [AUDIT-COVERAGE.md](security/AUDIT-COVERAGE.md).
+- The inspected ELF parser includes bounded header/program-header reads, segment-count/layout restrictions and W^X rejection. Follow-up hardening questions: explicit `e_phoff` alignment, pairwise PT_LOAD overlap validation and malformed-ELF fuzz cases. No exploitable vulnerability is confirmed by this partial pass.
+- The inspected service teardown call paths suspend TCBs before unmapping/revoking service resources. This is a positive observed invariant; all error paths still require review.
+- `bootstrap/child/CMakeLists.txt:13-20` remains an open maximum-debug policy gap (`NDEBUG`, `-Os`, disabled stack protector/frame pointer/unwind tables); no configuration fix has yet been applied.
+- No source code changed and no tests/builds were run during this manual audit pass. Next: complete the ELF/BootInfo parser review, add malformed-input tests, and audit all allocation/cleanup failure paths before modifying privileged code.
+
+
 ## 2026-12-24 — universal donor/security/source-build policy merged; repository audit opened
 
 - PR [#40](https://github.com/alexalxandrov/HIOS/pull/40) merged to `main` as `8629ecf2180567fa6b29f3b68477a88057b7cf85`. It establishes universal OS donor eligibility (including Windows and macOS/Darwin), direct source reuse where licensing permits, whole-repository security review, compile-everything-during-installation, maximum-practical-debug defaults, and source-built compiler bootstrap requirements.
