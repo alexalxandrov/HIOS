@@ -114,7 +114,13 @@ HIOS must not reprogram the kernel's APIC timer, reuse its vector, or assume tha
 For the first single-core x86_64 prototype, investigate the following sequence:
 
 1. Add a host-testable, fail-closed parser for the seL4 x86 TSC-frequency BootInfo chunk. Preserve the source and unit (integer MHz); do not yet use it as a sole clock qualification.
-2. Collect raw Target 001 CPUID leaves `0x80000000`, `0x80000007`, `0x15`, `0x16`, plus the relevant seL4 build configuration and BootInfo value. This collection must be read-only.
+2. Collect raw Target 001 CPUID leaves `0x80000000`, `0x80000007`, `0x15`, `0x16`, plus the relevant seL4 build configuration and BootInfo value. This collection must be read-only. The repository utility `tools/hios_x86_clock_inventory.c` uses CPUID only and can be built/run on the target Linux installation with:
+   ```sh
+   gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -Wconversion -Wsign-conversion \
+     tools/hios_x86_clock_inventory.c -o /tmp/hios-x86-clock-inventory
+   /tmp/hios-x86-clock-inventory
+   ```
+   It does not execute RDTSC/RDTSCP, read/write MSRs, access ACPI, touch MMIO/I/O ports, or modify system state. Preserve the complete output as inventory evidence.
 3. Determine whether invariant TSC and user-mode TSC reads are actually available under the selected kernel configuration.
 4. Compare the TSC rate against HPET or ACPI PM timer if the target exposes a valid reference. Keep reference discovery and MMIO/I/O access out of ordinary services.
 5. Only after evidence exists, implement a narrow clock backend that feeds the existing injected Time Manager callback.
