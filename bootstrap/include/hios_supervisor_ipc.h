@@ -49,13 +49,12 @@ typedef struct {
 } hios_supervisor_ipc_response_t;
 
 /*
- * signal_request() must be non-blocking. poll_response() returns 1 when the
- * response notification was consumed, 0 when none is pending, and -1 on error.
- * read_ticks() must return a monotonically increasing counter. The timeout
- * value is expressed in that counter's ticks, not in milliseconds.
+ * Requests are published to the shared page before the caller yields.
+ * poll_response() returns 1 when the response notification was consumed,
+ * 0 when none is pending, and -1 on error. read_ticks() must return a
+ * monotonically increasing counter. Timeout is expressed in counter ticks.
  */
 typedef struct {
-    int (*signal_request)(void *context);
     int (*poll_response)(void *context, hios_supervisor_ipc_u64_t *badge_out);
     hios_supervisor_ipc_u64_t (*read_ticks)(void *context);
     void (*yield)(void *context);
@@ -65,13 +64,12 @@ typedef enum {
     HIOS_SUPERVISOR_IPC_OK = 0,
     HIOS_SUPERVISOR_IPC_BAD_ARGUMENT = -1,
     HIOS_SUPERVISOR_IPC_BAD_AREA = -2,
-    HIOS_SUPERVISOR_IPC_SIGNAL_FAILED = -3,
-    HIOS_SUPERVISOR_IPC_POLL_FAILED = -4,
-    HIOS_SUPERVISOR_IPC_BAD_BADGE = -5,
-    HIOS_SUPERVISOR_IPC_STALE_RESPONSE = -6,
-    HIOS_SUPERVISOR_IPC_TIMEOUT = -7,
-    HIOS_SUPERVISOR_IPC_BAD_READY = -8,
-    HIOS_SUPERVISOR_IPC_SEQUENCE_EXHAUSTED = -9
+    HIOS_SUPERVISOR_IPC_POLL_FAILED = -3,
+    HIOS_SUPERVISOR_IPC_BAD_BADGE = -4,
+    HIOS_SUPERVISOR_IPC_STALE_RESPONSE = -5,
+    HIOS_SUPERVISOR_IPC_TIMEOUT = -6,
+    HIOS_SUPERVISOR_IPC_BAD_READY = -7,
+    HIOS_SUPERVISOR_IPC_SEQUENCE_EXHAUSTED = -8
 } hios_supervisor_ipc_status_t;
 
 void hios_supervisor_ipc_area_init(hios_supervisor_ipc_area_t *area);
