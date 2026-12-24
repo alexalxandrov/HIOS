@@ -89,6 +89,9 @@ static bool hios_fault_injection_supervisor_scope;
 #ifndef HIOS_FAULT_INJECT_STARTUP_ABORT
 #define HIOS_FAULT_INJECT_STARTUP_ABORT 0
 #endif
+#ifndef HIOS_ALLOW_NONINVARIANT_TSC_TEST_ONLY
+#define HIOS_ALLOW_NONINVARIANT_TSC_TEST_ONLY 0
+#endif
 static hios_fault_injector_t hios_fault_injector = {
     .operation = HIOS_FAULT_INJECT_OPERATION,
     .fail_on_occurrence = HIOS_FAULT_INJECT_OCCURRENCE,
@@ -2896,20 +2899,31 @@ static void hios_cpuid_read(
     if (edx_out != NULL) *edx_out = edx;
 }
 
-static bool hios_invariant_tsc_available(void)
+static bool hios_deadline_clock_available(void)
 {
     uint32_t eax = 0, ebx = 0, ecx = 0, edx = 0;
     hios_cpuid_read(1u, 0u, &eax, &ebx, &ecx, &edx);
     if ((edx & (1u << 4)) == 0) {
+        puts("HIOS_SUPERVISOR_IPC_CLOCK unavailable=tsc_instruction_missing");
         return false;
     }
 
     hios_cpuid_read(0x80000000u, 0u, &eax, NULL, NULL, NULL);
-    if (eax < 0x80000007u) {
-        return false;
+    if (eax >= 0x80000007u) {
+        hios_cpuid_read(0x80000007u, 0u, &eax, &ebx, &ecx, &edx);
+        if ((edx & (1u << 8)) != 0) {
+            puts("HIOS_SUPERVISOR_IPC_CLOCK source=invariant_tsc test_only=0");
+            return true;
+        }
     }
-    hios_cpuid_read(0x80000007u, 0u, &eax, &ebx, &ecx, &edx);
-    return (edx & (1u << 8)) != 0;
+
+#if HIOS_ALLOW_NONINVARIANT_TSC_TEST_ONLY
+    puts("HIOS_SUPERVISOR_IPC_CLOCK source=noninvariant_tsc test_only=1 vcpus=1");
+    return true;
+#else
+    puts("HIOS_SUPERVISOR_IPC_CLOCK unavailable=invariant_tsc_required");
+    return false;
+#endif
 }
 
 static hios_supervisor_ipc_u64_t hios_supervisor_read_tsc(void *opaque)
@@ -2966,7 +2980,7 @@ static int hios_supervisor_wait_ready_bounded(
 {
     if (hios_supervisor_ipc_area == NULL ||
         expected_generation == 0 ||
-        !hios_invariant_tsc_available()) {
+        !hios_deadline_clock_available()) {
         puts("HIOS_SUPERVISOR_IPC_ERROR ready_precondition_failed invariant_tsc_required=1");
         return -1;
     }
