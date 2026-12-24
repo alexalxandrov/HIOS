@@ -296,7 +296,7 @@ static void test_duplicate_guid_overlap_and_bad_extent(void)
           HIOS_GPT_BAD_PARTITION);
 }
 
-static void test_primary_backup_array_bytes_must_match(void)
+static void test_backup_array_crc_rejects_changed_copy(void)
 {
     hios_gpt_disk_info_t info = {0};
     build_gpt_image(1u);
