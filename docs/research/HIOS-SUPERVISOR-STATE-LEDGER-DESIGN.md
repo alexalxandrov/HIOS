@@ -1,6 +1,6 @@
 # HIOS resident supervisor — bounded state-ledger prototype
 
-**Status:** bounded metadata ledger merged in PR #35 (`bd9ec4d`); guardian-intent extension is a separate prototype in review. Not a frozen public ABI; ADR-0002 remains PROPOSED. Physical validation of the ledger image is still pending.
+**Status:** bounded metadata ledger, guardian advisory and protocol-v4 event queue merged in PRs #35/#36/#38; latest main is `b3da87685383efe330c3676acac667c9b7c3c46c`. Host, QEMU and UEFI/OVMF passed, including ten independent cold boots. Not a frozen public ABI; ADR-0002 remains PROPOSED. Physical validation of the current main image is tracked in docs/STATUS.md.
 **Kernel profile:** standalone seL4 17.0.0, classic X64, single-core, non-MCS.
 
 ## Goal
@@ -74,7 +74,7 @@ Host tests assert that the intent appears exactly for a successful RUNNING-to-FA
 
 ## 9. Bounded Guardian event queue — protocol v4 prototype
 
-Protocol v4 adds EVENT_PUSH, EVENT_PEEK and EVENT_ACK over the existing four-standard-MR request/reply Endpoint pair. The fixed ring has four slots and is stored inside the resident Supervisor registry; it uses no heap, allocator, additional CSpace slot or capability.
+PR #38 merged protocol v4 as main commit `b3da87685383efe330c3676acac667c9b7c3c46c`. Post-merge host, QEMU and UEFI/OVMF tests passed; ten independent cold OVMF boots. Protocol v4 adds EVENT_PUSH, EVENT_PEEK and EVENT_ACK over the existing four-standard-MR request/reply Endpoint pair. The fixed ring has four slots and is stored inside the resident Supervisor registry; it uses no heap, allocator, additional CSpace slot or capability.
 
 This prototype is deliberately single-writer: the bootstrap/Guardian is the only sender on the existing request Endpoint and submits service events to the Supervisor. It is not yet a direct asynchronous delivery path from server/client service TCBs. The transport continues to validate request label, exact MR count, absence of extra caps and sender badge zero before the state module receives an operation.
 
@@ -93,7 +93,7 @@ EVENT_PEEK is non-destructive and returns the current head tuple (sequence, serv
 
 An accepted FAULTED push returns the existing advisory ESCALATE_FAULT_TO_GUARDIAN action. It does not authorize the Supervisor to stop or restart a TCB: guardian_executes=0, and the same endpoint-only capability boundary remains. The queue is metadata transport only; the bootstrap still validates event identity/generation and owns lifecycle execution.
 
-Host and live IPC matrices cover ordered delivery, non-destructive peek, exact-head ACK, stale/out-of-order ACK preservation, four-slot saturation, queue-full backpressure, retry of an unconsumed sequence after ACK, ring wraparound, sequence replay rejection, invalid event rejection and FAULTED advisory escalation.
+Host and live IPC matrices passed on PR #38 and post-merge main. They cover ordered delivery, non-destructive peek, exact-head ACK, stale/out-of-order ACK preservation, four-slot saturation, queue-full backpressure, retry of an unconsumed sequence after ACK, ring wraparound, sequence replay rejection, invalid event rejection and FAULTED advisory escalation. Ten independent OVMF cold boots required the same event-queue PASS marker.
 
 Not implemented by this prototype: direct service-to-supervisor asynchronous event delivery, Notification multiplexing, timeouts, cancellation, event deadlines, priority scheduling, persistent audit storage or Guardian lifecycle execution. Those remain separate design and validation gates. ADR-0002 remains PROPOSED.
 

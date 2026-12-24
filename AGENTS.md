@@ -52,13 +52,13 @@ Before finishing:
 
 ## Current engineering handoff — 2026-12-24
 
-docs/STATUS.md is the operational source of truth. Main commit 0a535f74c92d9fff807d85d5e805dde08f548d93 includes PR #36 (protocol-v3 advisory fault escalation) and PR #37 (preferred 1920×1080×32 GOP payload mode, 1280×800×32/auto fallback, and a shared bounded framebuffer planner). Post-merge host, QEMU and UEFI/OVMF workflows passed.
+docs/STATUS.md is the operational source of truth. Main commit `b3da87685383efe330c3676acac667c9b7c3c46c` includes PR #36 (advisory Guardian fault intent), PR #37 (preferred 1920×1080×32 GOP with 1280×800 fallback and bounded map), and PR #38 (protocol-v4 four-entry event ring). Post-merge host, QEMU and UEFI/OVMF passed; ten cold boots verified queue semantics and Full HD GOP handoff.
 
-Ten cold OVMF runs with an EDID preference confirmed actual BootInfo mode 1920×1080×32, pitch 7680, 2,027,520 mapped bytes / 495 frames, exact diagnostic readback and final idle loop. The default OVMF run also verifies the 1280×800 fallback. This is emulator qualification only. The HP Target 001's actual GOP mode list and physical 1080p boot remain unverified; do not claim otherwise.
+Event queue is intentionally single-writer: bootstrap/Guardian sends typed events to the Supervisor over the existing request Endpoint. PEEK/ACK and backpressure/replay semantics are tested. There is no direct child-to-supervisor asynchronous delivery, timeout/cancellation or persistent audit store yet. Supervisor remains endpoint-only; bootstrap is still the lifecycle executor. ADR-0002 remains PROPOSED.
 
-The next high-priority platform task is a bounded event queue and Guardian-mediated lifecycle path, followed by resource quotas and timer/interrupt semantics. Do not turn the Supervisor into a privileged lifecycle executor or delegate device/IRQ/DMA authority. ADR-0002 remains PROPOSED.
+Next priority: implement an explicit Guardian executor path that consumes queued FAULTED events and validates service identity, generation and exact retained resource handles before lifecycle changes. Follow with per-service resource accounting/quotas (TCB, CSpace slots, frames, Untyped), then timer/IRQ model and native device-manager contracts. Do not delegate TCB, CNode, Untyped, IRQ, MMIO, device or DMA authority to Supervisor.
 
-Continue to preserve the no-Docker, no-Kali-modification, no-internal-disk-write and no-UEFI/firmware-operation constraints. Physical media writes/boots remain explicitly user-controlled.
+Current OVMF image is 128 MiB and source-bound to main commit above, SHA-256 `a55322d91a38505e625ee56a16d81b5b93e219f00d03a249f778345a4e617420`. It is unsigned and not Secure Boot qualified. It still needs physical Target 001 validation. Do not write external media, modify internal NVMe/Kali, alter UEFI variables or flash firmware without explicit user authorization for the exact operation.
 
 ## Required component record
 

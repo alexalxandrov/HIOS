@@ -1,25 +1,24 @@
 # HIOS roadmap
 
-Status: seL4 FOUNDATION AND RESIDENT SUPERVISOR PROTOTYPES INTEGRATED — 1920×1080 GOP PREFERENCE PASSED 10/10 OVMF — PHYSICAL TARGET 001 VALIDATION PENDING. Main is at 0a535f74c92d9fff807d85d5e805dde08f548d93. PR #36 added an advisory Supervisor fault-escalation intent without capability expansion. PR #37 added a tested 1920×1080×32 GRUB payload preference with 1280×800×32/auto fallback and a shared bounded GOP mapping planner. Main post-merge host/QEMU/UEFI workflows are green. OVMF's ten independent EDID cold starts selected 1920×1080×32 and passed the 495-page bounded diagnostic map/readback. The developer image is unsigned; the HP firmware's actual GOP mode and physical boot remain unqualified.
+Status: seL4 FOUNDATION, RESIDENT SUPERVISOR LEDGER, ADVISORY FAULT ESCALATION, BOUNDED EVENT QUEUE AND 1920×1080 GOP BOOT PATH INTEGRATED. Main is `b3da87685383efe330c3676acac667c9b7c3c46c`. Post-merge host tests, QEMU and UEFI/OVMF passed. Ten cold OVMF boots verified protocol-v4 event queue semantics plus actual 1920×1080×32 handoff and the bounded 495-page diagnostic map. This is still a bootable prototype, not a desktop OS; physical Target 001 boot, general Guardian lifecycle executor, resource quotas, timer/IRQ model, PCI/device services, input, storage and VFS remain incomplete.
 
-## 2026-12-24 — native GOP display-mode qualification passed in OVMF
+## 2026-12-24 — bounded Supervisor event queue passed in OVMF
 
-- PR #37 merged as 0a535f74c92d9fff807d85d5e805dde08f548d93. Main prefers 1920×1080×32, then 1280×800×32, then auto; runtime uses the actual BootInfo framebuffer facts.
-- The default OVMF run preserves the 1280×800 fallback. Ten independent EDID-preferred OVMF cold boots each reported 1920×1080×32, pitch 7680 and the exact 2,027,520-byte / 495-page diagnostic mapping, plus successful pixel readback and final idle loop.
-- The full 1920×1080×32 framebuffer is 8,294,400 bytes; the early root task maps only the top 960×264 diagnostics rectangle, not the full screen and not a desktop surface.
-- Shared freestanding/host C geometry code passes 25 checks; existing Python suite passes 99 tests. QEMU and UEFI/OVMF pass on exact PR head and exact main merge commit.
-- Main raw developer image: SHA-256 6fbdf1d33ccca0976d17b31d05e8aa11e927e7be119a2909c66ff614dd6309a5; UEFI evidence bundle SHA-256 9596ad4bc473847ce3b02044cc02e0799832bbaa1972d77584e0e5962d1fc2e7.
-- The Target 001 Linux panel record says 1920×1080; this does not verify the HP firmware GOP list. Physical boot is still pending. Do not write or boot physical media without the user's separate go-ahead.
+- PR #38 merged as `b3da87685383efe330c3676acac667c9b7c3c46c`. Protocol v4 adds a four-entry fixed ring with EVENT_PUSH / EVENT_PEEK / EVENT_ACK.
+- Queue guarantees: monotonic sequence; exact-head ACK; peek does not consume; mismatched ACK leaves the head intact; full queue returns QUEUE_FULL without consuming the sequence; retry works after draining; sequence replay is rejected; invalid state/event combinations are rejected.
+- Ten independent OVMF cold starts all passed the queue marker and 1920×1080×32 GOP handoff. The early diagnostic mapping remains 2,027,520 bytes / 495 frames, inside the existing 2 MiB / 512-frame cap.
+- Post-merge CI: host #51541008035, QEMU #51541007932, OVMF #51541007981. Raw image SHA-256 `a55322d91a38505e625ee56a16d81b5b93e219f00d03a249f778345a4e617420`.
+- Prototype limit: bootstrap/Guardian is the sole event producer; direct async service event delivery, timeouts, cancellation, event deadlines and persistent audit storage are not yet implemented. Supervisor authority remains endpoint-only and guardian execution remains disabled.
 
-## Next native platform milestones before VFS / desktop
+## Next core-platform milestones before VFS / desktop
 
-- [ ] Extend the resident Supervisor prototype into a bounded event queue with typed lifecycle/fault/health messages, sequence/replay protection, backpressure and explicit acknowledgment. Keep the Supervisor capability set endpoint-only.
-- [ ] Integrate the Guardian as the only lifecycle executor: validate service identity/generation and current resource ownership before stop/restart; do not blindly execute policy intents.
-- [ ] Implement and test resource quotas/accounting for service-owned Untyped pools, CSpace slots, frames and TCBs, with selective revoke and no cross-service reuse.
-- [ ] Add a documented timer/interrupt delivery model and prove bounded event handling, timeout and cancellation semantics before relying on them.
-- [ ] Define HIOS-native device/resource-manager contracts and PCI discovery; qualify IOMMU/MSI limitations before any device or DMA capability delegation.
-- [ ] Bring up input and block-device services under those contracts. VFS/NVMe/filesystem implementation remains a later milestone, not something already present.
-- [ ] Keep Secure Boot/measured boot, signed update and recovery policy, keyboard/touchpad, network and desktop/compositor as separate uncompleted work items.
+- [ ] Convert bootstrap's current lifecycle ownership into an explicit Guardian executor path. It must validate service ID, generation, and retained resource handles before suspend/stop/restart; never blindly execute a Supervisor advisory.
+- [ ] Implement service resource accounting and quotas for TCBs, CSpace slots, frames and per-service Untyped pools. Add exhaustion, underflow, revoke, generation-reuse and cross-service-isolation tests.
+- [ ] Add a bounded timer/timeout mechanism and define cancellation semantics; timeouts must not be treated as proof that a hardware operation stopped.
+- [ ] Design IRQ/Notification delivery and a typed interrupt ownership model without granting the Supervisor device authority.
+- [ ] Define native PCI/device manager contracts; qualify the accepted seL4 configuration's IOMMU/MSI constraints before DMA or device capability delegation.
+- [ ] Bring up keyboard/touchpad and block-storage device services under the device/resource model; only then implement NVMe and VFS/filesystem layers.
+- [ ] Keep Secure Boot/measured boot, signed updates/recovery, network, compositor/window manager and desktop shell as separate unfinished milestones.
 
 ## First UEFI boot-chain result — 2026-12-23
 

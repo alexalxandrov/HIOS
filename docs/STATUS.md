@@ -1,3 +1,14 @@
+## 2026-12-24 — protocol-v4 bounded Supervisor event queue merged
+
+- [PR #38](https://github.com/alexalxandrov/HIOS/pull/38) merged as `b3da87685383efe330c3676acac667c9b7c3c46c`. Supervisor private protocol is now v4 with EVENT_PUSH / EVENT_PEEK / EVENT_ACK and a fixed four-entry ring.
+- Post-merge CI on exact main commit passed: [host tests #51541008035](https://github.com/alexalxandrov/HIOS/actions/runs/51541008035), [QEMU #51541007932](https://github.com/alexalxandrov/HIOS/actions/runs/51541007932), and [UEFI/OVMF #51541007981](https://github.com/alexalxandrov/HIOS/actions/runs/51541007981).
+- Event queue contracts passed over the resident Supervisor's live endpoint IPC: monotonic nonzero sequence, non-destructive peek, exact-head ACK, stale ACK preservation, four-entry saturation, QUEUE_FULL without sequence consumption, retry after ACK, ring wrap, replay rejection and invalid event rejection. A FAULTED event preserves the advisory ESCALATE_FAULT_TO_GUARDIAN result.
+- Queue is single-writer in this prototype: bootstrap/Guardian sends events over the existing request Endpoint; no direct child-service-to-Supervisor async transport has been implemented. Timeout, cancellation, deadlines and persistent audit storage are also not implemented.
+- Capability boundary unchanged: Supervisor still has only the existing request/reply Endpoint caps. No TCB, CNode, Untyped, Notification, device, IRQ or DMA capability is added; `guardian_executes=0`. Bootstrap remains the only lifecycle executor. ADR-0002 remains PROPOSED.
+- Main OVMF run #51541007981: [evidence artifact 17749731695](https://github.com/alexalxandrov/HIOS/actions/runs/51541007981/artifacts/17749731695); bundle SHA-256 `b0e98169519ba6415de31cd98c33b9de05f9264d45620919e7c82a12d1a59f2a`. All 10 serial logs contain the queue PASS marker, Supervisor ledger PASS, 1920×1080×32 GOP readback and final idle loop.
+- Current raw developer image: 128 MiB, SHA-256 `a55322d91a38505e625ee56a16d81b5b93e219f00d03a249f778345a4e617420`. Manifest source and bootstrap commit equal this main commit. SHA256SUMS and BUILD-MANIFEST.sha256 pass. Image is unsigned and not Secure Boot qualified.
+- Physical status unchanged: Target 001 has not yet booted this event-queue image. OVMF results are emulator evidence only; do not claim physical Full HD or hardware qualification.
+
 ## 2026-12-24 — native 1080p GOP preference merged and qualified in OVMF
 
 - [PR #37](https://github.com/alexalxandrov/HIOS/pull/37) merged to main as 0a535f74c92d9fff807d85d5e805dde08f548d93. GRUB now prefers 1920×1080×32, then 1280×800×32, then auto. HIOS validates the actual Multiboot2 framebuffer dimensions and pitch, never assumes that the requested mode was selected.
