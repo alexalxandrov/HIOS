@@ -18,11 +18,10 @@
 
 #define EXT2_FEATURE_COMPAT_DIR_PREALLOC 0x0001u
 #define EXT2_FEATURE_COMPAT_EXT_ATTR 0x0008u
-#define EXT2_FEATURE_COMPAT_RESIZE_INODE 0x0010u
 #define EXT2_FEATURE_COMPAT_DIR_INDEX 0x0020u
 #define EXT2_FEATURE_COMPAT_SUPPORTED \
     (EXT2_FEATURE_COMPAT_DIR_PREALLOC | EXT2_FEATURE_COMPAT_EXT_ATTR | \
-     EXT2_FEATURE_COMPAT_RESIZE_INODE | EXT2_FEATURE_COMPAT_DIR_INDEX)
+     EXT2_FEATURE_COMPAT_DIR_INDEX)
 
 #define EXT2_FEATURE_INCOMPAT_FILETYPE 0x0002u
 #define EXT2_FEATURE_INCOMPAT_SUPPORTED EXT2_FEATURE_INCOMPAT_FILETYPE
@@ -51,12 +50,6 @@ static uint32_t read_le32(const uint8_t *p)
            ((uint32_t)p[1] << 8) |
            ((uint32_t)p[2] << 16) |
            ((uint32_t)p[3] << 24);
-}
-
-static uint64_t read_le64(const uint8_t *p)
-{
-    return (uint64_t)read_le32(p) |
-           ((uint64_t)read_le32(p + 4u) << 32);
 }
 
 static bool add_u64(uint64_t a, uint64_t b, uint64_t *out)
@@ -178,6 +171,32 @@ static uint64_t group_start_block(
            (uint64_t)group * filesystem->blocks_per_group;
 }
 
+static bool group_has_backup_super(
+    const hios_ext2_fs_t *filesystem, uint32_t group)
+{
+    if (group == 0u) {
+        return true;
+    }
+    if ((filesystem->feature_ro_compat &
+         EXT2_FEATURE_RO_COMPAT_SPARSE_SUPER) == 0u) {
+        return true;
+    }
+    if (group == 1u) {
+        return true;
+    }
+    const uint32_t factors[] = {3u, 5u, 7u};
+    for (size_t i = 0; i < sizeof(factors) / sizeof(factors[0]); ++i) {
+        uint32_t value = group;
+        while (value > 1u && value % factors[i] == 0u) {
+            value /= factors[i];
+        }
+        if (value == 1u) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static hios_ext2_status_t load_group_descriptor(
     const hios_ext2_fs_t *filesystem,
     uint32_t group,
@@ -261,10 +280,13 @@ static hios_ext2_status_t validate_group_descriptor(
     if (!add_u64(filesystem->group_descriptor_start, gdt_blocks, &gdt_end)) {
         return HIOS_EXT2_BAD_GROUP_DESCRIPTOR;
     }
-    if (group == 0u &&
-        (block_bitmap < gdt_end || inode_bitmap < gdt_end ||
-         inode_table < gdt_end)) {
-        return HIOS_EXT2_BAD_GROUP_DESCRIPTOR;
+    if (group_has_backup_super(filesystem, group)) {
+        uint64_t reserved_end = 0u;
+        if (!add_u64(group_start, 1u + gdt_blocks, &reserved_end) ||
+            block_bitmap < reserved_end || inode_bitmap < reserved_end ||
+            inode_table < reserved_end || inode_table_end > group_end) {
+            return HIOS_EXT2_BAD_GROUP_DESCRIPTOR;
+        }
     }
     return HIOS_EXT2_OK;
 }
@@ -455,6 +477,10 @@ hios_ext2_status_t hios_ext2_read_inode(
     if (inode_number > filesystem->inode_count) {
         return HIOS_EXT2_OUT_OF_RANGE;
     }
+    if (inode_number != EXT2_ROOT_INO &&
+        inode_number < filesystem->first_inode) {
+        return HIOS_EXT2_BAD_INODE;
+    }
 
     const uint32_t group = (inode_number - 1u) /
                            filesystem->inodes_per_group;
@@ -510,6 +536,11 @@ hios_ext2_status_t hios_ext2_read_inode(
         read_le32(raw + 112u) != 0u) {
         return (flags & EXT2_INDEX_FL) != 0u
             ? HIOS_EXT2_UNSUPPORTED_INODE : HIOS_EXT2_BAD_INODE;
+    }
+    /* ACL blocks affect access decisions; until ACL semantics are implemented,
+     * reject them instead of silently ignoring permission metadata. */
+    if (file_acl != 0u) {
+        return HIOS_EXT2_UNSUPPORTED_INODE;
     }
     if (size_high != 0u &&
         (file_type != EXT2_MODE_REGULAR ||
@@ -809,6 +840,21 @@ hios_ext2_status_t hios_ext2_directory_next(
         const uint8_t *record = block_buffer + within_block;
         const uint32_t inode_number = read_le32(record);
         const uint16_t record_length = read_le16(record + 4u);
+
+        if (record_length < EXT2_DIR_ENTRY_HEADER_SIZE ||
+            (record_length & 3u) != 0u ||
+            record_length > filesystem->block_size - within_block ||
+            (uint64_t)record_length > directory->size - *cursor_offset ||
+            (inode_number != 0u && inode_number > filesystem->inode_count)) {
+            return HIOS_EXT2_BAD_DIRECTORY;
+        }
+        const uint64_t next_offset = *cursor_offset + record_length;
+        if (inode_number == 0u) {
+            /* Deleted entries are free records; their stale name/type bytes
+             * are not interpreted. Only rec_len controls safe traversal. */
+            *cursor_offset = next_offset;
+            continue;
+        }
         const uint8_t name_length =
             (filesystem->feature_incompat & EXT2_FEATURE_INCOMPAT_FILETYPE) != 0u
                 ? record[6] : 0u;
@@ -818,21 +864,11 @@ hios_ext2_status_t hios_ext2_directory_next(
         const uint8_t file_type =
             (filesystem->feature_incompat & EXT2_FEATURE_INCOMPAT_FILETYPE) != 0u
                 ? record[7] : 0u;
-
-        if (record_length < EXT2_DIR_ENTRY_HEADER_SIZE ||
-            (record_length & 3u) != 0u ||
-            record_length > filesystem->block_size - within_block ||
-            (uint64_t)record_length > directory->size - *cursor_offset ||
+        if (legacy_name_length == 0u ||
             legacy_name_length > HIOS_EXT2_NAME_MAX ||
             legacy_name_length > record_length - EXT2_DIR_ENTRY_HEADER_SIZE ||
-            (file_type > EXT2_DIR_FT_MAX) ||
-            (inode_number != 0u && inode_number > filesystem->inode_count)) {
+            file_type > EXT2_DIR_FT_MAX) {
             return HIOS_EXT2_BAD_DIRECTORY;
-        }
-        const uint64_t next_offset = *cursor_offset + record_length;
-        if (inode_number == 0u) {
-            *cursor_offset = next_offset;
-            continue;
         }
         if (legacy_name_length == 0u) {
             return HIOS_EXT2_BAD_DIRECTORY;
