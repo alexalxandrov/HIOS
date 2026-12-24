@@ -10,7 +10,9 @@ set(CMAKE_C_LINK_EXECUTABLE
 add_executable(hios-child-payload payload.c hios_supervisor_state.c)
 target_include_directories(hios-child-payload PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../include)
 target_link_libraries(hios-child-payload PRIVATE sel4 sel4_autoconf)
-target_compile_definitions(hios-child-payload PRIVATE NDEBUG)
+target_compile_definitions(hios-child-payload PRIVATE
+    NDEBUG
+    HIOS_FAULT_INJECT_SUPERVISOR_HANG_AFTER_READY=$<BOOL:${HIOS_FAULT_INJECT_SUPERVISOR_HANG_AFTER_READY}>)
 target_compile_options(hios-child-payload PRIVATE
     -Wall -Wextra -Werror
     -Oz
