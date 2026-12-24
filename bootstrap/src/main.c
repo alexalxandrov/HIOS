@@ -20,6 +20,8 @@
 #include <sel4/sel4.h>
 #include "hios_supervisor_protocol.h"
 #include "hios_framebuffer.h"
+#include "hios_guardian_policy.h"
+#include "hios_resource_accounting.h"
 #include <sel4runtime.h>
 
 /* The experiment uses DebugCapIdentify to observe cap tags in the debug
@@ -64,6 +66,11 @@ static volatile seL4_Uint32 child_slot1_tag;
 static volatile seL4_Uint32 child_nonempty_slots;
 static seL4_CPtr hios_used_untyped_caps[24];
 static seL4_Word hios_used_untyped_count;
+static hios_resource_ledger_t hios_resource_ledger;
+static seL4_CPtr hios_supervisor_request_endpoint = (seL4_CPtr)-1;
+static seL4_CPtr hios_supervisor_reply_endpoint = (seL4_CPtr)-1;
+static seL4_Word hios_supervisor_rpc_id = 1000;
+static seL4_Word hios_guardian_event_sequence = 1000;
 static seL4_CPtr hios_framebuffer_page_table_source_slot = (seL4_CPtr)-1;
 static seL4_CPtr hios_framebuffer_page_table_slot = (seL4_CPtr)-1;
 static uint64_t hios_framebuffer_page_table_vaddr;
@@ -1411,6 +1418,94 @@ typedef struct {
     bool server;
 } hios_service_context_t;
 
+static hios_word_t hios_resource_service_id_for_role(seL4_Word role)
+{
+    if (role == HIOS_SERVICE_SERVER_ROLE) return HIOS_RESOURCE_SERVER_ID;
+    if (role == HIOS_SERVICE_CLIENT_ROLE) return HIOS_RESOURCE_CLIENT_ID;
+    return 0;
+}
+
+static int hios_resource_accounting_initialize(void)
+{
+    hios_resource_ledger_init(&hios_resource_ledger);
+    const hios_resource_word_t cspace_slots =
+        (hios_resource_word_t)1u << HIOS_CHILD_CNODE_RADIX;
+    if (hios_resource_set_quota(&hios_resource_ledger, HIOS_RESOURCE_SERVER_ID,
+                                HIOS_RESOURCE_TCB, 1) != HIOS_RESOURCE_STATUS_OK ||
+        hios_resource_set_quota(&hios_resource_ledger, HIOS_RESOURCE_CLIENT_ID,
+                                HIOS_RESOURCE_TCB, 1) != HIOS_RESOURCE_STATUS_OK ||
+        hios_resource_set_quota(&hios_resource_ledger, HIOS_RESOURCE_SERVER_ID,
+                                HIOS_RESOURCE_CSPACE_SLOTS, cspace_slots) != HIOS_RESOURCE_STATUS_OK ||
+        hios_resource_set_quota(&hios_resource_ledger, HIOS_RESOURCE_CLIENT_ID,
+                                HIOS_RESOURCE_CSPACE_SLOTS, cspace_slots) != HIOS_RESOURCE_STATUS_OK ||
+        hios_resource_set_quota(&hios_resource_ledger, HIOS_RESOURCE_SERVER_ID,
+                                HIOS_RESOURCE_FRAMES, 6) != HIOS_RESOURCE_STATUS_OK ||
+        hios_resource_set_quota(&hios_resource_ledger, HIOS_RESOURCE_CLIENT_ID,
+                                HIOS_RESOURCE_FRAMES, 5) != HIOS_RESOURCE_STATUS_OK) {
+        puts("HIOS_RESOURCE_ERROR quota_initialization_failed");
+        return -1;
+    }
+    puts("HIOS_RESOURCE_QUOTAS_READY server_tcb=1 client_tcb=1 cspace_slots=16 server_frames=6 client_frames=5");
+    return 0;
+}
+
+static int hios_resource_account_source(seL4_Word service_id,
+                                        const seL4_UntypedDesc *descriptor)
+{
+    if (descriptor == NULL || descriptor->sizeBits >=
+        (sizeof(hios_resource_word_t) * 8u)) {
+        puts("HIOS_RESOURCE_ERROR invalid_untyped_descriptor");
+        return -1;
+    }
+    const hios_resource_word_t bytes =
+        (hios_resource_word_t)1u << descriptor->sizeBits;
+    const int quota = hios_resource_set_quota(
+        &hios_resource_ledger, service_id, HIOS_RESOURCE_UNTYPED_BYTES, bytes);
+    const int reserve = quota == HIOS_RESOURCE_STATUS_OK
+        ? hios_resource_reserve(&hios_resource_ledger, service_id,
+                                HIOS_RESOURCE_UNTYPED_BYTES, bytes)
+        : quota;
+    if (reserve != HIOS_RESOURCE_STATUS_OK) {
+        printf("HIOS_RESOURCE_ERROR untyped_reservation service=%lu bytes=%lu status=%d\n",
+               (unsigned long)service_id, (unsigned long)bytes, reserve);
+        return -1;
+    }
+    printf("HIOS_RESOURCE_UNTYPED_RESERVED service=%lu bytes=%lu\n",
+           (unsigned long)service_id, (unsigned long)bytes);
+    return 0;
+}
+
+static int hios_resource_release_service_after_revoke(seL4_Word service_id)
+{
+    for (hios_resource_word_t kind = 0; kind < HIOS_RESOURCE_KIND_COUNT; ++kind) {
+        hios_resource_word_t quota = 0, used = 0, available = 0;
+        if (hios_resource_query(&hios_resource_ledger, service_id, kind,
+                                &quota, &used, &available) != HIOS_RESOURCE_STATUS_OK ||
+            hios_resource_release(&hios_resource_ledger, service_id, kind,
+                                  used) != HIOS_RESOURCE_STATUS_OK) {
+            printf("HIOS_RESOURCE_ERROR release_after_revoke service=%lu kind=%lu\n",
+                   (unsigned long)service_id, (unsigned long)kind);
+            return -1;
+        }
+        (void)quota;
+        (void)available;
+    }
+    for (hios_resource_word_t kind = 0; kind < HIOS_RESOURCE_KIND_COUNT; ++kind) {
+        hios_resource_word_t quota = 0, used = 0, available = 0;
+        if (hios_resource_query(&hios_resource_ledger, service_id, kind,
+                                &quota, &used, &available) != HIOS_RESOURCE_STATUS_OK ||
+            used != 0) {
+            puts("HIOS_RESOURCE_ERROR usage_nonzero_after_revoke");
+            return -1;
+        }
+        (void)quota;
+        (void)available;
+    }
+    printf("HIOS_RESOURCE_RECLAIMED service=%lu source_revoke=1 usage_zero=1\n",
+           (unsigned long)service_id);
+    return 0;
+}
+
 #define HIOS_SERVICE_MODE_NO_PRIVATE_FAULT ((seL4_Word)1u)
 #define HIOS_SERVICE_MODE_RECOVERY_CLIENT ((seL4_Word)2u)
 
@@ -1507,10 +1602,41 @@ static int retype_service_object(seL4_CPtr source, seL4_Word object_type,
     return 0;
 }
 
+static int retype_service_object_accounted(
+    seL4_CPtr source, seL4_Word object_type, seL4_Word size_bits,
+    seL4_CPtr destination, const char *name, seL4_Word service_id,
+    hios_resource_word_t kind, hios_resource_word_t amount)
+{
+    if (amount == 0) {
+        return retype_service_object(source, object_type, size_bits,
+                                     destination, name);
+    }
+    const int reserved = hios_resource_reserve(
+        &hios_resource_ledger, service_id, kind, amount);
+    if (reserved != HIOS_RESOURCE_STATUS_OK) {
+        printf("HIOS_RESOURCE_ERROR reserve_before_retype service=%lu kind=%lu amount=%lu status=%d\n",
+               (unsigned long)service_id, (unsigned long)kind,
+               (unsigned long)amount, reserved);
+        return -1;
+    }
+    if (retype_service_object(source, object_type, size_bits,
+                              destination, name) != 0) {
+        const int rolled_back = hios_resource_release(
+            &hios_resource_ledger, service_id, kind, amount);
+        if (rolled_back != HIOS_RESOURCE_STATUS_OK) {
+            puts("HIOS_RESOURCE_ERROR reservation_rollback_failed");
+        }
+        return -1;
+    }
+    return 0;
+}
+
 static int prepare_service_vspace(seL4_CPtr service_source,
                                   seL4_CPtr shared_owner_slot,
                                   hios_service_context_t *ctx)
 {
+    const seL4_Word resource_service_id =
+        hios_resource_service_id_for_role(ctx->role);
     const seL4_Word cspace_data =
         seL4_CNode_CapData_new(0, HIOS_CHILD_CNODE_GUARD_BITS).words[0];
     const char *prefix = ctx->role == HIOS_SERVICE_SUPERVISOR_ROLE ? "supervisor" :
@@ -1524,16 +1650,21 @@ static int prepare_service_vspace(seL4_CPtr service_source,
                               ctx->slots[HIOS_SVC_PD], "service_page_directory") != 0 ||
         retype_service_object(service_source, seL4_X86_PageTableObject, 0,
                               ctx->slots[HIOS_SVC_PT], "service_page_table") != 0 ||
-        retype_service_object(service_source, seL4_X86_4K, 0,
-                              ctx->slots[HIOS_SVC_TEXT], "service_text_frame") != 0 ||
-        retype_service_object(service_source, seL4_X86_4K, 0,
-                              ctx->slots[HIOS_SVC_RODATA], "service_rodata_frame") != 0 ||
-        retype_service_object(service_source, seL4_X86_4K, 0,
-                              ctx->slots[HIOS_SVC_DATA], "service_data_frame") != 0 ||
-        retype_service_object(service_source, seL4_X86_4K, 0,
-                              ctx->slots[HIOS_SVC_STACK], "service_stack_frame") != 0 ||
-        retype_service_object(service_source, seL4_X86_4K, 0,
-                              ctx->slots[HIOS_SVC_IPC], "service_ipc_frame") != 0) {
+        retype_service_object_accounted(service_source, seL4_X86_4K, 0,
+                              ctx->slots[HIOS_SVC_TEXT], "service_text_frame",
+                              resource_service_id, HIOS_RESOURCE_FRAMES, 1) != 0 ||
+        retype_service_object_accounted(service_source, seL4_X86_4K, 0,
+                              ctx->slots[HIOS_SVC_RODATA], "service_rodata_frame",
+                              resource_service_id, HIOS_RESOURCE_FRAMES, 1) != 0 ||
+        retype_service_object_accounted(service_source, seL4_X86_4K, 0,
+                              ctx->slots[HIOS_SVC_DATA], "service_data_frame",
+                              resource_service_id, HIOS_RESOURCE_FRAMES, 1) != 0 ||
+        retype_service_object_accounted(service_source, seL4_X86_4K, 0,
+                              ctx->slots[HIOS_SVC_STACK], "service_stack_frame",
+                              resource_service_id, HIOS_RESOURCE_FRAMES, 1) != 0 ||
+        retype_service_object_accounted(service_source, seL4_X86_4K, 0,
+                              ctx->slots[HIOS_SVC_IPC], "service_ipc_frame",
+                              resource_service_id, HIOS_RESOURCE_FRAMES, 1) != 0) {
         return -1;
     }
 
@@ -1549,8 +1680,9 @@ static int prepare_service_vspace(seL4_CPtr service_source,
     }
 
     if (ctx->server &&
-        retype_service_object(service_source, seL4_X86_4K, 0,
-                              ctx->slots[HIOS_SVC_PRIVATE], "server_private_frame") != 0) {
+        retype_service_object_accounted(service_source, seL4_X86_4K, 0,
+                              ctx->slots[HIOS_SVC_PRIVATE], "server_private_frame",
+                              resource_service_id, HIOS_RESOURCE_FRAMES, 1) != 0) {
         return -1;
     }
 
