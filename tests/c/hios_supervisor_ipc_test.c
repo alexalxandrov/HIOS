@@ -216,6 +216,51 @@ static void test_timeout_by_poll_budget(void)
     CHECK(mock.polls == 3);
 }
 
+static void test_tsc_wraparound_timeout(void)
+{
+    hios_supervisor_ipc_area_t area;
+    mock_transport_t mock;
+    init_mock(&mock, &area);
+    mock.tick = UINT64_MAX - 2u;
+    mock.polls_before_response = UINT32_MAX;
+    const hios_supervisor_ipc_ops_t ops = mock_ops();
+    const hios_supervisor_ipc_request_t request = sample_request();
+    hios_supervisor_ipc_response_t response = {0};
+
+    CHECK(hios_supervisor_ipc_call(
+        &area, &ops, &mock, mock.response_badge, 5, 100,
+        &request, &response) == HIOS_SUPERVISOR_IPC_TIMEOUT);
+    CHECK(mock.polls < 100);
+}
+
+static void test_ready_timeout_bad_badge_and_bad_area(void)
+{
+    hios_supervisor_ipc_area_t area;
+    mock_transport_t mock;
+    const hios_supervisor_ipc_ops_t ops = mock_ops();
+
+    init_mock(&mock, &area);
+    mock.polls_before_response = UINT32_MAX;
+    CHECK(hios_supervisor_ipc_wait_ready(
+        &area, &ops, &mock, mock.response_badge, 5, 5, 100) ==
+        HIOS_SUPERVISOR_IPC_TIMEOUT);
+
+    init_mock(&mock, &area);
+    const uint64_t expected_badge = mock.response_badge;
+    mock.response_badge ^= 1u;
+    mock.publish_ready = 1;
+    mock.ready_generation = 5;
+    CHECK(hios_supervisor_ipc_wait_ready(
+        &area, &ops, &mock, expected_badge, 5, 100, 10) ==
+        HIOS_SUPERVISOR_IPC_BAD_BADGE);
+
+    init_mock(&mock, &area);
+    area.magic = 0;
+    CHECK(hios_supervisor_ipc_wait_ready(
+        &area, &ops, &mock, mock.response_badge, 5, 100, 10) ==
+        HIOS_SUPERVISOR_IPC_BAD_AREA);
+}
+
 static void test_late_response_is_rejected(void)
 {
     hios_supervisor_ipc_area_t area;
@@ -322,6 +367,8 @@ int main(void)
     test_multiple_calls_use_monotonic_transport_sequence();
     test_timeout_by_monotonic_ticks();
     test_timeout_by_poll_budget();
+    test_tsc_wraparound_timeout();
+    test_ready_timeout_bad_badge_and_bad_area();
     test_late_response_is_rejected();
     test_bad_badge_and_stale_response_rejected();
     test_poll_errors();
