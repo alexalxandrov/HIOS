@@ -2134,7 +2134,7 @@ static int run_persistent_supervisor_tcb_experiment(
 
     if (retype_service_object_accounted(supervisor_source.cap,seL4_EndpointObject,0,request_endpoint,"supervisor_request_endpoint",HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_ENDPOINTS,1)!=0 ||
         retype_service_object_accounted(supervisor_source.cap,seL4_EndpointObject,0,reply_endpoint,"supervisor_reply_endpoint",HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_ENDPOINTS,1)!=0 ||
-        retype_service_object_accounted(supervisor_source.cap,seL4_CapTableObject,HIOS_CHILD_CNODE_RADIX,supervisor_cnode,"supervisor_cnode",HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_CSPACE_SLOTS,cspace_slots)!=0 ||
+        retype_service_object_accounted(supervisor_source.cap,seL4_CapTableObject,HIOS_CHILD_CNODE_RADIX,supervisor_cnode,"supervisor_cnode",HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_CSPACE_SLOTS,(hios_resource_word_t)1u<<HIOS_CHILD_CNODE_RADIX)!=0 ||
         retype_service_object_accounted(supervisor_source.cap,seL4_TCBObject,0,supervisor_tcb,"supervisor_tcb",HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_TCB,1)!=0 ||
         retype_service_object_accounted(supervisor_source.cap,seL4_X86_4K,0,shared_owner,"supervisor_shared_owner_frame",HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_FRAMES,1)!=0) return -1;
     hios_supervisor_cnode_slot=supervisor_cnode;hios_supervisor_tcb_slot=supervisor_tcb;hios_supervisor_shared_owner_slot=shared_owner;
