@@ -42,6 +42,10 @@ During implementation:
 - add tests for both expected behaviour and failure cases;
 - keep privileged code and parsers as small as practical.
 
+Before security-audit work:
+- read [the audit coverage ledger](docs/security/AUDIT-COVERAGE.md); update exact file/line coverage and findings, never infer review completion;
+- distinguish initial triage from a completed security audit; record tool versions and residual risks;
+
 Before finishing:
 - run relevant tests/builds where possible;
 - report exact commands and results;

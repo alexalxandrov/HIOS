@@ -54,16 +54,17 @@ Every human or AI contributor must read, in order:
 4. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — current architectural hypotheses and boundaries.
 5. [docs/DONOR_POLICY.md](docs/DONOR_POLICY.md) — universal donor and code-reuse rules.
 6. [docs/UNIVERSAL-DONOR-SECURITY-AND-SOURCE-BUILD-POLICY.md](docs/UNIVERSAL-DONOR-SECURITY-AND-SOURCE-BUILD-POLICY.md) — controlling security, provenance and compile-on-install policy.
-7. [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) — security goals and assumptions.
-8. [docs/ROADMAP.md](docs/ROADMAP.md) — staged work and decision gates.
-9. [docs/PLATFORM_TARGET_001.md](docs/PLATFORM_TARGET_001.md) — sanitized HP target hardware profile.
-10. [docs/adr/README.md](docs/adr/README.md) — proposed architecture decision records.
-11. [docs/adr/0006-application-runtime-and-packages.md](docs/adr/0006-application-runtime-and-packages.md) — proposed application runtime and package architecture.
-12. [docs/research/SEL4-17.0.0-UNTYPED-RETYPE-AUDIT.md](docs/research/SEL4-17.0.0-UNTYPED-RETYPE-AUDIT.md) — pinned untyped retype semantics and authority constraints.
-13. [docs/research/ONE-OBJECT-RETYPE-EXPERIMENT.md](docs/research/ONE-OBJECT-RETYPE-EXPERIMENT.md) — validated prototype 1, evidence and limitations.
-14. [docs/research/CHILD-TCB-CSPACE-ISOLATION-PLAN.md](docs/research/CHILD-TCB-CSPACE-ISOLATION-PLAN.md) — owner-approved, QEMU-validated Prototype 2; shared-VSpace boundary, test matrix and explicit limitations.
-15. [docs/research/HIOS-BOOTSTRAP-PROTOTYPE-PLAN.md](docs/research/HIOS-BOOTSTRAP-PROTOTYPE-PLAN.md) — bootstrap acceptance gates and next service-isolation work.
-16. [inventory/README.md](inventory/README.md) — hardware inventory instructions.
+7. [docs/security/AUDIT-COVERAGE.md](docs/security/AUDIT-COVERAGE.md) — repository-wide line-level security audit coverage and findings ledger.
+8. [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) — security goals and assumptions.
+9. [docs/ROADMAP.md](docs/ROADMAP.md) — staged work and decision gates.
+10. [docs/PLATFORM_TARGET_001.md](docs/PLATFORM_TARGET_001.md) — sanitized HP target hardware profile.
+11. [docs/adr/README.md](docs/adr/README.md) — proposed architecture decision records.
+12. [docs/adr/0006-application-runtime-and-packages.md](docs/adr/0006-application-runtime-and-packages.md) — proposed application runtime and package architecture.
+13. [docs/research/SEL4-17.0.0-UNTYPED-RETYPE-AUDIT.md](docs/research/SEL4-17.0.0-UNTYPED-RETYPE-AUDIT.md) — pinned untyped retype semantics and authority constraints.
+14. [docs/research/ONE-OBJECT-RETYPE-EXPERIMENT.md](docs/research/ONE-OBJECT-RETYPE-EXPERIMENT.md) — validated prototype 1, evidence and limitations.
+15. [docs/research/CHILD-TCB-CSPACE-ISOLATION-PLAN.md](docs/research/CHILD-TCB-CSPACE-ISOLATION-PLAN.md) — owner-approved, QEMU-validated Prototype 2; shared-VSpace boundary, test matrix and explicit limitations.
+16. [docs/research/HIOS-BOOTSTRAP-PROTOTYPE-PLAN.md](docs/research/HIOS-BOOTSTRAP-PROTOTYPE-PLAN.md) — bootstrap acceptance gates and next service-isolation work.
+17. [inventory/README.md](inventory/README.md) — hardware inventory instructions.
 
 Do not begin implementation based on assumptions that are not recorded in these documents. Update the relevant documentation when a decision is made.
 
