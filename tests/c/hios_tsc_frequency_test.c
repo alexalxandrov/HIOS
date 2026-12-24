@@ -35,6 +35,7 @@ static size_t append_chunk(uint8_t *buffer, size_t offset,
 int main(void)
 {
     uint8_t data[128] = {0};
+    uint8_t unaligned_data[129] = {0};
     uint32_t frequency = 0xdeadbeefu;
     uint32_t mhz = 2400u;
     uint32_t zero = 0u;
@@ -48,6 +49,15 @@ int main(void)
     if (!expect(hios_tsc_frequency_parse_extra(data, length, &frequency) ==
                 HIOS_TSC_FREQ_STATUS_OK, "valid frequency chunk accepted") ||
         !expect(frequency == mhz, "frequency returned in MHz unchanged")) {
+        return 1;
+    }
+
+    memcpy(unaligned_data + 1u, data, length);
+    frequency = 0xdeadbeefu;
+    if (!expect(hios_tsc_frequency_parse_extra(unaligned_data + 1u,
+                length, &frequency) == HIOS_TSC_FREQ_STATUS_OK,
+                "unaligned chunk stream parsed safely") ||
+        !expect(frequency == mhz, "unaligned frequency payload preserved")) {
         return 1;
     }
 
