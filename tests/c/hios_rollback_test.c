@@ -166,36 +166,41 @@ static void test_tcb_gated_vspace_unwind(void)
 {
     hios_rollback_journal_t journal;
     fake_context_t context = {0};
-    uint16_t revoke = 0, delete_cap = 0, unmap_table = 0;
-    uint16_t unmap_frame = 0, suspend_tcb = 0;
+    uint16_t revoke = 0, delete_vspace = 0, unmap_table = 0;
+    uint16_t unmap_frame = 0, delete_tcb = 0, suspend_tcb = 0;
     hios_rollback_init(&journal);
 
     CHECK(hios_rollback_push(&journal, fake_rollback, &context, 1,
         HIOS_ROLLBACK_DEPENDENCY(2), &revoke) == HIOS_ROLLBACK_OK);
     CHECK(hios_rollback_push(&journal, fake_rollback, &context, 2,
         HIOS_ROLLBACK_DEPENDENCY(3) | HIOS_ROLLBACK_DEPENDENCY(4) |
-        HIOS_ROLLBACK_DEPENDENCY(5), &delete_cap) == HIOS_ROLLBACK_OK);
+        HIOS_ROLLBACK_DEPENDENCY(5) | HIOS_ROLLBACK_DEPENDENCY(6),
+        &delete_vspace) == HIOS_ROLLBACK_OK);
     CHECK(hios_rollback_push(&journal, fake_rollback, &context, 3,
-        HIOS_ROLLBACK_DEPENDENCY(4) | HIOS_ROLLBACK_DEPENDENCY(5),
-        &unmap_table) == HIOS_ROLLBACK_OK);
+        HIOS_ROLLBACK_DEPENDENCY(4) | HIOS_ROLLBACK_DEPENDENCY(5) |
+        HIOS_ROLLBACK_DEPENDENCY(6), &unmap_table) == HIOS_ROLLBACK_OK);
     CHECK(hios_rollback_push(&journal, fake_rollback, &context, 4,
-        HIOS_ROLLBACK_DEPENDENCY(5), &unmap_frame) == HIOS_ROLLBACK_OK);
-    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 5, 0,
+        HIOS_ROLLBACK_DEPENDENCY(5) | HIOS_ROLLBACK_DEPENDENCY(6),
+        &unmap_frame) == HIOS_ROLLBACK_OK);
+    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 5,
+        HIOS_ROLLBACK_DEPENDENCY(6), &delete_tcb) == HIOS_ROLLBACK_OK);
+    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 6, 0,
         &suspend_tcb) == HIOS_ROLLBACK_OK);
 
-    context.fail_resource = 5;
+    context.fail_resource = 6;
     context.failures_left = 1;
     CHECK(hios_rollback_execute(&journal) == HIOS_ROLLBACK_INCOMPLETE);
-    CHECK(context.event_count == 1 && context.events[0] == 5);
-    CHECK(hios_rollback_pending_count(&journal) == 5);
+    CHECK(context.event_count == 1 && context.events[0] == 6);
+    CHECK(hios_rollback_pending_count(&journal) == 6);
 
     CHECK(hios_rollback_execute(&journal) == HIOS_ROLLBACK_OK);
-    CHECK(context.event_count == 6);
-    CHECK(context.events[1] == 5);
-    CHECK(context.events[2] == 4);
-    CHECK(context.events[3] == 3);
-    CHECK(context.events[4] == 2);
-    CHECK(context.events[5] == 1);
+    CHECK(context.event_count == 7);
+    CHECK(context.events[1] == 6);
+    CHECK(context.events[2] == 5);
+    CHECK(context.events[3] == 4);
+    CHECK(context.events[4] == 3);
+    CHECK(context.events[5] == 2);
+    CHECK(context.events[6] == 1);
     CHECK(hios_rollback_pending_count(&journal) == 0);
 }
 
