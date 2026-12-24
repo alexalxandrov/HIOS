@@ -548,8 +548,11 @@ jobs:
               raise SystemExit("GOP metadata and framebuffer mapping plan resolution differ")
           if pitch != width * 4:
               raise SystemExit(f"invalid 32-bpp pitch: expected {width * 4}, got {pitch}")
-          if required != panel_w * panel_h * 4:
-              raise SystemExit("framebuffer panel byte extent is inconsistent")
+          expected_required = (panel_h - 1) * pitch + panel_w * 4
+          if required != expected_required:
+              raise SystemExit(
+                  f"framebuffer extent mismatch: expected {expected_required}, got {required}"
+              )
           if mapped < required or mapped != pages * 4096:
               raise SystemExit("framebuffer mapped extent/page count is inconsistent")
           if pages > max_pages or mapped > span or span != max_pages * 4096:
