@@ -41,7 +41,9 @@ typedef enum {
 void hios_rollback_init(hios_rollback_journal_t *journal);
 
 /*
- * Register the inverse operation after the forward operation succeeds.
+ * Reserve the inverse operation before starting the forward operation, so
+ * capacity is secured before a resource can be created. If the forward
+ * operation fails without creating the resource, mark this action complete.
  * dependencies is a bitset of action tokens that must complete first.
  * Dependencies may refer to actions registered before or after this action.
  * The journal validates the complete dependency graph before executing it.
@@ -59,8 +61,8 @@ hios_rollback_status_t hios_rollback_set_dependencies(
     hios_rollback_journal_t *journal, uint16_t token, uint64_t dependencies);
 
 /*
- * Mark an action complete when its inverse operation was performed directly
- * by the caller (for example, an immediately-unmapped temporary staging map).
+ * Mark an action complete when no inverse is needed (the forward operation
+ * failed atomically) or its inverse was performed directly by the caller.
  */
 hios_rollback_status_t hios_rollback_mark_complete(
     hios_rollback_journal_t *journal, uint16_t token);
