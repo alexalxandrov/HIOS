@@ -131,6 +131,11 @@ int main(void)
               HIOS_RESOURCE_PAGE_TABLES, 4) == HIOS_RESOURCE_STATUS_OK);
     CHECK(expect_usage(&ledger, HIOS_RESOURCE_SERVER_ID,
                        HIOS_RESOURCE_PAGE_TABLES, 4, 0, 4) == 0);
+    CHECK(hios_resource_set_quota(
+              &ledger, HIOS_RESOURCE_SERVER_ID,
+              HIOS_RESOURCE_PAGE_TABLES, 0) == HIOS_RESOURCE_STATUS_OK);
+    CHECK(expect_usage(&ledger, HIOS_RESOURCE_SERVER_ID,
+                       HIOS_RESOURCE_PAGE_TABLES, 0, 0, 0) == 0);
 
     /* Third-service isolation: the resident Supervisor has its own ledger row. */
     const hios_resource_word_t supervisor_quotas[HIOS_RESOURCE_KIND_COUNT] = {
