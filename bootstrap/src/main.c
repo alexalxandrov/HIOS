@@ -1720,6 +1720,7 @@ typedef struct {
     uint64_t root_delete_actions;
     uint64_t root_aux_delete_actions;
     seL4_CPtr root_aux_slots[3];
+    uint16_t root_aux_tokens[3];
     size_t root_aux_count;
     uint16_t vspace_delete_tokens[12];
     size_t vspace_delete_count;
@@ -2117,6 +2118,7 @@ static int service_transaction_begin(hios_service_context_t *ctx,
     ctx->root_aux_count = 0;
     for (size_t i = 0; i < sizeof(ctx->root_aux_slots) / sizeof(ctx->root_aux_slots[0]); ++i) {
         ctx->root_aux_slots[i] = (seL4_CPtr)-1;
+        ctx->root_aux_tokens[i] = 0;
     }
     ctx->vspace_delete_count = 0;
     ctx->table_count = 0;
@@ -2176,7 +2178,9 @@ static int service_add_root_aux_delete(hios_service_context_t *ctx,
                                (uintptr_t)slot, &token) != 0) {
         return -1;
     }
-    ctx->root_aux_slots[ctx->root_aux_count++] = slot;
+    const size_t index = ctx->root_aux_count++;
+    ctx->root_aux_slots[index] = slot;
+    ctx->root_aux_tokens[index] = token;
     ctx->root_aux_delete_actions |= HIOS_ROLLBACK_DEPENDENCY(token);
     ctx->root_delete_actions |= HIOS_ROLLBACK_DEPENDENCY(token);
     return 0;
@@ -2224,16 +2228,19 @@ static int service_retype_root_aux_object_accounted(
     seL4_Word size_bits, seL4_CPtr destination, const char *name,
     hios_resource_word_t kind, hios_resource_word_t amount)
 {
+    if (ctx == NULL) {
+        return -1;
+    }
+    const size_t index = ctx->root_aux_count;
     if (service_add_root_aux_delete(ctx, destination) != 0) {
         return -1;
     }
+    const uint16_t token = ctx->root_aux_tokens[index];
     if (retype_service_object_accounted(source, object_type, size_bits,
             destination, name, ctx->resource_service_id, kind, amount) == 0) {
         return 0;
     }
     if (seL4_DebugCapIdentify(destination) == HIOS_CAP_TAG_NULL) {
-        const uint16_t token = ctx->journal.actions[
-            ctx->journal.count - 1u].token;
         (void)hios_rollback_mark_complete(&ctx->journal, token);
     }
     return -1;
@@ -3245,7 +3252,8 @@ static int cleanup_service_vspace(hios_service_context_t *ctx)
     if (ctx == NULL || !ctx->journal_ready) {
         return 0;
     }
-    const char *prefix = ctx->server ? "server" : "client";
+    const char *prefix = ctx->role == HIOS_SERVICE_SUPERVISOR_ROLE
+        ? "supervisor" : ctx->server ? "server" : "client";
     if (service_set_dependencies(ctx) != 0) {
         puts("HIOS_SERVICE_ERROR rollback_dependency_setup_failed");
         return -1;
