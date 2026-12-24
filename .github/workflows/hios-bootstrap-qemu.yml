@@ -21,6 +21,7 @@ on:
       - feature/supervisor-bounded-event-queue
       - feature/guardian-resource-accounting-prototype
       - security/journal-supervisor-bootstrap-20261224
+      - security/supervisor-timed-ipc-fault-injection-20261224
     paths:
       - "bootstrap/**"
       - "tools/verify_hios_child_elf.py"
@@ -45,6 +46,7 @@ on:
       - feature/supervisor-lifecycle-prototype
       - feature/independent-client-restart-prototype
       - feature/supervisor-event-loop-prototype
+      - security/journal-supervisor-bootstrap-20261224
     paths:
       - "bootstrap/**"
       - "tools/verify_hios_child_elf.py"
