@@ -234,6 +234,7 @@ typedef struct {
     seL4_CPtr child_pt_slot;
     seL4_CPtr parent_pt_slot;
     seL4_CPtr text_frame_slot;
+    seL4_CPtr text2_frame_slot;
     seL4_CPtr rodata_frame_slot;
     seL4_CPtr data_frame_slot;
     seL4_CPtr shared_parent_frame_slot;
@@ -244,7 +245,7 @@ typedef struct {
     uint64_t frame_unmap_actions;
     uint64_t table_unmap_actions;
     uint64_t delete_actions;
-    uint16_t delete_tokens[12];
+    uint16_t delete_tokens[13];
     size_t delete_count;
     seL4_CPtr table_slots[4];
     uint8_t table_kinds[4];
@@ -674,7 +675,7 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
                                              seL4_Word cspace_data,
                                              hios_child_vspace_context_t *ctx)
 {
-    if (bootinfo->empty.end - bootinfo->empty.start < 12) {
+    if (bootinfo->empty.end - bootinfo->empty.start < 13) {
         puts("HIOS_VSPACE_ERROR insufficient_empty_cspace_slots");
         return -1;
     }
@@ -691,17 +692,18 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
     ctx->tcb_delete_token = 0;
     ctx->revoke_token = 0;
     ctx->tcb_running = false;
-    ctx->pml4_slot = bootinfo->empty.end - 12;
-    ctx->pdpt_slot = bootinfo->empty.end - 11;
-    ctx->pd_slot = bootinfo->empty.end - 10;
-    ctx->child_pt_slot = bootinfo->empty.end - 9;
-    ctx->parent_pt_slot = bootinfo->empty.end - 8;
+    ctx->pml4_slot = bootinfo->empty.end - 13;
+    ctx->pdpt_slot = bootinfo->empty.end - 12;
+    ctx->pd_slot = bootinfo->empty.end - 11;
+    ctx->child_pt_slot = bootinfo->empty.end - 10;
+    ctx->parent_pt_slot = bootinfo->empty.end - 9;
     ctx->parent_pt_reused = hios_framebuffer_page_table_mapped &&
         hios_framebuffer_page_table_vaddr == UINT64_C(0x00600000);
     if (ctx->parent_pt_reused) {
         ctx->parent_pt_slot = hios_framebuffer_page_table_slot;
     }
-    ctx->text_frame_slot = bootinfo->empty.end - 7;
+    ctx->text_frame_slot = bootinfo->empty.end - 8;
+    ctx->text2_frame_slot = bootinfo->empty.end - 7;
     ctx->rodata_frame_slot = bootinfo->empty.end - 6;
     ctx->data_frame_slot = bootinfo->empty.end - 5;
     ctx->shared_parent_frame_slot = bootinfo->empty.end - 4;
@@ -711,8 +713,8 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
 
     const seL4_CPtr reserved_slots[] = {
         ctx->pml4_slot, ctx->pdpt_slot, ctx->pd_slot, ctx->child_pt_slot,
-        ctx->parent_pt_slot, ctx->text_frame_slot, ctx->rodata_frame_slot,
-        ctx->data_frame_slot, ctx->shared_parent_frame_slot,
+        ctx->parent_pt_slot, ctx->text_frame_slot, ctx->text2_frame_slot,
+        ctx->rodata_frame_slot, ctx->data_frame_slot, ctx->shared_parent_frame_slot,
         ctx->shared_child_frame_slot, ctx->stack_frame_slot, ctx->ipc_frame_slot
     };
     for (size_t i = 0; i < sizeof(reserved_slots) / sizeof(reserved_slots[0]); i++) {
@@ -735,6 +737,7 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
         child_retype_object(ctx, frame_source, seL4_X86_PageDirectoryObject, ctx->pd_slot, "page_directory") != 0 ||
         child_retype_object(ctx, frame_source, seL4_X86_PageTableObject, ctx->child_pt_slot, "child_page_table") != 0 ||
         child_retype_object(ctx, frame_source, seL4_X86_4K, ctx->text_frame_slot, "child_text_frame") != 0 ||
+        child_retype_object(ctx, frame_source, seL4_X86_4K, ctx->text2_frame_slot, "child_text_frame_2") != 0 ||
         child_retype_object(ctx, frame_source, seL4_X86_4K, ctx->rodata_frame_slot, "child_rodata_frame") != 0 ||
         child_retype_object(ctx, frame_source, seL4_X86_4K, ctx->data_frame_slot, "child_data_frame") != 0 ||
         child_retype_object(ctx, frame_source, seL4_X86_4K, ctx->shared_parent_frame_slot, "shared_parent_frame") != 0 ||
@@ -792,9 +795,17 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
         seL4_CapRights_t child_rights;
         const char *segment_name;
         if (ph->flags == (HIOS_ELF_PF_R | HIOS_ELF_PF_X)) {
-            frame_slot = ctx->text_frame_slot;
+            if (ph->vaddr == UINT64_C(0x00600000)) {
+                frame_slot = ctx->text_frame_slot;
+                segment_name = "text_rx_0";
+            } else if (ph->vaddr == UINT64_C(0x00601000)) {
+                frame_slot = ctx->text2_frame_slot;
+                segment_name = "text_rx_1";
+            } else {
+                puts("HIOS_VSPACE_ERROR unexpected_executable_segment_address");
+                return -1;
+            }
             child_rights = seL4_X86_CapRights_setExecute(seL4_CanRead, 1);
-            segment_name = "text_rx";
         } else if (ph->flags == HIOS_ELF_PF_R) {
             frame_slot = ctx->rodata_frame_slot;
             child_rights = seL4_CanRead;
