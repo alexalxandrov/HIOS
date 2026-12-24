@@ -179,9 +179,11 @@ hios_supervisor_ipc_status_t hios_supervisor_ipc_wait_ready(
     }
 
     ipc_memory_barrier();
+    const uint64_t completed = ops->read_ticks(ops_context);
     if (area->ready_state != HIOS_SUPERVISOR_IPC_READY ||
         area->ready_generation != expected_generation ||
-        (uint64_t)(area->ready_ticks - start) >= timeout_ticks) {
+        area->ready_ticks == 0 ||
+        (uint64_t)(completed - area->ready_ticks) >= timeout_ticks) {
         return HIOS_SUPERVISOR_IPC_BAD_READY;
     }
     return HIOS_SUPERVISOR_IPC_OK;
