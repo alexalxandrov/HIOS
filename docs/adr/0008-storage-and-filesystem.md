@@ -57,6 +57,28 @@ The reverse path returns bounded data or completion status. Discovery (names/pat
 - The first end-to-end implementation should use a read-only block backend and a read-only filesystem server. Writes, journal replay, discard, formatting and partition mutation are separate later gates.
 - An integrity identity (for example SHA-256) identifies bytes at a particular version. Mutation creates a new version/identity. Names, paths and metadata labels are mutable aliases, not stable identities.
 
+## Proposed filesystem selection (owner-requested macOS resemblance)
+
+**Long-term recommendation: a HIOS-native filesystem inspired by APFS semantics, with Btrfs as the open-source comparative/donor reference; do not implement Apple's proprietary APFS format or import Apple code.** This recommendation is PROPOSED, not yet an accepted permanent on-disk format.
+
+Rationale:
+- APFS is the closest conceptual match to the desired Apple-like storage experience: copy-on-write metadata, snapshots, cloning, space sharing, encryption, and atomic safe-save primitives. Apple describes these properties in its Platform Security documentation: https://support.apple.com/en-asia/guide/security/seca6147599e/web
+- APFS is proprietary. Its format, cryptographic choices, recovery model and full compatibility surface are not appropriate to clone blindly; no claim of APFS compatibility is intended.
+- Btrfs is a publicly developed, open-source comparison point for copy-on-write, snapshots, subvolumes, checksums and compression. It is a donor/research candidate only; exact revision, code dependencies, licensing notices, security history, feature subset and recovery behavior require file-level review before import.
+- A custom HIOSFS can match the intended semantics more directly, but building a robust writable filesystem and crash recovery is a large TCB and long-term maintenance commitment. Do not start that implementation until requirements, block/VFS interfaces, DMA gates and image-backed tests are stable.
+
+**Initial implementation remains FAT32 read-only for boot/removable-media fixtures**, not as the permanent user/root filesystem. The first HIOS-native persistent filesystem milestone is only a design/research track; no writable format is authorized.
+
+### Candidate decision summary
+
+| Role | Recommendation | Status |
+|---|---|---|
+| UEFI removable/test image | FAT32 read-only parser | Recommended first prototype |
+| Long-term Apple-like semantics | HIOSFS, APFS-inspired, evaluate Btrfs as reference | PROPOSED; no format frozen |
+| Direct APFS compatibility | Not a target; proprietary format, no Apple code | Rejected for current scope |
+| ext2 | Read-only comparison candidate | Secondary candidate |
+| Writable system volume | Deferred pending crash-consistency and recovery design | Not selected |
+
 ## Proposed initial implementation strategy
 
 1. Build a host-testable block-device contract and deterministic memory/file-backed test provider. Keep the interface internal and versioned only for the prototype.
