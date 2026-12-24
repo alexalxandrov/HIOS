@@ -549,14 +549,15 @@ static int child_set_dependencies(hios_child_vspace_context_t *ctx)
     return 0;
 }
 
-static int populate_frame_from_embedded_elf(seL4_CPtr frame, seL4_Word vaddr,
-                                             uint64_t file_offset, uint64_t file_size)
+static int child_populate_frame_from_embedded_elf(
+    hios_child_vspace_context_t *ctx, seL4_CPtr frame, seL4_Word vaddr,
+    uint64_t file_offset, uint64_t file_size)
 {
-    if (map_child_frame(frame, seL4_CapInitThreadVSpace, vaddr,
-                        seL4_ReadWrite, "parent_elf_staging") != 0) {
+    uint16_t token = 0;
+    if (child_track_frame_map(ctx, frame, seL4_CapInitThreadVSpace, vaddr,
+                              seL4_ReadWrite, "parent_elf_staging", &token) != 0) {
         return -1;
     }
-
     volatile uint8_t *destination = (volatile uint8_t *)(uintptr_t)vaddr;
     const size_t page_size = (size_t)1 << seL4_PageBits;
     for (size_t i = 0; i < page_size; i++) {
@@ -565,24 +566,25 @@ static int populate_frame_from_embedded_elf(seL4_CPtr frame, seL4_Word vaddr,
     for (uint64_t i = 0; i < file_size; i++) {
         destination[i] = hios_child_payload_elf_start[file_offset + i];
     }
-
-    return unmap_child_frame(frame, "parent_elf_staging");
+    return child_unmap_frame_now(ctx, frame, token, "parent_elf_staging");
 }
 
-static int zero_parent_staging_frame(seL4_CPtr frame, seL4_Word vaddr, bool keep_mapped)
+static int child_zero_parent_staging_frame(
+    hios_child_vspace_context_t *ctx, seL4_CPtr frame,
+    seL4_Word vaddr, bool keep_mapped)
 {
-    if (map_child_frame(frame, seL4_CapInitThreadVSpace, vaddr,
-                        seL4_ReadWrite, "parent_zero_staging") != 0) {
+    uint16_t token = 0;
+    if (child_track_frame_map(ctx, frame, seL4_CapInitThreadVSpace, vaddr,
+                              seL4_ReadWrite, "parent_zero_staging", &token) != 0) {
         return -1;
     }
-
     volatile uint8_t *destination = (volatile uint8_t *)(uintptr_t)vaddr;
     const size_t page_size = (size_t)1 << seL4_PageBits;
     for (size_t i = 0; i < page_size; i++) {
         destination[i] = 0;
     }
     if (!keep_mapped) {
-        return unmap_child_frame(frame, "parent_zero_staging");
+        return child_unmap_frame_now(ctx, frame, token, "parent_zero_staging");
     }
     return 0;
 }
@@ -601,6 +603,16 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
     }
 
     ctx->frame_source = frame_source;
+    ctx->tcb_slot = tcb_slot;
+    hios_rollback_init(&ctx->journal);
+    ctx->frame_unmap_actions = 0;
+    ctx->table_unmap_actions = 0;
+    ctx->delete_actions = 0;
+    ctx->delete_count = 0;
+    ctx->table_count = 0;
+    ctx->suspend_token = 0;
+    ctx->revoke_token = 0;
+    ctx->tcb_running = false;
     ctx->pml4_slot = bootinfo->empty.end - 12;
     ctx->pdpt_slot = bootinfo->empty.end - 11;
     ctx->pd_slot = bootinfo->empty.end - 10;
@@ -635,30 +647,29 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
         }
     }
 
-    if (retype_child_object(frame_source, seL4_X64_PML4Object, ctx->pml4_slot, "pml4") != 0 ||
-        retype_child_object(frame_source, seL4_X86_PDPTObject, ctx->pdpt_slot, "pdpt") != 0 ||
-        retype_child_object(frame_source, seL4_X86_PageDirectoryObject, ctx->pd_slot, "page_directory") != 0 ||
-        retype_child_object(frame_source, seL4_X86_PageTableObject, ctx->child_pt_slot, "child_page_table") != 0 ||
-        retype_child_object(frame_source, seL4_X86_4K, ctx->text_frame_slot, "child_text_frame") != 0 ||
-        retype_child_object(frame_source, seL4_X86_4K, ctx->rodata_frame_slot, "child_rodata_frame") != 0 ||
-        retype_child_object(frame_source, seL4_X86_4K, ctx->data_frame_slot, "child_data_frame") != 0 ||
-        retype_child_object(frame_source, seL4_X86_4K, ctx->shared_parent_frame_slot, "shared_parent_frame") != 0 ||
-        retype_child_object(frame_source, seL4_X86_4K, ctx->stack_frame_slot, "child_stack_frame") != 0 ||
-        retype_child_object(frame_source, seL4_X86_4K, ctx->ipc_frame_slot, "child_ipc_frame") != 0) {
+    if (child_reserve_action(ctx, child_rollback_revoke_source,
+                             (uintptr_t)frame_source, &ctx->revoke_token) != 0) {
+        return -1;
+    }
+    if (child_retype_object(ctx, frame_source, seL4_X64_PML4Object, ctx->pml4_slot, "pml4") != 0 ||
+        child_retype_object(ctx, frame_source, seL4_X86_PDPTObject, ctx->pdpt_slot, "pdpt") != 0 ||
+        child_retype_object(ctx, frame_source, seL4_X86_PageDirectoryObject, ctx->pd_slot, "page_directory") != 0 ||
+        child_retype_object(ctx, frame_source, seL4_X86_PageTableObject, ctx->child_pt_slot, "child_page_table") != 0 ||
+        child_retype_object(ctx, frame_source, seL4_X86_4K, ctx->text_frame_slot, "child_text_frame") != 0 ||
+        child_retype_object(ctx, frame_source, seL4_X86_4K, ctx->rodata_frame_slot, "child_rodata_frame") != 0 ||
+        child_retype_object(ctx, frame_source, seL4_X86_4K, ctx->data_frame_slot, "child_data_frame") != 0 ||
+        child_retype_object(ctx, frame_source, seL4_X86_4K, ctx->shared_parent_frame_slot, "shared_parent_frame") != 0 ||
+        child_retype_object(ctx, frame_source, seL4_X86_4K, ctx->stack_frame_slot, "child_stack_frame") != 0 ||
+        child_retype_object(ctx, frame_source, seL4_X86_4K, ctx->ipc_frame_slot, "child_ipc_frame") != 0) {
         return -1;
     }
     if (!ctx->parent_pt_reused &&
-        retype_child_object(frame_source, seL4_X86_PageTableObject,
+        child_retype_object(ctx, frame_source, seL4_X86_PageTableObject,
                             ctx->parent_pt_slot, "parent_shared_page_table") != 0) {
         return -1;
     }
-
-    const seL4_Error shared_copy = seL4_CNode_Copy(
-        seL4_CapInitThreadCNode, ctx->shared_child_frame_slot, seL4_WordBits,
-        seL4_CapInitThreadCNode, ctx->shared_parent_frame_slot, seL4_WordBits,
-        seL4_ReadWrite);
-    if (shared_copy != seL4_NoError) {
-        printf("HIOS_VSPACE_ERROR shared_frame_copy_failed result=%u\n", (unsigned)shared_copy);
+    if (child_copy_cap(ctx, ctx->shared_parent_frame_slot,
+                       ctx->shared_child_frame_slot, "shared_frame") != 0) {
         return -1;
     }
 
