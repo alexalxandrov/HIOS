@@ -2141,7 +2141,24 @@ static int run_persistent_supervisor_tcb_experiment(
     if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,22u,5u,2u,1u,0u,0u,1u,0u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
     if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,23u,2u,99u,1u,1u,5u,1u,0u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
     if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,24u,9u,1u,2u,0u,3u,2u,2u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
-    puts("HIOS_SUPERVISOR_LEDGER_PASS services=2 monotonic_generations=1 bounded_transitions=1 stale_rejected=1 query=1 fault_escalation_intent=1 guardian_executes=0 event_queue=1 capacity=4 authority=endpoint_only");
+    puts("HIOS_SUPERVISOR_LEDGER_PASS services=2 monotonic_generations=1 bounded_transitions=1 stale_rejected=1 query=1 fault_escalation_intent=1 guardian_policy=host-tested event_queue=1 capacity=4 authority=endpoint_only");
+
+    /* Return the test registry to an empty state before real service generations. */
+    if (hios_supervisor_test_rpc(request_endpoint, reply_endpoint, 40u,
+            HIOS_SUPERVISOR_OP_TRANSITION, HIOS_SUPERVISOR_SERVICE_SERVER_ID,
+            2u, HIOS_SUPERVISOR_STATE_STOPPING, HIOS_SUPERVISOR_STATUS_OK,
+            2u, HIOS_SUPERVISOR_STATE_STOPPING, HIOS_SUPERVISOR_ACTION_NONE) != 0 ||
+        hios_supervisor_test_rpc(request_endpoint, reply_endpoint, 41u,
+            HIOS_SUPERVISOR_OP_TRANSITION, HIOS_SUPERVISOR_SERVICE_SERVER_ID,
+            2u, HIOS_SUPERVISOR_STATE_STOPPED, HIOS_SUPERVISOR_STATUS_OK,
+            2u, HIOS_SUPERVISOR_STATE_STOPPED, HIOS_SUPERVISOR_ACTION_NONE) != 0 ||
+        hios_supervisor_test_rpc(request_endpoint, reply_endpoint, 42u,
+            HIOS_SUPERVISOR_OP_UNREGISTER, HIOS_SUPERVISOR_SERVICE_SERVER_ID,
+            2u, 0u, HIOS_SUPERVISOR_STATUS_OK, 2u,
+            HIOS_SUPERVISOR_STATE_STOPPED, HIOS_SUPERVISOR_ACTION_NONE) != 0) {
+        puts("HIOS_SUPERVISOR_ERROR test_registry_reset_failed");
+        return -1;
+    }
 
     if (seL4_DebugCapIdentify(supervisor_tcb) == HIOS_CAP_TAG_NULL ||
         seL4_DebugCapIdentify(supervisor_cnode) == HIOS_CAP_TAG_NULL ||
@@ -2149,6 +2166,8 @@ static int run_persistent_supervisor_tcb_experiment(
         puts("HIOS_SUPERVISOR_ERROR guardian_recovery_caps_missing");
         return -1;
     }
+    hios_supervisor_request_endpoint = request_endpoint;
+    hios_supervisor_reply_endpoint = reply_endpoint;
     printf("HIOS_PERSISTENT_SUPERVISOR_LOOP_READY tcb=%" PRIuPTR
            " cnode=%" PRIuPTR " source=%" PRIuPTR
            " vspace=separate asid=assigned events=5 stale_generation_rejected=1"
@@ -2219,6 +2238,8 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                                            seL4_CPtr cnode_source_slot,
                                            seL4_CPtr tcb_source_slot,
                                            seL4_CPtr frame_source_slot,
+                                           seL4_CPtr supervisor_request_endpoint,
+                                           seL4_CPtr supervisor_reply_endpoint,
                                            seL4_Word service_generation,
                                            bool expect_private_fault,
                                            hios_supervisor_service_t *server_state,
@@ -2236,15 +2257,25 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     server_state->generation = service_generation;
     client_state->generation = service_generation;
     if (hios_supervisor_transition(server_state, HIOS_SUPERVISOR_STARTING) != 0 ||
-        hios_supervisor_transition(client_state, HIOS_SUPERVISOR_STARTING) != 0) {
+        hios_supervisor_transition(client_state, HIOS_SUPERVISOR_STARTING) != 0 ||
+        hios_supervisor_runtime_register(supervisor_request_endpoint, supervisor_reply_endpoint,
+            HIOS_SUPERVISOR_SERVICE_SERVER_ID, service_generation) != 0 ||
+        hios_supervisor_runtime_register(supervisor_request_endpoint, supervisor_reply_endpoint,
+            HIOS_SUPERVISOR_SERVICE_CLIENT_ID, service_generation) != 0 ||
+        hios_supervisor_publish_event(supervisor_request_endpoint, supervisor_reply_endpoint,
+            HIOS_SUPERVISOR_SERVICE_SERVER_ID, service_generation,
+            HIOS_SUPERVISOR_EVENT_STARTING, HIOS_SUPERVISOR_STATE_STARTING, NULL) != 0 ||
+        hios_supervisor_publish_event(supervisor_request_endpoint, supervisor_reply_endpoint,
+            HIOS_SUPERVISOR_SERVICE_CLIENT_ID, service_generation,
+            HIOS_SUPERVISOR_EVENT_STARTING, HIOS_SUPERVISOR_STATE_STARTING, NULL) != 0) {
+        puts("HIOS_SUPERVISOR_ERROR runtime_registration_failed");
         return -1;
     }
-    if (bootinfo->empty.end - bootinfo->empty.start < HIOS_SERVICE_SLOT_BLOCK) {
+    seL4_CPtr block = 0;
+    if (!find_empty_root_slot_range(bootinfo, HIOS_SERVICE_SLOT_BLOCK, &block)) {
         puts("HIOS_SERVICE_ERROR insufficient_root_cspace_slots");
         return -1;
     }
-
-    const seL4_CPtr block = bootinfo->empty.end - HIOS_SERVICE_SLOT_BLOCK;
     for (seL4_Word i = 0; i < HIOS_SERVICE_SLOT_BLOCK; i++) {
         if (require_cap_tag(block + i, HIOS_CAP_TAG_NULL, "service_root_destination") != 0) {
             puts("HIOS_SERVICE_ERROR root_destination_not_empty");
@@ -2521,7 +2552,20 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         return -1;
     }
     if (hios_supervisor_transition(server_state, HIOS_SUPERVISOR_RUNNING) != 0 ||
-        hios_supervisor_transition(client_state, HIOS_SUPERVISOR_RUNNING) != 0) {
+        hios_supervisor_transition(client_state, HIOS_SUPERVISOR_RUNNING) != 0 ||
+        hios_supervisor_runtime_transition(supervisor_request_endpoint, supervisor_reply_endpoint,
+            HIOS_SUPERVISOR_SERVICE_SERVER_ID, server_state->generation,
+            HIOS_SUPERVISOR_STATE_RUNNING) != 0 ||
+        hios_supervisor_runtime_transition(supervisor_request_endpoint, supervisor_reply_endpoint,
+            HIOS_SUPERVISOR_SERVICE_CLIENT_ID, client_state->generation,
+            HIOS_SUPERVISOR_STATE_RUNNING) != 0 ||
+        hios_supervisor_publish_event(supervisor_request_endpoint, supervisor_reply_endpoint,
+            HIOS_SUPERVISOR_SERVICE_SERVER_ID, server_state->generation,
+            HIOS_SUPERVISOR_EVENT_RUNNING, HIOS_SUPERVISOR_STATE_RUNNING, NULL) != 0 ||
+        hios_supervisor_publish_event(supervisor_request_endpoint, supervisor_reply_endpoint,
+            HIOS_SUPERVISOR_SERVICE_CLIENT_ID, client_state->generation,
+            HIOS_SUPERVISOR_EVENT_RUNNING, HIOS_SUPERVISOR_STATE_RUNNING, NULL) != 0) {
+        puts("HIOS_SUPERVISOR_ERROR runtime_start_transition_failed");
         return -1;
     }
 
@@ -2552,7 +2596,17 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                 puts("HIOS_SUPERVISOR_ERROR unexpected_or_invalid_fault_event");
                 return -1;
             }
-            if (hios_supervisor_transition(client_state, HIOS_SUPERVISOR_FAULTED) != 0) {
+            seL4_Word guardian_sequence = 0;
+            if (hios_supervisor_transition(client_state, HIOS_SUPERVISOR_FAULTED) != 0 ||
+                hios_supervisor_runtime_transition(supervisor_request_endpoint, supervisor_reply_endpoint,
+                    HIOS_SUPERVISOR_SERVICE_CLIENT_ID, client_state->generation,
+                    HIOS_SUPERVISOR_STATE_FAULTED) != 0 ||
+                hios_supervisor_publish_event(supervisor_request_endpoint, supervisor_reply_endpoint,
+                    HIOS_SUPERVISOR_SERVICE_CLIENT_ID, client_state->generation,
+                    HIOS_SUPERVISOR_EVENT_FAULTED, HIOS_SUPERVISOR_STATE_FAULTED,
+                    &guardian_sequence) != 0 ||
+                guardian_sequence == 0) {
+                puts("HIOS_GUARDIAN_ERROR actual_fault_not_authorized");
                 return -1;
             }
             fault_events++;
@@ -2618,7 +2672,13 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     if (expect_private_fault) {
         /* Stop and revoke only the failed client. The generation-1 server stays
          * RUNNING and blocked on its existing request endpoint. */
-        if (hios_supervisor_transition(client_state, HIOS_SUPERVISOR_STOPPING) != 0) {
+        if (hios_supervisor_runtime_transition(supervisor_request_endpoint, supervisor_reply_endpoint,
+                HIOS_SUPERVISOR_SERVICE_CLIENT_ID, client_state->generation,
+                HIOS_SUPERVISOR_STATE_STOPPING) != 0 ||
+            hios_supervisor_publish_event(supervisor_request_endpoint, supervisor_reply_endpoint,
+                HIOS_SUPERVISOR_SERVICE_CLIENT_ID, client_state->generation,
+                HIOS_SUPERVISOR_EVENT_STOPPING, HIOS_SUPERVISOR_STATE_STOPPING, NULL) != 0 ||
+            hios_supervisor_transition(client_state, HIOS_SUPERVISOR_STOPPING) != 0) {
             return -1;
         }
         const seL4_Error suspend_failed_client = seL4_TCB_Suspend(client_tcb);
@@ -2658,7 +2718,15 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         puts("HIOS_SERVICE_REVOKE_ISOLATION client_source_revoked=1 client_caps_gone=1"
              " server_caps_retained=1 server_still_running=1 control_caps_retained=1");
         if (hios_supervisor_transition(client_state, HIOS_SUPERVISOR_STOPPED) != 0 ||
-            hios_resource_release_service_after_revoke(HIOS_RESOURCE_CLIENT_ID) != 0) {
+            hios_resource_release_service_after_revoke(HIOS_RESOURCE_CLIENT_ID) != 0 ||
+            hios_supervisor_runtime_transition(supervisor_request_endpoint, supervisor_reply_endpoint,
+                HIOS_SUPERVISOR_SERVICE_CLIENT_ID, client_state->generation,
+                HIOS_SUPERVISOR_STATE_STOPPED) != 0 ||
+            hios_supervisor_publish_event(supervisor_request_endpoint, supervisor_reply_endpoint,
+                HIOS_SUPERVISOR_SERVICE_CLIENT_ID, client_state->generation,
+                HIOS_SUPERVISOR_EVENT_STOPPED, HIOS_SUPERVISOR_STATE_STOPPED, NULL) != 0 ||
+            hios_supervisor_runtime_unregister(supervisor_request_endpoint, supervisor_reply_endpoint,
+                HIOS_SUPERVISOR_SERVICE_CLIENT_ID, client_state->generation) != 0) {
             return -1;
         }
 
@@ -2668,6 +2736,11 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         }
         client_state->generation = service_generation + 1;
         if (hios_supervisor_transition(client_state, HIOS_SUPERVISOR_STARTING) != 0 ||
+            hios_supervisor_runtime_register(supervisor_request_endpoint, supervisor_reply_endpoint,
+                HIOS_SUPERVISOR_SERVICE_CLIENT_ID, client_state->generation) != 0 ||
+            hios_supervisor_publish_event(supervisor_request_endpoint, supervisor_reply_endpoint,
+                HIOS_SUPERVISOR_SERVICE_CLIENT_ID, client_state->generation,
+                HIOS_SUPERVISOR_EVENT_STARTING, HIOS_SUPERVISOR_STATE_STARTING, NULL) != 0 ||
             retype_service_object_accounted(client_source.cap, seL4_CapTableObject,
                                   HIOS_CHILD_CNODE_RADIX, client_cnode,
                                   "replacement_client_cnode", HIOS_RESOURCE_CLIENT_ID,
@@ -2726,7 +2799,13 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         }
         const seL4_Error replacement_client_resume = seL4_TCB_Resume(client_tcb);
         if (replacement_client_resume != seL4_NoError ||
-            hios_supervisor_transition(client_state, HIOS_SUPERVISOR_RUNNING) != 0) {
+            hios_supervisor_transition(client_state, HIOS_SUPERVISOR_RUNNING) != 0 ||
+            hios_supervisor_runtime_transition(supervisor_request_endpoint, supervisor_reply_endpoint,
+                HIOS_SUPERVISOR_SERVICE_CLIENT_ID, client_state->generation,
+                HIOS_SUPERVISOR_STATE_RUNNING) != 0 ||
+            hios_supervisor_publish_event(supervisor_request_endpoint, supervisor_reply_endpoint,
+                HIOS_SUPERVISOR_SERVICE_CLIENT_ID, client_state->generation,
+                HIOS_SUPERVISOR_EVENT_RUNNING, HIOS_SUPERVISOR_STATE_RUNNING, NULL) != 0) {
             printf("HIOS_SUPERVISOR_ERROR replacement_client_resume result=%u\n",
                    (unsigned)replacement_client_resume);
             return -1;
@@ -2785,7 +2864,19 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
              " server_kept_running=1 recovery_ping=1");
     }
 
-    if (hios_supervisor_transition(server_state, HIOS_SUPERVISOR_STOPPING) != 0 ||
+    if (hios_supervisor_runtime_transition(supervisor_request_endpoint, supervisor_reply_endpoint,
+            HIOS_SUPERVISOR_SERVICE_SERVER_ID, server_state->generation,
+            HIOS_SUPERVISOR_STATE_STOPPING) != 0 ||
+        hios_supervisor_runtime_transition(supervisor_request_endpoint, supervisor_reply_endpoint,
+            HIOS_SUPERVISOR_SERVICE_CLIENT_ID, client_state->generation,
+            HIOS_SUPERVISOR_STATE_STOPPING) != 0 ||
+        hios_supervisor_publish_event(supervisor_request_endpoint, supervisor_reply_endpoint,
+            HIOS_SUPERVISOR_SERVICE_SERVER_ID, server_state->generation,
+            HIOS_SUPERVISOR_EVENT_STOPPING, HIOS_SUPERVISOR_STATE_STOPPING, NULL) != 0 ||
+        hios_supervisor_publish_event(supervisor_request_endpoint, supervisor_reply_endpoint,
+            HIOS_SUPERVISOR_SERVICE_CLIENT_ID, client_state->generation,
+            HIOS_SUPERVISOR_EVENT_STOPPING, HIOS_SUPERVISOR_STATE_STOPPING, NULL) != 0 ||
+        hios_supervisor_transition(server_state, HIOS_SUPERVISOR_STOPPING) != 0 ||
         hios_supervisor_transition(client_state, HIOS_SUPERVISOR_STOPPING) != 0) {
         return -1;
     }
@@ -2815,7 +2906,23 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     }
     puts("HIOS_SERVICE_CLIENT_POOL_FINAL_REVOKE generations=1,2 descendants=0");
     if (hios_supervisor_transition(server_state, HIOS_SUPERVISOR_STOPPED) != 0 ||
-        hios_supervisor_transition(client_state, HIOS_SUPERVISOR_STOPPED) != 0) {
+        hios_supervisor_transition(client_state, HIOS_SUPERVISOR_STOPPED) != 0 ||
+        hios_supervisor_runtime_transition(supervisor_request_endpoint, supervisor_reply_endpoint,
+            HIOS_SUPERVISOR_SERVICE_SERVER_ID, server_state->generation,
+            HIOS_SUPERVISOR_STATE_STOPPED) != 0 ||
+        hios_supervisor_runtime_transition(supervisor_request_endpoint, supervisor_reply_endpoint,
+            HIOS_SUPERVISOR_SERVICE_CLIENT_ID, client_state->generation,
+            HIOS_SUPERVISOR_STATE_STOPPED) != 0 ||
+        hios_supervisor_publish_event(supervisor_request_endpoint, supervisor_reply_endpoint,
+            HIOS_SUPERVISOR_SERVICE_SERVER_ID, server_state->generation,
+            HIOS_SUPERVISOR_EVENT_STOPPED, HIOS_SUPERVISOR_STATE_STOPPED, NULL) != 0 ||
+        hios_supervisor_publish_event(supervisor_request_endpoint, supervisor_reply_endpoint,
+            HIOS_SUPERVISOR_SERVICE_CLIENT_ID, client_state->generation,
+            HIOS_SUPERVISOR_EVENT_STOPPED, HIOS_SUPERVISOR_STATE_STOPPED, NULL) != 0 ||
+        hios_supervisor_runtime_unregister(supervisor_request_endpoint, supervisor_reply_endpoint,
+            HIOS_SUPERVISOR_SERVICE_SERVER_ID, server_state->generation) != 0 ||
+        hios_supervisor_runtime_unregister(supervisor_request_endpoint, supervisor_reply_endpoint,
+            HIOS_SUPERVISOR_SERVICE_CLIENT_ID, client_state->generation) != 0) {
         return -1;
     }
 
