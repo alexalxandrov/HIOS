@@ -51,6 +51,11 @@ def validate(data: bytes) -> dict[str, object]:
         raise ValueError("missing or invalid section-header table")
     if shoff + shnum * shentsize > len(data):
         raise ValueError("section-header table out of bounds")
+    ph_table_end = phoff + phnum * phentsize
+    sh_table_end = shoff + shnum * shentsize
+    if (phoff < ELF_HEADER.size or shoff < ELF_HEADER.size or
+            (phoff < sh_table_end and shoff < ph_table_end)):
+        raise ValueError("ELF header tables overlap or precede the ELF header")
 
     segments: list[Segment] = []
     stack_flags: int | None = None
