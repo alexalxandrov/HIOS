@@ -11,6 +11,7 @@ on:
       - feature/supervisor-bounded-event-queue
       - feature/guardian-resource-accounting-prototype
       - feature/storage-gpt-readonly-20261224
+      - feature/ext2-ro-readonly-20261224
     paths:
       - "tests/**"
       - "tools/**"
@@ -117,6 +118,15 @@ jobs:
             tests/c/hios_gpt_test.c bootstrap/src/hios_gpt.c bootstrap/src/hios_block.c \
             -o "$RUNNER_TEMP/hios-gpt-test"
           "$RUNNER_TEMP/hios-gpt-test"
+
+      - name: Compile and run ext2 read-only parser C tests
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic \
+            -I bootstrap/include \
+            tests/c/hios_ext2_test.c bootstrap/child/hios_ext2.c bootstrap/src/hios_block.c \
+            -o "$RUNNER_TEMP/hios-ext2-test"
+          "$RUNNER_TEMP/hios-ext2-test"
 
       - name: Compile and run HIOS rollback journal C tests
         run: |
