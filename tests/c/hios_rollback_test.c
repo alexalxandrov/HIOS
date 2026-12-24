@@ -204,6 +204,57 @@ static void test_tcb_gated_vspace_unwind(void)
     CHECK(hios_rollback_pending_count(&journal) == 0);
 }
 
+static void test_service_transaction_unwind(void)
+{
+    hios_rollback_journal_t journal;
+    fake_context_t context = {0};
+    uint16_t tcb_delete = 0, child_slot_delete = 0, cnode_delete = 0;
+    uint16_t source_revoke = 0, vspace_delete = 0, table_unmap = 0;
+    uint16_t frame_unmap = 0, suspend_tcb = 0;
+    hios_rollback_init(&journal);
+
+    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 1,
+        HIOS_ROLLBACK_DEPENDENCY(8), &tcb_delete) == HIOS_ROLLBACK_OK);
+    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 2,
+        HIOS_ROLLBACK_DEPENDENCY(1), &child_slot_delete) == HIOS_ROLLBACK_OK);
+    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 3,
+        HIOS_ROLLBACK_DEPENDENCY(1) | HIOS_ROLLBACK_DEPENDENCY(2),
+        &cnode_delete) == HIOS_ROLLBACK_OK);
+    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 4,
+        HIOS_ROLLBACK_DEPENDENCY(1) | HIOS_ROLLBACK_DEPENDENCY(2) |
+        HIOS_ROLLBACK_DEPENDENCY(3) | HIOS_ROLLBACK_DEPENDENCY(5),
+        &source_revoke) == HIOS_ROLLBACK_OK);
+    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 5,
+        HIOS_ROLLBACK_DEPENDENCY(1) | HIOS_ROLLBACK_DEPENDENCY(6) |
+        HIOS_ROLLBACK_DEPENDENCY(7), &vspace_delete) == HIOS_ROLLBACK_OK);
+    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 6,
+        HIOS_ROLLBACK_DEPENDENCY(1) | HIOS_ROLLBACK_DEPENDENCY(7),
+        &table_unmap) == HIOS_ROLLBACK_OK);
+    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 7,
+        HIOS_ROLLBACK_DEPENDENCY(1) | HIOS_ROLLBACK_DEPENDENCY(8),
+        &frame_unmap) == HIOS_ROLLBACK_OK);
+    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 8, 0,
+        &suspend_tcb) == HIOS_ROLLBACK_OK);
+
+    context.fail_resource = 8;
+    context.failures_left = 1;
+    CHECK(hios_rollback_execute(&journal) == HIOS_ROLLBACK_INCOMPLETE);
+    CHECK(context.event_count == 1 && context.events[0] == 8);
+    CHECK(hios_rollback_pending_count(&journal) == 8);
+
+    CHECK(hios_rollback_execute(&journal) == HIOS_ROLLBACK_OK);
+    CHECK(context.event_count == 9);
+    CHECK(context.events[1] == 8);
+    CHECK(context.events[2] == 1);
+    CHECK(context.events[3] == 7);
+    CHECK(context.events[4] == 6);
+    CHECK(context.events[5] == 5);
+    CHECK(context.events[6] == 2);
+    CHECK(context.events[7] == 3);
+    CHECK(context.events[8] == 4);
+    CHECK(hios_rollback_pending_count(&journal) == 0);
+}
+
 static void test_argument_and_capacity_checks(void)
 {
     hios_rollback_journal_t journal;
@@ -230,6 +281,7 @@ int main(void)
     test_dependency_cycle_is_rejected();
     test_set_dependencies_after_registration();
     test_tcb_gated_vspace_unwind();
+    test_service_transaction_unwind();
     test_argument_and_capacity_checks();
     printf("HIOS_ROLLBACK_TEST checks=%u failures=%u\n", checks, failures);
     return failures == 0 ? 0 : 1;
