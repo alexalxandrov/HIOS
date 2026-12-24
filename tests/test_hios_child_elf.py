@@ -87,6 +87,14 @@ class ChildElfValidatorTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "forbidden program header"):
             validate(make_elf(extra_phdr=tls))
 
+    def test_rejects_overlapping_header_tables(self):
+        data = bytearray(make_elf())
+        values = list(ELF_HEADER.unpack_from(data))
+        values[6] = values[5] + PROGRAM_HEADER.size
+        ELF_HEADER.pack_into(data, 0, *values)
+        with self.assertRaisesRegex(ValueError, "tables overlap"):
+            validate(bytes(data))
+
     def test_rejects_relocation_section(self):
         with self.assertRaisesRegex(ValueError, "relocation section"):
             validate(make_elf(section_type=4))
