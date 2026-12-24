@@ -137,3 +137,14 @@ Start with native HIOS packages and a small binary/source package workflow after
 ## Acceptance gate
 
 The owner must explicitly accept or supersede this ADR before the package format, public HPM CLI, compatibility ABI or runtime is treated as a committed architecture. ADR-0002 and the security/driver/graphics ADRs remain independent prerequisites.
+
+
+## Owner-directed install-time compilation requirement — 2026-12-24
+
+The HIOS installation model is required to compile **every installed program and component**, including system components, from authenticated, pinned source during installation. This requirement applies to kernel/system software, drivers, libraries, services, desktop components, runtimes, compatibility components and user applications.
+
+The default build profile must enable maximum practical debugging: full symbols, strict diagnostics, assertions, frame pointers/unwind information, debug logging and applicable sanitizers/instrumentation. For freestanding or target-specific components where a flag is incompatible, the build record must identify the omitted option and reason. Do not silently strip debug information or silently weaken diagnostics.
+
+Builds must be isolated, resource-limited and provenance-bound to exact source, recipes, dependencies, compiler/toolchain and options. Package installation must not execute arbitrary privileged package-supplied scripts. A prebuilt remote binary is not the normal installation artifact. Any local build cache must be content-addressed and verified against the pinned inputs.
+
+This owner-directed requirement expands the proposed HPM design; it does not mean HPM or compile-on-install is already implemented. ADR-0006 remains PROPOSED until its complete design and acceptance gates are reviewed. See [the universal donor, security and source-build policy](../UNIVERSAL-DONOR-SECURITY-AND-SOURCE-BUILD-POLICY.md).
