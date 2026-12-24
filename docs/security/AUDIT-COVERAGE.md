@@ -198,21 +198,28 @@ Baseline: main commit `7c6f85ae45f346964a59198dc16e0ea73559fa3a`; `bootstrap/src
 
 | ID | Severity | Exact ranges | Finding | Disposition |
 |---|---|---|---|---|
-| HIOS-AUDIT-TCB-001 | P2 | `bootstrap/src/main.c:2111-2131, 2591-2617, 2847-2859, 483-510, 3616-3621`; `bootstrap/child/payload.c:97-216, 218-353, 357-383` | Several post-`seL4_TCB_Resume` failure exits return without a guaranteed suspend/teardown. In the service path, the server is resumed before the client; a client-resume or supervisor-transition failure returns while the server remains active. The persistent supervisor's invalid READY handshake also returns without suspending its TCB. Child setup's unexpected IPC validation failure returns to a caller that exits before deleting the TCB or invoking VSpace cleanup. | Confirmed control-flow/containment defect. Long-lived payload entry points deliberately loop/yield; unexpected protocol paths can leave active or faulted TCBs and resources after the root task reports failure. No privilege escalation is demonstrated. Remediation must make every post-resume exit converge on a fail-safe suspend path; VSpace rollback actions must depend on successful TCB suspension. |
+| HIOS-AUDIT-TCB-001 | P2 | `bootstrap/src/main.c:2111-2131, 2591-2617, 2847-2859, 483-510, 3616-3621`; `bootstrap/child/payload.c:97-216, 218-353, 357-383` | Several post-`seL4_TCB_Resume` failure exits return without a guaranteed suspend/teardown. In the service path, the server is resumed before the client; a client-resume or supervisor-transition failure returns while the server remains active. The persistent supervisor's invalid READY handshake also returns without suspending its TCB. Child setup's unexpected IPC validation failure previously returned before deleting the TCB or invoking VSpace cleanup. | Child VSpace path partially addressed in PR #46: resume state is journaled, cleanup retries suspension before unmapping, and the caller attempts rollback on setup failure. Service and resident-supervisor post-resume paths remain OPEN. No privilege escalation is demonstrated. |
 
 ### Positive invariants observed
 
 - Normal service teardown call sites suspend the client/server TCBs before calling `cleanup_service_vspace` (lines 2731-2737 and 2932-2942).
-- Child VSpace normal teardown deletes the TCB and child endpoint/CNode caps before page-table/frame cleanup (lines 3621-3642). This ordering is appropriate for the success path.
+- Child VSpace teardown now runs the dependency-aware journal before deleting the TCB/CNode roots; the journal's suspend action is a prerequisite for all frame unmaps. This is implemented in PR #46 and awaits CI/fault-path validation.
 - Service page tables are unmapped before their capability slots are deleted (cleanup function, lines 2247-2284).
 
-### Remediation direction — not yet implemented
+### Remediation status — partial child VSpace integration in PR #46
 
-Introduce an explicit per-resource construction/cleanup journal for child and service VSpaces. Reserve rollback actions before each forward operation; mark actions complete only when the operation failed atomically or its inverse succeeded. Record each successful retype, copy, map, TCB resume and suspend state transition; every unmap/delete action must depend on successful TCB suspension. Unwind in dependency-safe order; continue attempting independent cleanup operations after one failure; retain only failed actions so retry does not repeat completed operations. Cleanup must distinguish owned resources from reused resources (notably the reused framebuffer parent page-table cap). Add host fault-injection tests for failure after every allocation/map/configuration step and for cleanup failures at each journal position, then run QEMU and UEFI/OVMF regressions.
+- Child VSpace now reserves a delete action before each retype/copy and an unmap action before each frame/page-table map.
+- Temporary parent staging mappings are journaled and marked complete only after successful immediate unmap; the intentionally retained shared-parent mapping remains pending until teardown.
+- Child page-table hierarchy is unwound in dependency order: frame mappings, child PT, PD, PDPT; parent PT unmap is independent after frame unmaps.
+- TCB suspension is itself a journal action. Every child frame/page-table unmap and capability deletion depends on that action; if suspension fails, dependent cleanup remains pending.
+- The source Untyped revoke is last and depends on deletion of all created/copy capabilities.
+- The context has static lifetime in the caller, so failed rollback state is not lost when setup returns. Cleanup retries transient failures up to three times.
+- Reused framebuffer parent page-table capability is deliberately not deleted; its presence is checked after rollback.
+- Host tests now model a one-shot TCB-suspend failure and assert that no dependent unmap/delete/revoke occurs until suspension succeeds.
 
-Do not simply set `ctx->active = true` earlier or call the existing cleanup unconditionally: current cleanup assumes all expected resources are present and mapped, so it is not safe for partially constructed contexts.
+**Still not implemented:** service VSpace journaling, supervisor/service post-resume containment, syscall-level fault injection after every real seL4 operation, and exhaustive cleanup failure injection. The child integration has not yet passed CI or QEMU/OVMF at this branch head. Do not mark any lifecycle finding closed until those checks pass.
 
-**Status:** manual findings confirmed from source control flow; no source fix or fault-injection test has been performed yet. These are lifecycle/reliability/security-hardening findings, not evidence of an exploitable remote vulnerability.
+These are lifecycle/reliability/security-hardening findings, not evidence of an exploitable remote vulnerability.
 
 
 ## Rollback journal core — PR #45 (2026-12-24)
@@ -229,4 +236,17 @@ The journal uses fixed storage (64 actions, no heap allocation), reverse-order e
 
 **Scope limitation:** this is a tested generic primitive only. It is not yet called by child/service VSpace construction or cleanup. Findings HIOS-AUDIT-VSPACE-001/002 and HIOS-AUDIT-SERVICE-001/002 remain OPEN. No lifecycle defect is closed by this PR until integration and fault-injection tests exist.
 
-**Validation history:** the initial single-edge journal head passed host CI with 95 assertions. Intermediate multi-edge revisions exposed two issues (a missing `<stdbool.h>` include and an escaped newline in the test source); both were corrected before the current successful run. Latest host job `159536293653` PASS: `HIOS_ROLLBACK_TEST checks=118 failures=0`; the same test passed under AddressSanitizer and UndefinedBehaviorSanitizer; existing Python unittest discovery passed 103 tests. Native QEMU and UEFI/OVMF checks remain pending.
+**Validation history:** the initial single-edge journal head passed host CI with 95 assertions. Intermediate multi-edge revisions exposed two issues (a missing `<stdbool.h>` include and an escaped newline in the test source); both were corrected before the current successful run. Latest PR #45 final-head checks: host rollback tests, ASan/UBSan, Python suite (103 tests), native x86_64/QEMU, UEFI/GRUB2/OVMF, and workflow lint PASS. X64 one-session proof checkpoint SKIPPED.
+
+
+## Child VSpace rollback integration — PR #46 (2026-12-24)
+
+| File | Blob SHA | Lines | Review status |
+|---|---|---:|---|
+| \`bootstrap/src/main.c\` | \`241a6f6a7c1f7a81530edec77566dbd4938d5bd1\` | 4957 | NOT REVIEWED — CI and runtime validation pending |
+| \`tests/c/hios_rollback_test.c\` | \`b8aeb627dc604304f903609c6fcced1b406a9e2e\` | 233 | NOT REVIEWED — new dependency-order test pending CI |
+
+Source ranges: child rollback context and callbacks \`203-590\`; child VSpace setup \`628-929\`; journal cleanup and retry wrapper \`931-1000\`; caller error and normal teardown \`3942-4005\`.
+
+The journal is integrated only into the isolated child VSpace path. Service VSpace still uses the prior non-journaled path. Host dependency tests model suspension failure/retry ordering, but they do not inject failures into seL4 syscalls or prove kernel syscall atomicity. Runtime validation must confirm that the successful path retains the existing prototype behavior and that the new teardown order does not disturb the reused framebuffer page table.
+
