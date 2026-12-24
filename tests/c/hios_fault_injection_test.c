@@ -32,7 +32,6 @@ static const hios_fault_operation_t operations[] = {
     HIOS_FAULT_OP_CAP_DELETE,
     HIOS_FAULT_OP_CHILD_CAP_DELETE,
     HIOS_FAULT_OP_SOURCE_REVOKE,
-    HIOS_FAULT_OP_REQUEST_PUBLISH,
     HIOS_FAULT_OP_NOTIFICATION_POLL
 };
 
