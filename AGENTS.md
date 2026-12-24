@@ -8,19 +8,20 @@ HIOS is an independent, security-first, native bare-metal operating system. The 
 
 ## Hard constraints
 
-1. **Do not introduce virtual machines as an architectural layer.** Do not propose or implement Linux VM, QNX VM, Windows VM, or a VM-based composition model as the normal system design. Emulator use for development/testing is allowed; it is not part of the target OS architecture.
-2. **Do not turn HIOS into Genode or import Genode subsystems.** Genode is reference-only: inspect its architecture, source code, interfaces, and techniques to learn. No copied code, linked dependencies, wholesale subsystem adoption, or Genode-derived base unless the owner explicitly revises this rule.
-3. **Use the accepted kernel decision.** Standalone upstream seL4 is the owner-approved HIOS kernel foundation (ADR-0001 ACCEPTED, 2026-12-20). Do not silently replace it or treat L4Re/Fiasco as an equal primary candidate. L4Re remains a conditional fallback/reference only if evidence shows a mandatory requirement is blocked. The exact seL4 configuration, SMP, IOMMU, boot chain and hardware still require qualification.
-4. **Do not import code just because it is open source.** Check the exact repository, version, file-level license, copyright notices, provenance, dependencies, security history, architecture assumptions, and maintenance status.
-5. **ReactOS is a candidate donor, not a blanket permission.** Review files and licensing individually. Keep any future NT/Win32 compatibility work outside the trusted core unless explicitly approved.
-6. **QNX is primarily an architectural reference unless a specific component is demonstrably available under terms permitting the intended use.** Never copy proprietary QNX code or assets.
-7. **Never claim formal verification for the complete HIOS system because seL4 is verified.** Verification properties apply only to the exact verified kernel/configuration and assumptions, not automatically to drivers, boot chain, services, hardware, or the desktop.
-8. **Do not claim that scanning proves a file safe.** Use quarantine, provenance, signatures, execution control, isolation, and integrity enforcement as separate mechanisms.
-9. **Never weaken security to make a demo work without documenting the trade-off and obtaining owner approval.**
-10. **No destructive host operations.** Do not repartition disks, flash firmware, change Secure Boot keys, install bootloaders, overwrite EFI entries, alter kernel parameters, or run privileged hardware changes without explicit user approval.
-11. **Do not install packages or modify the owner's Kali machine.** Provide commands first; the owner executes them. Inventory collection must remain read-only apart from writing its report file.
-12. **Do not invent hardware facts.** Use the checked-in inventory or request fresh command output. Mark unknown fields as unknown.
-13. **Do not introduce Docker into HIOS development or architecture.** Build/test environments must use a native, reproducible non-Docker toolchain. QEMU may be used only as a disposable emulator for development tests; it is not part of HIOS's runtime architecture.
+1. **Native HIOS architecture.** Do not introduce virtual machines as the normal system-composition layer. Emulators are allowed for development and testing only.
+2. **Universal donor eligibility.** Every operating system is a full candidate source: Windows/NT, macOS/Darwin, Linux, BSDs, Android/AOSP, seL4 ecosystem, Genode, QNX, Redox, HelenOS, Fuchsia, Haiku, Solaris/illumos, MINIX, embedded/RTOS and others. No OS is categorically reference-only. Direct copying and adaptation are allowed at any scale—from individual lines to complete components and practical workarounds—subject to the mandatory legal, provenance, dependency, security and integration reviews in [the universal policy](docs/UNIVERSAL-DONOR-SECURITY-AND-BUILD-POLICY.md).
+3. **Windows and macOS are full donors.** Do not restrict Windows/ReactOS to compatibility research or macOS/Darwin to long-term API compatibility. Their actual source code and components may be evaluated and reused where lawfully available and technically suitable.
+4. **No automatic proprietary-code rights.** Owner authorization to reuse code does not override copyright or license terms. Verify exact file-level rights, provenance and notices. Do not copy proprietary source unless lawfully obtained and licensed for the intended modification and distribution.
+5. **Accepted kernel foundation.** Standalone upstream seL4 remains the owner-approved kernel foundation (ADR-0001 ACCEPTED). Donor eligibility does not silently replace it. Reopen it only through owner-directed ADR change.
+6. **Security is the overriding gate.** Audit all code, not only new imports. Existing HIOS code is included. Every line, dependency, recipe, configuration and component is in scope for vulnerability review, fixes and patches. Track unresolved findings; critical findings block release. Never claim a scanner or test suite proves safety.
+7. **Compile everything during installation.** Every installed program and component—including system components, services, drivers, libraries, runtimes and applications—is intended to be compiled from source by the installer. No opaque prebuilt package may silently bypass this rule. Secure the unavoidable bootstrap compiler/toolchain as a staged trust anchor.
+8. **Maximum-debug builds by default.** Preserve full debug symbols, assertions and diagnostics; enable the strongest compatible warnings, hardening, sanitizers and instrumentation for each target. Do not disable security mitigations to obtain more convenient debugging. Document target-incompatible instrumentation.
+9. **No unsupported security claims.** seL4 verification does not automatically verify drivers, boot chain, HIOS services, hardware or desktop. Scanning does not prove a file safe.
+10. **Never weaken security for a demo** without documenting the trade-off and obtaining owner approval.
+11. **No destructive host operations.** Do not repartition disks, flash firmware, change Secure Boot keys, install bootloaders, overwrite EFI entries, alter kernel parameters, or run privileged hardware changes without explicit user approval.
+12. **Do not install packages or modify the owner's Kali machine.** Provide commands first; the owner executes them. Inventory collection must remain read-only apart from writing its report file.
+13. **Do not invent hardware facts.** Use checked-in inventory or request fresh command output. Mark unknown fields as unknown.
+14. **No Docker.** HIOS development/build/test environments use a native, reproducible non-Docker toolchain. QEMU may be used only as a disposable emulator for development tests.
 
 ## Required workflow
 
