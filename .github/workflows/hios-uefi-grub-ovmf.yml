@@ -519,8 +519,8 @@ jobs:
             echo "HIOS root task did not validate the seL4 framebuffer BootInfo chunk"
             exit 1
           fi
-          if ! grep -Fq 'HIOS_PC_BOOTED display=gop resolution=1280x800 bpp=32' "$SERIAL"; then
-            echo "Default OVMF fallback no longer reports the expected 1280x800 GOP mode"
+          if ! grep -Fq 'HIOS_PC_BOOTED display=gop resolution=1920x1080 bpp=32' "$SERIAL"; then
+            echo "Default OVMF GRUB profile did not select the requested 1920x1080 GOP mode"
             cat "$SERIAL"
             exit 1
           fi
