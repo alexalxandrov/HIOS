@@ -282,7 +282,10 @@ static int child_rollback_suspend(void *opaque, uintptr_t resource)
 {
     (void)resource;
     hios_child_vspace_context_t *ctx = opaque;
-    if (ctx == NULL || !ctx->tcb_running) {
+    if (ctx == NULL) {
+        return -1;
+    }
+    if (!ctx->tcb_running) {
         return 0;
     }
     const seL4_Error error = seL4_TCB_Suspend(ctx->tcb_slot);
@@ -335,9 +338,12 @@ static int child_rollback_unmap_table(void *opaque, uintptr_t resource)
 static int child_rollback_delete_cap(void *opaque, uintptr_t resource)
 {
     (void)opaque;
+    const seL4_CPtr slot = (seL4_CPtr)resource;
+    if (seL4_DebugCapIdentify(slot) == HIOS_CAP_TAG_NULL) {
+        return 0;
+    }
     return seL4_CNode_Delete(seL4_CapInitThreadCNode,
-                            (seL4_CPtr)resource, seL4_WordBits) == seL4_NoError
-        ? 0 : -1;
+                             slot, seL4_WordBits) == seL4_NoError ? 0 : -1;
 }
 
 static int child_rollback_revoke_source(void *opaque, uintptr_t resource)
@@ -975,6 +981,20 @@ static int cleanup_child_elf_vspace(hios_child_vspace_context_t *ctx)
     }
     puts("HIOS_CHILD_VSPACE_CLEANUP journal=complete retry_safe=1");
     return 0;
+}
+
+static int cleanup_child_elf_vspace_with_retries(
+    hios_child_vspace_context_t *ctx)
+{
+    for (unsigned attempt = 0; attempt < 3u; ++attempt) {
+        if (cleanup_child_elf_vspace(ctx) == 0) {
+            return 0;
+        }
+        printf("HIOS_VSPACE_ROLLBACK retry=%u pending=%" PRIuPTR "\n",
+               attempt + 1u,
+               (uintptr_t)hios_rollback_pending_count(&ctx->journal));
+    }
+    return -1;
 }
 
 typedef struct __attribute__((packed)) {
@@ -3945,7 +3965,7 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
                                          endpoint_slot, cnode_slot, tcb_slot,
                                          cspace_data, &child_vspace) != 0) {
         puts("HIOS_CHILD_ERROR separate_vspace_test_failed");
-        if (cleanup_child_elf_vspace(&child_vspace) != 0) {
+        if (cleanup_child_elf_vspace_with_retries(&child_vspace) != 0) {
             puts("HIOS_CHILD_ERROR rollback_pending_tcb_and_vspace_retained");
             return -1;
         }
@@ -3983,7 +4003,7 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
                (unsigned)delete_fault_endpoint, (unsigned)delete_cnode);
         return -1;
     }
-    if (cleanup_child_elf_vspace(&child_vspace) != 0) {
+    if (cleanup_child_elf_vspace_with_retries(&child_vspace) != 0) {
         puts("HIOS_CHILD_ERROR separate_vspace_cleanup_failed");
         return -1;
     }
