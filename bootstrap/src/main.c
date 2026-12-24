@@ -3560,8 +3560,13 @@ static int run_persistent_supervisor_tcb_experiment(
            (uintptr_t)supervisor_tcb, (uintptr_t)supervisor_cnode,
            (uintptr_t)supervisor_source.cap);
     hios_fault_injection_supervisor_scope = false;
+#if HIOS_ALLOW_NONINVARIANT_TSC_TEST_ONLY
     puts("HIOS_SUPERVISOR_IPC_READY transport=shared_page+response_notification"
-         " deadline_source=invariant_tsc timeout_ticks=250000000 max_polls=1000000");
+         " deadline_source=tsc test_only=1 timeout_ticks=250000000 max_polls=1000000");
+#else
+    puts("HIOS_SUPERVISOR_IPC_READY transport=shared_page+response_notification"
+         " deadline_source=invariant_tsc test_only=0 timeout_ticks=250000000 max_polls=1000000");
+#endif
     hios_debug_screen_log("PERSISTENT SUPERVISOR LOOP READY");
     return 0;
 supervisor_fail:
