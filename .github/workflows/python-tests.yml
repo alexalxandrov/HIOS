@@ -10,6 +10,7 @@ on:
       - feature/target001-native-gop-mode
       - feature/supervisor-bounded-event-queue
       - feature/guardian-resource-accounting-prototype
+      - security/journal-supervisor-bootstrap-20261224
     paths:
       - "tests/**"
       - "tools/**"

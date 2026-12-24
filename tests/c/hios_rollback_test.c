@@ -255,6 +255,100 @@ static void test_service_transaction_unwind(void)
     CHECK(hios_rollback_pending_count(&journal) == 0);
 }
 
+static void test_supervisor_startup_unwind(void)
+{
+    hios_rollback_journal_t journal;
+    fake_context_t context = {0};
+    uint16_t tcb_delete = 0, child_request_delete = 0;
+    uint16_t child_reply_delete = 0, cnode_delete = 0;
+    uint16_t frame_unmap = 0, vspace_delete = 0;
+    uint16_t root_request_delete = 0, root_reply_delete = 0;
+    uint16_t shared_owner_delete = 0, source_revoke = 0;
+    uint16_t suspend_tcb = 0;
+    hios_rollback_init(&journal);
+
+    /*
+     * Model the resident Supervisor's root capabilities and VSpace. Root
+     * endpoints/shared-owner frame must outlive their derived or mapped caps;
+     * source Untyped is revoked only after every owned cap is gone.
+     */
+    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 1,
+        HIOS_ROLLBACK_DEPENDENCY(11), &tcb_delete) == HIOS_ROLLBACK_OK);
+    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 2,
+        HIOS_ROLLBACK_DEPENDENCY(1), &child_request_delete) == HIOS_ROLLBACK_OK);
+    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 3,
+        HIOS_ROLLBACK_DEPENDENCY(1), &child_reply_delete) == HIOS_ROLLBACK_OK);
+    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 4,
+        HIOS_ROLLBACK_DEPENDENCY(1) |
+        HIOS_ROLLBACK_DEPENDENCY(2) |
+        HIOS_ROLLBACK_DEPENDENCY(3) |
+        HIOS_ROLLBACK_DEPENDENCY(6) |
+        HIOS_ROLLBACK_DEPENDENCY(7) |
+        HIOS_ROLLBACK_DEPENDENCY(8) |
+        HIOS_ROLLBACK_DEPENDENCY(9), &cnode_delete) == HIOS_ROLLBACK_OK);
+    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 5,
+        HIOS_ROLLBACK_DEPENDENCY(1) |
+        HIOS_ROLLBACK_DEPENDENCY(11), &frame_unmap) == HIOS_ROLLBACK_OK);
+    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 6,
+        HIOS_ROLLBACK_DEPENDENCY(1) |
+        HIOS_ROLLBACK_DEPENDENCY(5), &vspace_delete) == HIOS_ROLLBACK_OK);
+    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 7,
+        HIOS_ROLLBACK_DEPENDENCY(1) |
+        HIOS_ROLLBACK_DEPENDENCY(2), &root_request_delete) == HIOS_ROLLBACK_OK);
+    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 8,
+        HIOS_ROLLBACK_DEPENDENCY(1) |
+        HIOS_ROLLBACK_DEPENDENCY(3), &root_reply_delete) == HIOS_ROLLBACK_OK);
+    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 9,
+        HIOS_ROLLBACK_DEPENDENCY(1) |
+        HIOS_ROLLBACK_DEPENDENCY(2) |
+        HIOS_ROLLBACK_DEPENDENCY(3) |
+        HIOS_ROLLBACK_DEPENDENCY(5) |
+        HIOS_ROLLBACK_DEPENDENCY(6), &shared_owner_delete) == HIOS_ROLLBACK_OK);
+    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 10,
+        HIOS_ROLLBACK_DEPENDENCY(1) |
+        HIOS_ROLLBACK_DEPENDENCY(2) |
+        HIOS_ROLLBACK_DEPENDENCY(3) |
+        HIOS_ROLLBACK_DEPENDENCY(4) |
+        HIOS_ROLLBACK_DEPENDENCY(5) |
+        HIOS_ROLLBACK_DEPENDENCY(6) |
+        HIOS_ROLLBACK_DEPENDENCY(7) |
+        HIOS_ROLLBACK_DEPENDENCY(8) |
+        HIOS_ROLLBACK_DEPENDENCY(9), &source_revoke) == HIOS_ROLLBACK_OK);
+    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 11, 0,
+        &suspend_tcb) == HIOS_ROLLBACK_OK);
+
+    context.fail_resource = 11;
+    context.failures_left = 1;
+    CHECK(hios_rollback_execute(&journal) == HIOS_ROLLBACK_INCOMPLETE);
+    CHECK(context.event_count == 1 && context.events[0] == 11);
+    CHECK(hios_rollback_pending_count(&journal) == 11);
+
+    CHECK(hios_rollback_execute(&journal) == HIOS_ROLLBACK_OK);
+    CHECK(hios_rollback_pending_count(&journal) == 0);
+    CHECK(context.event_count == 12); /* failed suspend attempt + 11 actions */
+
+    size_t position[12] = {0};
+    for (size_t i = 0; i < context.event_count; ++i) {
+        const uintptr_t event = context.events[i];
+        if (event <= 11) {
+            position[event] = i;
+        }
+    }
+    CHECK(position[11] < position[1]); /* suspend before TCB deletion */
+    CHECK(position[1] < position[2] && position[1] < position[3]);
+    CHECK(position[2] < position[4] && position[3] < position[4]);
+    CHECK(position[1] < position[5] && position[11] < position[5]);
+    CHECK(position[5] < position[6]); /* unmap before VSpace cap deletion */
+    CHECK(position[2] < position[7] && position[3] < position[8]);
+    CHECK(position[6] < position[9]); /* copied frame gone before owner cap */
+    CHECK(position[6] < position[4] && position[7] < position[4] &&
+          position[8] < position[4] && position[9] < position[4]);
+    CHECK(position[4] < position[10] && position[6] < position[10]);
+    CHECK(position[7] < position[10] && position[8] < position[10]);
+    CHECK(position[9] < position[10]); /* source revoke is last */
+    CHECK(context.events[context.event_count - 1u] == 10);
+}
+
 static void test_argument_and_capacity_checks(void)
 {
     hios_rollback_journal_t journal;
@@ -282,6 +376,7 @@ int main(void)
     test_set_dependencies_after_registration();
     test_tcb_gated_vspace_unwind();
     test_service_transaction_unwind();
+    test_supervisor_startup_unwind();
     test_argument_and_capacity_checks();
     printf("HIOS_ROLLBACK_TEST checks=%u failures=%u\n", checks, failures);
     return failures == 0 ? 0 : 1;

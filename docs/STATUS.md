@@ -1,3 +1,14 @@
+## 2026-12-24 — resident Supervisor startup rollback submitted
+
+- Branch `security/journal-supervisor-bootstrap-20261224` is stacked on PR #47's service VSpace rollback work; new Draft PR will keep that dependency explicit.
+- Supervisor creation now starts the fixed-capacity rollback journal before any object retype. Root request/reply Endpoints, shared-owner Frame, CNode, TCB, derived child slots, VSpace caps and source Untyped revoke are tracked.
+- Partial endpoint Mint is tracked per child CSpace slot. TCB Resume failures and invalid READY replies converge on fail-closed cleanup; the static Supervisor context keeps rollback callback pointers valid after successful startup.
+- Added a host model test for suspend retry, child-cap deletion, VSpace teardown, root-cap ordering and final Untyped revoke. It tests the journal dependency graph, not injected seL4 syscall failures.
+- Blocking READY receive and blocking Supervisor RPC operations are still not deadline-bounded; a hung child can prevent the rollback path from regaining control. Permanent cleanup failure also remains fail-closed/retry-forever. These are explicit open issues, not closed by this tranche.
+- Exact-head host/sanitizer, QEMU and UEFI/OVMF evidence is pending. No physical Target 001 operation or security sign-off is claimed.
+
+See [resident Supervisor startup rollback](research/HIOS-SUPERVISOR-STARTUP-ROLLBACK.md) for the action graph, validation scope and remaining limitations.
+
 ## 2026-12-24 — PR #45 merged; child VSpace rollback integration in progress
 
 - PR [#45](https://github.com/alexalxandrov/HIOS/pull/45) merged as `67ceecc01646c566053a89b34487977b28134b5b`.

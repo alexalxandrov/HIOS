@@ -190,6 +190,10 @@ The read-only source lock recorder at tools/record-source-lock.sh records exact 
 
 The repository still has no block/NVMe/VFS/filesystem implementation. The target BC511 is the owner's active Kali disk. Use image-backed host tests and disposable QEMU media first; do not read user data or write to the physical drive. The seL4 17.0.0 DMA and MSI/MSI-X interrupt-remapping limitations remain a blocker for untrusted physical NVMe driver assignment.
 
+## Resident Supervisor startup rollback
+
+[Resident Supervisor startup rollback](HIOS-SUPERVISOR-STARTUP-ROLLBACK.md) documents the current rollback transaction, test graph, blocking-IPC limitations and remaining validation gates. This is implementation submitted for review, not a security sign-off.
+
 ## seL4 system-construction research
 
 [SEL4-SYSTEM-CONSTRUCTION.md](SEL4-SYSTEM-CONSTRUCTION.md) compares direct seL4 API + HIOS-owned dynamic manager, capDL, Microkit 2.4.0 and CAmkES. Its preliminary hypothesis is a HIOS-owned dynamic process/service manager with a small static boot graph; no framework or ABI is selected. ADR-0002 remains PROPOSED. The same note describes the minimum two-service capability/IPC prototype that should precede an ADR-0002 decision.
