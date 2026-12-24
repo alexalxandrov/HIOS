@@ -1,3 +1,12 @@
+## 2026-12-24 — Supervisor guardian intent merged; native GOP mode work in validation
+
+- PR #36 merged to main as 382d7dc2d5b0071387b9ff95977895b876631067. The private Supervisor protocol is now v3: a successful RUNNING → FAULTED metadata transition returns ESCALATE_FAULT_TO_GUARDIAN; rejected/stale/ordinary requests return ACTION_NONE.
+- Post-merge CI on that exact main commit passed: host tests #51530758827, QEMU #51530758735, and UEFI/OVMF #51530758791. OVMF passed ten independent cold boots and retained serial logs.
+- Authority boundary unchanged: Supervisor still holds only the two existing Endpoint capabilities. It does not receive TCB, CNode, Untyped, device, IRQ or DMA authority. Bootstrap/guardian execution remains disabled for this advisory (guardian_executes=0). ADR-0002 remains PROPOSED; no public ABI was frozen.
+- The corresponding 128 MiB unsigned developer UEFI image from run #51530758791 is bound to the exact main commit by its build manifest. Raw image SHA-256: 6e33a68d38a07df17bd9fae895dbec2eb5ab9c26d285854636e59545599b97d1. All bundled SHA256SUMS and BUILD-MANIFEST.sha256 checks passed. It is not Secure Boot qualified.
+- OVMF's baseline GOP mode was observed as 1280×800×32, pitch 5120. The Target 001 read-only inventory reports an internal eDP panel with a native 1920×1080 mode and Intel UHD Graphics 620, but that Linux observation does not prove the HP UEFI GOP exposes the same mode.
+- A separate display branch factors the bounded framebuffer-plan calculation into a freestanding C helper with host tests. Planned mode priority is 1920×1080×32, then 1280×800×32, then firmware auto; 1920×1080 requires 495 pages (2,027,520 bytes), within the existing 512-page / 2 MiB bound. The branch adds an OVMF EDID test path and retains an explicit 1280×800 fallback assertion. It is not merged or qualified until all three CI workflows pass.
+- Physical boundary unchanged: the current main image still awaits a physical Target 001 retest. No USB was written, no firmware/UEFI setting was changed, and no Kali or internal NVMe operation was performed.
 ## 2026-12-23 — bounded Supervisor state ledger merged to main
 
 - [PR #35](https://github.com/alexalxandrov/HIOS/pull/35) merged by squash as `bd9ec4d585512bd7b1286796c0d88052de210e07`.

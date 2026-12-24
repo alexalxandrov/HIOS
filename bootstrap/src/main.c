@@ -19,6 +19,7 @@
 #include <sel4/config.h>
 #include <sel4/sel4.h>
 #include "hios_supervisor_protocol.h"
+#include "hios_framebuffer.h"
 #include <sel4runtime.h>
 
 /* The experiment uses DebugCapIdentify to observe cap tags in the debug
@@ -715,25 +716,15 @@ typedef struct __attribute__((packed)) {
 
 _Static_assert(sizeof(hios_multiboot2_fb_t) == 22,
                "seL4 17.0.0 X64 framebuffer payload must be 22 bytes");
+_Static_assert((1u << seL4_PageBits) == HIOS_FB_PAGE_SIZE,
+               "framebuffer planner page size must match the seL4 X64 base page");
 
 #define HIOS_FB_BANNER_VADDR 0x0000008000000000u
 #define HIOS_FB_BANNER_WIDTH 84u
 #define HIOS_FB_BANNER_HEIGHT 7u
-#define HIOS_FB_DEBUG_COLS 80u
-#define HIOS_FB_DEBUG_ROWS 16u
-#define HIOS_FB_DEBUG_GLYPH_SCALE 2u
-#define HIOS_FB_DEBUG_CELL_WIDTH (6u * HIOS_FB_DEBUG_GLYPH_SCALE)
-#define HIOS_FB_DEBUG_CHAR_HEIGHT (8u * HIOS_FB_DEBUG_GLYPH_SCALE)
-#define HIOS_FB_DEBUG_TOP_PIXELS 8u
-#define HIOS_FB_DEBUG_WIDTH_PIXELS (HIOS_FB_DEBUG_COLS * HIOS_FB_DEBUG_CELL_WIDTH)
-#define HIOS_FB_DEBUG_HEIGHT_PIXELS (HIOS_FB_DEBUG_ROWS * HIOS_FB_DEBUG_CHAR_HEIGHT)
-#define HIOS_FB_DEBUG_TOTAL_HEIGHT_PIXELS (HIOS_FB_DEBUG_TOP_PIXELS + HIOS_FB_DEBUG_HEIGHT_PIXELS)
 #define HIOS_FB_MAX_CARVE_STEPS 128u
-/* One 2-MiB x86 page-table span: 512 contiguous 4-KiB framebuffer frames. */
-#define HIOS_FB_MAX_FRAME_PAGES 512u
 #define HIOS_FB_MIN_UNTYPED_BITS 4u
 #define HIOS_FB_PAGE_TABLE_MIN_UNTYPED_BITS 17u
-#define HIOS_FB_PAGE_TABLE_SPAN_BYTES (UINT64_C(1) << 21)
 #define HIOS_FB_MAX_UNTYPED_BITS 47u
 
 static hios_multiboot2_fb_t hios_framebuffer_info;
@@ -826,42 +817,38 @@ static bool report_framebuffer_device_untyped(
      * memory and preserves the device flag in the child cap. Prefix caps are
      * retained until after frame retype so the parent freeIndex cannot reset.
      */
-    if (fb->addr % page_size != 0) {
-        puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=unaligned_framebuffer_base");
+    const hios_framebuffer_descriptor_t display = {
+        .address = fb->addr,
+        .pitch = fb->pitch,
+        .width = fb->width,
+        .height = fb->height,
+        .bpp = fb->bpp,
+        .type = fb->type
+    };
+    hios_framebuffer_mapping_plan_t mapping_plan = {0};
+    const hios_framebuffer_plan_status_t plan_status =
+        hios_framebuffer_plan_debug_mapping(&display, &mapping_plan);
+    if (plan_status != HIOS_FB_PLAN_OK) {
+        const char *reason =
+            plan_status == HIOS_FB_PLAN_UNALIGNED_BASE ? "unaligned_framebuffer_base" :
+            plan_status == HIOS_FB_PLAN_UNSUPPORTED_MODE ? "unsupported_debug_console_mode" :
+            plan_status == HIOS_FB_PLAN_BAD_PITCH ? "unsupported_debug_console_pitch" :
+            plan_status == HIOS_FB_PLAN_OUTSIDE_FRAMEBUFFER ? "banner_exceeds_framebuffer" :
+            plan_status == HIOS_FB_PLAN_EXCEEDS_MAPPING_LIMIT ? "debug_surface_exceeds_mapping_limit" :
+            "banner_extent_or_physical_range_overflow";
+        printf("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=%s status=%d\n",
+               reason, (int)plan_status);
         return false;
     }
-    if (fb->type != 1 || fb->bpp != 32 ||
-        fb->width < HIOS_FB_DEBUG_WIDTH_PIXELS ||
-        fb->height < HIOS_FB_DEBUG_TOTAL_HEIGHT_PIXELS ||
-        (fb->pitch & 3u) != 0 ||
-        fb->pitch < fb->width * sizeof(uint32_t)) {
-        puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=unsupported_debug_console_mode");
-        return false;
-    }
-
-    /*
-     * Map only the bounded top-left debug console rectangle: 80 glyph columns
-     * by 16 rows, each character cell 12x16 pixels (a 2x enlargement of the
-     * 5x7 glyph). Extent includes the native GOP pitch for every scanline;
-     * the renderer touches only 960 pixels per row.
-     */
-    const uint64_t required_bytes =
-        (uint64_t)(HIOS_FB_DEBUG_TOTAL_HEIGHT_PIXELS - 1u) * fb->pitch +
-        (uint64_t)HIOS_FB_DEBUG_WIDTH_PIXELS * sizeof(uint32_t);
-    if (required_bytes > UINT64_MAX - (page_size - 1)) {
-        puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=banner_extent_overflow");
-        return false;
-    }
-    const uint64_t map_bytes =
-        (required_bytes + page_size - 1) & ~(page_size - 1);
-    if (fb->addr > UINT64_MAX - map_bytes) {
-        puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=physical_range_overflow");
-        return false;
-    }
-    if (required_bytes > (uint64_t)fb->pitch * fb->height) {
-        puts("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=banner_exceeds_framebuffer");
-        return false;
-    }
+    const uint64_t map_bytes = mapping_plan.mapped_bytes;
+    printf("HIOS_FRAMEBUFFER_DEBUG_PLAN resolution=%ux%u pitch=%u panel=%ux%u "
+           "required_bytes=%" PRIu64 " mapped_bytes=%" PRIu64
+           " pages=%u max_pages=%u span_bytes=%" PRIu64 "\n",
+           (unsigned)fb->width, (unsigned)fb->height, (unsigned)fb->pitch,
+           HIOS_FB_DEBUG_WIDTH_PIXELS, HIOS_FB_DEBUG_TOTAL_HEIGHT_PIXELS,
+           mapping_plan.required_bytes, mapping_plan.mapped_bytes,
+           (unsigned)mapping_plan.page_count, HIOS_FB_MAX_FRAME_PAGES,
+           HIOS_FB_PAGE_TABLE_SPAN_BYTES);
 
     const uint64_t framebuffer_end = fb->addr + map_bytes;
     const seL4_Word count = bootinfo->untyped.end - bootinfo->untyped.start;
