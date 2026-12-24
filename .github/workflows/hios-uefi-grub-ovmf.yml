@@ -33,6 +33,7 @@ on:
     branches:
       - main
       - feature/supervisor-event-loop-prototype
+      - feature/hios-tsc-bootinfo-parser-20261224
     paths:
       - "bootstrap/**"
       - "patches/sel4-17.0.0/*.patch"
