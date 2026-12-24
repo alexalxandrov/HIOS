@@ -38,6 +38,14 @@ int main(void)
     hios_resource_ledger_init(&ledger);
     hios_resource_ledger_init(0);
 
+    /* All four owner rows start empty across every tracked dimension. */
+    for (hios_resource_word_t kind = 0; kind < HIOS_RESOURCE_KIND_COUNT; ++kind) {
+        CHECK(expect_usage(&ledger, HIOS_RESOURCE_SUPERVISOR_ID,
+                           kind, 0, 0, 0) == 0);
+        CHECK(expect_usage(&ledger, HIOS_RESOURCE_CONTROL_POOL_ID,
+                           kind, 0, 0, 0) == 0);
+    }
+
     /* Every resource dimension starts at zero and receives the same
        reserve/release, quota-boundary and cross-service isolation coverage. */
     for (hios_resource_word_t kind = 0;
