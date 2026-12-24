@@ -401,7 +401,7 @@ static void hios_persistent_supervisor_loop(
         seL4_Word request_badge = 0;
         seL4_Wait(1, &request_badge);
 
-        const uint64_t sequence = area->request_sequence;
+        const hios_supervisor_ipc_u64_t sequence = area->request_sequence;
         hios_supervisor_ipc_request_t request_frame = {0};
         if (request_badge != 0 ||
             hios_supervisor_ipc_area_read_request(
