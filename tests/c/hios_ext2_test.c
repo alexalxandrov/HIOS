@@ -122,15 +122,25 @@ static void build_valid_ext2_image(void)
     uint8_t *inode_bitmap = fs_block(4u);
     set_bitmap_bit(inode_bitmap, 1u);  /* inode 2: root */
     set_bitmap_bit(inode_bitmap, 11u); /* inode 12: regular file */
+    set_bitmap_bit(inode_bitmap, 12u); /* inode 13: subdirectory */
 
     make_inode(2u, 0x41edu, FS_BLOCK_SIZE, 0u, 9u);
     make_inode(TEST_FILE_INODE, 0x81a4u, 10u, 0u, 10u);
+    make_inode(13u, 0x41edu, FS_BLOCK_SIZE, 0u, 11u);
+    put_le16(inode_record(TEST_FILE_INODE) + 26u, 2u); /* two directory links */
 
     uint8_t *directory = fs_block(9u);
     put_dirent(directory, 2u, 12u, 1u, 2u, ".");
     put_dirent(directory + 12u, 2u, 12u, 2u, 2u, "..");
-    put_dirent(directory + 24u, TEST_FILE_INODE, 1000u,
+    put_dirent(directory + 24u, TEST_FILE_INODE, 20u,
                9u, 1u, "hello.txt");
+    put_dirent(directory + 44u, 13u, 980u, 6u, 2u, "subdir");
+
+    uint8_t *subdirectory = fs_block(11u);
+    put_dirent(subdirectory, 13u, 12u, 1u, 2u, ".");
+    put_dirent(subdirectory + 12u, 2u, 12u, 2u, 2u, "..");
+    put_dirent(subdirectory + 24u, TEST_FILE_INODE, 1000u,
+               10u, 1u, "nested.txt");
     memcpy(fs_block(10u), "HELLOWORLD", 10u);
 }
 
@@ -235,6 +245,11 @@ static void test_mount_root_directory_and_small_file(void)
         sizeof(workspace), &entry) == HIOS_EXT2_OK);
     CHECK(entry.inode_number == TEST_FILE_INODE);
     CHECK(strcmp(entry.name, "hello.txt") == 0);
+    CHECK(hios_ext2_directory_next(
+        &filesystem, &root, &cursor, workspace,
+        sizeof(workspace), &entry) == HIOS_EXT2_OK);
+    CHECK(entry.inode_number == 13u);
+    CHECK(strcmp(entry.name, "subdir") == 0);
     CHECK(hios_ext2_directory_next(
         &filesystem, &root, &cursor, workspace,
         sizeof(workspace), &entry) == HIOS_EXT2_END_OF_DIRECTORY);
