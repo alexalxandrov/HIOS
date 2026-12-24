@@ -2889,18 +2889,6 @@ static hios_supervisor_ipc_u64_t hios_supervisor_read_tsc(void *opaque)
     return ((uint64_t)high << 32) | low;
 }
 
-static int hios_supervisor_signal_request(void *opaque)
-{
-    hios_supervisor_notification_context_t *context = opaque;
-    if (context == NULL ||
-        hios_fault_point(HIOS_FAULT_OP_REQUEST_PUBLISH)) {
-        return -1;
-    }
-    /* The child continuously polls the published sequence and yields. No
-     * blocking receive or request-side Notification is required. */
-    return 0;
-}
-
 static int hios_supervisor_poll_response(void *opaque, hios_supervisor_ipc_u64_t *badge_out)
 {
     hios_supervisor_notification_context_t *context = opaque;
@@ -2922,7 +2910,6 @@ static void hios_supervisor_ipc_yield(void *opaque)
 }
 
 static const hios_supervisor_ipc_ops_t hios_supervisor_ipc_ops = {
-    .signal_request = hios_supervisor_signal_request,
     .poll_response = hios_supervisor_poll_response,
     .read_ticks = hios_supervisor_read_tsc,
     .yield = hios_supervisor_ipc_yield
