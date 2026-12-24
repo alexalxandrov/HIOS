@@ -2947,7 +2947,7 @@ static int hios_supervisor_set_root_priority(seL4_Word priority)
     return 0;
 }
 
-static int hios_supervisor_ipc_wait_ready(
+static int hios_supervisor_wait_ready_bounded(
     seL4_CPtr request_notification,
     seL4_CPtr response_notification,
     seL4_Word expected_generation)
@@ -3073,10 +3073,10 @@ static int hios_supervisor_test_rpc(
         response.notification_badge != HIOS_SUPERVISOR_RESPONSE_BADGE) {
         printf("HIOS_SUPERVISOR_ERROR bounded_rpc id=%" PRIuPTR
                " op=%" PRIuPTR " status=%" PRIuPTR
-               " expected=%" PRIuPTR " sequence=%" PRIu64 "\n",
+               " expected=%" PRIuPTR " sequence=%llu\n",
                (uintptr_t)request_id, (uintptr_t)opcode,
                (uintptr_t)HIOS_SUPERVISOR_WIRE_STATUS(status_state),
-               (uintptr_t)expected_status, response.sequence);
+               (uintptr_t)expected_status, (unsigned long long)response.sequence);
         return -1;
     }
     return 0;
@@ -3429,7 +3429,7 @@ static int run_persistent_supervisor_tcb_experiment(
         goto supervisor_fail;
     }
 
-    if (hios_supervisor_ipc_wait_ready(
+    if (hios_supervisor_wait_ready_bounded(
             request_notification, response_notification, 1) != 0) {
         puts("HIOS_SUPERVISOR_ERROR bounded_ready_handshake_failed");
         goto supervisor_fail;
