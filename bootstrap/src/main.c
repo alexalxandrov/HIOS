@@ -23,7 +23,7 @@
 #include "hios_framebuffer.h"
 #include "hios_guardian_policy.h"
 #include "hios_resource_accounting.h"
-"hios_tsc_frequency.h"
+#include "hios_tsc_frequency.h"
 #include "hios_rollback.h"
 #include <sel4runtime.h>
 
