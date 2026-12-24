@@ -3637,19 +3637,15 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             hios_supervisor_transition(client_state, HIOS_SUPERVISOR_STOPPING) != 0) {
             return -1;
         }
-        const seL4_Error suspend_failed_client = seL4_TCB_Suspend(client_tcb);
-        if (suspend_failed_client != seL4_NoError ||
-            cleanup_service_vspace(&client) != 0) {
-            printf("HIOS_SUPERVISOR_ERROR failed_client_teardown suspend=%u\n",
-                   (unsigned)suspend_failed_client);
-            return -1;
+        if (cleanup_service_vspace_with_retries(&client) != 0) {
+            puts("HIOS_SUPERVISOR_ERROR failed_client_teardown rollback_incomplete");
+            goto service_failure;
         }
-        const seL4_Error revoke_failed_client_source = seL4_CNode_Revoke(
-            seL4_CapInitThreadCNode, client_source.cap, seL4_WordBits);
         bool failed_client_caps_gone =
-            revoke_failed_client_source == seL4_NoError &&
             seL4_DebugCapIdentify(client.cnode_slot) == HIOS_CAP_TAG_NULL &&
-            seL4_DebugCapIdentify(client.tcb_slot) == HIOS_CAP_TAG_NULL;
+            seL4_DebugCapIdentify(client.tcb_slot) == HIOS_CAP_TAG_NULL &&
+            seL4_DebugCapIdentify(client_source.cap) == HIOS_CAP_TAG_UNTYPED &&
+            client.child_slots_minted_mask == 0;
         for (seL4_Word i = 0; i < client.slot_count; ++i) {
             if (seL4_DebugCapIdentify(client.slots[i]) != HIOS_CAP_TAG_NULL) {
                 failed_client_caps_gone = false;
@@ -3665,8 +3661,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             seL4_DebugCapIdentify(control_source.cap) == HIOS_CAP_TAG_UNTYPED &&
             server_state->state == HIOS_SUPERVISOR_RUNNING;
         if (!failed_client_caps_gone || !original_server_retained) {
-            printf("HIOS_SUPERVISOR_ERROR client_only_revoke result=%u client_gone=%u server_running=%u\n",
-                   (unsigned)revoke_failed_client_source,
+            printf("HIOS_SUPERVISOR_ERROR client_only_revoke client_gone=%u server_running=%u\n",
                    failed_client_caps_gone ? 1u : 0u,
                    original_server_retained ? 1u : 0u);
             return -1;
