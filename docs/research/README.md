@@ -186,6 +186,7 @@ The read-only source lock recorder at tools/record-source-lock.sh records exact 
 |---|---|---|
 | [Storage/filesystem ADR](../adr/0008-storage-and-filesystem.md) | PROPOSED | Separates device/NVMe, block sessions, partition parsing, filesystem servers, VFS namespaces and quarantine. No public ABI, permanent filesystem format, code import or physical storage operation is accepted. |
 | [Storage/filesystem implementation plan](HIOS-STORAGE-AND-FILESYSTEM-IMPLEMENTATION-PLAN.md) | DESIGN PACKAGE READY FOR OWNER REVIEW | Defines Target 001 storage baseline, block/VFS capability boundaries, read-only GPT and filesystem gates, fuzz/test matrix, donor leads and strict NVMe DMA/interrupt gate. Owner-selected initial root filesystem is ext2 read-only (>4 GiB files); writable ext4 and exFAT interchange remain future evaluations. |
+| [Filesystem and desktop design direction](HIOS-FILESYSTEM-AND-DESKTOP-DESIGN-DIRECTION.md) | OWNER DIRECTION RECORDED | ext2 read-only for initial root; macOS Big Sur 11.0 canonical visual reference; Monterey 12 interaction refinements only. This direction supersedes earlier provisional design notes. |
 
 The repository still has no block/NVMe/VFS/filesystem implementation. The target BC511 is the owner's active Kali disk. Use image-backed host tests and disposable QEMU media first; do not read user data or write to the physical drive. The seL4 17.0.0 DMA and MSI/MSI-X interrupt-remapping limitations remain a blocker for untrusted physical NVMe driver assignment.
 
