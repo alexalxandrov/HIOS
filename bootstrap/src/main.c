@@ -2711,16 +2711,24 @@ static int run_persistent_supervisor_tcb_experiment(
 static int cleanup_service_vspace(hios_service_context_t *ctx)
 {
     const char *prefix = ctx->server ? "server" : "client";
-    const seL4_Word frame_indices[] = {
-        HIOS_SVC_TEXT, HIOS_SVC_RODATA, HIOS_SVC_DATA,
-        HIOS_SVC_STACK, HIOS_SVC_IPC, HIOS_SVC_SHARED
-    };
-    const seL4_Word frame_count = ctx->server ? 7 : 6;
-    for (seL4_Word i = 0; i < frame_count; i++) {
-        const seL4_Word index = i < 6 ? frame_indices[i] : HIOS_SVC_PRIVATE;
-        if (unmap_child_frame(ctx->slots[index], prefix) != 0) {
+    for (seL4_Word page = 0; page < ctx->text_page_count; ++page) {
+        if (unmap_child_frame(ctx->slots[HIOS_SVC_TEXT + page], prefix) != 0) {
             return -1;
         }
+    }
+    const seL4_Word fixed_frame_indices[] = {
+        HIOS_SVC_RODATA, HIOS_SVC_DATA, HIOS_SVC_STACK,
+        HIOS_SVC_IPC, HIOS_SVC_SHARED
+    };
+    for (seL4_Word i = 0;
+         i < sizeof(fixed_frame_indices) / sizeof(fixed_frame_indices[0]); ++i) {
+        if (unmap_child_frame(ctx->slots[fixed_frame_indices[i]], prefix) != 0) {
+            return -1;
+        }
+    }
+    if (ctx->server &&
+        unmap_child_frame(ctx->slots[HIOS_SVC_PRIVATE], prefix) != 0) {
+        return -1;
     }
 
     const seL4_Error pt = seL4_X86_PageTable_Unmap(ctx->slots[HIOS_SVC_PT]);
@@ -2762,6 +2770,7 @@ static int cleanup_service_vspace(hios_service_context_t *ctx)
     }
     return 0;
 }
+
 
 static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                                            seL4_CPtr endpoint_source_slot,
