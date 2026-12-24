@@ -35,7 +35,8 @@ typedef enum {
     HIOS_EXT2_BAD_BLOCK_POINTER,
     HIOS_EXT2_BAD_DIRECTORY,
     HIOS_EXT2_OUT_OF_RANGE,
-    HIOS_EXT2_BUFFER_TOO_SMALL
+    HIOS_EXT2_BUFFER_TOO_SMALL,
+    HIOS_EXT2_NOT_FOUND
 } hios_ext2_status_t;
 
 typedef struct {
@@ -113,6 +114,15 @@ hios_ext2_status_t hios_ext2_directory_next(
     void *workspace,
     size_t workspace_size,
     hios_ext2_dirent_t *entry_out);
+
+hios_ext2_status_t hios_ext2_lookup_name(
+    const hios_ext2_fs_t *filesystem,
+    const hios_ext2_inode_t *directory,
+    const char *name,
+    size_t name_length,
+    void *workspace,
+    size_t workspace_size,
+    hios_ext2_inode_t *inode_out);
 
 const char *hios_ext2_status_string(hios_ext2_status_t status);
 
