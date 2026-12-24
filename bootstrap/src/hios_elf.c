@@ -39,7 +39,7 @@ typedef struct {
     uint16_t shstrndx;
 } hios_elf64_ehdr_t;
 
-typedef struct __attribute__((packed)) {
+typedef struct {
     uint32_t type;
     uint32_t flags;
     uint64_t offset;
