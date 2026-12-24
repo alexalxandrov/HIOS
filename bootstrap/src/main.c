@@ -10,6 +10,7 @@
  *
  * SPDX-License-Identifier: MIT
  */
+#include <cpuid.h>
 #include <inttypes.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -2788,6 +2789,187 @@ static int prepare_service_vspace(seL4_CPtr service_source,
  * authority remains in the root task in this phase; this is not yet the final
  * delegated service manager.
  */
+typedef struct {
+    seL4_CPtr request_notification;
+    seL4_CPtr response_notification;
+} hios_supervisor_notification_context_t;
+
+static bool hios_fault_point(hios_fault_operation_t operation)
+{
+    if (!hios_fault_injection_supervisor_scope) {
+        return false;
+    }
+    if (hios_fault_injector_should_fail(&hios_fault_injector, operation) == 0) {
+        return false;
+    }
+    printf("HIOS_FAULT_INJECTION_TRIGGERED operation=%s occurrence=%u\n",
+           hios_fault_operation_name(operation),
+           hios_fault_injector.matching_calls);
+    return true;
+}
+
+static bool hios_invariant_tsc_available(void)
+{
+    unsigned int eax = 0, ebx = 0, ecx = 0, edx = 0;
+    if (__get_cpuid(1, &eax, &ebx, &ecx, &edx) == 0 ||
+        (edx & (1u << 4)) == 0) {
+        return false;
+    }
+    if (__get_cpuid_max(0x80000000u, NULL) < 0x80000007u ||
+        __get_cpuid(0x80000007u, &eax, &ebx, &ecx, &edx) == 0) {
+        return false;
+    }
+    return (edx & (1u << 8)) != 0;
+}
+
+static uint64_t hios_supervisor_read_tsc(void *opaque)
+{
+    (void)opaque;
+    uint32_t low = 0, high = 0;
+    __asm__ volatile("lfence\n\trdtsc\n\tlfence"
+                     : "=a"(low), "=d"(high) : : "memory");
+    return ((uint64_t)high << 32) | low;
+}
+
+static int hios_supervisor_signal_request(void *opaque)
+{
+    hios_supervisor_notification_context_t *context = opaque;
+    if (context == NULL || context->request_notification == (seL4_CPtr)-1 ||
+        hios_fault_point(HIOS_FAULT_OP_NOTIFICATION_SIGNAL)) {
+        return -1;
+    }
+    seL4_Signal(context->request_notification);
+    return 0;
+}
+
+static int hios_supervisor_poll_response(void *opaque, uint64_t *badge_out)
+{
+    hios_supervisor_notification_context_t *context = opaque;
+    if (context == NULL || badge_out == NULL ||
+        context->response_notification == (seL4_CPtr)-1 ||
+        hios_fault_point(HIOS_FAULT_OP_NOTIFICATION_POLL)) {
+        return -1;
+    }
+    seL4_Word badge = 0;
+    (void)seL4_NBRecv(context->response_notification, &badge);
+    *badge_out = (uint64_t)badge;
+    return badge == 0 ? 0 : 1;
+}
+
+static void hios_supervisor_ipc_yield(void *opaque)
+{
+    (void)opaque;
+    seL4_Yield();
+}
+
+static const hios_supervisor_ipc_ops_t hios_supervisor_ipc_ops = {
+    .signal_request = hios_supervisor_signal_request,
+    .poll_response = hios_supervisor_poll_response,
+    .read_ticks = hios_supervisor_read_tsc,
+    .yield = hios_supervisor_ipc_yield
+};
+
+static int hios_supervisor_set_root_priority(seL4_Word priority)
+{
+    const seL4_Error error = seL4_TCB_SetPriority(
+        seL4_CapInitThreadTCB, seL4_CapInitThreadTCB, priority);
+    if (error != seL4_NoError) {
+        printf("HIOS_SUPERVISOR_IPC_ERROR root_priority result=%u priority=%" PRIuPTR "\n",
+               (unsigned)error, (uintptr_t)priority);
+        return -1;
+    }
+    return 0;
+}
+
+static int hios_supervisor_ipc_wait_ready(
+    seL4_CPtr request_notification,
+    seL4_CPtr response_notification,
+    seL4_Word expected_generation)
+{
+    if (hios_supervisor_ipc_area == NULL ||
+        expected_generation == 0 ||
+        !hios_invariant_tsc_available()) {
+        puts("HIOS_SUPERVISOR_IPC_ERROR ready_precondition_failed invariant_tsc_required=1");
+        return -1;
+    }
+
+    hios_supervisor_notification_context_t context = {
+        request_notification, response_notification
+    };
+    if (hios_supervisor_set_root_priority(HIOS_CHILD_PRIORITY) != 0) {
+        return -1;
+    }
+    const hios_supervisor_ipc_status_t status =
+        hios_supervisor_ipc_wait_ready(
+            hios_supervisor_ipc_area, &hios_supervisor_ipc_ops, &context,
+            HIOS_SUPERVISOR_RESPONSE_BADGE, expected_generation,
+            HIOS_SUPERVISOR_IPC_TIMEOUT_TICKS,
+            HIOS_SUPERVISOR_IPC_MAX_POLLS);
+    const int restore = hios_supervisor_set_root_priority(seL4_MaxPrio);
+    if (status != HIOS_SUPERVISOR_IPC_OK) {
+        printf("HIOS_SUPERVISOR_IPC_ERROR ready status=%d timeout_ticks=%" PRIu64
+               " max_polls=%" PRIu64 "\n",
+               (int)status, HIOS_SUPERVISOR_IPC_TIMEOUT_TICKS,
+               HIOS_SUPERVISOR_IPC_MAX_POLLS);
+        return -1;
+    }
+    if (restore != 0) {
+        puts("HIOS_SUPERVISOR_IPC_ERROR root_priority_restore_failed");
+        return -1;
+    }
+    return 0;
+}
+
+static int hios_supervisor_rpc_call(
+    seL4_CPtr request_notification,
+    seL4_CPtr response_notification,
+    seL4_Word request_id,
+    seL4_Word opcode,
+    seL4_Word service_id,
+    seL4_Word generation,
+    seL4_Word value,
+    hios_supervisor_ipc_response_t *response_out)
+{
+    if (hios_supervisor_ipc_area == NULL || response_out == NULL ||
+        request_id == 0) {
+        return -1;
+    }
+    const hios_supervisor_ipc_request_t request = {
+        .wire = HIOS_SUPERVISOR_WIRE_HEADER(
+            HIOS_SUPERVISOR_PROTOCOL_VERSION, opcode, service_id),
+        .request_id = request_id,
+        .generation = generation,
+        .value = value
+    };
+    hios_supervisor_notification_context_t context = {
+        request_notification, response_notification
+    };
+    if (hios_supervisor_set_root_priority(HIOS_CHILD_PRIORITY) != 0) {
+        return -1;
+    }
+    const hios_supervisor_ipc_status_t status = hios_supervisor_ipc_call(
+        hios_supervisor_ipc_area, &hios_supervisor_ipc_ops, &context,
+        HIOS_SUPERVISOR_RESPONSE_BADGE,
+        HIOS_SUPERVISOR_IPC_TIMEOUT_TICKS,
+        HIOS_SUPERVISOR_IPC_MAX_POLLS,
+        &request, response_out);
+    const int restore = hios_supervisor_set_root_priority(seL4_MaxPrio);
+    if (status != HIOS_SUPERVISOR_IPC_OK) {
+        printf("HIOS_SUPERVISOR_IPC_ERROR rpc id=%" PRIuPTR
+               " opcode=%" PRIuPTR " status=%d timeout_ticks=%" PRIu64
+               " max_polls=%" PRIu64 "\n",
+               (uintptr_t)request_id, (uintptr_t)opcode, (int)status,
+               HIOS_SUPERVISOR_IPC_TIMEOUT_TICKS,
+               HIOS_SUPERVISOR_IPC_MAX_POLLS);
+        return -1;
+    }
+    if (restore != 0) {
+        puts("HIOS_SUPERVISOR_IPC_ERROR root_priority_restore_failed");
+        return -1;
+    }
+    return 0;
+}
+
 static int hios_supervisor_test_rpc(seL4_CPtr request_endpoint, seL4_CPtr reply_endpoint,
     seL4_Word request_id, seL4_Word opcode, seL4_Word service_id, seL4_Word generation,
     seL4_Word value, seL4_Word expected_status, seL4_Word expected_generation, seL4_Word expected_state, seL4_Word expected_action) {
