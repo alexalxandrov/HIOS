@@ -67,8 +67,7 @@ int main(void)
     max_basic = __get_cpuid_max(0u, &signature);
     (void)printf("HIOS_CPUID_VENDOR_SIGNATURE 0x%08x\n", signature);
 
-    if (max_basic >= 0u &&
-        query_leaf(0u, 0u, &eax, &ebx, &ecx, &edx) != 0) {
+    if (query_leaf(0u, 0u, &eax, &ebx, &ecx, &edx) != 0) {
         (void)memcpy(vendor, &ebx, sizeof(ebx));
         (void)memcpy(vendor + 4, &edx, sizeof(edx));
         (void)memcpy(vendor + 8, &ecx, sizeof(ecx));
