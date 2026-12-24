@@ -565,6 +565,250 @@ jobs:
           }
 
           verify_negotiated_gop_mode "$SERIAL"
+          if ! grep -Eq '^HIOS_TSC_FINAL (READY mhz=[1-9][0-9]* src=sel4_bootinfo_integer_mhz|UNAVAILABLE src=sel4_bootinfo)          if ! grep -Fq 'HIOS_FRAMEBUFFER_DEVICE_UNTYPED_CARVE_PLAN' "$SERIAL"; then
+            echo "HIOS did not find a device-Untyped capability covering the GOP framebuffer"
+            exit 1
+          fi
+          if ! grep -Fq 'HIOS_FRAMEBUFFER_DEVICE_UNTYPED_OFFSET_RETYPE_TEST_PASS' "$SERIAL" ||
+              ! grep -Fq 'HIOS_FRAMEBUFFER_DEVICE_UNTYPED_OFFSET_RETYPE_TEST_CLEANUP_PASS' "$SERIAL"; then
+            echo "HIOS device-Untyped prefix/frame offset retype self-test or cleanup did not pass"
+            exit 1
+          fi
+          if ! grep -Fq 'HIOS_FRAMEBUFFER_CARVE_READY' "$SERIAL"; then
+            echo "HIOS did not advance the device-Untyped free index to the exact GOP physical address"
+            exit 1
+          fi
+          if ! grep -Fq 'HIOS_FRAMEBUFFER_MAP_READY' "$SERIAL"; then
+            echo "HIOS did not map the bounded RW/NX uncacheable framebuffer window"
+            exit 1
+          fi
+          if ! grep -Fq 'HIOS_ROOT_TASK_ENTERED display=gop stage=before_runtime_experiments' "$SERIAL"; then
+            echo "HIOS root task did not render the early pre-experiment GOP checkpoint"
+            exit 1
+          fi
+          if ! grep -Fq 'HIOS_PERSISTENT_SUPERVISOR_LOOP_READY' "$SERIAL"; then
+            echo "HIOS did not start the isolated resident supervisor loop before the display-ready marker"
+            exit 1
+          fi
+          if ! grep -Fq 'HIOS_FRAMEBUFFER_PIXELS_READY' "$SERIAL"; then
+            echo "HIOS did not verify all banner pixels by reading them back from the GOP mapping"
+            exit 1
+          fi
+          if ! grep -Fq 'HIOS_PC_BOOTED display=gop' "$SERIAL"; then
+            echo "HIOS did not write and validate the first-boot banner in the GOP framebuffer"
+            exit 1
+          fi
+          if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|EXEC|VSPACE|SERVICE|SUPERVISOR|FRAMEBUFFER_CARVE|FRAMEBUFFER_PROGRESS|FRAMEBUFFER_OFFSET_RETYPE_TEST|FRAMEBUFFER_RENDER|FRAMEBUFFER_READBACK|DEBUG_SCREEN_READBACK)_ERROR' "$SERIAL" "$DEBUG" "$QEMU_LOG"; then
+            echo "UEFI/GRUB boot emitted a fatal HIOS error"
+            exit 1
+          fi
+          python3 - "$SERIAL" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          log = Path(sys.argv[1]).read_text(errors="replace")
+          pixels = re.search(
+              r"HIOS_FRAMEBUFFER_PIXELS_READY width=([0-9]+) height=([0-9]+) "
+              r"white_pixels=([0-9]+) checksum=0x([0-9a-fA-F]+)",
+              log,
+          )
+          if not pixels:
+              raise SystemExit("missing full framebuffer pixel readback evidence")
+          pixel_width, pixel_height, white_pixels, checksum = (
+              int(pixels.group(1)), int(pixels.group(2)),
+              int(pixels.group(3)), int(pixels.group(4), 16)
+          )
+          if (pixel_width, pixel_height) != (84, 7) or white_pixels == 0 or checksum == 0:
+              raise SystemExit("framebuffer readback geometry, ink count or checksum is invalid")
+          print(
+              f"HIOS_UEFI_FRAMEBUFFER_PIXELS_READY geometry={pixel_width}x{pixel_height} "
+              f"white_pixels={white_pixels} checksum={checksum:#x}"
+          )
+          fb = re.search(
+              r"HIOS_FRAMEBUFFER_INFO_READY address=(0x[0-9a-fA-F]+) "
+              r"pitch=([0-9]+) width=([0-9]+) height=([0-9]+) "
+              r"bpp=([0-9]+) type=([0-9]+) bytes=([0-9]+)",
+              log,
+          )
+          if not fb:
+              raise SystemExit("missing validated HIOS framebuffer metadata")
+          address, pitch, width, height, bpp, pixel_type, byte_length = (
+              int(value, 16) if index == 0 else int(value)
+              for index, value in enumerate(fb.groups())
+          )
+          if address == 0 or width == 0 or height == 0 or pitch == 0:
+              raise SystemExit("framebuffer contains a null address or zero geometry")
+          if bpp not in (8, 15, 16, 24, 32) or pixel_type not in (0, 1, 2):
+              raise SystemExit("framebuffer uses an unsupported pixel layout")
+          if pitch < (width * bpp + 7) // 8 or byte_length != pitch * height:
+              raise SystemExit("framebuffer pitch/size does not cover the reported geometry")
+          if address + byte_length >= (1 << 64):
+              raise SystemExit("framebuffer physical range overflows")
+          print(
+              f"HIOS_UEFI_FRAMEBUFFER_HANDOFF_READY address={address:#x} "
+              f"resolution={width}x{height} bpp={bpp} type={pixel_type} "
+              f"pitch={pitch} bytes={byte_length}"
+          )
+          PY
+          python3 - "$SERIAL" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          log = Path(sys.argv[1]).read_text(errors="replace")
+          kernel = re.search(
+              r"Kernel loaded to: start=(0x[0-9a-fA-F]+) end=(0x[0-9a-fA-F]+)", log
+          )
+          module = re.search(
+              r"module #0: start=(0x[0-9a-fA-F]+) end=(0x[0-9a-fA-F]+)", log
+          )
+          if not kernel or not module:
+              raise SystemExit("missing kernel/module physical-placement evidence")
+          kernel_start, kernel_end = (int(v, 16) for v in kernel.groups())
+          module_start, module_end = (int(v, 16) for v in module.groups())
+          if not (kernel_start < kernel_end <= module_start < module_end):
+              raise SystemExit(
+                  f"unsafe boot layout: kernel=[{kernel_start:#x},{kernel_end:#x}) "
+                  f"module=[{module_start:#x},{module_end:#x})"
+              )
+          print(
+              f"HIOS_UEFI_MODULE_PLACEMENT_READY kernel=[{kernel_start:#x},{kernel_end:#x}) "
+              f"module=[{module_start:#x},{module_end:#x}) nonoverlap=1"
+          )
+          PY
+          # Repeat the complete UEFI boot ten times with fresh firmware variables
+          # and fresh guest RAM. Every run must rewrite and read back the same banner.
+          mkdir -p "$OUT/cold-uefi-runs"
+          for run_index in $(seq 1 10); do
+            printf -v run_tag '%02d' "$run_index"
+            run_vars="$OUT/cold-uefi-runs/run-$run_tag-vars.fd"
+            run_serial="$OUT/cold-uefi-runs/run-$run_tag-serial.log"
+            run_debug="$OUT/cold-uefi-runs/run-$run_tag-debugcon.log"
+            run_qemu="$OUT/cold-uefi-runs/run-$run_tag-qemu.log"
+            cp "$OVMF_VARS" "$run_vars"
+            : > "$run_serial"
+            : > "$run_debug"
+            : > "$run_qemu"
+
+            qemu-system-x86_64 \
+              -machine q35,accel=tcg \
+              -cpu max -m 2048 -smp 1 \
+              -vga none -device VGA,edid=on,xres=1920,yres=1080 \
+              -display none -monitor none -no-reboot \
+              -serial "file:$run_serial" \
+              -debugcon "file:$run_debug" \
+              -global isa-debugcon.iobase=0x402 \
+              -drive if=pflash,format=raw,unit=0,readonly=on,file="$OVMF_CODE" \
+              -drive if=pflash,format=raw,unit=1,file="$run_vars" \
+              -drive if=none,id=uefi-usb,format=raw,file="$OUT/hios-uefi-usb.img" \
+              -device qemu-xhci,id=xhci \
+              -device usb-storage,bus=xhci.0,drive=uefi-usb,removable=on \
+              > "$run_qemu" 2>&1 &
+            run_pid=$!
+            run_marker=0
+            for poll_index in $(seq 1 300); do
+              if grep -Fq 'HIOS_PC_BOOTED display=gop' "$run_serial" &&
+                 grep -Fq 'HIOS_DIAG_STAGE final_idle_loop' "$run_serial"; then
+                run_marker=1
+                break
+              fi
+              if ! kill -0 "$run_pid" 2>/dev/null; then
+                break
+              fi
+              sleep 0.1
+            done
+            kill -TERM "$run_pid" 2>/dev/null || true
+            set +e
+            wait "$run_pid" 2>/dev/null
+            set -e
+
+            if [[ "$run_marker" -ne 1 ]]; then
+              cat "$run_qemu" "$run_serial" "$run_debug"
+              echo "UEFI cold run $run_index/10 did not reach HIOS_PC_BOOTED and final_idle_loop"
+              exit 1
+            fi
+            # Require the enlarged 2x diagnostic glyph geometry and exact pixel readback.
+            for required in \
+              'HIOS_GRUB_UEFI_ENTRY' \
+              'HIOS_GRUB_SEARCH_BEGIN' \
+              'HIOS_GRUB_ROOT_FOUND' \
+              'HIOS_GRUB_BOOT_MENU_READY' \
+              'HIOS_GRUB_GFXPAYLOAD_REQUEST preferred=1920x1080x32 fallback=1280x800x32,auto' \
+              'HIOS_GRUB_PROFILE_STANDARD_COM1' \
+              'HIOS_GRUB_KERNEL_LOAD_BEGIN' \
+              'HIOS_GRUB_KERNEL_LOADED' \
+              'HIOS_GRUB_MODULE_LOAD_BEGIN' \
+              'HIOS_GRUB_MODULE_LOADED' \
+              'HIOS_GRUB_BOOT_HANDOFF_BEGIN' \
+              'HIOS_CPU_NX_READY' \
+              'ACPI: RSDT' \
+              'ACPI: MADT' \
+              'HIOS_FRAMEBUFFER_INFO_READY' \
+              'HIOS_FRAMEBUFFER_DEVICE_UNTYPED_CARVE_PLAN' \
+              'HIOS_FRAMEBUFFER_DEVICE_UNTYPED_OFFSET_RETYPE_TEST_PASS' \
+              'HIOS_FRAMEBUFFER_DEVICE_UNTYPED_OFFSET_RETYPE_TEST_CLEANUP_PASS' \
+              'HIOS_FRAMEBUFFER_CARVE_READY' \
+              'HIOS_FRAMEBUFFER_PAGE_TABLE_PLAN' \
+              'HIOS_FRAMEBUFFER_PAGE_TABLE_READY' \
+              'HIOS_FRAMEBUFFER_MAP_READY' \
+              'HIOS_DEBUG_SCREEN_READY cols=80 rows=16 cell_width=12 char_height=16 top_pixels=8 mapped_pages=' \
+              'HIOS_DEBUG_SCREEN_READBACK_PASS cols=80 rows=16 cell_width=12 char_height=16 top_pixels=8' \
+              'HIOS_ROOT_TASK_ENTERED display=gop stage=before_runtime_experiments' \
+              'HIOS_PERSISTENT_SUPERVISOR_LOOP_READY' \
+              'HIOS_SUPERVISOR_LEDGER_PASS services=2 monotonic_generations=1 bounded_transitions=1 stale_rejected=1 query=1 fault_escalation_intent=1 guardian_policy=host-tested event_queue=1 capacity=4 authority=endpoint_only' \
+              'HIOS_SUPERVISOR_EVENT_QUEUE_PASS capacity=4 sequence_monotonic=1 peek_non_destructive=1 ack_exact_head=1 backpressure=1 retry_without_sequence_loss=1 replay_rejected=1 authority=guardian_request_endpoint_only' \
+              'HIOS_RESOURCE_LEDGER_PASS owners=4 services=3 control_pool=1 source_bytes=tracked tcb=tracked cspace_slots=tracked page_tables=tracked frames=tracked endpoints=tracked notifications=tracked reserve_before_retype=1 release_after_revoke=1 user_usage_zero=1 control_pool_usage_zero=1 supervisor_retained=1' \
+              'HIOS_GUARDIAN_RESTART_AUTHORIZED service=2 generation=3' \
+              'HIOS_GUARDIAN_RUNTIME_PASS actual_vm_fault=1 exact_sequence=1 service_identity=1 generation=1 state=1 peek=1 policy=1 ack_after_validation=1 root_owns_lifecycle=1 supervisor_has_no_allocation_caps=1' \
+              'HIOS_SUPERVISOR_RESTART_READY services=2 generations=3,4,5 fault_recovered=1 stale_cap_revoked=1 stale_generation_rejected=1 independent_client_restart=1 original_server_preserved=1 cleanup=1' \
+              'HIOS_INDEPENDENT_CLIENT_RESTART_READY old_client_generation=3 new_client_generation=4 server_generation=3 client_only_revoke=1 server_kept_running=1 recovery_ping=1' \
+              'HIOS_SERVICE_CLIENT_POOL_FINAL_REVOKE generation=5 descendants=0' \
+              'HIOS_FRAMEBUFFER_PIXELS_READY width=84 height=7 white_pixels=200 checksum=0xa274bbad52080b27' \
+              'HIOS_PC_BOOTED display=gop' \
+              'HIOS_DIAG_STAGE final_idle_loop'; do
+              if ! grep -Fq "$required" "$run_serial"; then
+                echo "UEFI cold run $run_index/10 missing marker: $required"
+                cat "$run_serial"
+                exit 1
+              fi
+            done
+            if ! grep -Eq '^HIOS_TSC_FINAL (READY mhz=[1-9][0-9]* src=sel4_bootinfo_integer_mhz|UNAVAILABLE src=sel4_bootinfo)$' "$run_serial"; then
+              echo "UEFI cold run $run_index/10 missing final TSC BootInfo diagnostic"
+              cat "$run_serial"
+              exit 1
+            fi
+            if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|EXEC|VSPACE|SERVICE|SUPERVISOR|RESOURCE|GUARDIAN|FRAMEBUFFER_CARVE|FRAMEBUFFER_PROGRESS|FRAMEBUFFER_OFFSET_RETYPE_TEST|FRAMEBUFFER_RENDER|FRAMEBUFFER_READBACK|DEBUG_SCREEN_READBACK)_ERROR' "$run_serial" "$run_debug" "$run_qemu"; then
+              echo "UEFI cold run $run_index/10 reported a fatal HIOS error"
+              cat "$run_serial"
+              exit 1
+            fi
+            if ! verify_negotiated_gop_mode "$run_serial"; then
+              echo "UEFI cold run $run_index/10 did not validate the negotiated GOP mode and bounded framebuffer plan"
+              cat "$run_serial"
+              exit 1
+            fi
+            echo "UEFI OVMF cold run $run_index/10 passed: GOP banner written and 588 pixels read back." \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          echo "All ten independent UEFI/OVMF cold boots passed GOP banner write/readback." \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
+          echo "UEFI OVMF -> GRUB2 -> Multiboot2 -> seL4 -> HIOS GOP banner written and all 588 pixels read back successfully." \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload UEFI/OVMF boot evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hios-grub-uefi-ovmf-evidence
+          path: ${{ runner.temp }}/hios-uefi-image/
+          if-no-files-found: warn
+          retention-days: 30
+ "$SERIAL"; then
+            echo "HIOS final TSC BootInfo diagnostic is missing or malformed"
+            exit 1
+          fi
           if ! grep -Fq 'HIOS_FRAMEBUFFER_DEVICE_UNTYPED_CARVE_PLAN' "$SERIAL"; then
             echo "HIOS did not find a device-Untyped capability covering the GOP framebuffer"
             exit 1
