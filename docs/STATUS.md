@@ -682,3 +682,21 @@ This closes the ten-cold-OVMF display-mapping gate for the emulator. It does not
 - The final GRUB UEFI workflow polling change waits for both `HIOS_PC_BOOTED display=gop` and `HIOS_DIAG_STAGE final_idle_loop` before terminating each QEMU process; this prevents a serial-output timing race from truncating the final diagnostic marker.
 - The UEFI/OVMF workflow's push trigger now also includes `main`, so the integrated source can receive its own post-merge image/build verification. The post-merge workflows are tracked separately and must match the current main SHA.
 - Physical HIOS boot on Target 001 remains **UNQUALIFIED**. No new USB image has been written to physical media, and no AMT/BIOS/UEFI/Secure Boot setting was changed.
+
+
+## 2026-12-24 — Guardian runtime and resource-accounting integration (PR #39 draft)
+
+The separate branch feature/guardian-resource-accounting-prototype now links Resource Accounting and Guardian policy code into the freestanding Bootstrap target.
+
+The implementation path on this branch:
+- reserves TCB, CNode-capacity, frame and owned-Untyped-pool usage before the corresponding service retypes;
+- rolls back a failed retype reservation;
+- releases counters only after successful source Untyped revoke and verifies each service ledger returns to zero;
+- launches the resident endpoint-only Supervisor before the service cycles;
+- mirrors real service state changes into protocol-v4 IPC/event queue;
+- routes the controlled client VMFault through exact-sequence PEEK, service/generation validation, Guardian policy, then exact-head ACK;
+- only after authorization does Bootstrap suspend, clean, revoke and create the next service generation.
+
+PR #39 is intentionally still a draft and has not been merged. Exact-head host, native/QEMU and UEFI/OVMF checks are required after these integration changes. Passing emulation does not qualify physical hardware.
+
+ADR-0002 remains PROPOSED pending project-owner review. General timeout/cancellation semantics, malformed transport fuzzing, target performance measurements and final public ABI selection remain open. Physical Target 001 USB boot, UART capture, GOP display/readback and repeatability remain NOT RUN / UNQUALIFIED until performed on the device with a recorded exact image SHA-256 and hardware evidence.
