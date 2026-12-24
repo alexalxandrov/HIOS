@@ -66,7 +66,7 @@ static void test_dependency_failure_and_retry(void)
     hios_rollback_init(&journal);
 
     /* Register delete first, but make it depend on a later unmap action. */
-    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 10, 2, &delete_token) == HIOS_ROLLBACK_OK);
+    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 10,\n        HIOS_ROLLBACK_DEPENDENCY(2) | HIOS_ROLLBACK_DEPENDENCY(3), &delete_token) == HIOS_ROLLBACK_OK);
     CHECK(hios_rollback_push(&journal, fake_rollback, &context, 20, 0, &unmap_token) == HIOS_ROLLBACK_OK);
     CHECK(unmap_token == 2);
     CHECK(hios_rollback_push(&journal, fake_rollback, &context, 30, 0, &independent_token) == HIOS_ROLLBACK_OK);
@@ -85,6 +85,20 @@ static void test_dependency_failure_and_retry(void)
     CHECK(hios_rollback_pending_count(&journal) == 0);
 }
 
+
+static void test_mark_complete_for_direct_inverse(void)
+{
+    hios_rollback_journal_t journal;
+    fake_context_t context = {0};
+    uint16_t token = 0;
+    hios_rollback_init(&journal);
+    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 77, 0, &token) == HIOS_ROLLBACK_OK);
+    CHECK(hios_rollback_mark_complete(&journal, token) == HIOS_ROLLBACK_OK);
+    CHECK(hios_rollback_execute(&journal) == HIOS_ROLLBACK_OK);
+    CHECK(context.event_count == 0);
+    CHECK(hios_rollback_pending_count(&journal) == 0);
+}
+
 static void test_invalid_dependency_is_non_destructive(void)
 {
     hios_rollback_journal_t journal;
@@ -98,14 +112,16 @@ static void test_invalid_dependency_is_non_destructive(void)
 }
 
 
-static void test_dependency_must_be_later_registered(void)
+static void test_dependency_cycle_is_rejected(void)
 {
     hios_rollback_journal_t journal;
     fake_context_t context = {0};
     uint16_t first_token = 0, second_token = 0;
     hios_rollback_init(&journal);
-    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 1, 0, &first_token) == HIOS_ROLLBACK_OK);
-    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 2, first_token, &second_token) == HIOS_ROLLBACK_OK);
+    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 1,
+        HIOS_ROLLBACK_DEPENDENCY(2), &first_token) == HIOS_ROLLBACK_OK);
+    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 2,
+        HIOS_ROLLBACK_DEPENDENCY(1), &second_token) == HIOS_ROLLBACK_OK);
     CHECK(hios_rollback_execute(&journal) == HIOS_ROLLBACK_BAD_DEPENDENCY);
     CHECK(context.event_count == 0);
     CHECK(hios_rollback_pending_count(&journal) == 2);
@@ -132,7 +148,8 @@ int main(void)
     test_reverse_order();
     test_dependency_failure_and_retry();
     test_invalid_dependency_is_non_destructive();
-    test_dependency_must_be_later_registered();
+    test_mark_complete_for_direct_inverse();
+    test_dependency_cycle_is_rejected();
     test_argument_and_capacity_checks();
     printf("HIOS_ROLLBACK_TEST checks=%u failures=%u\n", checks, failures);
     return failures == 0 ? 0 : 1;
