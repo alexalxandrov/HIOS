@@ -144,6 +144,23 @@ static void test_dependency_cycle_is_rejected(void)
     CHECK(hios_rollback_pending_count(&journal) == 2);
 }
 
+
+static void test_set_dependencies_after_registration(void)
+{
+    hios_rollback_journal_t journal;
+    fake_context_t context = {0};
+    uint16_t first_token = 0, second_token = 0;
+    hios_rollback_init(&journal);
+    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 1, 0, &first_token) == HIOS_ROLLBACK_OK);
+    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 2, 0, &second_token) == HIOS_ROLLBACK_OK);
+    CHECK(hios_rollback_set_dependencies(&journal, first_token,
+        HIOS_ROLLBACK_DEPENDENCY(second_token)) == HIOS_ROLLBACK_OK);
+    CHECK(hios_rollback_set_dependencies(&journal, 99, 0) == HIOS_ROLLBACK_BAD_ARGUMENT);
+    CHECK(hios_rollback_execute(&journal) == HIOS_ROLLBACK_OK);
+    CHECK(context.event_count == 2 && context.events[0] == 2 && context.events[1] == 1);
+    CHECK(hios_rollback_set_dependencies(&journal, first_token, 0) == HIOS_ROLLBACK_BAD_ARGUMENT);
+}
+
 static void test_argument_and_capacity_checks(void)
 {
     hios_rollback_journal_t journal;
@@ -168,6 +185,7 @@ int main(void)
     test_mark_complete_for_direct_inverse();
     test_mark_complete_requires_dependencies();
     test_dependency_cycle_is_rejected();
+    test_set_dependencies_after_registration();
     test_argument_and_capacity_checks();
     printf("HIOS_ROLLBACK_TEST checks=%u failures=%u\n", checks, failures);
     return failures == 0 ? 0 : 1;
