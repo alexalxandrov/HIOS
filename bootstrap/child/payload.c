@@ -404,6 +404,9 @@ static void hios_persistent_supervisor_loop(
     area->ready_state = HIOS_SUPERVISOR_IPC_READY;
     hios_supervisor_memory_barrier();
     seL4_Signal(2);
+#if HIOS_FAULT_INJECT_SUPERVISOR_HANG_AFTER_READY
+    for (;;) seL4_Yield();
+#endif
 
     hios_supervisor_ipc_u64_t last_sequence = 0;
     for (;;) {
