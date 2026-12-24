@@ -35,6 +35,25 @@ typedef struct {
     uint32_t layer_count;
 } hios_gfx_compositor_t;
 
+#define HIOS_GFX_MAX_GLYPHS 1024u
+#define HIOS_GFX_MAX_GLYPH_DIMENSION 256u
+#define HIOS_GFX_MAX_TEXT_CODEPOINTS 4096u
+
+typedef struct {
+    uint32_t codepoint;
+    uint16_t width, height, stride_bytes;
+    uint16_t advance;
+    int16_t bearing_x, bearing_y;
+    const uint8_t *bitmap; /* 1 bpp, most-significant bit first */
+    size_t bitmap_bytes;
+} hios_gfx_glyph_t;
+
+typedef struct {
+    const hios_gfx_glyph_t *glyphs; /* sorted by codepoint, caller-owned */
+    uint32_t glyph_count;
+    uint16_t line_height;
+} hios_gfx_font_t;
+
 /* Pixel words are logical 0xAARRGGBB with premultiplied RGB channels. */
 hios_gfx_status_t hios_gfx_surface_init(hios_gfx_surface_t *, uint32_t, uint32_t,
                                         uint32_t, uint32_t, void *, size_t);
