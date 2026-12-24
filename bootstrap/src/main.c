@@ -75,7 +75,7 @@ static seL4_CPtr hios_supervisor_source_slot = (seL4_CPtr)-1;
 static seL4_CPtr hios_supervisor_cnode_slot = (seL4_CPtr)-1;
 static seL4_CPtr hios_supervisor_tcb_slot = (seL4_CPtr)-1;
 static seL4_CPtr hios_supervisor_shared_owner_slot = (seL4_CPtr)-1;
-static seL4_CPtr hios_supervisor_vspace_slots[18];
+static seL4_CPtr hios_supervisor_vspace_slots[HIOS_SERVICE_VSPACE_SLOT_COUNT];
 static seL4_Word hios_supervisor_rpc_id = 1000;
 static seL4_Word hios_guardian_event_sequence = 1000;
 static seL4_CPtr hios_framebuffer_page_table_source_slot = (seL4_CPtr)-1;
@@ -1747,7 +1747,6 @@ static void __attribute__((no_stack_protector)) child_task_entry(void)
 }
 
 
-#define HIOS_SERVICE_SLOT_COUNT 48u
 #define HIOS_SERVICE_SERVER_BASE 8u
 #define HIOS_SERVICE_CLIENT_BASE 26u
 #define HIOS_SERVICE_SERVER_SLOT_COUNT 18u
@@ -2566,7 +2565,7 @@ static int run_persistent_supervisor_tcb_experiment(
     hios_supervisor_source_slot=supervisor_source.cap;
 
     enum {
-        SUPERVISOR_ROOT_SLOT_COUNT = 23,
+        SUPERVISOR_ROOT_SLOT_COUNT = 5 + HIOS_SERVICE_VSPACE_SLOT_COUNT,
         SUPERVISOR_REQUEST_ENDPOINT = 0,
         SUPERVISOR_REPLY_ENDPOINT = 1,
         SUPERVISOR_CNODE = 2,
