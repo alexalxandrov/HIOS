@@ -39,7 +39,11 @@ typedef enum {
     HIOS_DEADLINE_STATUS_OVERFLOW
 } hios_deadline_status_t;
 
-/* The queue is fixed-capacity, allocation-free and single-writer. */
+/*
+ * The queue is fixed-capacity, allocation-free and single-writer.
+ * It never reads a clock: deadline_ns and now_ns must use the same
+ * caller-supplied monotonically increasing nanosecond time domain.
+ */
 hios_deadline_status_t hios_deadline_queue_init(hios_deadline_queue_t *queue);
 
 /* Insert by absolute monotonic deadline; equal deadlines preserve FIFO order. */
