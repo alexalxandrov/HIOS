@@ -1,3 +1,11 @@
+## 2026-12-24 — PR #43 merged; VSpace rollback audit pass 2 opened
+
+- PR [#43](https://github.com/alexalxandrov/HIOS/pull/43) merged to `main` as `7c6f85ae45f346964a59198dc16e0ea73559fa3a`.
+- Final-head CI: host C validator (15 checks) and Python suite (103 tests) PASS; native x86_64/QEMU PASS; UEFI/GRUB2/OVMF PASS; workflow lint PASS. X64 one-session proof checkpoint SKIPPED.
+- Began manual review of child and service VSpace construction, error exits, TCB suspend ordering, and cleanup call sites.
+- Confirmed four P2 lifecycle findings, HIOS-AUDIT-VSPACE-001/002 and HIOS-AUDIT-SERVICE-001/002. The current cleanup paths are not rollback-safe after partial construction and are not retry-safe after partial teardown. Exact ranges and remediation design are in [AUDIT-COVERAGE.md](security/AUDIT-COVERAGE.md).
+- No source changes or fault-injection tests were made in this pass. Do not call the findings exploit demonstrations. Next implementation tranche: add a per-resource rollback journal with host fault-injection tests, then rerun QEMU and UEFI/OVMF.
+
 
 ## 2026-12-24 — ELF validator hardening CI evidence
 
