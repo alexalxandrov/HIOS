@@ -284,3 +284,15 @@ The child VSpace rollback work from PR #46 is present in current main. Current-m
 ### Scope remains open
 
 No file has `AUDIT COMPLETE`. The manual review of `main.c` is still partial; the new service lifecycle changes require a fresh line-level review. The inventory must be regenerated against current main before any file-level status is upgraded. CI success, source hashes and boot markers are supporting evidence only, not a security sign-off.
+
+
+### Debug-profile finding clarification from exact build evidence
+
+The initial wording of HIOS-AUDIT-CONFIG-001 should not be read as evidence that the child ELF contains no debug information. Inspection of the exact PR #47 QEMU evidence artifact from run `51622388065` showed:
+
+- `CMAKE_BUILD_TYPE=Debug` and `KernelDebugBuild=ON` in the captured `CMakeCache.txt`.
+- The child ELF contains `.debug_info`, `.debug_abbrev`, `.debug_line`, `.debug_frame` and symbol/string tables.
+- The loadable RX `.text` section is `0x0fe4` bytes (4,068 bytes) inside the single 4-KiB page enforced by `bootstrap/child/child.ld`, leaving only 28 bytes.
+- The child target still explicitly defines `NDEBUG`, uses `-Os`, uses `-fomit-frame-pointer`, disables runtime unwind tables and disables stack protector. The ELF's `.debug_frame` is present, so the absence of runtime `.eh_frame` must not be described as absence of all unwind/debug metadata.
+
+The finding remains a policy gap, not a confirmed vulnerability. The current one-page executable-segment limit is a real constraint: changing to `-Og` and retaining frame pointers may exceed the page and require a larger/multi-page RX mapping or code-size refactoring. Do not make that architectural change silently. The immediate audit requirement is to define and enforce a maximum-practical-debug profile, document freestanding exceptions, and obtain owner approval if the text mapping must expand.
