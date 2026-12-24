@@ -44,7 +44,7 @@ volatile seL4_Word hios_child_private_state = 0x5052495641544531ULL;
 #define HIOS_SERVICE_CLIENT_BADGE ((seL4_Word)0xb22)
 #define HIOS_SERVICE_SHARED_MAGIC ((seL4_Word)0x48494f5353484d31ULL)
 #define HIOS_SERVICE_SHARED_VADDR ((seL4_Word)0x00720000u)
-#define HIOS_SERVICE_PRIVATE_SERVER_VADDR ((seL4_Word)0x00603000u)
+#define HIOS_SERVICE_PRIVATE_SERVER_VADDR ((seL4_Word)0x00604000u)
 #define HIOS_SERVICE_PRIVATE_SERVER_MARKER ((seL4_Word)0x5352565052495631ULL)
 #define HIOS_SERVICE_RESULT_XOR ((seL4_Word)0x9e3779b97f4a7c15ULL)
 #define HIOS_SERVICE_MONITOR_SLOTS 5
@@ -354,7 +354,7 @@ static void hios_service_client(seL4_Word generation, seL4_Word flags)
 
 
 /* Shared-page Supervisor polling avoids blocking IPC in this freestanding
- * one-page image. The root task bounds its side using invariant-TSC ticks and
+ * two-page RX image. The root task bounds its side using invariant-TSC ticks and
  * a finite poll budget; Yield lets the child run without requiring TLS state.
  */
 static hios_supervisor_ipc_u64_t hios_supervisor_child_read_tsc(void)
