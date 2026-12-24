@@ -120,5 +120,26 @@ jobs:
           UBSAN_OPTIONS=halt_on_error=1 \
             "$RUNNER_TEMP/hios-rollback-sanitized"
 
+      - name: Compile and run HIOS TSC BootInfo parser C tests
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -Wconversion -Wsign-conversion \
+            -I bootstrap/include \
+            tests/c/hios_tsc_frequency_test.c bootstrap/child/hios_tsc_frequency.c \
+            -o "$RUNNER_TEMP/hios-tsc-frequency-test"
+          "$RUNNER_TEMP/hios-tsc-frequency-test"
+
+      - name: Run HIOS TSC BootInfo parser under ASan and UBSan
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -Wconversion -Wsign-conversion \
+            -O1 -g3 -fno-omit-frame-pointer -fsanitize=address,undefined \
+            -I bootstrap/include \
+            tests/c/hios_tsc_frequency_test.c bootstrap/child/hios_tsc_frequency.c \
+            -o "$RUNNER_TEMP/hios-tsc-frequency-sanitized"
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+          UBSAN_OPTIONS=halt_on_error=1 \
+            "$RUNNER_TEMP/hios-tsc-frequency-sanitized"
+
       - name: Run host-side unit tests
         run: python -m unittest discover -s tests -v
