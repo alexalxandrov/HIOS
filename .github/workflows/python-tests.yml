@@ -63,5 +63,14 @@ jobs:
             -o "$RUNNER_TEMP/hios-resource-accounting-test"
           "$RUNNER_TEMP/hios-resource-accounting-test"
 
+      - name: Compile and run Guardian fault-event policy C tests
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror \
+            -I bootstrap/include \
+            tests/c/hios_guardian_policy_test.c bootstrap/child/hios_guardian_policy.c \
+            -o "$RUNNER_TEMP/hios-guardian-policy-test"
+          "$RUNNER_TEMP/hios-guardian-policy-test"
+
       - name: Run host-side unit tests
         run: python -m unittest discover -s tests -v
