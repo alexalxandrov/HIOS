@@ -188,7 +188,8 @@ hios_gfx_status_t hios_gfx_blur_rect(hios_gfx_surface_t *surface,
         surface, x, y, width, height, radius);
     if (required == 0u || workspace == NULL) return HIOS_GFX_BAD_ARGUMENT;
     if (workspace_bytes < required) return HIOS_GFX_BUFFER_TOO_SMALL;
-    if (((uintptr_t)workspace % _Alignof(uint32_t)) != 0u)\n        return HIOS_GFX_BAD_ARGUMENT;
+    if (((uintptr_t)workspace % _Alignof(uint32_t)) != 0u)
+        return HIOS_GFX_BAD_ARGUMENT;
     const size_t surface_bytes =
         (size_t)surface->stride_pixels * surface->height * sizeof(uint32_t);
     if (ranges_overlap(surface->pixels, surface_bytes, workspace, required))

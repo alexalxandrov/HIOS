@@ -28,7 +28,8 @@ extern const hios_gfx_glass_style_t HIOS_GFX_GLASS_DARK_PANEL;
  * Bounded separable box blur over a clipped rectangle. The output rectangle is
  * blurred in place; samples are taken from the surrounding surface so the
  * panel edge does not become a hard blur boundary. workspace is caller-owned,
- * must be 4-byte aligned, must not overlap the surface, and needs\n * hios_gfx_blur_workspace_bytes().
+ * must be 4-byte aligned, must not overlap the surface, and needs
+ * hios_gfx_blur_workspace_bytes().
  */
 size_t hios_gfx_blur_workspace_bytes(const hios_gfx_surface_t *surface,
                                     int32_t x, int32_t y,
