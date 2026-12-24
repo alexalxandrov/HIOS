@@ -10,7 +10,7 @@ The component provides caller-owned off-screen surfaces with validated dimension
 
 This component is not linked into bootstrap, does not map or write the GOP framebuffer, and does not accept physical addresses or grant framebuffer authority to clients. The existing GOP banner remains an early-boot diagnostic. A future display service must own scanout and translate validated, capability-backed surfaces to the platform's output format.
 
-The selected visual baseline remains macOS Big Sur 11.0; Monterey 12 is only a secondary interaction reference. HIOS will use original assets, typography and branding. No Apple source, fonts, artwork or logo are imported. This increment does not draw the full desktop.
+The selected primary visual reference is macOS Tahoe 26 (Liquid Glass era); macOS Big Sur 11 through Monterey 12 are secondary behavioral references and fallback patterns where Tahoe-specific effects are too costly or unsuitable. HIOS will use original assets, typography and branding. No Apple source, fonts, artwork or logo are imported. This increment does not draw the full desktop.
 
 ## Host validation
 
