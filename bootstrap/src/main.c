@@ -2155,6 +2155,18 @@ static int run_persistent_supervisor_tcb_experiment(
         hios_supervisor_test_rpc(request_endpoint, reply_endpoint, 42u,
             HIOS_SUPERVISOR_OP_UNREGISTER, HIOS_SUPERVISOR_SERVICE_SERVER_ID,
             2u, 0u, HIOS_SUPERVISOR_STATUS_OK, 2u,
+            HIOS_SUPERVISOR_STATE_STOPPED, HIOS_SUPERVISOR_ACTION_NONE) != 0 ||
+        hios_supervisor_test_rpc(request_endpoint, reply_endpoint, 43u,
+            HIOS_SUPERVISOR_OP_TRANSITION, HIOS_SUPERVISOR_SERVICE_CLIENT_ID,
+            1u, HIOS_SUPERVISOR_STATE_STOPPING, HIOS_SUPERVISOR_STATUS_OK,
+            1u, HIOS_SUPERVISOR_STATE_STOPPING, HIOS_SUPERVISOR_ACTION_NONE) != 0 ||
+        hios_supervisor_test_rpc(request_endpoint, reply_endpoint, 44u,
+            HIOS_SUPERVISOR_OP_TRANSITION, HIOS_SUPERVISOR_SERVICE_CLIENT_ID,
+            1u, HIOS_SUPERVISOR_STATE_STOPPED, HIOS_SUPERVISOR_STATUS_OK,
+            1u, HIOS_SUPERVISOR_STATE_STOPPED, HIOS_SUPERVISOR_ACTION_NONE) != 0 ||
+        hios_supervisor_test_rpc(request_endpoint, reply_endpoint, 45u,
+            HIOS_SUPERVISOR_OP_UNREGISTER, HIOS_SUPERVISOR_SERVICE_CLIENT_ID,
+            1u, 0u, HIOS_SUPERVISOR_STATUS_OK, 1u,
             HIOS_SUPERVISOR_STATE_STOPPED, HIOS_SUPERVISOR_ACTION_NONE) != 0) {
         puts("HIOS_SUPERVISOR_ERROR test_registry_reset_failed");
         return -1;
