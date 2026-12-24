@@ -19,7 +19,7 @@ def make_elf(code_flags=5, extra_phdr=None, section_type=0):
     phoff = ELF_HEADER.size
     shoff = phoff + len(phdrs) * PROGRAM_HEADER.size
     shnum = 2 if section_type else 1
-    data = bytearray(0x3001)
+    data = bytearray(0x5001)
     ident = b"\x7fELF" + bytes([2, 1, 1]) + bytes(9)
     ELF_HEADER.pack_into(data, 0, ident, 2, 62, 1, 0x600000,
                          phoff, shoff, 0, ELF_HEADER.size,
@@ -53,16 +53,47 @@ class ChildElfValidatorTests(unittest.TestCase):
             validate(make_elf(code_flags=7))
 
     def test_rejects_distinct_segments_sharing_one_page(self):
-        # RX code and RW data are byte-disjoint but share a 4 KiB page.
-        # Hardware permissions apply to the page, so this would become RWX.
-        shared_page_rw = (1, 6, 0x800, 0x600800, 0, 0, 0x100, 0x1000)
+        # RX code and RO data have distinct file ranges but target one page.
+        # Hardware permissions apply to the page, so page separation is required.
+        data = bytearray(make_elf())
+        phoff = ELF_HEADER.unpack_from(data)[5]
+        values = list(PROGRAM_HEADER.unpack_from(data, phoff + PROGRAM_HEADER.size))
+        values[3] = 0x600000
+        PROGRAM_HEADER.pack_into(data, phoff + PROGRAM_HEADER.size, *values)
         with self.assertRaisesRegex(ValueError, "page-level W\\^X"):
-            validate(make_elf(extra_phdr=shared_page_rw))
+            validate(bytes(data))
+
+    def test_rejects_duplicate_gnu_stack_headers(self):
+        duplicate_stack = (0x6474E551, 7, 0, 0, 0, 0, 0, 16)
+        with self.assertRaisesRegex(ValueError, "duplicate or executable GNU_STACK"):
+            validate(make_elf(extra_phdr=duplicate_stack))
+
+    def test_rejects_extra_load_segment(self):
+        extra = (1, 4, 0x4000, 0x603000, 0, 1, 1, 0x1000)
+        with self.assertRaisesRegex(ValueError, "exactly three PT_LOAD"):
+            validate(make_elf(extra_phdr=extra))
+
+    def test_rejects_multi_page_load_segment(self):
+        data = bytearray(make_elf())
+        phoff = ELF_HEADER.unpack_from(data)[5]
+        values = list(PROGRAM_HEADER.unpack_from(data, phoff + PROGRAM_HEADER.size))
+        values[6] = 0x1001
+        PROGRAM_HEADER.pack_into(data, phoff + PROGRAM_HEADER.size, *values)
+        with self.assertRaisesRegex(ValueError, "single-page"):
+            validate(bytes(data))
 
     def test_rejects_tls_program_header(self):
         tls = (7, 4, 0, 0x603000, 0, 0, 0x1000, 0x1000)
         with self.assertRaisesRegex(ValueError, "forbidden program header"):
             validate(make_elf(extra_phdr=tls))
+
+    def test_rejects_overlapping_header_tables(self):
+        data = bytearray(make_elf())
+        values = list(ELF_HEADER.unpack_from(data))
+        values[6] = values[5] + PROGRAM_HEADER.size
+        ELF_HEADER.pack_into(data, 0, *values)
+        with self.assertRaisesRegex(ValueError, "tables overlap"):
+            validate(bytes(data))
 
     def test_rejects_relocation_section(self):
         with self.assertRaisesRegex(ValueError, "relocation section"):

@@ -165,8 +165,12 @@ jobs:
         run: |
           set -Eeuo pipefail
           cp -a "$GITHUB_WORKSPACE/bootstrap" "$RUNNER_TEMP/hios-workspace/HIOS"
+          mkdir -p "$RUNNER_TEMP/hios-workspace/tools"
+          cp "$GITHUB_WORKSPACE/tools/verify_hios_child_elf.py" \
+            "$RUNNER_TEMP/hios-workspace/tools/verify_hios_child_elf.py"
           test -f "$RUNNER_TEMP/hios-workspace/HIOS/CMakeLists.txt"
           test -f "$RUNNER_TEMP/hios-workspace/HIOS/src/main.c"
+          test -f "$RUNNER_TEMP/hios-workspace/tools/verify_hios_child_elf.py"
 
       - name: Configure HIOS root task
         run: |

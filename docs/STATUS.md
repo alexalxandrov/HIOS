@@ -1,3 +1,26 @@
+
+## 2026-12-24 — ELF validator hardening CI evidence
+
+- PR #43 branch head cbe3c296100adaf428b7dbe1d3a9752d96093c8b passed all executed checks:
+  - Host-side tests: PASS — new C ELF validator test reports 15 checks; Python unittest suite reports 103 tests, all OK.
+  - Native x86_64 QEMU build/boot: PASS — CMake pre-embedding ELF validation accepted the actual 48,640-byte child image (SHA-256 71f43e8be0c53cfda04bbfd60b400e06b6a8320bb6b978112f690d1c4af41d90); new C validator compiled into root task; QEMU reached required prototype=10 completion marker.
+  - UEFI/GRUB2/OVMF: PASS — removable GPT/FAT32 image and provenance manifest built; OVMF reached GOP boot marker and passed configured GRUB, NX, ACPI and Multiboot2 framebuffer assertions.
+  - Workflow lint: PASS.
+  - X64 one-session proof checkpoint: SKIPPED; no formal proof result is claimed.
+- The first QEMU attempt failed because CI staged bootstrap without the sibling tools/ directory required by the new CMake verifier. Fixed by staging the exact verifier into the expected sibling path; the complete rerun passed.
+- Detailed evidence and limitations are in AUDIT-COVERAGE.md. The audit remains open; these tests do not establish whole-system security.
+
+
+## 2026-12-24 — ELF validator hardening submitted for review
+
+- Opened implementation work on branch security/harden-child-elf-validation-20261224 (head 3705cb778eb386046dab7f1a828898b3d2c0e94b).
+- Extracted the embedded child ELF validator into a host-testable C module and wired Bootstrap to use it.
+- Aligned Python and C acceptance rules: exact RX/RO/RW segment layout, one 4 KiB page per segment, unique virtual pages, exact entry point, exactly one non-executable GNU_STACK, no relocations, bounded metadata and file ranges.
+- Added C host regression tests and Python tests for duplicate PT_LOAD pages, duplicate/executable GNU_STACK, extra/multi-page segments, malformed table ranges and overlapping ELF metadata tables.
+- Added the Python ELF verifier to the CMake pre-embedding build step, not just post-build CI.
+- No local tests or target builds have been run. CI evidence is pending; do not treat this change as validated until workflow results are inspected.
+- Detailed findings and per-file hashes are recorded in AUDIT-COVERAGE.md.
+
 ## 2026-12-24 — Bootstrap/ELF/VSpace audit pass 1
 
 - PR [#41](https://github.com/alexalxandrov/HIOS/pull/41) merged as `1d1a058c36c66a848884bb6050f09cc5eaa795c0`; the repository-wide audit ledger is now in `main`.
