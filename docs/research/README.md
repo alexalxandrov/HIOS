@@ -208,3 +208,8 @@ The donor model is no longer restricted to selective reference use: all OS ecosy
 Security review covers the complete existing and future repository line-by-line and component-by-component. Findings must be fixed or explicitly dispositioned with regression evidence. The target install model compiles every program and component, including system components, from pinned source during installation with maximum practical debugging enabled. These are project requirements, not completed implementation claims.
 
 Older research reports may contain earlier donor classifications (for example, "reference-only", "not a donor" or "do not copy"). Treat those statements as historical conclusions superseded by the owner direction above; retain their technical observations and file-level licensing cautions, but re-evaluate donor eligibility under the current policy. No report can waive licensing or security gates.
+
+
+## Archived first-boot observations
+
+[HIOS first-boot observations](HIOS-FIRST-BOOT-OBSERVATIONS.md) preserves the owner-reported 2026-12-23 physical GRUB/boot handoff attempts, hosted diagnostic corrections, and the evidence limits. It is historical observation material; the current execution/acceptance plan remains [HIOS-FIRST-PC-BOOT-PLAN.md](HIOS-FIRST-PC-BOOT-PLAN.md).
