@@ -29,6 +29,8 @@ The parser consumes the existing bounded read-only block-session API. The sessio
 - Large regular file sizes through the ext2 LARGE_FILE read-only-compatible feature, with 64-bit byte offsets/sizes.
 - Sparse file holes read as zeroes.
 - A conservative feature mask. Unknown incompat/ro-compat bits, journal presence, resize_inode/reserved-GDT blocks and unsupported inode flags are rejected.
+- Inode-bitmap validation before inode-table reads; block-bitmap validation before direct, indirect and data-block reads. Referenced blocks must be marked allocated and may not point into the group's superblock/GDT prefix, block/inode bitmap or inode table.
+- Read-only lookup of one exact directory-name component, followed by inode loading and directory-entry type/inode-type consistency checking.
 
 ## Explicitly unsupported
 
@@ -77,4 +79,4 @@ The volume exists only as a C array in the test process. No host disk, loop devi
 
 ## Acceptance
 
-The exact-head host workflow must compile with strict GCC warnings and pass the complete generated-image suite. No QEMU/UEFI or hardware acceptance is required for this host-only parser tranche. No physical NVMe operation is part of the test.
+The exact-head host workflow must compile with strict GCC warnings and pass the complete generated-image suite, including ASan/UBSan. A prior exact-head run passed 76 ext2 checks with ASan/UBSan; the latest lookup/bitmap additions are awaiting the new workflow result. No QEMU/UEFI or hardware acceptance is required for this host-only parser tranche. No physical NVMe operation is part of the test.
