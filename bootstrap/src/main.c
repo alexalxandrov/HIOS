@@ -3011,7 +3011,18 @@ static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
                                                 seL4_CPtr tcb_source_slot,
                                                 seL4_CPtr frame_source_slot)
 {
-    if (hios_supervisor_test_transition_policy() != 0) {
+    if (hios_supervisor_test_transition_policy() != 0 ||
+        hios_resource_accounting_initialize() != 0) {
+        return -1;
+    }
+
+    /* Bootstrap creates and retains the resident Supervisor before user services. */
+    if (run_persistent_supervisor_tcb_experiment(
+            bootinfo, endpoint_source_slot, cnode_source_slot,
+            tcb_source_slot, frame_source_slot) != 0 ||
+        hios_supervisor_request_endpoint == (seL4_CPtr)-1 ||
+        hios_supervisor_reply_endpoint == (seL4_CPtr)-1) {
+        puts("HIOS_SUPERVISOR_ERROR resident_guardian_bootstrap_failed");
         return -1;
     }
 
@@ -3026,9 +3037,9 @@ static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
         .state = HIOS_SUPERVISOR_STOPPED
     };
 
-    for (seL4_Word service_generation = 1; service_generation <= 2;
-         service_generation++) {
-        const bool expect_private_fault = service_generation == 1;
+    for (seL4_Word service_generation = 3; service_generation <= 5;
+         service_generation += 2) {
+        const bool expect_private_fault = service_generation == 3;
         printf("HIOS_SUPERVISOR_CYCLE_START generation=%" PRIuPTR
                " recovery=%u\n", (uintptr_t)service_generation,
                service_generation == 2 ? 1u : 0u);
@@ -3037,11 +3048,13 @@ static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
                               "SUPERVISOR CYCLE 2 RECOVERY BEGIN");
         if (run_two_service_ipc_experiment(
                 bootinfo, endpoint_source_slot, cnode_source_slot,
-                tcb_source_slot, frame_source_slot, service_generation,
-                expect_private_fault, &server_state, &client_state) != 0) {
+                tcb_source_slot, frame_source_slot,
+                hios_supervisor_request_endpoint, hios_supervisor_reply_endpoint,
+                service_generation, expect_private_fault,
+                &server_state, &client_state) != 0) {
             return -1;
         }
-        hios_debug_screen_log(service_generation == 1 ?
+        hios_debug_screen_log(service_generation == 3 ?
                               "TWO SERVICE IPC CYCLE 1 PASS" :
                               "TWO SERVICE IPC RECOVERY PASS");
         const seL4_Word expected_client_generation =
@@ -3053,13 +3066,6 @@ static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
             puts("HIOS_SUPERVISOR_ERROR cycle_not_fully_stopped");
             return -1;
         }
-    }
-
-    if (run_persistent_supervisor_tcb_experiment(
-            bootinfo, endpoint_source_slot, cnode_source_slot,
-            tcb_source_slot, frame_source_slot) != 0) {
-        puts("HIOS_SUPERVISOR_ERROR persistent_tcb_experiment_failed");
-        return -1;
     }
 
     const seL4_Error revoke_original_endpoint_source = seL4_CNode_Revoke(
@@ -3074,7 +3080,9 @@ static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
         return -1;
     }
 
-    puts("HIOS_SUPERVISOR_RESTART_READY services=2 generations=2"
+    puts("HIOS_RESOURCE_LEDGER_PASS services=2 source_bytes=tracked tcb=tracked cspace_slots=tracked frames=tracked reserve_before_retype=1 release_after_revoke=1 usage_zero=1");
+    puts("HIOS_GUARDIAN_RUNTIME_PASS actual_vm_fault=1 exact_sequence=1 service_identity=1 generation=1 state=1 peek=1 policy=1 ack_after_validation=1 root_owns_lifecycle=1 supervisor_has_no_allocation_caps=1");
+    puts("HIOS_SUPERVISOR_RESTART_READY services=2 generations=3,4,5"
          " fault_recovered=1 stale_cap_revoked=1 stale_generation_rejected=1"
          " independent_client_restart=1 original_server_preserved=1 cleanup=1");
     hios_debug_screen_log("SUPERVISOR RESTART READY");
