@@ -883,6 +883,7 @@ Validation on that exact head:
 - C ELF validator: PASS — 18 checks.
 - Child ELF validation and debug-section CI assertions: PASS.
 - Native x86_64 QEMU: PASS — ten independent cold boots, including child isolation, service private-fault handling, Guardian/resource accounting, W^X and cleanup.
-- UEFI/GRUB2/OVMF: pending at the time of this status update.
+- UEFI/GRUB2/OVMF: PASS — ten independent cold boots; all 588 GOP banner pixels were read back successfully ([run #51628524907](https://github.com/alexalxandrov/HIOS/actions/runs/51628524907)).
+- Exact-source build provenance manifest: PASS; manifest binds bootstrap commit `b30d46fe5b1fe82a2443e98f712de3c36a2d14cf` to the generated UEFI image.
 
 Stack protection and runtime unwind tables remain explicit freestanding exceptions: HIOS does not yet have a trusted canary seed or a runtime unwinder. The debug ELF retains `.debug_frame` for debugger backtraces. PR #52 remains draft and unmerged; the security audit remains OPEN.
