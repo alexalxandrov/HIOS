@@ -1,3 +1,14 @@
+
+## 2026-12-24 — ELF validator hardening submitted for review
+
+- Opened implementation work on branch security/harden-child-elf-validation-20261224 (head 3705cb778eb386046dab7f1a828898b3d2c0e94b).
+- Extracted the embedded child ELF validator into a host-testable C module and wired Bootstrap to use it.
+- Aligned Python and C acceptance rules: exact RX/RO/RW segment layout, one 4 KiB page per segment, unique virtual pages, exact entry point, exactly one non-executable GNU_STACK, no relocations, bounded metadata and file ranges.
+- Added C host regression tests and Python tests for duplicate PT_LOAD pages, duplicate/executable GNU_STACK, extra/multi-page segments, malformed table ranges and overlapping ELF metadata tables.
+- Added the Python ELF verifier to the CMake pre-embedding build step, not just post-build CI.
+- No local tests or target builds have been run. CI evidence is pending; do not treat this change as validated until workflow results are inspected.
+- Detailed findings and per-file hashes are recorded in AUDIT-COVERAGE.md.
+
 ## 2026-12-24 — Bootstrap/ELF/VSpace audit pass 1
 
 - PR [#41](https://github.com/alexalxandrov/HIOS/pull/41) merged as `1d1a058c36c66a848884bb6050f09cc5eaa795c0`; the repository-wide audit ledger is now in `main`.
