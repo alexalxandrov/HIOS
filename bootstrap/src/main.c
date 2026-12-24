@@ -989,6 +989,7 @@ static int cleanup_child_elf_vspace(hios_child_vspace_context_t *ctx)
     if (hios_rollback_clear(&ctx->journal) != HIOS_ROLLBACK_OK) {
         return -1;
     }
+    puts("HIOS_CHILD_VSPACE_CLEANUP revoke_frames=0 unmap_page_tables=0 release_asid=1");
     puts("HIOS_CHILD_VSPACE_CLEANUP journal=complete retry_safe=1");
     return 0;
 }
