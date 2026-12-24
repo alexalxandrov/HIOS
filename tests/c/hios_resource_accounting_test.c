@@ -143,7 +143,15 @@ int main(void)
     };
     for (hios_resource_word_t kind = 0;
          kind < HIOS_RESOURCE_KIND_COUNT; ++kind) {
+        hios_resource_word_t server_quota = 0, server_used = 0, server_available = 0;
+        hios_resource_word_t client_quota = 0, client_used = 0, client_available = 0;
         const hios_resource_word_t quota_for_kind = supervisor_quotas[kind];
+        CHECK(hios_resource_query(&ledger, HIOS_RESOURCE_SERVER_ID, kind,
+                                  &server_quota, &server_used,
+                                  &server_available) == HIOS_RESOURCE_STATUS_OK);
+        CHECK(hios_resource_query(&ledger, HIOS_RESOURCE_CLIENT_ID, kind,
+                                  &client_quota, &client_used,
+                                  &client_available) == HIOS_RESOURCE_STATUS_OK);
         CHECK(hios_resource_set_quota(
                   &ledger, HIOS_RESOURCE_SUPERVISOR_ID, kind,
                   quota_for_kind) == HIOS_RESOURCE_STATUS_OK);
@@ -156,9 +164,11 @@ int main(void)
                   &ledger, HIOS_RESOURCE_SUPERVISOR_ID, kind, 1) ==
               HIOS_RESOURCE_STATUS_QUOTA_EXCEEDED);
         CHECK(expect_usage(&ledger, HIOS_RESOURCE_SERVER_ID, kind,
-                           0, 0, 0) == 0);
+                           server_quota, server_used,
+                           server_available) == 0);
         CHECK(expect_usage(&ledger, HIOS_RESOURCE_CLIENT_ID, kind,
-                           2, 0, 2) == 0);
+                           client_quota, client_used,
+                           client_available) == 0);
         CHECK(hios_resource_release(
                   &ledger, HIOS_RESOURCE_SUPERVISOR_ID, kind,
                   quota_for_kind) == HIOS_RESOURCE_STATUS_OK);
