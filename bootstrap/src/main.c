@@ -226,6 +226,7 @@ typedef struct {
     uint16_t table_tokens[4];
     size_t table_count;
     uint16_t suspend_token;
+    uint16_t tcb_delete_token;
     uint16_t revoke_token;
     bool tcb_running;
     bool parent_pt_reused;
@@ -653,6 +654,7 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
     ctx->delete_count = 0;
     ctx->table_count = 0;
     ctx->suspend_token = 0;
+    ctx->tcb_delete_token = 0;
     ctx->revoke_token = 0;
     ctx->tcb_running = false;
     ctx->pml4_slot = bootinfo->empty.end - 12;
@@ -689,7 +691,9 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
     }
 
     if (child_reserve_action(ctx, child_rollback_revoke_source,
-                             (uintptr_t)frame_source, &ctx->revoke_token) != 0) {
+                             (uintptr_t)frame_source, &ctx->revoke_token) != 0 ||
+        child_reserve_action(ctx, child_rollback_delete_cap,
+                             (uintptr_t)tcb_slot, &ctx->tcb_delete_token) != 0) {
         return -1;
     }
     if (child_retype_object(ctx, frame_source, seL4_X64_PML4Object, ctx->pml4_slot, "pml4") != 0 ||
