@@ -352,7 +352,7 @@ jobs:
             'HIOS_INDEPENDENT_CLIENT_RESTART_READY old_client_generation=3 new_client_generation=4 server_generation=3 client_only_revoke=1 server_kept_running=1 recovery_ping=1'
             'HIOS_SERVICE_SOURCE_DOMAINS server=1 client=1 control=1 physical_nonoverlap=1'
             'HIOS_SERVICE_REVOKE_ISOLATION client_source_revoked=1 client_caps_gone=1 server_caps_retained=1 server_still_running=1 control_caps_retained=1'
-            'HIOS_SERVICE_CLIENT_POOL_FINAL_REVOKE generations=1,2 descendants=0'
+            'HIOS_SERVICE_CLIENT_POOL_FINAL_REVOKE generation=5 descendants=0'
             'HIOS_SERVICE_SOURCE_CLEANUP server=1 client=1 control=1 all_root_slots_null=1'
             'HIOS_TWO_SERVICE_IPC_READY services=2 separate_cspaces=1 separate_vspaces=1 requests=4 invalid_operation=1 stale_generation=1 shared_frame=1 notification=1 separate_untyped_sources=1 selective_revoke=1 recovery_ping=1 independent_client_restart=1 peer_private_fault=1 cleanup=1'
             'HIOS_PERSISTENT_SUPERVISOR_TCB_READY cspace=separate vspace=separate asid=assigned delegated_caps=2 delegated_untyped=0 device_caps=0'
