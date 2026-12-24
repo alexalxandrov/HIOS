@@ -28,7 +28,6 @@ typedef struct {
     uint64_t ready_generation;
     uint32_t polls_before_response;
     uint32_t polls;
-    int signal_result;
     int poll_error;
     int publish_ready;
     int response_published;
@@ -36,14 +35,6 @@ typedef struct {
     int increment_on_yield;
 } mock_transport_t;
 
-static int mock_signal_request(void *opaque)
-{
-    mock_transport_t *mock = opaque;
-    if (mock == NULL || mock->area == NULL) {
-        return -1;
-    }
-    return mock->signal_result;
-}
 
 static int mock_poll_response(void *opaque, hios_supervisor_ipc_u64_t *badge_out)
 {
@@ -108,7 +99,6 @@ static void mock_yield(void *opaque)
 static hios_supervisor_ipc_ops_t mock_ops(void)
 {
     return (hios_supervisor_ipc_ops_t) {
-        .signal_request = mock_signal_request,
         .poll_response = mock_poll_response,
         .read_ticks = mock_read_ticks,
         .yield = mock_yield
@@ -263,19 +253,13 @@ static void test_bad_badge_and_stale_response_rejected(void)
         &request, &response) == HIOS_SUPERVISOR_IPC_STALE_RESPONSE);
 }
 
-static void test_signal_and_poll_errors(void)
+static void test_poll_error(void)
 {
     hios_supervisor_ipc_area_t area;
     mock_transport_t mock;
     const hios_supervisor_ipc_ops_t ops = mock_ops();
     const hios_supervisor_ipc_request_t request = sample_request();
     hios_supervisor_ipc_response_t response = {0};
-
-    init_mock(&mock, &area);
-    mock.signal_result = -1;
-    CHECK(hios_supervisor_ipc_call(
-        &area, &ops, &mock, mock.response_badge, 100, 10,
-        &request, &response) == HIOS_SUPERVISOR_IPC_SIGNAL_FAILED);
 
     init_mock(&mock, &area);
     mock.poll_error = 1;
@@ -338,7 +322,7 @@ int main(void)
     test_timeout_by_poll_budget();
     test_late_response_is_rejected();
     test_bad_badge_and_stale_response_rejected();
-    test_signal_and_poll_errors();
+    test_poll_error();
     test_ready_handshake();
     test_bad_arguments_and_sequence_exhaustion();
     printf("HIOS_SUPERVISOR_IPC_TEST checks=%u failures=%u\n",
