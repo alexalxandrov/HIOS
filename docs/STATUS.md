@@ -3,7 +3,7 @@
 - PR [#44](https://github.com/alexalxandrov/HIOS/pull/44) merged as `9f96cf7b296d21e63e37089c7578bd6eeb359d27`. The VSpace/service lifecycle findings are now recorded on main.
 - PR #44 final-head checks: native x86_64/QEMU PASS; UEFI/GRUB2/OVMF PASS; hosted refinement workflow lint PASS; formal X64 one-session proof checkpoint SKIPPED.
 - Opened PR [#45](https://github.com/alexalxandrov/HIOS/pull/45) adding a fixed-capacity dependency-aware rollback journal primitive, Bootstrap CMake integration, and host C tests.
-- Latest PR #45 host CI PASS: 111 rollback journal assertions, ASan/UBSan run PASS, and 103 Python tests PASS. Earlier intermediate compile/test-source defects were corrected. Native QEMU and UEFI/OVMF checks are still running.
+- Latest completed PR #45 host CI passed 111 rollback journal assertions, ASan/UBSan, and 103 Python tests. A further test was added for post-registration dependency updates; latest CI is pending. Native QEMU and UEFI/OVMF checks are still running.
 - Important: the journal is not yet wired into child/service VSpace lifecycle code. All five P2 lifecycle findings remain OPEN: HIOS-AUDIT-VSPACE-001/002, HIOS-AUDIT-SERVICE-001/002 and HIOS-AUDIT-TCB-001. No source lifecycle remediation is claimed yet.
 
 ## 2026-12-24 — PR #43 merged; VSpace rollback audit pass 2 opened
