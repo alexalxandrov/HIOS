@@ -666,7 +666,6 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
     ctx->shared_child_frame_slot = bootinfo->empty.end - 3;
     ctx->stack_frame_slot = bootinfo->empty.end - 2;
     ctx->ipc_frame_slot = bootinfo->empty.end - 1;
-    ctx->active = false;
 
     const seL4_CPtr reserved_slots[] = {
         ctx->pml4_slot, ctx->pdpt_slot, ctx->pd_slot, ctx->child_pt_slot,
