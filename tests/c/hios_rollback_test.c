@@ -66,7 +66,8 @@ static void test_dependency_failure_and_retry(void)
     hios_rollback_init(&journal);
 
     /* Register delete first, but make it depend on a later unmap action. */
-    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 10,\n        HIOS_ROLLBACK_DEPENDENCY(2) | HIOS_ROLLBACK_DEPENDENCY(3), &delete_token) == HIOS_ROLLBACK_OK);
+    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 10,
+        HIOS_ROLLBACK_DEPENDENCY(2) | HIOS_ROLLBACK_DEPENDENCY(3), &delete_token) == HIOS_ROLLBACK_OK);
     CHECK(hios_rollback_push(&journal, fake_rollback, &context, 20, 0, &unmap_token) == HIOS_ROLLBACK_OK);
     CHECK(unmap_token == 2);
     CHECK(hios_rollback_push(&journal, fake_rollback, &context, 30, 0, &independent_token) == HIOS_ROLLBACK_OK);
