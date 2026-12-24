@@ -250,3 +250,37 @@ Source ranges: child rollback context and callbacks \`203-590\`; child VSpace se
 
 The journal is integrated only into the isolated child VSpace path. Service VSpace still uses the prior non-journaled path. Host dependency tests model suspension failure/retry ordering, but they do not inject failures into seL4 syscalls or prove kernel syscall atomicity. Runtime validation must confirm that the successful path retains the existing prototype behavior and that the new teardown order does not disturb the reused framebuffer page table.
 
+
+
+## 2026-12-24 — current-main synchronization and additional findings
+
+Current repository baseline: `main` at `7d6edf11b903fc5a682065bba693afb9c9e9397c`. The inventory table above remains a historical inventory for baseline `8629ecf2180567fa6b29f3b68477a88057b7cf85`; its 122-file count and recorded blob hashes must not be treated as current. The current main tree contains 129 tracked file blobs (148 tree entries including directories). A new exact-HEAD inventory and complete line coverage still need to be generated.
+
+### Additional findings observed during this session
+
+| ID | Severity | Location | Finding | Disposition |
+|---|---|---|---|---|
+| HIOS-AUDIT-MANIFEST-001 | P2 | `tools/hios_build_manifest.py:44-84, 180-208` | Provenance inputs `SHA256SUMS` and `bootstrap-run-identity.json` were read without rejecting symlinks; output paths `BUILD-MANIFEST.json` and `BUILD-MANIFEST.sha256` were written with APIs that follow pre-existing symlinks. A crafted artifact directory could redirect a write after input hashes were checked, or substitute an external identity/checksum file. | OPEN on main. Draft PR #48 adds regular-file checks for these inputs, atomic temporary-file replacement for outputs and symlink regression tests. Exact-head CI is pending; do not close until all checks pass and the PR is reviewed/merged. |
+| HIOS-AUDIT-CI-001 | Supply-chain hardening / P2 | `.github/workflows/*.yml` | GitHub Actions are referenced by mutable major tags (examples: `actions/checkout@v4`, `actions/upload-artifact@v4`, `actions/setup-python@v5`, `actions/cache/restore@v4`). A tag can move independently of the repository commit, so workflow behavior is not fully pinned to immutable action commits. | OPEN. Pin third-party actions to verified full commit SHAs and retain release/version comments; add automated policy checks. No compromised action is asserted. |
+| HIOS-AUDIT-GOV-001 | Repository governance / P2 | GitHub `main` branch settings | The GitHub branch metadata reports `protected=false`; required status checks and a protected merge gate are therefore not enforced by branch protection. | OPEN. Recommend owner review of branch protection, required CI checks and review policy. No settings were changed. |
+| HIOS-AUDIT-DOC-001 | Documentation integrity / P2 | `docs/STATUS.md`, this ledger | The previous status chronology ended by identifying `main` as `ef25f615...`, while current main is `7d6edf11...`. This ledger's top-level inventory is also based on an older 122-file snapshot. | OPEN on main. Draft documentation update PR adds the current status snapshot and a requirements coverage matrix; the historical inventory still requires a fresh current-HEAD inventory. |
+
+### Service rollback integration status — PR #47
+
+PR [#47](https://github.com/alexalxandrov/HIOS/pull/47) now integrates the journal into server/client service VSpace lifecycle on branch commit `8d7f23319e85b021b3b308b7d10996672c924e83`. Exact-head host tests, native QEMU and UEFI/GRUB2/OVMF all passed; the UEFI run completed ten cold OVMF boots with GOP write/readback.
+
+This is a material remediation of the earlier service rollback findings, but it is not merged into `main` and is not a final closure:
+- Host tests model the dependency graph; they do not inject failures into actual seL4 syscalls.
+- The resident Supervisor's own startup/READY-handshake containment remains outside the service transaction.
+- Failures before service transaction initialization (early source selection/root-object creation) remain outside the journal.
+- Exhaustive failure injection at each real retype, map, unmap, delete, suspend and revoke operation remains outstanding.
+
+Therefore HIOS-AUDIT-SERVICE-001/002 and the service-related portion of HIOS-AUDIT-TCB-001 remain OPEN pending review, syscall-level fault injection, regression evidence and merge. No lifecycle finding is closed solely by happy-path CI.
+
+### Child VSpace rollback integration status — PR #46
+
+The child VSpace rollback work from PR #46 is present in current main. Current-main host tests, QEMU and UEFI workflows passed on `7d6edf11...`. The old PR #46 "validation pending" note above is historical and superseded by these exact-main workflow results. However, the generic rollback test still does not establish correctness under failure of every actual seL4 syscall; complete syscall-level fault injection remains open.
+
+### Scope remains open
+
+No file has `AUDIT COMPLETE`. The manual review of `main.c` is still partial; the new service lifecycle changes require a fresh line-level review. The inventory must be regenerated against current main before any file-level status is upgraded. CI success, source hashes and boot markers are supporting evidence only, not a security sign-off.
