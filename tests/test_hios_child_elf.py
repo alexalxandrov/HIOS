@@ -67,6 +67,15 @@ class ChildElfValidatorTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "page-level W\\^X"):
             validate(bytes(data))
 
+    def test_rejects_ro_segment_inside_second_rx_page(self):
+        data = bytearray(make_elf(rx_pages=2))
+        phoff = ELF_HEADER.unpack_from(data)[5]
+        values = list(PROGRAM_HEADER.unpack_from(data, phoff + PROGRAM_HEADER.size))
+        values[3] = 0x601000
+        PROGRAM_HEADER.pack_into(data, phoff + PROGRAM_HEADER.size, *values)
+        with self.assertRaisesRegex(ValueError, "page-level W\\^X"):
+            validate(bytes(data))
+
     def test_rejects_duplicate_gnu_stack_headers(self):
         duplicate_stack = (0x6474E551, 7, 0, 0, 0, 0, 0, 16)
         with self.assertRaisesRegex(ValueError, "duplicate or executable GNU_STACK"):
