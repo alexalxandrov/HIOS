@@ -17,7 +17,7 @@ This ledger tracks code, tests, build logic, CI and other executable/configurati
 
 | ID | Severity | Location | Finding | Disposition |
 |---|---|---|---|---|
-| HIOS-AUDIT-CONFIG-001 | Policy gap / P2 | `bootstrap/child/CMakeLists.txt:13-20` | The child payload is explicitly compiled with `NDEBUG`, `-Os`, `-fno-stack-protector`, `-fomit-frame-pointer`, `-fno-asynchronous-unwind-tables` and `-fno-unwind-tables`; no explicit debug-symbol option is set in this target. This conflicts with the newly mandated maximum-practical-debug default. Some freestanding constraints may justify individual exceptions, but they need per-component rationale and an explicit build profile. | OPEN. Not classified as an exploitable vulnerability. Design a freestanding-compatible maximum-debug profile, enumerate necessary exceptions, and add CI assertions over actual compile commands. |
+| HIOS-AUDIT-CONFIG-001 | Policy gap / P2 | `bootstrap/child/CMakeLists.txt:13-20` | On `main`, the child still uses `NDEBUG`, `-Os`, omits frame pointers and has no explicit target debug-symbol option. Draft PR #52 changes the profile to `-Og -g3`, removes `NDEBUG`, enables frame pointers and disables sibling-call optimization; exact-head CI verifies `.debug_info` and `.debug_frame`. Stack protection and runtime unwind tables remain disabled as explicit freestanding exceptions pending a trusted canary seed and unwinder. | OPEN on `main`; PR #52 pending. Not classified as an exploitable vulnerability. Review the debug profile and exceptions before merge; separately design a trusted canary seed and runtime unwinder. |
 | HIOS-AUDIT-ARCH-001 | Architecture risk / P2 | `bootstrap/src/main.c` (4,656 lines) | The root task is a very large monolithic translation unit combining ELF loading, CSpace/TCB/VSpace operations, resource accounting, supervisor orchestration and framebuffer mapping. This increases review complexity and makes line-level assurance difficult. | OPEN. No vulnerability asserted. Map authority boundaries and propose safe extraction into separately testable modules without changing behavior until tests exist. |
 | HIOS-AUDIT-IMPL-001 | Requirements gap / P1 | Installer/package architecture (not implemented) | Compile-everything-during-installation, source-built compiler bootstrap, isolated builds and audit gates are requirements but are not yet implemented in the current repository. | OPEN. Track as architecture/implementation work; do not claim install-time compilation exists. |
 
@@ -136,7 +136,7 @@ Reviewed selected ranges in `bootstrap/src/main.c` (see the exact line ranges in
 
 ### Confirmed observations from inspected ranges
 
-- The embedded ELF parser bounds the ELF header and program-header table against the embedded blob, caps the program-header count, rejects dynamic/interpreter/TLS segments and writable+executable load segments, restricts load segments to one-page mappings in a bounded virtual range, and requires exactly one RX, one R and one RW segment with the fixed entry address. This is a useful set of checks, not a proof that the parser is complete.
+- On `main`, the embedded ELF parser bounds the ELF header and program-header table against the embedded blob, caps the program-header count, rejects dynamic/interpreter/TLS segments and writable+executable load segments, and requires exactly one single-page RX, one R and one RW segment. Draft PR #52 extends the RX contract to one-to-eight 4-KiB pages while keeping R/RW single-page, with page-level overlap checks in both validators. These checks are useful but are not proof that the parser is complete.
 - The ELF parser does not visibly enforce an explicit alignment check on `e_phoff` or pairwise non-overlap of PT_LOAD virtual ranges. Record these as hardening questions for dedicated malformed-ELF tests; no exploitable issue is confirmed because the payload is currently an embedded build artifact and the current mapping path has further kernel map checks.
 - The BootInfo validation checks region ordering/count limits and bounds `extraLen` by the mapped extra-BI page capacity. The framebuffer extra-BI parser validates chunk lengths and framebuffer arithmetic/ranges before retaining metadata. Add malformed chunk alignment/sequence tests; the BootInfo producer is the trusted seL4 boot chain, but parser hardening remains appropriate.
 - The inspected service teardown paths suspend the affected TCB(s) before VSpace cleanup; the isolated-child fault path suspends after the expected fault before deleting its TCB and cleaning the VSpace. This is a positive lifecycle invariant observed in the current call paths, not a general proof for all error paths.
@@ -154,7 +154,7 @@ The following issues were found while comparing the privileged runtime parser wi
 |---|---|---|---|---|
 | HIOS-AUDIT-ELF-001 | Hardening / P2 | bootstrap/src/main.c:175-260 at baseline 911fa20 | The C parser bounded each PT_LOAD to one aligned page but did not reject two PT_LOAD headers naming the same virtual page. The Python verifier rejected page overlap. A duplicate mapping would be expected to fail during seL4 mapping and abort child setup; no W+X or privilege escalation was demonstrated. | Extracted a shared host-testable C validator; it rejects duplicate load pages before mapping. Added a C regression case. |
 | HIOS-AUDIT-ELF-002 | Validator consistency / P2 | tools/verify_hios_child_elf.py:57-93 at baseline | The Python verifier retained only the last PT_GNU_STACK entry, so an executable stack header followed by a non-executable one could pass. The C parser rejected an executable entry. | Both validators now require exactly one non-executable GNU_STACK entry; added a duplicate-header regression case. |
-| HIOS-AUDIT-ELF-003 | Validator consistency / P2 | Python verifier vs. validate_embedded_child_elf | Python accepted more than three PT_LOAD segments and some multi-page/misaligned layouts that the runtime loader did not support. CI and runtime therefore enforced different image contracts. | Both validators now require exactly three single-page PT_LOAD segments, 4 KiB alignment, the fixed entry, exact RX/R/RW layout and bounded file ranges. |
+| HIOS-AUDIT-ELF-003 | Validator consistency / P2 | Python verifier vs. validate_embedded_child_elf | The main-branch contract is three single-page PT_LOAD segments; the runtime loader previously mapped one RX frame only. | Draft PR #52 keeps exactly three PT_LOAD segments, allows one-to-eight RX pages, retains single-page R/RW segments, checks page-level overlap and enforces the same bound in both Python and C validators. Exact-head host tests pass; keep the finding open on main until merge. |
 | HIOS-AUDIT-BUILD-001 | Build-gate gap / P2 | bootstrap/CMakeLists.txt at baseline | The host ELF verifier ran in CI after the build but was not a dependency of the local CMake embed step. A local build could embed an ELF without running that verifier. | Added the verifier as a command and dependency before the ELF is embedded. |
 
 ### ELF validator implementation merged in PR #43
@@ -189,16 +189,16 @@ Baseline: main commit `7c6f85ae45f346964a59198dc16e0ea73559fa3a`; `bootstrap/src
 
 | ID | Severity | Exact range | Finding | Evidence / impact |
 |---|---|---|---|---|
-| HIOS-AUDIT-VSPACE-001 | P2 | `bootstrap/src/main.c:310-350, 580-583, 3616-3621` | Partial child VSpace construction is not rollback-capable. `ctx->active` is set false before allocations and true only after all setup/probes succeed. The caller returns immediately when construction fails and does not call cleanup. | Any failure after one or more successful retypes/maps leaves those caps/mappings in place; the TCB and source descendants may also remain. No exploit is demonstrated; this is a confirmed error-path resource-lifecycle defect. |
-| HIOS-AUDIT-VSPACE-002 | P2 | `bootstrap/src/main.c:586-657` | Child VSpace cleanup short-circuits on the first failed unmap/delete and has no per-resource progress state. | If earlier unmaps succeed and a later one fails, a retry starts from the first frame and attempts to unmap an already-unmapped cap again; cleanup can become permanently unable to reach later resources. Partial cleanup state is not represented. |
-| HIOS-AUDIT-SERVICE-001 | P2 | `bootstrap/src/main.c:1607-1807, 2232-2284, 2480-2575` | Service VSpace construction returns immediately on partial retype/map/configuration failure; no rollback is invoked by the startup caller. | Previously retyped page tables/frames and any successful mappings remain. Server construction can complete before client construction fails. This is a confirmed partial-startup cleanup gap, not a demonstrated privilege escalation. |
-| HIOS-AUDIT-SERVICE-002 | P2 | `bootstrap/src/main.c:2232-2284, 2731-2737, 2932-2942` | Service teardown is not progress-tracked and stops at first unmap/delete error. | A retry repeats earlier successful unmaps/deletes; no independent cleanup attempts or retry-safe state exists. Current call sites suspend TCBs first, which is a positive precondition, but it does not solve partial cleanup. |
+| HIOS-AUDIT-VSPACE-001 | P2 | `bootstrap/src/main.c` child VSpace construction | Baseline child VSpace construction could return after partial retype/map without invoking cleanup. PR #46 (merged to main) integrates the rollback journal, reserves inverse actions before retype/map, and invokes rollback on failed setup. | PARTIAL. PR #46 closes the basic partial-construction leak path. Remaining assurance gaps: failure injection at each actual seL4 retype/map/configure step, plus review of failures that occur before the transaction is initialized. No exploit is demonstrated. |
+| HIOS-AUDIT-VSPACE-002 | P2 | `bootstrap/src/main.c` child VSpace rollback | Baseline cleanup had no per-resource retry state. PR #46 replaces the child teardown sequence with a dependency-ordered rollback journal, retrying pending actions and preserving completed actions. | PARTIAL. Host tests cover ordering and a modeled suspend failure, but actual seL4 syscall failure injection across every unmap/delete/revoke stage remains outstanding. |
+| HIOS-AUDIT-SERVICE-001 | P2 | `bootstrap/src/main.c` service VSpace construction | Baseline service construction returned on partial retype/map/configuration failure without a transaction. PR #47 (open, non-draft) reserves rollback actions before service retypes/maps and routes failures after transaction initialization through fail-closed cleanup of services and owned untyped sources. | PARTIAL / PR #47 pending merge. Early source selection/root-object failures before transaction initialization remain outside the journal; actual seL4 syscall fault injection is not yet exhaustive. No privilege escalation is demonstrated. |
+| HIOS-AUDIT-SERVICE-002 | P2 | `bootstrap/src/main.c` service teardown | Baseline teardown lacked progress tracking. PR #47 adds dependency-ordered service VSpace rollback, suspend-before-unmap, per-cap delete tracking and source revoke after owned caps are gone. | PARTIAL / PR #47 pending merge. Host tests model rollback order and suspend retry; exhaustive injected failures at actual service unmap/delete/revoke syscalls remain required. |
 
 ### Additional TCB lifecycle finding
 
 | ID | Severity | Exact ranges | Finding | Disposition |
 |---|---|---|---|---|
-| HIOS-AUDIT-TCB-001 | P2 | `bootstrap/src/main.c:2111-2131, 2591-2617, 2847-2859, 483-510, 3616-3621`; `bootstrap/child/payload.c:97-216, 218-353, 357-383` | Several post-`seL4_TCB_Resume` failure exits return without a guaranteed suspend/teardown. In the service path, the server is resumed before the client; a client-resume or supervisor-transition failure returns while the server remains active. The persistent supervisor's invalid READY handshake also returns without suspending its TCB. Child setup's unexpected IPC validation failure previously returned before deleting the TCB or invoking VSpace cleanup. | Child VSpace path partially addressed in PR #46: resume state is journaled, cleanup retries suspension before unmapping, and the caller attempts rollback on setup failure. Service and resident-supervisor post-resume paths remain OPEN. No privilege escalation is demonstrated. |
+| HIOS-AUDIT-TCB-001 | P2 | Child, service and resident-supervisor TCB lifecycle | PR #46 (merged) journals child TCB suspension/deletion and makes child VSpace cleanup depend on successful suspension. PR #47 (open, non-draft) adds service TCB suspend/delete actions and routes post-initialization service failures through rollback. | PARTIAL. Service lifecycle coverage is proposed in PR #47; resident-supervisor startup/invalid READY-handshake paths remain outside the service transaction. Actual TCB syscall failure injection and exhaustive post-resume path coverage remain outstanding. No privilege escalation is demonstrated. |
 
 ### Positive invariants observed
 
@@ -250,3 +250,60 @@ Source ranges: child rollback context and callbacks \`203-590\`; child VSpace se
 
 The journal is integrated only into the isolated child VSpace path. Service VSpace still uses the prior non-journaled path. Host dependency tests model suspension failure/retry ordering, but they do not inject failures into seL4 syscalls or prove kernel syscall atomicity. Runtime validation must confirm that the successful path retains the existing prototype behavior and that the new teardown order does not disturb the reused framebuffer page table.
 
+
+
+## 2026-12-24 — current-main synchronization and additional findings
+
+Current repository baseline: `main` at `7d6edf11b903fc5a682065bba693afb9c9e9397c`. The inventory table above remains a historical inventory for baseline `8629ecf2180567fa6b29f3b68477a88057b7cf85`; its 122-file count and recorded blob hashes must not be treated as current. The current main tree contains 129 tracked file blobs (148 tree entries including directories). A new exact-HEAD inventory and complete line coverage still need to be generated.
+
+### Additional findings observed during this session
+
+| ID | Severity | Location | Finding | Disposition |
+|---|---|---|---|---|
+| HIOS-AUDIT-BOOTINFO-001 | Input validation / P2 | `tools/hios_untyped_inventory.py` | The inventory builder accepted manually constructed `BootInfo` objects whose untyped CNode slot interval extended beyond root CNode capacity or overlapped fixed initial capability slots. The normal binary parser rejected these cases, but the inventory helper advertised independent validation of synthetic/future objects. | OPEN on main. Draft PR #51 validates CNode size bits, slot interval bounds and fixed-slot overlap; host Python tests, C tests and rollback ASan/UBSan passed on exact head. Keep open until reviewed and merged. No allocator or retype action is performed by this helper. |
+| HIOS-AUDIT-MANIFEST-001 | P2 | `tools/hios_build_manifest.py:44-84, 180-208` | Provenance inputs `SHA256SUMS` and `bootstrap-run-identity.json` were read without rejecting symlinks; output paths `BUILD-MANIFEST.json` and `BUILD-MANIFEST.sha256` were written with APIs that follow pre-existing symlinks. A crafted artifact directory could redirect a write after input hashes were checked, or substitute an external identity/checksum file. | OPEN on main. Draft PR #48 adds regular-file checks for these inputs, atomic temporary-file replacement for outputs and symlink regression tests. Exact-head host tests (106 Python tests), native QEMU and UEFI/OVMF (ten cold boots) passed on `5402a749`; keep OPEN on main until the PR is reviewed and merged. |
+| HIOS-AUDIT-CI-001 | Supply-chain hardening / P2 | `.github/workflows/*.yml` | GitHub Actions on main are referenced by mutable major tags (examples: `actions/checkout@v4`, `actions/upload-artifact@v4`, `actions/setup-python@v5`, `actions/cache/restore@v4`). A tag can move independently of the repository commit, so workflow behavior is not fully pinned to immutable action commits. | OPEN on main. Draft PR #50 pins all external actions in seven workflow files to full commit SHAs whose GitHub commit metadata reports valid signatures; host tests, QEMU, UEFI/OVMF and workflow lint jobs passed on its exact head. Keep open until reviewed and merged. No compromised action is asserted. |
+| HIOS-AUDIT-GOV-001 | Repository governance / P2 | GitHub `main` branch settings | The GitHub branch metadata reports `protected=false`; required status checks and a protected merge gate are therefore not enforced by branch protection. | OPEN. Recommend owner review of branch protection, required CI checks and review policy. No settings were changed. |
+| HIOS-AUDIT-DOC-001 | Documentation integrity / P2 | `docs/STATUS.md`, this ledger | The previous status chronology ended by identifying `main` as `ef25f615...`, while current main is `7d6edf11...`. This ledger's top-level inventory is also based on an older 122-file snapshot. | OPEN on main. Draft documentation update PR adds the current status snapshot and a requirements coverage matrix; the historical inventory still requires a fresh current-HEAD inventory. |
+
+### Service rollback integration status — PR #47
+
+PR [#47](https://github.com/alexalxandrov/HIOS/pull/47) now integrates the journal into server/client service VSpace lifecycle on branch commit `8d7f23319e85b021b3b308b7d10996672c924e83`. Exact-head host tests, native QEMU and UEFI/GRUB2/OVMF all passed; the UEFI run completed ten cold OVMF boots with GOP write/readback.
+
+This is a material remediation of the earlier service rollback findings, but it is not merged into `main` and is not a final closure:
+- Host tests model the dependency graph; they do not inject failures into actual seL4 syscalls.
+- The resident Supervisor's own startup/READY-handshake containment remains outside the service transaction.
+- Failures before service transaction initialization (early source selection/root-object creation) remain outside the journal.
+- Exhaustive failure injection at each real retype, map, unmap, delete, suspend and revoke operation remains outstanding.
+
+Therefore HIOS-AUDIT-SERVICE-001/002 and the service-related portion of HIOS-AUDIT-TCB-001 remain OPEN pending review, syscall-level fault injection, regression evidence and merge. No lifecycle finding is closed solely by happy-path CI.
+
+### Child VSpace rollback integration status — PR #46
+
+The child VSpace rollback work from PR #46 is present in current main. Current-main host tests, QEMU and UEFI workflows passed on `7d6edf11...`. The old PR #46 "validation pending" note above is historical and superseded by these exact-main workflow results. However, the generic rollback test still does not establish correctness under failure of every actual seL4 syscall; complete syscall-level fault injection remains open.
+
+### Scope remains open
+
+No file has `AUDIT COMPLETE`. The manual review of `main.c` is still partial; the new service lifecycle changes require a fresh line-level review. The inventory must be regenerated against current main before any file-level status is upgraded. CI success, source hashes and boot markers are supporting evidence only, not a security sign-off.
+
+
+### Debug-profile finding clarification from exact build evidence
+
+The initial wording of HIOS-AUDIT-CONFIG-001 should not be read as evidence that the child ELF contains no debug information. Inspection of the exact PR #47 QEMU evidence artifact from run `51622388065` showed:
+
+- `CMAKE_BUILD_TYPE=Debug` and `KernelDebugBuild=ON` in the captured `CMakeCache.txt`.
+- The child ELF contains `.debug_info`, `.debug_abbrev`, `.debug_line`, `.debug_frame` and symbol/string tables.
+- The loadable RX `.text` section is `0x0fe4` bytes (4,068 bytes) inside the single 4-KiB page enforced by `bootstrap/child/child.ld`, leaving only 28 bytes.
+- The child target still explicitly defines `NDEBUG`, uses `-Os`, uses `-fomit-frame-pointer`, disables runtime unwind tables and disables stack protector. The ELF's `.debug_frame` is present, so the absence of runtime `.eh_frame` must not be described as absence of all unwind/debug metadata.
+
+The original finding was a policy gap, not a confirmed vulnerability. The one-page RX constraint was subsequently raised as an explicit architecture decision and the owner approved expansion. Draft PR #52 implements up to eight RX pages, per-page frames and service mappings, `-Og -g3`, assertions and frame pointers. Exact-head host tests, ten cold QEMU runs and ten cold UEFI/OVMF boots pass; OVMF read back all 588 GOP banner pixels. The remaining debug-profile exceptions are stack protection (no trusted canary seed yet) and runtime unwind tables (no unwinder); `.debug_frame` is retained for debugger backtraces. The finding remains OPEN on main until PR #52 is reviewed and merged.
+
+
+### GitHub Actions immutable pinning — PR #50
+
+Draft PR [#50](https://github.com/alexalxandrov/HIOS/pull/50) pins all external GitHub Actions in the repository's nine workflow files to full commit SHAs. The upstream tag references were resolved and the commit metadata reports valid signatures for each pinned action. Exact-head host tests, QEMU, UEFI/OVMF (ten cold boots), and the applicable workflow lint/actionlint jobs passed. Formal l4v proof jobs were skipped by their explicit pull-request policy. The finding remains OPEN on main until review and merge; branch protection is a separate owner decision.
+
+
+### Untyped inventory CNode bounds — PR #51
+
+Draft PR [#51](https://github.com/alexalxandrov/HIOS/pull/51) hardens `build_untyped_inventory()` for manually constructed/future `BootInfo` objects by checking root CNode size bits, untyped slot region end against CNode capacity, and overlap with fixed initial capability slots. Exact-head Python tests, C tests and rollback ASan/UBSan passed. The helper remains a non-mutating metadata inventory; no allocator or retype behavior was added. Finding HIOS-AUDIT-BOOTINFO-001 remains OPEN on main until reviewed and merged.

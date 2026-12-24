@@ -806,3 +806,84 @@ PR #39 remains a draft and has not been merged. Exact-head validation passed on 
 - Hosted workflow lint: **PASS**. The separate one-session formal-proof checkpoint was **SKIPPED** by the public hosted runner; no new proof result is claimed ([run](https://github.com/alexalxandrov/HIOS/actions/runs/51554213629)).
 
 The validated emulator results do not qualify physical hardware. ADR-0002 remains PROPOSED pending project-owner review. General timeout/cancellation semantics, malformed transport fuzzing, target performance measurements and final public ABI selection remain open. Physical Target 001 USB boot, UART capture, GOP display/readback and repeatability remain NOT RUN / UNQUALIFIED until performed on the device with a recorded exact image SHA-256 and hardware evidence. `main` remains unchanged at `ef25f6159625eb801edff2eb568d8bbc4401c5bc`.
+
+
+## 2026-12-24 — audit session current snapshot
+
+This entry supersedes earlier statements in this chronology that identify `main` as `ef25f6159625eb801edff2eb568d8bbc4401c5bc`. The current repository snapshot at the start of this audit session is:
+
+- `main`: `7d6edf11b903fc5a682065bba693afb9c9e9397c`.
+- Current tracked tree: 129 file blobs (148 tree entries including directories); the older audit inventory at baseline `8629ecf` is historical and is not a current file/hash inventory.
+- Current-main native bootstrap/QEMU workflow: PASS ([run #51620997741](https://github.com/alexalxandrov/HIOS/actions/runs/51620997741)).
+- Current-main host-side tests: PASS ([run #51620997762](https://github.com/alexalxandrov/HIOS/actions/runs/51620997762)).
+- Current-main UEFI/GRUB2/OVMF workflow: PASS ([run #51620997900](https://github.com/alexalxandrov/HIOS/actions/runs/51620997900)).
+- Physical Target 001 remains UNQUALIFIED. No Secure Boot, measured boot, physical IOMMU/DMA, SMP, production driver, storage/network, or whole-system proof qualification is inferred from these hosted tests.
+
+### Service VSpace rollback — PR #47, not merged
+
+PR [#47](https://github.com/alexalxandrov/HIOS/pull/47) integrates the fixed-capacity rollback journal into server/client service VSpace setup and teardown. Exact PR head after the compile fix: `8d7f23319e85b021b3b308b7d10996672c924e83`.
+
+- Host-side Python/C tests: PASS ([run #51622388087](https://github.com/alexalxandrov/HIOS/actions/runs/51622388087)).
+- Native x86_64/QEMU: PASS ([run #51622388065](https://github.com/alexalxandrov/HIOS/actions/runs/51622388065)).
+- UEFI/GRUB2/OVMF: PASS ([run #51622388096](https://github.com/alexalxandrov/HIOS/actions/runs/51622388096)); the run completed ten independent cold OVMF boots and verified GOP banner write/readback on each.
+- The first QEMU attempt failed at CMake compilation because `service_copy_cap()` had an unused `name` parameter under `-Werror`. The follow-up commit uses the parameter in the diagnostic and the corrected exact-head QEMU job passed.
+- The host test models the dependency graph; it does not inject faults into actual seL4 syscalls. Supervisor startup/handshake containment and failures before service transaction initialization remain outside this journal. This PR is not a security sign-off and has not been merged.
+
+### UEFI provenance symlink hardening — PR #48, draft
+
+Draft PR [#48](https://github.com/alexalxandrov/HIOS/pull/48) addresses symlink handling in `tools/hios_build_manifest.py`:
+- The manifest writer now writes temporary files and atomically replaces the output paths, rather than following pre-existing output symlinks.
+- `SHA256SUMS` and `bootstrap-run-identity.json` symlink inputs are rejected.
+- Regression tests cover output symlinks targeting `kernel.elf` and `grub.cfg`, plus symlinked provenance inputs.
+- The bootstrap/QEMU workflow path filter now includes `tools/hios_build_manifest.py`, because the UEFI workflow requires a successful bootstrap artifact for the exact same commit.
+- Exact-head host-side Python/C tests: PASS (106 Python tests, including all three symlink regression tests; [run #51623283342](https://github.com/alexalxandrov/HIOS/actions/runs/51623283342)).
+- Exact-head native bootstrap/QEMU: PASS ([run #51623283331](https://github.com/alexalxandrov/HIOS/actions/runs/51623283331)).
+- Exact-head UEFI/GRUB2/OVMF: PASS, including exact-SHA artifact resolution and ten independent cold OVMF GOP write/readback runs ([run #51623283355](https://github.com/alexalxandrov/HIOS/actions/runs/51623283355)).
+- The PR remains draft and unmerged; the finding remains OPEN on main until reviewed and merged.
+
+### Audit scope and current blockers
+
+The audit remains OPEN. No file has final security sign-off. The requirements coverage matrix is in [REQUIREMENTS-COVERAGE.md](REQUIREMENTS-COVERAGE.md). Outstanding items include:
+- full current-HEAD line-by-line inventory and review;
+- service syscall-level fault injection and supervisor post-resume containment;
+- maximum-practical-debug build profile and per-component exceptions;
+- install-time source compilation, package manager and isolated build architecture;
+- immutable GitHub Action pins and branch protection / required checks;
+- Secure Boot, signed updates, physical recovery and Target 001 qualification;
+- IOMMU/DMA, SMP, device drivers, storage/network and desktop implementation.
+
+No PR was merged, no release was created, and no physical device, disk, firmware, EFI variable, Secure Boot key or host configuration was changed during this audit session.
+
+
+### GitHub Actions immutable pinning — PR #50
+
+Draft PR [#50](https://github.com/alexalxandrov/HIOS/pull/50) replaces all external major-tag action references with immutable full commit SHAs. The six upstream action commits were resolved from their major tags and GitHub reports valid signatures. Exact-head host tests, QEMU, UEFI/OVMF (ten independent cold boots), and the applicable workflow lint/actionlint jobs passed. The actual l4v proof execution jobs were skipped by their explicit PR policy. PR #50 remains draft and unmerged; main branch protection and required-check enforcement remain an owner decision.
+
+
+### Untyped inventory bounds hardening — PR #51
+
+Draft PR [#51](https://github.com/alexalxandrov/HIOS/pull/51) validates manually constructed `BootInfo` objects before mapping untyped descriptors to CNode slots. It rejects invalid root CNode size bits, untyped regions extending beyond CNode capacity, and non-empty regions overlapping fixed initial capability slots. Exact-head host Python tests, C tests and rollback ASan/UBSan passed. The helper remains metadata-only; the PR is draft and unmerged.
+
+
+### Owner-approved multi-page child RX and debug profile — PR #52
+
+Draft PR [#52](https://github.com/alexalxandrov/HIOS/pull/52) implements the approved expansion of the child payload RX mapping from one 4-KiB page to a maximum of eight pages.
+
+- Child target build profile: `-Og -g3`; `NDEBUG` removed; frame pointers retained; sibling-call optimization disabled.
+- Exact linked child ELF: RX `PT_LOAD` size `0x1b3e` (two 4-KiB pages), followed by single-page R/NX and RW/NX segments. `.debug_info` and `.debug_frame` are present and required by CI.
+- Both host Python and in-bootstrap C ELF validators accept 1–8 RX pages, reject 9 pages, reject RO/RW multi-page segments, and reject page-level overlap.
+- Root child VSpace and server/client/supervisor service VSpaces allocate distinct RX frames per page, retain RX-not-W rights, and clean up each mapped frame. Resource quotas are derived from the actual RX page count.
+- The server-private page moved to `0x00610000`, outside the bounded child ELF image window.
+- Fault-IP validation now checks membership in the actual RX `PT_LOAD` segment instead of assuming code fits in the first 4-KiB page.
+
+Exact PR head: `b30d46fe5b1fe82a2443e98f712de3c36a2d14cf`.
+
+Validation on that exact head:
+- Host-side Python tests: PASS — 106 tests.
+- C ELF validator: PASS — 18 checks.
+- Child ELF validation and debug-section CI assertions: PASS.
+- Native x86_64 QEMU: PASS — ten independent cold boots, including child isolation, service private-fault handling, Guardian/resource accounting, W^X and cleanup.
+- UEFI/GRUB2/OVMF: PASS — ten independent cold boots; all 588 GOP banner pixels were read back successfully ([run #51628524907](https://github.com/alexalxandrov/HIOS/actions/runs/51628524907)).
+- Exact-source build provenance manifest: PASS; manifest binds bootstrap commit `b30d46fe5b1fe82a2443e98f712de3c36a2d14cf` to the generated UEFI image.
+
+Stack protection and runtime unwind tables remain explicit freestanding exceptions: HIOS does not yet have a trusted canary seed or a runtime unwinder. The debug ELF retains `.debug_frame` for debugger backtraces. PR #52 remains draft and unmerged; the security audit remains OPEN.
