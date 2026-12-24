@@ -1,3 +1,11 @@
+## 2026-12-24 — universal donor/security/source-build policy merged; repository audit opened
+
+- PR [#40](https://github.com/alexalxandrov/HIOS/pull/40) merged to `main` as `8629ecf2180567fa6b29f3b68477a88057b7cf85`. It establishes universal OS donor eligibility (including Windows and macOS/Darwin), direct source reuse where licensing permits, whole-repository security review, compile-everything-during-installation, maximum-practical-debug defaults, and source-built compiler bootstrap requirements.
+- These are project requirements, not claims that compile-on-install, universal donor integrations or complete security coverage are already implemented.
+- Security audit ledger: [docs/security/AUDIT-COVERAGE.md](security/AUDIT-COVERAGE.md). Baseline tree: 140 tracked paths; 59 source/build/test/tool/CI/patch candidates inventoried. No file has final security sign-off. Thirteen small C/header files received only an initial manual read; independent review and tests remain.
+- Initial audit items: child payload build flags conflict with maximum-debug policy (`NDEBUG`, `-Os`, no stack protector/frame pointer/unwind tables; OPEN policy gap); the 4,656-line root-task translation unit presents reviewability risk; compile-on-install and source-built toolchain remain unimplemented requirements.
+- No runtime/source changes or tests were made in this audit kickoff. The next audit tranche is build configuration/provenance, ELF loader and VSpace/capability construction, then lifecycle cleanup and IPC.
+
 ## 2026-12-24 — PR #39 merged; Guardian recovery and Resource Accounting prototype
 
 - PR [#39](https://github.com/alexalxandrov/HIOS/pull/39) merged to `main` after explicit owner authorization. The merge integrates the root-owned Guardian recovery path, four-owner/seven-dimension resource ledger, bounded deadline-queue module, strict Supervisor wire decoder, tests and research documentation.
