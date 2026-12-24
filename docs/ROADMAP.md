@@ -1,6 +1,15 @@
 # HIOS roadmap
 
-## Feature-branch progress — 2026-12-24 (not merged)
+## Latest integration — 2026-12-24
+
+PR [#39](https://github.com/alexalxandrov/HIOS/pull/39) has been merged into `main` from `feature/guardian-resource-accounting-prototype` at source head `27ae9367bacb9cfc4501d9d41a104cc0867812c6`.
+
+- Host tests, native QEMU, UEFI/GRUB2/OVMF and hosted workflow lint passed on the exact PR head. The X64 one-session formal-proof checkpoint was skipped.
+- The owner reports successful physical Target 001 boot from the delivered USB image, successful Guardian Recovery and stable operation during the test. This is owner-reported bring-up evidence; raw UART capture, physical GOP pixel readback, exact media-hash/read-back evidence and cold-cycle repeatability are not retained. Hardware is not fully qualified.
+- The image is an unsigned developer image, not Secure Boot qualified. ADR-0002 remains PROPOSED.
+- Follow-up work remains: timer/IRQ integration for deadlines, concurrency-safe accounting, complete resource taxonomy, stable ABI decisions, formal assurance, platform security, device/IOMMU qualification, storage, input, networking and desktop.
+
+## Historical feature-branch snapshot — 2026-12-24 (before PR #39 merge)
 
 PR [#39](https://github.com/alexalxandrov/HIOS/pull/39) remains a Draft on `feature/guardian-resource-accounting-prototype`; `main` is unchanged.
 
