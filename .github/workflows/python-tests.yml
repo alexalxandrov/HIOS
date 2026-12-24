@@ -100,6 +100,15 @@ jobs:
             -o "$RUNNER_TEMP/hios-elf-test"
           "$RUNNER_TEMP/hios-elf-test"
 
+      - name: Compile and run HIOS bounded Supervisor IPC C tests
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic \\
+            -I bootstrap/include \\
+            tests/c/hios_supervisor_ipc_test.c bootstrap/src/hios_supervisor_ipc.c \\
+            -o "$RUNNER_TEMP/hios-supervisor-ipc-test"
+          "$RUNNER_TEMP/hios-supervisor-ipc-test"
+
       - name: Compile and run HIOS rollback journal C tests
         run: |
           set -Eeuo pipefail
