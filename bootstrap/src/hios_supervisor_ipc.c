@@ -17,9 +17,8 @@ static void ipc_memory_barrier(void)
 
 static int valid_ops(const hios_supervisor_ipc_ops_t *ops)
 {
-    return ops != 0 && ops->signal_request != 0 &&
-           ops->poll_response != 0 && ops->read_ticks != 0 &&
-           ops->yield != 0;
+    return ops != 0 && ops->poll_response != 0 &&
+           ops->read_ticks != 0 && ops->yield != 0;
 }
 
 static int valid_deadline(hios_supervisor_ipc_u64_t timeout_ticks, hios_supervisor_ipc_u64_t max_polls)
@@ -226,9 +225,10 @@ hios_supervisor_ipc_status_t hios_supervisor_ipc_call(
     area->request_sequence = sequence;
     ipc_memory_barrier();
 
-    if (ops->signal_request(ops_context) != 0) {
-        return HIOS_SUPERVISOR_IPC_SIGNAL_FAILED;
-    }
+    /* The shared-page sequence is the request publication. Yield in the
+     * bounded poll loop schedules the child; a blocking endpoint rendezvous
+     * or an unconsumed request notification is deliberately not used.
+     */
 
     for (hios_supervisor_ipc_u64_t poll = 0; poll < max_polls; ++poll) {
         if (deadline_expired(start, ops->read_ticks(ops_context), timeout_ticks)) {
