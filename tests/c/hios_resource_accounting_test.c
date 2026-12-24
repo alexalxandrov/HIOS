@@ -7,7 +7,7 @@ static unsigned checks;
 #define CHECK(x) do { \
     ++checks; \
     if (!(x)) { \
-        fprintf(stderr, "FAIL line=%d: %s\\n", __LINE__, #x); \
+        fprintf(stderr, "FAIL line=%d: %s\n", __LINE__, #x); \
         return 1; \
     } \
 } while (0)
@@ -199,6 +199,6 @@ int main(void)
                        HIOS_RESOURCE_UNTYPED_BYTES, ULONG_MAX, 0,
                        ULONG_MAX) == 0);
 
-    printf("HIOS_RESOURCE_ACCOUNTING_TEST_PASS checks=%u\\n", checks);
+    printf("HIOS_RESOURCE_ACCOUNTING_TEST_PASS checks=%u\n", checks);
     return 0;
 }
