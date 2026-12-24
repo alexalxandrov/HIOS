@@ -3131,6 +3131,12 @@ static int cleanup_service_vspace(hios_service_context_t *ctx)
                prefix, (uintptr_t)hios_rollback_pending_count(&ctx->journal));
         return -1;
     }
+    if (ctx->revoke_token == 0 &&
+        seL4_CNode_Revoke(seL4_CapInitThreadCNode,
+                          ctx->source_slot, seL4_WordBits) != seL4_NoError) {
+        puts("HIOS_SERVICE_ERROR fallback_source_revoke_failed");
+        return -1;
+    }
     for (seL4_Word i = 0; i < ctx->slot_count; ++i) {
         if (require_cap_tag(ctx->slots[i], HIOS_CAP_TAG_NULL,
                             "service_vspace_slot_after_rollback") != 0) {
