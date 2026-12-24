@@ -2337,8 +2337,6 @@ static int service_set_dependencies(hios_service_context_t *ctx)
         HIOS_ROLLBACK_DEPENDENCY(ctx->suspend_token);
     const uint64_t tcb_delete_dependency = ctx->tcb_delete_token == 0 ? 0 :
         HIOS_ROLLBACK_DEPENDENCY(ctx->tcb_delete_token);
-    const uint64_t cnode_delete_dependency = ctx->cnode_delete_token == 0 ? 0 :
-        HIOS_ROLLBACK_DEPENDENCY(ctx->cnode_delete_token);
     uint64_t child_slot_dependencies = 0;
     for (size_t i = 0; i < 5; ++i) {
         child_slot_dependencies |= HIOS_ROLLBACK_DEPENDENCY(ctx->child_slot_tokens[i]);
@@ -2398,7 +2396,6 @@ static int service_set_dependencies(hios_service_context_t *ctx)
             return -1;
         }
     }
-    (void)cnode_delete_dependency;
     return 0;
 }
 
@@ -2467,7 +2464,13 @@ static int service_table_map_dispatch(
         error = seL4_X86_PageTable_Map(slot, vspace, vaddr,
                                        seL4_X86_Default_VMAttributes);
     }
-    return error == seL4_NoError ? 0 : -1;
+    if (error != seL4_NoError) {
+        printf("HIOS_SERVICE_ERROR table_map_failed role=%" PRIuPTR
+               " kind=%u result=%u\n", (uintptr_t)ctx->role,
+               (unsigned)kind, (unsigned)error);
+        return -1;
+    }
+    return 0;
 }
 
 static int prepare_service_vspace(seL4_CPtr service_source,
