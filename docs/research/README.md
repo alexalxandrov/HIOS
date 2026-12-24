@@ -174,6 +174,12 @@ A read-only local inventory collector is available at tools/collect-dev-environm
 The read-only source lock recorder at tools/record-source-lock.sh records exact Git revisions after a multi-repository sync. Use it before building a candidate so the source state can be reproduced; review its local output before sharing.
 
 
+## Apple-like desktop experience target
+
+| Artifact | Status | Notes |
+|---|---|---|
+| [Apple-like desktop experience target](HIOS-APPLE-LIKE-DESKTOP-EXPERIENCE-TARGET.md) | PROPOSED DESIGN DIRECTION | macOS Tahoe 26 is the primary visual reference; Big Sur 11–Monterey 12 are secondary interaction references. Covers shell, Dock/menu bar, windows, system navigation, Finder-like VFS client, design tokens, accessibility and asset/license boundaries. |
+
 ## Storage and filesystem implementation readiness
 
 | Artifact | Status | Notes |
