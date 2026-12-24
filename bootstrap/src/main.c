@@ -793,31 +793,50 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
         }
     }
 
-    const hios_elf64_ehdr_t *header =
-        (const hios_elf64_ehdr_t *)hios_child_payload_elf_start;
-    const hios_elf64_phdr_t *program_headers =
-        (const hios_elf64_phdr_t *)(hios_child_payload_elf_start + header->phoff);
     for (seL4_Word i = 0; i < header->phnum; i++) {
         const hios_elf64_phdr_t *ph = &program_headers[i];
         if (ph->type != HIOS_ELF_PT_LOAD) {
+            continue;
+        }
+        if (ph->flags == (HIOS_ELF_PF_R | HIOS_ELF_PF_X)) {
+            const seL4_CapRights_t rx_rights =
+                seL4_X86_CapRights_setExecute(seL4_CanRead, 1);
+            for (size_t page = 0; page < ctx->text_page_count; ++page) {
+                const uint64_t page_offset = (uint64_t)page * page_size;
+                const uint64_t remaining = ph->filesz > page_offset
+                    ? ph->filesz - page_offset : 0;
+                const uint64_t file_chunk = remaining > page_size
+                    ? page_size : remaining;
+                const seL4_Word page_vaddr = (seL4_Word)(ph->vaddr + page_offset);
+                const seL4_CPtr frame_slot = ctx->text_frame_slots[page];
+                if (child_populate_frame_from_embedded_elf(
+                        ctx, frame_slot, UINT64_C(0x00600000),
+                        ph->offset + page_offset, file_chunk) != 0 ||
+                    child_track_frame_map(ctx, frame_slot, ctx->pml4_slot,
+                                          page_vaddr, rx_rights,
+                                          "text_rx", NULL) != 0) {
+                    return -1;
+                }
+                printf("HIOS_CHILD_SEGMENT_PAGE_MAPPED name=text_rx page=%zu vaddr=0x%" PRIxPTR "\n",
+                       page, (uintptr_t)page_vaddr);
+            }
             continue;
         }
 
         seL4_CPtr frame_slot;
         seL4_CapRights_t child_rights;
         const char *segment_name;
-        if (ph->flags == (HIOS_ELF_PF_R | HIOS_ELF_PF_X)) {
-            frame_slot = ctx->text_frame_slot;
-            child_rights = seL4_X86_CapRights_setExecute(seL4_CanRead, 1);
-            segment_name = "text_rx";
-        } else if (ph->flags == HIOS_ELF_PF_R) {
+        if (ph->flags == HIOS_ELF_PF_R) {
             frame_slot = ctx->rodata_frame_slot;
             child_rights = seL4_CanRead;
             segment_name = "rodata_r_nx";
-        } else {
+        } else if (ph->flags == (HIOS_ELF_PF_R | HIOS_ELF_PF_W)) {
             frame_slot = ctx->data_frame_slot;
             child_rights = seL4_ReadWrite;
             segment_name = "data_rw_nx";
+        } else {
+            puts("HIOS_VSPACE_ERROR unexpected_child_segment_flags");
+            return -1;
         }
 
         if (child_populate_frame_from_embedded_elf(
