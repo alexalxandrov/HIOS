@@ -96,7 +96,7 @@ The preliminary comparison is historical context; ADR-0001 selects standalone se
 
 | Artifact | Status | Notes |
 |---|---|---|
-| [ext2 read-only parser](HIOS-EXT2-READONLY-PROTOTYPE.md) | IMPLEMENTATION SUBMITTED / HOST CI PENDING | Host/image-backed ext2 core for superblock, feature masks, group descriptors, inode lookup, direct/indirect block maps, large-file offsets and bounded directory records. No write/journal/repair/VFS/physical NVMe path. |
+| [ext2 read-only parser](HIOS-EXT2-READONLY-PROTOTYPE.md) | HOST CI PASS / DRAFT PR PENDING | Host/image-backed ext2 core for superblock, feature masks, group descriptors, inode/block allocation bitmap checks, component lookup, direct/indirect block maps, large-file offsets and bounded directory records. 91 parser checks and ASan/UBSan pass. No write/journal/repair/full VFS/physical NVMe path. |
 
 ## Storage, block layer and filesystem implementation
 
