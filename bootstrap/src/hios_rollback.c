@@ -4,6 +4,8 @@
  */
 #include "hios_rollback.h"
 
+#include <stdbool.h>
+
 static int find_token(const hios_rollback_journal_t *journal,
                       uint16_t token, size_t *index_out)
 {
@@ -75,6 +77,9 @@ hios_rollback_status_t hios_rollback_set_dependencies(
     if (!find_token(journal, token, &index)) {
         return HIOS_ROLLBACK_BAD_ARGUMENT;
     }
+    if (journal->actions[index].pending == 0) {
+        return HIOS_ROLLBACK_BAD_ARGUMENT;
+    }
     journal->actions[index].dependencies = dependencies;
     return HIOS_ROLLBACK_OK;
 }
@@ -85,6 +90,13 @@ hios_rollback_status_t hios_rollback_mark_complete(
     size_t index = 0;
     if (!find_token(journal, token, &index)) {
         return HIOS_ROLLBACK_BAD_ARGUMENT;
+    }
+    for (size_t dependency = 0; dependency < journal->count; ++dependency) {
+        const uint64_t bit = UINT64_C(1) << dependency;
+        if ((journal->actions[index].dependencies & bit) != 0 &&
+            journal->actions[dependency].pending != 0) {
+            return HIOS_ROLLBACK_INCOMPLETE;
+        }
     }
     journal->actions[index].pending = 0;
     return HIOS_ROLLBACK_OK;
