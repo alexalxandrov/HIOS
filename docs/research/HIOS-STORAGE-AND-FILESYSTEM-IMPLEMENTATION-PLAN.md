@@ -269,31 +269,44 @@ For each negative test, verify both the returned status and that no unexpected s
 
 ## 8. Implementation sequence and acceptance gates
 
-### Gate 0 — design and test substrate (current package)
+### Gate 0 — design and read-only block substrate
 
-- Review/accept ADR-0008 only after owner review.
-- Keep ADR-0002/0003/0004 as explicit dependencies; do not freeze public ABI.
-- Implement a deterministic host-only read-only block backend with generated disk images.
-- Define an internal read-only session model with generation, rights, request-size and LBA-bound checks.
-- Add no donor code yet.
+<badge color="success">Host tests PASS</badge>
 
-Exit: host tests cover arithmetic, bounds, ownership, generation, and malformed block requests.
+Implemented in the stacked block/GPT tranche:
+- Deterministic memory-image provider; no host block device or physical driver.
+- Read-only session contract with generation, exact READ right, transfer ceiling, checked byte arithmetic and LBA bounds.
+- Generated block tests: 37 checks.
+
+Exit for the prototype host layer: passed. seL4 capability-backed sessions and isolated service integration remain separate work.
 
 ### Gate 1 — read-only GPT parser
 
-- Parser is a host-testable pure module with no device access.
-- Validate MBR/GPT, header/array CRCs, extents, overlaps and primary/backup consistency.
-- Fuzz parser and run ASan/UBSan; preserve minimized regression corpora.
-- No table repair/write path.
+<badge color="success">Host tests PASS</badge>
 
-Exit: test matrix passes and an independent source review finds no unresolved high-severity issue in the parser.
+Implemented:
+- Protective MBR validation; hybrid MBR rejected.
+- Primary and backup GPT header and array reads, CRC32, geometry, bounds, equality, disk GUID, partition GUID, extent and overlap validation.
+- Generated GPT image tests: 28 checks.
+
+Remaining before Gate 1 acceptance: dedicated fuzz/property corpus, sanitizer run for the GPT parser itself, and independent source/security review. No repair/write path exists.
 
 ### Gate 2 — read-only ext2 filesystem prototype
 
-- Implement the owner-selected ext2 read-only parser/server behind the internal read-only block-session interface.
-- Support only the documented ext2 subset; reject unknown/unsupported feature bits and journal/recovery states.
-- Add generated valid/corrupt ext2 fixtures and superblock, group-descriptor, inode, directory, block-map and large-file read tests.
-- Add a minimal VFS façade for mount, root lookup, enumerate, open, read and close.
+<badge color="success">Initial parser host tests PASS</badge>
+
+Implemented in the ext2 prototype tranche:
+- ext2 revision 0/1 subset, 1/2/4 KiB filesystem-block support, feature-mask rejection, clean-state requirement.
+- Group descriptor geometry, inode/block allocation-bitmap checks, reserved metadata exclusion, inode lookup, direct/single/double/triple-indirect mapping, sparse reads and files larger than 4 GiB.
+- Bounded linear directory iteration and exact single-component lookup with inode/type cross-check.
+- Generated ext2 fixtures include 1 KiB blocks and 4 KiB blocks over 512-byte provider sectors, corrupt metadata and unsupported-feature cases.
+- Exact-head host workflow: 91 ext2 checks; ext2 ASan/UBSan PASS; 37 block checks; 28 GPT checks; rollback tests and Python suite PASS.
+
+Still pending for Gate 2:
+- VFS façade for mount, root lookup, enumerate, open, read and close; current lookup is one directory component, not a full path resolver.
+- ext2-specific fuzz/property corpus and minimized malformed-image regression set.
+- Independent source/security review and resource-exhaustion tests.
+- Full documented ext2 feature and compatibility testing against independently generated images.
 
 Exit: parser and VFS tests/fuzzing pass; corrupt metadata and resource exhaustion fail closed; no disk writes occur.
 
