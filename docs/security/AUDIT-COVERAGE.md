@@ -1,0 +1,131 @@
+# HIOS security audit coverage ledger
+
+Status: **AUDIT OPEN — no file has received final security sign-off**.
+Baseline: `main` at merge commit `8629ecf2180567fa6b29f3b68477a88057b7cf85` (PR #40).
+Ledger created: 2026-12-24.
+
+This ledger tracks code, tests, build logic, CI and other executable/configuration inputs. A "PASS 1" means only that an initial manual read was completed; it is **not** a security approval. "PARTIAL" is not complete line coverage. Every changed file or line range must be re-reviewed. Third-party seL4 sources and external toolchain inputs are tracked separately by their immutable source-lock/provenance records and must also be included in the broader supply-chain audit.
+
+## Status definitions
+
+- **NOT REVIEWED** — no audit work recorded.
+- **PARTIAL** — only the listed portions have been inspected.
+- **PASS 1 — manual read; no sign-off** — initial code reading completed; independent review, threat-driven tests, static analysis and finding disposition remain.
+- **AUDIT COMPLETE** — may be assigned only after line coverage, methods/tools/versions, findings, remediation commits, regression evidence and residual risks are recorded. No entry currently has this status.
+
+## Initial findings
+
+| ID | Severity | Location | Finding | Disposition |
+|---|---|---|---|---|
+| HIOS-AUDIT-CONFIG-001 | Policy gap / P2 | `bootstrap/child/CMakeLists.txt:13-20` | The child payload is explicitly compiled with `NDEBUG`, `-Os`, `-fno-stack-protector`, `-fomit-frame-pointer`, `-fno-asynchronous-unwind-tables` and `-fno-unwind-tables`; no explicit debug-symbol option is set in this target. This conflicts with the newly mandated maximum-practical-debug default. Some freestanding constraints may justify individual exceptions, but they need per-component rationale and an explicit build profile. | OPEN. Not classified as an exploitable vulnerability. Design a freestanding-compatible maximum-debug profile, enumerate necessary exceptions, and add CI assertions over actual compile commands. |
+| HIOS-AUDIT-ARCH-001 | Architecture risk / P2 | `bootstrap/src/main.c` (4,656 lines) | The root task is a very large monolithic translation unit combining ELF loading, CSpace/TCB/VSpace operations, resource accounting, supervisor orchestration and framebuffer mapping. This increases review complexity and makes line-level assurance difficult. | OPEN. No vulnerability asserted. Map authority boundaries and propose safe extraction into separately testable modules without changing behavior until tests exist. |
+| HIOS-AUDIT-IMPL-001 | Requirements gap / P1 | Installer/package architecture (not implemented) | Compile-everything-during-installation, source-built compiler bootstrap, isolated builds and audit gates are requirements but are not yet implemented in the current repository. | OPEN. Track as architecture/implementation work; do not claim install-time compilation exists. |
+
+## Initial manual-read pass (not security sign-off)
+
+The following files received an initial manual read in this audit kickoff. No confirmed vulnerability is recorded from this limited pass; independent review and adversarial testing remain required:
+- `bootstrap/child/hios_deadline_queue.c`
+- `bootstrap/child/hios_guardian_policy.c`
+- `bootstrap/child/hios_resource_accounting.c`
+- `bootstrap/child/hios_supervisor_state.c`
+- `bootstrap/child/hios_supervisor_wire.c`
+- `bootstrap/src/hios_framebuffer.c`
+- `bootstrap/include/hios_deadline_queue.h`
+- `bootstrap/include/hios_framebuffer.h`
+- `bootstrap/include/hios_guardian_policy.h`
+- `bootstrap/include/hios_resource_accounting.h`
+- `bootstrap/include/hios_supervisor_protocol.h`
+- `bootstrap/include/hios_supervisor_state.h`
+- `bootstrap/include/hios_supervisor_wire.h`
+
+The review is not complete for `bootstrap/src/main.c` or `bootstrap/child/payload.c`.
+
+## Repository executable/configuration inventory
+
+Baseline tree contains 122 tracked files (62 executable, source, build, test, patch or CI candidates below). Blob SHA and size pin the exact reviewed baseline file. The line-level review record must add exact line ranges and the commit/hash after review.
+
+| Group | Path | Bytes | Blob SHA | Status |
+| CI and workflow | `.github/actionlint.yaml` | 123 | `adce7590c0b65c6aca1ee7a4a5a944cb0887efa6` | NOT REVIEWED |
+| CI and workflow | `.github/workflows/hios-bootstrap-qemu.yml` | 27579 | `6e45fb9812aa0486ed901e25ed50c4f80d35f99d` | NOT REVIEWED |
+| CI and workflow | `.github/workflows/hios-uefi-grub-ovmf.yml` | 36985 | `a1368fae47dfb13c3f55d1ae6d02cc9a122aeed8` | NOT REVIEWED |
+| CI and workflow | `.github/workflows/python-tests.yml` | 3137 | `9c665b3ab7ab96b46c43812ccf9cb219aca9417c` | NOT REVIEWED |
+| CI and workflow | `.github/workflows/sel4-17.0.0-smoke.yml` | 4312 | `8b1aef01d9931ddcc28cf121a687bda37ad008a7` | NOT REVIEWED |
+| CI and workflow | `.github/workflows/sel4-17.0.0-x64-crefine.yml` | 34294 | `744b41b74245c618276fe60227a11e37ec3e77a2` | NOT REVIEWED |
+| CI and workflow | `.github/workflows/sel4-17.0.0-x64-full-verification.yml` | 1817 | `2c9914379c3e5cd6898fa07c9ce311dc880b01d9` | NOT REVIEWED |
+| CI and workflow | `.github/workflows/sel4-17.0.0-x64-hosted-calibration.yml` | 18363 | `c85782240ff38742dacaae3c9d9c744aff0515e6` | NOT REVIEWED |
+| CI and workflow | `.github/workflows/sel4-17.0.0-x64-hosted-refinement.yml` | 39731 | `df2621ce6be7e656f4bfffc06b2fbfb51c7ca7fa` | NOT REVIEWED |
+| CI and workflow | `.github/workflows/sel4-17.0.0-x64-proof-scope.yml` | 6501 | `7eaf6bfda52ebf4543ccab1f5bab028bea26b343` | NOT REVIEWED |
+| Other build/config | `.gitignore` | 527 | `4a78aa4bb22cf057dd472a711c5202fd54c7f13b` | NOT REVIEWED |
+| Bootstrap / C / headers / linker / embed | `bootstrap/CMakeLists.txt` | 2184 | `20402ea03f0481d6503f8ac22e38c6b9daa61042` | TRIAGE — build-policy finding |
+| Bootstrap / C / headers / linker / embed | `bootstrap/child/CMakeLists.txt` | 1497 | `b67be8b92960c2539b9bd9d96d8b2ba923fc7cbc` | TRIAGE — build-policy finding |
+| Bootstrap / C / headers / linker / embed | `bootstrap/child/child.ld` | 1319 | `122d27709476b6d40bab81114cbc4cdba0e8f458` | NOT REVIEWED |
+| Bootstrap / C / headers / linker / embed | `bootstrap/child/hios_deadline_queue.c` | 5156 | `949a13a2dc5ad8e828df81b38f95743e9cb8d74e` | PASS 1 — manual read; no sign-off |
+| Bootstrap / C / headers / linker / embed | `bootstrap/child/hios_guardian_policy.c` | 1354 | `8d8cd395455c05c7b47f045571e1e5c1eeadf139` | PASS 1 — manual read; no sign-off |
+| Bootstrap / C / headers / linker / embed | `bootstrap/child/hios_resource_accounting.c` | 4231 | `53bc8323ba53849d438eaa885c094b01fae6e3ad` | PASS 1 — manual read; no sign-off |
+| Bootstrap / C / headers / linker / embed | `bootstrap/child/hios_supervisor_state.c` | 10907 | `9b41fc4de34820c4136a441f88fe850d804d9b3f` | PASS 1 — manual read; no sign-off |
+| Bootstrap / C / headers / linker / embed | `bootstrap/child/hios_supervisor_wire.c` | 2355 | `5da75352b135aa1192c2b1ab32faebf135d14ad9` | PASS 1 — manual read; no sign-off |
+| Bootstrap / C / headers / linker / embed | `bootstrap/child/payload.c` | 19632 | `6cf4919ac197ce6838641ecc265f0ac73a72de90` | PARTIAL — incomplete read |
+| Bootstrap / C / headers / linker / embed | `bootstrap/embed_binary_asm.py` | 1427 | `75c2d685b6612159bb0109e84e525d7a66da32ed` | NOT REVIEWED |
+| Bootstrap / C / headers / linker / embed | `bootstrap/include/hios_deadline_queue.h` | 2437 | `1a24e95dcbd6dea2073587622b6cffbf5021f01b` | PASS 1 — manual read; no sign-off |
+| Bootstrap / C / headers / linker / embed | `bootstrap/include/hios_framebuffer.h` | 1837 | `4f0d7486ceea1e8cec97f841be71b43c9aaa632a` | PASS 1 — manual read; no sign-off |
+| Bootstrap / C / headers / linker / embed | `bootstrap/include/hios_guardian_policy.h` | 1031 | `ac063486d35377a59bef051a38879598f158f1a0` | PASS 1 — manual read; no sign-off |
+| Bootstrap / C / headers / linker / embed | `bootstrap/include/hios_resource_accounting.h` | 2183 | `3af6e3f57409420021785ad1a4e7b4732d42b564` | PASS 1 — manual read; no sign-off |
+| Bootstrap / C / headers / linker / embed | `bootstrap/include/hios_supervisor_protocol.h` | 803 | `e40811afb223d252f697d7d411941969583ecb20` | PASS 1 — manual read; no sign-off |
+| Bootstrap / C / headers / linker / embed | `bootstrap/include/hios_supervisor_state.h` | 3209 | `18e7519f9c2bf4735a42b7ada4f617553e0d0093` | PASS 1 — manual read; no sign-off |
+| Bootstrap / C / headers / linker / embed | `bootstrap/include/hios_supervisor_wire.h` | 2350 | `103bf5c96b8f45d86c52d5d9a2dcce29e0ece953` | PASS 1 — manual read; no sign-off |
+| Bootstrap / C / headers / linker / embed | `bootstrap/src/hios_framebuffer.c` | 2427 | `1277ca871c06967059ce1689b4eba6b109f5f5ff` | PASS 1 — manual read; no sign-off |
+| Bootstrap / C / headers / linker / embed | `bootstrap/src/main.c` | 225000 | `604526ab09883a071c74ec0c2e28a069d800518c` | PARTIAL — selected ranges only |
+| Upstream patches | `patches/sel4-17.0.0/0001-x86-64-require-nx-and-enable-nxe.patch` | 1804 | `0f73c16adfcfd53fd122f1f1a055fbbd7f98c9b4` | NOT REVIEWED |
+| Upstream patches | `patches/sel4-17.0.0/0002-multiboot2-request-framebuffer.patch` | 741 | `88525bcea87d982b711ea8487e2134b610c4ab37` | NOT REVIEWED |
+| Tests | `tests/c/hios_deadline_queue_test.c` | 14964 | `0a6aa7a93c2f0f2695e0da965bd975e445968b84` | NOT REVIEWED |
+| Tests | `tests/c/hios_framebuffer_test.c` | 3308 | `f6c7988c4e7534199fe7d13c662a4dd3c6f50269` | NOT REVIEWED |
+| Tests | `tests/c/hios_guardian_policy_test.c` | 2264 | `7924477ec758b9c7421b0099f11b374f94f18d06` | NOT REVIEWED |
+| Tests | `tests/c/hios_resource_accounting_test.c` | 17198 | `3287a0f7f4962d814d331ad186a38cc90546a1b0` | NOT REVIEWED |
+| Tests | `tests/c/hios_supervisor_state_test.c` | 8070 | `48e653041e0c84734a0ca609d434fe2b75a14aaa` | NOT REVIEWED |
+| Tests | `tests/c/hios_supervisor_wire_test.c` | 8001 | `394852291580ef293f35b23a167c340438d6d9d9` | NOT REVIEWED |
+| Tests | `tests/test_capture_sel4_x64_build_evidence.py` | 3686 | `5ea307b07c8980c59a6098df7356a5ff961bf851` | NOT REVIEWED |
+| Tests | `tests/test_hios_bootinfo.py` | 20441 | `6f182286c7cf87d56d0d15f750d23744fe19c76d` | NOT REVIEWED |
+| Tests | `tests/test_hios_build_manifest.py` | 6247 | `a6a7efb38c3453cf7a803b57a8d7f7662df96d10` | NOT REVIEWED |
+| Tests | `tests/test_hios_child_elf.py` | 2939 | `8a549e035d459e58b41141fe7e37d9360064baa3` | NOT REVIEWED |
+| Tests | `tests/test_hios_framebuffer.py` | 14139 | `7ef40da4baf9f499c61f4c271006ac0bdd280664` | NOT REVIEWED |
+| Tests | `tests/test_hios_supervisor_state.py` | 1400 | `233a23ce5c3a924d6a58c4965b91cfadd8bb1ff0` | NOT REVIEWED |
+| Tests | `tests/test_run_sel4test_qemu.py` | 3687 | `ed78070c10bebd245b89e0d53613b3dcb8d4036a` | NOT REVIEWED |
+| Tests | `tests/test_verify_uefi_image.py` | 5312 | `c8d9d9854faf8d1208db8cf2d1e97f139dfd7345` | NOT REVIEWED |
+| Build and verification tools | `tools/apply_sel4_x64_execute_patch.py` | 13142 | `80b959d3d59d7510f9c876bd7ee415b504ea2f0f` | NOT REVIEWED |
+| Build and verification tools | `tools/capture-sel4-x64-build-evidence.sh` | 3625 | `f61f5e6c563097ab811671bd736358b8b3851f02` | NOT REVIEWED |
+| Build and verification tools | `tools/collect-dev-environment.sh` | 5764 | `5300bca156ae5770379ae8b0325708ff7e310c9d` | NOT REVIEWED |
+| Build and verification tools | `tools/collect-hardware.sh` | 5741 | `1a398557a21657fda4db048072f83cee260d8b3e` | NOT REVIEWED |
+| Build and verification tools | `tools/hios_bootinfo.py` | 14881 | `5e5df75a8dd7e2430aa0a1ca43dd98f4a12d2d08` | NOT REVIEWED |
+| Build and verification tools | `tools/hios_build_manifest.py` | 9906 | `41a0e93b89de5e573d71db7d25cd2b654f1e3219` | NOT REVIEWED |
+| Build and verification tools | `tools/hios_framebuffer.py` | 9265 | `488c2aab440e4ca32a2c1133f0017be64c946616` | NOT REVIEWED |
+| Build and verification tools | `tools/hios_untyped_inventory.py` | 7058 | `31e259a96b3fe266a9723311650c56b3d61d72ab` | NOT REVIEWED |
+| Build and verification tools | `tools/prepare_multiboot_module.py` | 5289 | `6b2c623c52dd0d8df4636add76b57f931d312daf` | NOT REVIEWED |
+| Build and verification tools | `tools/provision-sel4-proof-host.sh` | 1527 | `f5d91e543bc438ea370e6f7f56d9915f7f79fa75` | NOT REVIEWED |
+| Build and verification tools | `tools/record-source-lock.sh` | 2863 | `93e2729bd8ec04aee104c7ba3cb9e09c9a57b83b` | NOT REVIEWED |
+| Build and verification tools | `tools/run-sel4test-qemu.py` | 6459 | `2a52e2cc3decc31c91e7c1f0f0a442f3a2ea49d8` | NOT REVIEWED |
+| Build and verification tools | `tools/verify-sel4-source-lock.sh` | 4682 | `fc5832d1bd85b4d03db2e535015019e086b3496d` | NOT REVIEWED |
+| Build and verification tools | `tools/verify_hios_child_elf.py` | 5496 | `a1bb23bbae0925549fadc0f4dbea9bb63f5d5296` | NOT REVIEWED |
+| Build and verification tools | `tools/verify_multiboot2_framebuffer_header.py` | 3860 | `ef14f66cb7b2f7215895589ce6708233f4546727` | NOT REVIEWED |
+| Build and verification tools | `tools/verify_uefi_image.py` | 10675 | `48ed48ad226848651282737c08434ee50fcf9556` | NOT REVIEWED |
+
+## Required review record for each file
+
+For each file, record:
+1. Exact baseline commit, blob SHA, line count and reviewed line ranges (no unexplained gaps).
+2. Reviewer(s), date, method, tool names/versions and relevant configuration.
+3. Threat surfaces, trust boundary, inputs, authority and invariants.
+4. Findings with severity, exploitability, exact line range and reproducer.
+5. Fix commit, regression tests and re-review evidence, or an explicit owner-approved risk disposition.
+6. Residual unreviewed code, conditional compilation paths, generated content and external dependencies.
+
+## First audit order
+
+1. Build and source provenance: `bootstrap/CMakeLists.txt`, `bootstrap/child/CMakeLists.txt`, toolchain settings and workflows.
+2. ELF validation/loading and VSpace construction: `bootstrap/src/main.c` (especially lines 175–753 and 1616–1875), `bootstrap/child/child.ld`, `tools/verify_hios_child_elf.py`.
+3. Capability creation/delegation and lifecycle cleanup: root-task CSpace, TCB configuration, Untyped retype/revoke and all cleanup paths.
+4. Supervisor IPC parsing/state machine, Guardian decision logic and resource accounting.
+5. Framebuffer/device-untyped parsing and mapping.
+6. Python and shell build/verification tools; CI workflow permissions, pinned actions, downloaded sources and artifact provenance.
+7. Test harnesses, fuzz/property coverage and negative/failure-path tests.
+
+A successful existing test suite is regression evidence, not a substitute for source review. The first implementation priority is the most privileged code and parsers, not the easiest files.
