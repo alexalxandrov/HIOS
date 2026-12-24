@@ -1,5 +1,6 @@
 /* HIOS software graphics regression tests. SPDX-License-Identifier: MIT. */
 #include "hios_graphics.h"
+#include "hios_glass.h"
 #include <stdio.h>
 #include <string.h>
 static unsigned checks;
@@ -109,5 +110,45 @@ int main(void)
   CHECK(hios_gfx_compositor_add(&bad_compositor,7u,&bad_layer,0,0,0)==HIOS_GFX_OK);
   CHECK(hios_gfx_compositor_compose(&bad_compositor,0xff000000u)==HIOS_GFX_BAD_COLOR);
  }
+
+ {
+  uint32_t backdrop[16u * 12u];
+  uint32_t scratch[16u * 12u];
+  hios_gfx_surface_t glass;
+  memset(backdrop, 0, sizeof(backdrop));
+  CHECK(hios_gfx_surface_init(&glass,16u,12u,16u,
+      HIOS_GFX_ARGB8888_PREMULTIPLIED,backdrop,sizeof(backdrop))==HIOS_GFX_OK);
+  for (uint32_t yy=0; yy<12u; ++yy) {
+   for (uint32_t xx=0; xx<16u; ++xx) {
+    backdrop[yy*16u+xx]=((xx+yy)&1u)?0xffb0b8c0u:0xff303840u;
+   }
+  }
+  const size_t need=hios_gfx_blur_workspace_bytes(&glass,3,2,10,8,2u);
+  CHECK(need>0u && need<=sizeof(scratch));
+  const uint32_t outside_before=backdrop[0];
+  CHECK(hios_gfx_blur_rect(&glass,3,2,10,8,2u,scratch,need-1u)==HIOS_GFX_BUFFER_TOO_SMALL);
+  CHECK(backdrop[0]==outside_before);
+  CHECK(hios_gfx_blur_rect(&glass,3,2,10,8,2u,scratch,need)==HIOS_GFX_OK);
+  CHECK(backdrop[0]==outside_before);
+  CHECK(backdrop[2u*16u+3u]!=0xffb0b8c0u);
+  CHECK(hios_gfx_blur_rect(&glass,3,2,10,8,HIOS_GFX_GLASS_MAX_BLUR_RADIUS+1u,
+                           scratch,sizeof(scratch))==HIOS_GFX_BAD_ARGUMENT);
+  CHECK(hios_gfx_blur_rect(&glass,3,2,10,8,1u,backdrop,sizeof(backdrop))==HIOS_GFX_BAD_ARGUMENT);
+
+  memset(backdrop,0,sizeof(backdrop));
+  for(uint32_t yy=0;yy<12u;++yy) for(uint32_t xx=0;xx<16u;++xx)
+    backdrop[yy*16u+xx]=0xff808080u;
+  hios_gfx_glass_style_t dark=HIOS_GFX_GLASS_DARK_PANEL;
+  dark.blur_radius=1u; dark.corner_radius=4u; dark.reflection_height=2u;
+  CHECK(hios_gfx_draw_glass_panel(&glass,2,2,12,8,&dark,scratch,sizeof(scratch))==HIOS_GFX_OK);
+  CHECK(backdrop[0]==0xff808080u);
+  CHECK(backdrop[2u*16u+2u]==0xff808080u);
+  CHECK(backdrop[5u*16u+8u]!=0xff808080u);
+  CHECK((backdrop[5u*16u+8u] >> 24)==0xffu);
+  CHECK(hios_gfx_draw_glass_panel(&glass,2,2,12,8,&dark,scratch,1u)==HIOS_GFX_BUFFER_TOO_SMALL);
+  dark.corner_radius=100u;
+  CHECK(hios_gfx_draw_glass_panel(&glass,2,2,12,8,&dark,scratch,sizeof(scratch))==HIOS_GFX_BAD_GEOMETRY);
+ }
+
  puts("HIOS_GRAPHICS_TEST_PASS"); printf("HIOS_GRAPHICS_TEST_CHECKS=%u\n",checks); return 0;
 }
