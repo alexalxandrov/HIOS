@@ -21,6 +21,11 @@ Status meanings:
 | Immutable/cryptographically protected system components and verified updates | NOT IMPLEMENTED | Current UEFI image is an unsigned developer image. Secure Boot, signed update manifests, anti-rollback and recovery policy are not qualified. |
 | Tamper-evident audit logs | NOT IMPLEMENTED | Serial/debug output exists; authenticated, tamper-evident persistent logging does not. |
 | Source-based package/build system with isolated builds and provenance | PARTIAL | Source revisions and UEFI image provenance are recorded. There is no complete HIOS package manager, recipe system or installed-software build sandbox. |
+| Compiler/toolchain bootstrap from source | NOT IMPLEMENTED | The project requires a source-built compiler bootstrap; no complete compiler/toolchain bootstrap process is implemented. |
+| Provenance and license tracking for each donor component | PARTIAL | The universal policy defines mandatory component records and exact license/provenance obligations. The donor component inventory is not yet complete. |
+| IRQ and interrupt authority isolation | NOT IMPLEMENTED / UNQUALIFIED | IRQ ownership and device interrupt isolation remain research/ADR work; no qualified production driver/IRQ delegation model exists. |
+| Failure recovery and rollback across all system services | PARTIAL | Prototype child/service lifecycle and rollback mechanisms exist, but syscall-level failure injection, supervisor containment and system-wide recovery are incomplete. |
+| Formal verification of the HIOS system | NOT IMPLEMENTED | Upstream seL4 proof artifacts cover only a defined kernel configuration/scope; no proof of the HIOS kernel modifications, boot chain, services or whole OS is claimed. |
 | Compile every installed program and component from authenticated pinned source during installation | NOT IMPLEMENTED | Explicit project requirement; no installer/package transaction system implements it. |
 | Maximum-practical-debug default | PARTIAL / POLICY GAP | The freestanding child target currently defines `NDEBUG`, uses `-Os`, omits frame pointers and unwind tables, and disables stack protection without a complete per-component debug-profile rationale. See HIOS-AUDIT-CONFIG-001. |
 | Custom GUI and desktop | NOT IMPLEMENTED | GOP framebuffer debug surface and banner are bring-up diagnostics, not a GUI, compositor or desktop. |
