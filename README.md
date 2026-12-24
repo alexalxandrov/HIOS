@@ -54,6 +54,7 @@ Every human or AI contributor must read, in order:
 4. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — current architectural hypotheses and boundaries.
 5. [docs/DONOR_POLICY.md](docs/DONOR_POLICY.md) — universal donor and code-reuse rules.
 6. [docs/UNIVERSAL-DONOR-SECURITY-AND-SOURCE-BUILD-POLICY.md](docs/UNIVERSAL-DONOR-SECURITY-AND-SOURCE-BUILD-POLICY.md) — controlling security, provenance and compile-on-install policy.
+17. [docs/security/AUDIT-COVERAGE.md](docs/security/AUDIT-COVERAGE.md) — repository-wide line-level security audit coverage and findings ledger.
 7. [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) — security goals and assumptions.
 8. [docs/ROADMAP.md](docs/ROADMAP.md) — staged work and decision gates.
 9. [docs/PLATFORM_TARGET_001.md](docs/PLATFORM_TARGET_001.md) — sanitized HP target hardware profile.
