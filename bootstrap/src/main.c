@@ -2869,7 +2869,7 @@ static bool hios_invariant_tsc_available(void)
     return (edx & (1u << 8)) != 0;
 }
 
-static uint64_t hios_supervisor_read_tsc(void *opaque)
+static hios_supervisor_ipc_u64_t hios_supervisor_read_tsc(void *opaque)
 {
     (void)opaque;
     uint32_t low = 0, high = 0;
@@ -2889,7 +2889,7 @@ static int hios_supervisor_signal_request(void *opaque)
     return 0;
 }
 
-static int hios_supervisor_poll_response(void *opaque, uint64_t *badge_out)
+static int hios_supervisor_poll_response(void *opaque, hios_supervisor_ipc_u64_t *badge_out)
 {
     hios_supervisor_notification_context_t *context = opaque;
     if (context == NULL || badge_out == NULL ||
