@@ -7,6 +7,7 @@ on:
       - feature/persistent-supervisor-tcb-prototype
       - feature/supervisor-state-ledger-prototype
       - feature/supervisor-guardian-intents
+      - feature/target001-native-gop-mode
     paths:
       - "tests/**"
       - "tools/**"
@@ -41,6 +42,15 @@ jobs:
 
       - name: Compile Python tools and tests
         run: python -m compileall -q tools tests
+
+      - name: Compile and run the exact freestanding GOP geometry helper on host
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror \
+            -I bootstrap/include \
+            tests/c/hios_framebuffer_test.c bootstrap/src/hios_framebuffer.c \
+            -o "$RUNNER_TEMP/hios-framebuffer-test"
+          "$RUNNER_TEMP/hios-framebuffer-test"
 
       - name: Run host-side unit tests
         run: python -m unittest discover -s tests -v

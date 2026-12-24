@@ -1,14 +1,18 @@
 # HIOS roadmap
 
-Status: **KERNEL FOUNDATION ACCEPTED — PROTOTYPE 9, RESIDENT SUPERVISOR STATE LEDGER, UEFI/OVMF BOOT, AND OWNER-CONFIRMED PRE-LEDGER PHYSICAL BOOT**. Standalone seL4 is the selected foundation (ADR-0001). PR #25, cumulative integration PR #32 and readable-GOP PR #33 are merged to `main`; PRs #26–#31 remain open as earlier staged/review branches whose cumulative bootstrap work was integrated by PR #32. The 2× GOP diagnostic panel is now in main. On 2026-12-23 the owner confirmed that the pre-ledger main-branch image booted as expected on physical Target 001, including the 2× GOP panel and `FINAL IDLE LOOP`; this is a physical bootstrap milestone, not complete hardware qualification. The current ledger image (`bd9ec4d`) has passed 10/10 OVMF cold boots but is awaiting its own physical retest. Exact physical image SHA-256 mapping, captured serial evidence, fresh hardware inventory, repeat cold boots and clean Kali recovery remain outstanding. The boot chain remains unsigned developer GRUB; Secure Boot, measured boot, IOMMU/DMA, SMP, drivers and desktop are not qualified.
+Status: seL4 FOUNDATION AND RESIDENT SUPERVISOR PROTOTYPES INTEGRATED — BOOT/OVMF PIPELINE GREEN — DISPLAY MODE QUALIFICATION IN PROGRESS. Main is at 382d7dc2d5b0071387b9ff95977895b876631067. PR #36 added an advisory Supervisor fault-escalation intent (protocol v3), with no expansion of capabilities or delegated lifecycle authority; post-merge host, QEMU and UEFI/OVMF passed, including 10/10 cold OVMF boots. The default OVMF GOP baseline observed in the latest image is 1280×800×32. Target 001's Linux inventory reports a 1920×1080 internal panel, but the current physical firmware GOP mode list is not yet confirmed. A separate work branch is testing a preferred 1920×1080×32 GRUB payload mode with 1280×800×32/auto fallback and a host-tested bounded framebuffer planner. The current main image remains unsigned and physically awaits retest.
 
-## Resident Supervisor state ledger — 2026-12-23
+## 2026-12-24 — native GOP display-mode qualification (in progress)
 
-- [PR #35](https://github.com/alexalxandrov/HIOS/pull/35) merged to main as `bd9ec4d585512bd7b1286796c0d88052de210e07`.
-- Post-merge validation passed: [host tests](https://github.com/alexalxandrov/HIOS/actions/runs/51445201119), [QEMU](https://github.com/alexalxandrov/HIOS/actions/runs/51445201200), and [UEFI/OVMF](https://github.com/alexalxandrov/HIOS/actions/runs/51445201222); 10/10 cold OVMF boots.
-- The state ledger is metadata-only. It adds no capabilities; bootstrap remains the only lifecycle executor. ADR-0002 remains PROPOSED.
-- The new raw UEFI image is 128 MiB and manifest-bound to the main commit; SHA-256 `a307c2020289a6640af1a5ad6e4a24964776c3bf6eb06902c83622d080a3708e`. It is unsigned and not Secure Boot-qualified.
-- The owner-confirmed physical boot was of the pre-ledger main image. The current ledger image still needs physical Target 001 validation.
+- The target inventory records eDP-1 native 1920×1080 and Intel UHD Graphics 620; the last OVMF evidence bundle reports 1280×800×32, pitch 5120. The Linux panel mode and a GOP mode are separate facts.
+- Planned GRUB order: 1920x1080x32,1280x800x32,auto. Firmware is allowed to choose a supported fallback; HIOS must consume the actual BootInfo dimensions and pitch rather than assuming the requested mode was selected.
+- The diagnostics panel remains 80×16 characters, 12×16 pixel cells, 960×256 pixels, plus an 8-pixel top gap. At 1920×1080×32 with pitch 7680, the bounded mapped interval is 2,027,520 bytes / 495 4-KiB frames, within the existing 2-MiB span and 512-page cap. The full 8.29-MB framebuffer is not mapped by this boot diagnostic path.
+- The shared geometry routine is compiled into the root task and host-tested for 1280×800, 1600×900, 1920×1080, overflow, invalid pitch, unsupported formats, and modes exceeding the mapping cap.
+- The UEFI/OVMF qualification keeps an unmodified default-mode run to check the 1280×800 fallback. A separate set of ten independent cold starts supplies a 1920×1080 EDID preference to the emulated VGA device. Each run must check actual HIOS_PC_BOOTED resolution=1920x1080 and the exact 495-page mapping plan. This is an emulator test only; physical Target 001 validation remains separate.
+- [ ] Complete PR review and exact-head host/QEMU/OVMF matrix before merging the display branch.
+- [ ] Confirm the new image's source-bound manifest and raw SHA after merge.
+- [ ] At home, perform the separately approved external-media physical boot and report the actual framebuffer resolution/pitch. Do not touch internal NVMe, Kali, EFI variables, or firmware settings.
+
 ## First UEFI boot-chain result — 2026-12-23
 
 - [Draft PR #31](https://github.com/alexalxandrov/HIOS/pull/31) packages a GPT/FAT32 removable-media image with `EFI/BOOT/BOOTX64.EFI`.

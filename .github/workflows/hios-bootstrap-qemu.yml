@@ -17,6 +17,7 @@ on:
       - feature/persistent-supervisor-tcb-prototype
       - feature/supervisor-state-ledger-prototype
       - feature/supervisor-guardian-intents
+      - feature/target001-native-gop-mode
     paths:
       - "bootstrap/**"
       - "tools/verify_hios_child_elf.py"

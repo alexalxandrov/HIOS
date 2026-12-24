@@ -14,6 +14,7 @@ on:
       - feature/persistent-supervisor-tcb-prototype
       - feature/supervisor-state-ledger-prototype
       - feature/supervisor-guardian-intents
+      - feature/target001-native-gop-mode
     paths:
       - "bootstrap/**"
       - "patches/sel4-17.0.0/*.patch"
@@ -290,8 +291,9 @@ jobs:
           set default=0
           set timeout=5
           set timeout_style=menu
-          set gfxmode=auto
-          set gfxpayload=keep
+          set gfxmode=1920x1080x32,1280x800x32,auto
+          set gfxpayload=1920x1080x32,1280x800x32,auto
+          echo HIOS_GRUB_GFXPAYLOAD_REQUEST preferred=1920x1080x32 fallback=1280x800x32,auto
           if serial --unit=0 --speed=115200; then
             terminal_output serial console
             terminal_input console serial
@@ -516,6 +518,11 @@ jobs:
             echo "HIOS root task did not validate the seL4 framebuffer BootInfo chunk"
             exit 1
           fi
+          if ! grep -Fq 'HIOS_PC_BOOTED display=gop resolution=1280x800 bpp=32' "$SERIAL"; then
+            echo "Default OVMF fallback no longer reports the expected 1280x800 GOP mode"
+            cat "$SERIAL"
+            exit 1
+          fi
           if ! grep -Fq 'HIOS_FRAMEBUFFER_DEVICE_UNTYPED_CARVE_PLAN' "$SERIAL"; then
             echo "HIOS did not find a device-Untyped capability covering the GOP framebuffer"
             exit 1
@@ -645,6 +652,7 @@ jobs:
             qemu-system-x86_64 \
               -machine q35,accel=tcg \
               -cpu max -m 2048 -smp 1 \
+              -vga none -device VGA,edid=on,xres=1920,yres=1080 \
               -display none -monitor none -no-reboot \
               -serial "file:$run_serial" \
               -debugcon "file:$run_debug" \
@@ -684,6 +692,7 @@ jobs:
               'HIOS_GRUB_SEARCH_BEGIN' \
               'HIOS_GRUB_ROOT_FOUND' \
               'HIOS_GRUB_BOOT_MENU_READY' \
+              'HIOS_GRUB_GFXPAYLOAD_REQUEST preferred=1920x1080x32 fallback=1280x800x32,auto' \
               'HIOS_GRUB_PROFILE_STANDARD_COM1' \
               'HIOS_GRUB_KERNEL_LOAD_BEGIN' \
               'HIOS_GRUB_KERNEL_LOADED' \
@@ -717,6 +726,16 @@ jobs:
             done
             if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|EXEC|VSPACE|SERVICE|SUPERVISOR|FRAMEBUFFER_CARVE|FRAMEBUFFER_PROGRESS|FRAMEBUFFER_OFFSET_RETYPE_TEST|FRAMEBUFFER_RENDER|FRAMEBUFFER_READBACK|DEBUG_SCREEN_READBACK)_ERROR' "$run_serial" "$run_debug" "$run_qemu"; then
               echo "UEFI cold run $run_index/10 reported a fatal HIOS error"
+              cat "$run_serial"
+              exit 1
+            fi
+            if ! grep -Fq 'HIOS_PC_BOOTED display=gop resolution=1920x1080 bpp=32' "$run_serial"; then
+              echo "UEFI cold run $run_index/10 did not select the requested 1920x1080x32 GOP mode"
+              cat "$run_serial"
+              exit 1
+            fi
+            if ! grep -Fq 'HIOS_FRAMEBUFFER_DEBUG_PLAN resolution=1920x1080 pitch=7680 panel=960x264 required_bytes=2023680 mapped_bytes=2027520 pages=495 max_pages=512 span_bytes=2097152' "$run_serial"; then
+              echo "UEFI cold run $run_index/10 did not validate the bounded 1080p framebuffer plan"
               cat "$run_serial"
               exit 1
             fi

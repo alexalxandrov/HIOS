@@ -4,6 +4,7 @@
 
 **Physical milestone (2026-12-23):** the owner confirmed that the pre-ledger main-branch image booted as expected on physical Target 001, including the enlarged 2× GOP diagnostics panel and final idle-loop checkpoint. The newer main image containing the Supervisor state ledger passed QEMU and 10/10 UEFI/OVMF boots, but still needs a physical Target 001 retest. This is not full hardware qualification.
 
+**Current engineering state (2026-12-24):** PR #36 adds a protocol-v3 advisory fault-escalation intent to the resident Supervisor and is merged as 382d7dc2d5b0071387b9ff95977895b876631067. Post-merge host, QEMU and UEFI/OVMF checks all passed, including ten cold OVMF boots. The Supervisor still has only endpoint authority; the bootstrap remains the lifecycle executor. A separate display-mode work branch is being validated: prefer the Target 001 panel's reported 1920×1080×32 mode, retain 1280×800×32/auto fallback, and bound early framebuffer mapping to the diagnostic panel. Until the new OVMF mode-selection matrix and a physical Target 001 boot pass, do not claim HIOS has entered 1080p on the laptop.
 The goal is to design and build a security-first, general-purpose desktop OS by combining carefully selected ideas and ported implementations from established operating systems, while keeping one coherent native architecture, ABI, security model, and user experience.
 
 This is **not** a Linux distribution, a Qubes-like VM workstation, or a Genode fork.

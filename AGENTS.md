@@ -50,24 +50,13 @@ Before finishing:
 - list security implications and remaining risks;
 - never claim hardware validation unless it was actually performed on the target machine.
 
-## Current engineering handoff — 2026-12-23
+## Current engineering handoff — 2026-12-24
 
-`docs/STATUS.md` is the operational source of truth for the current branch/merge state, validated prototypes, active Actions runs and next-task handoff. Re-check the live `main` HEAD and GitHub Actions before every implementation or status claim.
+docs/STATUS.md is the operational source of truth. Main commit 382d7dc2d5b0071387b9ff95977895b876631067 includes PR #36's advisory Guardian fault intent and has green post-merge host/QEMU/UEFI-OVMF workflows (10/10 cold OVMF boots). No Supervisor lifecycle authority was added; protocol v3 reports a policy intent only, and ADR-0002 remains PROPOSED.
 
-The current main branch includes:
-- Standalone seL4 17.0.0 as the accepted kernel foundation (ADR-0001), using the current classic X64 single-core bootstrap profile. Do not transfer proof claims to SMP, IOMMU-enabled, MCS or other configurations.
-- A HIOS-owned initial root task, BootInfo validation, embedded child ELF validation, Untyped retype experiments, child CSpace/VSpace/ASID setup, and separate service address spaces for the current bounded prototype.
-- Two-service typed IPC, bounded shared-memory checks, client fault/revocation/restart-generation experiments, asynchronous Notification delivery and a shared-endpoint event-stream experiment.
-- A separate resident supervisor TCB with its own CSpace, VSpace and ASID. Its child-side experiment holds only request/reply Endpoint capabilities; the bootstrap remains the creator/guardian. The bounded metadata ledger tracks only the two fixed test services and has no lifecycle-action, allocator, device, IRQ or DMA authority. It is not a production service manager or final ABI.
-- A UEFI/GRUB2/Multiboot2 removable-media image path, GOP diagnostics and a distinct HIOS_PC_BOOTED banner. PR #33 scaled the 80×16 diagnostics panel to 12×16-pixel character cells; the mapping is bounded to one 2-MiB page-table span and UEFI/OVMF checks exact pixel readback.
+The latest main OVMF image reports 1280×800×32 GOP. Target 001's recorded Linux inventory reports an eDP panel native mode of 1920×1080, but do not assume the UEFI GOP offers that mode. The active display work branch factors framebuffer geometry into a shared freestanding/host-tested C routine, prioritizes 1920×1080×32 with 1280×800×32/auto fallback, and must prove its exact GOP handoff and bounded mapping under QEMU/OVMF before merge. The early diagnostic rectangle is 960×264 pixels; the expected 1080p mapping is 495 pages (2,027,520 bytes), inside the existing 2 MiB span. No physical 1080p claim until Target 001 is retested.
 
-PR #32 integrated the cumulative bootstrap/supervisor work into main. PR #33 merged the 2× GOP diagnostic display change as commit `9a407b1bb6814aca4ee93a4c5942f22e1b65f47b`. The exact PR-head QEMU and UEFI/OVMF runs passed; post-merge QEMU run #51436715104 passed. See `docs/STATUS.md` for the current post-merge UEFI run and image-artifact status.
-
-**Physical status:** the owner confirms that the pre-ledger main-branch image booted as expected on Target 001 (HP EliteBook x360 1030 G4), including the enlarged 2× GOP diagnostics panel and `FINAL IDLE LOOP`. The newer main image with the Supervisor state ledger passed 10/10 UEFI/OVMF cold boots but has not yet been physically retested. Treat the earlier result as owner-confirmed physical bootstrap evidence, not full hardware qualification. Exact image-to-boot SHA mapping, serial capture, fresh read-only inventory, repeat physical cold boots and clean recovery to Kali remain outstanding.
-
-**Architecture boundary:** ADR-0002 (Native ABI and IPC) remains PROPOSED. The current prototype wire formats and slot numbers are not a frozen public ABI. Do not extend the bounded metadata ledger into a production service manager, add lifecycle-action/allocator authority, or delegate device/IRQ/DMA capabilities without a separately reviewed design, threat analysis, tests and explicit owner approval. Only the project owner may accept a major architecture decision.
-
-**Physical-operation boundary:** never write an external USB, repartition media, change firmware/UEFI variables, modify Secure Boot keys, touch the internal NVMe or modify Kali without the user's explicit approval for the exact operation and device. QEMU/OVMF is permitted only as a disposable development/test environment, never as HIOS's target runtime architecture.
+Continue to preserve the no-Docker, no-Kali-modification, no-internal-disk-write and no-UEFI/firmware-operation constraints. Physical media writes/boots remain explicitly user-controlled.
 
 ## Required component record
 
