@@ -168,8 +168,9 @@ The following issues were found while comparing the privileged runtime parser wi
 | tools/verify_hios_child_elf.py | 233d67e85ed51b91601f31a172686f06dd227021 | 141 | PARTIAL — manual review; Python tests pending |
 | tests/c/hios_elf_test.c | 9ea601d183c0ab0c52dcd1198f31ba7f88e03c56 | 168 | PARTIAL — regression cases added; compiler execution pending |
 | tests/test_hios_child_elf.py | 60ecc820139ecddbdefbea85805472d3fcaab004 | 104 | PARTIAL — regression cases added; Python test execution pending |
-| .github/workflows/python-tests.yml | d2760fd6f05c80458bfb4ec8c9dc1e7faa54baee | 104 | PARTIAL — new C test command reviewed; CI pending |
+| .github/workflows/python-tests.yml | d2760fd6f05c80458bfb4ec8c9dc1e7faa54baee | 104 | PARTIAL — host workflow PASS; 15 C validator checks and 103 Python tests passed |
+| .github/workflows/hios-bootstrap-qemu.yml | e0b691328e267ed12134ef5e838573a51f15af87 | 516 | PARTIAL — staging fix and native QEMU workflow PASS |
 
 The new C validator uses bounded range arithmetic, memcpy for potentially unaligned on-disk structures, compile-time ELF structure-size assertions, fixed x86-64/4 KiB constraints, duplicate-page rejection, a single non-executable GNU_STACK entry, exact segment layout and relocation-section rejection. The same contract is enforced by the Python verifier.
 
-**Validation status:** no local test/build execution is claimed. The PR's CI must compile and execute the new host C tests, run the Python suite, and build the QEMU/UEFI artifacts. If any result fails, the PR remains open until fixed. Even after CI passes, this is not a full audit sign-off; ELF loader error-path cleanup, BootInfo and capability lifecycle audits remain open.
+**Validation status:** no local test/build execution is claimed. The initial QEMU workflow attempt exposed a staging-path defect: the isolated Bootstrap checkout did not contain the sibling tools directory. The workflow now stages the exact verifier beside Bootstrap; the rerun passed. Even after CI passes, this is not a full audit sign-off; ELF loader error-path cleanup, BootInfo and capability lifecycle audits remain open.
