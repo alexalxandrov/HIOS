@@ -44,13 +44,16 @@ static void test_every_operation_occurrence(void)
             hios_fault_injector_init(&injector, (uint32_t)operations[i], fail_at);
             uint32_t failures_seen = 0;
             for (uint32_t call = 1; call <= 5; ++call) {
+                const hios_fault_operation_t unrelated =
+                    operations[i] == HIOS_FAULT_OP_RETYPE
+                        ? HIOS_FAULT_OP_MINT : HIOS_FAULT_OP_RETYPE;
                 CHECK(hios_fault_injector_should_fail(
-                    &injector, HIOS_FAULT_OP_RETYPE) == 0);
+                    &injector, unrelated) == 0);
                 const int fail = hios_fault_injector_should_fail(
                     &injector, operations[i]);
                 if (fail) {
                     ++failures_seen;
-                    CHECK(call == fail_at + 1u); /* one non-target call preceded each target */
+                    CHECK(call == fail_at);
                 }
             }
             CHECK(failures_seen == 1);
