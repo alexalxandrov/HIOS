@@ -87,3 +87,18 @@ The Microkit 2.4.0 manual states that Microkit always uses the seL4 MCS configur
 
 Therefore ADR-0002 must not select Microkit merely as an easier system-builder while assuming the accepted X64 proof remains applicable. Any Microkit/MCS prototype is a separate unverified configuration unless exact matching proof artifacts establish otherwise. The active direct-seL4 prototype plan remains based on the single-core classic X64 baseline; it does not implicitly select classic scheduling for the final desktop.
 Reference: https://docs.sel4.systems/projects/microkit/manual/2.4.0/
+
+
+## Root-owned Guardian and resource-accounting runtime experiment — 2026-12-24
+
+The separate prototype branch feature/guardian-resource-accounting-prototype extends the two-service seL4 experiment without selecting a public HIOS ABI:
+
+- The private protocol-v4 Supervisor remains a bounded metadata ledger/event queue with endpoint-only authority.
+- Root Bootstrap now mirrors each real service generation's STARTING/RUNNING/FAULTED/STOPPING/STOPPED lifecycle into the Supervisor over synchronous request/reply IPC.
+- A real, expected child VMFault is validated by Bootstrap and mirrored into the queue. Bootstrap PEEKs the exact sequence/service/generation/type tuple; the root-compiled Guardian policy checks it against Bootstrap's observed FAULTED state; ACK occurs only after policy success. Rejection or ACK failure stops the recovery path before service teardown.
+- Lifecycle execution remains entirely in Bootstrap. It suspends/deletes/revokes/retypes/configures/resumes service objects; no object-allocation capability is delegated to Supervisor.
+- Resource counters now bracket actual service CNode/TCB/frame retype calls (including rollback on a failed retype), and are drained only after successful source-Untyped revoke. The Untyped counter records the owned pool footprint; CSpace counts reserved CNode capacity.
+
+This demonstrates a narrow internal IPC/control-path prototype and is not a decision to freeze protocol v4 or a public application ABI. It does not complete the remaining ADR evaluation requirements: general timeout/cancellation semantics, malformed-transport fuzzing, parser fuzzing, performance measurement on Target 001, public interface stability policy, and owner review of the object/authority taxonomy. Synchronous seL4 IPC in this experiment has no bounded timeout/cancel transaction; a blocked peer can still block the root. That limitation is explicit rather than silently interpreted as cancellation.
+
+**Decision unchanged:** ADR-0002 remains **PROPOSED**. Only the HIOS project owner may accept a native IPC/ABI decision. The runtime results, once exact-head CI is green, are evidence for that decision—not the decision itself.
