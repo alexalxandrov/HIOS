@@ -111,6 +111,27 @@ int main(void)
                            kind, 0, 0, 0) == 0);
     }
 
+    /* The explicit per-service page-table quota is four VSpace levels. */
+    CHECK(hios_resource_set_quota(
+              &ledger, HIOS_RESOURCE_SERVER_ID,
+              HIOS_RESOURCE_PAGE_TABLES, 4) == HIOS_RESOURCE_STATUS_OK);
+    for (hios_resource_word_t i = 0; i < 4; ++i) {
+        CHECK(hios_resource_reserve(
+                  &ledger, HIOS_RESOURCE_SERVER_ID,
+                  HIOS_RESOURCE_PAGE_TABLES, 1) == HIOS_RESOURCE_STATUS_OK);
+    }
+    CHECK(hios_resource_reserve(
+              &ledger, HIOS_RESOURCE_SERVER_ID,
+              HIOS_RESOURCE_PAGE_TABLES, 1) ==
+          HIOS_RESOURCE_STATUS_QUOTA_EXCEEDED);
+    CHECK(expect_usage(&ledger, HIOS_RESOURCE_SERVER_ID,
+                       HIOS_RESOURCE_PAGE_TABLES, 4, 4, 0) == 0);
+    CHECK(hios_resource_release(
+              &ledger, HIOS_RESOURCE_SERVER_ID,
+              HIOS_RESOURCE_PAGE_TABLES, 4) == HIOS_RESOURCE_STATUS_OK);
+    CHECK(expect_usage(&ledger, HIOS_RESOURCE_SERVER_ID,
+                       HIOS_RESOURCE_PAGE_TABLES, 4, 0, 4) == 0);
+
     /* Invalid identities and kinds are rejected without changing outputs. */
     quota = 11; used = 12; available = 13;
     CHECK(hios_resource_set_quota(

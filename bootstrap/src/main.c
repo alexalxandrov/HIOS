@@ -1441,11 +1441,15 @@ static int hios_resource_accounting_initialize(void)
         hios_resource_set_quota(&hios_resource_ledger, HIOS_RESOURCE_SERVER_ID,
                                 HIOS_RESOURCE_FRAMES, 6) != HIOS_RESOURCE_STATUS_OK ||
         hios_resource_set_quota(&hios_resource_ledger, HIOS_RESOURCE_CLIENT_ID,
-                                HIOS_RESOURCE_FRAMES, 5) != HIOS_RESOURCE_STATUS_OK) {
+                                HIOS_RESOURCE_FRAMES, 5) != HIOS_RESOURCE_STATUS_OK ||
+        hios_resource_set_quota(&hios_resource_ledger, HIOS_RESOURCE_SERVER_ID,
+                                HIOS_RESOURCE_PAGE_TABLES, 4) != HIOS_RESOURCE_STATUS_OK ||
+        hios_resource_set_quota(&hios_resource_ledger, HIOS_RESOURCE_CLIENT_ID,
+                                HIOS_RESOURCE_PAGE_TABLES, 4) != HIOS_RESOURCE_STATUS_OK) {
         puts("HIOS_RESOURCE_ERROR quota_initialization_failed");
         return -1;
     }
-    puts("HIOS_RESOURCE_QUOTAS_READY server_tcb=1 client_tcb=1 cspace_slots=16 server_frames=6 client_frames=5");
+    puts("HIOS_RESOURCE_QUOTAS_READY server_tcb=1 client_tcb=1 cspace_slots=16 server_frames=6 client_frames=5 server_page_tables=4 client_page_tables=4");
     return 0;
 }
 
@@ -1651,14 +1655,22 @@ static int prepare_service_vspace(seL4_CPtr service_source,
     const char *prefix = ctx->role == HIOS_SERVICE_SUPERVISOR_ROLE ? "supervisor" :
                          ctx->server ? "server" : "client";
 
-    if (retype_service_object(service_source, seL4_X64_PML4Object, 0,
-                              ctx->slots[HIOS_SVC_PML4], "service_pml4") != 0 ||
-        retype_service_object(service_source, seL4_X86_PDPTObject, 0,
-                              ctx->slots[HIOS_SVC_PDPT], "service_pdpt") != 0 ||
-        retype_service_object(service_source, seL4_X86_PageDirectoryObject, 0,
-                              ctx->slots[HIOS_SVC_PD], "service_page_directory") != 0 ||
-        retype_service_object(service_source, seL4_X86_PageTableObject, 0,
-                              ctx->slots[HIOS_SVC_PT], "service_page_table") != 0 ||
+    if (retype_service_object_accounted(
+            service_source, seL4_X64_PML4Object, 0,
+            ctx->slots[HIOS_SVC_PML4], "service_pml4",
+            resource_service_id, HIOS_RESOURCE_PAGE_TABLES, 1) != 0 ||
+        retype_service_object_accounted(
+            service_source, seL4_X86_PDPTObject, 0,
+            ctx->slots[HIOS_SVC_PDPT], "service_pdpt",
+            resource_service_id, HIOS_RESOURCE_PAGE_TABLES, 1) != 0 ||
+        retype_service_object_accounted(
+            service_source, seL4_X86_PageDirectoryObject, 0,
+            ctx->slots[HIOS_SVC_PD], "service_page_directory",
+            resource_service_id, HIOS_RESOURCE_PAGE_TABLES, 1) != 0 ||
+        retype_service_object_accounted(
+            service_source, seL4_X86_PageTableObject, 0,
+            ctx->slots[HIOS_SVC_PT], "service_page_table",
+            resource_service_id, HIOS_RESOURCE_PAGE_TABLES, 1) != 0 ||
         retype_service_object_accounted(service_source, seL4_X86_4K, 0,
                               ctx->slots[HIOS_SVC_TEXT], "service_text_frame",
                               resource_service_id, HIOS_RESOURCE_FRAMES, 1) != 0 ||
@@ -3179,7 +3191,7 @@ static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
         return -1;
     }
 
-    puts("HIOS_RESOURCE_LEDGER_PASS services=2 source_bytes=tracked tcb=tracked cspace_slots=tracked frames=tracked reserve_before_retype=1 release_after_revoke=1 usage_zero=1");
+    puts("HIOS_RESOURCE_LEDGER_PASS services=2 source_bytes=tracked tcb=tracked cspace_slots=tracked page_tables=tracked frames=tracked reserve_before_retype=1 release_after_revoke=1 usage_zero=1");
     puts("HIOS_GUARDIAN_RUNTIME_PASS actual_vm_fault=1 exact_sequence=1 service_identity=1 generation=1 state=1 peek=1 policy=1 ack_after_validation=1 root_owns_lifecycle=1 supervisor_has_no_allocation_caps=1");
     puts("HIOS_SUPERVISOR_RESTART_READY services=2 generations=3,4,5"
          " fault_recovered=1 stale_cap_revoked=1 stale_generation_rejected=1"
