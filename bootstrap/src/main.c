@@ -3487,23 +3487,26 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         goto service_failure;
     }
 
-    if (zero_parent_staging_frame(shared_owner, 0x00580000u, false) != 0 ||
+    if (service_zero_parent_staging_frame(&server, shared_owner,
+            0x00580000u, false, NULL) != 0 ||
         prepare_service_vspace(server_source.cap, shared_owner, &server) != 0 ||
         prepare_service_vspace(client_source.cap, shared_owner, &client) != 0) {
         puts("HIOS_SERVICE_ERROR vspace_prepare_failed");
-        return -1;
+        goto service_failure;
     }
 
     const seL4_Error server_resume = seL4_TCB_Resume(server_tcb);
     if (server_resume != seL4_NoError) {
         printf("HIOS_SERVICE_ERROR server_resume result=%u\n", (unsigned)server_resume);
-        return -1;
+        goto service_failure;
     }
+    server.tcb_running = true;
     const seL4_Error client_resume = seL4_TCB_Resume(client_tcb);
     if (client_resume != seL4_NoError) {
         printf("HIOS_SERVICE_ERROR client_resume result=%u\n", (unsigned)client_resume);
-        return -1;
+        goto service_failure;
     }
+    client.tcb_running = true;
     if (hios_supervisor_transition(server_state, HIOS_SUPERVISOR_RUNNING) != 0 ||
         hios_supervisor_transition(client_state, HIOS_SUPERVISOR_RUNNING) != 0 ||
         hios_supervisor_runtime_transition(supervisor_request_endpoint, supervisor_reply_endpoint,
