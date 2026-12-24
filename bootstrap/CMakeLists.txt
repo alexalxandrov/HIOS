@@ -26,6 +26,7 @@ add_executable(hios-bootstrap
     child/hios_deadline_queue.c
     child/hios_time_manager.c
     child/hios_clock_source.c
+    child/hios_tsc_clock.c
     child/hios_guardian_policy.c
     child/hios_supervisor_wire.c
 )
