@@ -4,7 +4,7 @@
  */
 #include "hios_supervisor_ipc.h"
 
-#define HIOS_SUPERVISOR_IPC_MAX_SAFE_INTERVAL (UINT64_MAX >> 1)
+#define HIOS_SUPERVISOR_IPC_MAX_SAFE_INTERVAL ((~(hios_supervisor_ipc_u64_t)0) >> 1)
 
 static void ipc_memory_barrier(void)
 {
@@ -22,34 +22,34 @@ static int valid_ops(const hios_supervisor_ipc_ops_t *ops)
            ops->yield != 0;
 }
 
-static int valid_deadline(uint64_t timeout_ticks, uint64_t max_polls)
+static int valid_deadline(hios_supervisor_ipc_u64_t timeout_ticks, hios_supervisor_ipc_u64_t max_polls)
 {
     return timeout_ticks != 0 &&
            timeout_ticks <= HIOS_SUPERVISOR_IPC_MAX_SAFE_INTERVAL &&
            max_polls != 0;
 }
 
-static int deadline_expired(uint64_t start, uint64_t now, uint64_t timeout_ticks)
+static int deadline_expired(hios_supervisor_ipc_u64_t start, hios_supervisor_ipc_u64_t now, hios_supervisor_ipc_u64_t timeout_ticks)
 {
-    return (uint64_t)(now - start) >= timeout_ticks;
+    return (hios_supervisor_ipc_u64_t)(now - start) >= timeout_ticks;
 }
 
 static hios_supervisor_ipc_status_t wait_for_notification(
     const hios_supervisor_ipc_ops_t *ops,
     void *ops_context,
-    uint64_t expected_badge,
-    uint64_t start_ticks,
-    uint64_t timeout_ticks,
-    uint64_t max_polls,
-    uint64_t *badge_out)
+    hios_supervisor_ipc_u64_t expected_badge,
+    hios_supervisor_ipc_u64_t start_ticks,
+    hios_supervisor_ipc_u64_t timeout_ticks,
+    hios_supervisor_ipc_u64_t max_polls,
+    hios_supervisor_ipc_u64_t *badge_out)
 {
-    for (uint64_t poll = 0; poll < max_polls; ++poll) {
+    for (hios_supervisor_ipc_u64_t poll = 0; poll < max_polls; ++poll) {
         if (deadline_expired(start_ticks, ops->read_ticks(ops_context),
                              timeout_ticks)) {
             return HIOS_SUPERVISOR_IPC_TIMEOUT;
         }
 
-        uint64_t badge = 0;
+        hios_supervisor_ipc_u64_t badge = 0;
         const int result = ops->poll_response(ops_context, &badge);
         if (result < 0) {
             return HIOS_SUPERVISOR_IPC_POLL_FAILED;
@@ -94,8 +94,8 @@ void hios_supervisor_ipc_area_init(hios_supervisor_ipc_area_t *area)
 
 void hios_supervisor_ipc_area_publish_ready(
     hios_supervisor_ipc_area_t *area,
-    uint64_t generation,
-    uint64_t completed_ticks)
+    hios_supervisor_ipc_u64_t generation,
+    hios_supervisor_ipc_u64_t completed_ticks)
 {
     if (area == 0) {
         return;
@@ -109,7 +109,7 @@ void hios_supervisor_ipc_area_publish_ready(
 
 int hios_supervisor_ipc_area_read_request(
     const hios_supervisor_ipc_area_t *area,
-    uint64_t expected_sequence,
+    hios_supervisor_ipc_u64_t expected_sequence,
     hios_supervisor_ipc_request_t *request_out)
 {
     if (area == 0 || request_out == 0 || expected_sequence == 0 ||
@@ -133,9 +133,9 @@ int hios_supervisor_ipc_area_read_request(
 
 void hios_supervisor_ipc_area_publish_response(
     hios_supervisor_ipc_area_t *area,
-    uint64_t sequence,
+    hios_supervisor_ipc_u64_t sequence,
     const hios_supervisor_ipc_response_t *response,
-    uint64_t completed_ticks)
+    hios_supervisor_ipc_u64_t completed_ticks)
 {
     if (area == 0 || response == 0 || sequence == 0) {
         return;
@@ -154,10 +154,10 @@ hios_supervisor_ipc_status_t hios_supervisor_ipc_wait_ready(
     const hios_supervisor_ipc_area_t *area,
     const hios_supervisor_ipc_ops_t *ops,
     void *ops_context,
-    uint64_t expected_badge,
-    uint64_t expected_generation,
-    uint64_t timeout_ticks,
-    uint64_t max_polls)
+    hios_supervisor_ipc_u64_t expected_badge,
+    hios_supervisor_ipc_u64_t expected_generation,
+    hios_supervisor_ipc_u64_t timeout_ticks,
+    hios_supervisor_ipc_u64_t max_polls)
 {
     if (area == 0 || !valid_ops(ops) ||
         !valid_deadline(timeout_ticks, max_polls) ||
@@ -169,8 +169,8 @@ hios_supervisor_ipc_status_t hios_supervisor_ipc_wait_ready(
         return HIOS_SUPERVISOR_IPC_BAD_AREA;
     }
 
-    const uint64_t start = ops->read_ticks(ops_context);
-    uint64_t badge = 0;
+    const hios_supervisor_ipc_u64_t start = ops->read_ticks(ops_context);
+    hios_supervisor_ipc_u64_t badge = 0;
     const hios_supervisor_ipc_status_t waited = wait_for_notification(
         ops, ops_context, expected_badge, start, timeout_ticks,
         max_polls, &badge);
@@ -179,11 +179,11 @@ hios_supervisor_ipc_status_t hios_supervisor_ipc_wait_ready(
     }
 
     ipc_memory_barrier();
-    const uint64_t completed = ops->read_ticks(ops_context);
+    const hios_supervisor_ipc_u64_t completed = ops->read_ticks(ops_context);
     if (area->ready_state != HIOS_SUPERVISOR_IPC_READY ||
         area->ready_generation != expected_generation ||
         area->ready_ticks == 0 ||
-        (uint64_t)(completed - area->ready_ticks) >= timeout_ticks) {
+        (hios_supervisor_ipc_u64_t)(completed - area->ready_ticks) >= timeout_ticks) {
         return HIOS_SUPERVISOR_IPC_BAD_READY;
     }
     return HIOS_SUPERVISOR_IPC_OK;
@@ -193,9 +193,9 @@ hios_supervisor_ipc_status_t hios_supervisor_ipc_call(
     hios_supervisor_ipc_area_t *area,
     const hios_supervisor_ipc_ops_t *ops,
     void *ops_context,
-    uint64_t expected_badge,
-    uint64_t timeout_ticks,
-    uint64_t max_polls,
+    hios_supervisor_ipc_u64_t expected_badge,
+    hios_supervisor_ipc_u64_t timeout_ticks,
+    hios_supervisor_ipc_u64_t max_polls,
     const hios_supervisor_ipc_request_t *request,
     hios_supervisor_ipc_response_t *response_out)
 {
@@ -208,16 +208,16 @@ hios_supervisor_ipc_status_t hios_supervisor_ipc_call(
         return HIOS_SUPERVISOR_IPC_BAD_AREA;
     }
 
-    const uint64_t previous_sequence = area->request_sequence;
-    if (previous_sequence == UINT64_MAX) {
+    const hios_supervisor_ipc_u64_t previous_sequence = area->request_sequence;
+    if (previous_sequence == (~(hios_supervisor_ipc_u64_t)0)) {
         return HIOS_SUPERVISOR_IPC_SEQUENCE_EXHAUSTED;
     }
-    const uint64_t sequence = previous_sequence + 1u;
+    const hios_supervisor_ipc_u64_t sequence = previous_sequence + 1u;
     if (sequence == 0) {
         return HIOS_SUPERVISOR_IPC_SEQUENCE_EXHAUSTED;
     }
 
-    const uint64_t start = ops->read_ticks(ops_context);
+    const hios_supervisor_ipc_u64_t start = ops->read_ticks(ops_context);
     area->request_wire = request->wire;
     area->request_id = request->request_id;
     area->request_generation = request->generation;
@@ -230,12 +230,12 @@ hios_supervisor_ipc_status_t hios_supervisor_ipc_call(
         return HIOS_SUPERVISOR_IPC_SIGNAL_FAILED;
     }
 
-    for (uint64_t poll = 0; poll < max_polls; ++poll) {
+    for (hios_supervisor_ipc_u64_t poll = 0; poll < max_polls; ++poll) {
         if (deadline_expired(start, ops->read_ticks(ops_context), timeout_ticks)) {
             return HIOS_SUPERVISOR_IPC_TIMEOUT;
         }
 
-        uint64_t badge = 0;
+        hios_supervisor_ipc_u64_t badge = 0;
         const int polled = ops->poll_response(ops_context, &badge);
         if (polled < 0) {
             return HIOS_SUPERVISOR_IPC_POLL_FAILED;
@@ -248,7 +248,7 @@ hios_supervisor_ipc_status_t hios_supervisor_ipc_call(
             if (area->response_sequence != sequence) {
                 return HIOS_SUPERVISOR_IPC_STALE_RESPONSE;
             }
-            if ((uint64_t)(area->response_ticks - start) >= timeout_ticks) {
+            if ((hios_supervisor_ipc_u64_t)(area->response_ticks - start) >= timeout_ticks) {
                 return HIOS_SUPERVISOR_IPC_TIMEOUT;
             }
             response_out->sequence = area->response_sequence;
