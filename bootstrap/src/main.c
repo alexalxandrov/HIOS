@@ -2199,8 +2199,9 @@ static int service_copy_cap(hios_service_context_t *ctx,
         seL4_DebugCapIdentify(destination) != HIOS_CAP_TAG_NULL) {
         return 0;
     }
-    printf("HIOS_SERVICE_ERROR shared_copy_failed role=%" PRIuPTR
-           " result=%u\n", (uintptr_t)ctx->role, (unsigned)error);
+    printf("HIOS_SERVICE_ERROR shared_copy_failed name=%s role=%" PRIuPTR
+           " result=%u\n", name != NULL ? name : "unnamed",
+           (uintptr_t)ctx->role, (unsigned)error);
     if (seL4_DebugCapIdentify(destination) == HIOS_CAP_TAG_NULL) {
         const uint16_t token =
             ctx->vspace_delete_tokens[ctx->vspace_delete_count - 1u];
