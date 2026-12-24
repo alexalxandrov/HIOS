@@ -52,9 +52,13 @@ add_subdirectory(child)
 set(HIOS_CHILD_BLOB_ASM ${CMAKE_CURRENT_BINARY_DIR}/hios_child_payload_blob.S)
 add_custom_command(
     OUTPUT ${HIOS_CHILD_BLOB_ASM}
+    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/../tools/verify_hios_child_elf.py
+            $<TARGET_FILE:hios-child-payload>
     COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/embed_binary_asm.py
             $<TARGET_FILE:hios-child-payload> ${HIOS_CHILD_BLOB_ASM}
-    DEPENDS hios-child-payload ${CMAKE_CURRENT_SOURCE_DIR}/embed_binary_asm.py
+    DEPENDS hios-child-payload
+            ${CMAKE_CURRENT_SOURCE_DIR}/embed_binary_asm.py
+            ${CMAKE_CURRENT_SOURCE_DIR}/../tools/verify_hios_child_elf.py
     VERBATIM)
 target_sources(hios-bootstrap PRIVATE ${HIOS_CHILD_BLOB_ASM})
 add_dependencies(hios-bootstrap hios-child-payload)
