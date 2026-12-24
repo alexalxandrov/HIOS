@@ -25,7 +25,6 @@ on:
       - "tools/verify_hios_child_elf.py"
       - "tools/verify_multiboot2_framebuffer_header.py"
       - "tools/hios_build_manifest.py"
-      - "tools/hios_build_manifest.py"
       - "patches/sel4-17.0.0/*.patch"
       - "docs/components/sel4-tutorial-build-glue.md"
       - "docs/research/ONE-OBJECT-RETYPE-EXPERIMENT.md"
@@ -47,17 +46,6 @@ on:
       - feature/independent-client-restart-prototype
       - feature/supervisor-event-loop-prototype
     paths:
-      - "bootstrap/**"
-      - "tools/verify_hios_child_elf.py"
-      - "tools/verify_multiboot2_framebuffer_header.py"
-      - "patches/sel4-17.0.0/*.patch"
-      - "docs/components/sel4-tutorial-build-glue.md"
-      - "docs/research/ONE-OBJECT-RETYPE-EXPERIMENT.md"
-      - "docs/research/CHILD-TCB-CSPACE-ISOLATION-PLAN.md"
-      - "docs/research/HIOS-PHYSICAL-DIAGNOSTICS.md"
-      - "docs/STATUS.md"
-      - ".github/workflows/hios-bootstrap-qemu.yml"
-      - ".github/workflows/hios-uefi-grub-ovmf.yml"
 
 permissions:
   contents: read
@@ -77,7 +65,7 @@ jobs:
 
     steps:
       - name: Checkout HIOS
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4; verified commit
 
       - name: Install native non-Docker build dependencies
         run: |
@@ -494,7 +482,7 @@ jobs:
 
       - name: Upload build and QEMU evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4; verified commit
         with:
           name: hios-bootstrap-qemu-evidence
           path: |

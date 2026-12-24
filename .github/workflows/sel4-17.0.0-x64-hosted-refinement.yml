@@ -165,7 +165,7 @@ jobs:
       - name: Restore exact parent Isabelle checkpoint
         id: parent-cache
         if: steps.capacity.outputs.can_run == 'true'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4; verified commit
         with:
           path: |
             ${{ steps.isabelle-paths.outputs.components_base }}
@@ -641,7 +641,7 @@ jobs:
       - name: Save completed parent session cache
         id: checkpoint-cache-save
         if: success() && steps.capacity.outputs.can_run == 'true' && env.PROOF_STAGE != 'regression'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4; verified commit
         with:
           path: |
             ${{ steps.isabelle-paths.outputs.components_base }}
@@ -687,7 +687,7 @@ jobs:
 
       - name: Upload hosted refinement evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4; verified commit
         with:
           name: sel4-x64-hosted-refinement-evidence
           path: ${{ runner.temp }}/hosted-refinement-evidence
@@ -740,10 +740,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout PR workflow
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4; verified commit
 
       - name: Set up Go for actionlint
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6; verified commit
         with:
           go-version: "1.26.0"
 
