@@ -28,6 +28,8 @@ typedef struct {
     uint64_t ready_generation;
     uint32_t polls_before_response;
     uint32_t polls;
+    int request_publish_result;
+    int request_publish_calls;
     int poll_error;
     int publish_ready;
     int response_published;
@@ -35,6 +37,16 @@ typedef struct {
     int increment_on_yield;
 } mock_transport_t;
 
+
+static int mock_request_published(void *opaque)
+{
+    mock_transport_t *mock = opaque;
+    if (mock == NULL || mock->area == NULL) {
+        return -1;
+    }
+    ++mock->request_publish_calls;
+    return mock->request_publish_result;
+}
 
 static int mock_poll_response(void *opaque, hios_supervisor_ipc_u64_t *badge_out)
 {
@@ -99,6 +111,7 @@ static void mock_yield(void *opaque)
 static hios_supervisor_ipc_ops_t mock_ops(void)
 {
     return (hios_supervisor_ipc_ops_t) {
+        .request_published = mock_request_published,
         .poll_response = mock_poll_response,
         .read_ticks = mock_read_ticks,
         .yield = mock_yield
@@ -253,13 +266,22 @@ static void test_bad_badge_and_stale_response_rejected(void)
         &request, &response) == HIOS_SUPERVISOR_IPC_STALE_RESPONSE);
 }
 
-static void test_poll_error(void)
+static void test_request_publish_and_poll_errors(void)
 {
     hios_supervisor_ipc_area_t area;
     mock_transport_t mock;
     const hios_supervisor_ipc_ops_t ops = mock_ops();
     const hios_supervisor_ipc_request_t request = sample_request();
     hios_supervisor_ipc_response_t response = {0};
+
+    init_mock(&mock, &area);
+    mock.request_publish_result = -1;
+    CHECK(hios_supervisor_ipc_call(
+        &area, &ops, &mock, mock.response_badge, 100, 10,
+        &request, &response) == HIOS_SUPERVISOR_IPC_REQUEST_PUBLISH_FAILED);
+    CHECK(mock.request_publish_calls == 1);
+    CHECK(mock.polls == 0);
+    CHECK(area.request_sequence == 1);
 
     init_mock(&mock, &area);
     mock.poll_error = 1;
@@ -322,7 +344,7 @@ int main(void)
     test_timeout_by_poll_budget();
     test_late_response_is_rejected();
     test_bad_badge_and_stale_response_rejected();
-    test_poll_error();
+    test_request_publish_and_poll_errors();
     test_ready_handshake();
     test_bad_arguments_and_sequence_exhaustion();
     printf("HIOS_SUPERVISOR_IPC_TEST checks=%u failures=%u\n",
