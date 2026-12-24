@@ -357,12 +357,12 @@ static void hios_service_client(seL4_Word generation, seL4_Word flags)
  * All request/response payload data is published before its sequence marker.
  * Root-side polling is bounded by both invariant-TSC ticks and a poll budget.
  */
-static uint64_t hios_supervisor_child_read_tsc(void)
+static hios_supervisor_ipc_u64_t hios_supervisor_child_read_tsc(void)
 {
-    uint32_t low = 0, high = 0;
+    unsigned int low = 0, high = 0;
     __asm__ volatile("lfence\n\trdtsc\n\tlfence"
                      : "=a"(low), "=d"(high) : : "memory");
-    return ((uint64_t)high << 32) | low;
+    return ((hios_supervisor_ipc_u64_t)high << 32) | low;
 }
 
 __attribute__((noreturn, no_stack_protector))
