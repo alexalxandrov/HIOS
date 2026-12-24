@@ -102,3 +102,19 @@ Not implemented by this prototype: direct service-to-supervisor asynchronous eve
 This is not a service manager or general service registry. It does not implement or authorize TCB creation/configuration/suspension/resume/deletion/restart; CSpace construction or capability minting/transfer/revocation; frame, Untyped, virtual-memory or ASID allocation; timeout/cancellation/deadline semantics; bounded event queues or backpressure; health-check scheduling; restart policy/backoff; quotas/accounting/admission control; driver/device/IRQ/MMIO/I/O-port/DMA authority; or public ABI stability.
 
 These features require separate threat analysis, lifecycle ownership and an owner-reviewed capability design. ADR-0002 remains PROPOSED; this document does not accept it.
+
+
+## 10. Root-owned Guardian runtime integration — 2026-12-24 (PR #39 draft)
+
+The follow-on branch integrates the existing protocol-v4 state ledger/event queue into the live disposable two-service root-task experiment:
+
+- The root task constructs the resident Supervisor before service generations, then registers service IDs only at strictly newer generations.
+- Root-owned service lifecycle transitions are mirrored into the Supervisor's state ledger and event queue.
+- A controlled client VMFault is received and validated by the root task. Bootstrap transitions the registered record to FAULTED, pushes a monotonic event, PEEKs and verifies the exact queue head, calls the Guardian policy helper with expected sequence/service/generation and observed state, and ACKs only after the policy authorizes the exact event.
+- After that ACK, and not before, Bootstrap performs suspend, address-space cleanup, source Untyped revoke, old-generation unregister and replacement generation creation. The server remains running during the client's independent recovery.
+- The existing Supervisor capabilities remain endpoint-only. The Supervisor does not execute the lifecycle operation or receive TCB/CNode/Untyped/Frame/ASID/device/IRQ/DMA rights.
+- The Resource Accounting ledger is linked into Bootstrap and brackets the service-owned TCB, CNode capacity and frame retypes; the full owned source-Untyped pool is reserved by byte capacity. Counters are released only after successful source revoke.
+
+This closes the earlier synthetic-only Guardian test limitation for the controlled root-task fault path if the exact-head QEMU test passes. It still does not make the Supervisor a process manager, does not establish an independently scheduled Guardian service, and does not prove general concurrent service management.
+
+The branch changes are not merged. The PR remains draft pending exact-head host/QEMU/OVMF checks and review. ADR-0002 remains PROPOSED. Physical Target 001 qualification, hardware IPC latency, malformed-transport fuzzing, cancellation/timeouts and a recovery journal for arbitrary partial-construction failures remain open.
