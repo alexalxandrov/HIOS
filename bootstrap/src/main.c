@@ -679,22 +679,12 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
         printf("HIOS_VSPACE_ERROR asid_assign_failed result=%u\n", (unsigned)asid_result);
         return -1;
     }
-    const seL4_Error pdpt_map = seL4_X86_PDPT_Map(
-        ctx->pdpt_slot, ctx->pml4_slot, 0, seL4_X86_Default_VMAttributes);
-    if (pdpt_map != seL4_NoError) {
-        printf("HIOS_VSPACE_ERROR pdpt_map_failed result=%u\n", (unsigned)pdpt_map);
-        return -1;
-    }
-    const seL4_Error pd_map = seL4_X86_PageDirectory_Map(
-        ctx->pd_slot, ctx->pml4_slot, 0, seL4_X86_Default_VMAttributes);
-    if (pd_map != seL4_NoError) {
-        printf("HIOS_VSPACE_ERROR page_directory_map_failed result=%u\n", (unsigned)pd_map);
-        return -1;
-    }
-    const seL4_Error child_pt_map = seL4_X86_PageTable_Map(
-        ctx->child_pt_slot, ctx->pml4_slot, 0x00600000u, seL4_X86_Default_VMAttributes);
-    if (child_pt_map != seL4_NoError) {
-        printf("HIOS_VSPACE_ERROR child_page_table_map_failed result=%u\n", (unsigned)child_pt_map);
+    if (child_track_table_map(ctx, HIOS_CHILD_TABLE_PDPT,
+                              ctx->pdpt_slot, ctx->pml4_slot, 0) != 0 ||
+        child_track_table_map(ctx, HIOS_CHILD_TABLE_PD,
+                              ctx->pd_slot, ctx->pml4_slot, 0) != 0 ||
+        child_track_table_map(ctx, HIOS_CHILD_TABLE_PT,
+                              ctx->child_pt_slot, ctx->pml4_slot, 0x00600000u) != 0) {
         return -1;
     }
     if (ctx->parent_pt_reused) {
@@ -702,12 +692,9 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
                " vaddr=0x600000 source=gop_framebuffer result=0\n",
                (uintptr_t)ctx->parent_pt_slot);
     } else {
-        const seL4_Error parent_pt_map = seL4_X86_PageTable_Map(
-            ctx->parent_pt_slot, seL4_CapInitThreadVSpace, 0x00600000u,
-            seL4_X86_Default_VMAttributes);
-        if (parent_pt_map != seL4_NoError) {
-            printf("HIOS_VSPACE_ERROR parent_page_table_map_failed result=%u\n",
-                   (unsigned)parent_pt_map);
+        if (child_track_table_map(ctx, HIOS_CHILD_TABLE_PARENT_PT,
+                                  ctx->parent_pt_slot, seL4_CapInitThreadVSpace,
+                                  0x00600000u) != 0) {
             return -1;
         }
     }
