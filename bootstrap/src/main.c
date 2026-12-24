@@ -589,6 +589,42 @@ static int child_zero_parent_staging_frame(
     return 0;
 }
 
+static int populate_frame_from_embedded_elf(seL4_CPtr frame, seL4_Word vaddr,
+                                             uint64_t file_offset, uint64_t file_size)
+{
+    if (map_child_frame(frame, seL4_CapInitThreadVSpace, vaddr,
+                        seL4_ReadWrite, "parent_elf_staging") != 0) {
+        return -1;
+    }
+    volatile uint8_t *destination = (volatile uint8_t *)(uintptr_t)vaddr;
+    const size_t page_size = (size_t)1 << seL4_PageBits;
+    for (size_t i = 0; i < page_size; i++) {
+        destination[i] = 0;
+    }
+    for (uint64_t i = 0; i < file_size; i++) {
+        destination[i] = hios_child_payload_elf_start[file_offset + i];
+    }
+    return unmap_child_frame(frame, "parent_elf_staging");
+}
+
+static int zero_parent_staging_frame(seL4_CPtr frame, seL4_Word vaddr,
+                                      bool keep_mapped)
+{
+    if (map_child_frame(frame, seL4_CapInitThreadVSpace, vaddr,
+                        seL4_ReadWrite, "parent_zero_staging") != 0) {
+        return -1;
+    }
+    volatile uint8_t *destination = (volatile uint8_t *)(uintptr_t)vaddr;
+    const size_t page_size = (size_t)1 << seL4_PageBits;
+    for (size_t i = 0; i < page_size; i++) {
+        destination[i] = 0;
+    }
+    if (!keep_mapped) {
+        return unmap_child_frame(frame, "parent_zero_staging");
+    }
+    return 0;
+}
+
 static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
                                              seL4_CPtr frame_source,
                                              seL4_CPtr endpoint_slot,
