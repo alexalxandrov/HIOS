@@ -1,3 +1,15 @@
+## 2026-12-24 — explicit page-table object accounting (PR #39 draft)
+
+- Extended the per-service resource ledger from four to five dimensions by adding `HIOS_RESOURCE_PAGE_TABLES`.
+- Server and client each receive a quota of **four page-table objects**, corresponding to the PML4, PDPT, Page Directory and Page Table created for their isolated VSpace.
+- Each object is reserved before its actual `seL4_Untyped_Retype` call through the same fail-closed wrapper. Usage is released only after the service source Untyped is successfully revoked; the final runtime marker is emitted only after both user-service ledgers return to zero.
+- The Supervisor's own control-plane VSpace is deliberately **not** included in this two-user-service ledger. TCB/CNode/VSpace and other control objects belonging to the control plane remain outside the current resource taxonomy and must not be described as accounted.
+- Exact-head source SHA `8b2659b788e0c5667bf8d88d25ceea7ef114e070`:
+  - Host [#51591554724](https://github.com/alexalxandrov/HIOS/actions/runs/51591554724): **PASS** — 99 Python tests; Resource Accounting **289** checks; Guardian **11** checks; Deadline Queue **58,850** checks including 10,000 model operations.
+  - Native QEMU [#51591554811](https://github.com/alexalxandrov/HIOS/actions/runs/51591554811): **PASS**, 10/10 independent cold runs. Evidence [artifact #17770561329](https://github.com/alexalxandrov/HIOS/actions/runs/51591554811/artifacts/17770561329), archive SHA-256 `8f91f0d14668fd99e03f3cd73c5cafcb1c6538668787c26f2a88b2757262fb21`.
+  - UEFI/OVMF [#51591554857](https://github.com/alexalxandrov/HIOS/actions/runs/51591554857): **PASS**, 10/10 independent cold boots. Evidence [artifact #17770840764](https://github.com/alexalxandrov/HIOS/actions/runs/51591554857/artifacts/17770840764), archive SHA-256 `dac971f63b35b80b3cad0932bcda2ea3d2bb50e00cc9b8e0527e31280c65c12c`. The default firmware path exercised the 1280×800×32 fallback; the ten cold-mode runs negotiated 1920×1080×32 and verified pitch, bounded 495-page framebuffer mapping, debug-screen and banner readback.
+- ADR-0002 remains **PROPOSED**; this is an implementation increment, not approval of a general resource ABI or control-plane resource taxonomy. PR #39 remains Draft and unmerged; `main` is unchanged.
+
 ## 2026-12-24 — fixed deadline queue and x86 timer/IRQ research (PR #39 draft)
 
 - Added `bootstrap/include/hios_deadline_queue.h` and `bootstrap/child/hios_deadline_queue.c`: a 32-entry, allocation-free sorted deadline queue with FIFO ordering for equal deadlines, opaque monotonic tickets, exact owner/generation cancellation, and fail-closed ticket exhaustion. The module is linked into the freestanding Bootstrap executable but is not yet called by a runtime timer service.

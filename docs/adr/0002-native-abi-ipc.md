@@ -124,3 +124,15 @@ The branch-local Guardian, Resource Accounting and fixed deadline-queue prototyp
 The deadline queue is only linked into Bootstrap and host-tested; it is not yet connected to a live clock, timer device, IRQ, Notification, service wakeup or cancellation protocol. The timer owner, hardware source, IRQ route and event-loop placement remain unselected. The hosted one-session formal-proof checkpoint was skipped by the public runner; no new formal-proof claim is made. Physical Target 001 remains unqualified.
 
 **Decision unchanged:** ADR-0002 remains **PROPOSED**. These results are prototype evidence, not owner acceptance of a public ABI, timeout contract, timer architecture or IRQ ownership model.
+
+
+## Five-dimensional service resource ledger — exact-head evidence 2026-12-24
+
+A follow-up implementation increment added `HIOS_RESOURCE_PAGE_TABLES` as the fifth resource dimension. Server and client quotas each allow the four per-service VSpace objects (PML4, PDPT, Page Directory, Page Table); reservations bracket the actual retypes and are released only after successful source-Untyped revocation. The resident Supervisor's own control-plane VSpace is outside this two-user-service ledger.
+
+Exact source SHA `8b2659b788e0c5667bf8d88d25ceea7ef114e070`:
+- Host [#51591554724](https://github.com/alexalxandrov/HIOS/actions/runs/51591554724): 99 Python tests, Resource Accounting 289 checks, Guardian 11 checks, Deadline Queue 58,850 checks.
+- Native QEMU [#51591554811](https://github.com/alexalxandrov/HIOS/actions/runs/51591554811): 10/10 cold runs; [artifact #17770561329](https://github.com/alexalxandrov/HIOS/actions/runs/51591554811/artifacts/17770561329).
+- UEFI/OVMF [#51591554857](https://github.com/alexalxandrov/HIOS/actions/runs/51591554857): 10/10 cold boots; [artifact #17770840764](https://github.com/alexalxandrov/HIOS/actions/runs/51591554857/artifacts/17770840764).
+
+This remains prototype evidence, not a complete seL4 object allocator or accepted resource ABI. Supervisor/control-plane objects, endpoints, notifications, shared-owner resources, per-slot CSpace occupancy and concurrency remain outside the current accounting contract. ADR-0002 remains **PROPOSED**.
