@@ -23,6 +23,7 @@
 #include "hios_framebuffer.h"
 #include "hios_guardian_policy.h"
 #include "hios_resource_accounting.h"
+"hios_tsc_frequency.h"
 #include "hios_rollback.h"
 #include <sel4runtime.h>
 
@@ -1289,7 +1290,22 @@ static int validate_framebuffer_bootinfo(const seL4_BootInfo *bootinfo)
     const uint8_t *cursor =
         (const uint8_t *)bootinfo + seL4_BootInfoFrameSize;
     seL4_Word remaining = bootinfo->extraLen;
+    uint32_t tsc_frequency_mhz = 0u;
+    const hios_tsc_freq_status_t tsc_status =
+        hios_tsc_frequency_parse_extra(
+            cursor, (size_t)remaining, &tsc_frequency_mhz);
     bool found = false;
+
+    if (tsc_status == HIOS_TSC_FREQ_STATUS_OK) {
+        printf("HIOS_TSC_FREQUENCY_INFO_READY mhz=%" PRIu32
+               " source=sel4_bootinfo_integer_mhz\\n",
+               tsc_frequency_mhz);
+    } else if (tsc_status == HIOS_TSC_FREQ_STATUS_NOT_FOUND) {
+        puts("HIOS_TSC_FREQUENCY_INFO_UNAVAILABLE");
+    } else {
+        puts("HIOS_BOOTSTRAP_ERROR tsc_frequency_bootinfo_invalid");
+        return -1;
+    }
 
     while (remaining > 0) {
         if (remaining < sizeof(seL4_BootInfoHeader)) {
