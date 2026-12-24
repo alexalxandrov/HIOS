@@ -59,8 +59,7 @@ static void test_every_operation_occurrence(void)
             CHECK(failures_seen == 1);
             CHECK(hios_fault_injector_triggered(&injector) == 1);
             CHECK(injector.matching_calls == fail_at);
-            CHECK(hios_fault_injection_name_not_empty:
-                  hios_fault_operation_name(operations[i])[0] != '\0');
+            CHECK(hios_fault_operation_name(operations[i])[0] != '\0');
         }
     }
 }
