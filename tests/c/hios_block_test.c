@@ -85,7 +85,7 @@ static void test_memory_backend_and_bounds(void)
 
 static void test_rights_and_geometry(void)
 {
-    uint8_t image[4096];
+    uint8_t image[4096] = {0};
     hios_mem_block_provider_t provider = {0};
     hios_block_device_t device = {0};
     hios_block_session_t session = {0};
