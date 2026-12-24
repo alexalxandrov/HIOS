@@ -90,5 +90,14 @@ jobs:
             -o "$RUNNER_TEMP/hios-supervisor-wire-test"
           "$RUNNER_TEMP/hios-supervisor-wire-test"
 
+      - name: Compile and run Bootstrap child ELF C validator tests
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic \
+            -I bootstrap/include \
+            tests/c/hios_elf_test.c bootstrap/src/hios_elf.c \
+            -o "$RUNNER_TEMP/hios-elf-test"
+          "$RUNNER_TEMP/hios-elf-test"
+
       - name: Run host-side unit tests
         run: python -m unittest discover -s tests -v
