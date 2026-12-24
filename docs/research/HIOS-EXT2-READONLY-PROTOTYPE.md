@@ -1,6 +1,6 @@
 # HIOS ext2 read-only prototype
 
-**Status:** implementation submitted for review; exact-head host CI pending.  
+**Status:** implementation submitted for review; exact-head host CI PASS.  
 **Date:** 2026-12-24  
 **Branch:** `feature/ext2-ro-readonly-20261224`  
 **Base:** block/GPT prototype PR #65, which is stacked on storage design PR #62.
@@ -79,4 +79,4 @@ The volume exists only as a C array in the test process. No host disk, loop devi
 
 ## Acceptance
 
-The exact-head host workflow must compile with strict GCC warnings and pass the complete generated-image suite, including ASan/UBSan. A prior exact-head run passed 76 ext2 checks with ASan/UBSan; the latest lookup/bitmap additions are awaiting the new workflow result. No QEMU/UEFI or hardware acceptance is required for this host-only parser tranche. No physical NVMe operation is part of the test.
+Exact-head host workflow [#51669573912](https://github.com/alexalxandrov/HIOS/actions/runs/51669573912) passed on commit `a3645dfa6d7474ee07369b6bf038f5b7104cc058`: **91 ext2 checks**, ext2 ASan/UBSan, 37 block tests, 28 GPT tests, 136 rollback tests, rollback ASan/UBSan and 103 Python tests. No QEMU/UEFI or hardware acceptance is required for this host-only parser tranche. No physical NVMe operation is part of the test.
