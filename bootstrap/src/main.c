@@ -270,6 +270,285 @@ static int unmap_child_frame(seL4_CPtr frame, const char *name)
     return 0;
 }
 
+
+enum {
+    HIOS_CHILD_TABLE_PDPT = 1,
+    HIOS_CHILD_TABLE_PD = 2,
+    HIOS_CHILD_TABLE_PT = 3,
+    HIOS_CHILD_TABLE_PARENT_PT = 4
+};
+
+static int child_rollback_suspend(void *opaque, uintptr_t resource)
+{
+    (void)resource;
+    hios_child_vspace_context_t *ctx = opaque;
+    if (ctx == NULL || !ctx->tcb_running) {
+        return 0;
+    }
+    const seL4_Error error = seL4_TCB_Suspend(ctx->tcb_slot);
+    if (error != seL4_NoError) {
+        printf("HIOS_VSPACE_ROLLBACK suspend_tcb_failed result=%u\n",
+               (unsigned)error);
+        return -1;
+    }
+    ctx->tcb_running = false;
+    return 0;
+}
+
+static int child_rollback_unmap_frame(void *opaque, uintptr_t resource)
+{
+    (void)opaque;
+    return seL4_X86_Page_Unmap((seL4_CPtr)resource) == seL4_NoError ? 0 : -1;
+}
+
+static int child_rollback_unmap_table(void *opaque, uintptr_t resource)
+{
+    hios_child_vspace_context_t *ctx = opaque;
+    const size_t index = (size_t)resource;
+    if (ctx == NULL || index >= ctx->table_count) {
+        return -1;
+    }
+    seL4_Error error = seL4_InvalidArgument;
+    switch (ctx->table_kinds[index]) {
+    case HIOS_CHILD_TABLE_PDPT:
+        error = seL4_X86_PDPT_Unmap(ctx->table_slots[index]);
+        break;
+    case HIOS_CHILD_TABLE_PD:
+        error = seL4_X86_PageDirectory_Unmap(ctx->table_slots[index]);
+        break;
+    case HIOS_CHILD_TABLE_PT:
+    case HIOS_CHILD_TABLE_PARENT_PT:
+        error = seL4_X86_PageTable_Unmap(ctx->table_slots[index]);
+        break;
+    default:
+        return -1;
+    }
+    if (error != seL4_NoError) {
+        printf("HIOS_VSPACE_ROLLBACK unmap_table_failed kind=%u slot=%" PRIuPTR
+               " result=%u\n", (unsigned)ctx->table_kinds[index],
+               (uintptr_t)ctx->table_slots[index], (unsigned)error);
+        return -1;
+    }
+    return 0;
+}
+
+static int child_rollback_delete_cap(void *opaque, uintptr_t resource)
+{
+    (void)opaque;
+    return seL4_CNode_Delete(seL4_CapInitThreadCNode,
+                            (seL4_CPtr)resource, seL4_WordBits) == seL4_NoError
+        ? 0 : -1;
+}
+
+static int child_rollback_revoke_source(void *opaque, uintptr_t resource)
+{
+    (void)opaque;
+    return seL4_CNode_Revoke(seL4_CapInitThreadCNode,
+                             (seL4_CPtr)resource, seL4_WordBits) == seL4_NoError
+        ? 0 : -1;
+}
+
+static int child_reserve_action(hios_child_vspace_context_t *ctx,
+                                hios_rollback_fn callback,
+                                uintptr_t resource,
+                                uint16_t *token_out)
+{
+    if (ctx == NULL || token_out == NULL ||
+        hios_rollback_push(&ctx->journal, callback, ctx, resource,
+                           HIOS_ROLLBACK_NO_DEPENDENCIES, token_out) !=
+            HIOS_ROLLBACK_OK) {
+        puts("HIOS_VSPACE_ERROR rollback_journal_reservation_failed");
+        return -1;
+    }
+    return 0;
+}
+
+static int child_add_delete_action(hios_child_vspace_context_t *ctx,
+                                   seL4_CPtr slot)
+{
+    if (ctx->delete_count >= sizeof(ctx->delete_tokens) /
+                             sizeof(ctx->delete_tokens[0])) {
+        return -1;
+    }
+    uint16_t token = 0;
+    if (child_reserve_action(ctx, child_rollback_delete_cap,
+                             (uintptr_t)slot, &token) != 0) {
+        return -1;
+    }
+    ctx->delete_tokens[ctx->delete_count++] = token;
+    ctx->delete_actions |= HIOS_ROLLBACK_DEPENDENCY(token);
+    return 0;
+}
+
+static int child_retype_object(hios_child_vspace_context_t *ctx,
+                               seL4_CPtr untyped, seL4_Word object_type,
+                               seL4_CPtr destination, const char *name)
+{
+    if (child_add_delete_action(ctx, destination) != 0) {
+        return -1;
+    }
+    if (retype_child_object(untyped, object_type, destination, name) == 0) {
+        return 0;
+    }
+    if (seL4_DebugCapIdentify(destination) == HIOS_CAP_TAG_NULL) {
+        const uint16_t token = ctx->delete_tokens[ctx->delete_count - 1u];
+        (void)hios_rollback_mark_complete(&ctx->journal, token);
+    }
+    return -1;
+}
+
+static int child_copy_cap(hios_child_vspace_context_t *ctx,
+                          seL4_CPtr source, seL4_CPtr destination,
+                          const char *name)
+{
+    if (child_add_delete_action(ctx, destination) != 0) {
+        return -1;
+    }
+    const seL4_Error error = seL4_CNode_Copy(
+        seL4_CapInitThreadCNode, destination, seL4_WordBits,
+        seL4_CapInitThreadCNode, source, seL4_WordBits, seL4_ReadWrite);
+    if (error == seL4_NoError &&
+        seL4_DebugCapIdentify(destination) != HIOS_CAP_TAG_NULL) {
+        return 0;
+    }
+    printf("HIOS_VSPACE_ERROR %s_copy_failed result=%u\n",
+           name, (unsigned)error);
+    if (seL4_DebugCapIdentify(destination) == HIOS_CAP_TAG_NULL) {
+        const uint16_t token = ctx->delete_tokens[ctx->delete_count - 1u];
+        (void)hios_rollback_mark_complete(&ctx->journal, token);
+    }
+    return -1;
+}
+
+static int child_track_frame_map(hios_child_vspace_context_t *ctx,
+                                 seL4_CPtr frame, seL4_CPtr vspace,
+                                 seL4_Word vaddr, seL4_CapRights_t rights,
+                                 const char *name, uint16_t *token_out)
+{
+    uint16_t token = 0;
+    if (child_reserve_action(ctx, child_rollback_unmap_frame,
+                             (uintptr_t)frame, &token) != 0) {
+        return -1;
+    }
+    ctx->frame_unmap_actions |= HIOS_ROLLBACK_DEPENDENCY(token);
+    if (map_child_frame(frame, vspace, vaddr, rights, name) != 0) {
+        (void)hios_rollback_mark_complete(&ctx->journal, token);
+        return -1;
+    }
+    if (token_out != NULL) {
+        *token_out = token;
+    }
+    return 0;
+}
+
+static int child_unmap_frame_now(hios_child_vspace_context_t *ctx,
+                                 seL4_CPtr frame, uint16_t token,
+                                 const char *name)
+{
+    if (unmap_child_frame(frame, name) != 0) {
+        return -1;
+    }
+    return hios_rollback_mark_complete(&ctx->journal, token) ==
+        HIOS_ROLLBACK_OK ? 0 : -1;
+}
+
+static int child_track_table_map(hios_child_vspace_context_t *ctx,
+                                 uint8_t kind, seL4_CPtr slot,
+                                 seL4_CPtr vspace, seL4_Word vaddr)
+{
+    if (ctx->table_count >= 4u) {
+        return -1;
+    }
+    const size_t index = ctx->table_count;
+    ctx->table_slots[index] = slot;
+    ctx->table_kinds[index] = kind;
+    uint16_t token = 0;
+    if (child_reserve_action(ctx, child_rollback_unmap_table,
+                             (uintptr_t)index, &token) != 0) {
+        return -1;
+    }
+    ctx->table_tokens[index] = token;
+    ctx->table_unmap_actions |= HIOS_ROLLBACK_DEPENDENCY(token);
+    ctx->table_count++;
+
+    seL4_Error error = seL4_InvalidArgument;
+    switch (kind) {
+    case HIOS_CHILD_TABLE_PDPT:
+        error = seL4_X86_PDPT_Map(slot, vspace, vaddr,
+                                  seL4_X86_Default_VMAttributes);
+        break;
+    case HIOS_CHILD_TABLE_PD:
+        error = seL4_X86_PageDirectory_Map(slot, vspace, vaddr,
+                                           seL4_X86_Default_VMAttributes);
+        break;
+    case HIOS_CHILD_TABLE_PT:
+    case HIOS_CHILD_TABLE_PARENT_PT:
+        error = seL4_X86_PageTable_Map(slot, vspace, vaddr,
+                                       seL4_X86_Default_VMAttributes);
+        break;
+    default:
+        break;
+    }
+    if (error != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR table_map_failed kind=%u result=%u\n",
+               (unsigned)kind, (unsigned)error);
+        (void)hios_rollback_mark_complete(&ctx->journal, token);
+        return -1;
+    }
+    return 0;
+}
+
+static int child_set_dependencies(hios_child_vspace_context_t *ctx)
+{
+    const uint64_t suspend_dependency = ctx->suspend_token == 0 ? 0 :
+        HIOS_ROLLBACK_DEPENDENCY(ctx->suspend_token);
+    for (uint16_t token = 1; token <= ctx->journal.count; ++token) {
+        hios_rollback_action_t *action = &ctx->journal.actions[token - 1u];
+        if (action->token != token || action->pending == 0) {
+            continue;
+        }
+        uint64_t dependencies = action->dependencies;
+        if ((ctx->frame_unmap_actions & HIOS_ROLLBACK_DEPENDENCY(token)) != 0) {
+            dependencies = suspend_dependency;
+        } else if ((ctx->table_unmap_actions &
+                    HIOS_ROLLBACK_DEPENDENCY(token)) != 0) {
+            dependencies = ctx->frame_unmap_actions | suspend_dependency;
+            for (size_t i = 0; i < ctx->table_count; ++i) {
+                if (ctx->table_tokens[i] != token) {
+                    continue;
+                }
+                if (ctx->table_kinds[i] == HIOS_CHILD_TABLE_PD) {
+                    for (size_t j = 0; j < ctx->table_count; ++j) {
+                        if (ctx->table_kinds[j] == HIOS_CHILD_TABLE_PT) {
+                            dependencies |= HIOS_ROLLBACK_DEPENDENCY(ctx->table_tokens[j]);
+                        }
+                    }
+                } else if (ctx->table_kinds[i] == HIOS_CHILD_TABLE_PDPT) {
+                    for (size_t j = 0; j < ctx->table_count; ++j) {
+                        if (ctx->table_kinds[j] == HIOS_CHILD_TABLE_PT ||
+                            ctx->table_kinds[j] == HIOS_CHILD_TABLE_PD) {
+                            dependencies |= HIOS_ROLLBACK_DEPENDENCY(ctx->table_tokens[j]);
+                        }
+                    }
+                }
+                break;
+            }
+        } else if ((ctx->delete_actions &
+                    HIOS_ROLLBACK_DEPENDENCY(token)) != 0) {
+            dependencies = ctx->frame_unmap_actions |
+                           ctx->table_unmap_actions | suspend_dependency;
+        } else if (token == ctx->revoke_token) {
+            dependencies = ctx->delete_actions;
+        }
+        if (dependencies != action->dependencies &&
+            hios_rollback_set_dependencies(&ctx->journal, token,
+                                           dependencies) != HIOS_ROLLBACK_OK) {
+            return -1;
+        }
+    }
+    return 0;
+}
+
 static int populate_frame_from_embedded_elf(seL4_CPtr frame, seL4_Word vaddr,
                                              uint64_t file_offset, uint64_t file_size)
 {
