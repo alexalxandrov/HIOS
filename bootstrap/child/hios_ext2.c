@@ -990,6 +990,73 @@ hios_ext2_status_t hios_ext2_directory_next(
     return HIOS_EXT2_END_OF_DIRECTORY;
 }
 
+hios_ext2_status_t hios_ext2_lookup_name(
+    const hios_ext2_fs_t *filesystem,
+    const hios_ext2_inode_t *directory,
+    const char *name,
+    size_t name_length,
+    void *workspace,
+    size_t workspace_size,
+    hios_ext2_inode_t *inode_out)
+{
+    if (inode_out != NULL) {
+        memset(inode_out, 0, sizeof(*inode_out));
+    }
+    if (filesystem == NULL || directory == NULL || name == NULL ||
+        workspace == NULL || inode_out == NULL ||
+        name_length == 0u || name_length > HIOS_EXT2_NAME_MAX ||
+        workspace_size < hios_ext2_workspace_required()) {
+        return HIOS_EXT2_BAD_ARGUMENT;
+    }
+    if ((directory->mode & EXT2_MODE_TYPE_MASK) != EXT2_MODE_DIRECTORY) {
+        return HIOS_EXT2_BAD_DIRECTORY;
+    }
+    for (size_t i = 0; i < name_length; ++i) {
+        if (name[i] == '\\0' || name[i] == '/') {
+            return HIOS_EXT2_BAD_ARGUMENT;
+        }
+    }
+
+    uint64_t cursor = 0u;
+    while (cursor < directory->size) {
+        hios_ext2_dirent_t entry = {0};
+        const hios_ext2_status_t status = hios_ext2_directory_next(
+            filesystem, directory, &cursor, workspace,
+            workspace_size, &entry);
+        if (status == HIOS_EXT2_END_OF_DIRECTORY) {
+            break;
+        }
+        if (status != HIOS_EXT2_OK) {
+            return status;
+        }
+        if (entry.name_length != name_length ||
+            memcmp(entry.name, name, name_length) != 0) {
+            continue;
+        }
+
+        hios_ext2_inode_t candidate = {0};
+        const hios_ext2_status_t inode_status = hios_ext2_read_inode(
+            filesystem, entry.inode_number, workspace,
+            workspace_size, &candidate);
+        if (inode_status != HIOS_EXT2_OK) {
+            return inode_status;
+        }
+        const uint16_t mode_type = candidate.mode & EXT2_MODE_TYPE_MASK;
+        if (entry.file_type == 1u && mode_type != EXT2_MODE_REGULAR) {
+            return HIOS_EXT2_BAD_DIRECTORY;
+        }
+        if (entry.file_type == 2u && mode_type != EXT2_MODE_DIRECTORY) {
+            return HIOS_EXT2_BAD_DIRECTORY;
+        }
+        if (entry.file_type != 0u && entry.file_type > 2u) {
+            return HIOS_EXT2_UNSUPPORTED_INODE;
+        }
+        *inode_out = candidate;
+        return HIOS_EXT2_OK;
+    }
+    return HIOS_EXT2_NOT_FOUND;
+}
+
 const char *hios_ext2_status_string(hios_ext2_status_t status)
 {
     static const char *const names[] = {
@@ -997,7 +1064,7 @@ const char *hios_ext2_status_string(hios_ext2_status_t status)
         "workspace_too_small", "io_error", "bad_superblock",
         "unsupported_feature", "bad_geometry", "bad_group_descriptor",
         "bad_inode", "unsupported_inode", "bad_block_pointer",
-        "bad_directory", "out_of_range", "buffer_too_small"
+        "bad_directory", "out_of_range", "buffer_too_small", "not_found"
     };
     const size_t count = sizeof(names) / sizeof(names[0]);
     return (unsigned)status < count ? names[status] : "unknown";
