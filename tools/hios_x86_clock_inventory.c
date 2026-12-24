@@ -78,6 +78,10 @@ int main(void)
     max_extended = __get_cpuid_max(0x80000000u, NULL);
     (void)printf("HIOS_CPUID_MAX_EXTENDED 0x%08x\n", max_extended);
 
+    if (max_extended >= 0x80000000u) {
+        print_raw_leaf("HIOS_CPUID_LEAF_80000000", 0x80000000u, 0u);
+    }
+
     if (max_basic >= 1u &&
         query_leaf(1u, 0u, &eax, &ebx, &ecx, &edx) != 0) {
         const uint32_t base_family = (eax >> 8u) & 0x0fu;
