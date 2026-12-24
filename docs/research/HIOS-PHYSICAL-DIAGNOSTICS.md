@@ -151,7 +151,7 @@ The GRUB output is configured for both serial and EFI console when the GRUB seri
 
 The UEFI workflow's dependency resolver now accepts a successful native/QEMU bootstrap run for the exact same SHA and branch from either `push` or `pull_request`. It still rejects any run with a different commit, branch, workflow name, or failed conclusion.
 
-## 10. GOP virtual-address isolation and exact-SHA artifact — corrected in source, CI pending
+## 10. GOP virtual-address isolation and exact-SHA artifact — exact-head emulator CI passed
 
 The framebuffer mapping had two low-address conflicts after the extent was expanded for the 80×16 panel:
 
@@ -167,7 +167,7 @@ Current cumulative branch correction:
 - The UEFI artifact resolver requires the successful bootstrap/QEMU run's own `head_sha` to equal the exact expected source SHA. It no longer accepts a dynamically updated `pull_requests[].head.sha` field as artifact identity.
 - OVMF CI requires `HIOS_FRAMEBUFFER_PAGE_TABLE_PLAN`, `HIOS_FRAMEBUFFER_PAGE_TABLE_READY`, framebuffer map/readback markers, and the final banner.
 
-The prior failures are retained as diagnostic evidence, not as successful physical boot. The exact-head native QEMU and UEFI/OVMF cold-boot gates must pass before integration. Physical Target 001 remains UNQUALIFIED.
+The prior failures are retained as diagnostic evidence, not as successful physical boot. Exact-head native QEMU and UEFI/OVMF cold-boot validation passed on branch commit `09b6a185362daaf0010ea0a1467fec3cc4e86270` (ten independent cold runs in each emulator; see [QEMU](https://github.com/alexalxandrov/HIOS/actions/runs/51554213567) and [UEFI/OVMF](https://github.com/alexalxandrov/HIOS/actions/runs/51554213584)). OVMF may negotiate either the preferred 1920×1080×32 mode or its declared 1280×800×32 fallback; CI validates the corresponding pitch, panel extent, mapped page count and 2-MiB upper bound. Physical Target 001 remains UNQUALIFIED.
 
 
 ## 11. Guardian/resource-accounting Target 001 acceptance checklist — 2026-12-24
