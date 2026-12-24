@@ -141,9 +141,13 @@ Emulator tests should distinguish deterministic virtual-clock behaviour from har
 This document uses architecture and interface descriptions as research references; it imports no source code.
 
 Reviewed references:
-- Intel, *Intel 64 and IA-32 Architectures Software Developer's Manual*, CPUID leaf 0x15 and invariant TSC (CPUID 0x80000007:EDX[8]).
-- Intel, *IA-PC HPET Specification*, Revision 1.0a.
-- seL4 17.0.0 pinned source, commit `62e345c240a15671484530b4e6e069ce266c28d7`: `src/plat/pc99/machine/hardware.c`, `src/arch/x86/kernel/boot.c`, and `libsel4/include/sel4/bootinfo_types.h`.
+- Intel, *Intel 64 and IA-32 Architectures Software Developer's Manual*, CPUID leaf 0x15 and invariant TSC (CPUID 0x80000007:EDX[8]): https://cdrdv2-public.intel.com/868136/252046-081-sdm-change-document.pdf
+- Intel, *IA-PC HPET Specification*, Revision 1.0a: https://www.intel.com/content/dam/www/public/us/en/documents/technical-specifications/software-developers-hpet-spec-1-0a.pdf
+- Intel Core i7-8665U product specification (used only to establish product family/marketing frequencies, not TSC frequency): https://www.intel.com/content/www/us/en/products/sku/193563/intel-core-i78665u-processor-8m-cache-up-to-4-80-ghz/specifications.html
+- seL4 17.0.0 pinned source, commit `62e345c240a15671484530b4e6e069ce266c28d7`:
+  - `src/plat/pc99/machine/hardware.c`: https://github.com/seL4/seL4/blob/62e345c240a15671484530b4e6e069ce266c28d7/src/plat/pc99/machine/hardware.c
+  - `src/arch/x86/kernel/boot.c`: https://github.com/seL4/seL4/blob/62e345c240a15671484530b4e6e069ce266c28d7/src/arch/x86/kernel/boot.c
+  - `libsel4/include/sel4/bootinfo_types.h`: https://github.com/seL4/seL4/blob/62e345c240a15671484530b4e6e069ce266c28d7/libsel4/include/sel4/bootinfo_types.h
 - HIOS `docs/research/HIOS-X86-TIMER-IRQ-OWNERSHIP.md` and `docs/PLATFORM_TARGET_001.md`.
 
 The Intel and seL4 source references are not copied into HIOS. Any future code donor requires a separate file-level provenance, license, dependency and security review.
