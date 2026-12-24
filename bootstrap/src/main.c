@@ -672,6 +672,7 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
         (const hios_elf64_phdr_t *)(hios_child_payload_elf_start + header->phoff);
     const size_t page_size = (size_t)1 << seL4_PageBits;
     ctx->text_page_count = 0;
+    ctx->text_pages_mapped = 0;
     for (seL4_Word i = 0; i < header->phnum; ++i) {
         const hios_elf64_phdr_t *ph = &program_headers[i];
         if (ph->type == HIOS_ELF_PT_LOAD &&
@@ -1781,6 +1782,7 @@ typedef struct {
     seL4_Word flags;
     seL4_Word slot_count;
     seL4_Word text_page_count;
+    seL4_Word text_pages_mapped;
     bool server;
 } hios_service_context_t;
 
@@ -2216,6 +2218,7 @@ static int prepare_service_vspace(seL4_CPtr service_source,
                                     page_vaddr, rx_rights, "service_text_rx") != 0) {
                     return -1;
                 }
+                ++ctx->text_pages_mapped;
                 printf("HIOS_SERVICE_SEGMENT_PAGE role=%s name=text_rx page=%" PRIuPTR
                        " vaddr=0x%" PRIxPTR "\n",
                        prefix, (uintptr_t)page, (uintptr_t)page_vaddr);
@@ -2750,7 +2753,7 @@ static int run_persistent_supervisor_tcb_experiment(
 static int cleanup_service_vspace(hios_service_context_t *ctx)
 {
     const char *prefix = ctx->server ? "server" : "client";
-    for (seL4_Word page = 0; page < ctx->text_page_count; ++page) {
+    for (seL4_Word page = 0; page < ctx->text_pages_mapped; ++page) {
         if (unmap_child_frame(ctx->slots[HIOS_SVC_TEXT + page], prefix) != 0) {
             return -1;
         }
