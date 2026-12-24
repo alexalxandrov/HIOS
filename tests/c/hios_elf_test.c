@@ -6,10 +6,10 @@
 #include <string.h>
 
 #define CHECK(x) do { ++checks; if (!(x)) { \
-    fprintf(stderr, "FAIL line=%d: %s\\n", __LINE__, #x); return 1; \
+    fprintf(stderr, "FAIL line=%d: %s\n", __LINE__, #x); return 1; \
 } } while (0)
 
-typedef struct __attribute__((packed)) {
+typedef struct {
     uint8_t ident[16];
     uint16_t type, machine;
     uint32_t version;
@@ -18,12 +18,12 @@ typedef struct __attribute__((packed)) {
     uint16_t ehsize, phentsize, phnum, shentsize, shnum, shstrndx;
 } test_ehdr_t;
 
-typedef struct __attribute__((packed)) {
+typedef struct {
     uint32_t type, flags;
     uint64_t offset, vaddr, paddr, filesz, memsz, align;
 } test_phdr_t;
 
-typedef struct __attribute__((packed)) {
+typedef struct {
     uint32_t name, type;
     uint64_t flags, addr, offset, size;
     uint32_t link, info;
@@ -156,6 +156,6 @@ int main(void)
     CHECK(validate(data, sizeof(data)) == HIOS_ELF_BAD_SECTION_HEADER_TABLE);
 
     CHECK(hios_elf_validate_child(data, sizeof(data), 2048, &result) == HIOS_ELF_BAD_ARGUMENT);
-    printf("HIOS_ELF_TEST_PASS checks=%u\\n", checks);
+    printf("HIOS_ELF_TEST_PASS checks=%u\n", checks);
     return 0;
 }
