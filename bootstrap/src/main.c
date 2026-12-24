@@ -1607,7 +1607,7 @@ static int retype_service_object_accounted(
     seL4_CPtr destination, const char *name, seL4_Word service_id,
     hios_resource_word_t kind, hios_resource_word_t amount)
 {
-    if (amount == 0) {
+    if (service_id == 0 || amount == 0) {
         return retype_service_object(source, object_type, size_bits,
                                      destination, name);
     }
@@ -2142,28 +2142,46 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         }
     }
 
-    seL4_CPtr excluded_caps[6] = {
-        endpoint_source_slot, cnode_source_slot, tcb_source_slot, frame_source_slot,
-        (seL4_CPtr)-1, (seL4_CPtr)-1
+    seL4_CPtr excluded_caps[32] = {0};
+    seL4_Word excluded_count = 0;
+    for (seL4_Word i = 0; i < hios_used_untyped_count; ++i) {
+        if (excluded_count >= 32) {
+            puts("HIOS_SERVICE_ERROR untyped_exclusion_inventory_full");
+            return -1;
+        }
+        excluded_caps[excluded_count++] = hios_used_untyped_caps[i];
+    }
+    const seL4_CPtr initial_sources[] = {
+        endpoint_source_slot, cnode_source_slot, tcb_source_slot, frame_source_slot
     };
+    for (seL4_Word i = 0; i < sizeof(initial_sources) / sizeof(initial_sources[0]); ++i) {
+        bool already_excluded = false;
+        for (seL4_Word j = 0; j < excluded_count; ++j) {
+            if (excluded_caps[j] == initial_sources[i]) already_excluded = true;
+        }
+        if (!already_excluded) {
+            if (excluded_count >= 32) return -1;
+            excluded_caps[excluded_count++] = initial_sources[i];
+        }
+    }
     const untyped_candidate_t server_source =
-        select_ram_untyped_inventory(bootinfo, 17, excluded_caps, 4);
+        select_ram_untyped_inventory(bootinfo, 17, excluded_caps, excluded_count);
     if (!server_source.found) {
         puts("HIOS_SERVICE_ERROR no_server_128k_ram_untyped");
         return -1;
     }
     if (remember_untyped_source(server_source.cap) != 0) return -1;
-    excluded_caps[4] = server_source.cap;
+    excluded_caps[excluded_count++] = server_source.cap;
     const untyped_candidate_t client_source =
-        select_ram_untyped_inventory(bootinfo, 17, excluded_caps, 5);
+        select_ram_untyped_inventory(bootinfo, 17, excluded_caps, excluded_count);
     if (!client_source.found) {
         puts("HIOS_SERVICE_ERROR no_client_128k_ram_untyped");
         return -1;
     }
     if (remember_untyped_source(client_source.cap) != 0) return -1;
-    excluded_caps[5] = client_source.cap;
+    excluded_caps[excluded_count++] = client_source.cap;
     const untyped_candidate_t control_source =
-        select_ram_untyped_inventory(bootinfo, 17, excluded_caps, 6);
+        select_ram_untyped_inventory(bootinfo, 17, excluded_caps, excluded_count);
     if (!control_source.found) {
         puts("HIOS_SERVICE_ERROR no_control_128k_ram_untyped");
         return -1;
@@ -2203,6 +2221,16 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                 return -1;
             }
         }
+        for (seL4_Word j = 0; j < hios_used_untyped_count; ++j) {
+            const seL4_CPtr used_cap = hios_used_untyped_caps[j];
+            if (used_cap == owned_sources[i].cap) continue;
+            const seL4_UntypedDesc used_desc =
+                bootinfo->untypedList[used_cap - bootinfo->untyped.start];
+            if (!untyped_ranges_disjoint(&owned_sources[i].descriptor, &used_desc)) {
+                puts("HIOS_SERVICE_ERROR service_untyped_overlaps_prior_pool");
+                return -1;
+            }
+        }
     }
     printf("HIOS_SERVICE_SOURCE role=server slot=%" PRIuPTR " descriptor=%" PRIuPTR
            " paddr=0x%" PRIxPTR " size_bits=%u\n",
@@ -2216,6 +2244,11 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
            " paddr=0x%" PRIxPTR " size_bits=%u\n",
            (uintptr_t)control_source.cap, (uintptr_t)control_source.descriptor_index,
            (uintptr_t)control_source.descriptor.paddr, (unsigned)control_source.descriptor.sizeBits);
+
+    if (hios_resource_account_source(HIOS_RESOURCE_SERVER_ID, &server_source.descriptor) != 0 ||
+        hios_resource_account_source(HIOS_RESOURCE_CLIENT_ID, &client_source.descriptor) != 0) {
+        return -1;
+    }
 
     const seL4_CPtr request_endpoint = block + 0;
     const seL4_CPtr response_endpoint = block + 1;
@@ -2236,14 +2269,20 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                               response_endpoint, "response_endpoint") != 0 ||
         retype_service_object(control_source.cap, seL4_EndpointObject, 0,
                               monitor_endpoint, "supervisor_event_endpoint") != 0 ||
-        retype_service_object(server_source.cap, seL4_CapTableObject,
-                              HIOS_CHILD_CNODE_RADIX, server_cnode, "server_cnode") != 0 ||
-        retype_service_object(server_source.cap, seL4_TCBObject, 0,
-                              server_tcb, "server_tcb") != 0 ||
-        retype_service_object(client_source.cap, seL4_CapTableObject,
-                              HIOS_CHILD_CNODE_RADIX, client_cnode, "client_cnode") != 0 ||
-        retype_service_object(client_source.cap, seL4_TCBObject, 0,
-                              client_tcb, "client_tcb") != 0 ||
+        retype_service_object_accounted(server_source.cap, seL4_CapTableObject,
+                              HIOS_CHILD_CNODE_RADIX, server_cnode, "server_cnode",
+                              HIOS_RESOURCE_SERVER_ID, HIOS_RESOURCE_CSPACE_SLOTS,
+                              (hios_resource_word_t)1u << HIOS_CHILD_CNODE_RADIX) != 0 ||
+        retype_service_object_accounted(server_source.cap, seL4_TCBObject, 0,
+                              server_tcb, "server_tcb", HIOS_RESOURCE_SERVER_ID,
+                              HIOS_RESOURCE_TCB, 1) != 0 ||
+        retype_service_object_accounted(client_source.cap, seL4_CapTableObject,
+                              HIOS_CHILD_CNODE_RADIX, client_cnode, "client_cnode",
+                              HIOS_RESOURCE_CLIENT_ID, HIOS_RESOURCE_CSPACE_SLOTS,
+                              (hios_resource_word_t)1u << HIOS_CHILD_CNODE_RADIX) != 0 ||
+        retype_service_object_accounted(client_source.cap, seL4_TCBObject, 0,
+                              client_tcb, "client_tcb", HIOS_RESOURCE_CLIENT_ID,
+                              HIOS_RESOURCE_TCB, 1) != 0 ||
         retype_service_object(control_source.cap, seL4_X86_4K, 0,
                               shared_owner, "service_shared_owner_frame") != 0 ||
         retype_service_object(control_source.cap, seL4_NotificationObject, 0,
@@ -2508,18 +2547,25 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         }
         puts("HIOS_SERVICE_REVOKE_ISOLATION client_source_revoked=1 client_caps_gone=1"
              " server_caps_retained=1 server_still_running=1 control_caps_retained=1");
-        if (hios_supervisor_transition(client_state, HIOS_SUPERVISOR_STOPPED) != 0) {
+        if (hios_supervisor_transition(client_state, HIOS_SUPERVISOR_STOPPED) != 0 ||
+            hios_resource_release_service_after_revoke(HIOS_RESOURCE_CLIENT_ID) != 0) {
             return -1;
         }
 
         /* Recreate only the client using the same reclaimed client-owned Untyped. */
+        if (hios_resource_account_source(HIOS_RESOURCE_CLIENT_ID, &client_source.descriptor) != 0) {
+            return -1;
+        }
         client_state->generation = service_generation + 1;
         if (hios_supervisor_transition(client_state, HIOS_SUPERVISOR_STARTING) != 0 ||
-            retype_service_object(client_source.cap, seL4_CapTableObject,
+            retype_service_object_accounted(client_source.cap, seL4_CapTableObject,
                                   HIOS_CHILD_CNODE_RADIX, client_cnode,
-                                  "replacement_client_cnode") != 0 ||
-            retype_service_object(client_source.cap, seL4_TCBObject, 0,
-                                  client_tcb, "replacement_client_tcb") != 0) {
+                                  "replacement_client_cnode", HIOS_RESOURCE_CLIENT_ID,
+                                  HIOS_RESOURCE_CSPACE_SLOTS,
+                                  (hios_resource_word_t)1u << HIOS_CHILD_CNODE_RADIX) != 0 ||
+            retype_service_object_accounted(client_source.cap, seL4_TCBObject, 0,
+                                  client_tcb, "replacement_client_tcb",
+                                  HIOS_RESOURCE_CLIENT_ID, HIOS_RESOURCE_TCB, 1) != 0) {
             puts("HIOS_SUPERVISOR_ERROR replacement_client_object_creation");
             return -1;
         }
@@ -2654,6 +2700,9 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                (unsigned)revoke_final_client_source);
         return -1;
     }
+    if (hios_resource_release_service_after_revoke(HIOS_RESOURCE_CLIENT_ID) != 0) {
+        return -1;
+    }
     puts("HIOS_SERVICE_CLIENT_POOL_FINAL_REVOKE generations=1,2 descendants=0");
     if (hios_supervisor_transition(server_state, HIOS_SUPERVISOR_STOPPED) != 0 ||
         hios_supervisor_transition(client_state, HIOS_SUPERVISOR_STOPPED) != 0) {
@@ -2689,6 +2738,9 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         seL4_DebugCapIdentify(server.tcb_slot) != HIOS_CAP_TAG_NULL) {
         printf("HIOS_SUPERVISOR_ERROR server_source_revoke result=%u\n",
                (unsigned)revoke_server_source);
+        return -1;
+    }
+    if (hios_resource_release_service_after_revoke(HIOS_RESOURCE_SERVER_ID) != 0) {
         return -1;
     }
     if (seL4_DebugCapIdentify(stale_handle_slot) == HIOS_CAP_TAG_NULL ||
