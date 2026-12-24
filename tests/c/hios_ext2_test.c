@@ -24,6 +24,8 @@ static unsigned checks;
 static unsigned failures;
 static uint8_t image[IMAGE_SIZE];
 static uint8_t workspace[WORKSPACE_SIZE];
+static uint8_t image_4k[FS_BLOCK_SIZE * 4u * FS_BLOCK_COUNT];
+static uint8_t workspace_4k[WORKSPACE_SIZE];
 
 static void put_le16(uint8_t *p, uint16_t value)
 {
@@ -118,15 +120,19 @@ static void build_valid_ext2_image(void)
     memcpy(fs_block(10u), "HELLOWORLD", 10u);
 }
 
-static hios_ext2_status_t mount_image(
+static hios_ext2_status_t mount_image_data(
     hios_ext2_fs_t *filesystem,
     hios_block_device_t *device,
     hios_mem_block_provider_t *provider,
     hios_block_session_t *session,
+    const void *image_data,
+    size_t image_size,
+    uint32_t logical_sector_size,
+    void *workspace_data,
     size_t workspace_size)
 {
     const hios_block_status_t device_status = hios_mem_block_device_init(
-        device, provider, image, sizeof(image), SECTOR_SIZE, 16u, 1u);
+        device, provider, image_data, image_size, logical_sector_size, 16u, 1u);
     if (device_status != HIOS_BLOCK_OK) {
         return HIOS_EXT2_BAD_DEVICE;
     }
@@ -135,7 +141,19 @@ static hios_ext2_status_t mount_image(
         return HIOS_EXT2_BAD_DEVICE;
     }
     return hios_ext2_mount_read_only(
-        session, workspace, workspace_size, filesystem);
+        session, workspace_data, workspace_size, filesystem);
+}
+
+static hios_ext2_status_t mount_image(
+    hios_ext2_fs_t *filesystem,
+    hios_block_device_t *device,
+    hios_mem_block_provider_t *provider,
+    hios_block_session_t *session,
+    size_t workspace_size)
+{
+    return mount_image_data(
+        filesystem, device, provider, session,
+        image, sizeof(image), SECTOR_SIZE, workspace, workspace_size);
 }
 
 static void test_mount_root_directory_and_small_file(void)
@@ -348,6 +366,76 @@ static void test_inode_and_directory_corruption(void)
         sizeof(workspace), &entry) == HIOS_EXT2_BAD_DIRECTORY);
 }
 
+static void test_4k_filesystem_blocks_over_512_byte_provider(void)
+{
+    memset(image_4k, 0, sizeof(image_4k));
+    uint8_t *super = image_4k + 1024u;
+    put_le32(super, 32u);
+    put_le32(super + 4u, FS_BLOCK_COUNT);
+    put_le32(super + 20u, 0u);
+    put_le32(super + 24u, 2u); /* 4096-byte blocks */
+    put_le32(super + 28u, 2u);
+    put_le32(super + 32u, 64u);
+    put_le32(super + 36u, 64u);
+    put_le32(super + 40u, 32u);
+    put_le16(super + 56u, 0xef53u);
+    put_le16(super + 58u, 1u);
+    put_le32(super + 72u, 0u);
+    put_le32(super + 76u, 1u);
+    put_le32(super + 84u, 11u);
+    put_le16(super + 88u, 128u);
+    put_le32(super + 96u, 2u);
+    put_le32(super + 100u, 2u);
+
+    uint8_t *group = image_4k + 1u * 4096u;
+    put_le32(group, 2u);
+    put_le32(group + 4u, 3u);
+    put_le32(group + 8u, 4u);
+
+    const uint32_t table_block = 4u;
+    uint8_t *root_inode = image_4k + (size_t)table_block * 4096u + 128u;
+    put_le16(root_inode, 0x41edu);
+    put_le32(root_inode + 4u, 4096u);
+    put_le16(root_inode + 26u, 2u);
+    put_le32(root_inode + 28u, 8u);
+    put_le32(root_inode + 40u, 8u);
+
+    uint8_t *file_inode = image_4k + (size_t)table_block * 4096u + 11u * 128u;
+    put_le16(file_inode, 0x81a4u);
+    put_le32(file_inode + 4u, 9u);
+    put_le16(file_inode + 26u, 1u);
+    put_le32(file_inode + 28u, 8u);
+    put_le32(file_inode + 40u, 9u);
+
+    uint8_t *directory = image_4k + 8u * 4096u;
+    put_dirent(directory, 2u, 12u, 1u, 2u, ".");
+    put_dirent(directory + 12u, 2u, 12u, 2u, 2u, "..");
+    put_dirent(directory + 24u, TEST_FILE_INODE, 4072u,
+               9u, 1u, "hello.txt");
+    memcpy(image_4k + 9u * 4096u, "HELLO4K!!", 9u);
+
+    hios_ext2_fs_t filesystem = {0};
+    hios_block_device_t device = {0};
+    hios_mem_block_provider_t provider = {0};
+    hios_block_session_t session = {0};
+    CHECK(mount_image_data(
+        &filesystem, &device, &provider, &session,
+        image_4k, sizeof(image_4k), SECTOR_SIZE,
+        workspace_4k, sizeof(workspace_4k)) == HIOS_EXT2_OK);
+    CHECK(filesystem.block_size == 4096u);
+    hios_ext2_inode_t file = {0};
+    CHECK(hios_ext2_read_inode(
+        &filesystem, TEST_FILE_INODE, workspace_4k,
+        sizeof(workspace_4k), &file) == HIOS_EXT2_OK);
+    uint8_t output[9] = {0};
+    size_t bytes_read = 0u;
+    CHECK(hios_ext2_read_file(
+        &filesystem, &file, 0u, output, sizeof(output),
+        workspace_4k, sizeof(workspace_4k), &bytes_read) == HIOS_EXT2_OK);
+    CHECK(bytes_read == 9u);
+    CHECK(memcmp(output, "HELLO4K!!", 9u) == 0);
+}
+
 static void test_deleted_directory_entry_skips_stale_name_bytes(void)
 {
     build_valid_ext2_image();
@@ -385,6 +473,7 @@ int main(void)
     test_fail_closed_superblock_and_group_metadata();
     test_inode_and_directory_corruption();
     test_deleted_directory_entry_skips_stale_name_bytes();
+    test_4k_filesystem_blocks_over_512_byte_provider();
     printf("HIOS_EXT2_TEST checks=%u failures=%u\n", checks, failures);
     return failures == 0u ? 0 : 1;
 }
