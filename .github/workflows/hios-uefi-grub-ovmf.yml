@@ -34,6 +34,7 @@ on:
     branches:
       - main
       - feature/supervisor-event-loop-prototype
+      - feature/hios-tsc-bootinfo-parser-20261224
     paths:
       - "bootstrap/**"
       - "patches/sel4-17.0.0/*.patch"
@@ -566,6 +567,10 @@ jobs:
           }
 
           verify_negotiated_gop_mode "$SERIAL"
+          if ! grep -Eq 'HIOS_TSC_FINAL (READY mhz=[1-9][0-9]* src=sel4_bootinfo_integer_mhz|UNAVAILABLE src=sel4_bootinfo)' "$SERIAL"; then
+            echo "HIOS final TSC BootInfo diagnostic is missing or malformed"
+            exit 1
+          fi
           if ! grep -Fq 'HIOS_FRAMEBUFFER_DEVICE_UNTYPED_CARVE_PLAN' "$SERIAL"; then
             echo "HIOS did not find a device-Untyped capability covering the GOP framebuffer"
             exit 1
@@ -727,6 +732,11 @@ jobs:
             if [[ "$run_marker" -ne 1 ]]; then
               cat "$run_qemu" "$run_serial" "$run_debug"
               echo "UEFI cold run $run_index/10 did not reach HIOS_PC_BOOTED and final_idle_loop"
+              exit 1
+            fi
+            if ! grep -Eq 'HIOS_TSC_FINAL (READY mhz=[1-9][0-9]* src=sel4_bootinfo_integer_mhz|UNAVAILABLE src=sel4_bootinfo)' "$run_serial"; then
+              echo "UEFI cold run $run_index/10 missing final TSC BootInfo diagnostic"
+              cat "$run_serial"
               exit 1
             fi
             # Require the enlarged 2x diagnostic glyph geometry and exact pixel readback.

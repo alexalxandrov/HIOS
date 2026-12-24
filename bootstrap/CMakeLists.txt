@@ -24,6 +24,7 @@ add_executable(hios-bootstrap
     src/hios_framebuffer.c
     child/hios_resource_accounting.c
     child/hios_deadline_queue.c
+    child/hios_tsc_frequency.c
     child/hios_time_manager.c
     child/hios_clock_source.c
     child/hios_tsc_clock.c
