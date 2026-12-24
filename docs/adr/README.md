@@ -17,6 +17,8 @@ Only the project owner may mark a major ADR ACCEPTED. Agents must not treat a pr
 | [0007](0007-vspace-asid-isolation.md) | First isolated child VSpace and ASID ownership | **ACCEPTED** |
 | [0007](0007-vspace-asid-isolation.md) | VSpace construction and ASID ownership | PROPOSED |
 
+| [0008](0008-storage-and-filesystem.md) | Storage, block-device, VFS and filesystem architecture | PROPOSED |
+
 ## Status meanings
 
 - PROPOSED: options and evidence are being evaluated.
