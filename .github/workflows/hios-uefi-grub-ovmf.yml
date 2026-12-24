@@ -527,7 +527,7 @@ jobs:
 
           log = Path(sys.argv[1]).read_text(errors="replace")
           boot = re.search(
-              r"HIOS_PC_BOOTED display=gop resolution=(\d+)x(\d+) bpp=32\\b", log
+              r"HIOS_PC_BOOTED display=gop resolution=(\d+)x(\d+) bpp=32\b", log
           )
           plan = re.search(
               r"HIOS_FRAMEBUFFER_DEBUG_PLAN resolution=(\d+)x(\d+) pitch=(\d+) "
