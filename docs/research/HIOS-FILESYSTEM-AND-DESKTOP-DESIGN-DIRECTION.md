@@ -1,60 +1,60 @@
 # HIOS filesystem and desktop design direction
 
-**Status:** DECIDED for the initial implementation direction; subject to the explicit implementation gates in ADR-0008. This document records product/architecture choices, not a claim that either subsystem is implemented.
+**Status:** OWNER-DECIDED PRODUCT DIRECTION; implementation remains subject to the explicit gates in ADR-0008. This document records product choices, not a claim that either subsystem is complete.
 
-## 1. Root filesystem
+## 1. Initial filesystem integration
 
-**Decision: ext2, initially read-only.**
+**Decision: ChaN FatFs R0.16, configured for FAT32 and read-only, is the first ready-made filesystem integration.**
+
+This is the first filesystem implementation target for host image fixtures and the initial VFS mount experiment. It is not a commitment to FAT32 as HIOS's permanent writable root or native volume format.
 
 Reasons:
-- Supports files larger than 4 GiB; FAT32's single-file ceiling is 4 GiB minus one byte.
-- Mature, well-documented on-disk format with a comparatively small feature surface.
-- No journal replay is required for the first read-only mount path.
-- A bounded, isolated parser/server is a more realistic first filesystem milestone for HIOS than implementing a writable modern filesystem immediately.
+- Portable C implementation with a filesystem layer separated from its disk-access interface.
+- Read-only configuration removes write, delete, rename, mkdir and related mutation paths.
+- Broad interoperability with common FAT volumes and straightforward disposable image fixtures.
+- The license permits use and modification subject to preserving the required source notice, condition and disclaimer.
 
-Initial scope:
-- Host-only deterministic block backend and disposable disk-image fixtures.
-- GPT partition parsing with bounds and CRC checks.
-- ext2 read-only mount and bounded directory/file reads.
-- Minimal VFS namespace and explicit capability-based client access.
-- Parser fuzzing and host sanitizers; QEMU disposable image tests.
-- No writes to the Target 001 physical NVMe device.
+Upstream references:
+- FatFs official overview and release information: https://elm-chan.org/fsw/ff/
+- Configuration, including `FF_FS_READONLY`: https://elm-chan.org/fsw/ff/doc/config.html
+- Application note and license: https://elm-chan.org/fsw/ff/doc/appnote.html
 
-Limits and future direction:
-- ext2 is selected for the first read-only root filesystem milestone, not as an irrevocable long-term storage-format policy.
-- ext4 may be evaluated later for writable system/data volumes after block-service, DMA/IRQ isolation, journaling/recovery, crash consistency and testing gates are satisfied.
-- exFAT may be considered later as an interoperability/removable-media filesystem; it is not the initial root FS.
-- FAT32 is not selected for the HIOS root filesystem because its per-file size limit conflicts with the >4 GiB requirement.
-- Do not import a donor implementation until file-level source provenance, license, dependencies, security boundaries and seL4 integration are reviewed.
+Integration order:
+1. Host-only deterministic block-image backend; no physical storage.
+2. Separate bounded read-only GPT parser with CRC, range, overflow, overlap and malformed-layout checks.
+3. Port FatFs R0.16 into an isolated user-level filesystem service; configure FAT32 read-only and preserve exact upstream provenance/license.
+4. Add minimal VFS mount, name lookup, open/read/close, capability/session rights and generation-bound handles.
+5. Fuzz GPT/FAT metadata parsers; run host sanitizers and disposable QEMU image tests.
 
-## 2. Desktop visual and interaction reference
+**Permanent HIOS filesystem/root format: undecided.** ext2 remains a possible additional read-only implementation or comparison target, not the selected first integration. ext4 may be evaluated later for writable volumes after block-service, DMA/IRQ isolation, journaling/recovery, crash-consistency and testing gates. exFAT may be evaluated for removable-media interoperability. No filesystem may receive raw NVMe/device authority.
 
-**Decision: macOS Tahoe 26 is the primary high-fidelity visual reference for HIOS's desktop shell.**
+## 2. Desktop visual and interaction direction
 
-Use Tahoe's Liquid Glass-era direction as the visual north-star:
-- Layered translucent materials and restrained glass effects, with legible contrast and opaque fallbacks.
-- Rounded, spacious desktop and window geometry with consistent depth and hierarchy.
-- Cohesive menu bar, Dock, sidebars, panels and system-level surfaces.
-- Desktop widgets, quick settings, notification surfaces and Finder-like file management.
-- Consistent motion, hover/focus states, light/dark appearance, spacing, typography and icon geometry.
+**Decision: macOS Tahoe 26 Liquid Glass is the sole visual reference for the HIOS desktop.**
 
-**Secondary behavioral reference: macOS Big Sur 11 through Monterey 12.** Use their established menu-bar, Dock, Control Center, Finder, window and interaction conventions when Tahoe-specific visual effects are too expensive, unclear or unsuitable for HIOS's compositor or Target 001 hardware. Big Sur remains useful as a historical reference for the major desktop redesign, but it is no longer the canonical visual baseline.
+HIOS will use original code, assets, naming and system semantics while adopting the reference's visual principles:
+- layered translucent dark materials, restrained blur, subtle reflections and thin luminous borders;
+- rounded, spacious desktop and window geometry with consistent depth and hierarchy;
+- cohesive menu bar, Dock, sidebars, panels and system-level surfaces;
+- desktop widgets, quick settings, notification surfaces and file-management workflows;
+- consistent motion, hover/focus states, spacing, typography and icon geometry.
 
-Avoid mixing unrelated macOS eras or Windows conventions. Tahoe is the primary visual target; earlier macOS releases are a compatibility-minded source of interaction patterns and graceful simplification, not a competing visual target.
+**HIOS is dark-only.** There is no light theme, no automatic appearance switching and no light/dark theme control. All system surfaces and first-party applications use the same dark semantic palette. When blur/transparency is too expensive or harms legibility, use an opaque dark material that preserves the same visual hierarchy; this is a rendering fallback, not another theme.
 
-This is a design reference, not a claim of macOS compatibility. HIOS must use original implementation, original assets and its own naming/branding; do not copy Apple proprietary source, artwork, fonts or trademarked product assets. The objective is a close user-experience/design-language resemblance through independently created UI.
+This is a design reference, not a claim of macOS compatibility. HIOS must use original implementation, assets and branding; do not copy Apple proprietary source, artwork, fonts or trademarked product assets.
 
 ## 3. Implementation sequence
 
-1. Establish the compositor/window manager and rendering capabilities before promising blur/translucency.
-2. Specify the HIOS design tokens: window radius, spacing scale, typography, colors, shadow/blur policy, icon grid, motion timing and accessibility/focus behavior.
-3. Implement shell primitives (menu bar, Dock, window chrome, sidebar, panel surfaces) as reusable components.
-4. Build system apps against these primitives; prioritize file manager and settings.
-5. Validate keyboard navigation, reduced-motion behavior, readable contrast and performance on Target 001.
+1. Establish the compositor/window manager and rendering capabilities before promising live blur/translucency.
+2. Specify HIOS design tokens: dark palette, window radius, spacing, typography, shadow/blur/reflection policy, icon grid, motion timing and accessibility/focus behavior.
+3. Implement reusable shell primitives (menu bar, Dock, window chrome, sidebar and dark glass panel surfaces).
+4. Port and isolate FatFs R0.16 behind the block-session interface; connect it through a minimal capability-checked VFS.
+5. Build system apps against shared primitives; prioritize settings and the file manager.
+6. Validate keyboard navigation, reduced-motion behavior, readable contrast and performance on Target 001.
 
-## 4. Sources / reference rationale
+## 4. Source rationale
 
-- Apple, “macOS Big Sur is here” (2020): describes the redesigned rounded window geometry, refreshed palette, Dock icon consistency, Control Center and Notification Center. https://www.apple.com/newsroom/2020/11/macos-big-sur-is-here/
-- Microsoft Learn filesystem comparison: FAT32 maximum file size is 4 GiB; exFAT supports files up to 2^64−1 bytes. https://learn.microsoft.com/en-us/windows/win32/fileio/filesystem-functionality-comparison
-- Red Hat Enterprise Linux filesystem guide: ext4 adds extents, journal checksumming and large-storage features; these are reasons to defer writable ext4 complexity rather than expand the initial read-only ext2 milestone. https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/htmlsingle/managing_file_systems/index
+- Apple, macOS Tahoe 26 and Liquid Glass announcement: https://www.apple.com/newsroom/2025/06/macos-tahoe-26-makes-the-mac-more-capable-productive-and-intelligent-than-ever/
+- FatFs official documentation and license references are listed above.
 
+All storage work remains image-backed and read-only until the relevant security, DMA/interrupt-isolation and recovery gates are independently satisfied.
