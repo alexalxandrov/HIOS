@@ -203,7 +203,7 @@ Baseline: main commit `7c6f85ae45f346964a59198dc16e0ea73559fa3a`; `bootstrap/src
 ### Positive invariants observed
 
 - Normal service teardown call sites suspend the client/server TCBs before calling `cleanup_service_vspace` (lines 2731-2737 and 2932-2942).
-- Child VSpace teardown now runs the dependency-aware journal before deleting the TCB/CNode roots; the journal's suspend action is a prerequisite for all frame unmaps. This is implemented in PR #46 and awaits CI/fault-path validation.
+- Child VSpace teardown now suspends and deletes the child TCB through the journal before unmapping frames/page tables; the CNode/endpoints are deleted after VSpace rollback. This is implemented in PR #46 and awaits CI/fault-path validation.
 - Service page tables are unmapped before their capability slots are deleted (cleanup function, lines 2247-2284).
 
 ### Remediation status — partial child VSpace integration in PR #46
@@ -211,7 +211,7 @@ Baseline: main commit `7c6f85ae45f346964a59198dc16e0ea73559fa3a`; `bootstrap/src
 - Child VSpace now reserves a delete action before each retype/copy and an unmap action before each frame/page-table map.
 - Temporary parent staging mappings are journaled and marked complete only after successful immediate unmap; the intentionally retained shared-parent mapping remains pending until teardown.
 - Child page-table hierarchy is unwound in dependency order: frame mappings, child PT, PD, PDPT; parent PT unmap is independent after frame unmaps.
-- TCB suspension is itself a journal action. Every child frame/page-table unmap and capability deletion depends on that action; if suspension fails, dependent cleanup remains pending.
+- TCB suspension is itself a journal action. TCB deletion itself depends on successful suspension. Every child frame/page-table unmap depends on TCB deletion, and every VSpace capability deletion depends on completed unmaps; if suspension or TCB deletion fails, dependent cleanup remains pending.
 - The source Untyped revoke is last and depends on deletion of all created/copy capabilities.
 - The context has static lifetime in the caller, so failed rollback state is not lost when setup returns. Cleanup retries transient failures up to three times.
 - Reused framebuffer parent page-table capability is deliberately not deleted; its presence is checked after rollback.
@@ -243,8 +243,8 @@ The journal uses fixed storage (64 actions, no heap allocation), reverse-order e
 
 | File | Blob SHA | Lines | Review status |
 |---|---|---:|---|
-| \`bootstrap/src/main.c\` | \`241a6f6a7c1f7a81530edec77566dbd4938d5bd1\` | 4957 | NOT REVIEWED — CI and runtime validation pending |
-| \`tests/c/hios_rollback_test.c\` | \`b8aeb627dc604304f903609c6fcced1b406a9e2e\` | 233 | NOT REVIEWED — new dependency-order test pending CI |
+| \`bootstrap/src/main.c\` | \`49f8adb0b9ff3ff2ee257f0d7383d0bd06476aeb\` | 4970 | NOT REVIEWED — CI and runtime validation pending |
+| \`tests/c/hios_rollback_test.c\` | \`d79b87ad92667c49b8cc85404ac29883926a73aa\` | 238 | NOT REVIEWED — new dependency-order test pending CI |
 
 Source ranges: child rollback context and callbacks \`203-590\`; child VSpace setup \`628-929\`; journal cleanup and retry wrapper \`931-1000\`; caller error and normal teardown \`3942-4005\`.
 
