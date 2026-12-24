@@ -16,6 +16,7 @@ Status meanings:
 | Minimal trusted computing base | PROTOTYPE | Root task and endpoint-only resident Supervisor prototype exist. The final service manager and full authority model are not implemented. |
 | Capability-oriented authority and least privilege | PROTOTYPE | CSpace separation, attenuated endpoint capabilities, separate child VSpaces/ASIDs and bounded resource accounting are exercised in emulation. This is not a complete system authority policy. |
 | Isolated native services and restart lifecycle | PROTOTYPE | Two service contexts and client restart/recovery paths exist in the current prototype. PR #47 proposes service VSpace rollback integration but is not merged into this snapshot. |
+| Native ABI and stable IPC contracts | PARTIAL | Supervisor/service protocol prototypes exist; ADR-0002 remains PROPOSED and no public/stable HIOS ABI is frozen. |
 | File-ingestion controls for USB, network, archives, documents and executables | NOT IMPLEMENTED | Requirement is in the project charter; no end-to-end ingestion/quarantine service exists. |
 | Execution control independent of malware scanning | NOT IMPLEMENTED | Policy and execution enforcement service are not implemented. |
 | Immutable/cryptographically protected system components and verified updates | NOT IMPLEMENTED | Current UEFI image is an unsigned developer image. Secure Boot, signed update manifests, anti-rollback and recovery policy are not qualified. |
@@ -29,6 +30,7 @@ Status meanings:
 | Compile every installed program and component from authenticated pinned source during installation | NOT IMPLEMENTED | Explicit project requirement; no installer/package transaction system implements it. |
 | Maximum-practical-debug default | PARTIAL / POLICY GAP | The freestanding child target currently defines `NDEBUG`, uses `-Os`, omits frame pointers and unwind tables, and disables stack protection without a complete per-component debug-profile rationale. See HIOS-AUDIT-CONFIG-001. |
 | Custom GUI and desktop | NOT IMPLEMENTED | GOP framebuffer debug surface and banner are bring-up diagnostics, not a GUI, compositor or desktop. |
+| Usable daily-driver operating system | NOT IMPLEMENTED | The repository is still in bootstrap/foundation qualification; it is not a usable daily-driver OS. |
 | Device/driver model and production drivers | NOT IMPLEMENTED | ADRs and research exist; no qualified storage, network, USB, audio, GPU or general device-driver stack exists. |
 | DMA/IOMMU isolation | UNQUALIFIED | The selected seL4 profile has IOMMU disabled; target VT-d and interrupt-remapping limitations are documented. No DMA-capable device may be delegated to an untrusted driver. |
 | SMP | UNQUALIFIED | Initial qualification is single-core. Multicore behaviour and its assurance scope are not qualified. |
