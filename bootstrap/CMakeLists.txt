@@ -21,6 +21,7 @@ add_executable(hios-bootstrap
     src/main.c
     src/hios_elf.c
     src/hios_rollback.c
+    src/hios_supervisor_ipc.c
     src/hios_framebuffer.c
     child/hios_resource_accounting.c
     child/hios_deadline_queue.c
