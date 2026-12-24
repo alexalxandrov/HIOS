@@ -240,8 +240,28 @@ static void test_gpt_and_fat32_mount(void)
     CHECK(volume.first_lba == PART_START);
     CHECK(volume.partition_blocks == PART_BLOCKS);
 
+    printf("FATFS_DIAG type=%u csize=%u n_fatent=%lu fatbase=%lu database=%lu dirbase=%lu\\n",
+           (unsigned)volume.fs.fs_type, (unsigned)volume.fs.csize,
+           (unsigned long)volume.fs.n_fatent,
+           (unsigned long)volume.fs.fatbase,
+           (unsigned long)volume.fs.database,
+           (unsigned long)volume.fs.dirbase);
+    uint8_t raw_sector[BLOCK_SIZE];
+    DRESULT raw_result = disk_read(0u, raw_sector, (LBA_t)DATA_START, 1u);
+    printf("FATFS_DIAG_ROOT raw_result=%d name=%.11s attr=%02x cluster_hi=%02x%02x cluster_lo=%02x%02x size=%02x%02x%02x%02x\\n",
+           (int)raw_result, (const char *)raw_sector, raw_sector[11u],
+           raw_sector[21u], raw_sector[20u], raw_sector[27u], raw_sector[26u],
+           raw_sector[31u], raw_sector[30u], raw_sector[29u], raw_sector[28u]);
     hios_fatfs_stat_t stat;
-    CHECK(hios_fatfs_stat(&volume, "/HELLO.TXT", 10u, &stat) == HIOS_FATFS_OK);
+    hios_fatfs_status_t stat_status =
+        hios_fatfs_stat(&volume, "/HELLO.TXT", 10u, &stat);
+    FILINFO direct_info;
+    memset(&direct_info, 0, sizeof(direct_info));
+    FRESULT direct_status = f_stat("0:/HELLO.TXT", &direct_info);
+    printf("FATFS_DIAG_STAT wrapper=%d direct=%d fname=%s size=%lu\\n",
+           (int)stat_status, (int)direct_status, direct_info.fname,
+           (unsigned long)direct_info.fsize);
+    CHECK(stat_status == HIOS_FATFS_OK);
     CHECK(stat.size == 12u);
     CHECK((stat.attributes & AM_DIR) == 0u);
 
