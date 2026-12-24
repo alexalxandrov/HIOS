@@ -221,7 +221,7 @@ Do not simply set `ctx->active = true` earlier or call the existing cleanup unco
 |---|---|---:|---|
 | `bootstrap/include/hios_rollback.h` | `bd6cdf1ea9e3afd1cc37c2bf998c7f9a22f1a37c` | 86 | PASS 1 — API review and host/sanitizer tests passed; no integration sign-off |
 | `bootstrap/src/hios_rollback.c` | `47ecc0745a50fb8c3d2439926becb7a5c13fb2ec` | 215 | PASS 1 — dependency DAG, retries and completion markers passed host/sanitizer tests; no integration sign-off |
-| `tests/c/hios_rollback_test.c` | `ed0d65372800695e3c75ad6117b5b69c9bfd0e4f` | 194 | PARTIAL — dependency-update tests added; latest CI pending |
+| `tests/c/hios_rollback_test.c` | `ed0d65372800695e3c75ad6117b5b69c9bfd0e4f` | 194 | PASS 1 — 118 host assertions and ASan/UBSan run passed |
 | `bootstrap/CMakeLists.txt` | `026691ce7364adfb73e41df29aee5ad87c880bb1` | 66 | PARTIAL — journal added to target; QEMU/UEFI CI pending |
 | `.github/workflows/python-tests.yml` | `e77eedf44c4aa34c55ca62b7ae13126a818082c9` | 125 | PASS 1 — GCC strict build, 111 host assertions, ASan/UBSan and 103 Python tests passed |
 
@@ -229,4 +229,4 @@ The journal uses fixed storage (64 actions, no heap allocation), reverse-order e
 
 **Scope limitation:** this is a tested generic primitive only. It is not yet called by child/service VSpace construction or cleanup. Findings HIOS-AUDIT-VSPACE-001/002 and HIOS-AUDIT-SERVICE-001/002 remain OPEN. No lifecycle defect is closed by this PR until integration and fault-injection tests exist.
 
-**Validation history:** the initial single-edge journal head passed host CI with 95 assertions. Intermediate multi-edge revisions exposed two issues (a missing `<stdbool.h>` include and an escaped newline in the test source); both were corrected before the current successful run. Latest completed host job before dependency-update tests: `159535044123` PASS with `HIOS_ROLLBACK_TEST checks=111 failures=0`; the same test passed under AddressSanitizer and UndefinedBehaviorSanitizer; existing Python unittest discovery passed 103 tests. A further API test now covers post-registration dependency updates; latest CI is pending.
+**Validation history:** the initial single-edge journal head passed host CI with 95 assertions. Intermediate multi-edge revisions exposed two issues (a missing `<stdbool.h>` include and an escaped newline in the test source); both were corrected before the current successful run. Latest host job `159536293653` PASS: `HIOS_ROLLBACK_TEST checks=118 failures=0`; the same test passed under AddressSanitizer and UndefinedBehaviorSanitizer; existing Python unittest discovery passed 103 tests. Native QEMU and UEFI/OVMF checks remain pending.
