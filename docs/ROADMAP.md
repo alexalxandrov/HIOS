@@ -146,8 +146,8 @@ The next physical acceptance pass must use the current four-owner ledger image f
 - [x] Implement the bounded resident-supervisor metadata ledger over the two existing Endpoint capabilities. Fixed server/client records, legal lifecycle transitions, monotonic generations, stale-generation rejection, query and unregister-only-when-stopped are covered by host tests, QEMU IPC and 10/10 UEFI/OVMF boots. Merged in [PR #35](https://github.com/alexalxandrov/HIOS/pull/35), main commit `bd9ec4d`. Bootstrap retains all actual lifecycle authority; this is not a production manager. See research/HIOS-SUPERVISOR-STATE-LEDGER-DESIGN.md.
 - [ ] Extend the bounded metadata-ledger prototype into a real HIOS service manager: typed lifecycle/fault/health events, a bounded queue, timeout and cancellation semantics, resource quotas, an explicit stop/recovery path, and policy-driven restart/backoff. Keep device/IRQ/DMA authority out of the supervisor until a separate design and approval.
 - [ ] Define the device/resource manager boundary and HIOS-native driver contracts.
-- [ ] Define block-device IPC, NVMe service and storage ownership.
-- [ ] Build VFS and first read-only filesystem.
+- [ ] Define block-device IPC, NVMe service and storage ownership. Design package: [ADR-0008](adr/0008-storage-and-filesystem.md) and [storage/filesystem implementation plan](research/HIOS-STORAGE-AND-FILESYSTEM-IMPLEMENTATION-PLAN.md); both remain PROPOSED pending owner review and ADR-0002/0003/0004 dependencies.
+- [ ] Build VFS and first read-only filesystem. Start with host image-backed parsing; no physical NVMe assignment until DMA/interrupt isolation and the explicit read-only hardware gate pass.
 - [ ] Build USB discovery and HID-only input path after xHCI/IOMMU qualification.
 - [ ] Build the basic network service and network stack.
 - [x] Request and validate UEFI GOP framebuffer metadata through Multiboot2 → seL4 BootInfo in disposable OVMF. [Bootstrap run #51350298505](https://github.com/alexalxandrov/HIOS/actions/runs/51350298505), [UEFI/OVMF run #51350785047](https://github.com/alexalxandrov/HIOS/actions/runs/51350785047).
