@@ -19,6 +19,7 @@
 #include <sel4/config.h>
 #include <sel4/sel4.h>
 #include "hios_supervisor_protocol.h"
+#include "hios_elf.h"
 #include "hios_framebuffer.h"
 #include "hios_guardian_policy.h"
 #include "hios_resource_accounting.h"
@@ -176,87 +177,20 @@ static int validate_embedded_child_elf(void)
 {
     const size_t blob_size =
         (size_t)(hios_child_payload_elf_end - hios_child_payload_elf_start);
-    if (blob_size < sizeof(hios_elf64_ehdr_t)) {
-        puts("HIOS_CHILD_ELF_ERROR truncated_header");
-        return -1;
-    }
-
-    const hios_elf64_ehdr_t *header =
-        (const hios_elf64_ehdr_t *)hios_child_payload_elf_start;
-    if (header->ident[0] != 0x7f || header->ident[1] != 'E' ||
-        header->ident[2] != 'L' || header->ident[3] != 'F' ||
-        header->ident[4] != 2 || header->ident[5] != 1 ||
-        header->ident[6] != 1 || header->type != 2 ||
-        header->machine != 62 || header->version != 1 ||
-        header->ehsize != sizeof(hios_elf64_ehdr_t) ||
-        header->phentsize != sizeof(hios_elf64_phdr_t) ||
-        header->phnum == 0 || header->phnum > 16 ||
-        header->phoff > blob_size ||
-        header->phnum > (blob_size - (size_t)header->phoff) / sizeof(hios_elf64_phdr_t)) {
-        puts("HIOS_CHILD_ELF_ERROR invalid_elf64_header");
-        return -1;
-    }
-
-    const hios_elf64_phdr_t *program_headers =
-        (const hios_elf64_phdr_t *)(hios_child_payload_elf_start + header->phoff);
-    seL4_Word load_segments = 0;
-    seL4_Word rx_segments = 0;
-    seL4_Word r_segments = 0;
-    seL4_Word rw_segments = 0;
-    bool entry_is_executable = false;
-
-    for (seL4_Word i = 0; i < header->phnum; i++) {
-        const hios_elf64_phdr_t *ph = &program_headers[i];
-        if (ph->type == HIOS_ELF_PT_DYNAMIC || ph->type == HIOS_ELF_PT_INTERP ||
-            ph->type == HIOS_ELF_PT_TLS) {
-            puts("HIOS_CHILD_ELF_ERROR unsupported_program_header");
-            return -1;
-        }
-        if (ph->type == HIOS_ELF_PT_GNU_STACK && (ph->flags & HIOS_ELF_PF_X) != 0) {
-            puts("HIOS_CHILD_ELF_ERROR executable_stack");
-            return -1;
-        }
-        if (ph->type != HIOS_ELF_PT_LOAD) {
-            continue;
-        }
-
-        if (ph->filesz > ph->memsz || ph->memsz == 0 ||
-            ph->memsz > ((seL4_Word)1 << seL4_PageBits) ||
-            ph->vaddr < 0x00600000u || ph->vaddr >= 0x00610000u ||
-            (ph->vaddr & (((seL4_Word)1 << seL4_PageBits) - 1)) != 0 ||
-            ph->align != ((seL4_Word)1 << seL4_PageBits) ||
-            ph->offset > blob_size || ph->filesz > blob_size - (size_t)ph->offset ||
-            (ph->flags & (HIOS_ELF_PF_W | HIOS_ELF_PF_X)) ==
-            (HIOS_ELF_PF_W | HIOS_ELF_PF_X)) {
-            puts("HIOS_CHILD_ELF_ERROR unsafe_or_out_of_range_load_segment");
-            return -1;
-        }
-
-        if (ph->flags == (HIOS_ELF_PF_R | HIOS_ELF_PF_X)) {
-            rx_segments++;
-            if (header->entry >= ph->vaddr && header->entry < ph->vaddr + ph->memsz) {
-                entry_is_executable = true;
-            }
-        } else if (ph->flags == HIOS_ELF_PF_R) {
-            r_segments++;
-        } else if (ph->flags == (HIOS_ELF_PF_R | HIOS_ELF_PF_W)) {
-            rw_segments++;
-        } else {
-            puts("HIOS_CHILD_ELF_ERROR unsupported_load_permissions");
-            return -1;
-        }
-        load_segments++;
-    }
-
-    if (load_segments != 3 || rx_segments != 1 || r_segments != 1 ||
-        rw_segments != 1 || !entry_is_executable || header->entry != 0x00600000u) {
-        puts("HIOS_CHILD_ELF_ERROR load_segment_layout_mismatch");
+    hios_elf_validation_result_t validation = {0};
+    const hios_elf_status_t status = hios_elf_validate_child(
+        hios_child_payload_elf_start, blob_size,
+        (size_t)1 << seL4_PageBits, &validation);
+    if (status != HIOS_ELF_OK) {
+        printf("HIOS_CHILD_ELF_ERROR status=%s\\n",
+               hios_elf_status_string(status));
         return -1;
     }
 
     printf("HIOS_CHILD_ELF_EMBEDDED size=%" PRIuPTR
-           " entry=0x%" PRIxPTR " load_segments=%" PRIuPTR "\n",
-           (uintptr_t)blob_size, (uintptr_t)header->entry, (uintptr_t)load_segments);
+           " entry=0x%" PRIx64 " load_segments=%u\\n",
+           (uintptr_t)blob_size, validation.entry,
+           (unsigned)validation.load_segments);
     return 0;
 }
 
