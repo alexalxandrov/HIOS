@@ -10,7 +10,6 @@
  *
  * SPDX-License-Identifier: MIT
  */
-#include <cpuid.h>
 #include <inttypes.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -2866,17 +2865,38 @@ static bool hios_fault_point(hios_fault_operation_t operation)
     return true;
 }
 
+static void hios_cpuid_read(
+    uint32_t leaf, uint32_t subleaf,
+    uint32_t *eax_out, uint32_t *ebx_out,
+    uint32_t *ecx_out, uint32_t *edx_out)
+{
+    uint32_t eax = leaf;
+    uint32_t ebx = 0;
+    uint32_t ecx = subleaf;
+    uint32_t edx = 0;
+    __asm__ volatile("cpuid"
+                     : "+a"(eax), "=b"(ebx), "+c"(ecx), "=d"(edx)
+                     :
+                     : "memory");
+    if (eax_out != NULL) *eax_out = eax;
+    if (ebx_out != NULL) *ebx_out = ebx;
+    if (ecx_out != NULL) *ecx_out = ecx;
+    if (edx_out != NULL) *edx_out = edx;
+}
+
 static bool hios_invariant_tsc_available(void)
 {
-    unsigned int eax = 0, ebx = 0, ecx = 0, edx = 0;
-    if (__get_cpuid(1, &eax, &ebx, &ecx, &edx) == 0 ||
-        (edx & (1u << 4)) == 0) {
+    uint32_t eax = 0, ebx = 0, ecx = 0, edx = 0;
+    hios_cpuid_read(1u, 0u, &eax, &ebx, &ecx, &edx);
+    if ((edx & (1u << 4)) == 0) {
         return false;
     }
-    if (__get_cpuid_max(0x80000000u, NULL) < 0x80000007u ||
-        __get_cpuid(0x80000007u, &eax, &ebx, &ecx, &edx) == 0) {
+
+    hios_cpuid_read(0x80000000u, 0u, &eax, NULL, NULL, NULL);
+    if (eax < 0x80000007u) {
         return false;
     }
+    hios_cpuid_read(0x80000007u, 0u, &eax, &ebx, &ecx, &edx);
     return (edx & (1u << 8)) != 0;
 }
 
