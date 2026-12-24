@@ -1,0 +1,47 @@
+name: HIOS Storage Host Core
+
+on:
+  push:
+    branches:
+      - feature/readonly-gpt-block-core-20261224
+    paths:
+      - 'services/storage/**'
+      - 'tests/c/hios_storage_test.c'
+      - '.github/workflows/hios-storage-host.yml'
+  pull_request:
+    paths:
+      - 'services/storage/**'
+      - 'tests/c/hios_storage_test.c'
+      - '.github/workflows/hios-storage-host.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  storage-host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and run block/GPT tests
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -I services/storage/include tests/c/hios_storage_test.c \
+            services/storage/src/hios_block.c services/storage/src/hios_gpt.c \
+            -o "$RUNNER_TEMP/hios-storage-gpt-test"
+          "$RUNNER_TEMP/hios-storage-gpt-test"
+      - name: Compile and run under ASan and UBSan
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -fno-omit-frame-pointer -fsanitize=address,undefined \
+            -I services/storage/include tests/c/hios_storage_test.c \
+            services/storage/src/hios_block.c services/storage/src/hios_gpt.c \
+            -o "$RUNNER_TEMP/hios-storage-gpt-sanitized"
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+            UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-storage-gpt-sanitized"
+      - name: Configure and run CMake/CTest
+        run: |
+          cmake -S services/storage -B "$RUNNER_TEMP/hios-storage-build" -DBUILD_TESTING=ON
+          cmake --build "$RUNNER_TEMP/hios-storage-build" --parallel 2
+          ctest --test-dir "$RUNNER_TEMP/hios-storage-build" --output-on-failure
