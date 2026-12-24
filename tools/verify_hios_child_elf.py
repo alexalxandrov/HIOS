@@ -24,6 +24,7 @@ PT_TLS = 7
 PT_GNU_STACK = 0x6474E551
 PF_X, PF_W, PF_R = 1, 2, 4
 SHT_RELA, SHT_REL = 4, 9
+MAX_RX_PAGES = 8
 
 @dataclass(frozen=True)
 class Segment:
@@ -74,10 +75,16 @@ def validate(data: bytes) -> dict[str, object]:
         if (p_filesz > p_memsz or p_offset > len(data) or
                 p_filesz > len(data) - p_offset):
             raise ValueError("PT_LOAD file range invalid")
-        if (p_memsz == 0 or p_memsz > 0x1000 or
+        if (p_memsz == 0 or
                 p_vaddr < 0x00600000 or p_vaddr >= 0x00610000 or
                 p_vaddr % 0x1000 != 0 or p_vaddr + p_memsz > 0x00610000):
-            raise ValueError("PT_LOAD outside bounded single-page child image window")
+            raise ValueError("PT_LOAD outside bounded child image window")
+        page_count = (p_memsz + 0xFFF) // 0x1000
+        if p_flags == (PF_R | PF_X):
+            if page_count > MAX_RX_PAGES:
+                raise ValueError("RX segment exceeds maximum mapped page count")
+        elif page_count != 1:
+            raise ValueError("RO/RW data segments must each fit one page")
         if p_align != 0x1000 or p_offset % 0x1000 != 0:
             raise ValueError("PT_LOAD requires 4 KiB aligned file and virtual pages")
         if not (p_flags & PF_R):
@@ -119,6 +126,7 @@ def validate(data: bytes) -> dict[str, object]:
     return {
         "entry": entry,
         "segments": len(segments),
+        "rx_pages": next(( (s.memsz + 0xFFF) // 0x1000 for s in segments if s.flags == (PF_R | PF_X)), 0),
         "sha256": hashlib.sha256(data).hexdigest(),
         "stack_flags": stack_flags,
     }
