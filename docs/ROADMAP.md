@@ -1,5 +1,24 @@
 # HIOS roadmap
 
+## Latest integration — 2026-12-24
+
+PR [#39](https://github.com/alexalxandrov/HIOS/pull/39) has been merged into `main` from `feature/guardian-resource-accounting-prototype` at source head `27ae9367bacb9cfc4501d9d41a104cc0867812c6`.
+
+- Host tests, native QEMU, UEFI/GRUB2/OVMF and hosted workflow lint passed on the exact PR head. The X64 one-session formal-proof checkpoint was skipped.
+- The owner reports successful physical Target 001 boot from the delivered USB image, successful Guardian Recovery and stable operation during the test. This is owner-reported bring-up evidence; raw UART capture, physical GOP pixel readback, exact media-hash/read-back evidence and cold-cycle repeatability are not retained. Hardware is not fully qualified.
+- The image is an unsigned developer image, not Secure Boot qualified. ADR-0002 remains PROPOSED.
+- Follow-up work remains: timer/IRQ integration for deadlines, concurrency-safe accounting, complete resource taxonomy, stable ABI decisions, formal assurance, platform security, device/IOMMU qualification, storage, input, networking and desktop.
+
+## Historical feature-branch snapshot — 2026-12-24 (before PR #39 merge)
+
+PR [#39](https://github.com/alexalxandrov/HIOS/pull/39) remains a Draft on `feature/guardian-resource-accounting-prototype`; `main` is unchanged.
+
+- Root-owned Guardian recovery and per-service resource accounting are implemented as an integrated prototype. The controlled client VMFault is checked against the decoded actual Supervisor event tuple before ACK and before Bootstrap performs cleanup/revoke/restart. The ledger has four owner rows (server, client, resident Supervisor, temporary shared control pool) and seven dimensions: TCB, CSpace capacity, Frames, owned Untyped bytes, page-table objects, Endpoints and Notifications. The server/client rows drain only after source-Untyped revoke; Supervisor usage remains retained and is checked against live caps; the temporary control pool accounts for three Endpoints, one Notification and one Frame, then drains only after descendant deletion and source revoke. Bootstrap/root-task objects remain outside this bounded taxonomy.
+- A 32-entry, allocation-free deadline queue has been added and linked into Bootstrap. Host tests pass on the current branch code, including 58,850 checks and 10,000 deterministic mixed model operations. The queue accepts absolute monotonic deadlines but has no clock source, timer driver, IRQ or Notification binding.
+- A source-based x86 timer/IRQ ownership study separates the kernel APIC scheduler timer from PC99 HPET/PIT and seL4 IRQHandler/Notification authority. No timer device, IRQ route, service ownership or wakeup architecture has been selected.
+- Exact-head implementation source `901c4b2eb9eb9439d449f9d20ce216d14192b021` passed host tests (882 Resource Accounting, 11 Guardian, 58,850 Deadline Queue, 169,235 Supervisor wire decoder, 99 Python), 10/10 cold QEMU and 10/10 cold UEFI/OVMF runs. The one-session formal-proof checkpoint remains SKIPPED.
+- ADR-0002 remains PROPOSED. The deadline queue is not connected to a hardware timer/IRQ. Physical Target 001 qualification and the public ABI/IPC decision are not part of this branch's emulator validation.
+
 Status: seL4 FOUNDATION, RESIDENT SUPERVISOR LEDGER, ADVISORY FAULT ESCALATION, BOUNDED EVENT QUEUE AND 1920×1080 GOP BOOT PATH INTEGRATED. Main is `b3da87685383efe330c3676acac667c9b7c3c46c`. Post-merge host tests, QEMU and UEFI/OVMF passed. Ten cold OVMF boots verified protocol-v4 event queue semantics plus actual 1920×1080×32 handoff and the bounded 495-page diagnostic map. This is still a bootable prototype, not a desktop OS; physical Target 001 boot, general Guardian lifecycle executor, resource quotas, timer/IRQ model, PCI/device services, input, storage and VFS remain incomplete.
 
 ## 2026-12-24 — bounded Supervisor event queue passed in OVMF
@@ -13,9 +32,9 @@ Status: seL4 FOUNDATION, RESIDENT SUPERVISOR LEDGER, ADVISORY FAULT ESCALATION, 
 ## Next core-platform milestones before VFS / desktop
 
 - [ ] Convert bootstrap's current lifecycle ownership into an explicit Guardian executor path. It must validate service ID, generation, and retained resource handles before suspend/stop/restart; never blindly execute a Supervisor advisory.
-- [ ] Implement service resource accounting and quotas for TCBs, CSpace slots, frames and per-service Untyped pools. Add exhaustion, underflow, revoke, generation-reuse and cross-service-isolation tests.
-- [ ] Add a bounded timer/timeout mechanism and define cancellation semantics; timeouts must not be treated as proof that a hardware operation stopped.
-- [ ] Design IRQ/Notification delivery and a typed interrupt ownership model without granting the Supervisor device authority.
+- [x] Implement a fixed-capacity Bootstrap resource-accounting prototype for TCBs, CSpace capacity, service Frames and owned Untyped-pool bytes, with quota, overflow/underflow, service-isolation, revoke and generation-reuse coverage (PR #39 Draft). [ ] Expand to the complete seL4 object/resource taxonomy and general admission enforcement.
+- [x] Add a bounded 32-entry absolute-deadline queue with ticket, owner and generation-safe cancellation (PR #39 Draft). [ ] Select and integrate a monotonic clock, timer wakeup source and IRQ/Notification ownership; define operation-cancellation semantics. A timeout must not be treated as proof that a hardware operation stopped.
+- [x] Record the x86 APIC/HPET/PIT and seL4 IRQHandler/Notification ownership constraints in a source-based research note. [ ] Select and implement a typed interrupt ownership model without granting the Supervisor device authority.
 - [ ] Define native PCI/device manager contracts; qualify the accepted seL4 configuration's IOMMU/MSI constraints before DMA or device capability delegation.
 - [ ] Bring up keyboard/touchpad and block-storage device services under the device/resource model; only then implement NVMe and VFS/filesystem layers.
 - [ ] Keep Secure Boot/measured boot, signed updates/recovery, network, compositor/window manager and desktop shell as separate unfinished milestones.
@@ -41,7 +60,7 @@ Evidence classification and limits:
 - **Not yet qualified:** Secure Boot/shim-lock, TPM measured boot/anti-rollback, CPU SMP, VT-d/IOMMU and DMA isolation, PCI/device drivers, storage, input, networking, and recovery by removing the external medium and booting Kali.
 - Do not describe this as a usable desktop or full-system verification. It is a first physical bootstrap milestone.
 
-The next physical acceptance pass must use the new ledger image from main commit `bd9ec4d585512bd7b1286796c0d88052de210e07` (raw image SHA-256 `a307c2020289a6640af1a5ad6e4a24964776c3bf6eb06902c83622d080a3708e`). Preserve the exact image/hash, collect a fresh read-only Target 001 inventory, capture serial/debug evidence where possible, and verify clean recovery to the existing Kali installation. The owner already confirmed the enlarged 2× GOP panel on the pre-ledger image; the new ledger image itself still awaits physical boot.
+The next physical acceptance pass must use the current four-owner ledger image from PR #39's feature branch (implementation source SHA `901c4b2eb9eb9439d449f9d20ce216d14192b021`; raw image SHA-256 `1d564ff2893ce4f3d792287af752bb1f1ce94eca0945972a43d89899bd43daef`). The image remains unsigned and not Secure Boot qualified. PR #39 remains Draft/unmerged; do not merge or alter `main` without an explicit owner decision. Physical Target 001 USB write/boot and serial capture still await owner-operated acceptance.
 
 ## Phase 0 — repository, target and development-environment inventory
 

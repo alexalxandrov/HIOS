@@ -17,7 +17,14 @@ sel4_import_libsel4()
 util_libs_import_libraries()
 sel4_libs_import_libraries()
 
-add_executable(hios-bootstrap src/main.c src/hios_framebuffer.c)
+add_executable(hios-bootstrap
+    src/main.c
+    src/hios_framebuffer.c
+    child/hios_resource_accounting.c
+    child/hios_deadline_queue.c
+    child/hios_guardian_policy.c
+    child/hios_supervisor_wire.c
+)
 target_include_directories(hios-bootstrap PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_compile_options(hios-bootstrap PRIVATE -Wall -Wextra -Werror)
 # The initial task uses a writable stack; it must not request an executable one.

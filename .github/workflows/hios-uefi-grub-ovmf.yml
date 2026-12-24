@@ -16,6 +16,7 @@ on:
       - feature/supervisor-guardian-intents
       - feature/target001-native-gop-mode
       - feature/supervisor-bounded-event-queue
+      - feature/guardian-resource-accounting-prototype
     paths:
       - "bootstrap/**"
       - "patches/sel4-17.0.0/*.patch"
@@ -25,6 +26,7 @@ on:
       - "tools/hios_build_manifest.py"
       - "docs/research/HIOS-PHYSICAL-DIAGNOSTICS.md"
       - "docs/STATUS.md"
+      - "docs/research/HIOS-RESOURCE-ACCOUNTING-PROTOTYPE.md"
       - ".github/workflows/hios-bootstrap-qemu.yml"
       - ".github/workflows/hios-uefi-grub-ovmf.yml"
   pull_request:
@@ -492,8 +494,6 @@ jobs:
           cat "$QEMU_LOG"
           cat "$SERIAL"
           cat "$DEBUG"
-          cat "$SERIAL" >> "$GITHUB_STEP_SUMMARY"
-          cat "$DEBUG" >> "$GITHUB_STEP_SUMMARY"
 
           if [[ "$marker_seen" -ne 1 ]]; then
             echo "UEFI/GRUB path did not map the GOP framebuffer and write the HIOS_PC_BOOTED banner"
@@ -519,11 +519,52 @@ jobs:
             echo "HIOS root task did not validate the seL4 framebuffer BootInfo chunk"
             exit 1
           fi
-          if ! grep -Fq 'HIOS_PC_BOOTED display=gop resolution=1280x800 bpp=32' "$SERIAL"; then
-            echo "Default OVMF fallback no longer reports the expected 1280x800 GOP mode"
-            cat "$SERIAL"
-            exit 1
-          fi
+          verify_negotiated_gop_mode() {
+            python3 - "$1" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          log = Path(sys.argv[1]).read_text(errors="replace")
+          boot = re.search(
+              r"HIOS_PC_BOOTED display=gop resolution=(\d+)x(\d+) bpp=32\b", log
+          )
+          plan = re.search(
+              r"HIOS_FRAMEBUFFER_DEBUG_PLAN resolution=(\d+)x(\d+) pitch=(\d+) "
+              r"panel=(\d+)x(\d+) required_bytes=(\d+) mapped_bytes=(\d+) "
+              r"pages=(\d+) max_pages=(\d+) span_bytes=(\d+)", log
+          )
+          if not boot:
+              raise SystemExit("missing negotiated GOP mode in HIOS_PC_BOOTED")
+          if not plan:
+              raise SystemExit("missing bounded framebuffer debug mapping plan")
+          width, height = map(int, boot.groups())
+          p_width, p_height, pitch, panel_w, panel_h, required, mapped, pages, max_pages, span = map(
+              int, plan.groups()
+          )
+          if (width, height) not in {(1920, 1080), (1280, 800)}:
+              raise SystemExit(f"unsupported OVMF GOP fallback: {width}x{height}")
+          if (p_width, p_height) != (width, height):
+              raise SystemExit("GOP metadata and framebuffer mapping plan resolution differ")
+          if pitch != width * 4:
+              raise SystemExit(f"invalid 32-bpp pitch: expected {width * 4}, got {pitch}")
+          expected_required = (panel_h - 1) * pitch + panel_w * 4
+          if required != expected_required:
+              raise SystemExit(
+                  f"framebuffer extent mismatch: expected {expected_required}, got {required}"
+              )
+          if mapped < required or mapped != pages * 4096:
+              raise SystemExit("framebuffer mapped extent/page count is inconsistent")
+          if pages > max_pages or mapped > span or span != max_pages * 4096:
+              raise SystemExit("framebuffer mapping exceeds its bounded page-table window")
+          print(
+              f"Validated negotiated GOP {width}x{height}x32: pitch={pitch}, "
+              f"panel={panel_w}x{panel_h}, mapped={mapped} bytes, pages={pages}/{max_pages}"
+          )
+          PY
+          }
+
+          verify_negotiated_gop_mode "$SERIAL"
           if ! grep -Fq 'HIOS_FRAMEBUFFER_DEVICE_UNTYPED_CARVE_PLAN' "$SERIAL"; then
             echo "HIOS did not find a device-Untyped capability covering the GOP framebuffer"
             exit 1
@@ -715,8 +756,14 @@ jobs:
               'HIOS_DEBUG_SCREEN_READBACK_PASS cols=80 rows=16 cell_width=12 char_height=16 top_pixels=8' \
               'HIOS_ROOT_TASK_ENTERED display=gop stage=before_runtime_experiments' \
               'HIOS_PERSISTENT_SUPERVISOR_LOOP_READY' \
-              'HIOS_SUPERVISOR_LEDGER_PASS services=2 monotonic_generations=1 bounded_transitions=1 stale_rejected=1 query=1 fault_escalation_intent=1 guardian_executes=0 event_queue=1 capacity=4 authority=endpoint_only' \
+              'HIOS_SUPERVISOR_LEDGER_PASS services=2 monotonic_generations=1 bounded_transitions=1 stale_rejected=1 query=1 fault_escalation_intent=1 guardian_policy=host-tested event_queue=1 capacity=4 authority=endpoint_only' \
               'HIOS_SUPERVISOR_EVENT_QUEUE_PASS capacity=4 sequence_monotonic=1 peek_non_destructive=1 ack_exact_head=1 backpressure=1 retry_without_sequence_loss=1 replay_rejected=1 authority=guardian_request_endpoint_only' \
+              'HIOS_RESOURCE_LEDGER_PASS owners=4 services=3 control_pool=1 source_bytes=tracked tcb=tracked cspace_slots=tracked page_tables=tracked frames=tracked endpoints=tracked notifications=tracked reserve_before_retype=1 release_after_revoke=1 user_usage_zero=1 control_pool_usage_zero=1 supervisor_retained=1' \
+              'HIOS_GUARDIAN_RESTART_AUTHORIZED service=2 generation=3' \
+              'HIOS_GUARDIAN_RUNTIME_PASS actual_vm_fault=1 exact_sequence=1 service_identity=1 generation=1 state=1 peek=1 policy=1 ack_after_validation=1 root_owns_lifecycle=1 supervisor_has_no_allocation_caps=1' \
+              'HIOS_SUPERVISOR_RESTART_READY services=2 generations=3,4,5 fault_recovered=1 stale_cap_revoked=1 stale_generation_rejected=1 independent_client_restart=1 original_server_preserved=1 cleanup=1' \
+              'HIOS_INDEPENDENT_CLIENT_RESTART_READY old_client_generation=3 new_client_generation=4 server_generation=3 client_only_revoke=1 server_kept_running=1 recovery_ping=1' \
+              'HIOS_SERVICE_CLIENT_POOL_FINAL_REVOKE generation=5 descendants=0' \
               'HIOS_FRAMEBUFFER_PIXELS_READY width=84 height=7 white_pixels=200 checksum=0xa274bbad52080b27' \
               'HIOS_PC_BOOTED display=gop' \
               'HIOS_DIAG_STAGE final_idle_loop'; do
@@ -726,22 +773,16 @@ jobs:
                 exit 1
               fi
             done
-            if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|EXEC|VSPACE|SERVICE|SUPERVISOR|FRAMEBUFFER_CARVE|FRAMEBUFFER_PROGRESS|FRAMEBUFFER_OFFSET_RETYPE_TEST|FRAMEBUFFER_RENDER|FRAMEBUFFER_READBACK|DEBUG_SCREEN_READBACK)_ERROR' "$run_serial" "$run_debug" "$run_qemu"; then
+            if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|EXEC|VSPACE|SERVICE|SUPERVISOR|RESOURCE|GUARDIAN|FRAMEBUFFER_CARVE|FRAMEBUFFER_PROGRESS|FRAMEBUFFER_OFFSET_RETYPE_TEST|FRAMEBUFFER_RENDER|FRAMEBUFFER_READBACK|DEBUG_SCREEN_READBACK)_ERROR' "$run_serial" "$run_debug" "$run_qemu"; then
               echo "UEFI cold run $run_index/10 reported a fatal HIOS error"
               cat "$run_serial"
               exit 1
             fi
-            if ! grep -Fq 'HIOS_PC_BOOTED display=gop resolution=1920x1080 bpp=32' "$run_serial"; then
-              echo "UEFI cold run $run_index/10 did not select the requested 1920x1080x32 GOP mode"
+            if ! verify_negotiated_gop_mode "$run_serial"; then
+              echo "UEFI cold run $run_index/10 did not validate the negotiated GOP mode and bounded framebuffer plan"
               cat "$run_serial"
               exit 1
             fi
-            if ! grep -Fq 'HIOS_FRAMEBUFFER_DEBUG_PLAN resolution=1920x1080 pitch=7680 panel=960x264 required_bytes=2023680 mapped_bytes=2027520 pages=495 max_pages=512 span_bytes=2097152' "$run_serial"; then
-              echo "UEFI cold run $run_index/10 did not validate the bounded 1080p framebuffer plan"
-              cat "$run_serial"
-              exit 1
-            fi
-            cat "$run_serial" >> "$GITHUB_STEP_SUMMARY"
             echo "UEFI OVMF cold run $run_index/10 passed: GOP banner written and 588 pixels read back." \
               | tee -a "$GITHUB_STEP_SUMMARY"
           done

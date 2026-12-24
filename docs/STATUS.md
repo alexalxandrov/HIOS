@@ -1,3 +1,47 @@
+## 2026-12-24 — PR #39 merged; Guardian recovery and Resource Accounting prototype
+
+- PR [#39](https://github.com/alexalxandrov/HIOS/pull/39) merged to `main` after explicit owner authorization. The merge integrates the root-owned Guardian recovery path, four-owner/seven-dimension resource ledger, bounded deadline-queue module, strict Supervisor wire decoder, tests and research documentation.
+- Merged source head: `27ae9367bacb9cfc4501d9d41a104cc0867812c6`. Exact-head CI: host tests PASS; native x86_64/QEMU PASS; UEFI/GRUB2/OVMF PASS; hosted workflow lint PASS. The separate X64 one-session formal-proof checkpoint was SKIPPED, not passed.
+- Owner-reported Target 001 test: the owner confirms successful boot from the delivered USB image, successful Guardian Recovery, and stable operation without hangs/reboots during the reported test. This is owner-reported evidence; no raw UART log, physical GOP pixel-readback record, exact media read-back transcript, or repeatability count has been attached. Do not promote this to full hardware qualification.
+- The delivered developer image is 128 MiB raw GPT/FAT32, SHA-256 `482ee7d0b89fcf1e3805d2bfcca9f71c61a8c664bfd5d19c49871794661d4196`, from UEFI/OVMF run [#51601611633](https://github.com/alexalxandrov/HIOS/actions/runs/51601611633), artifact [#17775355445](https://github.com/alexalxandrov/HIOS/actions/runs/51601611633/artifacts/17775355445). The physical device-to-image hash match is not independently evidenced in the repository. Image is unsigned and not Secure Boot qualified.
+- Remaining limits: ADR-0002 remains PROPOSED; the deadline queue is not connected to a live clock/timer/IRQ; concurrent accounting, complete seL4 resource taxonomy, public ABI stability, target performance, Secure Boot/measured boot, SMP, IOMMU/DMA, device drivers, storage, input, networking and desktop are not qualified. No new formal-proof claim is made.
+
+## 2026-12-24 — four-owner / seven-dimension Resource Ledger (PR #39 Draft)
+
+- Implementation source SHA: `901c4b2eb9eb9439d449f9d20ce216d14192b021`. The ledger tracks server, client, resident Supervisor and a temporary shared control-plane pool across seven dimensions: TCBs, CSpace capacity, Frames, owned Untyped bytes, page-table objects, Endpoints and Notifications.
+- Server/client counters are drained only after successful source-Untyped revoke. The Supervisor's dedicated TCB, CNode, VSpace, six Frames, two Endpoints and Untyped pool remain retained and are verified against live caps. The temporary control pool accounts for three Endpoints, one Notification, one shared-owner Frame and its source Untyped pool; its counters are released only after descendant deletion and successful source revoke.
+- Host [run #51600547566](https://github.com/alexalxandrov/HIOS/actions/runs/51600547566): **PASS** — 882 Resource Accounting checks, 11 Guardian policy checks, 58,850 Deadline Queue checks (10,000 model steps), 169,235 Supervisor wire-decoder checks (50,000 mutated frames), and 99 Python tests.
+- Native x86_64 QEMU [run #51600547634](https://github.com/alexalxandrov/HIOS/actions/runs/51600547634): **PASS**, 10/10 independent cold boots. The actual VMFault → Supervisor PEEK → Guardian validation → ACK → root-owned cleanup/restart path passed; the four-owner ledger marker and NX-disabled fail-closed test passed. Evidence artifact [#17773777080](https://github.com/alexalxandrov/HIOS/actions/runs/51600547634/artifacts/17773777080), archive SHA-256 `15868864bb11af03530c364407e8e185e0aa9f896358625bb4ce361c0c4770f2`.
+- UEFI/GRUB2/OVMF [run #51600547571](https://github.com/alexalxandrov/HIOS/actions/runs/51600547571): **PASS**, 10/10 independent cold boots. GOP banner write/readback passed for all 588 pixels; OVMF validated the 1280×800×32 fallback and 1920×1080×32 mode with a bounded 495-page mapping. Evidence artifact [#17774685967](https://github.com/alexalxandrov/HIOS/actions/runs/51600547571/artifacts/17774685967), archive SHA-256 `6921bcb8d0d2b9741127d2f10a27215d89020bf7a16ca85d5e38455173e9f2a9`.
+- The UEFI image is a 128-MiB raw GPT/FAT32 developer image. Image SHA-256: `1d564ff2893ce4f3d792287af752bb1f1ce94eca0945972a43d89899bd43daef`. It provides a five-second GRUB menu with standard COM1 and HP EliteBook KT UART `0x4060` profiles. It is **unsigned and not Secure Boot qualified**.
+- Hosted seL4 workflow lint [run #51600547720](https://github.com/alexalxandrov/HIOS/actions/runs/51600547720): **PASS**. The separate X64 one-session formal-proof checkpoint was **SKIPPED**; no new formal-proof claim is made.
+- Physical Target 001 qualification is still **NOT RUN**. No USB write, internal-storage operation, UEFI NVRAM/BootOrder change, Secure Boot change, firmware change, PCI configuration write or AMT provisioning was performed. Re-run the read-only PCI/tty inventory, identify the USB device freshly, and obtain explicit authorization before writing.
+- ADR-0002 remains **PROPOSED**. PR #39 remains Draft/unmerged; `main` is unchanged at `ef25f6159625eb801edff2eb568d8bbc4401c5bc`.
+
+## Historical intermediate snapshot — two-service page-table accounting (superseded by the four-owner ledger at the top of this file)
+
+- Extended the per-service resource ledger from four to five dimensions by adding `HIOS_RESOURCE_PAGE_TABLES`.
+- Server and client each receive a quota of **four page-table objects**, corresponding to the PML4, PDPT, Page Directory and Page Table created for their isolated VSpace.
+- Each object is reserved before its actual `seL4_Untyped_Retype` call through the same fail-closed wrapper. Usage is released only after the service source Untyped is successfully revoked; the final runtime marker is emitted only after both user-service ledgers return to zero.
+- At this intermediate SHA, the Supervisor's own control-plane VSpace was not included. This was superseded by the four-owner extension recorded at the top of this file; do not use this historical entry as the current resource scope.
+- Exact-head source SHA `8b2659b788e0c5667bf8d88d25ceea7ef114e070`:
+  - Host [#51591554724](https://github.com/alexalxandrov/HIOS/actions/runs/51591554724): **PASS** — 99 Python tests; Resource Accounting **289** checks; Guardian **11** checks; Deadline Queue **58,850** checks including 10,000 model operations.
+  - Native QEMU [#51591554811](https://github.com/alexalxandrov/HIOS/actions/runs/51591554811): **PASS**, 10/10 independent cold runs. Evidence [artifact #17770561329](https://github.com/alexalxandrov/HIOS/actions/runs/51591554811/artifacts/17770561329), archive SHA-256 `8f91f0d14668fd99e03f3cd73c5cafcb1c6538668787c26f2a88b2757262fb21`.
+  - UEFI/OVMF [#51591554857](https://github.com/alexalxandrov/HIOS/actions/runs/51591554857): **PASS**, 10/10 independent cold boots. Evidence [artifact #17770840764](https://github.com/alexalxandrov/HIOS/actions/runs/51591554857/artifacts/17770840764), archive SHA-256 `dac971f63b35b80b3cad0932bcda2ea3d2bb50e00cc9b8e0527e31280c65c12c`. The default firmware path exercised the 1280×800×32 fallback; the ten cold-mode runs negotiated 1920×1080×32 and verified pitch, bounded 495-page framebuffer mapping, debug-screen and banner readback.
+- ADR-0002 remains **PROPOSED**; this is an implementation increment, not approval of a general resource ABI or control-plane resource taxonomy. PR #39 remains Draft and unmerged; `main` is unchanged.
+
+## 2026-12-24 — fixed deadline queue and x86 timer/IRQ research (PR #39 draft)
+
+- Added `bootstrap/include/hios_deadline_queue.h` and `bootstrap/child/hios_deadline_queue.c`: a 32-entry, allocation-free sorted deadline queue with FIFO ordering for equal deadlines, opaque monotonic tickets, exact owner/generation cancellation, and fail-closed ticket exhaustion. The module is linked into the freestanding Bootstrap executable but is not yet called by a runtime timer service.
+- Added `tests/c/hios_deadline_queue_test.c` and a host CI step. On exact source SHA `d5a09ba7200a9b9fa281b50a6deed99f7acb2c61`, the host workflow passed: 99 Python tests, Resource Accounting (224 checks), Guardian policy (11 checks), and deadline queue (58,850 checks including 10,000 deterministic model-based mixed operations). [Host workflow #51590289557](https://github.com/alexalxandrov/HIOS/actions/runs/51590289557).
+- Added [HIOS-DEADLINE-QUEUE-PROTOTYPE.md](research/HIOS-DEADLINE-QUEUE-PROTOTYPE.md) and [HIOS-X86-TIMER-IRQ-OWNERSHIP.md](research/HIOS-X86-TIMER-IRQ-OWNERSHIP.md). The queue is independent of clock, timer hardware and IRQ handling; no HPET/PIT/TSC source, IRQ route, timer-service authority or wakeup architecture is selected. The note distinguishes seL4's kernel-owned APIC scheduling timer from user-level platform timers.
+- Added the experiment as non-decisional research to ADR-0002. **ADR-0002 remains PROPOSED.**
+- Exact-head native x86_64 QEMU run [#51590289302](https://github.com/alexalxandrov/HIOS/actions/runs/51590289302) passed **10/10 independent cold runs** on `d5a09ba7200a9b9fa281b50a6deed99f7acb2c61`; the initial attempt was cancelled before the build-dependency step and attempt 2 passed. [Evidence artifact #17770425937](https://github.com/alexalxandrov/HIOS/actions/runs/51590289302/artifacts/17770425937), archive SHA-256 `c35c4cea1bf2e6fb67e29fcb457a8138f5e8cd2e1cdae793aea6b0a8d6bc2941`.
+- Exact-head UEFI/GRUB2/OVMF run [#51590289374](https://github.com/alexalxandrov/HIOS/actions/runs/51590289374) passed **10/10 independent cold boots** on the same Bootstrap SHA. [Evidence artifact #17770885122](https://github.com/alexalxandrov/HIOS/actions/runs/51590289374/artifacts/17770885122), archive SHA-256 `954b7f655bcaff9fb9ee7400a5ef81f0d46fc3f56d5d7982ebc9c1fffe5b81bf`.
+- The UEFI artifact contains a 128 MiB image (`8b305a4c2d1e3255fd75b9b8ce509f3a54d293f713e4651a22960dcdc44e19bd`) and provenance manifest (`a76555c1cbe81b33ef8b4ea31367aeb7a1c272c9fe42efc7b286ee10b7fb3704`). OVMF exercised the 1280x800x32 fallback, then ten 1920x1080x32 cold runs; all validated pitch, bounded 2 MiB mapping, debug-screen readback, and diagnostic framebuffer pixels.
+- QEMU/OVMF prove that the linked deadline-queue object does not regress the existing Guardian/Resource Accounting boot path. The queue's own semantics are exercised by host C tests only; no live timer source, IRQ, service wakeup or callback is connected.
+- PR [#39](https://github.com/alexalxandrov/HIOS/pull/39) remains Draft and unmerged. `main` remains unchanged at `ef25f6159625eb801edff2eb568d8bbc4401c5bc`. No physical USB or Target 001 timer/IRQ operation was performed.
+
 ## 2026-12-24 — protocol-v4 bounded Supervisor event queue merged
 
 - [PR #38](https://github.com/alexalxandrov/HIOS/pull/38) merged as `b3da87685383efe330c3676acac667c9b7c3c46c`. Supervisor private protocol is now v4 with EVENT_PUSH / EVENT_PEEK / EVENT_ACK and a fixed four-entry ring.
@@ -682,3 +726,25 @@ This closes the ten-cold-OVMF display-mapping gate for the emulator. It does not
 - The final GRUB UEFI workflow polling change waits for both `HIOS_PC_BOOTED display=gop` and `HIOS_DIAG_STAGE final_idle_loop` before terminating each QEMU process; this prevents a serial-output timing race from truncating the final diagnostic marker.
 - The UEFI/OVMF workflow's push trigger now also includes `main`, so the integrated source can receive its own post-merge image/build verification. The post-merge workflows are tracked separately and must match the current main SHA.
 - Physical HIOS boot on Target 001 remains **UNQUALIFIED**. No new USB image has been written to physical media, and no AMT/BIOS/UEFI/Secure Boot setting was changed.
+
+
+## 2026-12-24 — Guardian runtime and resource-accounting integration (PR #39 draft)
+
+The separate branch feature/guardian-resource-accounting-prototype now links Resource Accounting and Guardian policy code into the freestanding Bootstrap target.
+
+The implementation path on this branch:
+- reserves TCB, CNode-capacity, frame and owned-Untyped-pool usage before the corresponding service retypes;
+- rolls back a failed retype reservation only if the destination remains NULL; if post-retype state is uncertain, it retains the reservation and fails closed;
+- releases counters only after successful source Untyped revoke and verifies each service ledger returns to zero;
+- launches the resident endpoint-only Supervisor before the service cycles;
+- mirrors real service state changes into protocol-v4 IPC/event queue;
+- routes the controlled client VMFault through exact-sequence PEEK, service/generation validation, Guardian policy, then exact-head ACK;
+- only after authorization does Bootstrap suspend, clean, revoke and create the next service generation.
+
+PR #39 remains a draft and has not been merged. Exact-head validation passed on **2026-12-24** for branch commit `09b6a185362daaf0010ea0a1467fec3cc4e86270`:
+- Host-side Python and C tests: **PASS** ([run](https://github.com/alexalxandrov/HIOS/actions/runs/51554213574)).
+- Native x86_64 Bootstrap/QEMU: **PASS**, including ten independent cold starts and the live controlled VMFault → Guardian PEEK/policy/ACK → revoke/restart path ([run](https://github.com/alexalxandrov/HIOS/actions/runs/51554213567); [evidence artifact](https://github.com/alexalxandrov/HIOS/actions/runs/51554213567/artifacts/17754258434)).
+- GRUB2/UEFI/OVMF: **PASS**, including ten independent cold boots, exact-SHA artifact resolution, GOP write/readback and the negotiated 1920×1080 / 1280×800 fallback validator ([run](https://github.com/alexalxandrov/HIOS/actions/runs/51554213584); [evidence artifact](https://github.com/alexalxandrov/HIOS/actions/runs/51554213584/artifacts/17755270932)).
+- Hosted workflow lint: **PASS**. The separate one-session formal-proof checkpoint was **SKIPPED** by the public hosted runner; no new proof result is claimed ([run](https://github.com/alexalxandrov/HIOS/actions/runs/51554213629)).
+
+The validated emulator results do not qualify physical hardware. ADR-0002 remains PROPOSED pending project-owner review. General timeout/cancellation semantics, malformed transport fuzzing, target performance measurements and final public ABI selection remain open. Physical Target 001 USB boot, UART capture, GOP display/readback and repeatability remain NOT RUN / UNQUALIFIED until performed on the device with a recorded exact image SHA-256 and hardware evidence. `main` remains unchanged at `ef25f6159625eb801edff2eb568d8bbc4401c5bc`.

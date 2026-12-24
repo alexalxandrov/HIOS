@@ -9,6 +9,7 @@ on:
       - feature/supervisor-guardian-intents
       - feature/target001-native-gop-mode
       - feature/supervisor-bounded-event-queue
+      - feature/guardian-resource-accounting-prototype
     paths:
       - "tests/**"
       - "tools/**"
@@ -52,6 +53,42 @@ jobs:
             tests/c/hios_framebuffer_test.c bootstrap/src/hios_framebuffer.c \
             -o "$RUNNER_TEMP/hios-framebuffer-test"
           "$RUNNER_TEMP/hios-framebuffer-test"
+
+      - name: Compile and run HIOS resource accounting C tests
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror \
+            -I bootstrap/include \
+            tests/c/hios_resource_accounting_test.c bootstrap/child/hios_resource_accounting.c \
+            -o "$RUNNER_TEMP/hios-resource-accounting-test"
+          "$RUNNER_TEMP/hios-resource-accounting-test"
+
+      - name: Compile and run Guardian fault-event policy C tests
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror \
+            -I bootstrap/include \
+            tests/c/hios_guardian_policy_test.c bootstrap/child/hios_guardian_policy.c \
+            -o "$RUNNER_TEMP/hios-guardian-policy-test"
+          "$RUNNER_TEMP/hios-guardian-policy-test"
+
+      - name: Compile and run HIOS deadline queue C tests
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -ffreestanding \
+            -I bootstrap/include \
+            tests/c/hios_deadline_queue_test.c bootstrap/child/hios_deadline_queue.c \
+            -o "$RUNNER_TEMP/hios-deadline-queue-test"
+          "$RUNNER_TEMP/hios-deadline-queue-test"
+
+      - name: Compile and run Supervisor v4 PEEK wire tests
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic \
+            -I bootstrap/include \
+            tests/c/hios_supervisor_wire_test.c bootstrap/child/hios_supervisor_wire.c \
+            -o "$RUNNER_TEMP/hios-supervisor-wire-test"
+          "$RUNNER_TEMP/hios-supervisor-wire-test"
 
       - name: Run host-side unit tests
         run: python -m unittest discover -s tests -v
