@@ -3522,7 +3522,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             HIOS_SUPERVISOR_SERVICE_CLIENT_ID, client_state->generation,
             HIOS_SUPERVISOR_EVENT_RUNNING, HIOS_SUPERVISOR_STATE_RUNNING, NULL) != 0) {
         puts("HIOS_SUPERVISOR_ERROR runtime_start_transition_failed");
-        return -1;
+        goto service_failure;
     }
 
     seL4_Word seen_roles = 0;
@@ -3550,7 +3550,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                 fault_address != HIOS_SERVICE_PRIVATE_SERVER_VADDR ||
                 prefetch != 0 || fault_ip < 0x00600000u || fault_ip >= 0x00601000u) {
                 puts("HIOS_SUPERVISOR_ERROR unexpected_or_invalid_fault_event");
-                return -1;
+                goto service_failure;
             }
             seL4_Word guardian_sequence = 0;
             if (hios_supervisor_transition(client_state, HIOS_SUPERVISOR_FAULTED) != 0 ||
@@ -3563,7 +3563,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                     &guardian_sequence) != 0 ||
                 guardian_sequence == 0) {
                 puts("HIOS_GUARDIAN_ERROR actual_fault_not_authorized");
-                return -1;
+                goto service_failure;
             }
             fault_events++;
             puts("HIOS_SERVICE_PRIVATE_FAULT label=5");
@@ -3595,12 +3595,12 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             status != expected_status || processed != 4 ||
             (role != HIOS_SERVICE_SERVER_ROLE && role != HIOS_SERVICE_CLIENT_ROLE)) {
             puts("HIOS_SERVICE_ERROR monitor_validation_failed");
-            return -1;
+            goto service_failure;
         }
         const seL4_Word role_bit = role == HIOS_SERVICE_SERVER_ROLE ? 1 : 2;
         if ((seen_roles & role_bit) != 0) {
             puts("HIOS_SERVICE_ERROR duplicate_service_status");
-            return -1;
+            goto service_failure;
         }
         seen_roles |= role_bit;
         service_events++;
@@ -3615,7 +3615,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         (expect_private_fault && fault_events != 1) ||
         (!expect_private_fault && fault_events != 0)) {
         puts("HIOS_SUPERVISOR_ERROR event_stream_incomplete");
-        return -1;
+        goto service_failure;
     }
     printf("HIOS_SUPERVISOR_EVENT_STREAM_READY endpoint=shared service_events=%" PRIuPTR
            " fault_events=%" PRIuPTR " badge_routing=1\n",
@@ -3635,7 +3635,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                 HIOS_SUPERVISOR_SERVICE_CLIENT_ID, client_state->generation,
                 HIOS_SUPERVISOR_EVENT_STOPPING, HIOS_SUPERVISOR_STATE_STOPPING, NULL) != 0 ||
             hios_supervisor_transition(client_state, HIOS_SUPERVISOR_STOPPING) != 0) {
-            return -1;
+            goto service_failure;
         }
         if (cleanup_service_vspace_with_retries(&client) != 0) {
             puts("HIOS_SUPERVISOR_ERROR failed_client_teardown rollback_incomplete");
@@ -3664,7 +3664,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             printf("HIOS_SUPERVISOR_ERROR client_only_revoke client_gone=%u server_running=%u\n",
                    failed_client_caps_gone ? 1u : 0u,
                    original_server_retained ? 1u : 0u);
-            return -1;
+            goto service_failure;
         }
         puts("HIOS_SERVICE_REVOKE_ISOLATION client_source_revoked=1 client_caps_gone=1"
              " server_caps_retained=1 server_still_running=1 control_caps_retained=1");
@@ -3678,12 +3678,12 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                 HIOS_SUPERVISOR_EVENT_STOPPED, HIOS_SUPERVISOR_STATE_STOPPED, NULL) != 0 ||
             hios_supervisor_runtime_unregister(supervisor_request_endpoint, supervisor_reply_endpoint,
                 HIOS_SUPERVISOR_SERVICE_CLIENT_ID, client_state->generation) != 0) {
-            return -1;
+            goto service_failure;
         }
 
         /* Recreate only the client using the same reclaimed client-owned Untyped. */
         if (hios_resource_account_source(HIOS_RESOURCE_CLIENT_ID, &client_source.descriptor) != 0) {
-            return -1;
+            goto service_failure;
         }
         client_state->generation = service_generation + 1;
         if (hios_supervisor_transition(client_state, HIOS_SUPERVISOR_STARTING) != 0 ||
@@ -3701,7 +3701,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                                   client_tcb, "replacement_client_tcb",
                                   HIOS_RESOURCE_CLIENT_ID, HIOS_RESOURCE_TCB, 1) != 0) {
             puts("HIOS_SUPERVISOR_ERROR replacement_client_object_creation");
-            return -1;
+            goto service_failure;
         }
         client.cnode_slot = client_cnode;
         client.tcb_slot = client_tcb;
@@ -3746,7 +3746,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                    (unsigned)replacement_client_req, (unsigned)replacement_client_reply,
                    (unsigned)replacement_client_monitor, (unsigned)replacement_client_fault,
                    (unsigned)replacement_client_notification);
-            return -1;
+            goto service_failure;
         }
         const seL4_Error replacement_client_resume = seL4_TCB_Resume(client_tcb);
         if (replacement_client_resume != seL4_NoError ||
@@ -3759,7 +3759,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                 HIOS_SUPERVISOR_EVENT_RUNNING, HIOS_SUPERVISOR_STATE_RUNNING, NULL) != 0) {
             printf("HIOS_SUPERVISOR_ERROR replacement_client_resume result=%u\n",
                    (unsigned)replacement_client_resume);
-            return -1;
+            goto service_failure;
         }
 
         seL4_Word recovery_seen_roles = 0;
@@ -3792,13 +3792,13 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                 status != expected_status || processed != expected_processed ||
                 (role != HIOS_SERVICE_SERVER_ROLE && role != HIOS_SERVICE_CLIENT_ROLE)) {
                 puts("HIOS_SUPERVISOR_ERROR replacement_recovery_monitor_invalid");
-                return -1;
+                goto service_failure;
             }
             const seL4_Word role_bit =
                 role == HIOS_SERVICE_SERVER_ROLE ? 1 : 2;
             if ((recovery_seen_roles & role_bit) != 0) {
                 puts("HIOS_SUPERVISOR_ERROR duplicate_recovery_monitor_status");
-                return -1;
+                goto service_failure;
             }
             recovery_seen_roles |= role_bit;
         }
@@ -3808,7 +3808,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             client_state->generation != service_generation + 1 ||
             client_state->state != HIOS_SUPERVISOR_RUNNING) {
             puts("HIOS_SUPERVISOR_ERROR independent_client_restart_state_invalid");
-            return -1;
+            goto service_failure;
         }
         printf("HIOS_INDEPENDENT_CLIENT_RESTART_READY old_client_generation=%" PRIuPTR
                " new_client_generation=%" PRIuPTR " server_generation=%" PRIuPTR
@@ -3831,7 +3831,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             HIOS_SUPERVISOR_EVENT_STOPPING, HIOS_SUPERVISOR_STATE_STOPPING, NULL) != 0 ||
         hios_supervisor_transition(server_state, HIOS_SUPERVISOR_STOPPING) != 0 ||
         hios_supervisor_transition(client_state, HIOS_SUPERVISOR_STOPPING) != 0) {
-        return -1;
+        goto service_failure;
     }
     if (cleanup_service_vspace_with_retries(&client) != 0 ||
         cleanup_service_vspace_with_retries(&server) != 0) {
@@ -3872,7 +3872,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                (unsigned)delete_shared_owner, (unsigned)delete_request,
                (unsigned)delete_response, (unsigned)delete_event_endpoint,
                (unsigned)delete_notification);
-        return -1;
+        goto service_failure;
     }
 
     if (hios_supervisor_runtime_transition(supervisor_request_endpoint, supervisor_reply_endpoint,
@@ -3891,13 +3891,13 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             HIOS_SUPERVISOR_SERVICE_SERVER_ID, server_state->generation) != 0 ||
         hios_supervisor_runtime_unregister(supervisor_request_endpoint, supervisor_reply_endpoint,
             HIOS_SUPERVISOR_SERVICE_CLIENT_ID, client_state->generation) != 0) {
-        return -1;
+        goto service_failure;
     }
     if (seL4_DebugCapIdentify(stale_handle_slot) == HIOS_CAP_TAG_NULL ||
         seL4_DebugCapIdentify(request_endpoint) != HIOS_CAP_TAG_NULL ||
         seL4_DebugCapIdentify(control_source.cap) != HIOS_CAP_TAG_UNTYPED) {
         puts("HIOS_SUPERVISOR_ERROR control_domain_changed_by_server_revoke");
-        return -1;
+        goto service_failure;
     }
     const seL4_Error revoke_control_source = seL4_CNode_Revoke(
         seL4_CapInitThreadCNode, control_source.cap, seL4_WordBits);
@@ -3906,13 +3906,13 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         seL4_DebugCapIdentify(control_source.cap) != HIOS_CAP_TAG_UNTYPED) {
         printf("HIOS_SUPERVISOR_ERROR control_source_revoke result=%u\n",
                (unsigned)revoke_control_source);
-        return -1;
+        goto service_failure;
     }
     for (seL4_Word i = 0; i < HIOS_SERVICE_SLOT_BLOCK; i++) {
         if (require_cap_tag(block + i, HIOS_CAP_TAG_NULL,
                             "service_slot_after_cleanup") != 0) {
             puts("HIOS_SERVICE_ERROR root_slot_leaked");
-            return -1;
+            goto service_failure;
         }
     }
     if (require_cap_tag(client_source.cap, HIOS_CAP_TAG_UNTYPED,
@@ -3924,7 +3924,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         hios_resource_release_service_after_revoke(HIOS_RESOURCE_CONTROL_POOL_ID) != 0 ||
         hios_resource_verify_control_pool_released() != 0) {
         puts("HIOS_SUPERVISOR_ERROR source_capability_not_retained");
-        return -1;
+        goto service_failure;
     }
 
     printf("HIOS_SERVICE_GENERATION_READY generation=%" PRIuPTR
@@ -3948,7 +3948,7 @@ static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
 {
     if (hios_supervisor_test_transition_policy() != 0 ||
         hios_resource_accounting_initialize() != 0) {
-        return -1;
+        goto service_failure;
     }
 
     /* Bootstrap creates and retains the resident Supervisor before user services. */
@@ -3958,7 +3958,7 @@ static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
         hios_supervisor_request_endpoint == (seL4_CPtr)-1 ||
         hios_supervisor_reply_endpoint == (seL4_CPtr)-1) {
         puts("HIOS_SUPERVISOR_ERROR resident_guardian_bootstrap_failed");
-        return -1;
+        goto service_failure;
     }
 
     hios_supervisor_service_t server_state = {
@@ -3987,7 +3987,7 @@ static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
                 hios_supervisor_request_endpoint, hios_supervisor_reply_endpoint,
                 service_generation, expect_private_fault,
                 &server_state, &client_state) != 0) {
-            return -1;
+            goto service_failure;
         }
         hios_debug_screen_log(service_generation == 3 ?
                               "TWO SERVICE IPC CYCLE 1 PASS" :
@@ -3999,7 +3999,7 @@ static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
             server_state.generation != service_generation ||
             client_state.generation != expected_client_generation) {
             puts("HIOS_SUPERVISOR_ERROR cycle_not_fully_stopped");
-            return -1;
+            goto service_failure;
         }
     }
 
@@ -4012,10 +4012,10 @@ static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
                         "prototype_endpoint_source_after_revoke") != 0) {
         printf("HIOS_SUPERVISOR_ERROR final_endpoint_revoke result=%u\n",
                (unsigned)revoke_original_endpoint_source);
-        return -1;
+        goto service_failure;
     }
 
-    if (hios_resource_verify_supervisor_retained() != 0) return -1;
+    if (hios_resource_verify_supervisor_retained() != 0) goto service_failure;
     puts("HIOS_RESOURCE_LEDGER_PASS owners=4 services=3 control_pool=1 source_bytes=tracked tcb=tracked cspace_slots=tracked page_tables=tracked frames=tracked endpoints=tracked notifications=tracked reserve_before_retype=1 release_after_revoke=1 user_usage_zero=1 control_pool_usage_zero=1 supervisor_retained=1");
     hios_debug_screen_log("RESOURCE LEDGER PASS OWNERS=4");
     hios_debug_screen_log("SUPERVISOR LIVE CONTROL POOL REVOKED");
@@ -4025,6 +4025,35 @@ static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
          " independent_client_restart=1 original_server_preserved=1 cleanup=1");
     hios_debug_screen_log("SUPERVISOR RESTART READY");
     return 0;
+
+service_failure:
+    puts("HIOS_SERVICE_ERROR fail_closed_cleanup_started");
+    for (;;) {
+        const int client_cleanup =
+            cleanup_service_vspace_with_retries(&client);
+        const int server_cleanup =
+            cleanup_service_vspace_with_retries(&server);
+        if (client_cleanup == 0 && server_cleanup == 0) {
+            break;
+        }
+        seL4_Yield();
+    }
+    for (;;) {
+        if (seL4_CNode_Revoke(seL4_CapInitThreadCNode,
+                              control_source.cap, seL4_WordBits) == seL4_NoError) {
+            break;
+        }
+        seL4_Yield();
+    }
+    for (;;) {
+        if (hios_resource_release_service_after_revoke(
+                HIOS_RESOURCE_CONTROL_POOL_ID) == 0) {
+            break;
+        }
+        seL4_Yield();
+    }
+    puts("HIOS_SERVICE_ERROR fail_closed_cleanup_complete");
+    return -1;
 }
 
 static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
