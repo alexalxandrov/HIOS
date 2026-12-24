@@ -732,15 +732,6 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
         }
     }
 
-    for (size_t i = 0; i < sizeof(reserved_slots) / sizeof(reserved_slots[0]); i++) {
-        if (ctx->parent_pt_reused && reserved_slots[i] == ctx->parent_pt_slot) {
-            continue;
-        }
-        if (require_cap_tag(reserved_slots[i], HIOS_CAP_TAG_NULL, "child_vspace_destination") != 0) {
-            return -1;
-        }
-    }
-
     if (child_reserve_action(ctx, child_rollback_revoke_source,
                              (uintptr_t)frame_source, &ctx->revoke_token) != 0 ||
         child_reserve_action(ctx, child_rollback_delete_cap,
@@ -766,7 +757,7 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
         child_retype_object(ctx, frame_source, seL4_X86_4K, ctx->ipc_frame_slot, "child_ipc_frame") != 0) {
         return -1;
     }
-    if (!ctx->parent_pt_reused &&    if (!ctx->parent_pt_reused &&
+    if (!ctx->parent_pt_reused &&
         child_retype_object(ctx, frame_source, seL4_X86_PageTableObject,
                             ctx->parent_pt_slot, "parent_shared_page_table") != 0) {
         return -1;
