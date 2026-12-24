@@ -853,3 +853,8 @@ The audit remains OPEN. No file has final security sign-off. The requirements co
 - IOMMU/DMA, SMP, device drivers, storage/network and desktop implementation.
 
 No PR was merged, no release was created, and no physical device, disk, firmware, EFI variable, Secure Boot key or host configuration was changed during this audit session.
+
+
+### GitHub Actions immutable pinning — PR #50
+
+Draft PR [#50](https://github.com/alexalxandrov/HIOS/pull/50) replaces all external major-tag action references with immutable full commit SHAs. The six upstream action commits were resolved from their major tags and GitHub reports valid signatures. Exact-head host tests, QEMU, UEFI/OVMF (ten independent cold boots), and the applicable workflow lint/actionlint jobs passed. The actual l4v proof execution jobs were skipped by their explicit PR policy. PR #50 remains draft and unmerged; main branch protection and required-check enforcement remain an owner decision.
