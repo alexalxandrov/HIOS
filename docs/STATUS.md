@@ -836,7 +836,10 @@ Draft PR [#48](https://github.com/alexalxandrov/HIOS/pull/48) addresses symlink 
 - `SHA256SUMS` and `bootstrap-run-identity.json` symlink inputs are rejected.
 - Regression tests cover output symlinks targeting `kernel.elf` and `grub.cfg`, plus symlinked provenance inputs.
 - The bootstrap/QEMU workflow path filter now includes `tools/hios_build_manifest.py`, because the UEFI workflow requires a successful bootstrap artifact for the exact same commit.
-- Validation on the initial PR head passed host tests; the expanded exact-head CI is pending at the time of this status entry. The PR remains draft and unmerged.
+- Exact-head host-side Python/C tests: PASS (106 Python tests, including all three symlink regression tests; [run #51623283342](https://github.com/alexalxandrov/HIOS/actions/runs/51623283342)).
+- Exact-head native bootstrap/QEMU: PASS ([run #51623283331](https://github.com/alexalxandrov/HIOS/actions/runs/51623283331)).
+- Exact-head UEFI/GRUB2/OVMF: PASS, including exact-SHA artifact resolution and ten independent cold OVMF GOP write/readback runs ([run #51623283355](https://github.com/alexalxandrov/HIOS/actions/runs/51623283355)).
+- The PR remains draft and unmerged; the finding remains OPEN on main until reviewed and merged.
 
 ### Audit scope and current blockers
 
