@@ -690,13 +690,17 @@ The separate branch feature/guardian-resource-accounting-prototype now links Res
 
 The implementation path on this branch:
 - reserves TCB, CNode-capacity, frame and owned-Untyped-pool usage before the corresponding service retypes;
-- rolls back a failed retype reservation;
+- rolls back a failed retype reservation only if the destination remains NULL; if post-retype state is uncertain, it retains the reservation and fails closed;
 - releases counters only after successful source Untyped revoke and verifies each service ledger returns to zero;
 - launches the resident endpoint-only Supervisor before the service cycles;
 - mirrors real service state changes into protocol-v4 IPC/event queue;
 - routes the controlled client VMFault through exact-sequence PEEK, service/generation validation, Guardian policy, then exact-head ACK;
 - only after authorization does Bootstrap suspend, clean, revoke and create the next service generation.
 
-PR #39 is intentionally still a draft and has not been merged. Exact-head host, native/QEMU and UEFI/OVMF checks are required after these integration changes. Passing emulation does not qualify physical hardware.
+PR #39 remains a draft and has not been merged. Exact-head validation passed on **2026-12-24** for branch commit `09b6a185362daaf0010ea0a1467fec3cc4e86270`:
+- Host-side Python and C tests: **PASS** ([run](https://github.com/alexalxandrov/HIOS/actions/runs/51554213574)).
+- Native x86_64 Bootstrap/QEMU: **PASS**, including ten independent cold starts and the live controlled VMFault → Guardian PEEK/policy/ACK → revoke/restart path ([run](https://github.com/alexalxandrov/HIOS/actions/runs/51554213567); [evidence artifact](https://github.com/alexalxandrov/HIOS/actions/runs/51554213567/artifacts/17754258434)).
+- GRUB2/UEFI/OVMF: **PASS**, including ten independent cold boots, exact-SHA artifact resolution, GOP write/readback and the negotiated 1920×1080 / 1280×800 fallback validator ([run](https://github.com/alexalxandrov/HIOS/actions/runs/51554213584); [evidence artifact](https://github.com/alexalxandrov/HIOS/actions/runs/51554213584/artifacts/17755270932)).
+- Hosted workflow lint: **PASS**. The separate one-session formal-proof checkpoint was **SKIPPED** by the public hosted runner; no new proof result is claimed ([run](https://github.com/alexalxandrov/HIOS/actions/runs/51554213629)).
 
-ADR-0002 remains PROPOSED pending project-owner review. General timeout/cancellation semantics, malformed transport fuzzing, target performance measurements and final public ABI selection remain open. Physical Target 001 USB boot, UART capture, GOP display/readback and repeatability remain NOT RUN / UNQUALIFIED until performed on the device with a recorded exact image SHA-256 and hardware evidence.
+The validated emulator results do not qualify physical hardware. ADR-0002 remains PROPOSED pending project-owner review. General timeout/cancellation semantics, malformed transport fuzzing, target performance measurements and final public ABI selection remain open. Physical Target 001 USB boot, UART capture, GOP display/readback and repeatability remain NOT RUN / UNQUALIFIED until performed on the device with a recorded exact image SHA-256 and hardware evidence. `main` remains unchanged at `ef25f6159625eb801edff2eb568d8bbc4401c5bc`.
