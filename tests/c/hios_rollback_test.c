@@ -281,7 +281,11 @@ static void test_supervisor_startup_unwind(void)
     CHECK(hios_rollback_push(&journal, fake_rollback, &context, 4,
         HIOS_ROLLBACK_DEPENDENCY(1) |
         HIOS_ROLLBACK_DEPENDENCY(2) |
-        HIOS_ROLLBACK_DEPENDENCY(3), &cnode_delete) == HIOS_ROLLBACK_OK);
+        HIOS_ROLLBACK_DEPENDENCY(3) |
+        HIOS_ROLLBACK_DEPENDENCY(6) |
+        HIOS_ROLLBACK_DEPENDENCY(7) |
+        HIOS_ROLLBACK_DEPENDENCY(8) |
+        HIOS_ROLLBACK_DEPENDENCY(9), &cnode_delete) == HIOS_ROLLBACK_OK);
     CHECK(hios_rollback_push(&journal, fake_rollback, &context, 5,
         HIOS_ROLLBACK_DEPENDENCY(1) |
         HIOS_ROLLBACK_DEPENDENCY(11), &frame_unmap) == HIOS_ROLLBACK_OK);
@@ -337,6 +341,8 @@ static void test_supervisor_startup_unwind(void)
     CHECK(position[5] < position[6]); /* unmap before VSpace cap deletion */
     CHECK(position[2] < position[7] && position[3] < position[8]);
     CHECK(position[6] < position[9]); /* copied frame gone before owner cap */
+    CHECK(position[6] < position[4] && position[7] < position[4] &&
+          position[8] < position[4] && position[9] < position[4]);
     CHECK(position[4] < position[10] && position[6] < position[10]);
     CHECK(position[7] < position[10] && position[8] < position[10]);
     CHECK(position[9] < position[10]); /* source revoke is last */
