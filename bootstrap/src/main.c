@@ -3219,11 +3219,11 @@ static void fail_closed_service_cleanup(
     puts("HIOS_SERVICE_ERROR fail_closed_cleanup_complete");
 }
 
-#define HIOS_SERVICE_FAIL_CLEANUP() \\
-    do { \\
-        fail_closed_service_cleanup(&client, &server, endpoint_source_slot, \\
-                                    control_source.cap); \\
-        return -1; \\
+#define HIOS_SERVICE_FAIL_CLEANUP() \
+    do { \
+        fail_closed_service_cleanup(&client, &server, endpoint_source_slot, \
+                                    control_source.cap); \
+        return -1; \
     } while (0)
 
 static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
