@@ -215,12 +215,12 @@ Do not simply set `ctx->active = true` earlier or call the existing cleanup unco
 |---|---|---:|---|
 | `bootstrap/include/hios_rollback.h` | `84d7bc5e48967641faa6bd5cade8f652286ed01b` | 72 | PASS 1 — API reviewed; host tests passed, no integration sign-off |
 | `bootstrap/src/hios_rollback.c` | `984dab02f75b175c4d4f1d4e1a0cd01e5af743db` | 145 | PASS 1 — implementation reviewed; host tests passed, no integration sign-off |
-| `tests/c/hios_rollback_test.c` | `786e459fb176e57045dc68186ebbca9ab091ad84` | 126 | PASS 1 — 95 host assertions passed |
+| `tests/c/hios_rollback_test.c` | `ead8bca677ae397cbcfb1f68a8416ae3ae7d6092` | 141 | PARTIAL — 100 assertions and sanitizer run pending |
 | `bootstrap/CMakeLists.txt` | `026691ce7364adfb73e41df29aee5ad87c880bb1` | 66 | PARTIAL — journal added to target; QEMU/UEFI CI pending |
-| `.github/workflows/python-tests.yml` | `2f119f6e24f968ce3db59d048c5950fedc20618d` | 113 | PASS 1 — host workflow compiled and ran 95 journal assertions; full Python suite passed |
+| `.github/workflows/python-tests.yml` | `e77eedf44c4aa34c55ca62b7ae13126a818082c9` | 125 | PARTIAL — strict host test and ASan/UBSan steps added; latest workflow pending |
 
 The journal uses fixed storage (64 actions, no heap allocation), reverse-order execution, explicit single-action dependency edges, retry retention for failed actions, independent-action continuation, and a clear operation that refuses to discard pending work. Dependency tokens must resolve to a later-registered action, ensuring a rollback dependency is visited earlier in reverse order.
 
 **Scope limitation:** this is a tested generic primitive only. It is not yet called by child/service VSpace construction or cleanup. Findings HIOS-AUDIT-VSPACE-001/002 and HIOS-AUDIT-SERVICE-001/002 remain OPEN. No lifecycle defect is closed by this PR until integration and fault-injection tests exist.
 
-**Host validation:** GitHub Actions job `159529770836` PASS; GCC host test output: `HIOS_ROLLBACK_TEST checks=95 failures=0`; existing Python unittest discovery also PASS. QEMU and UEFI/OVMF checks were still running when this entry was prepared.
+**Host validation on the earlier PR #45 head:** GitHub Actions job `159529770836` PASS; GCC host test output: `HIOS_ROLLBACK_TEST checks=95 failures=0`; existing Python unittest discovery also PASS. A subsequent test revision adds five checks for invalid dependency ordering and adds ASan/UBSan execution; validation of that latest head is pending.
