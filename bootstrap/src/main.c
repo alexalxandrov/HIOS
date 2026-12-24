@@ -3904,11 +3904,32 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
     }
     puts("HIOS_EXEC_PROTECTION_READY wx_rejected=1 execute_cap_attenuated=1 nx_instruction_fault=1");
 
-    hios_child_vspace_context_t child_vspace = {0};
+    static hios_child_vspace_context_t child_vspace;
+    memset(&child_vspace, 0, sizeof(child_vspace));
     if (run_child_elf_in_separate_vspace(bootinfo, frame_source.cap,
                                          endpoint_slot, cnode_slot, tcb_slot,
                                          cspace_data, &child_vspace) != 0) {
         puts("HIOS_CHILD_ERROR separate_vspace_test_failed");
+        if (cleanup_child_elf_vspace(&child_vspace) != 0) {
+            puts("HIOS_CHILD_ERROR rollback_pending_tcb_and_vspace_retained");
+            return -1;
+        }
+        const seL4_Error failed_delete_tcb =
+            seL4_CNode_Delete(seL4_CapInitThreadCNode, tcb_slot, seL4_WordBits);
+        const seL4_Error failed_delete_cnode =
+            seL4_CNode_Delete(seL4_CapInitThreadCNode, cnode_slot, seL4_WordBits);
+        const seL4_Error failed_delete_child_endpoint =
+            seL4_CNode_Delete(cnode_slot, 1, HIOS_CHILD_CNODE_RADIX);
+        const seL4_Error failed_delete_fault_endpoint =
+            seL4_CNode_Delete(cnode_slot, 2, HIOS_CHILD_CNODE_RADIX);
+        const seL4_Error failed_revoke_tcb =
+            seL4_CNode_Revoke(seL4_CapInitThreadCNode, tcb_source.cap, seL4_WordBits);
+        const seL4_Error failed_revoke_cnode =
+            seL4_CNode_Revoke(seL4_CapInitThreadCNode, cnode_source.cap, seL4_WordBits);
+        printf("HIOS_CHILD_ERROR failed_setup_caps tcb=%u cnode=%u normal_ep=%u fault_ep=%u revoke_tcb=%u revoke_cnode=%u\n",
+               (unsigned)failed_delete_tcb, (unsigned)failed_delete_cnode,
+               (unsigned)failed_delete_child_endpoint, (unsigned)failed_delete_fault_endpoint,
+               (unsigned)failed_revoke_tcb, (unsigned)failed_revoke_cnode);
         return -1;
     }
 
