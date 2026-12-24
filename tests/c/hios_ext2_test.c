@@ -205,6 +205,17 @@ static void test_mount_root_directory_and_small_file(void)
     CHECK(hios_ext2_lookup_name(
         &filesystem, &root, "bad/name", 8u, workspace,
         sizeof(workspace), &looked_up) == HIOS_EXT2_BAD_ARGUMENT);
+    const char embedded_nul_name[5] = {'h', 'e', 'l', '\0', 'o'};
+    CHECK(hios_ext2_lookup_name(
+        &filesystem, &root, embedded_nul_name, sizeof(embedded_nul_name),
+        workspace, sizeof(workspace), &looked_up) == HIOS_EXT2_BAD_ARGUMENT);
+
+    /* The directory type hint must agree with the referenced inode type. */
+    fs_block(9u)[24u + 7u] = 2u;
+    CHECK(hios_ext2_lookup_name(
+        &filesystem, &root, "hello.txt", 9u, workspace,
+        sizeof(workspace), &looked_up) == HIOS_EXT2_BAD_DIRECTORY);
+    fs_block(9u)[24u + 7u] = 1u;
 
     uint64_t cursor = 0u;
     hios_ext2_dirent_t entry = {0};
