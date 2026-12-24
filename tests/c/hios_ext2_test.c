@@ -192,6 +192,20 @@ static void test_mount_root_directory_and_small_file(void)
     CHECK((root.mode & 0xf000u) == 0x4000u);
     CHECK(root.size == FS_BLOCK_SIZE);
 
+    hios_ext2_inode_t looked_up = {0};
+    CHECK(hios_ext2_lookup_name(
+        &filesystem, &root, "hello.txt", 9u, workspace,
+        sizeof(workspace), &looked_up) == HIOS_EXT2_OK);
+    CHECK(looked_up.inode_number == TEST_FILE_INODE);
+    CHECK((looked_up.mode & 0xf000u) == 0x8000u);
+    CHECK(looked_up.size == 10u);
+    CHECK(hios_ext2_lookup_name(
+        &filesystem, &root, "missing", 7u, workspace,
+        sizeof(workspace), &looked_up) == HIOS_EXT2_NOT_FOUND);
+    CHECK(hios_ext2_lookup_name(
+        &filesystem, &root, "bad/name", 8u, workspace,
+        sizeof(workspace), &looked_up) == HIOS_EXT2_BAD_ARGUMENT);
+
     uint64_t cursor = 0u;
     hios_ext2_dirent_t entry = {0};
     CHECK(hios_ext2_directory_next(
@@ -468,6 +482,57 @@ static void test_4k_filesystem_blocks_over_512_byte_provider(void)
     CHECK(memcmp(output, "HELLO4K!!", 9u) == 0);
 }
 
+static void test_inode_bitmap_and_acl_fail_closed(void)
+{
+    hios_ext2_fs_t filesystem = {0};
+    hios_block_device_t device = {0};
+    hios_mem_block_provider_t provider = {0};
+    hios_block_session_t session = {0};
+    build_valid_ext2_image();
+    CHECK(mount_image(&filesystem, &device, &provider, &session,
+                      sizeof(workspace)) == HIOS_EXT2_OK);
+
+    /* Inode 12 exists in the inode table but is not allocated in its bitmap. */
+    uint8_t *inode_bitmap = fs_block(4u);
+    inode_bitmap[11u >> 3] &= (uint8_t)~(1u << (11u & 7u));
+    hios_ext2_inode_t inode = {0};
+    CHECK(hios_ext2_read_inode(
+        &filesystem, TEST_FILE_INODE, workspace,
+        sizeof(workspace), &inode) == HIOS_EXT2_BAD_INODE);
+
+    build_valid_ext2_image();
+    CHECK(mount_image(&filesystem, &device, &provider, &session,
+                      sizeof(workspace)) == HIOS_EXT2_OK);
+    uint8_t *record = inode_record(TEST_FILE_INODE);
+    put_le32(record + 104u, 20u); /* external ACL block is unsupported */
+    CHECK(hios_ext2_read_inode(
+        &filesystem, TEST_FILE_INODE, workspace,
+        sizeof(workspace), &inode) == HIOS_EXT2_UNSUPPORTED_INODE);
+}
+
+static void test_inode_pointer_cannot_target_inode_table(void)
+{
+    build_valid_ext2_image();
+    hios_ext2_fs_t filesystem = {0};
+    hios_block_device_t device = {0};
+    hios_mem_block_provider_t provider = {0};
+    hios_block_session_t session = {0};
+    CHECK(mount_image(&filesystem, &device, &provider, &session,
+                      sizeof(workspace)) == HIOS_EXT2_OK);
+
+    make_inode(TEST_FILE_INODE, 0x81a4u, 10u, 0u, 5u);
+    hios_ext2_inode_t inode = {0};
+    CHECK(hios_ext2_read_inode(
+        &filesystem, TEST_FILE_INODE, workspace,
+        sizeof(workspace), &inode) == HIOS_EXT2_OK);
+    uint8_t output[10];
+    size_t bytes_read = 0u;
+    CHECK(hios_ext2_read_file(
+        &filesystem, &inode, 0u, output, sizeof(output),
+        workspace, sizeof(workspace), &bytes_read) ==
+        HIOS_EXT2_BAD_BLOCK_POINTER);
+}
+
 static void test_deleted_directory_entry_skips_stale_name_bytes(void)
 {
     build_valid_ext2_image();
@@ -504,6 +569,8 @@ int main(void)
     test_indirect_block_mapping();
     test_fail_closed_superblock_and_group_metadata();
     test_inode_and_directory_corruption();
+    test_inode_bitmap_and_acl_fail_closed();
+    test_inode_pointer_cannot_target_inode_table();
     test_deleted_directory_entry_skips_stale_name_bytes();
     test_4k_filesystem_blocks_over_512_byte_provider();
     printf("HIOS_EXT2_TEST checks=%u failures=%u\n", checks, failures);
