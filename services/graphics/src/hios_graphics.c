@@ -187,3 +187,161 @@ hios_gfx_status_t hios_gfx_compositor_compose(hios_gfx_compositor_t *compositor,
     }
     return HIOS_GFX_OK;
 }
+
+
+static int memory_ranges_overlap(const void *left, size_t left_bytes,
+                                 const void *right, size_t right_bytes)
+{
+    const uintptr_t a = (uintptr_t)left, b = (uintptr_t)right;
+    if (left_bytes > UINTPTR_MAX - a || right_bytes > UINTPTR_MAX - b) return 1;
+    return a < b + right_bytes && b < a + left_bytes;
+}
+
+static hios_gfx_status_t font_validate(const hios_gfx_font_t *font)
+{
+    if (font == 0 || font->glyphs == 0 || font->glyph_count == 0u ||
+        font->glyph_count > HIOS_GFX_MAX_GLYPHS ||
+        font->line_height == 0u ||
+        font->line_height > HIOS_GFX_MAX_GLYPH_DIMENSION)
+        return HIOS_GFX_INVALID_FONT;
+
+    uint32_t previous = 0u;
+    for (uint32_t i = 0; i < font->glyph_count; ++i) {
+        const hios_gfx_glyph_t *glyph = &font->glyphs[i];
+        if (glyph->codepoint > 0x10ffffu ||
+            (glyph->codepoint >= 0xd800u && glyph->codepoint <= 0xdfffu) ||
+            (i != 0u && glyph->codepoint <= previous) ||
+            glyph->width > HIOS_GFX_MAX_GLYPH_DIMENSION ||
+            glyph->height > HIOS_GFX_MAX_GLYPH_DIMENSION ||
+            glyph->advance > HIOS_GFX_MAX_DIMENSION)
+            return HIOS_GFX_INVALID_FONT;
+        previous = glyph->codepoint;
+
+        if (glyph->width == 0u || glyph->height == 0u) {
+            if (glyph->width != 0u || glyph->height != 0u ||
+                glyph->stride_bytes != 0u || glyph->bitmap != 0 ||
+                glyph->bitmap_bytes != 0u)
+                return HIOS_GFX_INVALID_FONT;
+            continue;
+        }
+        const uint32_t minimum_stride = ((uint32_t)glyph->width + 7u) / 8u;
+        if (glyph->bitmap == 0 || glyph->stride_bytes < minimum_stride ||
+            glyph->stride_bytes > 32u)
+            return HIOS_GFX_INVALID_FONT;
+        const size_t required = (size_t)glyph->stride_bytes * glyph->height;
+        if (required > glyph->bitmap_bytes || required > 8192u)
+            return HIOS_GFX_INVALID_FONT;
+    }
+    return HIOS_GFX_OK;
+}
+
+static const hios_gfx_glyph_t *font_find_glyph(const hios_gfx_font_t *font,
+                                               uint32_t codepoint)
+{
+    uint32_t low = 0u, high = font->glyph_count;
+    while (low < high) {
+        const uint32_t middle = low + (high - low) / 2u;
+        const uint32_t candidate = font->glyphs[middle].codepoint;
+        if (candidate < codepoint) low = middle + 1u;
+        else high = middle;
+    }
+    if (low >= font->glyph_count || font->glyphs[low].codepoint != codepoint)
+        return 0;
+    return &font->glyphs[low];
+}
+
+hios_gfx_status_t hios_gfx_draw_glyph(hios_gfx_surface_t *surface,
+                                      const hios_gfx_font_t *font,
+                                      uint32_t codepoint, int32_t pen_x,
+                                      int32_t baseline_y, uint32_t color)
+{
+    hios_gfx_status_t status = surface_validate(surface);
+    if (status != HIOS_GFX_OK) return status;
+    status = font_validate(font);
+    if (status != HIOS_GFX_OK) return status;
+    if (!color_is_premultiplied(color)) return HIOS_GFX_BAD_COLOR;
+
+    const hios_gfx_glyph_t *glyph = font_find_glyph(font, codepoint);
+    if (glyph == 0) return HIOS_GFX_NOT_FOUND;
+    if (glyph->width == 0u || glyph->height == 0u) return HIOS_GFX_OK;
+
+    const size_t surface_bytes =
+        (size_t)surface->stride_pixels * surface->height * sizeof(uint32_t);
+    if (memory_ranges_overlap(surface->pixels, surface_bytes,
+                              glyph->bitmap, glyph->bitmap_bytes))
+        return HIOS_GFX_BAD_ARGUMENT;
+
+    const int64_t left = (int64_t)pen_x + glyph->bearing_x;
+    const int64_t top = (int64_t)baseline_y - glyph->bearing_y;
+    for (int64_t gy = 0; gy < glyph->height; ++gy) {
+        const int64_t dy = top + gy;
+        if (dy < 0 || dy >= surface->height) continue;
+        const uint8_t *row = glyph->bitmap + (size_t)gy * glyph->stride_bytes;
+        uint32_t *destination = surface->pixels + (size_t)dy * surface->stride_pixels;
+        for (int64_t gx = 0; gx < glyph->width; ++gx) {
+            const int64_t dx = left + gx;
+            if (dx < 0 || dx >= surface->width) continue;
+            const uint8_t mask = (uint8_t)(0x80u >> ((uint32_t)gx & 7u));
+            if ((row[(uint32_t)gx / 8u] & mask) != 0u)
+                blend_pixel(&destination[dx], color);
+        }
+    }
+    return HIOS_GFX_OK;
+}
+
+hios_gfx_status_t hios_gfx_draw_text(hios_gfx_surface_t *surface,
+                                     const hios_gfx_font_t *font,
+                                     const uint32_t *codepoints, size_t count,
+                                     int32_t start_x, int32_t baseline_y,
+                                     uint32_t color, int32_t *final_x,
+                                     int32_t *final_baseline_y)
+{
+    hios_gfx_status_t status = surface_validate(surface);
+    if (status != HIOS_GFX_OK) return status;
+    status = font_validate(font);
+    if (status != HIOS_GFX_OK) return status;
+    if ((codepoints == 0 && count != 0u) || count > HIOS_GFX_MAX_TEXT_CODEPOINTS ||
+        final_x == 0 || final_baseline_y == 0)
+        return HIOS_GFX_BAD_ARGUMENT;
+    if (!color_is_premultiplied(color)) return HIOS_GFX_BAD_COLOR;
+
+    const size_t surface_bytes =
+        (size_t)surface->stride_pixels * surface->height * sizeof(uint32_t);
+    if (count != 0u &&
+        memory_ranges_overlap(surface->pixels, surface_bytes, codepoints,
+                              count * sizeof(codepoints[0])))
+        return HIOS_GFX_BAD_ARGUMENT;
+    if (memory_ranges_overlap(surface->pixels, surface_bytes, font->glyphs,
+                              (size_t)font->glyph_count * sizeof(font->glyphs[0])))
+        return HIOS_GFX_BAD_ARGUMENT;
+
+    for (size_t i = 0; i < count; ++i) {
+        if (codepoints[i] == 0x0au) continue;
+        if (font_find_glyph(font, codepoints[i]) == 0) return HIOS_GFX_NOT_FOUND;
+    }
+
+    int64_t pen_x = start_x;
+    int64_t pen_y = baseline_y;
+    for (size_t i = 0; i < count; ++i) {
+        const uint32_t codepoint = codepoints[i];
+        if (codepoint == 0x0au) {
+            pen_x = start_x;
+            pen_y += font->line_height;
+        } else {
+            if (pen_x < INT32_MIN || pen_x > INT32_MAX ||
+                pen_y < INT32_MIN || pen_y > INT32_MAX)
+                return HIOS_GFX_BAD_GEOMETRY;
+            status = hios_gfx_draw_glyph(surface, font, codepoint,
+                                         (int32_t)pen_x, (int32_t)pen_y, color);
+            if (status != HIOS_GFX_OK) return status;
+            const hios_gfx_glyph_t *glyph = font_find_glyph(font, codepoint);
+            pen_x += glyph->advance;
+        }
+        if (pen_x < INT32_MIN || pen_x > INT32_MAX ||
+            pen_y < INT32_MIN || pen_y > INT32_MAX)
+            return HIOS_GFX_BAD_GEOMETRY;
+    }
+    *final_x = (int32_t)pen_x;
+    *final_baseline_y = (int32_t)pen_y;
+    return HIOS_GFX_OK;
+}

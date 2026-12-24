@@ -39,5 +39,30 @@ int main(void)
  CHECK(hios_gfx_compositor_compose(&compositor,0xff101010u)==HIOS_GFX_OK);
  CHECK(target_pixels[9]==0xffff0000u);
  CHECK(hios_gfx_compositor_compose(&compositor,0x00101010u)==HIOS_GFX_BAD_COLOR);
+
+ {
+  uint32_t glyph_pixels[8u*8u]={0}; uint8_t glyph_bits[3]={0xe0u,0x40u,0xe0u};
+  hios_gfx_surface_t glyph_surface;
+  hios_gfx_glyph_t glyphs[2]={
+   {32u,0u,0u,0u,2u,0,0,0,0u},
+   {65u,3u,3u,1u,4u,0,3,glyph_bits,sizeof(glyph_bits)}
+  };
+  hios_gfx_font_t font={glyphs,2u,5u};
+  uint32_t text[]={65u,32u,65u,10u,65u}; int32_t final_x=0,final_y=0;
+  CHECK(hios_gfx_surface_init(&glyph_surface,8,8,8,1,glyph_pixels,sizeof(glyph_pixels))==HIOS_GFX_OK);
+  CHECK(hios_gfx_draw_glyph(&glyph_surface,&font,65u,1,3,0xffffffffu)==HIOS_GFX_OK);
+  CHECK(glyph_pixels[1]==0xffffffffu && glyph_pixels[2]==0xffffffffu && glyph_pixels[3]==0xffffffffu);
+  CHECK(glyph_pixels[8u+2u]==0xffffffffu && glyph_pixels[16u+1u]==0xffffffffu);
+  CHECK(hios_gfx_draw_text(&glyph_surface,&font,text,5u,0,3,0xffffffffu,&final_x,&final_y)==HIOS_GFX_OK);
+  CHECK(final_x==4 && final_y==8);
+  CHECK(glyph_pixels[0]==0xffffffffu && glyph_pixels[8u+1u]==0xffffffffu);
+  CHECK(glyph_pixels[5u*8u]==0xffffffffu && glyph_pixels[7u*8u+2u]==0xffffffffu);
+  CHECK(hios_gfx_draw_glyph(&glyph_surface,&font,66u,0,3,0xffffffffu)==HIOS_GFX_NOT_FOUND);
+  CHECK(hios_gfx_draw_text(&glyph_surface,&font,text,5u,0,3,0x80ffffffu,&final_x,&final_y)==HIOS_GFX_BAD_COLOR);
+  CHECK(hios_gfx_draw_text(&glyph_surface,&font,text,HIOS_GFX_MAX_TEXT_CODEPOINTS+1u,0,3,0xffffffffu,&final_x,&final_y)==HIOS_GFX_BAD_ARGUMENT);
+  hios_gfx_glyph_t invalid_glyphs[2]={glyphs[1],glyphs[0]};
+  hios_gfx_font_t invalid_font={invalid_glyphs,2u,5u};
+  CHECK(hios_gfx_draw_glyph(&glyph_surface,&invalid_font,65u,0,3,0xffffffffu)==HIOS_GFX_INVALID_FONT);
+ }
  puts("HIOS_GRAPHICS_TEST_PASS"); printf("HIOS_GRAPHICS_TEST_CHECKS=%u\n",checks); return 0;
 }

@@ -13,7 +13,8 @@ typedef enum {
     HIOS_GFX_OK = 0, HIOS_GFX_BAD_ARGUMENT = -1, HIOS_GFX_BAD_GEOMETRY = -2,
     HIOS_GFX_BUFFER_TOO_SMALL = -3, HIOS_GFX_UNSUPPORTED_FORMAT = -4,
     HIOS_GFX_BAD_COLOR = -5, HIOS_GFX_LAYER_LIMIT = -6,
-    HIOS_GFX_DUPLICATE_ID = -7, HIOS_GFX_NOT_FOUND = -8
+    HIOS_GFX_DUPLICATE_ID = -7, HIOS_GFX_NOT_FOUND = -8,
+    HIOS_GFX_INVALID_FONT = -9, HIOS_GFX_TEXT_TOO_LONG = -10
 } hios_gfx_status_t;
 
 typedef struct {
@@ -44,4 +45,9 @@ hios_gfx_status_t hios_gfx_compositor_add(hios_gfx_compositor_t *, uint32_t,
                                           hios_gfx_surface_t *, int32_t, int32_t, int32_t);
 hios_gfx_status_t hios_gfx_compositor_remove(hios_gfx_compositor_t *, uint32_t);
 hios_gfx_status_t hios_gfx_compositor_compose(hios_gfx_compositor_t *, uint32_t);
+hios_gfx_status_t hios_gfx_draw_glyph(hios_gfx_surface_t *, const hios_gfx_font_t *,
+                                      uint32_t, int32_t, int32_t, uint32_t);
+hios_gfx_status_t hios_gfx_draw_text(hios_gfx_surface_t *, const hios_gfx_font_t *,
+                                     const uint32_t *, size_t, int32_t, int32_t,
+                                     uint32_t, int32_t *, int32_t *);
 #endif
