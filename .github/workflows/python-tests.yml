@@ -52,7 +52,8 @@ jobs:
             -O2 tools/hios_x86_clock_inventory.c \
             -o "$RUNNER_TEMP/hios-x86-clock-inventory"
           "$RUNNER_TEMP/hios-x86-clock-inventory" | tee "$RUNNER_TEMP/hios-x86-clock-inventory.txt"
-          grep -q '^HIOS_CPUID_COLLECTION_COMPLETE read_only=1
+          grep -q "HIOS_CPUID_COLLECTION_COMPLETE read_only=1" "$RUNNER_TEMP/hios-x86-clock-inventory.txt"
+
       - name: Compile and run the exact freestanding GOP geometry helper on host
         run: |
           set -Eeuo pipefail
