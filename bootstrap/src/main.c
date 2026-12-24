@@ -1842,6 +1842,116 @@ static int hios_supervisor_test_rpc(seL4_CPtr request_endpoint, seL4_CPtr reply_
     }
     return 0;
 }
+
+static seL4_Word hios_next_supervisor_rpc_id(void)
+{
+    if (hios_supervisor_rpc_id == (seL4_Word)-1) return 0;
+    return hios_supervisor_rpc_id++;
+}
+
+static int hios_supervisor_runtime_register(
+    seL4_CPtr request_endpoint, seL4_CPtr reply_endpoint,
+    seL4_Word service_id, seL4_Word generation)
+{
+    const seL4_Word request_id = hios_next_supervisor_rpc_id();
+    if (request_id == 0 ||
+        hios_supervisor_test_rpc(request_endpoint, reply_endpoint, request_id,
+            HIOS_SUPERVISOR_OP_REGISTER, service_id, generation,
+            HIOS_SUPERVISOR_STATE_STARTING, HIOS_SUPERVISOR_STATUS_OK,
+            generation, HIOS_SUPERVISOR_STATE_STARTING,
+            HIOS_SUPERVISOR_ACTION_NONE) != 0) {
+        return -1;
+    }
+    return 0;
+}
+
+static int hios_supervisor_runtime_transition(
+    seL4_CPtr request_endpoint, seL4_CPtr reply_endpoint,
+    seL4_Word service_id, seL4_Word generation, seL4_Word next_state)
+{
+    const seL4_Word request_id = hios_next_supervisor_rpc_id();
+    const seL4_Word action = next_state == HIOS_SUPERVISOR_STATE_FAULTED
+        ? HIOS_SUPERVISOR_ACTION_ESCALATE_FAULT_TO_GUARDIAN
+        : HIOS_SUPERVISOR_ACTION_NONE;
+    if (request_id == 0 ||
+        hios_supervisor_test_rpc(request_endpoint, reply_endpoint, request_id,
+            HIOS_SUPERVISOR_OP_TRANSITION, service_id, generation, next_state,
+            HIOS_SUPERVISOR_STATUS_OK, generation, next_state, action) != 0) {
+        return -1;
+    }
+    return 0;
+}
+
+static int hios_supervisor_runtime_unregister(
+    seL4_CPtr request_endpoint, seL4_CPtr reply_endpoint,
+    seL4_Word service_id, seL4_Word generation)
+{
+    const seL4_Word request_id = hios_next_supervisor_rpc_id();
+    if (request_id == 0 ||
+        hios_supervisor_test_rpc(request_endpoint, reply_endpoint, request_id,
+            HIOS_SUPERVISOR_OP_UNREGISTER, service_id, generation, 0,
+            HIOS_SUPERVISOR_STATUS_OK, generation, HIOS_SUPERVISOR_STATE_STOPPED,
+            HIOS_SUPERVISOR_ACTION_NONE) != 0) {
+        return -1;
+    }
+    return 0;
+}
+
+static int hios_supervisor_publish_event(
+    seL4_CPtr request_endpoint, seL4_CPtr reply_endpoint,
+    seL4_Word service_id, seL4_Word generation, seL4_Word event_type,
+    seL4_Word observed_state, seL4_Word *sequence_out)
+{
+    if (hios_guardian_event_sequence == 0 ||
+        hios_guardian_event_sequence == (seL4_Word)-1) {
+        puts("HIOS_GUARDIAN_ERROR event_sequence_exhausted");
+        return -1;
+    }
+    const seL4_Word sequence = hios_guardian_event_sequence++;
+    const seL4_Word action = event_type == HIOS_SUPERVISOR_EVENT_FAULTED
+        ? HIOS_SUPERVISOR_ACTION_ESCALATE_FAULT_TO_GUARDIAN
+        : HIOS_SUPERVISOR_ACTION_NONE;
+    if (hios_supervisor_test_rpc(request_endpoint, reply_endpoint, sequence,
+            HIOS_SUPERVISOR_OP_EVENT_PUSH, service_id, generation, event_type,
+            HIOS_SUPERVISOR_STATUS_OK, generation, observed_state, action) != 0 ||
+        hios_supervisor_test_rpc(request_endpoint, reply_endpoint, sequence,
+            HIOS_SUPERVISOR_OP_EVENT_PEEK, service_id, generation, 0,
+            HIOS_SUPERVISOR_STATUS_OK, generation, event_type,
+            HIOS_SUPERVISOR_ACTION_NONE) != 0) {
+        puts("HIOS_GUARDIAN_ERROR event_push_or_peek_failed");
+        return -1;
+    }
+
+    if (event_type == HIOS_SUPERVISOR_EVENT_FAULTED) {
+        const hios_guardian_event_t event = {
+            sequence, service_id, generation, event_type
+        };
+        const hios_guardian_result_t decision =
+            hios_guardian_validate_fault_event(
+                sequence, service_id, generation, observed_state, &event);
+        if (decision.decision != HIOS_GUARDIAN_DECISION_RESTART_INTENT ||
+            decision.reason != HIOS_GUARDIAN_REASON_NONE) {
+            printf("HIOS_GUARDIAN_ERROR fault_event_rejected sequence=%lu reason=%lu\n",
+                   (unsigned long)sequence, (unsigned long)decision.reason);
+            return -1;
+        }
+        printf("HIOS_GUARDIAN_RESTART_AUTHORIZED service=%lu generation=%lu sequence=%lu identity=verified state=faulted\n",
+               (unsigned long)service_id, (unsigned long)generation,
+               (unsigned long)sequence);
+        if (sequence_out != NULL) *sequence_out = sequence;
+    }
+
+    /* ACK is deliberately after Guardian has validated the exact PEEK tuple. */
+    if (hios_supervisor_test_rpc(request_endpoint, reply_endpoint, sequence,
+            HIOS_SUPERVISOR_OP_EVENT_ACK, service_id, generation, 0,
+            HIOS_SUPERVISOR_STATUS_OK, generation, event_type,
+            HIOS_SUPERVISOR_ACTION_NONE) != 0) {
+        puts("HIOS_GUARDIAN_ERROR exact_event_ack_failed");
+        return -1;
+    }
+    return 0;
+}
+
 static int run_persistent_supervisor_tcb_experiment(
     const seL4_BootInfo *bootinfo,
     seL4_CPtr endpoint_source,
