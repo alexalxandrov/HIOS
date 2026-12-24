@@ -17,7 +17,7 @@ This package establishes an implementation path without pretending the underlyin
 
 - Define block I/O independently of filesystems and VFS.
 - Use a deterministic host-side block provider and disk-image fixtures before touching hardware.
-- Start with read-only GPT parsing and a read-only filesystem candidate (FAT32 is recommended for the first mount experiment; it is not selected as the permanent HIOS filesystem).
+- Start with read-only GPT parsing and FatFs R0.16 configured for FAT32 read-only as the selected first ready-made filesystem integration; the permanent HIOS filesystem remains undecided.
 - Put parsers in isolated user-level services, not in the kernel or Bootstrap.
 - Use explicit capabilities / per-session rights for storage devices, partitions, directories, files and buffers.
 - Keep the Target 001 NVMe controller blocked from untrusted driver assignment until DMA and interrupt isolation are demonstrated under the pinned seL4 configuration.
@@ -29,10 +29,11 @@ No source code is imported in this plan.
 
 ### Owner-selected initial direction (2026-12-24)
 
-**This section supersedes the provisional APFS-inspired HIOSFS recommendation, FAT32-first mount candidate, and Tahoe 26 primary visual reference stated in earlier paragraphs of this plan.** Those earlier statements are retained as research history only.
+**This owner decision supersedes the provisional APFS-inspired HIOSFS recommendation, ext2-first proposal and mixed-era macOS references elsewhere in this plan.** Historical comparison notes remain only where explicitly marked.
 
-- Initial root FS: **ext2 read-only**. File sizes >4 GiB are supported; FAT32's 4 GiB-minus-one-byte single-file ceiling makes it unsuitable for this root requirement. ext2 is chosen as the first comparatively bounded read-only parser/server milestone.
-- Desktop visual baseline: **macOS Big Sur 11.0**. Monterey 12 is a secondary source for interaction refinements, not an equal visual target.
+- First ready-made filesystem integration: **ChaN FatFs R0.16, FAT32 read-only**. Use host images and a separate bounded GPT parser; FAT32 is not thereby selected as the permanent writable HIOS root format.
+- Optional additional filesystem work: ext2 remains a possible read-only parser/comparison target, not the selected first integration.
+- Sole desktop visual reference: **macOS Tahoe 26 Liquid Glass**. HIOS is **dark-only**: no light theme, no automatic appearance switching and no light-mode switch.
 - ext4 remains a future writable-volume candidate; exFAT may be considered for removable/interchange storage. Neither is selected for implementation yet.
 - HIOS must independently implement the UX and create original brand/assets. This design reference is not a macOS compatibility claim or authorization to copy Apple proprietary source/artwork.
 - ADR-0008 remains PROPOSED. No physical disk operation, donor code import, writable FS, firmware or partition change is authorized by this decision.
@@ -197,9 +198,9 @@ The first prototype can omit symlinks, hard links, ownership and mutation, but o
 
 ## 5. First filesystem candidate and donor review plan
 
-### Recommended first milestone: FAT32 read-only, not final root FS
+### Selected first ready-made milestone: FatFs R0.16 / FAT32 read-only
 
-FAT32 is a pragmatic first *experiment* because UEFI removable media commonly uses FAT and small, portable image fixtures can be generated on the development host. This is not a permanent HIOS format decision. The server must support an explicit, limited FAT32 subset and return UNSUPPORTED for unimplemented features.
+FatFs R0.16 is the selected first ready-made filesystem integration because it is portable, has a distinct disk-I/O interface and supports a read-only configuration. Use host-generated and disposable image fixtures only. Preserve the exact upstream source, license and dependency provenance. This is not a permanent HIOS writable-format decision. The service must expose only a documented FAT32 subset and return UNSUPPORTED for unimplemented features.
 
 Why this is a good first test:
 - it validates block/partition/VFS/volume composition with a well-understood format;
@@ -297,7 +298,7 @@ Exit: test matrix passes and an independent source review finds no unresolved hi
 
 ### Gate 2 — read-only filesystem prototype
 
-- Implement a first read-only FAT32 volume server behind an internal block-session interface (or explicitly select ext2 after a short comparison review).
+- Port FatFs R0.16 as the first read-only FAT32 volume service behind the internal block-session interface; retain ext2 only as an optional additional parser/comparison.
 - Support only documented features; reject unknown/unsupported metadata.
 - Add generated valid/corrupt fixtures and directory/file read tests.
 - Add a minimal VFS façade for mount, root lookup, enumerate, open, read and close.
@@ -357,7 +358,7 @@ Exit: verified recovery invariants, rollback, corruption containment and documen
 ## 10. Decisions still required from the owner
 
 - Accept or revise ADR-0008 proposed layering.
-- Decide whether the first read-only proof target should be FAT32 (recommended for first experiment) or ext2 after donor/feature comparison.
+- Implement and validate the already selected FatFs R0.16 / FAT32 read-only proof target; evaluate ext2 only as a separate optional implementation.
 - Later, decide permanent writable root filesystem only after feature, recovery, security and licensing comparison.
 - Accept the scope and trust boundary for block-service and VFS internal protocols only after ADR-0002/0003/0004 work is complete.
 
