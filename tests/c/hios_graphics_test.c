@@ -134,6 +134,8 @@ int main(void)
   CHECK(hios_gfx_blur_rect(&glass,3,2,10,8,HIOS_GFX_GLASS_MAX_BLUR_RADIUS+1u,
                            scratch,sizeof(scratch))==HIOS_GFX_BAD_ARGUMENT);
   CHECK(hios_gfx_blur_rect(&glass,3,2,10,8,1u,backdrop,sizeof(backdrop))==HIOS_GFX_BAD_ARGUMENT);
+  _Alignas(uint32_t) uint8_t misaligned_workspace[sizeof(scratch)+1u];
+  CHECK(hios_gfx_blur_rect(&glass,3,2,10,8,1u,misaligned_workspace+1u,need)==HIOS_GFX_BAD_ARGUMENT);
 
   memset(backdrop,0,sizeof(backdrop));
   for(uint32_t yy=0;yy<12u;++yy) for(uint32_t xx=0;xx<16u;++xx)
