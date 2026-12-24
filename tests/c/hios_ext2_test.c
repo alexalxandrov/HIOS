@@ -46,6 +46,11 @@ static uint8_t *fs_block(uint32_t block)
     return image + (size_t)block * FS_BLOCK_SIZE;
 }
 
+static void set_bitmap_bit(uint8_t *bitmap, uint32_t bit)
+{
+    bitmap[bit >> 3] |= (uint8_t)(1u << (bit & 7u));
+}
+
 static uint8_t *inode_record(uint32_t inode_number)
 {
     const uint32_t index = inode_number - 1u;
@@ -108,6 +113,15 @@ static void build_valid_ext2_image(void)
     put_le32(group, 3u); /* block bitmap */
     put_le32(group + 4u, 4u); /* inode bitmap */
     put_le32(group + 8u, 5u); /* inode table occupies blocks 5..8 */
+
+    /* Mark primary superblock/GDT, bitmaps, inode table and test data blocks. */
+    uint8_t *block_bitmap = fs_block(3u);
+    for (uint32_t block = 1u; block <= 19u; ++block) {
+        set_bitmap_bit(block_bitmap, block - 1u);
+    }
+    uint8_t *inode_bitmap = fs_block(4u);
+    set_bitmap_bit(inode_bitmap, 1u);  /* inode 2: root */
+    set_bitmap_bit(inode_bitmap, 11u); /* inode 12: regular file */
 
     make_inode(2u, 0x41edu, FS_BLOCK_SIZE, 0u, 9u);
     make_inode(TEST_FILE_INODE, 0x81a4u, 10u, 0u, 10u);
@@ -341,12 +355,22 @@ static void test_inode_and_directory_corruption(void)
         &filesystem, 33u, workspace, sizeof(workspace), &inode) ==
         HIOS_EXT2_OUT_OF_RANGE);
 
-    make_inode(TEST_FILE_INODE, 0x81a4u, 10u, 0u, FS_BLOCK_COUNT);
+    make_inode(TEST_FILE_INODE, 0x81a4u, 10u, 0u, 20u);
     CHECK(hios_ext2_read_inode(
         &filesystem, TEST_FILE_INODE, workspace,
         sizeof(workspace), &inode) == HIOS_EXT2_OK);
     uint8_t output[10];
     size_t bytes_read = 0u;
+    CHECK(hios_ext2_read_file(
+        &filesystem, &inode, 0u, output, sizeof(output),
+        workspace, sizeof(workspace), &bytes_read) ==
+        HIOS_EXT2_BAD_BLOCK_POINTER);
+
+    /* Block 20 is in range, but its allocation bitmap bit is clear. */
+    make_inode(TEST_FILE_INODE, 0x81a4u, 10u, 0u, 20u);
+    CHECK(hios_ext2_read_inode(
+        &filesystem, TEST_FILE_INODE, workspace,
+        sizeof(workspace), &inode) == HIOS_EXT2_OK);
     CHECK(hios_ext2_read_file(
         &filesystem, &inode, 0u, output, sizeof(output),
         workspace, sizeof(workspace), &bytes_read) ==
@@ -391,6 +415,14 @@ static void test_4k_filesystem_blocks_over_512_byte_provider(void)
     put_le32(group, 2u);
     put_le32(group + 4u, 3u);
     put_le32(group + 8u, 4u);
+
+    uint8_t *block_bitmap = image_4k + 2u * 4096u;
+    for (uint32_t block = 0u; block <= 12u; ++block) {
+        set_bitmap_bit(block_bitmap, block);
+    }
+    uint8_t *inode_bitmap = image_4k + 3u * 4096u;
+    set_bitmap_bit(inode_bitmap, 1u);  /* inode 2 */
+    set_bitmap_bit(inode_bitmap, 11u); /* inode 12 */
 
     const uint32_t table_block = 4u;
     uint8_t *root_inode = image_4k + (size_t)table_block * 4096u + 128u;
