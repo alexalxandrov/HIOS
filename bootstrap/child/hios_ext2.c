@@ -287,6 +287,76 @@ static hios_ext2_status_t validate_group_descriptor(
     return HIOS_EXT2_OK;
 }
 
+static hios_ext2_status_t validate_allocated_block(
+    const hios_ext2_fs_t *filesystem,
+    uint64_t block_number,
+    uint8_t *scratch,
+    size_t scratch_size)
+{
+    if (filesystem == NULL || !filesystem->mounted || scratch == NULL ||
+        scratch_size < filesystem->block_size ||
+        block_number < filesystem->first_data_block ||
+        block_number >= filesystem->block_count) {
+        return HIOS_EXT2_BAD_BLOCK_POINTER;
+    }
+    const uint64_t relative = block_number - filesystem->first_data_block;
+    const uint64_t group64 = relative / filesystem->blocks_per_group;
+    if (group64 >= filesystem->group_count) {
+        return HIOS_EXT2_BAD_BLOCK_POINTER;
+    }
+    const uint32_t group = (uint32_t)group64;
+    const uint64_t group_start = group_start_block(filesystem, group);
+    const uint64_t bit_index = block_number - group_start;
+    if (bit_index >= (uint64_t)filesystem->block_size * 8u) {
+        return HIOS_EXT2_BAD_BLOCK_POINTER;
+    }
+
+    uint32_t block_bitmap = 0u;
+    uint32_t inode_bitmap = 0u;
+    uint32_t inode_table = 0u;
+    hios_ext2_status_t status = load_group_descriptor(
+        filesystem, group, scratch, scratch_size,
+        &block_bitmap, &inode_bitmap, &inode_table);
+    if (status != HIOS_EXT2_OK) {
+        return status;
+    }
+
+    const uint64_t inode_table_bytes =
+        (uint64_t)filesystem->inodes_per_group * filesystem->inode_size;
+    const uint64_t inode_table_blocks =
+        (inode_table_bytes + filesystem->block_size - 1u) /
+        filesystem->block_size;
+    uint64_t inode_table_end = 0u;
+    if (!add_u64(inode_table, inode_table_blocks, &inode_table_end)) {
+        return HIOS_EXT2_BAD_GROUP_DESCRIPTOR;
+    }
+    const uint64_t gdt_blocks =
+        ((uint64_t)filesystem->group_count * EXT2_GROUP_DESC_SIZE +
+         filesystem->block_size - 1u) / filesystem->block_size;
+    uint64_t reserved_end = group_start;
+    if (group_has_backup_super(filesystem, group) &&
+        !add_u64(group_start, 1u + gdt_blocks, &reserved_end)) {
+        return HIOS_EXT2_BAD_GROUP_DESCRIPTOR;
+    }
+    if (block_number < reserved_end ||
+        block_number == block_bitmap ||
+        block_number == inode_bitmap ||
+        (block_number >= inode_table && block_number < inode_table_end)) {
+        return HIOS_EXT2_BAD_BLOCK_POINTER;
+    }
+
+    status = read_fs_block(
+        filesystem, block_bitmap, scratch, scratch_size);
+    if (status != HIOS_EXT2_OK) {
+        return status;
+    }
+    const uint8_t mask = (uint8_t)(1u << (bit_index & 7u));
+    if ((scratch[(size_t)(bit_index >> 3)] & mask) == 0u) {
+        return HIOS_EXT2_BAD_BLOCK_POINTER;
+    }
+    return HIOS_EXT2_OK;
+}
+
 hios_ext2_status_t hios_ext2_mount_read_only(
     const hios_block_session_t *session,
     void *workspace,
@@ -504,6 +574,17 @@ hios_ext2_status_t hios_ext2_read_inode(
         return status;
     }
 
+    status = read_fs_block(
+        filesystem, inode_bitmap, block_buffer, filesystem->block_size);
+    if (status != HIOS_EXT2_OK) {
+        return status;
+    }
+    const uint32_t inode_bit = index;
+    if ((block_buffer[inode_bit >> 3] &
+         (uint8_t)(1u << (inode_bit & 7u))) == 0u) {
+        return HIOS_EXT2_BAD_INODE;
+    }
+
     const uint64_t inode_byte_offset =
         (uint64_t)index * filesystem->inode_size;
     const uint64_t table_block_offset =
@@ -599,14 +680,23 @@ static hios_ext2_status_t indirect_entry(
     if (index >= pointers_per_block) {
         return HIOS_EXT2_OUT_OF_RANGE;
     }
-    const hios_ext2_status_t status = read_fs_block(
+    hios_ext2_status_t status = validate_allocated_block(
+        filesystem, indirect_block, block_buffer, filesystem->block_size);
+    if (status != HIOS_EXT2_OK) {
+        return status;
+    }
+    status = read_fs_block(
         filesystem, indirect_block, block_buffer, filesystem->block_size);
     if (status != HIOS_EXT2_OK) {
         return status;
     }
     *value_out = read_le32(block_buffer + (size_t)index * 4u);
-    if (*value_out != 0u && *value_out >= filesystem->block_count) {
-        return HIOS_EXT2_BAD_BLOCK_POINTER;
+    if (*value_out != 0u) {
+        status = validate_allocated_block(
+            filesystem, *value_out, block_buffer, filesystem->block_size);
+        if (status != HIOS_EXT2_OK) {
+            return HIOS_EXT2_BAD_BLOCK_POINTER;
+        }
     }
     return HIOS_EXT2_OK;
 }
@@ -641,8 +731,14 @@ hios_ext2_status_t hios_ext2_resolve_file_block(
     }
     if (logical_block < 12u) {
         const uint32_t direct = inode->block[logical_block];
-        if (direct >= filesystem->block_count) {
-            return HIOS_EXT2_BAD_BLOCK_POINTER;
+        if (direct != 0u) {
+            const hios_ext2_status_t status = validate_allocated_block(
+                filesystem, direct,
+                (uint8_t *)workspace + HIOS_EXT2_MAX_BLOCK_SIZE,
+                workspace_size - HIOS_EXT2_MAX_BLOCK_SIZE);
+            if (status != HIOS_EXT2_OK) {
+                return status;
+            }
         }
         *physical_block_out = direct;
         return HIOS_EXT2_OK;
