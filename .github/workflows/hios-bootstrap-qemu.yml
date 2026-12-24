@@ -252,8 +252,8 @@ jobs:
           test -n "$CHILD"
           readelf -h -l -S -r "$CHILD" | tee "$OUT/child-payload.readelf.txt"
           python3 "$GITHUB_WORKSPACE/tools/verify_hios_child_elf.py" "$CHILD" | tee "$OUT/validation.txt"
-          readelf -W -S "$CHILD" | grep -Eq '\\.debug_info([[:space:]]|$)'
-          readelf -W -S "$CHILD" | grep -Eq '\\.debug_frame([[:space:]]|$)'
+          readelf -W -S "$CHILD" | grep -Eq '\.debug_info([[:space:]]|$)'
+          readelf -W -S "$CHILD" | grep -Eq '\.debug_frame([[:space:]]|$)'
           cp "$CHILD" "$OUT/hios-child-payload.elf"
           sha256sum "$OUT/hios-child-payload.elf" "$OUT/child-payload.readelf.txt" "$OUT/validation.txt" | tee "$OUT/SHA256SUMS"
           cat "$OUT/validation.txt" >> "$GITHUB_STEP_SUMMARY"
