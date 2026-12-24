@@ -109,6 +109,12 @@ The preliminary comparison is historical context; ADR-0001 selects standalone se
 |---|---|---|
 | [Timed Supervisor IPC and operation fault injection](HIOS-SUPERVISOR-TIMED-IPC-AND-FAULT-INJECTION.md) | IMPLEMENTATION SUBMITTED / EXACT-HEAD VALIDATION PENDING | Replaces blocking Supervisor RPC/READY with one response Notification plus a shared-page sequence protocol, invariant-TSC + poll-budget bounds, and one-shot Bootstrap syscall-boundary failpoints. Includes QEMU cases for hung Supervisor, Mint, Notification-poll and Suspend-retry failures. Does not inject faults inside the seL4 kernel; does not qualify Target 001 hardware. |
 
+## Resident Supervisor bounded IPC and fault injection
+
+| Artifact | Status | Notes |
+|---|---|---|
+| [Timed Supervisor IPC and operation fault injection](HIOS-SUPERVISOR-TIMED-IPC-AND-FAULT-INJECTION.md) | IMPLEMENTATION SUBMITTED / EMULATOR VALIDATION IN PROGRESS | Shared-page sequence transport plus one response Notification, bounded TSC/poll waits, two-page RX/W^X layout, one-shot Bootstrap syscall-boundary failpoints, and four disposable-QEMU failure scenarios. The Nehalem non-invariant TSC fallback is test-only and disabled by default. |
+
 ## seL4 17.0.0 X64 proof-scope audit
 
 | Artifact | Status | Notes |
