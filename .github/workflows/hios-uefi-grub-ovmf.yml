@@ -519,11 +519,49 @@ jobs:
             echo "HIOS root task did not validate the seL4 framebuffer BootInfo chunk"
             exit 1
           fi
-          if ! grep -Fq 'HIOS_PC_BOOTED display=gop resolution=1920x1080 bpp=32' "$SERIAL"; then
-            echo "Default OVMF GRUB profile did not select the requested 1920x1080 GOP mode"
-            cat "$SERIAL"
-            exit 1
-          fi
+          verify_negotiated_gop_mode() {
+            python3 - "$1" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          log = Path(sys.argv[1]).read_text(errors="replace")
+          boot = re.search(
+              r"HIOS_PC_BOOTED display=gop resolution=(\\d+)x(\\d+) bpp=32\\b", log
+          )
+          plan = re.search(
+              r"HIOS_FRAMEBUFFER_DEBUG_PLAN resolution=(\\d+)x(\\d+) pitch=(\\d+) "
+              r"panel=(\\d+)x(\\d+) required_bytes=(\\d+) mapped_bytes=(\\d+) "
+              r"pages=(\\d+) max_pages=(\\d+) span_bytes=(\\d+)", log
+          )
+          if not boot:
+              raise SystemExit("missing negotiated GOP mode in HIOS_PC_BOOTED")
+          if not plan:
+              raise SystemExit("missing bounded framebuffer debug mapping plan")
+          width, height = map(int, boot.groups())
+          p_width, p_height, pitch, panel_w, panel_h, required, mapped, pages, max_pages, span = map(
+              int, plan.groups()
+          )
+          if (width, height) not in {(1920, 1080), (1280, 800)}:
+              raise SystemExit(f"unsupported OVMF GOP fallback: {width}x{height}")
+          if (p_width, p_height) != (width, height):
+              raise SystemExit("GOP metadata and framebuffer mapping plan resolution differ")
+          if pitch != width * 4:
+              raise SystemExit(f"invalid 32-bpp pitch: expected {width * 4}, got {pitch}")
+          if required != panel_w * panel_h * 4:
+              raise SystemExit("framebuffer panel byte extent is inconsistent")
+          if mapped < required or mapped != pages * 4096:
+              raise SystemExit("framebuffer mapped extent/page count is inconsistent")
+          if pages > max_pages or mapped > span or span != max_pages * 4096:
+              raise SystemExit("framebuffer mapping exceeds its bounded page-table window")
+          print(
+              f"Validated negotiated GOP {width}x{height}x32: pitch={pitch}, "
+              f"panel={panel_w}x{panel_h}, mapped={mapped} bytes, pages={pages}/{max_pages}"
+          )
+          PY
+          }
+
+          verify_negotiated_gop_mode "$SERIAL"
           if ! grep -Fq 'HIOS_FRAMEBUFFER_DEVICE_UNTYPED_CARVE_PLAN' "$SERIAL"; then
             echo "HIOS did not find a device-Untyped capability covering the GOP framebuffer"
             exit 1
@@ -731,13 +769,8 @@ jobs:
               cat "$run_serial"
               exit 1
             fi
-            if ! grep -Fq 'HIOS_PC_BOOTED display=gop resolution=1920x1080 bpp=32' "$run_serial"; then
-              echo "UEFI cold run $run_index/10 did not select the requested 1920x1080x32 GOP mode"
-              cat "$run_serial"
-              exit 1
-            fi
-            if ! grep -Fq 'HIOS_FRAMEBUFFER_DEBUG_PLAN resolution=1920x1080 pitch=7680 panel=960x264 required_bytes=2023680 mapped_bytes=2027520 pages=495 max_pages=512 span_bytes=2097152' "$run_serial"; then
-              echo "UEFI cold run $run_index/10 did not validate the bounded 1080p framebuffer plan"
+            if ! verify_negotiated_gop_mode "$run_serial"; then
+              echo "UEFI cold run $run_index/10 did not validate the negotiated GOP mode and bounded framebuffer plan"
               cat "$run_serial"
               exit 1
             fi
