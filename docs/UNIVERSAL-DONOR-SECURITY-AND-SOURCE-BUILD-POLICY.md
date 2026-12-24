@@ -90,9 +90,13 @@ The owner requires the maximum practical debugging configuration for installatio
 
 Security and correctness take precedence over blindly enabling every debug flag. Some instrumentation is incompatible with freestanding/kernel code, real-time paths, boot stages, or a particular compiler/architecture. For each component, record enabled, unavailable and incompatible options and why. Do not silently disable checks. Where a production/performance profile is eventually needed, it must be a separately named, explicitly reviewed profile; it does not replace the required maximum-debug installation profile by default.
 
-The system must compile during installation, not merely download a prebuilt "debug" binary. A future design may cache locally built outputs, but cache entries must be content-addressed, provenance-verified and reproducible against the pinned inputs; cache use must not turn remote prebuilt binaries into trusted installation artifacts.
+The system must compile during installation, not merely download a prebuilt "debug" binary. The compiler/toolchain itself must also be built from source as part of installation. Because a compiler is needed to build the compiler, the installation design must specify an explicit, auditable bootstrap chain (for example, a minimal stage-0 seed used only to build a source-built stage-1 toolchain, which then builds the complete HIOS toolchain and all installed components). Any seed executable is a narrowly scoped bootstrap trust input, not an installed HIOS component; authenticate and pin it, minimize it, record its provenance, and replace it with the source-built toolchain as early as possible. The bootstrap chain and its trust assumptions require their own threat review. A future design may cache locally built outputs, but cache entries must be content-addressed, provenance-verified and reproducible against the pinned inputs; cache use must not turn remote prebuilt binaries into trusted installation artifacts.
 
-## 5. Security and build pipeline
+## 5. Security audit coverage ledger
+
+The project must maintain a machine-readable or otherwise reviewable audit-coverage ledger for the repository. It should enumerate source files and generated/third-party inputs, reviewed line ranges or whole-file coverage, reviewer/tool and version, revision/hash, findings, remediation commits, regression tests, and next-review triggers. Unreviewed or newly changed ranges remain explicitly NOT REVIEWED; do not infer coverage from a directory-level checkbox. Security review is continuous and must be repeated after modifications.
+
+## 6. Security and build pipeline
 
 The future package/build system must provide:
 1. authenticated source and recipe acquisition;
@@ -109,13 +113,13 @@ The future package/build system must provide:
 
 Signatures establish identity and integrity relative to a key; they do not prove source safety. A successful build or clean scanner result does not prove the program is safe.
 
-## 6. Status and implementation discipline
+## 7. Status and implementation discipline
 
 This policy is an owner-directed target. It does **not** mean that HIOS already has an install-time compiler, package manager, universal donor integrations, complete line-level audit coverage, or maximum-debug profile. Those require design, implementation, tests and owner-reviewed acceptance criteria.
 
 Existing ADR statuses remain intact. In particular, ADR-0001 standalone seL4 remains ACCEPTED; ADR-0002 through ADR-0006 remain PROPOSED unless separately changed by the owner. This policy expands donor eligibility and establishes project-wide requirements; it does not silently finalize ABI, driver, graphics, storage, compatibility or package-manager designs.
 
-## 7. Definition of done for this policy
+## 8. Definition of done for this policy
 
 - The donor policy and contributor instructions consistently permit any OS as a donor, including direct code copying where legally permitted.
 - No OS is excluded solely by name or prior "reference-only" label.
