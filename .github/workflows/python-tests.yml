@@ -109,6 +109,29 @@ jobs:
           UBSAN_OPTIONS=halt_on_error=1 \
             "$RUNNER_TEMP/hios-time-manager-sanitized"
 
+      - name: Compile and run HIOS clock source C tests
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -Wconversion -Wsign-conversion \
+            -I bootstrap/include \
+            tests/c/hios_clock_source_test.c bootstrap/child/hios_clock_source.c \
+            bootstrap/child/hios_time_manager.c bootstrap/child/hios_deadline_queue.c \
+            -o "$RUNNER_TEMP/hios-clock-source-test"
+          "$RUNNER_TEMP/hios-clock-source-test"
+
+      - name: Run HIOS clock source under ASan and UBSan
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -Wconversion -Wsign-conversion -O1 -g3 \
+            -fno-omit-frame-pointer -fsanitize=address,undefined \
+            -I bootstrap/include \
+            tests/c/hios_clock_source_test.c bootstrap/child/hios_clock_source.c \
+            bootstrap/child/hios_time_manager.c bootstrap/child/hios_deadline_queue.c \
+            -o "$RUNNER_TEMP/hios-clock-source-sanitized"
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+          UBSAN_OPTIONS=halt_on_error=1 \
+            "$RUNNER_TEMP/hios-clock-source-sanitized"
+
       - name: Compile and run Supervisor v4 PEEK wire tests
         run: |
           set -Eeuo pipefail
