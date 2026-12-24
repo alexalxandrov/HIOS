@@ -51,7 +51,6 @@
 #define HIOS_EXEC_TEST_VADDR 0x005a0000u
 #define HIOS_SUPERVISOR_IPC_TIMEOUT_TICKS UINT64_C(250000000)
 #define HIOS_SUPERVISOR_IPC_MAX_POLLS UINT64_C(1000000)
-#define HIOS_SUPERVISOR_RESPONSE_BADGE ((seL4_Word)0x48525350u)
 #define HIOS_SERVICE_REQUEST_LABEL ((seL4_Word)0x48495352u)
 #define HIOS_SERVICE_REPLY_LABEL ((seL4_Word)0x48495350u)
 #define HIOS_SERVICE_STATUS_LABEL ((seL4_Word)0x48495354u)
@@ -146,6 +145,7 @@ static bool find_empty_root_slot_range(const seL4_BootInfo *bootinfo,
                                        seL4_CPtr *first_out);
 static bool untyped_ranges_disjoint(const seL4_UntypedDesc *a,
                                     const seL4_UntypedDesc *b);
+static bool hios_fault_point(hios_fault_operation_t operation);
 
 static bool disjoint_from_framebuffer_page_table_source(
     const seL4_BootInfo *bootinfo, const seL4_UntypedDesc *candidate)
@@ -276,8 +276,10 @@ static int retype_child_object(seL4_CPtr untyped, seL4_Word object_type,
 static int map_child_frame(seL4_CPtr frame, seL4_CPtr vspace, seL4_Word vaddr,
                            seL4_CapRights_t rights, const char *name)
 {
-    const seL4_Error result = seL4_X86_Page_Map(
-        frame, vspace, vaddr, rights, seL4_X86_Default_VMAttributes);
+    const seL4_Error result = hios_fault_point(HIOS_FAULT_OP_FRAME_MAP)
+        ? seL4_InvalidArgument
+        : seL4_X86_Page_Map(
+            frame, vspace, vaddr, rights, seL4_X86_Default_VMAttributes);
     if (result != seL4_NoError) {
         printf("HIOS_VSPACE_ERROR page_map_failed name=%s vaddr=0x%" PRIxPTR " result=%u\n",
                name, (uintptr_t)vaddr, (unsigned)result);
@@ -288,7 +290,8 @@ static int map_child_frame(seL4_CPtr frame, seL4_CPtr vspace, seL4_Word vaddr,
 
 static int unmap_child_frame(seL4_CPtr frame, const char *name)
 {
-    const seL4_Error result = seL4_X86_Page_Unmap(frame);
+    const seL4_Error result = hios_fault_point(HIOS_FAULT_OP_FRAME_UNMAP)
+        ? seL4_InvalidArgument : seL4_X86_Page_Unmap(frame);
     if (result != seL4_NoError) {
         printf("HIOS_VSPACE_ERROR page_unmap_failed name=%s result=%u\n",
                name, (unsigned)result);
@@ -1960,9 +1963,11 @@ static int retype_service_object(seL4_CPtr source, seL4_Word object_type,
                                  seL4_Word size_bits, seL4_CPtr destination,
                                  const char *name)
 {
-    const seL4_Error result = seL4_Untyped_Retype(
-        source, object_type, size_bits, seL4_CapInitThreadCNode,
-        0, 0, destination, 1);
+    const seL4_Error result = hios_fault_point(HIOS_FAULT_OP_RETYPE)
+        ? seL4_InvalidArgument
+        : seL4_Untyped_Retype(
+            source, object_type, size_bits, seL4_CapInitThreadCNode,
+            0, 0, destination, 1);
     printf("HIOS_SERVICE_RETYPE name=%s slot=%" PRIuPTR
            " size_bits=%" PRIuPTR " result=%u\n",
            name, (uintptr_t)destination, (uintptr_t)size_bits, (unsigned)result);
@@ -2030,7 +2035,10 @@ static int service_rollback_suspend(void *opaque, uintptr_t resource)
     if (!ctx->tcb_running) {
         return 0;
     }
-    const seL4_Error error = seL4_TCB_Suspend(ctx->tcb_slot);
+    const seL4_Error error =
+        (ctx->role == HIOS_SERVICE_SUPERVISOR_ROLE &&
+         hios_fault_point(HIOS_FAULT_OP_TCB_SUSPEND))
+            ? seL4_InvalidArgument : seL4_TCB_Suspend(ctx->tcb_slot);
     if (error != seL4_NoError) {
         printf("HIOS_SERVICE_ROLLBACK suspend_failed role=%" PRIuPTR
                " result=%u\n", (uintptr_t)ctx->role, (unsigned)error);
@@ -2042,7 +2050,11 @@ static int service_rollback_suspend(void *opaque, uintptr_t resource)
 
 static int service_rollback_unmap_frame(void *opaque, uintptr_t resource)
 {
-    (void)opaque;
+    hios_service_context_t *ctx = opaque;
+    if (ctx != NULL && ctx->role == HIOS_SERVICE_SUPERVISOR_ROLE &&
+        hios_fault_point(HIOS_FAULT_OP_FRAME_UNMAP)) {
+        return -1;
+    }
     return seL4_X86_Page_Unmap((seL4_CPtr)resource) == seL4_NoError ? 0 : -1;
 }
 
@@ -2051,6 +2063,10 @@ static int service_rollback_unmap_table(void *opaque, uintptr_t resource)
     hios_service_context_t *ctx = opaque;
     const size_t index = (size_t)resource;
     if (ctx == NULL || index >= ctx->table_count) {
+        return -1;
+    }
+    if (ctx->role == HIOS_SERVICE_SUPERVISOR_ROLE &&
+        hios_fault_point(HIOS_FAULT_OP_TABLE_UNMAP)) {
         return -1;
     }
     seL4_Error error = seL4_InvalidArgument;
@@ -2078,8 +2094,12 @@ static int service_rollback_unmap_table(void *opaque, uintptr_t resource)
 
 static int service_rollback_delete_cap(void *opaque, uintptr_t resource)
 {
-    (void)opaque;
+    hios_service_context_t *ctx = opaque;
     const seL4_CPtr slot = (seL4_CPtr)resource;
+    if (ctx != NULL && ctx->role == HIOS_SERVICE_SUPERVISOR_ROLE &&
+        hios_fault_point(HIOS_FAULT_OP_CAP_DELETE)) {
+        return -1;
+    }
     if (seL4_DebugCapIdentify(slot) == HIOS_CAP_TAG_NULL) {
         return 0;
     }
@@ -2097,6 +2117,10 @@ static int service_rollback_delete_child_slot(void *opaque, uintptr_t resource)
     if ((ctx->child_slots_minted_mask & bit) == 0) {
         return 0;
     }
+    if (ctx->role == HIOS_SERVICE_SUPERVISOR_ROLE &&
+        hios_fault_point(HIOS_FAULT_OP_CHILD_CAP_DELETE)) {
+        return -1;
+    }
     if (seL4_CNode_Delete(ctx->cnode_slot, (seL4_CPtr)resource,
                          HIOS_CHILD_CNODE_RADIX) != seL4_NoError) {
         return -1;
@@ -2107,7 +2131,11 @@ static int service_rollback_delete_child_slot(void *opaque, uintptr_t resource)
 
 static int service_rollback_revoke_source(void *opaque, uintptr_t resource)
 {
-    (void)opaque;
+    hios_service_context_t *ctx = opaque;
+    if (ctx != NULL && ctx->role == HIOS_SERVICE_SUPERVISOR_ROLE &&
+        hios_fault_point(HIOS_FAULT_OP_SOURCE_REVOKE)) {
+        return -1;
+    }
     return seL4_CNode_Revoke(seL4_CapInitThreadCNode,
                              (seL4_CPtr)resource, seL4_WordBits) == seL4_NoError
         ? 0 : -1;
@@ -2393,6 +2421,11 @@ static int service_track_table_map(hios_service_context_t *ctx,
     ctx->table_unmap_actions |= HIOS_ROLLBACK_DEPENDENCY(token);
     ctx->table_count++;
 
+    if (ctx->role == HIOS_SERVICE_SUPERVISOR_ROLE &&
+        hios_fault_point(HIOS_FAULT_OP_TABLE_MAP)) {
+        (void)hios_rollback_mark_complete(&ctx->journal, token);
+        return -1;
+    }
     seL4_Error error = seL4_InvalidArgument;
     switch (kind) {
     case HIOS_SERVICE_TABLE_PDPT:
@@ -2739,17 +2772,25 @@ static int prepare_service_vspace(seL4_CPtr service_source,
         }
     }
 
-    const seL4_Error configure = seL4_TCB_Configure(
-        ctx->tcb_slot, 4, ctx->cnode_slot, cspace_data,
-        ctx->slots[HIOS_SVC_PML4], 0,
-        HIOS_CHILD_IPC_VADDR, ctx->slots[HIOS_SVC_IPC]);
+    const seL4_Error configure =
+        (ctx->role == HIOS_SERVICE_SUPERVISOR_ROLE &&
+         hios_fault_point(HIOS_FAULT_OP_TCB_CONFIGURE))
+            ? seL4_InvalidArgument
+            : seL4_TCB_Configure(
+                ctx->tcb_slot, 4, ctx->cnode_slot, cspace_data,
+                ctx->slots[HIOS_SVC_PML4], 0,
+                HIOS_CHILD_IPC_VADDR, ctx->slots[HIOS_SVC_IPC]);
     if (configure != seL4_NoError) {
         printf("HIOS_SERVICE_ERROR tcb_configure role=%s result=%u\n",
                prefix, (unsigned)configure);
         return -1;
     }
-    const seL4_Error priority = seL4_TCB_SetPriority(
-        ctx->tcb_slot, seL4_CapInitThreadTCB, HIOS_CHILD_PRIORITY);
+    const seL4_Error priority =
+        (ctx->role == HIOS_SERVICE_SUPERVISOR_ROLE &&
+         hios_fault_point(HIOS_FAULT_OP_TCB_SET_PRIORITY))
+            ? seL4_InvalidArgument
+            : seL4_TCB_SetPriority(
+                ctx->tcb_slot, seL4_CapInitThreadTCB, HIOS_CHILD_PRIORITY);
     if (priority != seL4_NoError) {
         printf("HIOS_SERVICE_ERROR tcb_priority role=%s result=%u\n",
                prefix, (unsigned)priority);
@@ -2765,7 +2806,11 @@ static int prepare_service_vspace(seL4_CPtr service_source,
     registers.rsi = ctx->generation;
     registers.rdx = ctx->flags;
     const seL4_Error write_registers =
-        seL4_TCB_WriteRegisters(ctx->tcb_slot, false, 0, 9, &registers);
+        (ctx->role == HIOS_SERVICE_SUPERVISOR_ROLE &&
+         hios_fault_point(HIOS_FAULT_OP_TCB_WRITE_REGISTERS))
+            ? seL4_InvalidArgument
+            : seL4_TCB_WriteRegisters(
+                ctx->tcb_slot, false, 0, 9, &registers);
     if (write_registers != seL4_NoError) {
         printf("HIOS_SERVICE_ERROR write_registers role=%s result=%u\n",
                prefix, (unsigned)write_registers);
