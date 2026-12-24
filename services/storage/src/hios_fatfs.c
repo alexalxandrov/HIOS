@@ -52,7 +52,11 @@ static hios_fatfs_status_t make_fat_path(const char *path, size_t length,
         if (c == 0u || c == '\\' || c == ':' || c < 0x20u)
             return HIOS_FATFS_BAD_PATH;
         if (c == '/') {
-            if (i != 0u && i != length - 1u && i == component_start)
+            if (i == 0u) {
+                component_start = 1u;
+                continue;
+            }
+            if (i == component_start)
                 return HIOS_FATFS_BAD_PATH;
             const size_t component_length = i - component_start;
             if ((component_length == 1u && path[component_start] == '.') ||
