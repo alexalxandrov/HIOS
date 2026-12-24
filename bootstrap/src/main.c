@@ -3736,12 +3736,23 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             client_cnode, 5, HIOS_CHILD_CNODE_RADIX,
             seL4_CapInitThreadCNode, notification_slot, seL4_WordBits,
             seL4_CanWrite, HIOS_SERVICE_NOTIFICATION_CLIENT_BADGE);
+        const seL4_Error replacement_mints[5] = {
+            replacement_client_req, replacement_client_reply,
+            replacement_client_monitor, replacement_client_fault,
+            replacement_client_notification
+        };
+        for (size_t i = 0; i < 5; ++i) {
+            if (replacement_mints[i] == seL4_NoError) {
+                client.child_slots_minted_mask |= (uint8_t)(1u << i);
+            }
+        }
         if (replacement_client_req != seL4_NoError ||
             replacement_client_reply != seL4_NoError ||
             replacement_client_monitor != seL4_NoError ||
             replacement_client_fault != seL4_NoError ||
             replacement_client_notification != seL4_NoError ||
-            zero_parent_staging_frame(shared_owner, 0x00580000u, false) != 0 ||
+            service_zero_parent_staging_frame(&client, shared_owner,
+                0x00580000u, false, NULL) != 0 ||
             prepare_service_vspace(client_source.cap, shared_owner, &client) != 0) {
             printf("HIOS_SUPERVISOR_ERROR replacement_client_setup req=%u reply=%u monitor=%u fault=%u notification=%u\n",
                    (unsigned)replacement_client_req, (unsigned)replacement_client_reply,
@@ -3750,8 +3761,11 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             goto service_failure;
         }
         const seL4_Error replacement_client_resume = seL4_TCB_Resume(client_tcb);
-        if (replacement_client_resume != seL4_NoError ||
-            hios_supervisor_transition(client_state, HIOS_SUPERVISOR_RUNNING) != 0 ||
+        if (replacement_client_resume != seL4_NoError) {
+            goto service_failure;
+        }
+        client.tcb_running = true;
+        if (hios_supervisor_transition(client_state, HIOS_SUPERVISOR_RUNNING) != 0 ||
             hios_supervisor_runtime_transition(supervisor_request_endpoint, supervisor_reply_endpoint,
                 HIOS_SUPERVISOR_SERVICE_CLIENT_ID, client_state->generation,
                 HIOS_SUPERVISOR_STATE_RUNNING) != 0 ||
