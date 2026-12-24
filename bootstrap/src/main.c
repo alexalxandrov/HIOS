@@ -2722,7 +2722,7 @@ static int prepare_service_vspace(seL4_CPtr service_source,
             puts("HIOS_SERVICE_ERROR unexpected_elf_segment_flags");
             return -1;
         }
-        if (service_populate_dispatch(ctx, frame_slot, 0x00580000u,
+        if (service_populate_dispatch(ctx, frame_slot, HIOS_SERVICE_STAGING_VADDR,
                                       ph->offset, ph->filesz) != 0 ||
             service_map_dispatch(ctx, frame_slot, ctx->slots[HIOS_SVC_PML4],
                                  (seL4_Word)ph->vaddr, rights, segment_name) != 0) {
@@ -2733,12 +2733,12 @@ static int prepare_service_vspace(seL4_CPtr service_source,
     }
 
     if (service_zero_dispatch(ctx, ctx->slots[HIOS_SVC_STACK],
-                              0x00580000u, false, NULL) != 0 ||
+                              HIOS_SERVICE_STAGING_VADDR, false, NULL) != 0 ||
         service_map_dispatch(ctx, ctx->slots[HIOS_SVC_STACK],
                              ctx->slots[HIOS_SVC_PML4], HIOS_CHILD_STACK_VADDR,
                              seL4_ReadWrite, "service_stack_rw_nx") != 0 ||
         service_zero_dispatch(ctx, ctx->slots[HIOS_SVC_IPC],
-                              0x00580000u, false, NULL) != 0 ||
+                              HIOS_SERVICE_STAGING_VADDR, false, NULL) != 0 ||
         service_map_dispatch(ctx, ctx->slots[HIOS_SVC_IPC],
                              ctx->slots[HIOS_SVC_PML4], HIOS_CHILD_IPC_VADDR,
                              seL4_ReadWrite, "service_ipc_rw_nx") != 0 ||
@@ -2751,11 +2751,11 @@ static int prepare_service_vspace(seL4_CPtr service_source,
     if (ctx->server) {
         uint16_t private_staging_token = 0;
         if (service_zero_dispatch(ctx, ctx->slots[HIOS_SVC_PRIVATE],
-                                  0x00580000u, true,
+                                  HIOS_SERVICE_STAGING_VADDR, true,
                                   &private_staging_token) != 0) {
             return -1;
         }
-        *(volatile seL4_Word *)(uintptr_t)0x00580000u =
+        *(volatile seL4_Word *)(uintptr_t)HIOS_SERVICE_STAGING_VADDR =
             HIOS_SERVICE_PRIVATE_SERVER_MARKER;
         const int private_unmap = ctx->journal_ready
             ? service_unmap_frame_now(ctx, ctx->slots[HIOS_SVC_PRIVATE],
@@ -3999,7 +3999,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     }
 
     if (service_zero_parent_staging_frame(&server, shared_owner,
-            0x00580000u, false, NULL) != 0 ||
+            HIOS_SERVICE_STAGING_VADDR, false, NULL) != 0 ||
         prepare_service_vspace(server_source.cap, shared_owner, &server) != 0 ||
         prepare_service_vspace(client_source.cap, shared_owner, &client) != 0) {
         puts("HIOS_SERVICE_ERROR vspace_prepare_failed");
@@ -4263,7 +4263,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             replacement_client_fault != seL4_NoError ||
             replacement_client_notification != seL4_NoError ||
             service_zero_parent_staging_frame(&client, shared_owner,
-                0x00580000u, false, NULL) != 0 ||
+                HIOS_SERVICE_STAGING_VADDR, false, NULL) != 0 ||
             prepare_service_vspace(client_source.cap, shared_owner, &client) != 0) {
             printf("HIOS_SUPERVISOR_ERROR replacement_client_setup req=%u reply=%u monitor=%u fault=%u notification=%u\n",
                    (unsigned)replacement_client_req, (unsigned)replacement_client_reply,
