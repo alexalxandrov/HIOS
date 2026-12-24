@@ -290,3 +290,25 @@ Exit: only the competent certification body can declare the TOE certified and is
 HIOS has an agreed target platform and a preliminary whole-operating-system TOE boundary. It does not yet have a completed Security Target, selected PP, accepted EAL/assurance package, frozen evaluated configuration, complete assurance evidence set, independent evaluation or certificate.
 
 Current status: **CC CERTIFICATION PLANNING — NOT CERTIFIED.**
+
+
+## 13. Initial research and work products — 2026-12-24
+
+The first planned follow-on work has been completed as preliminary documentation on this branch:
+
+- [PP applicability report](cc/PP-APPLICABILITY.md): compares PP_OS v5.0 (project-hosted CC:2022 Rev.1 draft/release-linkable text), certified PP_OS v4.3 (US / CC v3.1 / EAL1), the older German OS PP and the separate general-purpose computing-platform profile. No PP is selected; scheme acceptance remains a gate.
+- [TOE component inventory](cc/TOE-COMPONENT-INVENTORY.md): records the exact 129-blob main tree at `7d6edf11b903fc5a682065bba693afb9c9e9397c`, hashes/sizes, current audit-ledger reconciliation, intended whole-OS boundary, OE and missing product subsystems.
+- [Traceability matrix](cc/TRACEABILITY-MATRIX.md): provisional threats, objectives, candidate SFR families, components, evidence and gaps.
+- [Preliminary Security Target draft](cc/SECURITY-TARGET-DRAFT.md): structured working draft; no final SFR/SAR, PP or EAL claims and not suitable for submission.
+
+### Findings that change the immediate sequence
+
+1. PP_OS v5.0 is the best thematic match, but the project repository labels it as a draft version; it is not listed as a certified PP in the CC Portal catalogue at the time of research. It must not be claimed as certified or scheme-accepted.
+2. PP_OS v4.3 is listed as a certified US PP under CC v3.1 and EAL1. Its US status is not automatically portable to another national scheme.
+3. If EUCC is later selected, the consolidated EU rules permit a CC v3.1 transition path only through 31 December 2027. This creates a short transition window; do not choose it without written confirmation from the intended EUCC certification body/ITSEF. CC:2022 is the preferred provisional drafting basis, subject to scheme confirmation.
+4. The current audit ledger records an earlier baseline (`8629ecf2180567fa6b29f3b68477a88057b7cf85`) and 122 files, while the inspected main baseline is `7d6edf11b903fc5a682065bba693afb9c9e9397c` with 129 blobs. Old line-range audit claims are not carried forward where blob hashes differ. No file has final audit sign-off.
+5. The whole-OS TOE boundary necessarily includes future services, drivers, security functions, installer/update/recovery and relevant applications when they become part of the delivered product. Those missing subsystems are blockers, not silently excluded components.
+
+### Remaining owner/scheme decision gate
+
+The only major choice that cannot be responsibly made from repository evidence is the **national certification scheme / jurisdiction** (and therefore certification body and ITSEF). “Common Criteria” identifies the evaluation standard family, not the applicant's national scheme. Until that is chosen, the CC/CEM edition, PP acceptance, EAL/SAR package, recognition scope and submission route remain provisional. No external certification body has been contacted and no submission has been made.
