@@ -65,6 +65,7 @@ Every human or AI contributor must read, in order:
 15. [docs/research/CHILD-TCB-CSPACE-ISOLATION-PLAN.md](docs/research/CHILD-TCB-CSPACE-ISOLATION-PLAN.md) — owner-approved, QEMU-validated Prototype 2; shared-VSpace boundary, test matrix and explicit limitations.
 16. [docs/research/HIOS-BOOTSTRAP-PROTOTYPE-PLAN.md](docs/research/HIOS-BOOTSTRAP-PROTOTYPE-PLAN.md) — bootstrap acceptance gates and next service-isolation work.
 17. [inventory/README.md](inventory/README.md) — hardware inventory instructions.
+18. [docs/research/HIOS-STORAGE-AND-FILESYSTEM-IMPLEMENTATION-PLAN.md](docs/research/HIOS-STORAGE-AND-FILESYSTEM-IMPLEMENTATION-PLAN.md) — proposed storage, block-device, VFS and read-only filesystem implementation gates.
 
 Do not begin implementation based on assumptions that are not recorded in these documents. Update the relevant documentation when a decision is made.
 
