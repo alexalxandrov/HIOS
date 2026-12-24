@@ -1621,10 +1621,19 @@ static int retype_service_object_accounted(
     }
     if (retype_service_object(source, object_type, size_bits,
                               destination, name) != 0) {
-        const int rolled_back = hios_resource_release(
-            &hios_resource_ledger, service_id, kind, amount);
-        if (rolled_back != HIOS_RESOURCE_STATUS_OK) {
-            puts("HIOS_RESOURCE_ERROR reservation_rollback_failed");
+        /*
+         * Roll back only when the destination is still NULL. If the kernel
+         * returned success but post-retype cap verification failed, retain
+         * the reservation: undercounting a possibly-created object is unsafe.
+         */
+        if (seL4_DebugCapIdentify(destination) == HIOS_CAP_TAG_NULL) {
+            const int rolled_back = hios_resource_release(
+                &hios_resource_ledger, service_id, kind, amount);
+            if (rolled_back != HIOS_RESOURCE_STATUS_OK) {
+                puts("HIOS_RESOURCE_ERROR reservation_rollback_failed");
+            }
+        } else {
+            puts("HIOS_RESOURCE_ERROR allocation_state_uncertain_reservation_retained");
         }
         return -1;
     }
