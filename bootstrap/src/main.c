@@ -2970,30 +2970,60 @@ static int hios_supervisor_rpc_call(
     return 0;
 }
 
-static int hios_supervisor_test_rpc(seL4_CPtr request_endpoint, seL4_CPtr reply_endpoint,
-    seL4_Word request_id, seL4_Word opcode, seL4_Word service_id, seL4_Word generation,
-    seL4_Word value, seL4_Word expected_status, seL4_Word expected_generation, seL4_Word expected_state, seL4_Word expected_action) {
-    seL4_Word wire=HIOS_SUPERVISOR_WIRE_HEADER(HIOS_SUPERVISOR_PROTOCOL_VERSION,opcode,service_id);
-    seL4_Word id=request_id;
-    seL4_SendWithMRs(request_endpoint,seL4_MessageInfo_new(HIOS_SUPERVISOR_REQUEST_LABEL,0,0,4),&wire,&id,&generation,&value);
-    seL4_Word badge=0,reply_wire=0,reply_id=0,status_state=0,reply_generation=0;
-    const seL4_MessageInfo_t reply=seL4_RecvWithMRs(reply_endpoint,&badge,&reply_wire,&reply_id,&status_state,&reply_generation);
-    if (seL4_MessageInfo_get_label(reply)!=HIOS_SUPERVISOR_REPLY_LABEL || seL4_MessageInfo_get_length(reply)!=4 || seL4_MessageInfo_get_extraCaps(reply)!=0 || badge!=0 ||
-        HIOS_SUPERVISOR_WIRE_VERSION(reply_wire)!=HIOS_SUPERVISOR_PROTOCOL_VERSION || HIOS_SUPERVISOR_WIRE_OPCODE(reply_wire)!=opcode ||
-        HIOS_SUPERVISOR_WIRE_SERVICE_ID(reply_wire)!=service_id || reply_id!=request_id ||
-        HIOS_SUPERVISOR_WIRE_STATUS(status_state)!=expected_status || HIOS_SUPERVISOR_WIRE_STATE(status_state)!=expected_state || HIOS_SUPERVISOR_WIRE_ACTION(status_state)!=expected_action || reply_generation!=expected_generation) {
-        printf("HIOS_SUPERVISOR_ERROR ledger_rpc id=%" PRIuPTR " op=%" PRIuPTR " status=%" PRIuPTR " expected=%" PRIuPTR "\n",(uintptr_t)request_id,(uintptr_t)opcode,(uintptr_t)HIOS_SUPERVISOR_WIRE_STATUS(status_state),(uintptr_t)expected_status);
+static int hios_supervisor_test_rpc(
+    seL4_CPtr request_notification,
+    seL4_CPtr response_notification,
+    seL4_Word request_id,
+    seL4_Word opcode,
+    seL4_Word service_id,
+    seL4_Word generation,
+    seL4_Word value,
+    seL4_Word expected_status,
+    seL4_Word expected_generation,
+    seL4_Word expected_state,
+    seL4_Word expected_action)
+{
+    hios_supervisor_ipc_response_t response = {0};
+    if (hios_supervisor_rpc_call(
+            request_notification, response_notification,
+            request_id, opcode, service_id, generation, value,
+            &response) != 0) {
+        return -1;
+    }
+
+    const seL4_Word reply_wire = (seL4_Word)response.wire;
+    const seL4_Word status_state = (seL4_Word)response.status_state;
+    if (HIOS_SUPERVISOR_WIRE_VERSION(reply_wire) !=
+            HIOS_SUPERVISOR_PROTOCOL_VERSION ||
+        HIOS_SUPERVISOR_WIRE_OPCODE(reply_wire) != opcode ||
+        HIOS_SUPERVISOR_WIRE_SERVICE_ID(reply_wire) != service_id ||
+        response.request_id != request_id ||
+        HIOS_SUPERVISOR_WIRE_STATUS(status_state) != expected_status ||
+        HIOS_SUPERVISOR_WIRE_STATE(status_state) != expected_state ||
+        HIOS_SUPERVISOR_WIRE_ACTION(status_state) != expected_action ||
+        response.generation != expected_generation ||
+        response.notification_badge != HIOS_SUPERVISOR_RESPONSE_BADGE) {
+        printf("HIOS_SUPERVISOR_ERROR bounded_rpc id=%" PRIuPTR
+               " op=%" PRIuPTR " status=%" PRIuPTR
+               " expected=%" PRIuPTR " sequence=%" PRIu64 "\n",
+               (uintptr_t)request_id, (uintptr_t)opcode,
+               (uintptr_t)HIOS_SUPERVISOR_WIRE_STATUS(status_state),
+               (uintptr_t)expected_status, response.sequence);
         return -1;
     }
     return 0;
 }
 
-/* seL4 transports the IPC; the pure decoder validates the envelope and
- * copies the actual returned sequence/service/generation/type tuple. */
+/* The shared-page transport provides the response data. Construct the old
+ * logical reply envelope only for the pure, independently tested wire decoder.
+ */
 static int hios_supervisor_event_peek(
-    seL4_CPtr request_endpoint, seL4_CPtr reply_endpoint,
-    seL4_Word expected_sequence, seL4_Word requested_service_id,
-    seL4_Word requested_generation, hios_guardian_event_t *event)
+    seL4_CPtr request_notification,
+    seL4_CPtr response_notification,
+    seL4_Word expected_sequence,
+    seL4_Word requested_service_id,
+    seL4_Word requested_generation,
+    hios_guardian_event_t *event)
 {
     if (event == NULL || expected_sequence == 0 ||
         requested_service_id == 0 || requested_generation == 0) {
@@ -3001,30 +3031,25 @@ static int hios_supervisor_event_peek(
         return -1;
     }
 
-    seL4_Word wire = HIOS_SUPERVISOR_WIRE_HEADER(
-        HIOS_SUPERVISOR_PROTOCOL_VERSION, HIOS_SUPERVISOR_OP_EVENT_PEEK,
-        requested_service_id);
-    seL4_Word request_id = expected_sequence;
-    seL4_Word generation = requested_generation;
-    seL4_Word value = 0;
-    seL4_SendWithMRs(request_endpoint,
-        seL4_MessageInfo_new(HIOS_SUPERVISOR_REQUEST_LABEL, 0, 0, 4),
-        &wire, &request_id, &generation, &value);
+    hios_supervisor_ipc_response_t response = {0};
+    if (hios_supervisor_rpc_call(
+            request_notification, response_notification,
+            expected_sequence, HIOS_SUPERVISOR_OP_EVENT_PEEK,
+            requested_service_id, requested_generation, 0,
+            &response) != 0) {
+        puts("HIOS_GUARDIAN_ERROR event_peek_transport_failed");
+        return -1;
+    }
 
-    seL4_Word badge = 0, reply_wire = 0, reply_id = 0;
-    seL4_Word status_state = 0, reply_generation = 0;
-    const seL4_MessageInfo_t reply = seL4_RecvWithMRs(
-        reply_endpoint, &badge, &reply_wire, &reply_id,
-        &status_state, &reply_generation);
     const hios_supervisor_reply_frame_t frame = {
-        (hios_word_t)seL4_MessageInfo_get_label(reply),
-        (hios_word_t)seL4_MessageInfo_get_length(reply),
-        (hios_word_t)seL4_MessageInfo_get_extraCaps(reply),
-        (hios_word_t)badge,
-        (hios_word_t)reply_wire,
-        (hios_word_t)reply_id,
-        (hios_word_t)status_state,
-        (hios_word_t)reply_generation
+        (hios_word_t)HIOS_SUPERVISOR_REPLY_LABEL,
+        4u,
+        0u,
+        0u,
+        (hios_word_t)response.wire,
+        (hios_word_t)response.request_id,
+        (hios_word_t)response.status_state,
+        (hios_word_t)response.generation
     };
     hios_supervisor_event_t decoded = {0};
     const hios_supervisor_wire_decode_status_t status =
