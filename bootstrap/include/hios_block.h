@@ -68,6 +68,7 @@ typedef struct {
 typedef struct {
     const uint8_t *image;
     size_t image_size;
+    uint32_t logical_block_size;
 } hios_mem_block_provider_t;
 
 hios_block_status_t hios_block_device_init(
