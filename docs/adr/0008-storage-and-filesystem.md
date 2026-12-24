@@ -5,6 +5,16 @@
 - Decision owner: HIOS project owner
 - Related: ADR-0002 (native ABI and IPC), ADR-0003 (driver model), ADR-0004 (DMA/IOMMU), ADR-0007 (VSpace/ASID isolation), ADR-0006 (application/runtime and packages)
 
+
+## Owner direction recorded 2026-12-24 — initial filesystem and desktop reference
+
+This owner-directed selection supersedes the provisional APFS-inspired/HIOFS future direction, FAT32-first prototype, ext2-as-secondary candidate, and macOS Tahoe 26 / Big Sur–Monterey mixed-reference statements elsewhere in this draft. The older passages remain historical research context and must not be interpreted as the current choice.
+
+- **Initial root filesystem: ext2, read-only.** It supports files larger than 4 GiB and offers a relatively bounded first read-only filesystem parser/server. FAT32 is excluded from root use because of its 4 GiB-minus-one-byte file-size ceiling. No writable filesystem is selected yet.
+- **Primary desktop visual reference: macOS Big Sur 11.0.** Monterey 12 may be consulted for interaction refinements only; Big Sur is the canonical visual baseline. HIOS will create its own implementation, branding and assets and will not claim macOS compatibility.
+- ext4 remains a later evaluation candidate for writable volumes after block/VFS contracts, DMA/IRQ isolation, crash consistency, recovery and donor licensing are qualified. exFAT is a possible future interchange filesystem, not root.
+- This selection fixes the initial direction only. ADR-0008 remains PROPOSED; no donor import, physical NVMe operation, writable mount, firmware or partition operation is authorized.
+
 ## Context
 
 HIOS needs persistent storage for system state, applications, user data, package transactions, audit records and quarantined input. The target platform (HP EliteBook x360 1030 G4) reports a SK hynix BC511 NVMe controller at PCI 6f:00.0 (1c5c:1339), with a 476.9 GB device currently used by the owner's Kali installation. This is Linux-observed inventory, not HIOS driver support or permission to access the owner's data.
