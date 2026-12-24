@@ -92,6 +92,13 @@ The report currently recommends GOP for first display, FreeBSD NVMe and xHCI as 
 The preliminary comparison is historical context; ADR-0001 selects standalone seL4. Issue #3 remains open for deeper, independently checked driver/dependency analysis.
 
 
+## Storage, block layer and filesystem implementation
+
+| Artifact | Status | Notes |
+|---|---|---|
+| [Storage/filesystem implementation plan](HIOS-STORAGE-AND-FILESYSTEM-IMPLEMENTATION-PLAN.md) | DESIGN / ADR-0008 PROPOSED | Establishes host-only block/GPT gates, no physical NVMe or user-data access, and the selected ext2 read-only first filesystem proof. |
+| [Read-only block and GPT prototype](HIOS-READONLY-BLOCK-AND-GPT-PROTOTYPE.md) | IMPLEMENTATION SUBMITTED / HOST CI PENDING | Adds a bounded read-only block-session contract, deterministic memory image provider, and primary/backup GPT parser. No write path, physical driver, VFS or ext2 parser is included yet. |
+
 ## seL4 initial-task and bootstrap audit
 
 | Artifact | Status | Notes |
