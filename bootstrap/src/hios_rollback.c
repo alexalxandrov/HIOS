@@ -91,6 +91,11 @@ hios_rollback_status_t hios_rollback_mark_complete(
     if (!find_token(journal, token, &index)) {
         return HIOS_ROLLBACK_BAD_ARGUMENT;
     }
+    const uint64_t valid_mask = journal->count == HIOS_ROLLBACK_MAX_ACTIONS
+        ? UINT64_MAX : ((UINT64_C(1) << journal->count) - 1u);
+    if ((journal->actions[index].dependencies & ~valid_mask) != 0) {
+        return HIOS_ROLLBACK_BAD_DEPENDENCY;
+    }
     for (size_t dependency = 0; dependency < journal->count; ++dependency) {
         const uint64_t bit = UINT64_C(1) << dependency;
         if ((journal->actions[index].dependencies & bit) != 0 &&
