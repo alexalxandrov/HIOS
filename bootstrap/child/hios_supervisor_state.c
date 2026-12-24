@@ -1,70 +1,282 @@
-/* Fixed-size, capability-free lifecycle metadata. SPDX-License-Identifier: MIT. */
+/* Fixed-size lifecycle metadata and bounded event queue. SPDX-License-Identifier: MIT. */
 #include "hios_supervisor_state.h"
-static hios_supervisor_service_record_t *find_service(hios_supervisor_registry_t *r, hios_word_t id) {
-    if (id == HIOS_SUPERVISOR_SERVICE_SERVER_ID) return &r->services[0];
-    if (id == HIOS_SUPERVISOR_SERVICE_CLIENT_ID) return &r->services[1];
+
+static hios_supervisor_service_record_t *find_service(
+    hios_supervisor_registry_t *registry, hios_word_t id)
+{
+    if (id == HIOS_SUPERVISOR_SERVICE_SERVER_ID) return &registry->services[0];
+    if (id == HIOS_SUPERVISOR_SERVICE_CLIENT_ID) return &registry->services[1];
     return 0;
 }
-void hios_supervisor_registry_init(hios_supervisor_registry_t *r) {
-    if (!r) return;
+
+void hios_supervisor_registry_init(hios_supervisor_registry_t *registry)
+{
+    if (!registry) return;
     for (hios_word_t i = 0; i < HIOS_SUPERVISOR_MAX_SERVICES; ++i) {
-        r->services[i].generation = 0; r->services[i].state = HIOS_SUPERVISOR_STATE_STOPPED; r->services[i].registered = 0u;
+        registry->services[i].generation = 0;
+        registry->services[i].state = HIOS_SUPERVISOR_STATE_STOPPED;
+        registry->services[i].registered = 0u;
     }
+    for (hios_word_t i = 0; i < HIOS_SUPERVISOR_EVENT_QUEUE_CAPACITY; ++i) {
+        registry->events[i].sequence = 0;
+        registry->events[i].service_id = 0;
+        registry->events[i].generation = 0;
+        registry->events[i].type = 0;
+    }
+    registry->event_head = 0;
+    registry->event_count = 0;
+    registry->last_event_sequence = 0;
 }
-hios_bool_t hios_ledger_transition_allowed(hios_word_t from, hios_word_t to) {
+
+hios_bool_t hios_ledger_transition_allowed(hios_word_t from, hios_word_t to)
+{
     return (from == HIOS_SUPERVISOR_STATE_STOPPED && to == HIOS_SUPERVISOR_STATE_STARTING) ||
            (from == HIOS_SUPERVISOR_STATE_STARTING && to == HIOS_SUPERVISOR_STATE_RUNNING) ||
-           (from == HIOS_SUPERVISOR_STATE_RUNNING && (to == HIOS_SUPERVISOR_STATE_FAULTED || to == HIOS_SUPERVISOR_STATE_STOPPING)) ||
+           (from == HIOS_SUPERVISOR_STATE_RUNNING &&
+               (to == HIOS_SUPERVISOR_STATE_FAULTED || to == HIOS_SUPERVISOR_STATE_STOPPING)) ||
            (from == HIOS_SUPERVISOR_STATE_FAULTED && to == HIOS_SUPERVISOR_STATE_STOPPING) ||
            (from == HIOS_SUPERVISOR_STATE_STOPPING && to == HIOS_SUPERVISOR_STATE_STOPPED);
 }
-static void response_init(const hios_supervisor_request_t *q, hios_supervisor_response_t *p) {
-    p->version = HIOS_SUPERVISOR_PROTOCOL_VERSION; p->opcode = q->opcode; p->request_id = q->request_id;
-    p->status = HIOS_SUPERVISOR_STATUS_OK; p->service_id = q->service_id; p->generation = q->generation; p->state = HIOS_SUPERVISOR_STATE_STOPPED; p->action = HIOS_SUPERVISOR_ACTION_NONE;
+
+static void response_init(
+    const hios_supervisor_request_t *request,
+    hios_supervisor_response_t *response)
+{
+    response->version = HIOS_SUPERVISOR_PROTOCOL_VERSION;
+    response->opcode = request->opcode;
+    response->request_id = request->request_id;
+    response->status = HIOS_SUPERVISOR_STATUS_OK;
+    response->service_id = request->service_id;
+    response->generation = request->generation;
+    response->state = HIOS_SUPERVISOR_STATE_STOPPED;
+    response->action = HIOS_SUPERVISOR_ACTION_NONE;
 }
-int hios_supervisor_registry_handle(hios_supervisor_registry_t *r, hios_word_t supervisor_generation, const hios_supervisor_request_t *q, hios_supervisor_response_t *p) {
-    if (!r || !q || !p) return -1;
-    response_init(q, p);
-    if (q->version != HIOS_SUPERVISOR_PROTOCOL_VERSION) { p->status = HIOS_SUPERVISOR_STATUS_BAD_MESSAGE; return 0; }
-    if (q->opcode == HIOS_SUPERVISOR_OP_PING) {
-        if (q->service_id != 0 || q->value != 0) p->status = HIOS_SUPERVISOR_STATUS_BAD_MESSAGE;
-        else if (q->generation != supervisor_generation) p->status = HIOS_SUPERVISOR_STATUS_STALE_GENERATION;
+
+static hios_bool_t event_matches_state(hios_word_t state, hios_word_t event_type)
+{
+    switch (event_type) {
+    case HIOS_SUPERVISOR_EVENT_STARTING:
+        return state == HIOS_SUPERVISOR_STATE_STARTING;
+    case HIOS_SUPERVISOR_EVENT_RUNNING:
+    case HIOS_SUPERVISOR_EVENT_HEALTHY:
+        return state == HIOS_SUPERVISOR_STATE_RUNNING;
+    case HIOS_SUPERVISOR_EVENT_FAULTED:
+        return state == HIOS_SUPERVISOR_STATE_FAULTED;
+    case HIOS_SUPERVISOR_EVENT_STOPPING:
+        return state == HIOS_SUPERVISOR_STATE_STOPPING;
+    case HIOS_SUPERVISOR_EVENT_STOPPED:
+        return state == HIOS_SUPERVISOR_STATE_STOPPED;
+    default:
+        return 0u;
+    }
+}
+
+static void response_from_event(
+    const hios_supervisor_event_t *event,
+    hios_supervisor_response_t *response)
+{
+    response->service_id = event->service_id;
+    response->generation = event->generation;
+    response->state = event->type;
+    response->action = HIOS_SUPERVISOR_ACTION_NONE;
+}
+
+static int handle_event_peek(
+    const hios_supervisor_registry_t *registry,
+    const hios_supervisor_request_t *request,
+    hios_supervisor_response_t *response)
+{
+    if (request->request_id == 0 || request->service_id == 0 ||
+        request->generation == 0 || request->value != 0) {
+        response->status = HIOS_SUPERVISOR_STATUS_BAD_MESSAGE;
         return 0;
     }
-    hios_supervisor_service_record_t *s = find_service(r, q->service_id);
-    if (!s) { p->status = HIOS_SUPERVISOR_STATUS_BAD_SERVICE; return 0; }
-    p->generation = s->generation; p->state = s->state;
-    switch (q->opcode) {
+    if (registry->event_count == 0) {
+        response->status = HIOS_SUPERVISOR_STATUS_QUEUE_EMPTY;
+        return 0;
+    }
+    const hios_supervisor_event_t *head = &registry->events[registry->event_head];
+    response_from_event(head, response);
+    if (request->request_id != head->sequence ||
+        request->service_id != head->service_id ||
+        request->generation != head->generation) {
+        response->status = HIOS_SUPERVISOR_STATUS_STALE_EVENT;
+    }
+    return 0;
+}
+
+static int handle_event_ack(
+    hios_supervisor_registry_t *registry,
+    const hios_supervisor_request_t *request,
+    hios_supervisor_response_t *response)
+{
+    if (request->request_id == 0 || request->service_id == 0 ||
+        request->generation == 0 || request->value != 0) {
+        response->status = HIOS_SUPERVISOR_STATUS_BAD_MESSAGE;
+        return 0;
+    }
+    if (registry->event_count == 0) {
+        response->status = HIOS_SUPERVISOR_STATUS_QUEUE_EMPTY;
+        return 0;
+    }
+    const hios_supervisor_event_t *head = &registry->events[registry->event_head];
+    response_from_event(head, response);
+    if (request->request_id != head->sequence ||
+        request->service_id != head->service_id ||
+        request->generation != head->generation) {
+        response->status = HIOS_SUPERVISOR_STATUS_STALE_EVENT;
+        return 0;
+    }
+    registry->event_head =
+        (registry->event_head + 1u) % HIOS_SUPERVISOR_EVENT_QUEUE_CAPACITY;
+    --registry->event_count;
+    return 0;
+}
+
+static int handle_event_push(
+    hios_supervisor_registry_t *registry,
+    const hios_supervisor_request_t *request,
+    hios_supervisor_response_t *response,
+    hios_supervisor_service_record_t *service)
+{
+    response->generation = service->generation;
+    response->state = service->state;
+    if (!service->registered) {
+        response->status = HIOS_SUPERVISOR_STATUS_NOT_FOUND;
+        return 0;
+    }
+    if (request->generation != service->generation) {
+        response->status = HIOS_SUPERVISOR_STATUS_STALE_GENERATION;
+        return 0;
+    }
+    if (!event_matches_state(service->state, request->value)) {
+        response->status = HIOS_SUPERVISOR_STATUS_BAD_EVENT;
+        return 0;
+    }
+    if (request->request_id == 0 ||
+        request->request_id <= registry->last_event_sequence) {
+        response->status = HIOS_SUPERVISOR_STATUS_STALE_EVENT;
+        return 0;
+    }
+    if (registry->event_count >= HIOS_SUPERVISOR_EVENT_QUEUE_CAPACITY) {
+        response->status = HIOS_SUPERVISOR_STATUS_QUEUE_FULL;
+        return 0;
+    }
+
+    const hios_word_t tail =
+        (registry->event_head + registry->event_count) %
+        HIOS_SUPERVISOR_EVENT_QUEUE_CAPACITY;
+    hios_supervisor_event_t *event = &registry->events[tail];
+    event->sequence = request->request_id;
+    event->service_id = request->service_id;
+    event->generation = request->generation;
+    event->type = request->value;
+    ++registry->event_count;
+    registry->last_event_sequence = request->request_id;
+
+    if (request->value == HIOS_SUPERVISOR_EVENT_FAULTED) {
+        response->action = HIOS_SUPERVISOR_ACTION_ESCALATE_FAULT_TO_GUARDIAN;
+    }
+    return 0;
+}
+
+int hios_supervisor_registry_handle(
+    hios_supervisor_registry_t *registry,
+    hios_word_t supervisor_generation,
+    const hios_supervisor_request_t *request,
+    hios_supervisor_response_t *response)
+{
+    if (!registry || !request || !response) return -1;
+    response_init(request, response);
+    if (request->version != HIOS_SUPERVISOR_PROTOCOL_VERSION) {
+        response->status = HIOS_SUPERVISOR_STATUS_BAD_MESSAGE;
+        return 0;
+    }
+    if (request->opcode == HIOS_SUPERVISOR_OP_PING) {
+        if (request->service_id != 0 || request->value != 0) {
+            response->status = HIOS_SUPERVISOR_STATUS_BAD_MESSAGE;
+        } else if (request->generation != supervisor_generation) {
+            response->status = HIOS_SUPERVISOR_STATUS_STALE_GENERATION;
+        }
+        return 0;
+    }
+    if (request->opcode == HIOS_SUPERVISOR_OP_EVENT_PEEK) {
+        return handle_event_peek(registry, request, response);
+    }
+    if (request->opcode == HIOS_SUPERVISOR_OP_EVENT_ACK) {
+        return handle_event_ack(registry, request, response);
+    }
+
+    hios_supervisor_service_record_t *service =
+        find_service(registry, request->service_id);
+    if (!service) {
+        response->status = HIOS_SUPERVISOR_STATUS_BAD_SERVICE;
+        return 0;
+    }
+    response->generation = service->generation;
+    response->state = service->state;
+
+    if (request->opcode == HIOS_SUPERVISOR_OP_EVENT_PUSH) {
+        return handle_event_push(registry, request, response, service);
+    }
+
+    switch (request->opcode) {
     case HIOS_SUPERVISOR_OP_REGISTER:
-        if (s->registered) p->status = HIOS_SUPERVISOR_STATUS_DUPLICATE_SERVICE;
-        else if (q->generation == 0 || q->value != HIOS_SUPERVISOR_STATE_STARTING) p->status = HIOS_SUPERVISOR_STATUS_BAD_STATE;
-        else if (q->generation <= s->generation) p->status = HIOS_SUPERVISOR_STATUS_STALE_GENERATION;
-        else { s->generation = q->generation; s->state = HIOS_SUPERVISOR_STATE_STARTING; s->registered = 1u; }
+        if (service->registered) {
+            response->status = HIOS_SUPERVISOR_STATUS_DUPLICATE_SERVICE;
+        } else if (request->generation == 0 ||
+                   request->value != HIOS_SUPERVISOR_STATE_STARTING) {
+            response->status = HIOS_SUPERVISOR_STATUS_BAD_STATE;
+        } else if (request->generation <= service->generation) {
+            response->status = HIOS_SUPERVISOR_STATUS_STALE_GENERATION;
+        } else {
+            service->generation = request->generation;
+            service->state = HIOS_SUPERVISOR_STATE_STARTING;
+            service->registered = 1u;
+        }
         break;
     case HIOS_SUPERVISOR_OP_TRANSITION:
-        if (!s->registered) p->status = HIOS_SUPERVISOR_STATUS_NOT_FOUND;
-        else if (q->generation != s->generation) p->status = HIOS_SUPERVISOR_STATUS_STALE_GENERATION;
-        else if (q->value > HIOS_SUPERVISOR_STATE_STOPPING) p->status = HIOS_SUPERVISOR_STATUS_BAD_STATE;
-        else if (!hios_ledger_transition_allowed(s->state, q->value)) p->status = HIOS_SUPERVISOR_STATUS_ILLEGAL_TRANSITION;
-        else {
-            if (s->state == HIOS_SUPERVISOR_STATE_RUNNING && q->value == HIOS_SUPERVISOR_STATE_FAULTED) {
-                p->action = HIOS_SUPERVISOR_ACTION_ESCALATE_FAULT_TO_GUARDIAN;
+        if (!service->registered) {
+            response->status = HIOS_SUPERVISOR_STATUS_NOT_FOUND;
+        } else if (request->generation != service->generation) {
+            response->status = HIOS_SUPERVISOR_STATUS_STALE_GENERATION;
+        } else if (request->value > HIOS_SUPERVISOR_STATE_STOPPING) {
+            response->status = HIOS_SUPERVISOR_STATUS_BAD_STATE;
+        } else if (!hios_ledger_transition_allowed(service->state, request->value)) {
+            response->status = HIOS_SUPERVISOR_STATUS_ILLEGAL_TRANSITION;
+        } else {
+            if (service->state == HIOS_SUPERVISOR_STATE_RUNNING &&
+                request->value == HIOS_SUPERVISOR_STATE_FAULTED) {
+                response->action = HIOS_SUPERVISOR_ACTION_ESCALATE_FAULT_TO_GUARDIAN;
             }
-            s->state = q->value;
+            service->state = request->value;
         }
         break;
     case HIOS_SUPERVISOR_OP_QUERY:
-        if (!s->registered) p->status = HIOS_SUPERVISOR_STATUS_NOT_FOUND;
-        else if (q->generation != 0 && q->generation != s->generation) p->status = HIOS_SUPERVISOR_STATUS_STALE_GENERATION;
+        if (!service->registered) {
+            response->status = HIOS_SUPERVISOR_STATUS_NOT_FOUND;
+        } else if (request->generation != 0 &&
+                   request->generation != service->generation) {
+            response->status = HIOS_SUPERVISOR_STATUS_STALE_GENERATION;
+        }
         break;
     case HIOS_SUPERVISOR_OP_UNREGISTER:
-        if (!s->registered) p->status = HIOS_SUPERVISOR_STATUS_NOT_FOUND;
-        else if (q->generation != s->generation) p->status = HIOS_SUPERVISOR_STATUS_STALE_GENERATION;
-        else if (q->value != 0 || s->state != HIOS_SUPERVISOR_STATE_STOPPED) p->status = HIOS_SUPERVISOR_STATUS_BAD_STATE;
-        else s->registered = 0u;
+        if (!service->registered) {
+            response->status = HIOS_SUPERVISOR_STATUS_NOT_FOUND;
+        } else if (request->generation != service->generation) {
+            response->status = HIOS_SUPERVISOR_STATUS_STALE_GENERATION;
+        } else if (request->value != 0 ||
+                   service->state != HIOS_SUPERVISOR_STATE_STOPPED) {
+            response->status = HIOS_SUPERVISOR_STATUS_BAD_STATE;
+        } else {
+            service->registered = 0u;
+        }
         break;
-    default: p->status = HIOS_SUPERVISOR_STATUS_BAD_OPERATION; break;
+    default:
+        response->status = HIOS_SUPERVISOR_STATUS_BAD_OPERATION;
+        break;
     }
-    p->generation = s->generation; p->state = s->state;
+    response->generation = service->generation;
+    response->state = service->state;
     return 0;
 }

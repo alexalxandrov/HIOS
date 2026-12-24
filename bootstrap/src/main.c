@@ -1851,6 +1851,10 @@ static int run_persistent_supervisor_tcb_experiment(
     if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,7u,3u,1u,0u,3u,2u,1u,2u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
     if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,8u,4u,1u,0u,0u,0u,1u,2u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
     if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,9u,3u,1u,1u,3u,0u,1u,3u,HIOS_SUPERVISOR_ACTION_ESCALATE_FAULT_TO_GUARDIAN)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,25u,HIOS_SUPERVISOR_OP_EVENT_PUSH,1u,1u,HIOS_SUPERVISOR_EVENT_FAULTED,HIOS_SUPERVISOR_STATUS_OK,1u,HIOS_SUPERVISOR_EVENT_FAULTED,HIOS_SUPERVISOR_ACTION_ESCALATE_FAULT_TO_GUARDIAN)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,25u,HIOS_SUPERVISOR_OP_EVENT_PEEK,1u,1u,0u,HIOS_SUPERVISOR_STATUS_OK,1u,HIOS_SUPERVISOR_EVENT_FAULTED,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,25u,HIOS_SUPERVISOR_OP_EVENT_ACK,1u,1u,0u,HIOS_SUPERVISOR_STATUS_OK,1u,HIOS_SUPERVISOR_EVENT_FAULTED,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,25u,HIOS_SUPERVISOR_OP_EVENT_PEEK,1u,1u,0u,HIOS_SUPERVISOR_STATUS_QUEUE_EMPTY,1u,HIOS_SUPERVISOR_STATE_STOPPED,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
     puts("HIOS_SUPERVISOR_GUARDIAN_INTENT action=ESCALATE_FAULT_TO_GUARDIAN service=1 capability_grant=0 guardian_executes=0");
     if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,10u,3u,1u,1u,4u,0u,1u,4u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
     if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,11u,3u,1u,1u,0u,0u,1u,0u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
@@ -1861,13 +1865,41 @@ static int run_persistent_supervisor_tcb_experiment(
     if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,16u,3u,1u,2u,2u,0u,2u,2u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
     if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,17u,2u,2u,1u,1u,0u,1u,1u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
     if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,18u,3u,2u,1u,2u,0u,1u,2u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,30u,HIOS_SUPERVISOR_OP_EVENT_PUSH,2u,1u,HIOS_SUPERVISOR_EVENT_RUNNING,HIOS_SUPERVISOR_STATUS_OK,1u,HIOS_SUPERVISOR_EVENT_RUNNING,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,31u,HIOS_SUPERVISOR_OP_EVENT_PUSH,2u,1u,HIOS_SUPERVISOR_EVENT_HEALTHY,HIOS_SUPERVISOR_STATUS_OK,1u,HIOS_SUPERVISOR_EVENT_HEALTHY,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,30u,HIOS_SUPERVISOR_OP_EVENT_PEEK,2u,1u,0u,HIOS_SUPERVISOR_STATUS_OK,1u,HIOS_SUPERVISOR_EVENT_RUNNING,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,31u,HIOS_SUPERVISOR_OP_EVENT_ACK,2u,1u,0u,HIOS_SUPERVISOR_STATUS_STALE_EVENT,1u,HIOS_SUPERVISOR_EVENT_RUNNING,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,30u,HIOS_SUPERVISOR_OP_EVENT_PEEK,2u,1u,0u,HIOS_SUPERVISOR_STATUS_OK,1u,HIOS_SUPERVISOR_EVENT_RUNNING,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,30u,HIOS_SUPERVISOR_OP_EVENT_ACK,2u,1u,0u,HIOS_SUPERVISOR_STATUS_OK,1u,HIOS_SUPERVISOR_EVENT_RUNNING,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,31u,HIOS_SUPERVISOR_OP_EVENT_PEEK,2u,1u,0u,HIOS_SUPERVISOR_STATUS_OK,1u,HIOS_SUPERVISOR_EVENT_HEALTHY,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,31u,HIOS_SUPERVISOR_OP_EVENT_ACK,2u,1u,0u,HIOS_SUPERVISOR_STATUS_OK,1u,HIOS_SUPERVISOR_EVENT_HEALTHY,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,31u,HIOS_SUPERVISOR_OP_EVENT_PEEK,2u,1u,0u,HIOS_SUPERVISOR_STATUS_QUEUE_EMPTY,1u,HIOS_SUPERVISOR_STATE_STOPPED,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    for (seL4_Word sequence=32; sequence<=35; ++sequence) {
+        if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,sequence,HIOS_SUPERVISOR_OP_EVENT_PUSH,2u,1u,HIOS_SUPERVISOR_EVENT_HEALTHY,HIOS_SUPERVISOR_STATUS_OK,1u,HIOS_SUPERVISOR_EVENT_HEALTHY,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    }
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,36u,HIOS_SUPERVISOR_OP_EVENT_PUSH,2u,1u,HIOS_SUPERVISOR_EVENT_HEALTHY,HIOS_SUPERVISOR_STATUS_QUEUE_FULL,1u,HIOS_SUPERVISOR_STATE_RUNNING,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,33u,HIOS_SUPERVISOR_OP_EVENT_ACK,2u,1u,0u,HIOS_SUPERVISOR_STATUS_STALE_EVENT,1u,HIOS_SUPERVISOR_EVENT_HEALTHY,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,32u,HIOS_SUPERVISOR_OP_EVENT_ACK,2u,1u,0u,HIOS_SUPERVISOR_STATUS_OK,1u,HIOS_SUPERVISOR_EVENT_HEALTHY,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,36u,HIOS_SUPERVISOR_OP_EVENT_PUSH,2u,1u,HIOS_SUPERVISOR_EVENT_HEALTHY,HIOS_SUPERVISOR_STATUS_OK,1u,HIOS_SUPERVISOR_EVENT_HEALTHY,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    for (seL4_Word sequence=33; sequence<=36; ++sequence) {
+        if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,sequence,HIOS_SUPERVISOR_OP_EVENT_PEEK,2u,1u,0u,HIOS_SUPERVISOR_STATUS_OK,1u,HIOS_SUPERVISOR_EVENT_HEALTHY,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+        if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,sequence,HIOS_SUPERVISOR_OP_EVENT_ACK,2u,1u,0u,HIOS_SUPERVISOR_STATUS_OK,1u,HIOS_SUPERVISOR_EVENT_HEALTHY,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    }
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,36u,HIOS_SUPERVISOR_OP_EVENT_PEEK,2u,1u,0u,HIOS_SUPERVISOR_STATUS_QUEUE_EMPTY,1u,HIOS_SUPERVISOR_STATE_STOPPED,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,36u,HIOS_SUPERVISOR_OP_EVENT_PUSH,2u,1u,HIOS_SUPERVISOR_EVENT_HEALTHY,HIOS_SUPERVISOR_STATUS_STALE_EVENT,1u,HIOS_SUPERVISOR_STATE_RUNNING,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,37u,HIOS_SUPERVISOR_OP_EVENT_PUSH,2u,1u,99u,HIOS_SUPERVISOR_STATUS_BAD_EVENT,1u,HIOS_SUPERVISOR_STATE_RUNNING,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,37u,HIOS_SUPERVISOR_OP_EVENT_PUSH,2u,1u,HIOS_SUPERVISOR_EVENT_HEALTHY,HIOS_SUPERVISOR_STATUS_OK,1u,HIOS_SUPERVISOR_EVENT_HEALTHY,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,37u,HIOS_SUPERVISOR_OP_EVENT_PEEK,2u,1u,0u,HIOS_SUPERVISOR_STATUS_OK,1u,HIOS_SUPERVISOR_EVENT_HEALTHY,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,37u,HIOS_SUPERVISOR_OP_EVENT_ACK,2u,1u,0u,HIOS_SUPERVISOR_STATUS_OK,1u,HIOS_SUPERVISOR_EVENT_HEALTHY,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,37u,HIOS_SUPERVISOR_OP_EVENT_PEEK,2u,1u,0u,HIOS_SUPERVISOR_STATUS_QUEUE_EMPTY,1u,HIOS_SUPERVISOR_STATE_STOPPED,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
+    puts("HIOS_SUPERVISOR_EVENT_QUEUE_PASS capacity=4 sequence_monotonic=1 peek_non_destructive=1 ack_exact_head=1 backpressure=1 retry_without_sequence_loss=1 replay_rejected=1 authority=guardian_request_endpoint_only");
     if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,19u,5u,2u,1u,0u,6u,1u,2u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
     if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,20u,3u,2u,1u,4u,0u,1u,4u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
     if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,21u,3u,2u,1u,0u,0u,1u,0u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
     if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,22u,5u,2u,1u,0u,0u,1u,0u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
     if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,23u,2u,99u,1u,1u,5u,1u,0u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
     if (hios_supervisor_test_rpc(request_endpoint,reply_endpoint,24u,6u,1u,2u,0u,3u,2u,2u,HIOS_SUPERVISOR_ACTION_NONE)!=0) return -1;
-    puts("HIOS_SUPERVISOR_LEDGER_PASS services=2 monotonic_generations=1 bounded_transitions=1 stale_rejected=1 query=1 fault_escalation_intent=1 guardian_executes=0 authority=endpoint_only");
+    puts("HIOS_SUPERVISOR_LEDGER_PASS services=2 monotonic_generations=1 bounded_transitions=1 stale_rejected=1 query=1 fault_escalation_intent=1 guardian_executes=0 event_queue=1 capacity=4 authority=endpoint_only");
 
     if (seL4_DebugCapIdentify(supervisor_tcb) == HIOS_CAP_TAG_NULL ||
         seL4_DebugCapIdentify(supervisor_cnode) == HIOS_CAP_TAG_NULL ||
