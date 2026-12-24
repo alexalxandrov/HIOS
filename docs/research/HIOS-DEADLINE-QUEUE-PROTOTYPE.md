@@ -1,6 +1,6 @@
 # HIOS fixed-capacity deadline queue prototype
 
-**Status:** Implemented as an allocation-free C module on `feature/guardian-resource-accounting-prototype`. Exact-head host/QEMU/UEFI validation is pending for the current branch revision. The queue is linked into the freestanding Bootstrap target, but no hardware timer, IRQ or service callback is wired to it.
+**Status:** Implemented as an allocation-free C module on `feature/guardian-resource-accounting-prototype`. Exact-head host, native QEMU and UEFI/OVMF validation passed on source SHA `d5a09ba7200a9b9fa281b50a6deed99f7acb2c61`. The queue is linked into the freestanding Bootstrap target, but no hardware timer, IRQ or service callback is wired to it.
 
 ## Contract
 
@@ -46,6 +46,8 @@ The seL4 kernel's APIC timer and scheduling contexts remain separate from a user
 
 ## Validation plan
 
-The C host test covers empty state, argument validation, stable equal-deadline ordering, exact due boundary, cancellation authority, generation cleanup, capacity saturation, ticket exhaustion and a deterministic 10,000-operation differential model. The source is compiled with `-std=c11 -Wall -Wextra -Werror -ffreestanding`; the same source is also linked into the freestanding Bootstrap target. QEMU and UEFI/OVMF still need to show that this added object does not alter the existing Guardian/Resource Accounting runtime.
+The C host test covers empty state, argument validation, stable equal-deadline ordering, exact due boundary, cancellation authority, generation cleanup, capacity saturation, ticket exhaustion and a deterministic 10,000-operation differential model. On source SHA `d5a09ba7200a9b9fa281b50a6deed99f7acb2c61`, the host test passed 58,850 checks; the same host workflow also passed 224 Resource Accounting checks, 11 Guardian-policy checks and 99 Python tests ([#51590289557](https://github.com/alexalxandrov/HIOS/actions/runs/51590289557)). The queue source is compiled with `-std=c11 -Wall -Wextra -Werror -ffreestanding` and linked into the freestanding Bootstrap target.
+
+Exact-head runtime integration checks also passed: native QEMU 10/10 cold runs ([#51590289302](https://github.com/alexalxandrov/HIOS/actions/runs/51590289302), [artifact #17770425937](https://github.com/alexalxandrov/HIOS/actions/runs/51590289302/artifacts/17770425937)); UEFI/OVMF 10/10 cold boots ([#51590289374](https://github.com/alexalxandrov/HIOS/actions/runs/51590289374), [artifact #17770885122](https://github.com/alexalxandrov/HIOS/actions/runs/51590289374/artifacts/17770885122)). These emulator runs verify that linking the queue object does not regress Guardian/Resource Accounting boot behavior. They do not invoke the deadline queue with a live clock/timer and do not test IRQ delivery, service wakeup or callback dispatch.
 
 Physical Target 001 qualification remains separate. This queue has no hardware dependencies and does not make a physical boot, timer precision or IRQ-routing claim.

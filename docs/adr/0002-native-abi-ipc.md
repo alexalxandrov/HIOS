@@ -111,3 +111,16 @@ A branch-local fixed-capacity deadline queue prototype is documented in [HIOS-DE
 The separate [x86 timer and IRQ ownership study](../research/HIOS-X86-TIMER-IRQ-OWNERSHIP.md) records the distinction between seL4's kernel-owned local-APIC scheduling timer, upstream PC99 HPET/PIT logical timers, monotonic clock readings, IRQHandler authority and Notification delivery. No timer source, timer-service placement, IRQ route, or capability delegation policy is selected.
 
 These prototypes are not evidence that ADR-0002's timeout/cancellation requirements are complete. In particular, IPC timeout and cancellation semantics, deadline wakeup integration, interrupt ownership, and target timing measurements remain open. ADR-0002 remains PROPOSED.
+
+
+## Exact-head follow-up validation — 2026-12-24
+
+The branch-local Guardian, Resource Accounting and fixed deadline-queue prototype were revalidated together on source SHA `d5a09ba7200a9b9fa281b50a6deed99f7acb2c61`:
+
+- Host workflow: [#51590289557](https://github.com/alexalxandrov/HIOS/actions/runs/51590289557) — 99 Python tests, 224 Resource Accounting checks, 11 Guardian-policy checks, and 58,850 deadline-queue checks (including 10,000 deterministic model operations).
+- Native QEMU: [#51590289302](https://github.com/alexalxandrov/HIOS/actions/runs/51590289302) — 10/10 cold runs.
+- UEFI/OVMF: [#51590289374](https://github.com/alexalxandrov/HIOS/actions/runs/51590289374) — 10/10 cold boots, 1280x800 fallback plus 1920x1080x32 negotiated mode validation.
+
+The deadline queue is only linked into Bootstrap and host-tested; it is not yet connected to a live clock, timer device, IRQ, Notification, service wakeup or cancellation protocol. The timer owner, hardware source, IRQ route and event-loop placement remain unselected. The hosted one-session formal-proof checkpoint was skipped by the public runner; no new formal-proof claim is made. Physical Target 001 remains unqualified.
+
+**Decision unchanged:** ADR-0002 remains **PROPOSED**. These results are prototype evidence, not owner acceptance of a public ABI, timeout contract, timer architecture or IRQ ownership model.
