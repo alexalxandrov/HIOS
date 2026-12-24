@@ -125,6 +125,29 @@ jobs:
           UBSAN_OPTIONS=halt_on_error=1 \
             "$RUNNER_TEMP/hios-clock-source-sanitized"
 
+      - name: Compile and run HIOS TSC conversion C tests
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -Wconversion -Wsign-conversion \
+            -I bootstrap/include \
+            tests/c/hios_tsc_clock_test.c bootstrap/child/hios_tsc_clock.c \
+            bootstrap/child/hios_clock_source.c \
+            -o "$RUNNER_TEMP/hios-tsc-clock-test"
+          "$RUNNER_TEMP/hios-tsc-clock-test"
+
+      - name: Run HIOS TSC conversion under ASan and UBSan
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -Wconversion -Wsign-conversion -O1 -g3 \
+            -fno-omit-frame-pointer -fsanitize=address,undefined \
+            -I bootstrap/include \
+            tests/c/hios_tsc_clock_test.c bootstrap/child/hios_tsc_clock.c \
+            bootstrap/child/hios_clock_source.c \
+            -o "$RUNNER_TEMP/hios-tsc-clock-sanitized"
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+          UBSAN_OPTIONS=halt_on_error=1 \
+            "$RUNNER_TEMP/hios-tsc-clock-sanitized"
+
       - name: Compile and run Supervisor v4 PEEK wire tests
         run: |
           set -Eeuo pipefail
