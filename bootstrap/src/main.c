@@ -1298,7 +1298,7 @@ static int validate_framebuffer_bootinfo(const seL4_BootInfo *bootinfo)
 
     if (tsc_status == HIOS_TSC_FREQ_STATUS_OK) {
         printf("HIOS_TSC_FREQUENCY_INFO_READY mhz=%" PRIu32
-               " source=sel4_bootinfo_integer_mhz\\n",
+               " source=sel4_bootinfo_integer_mhz\n",
                tsc_frequency_mhz);
     } else if (tsc_status == HIOS_TSC_FREQ_STATUS_NOT_FOUND) {
         puts("HIOS_TSC_FREQUENCY_INFO_UNAVAILABLE");
