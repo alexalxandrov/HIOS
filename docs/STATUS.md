@@ -1,19 +1,9 @@
-## 2026-12-24 — four-owner / seven-dimension Resource Ledger (PR #39 Draft)
-
-- Current branch code SHA at this documentation update: `135cca9ebd143b6ec26f146bc87ddc98b5653f41`. The ledger has four owner rows: server, client, resident Supervisor, and a temporary shared control-plane pool. The control pool is an accounting owner, not a runnable service.
-- Seven dimensions are tracked: TCBs, CSpace capacity, Frames, owned Untyped bytes, page-table objects, Endpoints, and Notifications. The Supervisor retains its full dedicated pool and object usage. Server/client usage is drained only after successful source-Untyped revoke. The temporary control pool accounts for three Endpoints, one Notification, one shared-owner Frame, and its own Untyped pool; its counters are released only after all descendants are deleted and source revoke succeeds.
-- The Supervisor receives no allocation/retype/revoke/device/IRQ/DMA authority. Bootstrap retains lifecycle authority. The root task checks retained Supervisor caps and verifies the temporary control pool returns to zero after revoke.
-- The previous exact-head three-service/six-dimension baseline passed host, 10/10 QEMU and 10/10 OVMF runs (see historical record below). The current four-owner/seven-dimension increment is being revalidated; the latest host attempt was cancelled during rapid branch updates, QEMU is running, and OVMF was cancelled. No pass is claimed for this newer increment until a single-SHA rerun completes.
-- The hosted seL4 X64 refinement workflow completed successfully on the current head. The formal one-session proof checkpoint is a separate gate and must not be described as passed unless its own result says so.
-- Explicit exclusions remain: Bootstrap/root-task resources, ASID-pool occupancy, individual occupied CSpace slots, kernel-internal memory and arbitrary global object classes. Untyped bytes describe owned source-pool footprints, not byte-precise descendant allocation.
-- ADR-0002 remains PROPOSED. Physical Target 001 qualification remains a separate user-operated step. PR #39 remains Draft/unmerged; `main` is unchanged at `ef25f6159625eb801edff2eb568d8bbc4401c5bc`.
-
-## Historical intermediate snapshot — two-service page-table accounting (superseded by the three-service ledger at the top of this file)
+## 2026-12-24 — explicit page-table object accounting (PR #39 draft)
 
 - Extended the per-service resource ledger from four to five dimensions by adding `HIOS_RESOURCE_PAGE_TABLES`.
 - Server and client each receive a quota of **four page-table objects**, corresponding to the PML4, PDPT, Page Directory and Page Table created for their isolated VSpace.
 - Each object is reserved before its actual `seL4_Untyped_Retype` call through the same fail-closed wrapper. Usage is released only after the service source Untyped is successfully revoked; the final runtime marker is emitted only after both user-service ledgers return to zero.
-- At this intermediate SHA, the Supervisor's own control-plane VSpace was not included. This was superseded by the three-service extension recorded at the top of this file; do not use this historical entry as the current resource scope.
+- The Supervisor's own control-plane VSpace is deliberately **not** included in this two-user-service ledger. TCB/CNode/VSpace and other control objects belonging to the control plane remain outside the current resource taxonomy and must not be described as accounted.
 - Exact-head source SHA `8b2659b788e0c5667bf8d88d25ceea7ef114e070`:
   - Host [#51591554724](https://github.com/alexalxandrov/HIOS/actions/runs/51591554724): **PASS** — 99 Python tests; Resource Accounting **289** checks; Guardian **11** checks; Deadline Queue **58,850** checks including 10,000 model operations.
   - Native QEMU [#51591554811](https://github.com/alexalxandrov/HIOS/actions/runs/51591554811): **PASS**, 10/10 independent cold runs. Evidence [artifact #17770561329](https://github.com/alexalxandrov/HIOS/actions/runs/51591554811/artifacts/17770561329), archive SHA-256 `8f91f0d14668fd99e03f3cd73c5cafcb1c6538668787c26f2a88b2757262fb21`.

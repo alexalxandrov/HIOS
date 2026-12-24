@@ -16,6 +16,7 @@ on:
       - feature/supervisor-guardian-intents
       - feature/target001-native-gop-mode
       - feature/supervisor-bounded-event-queue
+      - feature/guardian-resource-accounting-prototype
     paths:
       - "bootstrap/**"
       - "patches/sel4-17.0.0/*.patch"
@@ -25,6 +26,7 @@ on:
       - "tools/hios_build_manifest.py"
       - "docs/research/HIOS-PHYSICAL-DIAGNOSTICS.md"
       - "docs/STATUS.md"
+      - "docs/research/HIOS-RESOURCE-ACCOUNTING-PROTOTYPE.md"
       - ".github/workflows/hios-bootstrap-qemu.yml"
       - ".github/workflows/hios-uefi-grub-ovmf.yml"
   pull_request:

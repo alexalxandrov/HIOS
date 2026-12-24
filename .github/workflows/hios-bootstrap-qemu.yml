@@ -19,6 +19,7 @@ on:
       - feature/supervisor-guardian-intents
       - feature/target001-native-gop-mode
       - feature/supervisor-bounded-event-queue
+      - feature/guardian-resource-accounting-prototype
     paths:
       - "bootstrap/**"
       - "tools/verify_hios_child_elf.py"
@@ -29,6 +30,7 @@ on:
       - "docs/research/CHILD-TCB-CSPACE-ISOLATION-PLAN.md"
       - "docs/research/HIOS-PHYSICAL-DIAGNOSTICS.md"
       - "docs/STATUS.md"
+      - "docs/research/HIOS-RESOURCE-ACCOUNTING-PROTOTYPE.md"
       - ".github/workflows/hios-bootstrap-qemu.yml"
       - ".github/workflows/hios-uefi-grub-ovmf.yml"
   pull_request:
