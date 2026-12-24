@@ -4,8 +4,11 @@ on:
   push:
     branches:
       - feature/readonly-gpt-block-core-20261224
+      - feature/fatfs-r016-readonly-service-20261224
     paths:
       - 'services/storage/**'
+      - 'third_party/fatfs-r0.16/**'
+      - 'tests/c/hios_fatfs_test.c'
       - 'tests/c/hios_storage_test.c'
       - 'tests/c/hios_ext2_test.c'
       - 'tests/c/hios_storage_mount_test.c'
@@ -97,6 +100,30 @@ jobs:
             -o "$RUNNER_TEMP/hios-vfs-sanitized"
           ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
             UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-vfs-sanitized"
+      - name: Compile and run FatFs FAT32 read-only integration tests
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -Wno-unused-parameter -Wno-conversion -Wno-sign-conversion \
+            -I services/storage/include -I third_party/fatfs-r0.16 \
+            tests/c/hios_fatfs_test.c services/storage/src/hios_block.c \
+            services/storage/src/hios_gpt.c services/storage/src/hios_fatfs.c \
+            services/storage/src/hios_fatfs_diskio.c third_party/fatfs-r0.16/ff.c \
+            -o "$RUNNER_TEMP/hios-fatfs-readonly-test"
+          "$RUNNER_TEMP/hios-fatfs-readonly-test"
+      - name: Run FatFs FAT32 integration under ASan and UBSan
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -fno-omit-frame-pointer -fsanitize=address,undefined \
+            -Wno-unused-parameter -Wno-conversion -Wno-sign-conversion \
+            -I services/storage/include -I third_party/fatfs-r0.16 \
+            tests/c/hios_fatfs_test.c services/storage/src/hios_block.c \
+            services/storage/src/hios_gpt.c services/storage/src/hios_fatfs.c \
+            services/storage/src/hios_fatfs_diskio.c third_party/fatfs-r0.16/ff.c \
+            -o "$RUNNER_TEMP/hios-fatfs-readonly-sanitized"
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+          UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-fatfs-readonly-sanitized"
       - name: Configure and run CMake/CTest
         run: |
           cmake -S services/storage -B "$RUNNER_TEMP/hios-storage-build" -DBUILD_TESTING=ON
