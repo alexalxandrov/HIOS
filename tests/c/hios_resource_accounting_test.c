@@ -248,6 +248,19 @@ int main(void)
     /* Invalid identities and kinds are rejected without changing outputs. */
     quota = 11; used = 12; available = 13;
     CHECK(hios_resource_set_quota(
+              &ledger, 0, HIOS_RESOURCE_TCB, 1) ==
+          HIOS_RESOURCE_STATUS_BAD_SERVICE);
+    CHECK(hios_resource_reserve(
+              &ledger, 0, HIOS_RESOURCE_TCB, 1) ==
+          HIOS_RESOURCE_STATUS_BAD_SERVICE);
+    CHECK(hios_resource_release(
+              &ledger, 0, HIOS_RESOURCE_TCB, 1) ==
+          HIOS_RESOURCE_STATUS_BAD_SERVICE);
+    CHECK(hios_resource_query(
+              &ledger, 0, HIOS_RESOURCE_TCB,
+              &quota, &used, &available) ==
+          HIOS_RESOURCE_STATUS_BAD_SERVICE);
+    CHECK(hios_resource_set_quota(
               &ledger, 99, HIOS_RESOURCE_TCB, 1) ==
           HIOS_RESOURCE_STATUS_BAD_SERVICE);
     CHECK(hios_resource_reserve(
