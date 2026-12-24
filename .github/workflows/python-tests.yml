@@ -45,6 +45,13 @@ jobs:
       - name: Compile Python tools and tests
         run: python -m compileall -q tools tests
 
+      - name: Compile and run read-only x86 clock CPUID inventory
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -Wconversion -Wsign-conversion -O2 tools/hios_x86_clock_inventory.c -o "$RUNNER_TEMP/hios-x86-clock-inventory"
+          "$RUNNER_TEMP/hios-x86-clock-inventory" > "$RUNNER_TEMP/hios-x86-clock-inventory.txt"
+          grep -q "HIOS_CPUID_COLLECTION_COMPLETE read_only=1" "$RUNNER_TEMP/hios-x86-clock-inventory.txt"
+
       - name: Compile and run the exact freestanding GOP geometry helper on host
         run: |
           set -Eeuo pipefail
