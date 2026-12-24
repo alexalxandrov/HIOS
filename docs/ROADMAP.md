@@ -1,17 +1,25 @@
 # HIOS roadmap
 
-Status: seL4 FOUNDATION AND RESIDENT SUPERVISOR PROTOTYPES INTEGRATED — BOOT/OVMF PIPELINE GREEN — DISPLAY MODE QUALIFICATION IN PROGRESS. Main is at 382d7dc2d5b0071387b9ff95977895b876631067. PR #36 added an advisory Supervisor fault-escalation intent (protocol v3), with no expansion of capabilities or delegated lifecycle authority; post-merge host, QEMU and UEFI/OVMF passed, including 10/10 cold OVMF boots. The default OVMF GOP baseline observed in the latest image is 1280×800×32. Target 001's Linux inventory reports a 1920×1080 internal panel, but the current physical firmware GOP mode list is not yet confirmed. A separate work branch is testing a preferred 1920×1080×32 GRUB payload mode with 1280×800×32/auto fallback and a host-tested bounded framebuffer planner. The current main image remains unsigned and physically awaits retest.
+Status: seL4 FOUNDATION AND RESIDENT SUPERVISOR PROTOTYPES INTEGRATED — 1920×1080 GOP PREFERENCE PASSED 10/10 OVMF — PHYSICAL TARGET 001 VALIDATION PENDING. Main is at 0a535f74c92d9fff807d85d5e805dde08f548d93. PR #36 added an advisory Supervisor fault-escalation intent without capability expansion. PR #37 added a tested 1920×1080×32 GRUB payload preference with 1280×800×32/auto fallback and a shared bounded GOP mapping planner. Main post-merge host/QEMU/UEFI workflows are green. OVMF's ten independent EDID cold starts selected 1920×1080×32 and passed the 495-page bounded diagnostic map/readback. The developer image is unsigned; the HP firmware's actual GOP mode and physical boot remain unqualified.
 
-## 2026-12-24 — native GOP display-mode qualification (in progress)
+## 2026-12-24 — native GOP display-mode qualification passed in OVMF
 
-- The target inventory records eDP-1 native 1920×1080 and Intel UHD Graphics 620; the last OVMF evidence bundle reports 1280×800×32, pitch 5120. The Linux panel mode and a GOP mode are separate facts.
-- Planned GRUB order: 1920x1080x32,1280x800x32,auto. Firmware is allowed to choose a supported fallback; HIOS must consume the actual BootInfo dimensions and pitch rather than assuming the requested mode was selected.
-- The diagnostics panel remains 80×16 characters, 12×16 pixel cells, 960×256 pixels, plus an 8-pixel top gap. At 1920×1080×32 with pitch 7680, the bounded mapped interval is 2,027,520 bytes / 495 4-KiB frames, within the existing 2-MiB span and 512-page cap. The full 8.29-MB framebuffer is not mapped by this boot diagnostic path.
-- The shared geometry routine is compiled into the root task and host-tested for 1280×800, 1600×900, 1920×1080, overflow, invalid pitch, unsupported formats, and modes exceeding the mapping cap.
-- The UEFI/OVMF qualification keeps an unmodified default-mode run to check the 1280×800 fallback. A separate set of ten independent cold starts supplies a 1920×1080 EDID preference to the emulated VGA device. Each run must check actual HIOS_PC_BOOTED resolution=1920x1080 and the exact 495-page mapping plan. This is an emulator test only; physical Target 001 validation remains separate.
-- [ ] Complete PR review and exact-head host/QEMU/OVMF matrix before merging the display branch.
-- [ ] Confirm the new image's source-bound manifest and raw SHA after merge.
-- [ ] At home, perform the separately approved external-media physical boot and report the actual framebuffer resolution/pitch. Do not touch internal NVMe, Kali, EFI variables, or firmware settings.
+- PR #37 merged as 0a535f74c92d9fff807d85d5e805dde08f548d93. Main prefers 1920×1080×32, then 1280×800×32, then auto; runtime uses the actual BootInfo framebuffer facts.
+- The default OVMF run preserves the 1280×800 fallback. Ten independent EDID-preferred OVMF cold boots each reported 1920×1080×32, pitch 7680 and the exact 2,027,520-byte / 495-page diagnostic mapping, plus successful pixel readback and final idle loop.
+- The full 1920×1080×32 framebuffer is 8,294,400 bytes; the early root task maps only the top 960×264 diagnostics rectangle, not the full screen and not a desktop surface.
+- Shared freestanding/host C geometry code passes 25 checks; existing Python suite passes 99 tests. QEMU and UEFI/OVMF pass on exact PR head and exact main merge commit.
+- Main raw developer image: SHA-256 6fbdf1d33ccca0976d17b31d05e8aa11e927e7be119a2909c66ff614dd6309a5; UEFI evidence bundle SHA-256 9596ad4bc473847ce3b02044cc02e0799832bbaa1972d77584e0e5962d1fc2e7.
+- The Target 001 Linux panel record says 1920×1080; this does not verify the HP firmware GOP list. Physical boot is still pending. Do not write or boot physical media without the user's separate go-ahead.
+
+## Next native platform milestones before VFS / desktop
+
+- [ ] Extend the resident Supervisor prototype into a bounded event queue with typed lifecycle/fault/health messages, sequence/replay protection, backpressure and explicit acknowledgment. Keep the Supervisor capability set endpoint-only.
+- [ ] Integrate the Guardian as the only lifecycle executor: validate service identity/generation and current resource ownership before stop/restart; do not blindly execute policy intents.
+- [ ] Implement and test resource quotas/accounting for service-owned Untyped pools, CSpace slots, frames and TCBs, with selective revoke and no cross-service reuse.
+- [ ] Add a documented timer/interrupt delivery model and prove bounded event handling, timeout and cancellation semantics before relying on them.
+- [ ] Define HIOS-native device/resource-manager contracts and PCI discovery; qualify IOMMU/MSI limitations before any device or DMA capability delegation.
+- [ ] Bring up input and block-device services under those contracts. VFS/NVMe/filesystem implementation remains a later milestone, not something already present.
+- [ ] Keep Secure Boot/measured boot, signed update and recovery policy, keyboard/touchpad, network and desktop/compositor as separate uncompleted work items.
 
 ## First UEFI boot-chain result — 2026-12-23
 

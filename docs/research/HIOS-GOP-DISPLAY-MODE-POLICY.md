@@ -1,6 +1,6 @@
 # HIOS GOP display-mode policy and bounded early framebuffer
 
-Status: proposed implementation and CI qualification in progress. This document does not claim physical 1080p validation or select a final graphics architecture.
+Status: merged in PR #37 as main commit 0a535f74c92d9fff807d85d5e805dde08f548d93. Post-merge host, QEMU and UEFI/OVMF passed; ten EDID-preferred OVMF boots confirmed 1920×1080×32 and 495 mapped pages. Physical Target 001 GOP/1080p validation is still pending. This document does not select a final graphics architecture.
 
 ## Target facts
 
@@ -44,7 +44,7 @@ The existing virtual mapping window is bounded to one 2-MiB page-table span (512
 
 bootstrap/src/hios_framebuffer.c contains the shared bounded geometry routine; the same source is linked into the freestanding root task and compiled into a host C test with -Wall -Wextra -Werror. Test cases cover 1280×800, 1600×900, 1920×1080, an over-limit 2560×1440 mode, invalid pitch, unsupported pixel formats, unaligned bases, overflow and null arguments.
 
-The UEFI/OVMF qualification keeps an unmodified default-mode run to check the 1280×800 fallback. A separate set of ten independent cold starts supplies a 1920×1080 EDID preference to the emulated VGA device. Each run must show the actual 1920×1080 BootInfo resolution, pitch 7680 and exact 495-page diagnostic mapping before it counts as a pass.
+The UEFI/OVMF qualification keeps an unmodified default-mode run to check the 1280×800 fallback. Ten independent cold starts with a 1920×1080 EDID preference all showed the actual 1920×1080 BootInfo resolution, pitch 7680 and exact 495-page diagnostic mapping, followed by pixel readback and final idle loop. These results passed on PR #37 and post-merge main commit 0a535f74c92d9fff807d85d5e805dde08f548d93.
 
 ## Explicit limits
 

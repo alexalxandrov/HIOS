@@ -1,3 +1,12 @@
+## 2026-12-24 — native 1080p GOP preference merged and qualified in OVMF
+
+- [PR #37](https://github.com/alexalxandrov/HIOS/pull/37) merged to main as 0a535f74c92d9fff807d85d5e805dde08f548d93. GRUB now prefers 1920×1080×32, then 1280×800×32, then auto. HIOS validates the actual Multiboot2 framebuffer dimensions and pitch, never assumes that the requested mode was selected.
+- PR-head CI passed: host tests #51535314752 (25 C geometry checks plus 99 Python tests), QEMU #51535314809, and UEFI/OVMF #51535314718. The exact main post-merge CI also passed: host #51536297201, QEMU #51536297228, UEFI/OVMF #51536297400.
+- OVMF's default-mode run exercised the 1280×800 fallback. Ten independent cold runs with a 1920×1080 EDID preference each reported 1920×1080×32, pitch 7680, required diagnostic bytes 2,023,680, aligned mapping 2,027,520 bytes / 495 frames, framebuffer pixel readback, the Supervisor PASS marker and final idle loop.
+- The shared geometry module is linked into the freestanding HIOS root task and compiled independently on the host with -Wall -Wextra -Werror. It accepts 1280×800, 1600×900 and 1920×1080 under the current one-2-MiB-span / 512-frame limit; it rejects invalid pitch/format, unaligned base, arithmetic overflow and 2560×1440 for this diagnostic surface.
+- Main UEFI artifact run #51536297400: [evidence artifact 17748041124](https://github.com/alexalxandrov/HIOS/actions/runs/51536297400/artifacts/17748041124), bundle SHA-256 9596ad4bc473847ce3b02044cc02e0799832bbaa1972d77584e0e5962d1fc2e7. Raw 128 MiB image SHA-256: 6fbdf1d33ccca0976d17b31d05e8aa11e927e7be119a2909c66ff614dd6309a5. Manifest source and bootstrap commit both equal the main merge commit above. Internal SHA256SUMS and BUILD-MANIFEST.sha256 passed. Image remains unsigned and is not Secure Boot qualified.
+- **Physical limit:** the OVMF EDID result proves the bootloader + HIOS handoff in the emulator only. The HP EliteBook's Linux inventory reports a 1920×1080 eDP panel, but its firmware GOP mode list and physical 1080p boot have not yet been confirmed. No physical USB was written and no internal disk, UEFI variable or firmware setting was touched.
+
 ## 2026-12-24 — Supervisor guardian intent merged; native GOP mode work in validation
 
 - PR #36 merged to main as 382d7dc2d5b0071387b9ff95977895b876631067. The private Supervisor protocol is now v3: a successful RUNNING → FAULTED metadata transition returns ESCALATE_FAULT_TO_GUARDIAN; rejected/stale/ordinary requests return ACTION_NONE.

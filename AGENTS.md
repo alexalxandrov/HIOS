@@ -52,9 +52,11 @@ Before finishing:
 
 ## Current engineering handoff — 2026-12-24
 
-docs/STATUS.md is the operational source of truth. Main commit 382d7dc2d5b0071387b9ff95977895b876631067 includes PR #36's advisory Guardian fault intent and has green post-merge host/QEMU/UEFI-OVMF workflows (10/10 cold OVMF boots). No Supervisor lifecycle authority was added; protocol v3 reports a policy intent only, and ADR-0002 remains PROPOSED.
+docs/STATUS.md is the operational source of truth. Main commit 0a535f74c92d9fff807d85d5e805dde08f548d93 includes PR #36 (protocol-v3 advisory fault escalation) and PR #37 (preferred 1920×1080×32 GOP payload mode, 1280×800×32/auto fallback, and a shared bounded framebuffer planner). Post-merge host, QEMU and UEFI/OVMF workflows passed.
 
-The latest main OVMF image reports 1280×800×32 GOP. Target 001's recorded Linux inventory reports an eDP panel native mode of 1920×1080, but do not assume the UEFI GOP offers that mode. The active display work branch factors framebuffer geometry into a shared freestanding/host-tested C routine, prioritizes 1920×1080×32 with 1280×800×32/auto fallback, and must prove its exact GOP handoff and bounded mapping under QEMU/OVMF before merge. The early diagnostic rectangle is 960×264 pixels; the expected 1080p mapping is 495 pages (2,027,520 bytes), inside the existing 2 MiB span. No physical 1080p claim until Target 001 is retested.
+Ten cold OVMF runs with an EDID preference confirmed actual BootInfo mode 1920×1080×32, pitch 7680, 2,027,520 mapped bytes / 495 frames, exact diagnostic readback and final idle loop. The default OVMF run also verifies the 1280×800 fallback. This is emulator qualification only. The HP Target 001's actual GOP mode list and physical 1080p boot remain unverified; do not claim otherwise.
+
+The next high-priority platform task is a bounded event queue and Guardian-mediated lifecycle path, followed by resource quotas and timer/interrupt semantics. Do not turn the Supervisor into a privileged lifecycle executor or delegate device/IRQ/DMA authority. ADR-0002 remains PROPOSED.
 
 Continue to preserve the no-Docker, no-Kali-modification, no-internal-disk-write and no-UEFI/firmware-operation constraints. Physical media writes/boots remain explicitly user-controlled.
 
