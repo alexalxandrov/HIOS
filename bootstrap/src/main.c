@@ -1796,11 +1796,11 @@ static int hios_resource_accounting_initialize(void)
         !SETQ(HIOS_RESOURCE_CLIENT_ID,HIOS_RESOURCE_PAGE_TABLES,4) ||
         !SETQ(HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_PAGE_TABLES,4) ||
         !SETQ(HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_ENDPOINTS,0) ||
-        !SETQ(HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_NOTIFICATIONS,2) ||
+        !SETQ(HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_NOTIFICATIONS,1) ||
         !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_ENDPOINTS,3) ||
         !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_NOTIFICATIONS,1)) return -1;
 #undef SETQ
-    puts("HIOS_RESOURCE_QUOTAS_READY owners=4 services=3 control_pool=1 supervisor_endpoints=2 control_endpoints=3 control_notifications=1 control_frames=1");
+    puts("HIOS_RESOURCE_QUOTAS_READY owners=4 services=3 control_pool=1 supervisor_notifications=1 control_endpoints=3 control_notifications=1 control_frames=1");
     return 0;
 }
 
@@ -1863,7 +1863,7 @@ static int hios_resource_release_service_after_revoke(seL4_Word service_id)
 
 static int hios_resource_verify_supervisor_retained(void)
 {
-    static const hios_resource_word_t expected[HIOS_RESOURCE_KIND_COUNT]={1u,16u,7u,0u,4u,0u,2u};
+    static const hios_resource_word_t expected[HIOS_RESOURCE_KIND_COUNT]={1u,16u,7u,0u,4u,0u,1u};
     for(hios_resource_word_t k=0;k<HIOS_RESOURCE_KIND_COUNT;++k){hios_resource_word_t q=0,u=0,a=0;
         if(hios_resource_query(&hios_resource_ledger,HIOS_RESOURCE_SUPERVISOR_ID,k,&q,&u,&a)!=HIOS_RESOURCE_STATUS_OK)return -1;
         if(k==HIOS_RESOURCE_UNTYPED_BYTES){if(q==0||u!=q||a!=0)return -1;} else if(q!=expected[k]||u!=expected[k]||a!=0)return -1;}
@@ -1872,7 +1872,7 @@ static int hios_resource_verify_supervisor_retained(void)
        seL4_DebugCapIdentify(hios_supervisor_cnode_slot)==HIOS_CAP_TAG_NULL||seL4_DebugCapIdentify(hios_supervisor_tcb_slot)==HIOS_CAP_TAG_NULL||seL4_DebugCapIdentify(hios_supervisor_shared_owner_slot)==HIOS_CAP_TAG_NULL)return -1;
     for(seL4_Word i=0;i<11u;++i)if(seL4_DebugCapIdentify(hios_supervisor_vspace_slots[i])==HIOS_CAP_TAG_NULL)return -1;
     if(seL4_DebugCapIdentify(hios_supervisor_vspace_slots[11])!=HIOS_CAP_TAG_NULL)return -1;
-    puts("HIOS_RESOURCE_SUPERVISOR_RETAINED tcb=1 cspace_slots=16 page_tables=4 frames=7 notifications=2 untyped=owned source_revoke=0");return 0;
+    puts("HIOS_RESOURCE_SUPERVISOR_RETAINED tcb=1 cspace_slots=16 page_tables=4 frames=7 notifications=1 untyped=owned source_revoke=0");return 0;
 }
 static int hios_resource_verify_control_pool_released(void)
 {
@@ -3297,13 +3297,12 @@ static int run_persistent_supervisor_tcb_experiment(
     hios_supervisor_source_slot = supervisor_source.cap;
 
     enum {
-        SUPERVISOR_ROOT_SLOT_COUNT = 17,
-        SUPERVISOR_REQUEST_NOTIFICATION = 0,
-        SUPERVISOR_RESPONSE_NOTIFICATION = 1,
-        SUPERVISOR_CNODE = 2,
-        SUPERVISOR_TCB = 3,
-        SUPERVISOR_SHARED_OWNER = 4,
-        SUPERVISOR_VSPACE_BASE = 5
+        SUPERVISOR_ROOT_SLOT_COUNT = 16,
+        SUPERVISOR_RESPONSE_NOTIFICATION = 0,
+        SUPERVISOR_CNODE = 1,
+        SUPERVISOR_TCB = 2,
+        SUPERVISOR_SHARED_OWNER = 3,
+        SUPERVISOR_VSPACE_BASE = 4
     };
     seL4_CPtr root_slots = 0;
     if (!find_empty_root_slot_range(bootinfo, SUPERVISOR_ROOT_SLOT_COUNT,
@@ -3312,9 +3311,11 @@ static int run_persistent_supervisor_tcb_experiment(
         return -1;
     }
 
-    const seL4_CPtr request_notification = root_slots + SUPERVISOR_REQUEST_NOTIFICATION;
     const seL4_CPtr response_notification = root_slots + SUPERVISOR_RESPONSE_NOTIFICATION;
-    const seL4_CPtr request_endpoint = request_notification;
+    /* The child polls the shared request sequence; only responses need a
+     * Notification. The legacy request/reply variables below alias this cap. */
+    const seL4_CPtr request_notification = response_notification;
+    const seL4_CPtr request_endpoint = response_notification;
     const seL4_CPtr reply_endpoint = response_notification;
     const seL4_CPtr supervisor_cnode = root_slots + SUPERVISOR_CNODE;
     const seL4_CPtr supervisor_tcb = root_slots + SUPERVISOR_TCB;
@@ -3344,10 +3345,6 @@ static int run_persistent_supervisor_tcb_experiment(
                                      &supervisor_source.descriptor) != 0 ||
         service_retype_root_aux_object_accounted(
             &supervisor, supervisor_source.cap, seL4_NotificationObject, 0,
-            request_notification, "supervisor_request_notification",
-            HIOS_RESOURCE_NOTIFICATIONS, 1) != 0 ||
-        service_retype_root_aux_object_accounted(
-            &supervisor, supervisor_source.cap, seL4_NotificationObject, 0,
             response_notification, "supervisor_response_notification",
             HIOS_RESOURCE_NOTIFICATIONS, 1) != 0 ||
         retype_service_object_accounted(
@@ -3370,11 +3367,9 @@ static int run_persistent_supervisor_tcb_experiment(
     hios_supervisor_tcb_slot = supervisor_tcb;
     hios_supervisor_shared_owner_slot = shared_owner;
 
-    hios_supervisor_notification_tag = seL4_DebugCapIdentify(request_notification);
+    hios_supervisor_notification_tag = seL4_DebugCapIdentify(response_notification);
     if (hios_supervisor_notification_tag == HIOS_CAP_TAG_NULL ||
-        hios_supervisor_notification_tag == HIOS_CAP_TAG_ENDPOINT ||
-        seL4_DebugCapIdentify(response_notification) !=
-            hios_supervisor_notification_tag) {
+        hios_supervisor_notification_tag == HIOS_CAP_TAG_ENDPOINT) {
         puts("HIOS_SUPERVISOR_ERROR notification_cap_tag_invalid");
         goto supervisor_fail;
     }
@@ -3396,20 +3391,7 @@ static int run_persistent_supervisor_tcb_experiment(
     hios_supervisor_ipc_area_init(hios_supervisor_ipc_area);
 
     supervisor.flags = (seL4_Word)hios_supervisor_notification_tag;
-    const seL4_CapRights_t receive_only = seL4_CanRead;
     const seL4_CapRights_t send_only = seL4_CanWrite;
-    const seL4_Error request_mint = hios_fault_point(HIOS_FAULT_OP_MINT)
-        ? seL4_InvalidArgument
-        : seL4_CNode_Mint(
-            supervisor_cnode, 1, HIOS_CHILD_CNODE_RADIX,
-            seL4_CapInitThreadCNode, request_notification, seL4_WordBits,
-            receive_only, 0);
-    if (request_mint != seL4_NoError) {
-        printf("HIOS_SUPERVISOR_ERROR request_notification_mint result=%u\n",
-               (unsigned)request_mint);
-        goto supervisor_fail;
-    }
-    supervisor.child_slots_minted_mask |= (uint8_t)(1u << 0);
     const seL4_Error response_mint = hios_fault_point(HIOS_FAULT_OP_MINT)
         ? seL4_InvalidArgument
         : seL4_CNode_Mint(
@@ -3448,7 +3430,7 @@ static int run_persistent_supervisor_tcb_experiment(
     goto supervisor_fail;
 #endif
     puts("HIOS_PERSISTENT_SUPERVISOR_TCB_READY cspace=separate vspace=separate"
-         " asid=assigned notification_caps=2 shared_page=1 delegated_untyped=0 device_caps=0");
+         " asid=assigned notification_caps=1 shared_page=1 delegated_untyped=0 device_caps=0");
     hios_debug_screen_log("PERSISTENT SUPERVISOR TCB READY");
 
     /* Fixed two-service ledger is exercised over the resident seL4 IPC path. */
@@ -3543,7 +3525,7 @@ static int run_persistent_supervisor_tcb_experiment(
            (uintptr_t)supervisor_tcb, (uintptr_t)supervisor_cnode,
            (uintptr_t)supervisor_source.cap);
     hios_fault_injection_supervisor_scope = false;
-    puts("HIOS_SUPERVISOR_IPC_READY transport=shared_page+notifications"
+    puts("HIOS_SUPERVISOR_IPC_READY transport=shared_page+response_notification"
          " deadline_source=invariant_tsc timeout_ticks=250000000 max_polls=1000000");
     hios_debug_screen_log("PERSISTENT SUPERVISOR LOOP READY");
     return 0;
