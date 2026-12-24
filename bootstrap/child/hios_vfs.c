@@ -435,10 +435,10 @@ hios_vfs_status_t hios_vfs_close(
     if (status != HIOS_VFS_OK) {
         return status;
     }
-    memset(slot, 0, sizeof(*slot));
     if (vfs->open_handles == 0u) {
         return HIOS_VFS_CORRUPT_FILESYSTEM;
     }
+    memset(slot, 0, sizeof(*slot));
     vfs->open_handles--;
     return HIOS_VFS_OK;
 }
