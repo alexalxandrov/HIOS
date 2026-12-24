@@ -102,3 +102,12 @@ The separate prototype branch feature/guardian-resource-accounting-prototype ext
 The exact-head prototype was validated on `09b6a185362daaf0010ea0a1467fec3cc4e86270`: host tests, ten cold native/QEMU runs and ten cold UEFI/OVMF runs passed. This demonstrates a narrow internal IPC/control-path prototype; it is not a decision to freeze protocol v4 or a public application ABI. It does not complete the remaining ADR evaluation requirements: general timeout/cancellation semantics, malformed-transport fuzzing, parser fuzzing, performance measurement on Target 001, public interface stability policy, and owner review of the object/authority taxonomy. Synchronous seL4 IPC in this experiment has no bounded timeout/cancel transaction; a blocked peer can still block the root. That limitation is explicit rather than silently interpreted as cancellation. Physical Target 001 qualification was not performed.
 
 **Decision unchanged:** ADR-0002 remains **PROPOSED**. Only the HIOS project owner may accept a native IPC/ABI decision. The runtime results, once exact-head CI is green, are evidence for that decision—not the decision itself.
+
+
+## Fixed deadline queue and x86 timer ownership research — 2026-12-24
+
+A branch-local fixed-capacity deadline queue prototype is documented in [HIOS-DEADLINE-QUEUE-PROTOTYPE.md](../research/HIOS-DEADLINE-QUEUE-PROTOTYPE.md). It stores absolute monotonic deadlines with opaque tickets and exact service-generation ownership. It is allocation-free and bounded to 32 entries; it does not read a clock, program a timer, receive/acknowledge IRQs, or wake a thread. It is linked into the freestanding Bootstrap target for build validation, but is not yet called by a runtime service.
+
+The separate [x86 timer and IRQ ownership study](../research/HIOS-X86-TIMER-IRQ-OWNERSHIP.md) records the distinction between seL4's kernel-owned local-APIC scheduling timer, upstream PC99 HPET/PIT logical timers, monotonic clock readings, IRQHandler authority and Notification delivery. No timer source, timer-service placement, IRQ route, or capability delegation policy is selected.
+
+These prototypes are not evidence that ADR-0002's timeout/cancellation requirements are complete. In particular, IPC timeout and cancellation semantics, deadline wakeup integration, interrupt ownership, and target timing measurements remain open. ADR-0002 remains PROPOSED.
