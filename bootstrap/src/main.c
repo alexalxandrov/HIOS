@@ -3128,10 +3128,6 @@ static int cleanup_service_vspace(hios_service_context_t *ctx)
                prefix, (uintptr_t)hios_rollback_pending_count(&ctx->journal));
         return -1;
     }
-    if (hios_resource_release_service_after_revoke(ctx->resource_service_id) != 0) {
-        printf("HIOS_SERVICE_ERROR resource_release_after_revoke role=%s\n", prefix);
-        return -1;
-    }
     for (seL4_Word i = 0; i < ctx->slot_count; ++i) {
         if (require_cap_tag(ctx->slots[i], HIOS_CAP_TAG_NULL,
                             "service_vspace_slot_after_rollback") != 0) {
@@ -3145,6 +3141,10 @@ static int cleanup_service_vspace(hios_service_context_t *ctx)
         require_cap_tag(ctx->source_slot, HIOS_CAP_TAG_UNTYPED,
                         "service_source_after_rollback") != 0 ||
         ctx->child_slots_minted_mask != 0) {
+        return -1;
+    }
+    if (hios_resource_release_service_after_revoke(ctx->resource_service_id) != 0) {
+        printf("HIOS_SERVICE_ERROR resource_release_after_revoke role=%s\n", prefix);
         return -1;
     }
     if (hios_rollback_clear(&ctx->journal) != HIOS_ROLLBACK_OK) {
