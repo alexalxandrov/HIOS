@@ -178,15 +178,15 @@ The read-only source lock recorder at tools/record-source-lock.sh records exact 
 
 | Artifact | Status | Notes |
 |---|---|---|
-| [Apple-like desktop experience target](HIOS-APPLE-LIKE-DESKTOP-EXPERIENCE-TARGET.md) | PROPOSED DESIGN DIRECTION | macOS Tahoe 26 (Liquid Glass era) is the primary visual reference; Big Sur 11 through Monterey 12 are secondary behavioral references and fallback patterns. Covers shell, Dock/menu bar, windows, system navigation, Finder-like VFS client, design tokens, accessibility and asset/license boundaries. |
+| [Apple-like desktop experience target](HIOS-APPLE-LIKE-DESKTOP-EXPERIENCE-TARGET.md) | PROPOSED DESIGN DIRECTION | macOS Tahoe 26 Liquid Glass is the sole visual reference; HIOS is dark-only, with no light theme or appearance switch. Covers shell, Dock/menu bar, windows, system navigation, Finder-like VFS client, design tokens, accessibility and asset/license boundaries. |
 
 ## Storage and filesystem implementation readiness
 
 | Artifact | Status | Notes |
 |---|---|---|
 | [Storage/filesystem ADR](../adr/0008-storage-and-filesystem.md) | PROPOSED | Separates device/NVMe, block sessions, partition parsing, filesystem servers, VFS namespaces and quarantine. No public ABI, permanent filesystem format, code import or physical storage operation is accepted. |
-| [Storage/filesystem implementation plan](HIOS-STORAGE-AND-FILESYSTEM-IMPLEMENTATION-PLAN.md) | DESIGN PACKAGE READY FOR OWNER REVIEW | Defines Target 001 storage baseline, block/VFS capability boundaries, read-only GPT and filesystem gates, fuzz/test matrix, donor leads and strict NVMe DMA/interrupt gate. Owner-selected initial root filesystem is ext2 read-only (>4 GiB files); writable ext4 and exFAT interchange remain future evaluations. |
-| [Filesystem and desktop design direction](HIOS-FILESYSTEM-AND-DESKTOP-DESIGN-DIRECTION.md) | OWNER DIRECTION RECORDED | ext2 read-only for initial root; macOS Tahoe 26 primary visual reference; Big Sur 11 through Monterey 12 are secondary behavioral references/fallback patterns. This direction supersedes earlier provisional design notes. |
+| [Storage/filesystem implementation plan](HIOS-STORAGE-AND-FILESYSTEM-IMPLEMENTATION-PLAN.md) | DESIGN PACKAGE READY FOR OWNER REVIEW | Defines Target 001 storage baseline, block/VFS capability boundaries, read-only GPT and filesystem gates, fuzz/test matrix, donor leads and strict NVMe DMA/interrupt gate. Owner-selected first ready-made filesystem integration is FatFs R0.16 / FAT32 read-only; ext2 remains an optional additional read-only parser/comparison, while the permanent writable format is undecided. |
+| [Filesystem and desktop design direction](HIOS-FILESYSTEM-AND-DESKTOP-DESIGN-DIRECTION.md) | OWNER DIRECTION RECORDED | FatFs R0.16 / FAT32 read-only as the first ready-made filesystem integration; macOS Tahoe 26 Liquid Glass as the sole visual reference; dark-only appearance with no light theme or switch. This direction supersedes earlier provisional design notes. |
 
 The repository still has no block/NVMe/VFS/filesystem implementation. The target BC511 is the owner's active Kali disk. Use image-backed host tests and disposable QEMU media first; do not read user data or write to the physical drive. The seL4 17.0.0 DMA and MSI/MSI-X interrupt-remapping limitations remain a blocker for untrusted physical NVMe driver assignment.
 
