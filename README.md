@@ -14,11 +14,11 @@ This is **not** a Linux distribution, a Qubes-like VM workstation, or a Genode f
 - **Native execution, no VM-based OS composition.** The target system runs its kernel, system services, drivers, graphics stack, and applications natively. Virtual machines are not the architecture or a required compatibility layer.
 - **Own system design.** HIOS owns its architecture, system contracts, security policy, user experience, and integration decisions.
 - **Accepted kernel foundation: standalone seL4.** ADR-0001 is ACCEPTED. HIOS owns the service graph, ABI, IPC policy, drivers, desktop and security services around the seL4 kernel. This does not imply that the target laptop, SMP, IOMMU, boot chain or complete HIOS system is verified.
-- **Selective reuse, not wholesale replacement.** Code may be written from scratch or selectively ported from explicitly approved donor projects. Every imported component must have a documented source, license, version, changeset, dependencies, and security boundary.
-- **Genode is reference-only.** Study its architecture, interfaces, implementation techniques, and code for understanding. Do not adopt Genode as the base, copy subsystems, or add Genode dependencies unless the project owner explicitly changes this rule.
-- **ReactOS is an approved research/donor candidate.** Evaluate its code selectively and file-by-file, with license and provenance review. It is not automatically approved for the trusted core.
+- **Universal donor strategy.** Any OS — explicitly including Windows and macOS/Darwin as full participants — may contribute ideas, code fragments, large code sections or complete components. Direct copying and adaptation are allowed where exact licensing permits. No OS is excluded by name; all imports require provenance, dependency, license and security review.
+- **No donor is categorically reference-only.** Genode, ReactOS, Windows, macOS/Darwin, Linux, BSD and other systems may all be evaluated for code and component reuse. Donor eligibility does not imply automatic acceptance or license permission.
+- **Whole-repository security review.** Every existing and new source line and component is in scope; vulnerabilities must be fixed or explicitly dispositioned. Existing code is not grandfathered.
 - **Security is architectural.** File scanning is not a substitute for isolation, least privilege, integrity enforcement, secure update, and fail-closed policy.
-- **Build from source.** The long-term package/build system should support source recipes, dependency declarations, sandboxed builds, provenance, reproducibility checks, and signed outputs.
+- **Compile everything during installation.** Every program and component, including system components, must be compiled from authenticated, pinned source during installation. Maximum practical debugging is the default, with symbols, diagnostics, assertions and applicable sanitizers retained.
 - **Hardware-first validation.** The initial target is the owner's actual x86_64 HP machine. Hardware facts must be collected from the installed Kali Linux environment and stored as a reviewed inventory artifact.
 
 ## Current status
@@ -52,7 +52,8 @@ Every human or AI contributor must read, in order:
 2. [docs/STATUS.md](docs/STATUS.md) — dated active-state and next-task handoff.
 3. [docs/PROJECT_CHARTER.md](docs/PROJECT_CHARTER.md) — scope and non-goals.
 4. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — current architectural hypotheses and boundaries.
-5. [docs/DONOR_POLICY.md](docs/DONOR_POLICY.md) — what may and may not be reused.
+5. [docs/DONOR_POLICY.md](docs/DONOR_POLICY.md) — universal donor and code-reuse rules.
+6. [docs/UNIVERSAL-DONOR-SECURITY-AND-SOURCE-BUILD-POLICY.md](docs/UNIVERSAL-DONOR-SECURITY-AND-SOURCE-BUILD-POLICY.md) — controlling security, provenance and compile-on-install policy.
 6. [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) — security goals and assumptions.
 7. [docs/ROADMAP.md](docs/ROADMAP.md) — staged work and decision gates.
 8. [docs/PLATFORM_TARGET_001.md](docs/PLATFORM_TARGET_001.md) — sanitized HP target hardware profile.
@@ -92,3 +93,8 @@ Use these labels in documentation and issues:
 - **REJECTED** — explicitly not selected; record why.
 
 No contributor or agent may silently turn a PROPOSED choice into a DECIDED one.
+
+
+## Universal donor, security and source-build policy
+
+The controlling owner-directed policy is [Universal donor, security-audit and source-build policy](docs/UNIVERSAL-DONOR-SECURITY-AND-SOURCE-BUILD-POLICY.md). HIOS may combine the best suitable code and techniques from any OS, including direct copying of complete components where legal. Security review covers the entire codebase, including already implemented code. Every installed program and component is intended to be compiled during installation in the maximum practical debug profile. These are requirements, not claims that the complete audit or installation pipeline already exists.
