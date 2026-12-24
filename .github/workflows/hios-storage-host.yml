@@ -7,11 +7,13 @@ on:
     paths:
       - 'services/storage/**'
       - 'tests/c/hios_storage_test.c'
+      - 'tests/c/hios_ext2_test.c'
       - '.github/workflows/hios-storage-host.yml'
   pull_request:
     paths:
       - 'services/storage/**'
       - 'tests/c/hios_storage_test.c'
+      - 'tests/c/hios_ext2_test.c'
       - '.github/workflows/hios-storage-host.yml'
 
 permissions:
@@ -30,7 +32,15 @@ jobs:
             services/storage/src/hios_block.c services/storage/src/hios_gpt.c \
             -o "$RUNNER_TEMP/hios-storage-gpt-test"
           "$RUNNER_TEMP/hios-storage-gpt-test"
-      - name: Compile and run under ASan and UBSan
+      - name: Compile and run ext2 read-only tests
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -I services/storage/include tests/c/hios_ext2_test.c \
+            services/storage/src/hios_block.c services/storage/src/hios_ext2.c \
+            -o "$RUNNER_TEMP/hios-storage-ext2-test"
+          "$RUNNER_TEMP/hios-storage-ext2-test"
+      - name: Run GPT and ext2 tests under ASan and UBSan
         run: |
           set -Eeuo pipefail
           gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
@@ -40,6 +50,13 @@ jobs:
             -o "$RUNNER_TEMP/hios-storage-gpt-sanitized"
           ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
             UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-storage-gpt-sanitized"
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -fno-omit-frame-pointer -fsanitize=address,undefined \
+            -I services/storage/include tests/c/hios_ext2_test.c \
+            services/storage/src/hios_block.c services/storage/src/hios_ext2.c \
+            -o "$RUNNER_TEMP/hios-storage-ext2-sanitized"
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+            UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-storage-ext2-sanitized"
       - name: Configure and run CMake/CTest
         run: |
           cmake -S services/storage -B "$RUNNER_TEMP/hios-storage-build" -DBUILD_TESTING=ON

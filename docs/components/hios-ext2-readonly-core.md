@@ -1,0 +1,25 @@
+# HIOS ext2 read-only filesystem core
+
+**Status:** host-testable read-only ext2 prototype. It is not yet a mountable VFS service or boot root filesystem.
+
+## Implemented surface
+
+- Validates ext2 superblock magic, revision, block size, inode size, group geometry, partition bounds, group descriptor table bounds, and the mandatory root inode.
+- Explicitly allow-lists a small set of ext2 features. Unknown compatible, incompatible, or read-only-compatible feature bits fail closed. Journaled/ext3/ext4-specific layouts are not accepted.
+- Resolves inode table blocks via group descriptors and validates inode table extents within each block group.
+- Reads regular file data using 12 direct pointers plus single, double and triple indirect mapping, including sparse holes.
+- Retains 64-bit file size and offset for LARGE_FILE-enabled files.
+- Supports one-component linear directory lookup with record-length, alignment, name-length and inode-number checks.
+- Uses caller-owned two-block scratch space. No heap allocation is required by the component.
+
+## Deliberate exclusions
+
+No writes, journal replay, extents, ext4 metadata checksums, metadata block groups, inline data, compression, encryption, casefolding, symlink traversal, hard-link policy, directory mutation, permission enforcement, mount namespace, VFS, page cache or file locking are implemented. Unsupported features are rejected at mount or while traversing metadata. The VFS will own path parsing and policy.
+
+The block API remains read-only. Only a synthetic in-memory device is used in tests. There is no PCI/NVMe/AHCI/USB driver, DMA or interrupt path, no hardware discovery, and no target disk access. The user's active Kali NVMe, EFI partition, LVM and firmware are outside scope and must not be modified.
+
+## Validation
+
+The ext2 host fixture covers metadata mount, root-inode validation, inode reads, regular file reads, single-indirect mapping, sparse reads above 4 GiB, directory lookup, out-of-range reads, invalid directory record lengths, unsupported feature flags and corrupt block pointers. CI applies strict compiler warnings, ASan/UBSan and CMake/CTest.
+
+This work does not assert compatibility with arbitrary ext2 images. A larger corpus of mkfs-generated fixtures, fuzzing, malformed-image testing and on-target read-only validation remain required.
