@@ -217,7 +217,7 @@ Baseline: main commit `7c6f85ae45f346964a59198dc16e0ea73559fa3a`; `bootstrap/src
 - Reused framebuffer parent page-table capability is deliberately not deleted; its presence is checked after rollback.
 - Host tests model a one-shot TCB-suspend failure and assert the order suspend → delete TCB → unmap frames → unmap tables → delete VSpace caps → revoke source. Latest host job `159545701047` PASS: `HIOS_ROLLBACK_TEST checks=136 failures=0`; ASan/UBSan PASS; Python unittest discovery PASS (103 tests).
 
-**Still not implemented:** service VSpace journaling, supervisor/service post-resume containment, syscall-level fault injection after every real seL4 operation, and exhaustive cleanup failure injection. Host tests and workflow lint pass. Native QEMU and UEFI/OVMF are still running on the latest branch head. Do not mark any lifecycle finding closed until those checks pass.
+**Still not implemented:** service VSpace journaling, supervisor/service post-resume containment, syscall-level fault injection after every real seL4 operation, and exhaustive cleanup failure injection. Host tests and workflow lint pass. Initial QEMU run reached the cleanup path but failed because the legacy cleanup marker expected by the workflow was renamed; PR #46 restores that marker alongside the new journal marker. QEMU/OVMF must be rerun on the updated head. Do not mark any lifecycle finding closed until those checks pass.
 
 These are lifecycle/reliability/security-hardening findings, not evidence of an exploitable remote vulnerability.
 
@@ -243,7 +243,7 @@ The journal uses fixed storage (64 actions, no heap allocation), reverse-order e
 
 | File | Blob SHA | Lines | Review status |
 |---|---|---:|---|
-| \`bootstrap/src/main.c\` | \`49f8adb0b9ff3ff2ee257f0d7383d0bd06476aeb\` | 4970 | NOT REVIEWED — CI and runtime validation pending |
+| \`bootstrap/src/main.c\` | \`44237a3f24ef6026c515ee7648ff8ae8d474cd71\` | 4971 | NOT REVIEWED — CI and runtime validation pending |
 | \`tests/c/hios_rollback_test.c\` | \`d79b87ad92667c49b8cc85404ac29883926a73aa\` | 238 | PASS 1 — 136 host assertions and ASan/UBSan pass; source integration pending QEMU/OVMF |
 
 Source ranges: child rollback context and callbacks \`203-590\`; child VSpace setup \`628-929\`; journal cleanup and retry wrapper \`931-1000\`; caller error and normal teardown \`3942-4005\`.
