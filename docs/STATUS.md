@@ -858,3 +858,8 @@ No PR was merged, no release was created, and no physical device, disk, firmware
 ### GitHub Actions immutable pinning — PR #50
 
 Draft PR [#50](https://github.com/alexalxandrov/HIOS/pull/50) replaces all external major-tag action references with immutable full commit SHAs. The six upstream action commits were resolved from their major tags and GitHub reports valid signatures. Exact-head host tests, QEMU, UEFI/OVMF (ten independent cold boots), and the applicable workflow lint/actionlint jobs passed. The actual l4v proof execution jobs were skipped by their explicit PR policy. PR #50 remains draft and unmerged; main branch protection and required-check enforcement remain an owner decision.
+
+
+### Untyped inventory bounds hardening — PR #51
+
+Draft PR [#51](https://github.com/alexalxandrov/HIOS/pull/51) validates manually constructed `BootInfo` objects before mapping untyped descriptors to CNode slots. It rejects invalid root CNode size bits, untyped regions extending beyond CNode capacity, and non-empty regions overlapping fixed initial capability slots. Exact-head host Python tests, C tests and rollback ASan/UBSan passed. The helper remains metadata-only; the PR is draft and unmerged.
