@@ -99,6 +99,15 @@ hios_elf_status_t hios_elf_validate_child(
         !range_fits(size, header.shoff, header.shnum, HIOS_ELF_SECTION_HEADER_SIZE)) {
         return HIOS_ELF_BAD_SECTION_HEADER_TABLE;
     }
+    const uint64_t ph_table_end =
+        header.phoff + (uint64_t)header.phnum * HIOS_ELF_PROGRAM_HEADER_SIZE;
+    const uint64_t sh_table_end =
+        header.shoff + (uint64_t)header.shnum * HIOS_ELF_SECTION_HEADER_SIZE;
+    if (header.phoff < HIOS_ELF_HEADER_SIZE ||
+        header.shoff < HIOS_ELF_HEADER_SIZE ||
+        (header.phoff < sh_table_end && header.shoff < ph_table_end)) {
+        return HIOS_ELF_BAD_PROGRAM_HEADER_TABLE;
+    }
 
     uint64_t load_pages[3] = {0, 0, 0};
     uint16_t load_count = 0;
