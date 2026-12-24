@@ -207,3 +207,20 @@ Introduce an explicit per-resource construction/cleanup journal for child and se
 Do not simply set `ctx->active = true` earlier or call the existing cleanup unconditionally: current cleanup assumes all expected resources are present and mapped, so it is not safe for partially constructed contexts.
 
 **Status:** manual findings confirmed from source control flow; no source fix or fault-injection test has been performed yet. These are lifecycle/reliability/security-hardening findings, not evidence of an exploitable remote vulnerability.
+
+
+## Rollback journal core — PR #45 (2026-12-24)
+
+| File | Blob SHA | Lines | Review status |
+|---|---|---:|---|
+| `bootstrap/include/hios_rollback.h` | `84d7bc5e48967641faa6bd5cade8f652286ed01b` | 72 | PASS 1 — API reviewed; host tests passed, no integration sign-off |
+| `bootstrap/src/hios_rollback.c` | `984dab02f75b175c4d4f1d4e1a0cd01e5af743db` | 145 | PASS 1 — implementation reviewed; host tests passed, no integration sign-off |
+| `tests/c/hios_rollback_test.c` | `786e459fb176e57045dc68186ebbca9ab091ad84` | 126 | PASS 1 — 95 host assertions passed |
+| `bootstrap/CMakeLists.txt` | `026691ce7364adfb73e41df29aee5ad87c880bb1` | 66 | PARTIAL — journal added to target; QEMU/UEFI CI pending |
+| `.github/workflows/python-tests.yml` | `2f119f6e24f968ce3db59d048c5950fedc20618d` | 113 | PASS 1 — host workflow compiled and ran 95 journal assertions; full Python suite passed |
+
+The journal uses fixed storage (64 actions, no heap allocation), reverse-order execution, explicit single-action dependency edges, retry retention for failed actions, independent-action continuation, and a clear operation that refuses to discard pending work. Dependency tokens must resolve to a later-registered action, ensuring a rollback dependency is visited earlier in reverse order.
+
+**Scope limitation:** this is a tested generic primitive only. It is not yet called by child/service VSpace construction or cleanup. Findings HIOS-AUDIT-VSPACE-001/002 and HIOS-AUDIT-SERVICE-001/002 remain OPEN. No lifecycle defect is closed by this PR until integration and fault-injection tests exist.
+
+**Host validation:** GitHub Actions job `159529770836` PASS; GCC host test output: `HIOS_ROLLBACK_TEST checks=95 failures=0`; existing Python unittest discovery also PASS. QEMU and UEFI/OVMF checks were still running when this entry was prepared.
