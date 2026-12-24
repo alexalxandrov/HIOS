@@ -1,16 +1,16 @@
-# HIOS filesystem and macOS UX reference decisions
+# HIOS filesystem and desktop UX reference decisions
 
-- Status: **OWNER-REQUESTED DECISION RECORDED; implementation remains gated**
+- Status: **OWNER-REQUESTED DECISIONS RECORDED; implementation remains gated**
 - Date: 2026-12-24
 - Target: HIOS Target 001, HP EliteBook x360 1030 G4, x86_64 UEFI
-- Supersedes the provisional first-filesystem and desktop-reference selections in the storage readiness package where they conflict.
+- Supersedes conflicting provisional filesystem and macOS-reference selections in earlier research notes.
 
 ## Filesystem decision
 
-**Select ChaN FatFs R0.16, configured for FAT32 and read-only, as HIOS's first ready-made filesystem integration.** This is the initial filesystem implementation for host image fixtures and the first VFS mount experiment; it is not a commitment to use FAT32 as the permanent writable root filesystem or native HIOS volume format.
+**Select ChaN FatFs R0.16, configured for FAT32 and read-only, as the first ready-made filesystem integration.** This is the initial filesystem implementation for host image fixtures and the first VFS mount experiment; it is not a commitment to FAT32 as the permanent writable root filesystem or native HIOS volume format.
 
 Why:
-- Ready-made, portable C implementation; the filesystem layer is separated from its disk-access interface.
+- Ready-made, portable C implementation with a filesystem layer separated from its disk-access interface.
 - Configurable read-only mode removes write/delete/rename/mkdir and related write APIs.
 - Broad interoperability with common FAT volumes and straightforward image-fixture testing.
 - Its license permits use and modification subject to retaining the source notice, condition and disclaimer. Preserve upstream license and provenance exactly.
@@ -30,26 +30,22 @@ Upstream sources:
 
 FatFs does not provide the block service, GPT parser, VFS, capability policy, service isolation or recovery architecture. FAT32 has no journaling; read-only is the initial safety boundary. Physical NVMe assignment remains blocked until Target 001 DMA and interrupt isolation are independently qualified. No user disk reads, writes, partitioning, formatting, firmware operations or EFI changes are authorized by this decision.
 
-**Permanent HIOS filesystem/root format: undecided.** Reassess only after block/VFS contracts, durability and recovery requirements, security tests and donor-license review. APFS itself remains proprietary and is not a target for format compatibility or Apple-code reuse; APFS-like semantics may inform a future independent HIOS design.
+**Permanent HIOS filesystem/root format: undecided.** ext2 may be retained as an additional read-only parser/prototype or comparison target, but it is not the selected first ready-made filesystem integration. ext4 and exFAT remain future evaluations subject to separate design and test gates.
 
-## macOS UX reference decision
+## Desktop visual decision
 
-**Primary high-fidelity visual reference: macOS Tahoe 26 (Liquid Glass era).** The target is the closest practical reproduction of desktop composition, interface styling and user workflows—not a claim to be macOS and not a copy of Apple's implementation or assets.
+**Primary and sole visual reference: macOS Tahoe 26 (Liquid Glass era).** The target is the closest practical independent recreation of desktop composition, interface styling and user workflows—not a claim to be macOS and not a copy of Apple's implementation or assets.
 
-**Behavioral fallback/reference: macOS Big Sur 11 through Monterey 12**, using their established menu-bar, Dock, Finder, Control Center, window and interaction conventions where Tahoe effects are expensive, unsuitable, or unclear for HIOS.
+**Appearance: dark-only.** HIOS will have one system-wide dark appearance. A light theme, automatic light/dark switching and an appearance-mode toggle are explicitly out of scope. Glass surfaces, blur, tint, subtle reflections, thin borders and layered translucency are implemented over dark materials. Opaque dark panels are permitted as a performance/contrast fallback, not as a separate theme.
 
 The desktop design should include, in phased milestones:
 - persistent top menu bar and system status/quick controls;
-- bottom Dock with launch/running state and configurable motion;
+- bottom Dock with launch/running state and controlled motion;
 - Finder-like file manager (sidebar, icon/list/column modes, previews, safe operations) consuming VFS capabilities only;
-- macOS-like window chrome, focus/raise behavior, minimize/zoom/close semantics, workspaces and keyboard shortcuts;
-- Spotlight-like global search/launcher and System Settings;
-- consistent typography, spacing, rounded surfaces, translucency/materials, animations, light/dark themes, accessibility and reduced-motion mode;
+- HIOS-native window chrome, focus/raise behavior, minimize/zoom/close semantics, workspaces and keyboard shortcuts;
+- global search/launcher and system settings;
+- consistent dark typography, spacing, rounded surfaces, Liquid Glass materials, animations, accessibility and reduced-motion behavior;
 - privacy/security permission surfaces that clearly expose HIOS capabilities and never impersonate Apple ID or Apple services.
-
-Reference links:
-- Apple overview of Tahoe 26's Liquid Glass design: https://www.apple.com/newsroom/2025/06/macos-tahoe-26-makes-the-mac-more-capable-productive-and-intelligent-than-ever/
-- Apple guide to Mac desktop, menu bar and Dock: https://support.apple.com/guide/mac-help/desktop-menu-bar-and-dock-mchlws12345m2/mac
 
 ### Asset and identity boundaries
 
@@ -57,4 +53,4 @@ Implement the style and interaction patterns independently. Do not copy Apple so
 
 ## Status / non-authorization
 
-This records the selected initial filesystem component and UX reference, not a freeze of a public ABI, disk format or full desktop architecture. No source donor has yet been imported. Implementation must follow the separate readiness plan, security gates, pinned source/license review and owner review. No PR is merged by this change.
+This records the selected initial filesystem integration and desktop visual direction, not a freeze of a public ABI, permanent disk format or full desktop architecture. No source donor has yet been imported. Implementation must follow the separate readiness plan, security gates, pinned source/license review and owner review. No physical NVMe, firmware, partition or writable storage operation is authorized.
