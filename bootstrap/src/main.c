@@ -4010,6 +4010,8 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     return 0;
 }
 
+#undef HIOS_SERVICE_FAIL_CLEANUP
+
 static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
                                                 seL4_CPtr original_endpoint,
                                                 seL4_CPtr endpoint_source_slot,
@@ -4019,7 +4021,7 @@ static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
 {
     if (hios_supervisor_test_transition_policy() != 0 ||
         hios_resource_accounting_initialize() != 0) {
-        HIOS_SERVICE_FAIL_CLEANUP();
+        return -1;
     }
 
     /* Bootstrap creates and retains the resident Supervisor before user services. */
@@ -4029,7 +4031,7 @@ static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
         hios_supervisor_request_endpoint == (seL4_CPtr)-1 ||
         hios_supervisor_reply_endpoint == (seL4_CPtr)-1) {
         puts("HIOS_SUPERVISOR_ERROR resident_guardian_bootstrap_failed");
-        HIOS_SERVICE_FAIL_CLEANUP();
+        return -1;
     }
 
     hios_supervisor_service_t server_state = {
@@ -4058,7 +4060,7 @@ static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
                 hios_supervisor_request_endpoint, hios_supervisor_reply_endpoint,
                 service_generation, expect_private_fault,
                 &server_state, &client_state) != 0) {
-            HIOS_SERVICE_FAIL_CLEANUP();
+            return -1;
         }
         hios_debug_screen_log(service_generation == 3 ?
                               "TWO SERVICE IPC CYCLE 1 PASS" :
@@ -4070,7 +4072,7 @@ static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
             server_state.generation != service_generation ||
             client_state.generation != expected_client_generation) {
             puts("HIOS_SUPERVISOR_ERROR cycle_not_fully_stopped");
-            HIOS_SERVICE_FAIL_CLEANUP();
+            return -1;
         }
     }
 
@@ -4083,10 +4085,10 @@ static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
                         "prototype_endpoint_source_after_revoke") != 0) {
         printf("HIOS_SUPERVISOR_ERROR final_endpoint_revoke result=%u\n",
                (unsigned)revoke_original_endpoint_source);
-        HIOS_SERVICE_FAIL_CLEANUP();
+        return -1;
     }
 
-    if (hios_resource_verify_supervisor_retained() != 0) HIOS_SERVICE_FAIL_CLEANUP();
+    if (hios_resource_verify_supervisor_retained() != 0) return -1;
     puts("HIOS_RESOURCE_LEDGER_PASS owners=4 services=3 control_pool=1 source_bytes=tracked tcb=tracked cspace_slots=tracked page_tables=tracked frames=tracked endpoints=tracked notifications=tracked reserve_before_retype=1 release_after_revoke=1 user_usage_zero=1 control_pool_usage_zero=1 supervisor_retained=1");
     hios_debug_screen_log("RESOURCE LEDGER PASS OWNERS=4");
     hios_debug_screen_log("SUPERVISOR LIVE CONTROL POOL REVOKED");
@@ -4097,7 +4099,6 @@ static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
     hios_debug_screen_log("SUPERVISOR RESTART READY");
     return 0;
 
-#undef HIOS_SERVICE_FAIL_CLEANUP
     return 0;
 }
 
