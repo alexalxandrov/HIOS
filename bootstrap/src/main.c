@@ -1034,7 +1034,7 @@ static int cleanup_child_elf_vspace(hios_child_vspace_context_t *ctx)
             return -1;
         }
     }
-    for (size_t i = 0; i < ctx->text_page_count; ++i) {
+    for (size_t i = 0; i < HIOS_CHILD_MAX_RX_PAGES; ++i) {
         if (require_cap_tag(ctx->text_frame_slots[i], HIOS_CAP_TAG_NULL,
                             "child_text_slot_after_rollback") != 0) {
             return -1;
@@ -1796,6 +1796,25 @@ static int hios_resource_accounting_initialize(void)
 {
     hios_resource_ledger_init(&hios_resource_ledger);
     const hios_resource_word_t cspace_slots=(hios_resource_word_t)1u<<HIOS_CHILD_CNODE_RADIX;
+    const hios_elf64_ehdr_t *child_header =
+        (const hios_elf64_ehdr_t *)hios_child_payload_elf_start;
+    const hios_elf64_phdr_t *child_phdrs =
+        (const hios_elf64_phdr_t *)(hios_child_payload_elf_start + child_header->phoff);
+    const size_t child_page_size = (size_t)1 << seL4_PageBits;
+    hios_resource_word_t rx_pages = 0;
+    for (seL4_Word i = 0; i < child_header->phnum; ++i) {
+        const hios_elf64_phdr_t *ph = &child_phdrs[i];
+        if (ph->type == HIOS_ELF_PT_LOAD &&
+            ph->flags == (HIOS_ELF_PF_R | HIOS_ELF_PF_X)) {
+            rx_pages = (hios_resource_word_t)
+                ((ph->memsz + child_page_size - 1u) / child_page_size);
+            break;
+        }
+    }
+    if (rx_pages == 0 || rx_pages > HIOS_CHILD_MAX_RX_PAGES) {
+        puts("HIOS_RESOURCE_ERROR invalid_child_rx_page_count");
+        return -1;
+    }
 #define SETQ(o,k,v) (hios_resource_set_quota(&hios_resource_ledger,(o),(k),(v))==HIOS_RESOURCE_STATUS_OK)
     if (!SETQ(HIOS_RESOURCE_SERVER_ID,HIOS_RESOURCE_TCB,1) ||
         !SETQ(HIOS_RESOURCE_CLIENT_ID,HIOS_RESOURCE_TCB,1) ||
@@ -1803,9 +1822,9 @@ static int hios_resource_accounting_initialize(void)
         !SETQ(HIOS_RESOURCE_SERVER_ID,HIOS_RESOURCE_CSPACE_SLOTS,cspace_slots) ||
         !SETQ(HIOS_RESOURCE_CLIENT_ID,HIOS_RESOURCE_CSPACE_SLOTS,cspace_slots) ||
         !SETQ(HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_CSPACE_SLOTS,cspace_slots) ||
-        !SETQ(HIOS_RESOURCE_SERVER_ID,HIOS_RESOURCE_FRAMES,13) ||
-        !SETQ(HIOS_RESOURCE_CLIENT_ID,HIOS_RESOURCE_FRAMES,12) ||
-        !SETQ(HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_FRAMES,13) ||
+        !SETQ(HIOS_RESOURCE_SERVER_ID,HIOS_RESOURCE_FRAMES,rx_pages + 5u) ||
+        !SETQ(HIOS_RESOURCE_CLIENT_ID,HIOS_RESOURCE_FRAMES,rx_pages + 4u) ||
+        !SETQ(HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_FRAMES,rx_pages + 5u) ||
         !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_FRAMES,1) ||
         !SETQ(HIOS_RESOURCE_SERVER_ID,HIOS_RESOURCE_PAGE_TABLES,4) ||
         !SETQ(HIOS_RESOURCE_CLIENT_ID,HIOS_RESOURCE_PAGE_TABLES,4) ||
@@ -1877,16 +1896,36 @@ static int hios_resource_release_service_after_revoke(seL4_Word service_id)
 
 static int hios_resource_verify_supervisor_retained(void)
 {
-    static const hios_resource_word_t expected[HIOS_RESOURCE_KIND_COUNT]={1u,16u,13u,0u,4u,2u,0u};
+    const hios_elf64_ehdr_t *child_header =
+        (const hios_elf64_ehdr_t *)hios_child_payload_elf_start;
+    const hios_elf64_phdr_t *child_phdrs =
+        (const hios_elf64_phdr_t *)(hios_child_payload_elf_start + child_header->phoff);
+    const size_t child_page_size = (size_t)1 << seL4_PageBits;
+    hios_resource_word_t rx_pages = 0;
+    for (seL4_Word i = 0; i < child_header->phnum; ++i) {
+        const hios_elf64_phdr_t *ph = &child_phdrs[i];
+        if (ph->type == HIOS_ELF_PT_LOAD &&
+            ph->flags == (HIOS_ELF_PF_R | HIOS_ELF_PF_X)) {
+            rx_pages = (hios_resource_word_t)
+                ((ph->memsz + child_page_size - 1u) / child_page_size);
+            break;
+        }
+    }
+    const hios_resource_word_t expected_frames = rx_pages + 5u;
+    const hios_resource_word_t expected[HIOS_RESOURCE_KIND_COUNT] =
+        {1u, 16u, expected_frames, 0u, 4u, 2u, 0u};
     for(hios_resource_word_t k=0;k<HIOS_RESOURCE_KIND_COUNT;++k){hios_resource_word_t q=0,u=0,a=0;
         if(hios_resource_query(&hios_resource_ledger,HIOS_RESOURCE_SUPERVISOR_ID,k,&q,&u,&a)!=HIOS_RESOURCE_STATUS_OK)return -1;
         if(k==HIOS_RESOURCE_UNTYPED_BYTES){if(q==0||u!=q||a!=0)return -1;} else if(q!=expected[k]||u!=expected[k]||a!=0)return -1;}
     if(hios_supervisor_source_slot==(seL4_CPtr)-1||hios_supervisor_cnode_slot==(seL4_CPtr)-1||hios_supervisor_tcb_slot==(seL4_CPtr)-1||hios_supervisor_shared_owner_slot==(seL4_CPtr)-1||
        require_cap_tag(hios_supervisor_source_slot,HIOS_CAP_TAG_UNTYPED,"supervisor_source")!=0||require_cap_tag(hios_supervisor_request_endpoint,HIOS_CAP_TAG_ENDPOINT,"supervisor_request")!=0||require_cap_tag(hios_supervisor_reply_endpoint,HIOS_CAP_TAG_ENDPOINT,"supervisor_reply")!=0||
        seL4_DebugCapIdentify(hios_supervisor_cnode_slot)==HIOS_CAP_TAG_NULL||seL4_DebugCapIdentify(hios_supervisor_tcb_slot)==HIOS_CAP_TAG_NULL||seL4_DebugCapIdentify(hios_supervisor_shared_owner_slot)==HIOS_CAP_TAG_NULL)return -1;
-    for(seL4_Word i=0;i<17u;++i)if(seL4_DebugCapIdentify(hios_supervisor_vspace_slots[i])==HIOS_CAP_TAG_NULL)return -1;
-    if(seL4_DebugCapIdentify(hios_supervisor_vspace_slots[17])!=HIOS_CAP_TAG_NULL)return -1;
-    puts("HIOS_RESOURCE_SUPERVISOR_RETAINED tcb=1 cspace_slots=16 page_tables=4 frames=13 endpoints=2 untyped=owned source_revoke=0");return 0;
+    for(seL4_Word i=0;i<4u+rx_pages;++i)if(seL4_DebugCapIdentify(hios_supervisor_vspace_slots[i])==HIOS_CAP_TAG_NULL)return -1;
+    for(seL4_Word i=HIOS_SVC_RODATA;i<=HIOS_SVC_SHARED;++i)if(seL4_DebugCapIdentify(hios_supervisor_vspace_slots[i])==HIOS_CAP_TAG_NULL)return -1;
+    if(seL4_DebugCapIdentify(hios_supervisor_vspace_slots[HIOS_SVC_PRIVATE])!=HIOS_CAP_TAG_NULL)return -1;
+    printf("HIOS_RESOURCE_SUPERVISOR_RETAINED tcb=1 cspace_slots=16 page_tables=4 frames=%" PRIuPTR " endpoints=2 untyped=owned source_revoke=0\n",
+           (uintptr_t)expected_frames);
+    return 0;
 }
 static int hios_resource_verify_control_pool_released(void)
 {
