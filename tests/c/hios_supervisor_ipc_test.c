@@ -250,10 +250,11 @@ static void test_bad_badge_and_stale_response_rejected(void)
     hios_supervisor_ipc_ops_t ops = mock_ops();
 
     init_mock(&mock, &area);
+    const uint64_t expected_badge = mock.response_badge;
     mock.response_badge ^= 0x10;
     CHECK(hios_supervisor_ipc_call(
-        &area, &ops, &mock, mock.response_badge ^ 0x10, 100, 10,
-        &request, &response) == HIOS_SUPERVISOR_IPC_OK);
+        &area, &ops, &mock, expected_badge, 100, 10,
+        &request, &response) == HIOS_SUPERVISOR_IPC_BAD_BADGE);
 
     init_mock(&mock, &area);
     mock.response_sequence_delta = 1;
