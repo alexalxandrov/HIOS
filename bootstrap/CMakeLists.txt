@@ -7,6 +7,7 @@ project(hios-bootstrap C ASM)
 set(HIOS_FAULT_INJECT_OPERATION "0" CACHE STRING "Optional one-shot seL4 operation fault point; 0 disables injection")
 set(HIOS_FAULT_INJECT_OCCURRENCE "1" CACHE STRING "Matching operation occurrence to fail")
 option(HIOS_FAULT_INJECT_STARTUP_ABORT "Force the resident Supervisor into rollback immediately after READY" OFF)
+option(HIOS_FAULT_INJECT_SUPERVISOR_HANG_AFTER_READY "Keep the resident Supervisor from servicing requests after READY for timeout tests" OFF)
 
 find_package(seL4 REQUIRED)
 find_package(elfloader-tool REQUIRED)
