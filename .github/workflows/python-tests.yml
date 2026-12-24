@@ -99,6 +99,24 @@ jobs:
             -o "$RUNNER_TEMP/hios-elf-test"
           "$RUNNER_TEMP/hios-elf-test"
 
+      - name: Compile and run read-only block backend C tests
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic \
+            -I bootstrap/include \
+            tests/c/hios_block_test.c bootstrap/src/hios_block.c \
+            -o "$RUNNER_TEMP/hios-block-test"
+          "$RUNNER_TEMP/hios-block-test"
+
+      - name: Compile and run read-only GPT parser C tests
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic \
+            -I bootstrap/include \
+            tests/c/hios_gpt_test.c bootstrap/src/hios_gpt.c bootstrap/src/hios_block.c \
+            -o "$RUNNER_TEMP/hios-gpt-test"
+          "$RUNNER_TEMP/hios-gpt-test"
+
       - name: Compile and run HIOS rollback journal C tests
         run: |
           set -Eeuo pipefail
