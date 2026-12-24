@@ -73,7 +73,10 @@ hios_rollback_status_t hios_rollback_mark_complete(
  * Run ready pending actions in reverse registration order. Each callback is
  * attempted at most once per call. Failed actions remain pending; dependent
  * actions are skipped, while independent cleanup continues. A later call
- * retries only pending actions.
+ * retries only pending actions. Rollback callbacks must themselves be
+ * retry-safe: return zero only when the inverse is fully complete; after a
+ * nonzero return, preserve enough state to retry without repeating completed
+ * sub-operations.
  */
 hios_rollback_status_t hios_rollback_execute(hios_rollback_journal_t *journal);
 
