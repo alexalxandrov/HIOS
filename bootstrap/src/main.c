@@ -2799,6 +2799,9 @@ static int cleanup_service_vspace(hios_service_context_t *ctx)
     }
 
     for (seL4_Word i = 0; i < ctx->slot_count; i++) {
+        if (seL4_DebugCapIdentify(ctx->slots[i]) == HIOS_CAP_TAG_NULL) {
+            continue;
+        }
         const seL4_Error deleted = seL4_CNode_Delete(
             seL4_CapInitThreadCNode, ctx->slots[i], seL4_WordBits);
         if (deleted != seL4_NoError) {
