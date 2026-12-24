@@ -3833,35 +3833,24 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         hios_supervisor_transition(client_state, HIOS_SUPERVISOR_STOPPING) != 0) {
         return -1;
     }
-    const seL4_Error suspend_client = seL4_TCB_Suspend(client_tcb);
-    const seL4_Error suspend_server = seL4_TCB_Suspend(server_tcb);
-    if (suspend_client != seL4_NoError || suspend_server != seL4_NoError) {
-        printf("HIOS_SERVICE_ERROR suspend_service_tcb client=%u server=%u\n",
-               (unsigned)suspend_client, (unsigned)suspend_server);
-        return -1;
-    }
-    if (cleanup_service_vspace(&client) != 0 ||
-        cleanup_service_vspace(&server) != 0) {
+    if (cleanup_service_vspace_with_retries(&client) != 0 ||
+        cleanup_service_vspace_with_retries(&server) != 0) {
         puts("HIOS_SERVICE_ERROR service_vspace_cleanup_failed");
-        return -1;
+        goto service_failure;
     }
-    const seL4_Error revoke_final_client_source = seL4_CNode_Revoke(
-        seL4_CapInitThreadCNode, client_source.cap, seL4_WordBits);
-    if (revoke_final_client_source != seL4_NoError ||
-        require_cap_tag(client_source.cap, HIOS_CAP_TAG_UNTYPED,
-                        "client_source_after_final_revoke") != 0) {
-        printf("HIOS_SUPERVISOR_ERROR final_client_source_revoke result=%u\n",
-               (unsigned)revoke_final_client_source);
-        return -1;
-    }
-    if (hios_resource_release_service_after_revoke(HIOS_RESOURCE_CLIENT_ID) != 0) {
-        return -1;
+    if (require_cap_tag(client_source.cap, HIOS_CAP_TAG_UNTYPED,
+                        "client_source_after_final_revoke") != 0 ||
+        require_cap_tag(server_source.cap, HIOS_CAP_TAG_UNTYPED,
+                        "server_source_after_final_revoke") != 0) {
+        goto service_failure;
     }
     printf("HIOS_SERVICE_CLIENT_POOL_FINAL_REVOKE generation=%" PRIuPTR " descendants=0\n",
            (uintptr_t)client_state->generation);
+    printf("HIOS_SERVICE_SERVER_POOL_FINAL_REVOKE generation=%" PRIuPTR " descendants=0\n",
+           (uintptr_t)server_state->generation);
     if (hios_supervisor_transition(server_state, HIOS_SUPERVISOR_STOPPED) != 0 ||
         hios_supervisor_transition(client_state, HIOS_SUPERVISOR_STOPPED) != 0) {
-        return -1;
+        goto service_failure;
     }
 
     const seL4_Error delete_shared_owner =
@@ -3886,17 +3875,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         return -1;
     }
 
-    const seL4_Error revoke_server_source = seL4_CNode_Revoke(
-        seL4_CapInitThreadCNode, server_source.cap, seL4_WordBits);
-    if (revoke_server_source != seL4_NoError ||
-        seL4_DebugCapIdentify(server.cnode_slot) != HIOS_CAP_TAG_NULL ||
-        seL4_DebugCapIdentify(server.tcb_slot) != HIOS_CAP_TAG_NULL) {
-        printf("HIOS_SUPERVISOR_ERROR server_source_revoke result=%u\n",
-               (unsigned)revoke_server_source);
-        return -1;
-    }
-    if (hios_resource_release_service_after_revoke(HIOS_RESOURCE_SERVER_ID) != 0 ||
-        hios_supervisor_runtime_transition(supervisor_request_endpoint, supervisor_reply_endpoint,
+    if (hios_supervisor_runtime_transition(supervisor_request_endpoint, supervisor_reply_endpoint,
             HIOS_SUPERVISOR_SERVICE_SERVER_ID, server_state->generation,
             HIOS_SUPERVISOR_STATE_STOPPED) != 0 ||
         hios_supervisor_runtime_transition(supervisor_request_endpoint, supervisor_reply_endpoint,
