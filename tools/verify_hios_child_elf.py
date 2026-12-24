@@ -61,31 +61,34 @@ def validate(data: bytes) -> dict[str, object]:
         if p_type in (PT_DYNAMIC, PT_INTERP, PT_TLS):
             raise ValueError(f"forbidden program header type {p_type}")
         if p_type == PT_GNU_STACK:
+            if stack_flags is not None or p_flags & PF_X:
+                raise ValueError("duplicate or executable GNU_STACK header")
             stack_flags = p_flags
         if p_type != PT_LOAD:
             continue
-        if p_filesz > p_memsz or p_offset + p_filesz > len(data):
+        if (p_filesz > p_memsz or p_offset > len(data) or
+                p_filesz > len(data) - p_offset):
             raise ValueError("PT_LOAD file range invalid")
-        if p_memsz == 0 or p_vaddr < 0x00600000 or p_vaddr + p_memsz > 0x00610000:
-            raise ValueError("PT_LOAD outside bounded child image window")
-        if p_align < 0x1000 or p_align & (p_align - 1):
-            raise ValueError("PT_LOAD alignment must be a power of two >= 4 KiB")
-        if p_vaddr % 0x1000 != p_offset % 0x1000:
-            raise ValueError("PT_LOAD virtual/file page offsets differ")
+        if (p_memsz == 0 or p_memsz > 0x1000 or
+                p_vaddr < 0x00600000 or p_vaddr >= 0x00610000 or
+                p_vaddr % 0x1000 != 0 or p_vaddr + p_memsz > 0x00610000):
+            raise ValueError("PT_LOAD outside bounded single-page child image window")
+        if p_align != 0x1000 or p_offset % 0x1000 != 0:
+            raise ValueError("PT_LOAD requires 4 KiB aligned file and virtual pages")
         if not (p_flags & PF_R):
             raise ValueError("PT_LOAD must be readable")
         if (p_flags & (PF_W | PF_X)) == (PF_W | PF_X):
             raise ValueError("ELF PT_LOAD violates W^X metadata policy")
         segments.append(Segment(p_flags, p_offset, p_vaddr, p_filesz, p_memsz, p_align))
 
-    if len(segments) < 3:
-        raise ValueError("expected separate code, read-only data and writable data PT_LOAD segments")
-    if not any(s.flags & PF_X and not s.flags & PF_W for s in segments):
-        raise ValueError("missing read-only executable PT_LOAD")
-    if not any(s.flags & PF_W and not s.flags & PF_X for s in segments):
-        raise ValueError("missing writable non-executable PT_LOAD")
-    if not any(not s.flags & (PF_W | PF_X) for s in segments):
-        raise ValueError("missing read-only non-executable PT_LOAD")
+    if len(segments) != 3:
+        raise ValueError("expected exactly three PT_LOAD segments")
+    if sum(bool(s.flags == (PF_R | PF_X)) for s in segments) != 1:
+        raise ValueError("expected exactly one read-only executable PT_LOAD")
+    if sum(bool(s.flags == PF_R) for s in segments) != 1:
+        raise ValueError("expected exactly one read-only non-executable PT_LOAD")
+    if sum(bool(s.flags == (PF_R | PF_W)) for s in segments) != 1:
+        raise ValueError("expected exactly one writable non-executable PT_LOAD")
     if stack_flags is None or stack_flags & PF_X:
         raise ValueError("missing non-executable GNU_STACK metadata")
 
@@ -103,8 +106,10 @@ def validate(data: bytes) -> dict[str, object]:
         if sh_type in (SHT_RELA, SHT_REL):
             raise ValueError("relocation section present")
 
-    if not any(s.flags & PF_X and s.vaddr <= entry < s.vaddr + s.memsz for s in segments):
-        raise ValueError("entry point is not inside executable PT_LOAD")
+    if entry != 0x00600000 or not any(
+            s.flags == (PF_R | PF_X) and s.vaddr <= entry < s.vaddr + s.memsz
+            for s in segments):
+        raise ValueError("entry point is not the bounded executable entry")
 
     return {
         "entry": entry,
