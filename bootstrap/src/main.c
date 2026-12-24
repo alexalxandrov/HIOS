@@ -2415,7 +2415,9 @@ static int service_set_dependencies(hios_service_context_t *ctx)
         if (token == ctx->tcb_delete_token) {
             dependencies = suspend_dependency;
         } else if (token == ctx->cnode_delete_token) {
-            dependencies = tcb_delete_dependency | child_slot_dependencies;
+            dependencies = tcb_delete_dependency | child_slot_dependencies |
+                           ctx->root_aux_delete_actions |
+                           ctx->vspace_delete_actions;
         } else if ((ctx->root_aux_delete_actions &
                     HIOS_ROLLBACK_DEPENDENCY(token)) != 0) {
             dependencies = tcb_delete_dependency | child_slot_dependencies |
