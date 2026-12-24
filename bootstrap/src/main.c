@@ -2119,10 +2119,7 @@ static int service_transaction_begin(hios_service_context_t *ctx,
     ctx->tcb_running = false;
     ctx->child_slots_minted_mask = 0;
     ctx->journal_ready = true;
-    if (service_reserve_action(ctx, service_rollback_revoke_source,
-                               (uintptr_t)service_source,
-                               &ctx->revoke_token) != 0 ||
-        service_reserve_action(ctx, service_rollback_delete_cap,
+    if (service_reserve_action(ctx, service_rollback_delete_cap,
                                (uintptr_t)ctx->tcb_slot,
                                &ctx->tcb_delete_token) != 0) {
         return -1;
@@ -2143,7 +2140,11 @@ static int service_transaction_begin(hios_service_context_t *ctx,
         return -1;
     }
     ctx->root_delete_actions |= HIOS_ROLLBACK_DEPENDENCY(ctx->cnode_delete_token);
-    ctx->journal_ready = true;
+    if (service_reserve_action(ctx, service_rollback_revoke_source,
+                               (uintptr_t)service_source,
+                               &ctx->revoke_token) != 0) {
+        return -1;
+    }
     return 0;
 }
 
