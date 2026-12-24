@@ -182,13 +182,13 @@ static int validate_embedded_child_elf(void)
         hios_child_payload_elf_start, blob_size,
         (size_t)1 << seL4_PageBits, &validation);
     if (status != HIOS_ELF_OK) {
-        printf("HIOS_CHILD_ELF_ERROR status=%s\\n",
+        printf("HIOS_CHILD_ELF_ERROR status=%s\n",
                hios_elf_status_string(status));
         return -1;
     }
 
     printf("HIOS_CHILD_ELF_EMBEDDED size=%" PRIuPTR
-           " entry=0x%" PRIx64 " load_segments=%u\\n",
+           " entry=0x%" PRIx64 " load_segments=%u\n",
            (uintptr_t)blob_size, validation.entry,
            (unsigned)validation.load_segments);
     return 0;
@@ -1984,11 +1984,11 @@ static int hios_supervisor_publish_event(
                 &peeked_event);
         if (decision.decision != HIOS_GUARDIAN_DECISION_RESTART_INTENT ||
             decision.reason != HIOS_GUARDIAN_REASON_NONE) {
-            printf("HIOS_GUARDIAN_ERROR fault_event_rejected sequence=%lu reason=%lu\\n",
+            printf("HIOS_GUARDIAN_ERROR fault_event_rejected sequence=%lu reason=%lu\n",
                    (unsigned long)sequence, (unsigned long)decision.reason);
             return -1;
         }
-        printf("HIOS_GUARDIAN_RESTART_AUTHORIZED service=%lu generation=%lu sequence=%lu identity=verified state=faulted\\n",
+        printf("HIOS_GUARDIAN_RESTART_AUTHORIZED service=%lu generation=%lu sequence=%lu identity=verified state=faulted\n",
                (unsigned long)peeked_event.service_id,
                (unsigned long)peeked_event.generation,
                (unsigned long)peeked_event.sequence);
