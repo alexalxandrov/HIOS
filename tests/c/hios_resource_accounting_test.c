@@ -183,6 +183,50 @@ int main(void)
               &ledger, HIOS_RESOURCE_SUPERVISOR_ID,
               HIOS_RESOURCE_ENDPOINTS, 2) == HIOS_RESOURCE_STATUS_OK);
 
+    /* The fourth ledger owner is a temporary shared control-plane pool,
+       not a runnable TCB service. It owns three Endpoints, one Notification
+       and one shared-owner Frame. */
+    const hios_resource_word_t control_quotas[HIOS_RESOURCE_KIND_COUNT] = {
+        0u, 0u, 1u, 131072u, 0u, 3u, 1u
+    };
+    for (hios_resource_word_t kind = 0; kind < HIOS_RESOURCE_KIND_COUNT; ++kind) {
+        hios_resource_word_t server_quota = 0, server_used = 0, server_available = 0;
+        hios_resource_word_t client_quota = 0, client_used = 0, client_available = 0;
+        hios_resource_word_t supervisor_quota = 0, supervisor_used = 0, supervisor_available = 0;
+        CHECK(hios_resource_query(&ledger, HIOS_RESOURCE_SERVER_ID, kind,
+                                  &server_quota, &server_used, &server_available) == HIOS_RESOURCE_STATUS_OK);
+        CHECK(hios_resource_query(&ledger, HIOS_RESOURCE_CLIENT_ID, kind,
+                                  &client_quota, &client_used, &client_available) == HIOS_RESOURCE_STATUS_OK);
+        CHECK(hios_resource_query(&ledger, HIOS_RESOURCE_SUPERVISOR_ID, kind,
+                                  &supervisor_quota, &supervisor_used, &supervisor_available) == HIOS_RESOURCE_STATUS_OK);
+
+        CHECK(hios_resource_set_quota(
+                  &ledger, HIOS_RESOURCE_CONTROL_POOL_ID, kind,
+                  control_quotas[kind]) == HIOS_RESOURCE_STATUS_OK);
+        CHECK(hios_resource_reserve(
+                  &ledger, HIOS_RESOURCE_CONTROL_POOL_ID, kind,
+                  control_quotas[kind]) == HIOS_RESOURCE_STATUS_OK);
+        CHECK(expect_usage(&ledger, HIOS_RESOURCE_CONTROL_POOL_ID, kind,
+                           control_quotas[kind], control_quotas[kind], 0) == 0);
+        CHECK(hios_resource_reserve(
+                  &ledger, HIOS_RESOURCE_CONTROL_POOL_ID, kind, 1) ==
+              HIOS_RESOURCE_STATUS_QUOTA_EXCEEDED);
+
+        CHECK(expect_usage(&ledger, HIOS_RESOURCE_SERVER_ID, kind,
+                           server_quota, server_used, server_available) == 0);
+        CHECK(expect_usage(&ledger, HIOS_RESOURCE_CLIENT_ID, kind,
+                           client_quota, client_used, client_available) == 0);
+        CHECK(expect_usage(&ledger, HIOS_RESOURCE_SUPERVISOR_ID, kind,
+                           supervisor_quota, supervisor_used,
+                           supervisor_available) == 0);
+
+        CHECK(hios_resource_release(
+                  &ledger, HIOS_RESOURCE_CONTROL_POOL_ID, kind,
+                  control_quotas[kind]) == HIOS_RESOURCE_STATUS_OK);
+        CHECK(expect_usage(&ledger, HIOS_RESOURCE_CONTROL_POOL_ID, kind,
+                           control_quotas[kind], 0, control_quotas[kind]) == 0);
+    }
+
     /* Invalid identities and kinds are rejected without changing outputs. */
     quota = 11; used = 12; available = 13;
     CHECK(hios_resource_set_quota(
@@ -199,10 +243,10 @@ int main(void)
               &quota, &used, &available) ==
           HIOS_RESOURCE_STATUS_BAD_SERVICE);
     CHECK(hios_resource_set_quota(
-              &ledger, 4, HIOS_RESOURCE_TCB, 1) ==
+              &ledger, 5, HIOS_RESOURCE_TCB, 1) ==
           HIOS_RESOURCE_STATUS_BAD_SERVICE);
     CHECK(hios_resource_reserve(
-              &ledger, 4, HIOS_RESOURCE_TCB, 1) ==
+              &ledger, 5, HIOS_RESOURCE_TCB, 1) ==
           HIOS_RESOURCE_STATUS_BAD_SERVICE);
     CHECK(quota == 11 && used == 12 && available == 13);
 
