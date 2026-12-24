@@ -1,5 +1,15 @@
 # HIOS roadmap
 
+## Feature-branch progress — 2026-12-24 (not merged)
+
+PR [#39](https://github.com/alexalxandrov/HIOS/pull/39) remains a Draft on `feature/guardian-resource-accounting-prototype`; `main` is unchanged.
+
+- Root-owned Guardian recovery and per-service resource accounting are implemented as an integrated prototype. The controlled client VMFault is checked against the actual Supervisor event tuple before ACK and before Bootstrap performs cleanup/revoke/restart. TCB, CNode capacity, service Frames and owned Untyped-pool bytes are reserved around real retype/revoke operations. A complete production resource taxonomy and general process-manager policy remain open.
+- A 32-entry, allocation-free deadline queue has been added and linked into Bootstrap. Host tests pass on the current branch code, including 58,850 checks and 10,000 deterministic mixed model operations. The queue accepts absolute monotonic deadlines but has no clock source, timer driver, IRQ or Notification binding.
+- A source-based x86 timer/IRQ ownership study separates the kernel APIC scheduler timer from PC99 HPET/PIT and seL4 IRQHandler/Notification authority. No timer device, IRQ route, service ownership or wakeup architecture has been selected.
+- Current-head QEMU and UEFI/OVMF integration checks are running separately; do not claim the new deadline-queue object has passed those builds until both exact-source jobs complete. Previous Guardian/Resource Accounting QEMU and OVMF runs passed 10/10 cold boots before the deadline-queue increment.
+- ADR-0002 remains PROPOSED. Physical Target 001 qualification and the public ABI/IPC decision are not part of this branch's emulator validation.
+
 Status: seL4 FOUNDATION, RESIDENT SUPERVISOR LEDGER, ADVISORY FAULT ESCALATION, BOUNDED EVENT QUEUE AND 1920×1080 GOP BOOT PATH INTEGRATED. Main is `b3da87685383efe330c3676acac667c9b7c3c46c`. Post-merge host tests, QEMU and UEFI/OVMF passed. Ten cold OVMF boots verified protocol-v4 event queue semantics plus actual 1920×1080×32 handoff and the bounded 495-page diagnostic map. This is still a bootable prototype, not a desktop OS; physical Target 001 boot, general Guardian lifecycle executor, resource quotas, timer/IRQ model, PCI/device services, input, storage and VFS remain incomplete.
 
 ## 2026-12-24 — bounded Supervisor event queue passed in OVMF
@@ -13,9 +23,9 @@ Status: seL4 FOUNDATION, RESIDENT SUPERVISOR LEDGER, ADVISORY FAULT ESCALATION, 
 ## Next core-platform milestones before VFS / desktop
 
 - [ ] Convert bootstrap's current lifecycle ownership into an explicit Guardian executor path. It must validate service ID, generation, and retained resource handles before suspend/stop/restart; never blindly execute a Supervisor advisory.
-- [ ] Implement service resource accounting and quotas for TCBs, CSpace slots, frames and per-service Untyped pools. Add exhaustion, underflow, revoke, generation-reuse and cross-service-isolation tests.
-- [ ] Add a bounded timer/timeout mechanism and define cancellation semantics; timeouts must not be treated as proof that a hardware operation stopped.
-- [ ] Design IRQ/Notification delivery and a typed interrupt ownership model without granting the Supervisor device authority.
+- [x] Implement a fixed-capacity Bootstrap resource-accounting prototype for TCBs, CSpace capacity, service Frames and owned Untyped-pool bytes, with quota, overflow/underflow, service-isolation, revoke and generation-reuse coverage (PR #39 Draft). [ ] Expand to the complete seL4 object/resource taxonomy and general admission enforcement.
+- [x] Add a bounded 32-entry absolute-deadline queue with ticket, owner and generation-safe cancellation (PR #39 Draft). [ ] Select and integrate a monotonic clock, timer wakeup source and IRQ/Notification ownership; define operation-cancellation semantics. A timeout must not be treated as proof that a hardware operation stopped.
+- [x] Record the x86 APIC/HPET/PIT and seL4 IRQHandler/Notification ownership constraints in a source-based research note. [ ] Select and implement a typed interrupt ownership model without granting the Supervisor device authority.
 - [ ] Define native PCI/device manager contracts; qualify the accepted seL4 configuration's IOMMU/MSI constraints before DMA or device capability delegation.
 - [ ] Bring up keyboard/touchpad and block-storage device services under the device/resource model; only then implement NVMe and VFS/filesystem layers.
 - [ ] Keep Secure Boot/measured boot, signed updates/recovery, network, compositor/window manager and desktop shell as separate unfinished milestones.
