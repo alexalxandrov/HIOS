@@ -24,6 +24,8 @@ on:
       - "bootstrap/**"
       - "tools/verify_hios_child_elf.py"
       - "tools/verify_multiboot2_framebuffer_header.py"
+      - "tools/hios_build_manifest.py"
+      - "tools/hios_build_manifest.py"
       - "patches/sel4-17.0.0/*.patch"
       - "docs/components/sel4-tutorial-build-glue.md"
       - "docs/research/ONE-OBJECT-RETYPE-EXPERIMENT.md"
