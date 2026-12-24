@@ -114,6 +114,13 @@ int main(void)
 
     make_valid_elf(data, sizeof(data));
     rx = get_phdr(data, 0);
+    rx.filesz = 2u * 4096u;
+    rx.memsz = 2u * 4096u;
+    set_phdr(data, 0, rx);
+    CHECK(validate(data, sizeof(data)) == HIOS_ELF_DUPLICATE_LOAD_PAGE);
+
+    make_valid_elf(data, sizeof(data));
+    rx = get_phdr(data, 0);
     rx.filesz = 9u * 4096u;
     rx.memsz = 9u * 4096u;
     set_phdr(data, 0, rx);
