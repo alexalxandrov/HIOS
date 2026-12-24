@@ -672,7 +672,6 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
         (const hios_elf64_phdr_t *)(hios_child_payload_elf_start + header->phoff);
     const size_t page_size = (size_t)1 << seL4_PageBits;
     ctx->text_page_count = 0;
-    ctx->text_pages_mapped = 0;
     for (seL4_Word i = 0; i < header->phnum; ++i) {
         const hios_elf64_phdr_t *ph = &program_headers[i];
         if (ph->type == HIOS_ELF_PT_LOAD &&
@@ -2088,6 +2087,7 @@ static int prepare_service_vspace(seL4_CPtr service_source,
     const size_t page_size = (size_t)1 << seL4_PageBits;
 
     ctx->text_page_count = 0;
+    ctx->text_pages_mapped = 0;
     for (seL4_Word i = 0; i < header->phnum; ++i) {
         const hios_elf64_phdr_t *ph = &program_headers[i];
         if (ph->type == HIOS_ELF_PT_LOAD &&
