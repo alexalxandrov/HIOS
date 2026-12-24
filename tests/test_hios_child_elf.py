@@ -47,7 +47,7 @@ class ChildElfValidatorTests(unittest.TestCase):
     def test_accepts_separated_read_execute_and_write_segments(self):
         result = validate(make_elf())
         self.assertEqual(result["entry"], 0x600000)
-        self.assertEqual(result["segments"], 3)
+        self.assertEqual(result["segments"], 4)
 
     def test_rejects_writable_executable_segment(self):
         with self.assertRaisesRegex(ValueError, "W\^X"):
@@ -70,7 +70,7 @@ class ChildElfValidatorTests(unittest.TestCase):
             validate(make_elf(extra_phdr=duplicate_stack))
 
     def test_rejects_extra_load_segment(self):
-        extra = (1, 4, 0x4000, 0x603000, 0, 1, 1, 0x1000)
+        extra = (1, 4, 0x5000, 0x603000, 0, 1, 1, 0x1000)
         with self.assertRaisesRegex(ValueError, "exactly four PT_LOAD"):
             validate(make_elf(extra_phdr=extra))
 
@@ -80,7 +80,7 @@ class ChildElfValidatorTests(unittest.TestCase):
         values = list(PROGRAM_HEADER.unpack_from(data, phoff + PROGRAM_HEADER.size))
         values[6] = 0x1001
         PROGRAM_HEADER.pack_into(data, phoff + PROGRAM_HEADER.size, *values)
-        with self.assertRaisesRegex(ValueError, "single-page"):
+        with self.assertRaisesRegex(ValueError, "four-page child image window"):
             validate(bytes(data))
 
     def test_rejects_tls_program_header(self):
