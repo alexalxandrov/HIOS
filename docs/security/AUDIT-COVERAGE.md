@@ -217,7 +217,7 @@ Baseline: main commit `7c6f85ae45f346964a59198dc16e0ea73559fa3a`; `bootstrap/src
 - Reused framebuffer parent page-table capability is deliberately not deleted; its presence is checked after rollback.
 - Host tests model a one-shot TCB-suspend failure and assert the order suspend → delete TCB → unmap frames → unmap tables → delete VSpace caps → revoke source. Latest host job `159545701047` PASS: `HIOS_ROLLBACK_TEST checks=136 failures=0`; ASan/UBSan PASS; Python unittest discovery PASS (103 tests).
 
-**Still not implemented:** service VSpace journaling, supervisor/service post-resume containment, syscall-level fault injection after every real seL4 operation, and exhaustive cleanup failure injection. Host tests and workflow lint pass. Initial QEMU run reached the cleanup path but failed because the legacy cleanup marker expected by the workflow was renamed; PR #46 restores that marker alongside the new journal marker. QEMU/OVMF must be rerun on the updated head. Do not mark any lifecycle finding closed until those checks pass.
+**Still not implemented:** service VSpace journaling, supervisor/service post-resume containment, syscall-level fault injection after every real seL4 operation, and exhaustive cleanup failure injection. Latest host job `159547743398` PASS: 136 rollback assertions, ASan/UBSan PASS, 103 Python tests PASS. Native QEMU job `159547871292` PASS: 10 independent cold runs, full Bootstrap/service/supervisor/isolation/W^X/cleanup markers, and NX-disabled fail-closed test. Workflow lint PASS; UEFI/GRUB2/OVMF remains in progress. Do not mark any lifecycle finding closed until those checks pass.
 
 These are lifecycle/reliability/security-hardening findings, not evidence of an exploitable remote vulnerability.
 
