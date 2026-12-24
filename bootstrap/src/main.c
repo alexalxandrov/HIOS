@@ -3386,8 +3386,10 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         return -1;
     }
 
-    hios_service_context_t server = {0};
-    hios_service_context_t client = {0};
+    static hios_service_context_t server;
+    static hios_service_context_t client;
+    memset(&server, 0, sizeof(server));
+    memset(&client, 0, sizeof(client));
     server.cnode_slot = server_cnode;
     server.tcb_slot = server_tcb;
     server.role = HIOS_SERVICE_SERVER_ROLE;
@@ -3409,6 +3411,12 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     }
     for (seL4_Word i = 0; i < client.slot_count; i++) {
         client.slots[i] = block + HIOS_SERVICE_CLIENT_BASE + i;
+    }
+
+    if (service_transaction_begin(&server, server_source.cap) != 0 ||
+        service_transaction_begin(&client, client_source.cap) != 0) {
+        puts("HIOS_SERVICE_ERROR transaction_begin_failed");
+        goto service_failure;
     }
 
     const seL4_CapRights_t fault_rights = seL4_CapRights_new(1, 0, 0, 1);
@@ -3452,6 +3460,18 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         client_cnode, 5, HIOS_CHILD_CNODE_RADIX,
         seL4_CapInitThreadCNode, notification_slot, seL4_WordBits,
         seL4_CanWrite, HIOS_SERVICE_NOTIFICATION_CLIENT_BADGE);
+    const seL4_Error mint_results[10] = {
+        server_req, server_reply, server_monitor, server_fault, server_notification,
+        client_req, client_reply, client_monitor, client_fault, client_notification
+    };
+    for (size_t i = 0; i < 5; ++i) {
+        if (mint_results[i] == seL4_NoError) {
+            server.child_slots_minted_mask |= (uint8_t)(1u << i);
+        }
+        if (mint_results[i + 5] == seL4_NoError) {
+            client.child_slots_minted_mask |= (uint8_t)(1u << i);
+        }
+    }
     if (server_req != seL4_NoError || server_reply != seL4_NoError ||
         server_monitor != seL4_NoError || server_fault != seL4_NoError ||
         server_notification != seL4_NoError ||
@@ -3464,7 +3484,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                (unsigned)client_req, (unsigned)client_reply,
                (unsigned)client_monitor, (unsigned)client_fault,
                (unsigned)client_notification);
-        return -1;
+        goto service_failure;
     }
 
     if (zero_parent_staging_frame(shared_owner, 0x00580000u, false) != 0 ||
