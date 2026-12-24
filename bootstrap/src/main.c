@@ -2657,6 +2657,13 @@ static int prepare_service_vspace(seL4_CPtr service_source,
                prefix, (unsigned)write_registers);
         return -1;
     }
+    if (ctx->journal_ready) {
+        if (service_reserve_action(ctx, service_rollback_suspend, 0,
+                                   &ctx->suspend_token) != 0 ||
+            service_set_dependencies(ctx) != 0) {
+            return -1;
+        }
+    }
     return 0;
 }
 
@@ -2930,11 +2937,11 @@ static int run_persistent_supervisor_tcb_experiment(
     const seL4_CPtr supervisor_tcb = root_slots + SUPERVISOR_TCB;
     const seL4_CPtr shared_owner = root_slots + SUPERVISOR_SHARED_OWNER;
 
-    if (service_retype_dispatch(ctx,supervisor_source.cap,seL4_EndpointObject,0,request_endpoint,"supervisor_request_endpoint",HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_ENDPOINTS,1)!=0 ||
-        service_retype_dispatch(ctx,supervisor_source.cap,seL4_EndpointObject,0,reply_endpoint,"supervisor_reply_endpoint",HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_ENDPOINTS,1)!=0 ||
-        service_retype_dispatch(ctx,supervisor_source.cap,seL4_CapTableObject,HIOS_CHILD_CNODE_RADIX,supervisor_cnode,"supervisor_cnode",HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_CSPACE_SLOTS,(hios_resource_word_t)1u<<HIOS_CHILD_CNODE_RADIX)!=0 ||
-        service_retype_dispatch(ctx,supervisor_source.cap,seL4_TCBObject,0,supervisor_tcb,"supervisor_tcb",HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_TCB,1)!=0 ||
-        service_retype_dispatch(ctx,supervisor_source.cap,seL4_X86_4K,0,shared_owner,"supervisor_shared_owner_frame",HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_FRAMES,1)!=0) return -1;
+    if (retype_service_object_accounted(supervisor_source.cap,seL4_EndpointObject,0,request_endpoint,"supervisor_request_endpoint",HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_ENDPOINTS,1)!=0 ||
+        retype_service_object_accounted(supervisor_source.cap,seL4_EndpointObject,0,reply_endpoint,"supervisor_reply_endpoint",HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_ENDPOINTS,1)!=0 ||
+        retype_service_object_accounted(supervisor_source.cap,seL4_CapTableObject,HIOS_CHILD_CNODE_RADIX,supervisor_cnode,"supervisor_cnode",HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_CSPACE_SLOTS,(hios_resource_word_t)1u<<HIOS_CHILD_CNODE_RADIX)!=0 ||
+        retype_service_object_accounted(supervisor_source.cap,seL4_TCBObject,0,supervisor_tcb,"supervisor_tcb",HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_TCB,1)!=0 ||
+        retype_service_object_accounted(supervisor_source.cap,seL4_X86_4K,0,shared_owner,"supervisor_shared_owner_frame",HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_FRAMES,1)!=0) return -1;
     hios_supervisor_cnode_slot=supervisor_cnode;hios_supervisor_tcb_slot=supervisor_tcb;hios_supervisor_shared_owner_slot=shared_owner;
 
     hios_service_context_t supervisor = {0};
@@ -3090,13 +3097,6 @@ static int run_persistent_supervisor_tcb_experiment(
            (uintptr_t)supervisor_tcb, (uintptr_t)supervisor_cnode,
            (uintptr_t)supervisor_source.cap);
     hios_debug_screen_log("PERSISTENT SUPERVISOR LOOP READY");
-    if (ctx->journal_ready) {
-        if (service_reserve_action(ctx, service_rollback_suspend, 0,
-                                   &ctx->suspend_token) != 0 ||
-            service_set_dependencies(ctx) != 0) {
-            return -1;
-        }
-    }
     return 0;
 }
 
