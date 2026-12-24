@@ -1,4 +1,27 @@
-## 2026-12-24 — resident Supervisor startup rollback submitted
+## 2026-12-24 — main after graphics materials and FatFs read-only integration
+
+Current `main`: `3e503c5734432e321096a531df0c021cf70cb216`.
+
+Merged implementation increments:
+- PR [#63](https://github.com/alexalxandrov/HIOS/pull/63): resident Supervisor startup rollback journal. This is a prototype with host/QEMU/OVMF coverage; formal X64 one-session proof checkpoint was skipped, and it is not a production process manager.
+- PR [#69](https://github.com/alexalxandrov/HIOS/pull/69): CPU software Liquid Glass material primitives over the graphics core; PR [#71](https://github.com/alexalxandrov/HIOS/pull/71): 4-byte workspace alignment hardening.
+- PR [#70](https://github.com/alexalxandrov/HIOS/pull/70): patched FatFs R0.16 FAT32 read-only backend behind the read-only block/GPT layer. The test uses a synthetic in-memory GPT/FAT32 image; no physical disk is touched.
+
+Exact-head evidence:
+- Graphics #69/#71: graphics-host, Python host suite and native disposable QEMU passed.
+- Storage #70: storage-host GPT/ext2/VFS/FAT32 tests, ASan/UBSan, CMake/CTest, Python host suite and native disposable QEMU passed.
+- These are host/emulator validations. They are not Target 001 hardware qualification, formal proof, or whole-system security sign-off.
+
+Remaining boundaries:
+- The HIOS GUI is still not a desktop shell: no integrated window manager, display service, scanout/GPU driver, menu bar, Dock or input stack.
+- FatFs is not yet behind a generic capability-gated VFS/IPC namespace; current ext2 VFS-style lookup is a host-testable prototype.
+- No physical NVMe/AHCI/USB backend, PCI enumeration, DMA or IRQ routing was introduced. IOMMU/DMA/interrupt isolation remains a gate before any physical block-device delegation.
+- FatFs is configured read-only, FAT32-only, short-name-only and single-volume/serialized. The permanent writable HIOS root format remains undecided.
+- Current accumulated main image still needs a controlled physical Target 001 retest. The owner-reported 2026-12-23 physical boot concerns the earlier pre-ledger image; do not silently extrapolate it to this image.
+
+The earlier status entries below are chronological research/implementation snapshots. Where they say a PR is pending or a subsystem is future work, interpret them in their original timestamped context; this top section records the current main state.
+
+## Historical pre-merge snapshot — resident Supervisor startup rollback (PR #63)
 
 - Branch `security/journal-supervisor-bootstrap-20261224` is stacked on PR #47's service VSpace rollback work; new Draft PR will keep that dependency explicit.
 - Supervisor creation now starts the fixed-capacity rollback journal before any object retype. Root request/reply Endpoints, shared-owner Frame, CNode, TCB, derived child slots, VSpace caps and source Untyped revoke are tracked.

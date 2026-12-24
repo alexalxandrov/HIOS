@@ -1,6 +1,16 @@
 # HIOS roadmap
 
-## Latest integration — 2026-12-24
+## Latest integration — 2026-12-24 (graphics and read-only FAT32 backend)
+
+Current `main`: `3e503c5734432e321096a531df0c021cf70cb216`.
+
+- PR [#69](https://github.com/alexalxandrov/HIOS/pull/69) merged dark Liquid Glass material primitives over the CPU software graphics core; PR [#71](https://github.com/alexalxandrov/HIOS/pull/71) added 4-byte blur-workspace alignment validation. Host graphics, ASan/UBSan, CMake/CTest, shared Python and disposable QEMU checks passed on their exact PR heads.
+- PR [#70](https://github.com/alexalxandrov/HIOS/pull/70) merged a GPT-selected, read-only FatFs R0.16/FAT32 backend. It uses a pinned patched source snapshot, a bounded partition-relative block adapter and a synthetic in-memory GPT/FAT32 fixture. Storage host tests, ASan/UBSan, CMake/CTest, shared Python and disposable QEMU checks passed on its exact final PR head.
+- The desktop design is **macOS Tahoe 26 Liquid Glass as a reference, HIOS dark-only**. The merged graphics increment is a material/rendering primitive, not a compositor/window manager or complete shell.
+- Existing storage code includes read-only block/GPT, ext2 and a bounded ext2 VFS-style prototype. FatFs is a second FAT32 backend; neither path is yet integrated into a general capability-gated VFS/IPC service.
+- No physical disk, NVMe, DMA, PCI, IRQ, firmware or EFI operation was part of these increments. Physical Target 001 requalification of the accumulated current main image remains open.
+
+## Earlier integration note — PR #39 (2026-12-24)
 
 PR [#39](https://github.com/alexalxandrov/HIOS/pull/39) has been merged into `main` from `feature/guardian-resource-accounting-prototype` at source head `27ae9367bacb9cfc4501d9d41a104cc0867812c6`.
 
@@ -29,15 +39,17 @@ Status: seL4 FOUNDATION, RESIDENT SUPERVISOR LEDGER, ADVISORY FAULT ESCALATION, 
 - Post-merge CI: host #51541008035, QEMU #51541007932, OVMF #51541007981. Raw image SHA-256 `a55322d91a38505e625ee56a16d81b5b93e219f00d03a249f778345a4e617420`.
 - Prototype limit: bootstrap/Guardian is the sole event producer; direct async service event delivery, timeouts, cancellation, event deadlines and persistent audit storage are not yet implemented. Supervisor authority remains endpoint-only and guardian execution remains disabled.
 
-## Next core-platform milestones before VFS / desktop
+## Next core-platform milestones before a usable desktop OS
 
-- [ ] Convert bootstrap's current lifecycle ownership into an explicit Guardian executor path. It must validate service ID, generation, and retained resource handles before suspend/stop/restart; never blindly execute a Supervisor advisory.
-- [x] Implement a fixed-capacity Bootstrap resource-accounting prototype for TCBs, CSpace capacity, service Frames and owned Untyped-pool bytes, with quota, overflow/underflow, service-isolation, revoke and generation-reuse coverage (PR #39 Draft). [ ] Expand to the complete seL4 object/resource taxonomy and general admission enforcement.
-- [x] Add a bounded 32-entry absolute-deadline queue with ticket, owner and generation-safe cancellation (PR #39 Draft). [ ] Select and integrate a monotonic clock, timer wakeup source and IRQ/Notification ownership; define operation-cancellation semantics. A timeout must not be treated as proof that a hardware operation stopped.
-- [x] Record the x86 APIC/HPET/PIT and seL4 IRQHandler/Notification ownership constraints in a source-based research note. [ ] Select and implement a typed interrupt ownership model without granting the Supervisor device authority.
+- [ ] Convert bootstrap's current lifecycle ownership into a production Guardian executor path. It must validate service ID, generation and retained resource handles before suspend/stop/restart; never blindly execute a Supervisor advisory.
+- [x] Implement the fixed-capacity resource-accounting prototype and rollback journal. [ ] Expand to the complete seL4 object/resource taxonomy, general admission enforcement and production Guardian lifecycle semantics.
+- [x] Add the bounded deadline queue, TSC/clock-source prototypes and timed shared-page Supervisor IPC. [ ] Select and integrate a trusted monotonic timer wakeup source and IRQ/Notification ownership; define cancellation semantics. A timeout must not be treated as proof that a hardware operation stopped.
+- [x] Record x86 APIC/HPET/PIT and seL4 IRQHandler/Notification ownership constraints. [ ] Select and implement a typed interrupt ownership model without granting the Supervisor device authority.
+- [x] Add a CPU-only graphics/material foundation: software surfaces/composition and a bounded dark Liquid Glass material utility. [ ] Build a display service, window manager, menu bar/Dock, launcher, input routing, accessibility and the desktop shell; qualify scanout/GPU separately.
+- [x] Add read-only block/GPT, an ext2 parser/path prototype and a FatFs R0.16 FAT32 read-only backend over synthetic image fixtures. [ ] Integrate filesystem backends through a generic capability-gated VFS mount/session/namespace service; add directory/file-handle lifetime and service IPC tests.
 - [ ] Define native PCI/device manager contracts; qualify the accepted seL4 configuration's IOMMU/MSI constraints before DMA or device capability delegation.
-- [ ] Bring up keyboard/touchpad and block-storage device services under the device/resource model; only then implement NVMe and VFS/filesystem layers.
-- [ ] Keep Secure Boot/measured boot, signed updates/recovery, network, compositor/window manager and desktop shell as separate unfinished milestones.
+- [ ] Bring up keyboard/touchpad and physical block-storage device services under the device/resource model; only then qualify NVMe and other physical storage.
+- [ ] Keep Secure Boot/measured boot, signed updates/recovery, network, whole-system security review and hardware qualification as separate unfinished milestones.
 
 ## First UEFI boot-chain result — 2026-12-23
 
