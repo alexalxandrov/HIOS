@@ -53,11 +53,15 @@ class ChildElfValidatorTests(unittest.TestCase):
             validate(make_elf(code_flags=7))
 
     def test_rejects_distinct_segments_sharing_one_page(self):
-        # RX code and RW data are byte-disjoint but share a 4 KiB page.
-        # Hardware permissions apply to the page, so this would become RWX.
-        shared_page_rw = (1, 6, 0x4000, 0x600000, 0, 0x100, 0x100, 0x1000)
+        # RX code and RO data have distinct file ranges but target one page.
+        # Hardware permissions apply to the page, so page separation is required.
+        data = bytearray(make_elf())
+        phoff = ELF_HEADER.unpack_from(data)[5]
+        values = list(PROGRAM_HEADER.unpack_from(data, phoff + PROGRAM_HEADER.size))
+        values[3] = 0x600000
+        PROGRAM_HEADER.pack_into(data, phoff + PROGRAM_HEADER.size, *values)
         with self.assertRaisesRegex(ValueError, "page-level W\\^X"):
-            validate(make_elf(extra_phdr=shared_page_rw))
+            validate(bytes(data))
 
     def test_rejects_duplicate_gnu_stack_headers(self):
         duplicate_stack = (0x6474E551, 7, 0, 0, 0, 0, 0, 16)
