@@ -29,16 +29,18 @@ Limits and future direction:
 
 ## 2. Desktop visual and interaction reference
 
-**Decision: macOS Big Sur 11.0 is the primary visual reference for HIOS's desktop shell.**
+**Decision: macOS Tahoe 26 is the primary high-fidelity visual reference for HIOS's desktop shell.**
 
-Target the recognizable Big Sur design language:
-- Spacious, restrained desktop composition and rounded window geometry.
-- Translucent/frosted menu bar, Dock and sidebars where supported by the compositor.
-- Unified toolbar/sidebar patterns and consistent app icon silhouette.
-- Dock, menu bar, Control Center-style quick settings, Notification Center-style panel, Finder-like file manager, system preferences/settings, coherent motion and hover/focus states.
-- Light and dark appearance, carefully aligned spacing, typography hierarchy and system-wide icon consistency.
+Use Tahoe's Liquid Glass-era direction as the visual north-star:
+- Layered translucent materials and restrained glass effects, with legible contrast and opaque fallbacks.
+- Rounded, spacious desktop and window geometry with consistent depth and hierarchy.
+- Cohesive menu bar, Dock, sidebars, panels and system-level surfaces.
+- Desktop widgets, quick settings, notification surfaces and Finder-like file management.
+- Consistent motion, hover/focus states, light/dark appearance, spacing, typography and icon geometry.
 
-Interaction reference: macOS Monterey 12 may be consulted for refinements to desktop workflows, but Big Sur 11 remains the single canonical visual baseline. Avoid mixing unrelated macOS eras or Windows conventions.
+**Secondary behavioral reference: macOS Big Sur 11 through Monterey 12.** Use their established menu-bar, Dock, Control Center, Finder, window and interaction conventions when Tahoe-specific visual effects are too expensive, unclear or unsuitable for HIOS's compositor or Target 001 hardware. Big Sur remains useful as a historical reference for the major desktop redesign, but it is no longer the canonical visual baseline.
+
+Avoid mixing unrelated macOS eras or Windows conventions. Tahoe is the primary visual target; earlier macOS releases are a compatibility-minded source of interaction patterns and graceful simplification, not a competing visual target.
 
 This is a design reference, not a claim of macOS compatibility. HIOS must use original implementation, original assets and its own naming/branding; do not copy Apple proprietary source, artwork, fonts or trademarked product assets. The objective is a close user-experience/design-language resemblance through independently created UI.
 
