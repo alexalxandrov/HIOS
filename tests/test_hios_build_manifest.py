@@ -139,7 +139,7 @@ class HIOSBuildManifestTests(unittest.TestCase):
         expected = hashlib.sha256(written_manifest.read_bytes()).hexdigest()
         self.assertEqual(
             written_checksum.read_text(encoding="ascii"),
-            f"{expected}  BUILD-MANIFEST.json\\n",
+            f"{expected}  BUILD-MANIFEST.json\n",
         )
 
     def test_modified_image_is_rejected_by_sha256sums(self) -> None:
