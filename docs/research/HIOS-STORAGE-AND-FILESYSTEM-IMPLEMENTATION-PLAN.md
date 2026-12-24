@@ -11,6 +11,10 @@ HIOS has no block-device, NVMe, partition, VFS or filesystem implementation on `
 
 This package establishes an implementation path without pretending the underlying security gates are already solved:
 
+- **Long-term recommendation:** HIOS-native filesystem with APFS-inspired semantics (copy-on-write metadata, snapshots, file/directory cloning, shared-volume space accounting, optional encryption, and atomic safe-save); use Btrfs as a public open-source comparison/reference, not as an unreviewed drop-in.
+- **Do not clone APFS format or Apple implementation code.** APFS is proprietary; no compatibility claim is intended.
+- **Do not start writable HIOSFS until block/VFS contracts, crash-consistency, recovery, encryption/key handling, and fuzzing gates are designed.
+
 - Define block I/O independently of filesystems and VFS.
 - Use a deterministic host-side block provider and disk-image fixtures before touching hardware.
 - Start with read-only GPT parsing and a read-only filesystem candidate (FAT32 is recommended for the first mount experiment; it is not selected as the permanent HIOS filesystem).
