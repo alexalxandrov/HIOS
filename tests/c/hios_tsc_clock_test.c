@@ -3,6 +3,7 @@
 #include "hios_tsc_frequency.h"
 
 #include <stdio.h>
+#include <string.h>
 
 static unsigned checks;
 #define CHECK(expr) do { \
@@ -103,9 +104,24 @@ int main(void)
           HIOS_CLOCK_STATUS_OVERFLOW);
     CHECK(now == UINT64_C(0xfeedface));
 
-    /* Frequency parser output is the exact integer-MHz input to this layer. */
+    /* Feed the exact integer-MHz value through the seL4 BootInfo parser. */
     {
-        const uint32_t bootinfo_frequency_mhz = 2400u;
+        uint8_t bootinfo[HIOS_X86_BOOTINFO_HEADER_SIZE +
+                         HIOS_X86_TSC_FREQ_PAYLOAD_SIZE] = {0};
+        const uint64_t chunk_id = HIOS_X86_TSC_FREQ_BOOTINFO_ID;
+        const uint64_t chunk_length = sizeof(bootinfo);
+        const uint32_t supplied_mhz = 2400u;
+        uint32_t bootinfo_frequency_mhz = 0u;
+
+        memcpy(bootinfo, &chunk_id, sizeof(chunk_id));
+        memcpy(bootinfo + sizeof(chunk_id), &chunk_length,
+               sizeof(chunk_length));
+        memcpy(bootinfo + HIOS_X86_BOOTINFO_HEADER_SIZE, &supplied_mhz,
+               sizeof(supplied_mhz));
+        CHECK(hios_tsc_frequency_parse_extra(
+                  bootinfo, sizeof(bootinfo), &bootinfo_frequency_mhz) ==
+              HIOS_TSC_FREQ_STATUS_OK);
+        CHECK(bootinfo_frequency_mhz == supplied_mhz);
         counter.ticks = 50u;
         CHECK(hios_tsc_clock_source_init(&source, &clock, fake_counter_read,
                                          &counter, bootinfo_frequency_mhz) ==
