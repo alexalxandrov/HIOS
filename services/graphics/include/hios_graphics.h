@@ -54,6 +54,16 @@ typedef struct {
     uint16_t line_height;
 } hios_gfx_font_t;
 
+#define HIOS_GFX_SCANOUT_RGBX8888 1u
+#define HIOS_GFX_SCANOUT_BGRX8888 2u
+#define HIOS_GFX_SCANOUT_RGB565_LE 3u
+
+typedef struct {
+    uint32_t width, height, stride_bytes, format;
+    void *buffer; /* caller-supplied memory mapping; no physical address is stored */
+    size_t buffer_bytes;
+} hios_gfx_scanout_t;
+
 /* Pixel words are logical 0xAARRGGBB with premultiplied RGB channels. */
 hios_gfx_status_t hios_gfx_surface_init(hios_gfx_surface_t *, uint32_t, uint32_t,
                                         uint32_t, uint32_t, void *, size_t);
@@ -69,4 +79,6 @@ hios_gfx_status_t hios_gfx_draw_glyph(hios_gfx_surface_t *, const hios_gfx_font_
 hios_gfx_status_t hios_gfx_draw_text(hios_gfx_surface_t *, const hios_gfx_font_t *,
                                      const uint32_t *, size_t, int32_t, int32_t,
                                      uint32_t, int32_t *, int32_t *);
+hios_gfx_status_t hios_gfx_present(const hios_gfx_surface_t *,
+                                   const hios_gfx_scanout_t *, uint32_t);
 #endif

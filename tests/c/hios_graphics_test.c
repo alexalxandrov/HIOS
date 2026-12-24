@@ -64,5 +64,50 @@ int main(void)
   hios_gfx_font_t invalid_font={invalid_glyphs,2u,5u};
   CHECK(hios_gfx_draw_glyph(&glyph_surface,&invalid_font,65u,0,3,0xffffffffu)==HIOS_GFX_INVALID_FONT);
  }
+
+ {
+  uint32_t source_pixels[2]={0x80400000u,0xff0080ffu};
+  uint8_t scanout_bytes[12]; hios_gfx_surface_t source_surface;
+  hios_gfx_scanout_t scanout={2u,1u,12u,HIOS_GFX_SCANOUT_RGBX8888,scanout_bytes,sizeof(scanout_bytes)};
+  memset(scanout_bytes,0xaau,sizeof(scanout_bytes));
+  CHECK(hios_gfx_surface_init(&source_surface,2u,1u,2u,1u,source_pixels,sizeof(source_pixels))==HIOS_GFX_OK);
+  CHECK(hios_gfx_present(&source_surface,&scanout,0xff0000ffu)==HIOS_GFX_OK);
+  CHECK(scanout_bytes[0]==64u && scanout_bytes[1]==0u && scanout_bytes[2]==127u && scanout_bytes[3]==0u);
+  CHECK(scanout_bytes[4]==0u && scanout_bytes[5]==128u && scanout_bytes[6]==255u && scanout_bytes[7]==0u);
+  CHECK(scanout_bytes[8]==0xaau && scanout_bytes[11]==0xaau);
+
+  scanout.format=HIOS_GFX_SCANOUT_BGRX8888;
+  CHECK(hios_gfx_present(&source_surface,&scanout,0xff0000ffu)==HIOS_GFX_OK);
+  CHECK(scanout_bytes[0]==127u && scanout_bytes[1]==0u && scanout_bytes[2]==64u);
+  CHECK(scanout_bytes[4]==255u && scanout_bytes[5]==128u && scanout_bytes[6]==0u);
+
+  scanout.format=HIOS_GFX_SCANOUT_RGB565_LE; scanout.stride_bytes=6u;
+  CHECK(hios_gfx_present(&source_surface,&scanout,0xff0000ffu)==HIOS_GFX_OK);
+  CHECK(scanout_bytes[0]==0x0fu && scanout_bytes[1]==0x40u);
+  CHECK(scanout_bytes[2]==0x1fu && scanout_bytes[3]==0x04u);
+
+  scanout.stride_bytes=3u;
+  CHECK(hios_gfx_present(&source_surface,&scanout,0xff0000ffu)==HIOS_GFX_BUFFER_TOO_SMALL);
+  scanout.stride_bytes=6u; scanout.format=99u;
+  CHECK(hios_gfx_present(&source_surface,&scanout,0xff0000ffu)==HIOS_GFX_UNSUPPORTED_FORMAT);
+  scanout.format=HIOS_GFX_SCANOUT_RGB565_LE;
+  CHECK(hios_gfx_present(&source_surface,&scanout,0x00101010u)==HIOS_GFX_BAD_COLOR);
+  scanout.buffer=source_pixels; scanout.buffer_bytes=sizeof(source_pixels);
+  CHECK(hios_gfx_present(&source_surface,&scanout,0xff0000ffu)==HIOS_GFX_BAD_ARGUMENT);
+
+  scanout.buffer=scanout_bytes; scanout.buffer_bytes=sizeof(scanout_bytes);
+  source_pixels[0]=0x00ff0000u;
+  CHECK(hios_gfx_present(&source_surface,&scanout,0xff0000ffu)==HIOS_GFX_BAD_COLOR);
+ }
+ {
+  uint32_t bad_pixels[1]={0x00ff0000u}; hios_gfx_surface_t bad_layer;
+  hios_gfx_compositor_t bad_compositor; uint32_t out_pixels[1]={0};
+  hios_gfx_surface_t out_surface;
+  CHECK(hios_gfx_surface_init(&out_surface,1u,1u,1u,1u,out_pixels,sizeof(out_pixels))==HIOS_GFX_OK);
+  CHECK(hios_gfx_surface_init(&bad_layer,1u,1u,1u,1u,bad_pixels,sizeof(bad_pixels))==HIOS_GFX_OK);
+  CHECK(hios_gfx_compositor_init(&bad_compositor,&out_surface)==HIOS_GFX_OK);
+  CHECK(hios_gfx_compositor_add(&bad_compositor,7u,&bad_layer,0,0,0)==HIOS_GFX_OK);
+  CHECK(hios_gfx_compositor_compose(&bad_compositor,0xff000000u)==HIOS_GFX_BAD_COLOR);
+ }
  puts("HIOS_GRAPHICS_TEST_PASS"); printf("HIOS_GRAPHICS_TEST_CHECKS=%u\n",checks); return 0;
 }

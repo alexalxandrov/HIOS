@@ -147,6 +147,8 @@ hios_gfx_status_t hios_gfx_compositor_remove(hios_gfx_compositor_t *compositor,
     return HIOS_GFX_NOT_FOUND;
 }
 
+static int surface_pixels_valid(const hios_gfx_surface_t *surface);
+
 hios_gfx_status_t hios_gfx_compositor_compose(hios_gfx_compositor_t *compositor,
                                               uint32_t background)
 {
@@ -161,6 +163,8 @@ hios_gfx_status_t hios_gfx_compositor_compose(hios_gfx_compositor_t *compositor,
         if (compositor->layers[i].id == 0u ||
             surface_overlaps(compositor->layers[i].surface, compositor->target))
             return HIOS_GFX_BAD_ARGUMENT;
+        if (!surface_pixels_valid(compositor->layers[i].surface))
+            return HIOS_GFX_BAD_COLOR;
     }
     status = hios_gfx_fill_rect(compositor->target, 0, 0,
                                 (int32_t)compositor->target->width,
@@ -343,5 +347,86 @@ hios_gfx_status_t hios_gfx_draw_text(hios_gfx_surface_t *surface,
     }
     *final_x = (int32_t)pen_x;
     *final_baseline_y = (int32_t)pen_y;
+    return HIOS_GFX_OK;
+}
+
+static int surface_pixels_valid(const hios_gfx_surface_t *surface)
+{
+    for (uint32_t y = 0; y < surface->height; ++y) {
+        const uint32_t *row = surface->pixels + (size_t)y * surface->stride_pixels;
+        for (uint32_t x = 0; x < surface->width; ++x)
+            if (!color_is_premultiplied(row[x])) return 0;
+    }
+    return 1;
+}
+
+hios_gfx_status_t hios_gfx_present(const hios_gfx_surface_t *source,
+                                   const hios_gfx_scanout_t *scanout,
+                                   uint32_t background)
+{
+    hios_gfx_status_t status = surface_validate(source);
+    if (status != HIOS_GFX_OK) return status;
+    if (scanout == 0 || scanout->buffer == 0) return HIOS_GFX_BAD_ARGUMENT;
+    if (!color_is_premultiplied(background) || (background >> 24) != 255u)
+        return HIOS_GFX_BAD_COLOR;
+    if (scanout->width != source->width || scanout->height != source->height)
+        return HIOS_GFX_BAD_GEOMETRY;
+
+    uint32_t bytes_per_pixel;
+    switch (scanout->format) {
+    case HIOS_GFX_SCANOUT_RGBX8888:
+    case HIOS_GFX_SCANOUT_BGRX8888:
+        bytes_per_pixel = 4u;
+        break;
+    case HIOS_GFX_SCANOUT_RGB565_LE:
+        bytes_per_pixel = 2u;
+        break;
+    default:
+        return HIOS_GFX_UNSUPPORTED_FORMAT;
+    }
+
+    const uint64_t row_bytes = (uint64_t)scanout->width * bytes_per_pixel;
+    const uint64_t required_bytes = (uint64_t)scanout->stride_bytes * scanout->height;
+    if (row_bytes > scanout->stride_bytes || required_bytes > SIZE_MAX ||
+        required_bytes > scanout->buffer_bytes)
+        return HIOS_GFX_BUFFER_TOO_SMALL;
+
+    const size_t source_bytes =
+        (size_t)source->stride_pixels * source->height * sizeof(uint32_t);
+    if (memory_ranges_overlap(source->pixels, source_bytes,
+                              scanout->buffer, (size_t)required_bytes))
+        return HIOS_GFX_BAD_ARGUMENT;
+    if (!surface_pixels_valid(source)) return HIOS_GFX_BAD_COLOR;
+
+    uint8_t *destination = (uint8_t *)scanout->buffer;
+    for (uint32_t y = 0; y < source->height; ++y) {
+        const uint32_t *src = source->pixels + (size_t)y * source->stride_pixels;
+        uint8_t *dst = destination + (size_t)y * scanout->stride_bytes;
+        for (uint32_t x = 0; x < source->width; ++x) {
+            uint32_t pixel = background;
+            blend_pixel(&pixel, src[x]);
+            const uint32_t red = (pixel >> 16) & 0xffu;
+            const uint32_t green = (pixel >> 8) & 0xffu;
+            const uint32_t blue = pixel & 0xffu;
+            if (scanout->format == HIOS_GFX_SCANOUT_RGBX8888) {
+                dst[(size_t)x * 4u] = (uint8_t)red;
+                dst[(size_t)x * 4u + 1u] = (uint8_t)green;
+                dst[(size_t)x * 4u + 2u] = (uint8_t)blue;
+                dst[(size_t)x * 4u + 3u] = 0u;
+            } else if (scanout->format == HIOS_GFX_SCANOUT_BGRX8888) {
+                dst[(size_t)x * 4u] = (uint8_t)blue;
+                dst[(size_t)x * 4u + 1u] = (uint8_t)green;
+                dst[(size_t)x * 4u + 2u] = (uint8_t)red;
+                dst[(size_t)x * 4u + 3u] = 0u;
+            } else {
+                const uint16_t packed = (uint16_t)(
+                    (((red * 31u + 127u) / 255u) << 11) |
+                    (((green * 63u + 127u) / 255u) << 5) |
+                    ((blue * 31u + 127u) / 255u));
+                dst[(size_t)x * 2u] = (uint8_t)packed;
+                dst[(size_t)x * 2u + 1u] = (uint8_t)(packed >> 8);
+            }
+        }
+    }
     return HIOS_GFX_OK;
 }
