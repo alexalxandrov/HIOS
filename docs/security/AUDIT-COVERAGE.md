@@ -219,7 +219,7 @@ Do not simply set `ctx->active = true` earlier or call the existing cleanup unco
 
 | File | Blob SHA | Lines | Review status |
 |---|---|---:|---|
-| `bootstrap/include/hios_rollback.h` | `5b8a9d7088f31dabb63274a47bd2f4743e8fda93` | 82 | PASS 1 — API review and host/sanitizer tests passed; no integration sign-off |
+| `bootstrap/include/hios_rollback.h` | `bd6cdf1ea9e3afd1cc37c2bf998c7f9a22f1a37c` | 86 | PASS 1 — API review and host/sanitizer tests passed; no integration sign-off |
 | `bootstrap/src/hios_rollback.c` | `47ecc0745a50fb8c3d2439926becb7a5c13fb2ec` | 215 | PASS 1 — dependency DAG, retries and completion markers passed host/sanitizer tests; no integration sign-off |
 | `tests/c/hios_rollback_test.c` | `ea57689eb80ef0d8a13ef3cbed1937b44c9c54fb` | 176 | PASS 1 — 111 host assertions and ASan/UBSan run passed |
 | `bootstrap/CMakeLists.txt` | `026691ce7364adfb73e41df29aee5ad87c880bb1` | 66 | PARTIAL — journal added to target; QEMU/UEFI CI pending |
