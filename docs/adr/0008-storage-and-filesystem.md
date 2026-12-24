@@ -8,10 +8,10 @@
 
 ## Owner direction recorded 2026-12-24 — initial filesystem and desktop reference
 
-This owner-directed selection supersedes the provisional APFS-inspired/HIOFS future direction, FAT32-first prototype, ext2-as-secondary candidate, and macOS Tahoe 26 / Big Sur–Monterey mixed-reference statements elsewhere in this draft. The older passages remain historical research context and must not be interpreted as the current choice.
+This owner-directed selection supersedes provisional APFS-inspired/HIOFS format proposals, the earlier ext2-first proposal, and mixed-era desktop-reference statements elsewhere in this draft. Historical passages below are retained for traceability and must not be interpreted as current selections.
 
-- **Initial root filesystem: ext2, read-only.** It supports files larger than 4 GiB and offers a relatively bounded first read-only filesystem parser/server. FAT32 is excluded from root use because of its 4 GiB-minus-one-byte file-size ceiling. No writable filesystem is selected yet.
-- **Primary desktop visual reference: macOS Big Sur 11.0.** Monterey 12 may be consulted for interaction refinements only; Big Sur is the canonical visual baseline. HIOS will create its own implementation, branding and assets and will not claim macOS compatibility.
+- **First ready-made filesystem integration: ChaN FatFs R0.16 configured for FAT32, read-only.** This is the first image-backed filesystem integration and VFS mount experiment, not a commitment to FAT32 as the permanent writable root format. The permanent filesystem decision remains open; ext2 may be retained as an additional read-only prototype/comparison.
+- **Sole desktop visual reference: macOS Tahoe 26 with Liquid Glass.** HIOS uses original implementation, assets and identity. **Appearance is dark-only**: no light theme, automatic light/dark switching or appearance toggle.
 - ext4 remains a later evaluation candidate for writable volumes after block/VFS contracts, DMA/IRQ isolation, crash consistency, recovery and donor licensing are qualified. exFAT is a possible future interchange filesystem, not root.
 - This selection fixes the initial direction only. ADR-0008 remains PROPOSED; no donor import, physical NVMe operation, writable mount, firmware or partition operation is authorized.
 
@@ -67,9 +67,9 @@ The reverse path returns bounded data or completion status. Discovery (names/pat
 - The first end-to-end implementation should use a read-only block backend and a read-only filesystem server. Writes, journal replay, discard, formatting and partition mutation are separate later gates.
 - An integrity identity (for example SHA-256) identifies bytes at a particular version. Mutation creates a new version/identity. Names, paths and metadata labels are mutable aliases, not stable identities.
 
-## Proposed filesystem selection (owner-requested macOS resemblance)
+## Historical filesystem-format proposal (superseded by the owner decision)
 
-**Long-term recommendation: a HIOS-native filesystem inspired by APFS semantics, with Btrfs as the open-source comparative/donor reference; do not implement Apple's proprietary APFS format or import Apple code.** This recommendation is PROPOSED, not yet an accepted permanent on-disk format.
+The earlier proposal below considered a HIOS-native filesystem inspired by APFS semantics and Btrfs as a research/donor reference. It is retained as historical context only; it does not replace the selected first ready-made integration (FatFs R0.16, FAT32 read-only) or decide the permanent HIOS volume format.
 
 Rationale:
 - APFS is the closest conceptual match to the desired Apple-like storage experience: copy-on-write metadata, snapshots, cloning, space sharing, encryption, and atomic safe-save primitives. Apple describes these properties in its Platform Security documentation: https://support.apple.com/en-asia/guide/security/seca6147599e/web
@@ -77,13 +77,13 @@ Rationale:
 - Btrfs is a publicly developed, open-source comparison point for copy-on-write, snapshots, subvolumes, checksums and compression. It is a donor/research candidate only; exact revision, code dependencies, licensing notices, security history, feature subset and recovery behavior require file-level review before import.
 - A custom HIOSFS can match the intended semantics more directly, but building a robust writable filesystem and crash recovery is a large TCB and long-term maintenance commitment. Do not start that implementation until requirements, block/VFS interfaces, DMA gates and image-backed tests are stable.
 
-**Initial implementation remains FAT32 read-only for boot/removable-media fixtures**, not as the permanent user/root filesystem. The first HIOS-native persistent filesystem milestone is only a design/research track; no writable format is authorized.
+**Initial ready-made integration is FatFs R0.16 configured for read-only FAT32**, exercised only with host fixtures and disposable images. This is not a permanent writable root-format decision; no writable format or physical-disk operation is authorized.
 
 ### Candidate decision summary
 
 | Role | Recommendation | Status |
 |---|---|---|
-| UEFI removable/test image | FAT32 read-only parser | Recommended first prototype |
+| UEFI removable/test image | FatFs R0.16, FAT32 read-only | Selected first ready-made integration |
 | Long-term Apple-like semantics | HIOSFS, APFS-inspired, evaluate Btrfs as reference | PROPOSED; no format frozen |
 | Direct APFS compatibility | Not a target; proprietary format, no Apple code | Rejected for current scope |
 | ext2 | Read-only comparison candidate | Secondary candidate |
@@ -93,7 +93,7 @@ Rationale:
 
 1. Build a host-testable block-device contract and deterministic memory/file-backed test provider. Keep the interface internal and versioned only for the prototype.
 2. Implement a bounded, read-only GPT parser with protective-MBR handling, header and partition-array CRC validation, overflow-safe range arithmetic, duplicate/overlap checks and explicit handling of unsupported layouts.
-3. Implement one read-only filesystem server against known image fixtures. FAT32 is a reasonable first *candidate* because it is simple and broadly interoperable; this proposal does not select it as HIOS's permanent system filesystem. ext2 is a comparison candidate for Unix-like metadata semantics. No writable filesystem is selected.
+3. Port FatFs R0.16 as the first read-only FAT32 filesystem service against disposable image fixtures. Keep ext2 as an optional additional read-only parser/comparison; do not treat it as the selected first integration. No writable filesystem is selected.
 4. Implement a minimal VFS mount/name-lookup/open/read/close contract and bind handles to per-client authority and generations.
 5. Run parser fuzzing, corruption tests, host sanitizers and QEMU with disposable image files.
 6. Only after the device DMA/interrupt gate is independently demonstrated, define a read-only Target 001 NVMe identification and block-read experiment. Do not access user data or issue write/format/sanitize/firmware commands against the installed BC511.
@@ -101,8 +101,8 @@ Rationale:
 
 ## Options considered
 
-- **FAT32 read-only first:** attractive for a small, well-known, broadly interoperable first mount and UEFI-removable-media fixtures. Limitations include no journaling, constrained metadata/permission semantics, legacy naming/case behaviour and no suitability conclusion for the permanent HIOS root.
-- **ext2 read-only first:** offers Unix-like inode and directory semantics without journal replay, but still has nontrivial metadata and corruption handling. It remains a candidate, not a selection.
+- **FatFs R0.16 / FAT32 read-only first:** selected for the initial ready-made integration because it is portable and broadly interoperable. Limitations include no journaling, constrained metadata/permission semantics and no conclusion that FAT32 is suitable as the permanent writable HIOS root.
+- **ext2 read-only:** offers Unix-like inode and directory semantics without journal replay, but still has nontrivial metadata and corruption handling. It is an optional additional parser/comparison, not the selected first integration.
 - **ext4, UFS/FFS, NTFS, exFAT, APFS, ReFS and other formats:** possible future research/donor candidates. Complexity, feature subsets, journal/recovery semantics, encryption, licensing and dependency closure must be compared against explicit HIOS requirements before selection.
 - **Custom HIOS filesystem:** maximum control over semantics but creates a large, long-lived format and recovery burden; not justified before real requirements and proven block/VFS layers exist.
 - **Monolithic kernel filesystem:** rejected for the initial architecture because parsing untrusted on-disk metadata in the kernel would expand the TCB and violate the component-isolation direction.
