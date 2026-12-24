@@ -8,6 +8,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* Tokens accepted by HIOS_ROLLBACK_DEPENDENCY must be in [1, 64]. */
 #define HIOS_ROLLBACK_MAX_ACTIONS 64u
 #define HIOS_ROLLBACK_NO_DEPENDENCIES UINT64_C(0)
 #define HIOS_ROLLBACK_DEPENDENCY(token) (UINT64_C(1) << ((token) - 1u))
@@ -46,6 +47,7 @@ void hios_rollback_init(hios_rollback_journal_t *journal);
  * operation fails without creating the resource, mark this action complete.
  * dependencies is a bitset of action tokens that must complete first.
  * Dependencies may refer to actions registered before or after this action.
+ * The context pointer must remain valid until the action completes or clears.
  * The journal validates the complete dependency graph before executing it.
  */
 hios_rollback_status_t hios_rollback_push(
