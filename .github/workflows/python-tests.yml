@@ -108,6 +108,7 @@ jobs:
           gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -Wconversion -Wsign-conversion \
             -I bootstrap/include \
             tests/c/hios_clock_source_test.c bootstrap/child/hios_clock_source.c \
+            bootstrap/child/hios_time_manager.c bootstrap/child/hios_deadline_queue.c \
             -o "$RUNNER_TEMP/hios-clock-source-test"
           "$RUNNER_TEMP/hios-clock-source-test"
 
@@ -118,6 +119,7 @@ jobs:
             -fno-omit-frame-pointer -fsanitize=address,undefined \
             -I bootstrap/include \
             tests/c/hios_clock_source_test.c bootstrap/child/hios_clock_source.c \
+            bootstrap/child/hios_time_manager.c bootstrap/child/hios_deadline_queue.c \
             -o "$RUNNER_TEMP/hios-clock-source-sanitized"
           ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
           UBSAN_OPTIONS=halt_on_error=1 \
