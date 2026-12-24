@@ -165,6 +165,23 @@ typedef struct __attribute__((packed)) {
     uint64_t align;
 } hios_elf64_phdr_t;
 
+static bool child_elf_instruction_pointer_is_rx(seL4_Word ip)
+{
+    const hios_elf64_ehdr_t *header =
+        (const hios_elf64_ehdr_t *)hios_child_payload_elf_start;
+    const hios_elf64_phdr_t *program_headers =
+        (const hios_elf64_phdr_t *)(hios_child_payload_elf_start + header->phoff);
+    for (seL4_Word i = 0; i < header->phnum; ++i) {
+        const hios_elf64_phdr_t *ph = &program_headers[i];
+        if (ph->type == HIOS_ELF_PT_LOAD &&
+            ph->flags == (HIOS_ELF_PF_R | HIOS_ELF_PF_X) &&
+            ip >= ph->vaddr && ip - ph->vaddr < ph->memsz) {
+            return true;
+        }
+    }
+    return false;
+}
+
 #define HIOS_ELF_PT_LOAD 1u
 #define HIOS_ELF_PT_DYNAMIC 2u
 #define HIOS_ELF_PT_INTERP 3u
@@ -939,7 +956,7 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
     if (!seL4_isVMFault_tag(parent_memory_fault) ||
         fault_address != HIOS_CHILD_PARENT_PROBE_VADDR ||
         prefetch_fault != 0 ||
-        fault_ip < 0x00600000u || fault_ip >= 0x00601000u ||
+        !child_elf_instruction_pointer_is_rx(fault_ip) ||
         shared[1] != HIOS_CHILD_PARENT_READ_MARKER ||
         shared[2] != 0) {
         puts("HIOS_VSPACE_ERROR parent_memory_was_not_isolated");
@@ -3171,7 +3188,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             if (!expect_private_fault || fault_events != 0 ||
                 badge != HIOS_SERVICE_CLIENT_BADGE ||
                 fault_address != HIOS_SERVICE_PRIVATE_SERVER_VADDR ||
-                prefetch != 0 || fault_ip < 0x00600000u || fault_ip >= 0x00601000u) {
+                prefetch != 0 || !child_elf_instruction_pointer_is_rx(fault_ip)) {
                 puts("HIOS_SUPERVISOR_ERROR unexpected_or_invalid_fault_event");
                 return -1;
             }
