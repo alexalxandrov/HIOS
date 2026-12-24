@@ -99,8 +99,10 @@ jobs:
           set -Eeuo pipefail
           mkdir -p "$RUNNER_TEMP/hios-workspace"
           cd "$RUNNER_TEMP/hios-workspace"
-          repo init -u https://github.com/seL4/sel4-tutorials-manifest.git -b master
-          # repo init checks out the manifest branch tip; record and assert its exact identity.
+          # Pin the manifest commit instead of following upstream master. The latter
+          # moved on 2026-12-24 and would otherwise make this build non-reproducible.
+          repo init -u https://github.com/seL4/sel4-tutorials-manifest.git \
+            -b 368a9eb5e33e92c37f833a29ffc49709d83805ea
           set -x
           manifest_sha="$(git -C .repo/manifests rev-parse HEAD | tr -d '\\r\\n')"
           manifest_blob="$(git -C .repo/manifests hash-object default.xml)"
@@ -109,8 +111,11 @@ jobs:
           git -C .repo/manifests status --short --branch
           git -C .repo/manifests log -1 --oneline --decorate
           git -C .repo/manifests remote -v
-          # The manifest's default.xml blob is the content lock for every project revision.
-          if [[ "$manifest_blob" != "cd48ebb9026cb44e528be5f20f8e22c4d3f51f86" ]]; then
+          if [[ "$manifest_sha" != "368a9eb5e33e92c37f833a29ffc49709d83805ea" ]]; then
+            echo "Unexpected tutorial manifest commit: $manifest_sha"
+            exit 1
+          fi
+          if [[ "$manifest_blob" != "3e2b4c7bcaf37c398e0e170bbe7b0f935dbc7472" ]]; then
             echo "Unexpected tutorial manifest default.xml blob: $manifest_blob"
             exit 1
           fi
