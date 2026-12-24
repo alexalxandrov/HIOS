@@ -509,17 +509,22 @@ static int child_set_dependencies(hios_child_vspace_context_t *ctx)
 {
     const uint64_t suspend_dependency = ctx->suspend_token == 0 ? 0 :
         HIOS_ROLLBACK_DEPENDENCY(ctx->suspend_token);
+    const uint64_t tcb_delete_dependency = ctx->tcb_delete_token == 0 ? 0 :
+        HIOS_ROLLBACK_DEPENDENCY(ctx->tcb_delete_token);
     for (uint16_t token = 1; token <= ctx->journal.count; ++token) {
         hios_rollback_action_t *action = &ctx->journal.actions[token - 1u];
         if (action->token != token || action->pending == 0) {
             continue;
         }
         uint64_t dependencies = action->dependencies;
-        if ((ctx->frame_unmap_actions & HIOS_ROLLBACK_DEPENDENCY(token)) != 0) {
+        if (token == ctx->tcb_delete_token) {
             dependencies = suspend_dependency;
+        } else if ((ctx->frame_unmap_actions & HIOS_ROLLBACK_DEPENDENCY(token)) != 0) {
+            dependencies = suspend_dependency | tcb_delete_dependency;
         } else if ((ctx->table_unmap_actions &
                     HIOS_ROLLBACK_DEPENDENCY(token)) != 0) {
-            dependencies = ctx->frame_unmap_actions | suspend_dependency;
+            dependencies = ctx->frame_unmap_actions | suspend_dependency |
+                           tcb_delete_dependency;
             for (size_t i = 0; i < ctx->table_count; ++i) {
                 if (ctx->table_tokens[i] != token) {
                     continue;
@@ -543,7 +548,8 @@ static int child_set_dependencies(hios_child_vspace_context_t *ctx)
         } else if ((ctx->delete_actions &
                     HIOS_ROLLBACK_DEPENDENCY(token)) != 0) {
             dependencies = ctx->frame_unmap_actions |
-                           ctx->table_unmap_actions | suspend_dependency;
+                           ctx->table_unmap_actions | suspend_dependency |
+                           tcb_delete_dependency;
         } else if (token == ctx->revoke_token) {
             dependencies = ctx->delete_actions;
         }
