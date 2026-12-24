@@ -194,6 +194,12 @@ Baseline: main commit `7c6f85ae45f346964a59198dc16e0ea73559fa3a`; `bootstrap/src
 | HIOS-AUDIT-SERVICE-001 | P2 | `bootstrap/src/main.c:1607-1807, 2232-2284, 2480-2575` | Service VSpace construction returns immediately on partial retype/map/configuration failure; no rollback is invoked by the startup caller. | Previously retyped page tables/frames and any successful mappings remain. Server construction can complete before client construction fails. This is a confirmed partial-startup cleanup gap, not a demonstrated privilege escalation. |
 | HIOS-AUDIT-SERVICE-002 | P2 | `bootstrap/src/main.c:2232-2284, 2731-2737, 2932-2942` | Service teardown is not progress-tracked and stops at first unmap/delete error. | A retry repeats earlier successful unmaps/deletes; no independent cleanup attempts or retry-safe state exists. Current call sites suspend TCBs first, which is a positive precondition, but it does not solve partial cleanup. |
 
+### Additional TCB lifecycle finding
+
+| ID | Severity | Exact ranges | Finding | Disposition |
+|---|---|---|---|---|
+| HIOS-AUDIT-TCB-001 | P2 | `bootstrap/src/main.c:2111-2131, 2591-2617, 2847-2859, 483-510, 3616-3621`; `bootstrap/child/payload.c:97-216, 218-353, 357-383` | Several post-`seL4_TCB_Resume` failure exits return without a guaranteed suspend/teardown. In the service path, the server is resumed before the client; a client-resume or supervisor-transition failure returns while the server remains active. The persistent supervisor's invalid READY handshake also returns without suspending its TCB. Child setup's unexpected IPC validation failure returns to a caller that exits before deleting the TCB or invoking VSpace cleanup. | Confirmed control-flow/containment defect. Long-lived payload entry points deliberately loop/yield; unexpected protocol paths can leave active or faulted TCBs and resources after the root task reports failure. No privilege escalation is demonstrated. Remediation must make every post-resume exit converge on a fail-safe suspend path; VSpace rollback actions must depend on successful TCB suspension. |
+
 ### Positive invariants observed
 
 - Normal service teardown call sites suspend the client/server TCBs before calling `cleanup_service_vspace` (lines 2731-2737 and 2932-2942).
@@ -202,8 +208,25 @@ Baseline: main commit `7c6f85ae45f346964a59198dc16e0ea73559fa3a`; `bootstrap/src
 
 ### Remediation direction — not yet implemented
 
-Introduce an explicit per-resource construction/cleanup journal for child and service VSpaces. Record each successful retype, copy, map, and TCB state transition immediately; unwind in dependency-safe reverse order; continue attempting independent cleanup operations after one failure; retain only failed actions so retry does not repeat completed operations. Cleanup must distinguish owned resources from reused resources (notably the reused framebuffer parent page-table cap). Add host fault-injection tests for failure after every allocation/map/configuration step and for cleanup failures at each journal position, then run QEMU and UEFI/OVMF regressions.
+Introduce an explicit per-resource construction/cleanup journal for child and service VSpaces. Reserve rollback actions before each forward operation; mark actions complete only when the operation failed atomically or its inverse succeeded. Record each successful retype, copy, map, TCB resume and suspend state transition; every unmap/delete action must depend on successful TCB suspension. Unwind in dependency-safe order; continue attempting independent cleanup operations after one failure; retain only failed actions so retry does not repeat completed operations. Cleanup must distinguish owned resources from reused resources (notably the reused framebuffer parent page-table cap). Add host fault-injection tests for failure after every allocation/map/configuration step and for cleanup failures at each journal position, then run QEMU and UEFI/OVMF regressions.
 
 Do not simply set `ctx->active = true` earlier or call the existing cleanup unconditionally: current cleanup assumes all expected resources are present and mapped, so it is not safe for partially constructed contexts.
 
 **Status:** manual findings confirmed from source control flow; no source fix or fault-injection test has been performed yet. These are lifecycle/reliability/security-hardening findings, not evidence of an exploitable remote vulnerability.
+
+
+## Rollback journal core — PR #45 (2026-12-24)
+
+| File | Blob SHA | Lines | Review status |
+|---|---|---:|---|
+| `bootstrap/include/hios_rollback.h` | `4a4a6a2cc51a69325fb42d9eb3eaf0e18afdc84e` | 89 | PASS 1 — API review and host/sanitizer tests passed; no integration sign-off |
+| `bootstrap/src/hios_rollback.c` | `47ecc0745a50fb8c3d2439926becb7a5c13fb2ec` | 215 | PASS 1 — dependency DAG, retries and completion markers passed host/sanitizer tests; no integration sign-off |
+| `tests/c/hios_rollback_test.c` | `ed0d65372800695e3c75ad6117b5b69c9bfd0e4f` | 194 | PASS 1 — 118 host assertions and ASan/UBSan run passed |
+| `bootstrap/CMakeLists.txt` | `026691ce7364adfb73e41df29aee5ad87c880bb1` | 66 | PARTIAL — journal added to target; QEMU/UEFI CI pending |
+| `.github/workflows/python-tests.yml` | `e77eedf44c4aa34c55ca62b7ae13126a818082c9` | 125 | PASS 1 — GCC strict build, 111 host assertions, ASan/UBSan and 103 Python tests passed |
+
+The journal uses fixed storage (64 actions, no heap allocation), reverse-order execution, explicit single-action dependency edges, retry retention for failed actions, independent-action continuation, and a clear operation that refuses to discard pending work. Dependency tokens must resolve to a later-registered action, ensuring a rollback dependency is visited earlier in reverse order.
+
+**Scope limitation:** this is a tested generic primitive only. It is not yet called by child/service VSpace construction or cleanup. Findings HIOS-AUDIT-VSPACE-001/002 and HIOS-AUDIT-SERVICE-001/002 remain OPEN. No lifecycle defect is closed by this PR until integration and fault-injection tests exist.
+
+**Validation history:** the initial single-edge journal head passed host CI with 95 assertions. Intermediate multi-edge revisions exposed two issues (a missing `<stdbool.h>` include and an escaped newline in the test source); both were corrected before the current successful run. Latest host job `159536293653` PASS: `HIOS_ROLLBACK_TEST checks=118 failures=0`; the same test passed under AddressSanitizer and UndefinedBehaviorSanitizer; existing Python unittest discovery passed 103 tests. Native QEMU and UEFI/OVMF checks remain pending.

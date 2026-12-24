@@ -99,5 +99,26 @@ jobs:
             -o "$RUNNER_TEMP/hios-elf-test"
           "$RUNNER_TEMP/hios-elf-test"
 
+      - name: Compile and run HIOS rollback journal C tests
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic \
+            -I bootstrap/include \
+            tests/c/hios_rollback_test.c bootstrap/src/hios_rollback.c \
+            -o "$RUNNER_TEMP/hios-rollback-test"
+          "$RUNNER_TEMP/hios-rollback-test"
+
+      - name: Run rollback journal under ASan and UBSan
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g3 \
+            -fno-omit-frame-pointer -fsanitize=address,undefined \
+            -I bootstrap/include \
+            tests/c/hios_rollback_test.c bootstrap/src/hios_rollback.c \
+            -o "$RUNNER_TEMP/hios-rollback-sanitized"
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+          UBSAN_OPTIONS=halt_on_error=1 \
+            "$RUNNER_TEMP/hios-rollback-sanitized"
+
       - name: Run host-side unit tests
         run: python -m unittest discover -s tests -v
