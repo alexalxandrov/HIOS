@@ -50,6 +50,11 @@ typedef struct {
     uint64_t align;
 } hios_elf64_phdr_t;
 
+_Static_assert(sizeof(hios_elf64_ehdr_t) == HIOS_ELF_HEADER_SIZE,
+               "ELF64 header layout must match the wire format");
+_Static_assert(sizeof(hios_elf64_phdr_t) == HIOS_ELF_PROGRAM_HEADER_SIZE,
+               "ELF64 program header layout must match the wire format");
+
 static bool range_fits(size_t total, uint64_t offset, size_t count, size_t item_size)
 {
     if (offset > (uint64_t)total) {
