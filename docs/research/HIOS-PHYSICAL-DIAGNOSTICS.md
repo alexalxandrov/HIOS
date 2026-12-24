@@ -168,3 +168,37 @@ Current cumulative branch correction:
 - OVMF CI requires `HIOS_FRAMEBUFFER_PAGE_TABLE_PLAN`, `HIOS_FRAMEBUFFER_PAGE_TABLE_READY`, framebuffer map/readback markers, and the final banner.
 
 The prior failures are retained as diagnostic evidence, not as successful physical boot. The exact-head native QEMU and UEFI/OVMF cold-boot gates must pass before integration. Physical Target 001 remains UNQUALIFIED.
+
+
+## 11. Guardian/resource-accounting Target 001 acceptance checklist — 2026-12-24
+
+**Status: NOT RUN on physical Target 001.** Emulator success (QEMU/OVMF) is not physical qualification. This session cannot attach to the laptop, observe its serial/GOP output, identify its currently inserted USB device, or verify its live firmware configuration. Do not mark the following steps passed from CI evidence.
+
+### Preconditions
+
+- Record the exact branch commit SHA, successful native/QEMU artifact identity and generated UEFI image SHA-256.
+- Confirm the intended image is generated from that exact source SHA and that its detached build manifest verifies.
+- On the target host, re-run the read-only PCI/tty inventory in sections 5 and 7; confirm PCI 00:16.3 is still the KT Redirection function and that its current I/O BAR still maps to the expected serial device. Treat 0x4060 as a recorded device observation, not a platform-wide constant.
+- Identify the USB device by model, serial, capacity and current mount points before any write. Do not use a guessed /dev/sdX name. Confirm no internal disk or mounted partition is targeted.
+
+### Physical boot procedure (owner-operated)
+
+1. Prepare the exact-SHA removable image only after explicit owner authorization for the USB write. Verify the image checksum before writing and read back/verify the written media after safe unmount.
+2. Use the one-time F9 boot menu; do not change BootOrder, Secure Boot keys/state, firmware settings, NVRAM or AMT provisioning.
+3. Select the HIOS UEFI removable-media entry and the HP EliteBook / KT UART profile only after confirming the current BAR/tty mapping.
+4. Capture root-task serial output through the local UART/approved capture path and photograph the physical display. AMT SOL must not be assumed available; the recorded MEI state is not proof of provisioning or remote SOL access.
+5. Require the complete final marker set from the exact artifact: root-task entry, persistent Supervisor loop, both service generations, Guardian authorization after exact PEEK and before ACK, client-only revoke/recovery, zero resource usage after revoke, and final HIOS GOP banner/readback.
+6. Record cold power-cycle repeats separately from a warm reboot. Preserve raw serial logs, photographs, image checksum, firmware/PCI inventory and any failure logs.
+
+### Acceptance record
+
+- Target model / BIOS revision: **not re-observed in this session**
+- Source commit / image SHA-256: **not yet recorded on physical target**
+- USB identity and read-back verification: **NOT RUN**
+- One-time F9 UEFI boot: **NOT RUN**
+- KT UART ttyS0 capture: **NOT RUN**
+- Physical GOP banner/readback: **NOT RUN**
+- Cold-start repeatability: **NOT RUN**
+- AMT/SOL: **not claimed; provisioning remains owner-controlled**
+
+No physical USB write, internal-storage operation, UEFI NVRAM/BootOrder update, Secure Boot change, firmware change, PCI configuration write or AMT provisioning was performed by this session.
