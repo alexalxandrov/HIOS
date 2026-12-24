@@ -804,7 +804,6 @@ static bool report_framebuffer_device_untyped(
     const hios_multiboot2_fb_t *fb,
     seL4_CPtr *slot_out)
 {
-    const uint64_t page_size = (uint64_t)1 << seL4_PageBits;
 
     /*
      * The initial BootInfo Untyped caps are created with freeIndex=0 and no
