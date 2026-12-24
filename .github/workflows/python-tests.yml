@@ -46,9 +46,9 @@ jobs:
       - name: Compile and run the exact freestanding GOP geometry helper on host
         run: |
           set -Eeuo pipefail
-          gcc -std=c11 -Wall -Wextra -Werror \\
-            -I bootstrap/include \\
-            tests/c/hios_framebuffer_test.c bootstrap/src/hios_framebuffer.c \\
+          gcc -std=c11 -Wall -Wextra -Werror \
+            -I bootstrap/include \
+            tests/c/hios_framebuffer_test.c bootstrap/src/hios_framebuffer.c \
             -o "$RUNNER_TEMP/hios-framebuffer-test"
           "$RUNNER_TEMP/hios-framebuffer-test"
 
