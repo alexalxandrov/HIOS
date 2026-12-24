@@ -1,3 +1,12 @@
+## 2026-12-24 — fixed deadline queue and x86 timer/IRQ research (PR #39 draft)
+
+- Added `bootstrap/include/hios_deadline_queue.h` and `bootstrap/child/hios_deadline_queue.c`: a 32-entry, allocation-free sorted deadline queue with FIFO ordering for equal deadlines, opaque monotonic tickets, exact owner/generation cancellation, and fail-closed ticket exhaustion. The module is linked into the freestanding Bootstrap executable but is not yet called by a runtime timer service.
+- Added `tests/c/hios_deadline_queue_test.c` and a host CI step. The freestanding C test passed **58,850 assertions** including **10,000 deterministic model-based mixed operations**; previous Resource Accounting (224 checks) and Guardian policy (11 checks) C tests also passed. Host workflow: [#51589673586](https://github.com/alexalxandrov/HIOS/actions/runs/51589673586), tested source commit `ef8a8e62869e44b6e388819b761ac02f32753329`.
+- Added [HIOS-DEADLINE-QUEUE-PROTOTYPE.md](research/HIOS-DEADLINE-QUEUE-PROTOTYPE.md) and [HIOS-X86-TIMER-IRQ-OWNERSHIP.md](research/HIOS-X86-TIMER-IRQ-OWNERSHIP.md). The queue is independent of clock, timer hardware and IRQ handling; no HPET/PIT/TSC source, IRQ route, timer-service authority or wakeup architecture is selected. The note distinguishes seL4's kernel-owned APIC scheduling timer from user-level platform timers.
+- Added the experiment as non-decisional research to ADR-0002. **ADR-0002 remains PROPOSED.**
+- QEMU/OVMF validation of the new linked queue object is pending on the current head; an earlier run for this increment was cancelled by the branch's `cancel-in-progress` concurrency group when subsequent documentation commits updated the branch. It must be rerun against the final current SHA before claiming integration validation.
+- PR [#39](https://github.com/alexalxandrov/HIOS/pull/39) remains Draft and unmerged. `main` remains unchanged at `ef25f6159625eb801edff2eb568d8bbc4401c5bc`. No physical USB or Target 001 timer/IRQ operation was performed.
+
 ## 2026-12-24 — protocol-v4 bounded Supervisor event queue merged
 
 - [PR #38](https://github.com/alexalxandrov/HIOS/pull/38) merged as `b3da87685383efe330c3676acac667c9b7c3c46c`. Supervisor private protocol is now v4 with EVENT_PUSH / EVENT_PEEK / EVENT_ACK and a fixed four-entry ring.
