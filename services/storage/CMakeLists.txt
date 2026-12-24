@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 project(hios_storage_core C)
 set(HIOS_FATFS_SOURCE ../../third_party/fatfs-r0.16/ff.c)
-set_source_files_properties(${HIOS_FATFS_SOURCE} PROPERTIES COMPILE_OPTIONS "-Wno-unused-parameter;-Wno-conversion;-Wno-sign-conversion")
+set_source_files_properties(${HIOS_FATFS_SOURCE} PROPERTIES COMPILE_OPTIONS "-Wno-unused-parameter;-Wno-conversion;-Wno-sign-conversion;-Wno-overflow;-Wno-unused-variable")
 add_library(hios-storage-core STATIC src/hios_block.c src/hios_gpt.c src/hios_ext2.c src/hios_storage.c ../../services/vfs/src/hios_vfs.c src/hios_fatfs.c src/hios_fatfs_diskio.c ${HIOS_FATFS_SOURCE})
 target_include_directories(hios-storage-core PUBLIC include ../../services/vfs/include ../../third_party/fatfs-r0.16)
 target_compile_features(hios-storage-core PUBLIC c_std_11)

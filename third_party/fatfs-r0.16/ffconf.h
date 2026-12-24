@@ -4,6 +4,9 @@
 
 #define FFCONF_DEF	80386	/* Revision ID */
 
+/* HIOS host/kernel port: no special DMA alignment is required by this read-only backend. */
+#define FS_FATFS_WINDOW_ALIGNMENT 1
+
 /*---------------------------------------------------------------------------/
 / Function Configurations
 /---------------------------------------------------------------------------*/

@@ -16,5 +16,6 @@ The pinned mirror README records the upstream patch-1 and patch-2 baseline and i
 - `FF_USE_LFN=0`: short names only; no Unicode table is linked.
 - `FF_MIN_SS=512`, `FF_MAX_SS=4096`: native 512-byte and 4096-byte sectors are supported.
 - `FF_FS_REENTRANT=0`: one serialized volume/service instance only.
+- `FS_FATFS_WINDOW_ALIGNMENT=1`: no DMA-alignment requirement exists in this host/image-backed backend.
 
 This is a first FAT32 backend, not a production VFS service or permanent writable root format.

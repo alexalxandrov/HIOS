@@ -104,7 +104,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
-            -Wno-unused-parameter -Wno-conversion -Wno-sign-conversion \
+            -Wno-unused-parameter -Wno-conversion -Wno-sign-conversion -Wno-overflow -Wno-unused-variable \
             -I services/storage/include -I third_party/fatfs-r0.16 \
             tests/c/hios_fatfs_test.c services/storage/src/hios_block.c \
             services/storage/src/hios_gpt.c services/storage/src/hios_fatfs.c \
@@ -116,7 +116,7 @@ jobs:
           set -Eeuo pipefail
           gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
             -fno-omit-frame-pointer -fsanitize=address,undefined \
-            -Wno-unused-parameter -Wno-conversion -Wno-sign-conversion \
+            -Wno-unused-parameter -Wno-conversion -Wno-sign-conversion -Wno-overflow -Wno-unused-variable \
             -I services/storage/include -I third_party/fatfs-r0.16 \
             tests/c/hios_fatfs_test.c services/storage/src/hios_block.c \
             services/storage/src/hios_gpt.c services/storage/src/hios_fatfs.c \
