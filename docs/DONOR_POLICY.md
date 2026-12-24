@@ -1,95 +1,37 @@
 # Donor-source and code-reuse policy
 
-Status: PROPOSED. This document controls all external code reuse.
+**Authoritative policy:** [Universal donor, security and installation-build policy](UNIVERSAL-DONOR-SECURITY-AND-BUILD-POLICY.md).
 
-## Categories
+Status: OWNER-DIRECTED UNIVERSAL DONOR POLICY (2026-12-24). This entry point supersedes narrower donor restrictions in the historical material below.
 
-### A. Reference-only projects
+## Current rule
 
-These may be studied for design, interfaces, algorithms, code structure, test strategy, and lessons learned. Their code must not be copied into HIOS unless the owner explicitly revises this policy and a separate license/provenance review approves the exact files.
+Every operating system is eligible for donor research and lawful code reuse. This includes Windows/NT, macOS/Darwin, Linux, Android/AOSP, FreeBSD, OpenBSD, NetBSD, seL4 ecosystem projects, Genode, Redox, HelenOS, QNX, Fuchsia, Haiku, Solaris/illumos, MINIX, embedded/RTOS and discontinued or research systems.
 
-- **Genode:** reference-only. Study its component architecture, native seL4 integration, driver adaptation techniques, graphics, storage, and service boundaries. Do not fork it, use it as the base, import its subsystems, link its libraries, or copy implementation code by default.
-- **QNX / BlackBerry:** reference architecture and public documentation. QNX proprietary source and assets are not donors unless a valid license explicitly permits the intended use.
-- Other projects may be added here by an owner-approved change.
+There is no default reference-only OS and no scale restriction: individual lines, functions, files, libraries, drivers, services, frameworks, complete subsystems, compatibility layers and practical workarounds may be copied, modified, ported or combined where technically suitable and legally permitted. Windows and macOS are full code-donor participants, not merely compatibility targets.
 
-### B. Candidate code donors — per-component approval required
+The project owner explicitly authorizes direct copying and adaptation as a project direction. This does not grant rights to proprietary or third-party material. Exact file-level licensing, provenance, notices, dependencies and redistribution rights remain mandatory gates. Proprietary Windows, Apple or QNX source may be used only when lawfully available under terms permitting the intended activity.
 
-- **seL4:** candidate kernel foundation and related components, subject to exact platform, proof-scope, and license review.
-- **Linux:** selected drivers, protocol implementations, libraries, and algorithms; each port must be isolated and adapted to HIOS interfaces.
-- **FreeBSD:** selected drivers, filesystem, network, libc, and utility code.
-- **NetBSD:** selected drivers, libraries, filesystem and rump-kernel components.
-- **OpenBSD:** selected security primitives, libraries, utilities, drivers, and algorithms.
-- **ReactOS:** selected code for research or a possible later Windows compatibility subsystem; strict file-level license and provenance review is mandatory.
-- **GrapheneOS / Android Open Source Project:** selected hardening techniques and components only; review Android dependencies, licensing, and hardware assumptions.
-- **Fuchsia:** capability/component design and selected code only after dependency and license analysis.
-- **Redox OS:** selected Rust components and design ideas after review.
-- **HelenOS / L4Re:** research and selective code candidates, not assumed dependencies.
+Security is the overriding acceptance criterion. Every line and component is in scope, including existing HIOS code. Findings must be fixed, patched, removed, disabled, isolated or tracked as unresolved with an explicit risk disposition. No scanner or test suite proves code safe.
 
-This list is not blanket permission to copy code.
+Every program and component, including system components, is intended to be compiled from source by the installer during installation. All builds use the maximum-debug profile by default, retaining debug symbols, assertions, diagnostics and the strongest compatible hardening/instrumentation. A secured bootstrap compiler is a documented staged-bootstrap trust anchor, not a general prebuilt-package exception.
 
-### C. Original HIOS implementation
+## Mandatory component record
 
-Prefer original implementations for:
-- HIOS ABI and IPC contracts;
-- policy and authority model;
-- trust database and file-ingestion workflow;
-- desktop shell and core user experience;
-- package recipe/metadata format;
-- integration and adaptation layers;
-- security audit and recovery orchestration.
+For each imported component create `docs/components/<component>.md` recording:
+- donor project, upstream URL, immutable revision and exact source paths;
+- file-level licenses, copyright notices, provenance and legal assessment;
+- copied code, local patches, modifications and transitive dependencies;
+- donor ABI/kernel assumptions and HIOS adaptation boundaries;
+- required capabilities, privileges, hardware and firmware access;
+- attack surface, known vulnerabilities, security review and test evidence;
+- installation build recipe, compiler identity, flags and maximum-debug support;
+- upstream monitoring, patch tracking and update plan.
 
-## Mandatory import process
+## Status discipline
 
-Before importing any external file:
-1. Identify the exact upstream repository and immutable revision/commit.
-2. Identify the exact files and their copyright headers.
-3. Record SPDX license identifiers and all notices.
-4. Determine whether the intended linking, modification, and distribution are permitted.
-5. Identify dependencies and hidden assumptions about the donor OS kernel/runtime.
-6. Define the HIOS adapter and privilege boundary.
-7. Review known vulnerabilities and maintenance status.
-8. Add a component record under `docs/components/`.
-9. Add tests for the adapted component.
-10. Obtain owner approval for the import.
+Eligibility is not selection. Selection is not import. Import is not audit. Audit is not proof of security. Tests and hardware validation must be reported separately. The accepted standalone seL4 kernel decision in ADR-0001 remains in force unless the owner changes that ADR.
 
-Never copy from a web code snippet with unknown provenance. Never remove copyright notices. Never mix incompatible licenses without review.
+## Superseded historical material
 
-## ReactOS-specific constraints
-
-ReactOS is relevant because it explores Windows NT compatibility and includes user-mode and kernel-mode compatibility work. However:
-- do not copy the repository wholesale;
-- inspect each file and its provenance;
-- preserve all applicable copyright and license notices;
-- do not assume a Windows driver binary can run natively on HIOS;
-- keep any future NT/Win32 compatibility subsystem outside the trusted computing base;
-- do not make Windows compatibility a prerequisite for the first desktop.
-
-## Genode-specific constraints
-
-Genode is a study target, not an implementation base. Agents may read its code to understand how it solves a problem, then independently design and implement an HIOS solution or use a separately approved donor project. Do not reproduce Genode code line-for-line or mechanically translate it.
-
-## Component record template
-
-Create `docs/components/<component>.md` with:
-- Name, purpose, status.
-- Upstream URL and exact revision.
-- Imported files/subdirectories.
-- SPDX identifiers, notices, and license assessment.
-- Porting/adaptation notes.
-- Donor-kernel dependencies.
-- HIOS interfaces used.
-- Required capabilities, MMIO, IRQ, DMA and firmware access.
-- Security review, tests, known limitations.
-- Update and vulnerability tracking plan.
-
-
-## ReactOS-specific donor restriction update — 2026-12-20
-
-ReactOS remains a candidate for **reference and selectively licensed components only**, not as a kernel, driver framework or hidden NT ABI for native HIOS.
-
-- Do not import the NT Executive, Object Manager, I/O Manager, PnP Manager, Power Manager, HAL, WDM/KMDF infrastructure or ReactOS .sys drivers as HIOS-native services.
-- Do not treat ReactOS's project exception for runtime-linking proprietary modules as permission to reuse GPL source in HIOS.
-- Review uACPI as its own MIT-licensed upstream dependency; do not infer that ReactOS's surrounding ACPI integration glue shares that license.
-- FastFAT sources with Microsoft copyright headers and no local license statement remain on hold until exact source ancestry and MS-PL applicability are demonstrated. Audit the upstream Microsoft sample separately.
-- Wine DDK headers and user-mode components require exact upstream revision and per-file LGPL/other-license review.
-- Any future Win32 compatibility remains optional, user-mode, and outside the HIOS trusted computing base. Native HIOS applications and drivers must not depend on NT object or IRP semantics.
+The older restrictions in the previous version (including Genode reference-only, ReactOS candidate-only, and narrow donor categories) are superseded and must not be followed where they conflict with the authoritative policy above.
