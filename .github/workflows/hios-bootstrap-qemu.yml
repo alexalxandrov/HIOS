@@ -189,6 +189,7 @@ jobs:
             -DKernelDebugBuild=ON \
             -DKernelMaxNumNodes=1 \
             -DKernelMaxNumBootinfoUntypedCaps=230 \
+            -DHIOS_ALLOW_NONINVARIANT_TSC_TEST_ONLY=ON \
             -C ../projects/sel4-tutorials/settings.cmake \
             ../HIOS
           grep -Eq '^KernelMaxNumBootinfoUntypedCaps:(STRING|INTERNAL)=230$' CMakeCache.txt
@@ -513,6 +514,7 @@ jobs:
               -DKernelDebugBuild=ON \
               -DKernelMaxNumNodes=1 \
               -DKernelMaxNumBootinfoUntypedCaps=230 \
+              -DHIOS_ALLOW_NONINVARIANT_TSC_TEST_ONLY=ON \
               "$@" \
               -C "$WORKSPACE/projects/sel4-tutorials/settings.cmake" \
               "$WORKSPACE/HIOS"
