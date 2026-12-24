@@ -527,12 +527,12 @@ jobs:
 
           log = Path(sys.argv[1]).read_text(errors="replace")
           boot = re.search(
-              r"HIOS_PC_BOOTED display=gop resolution=(\\d+)x(\\d+) bpp=32\\b", log
+              r"HIOS_PC_BOOTED display=gop resolution=(\d+)x(\d+) bpp=32\\b", log
           )
           plan = re.search(
-              r"HIOS_FRAMEBUFFER_DEBUG_PLAN resolution=(\\d+)x(\\d+) pitch=(\\d+) "
-              r"panel=(\\d+)x(\\d+) required_bytes=(\\d+) mapped_bytes=(\\d+) "
-              r"pages=(\\d+) max_pages=(\\d+) span_bytes=(\\d+)", log
+              r"HIOS_FRAMEBUFFER_DEBUG_PLAN resolution=(\d+)x(\d+) pitch=(\d+) "
+              r"panel=(\d+)x(\d+) required_bytes=(\d+) mapped_bytes=(\d+) "
+              r"pages=(\d+) max_pages=(\d+) span_bytes=(\d+)", log
           )
           if not boot:
               raise SystemExit("missing negotiated GOP mode in HIOS_PC_BOOTED")
