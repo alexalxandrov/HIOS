@@ -1,0 +1,108 @@
+/* HIOS bounded read-only VFS regression tests. SPDX-License-Identifier: MIT. */
+#include "hios_vfs.h"
+#include <stdio.h>
+#include <string.h>
+
+#define DEV_BLOCK 512u
+#define DEV_BLOCKS 256u
+#define PART_START 8u
+#define PART_BLOCKS 128u
+#define FS_BLOCK 1024u
+#define FS_BLOCKS 64u
+
+static uint8_t disk[DEV_BLOCK * DEV_BLOCKS];
+static uint8_t workspace[HIOS_EXT2_MAX_BLOCK_SIZE * 2u];
+static unsigned checks;
+#define CHECK(x) do { ++checks; if (!(x)) { fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); return 1; } } while (0)
+
+static void put16(uint8_t *p,uint16_t v){p[0]=(uint8_t)v;p[1]=(uint8_t)(v>>8);}
+static void put32(uint8_t *p,uint32_t v){p[0]=(uint8_t)v;p[1]=(uint8_t)(v>>8);p[2]=(uint8_t)(v>>16);p[3]=(uint8_t)(v>>24);}
+static int memory_read(void *ctx,uint64_t lba,uint32_t count,void *dst,size_t bytes)
+{
+    uint8_t *storage=(uint8_t *)ctx;
+    if(lba>=DEV_BLOCKS||count>DEV_BLOCKS-lba||bytes!=(size_t)count*DEV_BLOCK)return -1;
+    memcpy(dst,storage+(size_t)lba*DEV_BLOCK,bytes);return 0;
+}
+static hios_block_device_t make_device(void)
+{
+    hios_block_device_t d={disk,DEV_BLOCKS,DEV_BLOCK,1u,memory_read};return d;
+}
+static uint8_t *fs_block(uint32_t number)
+{
+    return disk+(size_t)PART_START*DEV_BLOCK+(size_t)number*FS_BLOCK;
+}
+static void set_dir(uint8_t *p,uint32_t inode,uint16_t rec,uint8_t length,uint8_t type,const char *name)
+{
+    put32(p,inode);put16(p+4,rec);p[6]=length;p[7]=type;memcpy(p+8,name,length);
+}
+static void build_ext2(void)
+{
+    memset(disk,0,sizeof(disk));
+    uint8_t *sb=disk+(size_t)PART_START*DEV_BLOCK+1024u;
+    put32(sb,16u);put32(sb+4,FS_BLOCKS);put32(sb+20,1u);put32(sb+24,0u);
+    put32(sb+32,63u);put32(sb+40,16u);put16(sb+56,0xef53u);put16(sb+58,1u);
+    put32(sb+76,1u);put32(sb+84,11u);put16(sb+88,128u);put32(sb+96,0x2u);put32(sb+100,0x2u);
+    put32(fs_block(2u)+8u,5u);
+    uint8_t *itable=fs_block(5u);
+    uint8_t *root=itable+128u;put16(root,0x41edu);put32(root+4,FS_BLOCK);put32(root+40,7u);
+    uint8_t *hello=itable+256u;put16(hello,0x81a4u);put32(hello+4,12u);put32(hello+40,8u);
+    uint8_t *sub=itable+384u;put16(sub,0x41edu);put32(sub+4,FS_BLOCK);put32(sub+40,9u);
+    uint8_t *nested=itable+512u;put16(nested,0x81a4u);put32(nested+4,4u);put32(nested+40,10u);
+
+    set_dir(fs_block(7u),2u,12u,1u,2u,".");
+    set_dir(fs_block(7u)+12u,2u,12u,2u,2u,"..");
+    set_dir(fs_block(7u)+24u,4u,12u,3u,2u,"sub");
+    set_dir(fs_block(7u)+36u,3u,988u,9u,1u,"hello.txt");
+    set_dir(fs_block(9u),4u,12u,1u,2u,".");
+    set_dir(fs_block(9u)+12u,2u,12u,2u,2u,"..");
+    set_dir(fs_block(9u)+24u,5u,1000u,10u,1u,"nested.txt");
+    memcpy(fs_block(8u),"hello world!",12u);
+    memcpy(fs_block(10u),"nest",4u);
+}
+
+int main(void)
+{
+    hios_block_device_t device=make_device();
+    hios_ext2_volume_t volume;
+    hios_vfs_t vfs;
+    hios_vfs_stat_t stat;
+    char output[16]={0};
+    char long_path[HIOS_VFS_MAX_PATH_BYTES+2u];
+    build_ext2();
+
+    CHECK(hios_ext2_mount(&device,PART_START,PART_BLOCKS,workspace,sizeof(workspace),&volume)==HIOS_EXT2_OK);
+    CHECK(hios_vfs_init(&vfs,&volume,workspace,sizeof(workspace))==HIOS_VFS_OK);
+    CHECK(hios_vfs_init(&vfs,&volume,workspace,2u*FS_BLOCK-1u)==HIOS_VFS_BUFFER_TOO_SMALL);
+
+    CHECK(hios_vfs_lookup(&vfs,"/",1u,&stat)==HIOS_VFS_OK);
+    CHECK(stat.inode==2u && (stat.mode&0xf000u)==0x4000u);
+    CHECK(hios_vfs_lookup(&vfs,"/hello.txt",10u,&stat)==HIOS_VFS_OK);
+    CHECK(stat.inode==3u && stat.size==12u);
+    CHECK(hios_vfs_lookup(&vfs,"//./hello.txt",13u,&stat)==HIOS_VFS_OK && stat.inode==3u);
+    CHECK(hios_vfs_lookup(&vfs,"/../hello.txt",13u,&stat)==HIOS_VFS_OK && stat.inode==3u);
+    CHECK(hios_vfs_lookup(&vfs,"/../../hello.txt",16u,&stat)==HIOS_VFS_OK && stat.inode==3u);
+    CHECK(hios_vfs_lookup(&vfs,"/sub/nested.txt",15u,&stat)==HIOS_VFS_OK);
+    CHECK(stat.inode==5u && stat.size==4u);
+    CHECK(hios_vfs_lookup(&vfs,"/sub/./nested.txt",17u,&stat)==HIOS_VFS_OK);
+    CHECK(hios_vfs_lookup(&vfs,"/sub/../hello.txt",17u,&stat)==HIOS_VFS_OK && stat.inode==3u);
+    CHECK(hios_vfs_lookup(&vfs,"/missing",8u,&stat)==HIOS_VFS_NOT_FOUND);
+    CHECK(hios_vfs_lookup(&vfs,"relative",8u,&stat)==HIOS_VFS_INVALID_PATH);
+    CHECK(hios_vfs_lookup(&vfs,"/hello.txt/",11u,&stat)==HIOS_VFS_NOT_DIRECTORY);
+    CHECK(hios_vfs_lookup(&vfs,"/hello.txt/child",16u,&stat)==HIOS_VFS_NOT_DIRECTORY);
+    CHECK(hios_vfs_lookup(&vfs,"/sub/missing",12u,&stat)==HIOS_VFS_NOT_FOUND);
+    memset(long_path,'a',sizeof(long_path));long_path[0]='/';
+    CHECK(hios_vfs_lookup(&vfs,long_path,sizeof(long_path),&stat)==HIOS_VFS_PATH_TOO_LONG);
+    workspace[0]='/';
+    CHECK(hios_vfs_lookup(&vfs,(const char *)workspace,1u,&stat)==HIOS_VFS_BAD_ARGUMENT);
+    CHECK(hios_vfs_read(&vfs,"/hello.txt",10u,0u,workspace,4u)==HIOS_VFS_BAD_ARGUMENT);
+
+    CHECK(hios_vfs_read(&vfs,"/hello.txt",10u,0u,output,12u)==HIOS_VFS_OK);
+    CHECK(memcmp(output,"hello world!",12u)==0);
+    memset(output,0,sizeof(output));
+    CHECK(hios_vfs_read(&vfs,"/sub/nested.txt",15u,0u,output,4u)==HIOS_VFS_OK);
+    CHECK(memcmp(output,"nest",4u)==0);
+    CHECK(hios_vfs_read(&vfs,"/",1u,0u,output,1u)==HIOS_VFS_NOT_REGULAR);
+    puts("HIOS_VFS_TEST_PASS");
+    printf("HIOS_VFS_TEST_CHECKS=%u\n",checks);
+    return 0;
+}

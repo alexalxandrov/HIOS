@@ -1,0 +1,30 @@
+cmake_minimum_required(VERSION 3.16)
+project(hios_storage_core C)
+add_library(hios-storage-core STATIC src/hios_block.c src/hios_gpt.c src/hios_ext2.c src/hios_storage.c ../../services/vfs/src/hios_vfs.c)
+target_include_directories(hios-storage-core PUBLIC include ../../services/vfs/include)
+target_compile_features(hios-storage-core PUBLIC c_std_11)
+target_compile_options(hios-storage-core PRIVATE -Wall -Wextra -Werror -Wpedantic)
+include(CTest)
+if(BUILD_TESTING)
+  add_executable(hios-storage-gpt-test ../../tests/c/hios_storage_test.c src/hios_block.c src/hios_gpt.c)
+  target_include_directories(hios-storage-gpt-test PRIVATE include)
+  target_compile_options(hios-storage-gpt-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
+  add_test(NAME hios-storage-gpt COMMAND hios-storage-gpt-test)
+
+  add_executable(hios-storage-ext2-test ../../tests/c/hios_ext2_test.c src/hios_block.c src/hios_ext2.c)
+  target_include_directories(hios-storage-ext2-test PRIVATE include)
+  target_compile_options(hios-storage-ext2-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
+  add_test(NAME hios-storage-ext2 COMMAND hios-storage-ext2-test)
+
+  add_executable(hios-storage-mount-test ../../tests/c/hios_storage_mount_test.c
+    src/hios_block.c src/hios_gpt.c src/hios_ext2.c src/hios_storage.c)
+  target_include_directories(hios-storage-mount-test PRIVATE include)
+  target_compile_options(hios-storage-mount-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
+  add_test(NAME hios-storage-gpt-ext2-mount COMMAND hios-storage-mount-test)
+
+  add_executable(hios-vfs-path-test ../../tests/c/hios_vfs_test.c
+    src/hios_block.c src/hios_ext2.c ../../services/vfs/src/hios_vfs.c)
+  target_include_directories(hios-vfs-path-test PRIVATE include ../../services/vfs/include)
+  target_compile_options(hios-vfs-path-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
+  add_test(NAME hios-vfs-readonly-paths COMMAND hios-vfs-path-test)
+endif()
