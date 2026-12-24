@@ -128,3 +128,17 @@ Resolve these with evidence and ADRs, not intuition.
 The native HIOS ABI remains primary and is governed separately by ADR-0002. Candidate application targets are staged: WASM/WASI as an early portable runtime after capability APIs exist; POSIX/Linux user-space compatibility as a separately isolated porting interface; PE/Win32 compatibility as a later user-mode subsystem; and Darwin/Mach-O compatibility only as long-term research. Foreign kernel drivers are out of scope. Compatibility processes receive brokered HIOS capabilities and cannot bypass native security policy.
 
 Source builds should use isolated, resource-limited environments and declarative recipes. The privileged package transaction engine must consume validated metadata rather than execute arbitrary package-supplied root scripts. Signatures establish artifact provenance/integrity relative to a trust key; they do not establish that an application is safe.
+
+
+## Universal donor integration policy
+
+Any OS may contribute code or designs to HIOS: Windows/NT, macOS/Darwin/XNU, Linux, BSD and other systems are all full donor ecosystems. Reuse may range from adapted ideas to direct copying of source fragments, large components or complete subsystems where exact licenses and distribution rights permit. Older "reference-only" or donor exclusions are superseded by [the universal donor policy](UNIVERSAL-DONOR-SECURITY-AND-SOURCE-BUILD-POLICY.md).
+
+Donor code is not accepted on reputation alone. Record immutable provenance, exact files, license obligations, dependency closure, donor ABI assumptions, HIOS adapter, privilege boundary, security review, tests and patch tracking. Preserve a coherent native HIOS architecture and the accepted standalone seL4 kernel decision. Donor eligibility does not itself approve a particular ABI, driver framework or subsystem.
+
+
+## Install-time source compilation and maximum-debug profile
+
+The target HIOS installation model compiles every program and component, including kernel/system components, drivers, libraries, services, desktop software and user applications, from authenticated, pinned source during installation. Builds must be isolated and resource-limited, with source/recipe/toolchain provenance recorded.
+
+Maximum practical debugging is the default install profile: retain debug symbols, assertions, strict compiler diagnostics, frame pointers/unwind information and applicable sanitizers/instrumentation. Freestanding or target-specific incompatibilities must be documented per component. This requirement is not yet an implemented package-manager feature.
