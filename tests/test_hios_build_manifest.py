@@ -112,6 +112,36 @@ class HIOSBuildManifestTests(unittest.TestCase):
             f"{expected}  BUILD-MANIFEST.json\n",
         )
 
+    def test_manifest_outputs_replace_symlinks_without_following_them(self) -> None:
+        kernel_path = self.root / "kernel.elf"
+        grub_path = self.root / "grub.cfg"
+        kernel_before = kernel_path.read_bytes()
+        grub_before = grub_path.read_bytes()
+        manifest_path = self.root / "BUILD-MANIFEST.json"
+        checksum_path = self.root / "BUILD-MANIFEST.sha256"
+        manifest_path.symlink_to(kernel_path.name)
+        checksum_path.symlink_to(grub_path.name)
+
+        written_manifest, written_checksum = write_manifest(
+            self.root,
+            repository="alexalxandrov/HIOS",
+            source_commit=SOURCE_SHA,
+            workflow_commit=WORKFLOW_SHA,
+            git_ref="refs/heads/main",
+            workflow_run_id="67890",
+            workflow_run_attempt="2",
+        )
+
+        self.assertEqual(kernel_path.read_bytes(), kernel_before)
+        self.assertEqual(grub_path.read_bytes(), grub_before)
+        self.assertFalse(written_manifest.is_symlink())
+        self.assertFalse(written_checksum.is_symlink())
+        expected = hashlib.sha256(written_manifest.read_bytes()).hexdigest()
+        self.assertEqual(
+            written_checksum.read_text(encoding="ascii"),
+            f"{expected}  BUILD-MANIFEST.json\\n",
+        )
+
     def test_modified_image_is_rejected_by_sha256sums(self) -> None:
         (self.root / "hios-uefi-usb.img").write_bytes(b"modified")
         with self.assertRaisesRegex(ManifestError, "SHA-256 mismatch"):
