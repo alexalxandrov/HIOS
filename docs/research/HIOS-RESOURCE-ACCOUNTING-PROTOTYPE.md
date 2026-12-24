@@ -1,19 +1,39 @@
-# HIOS resource accounting metadata prototype
-Status: implementation on branch `feature/guardian-resource-accounting-prototype`; pending CI and owner review.
+# HIOS resource accounting prototype
 
-## Scope
-This standalone fixed-capacity ledger tracks per-service quotas and usage for TCB count, CSpace slots, frames, and Untyped bytes. Service IDs are currently the two prototype IDs (server=1, client=2). It has no heap allocation and performs checked reserve/release arithmetic.
+**Status:** Bootstrap-integrated prototype on feature/guardian-resource-accounting-prototype; exact-head host, native/QEMU and UEFI validation pending. Not a general-purpose allocator or production quota manager.
 
-## Authority and safety boundary
-This ledger is metadata, not enforcement of kernel allocation. The caller must authenticate service identity and retain the authority to allocate/revoke the actual seL4 objects. The Supervisor must not be given TCB, CNode, Untyped, Frame, ASIDControl, device, IRQ, MMIO or DMA capabilities merely to update counters. A successful reserve is not proof that a corresponding kernel object exists; caller integration must couple allocation success/failure and accounting transactionally. The current API is single-threaded/non-atomic and assumes serialized calls.
+## Scope and live integration
+
+The fixed-capacity, allocation-free ledger tracks two prototype services (server ID 1, client ID 2) across four resource dimensions:
+
+- **TCB count:** quota 1 for each service; reserved before the service TCB retype.
+- **CSpace capacity:** quota 16 slots per service; the full 16-slot CNode capacity is reserved before its CNode retype.
+- **Frames:** server quota 6 and client quota 5; each service text, rodata, data, stack and IPC frame is reserved before retype, plus the server-only private frame.
+- **Untyped bytes:** the full size of each distinct service-owned RAM Untyped descriptor is reserved before service object creation. This represents the owned pool footprint, not a byte-precise sum of every typed descendant.
+
+The root Bootstrap now links the ledger into the freestanding executable. Service CNode/TCB/frame creation goes through an accounting wrapper: reserve first, execute seL4_Untyped_Retype, verify the resulting cap tag, and roll the reservation back if retype/verification fails. During client recovery, the old service is suspended and cleaned up, its source Untyped is revoked, and only then are its counters drained and checked as zero. The same source-pool quota is reserved before the replacement generation is created. Final server/client usage is released only after successful source revoke.
 
 ## Contract
+
 - Unknown service IDs and resource kinds fail closed.
 - Quotas cannot be lowered below current usage.
-- Reserve checks arithmetic overflow before addition and rejects over-quota amounts without changing usage.
-- Release rejects underflow without changing usage.
+- Reserve checks overflow and quota bounds without changing usage on failure.
+- Release rejects underflow.
 - Query returns quota, usage and remaining amount.
-- Initial quotas and usage are zero; callers must configure quotas before reservations.
+- Calls are serialized by the single root-task lifecycle path; the ledger is not atomic and is not callable by child services.
 
-## Not implemented
-Guardian lifecycle execution, integration with actual seL4 allocation/revoke paths, admission control, per-service capabilities, concurrency synchronization, persistent accounting/audit, dynamic service registration, resource reclamation proof, and hardware qualification remain out of scope for this isolated metadata increment. This must not be described as production quota enforcement.
+## Authority and failure boundary
+
+Bootstrap remains the sole owner of service CNode, TCB, Untyped, Frame and VSpace object capabilities. The resident Supervisor receives no allocation, revocation, device, IRQ, MMIO, DMA or ASID authority. Counters are metadata controlled by the trusted root task; they do not grant authority.
+
+A failure during initial service construction is fail-closed and aborts the disposable boot experiment. This increment does not yet provide a recoverable allocator transaction/journal for partial-construction failures, general service admission control, concurrent updates, dynamic service registration, persistent audit, or memory reclamation across a running production system.
+
+## Explicitly outside the current dimensions
+
+The current four counters do not separately count PML4/PDPT/PageDirectory/PageTable objects, endpoints, notifications, control/shared-owner objects, or per-slot occupancy inside the 16-slot CSpace capacity. Those objects are either bootstrap/control-owned in this experiment or remain for a later resource taxonomy revision. The Untyped byte counter records owned source-pool capacity rather than bytes consumed by each descendant object.
+
+This is stronger than a detached metadata-only ledger because the named TCB, CNode-capacity and frame reservations now bracket actual retype calls and source-pool release follows revoke. It is still not production enforcement and must not be described as a complete seL4 object allocator.
+
+## Validation
+
+The independent C host matrix checks quotas, reserve/release, quota overrun, overflow/underflow, service isolation and query semantics. The integrated QEMU test additionally checks the full Bootstrap lifecycle and requires HIOS_RESOURCE_LEDGER_PASS, with both service ledgers at zero after final revoke. UEFI/OVMF boots consume the same built Bootstrap artifact. The passing results for this exact integrated commit must be recorded in PR #39 after CI completes.
