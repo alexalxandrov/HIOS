@@ -60,7 +60,7 @@ const char *hios_fault_operation_name(hios_fault_operation_t operation)
     case HIOS_FAULT_OP_CAP_DELETE: return "cap_delete";
     case HIOS_FAULT_OP_CHILD_CAP_DELETE: return "child_cap_delete";
     case HIOS_FAULT_OP_SOURCE_REVOKE: return "source_revoke";
-    case HIOS_FAULT_OP_NOTIFICATION_SIGNAL: return "notification_signal";
+    case HIOS_FAULT_OP_REQUEST_PUBLISH: return "request_publish";
     case HIOS_FAULT_OP_NOTIFICATION_POLL: return "notification_poll";
     }
     return "invalid";
