@@ -164,8 +164,10 @@ static int mem_provider_read(
     if (lba > (uint64_t)(SIZE_MAX / HIOS_BLOCK_SIZE_MIN)) {
         return -1;
     }
-    const uint32_t block_size =
-        provider->image_size % 4096u == 0u ? 4096u : 512u;
+    const uint32_t block_size = provider->logical_block_size;
+    if (block_size != 512u && block_size != 4096u) {
+        return -1;
+    }
     if ((size_t)block_count > SIZE_MAX / (size_t)block_size) {
         return -1;
     }
@@ -207,6 +209,7 @@ hios_block_status_t hios_mem_block_device_init(
     }
     provider->image = image;
     provider->image_size = image_size;
+    provider->logical_block_size = logical_block_size;
     const hios_block_geometry_t geometry = {
         .logical_block_size = logical_block_size,
         .max_transfer_blocks = max_transfer_blocks,
