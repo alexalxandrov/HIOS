@@ -9,6 +9,7 @@
 #define HIOS_ELF_SECTION_HEADER_SIZE 64u
 #define HIOS_ELF_MAX_PROGRAM_HEADERS 16u
 #define HIOS_ELF_MAX_SECTION_HEADERS 128u
+#define HIOS_ELF_MAX_RX_PAGES 8u
 #define HIOS_ELF_CHILD_BASE UINT64_C(0x00600000)
 #define HIOS_ELF_CHILD_END UINT64_C(0x00610000)
 #define HIOS_ELF_PT_LOAD 1u
@@ -109,7 +110,8 @@ hios_elf_status_t hios_elf_validate_child(
         return HIOS_ELF_BAD_PROGRAM_HEADER_TABLE;
     }
 
-    uint64_t load_pages[3] = {0, 0, 0};
+    uint64_t load_page_starts[3] = {0, 0, 0};
+    uint64_t load_page_ends[3] = {0, 0, 0};
     uint16_t load_count = 0;
     uint16_t rx_count = 0, ro_count = 0, rw_count = 0;
     bool entry_is_executable = false;
@@ -136,7 +138,7 @@ hios_elf_status_t hios_elf_validate_child(
         }
 
         if (load_count >= 3 || ph.filesz > ph.memsz || ph.memsz == 0 ||
-            ph.memsz > page_size || ph.vaddr < HIOS_ELF_CHILD_BASE ||
+            ph.vaddr < HIOS_ELF_CHILD_BASE ||
             ph.vaddr >= HIOS_ELF_CHILD_END ||
             (ph.vaddr & (page_size - 1u)) != 0 ||
             ph.align != page_size ||
@@ -148,26 +150,42 @@ hios_elf_status_t hios_elf_validate_child(
             return HIOS_ELF_BAD_LOAD_SEGMENT;
         }
 
-        const uint64_t page = ph.vaddr;
-        for (uint16_t j = 0; j < load_count; ++j) {
-            if (load_pages[j] == page) {
-                return HIOS_ELF_DUPLICATE_LOAD_PAGE;
-            }
-        }
-        load_pages[load_count++] = page;
-
+        const uint64_t page_start = ph.vaddr;
+        const uint64_t page_end =
+            (ph.vaddr + ph.memsz + (uint64_t)page_size - 1u) &
+            ~((uint64_t)page_size - 1u);
         if (ph.flags == (HIOS_ELF_PF_R | HIOS_ELF_PF_X)) {
+            const uint64_t page_count = (page_end - page_start) / page_size;
+            if (page_count == 0 || page_count > HIOS_ELF_MAX_RX_PAGES) {
+                return HIOS_ELF_BAD_LOAD_SEGMENT;
+            }
             ++rx_count;
             if (header.entry >= ph.vaddr && header.entry < ph.vaddr + ph.memsz) {
                 entry_is_executable = true;
             }
         } else if (ph.flags == HIOS_ELF_PF_R) {
+            if (page_end - page_start != page_size) {
+                return HIOS_ELF_BAD_LOAD_SEGMENT;
+            }
             ++ro_count;
         } else if (ph.flags == (HIOS_ELF_PF_R | HIOS_ELF_PF_W)) {
+            if (page_end - page_start != page_size) {
+                return HIOS_ELF_BAD_LOAD_SEGMENT;
+            }
             ++rw_count;
         } else {
             return HIOS_ELF_BAD_LOAD_SEGMENT;
         }
+
+        for (uint16_t j = 0; j < load_count; ++j) {
+            if (page_start < load_page_ends[j] &&
+                load_page_starts[j] < page_end) {
+                return HIOS_ELF_DUPLICATE_LOAD_PAGE;
+            }
+        }
+        load_page_starts[load_count] = page_start;
+        load_page_ends[load_count] = page_end;
+        ++load_count;
     }
 
     if (!stack_seen) {

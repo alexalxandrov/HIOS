@@ -10,13 +10,15 @@ set(CMAKE_C_LINK_EXECUTABLE
 add_executable(hios-child-payload payload.c hios_supervisor_state.c)
 target_include_directories(hios-child-payload PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../include)
 target_link_libraries(hios-child-payload PRIVATE sel4 sel4_autoconf)
-target_compile_definitions(hios-child-payload PRIVATE NDEBUG)
 target_compile_options(hios-child-payload PRIVATE
     -Wall -Wextra -Werror
-    -Os
+    # Debug-first freestanding profile: retain assertions, full debug metadata
+    # and frame chains. Runtime unwind tables/stack protector remain explicit
+    # freestanding exceptions until HIOS has a trusted unwinder and canary seed.
+    -Og -g3
     -ffreestanding -fno-stack-protector -fno-pie -fno-pic
     -fno-asynchronous-unwind-tables -fno-unwind-tables
-    -fno-builtin -fomit-frame-pointer -mno-red-zone)
+    -fno-builtin -fno-omit-frame-pointer -fno-optimize-sibling-calls -mno-red-zone)
 target_link_options(hios-child-payload PRIVATE
     -nostdlib -static -no-pie
     -Wl,-T,${CMAKE_CURRENT_SOURCE_DIR}/child.ld

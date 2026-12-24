@@ -89,12 +89,50 @@ static hios_elf_status_t validate(uint8_t *data, size_t size)
 
 int main(void)
 {
-    uint8_t data[0x5000];
+    uint8_t data[0x12000];
     make_valid_elf(data, sizeof(data));
     hios_elf_validation_result_t result = {0};
     CHECK(hios_elf_validate_child(data, sizeof(data), 4096, &result) == HIOS_ELF_OK);
     CHECK(result.entry == UINT64_C(0x00600000));
     CHECK(result.load_segments == 3);
+
+    /* One RX PT_LOAD may span up to eight independently mapped 4 KiB pages. */
+    make_valid_elf(data, sizeof(data));
+    test_phdr_t rx = get_phdr(data, 0);
+    rx.filesz = 8u * 4096u;
+    rx.memsz = 8u * 4096u;
+    set_phdr(data, 0, rx);
+    test_phdr_t ro = get_phdr(data, 1);
+    ro.offset = 0x9000;
+    ro.vaddr = UINT64_C(0x00608000);
+    set_phdr(data, 1, ro);
+    test_phdr_t rw = get_phdr(data, 2);
+    rw.offset = 0xa000;
+    rw.vaddr = UINT64_C(0x00609000);
+    set_phdr(data, 2, rw);
+    CHECK(hios_elf_validate_child(data, sizeof(data), 4096, &result) == HIOS_ELF_OK);
+
+    make_valid_elf(data, sizeof(data));
+    rx = get_phdr(data, 0);
+    rx.filesz = 2u * 4096u;
+    rx.memsz = 2u * 4096u;
+    set_phdr(data, 0, rx);
+    CHECK(validate(data, sizeof(data)) == HIOS_ELF_DUPLICATE_LOAD_PAGE);
+
+    make_valid_elf(data, sizeof(data));
+    rx = get_phdr(data, 0);
+    rx.filesz = 9u * 4096u;
+    rx.memsz = 9u * 4096u;
+    set_phdr(data, 0, rx);
+    ro = get_phdr(data, 1);
+    ro.offset = 0xa000;
+    ro.vaddr = UINT64_C(0x00609000);
+    set_phdr(data, 1, ro);
+    rw = get_phdr(data, 2);
+    rw.offset = 0xb000;
+    rw.vaddr = UINT64_C(0x0060a000);
+    set_phdr(data, 2, rw);
+    CHECK(validate(data, sizeof(data)) == HIOS_ELF_BAD_LOAD_SEGMENT);
 
     CHECK(validate(data, sizeof(test_ehdr_t) - 1) == HIOS_ELF_TRUNCATED_HEADER);
 
