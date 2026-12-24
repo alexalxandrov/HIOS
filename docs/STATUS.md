@@ -863,3 +863,26 @@ Draft PR [#50](https://github.com/alexalxandrov/HIOS/pull/50) replaces all exter
 ### Untyped inventory bounds hardening — PR #51
 
 Draft PR [#51](https://github.com/alexalxandrov/HIOS/pull/51) validates manually constructed `BootInfo` objects before mapping untyped descriptors to CNode slots. It rejects invalid root CNode size bits, untyped regions extending beyond CNode capacity, and non-empty regions overlapping fixed initial capability slots. Exact-head host Python tests, C tests and rollback ASan/UBSan passed. The helper remains metadata-only; the PR is draft and unmerged.
+
+
+### Owner-approved multi-page child RX and debug profile — PR #52
+
+Draft PR [#52](https://github.com/alexalxandrov/HIOS/pull/52) implements the approved expansion of the child payload RX mapping from one 4-KiB page to a maximum of eight pages.
+
+- Child target build profile: `-Og -g3`; `NDEBUG` removed; frame pointers retained; sibling-call optimization disabled.
+- Exact linked child ELF: RX `PT_LOAD` size `0x1b3e` (two 4-KiB pages), followed by single-page R/NX and RW/NX segments. `.debug_info` and `.debug_frame` are present and required by CI.
+- Both host Python and in-bootstrap C ELF validators accept 1–8 RX pages, reject 9 pages, reject RO/RW multi-page segments, and reject page-level overlap.
+- Root child VSpace and server/client/supervisor service VSpaces allocate distinct RX frames per page, retain RX-not-W rights, and clean up each mapped frame. Resource quotas are derived from the actual RX page count.
+- The server-private page moved to `0x00610000`, outside the bounded child ELF image window.
+- Fault-IP validation now checks membership in the actual RX `PT_LOAD` segment instead of assuming code fits in the first 4-KiB page.
+
+Exact PR head: `b30d46fe5b1fe82a2443e98f712de3c36a2d14cf`.
+
+Validation on that exact head:
+- Host-side Python tests: PASS — 106 tests.
+- C ELF validator: PASS — 18 checks.
+- Child ELF validation and debug-section CI assertions: PASS.
+- Native x86_64 QEMU: PASS — ten independent cold boots, including child isolation, service private-fault handling, Guardian/resource accounting, W^X and cleanup.
+- UEFI/GRUB2/OVMF: pending at the time of this status update.
+
+Stack protection and runtime unwind tables remain explicit freestanding exceptions: HIOS does not yet have a trusted canary seed or a runtime unwinder. The debug ELF retains `.debug_frame` for debugger backtraces. PR #52 remains draft and unmerged; the security audit remains OPEN.
