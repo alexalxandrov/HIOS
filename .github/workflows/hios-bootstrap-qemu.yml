@@ -21,6 +21,7 @@ on:
       - feature/supervisor-bounded-event-queue
       - feature/guardian-resource-accounting-prototype
       - security/journal-supervisor-bootstrap-20261224
+      - security/supervisor-timed-ipc-fault-injection-20261224
       - feature/hios-tsc-clock-conversion-20261224
     paths:
       - "bootstrap/**"
@@ -178,6 +179,7 @@ jobs:
             -DKernelDebugBuild=ON \
             -DKernelMaxNumNodes=1 \
             -DKernelMaxNumBootinfoUntypedCaps=230 \
+            -DHIOS_ALLOW_NONINVARIANT_TSC_TEST_ONLY=ON \
             -C ../projects/sel4-tutorials/settings.cmake \
             ../HIOS
           grep -Eq '^KernelMaxNumBootinfoUntypedCaps:(STRING|INTERNAL)=230$' CMakeCache.txt
@@ -332,7 +334,7 @@ jobs:
             'HIOS_CHILD_CLEANUP revoke_tcb=0 revoke_cnode=0'
             'HIOS_CHILD_READY cspace_slots=16 delegated_caps=2 normal_endpoint=CanWrite fault_endpoint=CanWrite+CanGrantReply shared_vspace=0 memory_isolation=1 child_payload=1'
             'HIOS_EXEC_PROTECTION_READY wx_rejected=1 execute_cap_attenuated=1 nx_instruction_fault=1'
-            'HIOS_CHILD_VSPACE_READY separate_pml4=1 asid_assigned=1 private_segments=3 shared_frames=1 parent_memory_fault=1 guard_page_fault=1'
+            'HIOS_CHILD_VSPACE_READY separate_pml4=1 asid_assigned=1 private_segments=4 private_rx_pages=2 shared_frames=1 parent_memory_fault=1 guard_page_fault=1'
             'HIOS_CHILD_GUARD_FAULT label=5'
             'HIOS_CHILD_VSPACE_CLEANUP revoke_frames=0 unmap_page_tables=0 release_asid=1'
             'HIOS_SERVICE_MONITOR label=0x48495354'
@@ -358,7 +360,7 @@ jobs:
             'HIOS_SERVICE_CLIENT_POOL_FINAL_REVOKE generation=5 descendants=0'
             'HIOS_SERVICE_SOURCE_CLEANUP server=1 client=1 control=1 all_root_slots_null=1'
             'HIOS_TWO_SERVICE_IPC_READY services=2 separate_cspaces=1 separate_vspaces=1 requests=4 invalid_operation=1 stale_generation=1 shared_frame=1 notification=1 separate_untyped_sources=1 selective_revoke=1 recovery_ping=1 independent_client_restart=1 peer_private_fault=1 cleanup=1'
-            'HIOS_PERSISTENT_SUPERVISOR_TCB_READY cspace=separate vspace=separate asid=assigned delegated_caps=2 delegated_untyped=0 device_caps=0'
+            'HIOS_PERSISTENT_SUPERVISOR_TCB_READY cspace=separate vspace=separate asid=assigned notification_caps=1 shared_page=1 delegated_untyped=0 device_caps=0'
             'HIOS_PERSISTENT_SUPERVISOR_LOOP_READY'
             'HIOS_SUPERVISOR_LEDGER_PASS services=2 monotonic_generations=1 bounded_transitions=1 stale_rejected=1 query=1 fault_escalation_intent=1 guardian_policy=host-tested event_queue=1 capacity=4 authority=endpoint_only'
             'HIOS_SUPERVISOR_EVENT_QUEUE_PASS capacity=4 sequence_monotonic=1 peek_non_destructive=1 ack_exact_head=1 backpressure=1 retry_without_sequence_loss=1 replay_rejected=1 authority=guardian_request_endpoint_only'
@@ -481,6 +483,142 @@ jobs:
             exit 1
           fi
           echo "NX-disabled QEMU correctly halted before bootstrap." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Exercise bounded Supervisor timeout and rollback fault injection
+        run: |
+          set -Eeuo pipefail
+          WORKSPACE="$RUNNER_TEMP/hios-workspace"
+
+          configure_fault_build() {
+            local name="$1"
+            shift
+            local build="$WORKSPACE/build-$name"
+            mkdir -p "$build"
+            cd "$build"
+            cmake -G Ninja \
+              -DTUT_BOARD=pc \
+              -DTUT_ARCH=x86_64 \
+              -DTUTORIAL_DIR=HIOS \
+              -DKernelFastpath=OFF \
+              -DKernelIOMMU=OFF \
+              -DKernelDebugBuild=ON \
+              -DKernelMaxNumNodes=1 \
+              -DKernelMaxNumBootinfoUntypedCaps=230 \
+              -DHIOS_ALLOW_NONINVARIANT_TSC_TEST_ONLY=ON \
+              "$@" \
+              -C "$WORKSPACE/projects/sel4-tutorials/settings.cmake" \
+              "$WORKSPACE/HIOS"
+            cmake --build . --parallel 2
+            test -x "$build/simulate"
+          }
+
+          run_fault_case() {
+            local name="$1"
+            local expected="$2"
+            local completed='HIOS_SUPERVISOR_STARTUP_ROLLBACK_PASS source_revoked=1 root_caps_deleted=1 child_caps_deleted=1 tcb_stopped=1'
+            local build="$WORKSPACE/build-$name"
+            local serial="$RUNNER_TEMP/$name-serial.log"
+            local debug="$RUNNER_TEMP/$name-debugcon.log"
+            local qemu="$RUNNER_TEMP/$name-qemu.log"
+            : > "$serial"
+            : > "$debug"
+            : > "$qemu"
+
+            set +e
+            "$build/simulate" --serial="-serial file:$serial" \
+              --extra-qemu-args="-debugcon file:$debug" > "$qemu" 2>&1 &
+            local wrapper_pid=$!
+            local seen=0
+            for poll_index in $(seq 1 300); do
+              if grep -Fq "$completed" "$serial" "$debug" "$qemu" 2>/dev/null; then
+                seen=1
+                break
+              fi
+              if ! kill -0 "$wrapper_pid" 2>/dev/null; then
+                wait "$wrapper_pid"
+                break
+              fi
+              sleep 0.1
+            done
+            pkill -TERM -f '(^|/)qemu-system-x86_64([[:space:]]|$)' 2>/dev/null
+            kill -TERM "$wrapper_pid" 2>/dev/null
+            wait "$wrapper_pid" 2>/dev/null
+            set -e
+
+            cat "$qemu" "$serial" "$debug" > "$RUNNER_TEMP/$name-combined.log"
+            cat "$RUNNER_TEMP/$name-combined.log" >> "$GITHUB_STEP_SUMMARY"
+            if [[ "$seen" -ne 1 ]]; then
+              echo "$name did not complete rollback; expected marker: $completed"
+              cat "$RUNNER_TEMP/$name-combined.log"
+              exit 1
+            fi
+            if ! grep -Fq "$expected" "$RUNNER_TEMP/$name-combined.log"; then
+              echo "$name did not observe injected failure/timeout: $expected"
+              exit 1
+            fi
+          }
+
+          # Scenario 1: the child reports READY and then never services RPC.
+          # The root must return from bounded polling on the invariant-TSC deadline.
+          configure_fault_build supervisor-hang \
+            -DHIOS_FAULT_INJECT_SUPERVISOR_HANG_AFTER_READY=ON
+          run_fault_case supervisor-hang \
+            'HIOS_SUPERVISOR_IPC_ERROR rpc id=1 opcode=1 status=-6'
+          if ! grep -Fq 'HIOS_SUPERVISOR_TCB_READY' "$RUNNER_TEMP/supervisor-hang-combined.log"; then
+            echo "Supervisor hang test did not pass the READY handshake first"
+            exit 1
+          fi
+          if grep -Fq 'HIOS_PERSISTENT_SUPERVISOR_LOOP_READY' "$RUNNER_TEMP/supervisor-hang-combined.log"; then
+            echo "Hung Supervisor unexpectedly reached the normal loop-ready marker"
+            exit 1
+          fi
+          echo "Supervisor hang-after-READY test passed: bounded RPC timeout reached rollback." >> "$GITHUB_STEP_SUMMARY"
+
+          # Scenario 2: force rollback immediately after READY and fail the
+          # first Suspend attempt. The journal must retain the action and retry.
+          configure_fault_build supervisor-suspend-fault \
+            -DHIOS_FAULT_INJECT_STARTUP_ABORT=ON \
+            -DHIOS_FAULT_INJECT_OPERATION=9
+          run_fault_case supervisor-suspend-fault \
+            'HIOS_FAULT_INJECTION_TRIGGERED operation=tcb_suspend occurrence=1'
+          if ! grep -Fq 'HIOS_FAULT_INJECTION_TRIGGERED operation=tcb_suspend occurrence=1' "$RUNNER_TEMP/supervisor-suspend-fault-combined.log"; then
+            echo "Suspend fault injection did not trigger at the configured operation"
+            exit 1
+          fi
+          if ! grep -Fq 'HIOS_SERVICE_ROLLBACK suspend_failed role=3' "$RUNNER_TEMP/supervisor-suspend-fault-combined.log"; then
+            echo "Injected Suspend failure was not observed by the cleanup journal"
+            exit 1
+          fi
+          if ! grep -Fq 'HIOS_SERVICE_VSPACE_CLEANUP journal=complete tcb_deleted=1 source_revoked=1' "$RUNNER_TEMP/supervisor-suspend-fault-combined.log"; then
+            echo "Cleanup did not succeed after the injected Suspend retry"
+            exit 1
+          fi
+          echo "Supervisor Suspend fault-injection test passed: one failed inverse was retried and rollback completed." >> "$GITHUB_STEP_SUMMARY"
+
+          # Scenario 3: fail the only response-notification poll. READY has
+          # already been published by the child, but the adapter returns an
+          # injected error and Bootstrap must still roll back.
+          configure_fault_build supervisor-poll-fault \
+            -DHIOS_FAULT_INJECT_OPERATION=15
+          run_fault_case supervisor-poll-fault \
+            'HIOS_FAULT_INJECTION_TRIGGERED operation=notification_poll occurrence=1'
+          if ! grep -Fq 'HIOS_SUPERVISOR_IPC_ERROR ready status=-3' "$RUNNER_TEMP/supervisor-poll-fault-combined.log"; then
+            echo "Injected notification poll failure did not reach READY error handling"
+            exit 1
+          fi
+          echo "Supervisor Notification-poll fault test passed: READY poll failure reached rollback." >> "$GITHUB_STEP_SUMMARY"
+
+          # Scenario 4: fail the single child Notification Mint. This checks
+          # construction-time failure before the child is resumed.
+          configure_fault_build supervisor-mint-fault \
+            -DHIOS_FAULT_INJECT_OPERATION=2
+          run_fault_case supervisor-mint-fault \
+            'HIOS_FAULT_INJECTION_TRIGGERED operation=mint occurrence=1'
+          if ! grep -Fq 'HIOS_SUPERVISOR_ERROR response_notification_mint' "$RUNNER_TEMP/supervisor-mint-fault-combined.log"; then
+            echo "Injected Mint failure did not reach root-cap rollback"
+            exit 1
+          fi
+          echo "Supervisor Mint fault test passed: construction-time failure reached rollback." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload build and QEMU evidence
         if: always()

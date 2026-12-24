@@ -10,6 +10,7 @@
 #include <sel4/sel4.h>
 #include "hios_supervisor_protocol.h"
 #include "hios_supervisor_state.h"
+#include "hios_supervisor_ipc.h"
 
 #define HIOS_CHILD_SHARED_VADDR ((seL4_Word)0x00720000u)
 #define HIOS_CHILD_MESSAGE_LABEL ((seL4_Word)0x48494f53u)
@@ -43,7 +44,7 @@ volatile seL4_Word hios_child_private_state = 0x5052495641544531ULL;
 #define HIOS_SERVICE_CLIENT_BADGE ((seL4_Word)0xb22)
 #define HIOS_SERVICE_SHARED_MAGIC ((seL4_Word)0x48494f5353484d31ULL)
 #define HIOS_SERVICE_SHARED_VADDR ((seL4_Word)0x00720000u)
-#define HIOS_SERVICE_PRIVATE_SERVER_VADDR ((seL4_Word)0x00603000u)
+#define HIOS_SERVICE_PRIVATE_SERVER_VADDR ((seL4_Word)0x00604000u)
 #define HIOS_SERVICE_PRIVATE_SERVER_MARKER ((seL4_Word)0x5352565052495631ULL)
 #define HIOS_SERVICE_RESULT_XOR ((seL4_Word)0x9e3779b97f4a7c15ULL)
 #define HIOS_SERVICE_MONITOR_SLOTS 5
@@ -352,39 +353,125 @@ static void hios_service_client(seL4_Word generation, seL4_Word flags)
 
 
 
-/* Phase 2: fixed metadata ledger; bootstrap retains all lifecycle authority. */
-__attribute__((noreturn, no_stack_protector))
-static void hios_persistent_supervisor_loop(seL4_Word generation) {
-    for (seL4_Word slot=0; slot<(1u<<HIOS_SERVICE_CNODE_RADIX); ++slot) {
-        const seL4_Uint32 actual=seL4_DebugCapIdentify((seL4_CPtr)slot);
-        const seL4_Uint32 expected=(slot==1 || slot==2)?4u:0u;
-        if (actual!=expected) { for (;;) seL4_Yield(); }
-    }
-    hios_supervisor_registry_t registry; hios_supervisor_registry_init(&registry);
-    seL4_Word ready_generation=generation, endpoint_count=2, authority_class=1, reserved=0;
-    seL4_SendWithMRs(2,seL4_MessageInfo_new(HIOS_SUPERVISOR_READY_LABEL,0,0,3),&ready_generation,&endpoint_count,&authority_class,&reserved);
-    for (;;) {
-        seL4_Word badge=0,wire=0,request_id=0,request_generation=0,value=0;
-        const seL4_MessageInfo_t info=seL4_RecvWithMRs(1,&badge,&wire,&request_id,&request_generation,&value);
-        hios_supervisor_request_t q={HIOS_SUPERVISOR_WIRE_VERSION(wire),HIOS_SUPERVISOR_WIRE_OPCODE(wire),request_id,HIOS_SUPERVISOR_WIRE_SERVICE_ID(wire),request_generation,value};
-        hios_supervisor_response_t p={HIOS_SUPERVISOR_PROTOCOL_VERSION,q.opcode,q.request_id,HIOS_SUPERVISOR_STATUS_BAD_MESSAGE,q.service_id,q.generation,HIOS_SUPERVISOR_STATE_STOPPED,HIOS_SUPERVISOR_ACTION_NONE};
-        if (seL4_MessageInfo_get_label(info)==HIOS_SUPERVISOR_REQUEST_LABEL && seL4_MessageInfo_get_length(info)==4 && seL4_MessageInfo_get_extraCaps(info)==0 && badge==0) {
-            if (hios_supervisor_registry_handle(&registry,generation,&q,&p)!=0) p.status=HIOS_SUPERVISOR_STATUS_BAD_MESSAGE;
-        }
-        seL4_Word reply_wire=HIOS_SUPERVISOR_WIRE_HEADER(p.version,p.opcode,p.service_id);
-        seL4_Word reply_id=p.request_id;
-        seL4_Word reply_status_state=HIOS_SUPERVISOR_WIRE_STATUS_STATE_ACTION(p.status,p.state,p.action);
-        seL4_Word reply_generation=p.generation;
-        seL4_SendWithMRs(2,seL4_MessageInfo_new(HIOS_SUPERVISOR_REPLY_LABEL,0,0,4),&reply_wire,&reply_id,&reply_status_state,&reply_generation);
-    }
+/* Shared-page Supervisor polling avoids blocking IPC in this freestanding
+ * two-page RX image. The root task bounds its side using invariant-TSC ticks and
+ * a finite poll budget; Yield lets the child run without requiring TLS state.
+ */
+static hios_supervisor_ipc_u64_t hios_supervisor_child_read_tsc(void)
+{
+    unsigned int low = 0, high = 0;
+    __asm__ volatile("lfence\n\trdtsc\n\tlfence"
+                     : "=a"(low), "=d"(high) : : "memory");
+    return ((hios_supervisor_ipc_u64_t)high << 32) | low;
 }
 
+static void hios_supervisor_memory_barrier(void)
+{
+    __asm__ volatile("mfence" ::: "memory");
+}
+
+__attribute__((noreturn, no_stack_protector))
+static void hios_persistent_supervisor_loop(
+    seL4_Word generation, seL4_Word notification_tag)
+{
+    if (notification_tag == 0) {
+        for (;;) seL4_Yield();
+    }
+
+    for (seL4_Word slot = 0; slot < (1u << HIOS_SERVICE_CNODE_RADIX); ++slot) {
+        const seL4_Uint32 actual =
+            seL4_DebugCapIdentify((seL4_CPtr)slot);
+        const seL4_Uint32 expected =
+            slot == 2 ? (seL4_Uint32)notification_tag : 0u;
+        if (actual != expected) {
+            for (;;) seL4_Yield();
+        }
+    }
+
+    volatile hios_supervisor_ipc_area_t *area =
+        (volatile hios_supervisor_ipc_area_t *)HIOS_SERVICE_SHARED_VADDR;
+    if (area->magic != HIOS_SUPERVISOR_IPC_MAGIC ||
+        area->version != HIOS_SUPERVISOR_IPC_VERSION) {
+        for (;;) seL4_Yield();
+    }
+
+    hios_supervisor_registry_t registry;
+    hios_supervisor_registry_init(&registry);
+
+    area->ready_generation = generation;
+    area->ready_ticks = hios_supervisor_child_read_tsc();
+    hios_supervisor_memory_barrier();
+    area->ready_state = HIOS_SUPERVISOR_IPC_READY;
+    hios_supervisor_memory_barrier();
+    seL4_Signal(2);
+#if HIOS_FAULT_INJECT_SUPERVISOR_HANG_AFTER_READY
+    for (;;) seL4_Yield();
+#endif
+
+    hios_supervisor_ipc_u64_t last_sequence = 0;
+    for (;;) {
+        const hios_supervisor_ipc_u64_t sequence = area->request_sequence;
+        if (sequence == 0 || sequence == last_sequence) {
+            seL4_Yield();
+            continue;
+        }
+
+        hios_supervisor_memory_barrier();
+        if (area->magic != HIOS_SUPERVISOR_IPC_MAGIC ||
+            area->version != HIOS_SUPERVISOR_IPC_VERSION ||
+            area->request_sequence != sequence) {
+            seL4_Yield();
+            continue;
+        }
+
+        const hios_supervisor_request_t request = {
+            HIOS_SUPERVISOR_WIRE_VERSION(area->request_wire),
+            HIOS_SUPERVISOR_WIRE_OPCODE(area->request_wire),
+            area->request_id,
+            HIOS_SUPERVISOR_WIRE_SERVICE_ID(area->request_wire),
+            area->request_generation,
+            area->request_value
+        };
+        hios_supervisor_memory_barrier();
+        if (area->request_sequence != sequence) {
+            seL4_Yield();
+            continue;
+        }
+        last_sequence = sequence;
+
+        hios_supervisor_response_t response = {
+            HIOS_SUPERVISOR_PROTOCOL_VERSION,
+            request.opcode,
+            request.request_id,
+            HIOS_SUPERVISOR_STATUS_BAD_MESSAGE,
+            request.service_id,
+            request.generation,
+            HIOS_SUPERVISOR_STATE_STOPPED,
+            HIOS_SUPERVISOR_ACTION_NONE
+        };
+        if (hios_supervisor_registry_handle(
+                &registry, generation, &request, &response) != 0) {
+            response.status = HIOS_SUPERVISOR_STATUS_BAD_MESSAGE;
+        }
+
+        area->response_wire = HIOS_SUPERVISOR_WIRE_HEADER(
+            response.version, response.opcode, response.service_id);
+        area->response_id = response.request_id;
+        area->response_status_state = HIOS_SUPERVISOR_WIRE_STATUS_STATE_ACTION(
+            response.status, response.state, response.action);
+        area->response_generation = response.generation;
+        area->response_ticks = hios_supervisor_child_read_tsc();
+        hios_supervisor_memory_barrier();
+        area->response_sequence = sequence;
+        hios_supervisor_memory_barrier();
+        seL4_Signal(2);
+    }
+}
 __attribute__((noreturn, no_stack_protector, section(".text.entry")))
 void hios_child_entry(seL4_Word role, seL4_Word generation, seL4_Word flags)
 {
     if (role == HIOS_SERVICE_ROLE_SUPERVISOR) {
-        (void)flags;
-        hios_persistent_supervisor_loop(generation);
+        hios_persistent_supervisor_loop(generation, flags);
     }
     if (role == HIOS_SERVICE_ROLE_SERVER) {
         hios_service_server(generation, flags);

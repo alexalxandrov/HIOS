@@ -103,6 +103,18 @@ The preliminary comparison is historical context; ADR-0001 selects standalone se
 | [Untyped inventory and candidate policy](UNTYPED-INVENTORY-POLICY.md) | PROPOSED / HOST-ONLY MODEL | Pairs BootInfo descriptors with initial CNode slots and excludes device untypeds from RAM candidates. It performs no retype, capability delegation or kernel mutation; the host inventory policy is covered by run #31. |
 | [Pinned seL4 17.0.0 untyped retype audit](SEL4-17.0.0-UNTYPED-RETYPE-AUDIT.md) | SOURCE AUDIT COMPLETE / ONE-OBJECT TEST VALIDATED | Reviews object-size calculation, free-index/reset behaviour, destination CNode checks, device-untyped restrictions and revocation implications. Prototype 1 validates one Endpoint retype in QEMU; a persistent allocator remains unimplemented. |
 
+## Resident Supervisor bounded IPC and fault injection
+
+| Artifact | Status | Notes |
+|---|---|---|
+| [Timed Supervisor IPC and operation fault injection](HIOS-SUPERVISOR-TIMED-IPC-AND-FAULT-INJECTION.md) | IMPLEMENTATION SUBMITTED / EXACT-HEAD VALIDATION PENDING | Replaces blocking Supervisor RPC/READY with one response Notification plus a shared-page sequence protocol, invariant-TSC + poll-budget bounds, and one-shot Bootstrap syscall-boundary failpoints. Includes QEMU cases for hung Supervisor, Mint, Notification-poll and Suspend-retry failures. Does not inject faults inside the seL4 kernel; does not qualify Target 001 hardware. |
+
+## Resident Supervisor bounded IPC and fault injection
+
+| Artifact | Status | Notes |
+|---|---|---|
+| [Timed Supervisor IPC and operation fault injection](HIOS-SUPERVISOR-TIMED-IPC-AND-FAULT-INJECTION.md) | IMPLEMENTATION SUBMITTED / EMULATOR VALIDATION IN PROGRESS | Shared-page sequence transport plus one response Notification, bounded TSC/poll waits, two-page RX/W^X layout, one-shot Bootstrap syscall-boundary failpoints, and four disposable-QEMU failure scenarios. The Nehalem non-invariant TSC fallback is test-only and disabled by default. |
+
 ## seL4 17.0.0 X64 proof-scope audit
 
 | Artifact | Status | Notes |

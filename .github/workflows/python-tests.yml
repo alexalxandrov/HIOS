@@ -11,6 +11,7 @@ on:
       - feature/supervisor-bounded-event-queue
       - feature/guardian-resource-accounting-prototype
       - security/journal-supervisor-bootstrap-20261224
+      - security/supervisor-timed-ipc-fault-injection-20261224
     paths:
       - "tests/**"
       - "tools/**"
@@ -173,6 +174,24 @@ jobs:
             tests/c/hios_elf_test.c bootstrap/src/hios_elf.c \
             -o "$RUNNER_TEMP/hios-elf-test"
           "$RUNNER_TEMP/hios-elf-test"
+
+      - name: Compile and run bounded Supervisor IPC C tests
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic \
+            -I bootstrap/include \
+            tests/c/hios_supervisor_ipc_test.c bootstrap/src/hios_supervisor_ipc.c \
+            -o "$RUNNER_TEMP/hios-supervisor-ipc-test"
+          "$RUNNER_TEMP/hios-supervisor-ipc-test"
+
+      - name: Compile and run operation fault injection C tests
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic \
+            -I bootstrap/include \
+            tests/c/hios_fault_injection_test.c bootstrap/src/hios_fault_injection.c \
+            -o "$RUNNER_TEMP/hios-fault-injection-test"
+          "$RUNNER_TEMP/hios-fault-injection-test"
 
       - name: Compile and run HIOS rollback journal C tests
         run: |

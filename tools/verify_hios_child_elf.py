@@ -75,9 +75,9 @@ def validate(data: bytes) -> dict[str, object]:
                 p_filesz > len(data) - p_offset):
             raise ValueError("PT_LOAD file range invalid")
         if (p_memsz == 0 or p_memsz > 0x1000 or
-                p_vaddr < 0x00600000 or p_vaddr >= 0x00610000 or
-                p_vaddr % 0x1000 != 0 or p_vaddr + p_memsz > 0x00610000):
-            raise ValueError("PT_LOAD outside bounded single-page child image window")
+                p_vaddr < 0x00600000 or p_vaddr >= 0x00604000 or
+                p_vaddr % 0x1000 != 0 or p_vaddr + p_memsz > 0x00604000):
+            raise ValueError("PT_LOAD outside bounded four-page child image window")
         if p_align != 0x1000 or p_offset % 0x1000 != 0:
             raise ValueError("PT_LOAD requires 4 KiB aligned file and virtual pages")
         if not (p_flags & PF_R):
@@ -86,14 +86,22 @@ def validate(data: bytes) -> dict[str, object]:
             raise ValueError("ELF PT_LOAD violates W^X metadata policy")
         segments.append(Segment(p_flags, p_offset, p_vaddr, p_filesz, p_memsz, p_align))
 
-    if len(segments) != 3:
-        raise ValueError("expected exactly three PT_LOAD segments")
-    if sum(bool(s.flags == (PF_R | PF_X)) for s in segments) != 1:
-        raise ValueError("expected exactly one read-only executable PT_LOAD")
+    if len(segments) != 4:
+        raise ValueError("expected exactly four PT_LOAD segments")
+    if sum(bool(s.flags == (PF_R | PF_X)) for s in segments) != 2:
+        raise ValueError("expected exactly two read-only executable PT_LOAD segments")
     if sum(bool(s.flags == PF_R) for s in segments) != 1:
         raise ValueError("expected exactly one read-only non-executable PT_LOAD")
     if sum(bool(s.flags == (PF_R | PF_W)) for s in segments) != 1:
         raise ValueError("expected exactly one writable non-executable PT_LOAD")
+    expected_layout = {
+        0x00600000: PF_R | PF_X,
+        0x00601000: PF_R | PF_X,
+        0x00602000: PF_R,
+        0x00603000: PF_R | PF_W,
+    }
+    if {segment.vaddr: segment.flags for segment in segments} != expected_layout:
+        raise ValueError("PT_LOAD layout does not match the four-page RX/RX/RO/RW image")
     if stack_flags is None or stack_flags & PF_X:
         raise ValueError("missing non-executable GNU_STACK metadata")
 

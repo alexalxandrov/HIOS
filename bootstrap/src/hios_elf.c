@@ -10,7 +10,7 @@
 #define HIOS_ELF_MAX_PROGRAM_HEADERS 16u
 #define HIOS_ELF_MAX_SECTION_HEADERS 128u
 #define HIOS_ELF_CHILD_BASE UINT64_C(0x00600000)
-#define HIOS_ELF_CHILD_END UINT64_C(0x00610000)
+#define HIOS_ELF_CHILD_END UINT64_C(0x00604000)
 #define HIOS_ELF_PT_LOAD 1u
 #define HIOS_ELF_PT_DYNAMIC 2u
 #define HIOS_ELF_PT_INTERP 3u
@@ -109,7 +109,7 @@ hios_elf_status_t hios_elf_validate_child(
         return HIOS_ELF_BAD_PROGRAM_HEADER_TABLE;
     }
 
-    uint64_t load_pages[3] = {0, 0, 0};
+    uint64_t load_pages[4] = {0, 0, 0, 0};
     uint16_t load_count = 0;
     uint16_t rx_count = 0, ro_count = 0, rw_count = 0;
     bool entry_is_executable = false;
@@ -135,7 +135,7 @@ hios_elf_status_t hios_elf_validate_child(
             continue;
         }
 
-        if (load_count >= 3 || ph.filesz > ph.memsz || ph.memsz == 0 ||
+        if (load_count >= 4 || ph.filesz > ph.memsz || ph.memsz == 0 ||
             ph.memsz > page_size || ph.vaddr < HIOS_ELF_CHILD_BASE ||
             ph.vaddr >= HIOS_ELF_CHILD_END ||
             (ph.vaddr & (page_size - 1u)) != 0 ||
@@ -158,12 +158,20 @@ hios_elf_status_t hios_elf_validate_child(
 
         if (ph.flags == (HIOS_ELF_PF_R | HIOS_ELF_PF_X)) {
             ++rx_count;
-            if (header.entry >= ph.vaddr && header.entry < ph.vaddr + ph.memsz) {
+            if ((ph.vaddr == HIOS_ELF_CHILD_BASE ||
+                 ph.vaddr == HIOS_ELF_CHILD_BASE + page_size) &&
+                header.entry >= ph.vaddr && header.entry < ph.vaddr + ph.memsz) {
                 entry_is_executable = true;
             }
         } else if (ph.flags == HIOS_ELF_PF_R) {
+            if (ph.vaddr != HIOS_ELF_CHILD_BASE + 2u * page_size) {
+                return HIOS_ELF_BAD_LOAD_SEGMENT;
+            }
             ++ro_count;
         } else if (ph.flags == (HIOS_ELF_PF_R | HIOS_ELF_PF_W)) {
+            if (ph.vaddr != HIOS_ELF_CHILD_BASE + 3u * page_size) {
+                return HIOS_ELF_BAD_LOAD_SEGMENT;
+            }
             ++rw_count;
         } else {
             return HIOS_ELF_BAD_LOAD_SEGMENT;
@@ -173,7 +181,7 @@ hios_elf_status_t hios_elf_validate_child(
     if (!stack_seen) {
         return HIOS_ELF_BAD_STACK_HEADER;
     }
-    if (load_count != 3 || rx_count != 1 || ro_count != 1 || rw_count != 1) {
+    if (load_count != 4 || rx_count != 2 || ro_count != 1 || rw_count != 1) {
         return HIOS_ELF_BAD_SEGMENT_LAYOUT;
     }
 
