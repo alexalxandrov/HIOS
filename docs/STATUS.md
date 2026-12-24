@@ -806,3 +806,47 @@ PR #39 remains a draft and has not been merged. Exact-head validation passed on 
 - Hosted workflow lint: **PASS**. The separate one-session formal-proof checkpoint was **SKIPPED** by the public hosted runner; no new proof result is claimed ([run](https://github.com/alexalxandrov/HIOS/actions/runs/51554213629)).
 
 The validated emulator results do not qualify physical hardware. ADR-0002 remains PROPOSED pending project-owner review. General timeout/cancellation semantics, malformed transport fuzzing, target performance measurements and final public ABI selection remain open. Physical Target 001 USB boot, UART capture, GOP display/readback and repeatability remain NOT RUN / UNQUALIFIED until performed on the device with a recorded exact image SHA-256 and hardware evidence. `main` remains unchanged at `ef25f6159625eb801edff2eb568d8bbc4401c5bc`.
+
+
+## 2026-12-24 — audit session current snapshot
+
+This entry supersedes earlier statements in this chronology that identify `main` as `ef25f6159625eb801edff2eb568d8bbc4401c5bc`. The current repository snapshot at the start of this audit session is:
+
+- `main`: `7d6edf11b903fc5a682065bba693afb9c9e9397c`.
+- Current tracked tree: 129 file blobs (148 tree entries including directories); the older audit inventory at baseline `8629ecf` is historical and is not a current file/hash inventory.
+- Current-main native bootstrap/QEMU workflow: PASS ([run #51620997741](https://github.com/alexalxandrov/HIOS/actions/runs/51620997741)).
+- Current-main host-side tests: PASS ([run #51620997762](https://github.com/alexalxandrov/HIOS/actions/runs/51620997762)).
+- Current-main UEFI/GRUB2/OVMF workflow: PASS ([run #51620997900](https://github.com/alexalxandrov/HIOS/actions/runs/51620997900)).
+- Physical Target 001 remains UNQUALIFIED. No Secure Boot, measured boot, physical IOMMU/DMA, SMP, production driver, storage/network, or whole-system proof qualification is inferred from these hosted tests.
+
+### Service VSpace rollback — PR #47, not merged
+
+PR [#47](https://github.com/alexalxandrov/HIOS/pull/47) integrates the fixed-capacity rollback journal into server/client service VSpace setup and teardown. Exact PR head after the compile fix: `8d7f23319e85b021b3b308b7d10996672c924e83`.
+
+- Host-side Python/C tests: PASS ([run #51622388087](https://github.com/alexalxandrov/HIOS/actions/runs/51622388087)).
+- Native x86_64/QEMU: PASS ([run #51622388065](https://github.com/alexalxandrov/HIOS/actions/runs/51622388065)).
+- UEFI/GRUB2/OVMF: PASS ([run #51622388096](https://github.com/alexalxandrov/HIOS/actions/runs/51622388096)); the run completed ten independent cold OVMF boots and verified GOP banner write/readback on each.
+- The first QEMU attempt failed at CMake compilation because `service_copy_cap()` had an unused `name` parameter under `-Werror`. The follow-up commit uses the parameter in the diagnostic and the corrected exact-head QEMU job passed.
+- The host test models the dependency graph; it does not inject faults into actual seL4 syscalls. Supervisor startup/handshake containment and failures before service transaction initialization remain outside this journal. This PR is not a security sign-off and has not been merged.
+
+### UEFI provenance symlink hardening — PR #48, draft
+
+Draft PR [#48](https://github.com/alexalxandrov/HIOS/pull/48) addresses symlink handling in `tools/hios_build_manifest.py`:
+- The manifest writer now writes temporary files and atomically replaces the output paths, rather than following pre-existing output symlinks.
+- `SHA256SUMS` and `bootstrap-run-identity.json` symlink inputs are rejected.
+- Regression tests cover output symlinks targeting `kernel.elf` and `grub.cfg`, plus symlinked provenance inputs.
+- The bootstrap/QEMU workflow path filter now includes `tools/hios_build_manifest.py`, because the UEFI workflow requires a successful bootstrap artifact for the exact same commit.
+- Validation on the initial PR head passed host tests; the expanded exact-head CI is pending at the time of this status entry. The PR remains draft and unmerged.
+
+### Audit scope and current blockers
+
+The audit remains OPEN. No file has final security sign-off. The requirements coverage matrix is in [REQUIREMENTS-COVERAGE.md](REQUIREMENTS-COVERAGE.md). Outstanding items include:
+- full current-HEAD line-by-line inventory and review;
+- service syscall-level fault injection and supervisor post-resume containment;
+- maximum-practical-debug build profile and per-component exceptions;
+- install-time source compilation, package manager and isolated build architecture;
+- immutable GitHub Action pins and branch protection / required checks;
+- Secure Boot, signed updates, physical recovery and Target 001 qualification;
+- IOMMU/DMA, SMP, device drivers, storage/network and desktop implementation.
+
+No PR was merged, no release was created, and no physical device, disk, firmware, EFI variable, Secure Boot key or host configuration was changed during this audit session.
