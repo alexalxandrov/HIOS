@@ -22,7 +22,7 @@
 #define HIOS_ELF_SHT_RELA 4u
 #define HIOS_ELF_SHT_REL 9u
 
-typedef struct __attribute__((packed)) {
+typedef struct {
     uint8_t ident[16];
     uint16_t type;
     uint16_t machine;
