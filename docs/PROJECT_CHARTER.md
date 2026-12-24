@@ -20,7 +20,9 @@ The project values verifiable boundaries and transparent provenance over compati
 - Auditable logs with tamper-evident integrity.
 - Source-based package/build workflow with isolated builds and provenance.
 - A custom GUI and desktop experience.
-- A documented, selective reuse strategy for external code.
+- A universal donor strategy: learn from, port, directly copy and adapt code/components from any OS where licensing permits.
+- Project-wide security review of every existing and new line/component.
+- Source compilation of every installed program and component, including system components, during installation, using maximum practical debugging by default.
 - A usable daily-driver target, developed incrementally rather than assumed at the start.
 
 ## Explicit non-goals
@@ -56,3 +58,14 @@ Development-tool availability, spare test media and a tested physical recovery p
 9. Treat the hardware inventory as a source of facts, not assumptions.
 10. Keep experimental and production-ready components clearly distinguished.
 11. Use owner-approved ADRs for irreversible or high-impact decisions.
+
+
+## Universal donor and security/build policy
+
+HIOS aims to combine the best suitable technologies and implementations from any operating system, including Windows, macOS/Darwin, Linux, BSD and other systems. Direct copying of small or large code sections and complete components is allowed where exact legal rights permit it. No operating system is categorically excluded as a donor. The result must remain one coherent HIOS architecture and security model.
+
+Security is the overriding acceptance criterion. All code already in the repository and all future code, generated code, build logic and components must be covered by line-by-line and component-level review, with vulnerabilities fixed or explicitly dispositioned and regression-tested. No successful boot or previous test exempts code.
+
+The intended installation model compiles every program and component, including system components, from authenticated and pinned source during installation. Maximum practical debugging is the default: preserve symbols and diagnostics, enable assertions and applicable sanitizers, and document target-specific incompatibilities. This is a project requirement, not a claim that the build/install system already implements it.
+
+See [the controlling policy](UNIVERSAL-DONOR-SECURITY-AND-SOURCE-BUILD-POLICY.md).
