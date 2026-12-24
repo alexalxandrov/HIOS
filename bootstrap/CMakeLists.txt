@@ -21,6 +21,7 @@ add_executable(hios-bootstrap
     src/main.c
     src/hios_framebuffer.c
     child/hios_resource_accounting.c
+    child/hios_deadline_queue.c
     child/hios_guardian_policy.c
 )
 target_include_directories(hios-bootstrap PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
