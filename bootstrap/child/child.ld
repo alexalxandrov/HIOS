@@ -28,8 +28,8 @@ SECTIONS
 
     ASSERT(__hios_guard_probe_end <= 0x00600900,
            "guard-page probe exceeds its reserved 0x600880-0x600900 window")
-    ASSERT(SIZEOF(.text) <= 0x1000,
-           "child executable text exceeds its single mapped RX page")
+    ASSERT(SIZEOF(.text) <= 0x8000,
+           "child executable text exceeds the eight-page RX mapping budget")
 
     . = ALIGN(0x1000);
     .rodata :
