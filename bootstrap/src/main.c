@@ -27,6 +27,9 @@
 #include "hios_rollback.h"
 #include <sel4runtime.h>
 
+_Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
+               "HIOS TSC BootInfo parser requires 64-bit seL4_Word");
+
 /* The experiment uses DebugCapIdentify to observe cap tags in the debug
  * kernel. In the pinned seL4 17.0.0 X64 tagged union at
  * include/arch/x86/arch/64/mode/object/structures.bf:
