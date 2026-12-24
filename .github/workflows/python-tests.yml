@@ -15,11 +15,23 @@ on:
     paths:
       - "tests/**"
       - "tools/**"
+      - "bootstrap/child/hios_ext2.c"
+      - "bootstrap/include/hios_ext2.h"
+      - "bootstrap/src/hios_block.c"
+      - "bootstrap/include/hios_block.h"
+      - "bootstrap/src/hios_gpt.c"
+      - "bootstrap/include/hios_gpt.h"
       - ".github/workflows/python-tests.yml"
   pull_request:
     paths:
       - "tests/**"
       - "tools/**"
+      - "bootstrap/child/hios_ext2.c"
+      - "bootstrap/include/hios_ext2.h"
+      - "bootstrap/src/hios_block.c"
+      - "bootstrap/include/hios_block.h"
+      - "bootstrap/src/hios_gpt.c"
+      - "bootstrap/include/hios_gpt.h"
       - ".github/workflows/python-tests.yml"
   workflow_dispatch:
 
@@ -27,7 +39,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: hios-python-tests
+  group: hios-python-tests-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
