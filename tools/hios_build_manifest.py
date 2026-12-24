@@ -45,6 +45,8 @@ def sha256_file(path: Path) -> str:
 
 def _read_sha256sums(root: Path) -> dict[str, str]:
     sums_path = root / "SHA256SUMS"
+    if sums_path.is_symlink() or not sums_path.is_file():
+        raise ManifestError("SHA256SUMS is not a regular file")
     try:
         lines = sums_path.read_text(encoding="utf-8").splitlines()
     except OSError as exc:
@@ -75,6 +77,8 @@ def _read_sha256sums(root: Path) -> dict[str, str]:
 
 
 def _read_json(path: Path, description: str) -> dict[str, Any]:
+    if path.is_symlink() or not path.is_file():
+        raise ManifestError(f"{description} is not a regular file")
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
