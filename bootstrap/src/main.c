@@ -2464,49 +2464,56 @@ static int prepare_service_vspace(seL4_CPtr service_source,
 {
     const seL4_Word resource_service_id =
         hios_resource_service_id_for_role(ctx->role);
+    if (!ctx->journal_ready) {
+        ctx->resource_service_id = resource_service_id;
+    }
     const seL4_Word cspace_data =
         seL4_CNode_CapData_new(0, HIOS_CHILD_CNODE_GUARD_BITS).words[0];
     const char *prefix = ctx->role == HIOS_SERVICE_SUPERVISOR_ROLE ? "supervisor" :
                          ctx->server ? "server" : "client";
 
-    if (retype_service_object_accounted(
+    if (service_retype_dispatch(ctx,
             service_source, seL4_X64_PML4Object, 0,
             ctx->slots[HIOS_SVC_PML4], "service_pml4",
-            resource_service_id, HIOS_RESOURCE_PAGE_TABLES, 1) != 0 ||
-        retype_service_object_accounted(
+            HIOS_RESOURCE_PAGE_TABLES, 1) != 0 ||
+        service_retype_dispatch(ctx,
             service_source, seL4_X86_PDPTObject, 0,
             ctx->slots[HIOS_SVC_PDPT], "service_pdpt",
-            resource_service_id, HIOS_RESOURCE_PAGE_TABLES, 1) != 0 ||
-        retype_service_object_accounted(
+            HIOS_RESOURCE_PAGE_TABLES, 1) != 0 ||
+        service_retype_dispatch(ctx,
             service_source, seL4_X86_PageDirectoryObject, 0,
             ctx->slots[HIOS_SVC_PD], "service_page_directory",
-            resource_service_id, HIOS_RESOURCE_PAGE_TABLES, 1) != 0 ||
-        retype_service_object_accounted(
+            HIOS_RESOURCE_PAGE_TABLES, 1) != 0 ||
+        service_retype_dispatch(ctx,
             service_source, seL4_X86_PageTableObject, 0,
             ctx->slots[HIOS_SVC_PT], "service_page_table",
-            resource_service_id, HIOS_RESOURCE_PAGE_TABLES, 1) != 0 ||
-        retype_service_object_accounted(service_source, seL4_X86_4K, 0,
+            HIOS_RESOURCE_PAGE_TABLES, 1) != 0 ||
+        service_retype_dispatch(ctx,service_source, seL4_X86_4K, 0,
                               ctx->slots[HIOS_SVC_TEXT], "service_text_frame",
-                              resource_service_id, HIOS_RESOURCE_FRAMES, 1) != 0 ||
-        retype_service_object_accounted(service_source, seL4_X86_4K, 0,
+                              HIOS_RESOURCE_FRAMES, 1) != 0 ||
+        service_retype_dispatch(ctx,service_source, seL4_X86_4K, 0,
                               ctx->slots[HIOS_SVC_RODATA], "service_rodata_frame",
-                              resource_service_id, HIOS_RESOURCE_FRAMES, 1) != 0 ||
-        retype_service_object_accounted(service_source, seL4_X86_4K, 0,
+                              HIOS_RESOURCE_FRAMES, 1) != 0 ||
+        service_retype_dispatch(ctx,service_source, seL4_X86_4K, 0,
                               ctx->slots[HIOS_SVC_DATA], "service_data_frame",
-                              resource_service_id, HIOS_RESOURCE_FRAMES, 1) != 0 ||
-        retype_service_object_accounted(service_source, seL4_X86_4K, 0,
+                              HIOS_RESOURCE_FRAMES, 1) != 0 ||
+        service_retype_dispatch(ctx,service_source, seL4_X86_4K, 0,
                               ctx->slots[HIOS_SVC_STACK], "service_stack_frame",
-                              resource_service_id, HIOS_RESOURCE_FRAMES, 1) != 0 ||
-        retype_service_object_accounted(service_source, seL4_X86_4K, 0,
+                              HIOS_RESOURCE_FRAMES, 1) != 0 ||
+        service_retype_dispatch(ctx,service_source, seL4_X86_4K, 0,
                               ctx->slots[HIOS_SVC_IPC], "service_ipc_frame",
-                              resource_service_id, HIOS_RESOURCE_FRAMES, 1) != 0) {
+                              HIOS_RESOURCE_FRAMES, 1) != 0) {
         return -1;
     }
 
-    const seL4_Error shared_copy = seL4_CNode_Copy(
-        seL4_CapInitThreadCNode, ctx->slots[HIOS_SVC_SHARED], seL4_WordBits,
-        seL4_CapInitThreadCNode, shared_owner_slot, seL4_WordBits,
-        seL4_ReadWrite);
+    const seL4_Error shared_copy = ctx->journal_ready
+        ? (service_copy_cap(ctx, shared_owner_slot,
+                            ctx->slots[HIOS_SVC_SHARED], "service_shared") == 0
+            ? seL4_NoError : seL4_InvalidArgument)
+        : seL4_CNode_Copy(
+            seL4_CapInitThreadCNode, ctx->slots[HIOS_SVC_SHARED], seL4_WordBits,
+            seL4_CapInitThreadCNode, shared_owner_slot, seL4_WordBits,
+            seL4_ReadWrite);
     printf("HIOS_SERVICE_SHARED_COPY role=%" PRIuPTR " result=%u\n",
            (uintptr_t)ctx->role, (unsigned)shared_copy);
     if (shared_copy != seL4_NoError) {
@@ -2515,33 +2522,27 @@ static int prepare_service_vspace(seL4_CPtr service_source,
     }
 
     if (ctx->server &&
-        retype_service_object_accounted(service_source, seL4_X86_4K, 0,
+        service_retype_dispatch(ctx,service_source, seL4_X86_4K, 0,
                               ctx->slots[HIOS_SVC_PRIVATE], "server_private_frame",
-                              resource_service_id, HIOS_RESOURCE_FRAMES, 1) != 0) {
+                              HIOS_RESOURCE_FRAMES, 1) != 0) {
         return -1;
     }
 
     const seL4_Error asid = seL4_X86_ASIDPool_Assign(
         seL4_CapInitThreadASIDPool, ctx->slots[HIOS_SVC_PML4]);
-    const seL4_Error pdpt = asid == seL4_NoError
-        ? seL4_X86_PDPT_Map(ctx->slots[HIOS_SVC_PDPT],
-                            ctx->slots[HIOS_SVC_PML4], 0,
-                            seL4_X86_Default_VMAttributes)
-        : asid;
-    const seL4_Error pd = pdpt == seL4_NoError
-        ? seL4_X86_PageDirectory_Map(ctx->slots[HIOS_SVC_PD],
-                                     ctx->slots[HIOS_SVC_PML4], 0,
-                                     seL4_X86_Default_VMAttributes)
-        : pdpt;
-    const seL4_Error pt = pd == seL4_NoError
-        ? seL4_X86_PageTable_Map(ctx->slots[HIOS_SVC_PT],
-                                 ctx->slots[HIOS_SVC_PML4], 0x00600000u,
-                                 seL4_X86_Default_VMAttributes)
-        : pd;
-    if (asid != seL4_NoError || pdpt != seL4_NoError ||
-        pd != seL4_NoError || pt != seL4_NoError) {
-        printf("HIOS_SERVICE_ERROR page_table_setup role=%s asid=%u pdpt=%u pd=%u pt=%u\n",
-               prefix, (unsigned)asid, (unsigned)pdpt, (unsigned)pd, (unsigned)pt);
+    if (asid != seL4_NoError) {
+        printf("HIOS_SERVICE_ERROR asid_assign role=%s result=%u\n",
+               prefix, (unsigned)asid);
+        return -1;
+    }
+    if (service_table_map_dispatch(ctx, HIOS_SERVICE_TABLE_PDPT,
+            ctx->slots[HIOS_SVC_PDPT], ctx->slots[HIOS_SVC_PML4], 0) != 0 ||
+        service_table_map_dispatch(ctx, HIOS_SERVICE_TABLE_PD,
+            ctx->slots[HIOS_SVC_PD], ctx->slots[HIOS_SVC_PML4], 0) != 0 ||
+        service_table_map_dispatch(ctx, HIOS_SERVICE_TABLE_PT,
+            ctx->slots[HIOS_SVC_PT], ctx->slots[HIOS_SVC_PML4],
+            0x00600000u) != 0) {
+        printf("HIOS_SERVICE_ERROR page_table_setup role=%s failed\n", prefix);
         return -1;
     }
 
@@ -2574,43 +2575,52 @@ static int prepare_service_vspace(seL4_CPtr service_source,
             puts("HIOS_SERVICE_ERROR unexpected_elf_segment_flags");
             return -1;
         }
-        if (populate_frame_from_embedded_elf(frame_slot, 0x00580000u,
-                                              ph->offset, ph->filesz) != 0 ||
-            map_child_frame(frame_slot, ctx->slots[HIOS_SVC_PML4],
-                            (seL4_Word)ph->vaddr, rights, segment_name) != 0) {
+        if (service_populate_dispatch(ctx, frame_slot, 0x00580000u,
+                                      ph->offset, ph->filesz) != 0 ||
+            service_map_dispatch(ctx, frame_slot, ctx->slots[HIOS_SVC_PML4],
+                                 (seL4_Word)ph->vaddr, rights, segment_name) != 0) {
             return -1;
         }
         printf("HIOS_SERVICE_SEGMENT role=%s name=%s vaddr=0x%" PRIxPTR "\n",
                prefix, segment_name, (uintptr_t)ph->vaddr);
     }
 
-    if (zero_parent_staging_frame(ctx->slots[HIOS_SVC_STACK],
-                                  0x00580000u, false) != 0 ||
-        map_child_frame(ctx->slots[HIOS_SVC_STACK], ctx->slots[HIOS_SVC_PML4],
-                        HIOS_CHILD_STACK_VADDR, seL4_ReadWrite, "service_stack_rw_nx") != 0 ||
-        zero_parent_staging_frame(ctx->slots[HIOS_SVC_IPC],
-                                  0x00580000u, false) != 0 ||
-        map_child_frame(ctx->slots[HIOS_SVC_IPC], ctx->slots[HIOS_SVC_PML4],
-                        HIOS_CHILD_IPC_VADDR, seL4_ReadWrite, "service_ipc_rw_nx") != 0 ||
-        map_child_frame(ctx->slots[HIOS_SVC_SHARED], ctx->slots[HIOS_SVC_PML4],
-                        HIOS_SERVICE_SHARED_VADDR, seL4_ReadWrite,
-                        "service_shared_rw_nx") != 0) {
+    if (service_zero_dispatch(ctx, ctx->slots[HIOS_SVC_STACK],
+                              0x00580000u, false, NULL) != 0 ||
+        service_map_dispatch(ctx, ctx->slots[HIOS_SVC_STACK],
+                             ctx->slots[HIOS_SVC_PML4], HIOS_CHILD_STACK_VADDR,
+                             seL4_ReadWrite, "service_stack_rw_nx") != 0 ||
+        service_zero_dispatch(ctx, ctx->slots[HIOS_SVC_IPC],
+                              0x00580000u, false, NULL) != 0 ||
+        service_map_dispatch(ctx, ctx->slots[HIOS_SVC_IPC],
+                             ctx->slots[HIOS_SVC_PML4], HIOS_CHILD_IPC_VADDR,
+                             seL4_ReadWrite, "service_ipc_rw_nx") != 0 ||
+        service_map_dispatch(ctx, ctx->slots[HIOS_SVC_SHARED],
+                             ctx->slots[HIOS_SVC_PML4], HIOS_SERVICE_SHARED_VADDR,
+                             seL4_ReadWrite, "service_shared_rw_nx") != 0) {
         return -1;
     }
 
     if (ctx->server) {
-        if (zero_parent_staging_frame(ctx->slots[HIOS_SVC_PRIVATE],
-                                      0x00580000u, true) != 0) {
+        uint16_t private_staging_token = 0;
+        if (service_zero_dispatch(ctx, ctx->slots[HIOS_SVC_PRIVATE],
+                                  0x00580000u, true,
+                                  &private_staging_token) != 0) {
             return -1;
         }
         *(volatile seL4_Word *)(uintptr_t)0x00580000u =
             HIOS_SERVICE_PRIVATE_SERVER_MARKER;
-        if (unmap_child_frame(ctx->slots[HIOS_SVC_PRIVATE],
-                              "server_private_staging") != 0 ||
-            map_child_frame(ctx->slots[HIOS_SVC_PRIVATE],
-                            ctx->slots[HIOS_SVC_PML4],
-                            HIOS_SERVICE_PRIVATE_SERVER_VADDR,
-                            seL4_ReadWrite, "server_private_rw_nx") != 0) {
+        const int private_unmap = ctx->journal_ready
+            ? service_unmap_frame_now(ctx, ctx->slots[HIOS_SVC_PRIVATE],
+                                      private_staging_token,
+                                      "server_private_staging")
+            : unmap_child_frame(ctx->slots[HIOS_SVC_PRIVATE],
+                                "server_private_staging");
+        if (private_unmap != 0 ||
+            service_map_dispatch(ctx, ctx->slots[HIOS_SVC_PRIVATE],
+                                 ctx->slots[HIOS_SVC_PML4],
+                                 HIOS_SERVICE_PRIVATE_SERVER_VADDR,
+                                 seL4_ReadWrite, "server_private_rw_nx") != 0) {
             return -1;
         }
     }
@@ -2920,11 +2930,11 @@ static int run_persistent_supervisor_tcb_experiment(
     const seL4_CPtr supervisor_tcb = root_slots + SUPERVISOR_TCB;
     const seL4_CPtr shared_owner = root_slots + SUPERVISOR_SHARED_OWNER;
 
-    if (retype_service_object_accounted(supervisor_source.cap,seL4_EndpointObject,0,request_endpoint,"supervisor_request_endpoint",HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_ENDPOINTS,1)!=0 ||
-        retype_service_object_accounted(supervisor_source.cap,seL4_EndpointObject,0,reply_endpoint,"supervisor_reply_endpoint",HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_ENDPOINTS,1)!=0 ||
-        retype_service_object_accounted(supervisor_source.cap,seL4_CapTableObject,HIOS_CHILD_CNODE_RADIX,supervisor_cnode,"supervisor_cnode",HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_CSPACE_SLOTS,(hios_resource_word_t)1u<<HIOS_CHILD_CNODE_RADIX)!=0 ||
-        retype_service_object_accounted(supervisor_source.cap,seL4_TCBObject,0,supervisor_tcb,"supervisor_tcb",HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_TCB,1)!=0 ||
-        retype_service_object_accounted(supervisor_source.cap,seL4_X86_4K,0,shared_owner,"supervisor_shared_owner_frame",HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_FRAMES,1)!=0) return -1;
+    if (service_retype_dispatch(ctx,supervisor_source.cap,seL4_EndpointObject,0,request_endpoint,"supervisor_request_endpoint",HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_ENDPOINTS,1)!=0 ||
+        service_retype_dispatch(ctx,supervisor_source.cap,seL4_EndpointObject,0,reply_endpoint,"supervisor_reply_endpoint",HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_ENDPOINTS,1)!=0 ||
+        service_retype_dispatch(ctx,supervisor_source.cap,seL4_CapTableObject,HIOS_CHILD_CNODE_RADIX,supervisor_cnode,"supervisor_cnode",HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_CSPACE_SLOTS,(hios_resource_word_t)1u<<HIOS_CHILD_CNODE_RADIX)!=0 ||
+        service_retype_dispatch(ctx,supervisor_source.cap,seL4_TCBObject,0,supervisor_tcb,"supervisor_tcb",HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_TCB,1)!=0 ||
+        service_retype_dispatch(ctx,supervisor_source.cap,seL4_X86_4K,0,shared_owner,"supervisor_shared_owner_frame",HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_FRAMES,1)!=0) return -1;
     hios_supervisor_cnode_slot=supervisor_cnode;hios_supervisor_tcb_slot=supervisor_tcb;hios_supervisor_shared_owner_slot=shared_owner;
 
     hios_service_context_t supervisor = {0};
@@ -3080,6 +3090,13 @@ static int run_persistent_supervisor_tcb_experiment(
            (uintptr_t)supervisor_tcb, (uintptr_t)supervisor_cnode,
            (uintptr_t)supervisor_source.cap);
     hios_debug_screen_log("PERSISTENT SUPERVISOR LOOP READY");
+    if (ctx->journal_ready) {
+        if (service_reserve_action(ctx, service_rollback_suspend, 0,
+                                   &ctx->suspend_token) != 0 ||
+            service_set_dependencies(ctx) != 0) {
+            return -1;
+        }
+    }
     return 0;
 }
 
