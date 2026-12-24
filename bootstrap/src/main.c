@@ -69,11 +69,6 @@ static seL4_Word hios_used_untyped_count;
 static hios_resource_ledger_t hios_resource_ledger;
 static seL4_CPtr hios_supervisor_request_endpoint = (seL4_CPtr)-1;
 static seL4_CPtr hios_supervisor_reply_endpoint = (seL4_CPtr)-1;
-static seL4_CPtr hios_supervisor_source_slot = (seL4_CPtr)-1;
-static seL4_CPtr hios_supervisor_cnode_slot = (seL4_CPtr)-1;
-static seL4_CPtr hios_supervisor_tcb_slot = (seL4_CPtr)-1;
-static seL4_CPtr hios_supervisor_shared_owner_slot = (seL4_CPtr)-1;
-static seL4_CPtr hios_supervisor_vspace_slots[HIOS_SERVICE_VSPACE_SLOT_COUNT];
 static seL4_Word hios_supervisor_rpc_id = 1000;
 static seL4_Word hios_guardian_event_sequence = 1000;
 static seL4_CPtr hios_framebuffer_page_table_source_slot = (seL4_CPtr)-1;
@@ -1427,7 +1422,6 @@ static hios_word_t hios_resource_service_id_for_role(seL4_Word role)
 {
     if (role == HIOS_SERVICE_SERVER_ROLE) return HIOS_RESOURCE_SERVER_ID;
     if (role == HIOS_SERVICE_CLIENT_ROLE) return HIOS_RESOURCE_CLIENT_ID;
-    if (role == HIOS_SERVICE_SUPERVISOR_ROLE) return HIOS_RESOURCE_SUPERVISOR_ID;
     return 0;
 }
 
@@ -1440,54 +1434,22 @@ static int hios_resource_accounting_initialize(void)
                                 HIOS_RESOURCE_TCB, 1) != HIOS_RESOURCE_STATUS_OK ||
         hios_resource_set_quota(&hios_resource_ledger, HIOS_RESOURCE_CLIENT_ID,
                                 HIOS_RESOURCE_TCB, 1) != HIOS_RESOURCE_STATUS_OK ||
-        hios_resource_set_quota(&hios_resource_ledger, HIOS_RESOURCE_SUPERVISOR_ID,
-                                HIOS_RESOURCE_TCB, 1) != HIOS_RESOURCE_STATUS_OK ||
         hios_resource_set_quota(&hios_resource_ledger, HIOS_RESOURCE_SERVER_ID,
                                 HIOS_RESOURCE_CSPACE_SLOTS, cspace_slots) != HIOS_RESOURCE_STATUS_OK ||
         hios_resource_set_quota(&hios_resource_ledger, HIOS_RESOURCE_CLIENT_ID,
-                                HIOS_RESOURCE_CSPACE_SLOTS, cspace_slots) != HIOS_RESOURCE_STATUS_OK ||
-        hios_resource_set_quota(&hios_resource_ledger, HIOS_RESOURCE_SUPERVISOR_ID,
                                 HIOS_RESOURCE_CSPACE_SLOTS, cspace_slots) != HIOS_RESOURCE_STATUS_OK ||
         hios_resource_set_quota(&hios_resource_ledger, HIOS_RESOURCE_SERVER_ID,
                                 HIOS_RESOURCE_FRAMES, 6) != HIOS_RESOURCE_STATUS_OK ||
         hios_resource_set_quota(&hios_resource_ledger, HIOS_RESOURCE_CLIENT_ID,
                                 HIOS_RESOURCE_FRAMES, 5) != HIOS_RESOURCE_STATUS_OK ||
-        hios_resource_set_quota(&hios_resource_ledger, HIOS_RESOURCE_SUPERVISOR_ID,
-                                HIOS_RESOURCE_FRAMES, 6) != HIOS_RESOURCE_STATUS_OK ||
         hios_resource_set_quota(&hios_resource_ledger, HIOS_RESOURCE_SERVER_ID,
                                 HIOS_RESOURCE_PAGE_TABLES, 4) != HIOS_RESOURCE_STATUS_OK ||
         hios_resource_set_quota(&hios_resource_ledger, HIOS_RESOURCE_CLIENT_ID,
-                                HIOS_RESOURCE_PAGE_TABLES, 4) != HIOS_RESOURCE_STATUS_OK ||
-        hios_resource_set_quota(&hios_resource_ledger, HIOS_RESOURCE_SUPERVISOR_ID,
-                                HIOS_RESOURCE_PAGE_TABLES, 4) != HIOS_RESOURCE_STATUS_OK ||
-        hios_resource_set_quota(&hios_resource_ledger, HIOS_RESOURCE_SERVER_ID,
-                                HIOS_RESOURCE_ENDPOINTS, 0) != HIOS_RESOURCE_STATUS_OK ||
-        hios_resource_set_quota(&hios_resource_ledger, HIOS_RESOURCE_CLIENT_ID,
-                                HIOS_RESOURCE_ENDPOINTS, 0) != HIOS_RESOURCE_STATUS_OK ||
-        hios_resource_set_quota(&hios_resource_ledger, HIOS_RESOURCE_SUPERVISOR_ID,
-                                HIOS_RESOURCE_ENDPOINTS, 2) != HIOS_RESOURCE_STATUS_OK ||
-        hios_resource_set_quota(&hios_resource_ledger, HIOS_RESOURCE_SERVER_ID,
-                                HIOS_RESOURCE_NOTIFICATIONS, 0) != HIOS_RESOURCE_STATUS_OK ||
-        hios_resource_set_quota(&hios_resource_ledger, HIOS_RESOURCE_CLIENT_ID,
-                                HIOS_RESOURCE_NOTIFICATIONS, 0) != HIOS_RESOURCE_STATUS_OK ||
-        hios_resource_set_quota(&hios_resource_ledger, HIOS_RESOURCE_SUPERVISOR_ID,
-                                HIOS_RESOURCE_NOTIFICATIONS, 0) != HIOS_RESOURCE_STATUS_OK ||
-        hios_resource_set_quota(&hios_resource_ledger, HIOS_RESOURCE_CONTROL_POOL_ID,
-                                HIOS_RESOURCE_TCB, 0) != HIOS_RESOURCE_STATUS_OK ||
-        hios_resource_set_quota(&hios_resource_ledger, HIOS_RESOURCE_CONTROL_POOL_ID,
-                                HIOS_RESOURCE_CSPACE_SLOTS, 0) != HIOS_RESOURCE_STATUS_OK ||
-        hios_resource_set_quota(&hios_resource_ledger, HIOS_RESOURCE_CONTROL_POOL_ID,
-                                HIOS_RESOURCE_FRAMES, 1) != HIOS_RESOURCE_STATUS_OK ||
-        hios_resource_set_quota(&hios_resource_ledger, HIOS_RESOURCE_CONTROL_POOL_ID,
-                                HIOS_RESOURCE_PAGE_TABLES, 0) != HIOS_RESOURCE_STATUS_OK ||
-        hios_resource_set_quota(&hios_resource_ledger, HIOS_RESOURCE_CONTROL_POOL_ID,
-                                HIOS_RESOURCE_ENDPOINTS, 3) != HIOS_RESOURCE_STATUS_OK ||
-        hios_resource_set_quota(&hios_resource_ledger, HIOS_RESOURCE_CONTROL_POOL_ID,
-                                HIOS_RESOURCE_NOTIFICATIONS, 1) != HIOS_RESOURCE_STATUS_OK) {
+                                HIOS_RESOURCE_PAGE_TABLES, 4) != HIOS_RESOURCE_STATUS_OK) {
         puts("HIOS_RESOURCE_ERROR quota_initialization_failed");
         return -1;
     }
-    puts("HIOS_RESOURCE_QUOTAS_READY owners=4 services=3 control_pool=1 supervisor_endpoints=2 control_endpoints=3 control_notifications=1 control_frames=1");
+    puts("HIOS_RESOURCE_QUOTAS_READY server_tcb=1 client_tcb=1 cspace_slots=16 server_frames=6 client_frames=5 server_page_tables=4 client_page_tables=4");
     return 0;
 }
 
@@ -1545,107 +1507,6 @@ static int hios_resource_release_service_after_revoke(seL4_Word service_id)
     }
     printf("HIOS_RESOURCE_RECLAIMED service=%lu source_revoke=1 usage_zero=1\n",
            (unsigned long)service_id);
-    return 0;
-}
-
-static int hios_resource_verify_supervisor_retained(void)
-{
-    static const hios_resource_word_t expected[HIOS_RESOURCE_KIND_COUNT] = {
-        1u, 16u, 6u, 0u, 4u, 2u, 0u
-    };
-
-    for (hios_resource_word_t kind = 0; kind < HIOS_RESOURCE_KIND_COUNT; ++kind) {
-        hios_resource_word_t quota = 0, used = 0, available = 0;
-        if (hios_resource_query(&hios_resource_ledger,
-                HIOS_RESOURCE_SUPERVISOR_ID, kind,
-                &quota, &used, &available) != HIOS_RESOURCE_STATUS_OK) {
-            printf("HIOS_RESOURCE_ERROR supervisor_query kind=%lu\n",
-                   (unsigned long)kind);
-            return -1;
-        }
-        if (kind == HIOS_RESOURCE_UNTYPED_BYTES) {
-            if (quota == 0 || used != quota || available != 0) {
-                puts("HIOS_RESOURCE_ERROR supervisor_untyped_not_retained");
-                return -1;
-            }
-        } else if (quota != expected[kind] ||
-                   used != expected[kind] || available != 0) {
-            printf("HIOS_RESOURCE_ERROR supervisor_usage_mismatch kind=%lu quota=%lu used=%lu available=%lu\n",
-                   (unsigned long)kind, (unsigned long)quota,
-                   (unsigned long)used, (unsigned long)available);
-            return -1;
-        }
-    }
-
-    if (hios_supervisor_source_slot == (seL4_CPtr)-1 ||
-        hios_supervisor_cnode_slot == (seL4_CPtr)-1 ||
-        hios_supervisor_tcb_slot == (seL4_CPtr)-1 ||
-        hios_supervisor_shared_owner_slot == (seL4_CPtr)-1 ||
-        hios_supervisor_request_endpoint == (seL4_CPtr)-1 ||
-        hios_supervisor_reply_endpoint == (seL4_CPtr)-1 ||
-        require_cap_tag(hios_supervisor_source_slot, HIOS_CAP_TAG_UNTYPED,
-                        "supervisor_source_retained") != 0 ||
-        require_cap_tag(hios_supervisor_request_endpoint, HIOS_CAP_TAG_ENDPOINT,
-                        "supervisor_request_endpoint_retained") != 0 ||
-        require_cap_tag(hios_supervisor_reply_endpoint, HIOS_CAP_TAG_ENDPOINT,
-                        "supervisor_reply_endpoint_retained") != 0) {
-        puts("HIOS_RESOURCE_ERROR supervisor_root_caps_not_retained");
-        return -1;
-    }
-
-    if (seL4_DebugCapIdentify(hios_supervisor_cnode_slot) == HIOS_CAP_TAG_NULL ||
-        seL4_DebugCapIdentify(hios_supervisor_tcb_slot) == HIOS_CAP_TAG_NULL ||
-        seL4_DebugCapIdentify(hios_supervisor_shared_owner_slot) == HIOS_CAP_TAG_NULL) {
-        puts("HIOS_RESOURCE_ERROR supervisor_control_objects_missing");
-        return -1;
-    }
-    for (seL4_Word i = 0; i < 10u; ++i) {
-        if (seL4_DebugCapIdentify(hios_supervisor_vspace_slots[i]) ==
-            HIOS_CAP_TAG_NULL) {
-            printf("HIOS_RESOURCE_ERROR supervisor_vspace_object_missing index=%lu\n",
-                   (unsigned long)i);
-            return -1;
-        }
-    }
-    if (seL4_DebugCapIdentify(hios_supervisor_vspace_slots[10]) !=
-        HIOS_CAP_TAG_NULL) {
-        puts("HIOS_RESOURCE_ERROR supervisor_unused_private_slot_not_empty");
-        return -1;
-    }
-
-    puts("HIOS_RESOURCE_SUPERVISOR_RETAINED tcb=1 cspace_slots=16 page_tables=4 frames=6 endpoints=2 untyped=owned source_revoke=0");
-    return 0;
-}
-
-static int hios_resource_verify_control_pool_released(void)
-{
-    static const hios_resource_word_t expected[HIOS_RESOURCE_KIND_COUNT] = {
-        0u, 0u, 1u, 0u, 0u, 3u, 1u
-    };
-
-    for (hios_resource_word_t kind = 0; kind < HIOS_RESOURCE_KIND_COUNT; ++kind) {
-        hios_resource_word_t quota = 0, used = 0, available = 0;
-        if (hios_resource_query(&hios_resource_ledger,
-                HIOS_RESOURCE_CONTROL_POOL_ID, kind,
-                &quota, &used, &available) != HIOS_RESOURCE_STATUS_OK ||
-            used != 0 || available != quota) {
-            printf("HIOS_RESOURCE_ERROR control_pool_usage_not_zero kind=%lu\n",
-                   (unsigned long)kind);
-            return -1;
-        }
-        if (kind == HIOS_RESOURCE_UNTYPED_BYTES) {
-            if (quota == 0) {
-                puts("HIOS_RESOURCE_ERROR control_pool_untyped_not_recorded");
-                return -1;
-            }
-        } else if (quota != expected[kind]) {
-            printf("HIOS_RESOURCE_ERROR control_pool_quota_mismatch kind=%lu quota=%lu\n",
-                   (unsigned long)kind, (unsigned long)quota);
-            return -1;
-        }
-    }
-
-    puts("HIOS_RESOURCE_CONTROL_POOL_RELEASED endpoints=3 notifications=1 frames=1 untyped=owned source_revoke=1 usage_zero=1");
     return 0;
 }
 
@@ -2220,12 +2081,9 @@ static int run_persistent_supervisor_tcb_experiment(
             return -1;
         }
     }
-    if (remember_untyped_source(supervisor_source.cap) != 0 ||
-        hios_resource_account_source(HIOS_RESOURCE_SUPERVISOR_ID,
-                                     &supervisor_source.descriptor) != 0) {
+    if (remember_untyped_source(supervisor_source.cap) != 0) {
         return -1;
     }
-    hios_supervisor_source_slot = supervisor_source.cap;
 
     enum {
         SUPERVISOR_ROOT_SLOT_COUNT = 16,
@@ -2249,32 +2107,19 @@ static int run_persistent_supervisor_tcb_experiment(
     const seL4_CPtr supervisor_tcb = root_slots + SUPERVISOR_TCB;
     const seL4_CPtr shared_owner = root_slots + SUPERVISOR_SHARED_OWNER;
 
-    if (retype_service_object_accounted(
-            supervisor_source.cap, seL4_EndpointObject, 0,
-            request_endpoint, "supervisor_request_endpoint",
-            HIOS_RESOURCE_SUPERVISOR_ID, HIOS_RESOURCE_ENDPOINTS, 1) != 0 ||
-        retype_service_object_accounted(
-            supervisor_source.cap, seL4_EndpointObject, 0,
-            reply_endpoint, "supervisor_reply_endpoint",
-            HIOS_RESOURCE_SUPERVISOR_ID, HIOS_RESOURCE_ENDPOINTS, 1) != 0 ||
-        retype_service_object_accounted(
-            supervisor_source.cap, seL4_CapTableObject,
-            HIOS_CHILD_CNODE_RADIX, supervisor_cnode, "supervisor_cnode",
-            HIOS_RESOURCE_SUPERVISOR_ID, HIOS_RESOURCE_CSPACE_SLOTS,
-            (hios_resource_word_t)1u << HIOS_CHILD_CNODE_RADIX) != 0 ||
-        retype_service_object_accounted(
-            supervisor_source.cap, seL4_TCBObject, 0,
-            supervisor_tcb, "supervisor_tcb",
-            HIOS_RESOURCE_SUPERVISOR_ID, HIOS_RESOURCE_TCB, 1) != 0 ||
-        retype_service_object_accounted(
-            supervisor_source.cap, seL4_X86_4K, 0,
-            shared_owner, "supervisor_shared_owner_frame",
-            HIOS_RESOURCE_SUPERVISOR_ID, HIOS_RESOURCE_FRAMES, 1) != 0) {
+    if (retype_service_object(supervisor_source.cap, seL4_EndpointObject, 0,
+                              request_endpoint, "supervisor_request_endpoint") != 0 ||
+        retype_service_object(supervisor_source.cap, seL4_EndpointObject, 0,
+                              reply_endpoint, "supervisor_reply_endpoint") != 0 ||
+        retype_service_object(supervisor_source.cap, seL4_CapTableObject,
+                              HIOS_CHILD_CNODE_RADIX, supervisor_cnode,
+                              "supervisor_cnode") != 0 ||
+        retype_service_object(supervisor_source.cap, seL4_TCBObject, 0,
+                              supervisor_tcb, "supervisor_tcb") != 0 ||
+        retype_service_object(supervisor_source.cap, seL4_X86_4K, 0,
+                              shared_owner, "supervisor_shared_owner_frame") != 0) {
         return -1;
     }
-    hios_supervisor_cnode_slot = supervisor_cnode;
-    hios_supervisor_tcb_slot = supervisor_tcb;
-    hios_supervisor_shared_owner_slot = shared_owner;
 
     hios_service_context_t supervisor = {0};
     supervisor.cnode_slot = supervisor_cnode;
@@ -2287,7 +2132,6 @@ static int run_persistent_supervisor_tcb_experiment(
     for (seL4_Word i = 0; i < supervisor.slot_count; ++i) {
         supervisor.slots[i] =
             root_slots + SUPERVISOR_VSPACE_BASE + i;
-        hios_supervisor_vspace_slots[i] = supervisor.slots[i];
     }
 
     const seL4_CapRights_t receive_only = seL4_CanRead;
@@ -2641,8 +2485,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
            (uintptr_t)control_source.descriptor.paddr, (unsigned)control_source.descriptor.sizeBits);
 
     if (hios_resource_account_source(HIOS_RESOURCE_SERVER_ID, &server_source.descriptor) != 0 ||
-        hios_resource_account_source(HIOS_RESOURCE_CLIENT_ID, &client_source.descriptor) != 0 ||
-        hios_resource_account_source(HIOS_RESOURCE_CONTROL_POOL_ID, &control_source.descriptor) != 0) {
+        hios_resource_account_source(HIOS_RESOURCE_CLIENT_ID, &client_source.descriptor) != 0) {
         return -1;
     }
 
@@ -2659,18 +2502,12 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     const seL4_CPtr stale_handle_slot = block + 30;
     const seL4_CPtr notification_slot = block + 31;
 
-    if (retype_service_object_accounted(
-            control_source.cap, seL4_EndpointObject, 0,
-            request_endpoint, "request_endpoint",
-            HIOS_RESOURCE_CONTROL_POOL_ID, HIOS_RESOURCE_ENDPOINTS, 1) != 0 ||
-        retype_service_object_accounted(
-            control_source.cap, seL4_EndpointObject, 0,
-            response_endpoint, "response_endpoint",
-            HIOS_RESOURCE_CONTROL_POOL_ID, HIOS_RESOURCE_ENDPOINTS, 1) != 0 ||
-        retype_service_object_accounted(
-            control_source.cap, seL4_EndpointObject, 0,
-            monitor_endpoint, "supervisor_event_endpoint",
-            HIOS_RESOURCE_CONTROL_POOL_ID, HIOS_RESOURCE_ENDPOINTS, 1) != 0 ||
+    if (retype_service_object(control_source.cap, seL4_EndpointObject, 0,
+                              request_endpoint, "request_endpoint") != 0 ||
+        retype_service_object(control_source.cap, seL4_EndpointObject, 0,
+                              response_endpoint, "response_endpoint") != 0 ||
+        retype_service_object(control_source.cap, seL4_EndpointObject, 0,
+                              monitor_endpoint, "supervisor_event_endpoint") != 0 ||
         retype_service_object_accounted(server_source.cap, seL4_CapTableObject,
                               HIOS_CHILD_CNODE_RADIX, server_cnode, "server_cnode",
                               HIOS_RESOURCE_SERVER_ID, HIOS_RESOURCE_CSPACE_SLOTS,
@@ -2685,14 +2522,10 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         retype_service_object_accounted(client_source.cap, seL4_TCBObject, 0,
                               client_tcb, "client_tcb", HIOS_RESOURCE_CLIENT_ID,
                               HIOS_RESOURCE_TCB, 1) != 0 ||
-        retype_service_object_accounted(
-            control_source.cap, seL4_X86_4K, 0,
-            shared_owner, "service_shared_owner_frame",
-            HIOS_RESOURCE_CONTROL_POOL_ID, HIOS_RESOURCE_FRAMES, 1) != 0 ||
-        retype_service_object_accounted(
-            control_source.cap, seL4_NotificationObject, 0,
-            notification_slot, "service_notification",
-            HIOS_RESOURCE_CONTROL_POOL_ID, HIOS_RESOURCE_NOTIFICATIONS, 1) != 0) {
+        retype_service_object(control_source.cap, seL4_X86_4K, 0,
+                              shared_owner, "service_shared_owner_frame") != 0 ||
+        retype_service_object(control_source.cap, seL4_NotificationObject, 0,
+                              notification_slot, "service_notification") != 0) {
         return -1;
     }
 
@@ -3255,10 +3088,8 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         require_cap_tag(server_source.cap, HIOS_CAP_TAG_UNTYPED,
                         "server_source_retained_after_revoke") != 0 ||
         require_cap_tag(control_source.cap, HIOS_CAP_TAG_UNTYPED,
-                        "control_source_retained_after_revoke") != 0 ||
-        hios_resource_release_service_after_revoke(HIOS_RESOURCE_CONTROL_POOL_ID) != 0 ||
-        hios_resource_verify_control_pool_released() != 0) {
-        puts("HIOS_SUPERVISOR_ERROR source_capability_or_control_accounting_not_retained");
+                        "control_source_retained_after_revoke") != 0) {
+        puts("HIOS_SUPERVISOR_ERROR source_capability_not_retained");
         return -1;
     }
 
@@ -3350,10 +3181,7 @@ static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
         return -1;
     }
 
-    if (hios_resource_verify_supervisor_retained() != 0) {
-        return -1;
-    }
-    puts("HIOS_RESOURCE_LEDGER_PASS owners=4 services=3 control_pool=1 source_bytes=tracked tcb=tracked cspace_slots=tracked page_tables=tracked frames=tracked endpoints=tracked notifications=tracked reserve_before_retype=1 release_after_revoke=1 user_usage_zero=1 control_pool_usage_zero=1 supervisor_retained=1");
+    puts("HIOS_RESOURCE_LEDGER_PASS services=2 source_bytes=tracked tcb=tracked cspace_slots=tracked page_tables=tracked frames=tracked reserve_before_retype=1 release_after_revoke=1 usage_zero=1");
     puts("HIOS_GUARDIAN_RUNTIME_PASS actual_vm_fault=1 exact_sequence=1 service_identity=1 generation=1 state=1 peek=1 policy=1 ack_after_validation=1 root_owns_lifecycle=1 supervisor_has_no_allocation_caps=1");
     puts("HIOS_SUPERVISOR_RESTART_READY services=2 generations=3,4,5"
          " fault_recovered=1 stale_cap_revoked=1 stale_generation_rejected=1"

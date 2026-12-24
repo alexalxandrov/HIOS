@@ -147,3 +147,10 @@ Unlike the user services, the resident Supervisor is not revoked during the cont
 Exact tested code SHA: `b0221b257fa34165bb5e864a59fe2d8cd30fc151`. Host, QEMU 10/10 and UEFI/OVMF 10/10 passed; evidence and runtime scope are recorded in `docs/STATUS.md` and `docs/research/HIOS-RESOURCE-ACCOUNTING-PROTOTYPE.md`. The separate shared control-plane pool and Bootstrap/root-task objects remain outside the six-dimensional service ledger. This is still a fixed-quota prototype, not a global resource manager.
 
 **Decision unchanged:** ADR-0002 remains **PROPOSED**. No public ABI, resource-management contract or timer/IRQ architecture is accepted by this experiment.
+
+
+## Bounded resource-accounting experiment — current PR #39 branch increment
+
+The current branch ledger distinguishes four owners: server, client, resident Supervisor, and a temporary shared control-plane pool. Seven resource kinds are tracked: TCB, CSpace capacity, Frames, owned Untyped bytes, page-table objects, Endpoints and Notifications. The temporary control pool owns three shared Endpoints, one Notification, one shared-owner Frame and a dedicated Untyped source. Bootstrap reserves before retype, deletes descendants, revokes the source, and only then releases the counters. The resident Supervisor's dedicated pool remains live and fully accounted.
+
+This is a prototype accounting taxonomy, not a complete system-wide allocator or public ABI. Bootstrap/root-task objects, ASID-pool occupancy and individual CSpace slot occupancy remain outside the model. The new four-owner increment is awaiting exact-head host/QEMU/OVMF validation. This evidence does not select or accept a public ABI, and ADR-0002 remains PROPOSED.

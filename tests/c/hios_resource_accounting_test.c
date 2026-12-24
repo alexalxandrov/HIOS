@@ -139,7 +139,7 @@ int main(void)
 
     /* Third-service isolation: the resident Supervisor has its own ledger row. */
     const hios_resource_word_t supervisor_quotas[HIOS_RESOURCE_KIND_COUNT] = {
-        1u, 16u, 6u, 131072u, 4u, 2u
+        1u, 16u, 6u, 131072u, 4u, 2u, 0u
     };
     for (hios_resource_word_t kind = 0;
          kind < HIOS_RESOURCE_KIND_COUNT; ++kind) {
