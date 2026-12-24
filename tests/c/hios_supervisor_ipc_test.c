@@ -45,7 +45,7 @@ static int mock_signal_request(void *opaque)
     return mock->signal_result;
 }
 
-static int mock_poll_response(void *opaque, uint64_t *badge_out)
+static int mock_poll_response(void *opaque, hios_supervisor_ipc_u64_t *badge_out)
 {
     mock_transport_t *mock = opaque;
     if (mock == NULL || badge_out == NULL) {
@@ -87,7 +87,7 @@ static int mock_poll_response(void *opaque, uint64_t *badge_out)
     return 1;
 }
 
-static uint64_t mock_read_ticks(void *opaque)
+static hios_supervisor_ipc_u64_t mock_read_ticks(void *opaque)
 {
     mock_transport_t *mock = opaque;
     const uint64_t result = mock->tick;
