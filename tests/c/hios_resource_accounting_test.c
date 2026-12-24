@@ -132,6 +132,52 @@ int main(void)
     CHECK(expect_usage(&ledger, HIOS_RESOURCE_SERVER_ID,
                        HIOS_RESOURCE_PAGE_TABLES, 4, 0, 4) == 0);
 
+    /* Third-service isolation: the resident Supervisor has its own ledger row. */
+    const hios_resource_word_t supervisor_quotas[HIOS_RESOURCE_KIND_COUNT] = {
+        1u, 16u, 6u, 131072u, 4u, 2u
+    };
+    for (hios_resource_word_t kind = 0;
+         kind < HIOS_RESOURCE_KIND_COUNT; ++kind) {
+        const hios_resource_word_t quota_for_kind = supervisor_quotas[kind];
+        CHECK(hios_resource_set_quota(
+                  &ledger, HIOS_RESOURCE_SUPERVISOR_ID, kind,
+                  quota_for_kind) == HIOS_RESOURCE_STATUS_OK);
+        CHECK(hios_resource_reserve(
+                  &ledger, HIOS_RESOURCE_SUPERVISOR_ID, kind,
+                  quota_for_kind) == HIOS_RESOURCE_STATUS_OK);
+        CHECK(expect_usage(&ledger, HIOS_RESOURCE_SUPERVISOR_ID, kind,
+                           quota_for_kind, quota_for_kind, 0) == 0);
+        CHECK(hios_resource_reserve(
+                  &ledger, HIOS_RESOURCE_SUPERVISOR_ID, kind, 1) ==
+              HIOS_RESOURCE_STATUS_QUOTA_EXCEEDED);
+        CHECK(expect_usage(&ledger, HIOS_RESOURCE_SERVER_ID, kind,
+                           0, 0, 0) == 0);
+        CHECK(expect_usage(&ledger, HIOS_RESOURCE_CLIENT_ID, kind,
+                           2, 0, 2) == 0);
+        CHECK(hios_resource_release(
+                  &ledger, HIOS_RESOURCE_SUPERVISOR_ID, kind,
+                  quota_for_kind) == HIOS_RESOURCE_STATUS_OK);
+        CHECK(expect_usage(&ledger, HIOS_RESOURCE_SUPERVISOR_ID, kind,
+                           quota_for_kind, 0, quota_for_kind) == 0);
+    }
+
+    /* The Supervisor owns exactly two Endpoint objects in its dedicated pool. */
+    CHECK(hios_resource_set_quota(
+              &ledger, HIOS_RESOURCE_SUPERVISOR_ID,
+              HIOS_RESOURCE_ENDPOINTS, 2) == HIOS_RESOURCE_STATUS_OK);
+    CHECK(hios_resource_reserve(
+              &ledger, HIOS_RESOURCE_SUPERVISOR_ID,
+              HIOS_RESOURCE_ENDPOINTS, 2) == HIOS_RESOURCE_STATUS_OK);
+    CHECK(hios_resource_reserve(
+              &ledger, HIOS_RESOURCE_SUPERVISOR_ID,
+              HIOS_RESOURCE_ENDPOINTS, 1) ==
+          HIOS_RESOURCE_STATUS_QUOTA_EXCEEDED);
+    CHECK(expect_usage(&ledger, HIOS_RESOURCE_SUPERVISOR_ID,
+                       HIOS_RESOURCE_ENDPOINTS, 2, 2, 0) == 0);
+    CHECK(hios_resource_release(
+              &ledger, HIOS_RESOURCE_SUPERVISOR_ID,
+              HIOS_RESOURCE_ENDPOINTS, 2) == HIOS_RESOURCE_STATUS_OK);
+
     /* Invalid identities and kinds are rejected without changing outputs. */
     quota = 11; used = 12; available = 13;
     CHECK(hios_resource_set_quota(
@@ -146,6 +192,12 @@ int main(void)
     CHECK(hios_resource_query(
               &ledger, 99, HIOS_RESOURCE_TCB,
               &quota, &used, &available) ==
+          HIOS_RESOURCE_STATUS_BAD_SERVICE);
+    CHECK(hios_resource_set_quota(
+              &ledger, 4, HIOS_RESOURCE_TCB, 1) ==
+          HIOS_RESOURCE_STATUS_BAD_SERVICE);
+    CHECK(hios_resource_reserve(
+              &ledger, 4, HIOS_RESOURCE_TCB, 1) ==
           HIOS_RESOURCE_STATUS_BAD_SERVICE);
     CHECK(quota == 11 && used == 12 && available == 13);
 

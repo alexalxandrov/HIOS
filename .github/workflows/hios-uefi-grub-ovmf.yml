@@ -758,7 +758,7 @@ jobs:
               'HIOS_PERSISTENT_SUPERVISOR_LOOP_READY' \
               'HIOS_SUPERVISOR_LEDGER_PASS services=2 monotonic_generations=1 bounded_transitions=1 stale_rejected=1 query=1 fault_escalation_intent=1 guardian_policy=host-tested event_queue=1 capacity=4 authority=endpoint_only' \
               'HIOS_SUPERVISOR_EVENT_QUEUE_PASS capacity=4 sequence_monotonic=1 peek_non_destructive=1 ack_exact_head=1 backpressure=1 retry_without_sequence_loss=1 replay_rejected=1 authority=guardian_request_endpoint_only' \
-              'HIOS_RESOURCE_LEDGER_PASS services=2 source_bytes=tracked tcb=tracked cspace_slots=tracked page_tables=tracked frames=tracked reserve_before_retype=1 release_after_revoke=1 usage_zero=1' \
+              'HIOS_RESOURCE_LEDGER_PASS services=3 source_bytes=tracked tcb=tracked cspace_slots=tracked page_tables=tracked frames=tracked endpoints=tracked reserve_before_retype=1 release_after_revoke=1 user_usage_zero=1 supervisor_retained=1' \
               'HIOS_GUARDIAN_RESTART_AUTHORIZED service=2 generation=3' \
               'HIOS_GUARDIAN_RUNTIME_PASS actual_vm_fault=1 exact_sequence=1 service_identity=1 generation=1 state=1 peek=1 policy=1 ack_after_validation=1 root_owns_lifecycle=1 supervisor_has_no_allocation_caps=1' \
               'HIOS_SUPERVISOR_RESTART_READY services=2 generations=3,4,5 fault_recovered=1 stale_cap_revoked=1 stale_generation_rejected=1 independent_client_restart=1 original_server_preserved=1 cleanup=1' \

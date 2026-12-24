@@ -352,7 +352,7 @@ jobs:
             'HIOS_SUPERVISOR_RESTART_READY services=2 generations=3,4,5 fault_recovered=1 stale_cap_revoked=1 stale_generation_rejected=1 independent_client_restart=1 original_server_preserved=1 cleanup=1'
             'HIOS_SERVICE_CLIENT_POOL_FINAL_REVOKE generation=4 descendants=0'
             'HIOS_SERVICE_CLIENT_POOL_FINAL_REVOKE generation=5 descendants=0'
-            'HIOS_RESOURCE_LEDGER_PASS services=2 source_bytes=tracked tcb=tracked cspace_slots=tracked page_tables=tracked frames=tracked reserve_before_retype=1 release_after_revoke=1 usage_zero=1'
+            'HIOS_RESOURCE_LEDGER_PASS services=3 source_bytes=tracked tcb=tracked cspace_slots=tracked page_tables=tracked frames=tracked endpoints=tracked reserve_before_retype=1 release_after_revoke=1 user_usage_zero=1 supervisor_retained=1'
             'HIOS_GUARDIAN_RUNTIME_PASS actual_vm_fault=1 exact_sequence=1 service_identity=1 generation=1 state=1 peek=1 policy=1 ack_after_validation=1 root_owns_lifecycle=1 supervisor_has_no_allocation_caps=1'
             'HIOS_INDEPENDENT_CLIENT_RESTART_READY old_client_generation=3 new_client_generation=4 server_generation=3 client_only_revoke=1 server_kept_running=1 recovery_ping=1'
             'HIOS_SERVICE_SOURCE_DOMAINS server=1 client=1 control=1 physical_nonoverlap=1'
