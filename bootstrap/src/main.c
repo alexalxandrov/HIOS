@@ -4055,6 +4055,13 @@ service_failure:
     }
     for (;;) {
         if (seL4_CNode_Revoke(seL4_CapInitThreadCNode,
+                              endpoint_source_slot, seL4_WordBits) == seL4_NoError) {
+            break;
+        }
+        seL4_Yield();
+    }
+    for (;;) {
+        if (seL4_CNode_Revoke(seL4_CapInitThreadCNode,
                               control_source.cap, seL4_WordBits) == seL4_NoError) {
             break;
         }
