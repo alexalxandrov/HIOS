@@ -115,6 +115,6 @@ The follow-on branch integrates the existing protocol-v4 state ledger/event queu
 - The existing Supervisor capabilities remain endpoint-only. The Supervisor does not execute the lifecycle operation or receive TCB/CNode/Untyped/Frame/ASID/device/IRQ/DMA rights.
 - The Resource Accounting ledger is linked into Bootstrap and brackets the service-owned TCB, CNode capacity and frame retypes; the full owned source-Untyped pool is reserved by byte capacity. Counters are released only after successful source revoke.
 
-This closes the earlier synthetic-only Guardian test limitation for the controlled root-task fault path if the exact-head QEMU test passes. It still does not make the Supervisor a process manager, does not establish an independently scheduled Guardian service, and does not prove general concurrent service management.
+This closes the earlier synthetic-only Guardian test limitation for the controlled root-task fault path: exact-head native/QEMU and UEFI/OVMF validation passed, including ten cold runs in each emulator. It still does not make the Supervisor a process manager, does not establish an independently scheduled Guardian service, and does not prove general concurrent service management.
 
 The branch changes are not merged. The PR remains draft pending exact-head host/QEMU/OVMF checks and review. ADR-0002 remains PROPOSED. Physical Target 001 qualification, hardware IPC latency, malformed-transport fuzzing, cancellation/timeouts and a recovery journal for arbitrary partial-construction failures remain open.
