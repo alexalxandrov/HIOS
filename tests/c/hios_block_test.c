@@ -158,7 +158,6 @@ static void test_generation_exhaustion(void)
         .generation = UINT64_MAX
     };
     hios_mem_block_provider_t provider = {0};
-    uint8_t image[512];
     CHECK(hios_block_device_init(
         &device, &geometry, &failing_ops, &provider) == HIOS_BLOCK_OK);
     CHECK(hios_block_device_advance_generation(&device) ==
