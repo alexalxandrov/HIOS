@@ -1,6 +1,6 @@
 # HIOS resource accounting prototype
 
-**Status:** Bootstrap-integrated prototype on feature/guardian-resource-accounting-prototype; exact-head host, native/QEMU and UEFI validation pending. Not a general-purpose allocator or production quota manager.
+**Status:** Bootstrap-integrated prototype on feature/guardian-resource-accounting-prototype. Exact-head validation passed for `09b6a185362daaf0010ea0a1467fec3cc4e86270`: host tests, ten cold native/QEMU runs, and ten cold UEFI/OVMF runs. OVMF validation accepts the two explicitly requested negotiated GOP modes (1920×1080 and 1280×800 fallback) and checks the matching bounded framebuffer plan. Not a general-purpose allocator or production quota manager.
 
 ## Scope and live integration
 
@@ -36,4 +36,4 @@ This is stronger than a detached metadata-only ledger because the named TCB, CNo
 
 ## Validation
 
-The independent C host matrix checks quotas, reserve/release, quota overrun, overflow/underflow, service isolation and query semantics. The integrated QEMU test additionally checks the full Bootstrap lifecycle and requires HIOS_RESOURCE_LEDGER_PASS, with both service ledgers at zero after final revoke. UEFI/OVMF boots consume the same built Bootstrap artifact. The passing results for this exact integrated commit must be recorded in PR #39 after CI completes.
+The independent C host matrix checks quotas, reserve/release, quota overrun, overflow/underflow, service isolation and query semantics. The integrated QEMU test checks the full Bootstrap lifecycle and requires HIOS_RESOURCE_LEDGER_PASS, with both service ledgers at zero after final revoke. Exact-head QEMU passed ten independent cold runs. UEFI/OVMF consumes the same exact-SHA Bootstrap artifact; ten cold runs passed, including the GOP mode/plan validator. Evidence and exact SHA are recorded in PR #39.
