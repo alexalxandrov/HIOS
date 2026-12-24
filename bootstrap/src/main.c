@@ -59,10 +59,10 @@
 #define HIOS_SERVICE_SERVER_ROLE ((seL4_Word)1u)
 #define HIOS_SERVICE_CLIENT_ROLE ((seL4_Word)2u)
 #define HIOS_SERVICE_SHARED_VADDR ((seL4_Word)0x00720000u)
-#define HIOS_SERVICE_PRIVATE_SERVER_VADDR ((seL4_Word)0x00603000u)
+#define HIOS_SERVICE_PRIVATE_SERVER_VADDR ((seL4_Word)0x00604000u)
 #define HIOS_SERVICE_PRIVATE_SERVER_MARKER ((seL4_Word)0x5352565052495631ULL)
-#define HIOS_SERVICE_SLOT_BLOCK 32u
-#define HIOS_SERVICE_VSPACE_SLOT_COUNT 11u
+#define HIOS_SERVICE_SLOT_BLOCK 40u
+#define HIOS_SERVICE_VSPACE_SLOT_COUNT 12u
 
 #ifdef CONFIG_KERNEL_MCS
 #error "Prototype 2 is qualified only for classic non-MCS seL4"
@@ -100,7 +100,7 @@ static seL4_CPtr hios_supervisor_source_slot = (seL4_CPtr)-1;
 static seL4_CPtr hios_supervisor_cnode_slot = (seL4_CPtr)-1;
 static seL4_CPtr hios_supervisor_tcb_slot = (seL4_CPtr)-1;
 static seL4_CPtr hios_supervisor_shared_owner_slot = (seL4_CPtr)-1;
-static seL4_CPtr hios_supervisor_vspace_slots[11];
+static seL4_CPtr hios_supervisor_vspace_slots[HIOS_SERVICE_VSPACE_SLOT_COUNT];
 static seL4_Word hios_supervisor_rpc_id = 1000;
 static seL4_Word hios_guardian_event_sequence = 1000;
 static seL4_CPtr hios_framebuffer_page_table_source_slot = (seL4_CPtr)-1;
@@ -1707,11 +1707,11 @@ static void __attribute__((no_stack_protector)) child_task_entry(void)
 }
 
 
-#define HIOS_SERVICE_SLOT_COUNT 32u
+#define HIOS_SERVICE_SLOT_COUNT 40u
 #define HIOS_SERVICE_SERVER_BASE 8u
-#define HIOS_SERVICE_CLIENT_BASE 19u
-#define HIOS_SERVICE_SERVER_SLOT_COUNT 11u
-#define HIOS_SERVICE_CLIENT_SLOT_COUNT 10u
+#define HIOS_SERVICE_CLIENT_BASE 20u
+#define HIOS_SERVICE_SERVER_SLOT_COUNT 12u
+#define HIOS_SERVICE_CLIENT_SLOT_COUNT 11u
 #define HIOS_SERVICE_NOTIFICATION_TAG_SHIFT 8u
 #define HIOS_SERVICE_NOTIFICATION_CLIENT_BADGE ((seL4_Word)0xc33u)
 #define HIOS_SERVICE_STATUS_OK ((seL4_Word)0u)
@@ -1724,6 +1724,7 @@ enum {
     HIOS_SVC_PD,
     HIOS_SVC_PT,
     HIOS_SVC_TEXT,
+    HIOS_SVC_TEXT2,
     HIOS_SVC_RODATA,
     HIOS_SVC_DATA,
     HIOS_SVC_STACK,
@@ -1787,9 +1788,9 @@ static int hios_resource_accounting_initialize(void)
         !SETQ(HIOS_RESOURCE_SERVER_ID,HIOS_RESOURCE_CSPACE_SLOTS,cspace_slots) ||
         !SETQ(HIOS_RESOURCE_CLIENT_ID,HIOS_RESOURCE_CSPACE_SLOTS,cspace_slots) ||
         !SETQ(HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_CSPACE_SLOTS,cspace_slots) ||
-        !SETQ(HIOS_RESOURCE_SERVER_ID,HIOS_RESOURCE_FRAMES,6) ||
-        !SETQ(HIOS_RESOURCE_CLIENT_ID,HIOS_RESOURCE_FRAMES,5) ||
-        !SETQ(HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_FRAMES,6) ||
+        !SETQ(HIOS_RESOURCE_SERVER_ID,HIOS_RESOURCE_FRAMES,7) ||
+        !SETQ(HIOS_RESOURCE_CLIENT_ID,HIOS_RESOURCE_FRAMES,6) ||
+        !SETQ(HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_FRAMES,7) ||
         !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_FRAMES,1) ||
         !SETQ(HIOS_RESOURCE_SERVER_ID,HIOS_RESOURCE_PAGE_TABLES,4) ||
         !SETQ(HIOS_RESOURCE_CLIENT_ID,HIOS_RESOURCE_PAGE_TABLES,4) ||
@@ -1862,16 +1863,16 @@ static int hios_resource_release_service_after_revoke(seL4_Word service_id)
 
 static int hios_resource_verify_supervisor_retained(void)
 {
-    static const hios_resource_word_t expected[HIOS_RESOURCE_KIND_COUNT]={1u,16u,6u,0u,4u,0u,2u};
+    static const hios_resource_word_t expected[HIOS_RESOURCE_KIND_COUNT]={1u,16u,7u,0u,4u,0u,2u};
     for(hios_resource_word_t k=0;k<HIOS_RESOURCE_KIND_COUNT;++k){hios_resource_word_t q=0,u=0,a=0;
         if(hios_resource_query(&hios_resource_ledger,HIOS_RESOURCE_SUPERVISOR_ID,k,&q,&u,&a)!=HIOS_RESOURCE_STATUS_OK)return -1;
         if(k==HIOS_RESOURCE_UNTYPED_BYTES){if(q==0||u!=q||a!=0)return -1;} else if(q!=expected[k]||u!=expected[k]||a!=0)return -1;}
     if(hios_supervisor_source_slot==(seL4_CPtr)-1||hios_supervisor_cnode_slot==(seL4_CPtr)-1||hios_supervisor_tcb_slot==(seL4_CPtr)-1||hios_supervisor_shared_owner_slot==(seL4_CPtr)-1||
        require_cap_tag(hios_supervisor_source_slot,HIOS_CAP_TAG_UNTYPED,"supervisor_source")!=0||hios_supervisor_notification_tag==0||require_cap_tag(hios_supervisor_request_endpoint,hios_supervisor_notification_tag,"supervisor_request_notification")!=0||require_cap_tag(hios_supervisor_reply_endpoint,hios_supervisor_notification_tag,"supervisor_reply_notification")!=0||
        seL4_DebugCapIdentify(hios_supervisor_cnode_slot)==HIOS_CAP_TAG_NULL||seL4_DebugCapIdentify(hios_supervisor_tcb_slot)==HIOS_CAP_TAG_NULL||seL4_DebugCapIdentify(hios_supervisor_shared_owner_slot)==HIOS_CAP_TAG_NULL)return -1;
-    for(seL4_Word i=0;i<10u;++i)if(seL4_DebugCapIdentify(hios_supervisor_vspace_slots[i])==HIOS_CAP_TAG_NULL)return -1;
-    if(seL4_DebugCapIdentify(hios_supervisor_vspace_slots[10])!=HIOS_CAP_TAG_NULL)return -1;
-    puts("HIOS_RESOURCE_SUPERVISOR_RETAINED tcb=1 cspace_slots=16 page_tables=4 frames=6 notifications=2 untyped=owned source_revoke=0");return 0;
+    for(seL4_Word i=0;i<11u;++i)if(seL4_DebugCapIdentify(hios_supervisor_vspace_slots[i])==HIOS_CAP_TAG_NULL)return -1;
+    if(seL4_DebugCapIdentify(hios_supervisor_vspace_slots[11])!=HIOS_CAP_TAG_NULL)return -1;
+    puts("HIOS_RESOURCE_SUPERVISOR_RETAINED tcb=1 cspace_slots=16 page_tables=4 frames=7 notifications=2 untyped=owned source_revoke=0");return 0;
 }
 static int hios_resource_verify_control_pool_released(void)
 {
@@ -2639,6 +2640,9 @@ static int prepare_service_vspace(seL4_CPtr service_source,
                               ctx->slots[HIOS_SVC_TEXT], "service_text_frame",
                               HIOS_RESOURCE_FRAMES, 1) != 0 ||
         service_retype_dispatch(ctx,service_source, seL4_X86_4K, 0,
+                              ctx->slots[HIOS_SVC_TEXT2], "service_text_frame_2",
+                              HIOS_RESOURCE_FRAMES, 1) != 0 ||
+        service_retype_dispatch(ctx,service_source, seL4_X86_4K, 0,
                               ctx->slots[HIOS_SVC_RODATA], "service_rodata_frame",
                               HIOS_RESOURCE_FRAMES, 1) != 0 ||
         service_retype_dispatch(ctx,service_source, seL4_X86_4K, 0,
@@ -2707,9 +2711,17 @@ static int prepare_service_vspace(seL4_CPtr service_source,
         seL4_CapRights_t rights;
         const char *segment_name;
         if (ph->flags == (HIOS_ELF_PF_R | HIOS_ELF_PF_X)) {
-            frame_slot = ctx->slots[HIOS_SVC_TEXT];
+            if (ph->vaddr == 0x00600000u) {
+                frame_slot = ctx->slots[HIOS_SVC_TEXT];
+                segment_name = "text_rx_0";
+            } else if (ph->vaddr == 0x00601000u) {
+                frame_slot = ctx->slots[HIOS_SVC_TEXT2];
+                segment_name = "text_rx_1";
+            } else {
+                puts("HIOS_SERVICE_ERROR unexpected_executable_segment_address");
+                return -1;
+            }
             rights = seL4_X86_CapRights_setExecute(seL4_CanRead, 1);
-            segment_name = "text_rx";
         } else if (ph->flags == HIOS_ELF_PF_R) {
             frame_slot = ctx->slots[HIOS_SVC_RODATA];
             rights = seL4_CanRead;
@@ -3285,7 +3297,7 @@ static int run_persistent_supervisor_tcb_experiment(
     hios_supervisor_source_slot = supervisor_source.cap;
 
     enum {
-        SUPERVISOR_ROOT_SLOT_COUNT = 16,
+        SUPERVISOR_ROOT_SLOT_COUNT = 17,
         SUPERVISOR_REQUEST_NOTIFICATION = 0,
         SUPERVISOR_RESPONSE_NOTIFICATION = 1,
         SUPERVISOR_CNODE = 2,
@@ -3850,8 +3862,8 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     const seL4_CPtr shared_owner = block + 7;
     /* One event endpoint receives normal supervisor messages and TCB faults. */
     const seL4_CPtr fault_endpoint_slot = monitor_endpoint;
-    const seL4_CPtr stale_handle_slot = block + 30;
-    const seL4_CPtr notification_slot = block + 31;
+    const seL4_CPtr stale_handle_slot = block + 38;
+    const seL4_CPtr notification_slot = block + 39;
 
     if (retype_service_object_accounted(control_source.cap,seL4_EndpointObject,0,request_endpoint,"request_endpoint",HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_ENDPOINTS,1)!=0 ||
         retype_service_object_accounted(control_source.cap,seL4_EndpointObject,0,response_endpoint,"response_endpoint",HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_ENDPOINTS,1)!=0 ||
@@ -4059,7 +4071,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             if (!expect_private_fault || fault_events != 0 ||
                 badge != HIOS_SERVICE_CLIENT_BADGE ||
                 fault_address != HIOS_SERVICE_PRIVATE_SERVER_VADDR ||
-                prefetch != 0 || fault_ip < 0x00600000u || fault_ip >= 0x00601000u) {
+                prefetch != 0 || fault_ip < 0x00600000u || fault_ip >= 0x00602000u) {
                 puts("HIOS_SUPERVISOR_ERROR unexpected_or_invalid_fault_event");
                 HIOS_SERVICE_FAIL_CLEANUP();
             }
