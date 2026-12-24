@@ -7,6 +7,9 @@
 #include <stdio.h>
 #include <string.h>
 
+unsigned checks;
+unsigned failures;
+
 
 #define CHECK(condition) do { \
     checks++; \
@@ -120,5 +123,3 @@ int main(void)
     return failures == 0 ? 0 : 1;
 }
 
-unsigned checks;
-unsigned failures;
