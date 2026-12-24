@@ -157,20 +157,53 @@ The following issues were found while comparing the privileged runtime parser wi
 | HIOS-AUDIT-ELF-003 | Validator consistency / P2 | Python verifier vs. validate_embedded_child_elf | Python accepted more than three PT_LOAD segments and some multi-page/misaligned layouts that the runtime loader did not support. CI and runtime therefore enforced different image contracts. | Both validators now require exactly three single-page PT_LOAD segments, 4 KiB alignment, the fixed entry, exact RX/R/RW layout and bounded file ranges. |
 | HIOS-AUDIT-BUILD-001 | Build-gate gap / P2 | bootstrap/CMakeLists.txt at baseline | The host ELF verifier ran in CI after the build but was not a dependency of the local CMake embed step. A local build could embed an ELF without running that verifier. | Added the verifier as a command and dependency before the ELF is embedded. |
 
-### Current implementation delta (PR branch; pending CI)
+### ELF validator implementation merged in PR #43
 
 | File | Blob SHA | Lines | Review status |
 |---|---|---:|---|
-| bootstrap/include/hios_elf.h | 248e9356716a1e973d9f44de413550c7939f4ffc | 39 | PARTIAL — API reviewed; CI pending |
-| bootstrap/src/hios_elf.c | 7b0eec22e041deec6ed379a1382b609a5a45b81b | 211 | PARTIAL — manual implementation review; C tests pending |
-| bootstrap/src/main.c | 7fbbb76184b67934325d08d09c4b68be4c6ff33f | 4590 | PARTIAL — validation call replaced; loader call sites remain under review |
-| bootstrap/CMakeLists.txt | 8fb8688005ddb4ed453ebcb76507c812fada5302 | 65 | PARTIAL — build-gate change reviewed; actual build pending |
-| tools/verify_hios_child_elf.py | 233d67e85ed51b91601f31a172686f06dd227021 | 141 | PARTIAL — manual review; Python tests pending |
-| tests/c/hios_elf_test.c | 9ea601d183c0ab0c52dcd1198f31ba7f88e03c56 | 168 | PARTIAL — regression cases added; compiler execution pending |
-| tests/test_hios_child_elf.py | 60ecc820139ecddbdefbea85805472d3fcaab004 | 104 | PARTIAL — regression cases added; Python test execution pending |
-| .github/workflows/python-tests.yml | d2760fd6f05c80458bfb4ec8c9dc1e7faa54baee | 104 | PARTIAL — host workflow PASS; 15 C validator checks and 103 Python tests passed |
-| .github/workflows/hios-bootstrap-qemu.yml | e0b691328e267ed12134ef5e838573a51f15af87 | 516 | PARTIAL — staging fix and native QEMU workflow PASS |
+| bootstrap/include/hios_elf.h | 248e9356716a1e973d9f44de413550c7939f4ffc | 39 | PASS 1 — API reviewed; CI passed, no final sign-off |
+| bootstrap/src/hios_elf.c | 7b0eec22e041deec6ed379a1382b609a5a45b81b | 211 | PASS 1 — manual implementation review; 15 host C checks passed, no final sign-off |
+| bootstrap/src/main.c | 7fbbb76184b67934325d08d09c4b68be4c6ff33f | 4590 | PARTIAL — validator integrated; VSpace lifecycle and cleanup remain under review |
+| bootstrap/CMakeLists.txt | 8fb8688005ddb4ed453ebcb76507c812fada5302 | 65 | PASS 1 — CMake pre-embed verifier passed in QEMU/UEFI CI |
+| tools/verify_hios_child_elf.py | 233d67e85ed51b91601f31a172686f06dd227021 | 141 | PASS 1 — manual review; Python tests passed, no final sign-off |
+| tests/c/hios_elf_test.c | 9ea601d183c0ab0c52dcd1198f31ba7f88e03c56 | 168 | PASS 1 — regression cases added; 15 C host checks passed, no final sign-off |
+| tests/test_hios_child_elf.py | 60ecc820139ecddbdefbea85805472d3fcaab004 | 104 | PASS 1 — regression cases added; Python suite passed, no final sign-off |
+| .github/workflows/python-tests.yml | d2760fd6f05c80458bfb4ec8c9dc1e7faa54baee | 104 | PASS 1 — 15 C validator checks and 103 Python tests passed |
+| .github/workflows/hios-bootstrap-qemu.yml | e0b691328e267ed12134ef5e838573a51f15af87 | 516 | PASS 1 — staging fix, QEMU and UEFI/OVMF workflows passed |
 
 The new C validator uses bounded range arithmetic, memcpy for potentially unaligned on-disk structures, compile-time ELF structure-size assertions, fixed x86-64/4 KiB constraints, duplicate-page rejection, a single non-executable GNU_STACK entry, exact segment layout and relocation-section rejection. The same contract is enforced by the Python verifier.
 
-**Validation status:** no local test/build execution is claimed. The initial QEMU workflow attempt exposed a staging-path defect: the isolated Bootstrap checkout did not contain the sibling tools directory. The workflow now stages the exact verifier beside Bootstrap; the rerun passed. Even after CI passes, this is not a full audit sign-off; ELF loader error-path cleanup, BootInfo and capability lifecycle audits remain open.
+**Validation status — PR #43 merged as `7c6f85ae45f346964a59198dc16e0ea73559fa3a`:**
+- Host-side CI: GCC 13.3 compiled and ran 15 C validator checks; Python unittest discovery passed 103 tests.
+- Native x86_64/QEMU: PASS. CMake ran the verifier before embedding; the built child ELF was accepted; root task linked with the extracted validator and reached the required bootstrap marker.
+- UEFI/GRUB2/OVMF: PASS on the final PR head.
+- Hosted workflow lint: PASS.
+- X64 one-session proof checkpoint: SKIPPED; no formal proof claim.
+- No local test/build execution is claimed. These CI results validate the tested paths only; they are not a full security sign-off.
+
+## VSpace and service lifecycle rollback audit — pass 2 (2026-12-24)
+
+Baseline: main commit `7c6f85ae45f346964a59198dc16e0ea73559fa3a`; `bootstrap/src/main.c` blob `7fbbb76184b67934325d08d09c4b68be4c6ff33f`, 4,590 lines. Method: manual control-flow review of the complete VSpace construction and teardown functions and their call sites. No local execution or fault injection was performed in this pass.
+
+### Findings
+
+| ID | Severity | Exact range | Finding | Evidence / impact |
+|---|---|---|---|---|
+| HIOS-AUDIT-VSPACE-001 | P2 | `bootstrap/src/main.c:310-350, 580-583, 3616-3621` | Partial child VSpace construction is not rollback-capable. `ctx->active` is set false before allocations and true only after all setup/probes succeed. The caller returns immediately when construction fails and does not call cleanup. | Any failure after one or more successful retypes/maps leaves those caps/mappings in place; the TCB and source descendants may also remain. No exploit is demonstrated; this is a confirmed error-path resource-lifecycle defect. |
+| HIOS-AUDIT-VSPACE-002 | P2 | `bootstrap/src/main.c:586-657` | Child VSpace cleanup short-circuits on the first failed unmap/delete and has no per-resource progress state. | If earlier unmaps succeed and a later one fails, a retry starts from the first frame and attempts to unmap an already-unmapped cap again; cleanup can become permanently unable to reach later resources. Partial cleanup state is not represented. |
+| HIOS-AUDIT-SERVICE-001 | P2 | `bootstrap/src/main.c:1607-1807, 2232-2284, 2480-2575` | Service VSpace construction returns immediately on partial retype/map/configuration failure; no rollback is invoked by the startup caller. | Previously retyped page tables/frames and any successful mappings remain. Server construction can complete before client construction fails. This is a confirmed partial-startup cleanup gap, not a demonstrated privilege escalation. |
+| HIOS-AUDIT-SERVICE-002 | P2 | `bootstrap/src/main.c:2232-2284, 2731-2737, 2932-2942` | Service teardown is not progress-tracked and stops at first unmap/delete error. | A retry repeats earlier successful unmaps/deletes; no independent cleanup attempts or retry-safe state exists. Current call sites suspend TCBs first, which is a positive precondition, but it does not solve partial cleanup. |
+
+### Positive invariants observed
+
+- Normal service teardown call sites suspend the client/server TCBs before calling `cleanup_service_vspace` (lines 2731-2737 and 2932-2942).
+- Child VSpace normal teardown deletes the TCB and child endpoint/CNode caps before page-table/frame cleanup (lines 3621-3642). This ordering is appropriate for the success path.
+- Service page tables are unmapped before their capability slots are deleted (cleanup function, lines 2247-2284).
+
+### Remediation direction — not yet implemented
+
+Introduce an explicit per-resource construction/cleanup journal for child and service VSpaces. Record each successful retype, copy, map, and TCB state transition immediately; unwind in dependency-safe reverse order; continue attempting independent cleanup operations after one failure; retain only failed actions so retry does not repeat completed operations. Cleanup must distinguish owned resources from reused resources (notably the reused framebuffer parent page-table cap). Add host fault-injection tests for failure after every allocation/map/configuration step and for cleanup failures at each journal position, then run QEMU and UEFI/OVMF regressions.
+
+Do not simply set `ctx->active = true` earlier or call the existing cleanup unconditionally: current cleanup assumes all expected resources are present and mapped, so it is not safe for partially constructed contexts.
+
+**Status:** manual findings confirmed from source control flow; no source fix or fault-injection test has been performed yet. These are lifecycle/reliability/security-hardening findings, not evidence of an exploitable remote vulnerability.
