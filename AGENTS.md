@@ -9,11 +9,11 @@ HIOS is an independent, security-first, native bare-metal operating system. The 
 ## Hard constraints
 
 1. **Do not introduce virtual machines as an architectural layer.** Do not propose or implement Linux VM, QNX VM, Windows VM, or a VM-based composition model as the normal system design. Emulator use for development/testing is allowed; it is not part of the target OS architecture.
-2. **Do not turn HIOS into Genode or import Genode subsystems.** Genode is reference-only: inspect its architecture, source code, interfaces, and techniques to learn. No copied code, linked dependencies, wholesale subsystem adoption, or Genode-derived base unless the owner explicitly revises this rule.
+2. **Universal donor policy applies.** Any OS project, including Genode, Windows/NT/ReactOS, macOS/Darwin/XNU, Linux, BSD, QNX-related open-source components, and microkernel systems, may be considered for direct code copying, substantial ports, complete components, architecture, and workarounds. No donor family is categorically reference-only. Exact source, license, provenance, dependency, security and integration review is mandatory. HIOS must not become a fork or lose its accepted kernel/system identity merely by importing a component.
 3. **Use the accepted kernel decision.** Standalone upstream seL4 is the owner-approved HIOS kernel foundation (ADR-0001 ACCEPTED, 2026-12-20). Do not silently replace it or treat L4Re/Fiasco as an equal primary candidate. L4Re remains a conditional fallback/reference only if evidence shows a mandatory requirement is blocked. The exact seL4 configuration, SMP, IOMMU, boot chain and hardware still require qualification.
-4. **Do not import code just because it is open source.** Check the exact repository, version, file-level license, copyright notices, provenance, dependencies, security history, architecture assumptions, and maintenance status.
-5. **ReactOS is a candidate donor, not a blanket permission.** Review files and licensing individually. Keep any future NT/Win32 compatibility work outside the trusted core unless explicitly approved.
-6. **QNX is primarily an architectural reference unless a specific component is demonstrably available under terms permitting the intended use.** Never copy proprietary QNX code or assets.
+4. **Do not import code without a complete review.** Direct copying, including large code sections and whole components, is permitted when exact license terms allow it. Check exact repository/revision, file-level license, notices, provenance, dependencies, security history, architecture assumptions and maintenance status.
+5. **Windows and macOS are full donor families.** Windows/NT/ReactOS and macOS/Darwin/XNU may contribute ideas, code, drivers, services, subsystems and compatibility implementations, including direct copies where licensed. Review each exact component; compatibility layers remain separately isolated where appropriate.
+6. **No proprietary or restricted code without rights.** QNX, Apple, Microsoft and any other proprietary code/assets may be reused only where a valid license or other legal permission allows the intended use. Publicly licensed components from any ecosystem remain eligible donors.
 7. **Never claim formal verification for the complete HIOS system because seL4 is verified.** Verification properties apply only to the exact verified kernel/configuration and assumptions, not automatically to drivers, boot chain, services, hardware, or the desktop.
 8. **Do not claim that scanning proves a file safe.** Use quarantine, provenance, signatures, execution control, isolation, and integrity enforcement as separate mechanisms.
 9. **Never weaken security to make a demo work without documenting the trade-off and obtaining owner approval.**
@@ -38,7 +38,7 @@ During implementation:
 - do not make unrelated refactors;
 - use explicit error handling;
 - preserve least privilege;
-- document every imported source and license;
+- document every imported source, exact revision, file scope and license;\n- perform security review of every changed line and affected dependency; existing code is not exempt;
 - add tests for both expected behaviour and failure cases;
 - keep privileged code and parsers as small as practical.
 
@@ -47,7 +47,7 @@ Before finishing:
 - report exact commands and results;
 - distinguish tested, untested, simulated, and assumed behaviour;
 - update docs and ADRs;
-- list security implications and remaining risks;
+- list security implications, audited scope, findings, patches and remaining risks;
 - never claim hardware validation unless it was actually performed on the target machine.
 
 ## Current engineering handoff — 2026-12-24
