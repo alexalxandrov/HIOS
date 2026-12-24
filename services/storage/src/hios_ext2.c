@@ -72,6 +72,62 @@ static hios_ext2_status_t read_fs_block(const hios_ext2_volume_t *volume,
     return HIOS_EXT2_OK;
 }
 
+static hios_ext2_status_t volume_validate(const hios_ext2_volume_t *volume)
+{
+    if (volume == 0 || volume->device == 0) return HIOS_EXT2_BAD_ARGUMENT;
+    const hios_block_device_t *device = volume->device;
+    if (hios_block_device_validate(device) != HIOS_BLOCK_OK ||
+        (device->block_size != 512u && device->block_size != 4096u) ||
+        volume->partition_start_lba >= device->block_count ||
+        volume->partition_block_count == 0u ||
+        volume->partition_block_count > device->block_count - volume->partition_start_lba)
+        return HIOS_EXT2_BAD_ARGUMENT;
+
+    if (volume->block_size < 1024u ||
+        volume->block_size > HIOS_EXT2_MAX_BLOCK_SIZE ||
+        (volume->block_size & (volume->block_size - 1u)) != 0u ||
+        volume->block_size < device->block_size ||
+        volume->block_size % device->block_size != 0u)
+        return HIOS_EXT2_UNSUPPORTED;
+
+    const uint64_t ratio = volume->block_size / device->block_size;
+    if (volume->filesystem_block_count == 0u ||
+        volume->filesystem_block_count > volume->partition_block_count / ratio ||
+        volume->inode_count < HIOS_EXT2_ROOT_INODE ||
+        volume->blocks_per_group == 0u || volume->inodes_per_group == 0u ||
+        volume->blocks_per_group > volume->block_size * 8u ||
+        volume->inodes_per_group > volume->block_size * 8u ||
+        volume->inode_size < 128u || volume->inode_size > volume->block_size ||
+        volume->block_size % volume->inode_size != 0u ||
+        volume->root_inode != HIOS_EXT2_ROOT_INODE)
+        return HIOS_EXT2_BAD_ARGUMENT;
+
+    if ((volume->block_size == 1024u && volume->first_data_block != 1u) ||
+        (volume->block_size > 1024u && volume->first_data_block != 0u))
+        return HIOS_EXT2_BAD_ARGUMENT;
+    if ((volume->feature_compat & ~EXT2_ALLOWED_COMPAT) != 0u ||
+        (volume->feature_incompat & ~EXT2_ALLOWED_INCOMPAT) != 0u ||
+        (volume->feature_ro_compat & ~EXT2_ALLOWED_RO_COMPAT) != 0u)
+        return HIOS_EXT2_UNSUPPORTED;
+
+    const uint64_t expected_groups = ceil_div_u64(
+        volume->filesystem_block_count - volume->first_data_block,
+        volume->blocks_per_group);
+    const uint64_t inode_groups = ceil_div_u64(
+        volume->inode_count, volume->inodes_per_group);
+    if (expected_groups == 0u || expected_groups > UINT32_MAX ||
+        volume->group_count != expected_groups || inode_groups > expected_groups)
+        return HIOS_EXT2_BAD_ARGUMENT;
+
+    const uint64_t gdt_blocks = ceil_div_u64(
+        expected_groups * EXT2_GD_SIZE, volume->block_size);
+    if (volume->gdt_start_block != volume->first_data_block + 1u ||
+        volume->gdt_start_block >= volume->filesystem_block_count ||
+        gdt_blocks > volume->filesystem_block_count - volume->gdt_start_block)
+        return HIOS_EXT2_BAD_ARGUMENT;
+    return HIOS_EXT2_OK;
+}
+
 static hios_ext2_status_t read_inode_internal(const hios_ext2_volume_t *volume,
                                                uint32_t inode_number,
                                                uint8_t *scratch_a,
@@ -217,8 +273,9 @@ hios_ext2_status_t hios_ext2_inode_read(const hios_ext2_volume_t *volume,
                                         void *workspace, size_t workspace_bytes,
                                         hios_ext2_inode_t *inode)
 {
-    if (volume == 0 || workspace == 0 || inode == 0 || volume->device == 0)
-        return HIOS_EXT2_BAD_ARGUMENT;
+    hios_ext2_status_t volume_status = volume_validate(volume);
+    if (volume_status != HIOS_EXT2_OK) return volume_status;
+    if (workspace == 0 || inode == 0) return HIOS_EXT2_BAD_ARGUMENT;
     if (workspace_bytes < (size_t)volume->block_size * 2u)
         return HIOS_EXT2_BUFFER_TOO_SMALL;
     return read_inode_internal(volume, inode_number, (uint8_t *)workspace,
@@ -353,8 +410,9 @@ hios_ext2_status_t hios_ext2_read(const hios_ext2_volume_t *volume,
                                   void *destination, size_t length,
                                   void *workspace, size_t workspace_bytes)
 {
-    if (volume == 0 || volume->device == 0 || workspace == 0 ||
-        (destination == 0 && length != 0u))
+    hios_ext2_status_t volume_status = volume_validate(volume);
+    if (volume_status != HIOS_EXT2_OK) return volume_status;
+    if (workspace == 0 || (destination == 0 && length != 0u))
         return HIOS_EXT2_BAD_ARGUMENT;
     if (workspace_bytes < (size_t)volume->block_size * 2u)
         return HIOS_EXT2_BUFFER_TOO_SMALL;
@@ -404,8 +462,10 @@ hios_ext2_status_t hios_ext2_lookup(const hios_ext2_volume_t *volume,
                                     void *workspace, size_t workspace_bytes,
                                     uint32_t *result_inode)
 {
-    if (volume == 0 || volume->device == 0 || name == 0 || result_inode == 0 ||
-        workspace == 0 || name_length == 0u || name_length > HIOS_EXT2_MAX_NAME)
+    hios_ext2_status_t volume_status = volume_validate(volume);
+    if (volume_status != HIOS_EXT2_OK) return volume_status;
+    if (name == 0 || result_inode == 0 || workspace == 0 ||
+        name_length == 0u || name_length > HIOS_EXT2_MAX_NAME)
         return HIOS_EXT2_BAD_ARGUMENT;
     if (workspace_bytes < (size_t)volume->block_size * 2u)
         return HIOS_EXT2_BUFFER_TOO_SMALL;
@@ -425,7 +485,7 @@ hios_ext2_status_t hios_ext2_lookup(const hios_ext2_volume_t *volume,
         uint32_t physical = 0;
         status = map_file_block(volume, &directory, logical, scratch, &physical);
         if (status != HIOS_EXT2_OK) return status;
-        if (physical == 0u) continue;
+        if (physical == 0u) return HIOS_EXT2_CORRUPT_METADATA;
         status = read_fs_block(volume, physical, scratch, volume->block_size);
         if (status != HIOS_EXT2_OK) return status;
 

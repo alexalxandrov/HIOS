@@ -114,6 +114,18 @@ int main(void)
     CHECK(volume.filesystem_block_count == FS_BLOCK_COUNT);
     CHECK(volume.group_count == 1u && volume.root_inode == HIOS_EXT2_ROOT_INODE);
 
+    /* Public operations must revalidate even a caller-mutated volume descriptor. */
+    {
+        hios_ext2_volume_t forged = volume;
+        forged.block_size = 0u;
+        CHECK(hios_ext2_inode_read(&forged, 3u, workspace,
+                                   sizeof(workspace), &inode) == HIOS_EXT2_UNSUPPORTED);
+        forged = volume;
+        forged.feature_incompat |= 0x40u;
+        CHECK(hios_ext2_read(&forged, 3u, 0u, output, 1u,
+                             workspace, sizeof(workspace)) == HIOS_EXT2_UNSUPPORTED);
+    }
+
     CHECK(hios_ext2_inode_read(&volume, 3u, workspace, sizeof(workspace),
                                &inode) == HIOS_EXT2_OK);
     CHECK(inode.size == 12u && (inode.mode & 0xf000u) == 0x8000u);

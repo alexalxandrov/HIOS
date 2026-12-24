@@ -5,11 +5,12 @@
 ## Implemented surface
 
 - Validates ext2 superblock magic, revision, block size, inode size, group geometry, partition bounds, group descriptor table bounds, and the mandatory root inode.
+- Revalidates the public volume descriptor on every operation. Forged or caller-mutated geometry and unsupported feature bits are rejected before block access.
 - Explicitly allow-lists a small set of ext2 features. Unknown compatible, incompatible, or read-only-compatible feature bits fail closed. Journaled/ext3/ext4-specific layouts are not accepted.
 - Resolves inode table blocks via group descriptors and validates inode table extents within each block group.
-- Reads regular file data using 12 direct pointers plus single, double and triple indirect mapping, including sparse holes.
+- Reads regular file data using 12 direct pointers plus single, double and triple indirect mapping, including sparse file holes.
 - Retains 64-bit file size and offset for LARGE_FILE-enabled files.
-- Supports one-component linear directory lookup with record-length, alignment, name-length and inode-number checks.
+- Supports one-component linear directory lookup with record-length, alignment, name-length and inode-number checks. A sparse directory block is treated as corrupt metadata.
 - Uses caller-owned two-block scratch space. No heap allocation is required by the component.
 
 ## Deliberate exclusions
@@ -20,6 +21,6 @@ The block API remains read-only. Only a synthetic in-memory device is used in te
 
 ## Validation
 
-The ext2 host fixture covers metadata mount, root-inode validation, inode reads, regular file reads, single-indirect mapping, sparse reads above 4 GiB, directory lookup, out-of-range reads, invalid directory record lengths, unsupported feature flags and corrupt block pointers. CI applies strict compiler warnings, ASan/UBSan and CMake/CTest.
+The ext2 host fixture covers metadata mount, root-inode validation, inode reads, regular file reads, single-indirect mapping, sparse reads above 4 GiB, directory lookup, out-of-range reads, invalid directory record lengths, unsupported feature flags, corrupt block pointers and forged volume descriptors. CI applies strict compiler warnings, ASan/UBSan and CMake/CTest.
 
 This work does not assert compatibility with arbitrary ext2 images. A larger corpus of mkfs-generated fixtures, fuzzing, malformed-image testing and on-target read-only validation remain required.
