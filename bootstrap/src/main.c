@@ -2843,13 +2843,12 @@ static int prepare_service_vspace(seL4_CPtr service_source,
  * Phase-1 resident-supervisor proof.
  *
  * This creates a separate supervisor TCB, CSpace, PML4/VSpace and ASID. The
- * child receives only two endpoint caps (receive request / send reply). The
+ * child receives one response Notification cap; requests are published in a shared page and observed by bounded sequence polling. The
  * guardian retains the TCB, CNode and source Untyped caps. Service-management
  * authority remains in the root task in this phase; this is not yet the final
  * delegated service manager.
  */
 typedef struct {
-    seL4_CPtr request_notification;
     seL4_CPtr response_notification;
 } hios_supervisor_notification_context_t;
 
@@ -2893,11 +2892,12 @@ static hios_supervisor_ipc_u64_t hios_supervisor_read_tsc(void *opaque)
 static int hios_supervisor_signal_request(void *opaque)
 {
     hios_supervisor_notification_context_t *context = opaque;
-    if (context == NULL || context->request_notification == (seL4_CPtr)-1 ||
-        hios_fault_point(HIOS_FAULT_OP_NOTIFICATION_SIGNAL)) {
+    if (context == NULL ||
+        hios_fault_point(HIOS_FAULT_OP_REQUEST_PUBLISH)) {
         return -1;
     }
-    seL4_Signal(context->request_notification);
+    /* The child continuously polls the published sequence and yields. No
+     * blocking receive or request-side Notification is required. */
     return 0;
 }
 
@@ -2952,8 +2952,9 @@ static int hios_supervisor_ipc_wait_ready(
         return -1;
     }
 
+    (void)request_notification;
     hios_supervisor_notification_context_t context = {
-        request_notification, response_notification
+        response_notification
     };
     if (hios_supervisor_set_root_priority(HIOS_CHILD_PRIORITY) != 0) {
         return -1;
@@ -3000,8 +3001,9 @@ static int hios_supervisor_rpc_call(
         .generation = generation,
         .value = value
     };
+    (void)request_notification;
     hios_supervisor_notification_context_t context = {
-        request_notification, response_notification
+        response_notification
     };
     if (hios_supervisor_set_root_priority(HIOS_CHILD_PRIORITY) != 0) {
         return -1;
