@@ -1,3 +1,11 @@
+## 2026-12-24 — PR #39 merged; Guardian recovery and Resource Accounting prototype
+
+- PR [#39](https://github.com/alexalxandrov/HIOS/pull/39) merged to `main` after explicit owner authorization. The merge integrates the root-owned Guardian recovery path, four-owner/seven-dimension resource ledger, bounded deadline-queue module, strict Supervisor wire decoder, tests and research documentation.
+- Merged source head: `27ae9367bacb9cfc4501d9d41a104cc0867812c6`. Exact-head CI: host tests PASS; native x86_64/QEMU PASS; UEFI/GRUB2/OVMF PASS; hosted workflow lint PASS. The separate X64 one-session formal-proof checkpoint was SKIPPED, not passed.
+- Owner-reported Target 001 test: the owner confirms successful boot from the delivered USB image, successful Guardian Recovery, and stable operation without hangs/reboots during the reported test. This is owner-reported evidence; no raw UART log, physical GOP pixel-readback record, exact media read-back transcript, or repeatability count has been attached. Do not promote this to full hardware qualification.
+- The delivered developer image is 128 MiB raw GPT/FAT32, SHA-256 `482ee7d0b89fcf1e3805d2bfcca9f71c61a8c664bfd5d19c49871794661d4196`, from UEFI/OVMF run [#51601611633](https://github.com/alexalxandrov/HIOS/actions/runs/51601611633), artifact [#17775355445](https://github.com/alexalxandrov/HIOS/actions/runs/51601611633/artifacts/17775355445). The physical device-to-image hash match is not independently evidenced in the repository. Image is unsigned and not Secure Boot qualified.
+- Remaining limits: ADR-0002 remains PROPOSED; the deadline queue is not connected to a live clock/timer/IRQ; concurrent accounting, complete seL4 resource taxonomy, public ABI stability, target performance, Secure Boot/measured boot, SMP, IOMMU/DMA, device drivers, storage, input, networking and desktop are not qualified. No new formal-proof claim is made.
+
 ## 2026-12-24 — four-owner / seven-dimension Resource Ledger (PR #39 Draft)
 
 - Implementation source SHA: `901c4b2eb9eb9439d449f9d20ce216d14192b021`. The ledger tracks server, client, resident Supervisor and a temporary shared control-plane pool across seven dimensions: TCBs, CSpace capacity, Frames, owned Untyped bytes, page-table objects, Endpoints and Notifications.
