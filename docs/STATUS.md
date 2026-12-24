@@ -2,7 +2,7 @@
 
 - PR [#45](https://github.com/alexalxandrov/HIOS/pull/45) merged as `67ceecc01646c566053a89b34487977b28134b5b`.
 - PR #45 final-head checks: rollback host tests (118 assertions), ASan/UBSan, Python suite (103 tests), native x86_64/QEMU, UEFI/GRUB2/OVMF, and workflow lint PASS. Formal X64 one-session proof checkpoint SKIPPED.
-- PR [#46](https://github.com/alexalxandrov/HIOS/pull/46) is being prepared: child VSpace creation/cleanup now uses the rollback journal, including TCB suspension gating, dependency-ordered unmaps/deletes, source revoke last, and bounded retries.
+- PR [#46](https://github.com/alexalxandrov/HIOS/pull/46) is being prepared: child VSpace creation/cleanup now uses the rollback journal, including TCB suspension and deletion before VSpace unmaps, dependency-ordered table teardown, source revoke last, and bounded retries.
 - Added a host test for TCB-suspend failure: dependent frame/table unmaps, cap deletion and source revoke must remain blocked until suspension succeeds.
 - PR #46 is not yet CI-validated. Service VSpace rollback and service/resident-supervisor post-resume failure paths remain open. No security sign-off is claimed.
 
