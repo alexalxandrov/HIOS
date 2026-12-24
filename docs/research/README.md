@@ -92,6 +92,12 @@ The report currently recommends GOP for first display, FreeBSD NVMe and xHCI as 
 The preliminary comparison is historical context; ADR-0001 selects standalone seL4. Issue #3 remains open for deeper, independently checked driver/dependency analysis.
 
 
+## ext2 read-only filesystem prototype
+
+| Artifact | Status | Notes |
+|---|---|---|
+| [ext2 read-only parser](HIOS-EXT2-READONLY-PROTOTYPE.md) | IMPLEMENTATION SUBMITTED / HOST CI PENDING | Host/image-backed ext2 core for superblock, feature masks, group descriptors, inode lookup, direct/indirect block maps, large-file offsets and bounded directory records. No write/journal/repair/VFS/physical NVMe path. |
+
 ## Storage, block layer and filesystem implementation
 
 | Artifact | Status | Notes |
