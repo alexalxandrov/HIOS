@@ -197,48 +197,41 @@ The first prototype can omit symlinks, hard links, ownership and mutation, but o
 
 ## 5. First filesystem candidate and donor review plan
 
-### Recommended first milestone: FAT32 read-only, not final root FS
+### Selected first root-filesystem proof: ext2 read-only
 
-FAT32 is a pragmatic first *experiment* because UEFI removable media commonly uses FAT and small, portable image fixtures can be generated on the development host. This is not a permanent HIOS format decision. The server must support an explicit, limited FAT32 subset and return UNSUPPORTED for unimplemented features.
+The owner selected **ext2 read-only** as the first filesystem proof. This supersedes the earlier FAT32-first recommendation retained in this document as research history. The first ext2 implementation is a host-testable parser/library and image-backed read-only server prototype; it is not a permanent HIOS root-format decision and does not mount the Target 001 disk.
 
-Why this is a good first test:
-- it validates block/partition/VFS/volume composition with a well-understood format;
-- it supports basic directories and files without implementing a journal/replay engine;
-- images are easy to generate and mutate for host-side parser testing;
-- it can be kept read-only, so no FAT allocation/FSInfo updates or crash-consistency claims are required.
+Required initial ext2 subset:
 
-Known constraints to document/test:
-- FAT variants must be distinguished by validated geometry, not only a type label or partition GUID;
-- validate BPB fields, sector/cluster sizes and counts, reserved sectors, FAT count/size, root cluster, data-region calculations and all cluster-chain references;
-- use checked arithmetic for every sector/cluster-to-byte calculation;
-- enforce loop detection and a hard cluster-step bound;
-- reject cyclic, out-of-range, cross-linked or malformed chains and malformed long-file-name sequences;
-- directory entry count and recursion are bounded;
-- FAT32 is not a journaled filesystem and has limited native Unix metadata/permission semantics;
-- case behavior and Unicode/long-name normalization need a carefully specified subset;
-- no writes, repair, FSInfo update, allocation, truncate, rename or journal-like recovery is in scope.
+- ext2 revision 0 and revision 1 metadata, with explicit supported feature masks;
+- 1, 2 and 4 KiB filesystem blocks only;
+- superblock and group-descriptor validation;
+- bounded inode lookup and inode-table addressing;
+- direct, single-indirect, double-indirect and triple-indirect block maps;
+- directory record parsing with record-length, name-length, alignment and block-boundary checks;
+- large regular-file size support using the ext2 large-file feature where present;
+- read-only regular-file and directory traversal;
+- explicit rejection of unsupported incompat/ro-compat features, invalid group/inode/block references, malformed directories, loops and metadata arithmetic overflow.
 
-### Comparison track: ext2 read-only
+The first mount path must reject ext3/ext4 journal/recovery requirements and must never replay, repair or mutate metadata. extents, 64-bit block numbers, meta_bg, flex_bg and any other unsupported feature remain rejected until implemented and reviewed. Unknown mandatory features fail closed. The server receives only a read-only block session and bounded parser buffers.
 
-ext2 is a useful second candidate because inode/directory semantics are closer to Unix-like applications and it has no journal replay requirement. It still has a substantial untrusted metadata surface: superblock/group descriptors, inode tables, extents are not ext2, block maps, directory entries, feature flags and allocation bitmaps. Every index and block reference must be validated. Keep it read-only at first.
+### FAT32 and removable-media interoperability
+
+FAT32 is retained as a possible later read-only removable/interchange-volume candidate because UEFI media commonly uses it. It is **not** the selected first root-filesystem proof. A future FAT32 implementation must validate BPB geometry, FAT copies, cluster chains, loops, directory entries and long-file-name sequences; it must not write FSInfo, allocate clusters, repair or format a volume.
 
 ### Permanent writable filesystem
 
-No permanent filesystem is selected. A separate study must compare at least:
-- ext4 (feature flags, extents, journal replay, checksum support and compatibility);
-- UFS/FFS (BSD semantics, implementation/license/dependency closure);
-- NTFS/exFAT and compatibility/redistribution constraints;
-- other candidates such as btrfs/APFS/ReFS only when there is a concrete target requirement;
-- a custom HIOS format only if existing formats fail explicit requirements.
+No permanent writable filesystem is selected. A separate study must compare at least ext4, UFS/FFS, NTFS/exFAT and other candidates only when there is a concrete target requirement. A custom HIOS format is an option only if existing formats fail explicit requirements.
 
-Compare crash consistency, journaling, recovery, permissions/ACLs, xattrs, hard links, symlinks, case behavior, Unicode, sparse files, large-file limits, snapshots, checksums, encryption, quotas, boot support, repair tools, donor maturity, license and code size. Do not choose based on feature checklist alone.
+Compare crash consistency, journaling, recovery, permissions/ACLs, xattrs, hard links, symlinks, case behavior, Unicode, sparse files, large-file limits, snapshots, checksums, encryption, quotas, boot support, repair tools, donor maturity, license and code size. Do not choose based on a feature checklist alone.
 
 ### Donor shortlist
 
 Current research leads only:
+
 - FreeBSD NVMe source at immutable commit `94bcf1042404f95d0ac6571e3713f37170cd9724`; representative controller/PCI/qpair/namespace files have BSD-2-Clause notices. It is coupled to FreeBSD bus-DMA, device, interrupt, locking and timing frameworks, so porting requires HIOS adapters and a complete dependency audit.
 - L4Re NVMe server package commit `4019a0a9333eb8de397176c3669ebee5468a6f2f`; its inspected package manifest declares MIT and it provides a native server/session design. Its `libblock-device`, `libio-vbus`, `drivers-frst` dependencies, DMA/IRQ path, reset lifecycle and exact license closure remain to be inspected.
-- FreeBSD, Linux, NetBSD, OpenBSD and other filesystem implementations can be considered. Donor selection is per exact file/revision, not per OS name. No import is authorized by this plan.
+- FreeBSD, Linux, NetBSD, OpenBSD and other filesystem implementations can be considered. Donor selection is per exact file/revision, not per OS name. No source import is made by this tranche.
 
 Before importing any code, create `docs/components/<component>.md` with exact upstream revision/files, licenses/notices, dependencies, local patches, HIOS adapter, privileges, threat surface, tests, residual risk and update tracking. HIOS top-level distribution license and firmware redistribution rights also need resolution for each relevant component.
 
@@ -280,8 +273,8 @@ For each negative test, verify both the returned status and that no unexpected s
 
 - Review/accept ADR-0008 only after owner review.
 - Keep ADR-0002/0003/0004 as explicit dependencies; do not freeze public ABI.
-- Implement a deterministic host-only block backend with generated disk images.
-- Define an internal prototype request/session model with limits and negative tests.
+- Implement a deterministic host-only read-only block backend with generated disk images.
+- Define an internal read-only session model with generation, rights, request-size and LBA-bound checks.
 - Add no donor code yet.
 
 Exit: host tests cover arithmetic, bounds, ownership, generation, and malformed block requests.
@@ -295,11 +288,11 @@ Exit: host tests cover arithmetic, bounds, ownership, generation, and malformed 
 
 Exit: test matrix passes and an independent source review finds no unresolved high-severity issue in the parser.
 
-### Gate 2 — read-only filesystem prototype
+### Gate 2 — read-only ext2 filesystem prototype
 
-- Implement a first read-only FAT32 volume server behind an internal block-session interface (or explicitly select ext2 after a short comparison review).
-- Support only documented features; reject unknown/unsupported metadata.
-- Add generated valid/corrupt fixtures and directory/file read tests.
+- Implement the owner-selected ext2 read-only parser/server behind the internal read-only block-session interface.
+- Support only the documented ext2 subset; reject unknown/unsupported feature bits and journal/recovery states.
+- Add generated valid/corrupt ext2 fixtures and superblock, group-descriptor, inode, directory, block-map and large-file read tests.
 - Add a minimal VFS façade for mount, root lookup, enumerate, open, read and close.
 
 Exit: parser and VFS tests/fuzzing pass; corrupt metadata and resource exhaustion fail closed; no disk writes occur.
@@ -357,7 +350,7 @@ Exit: verified recovery invariants, rollback, corruption containment and documen
 ## 10. Decisions still required from the owner
 
 - Accept or revise ADR-0008 proposed layering.
-- Decide whether the first read-only proof target should be FAT32 (recommended for first experiment) or ext2 after donor/feature comparison.
+- The first read-only root-filesystem proof is already selected as ext2; FAT32 remains a possible later removable-media candidate.
 - Later, decide permanent writable root filesystem only after feature, recovery, security and licensing comparison.
 - Accept the scope and trust boundary for block-service and VFS internal protocols only after ADR-0002/0003/0004 work is complete.
 
