@@ -11,7 +11,9 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -177,6 +179,28 @@ def create_manifest(
     return manifest
 
 
+def _atomic_write(path: Path, data: bytes) -> None:
+    """Atomically replace an output without following a pre-existing symlink."""
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{path.name}.", dir=path.parent
+    )
+    temporary_path = Path(temporary_name)
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        # os.replace replaces a destination symlink itself; it never follows
+        # that symlink to overwrite its target.
+        os.replace(temporary_path, path)
+    except BaseException:
+        try:
+            temporary_path.unlink()
+        except FileNotFoundError:
+            pass
+        raise
+
+
 def write_manifest(
     artifact_dir: Path,
     *,
@@ -200,11 +224,11 @@ def write_manifest(
     manifest_path = root / "BUILD-MANIFEST.json"
     checksum_path = root / "BUILD-MANIFEST.sha256"
     encoded = (json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8")
-    manifest_path.write_bytes(encoded)
-    checksum_path.write_text(
-        f"{hashlib.sha256(encoded).hexdigest()}  {manifest_path.name}\n",
-        encoding="ascii",
-    )
+    _atomic_write(manifest_path, encoded)
+    checksum = (
+        f"{hashlib.sha256(encoded).hexdigest()}  {manifest_path.name}\n"
+    ).encode("ascii")
+    _atomic_write(checksum_path, checksum)
     return manifest_path, checksum_path
 
 
