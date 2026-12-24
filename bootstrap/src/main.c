@@ -3114,57 +3114,60 @@ static int run_persistent_supervisor_tcb_experiment(
 
 static int cleanup_service_vspace(hios_service_context_t *ctx)
 {
+    if (ctx == NULL || !ctx->journal_ready) {
+        return 0;
+    }
     const char *prefix = ctx->server ? "server" : "client";
-    const seL4_Word frame_indices[] = {
-        HIOS_SVC_TEXT, HIOS_SVC_RODATA, HIOS_SVC_DATA,
-        HIOS_SVC_STACK, HIOS_SVC_IPC, HIOS_SVC_SHARED
-    };
-    const seL4_Word frame_count = ctx->server ? 7 : 6;
-    for (seL4_Word i = 0; i < frame_count; i++) {
-        const seL4_Word index = i < 6 ? frame_indices[i] : HIOS_SVC_PRIVATE;
-        if (unmap_child_frame(ctx->slots[index], prefix) != 0) {
-            return -1;
-        }
-    }
-
-    const seL4_Error pt = seL4_X86_PageTable_Unmap(ctx->slots[HIOS_SVC_PT]);
-    const seL4_Error pd = seL4_X86_PageDirectory_Unmap(ctx->slots[HIOS_SVC_PD]);
-    const seL4_Error pdpt = seL4_X86_PDPT_Unmap(ctx->slots[HIOS_SVC_PDPT]);
-    if (pt != seL4_NoError || pd != seL4_NoError || pdpt != seL4_NoError) {
-        printf("HIOS_SERVICE_ERROR unmap_tables role=%s pt=%u pd=%u pdpt=%u\n",
-               prefix, (unsigned)pt, (unsigned)pd, (unsigned)pdpt);
+    if (service_set_dependencies(ctx) != 0) {
+        puts("HIOS_SERVICE_ERROR rollback_dependency_setup_failed");
         return -1;
     }
-
-    for (seL4_Word slot = 1; slot <= 5; slot++) {
-        const seL4_Error deleted =
-            seL4_CNode_Delete(ctx->cnode_slot, slot, HIOS_CHILD_CNODE_RADIX);
-        if (deleted != seL4_NoError) {
-            printf("HIOS_SERVICE_ERROR delete_child_cspace role=%s child_slot=%" PRIuPTR " result=%u\n",
-                   prefix, (uintptr_t)slot, (unsigned)deleted);
-            return -1;
-        }
-    }
-    const seL4_Error tcb = seL4_CNode_Delete(
-        seL4_CapInitThreadCNode, ctx->tcb_slot, seL4_WordBits);
-    const seL4_Error cnode = seL4_CNode_Delete(
-        seL4_CapInitThreadCNode, ctx->cnode_slot, seL4_WordBits);
-    if (tcb != seL4_NoError || cnode != seL4_NoError) {
-        printf("HIOS_SERVICE_ERROR delete_service_roots role=%s tcb=%u cnode=%u\n",
-               prefix, (unsigned)tcb, (unsigned)cnode);
+    const hios_rollback_status_t status = hios_rollback_execute(&ctx->journal);
+    if (status != HIOS_ROLLBACK_OK) {
+        printf("HIOS_SERVICE_ROLLBACK incomplete role=%s pending=%" PRIuPTR "\n",
+               prefix, (uintptr_t)hios_rollback_pending_count(&ctx->journal));
         return -1;
     }
-
-    for (seL4_Word i = 0; i < ctx->slot_count; i++) {
-        const seL4_Error deleted = seL4_CNode_Delete(
-            seL4_CapInitThreadCNode, ctx->slots[i], seL4_WordBits);
-        if (deleted != seL4_NoError) {
-            printf("HIOS_SERVICE_ERROR delete_vspace_object role=%s slot=%" PRIuPTR " result=%u\n",
-                   prefix, (uintptr_t)ctx->slots[i], (unsigned)deleted);
+    if (hios_resource_release_service_after_revoke(ctx->resource_service_id) != 0) {
+        printf("HIOS_SERVICE_ERROR resource_release_after_revoke role=%s\n", prefix);
+        return -1;
+    }
+    for (seL4_Word i = 0; i < ctx->slot_count; ++i) {
+        if (require_cap_tag(ctx->slots[i], HIOS_CAP_TAG_NULL,
+                            "service_vspace_slot_after_rollback") != 0) {
             return -1;
         }
     }
+    if (require_cap_tag(ctx->tcb_slot, HIOS_CAP_TAG_NULL,
+                        "service_tcb_after_rollback") != 0 ||
+        require_cap_tag(ctx->cnode_slot, HIOS_CAP_TAG_NULL,
+                        "service_cnode_after_rollback") != 0 ||
+        require_cap_tag(ctx->source_slot, HIOS_CAP_TAG_UNTYPED,
+                        "service_source_after_rollback") != 0 ||
+        ctx->child_slots_minted_mask != 0) {
+        return -1;
+    }
+    if (hios_rollback_clear(&ctx->journal) != HIOS_ROLLBACK_OK) {
+        return -1;
+    }
+    ctx->journal_ready = false;
+    ctx->tcb_running = false;
+    puts("HIOS_SERVICE_VSPACE_CLEANUP journal=complete tcb_deleted=1 source_revoked=1");
     return 0;
+}
+
+static int cleanup_service_vspace_with_retries(hios_service_context_t *ctx)
+{
+    for (unsigned attempt = 0; attempt < 3u; ++attempt) {
+        if (cleanup_service_vspace(ctx) == 0) {
+            return 0;
+        }
+        printf("HIOS_SERVICE_ROLLBACK retry=%u pending=%" PRIuPTR "\n",
+               attempt + 1u,
+               ctx == NULL ? 0 :
+               (uintptr_t)hios_rollback_pending_count(&ctx->journal));
+    }
+    return -1;
 }
 
 static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
