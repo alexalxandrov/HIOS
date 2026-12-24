@@ -23,6 +23,7 @@
 #include "hios_framebuffer.h"
 #include "hios_guardian_policy.h"
 #include "hios_resource_accounting.h"
+#include "hios_rollback.h"
 #include <sel4runtime.h>
 
 /* The experiment uses DebugCapIdentify to observe cap tags in the debug
@@ -201,6 +202,7 @@ static int validate_embedded_child_elf(void)
 
 typedef struct {
     seL4_CPtr frame_source;
+    seL4_CPtr tcb_slot;
     seL4_CPtr pml4_slot;
     seL4_CPtr pdpt_slot;
     seL4_CPtr pd_slot;
@@ -213,8 +215,20 @@ typedef struct {
     seL4_CPtr shared_child_frame_slot;
     seL4_CPtr stack_frame_slot;
     seL4_CPtr ipc_frame_slot;
+    hios_rollback_journal_t journal;
+    uint64_t frame_unmap_actions;
+    uint64_t table_unmap_actions;
+    uint64_t delete_actions;
+    uint16_t delete_tokens[12];
+    size_t delete_count;
+    seL4_CPtr table_slots[4];
+    uint8_t table_kinds[4];
+    uint16_t table_tokens[4];
+    size_t table_count;
+    uint16_t suspend_token;
+    uint16_t revoke_token;
+    bool tcb_running;
     bool parent_pt_reused;
-    bool active;
 } hios_child_vspace_context_t;
 
 static int retype_child_object(seL4_CPtr untyped, seL4_Word object_type,
