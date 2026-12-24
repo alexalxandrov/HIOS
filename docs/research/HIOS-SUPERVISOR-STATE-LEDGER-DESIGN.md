@@ -72,6 +72,31 @@ This is an advisory policy result, not a command or capability:
 
 Host tests assert that the intent appears exactly for a successful RUNNING-to-FAULTED transition and remains zero for stale generations, illegal transitions, malformed requests, queries and all ordinary lifecycle transitions. QEMU/OVMF assert the same behaviour through the live four-MR IPC path.
 
+## 9. Bounded Guardian event queue — protocol v4 prototype
+
+Protocol v4 adds EVENT_PUSH, EVENT_PEEK and EVENT_ACK over the existing four-standard-MR request/reply Endpoint pair. The fixed ring has four slots and is stored inside the resident Supervisor registry; it uses no heap, allocator, additional CSpace slot or capability.
+
+This prototype is deliberately single-writer: the bootstrap/Guardian is the only sender on the existing request Endpoint and submits service events to the Supervisor. It is not yet a direct asynchronous delivery path from server/client service TCBs. The transport continues to validate request label, exact MR count, absence of extra caps and sender badge zero before the state module receives an operation.
+
+| Event | Ledger state required |
+|---|---|
+| STARTING | STARTING |
+| RUNNING | RUNNING |
+| HEALTHY | RUNNING |
+| FAULTED | FAULTED |
+| STOPPING | STOPPING |
+| STOPPED | STOPPED |
+
+Event MR1/request_id is a nonzero, strictly increasing global event sequence. EVENT_PUSH accepts only a currently registered fixed service ID at its current generation and an event type consistent with its recorded state. The queue tail is computed from head plus count modulo four. On a full queue it returns QUEUE_FULL without advancing the sequence, allowing the Guardian to retry the same sequence after draining space. Sequence reuse or rollback returns STALE_EVENT.
+
+EVENT_PEEK is non-destructive and returns the current head tuple (sequence, service ID, generation, event type). EVENT_ACK removes only an exact head tuple. An out-of-order or mismatched ACK returns STALE_EVENT and leaves the head unchanged. PEEK/ACK on an empty queue return QUEUE_EMPTY. For these two opcodes, response MR2's state byte carries the event type rather than a service lifecycle state.
+
+An accepted FAULTED push returns the existing advisory ESCALATE_FAULT_TO_GUARDIAN action. It does not authorize the Supervisor to stop or restart a TCB: guardian_executes=0, and the same endpoint-only capability boundary remains. The queue is metadata transport only; the bootstrap still validates event identity/generation and owns lifecycle execution.
+
+Host and live IPC matrices cover ordered delivery, non-destructive peek, exact-head ACK, stale/out-of-order ACK preservation, four-slot saturation, queue-full backpressure, retry of an unconsumed sequence after ACK, ring wraparound, sequence replay rejection, invalid event rejection and FAULTED advisory escalation.
+
+Not implemented by this prototype: direct service-to-supervisor asynchronous event delivery, Notification multiplexing, timeouts, cancellation, event deadlines, priority scheduling, persistent audit storage or Guardian lifecycle execution. Those remain separate design and validation gates. ADR-0002 remains PROPOSED.
+
 ## Explicitly out of scope
 
 This is not a service manager or general service registry. It does not implement or authorize TCB creation/configuration/suspension/resume/deletion/restart; CSpace construction or capability minting/transfer/revocation; frame, Untyped, virtual-memory or ASID allocation; timeout/cancellation/deadline semantics; bounded event queues or backpressure; health-check scheduling; restart policy/backoff; quotas/accounting/admission control; driver/device/IRQ/MMIO/I/O-port/DMA authority; or public ABI stability.

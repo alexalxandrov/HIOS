@@ -8,6 +8,7 @@ on:
       - feature/supervisor-state-ledger-prototype
       - feature/supervisor-guardian-intents
       - feature/target001-native-gop-mode
+      - feature/supervisor-bounded-event-queue
     paths:
       - "tests/**"
       - "tools/**"

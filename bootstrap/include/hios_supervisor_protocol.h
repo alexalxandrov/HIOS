@@ -9,7 +9,8 @@
 #define HIOS_SUPERVISOR_REQUEST_LABEL ((seL4_Word)0x48535251u)
 #define HIOS_SUPERVISOR_REPLY_LABEL ((seL4_Word)0x48535250u)
 
-/* Four-MR wire format: header, request ID, generation, value / status-state-action. */
+/* Request MRs: header, request ID/event sequence, generation, value/event type. */
+/* Reply MR2 packs status/state/action; PEEK/ACK use state for the event type. */
 #define HIOS_SUPERVISOR_WIRE_HEADER(version, opcode, service_id) \
     (((seL4_Word)(version) & 0xffu) | (((seL4_Word)(opcode) & 0xffu) << 8) | \
      (((seL4_Word)(service_id) & 0xffffu) << 16))
