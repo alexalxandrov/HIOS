@@ -4,14 +4,14 @@
 - PR #44 final-head checks: native x86_64/QEMU PASS; UEFI/GRUB2/OVMF PASS; hosted refinement workflow lint PASS; formal X64 one-session proof checkpoint SKIPPED.
 - Opened PR [#45](https://github.com/alexalxandrov/HIOS/pull/45) adding a fixed-capacity dependency-aware rollback journal primitive, Bootstrap CMake integration, and host C tests.
 - Latest PR #45 host CI PASS: 111 rollback journal assertions, ASan/UBSan run PASS, and 103 Python tests PASS. Earlier intermediate compile/test-source defects were corrected. Native QEMU and UEFI/OVMF checks are still running.
-- Important: the journal is not yet wired into child/service VSpace lifecycle code. All four P2 lifecycle findings remain OPEN. No source lifecycle remediation is claimed yet.
+- Important: the journal is not yet wired into child/service VSpace lifecycle code. All five P2 lifecycle findings remain OPEN: HIOS-AUDIT-VSPACE-001/002, HIOS-AUDIT-SERVICE-001/002 and HIOS-AUDIT-TCB-001. No source lifecycle remediation is claimed yet.
 
 ## 2026-12-24 — PR #43 merged; VSpace rollback audit pass 2 opened
 
 - PR [#43](https://github.com/alexalxandrov/HIOS/pull/43) merged to `main` as `7c6f85ae45f346964a59198dc16e0ea73559fa3a`.
 - Final-head CI: host C validator (15 checks) and Python suite (103 tests) PASS; native x86_64/QEMU PASS; UEFI/GRUB2/OVMF PASS; workflow lint PASS. X64 one-session proof checkpoint SKIPPED.
 - Began manual review of child and service VSpace construction, error exits, TCB suspend ordering, and cleanup call sites.
-- Confirmed four P2 lifecycle findings, HIOS-AUDIT-VSPACE-001/002 and HIOS-AUDIT-SERVICE-001/002. The current cleanup paths are not rollback-safe after partial construction and are not retry-safe after partial teardown. Exact ranges and remediation design are in [AUDIT-COVERAGE.md](security/AUDIT-COVERAGE.md).
+- Confirmed four initial P2 lifecycle findings, HIOS-AUDIT-VSPACE-001/002 and HIOS-AUDIT-SERVICE-001/002. A later pass added HIOS-AUDIT-TCB-001 for post-resume failure exits that do not guarantee TCB suspension/teardown. The current cleanup paths are not rollback-safe after partial construction and are not retry-safe after partial teardown. Exact ranges and remediation design are in [AUDIT-COVERAGE.md](security/AUDIT-COVERAGE.md).
 - No source changes or fault-injection tests were made in this pass. Do not call the findings exploit demonstrations. Next implementation tranche: add a per-resource rollback journal with host fault-injection tests, then rerun QEMU and UEFI/OVMF.
 
 
