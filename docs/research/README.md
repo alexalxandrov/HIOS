@@ -38,9 +38,9 @@ GitHub issues are the execution tickets for these work orders. Each ticket links
 
 - These are research tasks. Do not write kernel, driver, bootloader, or security-critical implementation code in this phase.
 - Do not change ADR status or reopen the accepted kernel-family choice absent concrete blocking evidence. Configuration/framework recommendations must be separately scoped.
-- Do not add Genode code, dependencies, or wholesale Genode subsystems. Genode is reference-only.
+- All OS projects, including Genode, Windows/NT/ReactOS, macOS/Darwin/XNU, Linux, BSD and others, are eligible donors. Direct copying and whole-component imports are allowed when exact license/provenance permits and full security/integration review is completed.
 - No VM-based system composition. QEMU or another emulator may be used for research/testing only.
-- Do not import source code while researching. Identify exact candidate files and licenses; request a separate import review.
+- Research does not itself perform imports, but it may identify and recommend exact files or whole components for direct copying. Any actual import must follow DONOR_POLICY.md and have a complete provenance, license, dependency and security review.
 - Prefer primary sources: official project documentation, upstream repositories, specifications, release notes, and papers.
 - For every important claim, provide a URL and the date checked. Distinguish source fact, inference, and recommendation.
 - Never assume that a Linux driver can be moved unchanged to a microkernel. Map its kernel dependencies.
@@ -87,7 +87,7 @@ These are ready-to-delegate work orders. Creating an issue does not itself start
 |---|---|---|
 | [Target 001 driver survey](reports/REPORT-C-DRIVERS.md) | INITIAL / PARTIAL | Source-based synthesis added 2026-12-20. Not an independent-agent report, hardware validation, code-import approval, or completion of Issue #3. |
 
-The report currently recommends GOP for first display, FreeBSD NVMe and xHCI as the first driver donor candidates, and FreeBSD native iwx as a later AX200 candidate subject to firmware and file-level licensing review. The observed xHCI IOMMU group includes Intel shared SRAM; do not assume function-level separation.
+The report's FreeBSD NVMe/xHCI/i wx candidates remain candidates, not exclusive donor choices. Re-evaluate equivalent Windows, macOS/Darwin, Linux, BSD and other implementations where they offer a stronger fit; direct code reuse is permitted subject to the universal donor policy. The observed xHCI IOMMU group includes Intel shared SRAM; do not assume function-level separation.
 
 The preliminary comparison is historical context; ADR-0001 selects standalone seL4. Issue #3 remains open for deeper, independently checked driver/dependency analysis.
 
