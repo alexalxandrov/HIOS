@@ -382,7 +382,7 @@ static void hios_persistent_supervisor_loop(
         const seL4_Uint32 actual =
             seL4_DebugCapIdentify((seL4_CPtr)slot);
         const seL4_Uint32 expected =
-            (slot == 1 || slot == 2) ? (seL4_Uint32)notification_tag : 0u;
+            slot == 2 ? (seL4_Uint32)notification_tag : 0u;
         if (actual != expected) {
             for (;;) seL4_Yield();
         }
