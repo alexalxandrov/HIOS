@@ -16,6 +16,9 @@ from typing import Final
 from tools.hios_bootinfo import (
     MAX_UNTYPED_BITS,
     MIN_UNTYPED_BITS,
+    INITIAL_CAP_SLOTS,
+    MIN_ROOT_CNODE_SIZE_BITS,
+    MAX_ROOT_CNODE_SIZE_BITS,
     BootInfo,
     UntypedDescriptor,
 )
@@ -67,6 +70,15 @@ def build_untyped_inventory(bootinfo: BootInfo) -> tuple[UntypedRecord, ...]:
     refuses inconsistent synthetic or future BootInfo objects rather than
     silently truncating or inventing slots.
     """
+    cnode_bits = bootinfo.init_thread_cnode_size_bits
+    if (
+        isinstance(cnode_bits, bool)
+        or not isinstance(cnode_bits, int)
+        or not MIN_ROOT_CNODE_SIZE_BITS <= cnode_bits <= MAX_ROOT_CNODE_SIZE_BITS
+    ):
+        raise ValueError("root CNode size bits are invalid")
+    cnode_slot_count = 1 << cnode_bits
+
     region = bootinfo.region("untyped")
     if (
         isinstance(region.start, bool)
@@ -77,6 +89,10 @@ def build_untyped_inventory(bootinfo: BootInfo) -> tuple[UntypedRecord, ...]:
         or region.end < region.start
     ):
         raise ValueError("untyped slot region is invalid")
+    if region.end > cnode_slot_count:
+        raise ValueError("untyped slot region exceeds root CNode capacity")
+    if region.count and region.start < INITIAL_CAP_SLOTS:
+        raise ValueError("untyped slot region overlaps fixed initial capability slots")
     if region.count != len(bootinfo.untyped_descriptors):
         raise ValueError("untyped slot count does not match descriptor count")
 

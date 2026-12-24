@@ -22,6 +22,7 @@ from tools.hios_bootinfo import (
     BootInfoError,
     BootInfoProfile,
     ExtraBootInfoChunk,
+    SlotRegion,
     UntypedDescriptor,
     parse_bootinfo,
     parse_x86_memory_map_chunk,
@@ -414,6 +415,37 @@ class BootInfoParserTests(unittest.TestCase):
             build_untyped_inventory(inconsistent)
 
 
+
+    def test_untyped_inventory_rejects_region_beyond_root_cnode(self) -> None:
+        frame, extra = make_fixture()
+        info = parse_bootinfo(frame, extra)
+        regions = tuple(
+            (name, SlotRegion(1 << 12, (1 << 12) + 1) if name == "untyped" else region)
+            for name, region in info.slot_regions
+        )
+        malformed = replace(info, slot_regions=regions)
+        with self.assertRaisesRegex(ValueError, "exceeds root CNode capacity"):
+            build_untyped_inventory(malformed)
+
+    def test_untyped_inventory_rejects_fixed_initial_cap_slots(self) -> None:
+        frame, extra = make_fixture()
+        info = parse_bootinfo(frame, extra)
+        regions = tuple(
+            (name, SlotRegion(4, 5) if name == "untyped" else region)
+            for name, region in info.slot_regions
+        )
+        malformed = replace(info, slot_regions=regions)
+        with self.assertRaisesRegex(ValueError, "overlaps fixed initial"):
+            build_untyped_inventory(malformed)
+
+    def test_untyped_inventory_rejects_invalid_manual_cnode_size_bits(self) -> None:
+        frame, extra = make_fixture()
+        info = parse_bootinfo(frame, extra)
+        for invalid in (True, 0, 64, 12.0):
+            with self.subTest(invalid=invalid):
+                malformed = replace(info, init_thread_cnode_size_bits=invalid)
+                with self.assertRaisesRegex(ValueError, "root CNode size bits"):
+                    build_untyped_inventory(malformed)
 
     def test_untyped_inventory_rejects_misaligned_manual_descriptor(self) -> None:
         frame, extra = make_fixture()
