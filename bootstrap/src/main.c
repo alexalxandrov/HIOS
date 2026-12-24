@@ -165,6 +165,15 @@ typedef struct __attribute__((packed)) {
     uint64_t align;
 } hios_elf64_phdr_t;
 
+#define HIOS_ELF_PT_LOAD 1u
+#define HIOS_ELF_PT_DYNAMIC 2u
+#define HIOS_ELF_PT_INTERP 3u
+#define HIOS_ELF_PT_TLS 7u
+#define HIOS_ELF_PT_GNU_STACK 0x6474e551u
+#define HIOS_ELF_PF_X 1u
+#define HIOS_ELF_PF_W 2u
+#define HIOS_ELF_PF_R 4u
+
 static bool child_elf_instruction_pointer_is_rx(seL4_Word ip)
 {
     const hios_elf64_ehdr_t *header =
@@ -181,15 +190,6 @@ static bool child_elf_instruction_pointer_is_rx(seL4_Word ip)
     }
     return false;
 }
-
-#define HIOS_ELF_PT_LOAD 1u
-#define HIOS_ELF_PT_DYNAMIC 2u
-#define HIOS_ELF_PT_INTERP 3u
-#define HIOS_ELF_PT_TLS 7u
-#define HIOS_ELF_PT_GNU_STACK 0x6474e551u
-#define HIOS_ELF_PF_X 1u
-#define HIOS_ELF_PF_W 2u
-#define HIOS_ELF_PF_R 4u
 
 static int validate_embedded_child_elf(void)
 {
