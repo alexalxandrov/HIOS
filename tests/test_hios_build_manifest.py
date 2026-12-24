@@ -142,6 +142,24 @@ class HIOSBuildManifestTests(unittest.TestCase):
             f"{expected}  BUILD-MANIFEST.json\n",
         )
 
+    def test_symlinked_sha256sums_is_rejected(self) -> None:
+        sums_path = self.root / "SHA256SUMS"
+        target = self.root / "checksums-copy.txt"
+        target.write_text(sums_path.read_text(encoding="ascii"), encoding="ascii")
+        sums_path.unlink()
+        sums_path.symlink_to(target.name)
+        with self.assertRaisesRegex(ManifestError, "SHA256SUMS is not a regular file"):
+            self._create()
+
+    def test_symlinked_bootstrap_identity_is_rejected(self) -> None:
+        identity_path = self.root / "bootstrap-run-identity.json"
+        target = self.root / "identity-copy.json"
+        target.write_bytes(identity_path.read_bytes())
+        identity_path.unlink()
+        identity_path.symlink_to(target.name)
+        with self.assertRaisesRegex(ManifestError, "bootstrap run identity is not a regular file"):
+            self._create()
+
     def test_modified_image_is_rejected_by_sha256sums(self) -> None:
         (self.root / "hios-uefi-usb.img").write_bytes(b"modified")
         with self.assertRaisesRegex(ManifestError, "SHA-256 mismatch"):
