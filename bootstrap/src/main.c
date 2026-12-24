@@ -5034,7 +5034,7 @@ int main(int argc, char *argv[])
      * Render an early visual checkpoint before the disposable runtime tests.
      * The serial checkpoint above is emitted even when display setup is
      * unavailable. Framebuffer caps occupy a dedicated range below the final
-     * 12 CNode slots reserved by the child execute/VSpace experiments.
+     * 19 CNode slots reserved by the child execute/VSpace experiments.
      */
     puts("HIOS_DIAG_STAGE framebuffer_prepare_begin");
     hios_debug_screen_log("FRAMEBUFFER MAP BEGIN");
