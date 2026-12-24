@@ -1,10 +1,11 @@
-## 2026-12-24 — PR #44 merged; rollback journal core submitted
+## 2026-12-24 — PR #45 merged; child VSpace rollback integration in progress
 
-- PR [#44](https://github.com/alexalxandrov/HIOS/pull/44) merged as `9f96cf7b296d21e63e37089c7578bd6eeb359d27`. The VSpace/service lifecycle findings are now recorded on main.
-- PR #44 final-head checks: native x86_64/QEMU PASS; UEFI/GRUB2/OVMF PASS; hosted refinement workflow lint PASS; formal X64 one-session proof checkpoint SKIPPED.
-- Opened PR [#45](https://github.com/alexalxandrov/HIOS/pull/45) adding a fixed-capacity dependency-aware rollback journal primitive, Bootstrap CMake integration, and host C tests.
-- Latest PR #45 host CI PASS: 118 rollback journal assertions, ASan/UBSan, and 103 Python tests. Native x86_64/QEMU PASS on current code. UEFI/GRUB2/OVMF is still running. The journal remains a tested primitive and is not yet integrated into VSpace/service lifecycle code.
-- Important: the journal is not yet wired into child/service VSpace lifecycle code. All five P2 lifecycle findings remain OPEN: HIOS-AUDIT-VSPACE-001/002, HIOS-AUDIT-SERVICE-001/002 and HIOS-AUDIT-TCB-001. No source lifecycle remediation is claimed yet.
+- PR [#45](https://github.com/alexalxandrov/HIOS/pull/45) merged as `67ceecc01646c566053a89b34487977b28134b5b`.
+- PR #45 final-head checks: rollback host tests (118 assertions), ASan/UBSan, Python suite (103 tests), native x86_64/QEMU, UEFI/GRUB2/OVMF, and workflow lint PASS. Formal X64 one-session proof checkpoint SKIPPED.
+- PR [#46](https://github.com/alexalxandrov/HIOS/pull/46) is being prepared: child VSpace creation/cleanup now uses the rollback journal, including TCB suspension and deletion before VSpace unmaps, dependency-ordered table teardown, source revoke last, and bounded retries.
+- Added a host test for TCB-suspend failure: dependent frame/table unmaps, cap deletion and source revoke must remain blocked until suspension succeeds.
+- PR #46 latest host CI PASS: 136 rollback assertions, ASan/UBSan, and 103 Python tests. Workflow lint PASS; QEMU latest-head PASS: 10 independent cold boots, child VSpace cleanup, service cycles, resident supervisor, W^X and NX-disabled fail-closed test. UEFI/GRUB2/OVMF is still running. Service VSpace rollback and service/resident-supervisor post-resume failure paths remain open. No security sign-off is claimed.
+
 
 ## 2026-12-24 — PR #43 merged; VSpace rollback audit pass 2 opened
 
