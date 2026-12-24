@@ -183,3 +183,12 @@ The read-only source lock recorder at tools/record-source-lock.sh records exact 
 ## seL4 boot-chain qualification
 
 [SEL4-BOOT-CHAIN-PLAN.md](SEL4-BOOT-CHAIN-PLAN.md) treats UEFI → bootloader → Multiboot → seL4 → initial task as a separate TCB. GRUB2 UEFI + Multiboot is the first emulated candidate based on the upstream PC99 example, but is not selected. Signed ELF kernel/rootserver validation, GRUB lockdown, TPM measurement, rollback and recovery must be demonstrated before any physical boot.
+
+
+## Owner-directed universal donor and security policy — 2026-12-24
+
+The donor model is no longer restricted to selective reference use: all OS ecosystems, explicitly Windows and macOS/Darwin alongside Linux, BSD and others, are full code donors. Direct copying and adaptation of source fragments, large components or complete subsystems is in scope where the exact license permits. No OS is categorically reference-only. See [DONOR_POLICY.md](../DONOR_POLICY.md) and the [controlling universal donor/security/source-build policy](../UNIVERSAL-DONOR-SECURITY-AND-SOURCE-BUILD-POLICY.md).
+
+Security review covers the complete existing and future repository line-by-line and component-by-component. Findings must be fixed or explicitly dispositioned with regression evidence. The target install model compiles every program and component, including system components, from pinned source during installation with maximum practical debugging enabled. These are project requirements, not completed implementation claims.
+
+Older research reports may contain earlier donor classifications (for example, "reference-only", "not a donor" or "do not copy"). Treat those statements as historical conclusions superseded by the owner direction above; retain their technical observations and file-level licensing cautions, but re-evaluate donor eligibility under the current policy. No report can waive licensing or security gates.

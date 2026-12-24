@@ -159,3 +159,17 @@ The selected kernel and release add the following explicit constraints. These ar
 - Capability/address-space isolation must not be presented as a complete side-channel defense.
 
 These risks are release- and architecture-specific. Recheck them whenever HIOS updates the seL4 source baseline; do not automatically carry this 17.0.0 assessment into a later release without reviewing its matching CAVEATS and source.
+
+
+## Whole-repository code audit requirement — owner direction 2026-12-24
+
+The security review scope includes **all existing and future HIOS code**, not only new donor imports. Every source line and component must be covered by an appropriate review process. This includes boot code, kernel-facing code, drivers, services, applications, generated code, build scripts, package recipes, test harnesses and third-party dependencies.
+
+Use layered methods: manual line-level review, static analysis, compiler diagnostics, unit/property/state-machine tests, fuzzing, applicable sanitizers, dependency/provenance audits, reproducible-build checks and targeted dynamic/hardware testing. Track each finding with affected revision/lines, severity, exploitability, remediation or explicit disposition, regression test and re-review. Fix or patch vulnerabilities before accepting affected code at its intended trust level. Prior test passes and successful boots do not exempt existing code.
+
+This is a continuous assurance requirement, not a claim that perfect analysis or zero vulnerabilities is achievable. Security reports must state coverage, methods, tool versions and residual risks.
+
+
+## Donor code supply-chain risks
+
+All operating systems are eligible donor ecosystems, including Windows and macOS/Darwin, as well as Linux, BSD and others. Direct code copying and substantial component reuse are permitted where licensing allows. This expands rather than relaxes the threat model: donor source, build scripts, transitive dependencies, generated files and firmware blobs must be treated as supply-chain inputs. Provenance, immutable revisions, license review, vulnerability history, patch tracking, dependency closure and HIOS privilege boundaries are mandatory.

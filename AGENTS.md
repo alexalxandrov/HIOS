@@ -9,11 +9,11 @@ HIOS is an independent, security-first, native bare-metal operating system. The 
 ## Hard constraints
 
 1. **Do not introduce virtual machines as an architectural layer.** Do not propose or implement Linux VM, QNX VM, Windows VM, or a VM-based composition model as the normal system design. Emulator use for development/testing is allowed; it is not part of the target OS architecture.
-2. **Do not turn HIOS into Genode or import Genode subsystems.** Genode is reference-only: inspect its architecture, source code, interfaces, and techniques to learn. No copied code, linked dependencies, wholesale subsystem adoption, or Genode-derived base unless the owner explicitly revises this rule.
+2. **Any OS may be a donor.** Windows, macOS/Darwin, Linux, BSD, Genode, QNX (where rights permit), seL4 ecosystem projects and any other OS/software project may supply ideas, code fragments, large code sections or complete components. Direct copying and adaptation are in scope when the exact license and distribution rights permit it. No donor is reference-only solely because of its identity; the owner's universal donor policy supersedes older donor restrictions. Preserve one coherent HIOS architecture and security model.
 3. **Use the accepted kernel decision.** Standalone upstream seL4 is the owner-approved HIOS kernel foundation (ADR-0001 ACCEPTED, 2026-12-20). Do not silently replace it or treat L4Re/Fiasco as an equal primary candidate. L4Re remains a conditional fallback/reference only if evidence shows a mandatory requirement is blocked. The exact seL4 configuration, SMP, IOMMU, boot chain and hardware still require qualification.
-4. **Do not import code just because it is open source.** Check the exact repository, version, file-level license, copyright notices, provenance, dependencies, security history, architecture assumptions, and maintenance status.
-5. **ReactOS is a candidate donor, not a blanket permission.** Review files and licensing individually. Keep any future NT/Win32 compatibility work outside the trusted core unless explicitly approved.
-6. **QNX is primarily an architectural reference unless a specific component is demonstrably available under terms permitting the intended use.** Never copy proprietary QNX code or assets.
+4. **Do not import code without review.** Direct copying is allowed as a technique, not as a waiver of legal or engineering obligations. Check exact repository/revision, file-level license, copyright notices, provenance, dependencies, security history, architecture assumptions, maintenance and vulnerability status. Record every imported component.
+5. **Windows and macOS are full donor ecosystems.** They participate alongside Linux, BSD and all other systems in donor research, code reuse, component porting and compatibility work. Review exact source and licenses per component; do not impose an OS-wide exclusion. Keep imported components within explicitly designed HIOS trust boundaries.
+6. **Respect actual rights.** No proprietary or otherwise restricted code may be copied or distributed without permission. Publicly available source is not automatically reusable. Preserve notices and satisfy license obligations.
 7. **Never claim formal verification for the complete HIOS system because seL4 is verified.** Verification properties apply only to the exact verified kernel/configuration and assumptions, not automatically to drivers, boot chain, services, hardware, or the desktop.
 8. **Do not claim that scanning proves a file safe.** Use quarantine, provenance, signatures, execution control, isolation, and integrity enforcement as separate mechanisms.
 9. **Never weaken security to make a demo work without documenting the trade-off and obtaining owner approval.**
@@ -90,3 +90,12 @@ Only the project owner can mark a major architectural decision accepted.
 ## Communication
 
 Be precise. Do not disguise a prototype as production code. Do not say a component is secure merely because it is written in Rust, uses a microkernel, has a signature, or passes a scanner. Explain the actual enforcement boundary.
+
+
+## Universal donor, security audit and install-time build requirements
+
+Follow [Universal donor, security-audit and source-build policy](docs/UNIVERSAL-DONOR-SECURITY-AND-SOURCE-BUILD-POLICY.md) as the controlling project policy.
+
+- All existing and new HIOS code is in scope for continuous, line-by-line and component-level security review. Prior implementation, tests or successful boots do not exempt code. Findings must be fixed/patches applied or explicitly dispositioned before acceptance at the relevant trust level.
+- The long-term installation model compiles **every** program and component, including system components, during installation. The default requested profile is maximum practical debugging: symbols, strict diagnostics, assertions, applicable sanitizers, frame pointers/unwind data and retained logs. Document flags that are incompatible with freestanding or target-specific code rather than silently disabling them.
+- These are project requirements, not claims that the complete audit or install-time compiler already exists.
