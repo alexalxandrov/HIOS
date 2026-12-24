@@ -215,9 +215,9 @@ Baseline: main commit `7c6f85ae45f346964a59198dc16e0ea73559fa3a`; `bootstrap/src
 - The source Untyped revoke is last and depends on deletion of all created/copy capabilities.
 - The context has static lifetime in the caller, so failed rollback state is not lost when setup returns. Cleanup retries transient failures up to three times.
 - Reused framebuffer parent page-table capability is deliberately not deleted; its presence is checked after rollback.
-- Host tests now model a one-shot TCB-suspend failure and assert that no dependent unmap/delete/revoke occurs until suspension succeeds.
+- Host tests model a one-shot TCB-suspend failure and assert the order suspend → delete TCB → unmap frames → unmap tables → delete VSpace caps → revoke source. Latest host job `159545701047` PASS: `HIOS_ROLLBACK_TEST checks=136 failures=0`; ASan/UBSan PASS; Python unittest discovery PASS (103 tests).
 
-**Still not implemented:** service VSpace journaling, supervisor/service post-resume containment, syscall-level fault injection after every real seL4 operation, and exhaustive cleanup failure injection. The child integration has not yet passed CI or QEMU/OVMF at this branch head. Do not mark any lifecycle finding closed until those checks pass.
+**Still not implemented:** service VSpace journaling, supervisor/service post-resume containment, syscall-level fault injection after every real seL4 operation, and exhaustive cleanup failure injection. Host tests and workflow lint pass. Native QEMU and UEFI/OVMF are still running on the latest branch head. Do not mark any lifecycle finding closed until those checks pass.
 
 These are lifecycle/reliability/security-hardening findings, not evidence of an exploitable remote vulnerability.
 
@@ -244,7 +244,7 @@ The journal uses fixed storage (64 actions, no heap allocation), reverse-order e
 | File | Blob SHA | Lines | Review status |
 |---|---|---:|---|
 | \`bootstrap/src/main.c\` | \`49f8adb0b9ff3ff2ee257f0d7383d0bd06476aeb\` | 4970 | NOT REVIEWED — CI and runtime validation pending |
-| \`tests/c/hios_rollback_test.c\` | \`d79b87ad92667c49b8cc85404ac29883926a73aa\` | 238 | NOT REVIEWED — new dependency-order test pending CI |
+| \`tests/c/hios_rollback_test.c\` | \`d79b87ad92667c49b8cc85404ac29883926a73aa\` | 238 | PASS 1 — 136 host assertions and ASan/UBSan pass; source integration pending QEMU/OVMF |
 
 Source ranges: child rollback context and callbacks \`203-590\`; child VSpace setup \`628-929\`; journal cleanup and retry wrapper \`931-1000\`; caller error and normal teardown \`3942-4005\`.
 
