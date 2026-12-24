@@ -9,6 +9,8 @@ on:
       - 'tests/c/hios_storage_test.c'
       - 'tests/c/hios_ext2_test.c'
       - 'tests/c/hios_storage_mount_test.c'
+      - 'tests/c/hios_vfs_test.c'
+      - 'services/vfs/**'
       - '.github/workflows/hios-storage-host.yml'
   pull_request:
     paths:
@@ -16,6 +18,8 @@ on:
       - 'tests/c/hios_storage_test.c'
       - 'tests/c/hios_ext2_test.c'
       - 'tests/c/hios_storage_mount_test.c'
+      - 'tests/c/hios_vfs_test.c'
+      - 'services/vfs/**'
       - '.github/workflows/hios-storage-host.yml'
 
 permissions:
@@ -51,6 +55,15 @@ jobs:
             services/storage/src/hios_ext2.c services/storage/src/hios_storage.c \
             -o "$RUNNER_TEMP/hios-storage-mount-test"
           "$RUNNER_TEMP/hios-storage-mount-test"
+      - name: Compile and run read-only VFS path tests
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -I services/storage/include -I services/vfs/include \
+            tests/c/hios_vfs_test.c services/storage/src/hios_block.c \
+            services/storage/src/hios_ext2.c services/vfs/src/hios_vfs.c \
+            -o "$RUNNER_TEMP/hios-vfs-test"
+          "$RUNNER_TEMP/hios-vfs-test"
       - name: Run GPT and ext2 tests under ASan and UBSan
         run: |
           set -Eeuo pipefail
@@ -76,6 +89,14 @@ jobs:
             -o "$RUNNER_TEMP/hios-storage-mount-sanitized"
           ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
             UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-storage-mount-sanitized"
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -fno-omit-frame-pointer -fsanitize=address,undefined \
+            -I services/storage/include -I services/vfs/include \
+            tests/c/hios_vfs_test.c services/storage/src/hios_block.c \
+            services/storage/src/hios_ext2.c services/vfs/src/hios_vfs.c \
+            -o "$RUNNER_TEMP/hios-vfs-sanitized"
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+            UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-vfs-sanitized"
       - name: Configure and run CMake/CTest
         run: |
           cmake -S services/storage -B "$RUNNER_TEMP/hios-storage-build" -DBUILD_TESTING=ON
