@@ -7,8 +7,7 @@
 static int find_token(const hios_rollback_journal_t *journal,
                       uint16_t token, size_t *index_out)
 {
-    if (journal == NULL || token == HIOS_ROLLBACK_NO_DEPENDENCY ||
-        index_out == NULL) {
+    if (journal == NULL || token == 0 || index_out == NULL) {
         return 0;
     }
     for (size_t i = 0; i < journal->count; ++i) {
@@ -29,8 +28,8 @@ void hios_rollback_init(hios_rollback_journal_t *journal)
         journal->actions[i].rollback = NULL;
         journal->actions[i].context = NULL;
         journal->actions[i].resource = 0;
+        journal->actions[i].dependencies = HIOS_ROLLBACK_NO_DEPENDENCIES;
         journal->actions[i].token = 0;
-        journal->actions[i].depends_on = HIOS_ROLLBACK_NO_DEPENDENCY;
         journal->actions[i].pending = 0;
     }
     journal->count = 0;
@@ -42,7 +41,7 @@ hios_rollback_status_t hios_rollback_push(
     hios_rollback_fn rollback,
     void *context,
     uintptr_t resource,
-    uint16_t depends_on,
+    uint64_t dependencies,
     uint16_t *token_out)
 {
     if (journal == NULL || rollback == NULL || token_out == NULL) {
@@ -51,7 +50,7 @@ hios_rollback_status_t hios_rollback_push(
     if (journal->count >= HIOS_ROLLBACK_MAX_ACTIONS) {
         return HIOS_ROLLBACK_FULL;
     }
-    if (journal->next_token == HIOS_ROLLBACK_NO_DEPENDENCY) {
+    if (journal->next_token == 0) {
         return HIOS_ROLLBACK_TOKEN_EXHAUSTED;
     }
 
@@ -60,8 +59,8 @@ hios_rollback_status_t hios_rollback_push(
     action->rollback = rollback;
     action->context = context;
     action->resource = resource;
+    action->dependencies = dependencies;
     action->token = token;
-    action->depends_on = depends_on;
     action->pending = 1;
     journal->count++;
     journal->next_token = (uint16_t)(token + 1u);
@@ -69,17 +68,57 @@ hios_rollback_status_t hios_rollback_push(
     return HIOS_ROLLBACK_OK;
 }
 
+hios_rollback_status_t hios_rollback_set_dependencies(
+    hios_rollback_journal_t *journal, uint16_t token, uint64_t dependencies)
+{
+    size_t index = 0;
+    if (!find_token(journal, token, &index)) {
+        return HIOS_ROLLBACK_BAD_ARGUMENT;
+    }
+    journal->actions[index].dependencies = dependencies;
+    return HIOS_ROLLBACK_OK;
+}
+
+hios_rollback_status_t hios_rollback_mark_complete(
+    hios_rollback_journal_t *journal, uint16_t token)
+{
+    size_t index = 0;
+    if (!find_token(journal, token, &index)) {
+        return HIOS_ROLLBACK_BAD_ARGUMENT;
+    }
+    journal->actions[index].pending = 0;
+    return HIOS_ROLLBACK_OK;
+}
+
 static hios_rollback_status_t validate_dependencies(
     const hios_rollback_journal_t *journal)
 {
+    const uint64_t valid_mask = journal->count == HIOS_ROLLBACK_MAX_ACTIONS
+        ? UINT64_MAX : ((UINT64_C(1) << journal->count) - 1u);
+    uint64_t resolved = 0;
+
     for (size_t i = 0; i < journal->count; ++i) {
-        const uint16_t dependency = journal->actions[i].depends_on;
-        if (dependency == HIOS_ROLLBACK_NO_DEPENDENCY) {
-            continue;
+        const uint64_t own_bit = UINT64_C(1) << i;
+        const uint64_t dependencies = journal->actions[i].dependencies;
+        if ((dependencies & ~valid_mask) != 0 ||
+            (dependencies & own_bit) != 0) {
+            return HIOS_ROLLBACK_BAD_DEPENDENCY;
         }
-        size_t dependency_index = 0;
-        if (!find_token(journal, dependency, &dependency_index) ||
-            dependency_index <= i) {
+    }
+
+    while (resolved != valid_mask) {
+        bool progress = false;
+        for (size_t i = 0; i < journal->count; ++i) {
+            const uint64_t bit = UINT64_C(1) << i;
+            if ((resolved & bit) != 0) {
+                continue;
+            }
+            if ((journal->actions[i].dependencies & ~resolved) == 0) {
+                resolved |= bit;
+                progress = true;
+            }
+        }
+        if (!progress) {
             return HIOS_ROLLBACK_BAD_DEPENDENCY;
         }
     }
@@ -96,24 +135,38 @@ hios_rollback_status_t hios_rollback_execute(hios_rollback_journal_t *journal)
         return validation;
     }
 
-    for (size_t cursor = journal->count; cursor > 0; --cursor) {
-        hios_rollback_action_t *action = &journal->actions[cursor - 1u];
-        if (action->pending == 0) {
-            continue;
-        }
-
-        if (action->depends_on != HIOS_ROLLBACK_NO_DEPENDENCY) {
-            size_t dependency_index = 0;
-            (void)find_token(journal, action->depends_on, &dependency_index);
-            if (journal->actions[dependency_index].pending != 0) {
+    uint64_t attempted = 0;
+    bool progress;
+    do {
+        progress = false;
+        for (size_t cursor = journal->count; cursor > 0; --cursor) {
+            const size_t index = cursor - 1u;
+            hios_rollback_action_t *action = &journal->actions[index];
+            const uint64_t bit = UINT64_C(1) << index;
+            if (action->pending == 0 || (attempted & bit) != 0) {
                 continue;
             }
-        }
 
-        if (action->rollback(action->context, action->resource) == 0) {
-            action->pending = 0;
+            bool ready = true;
+            for (size_t dependency = 0; dependency < journal->count; ++dependency) {
+                const uint64_t dependency_bit = UINT64_C(1) << dependency;
+                if ((action->dependencies & dependency_bit) != 0 &&
+                    journal->actions[dependency].pending != 0) {
+                    ready = false;
+                    break;
+                }
+            }
+            if (!ready) {
+                continue;
+            }
+
+            attempted |= bit;
+            if (action->rollback(action->context, action->resource) == 0) {
+                action->pending = 0;
+                progress = true;
+            }
         }
-    }
+    } while (progress);
 
     return hios_rollback_pending_count(journal) == 0
         ? HIOS_ROLLBACK_OK : HIOS_ROLLBACK_INCOMPLETE;
