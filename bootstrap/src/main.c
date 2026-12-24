@@ -24,6 +24,8 @@
 #include "hios_guardian_policy.h"
 #include "hios_resource_accounting.h"
 #include "hios_rollback.h"
+#include "hios_supervisor_ipc.h"
+#include "hios_fault_injection.h"
 #include <sel4runtime.h>
 
 /* The experiment uses DebugCapIdentify to observe cap tags in the debug
@@ -43,7 +45,12 @@
 #define HIOS_CHILD_CNODE_GUARD_BITS (seL4_WordBits - HIOS_CHILD_CNODE_RADIX)
 #define HIOS_CHILD_MESSAGE_LABEL 0x48494f53u
 #define HIOS_CHILD_PRIORITY 100u
-#define HIOS_EXEC_TEST_VADDR 0x00580000u
+#define HIOS_SUPERVISOR_SHARED_ROOT_VADDR ((seL4_Word)0x00580000u)
+#define HIOS_SERVICE_STAGING_VADDR ((seL4_Word)0x00590000u)
+#define HIOS_EXEC_TEST_VADDR 0x005a0000u
+#define HIOS_SUPERVISOR_IPC_TIMEOUT_TICKS UINT64_C(250000000)
+#define HIOS_SUPERVISOR_IPC_MAX_POLLS UINT64_C(1000000)
+#define HIOS_SUPERVISOR_RESPONSE_BADGE ((seL4_Word)0x48525350u)
 #define HIOS_SERVICE_REQUEST_LABEL ((seL4_Word)0x48495352u)
 #define HIOS_SERVICE_REPLY_LABEL ((seL4_Word)0x48495350u)
 #define HIOS_SERVICE_STATUS_LABEL ((seL4_Word)0x48495354u)
@@ -71,6 +78,24 @@ static seL4_Word hios_used_untyped_count;
 static hios_resource_ledger_t hios_resource_ledger;
 static seL4_CPtr hios_supervisor_request_endpoint = (seL4_CPtr)-1;
 static seL4_CPtr hios_supervisor_reply_endpoint = (seL4_CPtr)-1;
+static hios_supervisor_ipc_area_t *hios_supervisor_ipc_area;
+static seL4_Uint32 hios_supervisor_notification_tag;
+static bool hios_fault_injection_supervisor_scope;
+#ifndef HIOS_FAULT_INJECT_OPERATION
+#define HIOS_FAULT_INJECT_OPERATION 0u
+#endif
+#ifndef HIOS_FAULT_INJECT_OCCURRENCE
+#define HIOS_FAULT_INJECT_OCCURRENCE 1u
+#endif
+#ifndef HIOS_FAULT_INJECT_STARTUP_ABORT
+#define HIOS_FAULT_INJECT_STARTUP_ABORT 0
+#endif
+static hios_fault_injector_t hios_fault_injector = {
+    .operation = HIOS_FAULT_INJECT_OPERATION,
+    .fail_on_occurrence = HIOS_FAULT_INJECT_OCCURRENCE,
+    .matching_calls = 0,
+    .triggered = 0
+};
 static seL4_CPtr hios_supervisor_source_slot = (seL4_CPtr)-1;
 static seL4_CPtr hios_supervisor_cnode_slot = (seL4_CPtr)-1;
 static seL4_CPtr hios_supervisor_tcb_slot = (seL4_CPtr)-1;
