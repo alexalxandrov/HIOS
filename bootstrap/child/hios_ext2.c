@@ -1012,7 +1012,7 @@ hios_ext2_status_t hios_ext2_lookup_name(
         return HIOS_EXT2_BAD_DIRECTORY;
     }
     for (size_t i = 0; i < name_length; ++i) {
-        if (name[i] == '\\0' || name[i] == '/') {
+        if (name[i] == '\0' || name[i] == '/') {
             return HIOS_EXT2_BAD_ARGUMENT;
         }
     }
