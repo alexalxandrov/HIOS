@@ -9,7 +9,7 @@
 - Bounded UTF-8-compatible title byte strings (63 bytes maximum); rendering decorations and text remain the responsibility of later UI components.
 - Move, z-order, hide/show and destroy operations invalidate the old and/or new screen rectangles.
 - Per-window local invalidation is translated to screen coordinates and accumulated by the fixed-capacity damage tracker.
-- Focus is tracked as scene state; keyboard routing and focus-ring rendering are not implemented here.
+- Z-aware hit testing walks visible compositor layers from top to bottom and returns the generation-tagged window under a screen point. Focus is tracked as scene state; keyboard routing and focus-ring rendering are not implemented here.
 - Stale window generations are rejected. Surface buffers, compositor, and damage tracker are borrowed, never allocated or freed by the scene.
 
 ## Composition boundary
