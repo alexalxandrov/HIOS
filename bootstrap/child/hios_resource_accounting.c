@@ -14,6 +14,7 @@ static const hios_resource_service_t *find_service_const(const hios_resource_led
     if (id == HIOS_RESOURCE_CLIENT_ID) return &ledger->services[1];
     if (id == HIOS_RESOURCE_SUPERVISOR_ID) return &ledger->services[2];
     if (id == HIOS_RESOURCE_CONTROL_POOL_ID) return &ledger->services[3];
+    if (id == HIOS_RESOURCE_VFS_ID) return &ledger->services[4];
     return 0;
 }
 static int validate(hios_resource_word_t service_id, hios_resource_word_t kind) {
