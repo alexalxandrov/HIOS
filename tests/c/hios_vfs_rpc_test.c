@@ -105,6 +105,14 @@ int main(void)
     CHECK(hios_vfs_rpc_server_init(NULL, &ns) == HIOS_VFS_RPC_BAD_ARGUMENT);
     CHECK(hios_vfs_rpc_grant_client(&server, 0u, HIOS_VFS_RPC_RIGHT_ALL,
           &reader) == HIOS_VFS_BAD_ARGUMENT);
+    CHECK(hios_vfs_rpc_grant_client(&server, UINT64_C(0xdead),
+          HIOS_VFS_RPC_RIGHT_STAT,
+          (hios_vfs_rpc_session_t *)(void *)&server.clients[0].badge) ==
+          HIOS_VFS_BAD_ARGUMENT);
+    CHECK(hios_vfs_rpc_grant_client(&server, UINT64_C(0xbeef),
+          HIOS_VFS_RPC_RIGHT_STAT,
+          (hios_vfs_rpc_session_t *)(void *)&ns.magic) ==
+          HIOS_VFS_BAD_ARGUMENT);
     CHECK(hios_vfs_rpc_grant_client(&server, UINT64_C(0xa11ce),
           HIOS_VFS_RPC_RIGHT_ALL | (1u << 7), &reader) == HIOS_VFS_BAD_ARGUMENT);
     CHECK(hios_vfs_rpc_grant_client(&server, UINT64_C(0xa11ce),
