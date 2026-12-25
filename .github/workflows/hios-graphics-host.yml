@@ -13,6 +13,7 @@ on:
     paths:
       - 'services/graphics/**'
       - 'tests/c/hios_graphics_test.c'
+      - 'tests/c/hios_gfx_damage_test.c'
       - '.github/workflows/hios-graphics-host.yml'
 
 permissions:
@@ -46,7 +47,7 @@ jobs:
           set -Eeuo pipefail
           gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
             -I services/graphics/include \
-            tests/c/hios_gfx_damage_test.c services/graphics/src/hios_gfx_damage.c \\
+            tests/c/hios_gfx_damage_test.c services/graphics/src/hios_gfx_damage.c \
             services/graphics/src/hios_graphics.c \
             -o "$RUNNER_TEMP/hios-graphics-damage-test"
           "$RUNNER_TEMP/hios-graphics-damage-test"
@@ -57,6 +58,7 @@ jobs:
             -fno-omit-frame-pointer -fsanitize=address,undefined \
             -I services/graphics/include \
             tests/c/hios_gfx_damage_test.c services/graphics/src/hios_gfx_damage.c \
+            services/graphics/src/hios_graphics.c \
             -o "$RUNNER_TEMP/hios-graphics-damage-sanitized"
           ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
             UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-graphics-damage-sanitized"
