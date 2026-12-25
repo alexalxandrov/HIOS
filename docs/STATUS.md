@@ -10,7 +10,7 @@ PR #73 implementation merge: `fcb9befd2b694a2ff882bf78d8f15c9863d761f2`.
 
 ## 2026-12-25 — main after bounded Supervisor IPC and fault-injection integration
 
-Current `main`: `e978c46058b94d8f9d53552ede6738c1fde05b04`.
+PR #64 implementation merge: `e978c46058b94d8f9d53552ede6738c1fde05b04`.
 
 Merged PR [#64](https://github.com/alexalxandrov/HIOS/pull/64) from `security/supervisor-timed-ipc-fault-injection-20261224` at source head `d084fed9566a031b83f97738a614d364411f11e1`.
 
@@ -28,7 +28,7 @@ Open work:
 
 ## 2026-12-24 — main after graphics materials and FatFs read-only integration
 
-Current `main`: `3e503c5734432e321096a531df0c021cf70cb216`.
+PR #69/#70/#71 integration snapshot: `3e503c5734432e321096a531df0c021cf70cb216`.
 
 Merged implementation increments:
 - PR [#63](https://github.com/alexalxandrov/HIOS/pull/63): resident Supervisor startup rollback journal. This is a prototype with host/QEMU/OVMF coverage; formal X64 one-session proof checkpoint was skipped, and it is not a production process manager.

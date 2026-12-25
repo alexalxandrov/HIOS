@@ -23,7 +23,7 @@ This is **not** a Linux distribution, a Qubes-like VM workstation, or a Genode f
 
 ## Current status
 
-**Current engineering state (2026-12-24):** `main` is `3e503c5734432e321096a531df0c021cf70cb216`. Standalone seL4 remains the accepted kernel foundation. The repository now contains a bootable bootstrap prototype, a resident Supervisor startup rollback prototype, a bounded software graphics/material layer, and two read-only filesystem paths.
+**Historical snapshot (2026-12-24):** At that point, `main` was `3e503c5734432e321096a531df0c021cf70cb216`. Standalone seL4 was the accepted kernel foundation, and the repository contained a bootable bootstrap prototype, a resident Supervisor startup rollback prototype, a bounded software graphics/material layer, and two read-only filesystem paths.
 
 **Graphics:** the existing CPU software graphics core (PR #66) is extended by merged PR [#69](https://github.com/alexalxandrov/HIOS/pull/69) and [#71](https://github.com/alexalxandrov/HIOS/pull/71). The new material primitive provides bounded box blur, dark tint, rounded clipping, border and top reflection. The product direction is **macOS Tahoe 26 Liquid Glass as a visual reference, HIOS dark-only**. This is not a desktop shell, window manager, display/scanout service, GPU driver or physical display qualification.
 
