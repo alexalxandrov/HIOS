@@ -1,0 +1,132 @@
+/* HIOS bounded read-only VFS RPC policy service. SPDX-License-Identifier: MIT. */
+#ifndef HIOS_VFS_RPC_H
+#define HIOS_VFS_RPC_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "hios_vfs_namespace.h"
+
+#define HIOS_VFS_RPC_MAGIC UINT64_C(0x48494f5356465352)
+#define HIOS_VFS_RPC_VERSION 1u
+#define HIOS_VFS_RPC_MAX_CLIENTS 8u
+#define HIOS_VFS_RPC_MAX_READ_BYTES 256u
+
+#define HIOS_VFS_RPC_RIGHT_STAT  (UINT32_C(1) << 0)
+#define HIOS_VFS_RPC_RIGHT_OPEN  (UINT32_C(1) << 1)
+#define HIOS_VFS_RPC_RIGHT_READ  (UINT32_C(1) << 2)
+#define HIOS_VFS_RPC_RIGHT_CLOSE (UINT32_C(1) << 3)
+#define HIOS_VFS_RPC_RIGHT_ALL   (HIOS_VFS_RPC_RIGHT_STAT | \
+                                  HIOS_VFS_RPC_RIGHT_OPEN | \
+                                  HIOS_VFS_RPC_RIGHT_READ | \
+                                  HIOS_VFS_RPC_RIGHT_CLOSE)
+
+typedef uint64_t hios_vfs_rpc_session_t;
+typedef uint64_t hios_vfs_rpc_file_t;
+
+typedef enum {
+    HIOS_VFS_RPC_OP_STAT = 1,
+    HIOS_VFS_RPC_OP_OPEN = 2,
+    HIOS_VFS_RPC_OP_READ = 3,
+    HIOS_VFS_RPC_OP_CLOSE = 4
+} hios_vfs_rpc_opcode_t;
+
+/*
+ * Fixed-width wire packet. The endpoint transport supplies caller_badge
+ * separately from this untrusted packet; never trust a badge copied in a
+ * request. path bytes are meaningful only for STAT/OPEN and are not NUL
+ * terminated on the wire.
+ */
+typedef struct {
+    uint64_t magic;
+    uint32_t version;
+    uint32_t opcode;
+    uint64_t sequence;
+    uint64_t session;
+    uint64_t file;
+    uint64_t offset;
+    uint32_t path_length;
+    uint32_t data_length;
+    uint32_t reserved[2];
+    uint8_t path[HIOS_VFS_MAX_PATH_BYTES];
+} hios_vfs_rpc_request_t;
+
+typedef struct {
+    uint64_t magic;
+    uint32_t version;
+    int32_t status;
+    uint64_t sequence;
+    uint64_t file;
+    uint64_t size;
+    uint32_t node_type;
+    uint32_t flags;
+    uint32_t data_length;
+    uint32_t reserved;
+    uint8_t data[HIOS_VFS_RPC_MAX_READ_BYTES];
+} hios_vfs_rpc_response_t;
+
+typedef enum {
+    HIOS_VFS_RPC_OK = 0,
+    HIOS_VFS_RPC_BAD_ARGUMENT = -1,
+    HIOS_VFS_RPC_BAD_ENVELOPE = -2,
+    HIOS_VFS_RPC_UNAUTHORIZED = -3,
+    HIOS_VFS_RPC_REPLAY = -4,
+    HIOS_VFS_RPC_SEQUENCE_EXHAUSTED = -5
+} hios_vfs_rpc_status_t;
+
+typedef struct {
+    uint64_t badge;
+    uint64_t last_sequence;
+    uint32_t generation;
+    uint32_t rights;
+    uint8_t active;
+    uint8_t retired;
+} hios_vfs_rpc_client_slot_t;
+
+typedef struct {
+    hios_vfs_file_t namespace_file;
+    uint32_t generation;
+    uint32_t owner_generation;
+    uint8_t owner_slot;
+    uint8_t active;
+    uint8_t retired;
+} hios_vfs_rpc_file_slot_t;
+
+typedef struct {
+    uint32_t magic;
+    hios_vfs_namespace_t *namespace_ref; /* borrowed */
+    hios_vfs_rpc_client_slot_t clients[HIOS_VFS_RPC_MAX_CLIENTS];
+    hios_vfs_rpc_file_slot_t files[HIOS_VFS_NS_MAX_HANDLES];
+} hios_vfs_rpc_server_t;
+
+/*
+ * All calls are serialized by the service owner. grant/revoke are trusted
+ * control-plane operations and must not be exposed as client RPCs.
+ *
+ * A session is bound to a nonzero badge supplied by the IPC receive path.
+ * The badge must be derived from the received seL4 capability, not packet
+ * data. This host-testable policy core does not itself create or validate
+ * kernel capabilities or endpoints.
+ */
+hios_vfs_rpc_status_t hios_vfs_rpc_server_init(
+    hios_vfs_rpc_server_t *server, hios_vfs_namespace_t *namespace_ref);
+
+hios_vfs_status_t hios_vfs_rpc_grant_client(
+    hios_vfs_rpc_server_t *server, uint64_t trusted_badge,
+    uint32_t rights, hios_vfs_rpc_session_t *session_out);
+
+/* Revocation closes every RPC-owned namespace handle before retiring session. */
+hios_vfs_status_t hios_vfs_rpc_revoke_client(
+    hios_vfs_rpc_server_t *server, hios_vfs_rpc_session_t session);
+
+/*
+ * One request/response at a time. caller_badge is out-of-band transport
+ * metadata. A valid authenticated request consumes its sequence even when
+ * the requested operation is denied or fails in the VFS namespace.
+ */
+hios_vfs_rpc_status_t hios_vfs_rpc_dispatch(
+    hios_vfs_rpc_server_t *server, uint64_t caller_badge,
+    const hios_vfs_rpc_request_t *request,
+    hios_vfs_rpc_response_t *response);
+
+#endif
