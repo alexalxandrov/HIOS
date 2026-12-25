@@ -11,3 +11,5 @@
 - Blur workspace is caller-owned and sized before rendering. No heap allocation or device authority is used.
 
 The renderer does not implement window resize borders, shadows, system menus, control actions, hover/pressed states, or accessibility semantics. It is a visual primitive; the scene manager and future input router own interaction state.
+
+The scene manager can call this renderer through `hios_gfx_scene_render_chrome`: it strictly decodes the stored UTF-8 title, preflights glyph coverage across visible windows, renders each titlebar into its window surface, and marks the corresponding screen regions for damage-aware composition.
