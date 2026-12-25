@@ -96,9 +96,6 @@ static hios_gfx_status_t menubar_validate(const hios_gfx_menubar_t *menubar)
             menu->label_length == 0u ||
             !codepoints_valid(menu->label, menu->label_length))
             return HIOS_GFX_CORRUPT_STATE;
-        if (menu->menu_id == menubar->open_menu_id &&
-            menubar->open_menu_id == 0u)
-            return HIOS_GFX_CORRUPT_STATE;
         for (uint32_t j = 0u; j < i; ++j)
             if (menubar->menus[j].menu_id == menu->menu_id)
                 return HIOS_GFX_CORRUPT_STATE;
@@ -136,6 +133,9 @@ static hios_gfx_status_t style_validate(
         style->menu_gap == 0u || style->menu_horizontal_padding == 0u ||
         style->menu_vertical_padding == 0u || style->status_gap == 0u ||
         style->status_icon_size < 8u || style->status_icon_size > 24u ||
+        style->brand_size > style->height ||
+        2u * style->menu_vertical_padding >= style->height ||
+        style->status_icon_size > style->height ||
         style->text_baseline >= style->height ||
         style->separator_height == 0u ||
         style->separator_height >= style->height ||
@@ -231,6 +231,7 @@ hios_gfx_status_t hios_gfx_menubar_init(
     hios_gfx_menubar_t candidate;
     memset(&candidate, 0, sizeof(candidate));
     candidate.magic = HIOS_GFX_MENUBAR_MAGIC;
+    candidate.reserved = config->reserved;
     candidate.active_app_id = config->active_app_id;
     candidate.active_app_label_length = config->active_app_label_length;
     memcpy(candidate.active_app_label, config->active_app_label,
@@ -383,6 +384,7 @@ hios_gfx_status_t hios_gfx_menubar_render(
         ranges_overlap(surface->pixels, surface_bytes, style, sizeof(*style)) ||
         ranges_overlap(surface->pixels, surface_bytes,
                        style->background, sizeof(*style->background)) ||
+        ranges_overlap(surface, sizeof(*surface), surface->pixels, surface_bytes) ||
         ranges_overlap(surface->pixels, surface_bytes, font, sizeof(*font)) ||
         ranges_overlap(surface->pixels, surface_bytes, font->glyphs,
                        (size_t)font->glyph_count * sizeof(font->glyphs[0])))
@@ -512,7 +514,7 @@ hios_gfx_status_t hios_gfx_menubar_hit_test(
     hios_gfx_menubar_hit_t candidate = {
         .kind = HIOS_GFX_MENUBAR_HIT_NONE,
         .item_id = 0u,
-        .item_index = HIOS_GFX_DOCK_NO_ITEM
+        .item_index = HIOS_GFX_MENUBAR_NO_ITEM
     };
     if (screen_y >= 0 && screen_y < layout.height &&
         screen_x >= layout.brand_x &&
