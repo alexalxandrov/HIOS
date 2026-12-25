@@ -1,0 +1,85 @@
+/* HIOS desktop shell frame and pointer router. SPDX-License-Identifier: MIT. */
+#ifndef HIOS_GFX_DESKTOP_SHELL_H
+#define HIOS_GFX_DESKTOP_SHELL_H
+
+#include "hios_gfx_control_center.h"
+#include "hios_gfx_dock.h"
+#include "hios_gfx_menu_controller.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define HIOS_GFX_DESKTOP_SHELL_MAGIC UINT32_C(0x48474453)
+
+typedef enum {
+    HIOS_GFX_DESKTOP_EVENT_NONE = 0,
+    HIOS_GFX_DESKTOP_EVENT_BRAND = 1,
+    HIOS_GFX_DESKTOP_EVENT_MENU_OPENED = 2,
+    HIOS_GFX_DESKTOP_EVENT_MENU_CLOSED = 3,
+    HIOS_GFX_DESKTOP_EVENT_MENU_COMMAND = 4,
+    HIOS_GFX_DESKTOP_EVENT_MENU_DISABLED = 5,
+    HIOS_GFX_DESKTOP_EVENT_STATUS_ITEM = 6,
+    HIOS_GFX_DESKTOP_EVENT_CONTROL_TOGGLE = 7,
+    HIOS_GFX_DESKTOP_EVENT_CONTROL_SLIDER = 8,
+    HIOS_GFX_DESKTOP_EVENT_DOCK_ITEM = 9
+} hios_gfx_desktop_event_kind_t;
+
+typedef struct {
+    hios_gfx_desktop_event_kind_t kind;
+    uint32_t menu_id;
+    uint32_t item_id;
+    uint32_t item_index;
+    uint8_t value_percent;
+} hios_gfx_desktop_event_t;
+
+/*
+ * The shell borrows one precomposed desktop surface and all component models.
+ * The wallpaper/window scene must already be present in surface->pixels.
+ * Rendering order is: menu bar, active menu popover, Control Center, Dock.
+ */
+typedef struct {
+    uint32_t magic;
+    hios_gfx_surface_t *surface;
+    const hios_gfx_font_t *font;
+    hios_gfx_menubar_t *menubar;
+    hios_gfx_dock_t *dock;
+    hios_gfx_control_center_t *control_center;
+    hios_gfx_menu_controller_t *menu_controller;
+    const hios_gfx_menubar_style_t *menubar_style;
+    const hios_gfx_dock_style_t *dock_style;
+    const hios_gfx_control_center_style_t *control_center_style;
+    const hios_gfx_menu_popover_style_t *menu_popover_style;
+} hios_gfx_desktop_shell_t;
+
+hios_gfx_status_t hios_gfx_desktop_shell_init(
+    hios_gfx_desktop_shell_t *shell,
+    hios_gfx_surface_t *surface,
+    const hios_gfx_font_t *font,
+    hios_gfx_menubar_t *menubar,
+    hios_gfx_dock_t *dock,
+    hios_gfx_control_center_t *control_center,
+    hios_gfx_menu_controller_t *menu_controller,
+    const hios_gfx_menubar_style_t *menubar_style,
+    const hios_gfx_dock_style_t *dock_style,
+    const hios_gfx_control_center_style_t *control_center_style,
+    const hios_gfx_menu_popover_style_t *menu_popover_style);
+
+/* Preflights every visible component and the maximum shared blur workspace. */
+hios_gfx_status_t hios_gfx_desktop_shell_render(
+    const hios_gfx_desktop_shell_t *shell,
+    void *workspace, size_t workspace_bytes);
+
+/*
+ * Routes one pointer-down through the topmost visible UI. Events are returned
+ * to the caller; this function never executes applications or system commands.
+ */
+hios_gfx_status_t hios_gfx_desktop_shell_pointer_down(
+    hios_gfx_desktop_shell_t *shell,
+    int32_t screen_x, int32_t screen_y,
+    hios_gfx_desktop_event_t *event_out);
+
+#ifdef __cplusplus
+}
+#endif
+#endif
