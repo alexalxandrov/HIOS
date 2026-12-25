@@ -81,7 +81,7 @@ typedef struct {
 } hios_vfs_handle_slot_t;
 
 typedef union {
-    max_align_t alignment;
+    uint64_t alignment;
     uint8_t bytes[HIOS_VFS_BACKEND_DIR_STATE_BYTES];
 } hios_vfs_backend_dir_state_t;
 
