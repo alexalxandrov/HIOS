@@ -181,24 +181,40 @@ hios_gfx_status_t hios_gfx_compositor_set_layer(
 
 static int surface_pixels_valid(const hios_gfx_surface_t *surface);
 
-hios_gfx_status_t hios_gfx_compositor_compose_region(
+static hios_gfx_status_t compositor_compose_region_internal(
     hios_gfx_compositor_t *compositor, int32_t x, int32_t y,
-    int32_t width, int32_t height, uint32_t background)
+    int32_t width, int32_t height, uint32_t background,
+    const hios_gfx_surface_t *background_surface)
 {
     if (compositor == NULL || compositor->target == NULL)
         return HIOS_GFX_BAD_ARGUMENT;
     if (width < 0 || height < 0) return HIOS_GFX_BAD_GEOMETRY;
-    if (!color_is_premultiplied(background)) return HIOS_GFX_BAD_COLOR;
+    if (background_surface == NULL && !color_is_premultiplied(background))
+        return HIOS_GFX_BAD_COLOR;
 
     hios_gfx_status_t status = surface_validate(compositor->target);
     if (status != HIOS_GFX_OK) return status;
+    if (background_surface != NULL) {
+        status = surface_validate(background_surface);
+        if (status != HIOS_GFX_OK) return status;
+        if (background_surface->width != compositor->target->width ||
+            background_surface->height != compositor->target->height ||
+            background_surface->format != compositor->target->format)
+            return HIOS_GFX_BAD_GEOMETRY;
+        if (surface_overlaps(background_surface, compositor->target) ||
+            !surface_pixels_valid(background_surface))
+            return HIOS_GFX_BAD_ARGUMENT;
+    }
+
     if (compositor->layer_count > HIOS_GFX_MAX_LAYERS)
         return HIOS_GFX_LAYER_LIMIT;
     for (uint32_t i = 0u; i < compositor->layer_count; ++i) {
         status = surface_validate(compositor->layers[i].surface);
         if (status != HIOS_GFX_OK) return status;
         if (compositor->layers[i].id == 0u ||
-            surface_overlaps(compositor->layers[i].surface, compositor->target))
+            surface_overlaps(compositor->layers[i].surface, compositor->target) ||
+            (background_surface != NULL &&
+             surface_overlaps(compositor->layers[i].surface, background_surface)))
             return HIOS_GFX_BAD_ARGUMENT;
         if (!surface_pixels_valid(compositor->layers[i].surface))
             return HIOS_GFX_BAD_COLOR;
@@ -216,11 +232,26 @@ hios_gfx_status_t hios_gfx_compositor_compose_region(
     if (region_left >= region_right || region_top >= region_bottom)
         return HIOS_GFX_OK;
 
-    status = hios_gfx_fill_rect(
-        compositor->target, (int32_t)region_left, (int32_t)region_top,
-        (int32_t)(region_right - region_left),
-        (int32_t)(region_bottom - region_top), background);
-    if (status != HIOS_GFX_OK) return status;
+    const int32_t clipped_width = (int32_t)(region_right - region_left);
+    const int32_t clipped_height = (int32_t)(region_bottom - region_top);
+    if (background_surface == NULL) {
+        status = hios_gfx_fill_rect(
+            compositor->target, (int32_t)region_left, (int32_t)region_top,
+            clipped_width, clipped_height, background);
+        if (status != HIOS_GFX_OK) return status;
+    } else {
+        for (int64_t dy = region_top; dy < region_bottom; ++dy) {
+            const uint32_t row = (uint32_t)dy;
+            const uint32_t *source = background_surface->pixels +
+                (size_t)row * background_surface->stride_pixels +
+                (size_t)region_left;
+            uint32_t *destination = compositor->target->pixels +
+                (size_t)row * compositor->target->stride_pixels +
+                (size_t)region_left;
+            memcpy(destination, source,
+                   (size_t)clipped_width * sizeof(uint32_t));
+        }
+    }
 
     for (uint32_t li = 0u; li < compositor->layer_count; ++li) {
         const hios_gfx_layer_t *layer = &compositor->layers[li];
@@ -244,6 +275,24 @@ hios_gfx_status_t hios_gfx_compositor_compose_region(
         }
     }
     return HIOS_GFX_OK;
+}
+
+hios_gfx_status_t hios_gfx_compositor_compose_region(
+    hios_gfx_compositor_t *compositor, int32_t x, int32_t y,
+    int32_t width, int32_t height, uint32_t background)
+{
+    return compositor_compose_region_internal(
+        compositor, x, y, width, height, background, NULL);
+}
+
+hios_gfx_status_t hios_gfx_compositor_compose_region_with_background(
+    hios_gfx_compositor_t *compositor, int32_t x, int32_t y,
+    int32_t width, int32_t height,
+    const hios_gfx_surface_t *background_surface)
+{
+    if (background_surface == NULL) return HIOS_GFX_BAD_ARGUMENT;
+    return compositor_compose_region_internal(
+        compositor, x, y, width, height, 0u, background_surface);
 }
 
 hios_gfx_status_t hios_gfx_compositor_compose(
