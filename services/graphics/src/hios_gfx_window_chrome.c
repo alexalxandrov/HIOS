@@ -19,7 +19,8 @@ const hios_gfx_window_chrome_style_t HIOS_GFX_WINDOW_CHROME_DARK = {
     .control_center_spacing = HIOS_GFX_THEME_WINDOW_CONTROL_CENTER_SPACING,
     .title_left = HIOS_GFX_THEME_WINDOW_TITLE_LEFT,
     .title_baseline = HIOS_GFX_THEME_WINDOW_TITLE_BASELINE,
-    .title_right_padding = HIOS_GFX_THEME_WINDOW_TITLE_RIGHT_PADDING
+    .title_right_padding = HIOS_GFX_THEME_WINDOW_TITLE_RIGHT_PADDING,
+    .resize_hit_width = HIOS_GFX_THEME_WINDOW_RESIZE_HIT_WIDTH
 };
 
 const hios_gfx_window_chrome_style_t HIOS_GFX_WINDOW_CHROME_DARK_INACTIVE = {
@@ -37,7 +38,8 @@ const hios_gfx_window_chrome_style_t HIOS_GFX_WINDOW_CHROME_DARK_INACTIVE = {
     .control_center_spacing = HIOS_GFX_THEME_WINDOW_CONTROL_CENTER_SPACING,
     .title_left = HIOS_GFX_THEME_WINDOW_TITLE_LEFT,
     .title_baseline = HIOS_GFX_THEME_WINDOW_TITLE_BASELINE,
-    .title_right_padding = HIOS_GFX_THEME_WINDOW_TITLE_RIGHT_PADDING
+    .title_right_padding = HIOS_GFX_THEME_WINDOW_TITLE_RIGHT_PADDING,
+    .resize_hit_width = HIOS_GFX_THEME_WINDOW_RESIZE_HIT_WIDTH
 };
 
 static int premultiplied_color_valid(uint32_t color)
@@ -60,7 +62,9 @@ static int chrome_style_valid(const hios_gfx_window_chrome_style_t *style)
         style->title_left <= (uint32_t)style->control_first_center_x +
             2u * style->control_center_spacing +
             style->control_border_diameter / 2u ||
-        style->title_right_padding == 0u)
+        style->title_right_padding == 0u ||
+        style->resize_hit_width == 0u ||
+        style->resize_hit_width > 16u)
         return 0;
     return premultiplied_color_valid(style->close_color) &&
         premultiplied_color_valid(style->minimize_color) &&
@@ -170,9 +174,25 @@ hios_gfx_status_t hios_gfx_window_chrome_hit_test(
 
     *hit_out = HIOS_GFX_WINDOW_CHROME_HIT_NONE;
     if (local_x < 0 || local_y < 0 ||
-        local_x >= width || local_y >= height ||
-        local_y >= (int32_t)style->titlebar_height)
+        local_x >= width || local_y >= height)
         return HIOS_GFX_OK;
+
+    if (local_y >= (int32_t)style->titlebar_height) {
+        const int left_edge = local_x < (int32_t)style->resize_hit_width;
+        const int right_edge = local_x >= width - (int32_t)style->resize_hit_width;
+        const int bottom_edge = local_y >= height - (int32_t)style->resize_hit_width;
+        if (bottom_edge && left_edge)
+            *hit_out = HIOS_GFX_WINDOW_CHROME_HIT_RESIZE_BOTTOM_LEFT;
+        else if (bottom_edge && right_edge)
+            *hit_out = HIOS_GFX_WINDOW_CHROME_HIT_RESIZE_BOTTOM_RIGHT;
+        else if (bottom_edge)
+            *hit_out = HIOS_GFX_WINDOW_CHROME_HIT_RESIZE_BOTTOM;
+        else if (left_edge)
+            *hit_out = HIOS_GFX_WINDOW_CHROME_HIT_RESIZE_LEFT;
+        else if (right_edge)
+            *hit_out = HIOS_GFX_WINDOW_CHROME_HIT_RESIZE_RIGHT;
+        return HIOS_GFX_OK;
+    }
 
     const int64_t hit_radius =
         ((int64_t)style->control_border_diameter +
