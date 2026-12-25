@@ -3891,16 +3891,6 @@ static int run_vfs_rpc_endpoint_transport(seL4_CPtr endpoint,
            (uintptr_t)seL4_MessageInfo_get_label(ready_info),
            (unsigned)seL4_MessageInfo_get_length(ready_info),
            (unsigned)seL4_MessageInfo_get_extraCaps(ready_info));
-    printf("HIOS_VFS_RPC_ENDPOINT_READY_DIAG cptr=%" PRIuPTR
-           " cap_tag=%" PRIuPTR " shared_session=0x%" PRIx64
-           " client_cap_tag=%" PRIu32 " client_marker=0x%" PRIx32
-           " mr0=0x%" PRIxPTR " mr1=0x%" PRIxPTR
-           " mr2=0x%" PRIxPTR " mr3=0x%" PRIxPTR "\n",
-           (uintptr_t)endpoint, (uintptr_t)seL4_DebugCapIdentify(endpoint),
-           (uint64_t)shared->session, shared->transport_status,
-           shared->reserved, (uintptr_t)seL4_GetMR(0),
-           (uintptr_t)seL4_GetMR(1), (uintptr_t)seL4_GetMR(2),
-           (uintptr_t)seL4_GetMR(3));
     if (seL4_MessageInfo_get_label(ready_info) !=
             HIOS_VFS_RPC_ENDPOINT_CLIENT_READY_LABEL ||
         seL4_MessageInfo_get_length(ready_info) != 0u ||
