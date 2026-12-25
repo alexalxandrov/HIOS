@@ -553,6 +553,14 @@ def main() -> int:
         "include/arch/x86/arch/kernel/boot.h",
         "    vptr_t     v_entry;   /* entry point (virtual address) of userland image */",
         "    vptr_t     v_entry;   /* entry point (virtual address) of userland image */\n"
+        "    Elf_Header_t *elf_file; /* original GRUB module retained for per-page mapping */",
+        label="UI boot information retains its ELF program headers",
+    )
+
+    edit(
+        "include/arch/x86/arch/kernel/boot.h",
+        "    vptr_t     v_entry;   /* entry point (virtual address) of userland image */",
+        "    vptr_t     v_entry;   /* entry point (virtual address) of userland image */\n"
         "    Elf_Header_t *elf_file; /* original GRUB module used for initial frame permissions */",
         label="retain initial task ELF program headers during kernel boot",
     )
