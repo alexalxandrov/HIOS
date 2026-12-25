@@ -1,0 +1,26 @@
+/* HIOS shared-page transport layout for the seL4 VFS RPC prototype. SPDX-License-Identifier: MIT. */
+#ifndef HIOS_VFS_RPC_TRANSPORT_H
+#define HIOS_VFS_RPC_TRANSPORT_H
+
+#include <stdint.h>
+#include "hios_vfs_rpc.h"
+
+#define HIOS_VFS_RPC_ENDPOINT_REQUEST_LABEL UINT64_C(0x48565251)
+#define HIOS_VFS_RPC_ENDPOINT_REPLY_LABEL   UINT64_C(0x48565253)
+#define HIOS_VFS_RPC_ENDPOINT_REQUESTS 5u
+#define HIOS_VFS_RPC_ENDPOINT_CLIENT_READY_LABEL UINT64_C(0x48565244)
+
+typedef struct {
+    /* Preserve the existing service ping/fault test's first seven words. */
+    uint64_t legacy[8];
+    uint64_t session;
+    int32_t transport_status;
+    uint32_t reserved;
+    hios_vfs_rpc_request_t request;
+    hios_vfs_rpc_response_t response;
+} hios_vfs_rpc_shared_page_t;
+
+_Static_assert(sizeof(hios_vfs_rpc_shared_page_t) <= 4096u,
+               "VFS RPC shared transport must fit one 4 KiB frame");
+
+#endif
