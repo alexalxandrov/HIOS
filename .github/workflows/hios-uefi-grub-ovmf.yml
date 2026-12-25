@@ -760,7 +760,7 @@ jobs:
               cat "$run_serial"
               exit 1
             fi
-            # Require the enlarged 2x diagnostic glyph geometry and exact pixel readback.
+            # Require display-height-derived console geometry and exact pixel readback.
             for required in \
               'HIOS_GRUB_UEFI_ENTRY' \
               'HIOS_GRUB_SEARCH_BEGIN' \
@@ -784,8 +784,8 @@ jobs:
               'HIOS_FRAMEBUFFER_PAGE_TABLE_PLAN' \
               'HIOS_FRAMEBUFFER_PAGE_TABLE_READY' \
               'HIOS_FRAMEBUFFER_MAP_READY' \
-              'HIOS_DEBUG_SCREEN_READY cols=80 rows=16 cell_width=12 char_height=16 top_pixels=8 mapped_pages=' \
-              'HIOS_DEBUG_SCREEN_READBACK_PASS cols=80 rows=16 cell_width=12 char_height=16 top_pixels=8' \
+              'HIOS_DEBUG_SCREEN_READY' \
+              'HIOS_DEBUG_SCREEN_READBACK_PASS' \
               'HIOS_ROOT_TASK_ENTERED display=gop stage=before_runtime_experiments' \
               'HIOS_PERSISTENT_SUPERVISOR_LOOP_READY' \
               'HIOS_SUPERVISOR_LEDGER_PASS services=2 monotonic_generations=1 bounded_transitions=1 stale_rejected=1 query=1 fault_escalation_intent=1 guardian_policy=host-tested event_queue=1 capacity=4 authority=endpoint_only' \
@@ -805,6 +805,12 @@ jobs:
                 exit 1
               fi
             done
+            if ! grep -Eq 'HIOS_DEBUG_SCREEN_READY cols=80 rows=[1-9][0-9]* cell_width=12 char_height=16 top_pixels=8 mapped_pages=' "$run_serial" ||
+               ! grep -Eq 'HIOS_DEBUG_SCREEN_READBACK_PASS cols=80 rows=[1-9][0-9]* cell_width=12 char_height=16 top_pixels=8' "$run_serial"; then
+              echo "UEFI cold run $run_index/10 did not verify the display-height console"
+              cat "$run_serial"
+              exit 1
+            fi
             if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|EXEC|VSPACE|SERVICE|SUPERVISOR|RESOURCE|GUARDIAN|FRAMEBUFFER_CARVE|FRAMEBUFFER_PROGRESS|FRAMEBUFFER_OFFSET_RETYPE_TEST|FRAMEBUFFER_RENDER|FRAMEBUFFER_READBACK|DEBUG_SCREEN_READBACK)_ERROR' "$run_serial" "$run_debug" "$run_qemu"; then
               echo "UEFI cold run $run_index/10 reported a fatal HIOS error"
               cat "$run_serial"
