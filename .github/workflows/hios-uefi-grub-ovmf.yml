@@ -18,6 +18,7 @@ on:
       - feature/supervisor-bounded-event-queue
       - feature/guardian-resource-accounting-prototype
       - security/journal-supervisor-bootstrap-20261224
+      - security/supervisor-timed-ipc-fault-injection-20261224
       - feature/hios-tsc-clock-conversion-20261224
     paths:
       - "bootstrap/**"

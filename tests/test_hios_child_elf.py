@@ -10,8 +10,9 @@ SECTION_HEADER = struct.Struct("<IIQQQQIIQQ")
 def make_elf(code_flags=5, extra_phdr=None, section_type=0):
     phdrs = [
         (1, code_flags, 0x1000, 0x600000, 0, 1, 1, 0x1000),
-        (1, 4, 0x2000, 0x601000, 0, 1, 1, 0x1000),
-        (1, 6, 0x3000, 0x602000, 0, 1, 1, 0x1000),
+        (1, 5, 0x2000, 0x601000, 0, 1, 1, 0x1000),
+        (1, 4, 0x3000, 0x602000, 0, 1, 1, 0x1000),
+        (1, 6, 0x4000, 0x603000, 0, 1, 1, 0x1000),
         (0x6474E551, 6, 0, 0, 0, 0, 0, 16),
     ]
     if extra_phdr is not None:
@@ -46,7 +47,7 @@ class ChildElfValidatorTests(unittest.TestCase):
     def test_accepts_separated_read_execute_and_write_segments(self):
         result = validate(make_elf())
         self.assertEqual(result["entry"], 0x600000)
-        self.assertEqual(result["segments"], 3)
+        self.assertEqual(result["segments"], 4)
 
     def test_rejects_writable_executable_segment(self):
         with self.assertRaisesRegex(ValueError, "W\^X"):
@@ -60,7 +61,7 @@ class ChildElfValidatorTests(unittest.TestCase):
         values = list(PROGRAM_HEADER.unpack_from(data, phoff + PROGRAM_HEADER.size))
         values[3] = 0x600000
         PROGRAM_HEADER.pack_into(data, phoff + PROGRAM_HEADER.size, *values)
-        with self.assertRaisesRegex(ValueError, "page-level W\\^X"):
+        with self.assertRaisesRegex(ValueError, "PT_LOAD layout"):
             validate(bytes(data))
 
     def test_rejects_duplicate_gnu_stack_headers(self):
@@ -69,8 +70,8 @@ class ChildElfValidatorTests(unittest.TestCase):
             validate(make_elf(extra_phdr=duplicate_stack))
 
     def test_rejects_extra_load_segment(self):
-        extra = (1, 4, 0x4000, 0x603000, 0, 1, 1, 0x1000)
-        with self.assertRaisesRegex(ValueError, "exactly three PT_LOAD"):
+        extra = (1, 4, 0x5000, 0x603000, 0, 1, 1, 0x1000)
+        with self.assertRaisesRegex(ValueError, "exactly four PT_LOAD"):
             validate(make_elf(extra_phdr=extra))
 
     def test_rejects_multi_page_load_segment(self):
@@ -79,7 +80,7 @@ class ChildElfValidatorTests(unittest.TestCase):
         values = list(PROGRAM_HEADER.unpack_from(data, phoff + PROGRAM_HEADER.size))
         values[6] = 0x1001
         PROGRAM_HEADER.pack_into(data, phoff + PROGRAM_HEADER.size, *values)
-        with self.assertRaisesRegex(ValueError, "single-page"):
+        with self.assertRaisesRegex(ValueError, "four-page child image window"):
             validate(bytes(data))
 
     def test_rejects_tls_program_header(self):

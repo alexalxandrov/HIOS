@@ -62,7 +62,7 @@ static void make_valid_elf(uint8_t *data, size_t size)
     eh.type = 2; eh.machine = 62; eh.version = 1;
     eh.entry = UINT64_C(0x00600000);
     eh.phoff = sizeof(test_ehdr_t);
-    eh.phnum = 4;
+    eh.phnum = 5;
     eh.phentsize = sizeof(test_phdr_t);
     eh.shoff = eh.phoff + (uint64_t)eh.phnum * eh.phentsize;
     eh.shnum = 1;
@@ -70,13 +70,14 @@ static void make_valid_elf(uint8_t *data, size_t size)
     eh.ehsize = sizeof(test_ehdr_t);
     memcpy(data, &eh, sizeof(eh));
 
-    const test_phdr_t phdrs[4] = {
+    const test_phdr_t phdrs[5] = {
         {1, 5, 0x1000, 0x00600000, 0, 1, 1, 0x1000},
-        {1, 4, 0x2000, 0x00601000, 0, 1, 1, 0x1000},
-        {1, 6, 0x3000, 0x00602000, 0, 1, 1, 0x1000},
+        {1, 5, 0x2000, 0x00601000, 0, 1, 1, 0x1000},
+        {1, 4, 0x3000, 0x00602000, 0, 1, 1, 0x1000},
+        {1, 6, 0x4000, 0x00603000, 0, 1, 1, 0x1000},
         {UINT32_C(0x6474e551), 6, 0, 0, 0, 0, 0, 16}
     };
-    for (uint16_t i = 0; i < 4; ++i) put_phdr(data, i, phdrs[i]);
+    for (uint16_t i = 0; i < 5; ++i) put_phdr(data, i, phdrs[i]);
     const test_shdr_t sh = {0};
     memcpy(data + (size_t)eh.shoff, &sh, sizeof(sh));
 }
@@ -94,7 +95,7 @@ int main(void)
     hios_elf_validation_result_t result = {0};
     CHECK(hios_elf_validate_child(data, sizeof(data), 4096, &result) == HIOS_ELF_OK);
     CHECK(result.entry == UINT64_C(0x00600000));
-    CHECK(result.load_segments == 3);
+    CHECK(result.load_segments == 4);
 
     CHECK(validate(data, sizeof(test_ehdr_t) - 1) == HIOS_ELF_TRUNCATED_HEADER);
 
@@ -109,18 +110,18 @@ int main(void)
     CHECK(validate(data, sizeof(data)) == HIOS_ELF_DUPLICATE_LOAD_PAGE);
 
     make_valid_elf(data, sizeof(data));
-    ph = get_phdr(data, 3);
+    ph = get_phdr(data, 4);
     ph.flags |= 1u;
-    set_phdr(data, 3, ph);
+    set_phdr(data, 4, ph);
     CHECK(validate(data, sizeof(data)) == HIOS_ELF_BAD_STACK_HEADER);
 
     make_valid_elf(data, sizeof(data));
     test_ehdr_t eh;
     memcpy(&eh, data, sizeof(eh));
-    eh.phnum = 5;
+    eh.phnum = 6;
     eh.shoff = eh.phoff + (uint64_t)eh.phnum * eh.phentsize;
     memcpy(data, &eh, sizeof(eh));
-    put_phdr(data, 4, get_phdr(data, 3));
+    put_phdr(data, 5, get_phdr(data, 4));
     CHECK(validate(data, sizeof(data)) == HIOS_ELF_BAD_STACK_HEADER);
 
     make_valid_elf(data, sizeof(data));
