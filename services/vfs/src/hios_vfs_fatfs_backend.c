@@ -2,6 +2,11 @@
 #include "hios_vfs_namespace.h"
 #include "hios_fatfs.h"
 
+#include <string.h>
+
+_Static_assert(sizeof(hios_fatfs_dir_t) <= HIOS_VFS_BACKEND_DIR_STATE_BYTES,
+               "FatFs directory state must fit a VFS directory handle");
+
 static hios_vfs_status_t map_fatfs_status(hios_fatfs_status_t status)
 {
     switch (status) {
@@ -53,10 +58,80 @@ static hios_vfs_status_t fatfs_backend_read(
         offset, destination, capacity, bytes_read));
 }
 
+static hios_vfs_status_t fatfs_backend_opendir(
+    void *context, const char *path, size_t path_length,
+    void *state, size_t state_bytes)
+{
+    if (context == NULL || path == NULL || state == NULL)
+        return HIOS_VFS_BAD_ARGUMENT;
+    if (state_bytes < sizeof(hios_fatfs_dir_t))
+        return HIOS_VFS_BUFFER_TOO_SMALL;
+    memset(state, 0, state_bytes);
+    return map_fatfs_status(hios_fatfs_dir_open(
+        (hios_fatfs_volume_t *)context, path, path_length,
+        (hios_fatfs_dir_t *)state));
+}
+
+static hios_vfs_status_t fatfs_backend_readdir(
+    void *context, const char *path, size_t path_length,
+    void *state, hios_vfs_dirent_t *result)
+{
+    (void)path;
+    (void)path_length;
+    if (context == NULL || state == NULL || result == NULL)
+        return HIOS_VFS_BAD_ARGUMENT;
+    hios_fatfs_dir_t *directory = state;
+    if (directory->open == 0u || directory->volume != context)
+        return HIOS_VFS_STALE_HANDLE;
+
+    hios_fatfs_dirent_t fat_entry;
+    int has_entry = 0;
+    const hios_fatfs_status_t status = hios_fatfs_dir_next(
+        directory, &fat_entry, &has_entry);
+    if (status != HIOS_FATFS_OK) return map_fatfs_status(status);
+    if (has_entry == 0) return HIOS_VFS_END_OF_DIRECTORY;
+
+    size_t name_length = 0u;
+    while (name_length < sizeof(fat_entry.name) &&
+           fat_entry.name[name_length] != '\0')
+        ++name_length;
+    if (name_length == 0u || name_length > HIOS_VFS_MAX_NAME_BYTES)
+        return HIOS_VFS_CORRUPT;
+
+    hios_vfs_dirent_t candidate;
+    memset(&candidate, 0, sizeof(candidate));
+    candidate.type = (fat_entry.attributes & AM_DIR) != 0u
+        ? HIOS_VFS_NODE_DIRECTORY : HIOS_VFS_NODE_REGULAR;
+    candidate.size = fat_entry.size;
+    candidate.flags = fat_entry.attributes;
+    candidate.name_length = (uint16_t)name_length;
+    memcpy(candidate.name, fat_entry.name, name_length);
+    *result = candidate;
+    return HIOS_VFS_OK;
+}
+
+static hios_vfs_status_t fatfs_backend_closedir(
+    void *context, void *state, size_t state_bytes)
+{
+    if (context == NULL || state == NULL)
+        return HIOS_VFS_BAD_ARGUMENT;
+    if (state_bytes < sizeof(hios_fatfs_dir_t))
+        return HIOS_VFS_BUFFER_TOO_SMALL;
+    hios_fatfs_dir_t *directory = state;
+    if (directory->open == 0u || directory->volume != context)
+        return HIOS_VFS_STALE_HANDLE;
+    const hios_vfs_status_t status = map_fatfs_status(
+        hios_fatfs_dir_close(directory));
+    if (status == HIOS_VFS_OK) memset(state, 0, state_bytes);
+    return status;
+}
+
 static const hios_vfs_backend_ops_t fatfs_ops = {
     .stat = fatfs_backend_stat,
     .read = fatfs_backend_read,
-    .readdir = NULL
+    .opendir = fatfs_backend_opendir,
+    .readdir = fatfs_backend_readdir,
+    .closedir = fatfs_backend_closedir
 };
 
 const hios_vfs_backend_ops_t *hios_vfs_fatfs_backend(void)
