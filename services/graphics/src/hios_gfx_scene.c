@@ -261,7 +261,7 @@ hios_gfx_status_t hios_gfx_scene_focus(
         return HIOS_GFX_OK;
     }
     hios_gfx_scene_window_slot_t *window;
-    hios_gfx_status_t status = find_window(scene, token, NULL, &window);
+    hios_gfx_status_t status = find_window_mutable(scene, token, NULL, &window);
     if (status != HIOS_GFX_OK) return status;
     if ((window->flags & (HIOS_GFX_SCENE_WINDOW_VISIBLE |
                           HIOS_GFX_SCENE_WINDOW_FOCUSABLE)) !=
@@ -278,7 +278,7 @@ hios_gfx_status_t hios_gfx_scene_invalidate(
     if (!scene_valid(scene) || width < 0 || height < 0)
         return HIOS_GFX_BAD_ARGUMENT;
     hios_gfx_scene_window_slot_t *window;
-    hios_gfx_status_t status = find_window(scene, token, NULL, &window);
+    hios_gfx_status_t status = find_window_mutable(scene, token, NULL, &window);
     if (status != HIOS_GFX_OK) return status;
     if ((window->flags & HIOS_GFX_SCENE_WINDOW_VISIBLE) == 0u)
         return HIOS_GFX_OK;
@@ -296,8 +296,8 @@ hios_gfx_status_t hios_gfx_scene_get_info(
     hios_gfx_scene_window_info_t *info)
 {
     if (!scene_valid(scene) || info == NULL) return HIOS_GFX_BAD_ARGUMENT;
-    const hios_gfx_scene_window_slot_t *window;
-    hios_gfx_status_t status = find_window(scene, token, NULL, &window);
+    const const hios_gfx_scene_window_slot_t *window;
+    hios_gfx_status_t status = find_window_const(scene, token, &window);
     if (status != HIOS_GFX_OK) return status;
     memset(info, 0, sizeof(*info));
     info->flags = window->flags;
