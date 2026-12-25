@@ -42,6 +42,10 @@ Existing repository work includes CPU-side software graphics/material primitives
 
 **Stage B progress — application menus:** a floating glass dropdown supports fixed-capacity command rows, separators, checked/disabled states, shortcut labels, selected-row highlight and screen-edge-aware placement. A menu controller binds each menu-bar ID to its dropdown, switches/closes the open menu, derives the anchor from measured bar geometry and returns validated command IDs without dispatching them.
 
+
+
+**Stage B progress — wallpaper:** HIOS now has an original CPU-generated dark background with a three-stop gradient, diffuse color fields and layered curved light bands. It is resolution-adaptive, opaque, bounded and contains no downloaded/copied assets. The next frame integration will redraw this background before composing windows and shell surfaces.
+
 **Stage B progress — integrated desktop frame:** Desktop Shell now validates the menu bar, popover, Control Center and Dock layouts before writing pixels, computes the maximum common blur workspace, then renders in z-order over a caller-precomposed wallpaper/window scene. Its pointer-down router prioritizes open popovers, Control Center, menu bar and Dock; transient overlays dismiss on outside clicks and Control Center/menu states are mutually exclusive. The shell returns typed events, never executes app/system commands. Wallpaper generation, application-window composition, hardware input, keyboard/focus navigation and app lifecycle remain separate milestones.
 
 The following staged work is the required path:
