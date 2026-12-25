@@ -4,7 +4,7 @@
 
 ## Purpose
 
-The damage accumulator records regions that need repainting so a future display service can avoid recomposing and presenting the entire desktop for every update. It is fixed-capacity, allocation-free and independent of physical framebuffer authority.
+The damage accumulator records regions that need repainting. The software compositor can now recompose only those clipped regions instead of clearing and blending the entire off-screen target. Both pieces are fixed-capacity, allocation-free and independent of physical framebuffer authority.
 
 ## Contract
 
@@ -17,8 +17,8 @@ The damage accumulator records regions that need repainting so a future display 
 
 ## Validation
 
-The dedicated host test covers initialization bounds, clipping, empty/outside rectangles, overlap and adjacency coalescing, snapshot capacity behavior, clear semantics, invalid state and full-surface fallback at capacity. CI compiles with strict warnings, runs the test normally and under ASan/UBSan, and includes it in CMake/CTest.
+The dedicated host test covers initialization bounds, clipping, empty/outside rectangles, overlap and adjacency coalescing, snapshot capacity behavior, clear semantics, invalid state, full-surface fallback at capacity, and a partial-composition check proving pixels outside the damage rectangle remain unchanged. CI compiles with strict warnings, runs the test normally and under ASan/UBSan, and includes it in CMake/CTest.
 
 ## Next integration boundary
 
-The next graphics increment should connect damage snapshots to a frame-boundary policy and compositor invalidation, then define a display-service-owned scanout capability and lifecycle. It must not expose physical framebuffer addresses to clients. Display service isolation and actual GOP scanout remain separate milestones.
+The next graphics increment should add a bounded frame-boundary policy and window/layer lifecycle, then define a display-service-owned scanout capability and lifecycle. It must not expose physical framebuffer addresses to clients. Display service isolation and actual GOP scanout remain separate milestones.
