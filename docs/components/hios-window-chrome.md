@@ -7,6 +7,7 @@
 - Dark Liquid Glass panel using the shared glass material, clipped backdrop blur, tint, border and top reflection.
 - Three antialiased circular controls with separate close, minimize and maximize colors when the window is key/focused; inactive windows use a muted neutral control color.
 - Active and inactive styles share the same titlebar geometry and Liquid Glass material; only foreground/control emphasis changes.
+- `hios_gfx_window_chrome_hit_test` classifies the three controls, the remaining titlebar drag region and points outside the titlebar. Its targets extend two pixels beyond the drawn outer control boundary.
 - A one-pixel separator and an optional title rendered through the existing caller-owned glyph font API.
 - Title rendering uses Unicode codepoint arrays and a clipped titlebar viewport; callers remain responsible for UTF-8 decoding, shaping, kerning, bidi and font selection.
 - Blur workspace is caller-owned and sized before rendering. No heap allocation or device authority is used.
