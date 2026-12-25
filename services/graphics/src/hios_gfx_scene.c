@@ -122,6 +122,10 @@ hios_gfx_status_t hios_gfx_scene_create_window(
         ranges_overlap(scene, sizeof(*scene), surface, sizeof(*surface)) ||
         ranges_overlap(scene, sizeof(*scene), window_out, sizeof(*window_out)) ||
         ranges_overlap(window_out, sizeof(*window_out), surface, sizeof(*surface)) ||
+        ranges_overlap(window_out, sizeof(*window_out), scene->compositor,
+                       sizeof(*scene->compositor)) ||
+        ranges_overlap(window_out, sizeof(*window_out), scene->damage,
+                       sizeof(*scene->damage)) ||
         (title_length != 0u &&
          ranges_overlap(scene, sizeof(*scene), title, title_length)))
         return HIOS_GFX_BAD_ARGUMENT;
@@ -313,7 +317,11 @@ hios_gfx_status_t hios_gfx_scene_get_info(
     hios_gfx_scene_window_info_t *info)
 {
     if (!scene_valid(scene) || info == NULL ||
-        ranges_overlap(scene, sizeof(*scene), info, sizeof(*info)))
+        ranges_overlap(scene, sizeof(*scene), info, sizeof(*info)) ||
+        ranges_overlap(scene->compositor, sizeof(*scene->compositor),
+                       info, sizeof(*info)) ||
+        ranges_overlap(scene->damage, sizeof(*scene->damage),
+                       info, sizeof(*info)))
         return HIOS_GFX_BAD_ARGUMENT;
     const const hios_gfx_scene_window_slot_t *window;
     hios_gfx_status_t status = find_window_const(scene, token, &window);
