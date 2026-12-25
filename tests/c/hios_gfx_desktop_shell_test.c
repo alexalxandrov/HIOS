@@ -81,6 +81,7 @@ int main(void)
     hios_gfx_surface_t surface;
     hios_gfx_desktop_shell_t shell;
     hios_gfx_desktop_event_t event;
+    hios_gfx_scene_window_info_t window_info;
     uint32_t pixels[800u * 480u];
     static _Alignas(16) uint8_t workspace[512u * 1024u];
     for (size_t i = 0u; i < 800u * 480u; ++i)
@@ -215,6 +216,49 @@ int main(void)
           &shell, workspace, sizeof(workspace)) == HIOS_GFX_OK);
     CHECK(pixels[160u * 800u + 360u] == UINT32_C(0xff306040));
     CHECK(pixels[80u * 800u + 80u] == wallpaper_pixels[80u * 800u + 80u]);
+
+    /* Client content focuses without capturing a titlebar drag. */
+    CHECK(hios_gfx_desktop_shell_pointer_down(
+          &shell, 360, 160, &event) == HIOS_GFX_OK);
+    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_WINDOW_FOCUSED);
+    CHECK(event.window == window_token);
+    CHECK(hios_gfx_desktop_shell_pointer_move(
+          &shell, 370, 170, &event) == HIOS_GFX_NOT_FOUND);
+
+    /* Close/Minimize/Zoom are requests; they do not mutate window lifecycle. */
+    CHECK(hios_gfx_desktop_shell_pointer_down(
+          &shell, 318, 118, &event) == HIOS_GFX_OK);
+    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_WINDOW_CLOSE_REQUESTED);
+    CHECK(event.window == window_token);
+    CHECK(hios_gfx_scene_get_info(
+          &scene, window_token, &window_info) == HIOS_GFX_OK);
+    CHECK((window_info.flags & HIOS_GFX_SCENE_WINDOW_VISIBLE) != 0u);
+    CHECK(hios_gfx_desktop_shell_pointer_down(
+          &shell, 336, 118, &event) == HIOS_GFX_OK);
+    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_WINDOW_MINIMIZE_REQUESTED);
+    CHECK(hios_gfx_desktop_shell_pointer_down(
+          &shell, 354, 118, &event) == HIOS_GFX_OK);
+    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_WINDOW_ZOOM_REQUESTED);
+
+    /* Titlebar drag captures one pointer until an explicit pointer-up. */
+    CHECK(hios_gfx_desktop_shell_pointer_down(
+          &shell, 380, 118, &event) == HIOS_GFX_OK);
+    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_WINDOW_DRAG_BEGIN);
+    CHECK(event.window == window_token);
+    CHECK(hios_gfx_desktop_shell_pointer_move(
+          &shell, 410, 138, &event) == HIOS_GFX_OK);
+    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_WINDOW_DRAG_UPDATE);
+    CHECK(event.window == window_token);
+    CHECK(hios_gfx_scene_get_info(
+          &scene, window_token, &window_info) == HIOS_GFX_OK);
+    CHECK(window_info.x == 330 && window_info.y == 120);
+    CHECK(hios_gfx_desktop_shell_pointer_up(
+          &shell, 410, 138, &event) == HIOS_GFX_OK);
+    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_WINDOW_DRAG_END);
+    CHECK(hios_gfx_desktop_shell_pointer_move(
+          &shell, 420, 150, &event) == HIOS_GFX_NOT_FOUND);
+    CHECK(hios_gfx_desktop_shell_render(
+          &shell, workspace, sizeof(workspace)) == HIOS_GFX_OK);
 
     CHECK(hios_gfx_desktop_shell_init(
           &shell, &surface, &font, &menubar, &dock, &control_center,
