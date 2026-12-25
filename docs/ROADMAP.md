@@ -1,19 +1,12 @@
-## 2026-12-25 — isolated VFS service v1 approved
+## Latest integration — 2026-12-25 (isolated VFS service v1 architecture and resource ledger)
 
-The owner approved [ADR-0009](adr/0009-isolated-vfs-service-v1.md), limited to the v1 prototype scope. See the [implementation plan](research/HIOS-ISOLATED-VFS-SERVICE-IMPLEMENTATION-PLAN.md).
+Current main: `bd16f63c327502982f755168e1dce286fa6658a7`.
 
-- Implement a third, dedicated VFS service TCB; do not reuse the generic ping server.
-- Give it a distinct CSpace/VSpace, receive-only endpoint capability, service-private state and one shared 4 KiB page per client.
-- Keep Bootstrap as object creator and lifecycle supervisor. Enforce one-request-at-a-time serialization, bounded clients/handles, generation invalidation, quiescence before resource reuse, and fail-closed restart.
-- First proof uses a deterministic in-memory read-only fixture. No physical device, DMA, IRQ, MMIO or write authority.
-- Current code is still Bootstrap-hosted. This is an approved target, not an implementation milestone.
-
-## Latest integration — 2026-12-25 (VFS service v1 architecture approved)
-
-Current main: `a420fcf7fc9c4ed8a372bbeae9282d7e96f1416b`.
-
-- PR [#87](https://github.com/alexalxandrov/HIOS/pull/87) merged ADR-0009 and the detailed isolated VFS service v1 plan. This is a documentation/architecture milestone only: current VFS dispatch remains in Bootstrap. Implementation and exact-head validation are still required.
-- The approved scope is one dedicated, single-threaded VFS service TCB with separate CSpace/VSpace, unique endpoint badges, one private 4 KiB shared page per client, supervised lifecycle/restart and a read-only fixture first. Physical storage and write operations are excluded.
+- PR [#87](https://github.com/alexalxandrov/HIOS/pull/87) merged the owner-approved ADR-0009 and implementation plan.
+- PR [#88](https://github.com/alexalxandrov/HIOS/pull/88) added a fifth, independent resource-ledger identity for the future VFS service. Its exact-head host assertions (1,078), ASan/UBSan, Python, QEMU cold boot, timeout/rollback fault injection and UEFI/OVMF boot all passed.
+- The ledger identity is preparatory only: no VFS quota is allocated and no third TCB is created yet. Current VFS receive/dispatch/reply remains in Bootstrap.
+- Next implementation: a third dedicated VFS service TCB (not the generic ping server), separate CSpace/VSpace, private state, one unique badge and private 4 KiB shared page per client, supervised lifecycle/restart and a deterministic read-only fixture.
+- No physical device, DMA, IRQ, MMIO or write authority is included.
 
 ## Previous integration — 2026-12-25 (full-height framebuffer console, VFS RPC and window scene)
 
