@@ -19,7 +19,8 @@ if(BUILD_TESTING)
 
   add_executable(hios-graphics-damage-test
     ../../tests/c/hios_gfx_damage_test.c
-    src/hios_gfx_damage.c)
+    src/hios_gfx_damage.c
+    src/hios_graphics.c)
   target_include_directories(hios-graphics-damage-test PRIVATE include)
   target_compile_options(hios-graphics-damage-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
   add_test(NAME hios-graphics-damage COMMAND hios-graphics-damage-test)
