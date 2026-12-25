@@ -53,6 +53,7 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_SUPERVISOR_SHARED_ROOT_VADDR ((seL4_Word)0x00580000u)
 #define HIOS_SERVICE_STAGING_VADDR ((seL4_Word)0x00590000u)
 #define HIOS_EXEC_TEST_VADDR 0x005a0000u
+#define HIOS_EXEC_ALIAS_VADDR 0x005a1000u
 #define HIOS_SUPERVISOR_IPC_TIMEOUT_TICKS UINT64_C(250000000)
 #define HIOS_SUPERVISOR_IPC_MAX_POLLS UINT64_C(1000000)
 #define HIOS_SERVICE_REQUEST_LABEL ((seL4_Word)0x48495352u)
@@ -5272,8 +5273,22 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
 
     volatile uint8_t *execute_test_page =
         (volatile uint8_t *)(uintptr_t)HIOS_EXEC_TEST_VADDR;
-    execute_test_page[0] = 0x0f; /* UD2: must not execute through an NX mapping. */
-    execute_test_page[1] = 0x0b;
+    /* mov byte ptr [rip + (alias - next_rip)], 0xA5; then UD2.
+     * The store must fault because the sealed alias is read-only. UD2 is a
+     * distinct fallback so an unexpectedly writable alias cannot look like
+     * a successful VMFault test.
+     */
+    const int32_t alias_displacement =
+        (int32_t)(HIOS_EXEC_ALIAS_VADDR - (HIOS_EXEC_TEST_VADDR + 7u));
+    execute_test_page[0] = 0xc6;
+    execute_test_page[1] = 0x05;
+    execute_test_page[2] = (uint8_t)((uint32_t)alias_displacement & 0xffu);
+    execute_test_page[3] = (uint8_t)(((uint32_t)alias_displacement >> 8) & 0xffu);
+    execute_test_page[4] = (uint8_t)(((uint32_t)alias_displacement >> 16) & 0xffu);
+    execute_test_page[5] = (uint8_t)(((uint32_t)alias_displacement >> 24) & 0xffu);
+    execute_test_page[6] = 0xa5;
+    execute_test_page[7] = 0x0f;
+    execute_test_page[8] = 0x0b;
     const seL4_Error unmap_rw_result = seL4_X86_Page_Unmap(execute_frame_slot);
     if (unmap_rw_result != seL4_NoError) {
         printf("HIOS_EXEC_ERROR unmap_rw_failed result=%u\n", (unsigned)unmap_rw_result);
@@ -5319,23 +5334,15 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
     const seL4_Error map_rx_result = seL4_X86_Page_Map(
         execute_frame_slot, seL4_CapInitThreadVSpace, HIOS_EXEC_TEST_VADDR,
         execute_read, seL4_X86_Default_VMAttributes);
-    printf("HIOS_EXEC_MAP mode=rx vaddr=0x%" PRIxPTR " result=%u\n",
-           (uintptr_t)HIOS_EXEC_TEST_VADDR, (unsigned)map_rx_result);
     if (map_rx_result != seL4_NoError) {
-        puts("HIOS_EXEC_ERROR rx_mapping_failed");
-        return -1;
-    }
-    const seL4_Error unmap_rx_result = seL4_X86_Page_Unmap(execute_frame_slot);
-    if (unmap_rx_result != seL4_NoError) {
-        printf("HIOS_EXEC_ERROR unmap_rx_failed result=%u\n", (unsigned)unmap_rx_result);
+        printf("HIOS_EXEC_ERROR rx_mapping_failed result=%u\n", (unsigned)map_rx_result);
         return -1;
     }
 
-    const seL4_CapRights_t write_execute =
-        seL4_X86_CapRights_setExecute(seL4_ReadWrite, 1);
     const seL4_Error wx_result = seL4_X86_Page_Map(
         execute_frame_slot, seL4_CapInitThreadVSpace, HIOS_EXEC_TEST_VADDR,
-        write_execute, seL4_X86_Default_VMAttributes);
+        seL4_X86_CapRights_setExecute(seL4_ReadWrite, 1),
+        seL4_X86_Default_VMAttributes);
     printf("HIOS_EXEC_NEGATIVE case=write_execute expected=%u actual=%u\n",
            (unsigned)seL4_IllegalOperation, (unsigned)wx_result);
     if (wx_result != seL4_IllegalOperation) {
@@ -5343,35 +5350,29 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
         return -1;
     }
 
-    const seL4_Error mint_no_execute = seL4_CNode_Mint(
+    /* A post-seal Copy is allowed only with attenuated rights. Its requested
+     * RW alias must remain read-only because the source frame was irreversibly
+     * sealed RO/X in the kernel.
+     */
+    const seL4_Error alias_copy = seL4_CNode_Copy(
         seL4_CapInitThreadCNode, execute_derived_slot, seL4_WordBits,
         seL4_CapInitThreadCNode, execute_frame_slot, seL4_WordBits,
-        seL4_CanRead, 0);
-    printf("HIOS_EXEC_MINT derived_slot=%" PRIuPTR " rights=CanRead execute=0 result=%u\n",
-           (uintptr_t)execute_derived_slot, (unsigned)mint_no_execute);
-    if (mint_no_execute != seL4_NoError) {
-        puts("HIOS_EXEC_ERROR execute_attenuation_mint_failed");
+        seL4_ReadWrite);
+    if (alias_copy != seL4_NoError) {
+        printf("HIOS_EXEC_ERROR alias_cap_copy_failed result=%u\n", (unsigned)alias_copy);
+        return -1;
+    }
+    const seL4_Error map_alias = seL4_X86_Page_Map(
+        execute_derived_slot, seL4_CapInitThreadVSpace, HIOS_EXEC_ALIAS_VADDR,
+        seL4_ReadWrite, seL4_X86_Default_VMAttributes);
+    printf("HIOS_EXEC_ALIAS_MAP request=rw expected_effective=ro vaddr=0x%" PRIxPTR " result=%u\n",
+           (uintptr_t)HIOS_EXEC_ALIAS_VADDR, (unsigned)map_alias);
+    if (map_alias != seL4_NoError) {
+        puts("HIOS_EXEC_ERROR sealed_alias_mapping_failed");
         return -1;
     }
 
-    /* Request Execute from a cap whose Execute authority was attenuated away.
-     * The kernel must map it NX; the child's instruction fetch must fault as a
-     * VMFault with PrefetchFault=1 rather than executing the UD2 instruction.
-     */
-    const seL4_Error map_attenuated = seL4_X86_Page_Map(
-        execute_derived_slot, seL4_CapInitThreadVSpace, HIOS_EXEC_TEST_VADDR,
-        execute_read, seL4_X86_Default_VMAttributes);
-    printf("HIOS_EXEC_MAP mode=request_rx_cap_no_execute vaddr=0x%" PRIxPTR " result=%u\n",
-           (uintptr_t)HIOS_EXEC_TEST_VADDR, (unsigned)map_attenuated);
-    if (map_attenuated != seL4_NoError) {
-        puts("HIOS_EXEC_ERROR attenuated_cap_mapping_failed");
-        return -1;
-    }
-
-    /* Fault delivery needs GrantReply as the kernel attaches a reply cap. Keep
-     * the ordinary child endpoint send-only in slot 1; add a dedicated fault
-     * endpoint cap in slot 2 with CanWrite+CanGrantReply.
-     */
+    /* Fault delivery needs a GrantReply-capable receive endpoint. */
     const seL4_Error mint_fault_endpoint = seL4_CNode_Mint(
         cnode_slot, 2, HIOS_CHILD_CNODE_RADIX,
         seL4_CapInitThreadCNode, endpoint_slot, seL4_WordBits,
@@ -5393,19 +5394,84 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
     registers.rip = HIOS_EXEC_TEST_VADDR;
     registers.rsp = (seL4_Word)stack_top;
     registers.rflags = 0x202;
-    const seL4_Error fault_registers =
-        seL4_TCB_WriteRegisters(tcb_slot, false, 0, 3, &registers);
+    seL4_Error fault_registers = seL4_TCB_WriteRegisters(tcb_slot, false, 0, 3, &registers);
     if (fault_registers != seL4_NoError) {
-        printf("HIOS_EXEC_ERROR fault_registers_failed result=%u\n", (unsigned)fault_registers);
+        printf("HIOS_EXEC_ERROR alias_fault_registers_failed result=%u\n", (unsigned)fault_registers);
         return -1;
     }
-    const seL4_Error fault_resume = seL4_TCB_Resume(tcb_slot);
+    seL4_Error fault_resume = seL4_TCB_Resume(tcb_slot);
     if (fault_resume != seL4_NoError) {
-        printf("HIOS_EXEC_ERROR fault_resume_failed result=%u\n", (unsigned)fault_resume);
+        printf("HIOS_EXEC_ERROR alias_fault_resume_failed result=%u\n", (unsigned)fault_resume);
         return -1;
     }
 
     seL4_Word fault_badge = 0;
+    const seL4_MessageInfo_t alias_fault = seL4_Recv(endpoint_slot, &fault_badge);
+    const seL4_Word alias_fault_ip = seL4_GetMR(seL4_VMFault_IP);
+    const seL4_Word alias_fault_address = seL4_GetMR(seL4_VMFault_Addr);
+    const seL4_Word alias_prefetch_fault = seL4_GetMR(seL4_VMFault_PrefetchFault);
+    printf("HIOS_EXEC_ALIAS_FAULT label=%" PRIuPTR " ip=0x%" PRIxPTR
+           " addr=0x%" PRIxPTR " prefetch=%" PRIuPTR "\n",
+           (uintptr_t)seL4_MessageInfo_get_label(alias_fault),
+           (uintptr_t)alias_fault_ip, (uintptr_t)alias_fault_address,
+           (uintptr_t)alias_prefetch_fault);
+    if (!seL4_isVMFault_tag(alias_fault) ||
+        alias_fault_ip != HIOS_EXEC_TEST_VADDR ||
+        alias_fault_address != HIOS_EXEC_ALIAS_VADDR ||
+        alias_prefetch_fault != 0) {
+        puts("HIOS_EXEC_ERROR writable_alias_fault_not_observed");
+        return -1;
+    }
+    puts("HIOS_EXEC_ALIAS_WRITE_BLOCKED");
+    
+    const seL4_Error suspend_alias_fault = seL4_TCB_Suspend(tcb_slot);
+    const seL4_Error unmap_alias = seL4_X86_Page_Unmap(execute_derived_slot);
+    const seL4_Error unmap_rx = seL4_X86_Page_Unmap(execute_frame_slot);
+    const seL4_Error delete_alias_cap = seL4_CNode_Delete(
+        seL4_CapInitThreadCNode, execute_derived_slot, seL4_WordBits);
+    if (suspend_alias_fault != seL4_NoError || unmap_alias != seL4_NoError ||
+        unmap_rx != seL4_NoError || delete_alias_cap != seL4_NoError) {
+        printf("HIOS_EXEC_ERROR alias_cleanup suspend=%u alias=%u rx=%u delete=%u\n",
+               (unsigned)suspend_alias_fault, (unsigned)unmap_alias,
+               (unsigned)unmap_rx, (unsigned)delete_alias_cap);
+        return -1;
+    }
+
+    const seL4_Error mint_no_execute = seL4_CNode_Mint(
+        seL4_CapInitThreadCNode, execute_derived_slot, seL4_WordBits,
+        seL4_CapInitThreadCNode, execute_frame_slot, seL4_WordBits,
+        seL4_CanRead, 0);
+    printf("HIOS_EXEC_MINT derived_slot=%" PRIuPTR " rights=CanRead execute=0 result=%u\n",
+           (uintptr_t)execute_derived_slot, (unsigned)mint_no_execute);
+    if (mint_no_execute != seL4_NoError) {
+        puts("HIOS_EXEC_ERROR execute_attenuation_mint_failed");
+        return -1;
+    }
+
+    /* Request Execute from an attenuated cap. The kernel must leave it NX,
+     * so the child's instruction fetch must fault with PrefetchFault=1.
+     */
+    const seL4_Error map_attenuated = seL4_X86_Page_Map(
+        execute_derived_slot, seL4_CapInitThreadVSpace, HIOS_EXEC_TEST_VADDR,
+        execute_read, seL4_X86_Default_VMAttributes);
+    if (map_attenuated != seL4_NoError) {
+        printf("HIOS_EXEC_ERROR attenuated_cap_mapping_failed result=%u\n", (unsigned)map_attenuated);
+        return -1;
+    }
+
+    registers.rip = HIOS_EXEC_TEST_VADDR;
+    fault_registers = seL4_TCB_WriteRegisters(tcb_slot, false, 0, 3, &registers);
+    if (fault_registers != seL4_NoError) {
+        printf("HIOS_EXEC_ERROR nx_fault_registers_failed result=%u\n", (unsigned)fault_registers);
+        return -1;
+    }
+    fault_resume = seL4_TCB_Resume(tcb_slot);
+    if (fault_resume != seL4_NoError) {
+        printf("HIOS_EXEC_ERROR nx_fault_resume_failed result=%u\n", (unsigned)fault_resume);
+        return -1;
+    }
+
+    fault_badge = 0;
     const seL4_MessageInfo_t execute_fault = seL4_Recv(endpoint_slot, &fault_badge);
     const seL4_Word fault_ip = seL4_GetMR(seL4_VMFault_IP);
     const seL4_Word fault_address = seL4_GetMR(seL4_VMFault_Addr);
@@ -5421,7 +5487,6 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
         puts("HIOS_EXEC_ERROR expected_instruction_fetch_vm_fault_not_observed");
         return -1;
     }
-
     const seL4_Error suspend_faulted_child = seL4_TCB_Suspend(tcb_slot);
     const seL4_Error unmap_attenuated = seL4_X86_Page_Unmap(execute_derived_slot);
     const seL4_Error delete_derived = seL4_CNode_Delete(
