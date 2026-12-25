@@ -11,6 +11,16 @@ static int namespace_valid(const hios_vfs_namespace_t *ns)
     return ns != NULL && ns->magic == HIOS_VFS_NS_MAGIC;
 }
 
+static int memory_ranges_overlap(const void *left, size_t left_bytes,
+                                 const void *right, size_t right_bytes)
+{
+    const uintptr_t a = (uintptr_t)left;
+    const uintptr_t b = (uintptr_t)right;
+    if (left_bytes > UINTPTR_MAX - a || right_bytes > UINTPTR_MAX - b)
+        return 1;
+    return a < b + right_bytes && b < a + left_bytes;
+}
+
 static uint64_t make_token(uint32_t generation, uint32_t slot)
 {
     return ((uint64_t)generation << 32) | (uint64_t)(slot + 1u);
@@ -144,7 +154,9 @@ hios_vfs_status_t hios_vfs_namespace_mount(
     hios_vfs_mount_id_t *mount_id)
 {
     if (!namespace_valid(ns) || ops == NULL || ops->stat == NULL ||
-        ops->read == NULL || context == NULL || mount_id == NULL)
+        ops->read == NULL || context == NULL || mount_id == NULL ||
+        memory_ranges_overlap(ns, sizeof(*ns), mount_path, path_length) ||
+        memory_ranges_overlap(ns, sizeof(*ns), mount_id, sizeof(*mount_id)))
         return HIOS_VFS_BAD_ARGUMENT;
     hios_vfs_status_t status = validate_canonical_path(
         mount_path, path_length, HIOS_VFS_NS_MAX_MOUNT_PATH, 1);
@@ -201,7 +213,10 @@ hios_vfs_status_t hios_vfs_namespace_stat(
     const hios_vfs_namespace_t *ns, const char *path, size_t path_length,
     hios_vfs_node_t *result)
 {
-    if (!namespace_valid(ns) || result == NULL) return HIOS_VFS_BAD_ARGUMENT;
+    if (!namespace_valid(ns) || result == NULL ||
+        memory_ranges_overlap(ns, sizeof(*ns), path, path_length) ||
+        memory_ranges_overlap(ns, sizeof(*ns), result, sizeof(*result)))
+        return HIOS_VFS_BAD_ARGUMENT;
     const hios_vfs_mount_slot_t *mount = NULL;
     uint32_t index;
     const char *relative;
@@ -209,14 +224,22 @@ hios_vfs_status_t hios_vfs_namespace_stat(
     hios_vfs_status_t status = resolve_mount(
         ns, path, path_length, &mount, &index, &relative, &relative_length);
     if (status != HIOS_VFS_OK) return status;
-    return mount->ops->stat(mount->context, relative, relative_length, result);
+    status = mount->ops->stat(mount->context, relative, relative_length, result);
+    if (status != HIOS_VFS_OK) return status;
+    if (result->type != HIOS_VFS_NODE_REGULAR &&
+        result->type != HIOS_VFS_NODE_DIRECTORY)
+        return HIOS_VFS_CORRUPT;
+    return HIOS_VFS_OK;
 }
 
 hios_vfs_status_t hios_vfs_namespace_open(
     hios_vfs_namespace_t *ns, const char *path, size_t path_length,
     hios_vfs_file_t *file)
 {
-    if (!namespace_valid(ns) || file == NULL) return HIOS_VFS_BAD_ARGUMENT;
+    if (!namespace_valid(ns) || file == NULL ||
+        memory_ranges_overlap(ns, sizeof(*ns), path, path_length) ||
+        memory_ranges_overlap(ns, sizeof(*ns), file, sizeof(*file)))
+        return HIOS_VFS_BAD_ARGUMENT;
     hios_vfs_mount_slot_t *mount = NULL;
     uint32_t mount_index;
     const char *relative;
@@ -257,10 +280,14 @@ hios_vfs_status_t hios_vfs_namespace_read(
     size_t *bytes_read)
 {
     if (!namespace_valid(ns) || bytes_read == NULL ||
-        (destination == NULL && capacity != 0u))
+        (destination == NULL && capacity != 0u) ||
+        memory_ranges_overlap(ns, sizeof(*ns), bytes_read, sizeof(*bytes_read)) ||
+        (capacity != 0u && memory_ranges_overlap(
+            ns, sizeof(*ns), destination, capacity)) ||
+        (capacity != 0u && memory_ranges_overlap(
+            bytes_read, sizeof(*bytes_read), destination, capacity)))
         return HIOS_VFS_BAD_ARGUMENT;
     *bytes_read = 0u;
-    if (capacity == 0u) return HIOS_VFS_OK;
 
     uint32_t generation, index;
     if (!split_token(file, &generation, &index) ||
@@ -273,11 +300,12 @@ hios_vfs_status_t hios_vfs_namespace_read(
     const hios_vfs_mount_slot_t *mount = &ns->mounts[handle->mount_slot];
     if (!mount->mounted || mount->generation != handle->mount_generation)
         return HIOS_VFS_STALE_HANDLE;
-    if (offset >= handle->size) return HIOS_VFS_OK;
+    if (capacity == 0u || offset >= handle->size) return HIOS_VFS_OK;
 
     const uint64_t remaining = handle->size - offset;
     size_t request = capacity;
     if ((uint64_t)request > remaining) request = (size_t)remaining;
+    *bytes_read = 0u;
     const hios_vfs_status_t status = mount->ops->read(
         mount->context, handle->path, strlen(handle->path), offset,
         destination, request, bytes_read);
