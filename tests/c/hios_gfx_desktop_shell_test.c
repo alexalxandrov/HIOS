@@ -134,9 +134,6 @@ int main(void)
     CHECK(event.menu_id == 10u && event.item_id == 700u);
 
     /* Logical arrows highlight menu items; Enter returns the command ID. */
-    CHECK(hios_gfx_desktop_shell_pointer_down(
-          &shell, 80, 16, &event) == HIOS_GFX_OK);
-    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_MENU_OPENED);
     CHECK(hios_gfx_desktop_shell_key_down(
           &shell, HIOS_GFX_DESKTOP_KEY_DOWN, 0u, &event) == HIOS_GFX_OK);
     CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_MENU_ITEM_HIGHLIGHTED);
@@ -156,8 +153,8 @@ int main(void)
 
     CHECK(hios_gfx_desktop_shell_pointer_down(
           &shell, 80, 16, &event) == HIOS_GFX_OK);
-    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_MENU_CLOSED);
-    CHECK(menu_controller.active_menu_id == 0u);
+    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_MENU_OPENED);
+    CHECK(menu_controller.active_menu_id == 10u);
 
     CHECK(hios_gfx_desktop_shell_pointer_down(
           &shell, 780, 16, &event) == HIOS_GFX_OK);
