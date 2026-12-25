@@ -97,11 +97,6 @@ static int memory_aliases_shell_data(
           OVERLAPS(shell->launcher_style, sizeof(*shell->launcher_style)) ||
           OVERLAPS(shell->launcher_style->background,
                    sizeof(*shell->launcher_style->background)))) ||
-        (shell->launcher != NULL &&
-         (OVERLAPS(shell->launcher, sizeof(*shell->launcher)) ||
-          OVERLAPS(shell->launcher_style, sizeof(*shell->launcher_style)) ||
-          OVERLAPS(shell->launcher_style->background,
-                   sizeof(*shell->launcher_style->background)))) ||
         OVERLAPS(shell->menubar_style->background,
                  sizeof(*shell->menubar_style->background)) ||
         OVERLAPS(shell->dock_style->panel, sizeof(*shell->dock_style->panel)) ||
@@ -148,6 +143,11 @@ static int surface_aliases_shell_models(
         OVERLAPS(shell->dock_style, sizeof(*shell->dock_style)) ||
         OVERLAPS(shell->control_center_style, sizeof(*shell->control_center_style)) ||
         OVERLAPS(shell->menu_popover_style, sizeof(*shell->menu_popover_style)) ||
+        (shell->launcher != NULL &&
+         (OVERLAPS(shell->launcher, sizeof(*shell->launcher)) ||
+          OVERLAPS(shell->launcher_style, sizeof(*shell->launcher_style)) ||
+          OVERLAPS(shell->launcher_style->background,
+                   sizeof(*shell->launcher_style->background)))) ||
         OVERLAPS(shell->menubar_style->background,
                  sizeof(*shell->menubar_style->background)) ||
         OVERLAPS(shell->dock_style->panel, sizeof(*shell->dock_style->panel)) ||
