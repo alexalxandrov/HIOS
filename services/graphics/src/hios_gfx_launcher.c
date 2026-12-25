@@ -389,8 +389,9 @@ hios_gfx_status_t hios_gfx_launcher_layout(
         screen_width <= 2u * style->screen_margin ||
         screen_width > HIOS_GFX_MAX_DIMENSION ||
         screen_height > HIOS_GFX_MAX_DIMENSION ||
-        screen_height < style->search_height + style->top_padding +
-            style->bottom_padding + style->row_height)
+        screen_height < (uint32_t)style->search_height +
+            (uint32_t)style->top_padding + (uint32_t)style->bottom_padding +
+            (uint32_t)style->row_height)
         return HIOS_GFX_BAD_GEOMETRY;
 
     uint32_t width = style->width;
