@@ -1,3 +1,23 @@
+## Latest integration — 2026-12-25 (VFS Call/Reply, directory RPC and window scene core)
+
+Current main: `86b998ecd61b3786b79af48ec5184b768835d105`.
+
+- PR [#78](https://github.com/alexalxandrov/HIOS/pull/78) merged a dedicated badge-bound seL4 VFS endpoint using explicit-register `CallWithMRs` and kernel `Reply`. Endpoint rights include `CanWrite | CanGrantReply`; the server reads the caller badge from kernel IPC metadata. Exact-head QEMU (ten cold boots plus Supervisor fault-injection) and GRUB2/UEFI/OVMF passed. The receiver still runs in the bootstrap root task; dedicated VFS service isolation is not done.
+- PR [#85](https://github.com/alexalxandrov/HIOS/pull/85) merged ext2 directory iteration, stateful generation-tagged directory handles for ext2/FatFs, and `OPENDIR`/`READDIR`/`CLOSEDIR` RPC with per-session ownership, EOF, replay rejection and revocation cleanup. Storage Host Core, Python, QEMU rollback/fault-injection and UEFI/OVMF passed on the exact PR head. FatFs remains read-only FAT32 with short 8.3 names.
+- PR [#83](https://github.com/alexalxandrov/HIOS/pull/83) merged a fixed-capacity 16-window scene model, generation-tagged handles, z-aware hit testing, damage-aware composition and a dark Liquid Glass titlebar renderer. Graphics host, CMake/CTest and ASan/UBSan passed. This remains CPU-side infrastructure, not a complete desktop shell or physical display stack.
+- PR [#84](https://github.com/alexalxandrov/HIOS/pull/84) is still a draft: scene-level integration of stored UTF-8 titles with titlebar rendering is not merged because its Graphics Host Core sanitizer target currently fails to link two chrome-renderer symbols. Keep it out of main until resolved and all exact-head tests pass.
+
+### Next engineering priorities
+
+1. Isolate VFS dispatch in a dedicated service TCB with a narrow capability set, shared-page mapping, supervised lifetime and explicit timeout/recovery.
+2. Establish a concurrency contract for VFS service requests before enabling multiple simultaneous clients.
+3. Finish and test scene-to-titlebar integration, then add input-driven window controls and font shaping/fallback.
+4. Build the actual display service, compositor/window manager and shell layers.
+5. Design PCI, DMA/IOMMU and IRQ ownership/isolation before adding physical NVMe/AHCI/USB storage.
+6. Requalify the accumulated image on Target 001 (HP EliteBook x360 1030 G4); QEMU/OVMF success is not physical hardware evidence.
+
+No Docker is used. Do not alter the owner's host partitions, EFI/bootloader or physical storage during development without explicit approval.
+
 # HIOS roadmap
 
 ## Latest integration — 2026-12-25 (seL4 VFS RPC endpoint, badge-bound namespace, Supervisor IPC, graphics and filesystems)
