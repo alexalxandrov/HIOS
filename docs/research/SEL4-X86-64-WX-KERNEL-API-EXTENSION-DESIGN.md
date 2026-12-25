@@ -428,3 +428,17 @@ The kernel patch therefore changes a verified kernel's implementation and its ab
 The project owner explicitly selected this HIOS X86-64 kernel/API extension for the GOP display service. Target framebuffer permissions are **read/write, execute-disabled (RW/NX)** with the verified UC cache attribute. The earlier temporary acceptance of an executable framebuffer mapping is superseded.
 
 The repository contains an exact-match patch-application script, but its presence is not evidence that the extension is complete or correct. In particular, the generated public API/ABI, every syscall and capability derivation path, boot-time frame-cap defaults, all supported page sizes, and cross-architecture compile behavior must be audited. The extension remains unvalidated until exact pinned-source builds, negative kernel/API tests, and runtime page-table/execute-fault evidence pass. Do not enable physical GOP mapping before those gates.
+
+
+## 11. Integration audit notes for the current patch script
+
+The current patch script uses a reserved bit in the X64 rights word and adds X86-specific setter/getter helpers without changing the generic four-field `seL4_CapRights_new` constructor. This is a deliberate compatibility boundary, but it creates an integration obligation:
+
+- Existing `seL4_CapRights_All` and ordinary four-field constructors do not request Execute. This is desirable for data and device mappings, but executable code mappings and executable frame-cap derivations must explicitly call `seL4_X86_CapRights_setExecute(..., 1)`.
+- Audit every HIOS Page Map and CNode Copy/Mint call site. Do not assume the legacy `All` constant grants Execute.
+- The kernel must intersect the request bit with the frame-cap `capFExecute` authority. CNode Copy/Mint must only attenuate that authority; a caller must not set the raw bit on a derived cap to amplify it.
+- Device frames default to no execute authority. GOP frame caps must retain that default, and the display service must request read/write without execute.
+- Executable mappings are currently restricted to 4 KiB pages by the prototype patch; large and huge page mappings default NX. Keep this restriction explicit until separately tested.
+- The host static audit and successful kernel compilation are necessary but insufficient. Add kernel-level tests for Copy/Mint attenuation, Map authority rejection, RWX rejection, NXE initialization, and actual XD state; add a controlled execute-fault probe for a writable data page.
+
+No claim of complete W^X enforcement is permitted until these call-site and runtime tests pass.
