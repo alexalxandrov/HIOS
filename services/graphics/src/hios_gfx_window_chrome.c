@@ -157,6 +157,27 @@ hios_gfx_status_t hios_gfx_draw_window_chrome(
         (title_count != 0u && (font == NULL || title_codepoints == NULL)))
         return HIOS_GFX_BAD_ARGUMENT;
 
+    /*
+     * Validate the complete title before touching the target surface. Drawing
+     * into a one-pixel scratch surface at an off-screen pen position exercises
+     * the shared font/codepoint validator without producing visible pixels.
+     */
+    if (title_count != 0u) {
+        uint32_t scratch_pixel = 0u;
+        hios_gfx_surface_t scratch_surface;
+        hios_gfx_status_t title_status = hios_gfx_surface_init(
+            &scratch_surface, 1u, 1u, 1u,
+            HIOS_GFX_ARGB8888_PREMULTIPLIED,
+            &scratch_pixel, sizeof(scratch_pixel));
+        if (title_status != HIOS_GFX_OK) return title_status;
+        int32_t scratch_pen_x = 0, scratch_pen_y = 0;
+        title_status = hios_gfx_draw_text(
+            &scratch_surface, font, title_codepoints, title_count,
+            100000, 100000, style->title_color,
+            &scratch_pen_x, &scratch_pen_y);
+        if (title_status != HIOS_GFX_OK) return title_status;
+    }
+
     const size_t required = hios_gfx_window_chrome_workspace_bytes(
         surface, x, y, width, height, style);
     if (required != 0u && (workspace == NULL || workspace_bytes < required))
