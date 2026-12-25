@@ -323,7 +323,7 @@ hios_gfx_status_t hios_gfx_scene_get_info(
         ranges_overlap(scene->damage, sizeof(*scene->damage),
                        info, sizeof(*info)))
         return HIOS_GFX_BAD_ARGUMENT;
-    const const hios_gfx_scene_window_slot_t *window;
+    const hios_gfx_scene_window_slot_t *window;
     hios_gfx_status_t status = find_window_const(scene, token, &window);
     if (status != HIOS_GFX_OK) return status;
     memset(info, 0, sizeof(*info));
