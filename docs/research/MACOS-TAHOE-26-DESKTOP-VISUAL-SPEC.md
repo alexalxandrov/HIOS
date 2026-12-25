@@ -44,6 +44,8 @@ Existing repository work includes CPU-side software graphics/material primitives
 
 
 
+**Stage B progress — wallpaper/scene integration:** Desktop Shell can now attach the wallpaper surface and the generation-tagged window scene. It redraws wallpaper, renders focused/inactive titlebars, restores dirty pixels from the wallpaper surface, composites the windows, then overlays menu bar, popover, Control Center and Dock. This first integration deliberately uses bounded full-frame damage for correctness; incremental damage scheduling is the next optimization.
+
 **Stage B progress — wallpaper:** HIOS now has an original CPU-generated dark background with a three-stop gradient, diffuse color fields and layered curved light bands. It is resolution-adaptive, opaque, bounded and contains no downloaded/copied assets. The next frame integration will redraw this background before composing windows and shell surfaces.
 
 **Stage B progress — integrated desktop frame:** Desktop Shell now validates the menu bar, popover, Control Center and Dock layouts before writing pixels, computes the maximum common blur workspace, then renders in z-order over a caller-precomposed wallpaper/window scene. Its pointer-down router prioritizes open popovers, Control Center, menu bar and Dock; transient overlays dismiss on outside clicks and Control Center/menu states are mutually exclusive. The shell returns typed events, never executes app/system commands. Wallpaper generation, application-window composition, hardware input, keyboard/focus navigation and app lifecycle remain separate milestones.
