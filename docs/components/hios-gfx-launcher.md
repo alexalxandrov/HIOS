@@ -12,7 +12,7 @@
 
 ## Search and interaction
 
-The catalog is fixed at 32 apps. Search matches a substring in app label or detail. ASCII A-Z is folded to a-z; other Unicode codepoints are compared exactly. Results preserve catalog order. Up/down moves the selected result with wrap-around and updates the visible row window. The component returns an app ID only; it does not launch a process, resolve executable paths or decide capability/permission policy.
+The catalog is fixed at 32 apps. Search matches a substring in app label or detail. Disabled applications remain visible but are skipped by keyboard selection and cannot be accepted or hit-tested. ASCII A-Z is folded to a-z; other Unicode codepoints are compared exactly. Results preserve catalog order. Up/down moves the selected result with wrap-around and updates the visible row window. The component returns an app ID only; it does not launch a process, resolve executable paths or decide capability/permission policy.
 
 ## Rendering and resource contract
 
