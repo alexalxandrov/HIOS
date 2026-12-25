@@ -181,7 +181,7 @@ def main() -> int:
         "src/arch/x86/64/kernel/vspace.c",
         "            wordFromVMRights(VMReadWrite), /* capFVMRights       */\n"
         "            0                              /* capFIsDevice       */",
-        "            wordFromVMRights(executable ? VMReadOnly : VMReadWrite), /* capFVMRights */\n"
+        "            wordFromVMRights(VMReadWrite), /* capFVMRights       */\n"
         "            0,                             /* capFIsDevice       */\n"
         "            executable                     /* capFExecute        */",
         label="boot frame-cap Execute initialization",
