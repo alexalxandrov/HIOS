@@ -64,16 +64,38 @@ static hios_vfs_status_t fixture_read(void *context, const char *path,
     return HIOS_VFS_OK;
 }
 
-static hios_vfs_status_t fixture_readdir(
-    void *context, const char *path, size_t path_length, uint64_t cursor,
-    hios_vfs_dirent_t *result, uint64_t *next_cursor)
+typedef struct {
+    uint64_t cursor;
+    uint8_t open;
+} fixture_dir_state_t;
+
+static hios_vfs_status_t fixture_opendir(
+    void *context, const char *path, size_t path_length,
+    void *state, size_t state_bytes)
 {
-    if (context == NULL || path == NULL || result == NULL ||
-        next_cursor == NULL)
+    if (context == NULL || path == NULL || state == NULL)
         return HIOS_VFS_BAD_ARGUMENT;
     if (path_length != 1u || path[0] != '/')
         return HIOS_VFS_NOT_DIRECTORY;
-    if (cursor == 0u) {
+    if (state_bytes < sizeof(fixture_dir_state_t))
+        return HIOS_VFS_BUFFER_TOO_SMALL;
+    fixture_dir_state_t initial = { .cursor = 0u, .open = 1u };
+    memset(state, 0, state_bytes);
+    memcpy(state, &initial, sizeof(initial));
+    return HIOS_VFS_OK;
+}
+
+static hios_vfs_status_t fixture_readdir(
+    void *context, const char *path, size_t path_length,
+    void *state, hios_vfs_dirent_t *result)
+{
+    if (context == NULL || path == NULL || state == NULL || result == NULL)
+        return HIOS_VFS_BAD_ARGUMENT;
+    if (path_length != 1u || path[0] != '/')
+        return HIOS_VFS_NOT_DIRECTORY;
+    fixture_dir_state_t *directory = state;
+    if (directory->open != 1u) return HIOS_VFS_STALE_HANDLE;
+    if (directory->cursor == 0u) {
         const namespace_fixture_t *fixture = context;
         memset(result, 0, sizeof(*result));
         result->type = HIOS_VFS_NODE_REGULAR;
@@ -81,20 +103,32 @@ static hios_vfs_status_t fixture_readdir(
         result->name_length = 10u;
         memcpy(result->name, "nested.txt", 10u);
         result->name[10] = '\0';
-        *next_cursor = 1u;
+        directory->cursor = 1u;
         return HIOS_VFS_OK;
     }
-    if (cursor == 1u) {
-        *next_cursor = cursor;
-        return HIOS_VFS_END_OF_DIRECTORY;
-    }
+    if (directory->cursor == 1u) return HIOS_VFS_END_OF_DIRECTORY;
     return HIOS_VFS_CORRUPT;
+}
+
+static hios_vfs_status_t fixture_closedir(
+    void *context, void *state, size_t state_bytes)
+{
+    if (context == NULL || state == NULL)
+        return HIOS_VFS_BAD_ARGUMENT;
+    if (state_bytes < sizeof(fixture_dir_state_t))
+        return HIOS_VFS_BUFFER_TOO_SMALL;
+    fixture_dir_state_t *directory = state;
+    if (directory->open != 1u) return HIOS_VFS_STALE_HANDLE;
+    memset(state, 0, state_bytes);
+    return HIOS_VFS_OK;
 }
 
 static const hios_vfs_backend_ops_t fixture_ops = {
     .stat = fixture_stat,
     .read = fixture_read,
-    .readdir = fixture_readdir
+    .opendir = fixture_opendir,
+    .readdir = fixture_readdir,
+    .closedir = fixture_closedir
 };
 #define CHECK(x) do { ++checks; if (!(x)) { fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); return 1; } } while (0)
 
