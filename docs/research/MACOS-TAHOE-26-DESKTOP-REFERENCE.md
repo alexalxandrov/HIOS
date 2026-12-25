@@ -133,6 +133,6 @@ Independent implementation observations (secondary, not normative):
 - MacStories macOS Tahoe review: https://www.macstories.net/stories/macos-26-tahoe-the-macstories-review/
 - The Verge Tahoe hands-on: https://www.theverge.com/apple/685052/apple-macos-tahoe-26-beta-hands-on-liquid-glass-themes-spotlight
 
-## 7. Current limitation
+## 9. Current limitation
 
 The current HIOS graphics implementation is a CPU-side renderer and window-scene foundation. It is not yet a display service, full compositor, window manager, desktop shell or Finder replacement. No source in this document claims otherwise.
