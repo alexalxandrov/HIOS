@@ -132,6 +132,28 @@ int main(void)
           menu_layout.items[0].y + 4, &event) == HIOS_GFX_OK);
     CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_MENU_COMMAND);
     CHECK(event.menu_id == 10u && event.item_id == 700u);
+
+    /* Logical arrows highlight menu items; Enter returns the command ID. */
+    CHECK(hios_gfx_desktop_shell_pointer_down(
+          &shell, 80, 16, &event) == HIOS_GFX_OK);
+    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_MENU_OPENED);
+    CHECK(hios_gfx_desktop_shell_key_down(
+          &shell, HIOS_GFX_DESKTOP_KEY_DOWN, 0u, &event) == HIOS_GFX_OK);
+    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_MENU_ITEM_HIGHLIGHTED);
+    CHECK(event.item_id == 700u);
+    CHECK(hios_gfx_desktop_shell_key_down(
+          &shell, HIOS_GFX_DESKTOP_KEY_ENTER, 0u, &event) == HIOS_GFX_OK);
+    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_MENU_COMMAND);
+    CHECK(event.item_id == 700u && menu_controller.active_menu_id == 0u);
+
+    /* Escape closes an open application menu without accepting a command. */
+    CHECK(hios_gfx_desktop_shell_pointer_down(
+          &shell, 80, 16, &event) == HIOS_GFX_OK);
+    CHECK(hios_gfx_desktop_shell_key_down(
+          &shell, HIOS_GFX_DESKTOP_KEY_ESCAPE, 0u, &event) == HIOS_GFX_OK);
+    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_MENU_CLOSED);
+    CHECK(menu_controller.active_menu_id == 0u);
+
     CHECK(hios_gfx_desktop_shell_pointer_down(
           &shell, 80, 16, &event) == HIOS_GFX_OK);
     CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_MENU_CLOSED);
@@ -142,6 +164,13 @@ int main(void)
     CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_CONTROL_TOGGLE);
     CHECK(control_center.open == 1u);
     CHECK(menu_controller.active_menu_id == 0u);
+    CHECK(hios_gfx_desktop_shell_key_down(
+          &shell, HIOS_GFX_DESKTOP_KEY_ESCAPE, 0u, &event) == HIOS_GFX_OK);
+    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_CONTROL_TOGGLE);
+    CHECK(event.value_percent == 0u && control_center.open == 0u);
+    CHECK(hios_gfx_desktop_shell_pointer_down(
+          &shell, 780, 16, &event) == HIOS_GFX_OK);
+    CHECK(control_center.open == 1u);
     CHECK(hios_gfx_desktop_shell_render(
           &shell, workspace, sizeof(workspace)) == HIOS_GFX_OK);
 
@@ -170,15 +199,18 @@ int main(void)
     /* Attach an actual window scene and separate wallpaper backing surface. */
     uint32_t wallpaper_pixels[800u * 480u];
     uint32_t window_pixels[160u * 96u];
-    hios_gfx_surface_t wallpaper_surface, window_surface;
+    uint32_t second_window_pixels[120u * 80u];
+    hios_gfx_surface_t wallpaper_surface, window_surface, second_window_surface;
     hios_gfx_compositor_t compositor;
     hios_gfx_damage_t damage;
     hios_gfx_scene_t scene;
-    hios_gfx_window_t window_token = 0u;
+    hios_gfx_window_t window_token = 0u, second_window_token = 0u;
     for (size_t i = 0u; i < 800u * 480u; ++i)
         wallpaper_pixels[i] = UINT32_C(0xff080b10);
     for (size_t i = 0u; i < 160u * 96u; ++i)
         window_pixels[i] = UINT32_C(0xff202830);
+    for (size_t i = 0u; i < 120u * 80u; ++i)
+        second_window_pixels[i] = UINT32_C(0xff303840);
 
     CHECK(hios_gfx_surface_init(
           &wallpaper_surface, 800u, 480u, 800u,
@@ -188,6 +220,10 @@ int main(void)
           &window_surface, 160u, 96u, 160u,
           HIOS_GFX_ARGB8888_PREMULTIPLIED,
           window_pixels, sizeof(window_pixels)) == HIOS_GFX_OK);
+    CHECK(hios_gfx_surface_init(
+          &second_window_surface, 120u, 80u, 120u,
+          HIOS_GFX_ARGB8888_PREMULTIPLIED,
+          second_window_pixels, sizeof(second_window_pixels)) == HIOS_GFX_OK);
     CHECK(hios_gfx_compositor_init(&compositor, &surface) == HIOS_GFX_OK);
     CHECK(hios_gfx_damage_init(&damage, 800u, 480u) == HIOS_GFX_OK);
     CHECK(hios_gfx_scene_init(&scene, &compositor, &damage) == HIOS_GFX_OK);
@@ -195,6 +231,10 @@ int main(void)
           &scene, &window_surface, 300, 100, 1,
           HIOS_GFX_SCENE_WINDOW_VISIBLE | HIOS_GFX_SCENE_WINDOW_FOCUSABLE,
           "AB", 2u, &window_token) == HIOS_GFX_OK);
+    CHECK(hios_gfx_scene_create_window(
+          &scene, &second_window_surface, 520, 100, 2,
+          HIOS_GFX_SCENE_WINDOW_VISIBLE | HIOS_GFX_SCENE_WINDOW_FOCUSABLE,
+          "CD", 2u, &second_window_token) == HIOS_GFX_OK);
     CHECK(hios_gfx_scene_focus(&scene, window_token) == HIOS_GFX_OK);
     CHECK(hios_gfx_desktop_shell_attach_scene(
           &shell, &wallpaper_surface, &scene, &HIOS_GFX_WALLPAPER_DARK,
@@ -209,6 +249,18 @@ int main(void)
           HIOS_GFX_WINDOW_CHROME_DARK.close_color);
     CHECK(wallpaper_pixels[80u * 800u + 80u] !=
           UINT32_C(0xff080b10));
+
+    /* Tab / Shift+Tab cycle through visible focusable scene windows. */
+    CHECK(hios_gfx_desktop_shell_key_down(
+          &shell, HIOS_GFX_DESKTOP_KEY_TAB, 0u, &event) == HIOS_GFX_OK);
+    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_WINDOW_FOCUSED);
+    CHECK(event.window == second_window_token);
+    CHECK(scene.focused_window == second_window_token);
+    CHECK(hios_gfx_desktop_shell_key_down(
+          &shell, HIOS_GFX_DESKTOP_KEY_TAB,
+          HIOS_GFX_DESKTOP_MOD_SHIFT, &event) == HIOS_GFX_OK);
+    CHECK(event.window == window_token);
+    CHECK(scene.focused_window == window_token);
 
     /* A second frame restores wallpaper and composes the updated window. */
     window_pixels[60u * 160u + 60u] = UINT32_C(0xff306040);
