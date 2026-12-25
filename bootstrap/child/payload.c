@@ -57,7 +57,8 @@ volatile seL4_Word hios_child_private_state = 0x5052495641544531ULL;
 #define HIOS_SERVICE_STATUS_RECOVERY_ACCEPTED ((seL4_Word)8u)
 #define HIOS_SERVICE_MODE_RECOVERY_CLIENT ((seL4_Word)2u)
 
-static int hios_service_validate_cspace(seL4_Word notification_tag)
+static int hios_service_validate_cspace(seL4_Word notification_tag,
+                                        int expect_vfs_endpoint)
 {
     if (notification_tag == 0 || notification_tag == 4u) {
         return -1;
@@ -66,7 +67,8 @@ static int hios_service_validate_cspace(seL4_Word notification_tag)
         const seL4_Uint32 actual = seL4_DebugCapIdentify((seL4_CPtr)slot);
         const seL4_Uint32 expected =
             (slot >= 1 && slot <= 4) ? 4u :
-            (slot == 5) ? (seL4_Uint32)notification_tag : 0u;
+            (slot == 5) ? (seL4_Uint32)notification_tag :
+            (slot == 6 && expect_vfs_endpoint != 0) ? 4u : 0u;
         if (actual != expected) {
             return -1;
         }
@@ -99,7 +101,7 @@ __attribute__((noreturn, no_stack_protector))
 static void hios_service_server(seL4_Word generation, seL4_Word flags)
 {
     const seL4_Word notification_tag = flags >> HIOS_SERVICE_NOTIFICATION_TAG_SHIFT;
-    if (hios_service_validate_cspace(notification_tag) != 0) {
+    if (hios_service_validate_cspace(notification_tag, 0) != 0) {
         hios_service_report(HIOS_SERVICE_ROLE_SERVER, generation,
                             HIOS_SERVICE_STATUS_BAD_MESSAGE, 0);
     }
@@ -348,7 +350,7 @@ __attribute__((noreturn, no_stack_protector))
 static void hios_service_client(seL4_Word generation, seL4_Word flags)
 {
     const seL4_Word notification_tag = flags >> HIOS_SERVICE_NOTIFICATION_TAG_SHIFT;
-    if (hios_service_validate_cspace(notification_tag) != 0) {
+    if (hios_service_validate_cspace(notification_tag, 1) != 0) {
         hios_service_report(HIOS_SERVICE_ROLE_CLIENT, generation,
                             HIOS_SERVICE_STATUS_BAD_MESSAGE, 0);
     }
