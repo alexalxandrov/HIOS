@@ -19,7 +19,7 @@ hios_framebuffer_plan_status_t hios_framebuffer_plan_debug_mapping(
     }
     if (fb->type != 1u || fb->bpp != 32u ||
         fb->width < HIOS_FB_DEBUG_WIDTH_PIXELS ||
-        fb->height < HIOS_FB_DEBUG_TOTAL_HEIGHT_PIXELS) {
+        fb->height < HIOS_FB_DEBUG_MIN_HEIGHT_PIXELS) {
         return HIOS_FB_PLAN_UNSUPPORTED_MODE;
     }
 
@@ -31,7 +31,7 @@ hios_framebuffer_plan_status_t hios_framebuffer_plan_debug_mapping(
 
     const uint64_t full_bytes = (uint64_t)fb->pitch * (uint64_t)fb->height;
     const uint64_t preceding_rows =
-        (uint64_t)(HIOS_FB_DEBUG_TOTAL_HEIGHT_PIXELS - 1u) * fb->pitch;
+        (uint64_t)(fb->height - 1u) * fb->pitch;
     const uint64_t rendered_row_bytes =
         (uint64_t)HIOS_FB_DEBUG_WIDTH_PIXELS * sizeof(uint32_t);
     if (preceding_rows > UINT64_MAX - rendered_row_bytes) {
@@ -54,7 +54,7 @@ hios_framebuffer_plan_status_t hios_framebuffer_plan_debug_mapping(
     }
 
     const uint64_t page_count = mapped_bytes / HIOS_FB_PAGE_SIZE;
-    if (mapped_bytes > HIOS_FB_PAGE_TABLE_SPAN_BYTES ||
+    if (mapped_bytes > HIOS_FB_VSPACE_SPAN_BYTES ||
         page_count == 0 || page_count > HIOS_FB_MAX_FRAME_PAGES ||
         page_count > UINT32_MAX) {
         return HIOS_FB_PLAN_EXCEEDS_MAPPING_LIMIT;
