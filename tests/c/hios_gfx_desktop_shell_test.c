@@ -166,6 +166,56 @@ int main(void)
     CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_DOCK_ITEM);
     CHECK(event.item_id == 900u);
 
+    /* Attach an actual window scene and separate wallpaper backing surface. */
+    uint32_t wallpaper_pixels[800u * 480u];
+    uint32_t window_pixels[160u * 96u];
+    hios_gfx_surface_t wallpaper_surface, window_surface;
+    hios_gfx_compositor_t compositor;
+    hios_gfx_damage_t damage;
+    hios_gfx_scene_t scene;
+    hios_gfx_window_t window_token = 0u;
+    for (size_t i = 0u; i < 800u * 480u; ++i)
+        wallpaper_pixels[i] = UINT32_C(0xff080b10);
+    for (size_t i = 0u; i < 160u * 96u; ++i)
+        window_pixels[i] = UINT32_C(0xff202830);
+
+    CHECK(hios_gfx_surface_init(
+          &wallpaper_surface, 800u, 480u, 800u,
+          HIOS_GFX_ARGB8888_PREMULTIPLIED,
+          wallpaper_pixels, sizeof(wallpaper_pixels)) == HIOS_GFX_OK);
+    CHECK(hios_gfx_surface_init(
+          &window_surface, 160u, 96u, 160u,
+          HIOS_GFX_ARGB8888_PREMULTIPLIED,
+          window_pixels, sizeof(window_pixels)) == HIOS_GFX_OK);
+    CHECK(hios_gfx_compositor_init(&compositor, &surface) == HIOS_GFX_OK);
+    CHECK(hios_gfx_damage_init(&damage, 800u, 480u) == HIOS_GFX_OK);
+    CHECK(hios_gfx_scene_init(&scene, &compositor, &damage) == HIOS_GFX_OK);
+    CHECK(hios_gfx_scene_create_window(
+          &scene, &window_surface, 300, 100, 1,
+          HIOS_GFX_SCENE_WINDOW_VISIBLE | HIOS_GFX_SCENE_WINDOW_FOCUSABLE,
+          "AB", 2u, &window_token) == HIOS_GFX_OK);
+    CHECK(hios_gfx_scene_focus(&scene, window_token) == HIOS_GFX_OK);
+    CHECK(hios_gfx_desktop_shell_attach_scene(
+          &shell, &wallpaper_surface, &scene, &HIOS_GFX_WALLPAPER_DARK,
+          &HIOS_GFX_WINDOW_CHROME_DARK,
+          &HIOS_GFX_WINDOW_CHROME_DARK_INACTIVE) == HIOS_GFX_OK);
+    CHECK(hios_gfx_desktop_shell_render(
+          &shell, workspace, sizeof(workspace)) == HIOS_GFX_OK);
+    CHECK(damage.count == 0u);
+    CHECK(pixels[80u * 800u + 80u] == wallpaper_pixels[80u * 800u + 80u]);
+    CHECK(pixels[160u * 800u + 360u] == window_pixels[60u * 160u + 60u]);
+    CHECK(pixels[118u * 800u + 318u] ==
+          HIOS_GFX_WINDOW_CHROME_DARK.close_color);
+    CHECK(wallpaper_pixels[80u * 800u + 80u] !=
+          UINT32_C(0xff080b10));
+
+    /* A second frame restores wallpaper and composes the updated window. */
+    window_pixels[60u * 160u + 60u] = UINT32_C(0xff306040);
+    CHECK(hios_gfx_desktop_shell_render(
+          &shell, workspace, sizeof(workspace)) == HIOS_GFX_OK);
+    CHECK(pixels[160u * 800u + 360u] == UINT32_C(0xff306040));
+    CHECK(pixels[80u * 800u + 80u] == wallpaper_pixels[80u * 800u + 80u]);
+
     hios_gfx_desktop_shell_t before_invalid = shell;
     CHECK(hios_gfx_desktop_shell_init(
           &shell, &surface, &font, &menubar, &dock, &control_center,
