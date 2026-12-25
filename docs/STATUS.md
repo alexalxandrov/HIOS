@@ -1,3 +1,14 @@
+## 2026-12-25 — isolated VFS service v1 approved; implementation pending
+
+This working branch is based on main `dffd8e8a774c6be944d7ec9dc547beaece7708c9`. The project owner approved the limited v1 design recorded in [ADR-0009](adr/0009-isolated-vfs-service-v1.md). The full engineering sequence and acceptance gates are in [the isolated VFS service implementation plan](research/HIOS-ISOLATED-VFS-SERVICE-IMPLEMENTATION-PLAN.md).
+
+- Approved target: one dedicated, single-threaded VFS service TCB with its own CSpace/VSpace; Bootstrap retains object creation, capability policy, resource accounting and supervised recovery.
+- Each client gets a unique endpoint badge and its own 4 KiB shared page. The VFS TCB handles one request at a time; no parallel backend calls or software queue in v1.
+- VFS receives no root CNode, Untyped, IRQ, PCI, MMIO, DMA or IOMMU authority.
+- First isolated-TCB proof uses a deterministic read-only fixture. Physical block devices and write operations remain out of scope.
+- **Not implemented yet:** current VFS receive/dispatch/reply still runs in Bootstrap. No dedicated VFS TCB or third-service construction is claimed by this branch.
+- Next implementation work: add a separate VFS service role/ELF, extend bounded object accounting and rollback, move fixture/namespace/RPC dispatch into that image, map per-client pages, then test restart/revocation and exact-head QEMU/UEFI.
+
 ## 2026-12-25 — main after full-height framebuffer console (PR #86)
 
 Current main: `51d3f6ccd6c6a92295407aadc046cb8a34031a53`.
