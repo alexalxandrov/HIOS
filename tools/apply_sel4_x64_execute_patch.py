@@ -206,12 +206,8 @@ def main() -> int:
     )
     edit(
         "src/arch/x86/64/kernel/vspace.c",
-        "                                      1,                      /* super_user           */\n"
-        "                                      1,                      /* read_write           */\n"
-        "                                      1                       /* present              */",
-        "                                      1,                      /* super_user           */\n"
-        "                                      WritableFromVMRights(cap_frame_cap_get_capFVMRights(frame_cap)), /* read_write */\n"
-        "                                      1                       /* present              */",
+        "                                     1,                      /* read_write           */",
+        "                                     WritableFromVMRights(cap_frame_cap_get_capFVMRights(frame_cap)), /* read_write */",
         label="boot PTE writable permission follows boot frame capability",
     )
 
