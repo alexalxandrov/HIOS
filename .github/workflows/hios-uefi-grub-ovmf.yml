@@ -783,6 +783,10 @@ jobs:
               'HIOS_CHILD_IPC_BUFFER_PRIVATE shared_vspace=1 root_buffer_untouched=1' \
               'HIOS_CHILD_IPC label=0x48494f53' \
               'child_slot0=0 child_slot1=4 child_slot2=4' \
+              'HIOS_SUPERVISOR_SHARED_OWNER_UNMAPPED root_mapping_copy=1 child_copy_source=1' \
+              'HIOS_SERVICE_SHARED_MAP role=supervisor vaddr=0x720000 source_unmapped=1 result=0' \
+              'HIOS_SERVICE_SHARED_MAP role=server vaddr=0x720000 source_unmapped=1 result=0' \
+              'HIOS_SERVICE_SHARED_MAP role=client vaddr=0x720000 source_unmapped=1 result=0' \
               'HIOS_CHILD_CSPACE child_nonempty_slots=2' \
               'HIOS_EXEC_FRAME_SEAL_READY final_capability=1 unmapped=1 readonly=1 execute=1' \
               'HIOS_EXEC_ALIAS_WRITE_BLOCKED' \
