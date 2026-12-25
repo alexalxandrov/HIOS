@@ -5140,7 +5140,7 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
     }
 
     const seL4_Error configure_result = seL4_TCB_Configure(
-        tcb_slot, 0, cnode_slot, cspace_data,
+        tcb_slot, 2, cnode_slot, cspace_data,
         seL4_CapInitThreadVSpace, 0,
         ipc_buffer, seL4_CapInitThreadIPCBuffer);
     printf("HIOS_CHILD_CONFIGURE cspace_radix=%u cspace_guard_bits=%u"
@@ -5162,6 +5162,16 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
     if (mint_result != seL4_NoError ||
         require_cap_tag(endpoint_slot, HIOS_CAP_TAG_ENDPOINT, "parent_endpoint_after_mint") != 0) {
         puts("HIOS_CHILD_ERROR endpoint_mint_failed");
+        return -1;
+    }
+
+    const seL4_Error mint_fault_endpoint = seL4_CNode_Mint(
+        cnode_slot, 2, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, endpoint_slot, seL4_WordBits,
+        seL4_CapRights_new(1, 0, 0, 1), 0);
+    if (mint_fault_endpoint != seL4_NoError) {
+        printf("HIOS_EXEC_ERROR fault_endpoint_mint_failed result=%u\n",
+               (unsigned)mint_fault_endpoint);
         return -1;
     }
 
@@ -5369,25 +5379,6 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
         execute_read, seL4_X86_Default_VMAttributes);
     if (map_rx_result != seL4_NoError) {
         printf("HIOS_EXEC_ERROR rx_mapping_failed result=%u\n", (unsigned)map_rx_result);
-        return -1;
-    }
-
-    /* Fault delivery needs a GrantReply-capable receive endpoint. */
-    const seL4_Error mint_fault_endpoint = seL4_CNode_Mint(
-        cnode_slot, 2, HIOS_CHILD_CNODE_RADIX,
-        seL4_CapInitThreadCNode, endpoint_slot, seL4_WordBits,
-        seL4_CapRights_new(1, 0, 0, 1), 0);
-    if (mint_fault_endpoint != seL4_NoError) {
-        printf("HIOS_EXEC_ERROR fault_endpoint_mint_failed result=%u\n", (unsigned)mint_fault_endpoint);
-        return -1;
-    }
-
-    const seL4_Error fault_config = seL4_TCB_Configure(
-        tcb_slot, 2, cnode_slot, cspace_data,
-        seL4_CapInitThreadVSpace, 0,
-        ipc_buffer, seL4_CapInitThreadIPCBuffer);
-    if (fault_config != seL4_NoError) {
-        printf("HIOS_EXEC_ERROR fault_endpoint_configure_failed result=%u\n", (unsigned)fault_config);
         return -1;
     }
 
