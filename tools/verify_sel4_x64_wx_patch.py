@@ -32,6 +32,8 @@ def main() -> int:
     api = root / "libsel4/arch_include/x86/interfaces/object-api-arch.xml"
     common_vspace = root / "src/arch/x86/kernel/vspace.c"
     x64_vspace = root / "src/arch/x86/64/kernel/vspace.c"
+    elf = root / "src/arch/x86/kernel/elf.c"
+    boot = root / "src/kernel/boot.c"
 
     require(structures, "field       capFExecute         1", "X64 frame cap stores execute authority")
     require(rights, "MASK(seL4_CapRightsBits + 1)", "kernel preserves X64 execute bit in rights word")
@@ -62,6 +64,14 @@ def main() -> int:
     require(x64_vspace, "cap_frame_cap_get_capFExecute(frame_cap)", "boot mapping honors frame-cap execute authority")
     require(x64_vspace, "executable                     /* capFExecute", "trusted root image boot frames retain explicit execute classification")
     require(x64_vspace, "WritableFromVMRights(cap_frame_cap_get_capFVMRights(frame_cap))", "boot PTE writable bit follows boot frame rights")
+    require(elf, "elf_getPagePermissions", "initial ELF permissions are queried per 4 KiB frame")
+    require(elf, "ELF_PF_W", "ELF PF_W permission is considered")
+    require(elf, "ELF_PF_X", "ELF PF_X permission is considered")
+    require(elf, "((flags & ELF_PF_W) && (flags & ELF_PF_X))", "ELF pages combining writable and executable segments are rejected")
+    require(elf, "segment_start = ROUND_DOWN", "ELF segment permissions are expanded to full page boundaries")
+    require(boot, "writable ? VMReadWrite : VMReadOnly", "initial task frame caps retain ELF-derived write permissions")
+    require(boot, "HIOS_BOOT_ELF_PERMISSIONS", "boot reports initial image permission classes and root_rwx=0")
+    require(boot, "elf_file != NULL", "the initial user image is not mapped using blanket executable rights")
 
     print("LIMIT: static source audit only; it does not prove runtime PTE state, capability non-escalation, or execute-fault behavior.")
     return 0
