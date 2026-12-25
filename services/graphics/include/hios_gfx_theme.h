@@ -39,5 +39,6 @@
 /* Inactive-window colors are HIOS choices; geometry/material stays shared. */
 #define HIOS_GFX_THEME_WINDOW_INACTIVE_CONTROL_COLOR UINT32_C(0xff87919d)
 #define HIOS_GFX_THEME_WINDOW_INACTIVE_TITLE_COLOR UINT32_C(0xffb1bbc7)
+#define HIOS_GFX_THEME_WINDOW_CONTROL_HIT_PADDING 2u
 
 #endif
