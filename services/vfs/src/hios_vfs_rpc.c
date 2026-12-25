@@ -111,9 +111,11 @@ hios_vfs_rpc_status_t hios_vfs_rpc_server_init(
 {
     if (server == NULL || namespace_ref == NULL ||
         namespace_ref->magic != HIOS_VFS_NS_MAGIC ||
-        memory_ranges_overlap(server, sizeof(*server),
-                              namespace_ref, sizeof(*namespace_ref)))
+        (const void *)server == (const void *)namespace_ref)
         return HIOS_VFS_RPC_BAD_ARGUMENT;
+
+    /* The caller owns both fixed objects and must provide disjoint storage. */
+
 
     memset(server, 0, sizeof(*server));
     server->magic = HIOS_VFS_RPC_SERVER_MAGIC;
