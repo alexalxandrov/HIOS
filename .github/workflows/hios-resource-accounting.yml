@@ -1,0 +1,45 @@
+name: HIOS Resource Accounting Host Tests
+
+on:
+  push:
+    paths:
+      - 'bootstrap/include/hios_resource_accounting.h'
+      - 'bootstrap/child/hios_resource_accounting.c'
+      - 'tests/c/hios_resource_accounting_test.c'
+      - '.github/workflows/hios-resource-accounting.yml'
+  pull_request:
+    paths:
+      - 'bootstrap/include/hios_resource_accounting.h'
+      - 'bootstrap/child/hios_resource_accounting.c'
+      - 'tests/c/hios_resource_accounting_test.c'
+      - '.github/workflows/hios-resource-accounting.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  resource-accounting:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and run strict host test
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -I bootstrap/include \
+            tests/c/hios_resource_accounting_test.c \
+            bootstrap/child/hios_resource_accounting.c \
+            -o "$RUNNER_TEMP/hios-resource-accounting"
+          "$RUNNER_TEMP/hios-resource-accounting"
+      - name: Compile and run under ASan and UBSan
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -fno-omit-frame-pointer -fsanitize=address,undefined \
+            -I bootstrap/include \
+            tests/c/hios_resource_accounting_test.c \
+            bootstrap/child/hios_resource_accounting.c \
+            -o "$RUNNER_TEMP/hios-resource-accounting-sanitized"
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+            UBSAN_OPTIONS=halt_on_error=1 \
+            "$RUNNER_TEMP/hios-resource-accounting-sanitized"
