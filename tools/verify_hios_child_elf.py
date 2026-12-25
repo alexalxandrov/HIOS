@@ -77,7 +77,12 @@ def validate(data: bytes) -> dict[str, object]:
         if (p_memsz == 0 or p_memsz > 0x1000 or
                 p_vaddr < 0x00600000 or p_vaddr >= 0x00604000 or
                 p_vaddr % 0x1000 != 0 or p_vaddr + p_memsz > 0x00604000):
-            raise ValueError("PT_LOAD outside bounded four-page child image window")
+            raise ValueError(
+                "PT_LOAD outside bounded four-page child image window: "
+                f"index={i} vaddr=0x{p_vaddr:x} memsz=0x{p_memsz:x} "
+                f"filesz=0x{p_filesz:x} offset=0x{p_offset:x} "
+                f"flags=0x{p_flags:x} image_end=0x00604000"
+            )
         if p_align != 0x1000 or p_offset % 0x1000 != 0:
             raise ValueError("PT_LOAD requires 4 KiB aligned file and virtual pages")
         if not (p_flags & PF_R):
