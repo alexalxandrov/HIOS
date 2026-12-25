@@ -3925,12 +3925,13 @@ static int run_vfs_rpc_endpoint_transport(seL4_CPtr endpoint,
         seL4_Word badge = 0u;
         seL4_MessageInfo_t info;
         if (hios_vfs_rpc_receive_bounded(endpoint, &badge, &info) != 0) {
-            printf("HIOS_VFS_RPC_ENDPOINT_ERROR request_timeout index=%u\\n",
+            printf("HIOS_VFS_RPC_ENDPOINT_ERROR request_timeout index=%u\n",
                    request_index);
             result = -1;
             break;
         }
 
+        const uint64_t request_sequence = shared->request.sequence;
         hios_vfs_rpc_status_t rpc_status;
         if (seL4_MessageInfo_get_label(info) !=
                 HIOS_VFS_RPC_ENDPOINT_REQUEST_LABEL ||
@@ -3950,7 +3951,7 @@ static int run_vfs_rpc_endpoint_transport(seL4_CPtr endpoint,
             HIOS_VFS_RPC_ENDPOINT_REPLY_LABEL, 0, 0, 0));
         printf("HIOS_VFS_RPC_ENDPOINT_CALL index=%u badge=0x%" PRIxPTR
                " sequence=%" PRIu64 " transport=%d vfs=%d\n",
-               request_index, (uintptr_t)badge, shared->request.sequence,
+               request_index, (uintptr_t)badge, request_sequence,
                (int)rpc_status, (int)shared->response.status);
         const hios_vfs_rpc_status_t expected_transport =
             request_index == HIOS_VFS_RPC_ENDPOINT_REQUESTS - 1u
