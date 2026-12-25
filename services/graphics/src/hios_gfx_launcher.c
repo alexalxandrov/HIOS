@@ -360,12 +360,27 @@ hios_gfx_status_t hios_gfx_launcher_layout(
     if (layout_out == NULL ||
         ranges_overlap(layout_out, sizeof(*layout_out), launcher, sizeof(*launcher)) ||
         ranges_overlap(layout_out, sizeof(*layout_out), style, sizeof(*style)) ||
+        (style != NULL && style->background != NULL &&
+         ranges_overlap(layout_out, sizeof(*layout_out),
+                        style->background, sizeof(*style->background))) ||
         ranges_overlap(layout_out, sizeof(*layout_out), font, sizeof(*font)) ||
-        (font != NULL && ranges_overlap(layout_out, sizeof(*layout_out),
-            font->glyphs, (size_t)font->glyph_count * sizeof(font->glyphs[0]))))
+        (font != NULL && (font->glyph_count > HIOS_GFX_MAX_GLYPHS ||
+         ranges_overlap(layout_out, sizeof(*layout_out),
+            font->glyphs, (size_t)font->glyph_count * sizeof(font->glyphs[0])))))
         return HIOS_GFX_BAD_ARGUMENT;
     hios_gfx_status_t status = launcher_validate(launcher);
     if (status != HIOS_GFX_OK) return status;
+    if (font != NULL) {
+        if (font->glyph_count > HIOS_GFX_MAX_GLYPHS ||
+            (font->glyph_count != 0u && font->glyphs == NULL))
+            return HIOS_GFX_BAD_ARGUMENT;
+        for (uint32_t i = 0u; i < font->glyph_count; ++i)
+            if (font->glyphs[i].bitmap != NULL &&
+                ranges_overlap(layout_out, sizeof(*layout_out),
+                               font->glyphs[i].bitmap,
+                               font->glyphs[i].bitmap_bytes))
+                return HIOS_GFX_BAD_ARGUMENT;
+    }
     status = style_validate(style);
     if (status != HIOS_GFX_OK) return status;
     if (!launcher->open) return HIOS_GFX_NOT_FOUND;
@@ -659,13 +674,26 @@ hios_gfx_status_t hios_gfx_launcher_hit_test(
     if (app_id_out == NULL ||
         ranges_overlap(app_id_out, sizeof(*app_id_out), launcher, sizeof(*launcher)) ||
         ranges_overlap(app_id_out, sizeof(*app_id_out), style, sizeof(*style)) ||
-        ranges_overlap(app_id_out, sizeof(*app_id_out), font, sizeof(*font)))
+        (style != NULL && style->background != NULL &&
+         ranges_overlap(app_id_out, sizeof(*app_id_out),
+                        style->background, sizeof(*style->background))) ||
+        ranges_overlap(app_id_out, sizeof(*app_id_out), font, sizeof(*font)) ||
+        (font != NULL && (font->glyph_count > HIOS_GFX_MAX_GLYPHS ||
+         ranges_overlap(app_id_out, sizeof(*app_id_out), font->glyphs,
+             (size_t)font->glyph_count * sizeof(font->glyphs[0])))))
         return HIOS_GFX_BAD_ARGUMENT;
 
     hios_gfx_launcher_layout_t layout;
     hios_gfx_status_t status = hios_gfx_launcher_layout(
         launcher, style, font, screen_width, screen_height, &layout);
     if (status != HIOS_GFX_OK) return status;
+    if (font != NULL)
+        for (uint32_t i = 0u; i < font->glyph_count; ++i)
+            if (font->glyphs[i].bitmap != NULL &&
+                ranges_overlap(app_id_out, sizeof(*app_id_out),
+                               font->glyphs[i].bitmap,
+                               font->glyphs[i].bitmap_bytes))
+                return HIOS_GFX_BAD_ARGUMENT;
 
     for (uint32_t i = 0u; i < layout.visible_count; ++i) {
         const int64_t right = (int64_t)layout.rows[i].x + layout.rows[i].width;
