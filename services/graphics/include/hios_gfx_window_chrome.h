@@ -28,8 +28,9 @@ typedef struct {
     uint16_t title_right_padding;
 } hios_gfx_window_chrome_style_t;
 
-/* Single dark-only style aligned with the HIOS Liquid Glass material. */
+/* Dark-only key-window and inactive-window styles share geometry/material. */
 extern const hios_gfx_window_chrome_style_t HIOS_GFX_WINDOW_CHROME_DARK;
+extern const hios_gfx_window_chrome_style_t HIOS_GFX_WINDOW_CHROME_DARK_INACTIVE;
 
 /* Caller-owned blur workspace size for the titlebar rectangle. */
 size_t hios_gfx_window_chrome_workspace_bytes(
