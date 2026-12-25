@@ -23,6 +23,7 @@
 
 typedef uint64_t hios_vfs_rpc_session_t;
 typedef uint64_t hios_vfs_rpc_file_t;
+typedef uint64_t hios_vfs_rpc_dir_t;
 
 typedef enum {
     HIOS_VFS_RPC_OP_STAT = 1,
