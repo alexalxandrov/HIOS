@@ -607,7 +607,7 @@ hios_ext2_status_t hios_ext2_readdir(
                 ? entry[7] : 0u;
         if (file_type > 7u) return HIOS_EXT2_CORRUPT_METADATA;
         for (uint16_t i = 0u; i < name_length; ++i) {
-            if (entry[8u + i] == 0u || entry[8u + i] == '/') 
+            if (entry[8u + i] == 0u || entry[8u + i] == '/')
                 return HIOS_EXT2_CORRUPT_METADATA;
         }
 
