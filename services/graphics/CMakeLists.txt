@@ -11,6 +11,7 @@ add_library(hios-graphics-core STATIC
   src/hios_gfx_control_center.c
   src/hios_gfx_menu_popover.c
   src/hios_gfx_menu_controller.c
+  src/hios_gfx_desktop_shell.c
   src/hios_display_service.c)
 target_include_directories(hios-graphics-core PUBLIC include)
 target_compile_features(hios-graphics-core PUBLIC c_std_11)
@@ -107,6 +108,20 @@ if(BUILD_TESTING)
   target_include_directories(hios-graphics-menu-controller-test PRIVATE include)
   target_compile_options(hios-graphics-menu-controller-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
   add_test(NAME hios-graphics-menu-controller COMMAND hios-graphics-menu-controller-test)
+
+  add_executable(hios-graphics-desktop-shell-test
+    ../../tests/c/hios_gfx_desktop_shell_test.c
+    src/hios_gfx_desktop_shell.c
+    src/hios_gfx_menu_controller.c
+    src/hios_gfx_menubar.c
+    src/hios_gfx_menu_popover.c
+    src/hios_gfx_control_center.c
+    src/hios_gfx_dock.c
+    src/hios_glass.c
+    src/hios_graphics.c)
+  target_include_directories(hios-graphics-desktop-shell-test PRIVATE include)
+  target_compile_options(hios-graphics-desktop-shell-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
+  add_test(NAME hios-graphics-desktop-shell COMMAND hios-graphics-desktop-shell-test)
 
   add_executable(hios-graphics-scene-chrome-test
     ../../tests/c/hios_gfx_scene_chrome_test.c
