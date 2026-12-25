@@ -510,6 +510,9 @@ jobs:
             exit 1
           fi
           if ! grep -Fq 'HIOS_CPU_NX_READY' "$SERIAL"; then
+              'HIOS_CHILD_IPC label=0x48494f53' \
+              'child_slot0=0 child_slot1=4 child_slot2=4' \
+              'HIOS_CHILD_CSPACE child_nonempty_slots=2' \
             echo "HIOS kernel did not validate NX after UEFI/Multiboot handoff"
             exit 1
           fi
