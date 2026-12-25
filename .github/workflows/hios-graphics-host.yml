@@ -86,8 +86,12 @@ jobs:
             -I services/graphics/include -c \
             services/graphics/src/hios_gfx_window_chrome.c \
             -o "$RUNNER_TEMP/hios-gfx-window-chrome.o"
-          nm -g --defined-only "$RUNNER_TEMP/hios-gfx-window-chrome.o" | \
-            grep -E 'hios_gfx_window_chrome_workspace_bytes|hios_gfx_draw_window_chrome'
+          echo "=== exported window chrome symbols ==="
+          nm -g --defined-only "$RUNNER_TEMP/hios-gfx-window-chrome.o" | tee "$RUNNER_TEMP/hios-gfx-window-chrome.symbols"
+          grep -E 'hios_gfx_window_chrome_workspace_bytes|hios_gfx_draw_window_chrome' \
+            "$RUNNER_TEMP/hios-gfx-window-chrome.symbols"
+          test "$(grep -Ec 'hios_gfx_window_chrome_workspace_bytes|hios_gfx_draw_window_chrome' \
+            "$RUNNER_TEMP/hios-gfx-window-chrome.symbols")" -eq 2
           gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
             -fno-omit-frame-pointer -fsanitize=address,undefined \
             -I services/graphics/include \
