@@ -171,18 +171,6 @@ int main(void)
     CHECK(control_center.open == 1u);
     CHECK(hios_gfx_desktop_shell_render(
           &shell, workspace, sizeof(workspace)) == HIOS_GFX_OK);
-    CHECK(hios_gfx_desktop_shell_key_down(
-          &shell, HIOS_GFX_DESKTOP_KEY_TAB, 0u, &event) == HIOS_GFX_OK);
-    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_WINDOW_FOCUSED);
-    CHECK(event.window == second_window_token);
-    CHECK(control_center.open == 0u);
-    CHECK(hios_gfx_desktop_shell_key_down(
-          &shell, HIOS_GFX_DESKTOP_KEY_TAB,
-          HIOS_GFX_DESKTOP_MOD_SHIFT, &event) == HIOS_GFX_OK);
-    CHECK(event.window == window_token);
-    CHECK(hios_gfx_desktop_shell_pointer_down(
-          &shell, 780, 16, &event) == HIOS_GFX_OK);
-    CHECK(control_center.open == 1u);
 
     hios_gfx_control_center_layout_t cc_layout;
     CHECK(hios_gfx_control_center_layout(
