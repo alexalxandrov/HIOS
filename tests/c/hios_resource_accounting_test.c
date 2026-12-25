@@ -38,13 +38,16 @@ int main(void)
     hios_resource_ledger_init(&ledger);
     hios_resource_ledger_init(0);
 
-    /* All five owner rows start empty across every tracked dimension. */
+    CHECK(HIOS_RESOURCE_MAX_SERVICES == 6u);
+    /* All six owner rows start empty across every tracked dimension. */
     for (hios_resource_word_t kind = 0; kind < HIOS_RESOURCE_KIND_COUNT; ++kind) {
         CHECK(expect_usage(&ledger, HIOS_RESOURCE_SUPERVISOR_ID,
                            kind, 0, 0, 0) == 0);
         CHECK(expect_usage(&ledger, HIOS_RESOURCE_CONTROL_POOL_ID,
                            kind, 0, 0, 0) == 0);
         CHECK(expect_usage(&ledger, HIOS_RESOURCE_VFS_ID,
+                           kind, 0, 0, 0) == 0);
+        CHECK(expect_usage(&ledger, HIOS_RESOURCE_DISPLAY_ID,
                            kind, 0, 0, 0) == 0);
     }
 
@@ -269,6 +272,30 @@ int main(void)
                            3u + kind, 0u, 3u + kind) == 0);
     }
 
+    /* The isolated display service has its own independent resource row. */
+    for (hios_resource_word_t kind = 0; kind < HIOS_RESOURCE_KIND_COUNT; ++kind) {
+        CHECK(hios_resource_set_quota(
+                  &ledger, HIOS_RESOURCE_DISPLAY_ID, kind, 8u + kind) ==
+              HIOS_RESOURCE_STATUS_OK);
+        CHECK(hios_resource_reserve(
+                  &ledger, HIOS_RESOURCE_DISPLAY_ID, kind, 2u) ==
+              HIOS_RESOURCE_STATUS_OK);
+        CHECK(expect_usage(&ledger, HIOS_RESOURCE_DISPLAY_ID, kind,
+                           8u + kind, 2u, 6u + kind) == 0);
+        CHECK(expect_usage(&ledger, HIOS_RESOURCE_VFS_ID, kind,
+                           3u + kind, 0u, 3u + kind) == 0);
+        CHECK(expect_usage(&ledger, HIOS_RESOURCE_SERVER_ID, kind,
+                           0u, 0u, 0u) == 0);
+        CHECK(expect_usage(&ledger, HIOS_RESOURCE_CONTROL_POOL_ID, kind,
+                           control_quotas[kind], 0u,
+                           control_quotas[kind]) == 0);
+        CHECK(hios_resource_release(
+                  &ledger, HIOS_RESOURCE_DISPLAY_ID, kind, 2u) ==
+              HIOS_RESOURCE_STATUS_OK);
+        CHECK(expect_usage(&ledger, HIOS_RESOURCE_DISPLAY_ID, kind,
+                           8u + kind, 0u, 8u + kind) == 0);
+    }
+
     /* Invalid identities and kinds are rejected without changing outputs. */
     quota = 11; used = 12; available = 13;
     CHECK(hios_resource_set_quota(
@@ -298,10 +325,10 @@ int main(void)
               &quota, &used, &available) ==
           HIOS_RESOURCE_STATUS_BAD_SERVICE);
     CHECK(hios_resource_set_quota(
-              &ledger, 6, HIOS_RESOURCE_TCB, 1) ==
+              &ledger, 7, HIOS_RESOURCE_TCB, 1) ==
           HIOS_RESOURCE_STATUS_BAD_SERVICE);
     CHECK(hios_resource_reserve(
-              &ledger, 6, HIOS_RESOURCE_TCB, 1) ==
+              &ledger, 7, HIOS_RESOURCE_TCB, 1) ==
           HIOS_RESOURCE_STATUS_BAD_SERVICE);
     CHECK(quota == 11 && used == 12 && available == 13);
 
