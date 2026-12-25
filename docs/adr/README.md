@@ -18,6 +18,7 @@ Only the project owner may mark a major ADR ACCEPTED. Agents must not treat a pr
 | [0007](0007-vspace-asid-isolation.md) | VSpace construction and ASID ownership | PROPOSED |
 
 | [0008](0008-storage-and-filesystem.md) | Storage, block-device, VFS and filesystem architecture | PROPOSED |
+| [0009](0009-isolated-vfs-service-v1.md) | Isolated VFS service v1 execution boundary | **ACCEPTED — LIMITED PROTOTYPE SCOPE** |
 
 ## Status meanings
 
