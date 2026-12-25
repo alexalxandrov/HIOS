@@ -26,6 +26,8 @@ on:
     paths:
       - "bootstrap/**"
       - "services/vfs/**"
+      - "services/graphics/**"
+      - "tests/c/hios_framebuffer_test.c"
       - "services/storage/include/**"
       - "tools/verify_hios_child_elf.py"
       - "tools/verify_multiboot2_framebuffer_header.py"
