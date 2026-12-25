@@ -38,7 +38,9 @@ Existing repository work includes CPU-side software graphics/material primitives
 
 **Stage B progress — menu bar:** a top-anchored translucent HIOS menu bar lays out an active-app label, application menu labels and right-aligned status glyphs/optional values. It tracks one open-menu highlight and provides hit testing for the HIOS mark, menu labels and status items. Menu popovers and action dispatch remain separate follow-up components.
 
-**Stage B progress — Control Center:** a right-anchored dark glass overlay now lays out a fixed set of toggle tiles and value sliders below the menu bar, renders bounded switch/track/thumb geometry, and reports hit-tested toggle IDs or slider percentages. Its state is explicitly local presentation state; it does not claim to change Wi-Fi, Bluetooth, display brightness, audio or other device services.
+**Stage B progress — Control Center:** a right-anchored dark glass overlay lays out a fixed set of toggle tiles and value sliders below the menu bar, renders bounded switch/track/thumb geometry, and reports hit-tested toggle IDs or slider percentages. Its state is explicitly local presentation state; it does not claim to change Wi-Fi, Bluetooth, display brightness, audio or other device services.
+
+**Stage B progress — application menus:** a floating glass dropdown is now modeled separately from the menu bar. It supports fixed-capacity command rows, separators, checked/disabled states, shortcut labels, selected-row highlight and screen-edge-aware placement (including upward placement when there is insufficient room below the menu bar). It reports hit-tested IDs only; command dispatch, nested submenus, keyboard navigation and outside-click dismissal remain controller responsibilities.
 
 The following staged work is the required path:
 
