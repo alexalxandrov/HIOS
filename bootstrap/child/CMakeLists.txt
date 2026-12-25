@@ -9,6 +9,7 @@ set(CMAKE_C_LINK_EXECUTABLE
 
 add_executable(hios-child-payload payload.c hios_supervisor_state.c)
 target_include_directories(hios-child-payload PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/freestanding
     ${CMAKE_CURRENT_SOURCE_DIR}/../include
     ${CMAKE_CURRENT_SOURCE_DIR}/../../services/vfs/include
     ${CMAKE_CURRENT_SOURCE_DIR}/../../services/storage/include)
