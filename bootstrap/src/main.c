@@ -65,7 +65,7 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_SERVICE_SHARED_VADDR ((seL4_Word)0x00720000u)
 #define HIOS_SERVICE_PRIVATE_SERVER_VADDR ((seL4_Word)0x00604000u)
 #define HIOS_SERVICE_PRIVATE_SERVER_MARKER ((seL4_Word)0x5352565052495631ULL)
-#define HIOS_SERVICE_SLOT_BLOCK 40u
+#define HIOS_SERVICE_SLOT_BLOCK 41u
 #define HIOS_SERVICE_VSPACE_SLOT_COUNT 12u
 
 #ifdef CONFIG_KERNEL_MCS
@@ -1810,7 +1810,7 @@ typedef struct {
     size_t table_count;
     uint16_t suspend_token;
     uint16_t tcb_delete_token;
-    uint16_t child_slot_tokens[5];
+    uint16_t child_slot_tokens[6];
     uint8_t child_slots_minted_mask;
     uint16_t cnode_delete_token;
     uint16_t revoke_token;
@@ -1847,10 +1847,10 @@ static int hios_resource_accounting_initialize(void)
         !SETQ(HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_PAGE_TABLES,4) ||
         !SETQ(HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_ENDPOINTS,0) ||
         !SETQ(HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_NOTIFICATIONS,1) ||
-        !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_ENDPOINTS,3) ||
+        !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_ENDPOINTS,4) ||
         !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_NOTIFICATIONS,1)) return -1;
 #undef SETQ
-    puts("HIOS_RESOURCE_QUOTAS_READY owners=4 services=3 control_pool=1 supervisor_notifications=1 control_endpoints=3 control_notifications=1 control_frames=1");
+    puts("HIOS_RESOURCE_QUOTAS_READY owners=4 services=3 control_pool=1 supervisor_notifications=1 control_endpoints=4 control_notifications=1 control_frames=1");
     return 0;
 }
 
@@ -1926,11 +1926,11 @@ static int hios_resource_verify_supervisor_retained(void)
 }
 static int hios_resource_verify_control_pool_released(void)
 {
-    static const hios_resource_word_t expected[HIOS_RESOURCE_KIND_COUNT]={0u,0u,1u,0u,0u,3u,1u};
+    static const hios_resource_word_t expected[HIOS_RESOURCE_KIND_COUNT]={0u,0u,1u,0u,0u,4u,1u};
     for(hios_resource_word_t k=0;k<HIOS_RESOURCE_KIND_COUNT;++k){hios_resource_word_t q=0,u=0,a=0;
         if(hios_resource_query(&hios_resource_ledger,HIOS_RESOURCE_CONTROL_POOL_ID,k,&q,&u,&a)!=HIOS_RESOURCE_STATUS_OK||u!=0||a!=q)return -1;
         if(k==HIOS_RESOURCE_UNTYPED_BYTES){if(q==0)return -1;}else if(q!=expected[k])return -1;}
-    puts("HIOS_RESOURCE_CONTROL_POOL_RELEASED endpoints=3 notifications=1 frames=1 untyped=owned source_revoke=1 usage_zero=1");return 0;
+    puts("HIOS_RESOURCE_CONTROL_POOL_RELEASED endpoints=4 notifications=1 frames=1 untyped=owned source_revoke=1 usage_zero=1");return 0;
 }
 
 #define HIOS_SERVICE_MODE_NO_PRIVATE_FAULT ((seL4_Word)1u)
@@ -2161,7 +2161,7 @@ static int service_rollback_delete_cap(void *opaque, uintptr_t resource)
 static int service_rollback_delete_child_slot(void *opaque, uintptr_t resource)
 {
     hios_service_context_t *ctx = opaque;
-    if (ctx == NULL || resource == 0 || resource > 5) {
+    if (ctx == NULL || resource == 0 || resource > 6) {
         return -1;
     }
     const uint8_t bit = (uint8_t)(1u << ((unsigned)resource - 1u));
@@ -2241,7 +2241,7 @@ static int service_transaction_begin(hios_service_context_t *ctx,
         return -1;
     }
     ctx->root_delete_actions |= HIOS_ROLLBACK_DEPENDENCY(ctx->tcb_delete_token);
-    for (seL4_CPtr child_slot = 1; child_slot <= 5; ++child_slot) {
+    for (seL4_CPtr child_slot = 1; child_slot <= 6; ++child_slot) {
         if (service_reserve_action(ctx, service_rollback_delete_child_slot,
                                    (uintptr_t)child_slot,
                                    &ctx->child_slot_tokens[child_slot - 1u]) != 0) {
@@ -3815,9 +3815,26 @@ static const hios_vfs_backend_ops_t hios_vfs_rpc_fixture_ops = {
  * policy core while the isolated client TCB performs real seL4_Call requests.
  * The received badge is kernel IPC metadata, never a field in shared memory.
  */
+/*
+ * The root's initial IPC buffer is not a safe dependency for a non-blocking
+ * receive in this bootstrap address space. Use the explicit-register receive
+ * path; the outer QEMU/boot supervisor supplies the fail-stop test deadline.
+ */
+static int hios_vfs_rpc_receive(
+    seL4_CPtr endpoint, seL4_Word *badge_out,
+    seL4_MessageInfo_t *info_out)
+{
+    if (badge_out == NULL || info_out == NULL) return -1;
+    if (hios_supervisor_set_root_priority(HIOS_CHILD_PRIORITY) != 0)
+        return -1;
+    seL4_Word mr0 = 0u, mr1 = 0u, mr2 = 0u, mr3 = 0u;
+    *badge_out = 0u;
+    *info_out = seL4_RecvWithMRs(
+        endpoint, badge_out, &mr0, &mr1, &mr2, &mr3);
+    return hios_supervisor_set_root_priority(seL4_MaxPrio);
+}
+
 static int run_vfs_rpc_endpoint_transport(seL4_CPtr endpoint,
-                                          seL4_CPtr response_endpoint,
-                                          seL4_CPtr monitor_endpoint,
                                           seL4_CPtr shared_frame)
 {
     const seL4_Error map = seL4_X86_Page_Map(
@@ -3860,11 +3877,21 @@ static int run_vfs_rpc_endpoint_transport(seL4_CPtr endpoint,
      * child TCB; the root must not spin while waiting for a shared-memory flag.
      */
     seL4_Word ready_badge = 0u;
-    seL4_Word ready_mr0 = 0u, ready_mr1 = 0u;
-    seL4_Word ready_mr2 = 0u, ready_mr3 = 0u;
-    const seL4_MessageInfo_t ready_info = seL4_RecvWithMRs(
-        monitor_endpoint, &ready_badge, &ready_mr0, &ready_mr1,
-        &ready_mr2, &ready_mr3);
+    seL4_MessageInfo_t ready_info;
+    if (hios_vfs_rpc_receive(
+            endpoint, &ready_badge, &ready_info) != 0) {
+        puts("HIOS_VFS_RPC_ENDPOINT_ERROR client_ready_timeout");
+        (void)hios_vfs_rpc_revoke_client(&hios_vfs_rpc_server, session);
+        (void)hios_vfs_namespace_unmount(&hios_vfs_rpc_namespace, mount_id);
+        (void)seL4_X86_Page_Unmap(shared_frame);
+        return -1;
+    }
+    printf("HIOS_VFS_RPC_ENDPOINT_READY_MESSAGE badge=0x%" PRIxPTR
+           " label=0x%" PRIxPTR " length=%u caps=%u\n",
+           (uintptr_t)ready_badge,
+           (uintptr_t)seL4_MessageInfo_get_label(ready_info),
+           (unsigned)seL4_MessageInfo_get_length(ready_info),
+           (unsigned)seL4_MessageInfo_get_extraCaps(ready_info));
     if (seL4_MessageInfo_get_label(ready_info) !=
             HIOS_VFS_RPC_ENDPOINT_CLIENT_READY_LABEL ||
         seL4_MessageInfo_get_length(ready_info) != 0u ||
@@ -3881,12 +3908,15 @@ static int run_vfs_rpc_endpoint_transport(seL4_CPtr endpoint,
     for (uint32_t request_index = 0;
          request_index < HIOS_VFS_RPC_ENDPOINT_REQUESTS; ++request_index) {
         seL4_Word badge = 0u;
-        seL4_Word request_mr0 = 0u, request_mr1 = 0u;
-        seL4_Word request_mr2 = 0u, request_mr3 = 0u;
-        const seL4_MessageInfo_t info = seL4_RecvWithMRs(
-            endpoint, &badge, &request_mr0, &request_mr1,
-            &request_mr2, &request_mr3);
+        seL4_MessageInfo_t info;
+        if (hios_vfs_rpc_receive(endpoint, &badge, &info) != 0) {
+            printf("HIOS_VFS_RPC_ENDPOINT_ERROR request_timeout index=%u\n",
+                   request_index);
+            result = -1;
+            break;
+        }
 
+        const uint64_t request_sequence = shared->request.sequence;
         hios_vfs_rpc_status_t rpc_status;
         if (seL4_MessageInfo_get_label(info) !=
                 HIOS_VFS_RPC_ENDPOINT_REQUEST_LABEL ||
@@ -3901,11 +3931,12 @@ static int run_vfs_rpc_endpoint_transport(seL4_CPtr endpoint,
         }
         shared->transport_status = (int32_t)rpc_status;
         __asm__ volatile("mfence" ::: "memory");
-        seL4_Send(response_endpoint, seL4_MessageInfo_new(
+        /* Reply uses the one-shot kernel reply capability created by Call. */
+        seL4_Reply(seL4_MessageInfo_new(
             HIOS_VFS_RPC_ENDPOINT_REPLY_LABEL, 0, 0, 0));
         printf("HIOS_VFS_RPC_ENDPOINT_CALL index=%u badge=0x%" PRIxPTR
                " sequence=%" PRIu64 " transport=%d vfs=%d\n",
-               request_index, (uintptr_t)badge, shared->request.sequence,
+               request_index, (uintptr_t)badge, request_sequence,
                (int)rpc_status, (int)shared->response.status);
         const hios_vfs_rpc_status_t expected_transport =
             request_index == HIOS_VFS_RPC_ENDPOINT_REQUESTS - 1u
@@ -4100,6 +4131,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     const seL4_CPtr fault_endpoint_slot = monitor_endpoint;
     const seL4_CPtr stale_handle_slot = block + 38;
     const seL4_CPtr notification_slot = block + 39;
+    const seL4_CPtr vfs_endpoint = block + 40;
 
     if (retype_service_object_accounted(control_source.cap,seL4_EndpointObject,0,request_endpoint,"request_endpoint",HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_ENDPOINTS,1)!=0 ||
         retype_service_object_accounted(control_source.cap,seL4_EndpointObject,0,response_endpoint,"response_endpoint",HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_ENDPOINTS,1)!=0 ||
@@ -4119,7 +4151,8 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                               client_tcb, "client_tcb", HIOS_RESOURCE_CLIENT_ID,
                               HIOS_RESOURCE_TCB, 1) != 0 ||
         retype_service_object_accounted(control_source.cap,seL4_X86_4K,0,shared_owner,"service_shared_owner_frame",HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_FRAMES,1)!=0 ||
-        retype_service_object_accounted(control_source.cap,seL4_NotificationObject,0,notification_slot,"service_notification",HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_NOTIFICATIONS,1)!=0) {
+        retype_service_object_accounted(control_source.cap,seL4_NotificationObject,0,notification_slot,"service_notification",HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_NOTIFICATIONS,1)!=0 ||
+        retype_service_object_accounted(control_source.cap,seL4_EndpointObject,0,vfs_endpoint,"vfs_rpc_endpoint",HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_ENDPOINTS,1)!=0) {
         return -1;
     }
 
@@ -4219,6 +4252,10 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         client_cnode, 5, HIOS_CHILD_CNODE_RADIX,
         seL4_CapInitThreadCNode, notification_slot, seL4_WordBits,
         seL4_CanWrite, HIOS_SERVICE_NOTIFICATION_CLIENT_BADGE);
+    const seL4_Error client_vfs_endpoint = seL4_CNode_Mint(
+        client_cnode, 6, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, vfs_endpoint, seL4_WordBits,
+        seL4_CapRights_new(1, 0, 0, 1), HIOS_SERVICE_CLIENT_BADGE);
     const seL4_Error mint_results[10] = {
         server_req, server_reply, server_monitor, server_fault, server_notification,
         client_req, client_reply, client_monitor, client_fault, client_notification
@@ -4231,12 +4268,16 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             client.child_slots_minted_mask |= (uint8_t)(1u << i);
         }
     }
+    if (client_vfs_endpoint == seL4_NoError) {
+        client.child_slots_minted_mask |= (uint8_t)(1u << 5);
+    }
     if (server_req != seL4_NoError || server_reply != seL4_NoError ||
         server_monitor != seL4_NoError || server_fault != seL4_NoError ||
         server_notification != seL4_NoError ||
         client_req != seL4_NoError || client_reply != seL4_NoError ||
         client_monitor != seL4_NoError || client_fault != seL4_NoError ||
-        client_notification != seL4_NoError) {
+        client_notification != seL4_NoError ||
+        client_vfs_endpoint != seL4_NoError) {
         printf("HIOS_SERVICE_ERROR capability_delegation server=%u/%u/%u/%u/%u client=%u/%u/%u/%u/%u\n",
                (unsigned)server_req, (unsigned)server_reply, (unsigned)server_monitor,
                (unsigned)server_fault, (unsigned)server_notification,
@@ -4266,7 +4307,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         HIOS_SERVICE_FAIL_CLEANUP();
     }
     client.tcb_running = true;
-    if (run_vfs_rpc_endpoint_transport(request_endpoint, response_endpoint, monitor_endpoint, shared_owner) != 0) {
+    if (run_vfs_rpc_endpoint_transport(vfs_endpoint, shared_owner) != 0) {
         puts("HIOS_VFS_RPC_ENDPOINT_ERROR transport_test_failed");
         HIOS_SERVICE_FAIL_CLEANUP();
     }
