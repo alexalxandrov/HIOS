@@ -32,15 +32,12 @@
 #define HIOS_DESKTOP_BOOT_MAX_HEIGHT 1080u
 #define HIOS_DESKTOP_BOOT_MAX_PIXELS \
     (HIOS_DESKTOP_BOOT_MAX_WIDTH * HIOS_DESKTOP_BOOT_MAX_HEIGHT)
-#define HIOS_DESKTOP_BOOT_WINDOW_MAX_WIDTH 1440u
-#define HIOS_DESKTOP_BOOT_WINDOW_MAX_HEIGHT 820u
-#define HIOS_DESKTOP_BOOT_WORKSPACE_BYTES (2u * 1024u * 1024u)
+#define HIOS_DESKTOP_BOOT_WINDOW_MAX_WIDTH 1120u
+#define HIOS_DESKTOP_BOOT_WINDOW_MAX_HEIGHT 720u
+#define HIOS_DESKTOP_BOOT_WORKSPACE_BYTES (448u * 1024u)
 #define HIOS_DESKTOP_BOOT_MENU_COUNT 4u
 
-static uint32_t screen_pixels[HIOS_DESKTOP_BOOT_MAX_PIXELS];
-static uint32_t wallpaper_pixels[HIOS_DESKTOP_BOOT_MAX_PIXELS];
-static uint32_t window_pixels[
-    HIOS_DESKTOP_BOOT_WINDOW_MAX_WIDTH * HIOS_DESKTOP_BOOT_WINDOW_MAX_HEIGHT];
+/* Render directly into the one GOP mapping; no full-screen BSS staging copies. */
 static _Alignas(16) uint8_t render_workspace[HIOS_DESKTOP_BOOT_WORKSPACE_BYTES];
 
 static const uint8_t glyph_rows_5x7[27][7] = {
@@ -79,12 +76,6 @@ static hios_gfx_font_t boot_font;
 static bool boot_font_ready;
 
 static hios_gfx_surface_t screen_surface;
-static hios_gfx_surface_t wallpaper_surface;
-static hios_gfx_surface_t window_surface;
-static hios_gfx_compositor_t compositor;
-static hios_gfx_damage_t damage;
-static hios_gfx_scene_t scene;
-static hios_gfx_window_t welcome_window;
 
 static hios_gfx_menubar_t menubar;
 static hios_gfx_menu_popover_t popovers[HIOS_DESKTOP_BOOT_MENU_COUNT];
@@ -337,12 +328,6 @@ static int initialize_menu_and_shell(void)
             &HIOS_GFX_CONTROL_CENTER_DARK, &HIOS_GFX_MENU_POPOVER_DARK) !=
         HIOS_GFX_OK)
         return -1;
-    if (hios_gfx_desktop_shell_attach_scene(
-            &desktop_shell, &wallpaper_surface, &scene,
-            &HIOS_GFX_WALLPAPER_DARK,
-            &HIOS_GFX_WINDOW_CHROME_DARK,
-            &HIOS_GFX_WINDOW_CHROME_DARK_INACTIVE) != HIOS_GFX_OK)
-        return -1;
     if (hios_gfx_desktop_shell_attach_launcher(
             &desktop_shell, &launcher, &HIOS_GFX_LAUNCHER_DARK) !=
         HIOS_GFX_OK)
@@ -350,37 +335,52 @@ static int initialize_menu_and_shell(void)
     return 0;
 }
 
-static int render_welcome_window(uint32_t width, uint32_t height)
+static int render_welcome_window(
+    int32_t x, int32_t y, uint32_t width, uint32_t height)
 {
     const uint32_t background = UINT32_C(0xff111a27);
-    if (hios_gfx_surface_init(
-            &window_surface, width, height, width,
-            HIOS_GFX_ARGB8888_PREMULTIPLIED,
-            window_pixels, sizeof(window_pixels)) != HIOS_GFX_OK)
+    const int32_t titlebar_height =
+        (int32_t)HIOS_GFX_WINDOW_CHROME_DARK.titlebar_height;
+    if (width <= (uint32_t)titlebar_height || height <= (uint32_t)titlebar_height)
         return -1;
+
     if (hios_gfx_fill_rect(
-            &window_surface, 0, 0, (int32_t)width, (int32_t)height,
+            &screen_surface, x, y + titlebar_height,
+            (int32_t)width, (int32_t)height - titlebar_height,
             background) != HIOS_GFX_OK)
+        return -1;
+
+    uint32_t title[HIOS_GFX_WINDOW_CHROME_MAX_TITLE_CODEPOINTS];
+    size_t title_length = 0u;
+    if (copy_codepoints(title, HIOS_GFX_WINDOW_CHROME_MAX_TITLE_CODEPOINTS,
+                        "WELCOME TO HIOS", &title_length) != 0 ||
+        hios_gfx_draw_window_chrome(
+            &screen_surface, x, y, (int32_t)width, (int32_t)height,
+            &boot_font, title, title_length, &HIOS_GFX_WINDOW_CHROME_DARK,
+            render_workspace, sizeof(render_workspace)) != HIOS_GFX_OK)
         return -1;
 
     const uint32_t foreground = UINT32_C(0xfff1f5fa);
     const uint32_t muted = UINT32_C(0xffaebccd);
-    if (draw_scaled_text(&window_surface, "WELCOME TO HIOS",
-                         48, 82, 3u, foreground) != 0 ||
-        draw_scaled_text(&window_surface, "NATIVE DESKTOP PREVIEW",
-                         50, 132, 2u, muted) != 0)
+    const int32_t left = x + 40;
+    const int32_t top = y + titlebar_height + 28;
+    if (draw_scaled_text(&screen_surface, "WELCOME TO HIOS",
+                         left, top, 3u, foreground) != 0 ||
+        draw_scaled_text(&screen_surface, "NATIVE DESKTOP PREVIEW",
+                         left + 2, top + 48, 1u, muted) != 0)
         return -1;
 
+    const int32_t rule_y = top + 78;
     if (hios_gfx_fill_rect(
-            &window_surface, 48, 184, (int32_t)width - 96, 1,
+            &screen_surface, left, rule_y, (int32_t)width - 80, 1,
             UINT32_C(0x806b7d91)) != HIOS_GFX_OK)
         return -1;
 
-    const int32_t card_y = 220;
-    const int32_t card_height = 142;
-    const int32_t card_gap = 18;
-    const int32_t left = 48;
-    const int32_t card_width = ((int32_t)width - 96 - 2 * card_gap) / 3;
+    const int32_t card_y = rule_y + 28;
+    const int32_t card_height = 118;
+    const int32_t card_gap = 14;
+    const int32_t content_width = (int32_t)width - 80;
+    const int32_t card_width = (content_width - 2 * card_gap) / 3;
     const int32_t card_x[3] = {
         left, left + card_width + card_gap,
         left + 2 * (card_width + card_gap)
@@ -393,23 +393,22 @@ static int render_welcome_window(uint32_t width, uint32_t height)
     };
     for (unsigned i = 0u; i < 3u; ++i) {
         if (hios_gfx_draw_glass_panel(
-                &window_surface, card_x[i], card_y,
+                &screen_surface, card_x[i], card_y,
                 card_width, card_height, &HIOS_GFX_GLASS_DARK_PANEL,
                 render_workspace, sizeof(render_workspace)) != HIOS_GFX_OK)
             return -1;
         if (draw_scaled_text(
-                &window_surface, card_titles[i],
-                card_x[i] + 16, card_y + 30, 2u, foreground) != 0 ||
+                &screen_surface, card_titles[i],
+                card_x[i] + 14, card_y + 28, 1u, foreground) != 0 ||
             draw_scaled_text(
-                &window_surface, card_lines[i],
-                card_x[i] + 16, card_y + 78, 1u, muted) != 0)
+                &screen_surface, card_lines[i],
+                card_x[i] + 14, card_y + 68, 1u, muted) != 0)
             return -1;
     }
 
-    const int32_t footer_y = (int32_t)height - 54;
     if (draw_scaled_text(
-            &window_surface, "INPUT SERVICES NOT ACTIVE YET",
-            48, footer_y, 1u, muted) != 0)
+            &screen_surface, "INPUT SERVICES NOT ACTIVE YET",
+            left, y + (int32_t)height - 28, 1u, muted) != 0)
         return -1;
     return 0;
 }
@@ -427,8 +426,7 @@ static int grayscale_surface(hios_gfx_surface_t *surface)
             const uint32_t blue = pixel & 0xffu;
             const uint32_t gray =
                 (red * 77u + green * 150u + blue * 29u + 128u) >> 8;
-            row[x] = UINT32_C(0xff000000) |
-                (gray << 16) | (gray << 8) | gray;
+            row[x] = (gray << 16) | (gray << 8) | gray;
         }
     }
     return 0;
@@ -511,43 +509,35 @@ int hios_desktop_boot_render(
         mode->width > HIOS_DESKTOP_BOOT_MAX_WIDTH ||
         mode->height > HIOS_DESKTOP_BOOT_MAX_HEIGHT ||
         mode->width < 800u || mode->height < 600u ||
-        mapped_bytes != validation.mapping_bytes)
+        mapped_bytes != validation.mapping_bytes ||
+        (mode->stride_bytes % sizeof(uint32_t)) != 0u)
         return -1;
 
+    /* GOP is the render target itself. The root task remains its sole owner. */
     if (hios_gfx_surface_init(
-            &screen_surface, mode->width, mode->height, mode->width,
+            &screen_surface, mode->width, mode->height,
+            mode->stride_bytes / sizeof(uint32_t),
             HIOS_GFX_ARGB8888_PREMULTIPLIED,
-            screen_pixels, sizeof(screen_pixels)) != HIOS_GFX_OK ||
-        hios_gfx_surface_init(
-            &wallpaper_surface, mode->width, mode->height, mode->width,
-            HIOS_GFX_ARGB8888_PREMULTIPLIED,
-            wallpaper_pixels, sizeof(wallpaper_pixels)) != HIOS_GFX_OK ||
-        hios_gfx_compositor_init(&compositor, &screen_surface) != HIOS_GFX_OK ||
-        hios_gfx_damage_init(&damage, mode->width, mode->height) != HIOS_GFX_OK ||
-        hios_gfx_scene_init(&scene, &compositor, &damage) != HIOS_GFX_OK)
+            mapped_framebuffer, mapped_bytes) != HIOS_GFX_OK)
         return -1;
 
-    uint32_t window_width = (mode->width * 72u) / 100u;
-    uint32_t window_height = (mode->height * 72u) / 100u;
+    if (hios_gfx_wallpaper_render(
+            &screen_surface, &HIOS_GFX_WALLPAPER_DARK) != HIOS_GFX_OK)
+        return -1;
+
+    uint32_t window_width = (mode->width * 65u) / 100u;
+    uint32_t window_height = (mode->height * 65u) / 100u;
     if (window_width > HIOS_DESKTOP_BOOT_WINDOW_MAX_WIDTH)
         window_width = HIOS_DESKTOP_BOOT_WINDOW_MAX_WIDTH;
     if (window_height > HIOS_DESKTOP_BOOT_WINDOW_MAX_HEIGHT)
         window_height = HIOS_DESKTOP_BOOT_WINDOW_MAX_HEIGHT;
-    if (window_width < 720u || window_height < 420u) return -1;
-
-    if (render_welcome_window(window_width, window_height) != 0)
+    if (window_width < 720u || window_height < 420u)
         return -1;
 
-    if (hios_gfx_scene_create_window(
-            &scene, &window_surface,
-            (int32_t)((mode->width - window_width) / 2u),
-            (int32_t)((mode->height - window_height) / 2u),
-            1,
-            HIOS_GFX_SCENE_WINDOW_VISIBLE |
-                HIOS_GFX_SCENE_WINDOW_FOCUSABLE,
-            "WELCOME TO HIOS", text_length("WELCOME TO HIOS"),
-            &welcome_window) != HIOS_GFX_OK ||
-        hios_gfx_scene_focus(&scene, welcome_window) != HIOS_GFX_OK ||
+    const int32_t window_x = (int32_t)((mode->width - window_width) / 2u);
+    const int32_t window_y = (int32_t)((mode->height - window_height) / 2u);
+    if (render_welcome_window(
+            window_x, window_y, window_width, window_height) != 0 ||
         initialize_menu_and_shell() != 0)
         return -1;
 
@@ -555,11 +545,16 @@ int hios_desktop_boot_render(
             &desktop_shell, render_workspace,
             sizeof(render_workspace)) != HIOS_GFX_OK)
         return -1;
-    if (grayscale_surface(&screen_surface) != 0) return -1;
 
-    if (hios_display_present(
-            mode, &screen_surface, mapped_framebuffer, mapped_bytes,
-            UINT32_C(0xff080b10)) != HIOS_DISPLAY_OK)
+    /*
+     * BootInfo does not carry GOP channel masks. Store equal RGB channels and
+     * a zero reserved byte directly into the validated BGRX/RGBX scanout map.
+     */
+    if (grayscale_surface(&screen_surface) != 0)
+        return -1;
+    if (hios_display_present_direct(
+            mode, &screen_surface, mapped_framebuffer, mapped_bytes) !=
+        HIOS_DISPLAY_OK)
         return -1;
     return verify_scanout_samples(
         mode, &screen_surface, mapped_framebuffer,
