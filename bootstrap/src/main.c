@@ -3857,7 +3857,7 @@ static int run_vfs_rpc_endpoint_transport(seL4_CPtr endpoint,
     for (uint32_t request_index = 0;
          request_index < HIOS_VFS_RPC_ENDPOINT_REQUESTS; ++request_index) {
         seL4_Word badge = 0u;
-        seL4_MessageInfo_t info = seL4_NullMessageInfo;
+        seL4_MessageInfo_t info = seL4_MessageInfo_new(0, 0, 0, 0);
         bool received = false;
         for (uint64_t poll = 0u; poll < UINT64_C(1000000); ++poll) {
             info = seL4_NBRecv(endpoint, &badge);
