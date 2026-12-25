@@ -1847,10 +1847,10 @@ static int hios_resource_accounting_initialize(void)
         !SETQ(HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_PAGE_TABLES,4) ||
         !SETQ(HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_ENDPOINTS,0) ||
         !SETQ(HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_NOTIFICATIONS,1) ||
-        !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_ENDPOINTS,3) ||
+        !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_ENDPOINTS,4) ||
         !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_NOTIFICATIONS,1)) return -1;
 #undef SETQ
-    puts("HIOS_RESOURCE_QUOTAS_READY owners=4 services=3 control_pool=1 supervisor_notifications=1 control_endpoints=3 control_notifications=1 control_frames=1");
+    puts("HIOS_RESOURCE_QUOTAS_READY owners=4 services=3 control_pool=1 supervisor_notifications=1 control_endpoints=4 control_notifications=1 control_frames=1");
     return 0;
 }
 
@@ -1926,11 +1926,11 @@ static int hios_resource_verify_supervisor_retained(void)
 }
 static int hios_resource_verify_control_pool_released(void)
 {
-    static const hios_resource_word_t expected[HIOS_RESOURCE_KIND_COUNT]={0u,0u,1u,0u,0u,3u,1u};
+    static const hios_resource_word_t expected[HIOS_RESOURCE_KIND_COUNT]={0u,0u,1u,0u,0u,4u,1u};
     for(hios_resource_word_t k=0;k<HIOS_RESOURCE_KIND_COUNT;++k){hios_resource_word_t q=0,u=0,a=0;
         if(hios_resource_query(&hios_resource_ledger,HIOS_RESOURCE_CONTROL_POOL_ID,k,&q,&u,&a)!=HIOS_RESOURCE_STATUS_OK||u!=0||a!=q)return -1;
         if(k==HIOS_RESOURCE_UNTYPED_BYTES){if(q==0)return -1;}else if(q!=expected[k])return -1;}
-    puts("HIOS_RESOURCE_CONTROL_POOL_RELEASED endpoints=3 notifications=1 frames=1 untyped=owned source_revoke=1 usage_zero=1");return 0;
+    puts("HIOS_RESOURCE_CONTROL_POOL_RELEASED endpoints=4 notifications=1 frames=1 untyped=owned source_revoke=1 usage_zero=1");return 0;
 }
 
 #define HIOS_SERVICE_MODE_NO_PRIVATE_FAULT ((seL4_Word)1u)
