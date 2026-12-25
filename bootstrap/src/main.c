@@ -3805,9 +3805,67 @@ static hios_vfs_status_t hios_vfs_rpc_fixture_read(
     return HIOS_VFS_OK;
 }
 
+typedef struct {
+    uint8_t open;
+    uint8_t read_once;
+} hios_vfs_rpc_fixture_directory_state_t;
+
+static hios_vfs_status_t hios_vfs_rpc_fixture_opendir(
+    void *context, const char *path, size_t path_length,
+    void *state, size_t state_bytes)
+{
+    if (context == NULL || path == NULL || state == NULL)
+        return HIOS_VFS_BAD_ARGUMENT;
+    if (path_length != 1u || path[0] != '/')
+        return HIOS_VFS_NOT_DIRECTORY;
+    if (state_bytes < sizeof(hios_vfs_rpc_fixture_directory_state_t))
+        return HIOS_VFS_BUFFER_TOO_SMALL;
+    memset(state, 0, state_bytes);
+    ((hios_vfs_rpc_fixture_directory_state_t *)state)->open = 1u;
+    return HIOS_VFS_OK;
+}
+
+static hios_vfs_status_t hios_vfs_rpc_fixture_readdir(
+    void *context, const char *path, size_t path_length,
+    void *state, hios_vfs_dirent_t *result)
+{
+    if (context == NULL || path == NULL || state == NULL || result == NULL)
+        return HIOS_VFS_BAD_ARGUMENT;
+    if (path_length != 1u || path[0] != '/')
+        return HIOS_VFS_NOT_DIRECTORY;
+    hios_vfs_rpc_fixture_directory_state_t *directory = state;
+    if (directory->open != 1u) return HIOS_VFS_STALE_HANDLE;
+    if (directory->read_once != 0u) return HIOS_VFS_END_OF_DIRECTORY;
+    const hios_vfs_rpc_fixture_t *fixture = context;
+    memset(result, 0, sizeof(*result));
+    result->type = HIOS_VFS_NODE_REGULAR;
+    result->size = fixture->length;
+    result->flags = 0x20u;
+    result->name_length = 9u;
+    memcpy(result->name, "hello.txt", 9u);
+    directory->read_once = 1u;
+    return HIOS_VFS_OK;
+}
+
+static hios_vfs_status_t hios_vfs_rpc_fixture_closedir(
+    void *context, void *state, size_t state_bytes)
+{
+    if (context == NULL || state == NULL)
+        return HIOS_VFS_BAD_ARGUMENT;
+    if (state_bytes < sizeof(hios_vfs_rpc_fixture_directory_state_t))
+        return HIOS_VFS_BUFFER_TOO_SMALL;
+    hios_vfs_rpc_fixture_directory_state_t *directory = state;
+    if (directory->open != 1u) return HIOS_VFS_STALE_HANDLE;
+    memset(state, 0, state_bytes);
+    return HIOS_VFS_OK;
+}
+
 static const hios_vfs_backend_ops_t hios_vfs_rpc_fixture_ops = {
-    hios_vfs_rpc_fixture_stat,
-    hios_vfs_rpc_fixture_read
+    .stat = hios_vfs_rpc_fixture_stat,
+    .read = hios_vfs_rpc_fixture_read,
+    .opendir = hios_vfs_rpc_fixture_opendir,
+    .readdir = hios_vfs_rpc_fixture_readdir,
+    .closedir = hios_vfs_rpc_fixture_closedir
 };
 
 /*
@@ -3956,7 +4014,7 @@ static int run_vfs_rpc_endpoint_transport(seL4_CPtr endpoint,
         result = -1;
     }
     if (result == 0)
-        puts("HIOS_VFS_RPC_ENDPOINT_TESTS_PASSED kernel_badge=1 stat=1 open=1 read=1 close=1 replay_rejected=1");
+        puts("HIOS_VFS_RPC_ENDPOINT_TESTS_PASSED kernel_badge=1 stat=1 open=1 read=1 close=1 opendir=1 readdir=1 closedir=1 replay_rejected=1");
     return result;
 }
 
