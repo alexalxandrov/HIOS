@@ -24,7 +24,14 @@ typedef enum {
     HIOS_GFX_DESKTOP_EVENT_STATUS_ITEM = 6,
     HIOS_GFX_DESKTOP_EVENT_CONTROL_TOGGLE = 7,
     HIOS_GFX_DESKTOP_EVENT_CONTROL_SLIDER = 8,
-    HIOS_GFX_DESKTOP_EVENT_DOCK_ITEM = 9
+    HIOS_GFX_DESKTOP_EVENT_DOCK_ITEM = 9,
+    HIOS_GFX_DESKTOP_EVENT_WINDOW_FOCUSED = 10,
+    HIOS_GFX_DESKTOP_EVENT_WINDOW_CLOSE_REQUESTED = 11,
+    HIOS_GFX_DESKTOP_EVENT_WINDOW_MINIMIZE_REQUESTED = 12,
+    HIOS_GFX_DESKTOP_EVENT_WINDOW_ZOOM_REQUESTED = 13,
+    HIOS_GFX_DESKTOP_EVENT_WINDOW_DRAG_BEGIN = 14,
+    HIOS_GFX_DESKTOP_EVENT_WINDOW_DRAG_UPDATE = 15,
+    HIOS_GFX_DESKTOP_EVENT_WINDOW_DRAG_END = 16
 } hios_gfx_desktop_event_kind_t;
 
 typedef struct {
@@ -33,6 +40,7 @@ typedef struct {
     uint32_t item_id;
     uint32_t item_index;
     uint8_t value_percent;
+    hios_gfx_window_t window;
 } hios_gfx_desktop_event_t;
 
 /*
@@ -58,6 +66,12 @@ typedef struct {
     const hios_gfx_wallpaper_style_t *wallpaper_style;
     const hios_gfx_window_chrome_style_t *active_window_style;
     const hios_gfx_window_chrome_style_t *inactive_window_style;
+    /* Single-pointer titlebar drag state; no input device authority is held. */
+    hios_gfx_window_t dragging_window;
+    int32_t drag_start_screen_x;
+    int32_t drag_start_screen_y;
+    int32_t drag_start_window_x;
+    int32_t drag_start_window_y;
 } hios_gfx_desktop_shell_t;
 
 hios_gfx_status_t hios_gfx_desktop_shell_init(
@@ -98,6 +112,16 @@ hios_gfx_status_t hios_gfx_desktop_shell_render(
  * to the caller; this function never executes applications or system commands.
  */
 hios_gfx_status_t hios_gfx_desktop_shell_pointer_down(
+    hios_gfx_desktop_shell_t *shell,
+    int32_t screen_x, int32_t screen_y,
+    hios_gfx_desktop_event_t *event_out);
+
+hios_gfx_status_t hios_gfx_desktop_shell_pointer_move(
+    hios_gfx_desktop_shell_t *shell,
+    int32_t screen_x, int32_t screen_y,
+    hios_gfx_desktop_event_t *event_out);
+
+hios_gfx_status_t hios_gfx_desktop_shell_pointer_up(
     hios_gfx_desktop_shell_t *shell,
     int32_t screen_x, int32_t screen_y,
     hios_gfx_desktop_event_t *event_out);
