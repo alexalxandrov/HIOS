@@ -11,9 +11,12 @@
 #define HIOS_VFS_NS_MAX_HANDLES 16u
 #define HIOS_VFS_NS_MAX_MOUNT_PATH 128u
 #define HIOS_VFS_NS_MAGIC UINT32_C(0x48494f53)
+#define HIOS_VFS_MAX_NAME_BYTES 255u
+#define HIOS_VFS_BACKEND_DIR_STATE_BYTES 512u
 
 typedef uint64_t hios_vfs_mount_id_t;
 typedef uint64_t hios_vfs_file_t;
+typedef uint64_t hios_vfs_dir_t;
 
 typedef enum {
     HIOS_VFS_NODE_REGULAR = 1,
@@ -25,6 +28,14 @@ typedef struct {
     uint64_t size;
     uint32_t flags;
 } hios_vfs_node_t;
+
+typedef struct {
+    hios_vfs_node_type_t type;
+    uint64_t size;
+    uint32_t flags;
+    uint16_t name_length;
+    char name[HIOS_VFS_MAX_NAME_BYTES + 1u];
+} hios_vfs_dirent_t;
 
 /*
  * Backend paths are canonical absolute paths relative to the mounted root.
@@ -38,6 +49,15 @@ typedef struct {
                               size_t path_length, uint64_t offset,
                               void *destination, size_t capacity,
                               size_t *bytes_read);
+    /* Optional stateful directory API; all three callbacks are required together. */
+    hios_vfs_status_t (*opendir)(void *context, const char *path,
+                                 size_t path_length, void *state,
+                                 size_t state_bytes);
+    hios_vfs_status_t (*readdir)(void *context, const char *path,
+                                 size_t path_length, void *state,
+                                 hios_vfs_dirent_t *result);
+    hios_vfs_status_t (*closedir)(void *context, void *state,
+                                  size_t state_bytes);
 } hios_vfs_backend_ops_t;
 
 typedef struct {
@@ -60,10 +80,26 @@ typedef struct {
     uint8_t retired;
 } hios_vfs_handle_slot_t;
 
+typedef union {
+    max_align_t alignment;
+    uint8_t bytes[HIOS_VFS_BACKEND_DIR_STATE_BYTES];
+} hios_vfs_backend_dir_state_t;
+
+typedef struct {
+    char path[HIOS_VFS_MAX_PATH_BYTES + 1u];
+    hios_vfs_backend_dir_state_t backend_state;
+    uint32_t generation;
+    uint32_t mount_generation;
+    uint8_t mount_slot;
+    uint8_t active;
+    uint8_t retired;
+} hios_vfs_dir_handle_slot_t;
+
 typedef struct {
     uint32_t magic;
     hios_vfs_mount_slot_t mounts[HIOS_VFS_NS_MAX_MOUNTS];
     hios_vfs_handle_slot_t handles[HIOS_VFS_NS_MAX_HANDLES];
+    hios_vfs_dir_handle_slot_t directories[HIOS_VFS_NS_MAX_HANDLES];
 } hios_vfs_namespace_t;
 
 /* Initialize fresh caller-owned storage once, before mounting anything. */
@@ -95,5 +131,17 @@ hios_vfs_status_t hios_vfs_namespace_read(
 
 hios_vfs_status_t hios_vfs_namespace_close(
     hios_vfs_namespace_t *ns, hios_vfs_file_t file);
+
+/* Read-only, generation-tagged directory handles; backend state is handle-owned. */
+hios_vfs_status_t hios_vfs_namespace_opendir(
+    hios_vfs_namespace_t *ns, const char *path, size_t path_length,
+    hios_vfs_dir_t *directory);
+
+hios_vfs_status_t hios_vfs_namespace_readdir(
+    hios_vfs_namespace_t *ns, hios_vfs_dir_t directory,
+    hios_vfs_dirent_t *result);
+
+hios_vfs_status_t hios_vfs_namespace_closedir(
+    hios_vfs_namespace_t *ns, hios_vfs_dir_t directory);
 
 #endif
