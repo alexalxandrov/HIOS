@@ -1,0 +1,315 @@
+/* HIOS fixed-capacity window scene model. SPDX-License-Identifier: MIT. */
+#include "hios_gfx_scene.h"
+
+#include <limits.h>
+#include <string.h>
+
+#define HIOS_GFX_SCENE_TOKEN_GENERATION_MAX UINT32_C(0x7fffffff)
+#define HIOS_GFX_SCENE_LAYER_TAG UINT32_C(0x80000000)
+
+static int scene_valid(const hios_gfx_scene_t *scene)
+{
+    return scene != NULL && scene->magic == HIOS_GFX_SCENE_MAGIC &&
+        scene->compositor != NULL && scene->damage != NULL &&
+        scene->compositor->target != NULL &&
+        scene->compositor->layer_count <= HIOS_GFX_MAX_LAYERS &&
+        scene->damage->magic == HIOS_GFX_DAMAGE_MAGIC &&
+        scene->damage->width == scene->compositor->target->width &&
+        scene->damage->height == scene->compositor->target->height;
+}
+
+static uint64_t make_window_token(uint32_t generation, uint32_t slot)
+{
+    return ((uint64_t)generation << 32) | (uint64_t)(slot + 1u);
+}
+
+static int split_window_token(
+    uint64_t token, uint32_t *generation_out, uint32_t *slot_out)
+{
+    const uint32_t encoded_slot = (uint32_t)token;
+    const uint32_t generation = (uint32_t)(token >> 32);
+    if (token == 0u || encoded_slot == 0u ||
+        encoded_slot > HIOS_GFX_SCENE_MAX_WINDOWS ||
+        generation == 0u || generation > HIOS_GFX_SCENE_TOKEN_GENERATION_MAX ||
+        generation_out == NULL || slot_out == NULL)
+        return 0;
+    *generation_out = generation;
+    *slot_out = encoded_slot - 1u;
+    return 1;
+}
+
+static hios_gfx_status_t find_window(
+    const hios_gfx_scene_t *scene, hios_gfx_window_t token,
+    uint32_t *slot_out, hios_gfx_scene_window_slot_t **window_out)
+{
+    uint32_t generation, slot;
+    if (!split_window_token(token, &generation, &slot))
+        return HIOS_GFX_NOT_FOUND;
+    hios_gfx_scene_window_slot_t *window =
+        (hios_gfx_scene_window_slot_t *)&scene->windows[slot];
+    if (!window->active || window->generation != generation)
+        return HIOS_GFX_NOT_FOUND;
+    if (slot_out != NULL) *slot_out = slot;
+    if (window_out != NULL) *window_out = window;
+    return HIOS_GFX_OK;
+}
+
+static hios_gfx_status_t damage_window(
+    hios_gfx_scene_t *scene, const hios_gfx_scene_window_slot_t *window)
+{
+    return hios_gfx_damage_add(
+        scene->damage, window->x, window->y,
+        (int32_t)window->surface->width,
+        (int32_t)window->surface->height);
+}
+
+hios_gfx_status_t hios_gfx_scene_init(
+    hios_gfx_scene_t *scene, hios_gfx_compositor_t *compositor,
+    hios_gfx_damage_t *damage)
+{
+    if (scene == NULL || compositor == NULL || damage == NULL ||
+        compositor->target == NULL ||
+        compositor->layer_count > HIOS_GFX_MAX_LAYERS ||
+        damage->magic != HIOS_GFX_DAMAGE_MAGIC ||
+        damage->width != compositor->target->width ||
+        damage->height != compositor->target->height)
+        return HIOS_GFX_BAD_ARGUMENT;
+    memset(scene, 0, sizeof(*scene));
+    scene->magic = HIOS_GFX_SCENE_MAGIC;
+    scene->compositor = compositor;
+    scene->damage = damage;
+    for (uint32_t i = 0u; i < HIOS_GFX_SCENE_MAX_WINDOWS; ++i)
+        scene->windows[i].generation = 1u;
+    return HIOS_GFX_OK;
+}
+
+hios_gfx_status_t hios_gfx_scene_create_window(
+    hios_gfx_scene_t *scene, hios_gfx_surface_t *surface,
+    int32_t x, int32_t y, int32_t z, uint32_t flags,
+    const char *title, size_t title_length, hios_gfx_window_t *window_out)
+{
+    if (!scene_valid(scene) || surface == NULL || window_out == NULL ||
+        (flags & ~(HIOS_GFX_SCENE_WINDOW_VISIBLE |
+                   HIOS_GFX_SCENE_WINDOW_FOCUSABLE)) != 0u ||
+        (flags & HIOS_GFX_SCENE_WINDOW_VISIBLE) == 0u ||
+        title_length >= HIOS_GFX_SCENE_TITLE_BYTES ||
+        (title_length != 0u && title == NULL))
+        return HIOS_GFX_BAD_ARGUMENT;
+    for (size_t i = 0u; i < title_length; ++i)
+        if (title[i] == '\0') return HIOS_GFX_BAD_ARGUMENT;
+
+    uint32_t slot = HIOS_GFX_SCENE_MAX_WINDOWS;
+    for (uint32_t i = 0u; i < HIOS_GFX_SCENE_MAX_WINDOWS; ++i) {
+        if (!scene->windows[i].active && !scene->windows[i].retired) {
+            slot = i;
+            break;
+        }
+    }
+    if (slot == HIOS_GFX_SCENE_MAX_WINDOWS) return HIOS_GFX_LAYER_LIMIT;
+
+    hios_gfx_scene_window_slot_t *window = &scene->windows[slot];
+    const uint32_t layer_id = HIOS_GFX_SCENE_LAYER_TAG | (slot + 1u);
+    hios_gfx_status_t status = hios_gfx_compositor_add(
+        scene->compositor, layer_id, surface, x, y, z);
+    if (status != HIOS_GFX_OK) return status;
+
+    status = hios_gfx_damage_add(
+        scene->damage, x, y, (int32_t)surface->width, (int32_t)surface->height);
+    if (status != HIOS_GFX_OK) {
+        (void)hios_gfx_compositor_remove(scene->compositor, layer_id);
+        return status;
+    }
+
+    window->surface = surface;
+    window->layer_id = layer_id;
+    window->flags = flags;
+    window->x = x;
+    window->y = y;
+    window->z = z;
+    window->title_length = (uint16_t)title_length;
+    if (title_length != 0u) memcpy(window->title, title, title_length);
+    window->title[title_length] = '\0';
+    window->active = 1u;
+    *window_out = make_window_token(window->generation, slot);
+    return HIOS_GFX_OK;
+}
+
+hios_gfx_status_t hios_gfx_scene_destroy_window(
+    hios_gfx_scene_t *scene, hios_gfx_window_t token)
+{
+    if (!scene_valid(scene)) return HIOS_GFX_BAD_ARGUMENT;
+    uint32_t slot;
+    hios_gfx_scene_window_slot_t *window;
+    hios_gfx_status_t status = find_window(scene, token, &slot, &window);
+    if (status != HIOS_GFX_OK) return status;
+    if ((window->flags & HIOS_GFX_SCENE_WINDOW_VISIBLE) != 0u) {
+        status = damage_window(scene, window);
+        if (status != HIOS_GFX_OK) return status;
+        status = hios_gfx_compositor_remove(scene->compositor, window->layer_id);
+        if (status != HIOS_GFX_OK) return status;
+    }
+    if (scene->focused_window == token) scene->focused_window = 0u;
+    window->surface = NULL;
+    window->layer_id = 0u;
+    window->flags = 0u;
+    window->title_length = 0u;
+    memset(window->title, 0, sizeof(window->title));
+    window->active = 0u;
+    if (window->generation == HIOS_GFX_SCENE_TOKEN_GENERATION_MAX)
+        window->retired = 1u;
+    else
+        ++window->generation;
+    return HIOS_GFX_OK;
+}
+
+hios_gfx_status_t hios_gfx_scene_move_window(
+    hios_gfx_scene_t *scene, hios_gfx_window_t token,
+    int32_t x, int32_t y)
+{
+    if (!scene_valid(scene)) return HIOS_GFX_BAD_ARGUMENT;
+    hios_gfx_scene_window_slot_t *window;
+    hios_gfx_status_t status = find_window(scene, token, NULL, &window);
+    if (status != HIOS_GFX_OK) return status;
+    if ((window->flags & HIOS_GFX_SCENE_WINDOW_VISIBLE) != 0u) {
+        status = damage_window(scene, window);
+        if (status != HIOS_GFX_OK) return status;
+        status = hios_gfx_compositor_set_layer(
+            scene->compositor, window->layer_id, x, y, window->z);
+        if (status != HIOS_GFX_OK) return status;
+    }
+    window->x = x;
+    window->y = y;
+    if ((window->flags & HIOS_GFX_SCENE_WINDOW_VISIBLE) != 0u)
+        return damage_window(scene, window);
+    return HIOS_GFX_OK;
+}
+
+hios_gfx_status_t hios_gfx_scene_set_z(
+    hios_gfx_scene_t *scene, hios_gfx_window_t token, int32_t z)
+{
+    if (!scene_valid(scene)) return HIOS_GFX_BAD_ARGUMENT;
+    hios_gfx_scene_window_slot_t *window;
+    hios_gfx_status_t status = find_window(scene, token, NULL, &window);
+    if (status != HIOS_GFX_OK) return status;
+    if ((window->flags & HIOS_GFX_SCENE_WINDOW_VISIBLE) != 0u) {
+        status = damage_window(scene, window);
+        if (status != HIOS_GFX_OK) return status;
+        status = hios_gfx_compositor_set_layer(
+            scene->compositor, window->layer_id, window->x, window->y, z);
+        if (status != HIOS_GFX_OK) return status;
+    }
+    window->z = z;
+    if ((window->flags & HIOS_GFX_SCENE_WINDOW_VISIBLE) != 0u)
+        return damage_window(scene, window);
+    return HIOS_GFX_OK;
+}
+
+hios_gfx_status_t hios_gfx_scene_set_visible(
+    hios_gfx_scene_t *scene, hios_gfx_window_t token, int visible)
+{
+    if (!scene_valid(scene) || (visible != 0 && visible != 1))
+        return HIOS_GFX_BAD_ARGUMENT;
+    hios_gfx_scene_window_slot_t *window;
+    hios_gfx_status_t status = find_window(scene, token, NULL, &window);
+    if (status != HIOS_GFX_OK) return status;
+    const int currently_visible =
+        (window->flags & HIOS_GFX_SCENE_WINDOW_VISIBLE) != 0u;
+    if (currently_visible == visible) return HIOS_GFX_OK;
+
+    if (!visible) {
+        status = damage_window(scene, window);
+        if (status != HIOS_GFX_OK) return status;
+        status = hios_gfx_compositor_remove(scene->compositor, window->layer_id);
+        if (status != HIOS_GFX_OK) return status;
+        window->flags &= ~HIOS_GFX_SCENE_WINDOW_VISIBLE;
+        if (scene->focused_window == token) scene->focused_window = 0u;
+        return HIOS_GFX_OK;
+    }
+
+    status = hios_gfx_compositor_add(
+        scene->compositor, window->layer_id, window->surface,
+        window->x, window->y, window->z);
+    if (status != HIOS_GFX_OK) return status;
+    status = damage_window(scene, window);
+    if (status != HIOS_GFX_OK) {
+        (void)hios_gfx_compositor_remove(scene->compositor, window->layer_id);
+        return status;
+    }
+    window->flags |= HIOS_GFX_SCENE_WINDOW_VISIBLE;
+    return HIOS_GFX_OK;
+}
+
+hios_gfx_status_t hios_gfx_scene_focus(
+    hios_gfx_scene_t *scene, hios_gfx_window_t token)
+{
+    if (!scene_valid(scene)) return HIOS_GFX_BAD_ARGUMENT;
+    if (token == 0u) {
+        scene->focused_window = 0u;
+        return HIOS_GFX_OK;
+    }
+    hios_gfx_scene_window_slot_t *window;
+    hios_gfx_status_t status = find_window(scene, token, NULL, &window);
+    if (status != HIOS_GFX_OK) return status;
+    if ((window->flags & (HIOS_GFX_SCENE_WINDOW_VISIBLE |
+                          HIOS_GFX_SCENE_WINDOW_FOCUSABLE)) !=
+        (HIOS_GFX_SCENE_WINDOW_VISIBLE | HIOS_GFX_SCENE_WINDOW_FOCUSABLE))
+        return HIOS_GFX_BAD_ARGUMENT;
+    scene->focused_window = token;
+    return HIOS_GFX_OK;
+}
+
+hios_gfx_status_t hios_gfx_scene_invalidate(
+    hios_gfx_scene_t *scene, hios_gfx_window_t token,
+    int32_t local_x, int32_t local_y, int32_t width, int32_t height)
+{
+    if (!scene_valid(scene) || width < 0 || height < 0)
+        return HIOS_GFX_BAD_ARGUMENT;
+    hios_gfx_scene_window_slot_t *window;
+    hios_gfx_status_t status = find_window(scene, token, NULL, &window);
+    if (status != HIOS_GFX_OK) return status;
+    if ((window->flags & HIOS_GFX_SCENE_WINDOW_VISIBLE) == 0u)
+        return HIOS_GFX_OK;
+    const int64_t x = (int64_t)window->x + local_x;
+    const int64_t y = (int64_t)window->y + local_y;
+    if (x < INT32_MIN || x > INT32_MAX ||
+        y < INT32_MIN || y > INT32_MAX)
+        return HIOS_GFX_BAD_GEOMETRY;
+    return hios_gfx_damage_add(
+        scene->damage, (int32_t)x, (int32_t)y, width, height);
+}
+
+hios_gfx_status_t hios_gfx_scene_get_info(
+    const hios_gfx_scene_t *scene, hios_gfx_window_t token,
+    hios_gfx_scene_window_info_t *info)
+{
+    if (!scene_valid(scene) || info == NULL) return HIOS_GFX_BAD_ARGUMENT;
+    hios_gfx_scene_window_slot_t *window;
+    hios_gfx_status_t status = find_window(scene, token, NULL, &window);
+    if (status != HIOS_GFX_OK) return status;
+    memset(info, 0, sizeof(*info));
+    info->flags = window->flags;
+    info->width = window->surface->width;
+    info->height = window->surface->height;
+    info->x = window->x;
+    info->y = window->y;
+    info->z = window->z;
+    info->title_length = window->title_length;
+    info->focused = scene->focused_window == token;
+    memcpy(info->title, window->title, window->title_length);
+    info->title[window->title_length] = '\0';
+    return HIOS_GFX_OK;
+}
+
+hios_gfx_status_t hios_gfx_scene_compose_damage(
+    hios_gfx_scene_t *scene, uint32_t background)
+{
+    if (!scene_valid(scene)) return HIOS_GFX_BAD_ARGUMENT;
+    return hios_gfx_compositor_compose_damage(
+        scene->compositor, scene->damage, background);
+}
+
+hios_gfx_status_t hios_gfx_scene_clear_damage(hios_gfx_scene_t *scene)
+{
+    if (!scene_valid(scene)) return HIOS_GFX_BAD_ARGUMENT;
+    return hios_gfx_damage_clear(scene->damage);
+}
