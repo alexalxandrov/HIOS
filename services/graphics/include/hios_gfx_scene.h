@@ -73,6 +73,10 @@ hios_gfx_status_t hios_gfx_scene_set_z(
 hios_gfx_status_t hios_gfx_scene_set_visible(
     hios_gfx_scene_t *scene, hios_gfx_window_t window, int visible);
 
+hios_gfx_status_t hios_gfx_scene_hit_test(
+    const hios_gfx_scene_t *scene, int32_t screen_x, int32_t screen_y,
+    hios_gfx_window_t *window_out);
+
 hios_gfx_status_t hios_gfx_scene_focus(
     hios_gfx_scene_t *scene, hios_gfx_window_t window);
 
