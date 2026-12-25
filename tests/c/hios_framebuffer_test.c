@@ -89,6 +89,48 @@ int main(void)
 
     CHECK(hios_framebuffer_plan_debug_mapping(0, &plan) == HIOS_FB_PLAN_BAD_ARGUMENT);
     CHECK(hios_framebuffer_plan_debug_mapping(&fb, 0) == HIOS_FB_PLAN_BAD_ARGUMENT);
+
+    /* Stage 1 maps the complete display, not only the diagnostic text rows. */
+    fb = mode(1280u, 800u, 5120u);
+    CHECK(hios_framebuffer_plan_scanout_mapping(&fb, &plan) == HIOS_FB_PLAN_OK);
+    CHECK(plan.framebuffer_bytes == UINT64_C(4096000));
+    CHECK(plan.required_bytes == UINT64_C(4096000));
+    CHECK(plan.mapped_bytes == UINT64_C(4096000));
+    CHECK(plan.page_count == 1000u);
+
+    fb = mode(1920u, 1080u, 7680u);
+    CHECK(hios_framebuffer_plan_scanout_mapping(&fb, &plan) == HIOS_FB_PLAN_OK);
+    CHECK(plan.framebuffer_bytes == UINT64_C(8294400));
+    CHECK(plan.required_bytes == UINT64_C(8294400));
+    CHECK(plan.mapped_bytes == UINT64_C(8294400));
+    CHECK(plan.page_count == 2025u);
+
+    fb = mode(HIOS_FB_SCANOUT_MAX_WIDTH + 1u, 1080u,
+              (HIOS_FB_SCANOUT_MAX_WIDTH + 1u) * 4u);
+    CHECK(hios_framebuffer_plan_scanout_mapping(&fb, &plan) ==
+          HIOS_FB_PLAN_UNSUPPORTED_MODE);
+    fb = mode(1920u, HIOS_FB_SCANOUT_MAX_HEIGHT + 1u, 7680u);
+    CHECK(hios_framebuffer_plan_scanout_mapping(&fb, &plan) ==
+          HIOS_FB_PLAN_UNSUPPORTED_MODE);
+    fb = mode(1280u, 800u, 5116u);
+    CHECK(hios_framebuffer_plan_scanout_mapping(&fb, &plan) ==
+          HIOS_FB_PLAN_BAD_PITCH);
+    fb = mode(1280u, 800u, 5120u);
+    fb.bpp = 24u;
+    CHECK(hios_framebuffer_plan_scanout_mapping(&fb, &plan) ==
+          HIOS_FB_PLAN_UNSUPPORTED_MODE);
+    fb.bpp = 32u;
+    fb.type = 2u;
+    CHECK(hios_framebuffer_plan_scanout_mapping(&fb, &plan) ==
+          HIOS_FB_PLAN_UNSUPPORTED_MODE);
+    fb = mode(1280u, 800u, 5120u);
+    fb.address = UINT64_MAX & ~((uint64_t)HIOS_FB_PAGE_SIZE - 1u);
+    CHECK(hios_framebuffer_plan_scanout_mapping(&fb, &plan) ==
+          HIOS_FB_PLAN_ARITHMETIC_OVERFLOW);
+    CHECK(hios_framebuffer_plan_scanout_mapping(NULL, &plan) ==
+          HIOS_FB_PLAN_BAD_ARGUMENT);
+    CHECK(hios_framebuffer_plan_scanout_mapping(&fb, NULL) ==
+          HIOS_FB_PLAN_BAD_ARGUMENT);
     printf("HIOS_FRAMEBUFFER_GEOMETRY_TEST_PASS checks=%u\n", checks);
     return 0;
 }
