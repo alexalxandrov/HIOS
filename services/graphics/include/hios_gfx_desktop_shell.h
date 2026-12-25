@@ -5,6 +5,8 @@
 #include "hios_gfx_control_center.h"
 #include "hios_gfx_dock.h"
 #include "hios_gfx_menu_controller.h"
+#include "hios_gfx_scene.h"
+#include "hios_gfx_wallpaper.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -50,6 +52,12 @@ typedef struct {
     const hios_gfx_dock_style_t *dock_style;
     const hios_gfx_control_center_style_t *control_center_style;
     const hios_gfx_menu_popover_style_t *menu_popover_style;
+    /* Optional full-frame path. Wallpaper surface is separate from scanout target. */
+    hios_gfx_surface_t *wallpaper_surface;
+    hios_gfx_scene_t *scene;
+    const hios_gfx_wallpaper_style_t *wallpaper_style;
+    const hios_gfx_window_chrome_style_t *active_window_style;
+    const hios_gfx_window_chrome_style_t *inactive_window_style;
 } hios_gfx_desktop_shell_t;
 
 hios_gfx_status_t hios_gfx_desktop_shell_init(
@@ -64,6 +72,21 @@ hios_gfx_status_t hios_gfx_desktop_shell_init(
     const hios_gfx_dock_style_t *dock_style,
     const hios_gfx_control_center_style_t *control_center_style,
     const hios_gfx_menu_popover_style_t *menu_popover_style);
+
+/* Preflights every visible component and the maximum shared blur workspace. */
+/*
+ * Attach an off-screen wallpaper surface and a window scene whose compositor
+ * target is shell->surface. The scene, wallpaper surface and its backing memory
+ * are borrowed and must outlive the shell. This enables full background/window
+ * composition; without it the caller must precompose that background itself.
+ */
+hios_gfx_status_t hios_gfx_desktop_shell_attach_scene(
+    hios_gfx_desktop_shell_t *shell,
+    hios_gfx_surface_t *wallpaper_surface,
+    hios_gfx_scene_t *scene,
+    const hios_gfx_wallpaper_style_t *wallpaper_style,
+    const hios_gfx_window_chrome_style_t *active_window_style,
+    const hios_gfx_window_chrome_style_t *inactive_window_style);
 
 /* Preflights every visible component and the maximum shared blur workspace. */
 hios_gfx_status_t hios_gfx_desktop_shell_render(
