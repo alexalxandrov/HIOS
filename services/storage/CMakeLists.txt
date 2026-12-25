@@ -40,7 +40,7 @@ if(BUILD_TESTING)
   add_executable(hios-vfs-rpc-test ../../tests/c/hios_vfs_rpc_test.c
     ../../services/vfs/src/hios_vfs_namespace.c
     ../../services/vfs/src/hios_vfs_rpc.c)
-  target_include_directories(hios-vfs-rpc-test PRIVATE ../../services/vfs/include)
+  target_include_directories(hios-vfs-rpc-test PRIVATE include ../../services/vfs/include)
   target_compile_options(hios-vfs-rpc-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
   add_test(NAME hios-vfs-rpc-policy COMMAND hios-vfs-rpc-test)
 endif()
