@@ -19,7 +19,7 @@ The project owner explicitly approved delegation of narrowly bounded GOP framebu
 ### Authority granted to display service
 
 - Only the exact validated GOP framebuffer page range needed for scanout.
-- A bounded read/write, non-executable mapping (RW/NX) using the HIOS X86-64 seL4 execute-rights extension and the verified UC cache attribute. The stock upstream API does not provide NX; therefore the modified HIOS kernel and matching libsel4 ABI must be built, tested and pinned before any physical mapping is enabled. See [the execute-policy research note](../research/SEL4-X86-GOP-EXECUTE-POLICY.md) and [the W^X extension design](../research/SEL4-X86-64-WX-KERNEL-API-EXTENSION-DESIGN.md).
+- A bounded read/write, non-executable mapping (RW/NX) using the HIOS X86-64 seL4 execute-rights extension and the verified UC cache attribute. The current prototype demonstrates per-PTE execute checks and NX behavior for ordinary RAM in QEMU, but does not yet exclude simultaneous writable/executable aliases of one physical frame and has not yet tested a GOP device frame. The device-frame capability must default to no Execute authority, and a dedicated device-frame test must prove RW/NX + UC and reject execute requests before any physical mapping is enabled. See [the execute-policy research note](../research/SEL4-X86-GOP-EXECUTE-POLICY.md) and [the W^X extension design](../research/SEL4-X86-64-WX-KERNEL-API-EXTENSION-DESIGN.md).
 - The mapping must use the architecture's correct device/uncached memory attributes; this must be verified against the pinned seL4 x86 implementation and firmware memory map before enabling writes.
 - Read-only display mode metadata: width, height, pitch/stride, pixel format and mapped byte length.
 - HIOS-owned compositor/render buffers and narrowly scoped IPC endpoints/shared pages as needed.
@@ -57,7 +57,7 @@ The project owner explicitly approved delegation of narrowly bounded GOP framebu
 ## Security and correctness constraints
 
 - No framebuffer mapping is created from unchecked firmware metadata.
-- Do not use the stock unmodified x86 mapping path for framebuffer delegation: its `makeUserPTE` implementation sets XD=0. The HIOS extension must set XD=1 for this mapping and enforce capability attenuation and W^X.
+- Do not use the stock unmodified x86 mapping path for framebuffer delegation: its `makeUserPTE` implementation sets XD=0. The HIOS extension must set XD=1 for this mapping and reject Execute requests against the device-frame capability. Current per-PTE checks are not a complete physical-frame-wide W^X guarantee; the alias-exclusion gap is documented in the W^X extension design.
 - Validate pitch >= minimum row bytes, width/height bounds, bytes-per-pixel and supported pixel layout.
 - Check every multiplication, addition, page-rounding operation and physical-end calculation for overflow.
 - The service must not assume GOP framebuffer memory is ordinary cacheable RAM.
