@@ -75,7 +75,8 @@ jobs:
             -fno-omit-frame-pointer -fsanitize=address,undefined \
             -I services/graphics/include \
             tests/c/hios_gfx_scene_test.c services/graphics/src/hios_gfx_scene.c \
-            services/graphics/src/hios_gfx_damage.c services/graphics/src/hios_graphics.c \
+            services/graphics/src/hios_gfx_damage.c services/graphics/src/hios_gfx_window_chrome.c \
+            services/graphics/src/hios_glass.c services/graphics/src/hios_graphics.c \
             -o "$RUNNER_TEMP/hios-graphics-scene-sanitized"
           ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
             UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-graphics-scene-sanitized"
