@@ -114,6 +114,53 @@ hios_display_status_t hios_display_validate_rect(
     return HIOS_DISPLAY_OK;
 }
 
+hios_display_status_t hios_display_present(
+    const hios_display_mode_t *mode,
+    const hios_gfx_surface_t *source,
+    void *mapped_framebuffer,
+    size_t mapped_bytes,
+    uint32_t background)
+{
+    hios_display_validation_t validation;
+    hios_display_status_t status;
+
+    if (source == NULL || mapped_framebuffer == NULL)
+        return HIOS_DISPLAY_BAD_ARGUMENT;
+    status = hios_display_validate_mode(mode, &validation);
+    if (status != HIOS_DISPLAY_OK) return status;
+    if ((uint64_t)mapped_bytes != validation.mapping_bytes)
+        return HIOS_DISPLAY_BAD_LENGTH;
+    if (source->width != mode->width || source->height != mode->height)
+        return HIOS_DISPLAY_BAD_DIMENSIONS;
+
+    uint32_t scanout_format;
+    switch (mode->pixel_format) {
+    case HIOS_DISPLAY_PIXEL_RGBX8888:
+        scanout_format = HIOS_GFX_SCANOUT_RGBX8888;
+        break;
+    case HIOS_DISPLAY_PIXEL_BGRX8888:
+        scanout_format = HIOS_GFX_SCANOUT_BGRX8888;
+        break;
+    case HIOS_DISPLAY_PIXEL_RGB565_LE:
+        scanout_format = HIOS_GFX_SCANOUT_RGB565_LE;
+        break;
+    default:
+        return HIOS_DISPLAY_UNSUPPORTED_FORMAT;
+    }
+
+    const hios_gfx_scanout_t scanout = {
+        .width = mode->width,
+        .height = mode->height,
+        .stride_bytes = mode->stride_bytes,
+        .format = scanout_format,
+        .buffer = mapped_framebuffer,
+        .buffer_bytes = mapped_bytes
+    };
+    if (hios_gfx_present(source, &scanout, background) != HIOS_GFX_OK)
+        return HIOS_DISPLAY_RENDER_FAILED;
+    return HIOS_DISPLAY_OK;
+}
+
 const char *hios_display_status_string(hios_display_status_t status)
 {
     switch (status) {
@@ -126,6 +173,7 @@ const char *hios_display_status_string(hios_display_status_t status)
     case HIOS_DISPLAY_BAD_ALIGNMENT: return "bad_alignment";
     case HIOS_DISPLAY_OVERFLOW: return "overflow";
     case HIOS_DISPLAY_OUT_OF_BOUNDS: return "out_of_bounds";
+    case HIOS_DISPLAY_RENDER_FAILED: return "render_failed";
     default: return "unknown";
     }
 }

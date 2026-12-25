@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include "hios_graphics.h"
 
 #define HIOS_DISPLAY_PAGE_BYTES 4096u
 #define HIOS_DISPLAY_MAX_DIMENSION 4096u
@@ -24,7 +25,8 @@ typedef enum {
     HIOS_DISPLAY_BAD_LENGTH = -5,
     HIOS_DISPLAY_BAD_ALIGNMENT = -6,
     HIOS_DISPLAY_OVERFLOW = -7,
-    HIOS_DISPLAY_OUT_OF_BOUNDS = -8
+    HIOS_DISPLAY_OUT_OF_BOUNDS = -8,
+    HIOS_DISPLAY_RENDER_FAILED = -9
 } hios_display_status_t;
 
 /*
@@ -61,6 +63,13 @@ hios_display_status_t hios_display_validate_mode(
 hios_display_status_t hios_display_validate_rect(
     const hios_display_mode_t *mode,
     const hios_display_rect_t *rect);
+
+hios_display_status_t hios_display_present(
+    const hios_display_mode_t *mode,
+    const hios_gfx_surface_t *source,
+    void *mapped_framebuffer,
+    size_t mapped_bytes,
+    uint32_t background);
 
 const char *hios_display_status_string(hios_display_status_t status);
 
