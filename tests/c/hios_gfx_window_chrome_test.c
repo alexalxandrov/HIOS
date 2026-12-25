@@ -36,6 +36,42 @@ int main(void)
     const size_t required = hios_gfx_window_chrome_workspace_bytes(
         &surface, 0, 0, 120, 64, &HIOS_GFX_WINDOW_CHROME_DARK);
     CHECK(required > 0u && required <= sizeof(workspace));
+
+    hios_gfx_window_chrome_hit_t hit = HIOS_GFX_WINDOW_CHROME_HIT_NONE;
+    CHECK(hios_gfx_window_chrome_hit_test(
+          &HIOS_GFX_WINDOW_CHROME_DARK, 120, 64, 18, 18, &hit) == HIOS_GFX_OK);
+    CHECK(hit == HIOS_GFX_WINDOW_CHROME_HIT_CLOSE);
+    CHECK(hios_gfx_window_chrome_hit_test(
+          &HIOS_GFX_WINDOW_CHROME_DARK, 120, 64, 36, 18, &hit) == HIOS_GFX_OK);
+    CHECK(hit == HIOS_GFX_WINDOW_CHROME_HIT_MINIMIZE);
+    CHECK(hios_gfx_window_chrome_hit_test(
+          &HIOS_GFX_WINDOW_CHROME_DARK, 120, 64, 54, 18, &hit) == HIOS_GFX_OK);
+    CHECK(hit == HIOS_GFX_WINDOW_CHROME_HIT_ZOOM);
+    CHECK(hios_gfx_window_chrome_hit_test(
+          &HIOS_GFX_WINDOW_CHROME_DARK, 120, 64, 78, 18, &hit) == HIOS_GFX_OK);
+    CHECK(hit == HIOS_GFX_WINDOW_CHROME_HIT_TITLEBAR);
+    CHECK(hios_gfx_window_chrome_hit_test(
+          &HIOS_GFX_WINDOW_CHROME_DARK, 120, 64, 100, 50, &hit) == HIOS_GFX_OK);
+    CHECK(hit == HIOS_GFX_WINDOW_CHROME_HIT_NONE);
+    CHECK(hios_gfx_window_chrome_hit_test(
+          &HIOS_GFX_WINDOW_CHROME_DARK, 80, 64, 18, 18, &hit) ==
+          HIOS_GFX_BAD_ARGUMENT);
+    CHECK(hios_gfx_window_chrome_hit_test(
+          NULL, 120, 64, 18, 18, &hit) == HIOS_GFX_BAD_ARGUMENT);
+
+    CHECK(HIOS_GFX_WINDOW_CHROME_DARK_INACTIVE.close_color ==
+          HIOS_GFX_THEME_WINDOW_INACTIVE_CONTROL_COLOR);
+    CHECK(HIOS_GFX_WINDOW_CHROME_DARK_INACTIVE.minimize_color ==
+          HIOS_GFX_THEME_WINDOW_INACTIVE_CONTROL_COLOR);
+    CHECK(HIOS_GFX_WINDOW_CHROME_DARK_INACTIVE.maximize_color ==
+          HIOS_GFX_THEME_WINDOW_INACTIVE_CONTROL_COLOR);
+    CHECK(HIOS_GFX_WINDOW_CHROME_DARK_INACTIVE.title_color ==
+          HIOS_GFX_THEME_WINDOW_INACTIVE_TITLE_COLOR);
+    CHECK(HIOS_GFX_WINDOW_CHROME_DARK_INACTIVE.titlebar_height ==
+          HIOS_GFX_WINDOW_CHROME_DARK.titlebar_height);
+    CHECK(HIOS_GFX_WINDOW_CHROME_DARK_INACTIVE.glass ==
+          HIOS_GFX_WINDOW_CHROME_DARK.glass);
+
     CHECK(HIOS_GFX_THEME_DARK_ONLY == 1u);
     CHECK(HIOS_GFX_GLASS_DARK_ONLY == HIOS_GFX_THEME_DARK_ONLY);
     CHECK(HIOS_GFX_GLASS_DARK_PANEL.tint == HIOS_GFX_THEME_GLASS_PANEL_TINT);
