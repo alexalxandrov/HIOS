@@ -30,6 +30,8 @@ add_executable(hios-bootstrap
     src/hios_supervisor_ipc.c
     src/hios_fault_injection.c
     src/hios_framebuffer.c
+    ../services/vfs/src/hios_vfs_namespace.c
+    ../services/vfs/src/hios_vfs_rpc.c
     child/hios_resource_accounting.c
     child/hios_deadline_queue.c
     child/hios_tsc_frequency.c
@@ -39,7 +41,10 @@ add_executable(hios-bootstrap
     child/hios_guardian_policy.c
     child/hios_supervisor_wire.c
 )
-target_include_directories(hios-bootstrap PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_include_directories(hios-bootstrap PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../services/vfs/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../services/storage/include)
 target_compile_definitions(hios-bootstrap PRIVATE
     HIOS_FAULT_INJECT_OPERATION=${HIOS_FAULT_INJECT_OPERATION}
     HIOS_FAULT_INJECT_OCCURRENCE=${HIOS_FAULT_INJECT_OCCURRENCE}
