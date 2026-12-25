@@ -28,9 +28,27 @@ typedef struct {
     uint16_t title_right_padding;
 } hios_gfx_window_chrome_style_t;
 
+typedef enum {
+    HIOS_GFX_WINDOW_CHROME_HIT_NONE = 0,
+    HIOS_GFX_WINDOW_CHROME_HIT_CLOSE = 1,
+    HIOS_GFX_WINDOW_CHROME_HIT_MINIMIZE = 2,
+    HIOS_GFX_WINDOW_CHROME_HIT_ZOOM = 3,
+    HIOS_GFX_WINDOW_CHROME_HIT_TITLEBAR = 4
+} hios_gfx_window_chrome_hit_t;
+
 /* Dark-only key-window and inactive-window styles share geometry/material. */
 extern const hios_gfx_window_chrome_style_t HIOS_GFX_WINDOW_CHROME_DARK;
 extern const hios_gfx_window_chrome_style_t HIOS_GFX_WINDOW_CHROME_DARK_INACTIVE;
+
+/*
+ * Classifies a window-local point as a control, titlebar drag region or none.
+ * Hit targets extend two pixels beyond the drawn control border on each side.
+ * Coordinates outside the window return OK with HIOS_GFX_WINDOW_CHROME_HIT_NONE.
+ */
+hios_gfx_status_t hios_gfx_window_chrome_hit_test(
+    const hios_gfx_window_chrome_style_t *style,
+    int32_t width, int32_t height, int32_t local_x, int32_t local_y,
+    hios_gfx_window_chrome_hit_t *hit_out);
 
 /* Caller-owned blur workspace size for the titlebar rectangle. */
 size_t hios_gfx_window_chrome_workspace_bytes(
