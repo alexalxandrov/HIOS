@@ -15,6 +15,7 @@ on:
       - 'tests/c/hios_gfx_menu_popover_test.c'
       - 'tests/c/hios_gfx_menu_controller_test.c'
       - 'tests/c/hios_gfx_desktop_shell_test.c'
+      - 'tests/c/hios_desktop_boot_test.c'
       - 'tests/c/hios_gfx_launcher_test.c'
       - 'tests/c/hios_gfx_wallpaper_test.c'
       - '.github/workflows/hios-graphics-host.yml'
