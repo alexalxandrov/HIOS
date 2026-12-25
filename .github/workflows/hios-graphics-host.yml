@@ -15,6 +15,7 @@ on:
       - 'tests/c/hios_gfx_menu_popover_test.c'
       - 'tests/c/hios_gfx_menu_controller_test.c'
       - 'tests/c/hios_gfx_desktop_shell_test.c'
+      - 'tests/c/hios_gfx_launcher_test.c'
       - 'tests/c/hios_gfx_wallpaper_test.c'
       - '.github/workflows/hios-graphics-host.yml'
   pull_request:
@@ -29,6 +30,7 @@ on:
       - 'tests/c/hios_gfx_menu_popover_test.c'
       - 'tests/c/hios_gfx_menu_controller_test.c'
       - 'tests/c/hios_gfx_desktop_shell_test.c'
+      - 'tests/c/hios_gfx_launcher_test.c'
       - 'tests/c/hios_gfx_wallpaper_test.c'
       - '.github/workflows/hios-graphics-host.yml'
 
@@ -51,6 +53,7 @@ jobs:
           grep -nF 'hios_gfx_menu_controller_open(' services/graphics/src/hios_gfx_menu_controller.c
           grep -nF 'hios_gfx_desktop_shell_render(' services/graphics/src/hios_gfx_desktop_shell.c
           grep -nF 'hios_gfx_wallpaper_render(' services/graphics/src/hios_gfx_wallpaper.c
+          grep -nF 'hios_gfx_launcher_render(' services/graphics/src/hios_gfx_launcher.c
           grep -nF 'size_t hios_gfx_window_chrome_workspace_bytes(' services/graphics/src/hios_gfx_window_chrome.c
           grep -nF 'hios_gfx_status_t hios_gfx_draw_window_chrome(' services/graphics/src/hios_gfx_window_chrome.c
       - name: Compile and run graphics regression tests
@@ -174,6 +177,14 @@ jobs:
             -o "$RUNNER_TEMP/hios-graphics-wallpaper-sanitized"
           ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
             UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-graphics-wallpaper-sanitized"
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -fno-omit-frame-pointer -fsanitize=address,undefined \
+            -I services/graphics/include \
+            tests/c/hios_gfx_launcher_test.c services/graphics/src/hios_gfx_launcher.c \
+            services/graphics/src/hios_glass.c services/graphics/src/hios_graphics.c \
+            -o "$RUNNER_TEMP/hios-graphics-launcher-sanitized"
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+            UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-graphics-launcher-sanitized"
           cmake -S services/graphics -B "$RUNNER_TEMP/hios-graphics-sanitized-build" \
             -DBUILD_TESTING=ON \
             -DCMAKE_C_FLAGS="-fno-omit-frame-pointer -fsanitize=address,undefined" \
