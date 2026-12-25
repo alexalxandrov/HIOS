@@ -14,6 +14,7 @@ on:
       - 'tests/c/hios_gfx_control_center_test.c'
       - 'tests/c/hios_gfx_menu_popover_test.c'
       - 'tests/c/hios_gfx_menu_controller_test.c'
+      - 'tests/c/hios_gfx_desktop_shell_test.c'
       - '.github/workflows/hios-graphics-host.yml'
   pull_request:
     paths:
@@ -26,6 +27,7 @@ on:
       - 'tests/c/hios_gfx_control_center_test.c'
       - 'tests/c/hios_gfx_menu_popover_test.c'
       - 'tests/c/hios_gfx_menu_controller_test.c'
+      - 'tests/c/hios_gfx_desktop_shell_test.c'
       - '.github/workflows/hios-graphics-host.yml'
 
 permissions:
@@ -45,6 +47,7 @@ jobs:
           grep -nF 'hios_gfx_control_center_hit_test(' services/graphics/src/hios_gfx_control_center.c
           grep -nF 'hios_gfx_menu_popover_hit_test(' services/graphics/src/hios_gfx_menu_popover.c
           grep -nF 'hios_gfx_menu_controller_open(' services/graphics/src/hios_gfx_menu_controller.c
+          grep -nF 'hios_gfx_desktop_shell_render(' services/graphics/src/hios_gfx_desktop_shell.c
           grep -nF 'size_t hios_gfx_window_chrome_workspace_bytes(' services/graphics/src/hios_gfx_window_chrome.c
           grep -nF 'hios_gfx_status_t hios_gfx_draw_window_chrome(' services/graphics/src/hios_gfx_window_chrome.c
       - name: Compile and run graphics regression tests
@@ -147,6 +150,17 @@ jobs:
             -o "$RUNNER_TEMP/hios-graphics-menu-controller-sanitized"
           ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
             UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-graphics-menu-controller-sanitized"
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -fno-omit-frame-pointer -fsanitize=address,undefined \
+            -I services/graphics/include \
+            tests/c/hios_gfx_desktop_shell_test.c services/graphics/src/hios_gfx_desktop_shell.c \
+            services/graphics/src/hios_gfx_menu_controller.c services/graphics/src/hios_gfx_menubar.c \
+            services/graphics/src/hios_gfx_menu_popover.c services/graphics/src/hios_gfx_control_center.c \
+            services/graphics/src/hios_gfx_dock.c services/graphics/src/hios_glass.c \
+            services/graphics/src/hios_graphics.c \
+            -o "$RUNNER_TEMP/hios-graphics-desktop-shell-sanitized"
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+            UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-graphics-desktop-shell-sanitized"
           cmake -S services/graphics -B "$RUNNER_TEMP/hios-graphics-sanitized-build" \
             -DBUILD_TESTING=ON \
             -DCMAKE_C_FLAGS="-fno-omit-frame-pointer -fsanitize=address,undefined" \
