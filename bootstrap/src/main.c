@@ -3854,6 +3854,26 @@ static int run_vfs_rpc_endpoint_transport(seL4_CPtr endpoint,
            (uintptr_t)HIOS_SERVICE_CLIENT_BADGE, session,
            HIOS_VFS_RPC_ENDPOINT_REQUESTS);
 
+    /* Wait until the legacy four-message ping exchange has completed.
+     * The client publishes this marker only after receiving its fourth reply.
+     */
+    bool client_ready = false;
+    for (uint64_t poll = 0u; poll < UINT64_C(1000000); ++poll) {
+        __asm__ volatile("mfence" ::: "memory");
+        if (shared->legacy[7] == HIOS_VFS_RPC_CLIENT_READY_MAGIC) {
+            client_ready = true;
+            break;
+        }
+        seL4_Yield();
+    }
+    if (!client_ready) {
+        puts("HIOS_VFS_RPC_ENDPOINT_ERROR client_ready_timeout");
+        (void)hios_vfs_rpc_revoke_client(&hios_vfs_rpc_server, session);
+        (void)hios_vfs_namespace_unmount(&hios_vfs_rpc_namespace, mount_id);
+        (void)seL4_X86_Page_Unmap(shared_frame);
+        return -1;
+    }
+
     int result = 0;
     for (uint32_t request_index = 0;
          request_index < HIOS_VFS_RPC_ENDPOINT_REQUESTS; ++request_index) {
