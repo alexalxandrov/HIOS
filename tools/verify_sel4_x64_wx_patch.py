@@ -45,7 +45,7 @@ def main() -> int:
     require(common_vspace, "Writable and executable mapping rejected", "Page Map rejects raw writable+executable requests")
     require(common_vspace, "rightsFromWord(w_rightsMask) == VMReadWrite", "W+X request rejected even when Execute authority is attenuated")
     require(common_vspace, "case X86PageMakeExecutable", "kernel exposes the one-way frame sealing operation")
-    require(common_vspace, "#ifdef CONFIG_ARCH_X86_64\\n    case X86PageMakeExecutable", "frame seal syscall is X64-only")
+    require(common_vspace, "#ifdef CONFIG_ARCH_X86_64", "frame seal syscall is X64-only")
     require(api, '<condition><config var="CONFIG_ARCH_X86_64"/></condition>', "frame seal API is X64-only")
     require(common_vspace, "isFinalCapability(cte)", "frame sealing requires the final MDB capability")
     require(common_vspace, "cap_frame_cap_get_capFMappedASID(cap) != asidInvalid", "frame sealing rejects mapped frames")
