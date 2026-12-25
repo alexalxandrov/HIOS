@@ -16,7 +16,7 @@ Before the first pixel write, it validates the models and layouts of all visible
 
 ## Pointer routing
 
-Pointer-down is routed through the topmost visible component: open menu popover, open Control Center, menu bar, then Dock. Clicking outside a transient panel dismisses it before routing to the underlying element. A Control Center status item and application-menu item are mutually exclusive. The router returns typed events/IDs and slider percentages; the caller still owns command authorization, application launching and system-service calls. With an attached scene it focuses hit windows, returns Close/Minimize/Zoom as requests, and supports a single-pointer titlebar drag through pointer-down/move/up. Dragging moves the scene window; lifecycle and zoom/maximize policy remain with the caller.
+Pointer-down is routed through the topmost visible component: open menu popover, open Control Center, menu bar, then Dock. Clicking outside a transient panel dismisses it before routing to the underlying element. A Control Center status item and application-menu item are mutually exclusive. The router returns typed events/IDs and slider percentages; the caller still owns command authorization, application launching and system-service calls. With an attached scene it focuses hit windows, returns Close/Minimize/Zoom as requests, classifies side/bottom resize edges and lower corners as resize requests, and supports a single-pointer titlebar drag through pointer-down/move/up. Dragging moves the scene window; resize requires a replacement backing surface, and lifecycle/zoom/maximize policy remain with the caller.
 
 ## Boundary
 
