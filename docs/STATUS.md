@@ -1,6 +1,21 @@
+## 2026-12-25 — main after full-height framebuffer console (PR #86)
+
+Current main: `51d3f6ccd6c6a92295407aadc046cb8a34031a53`.
+
+### Framebuffer console — PR #86
+
+PR [#86](https://github.com/alexalxandrov/HIOS/pull/86) expands the root-task GOP text console from a fixed 16-row surface to a display-height-derived console with bounded scrolling.
+
+- The mapping plan now covers the visible console extent through the final complete text row, with a fixed maximum of 4,096 4 KiB pages and a 1 GiB reserved virtual span.
+- Page-table construction supports the required number of 2 MiB page-table regions, rather than assuming a single PT.
+- The retained text buffer scrolls by one row when its display-derived capacity is reached.
+- Host geometry tests cover 1280×800, 1920×1080, 1600×900 and 2560×1440, plus the configured mapping ceiling.
+- Exact PR-head Python, native QEMU and UEFI/GRUB2/OVMF workflows passed. This is emulator/host evidence only; physical Target 001 qualification remains outstanding.
+- The change affects the bootstrap root-task diagnostic console only. It does not create the display service or desktop compositor/Window Manager.
+
 ## 2026-12-25 — main after VFS Call/Reply, directory RPC and window scene core (PRs #78, #83, #85)
 
-Current main: `86b998ecd61b3786b79af48ec5184b768835d105`.
+Previous main: `86b998ecd61b3786b79af48ec5184b768835d105`.
 
 ### VFS transport — PR #78
 
