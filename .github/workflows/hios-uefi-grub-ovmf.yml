@@ -781,6 +781,9 @@ jobs:
               'HIOS_GRUB_BOOT_HANDOFF_BEGIN' \
               'HIOS_CPU_NX_READY' \
               'HIOS_EXEC_FRAME_SEAL_READY final_capability=1 unmapped=1 readonly=1 execute=1' \
+              'HIOS_CHILD_FRAME_SEAL name=text_rx_0 result=0' \
+              'HIOS_SERVICE_FRAME_SEAL role=server name=text_rx_0 result=0' \
+              'HIOS_SERVICE_FRAME_SEAL role=client name=text_rx_0 result=0' \
               'ACPI: RSDT' \
               'ACPI: MADT' \
               'HIOS_FRAMEBUFFER_INFO_READY' \
