@@ -540,6 +540,271 @@ def main() -> int:
         label="X64 initial task image keeps explicit trusted boot execute permission",
     )
 
+    edit(
+        "include/arch/x86/arch/kernel/boot.h",
+        "#include <sel4/arch/bootinfo_types.h>",
+        "#include <sel4/arch/bootinfo_types.h>\n"
+        "#include <arch/kernel/elf.h>\n"
+        "#include <object/structures.h>",
+        label="X86 boot metadata can retain ELF and VM rights types",
+    )
+
+    edit(
+        "include/arch/x86/arch/kernel/boot.h",
+        "    vptr_t     v_entry;   /* entry point (virtual address) of userland image */",
+        "    vptr_t     v_entry;   /* entry point (virtual address) of userland image */\n"
+        "    Elf_Header_t *elf_file; /* original GRUB module used for initial frame permissions */",
+        label="retain initial task ELF program headers during kernel boot",
+    )
+
+    edit(
+        "include/arch/x86/arch/kernel/boot.h",
+        "cap_t create_mapped_it_frame_cap(cap_t pd_cap, pptr_t pptr, vptr_t vptr, asid_t asid, bool_t use_large,\n"
+        "                                 bool_t executable);",
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "cap_t create_mapped_it_frame_cap(cap_t pd_cap, pptr_t pptr, vptr_t vptr, asid_t asid,\n"
+        "                                 bool_t use_large, vm_rights_t vm_rights, bool_t executable);\n"
+        "#else\n"
+        "cap_t create_mapped_it_frame_cap(cap_t pd_cap, pptr_t pptr, vptr_t vptr, asid_t asid,\n"
+        "                                 bool_t use_large, bool_t executable);\n"
+        "#endif",
+        label="X64 boot frame constructor accepts ELF-derived VM rights",
+    )
+
+    edit(
+        "include/kernel/boot.h",
+        "#include <arch/bootinfo.h>",
+        "#include <arch/bootinfo.h>\n"
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "#include <arch/kernel/elf.h>\n"
+        "#endif",
+        label="generic boot API can carry X64 initial ELF metadata",
+    )
+
+    edit(
+        "include/kernel/boot.h",
+        "    bool_t   executable,\n"
+        "#endif\n"
+        "    sword_t  pv_offset",
+        "    bool_t   executable,\n"
+        "    Elf_Header_t *elf_file,\n"
+        "#endif\n"
+        "    sword_t  pv_offset",
+        label="X64 create_frames_of_region receives initial ELF headers",
+    )
+
+    edit(
+        "src/kernel/boot.c",
+        "    bool_t   executable,\n"
+        "#endif\n"
+        "    sword_t  pv_offset",
+        "    bool_t   executable,\n"
+        "    Elf_Header_t *elf_file,\n"
+        "#endif\n"
+        "    sword_t  pv_offset",
+        label="X64 boot frame creation receives initial ELF headers",
+    )
+
+    edit(
+        "src/kernel/boot.c",
+        "    cap_t cap = create_mapped_it_frame_cap(pd_cap, rootserver.ipc_buf, vptr, IT_ASID, false, false);",
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "    cap_t cap = create_mapped_it_frame_cap(pd_cap, rootserver.ipc_buf, vptr,\n"
+        "                                          IT_ASID, false, VMReadWrite, false);\n"
+        "#else\n"
+        "    cap_t cap = create_mapped_it_frame_cap(pd_cap, rootserver.ipc_buf, vptr, IT_ASID, false, false);\n"
+        "#endif",
+        label="root IPC buffer is explicitly RW/NX",
+    )
+
+    edit(
+        "src/kernel/boot.c",
+        "    cap_t cap = create_mapped_it_frame_cap(pd_cap, rootserver.boot_info, vptr, IT_ASID, false, false);",
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "    cap_t cap = create_mapped_it_frame_cap(pd_cap, rootserver.boot_info, vptr,\n"
+        "                                          IT_ASID, false, VMReadWrite, false);\n"
+        "#else\n"
+        "    cap_t cap = create_mapped_it_frame_cap(pd_cap, rootserver.boot_info, vptr, IT_ASID, false, false);\n"
+        "#endif",
+        label="BootInfo frame is explicitly RW/NX",
+    )
+
+    edit(
+        "src/kernel/boot.c",
+        "            frame_cap = create_mapped_it_frame_cap(pd_cap, f, pptr_to_paddr((void *)(f - pv_offset)), IT_ASID, false, executable);\n"
+        "#else\n"
+        "            frame_cap = create_mapped_it_frame_cap(pd_cap, f, pptr_to_paddr((void *)(f - pv_offset)), IT_ASID, false, true);\n"
+        "#endif",
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "            if (elf_file != NULL) {\n"
+        "                bool_t covered;\n"
+        "                bool_t writable;\n"
+        "                bool_t page_executable;\n"
+        "                const vptr_t page_vaddr = (vptr_t)(f - pv_offset);\n"
+        "                if (!elf_getPagePermissions(elf_file, page_vaddr, &covered,\n"
+        "                                            &writable, &page_executable)) {\n"
+        "                    printf(\"HIOS_BOOT_ELF_PERMISSION_ERROR vaddr=0x%lx invalid_or_wx=1\\n\",\n"
+        "                           (word_t)page_vaddr);\n"
+        "                    return (create_frames_of_region_ret_t) {\n"
+        "                        .region = S_REG_EMPTY,\n"
+        "                        .success = false\n"
+        "                    };\n"
+        "                }\n"
+        "                frame_cap = create_mapped_it_frame_cap(\n"
+        "                    pd_cap, f, pptr_to_paddr((void *)(f - pv_offset)), IT_ASID,\n"
+        "                    false, writable ? VMReadWrite : VMReadOnly, page_executable);\n"
+        "                user_image_pages++;\n"
+        "                if (!covered) {\n"
+        "                    user_image_holes++;\n"
+        "                } else if (page_executable) {\n"
+        "                    user_image_rx++;\n"
+        "                } else if (writable) {\n"
+        "                    user_image_rw_nx++;\n"
+        "                } else {\n"
+        "                    user_image_r_nx++;\n"
+        "                }\n"
+        "            } else {\n"
+        "                frame_cap = create_mapped_it_frame_cap(\n"
+        "                    pd_cap, f, pptr_to_paddr((void *)(f - pv_offset)), IT_ASID,\n"
+        "                    false, VMReadWrite, executable);\n"
+        "            }\n"
+        "#else\n"
+        "            frame_cap = create_mapped_it_frame_cap(pd_cap, f, pptr_to_paddr((void *)(f - pv_offset)), IT_ASID, false, true);\n"
+        "#endif",
+        label="initial root image frames derive ROX/RWNX/RO_NX from PT_LOAD segments",
+    )
+
+    edit(
+        "src/kernel/boot.c",
+        "    seL4_SlotPos slot_pos_after;\n"
+        "\n"
+        "    slot_pos_before = ndks_boot.slot_pos_cur;",
+        "    seL4_SlotPos slot_pos_after;\n"
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "    word_t user_image_pages = 0;\n"
+        "    word_t user_image_rx = 0;\n"
+        "    word_t user_image_rw_nx = 0;\n"
+        "    word_t user_image_r_nx = 0;\n"
+        "    word_t user_image_holes = 0;\n"
+        "#endif\n"
+        "\n"
+        "    slot_pos_before = ndks_boot.slot_pos_cur;",
+        label="count initial ELF page permission classes",
+    )
+
+    edit(
+        "src/kernel/boot.c",
+        "    slot_pos_after = ndks_boot.slot_pos_cur;\n"
+        "\n"
+        "    return (create_frames_of_region_ret_t) {",
+        "    slot_pos_after = ndks_boot.slot_pos_cur;\n"
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "    if (elf_file != NULL) {\n"
+        "        printf(\"HIOS_BOOT_ELF_PERMISSIONS pages=%lu rx=%lu rw_nx=%lu r_nx=%lu holes=%lu wx_rejected=1 root_rwx=0\\n\",\n"
+        "               user_image_pages, user_image_rx, user_image_rw_nx,\n"
+        "               user_image_r_nx, user_image_holes);\n"
+        "    }\n"
+        "#endif\n"
+        "\n"
+        "    return (create_frames_of_region_ret_t) {",
+        label="report initial task W^X page class totals",
+    )
+
+    edit(
+        "src/arch/x86/kernel/boot.c",
+        "            extra_bi_region,\n"
+        "            true,\n"
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "            false,\n"
+        "#endif\n"
+        "            pptr_to_paddr((void *)(extra_bi_region.start - extra_bi_frame_vptr))",
+        "            extra_bi_region,\n"
+        "            true,\n"
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "            false,\n"
+        "            NULL,\n"
+        "#endif\n"
+        "            pptr_to_paddr((void *)(extra_bi_region.start - extra_bi_frame_vptr))",
+        label="extra BootInfo frames have no ELF metadata and remain RW/NX",
+    )
+
+    edit(
+        "src/arch/x86/kernel/boot.c",
+        "            ui_reg,\n"
+        "            true,\n"
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "            true,\n"
+        "#endif\n"
+        "            ui_info.pv_offset",
+        "            ui_reg,\n"
+        "            true,\n"
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "            false,\n"
+        "            ui_info.elf_file,\n"
+        "#endif\n"
+        "            ui_info.pv_offset",
+        label="initial root task uses per-page PT_LOAD permissions, not blanket RWX",
+    )
+
+    edit(
+        "src/arch/x86/kernel/boot_sys.c",
+        "    boot_state.ui_info.v_entry = entry;",
+        "    boot_state.ui_info.v_entry = entry;\n"
+        "    boot_state.ui_info.elf_file = elf_file;",
+        label="retain original GRUB ELF header for initial page mapping",
+    )
+
+    edit(
+        "src/arch/x86/kernel/elf.c",
+        "#include <linker.h>",
+        "#include <linker.h>\n"
+        "#include <util.h>",
+        label="ELF segment page classification uses checked alignment helpers",
+    )
+
+    edit(
+        "src/arch/x86/64/kernel/vspace.c",
+        "static BOOT_CODE cap_t create_it_frame_cap(pptr_t pptr, vptr_t vptr, asid_t asid, bool_t use_large, seL4_Word map_type, bool_t executable)",
+        "static BOOT_CODE cap_t create_it_frame_cap(pptr_t pptr, vptr_t vptr, asid_t asid,\n"
+        "                                               bool_t use_large, seL4_Word map_type,\n"
+        "                                               vm_rights_t vm_rights, bool_t executable)",
+        label="boot frame cap constructor accepts ELF VM rights",
+    )
+
+    edit(
+        "src/arch/x86/64/kernel/vspace.c",
+        "            wordFromVMRights(VMReadWrite), /* capFVMRights       */\n"
+        "            0,                             /* capFIsDevice       */\n"
+        "            executable                     /* capFExecute        */",
+        "            wordFromVMRights(vm_rights),  /* capFVMRights       */\n"
+        "            0,                             /* capFIsDevice       */\n"
+        "            executable                     /* capFExecute        */",
+        label="initial frame cap preserves ELF-derived VM rights",
+    )
+
+    edit(
+        "src/arch/x86/64/kernel/vspace.c",
+        "return create_it_frame_cap(pptr, 0, asidInvalid, use_large, X86_MappingNone, false);",
+        "return create_it_frame_cap(pptr, 0, asidInvalid, use_large, X86_MappingNone,\n"
+        "                               VMReadWrite, false);",
+        label="unmapped initial frame defaults RW/NX",
+    )
+
+    edit(
+        "src/arch/x86/64/kernel/vspace.c",
+        "BOOT_CODE cap_t create_mapped_it_frame_cap(cap_t vspace_cap, pptr_t pptr, vptr_t vptr, asid_t asid, bool_t use_large,\n"
+        "                                           bool_t executable)\n"
+        "{\n"
+        "    cap_t cap = create_it_frame_cap(pptr, vptr, asid, use_large, X86_MappingVSpace, executable);",
+        "BOOT_CODE cap_t create_mapped_it_frame_cap(cap_t vspace_cap, pptr_t pptr, vptr_t vptr,\n"
+        "                                           asid_t asid, bool_t use_large,\n"
+        "                                           vm_rights_t vm_rights, bool_t executable)\n"
+        "{\n"
+        "    cap_t cap = create_it_frame_cap(pptr, vptr, asid, use_large,\n"
+        "                                    X86_MappingVSpace, vm_rights, executable);",
+        label="boot frame map installs ELF-derived VM rights",
+    )
+
     # Only write after every exact source match has been validated.
     for relative, content in files.items():
         (root / relative).write_text(content, encoding="utf-8")
