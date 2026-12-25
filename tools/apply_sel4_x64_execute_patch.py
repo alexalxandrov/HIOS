@@ -318,6 +318,7 @@ def main() -> int:
         "        setThreadState(NODE_STATE(ksCurThread), ThreadState_Restart);\n"
         "        return performX86FrameInvocationUnmap(cap, cte);\n"
         "    }",
+        "#ifdef CONFIG_ARCH_X86_64\n"
         "    case X86PageMakeExecutable: {\n"
         "        if (cap_frame_cap_get_capFIsDevice(cap) ||\n"
         "            cap_frame_cap_get_capFSize(cap) != X86_SmallPage ||\n"
@@ -341,6 +342,7 @@ def main() -> int:
         "        setThreadState(NODE_STATE(ksCurThread), ThreadState_Restart);\n"
         "        return EXCEPTION_NONE;\n"
         "    }\n"
+        "#endif\n"
         "    case X86PageUnmap: { /* Unmap */\n"
         "        setThreadState(NODE_STATE(ksCurThread), ThreadState_Restart);\n"
         "        return performX86FrameInvocationUnmap(cap, cte);\n"
@@ -359,6 +361,7 @@ def main() -> int:
         "libsel4/arch_include/x86/interfaces/object-api-arch.xml",
         "        <method id=\"X86PageMapIO\"",
         "        <method id=\"X86PageMakeExecutable\" name=\"MakeExecutable\" manual_name=\"Make Executable\" manual_label=\"page_make_executable\">\n"
+        "            <condition><config var=\"CONFIG_ARCH_X86_64\"/></condition>\n"
         "            <brief>Irreversibly seal an unmapped 4 KiB RAM frame as read-only executable.</brief>\n"
         "            <description>The operation succeeds only when this is the final capability to the frame object in the MDB. Delete or revoke all copies first. The transition cannot be reversed: all descendants of the sealed capability remain read-only, so the frame cannot acquire a writable alias.</description>\n"
         "            <error name=\"seL4_IllegalOperation\"><description>The frame is device memory, is not 4 KiB, or does not have writable non-executable authority.</description></error>\n"
@@ -411,7 +414,9 @@ def main() -> int:
         "            pptr_to_paddr((void *)(extra_bi_region.start - extra_bi_frame_vptr))",
         "            extra_bi_region,\n"
         "            true,\n"
+        "#ifdef CONFIG_ARCH_X86_64\n"
         "            false,\n"
+        "#endif\n"
         "            pptr_to_paddr((void *)(extra_bi_region.start - extra_bi_frame_vptr))",
         label="X64 extra boot info frames are non-executable",
     )
@@ -423,7 +428,9 @@ def main() -> int:
         "            ui_info.pv_offset",
         "            ui_reg,\n"
         "            true,\n"
+        "#ifdef CONFIG_ARCH_X86_64\n"
         "            true,\n"
+        "#endif\n"
         "            ui_info.pv_offset",
         label="X64 initial task image keeps explicit trusted boot execute permission",
     )
