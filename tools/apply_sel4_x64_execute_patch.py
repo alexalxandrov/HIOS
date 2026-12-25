@@ -367,6 +367,65 @@ def main() -> int:
         label="generated public X64 MakeExecutable API",
     )
 
+    edit(
+        "include/kernel/boot.h",
+        "    bool_t   do_map,\n"
+        "    sword_t  pv_offset",
+        "    bool_t   do_map,\n"
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "    bool_t   executable,\n"
+        "#endif\n"
+        "    sword_t  pv_offset",
+        label="X64 initial-task frame execution policy parameter",
+    )
+
+    edit(
+        "src/kernel/boot.c",
+        "    bool_t   do_map,\n"
+        "    sword_t  pv_offset",
+        "    bool_t   do_map,\n"
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "    bool_t   executable,\n"
+        "#endif\n"
+        "    sword_t  pv_offset",
+        label="X64 initial-task frame execution policy plumbing",
+    )
+
+    edit(
+        "src/kernel/boot.c",
+        "            frame_cap = create_mapped_it_frame_cap(pd_cap, f, pptr_to_paddr((void *)(f - pv_offset)), IT_ASID, false, true);",
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "            frame_cap = create_mapped_it_frame_cap(pd_cap, f, pptr_to_paddr((void *)(f - pv_offset)), IT_ASID, false, executable);\n"
+        "#else\n"
+        "            frame_cap = create_mapped_it_frame_cap(pd_cap, f, pptr_to_paddr((void *)(f - pv_offset)), IT_ASID, false, true);\n"
+        "#endif",
+        label="X64 boot frame caps use explicit segment class",
+    )
+
+    edit(
+        "src/arch/x86/kernel/boot.c",
+        "            extra_bi_region,\n"
+        "            true,\n"
+        "            pptr_to_paddr((void *)(extra_bi_region.start - extra_bi_frame_vptr))",
+        "            extra_bi_region,\n"
+        "            true,\n"
+        "            false,\n"
+        "            pptr_to_paddr((void *)(extra_bi_region.start - extra_bi_frame_vptr))",
+        label="X64 extra boot info frames are non-executable",
+    )
+
+    edit(
+        "src/arch/x86/kernel/boot.c",
+        "            ui_reg,\n"
+        "            true,\n"
+        "            ui_info.pv_offset",
+        "            ui_reg,\n"
+        "            true,\n"
+        "            true,\n"
+        "            ui_info.pv_offset",
+        label="X64 initial task image keeps explicit trusted boot execute permission",
+    )
+
     # Only write after every exact source match has been validated.
     for relative, content in files.items():
         (root / relative).write_text(content, encoding="utf-8")
