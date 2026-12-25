@@ -882,7 +882,11 @@ hios_gfx_status_t hios_gfx_desktop_shell_key_down(
 {
     if (event_out == NULL ||
         ranges_overlap(event_out, sizeof(*event_out), shell, sizeof(*shell)) ||
-        (modifiers & ~HIOS_GFX_DESKTOP_MOD_SHIFT) != 0u)
+        (modifiers & ~HIOS_GFX_DESKTOP_MOD_SHIFT) != 0u ||
+        ((modifiers & HIOS_GFX_DESKTOP_MOD_SHIFT) != 0u &&
+         key != HIOS_GFX_DESKTOP_KEY_TAB) ||
+        key < HIOS_GFX_DESKTOP_KEY_ESCAPE ||
+        key > HIOS_GFX_DESKTOP_KEY_DOWN)
         return HIOS_GFX_BAD_ARGUMENT;
     hios_gfx_status_t status = shell_validate(shell);
     if (status != HIOS_GFX_OK) return status;
@@ -904,6 +908,7 @@ hios_gfx_status_t hios_gfx_desktop_shell_key_down(
 
     if (key == HIOS_GFX_DESKTOP_KEY_ESCAPE) {
         if (shell->menu_controller->active_menu_id != 0u) {
+            event.menu_id = shell->menu_controller->active_menu_id;
             status = hios_gfx_menu_controller_open(
                 shell->menu_controller, 0u);
             if (status != HIOS_GFX_OK) return status;
@@ -935,7 +940,6 @@ hios_gfx_status_t hios_gfx_desktop_shell_key_down(
                 shell->control_center, 0);
             if (status != HIOS_GFX_OK) return status;
         }
-        const hios_gfx_window_t current = shell->scene->focused_window;
         hios_gfx_window_t next = 0u;
         status = hios_gfx_scene_cycle_focus(
             shell->scene, (modifiers & HIOS_GFX_DESKTOP_MOD_SHIFT) != 0u,
@@ -943,7 +947,6 @@ hios_gfx_status_t hios_gfx_desktop_shell_key_down(
         if (status != HIOS_GFX_OK) return status;
         event.kind = HIOS_GFX_DESKTOP_EVENT_WINDOW_FOCUSED;
         event.window = next;
-        event.item_id = current == next ? 1u : 0u;
         *event_out = event;
         return HIOS_GFX_OK;
     }
