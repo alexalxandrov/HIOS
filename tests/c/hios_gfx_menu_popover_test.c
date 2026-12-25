@@ -88,9 +88,29 @@ int main(void)
     CHECK(layout.x >= HIOS_GFX_MENU_POPOVER_DARK.screen_margin);
     CHECK(layout.y == (int32_t)HIOS_GFX_THEME_MENUBAR_HEIGHT);
     CHECK(layout.item_count == 5u);
+    CHECK(HIOS_GFX_MENU_POPOVER_DARK.width ==
+          HIOS_GFX_THEME_MENU_POPOVER_WIDTH);
+    CHECK(HIOS_GFX_MENU_POPOVER_DARK.background->tint ==
+          HIOS_GFX_THEME_MENU_POPOVER_GLASS_TINT);
+    CHECK(HIOS_GFX_MENU_POPOVER_DARK.row_height ==
+          HIOS_GFX_THEME_MENU_POPOVER_ROW_HEIGHT);
     CHECK(layout.height > 2 * HIOS_GFX_MENU_POPOVER_DARK.row_height);
     CHECK(layout.items[2].height ==
           HIOS_GFX_MENU_POPOVER_DARK.separator_height);
+    hios_gfx_menu_popover_layout_t valid_layout = layout;
+    CHECK(hios_gfx_menu_popover_layout(
+          &popover, &HIOS_GFX_MENU_POPOVER_DARK, &font,
+          640u, 480u, 120, 470, &layout) == HIOS_GFX_OK);
+    CHECK(layout.y < 470);
+    CHECK(layout.x >= HIOS_GFX_MENU_POPOVER_DARK.screen_margin);
+    CHECK(hios_gfx_menu_popover_layout(
+          &popover, &HIOS_GFX_MENU_POPOVER_DARK, &font,
+          640u, 100u, 120, 30, &layout) == HIOS_GFX_BAD_GEOMETRY);
+    CHECK(hios_gfx_menu_popover_layout(
+          &popover, &HIOS_GFX_MENU_POPOVER_DARK, &font,
+          640u, 480u, 120, HIOS_GFX_THEME_MENUBAR_HEIGHT,
+          &layout) == HIOS_GFX_OK);
+    CHECK(memcmp(&layout, &valid_layout, sizeof(layout)) == 0);
 
     CHECK(hios_gfx_menu_popover_hit_test(
           &popover, &HIOS_GFX_MENU_POPOVER_DARK, &font,
