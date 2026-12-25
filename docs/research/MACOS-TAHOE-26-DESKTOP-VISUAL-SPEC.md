@@ -32,7 +32,9 @@ Existing repository work includes CPU-side software graphics/material primitives
 
 **Stage A progress:** the glass-panel and window-titlebar values are centralized in the HIOS-owned token registry `services/graphics/include/hios_gfx_theme.h`. The first increment preserves the existing renderer's numeric values; a later addition introduces muted inactive-window foreground/control tokens without changing the original active rendering.
 
-**Stage B progress:** the window scene selects separate active/key and inactive titlebar styles from its focused-window token. Focus changes invalidate old and new window bounds; the renderer preflights both visual paths before modifying surfaces. A pure geometry hit-test now distinguishes Close, Minimize, Zoom, titlebar-drag and outside regions, with bounded hit areas. This is still not an input router, action dispatcher or complete window manager.
+**Stage B progress:** the window scene selects separate active/key and inactive titlebar styles from its focused-window token. Focus changes invalidate old and new window bounds; the renderer preflights both visual paths before modifying surfaces. A pure geometry hit-test distinguishes Close, Minimize, Zoom, titlebar-drag and outside regions, with bounded hit areas. This is still not an input router, action dispatcher or complete window manager.
+
+**Stage B progress — Dock:** a separate CPU/off-screen Dock component now provides a fixed-capacity model, resolution-aware bottom-centered capsule layout, original tile glyphs, running indicators and item hit testing. It has explicit bounds, premultiplied-color validation and caller-owned blur workspace; launch, magnification, hover animation and auto-hide remain dependent on future input/application services.
 
 The following staged work is the required path:
 
