@@ -24,6 +24,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Record exact checkout and window chrome source symbols
+        run: |
+          set -Eeuo pipefail
+          echo "HIOS_GRAPHICS_CI_HEAD=$(git rev-parse HEAD)"
+          grep -nE '^(size_t|hios_gfx_status_t) hios_gfx_(window_chrome_workspace_bytes|draw_window_chrome)\\(' services/graphics/src/hios_gfx_window_chrome.c
       - name: Compile and run graphics regression tests
         run: |
           set -Eeuo pipefail
@@ -87,7 +92,7 @@ jobs:
             services/graphics/src/hios_gfx_window_chrome.c \
             -o "$RUNNER_TEMP/hios-gfx-window-chrome.o"
           echo "=== exported window chrome symbols ==="
-          nm -g --defined-only "$RUNNER_TEMP/hios-gfx-window-chrome.o" | tee "$RUNNER_TEMP/hios-gfx-window-chrome.symbols"
+          nm -a "$RUNNER_TEMP/hios-gfx-window-chrome.o" | tee "$RUNNER_TEMP/hios-gfx-window-chrome.symbols"
           grep -E 'hios_gfx_window_chrome_workspace_bytes|hios_gfx_draw_window_chrome' \
             "$RUNNER_TEMP/hios-gfx-window-chrome.symbols"
           test "$(grep -Ec 'hios_gfx_window_chrome_workspace_bytes|hios_gfx_draw_window_chrome' \
