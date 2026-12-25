@@ -3927,7 +3927,7 @@ static int run_vfs_rpc_endpoint_transport(seL4_CPtr endpoint,
         seL4_Word badge = 0u;
         seL4_MessageInfo_t info;
         if (hios_vfs_rpc_receive_bounded(endpoint, &badge, &info) != 0) {
-            printf("HIOS_VFS_RPC_ENDPOINT_ERROR request_timeout index=%u\\n",
+            printf("HIOS_VFS_RPC_ENDPOINT_ERROR request_timeout index=%u\n",
                    request_index);
             result = -1;
             break;
