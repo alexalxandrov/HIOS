@@ -17,7 +17,7 @@ static int memory_ranges_overlap(const void *left, size_t left_bytes,
     const uintptr_t b = (uintptr_t)right;
     if (left_bytes > UINTPTR_MAX - a || right_bytes > UINTPTR_MAX - b)
         return 1;
-    return a < b + right_bytes && b < a + right_bytes;
+    return a < b + right_bytes && b < a + left_bytes;
 }
 
 static uint64_t make_token(uint32_t generation, uint32_t slot)
