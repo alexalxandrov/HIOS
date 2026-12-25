@@ -3816,6 +3816,7 @@ static const hios_vfs_backend_ops_t hios_vfs_rpc_fixture_ops = {
  * The received badge is kernel IPC metadata, never a field in shared memory.
  */
 static int run_vfs_rpc_endpoint_transport(seL4_CPtr endpoint,
+                                          seL4_CPtr response_endpoint,
                                           seL4_CPtr shared_frame)
 {
     const seL4_Error map = seL4_X86_Page_Map(
@@ -3889,7 +3890,7 @@ static int run_vfs_rpc_endpoint_transport(seL4_CPtr endpoint,
         }
         shared->transport_status = (int32_t)rpc_status;
         __asm__ volatile("mfence" ::: "memory");
-        seL4_Reply(seL4_MessageInfo_new(
+        seL4_Send(response_endpoint, seL4_MessageInfo_new(
             HIOS_VFS_RPC_ENDPOINT_REPLY_LABEL, 0, 0, 0));
         printf("HIOS_VFS_RPC_ENDPOINT_CALL index=%u badge=0x%" PRIxPTR
                " sequence=%" PRIu64 " transport=%d vfs=%d\n",
@@ -4249,7 +4250,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         HIOS_SERVICE_FAIL_CLEANUP();
     }
     client.tcb_running = true;
-    if (run_vfs_rpc_endpoint_transport(request_endpoint, shared_owner) != 0) {
+    if (run_vfs_rpc_endpoint_transport(request_endpoint, response_endpoint, shared_owner) != 0) {
         puts("HIOS_VFS_RPC_ENDPOINT_ERROR transport_test_failed");
         HIOS_SERVICE_FAIL_CLEANUP();
     }
