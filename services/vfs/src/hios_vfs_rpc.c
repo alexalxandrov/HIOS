@@ -1,0 +1,403 @@
+/* HIOS bounded read-only VFS RPC policy service. SPDX-License-Identifier: MIT. */
+#include "hios_vfs_rpc.h"
+
+#include <string.h>
+
+#define HIOS_VFS_RPC_SERVER_MAGIC UINT32_C(0x48565250)
+
+_Static_assert(sizeof(hios_vfs_rpc_request_t) <= 4096u,
+               "VFS RPC request must fit one 4 KiB shared page");
+_Static_assert(sizeof(hios_vfs_rpc_response_t) <= 4096u,
+               "VFS RPC response must fit one 4 KiB shared page");
+
+static int memory_ranges_overlap(const void *left, size_t left_bytes,
+                                 const void *right, size_t right_bytes)
+{
+    const uintptr_t a = (uintptr_t)left;
+    const uintptr_t b = (uintptr_t)right;
+    if (left_bytes > UINTPTR_MAX - a || right_bytes > UINTPTR_MAX - b)
+        return 1;
+    return a < b + right_bytes && b < a + left_bytes;
+}
+
+static uint64_t make_token(uint32_t generation, uint32_t slot)
+{
+    return ((uint64_t)generation << 32) | (uint64_t)(slot + 1u);
+}
+
+static int split_token(uint64_t token, uint32_t limit,
+                       uint32_t *generation_out, uint32_t *slot_out)
+{
+    const uint32_t encoded_slot = (uint32_t)token;
+    const uint32_t generation = (uint32_t)(token >> 32);
+    if (token == 0u || encoded_slot == 0u || generation == 0u ||
+        encoded_slot > limit)
+        return 0;
+    *generation_out = generation;
+    *slot_out = encoded_slot - 1u;
+    return 1;
+}
+
+static int server_valid(const hios_vfs_rpc_server_t *server)
+{
+    return server != NULL &&
+           server->magic == HIOS_VFS_RPC_SERVER_MAGIC &&
+           server->namespace_ref != NULL &&
+           server->namespace_ref->magic == HIOS_VFS_NS_MAGIC;
+}
+
+static void response_init(hios_vfs_rpc_response_t *response)
+{
+    memset(response, 0, sizeof(*response));
+    response->magic = HIOS_VFS_RPC_MAGIC;
+    response->version = HIOS_VFS_RPC_VERSION;
+    response->status = HIOS_VFS_BAD_ARGUMENT;
+}
+
+static hios_vfs_rpc_status_t find_client(
+    hios_vfs_rpc_server_t *server, uint64_t badge, uint64_t token,
+    uint32_t *slot_out)
+{
+    uint32_t generation, slot;
+    if (badge == 0u ||
+        !split_token(token, HIOS_VFS_RPC_MAX_CLIENTS, &generation, &slot))
+        return HIOS_VFS_RPC_UNAUTHORIZED;
+    hios_vfs_rpc_client_slot_t *client = &server->clients[slot];
+    if (!client->active || client->generation != generation ||
+        client->badge != badge)
+        return HIOS_VFS_RPC_UNAUTHORIZED;
+    *slot_out = slot;
+    return HIOS_VFS_RPC_OK;
+}
+
+static hios_vfs_rpc_status_t find_file(
+    hios_vfs_rpc_server_t *server, uint32_t owner_slot,
+    uint32_t owner_generation, uint64_t token, uint32_t *file_slot_out)
+{
+    uint32_t generation, slot;
+    if (!split_token(token, HIOS_VFS_NS_MAX_HANDLES, &generation, &slot))
+        return HIOS_VFS_RPC_STALE_FILE;
+    const hios_vfs_rpc_file_slot_t *file = &server->files[slot];
+    if (!file->active || file->generation != generation)
+        return HIOS_VFS_RPC_STALE_FILE;
+    if (file->owner_slot != owner_slot ||
+        file->owner_generation != owner_generation)
+        return HIOS_VFS_RPC_NOT_OWNER;
+    *file_slot_out = slot;
+    return HIOS_VFS_RPC_OK;
+}
+
+static void retire_file_slot(hios_vfs_rpc_file_slot_t *file)
+{
+    file->active = 0u;
+    file->namespace_file = 0u;
+    file->owner_generation = 0u;
+    file->owner_slot = 0u;
+    if (file->generation == UINT32_MAX) {
+        file->retired = 1u;
+    } else {
+        ++file->generation;
+    }
+}
+
+static hios_vfs_status_t close_file_slot(
+    hios_vfs_rpc_server_t *server, hios_vfs_rpc_file_slot_t *file)
+{
+    const hios_vfs_status_t status = hios_vfs_namespace_close(
+        server->namespace_ref, file->namespace_file);
+    if (status == HIOS_VFS_OK || status == HIOS_VFS_STALE_HANDLE) {
+        retire_file_slot(file);
+    }
+    return status;
+}
+
+hios_vfs_rpc_status_t hios_vfs_rpc_server_init(
+    hios_vfs_rpc_server_t *server, hios_vfs_namespace_t *namespace_ref)
+{
+    if (server == NULL || namespace_ref == NULL ||
+        namespace_ref->magic != HIOS_VFS_NS_MAGIC ||
+        (const void *)server == (const void *)namespace_ref)
+        return HIOS_VFS_RPC_BAD_ARGUMENT;
+
+    /* The caller owns both fixed objects and must provide disjoint storage. */
+
+
+    memset(server, 0, sizeof(*server));
+    server->magic = HIOS_VFS_RPC_SERVER_MAGIC;
+    server->namespace_ref = namespace_ref;
+    for (size_t i = 0; i < HIOS_VFS_RPC_MAX_CLIENTS; ++i)
+        server->clients[i].generation = 1u;
+    for (size_t i = 0; i < HIOS_VFS_NS_MAX_HANDLES; ++i)
+        server->files[i].generation = 1u;
+    return HIOS_VFS_RPC_OK;
+}
+
+hios_vfs_status_t hios_vfs_rpc_grant_client(
+    hios_vfs_rpc_server_t *server, uint64_t trusted_badge,
+    uint32_t rights, hios_vfs_rpc_session_t *session_out)
+{
+    if (!server_valid(server) || trusted_badge == 0u ||
+        session_out == NULL || rights == 0u ||
+        (rights & ~HIOS_VFS_RPC_RIGHT_ALL) != 0u ||
+        memory_ranges_overlap(server, sizeof(*server),
+                              session_out, sizeof(*session_out)) ||
+        memory_ranges_overlap(server->namespace_ref,
+                              sizeof(*server->namespace_ref),
+                              session_out, sizeof(*session_out)))
+        return HIOS_VFS_BAD_ARGUMENT;
+
+    uint32_t free_slot = HIOS_VFS_RPC_MAX_CLIENTS;
+    for (uint32_t i = 0; i < HIOS_VFS_RPC_MAX_CLIENTS; ++i) {
+        hios_vfs_rpc_client_slot_t *client = &server->clients[i];
+        if (client->active && client->badge == trusted_badge)
+            return HIOS_VFS_BUSY;
+        if (!client->active && !client->retired &&
+            free_slot == HIOS_VFS_RPC_MAX_CLIENTS)
+            free_slot = i;
+    }
+    if (free_slot == HIOS_VFS_RPC_MAX_CLIENTS)
+        return HIOS_VFS_NO_CAPACITY;
+
+    hios_vfs_rpc_client_slot_t *client = &server->clients[free_slot];
+    client->badge = trusted_badge;
+    client->last_sequence = 0u;
+    client->rights = rights;
+    client->active = 1u;
+    *session_out = make_token(client->generation, free_slot);
+    return HIOS_VFS_OK;
+}
+
+hios_vfs_status_t hios_vfs_rpc_revoke_client(
+    hios_vfs_rpc_server_t *server, hios_vfs_rpc_session_t session)
+{
+    if (!server_valid(server)) return HIOS_VFS_BAD_ARGUMENT;
+    uint32_t generation, slot;
+    if (!split_token(session, HIOS_VFS_RPC_MAX_CLIENTS,
+                     &generation, &slot))
+        return HIOS_VFS_STALE_HANDLE;
+    hios_vfs_rpc_client_slot_t *client = &server->clients[slot];
+    if (!client->active || client->generation != generation)
+        return HIOS_VFS_STALE_HANDLE;
+
+    hios_vfs_status_t first_error = HIOS_VFS_OK;
+    for (size_t i = 0; i < HIOS_VFS_NS_MAX_HANDLES; ++i) {
+        hios_vfs_rpc_file_slot_t *file = &server->files[i];
+        if (!file->active || file->owner_slot != slot ||
+            file->owner_generation != generation)
+            continue;
+        const hios_vfs_status_t status = close_file_slot(server, file);
+        if (status != HIOS_VFS_OK && status != HIOS_VFS_STALE_HANDLE &&
+            first_error == HIOS_VFS_OK)
+            first_error = status;
+    }
+    if (first_error != HIOS_VFS_OK) return first_error;
+
+    client->active = 0u;
+    client->badge = 0u;
+    client->rights = 0u;
+    client->last_sequence = 0u;
+    if (client->generation == UINT32_MAX) {
+        client->retired = 1u;
+    } else {
+        ++client->generation;
+    }
+    return HIOS_VFS_OK;
+}
+
+static hios_vfs_rpc_status_t validate_request(
+    const hios_vfs_rpc_request_t *request)
+{
+    if (request->magic != HIOS_VFS_RPC_MAGIC ||
+        request->version != HIOS_VFS_RPC_VERSION ||
+        request->sequence == 0u || request->session == 0u ||
+        request->reserved[0] != 0u || request->reserved[1] != 0u ||
+        request->path_length > HIOS_VFS_MAX_PATH_BYTES)
+        return HIOS_VFS_RPC_BAD_ENVELOPE;
+
+    switch (request->opcode) {
+    case HIOS_VFS_RPC_OP_STAT:
+    case HIOS_VFS_RPC_OP_OPEN:
+        if (request->path_length == 0u || request->file != 0u ||
+            request->offset != 0u || request->data_length != 0u)
+            return HIOS_VFS_RPC_BAD_ENVELOPE;
+        break;
+    case HIOS_VFS_RPC_OP_READ:
+        if (request->path_length != 0u || request->file == 0u ||
+            request->data_length == 0u ||
+            request->data_length > HIOS_VFS_RPC_MAX_READ_BYTES)
+            return HIOS_VFS_RPC_BAD_ENVELOPE;
+        break;
+    case HIOS_VFS_RPC_OP_CLOSE:
+        if (request->path_length != 0u || request->file == 0u ||
+            request->offset != 0u || request->data_length != 0u)
+            return HIOS_VFS_RPC_BAD_ENVELOPE;
+        break;
+    default:
+        return HIOS_VFS_RPC_BAD_ENVELOPE;
+    }
+    return HIOS_VFS_RPC_OK;
+}
+
+static hios_vfs_status_t allocate_rpc_file(
+    hios_vfs_rpc_server_t *server, uint32_t owner_slot,
+    uint32_t owner_generation, hios_vfs_file_t namespace_file,
+    uint64_t *rpc_file_out)
+{
+    for (uint32_t i = 0; i < HIOS_VFS_NS_MAX_HANDLES; ++i) {
+        hios_vfs_rpc_file_slot_t *file = &server->files[i];
+        if (file->active || file->retired) continue;
+        file->namespace_file = namespace_file;
+        file->owner_slot = (uint8_t)owner_slot;
+        file->owner_generation = owner_generation;
+        file->active = 1u;
+        *rpc_file_out = make_token(file->generation, i);
+        return HIOS_VFS_OK;
+    }
+    return HIOS_VFS_NO_CAPACITY;
+}
+
+hios_vfs_rpc_status_t hios_vfs_rpc_dispatch(
+    hios_vfs_rpc_server_t *server, uint64_t caller_badge,
+    const hios_vfs_rpc_request_t *request,
+    hios_vfs_rpc_response_t *response)
+{
+    if (!server_valid(server) || request == NULL || response == NULL ||
+        (const void *)request == (const void *)response)
+        return HIOS_VFS_RPC_BAD_ARGUMENT;
+
+    /* The transport owns these buffers; caller must keep them disjoint from
+     * server/namespace storage and from each other for the duration of call.
+     */
+
+    /* Snapshot the fixed packet before parsing any client-controlled fields. */
+    hios_vfs_rpc_request_t snapshot;
+    memcpy(&snapshot, request, sizeof(snapshot));
+    response_init(response);
+    response->sequence = snapshot.sequence;
+
+    const hios_vfs_rpc_status_t envelope = validate_request(&snapshot);
+    if (envelope != HIOS_VFS_RPC_OK) return envelope;
+
+    uint32_t client_slot;
+    const hios_vfs_rpc_status_t auth = find_client(
+        server, caller_badge, snapshot.session, &client_slot);
+    if (auth != HIOS_VFS_RPC_OK) {
+        response->status = HIOS_VFS_PERMISSION_DENIED;
+        return auth;
+    }
+
+    hios_vfs_rpc_client_slot_t *client = &server->clients[client_slot];
+    if (client->last_sequence == UINT64_MAX)
+        return HIOS_VFS_RPC_SEQUENCE_EXHAUSTED;
+    if (snapshot.sequence <= client->last_sequence) {
+        response->status = HIOS_VFS_STALE_HANDLE;
+        return HIOS_VFS_RPC_REPLAY;
+    }
+    client->last_sequence = snapshot.sequence;
+
+    hios_vfs_status_t status = HIOS_VFS_PERMISSION_DENIED;
+    switch (snapshot.opcode) {
+    case HIOS_VFS_RPC_OP_STAT:
+        if ((client->rights & HIOS_VFS_RPC_RIGHT_STAT) == 0u)
+            break;
+        {
+            char path[HIOS_VFS_MAX_PATH_BYTES + 1u];
+            hios_vfs_node_t node;
+            memcpy(path, snapshot.path, snapshot.path_length);
+            path[snapshot.path_length] = '\0';
+            status = hios_vfs_namespace_stat(
+                server->namespace_ref, path, snapshot.path_length, &node);
+            if (status == HIOS_VFS_OK) {
+                response->size = node.size;
+                response->node_type = (uint32_t)node.type;
+                response->flags = node.flags;
+            }
+        }
+        break;
+    case HIOS_VFS_RPC_OP_OPEN:
+        if ((client->rights & HIOS_VFS_RPC_RIGHT_OPEN) == 0u)
+            break;
+        {
+            char path[HIOS_VFS_MAX_PATH_BYTES + 1u];
+            hios_vfs_node_t node;
+            hios_vfs_file_t namespace_file;
+            memcpy(path, snapshot.path, snapshot.path_length);
+            path[snapshot.path_length] = '\0';
+            status = hios_vfs_namespace_stat(
+                server->namespace_ref, path, snapshot.path_length, &node);
+            if (status != HIOS_VFS_OK) break;
+            if (node.type != HIOS_VFS_NODE_REGULAR) {
+                status = HIOS_VFS_NOT_REGULAR;
+                break;
+            }
+            status = hios_vfs_namespace_open(
+                server->namespace_ref, path, snapshot.path_length,
+                &namespace_file);
+            if (status != HIOS_VFS_OK) break;
+            status = allocate_rpc_file(server, client_slot,
+                                       client->generation,
+                                       namespace_file, &response->file);
+            if (status != HIOS_VFS_OK) {
+                (void)hios_vfs_namespace_close(
+                    server->namespace_ref, namespace_file);
+                response->file = 0u;
+                break;
+            }
+            response->size = node.size;
+            response->node_type = (uint32_t)node.type;
+            response->flags = node.flags;
+        }
+        break;
+    case HIOS_VFS_RPC_OP_READ:
+        if ((client->rights & HIOS_VFS_RPC_RIGHT_READ) == 0u)
+            break;
+        {
+            uint32_t file_slot;
+            const hios_vfs_rpc_status_t file_status = find_file(
+                server, client_slot, client->generation,
+                snapshot.file, &file_slot);
+            if (file_status == HIOS_VFS_RPC_STALE_FILE) {
+                status = HIOS_VFS_STALE_HANDLE;
+                break;
+            }
+            if (file_status == HIOS_VFS_RPC_NOT_OWNER) {
+                status = HIOS_VFS_PERMISSION_DENIED;
+                break;
+            }
+            if (file_status != HIOS_VFS_RPC_OK) {
+                status = HIOS_VFS_CORRUPT;
+                break;
+            }
+            size_t bytes_read = 0u;
+            status = hios_vfs_namespace_read(
+                server->namespace_ref,
+                server->files[file_slot].namespace_file,
+                snapshot.offset, response->data, snapshot.data_length,
+                &bytes_read);
+            if (status == HIOS_VFS_OK)
+                response->data_length = (uint32_t)bytes_read;
+        }
+        break;
+    case HIOS_VFS_RPC_OP_CLOSE:
+        if ((client->rights & HIOS_VFS_RPC_RIGHT_CLOSE) == 0u)
+            break;
+        {
+            uint32_t file_slot;
+            const hios_vfs_rpc_status_t file_status = find_file(
+                server, client_slot, client->generation,
+                snapshot.file, &file_slot);
+            if (file_status != HIOS_VFS_RPC_OK) {
+                status = file_status == HIOS_VFS_RPC_NOT_OWNER
+                    ? HIOS_VFS_PERMISSION_DENIED : HIOS_VFS_STALE_HANDLE;
+                break;
+            }
+            status = close_file_slot(server, &server->files[file_slot]);
+        }
+        break;
+    default:
+        return HIOS_VFS_RPC_BAD_ENVELOPE;
+    }
+
+    response->status = status;
+    return HIOS_VFS_RPC_OK;
+}
