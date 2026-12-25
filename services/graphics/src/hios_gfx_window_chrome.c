@@ -6,20 +6,20 @@
 
 const hios_gfx_window_chrome_style_t HIOS_GFX_WINDOW_CHROME_DARK = {
     .glass = &HIOS_GFX_GLASS_DARK_PANEL,
-    .close_color = UINT32_C(0xffff625a),
-    .minimize_color = UINT32_C(0xffffbd44),
-    .maximize_color = UINT32_C(0xff30d158),
-    .control_border_color = UINT32_C(0x80607080),
-    .title_color = UINT32_C(0xffe7edf5),
-    .separator_color = UINT32_C(0x50303840),
-    .titlebar_height = 36u,
-    .control_diameter = 12u,
-    .control_border_diameter = 14u,
-    .control_first_center_x = 18u,
-    .control_center_spacing = 18u,
-    .title_left = 76u,
-    .title_baseline = 23u,
-    .title_right_padding = 12u
+    .close_color = HIOS_GFX_THEME_WINDOW_CLOSE_COLOR,
+    .minimize_color = HIOS_GFX_THEME_WINDOW_MINIMIZE_COLOR,
+    .maximize_color = HIOS_GFX_THEME_WINDOW_MAXIMIZE_COLOR,
+    .control_border_color = HIOS_GFX_THEME_GLASS_BORDER,
+    .title_color = HIOS_GFX_THEME_WINDOW_TITLE_COLOR,
+    .separator_color = HIOS_GFX_THEME_WINDOW_SEPARATOR_COLOR,
+    .titlebar_height = HIOS_GFX_THEME_WINDOW_TITLEBAR_HEIGHT,
+    .control_diameter = HIOS_GFX_THEME_WINDOW_CONTROL_DIAMETER,
+    .control_border_diameter = HIOS_GFX_THEME_WINDOW_CONTROL_BORDER_DIAMETER,
+    .control_first_center_x = HIOS_GFX_THEME_WINDOW_CONTROL_FIRST_CENTER_X,
+    .control_center_spacing = HIOS_GFX_THEME_WINDOW_CONTROL_CENTER_SPACING,
+    .title_left = HIOS_GFX_THEME_WINDOW_TITLE_LEFT,
+    .title_baseline = HIOS_GFX_THEME_WINDOW_TITLE_BASELINE,
+    .title_right_padding = HIOS_GFX_THEME_WINDOW_TITLE_RIGHT_PADDING
 };
 
 static int premultiplied_color_valid(uint32_t color)
