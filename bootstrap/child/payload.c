@@ -265,8 +265,6 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(void)
     static const char expected[] = "HIOS VFS RPC endpoint OK";
     hios_vfs_rpc_shared_page_t *shared =
         (hios_vfs_rpc_shared_page_t *)(uintptr_t)HIOS_SERVICE_SHARED_VADDR;
-    shared->transport_status = (int32_t)seL4_DebugCapIdentify(6);
-    shared->reserved = UINT32_C(0x56465352);
     if (shared->session == 0u) return -1;
     seL4_SendWithMRs(6, seL4_MessageInfo_new(
         HIOS_VFS_RPC_ENDPOINT_CLIENT_READY_LABEL, 0, 0, 0),
