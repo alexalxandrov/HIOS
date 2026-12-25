@@ -12,23 +12,33 @@
 #define HIOS_VFS_RPC_MAX_CLIENTS 8u
 #define HIOS_VFS_RPC_MAX_READ_BYTES 256u
 
-#define HIOS_VFS_RPC_RIGHT_STAT  (UINT32_C(1) << 0)
-#define HIOS_VFS_RPC_RIGHT_OPEN  (UINT32_C(1) << 1)
-#define HIOS_VFS_RPC_RIGHT_READ  (UINT32_C(1) << 2)
-#define HIOS_VFS_RPC_RIGHT_CLOSE (UINT32_C(1) << 3)
-#define HIOS_VFS_RPC_RIGHT_ALL   (HIOS_VFS_RPC_RIGHT_STAT | \
-                                  HIOS_VFS_RPC_RIGHT_OPEN | \
-                                  HIOS_VFS_RPC_RIGHT_READ | \
-                                  HIOS_VFS_RPC_RIGHT_CLOSE)
+#define HIOS_VFS_RPC_RIGHT_STAT     (UINT32_C(1) << 0)
+#define HIOS_VFS_RPC_RIGHT_OPEN     (UINT32_C(1) << 1)
+#define HIOS_VFS_RPC_RIGHT_READ     (UINT32_C(1) << 2)
+#define HIOS_VFS_RPC_RIGHT_CLOSE    (UINT32_C(1) << 3)
+#define HIOS_VFS_RPC_RIGHT_OPENDIR  (UINT32_C(1) << 4)
+#define HIOS_VFS_RPC_RIGHT_READDIR  (UINT32_C(1) << 5)
+#define HIOS_VFS_RPC_RIGHT_CLOSEDIR (UINT32_C(1) << 6)
+#define HIOS_VFS_RPC_RIGHT_ALL      (HIOS_VFS_RPC_RIGHT_STAT | \
+                                     HIOS_VFS_RPC_RIGHT_OPEN | \
+                                     HIOS_VFS_RPC_RIGHT_READ | \
+                                     HIOS_VFS_RPC_RIGHT_CLOSE | \
+                                     HIOS_VFS_RPC_RIGHT_OPENDIR | \
+                                     HIOS_VFS_RPC_RIGHT_READDIR | \
+                                     HIOS_VFS_RPC_RIGHT_CLOSEDIR)
 
 typedef uint64_t hios_vfs_rpc_session_t;
 typedef uint64_t hios_vfs_rpc_file_t;
+typedef uint64_t hios_vfs_rpc_dir_t;
 
 typedef enum {
     HIOS_VFS_RPC_OP_STAT = 1,
     HIOS_VFS_RPC_OP_OPEN = 2,
     HIOS_VFS_RPC_OP_READ = 3,
-    HIOS_VFS_RPC_OP_CLOSE = 4
+    HIOS_VFS_RPC_OP_CLOSE = 4,
+    HIOS_VFS_RPC_OP_OPENDIR = 5,
+    HIOS_VFS_RPC_OP_READDIR = 6,
+    HIOS_VFS_RPC_OP_CLOSEDIR = 7
 } hios_vfs_rpc_opcode_t;
 
 /*
@@ -73,7 +83,8 @@ typedef enum {
     HIOS_VFS_RPC_REPLAY = -4,
     HIOS_VFS_RPC_SEQUENCE_EXHAUSTED = -5,
     HIOS_VFS_RPC_STALE_FILE = -6,
-    HIOS_VFS_RPC_NOT_OWNER = -7
+    HIOS_VFS_RPC_NOT_OWNER = -7,
+    HIOS_VFS_RPC_STALE_DIRECTORY = -8
 } hios_vfs_rpc_status_t;
 
 typedef struct {
@@ -95,10 +106,20 @@ typedef struct {
 } hios_vfs_rpc_file_slot_t;
 
 typedef struct {
+    hios_vfs_dir_t namespace_directory;
+    uint32_t generation;
+    uint32_t owner_generation;
+    uint8_t owner_slot;
+    uint8_t active;
+    uint8_t retired;
+} hios_vfs_rpc_dir_slot_t;
+
+typedef struct {
     uint32_t magic;
     hios_vfs_namespace_t *namespace_ref; /* borrowed */
     hios_vfs_rpc_client_slot_t clients[HIOS_VFS_RPC_MAX_CLIENTS];
     hios_vfs_rpc_file_slot_t files[HIOS_VFS_NS_MAX_HANDLES];
+    hios_vfs_rpc_dir_slot_t directories[HIOS_VFS_NS_MAX_HANDLES];
 } hios_vfs_rpc_server_t;
 
 /*
