@@ -160,6 +160,7 @@ jobs:
             -fno-omit-frame-pointer -fsanitize=address,undefined \
             -I services/graphics/include \
             tests/c/hios_gfx_desktop_shell_test.c services/graphics/src/hios_gfx_desktop_shell.c \
+            services/graphics/src/hios_gfx_launcher.c \
             services/graphics/src/hios_gfx_menu_controller.c services/graphics/src/hios_gfx_menubar.c \
             services/graphics/src/hios_gfx_menu_popover.c services/graphics/src/hios_gfx_control_center.c \
             services/graphics/src/hios_gfx_dock.c services/graphics/src/hios_gfx_scene.c \
