@@ -116,7 +116,7 @@ jobs:
             UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-vfs-sanitized"
           gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
             -fno-omit-frame-pointer -fsanitize=address,undefined \
-            -I services/vfs/include tests/c/hios_vfs_rpc_test.c \
+            -I services/storage/include -I services/vfs/include tests/c/hios_vfs_rpc_test.c \
             services/vfs/src/hios_vfs_namespace.c \
             services/vfs/src/hios_vfs_rpc.c \
             -o "$RUNNER_TEMP/hios-vfs-rpc-sanitized"
