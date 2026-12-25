@@ -91,6 +91,10 @@ int main(void)
     CHECK(hios_framebuffer_plan_debug_mapping(&fb, 0) == HIOS_FB_PLAN_BAD_ARGUMENT);
 
     /* Stage 1 maps the complete display, not only the diagnostic text rows. */
+    fb = mode(640u, 480u, 2560u);
+    CHECK(hios_framebuffer_plan_scanout_mapping(&fb, &plan) ==
+          HIOS_FB_PLAN_UNSUPPORTED_MODE);
+
     fb = mode(1280u, 800u, 5120u);
     CHECK(hios_framebuffer_plan_scanout_mapping(&fb, &plan) == HIOS_FB_PLAN_OK);
     CHECK(plan.framebuffer_bytes == UINT64_C(4096000));
