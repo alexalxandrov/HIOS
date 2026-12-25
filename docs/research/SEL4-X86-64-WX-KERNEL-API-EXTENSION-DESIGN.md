@@ -466,3 +466,13 @@ A third option—explicitly weakening the project requirement to per-PTE W^X—w
 The QEMU probe currently exercises ordinary retyped RAM, not a device-memory frame covering the actual GOP range. Before the display service uses the extension, add a negative test proving that a device frame capability cannot be made executable through Page Map or CNode Copy/Mint, and a positive test proving a device frame can be mapped RW/NX with the intended UC attribute. The test must verify the effective PTE XD and PAT/cache bits, not merely the syscall return code.
 
 The extension remains X86-64 prototype code. X86-32 compile compatibility, generated ABI consumers, all rights-bearing call sites, boot ELF segment permissions, formal proof impact, and physical-frame alias behavior remain separate gates. The static source audit is not runtime proof.
+
+
+## 13. GOP device-frame Execute-denial probe (2026-12-25)
+
+The prototype now adds a fail-closed branch in the X64 Page Map decoder: if the caller's raw X64 rights word requests Execute and the target frame capability is marked device memory, the syscall returns `seL4_IllegalOperation` before PTE creation. The normal GOP mapping remains RW/NX with `seL4_X86_Uncacheable`.
+
+The bootstrap's validated GOP mapping path attempts this negative Execute request against the first retyped GOP device frame at the reserved banner virtual address, checks the exact error, and only then proceeds with the normal mapping. Because the ordinary PC99 QEMU profile has no validated device-Untyped range, the marker is required only by the UEFI/OVMF workflow, not the generic QEMU workflow.
+
+This is intentionally a narrow API-level test. It does **not** establish the actual XD bit or PAT/cache encoding in the created PTE, nor does it prove alias exclusion for ordinary RAM. Those remain separate acceptance gates. The UEFI/OVMF run must pass on the exact PR head before this probe can be called runtime-tested.
+

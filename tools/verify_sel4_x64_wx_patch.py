@@ -39,6 +39,7 @@ def main() -> int:
     require(arch_caps, "cap_frame_cap_set_capFExecute", "CNode Copy/Mint attenuation handles execute authority")
     require(x64_caps, "!deviceMemory       /* capFExecute", "device frame caps default to no execute authority")
     require(common_vspace, "cap_frame_cap_get_capFExecute(cap)", "Page Map intersects requested execute with cap authority")
+    require(common_vspace, "Execute requested for device frame", "Page Map rejects Execute requests for device frames")
     require(common_vspace, "Writable and executable mapping rejected", "Page Map rejects writable+executable requests")
     require(common_vspace, "createSafeMappingEntries_PTE(paddr, vaddr, vmRights, executable,", "effective execute permission reaches PTE construction")
     require(x64_vspace, "!executable,                                    /* xd", "4 KiB PTE XD follows effective execute permission")

@@ -5944,6 +5944,22 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
     hios_framebuffer_page_table_mapped = true;
     hios_debug_screen_log("GOP HIGH VSPACE HIERARCHY READY");
     hios_debug_screen_log("GOP PAGE MAP BEGIN");
+    /* A device frame must reject an explicit Execute request before the real
+     * RW/NX + UC GOP mapping is installed. Reuse the first frame and target
+     * VA only for this expected-failure syscall; no PTE may be created.
+     */
+    const seL4_CapRights_t device_execute =
+        seL4_X86_CapRights_setExecute(seL4_CanRead, 1);
+    const seL4_Error device_execute_result = seL4_X86_Page_Map(
+        frame_slots, seL4_CapInitThreadVSpace, HIOS_FB_BANNER_VADDR,
+        device_execute, seL4_X86_Uncacheable);
+    printf("HIOS_GOP_DEVICE_EXECUTE_NEGATIVE expected=%u actual=%u\n",
+           (unsigned)seL4_IllegalOperation, (unsigned)device_execute_result);
+    if (device_execute_result != seL4_IllegalOperation) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR device_execute_not_rejected");
+        return -1;
+    }
+    puts("HIOS_GOP_DEVICE_EXECUTE_REJECTED");
     for (seL4_Word i = 0; i < page_count; ++i) {
         const seL4_Word vaddr = HIOS_FB_BANNER_VADDR + i * page_size;
         const seL4_Error map = seL4_X86_Page_Map(

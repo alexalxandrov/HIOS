@@ -34,6 +34,7 @@ on:
       - ".github/workflows/hios-uefi-grub-ovmf.yml"
   pull_request:
     branches:
+      - decision/gop-rwnx-x64-wx-20261225
       - main
       - feature/supervisor-event-loop-prototype
       - feature/hios-tsc-bootinfo-parser-20261224
@@ -607,6 +608,10 @@ jobs:
           fi
           if ! grep -Fq 'HIOS_FRAMEBUFFER_MAP_READY' "$SERIAL"; then
             echo "HIOS did not map the bounded RW/NX uncacheable framebuffer window"
+            exit 1
+          fi
+          if ! grep -Fq 'HIOS_GOP_DEVICE_EXECUTE_REJECTED' "$SERIAL"; then
+            echo "HIOS did not reject an Execute request for the GOP device frame"
             exit 1
           fi
           if ! grep -Fq 'HIOS_ROOT_TASK_ENTERED display=gop stage=before_runtime_experiments' "$SERIAL"; then
