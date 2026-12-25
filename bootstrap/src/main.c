@@ -54,6 +54,7 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_SERVICE_STAGING_VADDR ((seL4_Word)0x00590000u)
 #define HIOS_EXEC_TEST_VADDR 0x005a0000u
 #define HIOS_EXEC_ALIAS_VADDR 0x005a1000u
+#define HIOS_EXEC_CHILD_IPC_VADDR 0x005a2000u
 #define HIOS_SUPERVISOR_IPC_TIMEOUT_TICKS UINT64_C(250000000)
 #define HIOS_SUPERVISOR_IPC_MAX_POLLS UINT64_C(1000000)
 #define HIOS_SERVICE_REQUEST_LABEL ((seL4_Word)0x48495352u)
@@ -5109,6 +5110,40 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
         return -1;
     }
 
+    /* The child must not borrow the root task's IPC buffer. TCB reconfiguration
+     * removes the child's prior IPC mapping from the old VSpace; with a shared
+     * VSpace that must never be the root's own IPC page.
+     */
+    const seL4_CPtr child_ipc_frame_slot = bootinfo->empty.end - 3;
+    if (require_cap_tag(child_ipc_frame_slot, HIOS_CAP_TAG_NULL,
+                        "child_ipc_frame_destination") != 0) {
+        puts("HIOS_CHILD_ERROR child_ipc_frame_slot_not_empty");
+        return -1;
+    }
+    const seL4_Error child_ipc_retype = seL4_Untyped_Retype(
+        frame_source.cap, seL4_X86_4K, 0,
+        seL4_CapInitThreadCNode, 0, 0, child_ipc_frame_slot, 1);
+    if (child_ipc_retype != seL4_NoError) {
+        printf("HIOS_CHILD_ERROR child_ipc_frame_retype_failed result=%u\\n",
+               (unsigned)child_ipc_retype);
+        return -1;
+    }
+    if (map_child_frame(child_ipc_frame_slot, seL4_CapInitThreadVSpace,
+                        HIOS_EXEC_CHILD_IPC_VADDR, seL4_ReadWrite,
+                        "child_shared_vspace_ipc_staging") != 0) {
+        return -1;
+    }
+    volatile uint8_t *child_ipc_bytes =
+        (volatile uint8_t *)(uintptr_t)HIOS_EXEC_CHILD_IPC_VADDR;
+    for (size_t i = 0; i < ((size_t)1 << seL4_PageBits); ++i) {
+        child_ipc_bytes[i] = 0;
+    }
+    if (unmap_child_frame(child_ipc_frame_slot,
+                          "child_shared_vspace_ipc_staging") != 0) {
+        return -1;
+    }
+    puts("HIOS_CHILD_IPC_BUFFER_PRIVATE shared_vspace=1 root_buffer_untouched=1");
+
     const seL4_Error invalid_cspace = seL4_TCB_Configure(
         tcb_slot, 0, endpoint_slot, 0,
         seL4_CapInitThreadVSpace, 0,
@@ -5145,9 +5180,9 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
     const seL4_Error configure_result = seL4_TCB_Configure(
         tcb_slot, 2, cnode_slot, cspace_data,
         seL4_CapInitThreadVSpace, 0,
-        ipc_buffer, seL4_CapInitThreadIPCBuffer);
+        HIOS_EXEC_CHILD_IPC_VADDR, child_ipc_frame_slot);
     printf("HIOS_CHILD_CONFIGURE cspace_radix=%u cspace_guard_bits=%u"
-           " shared_vspace=1 shared_ipc_buffer=1 result=%u\n",
+           " shared_vspace=1 private_ipc_buffer=1 result=%u\n",
            HIOS_CHILD_CNODE_RADIX, HIOS_CHILD_CNODE_GUARD_BITS,
            (unsigned)configure_result);
     if (configure_result != seL4_NoError) {
