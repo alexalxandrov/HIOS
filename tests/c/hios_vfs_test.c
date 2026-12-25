@@ -64,9 +64,71 @@ static hios_vfs_status_t fixture_read(void *context, const char *path,
     return HIOS_VFS_OK;
 }
 
+typedef struct {
+    uint64_t cursor;
+    uint8_t open;
+} fixture_dir_state_t;
+
+static hios_vfs_status_t fixture_opendir(
+    void *context, const char *path, size_t path_length,
+    void *state, size_t state_bytes)
+{
+    if (context == NULL || path == NULL || state == NULL)
+        return HIOS_VFS_BAD_ARGUMENT;
+    if (path_length != 1u || path[0] != '/')
+        return HIOS_VFS_NOT_DIRECTORY;
+    if (state_bytes < sizeof(fixture_dir_state_t))
+        return HIOS_VFS_BUFFER_TOO_SMALL;
+    fixture_dir_state_t initial = { .cursor = 0u, .open = 1u };
+    memset(state, 0, state_bytes);
+    memcpy(state, &initial, sizeof(initial));
+    return HIOS_VFS_OK;
+}
+
+static hios_vfs_status_t fixture_readdir(
+    void *context, const char *path, size_t path_length,
+    void *state, hios_vfs_dirent_t *result)
+{
+    if (context == NULL || path == NULL || state == NULL || result == NULL)
+        return HIOS_VFS_BAD_ARGUMENT;
+    if (path_length != 1u || path[0] != '/')
+        return HIOS_VFS_NOT_DIRECTORY;
+    fixture_dir_state_t *directory = state;
+    if (directory->open != 1u) return HIOS_VFS_STALE_HANDLE;
+    if (directory->cursor == 0u) {
+        const namespace_fixture_t *fixture = context;
+        memset(result, 0, sizeof(*result));
+        result->type = HIOS_VFS_NODE_REGULAR;
+        result->size = fixture->length;
+        result->name_length = 10u;
+        memcpy(result->name, "nested.txt", 10u);
+        result->name[10] = '\0';
+        directory->cursor = 1u;
+        return HIOS_VFS_OK;
+    }
+    if (directory->cursor == 1u) return HIOS_VFS_END_OF_DIRECTORY;
+    return HIOS_VFS_CORRUPT;
+}
+
+static hios_vfs_status_t fixture_closedir(
+    void *context, void *state, size_t state_bytes)
+{
+    if (context == NULL || state == NULL)
+        return HIOS_VFS_BAD_ARGUMENT;
+    if (state_bytes < sizeof(fixture_dir_state_t))
+        return HIOS_VFS_BUFFER_TOO_SMALL;
+    fixture_dir_state_t *directory = state;
+    if (directory->open != 1u) return HIOS_VFS_STALE_HANDLE;
+    memset(state, 0, state_bytes);
+    return HIOS_VFS_OK;
+}
+
 static const hios_vfs_backend_ops_t fixture_ops = {
-    fixture_stat,
-    fixture_read
+    .stat = fixture_stat,
+    .read = fixture_read,
+    .opendir = fixture_opendir,
+    .readdir = fixture_readdir,
+    .closedir = fixture_closedir
 };
 #define CHECK(x) do { ++checks; if (!(x)) { fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); return 1; } } while (0)
 
@@ -121,6 +183,8 @@ int main(void)
     hios_ext2_volume_t volume;
     hios_vfs_t vfs;
     hios_vfs_stat_t stat;
+    hios_ext2_dirent_t dirent;
+    uint64_t directory_cursor = 0u, next_directory_cursor = 0u;
     char output[16]={0};
     char long_path[HIOS_VFS_MAX_PATH_BYTES+2u];
     build_ext2();
@@ -131,6 +195,47 @@ int main(void)
 
     CHECK(hios_vfs_lookup(&vfs,"/",1u,&stat)==HIOS_VFS_OK);
     CHECK(stat.inode==2u && (stat.mode&0xf000u)==0x4000u);
+
+    /* Bounded ext2 directory iteration uses byte cursors returned by the API. */
+    CHECK(hios_ext2_readdir(&volume, HIOS_EXT2_ROOT_INODE, 0u,
+          workspace, sizeof(workspace), &dirent,
+          &next_directory_cursor) == HIOS_EXT2_OK);
+    CHECK(dirent.inode == 2u && dirent.file_type == 2u);
+    CHECK(dirent.name_length == 1u && strcmp(dirent.name, ".") == 0);
+    directory_cursor = next_directory_cursor;
+    CHECK(hios_ext2_readdir(&volume, HIOS_EXT2_ROOT_INODE, directory_cursor,
+          workspace, sizeof(workspace), &dirent,
+          &next_directory_cursor) == HIOS_EXT2_OK);
+    CHECK(dirent.inode == 2u && strcmp(dirent.name, "..") == 0);
+    directory_cursor = next_directory_cursor;
+    CHECK(hios_ext2_readdir(&volume, HIOS_EXT2_ROOT_INODE, directory_cursor,
+          workspace, sizeof(workspace), &dirent,
+          &next_directory_cursor) == HIOS_EXT2_OK);
+    CHECK(dirent.inode == 4u && dirent.file_type == 2u);
+    CHECK(strcmp(dirent.name, "sub") == 0);
+    directory_cursor = next_directory_cursor;
+    CHECK(hios_ext2_readdir(&volume, HIOS_EXT2_ROOT_INODE, directory_cursor,
+          workspace, sizeof(workspace), &dirent,
+          &next_directory_cursor) == HIOS_EXT2_OK);
+    CHECK(dirent.inode == 3u && dirent.file_type == 1u);
+    CHECK(strcmp(dirent.name, "hello.txt") == 0);
+    directory_cursor = next_directory_cursor;
+    CHECK(directory_cursor == FS_BLOCK);
+    CHECK(hios_ext2_readdir(&volume, HIOS_EXT2_ROOT_INODE, directory_cursor,
+          workspace, sizeof(workspace), &dirent,
+          &next_directory_cursor) == HIOS_EXT2_END_OF_DIRECTORY);
+    CHECK(next_directory_cursor == FS_BLOCK);
+    CHECK(hios_ext2_readdir(&volume, HIOS_EXT2_ROOT_INODE, FS_BLOCK + 1u,
+          workspace, sizeof(workspace), &dirent,
+          &next_directory_cursor) == HIOS_EXT2_OUT_OF_RANGE);
+    CHECK(hios_ext2_readdir(&volume, 3u, 0u, workspace, sizeof(workspace),
+          &dirent, &next_directory_cursor) == HIOS_EXT2_NOT_DIRECTORY);
+    CHECK(hios_ext2_readdir(&volume, HIOS_EXT2_ROOT_INODE, 0u,
+          workspace, (size_t)volume.block_size * 2u - 1u, &dirent,
+          &next_directory_cursor) == HIOS_EXT2_BUFFER_TOO_SMALL);
+    CHECK(hios_ext2_readdir(&volume, 4u, 24u, workspace, sizeof(workspace),
+          &dirent, &next_directory_cursor) == HIOS_EXT2_OK);
+    CHECK(dirent.inode == 5u && strcmp(dirent.name, "nested.txt") == 0);
     CHECK(hios_vfs_lookup(&vfs,"/hello.txt",10u,&stat)==HIOS_VFS_OK);
     CHECK(stat.inode==3u && stat.size==12u);
     CHECK(hios_vfs_lookup(&vfs,"//./hello.txt",13u,&stat)==HIOS_VFS_OK && stat.inode==3u);
@@ -162,6 +267,8 @@ int main(void)
     hios_vfs_namespace_t namespace;
     hios_vfs_mount_id_t root_mount, sub_mount;
     hios_vfs_file_t file, stale_file;
+    hios_vfs_dir_t root_directory, sub_directory, stale_directory;
+    hios_vfs_dirent_t directory_entry;
     hios_vfs_node_t node;
     size_t bytes_read = 0u;
     char ns_output[16] = {0};
@@ -179,6 +286,43 @@ int main(void)
     CHECK(node.type == HIOS_VFS_NODE_DIRECTORY);
     CHECK(hios_vfs_namespace_stat(&namespace, "/sub/nested.txt", 15u, &node) == HIOS_VFS_OK);
     CHECK(node.type == HIOS_VFS_NODE_REGULAR && node.size == 4u);
+
+    /* Ext2-backed directory handle enumerates root entries and blocks unmount. */
+    CHECK(hios_vfs_namespace_opendir(&namespace, "/", 1u,
+          &root_directory) == HIOS_VFS_OK);
+    CHECK(hios_vfs_namespace_unmount(&namespace, root_mount) == HIOS_VFS_BUSY);
+    CHECK(hios_vfs_namespace_readdir(&namespace, root_directory,
+          &directory_entry) == HIOS_VFS_OK);
+    CHECK(strcmp(directory_entry.name, ".") == 0 &&
+          directory_entry.type == HIOS_VFS_NODE_DIRECTORY);
+    CHECK(hios_vfs_namespace_readdir(&namespace, root_directory,
+          &directory_entry) == HIOS_VFS_OK);
+    CHECK(strcmp(directory_entry.name, "..") == 0);
+    CHECK(hios_vfs_namespace_readdir(&namespace, root_directory,
+          &directory_entry) == HIOS_VFS_OK);
+    CHECK(strcmp(directory_entry.name, "sub") == 0 &&
+          directory_entry.type == HIOS_VFS_NODE_DIRECTORY);
+    CHECK(hios_vfs_namespace_readdir(&namespace, root_directory,
+          &directory_entry) == HIOS_VFS_OK);
+    CHECK(strcmp(directory_entry.name, "hello.txt") == 0 &&
+          directory_entry.size == 12u);
+    CHECK(hios_vfs_namespace_readdir(&namespace, root_directory,
+          &directory_entry) == HIOS_VFS_END_OF_DIRECTORY);
+    stale_directory = root_directory;
+    CHECK(hios_vfs_namespace_closedir(&namespace, root_directory) == HIOS_VFS_OK);
+    CHECK(hios_vfs_namespace_readdir(&namespace, stale_directory,
+          &directory_entry) == HIOS_VFS_STALE_HANDLE);
+
+    /* The nested fixture backend also exposes one bounded directory entry. */
+    CHECK(hios_vfs_namespace_opendir(&namespace, "/sub", 4u,
+          &sub_directory) == HIOS_VFS_OK);
+    CHECK(hios_vfs_namespace_readdir(&namespace, sub_directory,
+          &directory_entry) == HIOS_VFS_OK);
+    CHECK(strcmp(directory_entry.name, "nested.txt") == 0 &&
+          directory_entry.size == 4u);
+    CHECK(hios_vfs_namespace_readdir(&namespace, sub_directory,
+          &directory_entry) == HIOS_VFS_END_OF_DIRECTORY);
+    CHECK(hios_vfs_namespace_closedir(&namespace, sub_directory) == HIOS_VFS_OK);
     CHECK(hios_vfs_namespace_stat(&namespace, "/submarine/nested.txt", 21u,
           &node) == HIOS_VFS_NOT_FOUND);
     CHECK(hios_vfs_namespace_open(&namespace, "/sub/nested.txt", 15u, &file) == HIOS_VFS_OK);
