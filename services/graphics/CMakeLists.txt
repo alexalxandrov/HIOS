@@ -44,4 +44,15 @@ if(BUILD_TESTING)
   target_include_directories(hios-graphics-window-chrome-test PRIVATE include)
   target_compile_options(hios-graphics-window-chrome-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
   add_test(NAME hios-graphics-window-chrome COMMAND hios-graphics-window-chrome-test)
+
+  add_executable(hios-graphics-scene-chrome-test
+    ../../tests/c/hios_gfx_scene_chrome_test.c
+    src/hios_gfx_scene.c
+    src/hios_gfx_window_chrome.c
+    src/hios_gfx_damage.c
+    src/hios_glass.c
+    src/hios_graphics.c)
+  target_include_directories(hios-graphics-scene-chrome-test PRIVATE include)
+  target_compile_options(hios-graphics-scene-chrome-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
+  add_test(NAME hios-graphics-scene-chrome COMMAND hios-graphics-scene-chrome-test)
 endif()
