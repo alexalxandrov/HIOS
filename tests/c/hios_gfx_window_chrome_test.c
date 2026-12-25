@@ -54,6 +54,21 @@ int main(void)
           &HIOS_GFX_WINDOW_CHROME_DARK, 120, 64, 100, 50, &hit) == HIOS_GFX_OK);
     CHECK(hit == HIOS_GFX_WINDOW_CHROME_HIT_NONE);
     CHECK(hios_gfx_window_chrome_hit_test(
+          &HIOS_GFX_WINDOW_CHROME_DARK, 120, 64, 1, 50, &hit) == HIOS_GFX_OK);
+    CHECK(hit == HIOS_GFX_WINDOW_CHROME_HIT_RESIZE_LEFT);
+    CHECK(hios_gfx_window_chrome_hit_test(
+          &HIOS_GFX_WINDOW_CHROME_DARK, 120, 64, 118, 50, &hit) == HIOS_GFX_OK);
+    CHECK(hit == HIOS_GFX_WINDOW_CHROME_HIT_RESIZE_RIGHT);
+    CHECK(hios_gfx_window_chrome_hit_test(
+          &HIOS_GFX_WINDOW_CHROME_DARK, 120, 64, 60, 62, &hit) == HIOS_GFX_OK);
+    CHECK(hit == HIOS_GFX_WINDOW_CHROME_HIT_RESIZE_BOTTOM);
+    CHECK(hios_gfx_window_chrome_hit_test(
+          &HIOS_GFX_WINDOW_CHROME_DARK, 120, 64, 1, 62, &hit) == HIOS_GFX_OK);
+    CHECK(hit == HIOS_GFX_WINDOW_CHROME_HIT_RESIZE_BOTTOM_LEFT);
+    CHECK(hios_gfx_window_chrome_hit_test(
+          &HIOS_GFX_WINDOW_CHROME_DARK, 120, 64, 118, 62, &hit) == HIOS_GFX_OK);
+    CHECK(hit == HIOS_GFX_WINDOW_CHROME_HIT_RESIZE_BOTTOM_RIGHT);
+    CHECK(hios_gfx_window_chrome_hit_test(
           &HIOS_GFX_WINDOW_CHROME_DARK, 80, 64, 18, 18, &hit) ==
           HIOS_GFX_BAD_ARGUMENT);
     CHECK(hios_gfx_window_chrome_hit_test(
