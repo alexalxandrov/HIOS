@@ -251,7 +251,8 @@ hios_vfs_status_t hios_vfs_namespace_open(
     hios_vfs_node_t node;
     status = mount->ops->stat(mount->context, relative, relative_length, &node);
     if (status != HIOS_VFS_OK) return status;
-    if (node.type != HIOS_VFS_NODE_REGULAR) return HIOS_VFS_NOT_REGULAR;
+    if (node.type == HIOS_VFS_NODE_DIRECTORY) return HIOS_VFS_NOT_REGULAR;
+    if (node.type != HIOS_VFS_NODE_REGULAR) return HIOS_VFS_CORRUPT;
 
     uint32_t free_slot = HIOS_VFS_NS_MAX_HANDLES;
     for (uint32_t i = 0; i < HIOS_VFS_NS_MAX_HANDLES; ++i) {
