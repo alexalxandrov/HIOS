@@ -541,6 +541,7 @@ hios_vfs_rpc_status_t hios_vfs_rpc_dispatch(
                     ? HIOS_VFS_PERMISSION_DENIED : HIOS_VFS_STALE_HANDLE;
                 break;
             }
+            response->file = snapshot.file;
             hios_vfs_dirent_t entry;
             status = hios_vfs_namespace_readdir(
                 server->namespace_ref,
