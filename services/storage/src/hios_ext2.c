@@ -602,12 +602,19 @@ hios_ext2_status_t hios_ext2_readdir(
         if (inode == 0u) continue;
         if (name_length == 0u) return HIOS_EXT2_CORRUPT_METADATA;
 
+        const uint8_t file_type =
+            (volume->feature_incompat & EXT2_FEATURE_INCOMPAT_FILETYPE) != 0u
+                ? entry[7] : 0u;
+        if (file_type > 7u) return HIOS_EXT2_CORRUPT_METADATA;
+        for (uint16_t i = 0u; i < name_length; ++i) {
+            if (entry[8u + i] == 0u || entry[8u + i] == '/') 
+                return HIOS_EXT2_CORRUPT_METADATA;
+        }
+
         hios_ext2_dirent_t candidate;
         memset(&candidate, 0, sizeof(candidate));
         candidate.inode = inode;
-        candidate.file_type =
-            (volume->feature_incompat & EXT2_FEATURE_INCOMPAT_FILETYPE) != 0u
-                ? entry[7] : 0u;
+        candidate.file_type = file_type;
         candidate.name_length = name_length;
         memcpy(candidate.name, entry + 8u, name_length);
         *result = candidate;
