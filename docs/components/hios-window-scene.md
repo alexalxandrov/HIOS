@@ -12,7 +12,8 @@
 - Hiding or destroying the focused window clears the focus token; keyboard event routing and focus-ring rendering are not implemented here.
 - Move, z-order, hide/show and destroy operations invalidate the old and/or new screen rectangles.
 - Per-window local invalidation is translated to screen coordinates and accumulated by the fixed-capacity damage tracker.
-- Z-aware hit testing walks visible compositor layers from top to bottom and returns the generation-tagged window under a screen point. Focus is tracked as scene state; keyboard routing and focus-ring rendering are not implemented here.
+- Z-aware hit testing walks visible compositor layers from top to bottom and returns the generation-tagged window under a screen point. A caller can convert that screen point to window-local coordinates and use `hios_gfx_window_chrome_hit_test` to classify a titlebar control/drag target.
+- Focus is tracked as scene state; keyboard routing, control-action dispatch and focus-ring rendering are not implemented here.
 - Stale window generations are rejected. Surface buffers, compositor, and damage tracker are borrowed, never allocated or freed by the scene.
 
 ## Composition boundary
