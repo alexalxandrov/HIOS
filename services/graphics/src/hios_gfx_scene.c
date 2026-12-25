@@ -273,6 +273,38 @@ hios_gfx_status_t hios_gfx_scene_set_visible(
     return HIOS_GFX_OK;
 }
 
+hios_gfx_status_t hios_gfx_scene_hit_test(
+    const hios_gfx_scene_t *scene, int32_t screen_x, int32_t screen_y,
+    hios_gfx_window_t *window_out)
+{
+    if (!scene_valid(scene) || window_out == NULL ||
+        ranges_overlap(scene, sizeof(*scene), window_out, sizeof(*window_out)) ||
+        ranges_overlap(scene->compositor, sizeof(*scene->compositor),
+                       window_out, sizeof(*window_out)) ||
+        ranges_overlap(scene->damage, sizeof(*scene->damage),
+                       window_out, sizeof(*window_out)))
+        return HIOS_GFX_BAD_ARGUMENT;
+    *window_out = 0u;
+    for (uint32_t i = scene->compositor->layer_count; i > 0u; --i) {
+        const hios_gfx_layer_t *layer = &scene->compositor->layers[i - 1u];
+        for (uint32_t slot = 0u; slot < HIOS_GFX_SCENE_MAX_WINDOWS; ++slot) {
+            const hios_gfx_scene_window_slot_t *window = &scene->windows[slot];
+            if (!window->active ||
+                (window->flags & HIOS_GFX_SCENE_WINDOW_VISIBLE) == 0u ||
+                window->layer_id != layer->id)
+                continue;
+            const int64_t right = (int64_t)layer->x + layer->surface->width;
+            const int64_t bottom = (int64_t)layer->y + layer->surface->height;
+            if ((int64_t)screen_x >= layer->x && (int64_t)screen_x < right &&
+                (int64_t)screen_y >= layer->y && (int64_t)screen_y < bottom) {
+                *window_out = make_window_token(window->generation, slot);
+                return HIOS_GFX_OK;
+            }
+        }
+    }
+    return HIOS_GFX_NOT_FOUND;
+}
+
 hios_gfx_status_t hios_gfx_scene_focus(
     hios_gfx_scene_t *scene, hios_gfx_window_t token)
 {
