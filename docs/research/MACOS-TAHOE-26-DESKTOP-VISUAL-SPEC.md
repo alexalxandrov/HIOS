@@ -30,7 +30,9 @@ This specification is based on Apple's public descriptions of macOS Tahoe 26 and
 
 Existing repository work includes CPU-side software graphics/material primitives, damage-aware composition, a fixed-capacity window scene, and a dark Liquid Glass titlebar renderer. Those are foundations only; they are not yet a complete desktop shell, compositor/window manager, display service, or input stack.
 
-**Stage A progress (first increment):** the existing glass-panel and window-titlebar values have been moved into the HIOS-owned public token registry `services/graphics/include/hios_gfx_theme.h`. This centralizes the values already consumed by code without changing their numeric values or claiming pixel-level Tahoe equivalence. The token registry deliberately does not invent unused Dock, menu-bar, icon, typography or animation values; those require component-specific geometry, references and tests.
+**Stage A progress:** the glass-panel and window-titlebar values are centralized in the HIOS-owned token registry `services/graphics/include/hios_gfx_theme.h`. The first increment preserves the existing renderer's numeric values; a later addition introduces muted inactive-window foreground/control tokens without changing the original active rendering.
+
+**Stage B progress:** the window scene now selects separate active/key and inactive titlebar styles from its focused-window token. Focus changes invalidate the old and new window bounds; the renderer preflights both visual paths before modifying surfaces. This is a limited chrome-state implementation, not an input router or complete window manager.
 
 The following staged work is the required path:
 
