@@ -82,7 +82,7 @@ int main(void)
     hios_gfx_launcher_t launcher;
     hios_gfx_launcher_layout_t layout;
     uint32_t pixels[640u * 480u];
-    static _Alignas(16) uint8_t workspace[512u * 1024u];
+    static _Alignas(16) uint8_t workspace[2u * 1024u * 1024u];
     hios_gfx_surface_t surface;
     for (size_t i = 0u; i < 640u * 480u; ++i)
         pixels[i] = UINT32_C(0xff080b10);
