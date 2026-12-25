@@ -27,6 +27,28 @@ static hios_gfx_status_t shell_validate(
         (shell->font->glyph_count != 0u && shell->font->glyphs == NULL) ||
         shell->menu_controller->menubar != shell->menubar)
         return HIOS_GFX_BAD_ARGUMENT;
+
+    if (shell->scene == NULL) {
+        if (shell->wallpaper_surface != NULL ||
+            shell->wallpaper_style != NULL ||
+            shell->active_window_style != NULL ||
+            shell->inactive_window_style != NULL)
+            return HIOS_GFX_BAD_ARGUMENT;
+    } else {
+        if (shell->wallpaper_surface == NULL ||
+            shell->wallpaper_style == NULL ||
+            shell->active_window_style == NULL ||
+            shell->inactive_window_style == NULL ||
+            shell->scene->magic != HIOS_GFX_SCENE_MAGIC ||
+            shell->scene->compositor == NULL ||
+            shell->scene->damage == NULL ||
+            shell->scene->compositor->target != shell->surface ||
+            shell->wallpaper_surface->width != shell->surface->width ||
+            shell->wallpaper_surface->height != shell->surface->height ||
+            shell->scene->damage->width != shell->surface->width ||
+            shell->scene->damage->height != shell->surface->height)
+            return HIOS_GFX_BAD_ARGUMENT;
+    }
     return HIOS_GFX_OK;
 }
 
@@ -34,6 +56,10 @@ static size_t max_workspace(size_t current, size_t required)
 {
     return required > current ? required : current;
 }
+
+static int scene_aliases_region(
+    const hios_gfx_desktop_shell_t *shell,
+    const void *region, size_t region_bytes);
 
 static int memory_aliases_shell_data(
     const hios_gfx_desktop_shell_t *shell,
@@ -77,6 +103,7 @@ static int memory_aliases_shell_data(
             OVERLAPS(shell->menu_controller->popovers[i],
                      sizeof(*shell->menu_controller->popovers[i])))
             return 1;
+    if (scene_aliases_region(shell, region, region_bytes)) return 1;
 #undef OVERLAPS
     return 0;
 }
@@ -121,6 +148,44 @@ static int surface_aliases_shell_models(
             OVERLAPS(shell->menu_controller->popovers[i],
                      sizeof(*shell->menu_controller->popovers[i])))
             return 1;
+    if (scene_aliases_region(shell, pixels, surface_bytes)) return 1;
+#undef OVERLAPS
+    return 0;
+}
+
+static int scene_aliases_region(
+    const hios_gfx_desktop_shell_t *shell,
+    const void *region, size_t region_bytes)
+{
+    if (shell->scene == NULL) return 0;
+#define OVERLAPS(ptr, bytes) ranges_overlap(region, region_bytes, (ptr), (bytes))
+    if (OVERLAPS(shell->scene, sizeof(*shell->scene)) ||
+        OVERLAPS(shell->scene->compositor,
+                 sizeof(*shell->scene->compositor)) ||
+        OVERLAPS(shell->scene->damage, sizeof(*shell->scene->damage)) ||
+        OVERLAPS(shell->wallpaper_surface,
+                 sizeof(*shell->wallpaper_surface)) ||
+        OVERLAPS(shell->wallpaper_surface->pixels,
+                 (size_t)shell->wallpaper_surface->stride_pixels *
+                 shell->wallpaper_surface->height * sizeof(uint32_t)) ||
+        OVERLAPS(shell->wallpaper_style, sizeof(*shell->wallpaper_style)) ||
+        OVERLAPS(shell->active_window_style,
+                 sizeof(*shell->active_window_style)) ||
+        OVERLAPS(shell->inactive_window_style,
+                 sizeof(*shell->inactive_window_style)))
+        return 1;
+
+    for (uint32_t i = 0u; i < HIOS_GFX_SCENE_MAX_WINDOWS; ++i) {
+        const hios_gfx_scene_window_slot_t *window = &shell->scene->windows[i];
+        if (OVERLAPS(window, sizeof(*window))) return 1;
+        if (window->active && window->surface != NULL) {
+            if (OVERLAPS(window->surface, sizeof(*window->surface)) ||
+                OVERLAPS(window->surface->pixels,
+                    (size_t)window->surface->stride_pixels *
+                    window->surface->height * sizeof(uint32_t)))
+                return 1;
+        }
+    }
 #undef OVERLAPS
     return 0;
 }
@@ -179,6 +244,77 @@ hios_gfx_status_t hios_gfx_desktop_shell_init(
         .control_center_style = control_center_style,
         .menu_popover_style = menu_popover_style
     };
+    *shell = candidate;
+    return HIOS_GFX_OK;
+}
+
+hios_gfx_status_t hios_gfx_desktop_shell_attach_scene(
+    hios_gfx_desktop_shell_t *shell,
+    hios_gfx_surface_t *wallpaper_surface,
+    hios_gfx_scene_t *scene,
+    const hios_gfx_wallpaper_style_t *wallpaper_style,
+    const hios_gfx_window_chrome_style_t *active_window_style,
+    const hios_gfx_window_chrome_style_t *inactive_window_style)
+{
+    hios_gfx_status_t status = shell_validate(shell);
+    if (status != HIOS_GFX_OK || wallpaper_surface == NULL || scene == NULL ||
+        wallpaper_style == NULL || active_window_style == NULL ||
+        inactive_window_style == NULL)
+        return HIOS_GFX_BAD_ARGUMENT;
+
+    hios_gfx_surface_t checked_wallpaper;
+    status = hios_gfx_surface_init(
+        &checked_wallpaper, wallpaper_surface->width, wallpaper_surface->height,
+        wallpaper_surface->stride_pixels, wallpaper_surface->format,
+        wallpaper_surface->pixels, wallpaper_surface->buffer_bytes);
+    if (status != HIOS_GFX_OK) return status;
+
+    if (scene->magic != HIOS_GFX_SCENE_MAGIC ||
+        scene->compositor == NULL || scene->damage == NULL ||
+        scene->compositor->target != shell->surface ||
+        wallpaper_surface->width != shell->surface->width ||
+        wallpaper_surface->height != shell->surface->height ||
+        scene->damage->width != shell->surface->width ||
+        scene->damage->height != shell->surface->height ||
+        wallpaper_surface->format != shell->surface->format ||
+        ranges_overlap(shell, sizeof(*shell), wallpaper_surface,
+                       sizeof(*wallpaper_surface)) ||
+        ranges_overlap(shell, sizeof(*shell), scene, sizeof(*scene)) ||
+        ranges_overlap(wallpaper_surface, sizeof(*wallpaper_surface),
+                       shell->surface, sizeof(*shell->surface)) ||
+        ranges_overlap(wallpaper_surface->pixels,
+            (size_t)wallpaper_surface->stride_pixels *
+            wallpaper_surface->height * sizeof(uint32_t),
+            shell->surface->pixels,
+            (size_t)shell->surface->stride_pixels *
+            shell->surface->height * sizeof(uint32_t)))
+        return HIOS_GFX_BAD_ARGUMENT;
+
+    const size_t wallpaper_bytes =
+        (size_t)wallpaper_surface->stride_pixels *
+        wallpaper_surface->height * sizeof(uint32_t);
+    for (uint32_t i = 0u; i < HIOS_GFX_SCENE_MAX_WINDOWS; ++i) {
+        const hios_gfx_scene_window_slot_t *window = &scene->windows[i];
+        if (!window->active) continue;
+        if (window->surface == NULL) return HIOS_GFX_CORRUPT_STATE;
+        const size_t window_bytes =
+            (size_t)window->surface->stride_pixels *
+            window->surface->height * sizeof(uint32_t);
+        if (ranges_overlap(wallpaper_surface->pixels, wallpaper_bytes,
+                           window->surface->pixels, window_bytes) ||
+            ranges_overlap(wallpaper_surface->pixels, wallpaper_bytes,
+                           window->surface, sizeof(*window->surface)))
+            return HIOS_GFX_BAD_ARGUMENT;
+    }
+
+    hios_gfx_desktop_shell_t candidate = *shell;
+    candidate.wallpaper_surface = wallpaper_surface;
+    candidate.scene = scene;
+    candidate.wallpaper_style = wallpaper_style;
+    candidate.active_window_style = active_window_style;
+    candidate.inactive_window_style = inactive_window_style;
+    status = shell_validate(&candidate);
+    if (status != HIOS_GFX_OK) return status;
     *shell = candidate;
     return HIOS_GFX_OK;
 }
@@ -254,13 +390,68 @@ hios_gfx_status_t hios_gfx_desktop_shell_render(
                 shell->menu_popover_style->background->blur_radius));
     }
 
+    if (shell->scene != NULL) {
+        if (shell->scene->magic != HIOS_GFX_SCENE_MAGIC ||
+            shell->scene->compositor == NULL ||
+            shell->scene->compositor->target != shell->surface ||
+            shell->scene->damage == NULL)
+            return HIOS_GFX_CORRUPT_STATE;
+        for (uint32_t i = 0u; i < HIOS_GFX_SCENE_MAX_WINDOWS; ++i) {
+            const hios_gfx_scene_window_slot_t *window =
+                &shell->scene->windows[i];
+            if (!window->active ||
+                (window->flags & HIOS_GFX_SCENE_WINDOW_VISIBLE) == 0u)
+                continue;
+            const size_t active_required =
+                hios_gfx_window_chrome_workspace_bytes(
+                    window->surface, 0, 0,
+                    (int32_t)window->surface->width,
+                    (int32_t)window->surface->height,
+                    shell->active_window_style);
+            const size_t inactive_required =
+                hios_gfx_window_chrome_workspace_bytes(
+                    window->surface, 0, 0,
+                    (int32_t)window->surface->width,
+                    (int32_t)window->surface->height,
+                    shell->inactive_window_style);
+            if (active_required == 0u || inactive_required == 0u)
+                return HIOS_GFX_BAD_GEOMETRY;
+            required_workspace = max_workspace(required_workspace,
+                active_required);
+            required_workspace = max_workspace(required_workspace,
+                inactive_required);
+        }
+    }
+
     if (workspace == NULL || workspace_bytes < required_workspace)
         return HIOS_GFX_BUFFER_TOO_SMALL;
     if (((uintptr_t)workspace % _Alignof(uint32_t)) != 0u ||
         memory_aliases_shell_data(shell, workspace, required_workspace))
         return HIOS_GFX_BAD_ARGUMENT;
 
-    /* Render in z-order over the already composed wallpaper/window scene. */
+    if (shell->scene != NULL) {
+        /* Full-frame damage keeps wallpaper and translucent layers coherent. */
+        status = hios_gfx_damage_add(
+            shell->scene->damage, 0, 0,
+            (int32_t)shell->surface->width,
+            (int32_t)shell->surface->height);
+        if (status != HIOS_GFX_OK) return status;
+        status = hios_gfx_wallpaper_render(
+            shell->wallpaper_surface, shell->wallpaper_style);
+        if (status != HIOS_GFX_OK) return status;
+        status = hios_gfx_scene_render_chrome(
+            shell->scene, shell->font,
+            shell->active_window_style, shell->inactive_window_style,
+            workspace, workspace_bytes);
+        if (status != HIOS_GFX_OK) return status;
+        status = hios_gfx_scene_compose_damage_with_background(
+            shell->scene, shell->wallpaper_surface);
+        if (status != HIOS_GFX_OK) return status;
+        status = hios_gfx_scene_clear_damage(shell->scene);
+        if (status != HIOS_GFX_OK) return status;
+    }
+
+    /* Render in z-order over the composed wallpaper/window scene. */
     status = hios_gfx_menubar_render(
         shell->surface, shell->menubar, shell->menubar_style, shell->font,
         workspace, workspace_bytes);
