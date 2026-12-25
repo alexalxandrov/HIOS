@@ -74,7 +74,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
-            -I services/storage/include -I services/storage/include -I services/vfs/include tests/c/hios_vfs_rpc_test.c \
+            -I services/storage/include -I services/vfs/include tests/c/hios_vfs_rpc_test.c \
             services/vfs/src/hios_vfs_namespace.c \
             services/vfs/src/hios_vfs_rpc.c \
             -o "$RUNNER_TEMP/hios-vfs-rpc-test"
