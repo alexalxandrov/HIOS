@@ -93,7 +93,7 @@ int main(void)
           480u, 400u, &layout) == HIOS_GFX_OK);
     CHECK(layout.x == 480 - HIOS_GFX_CONTROL_CENTER_DARK.side_margin -
           HIOS_GFX_CONTROL_CENTER_DARK.width);
-    CHECK(layout.y == HIOS_GFX_THEME_MENUBAR_HEIGHT +
+    CHECK(layout.y == (int32_t)HIOS_GFX_THEME_MENUBAR_HEIGHT +
           HIOS_GFX_CONTROL_CENTER_DARK.top_gap);
     CHECK(layout.toggle_count == 4u && layout.slider_count == 2u);
     CHECK(layout.height < 400);
