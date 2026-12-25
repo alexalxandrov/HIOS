@@ -96,6 +96,10 @@ hios_gfx_status_t hios_gfx_scene_hit_test(
 hios_gfx_status_t hios_gfx_scene_focus(
     hios_gfx_scene_t *scene, hios_gfx_window_t window);
 
+/* Cycles through active, visible, focusable windows in slot creation order. */
+hios_gfx_status_t hios_gfx_scene_cycle_focus(
+    hios_gfx_scene_t *scene, int reverse, hios_gfx_window_t *window_out);
+
 hios_gfx_status_t hios_gfx_scene_invalidate(
     hios_gfx_scene_t *scene, hios_gfx_window_t window,
     int32_t local_x, int32_t local_y, int32_t width, int32_t height);
