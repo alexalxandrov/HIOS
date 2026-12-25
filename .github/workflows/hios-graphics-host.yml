@@ -88,18 +88,14 @@ jobs:
             -o "$RUNNER_TEMP/hios-graphics-window-chrome-sanitized"
           ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
             UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-graphics-window-chrome-sanitized"
-          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
-            -fno-omit-frame-pointer -fsanitize=address,undefined \
-            -I services/graphics/include \
-            tests/c/hios_gfx_scene_chrome_test.c \
-            services/graphics/src/hios_gfx_scene.c \
-            services/graphics/src/hios_gfx_window_chrome.c \
-            services/graphics/src/hios_gfx_damage.c \
-            services/graphics/src/hios_glass.c \
-            services/graphics/src/hios_graphics.c \
-            -o "$RUNNER_TEMP/hios-graphics-scene-chrome-sanitized"
+          cmake -S services/graphics -B "$RUNNER_TEMP/hios-graphics-sanitized-build" \
+            -DBUILD_TESTING=ON \
+            -DCMAKE_C_FLAGS="-fno-omit-frame-pointer -fsanitize=address,undefined" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+          cmake --build "$RUNNER_TEMP/hios-graphics-sanitized-build" --parallel 2
           ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
-            UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-graphics-scene-chrome-sanitized"
+            UBSAN_OPTIONS=halt_on_error=1 \
+            ctest --test-dir "$RUNNER_TEMP/hios-graphics-sanitized-build" --output-on-failure
       - name: Configure and run CMake/CTest
         run: |
           cmake -S services/graphics -B "$RUNNER_TEMP/hios-graphics-build" -DBUILD_TESTING=ON
