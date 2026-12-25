@@ -1,7 +1,9 @@
 cmake_minimum_required(VERSION 3.16)
 project(hios_storage_core C)
-add_library(hios-storage-core STATIC src/hios_block.c src/hios_gpt.c src/hios_ext2.c src/hios_storage.c ../../services/vfs/src/hios_vfs.c)
-target_include_directories(hios-storage-core PUBLIC include ../../services/vfs/include)
+set(HIOS_FATFS_SOURCE ../../third_party/fatfs-r0.16/ff.c)
+set_source_files_properties(${HIOS_FATFS_SOURCE} PROPERTIES COMPILE_OPTIONS "-Wno-unused-parameter;-Wno-conversion;-Wno-sign-conversion;-Wno-overflow;-Wno-unused-variable")
+add_library(hios-storage-core STATIC src/hios_block.c src/hios_gpt.c src/hios_ext2.c src/hios_storage.c ../../services/vfs/src/hios_vfs.c src/hios_fatfs.c src/hios_fatfs_diskio.c ${HIOS_FATFS_SOURCE})
+target_include_directories(hios-storage-core PUBLIC include ../../services/vfs/include ../../third_party/fatfs-r0.16)
 target_compile_features(hios-storage-core PUBLIC c_std_11)
 target_compile_options(hios-storage-core PRIVATE -Wall -Wextra -Werror -Wpedantic)
 include(CTest)
@@ -11,6 +13,13 @@ if(BUILD_TESTING)
   target_compile_options(hios-storage-gpt-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
   add_test(NAME hios-storage-gpt COMMAND hios-storage-gpt-test)
 
+  add_executable(hios-storage-fatfs-test ../../tests/c/hios_fatfs_test.c
+    src/hios_block.c src/hios_gpt.c src/hios_fatfs.c src/hios_fatfs_diskio.c
+    ${HIOS_FATFS_SOURCE})
+  target_include_directories(hios-storage-fatfs-test PRIVATE
+    include ../../third_party/fatfs-r0.16)
+  target_compile_options(hios-storage-fatfs-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
+  add_test(NAME hios-storage-fat32-readonly COMMAND hios-storage-fatfs-test)
   add_executable(hios-storage-ext2-test ../../tests/c/hios_ext2_test.c src/hios_block.c src/hios_ext2.c)
   target_include_directories(hios-storage-ext2-test PRIVATE include)
   target_compile_options(hios-storage-ext2-test PRIVATE -Wall -Wextra -Werror -Wpedantic)

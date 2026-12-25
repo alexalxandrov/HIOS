@@ -27,7 +27,7 @@ jobs:
           set -Eeuo pipefail
           gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
             -I services/graphics/include \
-            tests/c/hios_graphics_test.c services/graphics/src/hios_graphics.c \
+            tests/c/hios_graphics_test.c services/graphics/src/hios_graphics.c services/graphics/src/hios_glass.c \
             -o "$RUNNER_TEMP/hios-graphics-test"
           "$RUNNER_TEMP/hios-graphics-test"
       - name: Compile and run under ASan and UBSan
@@ -36,7 +36,7 @@ jobs:
           gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
             -fno-omit-frame-pointer -fsanitize=address,undefined \
             -I services/graphics/include \
-            tests/c/hios_graphics_test.c services/graphics/src/hios_graphics.c \
+            tests/c/hios_graphics_test.c services/graphics/src/hios_graphics.c services/graphics/src/hios_glass.c \
             -o "$RUNNER_TEMP/hios-graphics-sanitized"
           ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
             UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-graphics-sanitized"
