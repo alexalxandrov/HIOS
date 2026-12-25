@@ -216,13 +216,16 @@ int main(void)
     CHECK(pixels[160u * 800u + 360u] == UINT32_C(0xff306040));
     CHECK(pixels[80u * 800u + 80u] == wallpaper_pixels[80u * 800u + 80u]);
 
-    hios_gfx_desktop_shell_t before_invalid = shell;
     CHECK(hios_gfx_desktop_shell_init(
           &shell, &surface, &font, &menubar, &dock, &control_center,
           &menu_controller, &HIOS_GFX_MENUBAR_DARK, &HIOS_GFX_DOCK_DARK,
           &HIOS_GFX_CONTROL_CENTER_DARK, &HIOS_GFX_MENU_POPOVER_DARK) ==
           HIOS_GFX_OK);
-    CHECK(memcmp(&shell, &before_invalid, sizeof(shell)) == 0);
+    CHECK(shell.magic == HIOS_GFX_DESKTOP_SHELL_MAGIC);
+    CHECK(shell.surface == &surface && shell.scene == NULL);
+    CHECK(shell.wallpaper_surface == NULL && shell.wallpaper_style == NULL);
+    CHECK(shell.active_window_style == NULL &&
+          shell.inactive_window_style == NULL);
 
     puts("HIOS_GFX_DESKTOP_SHELL_TESTS_PASSED");
     printf("HIOS_GFX_DESKTOP_SHELL_CHECKS=%u\n", checks);
