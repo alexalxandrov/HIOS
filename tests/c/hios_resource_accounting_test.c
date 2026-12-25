@@ -328,7 +328,7 @@ int main(void)
               &ledger, 7, HIOS_RESOURCE_TCB, 1) ==
           HIOS_RESOURCE_STATUS_BAD_SERVICE);
     CHECK(hios_resource_reserve(
-              &ledger, 6, HIOS_RESOURCE_TCB, 1) ==
+              &ledger, 7, HIOS_RESOURCE_TCB, 1) ==
           HIOS_RESOURCE_STATUS_BAD_SERVICE);
     CHECK(quota == 11 && used == 12 && available == 13);
 
