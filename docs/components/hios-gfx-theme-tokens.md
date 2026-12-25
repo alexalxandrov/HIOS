@@ -23,6 +23,7 @@ The public header is `services/graphics/include/hios_gfx_theme.h`.
 - The top menu bar's translucent strip, active/selected menu treatment, spacing, typography colors and status-indicator colors are centralized alongside the Dock tokens.
 - Control Center panel geometry, toggle/sliders, active/inactive fills, track/thumb and text colors are centralized in the same dark-only registry.
 - Floating application-menu dropdown geometry, row selection, checkmarks, separators, disabled text and keyboard-shortcut colors are registered there as well. All translucent values use premultiplied ARGB8888.
+- The menu controller reuses the bar/popover geometry and therefore introduces no independent visual token set.
 
 The values were moved without changing their numeric values, so the intended output of the existing glass panel and titlebar renderer remains unchanged.
 
