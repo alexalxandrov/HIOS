@@ -31,7 +31,8 @@ typedef enum {
     HIOS_GFX_DESKTOP_EVENT_WINDOW_ZOOM_REQUESTED = 13,
     HIOS_GFX_DESKTOP_EVENT_WINDOW_DRAG_BEGIN = 14,
     HIOS_GFX_DESKTOP_EVENT_WINDOW_DRAG_UPDATE = 15,
-    HIOS_GFX_DESKTOP_EVENT_WINDOW_DRAG_END = 16
+    HIOS_GFX_DESKTOP_EVENT_WINDOW_DRAG_END = 16,
+    HIOS_GFX_DESKTOP_EVENT_WINDOW_RESIZE_REQUESTED = 17
 } hios_gfx_desktop_event_kind_t;
 
 typedef struct {
@@ -41,6 +42,7 @@ typedef struct {
     uint32_t item_index;
     uint8_t value_percent;
     hios_gfx_window_t window;
+    uint32_t window_hit;
 } hios_gfx_desktop_event_t;
 
 /*
