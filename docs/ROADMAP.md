@@ -1,12 +1,14 @@
 # HIOS roadmap
 
-## Latest integration — 2026-12-25 (badge-bound VFS RPC, read-only namespace, Supervisor IPC, graphics and filesystems)
+## Latest integration — 2026-12-25 (seL4 VFS RPC endpoint, badge-bound namespace, Supervisor IPC, graphics and filesystems)
 
-PR #74 implementation merge: `b1f78d57cb7b89009e091da937ba30aa4eb38e3b`.
+PR #75 implementation merge: `ec0b8d67fb0c97b1546861f689506da2012d3043`.
 
-- PR [#74](https://github.com/alexalxandrov/HIOS/pull/74) adds a fixed-width, bounded read-only VFS RPC policy core for STAT/OPEN/READ/CLOSE. It binds trusted session grants to out-of-band IPC badges, enforces operation rights and monotonic sequences, rejects replay and cross-client file use, and closes outstanding handles on revocation. Reads are capped at 256 bytes; packet structs fit a 4 KiB page.
-- PR #74 exact-head host/Python, storage-host, ASan/UBSan, CMake/CTest, disposable QEMU bootstrap and Supervisor fault-injection checks passed.
-- The RPC core is not yet connected to a real seL4 endpoint/CSpace: transport must provide the authentic badge from IPC receive metadata. Endpoint construction, concurrency control, transport integration and production client wrappers remain next steps. The VFS stays read-only, without directory handles or write APIs.
+- PR [#75](https://github.com/alexalxandrov/HIOS/pull/75) exercises the read-only VFS RPC policy core over a real seL4 endpoint. An isolated client TCB sends on its endpoint cap; the bootstrap root task receives the kernel badge from IPC metadata, dispatches the shared-page request, and replies over the paired response endpoint.
+- Exact-head QEMU serial evidence confirms badge `0xb22` on five calls per service cycle: STAT, OPEN, READ, CLOSE, and a replayed CLOSE rejected as `HIOS_VFS_RPC_REPLAY`.
+- PR #75 passed ten cold QEMU boots, all four existing Supervisor fault-injection scenarios, and removable GPT/FAT32 UEFI boot under OVMF.
+- This is the first endpoint transport proof, not final service isolation: the bootstrap root task still hosts the VFS RPC policy core. Moving it into a dedicated service TCB with a narrowly delegated endpoint/shared-page mapping is the next architectural step. The backend remains synthetic and read-only; no physical storage driver is involved.
+
 
 - PR [#69](https://github.com/alexalxandrov/HIOS/pull/69) merged dark Liquid Glass material primitives over the CPU software graphics core; PR [#71](https://github.com/alexalxandrov/HIOS/pull/71) added 4-byte blur-workspace alignment validation. Host graphics, ASan/UBSan, CMake/CTest, shared Python and disposable QEMU checks passed on their exact PR heads.
 - PR [#70](https://github.com/alexalxandrov/HIOS/pull/70) merged a GPT-selected, read-only FatFs R0.16/FAT32 backend. It uses a pinned patched source snapshot, a bounded partition-relative block adapter and a synthetic in-memory GPT/FAT32 fixture. Storage host tests, ASan/UBSan, CMake/CTest, shared Python and disposable QEMU checks passed on its exact final PR head.
