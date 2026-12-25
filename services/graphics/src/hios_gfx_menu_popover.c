@@ -134,6 +134,9 @@ static hios_gfx_status_t style_validate(
         style->background->reserved[0] != 0u ||
         style->background->reserved[1] != 0u ||
         style->background->reserved[2] != 0u ||
+        style->background->reserved[0] != 0u ||
+        style->background->reserved[1] != 0u ||
+        style->background->reserved[2] != 0u ||
         !color_valid(style->background->tint) ||
         !color_valid(style->background->border) ||
         !color_valid(style->background->reflection) ||
@@ -262,9 +265,13 @@ hios_gfx_status_t hios_gfx_menu_popover_layout(
     if (layout_out == NULL ||
         ranges_overlap(layout_out, sizeof(*layout_out), popover, sizeof(*popover)) ||
         ranges_overlap(layout_out, sizeof(*layout_out), style, sizeof(*style)) ||
+        (style != NULL && style->background != NULL &&
+         ranges_overlap(layout_out, sizeof(*layout_out),
+                        style->background, sizeof(*style->background))) ||
         ranges_overlap(layout_out, sizeof(*layout_out), font, sizeof(*font)) ||
-        (font != NULL && ranges_overlap(layout_out, sizeof(*layout_out),
-            font->glyphs, (size_t)font->glyph_count * sizeof(font->glyphs[0]))))
+        (font != NULL && (font->glyph_count > HIOS_GFX_MAX_GLYPHS ||
+         ranges_overlap(layout_out, sizeof(*layout_out),
+            font->glyphs, (size_t)font->glyph_count * sizeof(font->glyphs[0])))))
         return HIOS_GFX_BAD_ARGUMENT;
 
     hios_gfx_status_t status = popover_validate(popover);
@@ -306,7 +313,8 @@ hios_gfx_status_t hios_gfx_menu_popover_layout(
     }
 
     if (height > screen_height || height > HIOS_GFX_MAX_DIMENSION ||
-        style->background->corner_radius > style->width / 2u ||
+        style->background->corner_radius >
+            (style->width < height ? style->width : height) / 2u ||
         style->background->reflection_height > height)
         return HIOS_GFX_BAD_GEOMETRY;
 
@@ -513,9 +521,13 @@ hios_gfx_status_t hios_gfx_menu_popover_hit_test(
     if (hit_out == NULL ||
         ranges_overlap(hit_out, sizeof(*hit_out), popover, sizeof(*popover)) ||
         ranges_overlap(hit_out, sizeof(*hit_out), style, sizeof(*style)) ||
+        (style != NULL && style->background != NULL &&
+         ranges_overlap(hit_out, sizeof(*hit_out),
+                        style->background, sizeof(*style->background))) ||
         ranges_overlap(hit_out, sizeof(*hit_out), font, sizeof(*font)) ||
-        (font != NULL && ranges_overlap(hit_out, sizeof(*hit_out),
-            font->glyphs, (size_t)font->glyph_count * sizeof(font->glyphs[0]))))
+        (font != NULL && (font->glyph_count > HIOS_GFX_MAX_GLYPHS ||
+         ranges_overlap(hit_out, sizeof(*hit_out),
+            font->glyphs, (size_t)font->glyph_count * sizeof(font->glyphs[0])))))
         return HIOS_GFX_BAD_ARGUMENT;
 
     hios_gfx_menu_popover_layout_t layout;
