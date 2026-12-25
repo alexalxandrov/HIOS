@@ -17,7 +17,7 @@
 
 ## Rendering and memory
 
-The Dock draws into the caller-owned off-screen ARGB8888 surface. The caller supplies aligned blur workspace sized for the computed capsule. App items are copied into a fixed-capacity model (maximum 16), and validation rejects duplicate IDs, invalid colors, malformed separators and unknown flags. There is no heap allocation or device authority.
+The Dock draws into the caller-owned off-screen ARGB8888 surface. The caller supplies aligned blur workspace sized for the computed capsule. The renderer preflights geometry, buffer size and workspace aliases before the first write; short/overlapping workspaces are rejected without modifying the target surface. App items are copied into a fixed-capacity model (maximum 16), and validation rejects duplicate IDs, invalid colors, malformed separators and unknown flags. There is no heap allocation or device authority.
 
 ## Provenance
 
