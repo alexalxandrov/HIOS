@@ -61,6 +61,12 @@ hios_gfx_status_t hios_gfx_compositor_compose_damage(
     hios_gfx_compositor_t *compositor,
     const hios_gfx_damage_t *damage, uint32_t background);
 
+/* Recompose damaged regions from a caller-owned wallpaper/background surface. */
+hios_gfx_status_t hios_gfx_compositor_compose_damage_with_background(
+    hios_gfx_compositor_t *compositor,
+    const hios_gfx_damage_t *damage,
+    const hios_gfx_surface_t *background_surface);
+
 #ifdef __cplusplus
 }
 #endif
