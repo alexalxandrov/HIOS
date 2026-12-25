@@ -818,3 +818,184 @@ hios_gfx_status_t hios_gfx_desktop_shell_pointer_up(
     *event_out = event;
     return HIOS_GFX_OK;
 }
+
+
+static hios_gfx_menu_popover_t *active_shell_popover(
+    const hios_gfx_desktop_shell_t *shell)
+{
+    if (shell->menu_controller->active_menu_id == 0u) return NULL;
+    for (uint32_t i = 0u; i < shell->menu_controller->popover_count; ++i) {
+        hios_gfx_menu_popover_t *popover =
+            shell->menu_controller->popovers[i];
+        if (popover != NULL &&
+            popover->menu_id == shell->menu_controller->active_menu_id)
+            return popover;
+    }
+    return NULL;
+}
+
+static hios_gfx_status_t move_menu_highlight(
+    hios_gfx_menu_popover_t *popover, int down,
+    uint32_t *item_index_out)
+{
+    if (popover == NULL || item_index_out == NULL ||
+        popover->open == 0u || popover->item_count == 0u)
+        return HIOS_GFX_BAD_ARGUMENT;
+
+    int32_t current = -1;
+    for (uint32_t i = 0u; i < popover->item_count; ++i)
+        if (popover->items[i].item_id == popover->highlighted_item_id) {
+            current = (int32_t)i;
+            break;
+        }
+
+    for (uint32_t step = 1u; step <= popover->item_count; ++step) {
+        uint32_t index;
+        if (down != 0) {
+            index = current < 0
+                ? step - 1u
+                : ((uint32_t)current + step) % popover->item_count;
+        } else {
+            index = current < 0
+                ? (popover->item_count - step % popover->item_count) %
+                    popover->item_count
+                : ((uint32_t)current + popover->item_count -
+                   step % popover->item_count) % popover->item_count;
+        }
+        const hios_gfx_menu_popover_item_t *item = &popover->items[index];
+        if ((item->flags & (HIOS_GFX_MENU_POPOVER_ITEM_SEPARATOR |
+                            HIOS_GFX_MENU_POPOVER_ITEM_DISABLED)) != 0u)
+            continue;
+        const hios_gfx_status_t status =
+            hios_gfx_menu_popover_set_highlight(popover, item->item_id);
+        if (status != HIOS_GFX_OK) return status;
+        *item_index_out = index;
+        return HIOS_GFX_OK;
+    }
+    return HIOS_GFX_NOT_FOUND;
+}
+
+hios_gfx_status_t hios_gfx_desktop_shell_key_down(
+    hios_gfx_desktop_shell_t *shell,
+    hios_gfx_desktop_key_t key, uint32_t modifiers,
+    hios_gfx_desktop_event_t *event_out)
+{
+    if (event_out == NULL ||
+        ranges_overlap(event_out, sizeof(*event_out), shell, sizeof(*shell)) ||
+        (modifiers & ~HIOS_GFX_DESKTOP_MOD_SHIFT) != 0u)
+        return HIOS_GFX_BAD_ARGUMENT;
+    hios_gfx_status_t status = shell_validate(shell);
+    if (status != HIOS_GFX_OK) return status;
+    if (memory_aliases_shell_data(shell, event_out, sizeof(*event_out)))
+        return HIOS_GFX_BAD_ARGUMENT;
+    if (shell->menu_controller->active_menu_id != 0u &&
+        shell->control_center->open != 0u)
+        return HIOS_GFX_CORRUPT_STATE;
+
+    hios_gfx_desktop_event_t event = {
+        .kind = HIOS_GFX_DESKTOP_EVENT_NONE,
+        .menu_id = 0u,
+        .item_id = 0u,
+        .item_index = UINT32_MAX,
+        .value_percent = 0u,
+        .window = 0u,
+        .window_hit = HIOS_GFX_WINDOW_CHROME_HIT_NONE
+    };
+
+    if (key == HIOS_GFX_DESKTOP_KEY_ESCAPE) {
+        if (shell->menu_controller->active_menu_id != 0u) {
+            status = hios_gfx_menu_controller_open(
+                shell->menu_controller, 0u);
+            if (status != HIOS_GFX_OK) return status;
+            event.kind = HIOS_GFX_DESKTOP_EVENT_MENU_CLOSED;
+            *event_out = event;
+            return HIOS_GFX_OK;
+        }
+        if (shell->control_center->open != 0u) {
+            status = hios_gfx_control_center_set_open(
+                shell->control_center, 0);
+            if (status != HIOS_GFX_OK) return status;
+            event.kind = HIOS_GFX_DESKTOP_EVENT_CONTROL_TOGGLE;
+            event.value_percent = 0u;
+            *event_out = event;
+            return HIOS_GFX_OK;
+        }
+        return HIOS_GFX_NOT_FOUND;
+    }
+
+    if (key == HIOS_GFX_DESKTOP_KEY_TAB) {
+        if (shell->scene == NULL) return HIOS_GFX_NOT_FOUND;
+        if (shell->menu_controller->active_menu_id != 0u) {
+            status = hios_gfx_menu_controller_open(
+                shell->menu_controller, 0u);
+            if (status != HIOS_GFX_OK) return status;
+        }
+        const hios_gfx_window_t current = shell->scene->focused_window;
+        hios_gfx_window_t next = 0u;
+        status = hios_gfx_scene_cycle_focus(
+            shell->scene, (modifiers & HIOS_GFX_DESKTOP_MOD_SHIFT) != 0u,
+            &next);
+        if (status != HIOS_GFX_OK) return status;
+        event.kind = HIOS_GFX_DESKTOP_EVENT_WINDOW_FOCUSED;
+        event.window = next;
+        event.item_id = current == next ? 1u : 0u;
+        *event_out = event;
+        return HIOS_GFX_OK;
+    }
+
+    if (shell->menu_controller->active_menu_id == 0u)
+        return HIOS_GFX_NOT_FOUND;
+
+    hios_gfx_menu_popover_t *popover = active_shell_popover(shell);
+    if (popover == NULL || popover->open == 0u)
+        return HIOS_GFX_CORRUPT_STATE;
+
+    if (key == HIOS_GFX_DESKTOP_KEY_UP ||
+        key == HIOS_GFX_DESKTOP_KEY_DOWN) {
+        uint32_t index = UINT32_MAX;
+        status = move_menu_highlight(
+            popover, key == HIOS_GFX_DESKTOP_KEY_DOWN, &index);
+        if (status != HIOS_GFX_OK) return status;
+        event.kind = HIOS_GFX_DESKTOP_EVENT_MENU_ITEM_HIGHLIGHTED;
+        event.menu_id = popover->menu_id;
+        event.item_id = popover->items[index].item_id;
+        event.item_index = index;
+        *event_out = event;
+        return HIOS_GFX_OK;
+    }
+
+    if (key == HIOS_GFX_DESKTOP_KEY_ENTER) {
+        uint32_t index = UINT32_MAX;
+        for (uint32_t i = 0u; i < popover->item_count; ++i)
+            if (popover->items[i].item_id == popover->highlighted_item_id) {
+                index = i;
+                break;
+            }
+        if (index == UINT32_MAX) {
+            status = move_menu_highlight(popover, 1, &index);
+            if (status != HIOS_GFX_OK) return status;
+        }
+
+        hios_gfx_menu_popover_hit_t hit = {
+            .kind = HIOS_GFX_MENU_POPOVER_HIT_ITEM,
+            .menu_id = popover->menu_id,
+            .item_id = popover->items[index].item_id,
+            .item_index = index
+        };
+        uint32_t command_id = 0u;
+        status = hios_gfx_menu_controller_accept_hit(
+            shell->menu_controller, &hit, &command_id);
+        if (status != HIOS_GFX_OK) return status;
+        status = hios_gfx_menu_controller_open(
+            shell->menu_controller, 0u);
+        if (status != HIOS_GFX_OK) return status;
+        event.kind = HIOS_GFX_DESKTOP_EVENT_MENU_COMMAND;
+        event.menu_id = hit.menu_id;
+        event.item_id = command_id;
+        event.item_index = index;
+        *event_out = event;
+        return HIOS_GFX_OK;
+    }
+
+    return HIOS_GFX_NOT_FOUND;
+}
