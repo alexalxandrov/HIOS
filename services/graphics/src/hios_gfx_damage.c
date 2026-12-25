@@ -145,3 +145,31 @@ hios_gfx_status_t hios_gfx_damage_clear(hios_gfx_damage_t *damage)
     damage->count = 0u;
     return HIOS_GFX_OK;
 }
+
+
+hios_gfx_status_t hios_gfx_compositor_compose_damage(
+    hios_gfx_compositor_t *compositor,
+    const hios_gfx_damage_t *damage, uint32_t background)
+{
+    if (compositor == NULL || compositor->target == NULL ||
+        !damage_valid(damage))
+        return HIOS_GFX_BAD_ARGUMENT;
+    if (compositor->target->width != damage->width ||
+        compositor->target->height != damage->height)
+        return HIOS_GFX_BAD_GEOMETRY;
+
+    hios_gfx_damage_rect_t rects[HIOS_GFX_DAMAGE_MAX_RECTS];
+    size_t count = 0u;
+    hios_gfx_status_t status = hios_gfx_damage_snapshot(
+        damage, rects, HIOS_GFX_DAMAGE_MAX_RECTS, &count);
+    if (status != HIOS_GFX_OK) return status;
+
+    for (size_t i = 0u; i < count; ++i) {
+        status = hios_gfx_compositor_compose_region(
+            compositor, rects[i].x, rects[i].y,
+            (int32_t)rects[i].width, (int32_t)rects[i].height,
+            background);
+        if (status != HIOS_GFX_OK) return status;
+    }
+    return HIOS_GFX_OK;
+}
