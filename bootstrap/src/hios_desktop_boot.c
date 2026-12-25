@@ -350,9 +350,9 @@ static int render_welcome_window(
             background) != HIOS_GFX_OK)
         return -1;
 
-    uint32_t title[HIOS_GFX_WINDOW_CHROME_MAX_TITLE_CODEPOINTS];
+    uint32_t title[32];
     size_t title_length = 0u;
-    if (copy_codepoints(title, HIOS_GFX_WINDOW_CHROME_MAX_TITLE_CODEPOINTS,
+    if (copy_codepoints(title, 32u,
                         "WELCOME TO HIOS", &title_length) != 0 ||
         hios_gfx_draw_window_chrome(
             &screen_surface, x, y, (int32_t)width, (int32_t)height,
