@@ -8,7 +8,7 @@ static unsigned checks;
 #define CHECK(condition) do { \
     ++checks; \
     if (!(condition)) { \
-        fprintf(stderr, "FAIL %s:%d: %s\\n", __FILE__, __LINE__, #condition); \
+        fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #condition); \
         return 1; \
     } \
 } while (0)
@@ -111,19 +111,22 @@ int main(void)
                  (size_t)(layout.items[0].x + layout.icon_size - 8)] ==
           items[0].tile_color);
 
+    hios_gfx_dock_t before_invalid = dock;
     memcpy(invalid_items, items, sizeof(items));
     invalid_items[1].app_id = invalid_items[0].app_id;
     CHECK(hios_gfx_dock_init(&dock, invalid_items, 5u) ==
           HIOS_GFX_CORRUPT_STATE);
+    CHECK(memcmp(&dock, &before_invalid, sizeof(dock)) == 0);
     memcpy(invalid_items, items, sizeof(items));
     invalid_items[1].tile_color = UINT32_C(0x10112233);
     CHECK(hios_gfx_dock_init(&dock, invalid_items, 5u) ==
           HIOS_GFX_CORRUPT_STATE);
+    CHECK(memcmp(&dock, &before_invalid, sizeof(dock)) == 0);
     CHECK(hios_gfx_dock_init(&dock, items, 0u) == HIOS_GFX_BAD_ARGUMENT);
     CHECK(hios_gfx_dock_init(&dock, items, HIOS_GFX_DOCK_MAX_ITEMS + 1u) ==
           HIOS_GFX_BAD_ARGUMENT);
 
     puts("HIOS_GFX_DOCK_TESTS_PASSED");
-    printf("HIOS_GFX_DOCK_CHECKS=%u\\n", checks);
+    printf("HIOS_GFX_DOCK_CHECKS=%u\n", checks);
     return 0;
 }
