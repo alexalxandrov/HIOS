@@ -373,7 +373,9 @@ hios_vfs_status_t hios_vfs_namespace_opendir(
         &relative, &relative_length);
     if (status != HIOS_VFS_OK) return status;
 
-    if (mount->ops->readdir == NULL) return HIOS_VFS_UNSUPPORTED;
+    if (mount->ops->opendir == NULL || mount->ops->readdir == NULL ||
+        mount->ops->closedir == NULL)
+        return HIOS_VFS_UNSUPPORTED;
     hios_vfs_node_t node;
     status = mount->ops->stat(
         mount->context, relative, relative_length, &node);
@@ -391,9 +393,17 @@ hios_vfs_status_t hios_vfs_namespace_opendir(
     if (free_slot == HIOS_VFS_NS_MAX_HANDLES) return HIOS_VFS_NO_CAPACITY;
 
     hios_vfs_dir_handle_slot_t *slot = &ns->directories[free_slot];
+    memset(&slot->backend_state, 0, sizeof(slot->backend_state));
+    status = mount->ops->opendir(
+        mount->context, relative, relative_length,
+        slot->backend_state.bytes, sizeof(slot->backend_state.bytes));
+    if (status != HIOS_VFS_OK) {
+        memset(&slot->backend_state, 0, sizeof(slot->backend_state));
+        return status;
+    }
+
     memcpy(slot->path, relative, relative_length);
     slot->path[relative_length] = '\0';
-    slot->cursor = 0u;
     slot->mount_slot = (uint8_t)mount_index;
     slot->mount_generation = mount->generation;
     slot->active = 1u;
@@ -419,7 +429,7 @@ hios_vfs_status_t hios_vfs_namespace_readdir(
         slot->mount_slot >= HIOS_VFS_NS_MAX_MOUNTS)
         return HIOS_VFS_STALE_HANDLE;
 
-    const hios_vfs_mount_slot_t *mount = &ns->mounts[slot->mount_slot];
+    hios_vfs_mount_slot_t *mount = &ns->mounts[slot->mount_slot];
     if (!mount->mounted || mount->generation != slot->mount_generation)
         return HIOS_VFS_STALE_HANDLE;
     if (mount->ops == NULL || mount->ops->readdir == NULL)
@@ -427,19 +437,12 @@ hios_vfs_status_t hios_vfs_namespace_readdir(
 
     hios_vfs_dirent_t candidate;
     memset(&candidate, 0, sizeof(candidate));
-    uint64_t next_cursor = slot->cursor;
     const hios_vfs_status_t status = mount->ops->readdir(
-        mount->context, slot->path, strlen(slot->path), slot->cursor,
-        &candidate, &next_cursor);
-    if (status == HIOS_VFS_END_OF_DIRECTORY) {
-        if (next_cursor < slot->cursor) return HIOS_VFS_CORRUPT;
-        slot->cursor = next_cursor;
-        return status;
-    }
+        mount->context, slot->path, strlen(slot->path),
+        slot->backend_state.bytes, &candidate);
     if (status != HIOS_VFS_OK) return status;
 
-    if (next_cursor <= slot->cursor ||
-        candidate.name_length == 0u ||
+    if (candidate.name_length == 0u ||
         candidate.name_length > HIOS_VFS_MAX_NAME_BYTES ||
         candidate.name[candidate.name_length] != '\0' ||
         (candidate.type != HIOS_VFS_NODE_REGULAR &&
@@ -450,7 +453,6 @@ hios_vfs_status_t hios_vfs_namespace_readdir(
             return HIOS_VFS_CORRUPT;
     }
 
-    slot->cursor = next_cursor;
     *result = candidate;
     return HIOS_VFS_OK;
 }
@@ -472,13 +474,20 @@ hios_vfs_status_t hios_vfs_namespace_closedir(
     if (!mount->mounted || mount->generation != slot->mount_generation ||
         mount->open_handles == 0u)
         return HIOS_VFS_CORRUPT;
+    if (mount->ops == NULL || mount->ops->closedir == NULL)
+        return HIOS_VFS_UNSUPPORTED;
+
+    const hios_vfs_status_t status = mount->ops->closedir(
+        mount->context, slot->backend_state.bytes,
+        sizeof(slot->backend_state.bytes));
+    if (status != HIOS_VFS_OK) return status;
 
     --mount->open_handles;
     slot->active = 0u;
-    slot->cursor = 0u;
     slot->mount_generation = 0u;
     slot->mount_slot = 0u;
     memset(slot->path, 0, sizeof(slot->path));
+    memset(&slot->backend_state, 0, sizeof(slot->backend_state));
     if (slot->generation == UINT32_MAX) {
         slot->retired = 1u;
     } else {
