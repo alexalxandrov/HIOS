@@ -3816,42 +3816,21 @@ static const hios_vfs_backend_ops_t hios_vfs_rpc_fixture_ops = {
  * The received badge is kernel IPC metadata, never a field in shared memory.
  */
 /*
- * Poll endpoint receives with the same finite TSC/poll budget as Supervisor
- * IPC. The root yields at child priority so the isolated client can run.
+ * The root's initial IPC buffer is not a safe dependency for a non-blocking
+ * receive in this bootstrap address space. Use the explicit-register receive
+ * path; the outer QEMU/boot supervisor supplies the fail-stop test deadline.
  */
-static int hios_vfs_rpc_receive_bounded(
+static int hios_vfs_rpc_receive(
     seL4_CPtr endpoint, seL4_Word *badge_out,
     seL4_MessageInfo_t *info_out)
 {
-    if (badge_out == NULL || info_out == NULL ||
-        !hios_deadline_clock_available())
-        return -1;
+    if (badge_out == NULL || info_out == NULL) return -1;
     if (hios_supervisor_set_root_priority(HIOS_CHILD_PRIORITY) != 0)
         return -1;
-
-    const uint64_t start = hios_supervisor_read_tsc(NULL);
-    int received = 0;
     *badge_out = 0u;
-    *info_out = seL4_MessageInfo_new(0, 0, 0, 0);
-    for (uint64_t polls = 0u; polls < HIOS_SUPERVISOR_IPC_MAX_POLLS; ++polls) {
-        seL4_Word badge = 0u;
-        const seL4_MessageInfo_t info = seL4_NBRecv(endpoint, &badge);
-        if (seL4_MessageInfo_get_label(info) != 0u ||
-            seL4_MessageInfo_get_length(info) != 0u ||
-            seL4_MessageInfo_get_extraCaps(info) != 0u) {
-            *badge_out = badge;
-            *info_out = info;
-            received = 1;
-            break;
-        }
-        if (hios_supervisor_read_tsc(NULL) - start >=
-            HIOS_SUPERVISOR_IPC_TIMEOUT_TICKS)
-            break;
-        seL4_Yield();
-    }
-
-    const int restore = hios_supervisor_set_root_priority(seL4_MaxPrio);
-    return received != 0 && restore == 0 ? 0 : -1;
+    *info_out = seL4_RecvWithMRs(
+        endpoint, badge_out, NULL, NULL, NULL, NULL);
+    return hios_supervisor_set_root_priority(seL4_MaxPrio);
 }
 
 static int run_vfs_rpc_endpoint_transport(seL4_CPtr endpoint,
@@ -3898,7 +3877,7 @@ static int run_vfs_rpc_endpoint_transport(seL4_CPtr endpoint,
      */
     seL4_Word ready_badge = 0u;
     seL4_MessageInfo_t ready_info;
-    if (hios_vfs_rpc_receive_bounded(
+    if (hios_vfs_rpc_receive(
             endpoint, &ready_badge, &ready_info) != 0) {
         puts("HIOS_VFS_RPC_ENDPOINT_ERROR client_ready_timeout");
         (void)hios_vfs_rpc_revoke_client(&hios_vfs_rpc_server, session);
@@ -3939,7 +3918,7 @@ static int run_vfs_rpc_endpoint_transport(seL4_CPtr endpoint,
          request_index < HIOS_VFS_RPC_ENDPOINT_REQUESTS; ++request_index) {
         seL4_Word badge = 0u;
         seL4_MessageInfo_t info;
-        if (hios_vfs_rpc_receive_bounded(endpoint, &badge, &info) != 0) {
+        if (hios_vfs_rpc_receive(endpoint, &badge, &info) != 0) {
             printf("HIOS_VFS_RPC_ENDPOINT_ERROR request_timeout index=%u\n",
                    request_index);
             result = -1;
