@@ -564,7 +564,7 @@ jobs:
             -DHIOS_FAULT_INJECT_SUPERVISOR_HANG_AFTER_READY=ON
           run_fault_case supervisor-hang \
             'HIOS_SUPERVISOR_IPC_ERROR rpc id=1 opcode=1 status=-6'
-          if ! grep -Fq 'HIOS_SUPERVISOR_TCB_READY' "$RUNNER_TEMP/supervisor-hang-combined.log"; then
+          if ! grep -Fq 'HIOS_PERSISTENT_SUPERVISOR_TCB_READY' "$RUNNER_TEMP/supervisor-hang-combined.log"; then
             echo "Supervisor hang test did not pass the READY handshake first"
             exit 1
           fi
