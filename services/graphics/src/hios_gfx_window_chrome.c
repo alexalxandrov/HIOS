@@ -1,0 +1,214 @@
+/* HIOS dark Liquid Glass window chrome. SPDX-License-Identifier: MIT. */
+#include "hios_gfx_window_chrome.h"
+
+#include <limits.h>
+#include <stdint.h>
+
+const hios_gfx_window_chrome_style_t HIOS_GFX_WINDOW_CHROME_DARK = {
+    .glass = &HIOS_GFX_GLASS_DARK_PANEL,
+    .close_color = UINT32_C(0xffff625a),
+    .minimize_color = UINT32_C(0xffffbd44),
+    .maximize_color = UINT32_C(0xff30d158),
+    .control_border_color = UINT32_C(0x80607080),
+    .title_color = UINT32_C(0xffe7edf5),
+    .separator_color = UINT32_C(0x50607080),
+    .titlebar_height = 36u,
+    .control_diameter = 12u,
+    .control_border_diameter = 14u,
+    .control_first_center_x = 18u,
+    .control_center_spacing = 18u,
+    .title_left = 76u,
+    .title_baseline = 23u,
+    .title_right_padding = 12u
+};
+
+static int premultiplied_color_valid(uint32_t color)
+{
+    const uint32_t alpha = color >> 24;
+    return ((color >> 16) & 0xffu) <= alpha &&
+        ((color >> 8) & 0xffu) <= alpha &&
+        (color & 0xffu) <= alpha;
+}
+
+static int chrome_style_valid(const hios_gfx_window_chrome_style_t *style)
+{
+    if (style == NULL || style->glass == NULL ||
+        style->titlebar_height < HIOS_GFX_WINDOW_CHROME_TITLEBAR_MIN_HEIGHT ||
+        style->control_diameter < 4u ||
+        style->control_border_diameter <= style->control_diameter ||
+        style->control_border_diameter > style->titlebar_height - 4u ||
+        style->control_center_spacing <= style->control_border_diameter ||
+        style->title_baseline >= style->titlebar_height ||
+        style->title_left <= (uint32_t)style->control_first_center_x +
+            2u * style->control_center_spacing +
+            style->control_border_diameter / 2u ||
+        style->title_right_padding == 0u)
+        return 0;
+    return premultiplied_color_valid(style->close_color) &&
+        premultiplied_color_valid(style->minimize_color) &&
+        premultiplied_color_valid(style->maximize_color) &&
+        premultiplied_color_valid(style->control_border_color) &&
+        premultiplied_color_valid(style->title_color) &&
+        premultiplied_color_valid(style->separator_color);
+}
+
+static uint32_t mul_255(uint32_t a, uint32_t b)
+{
+    return (a * b + 127u) / 255u;
+}
+
+static void blend_pixel(
+    hios_gfx_surface_t *surface, int32_t x, int32_t y,
+    uint32_t color, uint32_t coverage)
+{
+    if (coverage == 0u || x < 0 || y < 0 ||
+        (uint32_t)x >= surface->width || (uint32_t)y >= surface->height)
+        return;
+    uint32_t *pixel = &surface->pixels[
+        (size_t)(uint32_t)y * surface->stride_pixels + (uint32_t)x];
+    const uint32_t source_alpha = mul_255(color >> 24, coverage);
+    const uint32_t inverse = 255u - source_alpha;
+    const uint32_t source_red = mul_255((color >> 16) & 0xffu, coverage);
+    const uint32_t source_green = mul_255((color >> 8) & 0xffu, coverage);
+    const uint32_t source_blue = mul_255(color & 0xffu, coverage);
+    const uint32_t destination = *pixel;
+    const uint32_t destination_alpha = destination >> 24;
+    const uint32_t out_alpha = source_alpha +
+        mul_255(destination_alpha, inverse);
+    const uint32_t out_red = source_red +
+        mul_255((destination >> 16) & 0xffu, inverse);
+    const uint32_t out_green = source_green +
+        mul_255((destination >> 8) & 0xffu, inverse);
+    const uint32_t out_blue = source_blue +
+        mul_255(destination & 0xffu, inverse);
+    *pixel = (out_alpha << 24) | (out_red << 16) |
+        (out_green << 8) | out_blue;
+}
+
+static void draw_antialiased_circle(
+    hios_gfx_surface_t *surface, int32_t center_x, int32_t center_y,
+    uint32_t diameter, uint32_t color)
+{
+    const int64_t radius8 = (int64_t)diameter * 4;
+    const int64_t radius_squared = radius8 * radius8;
+    const int32_t radius = (int32_t)((diameter + 1u) / 2u);
+    const int32_t x0 = center_x - radius - 1;
+    const int32_t y0 = center_y - radius - 1;
+    const int32_t x1 = center_x + radius + 1;
+    const int32_t y1 = center_y + radius + 1;
+    for (int32_t y = y0; y <= y1; ++y) {
+        for (int32_t x = x0; x <= x1; ++x) {
+            uint32_t covered = 0u;
+            for (uint32_t sy = 0u; sy < 4u; ++sy) {
+                for (uint32_t sx = 0u; sx < 4u; ++sx) {
+                    const int64_t sample_x8 = (int64_t)x * 8 + (int64_t)sx * 2 + 1;
+                    const int64_t sample_y8 = (int64_t)y * 8 + (int64_t)sy * 2 + 1;
+                    const int64_t center_x8 = (int64_t)center_x * 8 + 4;
+                    const int64_t center_y8 = (int64_t)center_y * 8 + 4;
+                    const int64_t dx = sample_x8 - center_x8;
+                    const int64_t dy = sample_y8 - center_y8;
+                    if (dx * dx + dy * dy <= radius_squared) ++covered;
+                }
+            }
+            blend_pixel(surface, x, y, color, (covered * 255u + 8u) / 16u);
+        }
+    }
+}
+
+static int surface_valid(const hios_gfx_surface_t *surface)
+{
+    hios_gfx_surface_t check;
+    if (surface == NULL) return 0;
+    return hios_gfx_surface_init(
+        &check, surface->width, surface->height, surface->stride_pixels,
+        surface->format, surface->pixels, surface->buffer_bytes) == HIOS_GFX_OK;
+}
+
+size_t hios_gfx_window_chrome_workspace_bytes(
+    const hios_gfx_surface_t *surface,
+    int32_t x, int32_t y, int32_t width, int32_t height,
+    const hios_gfx_window_chrome_style_t *style)
+{
+    if (!surface_valid(surface) || !chrome_style_valid(style) ||
+        x < 0 || y < 0 || width <= 0 || height < (int32_t)style->titlebar_height ||
+        (int64_t)x + width > surface->width ||
+        (int64_t)y + style->titlebar_height > surface->height ||
+        width < (int32_t)style->title_left + style->title_right_padding + 1)
+        return 0u;
+    return hios_gfx_blur_workspace_bytes(
+        surface, x, y, width, style->titlebar_height,
+        style->glass->blur_radius);
+}
+
+hios_gfx_status_t hios_gfx_draw_window_chrome(
+    hios_gfx_surface_t *surface,
+    int32_t x, int32_t y, int32_t width, int32_t height,
+    const hios_gfx_font_t *font,
+    const uint32_t *title_codepoints, size_t title_count,
+    const hios_gfx_window_chrome_style_t *style,
+    void *workspace, size_t workspace_bytes)
+{
+    if (!surface_valid(surface) || !chrome_style_valid(style) ||
+        x < 0 || y < 0 || width <= 0 || height < (int32_t)style->titlebar_height ||
+        (int64_t)x + width > surface->width ||
+        (int64_t)y + style->titlebar_height > surface->height ||
+        width < (int32_t)style->title_left + style->title_right_padding + 1 ||
+        title_count > HIOS_GFX_MAX_TEXT_CODEPOINTS ||
+        (title_count != 0u && (font == NULL || title_codepoints == NULL)))
+        return HIOS_GFX_BAD_ARGUMENT;
+
+    const size_t required = hios_gfx_window_chrome_workspace_bytes(
+        surface, x, y, width, height, style);
+    if (required != 0u && (workspace == NULL || workspace_bytes < required))
+        return HIOS_GFX_BUFFER_TOO_SMALL;
+    if (required == 0u && style->glass->blur_radius != 0u)
+        return HIOS_GFX_BAD_ARGUMENT;
+
+    hios_gfx_status_t status = hios_gfx_draw_glass_panel(
+        surface, x, y, width, style->titlebar_height, style->glass,
+        workspace, workspace_bytes);
+    if (status != HIOS_GFX_OK) return status;
+
+    const int32_t center_y = y + style->titlebar_height / 2;
+    const uint32_t colors[3] = {
+        style->close_color, style->minimize_color, style->maximize_color
+    };
+    for (uint32_t i = 0u; i < 3u; ++i) {
+        const int32_t center_x = x + style->control_first_center_x +
+            (int32_t)(i * style->control_center_spacing);
+        draw_antialiased_circle(surface, center_x, center_y,
+            style->control_border_diameter, style->control_border_color);
+        draw_antialiased_circle(surface, center_x, center_y,
+            style->control_diameter, colors[i]);
+    }
+
+    status = hios_gfx_fill_rect(
+        surface, x, y + style->titlebar_height - 1, width, 1,
+        style->separator_color);
+    if (status != HIOS_GFX_OK) return status;
+
+    if (title_count != 0u) {
+        const size_t offset_pixels = (size_t)(uint32_t)y *
+            surface->stride_pixels + (uint32_t)(x + style->title_left);
+        if (offset_pixels > SIZE_MAX / sizeof(uint32_t))
+            return HIOS_GFX_BAD_GEOMETRY;
+        const size_t offset_bytes = offset_pixels * sizeof(uint32_t);
+        if (offset_bytes > surface->buffer_bytes)
+            return HIOS_GFX_BUFFER_TOO_SMALL;
+        hios_gfx_surface_t title_view;
+        const uint32_t view_width = (uint32_t)(width -
+            style->title_left - style->title_right_padding);
+        status = hios_gfx_surface_init(
+            &title_view, view_width, style->titlebar_height,
+            surface->stride_pixels, surface->format,
+            surface->pixels + offset_pixels,
+            surface->buffer_bytes - offset_bytes);
+        if (status != HIOS_GFX_OK) return status;
+        int32_t pen_x = 0, pen_y = 0;
+        status = hios_gfx_draw_text(
+            &title_view, font, title_codepoints, title_count,
+            0, style->title_baseline, style->title_color, &pen_x, &pen_y);
+        if (status != HIOS_GFX_OK) return status;
+    }
+    return HIOS_GFX_OK;
+}
