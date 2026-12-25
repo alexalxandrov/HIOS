@@ -266,6 +266,9 @@ static int hios_service_vfs_rpc_client_test(void)
     hios_vfs_rpc_shared_page_t *shared =
         (hios_vfs_rpc_shared_page_t *)(uintptr_t)HIOS_SERVICE_SHARED_VADDR;
     if (shared->session == 0u) return -1;
+    ((volatile seL4_Word *)HIOS_SERVICE_SHARED_VADDR)[7] =
+        (seL4_Word)HIOS_VFS_RPC_CLIENT_READY_MAGIC;
+    __asm__ volatile("mfence" ::: "memory");
 
     if (hios_vfs_rpc_client_call(shared, 1u, HIOS_VFS_RPC_OP_STAT,
             "/hello.txt", 10u, 0u, 0u, 0u, HIOS_VFS_RPC_OK) != 0 ||
