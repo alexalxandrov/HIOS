@@ -2,7 +2,7 @@
 
 ## Latest integration — 2026-12-25 (read-only VFS namespace, Supervisor IPC, graphics and filesystems)
 
-Current `main`: `fcb9befd2b694a2ff882bf78d8f15c9863d761f2`.
+PR #73 implementation merge: `fcb9befd2b694a2ff882bf78d8f15c9863d761f2`.
 
 - PR [#69](https://github.com/alexalxandrov/HIOS/pull/69) merged dark Liquid Glass material primitives over the CPU software graphics core; PR [#71](https://github.com/alexalxandrov/HIOS/pull/71) added 4-byte blur-workspace alignment validation. Host graphics, ASan/UBSan, CMake/CTest, shared Python and disposable QEMU checks passed on their exact PR heads.
 - PR [#70](https://github.com/alexalxandrov/HIOS/pull/70) merged a GPT-selected, read-only FatFs R0.16/FAT32 backend. It uses a pinned patched source snapshot, a bounded partition-relative block adapter and a synthetic in-memory GPT/FAT32 fixture. Storage host tests, ASan/UBSan, CMake/CTest, shared Python and disposable QEMU checks passed on its exact final PR head.

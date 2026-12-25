@@ -1,6 +1,6 @@
 ## 2026-12-25 — main after common read-only VFS namespace (PR #73)
 
-Current `main`: `fcb9befd2b694a2ff882bf78d8f15c9863d761f2`.
+PR #73 implementation merge: `fcb9befd2b694a2ff882bf78d8f15c9863d761f2`.
 
 - PR [#73](https://github.com/alexalxandrov/HIOS/pull/73) adds a fixed-capacity, heap-free read-only VFS namespace with eight mount slots and sixteen generation-tagged file handles.
 - Longest-prefix mount routing is boundary-aware; namespace paths must be canonical absolute paths and reject dot segments, repeated separators, backslashes, and trailing slashes. Stale mount/file IDs are rejected, and unmount returns BUSY while handles remain open.
