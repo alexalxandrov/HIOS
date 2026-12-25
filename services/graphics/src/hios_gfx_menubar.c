@@ -277,14 +277,20 @@ hios_gfx_status_t hios_gfx_menubar_layout(
 {
     if (layout_out == NULL ||
         ranges_overlap(layout_out, sizeof(*layout_out), menubar, sizeof(*menubar)) ||
-        ranges_overlap(layout_out, sizeof(*layout_out), style, sizeof(*style)))
+        ranges_overlap(layout_out, sizeof(*layout_out), style, sizeof(*style)) ||
+        ranges_overlap(layout_out, sizeof(*layout_out), font, sizeof(*font)) ||
+        (font != NULL && ranges_overlap(layout_out, sizeof(*layout_out),
+            font->glyphs, (size_t)font->glyph_count * sizeof(font->glyphs[0]))))
         return HIOS_GFX_BAD_ARGUMENT;
     hios_gfx_status_t status = menubar_validate(menubar);
     if (status != HIOS_GFX_OK) return status;
     status = style_validate(style);
     if (status != HIOS_GFX_OK) return status;
-    if (screen_width == 0u || screen_height < style->height ||
-        screen_width > HIOS_GFX_MAX_DIMENSION ||
+    if (font == NULL || font->line_height > style->height)
+        return HIOS_GFX_BAD_GEOMETRY;
+    if (screen_width == 0u || screen_width > HIOS_GFX_MAX_DIMENSION ||
+        screen_height < style->height ||
+        screen_height > HIOS_GFX_MAX_DIMENSION ||
         screen_height > HIOS_GFX_MAX_DIMENSION)
         return HIOS_GFX_BAD_GEOMETRY;
 
@@ -504,7 +510,10 @@ hios_gfx_status_t hios_gfx_menubar_hit_test(
 {
     if (hit_out == NULL ||
         ranges_overlap(hit_out, sizeof(*hit_out), menubar, sizeof(*menubar)) ||
-        ranges_overlap(hit_out, sizeof(*hit_out), style, sizeof(*style)))
+        ranges_overlap(hit_out, sizeof(*hit_out), style, sizeof(*style)) ||
+        ranges_overlap(hit_out, sizeof(*hit_out), font, sizeof(*font)) ||
+        (font != NULL && ranges_overlap(hit_out, sizeof(*hit_out),
+            font->glyphs, (size_t)font->glyph_count * sizeof(font->glyphs[0]))))
         return HIOS_GFX_BAD_ARGUMENT;
     hios_gfx_menubar_layout_t layout;
     hios_gfx_status_t status = hios_gfx_menubar_layout(
