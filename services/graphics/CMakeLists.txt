@@ -14,7 +14,8 @@ include(CTest)
 if(BUILD_TESTING)
   add_executable(hios-display-service-test
     ../../tests/c/hios_display_service_test.c
-    src/hios_display_service.c)
+    src/hios_display_service.c
+    src/hios_graphics.c)
   target_include_directories(hios-display-service-test PRIVATE include)
   target_compile_options(hios-display-service-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
   add_test(NAME hios-display-service COMMAND hios-display-service-test)
