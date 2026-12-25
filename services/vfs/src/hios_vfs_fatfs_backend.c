@@ -54,8 +54,9 @@ static hios_vfs_status_t fatfs_backend_read(
 }
 
 static const hios_vfs_backend_ops_t fatfs_ops = {
-    fatfs_backend_stat,
-    fatfs_backend_read
+    .stat = fatfs_backend_stat,
+    .read = fatfs_backend_read,
+    .readdir = NULL
 };
 
 const hios_vfs_backend_ops_t *hios_vfs_fatfs_backend(void)
