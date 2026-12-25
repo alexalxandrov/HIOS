@@ -98,6 +98,11 @@ int main(void)
     CHECK(target_pixels[5] == 0xff00ff00u);
     CHECK(target_pixels[6] == 0xffff0000u);
     CHECK(target_pixels[0] == 0xff0000ffu);
+    CHECK(paint.count == 1u); /* composition never clears before presentation */
+    hios_gfx_damage_t mismatched;
+    CHECK(hios_gfx_damage_init(&mismatched, 3u, 4u) == HIOS_GFX_OK);
+    CHECK(hios_gfx_compositor_compose_damage(
+          &compositor, &mismatched, 0xff0000ffu) == HIOS_GFX_BAD_GEOMETRY);
     CHECK(hios_gfx_compositor_compose_region(
           &compositor, 0, 0, -1, 1, 0xff0000ffu) ==
           HIOS_GFX_BAD_GEOMETRY);
