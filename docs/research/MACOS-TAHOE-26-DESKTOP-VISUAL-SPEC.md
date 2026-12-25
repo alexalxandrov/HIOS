@@ -40,7 +40,9 @@ Existing repository work includes CPU-side software graphics/material primitives
 
 **Stage B progress — Control Center:** a right-anchored dark glass overlay lays out a fixed set of toggle tiles and value sliders below the menu bar, renders bounded switch/track/thumb geometry, and reports hit-tested toggle IDs or slider percentages. Its state is explicitly local presentation state; it does not claim to change Wi-Fi, Bluetooth, display brightness, audio or other device services.
 
-**Stage B progress — application menus:** a floating glass dropdown supports fixed-capacity command rows, separators, checked/disabled states, shortcut labels, selected-row highlight and screen-edge-aware placement. A menu controller now binds each menu-bar ID to its dropdown, switches/ closes the open menu, derives the anchor from the measured bar layout and returns validated command IDs without dispatching them. Nested submenus, keyboard navigation, outside-click dismissal and command execution remain higher-level responsibilities.
+**Stage B progress — application menus:** a floating glass dropdown supports fixed-capacity command rows, separators, checked/disabled states, shortcut labels, selected-row highlight and screen-edge-aware placement. A menu controller binds each menu-bar ID to its dropdown, switches/closes the open menu, derives the anchor from measured bar geometry and returns validated command IDs without dispatching them.
+
+**Stage B progress — integrated desktop frame:** Desktop Shell now validates the menu bar, popover, Control Center and Dock layouts before writing pixels, computes the maximum common blur workspace, then renders in z-order over a caller-precomposed wallpaper/window scene. Its pointer-down router prioritizes open popovers, Control Center, menu bar and Dock; transient overlays dismiss on outside clicks and Control Center/menu states are mutually exclusive. The shell returns typed events, never executes app/system commands. Wallpaper generation, application-window composition, hardware input, keyboard/focus navigation and app lifecycle remain separate milestones.
 
 The following staged work is the required path:
 
