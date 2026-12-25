@@ -1,6 +1,8 @@
 /* Bounded GOP debug-surface geometry. SPDX-License-Identifier: MIT. */
 #include "hios_framebuffer.h"
 
+#include <stddef.h>
+
 hios_framebuffer_plan_status_t hios_framebuffer_plan_debug_mapping(
     const hios_framebuffer_descriptor_t *fb,
     hios_framebuffer_mapping_plan_t *plan)
