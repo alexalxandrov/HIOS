@@ -107,6 +107,10 @@ hios_gfx_status_t hios_gfx_scene_get_info(
 hios_gfx_status_t hios_gfx_scene_compose_damage(
     hios_gfx_scene_t *scene, uint32_t background);
 
+hios_gfx_status_t hios_gfx_scene_compose_damage_with_background(
+    hios_gfx_scene_t *scene,
+    const hios_gfx_surface_t *background_surface);
+
 hios_gfx_status_t hios_gfx_scene_clear_damage(hios_gfx_scene_t *scene);
 
 #ifdef __cplusplus
