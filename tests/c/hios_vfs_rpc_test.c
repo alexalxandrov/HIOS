@@ -66,7 +66,9 @@ static hios_vfs_status_t fixture_read(
 static const hios_vfs_backend_ops_t fixture_ops = {
     .stat = fixture_stat,
     .read = fixture_read,
-    .readdir = NULL
+    .opendir = NULL,
+    .readdir = NULL,
+    .closedir = NULL
 };
 
 static void request_init(hios_vfs_rpc_request_t *request,
