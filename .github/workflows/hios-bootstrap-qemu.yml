@@ -25,6 +25,8 @@ on:
       - feature/hios-tsc-clock-conversion-20261224
     paths:
       - "bootstrap/**"
+      - "services/vfs/**"
+      - "services/storage/include/**"
       - "tools/verify_hios_child_elf.py"
       - "tools/verify_multiboot2_framebuffer_header.py"
       - "tools/hios_build_manifest.py"
@@ -49,6 +51,10 @@ on:
       - feature/independent-client-restart-prototype
       - feature/supervisor-event-loop-prototype
     paths:
+      - "bootstrap/**"
+      - "services/vfs/**"
+      - "services/storage/include/**"
+      - ".github/workflows/hios-bootstrap-qemu.yml"
 
 permissions:
   contents: read
@@ -158,11 +164,16 @@ jobs:
         run: |
           set -Eeuo pipefail
           cp -a "$GITHUB_WORKSPACE/bootstrap" "$RUNNER_TEMP/hios-workspace/HIOS"
+          mkdir -p "$RUNNER_TEMP/hios-workspace/services/storage"
+          cp -a "$GITHUB_WORKSPACE/services/vfs" "$RUNNER_TEMP/hios-workspace/services/vfs"
+          cp -a "$GITHUB_WORKSPACE/services/storage/include" "$RUNNER_TEMP/hios-workspace/services/storage/include"
           mkdir -p "$RUNNER_TEMP/hios-workspace/tools"
           cp "$GITHUB_WORKSPACE/tools/verify_hios_child_elf.py" \
             "$RUNNER_TEMP/hios-workspace/tools/verify_hios_child_elf.py"
           test -f "$RUNNER_TEMP/hios-workspace/HIOS/CMakeLists.txt"
           test -f "$RUNNER_TEMP/hios-workspace/HIOS/src/main.c"
+          test -f "$RUNNER_TEMP/hios-workspace/services/vfs/src/hios_vfs_rpc.c"
+          test -f "$RUNNER_TEMP/hios-workspace/services/storage/include/hios_ext2.h"
           test -f "$RUNNER_TEMP/hios-workspace/tools/verify_hios_child_elf.py"
 
       - name: Configure HIOS root task
