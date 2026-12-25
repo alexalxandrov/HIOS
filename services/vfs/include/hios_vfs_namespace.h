@@ -128,7 +128,7 @@ hios_vfs_status_t hios_vfs_namespace_opendir(
     hios_vfs_dir_t *directory);
 
 hios_vfs_status_t hios_vfs_namespace_readdir(
-    const hios_vfs_namespace_t *ns, hios_vfs_dir_t directory,
+    hios_vfs_namespace_t *ns, hios_vfs_dir_t directory,
     hios_vfs_dirent_t *result);
 
 hios_vfs_status_t hios_vfs_namespace_closedir(
