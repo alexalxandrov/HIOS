@@ -559,14 +559,6 @@ def main() -> int:
 
     edit(
         "include/arch/x86/arch/kernel/boot.h",
-        "    vptr_t     v_entry;   /* entry point (virtual address) of userland image */",
-        "    vptr_t     v_entry;   /* entry point (virtual address) of userland image */\n"
-        "    Elf_Header_t *elf_file; /* original GRUB module used for initial frame permissions */",
-        label="retain initial task ELF program headers during kernel boot",
-    )
-
-    edit(
-        "include/arch/x86/arch/kernel/boot.h",
         "cap_t create_mapped_it_frame_cap(cap_t pd_cap, pptr_t pptr, vptr_t vptr, asid_t asid, bool_t use_large,\n"
         "                                 bool_t executable);",
         "#ifdef CONFIG_ARCH_X86_64\n"
