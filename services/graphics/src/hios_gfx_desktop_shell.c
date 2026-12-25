@@ -23,6 +23,14 @@ static hios_gfx_status_t shell_validate(
         shell->menu_controller == NULL || shell->menubar_style == NULL ||
         shell->dock_style == NULL || shell->control_center_style == NULL ||
         shell->menu_popover_style == NULL ||
+        ((shell->launcher == NULL) != (shell->launcher_style == NULL)) ||
+        (shell->launcher != NULL &&
+         (shell->launcher->magic != HIOS_GFX_LAUNCHER_MAGIC ||
+          shell->launcher->app_count == 0u ||
+          shell->launcher->app_count > HIOS_GFX_LAUNCHER_MAX_APPS ||
+          shell->launcher->query_length > HIOS_GFX_LAUNCHER_QUERY_CODEPOINTS ||
+          shell->launcher->open > 1u ||
+          shell->launcher_style->background == NULL)) ||
         shell->font->glyph_count > HIOS_GFX_MAX_GLYPHS ||
         (shell->font->glyph_count != 0u && shell->font->glyphs == NULL) ||
         shell->menu_controller->menubar != shell->menubar)
@@ -84,6 +92,16 @@ static int memory_aliases_shell_data(
         OVERLAPS(shell->dock_style, sizeof(*shell->dock_style)) ||
         OVERLAPS(shell->control_center_style, sizeof(*shell->control_center_style)) ||
         OVERLAPS(shell->menu_popover_style, sizeof(*shell->menu_popover_style)) ||
+        (shell->launcher != NULL &&
+         (OVERLAPS(shell->launcher, sizeof(*shell->launcher)) ||
+          OVERLAPS(shell->launcher_style, sizeof(*shell->launcher_style)) ||
+          OVERLAPS(shell->launcher_style->background,
+                   sizeof(*shell->launcher_style->background)))) ||
+        (shell->launcher != NULL &&
+         (OVERLAPS(shell->launcher, sizeof(*shell->launcher)) ||
+          OVERLAPS(shell->launcher_style, sizeof(*shell->launcher_style)) ||
+          OVERLAPS(shell->launcher_style->background,
+                   sizeof(*shell->launcher_style->background)))) ||
         OVERLAPS(shell->menubar_style->background,
                  sizeof(*shell->menubar_style->background)) ||
         OVERLAPS(shell->dock_style->panel, sizeof(*shell->dock_style->panel)) ||
@@ -319,6 +337,44 @@ hios_gfx_status_t hios_gfx_desktop_shell_attach_scene(
     return HIOS_GFX_OK;
 }
 
+hios_gfx_status_t hios_gfx_desktop_shell_attach_launcher(
+    hios_gfx_desktop_shell_t *shell,
+    hios_gfx_launcher_t *launcher,
+    const hios_gfx_launcher_style_t *launcher_style)
+{
+    hios_gfx_status_t status = shell_validate(shell);
+    if (status != HIOS_GFX_OK || launcher == NULL || launcher_style == NULL ||
+        launcher->magic != HIOS_GFX_LAUNCHER_MAGIC ||
+        launcher_style->background == NULL ||
+        ranges_overlap(shell, sizeof(*shell), launcher, sizeof(*launcher)) ||
+        ranges_overlap(shell, sizeof(*shell), launcher_style,
+                       sizeof(*launcher_style)) ||
+        ranges_overlap(launcher, sizeof(*launcher),
+                       launcher_style, sizeof(*launcher_style)) ||
+        ranges_overlap(shell->surface->pixels,
+            (size_t)shell->surface->stride_pixels * shell->surface->height *
+                sizeof(uint32_t),
+            launcher, sizeof(*launcher)) ||
+        ranges_overlap(shell->surface->pixels,
+            (size_t)shell->surface->stride_pixels * shell->surface->height *
+                sizeof(uint32_t),
+            launcher_style, sizeof(*launcher_style)) ||
+        ranges_overlap(shell->surface->pixels,
+            (size_t)shell->surface->stride_pixels * shell->surface->height *
+                sizeof(uint32_t),
+            launcher_style->background,
+            sizeof(*launcher_style->background)))
+        return HIOS_GFX_BAD_ARGUMENT;
+
+    hios_gfx_desktop_shell_t candidate = *shell;
+    candidate.launcher = launcher;
+    candidate.launcher_style = launcher_style;
+    status = shell_validate(&candidate);
+    if (status != HIOS_GFX_OK) return status;
+    *shell = candidate;
+    return HIOS_GFX_OK;
+}
+
 hios_gfx_status_t hios_gfx_desktop_shell_render(
     const hios_gfx_desktop_shell_t *shell,
     void *workspace, size_t workspace_bytes)
@@ -388,6 +444,19 @@ hios_gfx_status_t hios_gfx_desktop_shell_render(
                 shell->surface, popover_layout.x, popover_layout.y,
                 popover_layout.width, popover_layout.height,
                 shell->menu_popover_style->background->blur_radius));
+    }
+
+    hios_gfx_launcher_layout_t launcher_layout;
+    if (shell->launcher != NULL && shell->launcher->open != 0u) {
+        status = hios_gfx_launcher_layout(
+            shell->launcher, shell->launcher_style, shell->font,
+            shell->surface->width, shell->surface->height, &launcher_layout);
+        if (status != HIOS_GFX_OK) return status;
+        required_workspace = max_workspace(required_workspace,
+            hios_gfx_blur_workspace_bytes(
+                shell->surface, launcher_layout.x, launcher_layout.y,
+                launcher_layout.width, launcher_layout.height,
+                shell->launcher_style->background->blur_radius));
     }
 
     if (shell->scene != NULL) {
@@ -473,9 +542,16 @@ hios_gfx_status_t hios_gfx_desktop_shell_render(
         if (status != HIOS_GFX_OK) return status;
     }
 
-    return hios_gfx_dock_render(
+    status = hios_gfx_dock_render(
         shell->surface, shell->dock, shell->dock_style,
         workspace, workspace_bytes);
+    if (status != HIOS_GFX_OK) return status;
+
+    if (shell->launcher != NULL && shell->launcher->open != 0u)
+        return hios_gfx_launcher_render(
+            shell->surface, shell->launcher, shell->launcher_style,
+            shell->font, workspace, workspace_bytes);
+    return HIOS_GFX_OK;
 }
 
 static hios_gfx_status_t route_menu_bar_hit(
@@ -579,6 +655,50 @@ hios_gfx_status_t hios_gfx_desktop_shell_pointer_down(
         .window = 0u,
         .window_hit = HIOS_GFX_WINDOW_CHROME_HIT_NONE
     };
+
+    if (shell->launcher != NULL && shell->launcher->open != 0u) {
+        hios_gfx_launcher_layout_t layout;
+        status = hios_gfx_launcher_layout(
+            shell->launcher, shell->launcher_style, shell->font,
+            shell->surface->width, shell->surface->height, &layout);
+        if (status != HIOS_GFX_OK) return status;
+        const int64_t right = (int64_t)layout.x + layout.width;
+        const int64_t bottom = (int64_t)layout.y + layout.height;
+        if ((int64_t)screen_x >= layout.x && (int64_t)screen_x < right &&
+            (int64_t)screen_y >= layout.y && (int64_t)screen_y < bottom) {
+            for (uint32_t i = 0u; i < layout.visible_count; ++i) {
+                const int64_t row_right =
+                    (int64_t)layout.rows[i].x + layout.rows[i].width;
+                const int64_t row_bottom =
+                    (int64_t)layout.rows[i].y + layout.rows[i].height;
+                if ((int64_t)screen_x < layout.rows[i].x ||
+                    (int64_t)screen_x >= row_right ||
+                    (int64_t)screen_y < layout.rows[i].y ||
+                    (int64_t)screen_y >= row_bottom)
+                    continue;
+                const uint32_t app_index = layout.rows[i].app_index;
+                if (app_index >= shell->launcher->app_count)
+                    return HIOS_GFX_CORRUPT_STATE;
+                const hios_gfx_launcher_app_t *app =
+                    &shell->launcher->apps[app_index];
+                if ((app->flags & HIOS_GFX_LAUNCHER_APP_DISABLED) != 0u) {
+                    *event_out = event;
+                    return HIOS_GFX_OK;
+                }
+                event.kind = HIOS_GFX_DESKTOP_EVENT_APP_LAUNCH_REQUESTED;
+                event.item_id = app->app_id;
+                event.item_index = shell->launcher->first_visible_result + i;
+                status = hios_gfx_launcher_set_open(shell->launcher, 0);
+                if (status != HIOS_GFX_OK) return status;
+                *event_out = event;
+                return HIOS_GFX_OK;
+            }
+            *event_out = event;
+            return HIOS_GFX_OK;
+        }
+        status = hios_gfx_launcher_set_open(shell->launcher, 0);
+        if (status != HIOS_GFX_OK) return status;
+    }
 
     hios_gfx_menubar_hit_t bar_hit;
     const hios_gfx_status_t bar_status = hios_gfx_menubar_hit_test(
@@ -875,6 +995,58 @@ static hios_gfx_status_t move_menu_highlight(
     return HIOS_GFX_NOT_FOUND;
 }
 
+hios_gfx_status_t hios_gfx_desktop_shell_text_input(
+    hios_gfx_desktop_shell_t *shell,
+    const uint32_t *codepoints, size_t count,
+    hios_gfx_desktop_event_t *event_out)
+{
+    if (event_out == NULL || count > HIOS_GFX_LAUNCHER_QUERY_CODEPOINTS ||
+        (count != 0u && codepoints == NULL) ||
+        ranges_overlap(event_out, sizeof(*event_out), shell, sizeof(*shell)))
+        return HIOS_GFX_BAD_ARGUMENT;
+    hios_gfx_status_t status = shell_validate(shell);
+    if (status != HIOS_GFX_OK) return status;
+    if (memory_aliases_shell_data(shell, event_out, sizeof(*event_out)) ||
+        (count != 0u && memory_aliases_shell_data(
+            shell, codepoints, count * sizeof(uint32_t))))
+        return HIOS_GFX_BAD_ARGUMENT;
+    if (shell->launcher == NULL || shell->launcher->open == 0u)
+        return HIOS_GFX_NOT_FOUND;
+    if (count > HIOS_GFX_LAUNCHER_QUERY_CODEPOINTS -
+                    shell->launcher->query_length)
+        return HIOS_GFX_BUFFER_TOO_SMALL;
+
+    uint32_t query[HIOS_GFX_LAUNCHER_QUERY_CODEPOINTS];
+    const size_t next_length = shell->launcher->query_length + count;
+    memcpy(query, shell->launcher->query,
+           shell->launcher->query_length * sizeof(query[0]));
+    if (count != 0u)
+        memcpy(query + shell->launcher->query_length,
+               codepoints, count * sizeof(query[0]));
+    status = hios_gfx_launcher_set_query(
+        shell->launcher, query, next_length);
+    if (status != HIOS_GFX_OK) return status;
+
+    hios_gfx_desktop_event_t event = {
+        .kind = HIOS_GFX_DESKTOP_EVENT_LAUNCHER_QUERY_CHANGED,
+        .menu_id = 0u,
+        .item_id = 0u,
+        .item_index = shell->launcher->selected_result,
+        .value_percent = 0u,
+        .window = 0u,
+        .window_hit = HIOS_GFX_WINDOW_CHROME_HIT_NONE
+    };
+    if (shell->launcher->selected_result != UINT32_MAX) {
+        const uint32_t index =
+            shell->launcher->result_indices[shell->launcher->selected_result];
+        if (index >= shell->launcher->app_count)
+            return HIOS_GFX_CORRUPT_STATE;
+        event.item_id = shell->launcher->apps[index].app_id;
+    }
+    *event_out = event;
+    return HIOS_GFX_OK;
+}
+
 hios_gfx_status_t hios_gfx_desktop_shell_key_down(
     hios_gfx_desktop_shell_t *shell,
     hios_gfx_desktop_key_t key, uint32_t modifiers,
@@ -886,7 +1058,7 @@ hios_gfx_status_t hios_gfx_desktop_shell_key_down(
         ((modifiers & HIOS_GFX_DESKTOP_MOD_SHIFT) != 0u &&
          key != HIOS_GFX_DESKTOP_KEY_TAB) ||
         key < HIOS_GFX_DESKTOP_KEY_ESCAPE ||
-        key > HIOS_GFX_DESKTOP_KEY_DOWN)
+        key > HIOS_GFX_DESKTOP_KEY_BACKSPACE)
         return HIOS_GFX_BAD_ARGUMENT;
     hios_gfx_status_t status = shell_validate(shell);
     if (status != HIOS_GFX_OK) return status;
@@ -906,7 +1078,38 @@ hios_gfx_status_t hios_gfx_desktop_shell_key_down(
         .window_hit = HIOS_GFX_WINDOW_CHROME_HIT_NONE
     };
 
+    if (key == HIOS_GFX_DESKTOP_KEY_LAUNCHER) {
+        if (shell->launcher == NULL) return HIOS_GFX_NOT_FOUND;
+        const int open = shell->launcher->open == 0u;
+        if (open != 0) {
+            if (shell->menu_controller->active_menu_id != 0u) {
+                status = hios_gfx_menu_controller_open(
+                    shell->menu_controller, 0u);
+                if (status != HIOS_GFX_OK) return status;
+            }
+            if (shell->control_center->open != 0u) {
+                status = hios_gfx_control_center_set_open(
+                    shell->control_center, 0);
+                if (status != HIOS_GFX_OK) return status;
+            }
+        }
+        status = hios_gfx_launcher_set_open(shell->launcher, open);
+        if (status != HIOS_GFX_OK) return status;
+        event.kind = HIOS_GFX_DESKTOP_EVENT_LAUNCHER_TOGGLED;
+        event.value_percent = (uint8_t)open;
+        *event_out = event;
+        return HIOS_GFX_OK;
+    }
+
     if (key == HIOS_GFX_DESKTOP_KEY_ESCAPE) {
+        if (shell->launcher != NULL && shell->launcher->open != 0u) {
+            status = hios_gfx_launcher_set_open(shell->launcher, 0);
+            if (status != HIOS_GFX_OK) return status;
+            event.kind = HIOS_GFX_DESKTOP_EVENT_LAUNCHER_TOGGLED;
+            event.value_percent = 0u;
+            *event_out = event;
+            return HIOS_GFX_OK;
+        }
         if (shell->menu_controller->active_menu_id != 0u) {
             event.menu_id = shell->menu_controller->active_menu_id;
             status = hios_gfx_menu_controller_open(
@@ -929,6 +1132,10 @@ hios_gfx_status_t hios_gfx_desktop_shell_key_down(
     }
 
     if (key == HIOS_GFX_DESKTOP_KEY_TAB) {
+        if (shell->launcher != NULL && shell->launcher->open != 0u) {
+            status = hios_gfx_launcher_set_open(shell->launcher, 0);
+            if (status != HIOS_GFX_OK) return status;
+        }
         if (shell->scene == NULL) return HIOS_GFX_NOT_FOUND;
         if (shell->menu_controller->active_menu_id != 0u) {
             status = hios_gfx_menu_controller_open(
@@ -949,6 +1156,65 @@ hios_gfx_status_t hios_gfx_desktop_shell_key_down(
         event.window = next;
         *event_out = event;
         return HIOS_GFX_OK;
+    }
+
+    if (shell->launcher != NULL && shell->launcher->open != 0u) {
+        if (key == HIOS_GFX_DESKTOP_KEY_BACKSPACE) {
+            if (shell->launcher->query_length == 0u)
+                return HIOS_GFX_NOT_FOUND;
+            uint32_t query[HIOS_GFX_LAUNCHER_QUERY_CODEPOINTS];
+            const size_t next_length = shell->launcher->query_length - 1u;
+            memcpy(query, shell->launcher->query,
+                   next_length * sizeof(query[0]));
+            status = hios_gfx_launcher_set_query(
+                shell->launcher, query, next_length);
+            if (status != HIOS_GFX_OK) return status;
+            event.kind = HIOS_GFX_DESKTOP_EVENT_LAUNCHER_QUERY_CHANGED;
+            event.item_index = shell->launcher->selected_result;
+            if (shell->launcher->selected_result != UINT32_MAX) {
+                const uint32_t index =
+                    shell->launcher->result_indices[
+                        shell->launcher->selected_result];
+                if (index >= shell->launcher->app_count)
+                    return HIOS_GFX_CORRUPT_STATE;
+                event.item_id = shell->launcher->apps[index].app_id;
+            }
+            *event_out = event;
+            return HIOS_GFX_OK;
+        }
+        if (key == HIOS_GFX_DESKTOP_KEY_UP ||
+            key == HIOS_GFX_DESKTOP_KEY_DOWN) {
+            status = hios_gfx_launcher_move_selection(
+                shell->launcher,
+                key == HIOS_GFX_DESKTOP_KEY_DOWN ? 1 : -1);
+            if (status != HIOS_GFX_OK) return status;
+            event.kind = HIOS_GFX_DESKTOP_EVENT_LAUNCHER_SELECTION_CHANGED;
+            event.item_index = shell->launcher->selected_result;
+            if (shell->launcher->selected_result != UINT32_MAX) {
+                const uint32_t index =
+                    shell->launcher->result_indices[
+                        shell->launcher->selected_result];
+                if (index >= shell->launcher->app_count)
+                    return HIOS_GFX_CORRUPT_STATE;
+                event.item_id = shell->launcher->apps[index].app_id;
+            }
+            *event_out = event;
+            return HIOS_GFX_OK;
+        }
+        if (key == HIOS_GFX_DESKTOP_KEY_ENTER) {
+            uint32_t app_id = 0u;
+            status = hios_gfx_launcher_accept_selection(
+                shell->launcher, &app_id);
+            if (status != HIOS_GFX_OK) return status;
+            status = hios_gfx_launcher_set_open(shell->launcher, 0);
+            if (status != HIOS_GFX_OK) return status;
+            event.kind = HIOS_GFX_DESKTOP_EVENT_APP_LAUNCH_REQUESTED;
+            event.item_id = app_id;
+            event.item_index = UINT32_MAX;
+            *event_out = event;
+            return HIOS_GFX_OK;
+        }
+        return HIOS_GFX_NOT_FOUND;
     }
 
     if (shell->menu_controller->active_menu_id == 0u)
