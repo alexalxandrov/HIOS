@@ -837,8 +837,19 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
 
         if (child_populate_frame_from_embedded_elf(
                 ctx, frame_slot, (seL4_Word)ph->vaddr,
-                ph->offset, ph->filesz) != 0 ||
-            child_track_frame_map(ctx, frame_slot, ctx->pml4_slot,
+                ph->offset, ph->filesz) != 0) {
+            return -1;
+        }
+        if (ph->flags == (HIOS_ELF_PF_R | HIOS_ELF_PF_X)) {
+            const seL4_Error seal_result = seL4_X86_Page_MakeExecutable(frame_slot);
+            printf("HIOS_CHILD_FRAME_SEAL name=%s vaddr=0x%" PRIxPTR " result=%u\n",
+                   segment_name, (uintptr_t)ph->vaddr, (unsigned)seal_result);
+            if (seal_result != seL4_NoError) {
+                puts("HIOS_VSPACE_ERROR executable_frame_seal_failed");
+                return -1;
+            }
+        }
+        if (child_track_frame_map(ctx, frame_slot, ctx->pml4_slot,
                                   (seL4_Word)ph->vaddr, child_rights,
                                   segment_name, NULL) != 0) {
             return -1;
@@ -2786,8 +2797,19 @@ static int prepare_service_vspace(seL4_CPtr service_source,
             return -1;
         }
         if (service_populate_dispatch(ctx, frame_slot, HIOS_SERVICE_STAGING_VADDR,
-                                      ph->offset, ph->filesz) != 0 ||
-            service_map_dispatch(ctx, frame_slot, ctx->slots[HIOS_SVC_PML4],
+                                      ph->offset, ph->filesz) != 0) {
+            return -1;
+        }
+        if (ph->flags == (HIOS_ELF_PF_R | HIOS_ELF_PF_X)) {
+            const seL4_Error seal_result = seL4_X86_Page_MakeExecutable(frame_slot);
+            printf("HIOS_SERVICE_FRAME_SEAL role=%s name=%s result=%u\n",
+                   prefix, segment_name, (unsigned)seal_result);
+            if (seal_result != seL4_NoError) {
+                puts("HIOS_SERVICE_ERROR executable_frame_seal_failed");
+                return -1;
+            }
+        }
+        if (service_map_dispatch(ctx, frame_slot, ctx->slots[HIOS_SVC_PML4],
                                  (seL4_Word)ph->vaddr, rights, segment_name) != 0) {
             return -1;
         }
@@ -5249,6 +5271,40 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
         printf("HIOS_EXEC_ERROR unmap_rw_failed result=%u\n", (unsigned)unmap_rw_result);
         return -1;
     }
+
+    /* The kernel must not seal a frame while a second capability to the
+     * same physical frame exists: doing so would leave a writable alias.
+     */
+    const seL4_Error preseal_copy = seL4_CNode_Copy(
+        seL4_CapInitThreadCNode, execute_derived_slot, seL4_WordBits,
+        seL4_CapInitThreadCNode, execute_frame_slot, seL4_WordBits,
+        seL4_ReadWrite);
+    if (preseal_copy != seL4_NoError) {
+        printf("HIOS_EXEC_ERROR preseal_copy_failed result=%u\n", (unsigned)preseal_copy);
+        return -1;
+    }
+    const seL4_Error blocked_seal = seL4_X86_Page_MakeExecutable(execute_frame_slot);
+    printf("HIOS_EXEC_SEAL_NEGATIVE expected=%u actual=%u\n",
+           (unsigned)seL4_RevokeFirst, (unsigned)blocked_seal);
+    if (blocked_seal != seL4_RevokeFirst) {
+        puts("HIOS_EXEC_ERROR seal_allowed_with_duplicate_cap");
+        return -1;
+    }
+    const seL4_Error delete_preseal_copy = seL4_CNode_Delete(
+        seL4_CapInitThreadCNode, execute_derived_slot, seL4_WordBits);
+    if (delete_preseal_copy != seL4_NoError) {
+        printf("HIOS_EXEC_ERROR preseal_copy_delete_failed result=%u\n",
+               (unsigned)delete_preseal_copy);
+        return -1;
+    }
+    const seL4_Error seal_result = seL4_X86_Page_MakeExecutable(execute_frame_slot);
+    printf("HIOS_EXEC_FRAME_SEAL result=%u rights=RO execute=1 mapped=0\n",
+           (unsigned)seal_result);
+    if (seal_result != seL4_NoError) {
+        puts("HIOS_EXEC_ERROR frame_seal_failed");
+        return -1;
+    }
+    puts("HIOS_EXEC_FRAME_SEAL_READY final_capability=1 unmapped=1 readonly=1 execute=1");
 
     const seL4_CapRights_t execute_read =
         seL4_X86_CapRights_setExecute(seL4_CanRead, 1);
