@@ -72,6 +72,11 @@ int main(void)
 
     CHECK(hios_gfx_menubar_init(&menubar, &config) == HIOS_GFX_OK);
     CHECK(menubar.menu_count == 3u && menubar.status_count == 3u);
+    CHECK(HIOS_GFX_MENUBAR_DARK.height == HIOS_GFX_THEME_MENUBAR_HEIGHT);
+    CHECK(HIOS_GFX_MENUBAR_DARK.background->tint ==
+          HIOS_GFX_THEME_MENUBAR_GLASS_TINT);
+    CHECK(HIOS_GFX_MENUBAR_DARK.text_color ==
+          HIOS_GFX_THEME_MENUBAR_TEXT_COLOR);
     CHECK(hios_gfx_menubar_set_open_menu(&menubar, 11u) == HIOS_GFX_OK);
     CHECK(menubar.open_menu_id == 11u);
     CHECK(hios_gfx_menubar_set_open_menu(&menubar, 999u) == HIOS_GFX_NOT_FOUND);
@@ -84,7 +89,7 @@ int main(void)
     CHECK(layout.width == 800 && layout.height == HIOS_GFX_MENUBAR_DARK.height);
     CHECK(layout.menu_count == 3u && layout.status_count == 3u);
     CHECK(layout.menus[0].x < layout.menus[1].x);
-    CHECK(layout.status[0].x > layout.status[1].x);
+    CHECK(layout.status[0].x < layout.status[1].x);
     CHECK(layout.brand_x >= 0 && layout.brand_y >= 0);
 
     const int32_t menu_x = layout.menus[1].x + layout.menus[1].width / 2;
@@ -124,7 +129,7 @@ int main(void)
     CHECK(hios_gfx_menubar_render(
           &surface, &menubar, &HIOS_GFX_MENUBAR_DARK, &font,
           workspace, sizeof(workspace)) == HIOS_GFX_OK);
-    CHECK(pixels[79u * 800u] != UINT32_C(0xff080b10));
+    CHECK(pixels[10u * 800u + 400u] != UINT32_C(0xff080b10));
     CHECK(pixels[40u * 800u] == UINT32_C(0xff080b10));
 
     CHECK(hios_gfx_menubar_set_open_menu(&menubar, 11u) == HIOS_GFX_OK);
