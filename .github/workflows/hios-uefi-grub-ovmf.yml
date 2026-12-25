@@ -34,6 +34,7 @@ on:
       - ".github/workflows/hios-uefi-grub-ovmf.yml"
   pull_request:
     branches:
+      - decision/gop-rwnx-x64-wx-20261225
       - main
       - feature/supervisor-event-loop-prototype
       - feature/hios-tsc-bootinfo-parser-20261224
