@@ -20,7 +20,7 @@ Pointer-down is routed through the topmost visible component: open menu popover,
 
 ## Keyboard contract
 
-The shell accepts logical keys rather than hardware scancodes. The input service is responsible for scancode decoding and keyboard-layout mapping. Escape dismisses the active menu or Control Center; Up/Down cycles through enabled menu items while skipping separators/disabled entries; Enter returns the selected command ID; Tab/Shift+Tab cycles visible focusable windows. The shell reports events and does not execute the returned command.
+The shell accepts logical keys rather than hardware scancodes. The input service is responsible for scancode decoding and keyboard-layout mapping. Escape dismisses the active menu or Control Center; Up/Down cycles through enabled menu items while skipping separators/disabled entries; Enter returns the selected command ID; Tab/Shift+Tab cycles visible focusable windows. The shell reports events and does not execute the returned command. Tab first dismisses Control Center, then traverses the scene focus chain; the caller can redraw the resulting focus state. Shift is accepted only as the Tab modifier in this increment.
 
 ## Boundary
 
