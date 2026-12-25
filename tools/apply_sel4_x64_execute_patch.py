@@ -121,9 +121,32 @@ def main() -> int:
         "                   deviceMemory        /* capFIsDevice             */",
         "                   VMReadWrite,        /* capFVMRights             */\n"
         "                   deviceMemory,       /* capFIsDevice             */\n"
-        "                   !deviceMemory       /* capFExecute              */",
+        "                   0                   /* capFExecute              */",
         count=3,
         label="X64 retyped frame Execute authority initialization",
+    )
+
+    edit(
+        "src/arch/x86/object/objecttype.c",
+        "    switch (cap_get_capType(cap)) {\n"
+        "    case cap_page_table_cap:",
+        "    switch (cap_get_capType(cap)) {\n"
+        "    case cap_frame_cap:\n"
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "        if (cap_frame_cap_get_capFExecute(slot->cap) &&\n"
+        "            cap_frame_cap_get_capFVMRights(slot->cap) == VMReadWrite) {\n"
+        "            userError(\"X86FrameDerive: writable executable source capability rejected.\");\n"
+        "            current_syscall_error.type = seL4_IllegalOperation;\n"
+        "            ret.cap = cap_null_cap_new();\n"
+        "            ret.status = EXCEPTION_SYSCALL_ERROR;\n"
+        "            return ret;\n"
+        "        }\n"
+        "#endif\n"
+        "        ret.cap = cap;\n"
+        "        ret.status = EXCEPTION_NONE;\n"
+        "        return ret;\n"
+        "    case cap_page_table_cap:",
+        label="X64 CNode derivation rejects writable+executable source caps",
     )
 
     edit(
@@ -158,7 +181,7 @@ def main() -> int:
         "src/arch/x86/64/kernel/vspace.c",
         "            wordFromVMRights(VMReadWrite), /* capFVMRights       */\n"
         "            0                              /* capFIsDevice       */",
-        "            wordFromVMRights(VMReadWrite), /* capFVMRights       */\n"
+        "            wordFromVMRights(executable ? VMReadOnly : VMReadWrite), /* capFVMRights */\n"
         "            0,                             /* capFIsDevice       */\n"
         "            executable                     /* capFExecute        */",
         label="boot frame-cap Execute initialization",
@@ -181,6 +204,17 @@ def main() -> int:
         "    cap_t cap = create_it_frame_cap(pptr, vptr, asid, use_large, X86_MappingVSpace, executable);",
         label="boot mapped frame executable argument",
     )
+    edit(
+        "src/arch/x86/64/kernel/vspace.c",
+        "                                      1,                      /* super_user           */\n"
+        "                                      1,                      /* read_write           */\n"
+        "                                      1                       /* present              */",
+        "                                      1,                      /* super_user           */\n"
+        "                                      WritableFromVMRights(cap_frame_cap_get_capFVMRights(frame_cap)), /* read_write */\n"
+        "                                      1                       /* present              */",
+        label="boot PTE writable permission follows boot frame capability",
+    )
+
     edit(
         "src/arch/x86/64/kernel/vspace.c",
         "pde_t CONST makeUserPDELargePage(paddr_t paddr, vm_attributes_t vm_attr, vm_rights_t vm_rights)\n"
@@ -257,7 +291,9 @@ def main() -> int:
         "#else\n"
         "        executable = false;\n"
         "#endif\n"
-        "        if (executable && vmRights == VMReadWrite) {\n"
+        "        if ((((w_rightsMask >> seL4_CapRightsBits) & 1) &&\n"
+        "             rightsFromWord(w_rightsMask) == VMReadWrite) ||\n"
+        "            (executable && vmRights == VMReadWrite)) {\n"
         "            userError(\"X86FrameMap: Writable and executable mapping rejected.\");\n"
         "            current_syscall_error.type = seL4_IllegalOperation;\n"
         "            return EXCEPTION_SYSCALL_ERROR;\n"
@@ -270,9 +306,65 @@ def main() -> int:
     )
     edit(
         "src/arch/x86/kernel/vspace.c",
-        "map_ret = createSafeMappingEntries_PTE(paddr, vaddr, vmRights, vmAttr, vspace);",
+        "#include <mode/kernel/vspace.h>\n",
+        "#include <mode/kernel/vspace.h>\n"
+        "#include <object/cnode.h>\n",
+        label="frame sealing uses final MDB capability check",
+    )
+
+    edit(
+        "src/arch/x86/kernel/vspace.c",
+        "    case X86PageUnmap: { /* Unmap */\n"
+        "        setThreadState(NODE_STATE(ksCurThread), ThreadState_Restart);\n"
+        "        return performX86FrameInvocationUnmap(cap, cte);\n"
+        "    }",
+        "    case X86PageMakeExecutable: {\n"
+        "        if (cap_frame_cap_get_capFIsDevice(cap) ||\n"
+        "            cap_frame_cap_get_capFSize(cap) != X86_SmallPage) {\n"
+        "            current_syscall_error.type = seL4_IllegalOperation;\n"
+        "            return EXCEPTION_SYSCALL_ERROR;\n"
+        "        }\n"
+        "        if (cap_frame_cap_get_capFMappedASID(cap) != asidInvalid ||\n"
+        "            cap_frame_cap_get_capFMapType(cap) != X86_MappingNone) {\n"
+        "            current_syscall_error.type = seL4_InvalidCapability;\n"
+        "            return EXCEPTION_SYSCALL_ERROR;\n"
+        "        }\n"
+        "        if (!isFinalCapability(cte)) {\n"
+        "            current_syscall_error.type = seL4_RevokeFirst;\n"
+        "            return EXCEPTION_SYSCALL_ERROR;\n"
+        "        }\n"
+        "        cap = cap_frame_cap_set_capFVMRights(cap, wordFromVMRights(VMReadOnly));\n"
+        "        cap = cap_frame_cap_set_capFExecute(cap, 1);\n"
+        "        cte->cap = cap;\n"
+        "        setThreadState(NODE_STATE(ksCurThread), ThreadState_Restart);\n"
+        "        return EXCEPTION_NONE;\n"
+        "    }\n"
+        "    case X86PageUnmap: { /* Unmap */\n"
+        "        setThreadState(NODE_STATE(ksCurThread), ThreadState_Restart);\n"
+        "        return performX86FrameInvocationUnmap(cap, cte);\n"
+        "    }",
+        label="one-way unmapped final frame seal to read-only executable",
+    )
+
+    edit(
+        "src/arch/x86/kernel/vspace.c",
+        "map_ret = createSafeMappingEntries_PTE(paddr, vaddr, vmRights, attr, vspace);",
         "map_ret = createSafeMappingEntries_PTE(paddr, vaddr, vmRights, executable, vmAttr, vspace);",
         label="Page Map PTE Execute argument",
+    )
+
+    edit(
+        "libsel4/arch_include/x86/interfaces/object-api-arch.xml",
+        "        <method id=\"X86PageMapIO\"",
+        "        <method id=\"X86PageMakeExecutable\" name=\"MakeExecutable\" manual_name=\"Make Executable\" manual_label=\"page_make_executable\">\n"
+        "            <brief>Irreversibly seal an unmapped 4 KiB RAM frame as read-only executable.</brief>\n"
+        "            <description>The operation succeeds only when this is the final capability to the frame object in the MDB. Delete or revoke all copies first. The transition cannot be reversed: all descendants of the sealed capability remain read-only, so the frame cannot acquire a writable alias.</description>\n"
+        "            <error name=\"seL4_IllegalOperation\"><description>The frame is device memory or is not a 4 KiB frame.</description></error>\n"
+        "            <error name=\"seL4_InvalidCapability\"><description>The frame is already mapped and must be unmapped before sealing.</description></error>\n"
+        "            <error name=\"seL4_RevokeFirst\"><description>Another capability to the same frame object exists.</description></error>\n"
+        "        </method>\n"
+        "        <method id=\"X86PageMapIO\"",
+        label="generated public X64 MakeExecutable API",
     )
 
     # Only write after every exact source match has been validated.
