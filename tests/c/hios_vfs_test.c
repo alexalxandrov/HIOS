@@ -169,7 +169,7 @@ int main(void)
     CHECK(hios_ext2_readdir(&volume, 3u, 0u, workspace, sizeof(workspace),
           &dirent, &next_directory_cursor) == HIOS_EXT2_NOT_DIRECTORY);
     CHECK(hios_ext2_readdir(&volume, HIOS_EXT2_ROOT_INODE, 0u,
-          workspace, sizeof(workspace) - 1u, &dirent,
+          workspace, (size_t)volume.block_size * 2u - 1u, &dirent,
           &next_directory_cursor) == HIOS_EXT2_BUFFER_TOO_SMALL);
     CHECK(hios_ext2_readdir(&volume, 4u, 24u, workspace, sizeof(workspace),
           &dirent, &next_directory_cursor) == HIOS_EXT2_OK);
