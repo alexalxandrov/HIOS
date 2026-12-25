@@ -71,10 +71,13 @@ int main(void)
           workspace, sizeof(workspace)) == HIOS_GFX_BAD_ARGUMENT);
 
     const uint32_t missing[] = { 66u };
+    uint32_t before_missing[120u * 64u];
+    memcpy(before_missing, pixels, sizeof(pixels));
     CHECK(hios_gfx_draw_window_chrome(
           &surface, 0, 0, 120, 64, &font, missing, 1u,
           &HIOS_GFX_WINDOW_CHROME_DARK,
-          workspace, required) == HIOS_GFX_INVALID_FONT);
+          workspace, required) == HIOS_GFX_NOT_FOUND);
+    CHECK(memcmp(before_missing, pixels, sizeof(pixels)) == 0);
 
     CHECK(hios_gfx_draw_window_chrome(
           &surface, 0, 0, 60, 64, &font, title, 1u,
