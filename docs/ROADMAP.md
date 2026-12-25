@@ -1,3 +1,13 @@
+## 2026-12-25 — isolated VFS service v1 approved
+
+The owner approved [ADR-0009](adr/0009-isolated-vfs-service-v1.md), limited to the v1 prototype scope. See the [implementation plan](research/HIOS-ISOLATED-VFS-SERVICE-IMPLEMENTATION-PLAN.md).
+
+- Implement a third, dedicated VFS service TCB; do not reuse the generic ping server.
+- Give it a distinct CSpace/VSpace, receive-only endpoint capability, service-private state and one shared 4 KiB page per client.
+- Keep Bootstrap as object creator and lifecycle supervisor. Enforce one-request-at-a-time serialization, bounded clients/handles, generation invalidation, quiescence before resource reuse, and fail-closed restart.
+- First proof uses a deterministic in-memory read-only fixture. No physical device, DMA, IRQ, MMIO or write authority.
+- Current code is still Bootstrap-hosted. This is an approved target, not an implementation milestone.
+
 ## Latest integration — 2026-12-25 (full-height framebuffer console, VFS RPC and window scene)
 
 Current main: `51d3f6ccd6c6a92295407aadc046cb8a34031a53`.
