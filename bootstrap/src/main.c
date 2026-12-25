@@ -3827,9 +3827,10 @@ static int hios_vfs_rpc_receive(
     if (badge_out == NULL || info_out == NULL) return -1;
     if (hios_supervisor_set_root_priority(HIOS_CHILD_PRIORITY) != 0)
         return -1;
+    seL4_Word mr0 = 0u, mr1 = 0u, mr2 = 0u, mr3 = 0u;
     *badge_out = 0u;
     *info_out = seL4_RecvWithMRs(
-        endpoint, badge_out, NULL, NULL, NULL, NULL);
+        endpoint, badge_out, &mr0, &mr1, &mr2, &mr3);
     return hios_supervisor_set_root_priority(seL4_MaxPrio);
 }
 
