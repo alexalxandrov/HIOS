@@ -105,6 +105,13 @@ hios_gfx_status_t hios_gfx_scene_init(
     scene->damage = damage;
     for (uint32_t i = 0u; i < HIOS_GFX_SCENE_MAX_WINDOWS; ++i)
         scene->windows[i].generation = 1u;
+    const hios_gfx_status_t initial_damage = hios_gfx_damage_add(
+        damage, 0, 0, (int32_t)compositor->target->width,
+        (int32_t)compositor->target->height);
+    if (initial_damage != HIOS_GFX_OK) {
+        memset(scene, 0, sizeof(*scene));
+        return initial_damage;
+    }
     return HIOS_GFX_OK;
 }
 
