@@ -290,6 +290,18 @@ int main(void)
     /* Ext2-backed directory handle enumerates root entries and blocks unmount. */
     CHECK(hios_vfs_namespace_opendir(&namespace, "/", 1u,
           &root_directory) == HIOS_VFS_OK);
+    hios_vfs_file_t cross_type_file;
+    CHECK(hios_vfs_namespace_open(&namespace, "/hello.txt", 10u,
+          &cross_type_file) == HIOS_VFS_OK);
+    CHECK(cross_type_file != root_directory);
+    CHECK(hios_vfs_namespace_readdir(&namespace, cross_type_file,
+          &directory_entry) == HIOS_VFS_STALE_HANDLE);
+    size_t cross_type_bytes = 0u;
+    char cross_type_buffer[1];
+    CHECK(hios_vfs_namespace_read(&namespace, root_directory, 0u,
+          cross_type_buffer, sizeof(cross_type_buffer),
+          &cross_type_bytes) == HIOS_VFS_STALE_HANDLE);
+    CHECK(hios_vfs_namespace_close(&namespace, cross_type_file) == HIOS_VFS_OK);
     CHECK(hios_vfs_namespace_unmount(&namespace, root_mount) == HIOS_VFS_BUSY);
     CHECK(hios_vfs_namespace_readdir(&namespace, root_directory,
           &directory_entry) == HIOS_VFS_OK);
