@@ -78,6 +78,29 @@ int main(void)
     assert(hios_display_validate_rect(&mode, &rect) ==
            HIOS_DISPLAY_OUT_OF_BOUNDS);
 
+    mode = valid_mode();
+    mode.width = 1366u;
+    mode.height = 768u;
+    mode.stride_bytes = 5464u;
+    mode.framebuffer_bytes = (uint64_t)mode.stride_bytes * mode.height;
+    assert(hios_display_validate_mode(&mode, &result) == HIOS_DISPLAY_OK);
+    assert(result.mapping_bytes == UINT64_C(4198400));
+
+    mode.pixel_format = HIOS_DISPLAY_PIXEL_RGB565_LE;
+    mode.stride_bytes = 2732u;
+    mode.framebuffer_bytes = (uint64_t)mode.stride_bytes * mode.height;
+    assert(hios_display_validate_mode(&mode, &result) == HIOS_DISPLAY_OK);
+    assert(result.bytes_per_pixel == 2u);
+    assert(result.mapping_bytes == UINT64_C(2101248));
+
+    mode.width = 0u;
+    assert(hios_display_validate_mode(&mode, &result) ==
+           HIOS_DISPLAY_BAD_DIMENSIONS);
+    assert(hios_display_validate_mode(NULL, &result) ==
+           HIOS_DISPLAY_BAD_ARGUMENT);
+    assert(hios_display_validate_mode(&mode, NULL) ==
+           HIOS_DISPLAY_BAD_ARGUMENT);
+
     puts("HIOS_DISPLAY_SERVICE_TEST_PASS");
     return 0;
 }
