@@ -9,7 +9,7 @@
 - Rows support checked, disabled and keyboard-shortcut label treatments.
 - Separators are model entries with no action identifier.
 - An optional highlighted row receives a restrained rounded selection surface.
-- If the panel cannot fit below the anchor, it is placed above the anchor when the screen allows it.
+- If the panel cannot fit below the anchor, it is placed above the anchor when the screen allows it; otherwise layout fails without changing the caller's output structure.
 
 ## Interaction boundary
 
