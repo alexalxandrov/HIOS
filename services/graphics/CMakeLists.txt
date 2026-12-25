@@ -118,6 +118,10 @@ if(BUILD_TESTING)
     src/hios_gfx_menu_popover.c
     src/hios_gfx_control_center.c
     src/hios_gfx_dock.c
+    src/hios_gfx_scene.c
+    src/hios_gfx_window_chrome.c
+    src/hios_gfx_damage.c
+    src/hios_gfx_wallpaper.c
     src/hios_glass.c
     src/hios_graphics.c)
   target_include_directories(hios-graphics-desktop-shell-test PRIVATE include)
