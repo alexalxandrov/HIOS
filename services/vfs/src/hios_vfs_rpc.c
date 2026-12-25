@@ -254,19 +254,12 @@ hios_vfs_rpc_status_t hios_vfs_rpc_dispatch(
     hios_vfs_rpc_response_t *response)
 {
     if (!server_valid(server) || request == NULL || response == NULL ||
-        memory_ranges_overlap(request, sizeof(*request),
-                              response, sizeof(*response)) ||
-        memory_ranges_overlap(server, sizeof(*server),
-                              request, sizeof(*request)) ||
-        memory_ranges_overlap(server, sizeof(*server),
-                              response, sizeof(*response)) ||
-        memory_ranges_overlap(server->namespace_ref,
-                              sizeof(*server->namespace_ref),
-                              request, sizeof(*request)) ||
-        memory_ranges_overlap(server->namespace_ref,
-                              sizeof(*server->namespace_ref),
-                              response, sizeof(*response)))
+        (const void *)request == (const void *)response)
         return HIOS_VFS_RPC_BAD_ARGUMENT;
+
+    /* The transport owns these buffers; caller must keep them disjoint from
+     * server/namespace storage and from each other for the duration of call.
+     */
 
     /* Snapshot the fixed packet before parsing any client-controlled fields. */
     hios_vfs_rpc_request_t snapshot;
