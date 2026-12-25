@@ -1,3 +1,13 @@
+## 2026-12-25 — main after common read-only VFS namespace (PR #73)
+
+Current `main`: `fcb9befd2b694a2ff882bf78d8f15c9863d761f2`.
+
+- PR [#73](https://github.com/alexalxandrov/HIOS/pull/73) adds a fixed-capacity, heap-free read-only VFS namespace with eight mount slots and sixteen generation-tagged file handles.
+- Longest-prefix mount routing is boundary-aware; namespace paths must be canonical absolute paths and reject dot segments, repeated separators, backslashes, and trailing slashes. Stale mount/file IDs are rejected, and unmount returns BUSY while handles remain open.
+- Both the existing ext2 path layer and FatFs FAT32 backend are adapted to the same stat/read contract. Tests exercise ext2 and FAT32 reads through the namespace, nested mount routing, EOF clipping, stale handles, and busy-unmount behavior.
+- Exact-head PR #73 host-side Python, storage-host, ASan/UBSan, CMake/CTest and QEMU workflows passed. PR #73 changes do not touch the boot chain, so UEFI/OVMF was not required for this increment.
+- The namespace is a serialized host-testable core, not yet a capability-gated VFS IPC service. It has no write API, directory handles, concurrency locks, or physical-disk authority. Filesystem backends remain read-only prototypes.
+
 ## 2026-12-25 — main after bounded Supervisor IPC and fault-injection integration
 
 Current `main`: `e978c46058b94d8f9d53552ede6738c1fde05b04`.
