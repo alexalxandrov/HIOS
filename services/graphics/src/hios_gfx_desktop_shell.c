@@ -81,6 +81,50 @@ static int memory_aliases_shell_data(
     return 0;
 }
 
+static int surface_aliases_shell_models(
+    const hios_gfx_desktop_shell_t *shell)
+{
+    const size_t surface_bytes =
+        (size_t)shell->surface->stride_pixels *
+        shell->surface->height * sizeof(uint32_t);
+    const void *pixels = shell->surface->pixels;
+    const hios_gfx_font_t *font = shell->font;
+
+#define OVERLAPS(ptr, bytes) ranges_overlap(pixels, surface_bytes, (ptr), (bytes))
+    if (OVERLAPS(shell, sizeof(*shell)) ||
+        OVERLAPS(shell->surface, sizeof(*shell->surface)) ||
+        OVERLAPS(font, sizeof(*font)) ||
+        OVERLAPS(font->glyphs, (size_t)font->glyph_count * sizeof(font->glyphs[0])) ||
+        OVERLAPS(shell->menubar, sizeof(*shell->menubar)) ||
+        OVERLAPS(shell->dock, sizeof(*shell->dock)) ||
+        OVERLAPS(shell->control_center, sizeof(*shell->control_center)) ||
+        OVERLAPS(shell->menu_controller, sizeof(*shell->menu_controller)) ||
+        OVERLAPS(shell->menubar_style, sizeof(*shell->menubar_style)) ||
+        OVERLAPS(shell->dock_style, sizeof(*shell->dock_style)) ||
+        OVERLAPS(shell->control_center_style, sizeof(*shell->control_center_style)) ||
+        OVERLAPS(shell->menu_popover_style, sizeof(*shell->menu_popover_style)) ||
+        OVERLAPS(shell->menubar_style->background,
+                 sizeof(*shell->menubar_style->background)) ||
+        OVERLAPS(shell->dock_style->panel, sizeof(*shell->dock_style->panel)) ||
+        OVERLAPS(shell->control_center_style->background,
+                 sizeof(*shell->control_center_style->background)) ||
+        OVERLAPS(shell->menu_popover_style->background,
+                 sizeof(*shell->menu_popover_style->background)))
+        return 1;
+
+    for (uint32_t i = 0u; i < font->glyph_count; ++i)
+        if (font->glyphs[i].bitmap != NULL &&
+            OVERLAPS(font->glyphs[i].bitmap, font->glyphs[i].bitmap_bytes))
+            return 1;
+    for (uint32_t i = 0u; i < shell->menu_controller->popover_count; ++i)
+        if (shell->menu_controller->popovers[i] == NULL ||
+            OVERLAPS(shell->menu_controller->popovers[i],
+                     sizeof(*shell->menu_controller->popovers[i])))
+            return 1;
+#undef OVERLAPS
+    return 0;
+}
+
 hios_gfx_status_t hios_gfx_desktop_shell_init(
     hios_gfx_desktop_shell_t *shell,
     hios_gfx_surface_t *surface,
@@ -152,6 +196,7 @@ hios_gfx_status_t hios_gfx_desktop_shell_render(
         shell->surface->stride_pixels, shell->surface->format,
         shell->surface->pixels, shell->surface->buffer_bytes);
     if (status != HIOS_GFX_OK) return status;
+    if (surface_aliases_shell_models(shell)) return HIOS_GFX_BAD_ARGUMENT;
 
     if (shell->menu_controller->active_menu_id !=
             shell->menubar->open_menu_id ||
