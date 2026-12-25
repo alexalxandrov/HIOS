@@ -520,3 +520,108 @@ hios_ext2_status_t hios_ext2_lookup(const hios_ext2_volume_t *volume,
     }
     return HIOS_EXT2_NOT_FOUND;
 }
+
+
+hios_ext2_status_t hios_ext2_readdir(
+    const hios_ext2_volume_t *volume, uint32_t directory_inode,
+    uint64_t cursor, void *workspace, size_t workspace_bytes,
+    hios_ext2_dirent_t *result, uint64_t *next_cursor)
+{
+    const hios_ext2_status_t volume_status = volume_validate(volume);
+    if (volume_status != HIOS_EXT2_OK) return volume_status;
+    if (workspace == NULL || result == NULL || next_cursor == NULL)
+        return HIOS_EXT2_BAD_ARGUMENT;
+    if (workspace_bytes < (size_t)volume->block_size * 2u)
+        return HIOS_EXT2_BUFFER_TOO_SMALL;
+
+    const uintptr_t work_start = (uintptr_t)workspace;
+    const uintptr_t result_start = (uintptr_t)result;
+    const uintptr_t cursor_start = (uintptr_t)next_cursor;
+    const size_t result_bytes = sizeof(*result);
+    if (workspace_bytes > UINTPTR_MAX - work_start ||
+        result_bytes > UINTPTR_MAX - result_start ||
+        sizeof(*next_cursor) > UINTPTR_MAX - cursor_start ||
+        (work_start < result_start + result_bytes &&
+         result_start < work_start + workspace_bytes) ||
+        (work_start < cursor_start + sizeof(*next_cursor) &&
+         cursor_start < work_start + workspace_bytes) ||
+        (result_start < cursor_start + sizeof(*next_cursor) &&
+         cursor_start < result_start + result_bytes))
+        return HIOS_EXT2_BAD_ARGUMENT;
+
+    uint8_t *scratch = (uint8_t *)workspace;
+    hios_ext2_inode_t directory;
+    hios_ext2_status_t status = read_inode_internal(
+        volume, directory_inode, scratch, scratch + volume->block_size,
+        &directory);
+    if (status != HIOS_EXT2_OK) return status;
+    if ((directory.mode & EXT2_MODE_TYPE) != EXT2_MODE_DIRECTORY)
+        return HIOS_EXT2_NOT_DIRECTORY;
+    if (cursor > directory.size) return HIOS_EXT2_OUT_OF_RANGE;
+    if (cursor == directory.size) {
+        *next_cursor = cursor;
+        return HIOS_EXT2_END_OF_DIRECTORY;
+    }
+
+    uint64_t current = cursor;
+    while (current < directory.size) {
+        const uint64_t logical_block = current / volume->block_size;
+        const uint32_t block_offset =
+            (uint32_t)(current % volume->block_size);
+        uint32_t physical_block = 0u;
+        status = map_file_block(volume, &directory, logical_block,
+                                scratch, &physical_block);
+        if (status != HIOS_EXT2_OK) return status;
+        if (physical_block == 0u) return HIOS_EXT2_CORRUPT_METADATA;
+        status = read_fs_block(volume, physical_block, scratch,
+                               volume->block_size);
+        if (status != HIOS_EXT2_OK) return status;
+
+        const uint64_t file_offset = logical_block * volume->block_size;
+        const uint64_t remaining = directory.size - file_offset;
+        const uint32_t valid_bytes = (uint32_t)(
+            remaining > volume->block_size ? volume->block_size : remaining);
+        if (block_offset > valid_bytes ||
+            valid_bytes - block_offset < 8u)
+            return HIOS_EXT2_CORRUPT_METADATA;
+
+        const uint8_t *entry = scratch + block_offset;
+        const uint32_t inode = le32(entry);
+        const uint16_t record_length = le16(entry + 4u);
+        const uint16_t name_length =
+            (volume->feature_incompat & EXT2_FEATURE_INCOMPAT_FILETYPE) != 0u
+                ? entry[6] : le16(entry + 6u);
+        if (record_length < 8u || (record_length & 3u) != 0u ||
+            record_length > valid_bytes - block_offset ||
+            name_length > HIOS_EXT2_MAX_NAME ||
+            name_length > record_length - 8u ||
+            (inode != 0u && inode > volume->inode_count))
+            return HIOS_EXT2_CORRUPT_METADATA;
+
+        current += record_length;
+        if (inode == 0u) continue;
+        if (name_length == 0u) return HIOS_EXT2_CORRUPT_METADATA;
+
+        const uint8_t file_type =
+            (volume->feature_incompat & EXT2_FEATURE_INCOMPAT_FILETYPE) != 0u
+                ? entry[7] : 0u;
+        if (file_type > 7u) return HIOS_EXT2_CORRUPT_METADATA;
+        for (uint16_t i = 0u; i < name_length; ++i) {
+            if (entry[8u + i] == 0u || entry[8u + i] == '/')
+                return HIOS_EXT2_CORRUPT_METADATA;
+        }
+
+        hios_ext2_dirent_t candidate;
+        memset(&candidate, 0, sizeof(candidate));
+        candidate.inode = inode;
+        candidate.file_type = file_type;
+        candidate.name_length = name_length;
+        memcpy(candidate.name, entry + 8u, name_length);
+        *result = candidate;
+        *next_cursor = current;
+        return HIOS_EXT2_OK;
+    }
+
+    *next_cursor = directory.size;
+    return HIOS_EXT2_END_OF_DIRECTORY;
+}
