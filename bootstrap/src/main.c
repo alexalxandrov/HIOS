@@ -21,6 +21,7 @@
 #include "hios_supervisor_protocol.h"
 #include "hios_elf.h"
 #include "hios_framebuffer.h"
+#include "hios_desktop_boot.h"
 #include "hios_guardian_policy.h"
 #include "hios_resource_accounting.h"
 #include "hios_tsc_frequency.h"
@@ -1093,6 +1094,7 @@ static hios_multiboot2_fb_t hios_framebuffer_info;
 static bool hios_framebuffer_info_valid;
 static seL4_CPtr hios_framebuffer_device_untyped_slot;
 static bool hios_framebuffer_device_untyped_valid;
+static bool hios_framebuffer_scanout_capable;
 static bool hios_framebuffer_mapped;
 static seL4_Word hios_framebuffer_page_count;
 static seL4_Word hios_framebuffer_carve_step_count;
@@ -1188,29 +1190,37 @@ static bool report_framebuffer_device_untyped(
         .type = fb->type
     };
     hios_framebuffer_mapping_plan_t mapping_plan = {0};
-    const hios_framebuffer_plan_status_t plan_status =
-        hios_framebuffer_plan_debug_mapping(&display, &mapping_plan);
-    if (plan_status != HIOS_FB_PLAN_OK) {
-        const char *reason =
-            plan_status == HIOS_FB_PLAN_UNALIGNED_BASE ? "unaligned_framebuffer_base" :
-            plan_status == HIOS_FB_PLAN_UNSUPPORTED_MODE ? "unsupported_debug_console_mode" :
-            plan_status == HIOS_FB_PLAN_BAD_PITCH ? "unsupported_debug_console_pitch" :
-            plan_status == HIOS_FB_PLAN_OUTSIDE_FRAMEBUFFER ? "banner_exceeds_framebuffer" :
-            plan_status == HIOS_FB_PLAN_EXCEEDS_MAPPING_LIMIT ? "debug_surface_exceeds_mapping_limit" :
-            "banner_extent_or_physical_range_overflow";
-        printf("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=%s status=%d\n",
-               reason, (int)plan_status);
-        return false;
+    const hios_framebuffer_plan_status_t scanout_status =
+        hios_framebuffer_plan_scanout_mapping(&display, &mapping_plan);
+    const bool scanout_capable = scanout_status == HIOS_FB_PLAN_OK;
+    hios_framebuffer_plan_status_t plan_status = scanout_status;
+    if (!scanout_capable) {
+        /* Preserve the diagnostic-only path when Stage 1 cannot fit the GOP mode. */
+        plan_status = hios_framebuffer_plan_debug_mapping(&display, &mapping_plan);
+        if (plan_status != HIOS_FB_PLAN_OK) {
+            const char *reason =
+                plan_status == HIOS_FB_PLAN_UNALIGNED_BASE ? "unaligned_framebuffer_base" :
+                plan_status == HIOS_FB_PLAN_UNSUPPORTED_MODE ? "unsupported_debug_console_mode" :
+                plan_status == HIOS_FB_PLAN_BAD_PITCH ? "unsupported_debug_console_pitch" :
+                plan_status == HIOS_FB_PLAN_OUTSIDE_FRAMEBUFFER ? "banner_exceeds_framebuffer" :
+                plan_status == HIOS_FB_PLAN_EXCEEDS_MAPPING_LIMIT ? "debug_surface_exceeds_mapping_limit" :
+                "banner_extent_or_physical_range_overflow";
+            printf("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=%s status=%d\\n",
+                   reason, (int)plan_status);
+            return false;
+        }
     }
     const uint64_t map_bytes = mapping_plan.mapped_bytes;
+    hios_framebuffer_scanout_capable = scanout_capable;
     printf("HIOS_FRAMEBUFFER_DEBUG_PLAN resolution=%ux%u pitch=%u panel=%ux%u "
            "required_bytes=%" PRIu64 " mapped_bytes=%" PRIu64
-           " pages=%u max_pages=%u vspace_span_bytes=%" PRIu64 "\n",
+           " pages=%u max_pages=%u vspace_span_bytes=%" PRIu64
+           " full_scanout=%u\\n",
            (unsigned)fb->width, (unsigned)fb->height, (unsigned)fb->pitch,
            HIOS_FB_DEBUG_WIDTH_PIXELS, (unsigned)fb->height,
            mapping_plan.required_bytes, mapping_plan.mapped_bytes,
            (unsigned)mapping_plan.page_count, HIOS_FB_MAX_FRAME_PAGES,
-           HIOS_FB_VSPACE_SPAN_BYTES);
+           HIOS_FB_VSPACE_SPAN_BYTES, scanout_capable ? 1u : 0u);
 
     const uint64_t framebuffer_end = fb->addr + map_bytes;
     const seL4_Word count = bootinfo->untyped.end - bootinfo->untyped.start;
@@ -6204,17 +6214,61 @@ static int render_hios_boot_banner(const seL4_BootInfo *bootinfo)
     uint32_t white_pixels = 0;
     uint64_t pixel_checksum = 0;
     if (render_hios_framebuffer_text("HIOS_PC_BOOTED",
-                                     &white_pixels, &pixel_checksum) != 0) {
+                                     &white_pixels, &pixel_checksum) != 0)
         return -1;
-    }
 
     const hios_multiboot2_fb_t *fb = &hios_framebuffer_info;
     printf("HIOS_FRAMEBUFFER_PIXELS_READY width=%u height=%u"
-           " white_pixels=%" PRIu32 " checksum=0x%" PRIx64 "\n",
+           " white_pixels=%" PRIu32 " checksum=0x%" PRIx64 "\\n",
            HIOS_FB_BANNER_WIDTH, HIOS_FB_BANNER_HEIGHT,
            white_pixels, pixel_checksum);
+    printf("HIOS_FRAMEBUFFER_BANNER_READY display=gop resolution=%ux%u"
+           " bpp=%u pages=%" PRIuPTR " write=UC_RW_NX readback=verified\\n",
+           (unsigned)fb->width, (unsigned)fb->height, (unsigned)fb->bpp,
+           (uintptr_t)hios_framebuffer_page_count);
+    return 0;
+}
+
+static int render_hios_desktop_stage1(void)
+{
+    if (!hios_framebuffer_mapped || !hios_framebuffer_scanout_capable) {
+        puts("HIOS_DESKTOP_STAGE1_SKIPPED reason=unsupported_or_unmapped_gop");
+        return 1;
+    }
+
+    const hios_multiboot2_fb_t *fb = &hios_framebuffer_info;
+    if (fb->height != 0u &&
+        (uint64_t)fb->pitch > UINT64_MAX / (uint64_t)fb->height) {
+        puts("HIOS_DESKTOP_STAGE1_ERROR framebuffer_extent_overflow");
+        return -1;
+    }
+
+    const hios_display_mode_t mode = {
+        .physical_base = fb->addr,
+        .framebuffer_bytes = (uint64_t)fb->pitch * fb->height,
+        .width = fb->width,
+        .height = fb->height,
+        .stride_bytes = fb->pitch,
+        /* BootInfo omits GOP channel masks; Stage 1 emits equal RGB channels. */
+        .pixel_format = HIOS_DISPLAY_PIXEL_BGRX8888
+    };
+    uint64_t readback_checksum = 0u;
+    uint32_t readback_samples = 0u;
+    if (hios_desktop_boot_render(
+            &mode, (void *)(uintptr_t)HIOS_FB_BANNER_VADDR,
+            (size_t)hios_framebuffer_mapping_bytes,
+            &readback_checksum, &readback_samples) != 0) {
+        puts("HIOS_DESKTOP_STAGE1_ERROR render_or_scanout_readback_failed");
+        return -1;
+    }
+
+    printf("HIOS_DESKTOP_STAGE1_READY composition=wallpaper+window+menubar+dock"
+           " color=grayscale channel_masks=unavailable input=not_yet_active"
+           " readback_samples=%" PRIu32 " checksum=0x%016" PRIx64 "\\n",
+           readback_samples, readback_checksum);
     printf("HIOS_PC_BOOTED display=gop resolution=%ux%u bpp=%u"
-           " banner=HIOS_PC_BOOTED pages=%" PRIuPTR " write=UC_RW_NX readback=verified\n",
+           " banner=HIOS_PC_BOOTED desktop=HIOS_STAGE1 pages=%" PRIuPTR
+           " write=UC_RW_NX readback=verified\\n",
            (unsigned)fb->width, (unsigned)fb->height, (unsigned)fb->bpp,
            (uintptr_t)hios_framebuffer_page_count);
     return 0;
@@ -6417,6 +6471,22 @@ int main(int argc, char *argv[])
         }
     }
 
+    const int desktop_status = render_hios_desktop_stage1();
+    if (desktop_status < 0) {
+        puts("HIOS_DIAG_FATAL stage=desktop_stage1");
+        fflush(stdout);
+        for (;;) {
+            seL4_Yield();
+        }
+    }
+    if (desktop_status > 0 && hios_framebuffer_mapped) {
+        const hios_multiboot2_fb_t *fb = &hios_framebuffer_info;
+        printf("HIOS_PC_BOOTED display=gop resolution=%ux%u bpp=%u"
+               " banner=HIOS_PC_BOOTED desktop=diagnostic_only"
+               " pages=%" PRIuPTR " write=UC_RW_NX readback=verified\\n",
+               (unsigned)fb->width, (unsigned)fb->height,
+               (unsigned)fb->bpp, (uintptr_t)hios_framebuffer_page_count);
+    }
     report_tsc_frequency_final();
     puts("HIOS_DIAG_STAGE final_idle_loop");
     fflush(stdout);
