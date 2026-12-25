@@ -28,7 +28,8 @@ jobs:
         run: |
           set -Eeuo pipefail
           echo "HIOS_GRAPHICS_CI_HEAD=$(git rev-parse HEAD)"
-          grep -nE '^(size_t|hios_gfx_status_t) hios_gfx_(window_chrome_workspace_bytes|draw_window_chrome)\\(' services/graphics/src/hios_gfx_window_chrome.c
+          grep -nF 'size_t hios_gfx_window_chrome_workspace_bytes(' services/graphics/src/hios_gfx_window_chrome.c
+          grep -nF 'hios_gfx_status_t hios_gfx_draw_window_chrome(' services/graphics/src/hios_gfx_window_chrome.c
       - name: Compile and run graphics regression tests
         run: |
           set -Eeuo pipefail
