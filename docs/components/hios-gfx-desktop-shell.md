@@ -5,7 +5,7 @@
 
 ## Frame composition
 
-The shell takes a caller-owned surface that already contains the desktop wallpaper and composed application windows. It then renders in a fixed top-to-bottom z-order:
+The shell can either take a caller-owned precomposed surface or attach a separate wallpaper surface and HIOS window scene whose compositor targets the shell surface. In attached-scene mode, each frame redraws the original dark wallpaper, applies active/inactive window chrome, composes visible windows over their wallpaper pixels, and then renders the shell surfaces. The attached-scene path performs a bounded full-frame redraw in this first increment; damage-only optimization can follow after frame scheduling is integrated. It renders in a fixed top-to-bottom z-order:
 
 1. Transparent menu bar.
 2. Active application-menu popover, anchored to the measured menu-bar item.
@@ -20,4 +20,4 @@ Pointer-down is routed through the topmost visible component: open menu popover,
 
 ## Boundary
 
-This is not yet a complete desktop environment. Wallpaper/window composition is supplied by the caller; input devices, pointer capture/drag, keyboard focus/navigation, animations, workspace management, accessibility actions and application lifecycle dispatch remain separate work. No device or framebuffer authority is added.
+This is not yet a complete desktop environment. Wallpaper/window composition is supplied by the caller; input devices, pointer capture/drag, keyboard focus/navigation, animations, workspace management, accessibility actions and application lifecycle dispatch remain separate work. No device or framebuffer authority is added. Wallpaper, scene, window surfaces and their backing buffers remain caller-owned and must outlive the shell.
