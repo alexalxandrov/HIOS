@@ -25,7 +25,8 @@ typedef enum {
     HIOS_VFS_NO_MOUNT = -13,
     HIOS_VFS_STALE_HANDLE = -14,
     HIOS_VFS_ALREADY_MOUNTED = -15,
-    HIOS_VFS_NO_CAPACITY = -16
+    HIOS_VFS_NO_CAPACITY = -16,
+    HIOS_VFS_PERMISSION_DENIED = -17
 } hios_vfs_status_t;
 
 typedef struct {
