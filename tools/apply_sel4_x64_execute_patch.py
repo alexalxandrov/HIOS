@@ -348,7 +348,7 @@ def main() -> int:
 
     edit(
         "src/arch/x86/kernel/vspace.c",
-        "map_ret = createSafeMappingEntries_PTE(paddr, vaddr, vmRights, attr, vspace);",
+        "map_ret = createSafeMappingEntries_PTE(paddr, vaddr, vmRights, vmAttr, vspace);",
         "map_ret = createSafeMappingEntries_PTE(paddr, vaddr, vmRights, executable, vmAttr, vspace);",
         label="Page Map PTE Execute argument",
     )
