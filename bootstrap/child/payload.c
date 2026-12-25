@@ -350,7 +350,10 @@ __attribute__((noreturn, no_stack_protector))
 static void hios_service_client(seL4_Word generation, seL4_Word flags)
 {
     const seL4_Word notification_tag = flags >> HIOS_SERVICE_NOTIFICATION_TAG_SHIFT;
-    if (hios_service_validate_cspace(notification_tag, 1) != 0) {
+    const int expect_vfs_endpoint =
+        (flags & HIOS_SERVICE_MODE_RECOVERY_CLIENT) == 0;
+    if (hios_service_validate_cspace(notification_tag,
+                                      expect_vfs_endpoint) != 0) {
         hios_service_report(HIOS_SERVICE_ROLE_CLIENT, generation,
                             HIOS_SERVICE_STATUS_BAD_MESSAGE, 0);
     }
