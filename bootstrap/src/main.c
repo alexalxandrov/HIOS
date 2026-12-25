@@ -3908,7 +3908,7 @@ static int run_vfs_rpc_endpoint_transport(seL4_CPtr endpoint,
         return -1;
     }
     printf("HIOS_VFS_RPC_ENDPOINT_READY_MESSAGE badge=0x%" PRIxPTR
-           " label=0x%" PRIxPTR " length=%u caps=%u\\n",
+           " label=0x%" PRIxPTR " length=%u caps=%u\n",
            (uintptr_t)ready_badge,
            (uintptr_t)seL4_MessageInfo_get_label(ready_info),
            (unsigned)seL4_MessageInfo_get_length(ready_info),
