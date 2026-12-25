@@ -237,7 +237,7 @@ def main() -> int:
     )
 
     edit(
-        "include/arch/x86/arch/kernel/boot.h",
+        "include/arch/x86/arch/kernel/vspace.h",
         "pte_t CONST makeUserPTE(paddr_t paddr, vm_attributes_t vm_attr, vm_rights_t vm_rights);",
         "pte_t CONST makeUserPTE(paddr_t paddr, vm_attributes_t vm_attr, vm_rights_t vm_rights, bool_t executable);",
         label="X86 PTE builder declaration",
