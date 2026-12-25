@@ -35,6 +35,7 @@ on:
   pull_request:
     branches:
       - decision/gop-rwnx-x64-wx-20261225
+      - test/gop-device-execute-denial-20261225
       - main
       - feature/supervisor-event-loop-prototype
       - feature/hios-tsc-bootinfo-parser-20261224
@@ -779,6 +780,7 @@ jobs:
               'HIOS_GRUB_MODULE_LOADED' \
               'HIOS_GRUB_BOOT_HANDOFF_BEGIN' \
               'HIOS_CPU_NX_READY' \
+              'HIOS_EXEC_FRAME_SEAL_READY final_capability=1 unmapped=1 readonly=1 execute=1' \
               'ACPI: RSDT' \
               'ACPI: MADT' \
               'HIOS_FRAMEBUFFER_INFO_READY' \
