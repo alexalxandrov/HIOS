@@ -259,3 +259,12 @@ L4Re/Fiasco is not the selected base and is not being built in parallel. Reopen 
 ## Definition of done for each phase
 
 A phase is complete only when source/design decisions are documented, tests are reproducible, known limitations are explicit, no unreviewed donor code is present, security claims are scoped to evidence, and the owner has reviewed the result.
+
+
+## 2026-12-25 — Tahoe 26 desktop fidelity and isolated display service (PR #89)
+
+- Added [the macOS Tahoe 26 desktop reference and visual acceptance process](research/MACOS-TAHOE-26-DESKTOP-REFERENCE.md): visual hierarchy, contextual Liquid Glass, menu bar, Dock, windows, toolbars, sidebars, menus, Control Center, typography, licensing and pixel-diff acceptance.
+- Accepted [ADR-0010](adr/0010-isolated-gop-display-service.md): only a dedicated display service may receive the exact validated GOP framebuffer mapping; ordinary apps and the window manager do not receive physical scanout authority.
+- Added a host-side C validator and regression target for mode metadata, stride/format, page-rounded mapping span, physical overflow and rectangles. This is not yet a display TCB or physical scanout.
+- Next: verify x86 page mapping/cache attributes against the pinned seL4 implementation and BootInfo device-memory model; then create the display TCB/CSpace/VSpace, narrow frame-cap delegation, rollback/recovery and deterministic memory-backed service test. Move all routine framebuffer writes out of Bootstrap only after service ownership is proven.
+- Visual work then proceeds through menu bar, Dock, menus/Control Center, window manager, Finder-like file manager, font shaping and input, each with fixed-state reference captures and measurable image-diff evidence.
