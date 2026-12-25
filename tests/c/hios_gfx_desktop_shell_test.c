@@ -149,6 +149,7 @@ int main(void)
     CHECK(hios_gfx_desktop_shell_key_down(
           &shell, HIOS_GFX_DESKTOP_KEY_ESCAPE, 0u, &event) == HIOS_GFX_OK);
     CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_MENU_CLOSED);
+    CHECK(event.menu_id == 10u);
     CHECK(menu_controller.active_menu_id == 0u);
 
     CHECK(hios_gfx_desktop_shell_pointer_down(
@@ -270,6 +271,10 @@ int main(void)
           HIOS_GFX_DESKTOP_MOD_SHIFT, &event) == HIOS_GFX_OK);
     CHECK(event.window == window_token);
     CHECK(scene.focused_window == window_token);
+
+    CHECK(hios_gfx_desktop_shell_key_down(
+          &shell, HIOS_GFX_DESKTOP_KEY_ENTER,
+          HIOS_GFX_DESKTOP_MOD_SHIFT, &event) == HIOS_GFX_BAD_ARGUMENT);
 
     /* A second frame restores wallpaper and composes the updated window. */
     window_pixels[60u * 160u + 60u] = UINT32_C(0xff306040);
