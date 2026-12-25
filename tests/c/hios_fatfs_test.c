@@ -289,8 +289,10 @@ static void test_gpt_and_fat32_mount(void)
           hios_vfs_fatfs_backend(), &volume, &mount_id) == HIOS_VFS_OK);
     CHECK(hios_vfs_namespace_stat(&namespace, "/HELLO.TXT", 10u, &node) == HIOS_VFS_OK);
     CHECK(node.type == HIOS_VFS_NODE_REGULAR && node.size == 12u);
-    CHECK(hios_vfs_namespace_opendir(&namespace, "/", 1u,
-          &directory_handle) == HIOS_VFS_OK);
+    const hios_vfs_status_t directory_open_status =
+        hios_vfs_namespace_opendir(&namespace, "/", 1u, &directory_handle);
+    printf("HIOS_FATFS_VFS_OPENDIR status=%d\\n", (int)directory_open_status);
+    CHECK(directory_open_status == HIOS_VFS_OK);
     CHECK(hios_vfs_namespace_unmount(&namespace, mount_id) == HIOS_VFS_BUSY);
     CHECK(hios_vfs_namespace_readdir(&namespace, directory_handle,
           &directory_entry) == HIOS_VFS_OK);
