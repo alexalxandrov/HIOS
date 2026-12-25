@@ -71,13 +71,13 @@ static hios_vfs_rpc_status_t find_file(
 {
     uint32_t generation, slot;
     if (!split_token(token, HIOS_VFS_NS_MAX_HANDLES, &generation, &slot))
-        return HIOS_VFS_RPC_UNAUTHORIZED;
+        return HIOS_VFS_RPC_STALE_FILE;
     const hios_vfs_rpc_file_slot_t *file = &server->files[slot];
     if (!file->active || file->generation != generation)
-        return HIOS_VFS_RPC_UNAUTHORIZED;
+        return HIOS_VFS_RPC_STALE_FILE;
     if (file->owner_slot != owner_slot ||
         file->owner_generation != owner_generation)
-        return HIOS_VFS_PERMISSION_DENIED;
+        return HIOS_VFS_RPC_NOT_OWNER;
     *file_slot_out = slot;
     return HIOS_VFS_RPC_OK;
 }
@@ -284,10 +284,12 @@ hios_vfs_rpc_status_t hios_vfs_rpc_dispatch(
     }
 
     hios_vfs_rpc_client_slot_t *client = &server->clients[client_slot];
-    if (snapshot.sequence <= client->last_sequence)
-        return HIOS_VFS_RPC_REPLAY;
     if (client->last_sequence == UINT64_MAX)
         return HIOS_VFS_RPC_SEQUENCE_EXHAUSTED;
+    if (snapshot.sequence <= client->last_sequence) {
+        response->status = HIOS_VFS_STALE_HANDLE;
+        return HIOS_VFS_RPC_REPLAY;
+    }
     client->last_sequence = snapshot.sequence;
 
     hios_vfs_status_t status = HIOS_VFS_PERMISSION_DENIED;
@@ -351,20 +353,16 @@ hios_vfs_rpc_status_t hios_vfs_rpc_dispatch(
             const hios_vfs_rpc_status_t file_status = find_file(
                 server, client_slot, client->generation,
                 snapshot.file, &file_slot);
-            if (file_status == HIOS_VFS_RPC_UNAUTHORIZED) {
+            if (file_status == HIOS_VFS_RPC_STALE_FILE) {
                 status = HIOS_VFS_STALE_HANDLE;
                 break;
             }
-            if (file_status == HIOS_VFS_RPC_BAD_ARGUMENT) {
-                status = HIOS_VFS_BAD_ARGUMENT;
-                break;
-            }
-            if (file_status == HIOS_VFS_REPLAY) {
+            if (file_status == HIOS_VFS_RPC_NOT_OWNER) {
                 status = HIOS_VFS_PERMISSION_DENIED;
                 break;
             }
             if (file_status != HIOS_VFS_RPC_OK) {
-                status = (hios_vfs_status_t)file_status;
+                status = HIOS_VFS_CORRUPT;
                 break;
             }
             size_t bytes_read = 0u;
@@ -386,7 +384,7 @@ hios_vfs_rpc_status_t hios_vfs_rpc_dispatch(
                 server, client_slot, client->generation,
                 snapshot.file, &file_slot);
             if (file_status != HIOS_VFS_RPC_OK) {
-                status = file_status == HIOS_VFS_PERMISSION_DENIED
+                status = file_status == HIOS_VFS_RPC_NOT_OWNER
                     ? HIOS_VFS_PERMISSION_DENIED : HIOS_VFS_STALE_HANDLE;
                 break;
             }
