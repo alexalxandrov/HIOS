@@ -15,6 +15,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "hios_gfx_control_center.h"
@@ -74,6 +75,12 @@ static uint8_t glyph_bitmaps[27][7];
 static hios_gfx_glyph_t glyphs[27];
 static hios_gfx_font_t boot_font;
 static bool boot_font_ready;
+
+static int desktop_boot_fail(const char *step, int status)
+{
+    printf("HIOS_DESKTOP_STAGE1_ERROR step=%s status=%d\\n", step, status);
+    return -1;
+}
 
 static hios_gfx_surface_t screen_surface;
 
@@ -399,21 +406,21 @@ static int render_welcome_window(
     if (width <= (uint32_t)titlebar_height || height <= (uint32_t)titlebar_height)
         return -1;
 
-    if (hios_gfx_fill_rect(
-            &screen_surface, x, y + titlebar_height,
-            (int32_t)width, (int32_t)height - titlebar_height,
-            background) != HIOS_GFX_OK)
-        return -1;
+    hios_gfx_status_t status = hios_gfx_fill_rect(
+        &screen_surface, x, y + titlebar_height,
+        (int32_t)width, (int32_t)height - titlebar_height, background);
+    if (status != HIOS_GFX_OK)
+        return desktop_boot_fail("welcome_body_fill", (int)status);
 
     uint32_t title[32];
     size_t title_length = 0u;
     if (copy_codepoints(title, 32u,
                         "WELCOME TO HIOS", &title_length) != 0 ||
-        hios_gfx_draw_window_chrome(
+        (status = hios_gfx_draw_window_chrome(
             &screen_surface, x, y, (int32_t)width, (int32_t)height,
             &boot_font, title, title_length, &boot_window_style,
-            render_workspace, sizeof(render_workspace)) != HIOS_GFX_OK)
-        return -1;
+            render_workspace, sizeof(render_workspace))) != HIOS_GFX_OK)
+        return desktop_boot_fail("welcome_chrome", (int)status);
 
     const uint32_t foreground = UINT32_C(0xfff1f5fa);
     const uint32_t muted = UINT32_C(0xffaebccd);
@@ -447,11 +454,12 @@ static int render_welcome_window(
         "GOP READY", "CPU SOFTWARE", "NO DEVICE CAPS"
     };
     for (unsigned i = 0u; i < 3u; ++i) {
-        if (hios_gfx_draw_glass_panel(
-                &screen_surface, card_x[i], card_y,
-                card_width, card_height, &boot_panel_glass,
-                render_workspace, sizeof(render_workspace)) != HIOS_GFX_OK)
-            return -1;
+        status = hios_gfx_draw_glass_panel(
+            &screen_surface, card_x[i], card_y,
+            card_width, card_height, &boot_panel_glass,
+            render_workspace, sizeof(render_workspace));
+        if (status != HIOS_GFX_OK)
+            return desktop_boot_fail("welcome_card_glass", (int)status);
         if (draw_scaled_text(
                 &screen_surface, card_titles[i],
                 card_x[i] + 14, card_y + 28, 1u, foreground) != 0 ||
@@ -557,7 +565,7 @@ int hios_desktop_boot_render(
     if (mode == NULL || mapped_framebuffer == NULL ||
         readback_checksum_out == NULL || readback_samples_out == NULL ||
         initialize_font() != 0)
-        return -1;
+        return desktop_boot_fail("arguments_or_font", -1);
 
     hios_display_validation_t validation;
     if (hios_display_validate_mode(mode, &validation) != HIOS_DISPLAY_OK ||
@@ -566,21 +574,27 @@ int hios_desktop_boot_render(
         mode->width < 800u || mode->height < 600u ||
         mapped_bytes != validation.mapping_bytes ||
         (mode->stride_bytes % sizeof(uint32_t)) != 0u)
-        return -1;
+        return desktop_boot_fail("mode_validation", -1);
 
     /* GOP is the render target itself. The root task remains its sole owner. */
-    if (initialize_boot_styles() != 0) return -1;
+    if (initialize_boot_styles() != 0)
+        return desktop_boot_fail("boot_styles", -1);
+    puts("HIOS_DESKTOP_STAGE1_STEP boot_styles_ready");
 
-    if (hios_gfx_surface_init(
-            &screen_surface, mode->width, mode->height,
-            mode->stride_bytes / sizeof(uint32_t),
-            HIOS_GFX_ARGB8888_PREMULTIPLIED,
-            mapped_framebuffer, mapped_bytes) != HIOS_GFX_OK)
-        return -1;
+    hios_gfx_status_t gfx_status = hios_gfx_surface_init(
+        &screen_surface, mode->width, mode->height,
+        mode->stride_bytes / sizeof(uint32_t),
+        HIOS_GFX_ARGB8888_PREMULTIPLIED,
+        mapped_framebuffer, mapped_bytes);
+    if (gfx_status != HIOS_GFX_OK)
+        return desktop_boot_fail("surface_init", (int)gfx_status);
+    puts("HIOS_DESKTOP_STAGE1_STEP scanout_surface_ready");
 
-    if (hios_gfx_wallpaper_render(
-            &screen_surface, &HIOS_GFX_WALLPAPER_DARK) != HIOS_GFX_OK)
-        return -1;
+    gfx_status = hios_gfx_wallpaper_render(
+        &screen_surface, &HIOS_GFX_WALLPAPER_DARK);
+    if (gfx_status != HIOS_GFX_OK)
+        return desktop_boot_fail("wallpaper", (int)gfx_status);
+    puts("HIOS_DESKTOP_STAGE1_STEP wallpaper_ready");
 
     uint32_t window_width = (mode->width * 65u) / 100u;
     uint32_t window_height = (mode->height * 65u) / 100u;
@@ -589,31 +603,46 @@ int hios_desktop_boot_render(
     if (window_height > HIOS_DESKTOP_BOOT_WINDOW_MAX_HEIGHT)
         window_height = HIOS_DESKTOP_BOOT_WINDOW_MAX_HEIGHT;
     if (window_width < 720u || window_height < 420u)
-        return -1;
+        return desktop_boot_fail("window_geometry", -1);
+    printf("HIOS_DESKTOP_STAGE1_WINDOW x=%u y=%u width=%u height=%u workspace=%u\\n",
+           (unsigned)((mode->width - window_width) / 2u),
+           (unsigned)((mode->height - window_height) / 2u),
+           window_width, window_height, HIOS_DESKTOP_BOOT_WORKSPACE_BYTES);
 
     const int32_t window_x = (int32_t)((mode->width - window_width) / 2u);
     const int32_t window_y = (int32_t)((mode->height - window_height) / 2u);
-    if (render_welcome_window(
-            window_x, window_y, window_width, window_height) != 0 ||
-        initialize_menu_and_shell() != 0)
-        return -1;
+    int render_status = render_welcome_window(
+        window_x, window_y, window_width, window_height);
+    if (render_status != 0)
+        return desktop_boot_fail("welcome_window", render_status);
+    puts("HIOS_DESKTOP_STAGE1_STEP welcome_window_ready");
+    render_status = initialize_menu_and_shell();
+    if (render_status != 0)
+        return desktop_boot_fail("shell_models", render_status);
+    puts("HIOS_DESKTOP_STAGE1_STEP shell_models_ready");
 
-    if (hios_gfx_desktop_shell_render(
-            &desktop_shell, render_workspace,
-            sizeof(render_workspace)) != HIOS_GFX_OK)
-        return -1;
+    gfx_status = hios_gfx_desktop_shell_render(
+        &desktop_shell, render_workspace, sizeof(render_workspace));
+    if (gfx_status != HIOS_GFX_OK)
+        return desktop_boot_fail("shell_render", (int)gfx_status);
+    puts("HIOS_DESKTOP_STAGE1_STEP shell_render_ready");
 
     /*
      * BootInfo does not carry GOP channel masks. Store equal RGB channels and
      * a zero reserved byte directly into the validated BGRX/RGBX scanout map.
      */
     if (grayscale_surface(&screen_surface) != 0)
-        return -1;
-    if (hios_display_present_direct(
-            mode, &screen_surface, mapped_framebuffer, mapped_bytes) !=
-        HIOS_DISPLAY_OK)
-        return -1;
-    return verify_scanout_samples(
+        return desktop_boot_fail("grayscale_surface", -1);
+    puts("HIOS_DESKTOP_STAGE1_STEP grayscale_ready");
+    const hios_display_status_t display_status = hios_display_present_direct(
+        mode, &screen_surface, mapped_framebuffer, mapped_bytes);
+    if (display_status != HIOS_DISPLAY_OK)
+        return desktop_boot_fail("direct_scanout_validate", (int)display_status);
+    puts("HIOS_DESKTOP_STAGE1_STEP direct_scanout_valid");
+    const int readback_status = verify_scanout_samples(
         mode, &screen_surface, mapped_framebuffer,
         readback_checksum_out, readback_samples_out);
+    if (readback_status != 0)
+        return desktop_boot_fail("sample_readback", readback_status);
+    return 0;
 }
