@@ -28,7 +28,11 @@ on:
       - "services/vfs/**"
       - "services/storage/include/**"
       - "tools/verify_hios_child_elf.py"
+      - "tools/apply_sel4_x64_execute_patch.py"
+      - "tools/verify_sel4_x64_wx_patch.py"
       - "tools/verify_multiboot2_framebuffer_header.py"
+      - "tools/apply_sel4_x64_execute_patch.py"
+      - "tools/verify_sel4_x64_wx_patch.py"
       - "tools/hios_build_manifest.py"
       - "patches/sel4-17.0.0/*.patch"
       - "docs/components/sel4-tutorial-build-glue.md"
@@ -154,6 +158,7 @@ jobs:
           git -C "$KERNEL" apply --check "$FRAMEBUFFER_PATCH"
           git -C "$KERNEL" apply "$FRAMEBUFFER_PATCH"
           python3 "$EXEC_SCRIPT" "$KERNEL"
+          python3 "$GITHUB_WORKSPACE/tools/verify_sel4_x64_wx_patch.py" "$KERNEL"
           git -C "$KERNEL" diff --check
           git -C "$KERNEL" diff --stat
           git -C "$KERNEL" diff --binary > "$RUNNER_TEMP/hios-kernel-patch.diff"
