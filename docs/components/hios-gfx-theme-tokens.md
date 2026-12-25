@@ -19,6 +19,7 @@ The public header is `services/graphics/include/hios_gfx_theme.h`.
 - Text and separator: title foreground and titlebar separator colors.
 - Inactive-window controls and title use separate muted dark-theme tokens; active/inactive geometry and material remain shared.
 - Control hit targets extend two pixels beyond the drawn outer circle; this is an interaction token, not a drawn visual element.
+- Window resize hit targets use a six-pixel inner strip on left/right/bottom edges, including distinct bottom-corner tokens; they are interaction-only geometry.
 - Dock capsule geometry, dark material, tile, separator and running-indicator colors/metrics are centralized in the same header.
 - The top menu bar's translucent strip, active/selected menu treatment, spacing, typography colors and status-indicator colors are centralized alongside the Dock tokens.
 - Control Center panel geometry, toggle/sliders, active/inactive fills, track/thumb and text colors are centralized in the same dark-only registry.
