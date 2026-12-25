@@ -568,13 +568,15 @@ hios_gfx_status_t hios_gfx_desktop_shell_pointer_down(
     if (status != HIOS_GFX_OK) return status;
     if (memory_aliases_shell_data(shell, event_out, sizeof(*event_out)))
         return HIOS_GFX_BAD_ARGUMENT;
+    if (shell->dragging_window != 0u) return HIOS_GFX_BAD_ARGUMENT;
 
     hios_gfx_desktop_event_t event = {
         .kind = HIOS_GFX_DESKTOP_EVENT_NONE,
         .menu_id = 0u,
         .item_id = 0u,
         .item_index = UINT32_MAX,
-        .value_percent = 0u
+        .value_percent = 0u,
+        .window = 0u
     };
 
     hios_gfx_menubar_hit_t bar_hit;
@@ -668,6 +670,135 @@ hios_gfx_status_t hios_gfx_desktop_shell_pointer_down(
     }
     if (status != HIOS_GFX_NOT_FOUND) return status;
 
+    if (shell->scene != NULL) {
+        hios_gfx_window_t window = 0u;
+        status = hios_gfx_scene_hit_test(
+            shell->scene, screen_x, screen_y, &window);
+        if (status == HIOS_GFX_OK) {
+            hios_gfx_scene_window_info_t info;
+            status = hios_gfx_scene_get_info(shell->scene, window, &info);
+            if (status != HIOS_GFX_OK) return status;
+            status = hios_gfx_scene_focus(shell->scene, window);
+            if (status != HIOS_GFX_OK) return status;
+
+            hios_gfx_window_chrome_hit_t chrome_hit =
+                HIOS_GFX_WINDOW_CHROME_HIT_NONE;
+            status = hios_gfx_window_chrome_hit_test(
+                shell->active_window_style,
+                (int32_t)info.width, (int32_t)info.height,
+                screen_x - info.x, screen_y - info.y, &chrome_hit);
+            if (status != HIOS_GFX_OK) return status;
+
+            event.window = window;
+            switch (chrome_hit) {
+            case HIOS_GFX_WINDOW_CHROME_HIT_CLOSE:
+                event.kind = HIOS_GFX_DESKTOP_EVENT_WINDOW_CLOSE_REQUESTED;
+                break;
+            case HIOS_GFX_WINDOW_CHROME_HIT_MINIMIZE:
+                event.kind = HIOS_GFX_DESKTOP_EVENT_WINDOW_MINIMIZE_REQUESTED;
+                break;
+            case HIOS_GFX_WINDOW_CHROME_HIT_ZOOM:
+                event.kind = HIOS_GFX_DESKTOP_EVENT_WINDOW_ZOOM_REQUESTED;
+                break;
+            case HIOS_GFX_WINDOW_CHROME_HIT_TITLEBAR:
+                shell->dragging_window = window;
+                shell->drag_start_screen_x = screen_x;
+                shell->drag_start_screen_y = screen_y;
+                shell->drag_start_window_x = info.x;
+                shell->drag_start_window_y = info.y;
+                event.kind = HIOS_GFX_DESKTOP_EVENT_WINDOW_DRAG_BEGIN;
+                break;
+            default:
+                event.kind = HIOS_GFX_DESKTOP_EVENT_WINDOW_FOCUSED;
+                break;
+            }
+            *event_out = event;
+            return HIOS_GFX_OK;
+        }
+        if (status != HIOS_GFX_NOT_FOUND) return status;
+    }
+
     *event_out = event;
     return HIOS_GFX_NOT_FOUND;
+}
+
+hios_gfx_status_t hios_gfx_desktop_shell_pointer_move(
+    hios_gfx_desktop_shell_t *shell,
+    int32_t screen_x, int32_t screen_y,
+    hios_gfx_desktop_event_t *event_out)
+{
+    if (event_out == NULL ||
+        ranges_overlap(event_out, sizeof(*event_out), shell, sizeof(*shell)))
+        return HIOS_GFX_BAD_ARGUMENT;
+    hios_gfx_status_t status = shell_validate(shell);
+    if (status != HIOS_GFX_OK) return status;
+    if (memory_aliases_shell_data(shell, event_out, sizeof(*event_out)))
+        return HIOS_GFX_BAD_ARGUMENT;
+    if (shell->dragging_window == 0u || shell->scene == NULL)
+        return HIOS_GFX_NOT_FOUND;
+
+    hios_gfx_scene_window_info_t info;
+    status = hios_gfx_scene_get_info(
+        shell->scene, shell->dragging_window, &info);
+    if (status != HIOS_GFX_OK) {
+        shell->dragging_window = 0u;
+        return status;
+    }
+
+    const int64_t next_x = (int64_t)shell->drag_start_window_x +
+        ((int64_t)screen_x - shell->drag_start_screen_x);
+    const int64_t next_y = (int64_t)shell->drag_start_window_y +
+        ((int64_t)screen_y - shell->drag_start_screen_y);
+    if (next_x < INT32_MIN || next_x > INT32_MAX ||
+        next_y < INT32_MIN || next_y > INT32_MAX)
+        return HIOS_GFX_BAD_GEOMETRY;
+
+    status = hios_gfx_scene_move_window(
+        shell->scene, shell->dragging_window,
+        (int32_t)next_x, (int32_t)next_y);
+    if (status != HIOS_GFX_OK) return status;
+
+    hios_gfx_desktop_event_t event = {
+        .kind = HIOS_GFX_DESKTOP_EVENT_WINDOW_DRAG_UPDATE,
+        .menu_id = 0u,
+        .item_id = 0u,
+        .item_index = UINT32_MAX,
+        .value_percent = 0u,
+        .window = shell->dragging_window
+    };
+    *event_out = event;
+    return HIOS_GFX_OK;
+}
+
+hios_gfx_status_t hios_gfx_desktop_shell_pointer_up(
+    hios_gfx_desktop_shell_t *shell,
+    int32_t screen_x, int32_t screen_y,
+    hios_gfx_desktop_event_t *event_out)
+{
+    (void)screen_x;
+    (void)screen_y;
+    if (event_out == NULL ||
+        ranges_overlap(event_out, sizeof(*event_out), shell, sizeof(*shell)))
+        return HIOS_GFX_BAD_ARGUMENT;
+    hios_gfx_status_t status = shell_validate(shell);
+    if (status != HIOS_GFX_OK) return status;
+    if (memory_aliases_shell_data(shell, event_out, sizeof(*event_out)))
+        return HIOS_GFX_BAD_ARGUMENT;
+    if (shell->dragging_window == 0u) return HIOS_GFX_NOT_FOUND;
+
+    hios_gfx_desktop_event_t event = {
+        .kind = HIOS_GFX_DESKTOP_EVENT_WINDOW_DRAG_END,
+        .menu_id = 0u,
+        .item_id = 0u,
+        .item_index = UINT32_MAX,
+        .value_percent = 0u,
+        .window = shell->dragging_window
+    };
+    shell->dragging_window = 0u;
+    shell->drag_start_screen_x = 0;
+    shell->drag_start_screen_y = 0;
+    shell->drag_start_window_x = 0;
+    shell->drag_start_window_y = 0;
+    *event_out = event;
+    return HIOS_GFX_OK;
 }
