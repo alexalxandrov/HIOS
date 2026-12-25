@@ -260,7 +260,7 @@ static int hios_vfs_rpc_client_call(
     return 0;
 }
 
-static int hios_service_vfs_rpc_client_test(void)
+__attribute__((noinline)) static int hios_service_vfs_rpc_client_test(void)
 {
     static const char expected[] = "HIOS VFS RPC endpoint OK";
     hios_vfs_rpc_shared_page_t *shared =
