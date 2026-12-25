@@ -780,6 +780,7 @@ jobs:
               'HIOS_GRUB_MODULE_LOADED' \
               'HIOS_GRUB_BOOT_HANDOFF_BEGIN' \
               'HIOS_CPU_NX_READY' \
+              'HIOS_CHILD_IPC_BUFFER_PRIVATE shared_vspace=1 root_buffer_untouched=1' \
               'HIOS_CHILD_IPC label=0x48494f53' \
               'child_slot0=0 child_slot1=4 child_slot2=4' \
               'HIOS_CHILD_CSPACE child_nonempty_slots=2' \
