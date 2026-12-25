@@ -465,7 +465,7 @@ static void hios_supervisor_memory_barrier(void)
     __asm__ volatile("mfence" ::: "memory");
 }
 
-__attribute__((noreturn, no_stack_protector))
+__attribute__((noreturn, no_stack_protector, noinline))
 static void hios_persistent_supervisor_loop(
     seL4_Word generation, seL4_Word notification_tag)
 {
