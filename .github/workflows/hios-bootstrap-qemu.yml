@@ -31,8 +31,6 @@ on:
       - "tools/apply_sel4_x64_execute_patch.py"
       - "tools/verify_sel4_x64_wx_patch.py"
       - "tools/verify_multiboot2_framebuffer_header.py"
-      - "tools/apply_sel4_x64_execute_patch.py"
-      - "tools/verify_sel4_x64_wx_patch.py"
       - "tools/hios_build_manifest.py"
       - "patches/sel4-17.0.0/*.patch"
       - "docs/components/sel4-tutorial-build-glue.md"
@@ -58,6 +56,9 @@ on:
       - "bootstrap/**"
       - "services/vfs/**"
       - "services/storage/include/**"
+      - "tools/apply_sel4_x64_execute_patch.py"
+      - "tools/verify_sel4_x64_wx_patch.py"
+      - "patches/sel4-17.0.0/*.patch"
       - ".github/workflows/hios-bootstrap-qemu.yml"
 
 permissions:
