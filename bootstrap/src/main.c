@@ -2369,6 +2369,33 @@ static int service_retype_root_aux_object_accounted(
     return -1;
 }
 
+static int service_copy_root_aux_cap(hios_service_context_t *ctx,
+                                     seL4_CPtr source, seL4_CPtr destination,
+                                     const char *name)
+{
+    if (ctx == NULL) {
+        return -1;
+    }
+    const size_t index = ctx->root_aux_count;
+    if (service_add_root_aux_delete(ctx, destination) != 0) {
+        return -1;
+    }
+    const uint16_t token = ctx->root_aux_tokens[index];
+    const seL4_Error error = seL4_CNode_Copy(
+        seL4_CapInitThreadCNode, destination, seL4_WordBits,
+        seL4_CapInitThreadCNode, source, seL4_WordBits, seL4_ReadWrite);
+    if (error == seL4_NoError &&
+        seL4_DebugCapIdentify(destination) != HIOS_CAP_TAG_NULL) {
+        return 0;
+    }
+    printf("HIOS_SUPERVISOR_ERROR root_aux_copy_failed name=%s result=%u\\n",
+           name != NULL ? name : "unnamed", (unsigned)error);
+    if (seL4_DebugCapIdentify(destination) == HIOS_CAP_TAG_NULL) {
+        (void)hios_rollback_mark_complete(&ctx->journal, token);
+    }
+    return -1;
+}
+
 static int service_copy_cap(hios_service_context_t *ctx,
                             seL4_CPtr source, seL4_CPtr destination,
                             const char *name)
@@ -3396,12 +3423,13 @@ static int run_persistent_supervisor_tcb_experiment(
     hios_supervisor_source_slot = supervisor_source.cap;
 
     enum {
-        SUPERVISOR_ROOT_SLOT_COUNT = 16,
+        SUPERVISOR_ROOT_SLOT_COUNT = 17,
         SUPERVISOR_RESPONSE_NOTIFICATION = 0,
         SUPERVISOR_CNODE = 1,
         SUPERVISOR_TCB = 2,
         SUPERVISOR_SHARED_OWNER = 3,
-        SUPERVISOR_VSPACE_BASE = 4
+        SUPERVISOR_SHARED_ROOT_MAPPING = 4,
+        SUPERVISOR_VSPACE_BASE = 5
     };
     seL4_CPtr root_slots = 0;
     if (!find_empty_root_slot_range(bootinfo, SUPERVISOR_ROOT_SLOT_COUNT,
@@ -3419,6 +3447,8 @@ static int run_persistent_supervisor_tcb_experiment(
     const seL4_CPtr supervisor_cnode = root_slots + SUPERVISOR_CNODE;
     const seL4_CPtr supervisor_tcb = root_slots + SUPERVISOR_TCB;
     const seL4_CPtr shared_owner = root_slots + SUPERVISOR_SHARED_OWNER;
+    const seL4_CPtr shared_root_mapping =
+        root_slots + SUPERVISOR_SHARED_ROOT_MAPPING;
 
     static hios_service_context_t supervisor;
     memset(&supervisor, 0, sizeof(supervisor));
@@ -3458,7 +3488,9 @@ static int run_persistent_supervisor_tcb_experiment(
         service_retype_root_aux_object_accounted(
             &supervisor, supervisor_source.cap, seL4_X86_4K, 0,
             shared_owner, "supervisor_shared_owner_frame",
-            HIOS_RESOURCE_FRAMES, 1) != 0) {
+            HIOS_RESOURCE_FRAMES, 1) != 0 ||
+        service_copy_root_aux_cap(&supervisor, shared_owner,
+            shared_root_mapping, "supervisor_shared_root_mapping") != 0) {
         puts("HIOS_SUPERVISOR_ERROR root_object_creation_failed");
         goto supervisor_fail;
     }
@@ -3474,7 +3506,7 @@ static int run_persistent_supervisor_tcb_experiment(
     }
 
     if (service_track_frame_map(
-            &supervisor, shared_owner, seL4_CapInitThreadVSpace,
+            &supervisor, shared_root_mapping, seL4_CapInitThreadVSpace,
             HIOS_SUPERVISOR_SHARED_ROOT_VADDR, seL4_ReadWrite,
             "supervisor_parent_shared_page", NULL) != 0) {
         puts("HIOS_SUPERVISOR_ERROR shared_page_root_map_failed");
@@ -3488,6 +3520,7 @@ static int run_persistent_supervisor_tcb_experiment(
     hios_supervisor_ipc_area =
         (hios_supervisor_ipc_area_t *)(uintptr_t)HIOS_SUPERVISOR_SHARED_ROOT_VADDR;
     hios_supervisor_ipc_area_init(hios_supervisor_ipc_area);
+    puts("HIOS_SUPERVISOR_SHARED_OWNER_UNMAPPED root_mapping_copy=1 child_copy_source=1");
 
     supervisor.flags = (seL4_Word)hios_supervisor_notification_tag;
     const seL4_CapRights_t send_only = seL4_CanWrite;
