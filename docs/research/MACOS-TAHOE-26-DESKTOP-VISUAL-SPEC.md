@@ -36,7 +36,9 @@ Existing repository work includes CPU-side software graphics/material primitives
 
 **Stage B progress — Dock:** a separate CPU/off-screen Dock component provides a fixed-capacity model, resolution-aware bottom-centered capsule layout, original tile glyphs, running indicators and item hit testing. It has explicit bounds, premultiplied-color validation and caller-owned blur workspace; launch, magnification, hover animation and auto-hide remain dependent on future input/application services.
 
-**Stage B progress — menu bar:** a top-anchored translucent HIOS menu bar lays out an active-app label, application menu labels and right-aligned status glyphs/optional values. It tracks one open-menu highlight and provides hit testing for the HIOS mark, menu labels and status items. Menu popovers, Control Center, action dispatch and real hardware status providers remain separate follow-up components.
+**Stage B progress — menu bar:** a top-anchored translucent HIOS menu bar lays out an active-app label, application menu labels and right-aligned status glyphs/optional values. It tracks one open-menu highlight and provides hit testing for the HIOS mark, menu labels and status items. Menu popovers and action dispatch remain separate follow-up components.
+
+**Stage B progress — Control Center:** a right-anchored dark glass overlay now lays out a fixed set of toggle tiles and value sliders below the menu bar, renders bounded switch/track/thumb geometry, and reports hit-tested toggle IDs or slider percentages. Its state is explicitly local presentation state; it does not claim to change Wi-Fi, Bluetooth, display brightness, audio or other device services.
 
 The following staged work is the required path:
 
