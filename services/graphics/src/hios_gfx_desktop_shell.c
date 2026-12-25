@@ -681,12 +681,17 @@ hios_gfx_status_t hios_gfx_desktop_shell_pointer_down(
             status = hios_gfx_scene_focus(shell->scene, window);
             if (status != HIOS_GFX_OK) return status;
 
+            const int64_t local_x = (int64_t)screen_x - info.x;
+            const int64_t local_y = (int64_t)screen_y - info.y;
+            if (local_x < INT32_MIN || local_x > INT32_MAX ||
+                local_y < INT32_MIN || local_y > INT32_MAX)
+                return HIOS_GFX_BAD_GEOMETRY;
             hios_gfx_window_chrome_hit_t chrome_hit =
                 HIOS_GFX_WINDOW_CHROME_HIT_NONE;
             status = hios_gfx_window_chrome_hit_test(
                 shell->active_window_style,
                 (int32_t)info.width, (int32_t)info.height,
-                screen_x - info.x, screen_y - info.y, &chrome_hit);
+                (int32_t)local_x, (int32_t)local_y, &chrome_hit);
             if (status != HIOS_GFX_OK) return status;
 
             event.window = window;
