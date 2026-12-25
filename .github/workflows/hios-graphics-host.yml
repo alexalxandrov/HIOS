@@ -46,7 +46,8 @@ jobs:
           set -Eeuo pipefail
           gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
             -I services/graphics/include \
-            tests/c/hios_gfx_damage_test.c services/graphics/src/hios_gfx_damage.c \
+            tests/c/hios_gfx_damage_test.c services/graphics/src/hios_gfx_damage.c \\
+            services/graphics/src/hios_graphics.c \
             -o "$RUNNER_TEMP/hios-graphics-damage-test"
           "$RUNNER_TEMP/hios-graphics-damage-test"
       - name: Run damage tracking under ASan and UBSan
