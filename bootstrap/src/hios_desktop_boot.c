@@ -78,7 +78,9 @@ static bool boot_font_ready;
 static hios_gfx_surface_t screen_surface;
 
 /* The boot preview uses the documented opaque dark fallback: geometry and
- * palette stay coherent while live blur is disabled to bound root-task BSS. */
+ * palette stay coherent while live blur is disabled. The 256 KiB scratch ceiling
+ * is chosen so root BSS leaves the initial-task stack/child-VSpace guard region
+ * untouched; the regular desktop retains its independent live-blur profiles. */
 static hios_gfx_glass_style_t boot_panel_glass;
 static hios_gfx_glass_style_t boot_menubar_glass;
 static hios_gfx_glass_style_t boot_dock_glass;
