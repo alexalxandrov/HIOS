@@ -8,9 +8,9 @@ static const hios_gfx_glass_style_t HIOS_GFX_DOCK_GLASS_DARK = {
     .tint = HIOS_GFX_THEME_DOCK_GLASS_TINT,
     .border = HIOS_GFX_THEME_DOCK_GLASS_BORDER,
     .reflection = HIOS_GFX_THEME_DOCK_GLASS_REFLECTION,
-    .corner_radius = 36u,
-    .reflection_height = 12u,
-    .blur_radius = 6u,
+    .corner_radius = HIOS_GFX_THEME_DOCK_GLASS_CORNER_RADIUS,
+    .reflection_height = HIOS_GFX_THEME_DOCK_GLASS_REFLECTION_HEIGHT,
+    .blur_radius = HIOS_GFX_THEME_DOCK_GLASS_BLUR_RADIUS,
     .reserved = { 0u, 0u, 0u }
 };
 
@@ -115,6 +115,7 @@ static hios_gfx_status_t dock_style_validate(
         style->indicator_height == 0u ||
         style->separator_width == 0u ||
         style->tile_radius > style->min_icon_size / 2u ||
+        style->indicator_width > style->min_icon_size ||
         style->tile_reflection_height > style->min_icon_size ||
         style->panel->blur_radius > HIOS_GFX_GLASS_MAX_BLUR_RADIUS ||
         style->panel->reflection_height == 0u ||
@@ -328,7 +329,9 @@ hios_gfx_status_t hios_gfx_dock_render(
     const size_t surface_bytes =
         (size_t)surface->stride_pixels * surface->height * sizeof(uint32_t);
     if (ranges_overlap(surface->pixels, surface_bytes, dock, sizeof(*dock)) ||
-        ranges_overlap(surface->pixels, surface_bytes, style, sizeof(*style)))
+        ranges_overlap(surface->pixels, surface_bytes, style, sizeof(*style)) ||
+        ranges_overlap(surface->pixels, surface_bytes,
+                       style->panel, sizeof(*style->panel)))
         return HIOS_GFX_BAD_ARGUMENT;
 
     hios_gfx_glass_style_t panel = *style->panel;
