@@ -16,4 +16,4 @@ The model can mark one application menu as open and hit-test brand/menu/status r
 
 ## Rendering and resource contract
 
-All model capacities are fixed (8 application menus and 8 status items), text uses caller-provided glyph codepoints/font, the surface is caller-owned/off-screen, and backdrop blur workspace is caller-owned and preflighted before rendering. The renderer rejects bad text/font, dimensions and memory aliasing before it writes. No framebuffer, GPU, DMA, MMIO, IRQ or device authority is added.
+All model capacities are fixed (8 application menus and 8 status items), text uses caller-provided glyph codepoints/font, the surface is caller-owned/off-screen, and backdrop blur workspace is caller-owned and preflighted before rendering. The renderer preflights font glyph coverage, dimensions, workspace size and all relevant surface/model/font/workspace aliasing before its first write. The model remains unchanged when initialization or layout validation fails. No framebuffer, GPU, DMA, MMIO, IRQ or device authority is added.
