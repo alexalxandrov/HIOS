@@ -1,13 +1,14 @@
-## 2026-12-25 — isolated VFS service v1 approved; implementation pending
+## 2026-12-25 — isolated VFS service v1: architecture and ledger prerequisite merged
 
-Current main: `a420fcf7fc9c4ed8a372bbeae9282d7e96f1416b` (PR #87, documentation/ADR only). The project owner approved the limited v1 design recorded in [ADR-0009](adr/0009-isolated-vfs-service-v1.md). The full engineering sequence and acceptance gates are in [the isolated VFS service implementation plan](research/HIOS-ISOLATED-VFS-SERVICE-IMPLEMENTATION-PLAN.md).
+Current main: `fcb2cf58d4d68d689b4852b88c3f149be8a41a87` (PRs #87 and #88). The project owner approved the limited v1 design recorded in [ADR-0009](adr/0009-isolated-vfs-service-v1.md). The full engineering sequence and acceptance gates are in [the isolated VFS service implementation plan](research/HIOS-ISOLATED-VFS-SERVICE-IMPLEMENTATION-PLAN.md).
 
 - Approved target: one dedicated, single-threaded VFS service TCB with its own CSpace/VSpace; Bootstrap retains object creation, capability policy, resource accounting and supervised recovery.
 - Each client gets a unique endpoint badge and its own 4 KiB shared page. The VFS TCB handles one request at a time; no parallel backend calls or software queue in v1.
 - VFS receives no root CNode, Untyped, IRQ, PCI, MMIO, DMA or IOMMU authority.
-- First isolated-TCB proof uses a deterministic read-only fixture. Physical block devices and write operations remain out of scope.
-- **Not implemented yet:** current VFS receive/dispatch/reply still runs in Bootstrap. No dedicated VFS TCB or third-service construction is claimed by this branch.
-- Next implementation work: add a separate VFS service role/ELF, extend bounded object accounting and rollback, move fixture/namespace/RPC dispatch into that image, map per-client pages, then test restart/revocation and exact-head QEMU/UEFI.
+- PR #88 adds a fifth, independent resource-ledger identity `HIOS_RESOURCE_VFS_ID`. It does not allocate quota or create a TCB yet.
+- Exact PR-head validation for the ledger prerequisite passed: 1,078 host assertions, ASan/UBSan, Python host tests, native QEMU cold boot and Supervisor timeout/rollback fault injection, plus GRUB2/UEFI/OVMF removable-media boot.
+- **Not implemented yet:** VFS receive/dispatch/reply still runs in Bootstrap. There is still no dedicated VFS TCB, separate VFS CSpace/VSpace, or VFS-owned client shared-page mapping.
+- Next: add the dedicated VFS child role and service context, extend resource quotas and rollback for its actual objects, move fixture/namespace/RPC dispatch into that TCB, map one private page per client into VFS and client only, then test restart/revocation and exact-head QEMU/UEFI.
 
 ## 2026-12-25 — main after full-height framebuffer console (PR #86)
 
