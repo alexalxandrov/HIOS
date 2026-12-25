@@ -611,6 +611,56 @@ hios_gfx_status_t hios_gfx_scene_focus(
     return HIOS_GFX_OK;
 }
 
+hios_gfx_status_t hios_gfx_scene_cycle_focus(
+    hios_gfx_scene_t *scene, int reverse, hios_gfx_window_t *window_out)
+{
+    if (!scene_valid(scene) || window_out == NULL ||
+        (reverse != 0 && reverse != 1) ||
+        ranges_overlap(scene, sizeof(*scene), window_out, sizeof(*window_out)))
+        return HIOS_GFX_BAD_ARGUMENT;
+
+    int32_t current_slot = -1;
+    if (scene->focused_window != 0u) {
+        const hios_gfx_scene_window_slot_t *focused = NULL;
+        uint32_t generation = 0u, slot = 0u;
+        if (!split_window_token(scene->focused_window, &generation, &slot) ||
+            find_window_const(scene, scene->focused_window, &focused) != HIOS_GFX_OK)
+            return HIOS_GFX_CORRUPT_STATE;
+        current_slot = (int32_t)slot;
+    }
+
+    for (uint32_t step = 1u; step <= HIOS_GFX_SCENE_MAX_WINDOWS; ++step) {
+        uint32_t slot;
+        if (reverse != 0) {
+            const uint32_t base = current_slot < 0
+                ? 0u : (uint32_t)current_slot;
+            slot = (base + HIOS_GFX_SCENE_MAX_WINDOWS -
+                    (step % HIOS_GFX_SCENE_MAX_WINDOWS)) %
+                HIOS_GFX_SCENE_MAX_WINDOWS;
+        } else {
+            const int32_t base = current_slot < 0 ? -1 : current_slot;
+            slot = (uint32_t)(base + (int32_t)step) %
+                HIOS_GFX_SCENE_MAX_WINDOWS;
+        }
+
+        const hios_gfx_scene_window_slot_t *candidate = &scene->windows[slot];
+        if (!candidate->active ||
+            (candidate->flags & (HIOS_GFX_SCENE_WINDOW_VISIBLE |
+                                 HIOS_GFX_SCENE_WINDOW_FOCUSABLE)) !=
+                (HIOS_GFX_SCENE_WINDOW_VISIBLE |
+                 HIOS_GFX_SCENE_WINDOW_FOCUSABLE))
+            continue;
+
+        const hios_gfx_window_t token =
+            make_window_token(candidate->generation, slot);
+        hios_gfx_status_t status = hios_gfx_scene_focus(scene, token);
+        if (status != HIOS_GFX_OK) return status;
+        *window_out = token;
+        return HIOS_GFX_OK;
+    }
+    return HIOS_GFX_NOT_FOUND;
+}
+
 hios_gfx_status_t hios_gfx_scene_invalidate(
     hios_gfx_scene_t *scene, hios_gfx_window_t token,
     int32_t local_x, int32_t local_y, int32_t width, int32_t height)
