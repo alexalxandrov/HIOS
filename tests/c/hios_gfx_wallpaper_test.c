@@ -31,7 +31,7 @@ int main(void)
     CHECK(hios_gfx_wallpaper_render(
           &surface, &HIOS_GFX_WALLPAPER_DARK) == HIOS_GFX_OK);
     CHECK(pixels[0] != pixels[89u * 160u]);
-    CHECK(pixels[20u * 160u + 20u] != pixels[20u * 160u + 140u]);
+    CHECK(pixels[60u * 160u + 20u] != pixels[60u * 160u + 140u]);
     CHECK(pixels[45u * 160u + 80u] != pixels[0]);
     CHECK(pixels[89u * 160u + 80u] != UINT32_C(0xff080b10));
 
