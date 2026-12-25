@@ -293,11 +293,23 @@ hios_gfx_status_t hios_gfx_scene_set_title(
 
 hios_gfx_status_t hios_gfx_scene_render_chrome(
     hios_gfx_scene_t *scene, const hios_gfx_font_t *font,
-    const hios_gfx_window_chrome_style_t *style,
+    const hios_gfx_window_chrome_style_t *active_style,
+    const hios_gfx_window_chrome_style_t *inactive_style,
     void *workspace, size_t workspace_bytes)
 {
-    if (!scene_valid(scene) || style == NULL)
+    if (!scene_valid(scene) || active_style == NULL || inactive_style == NULL)
         return HIOS_GFX_BAD_ARGUMENT;
+
+    if (scene->focused_window != 0u) {
+        const hios_gfx_scene_window_slot_t *focused = NULL;
+        if (find_window_const(scene, scene->focused_window, &focused) !=
+                HIOS_GFX_OK ||
+            (focused->flags & (HIOS_GFX_SCENE_WINDOW_VISIBLE |
+                               HIOS_GFX_SCENE_WINDOW_FOCUSABLE)) !=
+                (HIOS_GFX_SCENE_WINDOW_VISIBLE |
+                 HIOS_GFX_SCENE_WINDOW_FOCUSABLE))
+            return HIOS_GFX_CORRUPT_STATE;
+    }
 
     hios_gfx_damage_rect_t existing_damage[HIOS_GFX_DAMAGE_MAX_RECTS];
     size_t existing_damage_count = 0u;
@@ -316,6 +328,11 @@ hios_gfx_status_t hios_gfx_scene_render_chrome(
             (window->flags & HIOS_GFX_SCENE_WINDOW_VISIBLE) == 0u)
             continue;
 
+        const hios_gfx_window_t token =
+            make_window_token(window->generation, i);
+        const hios_gfx_window_chrome_style_t *window_style =
+            scene->focused_window == token ? active_style : inactive_style;
+
         uint32_t codepoints[HIOS_GFX_SCENE_TITLE_BYTES];
         size_t codepoint_count = 0u;
         if (!decode_title_utf8(window->title, window->title_length,
@@ -324,7 +341,7 @@ hios_gfx_status_t hios_gfx_scene_render_chrome(
         if (codepoint_count != 0u) {
             needs_font = 1;
             status = preflight_title_glyphs(
-                font, codepoints, codepoint_count, style->title_color);
+                font, codepoints, codepoint_count, window_style->title_color);
             if (status != HIOS_GFX_OK) return status;
             status = preflight_scene_font_storage(window->surface, font);
             if (status != HIOS_GFX_OK) return status;
@@ -333,7 +350,7 @@ hios_gfx_status_t hios_gfx_scene_render_chrome(
         const size_t required = hios_gfx_window_chrome_workspace_bytes(
             window->surface, 0, 0,
             (int32_t)window->surface->width,
-            (int32_t)window->surface->height, style);
+            (int32_t)window->surface->height, window_style);
         if (required == 0u) return HIOS_GFX_BAD_GEOMETRY;
         if (required > required_workspace) required_workspace = required;
     }
@@ -393,6 +410,10 @@ hios_gfx_status_t hios_gfx_scene_render_chrome(
         if (!window->active ||
             (window->flags & HIOS_GFX_SCENE_WINDOW_VISIBLE) == 0u)
             continue;
+        const hios_gfx_window_t token =
+            make_window_token(window->generation, i);
+        const hios_gfx_window_chrome_style_t *window_style =
+            scene->focused_window == token ? active_style : inactive_style;
         uint32_t codepoints[HIOS_GFX_SCENE_TITLE_BYTES];
         size_t codepoint_count = 0u;
         if (!decode_title_utf8(window->title, window->title_length,
@@ -402,7 +423,7 @@ hios_gfx_status_t hios_gfx_scene_render_chrome(
             window->surface, 0, 0,
             (int32_t)window->surface->width,
             (int32_t)window->surface->height,
-            font, codepoints, codepoint_count, style,
+            font, codepoints, codepoint_count, window_style,
             workspace, workspace_bytes);
         if (status != HIOS_GFX_OK) return status;
     }
@@ -550,17 +571,42 @@ hios_gfx_status_t hios_gfx_scene_focus(
     hios_gfx_scene_t *scene, hios_gfx_window_t token)
 {
     if (!scene_valid(scene)) return HIOS_GFX_BAD_ARGUMENT;
-    if (token == 0u) {
-        scene->focused_window = 0u;
-        return HIOS_GFX_OK;
+    if (scene->focused_window == token) return HIOS_GFX_OK;
+
+    hios_gfx_scene_window_slot_t *new_window = NULL;
+    if (token != 0u) {
+        hios_gfx_status_t status =
+            find_window_mutable(scene, token, NULL, &new_window);
+        if (status != HIOS_GFX_OK) return status;
+        if ((new_window->flags & (HIOS_GFX_SCENE_WINDOW_VISIBLE |
+                                  HIOS_GFX_SCENE_WINDOW_FOCUSABLE)) !=
+            (HIOS_GFX_SCENE_WINDOW_VISIBLE |
+             HIOS_GFX_SCENE_WINDOW_FOCUSABLE))
+            return HIOS_GFX_BAD_ARGUMENT;
     }
-    hios_gfx_scene_window_slot_t *window;
-    hios_gfx_status_t status = find_window_mutable(scene, token, NULL, &window);
-    if (status != HIOS_GFX_OK) return status;
-    if ((window->flags & (HIOS_GFX_SCENE_WINDOW_VISIBLE |
-                          HIOS_GFX_SCENE_WINDOW_FOCUSABLE)) !=
-        (HIOS_GFX_SCENE_WINDOW_VISIBLE | HIOS_GFX_SCENE_WINDOW_FOCUSABLE))
-        return HIOS_GFX_BAD_ARGUMENT;
+
+    hios_gfx_scene_window_slot_t *old_window = NULL;
+    if (scene->focused_window != 0u) {
+        hios_gfx_status_t status = find_window_mutable(
+            scene, scene->focused_window, NULL, &old_window);
+        if (status != HIOS_GFX_OK ||
+            (old_window->flags & (HIOS_GFX_SCENE_WINDOW_VISIBLE |
+                                  HIOS_GFX_SCENE_WINDOW_FOCUSABLE)) !=
+                (HIOS_GFX_SCENE_WINDOW_VISIBLE |
+                 HIOS_GFX_SCENE_WINDOW_FOCUSABLE))
+            return HIOS_GFX_CORRUPT_STATE;
+    }
+
+    /* Invalidate both visual states before publishing the focus transition. */
+    if (old_window != NULL) {
+        hios_gfx_status_t status = damage_window(scene, old_window);
+        if (status != HIOS_GFX_OK) return status;
+    }
+    if (new_window != NULL) {
+        hios_gfx_status_t status = damage_window(scene, new_window);
+        if (status != HIOS_GFX_OK) return status;
+    }
+
     scene->focused_window = token;
     return HIOS_GFX_OK;
 }
