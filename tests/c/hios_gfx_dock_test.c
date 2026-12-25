@@ -51,6 +51,11 @@ int main(void)
     CHECK(hios_gfx_dock_layout(
           &dock, &HIOS_GFX_DOCK_DARK, 320u, 240u, &layout) == HIOS_GFX_OK);
     CHECK(layout.count == 5u);
+    CHECK(HIOS_GFX_DOCK_DARK.icon_size == HIOS_GFX_THEME_DOCK_ICON_SIZE);
+    CHECK(HIOS_GFX_DOCK_DARK.min_icon_size == HIOS_GFX_THEME_DOCK_MIN_ICON_SIZE);
+    CHECK(HIOS_GFX_DOCK_DARK.max_width == HIOS_GFX_THEME_DOCK_MAX_WIDTH);
+    CHECK(HIOS_GFX_DOCK_DARK.panel->tint == HIOS_GFX_THEME_DOCK_GLASS_TINT);
+    CHECK(HIOS_GFX_DOCK_DARK.tile_radius == HIOS_GFX_THEME_DOCK_TILE_RADIUS);
     CHECK(layout.width <= 320);
     CHECK(layout.height > 0);
     CHECK(layout.x >= 0 && layout.y >= 0);
