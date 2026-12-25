@@ -73,6 +73,8 @@ hios_gfx_status_t hios_gfx_compositor_init(hios_gfx_compositor_t *, hios_gfx_sur
 hios_gfx_status_t hios_gfx_compositor_add(hios_gfx_compositor_t *, uint32_t,
                                           hios_gfx_surface_t *, int32_t, int32_t, int32_t);
 hios_gfx_status_t hios_gfx_compositor_remove(hios_gfx_compositor_t *, uint32_t);
+hios_gfx_status_t hios_gfx_compositor_set_layer(hios_gfx_compositor_t *, uint32_t,
+                                                int32_t, int32_t, int32_t);
 hios_gfx_status_t hios_gfx_compositor_compose(hios_gfx_compositor_t *, uint32_t);
 hios_gfx_status_t hios_gfx_compositor_compose_region(
     hios_gfx_compositor_t *, int32_t, int32_t, int32_t, int32_t, uint32_t);
