@@ -6228,7 +6228,7 @@ static void report_tsc_frequency_final(void)
         break;
     }
 
-    hios_debug_screen_log(message);
+    /* Keep the final serial record independent of GOP framebuffer writes. */
     puts(message);
     fflush(stdout);
 }
@@ -6399,7 +6399,6 @@ int main(int argc, char *argv[])
         }
     }
 
-    hios_debug_screen_log("FINAL IDLE LOOP");
     report_tsc_frequency_final();
     puts("HIOS_DIAG_STAGE final_idle_loop");
     fflush(stdout);
