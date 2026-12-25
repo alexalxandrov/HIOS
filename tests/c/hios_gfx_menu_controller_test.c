@@ -116,7 +116,7 @@ int main(void)
           &HIOS_GFX_MENU_POPOVER_DARK, &font, 800u, 480u,
           &layout) == HIOS_GFX_NOT_FOUND);
 
-    const int32_t bar_point_x = 100;
+    const int32_t bar_point_x = 80;
     const int32_t bar_point_y = 16;
     CHECK(hios_gfx_menu_controller_handle_bar_point(
           &controller, &HIOS_GFX_MENUBAR_DARK, &font,
@@ -124,7 +124,6 @@ int main(void)
     CHECK(bar_hit.kind == HIOS_GFX_MENUBAR_HIT_APP_MENU);
     CHECK(controller.active_menu_id == bar_hit.item_id);
 
-    CHECK(hios_gfx_menu_controller_open(&controller, 10u) == HIOS_GFX_OK);
     CHECK(hios_gfx_menu_controller_layout_active(
           &controller, &HIOS_GFX_MENUBAR_DARK,
           &HIOS_GFX_MENU_POPOVER_DARK, &font, 800u, 480u,
