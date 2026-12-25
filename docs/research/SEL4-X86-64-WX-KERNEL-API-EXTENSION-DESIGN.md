@@ -421,3 +421,10 @@ The matching pinned l4v source was inspected at `12c300e75bb0ca0c82f76496fafacd7
 - `proof/crefine/X64/Arch_C.thy` proves the X64 MMU decoder correspondence and must be updated for the new Page Map Execute mask and W^X rejection path.
 
 The kernel patch therefore changes a verified kernel's implementation and its abstract contract. The existing upstream Isabelle proof result cannot be transferred to the modified kernel. The HIOS PR's current refinement workflow is lint-only for pull requests, and the earlier full upstream proof run stopped at the configured memory guard during CBaseRefine before completing the full regression. Until the X64 Haskell model, C-refinement, abstract refinement, and generated-code correspondence are updated and pass on the modified source, the extension must be described as an unverified HIOS kernel fork—not as covered by seL4's upstream proof.
+
+
+## 10. Owner decision update — 2026-12-25
+
+The project owner explicitly selected this HIOS X86-64 kernel/API extension for the GOP display service. Target framebuffer permissions are **read/write, execute-disabled (RW/NX)** with the verified UC cache attribute. The earlier temporary acceptance of an executable framebuffer mapping is superseded.
+
+The repository contains an exact-match patch-application script, but its presence is not evidence that the extension is complete or correct. In particular, the generated public API/ABI, every syscall and capability derivation path, boot-time frame-cap defaults, all supported page sizes, and cross-architecture compile behavior must be audited. The extension remains unvalidated until exact pinned-source builds, negative kernel/API tests, and runtime page-table/execute-fault evidence pass. Do not enable physical GOP mapping before those gates.
