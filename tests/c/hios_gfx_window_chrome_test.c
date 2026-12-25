@@ -1,0 +1,86 @@
+/* HIOS dark Liquid Glass window chrome tests. SPDX-License-Identifier: MIT. */
+#include "hios_gfx_window_chrome.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static unsigned checks;
+#define CHECK(condition) do { \
+    ++checks; \
+    if (!(condition)) { \
+        fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #condition); \
+        return 1; \
+    } \
+} while (0)
+
+int main(void)
+{
+    uint32_t pixels[120u * 64u];
+    _Alignas(16) uint8_t workspace[65536];
+    static const uint8_t glyph_a[7] = {
+        0x70u, 0x88u, 0x88u, 0xf8u, 0x88u, 0x88u, 0x88u
+    };
+    static const hios_gfx_glyph_t glyphs[1] = {{
+        65u, 5u, 7u, 1u, 6u, 0, 7, glyph_a, sizeof(glyph_a)
+    }};
+    static const hios_gfx_font_t font = { glyphs, 1u, 8u };
+    const uint32_t title[] = { 65u };
+    hios_gfx_surface_t surface;
+    hios_gfx_window_chrome_style_t invalid_style = HIOS_GFX_WINDOW_CHROME_DARK;
+
+    for (size_t i = 0u; i < 120u * 64u; ++i)
+        pixels[i] = UINT32_C(0xff202830);
+    CHECK(hios_gfx_surface_init(&surface, 120u, 64u, 120u,
+          HIOS_GFX_ARGB8888_PREMULTIPLIED,
+          pixels, sizeof(pixels)) == HIOS_GFX_OK);
+    const size_t required = hios_gfx_window_chrome_workspace_bytes(
+        &surface, 0, 0, 120, 64, &HIOS_GFX_WINDOW_CHROME_DARK);
+    CHECK(required > 0u && required <= sizeof(workspace));
+    CHECK(hios_gfx_draw_window_chrome(
+          &surface, 0, 0, 120, 64, &font, title, 1u,
+          &HIOS_GFX_WINDOW_CHROME_DARK,
+          workspace, required) == HIOS_GFX_OK);
+
+    CHECK(pixels[18u * 120u + 18u] ==
+          HIOS_GFX_WINDOW_CHROME_DARK.close_color);
+    CHECK(pixels[18u * 120u + 36u] ==
+          HIOS_GFX_WINDOW_CHROME_DARK.minimize_color);
+    CHECK(pixels[18u * 120u + 54u] ==
+          HIOS_GFX_WINDOW_CHROME_DARK.maximize_color);
+    CHECK(pixels[16u * 120u + 77u] ==
+          HIOS_GFX_WINDOW_CHROME_DARK.title_color);
+    CHECK(pixels[5u * 120u + 100u] != UINT32_C(0xff202830));
+
+    CHECK(hios_gfx_draw_window_chrome(
+          &surface, 0, 0, 120, 64, &font, title, 1u,
+          &HIOS_GFX_WINDOW_CHROME_DARK,
+          workspace, required - 1u) == HIOS_GFX_BUFFER_TOO_SMALL);
+
+    invalid_style.control_diameter = 0u;
+    CHECK(hios_gfx_window_chrome_workspace_bytes(
+          &surface, 0, 0, 120, 64, &invalid_style) == 0u);
+    CHECK(hios_gfx_draw_window_chrome(
+          &surface, 0, 0, 120, 64, &font, title, 1u,
+          &invalid_style, workspace, sizeof(workspace)) ==
+          HIOS_GFX_BAD_ARGUMENT);
+
+    CHECK(hios_gfx_draw_window_chrome(
+          &surface, 0, 0, 120, 64, &font, title,
+          HIOS_GFX_MAX_TEXT_CODEPOINTS + 1u,
+          &HIOS_GFX_WINDOW_CHROME_DARK,
+          workspace, sizeof(workspace)) == HIOS_GFX_BAD_ARGUMENT);
+
+    const uint32_t missing[] = { 66u };
+    CHECK(hios_gfx_draw_window_chrome(
+          &surface, 0, 0, 120, 64, &font, missing, 1u,
+          &HIOS_GFX_WINDOW_CHROME_DARK,
+          workspace, required) == HIOS_GFX_INVALID_FONT);
+
+    CHECK(hios_gfx_draw_window_chrome(
+          &surface, 0, 0, 60, 64, &font, title, 1u,
+          &HIOS_GFX_WINDOW_CHROME_DARK,
+          workspace, sizeof(workspace)) == HIOS_GFX_BAD_ARGUMENT);
+
+    printf("HIOS_GFX_WINDOW_CHROME_TESTS_PASSED checks=%u\n", checks);
+    return 0;
+}
