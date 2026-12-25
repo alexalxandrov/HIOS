@@ -164,7 +164,7 @@ int main(void)
     request_init(&request, reader, 4u, HIOS_VFS_RPC_OP_READ);
     request.file = file;
     request.offset = 6u;
-    request.data_length = sizeof(output);
+    request.data_length = HIOS_VFS_RPC_MAX_READ_BYTES;
     CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xa11ce),
           &request, &response) == HIOS_VFS_RPC_OK);
     CHECK(response.status == HIOS_VFS_OK);
