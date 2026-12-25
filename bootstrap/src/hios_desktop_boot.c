@@ -78,7 +78,7 @@ static bool boot_font_ready;
 
 static int desktop_boot_fail(const char *step, int status)
 {
-    printf("HIOS_DESKTOP_STAGE1_ERROR step=%s status=%d\\n", step, status);
+    printf("HIOS_DESKTOP_STAGE1_ERROR step=%s status=%d\n", step, status);
     return -1;
 }
 
@@ -404,7 +404,7 @@ static int render_welcome_window(
     const int32_t titlebar_height =
         (int32_t)HIOS_GFX_WINDOW_CHROME_DARK.titlebar_height;
     if (width <= (uint32_t)titlebar_height || height <= (uint32_t)titlebar_height)
-        return -1;
+        return desktop_boot_fail("welcome_geometry", -1);
 
     hios_gfx_status_t status = hios_gfx_fill_rect(
         &screen_surface, x, y + titlebar_height,
@@ -415,11 +415,13 @@ static int render_welcome_window(
     uint32_t title[32];
     size_t title_length = 0u;
     if (copy_codepoints(title, 32u,
-                        "WELCOME TO HIOS", &title_length) != 0 ||
-        (status = hios_gfx_draw_window_chrome(
-            &screen_surface, x, y, (int32_t)width, (int32_t)height,
-            &boot_font, title, title_length, &boot_window_style,
-            render_workspace, sizeof(render_workspace))) != HIOS_GFX_OK)
+                        "WELCOME TO HIOS", &title_length) != 0)
+        return desktop_boot_fail("welcome_title_codepoints", -1);
+    status = hios_gfx_draw_window_chrome(
+        &screen_surface, x, y, (int32_t)width, (int32_t)height,
+        &boot_font, title, title_length, &boot_window_style,
+        render_workspace, sizeof(render_workspace));
+    if (status != HIOS_GFX_OK)
         return desktop_boot_fail("welcome_chrome", (int)status);
 
     const uint32_t foreground = UINT32_C(0xfff1f5fa);
@@ -427,16 +429,18 @@ static int render_welcome_window(
     const int32_t left = x + 40;
     const int32_t top = y + titlebar_height + 28;
     if (draw_scaled_text(&screen_surface, "WELCOME TO HIOS",
-                         left, top, 3u, foreground) != 0 ||
-        draw_scaled_text(&screen_surface, "NATIVE DESKTOP PREVIEW",
+                         left, top, 3u, foreground) != 0)
+        return desktop_boot_fail("welcome_title_text", -1);
+    if (draw_scaled_text(&screen_surface, "NATIVE DESKTOP PREVIEW",
                          left + 2, top + 48, 1u, muted) != 0)
-        return -1;
+        return desktop_boot_fail("welcome_subtitle_text", -1);
 
     const int32_t rule_y = top + 78;
-    if (hios_gfx_fill_rect(
-            &screen_surface, left, rule_y, (int32_t)width - 80, 1,
-            UINT32_C(0x806b7d91)) != HIOS_GFX_OK)
-        return -1;
+    status = hios_gfx_fill_rect(
+        &screen_surface, left, rule_y, (int32_t)width - 80, 1,
+        UINT32_C(0xff6b7d91));
+    if (status != HIOS_GFX_OK)
+        return desktop_boot_fail("welcome_separator", (int)status);
 
     const int32_t card_y = rule_y + 28;
     const int32_t card_height = 118;
@@ -462,17 +466,18 @@ static int render_welcome_window(
             return desktop_boot_fail("welcome_card_glass", (int)status);
         if (draw_scaled_text(
                 &screen_surface, card_titles[i],
-                card_x[i] + 14, card_y + 28, 1u, foreground) != 0 ||
-            draw_scaled_text(
+                card_x[i] + 14, card_y + 28, 1u, foreground) != 0)
+            return desktop_boot_fail("welcome_card_title", (int)i);
+        if (draw_scaled_text(
                 &screen_surface, card_lines[i],
                 card_x[i] + 14, card_y + 68, 1u, muted) != 0)
-            return -1;
+            return desktop_boot_fail("welcome_card_detail", (int)i);
     }
 
     if (draw_scaled_text(
             &screen_surface, "INPUT SERVICES NOT ACTIVE YET",
             left, y + (int32_t)height - 28, 1u, muted) != 0)
-        return -1;
+        return desktop_boot_fail("welcome_footer", -1);
     return 0;
 }
 
