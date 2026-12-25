@@ -1,3 +1,13 @@
+## 2026-12-25 — GOP execute policy decision accepted (PR #92)
+
+Current main: `29b5fedc982442e1298fb9c4a2fece83ba02519d`.
+
+- PR [#92](https://github.com/alexalxandrov/HIOS/pull/92) records the project owner's explicit selection of Option B: retain stock seL4 17.0.0 and accept the residual executable mapping risk for the bounded GOP framebuffer.
+- The pinned stock x86 `makeUserPTE` path sets XD=0; the mapping is **not NX** and does not satisfy W^X. This is an accepted residual risk, not a claim of memory-execution protection.
+- The accepted risk is limited to the display service's exact validated framebuffer range. It does not grant arbitrary physical mapping, MMIO, PCI, IRQ, DMA, IOMMU, storage, EFI or bootloader authority.
+- The dedicated display TCB, separate CSpace/VSpace, physical GOP mapping and Bootstrap writer handoff remain unimplemented. The decision removes only the execute-policy decision gate; validated range derivation, UC attribute verification, capability isolation, rollback and exact-head tests remain mandatory.
+- PR #92 was documentation-only. No physical framebuffer mapping, disk, EFI variable, partition or bootloader operation was performed.
+
 ## 2026-12-25 — isolated VFS service v1: architecture and ledger prerequisite merged
 
 Current main: `fcb2cf58d4d68d689b4852b88c3f149be8a41a87` (PRs #87 and #88). The project owner approved the limited v1 design recorded in [ADR-0009](adr/0009-isolated-vfs-service-v1.md). The full engineering sequence and acceptance gates are in [the isolated VFS service implementation plan](research/HIOS-ISOLATED-VFS-SERVICE-IMPLEMENTATION-PLAN.md).
