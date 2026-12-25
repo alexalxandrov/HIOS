@@ -308,6 +308,7 @@ hios_gfx_status_t hios_gfx_scene_render_chrome(
     (void)existing_damage_count;
 
     size_t required_workspace = 0u;
+    int needs_font = 0;
     /* First pass validates every title/font and computes shared workspace. */
     for (uint32_t i = 0u; i < HIOS_GFX_SCENE_MAX_WINDOWS; ++i) {
         const hios_gfx_scene_window_slot_t *window = &scene->windows[i];
@@ -321,6 +322,7 @@ hios_gfx_status_t hios_gfx_scene_render_chrome(
                                codepoints, &codepoint_count))
             return HIOS_GFX_BAD_ARGUMENT;
         if (codepoint_count != 0u) {
+            needs_font = 1;
             status = preflight_title_glyphs(
                 font, codepoints, codepoint_count, style->title_color);
             if (status != HIOS_GFX_OK) return status;
@@ -360,8 +362,8 @@ hios_gfx_status_t hios_gfx_scene_render_chrome(
                            window->surface->pixels, surface_bytes))
             return HIOS_GFX_BAD_ARGUMENT;
     }
-    if (font != NULL) {
-        if (ranges_overlap(workspace, required_workspace,
+    if (needs_font != 0) {
+        if (font == NULL || ranges_overlap(workspace, required_workspace,
                            font, sizeof(*font)) ||
             ranges_overlap(workspace, required_workspace, font->glyphs,
                            (size_t)font->glyph_count * sizeof(font->glyphs[0])))
