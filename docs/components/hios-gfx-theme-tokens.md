@@ -19,6 +19,7 @@ The public header is `services/graphics/include/hios_gfx_theme.h`.
 - Text and separator: title foreground and titlebar separator colors.
 - Inactive-window controls and title use separate muted dark-theme tokens; active/inactive geometry and material remain shared.
 - Control hit targets extend two pixels beyond the drawn outer circle; this is an interaction token, not a drawn visual element.
+- Dock capsule geometry, dark material, tile, separator and running-indicator colors/metrics are centralized in the same header.
 
 The values were moved without changing their numeric values, so the intended output of the existing glass panel and titlebar renderer remains unchanged.
 
