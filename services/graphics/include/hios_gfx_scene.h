@@ -3,6 +3,7 @@
 #define HIOS_GFX_SCENE_H
 
 #include "hios_gfx_damage.h"
+#include "hios_gfx_window_chrome.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -59,6 +60,16 @@ hios_gfx_status_t hios_gfx_scene_create_window(
     hios_gfx_scene_t *scene, hios_gfx_surface_t *surface,
     int32_t x, int32_t y, int32_t z, uint32_t flags,
     const char *title, size_t title_length, hios_gfx_window_t *window_out);
+
+hios_gfx_status_t hios_gfx_scene_set_title(
+    hios_gfx_scene_t *scene, hios_gfx_window_t window,
+    const char *title, size_t title_length);
+
+/* Draws titlebars into visible window surfaces, then invalidates their screen regions. */
+hios_gfx_status_t hios_gfx_scene_render_chrome(
+    hios_gfx_scene_t *scene, const hios_gfx_font_t *font,
+    const hios_gfx_window_chrome_style_t *style,
+    void *workspace, size_t workspace_bytes);
 
 hios_gfx_status_t hios_gfx_scene_destroy_window(
     hios_gfx_scene_t *scene, hios_gfx_window_t window);

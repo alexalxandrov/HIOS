@@ -6,7 +6,8 @@
 
 - Up to 16 generation-tagged windows, each backed by a caller-owned ARGB8888 premultiplied surface.
 - Stable compositor layer IDs, signed screen coordinates, explicit z-order, visibility and focusability flags.
-- Bounded UTF-8-compatible title byte strings (63 bytes maximum); rendering decorations and text remain the responsibility of later UI components.
+- Strictly validated UTF-8 title strings (63 bytes maximum), decoded to Unicode scalar values for the existing glyph renderer.
+- `hios_gfx_scene_render_chrome` renders titlebars directly into visible window surfaces using the shared dark Liquid Glass style and caller-owned blur workspace. It preflights all visible titles and font storage before drawing, then marks each affected window for composition.
 - Move, z-order, hide/show and destroy operations invalidate the old and/or new screen rectangles.
 - Per-window local invalidation is translated to screen coordinates and accumulated by the fixed-capacity damage tracker.
 - Z-aware hit testing walks visible compositor layers from top to bottom and returns the generation-tagged window under a screen point. Focus is tracked as scene state; keyboard routing and focus-ring rendering are not implemented here.
@@ -18,4 +19,4 @@ The scene updates the software compositor's layer geometry and z-order, then ask
 
 ## Next increments
 
-Window decorations and hit-testing can be layered above this state model, followed by input routing and a dedicated display service. Physical scanout remains a separate milestone requiring controlled hardware qualification.
+The dark Liquid Glass titlebar is now integrated with the scene model. Input routing and a dedicated display service remain separate milestones. Physical scanout remains a separate milestone requiring controlled hardware qualification.
