@@ -7,6 +7,7 @@ on:
     paths:
       - 'services/graphics/**'
       - 'tests/c/hios_graphics_test.c'
+      - 'tests/c/hios_gfx_damage_test.c'
       - '.github/workflows/hios-graphics-host.yml'
   pull_request:
     paths:
@@ -40,6 +41,24 @@ jobs:
             -o "$RUNNER_TEMP/hios-graphics-sanitized"
           ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
             UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-graphics-sanitized"
+      - name: Compile and run bounded damage tracking tests
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -I services/graphics/include \
+            tests/c/hios_gfx_damage_test.c services/graphics/src/hios_gfx_damage.c \
+            -o "$RUNNER_TEMP/hios-graphics-damage-test"
+          "$RUNNER_TEMP/hios-graphics-damage-test"
+      - name: Run damage tracking under ASan and UBSan
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -fno-omit-frame-pointer -fsanitize=address,undefined \
+            -I services/graphics/include \
+            tests/c/hios_gfx_damage_test.c services/graphics/src/hios_gfx_damage.c \
+            -o "$RUNNER_TEMP/hios-graphics-damage-sanitized"
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+            UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-graphics-damage-sanitized"
       - name: Configure and run CMake/CTest
         run: |
           cmake -S services/graphics -B "$RUNNER_TEMP/hios-graphics-build" -DBUILD_TESTING=ON
