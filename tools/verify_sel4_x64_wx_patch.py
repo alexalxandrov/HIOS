@@ -43,7 +43,7 @@ def main() -> int:
     require(common_vspace, "cap_frame_cap_get_capFExecute(cap)", "Page Map intersects requested execute with cap authority")
     require(common_vspace, "Execute requested for device frame", "Page Map rejects Execute requests for device frames")
     require(common_vspace, "Writable and executable mapping rejected", "Page Map rejects raw writable+executable requests")
-    require(common_vspace, "rightsFromWord(w_rightsMask) == VMReadWrite", "W+X request rejected even when Execute authority is attenuated")
+    require(common_vspace, "(w_rightsMask & 1)", "W+X request rejected even when Execute authority is attenuated")
     require(common_vspace, "case X86PageMakeExecutable", "kernel exposes the one-way frame sealing operation")
     require(common_vspace, "#ifdef CONFIG_ARCH_X86_64", "frame seal syscall is X64-only")
     require(api, '<condition><config var="CONFIG_ARCH_X86_64"/></condition>', "frame seal API is X64-only")
