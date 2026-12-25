@@ -672,3 +672,13 @@ hios_gfx_status_t hios_gfx_scene_clear_damage(hios_gfx_scene_t *scene)
     if (!scene_valid(scene)) return HIOS_GFX_BAD_ARGUMENT;
     return hios_gfx_damage_clear(scene->damage);
 }
+
+hios_gfx_status_t hios_gfx_scene_compose_damage_with_background(
+    hios_gfx_scene_t *scene,
+    const hios_gfx_surface_t *background_surface)
+{
+    if (!scene_valid(scene) || background_surface == NULL)
+        return HIOS_GFX_BAD_ARGUMENT;
+    return hios_gfx_compositor_compose_damage_with_background(
+        scene->compositor, scene->damage, background_surface);
+}
