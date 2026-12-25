@@ -17,6 +17,7 @@ The public header is `services/graphics/include/hios_gfx_theme.h`.
 - Window titlebar: minimum and default heights, title baseline and paddings.
 - Window controls: diameters, first center, spacing, and close/minimize/maximize colors.
 - Text and separator: title foreground and titlebar separator colors.
+- Inactive-window controls and title use separate muted dark-theme tokens; active/inactive geometry and material remain shared.
 
 The values were moved without changing their numeric values, so the intended output of the existing glass panel and titlebar renderer remains unchanged.
 
