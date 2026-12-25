@@ -5,12 +5,20 @@ add_library(hios-graphics-core STATIC
   src/hios_glass.c
   src/hios_gfx_damage.c
   src/hios_gfx_scene.c
-  src/hios_gfx_window_chrome.c)
+  src/hios_gfx_window_chrome.c
+  src/hios_display_service.c)
 target_include_directories(hios-graphics-core PUBLIC include)
 target_compile_features(hios-graphics-core PUBLIC c_std_11)
 target_compile_options(hios-graphics-core PRIVATE -Wall -Wextra -Werror -Wpedantic)
 include(CTest)
 if(BUILD_TESTING)
+  add_executable(hios-display-service-test
+    ../../tests/c/hios_display_service_test.c
+    src/hios_display_service.c)
+  target_include_directories(hios-display-service-test PRIVATE include)
+  target_compile_options(hios-display-service-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
+  add_test(NAME hios-display-service COMMAND hios-display-service-test)
+
   add_executable(hios-graphics-core-test
     ../../tests/c/hios_graphics_test.c
     src/hios_graphics.c
