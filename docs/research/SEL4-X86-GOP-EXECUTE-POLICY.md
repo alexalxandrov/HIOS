@@ -1,6 +1,6 @@
 # seL4 x86 execute policy for the HIOS GOP display service
 
-- Status: VERIFIED SOURCE FINDING — OWNER DECISION REQUIRED
+- Status: VERIFIED SOURCE FINDING — OPTION B ACCEPTED BY PROJECT OWNER
 - Date: 2026-12-25
 - Kernel release: seL4 17.0.0
 - Pinned kernel commit: `62e345c240a15671484530b4e6e069ce266c28d7`
@@ -25,7 +25,7 @@ Exact source links:
 
 ## Consequence
 
-The current ADR-0010 statement that the display service receives an RW/NX mapping cannot be implemented with the stock pinned x86 user-page mapping API. A call using `seL4_X86_Page_Map(..., seL4_ReadWrite, seL4_X86_Uncacheable)` is not proof of NX. The physical GOP mapping must remain disabled until the owner selects one of the following policies.
+The current ADR-0010 statement that the display service receives an RW/NX mapping cannot be implemented with the stock pinned x86 user-page mapping API. A call using `seL4_X86_Page_Map(..., seL4_ReadWrite, seL4_X86_Uncacheable)` is not proof of NX. The project owner selected Option B on 2026-12-25: retain stock seL4 and accept the residual executable mapping risk. This resolves the execute-policy decision only; all other mapping, bounds, cache-attribute, isolation and test gates remain mandatory.
 
 ## Options
 
@@ -53,9 +53,15 @@ Trade-off: preserves the stock kernel and its upstream provenance, but does not 
 
 Not selected as the target architecture. It would avoid delegating the mapping but would leave the privileged Bootstrap task as the permanent display writer and defeat the accepted service-isolation objective.
 
-## Current gate
+## Owner decision — 2026-12-25
+
+**Selected: Option B.** The owner explicitly accepts that the bounded GOP framebuffer mapping created through the stock pinned seL4 x86 page-map path is executable because `makeUserPTE` sets XD=0. This preserves the stock kernel and its upstream provenance, but does not provide W^X for the framebuffer. The acceptance is limited to this residual risk; it does not authorize arbitrary physical mappings, broaden service capabilities, or waive validation and testing requirements.
+
+Option A remains a possible future hardening project if HIOS later requires NX framebuffer mappings. Do not silently imply that Option B provides equivalent protection.
+
+## Remaining implementation gates
 
 - The host-side descriptor validator and in-memory scanout fixture are implemented and tested.
-- The dedicated display TCB, child CSpace/VSpace, actual GOP capability mapping and root-writer handoff are not implemented.
-- No physical GOP mapping is to be created until the owner selects A or B.
+- The dedicated display TCB, child CSpace/VSpace, actual GOP capability mapping and root-writer handoff are not implemented; the owner's risk acceptance does not mean these have been built or tested.
+- The execute-policy decision is resolved as Option B. Physical mapping may be implemented only after the dedicated display TCB, exact frame-range derivation, UC cache attribute verification, capability isolation, rollback and exact-head tests are complete.
 - No disk, EFI variable, partition or bootloader changes are involved in either option.
