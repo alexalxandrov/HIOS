@@ -29,6 +29,9 @@ typedef struct {
     uint8_t type;
 } hios_framebuffer_descriptor_t;
 
+#define HIOS_FB_SCANOUT_MAX_WIDTH 1920u
+#define HIOS_FB_SCANOUT_MAX_HEIGHT 1080u
+
 typedef struct {
     uint64_t framebuffer_bytes;
     uint64_t required_bytes;
@@ -52,6 +55,14 @@ typedef enum {
  * the final complete text row of the supplied framebuffer.
  */
 hios_framebuffer_plan_status_t hios_framebuffer_plan_debug_mapping(
+    const hios_framebuffer_descriptor_t *framebuffer,
+    hios_framebuffer_mapping_plan_t *plan);
+
+/*
+ * Plan a complete 32-bpp GOP scanout mapping for the bounded Stage 1 desktop.
+ * Unlike the diagnostic console plan, required_bytes covers every pixel row.
+ */
+hios_framebuffer_plan_status_t hios_framebuffer_plan_scanout_mapping(
     const hios_framebuffer_descriptor_t *framebuffer,
     hios_framebuffer_mapping_plan_t *plan);
 
