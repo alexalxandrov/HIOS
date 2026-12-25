@@ -73,7 +73,8 @@ typedef enum {
     HIOS_VFS_RPC_REPLAY = -4,
     HIOS_VFS_RPC_SEQUENCE_EXHAUSTED = -5,
     HIOS_VFS_RPC_STALE_FILE = -6,
-    HIOS_VFS_RPC_NOT_OWNER = -7
+    HIOS_VFS_RPC_NOT_OWNER = -7,
+    HIOS_VFS_RPC_STALE_DIRECTORY = -8
 } hios_vfs_rpc_status_t;
 
 typedef struct {
@@ -95,10 +96,20 @@ typedef struct {
 } hios_vfs_rpc_file_slot_t;
 
 typedef struct {
+    hios_vfs_dir_t namespace_directory;
+    uint32_t generation;
+    uint32_t owner_generation;
+    uint8_t owner_slot;
+    uint8_t active;
+    uint8_t retired;
+} hios_vfs_rpc_dir_slot_t;
+
+typedef struct {
     uint32_t magic;
     hios_vfs_namespace_t *namespace_ref; /* borrowed */
     hios_vfs_rpc_client_slot_t clients[HIOS_VFS_RPC_MAX_CLIENTS];
     hios_vfs_rpc_file_slot_t files[HIOS_VFS_NS_MAX_HANDLES];
+    hios_vfs_rpc_dir_slot_t directories[HIOS_VFS_NS_MAX_HANDLES];
 } hios_vfs_rpc_server_t;
 
 /*
