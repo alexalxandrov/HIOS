@@ -41,14 +41,20 @@ SECTIONS
     . = 0x00602000;
     .rodata :
     {
-        *(.rodata .rodata.*)
+        /* Keep the RO canary even in fault-injection links using --gc-sections. */
+        KEEP(*(.rodata .rodata.*))
     } :rodata
+    ASSERT(SIZEOF(.rodata) > 0,
+           "child read-only verification data must remain mapped")
 
     . = ALIGN(0x1000);
     .data :
     {
-        *(.data .data.*)
+        /* Retain the private-state canary used by the child isolation probe. */
+        KEEP(*(.data .data.*))
     } :data
+    ASSERT(SIZEOF(.data) > 0,
+           "child writable verification data must remain mapped")
 
     .bss :
     {
