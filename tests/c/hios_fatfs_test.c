@@ -291,7 +291,7 @@ static void test_gpt_and_fat32_mount(void)
     CHECK(node.type == HIOS_VFS_NODE_REGULAR && node.size == 12u);
     const hios_vfs_status_t directory_open_status =
         hios_vfs_namespace_opendir(&namespace, "/", 1u, &directory_handle);
-    printf("HIOS_FATFS_VFS_OPENDIR status=%d\\n", (int)directory_open_status);
+    printf("HIOS_FATFS_VFS_OPENDIR status=%d\n", (int)directory_open_status);
     CHECK(directory_open_status == HIOS_VFS_OK);
     CHECK(hios_vfs_namespace_unmount(&namespace, mount_id) == HIOS_VFS_BUSY);
     CHECK(hios_vfs_namespace_readdir(&namespace, directory_handle,
