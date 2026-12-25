@@ -15,6 +15,7 @@ on:
       - 'services/graphics/**'
       - 'tests/c/hios_graphics_test.c'
       - 'tests/c/hios_gfx_damage_test.c'
+      - 'tests/c/hios_display_service_test.c'
       - '.github/workflows/hios-graphics-host.yml'
 
 permissions:
