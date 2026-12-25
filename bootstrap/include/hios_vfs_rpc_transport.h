@@ -8,6 +8,7 @@
 #define HIOS_VFS_RPC_ENDPOINT_REQUEST_LABEL UINT64_C(0x48565251)
 #define HIOS_VFS_RPC_ENDPOINT_REPLY_LABEL   UINT64_C(0x48565253)
 #define HIOS_VFS_RPC_ENDPOINT_REQUESTS 5u
+#define HIOS_VFS_RPC_CLIENT_READY_MAGIC UINT64_C(0x4856524352445931)
 
 typedef struct {
     /* Preserve the existing service ping/fault test's first seven words. */
