@@ -114,6 +114,7 @@ if(BUILD_TESTING)
   add_executable(hios-graphics-desktop-shell-test
     ../../tests/c/hios_gfx_desktop_shell_test.c
     src/hios_gfx_desktop_shell.c
+    src/hios_gfx_launcher.c
     src/hios_gfx_menu_controller.c
     src/hios_gfx_menubar.c
     src/hios_gfx_menu_popover.c
