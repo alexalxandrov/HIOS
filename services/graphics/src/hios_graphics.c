@@ -147,6 +147,38 @@ hios_gfx_status_t hios_gfx_compositor_remove(hios_gfx_compositor_t *compositor,
     return HIOS_GFX_NOT_FOUND;
 }
 
+hios_gfx_status_t hios_gfx_compositor_set_layer(
+    hios_gfx_compositor_t *compositor, uint32_t id,
+    int32_t x, int32_t y, int32_t z)
+{
+    if (compositor == NULL || id == 0u ||
+        compositor->layer_count > HIOS_GFX_MAX_LAYERS)
+        return HIOS_GFX_BAD_ARGUMENT;
+    uint32_t found = compositor->layer_count;
+    for (uint32_t i = 0u; i < compositor->layer_count; ++i) {
+        if (compositor->layers[i].id == id) {
+            found = i;
+            break;
+        }
+    }
+    if (found == compositor->layer_count) return HIOS_GFX_NOT_FOUND;
+    hios_gfx_layer_t layer = compositor->layers[found];
+    for (uint32_t i = found + 1u; i < compositor->layer_count; ++i)
+        compositor->layers[i - 1u] = compositor->layers[i];
+    --compositor->layer_count;
+    layer.x = x;
+    layer.y = y;
+    layer.z = z;
+    uint32_t insert = compositor->layer_count;
+    while (insert > 0u && compositor->layers[insert - 1u].z > z) {
+        compositor->layers[insert] = compositor->layers[insert - 1u];
+        --insert;
+    }
+    compositor->layers[insert] = layer;
+    ++compositor->layer_count;
+    return HIOS_GFX_OK;
+}
+
 static int surface_pixels_valid(const hios_gfx_surface_t *surface);
 
 hios_gfx_status_t hios_gfx_compositor_compose_region(
