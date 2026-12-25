@@ -3855,7 +3855,6 @@ static int hios_vfs_rpc_receive_bounded(
 }
 
 static int run_vfs_rpc_endpoint_transport(seL4_CPtr endpoint,
-                                          seL4_CPtr monitor_endpoint,
                                           seL4_CPtr shared_frame)
 {
     const seL4_Error map = seL4_X86_Page_Map(
@@ -3900,7 +3899,7 @@ static int run_vfs_rpc_endpoint_transport(seL4_CPtr endpoint,
     seL4_Word ready_badge = 0u;
     seL4_MessageInfo_t ready_info;
     if (hios_vfs_rpc_receive_bounded(
-            monitor_endpoint, &ready_badge, &ready_info) != 0) {
+            endpoint, &ready_badge, &ready_info) != 0) {
         puts("HIOS_VFS_RPC_ENDPOINT_ERROR client_ready_timeout");
         (void)hios_vfs_rpc_revoke_client(&hios_vfs_rpc_server, session);
         (void)hios_vfs_namespace_unmount(&hios_vfs_rpc_namespace, mount_id);
@@ -4318,7 +4317,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         HIOS_SERVICE_FAIL_CLEANUP();
     }
     client.tcb_running = true;
-    if (run_vfs_rpc_endpoint_transport(request_endpoint, monitor_endpoint, shared_owner) != 0) {
+    if (run_vfs_rpc_endpoint_transport(request_endpoint, shared_owner) != 0) {
         puts("HIOS_VFS_RPC_ENDPOINT_ERROR transport_test_failed");
         HIOS_SERVICE_FAIL_CLEANUP();
     }
