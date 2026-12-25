@@ -239,6 +239,14 @@ int main(void)
     CHECK(hios_gfx_desktop_shell_pointer_down(
           &shell, 354, 118, &event) == HIOS_GFX_OK);
     CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_WINDOW_ZOOM_REQUESTED);
+    CHECK(hios_gfx_desktop_shell_pointer_down(
+          &shell, 301, 150, &event) == HIOS_GFX_OK);
+    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_WINDOW_RESIZE_REQUESTED);
+    CHECK(event.window_hit == HIOS_GFX_WINDOW_CHROME_HIT_RESIZE_LEFT);
+    CHECK(hios_gfx_desktop_shell_pointer_down(
+          &shell, 459, 195, &event) == HIOS_GFX_OK);
+    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_WINDOW_RESIZE_REQUESTED);
+    CHECK(event.window_hit == HIOS_GFX_WINDOW_CHROME_HIT_RESIZE_BOTTOM_RIGHT);
 
     /* Titlebar drag captures one pointer until an explicit pointer-up. */
     CHECK(hios_gfx_desktop_shell_pointer_down(
