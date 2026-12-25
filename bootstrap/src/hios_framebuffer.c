@@ -85,7 +85,7 @@ hios_framebuffer_plan_status_t hios_framebuffer_plan_scanout_mapping(
         return HIOS_FB_PLAN_UNALIGNED_BASE;
 
     if (fb->type != 1u || fb->bpp != 32u ||
-        fb->width < 320u || fb->height < 200u ||
+        fb->width < 800u || fb->height < 600u ||
         fb->width > HIOS_FB_SCANOUT_MAX_WIDTH ||
         fb->height > HIOS_FB_SCANOUT_MAX_HEIGHT)
         return HIOS_FB_PLAN_UNSUPPORTED_MODE;
