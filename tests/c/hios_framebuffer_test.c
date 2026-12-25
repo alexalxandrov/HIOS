@@ -53,6 +53,10 @@ int main(void)
     CHECK(hios_framebuffer_plan_debug_mapping(&fb, &plan) == HIOS_FB_PLAN_OK);
     CHECK(plan.page_count == 3599u);
 
+    fb = mode(3840, 2160, 15360);
+    CHECK(hios_framebuffer_plan_debug_mapping(&fb, &plan) ==
+          HIOS_FB_PLAN_EXCEEDS_MAPPING_LIMIT);
+
     fb = mode(1920, 1080, 7676);
     CHECK(hios_framebuffer_plan_debug_mapping(&fb, &plan) == HIOS_FB_PLAN_BAD_PITCH);
     fb = mode(1920, 1080, 7679);
