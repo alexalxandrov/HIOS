@@ -5,9 +5,9 @@
 #include <string.h>
 
 static const hios_gfx_glass_style_t HIOS_GFX_DOCK_GLASS_DARK = {
-    .tint = UINT32_C(0xC0101724),
-    .border = UINT32_C(0x80607080),
-    .reflection = UINT32_C(0x40303840),
+    .tint = HIOS_GFX_THEME_DOCK_GLASS_TINT,
+    .border = HIOS_GFX_THEME_DOCK_GLASS_BORDER,
+    .reflection = HIOS_GFX_THEME_DOCK_GLASS_REFLECTION,
     .corner_radius = 36u,
     .reflection_height = 12u,
     .blur_radius = 6u,
@@ -16,24 +16,24 @@ static const hios_gfx_glass_style_t HIOS_GFX_DOCK_GLASS_DARK = {
 
 const hios_gfx_dock_style_t HIOS_GFX_DOCK_DARK = {
     .panel = &HIOS_GFX_DOCK_GLASS_DARK,
-    .icon_size = 56u,
-    .min_icon_size = 32u,
-    .max_width = 1120u,
-    .gap = 8u,
-    .horizontal_padding = 14u,
-    .vertical_padding = 8u,
-    .bottom_margin = 8u,
-    .side_margin = 16u,
-    .tile_radius = 14u,
-    .tile_reflection_height = 6u,
-    .indicator_gap = 3u,
-    .indicator_width = 6u,
-    .indicator_height = 2u,
-    .separator_width = 6u,
-    .tile_border_color = UINT32_C(0x80607080),
-    .tile_reflection_color = UINT32_C(0x30202830),
-    .running_indicator_color = UINT32_C(0xffd6e6fa),
-    .separator_color = UINT32_C(0x80607080)
+    .icon_size = HIOS_GFX_THEME_DOCK_ICON_SIZE,
+    .min_icon_size = HIOS_GFX_THEME_DOCK_MIN_ICON_SIZE,
+    .max_width = HIOS_GFX_THEME_DOCK_MAX_WIDTH,
+    .gap = HIOS_GFX_THEME_DOCK_ITEM_GAP,
+    .horizontal_padding = HIOS_GFX_THEME_DOCK_HORIZONTAL_PADDING,
+    .vertical_padding = HIOS_GFX_THEME_DOCK_VERTICAL_PADDING,
+    .bottom_margin = HIOS_GFX_THEME_DOCK_BOTTOM_MARGIN,
+    .side_margin = HIOS_GFX_THEME_DOCK_SIDE_MARGIN,
+    .tile_radius = HIOS_GFX_THEME_DOCK_TILE_RADIUS,
+    .tile_reflection_height = HIOS_GFX_THEME_DOCK_TILE_REFLECTION_HEIGHT,
+    .indicator_gap = HIOS_GFX_THEME_DOCK_INDICATOR_GAP,
+    .indicator_width = HIOS_GFX_THEME_DOCK_INDICATOR_WIDTH,
+    .indicator_height = HIOS_GFX_THEME_DOCK_INDICATOR_HEIGHT,
+    .separator_width = HIOS_GFX_THEME_DOCK_SEPARATOR_WIDTH,
+    .tile_border_color = HIOS_GFX_THEME_DOCK_TILE_BORDER,
+    .tile_reflection_color = HIOS_GFX_THEME_DOCK_TILE_REFLECTION,
+    .running_indicator_color = HIOS_GFX_THEME_DOCK_RUNNING_INDICATOR,
+    .separator_color = HIOS_GFX_THEME_DOCK_SEPARATOR_COLOR
 };
 
 static int premultiplied_color_valid(uint32_t color)
@@ -345,9 +345,11 @@ hios_gfx_status_t hios_gfx_dock_render(
         return HIOS_GFX_BUFFER_TOO_SMALL;
     if (required != 0u &&
         (((uintptr_t)workspace % _Alignof(uint32_t)) != 0u ||
+         ranges_overlap(workspace, required, surface, sizeof(*surface)) ||
          ranges_overlap(workspace, required, surface->pixels, surface_bytes) ||
          ranges_overlap(workspace, required, dock, sizeof(*dock)) ||
-         ranges_overlap(workspace, required, style, sizeof(*style))))
+         ranges_overlap(workspace, required, style, sizeof(*style)) ||
+         ranges_overlap(workspace, required, style->panel, sizeof(*style->panel))))
         return HIOS_GFX_BAD_ARGUMENT;
 
     status = hios_gfx_draw_glass_panel(
