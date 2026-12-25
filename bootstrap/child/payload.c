@@ -239,10 +239,14 @@ static int hios_vfs_rpc_client_call(
 
     shared->transport_status = (int32_t)HIOS_VFS_RPC_BAD_ARGUMENT;
     __asm__ volatile("mfence" ::: "memory");
-    seL4_Send(1, seL4_MessageInfo_new(
-        HIOS_VFS_RPC_ENDPOINT_REQUEST_LABEL, 0, 0, 0));
+    seL4_SendWithMRs(1, seL4_MessageInfo_new(
+        HIOS_VFS_RPC_ENDPOINT_REQUEST_LABEL, 0, 0, 0),
+        seL4_Null, seL4_Null, seL4_Null, seL4_Null);
     seL4_Word reply_badge = 0u;
-    const seL4_MessageInfo_t reply = seL4_Recv(2, &reply_badge);
+    seL4_Word reply_mr0 = 0u, reply_mr1 = 0u;
+    seL4_Word reply_mr2 = 0u, reply_mr3 = 0u;
+    const seL4_MessageInfo_t reply = seL4_RecvWithMRs(
+        2, &reply_badge, &reply_mr0, &reply_mr1, &reply_mr2, &reply_mr3);
     __asm__ volatile("mfence" ::: "memory");
     if (seL4_MessageInfo_get_label(reply) != HIOS_VFS_RPC_ENDPOINT_REPLY_LABEL ||
         seL4_MessageInfo_get_length(reply) != 0 ||
