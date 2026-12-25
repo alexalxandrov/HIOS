@@ -69,6 +69,38 @@ int main(void)
     CHECK(rects[0].x == 0 && rects[0].y == 0);
     CHECK(rects[0].width == 4096u && rects[0].height == 64u);
 
+    /* Damage-aware composition only repaints the marked target region. */
+    uint32_t target_pixels[16] = { 0u };
+    uint32_t layer_pixels[4] = {
+        0xffff0000u, 0xffff0000u, 0xffff0000u, 0xffff0000u
+    };
+    hios_gfx_surface_t target, layer;
+    hios_gfx_compositor_t compositor;
+    hios_gfx_damage_t paint;
+    CHECK(hios_gfx_surface_init(&target, 4u, 4u, 4u,
+          HIOS_GFX_ARGB8888_PREMULTIPLIED, target_pixels,
+          sizeof(target_pixels)) == HIOS_GFX_OK);
+    CHECK(hios_gfx_surface_init(&layer, 2u, 2u, 2u,
+          HIOS_GFX_ARGB8888_PREMULTIPLIED, layer_pixels,
+          sizeof(layer_pixels)) == HIOS_GFX_OK);
+    CHECK(hios_gfx_compositor_init(&compositor, &target) == HIOS_GFX_OK);
+    CHECK(hios_gfx_compositor_add(&compositor, 1u, &layer, 1, 1, 0) ==
+          HIOS_GFX_OK);
+    CHECK(hios_gfx_compositor_compose(&compositor, 0xff0000ffu) == HIOS_GFX_OK);
+    CHECK(target_pixels[0] == 0xff0000ffu);
+    CHECK(target_pixels[5] == 0xffff0000u && target_pixels[6] == 0xffff0000u);
+
+    layer_pixels[0] = 0xff00ff00u;
+    CHECK(hios_gfx_damage_init(&paint, 4u, 4u) == HIOS_GFX_OK);
+    CHECK(hios_gfx_damage_add(&paint, 1, 1, 1, 1) == HIOS_GFX_OK);
+    CHECK(hios_gfx_compositor_compose_damage(
+          &compositor, &paint, 0xff0000ffu) == HIOS_GFX_OK);
+    CHECK(target_pixels[5] == 0xff00ff00u);
+    CHECK(target_pixels[6] == 0xffff0000u);
+    CHECK(target_pixels[0] == 0xff0000ffu);
+    CHECK(hios_gfx_compositor_compose_region(
+          &compositor, 0, 0, -1, 1, 0xff0000ffu) ==
+          HIOS_GFX_BAD_GEOMETRY);
     CHECK(hios_gfx_damage_add(&damage, 0, 0, -1, 2) == HIOS_GFX_BAD_GEOMETRY);
     damage.magic = 0u;
     CHECK(hios_gfx_damage_clear(&damage) == HIOS_GFX_BAD_ARGUMENT);
