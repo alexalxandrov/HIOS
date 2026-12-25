@@ -21,18 +21,47 @@ static int memory_ranges_overlap(const void *left, size_t left_bytes,
     return a < b + right_bytes && b < a + left_bytes;
 }
 
+#define HIOS_VFS_TOKEN_GENERATION_MAX UINT32_C(0x7fffffff)
+#define HIOS_VFS_DIRECTORY_TOKEN_TAG (UINT64_C(1) << 63)
+
 static uint64_t make_token(uint32_t generation, uint32_t slot)
 {
     return ((uint64_t)generation << 32) | (uint64_t)(slot + 1u);
 }
 
+static uint64_t make_directory_token(uint32_t generation, uint32_t slot)
+{
+    return HIOS_VFS_DIRECTORY_TOKEN_TAG |
+        ((uint64_t)generation << 32) | (uint64_t)(slot + 1u);
+}
+
 static int split_token(uint64_t token, uint32_t *generation, uint32_t *slot)
 {
     const uint32_t encoded_slot = (uint32_t)token;
-    if (token == 0u || encoded_slot == 0u) return 0;
-    *generation = (uint32_t)(token >> 32);
+    const uint32_t gen = (uint32_t)(token >> 32);
+    if (token == 0u || (token & HIOS_VFS_DIRECTORY_TOKEN_TAG) != 0u ||
+        encoded_slot == 0u || gen == 0u ||
+        gen > HIOS_VFS_TOKEN_GENERATION_MAX ||
+        generation == NULL || slot == NULL)
+        return 0;
+    *generation = gen;
     *slot = encoded_slot - 1u;
-    return *generation != 0u;
+    return 1;
+}
+
+static int split_directory_token(
+    uint64_t token, uint32_t *generation, uint32_t *slot)
+{
+    const uint32_t encoded_slot = (uint32_t)token;
+    const uint32_t gen =
+        (uint32_t)((token >> 32) & HIOS_VFS_TOKEN_GENERATION_MAX);
+    if ((token & HIOS_VFS_DIRECTORY_TOKEN_TAG) == 0u ||
+        encoded_slot == 0u || gen == 0u ||
+        generation == NULL || slot == NULL)
+        return 0;
+    *generation = gen;
+    *slot = encoded_slot - 1u;
+    return 1;
 }
 
 /* Reject aliases: the namespace never resolves dot segments or repeated '/'. */
@@ -203,7 +232,7 @@ hios_vfs_status_t hios_vfs_namespace_unmount(
     slot->ops = NULL;
     slot->context = NULL;
     slot->mounted = 0u;
-    if (slot->generation == UINT32_MAX) {
+    if (slot->generation == HIOS_VFS_TOKEN_GENERATION_MAX) {
         slot->retired = 1u;
     } else {
         ++slot->generation;
@@ -346,7 +375,7 @@ hios_vfs_status_t hios_vfs_namespace_close(
     handle->mount_generation = 0u;
     handle->mount_slot = 0u;
     memset(handle->path, 0, sizeof(handle->path));
-    if (handle->generation == UINT32_MAX) {
+    if (handle->generation == HIOS_VFS_TOKEN_GENERATION_MAX) {
         handle->retired = 1u;
     } else {
         ++handle->generation;
@@ -408,7 +437,7 @@ hios_vfs_status_t hios_vfs_namespace_opendir(
     slot->mount_generation = mount->generation;
     slot->active = 1u;
     ++mount->open_handles;
-    *directory = make_token(slot->generation, free_slot);
+    *directory = make_directory_token(slot->generation, free_slot);
     return HIOS_VFS_OK;
 }
 
@@ -421,7 +450,7 @@ hios_vfs_status_t hios_vfs_namespace_readdir(
         return HIOS_VFS_BAD_ARGUMENT;
 
     uint32_t generation = 0u, index = 0u;
-    if (!split_token(directory, &generation, &index) ||
+    if (!split_directory_token(directory, &generation, &index) ||
         index >= HIOS_VFS_NS_MAX_HANDLES)
         return HIOS_VFS_STALE_HANDLE;
     hios_vfs_dir_handle_slot_t *slot = &ns->directories[index];
@@ -462,7 +491,7 @@ hios_vfs_status_t hios_vfs_namespace_closedir(
 {
     if (!namespace_valid(ns)) return HIOS_VFS_BAD_ARGUMENT;
     uint32_t generation = 0u, index = 0u;
-    if (!split_token(directory, &generation, &index) ||
+    if (!split_directory_token(directory, &generation, &index) ||
         index >= HIOS_VFS_NS_MAX_HANDLES)
         return HIOS_VFS_STALE_HANDLE;
     hios_vfs_dir_handle_slot_t *slot = &ns->directories[index];
