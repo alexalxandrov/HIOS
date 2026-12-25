@@ -34,7 +34,9 @@ Existing repository work includes CPU-side software graphics/material primitives
 
 **Stage B progress:** the window scene selects separate active/key and inactive titlebar styles from its focused-window token. Focus changes invalidate old and new window bounds; the renderer preflights both visual paths before modifying surfaces. A pure geometry hit-test distinguishes Close, Minimize, Zoom, titlebar-drag and outside regions, with bounded hit areas. This is still not an input router, action dispatcher or complete window manager.
 
-**Stage B progress — Dock:** a separate CPU/off-screen Dock component now provides a fixed-capacity model, resolution-aware bottom-centered capsule layout, original tile glyphs, running indicators and item hit testing. It has explicit bounds, premultiplied-color validation and caller-owned blur workspace; launch, magnification, hover animation and auto-hide remain dependent on future input/application services.
+**Stage B progress — Dock:** a separate CPU/off-screen Dock component provides a fixed-capacity model, resolution-aware bottom-centered capsule layout, original tile glyphs, running indicators and item hit testing. It has explicit bounds, premultiplied-color validation and caller-owned blur workspace; launch, magnification, hover animation and auto-hide remain dependent on future input/application services.
+
+**Stage B progress — menu bar:** a top-anchored translucent HIOS menu bar lays out an active-app label, application menu labels and right-aligned status glyphs/optional values. It tracks one open-menu highlight and provides hit testing for the HIOS mark, menu labels and status items. Menu popovers, Control Center, action dispatch and real hardware status providers remain separate follow-up components.
 
 The following staged work is the required path:
 
