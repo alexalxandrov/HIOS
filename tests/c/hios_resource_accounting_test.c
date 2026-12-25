@@ -283,9 +283,12 @@ int main(void)
         CHECK(expect_usage(&ledger, HIOS_RESOURCE_DISPLAY_ID, kind,
                            8u + kind, 2u, 6u + kind) == 0);
         CHECK(expect_usage(&ledger, HIOS_RESOURCE_VFS_ID, kind,
-                           0u, 0u, 0u) == 0);
+                           3u + kind, 0u, 3u + kind) == 0);
         CHECK(expect_usage(&ledger, HIOS_RESOURCE_SERVER_ID, kind,
                            0u, 0u, 0u) == 0);
+        CHECK(expect_usage(&ledger, HIOS_RESOURCE_CONTROL_POOL_ID, kind,
+                           control_quotas[kind], 0u,
+                           control_quotas[kind]) == 0);
         CHECK(hios_resource_release(
                   &ledger, HIOS_RESOURCE_DISPLAY_ID, kind, 2u) ==
               HIOS_RESOURCE_STATUS_OK);
