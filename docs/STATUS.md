@@ -50,7 +50,7 @@ PR [#83](https://github.com/alexalxandrov/HIOS/pull/83) adds the bounded CPU-sid
 
 ### Current open integration
 
-PR [#84](https://github.com/alexalxandrov/HIOS/pull/84) is a draft for connecting stored scene window titles directly to the Liquid Glass titlebar renderer. It adds strict UTF-8 decoding, title updates with damage invalidation and scene-level chrome rendering. It is **not merged**: the current Graphics Host Core sanitizer job still fails at link time with unresolved references to `hios_gfx_window_chrome_workspace_bytes` and `hios_gfx_draw_window_chrome`, despite those definitions being present in the source. Keep this integration out of main until the exact-head linker/CTest/sanitizer path is green. The earlier job logs have not yet established the root cause.
+PR [#84](https://github.com/alexalxandrov/HIOS/pull/84) remains a draft for connecting stored scene window titles directly to the Liquid Glass titlebar renderer. Its first exact-head Graphics Host Core sanitizer job failed at link time with unresolved references to `hios_gfx_window_chrome_workspace_bytes` and `hios_gfx_draw_window_chrome`. The workflow was updated on the PR branch to compile the scene and chrome sources together in the same sanitizer invocation, avoiding the intermediate object-file link path. That change has not yet produced a fresh exact-head CI result; PR #84 remains unmerged and must not be merged until the complete graphics host, CMake/CTest and ASan/UBSan path passes. The direct renderer's borrowed-buffer aliasing assumptions also still need review before acceptance.
 
 ### Remaining architectural gates
 
