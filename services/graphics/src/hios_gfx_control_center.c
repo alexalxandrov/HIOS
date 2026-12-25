@@ -137,8 +137,11 @@ static hios_gfx_status_t style_validate(
         style->toggle_column_gap == 0u || style->toggle_icon_size < 8u ||
         style->toggle_icon_gap == 0u || style->switch_width < 24u ||
         style->switch_height < 12u ||
+        style->switch_knob_size == 0u ||
+        style->switch_knob_size + 4u > style->switch_width ||
         style->switch_knob_size > style->switch_height ||
         style->slider_height < 36u || style->slider_track_height == 0u ||
+        style->slider_track_height + 8u > style->slider_height ||
         style->slider_thumb_size < style->slider_track_height ||
         style->background->blur_radius > HIOS_GFX_GLASS_MAX_BLUR_RADIUS ||
         style->background->corner_radius == 0u ||
@@ -296,7 +299,9 @@ hios_gfx_status_t hios_gfx_control_center_layout(
     if (layout_out == NULL ||
         ranges_overlap(layout_out, sizeof(*layout_out), panel, sizeof(*panel)) ||
         ranges_overlap(layout_out, sizeof(*layout_out), style, sizeof(*style)) ||
-        ranges_overlap(layout_out, sizeof(*layout_out), font, sizeof(*font)))
+        ranges_overlap(layout_out, sizeof(*layout_out), font, sizeof(*font)) ||
+        (font != NULL && ranges_overlap(layout_out, sizeof(*layout_out),
+            font->glyphs, (size_t)font->glyph_count * sizeof(font->glyphs[0]))))
         return HIOS_GFX_BAD_ARGUMENT;
 
     hios_gfx_status_t status = panel_validate(panel);
@@ -314,7 +319,13 @@ hios_gfx_status_t hios_gfx_control_center_layout(
         (int32_t)style->width - 2 * (int32_t)style->padding;
     const int32_t column_width =
         (inner_width - (int32_t)style->toggle_column_gap) / 2;
-    if (inner_width <= 0 || column_width <= 0 ||
+    if (inner_width <= (int32_t)style->slider_thumb_size ||
+        column_width <= 0 ||
+        style->toggle_icon_size >= style->toggle_height ||
+        HIOS_GFX_THEME_CONTROL_CENTER_TILE_RADIUS >
+            style->toggle_height / 2u ||
+        (int32_t)style->toggle_icon_size + style->toggle_icon_gap +
+            style->switch_width + (int32_t)style->padding >= column_width ||
         style->width > screen_width - 2u * style->side_margin)
         return HIOS_GFX_BAD_GEOMETRY;
 
@@ -349,7 +360,10 @@ hios_gfx_status_t hios_gfx_control_center_layout(
             (uint64_t)(panel->slider_count - 1u) * style->toggle_gap;
     }
     if (height > HIOS_GFX_MAX_DIMENSION ||
-        height + HIOS_GFX_THEME_MENUBAR_HEIGHT + style->top_gap > screen_height)
+        height + HIOS_GFX_THEME_MENUBAR_HEIGHT + style->top_gap > screen_height ||
+        style->background->reflection_height > height ||
+        style->background->corner_radius >
+            (style->width < height ? style->width : height) / 2u)
         return HIOS_GFX_BAD_GEOMETRY;
 
     hios_gfx_control_center_layout_t candidate;
@@ -607,7 +621,9 @@ hios_gfx_status_t hios_gfx_control_center_hit_test(
     if (hit_out == NULL ||
         ranges_overlap(hit_out, sizeof(*hit_out), panel, sizeof(*panel)) ||
         ranges_overlap(hit_out, sizeof(*hit_out), style, sizeof(*style)) ||
-        ranges_overlap(hit_out, sizeof(*hit_out), font, sizeof(*font)))
+        ranges_overlap(hit_out, sizeof(*hit_out), font, sizeof(*font)) ||
+        (font != NULL && ranges_overlap(hit_out, sizeof(*hit_out),
+            font->glyphs, (size_t)font->glyph_count * sizeof(font->glyphs[0]))))
         return HIOS_GFX_BAD_ARGUMENT;
 
     hios_gfx_control_center_layout_t layout;
@@ -648,7 +664,7 @@ hios_gfx_status_t hios_gfx_control_center_hit_test(
             (int64_t)screen_y < bottom) {
             const int32_t relative_x = screen_x - layout.sliders[i].track_x;
             int32_t percent =
-                (relative_x * 100) / layout.sliders[i].track_width;
+                (relative_x * 100) / (layout.sliders[i].track_width - 1);
             if (percent < 0) percent = 0;
             if (percent > 100) percent = 100;
             candidate.kind = HIOS_GFX_CONTROL_CENTER_HIT_SLIDER;
