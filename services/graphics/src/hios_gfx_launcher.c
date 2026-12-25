@@ -1,0 +1,655 @@
+/* HIOS local application launcher. SPDX-License-Identifier: MIT. */
+#include "hios_gfx_launcher.h"
+
+#include <limits.h>
+#include <string.h>
+
+static const hios_gfx_glass_style_t HIOS_GFX_LAUNCHER_GLASS_DARK = {
+    .tint = HIOS_GFX_THEME_LAUNCHER_GLASS_TINT,
+    .border = HIOS_GFX_THEME_LAUNCHER_GLASS_BORDER,
+    .reflection = HIOS_GFX_THEME_LAUNCHER_GLASS_REFLECTION,
+    .corner_radius = HIOS_GFX_THEME_LAUNCHER_GLASS_RADIUS,
+    .reflection_height = HIOS_GFX_THEME_LAUNCHER_GLASS_REFLECTION_HEIGHT,
+    .blur_radius = HIOS_GFX_THEME_LAUNCHER_GLASS_BLUR_RADIUS,
+    .reserved = { 0u, 0u, 0u }
+};
+
+const hios_gfx_launcher_style_t HIOS_GFX_LAUNCHER_DARK = {
+    .background = &HIOS_GFX_LAUNCHER_GLASS_DARK,
+    .width = HIOS_GFX_THEME_LAUNCHER_WIDTH,
+    .max_width = HIOS_GFX_THEME_LAUNCHER_MAX_WIDTH,
+    .screen_margin = HIOS_GFX_THEME_LAUNCHER_SCREEN_MARGIN,
+    .top_padding = HIOS_GFX_THEME_LAUNCHER_TOP_PADDING,
+    .bottom_padding = HIOS_GFX_THEME_LAUNCHER_BOTTOM_PADDING,
+    .search_height = HIOS_GFX_THEME_LAUNCHER_SEARCH_HEIGHT,
+    .search_gap = HIOS_GFX_THEME_LAUNCHER_SEARCH_GAP,
+    .row_height = HIOS_GFX_THEME_LAUNCHER_ROW_HEIGHT,
+    .row_gap = HIOS_GFX_THEME_LAUNCHER_ROW_GAP,
+    .icon_size = HIOS_GFX_THEME_LAUNCHER_ICON_SIZE,
+    .icon_gap = HIOS_GFX_THEME_LAUNCHER_ICON_GAP,
+    .label_baseline = HIOS_GFX_THEME_LAUNCHER_LABEL_BASELINE,
+    .detail_baseline = HIOS_GFX_THEME_LAUNCHER_DETAIL_BASELINE,
+    .tile_radius = HIOS_GFX_THEME_LAUNCHER_TILE_RADIUS,
+    .highlight_radius = HIOS_GFX_THEME_LAUNCHER_HIGHLIGHT_RADIUS,
+    .search_tint = HIOS_GFX_THEME_LAUNCHER_SEARCH_TINT,
+    .search_border = HIOS_GFX_THEME_LAUNCHER_SEARCH_BORDER,
+    .row_highlight_tint = HIOS_GFX_THEME_LAUNCHER_ROW_HIGHLIGHT_TINT,
+    .row_highlight_border = HIOS_GFX_THEME_LAUNCHER_ROW_HIGHLIGHT_BORDER,
+    .label_color = HIOS_GFX_THEME_LAUNCHER_LABEL_COLOR,
+    .detail_color = HIOS_GFX_THEME_LAUNCHER_DETAIL_COLOR,
+    .disabled_color = HIOS_GFX_THEME_LAUNCHER_DISABLED_COLOR,
+    .icon_border = HIOS_GFX_THEME_LAUNCHER_ICON_BORDER,
+    .running_color = HIOS_GFX_THEME_LAUNCHER_RUNNING_COLOR,
+    .favorite_color = HIOS_GFX_THEME_LAUNCHER_FAVORITE_COLOR
+};
+
+static int color_valid(uint32_t color)
+{
+    const uint32_t alpha = color >> 24;
+    return ((color >> 16) & 0xffu) <= alpha &&
+        ((color >> 8) & 0xffu) <= alpha &&
+        (color & 0xffu) <= alpha;
+}
+
+static int ranges_overlap(
+    const void *left, size_t left_bytes, const void *right, size_t right_bytes)
+{
+    const uintptr_t a = (uintptr_t)left;
+    const uintptr_t b = (uintptr_t)right;
+    if (left_bytes > UINTPTR_MAX - a || right_bytes > UINTPTR_MAX - b) return 1;
+    return a < b + right_bytes && b < a + left_bytes;
+}
+
+static int codepoints_valid(const uint32_t *text, size_t count, size_t maximum)
+{
+    if (count > maximum || (count != 0u && text == NULL)) return 0;
+    for (size_t i = 0u; i < count; ++i) {
+        const uint32_t cp = text[i];
+        if (cp == 0u || cp > UINT32_C(0x10ffff) ||
+            (cp >= UINT32_C(0xd800) && cp <= UINT32_C(0xdfff)) ||
+            cp == UINT32_C(0x0a))
+            return 0;
+    }
+    return 1;
+}
+
+static uint32_t fold_codepoint(uint32_t cp)
+{
+    if (cp >= (uint32_t)'A' && cp <= (uint32_t)'Z')
+        return cp + ((uint32_t)'a' - (uint32_t)'A');
+    return cp;
+}
+
+static int contains_query(
+    const uint32_t *text, size_t text_length,
+    const uint32_t *query, size_t query_length)
+{
+    if (query_length == 0u) return 1;
+    if (query_length > text_length) return 0;
+    for (size_t start = 0u; start + query_length <= text_length; ++start) {
+        size_t j = 0u;
+        while (j < query_length &&
+               fold_codepoint(text[start + j]) ==
+               fold_codepoint(query[j]))
+            ++j;
+        if (j == query_length) return 1;
+    }
+    return 0;
+}
+
+static int icon_kind_valid(uint8_t icon)
+{
+    return icon >= 1u && icon <= 6u;
+}
+
+static hios_gfx_status_t launcher_validate(
+    const hios_gfx_launcher_t *launcher)
+{
+    if (launcher == NULL || launcher->magic != HIOS_GFX_LAUNCHER_MAGIC ||
+        launcher->open > 1u || launcher->reserved[0] != 0u ||
+        launcher->reserved[1] != 0u || launcher->reserved[2] != 0u ||
+        launcher->reserved2 != 0u ||
+        launcher->app_count == 0u ||
+        launcher->app_count > HIOS_GFX_LAUNCHER_MAX_APPS ||
+        !codepoints_valid(launcher->query, launcher->query_length,
+                          HIOS_GFX_LAUNCHER_QUERY_CODEPOINTS) ||
+        launcher->result_count > launcher->app_count ||
+        (launcher->result_count == 0u
+            ? launcher->selected_result != UINT32_MAX
+            : launcher->selected_result >= launcher->result_count) ||
+        launcher->first_visible_result > launcher->result_count)
+        return HIOS_GFX_BAD_ARGUMENT;
+
+    for (uint32_t i = 0u; i < launcher->app_count; ++i) {
+        const hios_gfx_launcher_app_t *app = &launcher->apps[i];
+        if (app->app_id == 0u ||
+            (app->flags & ~(HIOS_GFX_LAUNCHER_APP_DISABLED |
+                            HIOS_GFX_LAUNCHER_APP_RUNNING |
+                            HIOS_GFX_LAUNCHER_APP_FAVORITE)) != 0u ||
+            !icon_kind_valid(app->icon_kind) ||
+            app->reserved[0] != 0u || app->reserved[1] != 0u ||
+            app->reserved[2] != 0u ||
+            app->label_length == 0u ||
+            !codepoints_valid(app->label, app->label_length,
+                              HIOS_GFX_LAUNCHER_LABEL_CODEPOINTS) ||
+            !codepoints_valid(app->detail, app->detail_length,
+                              HIOS_GFX_LAUNCHER_DETAIL_CODEPOINTS) ||
+            !color_valid(app->tile_color) ||
+            !color_valid(app->glyph_color))
+            return HIOS_GFX_CORRUPT_STATE;
+        for (uint32_t j = 0u; j < i; ++j)
+            if (launcher->apps[j].app_id == app->app_id)
+                return HIOS_GFX_CORRUPT_STATE;
+    }
+
+    for (uint32_t i = 0u; i < launcher->result_count; ++i) {
+        if (launcher->result_indices[i] >= launcher->app_count)
+            return HIOS_GFX_CORRUPT_STATE;
+    }
+    return HIOS_GFX_OK;
+}
+
+static hios_gfx_status_t style_validate(
+    const hios_gfx_launcher_style_t *style)
+{
+    if (style == NULL || style->background == NULL ||
+        style->width < 240u || style->max_width < style->width ||
+        style->screen_margin == 0u || style->top_padding == 0u ||
+        style->bottom_padding == 0u || style->search_height < 28u ||
+        style->search_gap == 0u || style->row_height < 32u ||
+        style->row_gap == 0u || style->icon_size < 16u ||
+        style->icon_size >= style->row_height ||
+        style->icon_gap == 0u || style->label_baseline == 0u ||
+        style->detail_baseline <= style->label_baseline ||
+        style->detail_baseline >= style->row_height ||
+        style->tile_radius == 0u ||
+        style->highlight_radius == 0u ||
+        style->background->blur_radius > HIOS_GFX_GLASS_MAX_BLUR_RADIUS ||
+        style->background->corner_radius == 0u ||
+        style->background->reserved[0] != 0u ||
+        style->background->reserved[1] != 0u ||
+        style->background->reserved[2] != 0u ||
+        !color_valid(style->background->tint) ||
+        !color_valid(style->background->border) ||
+        !color_valid(style->background->reflection) ||
+        !color_valid(style->search_tint) ||
+        !color_valid(style->search_border) ||
+        !color_valid(style->row_highlight_tint) ||
+        !color_valid(style->row_highlight_border) ||
+        !color_valid(style->label_color) ||
+        !color_valid(style->detail_color) ||
+        !color_valid(style->disabled_color) ||
+        !color_valid(style->icon_border) ||
+        !color_valid(style->running_color) ||
+        !color_valid(style->favorite_color))
+        return HIOS_GFX_BAD_ARGUMENT;
+    return HIOS_GFX_OK;
+}
+
+static hios_gfx_status_t measure_text(
+    const hios_gfx_font_t *font, const uint32_t *text,
+    size_t count, uint32_t color, int32_t *width_out)
+{
+    if (width_out == NULL || count > HIOS_GFX_LAUNCHER_DETAIL_CODEPOINTS ||
+        (count != 0u && (font == NULL || text == NULL)))
+        return HIOS_GFX_BAD_ARGUMENT;
+    *width_out = 0;
+    if (count == 0u) return HIOS_GFX_OK;
+    uint32_t pixel = 0u;
+    hios_gfx_surface_t scratch;
+    hios_gfx_status_t status = hios_gfx_surface_init(
+        &scratch, 1u, 1u, 1u, HIOS_GFX_ARGB8888_PREMULTIPLIED,
+        &pixel, sizeof(pixel));
+    if (status != HIOS_GFX_OK) return status;
+    int32_t final_x = 0, final_y = 0;
+    status = hios_gfx_draw_text(
+        &scratch, font, text, count, 100000, 100000,
+        color, &final_x, &final_y);
+    if (status != HIOS_GFX_OK) return status;
+    if (final_x < 100000) return HIOS_GFX_BAD_GEOMETRY;
+    *width_out = final_x - 100000;
+    return HIOS_GFX_OK;
+}
+
+static void recompute_results(hios_gfx_launcher_t *launcher)
+{
+    launcher->result_count = 0u;
+    for (uint32_t i = 0u; i < launcher->app_count; ++i) {
+        const hios_gfx_launcher_app_t *app = &launcher->apps[i];
+        if (contains_query(app->label, app->label_length,
+                           launcher->query, launcher->query_length) ||
+            contains_query(app->detail, app->detail_length,
+                           launcher->query, launcher->query_length)) {
+            launcher->result_indices[launcher->result_count++] = (uint8_t)i;
+        }
+    }
+    if (launcher->result_count == 0u) {
+        launcher->selected_result = UINT32_MAX;
+        launcher->first_visible_result = 0u;
+    } else {
+        launcher->selected_result = 0u;
+        launcher->first_visible_result = 0u;
+    }
+}
+
+hios_gfx_status_t hios_gfx_launcher_init(
+    hios_gfx_launcher_t *launcher,
+    const hios_gfx_launcher_config_t *config)
+{
+    if (launcher == NULL || config == NULL ||
+        config->app_count == 0u ||
+        config->app_count > HIOS_GFX_LAUNCHER_MAX_APPS ||
+        ranges_overlap(launcher, sizeof(*launcher), config, sizeof(*config)))
+        return HIOS_GFX_BAD_ARGUMENT;
+
+    hios_gfx_launcher_t candidate;
+    memset(&candidate, 0, sizeof(candidate));
+    candidate.magic = HIOS_GFX_LAUNCHER_MAGIC;
+    candidate.app_count = config->app_count;
+    memcpy(candidate.apps, config->apps, sizeof(candidate.apps));
+    recompute_results(&candidate);
+    const hios_gfx_status_t status = launcher_validate(&candidate);
+    if (status != HIOS_GFX_OK) return status;
+    *launcher = candidate;
+    return HIOS_GFX_OK;
+}
+
+hios_gfx_status_t hios_gfx_launcher_set_open(
+    hios_gfx_launcher_t *launcher, int open)
+{
+    const hios_gfx_status_t status = launcher_validate(launcher);
+    if (status != HIOS_GFX_OK || (open != 0 && open != 1))
+        return HIOS_GFX_BAD_ARGUMENT;
+    launcher->open = (uint8_t)open;
+    return HIOS_GFX_OK;
+}
+
+hios_gfx_status_t hios_gfx_launcher_set_query(
+    hios_gfx_launcher_t *launcher, const uint32_t *query, size_t query_length)
+{
+    if (launcher_validate(launcher) != HIOS_GFX_OK ||
+        query_length > HIOS_GFX_LAUNCHER_QUERY_CODEPOINTS ||
+        !codepoints_valid(query, query_length,
+                          HIOS_GFX_LAUNCHER_QUERY_CODEPOINTS) ||
+        ranges_overlap(launcher, sizeof(*launcher), query,
+                       query_length * sizeof(uint32_t)))
+        return HIOS_GFX_BAD_ARGUMENT;
+
+    uint32_t candidate_query[HIOS_GFX_LAUNCHER_QUERY_CODEPOINTS];
+    memset(candidate_query, 0, sizeof(candidate_query));
+    if (query_length != 0u)
+        memcpy(candidate_query, query, query_length * sizeof(uint32_t));
+    memcpy(launcher->query, candidate_query, sizeof(candidate_query));
+    launcher->query_length = (uint16_t)query_length;
+    recompute_results(launcher);
+    return launcher_validate(launcher);
+}
+
+hios_gfx_status_t hios_gfx_launcher_move_selection(
+    hios_gfx_launcher_t *launcher, int direction)
+{
+    if (launcher_validate(launcher) != HIOS_GFX_OK ||
+        (direction != -1 && direction != 1))
+        return HIOS_GFX_BAD_ARGUMENT;
+    if (launcher->result_count == 0u) return HIOS_GFX_NOT_FOUND;
+
+    if (direction > 0)
+        launcher->selected_result =
+            (launcher->selected_result + 1u) % launcher->result_count;
+    else
+        launcher->selected_result =
+            (launcher->selected_result + launcher->result_count - 1u) %
+            launcher->result_count;
+
+    if (launcher->selected_result < launcher->first_visible_result)
+        launcher->first_visible_result = launcher->selected_result;
+    else if (launcher->selected_result >=
+             launcher->first_visible_result + HIOS_GFX_LAUNCHER_VISIBLE_ROWS)
+        launcher->first_visible_result =
+            launcher->selected_result - HIOS_GFX_LAUNCHER_VISIBLE_ROWS + 1u;
+    return HIOS_GFX_OK;
+}
+
+hios_gfx_status_t hios_gfx_launcher_accept_selection(
+    const hios_gfx_launcher_t *launcher, uint32_t *app_id_out)
+{
+    if (app_id_out == NULL ||
+        ranges_overlap(app_id_out, sizeof(*app_id_out), launcher, sizeof(*launcher)))
+        return HIOS_GFX_BAD_ARGUMENT;
+    const hios_gfx_status_t status = launcher_validate(launcher);
+    if (status != HIOS_GFX_OK) return status;
+    if (!launcher->open || launcher->result_count == 0u)
+        return HIOS_GFX_NOT_FOUND;
+    const uint8_t index = launcher->result_indices[launcher->selected_result];
+    if (index >= launcher->app_count) return HIOS_GFX_CORRUPT_STATE;
+    if ((launcher->apps[index].flags & HIOS_GFX_LAUNCHER_APP_DISABLED) != 0u)
+        return HIOS_GFX_BAD_ARGUMENT;
+    *app_id_out = launcher->apps[index].app_id;
+    return HIOS_GFX_OK;
+}
+
+hios_gfx_status_t hios_gfx_launcher_layout(
+    const hios_gfx_launcher_t *launcher,
+    const hios_gfx_launcher_style_t *style,
+    const hios_gfx_font_t *font,
+    uint32_t screen_width, uint32_t screen_height,
+    hios_gfx_launcher_layout_t *layout_out)
+{
+    if (layout_out == NULL ||
+        ranges_overlap(layout_out, sizeof(*layout_out), launcher, sizeof(*launcher)) ||
+        ranges_overlap(layout_out, sizeof(*layout_out), style, sizeof(*style)) ||
+        ranges_overlap(layout_out, sizeof(*layout_out), font, sizeof(*font)) ||
+        (font != NULL && ranges_overlap(layout_out, sizeof(*layout_out),
+            font->glyphs, (size_t)font->glyph_count * sizeof(font->glyphs[0]))))
+        return HIOS_GFX_BAD_ARGUMENT;
+    hios_gfx_status_t status = launcher_validate(launcher);
+    if (status != HIOS_GFX_OK) return status;
+    status = style_validate(style);
+    if (status != HIOS_GFX_OK) return status;
+    if (!launcher->open) return HIOS_GFX_NOT_FOUND;
+    if (font == NULL || font->glyph_count > HIOS_GFX_MAX_GLYPHS ||
+        (font->glyph_count != 0u && font->glyphs == NULL) ||
+        screen_width <= 2u * style->screen_margin ||
+        screen_width > HIOS_GFX_MAX_DIMENSION ||
+        screen_height > HIOS_GFX_MAX_DIMENSION ||
+        screen_height < style->search_height + style->top_padding +
+            style->bottom_padding + style->row_height)
+        return HIOS_GFX_BAD_GEOMETRY;
+
+    const uint32_t width = style->width <
+        screen_width - 2u * style->screen_margin
+        ? style->width : screen_width - 2u * style->screen_margin;
+    if (width > style->max_width) return HIOS_GFX_BAD_GEOMETRY;
+    const uint32_t visible = launcher->result_count -
+        launcher->first_visible_result < HIOS_GFX_LAUNCHER_VISIBLE_ROWS
+        ? launcher->result_count - launcher->first_visible_result
+        : HIOS_GFX_LAUNCHER_VISIBLE_ROWS;
+    uint64_t height = style->top_padding + style->search_height +
+        style->search_gap + style->bottom_padding;
+    if (visible != 0u)
+        height += (uint64_t)visible * style->row_height +
+            (uint64_t)(visible - 1u) * style->row_gap;
+    else
+        height += style->row_height;
+
+    if (height > screen_height || height > HIOS_GFX_MAX_DIMENSION ||
+        style->background->corner_radius > (width < height ? width : height) / 2u ||
+        style->background->reflection_height > height)
+        return HIOS_GFX_BAD_GEOMETRY;
+
+    hios_gfx_launcher_layout_t candidate;
+    memset(&candidate, 0, sizeof(candidate));
+    candidate.width = (int32_t)width;
+    candidate.height = (int32_t)height;
+    candidate.x = ((int32_t)screen_width - candidate.width) / 2;
+    candidate.y = ((int32_t)screen_height - candidate.height) / 2;
+    candidate.search_x = candidate.x + style->top_padding;
+    candidate.search_y = candidate.y + style->top_padding;
+    candidate.search_width = candidate.width - 2 * style->top_padding;
+    candidate.search_height = style->search_height;
+    candidate.visible_count = visible;
+
+    int32_t y = candidate.search_y + style->search_height + style->search_gap;
+    for (uint32_t i = 0u; i < visible; ++i) {
+        const uint32_t result = launcher->first_visible_result + i;
+        const uint32_t app_index = launcher->result_indices[result];
+        const hios_gfx_launcher_app_t *app = &launcher->apps[app_index];
+        int32_t label_width = 0, detail_width = 0;
+        const uint32_t label_color =
+            (app->flags & HIOS_GFX_LAUNCHER_APP_DISABLED) != 0u
+            ? style->disabled_color : style->label_color;
+        status = measure_text(font, app->label, app->label_length,
+                              label_color, &label_width);
+        if (status != HIOS_GFX_OK) return status;
+        status = measure_text(font, app->detail, app->detail_length,
+                              style->detail_color, &detail_width);
+        if (status != HIOS_GFX_OK) return status;
+        const int32_t max_text = candidate.width - 2 * style->top_padding -
+            style->icon_size - style->icon_gap;
+        if (label_width > max_text || detail_width > max_text)
+            return HIOS_GFX_BAD_GEOMETRY;
+        candidate.rows[i].x = candidate.x + style->top_padding;
+        candidate.rows[i].y = y;
+        candidate.rows[i].width = candidate.width - 2 * style->top_padding;
+        candidate.rows[i].height = style->row_height;
+        candidate.rows[i].app_id = app->app_id;
+        candidate.rows[i].app_index = app_index;
+        y += style->row_height + style->row_gap;
+    }
+    *layout_out = candidate;
+    return HIOS_GFX_OK;
+}
+
+static const uint8_t *launcher_icon_pattern(uint8_t icon)
+{
+    static const uint8_t patterns[][7] = {
+        { 0x7fu, 0x41u, 0x5du, 0x41u, 0x5du, 0x41u, 0x7fu },
+        { 0x1cu, 0x22u, 0x41u, 0x49u, 0x55u, 0x22u, 0x1cu },
+        { 0x00u, 0x46u, 0x2cu, 0x18u, 0x2cu, 0x46u, 0x00u },
+        { 0x00u, 0x18u, 0x3eu, 0x7fu, 0x7fu, 0x7fu, 0x7fu },
+        { 0x08u, 0x2au, 0x1cu, 0x7fu, 0x1cu, 0x2au, 0x08u },
+        { 0x1cu, 0x2au, 0x7fu, 0x49u, 0x49u, 0x49u, 0x7fu }
+    };
+    return icon_kind_valid(icon) ? patterns[icon - 1u] : NULL;
+}
+
+static hios_gfx_status_t draw_app_icon(
+    hios_gfx_surface_t *surface, const hios_gfx_launcher_app_t *app,
+    const hios_gfx_launcher_style_t *style, int32_t x, int32_t y)
+{
+    const hios_gfx_glass_style_t tile = {
+        .tint = app->tile_color,
+        .border = style->icon_border,
+        .reflection = 0u,
+        .corner_radius = style->tile_radius,
+        .reflection_height = 0u,
+        .blur_radius = 0u,
+        .reserved = { 0u, 0u, 0u }
+    };
+    hios_gfx_status_t status = hios_gfx_draw_glass_panel(
+        surface, x, y, style->icon_size, style->icon_size,
+        &tile, NULL, 0u);
+    if (status != HIOS_GFX_OK) return status;
+
+    const uint8_t *pattern = launcher_icon_pattern(app->icon_kind);
+    const int32_t pixel = (int32_t)style->icon_size / 9 > 1
+        ? (int32_t)style->icon_size / 9 : 1;
+    const int32_t glyph_size = pixel * 7;
+    const int32_t left = x + ((int32_t)style->icon_size - glyph_size) / 2;
+    const int32_t top = y + ((int32_t)style->icon_size - glyph_size) / 2;
+    for (int32_t row = 0; row < 7; ++row)
+        for (int32_t column = 0; column < 7; ++column)
+            if ((pattern[row] & (uint8_t)(1u << (6 - column))) != 0u) {
+                status = hios_gfx_fill_rect(
+                    surface, left + column * pixel, top + row * pixel,
+                    pixel, pixel, app->glyph_color);
+                if (status != HIOS_GFX_OK) return status;
+            }
+    return HIOS_GFX_OK;
+}
+
+hios_gfx_status_t hios_gfx_launcher_render(
+    hios_gfx_surface_t *surface,
+    const hios_gfx_launcher_t *launcher,
+    const hios_gfx_launcher_style_t *style,
+    const hios_gfx_font_t *font,
+    void *workspace, size_t workspace_bytes)
+{
+    if (surface == NULL || surface->pixels == NULL ||
+        ranges_overlap(surface, sizeof(*surface), launcher, sizeof(*launcher)) ||
+        ranges_overlap(surface, sizeof(*surface), style, sizeof(*style)))
+        return HIOS_GFX_BAD_ARGUMENT;
+    hios_gfx_surface_t checked;
+    hios_gfx_status_t status = hios_gfx_surface_init(
+        &checked, surface->width, surface->height,
+        surface->stride_pixels, surface->format,
+        surface->pixels, surface->buffer_bytes);
+    if (status != HIOS_GFX_OK) return status;
+
+    hios_gfx_launcher_layout_t layout;
+    status = hios_gfx_launcher_layout(
+        launcher, style, font, surface->width, surface->height, &layout);
+    if (status != HIOS_GFX_OK) return status;
+
+    const size_t surface_bytes =
+        (size_t)surface->stride_pixels * surface->height * sizeof(uint32_t);
+    if (ranges_overlap(surface, sizeof(*surface), surface->pixels, surface_bytes) ||
+        ranges_overlap(surface->pixels, surface_bytes, launcher, sizeof(*launcher)) ||
+        ranges_overlap(surface->pixels, surface_bytes, style, sizeof(*style)) ||
+        ranges_overlap(surface->pixels, surface_bytes,
+                       style->background, sizeof(*style->background)) ||
+        ranges_overlap(surface->pixels, surface_bytes, font, sizeof(*font)) ||
+        ranges_overlap(surface->pixels, surface_bytes, font->glyphs,
+                       (size_t)font->glyph_count * sizeof(font->glyphs[0])))
+        return HIOS_GFX_BAD_ARGUMENT;
+
+    const size_t required = hios_gfx_blur_workspace_bytes(
+        surface, layout.x, layout.y, layout.width, layout.height,
+        style->background->blur_radius);
+    if (required != 0u &&
+        (workspace == NULL || workspace_bytes < required))
+        return HIOS_GFX_BUFFER_TOO_SMALL;
+    if (required != 0u &&
+        (((uintptr_t)workspace % _Alignof(uint32_t)) != 0u ||
+         ranges_overlap(workspace, required, surface, sizeof(*surface)) ||
+         ranges_overlap(workspace, required, surface->pixels, surface_bytes) ||
+         ranges_overlap(workspace, required, launcher, sizeof(*launcher)) ||
+         ranges_overlap(workspace, required, style, sizeof(*style)) ||
+         ranges_overlap(workspace, required, style->background,
+                        sizeof(*style->background)) ||
+         ranges_overlap(workspace, required, font, sizeof(*font)) ||
+         ranges_overlap(workspace, required, font->glyphs,
+                        (size_t)font->glyph_count * sizeof(font->glyphs[0]))))
+        return HIOS_GFX_BAD_ARGUMENT;
+    for (uint32_t i = 0u; i < font->glyph_count; ++i) {
+        const hios_gfx_glyph_t *glyph = &font->glyphs[i];
+        if (glyph->bitmap != NULL &&
+            (ranges_overlap(workspace, required, glyph->bitmap, glyph->bitmap_bytes) ||
+             ranges_overlap(surface->pixels, surface_bytes,
+                            glyph->bitmap, glyph->bitmap_bytes)))
+            return HIOS_GFX_BAD_ARGUMENT;
+    }
+
+    status = hios_gfx_draw_glass_panel(
+        surface, layout.x, layout.y, layout.width, layout.height,
+        style->background, workspace, workspace_bytes);
+    if (status != HIOS_GFX_OK) return status;
+
+    const hios_gfx_glass_style_t search = {
+        .tint = style->search_tint,
+        .border = style->search_border,
+        .reflection = 0u,
+        .corner_radius = (uint16_t)(style->search_height / 2u),
+        .reflection_height = 0u,
+        .blur_radius = 0u,
+        .reserved = { 0u, 0u, 0u }
+    };
+    status = hios_gfx_draw_glass_panel(
+        surface, layout.search_x, layout.search_y,
+        layout.search_width, layout.search_height, &search, NULL, 0u);
+    if (status != HIOS_GFX_OK) return status;
+
+    int32_t final_x = 0, final_y = 0;
+    if (launcher->query_length != 0u) {
+        status = hios_gfx_draw_text(
+            surface, font, launcher->query, launcher->query_length,
+            layout.search_x + 16, layout.search_y + style->label_baseline,
+            style->label_color, &final_x, &final_y);
+        if (status != HIOS_GFX_OK) return status;
+    }
+
+    for (uint32_t i = 0u; i < layout.visible_count; ++i) {
+        const uint32_t result_index = launcher->first_visible_result + i;
+        const uint32_t app_index = layout.rows[i].app_index;
+        const hios_gfx_launcher_app_t *app = &launcher->apps[app_index];
+        const int32_t row_x = layout.rows[i].x;
+        const int32_t row_y = layout.rows[i].y;
+        if (result_index == launcher->selected_result) {
+            const hios_gfx_glass_style_t highlight = {
+                .tint = style->row_highlight_tint,
+                .border = style->row_highlight_border,
+                .reflection = 0u,
+                .corner_radius = style->highlight_radius,
+                .reflection_height = 0u,
+                .blur_radius = 0u,
+                .reserved = { 0u, 0u, 0u }
+            };
+            status = hios_gfx_draw_glass_panel(
+                surface, row_x, row_y, layout.rows[i].width,
+                layout.rows[i].height, &highlight, NULL, 0u);
+            if (status != HIOS_GFX_OK) return status;
+        }
+
+        status = draw_app_icon(
+            surface, app, style,
+            row_x + 6, row_y + (layout.rows[i].height - style->icon_size) / 2);
+        if (status != HIOS_GFX_OK) return status;
+
+        const uint32_t color =
+            (app->flags & HIOS_GFX_LAUNCHER_APP_DISABLED) != 0u
+            ? style->disabled_color : style->label_color;
+        const int32_t text_x = row_x + 6 + style->icon_size + style->icon_gap;
+        status = hios_gfx_draw_text(
+            surface, font, app->label, app->label_length,
+            text_x, row_y + style->label_baseline,
+            color, &final_x, &final_y);
+        if (status != HIOS_GFX_OK) return status;
+        if (app->detail_length != 0u) {
+            status = hios_gfx_draw_text(
+                surface, font, app->detail, app->detail_length,
+                text_x, row_y + style->detail_baseline,
+                style->detail_color, &final_x, &final_y);
+            if (status != HIOS_GFX_OK) return status;
+        }
+        if ((app->flags & HIOS_GFX_LAUNCHER_APP_RUNNING) != 0u) {
+            status = hios_gfx_fill_rect(
+                surface, row_x + layout.rows[i].width - 20,
+                row_y + layout.rows[i].height / 2, 5, 5,
+                style->running_color);
+            if (status != HIOS_GFX_OK) return status;
+        }
+        if ((app->flags & HIOS_GFX_LAUNCHER_APP_FAVORITE) != 0u) {
+            status = hios_gfx_fill_rect(
+                surface, row_x + layout.rows[i].width - 12,
+                row_y + layout.rows[i].height / 2, 5, 5,
+                style->favorite_color);
+            if (status != HIOS_GFX_OK) return status;
+        }
+    }
+    return HIOS_GFX_OK;
+}
+
+hios_gfx_status_t hios_gfx_launcher_hit_test(
+    const hios_gfx_launcher_t *launcher,
+    const hios_gfx_launcher_style_t *style,
+    const hios_gfx_font_t *font,
+    uint32_t screen_width, uint32_t screen_height,
+    int32_t screen_x, int32_t screen_y,
+    uint32_t *app_id_out)
+{
+    if (app_id_out == NULL ||
+        ranges_overlap(app_id_out, sizeof(*app_id_out), launcher, sizeof(*launcher)) ||
+        ranges_overlap(app_id_out, sizeof(*app_id_out), style, sizeof(*style)) ||
+        ranges_overlap(app_id_out, sizeof(*app_id_out), font, sizeof(*font)))
+        return HIOS_GFX_BAD_ARGUMENT;
+
+    hios_gfx_launcher_layout_t layout;
+    hios_gfx_status_t status = hios_gfx_launcher_layout(
+        launcher, style, font, screen_width, screen_height, &layout);
+    if (status != HIOS_GFX_OK) return status;
+
+    for (uint32_t i = 0u; i < layout.visible_count; ++i) {
+        const int64_t right = (int64_t)layout.rows[i].x + layout.rows[i].width;
+        const int64_t bottom = (int64_t)layout.rows[i].y + layout.rows[i].height;
+        if (screen_x >= layout.rows[i].x && (int64_t)screen_x < right &&
+            screen_y >= layout.rows[i].y && (int64_t)screen_y < bottom) {
+            const uint32_t app_index = layout.rows[i].app_index;
+            const hios_gfx_launcher_app_t *app = &launcher->apps[app_index];
+            if ((app->flags & HIOS_GFX_LAUNCHER_APP_DISABLED) != 0u)
+                return HIOS_GFX_BAD_ARGUMENT;
+            *app_id_out = app->app_id;
+            return HIOS_GFX_OK;
+        }
+    }
+    return HIOS_GFX_NOT_FOUND;
+}
