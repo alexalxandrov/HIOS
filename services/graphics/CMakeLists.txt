@@ -3,7 +3,8 @@ project(hios_graphics_core C)
 add_library(hios-graphics-core STATIC
   src/hios_graphics.c
   src/hios_glass.c
-  src/hios_gfx_damage.c)
+  src/hios_gfx_damage.c
+  src/hios_gfx_scene.c)
 target_include_directories(hios-graphics-core PUBLIC include)
 target_compile_features(hios-graphics-core PUBLIC c_std_11)
 target_compile_options(hios-graphics-core PRIVATE -Wall -Wextra -Werror -Wpedantic)
@@ -24,4 +25,13 @@ if(BUILD_TESTING)
   target_include_directories(hios-graphics-damage-test PRIVATE include)
   target_compile_options(hios-graphics-damage-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
   add_test(NAME hios-graphics-damage COMMAND hios-graphics-damage-test)
+
+  add_executable(hios-graphics-scene-test
+    ../../tests/c/hios_gfx_scene_test.c
+    src/hios_gfx_scene.c
+    src/hios_gfx_damage.c
+    src/hios_graphics.c)
+  target_include_directories(hios-graphics-scene-test PRIVATE include)
+  target_compile_options(hios-graphics-scene-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
+  add_test(NAME hios-graphics-scene COMMAND hios-graphics-scene-test)
 endif()
