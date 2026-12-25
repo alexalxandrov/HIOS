@@ -1,0 +1,23 @@
+# HIOS desktop shell frame and pointer router
+
+**Status:** First integration layer for the dark desktop chrome.
+**License:** HIOS-owned MIT implementation.
+
+## Frame composition
+
+The shell takes a caller-owned surface that already contains the desktop wallpaper and composed application windows. It then renders in a fixed top-to-bottom z-order:
+
+1. Transparent menu bar.
+2. Active application-menu popover, anchored to the measured menu-bar item.
+3. Control Center, when open.
+4. Bottom-centered Dock.
+
+Before the first pixel write, it validates the models and layouts of all visible components, computes the largest required blur workspace and rejects undersized or aliased workspace memory. All layers reuse one caller-owned aligned buffer.
+
+## Pointer routing
+
+Pointer-down is routed through the topmost visible component: open menu popover, open Control Center, menu bar, then Dock. Clicking outside a transient panel dismisses it before routing to the underlying element. A Control Center status item and application-menu item are mutually exclusive. The router returns typed events/IDs and slider percentages; the caller still owns command authorization, application launching and system-service calls.
+
+## Boundary
+
+This is not yet a complete desktop environment. Wallpaper/window composition is supplied by the caller; input devices, pointer capture/drag, keyboard focus/navigation, animations, workspace management, accessibility actions and application lifecycle dispatch remain separate work. No device or framebuffer authority is added.
