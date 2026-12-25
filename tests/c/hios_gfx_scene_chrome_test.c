@@ -120,6 +120,16 @@ int main(void)
           &scene, &font, &HIOS_GFX_WINDOW_CHROME_DARK,
           workspace, sizeof(workspace)) == HIOS_GFX_OK);
 
+    /* Corrupt stored title bytes are rejected before touching window pixels. */
+    const char saved_title_byte = scene.windows[0].title[0];
+    scene.windows[0].title[0] = (char)0xc0;
+    memcpy(before_failure, window_pixels, sizeof(window_pixels));
+    CHECK(hios_gfx_scene_render_chrome(
+          &scene, &font, &HIOS_GFX_WINDOW_CHROME_DARK,
+          workspace, sizeof(workspace)) == HIOS_GFX_CORRUPT_STATE);
+    CHECK(memcmp(before_failure, window_pixels, sizeof(window_pixels)) == 0);
+    scene.windows[0].title[0] = saved_title_byte;
+
     CHECK(hios_gfx_scene_set_visible(&scene, window, 0) == HIOS_GFX_OK);
     CHECK(hios_gfx_scene_render_chrome(
           &scene, NULL, &HIOS_GFX_WINDOW_CHROME_DARK,
