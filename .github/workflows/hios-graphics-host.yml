@@ -93,11 +93,9 @@ jobs:
             services/graphics/src/hios_gfx_window_chrome.c \
             -o "$RUNNER_TEMP/hios-gfx-window-chrome.o"
           echo "=== exported window chrome symbols ==="
-          nm -a "$RUNNER_TEMP/hios-gfx-window-chrome.o" | tee "$RUNNER_TEMP/hios-gfx-window-chrome.symbols"
-          grep -E 'hios_gfx_window_chrome_workspace_bytes|hios_gfx_draw_window_chrome' \
-            "$RUNNER_TEMP/hios-gfx-window-chrome.symbols"
-          test "$(grep -Ec 'hios_gfx_window_chrome_workspace_bytes|hios_gfx_draw_window_chrome' \
-            "$RUNNER_TEMP/hios-gfx-window-chrome.symbols")" -eq 2
+          nm -g --defined-only "$RUNNER_TEMP/hios-gfx-window-chrome.o" | tee "$RUNNER_TEMP/hios-gfx-window-chrome.symbols"
+          grep -F 'hios_gfx_window_chrome_workspace_bytes' "$RUNNER_TEMP/hios-gfx-window-chrome.symbols"
+          grep -F 'hios_gfx_draw_window_chrome' "$RUNNER_TEMP/hios-gfx-window-chrome.symbols"
           gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
             -fno-omit-frame-pointer -fsanitize=address,undefined \
             -I services/graphics/include \
@@ -107,6 +105,8 @@ jobs:
             services/graphics/src/hios_gfx_damage.c \
             services/graphics/src/hios_glass.c \
             services/graphics/src/hios_graphics.c \
+            -Wl,--trace-symbol=hios_gfx_window_chrome_workspace_bytes \
+            -Wl,--trace-symbol=hios_gfx_draw_window_chrome \
             -o "$RUNNER_TEMP/hios-graphics-scene-chrome-sanitized"
           ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
             UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-graphics-scene-chrome-sanitized"
