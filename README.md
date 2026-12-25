@@ -31,7 +31,7 @@ This is **not** a Linux distribution, a Qubes-like VM workstation, or a Genode f
 
 **Validation on exact PR heads:** graphics host tests, shared Python tests and disposable QEMU passed for #69/#71; storage host tests, ASan/UBSan, CMake/CTest, shared Python tests and disposable QEMU passed for #70. These results validate host/emulator prototypes, not the complete OS or Target 001 hardware.
 
-**Still open:** desktop shell/window manager, display and input services, generic VFS/IPC integration, physical block devices, PCI/DMA/IRQ/IOMMU qualification, SMP, Secure Boot/measured boot, production Guardian execution, networking, signed updates and whole-system security review. The owner-reported 2026-12-23 physical bootstrap milestone remains limited to the earlier image; the current accumulated main image still requires a separately controlled physical retest.
+**Still open:** desktop shell/window manager, display and input services, capability-gated VFS IPC service, directory handles and concurrency, physical block devices, PCI/DMA/IRQ/IOMMU qualification, SMP, Secure Boot/measured boot, production Guardian execution, networking, signed updates and whole-system security review. The owner-reported 2026-12-23 physical bootstrap milestone remains limited to the earlier image; the current accumulated main image still requires a separately controlled physical retest.
 
 This is an architectural and prototype status, not a claim that a production kernel configuration or complete operating system has already been built or validated.
 

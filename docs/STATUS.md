@@ -22,7 +22,7 @@ Merged PR [#64](https://github.com/alexalxandrov/HIOS/pull/64) from `security/su
 
 Open work:
 - PR [#52](https://github.com/alexalxandrov/HIOS/pull/52) remains a draft: it carries the debug-first child profile and up-to-eight-page RX mapping. It is not merged because it overlaps the current child ELF loader and must be ported without losing PR #64's IPC and rollback changes.
-- Read-only ext2 and FAT32 backends still need a common mount/handle namespace and capability-gated VFS IPC service. The current ext2 path resolver remains a host-testable prototype; FatFs remains single-volume and serialized.
+- PR #73 now provides the common read-only mount/handle namespace for ext2 and FAT32. Remaining work is capability-gated VFS IPC, directory handles, a concurrency/locking model and service/client tests; FatFs itself remains single-volume and serialized.
 - Desktop work still needs a display service/compositor, window manager, input stack and integrated shell. Liquid Glass primitives are not a compositor.
 - Physical block-device drivers and DMA/IRQ/IOMMU isolation remain unimplemented and unqualified.
 
@@ -42,7 +42,7 @@ Exact-head evidence:
 
 Remaining boundaries:
 - The HIOS GUI is still not a desktop shell: no integrated window manager, display service, scanout/GPU driver, menu bar, Dock or input stack.
-- FatFs is not yet behind a generic capability-gated VFS/IPC namespace; current ext2 VFS-style lookup is a host-testable prototype.
+- PR #73 subsequently added ext2 and FatFs adapters to a common host-testable read-only VFS namespace. This is still not a capability-gated VFS/IPC service.
 - No physical NVMe/AHCI/USB backend, PCI enumeration, DMA or IRQ routing was introduced. IOMMU/DMA/interrupt isolation remains a gate before any physical block-device delegation.
 - FatFs is configured read-only, FAT32-only, short-name-only and single-volume/serialized. The permanent writable HIOS root format remains undecided.
 - Current accumulated main image still needs a controlled physical Target 001 retest. The owner-reported 2026-12-23 physical boot concerns the earlier pre-ledger image; do not silently extrapolate it to this image.
