@@ -20,7 +20,12 @@ typedef enum {
     HIOS_VFS_UNSUPPORTED = -8,
     HIOS_VFS_CORRUPT = -9,
     HIOS_VFS_BUFFER_TOO_SMALL = -10,
-    HIOS_VFS_IO_ERROR = -11
+    HIOS_VFS_IO_ERROR = -11,
+    HIOS_VFS_BUSY = -12,
+    HIOS_VFS_NO_MOUNT = -13,
+    HIOS_VFS_STALE_HANDLE = -14,
+    HIOS_VFS_ALREADY_MOUNTED = -15,
+    HIOS_VFS_NO_CAPACITY = -16
 } hios_vfs_status_t;
 
 typedef struct {

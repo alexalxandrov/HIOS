@@ -65,6 +65,8 @@ jobs:
             -I services/storage/include -I services/vfs/include \
             tests/c/hios_vfs_test.c services/storage/src/hios_block.c \
             services/storage/src/hios_ext2.c services/vfs/src/hios_vfs.c \
+            services/vfs/src/hios_vfs_namespace.c \
+            services/vfs/src/hios_vfs_ext2_backend.c \
             -o "$RUNNER_TEMP/hios-vfs-test"
           "$RUNNER_TEMP/hios-vfs-test"
       - name: Run GPT and ext2 tests under ASan and UBSan
@@ -97,6 +99,8 @@ jobs:
             -I services/storage/include -I services/vfs/include \
             tests/c/hios_vfs_test.c services/storage/src/hios_block.c \
             services/storage/src/hios_ext2.c services/vfs/src/hios_vfs.c \
+            services/vfs/src/hios_vfs_namespace.c \
+            services/vfs/src/hios_vfs_ext2_backend.c \
             -o "$RUNNER_TEMP/hios-vfs-sanitized"
           ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
             UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-vfs-sanitized"
@@ -105,10 +109,12 @@ jobs:
           set -Eeuo pipefail
           gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
             -Wno-unused-parameter -Wno-conversion -Wno-sign-conversion -Wno-overflow -Wno-unused-variable \
-            -I services/storage/include -I third_party/fatfs-r0.16 \
+            -I services/storage/include -I services/vfs/include -I third_party/fatfs-r0.16 \
             tests/c/hios_fatfs_test.c services/storage/src/hios_block.c \
             services/storage/src/hios_gpt.c services/storage/src/hios_fatfs.c \
             services/storage/src/hios_fatfs_diskio.c third_party/fatfs-r0.16/ff.c \
+            services/vfs/src/hios_vfs_namespace.c \
+            services/vfs/src/hios_vfs_fatfs_backend.c \
             -o "$RUNNER_TEMP/hios-fatfs-readonly-test"
           "$RUNNER_TEMP/hios-fatfs-readonly-test"
       - name: Run FatFs FAT32 integration under ASan and UBSan
@@ -117,10 +123,12 @@ jobs:
           gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
             -fno-omit-frame-pointer -fsanitize=address,undefined \
             -Wno-unused-parameter -Wno-conversion -Wno-sign-conversion -Wno-overflow -Wno-unused-variable \
-            -I services/storage/include -I third_party/fatfs-r0.16 \
+            -I services/storage/include -I services/vfs/include -I third_party/fatfs-r0.16 \
             tests/c/hios_fatfs_test.c services/storage/src/hios_block.c \
             services/storage/src/hios_gpt.c services/storage/src/hios_fatfs.c \
             services/storage/src/hios_fatfs_diskio.c third_party/fatfs-r0.16/ff.c \
+            services/vfs/src/hios_vfs_namespace.c \
+            services/vfs/src/hios_vfs_fatfs_backend.c \
             -o "$RUNNER_TEMP/hios-fatfs-readonly-sanitized"
           ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
           UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-fatfs-readonly-sanitized"

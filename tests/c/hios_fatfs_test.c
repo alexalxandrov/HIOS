@@ -1,5 +1,7 @@
 /* HIOS FatFs R0.16 read-only integration tests. SPDX-License-Identifier: MIT. */
 #include "hios_fatfs.h"
+#include "hios_vfs_namespace.h"
+#include "hios_vfs_backends.h"
 #include "diskio.h"
 
 #include <stdio.h>
@@ -272,6 +274,29 @@ static void test_gpt_and_fat32_mount(void)
     CHECK(hios_fatfs_dir_next(&directory, &entry, &has_entry) == HIOS_FATFS_OK);
     CHECK(has_entry == 0);
     CHECK(hios_fatfs_dir_close(&directory) == HIOS_FATFS_OK);
+
+    /* The same namespace contract serves FAT32 without exposing FatFs handles. */
+    hios_vfs_namespace_t namespace;
+    hios_vfs_mount_id_t mount_id;
+    hios_vfs_file_t file, stale_file;
+    hios_vfs_node_t node;
+    size_t namespace_bytes = 0u;
+    char namespace_output[16] = {0};
+    hios_vfs_namespace_init(&namespace);
+    CHECK(hios_vfs_namespace_mount(&namespace, "/", 1u,
+          hios_vfs_fatfs_backend(), &volume, &mount_id) == HIOS_VFS_OK);
+    CHECK(hios_vfs_namespace_stat(&namespace, "/HELLO.TXT", 10u, &node) == HIOS_VFS_OK);
+    CHECK(node.type == HIOS_VFS_NODE_REGULAR && node.size == 12u);
+    CHECK(hios_vfs_namespace_open(&namespace, "/HELLO.TXT", 10u, &file) == HIOS_VFS_OK);
+    CHECK(hios_vfs_namespace_unmount(&namespace, mount_id) == HIOS_VFS_BUSY);
+    CHECK(hios_vfs_namespace_read(&namespace, file, 6u, namespace_output,
+          sizeof(namespace_output), &namespace_bytes) == HIOS_VFS_OK);
+    CHECK(namespace_bytes == 6u && memcmp(namespace_output, "world!", 6u) == 0);
+    stale_file = file;
+    CHECK(hios_vfs_namespace_close(&namespace, file) == HIOS_VFS_OK);
+    CHECK(hios_vfs_namespace_read(&namespace, stale_file, 0u, namespace_output,
+          sizeof(namespace_output), &namespace_bytes) == HIOS_VFS_STALE_HANDLE);
+    CHECK(hios_vfs_namespace_unmount(&namespace, mount_id) == HIOS_VFS_OK);
 
     CHECK(hios_fatfs_stat(&volume, "/../HELLO.TXT", 13u, &stat) == HIOS_FATFS_BAD_PATH);
     CHECK(hios_fatfs_stat(&volume, "HELLO.TXT", 9u, &stat) == HIOS_FATFS_BAD_PATH);

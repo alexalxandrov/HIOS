@@ -1,5 +1,7 @@
 /* HIOS bounded read-only VFS regression tests. SPDX-License-Identifier: MIT. */
 #include "hios_vfs.h"
+#include "hios_vfs_namespace.h"
+#include "hios_vfs_backends.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -13,6 +15,59 @@
 static uint8_t disk[DEV_BLOCK * DEV_BLOCKS];
 static uint8_t workspace[HIOS_EXT2_MAX_BLOCK_SIZE * 2u];
 static unsigned checks;
+
+typedef struct {
+    const char *contents;
+    size_t length;
+} namespace_fixture_t;
+
+static hios_vfs_status_t fixture_stat(void *context, const char *path,
+                                      size_t path_length,
+                                      hios_vfs_node_t *result)
+{
+    if (context == NULL || path == NULL || result == NULL)
+        return HIOS_VFS_BAD_ARGUMENT;
+    if (path_length == 1u && path[0] == '/') {
+        result->type = HIOS_VFS_NODE_DIRECTORY;
+        result->size = 0u;
+        result->flags = 0u;
+        return HIOS_VFS_OK;
+    }
+    if (path_length == 11u && memcmp(path, "/nested.txt", 11u) == 0) {
+        const namespace_fixture_t *fixture = context;
+        result->type = HIOS_VFS_NODE_REGULAR;
+        result->size = fixture->length;
+        result->flags = 0u;
+        return HIOS_VFS_OK;
+    }
+    return HIOS_VFS_NOT_FOUND;
+}
+
+static hios_vfs_status_t fixture_read(void *context, const char *path,
+                                      size_t path_length, uint64_t offset,
+                                      void *destination, size_t capacity,
+                                      size_t *bytes_read)
+{
+    if (context == NULL || path == NULL || bytes_read == NULL ||
+        (destination == NULL && capacity != 0u))
+        return HIOS_VFS_BAD_ARGUMENT;
+    *bytes_read = 0u;
+    if (path_length != 11u || memcmp(path, "/nested.txt", 11u) != 0)
+        return HIOS_VFS_NOT_FOUND;
+    const namespace_fixture_t *fixture = context;
+    if (offset >= fixture->length || capacity == 0u) return HIOS_VFS_OK;
+    size_t count = capacity;
+    if ((uint64_t)count > fixture->length - offset)
+        count = fixture->length - (size_t)offset;
+    memcpy(destination, fixture->contents + (size_t)offset, count);
+    *bytes_read = count;
+    return HIOS_VFS_OK;
+}
+
+static const hios_vfs_backend_ops_t fixture_ops = {
+    fixture_stat,
+    fixture_read
+};
 #define CHECK(x) do { ++checks; if (!(x)) { fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); return 1; } } while (0)
 
 static void put16(uint8_t *p,uint16_t v){p[0]=(uint8_t)v;p[1]=(uint8_t)(v>>8);}
@@ -102,6 +157,54 @@ int main(void)
     CHECK(hios_vfs_read(&vfs,"/sub/nested.txt",15u,0u,output,4u)==HIOS_VFS_OK);
     CHECK(memcmp(output,"nest",4u)==0);
     CHECK(hios_vfs_read(&vfs,"/",1u,0u,output,1u)==HIOS_VFS_NOT_REGULAR);
+
+    /* Generic mount namespace: ext2 adapter, longest-prefix mount, stale handles. */
+    hios_vfs_namespace_t namespace;
+    hios_vfs_mount_id_t root_mount, sub_mount;
+    hios_vfs_file_t file, stale_file;
+    hios_vfs_node_t node;
+    size_t bytes_read = 0u;
+    char ns_output[16] = {0};
+    namespace_fixture_t fixture = { "nest", 4u };
+    hios_vfs_namespace_init(&namespace);
+    CHECK(hios_vfs_namespace_mount(&namespace, "/", 1u,
+          hios_vfs_ext2_backend(), &vfs, &root_mount) == HIOS_VFS_OK);
+    CHECK(hios_vfs_namespace_mount(&namespace, "/sub", 4u,
+          &fixture_ops, &fixture, &sub_mount) == HIOS_VFS_OK);
+    CHECK(hios_vfs_namespace_mount(&namespace, "/sub", 4u,
+          &fixture_ops, &fixture, &sub_mount) == HIOS_VFS_ALREADY_MOUNTED);
+    CHECK(hios_vfs_namespace_mount(&namespace, "/bad/..", 7u,
+          hios_vfs_ext2_backend(), &vfs, &sub_mount) == HIOS_VFS_INVALID_PATH);
+    CHECK(hios_vfs_namespace_stat(&namespace, "/sub", 4u, &node) == HIOS_VFS_OK);
+    CHECK(node.type == HIOS_VFS_NODE_DIRECTORY);
+    CHECK(hios_vfs_namespace_stat(&namespace, "/sub/nested.txt", 15u, &node) == HIOS_VFS_OK);
+    CHECK(node.type == HIOS_VFS_NODE_REGULAR && node.size == 4u);
+    CHECK(hios_vfs_namespace_stat(&namespace, "/submarine/nested.txt", 21u,
+          &node) == HIOS_VFS_NOT_FOUND);
+    CHECK(hios_vfs_namespace_open(&namespace, "/sub/nested.txt", 15u, &file) == HIOS_VFS_OK);
+    memset(ns_output, 0, sizeof(ns_output));
+    CHECK(hios_vfs_namespace_read(&namespace, file, 0u, ns_output,
+          sizeof(ns_output), &bytes_read) == HIOS_VFS_OK);
+    CHECK(bytes_read == 4u && memcmp(ns_output, "nest", 4u) == 0);
+    CHECK(hios_vfs_namespace_close(&namespace, file) == HIOS_VFS_OK);
+    CHECK(hios_vfs_namespace_open(&namespace, "/", 1u, &file) == HIOS_VFS_NOT_REGULAR);
+    CHECK(hios_vfs_namespace_open(&namespace, "/hello.txt", 10u, &file) == HIOS_VFS_OK);
+    CHECK(hios_vfs_namespace_unmount(&namespace, root_mount) == HIOS_VFS_BUSY);
+    CHECK(hios_vfs_namespace_read(&namespace, file, 6u, ns_output,
+                                  sizeof(ns_output), &bytes_read) == HIOS_VFS_OK);
+    CHECK(bytes_read == 6u && memcmp(ns_output, "world!", 6u) == 0);
+    CHECK(hios_vfs_namespace_read(&namespace, file, 12u, ns_output,
+                                  sizeof(ns_output), &bytes_read) == HIOS_VFS_OK);
+    CHECK(bytes_read == 0u);
+    stale_file = file;
+    CHECK(hios_vfs_namespace_close(&namespace, file) == HIOS_VFS_OK);
+    CHECK(hios_vfs_namespace_read(&namespace, stale_file, 0u, ns_output,
+                                  sizeof(ns_output), &bytes_read) == HIOS_VFS_STALE_HANDLE);
+    CHECK(hios_vfs_namespace_close(&namespace, stale_file) == HIOS_VFS_STALE_HANDLE);
+    CHECK(hios_vfs_namespace_unmount(&namespace, sub_mount) == HIOS_VFS_OK);
+    CHECK(hios_vfs_namespace_unmount(&namespace, sub_mount) == HIOS_VFS_STALE_HANDLE);
+    CHECK(hios_vfs_namespace_unmount(&namespace, root_mount) == HIOS_VFS_OK);
+    CHECK(hios_vfs_namespace_stat(&namespace, "/hello.txt", 10u, &node) == HIOS_VFS_NO_MOUNT);
     puts("HIOS_VFS_TEST_PASS");
     printf("HIOS_VFS_TEST_CHECKS=%u\n",checks);
     return 0;
