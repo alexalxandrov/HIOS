@@ -1205,12 +1205,12 @@ static bool report_framebuffer_device_untyped(
     const uint64_t map_bytes = mapping_plan.mapped_bytes;
     printf("HIOS_FRAMEBUFFER_DEBUG_PLAN resolution=%ux%u pitch=%u panel=%ux%u "
            "required_bytes=%" PRIu64 " mapped_bytes=%" PRIu64
-           " pages=%u max_pages=%u span_bytes=%" PRIu64 "\n",
+           " pages=%u max_pages=%u vspace_span_bytes=%" PRIu64 "\n",
            (unsigned)fb->width, (unsigned)fb->height, (unsigned)fb->pitch,
            HIOS_FB_DEBUG_WIDTH_PIXELS, (unsigned)fb->height,
            mapping_plan.required_bytes, mapping_plan.mapped_bytes,
            (unsigned)mapping_plan.page_count, HIOS_FB_MAX_FRAME_PAGES,
-           HIOS_FB_PAGE_TABLE_SPAN_BYTES);
+           HIOS_FB_VSPACE_SPAN_BYTES);
 
     const uint64_t framebuffer_end = fb->addr + map_bytes;
     const seL4_Word count = bootinfo->untyped.end - bootinfo->untyped.start;
@@ -6056,7 +6056,16 @@ static void hios_debug_screen_log(const char *message)
         return;
     }
 
-    const seL4_Word capacity = hios_debug_screen_row_capacity ? hios_debug_screen_row_capacity : HIOS_FB_DEBUG_MAX_ROWS;
+    if (hios_framebuffer_mapped) {
+        const hios_multiboot2_fb_t *fb = &hios_framebuffer_info;
+        hios_debug_screen_row_capacity =
+            (fb->height - HIOS_FB_DEBUG_TOP_PIXELS) / HIOS_FB_DEBUG_CHAR_HEIGHT;
+        if (hios_debug_screen_row_capacity > HIOS_FB_DEBUG_MAX_ROWS) {
+            hios_debug_screen_row_capacity = HIOS_FB_DEBUG_MAX_ROWS;
+        }
+    }
+    const seL4_Word capacity = hios_debug_screen_row_capacity ?
+        hios_debug_screen_row_capacity : HIOS_FB_DEBUG_MAX_ROWS;
     if (hios_debug_screen_line_count >= capacity) {
         memmove(hios_debug_screen_lines[0], hios_debug_screen_lines[1],
                 (capacity - 1u) * sizeof(hios_debug_screen_lines[0]));
@@ -6080,9 +6089,8 @@ static void hios_debug_screen_log(const char *message)
     volatile uint32_t *framebuffer =
         (volatile uint32_t *)(uintptr_t)HIOS_FB_BANNER_VADDR;
 
-    hios_debug_screen_row_capacity = (fb->height - HIOS_FB_DEBUG_TOP_PIXELS) / HIOS_FB_DEBUG_CHAR_HEIGHT;
-    if (hios_debug_screen_row_capacity > HIOS_FB_DEBUG_MAX_ROWS) hios_debug_screen_row_capacity = HIOS_FB_DEBUG_MAX_ROWS;
-    for (unsigned y = 0; y < hios_debug_screen_row_capacity * HIOS_FB_DEBUG_CHAR_HEIGHT; ++y) {
+    for (unsigned y = 0; y < hios_debug_screen_row_capacity *
+                              HIOS_FB_DEBUG_CHAR_HEIGHT; ++y) {
         volatile uint32_t *row =
             (volatile uint32_t *)((uintptr_t)framebuffer +
                                   (uint64_t)(HIOS_FB_DEBUG_TOP_PIXELS + y) * fb->pitch);
