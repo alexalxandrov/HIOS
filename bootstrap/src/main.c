@@ -5331,14 +5331,6 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
 
     const seL4_CapRights_t execute_read =
         seL4_X86_CapRights_setExecute(seL4_CanRead, 1);
-    const seL4_Error map_rx_result = seL4_X86_Page_Map(
-        execute_frame_slot, seL4_CapInitThreadVSpace, HIOS_EXEC_TEST_VADDR,
-        execute_read, seL4_X86_Default_VMAttributes);
-    if (map_rx_result != seL4_NoError) {
-        printf("HIOS_EXEC_ERROR rx_mapping_failed result=%u\n", (unsigned)map_rx_result);
-        return -1;
-    }
-
     const seL4_Error wx_result = seL4_X86_Page_Map(
         execute_frame_slot, seL4_CapInitThreadVSpace, HIOS_EXEC_TEST_VADDR,
         seL4_X86_CapRights_setExecute(seL4_ReadWrite, 1),
@@ -5369,6 +5361,14 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
            (uintptr_t)HIOS_EXEC_ALIAS_VADDR, (unsigned)map_alias);
     if (map_alias != seL4_NoError) {
         puts("HIOS_EXEC_ERROR sealed_alias_mapping_failed");
+        return -1;
+    }
+
+    const seL4_Error map_rx_result = seL4_X86_Page_Map(
+        execute_frame_slot, seL4_CapInitThreadVSpace, HIOS_EXEC_TEST_VADDR,
+        execute_read, seL4_X86_Default_VMAttributes);
+    if (map_rx_result != seL4_NoError) {
+        printf("HIOS_EXEC_ERROR rx_mapping_failed result=%u\n", (unsigned)map_rx_result);
         return -1;
     }
 
