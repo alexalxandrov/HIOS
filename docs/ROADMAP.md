@@ -1,11 +1,15 @@
-## Latest integration — 2026-12-25 (VFS Call/Reply, directory RPC and window scene core)
+## Latest integration — 2026-12-25 (full-height framebuffer console, VFS RPC and window scene)
+
+Current main: `51d3f6ccd6c6a92295407aadc046cb8a34031a53`.
+
+- PR [#86](https://github.com/alexalxandrov/HIOS/pull/86) merged display-height-derived GOP text-console geometry, bounded row scrolling and multi-PT mapping. Exact-head Python, QEMU and UEFI/OVMF workflows passed. The root task still owns this diagnostic framebuffer path; this is not yet a display service or desktop compositor. Physical Target 001 qualification remains open.
 
 Current main: `86b998ecd61b3786b79af48ec5184b768835d105`.
 
 - PR [#78](https://github.com/alexalxandrov/HIOS/pull/78) merged a dedicated badge-bound seL4 VFS endpoint using explicit-register `CallWithMRs` and kernel `Reply`. Endpoint rights include `CanWrite | CanGrantReply`; the server reads the caller badge from kernel IPC metadata. Exact-head QEMU (ten cold boots plus Supervisor fault-injection) and GRUB2/UEFI/OVMF passed. The receiver still runs in the bootstrap root task; dedicated VFS service isolation is not done.
 - PR [#85](https://github.com/alexalxandrov/HIOS/pull/85) merged ext2 directory iteration, stateful generation-tagged directory handles for ext2/FatFs, and `OPENDIR`/`READDIR`/`CLOSEDIR` RPC with per-session ownership, EOF, replay rejection and revocation cleanup. Storage Host Core, Python, QEMU rollback/fault-injection and UEFI/OVMF passed on the exact PR head. FatFs remains read-only FAT32 with short 8.3 names.
 - PR [#83](https://github.com/alexalxandrov/HIOS/pull/83) merged a fixed-capacity 16-window scene model, generation-tagged handles, z-aware hit testing, damage-aware composition and a dark Liquid Glass titlebar renderer. Graphics host, CMake/CTest and ASan/UBSan passed. This remains CPU-side infrastructure, not a complete desktop shell or physical display stack.
-- PR [#84](https://github.com/alexalxandrov/HIOS/pull/84) is still a draft: scene-level integration of stored UTF-8 titles with titlebar rendering is not merged because its Graphics Host Core sanitizer target currently fails to link two chrome-renderer symbols. Keep it out of main until resolved and all exact-head tests pass.
+- PR [#84](https://github.com/alexalxandrov/HIOS/pull/84) remains a draft. Its previous Graphics Host Core sanitizer job failed to link the chrome-renderer symbols. The workflow has since been simplified to compile the scene and chrome sources together in the sanitizer test; a new exact-head CI result is still required before merge.
 
 ### Next engineering priorities
 
