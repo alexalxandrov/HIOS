@@ -16,8 +16,8 @@ Before the first pixel write, it validates the models and layouts of all visible
 
 ## Pointer routing
 
-Pointer-down is routed through the topmost visible component: open menu popover, open Control Center, menu bar, then Dock. Clicking outside a transient panel dismisses it before routing to the underlying element. A Control Center status item and application-menu item are mutually exclusive. The router returns typed events/IDs and slider percentages; the caller still owns command authorization, application launching and system-service calls.
+Pointer-down is routed through the topmost visible component: open menu popover, open Control Center, menu bar, then Dock. Clicking outside a transient panel dismisses it before routing to the underlying element. A Control Center status item and application-menu item are mutually exclusive. The router returns typed events/IDs and slider percentages; the caller still owns command authorization, application launching and system-service calls. With an attached scene it focuses hit windows, returns Close/Minimize/Zoom as requests, and supports a single-pointer titlebar drag through pointer-down/move/up. Dragging moves the scene window; lifecycle and zoom/maximize policy remain with the caller.
 
 ## Boundary
 
-This is not yet a complete desktop environment. Wallpaper/window composition is supplied by the caller; input devices, pointer capture/drag, keyboard focus/navigation, animations, workspace management, accessibility actions and application lifecycle dispatch remain separate work. No device or framebuffer authority is added. Wallpaper, scene, window surfaces and their backing buffers remain caller-owned and must outlive the shell.
+This is not yet a complete desktop environment. Wallpaper/window composition is supplied by the caller; input devices and multi-pointer capture, keyboard focus/navigation, animations, workspace management, accessibility actions and application lifecycle dispatch remain separate work. No device or framebuffer authority is added. Wallpaper, scene, window surfaces and their backing buffers remain caller-owned and must outlive the shell.
