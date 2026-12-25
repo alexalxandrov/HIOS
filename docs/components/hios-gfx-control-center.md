@@ -12,7 +12,7 @@
 
 ## Interaction boundary
 
-The component stores local UI state and reports a toggle ID or slider percentage from hit testing. It does not call radio, display, audio or battery services. A state change is only a UI-model change until a separately reviewed system service supplies the real operation and reports authoritative state. It does not implement popover dismissal, pointer capture, keyboard navigation or accessibility actions yet.
+The component stores local UI state and reports a toggle ID or slider percentage from hit testing. It does not call radio, display, audio or battery services. Its boolean/percentage values are local UI model state only, not authoritative device state. A state change is only a UI-model change until a separately reviewed system service supplies the real operation and reports authoritative state. It does not implement popover dismissal, pointer capture, keyboard navigation or accessibility actions yet.
 
 ## Rendering and resource contract
 
