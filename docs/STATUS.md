@@ -2,11 +2,11 @@
 
 Base main: `c9e18f59ebf7422772c5d7ed26ba621d77025f7c`.
 
-- The owner has superseded the earlier PR #92 Option B acceptance. The target GOP mapping is now **RW/NX + UC**, enforced by the HIOS X86-64 seL4 kernel/libsel4 extension.
+- The owner has superseded the earlier PR #92 Option B acceptance. The target GOP mapping is **RW/NX + UC**. The current HIOS X86-64 patch is only a partial per-PTE Execute prototype; it is not yet complete physical-frame-wide W^X enforcement.
 - ADR-0010, the GOP execute-policy research note, and the X86-64 W^X extension design record this decision.
 - The stock pinned seL4 17.0.0 API still maps user pages with XD clear; it must not be used for the GOP mapping.
-- An exact-match patch application script exists, but the extension is **not yet validated**. Presence of the script is not proof of complete ABI propagation, capability attenuation, W^X enforcement, or runtime NX.
-- Before physical mapping: audit the generated libsel4 interface and all rights paths; compile the exact pinned X86-64 kernel and compatibility targets; add negative kernel/API tests for execute escalation and RWX; collect runtime PTE/XD and execute-fault evidence.
+- Exact-match patch application, static source audit, pinned kernel build and QEMU probes are present on the PR branch. The QEMU probe demonstrates per-PTE NX, single-mapping RWX rejection, Execute-right attenuation and an instruction-fetch fault. It does not test simultaneous writable/executable aliases or device-memory GOP frames.
+- Before physical mapping: solve and test cross-capability physical-frame alias exclusion; add a device-frame GOP probe proving RW/NX + UC and execute denial; audit all ABI/rights call sites and X86-32 compatibility; collect PTE XD/PAT evidence. Current test evidence is not sufficient for the stronger W^X claim.
 - Dedicated display TCB, CSpace/VSpace, exact GOP range derivation, UC attribute verification, isolation, rollback and exact-head tests remain required.
 - No physical GOP mapping, disk, EFI, partition or bootloader operation was performed.
 
