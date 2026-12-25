@@ -488,7 +488,11 @@ static int grayscale_surface(hios_gfx_surface_t *surface)
         uint32_t *row = surface->pixels + (size_t)y * surface->stride_pixels;
         for (uint32_t x = 0u; x < surface->width; ++x) {
             const uint32_t pixel = row[x];
-            if ((pixel >> 24) != 0xffu) return -1;
+            /*
+             * ARGB is premultiplied. Dropping alpha therefore composites the
+             * translucent shell pixels over black without unpremultiplication.
+             * GOP's reserved X byte is always written as zero.
+             */
             const uint32_t red = (pixel >> 16) & 0xffu;
             const uint32_t green = (pixel >> 8) & 0xffu;
             const uint32_t blue = pixel & 0xffu;
