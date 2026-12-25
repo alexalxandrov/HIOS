@@ -23,6 +23,8 @@ static hios_gfx_status_t shell_validate(
         shell->menu_controller == NULL || shell->menubar_style == NULL ||
         shell->dock_style == NULL || shell->control_center_style == NULL ||
         shell->menu_popover_style == NULL ||
+        shell->font->glyph_count > HIOS_GFX_MAX_GLYPHS ||
+        (shell->font->glyph_count != 0u && shell->font->glyphs == NULL) ||
         shell->menu_controller->menubar != shell->menubar)
         return HIOS_GFX_BAD_ARGUMENT;
     return HIOS_GFX_OK;
@@ -33,20 +35,20 @@ static size_t max_workspace(size_t current, size_t required)
     return required > current ? required : current;
 }
 
-static int workspace_aliases_shell_data(
+static int memory_aliases_shell_data(
     const hios_gfx_desktop_shell_t *shell,
-    const void *workspace, size_t workspace_bytes)
+    const void *region, size_t region_bytes)
 {
     const size_t surface_bytes =
         (size_t)shell->surface->stride_pixels *
         shell->surface->height * sizeof(uint32_t);
     const hios_gfx_font_t *font = shell->font;
 
-#define OVERLAPS(ptr, bytes) ranges_overlap(workspace, workspace_bytes, (ptr), (bytes))
+#define OVERLAPS(ptr, bytes) ranges_overlap(region, region_bytes, (ptr), (bytes))
     if (OVERLAPS(shell, sizeof(*shell)) ||
         OVERLAPS(shell->surface, sizeof(*shell->surface)) ||
         OVERLAPS(shell->surface->pixels, surface_bytes) ||
-        OVERLAPS(shell->font, sizeof(*shell->font)) ||
+        OVERLAPS(font, sizeof(*font)) ||
         OVERLAPS(font->glyphs, (size_t)font->glyph_count * sizeof(font->glyphs[0])) ||
         OVERLAPS(shell->menubar, sizeof(*shell->menubar)) ||
         OVERLAPS(shell->dock, sizeof(*shell->dock)) ||
@@ -103,7 +105,14 @@ hios_gfx_status_t hios_gfx_desktop_shell_init(
         ranges_overlap(shell, sizeof(*shell), control_center,
                        sizeof(*control_center)) ||
         ranges_overlap(shell, sizeof(*shell), menu_controller,
-                       sizeof(*menu_controller)))
+                       sizeof(*menu_controller)) ||
+        ranges_overlap(shell, sizeof(*shell), font, sizeof(*font)) ||
+        ranges_overlap(shell, sizeof(*shell), menubar_style, sizeof(*menubar_style)) ||
+        ranges_overlap(shell, sizeof(*shell), dock_style, sizeof(*dock_style)) ||
+        ranges_overlap(shell, sizeof(*shell), control_center_style,
+                       sizeof(*control_center_style)) ||
+        ranges_overlap(shell, sizeof(*shell), menu_popover_style,
+                       sizeof(*menu_popover_style)))
         return HIOS_GFX_BAD_ARGUMENT;
 
     hios_gfx_surface_t checked_surface;
@@ -203,7 +212,7 @@ hios_gfx_status_t hios_gfx_desktop_shell_render(
     if (workspace == NULL || workspace_bytes < required_workspace)
         return HIOS_GFX_BUFFER_TOO_SMALL;
     if (((uintptr_t)workspace % _Alignof(uint32_t)) != 0u ||
-        workspace_aliases_shell_data(shell, workspace, required_workspace))
+        memory_aliases_shell_data(shell, workspace, required_workspace))
         return HIOS_GFX_BAD_ARGUMENT;
 
     /* Render in z-order over the already composed wallpaper/window scene. */
@@ -233,6 +242,84 @@ hios_gfx_status_t hios_gfx_desktop_shell_render(
         workspace, workspace_bytes);
 }
 
+static hios_gfx_status_t route_menu_bar_hit(
+    hios_gfx_desktop_shell_t *shell,
+    const hios_gfx_menubar_hit_t *bar_hit,
+    hios_gfx_desktop_event_t *event)
+{
+    hios_gfx_status_t status;
+    memset(event, 0, sizeof(*event));
+    event->item_index = UINT32_MAX;
+
+    if (bar_hit->kind == HIOS_GFX_MENUBAR_HIT_APP_MENU) {
+        if (shell->control_center->open != 0u) {
+            status = hios_gfx_control_center_set_open(
+                shell->control_center, 0);
+            if (status != HIOS_GFX_OK) return status;
+        }
+        status = hios_gfx_menu_controller_open(
+            shell->menu_controller, bar_hit->item_id);
+        if (status != HIOS_GFX_OK) return status;
+        event->kind = shell->menu_controller->active_menu_id != 0u
+            ? HIOS_GFX_DESKTOP_EVENT_MENU_OPENED
+            : HIOS_GFX_DESKTOP_EVENT_MENU_CLOSED;
+        event->menu_id = bar_hit->item_id;
+        event->item_id = bar_hit->item_id;
+        event->item_index = bar_hit->item_index;
+        return HIOS_GFX_OK;
+    }
+
+    if (bar_hit->kind == HIOS_GFX_MENUBAR_HIT_BRAND) {
+        if (shell->control_center->open != 0u) {
+            status = hios_gfx_control_center_set_open(shell->control_center, 0);
+            if (status != HIOS_GFX_OK) return status;
+        }
+        if (shell->menu_controller->active_menu_id != 0u) {
+            status = hios_gfx_menu_controller_open(shell->menu_controller, 0u);
+            if (status != HIOS_GFX_OK) return status;
+        }
+        event->kind = HIOS_GFX_DESKTOP_EVENT_BRAND;
+        return HIOS_GFX_OK;
+    }
+
+    if (bar_hit->kind == HIOS_GFX_MENUBAR_HIT_STATUS) {
+        for (uint32_t i = 0u; i < shell->menubar->status_count; ++i) {
+            const hios_gfx_menubar_status_item_t *item =
+                &shell->menubar->status[i];
+            if (item->item_id != bar_hit->item_id) continue;
+            event->item_id = item->item_id;
+            event->item_index = i;
+            if (item->icon_kind == HIOS_GFX_MENUBAR_ICON_CONTROL_CENTER) {
+                const int open = shell->control_center->open == 0u;
+                if (shell->menu_controller->active_menu_id != 0u) {
+                    status = hios_gfx_menu_controller_open(
+                        shell->menu_controller, 0u);
+                    if (status != HIOS_GFX_OK) return status;
+                }
+                status = hios_gfx_control_center_set_open(
+                    shell->control_center, open);
+                if (status != HIOS_GFX_OK) return status;
+                event->kind = HIOS_GFX_DESKTOP_EVENT_CONTROL_TOGGLE;
+                event->value_percent = (uint8_t)open;
+            } else {
+                if (shell->control_center->open != 0u) {
+                    status = hios_gfx_control_center_set_open(
+                        shell->control_center, 0);
+                    if (status != HIOS_GFX_OK) return status;
+                }
+                if (shell->menu_controller->active_menu_id != 0u) {
+                    status = hios_gfx_menu_controller_open(
+                        shell->menu_controller, 0u);
+                    if (status != HIOS_GFX_OK) return status;
+                }
+                event->kind = HIOS_GFX_DESKTOP_EVENT_STATUS_ITEM;
+            }
+            return HIOS_GFX_OK;
+        }
+    }
+    return HIOS_GFX_NOT_FOUND;
+}
+
 hios_gfx_status_t hios_gfx_desktop_shell_pointer_down(
     hios_gfx_desktop_shell_t *shell,
     int32_t screen_x, int32_t screen_y,
@@ -243,6 +330,8 @@ hios_gfx_status_t hios_gfx_desktop_shell_pointer_down(
         return HIOS_GFX_BAD_ARGUMENT;
     hios_gfx_status_t status = shell_validate(shell);
     if (status != HIOS_GFX_OK) return status;
+    if (memory_aliases_shell_data(shell, event_out, sizeof(*event_out)))
+        return HIOS_GFX_BAD_ARGUMENT;
 
     hios_gfx_desktop_event_t event = {
         .kind = HIOS_GFX_DESKTOP_EVENT_NONE,
@@ -251,6 +340,26 @@ hios_gfx_status_t hios_gfx_desktop_shell_pointer_down(
         .item_index = UINT32_MAX,
         .value_percent = 0u
     };
+
+    hios_gfx_menubar_hit_t bar_hit;
+    const hios_gfx_status_t bar_status = hios_gfx_menubar_hit_test(
+        shell->menubar, shell->menubar_style, shell->font,
+        shell->surface->width, shell->surface->height,
+        screen_x, screen_y, &bar_hit);
+    if (bar_status != HIOS_GFX_OK && bar_status != HIOS_GFX_NOT_FOUND)
+        return bar_status;
+
+    /* A click on the activating bar control toggles/switches the overlay. */
+    if ((shell->menu_controller->active_menu_id != 0u ||
+         shell->control_center->open != 0u) &&
+        bar_status == HIOS_GFX_OK) {
+        status = route_menu_bar_hit(shell, &bar_hit, &event);
+        if (status == HIOS_GFX_OK) {
+            *event_out = event;
+            return HIOS_GFX_OK;
+        }
+        if (status != HIOS_GFX_NOT_FOUND) return status;
+    }
 
     if (shell->menu_controller->active_menu_id != 0u) {
         hios_gfx_menu_popover_hit_t hit;
@@ -296,58 +405,13 @@ hios_gfx_status_t hios_gfx_desktop_shell_pointer_down(
         if (status != HIOS_GFX_OK) return status;
     }
 
-    hios_gfx_menubar_hit_t bar_hit;
-    status = hios_gfx_menubar_hit_test(
-        shell->menubar, shell->menubar_style, shell->font,
-        shell->surface->width, shell->surface->height,
-        screen_x, screen_y, &bar_hit);
-    if (status == HIOS_GFX_OK) {
-        if (bar_hit.kind == HIOS_GFX_MENUBAR_HIT_APP_MENU) {
-            status = hios_gfx_menu_controller_open(
-                shell->menu_controller, bar_hit.item_id);
-            if (status != HIOS_GFX_OK) return status;
-            event.kind = shell->menu_controller->active_menu_id != 0u
-                ? HIOS_GFX_DESKTOP_EVENT_MENU_OPENED
-                : HIOS_GFX_DESKTOP_EVENT_MENU_CLOSED;
-            event.menu_id = bar_hit.item_id;
-            event.item_id = bar_hit.item_id;
-            event.item_index = bar_hit.item_index;
+    if (bar_status == HIOS_GFX_OK) {
+        status = route_menu_bar_hit(shell, &bar_hit, &event);
+        if (status == HIOS_GFX_OK) {
             *event_out = event;
             return HIOS_GFX_OK;
         }
-        if (bar_hit.kind == HIOS_GFX_MENUBAR_HIT_BRAND) {
-            event.kind = HIOS_GFX_DESKTOP_EVENT_BRAND;
-            *event_out = event;
-            return HIOS_GFX_OK;
-        }
-        if (bar_hit.kind == HIOS_GFX_MENUBAR_HIT_STATUS) {
-            for (uint32_t i = 0u; i < shell->menubar->status_count; ++i) {
-                const hios_gfx_menubar_status_item_t *item =
-                    &shell->menubar->status[i];
-                if (item->item_id != bar_hit.item_id) continue;
-                event.item_id = item->item_id;
-                event.item_index = i;
-                event.kind = HIOS_GFX_DESKTOP_EVENT_STATUS_ITEM;
-                if (item->icon_kind == HIOS_GFX_MENUBAR_ICON_CONTROL_CENTER) {
-                    const int open = shell->control_center->open == 0u;
-                    if (shell->menu_controller->active_menu_id != 0u) {
-                        status = hios_gfx_menu_controller_open(
-                            shell->menu_controller, 0u);
-                        if (status != HIOS_GFX_OK) return status;
-                    }
-                    status = hios_gfx_control_center_set_open(
-                        shell->control_center, open);
-                    if (status != HIOS_GFX_OK) return status;
-                    event.kind = open
-                        ? HIOS_GFX_DESKTOP_EVENT_CONTROL_TOGGLE
-                        : HIOS_GFX_DESKTOP_EVENT_STATUS_ITEM;
-                }
-                *event_out = event;
-                return HIOS_GFX_OK;
-            }
-        }
-    } else if (status != HIOS_GFX_NOT_FOUND) {
-        return status;
+        if (status != HIOS_GFX_NOT_FOUND) return status;
     }
 
     uint32_t dock_index = HIOS_GFX_DOCK_NO_ITEM;
