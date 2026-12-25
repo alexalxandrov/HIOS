@@ -7,7 +7,7 @@
 
 This component centralizes the visual constants already used by the HIOS graphics core. It is an implementation-maintenance step, not a claim that the current graphics primitives reproduce every Tahoe 26 surface.
 
-The registry is intentionally dark-only. It does not define a light palette, runtime theme switching, system font assets, icons, wallpaper, or unused Dock/menu-bar values.
+The registry is intentionally dark-only. It does not define a light palette, runtime theme switching, system font assets, icons or wallpaper. It now includes the implemented window, Dock and top menu-bar metrics/colors; unused Control Center and popover tokens remain out of scope.
 
 ## Tokens
 
