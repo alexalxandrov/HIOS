@@ -3907,7 +3907,12 @@ static int run_vfs_rpc_endpoint_transport(seL4_CPtr endpoint,
                " sequence=%" PRIu64 " transport=%d vfs=%d\n",
                request_index, (uintptr_t)badge, shared->request.sequence,
                (int)rpc_status, (int)shared->response.status);
-        if (rpc_status != HIOS_VFS_RPC_OK) result = -1;
+        const hios_vfs_rpc_status_t expected_transport =
+            request_index == HIOS_VFS_RPC_ENDPOINT_REQUESTS - 1u
+                ? HIOS_VFS_RPC_REPLAY : HIOS_VFS_RPC_OK;
+        if (rpc_status != expected_transport ||
+            badge != (seL4_Word)HIOS_SERVICE_CLIENT_BADGE)
+            result = -1;
     }
 
     if (hios_vfs_rpc_revoke_client(&hios_vfs_rpc_server, session) != HIOS_VFS_OK)
