@@ -1,4 +1,4 @@
-/* HIOS bounded GOP debug-surface geometry. SPDX-License-Identifier: MIT. */
+/* HIOS full-height GOP text-console geometry. SPDX-License-Identifier: MIT. */
 #ifndef HIOS_FRAMEBUFFER_H
 #define HIOS_FRAMEBUFFER_H
 
@@ -48,8 +48,8 @@ typedef enum {
 } hios_framebuffer_plan_status_t;
 
 /*
- * Calculate the exact bounded byte extent touched by HIOS's top-left debug
- * surface. The full framebuffer is not mapped by this early bootstrap path.
+ * Calculate the exact byte extent needed for the fixed-width console through
+ * the final complete text row of the supplied framebuffer.
  */
 hios_framebuffer_plan_status_t hios_framebuffer_plan_debug_mapping(
     const hios_framebuffer_descriptor_t *framebuffer,
