@@ -71,7 +71,9 @@ typedef enum {
     HIOS_VFS_RPC_BAD_ENVELOPE = -2,
     HIOS_VFS_RPC_UNAUTHORIZED = -3,
     HIOS_VFS_RPC_REPLAY = -4,
-    HIOS_VFS_RPC_SEQUENCE_EXHAUSTED = -5
+    HIOS_VFS_RPC_SEQUENCE_EXHAUSTED = -5,
+    HIOS_VFS_RPC_STALE_FILE = -6,
+    HIOS_VFS_RPC_NOT_OWNER = -7
 } hios_vfs_rpc_status_t;
 
 typedef struct {
