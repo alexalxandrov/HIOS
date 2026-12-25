@@ -3815,6 +3815,46 @@ static const hios_vfs_backend_ops_t hios_vfs_rpc_fixture_ops = {
  * policy core while the isolated client TCB performs real seL4_Call requests.
  * The received badge is kernel IPC metadata, never a field in shared memory.
  */
+/*
+ * Endpoint receives are polled with the same finite TSC/poll budget used by
+ * Supervisor IPC. Lowering the root priority and yielding lets the child run;
+ * restore the root priority on every exit.
+ */
+static int hios_vfs_rpc_receive_bounded(
+    seL4_CPtr endpoint, seL4_Word *badge_out,
+    seL4_MessageInfo_t *info_out)
+{
+    if (badge_out == NULL || info_out == NULL ||
+        !hios_deadline_clock_available())
+        return -1;
+    if (hios_supervisor_set_root_priority(HIOS_CHILD_PRIORITY) != 0)
+        return -1;
+
+    const uint64_t start = hios_supervisor_read_tsc(NULL);
+    int received = 0;
+    *badge_out = 0u;
+    *info_out = seL4_MessageInfo_new(0, 0, 0, 0);
+    for (uint64_t polls = 0u; polls < HIOS_SUPERVISOR_IPC_MAX_POLLS; ++polls) {
+        seL4_Word badge = 0u;
+        const seL4_MessageInfo_t info = seL4_NBRecv(endpoint, &badge);
+        if (seL4_MessageInfo_get_label(info) != 0u ||
+            seL4_MessageInfo_get_length(info) != 0u ||
+            seL4_MessageInfo_get_extraCaps(info) != 0u) {
+            *badge_out = badge;
+            *info_out = info;
+            received = 1;
+            break;
+        }
+        if (hios_supervisor_read_tsc(NULL) - start >=
+            HIOS_SUPERVISOR_IPC_TIMEOUT_TICKS)
+            break;
+        seL4_Yield();
+    }
+
+    const int restore = hios_supervisor_set_root_priority(seL4_MaxPrio);
+    return received != 0 && restore == 0 ? 0 : -1;
+}
+
 static int run_vfs_rpc_endpoint_transport(seL4_CPtr endpoint,
                                           seL4_CPtr response_endpoint,
                                           seL4_CPtr monitor_endpoint,
@@ -3860,11 +3900,15 @@ static int run_vfs_rpc_endpoint_transport(seL4_CPtr endpoint,
      * child TCB; the root must not spin while waiting for a shared-memory flag.
      */
     seL4_Word ready_badge = 0u;
-    seL4_Word ready_mr0 = 0u, ready_mr1 = 0u;
-    seL4_Word ready_mr2 = 0u, ready_mr3 = 0u;
-    const seL4_MessageInfo_t ready_info = seL4_RecvWithMRs(
-        monitor_endpoint, &ready_badge, &ready_mr0, &ready_mr1,
-        &ready_mr2, &ready_mr3);
+    seL4_MessageInfo_t ready_info;
+    if (hios_vfs_rpc_receive_bounded(
+            monitor_endpoint, &ready_badge, &ready_info) != 0) {
+        puts("HIOS_VFS_RPC_ENDPOINT_ERROR client_ready_timeout");
+        (void)hios_vfs_rpc_revoke_client(&hios_vfs_rpc_server, session);
+        (void)hios_vfs_namespace_unmount(&hios_vfs_rpc_namespace, mount_id);
+        (void)seL4_X86_Page_Unmap(shared_frame);
+        return -1;
+    }
     if (seL4_MessageInfo_get_label(ready_info) !=
             HIOS_VFS_RPC_ENDPOINT_CLIENT_READY_LABEL ||
         seL4_MessageInfo_get_length(ready_info) != 0u ||
@@ -3881,11 +3925,13 @@ static int run_vfs_rpc_endpoint_transport(seL4_CPtr endpoint,
     for (uint32_t request_index = 0;
          request_index < HIOS_VFS_RPC_ENDPOINT_REQUESTS; ++request_index) {
         seL4_Word badge = 0u;
-        seL4_Word request_mr0 = 0u, request_mr1 = 0u;
-        seL4_Word request_mr2 = 0u, request_mr3 = 0u;
-        const seL4_MessageInfo_t info = seL4_RecvWithMRs(
-            endpoint, &badge, &request_mr0, &request_mr1,
-            &request_mr2, &request_mr3);
+        seL4_MessageInfo_t info;
+        if (hios_vfs_rpc_receive_bounded(endpoint, &badge, &info) != 0) {
+            printf("HIOS_VFS_RPC_ENDPOINT_ERROR request_timeout index=%u\\n",
+                   request_index);
+            result = -1;
+            break;
+        }
 
         hios_vfs_rpc_status_t rpc_status;
         if (seL4_MessageInfo_get_label(info) !=
