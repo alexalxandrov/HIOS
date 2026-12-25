@@ -7,6 +7,15 @@
 #define HIOS_GFX_SCENE_TOKEN_GENERATION_MAX UINT32_C(0x7fffffff)
 #define HIOS_GFX_SCENE_LAYER_TAG UINT32_C(0x80000000)
 
+static int ranges_overlap(
+    const void *a_ptr, size_t a_bytes, const void *b_ptr, size_t b_bytes)
+{
+    const uintptr_t a = (uintptr_t)a_ptr;
+    const uintptr_t b = (uintptr_t)b_ptr;
+    if (a_bytes > UINTPTR_MAX - a || b_bytes > UINTPTR_MAX - b) return 1;
+    return a < b + b_bytes && b < a + a_bytes;
+}
+
 static int scene_valid(const hios_gfx_scene_t *scene)
 {
     return scene != NULL && scene->magic == HIOS_GFX_SCENE_MAGIC &&
@@ -85,7 +94,10 @@ hios_gfx_status_t hios_gfx_scene_init(
         compositor->layer_count > HIOS_GFX_MAX_LAYERS ||
         damage->magic != HIOS_GFX_DAMAGE_MAGIC ||
         damage->width != compositor->target->width ||
-        damage->height != compositor->target->height)
+        damage->height != compositor->target->height ||
+        ranges_overlap(scene, sizeof(*scene), compositor, sizeof(*compositor)) ||
+        ranges_overlap(scene, sizeof(*scene), damage, sizeof(*damage)) ||
+        ranges_overlap(compositor, sizeof(*compositor), damage, sizeof(*damage)))
         return HIOS_GFX_BAD_ARGUMENT;
     memset(scene, 0, sizeof(*scene));
     scene->magic = HIOS_GFX_SCENE_MAGIC;
@@ -106,7 +118,12 @@ hios_gfx_status_t hios_gfx_scene_create_window(
                    HIOS_GFX_SCENE_WINDOW_FOCUSABLE)) != 0u ||
         (flags & HIOS_GFX_SCENE_WINDOW_VISIBLE) == 0u ||
         title_length >= HIOS_GFX_SCENE_TITLE_BYTES ||
-        (title_length != 0u && title == NULL))
+        (title_length != 0u && title == NULL) ||
+        ranges_overlap(scene, sizeof(*scene), surface, sizeof(*surface)) ||
+        ranges_overlap(scene, sizeof(*scene), window_out, sizeof(*window_out)) ||
+        ranges_overlap(window_out, sizeof(*window_out), surface, sizeof(*surface)) ||
+        (title_length != 0u &&
+         ranges_overlap(scene, sizeof(*scene), title, title_length)))
         return HIOS_GFX_BAD_ARGUMENT;
     for (size_t i = 0u; i < title_length; ++i)
         if (title[i] == '\0') return HIOS_GFX_BAD_ARGUMENT;
@@ -295,7 +312,9 @@ hios_gfx_status_t hios_gfx_scene_get_info(
     const hios_gfx_scene_t *scene, hios_gfx_window_t token,
     hios_gfx_scene_window_info_t *info)
 {
-    if (!scene_valid(scene) || info == NULL) return HIOS_GFX_BAD_ARGUMENT;
+    if (!scene_valid(scene) || info == NULL ||
+        ranges_overlap(scene, sizeof(*scene), info, sizeof(*info)))
+        return HIOS_GFX_BAD_ARGUMENT;
     const const hios_gfx_scene_window_slot_t *window;
     hios_gfx_status_t status = find_window_const(scene, token, &window);
     if (status != HIOS_GFX_OK) return status;
