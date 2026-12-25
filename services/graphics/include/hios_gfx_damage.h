@@ -53,6 +53,14 @@ hios_gfx_status_t hios_gfx_damage_snapshot(
 /* Clear the current batch after the consumer has successfully presented it. */
 hios_gfx_status_t hios_gfx_damage_clear(hios_gfx_damage_t *damage);
 
+/*
+ * Recompose only the current damage batch. The tracker is not cleared: the
+ * caller clears it only after the resulting frame has been presented.
+ */
+hios_gfx_status_t hios_gfx_compositor_compose_damage(
+    hios_gfx_compositor_t *compositor,
+    const hios_gfx_damage_t *damage, uint32_t background);
+
 #ifdef __cplusplus
 }
 #endif
