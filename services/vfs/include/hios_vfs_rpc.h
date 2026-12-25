@@ -12,14 +12,20 @@
 #define HIOS_VFS_RPC_MAX_CLIENTS 8u
 #define HIOS_VFS_RPC_MAX_READ_BYTES 256u
 
-#define HIOS_VFS_RPC_RIGHT_STAT  (UINT32_C(1) << 0)
-#define HIOS_VFS_RPC_RIGHT_OPEN  (UINT32_C(1) << 1)
-#define HIOS_VFS_RPC_RIGHT_READ  (UINT32_C(1) << 2)
-#define HIOS_VFS_RPC_RIGHT_CLOSE (UINT32_C(1) << 3)
-#define HIOS_VFS_RPC_RIGHT_ALL   (HIOS_VFS_RPC_RIGHT_STAT | \
-                                  HIOS_VFS_RPC_RIGHT_OPEN | \
-                                  HIOS_VFS_RPC_RIGHT_READ | \
-                                  HIOS_VFS_RPC_RIGHT_CLOSE)
+#define HIOS_VFS_RPC_RIGHT_STAT     (UINT32_C(1) << 0)
+#define HIOS_VFS_RPC_RIGHT_OPEN     (UINT32_C(1) << 1)
+#define HIOS_VFS_RPC_RIGHT_READ     (UINT32_C(1) << 2)
+#define HIOS_VFS_RPC_RIGHT_CLOSE    (UINT32_C(1) << 3)
+#define HIOS_VFS_RPC_RIGHT_OPENDIR  (UINT32_C(1) << 4)
+#define HIOS_VFS_RPC_RIGHT_READDIR  (UINT32_C(1) << 5)
+#define HIOS_VFS_RPC_RIGHT_CLOSEDIR (UINT32_C(1) << 6)
+#define HIOS_VFS_RPC_RIGHT_ALL      (HIOS_VFS_RPC_RIGHT_STAT | \
+                                     HIOS_VFS_RPC_RIGHT_OPEN | \
+                                     HIOS_VFS_RPC_RIGHT_READ | \
+                                     HIOS_VFS_RPC_RIGHT_CLOSE | \
+                                     HIOS_VFS_RPC_RIGHT_OPENDIR | \
+                                     HIOS_VFS_RPC_RIGHT_READDIR | \
+                                     HIOS_VFS_RPC_RIGHT_CLOSEDIR)
 
 typedef uint64_t hios_vfs_rpc_session_t;
 typedef uint64_t hios_vfs_rpc_file_t;
@@ -29,7 +35,10 @@ typedef enum {
     HIOS_VFS_RPC_OP_STAT = 1,
     HIOS_VFS_RPC_OP_OPEN = 2,
     HIOS_VFS_RPC_OP_READ = 3,
-    HIOS_VFS_RPC_OP_CLOSE = 4
+    HIOS_VFS_RPC_OP_CLOSE = 4,
+    HIOS_VFS_RPC_OP_OPENDIR = 5,
+    HIOS_VFS_RPC_OP_READDIR = 6,
+    HIOS_VFS_RPC_OP_CLOSEDIR = 7
 } hios_vfs_rpc_opcode_t;
 
 /*
