@@ -23,6 +23,15 @@ const hios_gfx_wallpaper_style_t HIOS_GFX_WALLPAPER_DARK = {
     .reserved = 0u
 };
 
+static int ranges_overlap(
+    const void *left, size_t left_bytes, const void *right, size_t right_bytes)
+{
+    const uintptr_t a = (uintptr_t)left;
+    const uintptr_t b = (uintptr_t)right;
+    if (left_bytes > UINTPTR_MAX - a || right_bytes > UINTPTR_MAX - b) return 1;
+    return a < b + right_bytes && b < a + left_bytes;
+}
+
 static int color_valid_opaque(uint32_t color)
 {
     return (color >> 24) == 0xffu;
@@ -128,8 +137,6 @@ hios_gfx_status_t hios_gfx_wallpaper_render(
 {
     if (surface == NULL || surface->pixels == NULL || style == NULL)
         return HIOS_GFX_BAD_ARGUMENT;
-    if (ranges_overlap_placeholder) return HIOS_GFX_BAD_ARGUMENT;
-
     hios_gfx_surface_t checked;
     hios_gfx_status_t status = hios_gfx_surface_init(
         &checked, surface->width, surface->height,
@@ -138,6 +145,12 @@ hios_gfx_status_t hios_gfx_wallpaper_render(
     if (status != HIOS_GFX_OK) return status;
     status = style_validate(style);
     if (status != HIOS_GFX_OK) return status;
+    const size_t surface_bytes =
+        (size_t)surface->stride_pixels * surface->height * sizeof(uint32_t);
+    if (ranges_overlap(surface, sizeof(*surface), surface->pixels, surface_bytes) ||
+        ranges_overlap(surface, sizeof(*surface), style, sizeof(*style)) ||
+        ranges_overlap(surface->pixels, surface_bytes, style, sizeof(*style)))
+        return HIOS_GFX_BAD_ARGUMENT;
     if (surface->width < 32u || surface->height < 32u ||
         surface->width > HIOS_GFX_MAX_DIMENSION ||
         surface->height > HIOS_GFX_MAX_DIMENSION)
@@ -170,10 +183,6 @@ hios_gfx_status_t hios_gfx_wallpaper_render(
                                 vertical * 2u)
             : interpolate_color(style->middle_color, style->bottom_color,
                                 (vertical - 512u) * 2u);
-        const int32_t upper_curve = curve_y(
-            0, width, height, 69u, 15u, 24u);
-        (void)upper_curve;
-
         for (int32_t x = 0; x < width; ++x) {
             uint32_t pixel = base;
             const uint32_t left_coverage =
@@ -201,9 +210,7 @@ hios_gfx_status_t hios_gfx_wallpaper_render(
                 y >= upper_y ? y - upper_y : upper_y - y;
             const int32_t lower_distance =
                 y >= lower_y ? y - lower_y : lower_y - y;
-            const int32_t highlight_distance =
-                upper_distance > lower_distance
-                ? upper_distance - lower_distance : lower_distance - upper_distance;
+            const int32_t highlight_distance = upper_distance;
             const uint32_t upper_alpha = band_alpha(
                 upper_distance, upper_thickness,
                 style->upper_wave_strength);
