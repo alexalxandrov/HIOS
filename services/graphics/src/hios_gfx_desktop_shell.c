@@ -930,6 +930,11 @@ hios_gfx_status_t hios_gfx_desktop_shell_key_down(
                 shell->menu_controller, 0u);
             if (status != HIOS_GFX_OK) return status;
         }
+        if (shell->control_center->open != 0u) {
+            status = hios_gfx_control_center_set_open(
+                shell->control_center, 0);
+            if (status != HIOS_GFX_OK) return status;
+        }
         const hios_gfx_window_t current = shell->scene->focused_window;
         hios_gfx_window_t next = 0u;
         status = hios_gfx_scene_cycle_focus(
