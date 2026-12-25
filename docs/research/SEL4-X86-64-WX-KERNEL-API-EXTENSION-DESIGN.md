@@ -476,3 +476,35 @@ The bootstrap's validated GOP mapping path attempts this negative Execute reques
 
 This is intentionally a narrow API-level test. It does **not** establish the actual XD bit or PAT/cache encoding in the created PTE, nor does it prove alias exclusion for ordinary RAM. Those remain separate acceptance gates. The UEFI/OVMF run must pass on the exact PR head before this probe can be called runtime-tested.
 
+
+
+## 14. Draft implementation: one-way executable-frame seal (2026-12-25)
+
+The initial per-PTE-only aliasing limitation described in section 12 has a proposed kernel-level mitigation on `decision/x64-frame-executable-seal-20261225`. This is a draft implementation and is not yet validated.
+
+### Capability transition
+
+- Newly retyped X64 RAM and device frame capabilities begin without Execute authority. Ordinary RAM begins as writable/NX; device frames remain non-executable.
+- The new X64-only `seL4_X86_Page_MakeExecutable(frame)` operation accepts only a 4 KiB non-device frame with writable, NX authority and no active mapping.
+- Before changing rights, the kernel calls `isFinalCapability(cte)`. In the pinned seL4 implementation this checks adjacent MDB entries with `sameObjectAs`; X64 frame-cap identity compares base address, page size, and device-memory class. A duplicate/copy/Minted cap to the same frame object therefore blocks sealing with `seL4_RevokeFirst`.
+- On success the kernel changes that single final capability to read-only and executable. No reverse transition is exposed. All later Copy/Mint descendants can only attenuate these rights, so they cannot create writable descendants of the sealed frame.
+- The X64 `Arch_deriveCap` path also refuses to derive from a source capability that already combines Write and Execute. Page Map rejects raw RWX requests before rights attenuation; executable 4 KiB mappings still require Execute authority.
+- HIOS must continue to allocate each physical RAM frame from one trusted Untyped retype lineage. The design is not a global reverse map for arbitrary independently-created overlapping physical objects. Untyped authority is never delegated to services.
+
+### Loader integration
+
+Child and service ELF RX frames are written while temporarily mapped RW/NX in the trusted bootstrap, unmapped, sealed RO/X, and then installed into their isolated VSpaces. Writable data and stack frames remain RW/NX; read-only data remains R/NX. The host and QEMU/OVMF acceptance gates must require the successful seal markers.
+
+The root initial task is an explicit exception. Pinned seL4 17.0.0's initial-task loader collapses the ELF image into a single contiguous range and creates all its image frames with Execute enabled; its image/data/stack layout is not page-classified by the kernel boot path. HIOS keeps this trusted root image RWX to avoid breaking data and stack writes. Extra BootInfo pages are marked NX. A segment-aware initial-task ELF mapper is required before claiming whole-system W^X or removing the bootstrap exception.
+
+### Required validation still outstanding
+
+- Exact pinned-source patch application and static audit.
+- X64 kernel/libsel4/root-task build, generated API check, and runtime tests on the exact branch head.
+- Negative MakeExecutable results while mapped and while duplicated; successful transition after duplicate deletion.
+- Runtime proof that a derived cap cannot write through a second virtual alias of a sealed frame, plus an actual instruction-fetch fault through an Execute-attenuated mapping.
+- Hardware page-table XD/PAT inspection for RAM and GOP mappings.
+- IA32 build proving all X64-only ABI and boot-parameter changes are properly guarded.
+- Updated formal seL4 model and proof obligations. Current hosted proof checkpoint remains lint-only/skipped; no formal verification claim is made.
+
+No physical device, disk, EFI variable, partition, firmware setting or bootloader was accessed.
