@@ -149,15 +149,20 @@ hios_gfx_status_t hios_gfx_compositor_remove(hios_gfx_compositor_t *compositor,
 
 static int surface_pixels_valid(const hios_gfx_surface_t *surface);
 
-hios_gfx_status_t hios_gfx_compositor_compose(hios_gfx_compositor_t *compositor,
-                                              uint32_t background)
+hios_gfx_status_t hios_gfx_compositor_compose_region(
+    hios_gfx_compositor_t *compositor, int32_t x, int32_t y,
+    int32_t width, int32_t height, uint32_t background)
 {
-    if (compositor == 0) return HIOS_GFX_BAD_ARGUMENT;
+    if (compositor == NULL || compositor->target == NULL)
+        return HIOS_GFX_BAD_ARGUMENT;
+    if (width < 0 || height < 0) return HIOS_GFX_BAD_GEOMETRY;
     if (!color_is_premultiplied(background)) return HIOS_GFX_BAD_COLOR;
+
     hios_gfx_status_t status = surface_validate(compositor->target);
     if (status != HIOS_GFX_OK) return status;
-    if (compositor->layer_count > HIOS_GFX_MAX_LAYERS) return HIOS_GFX_LAYER_LIMIT;
-    for (uint32_t i = 0; i < compositor->layer_count; ++i) {
+    if (compositor->layer_count > HIOS_GFX_MAX_LAYERS)
+        return HIOS_GFX_LAYER_LIMIT;
+    for (uint32_t i = 0u; i < compositor->layer_count; ++i) {
         status = surface_validate(compositor->layers[i].surface);
         if (status != HIOS_GFX_OK) return status;
         if (compositor->layers[i].id == 0u ||
@@ -166,23 +171,40 @@ hios_gfx_status_t hios_gfx_compositor_compose(hios_gfx_compositor_t *compositor,
         if (!surface_pixels_valid(compositor->layers[i].surface))
             return HIOS_GFX_BAD_COLOR;
     }
-    status = hios_gfx_fill_rect(compositor->target, 0, 0,
-                                (int32_t)compositor->target->width,
-                                (int32_t)compositor->target->height, background);
+    if (width == 0 || height == 0) return HIOS_GFX_OK;
+
+    int64_t region_left = x < 0 ? 0 : x;
+    int64_t region_top = y < 0 ? 0 : y;
+    int64_t region_right = (int64_t)x + width;
+    int64_t region_bottom = (int64_t)y + height;
+    if (region_right > compositor->target->width)
+        region_right = compositor->target->width;
+    if (region_bottom > compositor->target->height)
+        region_bottom = compositor->target->height;
+    if (region_left >= region_right || region_top >= region_bottom)
+        return HIOS_GFX_OK;
+
+    status = hios_gfx_fill_rect(
+        compositor->target, (int32_t)region_left, (int32_t)region_top,
+        (int32_t)(region_right - region_left),
+        (int32_t)(region_bottom - region_top), background);
     if (status != HIOS_GFX_OK) return status;
-    for (uint32_t li = 0; li < compositor->layer_count; ++li) {
+
+    for (uint32_t li = 0u; li < compositor->layer_count; ++li) {
         const hios_gfx_layer_t *layer = &compositor->layers[li];
-        const int64_t left = layer->x < 0 ? 0 : layer->x;
-        const int64_t top = layer->y < 0 ? 0 : layer->y;
+        const int64_t left = layer->x > region_left ? layer->x : region_left;
+        const int64_t top = layer->y > region_top ? layer->y : region_top;
         int64_t right = (int64_t)layer->x + layer->surface->width;
         int64_t bottom = (int64_t)layer->y + layer->surface->height;
-        if (right > compositor->target->width) right = compositor->target->width;
-        if (bottom > compositor->target->height) bottom = compositor->target->height;
+        if (right > region_right) right = region_right;
+        if (bottom > region_bottom) bottom = region_bottom;
         if (left >= right || top >= bottom) continue;
         for (int64_t dy = top; dy < bottom; ++dy) {
             const uint32_t sy = (uint32_t)(dy - layer->y);
-            const uint32_t *src = layer->surface->pixels + (size_t)sy * layer->surface->stride_pixels;
-            uint32_t *dst = compositor->target->pixels + (size_t)dy * compositor->target->stride_pixels;
+            const uint32_t *src = layer->surface->pixels +
+                (size_t)sy * layer->surface->stride_pixels;
+            uint32_t *dst = compositor->target->pixels +
+                (size_t)dy * compositor->target->stride_pixels;
             for (int64_t dx = left; dx < right; ++dx) {
                 const uint32_t sx = (uint32_t)(dx - layer->x);
                 blend_pixel(&dst[dx], src[sx]);
@@ -190,6 +212,16 @@ hios_gfx_status_t hios_gfx_compositor_compose(hios_gfx_compositor_t *compositor,
         }
     }
     return HIOS_GFX_OK;
+}
+
+hios_gfx_status_t hios_gfx_compositor_compose(
+    hios_gfx_compositor_t *compositor, uint32_t background)
+{
+    if (compositor == NULL || compositor->target == NULL)
+        return HIOS_GFX_BAD_ARGUMENT;
+    return hios_gfx_compositor_compose_region(
+        compositor, 0, 0, (int32_t)compositor->target->width,
+        (int32_t)compositor->target->height, background);
 }
 
 
