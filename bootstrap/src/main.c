@@ -3817,6 +3817,7 @@ static const hios_vfs_backend_ops_t hios_vfs_rpc_fixture_ops = {
  */
 static int run_vfs_rpc_endpoint_transport(seL4_CPtr endpoint,
                                           seL4_CPtr response_endpoint,
+                                          seL4_CPtr monitor_endpoint,
                                           seL4_CPtr shared_frame)
 {
     const seL4_Error map = seL4_X86_Page_Map(
@@ -3854,20 +3855,22 @@ static int run_vfs_rpc_endpoint_transport(seL4_CPtr endpoint,
            (uintptr_t)HIOS_SERVICE_CLIENT_BADGE, session,
            HIOS_VFS_RPC_ENDPOINT_REQUESTS);
 
-    /* Wait until the legacy four-message ping exchange has completed.
-     * The client publishes this marker only after receiving its fourth reply.
+    /* Block until the isolated client confirms its legacy ping exchange is
+     * complete. Receiving this marker yields the CPU to the lower-priority
+     * child TCB; the root must not spin while waiting for a shared-memory flag.
      */
-    bool client_ready = false;
-    for (uint64_t poll = 0u; poll < UINT64_C(1000000); ++poll) {
-        __asm__ volatile("mfence" ::: "memory");
-        if (shared->legacy[7] == HIOS_VFS_RPC_CLIENT_READY_MAGIC) {
-            client_ready = true;
-            break;
-        }
-        seL4_Yield();
-    }
-    if (!client_ready) {
-        puts("HIOS_VFS_RPC_ENDPOINT_ERROR client_ready_timeout");
+    seL4_Word ready_badge = 0u;
+    seL4_Word ready_mr0 = 0u, ready_mr1 = 0u;
+    seL4_Word ready_mr2 = 0u, ready_mr3 = 0u;
+    const seL4_MessageInfo_t ready_info = seL4_RecvWithMRs(
+        monitor_endpoint, &ready_badge, &ready_mr0, &ready_mr1,
+        &ready_mr2, &ready_mr3);
+    if (seL4_MessageInfo_get_label(ready_info) !=
+            HIOS_VFS_RPC_ENDPOINT_CLIENT_READY_LABEL ||
+        seL4_MessageInfo_get_length(ready_info) != 0u ||
+        seL4_MessageInfo_get_extraCaps(ready_info) != 0u ||
+        ready_badge != HIOS_SERVICE_CLIENT_BADGE) {
+        puts("HIOS_VFS_RPC_ENDPOINT_ERROR client_ready_message_invalid");
         (void)hios_vfs_rpc_revoke_client(&hios_vfs_rpc_server, session);
         (void)hios_vfs_namespace_unmount(&hios_vfs_rpc_namespace, mount_id);
         (void)seL4_X86_Page_Unmap(shared_frame);
@@ -3878,23 +3881,11 @@ static int run_vfs_rpc_endpoint_transport(seL4_CPtr endpoint,
     for (uint32_t request_index = 0;
          request_index < HIOS_VFS_RPC_ENDPOINT_REQUESTS; ++request_index) {
         seL4_Word badge = 0u;
-        seL4_MessageInfo_t info = seL4_MessageInfo_new(0, 0, 0, 0);
-        bool received = false;
-        for (uint64_t poll = 0u; poll < UINT64_C(1000000); ++poll) {
-            info = seL4_NBRecv(endpoint, &badge);
-            if (seL4_MessageInfo_get_label(info) != 0u ||
-                seL4_MessageInfo_get_length(info) != 0u ||
-                seL4_MessageInfo_get_extraCaps(info) != 0u) {
-                received = true;
-                break;
-            }
-            seL4_Yield();
-        }
-        if (!received) {
-            puts("HIOS_VFS_RPC_ENDPOINT_ERROR receive_poll_budget_exhausted");
-            result = -1;
-            break;
-        }
+        seL4_Word request_mr0 = 0u, request_mr1 = 0u;
+        seL4_Word request_mr2 = 0u, request_mr3 = 0u;
+        const seL4_MessageInfo_t info = seL4_RecvWithMRs(
+            endpoint, &badge, &request_mr0, &request_mr1,
+            &request_mr2, &request_mr3);
 
         hios_vfs_rpc_status_t rpc_status;
         if (seL4_MessageInfo_get_label(info) !=
@@ -4270,7 +4261,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         HIOS_SERVICE_FAIL_CLEANUP();
     }
     client.tcb_running = true;
-    if (run_vfs_rpc_endpoint_transport(request_endpoint, response_endpoint, shared_owner) != 0) {
+    if (run_vfs_rpc_endpoint_transport(request_endpoint, response_endpoint, monitor_endpoint, shared_owner) != 0) {
         puts("HIOS_VFS_RPC_ENDPOINT_ERROR transport_test_failed");
         HIOS_SERVICE_FAIL_CLEANUP();
     }
