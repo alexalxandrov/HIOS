@@ -343,8 +343,9 @@ hios_gfx_status_t hios_gfx_menubar_layout(
         status = measure_text(font, item->label, item->label_length,
                               style->text_color, &text_width);
         if (status != HIOS_GFX_OK) return status;
-        const int64_t item_width = style->status_icon_size +
-            (item->label_length != 0u ? style->status_label_gap + text_width : 0u);
+        const int64_t item_width = (int64_t)style->status_icon_size +
+            (item->label_length != 0u
+                ? (int64_t)style->status_label_gap + text_width : 0);
         right_cursor -= item_width;
         if (right_cursor < cursor) return HIOS_GFX_BAD_GEOMETRY;
         candidate.status[i].x = (int32_t)right_cursor;
