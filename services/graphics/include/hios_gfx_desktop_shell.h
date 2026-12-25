@@ -32,8 +32,19 @@ typedef enum {
     HIOS_GFX_DESKTOP_EVENT_WINDOW_DRAG_BEGIN = 14,
     HIOS_GFX_DESKTOP_EVENT_WINDOW_DRAG_UPDATE = 15,
     HIOS_GFX_DESKTOP_EVENT_WINDOW_DRAG_END = 16,
-    HIOS_GFX_DESKTOP_EVENT_WINDOW_RESIZE_REQUESTED = 17
+    HIOS_GFX_DESKTOP_EVENT_WINDOW_RESIZE_REQUESTED = 17,
+    HIOS_GFX_DESKTOP_EVENT_MENU_ITEM_HIGHLIGHTED = 18
 } hios_gfx_desktop_event_kind_t;
+
+typedef enum {
+    HIOS_GFX_DESKTOP_KEY_ESCAPE = 1,
+    HIOS_GFX_DESKTOP_KEY_ENTER = 2,
+    HIOS_GFX_DESKTOP_KEY_TAB = 3,
+    HIOS_GFX_DESKTOP_KEY_UP = 4,
+    HIOS_GFX_DESKTOP_KEY_DOWN = 5
+} hios_gfx_desktop_key_t;
+
+#define HIOS_GFX_DESKTOP_MOD_SHIFT UINT32_C(0x01)
 
 typedef struct {
     hios_gfx_desktop_event_kind_t kind;
@@ -126,6 +137,16 @@ hios_gfx_status_t hios_gfx_desktop_shell_pointer_move(
 hios_gfx_status_t hios_gfx_desktop_shell_pointer_up(
     hios_gfx_desktop_shell_t *shell,
     int32_t screen_x, int32_t screen_y,
+    hios_gfx_desktop_event_t *event_out);
+
+/*
+ * Logical-key interface; the input service maps physical scancodes/layouts
+ * into these values. Escape dismisses transient panels, arrows navigate the
+ * active menu, Enter returns its command ID, and Tab cycles window focus.
+ */
+hios_gfx_status_t hios_gfx_desktop_shell_key_down(
+    hios_gfx_desktop_shell_t *shell,
+    hios_gfx_desktop_key_t key, uint32_t modifiers,
     hios_gfx_desktop_event_t *event_out);
 
 #ifdef __cplusplus
