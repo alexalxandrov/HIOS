@@ -91,6 +91,11 @@ int main(void)
     CHECK(layout.menus[0].x < layout.menus[1].x);
     CHECK(layout.status[0].x < layout.status[1].x);
     CHECK(layout.brand_x >= 0 && layout.brand_y >= 0);
+    hios_gfx_menubar_layout_t valid_layout = layout;
+    CHECK(hios_gfx_menubar_layout(
+          &menubar, &HIOS_GFX_MENUBAR_DARK, &font,
+          20u, 80u, &layout) == HIOS_GFX_BAD_GEOMETRY);
+    CHECK(memcmp(&layout, &valid_layout, sizeof(layout)) == 0);
 
     const int32_t menu_x = layout.menus[1].x + layout.menus[1].width / 2;
     const int32_t menu_y = layout.menus[1].y + layout.menus[1].height / 2;
