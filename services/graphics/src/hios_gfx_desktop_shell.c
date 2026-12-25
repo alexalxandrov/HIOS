@@ -351,6 +351,11 @@ hios_gfx_status_t hios_gfx_desktop_shell_attach_launcher(
                        sizeof(*launcher_style)) ||
         ranges_overlap(launcher, sizeof(*launcher),
                        launcher_style, sizeof(*launcher_style)) ||
+        memory_aliases_shell_data(shell, launcher, sizeof(*launcher)) ||
+        memory_aliases_shell_data(shell, launcher_style,
+                                  sizeof(*launcher_style)) ||
+        memory_aliases_shell_data(shell, launcher_style->background,
+                                  sizeof(*launcher_style->background)) ||
         ranges_overlap(shell->surface->pixels,
             (size_t)shell->surface->stride_pixels * shell->surface->height *
                 sizeof(uint32_t),
@@ -1002,6 +1007,9 @@ hios_gfx_status_t hios_gfx_desktop_shell_text_input(
 {
     if (event_out == NULL || count > HIOS_GFX_LAUNCHER_QUERY_CODEPOINTS ||
         (count != 0u && codepoints == NULL) ||
+        (count != 0u && ranges_overlap(
+            event_out, sizeof(*event_out), codepoints,
+            count * sizeof(uint32_t))) ||
         ranges_overlap(event_out, sizeof(*event_out), shell, sizeof(*shell)))
         return HIOS_GFX_BAD_ARGUMENT;
     hios_gfx_status_t status = shell_validate(shell);
@@ -1132,11 +1140,19 @@ hios_gfx_status_t hios_gfx_desktop_shell_key_down(
     }
 
     if (key == HIOS_GFX_DESKTOP_KEY_TAB) {
-        if (shell->launcher != NULL && shell->launcher->open != 0u) {
+        const int dismissed_launcher =
+            shell->launcher != NULL && shell->launcher->open != 0u;
+        if (dismissed_launcher) {
             status = hios_gfx_launcher_set_open(shell->launcher, 0);
             if (status != HIOS_GFX_OK) return status;
         }
-        if (shell->scene == NULL) return HIOS_GFX_NOT_FOUND;
+        if (shell->scene == NULL) {
+            if (!dismissed_launcher) return HIOS_GFX_NOT_FOUND;
+            event.kind = HIOS_GFX_DESKTOP_EVENT_LAUNCHER_TOGGLED;
+            event.value_percent = 0u;
+            *event_out = event;
+            return HIOS_GFX_OK;
+        }
         if (shell->menu_controller->active_menu_id != 0u) {
             status = hios_gfx_menu_controller_open(
                 shell->menu_controller, 0u);
