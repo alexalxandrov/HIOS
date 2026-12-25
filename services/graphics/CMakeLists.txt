@@ -30,7 +30,9 @@ if(BUILD_TESTING)
   add_executable(hios-graphics-scene-test
     ../../tests/c/hios_gfx_scene_test.c
     src/hios_gfx_scene.c
+    src/hios_gfx_window_chrome.c
     src/hios_gfx_damage.c
+    src/hios_glass.c
     src/hios_graphics.c)
   target_include_directories(hios-graphics-scene-test PRIVATE include)
   target_compile_options(hios-graphics-scene-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
