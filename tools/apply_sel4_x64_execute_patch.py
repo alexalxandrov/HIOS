@@ -310,7 +310,7 @@ def main() -> int:
         "        executable = false;\n"
         "#endif\n"
         "        if ((((w_rightsMask >> seL4_CapRightsBits) & 1) &&\n"
-        "             rightsFromWord(w_rightsMask) == VMReadWrite) ||\n"
+        "             (w_rightsMask & 1)) ||\n"
         "            (executable && vmRights == VMReadWrite)) {\n"
         "            userError(\"X86FrameMap: Writable and executable mapping rejected.\");\n"
         "            current_syscall_error.type = seL4_IllegalOperation;\n"
