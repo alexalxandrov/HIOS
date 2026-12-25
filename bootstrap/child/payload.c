@@ -263,6 +263,7 @@ static int hios_vfs_rpc_client_call(
 static int hios_service_vfs_rpc_client_test(void)
 {
     static const char expected[] = "HIOS VFS RPC endpoint OK";
+    static const char expected_name[] = "hello.txt";
     hios_vfs_rpc_shared_page_t *shared =
         (hios_vfs_rpc_shared_page_t *)(uintptr_t)HIOS_SERVICE_SHARED_VADDR;
     if (shared->session == 0u) return -1;
@@ -298,13 +299,50 @@ static int hios_service_vfs_rpc_client_test(void)
         shared->response.status != HIOS_VFS_OK)
         return -1;
 
-    /* Replaying CLOSE must be rejected by the monotonic session sequence. */
-    if (hios_vfs_rpc_client_call(shared, 4u, HIOS_VFS_RPC_OP_CLOSE,
-            NULL, 0u, file, 0u, 0u, HIOS_VFS_RPC_REPLAY) != 0 ||
+    if (hios_vfs_rpc_client_call(shared, 5u, HIOS_VFS_RPC_OP_OPENDIR,
+            "/", 1u, 0u, 0u, 0u, HIOS_VFS_RPC_OK) != 0 ||
+        shared->response.status != HIOS_VFS_OK ||
+        shared->response.file == 0u)
+        return -1;
+    const uint64_t directory = shared->response.file;
+    if ((directory & (UINT64_C(1) << 63)) == 0u || directory == file)
+        return -1;
+
+    if (hios_vfs_rpc_client_call(shared, 6u, HIOS_VFS_RPC_OP_READDIR,
+            NULL, 0u, directory, 0u, 0u, HIOS_VFS_RPC_OK) != 0 ||
+        shared->response.status != HIOS_VFS_OK ||
+        shared->response.file != directory ||
+        shared->response.data_length != sizeof(expected_name) - 1u ||
+        shared->response.node_type != HIOS_VFS_NODE_REGULAR ||
+        shared->response.size != sizeof(expected) - 1u)
+        return -1;
+    for (size_t i = 0; i < sizeof(expected_name) - 1u; ++i)
+        if (shared->response.data[i] != (uint8_t)expected_name[i]) return -1;
+
+    if (hios_vfs_rpc_client_call(shared, 7u, HIOS_VFS_RPC_OP_READDIR,
+            NULL, 0u, directory, 0u, 0u, HIOS_VFS_RPC_OK) != 0 ||
+        shared->response.status != HIOS_VFS_END_OF_DIRECTORY ||
+        shared->response.data_length != 0u)
+        return -1;
+
+    if (hios_vfs_rpc_client_call(shared, 8u, HIOS_VFS_RPC_OP_CLOSEDIR,
+            NULL, 0u, directory, 0u, 0u, HIOS_VFS_RPC_OK) != 0 ||
+        shared->response.status != HIOS_VFS_OK)
+        return -1;
+
+    if (hios_vfs_rpc_client_call(shared, 9u, HIOS_VFS_RPC_OP_READDIR,
+            NULL, 0u, directory, 0u, 0u, HIOS_VFS_RPC_OK) != 0 ||
+        shared->response.status != HIOS_VFS_STALE_HANDLE)
+        return -1;
+
+    /* Replaying CLOSEDIR must be rejected by the monotonic session sequence. */
+    if (hios_vfs_rpc_client_call(shared, 8u, HIOS_VFS_RPC_OP_CLOSEDIR,
+            NULL, 0u, directory, 0u, 0u, HIOS_VFS_RPC_REPLAY) != 0 ||
         shared->response.status != HIOS_VFS_STALE_HANDLE)
         return -1;
     return 0;
 }
+
 
 __attribute__((noreturn, no_stack_protector))
 static void hios_service_client(seL4_Word generation, seL4_Word flags)
