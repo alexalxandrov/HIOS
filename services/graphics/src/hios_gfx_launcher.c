@@ -116,7 +116,8 @@ static hios_gfx_status_t launcher_validate(
         launcher->result_count > launcher->app_count ||
         (launcher->result_count == 0u
             ? launcher->selected_result != UINT32_MAX
-            : launcher->selected_result >= launcher->result_count) ||
+            : (launcher->selected_result != UINT32_MAX &&
+               launcher->selected_result >= launcher->result_count)) ||
         launcher->first_visible_result > launcher->result_count)
         return HIOS_GFX_BAD_ARGUMENT;
 
@@ -223,12 +224,15 @@ static void recompute_results(hios_gfx_launcher_t *launcher)
             launcher->result_indices[launcher->result_count++] = (uint8_t)i;
         }
     }
-    if (launcher->result_count == 0u) {
-        launcher->selected_result = UINT32_MAX;
-        launcher->first_visible_result = 0u;
-    } else {
-        launcher->selected_result = 0u;
-        launcher->first_visible_result = 0u;
+    launcher->selected_result = UINT32_MAX;
+    launcher->first_visible_result = 0u;
+    for (uint32_t i = 0u; i < launcher->result_count; ++i) {
+        const uint8_t app_index = launcher->result_indices[i];
+        if ((launcher->apps[app_index].flags &
+             HIOS_GFX_LAUNCHER_APP_DISABLED) == 0u) {
+            launcher->selected_result = i;
+            break;
+        }
     }
 }
 
@@ -291,15 +295,32 @@ hios_gfx_status_t hios_gfx_launcher_move_selection(
     if (launcher_validate(launcher) != HIOS_GFX_OK ||
         (direction != -1 && direction != 1))
         return HIOS_GFX_BAD_ARGUMENT;
-    if (launcher->result_count == 0u) return HIOS_GFX_NOT_FOUND;
+    if (!launcher->open || launcher->result_count == 0u)
+        return HIOS_GFX_NOT_FOUND;
 
-    if (direction > 0)
-        launcher->selected_result =
-            (launcher->selected_result + 1u) % launcher->result_count;
-    else
-        launcher->selected_result =
-            (launcher->selected_result + launcher->result_count - 1u) %
-            launcher->result_count;
+    uint32_t selected = UINT32_MAX;
+    for (uint32_t step = 1u; step <= launcher->result_count; ++step) {
+        uint32_t candidate;
+        if (direction > 0) {
+            candidate = launcher->selected_result == UINT32_MAX
+                ? step - 1u
+                : (launcher->selected_result + step) % launcher->result_count;
+        } else {
+            candidate = launcher->selected_result == UINT32_MAX
+                ? (launcher->result_count - step % launcher->result_count) %
+                    launcher->result_count
+                : (launcher->selected_result + launcher->result_count -
+                   step % launcher->result_count) % launcher->result_count;
+        }
+        const uint8_t app_index = launcher->result_indices[candidate];
+        if ((launcher->apps[app_index].flags &
+             HIOS_GFX_LAUNCHER_APP_DISABLED) == 0u) {
+            selected = candidate;
+            break;
+        }
+    }
+    if (selected == UINT32_MAX) return HIOS_GFX_NOT_FOUND;
+    launcher->selected_result = selected;
 
     if (launcher->selected_result < launcher->first_visible_result)
         launcher->first_visible_result = launcher->selected_result;
@@ -318,7 +339,8 @@ hios_gfx_status_t hios_gfx_launcher_accept_selection(
         return HIOS_GFX_BAD_ARGUMENT;
     const hios_gfx_status_t status = launcher_validate(launcher);
     if (status != HIOS_GFX_OK) return status;
-    if (!launcher->open || launcher->result_count == 0u)
+    if (!launcher->open || launcher->result_count == 0u ||
+        launcher->selected_result == UINT32_MAX)
         return HIOS_GFX_NOT_FOUND;
     const uint8_t index = launcher->result_indices[launcher->selected_result];
     if (index >= launcher->app_count) return HIOS_GFX_CORRUPT_STATE;
@@ -356,10 +378,15 @@ hios_gfx_status_t hios_gfx_launcher_layout(
             style->bottom_padding + style->row_height)
         return HIOS_GFX_BAD_GEOMETRY;
 
-    const uint32_t width = style->width <
-        screen_width - 2u * style->screen_margin
-        ? style->width : screen_width - 2u * style->screen_margin;
-    if (width > style->max_width) return HIOS_GFX_BAD_GEOMETRY;
+    uint32_t width = style->width;
+    if (width > style->max_width) width = style->max_width;
+    if (width > screen_width - 2u * style->screen_margin)
+        width = screen_width - 2u * style->screen_margin;
+    int32_t query_width = 0;
+    status = measure_text(font, launcher->query, launcher->query_length,
+                          style->label_color, &query_width);
+    if (status != HIOS_GFX_OK) return status;
+
     const uint32_t visible = launcher->result_count -
         launcher->first_visible_result < HIOS_GFX_LAUNCHER_VISIBLE_ROWS
         ? launcher->result_count - launcher->first_visible_result
@@ -387,6 +414,8 @@ hios_gfx_status_t hios_gfx_launcher_layout(
     candidate.search_y = candidate.y + style->top_padding;
     candidate.search_width = candidate.width - 2 * style->top_padding;
     candidate.search_height = style->search_height;
+    if (query_width > candidate.search_width - 32)
+        return HIOS_GFX_BAD_GEOMETRY;
     candidate.visible_count = visible;
 
     int32_t y = candidate.search_y + style->search_height + style->search_gap;
