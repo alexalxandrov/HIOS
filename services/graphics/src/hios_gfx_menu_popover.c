@@ -278,6 +278,17 @@ hios_gfx_status_t hios_gfx_menu_popover_layout(
     if (status != HIOS_GFX_OK) return status;
     status = style_validate(style);
     if (status != HIOS_GFX_OK) return status;
+    if (font != NULL) {
+        if (font->glyph_count > HIOS_GFX_MAX_GLYPHS)
+            return HIOS_GFX_BAD_ARGUMENT;
+        for (uint32_t i = 0u; i < font->glyph_count; ++i) {
+            const hios_gfx_glyph_t *glyph = &font->glyphs[i];
+            if (glyph->bitmap != NULL &&
+                ranges_overlap(layout_out, sizeof(*layout_out),
+                               glyph->bitmap, glyph->bitmap_bytes))
+                return HIOS_GFX_BAD_ARGUMENT;
+        }
+    }
     if (!popover->open) return HIOS_GFX_NOT_FOUND;
     if (font == NULL || font->line_height > style->row_height ||
         screen_width == 0u || screen_width > HIOS_GFX_MAX_DIMENSION ||
@@ -531,6 +542,17 @@ hios_gfx_status_t hios_gfx_menu_popover_hit_test(
         return HIOS_GFX_BAD_ARGUMENT;
 
     hios_gfx_menu_popover_layout_t layout;
+    if (font != NULL) {
+        if (font->glyph_count > HIOS_GFX_MAX_GLYPHS)
+            return HIOS_GFX_BAD_ARGUMENT;
+        for (uint32_t i = 0u; i < font->glyph_count; ++i) {
+            const hios_gfx_glyph_t *glyph = &font->glyphs[i];
+            if (glyph->bitmap != NULL &&
+                ranges_overlap(hit_out, sizeof(*hit_out),
+                               glyph->bitmap, glyph->bitmap_bytes))
+                return HIOS_GFX_BAD_ARGUMENT;
+        }
+    }
     hios_gfx_status_t status = hios_gfx_menu_popover_layout(
         popover, style, font, screen_width, screen_height,
         anchor_x, anchor_y, &layout);
