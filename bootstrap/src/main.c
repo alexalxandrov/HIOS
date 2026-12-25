@@ -2864,6 +2864,9 @@ static int prepare_service_vspace(seL4_CPtr service_source,
                              seL4_ReadWrite, "service_shared_rw_nx") != 0) {
         return -1;
     }
+    printf("HIOS_SERVICE_SHARED_MAP role=%s vaddr=0x%" PRIxPTR
+           " source_unmapped=1 result=0\n",
+           prefix, (uintptr_t)HIOS_SERVICE_SHARED_VADDR);
 
     if (ctx->server) {
         uint16_t private_staging_token = 0;
