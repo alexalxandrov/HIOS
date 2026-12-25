@@ -1,3 +1,15 @@
+## 2026-12-25 — GOP execute policy superseded: HIOS W^X extension selected
+
+Base main: `c9e18f59ebf7422772c5d7ed26ba621d77025f7c`.
+
+- The owner has superseded the earlier PR #92 Option B acceptance. The target GOP mapping is now **RW/NX + UC**, enforced by the HIOS X86-64 seL4 kernel/libsel4 extension.
+- ADR-0010, the GOP execute-policy research note, and the X86-64 W^X extension design record this decision.
+- The stock pinned seL4 17.0.0 API still maps user pages with XD clear; it must not be used for the GOP mapping.
+- An exact-match patch application script exists, but the extension is **not yet validated**. Presence of the script is not proof of complete ABI propagation, capability attenuation, W^X enforcement, or runtime NX.
+- Before physical mapping: audit the generated libsel4 interface and all rights paths; compile the exact pinned X86-64 kernel and compatibility targets; add negative kernel/API tests for execute escalation and RWX; collect runtime PTE/XD and execute-fault evidence.
+- Dedicated display TCB, CSpace/VSpace, exact GOP range derivation, UC attribute verification, isolation, rollback and exact-head tests remain required.
+- No physical GOP mapping, disk, EFI, partition or bootloader operation was performed.
+
 ## 2026-12-25 — GOP execute policy decision accepted (PR #92)
 
 Current main: `29b5fedc982442e1298fb9c4a2fece83ba02519d`.
