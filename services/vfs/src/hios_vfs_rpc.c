@@ -38,6 +38,33 @@ static int split_token(uint64_t token, uint32_t limit,
     return 1;
 }
 
+#define HIOS_VFS_RPC_HANDLE_GENERATION_MAX UINT32_C(0x7fffffff)
+#define HIOS_VFS_RPC_DIRECTORY_TOKEN_TAG (UINT64_C(1) << 63)
+
+static uint64_t make_handle_token(
+    uint32_t generation, uint32_t slot, int directory)
+{
+    return (directory ? HIOS_VFS_RPC_DIRECTORY_TOKEN_TAG : 0u) |
+        ((uint64_t)generation << 32) | (uint64_t)(slot + 1u);
+}
+
+static int split_handle_token(
+    uint64_t token, uint32_t limit, int directory,
+    uint32_t *generation_out, uint32_t *slot_out)
+{
+    const int is_directory =
+        (token & HIOS_VFS_RPC_DIRECTORY_TOKEN_TAG) != 0u;
+    const uint32_t encoded_slot = (uint32_t)token;
+    const uint32_t generation = (uint32_t)(
+        (token >> 32) & HIOS_VFS_RPC_HANDLE_GENERATION_MAX);
+    if (is_directory != (directory != 0) || encoded_slot == 0u ||
+        generation == 0u || encoded_slot > limit)
+        return 0;
+    *generation_out = generation;
+    *slot_out = encoded_slot - 1u;
+    return 1;
+}
+
 static int server_valid(const hios_vfs_rpc_server_t *server)
 {
     return server != NULL &&
@@ -75,7 +102,7 @@ static hios_vfs_rpc_status_t find_file(
     uint32_t owner_generation, uint64_t token, uint32_t *file_slot_out)
 {
     uint32_t generation, slot;
-    if (!split_token(token, HIOS_VFS_NS_MAX_HANDLES, &generation, &slot))
+    if (!split_handle_token(token, HIOS_VFS_NS_MAX_HANDLES, 0, &generation, &slot))
         return HIOS_VFS_RPC_STALE_FILE;
     const hios_vfs_rpc_file_slot_t *file = &server->files[slot];
     if (!file->active || file->generation != generation)
@@ -87,13 +114,53 @@ static hios_vfs_rpc_status_t find_file(
     return HIOS_VFS_RPC_OK;
 }
 
+static hios_vfs_rpc_status_t find_directory(
+    hios_vfs_rpc_server_t *server, uint32_t owner_slot,
+    uint32_t owner_generation, uint64_t token, uint32_t *directory_slot_out)
+{
+    uint32_t generation, slot;
+    if (!split_handle_token(token, HIOS_VFS_NS_MAX_HANDLES, 1, &generation, &slot))
+        return HIOS_VFS_RPC_STALE_DIRECTORY;
+    const hios_vfs_rpc_dir_slot_t *directory = &server->directories[slot];
+    if (!directory->active || directory->generation != generation)
+        return HIOS_VFS_RPC_STALE_DIRECTORY;
+    if (directory->owner_slot != owner_slot ||
+        directory->owner_generation != owner_generation)
+        return HIOS_VFS_RPC_NOT_OWNER;
+    *directory_slot_out = slot;
+    return HIOS_VFS_RPC_OK;
+}
+
+static void retire_directory_slot(hios_vfs_rpc_dir_slot_t *directory)
+{
+    directory->active = 0u;
+    directory->namespace_directory = 0u;
+    directory->owner_generation = 0u;
+    directory->owner_slot = 0u;
+    if (directory->generation == HIOS_VFS_RPC_HANDLE_GENERATION_MAX) {
+        directory->retired = 1u;
+    } else {
+        ++directory->generation;
+    }
+}
+
+static hios_vfs_status_t close_directory_slot(
+    hios_vfs_rpc_server_t *server, hios_vfs_rpc_dir_slot_t *directory)
+{
+    const hios_vfs_status_t status = hios_vfs_namespace_closedir(
+        server->namespace_ref, directory->namespace_directory);
+    if (status == HIOS_VFS_OK || status == HIOS_VFS_STALE_HANDLE)
+        retire_directory_slot(directory);
+    return status;
+}
+
 static void retire_file_slot(hios_vfs_rpc_file_slot_t *file)
 {
     file->active = 0u;
     file->namespace_file = 0u;
     file->owner_generation = 0u;
     file->owner_slot = 0u;
-    if (file->generation == UINT32_MAX) {
+    if (file->generation == HIOS_VFS_RPC_HANDLE_GENERATION_MAX) {
         file->retired = 1u;
     } else {
         ++file->generation;
@@ -127,8 +194,10 @@ hios_vfs_rpc_status_t hios_vfs_rpc_server_init(
     server->namespace_ref = namespace_ref;
     for (size_t i = 0; i < HIOS_VFS_RPC_MAX_CLIENTS; ++i)
         server->clients[i].generation = 1u;
-    for (size_t i = 0; i < HIOS_VFS_NS_MAX_HANDLES; ++i)
+    for (size_t i = 0; i < HIOS_VFS_NS_MAX_HANDLES; ++i) {
         server->files[i].generation = 1u;
+        server->directories[i].generation = 1u;
+    }
     return HIOS_VFS_RPC_OK;
 }
 
@@ -190,6 +259,16 @@ hios_vfs_status_t hios_vfs_rpc_revoke_client(
             first_error == HIOS_VFS_OK)
             first_error = status;
     }
+    for (size_t i = 0; i < HIOS_VFS_NS_MAX_HANDLES; ++i) {
+        hios_vfs_rpc_dir_slot_t *directory = &server->directories[i];
+        if (!directory->active || directory->owner_slot != slot ||
+            directory->owner_generation != generation)
+            continue;
+        const hios_vfs_status_t status = close_directory_slot(server, directory);
+        if (status != HIOS_VFS_OK && status != HIOS_VFS_STALE_HANDLE &&
+            first_error == HIOS_VFS_OK)
+            first_error = status;
+    }
     if (first_error != HIOS_VFS_OK) return first_error;
 
     client->active = 0u;
@@ -217,6 +296,7 @@ static hios_vfs_rpc_status_t validate_request(
     switch (request->opcode) {
     case HIOS_VFS_RPC_OP_STAT:
     case HIOS_VFS_RPC_OP_OPEN:
+    case HIOS_VFS_RPC_OP_OPENDIR:
         if (request->path_length == 0u || request->file != 0u ||
             request->offset != 0u || request->data_length != 0u)
             return HIOS_VFS_RPC_BAD_ENVELOPE;
@@ -228,6 +308,8 @@ static hios_vfs_rpc_status_t validate_request(
             return HIOS_VFS_RPC_BAD_ENVELOPE;
         break;
     case HIOS_VFS_RPC_OP_CLOSE:
+    case HIOS_VFS_RPC_OP_READDIR:
+    case HIOS_VFS_RPC_OP_CLOSEDIR:
         if (request->path_length != 0u || request->file == 0u ||
             request->offset != 0u || request->data_length != 0u)
             return HIOS_VFS_RPC_BAD_ENVELOPE;
@@ -250,7 +332,25 @@ static hios_vfs_status_t allocate_rpc_file(
         file->owner_slot = (uint8_t)owner_slot;
         file->owner_generation = owner_generation;
         file->active = 1u;
-        *rpc_file_out = make_token(file->generation, i);
+        *rpc_file_out = make_handle_token(file->generation, i, 0);
+        return HIOS_VFS_OK;
+    }
+    return HIOS_VFS_NO_CAPACITY;
+}
+
+static hios_vfs_status_t allocate_rpc_directory(
+    hios_vfs_rpc_server_t *server, uint32_t owner_slot,
+    uint32_t owner_generation, hios_vfs_dir_t namespace_directory,
+    uint64_t *rpc_directory_out)
+{
+    for (uint32_t i = 0; i < HIOS_VFS_NS_MAX_HANDLES; ++i) {
+        hios_vfs_rpc_dir_slot_t *directory = &server->directories[i];
+        if (directory->active || directory->retired) continue;
+        directory->namespace_directory = namespace_directory;
+        directory->owner_slot = (uint8_t)owner_slot;
+        directory->owner_generation = owner_generation;
+        directory->active = 1u;
+        *rpc_directory_out = make_handle_token(directory->generation, i, 1);
         return HIOS_VFS_OK;
     }
     return HIOS_VFS_NO_CAPACITY;
@@ -392,6 +492,86 @@ hios_vfs_rpc_status_t hios_vfs_rpc_dispatch(
                 break;
             }
             status = close_file_slot(server, &server->files[file_slot]);
+        }
+        break;
+    case HIOS_VFS_RPC_OP_OPENDIR:
+        if ((client->rights & HIOS_VFS_RPC_RIGHT_OPENDIR) == 0u)
+            break;
+        {
+            char path[HIOS_VFS_MAX_PATH_BYTES + 1u];
+            hios_vfs_node_t node;
+            hios_vfs_dir_t namespace_directory;
+            memcpy(path, snapshot.path, snapshot.path_length);
+            path[snapshot.path_length] = '\0';
+            status = hios_vfs_namespace_stat(
+                server->namespace_ref, path, snapshot.path_length, &node);
+            if (status != HIOS_VFS_OK) break;
+            if (node.type != HIOS_VFS_NODE_DIRECTORY) {
+                status = HIOS_VFS_NOT_DIRECTORY;
+                break;
+            }
+            status = hios_vfs_namespace_opendir(
+                server->namespace_ref, path, snapshot.path_length,
+                &namespace_directory);
+            if (status != HIOS_VFS_OK) break;
+            status = allocate_rpc_directory(
+                server, client_slot, client->generation,
+                namespace_directory, &response->file);
+            if (status != HIOS_VFS_OK) {
+                (void)hios_vfs_namespace_closedir(
+                    server->namespace_ref, namespace_directory);
+                response->file = 0u;
+                break;
+            }
+            response->size = node.size;
+            response->node_type = (uint32_t)node.type;
+            response->flags = node.flags;
+        }
+        break;
+    case HIOS_VFS_RPC_OP_READDIR:
+        if ((client->rights & HIOS_VFS_RPC_RIGHT_READDIR) == 0u)
+            break;
+        {
+            uint32_t directory_slot;
+            const hios_vfs_rpc_status_t directory_status = find_directory(
+                server, client_slot, client->generation,
+                snapshot.file, &directory_slot);
+            if (directory_status != HIOS_VFS_RPC_OK) {
+                status = directory_status == HIOS_VFS_RPC_NOT_OWNER
+                    ? HIOS_VFS_PERMISSION_DENIED : HIOS_VFS_STALE_HANDLE;
+                break;
+            }
+            response->file = snapshot.file;
+            hios_vfs_dirent_t entry;
+            status = hios_vfs_namespace_readdir(
+                server->namespace_ref,
+                server->directories[directory_slot].namespace_directory,
+                &entry);
+            if (status == HIOS_VFS_OK) {
+                response->file = snapshot.file;
+                response->size = entry.size;
+                response->node_type = (uint32_t)entry.type;
+                response->flags = entry.flags;
+                response->data_length = entry.name_length;
+                memcpy(response->data, entry.name, entry.name_length);
+            }
+        }
+        break;
+    case HIOS_VFS_RPC_OP_CLOSEDIR:
+        if ((client->rights & HIOS_VFS_RPC_RIGHT_CLOSEDIR) == 0u)
+            break;
+        {
+            uint32_t directory_slot;
+            const hios_vfs_rpc_status_t directory_status = find_directory(
+                server, client_slot, client->generation,
+                snapshot.file, &directory_slot);
+            if (directory_status != HIOS_VFS_RPC_OK) {
+                status = directory_status == HIOS_VFS_RPC_NOT_OWNER
+                    ? HIOS_VFS_PERMISSION_DENIED : HIOS_VFS_STALE_HANDLE;
+                break;
+            }
+            status = close_directory_slot(
+                server, &server->directories[directory_slot]);
         }
         break;
     default:
