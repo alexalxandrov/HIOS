@@ -5393,8 +5393,7 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
 
     registers.rip = HIOS_EXEC_TEST_VADDR;
     registers.rsp = (seL4_Word)stack_top;
-    registers.rflags = 0x202;
-    seL4_Error fault_registers = seL4_TCB_WriteRegisters(tcb_slot, false, 0, 3, &registers);
+    seL4_Error fault_registers = seL4_TCB_WriteRegisters(tcb_slot, false, 0, 2, &registers);
     if (fault_registers != seL4_NoError) {
         printf("HIOS_EXEC_ERROR alias_fault_registers_failed result=%u\n", (unsigned)fault_registers);
         return -1;
@@ -5460,7 +5459,7 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
     }
 
     registers.rip = HIOS_EXEC_TEST_VADDR;
-    fault_registers = seL4_TCB_WriteRegisters(tcb_slot, false, 0, 3, &registers);
+    fault_registers = seL4_TCB_WriteRegisters(tcb_slot, false, 0, 2, &registers);
     if (fault_registers != seL4_NoError) {
         printf("HIOS_EXEC_ERROR nx_fault_registers_failed result=%u\n", (unsigned)fault_registers);
         return -1;
