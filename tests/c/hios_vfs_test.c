@@ -121,6 +121,8 @@ int main(void)
     hios_ext2_volume_t volume;
     hios_vfs_t vfs;
     hios_vfs_stat_t stat;
+    hios_ext2_dirent_t dirent;
+    uint64_t directory_cursor = 0u, next_directory_cursor = 0u;
     char output[16]={0};
     char long_path[HIOS_VFS_MAX_PATH_BYTES+2u];
     build_ext2();
@@ -131,6 +133,47 @@ int main(void)
 
     CHECK(hios_vfs_lookup(&vfs,"/",1u,&stat)==HIOS_VFS_OK);
     CHECK(stat.inode==2u && (stat.mode&0xf000u)==0x4000u);
+
+    /* Bounded ext2 directory iteration uses byte cursors returned by the API. */
+    CHECK(hios_ext2_readdir(&volume, HIOS_EXT2_ROOT_INODE, 0u,
+          workspace, sizeof(workspace), &dirent,
+          &next_directory_cursor) == HIOS_EXT2_OK);
+    CHECK(dirent.inode == 2u && dirent.file_type == 2u);
+    CHECK(dirent.name_length == 1u && strcmp(dirent.name, ".") == 0);
+    directory_cursor = next_directory_cursor;
+    CHECK(hios_ext2_readdir(&volume, HIOS_EXT2_ROOT_INODE, directory_cursor,
+          workspace, sizeof(workspace), &dirent,
+          &next_directory_cursor) == HIOS_EXT2_OK);
+    CHECK(dirent.inode == 2u && strcmp(dirent.name, "..") == 0);
+    directory_cursor = next_directory_cursor;
+    CHECK(hios_ext2_readdir(&volume, HIOS_EXT2_ROOT_INODE, directory_cursor,
+          workspace, sizeof(workspace), &dirent,
+          &next_directory_cursor) == HIOS_EXT2_OK);
+    CHECK(dirent.inode == 4u && dirent.file_type == 2u);
+    CHECK(strcmp(dirent.name, "sub") == 0);
+    directory_cursor = next_directory_cursor;
+    CHECK(hios_ext2_readdir(&volume, HIOS_EXT2_ROOT_INODE, directory_cursor,
+          workspace, sizeof(workspace), &dirent,
+          &next_directory_cursor) == HIOS_EXT2_OK);
+    CHECK(dirent.inode == 3u && dirent.file_type == 1u);
+    CHECK(strcmp(dirent.name, "hello.txt") == 0);
+    directory_cursor = next_directory_cursor;
+    CHECK(directory_cursor == FS_BLOCK);
+    CHECK(hios_ext2_readdir(&volume, HIOS_EXT2_ROOT_INODE, directory_cursor,
+          workspace, sizeof(workspace), &dirent,
+          &next_directory_cursor) == HIOS_EXT2_END_OF_DIRECTORY);
+    CHECK(next_directory_cursor == FS_BLOCK);
+    CHECK(hios_ext2_readdir(&volume, HIOS_EXT2_ROOT_INODE, FS_BLOCK + 1u,
+          workspace, sizeof(workspace), &dirent,
+          &next_directory_cursor) == HIOS_EXT2_OUT_OF_RANGE);
+    CHECK(hios_ext2_readdir(&volume, 3u, 0u, workspace, sizeof(workspace),
+          &dirent, &next_directory_cursor) == HIOS_EXT2_NOT_DIRECTORY);
+    CHECK(hios_ext2_readdir(&volume, HIOS_EXT2_ROOT_INODE, 0u,
+          workspace, sizeof(workspace) - 1u, &dirent,
+          &next_directory_cursor) == HIOS_EXT2_BUFFER_TOO_SMALL);
+    CHECK(hios_ext2_readdir(&volume, 4u, 24u, workspace, sizeof(workspace),
+          &dirent, &next_directory_cursor) == HIOS_EXT2_OK);
+    CHECK(dirent.inode == 5u && strcmp(dirent.name, "nested.txt") == 0);
     CHECK(hios_vfs_lookup(&vfs,"/hello.txt",10u,&stat)==HIOS_VFS_OK);
     CHECK(stat.inode==3u && stat.size==12u);
     CHECK(hios_vfs_lookup(&vfs,"//./hello.txt",13u,&stat)==HIOS_VFS_OK && stat.inode==3u);
