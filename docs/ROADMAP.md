@@ -1,14 +1,16 @@
 # HIOS roadmap
 
-## Latest integration — 2026-12-24 (graphics and read-only FAT32 backend)
+## Latest integration — 2026-12-25 (Supervisor IPC, graphics and read-only filesystems)
 
-Current `main`: `3e503c5734432e321096a531df0c021cf70cb216`.
+Current `main`: `e978c46058b94d8f9d53552ede6738c1fde05b04`.
 
 - PR [#69](https://github.com/alexalxandrov/HIOS/pull/69) merged dark Liquid Glass material primitives over the CPU software graphics core; PR [#71](https://github.com/alexalxandrov/HIOS/pull/71) added 4-byte blur-workspace alignment validation. Host graphics, ASan/UBSan, CMake/CTest, shared Python and disposable QEMU checks passed on their exact PR heads.
 - PR [#70](https://github.com/alexalxandrov/HIOS/pull/70) merged a GPT-selected, read-only FatFs R0.16/FAT32 backend. It uses a pinned patched source snapshot, a bounded partition-relative block adapter and a synthetic in-memory GPT/FAT32 fixture. Storage host tests, ASan/UBSan, CMake/CTest, shared Python and disposable QEMU checks passed on its exact final PR head.
 - The desktop design is **macOS Tahoe 26 Liquid Glass as a reference, HIOS dark-only**. The merged graphics increment is a material/rendering primitive, not a compositor/window manager or complete shell.
 - Existing storage code includes read-only block/GPT, ext2 and a bounded ext2 VFS-style prototype. FatFs is a second FAT32 backend; neither path is yet integrated into a general capability-gated VFS/IPC service.
 - No physical disk, NVMe, DMA, PCI, IRQ, firmware or EFI operation was part of these increments. Physical Target 001 requalification of the accumulated current main image remains open.
+- PR [#64](https://github.com/alexalxandrov/HIOS/pull/64) merged bounded shared-page Supervisor IPC and one-shot operation fault injection. Host/Python tests, ten cold QEMU boots, READY-after-hang timeout, TCB Suspend rollback retry, Notification-poll failure, Notification Mint failure, and exact-SHA GRUB2/UEFI/OVMF checks passed. The IPC remains a prototype, not an MCS scheduling guarantee or production service-manager ABI.
+- PR [#52](https://github.com/alexalxandrov/HIOS/pull/52) remains an open draft for a debug-first child profile and up to eight RX pages. It is not merged; its changes need careful porting over the current Supervisor IPC/rollback code before adoption.
 
 ## Earlier integration note — PR #39 (2026-12-24)
 

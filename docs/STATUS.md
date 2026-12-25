@@ -1,3 +1,21 @@
+## 2026-12-25 — main after bounded Supervisor IPC and fault-injection integration
+
+Current `main`: `e978c46058b94d8f9d53552ede6738c1fde05b04`.
+
+Merged PR [#64](https://github.com/alexalxandrov/HIOS/pull/64) from `security/supervisor-timed-ipc-fault-injection-20261224` at source head `d084fed9566a031b83f97738a614d364411f11e1`.
+
+- Adds bounded shared-page Supervisor IPC with monotonic request sequence, generation and badge validation, invariant-TSC deadline and finite poll-budget checks.
+- Adds disposable one-shot fault injection for READY-then-hang, TCB Suspend rollback, Notification polling and child Notification Mint.
+- Keeps a bounded four-page child ELF image with two RX pages and separately retained RO/RW permission canaries. Empty or out-of-window PT_LOAD segments remain rejected; `.rodata` and `.data` canaries are retained even under `--gc-sections`.
+- Host-side C/Python, ASan/UBSan and CMake/CTest checks passed. Native QEMU passed ten cold boots and all four injected failure scenarios. GRUB2 removable GPT/FAT32 media booted through UEFI/OVMF using the exact successful QEMU artifact for the same commit.
+- These are emulator/host results. The timed IPC is not an MCS scheduling guarantee or production ABI; the formal X64 one-session proof checkpoint remains unclaimed. No physical disk, DMA, PCI, IRQ or firmware authority was exercised. Physical Target 001 requalification of the accumulated image remains open.
+
+Open work:
+- PR [#52](https://github.com/alexalxandrov/HIOS/pull/52) remains a draft: it carries the debug-first child profile and up-to-eight-page RX mapping. It is not merged because it overlaps the current child ELF loader and must be ported without losing PR #64's IPC and rollback changes.
+- Read-only ext2 and FAT32 backends still need a common mount/handle namespace and capability-gated VFS IPC service. The current ext2 path resolver remains a host-testable prototype; FatFs remains single-volume and serialized.
+- Desktop work still needs a display service/compositor, window manager, input stack and integrated shell. Liquid Glass primitives are not a compositor.
+- Physical block-device drivers and DMA/IRQ/IOMMU isolation remain unimplemented and unqualified.
+
 ## 2026-12-24 — main after graphics materials and FatFs read-only integration
 
 Current `main`: `3e503c5734432e321096a531df0c021cf70cb216`.
