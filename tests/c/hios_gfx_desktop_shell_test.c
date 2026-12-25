@@ -1,0 +1,174 @@
+/* HIOS integrated desktop shell frame and pointer routing tests. SPDX-License-Identifier: MIT. */
+#include "hios_gfx_desktop_shell.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static unsigned checks;
+#define CHECK(condition) do { \
+    ++checks; \
+    if (!(condition)) { \
+        fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #condition); \
+        return 1; \
+    } \
+} while (0)
+
+int main(void)
+{
+    static const uint8_t glyph_bitmap[7] = {
+        0x70u, 0x88u, 0x88u, 0xf8u, 0x88u, 0x88u, 0x88u
+    };
+    static const hios_gfx_glyph_t glyphs[8] = {
+        { 65u, 5u, 7u, 1u, 6u, 0, 7, glyph_bitmap, sizeof(glyph_bitmap) },
+        { 66u, 5u, 7u, 1u, 6u, 0, 7, glyph_bitmap, sizeof(glyph_bitmap) },
+        { 67u, 5u, 7u, 1u, 6u, 0, 7, glyph_bitmap, sizeof(glyph_bitmap) },
+        { 68u, 5u, 7u, 1u, 6u, 0, 7, glyph_bitmap, sizeof(glyph_bitmap) },
+        { 69u, 5u, 7u, 1u, 6u, 0, 7, glyph_bitmap, sizeof(glyph_bitmap) },
+        { 70u, 5u, 7u, 1u, 6u, 0, 7, glyph_bitmap, sizeof(glyph_bitmap) },
+        { 71u, 5u, 7u, 1u, 6u, 0, 7, glyph_bitmap, sizeof(glyph_bitmap) },
+        { 72u, 5u, 7u, 1u, 6u, 0, 7, glyph_bitmap, sizeof(glyph_bitmap) }
+    };
+    static const hios_gfx_font_t font = { glyphs, 8u, 8u };
+
+    hios_gfx_menubar_config_t bar_config;
+    memset(&bar_config, 0, sizeof(bar_config));
+    bar_config.active_app_id = 1u;
+    bar_config.active_app_label_length = 2u;
+    bar_config.active_app_label[0] = 71u;
+    bar_config.active_app_label[1] = 72u;
+    bar_config.menu_count = 1u;
+    bar_config.menus[0].menu_id = 10u;
+    bar_config.menus[0].label_length = 2u;
+    bar_config.menus[0].label[0] = 65u;
+    bar_config.menus[0].label[1] = 66u;
+    bar_config.status_count = 1u;
+    bar_config.status[0].item_id = 500u;
+    bar_config.status[0].icon_kind = HIOS_GFX_MENUBAR_ICON_CONTROL_CENTER;
+
+    hios_gfx_menu_popover_config_t popover_config;
+    memset(&popover_config, 0, sizeof(popover_config));
+    popover_config.menu_id = 10u;
+    popover_config.item_count = 1u;
+    popover_config.items[0].item_id = 700u;
+    popover_config.items[0].label_length = 2u;
+    popover_config.items[0].label[0] = 65u;
+    popover_config.items[0].label[1] = 66u;
+
+    hios_gfx_control_center_config_t control_config;
+    memset(&control_config, 0, sizeof(control_config));
+    control_config.title_length = 2u;
+    control_config.title[0] = 67u;
+    control_config.title[1] = 68u;
+    control_config.toggle_count = 1u;
+    control_config.toggles[0].id = 800u;
+    control_config.toggles[0].icon_kind = HIOS_GFX_CONTROL_CENTER_ICON_WIFI;
+    control_config.toggles[0].label_length = 2u;
+    control_config.toggles[0].label[0] = 65u;
+    control_config.toggles[0].label[1] = 66u;
+
+    const hios_gfx_dock_item_t dock_items[1] = {
+        { 900u, HIOS_GFX_DOCK_ITEM_RUNNING,
+          UINT32_C(0xff284f79), UINT32_C(0xfff4f7fb),
+          HIOS_GFX_DOCK_ICON_BROWSER, { 0u, 0u, 0u } }
+    };
+
+    hios_gfx_menubar_t menubar;
+    hios_gfx_menu_popover_t popover;
+    hios_gfx_menu_popover_t *popovers[1] = { &popover };
+    hios_gfx_menu_controller_t menu_controller;
+    hios_gfx_control_center_t control_center;
+    hios_gfx_dock_t dock;
+    hios_gfx_surface_t surface;
+    hios_gfx_desktop_shell_t shell;
+    hios_gfx_desktop_event_t event;
+    uint32_t pixels[800u * 480u];
+    static _Alignas(16) uint8_t workspace[512u * 1024u];
+    for (size_t i = 0u; i < 800u * 480u; ++i)
+        pixels[i] = UINT32_C(0xff080b10);
+
+    CHECK(hios_gfx_menubar_init(&menubar, &bar_config) == HIOS_GFX_OK);
+    CHECK(hios_gfx_menu_popover_init(&popover, &popover_config) == HIOS_GFX_OK);
+    CHECK(hios_gfx_control_center_init(&control_center, &control_config) == HIOS_GFX_OK);
+    CHECK(hios_gfx_dock_init(&dock, dock_items, 1u) == HIOS_GFX_OK);
+    CHECK(hios_gfx_menu_controller_init(
+          &menu_controller, &menubar, popovers, 1u) == HIOS_GFX_OK);
+    CHECK(hios_gfx_surface_init(
+          &surface, 800u, 480u, 800u,
+          HIOS_GFX_ARGB8888_PREMULTIPLIED, pixels, sizeof(pixels)) == HIOS_GFX_OK);
+    CHECK(hios_gfx_desktop_shell_init(
+          &shell, &surface, &font, &menubar, &dock, &control_center,
+          &menu_controller, &HIOS_GFX_MENUBAR_DARK, &HIOS_GFX_DOCK_DARK,
+          &HIOS_GFX_CONTROL_CENTER_DARK, &HIOS_GFX_MENU_POPOVER_DARK) == HIOS_GFX_OK);
+
+    const size_t required = hios_gfx_blur_workspace_bytes(
+        &surface, 0, 0, 800, HIOS_GFX_MENUBAR_DARK.height,
+        HIOS_GFX_MENUBAR_DARK.background->blur_radius);
+    CHECK(required > 0u && required < sizeof(workspace));
+    uint32_t before[800u * 480u];
+    memcpy(before, pixels, sizeof(pixels));
+    CHECK(hios_gfx_desktop_shell_render(
+          &shell, workspace, required - 1u) == HIOS_GFX_BUFFER_TOO_SMALL);
+    CHECK(memcmp(before, pixels, sizeof(pixels)) == 0);
+    CHECK(hios_gfx_desktop_shell_render(
+          &shell, workspace, sizeof(workspace)) == HIOS_GFX_OK);
+    CHECK(pixels[10u * 800u + 400u] != UINT32_C(0xff080b10));
+    CHECK(pixels[100u * 800u + 400u] == UINT32_C(0xff080b10));
+
+    CHECK(hios_gfx_desktop_shell_pointer_down(
+          &shell, 80, 16, &event) == HIOS_GFX_OK);
+    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_MENU_OPENED);
+    CHECK(menu_controller.active_menu_id == 10u);
+    CHECK(hios_gfx_desktop_shell_render(
+          &shell, workspace, sizeof(workspace)) == HIOS_GFX_OK);
+
+    hios_gfx_menu_popover_layout_t menu_layout;
+    CHECK(hios_gfx_menu_controller_layout_active(
+          &menu_controller, &HIOS_GFX_MENUBAR_DARK,
+          &HIOS_GFX_MENU_POPOVER_DARK, &font,
+          800u, 480u, &menu_layout) == HIOS_GFX_OK);
+    CHECK(hios_gfx_desktop_shell_pointer_down(
+          &shell, menu_layout.items[0].x + 4,
+          menu_layout.items[0].y + 4, &event) == HIOS_GFX_OK);
+    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_MENU_COMMAND);
+    CHECK(event.menu_id == 10u && event.item_id == 700u);
+
+    CHECK(hios_gfx_desktop_shell_pointer_down(
+          &shell, 780, 16, &event) == HIOS_GFX_OK);
+    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_CONTROL_TOGGLE);
+    CHECK(control_center.open == 1u);
+    CHECK(menu_controller.active_menu_id == 0u);
+    CHECK(hios_gfx_desktop_shell_render(
+          &shell, workspace, sizeof(workspace)) == HIOS_GFX_OK);
+
+    hios_gfx_control_center_layout_t cc_layout;
+    CHECK(hios_gfx_control_center_layout(
+          &control_center, &HIOS_GFX_CONTROL_CENTER_DARK,
+          &font, 800u, 480u, &cc_layout) == HIOS_GFX_OK);
+    CHECK(hios_gfx_desktop_shell_pointer_down(
+          &shell, cc_layout.toggles[0].x + 4,
+          cc_layout.toggles[0].y + 4, &event) == HIOS_GFX_OK);
+    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_CONTROL_TOGGLE);
+    CHECK(event.item_id == 800u);
+
+    CHECK(hios_gfx_control_center_set_open(&control_center, 0) == HIOS_GFX_OK);
+    hios_gfx_dock_layout_t dock_layout;
+    CHECK(hios_gfx_dock_layout(
+          &dock, &HIOS_GFX_DOCK_DARK, 800u, 480u, &dock_layout) == HIOS_GFX_OK);
+    CHECK(hios_gfx_desktop_shell_pointer_down(
+          &shell, dock_layout.items[0].x + 4,
+          dock_layout.items[0].y + 4, &event) == HIOS_GFX_OK);
+    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_DOCK_ITEM);
+    CHECK(event.item_id == 900u);
+
+    hios_gfx_desktop_shell_t before_invalid = shell;
+    CHECK(hios_gfx_desktop_shell_init(
+          &shell, &surface, &font, &menubar, &dock, &control_center,
+          &menu_controller, &HIOS_GFX_MENUBAR_DARK, &HIOS_GFX_DOCK_DARK,
+          &HIOS_GFX_CONTROL_CENTER_DARK, &HIOS_GFX_MENU_POPOVER_DARK) ==
+          HIOS_GFX_OK);
+    CHECK(memcmp(&shell, &before_invalid, sizeof(shell)) == 0);
+
+    puts("HIOS_GFX_DESKTOP_SHELL_TESTS_PASSED");
+    printf("HIOS_GFX_DESKTOP_SHELL_CHECKS=%u\n", checks);
+    return 0;
+}
