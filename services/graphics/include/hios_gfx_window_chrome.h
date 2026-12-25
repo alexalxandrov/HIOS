@@ -26,6 +26,7 @@ typedef struct {
     uint16_t title_left;
     uint16_t title_baseline;
     uint16_t title_right_padding;
+    uint16_t resize_hit_width;
 } hios_gfx_window_chrome_style_t;
 
 typedef enum {
@@ -33,7 +34,12 @@ typedef enum {
     HIOS_GFX_WINDOW_CHROME_HIT_CLOSE = 1,
     HIOS_GFX_WINDOW_CHROME_HIT_MINIMIZE = 2,
     HIOS_GFX_WINDOW_CHROME_HIT_ZOOM = 3,
-    HIOS_GFX_WINDOW_CHROME_HIT_TITLEBAR = 4
+    HIOS_GFX_WINDOW_CHROME_HIT_TITLEBAR = 4,
+    HIOS_GFX_WINDOW_CHROME_HIT_RESIZE_LEFT = 5,
+    HIOS_GFX_WINDOW_CHROME_HIT_RESIZE_RIGHT = 6,
+    HIOS_GFX_WINDOW_CHROME_HIT_RESIZE_BOTTOM = 7,
+    HIOS_GFX_WINDOW_CHROME_HIT_RESIZE_BOTTOM_LEFT = 8,
+    HIOS_GFX_WINDOW_CHROME_HIT_RESIZE_BOTTOM_RIGHT = 9
 } hios_gfx_window_chrome_hit_t;
 
 /* Dark-only key-window and inactive-window styles share geometry/material. */
@@ -41,8 +47,9 @@ extern const hios_gfx_window_chrome_style_t HIOS_GFX_WINDOW_CHROME_DARK;
 extern const hios_gfx_window_chrome_style_t HIOS_GFX_WINDOW_CHROME_DARK_INACTIVE;
 
 /*
- * Classifies a window-local point as a control, titlebar drag region or none.
- * Hit targets extend two pixels beyond the drawn control border on each side.
+ * Classifies a window-local point as a titlebar control/drag region, resize
+ * edge/corner, or none. Control targets extend two pixels beyond the drawn
+ * border; resize targets use the configured inner border width.
  * Coordinates outside the window return OK with HIOS_GFX_WINDOW_CHROME_HIT_NONE.
  */
 hios_gfx_status_t hios_gfx_window_chrome_hit_test(
