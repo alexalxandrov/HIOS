@@ -1056,6 +1056,6 @@ PR [#89](https://github.com/alexalxandrov/HIOS/pull/89) records the macOS Tahoe 
 
 - The reference distinguishes Tahoe's transparent menu bar, floating Dock and selected Liquid Glass surfaces from the generally more restrained treatment of menus and ordinary app chrome. It defines a golden-image workflow and a component-by-component fidelity matrix.
 - A pure C display contract now validates dimensions, pixel layout, stride, exact framebuffer byte length, page-rounded mapping span, physical-range overflow and damage rectangles. It does not map or write physical memory.
-- The graphics CMake suite includes a dedicated display-contract test. Exact-head graphics CI and sanitizers are pending/being evaluated; no physical scanout claim is made here.
+- The exact PR-head graphics workflow passed on `23e829094a9aa218822e605c411ef16aaa7d1210`: six CMake/CTest targets passed, including the new display-contract target; the full graphics ASan/UBSan suite passed. Exact-head Python host tests also passed. No physical scanout claim is made here.
 - The display service TCB, separate CSpace/VSpace, cache-attribute proof, actual GOP capability delegation and root-writer handoff are not implemented yet.
 - No disk, EFI variable, partition or bootloader operation was performed.
