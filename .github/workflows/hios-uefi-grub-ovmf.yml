@@ -510,9 +510,6 @@ jobs:
             exit 1
           fi
           if ! grep -Fq 'HIOS_CPU_NX_READY' "$SERIAL"; then
-              'HIOS_CHILD_IPC label=0x48494f53' \
-              'child_slot0=0 child_slot1=4 child_slot2=4' \
-              'HIOS_CHILD_CSPACE child_nonempty_slots=2' \
             echo "HIOS kernel did not validate NX after UEFI/Multiboot handoff"
             exit 1
           fi
@@ -783,6 +780,9 @@ jobs:
               'HIOS_GRUB_MODULE_LOADED' \
               'HIOS_GRUB_BOOT_HANDOFF_BEGIN' \
               'HIOS_CPU_NX_READY' \
+              'HIOS_CHILD_IPC label=0x48494f53' \
+              'child_slot0=0 child_slot1=4 child_slot2=4' \
+              'HIOS_CHILD_CSPACE child_nonempty_slots=2' \
               'HIOS_EXEC_FRAME_SEAL_READY final_capability=1 unmapped=1 readonly=1 execute=1' \
               'HIOS_EXEC_ALIAS_WRITE_BLOCKED' \
               'HIOS_CHILD_FRAME_SEAL name=text_rx_0 result=0' \
