@@ -1048,3 +1048,14 @@ Validation on that exact head:
 - Exact-source build provenance manifest: PASS; manifest binds bootstrap commit `b30d46fe5b1fe82a2443e98f712de3c36a2d14cf` to the generated UEFI image.
 
 Stack protection and runtime unwind tables remain explicit freestanding exceptions: HIOS does not yet have a trusted canary seed or a runtime unwinder. The debug ELF retains `.debug_frame` for debugger backtraces. PR #52 remains draft and unmerged; the security audit remains OPEN.
+
+
+## 2026-12-25 — Tahoe 26 desktop reference and isolated display contract (PR #89)
+
+PR [#89](https://github.com/alexalxandrov/HIOS/pull/89) records the macOS Tahoe 26 visual/interaction reference in [MACOS-TAHOE-26-DESKTOP-REFERENCE.md](research/MACOS-TAHOE-26-DESKTOP-REFERENCE.md) and accepts [ADR-0010](adr/0010-isolated-gop-display-service.md) for a dedicated display service with a narrowly bounded GOP framebuffer mapping.
+
+- The reference distinguishes Tahoe's transparent menu bar, floating Dock and selected Liquid Glass surfaces from the generally more restrained treatment of menus and ordinary app chrome. It defines a golden-image workflow and a component-by-component fidelity matrix.
+- A pure C display contract now validates dimensions, pixel layout, stride, exact framebuffer byte length, page-rounded mapping span, physical-range overflow and damage rectangles. It does not map or write physical memory.
+- The graphics CMake suite includes a dedicated display-contract test. Exact-head graphics CI and sanitizers are pending/being evaluated; no physical scanout claim is made here.
+- The display service TCB, separate CSpace/VSpace, cache-attribute proof, actual GOP capability delegation and root-writer handoff are not implemented yet.
+- No disk, EFI variable, partition or bootloader operation was performed.
