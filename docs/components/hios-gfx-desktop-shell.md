@@ -25,3 +25,11 @@ The shell accepts logical keys rather than hardware scancodes. The input service
 ## Boundary
 
 This is not yet a complete desktop environment. Wallpaper/window composition is supplied by the caller; input devices and multi-pointer capture, keyboard focus/navigation, animations, workspace management, accessibility actions and application lifecycle dispatch remain separate work. No device or framebuffer authority is added. Wallpaper, scene, window surfaces and their backing buffers remain caller-owned and must outlive the shell.
+
+## Launcher integration
+
+The shell can optionally attach the fixed-capacity HIOS application catalog and render its launcher as the topmost overlay above the Dock. The launcher remains optional; without an attached catalog, the launcher key returns `NOT_FOUND`.
+
+The logical launcher key toggles the panel and first dismisses the menu popover or Control Center. Unicode text input is supplied by the caller as validated codepoints; the shell appends the query, while Backspace removes one codepoint. Up/Down moves through enabled results, skipping disabled applications. Enter and a pointer click on an enabled result return an `APP_LAUNCH_REQUESTED` event containing the application ID and close the panel. Escape dismisses it. A click within the panel but outside a result is consumed; a click outside dismisses the panel and continues routing to the underlying desktop.
+
+The shell never starts a process or grants application authority. The caller must validate the returned application ID against its own trusted application registry and launch policy. The launcher catalog, style and backing memory are borrowed and must outlive the shell. The input service still owns physical scancode decoding and keyboard-layout translation; this API receives logical keys and normalized Unicode codepoints only.
