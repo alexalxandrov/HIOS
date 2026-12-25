@@ -119,7 +119,8 @@ int main(void)
     request_init(&request, reader, 1u, HIOS_VFS_RPC_OP_STAT);
     request_path(&request, "/hello.txt", 10u);
     CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xb0b),
-          &request, &response) == HIOS_VFS_RPC_UNAUTHORIZED);    CHECK(response.status == HIOS_VFS_PERMISSION_DENIED);
+          &request, &response) == HIOS_VFS_RPC_UNAUTHORIZED);
+    CHECK(response.status == HIOS_VFS_PERMISSION_DENIED);
     CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xa11ce),
           &request, &response) == HIOS_VFS_RPC_OK);
     CHECK(response.status == HIOS_VFS_OK);
