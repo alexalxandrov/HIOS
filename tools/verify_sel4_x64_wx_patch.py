@@ -29,6 +29,7 @@ def main() -> int:
     libsel4 = root / "libsel4/include/sel4/shared_types.h"
     arch_caps = root / "src/arch/x86/object/objecttype.c"
     x64_caps = root / "src/arch/x86/64/object/objecttype.c"
+    api = root / "libsel4/arch_include/x86/interfaces/object-api-arch.xml"
     common_vspace = root / "src/arch/x86/kernel/vspace.c"
     x64_vspace = root / "src/arch/x86/64/kernel/vspace.c"
 
@@ -37,15 +38,25 @@ def main() -> int:
     require(libsel4, "seL4_X86_CapRights_setExecute", "libsel4 exposes explicit X64 execute-right setter")
     require(libsel4, "seL4_X86_CapRights_getExecute", "libsel4 exposes explicit X64 execute-right getter")
     require(arch_caps, "cap_frame_cap_set_capFExecute", "CNode Copy/Mint attenuation handles execute authority")
-    require(x64_caps, "!deviceMemory       /* capFExecute", "device frame caps default to no execute authority")
+    require(arch_caps, "writable executable source capability rejected", "CNode derivation rejects any writable+executable source cap")
+    require(x64_caps, "0                   /* capFExecute", "new RAM and device frame caps default to NX")
     require(common_vspace, "cap_frame_cap_get_capFExecute(cap)", "Page Map intersects requested execute with cap authority")
     require(common_vspace, "Execute requested for device frame", "Page Map rejects Execute requests for device frames")
-    require(common_vspace, "Writable and executable mapping rejected", "Page Map rejects writable+executable requests")
-    require(common_vspace, "createSafeMappingEntries_PTE(paddr, vaddr, vmRights, executable,", "effective execute permission reaches PTE construction")
+    require(common_vspace, "Writable and executable mapping rejected", "Page Map rejects raw writable+executable requests")
+    require(common_vspace, "rightsFromWord(w_rightsMask) == VMReadWrite", "W+X request rejected even when Execute authority is attenuated")
+    require(common_vspace, "case X86PageMakeExecutable", "kernel exposes the one-way frame sealing operation")
+    require(common_vspace, "isFinalCapability(cte)", "frame sealing requires the final MDB capability")
+    require(common_vspace, "cap_frame_cap_get_capFMappedASID(cap) != asidInvalid", "frame sealing rejects mapped frames")
+    require(common_vspace, "cap_frame_cap_get_capFIsDevice(cap)", "frame sealing rejects device frames")
+    require(common_vspace, "cap_frame_cap_set_capFVMRights(cap, wordFromVMRights(VMReadOnly))", "frame sealing permanently drops write authority")
+    require(common_vspace, "cap_frame_cap_set_capFExecute(cap, 1)", "frame sealing grants Execute only after dropping write authority")
+    require(api, "X86PageMakeExecutable", "libsel4 generates the X64 MakeExecutable invocation")
     require(x64_vspace, "!executable,                                    /* xd", "4 KiB PTE XD follows effective execute permission")
     require(x64_vspace, "1,                                              /* xd", "large-page PTEs default to execute-disabled")
     require(x64_vspace, "1,          /* xd", "huge-page PTEs default to execute-disabled")
     require(x64_vspace, "cap_frame_cap_get_capFExecute(frame_cap)", "boot mapping honors frame-cap execute authority")
+    require(x64_vspace, "executable ? VMReadOnly : VMReadWrite", "boot executable frames are created RO/X instead of RW/X")
+    require(x64_vspace, "WritableFromVMRights(cap_frame_cap_get_capFVMRights(frame_cap))", "boot PTE writable bit follows sealed frame rights")
 
     print("LIMIT: static source audit only; it does not prove runtime PTE state, capability non-escalation, or execute-fault behavior.")
     return 0
