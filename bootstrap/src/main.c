@@ -5505,7 +5505,7 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
                (unsigned)delete_derived, (unsigned)delete_frame, (unsigned)revoke_frame_source);
         return -1;
     }
-    puts("HIOS_EXEC_PROTECTION_READY wx_rejected=1 execute_cap_attenuated=1 nx_instruction_fault=1");
+    puts("HIOS_EXEC_PROTECTION_READY wx_rejected=1 execute_cap_attenuated=1 nx_instruction_fault=1 alias_write_blocked=1");
 
     static hios_child_vspace_context_t child_vspace;
     memset(&child_vspace, 0, sizeof(child_vspace));
