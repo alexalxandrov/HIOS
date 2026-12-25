@@ -5262,6 +5262,14 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
         puts("HIOS_EXEC_ERROR rw_mapping_failed");
         return -1;
     }
+    const seL4_Error mapped_seal = seL4_X86_Page_MakeExecutable(execute_frame_slot);
+    printf("HIOS_EXEC_SEAL_NEGATIVE case=mapped expected=%u actual=%u\n",
+           (unsigned)seL4_InvalidCapability, (unsigned)mapped_seal);
+    if (mapped_seal != seL4_InvalidCapability) {
+        puts("HIOS_EXEC_ERROR seal_allowed_while_mapped");
+        return -1;
+    }
+
     volatile uint8_t *execute_test_page =
         (volatile uint8_t *)(uintptr_t)HIOS_EXEC_TEST_VADDR;
     execute_test_page[0] = 0x0f; /* UD2: must not execute through an NX mapping. */
