@@ -502,17 +502,6 @@ def main() -> int:
     )
 
     edit(
-        "src/kernel/boot.c",
-        "            frame_cap = create_mapped_it_frame_cap(pd_cap, f, pptr_to_paddr((void *)(f - pv_offset)), IT_ASID, false, true);",
-        "#ifdef CONFIG_ARCH_X86_64\n"
-        "            frame_cap = create_mapped_it_frame_cap(pd_cap, f, pptr_to_paddr((void *)(f - pv_offset)), IT_ASID, false, executable);\n"
-        "#else\n"
-        "            frame_cap = create_mapped_it_frame_cap(pd_cap, f, pptr_to_paddr((void *)(f - pv_offset)), IT_ASID, false, true);\n"
-        "#endif",
-        label="X64 boot frame caps use explicit segment class",
-    )
-
-    edit(
         "src/arch/x86/kernel/boot.c",
         "            extra_bi_region,\n"
         "            true,\n"
