@@ -157,4 +157,15 @@ if(BUILD_TESTING)
   target_include_directories(hios-graphics-scene-chrome-test PRIVATE include)
   target_compile_options(hios-graphics-scene-chrome-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
   add_test(NAME hios-graphics-scene-chrome COMMAND hios-graphics-scene-chrome-test)
+
+  add_executable(hios-desktop-boot-test
+    ../../tests/c/hios_desktop_boot_test.c
+    ../../bootstrap/src/hios_desktop_boot.c)
+  target_include_directories(hios-desktop-boot-test PRIVATE
+    include
+    ../../bootstrap/include)
+  target_compile_options(hios-desktop-boot-test PRIVATE
+    -Wall -Wextra -Werror -Wpedantic)
+  target_link_libraries(hios-desktop-boot-test PRIVATE hios-graphics-core)
+  add_test(NAME hios-desktop-boot COMMAND hios-desktop-boot-test)
 endif()
