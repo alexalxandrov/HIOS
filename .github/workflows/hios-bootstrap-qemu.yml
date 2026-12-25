@@ -43,6 +43,7 @@ on:
       - ".github/workflows/hios-uefi-grub-ovmf.yml"
   pull_request:
     branches:
+      - decision/gop-rwnx-x64-wx-20261225
       - main
       - feature/bootstrap-root-task-v0
       - feature/untyped-retype-one-object
