@@ -1,3 +1,14 @@
+## 2026-12-25 — main after badge-bound read-only VFS RPC policy core (PR #74)
+
+PR #74 implementation merge: `b1f78d57cb7b89009e091da937ba30aa4eb38e3b`.
+
+- PR [#74](https://github.com/alexalxandrov/HIOS/pull/74) adds a bounded fixed-width read-only RPC protocol for STAT, OPEN, READ and CLOSE over the common VFS namespace.
+- Sessions are granted by trusted control-plane code and bind a nonzero transport-supplied badge to explicit operation rights. Requests carry a generation-tagged session token and strictly increasing sequence; replayed requests are rejected. RPC file tokens are generation-tagged and bound to the owning client slot/generation.
+- Revocation closes RPC-owned namespace handles before retiring the session. Reads are capped at 256 bytes; request and response structures are compile-time constrained to fit a 4 KiB page.
+- Exact-head PR #74 host/Python, storage-host, ASan/UBSan, CMake/CTest, disposable QEMU bootstrap and Supervisor timeout/rollback fault-injection workflows passed.
+- The RPC implementation is a host-testable policy core, **not yet a seL4 endpoint or kernel capability implementation**. The caller badge must come from IPC receive metadata associated with the received capability, never from packet contents. Grant/revoke remain trusted control-plane calls; calls are serialized and require disjoint caller-owned packet/server/namespace storage.
+- Endpoint/CSpace construction, transport integration, concurrency control and production client wrappers remain open. The namespace and RPC are read-only; directory handles, write operations and physical storage authority are not provided.
+
 ## 2026-12-25 — main after common read-only VFS namespace (PR #73)
 
 PR #73 implementation merge: `fcb9befd2b694a2ff882bf78d8f15c9863d761f2`.
