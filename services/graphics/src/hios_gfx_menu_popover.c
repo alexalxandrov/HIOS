@@ -279,7 +279,8 @@ hios_gfx_status_t hios_gfx_menu_popover_layout(
     status = style_validate(style);
     if (status != HIOS_GFX_OK) return status;
     if (font != NULL) {
-        if (font->glyph_count > HIOS_GFX_MAX_GLYPHS)
+        if (font->glyph_count > HIOS_GFX_MAX_GLYPHS ||
+            (font->glyph_count != 0u && font->glyphs == NULL))
             return HIOS_GFX_BAD_ARGUMENT;
         for (uint32_t i = 0u; i < font->glyph_count; ++i) {
             const hios_gfx_glyph_t *glyph = &font->glyphs[i];
@@ -543,7 +544,8 @@ hios_gfx_status_t hios_gfx_menu_popover_hit_test(
 
     hios_gfx_menu_popover_layout_t layout;
     if (font != NULL) {
-        if (font->glyph_count > HIOS_GFX_MAX_GLYPHS)
+        if (font->glyph_count > HIOS_GFX_MAX_GLYPHS ||
+            (font->glyph_count != 0u && font->glyphs == NULL))
             return HIOS_GFX_BAD_ARGUMENT;
         for (uint32_t i = 0u; i < font->glyph_count; ++i) {
             const hios_gfx_glyph_t *glyph = &font->glyphs[i];
