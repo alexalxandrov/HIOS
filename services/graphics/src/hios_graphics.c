@@ -201,8 +201,7 @@ static hios_gfx_status_t compositor_compose_region_internal(
             background_surface->height != compositor->target->height ||
             background_surface->format != compositor->target->format)
             return HIOS_GFX_BAD_GEOMETRY;
-        if (surface_overlaps(background_surface, compositor->target) ||
-            !surface_pixels_valid(background_surface))
+        if (surface_overlaps(background_surface, compositor->target))
             return HIOS_GFX_BAD_ARGUMENT;
     }
 
@@ -240,6 +239,15 @@ static hios_gfx_status_t compositor_compose_region_internal(
             clipped_width, clipped_height, background);
         if (status != HIOS_GFX_OK) return status;
     } else {
+        /* Validate only the affected source pixels before the first target write. */
+        for (int64_t dy = region_top; dy < region_bottom; ++dy) {
+            const uint32_t *source = background_surface->pixels +
+                (size_t)dy * background_surface->stride_pixels +
+                (size_t)region_left;
+            for (int32_t column = 0; column < clipped_width; ++column)
+                if (!color_is_premultiplied(source[column]))
+                    return HIOS_GFX_BAD_COLOR;
+        }
         for (int64_t dy = region_top; dy < region_bottom; ++dy) {
             const uint32_t row = (uint32_t)dy;
             const uint32_t *source = background_surface->pixels +
