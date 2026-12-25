@@ -34,7 +34,7 @@
     (HIOS_DESKTOP_BOOT_MAX_WIDTH * HIOS_DESKTOP_BOOT_MAX_HEIGHT)
 #define HIOS_DESKTOP_BOOT_WINDOW_MAX_WIDTH 1120u
 #define HIOS_DESKTOP_BOOT_WINDOW_MAX_HEIGHT 720u
-#define HIOS_DESKTOP_BOOT_WORKSPACE_BYTES (448u * 1024u)
+#define HIOS_DESKTOP_BOOT_WORKSPACE_BYTES (256u * 1024u)
 #define HIOS_DESKTOP_BOOT_MENU_COUNT 4u
 
 /* Render directly into the one GOP mapping; no full-screen BSS staging copies. */
@@ -76,6 +76,22 @@ static hios_gfx_font_t boot_font;
 static bool boot_font_ready;
 
 static hios_gfx_surface_t screen_surface;
+
+/* The boot preview uses the documented opaque dark fallback: geometry and
+ * palette stay coherent while live blur is disabled to bound root-task BSS. */
+static hios_gfx_glass_style_t boot_panel_glass;
+static hios_gfx_glass_style_t boot_menubar_glass;
+static hios_gfx_glass_style_t boot_dock_glass;
+static hios_gfx_glass_style_t boot_control_center_glass;
+static hios_gfx_glass_style_t boot_popover_glass;
+static hios_gfx_glass_style_t boot_launcher_glass;
+static hios_gfx_glass_style_t boot_window_glass;
+static hios_gfx_menubar_style_t boot_menubar_style;
+static hios_gfx_dock_style_t boot_dock_style;
+static hios_gfx_control_center_style_t boot_control_center_style;
+static hios_gfx_menu_popover_style_t boot_popover_style;
+static hios_gfx_launcher_style_t boot_launcher_style;
+static hios_gfx_window_chrome_style_t boot_window_style;
 
 static hios_gfx_menubar_t menubar;
 static hios_gfx_menu_popover_t popovers[HIOS_DESKTOP_BOOT_MENU_COUNT];
@@ -216,6 +232,43 @@ static int draw_scaled_text(
     return 0;
 }
 
+static int initialize_boot_styles(void)
+{
+    boot_panel_glass = HIOS_GFX_GLASS_DARK_PANEL;
+    boot_panel_glass.blur_radius = 0u;
+
+    boot_menubar_glass = *HIOS_GFX_MENUBAR_DARK.background;
+    boot_menubar_glass.blur_radius = 0u;
+    boot_menubar_style = HIOS_GFX_MENUBAR_DARK;
+    boot_menubar_style.background = &boot_menubar_glass;
+
+    boot_dock_glass = *HIOS_GFX_DOCK_DARK.panel;
+    boot_dock_glass.blur_radius = 0u;
+    boot_dock_style = HIOS_GFX_DOCK_DARK;
+    boot_dock_style.panel = &boot_dock_glass;
+
+    boot_control_center_glass = *HIOS_GFX_CONTROL_CENTER_DARK.background;
+    boot_control_center_glass.blur_radius = 0u;
+    boot_control_center_style = HIOS_GFX_CONTROL_CENTER_DARK;
+    boot_control_center_style.background = &boot_control_center_glass;
+
+    boot_popover_glass = *HIOS_GFX_MENU_POPOVER_DARK.background;
+    boot_popover_glass.blur_radius = 0u;
+    boot_popover_style = HIOS_GFX_MENU_POPOVER_DARK;
+    boot_popover_style.background = &boot_popover_glass;
+
+    boot_launcher_glass = *HIOS_GFX_LAUNCHER_DARK.background;
+    boot_launcher_glass.blur_radius = 0u;
+    boot_launcher_style = HIOS_GFX_LAUNCHER_DARK;
+    boot_launcher_style.background = &boot_launcher_glass;
+
+    boot_window_glass = *HIOS_GFX_WINDOW_CHROME_DARK.glass;
+    boot_window_glass.blur_radius = 0u;
+    boot_window_style = HIOS_GFX_WINDOW_CHROME_DARK;
+    boot_window_style.glass = &boot_window_glass;
+    return 0;
+}
+
 static int initialize_menu_and_shell(void)
 {
     hios_gfx_menubar_config_t bar_config;
@@ -324,12 +377,12 @@ static int initialize_menu_and_shell(void)
     if (hios_gfx_desktop_shell_init(
             &desktop_shell, &screen_surface, &boot_font,
             &menubar, &dock, &control_center, &menu_controller,
-            &HIOS_GFX_MENUBAR_DARK, &HIOS_GFX_DOCK_DARK,
-            &HIOS_GFX_CONTROL_CENTER_DARK, &HIOS_GFX_MENU_POPOVER_DARK) !=
+            &boot_menubar_style, &boot_dock_style,
+            &boot_control_center_style, &boot_popover_style) !=
         HIOS_GFX_OK)
         return -1;
     if (hios_gfx_desktop_shell_attach_launcher(
-            &desktop_shell, &launcher, &HIOS_GFX_LAUNCHER_DARK) !=
+            &desktop_shell, &launcher, &boot_launcher_style) !=
         HIOS_GFX_OK)
         return -1;
     return 0;
@@ -356,7 +409,7 @@ static int render_welcome_window(
                         "WELCOME TO HIOS", &title_length) != 0 ||
         hios_gfx_draw_window_chrome(
             &screen_surface, x, y, (int32_t)width, (int32_t)height,
-            &boot_font, title, title_length, &HIOS_GFX_WINDOW_CHROME_DARK,
+            &boot_font, title, title_length, &boot_window_style,
             render_workspace, sizeof(render_workspace)) != HIOS_GFX_OK)
         return -1;
 
@@ -394,7 +447,7 @@ static int render_welcome_window(
     for (unsigned i = 0u; i < 3u; ++i) {
         if (hios_gfx_draw_glass_panel(
                 &screen_surface, card_x[i], card_y,
-                card_width, card_height, &HIOS_GFX_GLASS_DARK_PANEL,
+                card_width, card_height, &boot_panel_glass,
                 render_workspace, sizeof(render_workspace)) != HIOS_GFX_OK)
             return -1;
         if (draw_scaled_text(
@@ -514,6 +567,8 @@ int hios_desktop_boot_render(
         return -1;
 
     /* GOP is the render target itself. The root task remains its sole owner. */
+    if (initialize_boot_styles() != 0) return -1;
+
     if (hios_gfx_surface_init(
             &screen_surface, mode->width, mode->height,
             mode->stride_bytes / sizeof(uint32_t),
