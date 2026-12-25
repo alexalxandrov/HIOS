@@ -80,6 +80,10 @@ int main(void)
 
     CHECK(hios_gfx_control_center_init(&panel, &config) == HIOS_GFX_OK);
     CHECK(panel.open == 0u);
+    CHECK(HIOS_GFX_CONTROL_CENTER_DARK.width ==
+          HIOS_GFX_THEME_CONTROL_CENTER_WIDTH);
+    CHECK(HIOS_GFX_CONTROL_CENTER_DARK.background->tint ==
+          HIOS_GFX_THEME_CONTROL_CENTER_GLASS_TINT);
     CHECK(hios_gfx_control_center_layout(
           &panel, &HIOS_GFX_CONTROL_CENTER_DARK, &font,
           480u, 400u, &layout) == HIOS_GFX_NOT_FOUND);
@@ -143,7 +147,8 @@ int main(void)
     CHECK(hios_gfx_control_center_render(
           &surface, &panel, &HIOS_GFX_CONTROL_CENTER_DARK, &font,
           workspace, sizeof(workspace)) == HIOS_GFX_OK);
-    CHECK(pixels[layout.y * 480u + layout.x] != UINT32_C(0xff080b10));
+    CHECK(pixels[(layout.y + 2) * 480u +
+          layout.x + layout.width / 2] != UINT32_C(0xff080b10));
     CHECK(pixels[0] == UINT32_C(0xff080b10));
 
     CHECK(hios_gfx_control_center_set_open(&panel, 0) == HIOS_GFX_OK);
