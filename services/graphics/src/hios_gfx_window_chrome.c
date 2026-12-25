@@ -158,6 +158,56 @@ size_t hios_gfx_window_chrome_workspace_bytes(
         style->glass->blur_radius);
 }
 
+hios_gfx_status_t hios_gfx_window_chrome_hit_test(
+    const hios_gfx_window_chrome_style_t *style,
+    int32_t width, int32_t height, int32_t local_x, int32_t local_y,
+    hios_gfx_window_chrome_hit_t *hit_out)
+{
+    if (!chrome_style_valid(style) || hit_out == NULL ||
+        width <= 0 || height < (int32_t)style->titlebar_height ||
+        width < (int32_t)style->title_left + style->title_right_padding + 1)
+        return HIOS_GFX_BAD_ARGUMENT;
+
+    *hit_out = HIOS_GFX_WINDOW_CHROME_HIT_NONE;
+    if (local_x < 0 || local_y < 0 ||
+        local_x >= width || local_y >= height ||
+        local_y >= (int32_t)style->titlebar_height)
+        return HIOS_GFX_OK;
+
+    const int64_t hit_radius =
+        ((int64_t)style->control_border_diameter +
+         2 * HIOS_GFX_THEME_WINDOW_CONTROL_HIT_PADDING) / 2;
+    const int64_t hit_radius_squared = hit_radius * hit_radius;
+    const int64_t center_y = style->titlebar_height / 2u;
+    int64_t best_distance = INT64_MAX;
+    int32_t best_control = -1;
+
+    for (int32_t i = 0; i < 3; ++i) {
+        const int64_t center_x = (int64_t)style->control_first_center_x +
+            (int64_t)i * style->control_center_spacing;
+        const int64_t dx = (int64_t)local_x - center_x;
+        const int64_t dy = (int64_t)local_y - center_y;
+        if (dx < -hit_radius || dx > hit_radius ||
+            dy < -hit_radius || dy > hit_radius)
+            continue;
+        const int64_t distance = dx * dx + dy * dy;
+        if (distance <= hit_radius_squared && distance < best_distance) {
+            best_distance = distance;
+            best_control = i;
+        }
+    }
+
+    if (best_control == 0)
+        *hit_out = HIOS_GFX_WINDOW_CHROME_HIT_CLOSE;
+    else if (best_control == 1)
+        *hit_out = HIOS_GFX_WINDOW_CHROME_HIT_MINIMIZE;
+    else if (best_control == 2)
+        *hit_out = HIOS_GFX_WINDOW_CHROME_HIT_ZOOM;
+    else
+        *hit_out = HIOS_GFX_WINDOW_CHROME_HIT_TITLEBAR;
+    return HIOS_GFX_OK;
+}
+
 hios_gfx_status_t hios_gfx_draw_window_chrome(
     hios_gfx_surface_t *surface,
     int32_t x, int32_t y, int32_t width, int32_t height,
