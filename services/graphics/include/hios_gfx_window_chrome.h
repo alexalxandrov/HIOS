@@ -8,7 +8,7 @@
 extern "C" {
 #endif
 
-#define HIOS_GFX_WINDOW_CHROME_TITLEBAR_MIN_HEIGHT 28u
+#define HIOS_GFX_WINDOW_CHROME_TITLEBAR_MIN_HEIGHT HIOS_GFX_THEME_WINDOW_TITLEBAR_MIN_HEIGHT
 
 typedef struct {
     const hios_gfx_glass_style_t *glass;
