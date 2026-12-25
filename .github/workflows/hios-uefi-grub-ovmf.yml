@@ -536,12 +536,22 @@ jobs:
           plan = re.search(
               r"HIOS_FRAMEBUFFER_DEBUG_PLAN resolution=(\d+)x(\d+) pitch=(\d+) "
               r"panel=(\d+)x(\d+) required_bytes=(\d+) mapped_bytes=(\d+) "
-              r"pages=(\d+) max_pages=(\d+) span_bytes=(\d+)", log
+              r"pages=(\d+) max_pages=(\d+) vspace_span_bytes=(\d+)", log
+          )
+          page_tables = re.search(
+              r"HIOS_FRAMEBUFFER_PAGE_TABLE_READY .*pt_count=(\d+)", log
+          )
+          screen = re.search(
+              r"HIOS_DEBUG_SCREEN_READY cols=(\d+) rows=(\d+)", log
           )
           if not boot:
               raise SystemExit("missing negotiated GOP mode in HIOS_PC_BOOTED")
           if not plan:
-              raise SystemExit("missing bounded framebuffer debug mapping plan")
+              raise SystemExit("missing full-height framebuffer console mapping plan")
+          if not page_tables:
+              raise SystemExit("missing multi-page-table framebuffer hierarchy")
+          if not screen:
+              raise SystemExit("missing framebuffer console row-capacity evidence")
           width, height = map(int, boot.groups())
           p_width, p_height, pitch, panel_w, panel_h, required, mapped, pages, max_pages, span = map(
               int, plan.groups()
@@ -550,6 +560,10 @@ jobs:
               raise SystemExit(f"unsupported OVMF GOP fallback: {width}x{height}")
           if (p_width, p_height) != (width, height):
               raise SystemExit("GOP metadata and framebuffer mapping plan resolution differ")
+          if panel_h != height or panel_w != 960:
+              raise SystemExit("console geometry does not span the full GOP display height")
+          if tuple(map(int, screen.groups())) != (80, (height - 8) // 16):
+              raise SystemExit("rendered console row count does not match full display height")
           if pitch != width * 4:
               raise SystemExit(f"invalid 32-bpp pitch: expected {width * 4}, got {pitch}")
           expected_required = (panel_h - 1) * pitch + panel_w * 4
@@ -559,11 +573,16 @@ jobs:
               )
           if mapped < required or mapped != pages * 4096:
               raise SystemExit("framebuffer mapped extent/page count is inconsistent")
-          if pages > max_pages or mapped > span or span != max_pages * 4096:
-              raise SystemExit("framebuffer mapping exceeds its bounded page-table window")
+          expected_page_tables = (pages + 511) // 512
+          if (
+              pages > max_pages or mapped > span or span != (1 << 30)
+              or int(page_tables.group(1)) != expected_page_tables
+          ):
+              raise SystemExit("framebuffer mapping exceeds its page-table or virtual-space bounds")
           print(
               f"Validated negotiated GOP {width}x{height}x32: pitch={pitch}, "
-              f"panel={panel_w}x{panel_h}, mapped={mapped} bytes, pages={pages}/{max_pages}"
+              f"console={panel_w}x{panel_h}, mapped={mapped} bytes, "
+              f"pages={pages}/{max_pages}, page_tables={expected_page_tables}"
           )
           PY
           }
