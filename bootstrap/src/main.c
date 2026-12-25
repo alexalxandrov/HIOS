@@ -4313,7 +4313,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     const seL4_Error client_vfs_endpoint = seL4_CNode_Mint(
         client_cnode, 6, HIOS_CHILD_CNODE_RADIX,
         seL4_CapInitThreadCNode, vfs_endpoint, seL4_WordBits,
-        seL4_CanWrite | seL4_CanGrantReply, HIOS_SERVICE_CLIENT_BADGE);
+        seL4_CapRights_new(1, 0, 0, 1), HIOS_SERVICE_CLIENT_BADGE);
     const seL4_Error mint_results[10] = {
         server_req, server_reply, server_monitor, server_fault, server_notification,
         client_req, client_reply, client_monitor, client_fault, client_notification
