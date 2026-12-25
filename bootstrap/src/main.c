@@ -3916,7 +3916,7 @@ static int run_vfs_rpc_endpoint_transport(seL4_CPtr endpoint,
            " cap_tag=%" PRIuPTR " shared_session=0x%" PRIx64
            " client_cap_tag=%" PRIu32 " client_marker=0x%" PRIx32
            " mr0=0x%" PRIxPTR " mr1=0x%" PRIxPTR
-           " mr2=0x%" PRIxPTR " mr3=0x%" PRIxPTR "\\n",
+           " mr2=0x%" PRIxPTR " mr3=0x%" PRIxPTR "\n",
            (uintptr_t)endpoint, (uintptr_t)seL4_DebugCapIdentify(endpoint),
            (uint64_t)shared->session, shared->transport_status,
            shared->reserved, (uintptr_t)seL4_GetMR(0),
