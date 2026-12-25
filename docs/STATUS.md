@@ -1,3 +1,10 @@
+## 2026-12-25 — GOP device-frame Execute rejection probe added
+
+- The X64 Page Map patch now rejects an explicit Execute request when the target frame capability is marked device memory, returning `seL4_IllegalOperation`. This is distinct from ordinary RAM capability attenuation.
+- The bootstrap QEMU/OVMF path now attempts an Execute mapping against the first retyped GOP device frame before installing the real RW + UC mapping and requires the negative syscall result. The workflow requires the `HIOS_GOP_DEVICE_EXECUTE_REJECTED` marker.
+- This proves the device-frame API rejection path only if the exact-head QEMU and OVMF workflows pass. It does not read back the hardware PTE's XD or PAT/cache bits, and does not close the physical-frame alias gap for RAM.
+- No physical target, disk, EFI variable, partition or bootloader operation is authorized or performed.
+
 ## 2026-12-25 — GOP execute policy superseded: HIOS W^X extension selected
 
 Base main: `c9e18f59ebf7422772c5d7ed26ba621d77025f7c`.
