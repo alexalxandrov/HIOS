@@ -32,7 +32,7 @@ Existing repository work includes CPU-side software graphics/material primitives
 
 **Stage A progress:** the glass-panel and window-titlebar values are centralized in the HIOS-owned token registry `services/graphics/include/hios_gfx_theme.h`. The first increment preserves the existing renderer's numeric values; a later addition introduces muted inactive-window foreground/control tokens without changing the original active rendering.
 
-**Stage B progress:** the window scene now selects separate active/key and inactive titlebar styles from its focused-window token. Focus changes invalidate the old and new window bounds; the renderer preflights both visual paths before modifying surfaces. This is a limited chrome-state implementation, not an input router or complete window manager.
+**Stage B progress:** the window scene selects separate active/key and inactive titlebar styles from its focused-window token. Focus changes invalidate old and new window bounds; the renderer preflights both visual paths before modifying surfaces. A pure geometry hit-test now distinguishes Close, Minimize, Zoom, titlebar-drag and outside regions, with bounded hit areas. This is still not an input router, action dispatcher or complete window manager.
 
 The following staged work is the required path:
 
