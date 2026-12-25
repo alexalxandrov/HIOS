@@ -160,7 +160,7 @@ int main(void)
           UINT32_C(0xff080b10));
     CHECK(pixels[0] == UINT32_C(0xff080b10));
 
-    const uint32_t no_match[] = { 72u };
+    const uint32_t no_match[] = { 0x007au };
     CHECK(hios_gfx_launcher_set_query(&launcher, no_match, 1u) == HIOS_GFX_OK);
     CHECK(launcher.result_count == 0u);
     CHECK(hios_gfx_launcher_accept_selection(&launcher, &app_id) ==
