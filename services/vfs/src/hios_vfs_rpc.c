@@ -38,6 +38,33 @@ static int split_token(uint64_t token, uint32_t limit,
     return 1;
 }
 
+#define HIOS_VFS_RPC_HANDLE_GENERATION_MAX UINT32_C(0x7fffffff)
+#define HIOS_VFS_RPC_DIRECTORY_TOKEN_TAG (UINT64_C(1) << 63)
+
+static uint64_t make_handle_token(
+    uint32_t generation, uint32_t slot, int directory)
+{
+    return (directory ? HIOS_VFS_RPC_DIRECTORY_TOKEN_TAG : 0u) |
+        ((uint64_t)generation << 32) | (uint64_t)(slot + 1u);
+}
+
+static int split_handle_token(
+    uint64_t token, uint32_t limit, int directory,
+    uint32_t *generation_out, uint32_t *slot_out)
+{
+    const int is_directory =
+        (token & HIOS_VFS_RPC_DIRECTORY_TOKEN_TAG) != 0u;
+    const uint32_t encoded_slot = (uint32_t)token;
+    const uint32_t generation = (uint32_t)(
+        (token >> 32) & HIOS_VFS_RPC_HANDLE_GENERATION_MAX);
+    if (is_directory != (directory != 0) || encoded_slot == 0u ||
+        generation == 0u || encoded_slot > limit)
+        return 0;
+    *generation_out = generation;
+    *slot_out = encoded_slot - 1u;
+    return 1;
+}
+
 static int server_valid(const hios_vfs_rpc_server_t *server)
 {
     return server != NULL &&
@@ -75,7 +102,7 @@ static hios_vfs_rpc_status_t find_file(
     uint32_t owner_generation, uint64_t token, uint32_t *file_slot_out)
 {
     uint32_t generation, slot;
-    if (!split_token(token, HIOS_VFS_NS_MAX_HANDLES, &generation, &slot))
+    if (!split_handle_token(token, HIOS_VFS_NS_MAX_HANDLES, 0, &generation, &slot))
         return HIOS_VFS_RPC_STALE_FILE;
     const hios_vfs_rpc_file_slot_t *file = &server->files[slot];
     if (!file->active || file->generation != generation)
@@ -92,7 +119,7 @@ static hios_vfs_rpc_status_t find_directory(
     uint32_t owner_generation, uint64_t token, uint32_t *directory_slot_out)
 {
     uint32_t generation, slot;
-    if (!split_token(token, HIOS_VFS_NS_MAX_HANDLES, &generation, &slot))
+    if (!split_handle_token(token, HIOS_VFS_NS_MAX_HANDLES, 1, &generation, &slot))
         return HIOS_VFS_RPC_STALE_DIRECTORY;
     const hios_vfs_rpc_dir_slot_t *directory = &server->directories[slot];
     if (!directory->active || directory->generation != generation)
@@ -110,7 +137,7 @@ static void retire_directory_slot(hios_vfs_rpc_dir_slot_t *directory)
     directory->namespace_directory = 0u;
     directory->owner_generation = 0u;
     directory->owner_slot = 0u;
-    if (directory->generation == UINT32_MAX) {
+    if (directory->generation == HIOS_VFS_RPC_HANDLE_GENERATION_MAX) {
         directory->retired = 1u;
     } else {
         ++directory->generation;
@@ -133,7 +160,7 @@ static void retire_file_slot(hios_vfs_rpc_file_slot_t *file)
     file->namespace_file = 0u;
     file->owner_generation = 0u;
     file->owner_slot = 0u;
-    if (file->generation == UINT32_MAX) {
+    if (file->generation == HIOS_VFS_RPC_HANDLE_GENERATION_MAX) {
         file->retired = 1u;
     } else {
         ++file->generation;
@@ -305,7 +332,7 @@ static hios_vfs_status_t allocate_rpc_file(
         file->owner_slot = (uint8_t)owner_slot;
         file->owner_generation = owner_generation;
         file->active = 1u;
-        *rpc_file_out = make_token(file->generation, i);
+        *rpc_file_out = make_handle_token(file->generation, i, 0);
         return HIOS_VFS_OK;
     }
     return HIOS_VFS_NO_CAPACITY;
@@ -323,7 +350,7 @@ static hios_vfs_status_t allocate_rpc_directory(
         directory->owner_slot = (uint8_t)owner_slot;
         directory->owner_generation = owner_generation;
         directory->active = 1u;
-        *rpc_directory_out = make_token(directory->generation, i);
+        *rpc_directory_out = make_handle_token(directory->generation, i, 1);
         return HIOS_VFS_OK;
     }
     return HIOS_VFS_NO_CAPACITY;
