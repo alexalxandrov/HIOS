@@ -5,6 +5,7 @@
 #include "hios_gfx_control_center.h"
 #include "hios_gfx_dock.h"
 #include "hios_gfx_menu_controller.h"
+#include "hios_gfx_launcher.h"
 #include "hios_gfx_scene.h"
 #include "hios_gfx_wallpaper.h"
 
@@ -33,7 +34,11 @@ typedef enum {
     HIOS_GFX_DESKTOP_EVENT_WINDOW_DRAG_UPDATE = 15,
     HIOS_GFX_DESKTOP_EVENT_WINDOW_DRAG_END = 16,
     HIOS_GFX_DESKTOP_EVENT_WINDOW_RESIZE_REQUESTED = 17,
-    HIOS_GFX_DESKTOP_EVENT_MENU_ITEM_HIGHLIGHTED = 18
+    HIOS_GFX_DESKTOP_EVENT_MENU_ITEM_HIGHLIGHTED = 18,
+    HIOS_GFX_DESKTOP_EVENT_LAUNCHER_TOGGLED = 19,
+    HIOS_GFX_DESKTOP_EVENT_LAUNCHER_QUERY_CHANGED = 20,
+    HIOS_GFX_DESKTOP_EVENT_LAUNCHER_SELECTION_CHANGED = 21,
+    HIOS_GFX_DESKTOP_EVENT_APP_LAUNCH_REQUESTED = 22
 } hios_gfx_desktop_event_kind_t;
 
 typedef enum {
@@ -41,7 +46,9 @@ typedef enum {
     HIOS_GFX_DESKTOP_KEY_ENTER = 2,
     HIOS_GFX_DESKTOP_KEY_TAB = 3,
     HIOS_GFX_DESKTOP_KEY_UP = 4,
-    HIOS_GFX_DESKTOP_KEY_DOWN = 5
+    HIOS_GFX_DESKTOP_KEY_DOWN = 5,
+    HIOS_GFX_DESKTOP_KEY_LAUNCHER = 6,
+    HIOS_GFX_DESKTOP_KEY_BACKSPACE = 7
 } hios_gfx_desktop_key_t;
 
 #define HIOS_GFX_DESKTOP_MOD_SHIFT UINT32_C(0x01)
@@ -59,7 +66,8 @@ typedef struct {
 /*
  * The shell borrows one precomposed desktop surface and all component models.
  * The wallpaper/window scene must already be present in surface->pixels.
- * Rendering order is: menu bar, active menu popover, Control Center, Dock.
+ * Rendering order is: menu bar, active menu popover, Control Center, Dock,
+ * then the optional launcher as the topmost overlay.
  */
 typedef struct {
     uint32_t magic;
@@ -69,10 +77,12 @@ typedef struct {
     hios_gfx_dock_t *dock;
     hios_gfx_control_center_t *control_center;
     hios_gfx_menu_controller_t *menu_controller;
+    hios_gfx_launcher_t *launcher;
     const hios_gfx_menubar_style_t *menubar_style;
     const hios_gfx_dock_style_t *dock_style;
     const hios_gfx_control_center_style_t *control_center_style;
     const hios_gfx_menu_popover_style_t *menu_popover_style;
+    const hios_gfx_launcher_style_t *launcher_style;
     /* Optional full-frame path. Wallpaper surface is separate from scanout target. */
     hios_gfx_surface_t *wallpaper_surface;
     hios_gfx_scene_t *scene;
@@ -116,6 +126,12 @@ hios_gfx_status_t hios_gfx_desktop_shell_attach_scene(
     const hios_gfx_window_chrome_style_t *inactive_window_style);
 
 /* Preflights every visible component and the maximum shared blur workspace. */
+/* Attach a fixed-capacity application catalog and its dark visual style. */
+hios_gfx_status_t hios_gfx_desktop_shell_attach_launcher(
+    hios_gfx_desktop_shell_t *shell,
+    hios_gfx_launcher_t *launcher,
+    const hios_gfx_launcher_style_t *launcher_style);
+
 hios_gfx_status_t hios_gfx_desktop_shell_render(
     const hios_gfx_desktop_shell_t *shell,
     void *workspace, size_t workspace_bytes);
@@ -144,6 +160,12 @@ hios_gfx_status_t hios_gfx_desktop_shell_pointer_up(
  * into these values. Escape dismisses transient panels, arrows navigate the
  * active menu, Enter returns its command ID, and Tab cycles window focus.
  */
+/* Append normalized Unicode codepoints to the open launcher's query. */
+hios_gfx_status_t hios_gfx_desktop_shell_text_input(
+    hios_gfx_desktop_shell_t *shell,
+    const uint32_t *codepoints, size_t count,
+    hios_gfx_desktop_event_t *event_out);
+
 hios_gfx_status_t hios_gfx_desktop_shell_key_down(
     hios_gfx_desktop_shell_t *shell,
     hios_gfx_desktop_key_t key, uint32_t modifiers,
