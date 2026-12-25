@@ -63,9 +63,68 @@ static hios_vfs_status_t fixture_read(
     return HIOS_VFS_OK;
 }
 
+typedef struct {
+    uint8_t open;
+    uint8_t read_once;
+} fixture_directory_state_t;
+
+static hios_vfs_status_t fixture_opendir(
+    void *context, const char *path, size_t path_length,
+    void *state, size_t state_bytes)
+{
+    if (context == NULL || path == NULL || state == NULL)
+        return HIOS_VFS_BAD_ARGUMENT;
+    if (path_length != 1u || path[0] != '/')
+        return HIOS_VFS_NOT_DIRECTORY;
+    if (state_bytes < sizeof(fixture_directory_state_t))
+        return HIOS_VFS_BUFFER_TOO_SMALL;
+    memset(state, 0, state_bytes);
+    ((fixture_directory_state_t *)state)->open = 1u;
+    return HIOS_VFS_OK;
+}
+
+static hios_vfs_status_t fixture_readdir(
+    void *context, const char *path, size_t path_length,
+    void *state, hios_vfs_dirent_t *result)
+{
+    if (context == NULL || path == NULL || state == NULL || result == NULL)
+        return HIOS_VFS_BAD_ARGUMENT;
+    if (path_length != 1u || path[0] != '/')
+        return HIOS_VFS_NOT_DIRECTORY;
+    fixture_directory_state_t *directory = state;
+    if (directory->open != 1u) return HIOS_VFS_STALE_HANDLE;
+    if (directory->read_once != 0u) return HIOS_VFS_END_OF_DIRECTORY;
+    const fixture_t *fixture = context;
+    memset(result, 0, sizeof(*result));
+    result->type = HIOS_VFS_NODE_REGULAR;
+    result->size = fixture->length;
+    result->flags = 0x20u;
+    result->name_length = 9u;
+    memcpy(result->name, "hello.txt", 9u);
+    result->name[9] = '\0';
+    directory->read_once = 1u;
+    return HIOS_VFS_OK;
+}
+
+static hios_vfs_status_t fixture_closedir(
+    void *context, void *state, size_t state_bytes)
+{
+    if (context == NULL || state == NULL)
+        return HIOS_VFS_BAD_ARGUMENT;
+    if (state_bytes < sizeof(fixture_directory_state_t))
+        return HIOS_VFS_BUFFER_TOO_SMALL;
+    fixture_directory_state_t *directory = state;
+    if (directory->open != 1u) return HIOS_VFS_STALE_HANDLE;
+    memset(state, 0, state_bytes);
+    return HIOS_VFS_OK;
+}
+
 static const hios_vfs_backend_ops_t fixture_ops = {
-    fixture_stat,
-    fixture_read
+    .stat = fixture_stat,
+    .read = fixture_read,
+    .opendir = fixture_opendir,
+    .readdir = fixture_readdir,
+    .closedir = fixture_closedir
 };
 
 static void request_init(hios_vfs_rpc_request_t *request,
@@ -94,6 +153,7 @@ int main(void)
     hios_vfs_mount_id_t mount_id = 0u;
     hios_vfs_rpc_session_t reader = 0u, second_reader = 0u, stat_only = 0u;
     hios_vfs_rpc_file_t file = 0u, revoked_file = 0u;
+    hios_vfs_rpc_dir_t directory = 0u, revoked_directory = 0u;
     hios_vfs_rpc_request_t request;
     hios_vfs_rpc_response_t response;
     fixture_t fixture = { "hello world!", 12u };
@@ -198,18 +258,73 @@ int main(void)
           &request, &response) == HIOS_VFS_RPC_OK);
     CHECK(response.status == HIOS_VFS_STALE_HANDLE);
 
-    /* Revoking a session closes its still-open files before revocation. */
-    request_init(&request, reader, 8u, HIOS_VFS_RPC_OP_OPEN);
+    /* Directory tokens are typed, owned by a session and revoked with it. */
+    request_init(&request, stat_only, 2u, HIOS_VFS_RPC_OP_OPENDIR);
+    request_path(&request, "/", 1u);
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xcafe),
+          &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_PERMISSION_DENIED);
+
+    request_init(&request, reader, 8u, HIOS_VFS_RPC_OP_OPENDIR);
+    request_path(&request, "/", 1u);
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xa11ce),
+          &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_OK && response.file != 0u);
+    directory = response.file;
+    CHECK((directory & (UINT64_C(1) << 63)) != 0u);
+
+    request_init(&request, second_reader, 2u, HIOS_VFS_RPC_OP_READDIR);
+    request.file = directory;
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xb0b),
+          &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_PERMISSION_DENIED);
+
+    request_init(&request, reader, 9u, HIOS_VFS_RPC_OP_READDIR);
+    request.file = directory;
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xa11ce),
+          &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_OK && response.data_length == 9u);
+    CHECK(memcmp(response.data, "hello.txt", 9u) == 0);
+    CHECK(response.node_type == HIOS_VFS_NODE_REGULAR && response.size == 12u);
+
+    request_init(&request, reader, 10u, HIOS_VFS_RPC_OP_READDIR);
+    request.file = directory;
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xa11ce),
+          &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_END_OF_DIRECTORY &&
+          response.data_length == 0u);
+
+    request_init(&request, reader, 11u, HIOS_VFS_RPC_OP_CLOSEDIR);
+    request.file = directory;
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xa11ce),
+          &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_OK);
+
+    request_init(&request, reader, 12u, HIOS_VFS_RPC_OP_READDIR);
+    request.file = directory;
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xa11ce),
+          &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_STALE_HANDLE);
+
+    /* Revocation closes both an open directory and an open file. */
+    request_init(&request, reader, 13u, HIOS_VFS_RPC_OP_OPENDIR);
+    request_path(&request, "/", 1u);
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xa11ce),
+          &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_OK && response.file != 0u);
+    revoked_directory = response.file;
+
+    request_init(&request, reader, 14u, HIOS_VFS_RPC_OP_OPEN);
     request_path(&request, "/hello.txt", 10u);
     CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xa11ce),
           &request, &response) == HIOS_VFS_RPC_OK);
     CHECK(response.status == HIOS_VFS_OK && response.file != 0u);
     revoked_file = response.file;
+    CHECK(revoked_file != revoked_directory);
     CHECK(hios_vfs_rpc_revoke_client(&server, reader) == HIOS_VFS_OK);
     CHECK(hios_vfs_namespace_unmount(&ns, mount_id) == HIOS_VFS_OK);
-    request_init(&request, reader, 9u, HIOS_VFS_RPC_OP_READ);
-    request.file = revoked_file;
-    request.data_length = 1u;
+    request_init(&request, reader, 15u, HIOS_VFS_RPC_OP_READDIR);
+    request.file = revoked_directory;
     CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xa11ce),
           &request, &response) == HIOS_VFS_RPC_UNAUTHORIZED);
     CHECK(hios_vfs_rpc_revoke_client(&server, reader) == HIOS_VFS_STALE_HANDLE);

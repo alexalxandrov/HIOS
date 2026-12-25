@@ -154,6 +154,19 @@ hios_fatfs_status_t hios_fatfs_stat(
     char fat_path[HIOS_FATFS_MAX_PATH_BYTES + 3u];
     hios_fatfs_status_t status = make_fat_path(path, path_length, fat_path, 1);
     if (status != HIOS_FATFS_OK) return status;
+    if (path_length == 1u && path[0] == '/') {
+        DIR root_directory;
+        memset(&root_directory, 0, sizeof(root_directory));
+        FRESULT fr = f_opendir(&root_directory, fat_path);
+        if (fr != FR_OK) return map_result(fr);
+        fr = f_closedir(&root_directory);
+        if (fr != FR_OK) return map_result(fr);
+        result->size = 0u;
+        result->attributes = AM_DIR;
+        result->date = 0u;
+        result->time = 0u;
+        return HIOS_FATFS_OK;
+    }
     FILINFO info;
     memset(&info, 0, sizeof(info));
     const FRESULT fr = f_stat(fat_path, &info);
