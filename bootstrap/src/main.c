@@ -1205,7 +1205,7 @@ static bool report_framebuffer_device_untyped(
                 plan_status == HIOS_FB_PLAN_OUTSIDE_FRAMEBUFFER ? "banner_exceeds_framebuffer" :
                 plan_status == HIOS_FB_PLAN_EXCEEDS_MAPPING_LIMIT ? "debug_surface_exceeds_mapping_limit" :
                 "banner_extent_or_physical_range_overflow";
-            printf("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=%s status=%d\\n",
+            printf("HIOS_FRAMEBUFFER_DEVICE_UNTYPED_UNAVAILABLE reason=%s status=%d\n",
                    reason, (int)plan_status);
             return false;
         }
@@ -1215,7 +1215,7 @@ static bool report_framebuffer_device_untyped(
     printf("HIOS_FRAMEBUFFER_DEBUG_PLAN resolution=%ux%u pitch=%u panel=%ux%u "
            "required_bytes=%" PRIu64 " mapped_bytes=%" PRIu64
            " pages=%u max_pages=%u vspace_span_bytes=%" PRIu64
-           " full_scanout=%u\\n",
+           " full_scanout=%u\n",
            (unsigned)fb->width, (unsigned)fb->height, (unsigned)fb->pitch,
            HIOS_FB_DEBUG_WIDTH_PIXELS, (unsigned)fb->height,
            mapping_plan.required_bytes, mapping_plan.mapped_bytes,
@@ -6219,11 +6219,11 @@ static int render_hios_boot_banner(const seL4_BootInfo *bootinfo)
 
     const hios_multiboot2_fb_t *fb = &hios_framebuffer_info;
     printf("HIOS_FRAMEBUFFER_PIXELS_READY width=%u height=%u"
-           " white_pixels=%" PRIu32 " checksum=0x%" PRIx64 "\\n",
+           " white_pixels=%" PRIu32 " checksum=0x%" PRIx64 "\n",
            HIOS_FB_BANNER_WIDTH, HIOS_FB_BANNER_HEIGHT,
            white_pixels, pixel_checksum);
     printf("HIOS_FRAMEBUFFER_BANNER_READY display=gop resolution=%ux%u"
-           " bpp=%u pages=%" PRIuPTR " write=UC_RW_NX readback=verified\\n",
+           " bpp=%u pages=%" PRIuPTR " write=UC_RW_NX readback=verified\n",
            (unsigned)fb->width, (unsigned)fb->height, (unsigned)fb->bpp,
            (uintptr_t)hios_framebuffer_page_count);
     return 0;
@@ -6264,11 +6264,11 @@ static int render_hios_desktop_stage1(void)
 
     printf("HIOS_DESKTOP_STAGE1_READY composition=wallpaper+window+menubar+dock"
            " color=grayscale channel_masks=unavailable input=not_yet_active"
-           " readback_samples=%" PRIu32 " checksum=0x%016" PRIx64 "\\n",
+           " readback_samples=%" PRIu32 " checksum=0x%016" PRIx64 "\n",
            readback_samples, readback_checksum);
     printf("HIOS_PC_BOOTED display=gop resolution=%ux%u bpp=%u"
            " banner=HIOS_PC_BOOTED desktop=HIOS_STAGE1 pages=%" PRIuPTR
-           " write=UC_RW_NX readback=verified\\n",
+           " write=UC_RW_NX readback=verified\n",
            (unsigned)fb->width, (unsigned)fb->height, (unsigned)fb->bpp,
            (uintptr_t)hios_framebuffer_page_count);
     return 0;
@@ -6483,7 +6483,7 @@ int main(int argc, char *argv[])
         const hios_multiboot2_fb_t *fb = &hios_framebuffer_info;
         printf("HIOS_PC_BOOTED display=gop resolution=%ux%u bpp=%u"
                " banner=HIOS_PC_BOOTED desktop=diagnostic_only"
-               " pages=%" PRIuPTR " write=UC_RW_NX readback=verified\\n",
+               " pages=%" PRIuPTR " write=UC_RW_NX readback=verified\n",
                (unsigned)fb->width, (unsigned)fb->height,
                (unsigned)fb->bpp, (uintptr_t)hios_framebuffer_page_count);
     }
