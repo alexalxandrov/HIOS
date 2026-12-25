@@ -87,14 +87,6 @@ static void request_path(hios_vfs_rpc_request_t *request,
     memcpy(request->path, path, path_length);
 }
 
-static int test_ranges_overlap(const void *left, size_t left_bytes,
-                                 const void *right, size_t right_bytes)
-{
-    const uintptr_t a = (uintptr_t)left;
-    const uintptr_t b = (uintptr_t)right;
-    return a < b + right_bytes && b < a + left_bytes;
-}
-
 int main(void)
 {
     hios_vfs_namespace_t ns;
@@ -109,10 +101,6 @@ int main(void)
     hios_vfs_namespace_init(&ns);
     CHECK(hios_vfs_namespace_mount(&ns, "/", 1u, &fixture_ops,
           &fixture, &mount_id) == HIOS_VFS_OK);
-    fprintf(stderr, "RPC_DIAG magic=0x%08x expected=0x%08x server=%p size=%zu ns=%p size=%zu overlap=%d\\n",
-            (unsigned)ns.magic, (unsigned)HIOS_VFS_NS_MAGIC,
-            (void *)&server, sizeof(server), (void *)&ns, sizeof(ns),
-            test_ranges_overlap(&server, sizeof(server), &ns, sizeof(ns)));
     CHECK(hios_vfs_rpc_server_init(&server, &ns) == HIOS_VFS_RPC_OK);
     CHECK(hios_vfs_rpc_server_init(NULL, &ns) == HIOS_VFS_RPC_BAD_ARGUMENT);
     CHECK(hios_vfs_rpc_grant_client(&server, 0u, HIOS_VFS_RPC_RIGHT_ALL,
