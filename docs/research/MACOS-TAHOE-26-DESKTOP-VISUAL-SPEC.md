@@ -69,6 +69,8 @@ The following staged work is the required path:
 
 **Stage B progress — window pointer behavior:** the integrated shell hit-tests the window scene after menu bar, transient panels and Dock; it focuses selected windows, classifies titlebar Close/Minimize/Zoom as explicit requests, and routes titlebar drag through checked `scene_move_window` updates bounded by the graphics coordinate types. The shell never closes/minimizes/zooms an application on its own; those semantics remain the window/application manager's responsibility.
 
+**Stage B progress — keyboard navigation:** Desktop Shell accepts normalized logical key values from the future input service. Escape dismisses the top transient panel; Up/Down traverse enabled menu items while skipping separators and disabled entries; Enter returns the selected command ID; Tab/Shift+Tab cycles visible focusable windows through the scene focus API. Physical scancode decoding, keyboard layouts, text input and accessibility focus remain in the input/UI layers.
+
 ### Stage C — functional desktop shell
 - Connect scene state to window controls, focus, stacking, movement, resizing, minimization, fullscreen, and close semantics.
 - Integrate display/scanout service and input service only after their architecture and capability boundaries are designed.
