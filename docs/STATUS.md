@@ -1,3 +1,14 @@
+## 2026-12-25 — main after seL4 VFS RPC endpoint transport (PR #75)
+
+PR #75 implementation merge: `ec0b8d67fb0c97b1546861f689506da2012d3043`.
+
+- PR [#75](https://github.com/alexalxandrov/HIOS/pull/75) connects the read-only VFS RPC policy core to a real seL4 endpoint transport. The isolated client TCB sends requests through its existing endpoint cap; the root task receives the sender badge from seL4 IPC metadata, dispatches the shared-page request, and returns a response through the paired response endpoint.
+- Exact-head QEMU serial evidence shows five successful protocol outcomes per service cycle: STAT, OPEN, READ, CLOSE, and rejection of a replayed CLOSE. All received requests carried the kernel-provided badge `0xb22`; the replay outcome is `HIOS_VFS_RPC_REPLAY`.
+- Exact-head PR #75 passed ten cold QEMU boots, the existing four Supervisor timeout/rollback fault-injection scenarios, and GRUB2 removable GPT/FAT32 UEFI boot through OVMF.
+- The endpoint harness deliberately keeps the VFS RPC server in the bootstrap root task for this first transport proof. It does **not** yet place the VFS server in its own isolated service TCB or CSpace. The fixture backend is synthetic; no physical disk authority is exposed.
+- The child remains freestanding and TLS-free for this path: requests use the existing paired endpoint send/receive operations and shared page. No change was made to the existing two-service Supervisor ping, notification, fault-recovery or rollback contract.
+- Remaining work: move the VFS server into a dedicated isolated service TCB, provide a narrowly delegated endpoint and shared-page mapping, then add client/session isolation and revoke/cleanup tests across service restart. Concurrency, directory handles, writes, physical storage and production filesystem drivers remain out of scope.
+
 ## 2026-12-25 — main after badge-bound read-only VFS RPC policy core (PR #74)
 
 PR #74 implementation merge: `b1f78d57cb7b89009e091da937ba30aa4eb38e3b`.
