@@ -87,6 +87,14 @@ static void request_path(hios_vfs_rpc_request_t *request,
     memcpy(request->path, path, path_length);
 }
 
+static int test_ranges_overlap(const void *left, size_t left_bytes,
+                                 const void *right, size_t right_bytes)
+{
+    const uintptr_t a = (uintptr_t)left;
+    const uintptr_t b = (uintptr_t)right;
+    return a < b + right_bytes && b < a + left_bytes;
+}
+
 int main(void)
 {
     hios_vfs_namespace_t ns;
@@ -118,8 +126,21 @@ int main(void)
 
     request_init(&request, reader, 1u, HIOS_VFS_RPC_OP_STAT);
     request_path(&request, "/hello.txt", 10u);
-    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xb0b),
-          &request, &response) == HIOS_VFS_RPC_UNAUTHORIZED);
+    fprintf(stderr, "RPC_DIAG server_magic=0x%x ns_magic=0x%x ptr=%p expected=%p req=%p resp=%p sizes=%zu/%zu/%zu overlap_req_resp=%d server_req=%d server_resp=%d ns_req=%d ns_resp=%d\\n",
+            (unsigned)server.magic, (unsigned)ns.magic,
+            (void *)server.namespace_ref, (void *)&ns,
+            (void *)&request, (void *)&response,
+            sizeof(server), sizeof(request), sizeof(response),
+            test_ranges_overlap(&request,sizeof(request),&response,sizeof(response)),
+            test_ranges_overlap(&server,sizeof(server),&request,sizeof(request)),
+            test_ranges_overlap(&server,sizeof(server),&response,sizeof(response)),
+            test_ranges_overlap(&ns,sizeof(ns),&request,sizeof(request)),
+            test_ranges_overlap(&ns,sizeof(ns),&response,sizeof(response)));
+    hios_vfs_rpc_status_t diag_status = hios_vfs_rpc_dispatch(
+        &server, UINT64_C(0xb0b), &request, &response);
+    fprintf(stderr, "RPC_DIAG dispatch=%d response_status=%d\\n",
+            (int)diag_status, (int)response.status);
+    CHECK(diag_status == HIOS_VFS_RPC_UNAUTHORIZED);
     CHECK(response.status == HIOS_VFS_PERMISSION_DENIED);
     CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xa11ce),
           &request, &response) == HIOS_VFS_RPC_OK);
