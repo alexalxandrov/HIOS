@@ -5,6 +5,11 @@
 
 #define HIOS_VFS_RPC_SERVER_MAGIC UINT32_C(0x48565250)
 
+_Static_assert(sizeof(hios_vfs_rpc_request_t) <= 4096u,
+               "VFS RPC request must fit one 4 KiB shared page");
+_Static_assert(sizeof(hios_vfs_rpc_response_t) <= 4096u,
+               "VFS RPC response must fit one 4 KiB shared page");
+
 static int memory_ranges_overlap(const void *left, size_t left_bytes,
                                  const void *right, size_t right_bytes)
 {
@@ -135,6 +140,9 @@ hios_vfs_status_t hios_vfs_rpc_grant_client(
         session_out == NULL || rights == 0u ||
         (rights & ~HIOS_VFS_RPC_RIGHT_ALL) != 0u ||
         memory_ranges_overlap(server, sizeof(*server),
+                              session_out, sizeof(*session_out)) ||
+        memory_ranges_overlap(server->namespace_ref,
+                              sizeof(*server->namespace_ref),
                               session_out, sizeof(*session_out)))
         return HIOS_VFS_BAD_ARGUMENT;
 
