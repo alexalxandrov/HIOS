@@ -320,7 +320,7 @@ hios_gfx_status_t hios_gfx_scene_render_chrome(
         size_t codepoint_count = 0u;
         if (!decode_title_utf8(window->title, window->title_length,
                                codepoints, &codepoint_count))
-            return HIOS_GFX_BAD_ARGUMENT;
+            return HIOS_GFX_CORRUPT_STATE;
         if (codepoint_count != 0u) {
             needs_font = 1;
             status = preflight_title_glyphs(
