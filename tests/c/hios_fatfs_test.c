@@ -244,6 +244,8 @@ static void test_gpt_and_fat32_mount(void)
 
     hios_fatfs_stat_t stat;
     memset(&stat, 0, sizeof(stat));
+    CHECK(hios_fatfs_stat(&volume, "/", 1u, &stat) == HIOS_FATFS_OK);
+    CHECK((stat.attributes & AM_DIR) != 0u);
     hios_fatfs_status_t stat_status =
         hios_fatfs_stat(&volume, "/HELLO.TXT", 10u, &stat);
     CHECK(stat_status == HIOS_FATFS_OK);
@@ -279,6 +281,8 @@ static void test_gpt_and_fat32_mount(void)
     hios_vfs_namespace_t namespace;
     hios_vfs_mount_id_t mount_id;
     hios_vfs_file_t file, stale_file;
+    hios_vfs_dir_t directory_handle;
+    hios_vfs_dirent_t directory_entry;
     hios_vfs_node_t node;
     size_t namespace_bytes = 0u;
     char namespace_output[16] = {0};
@@ -287,6 +291,17 @@ static void test_gpt_and_fat32_mount(void)
           hios_vfs_fatfs_backend(), &volume, &mount_id) == HIOS_VFS_OK);
     CHECK(hios_vfs_namespace_stat(&namespace, "/HELLO.TXT", 10u, &node) == HIOS_VFS_OK);
     CHECK(node.type == HIOS_VFS_NODE_REGULAR && node.size == 12u);
+    CHECK(hios_vfs_namespace_opendir(&namespace, "/", 1u,
+          &directory_handle) == HIOS_VFS_OK);
+    CHECK(hios_vfs_namespace_unmount(&namespace, mount_id) == HIOS_VFS_BUSY);
+    CHECK(hios_vfs_namespace_readdir(&namespace, directory_handle,
+          &directory_entry) == HIOS_VFS_OK);
+    CHECK(strcmp(directory_entry.name, "HELLO.TXT") == 0);
+    CHECK(directory_entry.type == HIOS_VFS_NODE_REGULAR &&
+          directory_entry.size == 12u);
+    CHECK(hios_vfs_namespace_readdir(&namespace, directory_handle,
+          &directory_entry) == HIOS_VFS_END_OF_DIRECTORY);
+    CHECK(hios_vfs_namespace_closedir(&namespace, directory_handle) == HIOS_VFS_OK);
     CHECK(hios_vfs_namespace_open(&namespace, "/HELLO.TXT", 10u, &file) == HIOS_VFS_OK);
     CHECK(hios_vfs_namespace_unmount(&namespace, mount_id) == HIOS_VFS_BUSY);
     CHECK(hios_vfs_namespace_read(&namespace, file, 6u, namespace_output,
