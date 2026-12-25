@@ -43,3 +43,5 @@ All tokens and source changes in this increment are authored within HIOS and ret
 ## Validation
 
 The existing window-chrome host regression test now verifies that the exported glass and titlebar style structs are backed by the centralized token definitions. The Graphics Host Core workflow is expected to compile the updated source and run the CMake/CTest and sanitizer suites on the exact pull-request head.
+
+- The original dark desktop wallpaper uses dedicated gradient, diffuse-glow and layered-wave color tokens.
