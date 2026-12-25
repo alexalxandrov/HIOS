@@ -150,7 +150,94 @@ def main() -> int:
     )
 
     edit(
-        "include/arch/x86/arch/kernel/vspace.h",
+        "include/arch/x86/arch/kernel/elf.h",
+        "#define EM_X86_64  62 /* AMD x86-64 */",
+        "#define EM_X86_64  62 /* AMD x86-64 */\n"
+        "#define ELF_PF_X   1u\n"
+        "#define ELF_PF_W   2u\n"
+        "#define ELF_PF_R   4u",
+        label="ELF PT_LOAD permission flags",
+    )
+
+    edit(
+        "include/arch/x86/arch/kernel/elf.h",
+        "void elf_load(Elf_Header_t *elfFile, seL4_Word offset);",
+        "void elf_load(Elf_Header_t *elfFile, seL4_Word offset);\n"
+        "bool_t elf_getPagePermissions(Elf_Header_t *elfFile, vptr_t page_vaddr,\n"
+        "                              bool_t *covered, bool_t *writable,\n"
+        "                              bool_t *executable);",
+        label="ELF per-page permission query API",
+    )
+
+    edit(
+        "src/arch/x86/kernel/elf.c",
+        "            phdr[i].p_memsz > ~0UL - phdr[i].p_vaddr) {",
+        "            phdr[i].p_memsz > ~0UL - phdr[i].p_vaddr ||\n"
+        "            (phdr[i].p_memsz > 0 &&\n"
+        "             phdr[i].p_vaddr + phdr[i].p_memsz >\n"
+        "                 ~0UL - (BIT(PAGE_BITS) - 1))) {",
+        label="ELF segment page-rounding overflow rejection",
+    )
+
+    edit(
+        "src/arch/x86/kernel/elf.c",
+        "BOOT_CODE void elf_load(Elf_Header_t *elfFile, seL4_Word offset)",
+        "BOOT_CODE bool_t elf_getPagePermissions(Elf_Header_t *elfFile, vptr_t page_vaddr,\n"
+        "                                       bool_t *covered, bool_t *writable,\n"
+        "                                       bool_t *executable)\n"
+        "{\n"
+        "    Elf_Phdr_t *phdr;\n"
+        "    vptr_t page_end;\n"
+        "    vptr_t segment_start;\n"
+        "    vptr_t segment_end;\n"
+        "    uint32_t flags = 0;\n"
+        "    uint32_t i;\n"
+        "    bool_t found = false;\n"
+        "\n"
+        "    if (elfFile == NULL || covered == NULL || writable == NULL ||\n"
+        "        executable == NULL || !IS_ALIGNED(page_vaddr, PAGE_BITS) ||\n"
+        "        page_vaddr > ~0UL - BIT(PAGE_BITS)) {\n"
+        "        return false;\n"
+        "    }\n"
+        "    page_end = page_vaddr + BIT(PAGE_BITS);\n"
+        "    phdr = (Elf_Phdr_t *)((paddr_t)elfFile + elfFile->e_phoff);\n"
+        "    for (i = 0; i < elfFile->e_phnum; i++) {\n"
+        "        if (phdr[i].p_type != PT_LOAD || phdr[i].p_memsz == 0) {\n"
+        "            continue;\n"
+        "        }\n"
+        "        segment_start = ROUND_DOWN(phdr[i].p_vaddr, PAGE_BITS);\n"
+        "        segment_end = phdr[i].p_vaddr + phdr[i].p_memsz;\n"
+        "        if (segment_end > ~0UL - (BIT(PAGE_BITS) - 1)) {\n"
+        "            return false;\n"
+        "        }\n"
+        "        segment_end = ROUND_UP(segment_end, PAGE_BITS);\n"
+        "        if (page_vaddr < segment_end && segment_start < page_end) {\n"
+        "            flags |= phdr[i].p_flags & (ELF_PF_R | ELF_PF_W | ELF_PF_X);\n"
+        "            found = true;\n"
+        "        }\n"
+        "    }\n"
+        "\n"
+        "    *covered = found;\n"
+        "    *writable = false;\n"
+        "    *executable = false;\n"
+        "    if (!found) {\n"
+        "        return true;\n"
+        "    }\n"
+        "    if (!(flags & ELF_PF_R) ||\n"
+        "        ((flags & ELF_PF_W) && (flags & ELF_PF_X))) {\n"
+        "        return false;\n"
+        "    }\n"
+        "    *writable = (flags & ELF_PF_W) != 0;\n"
+        "    *executable = (flags & ELF_PF_X) != 0;\n"
+        "    return true;\n"
+        "}\n"
+        "\n"
+        "BOOT_CODE void elf_load(Elf_Header_t *elfFile, seL4_Word offset)",
+        label="derive safe page rights from intersecting PT_LOAD segments",
+    )
+
+    edit(
+        "include/arch/x86/arch/kernel/boot.h",
         "pte_t CONST makeUserPTE(paddr_t paddr, vm_attributes_t vm_attr, vm_rights_t vm_rights);",
         "pte_t CONST makeUserPTE(paddr_t paddr, vm_attributes_t vm_attr, vm_rights_t vm_rights, bool_t executable);",
         label="X86 PTE builder declaration",
