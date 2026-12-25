@@ -206,8 +206,30 @@ def main() -> int:
     )
     edit(
         "src/arch/x86/64/kernel/vspace.c",
-        "                                     1,                      /* read_write           */",
-        "                                     WritableFromVMRights(cap_frame_cap_get_capFVMRights(frame_cap)), /* read_write */",
+        "    *(pt + GET_PT_INDEX(vptr)) = pte_new(\n"
+        "                                     !cap_frame_cap_get_capFExecute(frame_cap), /* xd                   */\n"
+        "                                     pptr_to_paddr(pptr),    /* page_base_address    */\n"
+        "                                     0,                      /* global               */\n"
+        "                                     0,                      /* pat                  */\n"
+        "                                     0,                      /* dirty                */\n"
+        "                                     0,                      /* accessed             */\n"
+        "                                     0,                      /* cache_disabled       */\n"
+        "                                     0,                      /* write_through        */\n"
+        "                                     1,                      /* super_user           */\n"
+        "                                     1,                      /* read_write           */\n"
+        "                                     1                       /* present              */",
+        "    *(pt + GET_PT_INDEX(vptr)) = pte_new(\n"
+        "                                     !cap_frame_cap_get_capFExecute(frame_cap), /* xd                   */\n"
+        "                                     pptr_to_paddr(pptr),    /* page_base_address    */\n"
+        "                                     0,                      /* global               */\n"
+        "                                     0,                      /* pat                  */\n"
+        "                                     0,                      /* dirty                */\n"
+        "                                     0,                      /* accessed             */\n"
+        "                                     0,                      /* cache_disabled       */\n"
+        "                                     0,                      /* write_through        */\n"
+        "                                     1,                      /* super_user           */\n"
+        "                                     WritableFromVMRights(cap_frame_cap_get_capFVMRights(frame_cap)), /* read_write */\n"
+        "                                     1                       /* present              */",
         label="boot PTE writable permission follows boot frame capability",
     )
 
