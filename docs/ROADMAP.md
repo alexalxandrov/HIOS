@@ -8,7 +8,14 @@ The owner approved [ADR-0009](adr/0009-isolated-vfs-service-v1.md), limited to t
 - First proof uses a deterministic in-memory read-only fixture. No physical device, DMA, IRQ, MMIO or write authority.
 - Current code is still Bootstrap-hosted. This is an approved target, not an implementation milestone.
 
-## Latest integration — 2026-12-25 (full-height framebuffer console, VFS RPC and window scene)
+## Latest integration — 2026-12-25 (VFS service v1 architecture approved)
+
+Current main: `a420fcf7fc9c4ed8a372bbeae9282d7e96f1416b`.
+
+- PR [#87](https://github.com/alexalxandrov/HIOS/pull/87) merged ADR-0009 and the detailed isolated VFS service v1 plan. This is a documentation/architecture milestone only: current VFS dispatch remains in Bootstrap. Implementation and exact-head validation are still required.
+- The approved scope is one dedicated, single-threaded VFS service TCB with separate CSpace/VSpace, unique endpoint badges, one private 4 KiB shared page per client, supervised lifecycle/restart and a read-only fixture first. Physical storage and write operations are excluded.
+
+## Previous integration — 2026-12-25 (full-height framebuffer console, VFS RPC and window scene)
 
 Current main: `51d3f6ccd6c6a92295407aadc046cb8a34031a53`.
 
