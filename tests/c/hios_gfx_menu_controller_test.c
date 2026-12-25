@@ -125,12 +125,18 @@ int main(void)
     CHECK(controller.active_menu_id == bar_hit.item_id);
 
     CHECK(hios_gfx_menu_controller_open(&controller, 10u) == HIOS_GFX_OK);
+    CHECK(hios_gfx_menu_controller_layout_active(
+          &controller, &HIOS_GFX_MENUBAR_DARK,
+          &HIOS_GFX_MENU_POPOVER_DARK, &font, 800u, 480u,
+          &layout) == HIOS_GFX_OK);
     CHECK(hios_gfx_menu_controller_hit_test_active(
           &controller, &HIOS_GFX_MENUBAR_DARK,
           &HIOS_GFX_MENU_POPOVER_DARK, &font,
           800u, 480u, layout.items[1].x + 4, layout.items[1].y + 4,
-          &popover_hit) == HIOS_GFX_OK ||
-          HIOS_GFX_MENU_POPOVER_HIT_DISABLED == popover_hit.kind);
+          &popover_hit) == HIOS_GFX_OK);
+    CHECK(popover_hit.kind == HIOS_GFX_MENU_POPOVER_HIT_DISABLED);
+    CHECK(hios_gfx_menu_controller_accept_hit(
+          &controller, &popover_hit, &command_id) == HIOS_GFX_BAD_ARGUMENT);
 
     hios_gfx_menu_controller_t before_invalid = controller;
     hios_gfx_menu_popover_t *bad_popovers[2] = { &first, &first };
