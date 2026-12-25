@@ -403,7 +403,7 @@ hios_vfs_status_t hios_vfs_namespace_opendir(
 }
 
 hios_vfs_status_t hios_vfs_namespace_readdir(
-    const hios_vfs_namespace_t *ns, hios_vfs_dir_t directory,
+    hios_vfs_namespace_t *ns, hios_vfs_dir_t directory,
     hios_vfs_dirent_t *result)
 {
     if (!namespace_valid(ns) || result == NULL ||
@@ -414,7 +414,7 @@ hios_vfs_status_t hios_vfs_namespace_readdir(
     if (!split_token(directory, &generation, &index) ||
         index >= HIOS_VFS_NS_MAX_HANDLES)
         return HIOS_VFS_STALE_HANDLE;
-    const hios_vfs_dir_handle_slot_t *slot = &ns->directories[index];
+    hios_vfs_dir_handle_slot_t *slot = &ns->directories[index];
     if (!slot->active || slot->generation != generation ||
         slot->mount_slot >= HIOS_VFS_NS_MAX_MOUNTS)
         return HIOS_VFS_STALE_HANDLE;
@@ -433,7 +433,7 @@ hios_vfs_status_t hios_vfs_namespace_readdir(
         &candidate, &next_cursor);
     if (status == HIOS_VFS_END_OF_DIRECTORY) {
         if (next_cursor < slot->cursor) return HIOS_VFS_CORRUPT;
-        ((hios_vfs_dir_handle_slot_t *)slot)->cursor = next_cursor;
+        slot->cursor = next_cursor;
         return status;
     }
     if (status != HIOS_VFS_OK) return status;
@@ -450,7 +450,7 @@ hios_vfs_status_t hios_vfs_namespace_readdir(
             return HIOS_VFS_CORRUPT;
     }
 
-    ((hios_vfs_dir_handle_slot_t *)slot)->cursor = next_cursor;
+    slot->cursor = next_cursor;
     *result = candidate;
     return HIOS_VFS_OK;
 }
