@@ -1,6 +1,6 @@
 # ADR-0010: Isolated GOP display service and scanout ownership
 
-- Status: ACCEPTED — project owner approval received 2026-12-25
+- Status: ACCEPTED — GOP delegation approved; physical mapping BLOCKED pending execute-permission decision (2026-12-25)
 - Date: 2026-12-25
 - Decision owner: HIOS project owner
 
@@ -19,7 +19,7 @@ The project owner explicitly approved delegation of narrowly bounded GOP framebu
 ### Authority granted to display service
 
 - Only the exact validated GOP framebuffer page range needed for scanout.
-- A bounded mapping with read/write permissions and execute-never semantics.
+- A bounded read/write mapping. **Execute-never is a required safety gate but is not currently expressible through the pinned stock seL4 x86 user-page mapping API.** Do not create the physical mapping until the decision in [the NX policy research note](../research/SEL4-X86-GOP-EXECUTE-POLICY.md) is resolved.
 - The mapping must use the architecture's correct device/uncached memory attributes; this must be verified against the pinned seL4 x86 implementation and firmware memory map before enabling writes.
 - Read-only display mode metadata: width, height, pitch/stride, pixel format and mapped byte length.
 - HIOS-owned compositor/render buffers and narrowly scoped IPC endpoints/shared pages as needed.
@@ -49,7 +49,7 @@ The project owner explicitly approved delegation of narrowly bounded GOP framebu
 1. Host-test a pure C scanout descriptor validator and rectangle/stride arithmetic.
 2. Build a deterministic in-memory display-service fixture and test it under ASan/UBSan.
 3. Add the dedicated display TCB, own CSpace/VSpace, resource-ledger identity and rollback journal.
-4. Delegate only the exact GOP frame range, with correct cache attributes, and prove no other physical range is mapped.
+4. Resolve the execute-disable policy before any GOP mapping: either implement and validate an HIOS-pinned seL4 kernel/API extension that sets XD, or obtain explicit approval for the residual executable mapping risk. Then delegate only the exact GOP frame range, with correct cache attributes, and prove no other physical range is mapped.
 5. Move routine scanout writes out of Bootstrap and into the service.
 6. Integrate the existing compositor and Tahoe-oriented shell incrementally.
 7. Run exact-head host, sanitizer, QEMU and UEFI/OVMF tests. Physical Target 001 testing remains a separately approved and controlled operation.
@@ -57,6 +57,7 @@ The project owner explicitly approved delegation of narrowly bounded GOP framebu
 ## Security and correctness constraints
 
 - No framebuffer mapping is created from unchecked firmware metadata.
+- Do not claim RW/NX while using the stock pinned seL4 x86 mapping path: its `makeUserPTE` implementation sets the XD bit to zero. The framebuffer mapping remains blocked until the execute policy is resolved.
 - Validate pitch >= minimum row bytes, width/height bounds, bytes-per-pixel and supported pixel layout.
 - Check every multiplication, addition, page-rounding operation and physical-end calculation for overflow.
 - The service must not assume GOP framebuffer memory is ordinary cacheable RAM.
