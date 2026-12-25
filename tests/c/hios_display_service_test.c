@@ -3,6 +3,8 @@
 
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 static hios_display_mode_t valid_mode(void)
 {
@@ -100,6 +102,65 @@ int main(void)
            HIOS_DISPLAY_BAD_ARGUMENT);
     assert(hios_display_validate_mode(&mode, NULL) ==
            HIOS_DISPLAY_BAD_ARGUMENT);
+
+    /* Deterministic in-memory scanout fixture: exact mapping length, BGRX
+       channel order, row padding and untouched page tail are all checked. */
+    hios_display_mode_t fixture = {
+        .physical_base = UINT64_C(0xe0000000),
+        .framebuffer_bytes = 24u,
+        .width = 2u,
+        .height = 2u,
+        .stride_bytes = 12u,
+        .pixel_format = HIOS_DISPLAY_PIXEL_BGRX8888
+    };
+    uint32_t source_pixels[4] = {
+        UINT32_C(0xffff0000), UINT32_C(0xff00ff00),
+        UINT32_C(0xff0000ff), UINT32_C(0xffffffff)
+    };
+    hios_gfx_surface_t source;
+    assert(hios_gfx_surface_init(&source, 2u, 2u, 2u,
+        HIOS_GFX_ARGB8888_PREMULTIPLIED, source_pixels,
+        sizeof(source_pixels)) == HIOS_GFX_OK);
+    uint8_t *memory = (uint8_t *)malloc(HIOS_DISPLAY_PAGE_BYTES);
+    assert(memory != NULL);
+    memset(memory, 0xa5, HIOS_DISPLAY_PAGE_BYTES);
+    assert(hios_display_present(&fixture, &source, memory,
+        HIOS_DISPLAY_PAGE_BYTES, UINT32_C(0xff000000)) == HIOS_DISPLAY_OK);
+    const uint8_t expected_bgrx[8] = {0u, 0u, 255u, 0u, 0u, 255u, 0u, 0u};
+    assert(memcmp(memory, expected_bgrx, sizeof(expected_bgrx)) == 0);
+    assert(memory[8] == 0xa5u && memory[9] == 0xa5u &&
+           memory[10] == 0xa5u && memory[11] == 0xa5u);
+    const uint8_t expected_second_row[8] = {
+        255u, 0u, 0u, 0u, 255u, 255u, 255u, 0u
+    };
+    assert(memcmp(memory + 12u, expected_second_row,
+                  sizeof(expected_second_row)) == 0);
+    assert(memory[20] == 0xa5u && memory[23] == 0xa5u &&
+           memory[HIOS_DISPLAY_PAGE_BYTES - 1u] == 0xa5u);
+
+    /* A short or oversized mapping is rejected before any write. */
+    memset(memory, 0x5a, HIOS_DISPLAY_PAGE_BYTES);
+    assert(hios_display_present(&fixture, &source, memory,
+        HIOS_DISPLAY_PAGE_BYTES - 1u, UINT32_C(0xff000000)) ==
+        HIOS_DISPLAY_BAD_LENGTH);
+    assert(memory[0] == 0x5au && memory[HIOS_DISPLAY_PAGE_BYTES - 1u] == 0x5au);
+    assert(hios_display_present(&fixture, &source, memory,
+        HIOS_DISPLAY_PAGE_BYTES + 1u, UINT32_C(0xff000000)) ==
+        HIOS_DISPLAY_BAD_LENGTH);
+    assert(memory[0] == 0x5au);
+
+    /* RGB565 is little-endian and follows the validated 16-bit stride. */
+    fixture.framebuffer_bytes = 8u;
+    fixture.stride_bytes = 4u;
+    fixture.pixel_format = HIOS_DISPLAY_PIXEL_RGB565_LE;
+    memset(memory, 0xa5, HIOS_DISPLAY_PAGE_BYTES);
+    assert(hios_display_present(&fixture, &source, memory,
+        HIOS_DISPLAY_PAGE_BYTES, UINT32_C(0xff000000)) == HIOS_DISPLAY_OK);
+    assert(memory[0] == 0x00u && memory[1] == 0xf8u);
+    assert(memory[2] == 0xe0u && memory[3] == 0x07u);
+    assert(memory[4] == 0x1fu && memory[5] == 0x00u);
+    assert(memory[6] == 0xffu && memory[7] == 0xffu);
+    free(memory);
 
     puts("HIOS_DISPLAY_SERVICE_TEST_PASS");
     return 0;
