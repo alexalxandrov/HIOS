@@ -397,7 +397,7 @@ hios_gfx_status_t hios_gfx_scene_render_chrome(
         size_t codepoint_count = 0u;
         if (!decode_title_utf8(window->title, window->title_length,
                                codepoints, &codepoint_count))
-            return HIOS_GFX_CORRUPT;
+            return HIOS_GFX_CORRUPT_STATE;
         status = hios_gfx_draw_window_chrome(
             window->surface, 0, 0,
             (int32_t)window->surface->width,
