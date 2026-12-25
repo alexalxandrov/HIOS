@@ -66,6 +66,14 @@ int main(void)
     CHECK(info.title_length == sizeof(title_utf8) - 1u);
     CHECK(strcmp(info.title, title_utf8) == 0);
 
+    /* Empty titles can still render the chrome without a font dependency. */
+    CHECK(hios_gfx_scene_set_title(&scene, window, NULL, 0u) == HIOS_GFX_OK);
+    CHECK(hios_gfx_scene_render_chrome(
+          &scene, NULL, &HIOS_GFX_WINDOW_CHROME_DARK,
+          workspace, sizeof(workspace)) == HIOS_GFX_OK);
+    CHECK(hios_gfx_scene_set_title(
+          &scene, window, title_utf8, sizeof(title_utf8) - 1u) == HIOS_GFX_OK);
+
     CHECK(hios_gfx_scene_clear_damage(&scene) == HIOS_GFX_OK);
     const size_t required = hios_gfx_window_chrome_workspace_bytes(
         &window_surface, 0, 0, 120, 64, &HIOS_GFX_WINDOW_CHROME_DARK);
