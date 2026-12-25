@@ -65,7 +65,7 @@ int main(void)
            HIOS_DISPLAY_OVERFLOW);
 
     mode = valid_mode();
-    mode.stride_bytes = UINT32_MAX;
+    mode.stride_bytes = UINT32_MAX - 3u;
     mode.framebuffer_bytes = (uint64_t)mode.stride_bytes * mode.height;
     assert(hios_display_validate_mode(&mode, &result) ==
            HIOS_DISPLAY_BAD_LENGTH);
