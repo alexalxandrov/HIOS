@@ -1098,8 +1098,9 @@ static seL4_Word hios_framebuffer_page_count;
 static seL4_Word hios_framebuffer_carve_step_count;
 static uint8_t hios_framebuffer_carve_size_bits[HIOS_FB_MAX_CARVE_STEPS];
 static uint64_t hios_framebuffer_mapping_bytes;
-static char hios_debug_screen_lines[HIOS_FB_DEBUG_ROWS][HIOS_FB_DEBUG_COLS + 1u];
+static char hios_debug_screen_lines[HIOS_FB_DEBUG_MAX_ROWS][HIOS_FB_DEBUG_COLS + 1u];
 static seL4_Word hios_debug_screen_line_count;
+static seL4_Word hios_debug_screen_row_capacity;
 
 static void hios_debug_screen_log(const char *message);
 static int hios_debug_screen_verify(uint64_t *checksum_out);
@@ -1204,12 +1205,12 @@ static bool report_framebuffer_device_untyped(
     const uint64_t map_bytes = mapping_plan.mapped_bytes;
     printf("HIOS_FRAMEBUFFER_DEBUG_PLAN resolution=%ux%u pitch=%u panel=%ux%u "
            "required_bytes=%" PRIu64 " mapped_bytes=%" PRIu64
-           " pages=%u max_pages=%u span_bytes=%" PRIu64 "\n",
+           " pages=%u max_pages=%u vspace_span_bytes=%" PRIu64 "\n",
            (unsigned)fb->width, (unsigned)fb->height, (unsigned)fb->pitch,
-           HIOS_FB_DEBUG_WIDTH_PIXELS, HIOS_FB_DEBUG_TOTAL_HEIGHT_PIXELS,
+           HIOS_FB_DEBUG_WIDTH_PIXELS, (unsigned)fb->height,
            mapping_plan.required_bytes, mapping_plan.mapped_bytes,
            (unsigned)mapping_plan.page_count, HIOS_FB_MAX_FRAME_PAGES,
-           HIOS_FB_PAGE_TABLE_SPAN_BYTES);
+           HIOS_FB_VSPACE_SPAN_BYTES);
 
     const uint64_t framebuffer_end = fb->addr + map_bytes;
     const seL4_Word count = bootinfo->untyped.end - bootinfo->untyped.start;
@@ -5688,7 +5689,7 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
         virtual_map_start + hios_framebuffer_mapping_bytes;
     const uint64_t page_table_span = HIOS_FB_PAGE_TABLE_SPAN_BYTES;
     if ((virtual_map_start & (page_table_span - 1u)) != 0 ||
-        hios_framebuffer_mapping_bytes > page_table_span) {
+        hios_framebuffer_mapping_bytes > HIOS_FB_VSPACE_SPAN_BYTES) {
         puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR high_vspace_extent_not_aligned_or_too_large");
         return -1;
     }
@@ -5696,7 +5697,14 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
     const seL4_Word actual_slots =
         hios_framebuffer_carve_step_count + page_count;
     const seL4_Word base_required_slots = actual_slots < 2 ? 2 : actual_slots;
-    const seL4_Word page_table_slot_count = 3u; /* PDPT + PD + PT */
+    const seL4_Word page_table_count =
+        (page_count + HIOS_FB_PAGES_PER_PAGE_TABLE - 1u) /
+        HIOS_FB_PAGES_PER_PAGE_TABLE;
+    if (page_table_count == 0 || page_table_count > HIOS_FB_MAX_PAGE_TABLES) {
+        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR invalid_page_table_count");
+        return -1;
+    }
+    const seL4_Word page_table_slot_count = 2u + page_table_count;
     if (page_table_slot_count > (seL4_Word)-1 - base_required_slots) {
         puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR cspace_slot_extent_overflow");
         return -1;
@@ -5711,7 +5719,7 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
 
     const seL4_CPtr page_table_pdpt_slot = reserved_slots + actual_slots;
     const seL4_CPtr page_table_pd_slot = page_table_pdpt_slot + 1u;
-    const seL4_CPtr page_table_pt_slot = page_table_pd_slot + 1u;
+    const seL4_CPtr page_table_pt_first_slot = page_table_pd_slot + 1u;
     const untyped_candidate_t page_table_source =
         select_smallest_ram_untyped(bootinfo, HIOS_FB_PAGE_TABLE_MIN_UNTYPED_BITS);
     if (!page_table_source.found) {
@@ -5727,26 +5735,28 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
                         "framebuffer_pdpt_destination") != 0 ||
         require_cap_tag(page_table_pd_slot, HIOS_CAP_TAG_NULL,
                         "framebuffer_pd_destination") != 0 ||
-        require_cap_tag(page_table_pt_slot, HIOS_CAP_TAG_NULL,
-                        "framebuffer_pt_destination") != 0 ||
         require_cap_tag(page_table_source.cap, HIOS_CAP_TAG_UNTYPED,
                         "framebuffer_page_table_source") != 0) {
         puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR high_vspace_cap_invariant_failed");
         return -1;
     }
+    for (seL4_Word i = 0; i < page_table_count; ++i) {
+        if (require_cap_tag(page_table_pt_first_slot + i, HIOS_CAP_TAG_NULL,
+                            "framebuffer_pt_destination") != 0) return -1;
+    }
     const seL4_Word page_table_source_bytes =
         (seL4_Word)1 << page_table_source.descriptor.sizeBits;
-    printf("HIOS_FRAMEBUFFER_PAGE_TABLE_PLAN hierarchy=PDPT+PD+PT"
+    printf("HIOS_FRAMEBUFFER_PAGE_TABLE_PLAN hierarchy=PDPT+PD+PTs"
            " source_slot=%" PRIuPTR " base=0x%" PRIxPTR " end=0x%" PRIxPTR
            " size_bits=%u pdpt_slot=%" PRIuPTR
-           " pd_slot=%" PRIuPTR " pt_slot=%" PRIuPTR
-           " root_vaddr=0x%" PRIx64 " map_end=0x%" PRIx64 "\n",
+           " pd_slot=%" PRIuPTR " pt_first_slot=%" PRIuPTR
+           " pt_count=%" PRIuPTR " root_vaddr=0x%" PRIx64 " map_end=0x%" PRIx64 "\n",
            (uintptr_t)page_table_source.cap,
            (uintptr_t)page_table_source.descriptor.paddr,
            (uintptr_t)(page_table_source.descriptor.paddr + page_table_source_bytes),
            (unsigned)page_table_source.descriptor.sizeBits,
            (uintptr_t)page_table_pdpt_slot, (uintptr_t)page_table_pd_slot,
-           (uintptr_t)page_table_pt_slot, virtual_map_start, virtual_map_end);
+           (uintptr_t)page_table_pt_first_slot, (uintptr_t)page_table_count, virtual_map_start, virtual_map_end);
     hios_debug_screen_log("GOP OFFSET RETYPE TEST BEGIN");
     if (exercise_framebuffer_device_untyped_offset_retype(
             hios_framebuffer_device_untyped_slot,
@@ -5889,15 +5899,14 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
         puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR pd_retype_failed");
         return -1;
     }
-    const seL4_Error pt_retype = seL4_Untyped_Retype(
-        hios_framebuffer_page_table_source_slot, seL4_X86_PageTableObject, 0,
-        seL4_CapInitThreadCNode, 0, 0, page_table_pt_slot, 1);
-    printf("HIOS_FRAMEBUFFER_HIERARCHY_RETYPE name=PT slot=%" PRIuPTR
-           " result=%u\n", (uintptr_t)page_table_pt_slot, (unsigned)pt_retype);
-    if (pt_retype != seL4_NoError ||
-        seL4_DebugCapIdentify(page_table_pt_slot) == HIOS_CAP_TAG_NULL) {
-        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR pt_retype_failed");
-        return -1;
+    for (seL4_Word i = 0; i < page_table_count; ++i) {
+        const seL4_CPtr pt_slot = page_table_pt_first_slot + i;
+        const seL4_Error pt_retype = seL4_Untyped_Retype(
+            hios_framebuffer_page_table_source_slot, seL4_X86_PageTableObject, 0,
+            seL4_CapInitThreadCNode, 0, 0, pt_slot, 1);
+        if (pt_retype != seL4_NoError || seL4_DebugCapIdentify(pt_slot) == HIOS_CAP_TAG_NULL) {
+            puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR pt_retype_failed"); return -1;
+        }
     }
 
     const seL4_Error pdpt_map = seL4_X86_PDPT_Map(
@@ -5918,21 +5927,19 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
         puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR pd_map_failed");
         return -1;
     }
-    const seL4_Error pt_map = seL4_X86_PageTable_Map(
-        page_table_pt_slot, seL4_CapInitThreadVSpace,
-        (seL4_Word)virtual_map_start, seL4_X86_Default_VMAttributes);
-    printf("HIOS_FRAMEBUFFER_HIERARCHY_MAP level=PT vaddr=0x%" PRIx64
-           " result=%u\n", virtual_map_start, (unsigned)pt_map);
-    if (pt_map != seL4_NoError) {
-        puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR pt_map_failed");
-        return -1;
+    for (seL4_Word i = 0; i < page_table_count; ++i) {
+        const uint64_t pt_vaddr = virtual_map_start + (uint64_t)i * HIOS_FB_PAGE_TABLE_SPAN_BYTES;
+        const seL4_CPtr pt_slot = page_table_pt_first_slot + i;
+        const seL4_Error pt_map = seL4_X86_PageTable_Map(pt_slot, seL4_CapInitThreadVSpace,
+            (seL4_Word)pt_vaddr, seL4_X86_Default_VMAttributes);
+        if (pt_map != seL4_NoError) { puts("HIOS_FRAMEBUFFER_PROGRESS_ERROR pt_map_failed"); return -1; }
     }
-    printf("HIOS_FRAMEBUFFER_PAGE_TABLE_READY hierarchy=PDPT+PD+PT"
-           " pdpt_slot=%" PRIuPTR " pd_slot=%" PRIuPTR " pt_slot=%" PRIuPTR
+    printf("HIOS_FRAMEBUFFER_PAGE_TABLE_READY hierarchy=PDPT+PD+PTs"
+           " pdpt_slot=%" PRIuPTR " pd_slot=%" PRIuPTR " pt_first_slot=%" PRIuPTR " pt_count=%" PRIuPTR
            " root_vaddr=0x%" PRIx64 " result=0\n",
            (uintptr_t)page_table_pdpt_slot, (uintptr_t)page_table_pd_slot,
-           (uintptr_t)page_table_pt_slot, virtual_map_start);
-    hios_framebuffer_page_table_slot = page_table_pt_slot;
+           (uintptr_t)page_table_pt_first_slot, (uintptr_t)page_table_count, virtual_map_start);
+    hios_framebuffer_page_table_slot = page_table_pt_first_slot;
     hios_framebuffer_page_table_vaddr = virtual_map_start;
     hios_framebuffer_page_table_mapped = true;
     hios_debug_screen_log("GOP HIGH VSPACE HIERARCHY READY");
@@ -5959,9 +5966,9 @@ static int prepare_hios_framebuffer(const seL4_BootInfo *bootinfo)
         puts("HIOS_DEBUG_SCREEN_READBACK_FAILED");
         return -1;
     }
-    printf("HIOS_DEBUG_SCREEN_READY cols=%u rows=%u cell_width=%u char_height=%u top_pixels=%u"
+    printf("HIOS_DEBUG_SCREEN_READY cols=%u rows=%" PRIuPTR " cell_width=%u char_height=%u top_pixels=%u"
            " mapped_pages=%" PRIuPTR " checksum=0x%016" PRIx64 "\n",
-           HIOS_FB_DEBUG_COLS, HIOS_FB_DEBUG_ROWS, HIOS_FB_DEBUG_CELL_WIDTH,
+           HIOS_FB_DEBUG_COLS, (uintptr_t)hios_debug_screen_row_capacity, HIOS_FB_DEBUG_CELL_WIDTH,
            HIOS_FB_DEBUG_CHAR_HEIGHT, HIOS_FB_DEBUG_TOP_PIXELS,
            (uintptr_t)page_count, debug_screen_checksum);
     printf("HIOS_FRAMEBUFFER_MAP_READY pages=%" PRIuPTR
@@ -6049,10 +6056,20 @@ static void hios_debug_screen_log(const char *message)
         return;
     }
 
-    if (hios_debug_screen_line_count >= HIOS_FB_DEBUG_ROWS) {
+    if (hios_framebuffer_mapped) {
+        const hios_multiboot2_fb_t *fb = &hios_framebuffer_info;
+        hios_debug_screen_row_capacity =
+            (fb->height - HIOS_FB_DEBUG_TOP_PIXELS) / HIOS_FB_DEBUG_CHAR_HEIGHT;
+        if (hios_debug_screen_row_capacity > HIOS_FB_DEBUG_MAX_ROWS) {
+            hios_debug_screen_row_capacity = HIOS_FB_DEBUG_MAX_ROWS;
+        }
+    }
+    const seL4_Word capacity = hios_debug_screen_row_capacity ?
+        hios_debug_screen_row_capacity : HIOS_FB_DEBUG_MAX_ROWS;
+    if (hios_debug_screen_line_count >= capacity) {
         memmove(hios_debug_screen_lines[0], hios_debug_screen_lines[1],
-                (HIOS_FB_DEBUG_ROWS - 1u) * sizeof(hios_debug_screen_lines[0]));
-        hios_debug_screen_line_count = HIOS_FB_DEBUG_ROWS - 1u;
+                (capacity - 1u) * sizeof(hios_debug_screen_lines[0]));
+        hios_debug_screen_line_count = capacity - 1u;
     }
 
     char *line = hios_debug_screen_lines[hios_debug_screen_line_count++];
@@ -6072,7 +6089,8 @@ static void hios_debug_screen_log(const char *message)
     volatile uint32_t *framebuffer =
         (volatile uint32_t *)(uintptr_t)HIOS_FB_BANNER_VADDR;
 
-    for (unsigned y = 0; y < HIOS_FB_DEBUG_HEIGHT_PIXELS; ++y) {
+    for (unsigned y = 0; y < hios_debug_screen_row_capacity *
+                              HIOS_FB_DEBUG_CHAR_HEIGHT; ++y) {
         volatile uint32_t *row =
             (volatile uint32_t *)((uintptr_t)framebuffer +
                                   (uint64_t)(HIOS_FB_DEBUG_TOP_PIXELS + y) * fb->pitch);
@@ -6115,7 +6133,7 @@ static int hios_debug_screen_verify(uint64_t *checksum_out)
         (volatile uint32_t *)(uintptr_t)HIOS_FB_BANNER_VADDR;
     uint64_t checksum = UINT64_C(1469598103934665603);
 
-    for (unsigned y = 0; y < HIOS_FB_DEBUG_HEIGHT_PIXELS; ++y) {
+    for (unsigned y = 0; y < hios_debug_screen_row_capacity * HIOS_FB_DEBUG_CHAR_HEIGHT; ++y) {
         volatile uint32_t *row =
             (volatile uint32_t *)((uintptr_t)framebuffer +
                                   (uint64_t)(HIOS_FB_DEBUG_TOP_PIXELS + y) * fb->pitch);
@@ -6150,9 +6168,9 @@ static int hios_debug_screen_verify(uint64_t *checksum_out)
     }
 
     *checksum_out = checksum;
-    printf("HIOS_DEBUG_SCREEN_READBACK_PASS cols=%u rows=%u cell_width=%u char_height=%u top_pixels=%u"
+    printf("HIOS_DEBUG_SCREEN_READBACK_PASS cols=%u rows=%" PRIuPTR " cell_width=%u char_height=%u top_pixels=%u"
            " checksum=0x%016" PRIx64 "\n",
-           HIOS_FB_DEBUG_COLS, HIOS_FB_DEBUG_ROWS, HIOS_FB_DEBUG_CELL_WIDTH,
+           HIOS_FB_DEBUG_COLS, (uintptr_t)hios_debug_screen_row_capacity, HIOS_FB_DEBUG_CELL_WIDTH,
            HIOS_FB_DEBUG_CHAR_HEIGHT, HIOS_FB_DEBUG_TOP_PIXELS, checksum);
     return 0;
 }

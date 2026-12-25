@@ -32,24 +32,28 @@ int main(void)
     hios_framebuffer_descriptor_t fb = mode(1280, 800, 5120);
     CHECK(hios_framebuffer_plan_debug_mapping(&fb, &plan) == HIOS_FB_PLAN_OK);
     CHECK(plan.framebuffer_bytes == UINT64_C(4096000));
-    CHECK(plan.required_bytes == UINT64_C(1350400));
-    CHECK(plan.mapped_bytes == UINT64_C(1351680));
-    CHECK(plan.page_count == 330u);
+    CHECK(plan.required_bytes == UINT64_C(4094720));
+    CHECK(plan.mapped_bytes == UINT64_C(4096000));
+    CHECK(plan.page_count == 1000u);
 
     fb = mode(1920, 1080, 7680);
     CHECK(hios_framebuffer_plan_debug_mapping(&fb, &plan) == HIOS_FB_PLAN_OK);
     CHECK(plan.framebuffer_bytes == UINT64_C(8294400));
-    CHECK(plan.required_bytes == UINT64_C(2023680));
-    CHECK(plan.mapped_bytes == UINT64_C(2027520));
-    CHECK(plan.page_count == 495u);
-    CHECK(plan.mapped_bytes <= HIOS_FB_PAGE_TABLE_SPAN_BYTES);
+    CHECK(plan.required_bytes == UINT64_C(8290560));
+    CHECK(plan.mapped_bytes == UINT64_C(8294400));
+    CHECK(plan.page_count == 2025u);
+    CHECK(plan.mapped_bytes <= HIOS_FB_VSPACE_SPAN_BYTES);
     CHECK(plan.page_count <= HIOS_FB_MAX_FRAME_PAGES);
 
     fb = mode(1600, 900, 6400);
     CHECK(hios_framebuffer_plan_debug_mapping(&fb, &plan) == HIOS_FB_PLAN_OK);
-    CHECK(plan.page_count == 412u);
+    CHECK(plan.page_count == 1406u);
 
     fb = mode(2560, 1440, 10240);
+    CHECK(hios_framebuffer_plan_debug_mapping(&fb, &plan) == HIOS_FB_PLAN_OK);
+    CHECK(plan.page_count == 3599u);
+
+    fb = mode(3840, 2160, 15360);
     CHECK(hios_framebuffer_plan_debug_mapping(&fb, &plan) ==
           HIOS_FB_PLAN_EXCEEDS_MAPPING_LIMIT);
 
@@ -63,7 +67,7 @@ int main(void)
     CHECK(hios_framebuffer_plan_debug_mapping(&fb, &plan) ==
           HIOS_FB_PLAN_UNSUPPORTED_MODE);
     fb.width = 1920;
-    fb.height = HIOS_FB_DEBUG_TOTAL_HEIGHT_PIXELS - 1u;
+    fb.height = HIOS_FB_DEBUG_MIN_HEIGHT_PIXELS - 1u;
     CHECK(hios_framebuffer_plan_debug_mapping(&fb, &plan) ==
           HIOS_FB_PLAN_UNSUPPORTED_MODE);
     fb.height = 1080;

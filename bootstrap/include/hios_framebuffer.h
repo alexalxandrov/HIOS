@@ -1,21 +1,24 @@
-/* HIOS bounded GOP debug-surface geometry. SPDX-License-Identifier: MIT. */
+/* HIOS full-height GOP text-console geometry. SPDX-License-Identifier: MIT. */
 #ifndef HIOS_FRAMEBUFFER_H
 #define HIOS_FRAMEBUFFER_H
 
 #include <stdint.h>
 
 #define HIOS_FB_DEBUG_COLS 80u
-#define HIOS_FB_DEBUG_ROWS 16u
+#define HIOS_FB_DEBUG_MAX_ROWS 280u
 #define HIOS_FB_DEBUG_GLYPH_SCALE 2u
 #define HIOS_FB_DEBUG_CELL_WIDTH (6u * HIOS_FB_DEBUG_GLYPH_SCALE)
 #define HIOS_FB_DEBUG_CHAR_HEIGHT (8u * HIOS_FB_DEBUG_GLYPH_SCALE)
 #define HIOS_FB_DEBUG_TOP_PIXELS 8u
 #define HIOS_FB_DEBUG_WIDTH_PIXELS (HIOS_FB_DEBUG_COLS * HIOS_FB_DEBUG_CELL_WIDTH)
-#define HIOS_FB_DEBUG_HEIGHT_PIXELS (HIOS_FB_DEBUG_ROWS * HIOS_FB_DEBUG_CHAR_HEIGHT)
-#define HIOS_FB_DEBUG_TOTAL_HEIGHT_PIXELS (HIOS_FB_DEBUG_TOP_PIXELS + HIOS_FB_DEBUG_HEIGHT_PIXELS)
+#define HIOS_FB_DEBUG_MIN_HEIGHT_PIXELS (HIOS_FB_DEBUG_TOP_PIXELS + HIOS_FB_DEBUG_CHAR_HEIGHT)
+
 #define HIOS_FB_PAGE_SIZE 4096u
-#define HIOS_FB_MAX_FRAME_PAGES 512u
+#define HIOS_FB_MAX_FRAME_PAGES 4096u
 #define HIOS_FB_PAGE_TABLE_SPAN_BYTES (UINT64_C(1) << 21)
+#define HIOS_FB_VSPACE_SPAN_BYTES (UINT64_C(1) << 30)
+#define HIOS_FB_PAGES_PER_PAGE_TABLE 512u
+#define HIOS_FB_MAX_PAGE_TABLES (HIOS_FB_MAX_FRAME_PAGES / HIOS_FB_PAGES_PER_PAGE_TABLE)
 
 typedef struct {
     uint64_t address;
@@ -45,8 +48,8 @@ typedef enum {
 } hios_framebuffer_plan_status_t;
 
 /*
- * Calculate the exact bounded byte extent touched by HIOS's top-left debug
- * surface. The full framebuffer is not mapped by this early bootstrap path.
+ * Calculate the exact byte extent needed for the fixed-width console through
+ * the final complete text row of the supplied framebuffer.
  */
 hios_framebuffer_plan_status_t hios_framebuffer_plan_debug_mapping(
     const hios_framebuffer_descriptor_t *framebuffer,
