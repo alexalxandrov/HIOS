@@ -245,7 +245,7 @@ static int hios_vfs_rpc_client_call(
      * endpoint send/receive pair.
      */
     const seL4_MessageInfo_t reply = seL4_CallWithMRs(
-        1, seL4_MessageInfo_new(
+        6, seL4_MessageInfo_new(
             HIOS_VFS_RPC_ENDPOINT_REQUEST_LABEL, 0, 0, 0),
         seL4_Null, seL4_Null, seL4_Null, seL4_Null);
     __asm__ volatile("mfence" ::: "memory");
@@ -266,7 +266,7 @@ static int hios_service_vfs_rpc_client_test(void)
     hios_vfs_rpc_shared_page_t *shared =
         (hios_vfs_rpc_shared_page_t *)(uintptr_t)HIOS_SERVICE_SHARED_VADDR;
     if (shared->session == 0u) return -1;
-    seL4_SendWithMRs(1, seL4_MessageInfo_new(
+    seL4_SendWithMRs(6, seL4_MessageInfo_new(
         HIOS_VFS_RPC_ENDPOINT_CLIENT_READY_LABEL, 0, 0, 0),
         seL4_Null, seL4_Null, seL4_Null, seL4_Null);
 
