@@ -18,7 +18,7 @@ Directory handles are per-session and fixed-capacity. Session revocation closes 
 
 ## Security and protocol rules
 
-- The caller badge is taken from kernel IPC receive metadata on a dedicated VFS endpoint. It is never accepted from the shared packet.
+- The caller badge is taken from kernel IPC receive metadata on a dedicated VFS endpoint. The client's endpoint capability is minted with CanWrite and CanGrantReply, permitting Call/Reply while binding the badge. The badge is never accepted from the shared packet.
 - The VFS endpoint is separate from the legacy service request/response and monitor/fault endpoints.
 - The isolated client uses explicit-register seL4_CallWithMRs; the root receiver uses the one-shot kernel reply capability via seL4_Reply. There is no blocking response-endpoint send.
 - Receive polling has a finite invariant-TSC deadline and poll budget, yields at child priority, and restores root priority on every exit.
