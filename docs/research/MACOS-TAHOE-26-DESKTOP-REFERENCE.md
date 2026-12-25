@@ -91,7 +91,29 @@ HIOS rules:
 | Motion | Duration/easing/interruptibility and reduced-motion | Not implemented | Deterministic animation timeline tests |
 | Display service | Isolated scanout owner with bounded GOP access | Bootstrap diagnostic framebuffer only | Service isolation + QEMU/OVMF scanout evidence |
 
-## 4. Pixel-accuracy workflow
+## 4. Selective Windows-derived functionality
+
+macOS Tahoe remains the visual and interaction baseline. Windows 11 is a secondary donor for specific workflow features where its behavior is useful and can be integrated without changing HIOS's overall desktop grammar.
+
+Approved candidates for independent HIOS implementation:
+- **Snap Layouts / Snap Assist:** predefined 2-, 3- and 4-window arrangements, with keyboard, pointer and touch activation; dynamically resize adjacent windows and expose candidate windows to fill remaining slots.
+- **Snap Groups:** preserve an identified arrangement of windows so a user can restore a work context after switching tasks.
+- **Task View / virtual desktops:** provide a visual overview for windows and workspaces, with keyboard shortcuts to create, move and switch workspaces.
+- **Keyboard-first window navigation:** provide deterministic task switching and predictable keyboard focus traversal.
+
+Integration rules:
+- These are HIOS features, not a Windows taskbar or a Windows visual skin.
+- Snap overlays and workspace previews use the HIOS/Tahoe material and motion system.
+- The macOS-style Dock, transparent menu bar, app menu conventions and window chrome remain the primary identity.
+- Do not copy proprietary Windows implementation code or binaries. Reuse only independently licensed open-source components after provenance and license review.
+- The window manager owns geometry and focus policy; the compositor only renders the resulting state.
+
+Microsoft references:
+- Snap windows, Snap Assist, Snap Layouts and Snap Groups: https://support.microsoft.com/en-us/windows/experience/snap-your-windows
+- Task View, Alt+Tab and multiple desktops: https://support.microsoft.com/en-gb/windows/experience/how-to-multitask-in-windows
+- Windows 11 Snap Layouts overview: https://www.microsoft.com/en-us/windows/learning-center/organize-desktop-snap-layouts
+
+## 5. Pixel-accuracy workflow
 
 For every visual component:
 1. Capture a Tahoe 26 reference at a documented display resolution, scale, appearance, wallpaper and state.
@@ -105,7 +127,7 @@ For every visual component:
 
 Initial thresholds are not fixed in this document: establish them after the first lawful reference capture and renderer calibration. A single global pixel-diff score is insufficient for text and antialiased edges; evaluate geometry, text and materials separately.
 
-## 5. Donor and licensing policy
+## 6. Donor and licensing policy
 
 HIOS can study macOS, Windows, Linux, BSD, Redox, Genode and other systems. Code reuse is conditional, not automatic:
 - Never copy Apple proprietary source, private framework code, leaked code, decompiled implementation or restricted SDK material into HIOS.
@@ -115,7 +137,7 @@ HIOS can study macOS, Windows, Linux, BSD, Redox, Genode and other systems. Code
 - Windows may contribute ideas or eligible open-source components (for example, from independently licensed compatibility projects); proprietary Windows binaries/source are not a donor.
 - Keep HIOS-owned ABI and service boundaries. Do not import a complete desktop stack merely to gain one visual feature.
 
-## 6. Sources
+## 7. Sources
 
 Primary Apple references:
 - macOS Tahoe 26 introduction: https://www.apple.com/newsroom/2025/06/macos-tahoe-26-makes-the-mac-more-capable-productive-and-intelligent-than-ever/
@@ -133,6 +155,6 @@ Independent implementation observations (secondary, not normative):
 - MacStories macOS Tahoe review: https://www.macstories.net/stories/macos-26-tahoe-the-macstories-review/
 - The Verge Tahoe hands-on: https://www.theverge.com/apple/685052/apple-macos-tahoe-26-beta-hands-on-liquid-glass-themes-spotlight
 
-## 9. Current limitation
+## 8. Current limitation
 
 The current HIOS graphics implementation is a CPU-side renderer and window-scene foundation. It is not yet a display service, full compositor, window manager, desktop shell or Finder replacement. No source in this document claims otherwise.
