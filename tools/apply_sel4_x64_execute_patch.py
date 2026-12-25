@@ -246,6 +246,12 @@ def main() -> int:
         "        vmRights = maskVMRights(capVMRights, rightsFromWord(w_rightsMask));\n",
         "        vmRights = maskVMRights(capVMRights, rightsFromWord(w_rightsMask));\n"
         "#ifdef CONFIG_ARCH_X86_64\n"
+        "        if (((w_rightsMask >> seL4_CapRightsBits) & 1) &&\n"
+        "            cap_frame_cap_get_capFIsDevice(cap)) {\n"
+        "            userError(\"X86FrameMap: Execute requested for device frame.\");\n"
+        "            current_syscall_error.type = seL4_IllegalOperation;\n"
+        "            return EXCEPTION_SYSCALL_ERROR;\n"
+        "        }\n"
         "        executable = cap_frame_cap_get_capFExecute(cap) &&\n"
         "                     ((w_rightsMask >> seL4_CapRightsBits) & 1);\n"
         "#else\n"
