@@ -66,6 +66,31 @@ int main(void)
     control_config.toggles[0].label[0] = 65u;
     control_config.toggles[0].label[1] = 66u;
 
+    hios_gfx_launcher_config_t launcher_config;
+    memset(&launcher_config, 0, sizeof(launcher_config));
+    launcher_config.app_count = 2u;
+    launcher_config.apps[0].app_id = 1001u;
+    launcher_config.apps[0].icon_kind = 1u;
+    launcher_config.apps[0].tile_color = UINT32_C(0xff284f79);
+    launcher_config.apps[0].glyph_color = UINT32_C(0xfff4f7fb);
+    launcher_config.apps[0].label_length = 2u;
+    launcher_config.apps[0].label[0] = 65u;
+    launcher_config.apps[0].label[1] = 66u;
+    launcher_config.apps[0].detail_length = 2u;
+    launcher_config.apps[0].detail[0] = 67u;
+    launcher_config.apps[0].detail[1] = 68u;
+    launcher_config.apps[1].app_id = 1002u;
+    launcher_config.apps[1].flags = HIOS_GFX_LAUNCHER_APP_DISABLED;
+    launcher_config.apps[1].icon_kind = 2u;
+    launcher_config.apps[1].tile_color = UINT32_C(0xff485078);
+    launcher_config.apps[1].glyph_color = UINT32_C(0xfff4f7fb);
+    launcher_config.apps[1].label_length = 2u;
+    launcher_config.apps[1].label[0] = 69u;
+    launcher_config.apps[1].label[1] = 70u;
+    launcher_config.apps[1].detail_length = 2u;
+    launcher_config.apps[1].detail[0] = 71u;
+    launcher_config.apps[1].detail[1] = 72u;
+
     const hios_gfx_dock_item_t dock_items[1] = {
         { 900u, HIOS_GFX_DOCK_ITEM_RUNNING,
           UINT32_C(0xff284f79), UINT32_C(0xfff4f7fb),
@@ -76,6 +101,7 @@ int main(void)
     hios_gfx_menu_popover_t popover;
     hios_gfx_menu_popover_t *popovers[1] = { &popover };
     hios_gfx_menu_controller_t menu_controller;
+    hios_gfx_launcher_t launcher;
     hios_gfx_control_center_t control_center;
     hios_gfx_dock_t dock;
     hios_gfx_surface_t surface;
@@ -83,10 +109,11 @@ int main(void)
     hios_gfx_desktop_event_t event;
     hios_gfx_scene_window_info_t window_info;
     uint32_t pixels[800u * 480u];
-    static _Alignas(16) uint8_t workspace[512u * 1024u];
+    static _Alignas(16) uint8_t workspace[2u * 1024u * 1024u];
     for (size_t i = 0u; i < 800u * 480u; ++i)
         pixels[i] = UINT32_C(0xff080b10);
 
+    CHECK(hios_gfx_launcher_init(&launcher, &launcher_config) == HIOS_GFX_OK);
     CHECK(hios_gfx_menubar_init(&menubar, &bar_config) == HIOS_GFX_OK);
     CHECK(hios_gfx_menu_popover_init(&popover, &popover_config) == HIOS_GFX_OK);
     CHECK(hios_gfx_control_center_init(&control_center, &control_config) == HIOS_GFX_OK);
@@ -100,6 +127,57 @@ int main(void)
           &shell, &surface, &font, &menubar, &dock, &control_center,
           &menu_controller, &HIOS_GFX_MENUBAR_DARK, &HIOS_GFX_DOCK_DARK,
           &HIOS_GFX_CONTROL_CENTER_DARK, &HIOS_GFX_MENU_POPOVER_DARK) == HIOS_GFX_OK);
+    CHECK(hios_gfx_desktop_shell_attach_launcher(
+          &shell, &launcher, &HIOS_GFX_LAUNCHER_DARK) == HIOS_GFX_OK);
+
+    /* Launcher is a topmost shell overlay; input returns requests only. */
+    CHECK(hios_gfx_desktop_shell_key_down(
+          &shell, HIOS_GFX_DESKTOP_KEY_LAUNCHER, 0u, &event) == HIOS_GFX_OK);
+    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_LAUNCHER_TOGGLED);
+    CHECK(event.value_percent == 1u && launcher.open == 1u);
+    const uint32_t launcher_query[] = { 65u };
+    CHECK(hios_gfx_desktop_shell_text_input(
+          &shell, launcher_query, 1u, &event) == HIOS_GFX_OK);
+    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_LAUNCHER_QUERY_CHANGED);
+    CHECK(event.item_id == 1001u);
+    CHECK(launcher.result_count == 1u);
+    CHECK(hios_gfx_desktop_shell_key_down(
+          &shell, HIOS_GFX_DESKTOP_KEY_BACKSPACE, 0u, &event) == HIOS_GFX_OK);
+    CHECK(launcher.query_length == 0u && launcher.result_count == 2u);
+    CHECK(hios_gfx_desktop_shell_key_down(
+          &shell, HIOS_GFX_DESKTOP_KEY_DOWN, 0u, &event) == HIOS_GFX_OK);
+    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_LAUNCHER_SELECTION_CHANGED);
+    CHECK(event.item_id == 1001u); /* Disabled app is skipped. */
+    CHECK(hios_gfx_desktop_shell_render(
+          &shell, workspace, sizeof(workspace)) == HIOS_GFX_OK);
+    hios_gfx_launcher_layout_t launcher_layout;
+    CHECK(hios_gfx_launcher_layout(
+          &launcher, &HIOS_GFX_LAUNCHER_DARK, &font,
+          800u, 480u, &launcher_layout) == HIOS_GFX_OK);
+    CHECK(launcher_layout.visible_count == 2u);
+    CHECK(hios_gfx_desktop_shell_pointer_down(
+          &shell, launcher_layout.rows[1].x + 8,
+          launcher_layout.rows[1].y + 8, &event) == HIOS_GFX_OK);
+    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_NONE);
+    CHECK(launcher.open == 1u); /* Disabled result cannot launch. */
+    CHECK(hios_gfx_desktop_shell_pointer_down(
+          &shell, launcher_layout.rows[0].x + 8,
+          launcher_layout.rows[0].y + 8, &event) == HIOS_GFX_OK);
+    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_APP_LAUNCH_REQUESTED);
+    CHECK(event.item_id == 1001u && launcher.open == 0u);
+    CHECK(hios_gfx_desktop_shell_key_down(
+          &shell, HIOS_GFX_DESKTOP_KEY_LAUNCHER, 0u, &event) == HIOS_GFX_OK);
+    CHECK(launcher.open == 1u);
+    CHECK(hios_gfx_desktop_shell_key_down(
+          &shell, HIOS_GFX_DESKTOP_KEY_ESCAPE, 0u, &event) == HIOS_GFX_OK);
+    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_LAUNCHER_TOGGLED);
+    CHECK(event.value_percent == 0u && launcher.open == 0u);
+    CHECK(hios_gfx_desktop_shell_key_down(
+          &shell, HIOS_GFX_DESKTOP_KEY_LAUNCHER, 0u, &event) == HIOS_GFX_OK);
+    CHECK(hios_gfx_desktop_shell_key_down(
+          &shell, HIOS_GFX_DESKTOP_KEY_ENTER, 0u, &event) == HIOS_GFX_OK);
+    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_APP_LAUNCH_REQUESTED);
+    CHECK(event.item_id == 1001u && launcher.open == 0u);
 
     const size_t required = hios_gfx_blur_workspace_bytes(
         &surface, 0, 0, 800, HIOS_GFX_MENUBAR_DARK.height,
