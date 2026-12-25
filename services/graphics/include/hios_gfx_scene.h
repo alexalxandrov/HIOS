@@ -65,10 +65,15 @@ hios_gfx_status_t hios_gfx_scene_set_title(
     hios_gfx_scene_t *scene, hios_gfx_window_t window,
     const char *title, size_t title_length);
 
-/* Draws titlebars into visible window surfaces, then invalidates their screen regions. */
+/*
+ * Draws key-window and inactive titlebars using the scene's focused_window.
+ * Both styles must be valid; the larger required blur workspace is used.
+ * Screen regions are invalidated before drawing.
+ */
 hios_gfx_status_t hios_gfx_scene_render_chrome(
     hios_gfx_scene_t *scene, const hios_gfx_font_t *font,
-    const hios_gfx_window_chrome_style_t *style,
+    const hios_gfx_window_chrome_style_t *active_style,
+    const hios_gfx_window_chrome_style_t *inactive_style,
     void *workspace, size_t workspace_bytes);
 
 hios_gfx_status_t hios_gfx_scene_destroy_window(
