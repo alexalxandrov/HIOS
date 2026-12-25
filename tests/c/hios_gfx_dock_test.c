@@ -47,6 +47,7 @@ int main(void)
     CHECK(hios_gfx_dock_set_running(&dock, 2u, 0) == HIOS_GFX_OK);
     CHECK((dock.items[1].flags & HIOS_GFX_DOCK_ITEM_RUNNING) == 0u);
     CHECK(hios_gfx_dock_set_running(&dock, 999u, 1) == HIOS_GFX_NOT_FOUND);
+    CHECK(hios_gfx_dock_set_running(&dock, 2u, 2) == HIOS_GFX_BAD_ARGUMENT);
 
     CHECK(hios_gfx_dock_layout(
           &dock, &HIOS_GFX_DOCK_DARK, 320u, 240u, &layout) == HIOS_GFX_OK);
@@ -112,6 +113,10 @@ int main(void)
 
     memcpy(invalid_items, items, sizeof(items));
     invalid_items[1].app_id = invalid_items[0].app_id;
+    CHECK(hios_gfx_dock_init(&dock, invalid_items, 5u) ==
+          HIOS_GFX_CORRUPT_STATE);
+    memcpy(invalid_items, items, sizeof(items));
+    invalid_items[1].tile_color = UINT32_C(0x10112233);
     CHECK(hios_gfx_dock_init(&dock, invalid_items, 5u) ==
           HIOS_GFX_CORRUPT_STATE);
     CHECK(hios_gfx_dock_init(&dock, items, 0u) == HIOS_GFX_BAD_ARGUMENT);
