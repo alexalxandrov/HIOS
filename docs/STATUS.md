@@ -1,3 +1,53 @@
+## 2026-12-25 — main after VFS Call/Reply, directory RPC and window scene core (PRs #78, #83, #85)
+
+Current main: `86b998ecd61b3786b79af48ec5184b768835d105`.
+
+### VFS transport — PR #78
+
+PR [#78](https://github.com/alexalxandrov/HIOS/pull/78) replaces the earlier paired request/response endpoint experiment with an explicit-register `seL4_CallWithMRs` / kernel `seL4_Reply` transport on a dedicated, badge-bound endpoint.
+
+- The endpoint capability is minted with `CanWrite | CanGrantReply` rights and a trusted badge. The badge is read from seL4 IPC receive metadata; it is never taken from the shared request packet.
+- The one-shot reply capability is supplied through the kernel Call/Reply mechanism. The request/response structures remain in a shared page.
+- Recovery clients are not required to possess the ordinary VFS endpoint capability.
+- Exact-head QEMU passed ten cold boots and all Supervisor timeout/rollback fault-injection checks. Exact-head GRUB2/UEFI/OVMF also passed.
+- Important boundary: VFS dispatch is still hosted by the bootstrap root task. This is not yet a dedicated isolated VFS service TCB. The root-side endpoint receive is blocking in this prototype; the outer boot/test supervisor supplies the fail-stop deadline.
+
+### Directory iteration and directory RPC — PR #85
+
+PR [#85](https://github.com/alexalxandrov/HIOS/pull/85) adds bounded directory iteration through ext2 and FatFs and carries it through the common VFS namespace and seL4 endpoint RPC.
+
+- Ext2 directory records are iterated with bounded record-length, inode and name validation.
+- The namespace now has stateful `opendir`, `readdir` and `closedir` backend operations and fixed-capacity, generation-tagged directory handles.
+- ext2 and FatFs backends support directory iteration; FAT32 root stat and handle/unmount lifecycle are covered.
+- RPC adds `OPENDIR`, `READDIR` and `CLOSEDIR`, with per-session ownership, rights checks, typed file/directory tokens, EOF handling, replay rejection and revocation cleanup.
+- Exact-head Storage Host Core, Python, QEMU (including Supervisor rollback/fault injection) and UEFI/OVMF workflows passed before merge.
+- FatFs remains read-only, FAT32-only, serialized and configured for short 8.3 names (`FF_USE_LFN=0`). No physical storage authority is added.
+
+### Window scene and Liquid Glass titlebar primitive — PR #83
+
+PR [#83](https://github.com/alexalxandrov/HIOS/pull/83) adds the bounded CPU-side window scene core on top of the compositor and damage tracker.
+
+- Fixed-capacity scene model for up to 16 windows, generation-tagged window handles, visibility/focus state, z-order, move/hide/show/destroy lifecycle and z-aware hit testing.
+- Damage-aware composition invalidates old/new window rectangles and composes only pending regions.
+- Adds the dark-only Liquid Glass titlebar renderer with backdrop blur, tint, antialiased traffic-light controls, separator and optional glyph-array title.
+- Exact-head Graphics Host Core, CMake/CTest and ASan/UBSan checks passed for PR #83.
+- This is not a complete desktop shell, display service, input stack or physical scanout implementation.
+
+### Current open integration
+
+PR [#84](https://github.com/alexalxandrov/HIOS/pull/84) is a draft for connecting stored scene window titles directly to the Liquid Glass titlebar renderer. It adds strict UTF-8 decoding, title updates with damage invalidation and scene-level chrome rendering. It is **not merged**: the current Graphics Host Core sanitizer job still fails at link time with unresolved references to `hios_gfx_window_chrome_workspace_bytes` and `hios_gfx_draw_window_chrome`, despite those definitions being present in the source. Keep this integration out of main until the exact-head linker/CTest/sanitizer path is green. The earlier job logs have not yet established the root cause.
+
+### Remaining architectural gates
+
+- Move VFS RPC dispatch out of the bootstrap root task into a dedicated isolated service TCB with its own CSpace/VSpace, narrowly delegated endpoint and shared-page mapping, and supervised lifetime/timeout.
+- Define the VFS concurrency/serialization contract before allowing multiple clients or concurrent service calls.
+- Complete scene-to-chrome integration, then add title shaping/fallback fonts and connect actual input/control hit targets.
+- Build the display service, compositor/window manager and complete desktop shell; current scene/compositor code remains host-testable CPU-side infrastructure.
+- Implement and qualify physical block-device support only after PCI enumeration, DMA/IOMMU and IRQ ownership/isolation are designed and tested.
+- Perform controlled physical requalification on Target 001 (HP EliteBook x360 1030 G4) using the accumulated current-main image. Emulator results do not constitute physical qualification.
+- Secure Boot/measured boot, signed update/recovery, networking and a whole-system security review remain open.
+- PR [#52](https://github.com/alexalxandrov/HIOS/pull/52) remains a draft and still requires careful porting over the current child ELF/Supervisor code.
+
 ## 2026-12-25 — main after seL4 VFS RPC endpoint transport (PR #75)
 
 PR #75 implementation merge: `ec0b8d67fb0c97b1546861f689506da2012d3043`.
