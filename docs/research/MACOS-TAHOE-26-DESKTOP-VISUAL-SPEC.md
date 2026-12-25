@@ -71,6 +71,8 @@ The following staged work is the required path:
 
 Tab traversal also dismisses Control Center before moving focus; keyboard scancode translation and layout selection remain the future input service's responsibility.
 
+**Stage B progress — application launcher:** a centered dark glass launcher now filters a fixed local application catalogue by substring across app name/detail, displays up to eight rows, tracks selected/visible results, and returns validated IDs for launch requests. It supports bounded Unicode codepoint input and ASCII case folding; disabled apps are visible but never accepted. Process launch, executable resolution and capability authorization remain with the application manager.
+
 **Stage B progress — keyboard navigation:** Desktop Shell accepts normalized logical key values from the future input service. Escape dismisses the top transient panel; Up/Down traverse enabled menu items while skipping separators and disabled entries; Enter returns the selected command ID; Tab/Shift+Tab cycles visible focusable windows through the scene focus API. Physical scancode decoding, keyboard layouts, text input and accessibility focus remain in the input/UI layers.
 
 ### Stage C — functional desktop shell
