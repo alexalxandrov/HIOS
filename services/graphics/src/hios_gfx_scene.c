@@ -38,19 +38,32 @@ static int split_window_token(
     return 1;
 }
 
-static hios_gfx_status_t find_window(
-    const hios_gfx_scene_t *scene, hios_gfx_window_t token,
+static hios_gfx_status_t find_window_mutable(
+    hios_gfx_scene_t *scene, hios_gfx_window_t token,
     uint32_t *slot_out, hios_gfx_scene_window_slot_t **window_out)
 {
     uint32_t generation, slot;
     if (!split_window_token(token, &generation, &slot))
         return HIOS_GFX_NOT_FOUND;
-    hios_gfx_scene_window_slot_t *window =
-        (hios_gfx_scene_window_slot_t *)&scene->windows[slot];
+    hios_gfx_scene_window_slot_t *window = &scene->windows[slot];
     if (!window->active || window->generation != generation)
         return HIOS_GFX_NOT_FOUND;
     if (slot_out != NULL) *slot_out = slot;
     if (window_out != NULL) *window_out = window;
+    return HIOS_GFX_OK;
+}
+
+static hios_gfx_status_t find_window_const(
+    const hios_gfx_scene_t *scene, hios_gfx_window_t token,
+    const hios_gfx_scene_window_slot_t **window_out)
+{
+    uint32_t generation, slot;
+    if (!split_window_token(token, &generation, &slot))
+        return HIOS_GFX_NOT_FOUND;
+    const hios_gfx_scene_window_slot_t *window = &scene->windows[slot];
+    if (!window->active || window->generation != generation)
+        return HIOS_GFX_NOT_FOUND;
+    *window_out = window;
     return HIOS_GFX_OK;
 }
 
@@ -140,7 +153,7 @@ hios_gfx_status_t hios_gfx_scene_destroy_window(
     if (!scene_valid(scene)) return HIOS_GFX_BAD_ARGUMENT;
     uint32_t slot;
     hios_gfx_scene_window_slot_t *window;
-    hios_gfx_status_t status = find_window(scene, token, &slot, &window);
+    hios_gfx_status_t status = find_window_mutable(scene, token, &slot, &window);
     if (status != HIOS_GFX_OK) return status;
     if ((window->flags & HIOS_GFX_SCENE_WINDOW_VISIBLE) != 0u) {
         status = damage_window(scene, window);
@@ -168,7 +181,7 @@ hios_gfx_status_t hios_gfx_scene_move_window(
 {
     if (!scene_valid(scene)) return HIOS_GFX_BAD_ARGUMENT;
     hios_gfx_scene_window_slot_t *window;
-    hios_gfx_status_t status = find_window(scene, token, NULL, &window);
+    hios_gfx_status_t status = find_window_mutable(scene, token, NULL, &window);
     if (status != HIOS_GFX_OK) return status;
     if ((window->flags & HIOS_GFX_SCENE_WINDOW_VISIBLE) != 0u) {
         status = damage_window(scene, window);
@@ -188,8 +201,8 @@ hios_gfx_status_t hios_gfx_scene_set_z(
     hios_gfx_scene_t *scene, hios_gfx_window_t token, int32_t z)
 {
     if (!scene_valid(scene)) return HIOS_GFX_BAD_ARGUMENT;
-    hios_gfx_scene_window_slot_t *window;
-    hios_gfx_status_t status = find_window(scene, token, NULL, &window);
+    const hios_gfx_scene_window_slot_t *window;
+    hios_gfx_status_t status = find_window_const(scene, token, &window);
     if (status != HIOS_GFX_OK) return status;
     if ((window->flags & HIOS_GFX_SCENE_WINDOW_VISIBLE) != 0u) {
         status = damage_window(scene, window);
