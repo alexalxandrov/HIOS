@@ -65,6 +65,8 @@ The following staged work is the required path:
 - Control Center / menu-extra panel and basic status items.
 - Shared input event contract and keyboard focus model.
 
+**Stage B progress — resize affordances:** window chrome now classifies left/right/bottom resize strips and distinct lower corners. Desktop Shell emits a resize request with the exact hit direction; it deliberately does not resize a caller-owned surface or allocate new backing memory. The window manager must negotiate a new size and attach a replacement surface.
+
 **Stage B progress — window pointer behavior:** the integrated shell hit-tests the window scene after menu bar, transient panels and Dock; it focuses selected windows, classifies titlebar Close/Minimize/Zoom as explicit requests, and routes titlebar drag through checked `scene_move_window` updates bounded by the graphics coordinate types. The shell never closes/minimizes/zooms an application on its own; those semantics remain the window/application manager's responsibility.
 
 ### Stage C — functional desktop shell
