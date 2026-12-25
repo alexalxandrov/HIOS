@@ -97,7 +97,6 @@ int main(void)
     hios_vfs_rpc_request_t request;
     hios_vfs_rpc_response_t response;
     fixture_t fixture = { "hello world!", 12u };
-    char output[HIOS_VFS_RPC_MAX_READ_BYTES];
 
     hios_vfs_namespace_init(&ns);
     CHECK(hios_vfs_namespace_mount(&ns, "/", 1u, &fixture_ops,
