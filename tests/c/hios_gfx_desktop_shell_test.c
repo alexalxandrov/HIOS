@@ -131,6 +131,10 @@ int main(void)
           menu_layout.items[0].y + 4, &event) == HIOS_GFX_OK);
     CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_MENU_COMMAND);
     CHECK(event.menu_id == 10u && event.item_id == 700u);
+    CHECK(hios_gfx_desktop_shell_pointer_down(
+          &shell, 80, 16, &event) == HIOS_GFX_OK);
+    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_MENU_CLOSED);
+    CHECK(menu_controller.active_menu_id == 0u);
 
     CHECK(hios_gfx_desktop_shell_pointer_down(
           &shell, 780, 16, &event) == HIOS_GFX_OK);
@@ -149,8 +153,10 @@ int main(void)
           cc_layout.toggles[0].y + 4, &event) == HIOS_GFX_OK);
     CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_CONTROL_TOGGLE);
     CHECK(event.item_id == 800u);
-
-    CHECK(hios_gfx_control_center_set_open(&control_center, 0) == HIOS_GFX_OK);
+    CHECK(hios_gfx_desktop_shell_pointer_down(
+          &shell, 780, 16, &event) == HIOS_GFX_OK);
+    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_CONTROL_TOGGLE);
+    CHECK(event.value_percent == 0u && control_center.open == 0u);
     hios_gfx_dock_layout_t dock_layout;
     CHECK(hios_gfx_dock_layout(
           &dock, &HIOS_GFX_DOCK_DARK, 800u, 480u, &dock_layout) == HIOS_GFX_OK);
