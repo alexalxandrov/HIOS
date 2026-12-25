@@ -576,7 +576,8 @@ hios_gfx_status_t hios_gfx_desktop_shell_pointer_down(
         .item_id = 0u,
         .item_index = UINT32_MAX,
         .value_percent = 0u,
-        .window = 0u
+        .window = 0u,
+        .window_hit = HIOS_GFX_WINDOW_CHROME_HIT_NONE
     };
 
     hios_gfx_menubar_hit_t bar_hit;
@@ -705,6 +706,14 @@ hios_gfx_status_t hios_gfx_desktop_shell_pointer_down(
             case HIOS_GFX_WINDOW_CHROME_HIT_ZOOM:
                 event.kind = HIOS_GFX_DESKTOP_EVENT_WINDOW_ZOOM_REQUESTED;
                 break;
+            case HIOS_GFX_WINDOW_CHROME_HIT_RESIZE_LEFT:
+            case HIOS_GFX_WINDOW_CHROME_HIT_RESIZE_RIGHT:
+            case HIOS_GFX_WINDOW_CHROME_HIT_RESIZE_BOTTOM:
+            case HIOS_GFX_WINDOW_CHROME_HIT_RESIZE_BOTTOM_LEFT:
+            case HIOS_GFX_WINDOW_CHROME_HIT_RESIZE_BOTTOM_RIGHT:
+                event.kind = HIOS_GFX_DESKTOP_EVENT_WINDOW_RESIZE_REQUESTED;
+                event.window_hit = (uint32_t)chrome_hit;
+                break;
             case HIOS_GFX_WINDOW_CHROME_HIT_TITLEBAR:
                 shell->dragging_window = window;
                 shell->drag_start_screen_x = screen_x;
@@ -769,7 +778,8 @@ hios_gfx_status_t hios_gfx_desktop_shell_pointer_move(
         .item_id = 0u,
         .item_index = UINT32_MAX,
         .value_percent = 0u,
-        .window = shell->dragging_window
+        .window = shell->dragging_window,
+        .window_hit = HIOS_GFX_WINDOW_CHROME_HIT_NONE
     };
     *event_out = event;
     return HIOS_GFX_OK;
@@ -797,7 +807,8 @@ hios_gfx_status_t hios_gfx_desktop_shell_pointer_up(
         .item_id = 0u,
         .item_index = UINT32_MAX,
         .value_percent = 0u,
-        .window = shell->dragging_window
+        .window = shell->dragging_window,
+        .window_hit = HIOS_GFX_WINDOW_CHROME_HIT_NONE
     };
     shell->dragging_window = 0u;
     shell->drag_start_screen_x = 0;
