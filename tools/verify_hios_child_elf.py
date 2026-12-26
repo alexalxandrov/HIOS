@@ -146,7 +146,8 @@ def main() -> int:
         parser.error(str(exc))
     print("HIOS_CHILD_ELF_VALID "
           f"entry=0x{result['entry']:x} segments={result['segments']} "
-          f"stack_flags={result['stack_flags']} sha256={result['sha256']}")
+          f"rx_pages={result['rx_pages']} stack_flags={result['stack_flags']} "
+          f"sha256={result['sha256']}")
     return 0
 
 if __name__ == "__main__":
