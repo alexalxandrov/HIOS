@@ -771,11 +771,11 @@ static int redraw_desktop(void)
     if (grayscale_surface(&screen_surface) != 0)
         return desktop_boot_fail("input_grayscale", -1);
     pointer_draw();
-    status = hios_display_present_direct(
+    const hios_display_status_t display_status = hios_display_present_direct(
         &boot_display_mode, &screen_surface, screen_surface.pixels,
         boot_scanout_bytes);
-    if (status != HIOS_DISPLAY_OK)
-        return desktop_boot_fail("input_scanout_validate", (int)status);
+    if (display_status != HIOS_DISPLAY_OK)
+        return desktop_boot_fail("input_scanout_validate", (int)display_status);
     return 0;
 }
 
