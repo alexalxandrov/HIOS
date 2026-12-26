@@ -5323,67 +5323,35 @@ static int run_display_service_tcb_experiment(
     }
     puts("HIOS_DISPLAY_SERVICE_IPC_PASS commands=ping,bad_operation,stale_generation response_badge_verified=1 bounded=1");
 
-    if (hios_supervisor_transition(&display_state,
-                                   HIOS_SUPERVISOR_STOPPING) != 0 ||
-        hios_supervisor_runtime_transition(
+    if (hios_supervisor_test_rpc(
             supervisor_request_endpoint, supervisor_reply_endpoint,
-            HIOS_SUPERVISOR_SERVICE_DISPLAY_ID, generation,
-            HIOS_SUPERVISOR_STATE_STOPPING) != 0 ||
-        hios_supervisor_publish_event(
-            supervisor_request_endpoint, supervisor_reply_endpoint,
-            HIOS_SUPERVISOR_SERVICE_DISPLAY_ID, generation,
-            HIOS_SUPERVISOR_EVENT_STOPPING, HIOS_SUPERVISOR_STATE_STOPPING,
-            NULL) != 0 ||
-        hios_display_command(response_notification, area, generation, 4u, generation,
-            HIOS_DISPLAY_IPC_OP_STOP, 0u,
-            HIOS_DISPLAY_IPC_STATUS_OK, 0u) != 0) {
-        puts("HIOS_DISPLAY_ERROR stop_handshake_failed");
+            43u, HIOS_SUPERVISOR_OP_QUERY,
+            HIOS_SUPERVISOR_SERVICE_DISPLAY_ID, generation, 0u,
+            HIOS_SUPERVISOR_STATUS_OK, generation,
+            HIOS_SUPERVISOR_STATE_RUNNING,
+            HIOS_SUPERVISOR_ACTION_NONE) != 0) {
+        puts("HIOS_DISPLAY_ERROR supervisor_registry_not_running");
+        goto display_fail;
+    }
+    puts("HIOS_DISPLAY_SERVICE_REGISTRY_PASS id=3 generation=1 state=running");
+
+    hios_display_response_notification_slot = response_notification;
+    hios_display_tcb_slot = tcb;
+    hios_display_cnode_slot = cnode;
+    hios_display_shared_owner_slot = shared_owner;
+    hios_display_source_slot = display_source.cap;
+    hios_display_ipc_area = area;
+    hios_display_generation = generation;
+    hios_display_next_sequence = 4u;
+    for (seL4_Word i = 0; i < HIOS_SERVICE_VSPACE_SLOT_COUNT; ++i)
+        hios_display_vspace_slots[i] = display.slots[i];
+    hios_display_service_resident = true;
+    if (hios_resource_verify_display_resident() != 0) {
+        hios_display_service_resident = false;
         goto display_fail;
     }
 
-    if (cleanup_service_vspace_with_retries(&display) != 0) {
-        puts("HIOS_DISPLAY_ERROR teardown_rollback_incomplete");
-        goto display_fail;
-    }
-    if (require_cap_tag(display_source.cap, HIOS_CAP_TAG_UNTYPED,
-                        "display_source_after_revoke") != 0) {
-        puts("HIOS_DISPLAY_ERROR source_cap_not_retained");
-        return -1;
-    }
-    for (seL4_Word i = 0; i < DISPLAY_ROOT_SLOT_COUNT; ++i) {
-        if (seL4_DebugCapIdentify(root_slots + i) != HIOS_CAP_TAG_NULL) {
-            puts("HIOS_DISPLAY_ERROR root_capability_leak");
-            return -1;
-        }
-    }
-    if (hios_supervisor_transition(&display_state,
-                                  HIOS_SUPERVISOR_STOPPED) != 0 ||
-        hios_supervisor_runtime_transition(
-            supervisor_request_endpoint, supervisor_reply_endpoint,
-            HIOS_SUPERVISOR_SERVICE_DISPLAY_ID, generation,
-            HIOS_SUPERVISOR_STATE_STOPPED) != 0 ||
-        hios_supervisor_publish_event(
-            supervisor_request_endpoint, supervisor_reply_endpoint,
-            HIOS_SUPERVISOR_SERVICE_DISPLAY_ID, generation,
-            HIOS_SUPERVISOR_EVENT_STOPPED, HIOS_SUPERVISOR_STATE_STOPPED,
-            NULL) != 0 ||
-        hios_supervisor_runtime_unregister(
-            supervisor_request_endpoint, supervisor_reply_endpoint,
-            HIOS_SUPERVISOR_SERVICE_DISPLAY_ID, generation) != 0) {
-        puts("HIOS_DISPLAY_ERROR supervisor_stop_unregister_failed");
-        return -1;
-    }
-
-    for (hios_resource_word_t kind = 0; kind < HIOS_RESOURCE_KIND_COUNT; ++kind) {
-        hios_resource_word_t quota = 0, used = 0, available = 0;
-        if (hios_resource_query(&hios_resource_ledger, HIOS_RESOURCE_DISPLAY_ID,
-                kind, &quota, &used, &available) != HIOS_RESOURCE_STATUS_OK ||
-            used != 0 || available != quota) {
-            puts("HIOS_DISPLAY_ERROR resource_usage_not_zero");
-            return -1;
-        }
-    }
-    puts("HIOS_DISPLAY_SERVICE_TCB_PASS tcb=1 cspace=1 vspace=1 notifications=1 private_ipc=1 source_revoke=1 resources_zero=1 supervisor_registry=1 gop_frames=0");
+    puts("HIOS_DISPLAY_SERVICE_TCB_RESIDENT role=display generation=1 cspace_slots=16 separate_vspace=1 private_ipc=1 notifications=1 supervisor_state=running resources_active=1 gop_frames=0");
     puts("HIOS_DISPLAY_SERVICE_GOP_AUTHORITY frames=0 physical_mapping=0 bootstrap_writer_retained=1");
     return 0;
 
