@@ -78,7 +78,8 @@ typedef enum {
     HIOS_I2C_DW_ARBITRATION_LOST = -7,
     HIOS_I2C_DW_CONTROLLER_ABORT = -8,
     HIOS_I2C_DW_RX_OVERFLOW = -9,
-    HIOS_I2C_DW_LIMIT_EXCEEDED = -10
+    HIOS_I2C_DW_LIMIT_EXCEEDED = -10,
+    HIOS_I2C_DW_UNSUPPORTED = -11
 } hios_input_i2c_dw_status_t;
 
 typedef struct {
@@ -148,10 +149,11 @@ hios_input_i2c_dw_status_t hios_i2c_dw_master_configure(
     const hios_i2c_dw_master_config_t *config);
 
 /*
- * This module owns no MMIO mapping and does not initialize clocks, resets,
- * timing, pins, GPIO interrupts or PCI. The caller must have positively
- * identified and initialized the controller as an enabled DesignWare I2C
- * master, set a valid bus timing, and provide a bounded MMIO mapping.
+ * This module owns no MMIO mapping and does not initialize clocks, LPSS
+ * resets, pins, GPIO interrupts or PCI. The caller must have positively
+ * identified and powered the DesignWare block, deasserted its platform reset,
+ * and provide a bounded MMIO mapping. hios_i2c_dw_master_configure() then
+ * validates the component, configures timing and enables PIO master mode.
  *
  * Transfers are 7-bit only, bounded to 4096 bytes per direction, use PIO
  * only, and never touch DMA registers. Every poll consumes from one total
