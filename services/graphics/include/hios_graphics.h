@@ -59,6 +59,12 @@ typedef struct {
 } hios_gfx_a8_glyph_t;
 
 typedef struct {
+    const hios_gfx_a8_glyph_t *glyphs; /* sorted by Unicode scalar value */
+    uint32_t glyph_count;
+    uint16_t line_height;
+} hios_gfx_a8_font_t;
+
+typedef struct {
     const hios_gfx_glyph_t *glyphs; /* sorted by codepoint, caller-owned */
     uint32_t glyph_count;
     uint16_t line_height;
@@ -95,6 +101,9 @@ hios_gfx_status_t hios_gfx_draw_glyph(hios_gfx_surface_t *, const hios_gfx_font_
                                       uint32_t, int32_t, int32_t, uint32_t);
 hios_gfx_status_t hios_gfx_draw_a8_glyph(
     hios_gfx_surface_t *, const hios_gfx_a8_glyph_t *, int32_t, int32_t, uint32_t);
+hios_gfx_status_t hios_gfx_draw_a8_text(
+    hios_gfx_surface_t *, const hios_gfx_a8_font_t *,
+    const uint32_t *, size_t, int32_t, int32_t, uint32_t, int32_t *, int32_t *);
 hios_gfx_status_t hios_gfx_draw_text(hios_gfx_surface_t *, const hios_gfx_font_t *,
                                      const uint32_t *, size_t, int32_t, int32_t,
                                      uint32_t, int32_t *, int32_t *);
