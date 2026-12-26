@@ -38,7 +38,6 @@ add_executable(hios-bootstrap
     src/hios_framebuffer.c
     src/hios_desktop_boot.c
     ../services/input/src/hios_input.c
-    ../services/input/src/hios_input_hid_boot.c
     ../services/input/src/hios_input_ps2.c
     ../services/input/src/hios_input_i8042.c
     ../services/graphics/src/hios_graphics.c
