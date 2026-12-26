@@ -84,6 +84,26 @@ static int desktop_boot_fail(const char *step, int status)
 
 static hios_gfx_surface_t screen_surface;
 
+static hios_display_mode_t boot_display_mode;
+static size_t boot_scanout_bytes;
+static uint32_t boot_window_x, boot_window_y;
+static uint32_t boot_window_width, boot_window_height;
+static int boot_desktop_ready;
+static int32_t pointer_x, pointer_y;
+static int64_t pointer_x_16_16, pointer_y_16_16;
+static int pointer_caps_lock, pointer_caps_key_down;
+#define HIOS_BOOT_POINTER_WIDTH 12u
+#define HIOS_BOOT_POINTER_HEIGHT 18u
+static uint32_t pointer_backup[HIOS_BOOT_POINTER_WIDTH * HIOS_BOOT_POINTER_HEIGHT];
+static uint32_t pointer_backup_width, pointer_backup_height;
+static int32_t pointer_backup_x, pointer_backup_y;
+static int pointer_backup_valid;
+
+static void pointer_restore(void);
+static void pointer_draw(void);
+static int redraw_desktop(void);
+
+
 /* The boot preview uses the documented opaque dark fallback: geometry and
  * palette stay coherent while live blur is disabled. The 256 KiB scratch ceiling
  * is chosen so root BSS leaves the initial-task stack/child-VSpace guard region
@@ -620,6 +640,12 @@ int hios_desktop_boot_render(
 
     const int32_t window_x = (int32_t)((mode->width - window_width) / 2u);
     const int32_t window_y = (int32_t)((mode->height - window_height) / 2u);
+    boot_display_mode = *mode;
+    boot_scanout_bytes = mapped_bytes;
+    boot_window_x = (uint32_t)window_x;
+    boot_window_y = (uint32_t)window_y;
+    boot_window_width = window_width;
+    boot_window_height = window_height;
     int render_status = render_welcome_window(
         window_x, window_y, window_width, window_height);
     if (render_status != 0)
@@ -635,6 +661,12 @@ int hios_desktop_boot_render(
     if (gfx_status != HIOS_GFX_OK)
         return desktop_boot_fail("shell_render", (int)gfx_status);
     puts("HIOS_DESKTOP_STAGE1_STEP shell_render_ready");
+
+    pointer_x = (int32_t)(mode->width / 2u);
+    pointer_y = (int32_t)(mode->height / 2u);
+    pointer_x_16_16 = (int64_t)pointer_x * 65536;
+    pointer_y_16_16 = (int64_t)pointer_y * 65536;
+    pointer_draw();
 
     /*
      * BootInfo does not carry GOP channel masks. Store equal RGB channels and
@@ -653,5 +685,224 @@ int hios_desktop_boot_render(
         readback_checksum_out, readback_samples_out);
     if (readback_status != 0)
         return desktop_boot_fail("sample_readback", readback_status);
+    boot_desktop_ready = 1;
+    return 0;
+}
+
+static void pointer_restore(void)
+{
+    if (!pointer_backup_valid || screen_surface.pixels == NULL) return;
+    for (uint32_t y = 0u; y < pointer_backup_height; ++y) {
+        uint32_t *row = screen_surface.pixels +
+            (size_t)(uint32_t)pointer_backup_y * screen_surface.stride_pixels +
+            (size_t)y * screen_surface.stride_pixels;
+        for (uint32_t x = 0u; x < pointer_backup_width; ++x)
+            row[(uint32_t)pointer_backup_x + x] =
+                pointer_backup[y * HIOS_BOOT_POINTER_WIDTH + x];
+    }
+    pointer_backup_valid = 0;
+}
+
+static void pointer_draw(void)
+{
+    static const char shape[HIOS_BOOT_POINTER_HEIGHT][HIOS_BOOT_POINTER_WIDTH + 1u] = {
+        "#...........",
+        "##..........",
+        "#+#.........",
+        "#++#........",
+        "#+++ #......",
+        "#++++#......",
+        "#+++++#.....",
+        "#++++++#....",
+        "#+++++++#...",
+        "#++++++++#..",
+        "#+++++++++#.",
+        "#+++++++####",
+        "#++#++#......",
+        "#+##++#......",
+        "##.#++#......",
+        "#...#++#.....",
+        "....####.....",
+        ".....##......"
+    };
+    if (screen_surface.pixels == NULL ||
+        screen_surface.width == 0u || screen_surface.height == 0u)
+        return;
+
+    uint32_t x0 = pointer_x < 0 ? 0u : (uint32_t)pointer_x;
+    uint32_t y0 = pointer_y < 0 ? 0u : (uint32_t)pointer_y;
+    if (x0 >= screen_surface.width || y0 >= screen_surface.height) return;
+    uint32_t draw_width = screen_surface.width - x0;
+    uint32_t draw_height = screen_surface.height - y0;
+    if (draw_width > HIOS_BOOT_POINTER_WIDTH) draw_width = HIOS_BOOT_POINTER_WIDTH;
+    if (draw_height > HIOS_BOOT_POINTER_HEIGHT) draw_height = HIOS_BOOT_POINTER_HEIGHT;
+
+    pointer_backup_x = (int32_t)x0;
+    pointer_backup_y = (int32_t)y0;
+    pointer_backup_width = draw_width;
+    pointer_backup_height = draw_height;
+    for (uint32_t y = 0u; y < draw_height; ++y) {
+        uint32_t *row = screen_surface.pixels +
+            (size_t)(y0 + y) * screen_surface.stride_pixels + x0;
+        for (uint32_t x = 0u; x < draw_width; ++x) {
+            pointer_backup[y * HIOS_BOOT_POINTER_WIDTH + x] = row[x];
+            if (shape[y][x] == '#') row[x] = UINT32_C(0x00000000);
+            else if (shape[y][x] == '+') row[x] = UINT32_C(0x00ffffff);
+        }
+    }
+    pointer_backup_valid = 1;
+}
+
+static int redraw_desktop(void)
+{
+    if (!boot_desktop_ready) return -1;
+    pointer_restore();
+    hios_gfx_status_t status = hios_gfx_wallpaper_render(
+        &screen_surface, &HIOS_GFX_WALLPAPER_DARK);
+    if (status != HIOS_GFX_OK)
+        return desktop_boot_fail("input_wallpaper_redraw", (int)status);
+    if (render_welcome_window(
+            (int32_t)boot_window_x, (int32_t)boot_window_y,
+            boot_window_width, boot_window_height) != 0)
+        return desktop_boot_fail("input_window_redraw", -1);
+    status = hios_gfx_desktop_shell_render(
+        &desktop_shell, render_workspace, sizeof(render_workspace));
+    if (status != HIOS_GFX_OK)
+        return desktop_boot_fail("input_shell_redraw", (int)status);
+    pointer_draw();
+    if (grayscale_surface(&screen_surface) != 0)
+        return desktop_boot_fail("input_grayscale", -1);
+    status = hios_display_present_direct(
+        &boot_display_mode, &screen_surface, screen_surface.pixels,
+        boot_scanout_bytes);
+    if (status != HIOS_DISPLAY_OK)
+        return desktop_boot_fail("input_scanout_validate", (int)status);
+    return 0;
+}
+
+static uint32_t key_usage_to_ascii(uint16_t usage, uint32_t modifiers)
+{
+    static const char digits[] = "1234567890";
+    static const char shifted_digits[] = "!@#$%^&*()";
+    static const char letters[] = "abcdefghijklmnopqrstuvwxyz";
+    static const char shifted_symbols[] = ")!@#$%^&*(";
+    const int shift = (modifiers & ((UINT32_C(1) << 1) |
+                                   (UINT32_C(1) << 5))) != 0u;
+    if (usage >= 0x04u && usage <= 0x1du) {
+        char c = letters[usage - 0x04u];
+        const int upper = shift != 0 ? !pointer_caps_lock : pointer_caps_lock;
+        return (uint32_t)(upper ? c - ('a' - 'A') : c);
+    }
+    if (usage >= 0x1eu && usage <= 0x27u)
+        return (uint32_t)(uint8_t)(shift
+            ? shifted_digits[usage - 0x1eu]
+            : digits[usage - 0x1eu]);
+    switch (usage) {
+    case 0x2cu: return ' ';
+    case 0x2du: return shift ? '_' : '-';
+    case 0x2eu: return shift ? '+' : '=';
+    case 0x2fu: return shift ? '{' : '[';
+    case 0x30u: return shift ? '}' : ']';
+    case 0x31u: return shift ? '|' : '\\';
+    case 0x33u: return shift ? ':' : ';';
+    case 0x34u: return shift ? '"' : '\'';
+    case 0x35u: return shift ? '~' : '`';
+    case 0x36u: return shift ? '<' : ',';
+    case 0x37u: return shift ? '>' : '.';
+    case 0x38u: return shift ? '?' : '/';
+    default: return 0u;
+    }
+}
+
+int hios_desktop_boot_dispatch_input(const hios_input_event_t *event)
+{
+    if (event == NULL || !boot_desktop_ready) return -1;
+    hios_gfx_desktop_event_t shell_event;
+    memset(&shell_event, 0, sizeof(shell_event));
+
+    if (event->type == HIOS_INPUT_EVENT_POINTER_MOTION) {
+        pointer_restore();
+        pointer_x_16_16 += event->data.pointer_motion.delta_x_16_16;
+        pointer_y_16_16 += event->data.pointer_motion.delta_y_16_16;
+        const int64_t max_x = (int64_t)(screen_surface.width - 1u) * 65536;
+        const int64_t max_y = (int64_t)(screen_surface.height - 1u) * 65536;
+        if (pointer_x_16_16 < 0) pointer_x_16_16 = 0;
+        if (pointer_y_16_16 < 0) pointer_y_16_16 = 0;
+        if (pointer_x_16_16 > max_x) pointer_x_16_16 = max_x;
+        if (pointer_y_16_16 > max_y) pointer_y_16_16 = max_y;
+        pointer_x = (int32_t)(pointer_x_16_16 >> 16);
+        pointer_y = (int32_t)(pointer_y_16_16 >> 16);
+        const hios_gfx_status_t status = hios_gfx_desktop_shell_pointer_move(
+            &desktop_shell, pointer_x, pointer_y, &shell_event);
+        if (status == HIOS_GFX_OK &&
+            shell_event.kind == HIOS_GFX_DESKTOP_EVENT_WINDOW_DRAG_UPDATE)
+            return redraw_desktop();
+        pointer_draw();
+        return 0;
+    }
+
+    if (event->type == HIOS_INPUT_EVENT_POINTER_BUTTON) {
+        if (event->data.pointer_button.button != 1u) return 0;
+        pointer_restore();
+        const hios_gfx_status_t status =
+            event->data.pointer_button.pressed != 0u
+            ? hios_gfx_desktop_shell_pointer_down(
+                &desktop_shell, pointer_x, pointer_y, &shell_event)
+            : hios_gfx_desktop_shell_pointer_up(
+                &desktop_shell, pointer_x, pointer_y, &shell_event);
+        if (status != HIOS_GFX_OK && status != HIOS_GFX_NOT_FOUND)
+            return desktop_boot_fail("input_pointer_route", (int)status);
+        return redraw_desktop();
+    }
+
+    if (event->type != HIOS_INPUT_EVENT_KEY) return 0;
+    const uint16_t usage = event->data.key.usage;
+    const int pressed = event->data.key.pressed != 0u;
+    if (usage == 0x39u) {
+        if (pressed != 0 && pointer_caps_key_down == 0) {
+            pointer_caps_lock = !pointer_caps_lock;
+            pointer_caps_key_down = 1;
+        } else if (pressed == 0) {
+            pointer_caps_key_down = 0;
+        }
+        return 0;
+    }
+    if (pressed == 0) return 0;
+
+    hios_gfx_desktop_key_t key = 0;
+    switch (usage) {
+    case 0x29u: key = HIOS_GFX_DESKTOP_KEY_ESCAPE; break;
+    case 0x28u: key = HIOS_GFX_DESKTOP_KEY_ENTER; break;
+    case 0x2bu: key = HIOS_GFX_DESKTOP_KEY_TAB; break;
+    case 0x52u: key = HIOS_GFX_DESKTOP_KEY_UP; break;
+    case 0x51u: key = HIOS_GFX_DESKTOP_KEY_DOWN; break;
+    case 0x2au: key = HIOS_GFX_DESKTOP_KEY_BACKSPACE; break;
+    case 0xe3u: case 0xe7u: key = HIOS_GFX_DESKTOP_KEY_LAUNCHER; break;
+    default: break;
+    }
+    if (key != 0) {
+        uint32_t shell_modifiers = 0u;
+        if (key == HIOS_GFX_DESKTOP_KEY_TAB &&
+            (event->data.key.modifiers & ((UINT32_C(1) << 1) |
+                                          (UINT32_C(1) << 5))) != 0u)
+            shell_modifiers = HIOS_GFX_DESKTOP_MOD_SHIFT;
+        const hios_gfx_status_t status = hios_gfx_desktop_shell_key_down(
+            &desktop_shell, key, shell_modifiers, &shell_event);
+        if (status == HIOS_GFX_NOT_FOUND) return 0;
+        if (status != HIOS_GFX_OK)
+            return desktop_boot_fail("input_key_route", (int)status);
+        return redraw_desktop();
+    }
+
+    const uint32_t codepoint =
+        key_usage_to_ascii(usage, event->data.key.modifiers);
+    if (codepoint != 0u && launcher.open != 0u) {
+        const hios_gfx_status_t status = hios_gfx_desktop_shell_text_input(
+            &desktop_shell, &codepoint, 1u, &shell_event);
+        if (status == HIOS_GFX_NOT_FOUND) return 0;
+        if (status != HIOS_GFX_OK)
+            return desktop_boot_fail("input_text_route", (int)status);
+        return redraw_desktop();
+    }
     return 0;
 }
