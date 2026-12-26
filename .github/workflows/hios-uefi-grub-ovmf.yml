@@ -34,6 +34,8 @@ on:
       - ".github/workflows/hios-uefi-grub-ovmf.yml"
   pull_request:
     branches:
+      - decision/gop-rwnx-x64-wx-20261225
+      - test/gop-device-execute-denial-20261225
       - main
       - feature/supervisor-event-loop-prototype
       - feature/hios-tsc-bootinfo-parser-20261224
@@ -609,6 +611,10 @@ jobs:
             echo "HIOS did not map the bounded RW/NX uncacheable framebuffer window"
             exit 1
           fi
+          if ! grep -Fq 'HIOS_GOP_DEVICE_EXECUTE_REJECTED' "$SERIAL"; then
+            echo "HIOS did not reject an Execute request for the GOP device frame"
+            exit 1
+          fi
           if ! grep -Fq 'HIOS_ROOT_TASK_ENTERED display=gop stage=before_runtime_experiments' "$SERIAL"; then
             echo "HIOS root task did not render the early pre-experiment GOP checkpoint"
             exit 1
@@ -774,6 +780,21 @@ jobs:
               'HIOS_GRUB_MODULE_LOADED' \
               'HIOS_GRUB_BOOT_HANDOFF_BEGIN' \
               'HIOS_CPU_NX_READY' \
+              'HIOS_CHILD_IPC_BUFFER_PRIVATE shared_vspace=1 root_buffer_untouched=1' \
+              'HIOS_BOOT_ELF_PERMISSIONS' \
+              'HIOS_CHILD_IPC label=0x48494f53' \
+              'child_slot0=0 child_slot1=4 child_slot2=4' \
+              'HIOS_SUPERVISOR_SHARED_OWNER_UNMAPPED root_mapping_copy=1 child_copy_source=1' \
+              'HIOS_SERVICE_SHARED_MAP role=supervisor vaddr=0x720000 source_unmapped=1 result=0' \
+              'HIOS_SERVICE_SHARED_MAP role=server vaddr=0x720000 source_unmapped=1 result=0' \
+              'HIOS_SERVICE_SHARED_MAP role=client vaddr=0x720000 source_unmapped=1 result=0' \
+              'HIOS_CHILD_CSPACE child_nonempty_slots=2' \
+              'HIOS_EXEC_FRAME_SEAL_READY final_capability=1 unmapped=1 readonly=1 execute=1' \
+              'HIOS_EXEC_ALIAS_WRITE_BLOCKED' \
+              'HIOS_CHILD_FRAME_SEAL name=text_rx_0 vaddr=0x600000 result=0' \
+              'HIOS_CHILD_FRAME_SEAL name=text_rx_1 vaddr=0x601000 result=0' \
+              'HIOS_SERVICE_FRAME_SEAL role=server name=text_rx_0 result=0' \
+              'HIOS_SERVICE_FRAME_SEAL role=client name=text_rx_0 result=0' \
               'ACPI: RSDT' \
               'ACPI: MADT' \
               'HIOS_FRAMEBUFFER_INFO_READY' \
