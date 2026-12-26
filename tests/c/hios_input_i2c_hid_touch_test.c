@@ -182,9 +182,9 @@ static void test_repeated_finger_collections_and_contact_lifecycle(void)
     assert(events[1].data.touch.y_16_16 == 0);
     assert(mapper.slots[0].active != 0u && mapper.slots[1].active != 0u);
 
-    /* A one-contact frame moves ID 3 and implicitly releases missing ID 7. */
-    build_packet(packet, 3u, 1u, 3072u, 2048u,
-                 7u, 0u, 4095u, 0u, 1u);
+    /* Contact Count=1 must not truncate the second Finger slot. */
+    build_packet(packet, 3u, 0u, 3072u, 2048u,
+                 7u, 1u, 4095u, 0u, 1u);
     assert(hios_i2c_hid_parse_input_packet(
         &device, &layout, packet, sizeof(packet), &packet_view) ==
         HIOS_I2C_HID_OK);
@@ -193,9 +193,9 @@ static void test_repeated_finger_collections_and_contact_lifecycle(void)
         events, HIOS_I2C_HID_TOUCH_EVENT_CAPACITY,
         &event_count) == HIOS_I2C_HID_OK);
     assert(event_count == 2u);
-    assert(events[0].data.touch.phase == HIOS_INPUT_TOUCH_MOVE);
+    assert(events[0].data.touch.phase == HIOS_INPUT_TOUCH_UP);
     assert(events[0].data.touch.contact_id == 3u);
-    assert(events[1].data.touch.phase == HIOS_INPUT_TOUCH_UP);
+    assert(events[1].data.touch.phase == HIOS_INPUT_TOUCH_MOVE);
     assert(events[1].data.touch.contact_id == 7u);
 
     /* An empty frame releases the remaining contact deterministically. */
@@ -210,7 +210,7 @@ static void test_repeated_finger_collections_and_contact_lifecycle(void)
         &event_count) == HIOS_I2C_HID_OK);
     assert(event_count == 1u);
     assert(events[0].data.touch.phase == HIOS_INPUT_TOUCH_UP);
-    assert(events[0].data.touch.contact_id == 3u);
+    assert(events[0].data.touch.contact_id == 7u);
     assert(mapper.slots[0].active == 0u);
     assert(mapper.slots[1].active == 0u);
 }
