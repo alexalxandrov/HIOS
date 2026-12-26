@@ -4794,7 +4794,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             if (!expect_private_fault || fault_events != 0 ||
                 badge != HIOS_SERVICE_CLIENT_BADGE ||
                 fault_address != HIOS_SERVICE_PRIVATE_SERVER_VADDR ||
-                prefetch != 0 || fault_ip < 0x00600000u || fault_ip >= 0x00602000u) {
+                prefetch != 0 || !child_elf_instruction_pointer_is_rx(fault_ip)) {
                 puts("HIOS_SUPERVISOR_ERROR unexpected_or_invalid_fault_event");
                 HIOS_SERVICE_FAIL_CLEANUP();
             }
