@@ -71,6 +71,7 @@ on:
       - feature/supervisor-event-loop-prototype
     paths:
       - "bootstrap/**"
+      - "services/input/**"
       - "services/vfs/**"
       - "services/storage/include/**"
       - "tools/apply_sel4_x64_execute_patch.py"
