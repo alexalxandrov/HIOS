@@ -481,6 +481,33 @@ static void test_i8042_mouse_enable_timeout_is_bounded(void)
     assert(fake.write_count == 3u);
 }
 
+static void test_i8042_mouse_enable_retries_only_on_resend(void)
+{
+    hios_input_broker_t broker;
+    hios_input_i8042_t controller;
+    fake_i8042_t fake;
+    memset(&fake, 0, sizeof(fake));
+    fake.status[0] = HIOS_I8042_STATUS_OUTPUT_FULL |
+                     HIOS_I8042_STATUS_AUXILIARY;
+    fake.status[1] = HIOS_I8042_STATUS_OUTPUT_FULL |
+                     HIOS_I8042_STATUS_AUXILIARY;
+    fake.data[0] = HIOS_PS2_RESPONSE_RESEND;
+    fake.data[1] = HIOS_PS2_RESPONSE_ACK;
+    fake.count = 2u;
+
+    assert(hios_input_broker_init(&broker) == HIOS_INPUT_OK);
+    assert(hios_input_i8042_init(
+        &controller, &broker, fake_i8042_read, fake_i8042_write, &fake, 3u) == HIOS_INPUT_OK);
+    assert(hios_input_i8042_enable_mouse(&controller) == HIOS_INPUT_OK);
+    assert(controller.mouse_enabled == 1u);
+    assert(fake.write_count == 5u);
+    assert(fake.write_data[0] == HIOS_I8042_COMMAND_ENABLE_AUX);
+    assert(fake.write_data[1] == HIOS_I8042_COMMAND_WRITE_AUX);
+    assert(fake.write_data[2] == HIOS_PS2_MOUSE_ENABLE_REPORTING);
+    assert(fake.write_data[3] == HIOS_I8042_COMMAND_WRITE_AUX);
+    assert(fake.write_data[4] == HIOS_PS2_MOUSE_ENABLE_REPORTING);
+}
+
 int main(void)
 {
     test_keyboard_set1_mapping_and_modifiers();
@@ -494,6 +521,7 @@ int main(void)
     test_i8042_mouse_enable_ack_sequence();
     test_i8042_mouse_enable_preserves_keyboard_byte();
     test_i8042_mouse_enable_timeout_is_bounded();
+    test_i8042_mouse_enable_retries_only_on_resend();
     puts("HIOS PS/2 input tests: PASS");
     return 0;
 }
