@@ -48,6 +48,16 @@ typedef struct {
     size_t bitmap_bytes;
 } hios_gfx_glyph_t;
 
+/* Caller-owned 8-bit grayscale glyph coverage (A8), one byte per pixel. */
+typedef struct {
+    uint32_t codepoint;
+    uint16_t width, height, stride_bytes;
+    uint16_t advance;
+    int16_t bearing_x, bearing_y;
+    const uint8_t *coverage;
+    size_t coverage_bytes;
+} hios_gfx_a8_glyph_t;
+
 typedef struct {
     const hios_gfx_glyph_t *glyphs; /* sorted by codepoint, caller-owned */
     uint32_t glyph_count;
@@ -83,6 +93,8 @@ hios_gfx_status_t hios_gfx_compositor_compose_region_with_background(
     const hios_gfx_surface_t *background_surface);
 hios_gfx_status_t hios_gfx_draw_glyph(hios_gfx_surface_t *, const hios_gfx_font_t *,
                                       uint32_t, int32_t, int32_t, uint32_t);
+hios_gfx_status_t hios_gfx_draw_a8_glyph(
+    hios_gfx_surface_t *, const hios_gfx_a8_glyph_t *, int32_t, int32_t, uint32_t);
 hios_gfx_status_t hios_gfx_draw_text(hios_gfx_surface_t *, const hios_gfx_font_t *,
                                      const uint32_t *, size_t, int32_t, int32_t,
                                      uint32_t, int32_t *, int32_t *);
