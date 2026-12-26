@@ -14,7 +14,8 @@ add_library(hios-graphics-core STATIC
   src/hios_gfx_desktop_shell.c
   src/hios_gfx_wallpaper.c
   src/hios_gfx_launcher.c
-  src/hios_display_service.c)
+  src/hios_display_service.c
+  src/hios_gfx_coverage.c)
 target_include_directories(hios-graphics-core PUBLIC include)
 target_compile_features(hios-graphics-core PUBLIC c_std_11)
 target_compile_options(hios-graphics-core PRIVATE -Wall -Wextra -Werror -Wpedantic)
@@ -157,6 +158,15 @@ if(BUILD_TESTING)
   target_include_directories(hios-graphics-scene-chrome-test PRIVATE include)
   target_compile_options(hios-graphics-scene-chrome-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
   add_test(NAME hios-graphics-scene-chrome COMMAND hios-graphics-scene-chrome-test)
+
+
+  add_executable(hios-graphics-coverage-test
+    ../../tests/c/hios_gfx_coverage_test.c
+    src/hios_gfx_coverage.c
+    src/hios_graphics.c)
+  target_include_directories(hios-graphics-coverage-test PRIVATE include)
+  target_compile_options(hios-graphics-coverage-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
+  add_test(NAME hios-graphics-coverage COMMAND hios-graphics-coverage-test)
 
   add_executable(hios-desktop-boot-test
     ../../tests/c/hios_desktop_boot_test.c
