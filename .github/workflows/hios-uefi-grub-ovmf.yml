@@ -505,12 +505,12 @@ jobs:
           if [[ "$marker_seen" -eq 1 ]]; then
             input_ready_deadline=$((SECONDS + 5))
             while (( SECONDS < input_ready_deadline )); do
-              if grep -Fq 'HIOS_INPUT_I8042_READY ports=0x60,0x64 access=passive' "$SERIAL"; then
+              if grep -Fq 'HIOS_INPUT_I8042_READY ports=0x60,0x64 access=read+bounded-write' "$SERIAL"; then
                 break
               fi
               sleep 0.1
             done
-            if ! grep -Fq 'HIOS_INPUT_I8042_READY ports=0x60,0x64 access=passive' "$SERIAL"; then
+            if ! grep -Fq 'HIOS_INPUT_I8042_READY ports=0x60,0x64 access=read+bounded-write' "$SERIAL"; then
               echo "HIOS did not initialize i8042 before input injection"
               cat "$SERIAL"
               exit 1
@@ -587,6 +587,7 @@ jobs:
             cat "$HMP_LOG"
             cat "$SERIAL"
             for required in \
+              'HIOS_INPUT_MOUSE_REPORTING enabled=1 ack=0xfa' \
               'HIOS_INPUT_DEVICE_ADDED' \
               'capabilities=0x00000002' \
               'capabilities=0x00000001' \
@@ -773,8 +774,12 @@ jobs:
             echo "HIOS did not render and read back the Stage 1 desktop composition"
             exit 1
           fi
-          if ! grep -Fq 'HIOS_INPUT_I8042_READY ports=0x60,0x64 access=passive' "$SERIAL"; then
-            echo "HIOS did not issue the bounded passive i8042 I/O-port capabilities after Stage 1 desktop readiness"
+          if ! grep -Fq 'HIOS_INPUT_I8042_READY ports=0x60,0x64 access=read+bounded-write' "$SERIAL"; then
+            echo "HIOS did not initialize the bounded i8042 read/write capabilities after Stage 1 desktop readiness"
+            exit 1
+          fi
+          if ! grep -Fq 'HIOS_INPUT_I8042_MOUSE_REPORTING enabled=1 ack=0xfa' "$SERIAL"; then
+            echo "HIOS did not receive the PS/2 mouse enable ACK"
             exit 1
           fi
           if ! grep -Fq 'desktop=HIOS_STAGE1' "$SERIAL"; then
@@ -1003,7 +1008,8 @@ jobs:
               'readback_samples=9' \
               'desktop=HIOS_STAGE1' \
               'HIOS_PC_BOOTED display=gop' \
-              'HIOS_INPUT_I8042_READY ports=0x60,0x64 access=passive' \
+              'HIOS_INPUT_I8042_MOUSE_REPORTING enabled=1 ack=0xfa' \
+              'HIOS_INPUT_I8042_READY ports=0x60,0x64 access=read+bounded-write' \
               'HIOS_DIAG_STAGE final_idle_loop'; do
               if ! grep -Fq "$required" "$run_serial"; then
                 echo "UEFI cold run $run_index/10 missing marker: $required"
