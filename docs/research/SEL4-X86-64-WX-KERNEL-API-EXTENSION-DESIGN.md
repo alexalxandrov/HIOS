@@ -468,13 +468,25 @@ The QEMU probe currently exercises ordinary retyped RAM, not a device-memory fra
 The extension remains X86-64 prototype code. X86-32 compile compatibility, generated ABI consumers, all rights-bearing call sites, boot ELF segment permissions, formal proof impact, and physical-frame alias behavior remain separate gates. The static source audit is not runtime proof.
 
 
-## 13. GOP device-frame Execute-denial probe (2026-12-25)
+## 13. GOP device-frame Execute denial and effective PTE readback (2026-12-26)
 
-The prototype now adds a fail-closed branch in the X64 Page Map decoder: if the caller's raw X64 rights word requests Execute and the target frame capability is marked device memory, the syscall returns `seL4_IllegalOperation` before PTE creation. The normal GOP mapping remains RW/NX with `seL4_X86_Uncacheable`.
+The X64 Page Map decoder rejects an Execute request when the frame capability is device memory. The normal Bootstrap GOP mapping requests `seL4_ReadWrite` with `seL4_X86_Uncacheable`; the device frame's Execute authority remains zero.
 
-The bootstrap's validated GOP mapping path attempts this negative Execute request against the first retyped GOP device frame at the reserved banner virtual address, checks the exact error, and only then proceeds with the normal mapping. Because the ordinary PC99 QEMU profile has no validated device-Untyped range, the marker is required only by the UEFI/OVMF workflow, not the generic QEMU workflow.
+The bootstrap first attempts an explicit Execute request against the first retyped GOP device frame and requires `seL4_IllegalOperation`. It then installs the ordinary RW + UC mapping. The OVMF workflow requires the denial marker; the generic PC99 QEMU profile has no validated device-Untyped range and therefore cannot exercise this path.
 
-This is intentionally a narrow API-level test. It does **not** establish the actual XD bit or PAT/cache encoding in the created PTE, nor does it prove alias exclusion for ordinary RAM. Those remain separate acceptance gates. The UEFI/OVMF run must pass on the exact PR head before this probe can be called runtime-tested.
+### Debug-only installed-PTE audit — PR #104
+
+The patch-application script now adds a debug-build-only readback at the X86-64 leaf-PTE installation point. It runs only for device frame capabilities and inspects the PTE after writing it into the page-table slot. It fails the mapping before returning success unless all of these conditions hold:
+
+- The PTE physical base equals the frame capability's physical base.
+- `XD=1`, `RW=1`, and `Present=1`.
+- The leaf PTE cache selector is `PAT=0, PCD=1, PWT=1`, i.e. PAT index 3.
+- The frame capability's Execute authority is zero.
+- A live read of `IA32_PAT_MSR` confirms PA3 is `IA32_PAT_MT_UNCACHEABLE` (value 0).
+
+The `HIOS_GOP_PTE_AUDIT` diagnostic is emitted once per debug-kernel boot after the effective PTE fields and live PAT MSR value have passed these checks. The OVMF workflow requires that marker on the primary boot and every independent cold boot. Exact-head QEMU/OVMF validation for PR #104 is pending; the patch and marker must not be described as validated until those runs pass.
+
+This verifies the effective leaf-PTE fields and the PAT entry programmed by the kernel. It does **not** establish a general reverse map for arbitrary overlapping RAM frame objects or replace the separate MakeExecutable alias tests, formal proof work, IA32 compatibility build, or physical Target 001 qualification.
 
 
 
