@@ -735,8 +735,8 @@ def main() -> int:
         "src/arch/x86/kernel/boot_sys.c",
         "    boot_state.ui_info.v_entry = entry;",
         "    boot_state.ui_info.v_entry = entry;\n"
-        "    boot_state.ui_info.elf_file = elf_file;",
-        label="retain original GRUB ELF header for initial page mapping",
+        "    boot_state.ui_info.elf_file = (Elf_Header_t *)paddr_to_pptr((paddr_t)elf_file);",
+        label="retain original GRUB ELF header through the kernel direct-map virtual address",
     )
 
     edit(
