@@ -1,4 +1,4 @@
-/* HIOS passive i8042 polling adapter. SPDX-License-Identifier: MIT. */
+/* HIOS bounded i8042 polling adapter. SPDX-License-Identifier: MIT. */
 #include "hios_input_i8042.h"
 
 #include <string.h>
