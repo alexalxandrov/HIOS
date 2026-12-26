@@ -3539,7 +3539,7 @@ static int run_persistent_supervisor_tcb_experiment(
         seL4_TCB_SetPriority(supervisor_tcb, seL4_CapInitThreadTCB,
                              seL4_MaxPrio);
     if (supervisor_priority != seL4_NoError) {
-        printf("HIOS_SUPERVISOR_ERROR equal_priority_setup result=%u\\n",
+        printf("HIOS_SUPERVISOR_ERROR equal_priority_setup result=%u\n",
                (unsigned)supervisor_priority);
         goto supervisor_fail;
     }
