@@ -39,13 +39,13 @@ This is a bootstrap-hosted bring-up path, **not** yet a dedicated isolated Input
 
 ## Validation
 
-- HIOS Input Host Core [run #52004810716](https://github.com/alexalxandrov/HIOS/actions/runs/52004810716): **PASS** — broker, USB HID, PS/2/i8042, AUX ACK/RESEND/timeout and keyboard-byte-preservation tests, strict warnings, ASan/UBSan and CMake/CTest.
-- Host-side Python tests [run #52004810710](https://github.com/alexalxandrov/HIOS/actions/runs/52004810710): **PASS**.
-- seL4 17.0.0 X64 hosted refinement [run #52004810718](https://github.com/alexalxandrov/HIOS/actions/runs/52004810718): **PASS**.
-- Bootstrap/QEMU [run #52004810703](https://github.com/alexalxandrov/HIOS/actions/runs/52004810703): **PASS** — exact-source root-task/kernel build, ELF evidence, QEMU boot marker, and Supervisor timeout/rollback fault-injection matrix.
-- UEFI/OVMF [run #52004810694](https://github.com/alexalxandrov/HIOS/actions/runs/52004810694): **PASS** on exact source commit ec83722b1314110deacd07d302d4acc1936c0e51. The main serial trace proves AUX ACK 0xFA, keyboard and pointer device registration, Set-1 A make/break, mouse relative motion, and left-button press/release. The HMP transcript selected the real QEMU PS/2 mouse index reported by info mice.
+- HIOS Input Host Core [run #52008846860](https://github.com/alexalxandrov/HIOS/actions/runs/52008846860): **PASS** — broker, USB HID, PS/2/i8042, HID-over-I2C descriptor/field parser, Usage mapping and signed/unsigned bitfield extraction; strict compiler warnings, ASan/UBSan and CMake/CTest.
+- Host-side Python tests [run #52008846871](https://github.com/alexalxandrov/HIOS/actions/runs/52008846871): **PASS**.
+- seL4 17.0.0 X64 hosted refinement [run #52008846865](https://github.com/alexalxandrov/HIOS/actions/runs/52008846865): **PASS**.
+- Bootstrap/QEMU [run #52008846867](https://github.com/alexalxandrov/HIOS/actions/runs/52008846867): **PASS** — exact-source root-task/kernel build, ELF evidence, QEMU boot marker, and Supervisor timeout/rollback fault-injection matrix.
+- UEFI/OVMF [run #52008846857](https://github.com/alexalxandrov/HIOS/actions/runs/52008846857): **PASS** on source commit 78ae425016d8b854b9fd7cb4e2126aafa973a272. The main serial trace proves AUX ACK 0xFA, keyboard and pointer device registration, Set-1 A make/break, mouse relative motion, and left-button press/release. HMP selected QEMU PS/2 Mouse #2 from info mice.
 - All ten independent cold UEFI runs (fresh OVMF variable stores) contain the mouse-reporting ACK marker, i8042 READY, and final idle-loop marker.
-- UEFI image SHA-256: 8f7a82f69fec25c03132c668e3e3e417f44e10025415954d1d88ef67e7c6b253 (128 MiB raw GPT/FAT32 developer image, unsigned and not Secure Boot qualified). Evidence artifact: [run #52004810694](https://github.com/alexalxandrov/HIOS/actions/runs/52004810694).
+- UEFI image SHA-256: eb3e93de56afecc609224faf2cf9b74f37101ff277270ba77f21246b4db30359 (128 MiB raw GPT/FAT32 developer image, unsigned and not Secure Boot qualified). Evidence artifact: [run #52008846857](https://github.com/alexalxandrov/HIOS/actions/runs/52008846857).
 - These results establish event delivery in QEMU/OVMF only. No physical keyboard press, mouse movement, AUX ACK, pointer click, Synaptics touchpad or pen has yet been observed on Target 001.
 
 ## Next acceptance gates
