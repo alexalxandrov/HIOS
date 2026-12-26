@@ -3566,6 +3566,14 @@ static int run_persistent_supervisor_tcb_experiment(
         goto supervisor_fail;
     }
 
+    const seL4_Error supervisor_mcp =
+        seL4_TCB_SetMCPriority(supervisor_tcb, seL4_CapInitThreadTCB,
+                               HIOS_CHILD_PRIORITY);
+    if (supervisor_mcp != seL4_NoError) {
+        printf("HIOS_SUPERVISOR_ERROR child_mcp_setup result=%u\n",
+               (unsigned)supervisor_mcp);
+        goto supervisor_fail;
+    }
     const seL4_Error supervisor_priority =
         seL4_TCB_SetPriority(supervisor_tcb, seL4_CapInitThreadTCB,
                              HIOS_CHILD_PRIORITY);
