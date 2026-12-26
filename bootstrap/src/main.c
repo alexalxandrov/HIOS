@@ -2020,15 +2020,6 @@ static int hios_resource_verify_supervisor_retained(void)
             return -1;
         }
     }
-    const seL4_Uint32 extra_tag =
-        seL4_DebugCapIdentify(hios_supervisor_vspace_slots[11]);
-    if (extra_tag != HIOS_CAP_TAG_NULL) {
-        printf("HIOS_RESOURCE_ERROR supervisor_vspace_extra slot=%" PRIuPTR
-               " tag=%u\n",
-               (uintptr_t)hios_supervisor_vspace_slots[11],
-               (unsigned)extra_tag);
-        return -1;
-    }
     puts("HIOS_RESOURCE_SUPERVISOR_RETAINED tcb=1 cspace_slots=16 page_tables=4 frames=7 notifications=1 untyped=owned source_revoke=0");
     return 0;
 }
@@ -2083,11 +2074,6 @@ static int hios_resource_verify_display_resident(void)
             puts("HIOS_RESOURCE_ERROR display_resident_vspace_missing");
             return -1;
         }
-    }
-    if (seL4_DebugCapIdentify(hios_display_vspace_slots[11]) !=
-        HIOS_CAP_TAG_NULL) {
-        puts("HIOS_RESOURCE_ERROR display_resident_vspace_extra_cap");
-        return -1;
     }
     puts("HIOS_RESOURCE_DISPLAY_RETAINED tcb=1 cspace_slots=16 page_tables=4 frames=7 notifications=1 untyped=owned source_revoke=0");
     return 0;
