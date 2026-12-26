@@ -136,6 +136,33 @@ static hios_input_status_t publish_key(
     return status;
 }
 
+hios_input_status_t hios_ps2_keyboard_flush(
+    hios_input_broker_t *broker, hios_ps2_keyboard_t *state,
+    uint64_t timestamp_ns)
+{
+    static const uint8_t pause_complete =
+        (uint8_t)(sizeof((uint8_t[]){0x1du,0x45u,0xe1u,0x9du,0xc5u}) + 1u);
+    if (broker == NULL || state == NULL || state->device_id == 0u ||
+        timestamp_ns == 0u)
+        return HIOS_INPUT_BAD_ARGUMENT;
+    if (state->pause_index != pause_complete) return HIOS_INPUT_OK;
+
+    hios_input_event_t events[2];
+    memset(events, 0, sizeof(events));
+    for (size_t i = 0u; i < 2u; ++i) {
+        events[i].timestamp_ns = timestamp_ns;
+        events[i].device_id = state->device_id;
+        events[i].type = HIOS_INPUT_EVENT_KEY;
+        events[i].data.key.usage = 0x48u; /* Pause */
+        events[i].data.key.pressed = (uint8_t)(i == 0u);
+        events[i].data.key.modifiers = state->modifiers;
+    }
+    const hios_input_status_t status =
+        hios_input_publish_batch(broker, events, 2u);
+    if (status == HIOS_INPUT_OK) state->pause_index = 0u;
+    return status;
+}
+
 hios_input_status_t hios_ps2_keyboard_process(
     hios_input_broker_t *broker, hios_ps2_keyboard_t *state,
     uint8_t scan_byte, uint64_t timestamp_ns)
@@ -143,28 +170,23 @@ hios_input_status_t hios_ps2_keyboard_process(
     static const uint8_t pause_tail[5] = {
         0x1du, 0x45u, 0xe1u, 0x9du, 0xc5u
     };
+    static const uint8_t pause_complete = 6u;
     if (broker == NULL || state == NULL || state->device_id == 0u ||
         timestamp_ns == 0u)
         return HIOS_INPUT_BAD_ARGUMENT;
+
+    if (state->pause_index == pause_complete) {
+        const hios_input_status_t flush =
+            hios_ps2_keyboard_flush(broker, state, timestamp_ns);
+        if (flush != HIOS_INPUT_OK) return flush;
+    }
 
     if (state->pause_index != 0u) {
         const uint8_t index = (uint8_t)(state->pause_index - 1u);
         if (index < sizeof(pause_tail) && scan_byte == pause_tail[index]) {
             ++state->pause_index;
-            if (state->pause_index == sizeof(pause_tail) + 1u) {
-                hios_input_event_t events[2];
-                memset(events, 0, sizeof(events));
-                for (size_t i = 0u; i < 2u; ++i) {
-                    events[i].timestamp_ns = timestamp_ns;
-                    events[i].device_id = state->device_id;
-                    events[i].type = HIOS_INPUT_EVENT_KEY;
-                    events[i].data.key.usage = 0x48u; /* Pause */
-                    events[i].data.key.pressed = (uint8_t)(i == 0u);
-                    events[i].data.key.modifiers = state->modifiers;
-                }
-                state->pause_index = 0u;
-                return hios_input_publish_batch(broker, events, 2u);
-            }
+            if (state->pause_index == pause_complete)
+                return hios_ps2_keyboard_flush(broker, state, timestamp_ns);
             return HIOS_INPUT_OK;
         }
         state->pause_index = 0u;
@@ -224,35 +246,29 @@ static int32_t signed_nibble(uint8_t value)
         : (int32_t)value;
 }
 
-hios_input_status_t hios_ps2_mouse_process(
+hios_input_status_t hios_ps2_mouse_flush(
     hios_input_broker_t *broker, hios_ps2_mouse_t *state,
-    uint8_t packet_byte, uint64_t timestamp_ns)
+    uint64_t timestamp_ns)
 {
     if (broker == NULL || state == NULL || state->device_id == 0u ||
         timestamp_ns == 0u ||
         (state->packet_bytes != HIOS_PS2_MOUSE_PACKET_MIN_BYTES &&
-         state->packet_bytes != HIOS_PS2_MOUSE_PACKET_MAX_BYTES) ||
-        state->packet_length >= state->packet_bytes)
+         state->packet_bytes != HIOS_PS2_MOUSE_PACKET_MAX_BYTES))
         return HIOS_INPUT_BAD_ARGUMENT;
-
-    if (state->packet_length == 0u && (packet_byte & 0x08u) == 0u)
-        return HIOS_INPUT_OK;
-
-    state->packet[state->packet_length++] = packet_byte;
-    if (state->packet_length != state->packet_bytes)
-        return HIOS_INPUT_OK;
+    if (state->packet_length != state->packet_bytes) return HIOS_INPUT_OK;
 
     const uint8_t flags = state->packet[0];
     const uint8_t raw_x = state->packet[1];
     const uint8_t raw_y = state->packet[2];
     const int x_sign = (flags & 0x10u) != 0u;
     const int y_sign = (flags & 0x20u) != 0u;
-    state->packet_length = 0u;
 
     if ((flags & 0xc0u) != 0u ||
         x_sign != ((raw_x & 0x80u) != 0u) ||
-        y_sign != ((raw_y & 0x80u) != 0u))
+        y_sign != ((raw_y & 0x80u) != 0u)) {
+        state->packet_length = 0u;
         return HIOS_INPUT_BAD_EVENT;
+    }
 
     const int32_t dx = signed_byte(raw_x);
     const int32_t dy = -signed_byte(raw_y);
@@ -294,13 +310,38 @@ hios_input_status_t hios_ps2_mouse_process(
         }
     }
 
-    if (count == 0u) {
-        state->buttons = new_buttons;
-        return HIOS_INPUT_OK;
+    if (count != 0u) {
+        const hios_input_status_t status =
+            hios_input_publish_batch(broker, events, count);
+        if (status != HIOS_INPUT_OK) return status;
+    }
+    state->buttons = new_buttons;
+    state->packet_length = 0u;
+    return HIOS_INPUT_OK;
+}
+
+hios_input_status_t hios_ps2_mouse_process(
+    hios_input_broker_t *broker, hios_ps2_mouse_t *state,
+    uint8_t packet_byte, uint64_t timestamp_ns)
+{
+    if (broker == NULL || state == NULL || state->device_id == 0u ||
+        timestamp_ns == 0u ||
+        (state->packet_bytes != HIOS_PS2_MOUSE_PACKET_MIN_BYTES &&
+         state->packet_bytes != HIOS_PS2_MOUSE_PACKET_MAX_BYTES) ||
+        state->packet_length > state->packet_bytes)
+        return HIOS_INPUT_BAD_ARGUMENT;
+
+    if (state->packet_length == state->packet_bytes) {
+        const hios_input_status_t flush =
+            hios_ps2_mouse_flush(broker, state, timestamp_ns);
+        if (flush != HIOS_INPUT_OK) return flush;
     }
 
-    const hios_input_status_t status =
-        hios_input_publish_batch(broker, events, count);
-    if (status == HIOS_INPUT_OK) state->buttons = new_buttons;
-    return status;
+    if (state->packet_length == 0u && (packet_byte & 0x08u) == 0u)
+        return HIOS_INPUT_OK;
+
+    state->packet[state->packet_length++] = packet_byte;
+    if (state->packet_length != state->packet_bytes)
+        return HIOS_INPUT_OK;
+    return hios_ps2_mouse_flush(broker, state, timestamp_ns);
 }
