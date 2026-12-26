@@ -2038,6 +2038,28 @@ static int hios_resource_verify_control_pool_released(void)
     puts("HIOS_RESOURCE_CONTROL_POOL_RELEASED endpoints=4 notifications=1 frames=1 untyped=owned source_revoke=1 usage_zero=1");return 0;
 }
 
+static int hios_resource_verify_transient_services_released(void)
+{
+    static const hios_resource_word_t services[] = {
+        HIOS_RESOURCE_SERVER_ID, HIOS_RESOURCE_CLIENT_ID, HIOS_RESOURCE_VFS_ID
+    };
+    for (size_t i = 0; i < sizeof(services) / sizeof(services[0]); ++i) {
+        for (hios_resource_word_t kind = 0; kind < HIOS_RESOURCE_KIND_COUNT; ++kind) {
+            hios_resource_word_t quota = 0, used = 0, available = 0;
+            if (hios_resource_query(&hios_resource_ledger, services[i], kind,
+                    &quota, &used, &available) != HIOS_RESOURCE_STATUS_OK ||
+                used != 0u || available != quota) {
+                printf("HIOS_RESOURCE_ERROR transient_service_not_released service=%lu kind=%lu used=%lu quota=%lu\n",
+                       (unsigned long)services[i], (unsigned long)kind,
+                       (unsigned long)used, (unsigned long)quota);
+                return -1;
+            }
+        }
+    }
+    puts("HIOS_RESOURCE_TRANSIENT_SERVICES_RELEASED server=1 client=1 vfs=1 usage_zero=1");
+    return 0;
+}
+
 #define HIOS_SERVICE_MODE_NO_PRIVATE_FAULT ((seL4_Word)1u)
 #define HIOS_SERVICE_MODE_RECOVERY_CLIENT ((seL4_Word)2u)
 
@@ -5548,7 +5570,9 @@ static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
         return -1;
     }
 
-    if (hios_resource_verify_supervisor_retained() != 0) return -1;
+    if (hios_resource_verify_supervisor_retained() != 0 ||
+        hios_resource_verify_display_resident() != 0 ||
+        hios_resource_verify_transient_services_released() != 0) return -1;
     puts("HIOS_RESOURCE_LEDGER_PASS owners=5 services=4 control_pool=1 source_bytes=tracked tcb=tracked cspace_slots=tracked page_tables=tracked frames=tracked endpoints=tracked notifications=tracked reserve_before_retype=1 release_after_revoke=1 transient_user_usage_zero=1 control_pool_usage_zero=1 supervisor_retained=1 display_resident=1");
     hios_debug_screen_log("RESOURCE LEDGER PASS OWNERS=4");
     hios_debug_screen_log("SUPERVISOR LIVE CONTROL POOL REVOKED");
