@@ -35,6 +35,7 @@ typedef struct {
 typedef struct {
     uint32_t magic;
     uint32_t count;
+    uint32_t hovered_app_id;
     hios_gfx_dock_item_t items[HIOS_GFX_DOCK_MAX_ITEMS];
 } hios_gfx_dock_t;
 
@@ -86,6 +87,10 @@ hios_gfx_status_t hios_gfx_dock_init(
 
 hios_gfx_status_t hios_gfx_dock_set_running(
     hios_gfx_dock_t *dock, uint32_t app_id, int running);
+
+/* Set the magnified/hovered icon, or zero to clear hover. */
+hios_gfx_status_t hios_gfx_dock_set_hovered(
+    hios_gfx_dock_t *dock, uint32_t app_id);
 
 hios_gfx_status_t hios_gfx_dock_layout(
     const hios_gfx_dock_t *dock, const hios_gfx_dock_style_t *style,
