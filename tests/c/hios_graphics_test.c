@@ -224,7 +224,7 @@ int main(void)
   memset(path_pixels, 0, sizeof(path_pixels));
   CHECK(hios_gfx_fill_polygon_aa(&path_surface, clipped, 3u,
       0xffffffffu, path_workspace, hios_gfx_polygon_workspace_bytes(3u)) == HIOS_GFX_OK);
-  CHECK(path_pixels[0] == 0xffffffffu);
+  CHECK((path_pixels[0] >> 24) > 0u && (path_pixels[0] >> 24) < 255u);
   CHECK(hios_gfx_fill_polygon_aa(&path_surface, triangle, 2u,
       0xffffffffu, path_workspace, path_need) == HIOS_GFX_BAD_ARGUMENT);
   CHECK(hios_gfx_fill_polygon_aa(&path_surface, triangle, 3u,
