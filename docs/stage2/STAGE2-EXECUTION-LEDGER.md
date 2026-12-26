@@ -21,7 +21,7 @@
 | Package | Scope | Initial gate |
 |---|---|---|
 | GF-1 | Coverage masks, antialiasing primitives, vector path model | Deterministic pixel tests; sanitizers |
-| GF-2 | Path rasterization, clipping, transforms, gradients | Bounded polygon fill, geometry and golden-image tests |
+| GF-2 | Path rasterization, clipping, transforms, gradients | Bounded polygon and cubic-path fill, geometry and golden-image tests |
 | GF-3 | Text raster pipeline and shaping adapter boundary | Font fixtures, Unicode, fallback and untrusted-font fuzz tests |
 | GF-4 | HiDPI and color pipeline | Scale and color conversion tests |
 | IN-1 | Input event ABI and Input Broker model | Ordering, capability, timestamp, overflow, malformed-event tests |
@@ -63,3 +63,7 @@ This does not implement xHCI, USB enumeration, HID descriptor parsing, interrupt
 ## Vector rasterization foundation
 
 Added a bounded even-odd polygon fill primitive using 16.16 fixed-point vertices, caller-supplied intersection workspace, scanline intersection sorting, and adaptive 2x2/4x4 supersampled coverage. The renderer clips to the destination surface, bounds coordinate range and work area, rejects overlapping buffers, and blends through the shared 8-bit coverage-mask path. This is a polygon rasterizer foundation; Bézier path commands, transforms, gradients, stroke joins/caps, multiple contours, and full path semantics remain future work.
+
+## Cubic path command layer
+
+Added a bounded single-contour path API with move, line, cubic Bézier, and close commands. Cubic segments are flattened into 16 fixed subdivisions using 16.16 fixed-point de Casteljau interpolation and rendered by the polygon coverage rasterizer. The path workspace is caller-owned and fixed-capacity. This provides smooth rounded-geometry primitives for future Dock, window and panel rendering. Adaptive curve subdivision, multiple contours/holes, affine transforms, strokes, joins/caps and gradients remain future work.

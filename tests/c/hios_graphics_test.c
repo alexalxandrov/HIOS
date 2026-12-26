@@ -239,5 +239,47 @@ int main(void)
   CHECK(hios_gfx_fill_polygon_aa(&path_surface, invalid, 3u,
       0xffffffffu, path_workspace, hios_gfx_polygon_workspace_bytes(3u)) == HIOS_GFX_BAD_GEOMETRY);
  }
+ {
+  uint32_t curve_pixels[10u * 10u];
+  hios_gfx_surface_t curve_surface;
+  hios_gfx_path_command_t rounded_shape[6];
+  uint64_t curve_workspace[HIOS_GFX_MAX_PATH_POINTS * 2u];
+  memset(curve_pixels, 0, sizeof(curve_pixels));
+  memset(rounded_shape, 0, sizeof(rounded_shape));
+  CHECK(hios_gfx_surface_init(&curve_surface, 10u, 10u, 10u,
+      HIOS_GFX_ARGB8888_PREMULTIPLIED, curve_pixels, sizeof(curve_pixels)) == HIOS_GFX_OK);
+  rounded_shape[0].type = HIOS_GFX_PATH_MOVE_TO;
+  rounded_shape[0].x1_16_16 = 2 * 65536;
+  rounded_shape[0].y1_16_16 = 1 * 65536;
+  rounded_shape[1].type = HIOS_GFX_PATH_LINE_TO;
+  rounded_shape[1].x1_16_16 = 6 * 65536;
+  rounded_shape[1].y1_16_16 = 1 * 65536;
+  rounded_shape[2].type = HIOS_GFX_PATH_CUBIC_TO;
+  rounded_shape[2].x1_16_16 = 7 * 65536;
+  rounded_shape[2].y1_16_16 = 1 * 65536;
+  rounded_shape[2].x2_16_16 = 8 * 65536;
+  rounded_shape[2].y2_16_16 = 2 * 65536;
+  rounded_shape[2].x3_16_16 = 8 * 65536;
+  rounded_shape[2].y3_16_16 = 3 * 65536;
+  rounded_shape[3].type = HIOS_GFX_PATH_LINE_TO;
+  rounded_shape[3].x1_16_16 = 8 * 65536;
+  rounded_shape[3].y1_16_16 = 7 * 65536;
+  rounded_shape[4].type = HIOS_GFX_PATH_LINE_TO;
+  rounded_shape[4].x1_16_16 = 2 * 65536;
+  rounded_shape[4].y1_16_16 = 7 * 65536;
+  rounded_shape[5].type = HIOS_GFX_PATH_CLOSE;
+  const size_t curve_need = hios_gfx_path_workspace_bytes(6u);
+  CHECK(curve_need == sizeof(curve_workspace));
+  CHECK(hios_gfx_fill_path_aa(&curve_surface, rounded_shape, 6u,
+      0xffffffffu, curve_workspace, curve_need) == HIOS_GFX_OK);
+  CHECK(curve_pixels[4u * 10u + 4u] == 0xffffffffu);
+  CHECK(curve_pixels[0] == 0u);
+  CHECK(hios_gfx_path_workspace_bytes(HIOS_GFX_MAX_PATH_COMMANDS + 1u) == 0u);
+  CHECK(hios_gfx_fill_path_aa(&curve_surface, rounded_shape, 5u,
+      0xffffffffu, curve_workspace, curve_need) == HIOS_GFX_BAD_GEOMETRY);
+  rounded_shape[5].type = 99u;
+  CHECK(hios_gfx_fill_path_aa(&curve_surface, rounded_shape, 6u,
+      0xffffffffu, curve_workspace, curve_need) == HIOS_GFX_BAD_ARGUMENT);
+ }
  puts("HIOS_GRAPHICS_TEST_PASS"); printf("HIOS_GRAPHICS_TEST_CHECKS=%u\n",checks); return 0;
 }

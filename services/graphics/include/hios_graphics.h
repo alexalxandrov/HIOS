@@ -24,6 +24,18 @@ typedef struct {
 } hios_gfx_surface_t;
 
 typedef struct { int32_t x_16_16, y_16_16; } hios_gfx_point_16_16_t;
+typedef enum {
+    HIOS_GFX_PATH_MOVE_TO = 1,
+    HIOS_GFX_PATH_LINE_TO = 2,
+    HIOS_GFX_PATH_CUBIC_TO = 3,
+    HIOS_GFX_PATH_CLOSE = 4
+} hios_gfx_path_command_type_t;
+typedef struct {
+    uint32_t type;
+    int32_t x1_16_16, y1_16_16;
+    int32_t x2_16_16, y2_16_16;
+    int32_t x3_16_16, y3_16_16;
+} hios_gfx_path_command_t;
 
 typedef struct {
     uint32_t id;
@@ -41,6 +53,7 @@ typedef struct {
 #define HIOS_GFX_MAX_GLYPH_DIMENSION 256u
 #define HIOS_GFX_MAX_TEXT_CODEPOINTS 4096u
 #define HIOS_GFX_MAX_PATH_POINTS 128u
+#define HIOS_GFX_MAX_PATH_COMMANDS 32u
 #define HIOS_GFX_MAX_PATH_WORK_PIXELS 1048576u
 
 typedef struct {
@@ -76,6 +89,10 @@ hios_gfx_status_t hios_gfx_fill_rect(hios_gfx_surface_t *, int32_t, int32_t,
 size_t hios_gfx_polygon_workspace_bytes(size_t point_count);
 hios_gfx_status_t hios_gfx_fill_polygon_aa(
     hios_gfx_surface_t *, const hios_gfx_point_16_16_t *, size_t,
+    uint32_t, void *workspace, size_t workspace_bytes);
+size_t hios_gfx_path_workspace_bytes(size_t command_count);
+hios_gfx_status_t hios_gfx_fill_path_aa(
+    hios_gfx_surface_t *, const hios_gfx_path_command_t *, size_t,
     uint32_t, void *workspace, size_t workspace_bytes);
 hios_gfx_status_t hios_gfx_compositor_init(hios_gfx_compositor_t *, hios_gfx_surface_t *);
 hios_gfx_status_t hios_gfx_compositor_add(hios_gfx_compositor_t *, uint32_t,
