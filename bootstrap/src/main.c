@@ -127,6 +127,16 @@ static seL4_CPtr hios_framebuffer_page_table_source_slot = (seL4_CPtr)-1;
 static seL4_CPtr hios_framebuffer_page_table_slot = (seL4_CPtr)-1;
 static uint64_t hios_framebuffer_page_table_vaddr;
 static bool hios_framebuffer_page_table_mapped;
+static seL4_CPtr hios_display_response_notification_slot = (seL4_CPtr)-1;
+static seL4_CPtr hios_display_tcb_slot = (seL4_CPtr)-1;
+static seL4_CPtr hios_display_cnode_slot = (seL4_CPtr)-1;
+static seL4_CPtr hios_display_shared_owner_slot = (seL4_CPtr)-1;
+static seL4_CPtr hios_display_source_slot = (seL4_CPtr)-1;
+static seL4_CPtr hios_display_vspace_slots[HIOS_SERVICE_VSPACE_SLOT_COUNT];
+static volatile hios_display_ipc_area_t *hios_display_ipc_area;
+static seL4_Word hios_display_generation;
+static seL4_Word hios_display_next_sequence;
+static bool hios_display_service_resident;
 
 typedef enum {
     HIOS_TSC_DIAG_STATUS_UNRECORDED = 0,
@@ -1958,6 +1968,67 @@ static int hios_resource_verify_supervisor_retained(void)
     if(seL4_DebugCapIdentify(hios_supervisor_vspace_slots[11])!=HIOS_CAP_TAG_NULL)return -1;
     puts("HIOS_RESOURCE_SUPERVISOR_RETAINED tcb=1 cspace_slots=16 page_tables=4 frames=7 notifications=1 untyped=owned source_revoke=0");return 0;
 }
+static int hios_resource_verify_display_resident(void)
+{
+    static const hios_resource_word_t expected[HIOS_RESOURCE_KIND_COUNT] =
+        {1u, 16u, 7u, 0u, 4u, 0u, 1u};
+    if (!hios_display_service_resident ||
+        hios_display_response_notification_slot == (seL4_CPtr)-1 ||
+        hios_display_tcb_slot == (seL4_CPtr)-1 ||
+        hios_display_cnode_slot == (seL4_CPtr)-1 ||
+        hios_display_shared_owner_slot == (seL4_CPtr)-1 ||
+        hios_display_source_slot == (seL4_CPtr)-1 ||
+        hios_display_ipc_area == NULL || hios_display_generation == 0u ||
+        hios_display_next_sequence == 0u) {
+        puts("HIOS_RESOURCE_ERROR display_resident_context_missing");
+        return -1;
+    }
+    for (hios_resource_word_t kind = 0; kind < HIOS_RESOURCE_KIND_COUNT; ++kind) {
+        hios_resource_word_t quota = 0, used = 0, available = 0;
+        if (hios_resource_query(&hios_resource_ledger, HIOS_RESOURCE_DISPLAY_ID,
+                kind, &quota, &used, &available) != HIOS_RESOURCE_STATUS_OK ||
+            available != 0u) {
+            puts("HIOS_RESOURCE_ERROR display_resident_ledger_query");
+            return -1;
+        }
+        if (kind == HIOS_RESOURCE_UNTYPED_BYTES) {
+            if (quota < ((hios_resource_word_t)1u << 20) || used != quota) {
+                puts("HIOS_RESOURCE_ERROR display_resident_untyped_mismatch");
+                return -1;
+            }
+        } else if (quota != expected[kind] || used != expected[kind]) {
+            printf("HIOS_RESOURCE_ERROR display_resident_usage kind=%lu quota=%lu used=%lu expected=%lu\n",
+                   (unsigned long)kind, (unsigned long)quota,
+                   (unsigned long)used, (unsigned long)expected[kind]);
+            return -1;
+        }
+    }
+    if (seL4_DebugCapIdentify(hios_display_response_notification_slot) ==
+            HIOS_CAP_TAG_NULL ||
+        seL4_DebugCapIdentify(hios_display_tcb_slot) == HIOS_CAP_TAG_NULL ||
+        seL4_DebugCapIdentify(hios_display_cnode_slot) == HIOS_CAP_TAG_NULL ||
+        seL4_DebugCapIdentify(hios_display_shared_owner_slot) == HIOS_CAP_TAG_NULL ||
+        require_cap_tag(hios_display_source_slot, HIOS_CAP_TAG_UNTYPED,
+                        "display_resident_source") != 0) {
+        puts("HIOS_RESOURCE_ERROR display_resident_caps_missing");
+        return -1;
+    }
+    for (seL4_Word i = 0; i < 11u; ++i) {
+        if (seL4_DebugCapIdentify(hios_display_vspace_slots[i]) ==
+            HIOS_CAP_TAG_NULL) {
+            puts("HIOS_RESOURCE_ERROR display_resident_vspace_missing");
+            return -1;
+        }
+    }
+    if (seL4_DebugCapIdentify(hios_display_vspace_slots[11]) !=
+        HIOS_CAP_TAG_NULL) {
+        puts("HIOS_RESOURCE_ERROR display_resident_vspace_extra_cap");
+        return -1;
+    }
+    puts("HIOS_RESOURCE_DISPLAY_RETAINED tcb=1 cspace_slots=16 page_tables=4 frames=7 notifications=1 untyped=owned source_revoke=0");
+    return 0;
+}
+
 static int hios_resource_verify_control_pool_released(void)
 {
     static const hios_resource_word_t expected[HIOS_RESOURCE_KIND_COUNT]={0u,0u,1u,0u,0u,4u,1u};
