@@ -89,6 +89,7 @@ hios_input_status_t hios_input_i8042_enable_mouse(
         status = write_mouse_byte(
             state, HIOS_PS2_MOUSE_ENABLE_REPORTING);
         if (status != HIOS_INPUT_OK) return status;
+        int resend_requested = 0;
 
         for (size_t i = 0u; i < HIOS_I8042_INIT_POLL_LIMIT; ++i) {
             uint8_t controller_status = 0u;
@@ -120,10 +121,16 @@ hios_input_status_t hios_input_i8042_enable_mouse(
                 state->mouse_enabled = 1u;
                 return HIOS_INPUT_OK;
             }
-            if (response == HIOS_PS2_RESPONSE_RESEND)
+            if (response == HIOS_PS2_RESPONSE_RESEND) {
+                resend_requested = 1;
                 break;
+            }
             return HIOS_INPUT_NOT_FOUND;
         }
+
+        /* Retry only on an explicit RESEND response, never on timeout. */
+        if (resend_requested == 0 || attempt != 0u)
+            return HIOS_INPUT_NOT_FOUND;
     }
     return HIOS_INPUT_NOT_FOUND;
 }
