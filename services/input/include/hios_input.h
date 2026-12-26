@@ -12,7 +12,7 @@ extern "C" {
 #define HIOS_INPUT_ABI_VERSION 1u
 #define HIOS_INPUT_MAX_DEVICES 16u
 #define HIOS_INPUT_QUEUE_CAPACITY 64u
-#define HIOS_INPUT_MAX_BATCH_EVENTS 16u
+#define HIOS_INPUT_MAX_BATCH_EVENTS 24u
 #define HIOS_INPUT_MAGIC UINT32_C(0x48494e50)
 #define HIOS_INPUT_MODIFIER_MASK UINT32_C(0x000000ff)
 
@@ -115,6 +115,8 @@ hios_input_status_t hios_input_pop(
     hios_input_broker_t *, hios_input_event_t *);
 hios_input_status_t hios_input_device_is_active(
     const hios_input_broker_t *, uint32_t device_id, int *active_out);
+hios_input_status_t hios_input_device_get_capabilities(
+    const hios_input_broker_t *, uint32_t device_id, uint32_t *capabilities_out);
 
 #ifdef __cplusplus
 }

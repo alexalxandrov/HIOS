@@ -300,3 +300,20 @@ hios_input_status_t hios_input_device_is_active(
     *active_out = 0;
     return HIOS_INPUT_NOT_FOUND;
 }
+
+hios_input_status_t hios_input_device_get_capabilities(
+    const hios_input_broker_t *broker, uint32_t device_id,
+    uint32_t *capabilities_out)
+{
+    if (!broker_valid(broker) || device_id == 0u || capabilities_out == NULL ||
+        ranges_overlap(broker, sizeof(*broker), capabilities_out,
+                       sizeof(*capabilities_out)))
+        return HIOS_INPUT_BAD_ARGUMENT;
+    for (uint32_t i = 0u; i < HIOS_INPUT_MAX_DEVICES; ++i) {
+        if (broker->devices[i].active && broker->devices[i].id == device_id) {
+            *capabilities_out = broker->devices[i].capabilities;
+            return HIOS_INPUT_OK;
+        }
+    }
+    return HIOS_INPUT_NOT_FOUND;
+}

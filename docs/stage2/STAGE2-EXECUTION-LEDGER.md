@@ -25,7 +25,7 @@
 | GF-3 | Text raster pipeline and shaping adapter boundary | Font fixtures, Unicode, fallback and untrusted-font fuzz tests |
 | GF-4 | HiDPI and color pipeline | Scale and color conversion tests |
 | IN-1 | Input event ABI and Input Broker model | Ordering, capability, timestamp, overflow, malformed-event tests |
-| IN-2 | USB HID/xHCI and keyboard/mouse bring-up | Hardware-specific gated tests |
+| IN-2 | USB HID/xHCI and keyboard/mouse bring-up | Host-tested boot report decoders; hardware-specific gated tests |
 | DS-1 | Display service isolation and buffer protocol | Capability and fault-injection tests |
 | WM-1 | Window manager and shell interaction | End-to-end event routing tests |
 | LG-1 | Liquid Glass materials and animation | Backdrop/golden-image/performance tests |
@@ -53,3 +53,9 @@ This is a host-testable model only. It does not yet include xHCI, USB HID report
 ## Font donor decision
 
 The donor review rejects upstream stb_truetype as an in-process parser for untrusted font files because its own header warns that offsets are not range-checked and malformed fonts can cause arbitrary memory reads. FreeType 2 + HarfBuzz are the preferred candidates for a separately isolated Font Service, pending exact module, license, dependency, memory-budget and fuzzing review. No third-party font code has been imported.
+
+## USB HID boot report decoding
+
+Added pure, host-testable USB HID boot-protocol keyboard and mouse report decoders. Keyboard reports produce modifier/key transitions and reject rollover, duplicate usages, reserved-byte corruption, and out-of-range usages without changing decoder state. Mouse reports produce relative pointer deltas, button transitions, and optional wheel deltas. Both decoders publish an entire report's events atomically through the broker; if the queue is full, the decoder state is not advanced and the caller must retain/retry the raw report.
+
+This does not implement xHCI, USB enumeration, HID descriptor parsing, interrupt transfers, DMA, PS/2, I2C-HID, Bluetooth, touchpad gestures, or physical-device qualification.
