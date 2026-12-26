@@ -5,12 +5,12 @@
 #include <string.h>
 
 const hios_gfx_glass_style_t HIOS_GFX_GLASS_DARK_PANEL = {
-    .tint = UINT32_C(0xC0101724),
-    .border = UINT32_C(0x80607080),
-    .reflection = UINT32_C(0x40303840),
-    .corner_radius = 12u,
-    .reflection_height = 7u,
-    .blur_radius = 6u,
+    .tint = HIOS_GFX_THEME_GLASS_PANEL_TINT,
+    .border = HIOS_GFX_THEME_GLASS_BORDER,
+    .reflection = HIOS_GFX_THEME_GLASS_TOP_REFLECTION,
+    .corner_radius = HIOS_GFX_THEME_GLASS_CORNER_RADIUS,
+    .reflection_height = HIOS_GFX_THEME_GLASS_REFLECTION_HEIGHT,
+    .blur_radius = HIOS_GFX_THEME_GLASS_BLUR_RADIUS,
     .reserved = { 0u, 0u, 0u }
 };
 

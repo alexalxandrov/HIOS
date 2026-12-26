@@ -62,6 +62,7 @@ int main(void)
           title_utf8, sizeof(title_utf8) - 1u, &window) == HIOS_GFX_OK);
     CHECK(hios_gfx_scene_set_title(
           &scene, window, title_utf8, sizeof(title_utf8) - 1u) == HIOS_GFX_OK);
+    CHECK(hios_gfx_scene_focus(&scene, window) == HIOS_GFX_OK);
     CHECK(hios_gfx_scene_get_info(&scene, window, &info) == HIOS_GFX_OK);
     CHECK(info.title_length == sizeof(title_utf8) - 1u);
     CHECK(strcmp(info.title, title_utf8) == 0);
@@ -70,6 +71,7 @@ int main(void)
     CHECK(hios_gfx_scene_set_title(&scene, window, NULL, 0u) == HIOS_GFX_OK);
     CHECK(hios_gfx_scene_render_chrome(
           &scene, NULL, &HIOS_GFX_WINDOW_CHROME_DARK,
+          &HIOS_GFX_WINDOW_CHROME_DARK_INACTIVE,
           workspace, sizeof(workspace)) == HIOS_GFX_OK);
     CHECK(hios_gfx_scene_set_title(
           &scene, window, title_utf8, sizeof(title_utf8) - 1u) == HIOS_GFX_OK);
@@ -80,6 +82,7 @@ int main(void)
     CHECK(required > 0u && required <= sizeof(workspace));
     CHECK(hios_gfx_scene_render_chrome(
           &scene, &font, &HIOS_GFX_WINDOW_CHROME_DARK,
+          &HIOS_GFX_WINDOW_CHROME_DARK_INACTIVE,
           workspace, sizeof(workspace)) == HIOS_GFX_OK);
     CHECK(window_pixels[18u * 120u + 18u] ==
           HIOS_GFX_WINDOW_CHROME_DARK.close_color);
@@ -102,6 +105,36 @@ int main(void)
           HIOS_GFX_WINDOW_CHROME_DARK.close_color);
     CHECK(hios_gfx_scene_clear_damage(&scene) == HIOS_GFX_OK);
 
+    /* Losing key-window focus invalidates and dims the titlebar controls/title. */
+    CHECK(hios_gfx_scene_focus(&scene, 0u) == HIOS_GFX_OK);
+    CHECK(hios_gfx_damage_snapshot(&damage, damage_rects,
+          HIOS_GFX_DAMAGE_MAX_RECTS, &damage_count) == HIOS_GFX_OK);
+    CHECK(damage_count == 1u);
+    CHECK(damage_rects[0].x == 20 && damage_rects[0].y == 18);
+    CHECK(hios_gfx_scene_render_chrome(
+          &scene, &font, &HIOS_GFX_WINDOW_CHROME_DARK,
+          &HIOS_GFX_WINDOW_CHROME_DARK_INACTIVE,
+          workspace, sizeof(workspace)) == HIOS_GFX_OK);
+    CHECK(window_pixels[18u * 120u + 18u] ==
+          HIOS_GFX_WINDOW_CHROME_DARK_INACTIVE.close_color);
+    CHECK(window_pixels[16u * 120u + 77u] ==
+          HIOS_GFX_WINDOW_CHROME_DARK_INACTIVE.title_color);
+    CHECK(hios_gfx_scene_compose_damage(&scene, UINT32_C(0xff080b10)) == HIOS_GFX_OK);
+    CHECK(target_pixels[36u * 160u + 38u] ==
+          HIOS_GFX_WINDOW_CHROME_DARK_INACTIVE.close_color);
+    CHECK(hios_gfx_scene_clear_damage(&scene) == HIOS_GFX_OK);
+
+    /* Regaining focus restores the colored key-window controls. */
+    CHECK(hios_gfx_scene_focus(&scene, window) == HIOS_GFX_OK);
+    CHECK(hios_gfx_scene_render_chrome(
+          &scene, &font, &HIOS_GFX_WINDOW_CHROME_DARK,
+          &HIOS_GFX_WINDOW_CHROME_DARK_INACTIVE,
+          workspace, sizeof(workspace)) == HIOS_GFX_OK);
+    CHECK(window_pixels[18u * 120u + 18u] ==
+          HIOS_GFX_WINDOW_CHROME_DARK.close_color);
+    CHECK(hios_gfx_scene_compose_damage(&scene, UINT32_C(0xff080b10)) == HIOS_GFX_OK);
+    CHECK(hios_gfx_scene_clear_damage(&scene) == HIOS_GFX_OK);
+
     /* Invalid UTF-8 is rejected without changing the stored title. */
     CHECK(hios_gfx_scene_set_title(
           &scene, window, malformed_utf8, sizeof(malformed_utf8) - 1u) ==
@@ -116,6 +149,7 @@ int main(void)
     memcpy(before_failure, window_pixels, sizeof(window_pixels));
     CHECK(hios_gfx_scene_render_chrome(
           &scene, &incomplete_font, &HIOS_GFX_WINDOW_CHROME_DARK,
+          &HIOS_GFX_WINDOW_CHROME_DARK_INACTIVE,
           workspace, sizeof(workspace)) == HIOS_GFX_NOT_FOUND);
     CHECK(memcmp(before_failure, window_pixels, sizeof(window_pixels)) == 0);
 
@@ -123,9 +157,11 @@ int main(void)
           &scene, window, title_utf8, sizeof(title_utf8) - 1u) == HIOS_GFX_OK);
     CHECK(hios_gfx_scene_render_chrome(
           &scene, &font, &HIOS_GFX_WINDOW_CHROME_DARK,
+          &HIOS_GFX_WINDOW_CHROME_DARK_INACTIVE,
           workspace, required - 1u) == HIOS_GFX_BUFFER_TOO_SMALL);
     CHECK(hios_gfx_scene_render_chrome(
           &scene, &font, &HIOS_GFX_WINDOW_CHROME_DARK,
+          &HIOS_GFX_WINDOW_CHROME_DARK_INACTIVE,
           workspace, sizeof(workspace)) == HIOS_GFX_OK);
 
     /* Corrupt stored title bytes are rejected before touching window pixels. */
@@ -134,6 +170,7 @@ int main(void)
     memcpy(before_failure, window_pixels, sizeof(window_pixels));
     CHECK(hios_gfx_scene_render_chrome(
           &scene, &font, &HIOS_GFX_WINDOW_CHROME_DARK,
+          &HIOS_GFX_WINDOW_CHROME_DARK_INACTIVE,
           workspace, sizeof(workspace)) == HIOS_GFX_CORRUPT_STATE);
     CHECK(memcmp(before_failure, window_pixels, sizeof(window_pixels)) == 0);
     scene.windows[0].title[0] = saved_title_byte;
@@ -141,6 +178,7 @@ int main(void)
     CHECK(hios_gfx_scene_set_visible(&scene, window, 0) == HIOS_GFX_OK);
     CHECK(hios_gfx_scene_render_chrome(
           &scene, NULL, &HIOS_GFX_WINDOW_CHROME_DARK,
+          &HIOS_GFX_WINDOW_CHROME_DARK_INACTIVE,
           NULL, 0u) == HIOS_GFX_OK);
     CHECK(hios_gfx_scene_destroy_window(&scene, window) == HIOS_GFX_OK);
 

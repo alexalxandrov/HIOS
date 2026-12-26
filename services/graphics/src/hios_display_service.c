@@ -161,6 +161,55 @@ hios_display_status_t hios_display_present(
     return HIOS_DISPLAY_OK;
 }
 
+hios_display_status_t hios_display_present_direct(
+    const hios_display_mode_t *mode,
+    const hios_gfx_surface_t *source,
+    const void *mapped_framebuffer,
+    size_t mapped_bytes)
+{
+    hios_display_validation_t validation;
+    if (source == NULL || mapped_framebuffer == NULL)
+        return HIOS_DISPLAY_BAD_ARGUMENT;
+
+    hios_display_status_t status = hios_display_validate_mode(mode, &validation);
+    if (status != HIOS_DISPLAY_OK) return status;
+
+    if (mode->pixel_format != HIOS_DISPLAY_PIXEL_RGBX8888 &&
+        mode->pixel_format != HIOS_DISPLAY_PIXEL_BGRX8888)
+        return HIOS_DISPLAY_UNSUPPORTED_FORMAT;
+    if ((uint64_t)mapped_bytes != validation.mapping_bytes ||
+        (uint64_t)source->buffer_bytes < validation.mapping_bytes)
+        return HIOS_DISPLAY_BAD_LENGTH;
+    if (source->pixels != mapped_framebuffer)
+        return HIOS_DISPLAY_BAD_ARGUMENT;
+    if (source->width != mode->width || source->height != mode->height)
+        return HIOS_DISPLAY_BAD_DIMENSIONS;
+    if (source->format != HIOS_GFX_ARGB8888_PREMULTIPLIED ||
+        source->stride_pixels > UINT32_MAX / sizeof(uint32_t) ||
+        source->stride_pixels * sizeof(uint32_t) != mode->stride_bytes)
+        return HIOS_DISPLAY_BAD_STRIDE;
+
+    /*
+     * The mapped scanout is also the software composition target. Require
+     * equal R/G/B and X=0 for every visible pixel, so unknown channel masks
+     * cannot change the displayed hue or expose an uninitialised X byte.
+     */
+    for (uint32_t y = 0u; y < source->height; ++y) {
+        const uint32_t *row =
+            source->pixels + (size_t)y * source->stride_pixels;
+        for (uint32_t x = 0u; x < source->width; ++x) {
+            const uint32_t pixel = row[x];
+            const uint32_t red = (pixel >> 16) & 0xffu;
+            const uint32_t green = (pixel >> 8) & 0xffu;
+            const uint32_t blue = pixel & 0xffu;
+            const uint32_t reserved = pixel >> 24;
+            if (red != green || green != blue || reserved != 0u)
+                return HIOS_DISPLAY_BAD_COLOR;
+        }
+    }
+    return HIOS_DISPLAY_OK;
+}
+
 const char *hios_display_status_string(hios_display_status_t status)
 {
     switch (status) {
@@ -174,6 +223,7 @@ const char *hios_display_status_string(hios_display_status_t status)
     case HIOS_DISPLAY_OVERFLOW: return "overflow";
     case HIOS_DISPLAY_OUT_OF_BOUNDS: return "out_of_bounds";
     case HIOS_DISPLAY_RENDER_FAILED: return "render_failed";
+    case HIOS_DISPLAY_BAD_COLOR: return "bad_color";
     default: return "unknown";
     }
 }

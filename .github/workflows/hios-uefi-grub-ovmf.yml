@@ -536,7 +536,8 @@ jobs:
           plan = re.search(
               r"HIOS_FRAMEBUFFER_DEBUG_PLAN resolution=(\d+)x(\d+) pitch=(\d+) "
               r"panel=(\d+)x(\d+) required_bytes=(\d+) mapped_bytes=(\d+) "
-              r"pages=(\d+) max_pages=(\d+) vspace_span_bytes=(\d+)", log
+              r"pages=(\d+) max_pages=(\d+) vspace_span_bytes=(\d+) "
+              r"full_scanout=(\d+)", log
           )
           page_tables = re.search(
               r"HIOS_FRAMEBUFFER_PAGE_TABLE_READY .*pt_count=(\d+)", log
@@ -553,9 +554,8 @@ jobs:
           if not screen:
               raise SystemExit("missing framebuffer console row-capacity evidence")
           width, height = map(int, boot.groups())
-          p_width, p_height, pitch, panel_w, panel_h, required, mapped, pages, max_pages, span = map(
-              int, plan.groups()
-          )
+          (p_width, p_height, pitch, panel_w, panel_h, required, mapped,
+           pages, max_pages, span, full_scanout) = map(int, plan.groups())
           if (width, height) not in {(1920, 1080), (1280, 800)}:
               raise SystemExit(f"unsupported OVMF GOP fallback: {width}x{height}")
           if (p_width, p_height) != (width, height):
@@ -566,7 +566,12 @@ jobs:
               raise SystemExit("rendered console row count does not match full display height")
           if pitch != width * 4:
               raise SystemExit(f"invalid 32-bpp pitch: expected {width * 4}, got {pitch}")
-          expected_required = (panel_h - 1) * pitch + panel_w * 4
+          if full_scanout not in (0, 1):
+              raise SystemExit(f"invalid full_scanout flag: {full_scanout}")
+          expected_required = (
+              pitch * p_height if full_scanout == 1
+              else (panel_h - 1) * pitch + panel_w * 4
+          )
           if required != expected_required:
               raise SystemExit(
                   f"framebuffer extent mismatch: expected {expected_required}, got {required}"
@@ -579,10 +584,13 @@ jobs:
               or int(page_tables.group(1)) != expected_page_tables
           ):
               raise SystemExit("framebuffer mapping exceeds its page-table or virtual-space bounds")
+          if full_scanout != 1:
+              raise SystemExit("Stage 1 desktop requires a complete GOP scanout mapping")
           print(
               f"Validated negotiated GOP {width}x{height}x32: pitch={pitch}, "
-              f"console={panel_w}x{panel_h}, mapped={mapped} bytes, "
-              f"pages={pages}/{max_pages}, page_tables={expected_page_tables}"
+              f"console={panel_w}x{panel_h}, full_scanout={full_scanout}, "
+              f"mapped={mapped} bytes, pages={pages}/{max_pages}, "
+              f"page_tables={expected_page_tables}"
           )
           PY
           }
@@ -621,8 +629,12 @@ jobs:
             echo "HIOS did not verify all banner pixels by reading them back from the GOP mapping"
             exit 1
           fi
-          if ! grep -Fq 'HIOS_PC_BOOTED display=gop' "$SERIAL"; then
-            echo "HIOS did not write and validate the first-boot banner in the GOP framebuffer"
+          if ! grep -Fq 'HIOS_DESKTOP_STAGE1_READY composition=wallpaper+window+menubar+dock' "$SERIAL"; then
+            echo "HIOS did not render and read back the Stage 1 desktop composition"
+            exit 1
+          fi
+          if ! grep -Fq 'desktop=HIOS_STAGE1' "$SERIAL"; then
+            echo "HIOS_PC_BOOTED did not identify the Stage 1 desktop"
             exit 1
           fi
           if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|EXEC|VSPACE|SERVICE|SUPERVISOR|FRAMEBUFFER_CARVE|FRAMEBUFFER_PROGRESS|FRAMEBUFFER_OFFSET_RETYPE_TEST|FRAMEBUFFER_RENDER|FRAMEBUFFER_READBACK|DEBUG_SCREEN_READBACK)_ERROR' "$SERIAL" "$DEBUG" "$QEMU_LOG"; then
@@ -648,9 +660,24 @@ jobs:
           )
           if (pixel_width, pixel_height) != (84, 7) or white_pixels == 0 or checksum == 0:
               raise SystemExit("framebuffer readback geometry, ink count or checksum is invalid")
+          desktop = re.search(
+              r"HIOS_DESKTOP_STAGE1_READY .*readback_samples=(\d+) checksum=0x([0-9a-fA-F]+)",
+              log,
+          )
+          if not desktop:
+              raise SystemExit("missing Stage 1 desktop scanout readback")
+          desktop_samples, desktop_checksum = int(desktop.group(1)), int(desktop.group(2), 16)
+          if desktop_samples != 9 or desktop_checksum == 0:
+              raise SystemExit(
+                  f"invalid Stage 1 readback: samples={desktop_samples} checksum={desktop_checksum:#x}"
+              )
           print(
               f"HIOS_UEFI_FRAMEBUFFER_PIXELS_READY geometry={pixel_width}x{pixel_height} "
               f"white_pixels={white_pixels} checksum={checksum:#x}"
+          )
+          print(
+              f"HIOS_UEFI_DESKTOP_STAGE1_READY samples={desktop_samples} "
+              f"checksum={desktop_checksum:#x}"
           )
           fb = re.search(
               r"HIOS_FRAMEBUFFER_INFO_READY address=(0x[0-9a-fA-F]+) "
@@ -797,6 +824,9 @@ jobs:
               'HIOS_INDEPENDENT_CLIENT_RESTART_READY old_client_generation=3 new_client_generation=4 server_generation=3 client_only_revoke=1 server_kept_running=1 recovery_ping=1' \
               'HIOS_SERVICE_CLIENT_POOL_FINAL_REVOKE generation=5 descendants=0' \
               'HIOS_FRAMEBUFFER_PIXELS_READY width=84 height=7 white_pixels=200 checksum=0xa274bbad52080b27' \
+              'HIOS_DESKTOP_STAGE1_READY composition=wallpaper+window+menubar+dock' \
+              'readback_samples=9' \
+              'desktop=HIOS_STAGE1' \
               'HIOS_PC_BOOTED display=gop' \
               'HIOS_DIAG_STAGE final_idle_loop'; do
               if ! grep -Fq "$required" "$run_serial"; then
