@@ -535,7 +535,8 @@ static void test_i8042_mouse_enable_timeout_is_bounded(void)
     assert(controller.mouse_enabled == 0u);
     assert(fake.write_count == 5u);
     assert(hios_input_i8042_enable_mouse(&controller) == HIOS_INPUT_NOT_FOUND);
-    assert(fake.write_count == 3u);
+    /* A failed attempt is latched; retrying must not issue more controller writes. */
+    assert(fake.write_count == 5u);
 }
 
 static void test_i8042_mouse_enable_retries_only_on_resend(void)
