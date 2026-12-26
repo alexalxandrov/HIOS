@@ -13,6 +13,17 @@ typedef struct {
     uint32_t abort_source;
     uint32_t enabled;
     uint32_t target;
+    uint32_t component_type;
+    uint32_t component_parameters;
+    uint32_t control;
+    uint32_t ss_hcnt;
+    uint32_t ss_lcnt;
+    uint32_t fs_hcnt;
+    uint32_t fs_lcnt;
+    uint32_t tx_threshold;
+    uint32_t rx_threshold;
+    uint32_t enable_write_count;
+    int ignore_enable_writes;
     uint32_t commands[MODEL_MAX_COMMANDS];
     size_t command_count;
     uint8_t read_script[MODEL_MAX_READS];
@@ -35,6 +46,12 @@ static int model_read32(void *context, uint32_t offset, uint32_t *value_out)
     if (model->fail_read != 0) return -1;
 
     switch (offset) {
+    case HIOS_I2C_DW_REG_COMP_TYPE:
+        *value_out = model->component_type;
+        return 0;
+    case HIOS_I2C_DW_REG_COMP_PARAM_1:
+        *value_out = model->component_parameters;
+        return 0;
     case HIOS_I2C_DW_REG_RAW_INTR_STAT:
         *value_out = model->raw_interrupts;
         return 0;
@@ -96,7 +113,30 @@ static int model_write32(void *context, uint32_t offset, uint32_t value)
         model->intr_mask = value;
         return 0;
     case HIOS_I2C_DW_REG_ENABLE:
-        model->enabled = value & 1u;
+        ++model->enable_write_count;
+        if (model->ignore_enable_writes == 0)
+            model->enabled = value & 1u;
+        return 0;
+    case HIOS_I2C_DW_REG_CON:
+        model->control = value;
+        return 0;
+    case HIOS_I2C_DW_REG_SS_SCL_HCNT:
+        model->ss_hcnt = value;
+        return 0;
+    case HIOS_I2C_DW_REG_SS_SCL_LCNT:
+        model->ss_lcnt = value;
+        return 0;
+    case HIOS_I2C_DW_REG_FS_SCL_HCNT:
+        model->fs_hcnt = value;
+        return 0;
+    case HIOS_I2C_DW_REG_FS_SCL_LCNT:
+        model->fs_lcnt = value;
+        return 0;
+    case HIOS_I2C_DW_REG_TX_TL:
+        model->tx_threshold = value;
+        return 0;
+    case HIOS_I2C_DW_REG_RX_TL:
+        model->rx_threshold = value;
         return 0;
     case HIOS_I2C_DW_REG_TAR:
         model->target = value;
@@ -176,6 +216,154 @@ static void test_scl_timing_calculation(void)
     assert(hios_i2c_dw_calculate_scl_timing(
         1000u, 1u, 1u, 0u, 0u, &timing) ==
         HIOS_I2C_DW_LIMIT_EXCEEDED);
+}
+
+static void init_dw_component(dw_model_t *model,
+                               uint16_t tx_depth, uint16_t rx_depth)
+{
+    model->component_type = UINT32_C(0x44570140);
+    model->component_parameters =
+        ((uint32_t)(tx_depth - 1u) << 16) |
+        ((uint32_t)(rx_depth - 1u) << 8);
+}
+
+static hios_i2c_dw_master_config_t standard_master_config(void)
+{
+    hios_i2c_dw_master_config_t config = {
+        .input_clock_hz = 216000000u,
+        .t_high_ns = 4000u,
+        .t_low_ns = 4700u,
+        .sda_fall_time_ns = 300u,
+        .scl_fall_time_ns = 300u,
+        .poll_budget = 256u,
+        .speed = HIOS_I2C_DW_SPEED_STANDARD
+    };
+    return config;
+}
+
+static void test_master_configure_standard_and_fast(void)
+{
+    dw_model_t model;
+    hios_i2c_dw_pio_t controller;
+    hios_i2c_dw_master_config_t config = standard_master_config();
+    memset(&model, 0, sizeof(model));
+    model.enabled = 1u;
+    init_dw_component(&model, 16u, 8u);
+    memset(&controller, 0, sizeof(controller));
+
+    assert(hios_i2c_dw_master_configure(
+        &controller, &model, model_read32, model_write32, &config) ==
+        HIOS_I2C_DW_OK);
+    assert(controller.configured == 1u);
+    assert(controller.input_clock_hz == 216000000u);
+    assert(controller.tx_fifo_depth == 16u);
+    assert(controller.rx_fifo_depth == 8u);
+    assert(controller.hcnt == 926u && controller.lcnt == 1079u);
+    assert(controller.speed == HIOS_I2C_DW_SPEED_STANDARD);
+    assert(model.enabled == 1u);
+    assert(model.ss_hcnt == 926u && model.ss_lcnt == 1079u);
+    assert(model.fs_hcnt == 0u && model.fs_lcnt == 0u);
+    assert(model.tx_threshold == 8u && model.rx_threshold == 0u);
+    assert(model.control == (HIOS_I2C_DW_CON_MASTER |
+                              HIOS_I2C_DW_CON_SLAVE_DISABLE |
+                              HIOS_I2C_DW_CON_RESTART_ENABLE |
+                              HIOS_I2C_DW_CON_SPEED_STANDARD));
+    assert(model.intr_mask == 0u);
+    assert(model.dma_accesses == 0u);
+
+    /* Fast mode programs the fast timing registers and leaves SS untouched. */
+    memset(&model, 0, sizeof(model));
+    model.enabled = 0u;
+    init_dw_component(&model, 32u, 32u);
+    memset(&controller, 0, sizeof(controller));
+    config.speed = HIOS_I2C_DW_SPEED_FAST;
+    config.t_high_ns = 600u;
+    config.t_low_ns = 1300u;
+    assert(hios_i2c_dw_master_configure(
+        &controller, &model, model_read32, model_write32, &config) ==
+        HIOS_I2C_DW_OK);
+    assert(controller.configured == 1u);
+    assert(controller.hcnt == 191u && controller.lcnt == 345u);
+    assert(controller.speed == HIOS_I2C_DW_SPEED_FAST);
+    assert(model.fs_hcnt == 191u && model.fs_lcnt == 345u);
+    assert(model.ss_hcnt == 0u && model.ss_lcnt == 0u);
+    assert(model.tx_threshold == 16u && model.rx_threshold == 0u);
+    assert(model.control == (HIOS_I2C_DW_CON_MASTER |
+                              HIOS_I2C_DW_CON_SLAVE_DISABLE |
+                              HIOS_I2C_DW_CON_RESTART_ENABLE |
+                              HIOS_I2C_DW_CON_SPEED_FAST));
+    assert(model.enabled == 1u);
+    assert(model.dma_accesses == 0u);
+}
+
+static void test_master_configure_rejects_unknown_or_busy_device(void)
+{
+    dw_model_t model;
+    hios_i2c_dw_pio_t controller;
+    hios_i2c_dw_master_config_t config = standard_master_config();
+    memset(&model, 0, sizeof(model));
+    init_dw_component(&model, 16u, 16u);
+    memset(&controller, 0, sizeof(controller));
+    model.component_type ^= 1u;
+    assert(hios_i2c_dw_master_configure(
+        &controller, &model, model_read32, model_write32, &config) ==
+        HIOS_I2C_DW_UNSUPPORTED);
+    assert(model.enable_write_count == 0u);
+    assert(controller.configured == 0u);
+
+    memset(&model, 0, sizeof(model));
+    init_dw_component(&model, 16u, 16u);
+    model.active = 1;
+    assert(hios_i2c_dw_master_configure(
+        &controller, &model, model_read32, model_write32, &config) ==
+        HIOS_I2C_DW_BUSY);
+    assert(model.enable_write_count == 0u);
+    assert(controller.configured == 0u);
+
+    memset(&model, 0, sizeof(model));
+    init_dw_component(&model, 1u, 16u); /* invalid hardware FIFO depth */
+    assert(hios_i2c_dw_master_configure(
+        &controller, &model, model_read32, model_write32, &config) ==
+        HIOS_I2C_DW_UNSUPPORTED);
+    assert(model.enable_write_count == 0u);
+}
+
+static void test_master_configure_bounded_enable_and_io_failure(void)
+{
+    dw_model_t model;
+    hios_i2c_dw_pio_t controller;
+    hios_i2c_dw_master_config_t config = standard_master_config();
+    memset(&model, 0, sizeof(model));
+    model.enabled = 0u;
+    model.ignore_enable_writes = 1;
+    init_dw_component(&model, 16u, 16u);
+    memset(&controller, 0, sizeof(controller));
+    config.poll_budget = 12u;
+    assert(hios_i2c_dw_master_configure(
+        &controller, &model, model_read32, model_write32, &config) ==
+        HIOS_I2C_DW_TIMEOUT);
+    assert(controller.configured == 0u);
+    assert(model.intr_mask == 0u);
+    assert(model.enable_write_count >= 2u); /* enable then best-effort disable */
+    assert(model.dma_accesses == 0u);
+
+    memset(&model, 0, sizeof(model));
+    init_dw_component(&model, 16u, 16u);
+    model.fail_read = 1;
+    memset(&controller, 0, sizeof(controller));
+    config.poll_budget = 256u;
+    assert(hios_i2c_dw_master_configure(
+        &controller, &model, model_read32, model_write32, &config) ==
+        HIOS_I2C_DW_IO_ERROR);
+    assert(controller.configured == 0u);
+
+    memset(&model, 0, sizeof(model));
+    init_dw_component(&model, 16u, 16u);
+    model.fail_write = 1;
+    assert(hios_i2c_dw_master_configure(
+        &controller, &model, model_read32, model_write32, &config) ==
+        HIOS_I2C_DW_IO_ERROR);
+    assert(controller.configured == 0u);
 }
 
 static void test_write_only_transfer(void)
@@ -365,6 +553,9 @@ static void test_io_failures_and_argument_limits(void)
 int main(void)
 {
     test_scl_timing_calculation();
+    test_master_configure_standard_and_fast();
+    test_master_configure_rejects_unknown_or_busy_device();
+    test_master_configure_bounded_enable_and_io_failure();
     test_write_only_transfer();
     test_read_only_transfer();
     test_combined_write_read_repeated_start();
