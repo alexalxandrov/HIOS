@@ -91,6 +91,8 @@ static uint32_t boot_window_width, boot_window_height;
 static int boot_desktop_ready;
 static int boot_keyboard_ready = -1;
 static int boot_pointer_ready = -1;
+static uint32_t boot_active_app_id;
+static uint32_t boot_active_dock_id = 1u;
 static int32_t pointer_x, pointer_y;
 static int64_t pointer_x_16_16, pointer_y_16_16;
 static int pointer_caps_lock, pointer_caps_key_down;
@@ -434,10 +436,106 @@ static int render_welcome_window(
     if (status != HIOS_GFX_OK)
         return desktop_boot_fail("welcome_body_fill", (int)status);
 
+    const char *window_title = "WELCOME TO HIOS";
+    const char *headline = "WELCOME TO HIOS";
+    const char *subtitle = "NATIVE DESKTOP PREVIEW";
+    const char *const *card_titles = NULL;
+    const char *const *card_lines = NULL;
+    static const char *const home_titles[3] = {
+        "DISPLAY", "GRAPHICS", "SECURITY"
+    };
+    static const char *const home_lines[3] = {
+        "GOP READY", "CPU SOFTWARE", "NO DEVICE CAPS"
+    };
+    static const char *const files_titles[3] = {
+        "FILES", "VFS SERVICE", "STORAGE"
+    };
+    static const char *const files_lines[3] = {
+        "PREVIEW MODE", "NOT CONNECTED", "NO FILE BACKEND"
+    };
+    static const char *const terminal_titles[3] = {
+        "TERMINAL", "PROCESS", "SHELL"
+    };
+    static const char *const terminal_lines[3] = {
+        "PREVIEW MODE", "NOT CONNECTED", "NO EXEC BACKEND"
+    };
+    static const char *const settings_titles[3] = {
+        "SETTINGS", "DISPLAY", "INPUT"
+    };
+    static const char *const settings_lines[3] = {
+        "LIVE MODE INFO", "GOP STATUS", "MOUSE AND KEYS"
+    };
+    static const char *const activity_titles[3] = {
+        "ACTIVITY", "INPUT", "DISPLAY"
+    };
+    static const char *const activity_lines[3] = {
+        "EVENT PIPELINE", "BROKER READY", "GOP READY"
+    };
+    static const char *const browser_titles[3] = {
+        "BROWSER", "NETWORK", "WEB"
+    };
+    static const char *const browser_lines[3] = {
+        "PREVIEW MODE", "NOT CONNECTED", "NO NETWORK BACKEND"
+    };
+    static const char *const trash_titles[3] = {
+        "TRASH", "FILES", "STORAGE"
+    };
+    static const char *const trash_lines[3] = {
+        "PREVIEW MODE", "NOT CONNECTED", "NO FILE BACKEND"
+    };
+
+    card_titles = home_titles;
+    card_lines = home_lines;
+    switch (boot_active_app_id) {
+    case 1001u:
+        window_title = "FILES";
+        headline = "FILES PREVIEW";
+        subtitle = "VIRTUAL FILESYSTEM NOT CONNECTED";
+        card_titles = files_titles;
+        card_lines = files_lines;
+        break;
+    case 1002u:
+        window_title = "TERMINAL";
+        headline = "TERMINAL PREVIEW";
+        subtitle = "COMMAND SERVICE NOT CONNECTED";
+        card_titles = terminal_titles;
+        card_lines = terminal_lines;
+        break;
+    case 1003u:
+        window_title = "SETTINGS";
+        headline = "SYSTEM SETTINGS";
+        subtitle = "CURRENT BOOT CONFIGURATION";
+        card_titles = settings_titles;
+        card_lines = settings_lines;
+        break;
+    case 1004u:
+        window_title = "ACTIVITY";
+        headline = "ACTIVITY MONITOR";
+        subtitle = "LIVE INPUT AND DISPLAY STATUS";
+        card_titles = activity_titles;
+        card_lines = activity_lines;
+        break;
+    case 1005u:
+        window_title = "BROWSER";
+        headline = "BROWSER PREVIEW";
+        subtitle = "NETWORK SERVICE NOT CONNECTED";
+        card_titles = browser_titles;
+        card_lines = browser_lines;
+        break;
+    case 1006u:
+        window_title = "TRASH";
+        headline = "TRASH PREVIEW";
+        subtitle = "FILE SERVICE NOT CONNECTED";
+        card_titles = trash_titles;
+        card_lines = trash_lines;
+        break;
+    default:
+        break;
+    }
+
     uint32_t title[32];
     size_t title_length = 0u;
-    if (copy_codepoints(title, 32u,
-                        "WELCOME TO HIOS", &title_length) != 0)
+    if (copy_codepoints(title, 32u, window_title, &title_length) != 0)
         return desktop_boot_fail("welcome_title_codepoints", -1);
     status = hios_gfx_draw_window_chrome(
         &screen_surface, x, y, (int32_t)width, (int32_t)height,
@@ -450,10 +548,10 @@ static int render_welcome_window(
     const uint32_t muted = UINT32_C(0xffaebccd);
     const int32_t left = x + 40;
     const int32_t top = y + titlebar_height + 28;
-    if (draw_scaled_text(&screen_surface, "WELCOME TO HIOS",
+    if (draw_scaled_text(&screen_surface, headline,
                          left, top, 3u, foreground) != 0)
         return desktop_boot_fail("welcome_title_text", -1);
-    if (draw_scaled_text(&screen_surface, "NATIVE DESKTOP PREVIEW",
+    if (draw_scaled_text(&screen_surface, subtitle,
                          left + 2, top + 48, 1u, muted) != 0)
         return desktop_boot_fail("welcome_subtitle_text", -1);
 
@@ -472,12 +570,6 @@ static int render_welcome_window(
     const int32_t card_x[3] = {
         left, left + card_width + card_gap,
         left + 2 * (card_width + card_gap)
-    };
-    const char *const card_titles[3] = {
-        "DISPLAY", "GRAPHICS", "SECURITY"
-    };
-    const char *const card_lines[3] = {
-        "GOP READY", "CPU SOFTWARE", "NO DEVICE CAPS"
     };
     for (unsigned i = 0u; i < 3u; ++i) {
         status = hios_gfx_draw_glass_panel(
@@ -504,8 +596,10 @@ static int render_welcome_window(
     } else if (boot_keyboard_ready > 0) {
         input_status = "KEYBOARD READY MOUSE UNAVAILABLE";
     }
+    const char *footer = boot_active_app_id == 0u
+        ? input_status : "PREVIEW ONLY - PRESS LAUNCHER TO RETURN";
     if (draw_scaled_text(
-            &screen_surface, input_status,
+            &screen_surface, footer,
             left, y + (int32_t)height - 28, 1u, muted) != 0)
         return desktop_boot_fail("welcome_footer", -1);
     return 0;
@@ -835,6 +929,74 @@ int hios_desktop_boot_set_input_status(int keyboard_ready, int pointer_ready)
     return redraw_desktop();
 }
 
+static int set_active_app_preview(uint32_t app_id, uint32_t dock_id)
+{
+    const char *label = NULL;
+    switch (app_id) {
+    case 1001u: label = "FILES"; break;
+    case 1002u: label = "TERMINAL"; break;
+    case 1003u: label = "SETTINGS"; break;
+    case 1004u: label = "ACTIVITY"; break;
+    case 1005u: label = "BROWSER"; break;
+    case 1006u: label = "TRASH"; break;
+    default: return desktop_boot_fail("app_preview_id", (int)app_id);
+    }
+
+    for (uint32_t id = 1u; id <= 6u; ++id) {
+        const hios_gfx_status_t status =
+            hios_gfx_dock_set_running(&dock, id, id == dock_id);
+        if (status != HIOS_GFX_OK)
+            return desktop_boot_fail("app_preview_dock_state", (int)status);
+    }
+
+    size_t label_length = 0u;
+    if (copy_codepoints(menubar.active_app_label,
+                        HIOS_GFX_MENUBAR_LABEL_CODEPOINTS,
+                        label, &label_length) != 0)
+        return desktop_boot_fail("app_preview_menu_label", -1);
+    menubar.active_app_id = app_id;
+    menubar.active_app_label_length = (uint16_t)label_length;
+    boot_active_app_id = app_id;
+    boot_active_dock_id = dock_id;
+    printf("HIOS_APP_PREVIEW_OPEN app_id=%u dock_id=%u backend=preview\\n",
+           (unsigned)app_id, (unsigned)dock_id);
+    return 0;
+}
+
+static int handle_desktop_shell_action(
+    const hios_gfx_desktop_event_t *event)
+{
+    if (event == NULL) return -1;
+    if (event->kind == HIOS_GFX_DESKTOP_EVENT_DOCK_ITEM) {
+        if (event->item_id == 1u) {
+            const int open = launcher.open == 0u;
+            const hios_gfx_status_t status =
+                hios_gfx_launcher_set_open(&launcher, open);
+            if (status != HIOS_GFX_OK)
+                return desktop_boot_fail("dock_launcher_toggle", (int)status);
+            return 0;
+        }
+        switch (event->item_id) {
+        case 2u: return set_active_app_preview(1001u, 2u);
+        case 3u: return set_active_app_preview(1005u, 3u);
+        case 4u: return set_active_app_preview(1002u, 4u);
+        case 5u: return set_active_app_preview(1003u, 5u);
+        case 6u: return set_active_app_preview(1006u, 6u);
+        default: return desktop_boot_fail("dock_app_id", (int)event->item_id);
+        }
+    }
+    if (event->kind == HIOS_GFX_DESKTOP_EVENT_APP_LAUNCH_REQUESTED) {
+        switch (event->item_id) {
+        case 1001u: return set_active_app_preview(1001u, 2u);
+        case 1002u: return set_active_app_preview(1002u, 4u);
+        case 1003u: return set_active_app_preview(1003u, 5u);
+        case 1004u: return set_active_app_preview(1004u, 0u);
+        default: return desktop_boot_fail("launcher_app_id", (int)event->item_id);
+        }
+    }
+    return 0;
+}
+
 int hios_desktop_boot_dispatch_input(const hios_input_event_t *event)
 {
     if (event == NULL || !boot_desktop_ready) return -1;
@@ -891,6 +1053,12 @@ int hios_desktop_boot_dispatch_input(const hios_input_event_t *event)
                 &desktop_shell, pointer_x, pointer_y, &shell_event);
         if (status != HIOS_GFX_OK && status != HIOS_GFX_NOT_FOUND)
             return desktop_boot_fail("input_pointer_route", (int)status);
+        if (event->data.pointer_button.pressed != 0u &&
+            status == HIOS_GFX_OK) {
+            const int action_status =
+                handle_desktop_shell_action(&shell_event);
+            if (action_status != 0) return action_status;
+        }
         return redraw_desktop();
     }
 
@@ -930,6 +1098,8 @@ int hios_desktop_boot_dispatch_input(const hios_input_event_t *event)
         if (status == HIOS_GFX_NOT_FOUND) return 0;
         if (status != HIOS_GFX_OK)
             return desktop_boot_fail("input_key_route", (int)status);
+        const int action_status = handle_desktop_shell_action(&shell_event);
+        if (action_status != 0) return action_status;
         return redraw_desktop();
     }
 
