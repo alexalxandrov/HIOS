@@ -140,6 +140,37 @@ static void test_mouse_motion_buttons_and_wheel(void)
     event = pop_event(&broker);
     assert(event.type == HIOS_INPUT_EVENT_POINTER_SCROLL);
     assert(event.data.pointer_scroll.delta_y_16_16 == -65536);
+
+    /* Explorer-compatible 4-byte reports expose buttons 4/5 in byte four. */
+    assert(hios_ps2_mouse_init(&mouse, device_id, 4u) == HIOS_INPUT_OK);
+    const uint8_t explorer_down[] = {0x08u, 0x00u, 0x00u, 0x31u};
+    for (size_t i = 0u; i < sizeof(explorer_down); ++i)
+        assert(hios_ps2_mouse_process(
+            &broker, &mouse, explorer_down[i], 14u) == HIOS_INPUT_OK);
+    event = pop_event(&broker);
+    assert(event.type == HIOS_INPUT_EVENT_POINTER_BUTTON);
+    assert(event.data.pointer_button.button == 4u);
+    assert(event.data.pointer_button.pressed == 1u);
+    event = pop_event(&broker);
+    assert(event.type == HIOS_INPUT_EVENT_POINTER_BUTTON);
+    assert(event.data.pointer_button.button == 5u);
+    assert(event.data.pointer_button.pressed == 1u);
+    event = pop_event(&broker);
+    assert(event.type == HIOS_INPUT_EVENT_POINTER_SCROLL);
+    assert(event.data.pointer_scroll.delta_y_16_16 == 65536);
+
+    const uint8_t explorer_up[] = {0x08u, 0x00u, 0x00u, 0x00u};
+    for (size_t i = 0u; i < sizeof(explorer_up); ++i)
+        assert(hios_ps2_mouse_process(
+            &broker, &mouse, explorer_up[i], 15u) == HIOS_INPUT_OK);
+    event = pop_event(&broker);
+    assert(event.type == HIOS_INPUT_EVENT_POINTER_BUTTON);
+    assert(event.data.pointer_button.button == 4u);
+    assert(event.data.pointer_button.pressed == 0u);
+    event = pop_event(&broker);
+    assert(event.type == HIOS_INPUT_EVENT_POINTER_BUTTON);
+    assert(event.data.pointer_button.button == 5u);
+    assert(event.data.pointer_button.pressed == 0u);
 }
 
 typedef struct {
@@ -147,8 +178,8 @@ typedef struct {
     uint8_t data[16];
     size_t count;
     size_t index;
-    uint16_t write_port[8];
-    uint8_t write_data[8];
+    uint16_t write_port[32];
+    uint8_t write_data[32];
     size_t write_count;
     int write_fail;
 } fake_i8042_t;
@@ -407,10 +438,17 @@ static void test_i8042_mouse_enable_ack_sequence(void)
     hios_input_i8042_t controller;
     fake_i8042_t fake;
     memset(&fake, 0, sizeof(fake));
-    fake.status[0] = HIOS_I8042_STATUS_OUTPUT_FULL |
-                     HIOS_I8042_STATUS_AUXILIARY;
-    fake.data[0] = HIOS_PS2_RESPONSE_ACK;
-    fake.count = 1u;
+    for (size_t i = 0u; i < 9u; ++i)
+        fake.status[i] = HIOS_I8042_STATUS_OUTPUT_FULL |
+                         HIOS_I8042_STATUS_AUXILIARY;
+    const uint8_t responses[9] = {
+        HIOS_PS2_RESPONSE_ACK, HIOS_PS2_RESPONSE_ACK,
+        HIOS_PS2_RESPONSE_ACK, HIOS_PS2_RESPONSE_ACK,
+        HIOS_PS2_RESPONSE_ACK, HIOS_PS2_RESPONSE_ACK,
+        HIOS_PS2_RESPONSE_ACK, 0x03u, HIOS_PS2_RESPONSE_ACK
+    };
+    memcpy(fake.data, responses, sizeof(responses));
+    fake.count = sizeof(responses);
 
     assert(hios_input_broker_init(&broker) == HIOS_INPUT_OK);
     assert(hios_input_i8042_init(
@@ -418,13 +456,22 @@ static void test_i8042_mouse_enable_ack_sequence(void)
     assert(hios_input_i8042_enable_mouse(&controller) == HIOS_INPUT_OK);
     assert(controller.mouse_enable_attempted == 1u);
     assert(controller.mouse_enabled == 1u);
-    assert(fake.write_count == 3u);
+    assert(controller.mouse_packet_bytes == 4u);
+    assert(fake.write_count == 17u);
     assert(fake.write_port[0] == HIOS_I8042_STATUS_PORT);
     assert(fake.write_data[0] == HIOS_I8042_COMMAND_ENABLE_AUX);
     assert(fake.write_port[1] == HIOS_I8042_STATUS_PORT);
     assert(fake.write_data[1] == HIOS_I8042_COMMAND_WRITE_AUX);
     assert(fake.write_port[2] == HIOS_I8042_DATA_PORT);
-    assert(fake.write_data[2] == HIOS_PS2_MOUSE_ENABLE_REPORTING);
+    assert(fake.write_data[2] == HIOS_PS2_MOUSE_SET_SAMPLE_RATE);
+    assert(fake.write_data[3] == HIOS_I8042_COMMAND_WRITE_AUX);
+    assert(fake.write_data[4] == 200u);
+    assert(fake.write_data[6] == HIOS_PS2_MOUSE_SET_SAMPLE_RATE);
+    assert(fake.write_data[8] == 100u);
+    assert(fake.write_data[10] == HIOS_PS2_MOUSE_SET_SAMPLE_RATE);
+    assert(fake.write_data[12] == 80u);
+    assert(fake.write_data[14] == HIOS_PS2_MOUSE_GET_DEVICE_ID);
+    assert(fake.write_data[16] == HIOS_PS2_MOUSE_ENABLE_REPORTING);
 }
 
 static void test_i8042_mouse_enable_preserves_keyboard_byte(void)
@@ -476,7 +523,7 @@ static void test_i8042_mouse_enable_timeout_is_bounded(void)
     assert(hios_input_i8042_enable_mouse(&controller) == HIOS_INPUT_NOT_FOUND);
     assert(controller.mouse_enable_attempted == 1u);
     assert(controller.mouse_enabled == 0u);
-    assert(fake.write_count == 3u);
+    assert(fake.write_count == 5u);
     assert(hios_input_i8042_enable_mouse(&controller) == HIOS_INPUT_NOT_FOUND);
     assert(fake.write_count == 3u);
 }
@@ -487,25 +534,33 @@ static void test_i8042_mouse_enable_retries_only_on_resend(void)
     hios_input_i8042_t controller;
     fake_i8042_t fake;
     memset(&fake, 0, sizeof(fake));
-    fake.status[0] = HIOS_I8042_STATUS_OUTPUT_FULL |
-                     HIOS_I8042_STATUS_AUXILIARY;
-    fake.status[1] = HIOS_I8042_STATUS_OUTPUT_FULL |
-                     HIOS_I8042_STATUS_AUXILIARY;
-    fake.data[0] = HIOS_PS2_RESPONSE_RESEND;
-    fake.data[1] = HIOS_PS2_RESPONSE_ACK;
-    fake.count = 2u;
+    const uint8_t responses[10] = {
+        HIOS_PS2_RESPONSE_RESEND, HIOS_PS2_RESPONSE_ACK,
+        HIOS_PS2_RESPONSE_ACK, HIOS_PS2_RESPONSE_ACK,
+        HIOS_PS2_RESPONSE_ACK, HIOS_PS2_RESPONSE_ACK,
+        HIOS_PS2_RESPONSE_ACK, HIOS_PS2_RESPONSE_ACK,
+        0x03u, HIOS_PS2_RESPONSE_ACK
+    };
+    for (size_t i = 0u; i < sizeof(responses); ++i)
+        fake.status[i] = HIOS_I8042_STATUS_OUTPUT_FULL |
+                         HIOS_I8042_STATUS_AUXILIARY;
+    memcpy(fake.data, responses, sizeof(responses));
+    fake.count = sizeof(responses);
 
     assert(hios_input_broker_init(&broker) == HIOS_INPUT_OK);
     assert(hios_input_i8042_init(
         &controller, &broker, fake_i8042_read, fake_i8042_write, &fake, 3u) == HIOS_INPUT_OK);
     assert(hios_input_i8042_enable_mouse(&controller) == HIOS_INPUT_OK);
     assert(controller.mouse_enabled == 1u);
-    assert(fake.write_count == 5u);
+    assert(controller.mouse_packet_bytes == 4u);
+    assert(fake.write_count == 19u);
     assert(fake.write_data[0] == HIOS_I8042_COMMAND_ENABLE_AUX);
     assert(fake.write_data[1] == HIOS_I8042_COMMAND_WRITE_AUX);
-    assert(fake.write_data[2] == HIOS_PS2_MOUSE_ENABLE_REPORTING);
+    assert(fake.write_data[2] == HIOS_PS2_MOUSE_SET_SAMPLE_RATE);
     assert(fake.write_data[3] == HIOS_I8042_COMMAND_WRITE_AUX);
-    assert(fake.write_data[4] == HIOS_PS2_MOUSE_ENABLE_REPORTING);
+    assert(fake.write_data[4] == HIOS_PS2_MOUSE_SET_SAMPLE_RATE);
+    assert(fake.write_data[17] == HIOS_I8042_COMMAND_WRITE_AUX);
+    assert(fake.write_data[18] == HIOS_PS2_MOUSE_ENABLE_REPORTING);
 }
 
 int main(void)
