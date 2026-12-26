@@ -34,6 +34,7 @@ def main() -> int:
     x64_vspace = root / "src/arch/x86/64/kernel/vspace.c"
     elf = root / "src/arch/x86/kernel/elf.c"
     boot = root / "src/kernel/boot.c"
+    boot_sys = root / "src/arch/x86/kernel/boot_sys.c"
 
     require(structures, "field       capFExecute         1", "X64 frame cap stores execute authority")
     require(rights, "MASK(seL4_CapRightsBits + 1)", "kernel preserves X64 execute bit in rights word")
@@ -72,6 +73,7 @@ def main() -> int:
     require(boot, "writable ? VMReadWrite : VMReadOnly", "initial task frame caps retain ELF-derived write permissions")
     require(boot, "HIOS_BOOT_ELF_PERMISSIONS", "boot reports initial image permission classes and root_rwx=0")
     require(boot, "elf_file != NULL", "the initial user image is not mapped using blanket executable rights")
+    require(boot_sys, "paddr_to_pptr((paddr_t)elf_file)", "retained GRUB ELF metadata uses the kernel direct-map virtual address after relocation")
 
     print("LIMIT: static source audit only; it does not prove runtime PTE state, capability non-escalation, or execute-fault behavior.")
     return 0
