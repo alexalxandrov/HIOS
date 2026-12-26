@@ -46,34 +46,63 @@ hios_input_status_t hios_input_i8042_poll(
         return HIOS_INPUT_BAD_ARGUMENT;
 
     *bytes_consumed_out = 0u;
-    for (size_t i = 0u; i < max_bytes; ++i) {
-        uint8_t status = 0u;
-        if (state->read8(state->io_context, HIOS_I8042_STATUS_PORT,
-                         &status) != 0)
-            return HIOS_INPUT_BAD_STATE;
-        if ((status & HIOS_I8042_STATUS_OUTPUT_FULL) == 0u)
-            break;
 
-        uint8_t data = 0u;
-        if (state->read8(state->io_context, HIOS_I8042_DATA_PORT,
-                         &data) != 0)
-            return HIOS_INPUT_BAD_STATE;
-        ++*bytes_consumed_out;
+    /* Deliver complete reports retained after queue backpressure first. */
+    if (state->keyboard_device_id != 0u &&
+        state->keyboard.pause_index == 6u) {
+        const hios_input_status_t flush = hios_ps2_keyboard_flush(
+            state->broker, &state->keyboard, timestamp_ns);
+        if (flush != HIOS_INPUT_OK) return flush;
+    }
+    if (state->mouse_device_id != 0u &&
+        state->mouse.packet_length == state->mouse.packet_bytes) {
+        const hios_input_status_t flush = hios_ps2_mouse_flush(
+            state->broker, &state->mouse, timestamp_ns);
+        if (flush != HIOS_INPUT_OK) return flush;
+    }
+
+    for (size_t i = 0u; i < max_bytes; ++i) {
+        uint8_t status = 0u, data = 0u;
+        const int from_pending = state->pending_valid != 0u;
+        if (from_pending) {
+            data = state->pending_byte;
+            status = state->pending_auxiliary != 0u
+                ? HIOS_I8042_STATUS_AUXILIARY : 0u;
+        } else {
+            if (state->read8(state->io_context, HIOS_I8042_STATUS_PORT,
+                             &status) != 0)
+                return HIOS_INPUT_BAD_STATE;
+            if ((status & HIOS_I8042_STATUS_OUTPUT_FULL) == 0u)
+                break;
+
+            if (state->read8(state->io_context, HIOS_I8042_DATA_PORT,
+                             &data) != 0)
+                return HIOS_INPUT_BAD_STATE;
+            ++*bytes_consumed_out;
+        }
 
         if ((status & (HIOS_I8042_STATUS_TIMEOUT |
                        HIOS_I8042_STATUS_PARITY)) != 0u) {
+            if (from_pending) state->pending_valid = 0u;
             if (state->controller_error_bytes != UINT64_MAX)
                 ++state->controller_error_bytes;
             continue;
         }
 
+        const int auxiliary =
+            (status & HIOS_I8042_STATUS_AUXILIARY) != 0u;
         hios_input_status_t input_status;
-        if ((status & HIOS_I8042_STATUS_AUXILIARY) != 0u) {
+        if (auxiliary) {
             if (state->mouse_device_id == 0u) {
                 input_status = register_device(
                     state, HIOS_INPUT_CAP_POINTER, timestamp_ns,
                     &state->mouse_device_id);
-                if (input_status != HIOS_INPUT_OK) return input_status;
+                if (input_status != HIOS_INPUT_OK) {
+                    state->pending_byte = data;
+                    state->pending_auxiliary = 1u;
+                    state->pending_valid = 1u;
+                    return input_status;
+                }
                 input_status = hios_ps2_mouse_init(
                     &state->mouse, state->mouse_device_id,
                     state->mouse_packet_bytes);
@@ -86,21 +115,53 @@ hios_input_status_t hios_input_i8042_poll(
                 input_status = register_device(
                     state, HIOS_INPUT_CAP_KEYBOARD, timestamp_ns,
                     &state->keyboard_device_id);
-                if (input_status != HIOS_INPUT_OK) return input_status;
+                if (input_status != HIOS_INPUT_OK) {
+                    state->pending_byte = data;
+                    state->pending_auxiliary = 0u;
+                    state->pending_valid = 1u;
+                    return input_status;
+                }
                 input_status = hios_ps2_keyboard_init(
                     &state->keyboard, state->keyboard_device_id);
                 if (input_status != HIOS_INPUT_OK) return input_status;
             }
+            const uint8_t previous_pause_index = state->keyboard.pause_index;
             input_status = hios_ps2_keyboard_process(
                 state->broker, &state->keyboard, data, timestamp_ns);
+            if (input_status == HIOS_INPUT_QUEUE_FULL) {
+                /*
+                 * The final Pause byte is consumed when the state advances
+                 * to 6; all other queue-full cases leave this scan byte
+                 * unconsumed and require replay after the queue is drained.
+                 */
+                if (previous_pause_index == 6u ||
+                    state->keyboard.pause_index != 6u) {
+                    state->pending_byte = data;
+                    state->pending_auxiliary = 0u;
+                    state->pending_valid = 1u;
+                } else {
+                    state->pending_valid = 0u;
+                }
+                return input_status;
+            }
         }
 
         if (input_status == HIOS_INPUT_BAD_EVENT) {
+            if (from_pending) state->pending_valid = 0u;
             if (state->malformed_bytes != UINT64_MAX)
                 ++state->malformed_bytes;
             continue;
         }
+        if (input_status == HIOS_INPUT_QUEUE_FULL) {
+            /*
+             * A mouse byte that completes a packet is retained by the mouse
+             * decoder itself, so do not replay it as an additional byte.
+             */
+            if (from_pending) state->pending_valid = 0u;
+            return input_status;
+        }
         if (input_status != HIOS_INPUT_OK) return input_status;
+        if (from_pending) state->pending_valid = 0u;
     }
     return HIOS_INPUT_OK;
 }
