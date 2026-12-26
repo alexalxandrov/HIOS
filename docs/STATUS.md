@@ -1,3 +1,16 @@
+## 2026-12-26 — graphics integration checkpoint (PRs #96, #98, #106)
+
+The accepted Stage 1 desktop shell and the first Stage 2 graphics/input foundations are now merged into `main`.
+
+- PR #96 merged: Stage 1 Tahoe-inspired boot desktop shell, Dock, Menu Bar, Control Center, Launcher, window-scene composition and boot graphics. The project owner had already accepted the Stage 1 image; this merge records the implementation in `main`.
+- PR #98 merged: Stage 2 GF-1 increment with bounded 4x4 antialiased rounded-rectangle coverage, A8 glyph rendering, sorted A8 font tables and bounded text layout. Exact-head Graphics Host Core passed 17/17 CTest tests with ASan/UBSan; host Python tests passed.
+- PR #106 merged: portable bounded Input Broker, atomic event publication, USB HID boot-protocol keyboard/mouse report decoders, dedicated host CI, and the Stage 2 execution ledger/font-donor review. Exact-head Input Host Core passed broker and HID tests, ASan/UBSan, and CMake/CTest; host Python tests passed.
+- PR #97 remains a separate draft because its graphics changes overlap the newer PR #98 implementation. Its independent input work was integrated through #106. Its additional polygon/cubic-path implementation has not yet been integrated into `main`; do not claim GF-2 complete.
+- Display work remains separate and incomplete: PRs #101–#105 are stacked drafts. The isolated Display control-plane TCB has no GOP/framebuffer capability; Bootstrap remains the scanout writer. PR #105 validates effective GOP PTE XD/UC/PAT state in debug QEMU/OVMF, but it does not delegate scanout authority.
+- The W^X policy branch still documents unresolved general writable/executable alias exclusion. Do not treat the current PTE checks as a complete physical-frame-wide W^X proof or as physical Target 001 qualification.
+- Remaining graphics work includes GF-2 path geometry, full font rasterization/shaping, HiDPI/color pipeline and GOP color-channel validation, integrated hardware input, Display scanout handoff, and visual regression/golden-image qualification.
+- Physical keyboard/mouse support, physical scanout ownership transfer, GPU acceleration, sensors and full desktop-OS qualification are not established by these merges.
+
 ## 2026-12-26 — first owner-observed graphical output
 
 The project owner reports that the current HIOS build now produces a visible graphical desktop/rendering output. This is a preliminary visual milestone beyond the earlier framebuffer/text-only presentation.
