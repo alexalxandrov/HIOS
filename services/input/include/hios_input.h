@@ -52,6 +52,12 @@ typedef enum {
     HIOS_INPUT_EVENT_SYSTEM_BUTTON = 10
 } hios_input_event_type_t;
 
+typedef enum {
+    HIOS_INPUT_TOUCH_DOWN = 0,
+    HIOS_INPUT_TOUCH_MOVE = 1,
+    HIOS_INPUT_TOUCH_UP = 2
+} hios_input_touch_phase_t;
+
 typedef struct {
     uint64_t timestamp_ns;
     uint64_t sequence; /* assigned by the broker; callers must submit zero */
