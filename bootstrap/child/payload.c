@@ -618,7 +618,7 @@ static void hios_display_service_loop(seL4_Word generation,
     for (seL4_Word slot = 0; slot < (1u << HIOS_SERVICE_CNODE_RADIX); ++slot) {
         const seL4_Uint32 actual =
             seL4_DebugCapIdentify((seL4_CPtr)slot);
-        const seL4_Uint32 expected = (slot == 1 || slot == 2)
+        const seL4_Uint32 expected = slot == 2
             ? (seL4_Uint32)notification_tag : 0u;
         if (actual != expected) {
             for (;;) seL4_Yield();
@@ -639,12 +639,13 @@ static void hios_display_service_loop(seL4_Word generation,
 
     seL4_Word last_sequence = 0;
     for (;;) {
-        seL4_Word badge = 0;
-        (void)seL4_Wait(1, &badge);
-        (void)badge;
-
         __asm__ volatile("mfence" ::: "memory");
         const seL4_Word sequence = (seL4_Word)area->request_sequence;
+        if (sequence == 0 || sequence <= last_sequence) {
+            seL4_Yield();
+            continue;
+        }
+
         const seL4_Word request_generation =
             (seL4_Word)area->request_generation;
         const seL4_Word opcode = (seL4_Word)area->request_opcode;
@@ -655,10 +656,8 @@ static void hios_display_service_loop(seL4_Word generation,
         seL4_Word stop_after_reply = 0;
         if (area->magic != HIOS_DISPLAY_IPC_MAGIC ||
             area->version != HIOS_DISPLAY_IPC_VERSION ||
-            area->generation != generation || sequence == 0) {
+            area->generation != generation) {
             status = HIOS_DISPLAY_IPC_STATUS_BAD_MESSAGE;
-        } else if (sequence <= last_sequence) {
-            status = HIOS_DISPLAY_IPC_STATUS_BAD_SEQUENCE;
         } else if (request_generation != generation) {
             status = HIOS_DISPLAY_IPC_STATUS_STALE_GENERATION;
         } else if (opcode == HIOS_DISPLAY_IPC_OP_PING) {
@@ -669,9 +668,7 @@ static void hios_display_service_loop(seL4_Word generation,
             status = HIOS_DISPLAY_IPC_STATUS_BAD_OPERATION;
         }
 
-        if (sequence > last_sequence) {
-            last_sequence = sequence;
-        }
+        last_sequence = sequence;
         area->response_generation = generation;
         area->response_status = status;
         area->response_value = response_value;
@@ -684,6 +681,7 @@ static void hios_display_service_loop(seL4_Word generation,
             status == HIOS_DISPLAY_IPC_STATUS_OK) {
             for (;;) seL4_Yield();
         }
+        seL4_Yield();
     }
 }
 
