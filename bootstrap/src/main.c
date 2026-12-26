@@ -3073,6 +3073,23 @@ static const hios_supervisor_ipc_ops_t hios_supervisor_ipc_ops = {
     .yield = hios_supervisor_ipc_yield
 };
 
+static int hios_supervisor_set_root_priority(seL4_Word priority)
+{
+    if (hios_supervisor_tcb_slot == (seL4_CPtr)-1 ||
+        priority > HIOS_CHILD_PRIORITY) {
+        puts("HIOS_SUPERVISOR_IPC_ERROR scheduler_authority_unavailable");
+        return -1;
+    }
+    const seL4_Error error = seL4_TCB_SetPriority(
+        seL4_CapInitThreadTCB, hios_supervisor_tcb_slot, priority);
+    if (error != seL4_NoError) {
+        printf("HIOS_SUPERVISOR_IPC_ERROR root_priority result=%u priority=%" PRIuPTR "\n",
+               (unsigned)error, (uintptr_t)priority);
+        return -1;
+    }
+    return 0;
+}
+
 static int hios_supervisor_wait_ready_bounded(
     seL4_CPtr request_notification,
     seL4_CPtr response_notification,
@@ -3089,6 +3106,8 @@ static int hios_supervisor_wait_ready_bounded(
     hios_supervisor_notification_context_t context = {
         response_notification
     };
+    if (hios_supervisor_set_root_priority(HIOS_CHILD_PRIORITY) != 0)
+        return -1;
     const hios_supervisor_ipc_status_t status =
         hios_supervisor_ipc_wait_ready(
             hios_supervisor_ipc_area, &hios_supervisor_ipc_ops, &context,
@@ -3130,6 +3149,8 @@ static int hios_supervisor_rpc_call(
     hios_supervisor_notification_context_t context = {
         response_notification
     };
+    if (hios_supervisor_set_root_priority(HIOS_CHILD_PRIORITY) != 0)
+        return -1;
     const hios_supervisor_ipc_status_t status = hios_supervisor_ipc_call(
         hios_supervisor_ipc_area, &hios_supervisor_ipc_ops, &context,
         HIOS_SUPERVISOR_RESPONSE_BADGE,
@@ -3535,15 +3556,6 @@ static int run_persistent_supervisor_tcb_experiment(
         puts("HIOS_SUPERVISOR_ERROR separate_vspace_setup_failed");
         goto supervisor_fail;
     }
-    const seL4_Error supervisor_priority =
-        seL4_TCB_SetPriority(supervisor_tcb, seL4_CapInitThreadTCB,
-                             seL4_MaxPrio);
-    if (supervisor_priority != seL4_NoError) {
-        printf("HIOS_SUPERVISOR_ERROR equal_priority_setup result=%u\n",
-               (unsigned)supervisor_priority);
-        goto supervisor_fail;
-    }
-    puts("HIOS_SUPERVISOR_SCHEDULER mode=equal_priority cooperative_yield=1 root_priority_mutation=0");
     /* Treat the resume attempt conservatively: rollback always suspends before
      * deleting the TCB, even if the syscall's result is unexpected. */
     supervisor.tcb_running = true;
@@ -3559,6 +3571,7 @@ static int run_persistent_supervisor_tcb_experiment(
         puts("HIOS_SUPERVISOR_ERROR bounded_ready_handshake_failed");
         goto supervisor_fail;
     }
+    puts("HIOS_SUPERVISOR_SCHEDULER mode=shared_priority cooperative_yield=1 root_priority=child_priority");
 #if HIOS_FAULT_INJECT_STARTUP_ABORT
     puts("HIOS_FAULT_INJECTION_STARTUP_ABORT after_ready=1");
     goto supervisor_fail;
@@ -3947,6 +3960,8 @@ static int hios_vfs_rpc_receive(
     seL4_MessageInfo_t *info_out)
 {
     if (badge_out == NULL || info_out == NULL) return -1;
+    if (hios_supervisor_set_root_priority(HIOS_CHILD_PRIORITY) != 0)
+        return -1;
     seL4_Word mr0 = 0u, mr1 = 0u, mr2 = 0u, mr3 = 0u;
     *badge_out = 0u;
     *info_out = seL4_RecvWithMRs(
@@ -4893,6 +4908,8 @@ static int hios_display_wait_for_notification(
 {
     if (response_notification == (seL4_CPtr)-1 || area == NULL || generation == 0)
         return -1;
+    if (hios_supervisor_set_root_priority(HIOS_CHILD_PRIORITY) != 0)
+        return -1;
 
     const uint64_t started = hios_supervisor_read_tsc(NULL);
     int received = -1;
@@ -5119,14 +5136,7 @@ static int run_display_service_tcb_experiment(
     area->generation = generation;
     hios_display_memory_barrier();
 
-    const seL4_Error display_priority =
-        seL4_TCB_SetPriority(tcb, seL4_CapInitThreadTCB, seL4_MaxPrio);
-    if (display_priority != seL4_NoError) {
-        printf("HIOS_DISPLAY_ERROR child_equal_priority_setup result=%u\n",
-               (unsigned)display_priority);
-        goto display_fail;
-    }
-    puts("HIOS_DISPLAY_SCHEDULER mode=equal_priority cooperative_yield=1 root_priority_mutation=0");
+    puts("HIOS_DISPLAY_SCHEDULER mode=shared_priority cooperative_yield=1 root_priority=child_priority");
 
     printf("HIOS_DISPLAY_SERVICE_TCB_CONFIGURED role=%u generation=%" PRIuPTR
            " cspace_slots=16 separate_vspace=1 private_ipc=1 notifications=1 notification_tag=%u gop_frames=0\n",
