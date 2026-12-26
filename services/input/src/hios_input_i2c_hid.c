@@ -26,6 +26,7 @@ typedef struct {
 typedef struct {
     uint32_t usage;
     uint32_t usage_page;
+    uint32_t instance_id;
     uint8_t type;
 } hios_hid_collection_t;
 
@@ -184,6 +185,7 @@ hios_input_i2c_hid_status_t hios_i2c_hid_parse_report_descriptor(
     hios_hid_local_state_t local;
     size_t global_depth = 0u;
     size_t collection_depth = 0u;
+    uint32_t next_collection_instance = 1u;
     int saw_input_without_id = 0;
     int saw_input_with_id = 0;
     size_t offset = 0u;
@@ -348,6 +350,16 @@ hios_input_i2c_hid_status_t hios_i2c_hid_parse_report_descriptor(
                     field->collection_usage = collection->usage;
                     field->collection_usage_page = collection->usage_page;
                     field->collection_type = collection->type;
+                    for (size_t depth = collection_depth; depth > 0u; --depth) {
+                        const hios_hid_collection_t *ancestor =
+                            &collection_stack[depth - 1u];
+                        if (ancestor->usage_page == UINT32_C(0x0d) &&
+                            ancestor->usage == UINT32_C(0x22)) {
+                            field->contact_collection_instance =
+                                ancestor->instance_id;
+                            break;
+                        }
+                    }
                 }
             }
             clear_local_state(&local);
@@ -362,6 +374,10 @@ hios_input_i2c_hid_status_t hios_i2c_hid_parse_report_descriptor(
             hios_hid_collection_t *collection =
                 &collection_stack[collection_depth++];
             memset(collection, 0, sizeof(*collection));
+            if (next_collection_instance == 0u ||
+                next_collection_instance == UINT32_MAX)
+                return HIOS_I2C_HID_LIMIT_EXCEEDED;
+            collection->instance_id = next_collection_instance++;
             collection->type = (uint8_t)value;
             if (local.explicit_usage_count != 0u) {
                 collection->usage = local.explicit_usages[0] & UINT32_C(0xffff);
