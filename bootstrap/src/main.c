@@ -4906,52 +4906,6 @@ static void hios_display_memory_barrier(void)
     __asm__ volatile("mfence" ::: "memory");
 }
 
-static int hios_display_prepare_priority_authority(void)
-{
-    if (hios_supervisor_tcb_slot == (seL4_CPtr)-1 ||
-        seL4_DebugCapIdentify(hios_supervisor_tcb_slot) == HIOS_CAP_TAG_NULL) {
-        puts("HIOS_DISPLAY_ERROR supervisor_priority_authority_missing");
-        return -1;
-    }
-    const seL4_Error error = seL4_TCB_SetPriority(
-        hios_supervisor_tcb_slot, seL4_CapInitThreadTCB, seL4_MaxPrio);
-    if (error != seL4_NoError) {
-        printf("HIOS_DISPLAY_ERROR supervisor_authority_raise result=%u\n",
-               (unsigned)error);
-        return -1;
-    }
-    return 0;
-}
-
-static int hios_display_set_root_priority(seL4_Word priority)
-{
-    if (hios_supervisor_tcb_slot == (seL4_CPtr)-1 ||
-        seL4_DebugCapIdentify(hios_supervisor_tcb_slot) == HIOS_CAP_TAG_NULL)
-        return -1;
-    const seL4_Error error = seL4_TCB_SetPriority(
-        seL4_CapInitThreadTCB, hios_supervisor_tcb_slot, priority);
-    if (error != seL4_NoError) {
-        printf("HIOS_DISPLAY_ERROR parent_priority result=%u priority=%" PRIuPTR "\n",
-               (unsigned)error, (uintptr_t)priority);
-        return -1;
-    }
-    return 0;
-}
-
-static int hios_display_restore_priority_authority(void)
-{
-    if (hios_supervisor_tcb_slot == (seL4_CPtr)-1)
-        return -1;
-    const seL4_Error error = seL4_TCB_SetPriority(
-        hios_supervisor_tcb_slot, seL4_CapInitThreadTCB, HIOS_CHILD_PRIORITY);
-    if (error != seL4_NoError) {
-        printf("HIOS_DISPLAY_ERROR supervisor_authority_restore result=%u\n",
-               (unsigned)error);
-        return -1;
-    }
-    return 0;
-}
-
 static int hios_display_wait_for_notification(
     seL4_CPtr response_notification,
     volatile hios_display_ipc_area_t *area,
@@ -4960,12 +4914,9 @@ static int hios_display_wait_for_notification(
 {
     if (response_notification == (seL4_CPtr)-1 || area == NULL || generation == 0)
         return -1;
-    if (hios_display_prepare_priority_authority() != 0)
+    if (hios_supervisor_set_root_priority(HIOS_CHILD_PRIORITY) != 0)
         return -1;
-    if (hios_display_set_root_priority(HIOS_CHILD_PRIORITY) != 0) {
-        (void)hios_display_restore_priority_authority();
-        return -1;
-    }
+
     const uint64_t started = hios_supervisor_read_tsc(NULL);
     int received = -1;
     bool timed_out = true;
@@ -4991,9 +4942,8 @@ static int hios_display_wait_for_notification(
         seL4_Yield();
     }
 
-    const int restore = hios_display_set_root_priority(seL4_MaxPrio);
+    const int restore = hios_supervisor_set_root_priority(seL4_MaxPrio);
     if (restore != 0) return -1;
-    if (hios_display_restore_priority_authority() != 0) return -1;
     if (received == 0) return 0;
     return timed_out ? -2 : -1;
 }
@@ -5194,7 +5144,7 @@ static int run_display_service_tcb_experiment(
     area->generation = generation;
     hios_display_memory_barrier();
 
-    puts("HIOS_DISPLAY_SCHEDULER mode=supervisor_tcb_authority cooperative_yield=1 root_priority_restore=1 authority_restored_after_wait=1");
+    puts("HIOS_DISPLAY_SCHEDULER mode=bounded_parent_priority cooperative_yield=1 root_priority_restore=1");
 
     printf("HIOS_DISPLAY_SERVICE_TCB_CONFIGURED role=%u generation=%" PRIuPTR
            " cspace_slots=16 separate_vspace=1 private_ipc=1 notifications=1 notification_tag=%u gop_frames=0\n",
