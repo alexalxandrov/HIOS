@@ -385,7 +385,7 @@ static int initialize_menu_and_shell(void)
     for (uint32_t i = 0u; i < launcher_config.app_count; ++i) {
         hios_gfx_launcher_app_t *app = &launcher_config.apps[i];
         app->app_id = 1001u + i;
-        app->flags = HIOS_GFX_LAUNCHER_APP_DISABLED;
+        app->flags = 0u;
         app->tile_color = UINT32_C(0xff304d69) + (i * UINT32_C(0x00040404));
         app->glyph_color = UINT32_C(0xfff4f7fb);
         app->icon_kind = (uint8_t)(i + 1u);
@@ -833,7 +833,8 @@ int hios_desktop_boot_dispatch_input(const hios_input_event_t *event)
         const hios_gfx_status_t status = hios_gfx_desktop_shell_pointer_move(
             &desktop_shell, pointer_x, pointer_y, &shell_event);
         if (status == HIOS_GFX_OK &&
-            shell_event.kind == HIOS_GFX_DESKTOP_EVENT_WINDOW_DRAG_UPDATE)
+            (shell_event.kind == HIOS_GFX_DESKTOP_EVENT_WINDOW_DRAG_UPDATE ||
+             shell_event.kind == HIOS_GFX_DESKTOP_EVENT_DOCK_HOVER_CHANGED))
             return redraw_desktop();
         if (status != HIOS_GFX_OK && status != HIOS_GFX_NOT_FOUND)
             return desktop_boot_fail("input_pointer_move", (int)status);
