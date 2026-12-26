@@ -516,13 +516,13 @@ jobs:
               exit 1
             fi
 
-            python3 - "$HMP_SOCKET" "$HMP_LOG" <<'PY'
+            python3 - "$HMP_SOCKET" "$HMP_LOG" "$SERIAL" <<'PY'
           import socket
           import sys
           import time
           from pathlib import Path
 
-          socket_path, log_path = sys.argv[1], sys.argv[2]
+          socket_path, log_path, serial_path = sys.argv[1], sys.argv[2], sys.argv[3]
           monitor = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
           monitor.settimeout(2.0)
           deadline = time.monotonic() + 10.0
@@ -570,12 +570,35 @@ jobs:
           issue("mouse_button 1")
           issue("mouse_button 0")
 
+          # Click the Files icon in the rendered HIOS Dock. The boot banner
+          # publishes the exact centre of this hit target for the negotiated GOP.
+          serial = Path(serial_path).read_text(errors="replace")
+          target = re.search(
+              r"HIOS_INPUT_DOCK_TARGET app_id=2 x=(-?\\d+) y=(-?\\d+) screen=(\\d+)x(\\d+)",
+              serial,
+          )
+          if not target:
+              raise SystemExit("HIOS did not publish the Files Dock hit target")
+          target_x, target_y, width, height = map(int, target.groups())
+          current_x, current_y = width // 2 + 45, height // 2 + 35
+          dx, dy = target_x - current_x, target_y - current_y
+          while dx or dy:
+              step_x = max(-60, min(60, dx))
+              step_y = max(-60, min(60, dy))
+              issue(f"mouse_move {step_x} {step_y}")
+              dx -= step_x
+              dy -= step_y
+          issue("mouse_button 1")
+          issue("mouse_button 0")
+
           monitor.close()
           monitor_text = "".join(transcript)
           Path(log_path).write_text(monitor_text)
           if "Error:" in monitor_text:
               raise SystemExit("QEMU HMP rejected a PS/2 mouse/keyboard input command")
-          print(f"QEMU HMP selected PS/2 Mouse #{mouse.group(1)} and injected keyboard A plus mouse motion/left-click.")
+          if "HIOS_APP_PREVIEW_OPEN app_id=1001 dock_id=2 backend=preview" not in Path(serial_path).read_text(errors="replace"):
+              raise SystemExit("QEMU PS/2 click did not launch the Files desktop preview")
+          print(f"QEMU HMP selected PS/2 Mouse #{mouse.group(1)}, injected keyboard A, pointer motion/left-click, and clicked the Files Dock icon.")
           PY
 
             input_deadline=$((SECONDS + 5))
@@ -600,7 +623,8 @@ jobs:
               'HIOS_INPUT_KEY_EVENT usage=0x04 pressed=0' \
               'HIOS_INPUT_POINTER_MOTION' \
               'HIOS_INPUT_POINTER_BUTTON button=1 pressed=1' \
-              'HIOS_INPUT_POINTER_BUTTON button=1 pressed=0'; do
+              'HIOS_INPUT_POINTER_BUTTON button=1 pressed=0' \\
+              'HIOS_APP_PREVIEW_OPEN app_id=1001 dock_id=2 backend=preview'; do
               if ! grep -Fq "$required" "$SERIAL"; then
                 echo "QEMU PS/2 input injection did not reach HIOS: missing $required"
                 exit 1
