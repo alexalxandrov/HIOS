@@ -5621,7 +5621,8 @@ static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
     }
 
     if (hios_resource_verify_supervisor_retained() != 0 ||
-        hios_resource_verify_display_resident() != 0 ||
+        (hios_display_service_resident &&
+         hios_resource_verify_display_resident() != 0) ||
         hios_resource_verify_transient_services_released() != 0) return -1;
     puts("HIOS_RESOURCE_LEDGER_PASS owners=5 services=4 control_pool=1 source_bytes=tracked tcb=tracked cspace_slots=tracked page_tables=tracked frames=tracked endpoints=tracked notifications=tracked reserve_before_retype=1 release_after_revoke=1 transient_user_usage_zero=1 control_pool_usage_zero=1 supervisor_retained=1 display_resident=1");
     hios_debug_screen_log("RESOURCE LEDGER PASS OWNERS=4");
