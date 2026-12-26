@@ -160,6 +160,7 @@ static hios_input_i8042_t hios_input_i8042;
 static uint64_t hios_input_tsc_base;
 static uint64_t hios_input_last_timestamp_ns;
 static bool hios_input_i8042_ready;
+static bool hios_input_mouse_available;
 
 
 typedef enum {
@@ -1726,6 +1727,7 @@ static int hios_input_i8042_setup(const seL4_BootInfo *bootinfo)
 
     const hios_input_status_t mouse_status =
         hios_input_i8042_enable_mouse(&hios_input_i8042);
+    hios_input_mouse_available = mouse_status == HIOS_INPUT_OK;
     if (mouse_status == HIOS_INPUT_OK) {
         puts("HIOS_INPUT_I8042_MOUSE_REPORTING enabled=1 ack=0xfa");
     } else if (mouse_status == HIOS_INPUT_NOT_FOUND) {
@@ -7524,7 +7526,7 @@ static int render_hios_desktop_stage1(void)
     }
 
     printf("HIOS_DESKTOP_STAGE1_READY composition=wallpaper+window+menubar+dock"
-           " color=grayscale channel_masks=unavailable input=not_yet_active"
+           " color=grayscale channel_masks=unavailable input=initializing"
            " readback_samples=%" PRIu32 " checksum=0x%016" PRIx64 "\n",
            readback_samples, readback_checksum);
     printf("HIOS_PC_BOOTED display=gop resolution=%ux%u bpp=%u"
@@ -7776,7 +7778,16 @@ int main(int argc, char *argv[])
         puts("HIOS_DISPLAY_SERVICE_RESIDENT_HEALTH_PASS sequence=4 response=valid supervisor_state=running gop_frames=0");
     }
 
-    if (desktop_status == 0) (void)hios_input_i8042_setup(bootinfo);
+    if (desktop_status == 0) {
+        const int input_setup_status = hios_input_i8042_setup(bootinfo);
+        const int desktop_input_status = hios_desktop_boot_set_input_status(
+            input_setup_status == 0,
+            input_setup_status == 0 && hios_input_mouse_available);
+        if (desktop_input_status != 0) {
+            puts("HIOS_DESKTOP_INPUT_STATUS_RENDER_WARNING redraw_failed=1");
+            fflush(stdout);
+        }
+    }
     report_tsc_frequency_final();
     puts("HIOS_DIAG_STAGE final_idle_loop");
     fflush(stdout);
