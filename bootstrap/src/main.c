@@ -4990,6 +4990,7 @@ static int run_display_service_tcb_experiment(
         .state = HIOS_SUPERVISOR_STOPPED
     };
     static hios_service_context_t display;
+    bool registry_registered = false;
     memset(&display, 0, sizeof(display));
 
     if (hios_supervisor_transition(&display_state,
@@ -5142,7 +5143,6 @@ static int run_display_service_tcb_experiment(
     }
     puts("HIOS_DISPLAY_SERVICE_TCB_READY role=display generation=1 separate_cspace=1 separate_vspace=1 private_ipc=1 notification=1 gop_frames=0");
 
-    bool registry_registered = false;
     if (hios_supervisor_runtime_register(
             supervisor_request_endpoint, supervisor_reply_endpoint,
             HIOS_SUPERVISOR_SERVICE_DISPLAY_ID, generation) != 0) {
