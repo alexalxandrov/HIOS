@@ -13,6 +13,18 @@
 
 static uint32_t fake_gop[TEST_WIDTH * TEST_HEIGHT];
 
+static void dispatch_key(uint16_t usage)
+{
+    hios_input_event_t event;
+    memset(&event, 0, sizeof(event));
+    event.timestamp_ns = 1u;
+    event.device_id = 1u;
+    event.type = HIOS_INPUT_EVENT_KEY;
+    event.data.key.usage = usage;
+    event.data.key.pressed = 1u;
+    assert(hios_desktop_boot_dispatch_input(&event) == 0);
+}
+
 static uint64_t framebuffer_checksum(void)
 {
     uint64_t checksum = UINT64_C(1469598103934665603);
@@ -71,6 +83,18 @@ int main(void)
     assert(input_unavailable_frame != keyboard_only_frame);
     assert(hios_desktop_boot_set_input_status(0, 1) == -1);
 
+    /* Exercise a complete keyboard-driven Launcher -> Files preview launch. */
+    const uint64_t before_launcher = framebuffer_checksum();
+    dispatch_key(0xe3u); /* Left GUI / Launcher */
+    const uint64_t launcher_open = framebuffer_checksum();
+    assert(launcher_open != before_launcher);
+    dispatch_key(0x51u); /* Down selects the first enabled app. */
+    dispatch_key(0x28u); /* Enter requests app launch. */
+    const uint64_t files_preview = framebuffer_checksum();
+    assert(files_preview != launcher_open);
+    assert(files_preview != before_launcher);
+
+    printf("HIOS_DESKTOP_APP_PREVIEW_HOST_TEST_PASSED app=FILES backend=preview\\n");
     printf("HIOS_DESKTOP_BOOT_HOST_TEST_PASSED mode=%ux%u bytes=%zu samples=%u checksum=0x%016llx input_states=3\n",
            TEST_WIDTH, TEST_HEIGHT, TEST_BYTES, samples,
            (unsigned long long)checksum);
