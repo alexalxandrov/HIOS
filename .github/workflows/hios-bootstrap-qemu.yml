@@ -45,6 +45,7 @@ on:
     branches:
       - decision/gop-rwnx-x64-wx-20261225
       - test/gop-device-execute-denial-20261225
+      - decision/x64-frame-executable-seal-20261225
       - main
       - feature/bootstrap-root-task-v0
       - feature/untyped-retype-one-object
@@ -454,6 +455,17 @@ jobs:
 
             if ! grep -Fq 'HIOS_RETYPE_READY objects_created=1 type=endpoint device_authority=unchanged services=0' "$qemu_log" "$serial_log" "$debugcon_log" 2>/dev/null; then
               echo "Cold QEMU run $run_index/10 missed the retype readiness marker (exit=$qemu_rc)"
+              # Keep the first failing boot diagnosable in the Actions job log.
+              # The summary/artifact alone is inconvenient when a dependent
+              # workflow fails before it can download this run's evidence.
+              for diagnostic_log in "$qemu_log" "$serial_log" "$debugcon_log"; do
+                echo "=== QEMU failure evidence: $diagnostic_log ==="
+                if [[ -s "$diagnostic_log" ]]; then
+                  tail -n 200 "$diagnostic_log"
+                else
+                  echo "(empty)"
+                fi
+              done
               exit 1
             fi
             for marker in "${required_markers[@]}"; do

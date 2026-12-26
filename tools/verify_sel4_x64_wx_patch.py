@@ -34,6 +34,7 @@ def main() -> int:
     x64_vspace = root / "src/arch/x86/64/kernel/vspace.c"
     elf = root / "src/arch/x86/kernel/elf.c"
     boot = root / "src/kernel/boot.c"
+    boot_sys = root / "src/arch/x86/kernel/boot_sys.c"
 
     require(structures, "field       capFExecute         1", "X64 frame cap stores execute authority")
     require(rights, "MASK(seL4_CapRightsBits + 1)", "kernel preserves X64 execute bit in rights word")
@@ -69,9 +70,15 @@ def main() -> int:
     require(elf, "ELF_PF_X", "ELF PF_X permission is considered")
     require(elf, "((flags & ELF_PF_W) && (flags & ELF_PF_X))", "ELF pages combining writable and executable segments are rejected")
     require(elf, "segment_start = ROUND_DOWN", "ELF segment permissions are expanded to full page boundaries")
+    require(elf, "HIOS_ELF_QUERY", "ELF metadata snapshot and PT_LOAD entries expose bounded boot diagnostics")
     require(boot, "writable ? VMReadWrite : VMReadOnly", "initial task frame caps retain ELF-derived write permissions")
     require(boot, "HIOS_BOOT_ELF_PERMISSIONS", "boot reports initial image permission classes and root_rwx=0")
     require(boot, "elf_file != NULL", "the initial user image is not mapped using blanket executable rights")
+    require(boot, "HIOS_ELF_FIRST_PAGE", "first initial-image page classification is observable in QEMU evidence")
+    require(boot, "pptr_to_paddr((void *)(f - pv_offset))", "ELF permission classification uses the user virtual address, not the kernel-window alias")
+    require(boot_sys, "HIOS_MAX_BOOT_ELF_PHDRS 128u", "ELF metadata snapshot has a strict program-header bound")
+    require(boot_sys, "hios_boot_elf_snapshot.header.e_phoff = sizeof(Elf_Header_t)", "ELF program headers are copied into stable BOOT_BSS storage")
+    require(boot_sys, "boot_state.ui_info.elf_file = &hios_boot_elf_snapshot.header", "per-page permission checks use the preserved ELF snapshot, not overwritten GRUB memory")
 
     print("LIMIT: static source audit only; it does not prove runtime PTE state, capability non-escalation, or execute-fault behavior.")
     return 0
