@@ -3073,18 +3073,6 @@ static const hios_supervisor_ipc_ops_t hios_supervisor_ipc_ops = {
     .yield = hios_supervisor_ipc_yield
 };
 
-static int hios_supervisor_set_root_priority(seL4_Word priority)
-{
-    const seL4_Error error = seL4_TCB_SetPriority(
-        seL4_CapInitThreadTCB, seL4_CapInitThreadTCB, priority);
-    if (error != seL4_NoError) {
-        printf("HIOS_SUPERVISOR_IPC_ERROR root_priority result=%u priority=%" PRIuPTR "\n",
-               (unsigned)error, (uintptr_t)priority);
-        return -1;
-    }
-    return 0;
-}
-
 static int hios_supervisor_wait_ready_bounded(
     seL4_CPtr request_notification,
     seL4_CPtr response_notification,
@@ -3101,25 +3089,17 @@ static int hios_supervisor_wait_ready_bounded(
     hios_supervisor_notification_context_t context = {
         response_notification
     };
-    if (hios_supervisor_set_root_priority(HIOS_CHILD_PRIORITY) != 0) {
-        return -1;
-    }
     const hios_supervisor_ipc_status_t status =
         hios_supervisor_ipc_wait_ready(
             hios_supervisor_ipc_area, &hios_supervisor_ipc_ops, &context,
             HIOS_SUPERVISOR_RESPONSE_BADGE, expected_generation,
             HIOS_SUPERVISOR_IPC_TIMEOUT_TICKS,
             HIOS_SUPERVISOR_IPC_MAX_POLLS);
-    const int restore = hios_supervisor_set_root_priority(seL4_MaxPrio);
     if (status != HIOS_SUPERVISOR_IPC_OK) {
         printf("HIOS_SUPERVISOR_IPC_ERROR ready status=%d timeout_ticks=%" PRIu64
                " max_polls=%" PRIu64 "\n",
                (int)status, HIOS_SUPERVISOR_IPC_TIMEOUT_TICKS,
                HIOS_SUPERVISOR_IPC_MAX_POLLS);
-        return -1;
-    }
-    if (restore != 0) {
-        puts("HIOS_SUPERVISOR_IPC_ERROR root_priority_restore_failed");
         return -1;
     }
     return 0;
@@ -3150,16 +3130,12 @@ static int hios_supervisor_rpc_call(
     hios_supervisor_notification_context_t context = {
         response_notification
     };
-    if (hios_supervisor_set_root_priority(HIOS_CHILD_PRIORITY) != 0) {
-        return -1;
-    }
     const hios_supervisor_ipc_status_t status = hios_supervisor_ipc_call(
         hios_supervisor_ipc_area, &hios_supervisor_ipc_ops, &context,
         HIOS_SUPERVISOR_RESPONSE_BADGE,
         HIOS_SUPERVISOR_IPC_TIMEOUT_TICKS,
         HIOS_SUPERVISOR_IPC_MAX_POLLS,
         &request, response_out);
-    const int restore = hios_supervisor_set_root_priority(seL4_MaxPrio);
     if (status != HIOS_SUPERVISOR_IPC_OK) {
         printf("HIOS_SUPERVISOR_IPC_ERROR rpc id=%" PRIuPTR
                " opcode=%" PRIuPTR " status=%d timeout_ticks=%" PRIu64
@@ -3167,10 +3143,6 @@ static int hios_supervisor_rpc_call(
                (uintptr_t)request_id, (uintptr_t)opcode, (int)status,
                HIOS_SUPERVISOR_IPC_TIMEOUT_TICKS,
                HIOS_SUPERVISOR_IPC_MAX_POLLS);
-        return -1;
-    }
-    if (restore != 0) {
-        puts("HIOS_SUPERVISOR_IPC_ERROR root_priority_restore_failed");
         return -1;
     }
     return 0;
@@ -3563,6 +3535,15 @@ static int run_persistent_supervisor_tcb_experiment(
         puts("HIOS_SUPERVISOR_ERROR separate_vspace_setup_failed");
         goto supervisor_fail;
     }
+    const seL4_Error supervisor_priority =
+        seL4_TCB_SetPriority(supervisor_tcb, seL4_CapInitThreadTCB,
+                             seL4_MaxPrio);
+    if (supervisor_priority != seL4_NoError) {
+        printf("HIOS_SUPERVISOR_ERROR equal_priority_setup result=%u\\n",
+               (unsigned)supervisor_priority);
+        goto supervisor_fail;
+    }
+    puts("HIOS_SUPERVISOR_SCHEDULER mode=equal_priority cooperative_yield=1 root_priority_mutation=0");
     /* Treat the resume attempt conservatively: rollback always suspends before
      * deleting the TCB, even if the syscall's result is unexpected. */
     supervisor.tcb_running = true;
@@ -3966,13 +3947,11 @@ static int hios_vfs_rpc_receive(
     seL4_MessageInfo_t *info_out)
 {
     if (badge_out == NULL || info_out == NULL) return -1;
-    if (hios_supervisor_set_root_priority(HIOS_CHILD_PRIORITY) != 0)
-        return -1;
     seL4_Word mr0 = 0u, mr1 = 0u, mr2 = 0u, mr3 = 0u;
     *badge_out = 0u;
     *info_out = seL4_RecvWithMRs(
         endpoint, badge_out, &mr0, &mr1, &mr2, &mr3);
-    return hios_supervisor_set_root_priority(seL4_MaxPrio);
+    return 0;
 }
 
 static int run_vfs_rpc_endpoint_transport(seL4_CPtr endpoint,
