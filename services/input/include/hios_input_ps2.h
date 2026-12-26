@@ -39,6 +39,9 @@ hios_input_status_t hios_ps2_keyboard_init(
 hios_input_status_t hios_ps2_keyboard_process(
     hios_input_broker_t *broker, hios_ps2_keyboard_t *state,
     uint8_t scan_byte, uint64_t timestamp_ns);
+hios_input_status_t hios_ps2_keyboard_flush(
+    hios_input_broker_t *broker, hios_ps2_keyboard_t *state,
+    uint64_t timestamp_ns);
 
 /* Decode standard 3-byte PS/2 mouse packets or 4-byte IntelliMouse packets. */
 hios_input_status_t hios_ps2_mouse_init(
@@ -46,6 +49,9 @@ hios_input_status_t hios_ps2_mouse_init(
 hios_input_status_t hios_ps2_mouse_process(
     hios_input_broker_t *broker, hios_ps2_mouse_t *state,
     uint8_t packet_byte, uint64_t timestamp_ns);
+hios_input_status_t hios_ps2_mouse_flush(
+    hios_input_broker_t *broker, hios_ps2_mouse_t *state,
+    uint64_t timestamp_ns);
 
 #ifdef __cplusplus
 }
