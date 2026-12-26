@@ -119,9 +119,12 @@ Implemented checks:
 - Exact 30-byte device descriptor length, BCD version 1.00, bounded report descriptor/input/output lengths, and required nonzero registers.
 - Short and long item framing for HID report descriptors; bounds on Report Size, Report Count, Report ID, global PUSH/POP depth (8) and collection nesting (16).
 - Input report bit accumulation with overflow protection; per-Report-ID payload sizes and descriptor wMaxInputLength consistency.
+- Input field metadata: explicit usages and usage ranges, usage page, logical bounds, collection ancestry, report ID, bit offset, report size and count.
+- Bounded scalar extraction from validated packets, including little-endian bit packing, Report ID prefix handling and signed sign-extension.
 - Length-prefixed input packet validation, reset-complete marker, spurious-interrupt marker, known Report ID and exact payload size.
 
-This is deliberately a structural parser, not a complete HID usage interpreter. It does not yet extract multitouch field usages/values, normalize contacts, perform I2C transfers, evaluate ACPI, or drive an LPSS controller. No real target descriptor has been read and no device register has been accessed.
+This is deliberately a structural parser, not a complete HID usage interpreter. It now extracts bounded HID Usage Page/Usage metadata, Collection context, bit offsets, field widths/counts, logical bounds, and signed/unsigned scalar values from validated input packets. It does not yet map the target's live descriptor to multitouch contact semantics or normalize contacts, perform I2C transfers, evaluate ACPI, or drive an LPSS controller. No real target descriptor has been read and no device register has been accessed.
 
 Validation:
-- HIOS Input Host Core [run #52007511317](https://github.com/alexalxandrov/HIOS/actions/runs/52007511317): **PASS** — broker, USB HID, PS/2/i8042 and HID-over-I2C parser tests; strict compiler warnings; ASan/UBSan; CMake/CTest.
+- HIOS Input Host Core [run #52008614817](https://github.com/alexalxandrov/HIOS/actions/runs/52008614817): **PASS** — broker, USB HID, PS/2/i8042 and HID-over-I2C parser tests; strict compiler warnings; ASan/UBSan; CMake/CTest.
+
