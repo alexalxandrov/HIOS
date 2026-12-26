@@ -50,8 +50,8 @@ typedef struct {
     uint32_t usages[HIOS_I2C_HID_MAX_USAGES_PER_FIELD];
     uint32_t usage_minimum;
     uint32_t usage_maximum;
-    int32_t logical_minimum;
-    int32_t logical_maximum;
+    int64_t logical_minimum;
+    int64_t logical_maximum;
     uint32_t bit_offset;
     uint32_t report_size;
     uint32_t report_count;
