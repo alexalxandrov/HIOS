@@ -2,7 +2,7 @@
 
 Date: 2026-12-26  
 Implementation branch: `feature/input-i8042-bringup-20261226`  
-Status: **HOST-VALIDATED; seL4/QEMU AND UEFI/OVMF TESTS OF BOUNDED AUX INITIALIZATION IN PROGRESS; PHYSICAL INPUT UNVERIFIED**
+Status: **HOST + seL4/QEMU + UEFI/OVMF EVENT PATH VALIDATED; PHYSICAL INPUT UNVERIFIED**
 
 ## Scope
 
@@ -39,11 +39,14 @@ This is a bootstrap-hosted bring-up path, **not** yet a dedicated isolated Input
 
 ## Validation
 
-- HIOS Input Host Core [run #52003657523](https://github.com/alexalxandrov/HIOS/actions/runs/52003657523): **PASS** — broker, USB HID, PS/2/i8042 and AUX initialization tests, strict warnings, ASan/UBSan and CMake/CTest.
-- Bootstrap/QEMU [run #52003639072](https://github.com/alexalxandrov/HIOS/actions/runs/52003639072): **IN PROGRESS** — pinned seL4 root-task build and QEMU validation of the new `Out8` path.
-- UEFI/OVMF [run #52003639037](https://github.com/alexalxandrov/HIOS/actions/runs/52003639037): **IN PROGRESS** — validates AUX ACK plus injected keyboard make/break, pointer motion and left-button press/release, then performs ten cold boots.
-- Earlier passive-only baseline: bootstrap/QEMU [run #52000605041](https://github.com/alexalxandrov/HIOS/actions/runs/52000605041) and UEFI/OVMF [run #52000605017](https://github.com/alexalxandrov/HIOS/actions/runs/52000605017) passed before bounded AUX writes were added. Those runs do not qualify mouse-enable or event-delivery behavior.
-- No physical keyboard press, mouse movement, AUX ACK, pointer click, Synaptics touchpad or pen has yet been observed on Target 001. No physical support claim is made.
+- HIOS Input Host Core [run #52004810716](https://github.com/alexalxandrov/HIOS/actions/runs/52004810716): **PASS** — broker, USB HID, PS/2/i8042, AUX ACK/RESEND/timeout and keyboard-byte-preservation tests, strict warnings, ASan/UBSan and CMake/CTest.
+- Host-side Python tests [run #52004810710](https://github.com/alexalxandrov/HIOS/actions/runs/52004810710): **PASS**.
+- seL4 17.0.0 X64 hosted refinement [run #52004810718](https://github.com/alexalxandrov/HIOS/actions/runs/52004810718): **PASS**.
+- Bootstrap/QEMU [run #52004810703](https://github.com/alexalxandrov/HIOS/actions/runs/52004810703): **PASS** — exact-source root-task/kernel build, ELF evidence, QEMU boot marker, and Supervisor timeout/rollback fault-injection matrix.
+- UEFI/OVMF [run #52004810694](https://github.com/alexalxandrov/HIOS/actions/runs/52004810694): **PASS** on exact source commit ec83722b1314110deacd07d302d4acc1936c0e51. The main serial trace proves AUX ACK 0xFA, keyboard and pointer device registration, Set-1 A make/break, mouse relative motion, and left-button press/release. The HMP transcript selected the real QEMU PS/2 mouse index reported by info mice.
+- All ten independent cold UEFI runs (fresh OVMF variable stores) contain the mouse-reporting ACK marker, i8042 READY, and final idle-loop marker.
+- UEFI image SHA-256: 8f7a82f69fec25c03132c668e3e3e417f44e10025415954d1d88ef67e7c6b253 (128 MiB raw GPT/FAT32 developer image, unsigned and not Secure Boot qualified). Evidence artifact: [run #52004810694](https://github.com/alexalxandrov/HIOS/actions/runs/52004810694).
+- These results establish event delivery in QEMU/OVMF only. No physical keyboard press, mouse movement, AUX ACK, pointer click, Synaptics touchpad or pen has yet been observed on Target 001.
 
 ## Next acceptance gates
 
