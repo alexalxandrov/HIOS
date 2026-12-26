@@ -35,6 +35,9 @@ int main(void)
     event.data.pointer_motion.y_16_16 = 34 * 65536;
     CHECK(hios_input_publish(&broker, &event) == HIOS_INPUT_OK);
 
+    memset(&event, 0, sizeof(event));
+    event.timestamp_ns = 3u;
+    event.device_id = pointer_id;
     event.type = HIOS_INPUT_EVENT_KEY;
     event.data.key.usage = 0x04u;
     event.data.key.pressed = 1u;
