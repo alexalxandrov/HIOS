@@ -1747,6 +1747,7 @@ static void hios_input_dispatch_pending_events(void)
             printf("HIOS_INPUT_DEVICE_ADDED id=%" PRIu32
                    " capabilities=0x%08" PRIx32 " transport=i8042\n",
                    event.device_id, event.data.device.capabilities);
+            fflush(stdout);
             continue;
         }
         if (event.type == HIOS_INPUT_EVENT_DEVICE_REMOVED) continue;
@@ -1774,8 +1775,10 @@ static void hios_input_dispatch_pending_events(void)
             ++button_diagnostics;
         }
 
+        fflush(stdout);
         if (hios_desktop_boot_dispatch_input(&event) != 0) {
             puts("HIOS_INPUT_DESKTOP_DISPATCH_ERROR event_dropped=1");
+            fflush(stdout);
         }
     }
 }
