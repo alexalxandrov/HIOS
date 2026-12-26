@@ -113,7 +113,7 @@ static hios_input_i2c_hid_status_t collect_contact_sources(
     return HIOS_I2C_HID_OK;
 }
 
-static hios_i2c_hid_status_t extract_coordinate(
+static hios_input_i2c_hid_status_t extract_coordinate(
     const hios_touch_field_ref_t *field,
     const hios_i2c_hid_packet_view_t *packet,
     uint16_t pixel_extent,
