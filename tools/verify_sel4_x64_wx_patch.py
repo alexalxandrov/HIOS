@@ -73,7 +73,9 @@ def main() -> int:
     require(boot, "writable ? VMReadWrite : VMReadOnly", "initial task frame caps retain ELF-derived write permissions")
     require(boot, "HIOS_BOOT_ELF_PERMISSIONS", "boot reports initial image permission classes and root_rwx=0")
     require(boot, "elf_file != NULL", "the initial user image is not mapped using blanket executable rights")
-    require(boot_sys, "paddr_to_pptr((paddr_t)elf_file)", "retained GRUB ELF metadata uses the kernel direct-map virtual address after relocation")
+    require(boot_sys, "HIOS_MAX_BOOT_ELF_PHDRS 128u", "ELF metadata snapshot has a strict program-header bound")
+    require(boot_sys, "hios_boot_elf_snapshot.header.e_phoff = sizeof(Elf_Header_t)", "ELF program headers are copied into stable BOOT_BSS storage")
+    require(boot_sys, "boot_state.ui_info.elf_file = &hios_boot_elf_snapshot.header", "per-page permission checks use the preserved ELF snapshot, not overwritten GRUB memory")
 
     print("LIMIT: static source audit only; it does not prove runtime PTE state, capability non-escalation, or execute-fault behavior.")
     return 0
