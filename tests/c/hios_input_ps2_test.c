@@ -225,6 +225,88 @@ static void test_bad_arguments_and_resynchronization(void)
     assert(hios_input_i8042_poll(NULL, 1u, 1u, NULL) == HIOS_INPUT_BAD_ARGUMENT);
 }
 
+static void fill_pointer_queue(hios_input_broker_t *broker, uint32_t device_id)
+{
+    for (uint64_t i = 0u; i < HIOS_INPUT_QUEUE_CAPACITY; ++i) {
+        hios_input_event_t event;
+        memset(&event, 0, sizeof(event));
+        event.timestamp_ns = 2u + i;
+        event.device_id = device_id;
+        event.type = HIOS_INPUT_EVENT_POINTER_MOTION;
+        event.data.pointer_motion.delta_x_16_16 = 65536;
+        assert(hios_input_publish(broker, &event) == HIOS_INPUT_OK);
+    }
+}
+
+static void fill_keyboard_queue(hios_input_broker_t *broker, uint32_t device_id)
+{
+    for (uint64_t i = 0u; i < HIOS_INPUT_QUEUE_CAPACITY; ++i) {
+        hios_input_event_t event;
+        memset(&event, 0, sizeof(event));
+        event.timestamp_ns = 2u + i;
+        event.device_id = device_id;
+        event.type = HIOS_INPUT_EVENT_KEY;
+        event.data.key.usage = 0x05u;
+        event.data.key.pressed = (uint8_t)(i & 1u);
+        assert(hios_input_publish(broker, &event) == HIOS_INPUT_OK);
+    }
+}
+
+static void test_queue_backpressure_retains_reports(void)
+{
+    hios_input_broker_t broker;
+    hios_ps2_mouse_t mouse;
+    hios_ps2_keyboard_t keyboard;
+    uint32_t pointer_id = 0u, keyboard_id = 0u;
+
+    assert(hios_input_broker_init(&broker) == HIOS_INPUT_OK);
+    register_input_device(&broker, HIOS_INPUT_CAP_POINTER, &pointer_id);
+    drain_broker(&broker);
+    assert(hios_ps2_mouse_init(&mouse, pointer_id, 3u) == HIOS_INPUT_OK);
+    fill_pointer_queue(&broker, pointer_id);
+
+    assert(hios_ps2_mouse_process(&broker, &mouse, 0x08u, 100u) == HIOS_INPUT_OK);
+    assert(hios_ps2_mouse_process(&broker, &mouse, 0x04u, 100u) == HIOS_INPUT_OK);
+    assert(hios_ps2_mouse_process(&broker, &mouse, 0x00u, 100u) == HIOS_INPUT_QUEUE_FULL);
+    assert(mouse.packet_length == HIOS_PS2_MOUSE_PACKET_MIN_BYTES);
+    drain_broker(&broker);
+    assert(hios_ps2_mouse_flush(&broker, &mouse, 200u) == HIOS_INPUT_OK);
+    assert(mouse.packet_length == 0u);
+    hios_input_event_t event = pop_event(&broker);
+    assert(event.type == HIOS_INPUT_EVENT_POINTER_MOTION);
+    assert(event.data.pointer_motion.delta_x_16_16 == 4 * 65536);
+
+    assert(hios_input_broker_init(&broker) == HIOS_INPUT_OK);
+    register_input_device(&broker, HIOS_INPUT_CAP_KEYBOARD, &keyboard_id);
+    drain_broker(&broker);
+    assert(hios_ps2_keyboard_init(&keyboard, keyboard_id) == HIOS_INPUT_OK);
+    fill_keyboard_queue(&broker, keyboard_id);
+    assert(hios_ps2_keyboard_process(&broker, &keyboard, 0x1eu, 100u) == HIOS_INPUT_QUEUE_FULL);
+    assert((keyboard.pressed[0] & (uint8_t)(1u << 4)) == 0u);
+    drain_broker(&broker);
+    assert(hios_ps2_keyboard_process(&broker, &keyboard, 0x1eu, 200u) == HIOS_INPUT_OK);
+    event = pop_event(&broker);
+    assert(event.type == HIOS_INPUT_EVENT_KEY);
+    assert(event.data.key.usage == 0x04u && event.data.key.pressed == 1u);
+
+    drain_broker(&broker);
+    fill_keyboard_queue(&broker, keyboard_id);
+    static const uint8_t pause[] = {0xe1u, 0x1du, 0x45u, 0xe1u, 0x9du, 0xc5u};
+    for (size_t i = 0u; i + 1u < sizeof(pause); ++i)
+        assert(hios_ps2_keyboard_process(
+            &broker, &keyboard, pause[i], 300u + i) == HIOS_INPUT_OK);
+    assert(hios_ps2_keyboard_process(
+        &broker, &keyboard, pause[5], 305u) == HIOS_INPUT_QUEUE_FULL);
+    assert(keyboard.pause_index == 6u);
+    drain_broker(&broker);
+    assert(hios_ps2_keyboard_flush(&broker, &keyboard, 400u) == HIOS_INPUT_OK);
+    assert(keyboard.pause_index == 0u);
+    event = pop_event(&broker);
+    assert(event.data.key.usage == 0x48u && event.data.key.pressed == 1u);
+    event = pop_event(&broker);
+    assert(event.data.key.usage == 0x48u && event.data.key.pressed == 0u);
+}
+
 int main(void)
 {
     test_keyboard_set1_mapping_and_modifiers();
@@ -232,6 +314,7 @@ int main(void)
     test_mouse_motion_buttons_and_wheel();
     test_i8042_passive_polling_and_device_discovery();
     test_bad_arguments_and_resynchronization();
+    test_queue_backpressure_retains_reports();
     puts("HIOS PS/2 input tests: PASS");
     return 0;
 }
