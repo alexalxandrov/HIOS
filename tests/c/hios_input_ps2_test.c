@@ -453,7 +453,17 @@ static void test_i8042_mouse_enable_ack_sequence(void)
     assert(hios_input_broker_init(&broker) == HIOS_INPUT_OK);
     assert(hios_input_i8042_init(
         &controller, &broker, fake_i8042_read, fake_i8042_write, &fake, 3u) == HIOS_INPUT_OK);
-    assert(hios_input_i8042_enable_mouse(&controller) == HIOS_INPUT_OK);
+    const hios_input_status_t enable_result =
+        hios_input_i8042_enable_mouse(&controller);
+    if (enable_result != HIOS_INPUT_OK) {
+        fprintf(stderr, "i8042 mouse enable diagnostic: rc=%d fake_index=%zu count=%zu writes=%zu packet_bytes=%u\\n",
+                (int)enable_result, fake.index, fake.count,
+                fake.write_count, (unsigned)controller.mouse_packet_bytes);
+        for (size_t i = 0u; i < fake.write_count; ++i)
+            fprintf(stderr, "write[%zu]: port=0x%04x value=0x%02x\\n",
+                    i, fake.write_port[i], fake.write_data[i]);
+    }
+    assert(enable_result == HIOS_INPUT_OK);
     assert(controller.mouse_enable_attempted == 1u);
     assert(controller.mouse_enabled == 1u);
     assert(controller.mouse_packet_bytes == 4u);
