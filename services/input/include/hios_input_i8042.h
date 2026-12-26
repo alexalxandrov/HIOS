@@ -35,7 +35,10 @@ typedef struct {
     uint64_t controller_error_bytes;
     uint8_t mouse_packet_bytes;
     uint8_t initialized;
-    uint8_t reserved[6];
+    uint8_t pending_byte;
+    uint8_t pending_auxiliary;
+    uint8_t pending_valid;
+    uint8_t reserved[3];
 } hios_input_i8042_t;
 
 /*
