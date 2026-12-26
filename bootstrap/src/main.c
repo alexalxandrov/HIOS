@@ -4906,6 +4906,37 @@ static void hios_display_memory_barrier(void)
     __asm__ volatile("mfence" ::: "memory");
 }
 
+static int hios_display_set_root_priority(seL4_Word priority)
+{
+    if (hios_supervisor_tcb_slot == (seL4_CPtr)-1 ||
+        seL4_DebugCapIdentify(hios_supervisor_tcb_slot) == HIOS_CAP_TAG_NULL) {
+        puts("HIOS_DISPLAY_ERROR supervisor_priority_authority_missing");
+        return -1;
+    }
+    const seL4_Error error = seL4_TCB_SetPriority(
+        seL4_CapInitThreadTCB, hios_supervisor_tcb_slot, priority);
+    if (error != seL4_NoError) {
+        printf("HIOS_DISPLAY_ERROR parent_priority result=%u priority=%" PRIuPTR "\\n",
+               (unsigned)error, (uintptr_t)priority);
+        return -1;
+    }
+    return 0;
+}
+
+static int hios_display_prepare_priority_authority(void)
+{
+    if (hios_supervisor_tcb_slot == (seL4_CPtr)-1 ||
+        seL4_DebugCapIdentify(hios_supervisor_tcb_slot) == HIOS_CAP_TAG_NULL) {
+        puts("HIOS_DISPLAY_ERROR supervisor_priority_authority_missing");
+        return -1;
+    }
+    const seL4_Error error = seL4_TCB_SetPriority(
+        hios_supervisor_tcb_slot, seL4_CapInitThreadTCB, seL4_MaxPrio);
+    printf("HIOS_DISPLAY_SCHEDULER_AUTHORITY type=supervisor_tcb priority=max result=%u\\n",
+           (unsigned)error);
+    return error == seL4_NoError ? 0 : -1;
+}
+
 static int hios_display_wait_for_notification(
     seL4_CPtr response_notification,
     volatile hios_display_ipc_area_t *area,
@@ -4914,7 +4945,7 @@ static int hios_display_wait_for_notification(
 {
     if (response_notification == (seL4_CPtr)-1 || area == NULL || generation == 0)
         return -1;
-    if (hios_supervisor_set_root_priority(HIOS_CHILD_PRIORITY) != 0)
+    if (hios_display_set_root_priority(HIOS_CHILD_PRIORITY) != 0)
         return -1;
     const uint64_t started = hios_supervisor_read_tsc(NULL);
     int received = -1;
@@ -4941,7 +4972,7 @@ static int hios_display_wait_for_notification(
         seL4_Yield();
     }
 
-    const int restore = hios_supervisor_set_root_priority(seL4_MaxPrio);
+    const int restore = hios_display_set_root_priority(seL4_MaxPrio);
     if (restore != 0) return -1;
     if (received == 0) return 0;
     return timed_out ? -2 : -1;
@@ -5095,9 +5126,7 @@ static int run_display_service_tcb_experiment(
         service_retype_root_aux_object_accounted(
             &display, display_source.cap, seL4_X86_4K, 0,
             shared_owner, "display_private_ipc_owner",
-            HIOS_RESOURCE_FRAMES, 1) != 0 ||
-        service_copy_root_aux_cap(&display, shared_owner,
-            shared_root_mapping, "display_parent_shared_mapping") != 0) {
+            HIOS_RESOURCE_FRAMES, 1) != 0) {
         puts("HIOS_DISPLAY_ERROR object_construction_failed");
         goto display_fail;
     }
@@ -5120,16 +5149,20 @@ static int run_display_service_tcb_experiment(
     }
     display.child_slots_minted_mask |= (uint8_t)(1u << 1);
 
-    if (service_track_frame_map(
-            &display, shared_root_mapping, seL4_CapInitThreadVSpace,
-            HIOS_DISPLAY_SHARED_ROOT_VADDR, seL4_ReadWrite,
-            "display_parent_private_ipc", NULL) != 0 ||
-        prepare_service_vspace(display_source.cap, shared_owner,
+    if (prepare_service_vspace(display_source.cap, shared_owner,
                                &display) != 0) {
         puts("HIOS_DISPLAY_ERROR isolated_vspace_setup_failed");
         goto display_fail;
     }
-    puts("HIOS_DISPLAY_SCHEDULER mode=bounded_parent_priority cooperative_yield=1 root_priority_restore=1");
+    if (service_copy_root_aux_cap(&display, shared_owner,
+            shared_root_mapping, "display_parent_shared_mapping") != 0 ||
+        service_track_frame_map(
+            &display, shared_root_mapping, seL4_CapInitThreadVSpace,
+            HIOS_DISPLAY_SHARED_ROOT_VADDR, seL4_ReadWrite,
+            "display_parent_private_ipc", NULL) != 0) {
+        puts("HIOS_DISPLAY_ERROR parent_ipc_mapping_setup_failed");
+        goto display_fail;
+    }
 
     volatile hios_display_ipc_area_t *area =
         (volatile hios_display_ipc_area_t *)(uintptr_t)
@@ -5140,6 +5173,10 @@ static int run_display_service_tcb_experiment(
     area->version = HIOS_DISPLAY_IPC_VERSION;
     area->generation = generation;
     hios_display_memory_barrier();
+
+    if (hios_display_prepare_priority_authority() != 0)
+        goto display_fail;
+    puts("HIOS_DISPLAY_SCHEDULER mode=supervisor_tcb_authority cooperative_yield=1 root_priority_restore=1");
 
     printf("HIOS_DISPLAY_SERVICE_TCB_CONFIGURED role=%u generation=%" PRIuPTR
            " cspace_slots=16 separate_vspace=1 private_ipc=1 notifications=1 notification_tag=%u gop_frames=0\n",
