@@ -14,7 +14,7 @@ typedef enum {
     HIOS_GFX_BUFFER_TOO_SMALL = -3, HIOS_GFX_UNSUPPORTED_FORMAT = -4,
     HIOS_GFX_BAD_COLOR = -5, HIOS_GFX_LAYER_LIMIT = -6,
     HIOS_GFX_DUPLICATE_ID = -7, HIOS_GFX_NOT_FOUND = -8,
-    HIOS_GFX_INVALID_FONT = -9, HIOS_GFX_TEXT_TOO_LONG = -10, HIOS_GFX_CORRUPT_STATE = -11
+    HIOS_GFX_INVALID_FONT = -9, HIOS_GFX_TEXT_TOO_LONG = -10, HIOS_GFX_CORRUPT_STATE = -11, HIOS_GFX_RESOURCE_LIMIT = -12
 } hios_gfx_status_t;
 
 typedef struct {
@@ -22,6 +22,8 @@ typedef struct {
     uint32_t *pixels;
     size_t buffer_bytes;
 } hios_gfx_surface_t;
+
+typedef struct { int32_t x_16_16, y_16_16; } hios_gfx_point_16_16_t;
 
 typedef struct {
     uint32_t id;
@@ -38,6 +40,8 @@ typedef struct {
 #define HIOS_GFX_MAX_GLYPHS 1024u
 #define HIOS_GFX_MAX_GLYPH_DIMENSION 256u
 #define HIOS_GFX_MAX_TEXT_CODEPOINTS 4096u
+#define HIOS_GFX_MAX_PATH_POINTS 128u
+#define HIOS_GFX_MAX_PATH_WORK_PIXELS 1048576u
 
 typedef struct {
     uint32_t codepoint;
@@ -69,6 +73,10 @@ hios_gfx_status_t hios_gfx_surface_init(hios_gfx_surface_t *, uint32_t, uint32_t
                                         uint32_t, uint32_t, void *, size_t);
 hios_gfx_status_t hios_gfx_fill_rect(hios_gfx_surface_t *, int32_t, int32_t,
                                      int32_t, int32_t, uint32_t);
+size_t hios_gfx_polygon_workspace_bytes(size_t point_count);
+hios_gfx_status_t hios_gfx_fill_polygon_aa(
+    hios_gfx_surface_t *, const hios_gfx_point_16_16_t *, size_t,
+    uint32_t, void *workspace, size_t workspace_bytes);
 hios_gfx_status_t hios_gfx_compositor_init(hios_gfx_compositor_t *, hios_gfx_surface_t *);
 hios_gfx_status_t hios_gfx_compositor_add(hios_gfx_compositor_t *, uint32_t,
                                           hios_gfx_surface_t *, int32_t, int32_t, int32_t);

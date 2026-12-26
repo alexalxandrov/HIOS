@@ -187,5 +187,57 @@ int main(void)
   CHECK(hios_gfx_draw_coverage_mask(&aa_surface, 0, 0, 0u, 0u, 0u,
       NULL, 0u, 0xffffffffu) == HIOS_GFX_OK);
  }
+ {
+  uint32_t path_pixels[8u * 8u];
+  hios_gfx_surface_t path_surface;
+  hios_gfx_point_16_16_t rectangle[4] = {
+   {1 * 65536, 1 * 65536}, {5 * 65536, 1 * 65536},
+   {5 * 65536, 5 * 65536}, {1 * 65536, 5 * 65536}
+  };
+  int64_t path_workspace[HIOS_GFX_MAX_PATH_POINTS];
+  memset(path_pixels, 0, sizeof(path_pixels));
+  CHECK(hios_gfx_surface_init(&path_surface, 8u, 8u, 8u,
+      HIOS_GFX_ARGB8888_PREMULTIPLIED, path_pixels, sizeof(path_pixels)) == HIOS_GFX_OK);
+  const size_t path_need = hios_gfx_polygon_workspace_bytes(4u);
+  CHECK(path_need == 4u * sizeof(int64_t));
+  CHECK(hios_gfx_fill_polygon_aa(&path_surface, rectangle, 4u,
+      0xffffffffu, path_workspace, path_need - 1u) == HIOS_GFX_BUFFER_TOO_SMALL);
+  CHECK(hios_gfx_fill_polygon_aa(&path_surface, rectangle, 4u,
+      0xffffffffu, path_workspace, path_need) == HIOS_GFX_OK);
+  CHECK(path_pixels[2u * 8u + 2u] == 0xffffffffu);
+  CHECK(path_pixels[0] == 0u && path_pixels[7u * 8u + 7u] == 0u);
+  hios_gfx_point_16_16_t triangle[3] = {
+   {1 * 65536, 1 * 65536}, {6 * 65536, 1 * 65536},
+   {1 * 65536, 6 * 65536}
+  };
+  memset(path_pixels, 0, sizeof(path_pixels));
+  CHECK(hios_gfx_fill_polygon_aa(&path_surface, triangle, 3u,
+      0xffffffffu, path_workspace, hios_gfx_polygon_workspace_bytes(3u)) == HIOS_GFX_OK);
+  CHECK(path_pixels[2u * 8u + 2u] == 0xffffffffu);
+  CHECK((path_pixels[2u * 8u + 4u] >> 24) > 0u &&
+        (path_pixels[2u * 8u + 4u] >> 24) < 255u);
+  CHECK(path_pixels[6u * 8u + 6u] == 0u);
+  hios_gfx_point_16_16_t clipped[3] = {
+   {-2 * 65536, -2 * 65536}, {3 * 65536, -2 * 65536},
+   {-2 * 65536, 3 * 65536}
+  };
+  memset(path_pixels, 0, sizeof(path_pixels));
+  CHECK(hios_gfx_fill_polygon_aa(&path_surface, clipped, 3u,
+      0xffffffffu, path_workspace, hios_gfx_polygon_workspace_bytes(3u)) == HIOS_GFX_OK);
+  CHECK(path_pixels[0] == 0xffffffffu);
+  CHECK(hios_gfx_fill_polygon_aa(&path_surface, triangle, 2u,
+      0xffffffffu, path_workspace, path_need) == HIOS_GFX_BAD_ARGUMENT);
+  CHECK(hios_gfx_fill_polygon_aa(&path_surface, triangle, 3u,
+      0x80ffffffu, path_workspace, path_need) == HIOS_GFX_BAD_COLOR);
+  CHECK(hios_gfx_fill_polygon_aa(&path_surface, triangle, 3u,
+      0xffffffffu, (uint8_t *)path_workspace + 1u, path_need) == HIOS_GFX_BAD_ARGUMENT);
+  CHECK(hios_gfx_fill_polygon_aa(&path_surface, triangle, 3u,
+      0xffffffffu, path_pixels, path_need) == HIOS_GFX_BAD_ARGUMENT);
+  hios_gfx_point_16_16_t invalid[3] = {
+   {INT32_MAX, 0}, {0, 65536}, {65536, 0}
+  };
+  CHECK(hios_gfx_fill_polygon_aa(&path_surface, invalid, 3u,
+      0xffffffffu, path_workspace, hios_gfx_polygon_workspace_bytes(3u)) == HIOS_GFX_BAD_GEOMETRY);
+ }
  puts("HIOS_GRAPHICS_TEST_PASS"); printf("HIOS_GRAPHICS_TEST_CHECKS=%u\n",checks); return 0;
 }

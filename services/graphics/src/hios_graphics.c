@@ -436,6 +436,186 @@ hios_gfx_status_t hios_gfx_draw_coverage_mask(
     return HIOS_GFX_OK;
 }
 
+static int64_t floor_div_positive(int64_t value, int64_t divisor)
+{
+    int64_t quotient = value / divisor;
+    const int64_t remainder = value % divisor;
+    if (remainder < 0) --quotient;
+    return quotient;
+}
+
+static int64_t ceil_div_positive(int64_t value, int64_t divisor)
+{
+    int64_t quotient = value / divisor;
+    const int64_t remainder = value % divisor;
+    if (remainder > 0) ++quotient;
+    return quotient;
+}
+
+static void sort_intersections(int64_t *values, size_t count)
+{
+    for (size_t start = count / 2u; start > 0u; --start) {
+        size_t root = start - 1u;
+        for (;;) {
+            const size_t child_base = root * 2u + 1u;
+            if (child_base >= count) break;
+            size_t child = child_base;
+            if (child + 1u < count && values[child] < values[child + 1u])
+                ++child;
+            if (values[root] >= values[child]) break;
+            const int64_t temporary = values[root];
+            values[root] = values[child];
+            values[child] = temporary;
+            root = child;
+        }
+    }
+    for (size_t end = count; end > 1u; --end) {
+        const int64_t temporary = values[0];
+        values[0] = values[end - 1u];
+        values[end - 1u] = temporary;
+        size_t root = 0u;
+        const size_t limit = end - 1u;
+        for (;;) {
+            const size_t child_base = root * 2u + 1u;
+            if (child_base >= limit) break;
+            size_t child = child_base;
+            if (child + 1u < limit && values[child] < values[child + 1u])
+                ++child;
+            if (values[root] >= values[child]) break;
+            const int64_t swap = values[root];
+            values[root] = values[child];
+            values[child] = swap;
+            root = child;
+        }
+    }
+}
+
+size_t hios_gfx_polygon_workspace_bytes(size_t point_count)
+{
+    if (point_count < 3u || point_count > HIOS_GFX_MAX_PATH_POINTS)
+        return 0u;
+    return point_count * sizeof(int64_t);
+}
+
+hios_gfx_status_t hios_gfx_fill_polygon_aa(
+    hios_gfx_surface_t *surface, const hios_gfx_point_16_16_t *points,
+    size_t point_count, uint32_t color, void *workspace,
+    size_t workspace_bytes)
+{
+    hios_gfx_status_t status = surface_validate(surface);
+    if (status != HIOS_GFX_OK) return status;
+    if (points == NULL || workspace == NULL ||
+        point_count < 3u || point_count > HIOS_GFX_MAX_PATH_POINTS)
+        return HIOS_GFX_BAD_ARGUMENT;
+    if (!color_is_premultiplied(color)) return HIOS_GFX_BAD_COLOR;
+
+    const size_t required_workspace = hios_gfx_polygon_workspace_bytes(point_count);
+    if (workspace_bytes < required_workspace)
+        return HIOS_GFX_BUFFER_TOO_SMALL;
+    if (((uintptr_t)workspace % _Alignof(int64_t)) != 0u)
+        return HIOS_GFX_BAD_ARGUMENT;
+
+    const size_t points_bytes = point_count * sizeof(points[0]);
+    const size_t surface_bytes =
+        (size_t)surface->stride_pixels * surface->height * sizeof(uint32_t);
+    if (memory_ranges_overlap(surface->pixels, surface_bytes,
+                              points, points_bytes) ||
+        memory_ranges_overlap(surface->pixels, surface_bytes,
+                              workspace, required_workspace) ||
+        memory_ranges_overlap(points, points_bytes,
+                              workspace, required_workspace))
+        return HIOS_GFX_BAD_ARGUMENT;
+
+    const int32_t coordinate_limit = INT32_C(0x3fffffff);
+    int64_t min_x = points[0].x_16_16, max_x = points[0].x_16_16;
+    int64_t min_y = points[0].y_16_16, max_y = points[0].y_16_16;
+    for (size_t i = 0u; i < point_count; ++i) {
+        const int64_t x = points[i].x_16_16;
+        const int64_t y = points[i].y_16_16;
+        if (x < -coordinate_limit || x > coordinate_limit ||
+            y < -coordinate_limit || y > coordinate_limit)
+            return HIOS_GFX_BAD_GEOMETRY;
+        if (x < min_x) min_x = x;
+        if (x > max_x) max_x = x;
+        if (y < min_y) min_y = y;
+        if (y > max_y) max_y = y;
+    }
+    if (min_x == max_x || min_y == max_y) return HIOS_GFX_OK;
+
+    int64_t left = floor_div_positive(min_x, INT64_C(65536));
+    int64_t right = ceil_div_positive(max_x, INT64_C(65536));
+    int64_t top = floor_div_positive(min_y, INT64_C(65536));
+    int64_t bottom = ceil_div_positive(max_y, INT64_C(65536));
+    if (left < 0) left = 0;
+    if (top < 0) top = 0;
+    if (right > surface->width) right = surface->width;
+    if (bottom > surface->height) bottom = surface->height;
+    if (left >= right || top >= bottom) return HIOS_GFX_OK;
+
+    const uint64_t work_pixels =
+        (uint64_t)(right - left) * (uint64_t)(bottom - top);
+    if (work_pixels > HIOS_GFX_MAX_PATH_WORK_PIXELS)
+        return HIOS_GFX_RESOURCE_LIMIT;
+
+    const uint32_t samples = work_pixels <= UINT64_C(262144) ? 4u : 2u;
+    const int64_t step = INT64_C(65536) / samples;
+    const int64_t offset = step / 2;
+    int64_t *intersections = (int64_t *)workspace;
+    uint8_t coverage[HIOS_GFX_MAX_DIMENSION];
+
+    for (int64_t row = top; row < bottom; ++row) {
+        memset(coverage, 0, surface->width);
+        for (uint32_t sy = 0u; sy < samples; ++sy) {
+            const int64_t sample_y =
+                row * INT64_C(65536) + (int64_t)sy * step + offset;
+            size_t intersection_count = 0u;
+            for (size_t edge = 0u; edge < point_count; ++edge) {
+                const hios_gfx_point_16_16_t *a = &points[edge];
+                const hios_gfx_point_16_16_t *b =
+                    &points[(edge + 1u) % point_count];
+                const int64_t y0 = a->y_16_16, y1 = b->y_16_16;
+                if (y0 == y1) continue;
+                const int64_t low = y0 < y1 ? y0 : y1;
+                const int64_t high = y0 > y1 ? y0 : y1;
+                if (sample_y < low || sample_y >= high) continue;
+                const int64_t x0 = a->x_16_16;
+                const int64_t x1 = b->x_16_16;
+                intersections[intersection_count++] =
+                    x0 + ((sample_y - y0) * (x1 - x0)) / (y1 - y0);
+            }
+            sort_intersections(intersections, intersection_count);
+            for (size_t i = 0u; i + 1u < intersection_count; i += 2u) {
+                const int64_t span_left = intersections[i];
+                const int64_t span_right = intersections[i + 1u];
+                if (span_right <= span_left) continue;
+                int64_t first_sample =
+                    ceil_div_positive(span_left - offset, step);
+                int64_t end_sample =
+                    ceil_div_positive(span_right - offset, step);
+                if (first_sample < 0) first_sample = 0;
+                const int64_t max_sample = (int64_t)surface->width * samples;
+                if (end_sample > max_sample) end_sample = max_sample;
+                for (int64_t sample = first_sample;
+                     sample < end_sample; ++sample) {
+                    const uint32_t pixel = (uint32_t)(sample / samples);
+                    if (coverage[pixel] < samples * samples)
+                        ++coverage[pixel];
+                }
+            }
+        }
+        const uint32_t maximum_coverage = samples * samples;
+        for (uint32_t x = 0u; x < surface->width; ++x)
+            coverage[x] = (uint8_t)(((uint32_t)coverage[x] * 255u +
+                                     maximum_coverage / 2u) /
+                                    maximum_coverage);
+        status = hios_gfx_draw_coverage_mask(
+            surface, 0, (int32_t)row, surface->width, 1u,
+            surface->width, coverage, surface->width, color);
+        if (status != HIOS_GFX_OK) return status;
+    }
+    return HIOS_GFX_OK;
+}
+
 hios_gfx_status_t hios_gfx_draw_glyph(hios_gfx_surface_t *surface,
                                       const hios_gfx_font_t *font,
                                       uint32_t codepoint, int32_t pen_x,
