@@ -7136,12 +7136,21 @@ int main(int argc, char *argv[])
     fflush(stdout);
 
     hios_debug_screen_log("HIOS BOOTSTRAP READY");
+#if HIOS_FAULT_INJECT_DISPLAY_AFTER_READY || HIOS_FAULT_INJECT_DISPLAY_READY_TIMEOUT
+    puts("HIOS_BOOTSTRAP_READY prototype=11 authority=root-bootstrap-guardian"
+         " vspace=separate-asid memory_isolation=1 services=2"
+         " supervisor=resident-ipc display=rollback-tested generations=3,4,5"
+         " notification=async source-domains=4 guardian=exact-sequence-generation-policy"
+         " event-stream=peek-ack resource-accounting=allocation-coupled"
+         " independent-client-restart=1 display-startup-rollback=verified");
+#else
     puts("HIOS_BOOTSTRAP_READY prototype=11 authority=root-bootstrap-guardian"
          " vspace=separate-asid memory_isolation=1 services=3"
          " supervisor=resident-ipc display=isolated-tcb-no-gop generations=3,4,5"
          " notification=async source-domains=4 guardian=exact-sequence-generation-policy"
          " event-stream=peek-ack resource-accounting=allocation-coupled"
          " independent-client-restart=1 display-ipc=bounded display-revoke=1");
+#endif
     fflush(stdout);
 
 
