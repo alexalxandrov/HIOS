@@ -22,6 +22,7 @@ on:
       - feature/hios-tsc-clock-conversion-20261224
       - feature/display-dedicated-tcb-20261226
       - feature/display-startup-fault-injection-20261226
+      - feature/display-resident-lifecycle-20261226
     paths:
       - "bootstrap/**"
       - "patches/sel4-17.0.0/*.patch"
@@ -43,6 +44,7 @@ on:
       - feature/hios-tsc-bootinfo-parser-20261224
       - feature/display-supervisor-registry-20261226
       - feature/display-dedicated-tcb-20261226
+      - feature/display-startup-fault-injection-20261226
     paths:
       - "bootstrap/**"
       - "patches/sel4-17.0.0/*.patch"
