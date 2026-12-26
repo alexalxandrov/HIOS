@@ -11,19 +11,19 @@ on:
       - 'tests/c/hios_input_hid_boot_test.c'
       - 'tests/c/hios_input_ps2_test.c'
       - 'tests/c/hios_input_i2c_hid_test.c'
+      - 'tests/c/hios_input_i2c_dw_test.c'
+      - 'tests/c/hios_input_i2c_hid_transport_test.c'
       - '.github/workflows/hios-input-host.yml'
-      - 'tests/c/hios_input_i2c_dw_test.c'      - 'tests/c/hios_input_i2c_hid_transport_test.c'
-
   pull_request:
     paths:
       - 'services/input/**'
       - 'tests/c/hios_input_test.c'
       - 'tests/c/hios_input_hid_boot_test.c'
       - 'tests/c/hios_input_ps2_test.c'
+      - 'tests/c/hios_input_i2c_hid_test.c'
+      - 'tests/c/hios_input_i2c_dw_test.c'
+      - 'tests/c/hios_input_i2c_hid_transport_test.c'
       - '.github/workflows/hios-input-host.yml'
-      - 'tests/c/hios_input_i2c_dw_test.c'      - 'tests/c/hios_input_i2c_hid_transport_test.c'
-
-
 permissions:
   contents: read
 
