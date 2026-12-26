@@ -616,6 +616,149 @@ hios_gfx_status_t hios_gfx_fill_polygon_aa(
     return HIOS_GFX_OK;
 }
 
+static int32_t fixed_lerp_16_16(int32_t a, int32_t b, uint32_t t_16_16)
+{
+    return (int32_t)((int64_t)a +
+        (((int64_t)b - a) * t_16_16) / INT64_C(65536));
+}
+
+size_t hios_gfx_path_workspace_bytes(size_t command_count)
+{
+    if (command_count < 3u || command_count > HIOS_GFX_MAX_PATH_COMMANDS)
+        return 0u;
+    return HIOS_GFX_MAX_PATH_POINTS *
+        (sizeof(hios_gfx_point_16_16_t) + sizeof(int64_t));
+}
+
+hios_gfx_status_t hios_gfx_fill_path_aa(
+    hios_gfx_surface_t *surface, const hios_gfx_path_command_t *commands,
+    size_t command_count, uint32_t color, void *workspace,
+    size_t workspace_bytes)
+{
+    hios_gfx_status_t status = surface_validate(surface);
+    if (status != HIOS_GFX_OK) return status;
+    if (commands == NULL || workspace == NULL ||
+        command_count < 3u || command_count > HIOS_GFX_MAX_PATH_COMMANDS)
+        return HIOS_GFX_BAD_ARGUMENT;
+    if (!color_is_premultiplied(color)) return HIOS_GFX_BAD_COLOR;
+
+    const size_t required_workspace = hios_gfx_path_workspace_bytes(command_count);
+    if (workspace_bytes < required_workspace)
+        return HIOS_GFX_BUFFER_TOO_SMALL;
+    if (((uintptr_t)workspace % _Alignof(int64_t)) != 0u)
+        return HIOS_GFX_BAD_ARGUMENT;
+
+    const size_t commands_bytes = command_count * sizeof(commands[0]);
+    const size_t surface_bytes =
+        (size_t)surface->stride_pixels * surface->height * sizeof(uint32_t);
+    if (memory_ranges_overlap(surface->pixels, surface_bytes,
+                              commands, commands_bytes) ||
+        memory_ranges_overlap(surface->pixels, surface_bytes,
+                              workspace, required_workspace) ||
+        memory_ranges_overlap(commands, commands_bytes,
+                              workspace, required_workspace))
+        return HIOS_GFX_BAD_ARGUMENT;
+
+    hios_gfx_point_16_16_t *points = (hios_gfx_point_16_16_t *)workspace;
+    int64_t *intersections = (int64_t *)(
+        (uint8_t *)workspace +
+        HIOS_GFX_MAX_PATH_POINTS * sizeof(hios_gfx_point_16_16_t));
+    size_t point_count = 0u;
+    int closed = 0;
+    const int32_t coordinate_limit = INT32_C(0x3fffffff);
+
+    for (size_t i = 0u; i < command_count; ++i) {
+        const hios_gfx_path_command_t *command = &commands[i];
+        if (closed) return HIOS_GFX_BAD_GEOMETRY;
+        if (command->type == HIOS_GFX_PATH_MOVE_TO) {
+            if (i != 0u || point_count != 0u)
+                return HIOS_GFX_BAD_GEOMETRY;
+            if (command->x1_16_16 < -coordinate_limit ||
+                command->x1_16_16 > coordinate_limit ||
+                command->y1_16_16 < -coordinate_limit ||
+                command->y1_16_16 > coordinate_limit)
+                return HIOS_GFX_BAD_GEOMETRY;
+            points[point_count++] = (hios_gfx_point_16_16_t){
+                command->x1_16_16, command->y1_16_16
+            };
+        } else if (command->type == HIOS_GFX_PATH_LINE_TO) {
+            if (point_count == 0u || point_count >= HIOS_GFX_MAX_PATH_POINTS ||
+                command->x1_16_16 < -coordinate_limit ||
+                command->x1_16_16 > coordinate_limit ||
+                command->y1_16_16 < -coordinate_limit ||
+                command->y1_16_16 > coordinate_limit)
+                return HIOS_GFX_BAD_GEOMETRY;
+            points[point_count++] = (hios_gfx_point_16_16_t){
+                command->x1_16_16, command->y1_16_16
+            };
+        } else if (command->type == HIOS_GFX_PATH_CUBIC_TO) {
+            if (point_count == 0u ||
+                point_count > HIOS_GFX_MAX_PATH_POINTS - 16u ||
+                command->x1_16_16 < -coordinate_limit ||
+                command->x1_16_16 > coordinate_limit ||
+                command->y1_16_16 < -coordinate_limit ||
+                command->y1_16_16 > coordinate_limit ||
+                command->x2_16_16 < -coordinate_limit ||
+                command->x2_16_16 > coordinate_limit ||
+                command->y2_16_16 < -coordinate_limit ||
+                command->y2_16_16 > coordinate_limit ||
+                command->x3_16_16 < -coordinate_limit ||
+                command->x3_16_16 > coordinate_limit ||
+                command->y3_16_16 < -coordinate_limit ||
+                command->y3_16_16 > coordinate_limit)
+                return HIOS_GFX_BAD_GEOMETRY;
+
+            const hios_gfx_point_16_16_t start = points[point_count - 1u];
+            const hios_gfx_point_16_16_t control1 = {
+                command->x1_16_16, command->y1_16_16
+            };
+            const hios_gfx_point_16_16_t control2 = {
+                command->x2_16_16, command->y2_16_16
+            };
+            const hios_gfx_point_16_16_t finish = {
+                command->x3_16_16, command->y3_16_16
+            };
+            for (uint32_t segment = 1u; segment <= 16u; ++segment) {
+                const uint32_t t = segment * 4096u;
+                const hios_gfx_point_16_16_t q0 = {
+                    fixed_lerp_16_16(start.x_16_16, control1.x_16_16, t),
+                    fixed_lerp_16_16(start.y_16_16, control1.y_16_16, t)
+                };
+                const hios_gfx_point_16_16_t q1 = {
+                    fixed_lerp_16_16(control1.x_16_16, control2.x_16_16, t),
+                    fixed_lerp_16_16(control1.y_16_16, control2.y_16_16, t)
+                };
+                const hios_gfx_point_16_16_t q2 = {
+                    fixed_lerp_16_16(control2.x_16_16, finish.x_16_16, t),
+                    fixed_lerp_16_16(control2.y_16_16, finish.y_16_16, t)
+                };
+                const hios_gfx_point_16_16_t r0 = {
+                    fixed_lerp_16_16(q0.x_16_16, q1.x_16_16, t),
+                    fixed_lerp_16_16(q0.y_16_16, q1.y_16_16, t)
+                };
+                const hios_gfx_point_16_16_t r1 = {
+                    fixed_lerp_16_16(q1.x_16_16, q2.x_16_16, t),
+                    fixed_lerp_16_16(q1.y_16_16, q2.y_16_16, t)
+                };
+                points[point_count++] = (hios_gfx_point_16_16_t){
+                    fixed_lerp_16_16(r0.x_16_16, r1.x_16_16, t),
+                    fixed_lerp_16_16(r0.y_16_16, r1.y_16_16, t)
+                };
+            }
+        } else if (command->type == HIOS_GFX_PATH_CLOSE) {
+            if (i != command_count - 1u || point_count < 3u)
+                return HIOS_GFX_BAD_GEOMETRY;
+            closed = 1;
+        } else {
+            return HIOS_GFX_BAD_ARGUMENT;
+        }
+    }
+    if (!closed || point_count < 3u) return HIOS_GFX_BAD_GEOMETRY;
+    return hios_gfx_fill_polygon_aa(
+        surface, points, point_count, color, intersections,
+        HIOS_GFX_MAX_PATH_POINTS * sizeof(int64_t));
+}
+
 hios_gfx_status_t hios_gfx_draw_glyph(hios_gfx_surface_t *surface,
                                       const hios_gfx_font_t *font,
                                       uint32_t codepoint, int32_t pen_x,
