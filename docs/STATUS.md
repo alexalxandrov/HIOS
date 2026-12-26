@@ -6,7 +6,7 @@ After the final Bootstrap GOP banner write, root sends a second PING (sequence 4
 
 The two PR #103 startup-fault modes remain separate compile-time QEMU scenarios: abort-after-READY and bounded READY timeout must still reclaim all Display resources and leave no Supervisor registry entry. Neither normal nor fault-injection paths delegate GOP frames or device/MMIO authority. Bootstrap remains the GOP writer.
 
-Exact-head native QEMU, OVMF and hosted refinement/lint validation for PR #104 are pending. Physical boot is not part of this gate.
+Exact-head PR #104 validation passed on `b987de2133d3c0afc13abb5b5d78a56a250f5af`: native QEMU completed 10/10 cold boots, the inherited abort-after-READY and READY-timeout fault scenarios both passed, and UEFI/OVMF completed 10/10 cold boots with the post-banner Display health PING. No physical boot is part of this gate. The Display parent IPC page is mapped at `0x5b0000`, beyond the root ELF/BSS/stack end near `0x5710c0`; retained-resource checks assert only capabilities owned by each service and allow unrelated free CSpace slots to be reused.
 
 ---
 
