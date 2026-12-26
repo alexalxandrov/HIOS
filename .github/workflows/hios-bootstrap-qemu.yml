@@ -281,11 +281,11 @@ jobs:
           test -n "$CHILD"
           readelf -h -l -S -r "$CHILD" | tee "$OUT/child-payload.readelf.txt"
           python3 "$GITHUB_WORKSPACE/tools/verify_hios_child_elf.py" "$CHILD" | tee "$OUT/validation.txt"
-          if ! readelf -W -S "$CHILD" | grep -Eq '\\.debug_info'; then
+          if ! readelf -W -S "$CHILD" | grep -Eq '\.debug_info'; then
             echo "Debug-profile child ELF is missing .debug_info"
             exit 1
           fi
-          if ! readelf -W -S "$CHILD" | grep -Eq '\\.debug_frame'; then
+          if ! readelf -W -S "$CHILD" | grep -Eq '\.debug_frame'; then
             echo "Debug-profile child ELF is missing .debug_frame"
             exit 1
           fi
