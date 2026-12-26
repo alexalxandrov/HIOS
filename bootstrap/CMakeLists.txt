@@ -8,6 +8,11 @@ set(HIOS_FAULT_INJECT_OPERATION "0" CACHE STRING "Optional one-shot seL4 operati
 set(HIOS_FAULT_INJECT_OCCURRENCE "1" CACHE STRING "Matching operation occurrence to fail")
 option(HIOS_FAULT_INJECT_STARTUP_ABORT "Force the resident Supervisor into rollback immediately after READY" OFF)
 option(HIOS_FAULT_INJECT_SUPERVISOR_HANG_AFTER_READY "Keep the resident Supervisor from servicing requests after READY for timeout tests" OFF)
+option(HIOS_FAULT_INJECT_DISPLAY_AFTER_READY "Abort Display startup after READY to test its rollback journal" OFF)
+option(HIOS_FAULT_INJECT_DISPLAY_READY_TIMEOUT "Skip Display TCB resume to test bounded READY timeout rollback" OFF)
+if(HIOS_FAULT_INJECT_DISPLAY_AFTER_READY AND HIOS_FAULT_INJECT_DISPLAY_READY_TIMEOUT)
+    message(FATAL_ERROR "Select only one Display fault-injection scenario per build")
+endif()
 option(HIOS_ALLOW_NONINVARIANT_TSC_TEST_ONLY "Allow non-invariant TSC only in disposable single-vCPU emulator tests" OFF)
 
 find_package(seL4 REQUIRED)
@@ -49,6 +54,8 @@ target_compile_definitions(hios-bootstrap PRIVATE
     HIOS_FAULT_INJECT_OPERATION=${HIOS_FAULT_INJECT_OPERATION}
     HIOS_FAULT_INJECT_OCCURRENCE=${HIOS_FAULT_INJECT_OCCURRENCE}
     HIOS_FAULT_INJECT_STARTUP_ABORT=$<BOOL:${HIOS_FAULT_INJECT_STARTUP_ABORT}>
+    HIOS_FAULT_INJECT_DISPLAY_AFTER_READY=$<BOOL:${HIOS_FAULT_INJECT_DISPLAY_AFTER_READY}>
+    HIOS_FAULT_INJECT_DISPLAY_READY_TIMEOUT=$<BOOL:${HIOS_FAULT_INJECT_DISPLAY_READY_TIMEOUT}>
     HIOS_ALLOW_NONINVARIANT_TSC_TEST_ONLY=$<BOOL:${HIOS_ALLOW_NONINVARIANT_TSC_TEST_ONLY}>)
 target_compile_options(hios-bootstrap PRIVATE -Wall -Wextra -Werror)
 # The initial task uses a writable stack; it must not request an executable one.
