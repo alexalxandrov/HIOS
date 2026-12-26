@@ -220,7 +220,8 @@ static void test_bad_arguments_and_resynchronization(void)
     assert(hios_ps2_mouse_init(&mouse, pointer_id, 3u) == HIOS_INPUT_OK);
     assert(hios_ps2_keyboard_process(&broker, &keyboard, 0x1eu, 0u) == HIOS_INPUT_BAD_ARGUMENT);
     assert(hios_ps2_mouse_process(&broker, &mouse, 0x08u, 1u) == HIOS_INPUT_OK);
-    assert(hios_ps2_mouse_process(&broker, &mouse, 0x80u, 1u) == HIOS_INPUT_BAD_EVENT);
+    assert(hios_ps2_mouse_process(&broker, &mouse, 0x80u, 1u) == HIOS_INPUT_OK);
+    assert(hios_ps2_mouse_process(&broker, &mouse, 0x00u, 1u) == HIOS_INPUT_BAD_EVENT);
     assert(mouse.packet_length == 0u);
     assert(hios_input_i8042_poll(NULL, 1u, 1u, NULL) == HIOS_INPUT_BAD_ARGUMENT);
 }
