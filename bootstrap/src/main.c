@@ -1740,7 +1740,7 @@ static int hios_input_i8042_setup(const seL4_BootInfo *bootinfo)
     hios_input_i8042_ready = true;
     printf("HIOS_INPUT_I8042_READY ports=0x60,0x64 access=read+bounded-write"
            " controller_writes=aux-enable,mouse-enable irq=none dma=none"
-           " mode=set1 mouse_packet=%u wheel=%u\\n",
+           " mode=set1 mouse_packet=%u wheel=%u\n",
            (unsigned)hios_input_i8042.mouse_packet_bytes,
            (unsigned)(hios_input_i8042.mouse_packet_bytes ==
                       HIOS_PS2_MOUSE_PACKET_MAX_BYTES));
