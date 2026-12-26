@@ -618,7 +618,7 @@ static void hios_display_service_loop(seL4_Word generation,
     for (seL4_Word slot = 0; slot < (1u << HIOS_SERVICE_CNODE_RADIX); ++slot) {
         const seL4_Uint32 actual =
             seL4_DebugCapIdentify((seL4_CPtr)slot);
-        const seL4_Uint32 expected = slot == 2
+        const seL4_Uint32 expected = (slot == 1 || slot == 2)
             ? (seL4_Uint32)notification_tag : 0u;
         if (actual != expected) {
             for (;;) seL4_Yield();
@@ -640,7 +640,7 @@ static void hios_display_service_loop(seL4_Word generation,
     seL4_Word last_sequence = 0;
     for (;;) {
         seL4_Word badge = 0;
-        (void)seL4_Wait(2, &badge);
+        (void)seL4_Wait(1, &badge);
         (void)badge;
 
         __asm__ volatile("mfence" ::: "memory");
