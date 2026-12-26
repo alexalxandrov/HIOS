@@ -842,6 +842,21 @@ int hios_desktop_boot_dispatch_input(const hios_input_event_t *event)
         return 0;
     }
 
+    if (event->type == HIOS_INPUT_EVENT_POINTER_SCROLL) {
+        if (launcher.open == 0u ||
+            event->data.pointer_scroll.delta_y_16_16 == 0)
+            return 0;
+        /* Positive PS/2 wheel motion is the conventional scroll-up action. */
+        const int direction =
+            event->data.pointer_scroll.delta_y_16_16 > 0 ? -1 : 1;
+        const hios_gfx_status_t status =
+            hios_gfx_launcher_move_selection(&launcher, direction);
+        if (status == HIOS_GFX_NOT_FOUND) return 0;
+        if (status != HIOS_GFX_OK)
+            return desktop_boot_fail("input_wheel_route", (int)status);
+        return redraw_desktop();
+    }
+
     if (event->type == HIOS_INPUT_EVENT_POINTER_BUTTON) {
         if (event->data.pointer_button.button != 1u) return 0;
         pointer_restore();
