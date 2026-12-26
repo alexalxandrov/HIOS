@@ -7,7 +7,8 @@ add_library(hios-input-core STATIC
   src/hios_input_i8042.c
   src/hios_input_i2c_hid.c
   src/hios_input_i2c_dw.c
-  src/hios_input_i2c_hid_transport.c)
+  src/hios_input_i2c_hid_transport.c
+  src/hios_input_i2c_hid_touch.c)
 target_include_directories(hios-input-core PUBLIC include)
 target_compile_features(hios-input-core PUBLIC c_std_11)
 target_compile_options(hios-input-core PRIVATE -Wall -Wextra -Werror -Wpedantic)
@@ -59,4 +60,13 @@ if(BUILD_TESTING)
   target_include_directories(hios-input-i2c-hid-transport-test PRIVATE include)
   target_compile_options(hios-input-i2c-hid-transport-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
   add_test(NAME hios-input-i2c-hid-transport COMMAND hios-input-i2c-hid-transport-test)
+
+  add_executable(hios-input-i2c-hid-touch-test
+    ../../tests/c/hios_input_i2c_hid_touch_test.c
+    src/hios_input_i2c_hid_touch.c
+    src/hios_input_i2c_hid.c
+    src/hios_input.c)
+  target_include_directories(hios-input-i2c-hid-touch-test PRIVATE include)
+  target_compile_options(hios-input-i2c-hid-touch-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
+  add_test(NAME hios-input-i2c-hid-touch COMMAND hios-input-i2c-hid-touch-test)
 endif()
