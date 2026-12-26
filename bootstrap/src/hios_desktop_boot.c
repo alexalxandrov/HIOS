@@ -765,6 +765,16 @@ int hios_desktop_boot_render(
     if (gfx_status != HIOS_GFX_OK)
         return desktop_boot_fail("shell_render", (int)gfx_status);
     puts("HIOS_DESKTOP_STAGE1_STEP shell_render_ready");
+    hios_gfx_dock_layout_t boot_dock_layout;
+    gfx_status = hios_gfx_dock_layout(
+        &dock, &boot_dock_style, mode->width, mode->height,
+        &boot_dock_layout);
+    if (gfx_status != HIOS_GFX_OK || boot_dock_layout.count < 2u)
+        return desktop_boot_fail("dock_input_layout", (int)gfx_status);
+    printf("HIOS_INPUT_DOCK_TARGET app_id=2 x=%d y=%d screen=%ux%u\\n",
+           boot_dock_layout.items[1].x + boot_dock_layout.items[1].width / 2,
+           boot_dock_layout.items[1].y + boot_dock_layout.items[1].height / 2,
+           (unsigned)mode->width, (unsigned)mode->height);
 
     pointer_x = (int32_t)(mode->width / 2u);
     pointer_y = (int32_t)(mode->height / 2u);
