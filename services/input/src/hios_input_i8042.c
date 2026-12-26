@@ -70,6 +70,95 @@ static hios_input_status_t write_mouse_byte(
         ? HIOS_INPUT_OK : HIOS_INPUT_BAD_STATE;
 }
 
+
+static hios_input_status_t wait_aux_response(
+    hios_input_i8042_t *state, uint8_t *response_out)
+{
+    if (response_out == NULL) return HIOS_INPUT_BAD_ARGUMENT;
+    for (size_t i = 0u; i < HIOS_I8042_INIT_POLL_LIMIT; ++i) {
+        uint8_t controller_status = 0u;
+        if (state->read8(state->io_context, HIOS_I8042_STATUS_PORT,
+                         &controller_status) != 0)
+            return HIOS_INPUT_BAD_STATE;
+        if ((controller_status & HIOS_I8042_STATUS_OUTPUT_FULL) == 0u)
+            continue;
+
+        uint8_t response = 0u;
+        if (state->read8(state->io_context, HIOS_I8042_DATA_PORT,
+                         &response) != 0)
+            return HIOS_INPUT_BAD_STATE;
+
+        if ((controller_status & (HIOS_I8042_STATUS_TIMEOUT |
+                                  HIOS_I8042_STATUS_PARITY)) != 0u)
+            continue;
+
+        if ((controller_status & HIOS_I8042_STATUS_AUXILIARY) == 0u) {
+            /* Never consume a keyboard byte as a mouse command response. */
+            if (state->pending_valid != 0u)
+                return HIOS_INPUT_BAD_STATE;
+            state->pending_byte = response;
+            state->pending_auxiliary = 0u;
+            state->pending_valid = 1u;
+            return HIOS_INPUT_NOT_FOUND;
+        }
+
+        *response_out = response;
+        return HIOS_INPUT_OK;
+    }
+    return HIOS_INPUT_NOT_FOUND;
+}
+
+/* One bounded PS/2 command byte, with a single retry only on RESEND. */
+static hios_input_status_t send_aux_byte_acked(
+    hios_input_i8042_t *state, uint8_t value)
+{
+    for (size_t attempt = 0u; attempt < 2u; ++attempt) {
+        hios_input_status_t status = write_mouse_byte(state, value);
+        if (status != HIOS_INPUT_OK) return status;
+
+        uint8_t response = 0u;
+        status = wait_aux_response(state, &response);
+        if (status != HIOS_INPUT_OK) return status;
+        if (response == HIOS_PS2_RESPONSE_ACK)
+            return HIOS_INPUT_OK;
+        if (response != HIOS_PS2_RESPONSE_RESEND || attempt != 0u)
+            return HIOS_INPUT_NOT_FOUND;
+    }
+    return HIOS_INPUT_NOT_FOUND;
+}
+
+/*
+ * IntelliMouse wheel negotiation is best-effort. Unsupported devices remain
+ * usable as ordinary 3-byte PS/2 mice. The sample-rate sequence is the
+ * standard 200/100/80 Hz wheel unlock; Get Device ID distinguishes 0x03
+ * wheel mice and 0x04 five-button Explorer mice.
+ */
+static hios_input_status_t negotiate_mouse_packet_size(
+    hios_input_i8042_t *state)
+{
+    static const uint8_t sample_rates[3] = { 200u, 100u, 80u };
+    state->mouse_packet_bytes = HIOS_PS2_MOUSE_PACKET_MIN_BYTES;
+
+    for (size_t i = 0u; i < 3u; ++i) {
+        hios_input_status_t status = send_aux_byte_acked(
+            state, HIOS_PS2_MOUSE_SET_SAMPLE_RATE);
+        if (status != HIOS_INPUT_OK) return status;
+        status = send_aux_byte_acked(state, sample_rates[i]);
+        if (status != HIOS_INPUT_OK) return status;
+    }
+
+    hios_input_status_t status = send_aux_byte_acked(
+        state, HIOS_PS2_MOUSE_GET_DEVICE_ID);
+    if (status != HIOS_INPUT_OK) return status;
+
+    uint8_t device_id = 0u;
+    status = wait_aux_response(state, &device_id);
+    if (status != HIOS_INPUT_OK) return status;
+    if (device_id == 0x03u || device_id == 0x04u)
+        state->mouse_packet_bytes = HIOS_PS2_MOUSE_PACKET_MAX_BYTES;
+    return HIOS_INPUT_OK;
+}
+
 hios_input_status_t hios_input_i8042_enable_mouse(
     hios_input_i8042_t *state)
 {
@@ -84,6 +173,11 @@ hios_input_status_t hios_input_i8042_enable_mouse(
     hios_input_status_t status = write_controller_command(
         state, HIOS_I8042_COMMAND_ENABLE_AUX);
     if (status != HIOS_INPUT_OK) return status;
+
+    status = negotiate_mouse_packet_size(state);
+    if (status == HIOS_INPUT_BAD_STATE)
+        return status;
+    /* No ID/ACK or a keyboard byte during negotiation means a safe 3-byte fallback. */
 
     for (size_t attempt = 0u; attempt < 2u; ++attempt) {
         status = write_mouse_byte(
