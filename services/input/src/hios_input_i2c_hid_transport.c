@@ -193,12 +193,8 @@ hios_input_i2c_hid_status_t hios_i2c_hid_transport_set_power(
 hios_input_i2c_hid_status_t hios_i2c_hid_transport_reset(
     hios_i2c_hid_transport_t *transport)
 {
-    hios_input_i2c_hid_status_t result =
-        hios_i2c_hid_transport_set_power(
-            transport, HIOS_I2C_HID_POWER_ON);
-    if (result != HIOS_I2C_HID_OK)
-        return result;
-
-    /* RESET opcode 0x01. Completion is asynchronous and arrives as length 0. */
+    /* The caller explicitly sequences SET_POWER(ON), any device-specific
+     * wake delay, and RESET. The completion report is asynchronous.
+     */
     return send_command(transport, UINT8_C(0x01), 0u, 0u);
 }
