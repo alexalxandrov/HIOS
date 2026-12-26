@@ -146,6 +146,185 @@ static hios_input_i2c_dw_status_t wait_enable_state(
     return HIOS_I2C_DW_TIMEOUT;
 }
 
+#define HIOS_I2C_DW_COMPONENT_TYPE UINT32_C(0x44570140)
+#define HIOS_I2C_DW_FIFO_TX_SHIFT 16u
+#define HIOS_I2C_DW_FIFO_RX_SHIFT 8u
+#define HIOS_I2C_DW_FIFO_FIELD_MASK UINT32_C(0xff)
+#define HIOS_I2C_DW_MAX_INIT_POLL_BUDGET UINT32_C(131072)
+
+static void best_effort_disable(hios_i2c_dw_pio_t *controller)
+{
+    (void)controller->write32(
+        controller->context, HIOS_I2C_DW_REG_INTR_MASK, 0u);
+    (void)controller->write32(
+        controller->context, HIOS_I2C_DW_REG_ENABLE, 0u);
+}
+
+hios_input_i2c_dw_status_t hios_i2c_dw_master_configure(
+    hios_i2c_dw_pio_t *controller,
+    void *context,
+    hios_i2c_dw_read32_fn read32,
+    hios_i2c_dw_write32_fn write32,
+    const hios_i2c_dw_master_config_t *config)
+{
+    if (controller == NULL || read32 == NULL || write32 == NULL ||
+        config == NULL ||
+        (config->speed != HIOS_I2C_DW_SPEED_STANDARD &&
+         config->speed != HIOS_I2C_DW_SPEED_FAST))
+        return HIOS_I2C_DW_BAD_ARGUMENT;
+
+    const uint32_t poll_budget = config->poll_budget == 0u
+        ? HIOS_I2C_DW_DEFAULT_POLL_BUDGET : config->poll_budget;
+    if (poll_budget > HIOS_I2C_DW_MAX_INIT_POLL_BUDGET)
+        return HIOS_I2C_DW_BAD_ARGUMENT;
+
+    hios_i2c_dw_scl_timing_t timing;
+    hios_input_i2c_dw_status_t result =
+        hios_i2c_dw_calculate_scl_timing(
+            config->input_clock_hz,
+            config->t_high_ns,
+            config->t_low_ns,
+            config->sda_fall_time_ns,
+            config->scl_fall_time_ns,
+            &timing);
+    if (result != HIOS_I2C_DW_OK)
+        return result;
+
+    hios_i2c_dw_pio_t candidate;
+    memset(&candidate, 0, sizeof(candidate));
+    candidate.context = context;
+    candidate.read32 = read32;
+    candidate.write32 = write32;
+    candidate.poll_budget = poll_budget;
+
+    uint32_t budget = poll_budget;
+    uint32_t component_type = 0u;
+    result = read_register(
+        &candidate, HIOS_I2C_DW_REG_COMP_TYPE, &component_type, &budget);
+    if (result != HIOS_I2C_DW_OK)
+        return result;
+    if (component_type != HIOS_I2C_DW_COMPONENT_TYPE)
+        return HIOS_I2C_DW_UNSUPPORTED;
+
+    uint32_t component_parameters = 0u;
+    result = read_register(
+        &candidate, HIOS_I2C_DW_REG_COMP_PARAM_1,
+        &component_parameters, &budget);
+    if (result != HIOS_I2C_DW_OK)
+        return result;
+
+    const uint16_t tx_fifo_depth = (uint16_t)(
+        ((component_parameters >> HIOS_I2C_DW_FIFO_TX_SHIFT) &
+         HIOS_I2C_DW_FIFO_FIELD_MASK) + 1u);
+    const uint16_t rx_fifo_depth = (uint16_t)(
+        ((component_parameters >> HIOS_I2C_DW_FIFO_RX_SHIFT) &
+         HIOS_I2C_DW_FIFO_FIELD_MASK) + 1u);
+    if (tx_fifo_depth < 2u || rx_fifo_depth < 2u)
+        return HIOS_I2C_DW_UNSUPPORTED;
+
+    uint32_t status = 0u;
+    result = read_register(
+        &candidate, HIOS_I2C_DW_REG_STATUS, &status, &budget);
+    if (result != HIOS_I2C_DW_OK)
+        return result;
+    if ((status & (HIOS_I2C_DW_STATUS_ACTIVITY |
+                   HIOS_I2C_DW_STATUS_MASTER_ACTIVITY)) != 0u)
+        return HIOS_I2C_DW_BUSY;
+
+    /* From here onward, any failure leaves the block disabled where possible. */
+    result = write_register(
+        &candidate, HIOS_I2C_DW_REG_INTR_MASK, 0u);
+    if (result != HIOS_I2C_DW_OK)
+        return result;
+
+    uint32_t ignored = 0u;
+    result = read_register(
+        &candidate, HIOS_I2C_DW_REG_CLR_INTR, &ignored, &budget);
+    if (result != HIOS_I2C_DW_OK) {
+        best_effort_disable(&candidate);
+        return result;
+    }
+
+    result = write_register(
+        &candidate, HIOS_I2C_DW_REG_ENABLE, 0u);
+    if (result != HIOS_I2C_DW_OK) {
+        best_effort_disable(&candidate);
+        return result;
+    }
+    result = wait_enable_state(&candidate, 0, &budget);
+    if (result != HIOS_I2C_DW_OK) {
+        best_effort_disable(&candidate);
+        return result;
+    }
+
+    uint32_t master_control =
+        HIOS_I2C_DW_CON_MASTER |
+        HIOS_I2C_DW_CON_SLAVE_DISABLE |
+        HIOS_I2C_DW_CON_RESTART_ENABLE;
+    uint32_t high_count_register = HIOS_I2C_DW_REG_SS_SCL_HCNT;
+    uint32_t low_count_register = HIOS_I2C_DW_REG_SS_SCL_LCNT;
+    if (config->speed == HIOS_I2C_DW_SPEED_STANDARD) {
+        master_control |= HIOS_I2C_DW_CON_SPEED_STANDARD;
+    } else {
+        master_control |= HIOS_I2C_DW_CON_SPEED_FAST;
+        high_count_register = HIOS_I2C_DW_REG_FS_SCL_HCNT;
+        low_count_register = HIOS_I2C_DW_REG_FS_SCL_LCNT;
+    }
+
+    result = write_register(
+        &candidate, HIOS_I2C_DW_REG_CON, master_control);
+    if (result == HIOS_I2C_DW_OK)
+        result = write_register(
+            &candidate, high_count_register, timing.hcnt);
+    if (result == HIOS_I2C_DW_OK)
+        result = write_register(
+            &candidate, low_count_register, timing.lcnt);
+    if (result == HIOS_I2C_DW_OK)
+        result = write_register(
+            &candidate, HIOS_I2C_DW_REG_TX_TL,
+            (uint32_t)(tx_fifo_depth / 2u));
+    if (result == HIOS_I2C_DW_OK)
+        result = write_register(
+            &candidate, HIOS_I2C_DW_REG_RX_TL, 0u);
+    if (result != HIOS_I2C_DW_OK) {
+        best_effort_disable(&candidate);
+        return result;
+    }
+
+    /* PIO mode: interrupts remain disabled and DMA registers are untouched. */
+    result = write_register(
+        &candidate, HIOS_I2C_DW_REG_INTR_MASK, 0u);
+    if (result == HIOS_I2C_DW_OK)
+        result = write_register(
+            &candidate, HIOS_I2C_DW_REG_ENABLE, 1u);
+    if (result == HIOS_I2C_DW_OK)
+        result = wait_enable_state(&candidate, 1, &budget);
+    if (result != HIOS_I2C_DW_OK) {
+        best_effort_disable(&candidate);
+        return result;
+    }
+
+    status = 0u;
+    result = read_register(
+        &candidate, HIOS_I2C_DW_REG_STATUS, &status, &budget);
+    if (result != HIOS_I2C_DW_OK ||
+        (status & (HIOS_I2C_DW_STATUS_ACTIVITY |
+                   HIOS_I2C_DW_STATUS_MASTER_ACTIVITY)) != 0u) {
+        best_effort_disable(&candidate);
+        return result != HIOS_I2C_DW_OK ? result : HIOS_I2C_DW_BUSY;
+    }
+
+    candidate.tx_fifo_depth = tx_fifo_depth;
+    candidate.rx_fifo_depth = rx_fifo_depth;
+    candidate.hcnt = timing.hcnt;
+    candidate.lcnt = timing.lcnt;
+    candidate.input_clock_hz = config->input_clock_hz;
+    candidate.speed = (uint8_t)config->speed;
+    candidate.configured = 1u;
+    *controller = candidate;
+    return HIOS_I2C_DW_OK;
+}
+
 static hios_input_i2c_dw_status_t wait_status(
     hios_i2c_dw_pio_t *controller,
     uint32_t required_set,
