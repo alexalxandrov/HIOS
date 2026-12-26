@@ -27,6 +27,7 @@ on:
       - feature/input-i8042-bringup-20261226
     paths:
       - "bootstrap/**"
+      - "services/input/**"
       - "patches/sel4-17.0.0/*.patch"
       - "tools/verify_hios_child_elf.py"
       - "tools/apply_sel4_x64_execute_patch.py"
@@ -665,6 +666,10 @@ jobs:
             echo "HIOS did not render and read back the Stage 1 desktop composition"
             exit 1
           fi
+          if ! grep -Fq 'HIOS_INPUT_I8042_READY ports=0x60,0x64 access=passive' "$SERIAL"; then
+            echo "HIOS did not issue the bounded passive i8042 I/O-port capabilities after Stage 1 desktop readiness"
+            exit 1
+          fi
           if ! grep -Fq 'desktop=HIOS_STAGE1' "$SERIAL"; then
             echo "HIOS_PC_BOOTED did not identify the Stage 1 desktop"
             exit 1
@@ -891,6 +896,7 @@ jobs:
               'readback_samples=9' \
               'desktop=HIOS_STAGE1' \
               'HIOS_PC_BOOTED display=gop' \
+              'HIOS_INPUT_I8042_READY ports=0x60,0x64 access=passive' \
               'HIOS_DIAG_STAGE final_idle_loop'; do
               if ! grep -Fq "$required" "$run_serial"; then
                 echo "UEFI cold run $run_index/10 missing marker: $required"
