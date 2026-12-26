@@ -375,6 +375,64 @@ static const hios_gfx_glyph_t *font_find_glyph(const hios_gfx_font_t *font,
     return &font->glyphs[low];
 }
 
+/* Apply one 8-bit coverage value to a premultiplied foreground color. */
+static uint32_t color_with_coverage(uint32_t color, uint32_t coverage)
+{
+    const uint32_t a = ((color >> 24) * coverage + 127u) / 255u;
+    const uint32_t r = (((color >> 16) & 0xffu) * coverage + 127u) / 255u;
+    const uint32_t g = (((color >> 8) & 0xffu) * coverage + 127u) / 255u;
+    const uint32_t b = ((color & 0xffu) * coverage + 127u) / 255u;
+    return (a << 24) | (r << 16) | (g << 8) | b;
+}
+
+hios_gfx_status_t hios_gfx_draw_coverage_mask(
+    hios_gfx_surface_t *surface, int32_t x, int32_t y,
+    uint32_t width, uint32_t height, uint32_t stride_bytes,
+    const uint8_t *coverage, size_t coverage_bytes, uint32_t color)
+{
+    hios_gfx_status_t status = surface_validate(surface);
+    if (status != HIOS_GFX_OK) return status;
+    if (!color_is_premultiplied(color)) return HIOS_GFX_BAD_COLOR;
+    if (width > HIOS_GFX_MAX_DIMENSION || height > HIOS_GFX_MAX_DIMENSION ||
+        (uint64_t)width * height > HIOS_GFX_MAX_SURFACE_PIXELS)
+        return HIOS_GFX_BAD_GEOMETRY;
+    if (width == 0u || height == 0u) return HIOS_GFX_OK;
+    if (coverage == NULL || stride_bytes < width)
+        return HIOS_GFX_BAD_ARGUMENT;
+
+    const uint64_t required = (uint64_t)stride_bytes * height;
+    if (required > SIZE_MAX || required > coverage_bytes)
+        return HIOS_GFX_BUFFER_TOO_SMALL;
+
+    const size_t surface_bytes =
+        (size_t)surface->stride_pixels * surface->height * sizeof(uint32_t);
+    if (memory_ranges_overlap(surface->pixels, surface_bytes,
+                              coverage, (size_t)required))
+        return HIOS_GFX_BAD_ARGUMENT;
+
+    const int64_t left = x < 0 ? 0 : x;
+    const int64_t top = y < 0 ? 0 : y;
+    int64_t right = (int64_t)x + width;
+    int64_t bottom = (int64_t)y + height;
+    if (right > surface->width) right = surface->width;
+    if (bottom > surface->height) bottom = surface->height;
+    if (left >= right || top >= bottom) return HIOS_GFX_OK;
+
+    for (int64_t row = top; row < bottom; ++row) {
+        const uint8_t *mask_row =
+            coverage + (size_t)(row - y) * stride_bytes;
+        uint32_t *destination =
+            surface->pixels + (size_t)row * surface->stride_pixels;
+        for (int64_t column = left; column < right; ++column) {
+            const uint32_t amount = mask_row[column - x];
+            if (amount == 0u) continue;
+            blend_pixel(&destination[column],
+                        color_with_coverage(color, amount));
+        }
+    }
+    return HIOS_GFX_OK;
+}
+
 hios_gfx_status_t hios_gfx_draw_glyph(hios_gfx_surface_t *surface,
                                       const hios_gfx_font_t *font,
                                       uint32_t codepoint, int32_t pen_x,

@@ -152,5 +152,33 @@ int main(void)
   CHECK(hios_gfx_draw_glass_panel(&glass,2,2,12,8,&dark,scratch,sizeof(scratch))==HIOS_GFX_BAD_GEOMETRY);
  }
 
+ {
+  uint32_t aa_pixels[5u * 3u];
+  const uint8_t aa_mask[6] = {0u, 128u, 255u, 64u, 192u, 0u};
+  hios_gfx_surface_t aa_surface;
+  memset(aa_pixels, 0, sizeof(aa_pixels));
+  CHECK(hios_gfx_surface_init(&aa_surface, 5u, 3u, 5u,
+      HIOS_GFX_ARGB8888_PREMULTIPLIED, aa_pixels, sizeof(aa_pixels)) == HIOS_GFX_OK);
+  CHECK(hios_gfx_draw_coverage_mask(&aa_surface, -1, 1, 3u, 2u, 3u,
+      aa_mask, sizeof(aa_mask), 0xffff8040u) == HIOS_GFX_OK);
+  CHECK(aa_pixels[5u] == 0x80804020u);
+  CHECK(aa_pixels[6u] == 0xffff8040u);
+  CHECK(aa_pixels[10u] == 0xc0806030u);
+  CHECK(aa_pixels[11u] == 0u);
+  CHECK(aa_pixels[0] == 0u && aa_pixels[7u] == 0u);
+  CHECK(hios_gfx_draw_coverage_mask(&aa_surface, 0, 0, 3u, 1u, 2u,
+      aa_mask, sizeof(aa_mask), 0xffffffffu) == HIOS_GFX_BAD_ARGUMENT);
+  CHECK(hios_gfx_draw_coverage_mask(&aa_surface, 0, 0, 3u, 1u, 3u,
+      aa_mask, 2u, 0xffffffffu) == HIOS_GFX_BUFFER_TOO_SMALL);
+  CHECK(hios_gfx_draw_coverage_mask(&aa_surface, 0, 0, 3u, 1u, 3u,
+      aa_mask, sizeof(aa_mask), 0x80ffffffu) == HIOS_GFX_BAD_COLOR);
+  CHECK(hios_gfx_draw_coverage_mask(&aa_surface, 0, 0, 3u, 1u, 3u,
+      (const uint8_t *)aa_pixels, sizeof(aa_pixels), 0xffffffffu) == HIOS_GFX_BAD_ARGUMENT);
+  CHECK(hios_gfx_draw_coverage_mask(&aa_surface, 0, 0, HIOS_GFX_MAX_DIMENSION + 1u,
+      1u, HIOS_GFX_MAX_DIMENSION + 1u, aa_mask, sizeof(aa_mask),
+      0xffffffffu) == HIOS_GFX_BAD_GEOMETRY);
+  CHECK(hios_gfx_draw_coverage_mask(&aa_surface, 0, 0, 0u, 0u, 0u,
+      NULL, 0u, 0xffffffffu) == HIOS_GFX_OK);
+ }
  puts("HIOS_GRAPHICS_TEST_PASS"); printf("HIOS_GRAPHICS_TEST_CHECKS=%u\n",checks); return 0;
 }

@@ -1,0 +1,44 @@
+# Stage 2 execution ledger
+
+- Status: IN PROGRESS
+- Started: 2026-12-26
+- Base: Stage 1 accepted commit `8eedc1798b8f5acf6539a67def102f93e8b374b9`
+- Working branch: `stage2/graphics-foundation-20261226`
+- Scope: graphics foundation and physical input architecture, then display/compositor, materials, desktop integration, sensors and qualification.
+- Stage 2 changes are isolated from `main`; no merge is authorized by this ledger.
+
+## Operating rules
+
+1. Preserve the accepted seL4 foundation and existing security boundaries.
+2. Keep the bounded software renderer as a permanent fallback.
+3. Evaluate donor code component-by-component: exact license, provenance, dependencies, runtime assumptions, and security boundary compatibility.
+4. Keep host-testable pure code separate from hardware-specific services.
+5. Do not claim hardware support based only on host or QEMU tests.
+6. Stop for owner decisions on irreversible or conflicting architecture choices, and for physical tests when the next acceptance gate requires Target 001.
+
+## Work packages
+
+| Package | Scope | Initial gate |
+|---|---|---|
+| GF-1 | Coverage masks, antialiasing primitives, vector path model | Deterministic pixel tests; sanitizers |
+| GF-2 | Path rasterization, clipping, transforms, gradients | Geometry and golden-image tests |
+| GF-3 | Text raster pipeline and shaping adapter boundary | Font fixtures, Unicode and fallback tests |
+| GF-4 | HiDPI and color pipeline | Scale and color conversion tests |
+| IN-1 | Input event ABI and Input Broker model | Ordering, focus, overflow, malformed-event tests |
+| IN-2 | USB HID/xHCI and keyboard/mouse bring-up | Hardware-specific gated tests |
+| DS-1 | Display service isolation and buffer protocol | Capability and fault-injection tests |
+| WM-1 | Window manager and shell interaction | End-to-end event routing tests |
+| LG-1 | Liquid Glass materials and animation | Backdrop/golden-image/performance tests |
+| HW-1 | Sensors, battery, brightness and power | Target-specific validation |
+
+## First implementation slice: GF-1
+
+Add a bounded 8-bit coverage-mask primitive to the existing software graphics core without changing the existing 1-bpp glyph ABI. This is the first reusable foundation for antialiased glyphs and vector edges. It validates geometry, stride, buffer length, premultiplied color, and source/destination overlap before writing pixels.
+
+The primitive is backend-neutral. Future FreeType or path-rasterizer adapters can feed coverage masks without coupling the core to a third-party library.
+
+## Validation record
+
+- Source changes are committed separately from Stage 1.
+- Host compilation and tests must pass before hardware qualification.
+- QEMU/OVMF validation does not prove physical input, color channel correctness, GPU acceleration, or sensor availability.

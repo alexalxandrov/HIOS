@@ -81,6 +81,12 @@ hios_gfx_status_t hios_gfx_compositor_compose_region(
 hios_gfx_status_t hios_gfx_compositor_compose_region_with_background(
     hios_gfx_compositor_t *, int32_t, int32_t, int32_t, int32_t,
     const hios_gfx_surface_t *background_surface);
+/* Draw an 8-bit coverage mask using premultiplied ARGB foreground color.
+ * The mask is caller-owned, row-strided, and must not overlap the destination.
+ * Coverage 0 is transparent; 255 is solid. */
+hios_gfx_status_t hios_gfx_draw_coverage_mask(
+    hios_gfx_surface_t *, int32_t, int32_t, uint32_t, uint32_t,
+    uint32_t, const uint8_t *, size_t, uint32_t);
 hios_gfx_status_t hios_gfx_draw_glyph(hios_gfx_surface_t *, const hios_gfx_font_t *,
                                       uint32_t, int32_t, int32_t, uint32_t);
 hios_gfx_status_t hios_gfx_draw_text(hios_gfx_surface_t *, const hios_gfx_font_t *,
