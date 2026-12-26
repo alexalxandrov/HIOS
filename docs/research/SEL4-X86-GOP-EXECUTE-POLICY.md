@@ -1,6 +1,6 @@
 # seL4 x86 execute policy for the HIOS GOP display service
 
-- Status: VERIFIED SOURCE FINDING — OPTION B ACCEPTED BY PROJECT OWNER
+- Status: STOCK-KERNEL LIMITATION VERIFIED — OWNER SELECTED HIOS X86-64 W^X EXTENSION
 - Date: 2026-12-25
 - Kernel release: seL4 17.0.0
 - Pinned kernel commit: `62e345c240a15671484530b4e6e069ce266c28d7`
@@ -25,7 +25,7 @@ Exact source links:
 
 ## Consequence
 
-The current ADR-0010 statement that the display service receives an RW/NX mapping cannot be implemented with the stock pinned x86 user-page mapping API. A call using `seL4_X86_Page_Map(..., seL4_ReadWrite, seL4_X86_Uncacheable)` is not proof of NX. The project owner selected Option B on 2026-12-25: retain stock seL4 and accept the residual executable mapping risk. This resolves the execute-policy decision only; all other mapping, bounds, cache-attribute, isolation and test gates remain mandatory.
+The current ADR-0010 statement that the display service receives an RW/NX mapping cannot be implemented with the stock pinned x86 user-page mapping API. A call using `seL4_X86_Page_Map(..., seL4_ReadWrite, seL4_X86_Uncacheable)` is not proof of NX. The project owner selected the HIOS X86-64 W^X extension on 2026-12-25. The stock kernel limitation remains true; it is not an acceptable implementation for the GOP mapping. The modified kernel and matching libsel4 API must be proven to enforce RW/NX before the physical mapping can be enabled.
 
 ## Options
 
@@ -63,5 +63,5 @@ Option A remains a possible future hardening project if HIOS later requires NX f
 
 - The host-side descriptor validator and in-memory scanout fixture are implemented and tested.
 - The dedicated display TCB, child CSpace/VSpace, actual GOP capability mapping and root-writer handoff are not implemented; the owner's risk acceptance does not mean these have been built or tested.
-- The execute-policy decision is resolved as Option B. Physical mapping may be implemented only after the dedicated display TCB, exact frame-range derivation, UC cache attribute verification, capability isolation, rollback and exact-head tests are complete.
+- The execute-policy decision is resolved in favor of the HIOS X86-64 W^X extension. Physical mapping remains blocked until the extension passes kernel/API negative tests, exact modified-kernel build and runtime page-table/execute-fault evidence, and the dedicated display TCB, exact frame-range derivation, UC cache verification, capability isolation and rollback are complete.
 - No disk, EFI variable, partition or bootloader changes are involved in either option.
