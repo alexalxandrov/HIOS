@@ -69,13 +69,15 @@ This advances the project from a boot-image-only retest to an owner-reported vis
 Branch `feature/input-i8042-bringup-20261226` adds the first bounded input path to the Stage 1 boot desktop.
 
 - A host-tested Set-1 keyboard decoder, PS/2 mouse packet decoder, and passive i8042 polling adapter now exist under `services/input`.
-- Bootstrap requests exact I/O-port capabilities for `0x60` and `0x64`, polls at most eight buffered bytes per pass, and routes normalized key/pointer events to the existing Stage 1 shell.
-- The pointer is drawn in the boot framebuffer. Left-button hit testing and basic menu/control-center/launcher keyboard routing are connected.
-- The polling path performs no controller writes, DMA, PCI bus mastering, or IRQ handling. It assumes firmware has already left the controller in a usable state and exposes translated Set-1 keyboard bytes. seL4's I/O-port capability is not direction-specific; the implementation invokes only the input/read syscall and never delegates either port capability.
-- HIOS Input Host Core [run #52000053564](https://github.com/alexalxandrov/HIOS/actions/runs/52000053564) passed, including ASan/UBSan and CMake/CTest.
-- Exact-head bootstrap/QEMU [run #52000192510](https://github.com/alexalxandrov/HIOS/actions/runs/52000192510) and UEFI/OVMF [run #52000192491](https://github.com/alexalxandrov/HIOS/actions/runs/52000192491) are being evaluated. Their results must be checked before treating this integration as build-qualified.
+- Bootstrap requests exact x86 I/O-port capabilities for `0x60` and `0x64`, polls at most eight buffered bytes per pass, and routes normalized key/pointer events to the existing Stage 1 shell. The pointer is drawn in the boot framebuffer; left-button hit-testing and basic menu/Control Center/Launcher keyboard navigation are connected.
+- The polling path performs no controller writes, DMA, PCI bus mastering, or IRQ handling. It assumes firmware has already left the controller in a usable state and exposes translated Set-1 keyboard bytes. seL4's I/O-port capability is not direction-specific; the implementation calls only the input/read syscall and never delegates either port capability.
+- Host input tests: [run #52000534253](https://github.com/alexalxandrov/HIOS/actions/runs/52000534253) **PASS**, including PS/2/i8042, queue-backpressure retry, ASan/UBSan, and CMake/CTest.
+- Exact-head bootstrap/QEMU: [run #52000605041](https://github.com/alexalxandrov/HIOS/actions/runs/52000605041) **PASS** for root-task build, ELF checks, QEMU boot marker, and Supervisor timeout/rollback fault injection. That QEMU profile has no supported GOP, so Stage 1 desktop and i8042 setup are skipped there.
+- Exact-head UEFI/OVMF: [run #52000605017](https://github.com/alexalxandrov/HIOS/actions/runs/52000605017) **PASS**, including ten independent cold boots. Main and all ten cold-run serial traces contain `HIOS_INPUT_I8042_READY ports=0x60,0x64 access=passive`; this confirms capability issuance and polling setup in OVMF. The run injects no input events, so no physical-device or event-delivery claim is made.
+- The reproducible 128 MiB GPT/FAT32 UEFI image is SHA-256 `cf24c50122df522aeb018267d87d2519f92e005dde03d8e93764f12cfc14e11b`; it is unsigned and not Secure Boot qualified. See [UEFI artifact run #52000605017](https://github.com/alexalxandrov/HIOS/actions/runs/52000605017).
+- Detailed scope and follow-up gates: [Target 001 input bring-up plan](target-001/INPUT-BRINGUP-PLAN.md).
 
-**Not implemented or qualified:** physical keyboard bytes on Target 001, PS/2 AUX mouse availability, Synaptics I2C-HID, Wacom, USB xHCI enumeration/transfers, IRQ delivery, DMA/IOMMU isolation, a dedicated Input Service TCB, Russian keyboard layout, and production input focus/security policy. The full technical scope and gates are in [INPUT-BRINGUP-PLAN.md](target-001/INPUT-BRINGUP-PLAN.md).
+**Not yet implemented or qualified:** physical keyboard bytes on Target 001, PS/2 AUX mouse availability, Synaptics I2C-HID, Wacom, USB xHCI enumeration/transfers, IRQ delivery, DMA/IOMMU isolation, a dedicated Input Service TCB, Russian keyboard layout, and production input focus/security policy. No physical keyboard press, mouse movement, or pointer click has been observed yet.
 
 ## 2026-12-25 — GOP execute policy decision accepted (PR #92)
 
