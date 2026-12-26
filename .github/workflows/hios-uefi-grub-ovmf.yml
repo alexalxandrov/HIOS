@@ -551,26 +551,31 @@ jobs:
               return b"".join(chunks).decode(errors="replace")
 
           transcript = [drain()]
-          for command in (
-              "info mice",
-              "mouse_set 0",
-              "sendkey a",
-              "mouse_move 45 35",
-              "mouse_button 1",
-              "mouse_button 0",
-          ):
+
+          def issue(command):
               monitor.sendall(command.encode() + b"\n")
               transcript.append(f"(qemu) {command}\n")
               transcript.append(drain())
               time.sleep(0.15)
 
+          issue("info mice")
+          monitor_text = "".join(transcript)
+          import re
+          mouse = re.search(r"Mouse #(\d+): QEMU PS/2 Mouse", monitor_text)
+          if not mouse:
+              raise SystemExit("QEMU HMP did not enumerate the built-in PS/2 mouse")
+          issue(f"mouse_set {mouse.group(1)}")
+          issue("sendkey a")
+          issue("mouse_move 45 35")
+          issue("mouse_button 1")
+          issue("mouse_button 0")
+
           monitor.close()
           monitor_text = "".join(transcript)
           Path(log_path).write_text(monitor_text)
-          import re
-          if not re.search(r"Mouse #[0-9]+:", monitor_text):
-              raise SystemExit("QEMU HMP did not enumerate an active mouse device")
-          print("QEMU HMP enumerated its PS/2 mouse; injected keyboard A and mouse motion/left-click.")
+          if "Error:" in monitor_text:
+              raise SystemExit("QEMU HMP rejected a PS/2 mouse/keyboard input command")
+          print(f"QEMU HMP selected PS/2 Mouse #{mouse.group(1)} and injected keyboard A plus mouse motion/left-click.")
           PY
 
             input_deadline=$((SECONDS + 5))
