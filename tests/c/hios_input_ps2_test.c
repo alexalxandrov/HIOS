@@ -109,7 +109,7 @@ static void test_mouse_motion_buttons_and_wheel(void)
     drain_broker(&broker);
     assert(hios_ps2_mouse_init(&mouse, device_id, 3u) == HIOS_INPUT_OK);
 
-    assert(hios_ps2_mouse_process(&broker, &mouse, 0x38u, 10u) == HIOS_INPUT_OK);
+    assert(hios_ps2_mouse_process(&broker, &mouse, 0x28u, 10u) == HIOS_INPUT_OK);
     assert(hios_ps2_mouse_process(&broker, &mouse, 0x05u, 10u) == HIOS_INPUT_OK);
     assert(hios_ps2_mouse_process(&broker, &mouse, 0xfdu, 10u) == HIOS_INPUT_OK);
     hios_input_event_t event = pop_event(&broker);
