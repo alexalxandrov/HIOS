@@ -140,6 +140,44 @@ static void init_controller(
     controller->configured = 1u;
 }
 
+static void test_scl_timing_calculation(void)
+{
+    hios_i2c_dw_scl_timing_t timing = {0u, 0u};
+
+    /* 216 MHz LPSS reference clock: standard-mode timing. */
+    assert(hios_i2c_dw_calculate_scl_timing(
+        216000000u, 4000u, 4700u, 300u, 300u, &timing) ==
+        HIOS_I2C_DW_OK);
+    assert(timing.hcnt == 926u);
+    assert(timing.lcnt == 1079u);
+
+    /* Fast-mode timing values, including 300 ns falling-time margins. */
+    assert(hios_i2c_dw_calculate_scl_timing(
+        216000000u, 600u, 1300u, 300u, 300u, &timing) ==
+        HIOS_I2C_DW_OK);
+    assert(timing.hcnt == 191u);
+    assert(timing.lcnt == 345u);
+
+    timing.hcnt = 123u;
+    timing.lcnt = 456u;
+    assert(hios_i2c_dw_calculate_scl_timing(
+        0u, 4000u, 4700u, 300u, 300u, &timing) ==
+        HIOS_I2C_DW_BAD_ARGUMENT);
+    assert(timing.hcnt == 123u && timing.lcnt == 456u);
+    assert(hios_i2c_dw_calculate_scl_timing(
+        216000000u, 0u, 4700u, 300u, 300u, &timing) ==
+        HIOS_I2C_DW_BAD_ARGUMENT);
+    assert(hios_i2c_dw_calculate_scl_timing(
+        216000000u, 4000u, 4700u, 1000001u, 300u, &timing) ==
+        HIOS_I2C_DW_BAD_ARGUMENT);
+    assert(hios_i2c_dw_calculate_scl_timing(
+        1000000000u, 100000u, 100000u, 0u, 0u, &timing) ==
+        HIOS_I2C_DW_LIMIT_EXCEEDED);
+    assert(hios_i2c_dw_calculate_scl_timing(
+        1000u, 1u, 1u, 0u, 0u, &timing) ==
+        HIOS_I2C_DW_LIMIT_EXCEEDED);
+}
+
 static void test_write_only_transfer(void)
 {
     dw_model_t model;
@@ -326,6 +364,7 @@ static void test_io_failures_and_argument_limits(void)
 
 int main(void)
 {
+    test_scl_timing_calculation();
     test_write_only_transfer();
     test_read_only_transfer();
     test_combined_write_read_repeated_start();
