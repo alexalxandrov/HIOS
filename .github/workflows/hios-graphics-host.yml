@@ -19,6 +19,7 @@ on:
       - 'tests/c/hios_gfx_launcher_test.c'
       - 'tests/c/hios_gfx_wallpaper_test.c'
       - 'tests/c/hios_gfx_coverage_test.c'
+      - 'tests/c/hios_gfx_coverage_test.c'
       - '.github/workflows/hios-graphics-host.yml'
   pull_request:
     paths:
@@ -34,6 +35,7 @@ on:
       - 'tests/c/hios_gfx_desktop_shell_test.c'
       - 'tests/c/hios_gfx_launcher_test.c'
       - 'tests/c/hios_gfx_wallpaper_test.c'
+      - 'tests/c/hios_gfx_coverage_test.c'
       - '.github/workflows/hios-graphics-host.yml'
 
 permissions:
