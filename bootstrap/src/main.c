@@ -4914,8 +4914,6 @@ static int hios_display_wait_for_notification(
 {
     if (response_notification == (seL4_CPtr)-1 || area == NULL || generation == 0)
         return -1;
-    if (hios_supervisor_set_root_priority(HIOS_CHILD_PRIORITY) != 0)
-        return -1;
 
     const uint64_t started = hios_supervisor_read_tsc(NULL);
     int received = -1;
@@ -4942,8 +4940,6 @@ static int hios_display_wait_for_notification(
         seL4_Yield();
     }
 
-    const int restore = hios_supervisor_set_root_priority(seL4_MaxPrio);
-    if (restore != 0) return -1;
     if (received == 0) return 0;
     return timed_out ? -2 : -1;
 }
@@ -5144,7 +5140,14 @@ static int run_display_service_tcb_experiment(
     area->generation = generation;
     hios_display_memory_barrier();
 
-    puts("HIOS_DISPLAY_SCHEDULER mode=bounded_parent_priority cooperative_yield=1 root_priority_restore=1");
+    const seL4_Error display_priority =
+        seL4_TCB_SetPriority(tcb, seL4_CapInitThreadTCB, seL4_MaxPrio);
+    if (display_priority != seL4_NoError) {
+        printf("HIOS_DISPLAY_ERROR child_equal_priority_setup result=%u\\n",
+               (unsigned)display_priority);
+        goto display_fail;
+    }
+    puts("HIOS_DISPLAY_SCHEDULER mode=equal_priority cooperative_yield=1 root_priority_mutation=0");
 
     printf("HIOS_DISPLAY_SERVICE_TCB_CONFIGURED role=%u generation=%" PRIuPTR
            " cspace_slots=16 separate_vspace=1 private_ipc=1 notifications=1 notification_tag=%u gop_frames=0\n",
