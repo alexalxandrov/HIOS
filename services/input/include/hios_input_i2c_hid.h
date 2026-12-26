@@ -82,12 +82,6 @@ hios_input_i2c_hid_status_t hios_i2c_hid_field_usage(
     uint32_t *usage_page_out,
     uint32_t *usage_out);
 
-/* Extract one little-endian, bit-packed scalar from a validated input report. */
-hios_input_i2c_hid_status_t hios_i2c_hid_extract_field_value(
-    const hios_i2c_hid_report_field_t *field,
-    const hios_i2c_hid_packet_view_t *packet,
-    uint32_t element_index,
-    int64_t *value_out);
 
 typedef enum {
     HIOS_I2C_HID_PACKET_REPORT = 0,
@@ -101,6 +95,13 @@ typedef struct {
     uint8_t report_id;
     uint8_t state;
 } hios_i2c_hid_packet_view_t;
+
+/* Extract one little-endian, bit-packed scalar from a validated input report. */
+hios_input_i2c_hid_status_t hios_i2c_hid_extract_field_value(
+    const hios_i2c_hid_report_field_t *field,
+    const hios_i2c_hid_packet_view_t *packet,
+    uint32_t element_index,
+    int64_t *value_out);
 
 /* Parse and validate the fixed 30-byte HID-over-I2C device descriptor. */
 hios_input_i2c_hid_status_t hios_i2c_hid_parse_descriptor(
