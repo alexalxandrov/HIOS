@@ -25,6 +25,7 @@ on:
       - feature/hios-tsc-clock-conversion-20261224
       - feature/display-dedicated-tcb-20261226
       - feature/display-startup-fault-injection-20261226
+      - feature/display-resident-lifecycle-20261226
     paths:
       - "bootstrap/**"
       - "services/vfs/**"
@@ -48,6 +49,7 @@ on:
       - decision/gop-rwnx-x64-wx-20261225
       - test/gop-device-execute-denial-20261225
       - decision/x64-frame-executable-seal-20261225
+      - feature/display-startup-fault-injection-20261226
       - debug/gop-rwnx-qemu-failure-logs-20261226
       - feature/display-supervisor-registry-20261226
       - feature/display-dedicated-tcb-20261226
