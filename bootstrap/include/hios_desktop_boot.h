@@ -23,4 +23,7 @@ int hios_desktop_boot_render(
 /* Dispatch one normalized input event to the Stage 1 shell. */
 int hios_desktop_boot_dispatch_input(const hios_input_event_t *event);
 
+/* Refresh the visible input-status line after hardware setup. */
+int hios_desktop_boot_set_input_status(int keyboard_ready, int pointer_ready);
+
 #endif
