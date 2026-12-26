@@ -66,18 +66,28 @@ This advances the project from a boot-image-only retest to an owner-reported vis
 
 ## 2026-12-26 — bounded keyboard and PS/2 AUX mouse bring-up
 
-Branch `feature/input-i8042-bringup-20261226` adds a Set-1 keyboard decoder, PS/2 mouse decoder, and bounded i8042 polling path to the Stage 1 desktop.
+Branch feature/input-i8042-bringup-20261226 adds a Set-1 keyboard decoder, PS/2 mouse decoder, and bounded i8042 polling path to the Stage 1 desktop.
 
-- Root bootstrap receives exact I/O-port capabilities for `0x60` and `0x64`. It polls at most eight bytes per pass and routes normalized key/pointer events to the desktop bridge.
-- The mouse path now performs a bounded AUX enable sequence: `0xA8` controller command, `0xD4` auxiliary routing, `0xF4` mouse data enable, and an expected `0xFA` ACK. Input-buffer and ACK waits are bounded. A single retry occurs only after explicit `0xFE` RESEND. No ACK leaves keyboard polling active and marks the mouse unavailable.
-- The I/O-port capability is not direction-specific; HIOS only performs the three documented AUX writes and status/data reads. It does not change the controller command byte, reset/reconfigure the keyboard, use DMA, grant bus mastering, or enable IRQs. Port capabilities remain in the root bootstrap and are not delegated.
-- Host tests [run #52003657523](https://github.com/alexalxandrov/HIOS/actions/runs/52003657523): **PASS**, including ACK, RESEND, timeout and preservation of an early keyboard byte, ASan/UBSan and CMake/CTest.
-- seL4/QEMU [run #52003639072](https://github.com/alexalxandrov/HIOS/actions/runs/52003639072): **IN PROGRESS** for the root-task Out8 build and existing rollback tests.
-- UEFI/OVMF [run #52003639037](https://github.com/alexalxandrov/HIOS/actions/runs/52003639037): **IN PROGRESS** for AUX ACK and injected keyboard/pointer events, followed by ten cold boots.
-- Earlier passive-only baseline runs #52000605041 and #52000605017 passed before mouse-enable writes were added; they do not qualify the new AUX path.
-- Detailed scope and acceptance gates: [Target 001 input bring-up plan](target-001/INPUT-BRINGUP-PLAN.md).
+- Root bootstrap receives exact I/O-port capabilities for 0x60 and 0x64. It polls at most eight bytes per pass and routes normalized key/pointer events to the desktop bridge.
+- The mouse path performs bounded AUX enable: 0xA8 controller command, 0xD4 auxiliary routing, 0xF4 mouse data enable, and required 0xFA ACK. Input-buffer and ACK waits are bounded. A single retry occurs only on explicit 0xFE RESEND. Missing ACK leaves keyboard polling active.
+- seL4 I/O-port capability authorizes both input and output; HIOS limits writes to those three AUX bytes. No controller command-byte rewrite, keyboard reset/reconfiguration, DMA, PCI bus mastering or IRQ setup is performed. Port capabilities stay in the root bootstrap and are not delegated.
+- Input Host Core [run #52004810716](https://github.com/alexalxandrov/HIOS/actions/runs/52004810716): **PASS** — strict warnings, ASan/UBSan and CMake/CTest.
+- Host Python tests [run #52004810710](https://github.com/alexalxandrov/HIOS/actions/runs/52004810710): **PASS**. seL4 hosted refinement [run #52004810718](https://github.com/alexalxandrov/HIOS/actions/runs/52004810718): **PASS**.
+- Bootstrap/QEMU [run #52004810703](https://github.com/alexalxandrov/HIOS/actions/runs/52004810703): **PASS**, including exact-head seL4 build, QEMU boot and Supervisor timeout/rollback fault-injection.
+- UEFI/OVMF [run #52004810694](https://github.com/alexalxandrov/HIOS/actions/runs/52004810694): **PASS**. Main serial trace contains AUX ACK, keyboard/pointer device registration, A make/break, pointer motion and left-button down/up. Ten independent cold boots all contain AUX ACK, i8042 READY and final idle-loop markers. Image SHA-256: 8f7a82f69fec25c03132c668e3e3e417f44e10025415954d1d88ef67e7c6b253; unsigned developer image, not Secure Boot qualified.
+- Exact implementation and physical qualification gates: [Target 001 input bring-up plan](target-001/INPUT-BRINGUP-PLAN.md).
 
-**Not yet physically qualified:** Target 001 keyboard bytes, AUX mouse packets, pointer clicks and desktop interaction. Synaptics I2C-HID, Wacom, xHCI, Russian keyboard layout, a dedicated Input Service TCB, and production focus/security policy remain open.
+**Not physically qualified:** Target 001 keyboard bytes, AUX mouse reports, pointer interaction, Synaptics I2C-HID touchpad or Wacom. USB xHCI, Russian keyboard layout, isolated Input Service TCB, and production focus/security policy remain open.
+
+## 2026-12-26 — next input subsystem: Synaptics I2C-HID
+
+Target 001's owner-provided inventory identifies a Synaptics I2C touchpad (SYNA30A0:00, reported identifier 06CB:CD74) and Intel Serial IO I2C controller functions 00:15.0/.1 (8086:9de8/9de9, Linux intel-lpss). The current report does not establish the touchpad's parent controller, bus number/address, ACPI resources or interrupt route.
+
+- Linux source audit at snapshot a79543c10b2022bbe6bc557a4c2f945f3b959e9e shows the LPSS PCI IDs map to Cannon Lake I2C platform data; LPSS supplies clock/reset/private-register setup and can expose iDMA. Linux's normal PCI glue enables bus mastering; HIOS initial plan is PIO only with no bus mastering or iDMA.
+- Standard I2C-HID ACPI discovery depends on the ACPI node and HID descriptor-address _DSM. HIOS currently has no ACPI AML namespace evaluator, PCI/LPSS controller driver, I2C PIO engine, or generic HID report-descriptor parser.
+- Detailed implementation stages, exact read-only target inventory and security boundary: [Synaptics I2C-HID plan](target-001/I2C-HID-SYNA30A0-PLAN.md).
+
+**Not implemented:** no I2C bus scan, device register access, controller writes, touchpad reset, DMA, or physical touchpad interaction has been performed by HIOS.
 
 ## 2026-12-25 — GOP execute policy decision accepted (PR #92)
 
