@@ -112,7 +112,7 @@ int main(void)
     make_valid_elf(data, sizeof(data));
     ph = get_phdr(data, 3);
     ph.flags |= 1u;
-    set_phdr(data, 4, ph);
+    set_phdr(data, 3, ph);
     CHECK(validate(data, sizeof(data)) == HIOS_ELF_BAD_STACK_HEADER);
 
     make_valid_elf(data, sizeof(data));
