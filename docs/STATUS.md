@@ -1,4 +1,4 @@
-## 2026-12-26 — Display startup rollback fault-injection gates added (validation pending)
+## 2026-12-26 — Display startup rollback fault-injection gates passed (PR #103, exact-head CI)
 
 A follow-on branch adds two separate hosted-QEMU fault scenarios for the isolated Display TCB:
 
@@ -7,7 +7,9 @@ A follow-on branch adds two separate hosted-QEMU fault scenarios for the isolate
 
 Both tests emit a dedicated rollback-pass marker only after checking source-cap retention, all reserved root slots empty, no Supervisor registry entry, and zero Display resource usage. Display VSpace tables are retyped before the root-side shared-page cap is copied/mapped. The Display TCB uses a dedicated non-device Untyped pool with a 1-MiB minimum. The resident Supervisor remains at HIOS_CHILD_PRIORITY. Bootstrap uses the Supervisor TCB cap as the scheduler-authority TCB to lower the root task to that same priority before bounded polling; the root then remains at the shared service priority. Display also runs at HIOS_CHILD_PRIORITY. Root, Supervisor and Display cooperate through Yield polling; blocking VFS receive remains blocking so the VFS client can run. No call uses the root TCB as its own priority authority. Their combined serial/debug/QEMU logs are retained as workflow artifacts. The two CMake fault options are mutually exclusive and only enabled in disposable hosted QEMU builds.
 
-**Authority boundary:** neither scenario grants GOP/framebuffer frames. The ordinary Display control-plane path remains without physical scanout mapping; Bootstrap retains GOP ownership. Exact-head build, QEMU, UEFI/OVMF and workflow-lint validation are pending. Do not describe these fault-injection gates as passed until CI succeeds on this branch head.
+**Authority boundary:** neither scenario grants GOP/framebuffer frames. The ordinary Display control-plane path remains without physical scanout mapping; Bootstrap retains GOP ownership.
+
+**Exact-head validation — `88a988aa8d7187113b1d3ac0db0c61d35ba1305c`:** native QEMU passed, including 10 independent cold boots, the existing Supervisor timeout/rollback matrix, Display abort-after-READY rollback and Display bounded READY-timeout rollback. The two Display scenarios verified TCB/Cspace/Vspace/capability cleanup, source Untyped revoke, zero resource-ledger usage, unchanged Supervisor registry and zero GOP frames. UEFI/GRUB2/OVMF passed 10 independent cold boots with GOP banner readback (588 pixels). Workflow lint/refinement passed. Evidence: [QEMU run #51969716463](https://github.com/alexalxandrov/HIOS/actions/runs/51969716463), [UEFI/OVMF run #51969716450](https://github.com/alexalxandrov/HIOS/actions/runs/51969716450), [workflow lint #51969716444](https://github.com/alexalxandrov/HIOS/actions/runs/51969716444). The PR remains Draft and unmerged; these hosted results do not qualify physical Target 001 or grant GOP scanout ownership.
 
 ---
 
