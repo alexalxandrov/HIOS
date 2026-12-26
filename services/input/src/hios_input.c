@@ -195,7 +195,7 @@ hios_input_status_t hios_input_device_remove(
     const hios_input_status_t status = enqueue(broker, &event);
     if (status != HIOS_INPUT_OK) return status;
 
-    memset(device, 0, sizeof(*device));
+    device->active = 0u;
     --broker->active_devices;
     return HIOS_INPUT_OK;
 }

@@ -114,8 +114,11 @@ int main(void)
     CHECK(hios_input_device_remove(&broker, pointer_id, 2000u) == HIOS_INPUT_OK);
     CHECK(hios_input_device_is_active(&broker, pointer_id, &active) == HIOS_INPUT_OK);
     CHECK(active == 0);
-    CHECK(hios_input_publish(&broker, &event) == HIOS_INPUT_BAD_EVENT ||
-          hios_input_publish(&broker, &event) == HIOS_INPUT_NOT_FOUND);
+    memset(&event, 0, sizeof(event));
+    event.timestamp_ns = 2001u;
+    event.device_id = pointer_id;
+    event.type = HIOS_INPUT_EVENT_POINTER_MOTION;
+    CHECK(hios_input_publish(&broker, &event) == HIOS_INPUT_NOT_FOUND);
 
     while (hios_input_pop(&broker, &event) == HIOS_INPUT_OK) { }
     CHECK(hios_input_pop(&broker, &event) == HIOS_INPUT_NOT_FOUND);
