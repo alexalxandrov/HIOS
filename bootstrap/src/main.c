@@ -2121,14 +2121,34 @@ static int hios_resource_verify_supervisor_retained(void)
         puts("HIOS_RESOURCE_ERROR supervisor_notification_caps");
         return -1;
     }
-    for (seL4_Word i = 0; i < HIOS_SERVICE_VSPACE_SLOT_COUNT - 1u; ++i) {
+    const seL4_Word supervisor_fixed_slots[] = {
+        HIOS_SVC_PML4, HIOS_SVC_PDPT, HIOS_SVC_PD, HIOS_SVC_PT,
+        HIOS_SVC_RODATA, HIOS_SVC_DATA, HIOS_SVC_STACK,
+        HIOS_SVC_IPC, HIOS_SVC_SHARED
+    };
+    for (size_t i = 0; i < sizeof(supervisor_fixed_slots) /
+                            sizeof(supervisor_fixed_slots[0]); ++i) {
+        const seL4_Word index = supervisor_fixed_slots[i];
         const seL4_Uint32 tag =
-            seL4_DebugCapIdentify(hios_supervisor_vspace_slots[i]);
+            seL4_DebugCapIdentify(hios_supervisor_vspace_slots[index]);
         if (tag == HIOS_CAP_TAG_NULL) {
             printf("HIOS_RESOURCE_ERROR supervisor_vspace_slot index=%" PRIuPTR
                    " slot=%" PRIuPTR " tag=%u\n",
-                   (uintptr_t)i,
-                   (uintptr_t)hios_supervisor_vspace_slots[i],
+                   (uintptr_t)index,
+                   (uintptr_t)hios_supervisor_vspace_slots[index],
+                   (unsigned)tag);
+            return -1;
+        }
+    }
+    for (seL4_Word page = 0; page < hios_child_rx_page_count; ++page) {
+        const seL4_Word index = HIOS_SVC_TEXT + page;
+        const seL4_Uint32 tag =
+            seL4_DebugCapIdentify(hios_supervisor_vspace_slots[index]);
+        if (tag == HIOS_CAP_TAG_NULL) {
+            printf("HIOS_RESOURCE_ERROR supervisor_rx_slot page=%" PRIuPTR
+                   " slot=%" PRIuPTR " tag=%u\n",
+                   (uintptr_t)page,
+                   (uintptr_t)hios_supervisor_vspace_slots[index],
                    (unsigned)tag);
             return -1;
         }
@@ -2183,10 +2203,26 @@ static int hios_resource_verify_display_resident(void)
         puts("HIOS_RESOURCE_ERROR display_resident_caps_missing");
         return -1;
     }
-    for (seL4_Word i = 0; i < HIOS_SERVICE_VSPACE_SLOT_COUNT - 1u; ++i) {
-        if (seL4_DebugCapIdentify(hios_display_vspace_slots[i]) ==
+    const seL4_Word display_fixed_slots[] = {
+        HIOS_SVC_PML4, HIOS_SVC_PDPT, HIOS_SVC_PD, HIOS_SVC_PT,
+        HIOS_SVC_RODATA, HIOS_SVC_DATA, HIOS_SVC_STACK,
+        HIOS_SVC_IPC, HIOS_SVC_SHARED
+    };
+    for (size_t i = 0; i < sizeof(display_fixed_slots) /
+                            sizeof(display_fixed_slots[0]); ++i) {
+        const seL4_Word index = display_fixed_slots[i];
+        if (seL4_DebugCapIdentify(hios_display_vspace_slots[index]) ==
             HIOS_CAP_TAG_NULL) {
             puts("HIOS_RESOURCE_ERROR display_resident_vspace_missing");
+            return -1;
+        }
+    }
+    for (seL4_Word page = 0; page < hios_child_rx_page_count; ++page) {
+        const seL4_Word index = HIOS_SVC_TEXT + page;
+        if (seL4_DebugCapIdentify(hios_display_vspace_slots[index]) ==
+            HIOS_CAP_TAG_NULL) {
+            printf("HIOS_RESOURCE_ERROR display_resident_rx_missing page=%" PRIuPTR "\n",
+                   (uintptr_t)page);
             return -1;
         }
     }
