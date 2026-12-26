@@ -48,6 +48,12 @@ int main(void)
     CHECK((dock.items[1].flags & HIOS_GFX_DOCK_ITEM_RUNNING) == 0u);
     CHECK(hios_gfx_dock_set_running(&dock, 999u, 1) == HIOS_GFX_NOT_FOUND);
     CHECK(hios_gfx_dock_set_running(&dock, 2u, 2) == HIOS_GFX_BAD_ARGUMENT);
+    CHECK(hios_gfx_dock_set_hovered(&dock, 2u) == HIOS_GFX_OK);
+    CHECK(dock.hovered_app_id == 2u);
+    CHECK(hios_gfx_dock_set_hovered(&dock, 999u) == HIOS_GFX_NOT_FOUND);
+    CHECK(dock.hovered_app_id == 2u);
+    CHECK(hios_gfx_dock_set_hovered(&dock, 0u) == HIOS_GFX_OK);
+    CHECK(dock.hovered_app_id == 0u);
 
     CHECK(hios_gfx_dock_layout(
           &dock, &HIOS_GFX_DOCK_DARK, 320u, 240u, &layout) == HIOS_GFX_OK);
@@ -110,6 +116,15 @@ int main(void)
     CHECK(pixels[(size_t)(layout.items[0].y + layout.icon_size - 8) * 320u +
                  (size_t)(layout.items[0].x + layout.icon_size - 8)] ==
           items[0].tile_color);
+    uint32_t unhovered_pixels[320u * 240u];
+    memcpy(unhovered_pixels, pixels, sizeof(unhovered_pixels));
+    CHECK(hios_gfx_dock_set_hovered(&dock, 2u) == HIOS_GFX_OK);
+    CHECK(hios_gfx_dock_render(
+          &surface, &dock, &HIOS_GFX_DOCK_DARK,
+          workspace, sizeof(workspace)) == HIOS_GFX_OK);
+    CHECK(memcmp(unhovered_pixels, pixels, sizeof(unhovered_pixels)) != 0);
+    CHECK(dock.hovered_app_id == 2u);
+    CHECK(hios_gfx_dock_set_hovered(&dock, 0u) == HIOS_GFX_OK);
 
     hios_gfx_dock_t before_invalid = dock;
     memcpy(invalid_items, items, sizeof(items));
