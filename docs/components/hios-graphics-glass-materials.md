@@ -1,6 +1,6 @@
 # HIOS dark glass materials
 
-**Status:** host-side rendering primitive; not integrated into a desktop shell or physical display service.
+**Status:** host-side rendering primitive with deterministic 4x4 antialiased rounded silhouettes; not yet integrated into a physical display service.
 
 ## Product contract
 
@@ -10,7 +10,7 @@ HIOS has one appearance: dark-only. This component deliberately exports one dark
 
 - Bounded separable box blur over a clipped rectangle, with caller-owned workspace and surrounding-pixel sampling.
 - Premultiplied-ARGB validation and blending.
-- Rounded panel clipping.
+- Rounded panel clipping with deterministic 4x4 subpixel coverage on the outer silhouette.
 - Dark tint overlay, thin edge treatment and a restrained top reflection.
 - Zero-blur/opaque-tint path for low-resource rendering and contrast-sensitive surfaces.
 
