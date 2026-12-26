@@ -79,6 +79,7 @@ static bool boot_font_ready;
 static int desktop_boot_fail(const char *step, int status)
 {
     printf("HIOS_DESKTOP_STAGE1_ERROR step=%s status=%d\n", step, status);
+    fflush(stdout);
     return -1;
 }
 
