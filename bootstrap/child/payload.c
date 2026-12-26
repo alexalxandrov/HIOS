@@ -637,6 +637,11 @@ static void hios_display_service_loop(seL4_Word generation,
     __asm__ volatile("mfence" ::: "memory");
     seL4_Signal(2);
 
+    /*
+     * Requests use the versioned shared-page sequence protocol. Keep the
+     * freestanding child independent of TLS-backed seL4_Wait/IPC-buffer state;
+     * the parent bounds its wait for the one-way response Notification.
+     */
     seL4_Word last_sequence = 0;
     for (;;) {
         __asm__ volatile("mfence" ::: "memory");
