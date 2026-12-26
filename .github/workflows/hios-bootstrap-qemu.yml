@@ -23,6 +23,9 @@ on:
       - security/journal-supervisor-bootstrap-20261224
       - security/supervisor-timed-ipc-fault-injection-20261224
       - feature/hios-tsc-clock-conversion-20261224
+      - feature/display-dedicated-tcb-20261226
+      - feature/display-startup-fault-injection-20261226
+      - feature/display-resident-lifecycle-20261226
     paths:
       - "bootstrap/**"
       - "services/vfs/**"
@@ -48,6 +51,10 @@ on:
       - decision/gop-rwnx-x64-wx-20261225
       - test/gop-device-execute-denial-20261225
       - decision/x64-frame-executable-seal-20261225
+      - feature/display-startup-fault-injection-20261226
+      - debug/gop-rwnx-qemu-failure-logs-20261226
+      - feature/display-supervisor-registry-20261226
+      - feature/display-dedicated-tcb-20261226
       - main
       - feature/bootstrap-root-task-v0
       - feature/untyped-retype-one-object
@@ -367,6 +374,8 @@ jobs:
             'HIOS_SERVICE_FRAME_SEAL role=server name=text_rx_0 result=0'
             'HIOS_SERVICE_FRAME_SEAL role=client name=text_rx_0 result=0'
             'HIOS_EXEC_PROTECTION_READY wx_rejected=1 execute_cap_attenuated=1 nx_instruction_fault=1 alias_write_blocked=1'
+            'HIOS_SERVICE_FRAME_SEAL role=display name=text_rx_0 result=0'
+            'HIOS_SERVICE_FRAME_SEAL role=display name=text_rx_1 result=0'
             'HIOS_CHILD_VSPACE_READY separate_pml4=1 asid_assigned=1 private_segments=4 private_rx_pages=2 shared_frames=1 parent_memory_fault=1 guard_page_fault=1'
             'HIOS_CHILD_GUARD_FAULT label=5'
             'HIOS_CHILD_VSPACE_CLEANUP revoke_frames=0 unmap_page_tables=0 release_asid=1'
@@ -377,6 +386,20 @@ jobs:
             'HIOS_SERVICE_SHARED_MAP role=supervisor vaddr=0x720000 source_unmapped=1 result=0'
             'HIOS_SERVICE_SHARED_MAP role=server vaddr=0x720000 source_unmapped=1 result=0'
             'HIOS_SERVICE_SHARED_MAP role=client vaddr=0x720000 source_unmapped=1 result=0'
+            'HIOS_SERVICE_SHARED_MAP role=display vaddr=0x720000 source_unmapped=1 result=0'
+            'HIOS_RESOURCE_QUOTAS_READY owners=5 services=4 display_tcb=1 display_cspace_slots=16 display_frames=7 display_page_tables=4 display_notifications=1 control_pool=1 supervisor_notifications=1 control_endpoints=4 control_notifications=1 control_frames=1'
+            'HIOS_DISPLAY_SERVICE_SOURCE_DOMAIN'
+            'HIOS_DISPLAY_SERVICE_CSPACE_READY slots=16 nonempty=1 response=CanWrite all_other_slots_null=1'
+            'HIOS_DISPLAY_SCHEDULER mode=shared_priority cooperative_yield=1 root_priority=child_priority'
+            'HIOS_SUPERVISOR_SCHEDULER mode=shared_priority cooperative_yield=1 root_priority=child_priority'
+            'HIOS_DISPLAY_SERVICE_TCB_READY role=display generation=1 separate_cspace=1 separate_vspace=1 private_ipc=1 notifications=1 gop_frames=0'
+            'HIOS_DISPLAY_SERVICE_IPC_PASS commands=ping,bad_operation,stale_generation response_badge_verified=1 bounded=1'
+            'HIOS_DISPLAY_SERVICE_TCB_RESIDENT role=display generation=1 cspace_slots=16 separate_vspace=1 private_ipc=1 notifications=1 supervisor_state=running resources_active=1 gop_frames=0'
+            'HIOS_DISPLAY_SERVICE_REGISTRY_PASS id=3 generation=1 state=running'
+            'HIOS_RESOURCE_DISPLAY_RETAINED tcb=1 cspace_slots=16 page_tables=4 frames=7 notifications=1 untyped=owned source_revoke=0'
+            'HIOS_RESOURCE_TRANSIENT_SERVICES_RELEASED server=1 client=1 vfs=1 usage_zero=1'
+            'HIOS_DISPLAY_SERVICE_RESIDENT_HEALTH_PASS sequence=4 response=valid supervisor_state=running gop_frames=0'
+            'HIOS_DISPLAY_SERVICE_GOP_AUTHORITY frames=0 physical_mapping=0 bootstrap_writer_retained=1'
             'HIOS_SUPERVISOR_EVENT_STREAM_READY endpoint=shared service_events=2 fault_events=1 badge_routing=1'
             'HIOS_SUPERVISOR_EVENT_STREAM_READY endpoint=shared service_events=2 fault_events=0 badge_routing=1'
             'HIOS_SUPERVISOR_CYCLE_START generation=3 recovery=0'
@@ -389,7 +412,7 @@ jobs:
             'HIOS_SUPERVISOR_RESTART_READY services=2 generations=3,4,5 fault_recovered=1 stale_cap_revoked=1 stale_generation_rejected=1 independent_client_restart=1 original_server_preserved=1 cleanup=1'
             'HIOS_SERVICE_CLIENT_POOL_FINAL_REVOKE generation=4 descendants=0'
             'HIOS_SERVICE_CLIENT_POOL_FINAL_REVOKE generation=5 descendants=0'
-            'HIOS_RESOURCE_LEDGER_PASS owners=4 services=3 control_pool=1 source_bytes=tracked tcb=tracked cspace_slots=tracked page_tables=tracked frames=tracked endpoints=tracked notifications=tracked reserve_before_retype=1 release_after_revoke=1 user_usage_zero=1 control_pool_usage_zero=1 supervisor_retained=1'
+            'HIOS_RESOURCE_LEDGER_PASS owners=5 services=4 control_pool=1 source_bytes=tracked tcb=tracked cspace_slots=tracked page_tables=tracked frames=tracked endpoints=tracked notifications=tracked reserve_before_retype=1 release_after_revoke=1 transient_user_usage_zero=1 control_pool_usage_zero=1 supervisor_retained=1 display_resident=1'
             'HIOS_GUARDIAN_RUNTIME_PASS actual_vm_fault=1 exact_sequence=1 service_identity=1 generation=1 state=1 peek=1 policy=1 ack_after_validation=1 root_owns_lifecycle=1 supervisor_has_no_allocation_caps=1'
             'HIOS_INDEPENDENT_CLIENT_RESTART_READY old_client_generation=3 new_client_generation=4 server_generation=3 client_only_revoke=1 server_kept_running=1 recovery_ping=1'
             'HIOS_SERVICE_SOURCE_DOMAINS server=1 client=1 control=1 physical_nonoverlap=1'
@@ -418,7 +441,7 @@ jobs:
             set +e
             "$BUILD/simulate" --serial="-serial file:$serial_log" --extra-qemu-args="-debugcon file:$debugcon_log" > "$qemu_log" 2>&1 &
             qemu_pid=$!
-            final_marker='HIOS_BOOTSTRAP_READY prototype=10'
+            final_marker='HIOS_DISPLAY_SERVICE_RESIDENT_HEALTH_PASS sequence=4'
             marker_seen=0
             qemu_rc=124
             for poll_index in $(seq 1 300); do
@@ -489,12 +512,12 @@ jobs:
               echo "Cold QEMU run $run_index/10 did not verify CPU NX/EFER.NXE"
               exit 1
             fi
-            if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|CHILD_ELF|EXEC|VSPACE|SERVICE|SUPERVISOR|RESOURCE|GUARDIAN)_ERROR' "$qemu_log" "$serial_log" "$debugcon_log" 2>/dev/null; then
+            if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|CHILD_ELF|EXEC|VSPACE|SERVICE|SUPERVISOR|RESOURCE|GUARDIAN|DISPLAY)_ERROR' "$qemu_log" "$serial_log" "$debugcon_log" 2>/dev/null; then
               echo "Cold QEMU run $run_index/10 reported a fatal bootstrap error"
               exit 1
             fi
-            if ! grep -Fq 'HIOS_BOOTSTRAP_READY prototype=10 authority=root-bootstrap-guardian vspace=separate-asid memory_isolation=1 services=2 supervisor=resident-ipc generations=3,4,5 notification=async source-domains=3 guardian=exact-sequence-generation-policy event-stream=peek-ack resource-accounting=allocation-coupled independent-client-restart=1' "$qemu_log" "$serial_log" "$debugcon_log" 2>/dev/null; then
-              echo "Cold QEMU run $run_index/10 missed prototype 10 Guardian/resource-accounting readiness marker"
+            if ! grep -Fq 'HIOS_BOOTSTRAP_READY prototype=11 authority=root-bootstrap-guardian vspace=separate-asid memory_isolation=1 services=3 supervisor=resident-ipc display=resident-tcb-no-gop generations=3,4,5 notification=async source-domains=4 guardian=exact-sequence-generation-policy event-stream=peek-ack resource-accounting=allocation-coupled independent-client-restart=1 display-ipc=resident-bounded display-revoke=0' "$qemu_log" "$serial_log" "$debugcon_log" 2>/dev/null; then
+              echo "Cold QEMU run $run_index/10 missed prototype 11 Guardian/resource-accounting readiness marker"
               exit 1
             fi
             if ! grep -Fq 'HIOS_PERSISTENT_SUPERVISOR_LOOP_READY' "$qemu_log" "$serial_log" "$debugcon_log" 2>/dev/null; then
@@ -564,7 +587,7 @@ jobs:
           run_fault_case() {
             local name="$1"
             local expected="$2"
-            local completed='HIOS_SUPERVISOR_STARTUP_ROLLBACK_PASS source_revoked=1 root_caps_deleted=1 child_caps_deleted=1 tcb_stopped=1'
+            local completed="${3:-HIOS_SUPERVISOR_STARTUP_ROLLBACK_PASS source_revoked=1 root_caps_deleted=1 child_caps_deleted=1 tcb_stopped=1}"
             local build="$WORKSPACE/build-$name"
             local serial="$RUNNER_TEMP/$name-serial.log"
             local debug="$RUNNER_TEMP/$name-debugcon.log"
@@ -669,6 +692,38 @@ jobs:
           fi
           echo "Supervisor Mint fault test passed: construction-time failure reached rollback." >> "$GITHUB_STEP_SUMMARY"
 
+          # Scenario 5: the isolated Display TCB has completed READY and is
+          # deliberately aborted before Supervisor registration. Its own
+          # journal must suspend/delete the TCB, revoke its Untyped descendants,
+          # clear every reserved root slot and return all Display quota to zero.
+          configure_fault_build display-startup-abort \
+            -DHIOS_FAULT_INJECT_DISPLAY_AFTER_READY=ON
+          display_abort_pass='HIOS_DISPLAY_STARTUP_ROLLBACK_PASS scenario=after_ready tcb_reclaimed=1 cspace_deleted=1 vspace_deleted=1 child_caps_deleted=1 root_caps_zero=1 source_reclaimed=1 resources_zero=1 registry_unchanged=1 gop_frames=0'
+          display_abort_ready='HIOS_BOOTSTRAP_READY prototype=11 authority=root-bootstrap-guardian vspace=separate-asid memory_isolation=1 services=2 supervisor=resident-ipc display=rollback-tested generations=3,4,5 notification=async source-domains=4 guardian=exact-sequence-generation-policy event-stream=peek-ack resource-accounting=allocation-coupled independent-client-restart=1 display-startup-rollback=verified'
+          run_fault_case display-startup-abort "$display_abort_pass" "$display_abort_ready"
+          if ! grep -Fq 'HIOS_DISPLAY_FAULT_INJECT scenario=after_ready' "$RUNNER_TEMP/display-startup-abort-combined.log" ||
+             ! grep -Fq 'HIOS_DISPLAY_FAULT_INJECTION_PASS scenario=after_ready' "$RUNNER_TEMP/display-startup-abort-combined.log" ||
+             grep -Fq 'HIOS_DISPLAY_ERROR' "$RUNNER_TEMP/display-startup-abort-combined.log"; then
+            echo "Display startup-abort test did not reach the expected journal cleanup path"
+            exit 1
+          fi
+          echo "Display after-READY startup-abort passed: all Display resources were reclaimed." >> "$GITHUB_STEP_SUMMARY"
+
+          # Scenario 6: leave the configured Display TCB suspended and require
+          # the parent's bounded READY wait to expire before rollback.
+          configure_fault_build display-ready-timeout \
+            -DHIOS_FAULT_INJECT_DISPLAY_READY_TIMEOUT=ON
+          display_timeout_pass='HIOS_DISPLAY_STARTUP_ROLLBACK_PASS scenario=ready_timeout tcb_reclaimed=1 cspace_deleted=1 vspace_deleted=1 child_caps_deleted=1 root_caps_zero=1 source_reclaimed=1 resources_zero=1 registry_unchanged=1 gop_frames=0'
+          display_timeout_ready='HIOS_BOOTSTRAP_READY prototype=11 authority=root-bootstrap-guardian vspace=separate-asid memory_isolation=1 services=2 supervisor=resident-ipc display=rollback-tested generations=3,4,5 notification=async source-domains=4 guardian=exact-sequence-generation-policy event-stream=peek-ack resource-accounting=allocation-coupled independent-client-restart=1 display-startup-rollback=verified'
+          run_fault_case display-ready-timeout "$display_timeout_pass" "$display_timeout_ready"
+          if ! grep -Fq 'HIOS_DISPLAY_FAULT_TIMEOUT_OBSERVED bounded=1 child_resumed=0' "$RUNNER_TEMP/display-ready-timeout-combined.log" ||
+             ! grep -Fq 'HIOS_DISPLAY_FAULT_INJECTION_PASS scenario=ready_timeout' "$RUNNER_TEMP/display-ready-timeout-combined.log" ||
+             grep -Fq 'HIOS_DISPLAY_ERROR' "$RUNNER_TEMP/display-ready-timeout-combined.log"; then
+            echo "Display READY timeout test did not observe a bounded timeout and clean rollback"
+            exit 1
+          fi
+          echo "Display bounded READY timeout passed: no child resume occurred and all Display resources were reclaimed." >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload build and QEMU evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4; verified commit
@@ -690,5 +745,7 @@ jobs:
             ${{ runner.temp }}/hios-config-evidence/
             ${{ runner.temp }}/hios-child-elf-evidence/
             ${{ runner.temp }}/hios-elf-evidence/
+            ${{ runner.temp }}/display-startup-abort-combined.log
+            ${{ runner.temp }}/display-ready-timeout-combined.log
           if-no-files-found: warn
           retention-days: 30

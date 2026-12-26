@@ -6,6 +6,7 @@ static hios_supervisor_service_record_t *find_service(
 {
     if (id == HIOS_SUPERVISOR_SERVICE_SERVER_ID) return &registry->services[0];
     if (id == HIOS_SUPERVISOR_SERVICE_CLIENT_ID) return &registry->services[1];
+    if (id == HIOS_SUPERVISOR_SERVICE_DISPLAY_ID) return &registry->services[2];
     return 0;
 }
 

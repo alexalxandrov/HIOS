@@ -18,4 +18,5 @@ class SupervisorStateLedgerTests(unittest.TestCase):
             result = subprocess.run([str(executable)], cwd=ROOT, text=True, capture_output=True, timeout=10, check=False)
             self.assertEqual(result.returncode, 0, msg=result.stdout + result.stderr)
             self.assertIn('HIOS_SUPERVISOR_STATE_TEST_PASS', result.stdout)
+            self.assertIn('HIOS_SUPERVISOR_DISPLAY_LIFECYCLE_TEST_PASS', result.stdout)
 if __name__ == '__main__': unittest.main()
