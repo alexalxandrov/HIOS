@@ -1,7 +1,7 @@
 # ADR-0010: Isolated GOP display service and scanout ownership
 
-- Status: ACCEPTED — owner selected HIOS X86-64 W^X extension; GOP mapping target is RW/NX with UC (2026-12-25)
-- Date: 2026-12-25
+- Status: ACCEPTED — limited Display control-plane prototype; GOP delegation remains gated (2026-12-26)
+- Date: 2026-12-26
 - Decision owner: HIOS project owner
 
 ## Context
@@ -53,6 +53,13 @@ The project owner explicitly approved delegation of narrowly bounded GOP framebu
 5. Move routine scanout writes out of Bootstrap and into the service.
 6. Integrate the existing compositor and Tahoe-oriented shell incrementally.
 7. Run exact-head host, sanitizer, QEMU and UEFI/OVMF tests. Physical Target 001 testing remains a separately approved and controlled operation.
+
+## Current implementation snapshot (2026-12-26)
+
+- PR #111 integrates a generation-tagged resident Display TCB with its own CSpace, VSpace/ASID, private IPC page, one attenuated response Notification, bounded PING/invalid-op/stale-generation/STOP handling, resource quotas and rollback journal.
+- The current Display TCB has **zero GOP/framebuffer/device-memory capabilities**. It does not map or write scanout. Bootstrap still owns the GOP mapping and is the only scanout writer. The owner-approved delegation described above is a future step, not an already completed transfer.
+- PR #112 adds a debug-build audit of the effective Bootstrap GOP leaf PTE and live PAT MSR. Ten independent OVMF cold boots verified exact frame identity, XD=1, RW=1, Present=1, PAT index 3 with PA3=UC, and no Execute authority on the device cap. This is not a general physical-frame alias reverse map or a formal proof.
+- The resident Display control-plane and GOP PTE audit passed exact-head QEMU/OVMF workflows. Physical Target 001 qualification and any future transfer of scanout authority remain separate gates.
 
 ## Security and correctness constraints
 
