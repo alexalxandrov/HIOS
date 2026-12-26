@@ -20,6 +20,7 @@ int main(void)
     CHECK(pixels[0] == bg);
     CHECK(pixels[2u * 20u + 2u] != red);
     CHECK(pixels[3u * 20u + 2u] != bg);
+    CHECK(pixels[3u * 20u + 2u] != red);
     CHECK(pixels[6u * 20u + 2u] == red);
     CHECK(pixels[6u * 20u + 13u] == red);
     CHECK(pixels[12u * 20u + 7u] == bg);
@@ -47,7 +48,7 @@ int main(void)
     CHECK(hios_gfx_draw_rounded_rect_aa(&surface, 1, 1, -1, 8, 0u, red) == HIOS_GFX_BAD_GEOMETRY);
     CHECK(memcmp(before, pixels, sizeof(pixels)) == 0);
     CHECK(hios_gfx_draw_rounded_rect_aa(&surface, 1, 1, 8, 8, 0u,
-        UINT32_C(0x80100000)) == HIOS_GFX_BAD_COLOR);
+        UINT32_C(0x800000ff)) == HIOS_GFX_BAD_COLOR);
     CHECK(memcmp(before, pixels, sizeof(pixels)) == 0);
     CHECK(hios_gfx_draw_rounded_rect_aa(NULL, 1, 1, 8, 8, 0u, red) == HIOS_GFX_BAD_ARGUMENT);
     CHECK(hios_gfx_draw_rounded_rect_aa(&surface, 1, 1, 0, 8, 0u, red) == HIOS_GFX_OK);
