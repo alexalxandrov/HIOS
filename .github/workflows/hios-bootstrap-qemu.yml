@@ -30,8 +30,10 @@ on:
       - feature/input-i8042-bringup-20261226
     paths:
       - "bootstrap/**"
+      - "services/input/**"
       - "services/vfs/**"
       - "services/graphics/**"
+      - "services/input/**"
       - "tests/c/hios_framebuffer_test.c"
       - "services/storage/include/**"
       - "tools/verify_hios_child_elf.py"
