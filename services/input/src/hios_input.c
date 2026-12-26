@@ -200,27 +200,74 @@ hios_input_status_t hios_input_device_remove(
     return HIOS_INPUT_OK;
 }
 
+hios_input_status_t hios_input_publish_batch(
+    hios_input_broker_t *broker, const hios_input_event_t *events, size_t count)
+{
+    if (!broker_valid(broker) || count > HIOS_INPUT_MAX_BATCH_EVENTS ||
+        (count != 0u && events == NULL))
+        return HIOS_INPUT_BAD_ARGUMENT;
+    if (count == 0u) return HIOS_INPUT_OK;
+    if (ranges_overlap(broker, sizeof(*broker), events,
+                       count * sizeof(events[0])))
+        return HIOS_INPUT_BAD_ARGUMENT;
+
+    uint64_t candidate_timestamps[HIOS_INPUT_MAX_DEVICES];
+    for (uint32_t i = 0u; i < HIOS_INPUT_MAX_DEVICES; ++i)
+        candidate_timestamps[i] = broker->devices[i].last_timestamp_ns;
+
+    hios_input_event_t copies[HIOS_INPUT_MAX_BATCH_EVENTS];
+    for (size_t i = 0u; i < count; ++i) {
+        const hios_input_event_t *event = &events[i];
+        if (!event_payload_valid(event)) return HIOS_INPUT_BAD_EVENT;
+        const uint32_t capability = required_capability(event->type);
+        if (capability == 0u) return HIOS_INPUT_BAD_EVENT;
+
+        uint32_t slot = HIOS_INPUT_MAX_DEVICES;
+        for (uint32_t j = 0u; j < HIOS_INPUT_MAX_DEVICES; ++j) {
+            if (broker->devices[j].active &&
+                broker->devices[j].id == event->device_id) {
+                slot = j;
+                break;
+            }
+        }
+        if (slot == HIOS_INPUT_MAX_DEVICES) return HIOS_INPUT_NOT_FOUND;
+        if ((broker->devices[slot].capabilities & capability) == 0u)
+            return HIOS_INPUT_BAD_CAPABILITY;
+        if (event->timestamp_ns < candidate_timestamps[slot])
+            return HIOS_INPUT_BAD_EVENT;
+        candidate_timestamps[slot] = event->timestamp_ns;
+        copies[i] = *event;
+    }
+
+    if (count > (size_t)(HIOS_INPUT_QUEUE_CAPACITY - broker->count)) {
+        const uint64_t room = UINT64_MAX - broker->dropped_events;
+        broker->dropped_events += count > room ? room : (uint64_t)count;
+        return HIOS_INPUT_QUEUE_FULL;
+    }
+    if (broker->next_sequence == 0u ||
+        (uint64_t)(count - 1u) > UINT64_MAX - broker->next_sequence)
+        return HIOS_INPUT_SEQUENCE_EXHAUSTED;
+
+    uint64_t sequence = broker->next_sequence;
+    for (size_t i = 0u; i < count; ++i) {
+        copies[i].sequence = sequence;
+        broker->events[broker->head] = copies[i];
+        broker->head = (broker->head + 1u) % HIOS_INPUT_QUEUE_CAPACITY;
+        ++broker->count;
+        if (sequence == UINT64_MAX) sequence = 0u;
+        else ++sequence;
+    }
+    broker->next_sequence = sequence;
+    for (uint32_t i = 0u; i < HIOS_INPUT_MAX_DEVICES; ++i)
+        if (broker->devices[i].active)
+            broker->devices[i].last_timestamp_ns = candidate_timestamps[i];
+    return HIOS_INPUT_OK;
+}
+
 hios_input_status_t hios_input_publish(
     hios_input_broker_t *broker, const hios_input_event_t *event)
 {
-    if (!broker_valid(broker) || event == NULL ||
-        ranges_overlap(broker, sizeof(*broker), event, sizeof(*event)))
-        return HIOS_INPUT_BAD_ARGUMENT;
-    if (!event_payload_valid(event)) return HIOS_INPUT_BAD_EVENT;
-
-    const uint32_t capability = required_capability(event->type);
-    if (capability == 0u) return HIOS_INPUT_BAD_EVENT;
-    hios_input_device_t *device = find_device(broker, event->device_id);
-    if (device == NULL) return HIOS_INPUT_NOT_FOUND;
-    if ((device->capabilities & capability) == 0u)
-        return HIOS_INPUT_BAD_CAPABILITY;
-    if (event->timestamp_ns < device->last_timestamp_ns)
-        return HIOS_INPUT_BAD_EVENT;
-
-    const hios_input_status_t status = enqueue(broker, event);
-    if (status == HIOS_INPUT_OK)
-        device->last_timestamp_ns = event->timestamp_ns;
-    return status;
+    return hios_input_publish_batch(broker, event, 1u);
 }
 
 hios_input_status_t hios_input_pop(

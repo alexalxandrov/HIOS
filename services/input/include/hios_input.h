@@ -12,6 +12,7 @@ extern "C" {
 #define HIOS_INPUT_ABI_VERSION 1u
 #define HIOS_INPUT_MAX_DEVICES 16u
 #define HIOS_INPUT_QUEUE_CAPACITY 64u
+#define HIOS_INPUT_MAX_BATCH_EVENTS 16u
 #define HIOS_INPUT_MAGIC UINT32_C(0x48494e50)
 #define HIOS_INPUT_MODIFIER_MASK UINT32_C(0x000000ff)
 
@@ -106,6 +107,8 @@ hios_input_status_t hios_input_device_register(
     uint32_t *device_id_out);
 hios_input_status_t hios_input_device_remove(
     hios_input_broker_t *, uint32_t device_id, uint64_t timestamp_ns);
+hios_input_status_t hios_input_publish_batch(
+    hios_input_broker_t *, const hios_input_event_t *, size_t count);
 hios_input_status_t hios_input_publish(
     hios_input_broker_t *, const hios_input_event_t *);
 hios_input_status_t hios_input_pop(

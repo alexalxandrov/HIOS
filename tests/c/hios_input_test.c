@@ -31,8 +31,8 @@ int main(void)
     event.timestamp_ns = 3u;
     event.device_id = pointer_id;
     event.type = HIOS_INPUT_EVENT_POINTER_MOTION;
-    event.data.pointer_motion.x_16_16 = 12 * 65536;
-    event.data.pointer_motion.y_16_16 = 34 * 65536;
+    event.data.pointer_motion.delta_x_16_16 = 12 * 65536;
+    event.data.pointer_motion.delta_y_16_16 = 34 * 65536;
     CHECK(hios_input_publish(&broker, &event) == HIOS_INPUT_OK);
 
     memset(&event, 0, sizeof(event));
@@ -84,6 +84,27 @@ int main(void)
     CHECK(hios_input_pop(&broker, &event) == HIOS_INPUT_OK);
     CHECK(event.type == HIOS_INPUT_EVENT_TEXT && event.sequence == 6u);
     CHECK(hios_input_pop(&broker, &event) == HIOS_INPUT_NOT_FOUND);
+    {
+        hios_input_event_t batch[2];
+        memset(batch, 0, sizeof(batch));
+        batch[0].timestamp_ns = 7u;
+        batch[0].device_id = pointer_id;
+        batch[0].type = HIOS_INPUT_EVENT_POINTER_MOTION;
+        batch[0].data.pointer_motion.delta_x_16_16 = 65536;
+        batch[1].timestamp_ns = 8u;
+        batch[1].device_id = pointer_id;
+        batch[1].type = HIOS_INPUT_EVENT_POINTER_SCROLL;
+        batch[1].data.pointer_scroll.delta_y_16_16 = -65536;
+        CHECK(hios_input_publish_batch(&broker, batch, 2u) == HIOS_INPUT_OK);
+        CHECK(hios_input_pop(&broker, &event) == HIOS_INPUT_OK &&
+              event.sequence == 7u && event.type == HIOS_INPUT_EVENT_POINTER_MOTION);
+        CHECK(hios_input_pop(&broker, &event) == HIOS_INPUT_OK &&
+              event.sequence == 8u && event.type == HIOS_INPUT_EVENT_POINTER_SCROLL);
+        batch[0].timestamp_ns = 9u;
+        batch[1].timestamp_ns = 8u;
+        CHECK(hios_input_publish_batch(&broker, batch, 2u) == HIOS_INPUT_BAD_EVENT);
+        CHECK(broker.count == 0u);
+    }
 
     CHECK(hios_input_device_is_active(&broker, pointer_id, &active) == HIOS_INPUT_OK);
     CHECK(active == 1);
