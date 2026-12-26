@@ -64,6 +64,7 @@ jobs:
           grep -nF 'hios_gfx_draw_rounded_rect_aa(' services/graphics/src/hios_gfx_coverage.c
           grep -nF 'hios_gfx_draw_a8_glyph(' services/graphics/src/hios_graphics.c
           grep -nF 'hios_gfx_draw_a8_text(' services/graphics/src/hios_graphics.c
+          grep -nF 'rounded_coverage(' services/graphics/src/hios_glass.c
           grep -nF 'size_t hios_gfx_window_chrome_workspace_bytes(' services/graphics/src/hios_gfx_window_chrome.c
           grep -nF 'hios_gfx_status_t hios_gfx_draw_window_chrome(' services/graphics/src/hios_gfx_window_chrome.c
       - name: Compile and run graphics regression tests
