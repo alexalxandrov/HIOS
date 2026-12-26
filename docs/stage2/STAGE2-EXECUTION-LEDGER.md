@@ -30,7 +30,7 @@
 | WX-1 | X64 W^X and GOP PTE policy | **PARTIAL MERGED #107/#112/#115** — child/service 1–8-page RX mapping, per-frame sealing, GOP Execute denial and effective leaf-PTE XD/UC readback; formal proof, X86-32 and arbitrary alias closure remain |
 | WM-1 | Window manager and shell interaction | End-to-end event routing tests |
 | LG-1 | Liquid Glass materials and animation | **PARTIAL MERGED #113** — rounded backdrop blur is coverage-clipped; animation, golden-image and performance qualification remain |
-| HW-1 | Physical Target 001 boot and sensors/power | **READY FOR PHYSICAL BOOT RETEST** — current 128 MiB UEFI image passed 10/10 QEMU and 10/10 OVMF cold boots; physical Target 001 test pending. See [PHYSICAL-BOOT-TEST.md](../target-001/PHYSICAL-BOOT-TEST.md) |
+| HW-1 | Physical Target 001 boot and sensors/power | **OWNER-REPORTED VISIBLE BOOT; QUALIFICATION OPEN** — monochrome/pixelated desktop reported; no working keyboard or mouse. Exact image identity, GOP mode, photograph and UART evidence still need capture. QEMU/OVMF 10/10 results remain separate from physical evidence. See [physical boot test](../target-001/PHYSICAL-BOOT-TEST.md) and [owner observation](../target-001/PHYSICAL-BOOT-OBSERVATION-20261226.md) |
 
 ## First implementation slice: GF-1
 
