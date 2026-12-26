@@ -23,6 +23,7 @@ on:
       - security/journal-supervisor-bootstrap-20261224
       - security/supervisor-timed-ipc-fault-injection-20261224
       - feature/hios-tsc-clock-conversion-20261224
+      - feature/display-dedicated-tcb-20261226
     paths:
       - "bootstrap/**"
       - "services/vfs/**"
@@ -47,6 +48,7 @@ on:
       - test/gop-device-execute-denial-20261225
       - decision/x64-frame-executable-seal-20261225
       - debug/gop-rwnx-qemu-failure-logs-20261226
+      - feature/display-supervisor-registry-20261226
       - main
       - feature/bootstrap-root-task-v0
       - feature/untyped-retype-one-object
@@ -373,6 +375,11 @@ jobs:
             'HIOS_SERVICE_SHARED_MAP role=supervisor vaddr=0x720000 source_unmapped=1 result=0'
             'HIOS_SERVICE_SHARED_MAP role=server vaddr=0x720000 source_unmapped=1 result=0'
             'HIOS_SERVICE_SHARED_MAP role=client vaddr=0x720000 source_unmapped=1 result=0'
+            'HIOS_SERVICE_SHARED_MAP role=display vaddr=0x720000 source_unmapped=1 result=0'
+            'HIOS_DISPLAY_SERVICE_TCB_READY role=display generation=1 separate_cspace=1 separate_vspace=1 private_ipc=1 notification=1 gop_frames=0'
+            'HIOS_DISPLAY_SERVICE_IPC_PASS commands=ping,bad_operation,stale_generation response_badge_verified=1 bounded=1'
+            'HIOS_DISPLAY_SERVICE_TCB_PASS tcb=1 cspace=1 vspace=1 notification=1 private_ipc=1 source_revoke=1 resources_zero=1 supervisor_registry=1 gop_frames=0'
+            'HIOS_DISPLAY_SERVICE_GOP_AUTHORITY frames=0 physical_mapping=0 bootstrap_writer_retained=1'
             'HIOS_SUPERVISOR_EVENT_STREAM_READY endpoint=shared service_events=2 fault_events=1 badge_routing=1'
             'HIOS_SUPERVISOR_EVENT_STREAM_READY endpoint=shared service_events=2 fault_events=0 badge_routing=1'
             'HIOS_SUPERVISOR_CYCLE_START generation=3 recovery=0'
@@ -385,7 +392,7 @@ jobs:
             'HIOS_SUPERVISOR_RESTART_READY services=2 generations=3,4,5 fault_recovered=1 stale_cap_revoked=1 stale_generation_rejected=1 independent_client_restart=1 original_server_preserved=1 cleanup=1'
             'HIOS_SERVICE_CLIENT_POOL_FINAL_REVOKE generation=4 descendants=0'
             'HIOS_SERVICE_CLIENT_POOL_FINAL_REVOKE generation=5 descendants=0'
-            'HIOS_RESOURCE_LEDGER_PASS owners=4 services=3 control_pool=1 source_bytes=tracked tcb=tracked cspace_slots=tracked page_tables=tracked frames=tracked endpoints=tracked notifications=tracked reserve_before_retype=1 release_after_revoke=1 user_usage_zero=1 control_pool_usage_zero=1 supervisor_retained=1'
+            'HIOS_RESOURCE_LEDGER_PASS owners=5 services=4 control_pool=1 source_bytes=tracked tcb=tracked cspace_slots=tracked page_tables=tracked frames=tracked endpoints=tracked notifications=tracked reserve_before_retype=1 release_after_revoke=1 user_usage_zero=1 control_pool_usage_zero=1 supervisor_retained=1 display_reclaimed=1'
             'HIOS_GUARDIAN_RUNTIME_PASS actual_vm_fault=1 exact_sequence=1 service_identity=1 generation=1 state=1 peek=1 policy=1 ack_after_validation=1 root_owns_lifecycle=1 supervisor_has_no_allocation_caps=1'
             'HIOS_INDEPENDENT_CLIENT_RESTART_READY old_client_generation=3 new_client_generation=4 server_generation=3 client_only_revoke=1 server_kept_running=1 recovery_ping=1'
             'HIOS_SERVICE_SOURCE_DOMAINS server=1 client=1 control=1 physical_nonoverlap=1'
@@ -485,11 +492,11 @@ jobs:
               echo "Cold QEMU run $run_index/10 did not verify CPU NX/EFER.NXE"
               exit 1
             fi
-            if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|CHILD_ELF|EXEC|VSPACE|SERVICE|SUPERVISOR|RESOURCE|GUARDIAN)_ERROR' "$qemu_log" "$serial_log" "$debugcon_log" 2>/dev/null; then
+            if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|CHILD_ELF|EXEC|VSPACE|SERVICE|SUPERVISOR|RESOURCE|GUARDIAN|DISPLAY)_ERROR' "$qemu_log" "$serial_log" "$debugcon_log" 2>/dev/null; then
               echo "Cold QEMU run $run_index/10 reported a fatal bootstrap error"
               exit 1
             fi
-            if ! grep -Fq 'HIOS_BOOTSTRAP_READY prototype=10 authority=root-bootstrap-guardian vspace=separate-asid memory_isolation=1 services=2 supervisor=resident-ipc generations=3,4,5 notification=async source-domains=3 guardian=exact-sequence-generation-policy event-stream=peek-ack resource-accounting=allocation-coupled independent-client-restart=1' "$qemu_log" "$serial_log" "$debugcon_log" 2>/dev/null; then
+            if ! grep -Fq 'HIOS_BOOTSTRAP_READY prototype=11 authority=root-bootstrap-guardian vspace=separate-asid memory_isolation=1 services=3 supervisor=resident-ipc display=isolated-tcb-no-gop generations=3,4,5 notification=async source-domains=4 guardian=exact-sequence-generation-policy event-stream=peek-ack resource-accounting=allocation-coupled independent-client-restart=1 display-ipc=bounded display-revoke=1' "$qemu_log" "$serial_log" "$debugcon_log" 2>/dev/null; then
               echo "Cold QEMU run $run_index/10 missed prototype 10 Guardian/resource-accounting readiness marker"
               exit 1
             fi
