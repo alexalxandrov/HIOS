@@ -200,6 +200,71 @@ static void test_report_descriptor_with_report_id(void)
     assert(layout.fields[0].bit_offset == 0u);
 }
 
+static void test_field_value_extraction(void)
+{
+    hios_i2c_hid_descriptor_t device = valid_device_descriptor(
+        mouse_report_no_id, sizeof(mouse_report_no_id));
+    hios_i2c_hid_report_layout_t layout;
+    hios_i2c_hid_packet_view_t packet_view;
+    int64_t value = 0;
+    const uint8_t positive_packet[] = {5u, 0u, 0x05u, 0x01u, 0x02u};
+
+    assert(hios_i2c_hid_parse_report_descriptor(
+        &device, mouse_report_no_id, sizeof(mouse_report_no_id), &layout) ==
+        HIOS_I2C_HID_OK);
+    assert(hios_i2c_hid_parse_input_packet(
+        &device, &layout, positive_packet, sizeof(positive_packet),
+        &packet_view) == HIOS_I2C_HID_OK);
+
+    assert(hios_i2c_hid_extract_field_value(
+        &layout.fields[0], &packet_view, 0u, &value) == HIOS_I2C_HID_OK);
+    assert(value == 1);
+    assert(hios_i2c_hid_extract_field_value(
+        &layout.fields[0], &packet_view, 1u, &value) == HIOS_I2C_HID_OK);
+    assert(value == 0);
+    assert(hios_i2c_hid_extract_field_value(
+        &layout.fields[0], &packet_view, 2u, &value) == HIOS_I2C_HID_OK);
+    assert(value == 1);
+
+    assert(hios_i2c_hid_extract_field_value(
+        &layout.fields[2], &packet_view, 0u, &value) == HIOS_I2C_HID_OK);
+    assert(value == 1);
+    assert(hios_i2c_hid_extract_field_value(
+        &layout.fields[2], &packet_view, 1u, &value) == HIOS_I2C_HID_OK);
+    assert(value == 2);
+
+    const uint8_t negative_packet[] = {5u, 0u, 0x01u, 0xffu, 0x80u};
+    assert(hios_i2c_hid_parse_input_packet(
+        &device, &layout, negative_packet, sizeof(negative_packet),
+        &packet_view) == HIOS_I2C_HID_OK);
+    assert(hios_i2c_hid_extract_field_value(
+        &layout.fields[2], &packet_view, 0u, &value) == HIOS_I2C_HID_OK);
+    assert(value == -1);
+    assert(hios_i2c_hid_extract_field_value(
+        &layout.fields[2], &packet_view, 1u, &value) == HIOS_I2C_HID_OK);
+    assert(value == -128);
+
+    device = valid_device_descriptor(mouse_report_id, sizeof(mouse_report_id));
+    const uint8_t report_id_packet[] = {6u, 0u, 1u, 0x01u, 0x02u, 0x03u};
+    assert(hios_i2c_hid_parse_report_descriptor(
+        &device, mouse_report_id, sizeof(mouse_report_id), &layout) ==
+        HIOS_I2C_HID_OK);
+    assert(hios_i2c_hid_parse_input_packet(
+        &device, &layout, report_id_packet, sizeof(report_id_packet),
+        &packet_view) == HIOS_I2C_HID_OK);
+    assert(hios_i2c_hid_extract_field_value(
+        &layout.fields[2], &packet_view, 0u, &value) == HIOS_I2C_HID_OK);
+    assert(value == 2);
+    assert(hios_i2c_hid_extract_field_value(
+        &layout.fields[2], &packet_view, 1u, &value) == HIOS_I2C_HID_OK);
+    assert(value == 3);
+
+    packet_view.state = HIOS_I2C_HID_PACKET_RESET_COMPLETE;
+    assert(hios_i2c_hid_extract_field_value(
+        &layout.fields[2], &packet_view, 0u, &value) ==
+        HIOS_I2C_HID_BAD_ARGUMENT);
+}
+
 static void test_field_usage_bounds(void)
 {
     hios_i2c_hid_report_field_t field;
@@ -372,6 +437,7 @@ int main(void)
     test_report_descriptor_without_report_id();
     test_report_descriptor_with_report_id();
     test_field_usage_bounds();
+    test_field_value_extraction();
     test_input_packet_framing();
     test_input_packet_report_id_and_rejection();
     test_malformed_report_descriptors();
