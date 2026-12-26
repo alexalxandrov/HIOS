@@ -64,6 +64,19 @@ The owner reports that the current HIOS test image starts and reaches the visibl
 
 This advances the project from a boot-image-only retest to an owner-reported visible boot result. It does not close physical color, input, scaling, or interactive-desktop qualification.
 
+## 2026-12-26 — passive PS/2/i8042 input bring-up prototype
+
+Branch `feature/input-i8042-bringup-20261226` adds the first bounded input path to the Stage 1 boot desktop.
+
+- A host-tested Set-1 keyboard decoder, PS/2 mouse packet decoder, and passive i8042 polling adapter now exist under `services/input`.
+- Bootstrap requests exact I/O-port capabilities for `0x60` and `0x64`, polls at most eight buffered bytes per pass, and routes normalized key/pointer events to the existing Stage 1 shell.
+- The pointer is drawn in the boot framebuffer. Left-button hit testing and basic menu/control-center/launcher keyboard routing are connected.
+- The polling path performs no controller writes, DMA, PCI bus mastering, or IRQ handling. It assumes firmware has already left the controller in a usable state and exposes translated Set-1 keyboard bytes. seL4's I/O-port capability is not direction-specific; the implementation invokes only the input/read syscall and never delegates either port capability.
+- HIOS Input Host Core [run #52000053564](https://github.com/alexalxandrov/HIOS/actions/runs/52000053564) passed, including ASan/UBSan and CMake/CTest.
+- Exact-head bootstrap/QEMU [run #52000192510](https://github.com/alexalxandrov/HIOS/actions/runs/52000192510) and UEFI/OVMF [run #52000192491](https://github.com/alexalxandrov/HIOS/actions/runs/52000192491) are being evaluated. Their results must be checked before treating this integration as build-qualified.
+
+**Not implemented or qualified:** physical keyboard bytes on Target 001, PS/2 AUX mouse availability, Synaptics I2C-HID, Wacom, USB xHCI enumeration/transfers, IRQ delivery, DMA/IOMMU isolation, a dedicated Input Service TCB, Russian keyboard layout, and production input focus/security policy. The full technical scope and gates are in [INPUT-BRINGUP-PLAN.md](target-001/INPUT-BRINGUP-PLAN.md).
+
 ## 2026-12-25 — GOP execute policy decision accepted (PR #92)
 
 Current main: `29b5fedc982442e1298fb9c4a2fece83ba02519d`.
