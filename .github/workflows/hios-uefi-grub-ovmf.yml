@@ -574,7 +574,7 @@ jobs:
           # publishes the exact centre of this hit target for the negotiated GOP.
           serial = Path(serial_path).read_text(errors="replace")
           target = re.search(
-              r"HIOS_INPUT_DOCK_TARGET app_id=2 x=(-?\\d+) y=(-?\\d+) screen=(\\d+)x(\\d+)",
+              r"HIOS_INPUT_DOCK_TARGET app_id=2 x=(-?\d+) y=(-?\d+) screen=(\d+)x(\d+)",
               serial,
           )
           if not target:
@@ -623,7 +623,7 @@ jobs:
               'HIOS_INPUT_KEY_EVENT usage=0x04 pressed=0' \
               'HIOS_INPUT_POINTER_MOTION' \
               'HIOS_INPUT_POINTER_BUTTON button=1 pressed=1' \
-              'HIOS_INPUT_POINTER_BUTTON button=1 pressed=0' \\
+              'HIOS_INPUT_POINTER_BUTTON button=1 pressed=0' \
               'HIOS_APP_PREVIEW_OPEN app_id=1001 dock_id=2 backend=preview'; do
               if ! grep -Fq "$required" "$SERIAL"; then
                 echo "QEMU PS/2 input injection did not reach HIOS: missing $required"
