@@ -265,6 +265,48 @@ static void test_field_value_extraction(void)
         HIOS_I2C_HID_BAD_ARGUMENT);
 }
 
+static void test_cross_byte_12_bit_values(void)
+{
+    static const uint8_t descriptor_bytes[] = {
+        0x05u, 0x01u,       /* Usage Page (Generic Desktop) */
+        0x09u, 0x02u,       /* Usage (Mouse) */
+        0xa1u, 0x01u,       /* Collection (Application) */
+        0x09u, 0x30u,       /* Usage (X) */
+        0x15u, 0x00u,       /* Logical Minimum */
+        0x26u, 0xffu, 0x0fu, /* Logical Maximum (4095) */
+        0x75u, 0x0cu,       /* Report Size (12) */
+        0x95u, 0x02u,       /* Report Count (2) */
+        0x81u, 0x02u,       /* Input (Data, Variable, Absolute) */
+        0xc0u
+    };
+    uint8_t raw[HIOS_I2C_HID_DESCRIPTOR_BYTES];
+    hios_i2c_hid_descriptor_t device;
+    hios_i2c_hid_report_layout_t layout;
+    hios_i2c_hid_packet_view_t view;
+    int64_t value = 0;
+    make_device_descriptor(raw, (uint16_t)sizeof(descriptor_bytes));
+    assert(hios_i2c_hid_parse_descriptor(raw, sizeof(raw), &device) ==
+           HIOS_I2C_HID_OK);
+    assert(hios_i2c_hid_parse_report_descriptor(
+        &device, descriptor_bytes, sizeof(descriptor_bytes), &layout) ==
+        HIOS_I2C_HID_OK);
+    assert(layout.field_count == 1u);
+    assert(layout.fields[0].report_size == 12u);
+    assert(layout.fields[0].report_count == 2u);
+    assert(layout.fields[0].bit_offset == 0u);
+
+    /* Two packed 12-bit values: X=0xABC, Y=0x123. */
+    const uint8_t packet[] = {5u, 0u, 0xbcu, 0x3au, 0x12u};
+    assert(hios_i2c_hid_parse_input_packet(
+        &device, &layout, packet, sizeof(packet), &view) == HIOS_I2C_HID_OK);
+    assert(hios_i2c_hid_extract_field_value(
+        &layout.fields[0], &view, 0u, &value) == HIOS_I2C_HID_OK);
+    assert(value == 0xabcu);
+    assert(hios_i2c_hid_extract_field_value(
+        &layout.fields[0], &view, 1u, &value) == HIOS_I2C_HID_OK);
+    assert(value == 0x123u);
+}
+
 static void test_field_usage_bounds(void)
 {
     hios_i2c_hid_report_field_t field;
@@ -438,6 +480,7 @@ int main(void)
     test_report_descriptor_with_report_id();
     test_field_usage_bounds();
     test_field_value_extraction();
+    test_cross_byte_12_bit_values();
     test_input_packet_framing();
     test_input_packet_report_id_and_rejection();
     test_malformed_report_descriptors();
