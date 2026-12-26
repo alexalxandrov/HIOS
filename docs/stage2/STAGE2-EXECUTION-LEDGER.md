@@ -1,0 +1,73 @@
+# Stage 2 execution ledger
+
+- Status: IN PROGRESS
+- Started: 2026-12-26
+- Base: Stage 1 accepted commit `8eedc1798b8f5acf6539a67def102f93e8b374b9`
+- Working branch: `stage2/graphics-foundation-20261226`
+- Scope: graphics foundation and physical input architecture, then display/compositor, materials, desktop integration, sensors and qualification.
+- Stage 2 changes are isolated from `main`; no merge is authorized by this ledger.
+
+## Operating rules
+
+1. Preserve the accepted seL4 foundation and existing security boundaries.
+2. Keep the bounded software renderer as a permanent fallback.
+3. Evaluate donor code component-by-component: exact license, provenance, dependencies, runtime assumptions, and security boundary compatibility.
+4. Keep host-testable pure code separate from hardware-specific services.
+5. Do not claim hardware support based only on host or QEMU tests.
+6. Stop for owner decisions on irreversible or conflicting architecture choices, and for physical tests when the next acceptance gate requires Target 001.
+
+## Work packages
+
+| Package | Scope | Initial gate |
+|---|---|---|
+| GF-1 | Coverage masks, antialiasing primitives, vector path model | Deterministic pixel tests; sanitizers |
+| GF-2 | Path rasterization, clipping, transforms, gradients | Bounded polygon and cubic-path fill, geometry and golden-image tests |
+| GF-3 | Text raster pipeline and shaping adapter boundary | Font fixtures, Unicode, fallback and untrusted-font fuzz tests |
+| GF-4 | HiDPI and color pipeline | Scale and color conversion tests |
+| IN-1 | Input event ABI and Input Broker model | Ordering, capability, timestamp, overflow, malformed-event tests |
+| IN-2 | USB HID/xHCI and keyboard/mouse bring-up | Host-tested boot report decoders; hardware-specific gated tests |
+| DS-1 | Display service isolation and buffer protocol | Capability and fault-injection tests |
+| WM-1 | Window manager and shell interaction | End-to-end event routing tests |
+| LG-1 | Liquid Glass materials and animation | Backdrop/golden-image/performance tests |
+| HW-1 | Sensors, battery, brightness and power | Target-specific validation |
+
+## First implementation slice: GF-1
+
+Add a bounded 8-bit coverage-mask primitive to the existing software graphics core without changing the existing 1-bpp glyph ABI. This is the first reusable foundation for antialiased glyphs and vector edges. It validates geometry, stride, buffer length, premultiplied color, and source/destination overlap before writing pixels.
+
+The primitive is backend-neutral. Future FreeType or path-rasterizer adapters can feed coverage masks without coupling the core to a third-party library.
+
+## Validation record
+
+- Source changes are committed separately from Stage 1.
+- Host compilation and tests must pass before hardware qualification.
+- QEMU/OVMF validation does not prove physical input, color channel correctness, GPU acceleration, or sensor availability.
+
+## Input foundation: IN-1
+
+Added a portable, bounded, single-owner Input Broker core. It defines a versioned event ABI for device lifecycle, pointer motion/buttons/scroll, keyboard usage events, Unicode text, touch, pen, and system buttons. The queue assigns monotonic sequence numbers, validates device capabilities and timestamps, rejects malformed events, reports overflow without overwriting queued input, and preserves active-device state when a removal event cannot be queued.
+
+This is a host-testable model only. It does not yet include xHCI, USB HID report parsing, I2C-HID, keyboard layout translation, Bluetooth, seL4 IPC transport, focus policy, or physical-device support. The owning service must serialize access to this single-owner core.
+
+
+## Font donor decision
+
+The donor review rejects upstream stb_truetype as an in-process parser for untrusted font files because its own header warns that offsets are not range-checked and malformed fonts can cause arbitrary memory reads. FreeType 2 + HarfBuzz are the preferred candidates for a separately isolated Font Service, pending exact module, license, dependency, memory-budget and fuzzing review. No third-party font code has been imported.
+
+## USB HID boot report decoding
+
+Added pure, host-testable USB HID boot-protocol keyboard and mouse report decoders. Keyboard reports produce modifier/key transitions and reject rollover, duplicate usages, reserved-byte corruption, and out-of-range usages without changing decoder state. Mouse reports produce relative pointer deltas, button transitions, and optional wheel deltas. Both decoders publish an entire report's events atomically through the broker; if the queue is full, the decoder state is not advanced and the caller must retain/retry the raw report.
+
+This does not implement xHCI, USB enumeration, HID descriptor parsing, interrupt transfers, DMA, PS/2, I2C-HID, Bluetooth, touchpad gestures, or physical-device qualification.
+
+## Vector rasterization foundation
+
+Added a bounded even-odd polygon fill primitive using 16.16 fixed-point vertices, caller-supplied intersection workspace, scanline intersection sorting, and adaptive 2x2/4x4 supersampled coverage. The renderer clips to the destination surface, bounds coordinate range and work area, rejects overlapping buffers, and blends through the shared 8-bit coverage-mask path. This is a polygon rasterizer foundation; Bézier path commands, transforms, gradients, stroke joins/caps, multiple contours, and full path semantics remain future work.
+
+## Cubic path command layer
+
+Added a bounded single-contour path API with move, line, cubic Bézier, and close commands. Cubic segments are flattened into 16 fixed subdivisions using 16.16 fixed-point de Casteljau interpolation and rendered by the polygon coverage rasterizer. The path workspace is caller-owned and fixed-capacity. This provides smooth rounded-geometry primitives for future Dock, window and panel rendering. Adaptive curve subdivision, multiple contours/holes, affine transforms, strokes, joins/caps and gradients remain future work.
+
+## Liquid Glass rounded-edge correction
+
+The glass panel path now applies a 4x4 coverage mask to the blur itself, not only to tint and border. Pixels outside the rounded panel retain the original backdrop; edge pixels blend the blurred backdrop by fractional coverage. Tint, reflection and the one-pixel border use the same coverage model. This removes the previous hard pixel corner and avoids blurring the backdrop outside the panel's rounded silhouette.
