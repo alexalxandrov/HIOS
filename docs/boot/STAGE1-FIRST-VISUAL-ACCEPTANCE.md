@@ -35,6 +35,18 @@ This is the first recorded visual confirmation on the user's machine. Treat this
 - Regression coverage: `tests/c/hios_gfx_menubar_test.c` now checks the rendered 7×7 cell matrix, including the full horizontal rails and the offset slider handles.
 - Validation status: code and test changes are committed to the PR branch. Exact-head GitHub Actions is running; physical Target 001 visual confirmation remains pending.
 
+## Automated validation — 2026-12-26
+
+Corrected source/test tree: `ce4002fdfb22d208760d213594c34cef8b5b562e`.
+
+- Graphics Host Core passed strict GCC regression tests, ASan/UBSan, and CMake/CTest (**15/15**). The Menu Bar renderer reported **88 checks**, including all 49 cells of the replacement Control Center slider glyph.
+- Host-side Python tests passed.
+- Native bootstrap/QEMU passed **10/10** independent cold boots and all four Supervisor timeout/rollback fault-injection scenarios.
+- UEFI/GRUB2/OVMF passed **10/10** independent cold boots from the removable GPT/FAT32 image. Each boot reached the Stage 1 desktop marker and verified **588 GOP banner pixels**; the desktop scanout readback reported **9 samples**, checksum `0x80f680cb20342c11`.
+- Exact CI runs: [Graphics Host Core](https://github.com/alexalxandrov/HIOS/actions/runs/51926805401), [QEMU/bootstrap](https://github.com/alexalxandrov/HIOS/actions/runs/51926805362), [UEFI/OVMF](https://github.com/alexalxandrov/HIOS/actions/runs/51926805383), [Python tests](https://github.com/alexalxandrov/HIOS/actions/runs/51926805353).
+
+These are host/emulator validation results. They do **not** replace the physical visual retest of the corrected glyph, and they do not establish physical keyboard/mouse support, color GOP output, hardware acceleration, or complete desktop functionality.
+
 ## Scope boundary
 
 This document records observed state and work items. It does not claim that input, color, visual fidelity or complete OS functionality are implemented.
