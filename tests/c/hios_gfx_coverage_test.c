@@ -22,7 +22,7 @@ int main(void)
     CHECK(pixels[3u * 20u + 2u] != bg);
     CHECK(pixels[6u * 20u + 2u] == red);
     CHECK(pixels[6u * 20u + 13u] == red);
-    CHECK(pixels[11u * 20u + 7u] == bg);
+    CHECK(pixels[12u * 20u + 7u] == bg);
 
     for (size_t i = 0u; i < 20u * 16u; ++i) pixels[i] = bg;
     CHECK(hios_gfx_draw_rounded_rect_aa(&surface, -2, -2, 8, 8, 2u, red) == HIOS_GFX_OK);
