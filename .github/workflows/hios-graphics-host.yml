@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/software-graphics-core-20261224
+      - stage2/graphics-foundation-20261226
     paths:
       - 'services/graphics/**'
       - 'tests/c/hios_graphics_test.c'
