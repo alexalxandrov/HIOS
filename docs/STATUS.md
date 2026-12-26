@@ -71,10 +71,10 @@ Branch feature/input-i8042-bringup-20261226 adds a Set-1 keyboard decoder, PS/2 
 - Root bootstrap receives exact I/O-port capabilities for 0x60 and 0x64. It polls at most eight bytes per pass and routes normalized key/pointer events to the desktop bridge.
 - The mouse path performs bounded AUX enable: 0xA8 controller command, 0xD4 auxiliary routing, 0xF4 mouse data enable, and required 0xFA ACK. Input-buffer and ACK waits are bounded. A single retry occurs only on explicit 0xFE RESEND. Missing ACK leaves keyboard polling active.
 - seL4 I/O-port capability authorizes both input and output; HIOS limits writes to those three AUX bytes. No controller command-byte rewrite, keyboard reset/reconfiguration, DMA, PCI bus mastering or IRQ setup is performed. Port capabilities stay in the root bootstrap and are not delegated.
-- Input Host Core [run #52004810716](https://github.com/alexalxandrov/HIOS/actions/runs/52004810716): **PASS** — strict warnings, ASan/UBSan and CMake/CTest.
-- Host Python tests [run #52004810710](https://github.com/alexalxandrov/HIOS/actions/runs/52004810710): **PASS**. seL4 hosted refinement [run #52004810718](https://github.com/alexalxandrov/HIOS/actions/runs/52004810718): **PASS**.
-- Bootstrap/QEMU [run #52004810703](https://github.com/alexalxandrov/HIOS/actions/runs/52004810703): **PASS**, including exact-head seL4 build, QEMU boot and Supervisor timeout/rollback fault-injection.
-- UEFI/OVMF [run #52004810694](https://github.com/alexalxandrov/HIOS/actions/runs/52004810694): **PASS**. Main serial trace contains AUX ACK, keyboard/pointer device registration, A make/break, pointer motion and left-button down/up. Ten independent cold boots all contain AUX ACK, i8042 READY and final idle-loop markers. Image SHA-256: 8f7a82f69fec25c03132c668e3e3e417f44e10025415954d1d88ef67e7c6b253; unsigned developer image, not Secure Boot qualified.
+- Input Host Core [run #52008846860](https://github.com/alexalxandrov/HIOS/actions/runs/52008846860): **PASS** — strict warnings, ASan/UBSan and CMake/CTest.
+- Host Python tests [run #52008846871](https://github.com/alexalxandrov/HIOS/actions/runs/52008846871): **PASS**. seL4 hosted refinement [run #52008846865](https://github.com/alexalxandrov/HIOS/actions/runs/52008846865): **PASS**.
+- Bootstrap/QEMU [run #52008846867](https://github.com/alexalxandrov/HIOS/actions/runs/52008846867): **PASS**, including exact-head seL4 build, QEMU boot and Supervisor timeout/rollback fault-injection.
+- UEFI/OVMF [run #52008846857](https://github.com/alexalxandrov/HIOS/actions/runs/52008846857): **PASS**. Main serial trace contains AUX ACK, keyboard/pointer device registration, A make/break, pointer motion and left-button down/up. Ten independent cold boots all contain AUX ACK, i8042 READY and final idle-loop markers. Image SHA-256: eb3e93de56afecc609224faf2cf9b74f37101ff277270ba77f21246b4db30359; unsigned developer image, not Secure Boot qualified.
 - Exact implementation and physical qualification gates: [Target 001 input bring-up plan](target-001/INPUT-BRINGUP-PLAN.md).
 
 **Not physically qualified:** Target 001 keyboard bytes, AUX mouse reports, pointer interaction, Synaptics I2C-HID touchpad or Wacom. USB xHCI, Russian keyboard layout, isolated Input Service TCB, and production focus/security policy remain open.
@@ -96,7 +96,7 @@ A new host-side HID-over-I2C parser has been added under services/input:
 - Parses bounded HID report-descriptor item structure, including Report ID, Input report bit lengths, explicit/ranged usages, collection context, logical bounds, bit offsets and bounded global/collection stacks.
 - Extracts signed and unsigned little-endian bit-packed scalar values from validated reports, including Report ID prefix handling.
 - Validates length-prefixed input packets, report IDs, reset-complete and spurious-interrupt states.
-- Host tests [run #52008614817](https://github.com/alexalxandrov/HIOS/actions/runs/52008614817): **PASS**, including strict warnings, ASan/UBSan and CMake/CTest.
+- Host tests [run #52008846860](https://github.com/alexalxandrov/HIOS/actions/runs/52008846860): **PASS**, including strict warnings, ASan/UBSan and CMake/CTest.
 
 This is a host-tested descriptor, field-layout and scalar-extraction foundation, not a complete HID multitouch stack. There is no ACPI namespace evaluator, LPSS/DesignWare I2C driver, I2C bus access, generic HID usage-value parser or multitouch event normalizer yet. Target 001's parent I2C controller, bus address, ACPI resources, HID descriptor address and GPIO interrupt remain unknown. No physical touchpad access or reset has been performed. See [Synaptics I2C-HID plan](target-001/I2C-HID-SYNA30A0-PLAN.md).
 ## 2026-12-25 — GOP execute policy decision accepted (PR #92)
