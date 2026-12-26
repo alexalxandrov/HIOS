@@ -484,7 +484,6 @@ jobs:
             -drive if=none,id=uefi-usb,format=raw,file="$OUT/hios-uefi-usb.img" \
             -device qemu-xhci,id=xhci \
             -device usb-storage,bus=xhci.0,drive=uefi-usb,removable=on \
-            -device ps2-mouse \
             > "$QEMU_LOG" 2>&1 &
           qemu_pid=$!
           marker_seen=0
@@ -540,6 +539,8 @@ jobs:
 
           transcript = [drain()]
           for command in (
+              "info mice",
+              "mouse_set 0",
               "sendkey a",
               "mouse_move 45 35",
               "mouse_button 1",
@@ -568,6 +569,8 @@ jobs:
             cat "$SERIAL"
             for required in \
               'HIOS_INPUT_DEVICE_ADDED' \
+              'capabilities=0x00000002' \
+              'capabilities=0x00000001' \
               'HIOS_INPUT_KEY_EVENT usage=0x04 pressed=1' \
               'HIOS_INPUT_KEY_EVENT usage=0x04 pressed=0' \
               'HIOS_INPUT_POINTER_MOTION' \
