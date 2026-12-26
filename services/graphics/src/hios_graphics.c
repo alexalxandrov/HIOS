@@ -399,9 +399,12 @@ hios_gfx_status_t hios_gfx_draw_coverage_mask(
     if (width == 0u || height == 0u) return HIOS_GFX_OK;
     if (coverage == NULL || stride_bytes < width)
         return HIOS_GFX_BAD_ARGUMENT;
+    if (stride_bytes > HIOS_GFX_MAX_DIMENSION)
+        return HIOS_GFX_BAD_GEOMETRY;
 
     const uint64_t required = (uint64_t)stride_bytes * height;
-    if (required > SIZE_MAX || required > coverage_bytes)
+    if (required > SIZE_MAX || required > HIOS_GFX_MAX_SURFACE_PIXELS ||
+        required > coverage_bytes)
         return HIOS_GFX_BUFFER_TOO_SMALL;
 
     const size_t surface_bytes =
