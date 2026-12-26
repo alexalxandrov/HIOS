@@ -168,6 +168,14 @@ if(BUILD_TESTING)
   target_compile_options(hios-graphics-coverage-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
   add_test(NAME hios-graphics-coverage COMMAND hios-graphics-coverage-test)
 
+
+  add_executable(hios-graphics-a8-test
+    ../../tests/c/hios_gfx_a8_test.c
+    src/hios_graphics.c)
+  target_include_directories(hios-graphics-a8-test PRIVATE include)
+  target_compile_options(hios-graphics-a8-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
+  add_test(NAME hios-graphics-a8 COMMAND hios-graphics-a8-test)
+
   add_executable(hios-desktop-boot-test
     ../../tests/c/hios_desktop_boot_test.c
     ../../bootstrap/src/hios_desktop_boot.c)
