@@ -148,6 +148,21 @@ int main(void)
   CHECK(backdrop[5u*16u+8u]!=0xff808080u);
   CHECK((backdrop[5u*16u+8u] >> 24)==0xffu);
   CHECK(hios_gfx_draw_glass_panel(&glass,2,2,12,8,&dark,scratch,1u)==HIOS_GFX_BUFFER_TOO_SMALL);
+
+  /* Rounded glass silhouettes must preserve partial 4x4 edge coverage. */
+  for(uint32_t yy=0;yy<12u;++yy) for(uint32_t xx=0;xx<16u;++xx)
+    backdrop[yy*16u+xx]=0xff808080u;
+  hios_gfx_glass_style_t aa = {
+    .tint=UINT32_C(0x80808080), .border=0u, .reflection=0u,
+    .corner_radius=4u, .reflection_height=0u, .blur_radius=0u,
+    .reserved={0u,0u,0u}
+  };
+  CHECK(hios_gfx_draw_glass_panel(&glass,2,2,12,8,&aa,NULL,0u)==HIOS_GFX_OK);
+  CHECK(backdrop[2u*16u+2u]==0xff808080u);
+  const uint32_t edge_pixel=backdrop[2u*16u+3u];
+  CHECK(edge_pixel!=0xff808080u);
+  CHECK((edge_pixel&0xffu)>0x80u && (edge_pixel&0xffu)<0xc0u);
+
   dark.corner_radius=100u;
   CHECK(hios_gfx_draw_glass_panel(&glass,2,2,12,8,&dark,scratch,sizeof(scratch))==HIOS_GFX_BAD_GEOMETRY);
  }
