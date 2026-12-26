@@ -6,8 +6,84 @@
 typedef struct {
     uint32_t report_size;
     uint32_t report_count;
+    uint32_t usage_page;
+    int64_t logical_minimum;
+    int64_t logical_maximum;
     uint8_t report_id;
 } hios_hid_global_state_t;
+
+typedef struct {
+    uint32_t explicit_usages[HIOS_I2C_HID_MAX_USAGES_PER_FIELD];
+    uint32_t usage_minimum;
+    uint32_t usage_maximum;
+    uint8_t explicit_usage_count;
+    uint8_t has_usage_minimum;
+    uint8_t has_usage_maximum;
+} hios_hid_local_state_t;
+
+typedef struct {
+    uint32_t usage;
+    uint32_t usage_page;
+    uint8_t type;
+} hios_hid_collection_t;
+
+static int32_t read_signed_item(const uint8_t *bytes, size_t length)
+{
+    const uint32_t value = read_le_item(bytes, length);
+    if (length == 0u) return 0;
+    if (length == 1u) return (int8_t)value;
+    if (length == 2u) return (int16_t)value;
+    return (int32_t)value;
+}
+
+static uint32_t make_usage(uint32_t value, size_t length,
+                           uint32_t usage_page)
+{
+    if (length == 4u) return value;
+    return ((usage_page & UINT32_C(0xffff)) << 16) |
+           (value & UINT32_C(0xffff));
+}
+
+static void clear_local_state(hios_hid_local_state_t *local)
+{
+    memset(local, 0, sizeof(*local));
+}
+
+static hios_input_i2c_hid_status_t validate_local_usages(
+    const hios_hid_local_state_t *local)
+{
+    if (local->has_usage_minimum != local->has_usage_maximum)
+        return HIOS_I2C_HID_BAD_REPORT_DESCRIPTOR;
+    if (local->has_usage_minimum != 0u) {
+        if (local->explicit_usage_count != 0u ||
+            (local->usage_minimum >> 16) != (local->usage_maximum >> 16) ||
+            (local->usage_minimum & UINT32_C(0xffff)) >
+                (local->usage_maximum & UINT32_C(0xffff)))
+            return HIOS_I2C_HID_BAD_REPORT_DESCRIPTOR;
+    }
+    return HIOS_I2C_HID_OK;
+}
+
+static void copy_local_usages(
+    hios_i2c_hid_report_field_t *field,
+    const hios_hid_global_state_t *global,
+    const hios_hid_local_state_t *local)
+{
+    field->usage_page = global->usage_page;
+    field->usage_count = local->explicit_usage_count;
+    for (size_t i = 0u; i < local->explicit_usage_count; ++i) {
+        field->usages[i] = local->explicit_usages[i];
+        if (i == 0u && (field->usages[i] >> 16) != 0u)
+            field->usage_page = field->usages[i] >> 16;
+    }
+
+    if (local->has_usage_minimum != 0u) {
+        field->has_usage_range = 1u;
+        field->usage_minimum = local->usage_minimum & UINT32_C(0xffff);
+        field->usage_maximum = local->usage_maximum & UINT32_C(0xffff);
+        field->usage_page = local->usage_minimum >> 16;
+    }
+}
 
 static uint16_t read_le16(const uint8_t *bytes)
 {
@@ -96,8 +172,10 @@ hios_input_i2c_hid_status_t hios_i2c_hid_parse_report_descriptor(
         return HIOS_I2C_HID_BAD_REPORT_DESCRIPTOR;
 
     uint32_t input_bits[HIOS_I2C_HID_REPORT_ID_COUNT] = {0u};
-    hios_hid_global_state_t global = {0u, 0u, 0u};
+    hios_hid_global_state_t global = {0u, 0u, 0u, 0, 0, 0u};
     hios_hid_global_state_t global_stack[HIOS_I2C_HID_MAX_GLOBAL_STACK];
+    hios_hid_collection_t collection_stack[HIOS_I2C_HID_MAX_COLLECTION_DEPTH];
+    hios_hid_local_state_t local;
     size_t global_depth = 0u;
     size_t collection_depth = 0u;
     int saw_input_without_id = 0;
@@ -105,6 +183,8 @@ hios_input_i2c_hid_status_t hios_i2c_hid_parse_report_descriptor(
     size_t offset = 0u;
 
     memset(global_stack, 0, sizeof(global_stack));
+    memset(collection_stack, 0, sizeof(collection_stack));
+    clear_local_state(&local);
 
     while (offset < bytes_length) {
         const uint8_t prefix = bytes[offset++];
@@ -134,6 +214,21 @@ hios_input_i2c_hid_status_t hios_i2c_hid_parse_report_descriptor(
 
         if (item_type == 1u) {
             switch (item_tag) {
+            case 0u: /* Usage Page */
+                global.usage_page = item_size == 4u
+                    ? value : (value & UINT32_C(0xffff));
+                break;
+            case 1u: /* Logical Minimum */
+                global.logical_minimum = read_signed_item(
+                    &bytes[offset - item_size], item_size);
+                break;
+            case 2u: /* Logical Maximum */
+                global.logical_maximum = global.logical_minimum < 0
+                    ? read_signed_item(&bytes[offset - item_size], item_size)
+                    : (int64_t)value;
+                if (global.logical_maximum < global.logical_minimum)
+                    return HIOS_I2C_HID_BAD_REPORT_DESCRIPTOR;
+                break;
             case 7u: /* Report Size */
                 if (value == 0u || value > 32u)
                     return HIOS_I2C_HID_BAD_REPORT_DESCRIPTOR;
@@ -145,7 +240,8 @@ hios_input_i2c_hid_status_t hios_i2c_hid_parse_report_descriptor(
                 global.report_id = (uint8_t)value;
                 break;
             case 9u: /* Report Count */
-                if (value == 0u || value > HIOS_I2C_HID_MAX_REPORT_BYTES * 8u)
+                if (value == 0u ||
+                    value > HIOS_I2C_HID_MAX_REPORT_BYTES * 8u)
                     return HIOS_I2C_HID_BAD_REPORT_DESCRIPTOR;
                 global.report_count = value;
                 break;
@@ -167,8 +263,38 @@ hios_input_i2c_hid_status_t hios_i2c_hid_parse_report_descriptor(
             continue;
         }
 
-        if (item_type != 0u)
+        if (item_type == 2u) {
+            const uint32_t usage = make_usage(
+                value, item_size, global.usage_page);
+            switch (item_tag) {
+            case 0u: /* Usage */
+                if (local.explicit_usage_count >=
+                    HIOS_I2C_HID_MAX_USAGES_PER_FIELD)
+                    return HIOS_I2C_HID_LIMIT_EXCEEDED;
+                local.explicit_usages[local.explicit_usage_count++] = usage;
+                break;
+            case 1u: /* Usage Minimum */
+                if (local.has_usage_minimum != 0u)
+                    return HIOS_I2C_HID_BAD_REPORT_DESCRIPTOR;
+                local.usage_minimum = usage;
+                local.has_usage_minimum = 1u;
+                break;
+            case 2u: /* Usage Maximum */
+                if (local.has_usage_maximum != 0u)
+                    return HIOS_I2C_HID_BAD_REPORT_DESCRIPTOR;
+                local.usage_maximum = usage;
+                local.has_usage_maximum = 1u;
+                break;
+            case 10u: /* Delimiter sets are intentionally unsupported. */
+                return HIOS_I2C_HID_BAD_REPORT_DESCRIPTOR;
+            default:
+                break;
+            }
             continue;
+        }
+
+        if (item_type != 0u)
+            return HIOS_I2C_HID_BAD_REPORT_DESCRIPTOR;
 
         switch (item_tag) {
         case 8u:  /* Input */
@@ -176,6 +302,10 @@ hios_input_i2c_hid_status_t hios_i2c_hid_parse_report_descriptor(
         case 11u: { /* Feature */
             if (item_size == 0u)
                 return HIOS_I2C_HID_BAD_REPORT_DESCRIPTOR;
+            const hios_input_i2c_hid_status_t local_status =
+                validate_local_usages(&local);
+            if (local_status != HIOS_I2C_HID_OK) return local_status;
+
             uint32_t checked_bits = 0u;
             if (add_report_bits(
                     &checked_bits, global.report_size,
@@ -192,27 +322,69 @@ hios_input_i2c_hid_status_t hios_i2c_hid_parse_report_descriptor(
                     saw_input_without_id = 1;
                 else
                     saw_input_with_id = 1;
+
+                if (layout_out->field_count >= HIOS_I2C_HID_MAX_FIELDS)
+                    return HIOS_I2C_HID_LIMIT_EXCEEDED;
+                hios_i2c_hid_report_field_t *field =
+                    &layout_out->fields[layout_out->field_count++];
+                memset(field, 0, sizeof(*field));
+                copy_local_usages(field, &global, &local);
+                field->logical_minimum = global.logical_minimum;
+                field->logical_maximum = global.logical_maximum;
+                field->bit_offset = *report_bits - checked_bits;
+                field->report_size = global.report_size;
+                field->report_count = global.report_count;
+                field->report_id = global.report_id;
+                field->flags = (uint16_t)value;
+                if (collection_depth != 0u) {
+                    const hios_hid_collection_t *collection =
+                        &collection_stack[collection_depth - 1u];
+                    field->collection_usage = collection->usage;
+                    field->collection_usage_page = collection->usage_page;
+                    field->collection_type = collection->type;
+                }
             }
+            clear_local_state(&local);
             break;
         }
-        case 10u: /* Collection */
-            if (item_size == 0u)
+        case 10u: { /* Collection */
+            if (item_size == 0u ||
+                validate_local_usages(&local) != HIOS_I2C_HID_OK)
                 return HIOS_I2C_HID_BAD_REPORT_DESCRIPTOR;
             if (collection_depth >= HIOS_I2C_HID_MAX_COLLECTION_DEPTH)
                 return HIOS_I2C_HID_LIMIT_EXCEEDED;
-            ++collection_depth;
+            hios_hid_collection_t *collection =
+                &collection_stack[collection_depth++];
+            memset(collection, 0, sizeof(*collection));
+            collection->type = (uint8_t)value;
+            if (local.explicit_usage_count != 0u) {
+                collection->usage = local.explicit_usages[0] & UINT32_C(0xffff);
+                collection->usage_page =
+                    local.explicit_usages[0] >> 16;
+            } else if (local.has_usage_minimum != 0u) {
+                collection->usage = local.usage_minimum & UINT32_C(0xffff);
+                collection->usage_page = local.usage_minimum >> 16;
+            } else {
+                collection->usage_page = global.usage_page;
+            }
+            clear_local_state(&local);
             break;
+        }
         case 12u: /* End Collection */
             if (item_size != 0u || collection_depth == 0u)
                 return HIOS_I2C_HID_BAD_REPORT_DESCRIPTOR;
             --collection_depth;
+            clear_local_state(&local);
             break;
         default:
+            clear_local_state(&local);
             break;
         }
     }
 
     if (collection_depth != 0u || global_depth != 0u ||
+        local.explicit_usage_count != 0u ||
+        local.has_usage_minimum != 0u || local.has_usage_maximum != 0u ||
         (saw_input_without_id && saw_input_with_id) ||
         (!saw_input_without_id && !saw_input_with_id))
         return HIOS_I2C_HID_BAD_REPORT_DESCRIPTOR;
@@ -220,6 +392,8 @@ hios_input_i2c_hid_status_t hios_i2c_hid_parse_report_descriptor(
     hios_i2c_hid_report_layout_t layout;
     memset(&layout, 0, sizeof(layout));
     layout.has_report_ids = saw_input_with_id != 0 ? 1u : 0u;
+    memcpy(layout.fields, layout_out->fields, sizeof(layout.fields));
+    layout.field_count = layout_out->field_count;
 
     for (size_t id = 0u; id < HIOS_I2C_HID_REPORT_ID_COUNT; ++id) {
         if (input_bits[id] == 0u) continue;
@@ -248,6 +422,36 @@ hios_input_i2c_hid_status_t hios_i2c_hid_parse_report_descriptor(
     *layout_out = layout;
     return HIOS_I2C_HID_OK;
 }
+
+hios_input_i2c_hid_status_t hios_i2c_hid_field_usage(
+    const hios_i2c_hid_report_field_t *field,
+    uint32_t element_index,
+    uint32_t *usage_page_out,
+    uint32_t *usage_out)
+{
+    if (field == NULL || usage_page_out == NULL || usage_out == NULL ||
+        element_index >= field->report_count)
+        return HIOS_I2C_HID_BAD_ARGUMENT;
+
+    *usage_page_out = field->usage_page;
+    *usage_out = 0u;
+    if (field->usage_count != 0u) {
+        const uint32_t index = element_index < field->usage_count
+            ? element_index : (uint32_t)field->usage_count - 1u;
+        const uint32_t packed = field->usages[index];
+        if ((packed >> 16) != 0u)
+            *usage_page_out = packed >> 16;
+        *usage_out = packed & UINT32_C(0xffff);
+    } else if (field->has_usage_range != 0u) {
+        const uint32_t last = field->usage_maximum;
+        const uint32_t range_length = last - field->usage_minimum;
+        const uint32_t value = element_index < range_length
+            ? field->usage_minimum + element_index : last;
+        *usage_out = value;
+    }
+    return HIOS_I2C_HID_OK;
+}
+
 
 hios_input_i2c_hid_status_t hios_i2c_hid_parse_input_packet(
     const hios_i2c_hid_descriptor_t *device_descriptor,
