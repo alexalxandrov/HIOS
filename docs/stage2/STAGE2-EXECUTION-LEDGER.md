@@ -3,7 +3,7 @@
 - Status: IN PROGRESS — GF-1, bounded GF-2 geometry/material clipping, IN-1/IN-2 host decoders, Display control-plane TCB and GOP PTE audit are integrated into `main`.
 - Started: 2026-12-26
 - Base: Stage 1 accepted commit `8eedc1798b8f5acf6539a67def102f93e8b374b9`
-- Integrated milestones: PR #98 (GF-1), #106 (Input Broker/HID), #109 (polygon/cubic paths), #111 (resident Display control plane), #112 (GOP PTE audit), #113 (rounded blur clipping).
+- Integrated milestones: PR #98 (GF-1), #106 (Input Broker/HID), #109 (polygon/cubic paths), #111 (resident Display control plane), #112 (GOP PTE audit), #113 (rounded blur clipping), #115 (1–8-page child/service RX and debug profile).
 - Scope: graphics foundation, input architecture, display/compositor, materials, desktop integration, sensors and qualification.
 - Stage 2 is a set of incrementally merged work packages; this ledger tracks remaining work and acceptance gates.
 
@@ -27,10 +27,10 @@
 | IN-1 | Input event ABI and Input Broker model | **MERGED #106** — ordering, capability, timestamp, overflow and malformed-event tests |
 | IN-2 | USB HID/xHCI and keyboard/mouse bring-up | **PARTIAL MERGED #106** — host-tested boot report decoders; xHCI, enumeration, interrupt/DMA and physical devices remain |
 | DS-1 | Display service isolation and buffer protocol | **PARTIAL MERGED #111** — resident Display TCB, separate CSpace/VSpace/ASID, private IPC page, response Notification, quotas and rollback. Zero GOP/framebuffer/device-memory caps; Bootstrap remains scanout writer |
-| WX-1 | X64 W^X and GOP PTE policy | **PARTIAL MERGED #107/#112** — frame sealing, GOP Execute denial, effective leaf-PTE XD/UC readback; formal proof, X86-32 and arbitrary alias closure remain |
+| WX-1 | X64 W^X and GOP PTE policy | **PARTIAL MERGED #107/#112/#115** — child/service 1–8-page RX mapping, per-frame sealing, GOP Execute denial and effective leaf-PTE XD/UC readback; formal proof, X86-32 and arbitrary alias closure remain |
 | WM-1 | Window manager and shell interaction | End-to-end event routing tests |
 | LG-1 | Liquid Glass materials and animation | **PARTIAL MERGED #113** — rounded backdrop blur is coverage-clipped; animation, golden-image and performance qualification remain |
-| HW-1 | Sensors, battery, brightness and power | Target-specific validation |
+| HW-1 | Physical Target 001 boot and sensors/power | **READY FOR PHYSICAL BOOT RETEST** — current 128 MiB UEFI image passed 10/10 QEMU and 10/10 OVMF cold boots; physical Target 001 test pending. See [PHYSICAL-BOOT-TEST.md](../target-001/PHYSICAL-BOOT-TEST.md) |
 
 ## First implementation slice: GF-1
 

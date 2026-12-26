@@ -1,4 +1,4 @@
-## 2026-12-26 — current main integration checkpoint (PRs #96, #98, #106–#113)
+## 2026-12-26 — current main integration checkpoint (PRs #96, #98, #106–#115)
 
 The accepted Stage 1 desktop and the initial Stage 2 graphics/input/display foundations are integrated into main.
 
@@ -11,6 +11,7 @@ The accepted Stage 1 desktop and the initial Stage 2 graphics/input/display foun
 - PR [#111](https://github.com/alexalxandrov/HIOS/pull/111) merged: generation-tagged resident Display TCB with separate CSpace/VSpace/ASID, private IPC page, attenuated response Notification, resource quotas and rollback journal. It has zero GOP/framebuffer/device-memory capabilities; Bootstrap remains scanout writer. Exact-head QEMU passed 10 cold boots and Display/Supervisor fault matrices; UEFI/OVMF passed 10 cold boots at 1920x1080 with GOP banner readback.
 - PR [#112](https://github.com/alexalxandrov/HIOS/pull/112) merged: debug-build effective GOP leaf-PTE audit. It verifies exact frame identity, XD/RW/Present, no Execute authority, PAT index 3 and live IA32_PAT_MSR UC encoding. Exact-head OVMF validated this on 10 cold boots.
 - PR [#113](https://github.com/alexalxandrov/HIOS/pull/113) merged: backdrop blur is clipped by the same antialiased rounded coverage as tint, reflection and border. Graphics CI passed 132 assertions in normal and ASan/UBSan builds plus 17/17 CTest.
+- PR [#115](https://github.com/alexalxandrov/HIOS/pull/115) merged: bounded 1–8-page RX ELF contract for child and service images; per-page staging, staging unmap, executable-frame sealing and RX-only mapping; expanded CSpace slots/resource quotas; server private page moved beyond the image; switchable Debug (-Og/-g3/frame pointers) and Release (-Oz/NDEBUG) child profiles. Exact-head tests: 112 Python tests, 18 C ELF checks, 10/10 QEMU cold boots and 10/10 UEFI/OVMF cold boots. The OVMF image is 128 MiB GPT/FAT32 and its exact-source SHA-256 is `97d6e0913aaf6fde561ac36ec7f5b83a21b9bb802c017ccebb9b370e19c38aae`; [evidence and image workflow](https://github.com/alexalxandrov/HIOS/actions/runs/51991471724). It is unsigned and not Secure Boot qualified.
 
 ### Current boundaries
 
@@ -21,7 +22,7 @@ The accepted Stage 1 desktop and the initial Stage 2 graphics/input/display foun
 - The GOP marker is a stable structured debug event, not a complete XNU/KDEBUG-style logging/trace subsystem. ADR-0011 records the donor policy and future diagnostic direction.
 - Remaining graphics work includes adaptive/multi-contour paths, affine transforms, strokes/joins/caps, gradients, full font shaping/rasterization, HiDPI/color pipeline, channel-mask validation and golden-image qualification.
 - The Input Broker and boot-report decoders are host-tested models; xHCI/USB enumeration, interrupt/DMA path, physical keyboard/mouse and integrated desktop event routing are not qualified.
-- Physical Target 001 retest, physical scanout ownership transfer, GPU acceleration, sensors and complete desktop-OS qualification remain outstanding.
+- Physical Target 001 retest of the current PR #115 image is the immediate next gate. Physical scanout ownership transfer, GPU acceleration, sensors and complete desktop-OS qualification remain outstanding.
 - Stacked predecessor PRs #93–#105 and #97 were closed as superseded by the integrated PRs above; their accepted code was ported or replaced through the current main integration chain.
 
 ## 2026-12-26 — first owner-observed graphical output
