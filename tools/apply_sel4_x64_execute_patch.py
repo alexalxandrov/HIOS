@@ -473,6 +473,58 @@ def main() -> int:
     )
 
     edit(
+        "src/arch/x86/kernel/vspace.c",
+        "static exception_t performX86PageInvocationMapPTE(cap_t cap, cte_t *ctSlot, pte_t *ptSlot, pte_t pte,\n"
+        "                                                  vspace_root_t *vspace)\n"
+        "{\n"
+        "    ctSlot->cap = cap;\n"
+        "    *ptSlot = pte;\n"
+        "    invalidatePageStructureCacheASID(pptr_to_paddr(vspace), cap_frame_cap_get_capFMappedASID(cap),\n"
+        "                                     SMP_TERNARY(tlb_bitmap_get(vspace), 0));\n"
+        "    return EXCEPTION_NONE;\n"
+        "}",
+        "static exception_t performX86PageInvocationMapPTE(cap_t cap, cte_t *ctSlot, pte_t *ptSlot, pte_t pte,\n"
+        "                                                  vspace_root_t *vspace)\n"
+        "{\n"
+        "    *ptSlot = pte;\n"
+        "#if defined(CONFIG_DEBUG_BUILD) && defined(CONFIG_ARCH_X86_64)\n"
+        "    if (cap_frame_cap_get_capFIsDevice(cap)) {\n"
+        "        static bool_t hios_device_pte_audit_logged = false;\n"
+        "        const paddr_t pte_paddr = pte_ptr_get_page_base_address(ptSlot);\n"
+        "        const paddr_t cap_paddr = pptr_to_paddr((void *)cap_frame_cap_get_capFBasePtr(cap));\n"
+        "        const word_t xd = pte_ptr_get_xd(ptSlot);\n"
+        "        const word_t pat = pte_ptr_get_pat(ptSlot);\n"
+        "        const word_t pcd = pte_ptr_get_cache_disabled(ptSlot);\n"
+        "        const word_t pwt = pte_ptr_get_write_through(ptSlot);\n"
+        "        const word_t pat_index = (pat << 2) | (pcd << 1) | pwt;\n"
+        "        const word_t writable = pte_ptr_get_read_write(ptSlot);\n"
+        "        const word_t present = pte_ptr_get_present(ptSlot);\n"
+        "        const word_t execute_authority = cap_frame_cap_get_capFExecute(cap);\n"
+        "        if (pte_paddr != cap_paddr || xd != 1 || pat_index != 3 ||\n"
+        "            writable != 1 || present != 1 || execute_authority != 0) {\n"
+        "            printf(\"HIOS_GOP_PTE_AUDIT_ERROR cap_paddr=0x%lx pte_paddr=0x%lx xd=%lu pat=%lu pcd=%lu pwt=%lu pat_index=%lu rw=%lu present=%lu execute_cap=%lu\\n\",\n"
+        "                   (word_t)cap_paddr, (word_t)pte_paddr, xd, pat, pcd, pwt,\n"
+        "                   pat_index, writable, present, execute_authority);\n"
+        "            *ptSlot = makeUserPTEInvalid();\n"
+        "            current_syscall_error.type = seL4_IllegalOperation;\n"
+        "            return EXCEPTION_SYSCALL_ERROR;\n"
+        "        }\n"
+        "        if (!hios_device_pte_audit_logged) {\n"
+        "            printf(\"HIOS_GOP_PTE_AUDIT device=1 paddr=0x%lx xd=%lu pat=%lu pcd=%lu pwt=%lu pat_index=%lu rw=%lu present=%lu execute_cap=0 memory_type=UC\\n\",\n"
+        "                   (word_t)pte_paddr, xd, pat, pcd, pwt, pat_index, writable, present);\n"
+        "            hios_device_pte_audit_logged = true;\n"
+        "        }\n"
+        "    }\n"
+        "#endif\n"
+        "    ctSlot->cap = cap;\n"
+        "    invalidatePageStructureCacheASID(pptr_to_paddr(vspace), cap_frame_cap_get_capFMappedASID(cap),\n"
+        "                                     SMP_TERNARY(tlb_bitmap_get(vspace), 0));\n"
+        "    return EXCEPTION_NONE;\n"
+        "}",
+        label="debug-only GOP device PTE readback enforces XD, UC PAT index and exact frame identity",
+    )
+
+    edit(
         "libsel4/arch_include/x86/interfaces/object-api-arch.xml",
         "        <method id=\"X86PageMapIO\"",
         "        <method id=\"X86PageMakeExecutable\" name=\"MakeExecutable\" manual_name=\"Make Executable\" manual_label=\"page_make_executable\">\n"
