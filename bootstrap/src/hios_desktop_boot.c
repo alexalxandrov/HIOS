@@ -735,7 +735,8 @@ static void pointer_draw(void)
         ".....##....."
     };
     if (screen_surface.pixels == NULL ||
-        screen_surface.width == 0u || screen_surface.height == 0u)
+        screen_surface.width == 0u || screen_surface.height == 0u ||
+        boot_pointer_ready <= 0)
         return;
 
     uint32_t x0 = pointer_x < 0 ? 0u : (uint32_t)pointer_x;
