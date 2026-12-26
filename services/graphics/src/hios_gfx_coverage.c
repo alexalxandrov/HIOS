@@ -77,6 +77,8 @@ hios_gfx_status_t hios_gfx_draw_rounded_rect_aa(
     if (!color_is_premultiplied(color)) return HIOS_GFX_BAD_COLOR;
     if (width == 0 || height == 0) return HIOS_GFX_OK;
     const uint32_t w = (uint32_t)width, h = (uint32_t)height;
+    if (w > HIOS_GFX_MAX_DIMENSION || h > HIOS_GFX_MAX_DIMENSION)
+        return HIOS_GFX_BAD_GEOMETRY;
     const uint32_t max_radius = (w < h ? w : h) / 2u;
     if (radius > max_radius) return HIOS_GFX_BAD_GEOMETRY;
 
@@ -87,9 +89,10 @@ hios_gfx_status_t hios_gfx_draw_rounded_rect_aa(
     if (bottom > surface->height) bottom = surface->height;
     if (left >= right || top >= bottom) return HIOS_GFX_OK;
 
-    const uint32_t width4 = w * HIOS_GFX_AA_GRID;
-    const uint32_t height4 = h * HIOS_GFX_AA_GRID;
-    const uint32_t radius4 = radius * HIOS_GFX_AA_GRID;
+    /* Eighth-pixel fixed-point coordinates place four samples per axis. */
+    const uint32_t width8 = w * 8u;
+    const uint32_t height8 = h * 8u;
+    const uint32_t radius8 = radius * 8u;
     for (int64_t py = top; py < bottom; ++py) {
         uint32_t *row = surface->pixels + (size_t)py * surface->stride_pixels + (size_t)left;
         for (int64_t px = left; px < right; ++px) {
@@ -97,11 +100,11 @@ hios_gfx_status_t hios_gfx_draw_rounded_rect_aa(
             const uint32_t lx = (uint32_t)((int64_t)px - x);
             const uint32_t ly = (uint32_t)((int64_t)py - y);
             for (uint32_t sy = 0u; sy < HIOS_GFX_AA_GRID; ++sy) {
-                const uint32_t sample_y = ly * 4u + sy * 2u + 1u;
+                const uint32_t sample_y = ly * 8u + sy * 2u + 1u;
                 for (uint32_t sx = 0u; sx < HIOS_GFX_AA_GRID; ++sx) {
-                    const uint32_t sample_x = lx * 4u + sx * 2u + 1u;
+                    const uint32_t sample_x = lx * 8u + sx * 2u + 1u;
                     coverage += (uint32_t)sample_inside(
-                        sample_x, sample_y, width4, height4, radius4);
+                        sample_x, sample_y, width8, height8, radius8);
                 }
             }
             blend_coverage(&row[(size_t)(px - left)], color, coverage);
