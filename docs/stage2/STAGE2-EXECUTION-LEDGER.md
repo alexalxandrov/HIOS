@@ -25,10 +25,10 @@
 | GF-3 | Text raster pipeline and shaping adapter boundary | Font fixtures, Unicode, fallback and untrusted-font fuzz tests |
 | GF-4 | HiDPI and color pipeline | Scale and color conversion tests |
 | IN-1 | Input event ABI and Input Broker model | **MERGED #106** — ordering, capability, timestamp, overflow and malformed-event tests |
-| IN-2 | USB HID/xHCI and keyboard/mouse bring-up | **PARTIAL MERGED #106** — host-tested boot report decoders; xHCI, enumeration, interrupt/DMA and physical devices remain |
+| IN-2 | Keyboard/mouse physical input | **PARTIAL — HOST-VALIDATED PS/2/i8042 PROTOTYPE** — passive 0x60/0x64 polling, Set-1 keyboard and PS/2 mouse decoders, broker backpressure retry, and Stage 1 pointer/shell routing. Host tests + ASan/UBSan + CMake/CTest PASS; QEMU/OVMF pending. Physical Target 001 keyboard/AUX mouse unverified; Synaptics I2C-HID, Wacom, xHCI, IRQ/DMA and isolated Input TCB remain open. See [input bring-up plan](../target-001/INPUT-BRINGUP-PLAN.md) |
 | DS-1 | Display service isolation and buffer protocol | **PARTIAL MERGED #111** — resident Display TCB, separate CSpace/VSpace/ASID, private IPC page, response Notification, quotas and rollback. Zero GOP/framebuffer/device-memory caps; Bootstrap remains scanout writer |
 | WX-1 | X64 W^X and GOP PTE policy | **PARTIAL MERGED #107/#112/#115** — child/service 1–8-page RX mapping, per-frame sealing, GOP Execute denial and effective leaf-PTE XD/UC readback; formal proof, X86-32 and arbitrary alias closure remain |
-| WM-1 | Window manager and shell interaction | End-to-end event routing tests |
+| WM-1 | Window manager and shell interaction | **PARTIAL — STAGE 1 INPUT BRIDGE** — pointer movement/left-click hit testing and keyboard navigation/Launcher query route into existing shell models; window manager, app lifecycle and full focus/input policy remain open |
 | LG-1 | Liquid Glass materials and animation | **PARTIAL MERGED #113** — rounded backdrop blur is coverage-clipped; animation, golden-image and performance qualification remain |
 | HW-1 | Physical Target 001 boot and sensors/power | **OWNER-REPORTED VISIBLE BOOT; QUALIFICATION OPEN** — monochrome/pixelated desktop reported; no working keyboard or mouse. Exact image identity, GOP mode, photograph and UART evidence still need capture. QEMU/OVMF 10/10 results remain separate from physical evidence. See [physical boot test](../target-001/PHYSICAL-BOOT-TEST.md) and [owner observation](../target-001/PHYSICAL-BOOT-OBSERVATION-20261226.md) |
 
