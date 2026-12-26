@@ -89,6 +89,15 @@ Target 001's owner-provided inventory identifies a Synaptics I2C touchpad (SYNA3
 
 **Not implemented:** no I2C bus scan, device register access, controller writes, touchpad reset, DMA, or physical touchpad interaction has been performed by HIOS.
 
+## 2026-12-26 — Synaptics I2C-HID host-side foundation
+
+A new host-side HID-over-I2C parser has been added under services/input:
+- Validates the fixed 30-byte device descriptor and BCD version 1.00.
+- Parses bounded HID report-descriptor item structure, including Report ID, Input report bit lengths, global stack and collection-depth limits.
+- Validates length-prefixed input packets, report IDs, reset-complete and spurious-interrupt states.
+- Host tests [run #52007511317](https://github.com/alexalxandrov/HIOS/actions/runs/52007511317): **PASS**, including strict warnings, ASan/UBSan and CMake/CTest.
+
+This is only a structural transport foundation. There is no ACPI namespace evaluator, LPSS/DesignWare I2C driver, I2C bus access, generic HID usage-value parser or multitouch event normalizer yet. Target 001's parent I2C controller, bus address, ACPI resources, HID descriptor address and GPIO interrupt remain unknown. No physical touchpad access or reset has been performed. See [Synaptics I2C-HID plan](target-001/I2C-HID-SYNA30A0-PLAN.md).
 ## 2026-12-25 — GOP execute policy decision accepted (PR #92)
 
 Current main: `29b5fedc982442e1298fb9c4a2fece83ba02519d`.
