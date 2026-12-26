@@ -15,6 +15,8 @@ extern "C" {
 #define HIOS_I2C_HID_MAX_GLOBAL_STACK 8u
 #define HIOS_I2C_HID_MAX_COLLECTION_DEPTH 16u
 #define HIOS_I2C_HID_REPORT_ID_COUNT 256u
+#define HIOS_I2C_HID_MAX_FIELDS 128u
+#define HIOS_I2C_HID_MAX_USAGES_PER_FIELD 16u
 
 typedef enum {
     HIOS_I2C_HID_OK = 0,
@@ -44,13 +46,41 @@ typedef struct {
 } hios_i2c_hid_descriptor_t;
 
 typedef struct {
+    uint32_t usage_page;
+    uint32_t usages[HIOS_I2C_HID_MAX_USAGES_PER_FIELD];
+    uint32_t usage_minimum;
+    uint32_t usage_maximum;
+    int32_t logical_minimum;
+    int32_t logical_maximum;
+    uint32_t bit_offset;
+    uint32_t report_size;
+    uint32_t report_count;
+    uint32_t collection_usage;
+    uint32_t collection_usage_page;
+    uint16_t flags;
+    uint8_t report_id;
+    uint8_t usage_count;
+    uint8_t collection_type;
+    uint8_t has_usage_range;
+} hios_i2c_hid_report_field_t;
+
+typedef struct {
     /* Wire report length, including a Report ID byte when IDs are used. */
     uint16_t input_report_bytes[HIOS_I2C_HID_REPORT_ID_COUNT];
+    hios_i2c_hid_report_field_t fields[HIOS_I2C_HID_MAX_FIELDS];
     uint16_t max_input_report_bytes;
     uint16_t input_report_count;
+    uint16_t field_count;
     uint8_t has_report_ids;
     uint8_t reserved;
 } hios_i2c_hid_report_layout_t;
+
+/* Resolve a variable field element to its HID Usage Page and Usage. */
+hios_input_i2c_hid_status_t hios_i2c_hid_field_usage(
+    const hios_i2c_hid_report_field_t *field,
+    uint32_t element_index,
+    uint32_t *usage_page_out,
+    uint32_t *usage_out);
 
 typedef enum {
     HIOS_I2C_HID_PACKET_REPORT = 0,
