@@ -542,7 +542,7 @@ def main() -> int:
         "include/arch/x86/arch/kernel/boot.h",
         "    vptr_t     v_entry;   /* entry point (virtual address) of userland image */",
         "    vptr_t     v_entry;   /* entry point (virtual address) of userland image */\n"
-        "    Elf_Header_t *elf_file; /* original GRUB module retained for per-page mapping */",
+        "    Elf_Header_t *elf_file; /* stable BOOT_BSS snapshot, not relocated GRUB module */",
         label="UI boot information retains its ELF program headers",
     )
 
@@ -733,10 +733,48 @@ def main() -> int:
 
     edit(
         "src/arch/x86/kernel/boot_sys.c",
+        "#define HIGHMEM_PADDR 0x100000",
+        "#define HIGHMEM_PADDR 0x100000\\n"
+        "#define HIOS_MAX_BOOT_ELF_PHDRS 128u\\n"
+        "\\n"
+        "typedef struct {\\n"
+        "    Elf_Header_t header;\\n"
+        "    Elf_Phdr_t phdr[HIOS_MAX_BOOT_ELF_PHDRS];\\n"
+        "} hios_boot_elf_snapshot_t;\\n"
+        "\\n"
+        "BOOT_BSS static hios_boot_elf_snapshot_t hios_boot_elf_snapshot;",
+        label="reserve bounded persistent BOOT_BSS storage for initial ELF metadata",
+    )
+
+    edit(
+        "src/arch/x86/kernel/boot_sys.c",
+        "    if (!elf_checkFile(elf_file, boot_module_end - boot_module_start)) {\\n"
+        "        printf(\\"Boot module does not contain a valid ELF image\\\\n\\");\\n"
+        "        return 0;\\n"
+        "    }",
+        "    if (!elf_checkFile(elf_file, boot_module_end - boot_module_start)) {\\n"
+        "        printf(\\"Boot module does not contain a valid ELF image\\\\n\\");\\n"
+        "        return 0;\\n"
+        "    }\\n"
+        "    if (elf_file->e_phnum > HIOS_MAX_BOOT_ELF_PHDRS) {\\n"
+        "        printf(\\"Boot module ELF has too many program headers (%u > %u)\\\\n\\",\\n"
+        "               elf_file->e_phnum, HIOS_MAX_BOOT_ELF_PHDRS);\\n"
+        "        return 0;\\n"
+        "    }\\n"
+        "    memcpy(&hios_boot_elf_snapshot.header, elf_file, sizeof(Elf_Header_t));\\n"
+        "    hios_boot_elf_snapshot.header.e_phoff = sizeof(Elf_Header_t);\\n"
+        "    memcpy(hios_boot_elf_snapshot.phdr,\\n"
+        "           (void *)((paddr_t)elf_file + elf_file->e_phoff),\\n"
+        "           elf_file->e_phnum * sizeof(Elf_Phdr_t));",
+        label="copy validated ELF program headers before image relocation can overwrite GRUB module",
+    )
+
+    edit(
+        "src/arch/x86/kernel/boot_sys.c",
         "    boot_state.ui_info.v_entry = entry;",
-        "    boot_state.ui_info.v_entry = entry;\n"
-        "    boot_state.ui_info.elf_file = (Elf_Header_t *)paddr_to_pptr((paddr_t)elf_file);",
-        label="retain original GRUB ELF header through the kernel direct-map virtual address",
+        "    boot_state.ui_info.v_entry = entry;\\n"
+        "    boot_state.ui_info.elf_file = &hios_boot_elf_snapshot.header;",
+        label="retain stable BOOT_BSS ELF snapshot for per-page permission mapping",
     )
 
     edit(
