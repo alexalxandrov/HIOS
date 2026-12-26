@@ -30,6 +30,21 @@ add_executable(hios-bootstrap
     src/hios_supervisor_ipc.c
     src/hios_fault_injection.c
     src/hios_framebuffer.c
+    src/hios_desktop_boot.c
+    ../services/graphics/src/hios_graphics.c
+    ../services/graphics/src/hios_glass.c
+    ../services/graphics/src/hios_gfx_damage.c
+    ../services/graphics/src/hios_gfx_scene.c
+    ../services/graphics/src/hios_gfx_window_chrome.c
+    ../services/graphics/src/hios_gfx_dock.c
+    ../services/graphics/src/hios_gfx_menubar.c
+    ../services/graphics/src/hios_gfx_control_center.c
+    ../services/graphics/src/hios_gfx_menu_popover.c
+    ../services/graphics/src/hios_gfx_menu_controller.c
+    ../services/graphics/src/hios_gfx_desktop_shell.c
+    ../services/graphics/src/hios_gfx_wallpaper.c
+    ../services/graphics/src/hios_gfx_launcher.c
+    ../services/graphics/src/hios_display_service.c
     ../services/vfs/src/hios_vfs_namespace.c
     ../services/vfs/src/hios_vfs_rpc.c
     child/hios_resource_accounting.c
@@ -44,7 +59,8 @@ add_executable(hios-bootstrap
 target_include_directories(hios-bootstrap PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/include
     ${CMAKE_CURRENT_SOURCE_DIR}/../services/vfs/include
-    ${CMAKE_CURRENT_SOURCE_DIR}/../services/storage/include)
+    ${CMAKE_CURRENT_SOURCE_DIR}/../services/storage/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../services/graphics/include)
 target_compile_definitions(hios-bootstrap PRIVATE
     HIOS_FAULT_INJECT_OPERATION=${HIOS_FAULT_INJECT_OPERATION}
     HIOS_FAULT_INJECT_OCCURRENCE=${HIOS_FAULT_INJECT_OCCURRENCE}

@@ -1,0 +1,657 @@
+/*
+ * HIOS Stage 1 static desktop renderer.
+ *
+ * The initial root task is the only writer of the validated GOP scanout
+ * mapping. All visual composition happens in bounded, caller-owned software
+ * surfaces; no physical address or seL4 capability enters the graphics API.
+ *
+ * BootInfo 17.0.0 retains only the common 22-byte framebuffer metadata and
+ * omits GOP RGB masks. Therefore output is desaturated to equal RGB channels
+ * before presentation; RGB/BGR byte order is then immaterial.
+ *
+ * SPDX-License-Identifier: MIT
+ */
+#include "hios_desktop_boot.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "hios_gfx_control_center.h"
+#include "hios_gfx_desktop_shell.h"
+#include "hios_gfx_damage.h"
+#include "hios_gfx_launcher.h"
+#include "hios_gfx_menu_controller.h"
+#include "hios_gfx_menu_popover.h"
+#include "hios_gfx_scene.h"
+#include "hios_gfx_wallpaper.h"
+#include "hios_gfx_window_chrome.h"
+#include "hios_glass.h"
+
+#define HIOS_DESKTOP_BOOT_MAX_WIDTH 1920u
+#define HIOS_DESKTOP_BOOT_MAX_HEIGHT 1080u
+#define HIOS_DESKTOP_BOOT_MAX_PIXELS \
+    (HIOS_DESKTOP_BOOT_MAX_WIDTH * HIOS_DESKTOP_BOOT_MAX_HEIGHT)
+#define HIOS_DESKTOP_BOOT_WINDOW_MAX_WIDTH 1120u
+#define HIOS_DESKTOP_BOOT_WINDOW_MAX_HEIGHT 720u
+#define HIOS_DESKTOP_BOOT_WORKSPACE_BYTES (256u * 1024u)
+#define HIOS_DESKTOP_BOOT_MENU_COUNT 4u
+
+/* Render directly into the one GOP mapping; no full-screen BSS staging copies. */
+static _Alignas(16) uint8_t render_workspace[HIOS_DESKTOP_BOOT_WORKSPACE_BYTES];
+
+static const uint8_t glyph_rows_5x7[27][7] = {
+    {0x00,0x00,0x00,0x00,0x00,0x00,0x00}, /* space */
+    {0x0e,0x11,0x11,0x1f,0x11,0x11,0x11}, /* A */
+    {0x1e,0x11,0x11,0x1e,0x11,0x11,0x1e}, /* B */
+    {0x0f,0x10,0x10,0x10,0x10,0x10,0x0f}, /* C */
+    {0x1e,0x11,0x11,0x11,0x11,0x11,0x1e}, /* D */
+    {0x1f,0x10,0x10,0x1e,0x10,0x10,0x1f}, /* E */
+    {0x1f,0x10,0x10,0x1e,0x10,0x10,0x10}, /* F */
+    {0x0f,0x10,0x10,0x17,0x11,0x11,0x0f}, /* G */
+    {0x11,0x11,0x11,0x1f,0x11,0x11,0x11}, /* H */
+    {0x1f,0x04,0x04,0x04,0x04,0x04,0x1f}, /* I */
+    {0x07,0x02,0x02,0x02,0x12,0x12,0x0c}, /* J */
+    {0x11,0x12,0x14,0x18,0x14,0x12,0x11}, /* K */
+    {0x10,0x10,0x10,0x10,0x10,0x10,0x1f}, /* L */
+    {0x11,0x1b,0x15,0x15,0x11,0x11,0x11}, /* M */
+    {0x11,0x19,0x19,0x15,0x13,0x13,0x11}, /* N */
+    {0x0e,0x11,0x11,0x11,0x11,0x11,0x0e}, /* O */
+    {0x1e,0x11,0x11,0x1e,0x10,0x10,0x10}, /* P */
+    {0x0e,0x11,0x11,0x11,0x15,0x12,0x0d}, /* Q */
+    {0x1e,0x11,0x11,0x1e,0x14,0x12,0x11}, /* R */
+    {0x0f,0x10,0x10,0x0e,0x01,0x01,0x1e}, /* S */
+    {0x1f,0x04,0x04,0x04,0x04,0x04,0x04}, /* T */
+    {0x11,0x11,0x11,0x11,0x11,0x11,0x0e}, /* U */
+    {0x11,0x11,0x11,0x11,0x11,0x0a,0x04}, /* V */
+    {0x11,0x11,0x11,0x15,0x15,0x15,0x0a}, /* W */
+    {0x11,0x11,0x0a,0x04,0x0a,0x11,0x11}, /* X */
+    {0x11,0x11,0x0a,0x04,0x04,0x04,0x04}, /* Y */
+    {0x1f,0x01,0x02,0x04,0x08,0x10,0x1f}  /* Z */
+};
+
+static uint8_t glyph_bitmaps[27][7];
+static hios_gfx_glyph_t glyphs[27];
+static hios_gfx_font_t boot_font;
+static bool boot_font_ready;
+
+static int desktop_boot_fail(const char *step, int status)
+{
+    printf("HIOS_DESKTOP_STAGE1_ERROR step=%s status=%d\n", step, status);
+    return -1;
+}
+
+static hios_gfx_surface_t screen_surface;
+
+/* The boot preview uses the documented opaque dark fallback: geometry and
+ * palette stay coherent while live blur is disabled. The 256 KiB scratch ceiling
+ * is chosen so root BSS leaves the initial-task stack/child-VSpace guard region
+ * untouched; the regular desktop retains its independent live-blur profiles. */
+static hios_gfx_glass_style_t boot_panel_glass;
+static hios_gfx_glass_style_t boot_menubar_glass;
+static hios_gfx_glass_style_t boot_dock_glass;
+static hios_gfx_glass_style_t boot_control_center_glass;
+static hios_gfx_glass_style_t boot_popover_glass;
+static hios_gfx_glass_style_t boot_launcher_glass;
+static hios_gfx_glass_style_t boot_window_glass;
+static hios_gfx_menubar_style_t boot_menubar_style;
+static hios_gfx_dock_style_t boot_dock_style;
+static hios_gfx_control_center_style_t boot_control_center_style;
+static hios_gfx_menu_popover_style_t boot_popover_style;
+static hios_gfx_launcher_style_t boot_launcher_style;
+static hios_gfx_window_chrome_style_t boot_window_style;
+
+static hios_gfx_menubar_t menubar;
+static hios_gfx_menu_popover_t popovers[HIOS_DESKTOP_BOOT_MENU_COUNT];
+static hios_gfx_menu_popover_t *popover_ptrs[HIOS_DESKTOP_BOOT_MENU_COUNT];
+static hios_gfx_menu_controller_t menu_controller;
+static hios_gfx_dock_t dock;
+static hios_gfx_control_center_t control_center;
+static hios_gfx_launcher_t launcher;
+static hios_gfx_desktop_shell_t desktop_shell;
+
+static const hios_gfx_dock_item_t dock_items[] = {
+    { 1u, HIOS_GFX_DOCK_ITEM_RUNNING, UINT32_C(0xff405c78),
+      UINT32_C(0xfff4f7fb), HIOS_GFX_DOCK_ICON_GRID, {0u,0u,0u} },
+    { 2u, 0u, UINT32_C(0xff345c72),
+      UINT32_C(0xfff4f7fb), HIOS_GFX_DOCK_ICON_FILES, {0u,0u,0u} },
+    { 3u, 0u, UINT32_C(0xff4d526d),
+      UINT32_C(0xfff4f7fb), HIOS_GFX_DOCK_ICON_BROWSER, {0u,0u,0u} },
+    { 4u, 0u, UINT32_C(0xff46515d),
+      UINT32_C(0xfff4f7fb), HIOS_GFX_DOCK_ICON_TERMINAL, {0u,0u,0u} },
+    { 5u, 0u, UINT32_C(0xff5b526d),
+      UINT32_C(0xfff4f7fb), HIOS_GFX_DOCK_ICON_SETTINGS, {0u,0u,0u} },
+    { 6u, 0u, UINT32_C(0xff4e5660),
+      UINT32_C(0xfff4f7fb), HIOS_GFX_DOCK_ICON_TRASH, {0u,0u,0u} }
+};
+
+static const char *const menu_labels[HIOS_DESKTOP_BOOT_MENU_COUNT] = {
+    "HIOS", "FILE", "VIEW", "HELP"
+};
+
+static const char *const popover_labels[HIOS_DESKTOP_BOOT_MENU_COUNT] = {
+    "ABOUT HIOS", "OPEN FILE", "FULL SCREEN", "HELP"
+};
+
+static const char *const launcher_labels[] = {
+    "FILES", "TERMINAL", "SETTINGS", "ACTIVITY"
+};
+
+static const char *const launcher_details[] = {
+    "FILE MANAGER", "SYSTEM CONSOLE", "SYSTEM SETTINGS", "SYSTEM STATUS"
+};
+
+static size_t text_length(const char *text)
+{
+    size_t length = 0u;
+    if (text == NULL) return 0u;
+    while (text[length] != '\0') ++length;
+    return length;
+}
+
+static bool ascii_text_valid(const char *text)
+{
+    if (text == NULL) return false;
+    for (size_t i = 0u; text[i] != '\0'; ++i)
+        if (text[i] != ' ' && (text[i] < 'A' || text[i] > 'Z'))
+            return false;
+    return true;
+}
+
+static int copy_codepoints(
+    uint32_t *destination, size_t capacity,
+    const char *text, size_t *length_out)
+{
+    if (destination == NULL || length_out == NULL ||
+        !ascii_text_valid(text))
+        return -1;
+    const size_t length = text_length(text);
+    if (length == 0u || length > capacity) return -1;
+    for (size_t i = 0u; i < length; ++i)
+        destination[i] = (uint32_t)(uint8_t)text[i];
+    *length_out = length;
+    return 0;
+}
+
+static int initialize_font(void)
+{
+    if (boot_font_ready) return 0;
+    for (uint32_t i = 0u; i < 27u; ++i) {
+        for (uint32_t row = 0u; row < 7u; ++row)
+            glyph_bitmaps[i][row] = (uint8_t)(glyph_rows_5x7[i][row] << 3);
+        glyphs[i] = (hios_gfx_glyph_t) {
+            .codepoint = i == 0u ? 32u : 64u + i,
+            .width = 5u,
+            .height = 7u,
+            .stride_bytes = 1u,
+            .advance = 6u,
+            .bearing_x = 0,
+            .bearing_y = 7,
+            .bitmap = glyph_bitmaps[i],
+            .bitmap_bytes = sizeof(glyph_bitmaps[i])
+        };
+    }
+    boot_font = (hios_gfx_font_t) {
+        .glyphs = glyphs,
+        .glyph_count = 27u,
+        .line_height = 9u
+    };
+    boot_font_ready = true;
+    return 0;
+}
+
+static int glyph_index(char character)
+{
+    if (character == ' ') return 0;
+    if (character >= 'A' && character <= 'Z')
+        return (int)(character - 'A') + 1;
+    return -1;
+}
+
+static int draw_scaled_text(
+    hios_gfx_surface_t *surface, const char *text,
+    int32_t x, int32_t top, uint32_t scale, uint32_t color)
+{
+    if (surface == NULL || text == NULL || scale == 0u ||
+        scale > 4u || !ascii_text_valid(text))
+        return -1;
+    int64_t pen_x = x;
+    for (size_t i = 0u; text[i] != '\0'; ++i) {
+        const int index = glyph_index(text[i]);
+        if (index < 0) return -1;
+        for (uint32_t gy = 0u; gy < 7u; ++gy) {
+            const uint8_t bits = glyph_rows_5x7[index][gy];
+            for (uint32_t gx = 0u; gx < 5u; ++gx) {
+                if ((bits & (uint8_t)(1u << (4u - gx))) == 0u) continue;
+                const int64_t px = pen_x + (int64_t)gx * scale;
+                const int64_t py = (int64_t)top + (int64_t)gy * scale;
+                if (px < INT32_MIN || px > INT32_MAX ||
+                    py < INT32_MIN || py > INT32_MAX)
+                    return -1;
+                const hios_gfx_status_t status = hios_gfx_fill_rect(
+                    surface, (int32_t)px, (int32_t)py,
+                    (int32_t)scale, (int32_t)scale, color);
+                if (status != HIOS_GFX_OK) return -1;
+            }
+        }
+        pen_x += (int64_t)6u * scale;
+        if (pen_x > INT32_MAX) return -1;
+    }
+    return 0;
+}
+
+static int initialize_boot_styles(void)
+{
+    boot_panel_glass = HIOS_GFX_GLASS_DARK_PANEL;
+    boot_panel_glass.blur_radius = 0u;
+
+    boot_menubar_glass = *HIOS_GFX_MENUBAR_DARK.background;
+    boot_menubar_glass.blur_radius = 0u;
+    boot_menubar_style = HIOS_GFX_MENUBAR_DARK;
+    boot_menubar_style.background = &boot_menubar_glass;
+
+    boot_dock_glass = *HIOS_GFX_DOCK_DARK.panel;
+    boot_dock_glass.blur_radius = 0u;
+    boot_dock_style = HIOS_GFX_DOCK_DARK;
+    boot_dock_style.panel = &boot_dock_glass;
+
+    boot_control_center_glass = *HIOS_GFX_CONTROL_CENTER_DARK.background;
+    boot_control_center_glass.blur_radius = 0u;
+    boot_control_center_style = HIOS_GFX_CONTROL_CENTER_DARK;
+    boot_control_center_style.background = &boot_control_center_glass;
+
+    boot_popover_glass = *HIOS_GFX_MENU_POPOVER_DARK.background;
+    boot_popover_glass.blur_radius = 0u;
+    boot_popover_style = HIOS_GFX_MENU_POPOVER_DARK;
+    boot_popover_style.background = &boot_popover_glass;
+
+    boot_launcher_glass = *HIOS_GFX_LAUNCHER_DARK.background;
+    boot_launcher_glass.blur_radius = 0u;
+    boot_launcher_style = HIOS_GFX_LAUNCHER_DARK;
+    boot_launcher_style.background = &boot_launcher_glass;
+
+    boot_window_glass = *HIOS_GFX_WINDOW_CHROME_DARK.glass;
+    boot_window_glass.blur_radius = 0u;
+    boot_window_style = HIOS_GFX_WINDOW_CHROME_DARK;
+    boot_window_style.glass = &boot_window_glass;
+    return 0;
+}
+
+static int initialize_menu_and_shell(void)
+{
+    hios_gfx_menubar_config_t bar_config;
+    memset(&bar_config, 0, sizeof(bar_config));
+    bar_config.active_app_id = 1u;
+    size_t active_length = 0u;
+    if (copy_codepoints(bar_config.active_app_label,
+                        HIOS_GFX_MENUBAR_LABEL_CODEPOINTS,
+                        "DESKTOP", &active_length) != 0)
+        return -1;
+    bar_config.active_app_label_length = (uint16_t)active_length;
+    bar_config.menu_count = HIOS_DESKTOP_BOOT_MENU_COUNT;
+    for (uint32_t i = 0u; i < HIOS_DESKTOP_BOOT_MENU_COUNT; ++i) {
+        bar_config.menus[i].menu_id = i + 1u;
+        size_t length = 0u;
+        if (copy_codepoints(bar_config.menus[i].label,
+                            HIOS_GFX_MENUBAR_LABEL_CODEPOINTS,
+                            menu_labels[i], &length) != 0)
+            return -1;
+        bar_config.menus[i].label_length = (uint16_t)length;
+    }
+    bar_config.status_count = 1u;
+    bar_config.status[0].item_id = 50u;
+    bar_config.status[0].icon_kind = HIOS_GFX_MENUBAR_ICON_CONTROL_CENTER;
+
+    if (hios_gfx_menubar_init(&menubar, &bar_config) != HIOS_GFX_OK)
+        return -1;
+
+    for (uint32_t i = 0u; i < HIOS_DESKTOP_BOOT_MENU_COUNT; ++i) {
+        hios_gfx_menu_popover_config_t config;
+        memset(&config, 0, sizeof(config));
+        config.menu_id = i + 1u;
+        config.item_count = 1u;
+        config.items[0].item_id = 100u + i;
+        config.items[0].flags = HIOS_GFX_MENU_POPOVER_ITEM_DISABLED;
+        size_t length = 0u;
+        if (copy_codepoints(config.items[0].label,
+                            HIOS_GFX_MENU_POPOVER_LABEL_CODEPOINTS,
+                            popover_labels[i], &length) != 0)
+            return -1;
+        config.items[0].label_length = (uint16_t)length;
+        if (hios_gfx_menu_popover_init(&popovers[i], &config) != HIOS_GFX_OK)
+            return -1;
+        popover_ptrs[i] = &popovers[i];
+    }
+
+    if (hios_gfx_menu_controller_init(
+            &menu_controller, &menubar, popover_ptrs,
+            HIOS_DESKTOP_BOOT_MENU_COUNT) != HIOS_GFX_OK)
+        return -1;
+
+    if (hios_gfx_dock_init(&dock, dock_items,
+                           sizeof(dock_items) / sizeof(dock_items[0])) !=
+        HIOS_GFX_OK)
+        return -1;
+
+    hios_gfx_control_center_config_t control_config;
+    memset(&control_config, 0, sizeof(control_config));
+    size_t title_length = 0u;
+    if (copy_codepoints(control_config.title,
+                        HIOS_GFX_CONTROL_CENTER_LABEL_CODEPOINTS,
+                        "CONTROL CENTER", &title_length) != 0)
+        return -1;
+    control_config.title_length = (uint16_t)title_length;
+    control_config.toggle_count = 2u;
+    control_config.toggles[0].id = 201u;
+    control_config.toggles[0].icon_kind = HIOS_GFX_CONTROL_CENTER_ICON_WIFI;
+    control_config.toggles[0].label_length = 7u;
+    (void)copy_codepoints(control_config.toggles[0].label,
+                          HIOS_GFX_CONTROL_CENTER_LABEL_CODEPOINTS,
+                          "NETWORK", &title_length);
+    control_config.toggles[1].id = 202u;
+    control_config.toggles[1].icon_kind = HIOS_GFX_CONTROL_CENTER_ICON_DISPLAY;
+    control_config.toggles[1].label_length = 7u;
+    (void)copy_codepoints(control_config.toggles[1].label,
+                          HIOS_GFX_CONTROL_CENTER_LABEL_CODEPOINTS,
+                          "DISPLAY", &title_length);
+    if (hios_gfx_control_center_init(
+            &control_center, &control_config) != HIOS_GFX_OK)
+        return -1;
+
+    hios_gfx_launcher_config_t launcher_config;
+    memset(&launcher_config, 0, sizeof(launcher_config));
+    launcher_config.app_count = 4u;
+    for (uint32_t i = 0u; i < launcher_config.app_count; ++i) {
+        hios_gfx_launcher_app_t *app = &launcher_config.apps[i];
+        app->app_id = 1001u + i;
+        app->flags = HIOS_GFX_LAUNCHER_APP_DISABLED;
+        app->tile_color = UINT32_C(0xff304d69) + (i * UINT32_C(0x00040404));
+        app->glyph_color = UINT32_C(0xfff4f7fb);
+        app->icon_kind = (uint8_t)(i + 1u);
+        size_t label_length = 0u, detail_length = 0u;
+        if (copy_codepoints(app->label,
+                            HIOS_GFX_LAUNCHER_LABEL_CODEPOINTS,
+                            launcher_labels[i], &label_length) != 0 ||
+            copy_codepoints(app->detail,
+                            HIOS_GFX_LAUNCHER_DETAIL_CODEPOINTS,
+                            launcher_details[i], &detail_length) != 0)
+            return -1;
+        app->label_length = (uint16_t)label_length;
+        app->detail_length = (uint16_t)detail_length;
+    }
+    if (hios_gfx_launcher_init(&launcher, &launcher_config) != HIOS_GFX_OK)
+        return -1;
+
+    if (hios_gfx_desktop_shell_init(
+            &desktop_shell, &screen_surface, &boot_font,
+            &menubar, &dock, &control_center, &menu_controller,
+            &boot_menubar_style, &boot_dock_style,
+            &boot_control_center_style, &boot_popover_style) !=
+        HIOS_GFX_OK)
+        return -1;
+    if (hios_gfx_desktop_shell_attach_launcher(
+            &desktop_shell, &launcher, &boot_launcher_style) !=
+        HIOS_GFX_OK)
+        return -1;
+    return 0;
+}
+
+static int render_welcome_window(
+    int32_t x, int32_t y, uint32_t width, uint32_t height)
+{
+    const uint32_t background = UINT32_C(0xff111a27);
+    const int32_t titlebar_height =
+        (int32_t)HIOS_GFX_WINDOW_CHROME_DARK.titlebar_height;
+    if (width <= (uint32_t)titlebar_height || height <= (uint32_t)titlebar_height)
+        return desktop_boot_fail("welcome_geometry", -1);
+
+    hios_gfx_status_t status = hios_gfx_fill_rect(
+        &screen_surface, x, y + titlebar_height,
+        (int32_t)width, (int32_t)height - titlebar_height, background);
+    if (status != HIOS_GFX_OK)
+        return desktop_boot_fail("welcome_body_fill", (int)status);
+
+    uint32_t title[32];
+    size_t title_length = 0u;
+    if (copy_codepoints(title, 32u,
+                        "WELCOME TO HIOS", &title_length) != 0)
+        return desktop_boot_fail("welcome_title_codepoints", -1);
+    status = hios_gfx_draw_window_chrome(
+        &screen_surface, x, y, (int32_t)width, (int32_t)height,
+        &boot_font, title, title_length, &boot_window_style,
+        render_workspace, sizeof(render_workspace));
+    if (status != HIOS_GFX_OK)
+        return desktop_boot_fail("welcome_chrome", (int)status);
+
+    const uint32_t foreground = UINT32_C(0xfff1f5fa);
+    const uint32_t muted = UINT32_C(0xffaebccd);
+    const int32_t left = x + 40;
+    const int32_t top = y + titlebar_height + 28;
+    if (draw_scaled_text(&screen_surface, "WELCOME TO HIOS",
+                         left, top, 3u, foreground) != 0)
+        return desktop_boot_fail("welcome_title_text", -1);
+    if (draw_scaled_text(&screen_surface, "NATIVE DESKTOP PREVIEW",
+                         left + 2, top + 48, 1u, muted) != 0)
+        return desktop_boot_fail("welcome_subtitle_text", -1);
+
+    const int32_t rule_y = top + 78;
+    status = hios_gfx_fill_rect(
+        &screen_surface, left, rule_y, (int32_t)width - 80, 1,
+        UINT32_C(0xff6b7d91));
+    if (status != HIOS_GFX_OK)
+        return desktop_boot_fail("welcome_separator", (int)status);
+
+    const int32_t card_y = rule_y + 28;
+    const int32_t card_height = 118;
+    const int32_t card_gap = 14;
+    const int32_t content_width = (int32_t)width - 80;
+    const int32_t card_width = (content_width - 2 * card_gap) / 3;
+    const int32_t card_x[3] = {
+        left, left + card_width + card_gap,
+        left + 2 * (card_width + card_gap)
+    };
+    const char *const card_titles[3] = {
+        "DISPLAY", "GRAPHICS", "SECURITY"
+    };
+    const char *const card_lines[3] = {
+        "GOP READY", "CPU SOFTWARE", "NO DEVICE CAPS"
+    };
+    for (unsigned i = 0u; i < 3u; ++i) {
+        status = hios_gfx_draw_glass_panel(
+            &screen_surface, card_x[i], card_y,
+            card_width, card_height, &boot_panel_glass,
+            render_workspace, sizeof(render_workspace));
+        if (status != HIOS_GFX_OK)
+            return desktop_boot_fail("welcome_card_glass", (int)status);
+        if (draw_scaled_text(
+                &screen_surface, card_titles[i],
+                card_x[i] + 14, card_y + 28, 1u, foreground) != 0)
+            return desktop_boot_fail("welcome_card_title", (int)i);
+        if (draw_scaled_text(
+                &screen_surface, card_lines[i],
+                card_x[i] + 14, card_y + 68, 1u, muted) != 0)
+            return desktop_boot_fail("welcome_card_detail", (int)i);
+    }
+
+    if (draw_scaled_text(
+            &screen_surface, "INPUT SERVICES NOT ACTIVE YET",
+            left, y + (int32_t)height - 28, 1u, muted) != 0)
+        return desktop_boot_fail("welcome_footer", -1);
+    return 0;
+}
+
+static int grayscale_surface(hios_gfx_surface_t *surface)
+{
+    if (surface == NULL || surface->pixels == NULL) return -1;
+    for (uint32_t y = 0u; y < surface->height; ++y) {
+        uint32_t *row = surface->pixels + (size_t)y * surface->stride_pixels;
+        for (uint32_t x = 0u; x < surface->width; ++x) {
+            const uint32_t pixel = row[x];
+            /*
+             * ARGB is premultiplied. Dropping alpha therefore composites the
+             * translucent shell pixels over black without unpremultiplication.
+             * GOP's reserved X byte is always written as zero.
+             */
+            const uint32_t red = (pixel >> 16) & 0xffu;
+            const uint32_t green = (pixel >> 8) & 0xffu;
+            const uint32_t blue = pixel & 0xffu;
+            const uint32_t gray =
+                (red * 77u + green * 150u + blue * 29u + 128u) >> 8;
+            row[x] = (gray << 16) | (gray << 8) | gray;
+        }
+    }
+    return 0;
+}
+
+static int verify_scanout_samples(
+    const hios_display_mode_t *mode,
+    const hios_gfx_surface_t *surface,
+    const void *mapped_framebuffer,
+    uint64_t *checksum_out,
+    uint32_t *samples_out)
+{
+    static const uint32_t fractions[][2] = {
+        {0u,0u}, {1u,0u}, {0u,1u}, {1u,1u},
+        {1u,2u}, {1u,3u}, {2u,1u}, {3u,2u}, {1u,1u}
+    };
+    if (mode == NULL || surface == NULL || mapped_framebuffer == NULL ||
+        checksum_out == NULL || samples_out == NULL)
+        return -1;
+
+    const volatile uint8_t *scanout =
+        (const volatile uint8_t *)mapped_framebuffer;
+    uint64_t checksum = UINT64_C(1469598103934665603);
+    uint32_t samples = 0u;
+    for (size_t i = 0u; i < sizeof(fractions) / sizeof(fractions[0]); ++i) {
+        uint32_t x = fractions[i][0] == 0u ? 0u :
+            (uint32_t)(((uint64_t)(fractions[i][0]) * (mode->width - 1u)) /
+                       (fractions[i][1] == 0u ? 1u : fractions[i][1]));
+        uint32_t y = fractions[i][1] == 0u ? 0u :
+            (uint32_t)(((uint64_t)(fractions[i][1]) * (mode->height - 1u)) /
+                       (fractions[i][0] == 0u ? 1u : fractions[i][0]));
+        if (i == 4u) { x = mode->width / 4u; y = mode->height / 4u; }
+        if (i == 5u) { x = mode->width / 2u; y = mode->height / 2u; }
+        if (i == 6u) { x = (mode->width * 3u) / 4u; y = mode->height / 2u; }
+        if (i == 7u) { x = mode->width / 2u; y = (mode->height * 3u) / 4u; }
+        if (i == 8u) { x = mode->width / 2u; y = mode->height - 2u; }
+        if (x >= mode->width) x = mode->width - 1u;
+        if (y >= mode->height) y = mode->height - 1u;
+
+        const uint32_t expected = surface->pixels[
+            (size_t)y * surface->stride_pixels + x];
+        const uint8_t gray = (uint8_t)expected;
+        const size_t offset = (size_t)y * mode->stride_bytes + (size_t)x * 4u;
+        const uint8_t actual_b = scanout[offset];
+        const uint8_t actual_g = scanout[offset + 1u];
+        const uint8_t actual_r = scanout[offset + 2u];
+        const uint8_t actual_reserved = scanout[offset + 3u];
+        if (actual_b != gray || actual_g != gray || actual_r != gray ||
+            actual_reserved != 0u)
+            return -1;
+
+        const uint8_t values[4] = {
+            actual_b, actual_g, actual_r, actual_reserved
+        };
+        for (unsigned byte = 0u; byte < 4u; ++byte) {
+            checksum ^= values[byte];
+            checksum *= UINT64_C(1099511628211);
+        }
+        ++samples;
+    }
+    *checksum_out = checksum;
+    *samples_out = samples;
+    return 0;
+}
+
+int hios_desktop_boot_render(
+    const hios_display_mode_t *mode,
+    void *mapped_framebuffer,
+    size_t mapped_bytes,
+    uint64_t *readback_checksum_out,
+    uint32_t *readback_samples_out)
+{
+    if (mode == NULL || mapped_framebuffer == NULL ||
+        readback_checksum_out == NULL || readback_samples_out == NULL ||
+        initialize_font() != 0)
+        return desktop_boot_fail("arguments_or_font", -1);
+
+    hios_display_validation_t validation;
+    if (hios_display_validate_mode(mode, &validation) != HIOS_DISPLAY_OK ||
+        mode->width > HIOS_DESKTOP_BOOT_MAX_WIDTH ||
+        mode->height > HIOS_DESKTOP_BOOT_MAX_HEIGHT ||
+        mode->width < 800u || mode->height < 600u ||
+        mapped_bytes != validation.mapping_bytes ||
+        (mode->stride_bytes % sizeof(uint32_t)) != 0u)
+        return desktop_boot_fail("mode_validation", -1);
+
+    /* GOP is the render target itself. The root task remains its sole owner. */
+    if (initialize_boot_styles() != 0)
+        return desktop_boot_fail("boot_styles", -1);
+    puts("HIOS_DESKTOP_STAGE1_STEP boot_styles_ready");
+
+    hios_gfx_status_t gfx_status = hios_gfx_surface_init(
+        &screen_surface, mode->width, mode->height,
+        mode->stride_bytes / sizeof(uint32_t),
+        HIOS_GFX_ARGB8888_PREMULTIPLIED,
+        mapped_framebuffer, mapped_bytes);
+    if (gfx_status != HIOS_GFX_OK)
+        return desktop_boot_fail("surface_init", (int)gfx_status);
+    puts("HIOS_DESKTOP_STAGE1_STEP scanout_surface_ready");
+
+    gfx_status = hios_gfx_wallpaper_render(
+        &screen_surface, &HIOS_GFX_WALLPAPER_DARK);
+    if (gfx_status != HIOS_GFX_OK)
+        return desktop_boot_fail("wallpaper", (int)gfx_status);
+    puts("HIOS_DESKTOP_STAGE1_STEP wallpaper_ready");
+
+    uint32_t window_width = (mode->width * 65u) / 100u;
+    uint32_t window_height = (mode->height * 65u) / 100u;
+    if (window_width > HIOS_DESKTOP_BOOT_WINDOW_MAX_WIDTH)
+        window_width = HIOS_DESKTOP_BOOT_WINDOW_MAX_WIDTH;
+    if (window_height > HIOS_DESKTOP_BOOT_WINDOW_MAX_HEIGHT)
+        window_height = HIOS_DESKTOP_BOOT_WINDOW_MAX_HEIGHT;
+    if (window_width < 720u || window_height < 420u)
+        return desktop_boot_fail("window_geometry", -1);
+    printf("HIOS_DESKTOP_STAGE1_WINDOW x=%u y=%u width=%u height=%u workspace=%u\\n",
+           (unsigned)((mode->width - window_width) / 2u),
+           (unsigned)((mode->height - window_height) / 2u),
+           window_width, window_height, HIOS_DESKTOP_BOOT_WORKSPACE_BYTES);
+
+    const int32_t window_x = (int32_t)((mode->width - window_width) / 2u);
+    const int32_t window_y = (int32_t)((mode->height - window_height) / 2u);
+    int render_status = render_welcome_window(
+        window_x, window_y, window_width, window_height);
+    if (render_status != 0)
+        return desktop_boot_fail("welcome_window", render_status);
+    puts("HIOS_DESKTOP_STAGE1_STEP welcome_window_ready");
+    render_status = initialize_menu_and_shell();
+    if (render_status != 0)
+        return desktop_boot_fail("shell_models", render_status);
+    puts("HIOS_DESKTOP_STAGE1_STEP shell_models_ready");
+
+    gfx_status = hios_gfx_desktop_shell_render(
+        &desktop_shell, render_workspace, sizeof(render_workspace));
+    if (gfx_status != HIOS_GFX_OK)
+        return desktop_boot_fail("shell_render", (int)gfx_status);
+    puts("HIOS_DESKTOP_STAGE1_STEP shell_render_ready");
+
+    /*
+     * BootInfo does not carry GOP channel masks. Store equal RGB channels and
+     * a zero reserved byte directly into the validated BGRX/RGBX scanout map.
+     */
+    if (grayscale_surface(&screen_surface) != 0)
+        return desktop_boot_fail("grayscale_surface", -1);
+    puts("HIOS_DESKTOP_STAGE1_STEP grayscale_ready");
+    const hios_display_status_t display_status = hios_display_present_direct(
+        mode, &screen_surface, mapped_framebuffer, mapped_bytes);
+    if (display_status != HIOS_DISPLAY_OK)
+        return desktop_boot_fail("direct_scanout_validate", (int)display_status);
+    puts("HIOS_DESKTOP_STAGE1_STEP direct_scanout_valid");
+    const int readback_status = verify_scanout_samples(
+        mode, &screen_surface, mapped_framebuffer,
+        readback_checksum_out, readback_samples_out);
+    if (readback_status != 0)
+        return desktop_boot_fail("sample_readback", readback_status);
+    return 0;
+}

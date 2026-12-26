@@ -2,6 +2,7 @@
 #ifndef HIOS_GLASS_H
 #define HIOS_GLASS_H
 
+#include "hios_gfx_theme.h"
 #include "hios_graphics.h"
 
 #ifdef __cplusplus
@@ -9,7 +10,7 @@ extern "C" {
 #endif
 
 #define HIOS_GFX_GLASS_MAX_BLUR_RADIUS 16u
-#define HIOS_GFX_GLASS_DARK_ONLY 1u
+#define HIOS_GFX_GLASS_DARK_ONLY HIOS_GFX_THEME_DARK_ONLY
 
 typedef struct {
     uint32_t tint;          /* premultiplied ARGB; dark surface tint */

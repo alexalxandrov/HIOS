@@ -65,10 +65,15 @@ hios_gfx_status_t hios_gfx_scene_set_title(
     hios_gfx_scene_t *scene, hios_gfx_window_t window,
     const char *title, size_t title_length);
 
-/* Draws titlebars into visible window surfaces, then invalidates their screen regions. */
+/*
+ * Draws key-window and inactive titlebars using the scene's focused_window.
+ * Both styles must be valid; the larger required blur workspace is used.
+ * Screen regions are invalidated before drawing.
+ */
 hios_gfx_status_t hios_gfx_scene_render_chrome(
     hios_gfx_scene_t *scene, const hios_gfx_font_t *font,
-    const hios_gfx_window_chrome_style_t *style,
+    const hios_gfx_window_chrome_style_t *active_style,
+    const hios_gfx_window_chrome_style_t *inactive_style,
     void *workspace, size_t workspace_bytes);
 
 hios_gfx_status_t hios_gfx_scene_destroy_window(
@@ -91,6 +96,10 @@ hios_gfx_status_t hios_gfx_scene_hit_test(
 hios_gfx_status_t hios_gfx_scene_focus(
     hios_gfx_scene_t *scene, hios_gfx_window_t window);
 
+/* Cycles through active, visible, focusable windows in slot creation order. */
+hios_gfx_status_t hios_gfx_scene_cycle_focus(
+    hios_gfx_scene_t *scene, int reverse, hios_gfx_window_t *window_out);
+
 hios_gfx_status_t hios_gfx_scene_invalidate(
     hios_gfx_scene_t *scene, hios_gfx_window_t window,
     int32_t local_x, int32_t local_y, int32_t width, int32_t height);
@@ -101,6 +110,10 @@ hios_gfx_status_t hios_gfx_scene_get_info(
 
 hios_gfx_status_t hios_gfx_scene_compose_damage(
     hios_gfx_scene_t *scene, uint32_t background);
+
+hios_gfx_status_t hios_gfx_scene_compose_damage_with_background(
+    hios_gfx_scene_t *scene,
+    const hios_gfx_surface_t *background_surface);
 
 hios_gfx_status_t hios_gfx_scene_clear_damage(hios_gfx_scene_t *scene);
 

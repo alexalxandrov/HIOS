@@ -57,3 +57,28 @@ Component-OS references: L4Re fb-drv and Mag provide framebuffer/multiplexing id
 Input support must be decomposed: AT-compatible keyboard path (controller not yet confirmed), ACPI buttons, I2C-HID Synaptics touchpad, separate Wacom pen/HID reports, USB HID via xHCI, and orientation/hinge sensors. Do not treat them as one generic HID problem.
 
 **Proposed order:** GOP + serial, software compositor, basic input broker, USB HID after xHCI/DMA safety, then I2C-HID/Wacom, and only later i915/UHD 620 acceleration. This remains a proposal; no compositor, GPU driver or toolkit is selected.
+
+
+## Owner decision — 2026-12-25
+
+**Status: ACCEPTED — STAGE 1 GOP SOFTWARE DISPLAY.** The project owner explicitly accepted this bounded first-stage implementation on 2026-12-25.
+
+### Accepted scope
+
+1. Capture and validate the UEFI GOP framebuffer metadata already handed through the pinned seL4/Multiboot2 path. Map only the exact page-rounded framebuffer span covered by a validated device-Untyped descriptor, with checked geometry, pitch, arithmetic, page count, CSpace slots and page-table hierarchy.
+2. Use a HIOS-owned software staging surface and software renderer. For this bootstrap increment, the initial root task hosts the Display Service logic and is the sole writer of the scanout mapping. No scanout frame or device capability is delegated to child services or applications. This is a bootstrap-hosted display owner, not yet an independently isolated Display TCB.
+3. Compose the HIOS dark desktop on CPU: original HIOS wallpaper, menu bar, Dock, Control Center model, application popovers and Launcher model. The first boot is a static desktop preview; there is no physical keyboard/pointer broker or application process launcher in this increment.
+4. Restrict the first staging mode to at most 1920×1080 ARGB8888 pixels, at most 2,073,600 pixels, 32-bpp GOP and a full framebuffer mapping within the existing 4,096-page ceiling. Unsupported or larger modes fail closed to the existing diagnostic framebuffer path; they do not expand authority or attempt a partial surface presentation.
+5. The current seL4 BootInfo framebuffer record contains only the common 22-byte fields and omits GOP channel masks. Therefore Stage 1 converts the rendered surface to equal-channel grayscale before scanout; RGB/BGR byte order is immaterial. Do not guess channel masks or present colored pixels until a later boot-information change carries and validates the actual GOP pixel format.
+6. Retain a serial/headless recovery path. No GPU, PCI, IRQ, DMA, MMIO, NVMe, USB input, Secure Boot change, EFI-variable change, internal-disk write or firmware operation is authorized by this ADR.
+
+### Security and limitations
+
+The root task retains the device-Untyped/framebuffer authority already used by the validated GOP bootstrap path. The desktop renderer receives only the bounded software surface and borrowed component models; no component receives a physical address or seL4 capability. The framebuffer mapping retains the accepted seL4 X64 executable-mapping residual recorded in the GOP execute-policy decision; this ADR does not extend that decision beyond the validated scanout range. Stage 1 is a visible, static shell preview, not a general-purpose interactive desktop and not a production display-service isolation boundary.
+
+### Next gates
+
+- Host geometry and graphics tests, including exact mode limits and scanout conversion.
+- Exact-head native bootstrap/QEMU regression and UEFI/OVMF removable-media boot.
+- Verify a desktop-composed scanout marker and sampled framebuffer pixel readback before emitting `HIOS_PC_BOOTED`.
+- Keep physical USB writing and Target 001 boot as a separate operation requiring a separately identified external medium and explicit approval for that exact write. The internal NVMe remains untouched.

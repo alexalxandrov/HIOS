@@ -26,7 +26,8 @@ typedef enum {
     HIOS_DISPLAY_BAD_ALIGNMENT = -6,
     HIOS_DISPLAY_OVERFLOW = -7,
     HIOS_DISPLAY_OUT_OF_BOUNDS = -8,
-    HIOS_DISPLAY_RENDER_FAILED = -9
+    HIOS_DISPLAY_RENDER_FAILED = -9,
+    HIOS_DISPLAY_BAD_COLOR = -10
 } hios_display_status_t;
 
 /*
@@ -70,6 +71,18 @@ hios_display_status_t hios_display_present(
     void *mapped_framebuffer,
     size_t mapped_bytes,
     uint32_t background);
+
+/*
+ * Validate a surface already rendered directly into the one mapped GOP
+ * scanout region. No copy is performed. Stage 1 uses this only after reducing
+ * every visible pixel to equal RGB channels and clearing the reserved byte,
+ * because the current seL4 BootInfo record omits GOP channel masks.
+ */
+hios_display_status_t hios_display_present_direct(
+    const hios_display_mode_t *mode,
+    const hios_gfx_surface_t *source,
+    const void *mapped_framebuffer,
+    size_t mapped_bytes);
 
 const char *hios_display_status_string(hios_display_status_t status);
 

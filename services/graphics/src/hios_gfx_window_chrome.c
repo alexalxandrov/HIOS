@@ -6,20 +6,40 @@
 
 const hios_gfx_window_chrome_style_t HIOS_GFX_WINDOW_CHROME_DARK = {
     .glass = &HIOS_GFX_GLASS_DARK_PANEL,
-    .close_color = UINT32_C(0xffff625a),
-    .minimize_color = UINT32_C(0xffffbd44),
-    .maximize_color = UINT32_C(0xff30d158),
-    .control_border_color = UINT32_C(0x80607080),
-    .title_color = UINT32_C(0xffe7edf5),
-    .separator_color = UINT32_C(0x50303840),
-    .titlebar_height = 36u,
-    .control_diameter = 12u,
-    .control_border_diameter = 14u,
-    .control_first_center_x = 18u,
-    .control_center_spacing = 18u,
-    .title_left = 76u,
-    .title_baseline = 23u,
-    .title_right_padding = 12u
+    .close_color = HIOS_GFX_THEME_WINDOW_CLOSE_COLOR,
+    .minimize_color = HIOS_GFX_THEME_WINDOW_MINIMIZE_COLOR,
+    .maximize_color = HIOS_GFX_THEME_WINDOW_MAXIMIZE_COLOR,
+    .control_border_color = HIOS_GFX_THEME_GLASS_BORDER,
+    .title_color = HIOS_GFX_THEME_WINDOW_TITLE_COLOR,
+    .separator_color = HIOS_GFX_THEME_WINDOW_SEPARATOR_COLOR,
+    .titlebar_height = HIOS_GFX_THEME_WINDOW_TITLEBAR_HEIGHT,
+    .control_diameter = HIOS_GFX_THEME_WINDOW_CONTROL_DIAMETER,
+    .control_border_diameter = HIOS_GFX_THEME_WINDOW_CONTROL_BORDER_DIAMETER,
+    .control_first_center_x = HIOS_GFX_THEME_WINDOW_CONTROL_FIRST_CENTER_X,
+    .control_center_spacing = HIOS_GFX_THEME_WINDOW_CONTROL_CENTER_SPACING,
+    .title_left = HIOS_GFX_THEME_WINDOW_TITLE_LEFT,
+    .title_baseline = HIOS_GFX_THEME_WINDOW_TITLE_BASELINE,
+    .title_right_padding = HIOS_GFX_THEME_WINDOW_TITLE_RIGHT_PADDING,
+    .resize_hit_width = HIOS_GFX_THEME_WINDOW_RESIZE_HIT_WIDTH
+};
+
+const hios_gfx_window_chrome_style_t HIOS_GFX_WINDOW_CHROME_DARK_INACTIVE = {
+    .glass = &HIOS_GFX_GLASS_DARK_PANEL,
+    .close_color = HIOS_GFX_THEME_WINDOW_INACTIVE_CONTROL_COLOR,
+    .minimize_color = HIOS_GFX_THEME_WINDOW_INACTIVE_CONTROL_COLOR,
+    .maximize_color = HIOS_GFX_THEME_WINDOW_INACTIVE_CONTROL_COLOR,
+    .control_border_color = HIOS_GFX_THEME_GLASS_BORDER,
+    .title_color = HIOS_GFX_THEME_WINDOW_INACTIVE_TITLE_COLOR,
+    .separator_color = HIOS_GFX_THEME_WINDOW_SEPARATOR_COLOR,
+    .titlebar_height = HIOS_GFX_THEME_WINDOW_TITLEBAR_HEIGHT,
+    .control_diameter = HIOS_GFX_THEME_WINDOW_CONTROL_DIAMETER,
+    .control_border_diameter = HIOS_GFX_THEME_WINDOW_CONTROL_BORDER_DIAMETER,
+    .control_first_center_x = HIOS_GFX_THEME_WINDOW_CONTROL_FIRST_CENTER_X,
+    .control_center_spacing = HIOS_GFX_THEME_WINDOW_CONTROL_CENTER_SPACING,
+    .title_left = HIOS_GFX_THEME_WINDOW_TITLE_LEFT,
+    .title_baseline = HIOS_GFX_THEME_WINDOW_TITLE_BASELINE,
+    .title_right_padding = HIOS_GFX_THEME_WINDOW_TITLE_RIGHT_PADDING,
+    .resize_hit_width = HIOS_GFX_THEME_WINDOW_RESIZE_HIT_WIDTH
 };
 
 static int premultiplied_color_valid(uint32_t color)
@@ -42,7 +62,9 @@ static int chrome_style_valid(const hios_gfx_window_chrome_style_t *style)
         style->title_left <= (uint32_t)style->control_first_center_x +
             2u * style->control_center_spacing +
             style->control_border_diameter / 2u ||
-        style->title_right_padding == 0u)
+        style->title_right_padding == 0u ||
+        style->resize_hit_width == 0u ||
+        style->resize_hit_width > 16u)
         return 0;
     return premultiplied_color_valid(style->close_color) &&
         premultiplied_color_valid(style->minimize_color) &&
@@ -138,6 +160,72 @@ size_t hios_gfx_window_chrome_workspace_bytes(
     return hios_gfx_blur_workspace_bytes(
         surface, x, y, width, style->titlebar_height,
         style->glass->blur_radius);
+}
+
+hios_gfx_status_t hios_gfx_window_chrome_hit_test(
+    const hios_gfx_window_chrome_style_t *style,
+    int32_t width, int32_t height, int32_t local_x, int32_t local_y,
+    hios_gfx_window_chrome_hit_t *hit_out)
+{
+    if (!chrome_style_valid(style) || hit_out == NULL ||
+        width <= 0 || height < (int32_t)style->titlebar_height ||
+        width < (int32_t)style->title_left + style->title_right_padding + 1)
+        return HIOS_GFX_BAD_ARGUMENT;
+
+    *hit_out = HIOS_GFX_WINDOW_CHROME_HIT_NONE;
+    if (local_x < 0 || local_y < 0 ||
+        local_x >= width || local_y >= height)
+        return HIOS_GFX_OK;
+
+    if (local_y >= (int32_t)style->titlebar_height) {
+        const int left_edge = local_x < (int32_t)style->resize_hit_width;
+        const int right_edge = local_x >= width - (int32_t)style->resize_hit_width;
+        const int bottom_edge = local_y >= height - (int32_t)style->resize_hit_width;
+        if (bottom_edge && left_edge)
+            *hit_out = HIOS_GFX_WINDOW_CHROME_HIT_RESIZE_BOTTOM_LEFT;
+        else if (bottom_edge && right_edge)
+            *hit_out = HIOS_GFX_WINDOW_CHROME_HIT_RESIZE_BOTTOM_RIGHT;
+        else if (bottom_edge)
+            *hit_out = HIOS_GFX_WINDOW_CHROME_HIT_RESIZE_BOTTOM;
+        else if (left_edge)
+            *hit_out = HIOS_GFX_WINDOW_CHROME_HIT_RESIZE_LEFT;
+        else if (right_edge)
+            *hit_out = HIOS_GFX_WINDOW_CHROME_HIT_RESIZE_RIGHT;
+        return HIOS_GFX_OK;
+    }
+
+    const int64_t hit_radius =
+        ((int64_t)style->control_border_diameter +
+         2 * HIOS_GFX_THEME_WINDOW_CONTROL_HIT_PADDING) / 2;
+    const int64_t hit_radius_squared = hit_radius * hit_radius;
+    const int64_t center_y = style->titlebar_height / 2u;
+    int64_t best_distance = INT64_MAX;
+    int32_t best_control = -1;
+
+    for (int32_t i = 0; i < 3; ++i) {
+        const int64_t center_x = (int64_t)style->control_first_center_x +
+            (int64_t)i * style->control_center_spacing;
+        const int64_t dx = (int64_t)local_x - center_x;
+        const int64_t dy = (int64_t)local_y - center_y;
+        if (dx < -hit_radius || dx > hit_radius ||
+            dy < -hit_radius || dy > hit_radius)
+            continue;
+        const int64_t distance = dx * dx + dy * dy;
+        if (distance <= hit_radius_squared && distance < best_distance) {
+            best_distance = distance;
+            best_control = i;
+        }
+    }
+
+    if (best_control == 0)
+        *hit_out = HIOS_GFX_WINDOW_CHROME_HIT_CLOSE;
+    else if (best_control == 1)
+        *hit_out = HIOS_GFX_WINDOW_CHROME_HIT_MINIMIZE;
+    else if (best_control == 2)
+        *hit_out = HIOS_GFX_WINDOW_CHROME_HIT_ZOOM;
+    else
+        *hit_out = HIOS_GFX_WINDOW_CHROME_HIT_TITLEBAR;
+    return HIOS_GFX_OK;
 }
 
 hios_gfx_status_t hios_gfx_draw_window_chrome(

@@ -26,6 +26,8 @@ on:
     paths:
       - "bootstrap/**"
       - "services/vfs/**"
+      - "services/graphics/**"
+      - "tests/c/hios_framebuffer_test.c"
       - "services/storage/include/**"
       - "tools/verify_hios_child_elf.py"
       - "tools/verify_multiboot2_framebuffer_header.py"
@@ -166,6 +168,7 @@ jobs:
           cp -a "$GITHUB_WORKSPACE/bootstrap" "$RUNNER_TEMP/hios-workspace/HIOS"
           mkdir -p "$RUNNER_TEMP/hios-workspace/services/storage"
           cp -a "$GITHUB_WORKSPACE/services/vfs" "$RUNNER_TEMP/hios-workspace/services/vfs"
+          cp -a "$GITHUB_WORKSPACE/services/graphics" "$RUNNER_TEMP/hios-workspace/services/graphics"
           cp -a "$GITHUB_WORKSPACE/services/storage/include" "$RUNNER_TEMP/hios-workspace/services/storage/include"
           mkdir -p "$RUNNER_TEMP/hios-workspace/tools"
           cp "$GITHUB_WORKSPACE/tools/verify_hios_child_elf.py" \
@@ -173,6 +176,8 @@ jobs:
           test -f "$RUNNER_TEMP/hios-workspace/HIOS/CMakeLists.txt"
           test -f "$RUNNER_TEMP/hios-workspace/HIOS/src/main.c"
           test -f "$RUNNER_TEMP/hios-workspace/services/vfs/src/hios_vfs_rpc.c"
+          test -f "$RUNNER_TEMP/hios-workspace/services/graphics/src/hios_graphics.c"
+          test -f "$RUNNER_TEMP/hios-workspace/services/graphics/include/hios_gfx_desktop_shell.h"
           test -f "$RUNNER_TEMP/hios-workspace/services/storage/include/hios_ext2.h"
           test -f "$RUNNER_TEMP/hios-workspace/tools/verify_hios_child_elf.py"
 

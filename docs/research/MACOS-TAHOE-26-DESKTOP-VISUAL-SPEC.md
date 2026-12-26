@@ -30,6 +30,26 @@ This specification is based on Apple's public descriptions of macOS Tahoe 26 and
 
 Existing repository work includes CPU-side software graphics/material primitives, damage-aware composition, a fixed-capacity window scene, and a dark Liquid Glass titlebar renderer. Those are foundations only; they are not yet a complete desktop shell, compositor/window manager, display service, or input stack.
 
+**Stage A progress:** the glass-panel and window-titlebar values are centralized in the HIOS-owned token registry `services/graphics/include/hios_gfx_theme.h`. The first increment preserves the existing renderer's numeric values; a later addition introduces muted inactive-window foreground/control tokens without changing the original active rendering.
+
+**Stage B progress:** the window scene selects separate active/key and inactive titlebar styles from its focused-window token. Focus changes invalidate old and new window bounds; the renderer preflights both visual paths before modifying surfaces. A pure geometry hit-test distinguishes Close, Minimize, Zoom, titlebar-drag and outside regions, with bounded hit areas. This is still not an input router, action dispatcher or complete window manager.
+
+**Stage B progress — Dock:** a separate CPU/off-screen Dock component provides a fixed-capacity model, resolution-aware bottom-centered capsule layout, original tile glyphs, running indicators and item hit testing. It has explicit bounds, premultiplied-color validation and caller-owned blur workspace; launch, magnification, hover animation and auto-hide remain dependent on future input/application services.
+
+**Stage B progress — menu bar:** a top-anchored translucent HIOS menu bar lays out an active-app label, application menu labels and right-aligned status glyphs/optional values. It tracks one open-menu highlight and provides hit testing for the HIOS mark, menu labels and status items. Menu popovers and action dispatch remain separate follow-up components.
+
+**Stage B progress — Control Center:** a right-anchored dark glass overlay lays out a fixed set of toggle tiles and value sliders below the menu bar, renders bounded switch/track/thumb geometry, and reports hit-tested toggle IDs or slider percentages. Its state is explicitly local presentation state; it does not claim to change Wi-Fi, Bluetooth, display brightness, audio or other device services.
+
+**Stage B progress — application menus:** a floating glass dropdown supports fixed-capacity command rows, separators, checked/disabled states, shortcut labels, selected-row highlight and screen-edge-aware placement. A menu controller binds each menu-bar ID to its dropdown, switches/closes the open menu, derives the anchor from measured bar geometry and returns validated command IDs without dispatching them.
+
+
+
+**Stage B progress — wallpaper/scene integration:** Desktop Shell can now attach the wallpaper surface and the generation-tagged window scene. It redraws wallpaper, renders focused/inactive titlebars, restores dirty pixels from the wallpaper surface, composites the windows, then overlays menu bar, popover, Control Center and Dock. This first integration deliberately uses bounded full-frame damage for correctness; incremental damage scheduling is the next optimization.
+
+**Stage B progress — wallpaper:** HIOS now has an original CPU-generated dark background with a three-stop gradient, diffuse color fields and layered curved light bands. It is resolution-adaptive, opaque, bounded and contains no downloaded/copied assets. The next frame integration will redraw this background before composing windows and shell surfaces.
+
+**Stage B progress — integrated desktop frame:** Desktop Shell now validates the menu bar, popover, Control Center and Dock layouts before writing pixels, computes the maximum common blur workspace, then renders in z-order over a caller-precomposed wallpaper/window scene. Its pointer-down router prioritizes open popovers, Control Center, menu bar and Dock; transient overlays dismiss on outside clicks and Control Center/menu states are mutually exclusive. The shell returns typed events, never executes app/system commands. Wallpaper generation, application-window composition, hardware input, keyboard/focus navigation and app lifecycle remain separate milestones.
+
 The following staged work is the required path:
 
 ### Stage A — pixel/geometry foundation
@@ -44,6 +64,16 @@ The following staged work is the required path:
 - Window chrome: traffic-light controls, title, toolbar/sidebar regions, active/inactive states, resize/move affordances.
 - Control Center / menu-extra panel and basic status items.
 - Shared input event contract and keyboard focus model.
+
+**Stage B progress — resize affordances:** window chrome now classifies left/right/bottom resize strips and distinct lower corners. Desktop Shell emits a resize request with the exact hit direction; it deliberately does not resize a caller-owned surface or allocate new backing memory. The window manager must negotiate a new size and attach a replacement surface.
+
+**Stage B progress — window pointer behavior:** the integrated shell hit-tests the window scene after menu bar, transient panels and Dock; it focuses selected windows, classifies titlebar Close/Minimize/Zoom as explicit requests, and routes titlebar drag through checked `scene_move_window` updates bounded by the graphics coordinate types. The shell never closes/minimizes/zooms an application on its own; those semantics remain the window/application manager's responsibility.
+
+Tab traversal also dismisses Control Center before moving focus; keyboard scancode translation and layout selection remain the future input service's responsibility.
+
+**Stage B progress — application launcher:** a centered dark glass launcher now filters a fixed local application catalogue by substring across app name/detail, displays up to eight rows, tracks selected/visible results, and returns validated IDs for launch requests. It supports bounded Unicode codepoint input and ASCII case folding; disabled apps are visible but never accepted. Process launch, executable resolution and capability authorization remain with the application manager.
+
+**Stage B progress — keyboard navigation:** Desktop Shell accepts normalized logical key values from the future input service. Escape dismisses the top transient panel; Up/Down traverse enabled menu items while skipping separators and disabled entries; Enter returns the selected command ID; Tab/Shift+Tab cycles visible focusable windows through the scene focus API. Physical scancode decoding, keyboard layouts, text input and accessibility focus remain in the input/UI layers.
 
 ### Stage C — functional desktop shell
 - Connect scene state to window controls, focus, stacking, movement, resizing, minimization, fullscreen, and close semantics.

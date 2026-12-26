@@ -99,7 +99,66 @@ int main(void)
     CHECK(target_pixels[6] == 0xffff0000u);
     CHECK(target_pixels[0] == 0xff0000ffu);
     CHECK(paint.count == 1u); /* composition never clears before presentation */
-    hios_gfx_damage_t mismatched;
+
+    /* A wallpaper surface is copied for each damaged rectangle before layers. */
+    uint32_t wallpaper_pixels[16], target2_pixels[16], layer2_pixels[4] = {
+        UINT32_C(0x80800000), UINT32_C(0x80800000),
+        UINT32_C(0x80800000), UINT32_C(0x80800000)
+    };
+    uint32_t background_colors[4] = {
+        UINT32_C(0xff102030), UINT32_C(0xff203040),
+        UINT32_C(0xff304050), UINT32_C(0xff405060)
+    };
+    for (size_t i = 0u; i < 16u; ++i) {
+        wallpaper_pixels[i] = UINT32_C(0xff102030) + (uint32_t)i;
+        target2_pixels[i] = UINT32_C(0xff000000);
+    }
+    hios_gfx_surface_t target2, wallpaper, layer2;
+    hios_gfx_compositor_t compositor2;
+    hios_gfx_damage_t paint2;
+    CHECK(hios_gfx_surface_init(&target2, 4u, 4u, 4u,
+          HIOS_GFX_ARGB8888_PREMULTIPLIED,
+          target2_pixels, sizeof(target2_pixels)) == HIOS_GFX_OK);
+    CHECK(hios_gfx_surface_init(&wallpaper, 4u, 4u, 4u,
+          HIOS_GFX_ARGB8888_PREMULTIPLIED,
+          wallpaper_pixels, sizeof(wallpaper_pixels)) == HIOS_GFX_OK);
+    CHECK(hios_gfx_surface_init(&layer2, 2u, 2u, 2u,
+          HIOS_GFX_ARGB8888_PREMULTIPLIED,
+          layer2_pixels, sizeof(layer2_pixels)) == HIOS_GFX_OK);
+    CHECK(hios_gfx_compositor_init(&compositor2, &target2) == HIOS_GFX_OK);
+    CHECK(hios_gfx_compositor_add(&compositor2, 2u, &layer2, 1, 1, 0) ==
+          HIOS_GFX_OK);
+    CHECK(hios_gfx_damage_init(&paint2, 4u, 4u) == HIOS_GFX_OK);
+    CHECK(hios_gfx_damage_add(&paint2, 0, 0, 4, 4) == HIOS_GFX_OK);
+    CHECK(hios_gfx_compositor_compose_damage_with_background(
+          &compositor2, &paint2, &wallpaper) == HIOS_GFX_OK);
+    CHECK(target2_pixels[0] == wallpaper_pixels[0]);
+    CHECK(target2_pixels[5] != wallpaper_pixels[5]);
+    CHECK(target2_pixels[5] == UINT32_C(0xff88101a));
+    wallpaper_pixels[0] = UINT32_C(0xffabcdef);
+    CHECK(hios_gfx_damage_clear(&paint2) == HIOS_GFX_OK);
+    CHECK(hios_gfx_damage_add(&paint2, 0, 0, 1, 1) == HIOS_GFX_OK);
+    CHECK(hios_gfx_compositor_compose_damage_with_background(
+          &compositor2, &paint2, &wallpaper) == HIOS_GFX_OK);
+    CHECK(target2_pixels[0] == UINT32_C(0xffabcdef));
+    CHECK(target2_pixels[5] == UINT32_C(0xff88101a));
+    CHECK(hios_gfx_compositor_compose_region_with_background(
+          &compositor2, 0, 0, 1, 1, &target2) == HIOS_GFX_BAD_ARGUMENT);
+    CHECK(hios_gfx_compositor_compose_damage_with_background(
+          &compositor2, &paint2, &target2) == HIOS_GFX_BAD_ARGUMENT);
+    uint32_t bad_wallpaper_pixels[16];
+    memcpy(bad_wallpaper_pixels, wallpaper_pixels, sizeof(wallpaper_pixels));
+    bad_wallpaper_pixels[0] = UINT32_C(0x10112233);
+    hios_gfx_surface_t bad_wallpaper;
+    CHECK(hios_gfx_surface_init(&bad_wallpaper, 4u, 4u, 4u,
+          HIOS_GFX_ARGB8888_PREMULTIPLIED,
+          bad_wallpaper_pixels, sizeof(bad_wallpaper_pixels)) == HIOS_GFX_OK);
+    uint32_t target_before_bad[16];
+    memcpy(target_before_bad, target2_pixels, sizeof(target2_pixels));
+    CHECK(hios_gfx_compositor_compose_damage_with_background(
+          &compositor2, &paint2, &bad_wallpaper) == HIOS_GFX_BAD_COLOR);
+    CHECK(memcmp(target_before_bad, target2_pixels, sizeof(target2_pixels)) == 0);
+    CHECK(background_colors[0] == UINT32_C(0xff102030));    hios_gfx_damage_t mismatched;
     CHECK(hios_gfx_damage_init(&mismatched, 3u, 4u) == HIOS_GFX_OK);
     CHECK(hios_gfx_compositor_compose_damage(
           &compositor, &mismatched, 0xff0000ffu) == HIOS_GFX_BAD_GEOMETRY);
