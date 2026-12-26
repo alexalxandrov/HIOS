@@ -1,3 +1,31 @@
+## 2026-12-26 — first owner-observed graphical output
+
+The project owner reports that the current HIOS build now produces a visible graphical desktop/rendering output. This is a preliminary visual milestone beyond the earlier framebuffer/text-only presentation.
+
+### Owner-observed state
+
+- Graphics are now visible, but the output is still pixelated/coarse.
+- No usable input interaction is available yet; mouse input is not working/available.
+- The current appearance is not yet recognizably close to the selected macOS Tahoe 26 / dark Liquid Glass visual target.
+- An unwanted extra cross/close glyph is visible on the right side and remains a known UI defect.
+
+### Validation boundary
+
+- Record this as **owner-observed preliminary graphical output**, not as a completed desktop shell, compositor/window manager, or input stack.
+- A visible frame does not demonstrate working pointer movement, keyboard input, hit testing, focus, window movement, or control activation.
+- The exact image/commit, execution environment, screenshot, and reproducible test evidence were not included with this observation. Therefore this entry does not claim a specific CI result or physical Target 001 qualification.
+- The selected design direction and visual requirements remain documented in [HIOS desktop experience target](research/HIOS-APPLE-LIKE-DESKTOP-EXPERIENCE-TARGET.md) and [macOS Tahoe 26 desktop visual specification](research/MACOS-TAHOE-26-DESKTOP-VISUAL-SPEC.md).
+
+### Next graphics tasks
+
+1. Preserve the working first render and record the exact image/commit, execution environment, and a reference screenshot.
+2. Find and remove the unintended right-side cross/close glyph.
+3. Improve rendering sharpness and scaling; verify the active framebuffer mode, pixel format, stride, and coordinate scaling before changing drawing code.
+4. Implement and validate the input path separately, beginning with pointer/mouse delivery and hit testing; then verify keyboard focus and control behavior.
+5. Refine the Tahoe-like dark visual language against matched reference screenshots after the layout and input contract are stable.
+
+---
+
 ## 2026-12-25 — GOP execute policy decision accepted (PR #92)
 
 Current main: `29b5fedc982442e1298fb9c4a2fece83ba02519d`.
