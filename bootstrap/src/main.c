@@ -1738,6 +1738,9 @@ static uint64_t hios_input_now_ns(void)
 
 static void hios_input_dispatch_pending_events(void)
 {
+    static uint32_t key_diagnostics = 0u;
+    static uint32_t pointer_diagnostics = 0u;
+    static uint32_t button_diagnostics = 0u;
     hios_input_event_t event;
     while (hios_input_pop(&hios_input_broker, &event) == HIOS_INPUT_OK) {
         if (event.type == HIOS_INPUT_EVENT_DEVICE_ADDED) {
@@ -1747,6 +1750,30 @@ static void hios_input_dispatch_pending_events(void)
             continue;
         }
         if (event.type == HIOS_INPUT_EVENT_DEVICE_REMOVED) continue;
+
+        if (event.type == HIOS_INPUT_EVENT_KEY &&
+            key_diagnostics < 16u) {
+            printf("HIOS_INPUT_KEY_EVENT usage=0x%02x pressed=%u"
+                   " modifiers=0x%08" PRIx32 "\n",
+                   (unsigned)event.data.key.usage,
+                   (unsigned)event.data.key.pressed,
+                   event.data.key.modifiers);
+            ++key_diagnostics;
+        } else if (event.type == HIOS_INPUT_EVENT_POINTER_MOTION &&
+                   pointer_diagnostics < 8u) {
+            printf("HIOS_INPUT_POINTER_MOTION dx16=%" PRId32
+                   " dy16=%" PRId32 "\n",
+                   event.data.pointer_motion.delta_x_16_16,
+                   event.data.pointer_motion.delta_y_16_16);
+            ++pointer_diagnostics;
+        } else if (event.type == HIOS_INPUT_EVENT_POINTER_BUTTON &&
+                   button_diagnostics < 8u) {
+            printf("HIOS_INPUT_POINTER_BUTTON button=%u pressed=%u\n",
+                   (unsigned)event.data.pointer_button.button,
+                   (unsigned)event.data.pointer_button.pressed);
+            ++button_diagnostics;
+        }
+
         if (hios_desktop_boot_dispatch_input(&event) != 0) {
             puts("HIOS_INPUT_DESKTOP_DISPATCH_ERROR event_dropped=1");
         }
