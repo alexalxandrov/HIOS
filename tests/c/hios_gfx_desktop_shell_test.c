@@ -272,6 +272,21 @@ int main(void)
     CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_DOCK_ITEM);
     CHECK(event.item_id == 900u);
 
+    CHECK(hios_gfx_desktop_shell_pointer_move(
+          &shell, dock_layout.items[0].x + 4,
+          dock_layout.items[0].y + 4, &event) == HIOS_GFX_OK);
+    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_DOCK_HOVER_CHANGED);
+    CHECK(event.item_id == 900u);
+    CHECK(dock.hovered_app_id == 900u);
+    CHECK(hios_gfx_desktop_shell_pointer_move(
+          &shell, dock_layout.items[0].x + 5,
+          dock_layout.items[0].y + 5, &event) == HIOS_GFX_NOT_FOUND);
+    CHECK(hios_gfx_desktop_shell_pointer_move(
+          &shell, 20, 20, &event) == HIOS_GFX_OK);
+    CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_DOCK_HOVER_CHANGED);
+    CHECK(event.item_id == 0u);
+    CHECK(dock.hovered_app_id == 0u);
+
     /* Attach an actual window scene and separate wallpaper backing surface. */
     uint32_t wallpaper_pixels[800u * 480u];
     uint32_t window_pixels[160u * 96u];
