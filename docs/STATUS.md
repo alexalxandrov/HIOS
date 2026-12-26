@@ -53,6 +53,17 @@ The project owner reports that the current HIOS build now produces a visible gra
 
 ---
 
+## 2026-12-26 — follow-up owner-reported boot observations
+
+The owner reports that the current HIOS test image starts and reaches the visible desktop, but the output is monochrome and visibly pixelated, with no usable keyboard or mouse input. This is recorded as an owner observation; the exact artifact SHA, source commit, negotiated GOP mode/stride, photo, and UART trace have not yet been captured.
+
+- Monochrome output is expected: Stage 1 unconditionally applies `grayscale_surface()` because the current 22-byte seL4 framebuffer BootInfo record omits GOP channel masks. Do not enable color by guessing RGB/BGR order.
+- Input is not yet physically integrated: the Input Broker and USB HID boot-report decoders are host-tested components; xHCI enumeration, controller DMA/interrupt path, physical device support, and desktop event routing remain unimplemented.
+- Pixelation remains only partly explained by the 5×7 built-in boot font. Verify actual GOP width/height/pitch and panel scaling against a full-screen photograph before changing rasterization or scaling.
+- Detailed observation and next gates: [Target 001 boot observation](target-001/PHYSICAL-BOOT-OBSERVATION-20261226.md).
+
+This advances the project from a boot-image-only retest to an owner-reported visible boot result. It does not close physical color, input, scaling, or interactive-desktop qualification.
+
 ## 2026-12-25 — GOP execute policy decision accepted (PR #92)
 
 Current main: `29b5fedc982442e1298fb9c4a2fece83ba02519d`.
