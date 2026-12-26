@@ -1,5 +1,4 @@
 name: HIOS Input Host Core
-
 on:
   push:
     branches:
@@ -13,9 +12,9 @@ on:
       - 'tests/c/hios_input_i2c_hid_test.c'
       - 'tests/c/hios_input_i2c_dw_test.c'
       - 'tests/c/hios_input_i2c_hid_transport_test.c'
+      - 'tests/c/hios_input_i2c_hid_touch_test.c'
       - '.github/workflows/hios-input-host.yml'
-
-      - 'tests/c/hios_input_i2c_hid_touch_test.c'  pull_request:
+  pull_request:
     paths:
       - 'services/input/**'
       - 'tests/c/hios_input_test.c'
@@ -24,6 +23,7 @@ on:
       - 'tests/c/hios_input_i2c_hid_test.c'
       - 'tests/c/hios_input_i2c_dw_test.c'
       - 'tests/c/hios_input_i2c_hid_transport_test.c'
+      - 'tests/c/hios_input_i2c_hid_touch_test.c'
       - '.github/workflows/hios-input-host.yml'
 permissions:
   contents: read
