@@ -89,6 +89,8 @@ static size_t boot_scanout_bytes;
 static uint32_t boot_window_x, boot_window_y;
 static uint32_t boot_window_width, boot_window_height;
 static int boot_desktop_ready;
+static int boot_keyboard_ready = -1;
+static int boot_pointer_ready = -1;
 static int32_t pointer_x, pointer_y;
 static int64_t pointer_x_16_16, pointer_y_16_16;
 static int pointer_caps_lock, pointer_caps_key_down;
@@ -494,8 +496,16 @@ static int render_welcome_window(
             return desktop_boot_fail("welcome_card_detail", (int)i);
     }
 
+    const char *input_status = "INPUT INITIALIZING";
+    if (boot_keyboard_ready == 0) {
+        input_status = "INPUT UNAVAILABLE";
+    } else if (boot_keyboard_ready > 0 && boot_pointer_ready > 0) {
+        input_status = "KEYBOARD AND POINTER READY";
+    } else if (boot_keyboard_ready > 0) {
+        input_status = "KEYBOARD READY MOUSE UNAVAILABLE";
+    }
     if (draw_scaled_text(
-            &screen_surface, "INPUT SERVICES NOT ACTIVE YET",
+            &screen_surface, input_status,
             left, y + (int32_t)height - 28, 1u, muted) != 0)
         return desktop_boot_fail("welcome_footer", -1);
     return 0;
@@ -810,6 +820,18 @@ static uint32_t key_usage_to_ascii(uint16_t usage, uint32_t modifiers)
     case 0x38u: return shift ? '?' : '/';
     default: return 0u;
     }
+}
+
+int hios_desktop_boot_set_input_status(int keyboard_ready, int pointer_ready)
+{
+    if ((keyboard_ready != 0 && keyboard_ready != 1) ||
+        (pointer_ready != 0 && pointer_ready != 1) ||
+        (pointer_ready != 0 && keyboard_ready == 0) ||
+        !boot_desktop_ready)
+        return -1;
+    boot_keyboard_ready = keyboard_ready;
+    boot_pointer_ready = pointer_ready;
+    return redraw_desktop();
 }
 
 int hios_desktop_boot_dispatch_input(const hios_input_event_t *event)
