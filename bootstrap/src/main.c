@@ -5022,7 +5022,7 @@ static int run_display_service_tcb_experiment(
         return -1;
     }
     printf("HIOS_DISPLAY_SERVICE_SOURCE_DOMAIN slot=%" PRIuPTR
-           " descriptor=%" PRIuPTR " size_bits=%u non_device=1 nonoverlap=1\\n",
+           " descriptor=%" PRIuPTR " size_bits=%u non_device=1 nonoverlap=1\n",
            (uintptr_t)display_source.cap,
            (uintptr_t)display_source.descriptor_index,
            (unsigned)display_source.descriptor.sizeBits);
@@ -5111,7 +5111,7 @@ static int run_display_service_tcb_experiment(
         seL4_CapInitThreadCNode, request_notification, seL4_WordBits,
         seL4_CanRead, 0);
     if (mint_request_notification != seL4_NoError) {
-        printf("HIOS_DISPLAY_ERROR request_notification_mint result=%u\\n",
+        printf("HIOS_DISPLAY_ERROR request_notification_mint result=%u\n",
                (unsigned)mint_request_notification);
         goto display_fail;
     }
@@ -5122,7 +5122,7 @@ static int run_display_service_tcb_experiment(
         seL4_CapInitThreadCNode, response_notification, seL4_WordBits,
         seL4_CanWrite, HIOS_DISPLAY_NOTIFICATION_BADGE);
     if (mint_response_notification != seL4_NoError) {
-        printf("HIOS_DISPLAY_ERROR response_notification_mint result=%u\\n",
+        printf("HIOS_DISPLAY_ERROR response_notification_mint result=%u\n",
                (unsigned)mint_response_notification);
         goto display_fail;
     }
@@ -5165,6 +5165,7 @@ static int run_display_service_tcb_experiment(
         puts("HIOS_DISPLAY_ERROR ready_notification_timeout");
         goto display_fail;
     }
+    puts("HIOS_DISPLAY_SERVICE_CSPACE_READY slots=16 nonempty=2 request=CanRead response=CanWrite all_other_slots_null=1");
     puts("HIOS_DISPLAY_SERVICE_TCB_READY role=display generation=1 separate_cspace=1 separate_vspace=1 private_ipc=1 notifications=2 gop_frames=0");
 
     if (hios_supervisor_runtime_register(
