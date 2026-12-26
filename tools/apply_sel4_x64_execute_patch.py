@@ -423,6 +423,7 @@ def main() -> int:
         "src/arch/x86/kernel/vspace.c",
         "#include <mode/kernel/vspace.h>\n",
         "#include <mode/kernel/vspace.h>\n"
+        "#include <arch/machine.h>\n"
         "#include <object/cnode.h>\n",
         label="frame sealing uses final MDB capability check",
     )
