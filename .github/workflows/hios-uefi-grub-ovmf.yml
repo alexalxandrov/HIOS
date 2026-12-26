@@ -797,6 +797,7 @@ jobs:
               'HIOS_DISPLAY_SERVICE_SOURCE_DOMAIN' \
               'HIOS_DISPLAY_SERVICE_CSPACE_READY slots=16 nonempty=1 response=CanWrite all_other_slots_null=1' \
               'HIOS_DISPLAY_SCHEDULER mode=equal_priority cooperative_yield=1 root_priority_mutation=0' \
+              'HIOS_SUPERVISOR_SCHEDULER mode=equal_priority cooperative_yield=1 root_priority_mutation=0' \
               'HIOS_DISPLAY_SERVICE_TCB_READY role=display generation=1 separate_cspace=1 separate_vspace=1 private_ipc=1 notifications=1 gop_frames=0' \
               'HIOS_DISPLAY_SERVICE_IPC_PASS commands=ping,bad_operation,stale_generation response_badge_verified=1 bounded=1' \
               'HIOS_DISPLAY_SERVICE_TCB_PASS tcb=1 cspace=1 vspace=1 notifications=1 private_ipc=1 source_revoke=1 resources_zero=1 supervisor_registry=1 gop_frames=0' \
