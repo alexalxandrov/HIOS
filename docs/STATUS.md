@@ -1,4 +1,4 @@
-## 2026-12-26 — GOP device PTE XD/UC readback audit added (PR #104, validation pending)
+## 2026-12-26 — GOP device PTE XD/UC readback audit added (PR #105, validation pending)
 
 The next stacked hardening branch adds a debug-build-only audit inside the pinned seL4 X86-64 Page Map path. For every device-frame leaf mapping, the kernel reads back the stored PTE and checks exact frame-cap/PTE physical-base identity, XD=1, RW=1, Present=1, Execute authority=0, and PAT index 3 (PAT=0, PCD=1, PWT=1). It also reads the live IA32_PAT MSR and requires PA3 to equal IA32_PAT_MT_UNCACHEABLE. If any property fails, the mapping syscall fails before returning success. The diagnostic is emitted once per debug-kernel boot.
 
@@ -52,7 +52,7 @@ Next implementation gate: create a dedicated Display TCB with its own CSpace/VSp
 - The bootstrap execution probe now checks that sealing fails while mapped, fails while a duplicate frame capability exists, and succeeds only after the duplicate is deleted. Child and service ELF RX frames are populated through a temporary writable mapping, unmapped, sealed RO/X, and only then mapped into their isolated VSpaces. These checks are awaiting exact-head hosted CI.
 - **Initial-task ELF classification (supersedes the older bootstrap-exception snapshot):** the X64 boot path now preserves the initial ELF header/program-header snapshot and derives per-page PT_LOAD rights. The exact boot evidence classified 366 image pages as RX=46, RW/NX=319, R/NX=1, holes=0, with wx_rejected=1 and root_rwx=0. Extra BootInfo frames remain NX. This is still hosted prototype evidence, not whole-system formal W^X proof.
 - The final-MDB-capability check applies to capabilities for the same seL4 frame object (same base, size and device-memory class). HIOS must continue to enforce a single retype lineage for each physical RAM frame and keep Untyped authority inside the trusted bootstrap/memory manager; this prototype is not a general global physical-frame registry.
-- Formal proof coverage remains absent for the modified kernel/API. The PR #104 PTE XD/PAT readback audit is implemented but awaiting exact-head QEMU/OVMF validation; an actual second-alias write fault probe, X86-32 build compatibility and formal proof/model updates remain outstanding. No physical target, disk, EFI variable, partition or bootloader operation has been performed.
+- Formal proof coverage remains absent for the modified kernel/API. The PR #105 PTE XD/PAT readback audit is implemented but awaiting exact-head QEMU/OVMF validation; an actual second-alias write fault probe, X86-32 build compatibility and formal proof/model updates remain outstanding. No physical target, disk, EFI variable, partition or bootloader operation has been performed.
 
 
 - The X64 Page Map patch now rejects an explicit Execute request when the target frame capability is marked device memory, returning `seL4_IllegalOperation`. This is distinct from ordinary RAM capability attenuation.
