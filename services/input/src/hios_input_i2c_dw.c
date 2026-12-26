@@ -1,6 +1,8 @@
 /* HIOS bounded DesignWare I2C PIO master. SPDX-License-Identifier: MIT. */
 #include "hios_input_i2c_dw.h"
 
+#include <string.h>
+
 #define HIOS_I2C_DW_NANOSECONDS_PER_SECOND UINT64_C(1000000000)
 #define HIOS_I2C_DW_MAX_CLOCK_HZ UINT32_C(1000000000)
 #define HIOS_I2C_DW_MAX_TIMING_NS UINT32_C(1000000)
