@@ -22,7 +22,12 @@ static void dispatch_key(uint16_t usage)
     event.type = HIOS_INPUT_EVENT_KEY;
     event.data.key.usage = usage;
     event.data.key.pressed = 1u;
-    assert(hios_desktop_boot_dispatch_input(&event) == 0);
+    const int status = hios_desktop_boot_dispatch_input(&event);
+    if (status != 0) {
+        fprintf(stderr, "desktop input dispatch failed usage=0x%04x status=%d\\n",
+                (unsigned)usage, status);
+        assert(status == 0);
+    }
 }
 
 static uint64_t framebuffer_checksum(void)
