@@ -5021,6 +5021,11 @@ static int run_display_service_tcb_experiment(
         puts("HIOS_DISPLAY_ERROR source_tracking_failed");
         return -1;
     }
+    printf("HIOS_DISPLAY_SERVICE_SOURCE_DOMAIN slot=%" PRIuPTR
+           " descriptor=%" PRIuPTR " size_bits=%u non_device=1 nonoverlap=1\\n",
+           (uintptr_t)display_source.cap,
+           (uintptr_t)display_source.descriptor_index,
+           (unsigned)display_source.descriptor.sizeBits);
 
     enum {
         DISPLAY_ROOT_SLOT_COUNT = 18,
@@ -5105,18 +5110,23 @@ static int run_display_service_tcb_experiment(
         cnode, 1, HIOS_CHILD_CNODE_RADIX,
         seL4_CapInitThreadCNode, request_notification, seL4_WordBits,
         seL4_CanRead, 0);
+    if (mint_request_notification != seL4_NoError) {
+        printf("HIOS_DISPLAY_ERROR request_notification_mint result=%u\\n",
+               (unsigned)mint_request_notification);
+        goto display_fail;
+    }
+    display.child_slots_minted_mask |= (uint8_t)(1u << 0);
+
     const seL4_Error mint_response_notification = seL4_CNode_Mint(
         cnode, 2, HIOS_CHILD_CNODE_RADIX,
         seL4_CapInitThreadCNode, response_notification, seL4_WordBits,
         seL4_CanWrite, HIOS_DISPLAY_NOTIFICATION_BADGE);
-    if (mint_request_notification != seL4_NoError ||
-        mint_response_notification != seL4_NoError) {
-        printf("HIOS_DISPLAY_ERROR notification_mint request=%u response=%u\\n",
-               (unsigned)mint_request_notification,
+    if (mint_response_notification != seL4_NoError) {
+        printf("HIOS_DISPLAY_ERROR response_notification_mint result=%u\\n",
                (unsigned)mint_response_notification);
         goto display_fail;
     }
-    display.child_slots_minted_mask |= (uint8_t)(1u << 0) | (uint8_t)(1u << 1);
+    display.child_slots_minted_mask |= (uint8_t)(1u << 1);
 
     if (service_track_frame_map(
             &display, shared_root_mapping, seL4_CapInitThreadVSpace,
