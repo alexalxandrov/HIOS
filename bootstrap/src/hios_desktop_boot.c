@@ -771,7 +771,7 @@ int hios_desktop_boot_render(
         &boot_dock_layout);
     if (gfx_status != HIOS_GFX_OK || boot_dock_layout.count < 2u)
         return desktop_boot_fail("dock_input_layout", (int)gfx_status);
-    printf("HIOS_INPUT_DOCK_TARGET app_id=2 x=%d y=%d screen=%ux%u\\n",
+    printf("HIOS_INPUT_DOCK_TARGET app_id=2 x=%d y=%d screen=%ux%u\n",
            boot_dock_layout.items[1].x + boot_dock_layout.items[1].width / 2,
            boot_dock_layout.items[1].y + boot_dock_layout.items[1].height / 2,
            (unsigned)mode->width, (unsigned)mode->height);
