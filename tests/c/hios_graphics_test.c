@@ -311,5 +311,30 @@ int main(void)
       0xffffffffu, large_workspace, sizeof(large_workspace)) == HIOS_GFX_RESOURCE_LIMIT);
  }
 
+
+ {
+  uint32_t rounded_pixels[32u * 32u];
+  hios_gfx_surface_t rounded_surface;
+  uint64_t rounded_workspace[512];
+  hios_gfx_glass_style_t blur_only = {
+   .tint = 0u, .border = 0u, .reflection = 0u,
+   .corner_radius = 12u, .reflection_height = 0u, .blur_radius = 1u,
+   .reserved = {0u, 0u, 0u}
+  };
+  for (uint32_t yy = 0u; yy < 32u; ++yy)
+   for (uint32_t xx = 0u; xx < 32u; ++xx)
+    rounded_pixels[yy * 32u + xx] = (xx & 1u) ? 0xffffffffu : 0xff000000u;
+  CHECK(hios_gfx_surface_init(&rounded_surface, 32u, 32u, 32u,
+      HIOS_GFX_ARGB8888_PREMULTIPLIED, rounded_pixels, sizeof(rounded_pixels)) == HIOS_GFX_OK);
+  const size_t rounded_need = hios_gfx_blur_workspace_bytes(
+      &rounded_surface, 4, 4, 24, 24, 1u);
+  CHECK(rounded_need <= sizeof(rounded_workspace));
+  const uint32_t corner_before = rounded_pixels[4u * 32u + 4u];
+  CHECK(hios_gfx_draw_glass_panel(&rounded_surface, 4, 4, 24, 24,
+      &blur_only, rounded_workspace, sizeof(rounded_workspace)) == HIOS_GFX_OK);
+  CHECK(rounded_pixels[4u * 32u + 4u] == corner_before);
+  CHECK(rounded_pixels[16u * 32u + 16u] != 0xff000000u);
+ }
+
  puts("HIOS_GRAPHICS_TEST_PASS"); printf("HIOS_GRAPHICS_TEST_CHECKS=%u\n",checks); return 0;
 }
