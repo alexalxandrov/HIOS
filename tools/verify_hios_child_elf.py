@@ -74,14 +74,14 @@ def validate(data: bytes) -> dict[str, object]:
         if (p_filesz > p_memsz or p_offset > len(data) or
                 p_filesz > len(data) - p_offset):
             raise ValueError("PT_LOAD file range invalid")
-        if (p_memsz == 0 or p_memsz > 0x1000 or
-                p_vaddr < 0x00600000 or p_vaddr >= 0x00604000 or
-                p_vaddr % 0x1000 != 0 or p_vaddr + p_memsz > 0x00604000):
+        if (p_memsz == 0 or p_vaddr < 0x00600000 or
+                p_vaddr >= 0x00610000 or p_vaddr % 0x1000 != 0 or
+                p_vaddr + p_memsz > 0x00610000):
             raise ValueError(
-                "PT_LOAD outside bounded four-page child image window: "
+                "PT_LOAD outside bounded ten-page child image window: "
                 f"index={i} vaddr=0x{p_vaddr:x} memsz=0x{p_memsz:x} "
                 f"filesz=0x{p_filesz:x} offset=0x{p_offset:x} "
-                f"flags=0x{p_flags:x} image_end=0x00604000"
+                f"flags=0x{p_flags:x} image_end=0x00610000"
             )
         if p_align != 0x1000 or p_offset % 0x1000 != 0:
             raise ValueError("PT_LOAD requires 4 KiB aligned file and virtual pages")
@@ -91,28 +91,27 @@ def validate(data: bytes) -> dict[str, object]:
             raise ValueError("ELF PT_LOAD violates W^X metadata policy")
         segments.append(Segment(p_flags, p_offset, p_vaddr, p_filesz, p_memsz, p_align))
 
-    if len(segments) != 4:
-        raise ValueError("expected exactly four PT_LOAD segments")
-    if sum(bool(s.flags == (PF_R | PF_X)) for s in segments) != 2:
-        raise ValueError("expected exactly two read-only executable PT_LOAD segments")
-    if sum(bool(s.flags == PF_R) for s in segments) != 1:
-        raise ValueError("expected exactly one read-only non-executable PT_LOAD")
-    if sum(bool(s.flags == (PF_R | PF_W)) for s in segments) != 1:
-        raise ValueError("expected exactly one writable non-executable PT_LOAD")
-    expected_layout = {
-        0x00600000: PF_R | PF_X,
-        0x00601000: PF_R | PF_X,
-        0x00602000: PF_R,
-        0x00603000: PF_R | PF_W,
-    }
-    if {segment.vaddr: segment.flags for segment in segments} != expected_layout:
-        raise ValueError("PT_LOAD layout does not match the four-page RX/RX/RO/RW image")
+    if len(segments) != 3:
+        raise ValueError("expected exactly three PT_LOAD segments")
+    rx_segments = [s for s in segments if s.flags == (PF_R | PF_X)]
+    ro_segments = [s for s in segments if s.flags == PF_R]
+    rw_segments = [s for s in segments if s.flags == (PF_R | PF_W)]
+    if len(rx_segments) != 1 or len(ro_segments) != 1 or len(rw_segments) != 1:
+        raise ValueError("expected one RX, one R/NX and one RW/NX PT_LOAD")
+    rx = rx_segments[0]
+    rx_pages = (rx.memsz + 0xFFF) // 0x1000
+    if rx.vaddr != 0x00600000 or not 1 <= rx_pages <= 8:
+        raise ValueError("RX PT_LOAD must occupy 1-8 pages at 0x00600000")
+    if ro_segments[0].vaddr != 0x00608000 or ro_segments[0].memsz > 0x1000:
+        raise ValueError("RO PT_LOAD must be a single page at 0x00608000")
+    if rw_segments[0].vaddr != 0x00609000 or rw_segments[0].memsz > 0x1000:
+        raise ValueError("RW PT_LOAD must be a single page at 0x00609000")
     if stack_flags is None or stack_flags & PF_X:
         raise ValueError("missing non-executable GNU_STACK metadata")
 
-    # Page tables enforce permissions at 4 KiB granularity. Even if two
-    # PT_LOAD byte ranges do not overlap, sharing one page can combine RX
-    # and RW permissions into a physical W+X mapping. Reject all page overlap.
+    # Page tables enforce permissions at 4 KiB granularity. Check page-rounded
+    # ranges, not only byte ranges, so separate PT_LOAD segments cannot combine
+    # into a page-level W+X mapping.
     ordered = sorted(segments, key=lambda s: s.vaddr)
     for left, right in zip(ordered, ordered[1:]):
         left_end = (left.vaddr + left.memsz + 0xFFF) & ~0xFFF
@@ -132,6 +131,7 @@ def validate(data: bytes) -> dict[str, object]:
     return {
         "entry": entry,
         "segments": len(segments),
+        "rx_pages": rx_pages,
         "sha256": hashlib.sha256(data).hexdigest(),
         "stack_flags": stack_flags,
     }
@@ -146,7 +146,8 @@ def main() -> int:
         parser.error(str(exc))
     print("HIOS_CHILD_ELF_VALID "
           f"entry=0x{result['entry']:x} segments={result['segments']} "
-          f"stack_flags={result['stack_flags']} sha256={result['sha256']}")
+          f"rx_pages={result['rx_pages']} stack_flags={result['stack_flags']} "
+          f"sha256={result['sha256']}")
     return 0
 
 if __name__ == "__main__":

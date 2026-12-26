@@ -14,6 +14,7 @@ if(HIOS_FAULT_INJECT_DISPLAY_AFTER_READY AND HIOS_FAULT_INJECT_DISPLAY_READY_TIM
     message(FATAL_ERROR "Select only one Display fault-injection scenario per build")
 endif()
 option(HIOS_ALLOW_NONINVARIANT_TSC_TEST_ONLY "Allow non-invariant TSC only in disposable single-vCPU emulator tests" OFF)
+option(HIOS_CHILD_DEBUG_PROFILE "Build freestanding child with debug symbols and frame-pointer stack traces" ON)
 
 find_package(seL4 REQUIRED)
 find_package(elfloader-tool REQUIRED)
