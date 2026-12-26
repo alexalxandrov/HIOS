@@ -5012,7 +5012,7 @@ static int run_display_service_tcb_experiment(
     }
 
     const untyped_candidate_t display_source =
-        select_ram_untyped_inventory(bootinfo, 17u,
+        select_ram_untyped_inventory(bootinfo, 20u,
                                      hios_used_untyped_caps,
                                      hios_used_untyped_count);
     if (!display_source.found || display_source.descriptor.isDevice) {
@@ -5326,6 +5326,8 @@ display_fail:
             }
         }
         printf("HIOS_DISPLAY_STARTUP_ROLLBACK_PASS scenario=%s tcb_reclaimed=1 cspace_deleted=1 vspace_deleted=1 child_caps_deleted=1 root_caps_zero=1 source_reclaimed=1 resources_zero=1 registry_unchanged=1 gop_frames=0\n",
+               display_fault_scenario != NULL ? display_fault_scenario : "unknown");
+        printf("HIOS_DISPLAY_FAULT_INJECTION_PASS scenario=%s cleanup=complete\n",
                display_fault_scenario != NULL ? display_fault_scenario : "unknown");
         return 1;
     }
