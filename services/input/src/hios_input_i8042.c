@@ -15,21 +15,117 @@ hios_input_status_t hios_input_i8042_init(
     hios_input_i8042_t *state,
     hios_input_broker_t *broker,
     hios_i8042_read8_fn read8,
+    hios_i8042_write8_fn write8,
     void *io_context,
     uint8_t mouse_packet_bytes)
 {
-    if (state == NULL || broker == NULL || read8 == NULL ||
+    if (state == NULL || broker == NULL || read8 == NULL || write8 == NULL ||
         (mouse_packet_bytes != HIOS_PS2_MOUSE_PACKET_MIN_BYTES &&
          mouse_packet_bytes != HIOS_PS2_MOUSE_PACKET_MAX_BYTES))
         return HIOS_INPUT_BAD_ARGUMENT;
 
     memset(state, 0, sizeof(*state));
     state->read8 = read8;
+    state->write8 = write8;
     state->io_context = io_context;
     state->broker = broker;
     state->mouse_packet_bytes = mouse_packet_bytes;
     state->initialized = 1u;
     return HIOS_INPUT_OK;
+}
+
+static hios_input_status_t wait_input_buffer_clear(
+    hios_input_i8042_t *state)
+{
+    for (size_t i = 0u; i < HIOS_I8042_INIT_POLL_LIMIT; ++i) {
+        uint8_t status = 0u;
+        if (state->read8(state->io_context, HIOS_I8042_STATUS_PORT,
+                         &status) != 0)
+            return HIOS_INPUT_BAD_STATE;
+        if ((status & HIOS_I8042_STATUS_INPUT_FULL) == 0u)
+            return HIOS_INPUT_OK;
+    }
+    return HIOS_INPUT_NOT_FOUND;
+}
+
+static hios_input_status_t write_controller_command(
+    hios_input_i8042_t *state, uint8_t command)
+{
+    hios_input_status_t status = wait_input_buffer_clear(state);
+    if (status != HIOS_INPUT_OK) return status;
+    return state->write8(state->io_context, HIOS_I8042_STATUS_PORT,
+                         command) == 0
+        ? HIOS_INPUT_OK : HIOS_INPUT_BAD_STATE;
+}
+
+static hios_input_status_t write_mouse_byte(
+    hios_input_i8042_t *state, uint8_t value)
+{
+    hios_input_status_t status =
+        write_controller_command(state, HIOS_I8042_COMMAND_WRITE_AUX);
+    if (status != HIOS_INPUT_OK) return status;
+    status = wait_input_buffer_clear(state);
+    if (status != HIOS_INPUT_OK) return status;
+    return state->write8(state->io_context, HIOS_I8042_DATA_PORT, value) == 0
+        ? HIOS_INPUT_OK : HIOS_INPUT_BAD_STATE;
+}
+
+hios_input_status_t hios_input_i8042_enable_mouse(
+    hios_input_i8042_t *state)
+{
+    if (state == NULL || state->initialized != 1u ||
+        state->read8 == NULL || state->write8 == NULL)
+        return HIOS_INPUT_BAD_ARGUMENT;
+    if (state->mouse_enabled != 0u) return HIOS_INPUT_OK;
+    if (state->mouse_enable_attempted != 0u) return HIOS_INPUT_NOT_FOUND;
+
+    state->mouse_enable_attempted = 1u;
+
+    hios_input_status_t status = write_controller_command(
+        state, HIOS_I8042_COMMAND_ENABLE_AUX);
+    if (status != HIOS_INPUT_OK) return status;
+
+    for (size_t attempt = 0u; attempt < 2u; ++attempt) {
+        status = write_mouse_byte(
+            state, HIOS_PS2_MOUSE_ENABLE_REPORTING);
+        if (status != HIOS_INPUT_OK) return status;
+
+        for (size_t i = 0u; i < HIOS_I8042_INIT_POLL_LIMIT; ++i) {
+            uint8_t controller_status = 0u;
+            if (state->read8(state->io_context, HIOS_I8042_STATUS_PORT,
+                             &controller_status) != 0)
+                return HIOS_INPUT_BAD_STATE;
+            if ((controller_status & HIOS_I8042_STATUS_OUTPUT_FULL) == 0u)
+                continue;
+
+            uint8_t response = 0u;
+            if (state->read8(state->io_context, HIOS_I8042_DATA_PORT,
+                             &response) != 0)
+                return HIOS_INPUT_BAD_STATE;
+
+            if ((controller_status & (HIOS_I8042_STATUS_TIMEOUT |
+                                      HIOS_I8042_STATUS_PARITY)) != 0u)
+                continue;
+
+            if ((controller_status & HIOS_I8042_STATUS_AUXILIARY) == 0u) {
+                /* Preserve an early keyboard byte instead of stealing it. */
+                if (state->pending_valid != 0u) return HIOS_INPUT_BAD_STATE;
+                state->pending_byte = response;
+                state->pending_auxiliary = 0u;
+                state->pending_valid = 1u;
+                return HIOS_INPUT_NOT_FOUND;
+            }
+
+            if (response == HIOS_PS2_RESPONSE_ACK) {
+                state->mouse_enabled = 1u;
+                return HIOS_INPUT_OK;
+            }
+            if (response == HIOS_PS2_RESPONSE_RESEND)
+                break;
+            return HIOS_INPUT_NOT_FOUND;
+        }
+    }
+    return HIOS_INPUT_NOT_FOUND;
 }
 
 hios_input_status_t hios_input_i8042_poll(
