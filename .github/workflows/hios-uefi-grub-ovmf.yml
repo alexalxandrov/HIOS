@@ -590,8 +590,8 @@ jobs:
           }
 
           verify_negotiated_gop_mode "$SERIAL"
-          if ! grep -Eq 'HIOS_TSC_FINAL (READY mhz=[1-9][0-9]* src=sel4_bootinfo_integer_mhz|UNAVAILABLE src=sel4_bootinfo)' "$SERIAL"; then
-            echo "HIOS final TSC BootInfo diagnostic is missing or malformed"
+          if ! grep -Eq 'HIOS_TSC_FREQUENCY_INFO_READY mhz=[1-9][0-9]* source=sel4_bootinfo_integer_mhz|HIOS_TSC_FREQUENCY_INFO_UNAVAILABLE' "$SERIAL"; then
+            echo "HIOS TSC frequency BootInfo diagnostic is missing or malformed"
             exit 1
           fi
           if ! grep -Fq 'HIOS_FRAMEBUFFER_DEVICE_UNTYPED_CARVE_PLAN' "$SERIAL"; then
