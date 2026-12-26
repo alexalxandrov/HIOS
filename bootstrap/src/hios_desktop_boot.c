@@ -92,7 +92,6 @@ static int boot_desktop_ready;
 static int boot_keyboard_ready = -1;
 static int boot_pointer_ready = -1;
 static uint32_t boot_active_app_id;
-static uint32_t boot_active_dock_id = 1u;
 static int32_t pointer_x, pointer_y;
 static int64_t pointer_x_16_16, pointer_y_16_16;
 static int pointer_caps_lock, pointer_caps_key_down;
@@ -957,8 +956,7 @@ static int set_active_app_preview(uint32_t app_id, uint32_t dock_id)
     menubar.active_app_id = app_id;
     menubar.active_app_label_length = (uint16_t)label_length;
     boot_active_app_id = app_id;
-    boot_active_dock_id = dock_id;
-    printf("HIOS_APP_PREVIEW_OPEN app_id=%u dock_id=%u backend=preview\\n",
+    printf("HIOS_APP_PREVIEW_OPEN app_id=%u dock_id=%u backend=preview\n",
            (unsigned)app_id, (unsigned)dock_id);
     return 0;
 }
