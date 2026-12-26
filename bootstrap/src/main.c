@@ -7235,10 +7235,10 @@ int main(int argc, char *argv[])
 #else
     puts("HIOS_BOOTSTRAP_READY prototype=11 authority=root-bootstrap-guardian"
          " vspace=separate-asid memory_isolation=1 services=3"
-         " supervisor=resident-ipc display=isolated-tcb-no-gop generations=3,4,5"
+         " supervisor=resident-ipc display=resident-tcb-no-gop generations=3,4,5"
          " notification=async source-domains=4 guardian=exact-sequence-generation-policy"
          " event-stream=peek-ack resource-accounting=allocation-coupled"
-         " independent-client-restart=1 display-ipc=bounded display-revoke=1");
+         " independent-client-restart=1 display-ipc=resident-bounded display-revoke=0");
 #endif
     fflush(stdout);
 
