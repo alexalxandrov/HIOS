@@ -145,7 +145,7 @@ hios_input_i2c_dw_status_t hios_i2c_dw_pio_transfer(
         controller->poll_budget == 0u ||
         controller->tx_fifo_depth == 0u ||
         controller->rx_fifo_depth == 0u ||
-        target_address > UINT16_C(0x007f) ||
+        (target_address == 0u || target_address >= UINT16_C(0x0078)) ||
         tx_length > HIOS_I2C_DW_MAX_TRANSFER_BYTES ||
         rx_length > HIOS_I2C_DW_MAX_TRANSFER_BYTES ||
         (tx_length == 0u && rx_length == 0u) ||
