@@ -94,7 +94,7 @@ int main(void)
     assert(files_preview != launcher_open);
     assert(files_preview != before_launcher);
 
-    printf("HIOS_DESKTOP_APP_PREVIEW_HOST_TEST_PASSED app=FILES backend=preview\\n");
+    printf("HIOS_DESKTOP_APP_PREVIEW_HOST_TEST_PASSED app=FILES backend=preview\n");
     printf("HIOS_DESKTOP_BOOT_HOST_TEST_PASSED mode=%ux%u bytes=%zu samples=%u checksum=0x%016llx input_states=3\n",
            TEST_WIDTH, TEST_HEIGHT, TEST_BYTES, samples,
            (unsigned long long)checksum);
