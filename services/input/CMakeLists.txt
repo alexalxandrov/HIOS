@@ -5,7 +5,8 @@ add_library(hios-input-core STATIC
   src/hios_input_hid_boot.c
   src/hios_input_ps2.c
   src/hios_input_i8042.c
-  src/hios_input_i2c_hid.c)
+  src/hios_input_i2c_hid.c
+  src/hios_input_i2c_dw.c)
 target_include_directories(hios-input-core PUBLIC include)
 target_compile_features(hios-input-core PUBLIC c_std_11)
 target_compile_options(hios-input-core PRIVATE -Wall -Wextra -Werror -Wpedantic)
@@ -41,4 +42,11 @@ if(BUILD_TESTING)
   target_include_directories(hios-input-i2c-hid-test PRIVATE include)
   target_compile_options(hios-input-i2c-hid-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
   add_test(NAME hios-input-i2c-hid COMMAND hios-input-i2c-hid-test)
+
+  add_executable(hios-input-i2c-dw-test
+    ../../tests/c/hios_input_i2c_dw_test.c
+    src/hios_input_i2c_dw.c)
+  target_include_directories(hios-input-i2c-dw-test PRIVATE include)
+  target_compile_options(hios-input-i2c-dw-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
+  add_test(NAME hios-input-i2c-dw COMMAND hios-input-i2c-dw-test)
 endif()
