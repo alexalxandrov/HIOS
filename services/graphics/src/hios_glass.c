@@ -98,28 +98,48 @@ static uint32_t scale_color(uint32_t color, uint32_t numerator,
            ((b * numerator / denominator) & 0xffu);
 }
 
-static int rounded_inside(uint32_t px, uint32_t py,
-                          uint32_t width, uint32_t height, uint32_t radius)
+static void blend_covered(uint32_t *destination, uint32_t source,
+                          uint32_t coverage)
 {
-    if (radius == 0u) return 1;
-    const uint32_t limit_x = radius;
-    const uint32_t limit_y = radius;
-    int64_t cx = 0, cy = 0;
-    int corner = 0;
-    if (px < limit_x && py < limit_y) {
-        cx = (int64_t)radius - 1; cy = (int64_t)radius - 1; corner = 1;
-    } else if (px >= width - limit_x && py < limit_y) {
-        cx = (int64_t)width - radius; cy = (int64_t)radius - 1; corner = 1;
-    } else if (px < limit_x && py >= height - limit_y) {
-        cx = (int64_t)radius - 1; cy = (int64_t)height - radius; corner = 1;
-    } else if (px >= width - limit_x && py >= height - limit_y) {
-        cx = (int64_t)width - radius; cy = (int64_t)height - radius; corner = 1;
+    if (coverage == 0u) return;
+    blend(destination, scale_color(source, coverage, 255u));
+}
+
+static uint32_t rounded_coverage(uint32_t px, uint32_t py,
+                                 uint32_t width, uint32_t height,
+                                 uint32_t radius)
+{
+    if (px >= width || py >= height) return 0u;
+    if (radius == 0u) return 255u;
+    const int64_t radius8 = (int64_t)radius * 8;
+    const int64_t right8 = ((int64_t)width - radius) * 8;
+    const int64_t bottom8 = ((int64_t)height - radius) * 8;
+    uint32_t covered = 0u;
+    for (uint32_t sy = 0u; sy < 4u; ++sy) {
+        for (uint32_t sx = 0u; sx < 4u; ++sx) {
+            const int64_t sample_x = (int64_t)px * 8 + (int64_t)sx * 2 + 1;
+            const int64_t sample_y = (int64_t)py * 8 + (int64_t)sy * 2 + 1;
+            int inside = 1;
+            int64_t center_x = 0, center_y = 0;
+            int corner = 0;
+            if (sample_x < radius8 && sample_y < radius8) {
+                center_x = radius8; center_y = radius8; corner = 1;
+            } else if (sample_x >= right8 && sample_y < radius8) {
+                center_x = right8; center_y = radius8; corner = 1;
+            } else if (sample_x < radius8 && sample_y >= bottom8) {
+                center_x = radius8; center_y = bottom8; corner = 1;
+            } else if (sample_x >= right8 && sample_y >= bottom8) {
+                center_x = right8; center_y = bottom8; corner = 1;
+            }
+            if (corner) {
+                const int64_t dx = sample_x - center_x;
+                const int64_t dy = sample_y - center_y;
+                inside = dx * dx + dy * dy <= radius8 * radius8;
+            }
+            if (inside) ++covered;
+        }
     }
-    if (!corner) return 1;
-    const int64_t dx = (int64_t)px - cx;
-    const int64_t dy = (int64_t)py - cy;
-    const int64_t rr = (int64_t)radius * radius;
-    return dx * dx + dy * dy <= rr;
+    return (covered * 255u + 8u) / 16u;
 }
 
 static size_t workspace_bytes_for(uint32_t output_width,
@@ -165,10 +185,11 @@ size_t hios_gfx_blur_workspace_bytes(const hios_gfx_surface_t *surface,
                                (uint32_t)input_height);
 }
 
-hios_gfx_status_t hios_gfx_blur_rect(hios_gfx_surface_t *surface,
+static hios_gfx_status_t blur_rect_internal(hios_gfx_surface_t *surface,
                                      int32_t x, int32_t y,
                                      int32_t width, int32_t height,
                                      uint32_t radius,
+                                     uint32_t corner_radius,
                                      void *workspace,
                                      size_t workspace_bytes)
 {
@@ -176,6 +197,8 @@ hios_gfx_status_t hios_gfx_blur_rect(hios_gfx_surface_t *surface,
     if (status != HIOS_GFX_OK) return status;
     if (width < 0 || height < 0) return HIOS_GFX_BAD_GEOMETRY;
     if (radius > HIOS_GFX_GLASS_MAX_BLUR_RADIUS) return HIOS_GFX_BAD_ARGUMENT;
+    if (corner_radius > (uint32_t)(width < height ? width : height) / 2u)
+        return HIOS_GFX_BAD_GEOMETRY;
     if (width == 0 || height == 0 || radius == 0u) return HIOS_GFX_OK;
 
     int64_t left, top, right, bottom;
@@ -230,12 +253,32 @@ hios_gfx_status_t hios_gfx_blur_rect(hios_gfx_surface_t *surface,
         uint32_t *destination = surface->pixels +
             (size_t)dy * surface->stride_pixels + (size_t)left;
         for (uint32_t column = 0u; column < output_width; ++column) {
-            destination[column] = average_pixels(
+            const uint32_t blurred = average_pixels(
                 temporary + (size_t)row0 * output_width + column,
                 output_width, (size_t)(row1 - row0 + 1u));
+            if (corner_radius == 0u) {
+                destination[column] = blurred;
+            } else {
+                const uint32_t px = (uint32_t)(left + column - x);
+                const uint32_t py = (uint32_t)(dy - y);
+                blend_covered(&destination[column], blurred,
+                    rounded_coverage(px, py, (uint32_t)width,
+                                     (uint32_t)height, corner_radius));
+            }
         }
     }
     return HIOS_GFX_OK;
+}
+
+hios_gfx_status_t hios_gfx_blur_rect(hios_gfx_surface_t *surface,
+                                     int32_t x, int32_t y,
+                                     int32_t width, int32_t height,
+                                     uint32_t radius,
+                                     void *workspace,
+                                     size_t workspace_bytes)
+{
+    return blur_rect_internal(surface, x, y, width, height, radius, 0u,
+                              workspace, workspace_bytes);
 }
 
 hios_gfx_status_t hios_gfx_draw_glass_panel(
@@ -262,8 +305,9 @@ hios_gfx_status_t hios_gfx_draw_glass_panel(
     if (clipped < 0) return HIOS_GFX_BAD_GEOMETRY;
     if (clipped == 0) return HIOS_GFX_OK;
 
-    status = hios_gfx_blur_rect(surface, x, y, width, height,
-                                style->blur_radius, workspace, workspace_bytes);
+    status = blur_rect_internal(surface, x, y, width, height,
+                                style->blur_radius, style->corner_radius,
+                                workspace, workspace_bytes);
     if (status != HIOS_GFX_OK) return status;
 
     const uint32_t panel_width = (uint32_t)width;
@@ -275,21 +319,28 @@ hios_gfx_status_t hios_gfx_draw_glass_panel(
                         (size_t)dy * surface->stride_pixels;
         for (int64_t dx = left; dx < right; ++dx) {
             const uint32_t px = (uint32_t)(dx - x);
-            if (!rounded_inside(px, py, panel_width, panel_height, radius))
-                continue;
-            blend(&row[dx], style->tint);
+            const uint32_t coverage = rounded_coverage(
+                px, py, panel_width, panel_height, radius);
+            if (coverage == 0u) continue;
+            blend_covered(&row[dx], style->tint, coverage);
             if (py < style->reflection_height &&
                 style->reflection_height != 0u) {
                 const uint32_t strength = style->reflection_height - py;
-                blend(&row[dx], scale_color(style->reflection, strength,
-                                            style->reflection_height));
+                const uint32_t reflection = scale_color(
+                    style->reflection, strength, style->reflection_height);
+                blend_covered(&row[dx], reflection, coverage);
             }
-            if (px == 0u || py == 0u || px + 1u == panel_width ||
-                py + 1u == panel_height ||
-                (radius > 0u && !rounded_inside(
-                    px, py, panel_width, panel_height, radius - 1u))) {
-                blend(&row[dx], style->border);
+            uint32_t inner_coverage = 0u;
+            if (panel_width > 2u && panel_height > 2u &&
+                px > 0u && py > 0u &&
+                px + 1u < panel_width && py + 1u < panel_height) {
+                inner_coverage = rounded_coverage(
+                    px - 1u, py - 1u, panel_width - 2u, panel_height - 2u,
+                    radius == 0u ? 0u : radius - 1u);
             }
+            const uint32_t border_coverage =
+                coverage > inner_coverage ? coverage - inner_coverage : 0u;
+            blend_covered(&row[dx], style->border, border_coverage);
         }
     }
     return HIOS_GFX_OK;

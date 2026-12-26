@@ -67,3 +67,7 @@ Added a bounded even-odd polygon fill primitive using 16.16 fixed-point vertices
 ## Cubic path command layer
 
 Added a bounded single-contour path API with move, line, cubic Bézier, and close commands. Cubic segments are flattened into 16 fixed subdivisions using 16.16 fixed-point de Casteljau interpolation and rendered by the polygon coverage rasterizer. The path workspace is caller-owned and fixed-capacity. This provides smooth rounded-geometry primitives for future Dock, window and panel rendering. Adaptive curve subdivision, multiple contours/holes, affine transforms, strokes, joins/caps and gradients remain future work.
+
+## Liquid Glass rounded-edge correction
+
+The glass panel path now applies a 4x4 coverage mask to the blur itself, not only to tint and border. Pixels outside the rounded panel retain the original backdrop; edge pixels blend the blurred backdrop by fractional coverage. Tint, reflection and the one-pixel border use the same coverage model. This removes the previous hard pixel corner and avoids blurring the backdrop outside the panel's rounded silhouette.
