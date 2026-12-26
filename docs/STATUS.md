@@ -1,3 +1,17 @@
+## 2026-12-26 — Display resident under Supervisor (PR #104, exact-head hosted validation passed)
+
+The ordinary boot path now keeps the isolated Display TCB alive after startup instead of stopping and deleting it immediately after the initial IPC test. It retains its dedicated 16-slot CSpace, VSpace/ASID, private IPC page, one Notification, and its non-device 1-MiB Untyped source. Supervisor QUERY reports Display ID 3, generation 1, state RUNNING.
+
+After Bootstrap writes the initial GOP banner, root sends a second PING (sequence 4) and requires a valid response. The resource ledger requires Display's TCB, 16 CSpace slots, 7 frames, 4 page tables, one Notification and its full Untyped source to remain accounted; transient server/client/VFS usage returns to zero. The resident TCB is supervised and health-checked, not reclaimed during normal boot.
+
+The two PR #103 startup-fault modes remain separate hosted-QEMU scenarios: abort-after-READY and bounded READY timeout must still reclaim all Display resources and leave no Supervisor registry entry. Neither normal nor fault-injection paths delegate GOP frames or device/MMIO authority. Bootstrap remains the only scanout writer at this stage.
+
+Exact-head PR #104 validation passed: [native QEMU, 10/10 cold boots and both rollback scenarios](https://github.com/alexalxandrov/HIOS/actions/runs/51974623589), and [UEFI/OVMF, 10/10 cold boots with resident Display health PING](https://github.com/alexalxandrov/HIOS/actions/runs/51974623555). The parent Display IPC page is located at `0x5b0000`, outside the root ELF/BSS/stack range. This is hosted emulation evidence only; no physical boot is implied.
+
+**Next gate:** move the bounded GOP scanout mapping to Display's VSpace, revoke Bootstrap's writable mapping before Display's first write, and verify pixel readback plus post-render health. Keep serial/headless diagnostics available. The PTE audit in PR #105 is the current prerequisite; no framebuffer caps are copied into Display's CSpace.
+
+---
+
 ## 2026-12-26 — GOP device PTE XD/UC readback audit passed (PR #105, exact-head CI)
 
 The next stacked hardening branch adds a debug-build-only audit inside the pinned seL4 X86-64 Page Map path. For every device-frame leaf mapping, the kernel reads back the stored PTE and checks exact frame-cap/PTE physical-base identity, XD=1, RW=1, Present=1, Execute authority=0, and PAT index 3 (PAT=0, PCD=1, PWT=1). It also reads the live IA32_PAT MSR and requires PA3 to equal IA32_PAT_MT_UNCACHEABLE. If any property fails, the mapping syscall fails before returning success. The diagnostic is emitted once per debug-kernel boot.
