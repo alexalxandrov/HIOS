@@ -596,7 +596,7 @@ static int render_welcome_window(
         input_status = "KEYBOARD READY MOUSE UNAVAILABLE";
     }
     const char *footer = boot_active_app_id == 0u
-        ? input_status : "PREVIEW ONLY - PRESS LAUNCHER TO RETURN";
+        ? input_status : "PREVIEW ONLY PRESS LAUNCHER TO RETURN";
     if (draw_scaled_text(
             &screen_surface, footer,
             left, y + (int32_t)height - 28, 1u, muted) != 0)
