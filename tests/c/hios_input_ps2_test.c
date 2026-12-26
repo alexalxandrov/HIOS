@@ -147,6 +147,10 @@ typedef struct {
     uint8_t data[16];
     size_t count;
     size_t index;
+    uint16_t write_port[8];
+    uint8_t write_data[8];
+    size_t write_count;
+    int write_fail;
 } fake_i8042_t;
 
 static int fake_i8042_read(void *context, uint16_t port, uint8_t *value_out)
@@ -163,6 +167,18 @@ static int fake_i8042_read(void *context, uint16_t port, uint8_t *value_out)
         return 0;
     }
     return -1;
+}
+
+static int fake_i8042_write(void *context, uint16_t port, uint8_t value)
+{
+    fake_i8042_t *fake = context;
+    if (fake == NULL || fake->write_fail != 0 ||
+        fake->write_count >= (sizeof(fake->write_port) / sizeof(fake->write_port[0])))
+        return -1;
+    fake->write_port[fake->write_count] = port;
+    fake->write_data[fake->write_count] = value;
+    ++fake->write_count;
+    return 0;
 }
 
 static void test_i8042_passive_polling_and_device_discovery(void)
@@ -186,7 +202,7 @@ static void test_i8042_passive_polling_and_device_discovery(void)
 
     assert(hios_input_broker_init(&broker) == HIOS_INPUT_OK);
     assert(hios_input_i8042_init(
-        &controller, &broker, fake_i8042_read, &fake, 3u) == HIOS_INPUT_OK);
+        &controller, &broker, fake_i8042_read, fake_i8042_write, &fake, 3u) == HIOS_INPUT_OK);
     assert(hios_input_i8042_poll(&controller, 100u, 8u, &consumed) == HIOS_INPUT_OK);
     assert(consumed == 5u);
     assert(controller.keyboard_device_id != 0u);
@@ -327,7 +343,7 @@ static void test_i8042_retries_pending_keyboard_byte(void)
     drain_broker(&broker);
     fill_pointer_queue(&broker, filler_device, 2u);
     assert(hios_input_i8042_init(
-        &controller, &broker, fake_i8042_read, &fake, 3u) == HIOS_INPUT_OK);
+        &controller, &broker, fake_i8042_read, fake_i8042_write, &fake, 3u) == HIOS_INPUT_OK);
 
     assert(hios_input_i8042_poll(&controller, 100u, 4u, &consumed) == HIOS_INPUT_QUEUE_FULL);
     assert(consumed == 1u);
@@ -360,7 +376,7 @@ static void test_i8042_flushes_completed_mouse_packet(void)
 
     assert(hios_input_broker_init(&broker) == HIOS_INPUT_OK);
     assert(hios_input_i8042_init(
-        &controller, &broker, fake_i8042_read, &fake, 3u) == HIOS_INPUT_OK);
+        &controller, &broker, fake_i8042_read, fake_i8042_write, &fake, 3u) == HIOS_INPUT_OK);
     assert(hios_input_i8042_poll(&controller, 10u, 4u, &consumed) == HIOS_INPUT_OK);
     assert(consumed == 1u);
     assert(controller.mouse_device_id != 0u);
@@ -385,6 +401,86 @@ static void test_i8042_flushes_completed_mouse_packet(void)
     assert(event.data.pointer_motion.delta_x_16_16 == 4 * 65536);
 }
 
+static void test_i8042_mouse_enable_ack_sequence(void)
+{
+    hios_input_broker_t broker;
+    hios_input_i8042_t controller;
+    fake_i8042_t fake;
+    memset(&fake, 0, sizeof(fake));
+    fake.status[0] = HIOS_I8042_STATUS_OUTPUT_FULL |
+                     HIOS_I8042_STATUS_AUXILIARY;
+    fake.data[0] = HIOS_PS2_RESPONSE_ACK;
+    fake.count = 1u;
+
+    assert(hios_input_broker_init(&broker) == HIOS_INPUT_OK);
+    assert(hios_input_i8042_init(
+        &controller, &broker, fake_i8042_read, fake_i8042_write, &fake, 3u) == HIOS_INPUT_OK);
+    assert(hios_input_i8042_enable_mouse(&controller) == HIOS_INPUT_OK);
+    assert(controller.mouse_enable_attempted == 1u);
+    assert(controller.mouse_enabled == 1u);
+    assert(fake.write_count == 3u);
+    assert(fake.write_port[0] == HIOS_I8042_STATUS_PORT);
+    assert(fake.write_data[0] == HIOS_I8042_COMMAND_ENABLE_AUX);
+    assert(fake.write_port[1] == HIOS_I8042_STATUS_PORT);
+    assert(fake.write_data[1] == HIOS_I8042_COMMAND_WRITE_AUX);
+    assert(fake.write_port[2] == HIOS_I8042_DATA_PORT);
+    assert(fake.write_data[2] == HIOS_PS2_MOUSE_ENABLE_REPORTING);
+}
+
+static void test_i8042_mouse_enable_preserves_keyboard_byte(void)
+{
+    hios_input_broker_t broker;
+    hios_input_i8042_t controller;
+    fake_i8042_t fake;
+    size_t consumed = 0u;
+    memset(&fake, 0, sizeof(fake));
+    fake.status[0] = HIOS_I8042_STATUS_OUTPUT_FULL;
+    fake.data[0] = 0x1eu; /* A make byte arrives before the mouse ACK. */
+    fake.count = 1u;
+
+    assert(hios_input_broker_init(&broker) == HIOS_INPUT_OK);
+    assert(hios_input_i8042_init(
+        &controller, &broker, fake_i8042_read, fake_i8042_write, &fake, 3u) == HIOS_INPUT_OK);
+    assert(hios_input_i8042_enable_mouse(&controller) == HIOS_INPUT_NOT_FOUND);
+    assert(controller.mouse_enable_attempted == 1u);
+    assert(controller.mouse_enabled == 0u);
+    assert(controller.pending_valid == 1u);
+    assert(controller.pending_auxiliary == 0u);
+    assert(controller.pending_byte == 0x1eu);
+
+    fake.status[1] = 0u;
+    assert(hios_input_i8042_poll(&controller, 10u, 4u, &consumed) == HIOS_INPUT_OK);
+    assert(consumed == 0u);
+    assert(controller.keyboard_device_id != 0u);
+    assert(controller.pending_valid == 0u);
+
+    hios_input_event_t event = pop_event(&broker);
+    assert(event.type == HIOS_INPUT_EVENT_DEVICE_ADDED);
+    assert(event.data.device.capabilities == HIOS_INPUT_CAP_KEYBOARD);
+    event = pop_event(&broker);
+    assert(event.type == HIOS_INPUT_EVENT_KEY);
+    assert(event.data.key.usage == 0x04u);
+    assert(event.data.key.pressed == 1u);
+}
+
+static void test_i8042_mouse_enable_timeout_is_bounded(void)
+{
+    hios_input_broker_t broker;
+    hios_input_i8042_t controller;
+    fake_i8042_t fake;
+    memset(&fake, 0, sizeof(fake));
+
+    assert(hios_input_broker_init(&broker) == HIOS_INPUT_OK);
+    assert(hios_input_i8042_init(
+        &controller, &broker, fake_i8042_read, fake_i8042_write, &fake, 3u) == HIOS_INPUT_OK);
+    assert(hios_input_i8042_enable_mouse(&controller) == HIOS_INPUT_NOT_FOUND);
+    assert(controller.mouse_enable_attempted == 1u);
+    assert(controller.mouse_enabled == 0u);
+    assert(fake.write_count == 3u);
+    assert(hios_input_i8042_enable_mouse(&controller) == HIOS_INPUT_NOT_FOUND);
+    assert(fake.write_count == 3u);
+}
+
 int main(void)
 {
     test_keyboard_set1_mapping_and_modifiers();
@@ -395,6 +491,9 @@ int main(void)
     test_queue_backpressure_retains_reports();
     test_i8042_retries_pending_keyboard_byte();
     test_i8042_flushes_completed_mouse_packet();
+    test_i8042_mouse_enable_ack_sequence();
+    test_i8042_mouse_enable_preserves_keyboard_byte();
+    test_i8042_mouse_enable_timeout_is_bounded();
     puts("HIOS PS/2 input tests: PASS");
     return 0;
 }
