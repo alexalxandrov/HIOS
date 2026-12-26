@@ -364,6 +364,8 @@ jobs:
             'HIOS_CHILD_FRAME_SEAL name=text_rx_1 vaddr=0x601000 result=0'
             'HIOS_SERVICE_FRAME_SEAL role=server name=text_rx_0 result=0'
             'HIOS_SERVICE_FRAME_SEAL role=client name=text_rx_0 result=0'
+            'HIOS_SERVICE_FRAME_SEAL role=display name=text_rx_0 result=0'
+            'HIOS_SERVICE_FRAME_SEAL role=display name=text_rx_1 result=0'
             'HIOS_EXEC_PROTECTION_READY wx_rejected=1 execute_cap_attenuated=1 nx_instruction_fault=1 alias_write_blocked=1'
             'HIOS_CHILD_VSPACE_READY separate_pml4=1 asid_assigned=1 private_segments=4 private_rx_pages=2 shared_frames=1 parent_memory_fault=1 guard_page_fault=1'
             'HIOS_CHILD_GUARD_FAULT label=5'
@@ -421,7 +423,7 @@ jobs:
             set +e
             "$BUILD/simulate" --serial="-serial file:$serial_log" --extra-qemu-args="-debugcon file:$debugcon_log" > "$qemu_log" 2>&1 &
             qemu_pid=$!
-            final_marker='HIOS_BOOTSTRAP_READY prototype=10'
+            final_marker='HIOS_BOOTSTRAP_READY prototype=11'
             marker_seen=0
             qemu_rc=124
             for poll_index in $(seq 1 300); do
