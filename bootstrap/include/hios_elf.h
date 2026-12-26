@@ -25,6 +25,7 @@ typedef enum {
 typedef struct {
     uint64_t entry;
     uint16_t load_segments;
+    uint16_t executable_pages;
 } hios_elf_validation_result_t;
 
 hios_elf_status_t hios_elf_validate_child(
