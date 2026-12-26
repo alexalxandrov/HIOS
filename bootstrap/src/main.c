@@ -5139,7 +5139,7 @@ static int run_display_service_tcb_experiment(
     hios_display_memory_barrier();
 
     printf("HIOS_DISPLAY_SERVICE_TCB_CONFIGURED role=%u generation=%" PRIuPTR
-           " cspace_slots=16 separate_vspace=1 private_ipc=1 notification_tag=%u gop_frames=0\n",
+           " cspace_slots=16 separate_vspace=1 private_ipc=1 notifications=2 notification_tag=%u gop_frames=0\n",
            (unsigned)HIOS_SERVICE_DISPLAY_ROLE, (uintptr_t)generation,
            (unsigned)notification_tag);
 
@@ -5260,7 +5260,7 @@ static int run_display_service_tcb_experiment(
             return -1;
         }
     }
-    puts("HIOS_DISPLAY_SERVICE_TCB_PASS tcb=1 cspace=1 vspace=1 notification=1 private_ipc=1 source_revoke=1 resources_zero=1 supervisor_registry=1 gop_frames=0");
+    puts("HIOS_DISPLAY_SERVICE_TCB_PASS tcb=1 cspace=1 vspace=1 notifications=2 private_ipc=1 source_revoke=1 resources_zero=1 supervisor_registry=1 gop_frames=0");
     puts("HIOS_DISPLAY_SERVICE_GOP_AUTHORITY frames=0 physical_mapping=0 bootstrap_writer_retained=1");
     return 0;
 
