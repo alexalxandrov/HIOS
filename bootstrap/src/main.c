@@ -5096,7 +5096,7 @@ static int run_display_service_tcb_experiment(
     const seL4_Error mint_notification = seL4_CNode_Mint(
         cnode, 2, HIOS_CHILD_CNODE_RADIX,
         seL4_CapInitThreadCNode, notification, seL4_WordBits,
-        seL4_ReadWrite, HIOS_DISPLAY_NOTIFICATION_BADGE);
+        seL4_CanWrite, HIOS_DISPLAY_NOTIFICATION_BADGE);
     if (mint_notification != seL4_NoError) {
         printf("HIOS_DISPLAY_ERROR notification_mint result=%u\n",
                (unsigned)mint_notification);
