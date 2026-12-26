@@ -1110,3 +1110,10 @@ PR [#89](https://github.com/alexalxandrov/HIOS/pull/89) records the macOS Tahoe 
 - The exact PR-head graphics workflow passed on `23e829094a9aa218822e605c411ef16aaa7d1210`: six CMake/CTest targets passed, including the new display-contract target; the full graphics ASan/UBSan suite passed. Exact-head Python host tests also passed. No physical scanout claim is made here.
 - The display service TCB, separate CSpace/VSpace, cache-attribute proof, actual GOP capability delegation and root-writer handoff are not implemented yet.
 - No disk, EFI variable, partition or bootloader operation was performed.
+
+
+## 2026-12-26 — W^X / GOP integration note
+
+- Integrated the X64 executable-frame sealing path: unmapped RAM frames are sealed RO/X; duplicate-capability rejection, sealed alias write denial, NX instruction-fetch faults, child/service RX sealing, and GOP device Execute denial are covered by the branch's test markers.
+- The initial root-task image remains an explicit RWX bootstrap exception. This is not a whole-system W^X proof. X86-32 compatibility, formal proof coverage, and physical PTE XD/PAT readback remain qualification gates.
+- GOP scanout remains owned by Bootstrap. This integration does not transfer framebuffer authority to Display Service or claim physical hardware qualification.

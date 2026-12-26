@@ -127,3 +127,12 @@ CI image validation reported:
 The final artifact is [17691478072](https://github.com/alexalxandrov/HIOS/actions/runs/51401891719/artifacts/17691478072), ZIP SHA-256 \`c4afe17d946f27280da54331f6071dbf6a1f5da799f412579aa27879cd32e78d\`. Its 128-MiB image has SHA-256 \`d885742b3a8c2a49ed89c826c2bed5562881d17413edebea890ef2c4798eb1a0\`. Internal \`SHA256SUMS\`, independently recomputed GPT header/array CRCs, and the exact FAT32/ESP boundary all passed.
 
 The new image has **not** been written to the Transcend USB or booted on Target 001. Physical qualification remains open. A physical write requires a fresh USB inventory/recovery gate and explicit owner approval for this specific image.
+
+
+## 2026-12-25 — execute-policy qualification update
+
+The original OVMF framebuffer handoff evidence predates the HIOS X86-64 Execute-rights patch. The current PR branch now applies the NXE/CPU-NX patch and the per-PTE Execute-rights prototype before building seL4. Its current root-task GOP mapping call requests `seL4_ReadWrite` with `seL4_X86_Uncacheable`; the prototype initializes retyped device-frame caps with no Execute authority, so the intended mapping is RW/NX + UC.
+
+This is not yet a dedicated display-service handoff and the earlier OVMF evidence does not by itself prove the modified kernel's device-frame behavior. The existing QEMU Execute probe exercises ordinary RAM, not a GOP device frame. Before any display-service physical mapping is enabled, add an exact device-frame negative test for Execute authority and verify the effective XD and UC/PAT attributes. Also keep the broader W^X claim scoped: the current prototype does not exclude simultaneous writable/executable aliases of ordinary RAM frames. See [the W^X extension design](SEL4-X86-64-WX-KERNEL-API-EXTENSION-DESIGN.md), section 12.
+
+Until that device-frame evidence exists, describe the current GOP mapping as a code path that requests RW + UC and is intended to become NX under the modified kernel, not as a fully qualified RW/NX hardware result. The bootstrap remains the mapping owner; no dedicated display TCB owns the framebuffer yet.
