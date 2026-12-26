@@ -3080,6 +3080,11 @@ static int hios_supervisor_set_root_priority(seL4_Word priority)
         puts("HIOS_SUPERVISOR_IPC_ERROR scheduler_authority_unavailable");
         return -1;
     }
+    const seL4_Uint32 authority_tag =
+        seL4_DebugCapIdentify(hios_supervisor_tcb_slot);
+    printf("HIOS_SUPERVISOR_AUTHORITY slot=%" PRIuPTR " tag=%u priority=%" PRIuPTR "\n",
+           (uintptr_t)hios_supervisor_tcb_slot, (unsigned)authority_tag,
+           (uintptr_t)priority);
     const seL4_Error error = seL4_TCB_SetPriority(
         seL4_CapInitThreadTCB, hios_supervisor_tcb_slot, priority);
     if (error != seL4_NoError) {
