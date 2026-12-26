@@ -27,6 +27,7 @@ on:
       - feature/display-startup-fault-injection-20261226
       - feature/display-resident-lifecycle-20261226
       - feature/gop-pte-audit-20261226
+      - feature/input-i8042-bringup-20261226
     paths:
       - "bootstrap/**"
       - "services/vfs/**"
