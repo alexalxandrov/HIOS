@@ -15,15 +15,23 @@ target_include_directories(hios-child-payload PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../../services/storage/include)
 target_link_libraries(hios-child-payload PRIVATE sel4 sel4_autoconf)
 target_compile_definitions(hios-child-payload PRIVATE
-    NDEBUG
     HIOS_FAULT_INJECT_SUPERVISOR_HANG_AFTER_READY=$<BOOL:${HIOS_FAULT_INJECT_SUPERVISOR_HANG_AFTER_READY}>)
 target_compile_options(hios-child-payload PRIVATE
     -Wall -Wextra -Werror
-    -Oz
     -ffreestanding -fno-stack-protector -fno-pie -fno-pic
     -fno-asynchronous-unwind-tables -fno-unwind-tables
     -ffunction-sections -fdata-sections
-    -fno-builtin -fomit-frame-pointer -mno-red-zone)
+    -fno-builtin -mno-red-zone)
+if(HIOS_CHILD_DEBUG_PROFILE)
+    target_compile_options(hios-child-payload PRIVATE
+        -Og -g3 -fno-omit-frame-pointer -fno-optimize-sibling-calls)
+    message(STATUS "HIOS child profile: DEBUG (-Og -g3, frame pointers retained)")
+else()
+    target_compile_definitions(hios-child-payload PRIVATE NDEBUG)
+    target_compile_options(hios-child-payload PRIVATE
+        -Oz -fomit-frame-pointer)
+    message(STATUS "HIOS child profile: RELEASE (-Oz, assertions disabled)")
+endif()
 target_link_options(hios-child-payload PRIVATE
     -nostdlib -static -no-pie
     -Wl,-T,${CMAKE_CURRENT_SOURCE_DIR}/child.ld
