@@ -5096,9 +5096,7 @@ static int run_display_service_tcb_experiment(
         service_retype_root_aux_object_accounted(
             &display, display_source.cap, seL4_X86_4K, 0,
             shared_owner, "display_private_ipc_owner",
-            HIOS_RESOURCE_FRAMES, 1) != 0 ||
-        service_copy_root_aux_cap(&display, shared_owner,
-            shared_root_mapping, "display_parent_shared_mapping") != 0) {
+            HIOS_RESOURCE_FRAMES, 1) != 0) {
         puts("HIOS_DISPLAY_ERROR object_construction_failed");
         goto display_fail;
     }
@@ -5121,13 +5119,18 @@ static int run_display_service_tcb_experiment(
     }
     display.child_slots_minted_mask |= (uint8_t)(1u << 1);
 
-    if (service_track_frame_map(
-            &display, shared_root_mapping, seL4_CapInitThreadVSpace,
-            HIOS_DISPLAY_SHARED_ROOT_VADDR, seL4_ReadWrite,
-            "display_parent_private_ipc", NULL) != 0 ||
-        prepare_service_vspace(display_source.cap, shared_owner,
+    if (prepare_service_vspace(display_source.cap, shared_owner,
                                &display) != 0) {
         puts("HIOS_DISPLAY_ERROR isolated_vspace_setup_failed");
+        goto display_fail;
+    }
+    if (service_copy_root_aux_cap(&display, shared_owner,
+            shared_root_mapping, "display_parent_shared_mapping") != 0 ||
+        service_track_frame_map(
+            &display, shared_root_mapping, seL4_CapInitThreadVSpace,
+            HIOS_DISPLAY_SHARED_ROOT_VADDR, seL4_ReadWrite,
+            "display_parent_private_ipc", NULL) != 0) {
+        puts("HIOS_DISPLAY_ERROR parent_ipc_mapping_setup_failed");
         goto display_fail;
     }
 
