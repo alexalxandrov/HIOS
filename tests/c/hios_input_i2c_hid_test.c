@@ -302,7 +302,7 @@ static void test_report_descriptor_complexity_limits(void)
         &device, push_items, sizeof(push_items), &layout) ==
         HIOS_I2C_HID_LIMIT_EXCEEDED);
 
-    uint8_t deep_collections[HIOS_I2C_HID_MAX_COLLECTION_DEPTH * 2u];
+    uint8_t deep_collections[(HIOS_I2C_HID_MAX_COLLECTION_DEPTH + 1u) * 2u];
     for (size_t i = 0u; i < sizeof(deep_collections); i += 2u) {
         deep_collections[i] = 0xa1u;
         deep_collections[i + 1u] = 0x01u;
