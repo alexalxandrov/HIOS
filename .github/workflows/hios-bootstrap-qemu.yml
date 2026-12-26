@@ -46,6 +46,7 @@ on:
       - decision/gop-rwnx-x64-wx-20261225
       - test/gop-device-execute-denial-20261225
       - decision/x64-frame-executable-seal-20261225
+      - debug/gop-rwnx-qemu-failure-logs-20261226
       - main
       - feature/bootstrap-root-task-v0
       - feature/untyped-retype-one-object

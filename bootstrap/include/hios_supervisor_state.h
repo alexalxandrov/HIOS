@@ -5,10 +5,11 @@ typedef unsigned long hios_word_t;
 typedef unsigned char hios_bool_t;
 _Static_assert(sizeof(hios_word_t) == 8, "HIOS state ledger requires the x86_64 word size");
 #define HIOS_SUPERVISOR_PROTOCOL_VERSION 4u
-#define HIOS_SUPERVISOR_MAX_SERVICES 2u
+#define HIOS_SUPERVISOR_MAX_SERVICES 3u
 #define HIOS_SUPERVISOR_EVENT_QUEUE_CAPACITY 4u
 #define HIOS_SUPERVISOR_SERVICE_SERVER_ID 1u
 #define HIOS_SUPERVISOR_SERVICE_CLIENT_ID 2u
+#define HIOS_SUPERVISOR_SERVICE_DISPLAY_ID 3u
 #define HIOS_SUPERVISOR_OP_PING 1u
 #define HIOS_SUPERVISOR_OP_REGISTER 2u
 #define HIOS_SUPERVISOR_OP_TRANSITION 3u

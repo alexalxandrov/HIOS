@@ -1,3 +1,13 @@
+## 2026-12-26 — Display lifecycle registry slot added (host-tested contract only)
+
+A third identity, `HIOS_SUPERVISOR_SERVICE_DISPLAY_ID` (3), is now reserved in the fixed-size Supervisor registry. The host C test covers registration, duplicate rejection, STARTING/RUNNING/FAULTED/STOPPING/STOPPED transitions, Guardian escalation intent, event peek/ack, unregister, stale-generation rejection, and restart with a strictly newer generation.
+
+**Boundary:** this is lifecycle metadata only. It does not create a Display TCB, CSpace, VSpace, endpoint, shared page, or device-frame capability. Bootstrap still owns the current GOP mapping and banner write. The service resource-ledger identity already exists independently; no display resources are reserved by this registry change.
+
+Next implementation gate: create a dedicated Display TCB with its own CSpace/VSpace, private IPC page, bounded resource quotas and rollback journal, initially without any GOP frame mapping. Only after that isolation/lifecycle path passes exact-head QEMU tests should the validated RW/NX + UC scanout mapping be delegated. The remaining alias-exclusion, physical PTE XD/PAT and device-frame validation gates in ADR-0010 still apply.
+
+---
+
 ## 2026-12-25 — one-way X64 executable-frame sealing prototype added (stacked draft)
 
 - A separate branch, `decision/x64-frame-executable-seal-20261225`, is being prepared on top of PR #94. It adds an X64-only, irreversible transition for a 4 KiB non-device RAM frame: the cap must be unmapped, writable and NX, and it must be the final capability to that frame object in the seL4 MDB. The transition removes write authority before granting Execute; duplicated caps cause `seL4_RevokeFirst`.
