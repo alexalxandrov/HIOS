@@ -12,7 +12,8 @@ on:
       - 'tests/c/hios_input_ps2_test.c'
       - 'tests/c/hios_input_i2c_hid_test.c'
       - '.github/workflows/hios-input-host.yml'
-      - 'tests/c/hios_input_i2c_dw_test.c'
+      - 'tests/c/hios_input_i2c_dw_test.c'      - 'tests/c/hios_input_i2c_hid_transport_test.c'
+
   pull_request:
     paths:
       - 'services/input/**'
@@ -20,7 +21,8 @@ on:
       - 'tests/c/hios_input_hid_boot_test.c'
       - 'tests/c/hios_input_ps2_test.c'
       - '.github/workflows/hios-input-host.yml'
-      - 'tests/c/hios_input_i2c_dw_test.c'
+      - 'tests/c/hios_input_i2c_dw_test.c'      - 'tests/c/hios_input_i2c_hid_transport_test.c'
+
 
 permissions:
   contents: read
@@ -132,6 +134,30 @@ jobs:
             -o "$RUNNER_TEMP/hios-input-i2c-dw-sanitized"
           ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
             UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-input-i2c-dw-sanitized"
+      - name: Compile and run HID-over-I2C transport tests
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -I services/input/include \
+            tests/c/hios_input_i2c_hid_transport_test.c \
+            services/input/src/hios_input_i2c_hid_transport.c \
+            services/input/src/hios_input_i2c_hid.c \
+            services/input/src/hios_input_i2c_dw.c \
+            -o "$RUNNER_TEMP/hios-input-i2c-hid-transport-test"
+          "$RUNNER_TEMP/hios-input-i2c-hid-transport-test"
+      - name: Run HID-over-I2C transport tests under ASan and UBSan
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -fno-omit-frame-pointer -fsanitize=address,undefined \
+            -I services/input/include \
+            tests/c/hios_input_i2c_hid_transport_test.c \
+            services/input/src/hios_input_i2c_hid_transport.c \
+            services/input/src/hios_input_i2c_hid.c \
+            services/input/src/hios_input_i2c_dw.c \
+            -o "$RUNNER_TEMP/hios-input-i2c-hid-transport-sanitized"
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+            UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-input-i2c-hid-transport-sanitized"
       - name: Configure and run CMake/CTest
         run: |
           set -Eeuo pipefail
