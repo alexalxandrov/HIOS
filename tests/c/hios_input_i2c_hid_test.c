@@ -154,6 +154,33 @@ static void test_report_descriptor_without_report_id(void)
     assert(layout.input_report_count == 1u);
     assert(layout.input_report_bytes[0] == 3u);
     assert(layout.max_input_report_bytes == 3u);
+    assert(layout.field_count == 3u);
+
+    const hios_i2c_hid_report_field_t *buttons = &layout.fields[0];
+    assert(buttons->usage_page == 9u);
+    assert(buttons->has_usage_range == 1u);
+    assert(buttons->usage_minimum == 1u && buttons->usage_maximum == 3u);
+    assert(buttons->bit_offset == 0u);
+    assert(buttons->report_size == 1u && buttons->report_count == 3u);
+    assert(buttons->collection_usage_page == 1u);
+    assert(buttons->collection_usage == 1u);
+
+    uint32_t usage_page = 0u, usage = 0u;
+    assert(hios_i2c_hid_field_usage(
+        buttons, 2u, &usage_page, &usage) == HIOS_I2C_HID_OK);
+    assert(usage_page == 9u && usage == 3u);
+
+    const hios_i2c_hid_report_field_t *x_y = &layout.fields[2];
+    assert(x_y->bit_offset == 8u);
+    assert(x_y->report_size == 8u && x_y->report_count == 2u);
+    assert(x_y->logical_minimum == -127 && x_y->logical_maximum == 127);
+    assert(x_y->usage_count == 2u);
+    assert(hios_i2c_hid_field_usage(
+        x_y, 0u, &usage_page, &usage) == HIOS_I2C_HID_OK);
+    assert(usage_page == 1u && usage == 0x30u);
+    assert(hios_i2c_hid_field_usage(
+        x_y, 1u, &usage_page, &usage) == HIOS_I2C_HID_OK);
+    assert(usage_page == 1u && usage == 0x31u);
 }
 
 static void test_report_descriptor_with_report_id(void)
@@ -168,6 +195,30 @@ static void test_report_descriptor_with_report_id(void)
     assert(layout.input_report_count == 1u);
     assert(layout.input_report_bytes[1] == 4u);
     assert(layout.max_input_report_bytes == 4u);
+    assert(layout.field_count == 3u);
+    assert(layout.fields[0].report_id == 1u);
+    assert(layout.fields[0].bit_offset == 0u);
+}
+
+static void test_field_usage_bounds(void)
+{
+    hios_i2c_hid_report_field_t field;
+    uint32_t page = 0u, usage = 0u;
+    memset(&field, 0, sizeof(field));
+    field.report_count = 2u;
+    field.usage_page = 1u;
+    field.usage_count = 2u;
+    field.usages[0] = (1u << 16) | 0x30u;
+    field.usages[1] = (1u << 16) | 0x31u;
+
+    assert(hios_i2c_hid_field_usage(
+        &field, 0u, &page, &usage) == HIOS_I2C_HID_OK);
+    assert(page == 1u && usage == 0x30u);
+    assert(hios_i2c_hid_field_usage(
+        &field, 1u, &page, &usage) == HIOS_I2C_HID_OK);
+    assert(page == 1u && usage == 0x31u);
+    assert(hios_i2c_hid_field_usage(
+        &field, 2u, &page, &usage) == HIOS_I2C_HID_BAD_ARGUMENT);
 }
 
 static void test_input_packet_framing(void)
@@ -320,6 +371,7 @@ int main(void)
     test_device_descriptor_validation();
     test_report_descriptor_without_report_id();
     test_report_descriptor_with_report_id();
+    test_field_usage_bounds();
     test_input_packet_framing();
     test_input_packet_report_id_and_rejection();
     test_malformed_report_descriptors();
