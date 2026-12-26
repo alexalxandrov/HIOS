@@ -1,48 +1,55 @@
-# Target 001 input bring-up — passive i8042 / PS/2 first slice
+# Target 001 keyboard and pointer bring-up — bounded i8042 / PS/2 slice
 
 Date: 2026-12-26  
 Implementation branch: `feature/input-i8042-bringup-20261226`  
-Status: **HOST + QEMU + UEFI/OVMF VALIDATED PROTOTYPE; PHYSICAL INPUT UNVERIFIED**
+Status: **HOST-VALIDATED; seL4/QEMU AND UEFI/OVMF TESTS OF BOUNDED AUX INITIALIZATION IN PROGRESS; PHYSICAL INPUT UNVERIFIED**
 
-## Scope of this slice
+## Scope
 
-The first physical input attempt is deliberately limited to the legacy i8042-compatible controller path. It does not attempt to initialize, reset, enable, or reconfigure the controller or attached devices.
+The first physical input attempt uses the legacy i8042-compatible controller path. The initial root task receives exact single-port capabilities for data port `0x60` and status/command port `0x64`. Capabilities stay in the initial root task and are not delegated to Display, Supervisor, child services, or applications.
 
-The bootstrap requests two exact x86 I/O-port capabilities for ports `0x60` (data) and `0x64` (status), then polls only already-buffered bytes. The capabilities are retained by the initial root task and are not delegated to the Display TCB, Supervisor, child services, or applications. seL4's I/O-port capability is not direction-specific: the issued capability type can authorize port input and output. This implementation calls only `seL4_X86_IOPort_In8`; it does not call an output/write API. No DMA, PCI bus mastering, IRQ, interrupt controller, or device-memory authority is added.
+The x86 seL4 I/O-port capability supports both input and output operations. HIOS uses `In8` to read controller status/data, and a deliberately narrow `Out8` path for the following AUX mouse initialization sequence only:
 
-This is a bootstrap-hosted bring-up path, **not** yet an isolated Input Service TCB. Polling is bounded to eight bytes per pass, followed by the existing cooperative yield.
+1. Write `0xA8` to `0x64` to enable the auxiliary port.
+2. Write `0xD4` to `0x64` to route the next data byte to the auxiliary device.
+3. Write `0xF4` to `0x60` to enable mouse data reporting.
+4. Wait for the AUX response `0xFA` (ACK). Retry once only if the device explicitly responds `0xFE` (RESEND).
+
+Every input-buffer wait and ACK wait is bounded to 4096 status reads. A timeout or missing ACK marks the mouse unavailable but does not prevent keyboard polling. If a keyboard byte is already waiting when the ACK is checked, the adapter retains it for normal keyboard decoding rather than consuming it as a mouse response.
+
+No controller command-byte read/modify/write is performed. The keyboard is not reset or reconfigured and the implementation assumes the controller is already exposing translated Set-1 keyboard bytes. There is no DMA, PCI bus mastering, IRQ/interrupt-controller authority, or device-memory mapping in this slice.
+
+This is a bootstrap-hosted bring-up path, **not** yet a dedicated isolated Input Service TCB. Polling is bounded to eight buffered bytes per pass, followed by the existing cooperative yield.
 
 ## Implemented components
 
-- `services/input/src/hios_input_ps2.c`: translated Set-1 keyboard scancode decoder, extended-key handling, modifier state, Pause handling, PS/2 mouse packet decoding, button transitions, relative movement, and optional 4-byte wheel packets.
-- `services/input/src/hios_input_i8042.c`: passive status/data polling, keyboard/AUX source selection, lazy device registration, bounded reads, controller error accounting, and retry handling under broker queue backpressure.
-- `bootstrap/src/main.c`: exact port-cap issuance, TSC-derived monotonic timestamps, bounded polling in the root idle loop, and event delivery to the Stage 1 desktop bridge.
-- `bootstrap/src/hios_desktop_boot.c`: software pointer rendering, pointer position clamping, left-button hit testing, shell menu/control-center/launcher routing, and basic keyboard navigation/US-ASCII Launcher query input.
-- `tests/c/hios_input_ps2_test.c`: Set-1/extended/Pause decoding, mouse motion/buttons/wheel, i8042 source dispatch, malformed packet handling, and queue-backpressure retry tests.
+- `services/input/src/hios_input_ps2.c`: Set-1 keyboard decoder, extended keys, modifier state, Pause handling, PS/2 3-byte mouse decoding and optional 4-byte wheel packets.
+- `services/input/src/hios_input_i8042.c`: bounded status/data polling, explicit AUX enable with ACK/RESEND/timeout handling, keyboard-byte preservation, lazy device registration, and broker backpressure retry.
+- `bootstrap/src/main.c`: exact port-cap issuance, read/write callbacks using seL4 I/O-port operations, TSC-derived timestamps, bounded polling, and normalized event delivery to the Stage 1 desktop bridge.
+- `bootstrap/src/hios_desktop_boot.c`: software cursor, pointer clamping, left-button hit testing, existing shell menu/Control Center/Launcher routing, and basic keyboard navigation/US-ASCII Launcher query input.
+- `tests/c/hios_input_ps2_test.c`: keyboard/mouse decoders, malformed packets, broker queue retry, mouse ACK, explicit RESEND retry, missing-ACK timeout, and preservation of a keyboard byte received during mouse initialization.
 
-## Assumptions and current limitations
+## Assumptions and limitations
 
-1. The keyboard path assumes the controller is already exposing translated Set-1 bytes. This code does not program the controller's command byte or change keyboard scan-set configuration.
-2. The pointer path recognizes the i8042 AUX status bit and standard 3-byte PS/2 mouse packets in the boot configuration. It does not issue commands to enable a PS/2 mouse or switch an IntelliMouse device into wheel mode.
-3. The target inventory lists an AT-compatible keyboard, but this does not yet prove that the physical keyboard is reachable through ports `0x60/0x64` after UEFI handoff. Firmware and hardware behavior must be observed on Target 001.
-4. The Target 001 inventory identifies the internal Synaptics touchpad as I2C-HID. This slice does not support that device. Wacom pen/finger reports are also not implemented.
-5. USB HID boot-report decoders remain host-tested library code only. There is no xHCI enumeration, transfer-ring, interrupt, or DMA driver in this slice. xHCI work remains gated on the documented IOMMU/DMA/interrupt-remapping safety review.
-6. Keyboard text translation is currently a bounded US-ASCII mapping for the Stage 1 Launcher query. Russian layout selection, Unicode text services, general text fields, key repeat, dead keys, and accessibility behavior remain future work.
-7. The Stage 1 desktop renderer still uses the current monochrome boot palette. Cursor pixels are chosen to satisfy the existing scanout color invariant; this work does not enable GOP color or change the visual design target.
+1. Keyboard input assumes firmware left the controller in translated Set-1 mode. Russian layout, Unicode text services, key repeat, dead keys and general text fields remain unimplemented.
+2. The AUX path uses standard 3-byte PS/2 mouse packets in bootstrap. IntelliMouse 4-byte packets are decoder-tested but the hardware initialization does not switch the device into wheel mode.
+3. The Target 001 inventory identifies the internal Synaptics touchpad as I2C-HID. This i8042 path does not support it. Wacom pen/finger reports are also not implemented.
+4. USB HID boot-report decoders are host-tested library code only. No xHCI enumeration, transfer rings, IRQ delivery or DMA driver is included; xHCI remains gated on the IOMMU/DMA/interrupt-remapping security design.
+5. The Stage 1 desktop still uses the existing monochrome boot palette. This work does not change GOP color handling or the visual design.
 
 ## Validation
 
-- HIOS Input Host Core run [#52000534253](https://github.com/alexalxandrov/HIOS/actions/runs/52000534253): **PASS**. Broker, USB HID decoders, PS/2/i8042 decoders and adapter tests passed with strict compiler warnings, ASan/UBSan, and CMake/CTest.
-- Bootstrap/QEMU run [#52000605041](https://github.com/alexalxandrov/HIOS/actions/runs/52000605041): **PASS**. Exact-head root-task configuration, ELF checks, disposable QEMU boot marker, and Supervisor timeout/rollback fault-injection matrix all passed. This QEMU profile reports `HIOS_DESKTOP_STAGE1_SKIPPED reason=unsupported_or_unmapped_gop`; it validates build/bootstrap/rollback, not the i8042 runtime path.
-- UEFI/OVMF run [#52000605017](https://github.com/alexalxandrov/HIOS/actions/runs/52000605017): **PASS**, including ten independent cold boots with fresh OVMF variable stores. The main serial trace and all ten cold-run serial traces contain `HIOS_INPUT_I8042_READY ports=0x60,0x64 access=passive`. This confirms exact I/O-port capability issuance and polling initialization in OVMF; no keyboard or mouse reports were injected, so device discovery and event delivery were not exercised.
-- Reproducible UEFI image: 128 MiB raw GPT/FAT32, SHA-256 `cf24c50122df522aeb018267d87d2519f92e005dde03d8e93764f12cfc14e11b`. It is unsigned and not Secure Boot qualified. Artifact is retained by [UEFI/OVMF run #52000605017](https://github.com/alexalxandrov/HIOS/actions/runs/52000605017).
-- No physical keyboard, pointer, USB, touchpad, pen, or Target 001 input test has been performed by this change. In particular, no `HIOS_INPUT_DEVICE_ADDED` event has yet been observed on physical Target 001.
+- HIOS Input Host Core [run #52003657523](https://github.com/alexalxandrov/HIOS/actions/runs/52003657523): **PASS** — broker, USB HID, PS/2/i8042 and AUX initialization tests, strict warnings, ASan/UBSan and CMake/CTest.
+- Bootstrap/QEMU [run #52003639072](https://github.com/alexalxandrov/HIOS/actions/runs/52003639072): **IN PROGRESS** — pinned seL4 root-task build and QEMU validation of the new `Out8` path.
+- UEFI/OVMF [run #52003639037](https://github.com/alexalxandrov/HIOS/actions/runs/52003639037): **IN PROGRESS** — validates AUX ACK plus injected keyboard make/break, pointer motion and left-button press/release, then performs ten cold boots.
+- Earlier passive-only baseline: bootstrap/QEMU [run #52000605041](https://github.com/alexalxandrov/HIOS/actions/runs/52000605041) and UEFI/OVMF [run #52000605017](https://github.com/alexalxandrov/HIOS/actions/runs/52000605017) passed before bounded AUX writes were added. Those runs do not qualify mouse-enable or event-delivery behavior.
+- No physical keyboard press, mouse movement, AUX ACK, pointer click, Synaptics touchpad or pen has yet been observed on Target 001. No physical support claim is made.
 
 ## Next acceptance gates
 
-1. Pass exact-head native bootstrap/QEMU and UEFI/OVMF builds without changing the existing Stage 1 visual path.
-2. On the next controlled physical boot, inspect the serial markers for port-cap issuance and discovered input devices. Confirm whether keyboard bytes arrive and whether the AUX channel supplies mouse packets.
-3. Verify actual key press/release, pointer movement, left click, menu opening, and Launcher navigation on Target 001. Keep the internal NVMe, firmware settings, Secure Boot, and EFI variables untouched.
-4. If no keyboard bytes arrive, collect the physical controller/topology evidence before considering a controller-write initialization path.
-5. Implement Synaptics I2C-HID separately. Do not label the touchpad supported merely because the PS/2 or USB mouse decoder passes host tests.
-6. Only proceed with xHCI after PCI ownership, DMA buffer mapping, IOMMU translation, interrupt delivery/remapping, reset/recovery, and device teardown have an accepted security design and tests.
+1. Pass exact-head seL4/QEMU build and the existing Supervisor timeout/rollback fault-injection matrix.
+2. Pass the UEFI/OVMF event-injection test and all ten cold boots with AUX ACK markers.
+3. On the next controlled physical boot, capture serial output for the keyboard and mouse capability/device markers; verify real press/release, pointer motion, left click, menu and Launcher navigation.
+4. If the physical controller does not ACK AUX initialization, collect controller/topology evidence before changing the initialization sequence.
+5. Implement Synaptics I2C-HID separately. Do not treat PS/2 or USB mouse support as touchpad support.
+6. Only proceed with xHCI after PCI ownership, DMA mapping, IOMMU translation, interrupt delivery/remapping, reset/recovery and device teardown have an accepted design and tests.
