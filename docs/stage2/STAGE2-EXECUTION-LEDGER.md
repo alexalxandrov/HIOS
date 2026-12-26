@@ -1,11 +1,11 @@
 # Stage 2 execution ledger
 
-- Status: IN PROGRESS
+- Status: IN PROGRESS — GF-1, bounded GF-2 geometry, IN-1 and USB HID boot-report decoding are merged into `main`.
 - Started: 2026-12-26
 - Base: Stage 1 accepted commit `8eedc1798b8f5acf6539a67def102f93e8b374b9`
-- Working branch: `stage2/graphics-foundation-20261226`
-- Scope: graphics foundation and physical input architecture, then display/compositor, materials, desktop integration, sensors and qualification.
-- Stage 2 changes are isolated from `main`; no merge is authorized by this ledger.
+- Integrated milestones: PR #98 (GF-1), PR #106 (Input Broker/HID decoders), PR #109 (bounded polygon/cubic path geometry).
+- Scope: graphics foundation, input architecture, display/compositor, materials, desktop integration, sensors and qualification.
+- Stage 2 is now a set of incrementally merged work packages; this ledger tracks remaining work and acceptance gates.
 
 ## Operating rules
 
@@ -18,17 +18,17 @@
 
 ## Work packages
 
-| Package | Scope | Initial gate |
+| Package | Scope | State / gate |
 |---|---|---|
-| GF-1 | Coverage masks, antialiasing primitives, vector path model | Deterministic pixel tests; sanitizers |
-| GF-2 | Path rasterization, clipping, transforms, gradients | Bounded polygon and cubic-path fill, geometry and golden-image tests |
+| GF-1 | Coverage masks, antialiasing primitives, A8 text foundation | **MERGED #98** — deterministic pixel tests, ASan/UBSan, 17/17 CTest |
+| GF-2 | Path rasterization, clipping, transforms, gradients | **PARTIAL MERGED #109** — bounded polygon and single-contour cubic path fill; 127 assertions, ASan/UBSan, 17/17 CTest. Adaptive subdivision, multiple contours, transforms, strokes, gradients and golden images remain |
 | GF-3 | Text raster pipeline and shaping adapter boundary | Font fixtures, Unicode, fallback and untrusted-font fuzz tests |
 | GF-4 | HiDPI and color pipeline | Scale and color conversion tests |
-| IN-1 | Input event ABI and Input Broker model | Ordering, capability, timestamp, overflow, malformed-event tests |
-| IN-2 | USB HID/xHCI and keyboard/mouse bring-up | Host-tested boot report decoders; hardware-specific gated tests |
-| DS-1 | Display service isolation and buffer protocol | Capability and fault-injection tests |
+| IN-1 | Input event ABI and Input Broker model | **MERGED #106** — ordering, capability, timestamp, overflow and malformed-event tests |
+| IN-2 | USB HID/xHCI and keyboard/mouse bring-up | **PARTIAL MERGED #106** — host-tested boot report decoders; xHCI, enumeration, interrupt/DMA and physical devices remain |
+| DS-1 | Display service isolation and buffer protocol | **IN PROGRESS — stacked drafts #101–#105**; no GOP/framebuffer capability delegated |
 | WM-1 | Window manager and shell interaction | End-to-end event routing tests |
-| LG-1 | Liquid Glass materials and animation | Backdrop/golden-image/performance tests |
+| LG-1 | Liquid Glass materials and animation | **PARTIAL** — software materials merged in earlier PRs; animation, golden-image and performance qualification remain |
 | HW-1 | Sensors, battery, brightness and power | Target-specific validation |
 
 ## First implementation slice: GF-1
