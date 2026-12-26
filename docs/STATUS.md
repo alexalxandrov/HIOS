@@ -1,22 +1,28 @@
-## 2026-12-26 — current main integration checkpoint (PRs #96, #98, #106–#109)
+## 2026-12-26 — current main integration checkpoint (PRs #96, #98, #106–#113)
 
-The accepted Stage 1 desktop and the first Stage 2 graphics/input foundations are now integrated into main.
+The accepted Stage 1 desktop and the initial Stage 2 graphics/input/display foundations are integrated into main.
 
 - PR [#96](https://github.com/alexalxandrov/HIOS/pull/96) merged: Tahoe-inspired Stage 1 boot desktop shell, Dock, Menu Bar, Control Center, Launcher, window-scene composition and boot graphics.
 - PR [#98](https://github.com/alexalxandrov/HIOS/pull/98) merged: GF-1 bounded 4x4 antialiased rounded-rectangle coverage, A8 glyph rendering, sorted A8 font tables and bounded text layout.
-- PR [#106](https://github.com/alexalxandrov/HIOS/pull/106) merged: portable bounded Input Broker, atomic event publication, USB HID boot-protocol keyboard/mouse decoders, and the Stage 2 execution ledger/font-donor review.
-- PR [#107](https://github.com/alexalxandrov/HIOS/pull/107) merged: X64 executable-frame sealing, child/service RX sealing and GOP device Execute denial. The integration explicitly preserves the Stage 1 desktop/framebuffer path in bootstrap. Exact-head QEMU passed 10 cold boots and the Supervisor timeout/rollback fault matrix; UEFI/GRUB2/OVMF passed 10 cold boots with 588 GOP banner pixels read back; host Python and hosted refinement workflows passed. The hosted formal-proof job was skipped. The root-task image remains an explicit RWX bootstrap exception; this is not a whole-system W^X proof or physical Target 001 qualification.
-- PR [#108](https://github.com/alexalxandrov/HIOS/pull/108) merged: owner-approved ADR-0011 authorizes carefully reviewed XNU/macOS/Darwin donor use and an XNU-inspired HIOS diagnostic direction. It does not claim that the new diagnostic subsystem is implemented.
-- PR [#109](https://github.com/alexalxandrov/HIOS/pull/109) merged: GF-2 bounded even-odd polygon fill, single-contour MOVE/LINE/CUBIC/CLOSE paths, fixed 16-segment cubic flattening and generic A8 coverage-mask rendering. Exact-head graphics CI passed 127 regression assertions in normal and ASan/UBSan builds, plus 17/17 CTest tests.
+- PR [#106](https://github.com/alexalxandrov/HIOS/pull/106) merged: portable bounded Input Broker, atomic event publication, USB HID boot-protocol keyboard/mouse decoders, Stage 2 execution ledger and font-donor review.
+- PR [#107](https://github.com/alexalxandrov/HIOS/pull/107) merged: X64 executable-frame sealing, child/service RX sealing and GOP device Execute denial, with Stage 1 desktop/framebuffer preservation. Exact-head QEMU passed 10 cold boots and the Supervisor timeout/rollback matrix; UEFI/GRUB2/OVMF passed 10 cold boots with 588 GOP banner pixels read back. Host Python and hosted refinement workflows passed; the formal-proof job was skipped. The root-task image remains an explicit RWX bootstrap exception.
+- PR [#108](https://github.com/alexalxandrov/HIOS/pull/108) merged: ADR-0011 owner-approved XNU/macOS/Darwin donor policy and an XNU-inspired diagnostics direction. The full diagnostic subsystem is not yet implemented.
+- PR [#109](https://github.com/alexalxandrov/HIOS/pull/109) merged: GF-2 bounded even-odd polygon fill, single-contour MOVE/LINE/CUBIC/CLOSE paths, fixed 16-segment cubic flattening and generic A8 coverage-mask rendering. Exact-head graphics CI passed 127 assertions and 17/17 CTest.
+- PR [#111](https://github.com/alexalxandrov/HIOS/pull/111) merged: generation-tagged resident Display TCB with separate CSpace/VSpace/ASID, private IPC page, attenuated response Notification, resource quotas and rollback journal. It has zero GOP/framebuffer/device-memory capabilities; Bootstrap remains scanout writer. Exact-head QEMU passed 10 cold boots and Display/Supervisor fault matrices; UEFI/OVMF passed 10 cold boots at 1920x1080 with GOP banner readback.
+- PR [#112](https://github.com/alexalxandrov/HIOS/pull/112) merged: debug-build effective GOP leaf-PTE audit. It verifies exact frame identity, XD/RW/Present, no Execute authority, PAT index 3 and live IA32_PAT_MSR UC encoding. Exact-head OVMF validated this on 10 cold boots.
+- PR [#113](https://github.com/alexalxandrov/HIOS/pull/113) merged: backdrop blur is clipped by the same antialiased rounded coverage as tint, reflection and border. Graphics CI passed 132 assertions in normal and ASan/UBSan builds plus 17/17 CTest.
 
 ### Current boundaries
 
-- The X64 frame-sealing work is not a whole-system W^X proof. X86-32 compatibility, formal proof coverage, physical PTE XD/PAT readback, and complete alias exclusion remain qualification gates.
-- PRs #101–#105 remain stacked Display drafts. They implement/validate portions of an isolated Display control-plane TCB, but no GOP/framebuffer capability is delegated; Bootstrap remains the scanout writer. Do not claim Display scanout handoff.
-- PR #97 remains open as a draft; its independent polygon/cubic-path work was extracted and integrated through #109, and its input work through #106. Any remaining changes in #97 must be reviewed separately rather than merged wholesale.
-- Remaining graphics work includes adaptive/multi-contour path semantics, affine transforms, strokes/joins/caps, gradients, full font shaping/rasterization, HiDPI/color pipeline, GOP color-channel validation and golden-image qualification.
+- The X64 frame-sealing work is not a whole-system W^X proof. X86-32 compatibility, formal proof coverage, complete arbitrary physical-frame alias exclusion and physical PTE readback on Target 001 remain qualification gates.
+- The Display control-plane TCB is resident and isolated, but has no GOP/framebuffer/device-memory capabilities. Scanout ownership has **not** transferred; Bootstrap remains the writer.
+- The GOP PTE audit is an effective leaf-PTE check for the mapped device frame, not a general reverse map for arbitrary physical aliases and not a formal proof.
+- The root-task image remains an explicit RWX bootstrap exception; no whole-system W^X claim is made.
+- The GOP marker is a stable structured debug event, not a complete XNU/KDEBUG-style logging/trace subsystem. ADR-0011 records the donor policy and future diagnostic direction.
+- Remaining graphics work includes adaptive/multi-contour paths, affine transforms, strokes/joins/caps, gradients, full font shaping/rasterization, HiDPI/color pipeline, channel-mask validation and golden-image qualification.
 - The Input Broker and boot-report decoders are host-tested models; xHCI/USB enumeration, interrupt/DMA path, physical keyboard/mouse and integrated desktop event routing are not qualified.
-- Physical scanout ownership transfer, GPU acceleration, sensors and complete desktop-OS qualification remain outstanding.
+- Physical Target 001 retest, physical scanout ownership transfer, GPU acceleration, sensors and complete desktop-OS qualification remain outstanding.
+- Stacked predecessor PRs #93–#105 and #97 were closed as superseded by the integrated PRs above; their accepted code was ported or replaced through the current main integration chain.
 
 ## 2026-12-26 — first owner-observed graphical output
 
