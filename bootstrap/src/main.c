@@ -5327,8 +5327,6 @@ display_fail:
         }
         printf("HIOS_DISPLAY_STARTUP_ROLLBACK_PASS scenario=%s tcb_reclaimed=1 cspace_deleted=1 vspace_deleted=1 child_caps_deleted=1 root_caps_zero=1 source_reclaimed=1 resources_zero=1 registry_unchanged=1 gop_frames=0\n",
                display_fault_scenario != NULL ? display_fault_scenario : "unknown");
-        printf("HIOS_DISPLAY_FAULT_INJECTION_PASS scenario=%s cleanup=complete\n",
-               display_fault_scenario != NULL ? display_fault_scenario : "unknown");
         return 1;
     }
     if (registry_registered) {
