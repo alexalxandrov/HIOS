@@ -1,3 +1,15 @@
+## 2026-12-26 — Display TCB implementation added (exact-head validation pending)
+
+The follow-on Display branch now constructs and starts a real single-purpose seL4 TCB using the existing service transaction/journal machinery. The Display TCB has its own 16-slot CSpace, PML4/VSpace and ASID, stack and IPC frame, plus one private shared IPC page. Its CSpace receives only one attenuated Notification capability in slot 2; it receives no root CNode, Untyped, endpoint, GOP frame, MMIO or device-memory capability.
+
+The Display child validates its CSpace shape and the shared-page magic/version/generation before announcing READY. Bootstrap exercises a bounded Notification/shared-page exchange (PING, invalid operation, stale generation and STOP), supervises the lifecycle through the dedicated Display registry entry, then suspends/deletes the TCB, tears down mappings and VSpace, revokes the source Untyped descendants and verifies Display resource usage returns to zero. Display has a separate non-device RAM Untyped source and explicit quotas (1 TCB, 16 CSpace slots, 7 frames, 4 page tables, 1 Notification, 0 endpoints).
+
+**Authority boundary:** this is an isolated Display control-plane TCB only. It receives **zero GOP/framebuffer frames** and has no physical scanout mapping. Bootstrap remains the current GOP writer. This does not satisfy compositor integration or scanout ownership handoff.
+
+Exact-head native QEMU (10 cold boots and the existing Supervisor rollback fault-injection matrix) and UEFI/OVMF runs are being added as required validation gates for this branch. Display-specific startup-failure/timeout injection and proof that every Display inverse action retries under injected failures remain follow-up hardening. Keep the change stacked and Draft until exact-head evidence is reviewed.
+
+---
+
 ## 2026-12-26 — Display lifecycle registry slot added (host-tested contract only)
 
 A third identity, `HIOS_SUPERVISOR_SERVICE_DISPLAY_ID` (3), is now reserved in the fixed-size Supervisor registry. The host C test covers registration, duplicate rejection, STARTING/RUNNING/FAULTED/STOPPING/STOPPED transitions, Guardian escalation intent, event peek/ack, unregister, stale-generation rejection, and restart with a strictly newer generation.
