@@ -24,7 +24,7 @@
 | GF-2 | Path rasterization, clipping, transforms, gradients | Geometry and golden-image tests |
 | GF-3 | Text raster pipeline and shaping adapter boundary | Font fixtures, Unicode and fallback tests |
 | GF-4 | HiDPI and color pipeline | Scale and color conversion tests |
-| IN-1 | Input event ABI and Input Broker model | Ordering, focus, overflow, malformed-event tests |
+| IN-1 | Input event ABI and Input Broker model | Ordering, capability, timestamp, overflow, malformed-event tests |
 | IN-2 | USB HID/xHCI and keyboard/mouse bring-up | Hardware-specific gated tests |
 | DS-1 | Display service isolation and buffer protocol | Capability and fault-injection tests |
 | WM-1 | Window manager and shell interaction | End-to-end event routing tests |
@@ -42,3 +42,9 @@ The primitive is backend-neutral. Future FreeType or path-rasterizer adapters ca
 - Source changes are committed separately from Stage 1.
 - Host compilation and tests must pass before hardware qualification.
 - QEMU/OVMF validation does not prove physical input, color channel correctness, GPU acceleration, or sensor availability.
+
+## Input foundation: IN-1
+
+Added a portable, bounded, single-owner Input Broker core. It defines a versioned event ABI for device lifecycle, pointer motion/buttons/scroll, keyboard usage events, Unicode text, touch, pen, and system buttons. The queue assigns monotonic sequence numbers, validates device capabilities and timestamps, rejects malformed events, reports overflow without overwriting queued input, and preserves active-device state when a removal event cannot be queued.
+
+This is a host-testable model only. It does not yet include xHCI, USB HID report parsing, I2C-HID, keyboard layout translation, Bluetooth, seL4 IPC transport, focus policy, or physical-device support. The owning service must serialize access to this single-owner core.
