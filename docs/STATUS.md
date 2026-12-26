@@ -1,4 +1,16 @@
-## 2026-12-26 — Display startup rollback fault-injection gates added (validation pending)
+## 2026-12-26 — Display resident lifecycle (PR #104, exact-head validation pending)
+
+The ordinary boot path now keeps the isolated Display TCB alive after startup instead of stopping and deleting it immediately after the initial IPC test. The service retains its dedicated 16-slot CSpace, VSpace/ASID, private IPC page, one Notification, and its non-device 1-MiB Untyped source. Supervisor QUERY must report Display ID 3, generation 1, state RUNNING.
+
+After the final Bootstrap GOP banner write, root sends a second PING (sequence 4) and requires a valid response. Resource-ledger assertions require the Display TCB, 16 CSpace slots, 7 frames, 4 page tables, 1 Notification and the full Untyped source to remain accounted; transient server/client/VFS usage must be zero. The normal boot path therefore ends with Display resident and supervised, not reclaimed.
+
+The two PR #103 startup-fault modes remain separate compile-time QEMU scenarios: abort-after-READY and bounded READY timeout must still reclaim all Display resources and leave no Supervisor registry entry. Neither normal nor fault-injection paths delegate GOP frames or device/MMIO authority. Bootstrap remains the GOP writer.
+
+Exact-head native QEMU, OVMF and hosted refinement/lint validation for PR #104 are pending. Physical boot is not part of this gate.
+
+---
+
+## 2026-12-26 — Display startup rollback fault-injection gates added (PR #103 exact-head PASS)
 
 A follow-on branch adds two separate hosted-QEMU fault scenarios for the isolated Display TCB:
 
@@ -7,7 +19,7 @@ A follow-on branch adds two separate hosted-QEMU fault scenarios for the isolate
 
 Both tests emit a dedicated rollback-pass marker only after checking source-cap retention, all reserved root slots empty, no Supervisor registry entry, and zero Display resource usage. Display VSpace tables are retyped before the root-side shared-page cap is copied/mapped. The Display TCB uses a dedicated non-device Untyped pool with a 1-MiB minimum. The resident Supervisor remains at HIOS_CHILD_PRIORITY. Bootstrap uses the Supervisor TCB cap as the scheduler-authority TCB to lower the root task to that same priority before bounded polling; the root then remains at the shared service priority. Display also runs at HIOS_CHILD_PRIORITY. Root, Supervisor and Display cooperate through Yield polling; blocking VFS receive remains blocking so the VFS client can run. No call uses the root TCB as its own priority authority. Their combined serial/debug/QEMU logs are retained as workflow artifacts. The two CMake fault options are mutually exclusive and only enabled in disposable hosted QEMU builds.
 
-**Authority boundary:** neither scenario grants GOP/framebuffer frames. The ordinary Display control-plane path remains without physical scanout mapping; Bootstrap retains GOP ownership. Exact-head build, QEMU, UEFI/OVMF and workflow-lint validation are pending. Do not describe these fault-injection gates as passed until CI succeeds on this branch head.
+**Authority boundary:** neither scenario grants GOP/framebuffer frames. The ordinary Display control-plane path remains without physical scanout mapping; Bootstrap retains GOP ownership. PR #103 exact-head QEMU, ten cold boots, both Display fault scenarios, OVMF and hosted workflow lint passed on `88a988aa8d7187113b1d3ac0db0c61d35ba1305c`. PR #104's new resident-service path is a separate validation gate.
 
 ---
 
@@ -15,11 +27,11 @@ Both tests emit a dedicated rollback-pass marker only after checking source-cap 
 
 The follow-on Display branch now constructs and starts a real single-purpose seL4 TCB using the existing service transaction/journal machinery. The Display TCB has its own 16-slot CSpace, PML4/VSpace and ASID, stack and IPC frame, plus one private shared IPC page. Its CSpace receives one attenuated write-only response Notification in slot 2; Bootstrap publishes requests by advancing a monotonic sequence in the shared page, which Display polls cooperatively with Yield. This matches the resident Supervisor transport and avoids a child TLS IPC-buffer dependency. It receives no root CNode, Untyped, endpoint, GOP frame, MMIO or device-memory capability.
 
-The Display child validates its CSpace shape and the shared-page magic/version/generation before announcing READY. Bootstrap exercises a bounded Notification/shared-page exchange (PING, invalid operation, stale generation and STOP), supervises the lifecycle through the dedicated Display registry entry, then suspends/deletes the TCB, tears down mappings and VSpace, revokes the source Untyped descendants and verifies Display resource usage returns to zero. Display has a separate non-device RAM Untyped source and explicit quotas (1 TCB, 16 CSpace slots, 7 frames, 4 page tables, 1 Notification, 0 endpoints).
+The Display child validates its CSpace shape and the shared-page magic/version/generation before announcing READY. The initial implementation exercised a bounded Notification/shared-page exchange (PING, invalid operation, stale generation and STOP), then suspended/deleted the TCB and verified full reclamation. PR #104 supersedes that normal-path teardown: ordinary boot now leaves the Display TCB resident in Supervisor state RUNNING and checks a post-banner health PING. The PR #103 fault-injection configurations still execute the complete teardown path and require zero Display resource usage. Display has a separate non-device RAM Untyped source and explicit quotas (1 TCB, 16 CSpace slots, 7 frames, 4 page tables, 1 Notification, 0 endpoints).
 
 **Authority boundary:** this is an isolated Display control-plane TCB only. It receives **zero GOP/framebuffer frames** and has no physical scanout mapping. Bootstrap remains the current GOP writer. This does not satisfy compositor integration or scanout ownership handoff.
 
-Exact-head native QEMU (10 cold boots and the existing Supervisor rollback fault-injection matrix) and UEFI/OVMF runs are required validation gates. The first build exposed a TLS reference from seL4_Wait; Display now uses the established shared-page polling/one-way Notification model instead. The corrected build is pending. Display-specific startup-failure/timeout injection and proof that every Display inverse action retries under injected failures remain follow-up hardening. Keep the change stacked and Draft until exact-head evidence is reviewed.
+PR #103 exact-head native QEMU and UEFI/OVMF (10/10 cold boots each) passed, including the existing Supervisor rollback matrix and both Display startup-failure/timeout scenarios. The first build exposed a TLS reference from seL4_Wait; Display uses the established shared-page polling/one-way Notification model instead. PR #104 now tests persistent Display residency and post-banner responsiveness. Further GOP-frame delegation remains gated on separate W^X, alias-exclusion, PTE XD/PAT and device-frame validation.
 
 ---
 
