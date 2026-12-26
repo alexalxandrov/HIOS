@@ -503,6 +503,19 @@ jobs:
             sleep 0.1
           done
           if [[ "$marker_seen" -eq 1 ]]; then
+            input_ready_deadline=$((SECONDS + 5))
+            while (( SECONDS < input_ready_deadline )); do
+              if grep -Fq 'HIOS_INPUT_I8042_READY ports=0x60,0x64 access=passive' "$SERIAL"; then
+                break
+              fi
+              sleep 0.1
+            done
+            if ! grep -Fq 'HIOS_INPUT_I8042_READY ports=0x60,0x64 access=passive' "$SERIAL"; then
+              echo "HIOS did not initialize i8042 before input injection"
+              cat "$SERIAL"
+              exit 1
+            fi
+
             python3 - "$HMP_SOCKET" "$HMP_LOG" <<'PY'
           import socket
           import sys
@@ -563,8 +576,10 @@ jobs:
             input_deadline=$((SECONDS + 5))
             while (( SECONDS < input_deadline )); do
               if grep -Fq 'HIOS_INPUT_KEY_EVENT usage=0x04 pressed=1' "$SERIAL" &&
+                 grep -Fq 'HIOS_INPUT_KEY_EVENT usage=0x04 pressed=0' "$SERIAL" &&
                  grep -Fq 'HIOS_INPUT_POINTER_MOTION' "$SERIAL" &&
-                 grep -Fq 'HIOS_INPUT_POINTER_BUTTON button=1 pressed=1' "$SERIAL"; then
+                 grep -Fq 'HIOS_INPUT_POINTER_BUTTON button=1 pressed=1' "$SERIAL" &&
+                 grep -Fq 'HIOS_INPUT_POINTER_BUTTON button=1 pressed=0' "$SERIAL"; then
                 break
               fi
               sleep 0.1
