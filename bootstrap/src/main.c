@@ -3556,6 +3556,14 @@ static int run_persistent_supervisor_tcb_experiment(
         puts("HIOS_SUPERVISOR_ERROR separate_vspace_setup_failed");
         goto supervisor_fail;
     }
+    const seL4_Error supervisor_priority =
+        seL4_TCB_SetPriority(supervisor_tcb, seL4_CapInitThreadTCB,
+                             HIOS_CHILD_PRIORITY);
+    if (supervisor_priority != seL4_NoError) {
+        printf("HIOS_SUPERVISOR_ERROR child_priority_setup result=%u\n",
+               (unsigned)supervisor_priority);
+        goto supervisor_fail;
+    }
     /* Treat the resume attempt conservatively: rollback always suspends before
      * deleting the TCB, even if the syscall's result is unexpected. */
     supervisor.tcb_running = true;
@@ -5123,6 +5131,14 @@ static int run_display_service_tcb_experiment(
             HIOS_DISPLAY_SHARED_ROOT_VADDR, seL4_ReadWrite,
             "display_parent_private_ipc", NULL) != 0) {
         puts("HIOS_DISPLAY_ERROR parent_ipc_mapping_setup_failed");
+        goto display_fail;
+    }
+    const seL4_Error display_priority =
+        seL4_TCB_SetPriority(tcb, seL4_CapInitThreadTCB,
+                             HIOS_CHILD_PRIORITY);
+    if (display_priority != seL4_NoError) {
+        printf("HIOS_DISPLAY_ERROR child_priority_setup result=%u\n",
+               (unsigned)display_priority);
         goto display_fail;
     }
 
