@@ -778,37 +778,6 @@ def main() -> int:
     )
 
     edit(
-        "src/arch/x86/kernel/boot_sys.c",
-        "    if (!elf_checkFile(elf_file, boot_module_end - boot_module_start)) {\\n"
-        "        printf(\\"Boot module does not contain a valid ELF image\\\\n\\");\\n"
-        "        return 0;\\n"
-        "    }",
-        "    if (!elf_checkFile(elf_file, boot_module_end - boot_module_start)) {\\n"
-        "        printf(\\"Boot module does not contain a valid ELF image\\\\n\\");\\n"
-        "        return 0;\\n"
-        "    }\\n"
-        "    if (elf_file->e_phnum > HIOS_MAX_BOOT_ELF_PHDRS) {\\n"
-        "        printf(\\"Boot module ELF has too many program headers (%u > %u)\\\\n\\",\\n"
-        "               elf_file->e_phnum, HIOS_MAX_BOOT_ELF_PHDRS);\\n"
-        "        return 0;\\n"
-        "    }\\n"
-        "    memcpy(&hios_boot_elf_snapshot.header, elf_file, sizeof(Elf_Header_t));\\n"
-        "    hios_boot_elf_snapshot.header.e_phoff = sizeof(Elf_Header_t);\\n"
-        "    memcpy(hios_boot_elf_snapshot.phdr,\\n"
-        "           (void *)((paddr_t)elf_file + elf_file->e_phoff),\\n"
-        "           elf_file->e_phnum * sizeof(Elf_Phdr_t));",
-        label="copy validated ELF program headers before image relocation can overwrite GRUB module",
-    )
-
-    edit(
-        "src/arch/x86/kernel/boot_sys.c",
-        "    boot_state.ui_info.v_entry = entry;",
-        "    boot_state.ui_info.v_entry = entry;\\n"
-        "    boot_state.ui_info.elf_file = &hios_boot_elf_snapshot.header;",
-        label="retain stable BOOT_BSS ELF snapshot for per-page permission mapping",
-    )
-
-    edit(
         "src/arch/x86/kernel/elf.c",
         "#include <linker.h>",
         "#include <linker.h>\n"
