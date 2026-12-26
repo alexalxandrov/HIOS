@@ -24,6 +24,7 @@ static void dispatch_key(uint16_t usage)
     event.data.key.pressed = 1u;
     const int status = hios_desktop_boot_dispatch_input(&event);
     if (status != 0) {
+        fflush(stdout);
         fprintf(stderr, "desktop input dispatch failed usage=0x%04x status=%d\\n",
                 (unsigned)usage, status);
         assert(status == 0);
