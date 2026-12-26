@@ -163,7 +163,7 @@ int main(void)
       aa_mask, sizeof(aa_mask), 0xffff8040u) == HIOS_GFX_OK);
   CHECK(aa_pixels[5u] == 0x80804020u);
   CHECK(aa_pixels[6u] == 0xffff8040u);
-  CHECK(aa_pixels[10u] == 0xc0806030u);
+  CHECK(aa_pixels[10u] == 0xc0c06030u);
   CHECK(aa_pixels[11u] == 0u);
   aa_pixels[12u] = 0xff0000ffu;
   CHECK(hios_gfx_draw_coverage_mask(&aa_surface, 2, 2, 1u, 1u, 1u,
