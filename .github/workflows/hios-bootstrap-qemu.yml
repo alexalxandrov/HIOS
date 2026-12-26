@@ -25,6 +25,7 @@ on:
       - feature/hios-tsc-clock-conversion-20261224
       - feature/display-dedicated-tcb-20261226
       - feature/display-startup-fault-injection-20261226
+      - feature/gop-pte-audit-20261226
     paths:
       - "bootstrap/**"
       - "services/vfs/**"
@@ -51,6 +52,7 @@ on:
       - debug/gop-rwnx-qemu-failure-logs-20261226
       - feature/display-supervisor-registry-20261226
       - feature/display-dedicated-tcb-20261226
+      - feature/display-startup-fault-injection-20261226
       - main
       - feature/bootstrap-root-task-v0
       - feature/untyped-retype-one-object
