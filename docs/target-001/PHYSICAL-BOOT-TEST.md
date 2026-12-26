@@ -1,5 +1,17 @@
 # HIOS Target 001 — physical UEFI boot test
 
+## Current CI candidate (not yet tested on Target 001)
+
+- Source commit: `78ae425016d8b854b9fd7cb4e2126aafa973a272`
+- UEFI/OVMF workflow: [run #52008846857](https://github.com/alexalxandrov/HIOS/actions/runs/52008846857)
+- Image: `hios-uefi-usb.img`, 128 MiB raw GPT/FAT32.
+- SHA-256: `eb3e93de56afecc609224faf2cf9b74f37101ff277270ba77f21246b4db30359`
+- Secure Boot: unsigned developer image, not Secure Boot qualified.
+- QEMU/OVMF validation: keyboard and PS/2 mouse make/break, motion and left click pass; ten independent cold boots pass.
+- Physical Target 001 boot: **not performed with this image**. This section does not authorize writing a USB or changing firmware settings.
+
+This candidate includes the bounded i8042 AUX mouse enable path. The internal Synaptics touchpad remains I2C-HID and is not supported by the PS/2 driver. A separate host-side HID-over-I2C descriptor and scalar-field parser exists, but there is no physical I2C controller driver or touchpad access.
+
 ## Test image
 
 - Artifact workflow: [HIOS UEFI GRUB2 / OVMF boot-chain prototype](https://github.com/alexalxandrov/HIOS/actions/runs/51991471724)
