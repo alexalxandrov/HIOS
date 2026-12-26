@@ -255,14 +255,25 @@ hios_input_i2c_hid_status_t hios_i2c_hid_decode_touch_frame(
     if (result != HIOS_I2C_HID_OK)
         return result;
 
+    if (source_count == 0u)
+        return HIOS_I2C_HID_BAD_REPORT_DESCRIPTOR;
+
+    int has_finger_instances = 0;
+    for (size_t i = 0u; i < source_count; ++i)
+        if (sources[i].collection_instance != 0u)
+            has_finger_instances = 1;
+
     uint32_t frame_count = (uint32_t)source_count;
     uint32_t reported_count = 0u;
+    int has_reported_count = 0;
     const hios_input_i2c_hid_status_t count_result =
         find_contact_count(layout, packet, &reported_count);
     if (count_result == HIOS_I2C_HID_OK) {
         if (reported_count > source_count)
             return HIOS_I2C_HID_BAD_PACKET;
-        frame_count = reported_count;
+        has_reported_count = 1;
+        if (!has_finger_instances)
+            frame_count = reported_count;
     } else if (count_result != HIOS_I2C_HID_BAD_ARGUMENT) {
         return count_result;
     }
@@ -275,6 +286,7 @@ hios_input_i2c_hid_status_t hios_i2c_hid_decode_touch_frame(
     size_t pending_count = 0u;
     uint32_t seen_ids[HIOS_I2C_HID_MAX_TOUCH_CONTACTS];
     size_t seen_count = 0u;
+    uint32_t active_contact_count = 0u;
 
     for (uint32_t contact = 0u; contact < frame_count; ++contact) {
         const hios_touch_contact_source_t *source = &sources[contact];
@@ -335,6 +347,7 @@ hios_input_i2c_hid_status_t hios_i2c_hid_decode_touch_frame(
 
         const int slot_index = find_slot(next_slots, contact_id);
         if (tip_value != 0) {
+            ++active_contact_count;
             const int selected = slot_index >= 0
                 ? slot_index : find_free_slot(next_slots);
             if (selected < 0)
@@ -357,6 +370,10 @@ hios_input_i2c_hid_status_t hios_i2c_hid_decode_touch_frame(
                    sizeof(next_slots[slot_index]));
         }
     }
+
+    if (has_reported_count && has_finger_instances &&
+        active_contact_count != reported_count)
+        return HIOS_I2C_HID_BAD_PACKET;
 
     for (size_t slot = 0u; slot < HIOS_I2C_HID_MAX_TOUCH_CONTACTS; ++slot) {
         if (next_slots[slot].active == 0u ||
