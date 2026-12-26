@@ -135,7 +135,7 @@ hios_input_status_t hios_input_i8042_poll(
     size_t *bytes_consumed_out)
 {
     if (state == NULL || state->initialized != 1u ||
-        state->read8 == NULL || state->broker == NULL ||
+        state->read8 == NULL || state->write8 == NULL || state->broker == NULL ||
         timestamp_ns == 0u || max_bytes == 0u ||
         max_bytes > HIOS_I8042_MAX_POLL_BYTES ||
         bytes_consumed_out == NULL)
