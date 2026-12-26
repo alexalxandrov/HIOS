@@ -1,6 +1,6 @@
 # HIOS X86-64 W^X kernel/API extension design
 
-Status: **DESIGN IN PROGRESS — implementation not started**
+Status: **PARTIAL X64 PATCH PROTOTYPE — STRONG W^X NOT YET ESTABLISHED**
 
 Target kernel base: seL4 17.0.0, commit `62e345c240a15671484530b4e6e069ce266c28d7`.
 
@@ -421,3 +421,48 @@ The matching pinned l4v source was inspected at `12c300e75bb0ca0c82f76496fafacd7
 - `proof/crefine/X64/Arch_C.thy` proves the X64 MMU decoder correspondence and must be updated for the new Page Map Execute mask and W^X rejection path.
 
 The kernel patch therefore changes a verified kernel's implementation and its abstract contract. The existing upstream Isabelle proof result cannot be transferred to the modified kernel. The HIOS PR's current refinement workflow is lint-only for pull requests, and the earlier full upstream proof run stopped at the configured memory guard during CBaseRefine before completing the full regression. Until the X64 Haskell model, C-refinement, abstract refinement, and generated-code correspondence are updated and pass on the modified source, the extension must be described as an unverified HIOS kernel fork—not as covered by seL4's upstream proof.
+
+
+## 10. Owner decision update — 2026-12-25
+
+The project owner explicitly selected this HIOS X86-64 kernel/API extension for the GOP display service. Target framebuffer permissions are **read/write, execute-disabled (RW/NX)** with the verified UC cache attribute. The earlier temporary acceptance of an executable framebuffer mapping is superseded.
+
+The repository contains an exact-match patch-application script, but its presence is not evidence that the extension is complete or correct. In particular, the generated public API/ABI, every syscall and capability derivation path, boot-time frame-cap defaults, all supported page sizes, and cross-architecture compile behavior must be audited. The extension remains unvalidated until exact pinned-source builds, negative kernel/API tests, and runtime page-table/execute-fault evidence pass. Do not enable physical GOP mapping before those gates.
+
+
+## 11. Integration audit notes for the current patch script
+
+The current patch script uses a reserved bit in the X64 rights word and adds X86-specific setter/getter helpers without changing the generic four-field `seL4_CapRights_new` constructor. This is a deliberate compatibility boundary, but it creates an integration obligation:
+
+- Existing `seL4_CapRights_All` and ordinary four-field constructors do not request Execute. This is desirable for data and device mappings, but executable code mappings and executable frame-cap derivations must explicitly call `seL4_X86_CapRights_setExecute(..., 1)`.
+- Audit every HIOS Page Map and CNode Copy/Mint call site. Do not assume the legacy `All` constant grants Execute.
+- The kernel must intersect the request bit with the frame-cap `capFExecute` authority. CNode Copy/Mint must only attenuate that authority; a caller must not set the raw bit on a derived cap to amplify it.
+- Device frames default to no execute authority. GOP frame caps must retain that default, and the display service must request read/write without execute.
+- Executable mappings are currently restricted to 4 KiB pages by the prototype patch; large and huge page mappings default NX. Keep this restriction explicit until separately tested.
+- The host static audit and successful kernel compilation are necessary but insufficient. Add kernel-level tests for Copy/Mint attenuation, Map authority rejection, RWX rejection, NXE initialization, and actual XD state; add a controlled execute-fault probe for a writable data page.
+
+No claim of complete W^X enforcement is permitted until these call-site and runtime tests pass.
+
+
+## 12. Current patch prototype: demonstrated scope and unresolved alias safety
+
+The current HIOS branch contains `tools/apply_sel4_x64_execute_patch.py`, which applies an X86-64-only prototype to the pinned seL4 17.0.0 source. It adds a frame-cap Execute authority bit, an X86-specific rights-word setter/getter, CNode Copy/Mint attenuation, a Page Map Execute request/effective-right calculation, per-PTE XD selection, RWX rejection for a single mapping, NX defaults for large/huge mappings, and NX defaults for device frame caps. A separate pinned patch checks CPU NX support and enables EFER.NXE.
+
+The root-task QEMU probe exercises a retyped RAM frame: RW/NX mapping, RX mapping, rejection of a single RWX mapping, a Mint-derived cap with Execute attenuated, and a child instruction-fetch VM fault from a mapping requested RX through that attenuated cap. This is useful runtime evidence for **per-mapping** Execute semantics on the tested QEMU profile. It does not prove the stronger physical-frame alias invariant.
+
+### Critical unresolved gap: writable and executable aliases
+
+The prototype stores Execute authority per frame capability and checks one Map request at a time. It does not yet track all capabilities and mappings that refer to the same physical frame. A source frame cap may retain both Write and Execute authority while a derived cap attenuates one permission; the current Map check can reject RWX on one PTE while still permitting a writable alias through one cap and an executable alias through another cap. The existing QEMU test unmaps the RW mapping before it exercises the RX/attenuated mapping, so it does not test simultaneous aliases.
+
+Therefore the prototype currently demonstrates **per-PTE W^X only**, not physical-frame-wide W^X. It must not be described as complete W^X enforcement or as satisfying the stronger ADR-0007 security invariant until one of the following is implemented and tested:
+
+1. a kernel-enforced frame-authority transition that prevents writable and executable descendant capabilities from coexisting for the same physical frame; or
+2. kernel-tracked alias exclusion that rejects a writable mapping whenever an executable alias exists and vice versa, including across VSpaces, remaps, revocation, and supported page sizes.
+
+A third option—explicitly weakening the project requirement to per-PTE W^X—would require a separate owner decision and an ADR amendment. It is not implied by the current GOP RW/NX approval.
+
+### GOP-specific remaining proof
+
+The QEMU probe currently exercises ordinary retyped RAM, not a device-memory frame covering the actual GOP range. Before the display service uses the extension, add a negative test proving that a device frame capability cannot be made executable through Page Map or CNode Copy/Mint, and a positive test proving a device frame can be mapped RW/NX with the intended UC attribute. The test must verify the effective PTE XD and PAT/cache bits, not merely the syscall return code.
+
+The extension remains X86-64 prototype code. X86-32 compile compatibility, generated ABI consumers, all rights-bearing call sites, boot ELF segment permissions, formal proof impact, and physical-frame alias behavior remain separate gates. The static source audit is not runtime proof.

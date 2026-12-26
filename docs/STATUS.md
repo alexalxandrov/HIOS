@@ -1,3 +1,15 @@
+## 2026-12-25 — GOP execute policy superseded: HIOS W^X extension selected
+
+Base main: `c9e18f59ebf7422772c5d7ed26ba621d77025f7c`.
+
+- The owner has superseded the earlier PR #92 Option B acceptance. The target GOP mapping is **RW/NX + UC**. The current HIOS X86-64 patch is only a partial per-PTE Execute prototype; it is not yet complete physical-frame-wide W^X enforcement.
+- ADR-0010, the GOP execute-policy research note, and the X86-64 W^X extension design record this decision.
+- The stock pinned seL4 17.0.0 API still maps user pages with XD clear; it must not be used for the GOP mapping.
+- Exact-match patch application, static source audit, pinned kernel build and QEMU probes are present on the PR branch. The QEMU probe demonstrates per-PTE NX, single-mapping RWX rejection, Execute-right attenuation and an instruction-fetch fault. It does not test simultaneous writable/executable aliases or device-memory GOP frames.
+- Before physical mapping: solve and test cross-capability physical-frame alias exclusion; add a device-frame GOP probe proving RW/NX + UC and execute denial; audit all ABI/rights call sites and X86-32 compatibility; collect PTE XD/PAT evidence. Current test evidence is not sufficient for the stronger W^X claim.
+- Dedicated display TCB, CSpace/VSpace, exact GOP range derivation, UC attribute verification, isolation, rollback and exact-head tests remain required.
+- No physical GOP mapping, disk, EFI, partition or bootloader operation was performed.
+
 ## 2026-12-25 — GOP execute policy decision accepted (PR #92)
 
 Current main: `29b5fedc982442e1298fb9c4a2fece83ba02519d`.

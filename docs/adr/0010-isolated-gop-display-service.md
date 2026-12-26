@@ -1,6 +1,6 @@
 # ADR-0010: Isolated GOP display service and scanout ownership
 
-- Status: ACCEPTED — owner selected stock seL4 with an explicitly accepted executable GOP mapping residual risk (2026-12-25)
+- Status: ACCEPTED — owner selected HIOS X86-64 W^X extension; GOP mapping target is RW/NX with UC (2026-12-25)
 - Date: 2026-12-25
 - Decision owner: HIOS project owner
 
@@ -19,7 +19,7 @@ The project owner explicitly approved delegation of narrowly bounded GOP framebu
 ### Authority granted to display service
 
 - Only the exact validated GOP framebuffer page range needed for scanout.
-- A bounded read/write mapping using the pinned stock seL4 x86 API. **This mapping is executable. The project owner explicitly accepts this residual risk; it is not RW/NX and must never be described as non-executable.** See [the execute-policy research note](../research/SEL4-X86-GOP-EXECUTE-POLICY.md).
+- A bounded read/write, non-executable mapping (RW/NX) using the HIOS X86-64 seL4 execute-rights extension and the verified UC cache attribute. The current prototype demonstrates per-PTE execute checks and NX behavior for ordinary RAM in QEMU, but does not yet exclude simultaneous writable/executable aliases of one physical frame and has not yet tested a GOP device frame. The device-frame capability must default to no Execute authority, and a dedicated device-frame test must prove RW/NX + UC and reject execute requests before any physical mapping is enabled. See [the execute-policy research note](../research/SEL4-X86-GOP-EXECUTE-POLICY.md) and [the W^X extension design](../research/SEL4-X86-64-WX-KERNEL-API-EXTENSION-DESIGN.md).
 - The mapping must use the architecture's correct device/uncached memory attributes; this must be verified against the pinned seL4 x86 implementation and firmware memory map before enabling writes.
 - Read-only display mode metadata: width, height, pitch/stride, pixel format and mapped byte length.
 - HIOS-owned compositor/render buffers and narrowly scoped IPC endpoints/shared pages as needed.
@@ -49,7 +49,7 @@ The project owner explicitly approved delegation of narrowly bounded GOP framebu
 1. Host-test a pure C scanout descriptor validator and rectangle/stride arithmetic.
 2. Build a deterministic in-memory display-service fixture and test it under ASan/UBSan.
 3. Add the dedicated display TCB, own CSpace/VSpace, resource-ledger identity and rollback journal.
-4. Implement the approved stock-seL4 mapping policy: delegate only the exact GOP frame range with the verified UC attribute, record that the mapping is executable, and prove no other physical range is mapped. Do not claim W^X for the framebuffer.
+4. Complete and validate the HIOS X86-64 W^X kernel/libsel4 extension. Only then map the exact GOP frame range RW/NX with verified UC attributes, and prove no other physical range is mapped.
 5. Move routine scanout writes out of Bootstrap and into the service.
 6. Integrate the existing compositor and Tahoe-oriented shell incrementally.
 7. Run exact-head host, sanitizer, QEMU and UEFI/OVMF tests. Physical Target 001 testing remains a separately approved and controlled operation.
@@ -57,14 +57,14 @@ The project owner explicitly approved delegation of narrowly bounded GOP framebu
 ## Security and correctness constraints
 
 - No framebuffer mapping is created from unchecked firmware metadata.
-- Do not claim RW/NX while using the stock pinned seL4 x86 mapping path: its `makeUserPTE` implementation sets the XD bit to zero. The owner has accepted this executable mapping risk.
+- Do not use the stock unmodified x86 mapping path for framebuffer delegation: its `makeUserPTE` implementation sets XD=0. The HIOS extension must set XD=1 for this mapping and reject Execute requests against the device-frame capability. Current per-PTE checks are not a complete physical-frame-wide W^X guarantee; the alias-exclusion gap is documented in the W^X extension design.
 - Validate pitch >= minimum row bytes, width/height bounds, bytes-per-pixel and supported pixel layout.
 - Check every multiplication, addition, page-rounding operation and physical-end calculation for overflow.
 - The service must not assume GOP framebuffer memory is ordinary cacheable RAM.
 - No write is permitted outside the exact mapped page range, including row padding unless explicitly included in the validated mapping contract.
 - Teardown must establish service quiescence and revoke mapping authority before releasing/reusing backing objects.
 - A timeout alone is not cancellation and does not prove the service stopped touching the framebuffer.
-- If cache attributes or physical-range ownership cannot be proven, fail closed and retain the diagnostic console without starting the display service. The execute-risk acceptance does not waive any other safety gate.
+- If cache attributes or physical-range ownership cannot be proven, fail closed and retain the diagnostic console without starting the display service. The W^X extension must be validated before physical mapping; this decision does not waive any other safety gate.
 
 ## Consequences
 
