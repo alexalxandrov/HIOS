@@ -19,7 +19,7 @@ Only the project owner may mark a major ADR ACCEPTED. Agents must not treat a pr
 
 | [0008](0008-storage-and-filesystem.md) | Storage, block-device, VFS and filesystem architecture | PROPOSED |
 | [0009](0009-isolated-vfs-service-v1.md) | Isolated VFS service v1 execution boundary | **ACCEPTED — LIMITED PROTOTYPE SCOPE** |
-| [0010](0010-isolated-gop-display-service.md) | Isolated GOP Display Service authority boundary | PROPOSED |
+| [0010](0010-isolated-gop-display-service.md) | Isolated GOP Display Service authority boundary | **ACCEPTED — LIMITED CONTROL-PLANE PROTOTYPE; NO GOP DELEGATION** |
 | [0011](0011-xnu-donor-and-kernel-diagnostics.md) | XNU donor policy and kernel diagnostics direction | **ACCEPTED — OWNER-DIRECTED POLICY** |
 
 ## Status meanings
