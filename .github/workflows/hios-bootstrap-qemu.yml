@@ -689,6 +689,7 @@ jobs:
           display_abort_ready='HIOS_BOOTSTRAP_READY prototype=11 authority=root-bootstrap-guardian vspace=separate-asid memory_isolation=1 services=2 supervisor=resident-ipc display=rollback-tested generations=3,4,5 notification=async source-domains=4 guardian=exact-sequence-generation-policy event-stream=peek-ack resource-accounting=allocation-coupled independent-client-restart=1 display-startup-rollback=verified'
           run_fault_case display-startup-abort "$display_abort_pass" "$display_abort_ready"
           if ! grep -Fq 'HIOS_DISPLAY_FAULT_INJECT scenario=after_ready' "$RUNNER_TEMP/display-startup-abort-combined.log" ||
+             ! grep -Fq 'HIOS_DISPLAY_FAULT_INJECTION_PASS scenario=after_ready' "$RUNNER_TEMP/display-startup-abort-combined.log" ||
              grep -Fq 'HIOS_DISPLAY_ERROR' "$RUNNER_TEMP/display-startup-abort-combined.log"; then
             echo "Display startup-abort test did not reach the expected journal cleanup path"
             exit 1
@@ -703,6 +704,7 @@ jobs:
           display_timeout_ready='HIOS_BOOTSTRAP_READY prototype=11 authority=root-bootstrap-guardian vspace=separate-asid memory_isolation=1 services=2 supervisor=resident-ipc display=rollback-tested generations=3,4,5 notification=async source-domains=4 guardian=exact-sequence-generation-policy event-stream=peek-ack resource-accounting=allocation-coupled independent-client-restart=1 display-startup-rollback=verified'
           run_fault_case display-ready-timeout "$display_timeout_pass" "$display_timeout_ready"
           if ! grep -Fq 'HIOS_DISPLAY_FAULT_TIMEOUT_OBSERVED bounded=1 child_resumed=0' "$RUNNER_TEMP/display-ready-timeout-combined.log" ||
+             ! grep -Fq 'HIOS_DISPLAY_FAULT_INJECTION_PASS scenario=ready_timeout' "$RUNNER_TEMP/display-ready-timeout-combined.log" ||
              grep -Fq 'HIOS_DISPLAY_ERROR' "$RUNNER_TEMP/display-ready-timeout-combined.log"; then
             echo "Display READY timeout test did not observe a bounded timeout and clean rollback"
             exit 1
@@ -730,5 +732,7 @@ jobs:
             ${{ runner.temp }}/hios-config-evidence/
             ${{ runner.temp }}/hios-child-elf-evidence/
             ${{ runner.temp }}/hios-elf-evidence/
+            ${{ runner.temp }}/display-startup-abort-combined.log
+            ${{ runner.temp }}/display-ready-timeout-combined.log
           if-no-files-found: warn
           retention-days: 30
