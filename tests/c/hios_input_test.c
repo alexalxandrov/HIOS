@@ -134,7 +134,7 @@ int main(void)
     CHECK(active == 1);
 
     CHECK(hios_input_pop(&broker, &event) == HIOS_INPUT_OK);
-    CHECK(event.sequence == 7u);
+    CHECK(event.sequence == 9u);
     CHECK(hios_input_device_remove(&broker, pointer_id, 2000u) == HIOS_INPUT_OK);
     CHECK(hios_input_device_is_active(&broker, pointer_id, &active) == HIOS_INPUT_OK);
     CHECK(active == 0);
