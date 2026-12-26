@@ -76,7 +76,7 @@ int main(void)
           event.device_id == keyboard_id && event.sequence == 2u);
     CHECK(hios_input_pop(&broker, &event) == HIOS_INPUT_OK);
     CHECK(event.type == HIOS_INPUT_EVENT_POINTER_MOTION &&
-          event.sequence == 3u && event.data.pointer_motion.x_16_16 == 12 * 65536);
+          event.sequence == 3u && event.data.pointer_motion.delta_x_16_16 == 12 * 65536);
     CHECK(hios_input_pop(&broker, &event) == HIOS_INPUT_OK);
     CHECK(event.type == HIOS_INPUT_EVENT_POINTER_BUTTON && event.sequence == 4u);
     CHECK(hios_input_pop(&broker, &event) == HIOS_INPUT_OK);
@@ -119,7 +119,7 @@ int main(void)
         event.timestamp_ns = 10u + i;
         event.device_id = pointer_id;
         event.type = HIOS_INPUT_EVENT_POINTER_MOTION;
-        event.data.pointer_motion.x_16_16 = (int32_t)i;
+        event.data.pointer_motion.delta_x_16_16 = (int32_t)i;
         CHECK(hios_input_publish(&broker, &event) == HIOS_INPUT_OK);
     }
     memset(&event, 0, sizeof(event));
