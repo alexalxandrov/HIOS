@@ -4,6 +4,10 @@
 #include <stdio.h>
 #include <string.h>
 
+static const uint8_t control_center_pattern[7] = {
+    0x00u, 0x7fu, 0x30u, 0x7fu, 0x0cu, 0x7fu, 0x00u
+};
+
 static unsigned checks;
 #define CHECK(condition) do { \
     ++checks; \
@@ -134,6 +138,29 @@ int main(void)
     CHECK(hios_gfx_menubar_render(
           &surface, &menubar, &HIOS_GFX_MENUBAR_DARK, &font,
           workspace, sizeof(workspace)) == HIOS_GFX_OK);
+
+    /*
+     * The Control Center status glyph must be the slider control, not the
+     * diagonal X placeholder that previously looked like a misplaced Close
+     * button at the right edge of the desktop.
+     */
+    const uint32_t icon_scale =
+        HIOS_GFX_MENUBAR_DARK.status_icon_size / 7u;
+    CHECK(icon_scale == 2u);
+    for (uint32_t row = 0u; row < 7u; ++row) {
+        for (uint32_t column = 0u; column < 7u; ++column) {
+            const size_t sample_index =
+                (size_t)(layout.status[2].y + (int32_t)(row * icon_scale)) *
+                    800u +
+                (size_t)(layout.status[2].x +
+                         (int32_t)(column * icon_scale));
+            const int expected =
+                (control_center_pattern[row] &
+                 (uint8_t)(1u << (6u - column))) != 0u;
+            CHECK((pixels[sample_index] ==
+                   HIOS_GFX_MENUBAR_DARK.status_color) == expected);
+        }
+    }
     CHECK(pixels[10u * 800u + 400u] != UINT32_C(0xff080b10));
     CHECK(pixels[40u * 800u] == UINT32_C(0xff080b10));
 
