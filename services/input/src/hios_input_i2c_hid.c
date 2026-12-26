@@ -453,6 +453,57 @@ hios_input_i2c_hid_status_t hios_i2c_hid_field_usage(
 }
 
 
+hios_input_i2c_hid_status_t hios_i2c_hid_extract_field_value(
+    const hios_i2c_hid_report_field_t *field,
+    const hios_i2c_hid_packet_view_t *packet,
+    uint32_t element_index,
+    int64_t *value_out)
+{
+    if (field == NULL || packet == NULL || value_out == NULL ||
+        packet->state != HIOS_I2C_HID_PACKET_REPORT ||
+        packet->report_data == NULL ||
+        field->report_id != packet->report_id ||
+        field->report_size == 0u || field->report_size > 32u ||
+        field->report_count == 0u ||
+        element_index >= field->report_count)
+        return HIOS_I2C_HID_BAD_ARGUMENT;
+
+    const size_t report_id_bytes = field->report_id != 0u ? 1u : 0u;
+    if (packet->report_length < report_id_bytes)
+        return HIOS_I2C_HID_BAD_PACKET;
+
+    const uint64_t payload_bits =
+        (uint64_t)(packet->report_length - report_id_bytes) * 8u;
+    const uint64_t bit_offset =
+        (uint64_t)field->bit_offset +
+        (uint64_t)element_index * field->report_size;
+    const uint64_t bit_end = bit_offset + field->report_size;
+    if (bit_end > payload_bits)
+        return HIOS_I2C_HID_BAD_PACKET;
+
+    uint64_t raw_value = 0u;
+    for (uint32_t bit = 0u; bit < field->report_size; ++bit) {
+        const uint64_t source_bit = bit_offset + bit;
+        const size_t byte_index = report_id_bytes + (size_t)(source_bit / 8u);
+        const uint8_t bit_index = (uint8_t)(source_bit % 8u);
+        const uint64_t set =
+            ((uint64_t)(packet->report_data[byte_index] >> bit_index)) & 1u;
+        raw_value |= set << bit;
+    }
+
+    int64_t value = (int64_t)raw_value;
+    if (field->logical_minimum < 0) {
+        const uint32_t sign_bit = field->report_size - 1u;
+        if ((raw_value & (UINT64_C(1) << sign_bit)) != 0u) {
+            const uint64_t sign_extension =
+                ~((UINT64_C(1) << field->report_size) - 1u);
+            value = (int64_t)(raw_value | sign_extension);
+        }
+    }
+    *value_out = value;
+    return HIOS_I2C_HID_OK;
+}
+
 hios_input_i2c_hid_status_t hios_i2c_hid_parse_input_packet(
     const hios_i2c_hid_descriptor_t *device_descriptor,
     const hios_i2c_hid_report_layout_t *layout,
