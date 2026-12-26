@@ -4916,7 +4916,7 @@ static int hios_display_prepare_priority_authority(void)
     const seL4_Error error = seL4_TCB_SetPriority(
         hios_supervisor_tcb_slot, seL4_CapInitThreadTCB, seL4_MaxPrio);
     if (error != seL4_NoError) {
-        printf("HIOS_DISPLAY_ERROR supervisor_authority_raise result=%u\\n",
+        printf("HIOS_DISPLAY_ERROR supervisor_authority_raise result=%u\n",
                (unsigned)error);
         return -1;
     }
@@ -4931,7 +4931,7 @@ static int hios_display_set_root_priority(seL4_Word priority)
     const seL4_Error error = seL4_TCB_SetPriority(
         seL4_CapInitThreadTCB, hios_supervisor_tcb_slot, priority);
     if (error != seL4_NoError) {
-        printf("HIOS_DISPLAY_ERROR parent_priority result=%u priority=%" PRIuPTR "\\n",
+        printf("HIOS_DISPLAY_ERROR parent_priority result=%u priority=%" PRIuPTR "\n",
                (unsigned)error, (uintptr_t)priority);
         return -1;
     }
@@ -4945,7 +4945,7 @@ static int hios_display_restore_priority_authority(void)
     const seL4_Error error = seL4_TCB_SetPriority(
         hios_supervisor_tcb_slot, seL4_CapInitThreadTCB, HIOS_CHILD_PRIORITY);
     if (error != seL4_NoError) {
-        printf("HIOS_DISPLAY_ERROR supervisor_authority_restore result=%u\\n",
+        printf("HIOS_DISPLAY_ERROR supervisor_authority_restore result=%u\n",
                (unsigned)error);
         return -1;
     }
