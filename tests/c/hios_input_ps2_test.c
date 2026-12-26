@@ -238,12 +238,13 @@ static void fill_pointer_queue(hios_input_broker_t *broker, uint32_t device_id)
     }
 }
 
-static void fill_keyboard_queue(hios_input_broker_t *broker, uint32_t device_id)
+static void fill_keyboard_queue(
+    hios_input_broker_t *broker, uint32_t device_id, uint64_t first_timestamp_ns)
 {
     for (uint64_t i = 0u; i < HIOS_INPUT_QUEUE_CAPACITY; ++i) {
         hios_input_event_t event;
         memset(&event, 0, sizeof(event));
-        event.timestamp_ns = 2u + i;
+        event.timestamp_ns = first_timestamp_ns + i;
         event.device_id = device_id;
         event.type = HIOS_INPUT_EVENT_KEY;
         event.data.key.usage = 0x05u;
@@ -280,7 +281,7 @@ static void test_queue_backpressure_retains_reports(void)
     register_input_device(&broker, HIOS_INPUT_CAP_KEYBOARD, &keyboard_id);
     drain_broker(&broker);
     assert(hios_ps2_keyboard_init(&keyboard, keyboard_id) == HIOS_INPUT_OK);
-    fill_keyboard_queue(&broker, keyboard_id);
+    fill_keyboard_queue(&broker, keyboard_id, 2u);
     assert(hios_ps2_keyboard_process(&broker, &keyboard, 0x1eu, 100u) == HIOS_INPUT_QUEUE_FULL);
     assert((keyboard.pressed[0] & (uint8_t)(1u << 4)) == 0u);
     drain_broker(&broker);
@@ -290,7 +291,7 @@ static void test_queue_backpressure_retains_reports(void)
     assert(event.data.key.usage == 0x04u && event.data.key.pressed == 1u);
 
     drain_broker(&broker);
-    fill_keyboard_queue(&broker, keyboard_id);
+    fill_keyboard_queue(&broker, keyboard_id, 201u);
     static const uint8_t pause[] = {0xe1u, 0x1du, 0x45u, 0xe1u, 0x9du, 0xc5u};
     for (size_t i = 0u; i + 1u < sizeof(pause); ++i)
         assert(hios_ps2_keyboard_process(
