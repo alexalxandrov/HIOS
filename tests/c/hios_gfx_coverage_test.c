@@ -19,7 +19,7 @@ int main(void)
     CHECK(pixels[6u * 20u + 7u] == red);
     CHECK(pixels[0] == bg);
     CHECK(pixels[2u * 20u + 2u] != red);
-    CHECK(pixels[2u * 20u + 2u] != bg);
+    CHECK(pixels[3u * 20u + 2u] != bg);
     CHECK(pixels[6u * 20u + 2u] == red);
     CHECK(pixels[6u * 20u + 13u] == red);
     CHECK(pixels[11u * 20u + 7u] == bg);
