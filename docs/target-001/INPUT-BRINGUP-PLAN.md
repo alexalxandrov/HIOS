@@ -2,7 +2,7 @@
 
 Date: 2026-12-26  
 Implementation branch: `feature/input-i8042-bringup-20261226`  
-Status: **HOST-VALIDATED PROTOTYPE; QEMU/OVMF INTEGRATION VALIDATION IN PROGRESS; PHYSICAL INPUT UNVERIFIED**
+Status: **HOST + QEMU + UEFI/OVMF VALIDATED PROTOTYPE; PHYSICAL INPUT UNVERIFIED**
 
 ## Scope of this slice
 
@@ -32,10 +32,11 @@ This is a bootstrap-hosted bring-up path, **not** yet an isolated Input Service 
 
 ## Validation
 
-- HIOS Input Host Core run [#52000053564](https://github.com/alexalxandrov/HIOS/actions/runs/52000053564): **PASS**, including ordinary tests, ASan/UBSan tests, and CMake/CTest. This is host evidence only.
-- Bootstrap/QEMU integration run [#52000192510](https://github.com/alexalxandrov/HIOS/actions/runs/52000192510): pending at the time of this document.
-- UEFI/OVMF integration run [#52000192491](https://github.com/alexalxandrov/HIOS/actions/runs/52000192491): running at the time of this document.
-- No physical keyboard, pointer, USB, touchpad, pen, or Target 001 input test has been performed by this change.
+- HIOS Input Host Core run [#52000534253](https://github.com/alexalxandrov/HIOS/actions/runs/52000534253): **PASS**. Broker, USB HID decoders, PS/2/i8042 decoders and adapter tests passed with strict compiler warnings, ASan/UBSan, and CMake/CTest.
+- Bootstrap/QEMU run [#52000605041](https://github.com/alexalxandrov/HIOS/actions/runs/52000605041): **PASS**. Exact-head root-task configuration, ELF checks, disposable QEMU boot marker, and Supervisor timeout/rollback fault-injection matrix all passed. This QEMU profile reports `HIOS_DESKTOP_STAGE1_SKIPPED reason=unsupported_or_unmapped_gop`; it validates build/bootstrap/rollback, not the i8042 runtime path.
+- UEFI/OVMF run [#52000605017](https://github.com/alexalxandrov/HIOS/actions/runs/52000605017): **PASS**, including ten independent cold boots with fresh OVMF variable stores. The main serial trace and all ten cold-run serial traces contain `HIOS_INPUT_I8042_READY ports=0x60,0x64 access=passive`. This confirms exact I/O-port capability issuance and polling initialization in OVMF; no keyboard or mouse reports were injected, so device discovery and event delivery were not exercised.
+- Reproducible UEFI image: 128 MiB raw GPT/FAT32, SHA-256 `cf24c50122df522aeb018267d87d2519f92e005dde03d8e93764f12cfc14e11b`. It is unsigned and not Secure Boot qualified. Artifact is retained by [UEFI/OVMF run #52000605017](https://github.com/alexalxandrov/HIOS/actions/runs/52000605017).
+- No physical keyboard, pointer, USB, touchpad, pen, or Target 001 input test has been performed by this change. In particular, no `HIOS_INPUT_DEVICE_ADDED` event has yet been observed on physical Target 001.
 
 ## Next acceptance gates
 
