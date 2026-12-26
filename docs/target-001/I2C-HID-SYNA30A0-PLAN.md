@@ -2,7 +2,7 @@
 
 Date: 2026-12-26
 Branch: feature/input-i8042-bringup-20261226
-Status: RESEARCH AND TARGET TOPOLOGY MAPPING; NO I2C DEVICE ACCESS OR HIOS I2C DRIVER IMPLEMENTED
+Status: HOST-TESTED HID-OVER-I2C DESCRIPTOR/FRAMING FOUNDATION; TARGET TOPOLOGY UNRESOLVED; NO PHYSICAL I2C ACCESS
 
 ## 1. Target facts and the unresolved link
 
@@ -106,3 +106,22 @@ Do not run i2cdetect, generic address scans, i2cset, i2cget, controller reset to
 - No I2C device transaction has been issued by HIOS.
 - The actual touchpad-to-controller mapping, bus address, HID descriptor register, interrupt pin, timing and ACPI power sequence remain unknown.
 - No Intel LPSS bus mastering, iDMA, DMA mapping, or device reset has been enabled by HIOS.
+
+## 7. Implemented host-side foundation
+
+The HIOS input core now contains a bounded, host-testable HID-over-I2C descriptor and packet parser:
+
+- services/input/include/hios_input_i2c_hid.h
+- services/input/src/hios_input_i2c_hid.c
+- tests/c/hios_input_i2c_hid_test.c
+
+Implemented checks:
+- Exact 30-byte device descriptor length, BCD version 1.00, bounded report descriptor/input/output lengths, and required nonzero registers.
+- Short and long item framing for HID report descriptors; bounds on Report Size, Report Count, Report ID, global PUSH/POP depth (8) and collection nesting (16).
+- Input report bit accumulation with overflow protection; per-Report-ID payload sizes and descriptor wMaxInputLength consistency.
+- Length-prefixed input packet validation, reset-complete marker, spurious-interrupt marker, known Report ID and exact payload size.
+
+This is deliberately a structural parser, not a complete HID usage interpreter. It does not yet extract multitouch field usages/values, normalize contacts, perform I2C transfers, evaluate ACPI, or drive an LPSS controller. No real target descriptor has been read and no device register has been accessed.
+
+Validation:
+- HIOS Input Host Core [run #52007511317](https://github.com/alexalxandrov/HIOS/actions/runs/52007511317): **PASS** — broker, USB HID, PS/2/i8042 and HID-over-I2C parser tests; strict compiler warnings; ASan/UBSan; CMake/CTest.
