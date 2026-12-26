@@ -234,7 +234,7 @@ static void test_input_packet_report_id_and_rejection(void)
         HIOS_I2C_HID_BAD_PACKET);
 
     const uint8_t oversized[] = {17u, 0u};
-    assert(hios_input_i2c_hid_parse_input_packet(
+    assert(hios_i2c_hid_parse_input_packet(
         &device, &layout, oversized, sizeof(oversized), &view) ==
         HIOS_I2C_HID_BAD_PACKET);
 }
@@ -281,7 +281,7 @@ static void test_malformed_report_descriptors(void)
         0xa1u, 0x01u, 0x75u, 0x08u, 0x95u, 0x01u, 0x81u, 0x02u
     };
     make_device_descriptor(raw, (uint16_t)sizeof(unbalanced_collection));
-    assert(hios_input_i2c_hid_parse_descriptor(
+    assert(hios_i2c_hid_parse_descriptor(
         raw, sizeof(raw), &device) == HIOS_I2C_HID_OK);
     assert(hios_i2c_hid_parse_report_descriptor(
         &device, unbalanced_collection, sizeof(unbalanced_collection),
