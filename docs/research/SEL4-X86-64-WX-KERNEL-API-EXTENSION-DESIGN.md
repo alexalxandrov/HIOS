@@ -484,7 +484,7 @@ The patch-application script now adds a debug-build-only readback at the X86-64 
 - The frame capability's Execute authority is zero.
 - A live read of `IA32_PAT_MSR` confirms PA3 is `IA32_PAT_MT_UNCACHEABLE` (value 0).
 
-The `HIOS_GOP_PTE_AUDIT` diagnostic is emitted once per debug-kernel boot after the effective PTE fields and live PAT MSR value have passed these checks. The OVMF workflow requires that marker on the primary boot and every independent cold boot. Exact-head QEMU/OVMF validation for PR #105 is pending; the patch and marker must not be described as validated until those runs pass.
+The `HIOS_GOP_PTE_AUDIT` diagnostic is emitted once per debug-kernel boot after the effective PTE fields and live PAT MSR value have passed these checks. The OVMF workflow requires that marker on the primary boot and every independent cold boot. Exact-head validation for PR #105 passed: [QEMU](https://github.com/alexalxandrov/HIOS/actions/runs/51975133090), [UEFI/OVMF](https://github.com/alexalxandrov/HIOS/actions/runs/51975133083), [host tests](https://github.com/alexalxandrov/HIOS/actions/runs/51975133109), and [workflow lint](https://github.com/alexalxandrov/HIOS/actions/runs/51975133094). OVMF read back the effective GOP PTE as `XD=1`, `PAT/PCD/PWT=0/1/1`, PAT index 3, live PA3=0 (UC), RW=1, Present=1, no Execute authority. Ten independent cold boots passed; cold run 10/10 confirmed 1920×1080×32 and 2,025 mapped pages.
 
 This verifies the effective leaf-PTE fields and the PAT entry programmed by the kernel. It does **not** establish a general reverse map for arbitrary overlapping RAM frame objects or replace the separate MakeExecutable alias tests, formal proof work, IA32 compatibility build, or physical Target 001 qualification.
 
