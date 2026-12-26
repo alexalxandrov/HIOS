@@ -135,6 +135,8 @@ hios_input_i2c_hid_status_t hios_i2c_hid_parse_descriptor(
             HIOS_I2C_HID_MAX_REPORT_DESCRIPTOR_BYTES ||
         descriptor.report_descriptor_register == 0u ||
         descriptor.input_register == 0u ||
+        descriptor.command_register == 0u ||
+        descriptor.data_register == 0u ||
         descriptor.max_input_length < 2u ||
         descriptor.max_input_length > HIOS_I2C_HID_MAX_REPORT_BYTES ||
         descriptor.max_output_length > HIOS_I2C_HID_MAX_REPORT_BYTES)
