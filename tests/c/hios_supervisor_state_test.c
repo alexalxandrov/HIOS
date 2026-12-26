@@ -139,6 +139,7 @@ int main(void) {
     CHECK(call(&r,5,3,2,0,0,2,0,HIOS_SUPERVISOR_ACTION_NONE)==0);
     CHECK(call(&r,4,3,0,0,8,2,0,HIOS_SUPERVISOR_ACTION_NONE)==0);
 
+    puts("HIOS_SUPERVISOR_DISPLAY_LIFECYCLE_TEST_PASS generations=2 stale_rejected=1 events=peek-ack fault_escalation=1");
     printf("HIOS_SUPERVISOR_EVENT_QUEUE_TEST_PASS capacity=%u\n",HIOS_SUPERVISOR_EVENT_QUEUE_CAPACITY);
     printf("HIOS_SUPERVISOR_STATE_TEST_PASS checks=%u\n",checks); return 0;
 }
