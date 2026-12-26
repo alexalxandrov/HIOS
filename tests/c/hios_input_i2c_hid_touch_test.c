@@ -357,17 +357,19 @@ static void test_parallel_contact_arrays(void)
         &device, parallel_arrays_report_descriptor,
         sizeof(parallel_arrays_report_descriptor), &layout) ==
         HIOS_I2C_HID_OK);
-    assert(layout.field_count == 5u);
+    assert(layout.field_count == 6u);
     assert(layout.fields[0].report_count == 2u);
     assert(layout.fields[1].report_count == 2u);
     assert(layout.fields[2].report_count == 1u);
     assert(layout.fields[3].report_count == 2u);
     assert(layout.fields[4].report_count == 2u);
+    assert(layout.fields[5].report_count == 1u);
     assert(layout.fields[0].contact_collection_instance == 0u);
     assert(layout.fields[1].contact_collection_instance == 0u);
     assert(layout.fields[2].contact_collection_instance == 0u);
     assert(layout.fields[3].contact_collection_instance == 0u);
     assert(layout.fields[4].contact_collection_instance == 0u);
+    assert(layout.fields[5].contact_collection_instance == 0u);
 
     assert(hios_i2c_hid_touch_mapper_init(&mapper, 100u, 50u) ==
            HIOS_I2C_HID_OK);
@@ -385,7 +387,7 @@ static void test_parallel_contact_arrays(void)
     assert(event_count == 2u);
     assert(events[0].data.touch.phase == HIOS_INPUT_TOUCH_DOWN);
     assert(events[0].data.touch.contact_id == 3u);
-    assert(events[0].data.touch.x_16_16 == (2048 * 65536) / 4095 * 99);
+    assert(events[0].data.touch.x_16_16 == (int32_t)(((uint64_t)2048u * 99u * UINT64_C(65536) + 2047u) / 4095u));
     assert(events[1].data.touch.phase == HIOS_INPUT_TOUCH_DOWN);
     assert(events[1].data.touch.contact_id == 7u);
     assert(events[1].data.touch.x_16_16 == 99 * 65536);
