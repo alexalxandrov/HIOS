@@ -272,9 +272,11 @@ hios_input_status_t hios_ps2_mouse_flush(
 
     const int32_t dx = signed_byte(raw_x);
     const int32_t dy = -signed_byte(raw_y);
-    const uint8_t new_buttons = (uint8_t)(flags & 0x07u);
+    uint8_t new_buttons = (uint8_t)(flags & 0x07u);
+    if (state->packet_bytes == HIOS_PS2_MOUSE_PACKET_MAX_BYTES)
+        new_buttons |= (uint8_t)(((state->packet[3] >> 4) & 0x03u) << 3);
     const uint8_t changed_buttons = (uint8_t)(new_buttons ^ state->buttons);
-    hios_input_event_t events[5];
+    hios_input_event_t events[7];
     size_t count = 0u;
     memset(events, 0, sizeof(events));
 
@@ -287,7 +289,9 @@ hios_input_status_t hios_ps2_mouse_flush(
         ++count;
     }
 
-    for (uint8_t button = 0u; button < 3u; ++button) {
+    for (uint8_t button = 0u;
+         button < (state->packet_bytes == HIOS_PS2_MOUSE_PACKET_MAX_BYTES ? 5u : 3u);
+         ++button) {
         const uint8_t mask = (uint8_t)(1u << button);
         if ((changed_buttons & mask) == 0u) continue;
         events[count].timestamp_ns = timestamp_ns;
