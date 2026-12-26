@@ -4914,15 +4914,6 @@ static int hios_display_wait_for_notification(
 {
     if (response_notification == (seL4_CPtr)-1 || area == NULL || generation == 0)
         return -1;
-    const seL4_Uint32 root_tcb_tag =
-        seL4_DebugCapIdentify(seL4_CapInitThreadTCB);
-    printf("HIOS_DISPLAY_SCHEDULER root_tcb_slot=%" PRIuPTR
-           " root_tcb_tag=%u response_notification_tag=%u\\n",
-           (uintptr_t)seL4_CapInitThreadTCB, (unsigned)root_tcb_tag,
-           (unsigned)seL4_DebugCapIdentify(response_notification));
-    if (hios_supervisor_set_root_priority(HIOS_CHILD_PRIORITY) != 0)
-        return -1;
-
     const uint64_t started = hios_supervisor_read_tsc(NULL);
     int received = -1;
     bool timed_out = true;
@@ -4948,8 +4939,6 @@ static int hios_display_wait_for_notification(
         seL4_Yield();
     }
 
-    const int restore = hios_supervisor_set_root_priority(seL4_MaxPrio);
-    if (restore != 0) return -1;
     if (received == 0) return 0;
     return timed_out ? -2 : -1;
 }
@@ -5139,6 +5128,15 @@ static int run_display_service_tcb_experiment(
         puts("HIOS_DISPLAY_ERROR parent_ipc_mapping_setup_failed");
         goto display_fail;
     }
+
+    const seL4_Error display_priority =
+        seL4_TCB_SetPriority(tcb, seL4_CapInitThreadTCB, seL4_MaxPrio);
+    if (display_priority != seL4_NoError) {
+        printf("HIOS_DISPLAY_ERROR parent_equal_priority_setup result=%u\\n",
+               (unsigned)display_priority);
+        goto display_fail;
+    }
+    puts("HIOS_DISPLAY_SCHEDULER mode=equal_priority cooperative_yield=1 root_priority_mutation=0");
 
     volatile hios_display_ipc_area_t *area =
         (volatile hios_display_ipc_area_t *)(uintptr_t)
