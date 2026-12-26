@@ -1,15 +1,22 @@
-## 2026-12-26 — graphics integration checkpoint (PRs #96, #98, #106)
+## 2026-12-26 — current main integration checkpoint (PRs #96, #98, #106–#109)
 
-The accepted Stage 1 desktop shell and the first Stage 2 graphics/input foundations are now merged into `main`.
+The accepted Stage 1 desktop and the first Stage 2 graphics/input foundations are now integrated into main.
 
-- PR #96 merged: Stage 1 Tahoe-inspired boot desktop shell, Dock, Menu Bar, Control Center, Launcher, window-scene composition and boot graphics. The project owner had already accepted the Stage 1 image; this merge records the implementation in `main`.
-- PR #98 merged: Stage 2 GF-1 increment with bounded 4x4 antialiased rounded-rectangle coverage, A8 glyph rendering, sorted A8 font tables and bounded text layout. Exact-head Graphics Host Core passed 17/17 CTest tests with ASan/UBSan; host Python tests passed.
-- PR #106 merged: portable bounded Input Broker, atomic event publication, USB HID boot-protocol keyboard/mouse report decoders, dedicated host CI, and the Stage 2 execution ledger/font-donor review. Exact-head Input Host Core passed broker and HID tests, ASan/UBSan, and CMake/CTest; host Python tests passed.
-- PR #97 remains a separate draft because its graphics changes overlap the newer PR #98 implementation. Its independent input work was integrated through #106. Its additional polygon/cubic-path implementation has not yet been integrated into `main`; do not claim GF-2 complete.
-- Display work remains separate and incomplete: PRs #101–#105 are stacked drafts. The isolated Display control-plane TCB has no GOP/framebuffer capability; Bootstrap remains the scanout writer. PR #105 validates effective GOP PTE XD/UC/PAT state in debug QEMU/OVMF, but it does not delegate scanout authority.
-- The W^X policy branch still documents unresolved general writable/executable alias exclusion. Do not treat the current PTE checks as a complete physical-frame-wide W^X proof or as physical Target 001 qualification.
-- Remaining graphics work includes GF-2 path geometry, full font rasterization/shaping, HiDPI/color pipeline and GOP color-channel validation, integrated hardware input, Display scanout handoff, and visual regression/golden-image qualification.
-- Physical keyboard/mouse support, physical scanout ownership transfer, GPU acceleration, sensors and full desktop-OS qualification are not established by these merges.
+- PR [#96](https://github.com/alexalxandrov/HIOS/pull/96) merged: Tahoe-inspired Stage 1 boot desktop shell, Dock, Menu Bar, Control Center, Launcher, window-scene composition and boot graphics.
+- PR [#98](https://github.com/alexalxandrov/HIOS/pull/98) merged: GF-1 bounded 4x4 antialiased rounded-rectangle coverage, A8 glyph rendering, sorted A8 font tables and bounded text layout.
+- PR [#106](https://github.com/alexalxandrov/HIOS/pull/106) merged: portable bounded Input Broker, atomic event publication, USB HID boot-protocol keyboard/mouse decoders, and the Stage 2 execution ledger/font-donor review.
+- PR [#107](https://github.com/alexalxandrov/HIOS/pull/107) merged: X64 executable-frame sealing, child/service RX sealing and GOP device Execute denial. The integration explicitly preserves the Stage 1 desktop/framebuffer path in bootstrap. Exact-head QEMU passed 10 cold boots and the Supervisor timeout/rollback fault matrix; UEFI/GRUB2/OVMF passed 10 cold boots with 588 GOP banner pixels read back; host Python and hosted refinement workflows passed. The hosted formal-proof job was skipped. The root-task image remains an explicit RWX bootstrap exception; this is not a whole-system W^X proof or physical Target 001 qualification.
+- PR [#108](https://github.com/alexalxandrov/HIOS/pull/108) merged: owner-approved ADR-0011 authorizes carefully reviewed XNU/macOS/Darwin donor use and an XNU-inspired HIOS diagnostic direction. It does not claim that the new diagnostic subsystem is implemented.
+- PR [#109](https://github.com/alexalxandrov/HIOS/pull/109) merged: GF-2 bounded even-odd polygon fill, single-contour MOVE/LINE/CUBIC/CLOSE paths, fixed 16-segment cubic flattening and generic A8 coverage-mask rendering. Exact-head graphics CI passed 127 regression assertions in normal and ASan/UBSan builds, plus 17/17 CTest tests.
+
+### Current boundaries
+
+- The X64 frame-sealing work is not a whole-system W^X proof. X86-32 compatibility, formal proof coverage, physical PTE XD/PAT readback, and complete alias exclusion remain qualification gates.
+- PRs #101–#105 remain stacked Display drafts. They implement/validate portions of an isolated Display control-plane TCB, but no GOP/framebuffer capability is delegated; Bootstrap remains the scanout writer. Do not claim Display scanout handoff.
+- PR #97 remains open as a draft; its independent polygon/cubic-path work was extracted and integrated through #109, and its input work through #106. Any remaining changes in #97 must be reviewed separately rather than merged wholesale.
+- Remaining graphics work includes adaptive/multi-contour path semantics, affine transforms, strokes/joins/caps, gradients, full font shaping/rasterization, HiDPI/color pipeline, GOP color-channel validation and golden-image qualification.
+- The Input Broker and boot-report decoders are host-tested models; xHCI/USB enumeration, interrupt/DMA path, physical keyboard/mouse and integrated desktop event routing are not qualified.
+- Physical scanout ownership transfer, GPU acceleration, sensors and complete desktop-OS qualification remain outstanding.
 
 ## 2026-12-26 — first owner-observed graphical output
 
