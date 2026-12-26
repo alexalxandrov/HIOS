@@ -1656,6 +1656,21 @@ static int hios_i8042_read8(void *opaque, uint16_t port, uint8_t *value_out)
     return 0;
 }
 
+static int hios_i8042_write8(void *opaque, uint16_t port, uint8_t value)
+{
+    const hios_i8042_port_context_t *context = opaque;
+    if (context == NULL) return -1;
+
+    seL4_CPtr cap;
+    if (port == HIOS_I8042_DATA_PORT) cap = context->data_port_cap;
+    else if (port == HIOS_I8042_STATUS_PORT) cap = context->status_port_cap;
+    else return -1;
+
+    const seL4_Error error = seL4_X86_IOPort_Out8(
+        cap, (seL4_Word)port, (seL4_Word)value);
+    return error == seL4_NoError ? 0 : -1;
+}
+
 static int hios_input_i8042_setup(const seL4_BootInfo *bootinfo)
 {
     if (bootinfo == NULL || hios_tsc_diag_frequency_mhz == 0u) {
@@ -1696,7 +1711,7 @@ static int hios_input_i8042_setup(const seL4_BootInfo *bootinfo)
     if (hios_input_broker_init(&hios_input_broker) != HIOS_INPUT_OK ||
         hios_input_i8042_init(
             &hios_input_i8042, &hios_input_broker,
-            hios_i8042_read8, &hios_i8042_ports,
+            hios_i8042_read8, hios_i8042_write8, &hios_i8042_ports,
             HIOS_PS2_MOUSE_PACKET_MIN_BYTES) != HIOS_INPUT_OK) {
         (void)seL4_CNode_Delete(
             seL4_CapInitThreadCNode, slots, seL4_WordBits);
@@ -1708,9 +1723,23 @@ static int hios_input_i8042_setup(const seL4_BootInfo *bootinfo)
 
     hios_input_tsc_base = hios_supervisor_read_tsc(NULL);
     hios_input_last_timestamp_ns = 1u;
+
+    const hios_input_status_t mouse_status =
+        hios_input_i8042_enable_mouse(&hios_input_i8042);
+    if (mouse_status == HIOS_INPUT_OK) {
+        puts("HIOS_INPUT_I8042_MOUSE_REPORTING enabled=1 ack=0xfa");
+    } else if (mouse_status == HIOS_INPUT_NOT_FOUND) {
+        puts("HIOS_INPUT_I8042_MOUSE_REPORTING enabled=0 reason=no_ack_or_device");
+    } else {
+        printf("HIOS_INPUT_I8042_MOUSE_REPORTING enabled=0 status=%d\n",
+               (int)mouse_status);
+    }
+
     hios_input_i8042_ready = true;
-    puts("HIOS_INPUT_I8042_READY ports=0x60,0x64 access=passive"
-         " controller_writes=0 irq=none dma=none mode=set1 mouse_packet=3");
+    puts("HIOS_INPUT_I8042_READY ports=0x60,0x64 access=read+bounded-write"
+         " controller_writes=aux-enable,mouse-enable irq=none dma=none"
+         " mode=set1 mouse_packet=3");
+    fflush(stdout);
     return 0;
 }
 
