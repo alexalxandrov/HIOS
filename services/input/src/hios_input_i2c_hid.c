@@ -3,6 +3,8 @@
 
 #include <string.h>
 
+static uint32_t read_le_item(const uint8_t *bytes, size_t length);
+
 typedef struct {
     uint32_t report_size;
     uint32_t report_count;
@@ -171,6 +173,8 @@ hios_input_i2c_hid_status_t hios_i2c_hid_parse_report_descriptor(
         bytes_length > HIOS_I2C_HID_MAX_REPORT_DESCRIPTOR_BYTES)
         return HIOS_I2C_HID_BAD_REPORT_DESCRIPTOR;
 
+    hios_i2c_hid_report_layout_t layout;
+    memset(&layout, 0, sizeof(layout));
     uint32_t input_bits[HIOS_I2C_HID_REPORT_ID_COUNT] = {0u};
     hios_hid_global_state_t global = {0u, 0u, 0u, 0, 0, 0u};
     hios_hid_global_state_t global_stack[HIOS_I2C_HID_MAX_GLOBAL_STACK];
@@ -300,7 +304,7 @@ hios_input_i2c_hid_status_t hios_i2c_hid_parse_report_descriptor(
         case 8u:  /* Input */
         case 9u:  /* Output */
         case 11u: { /* Feature */
-            if (item_size == 0u)
+            if (item_size == 0u || value > UINT16_MAX)
                 return HIOS_I2C_HID_BAD_REPORT_DESCRIPTOR;
             const hios_input_i2c_hid_status_t local_status =
                 validate_local_usages(&local);
@@ -323,10 +327,10 @@ hios_input_i2c_hid_status_t hios_i2c_hid_parse_report_descriptor(
                 else
                     saw_input_with_id = 1;
 
-                if (layout_out->field_count >= HIOS_I2C_HID_MAX_FIELDS)
+                if (layout.field_count >= HIOS_I2C_HID_MAX_FIELDS)
                     return HIOS_I2C_HID_LIMIT_EXCEEDED;
                 hios_i2c_hid_report_field_t *field =
-                    &layout_out->fields[layout_out->field_count++];
+                    &layout.fields[layout.field_count++];
                 memset(field, 0, sizeof(*field));
                 copy_local_usages(field, &global, &local);
                 field->logical_minimum = global.logical_minimum;
@@ -389,11 +393,7 @@ hios_input_i2c_hid_status_t hios_i2c_hid_parse_report_descriptor(
         (!saw_input_without_id && !saw_input_with_id))
         return HIOS_I2C_HID_BAD_REPORT_DESCRIPTOR;
 
-    hios_i2c_hid_report_layout_t layout;
-    memset(&layout, 0, sizeof(layout));
     layout.has_report_ids = saw_input_with_id != 0 ? 1u : 0u;
-    memcpy(layout.fields, layout_out->fields, sizeof(layout.fields));
-    layout.field_count = layout_out->field_count;
 
     for (size_t id = 0u; id < HIOS_I2C_HID_REPORT_ID_COUNT; ++id) {
         if (input_bits[id] == 0u) continue;
