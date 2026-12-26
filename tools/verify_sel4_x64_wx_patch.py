@@ -49,6 +49,8 @@ def main() -> int:
     require(common_vspace, "pte_ptr_get_xd(ptSlot)", "device-frame PTE audit reads the effective XD bit")
     require(common_vspace, "pte_ptr_get_pat(ptSlot)", "device-frame PTE audit reads the PAT selector")
     require(common_vspace, "pat_index != 3", "device-frame PTE audit fails closed unless PAT index selects UC")
+    require(common_vspace, "x86_rdmsr_low(IA32_PAT_MSR)", "device-frame PTE audit reads the live PAT MSR")
+    require(common_vspace, "pat_pa3 != IA32_PAT_MT_UNCACHEABLE", "device-frame PTE audit verifies PAT entry 3 remains UC")
     require(common_vspace, "pte_paddr != cap_paddr", "device-frame PTE audit verifies exact frame identity")
     require(common_vspace, "Writable and executable mapping rejected", "Page Map rejects raw writable+executable requests")
     require(common_vspace, "(w_rightsMask & 1)", "W+X request rejected even when Execute authority is attenuated")
