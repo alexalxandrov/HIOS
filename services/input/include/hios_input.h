@@ -60,7 +60,8 @@ typedef struct {
     uint16_t flags; /* reserved; must be zero in ABI v1 */
     union {
         struct { uint32_t capabilities; } device;
-        struct { int32_t x_16_16, y_16_16; } pointer_motion;
+        /* Relative pointer movement in signed 16.16 pixel units. */
+        struct { int32_t delta_x_16_16, delta_y_16_16; } pointer_motion;
         struct { uint16_t button; uint8_t pressed, reserved; } pointer_button;
         struct { int32_t delta_x_16_16, delta_y_16_16; } pointer_scroll;
         struct { uint16_t usage; uint8_t pressed, reserved; uint32_t modifiers; } key;
