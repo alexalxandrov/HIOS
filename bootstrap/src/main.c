@@ -101,6 +101,12 @@ static bool hios_fault_injection_supervisor_scope;
 #ifndef HIOS_FAULT_INJECT_STARTUP_ABORT
 #define HIOS_FAULT_INJECT_STARTUP_ABORT 0
 #endif
+#ifndef HIOS_FAULT_INJECT_DISPLAY_AFTER_READY
+#define HIOS_FAULT_INJECT_DISPLAY_AFTER_READY 0
+#endif
+#ifndef HIOS_FAULT_INJECT_DISPLAY_READY_TIMEOUT
+#define HIOS_FAULT_INJECT_DISPLAY_READY_TIMEOUT 0
+#endif
 #ifndef HIOS_ALLOW_NONINVARIANT_TSC_TEST_ONLY
 #define HIOS_ALLOW_NONINVARIANT_TSC_TEST_ONLY 0
 #endif
@@ -4913,6 +4919,7 @@ static int hios_display_wait_for_notification(
 
     const uint64_t started = hios_supervisor_read_tsc(NULL);
     int received = -1;
+    bool timed_out = true;
     for (uint64_t polls = 0; polls < HIOS_SUPERVISOR_IPC_MAX_POLLS; ++polls) {
         seL4_Word badge = 0;
         (void)seL4_NBRecv(response_notification, &badge);
@@ -4925,6 +4932,7 @@ static int hios_display_wait_for_notification(
                       area->response_generation == generation)) {
                 received = 0;
             }
+            timed_out = false;
             break;
         }
         if (hios_supervisor_read_tsc(NULL) - started >=
@@ -4935,7 +4943,9 @@ static int hios_display_wait_for_notification(
     }
 
     const int restore = hios_supervisor_set_root_priority(seL4_MaxPrio);
-    return received == 0 && restore == 0 ? 0 : -1;
+    if (restore != 0) return -1;
+    if (received == 0) return 0;
+    return timed_out ? -2 : -1;
 }
 
 static int hios_display_command(
@@ -4991,6 +5001,8 @@ static int run_display_service_tcb_experiment(
     };
     static hios_service_context_t display;
     bool registry_registered = false;
+    bool display_expected_fault_triggered = false;
+    const char *display_fault_scenario = NULL;
     memset(&display, 0, sizeof(display));
 
     if (hios_supervisor_transition(&display_state,
@@ -5134,6 +5146,21 @@ static int run_display_service_tcb_experiment(
            (unsigned)HIOS_SERVICE_DISPLAY_ROLE, (uintptr_t)generation,
            (unsigned)notification_tag);
 
+#if HIOS_FAULT_INJECT_DISPLAY_READY_TIMEOUT
+    display.tcb_running = false;
+    display_fault_scenario = "ready_timeout";
+    puts("HIOS_DISPLAY_FAULT_INJECT scenario=ready_timeout");
+    const int injected_ready_status = hios_display_wait_for_notification(
+        response_notification, area, 0, generation);
+    if (injected_ready_status != -2) {
+        printf("HIOS_DISPLAY_ERROR expected_ready_timeout result=%d\n",
+               injected_ready_status);
+        goto display_fail;
+    }
+    puts("HIOS_DISPLAY_FAULT_TIMEOUT_OBSERVED bounded=1 child_resumed=0");
+    display_expected_fault_triggered = true;
+    goto display_fail;
+#else
     display.tcb_running = true;
     const seL4_Error resume = seL4_TCB_Resume(tcb);
     if (resume != seL4_NoError) {
@@ -5148,6 +5175,13 @@ static int run_display_service_tcb_experiment(
     }
     puts("HIOS_DISPLAY_SERVICE_CSPACE_READY slots=16 nonempty=1 response=CanWrite all_other_slots_null=1");
     puts("HIOS_DISPLAY_SERVICE_TCB_READY role=display generation=1 separate_cspace=1 separate_vspace=1 private_ipc=1 notifications=1 gop_frames=0");
+#if HIOS_FAULT_INJECT_DISPLAY_AFTER_READY
+    display_fault_scenario = "after_ready";
+    display_expected_fault_triggered = true;
+    puts("HIOS_DISPLAY_FAULT_INJECT scenario=after_ready");
+    goto display_fail;
+#endif
+#endif
 
     if (hios_supervisor_runtime_register(
             supervisor_request_endpoint, supervisor_reply_endpoint,
@@ -5262,6 +5296,33 @@ display_fail:
             puts("HIOS_DISPLAY_ERROR fail_closed_cleanup_incomplete");
             for (;;) seL4_Yield();
         }
+    }
+    if (display_expected_fault_triggered) {
+        if (registry_registered ||
+            require_cap_tag(display_source.cap, HIOS_CAP_TAG_UNTYPED,
+                            "display_fault_source_after_revoke") != 0) {
+            puts("HIOS_DISPLAY_ERROR fault_source_or_registry_not_clean");
+            return -1;
+        }
+        for (seL4_Word i = 0; i < DISPLAY_ROOT_SLOT_COUNT; ++i) {
+            if (seL4_DebugCapIdentify(root_slots + i) != HIOS_CAP_TAG_NULL) {
+                puts("HIOS_DISPLAY_ERROR fault_root_capability_leak");
+                return -1;
+            }
+        }
+        for (hios_resource_word_t kind = 0; kind < HIOS_RESOURCE_KIND_COUNT; ++kind) {
+            hios_resource_word_t quota = 0, used = 0, available = 0;
+            if (hios_resource_query(&hios_resource_ledger,
+                    HIOS_RESOURCE_DISPLAY_ID, kind,
+                    &quota, &used, &available) != HIOS_RESOURCE_STATUS_OK ||
+                used != 0 || available != quota) {
+                puts("HIOS_DISPLAY_ERROR fault_resource_usage_not_zero");
+                return -1;
+            }
+        }
+        printf("HIOS_DISPLAY_STARTUP_ROLLBACK_PASS scenario=%s tcb_reclaimed=1 cspace_deleted=1 vspace_deleted=1 child_caps_deleted=1 root_caps_zero=1 source_reclaimed=1 resources_zero=1 registry_unchanged=1 gop_frames=0\n",
+               display_fault_scenario != NULL ? display_fault_scenario : "unknown");
+        return 1;
     }
     if (registry_registered) {
         if (display_state.state == HIOS_SUPERVISOR_STARTING) {
@@ -5390,12 +5451,25 @@ static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
         }
     }
 
-    if (run_display_service_tcb_experiment(
-            bootinfo, hios_supervisor_request_endpoint,
-            hios_supervisor_reply_endpoint) != 0) {
+    const int display_result = run_display_service_tcb_experiment(
+        bootinfo, hios_supervisor_request_endpoint,
+        hios_supervisor_reply_endpoint);
+#if HIOS_FAULT_INJECT_DISPLAY_AFTER_READY || HIOS_FAULT_INJECT_DISPLAY_READY_TIMEOUT
+    if (display_result != 1) {
+        puts("HIOS_DISPLAY_ERROR expected_startup_rollback_not_observed");
+        return -1;
+    }
+#if HIOS_FAULT_INJECT_DISPLAY_AFTER_READY
+    puts("HIOS_DISPLAY_FAULT_INJECTION_PASS scenario=after_ready");
+#else
+    puts("HIOS_DISPLAY_FAULT_INJECTION_PASS scenario=ready_timeout");
+#endif
+#else
+    if (display_result != 0) {
         puts("HIOS_DISPLAY_ERROR isolated_tcb_experiment_failed");
         return -1;
     }
+#endif
 
     const seL4_Error revoke_original_endpoint_source = seL4_CNode_Revoke(
         seL4_CapInitThreadCNode, endpoint_source_slot, seL4_WordBits);
