@@ -636,7 +636,7 @@ def main() -> int:
         "                bool_t covered;\n"
         "                bool_t writable;\n"
         "                bool_t page_executable;\n"
-        "                const vptr_t page_vaddr = (vptr_t)(f - pv_offset);\n"
+        "                const vptr_t page_vaddr = pptr_to_paddr((void *)(f - pv_offset));\n"
         "                if (!elf_getPagePermissions(elf_file, page_vaddr, &covered,\n"
         "                                            &writable, &page_executable)) {\n"
         "                    printf(\"HIOS_BOOT_ELF_PERMISSION_ERROR vaddr=0x%lx invalid_or_wx=1\\n\",\n"
