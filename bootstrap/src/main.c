@@ -3556,14 +3556,6 @@ static int run_persistent_supervisor_tcb_experiment(
         puts("HIOS_SUPERVISOR_ERROR separate_vspace_setup_failed");
         goto supervisor_fail;
     }
-    const seL4_Error supervisor_priority =
-        seL4_TCB_SetPriority(supervisor_tcb, seL4_CapInitThreadTCB,
-                             HIOS_CHILD_PRIORITY);
-    if (supervisor_priority != seL4_NoError) {
-        printf("HIOS_SUPERVISOR_ERROR child_priority_setup result=%u\n",
-               (unsigned)supervisor_priority);
-        goto supervisor_fail;
-    }
     /* Treat the resume attempt conservatively: rollback always suspends before
      * deleting the TCB, even if the syscall's result is unexpected. */
     supervisor.tcb_running = true;
@@ -3574,6 +3566,14 @@ static int run_persistent_supervisor_tcb_experiment(
         goto supervisor_fail;
     }
 
+    const seL4_Error supervisor_priority =
+        seL4_TCB_SetPriority(supervisor_tcb, seL4_CapInitThreadTCB,
+                             HIOS_CHILD_PRIORITY);
+    if (supervisor_priority != seL4_NoError) {
+        printf("HIOS_SUPERVISOR_ERROR child_priority_setup result=%u\n",
+               (unsigned)supervisor_priority);
+        goto supervisor_fail;
+    }
     if (hios_supervisor_wait_ready_bounded(
             request_notification, response_notification, 1) != 0) {
         puts("HIOS_SUPERVISOR_ERROR bounded_ready_handshake_failed");
@@ -5133,14 +5133,6 @@ static int run_display_service_tcb_experiment(
         puts("HIOS_DISPLAY_ERROR parent_ipc_mapping_setup_failed");
         goto display_fail;
     }
-    const seL4_Error display_priority =
-        seL4_TCB_SetPriority(tcb, seL4_CapInitThreadTCB,
-                             HIOS_CHILD_PRIORITY);
-    if (display_priority != seL4_NoError) {
-        printf("HIOS_DISPLAY_ERROR child_priority_setup result=%u\n",
-               (unsigned)display_priority);
-        goto display_fail;
-    }
 
     volatile hios_display_ipc_area_t *area =
         (volatile hios_display_ipc_area_t *)(uintptr_t)
@@ -5179,6 +5171,14 @@ static int run_display_service_tcb_experiment(
     if (resume != seL4_NoError) {
         display.tcb_running = false;
         printf("HIOS_DISPLAY_ERROR tcb_resume result=%u\n", (unsigned)resume);
+        goto display_fail;
+    }
+    const seL4_Error display_priority =
+        seL4_TCB_SetPriority(tcb, seL4_CapInitThreadTCB,
+                             HIOS_CHILD_PRIORITY);
+    if (display_priority != seL4_NoError) {
+        printf("HIOS_DISPLAY_ERROR child_priority_setup result=%u\n",
+               (unsigned)display_priority);
         goto display_fail;
     }
     if (hios_display_wait_for_notification(
