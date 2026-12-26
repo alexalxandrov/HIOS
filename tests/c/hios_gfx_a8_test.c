@@ -56,8 +56,8 @@ int main(void)
         foreground, &final_x, &final_y) == HIOS_GFX_OK);
     CHECK(final_x == 5);
     CHECK(final_y == 11);
-    CHECK(pixels[2u * 12u + 5u] == foreground); /* second glyph */
-    CHECK(pixels[8u * 12u + 1u] != background); /* line after LF */
+    CHECK(pixels[2u * 12u + 8u] == foreground); /* second glyph */
+    CHECK(pixels[8u * 12u + 4u] == foreground); /* line after LF */
 
     uint32_t before[12u * 20u];
     memcpy(before, pixels, sizeof(pixels));
