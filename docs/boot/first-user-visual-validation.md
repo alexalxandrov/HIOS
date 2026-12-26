@@ -16,16 +16,15 @@ This is a user visual confirmation, separate from CI/QEMU test evidence.
 - Mouse input is not wired into this boot profile yet.
 - The rendered picture currently looks pixelated.
 - The appearance is not yet close enough to the macOS Tahoe-inspired target.
-- An extra Close (X) control appears on the right edge and should be removed or repositioned.
+- The right-edge X was traced to the Control Center status icon, whose placeholder bitmap drew a literal diagonal cross. The PR branch now replaces it with a three-slider glyph and tests its rendered 7×7 matrix. The three actual window controls remain in the left titlebar. A fresh physical visual retest is still needed.
 
 ## Next visual/input tasks
 
-1. Inspect the Stage 1 boot composition and trace the unexpected right-edge Close control to its source.
-2. Correct the layout so Close is attached to the intended window titlebar/chrome, not an unrelated screen edge.
-3. Improve raster scale/resolution and text/icon sharpness.
-4. Refine spacing, materials, wallpaper and Dock/menu-bar proportions toward the HIOS Tahoe-inspired design.
-5. Wire keyboard and mouse input into the boot profile and verify end-to-end interaction.
+1. Reboot the corrected PR image and confirm that the right-edge X is gone and the Control Center slider glyph is visible.
+2. Improve raster scale/resolution and text/icon sharpness.
+3. Refine spacing, materials, wallpaper and Dock/menu-bar proportions toward the HIOS Tahoe-inspired design.
+4. Wire keyboard and mouse input into the boot profile and verify end-to-end interaction.
 
 ## Evidence boundaries
 
-This note records the user's reported visual result and qualitative feedback. It does not claim that physical input works, that the UI is pixel-identical to macOS, or that the visual defects are already fixed.
+This note records the user's reported visual result and qualitative feedback. It does not claim that physical input works, that the UI is pixel-identical to macOS, or that the corrected right-edge glyph has already been visually retested on physical hardware.
