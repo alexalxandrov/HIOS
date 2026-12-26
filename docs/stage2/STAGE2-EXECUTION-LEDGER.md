@@ -1,11 +1,11 @@
 # Stage 2 execution ledger
 
-- Status: IN PROGRESS — GF-1, bounded GF-2 geometry, IN-1 and USB HID boot-report decoding are merged into `main`.
+- Status: IN PROGRESS — GF-1, bounded GF-2 geometry/material clipping, IN-1/IN-2 host decoders, Display control-plane TCB and GOP PTE audit are integrated into `main`.
 - Started: 2026-12-26
 - Base: Stage 1 accepted commit `8eedc1798b8f5acf6539a67def102f93e8b374b9`
-- Integrated milestones: PR #98 (GF-1), PR #106 (Input Broker/HID decoders), PR #109 (bounded polygon/cubic path geometry).
+- Integrated milestones: PR #98 (GF-1), #106 (Input Broker/HID), #109 (polygon/cubic paths), #111 (resident Display control plane), #112 (GOP PTE audit), #113 (rounded blur clipping).
 - Scope: graphics foundation, input architecture, display/compositor, materials, desktop integration, sensors and qualification.
-- Stage 2 is now a set of incrementally merged work packages; this ledger tracks remaining work and acceptance gates.
+- Stage 2 is a set of incrementally merged work packages; this ledger tracks remaining work and acceptance gates.
 
 ## Operating rules
 
@@ -21,14 +21,15 @@
 | Package | Scope | State / gate |
 |---|---|---|
 | GF-1 | Coverage masks, antialiasing primitives, A8 text foundation | **MERGED #98** — deterministic pixel tests, ASan/UBSan, 17/17 CTest |
-| GF-2 | Path rasterization, clipping, transforms, gradients | **PARTIAL MERGED #109** — bounded polygon and single-contour cubic path fill; 127 assertions, ASan/UBSan, 17/17 CTest. Adaptive subdivision, multiple contours, transforms, strokes, gradients and golden images remain |
+| GF-2 | Path rasterization, clipping, transforms, gradients | **PARTIAL MERGED #109/#113** — bounded polygon and single-contour cubic path fill plus rounded-silhouette blur clipping; 132 assertions, ASan/UBSan, 17/17 CTest. Adaptive subdivision, multiple contours, transforms, strokes, gradients and golden images remain |
 | GF-3 | Text raster pipeline and shaping adapter boundary | Font fixtures, Unicode, fallback and untrusted-font fuzz tests |
 | GF-4 | HiDPI and color pipeline | Scale and color conversion tests |
 | IN-1 | Input event ABI and Input Broker model | **MERGED #106** — ordering, capability, timestamp, overflow and malformed-event tests |
 | IN-2 | USB HID/xHCI and keyboard/mouse bring-up | **PARTIAL MERGED #106** — host-tested boot report decoders; xHCI, enumeration, interrupt/DMA and physical devices remain |
-| DS-1 | Display service isolation and buffer protocol | **IN PROGRESS — stacked drafts #101–#105**; no GOP/framebuffer capability delegated |
+| DS-1 | Display service isolation and buffer protocol | **PARTIAL MERGED #111** — resident Display TCB, separate CSpace/VSpace/ASID, private IPC page, response Notification, quotas and rollback. Zero GOP/framebuffer/device-memory caps; Bootstrap remains scanout writer |
+| WX-1 | X64 W^X and GOP PTE policy | **PARTIAL MERGED #107/#112** — frame sealing, GOP Execute denial, effective leaf-PTE XD/UC readback; formal proof, X86-32 and arbitrary alias closure remain |
 | WM-1 | Window manager and shell interaction | End-to-end event routing tests |
-| LG-1 | Liquid Glass materials and animation | **PARTIAL** — software materials merged in earlier PRs; animation, golden-image and performance qualification remain |
+| LG-1 | Liquid Glass materials and animation | **PARTIAL MERGED #113** — rounded backdrop blur is coverage-clipped; animation, golden-image and performance qualification remain |
 | HW-1 | Sensors, battery, brightness and power | Target-specific validation |
 
 ## First implementation slice: GF-1
