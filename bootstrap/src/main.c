@@ -1820,8 +1820,8 @@ typedef struct {
     uint64_t vspace_delete_actions;
     uint64_t root_delete_actions;
     uint64_t root_aux_delete_actions;
-    seL4_CPtr root_aux_slots[4];
-    uint16_t root_aux_tokens[4];
+    seL4_CPtr root_aux_slots[3];
+    uint16_t root_aux_tokens[3];
     size_t root_aux_count;
     uint16_t vspace_delete_tokens[12];
     size_t vspace_delete_count;
@@ -1874,11 +1874,11 @@ static int hios_resource_accounting_initialize(void)
         !SETQ(HIOS_RESOURCE_DISPLAY_ID,HIOS_RESOURCE_FRAMES,7) ||
         !SETQ(HIOS_RESOURCE_DISPLAY_ID,HIOS_RESOURCE_PAGE_TABLES,4) ||
         !SETQ(HIOS_RESOURCE_DISPLAY_ID,HIOS_RESOURCE_ENDPOINTS,0) ||
-        !SETQ(HIOS_RESOURCE_DISPLAY_ID,HIOS_RESOURCE_NOTIFICATIONS,2) ||
+        !SETQ(HIOS_RESOURCE_DISPLAY_ID,HIOS_RESOURCE_NOTIFICATIONS,1) ||
         !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_ENDPOINTS,4) ||
         !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_NOTIFICATIONS,1)) return -1;
 #undef SETQ
-    puts("HIOS_RESOURCE_QUOTAS_READY owners=5 services=4 display_tcb=1 display_cspace_slots=16 display_frames=7 display_page_tables=4 display_notifications=2 control_pool=1 supervisor_notifications=1 control_endpoints=4 control_notifications=1 control_frames=1");
+    puts("HIOS_RESOURCE_QUOTAS_READY owners=5 services=4 display_tcb=1 display_cspace_slots=16 display_frames=7 display_page_tables=4 display_notifications=1 control_pool=1 supervisor_notifications=1 control_endpoints=4 control_notifications=1 control_frames=1");
     return 0;
 }
 
@@ -4939,7 +4939,6 @@ static int hios_display_wait_for_notification(
 }
 
 static int hios_display_command(
-    seL4_CPtr request_notification,
     seL4_CPtr response_notification,
     volatile hios_display_ipc_area_t *area,
     seL4_Word generation,
@@ -4958,7 +4957,6 @@ static int hios_display_command(
     hios_display_memory_barrier();
     area->request_sequence = sequence;
     hios_display_memory_barrier();
-    seL4_Signal(request_notification);
     if (hios_display_wait_for_notification(
             response_notification, area, sequence, generation) != 0) {
         printf("HIOS_DISPLAY_ERROR bounded_ipc_timeout sequence=%" PRIuPTR "\n",
@@ -5029,14 +5027,13 @@ static int run_display_service_tcb_experiment(
            (unsigned)display_source.descriptor.sizeBits);
 
     enum {
-        DISPLAY_ROOT_SLOT_COUNT = 18,
-        DISPLAY_REQUEST_NOTIFICATION = 0,
-        DISPLAY_RESPONSE_NOTIFICATION = 1,
-        DISPLAY_CNODE = 2,
-        DISPLAY_TCB = 3,
-        DISPLAY_SHARED_OWNER = 4,
-        DISPLAY_SHARED_ROOT_MAPPING = 5,
-        DISPLAY_VSPACE_BASE = 6
+        DISPLAY_ROOT_SLOT_COUNT = 17,
+        DISPLAY_RESPONSE_NOTIFICATION = 0,
+        DISPLAY_CNODE = 1,
+        DISPLAY_TCB = 2,
+        DISPLAY_SHARED_OWNER = 3,
+        DISPLAY_SHARED_ROOT_MAPPING = 4,
+        DISPLAY_VSPACE_BASE = 5
     };
     seL4_CPtr root_slots = 0;
     if (!find_empty_root_slot_range(bootinfo, DISPLAY_ROOT_SLOT_COUNT,
@@ -5052,7 +5049,6 @@ static int run_display_service_tcb_experiment(
         }
     }
 
-    const seL4_CPtr request_notification = root_slots + DISPLAY_REQUEST_NOTIFICATION;
     const seL4_CPtr response_notification = root_slots + DISPLAY_RESPONSE_NOTIFICATION;
     const seL4_CPtr cnode = root_slots + DISPLAY_CNODE;
     const seL4_CPtr tcb = root_slots + DISPLAY_TCB;
@@ -5083,10 +5079,6 @@ static int run_display_service_tcb_experiment(
             HIOS_RESOURCE_DISPLAY_ID, HIOS_RESOURCE_TCB, 1) != 0 ||
         service_retype_root_aux_object_accounted(
             &display, display_source.cap, seL4_NotificationObject, 0,
-            request_notification, "display_request_notification",
-            HIOS_RESOURCE_NOTIFICATIONS, 1) != 0 ||
-        service_retype_root_aux_object_accounted(
-            &display, display_source.cap, seL4_NotificationObject, 0,
             response_notification, "display_response_notification",
             HIOS_RESOURCE_NOTIFICATIONS, 1) != 0 ||
         service_retype_root_aux_object_accounted(
@@ -5101,23 +5093,11 @@ static int run_display_service_tcb_experiment(
 
     const seL4_Uint32 notification_tag = seL4_DebugCapIdentify(response_notification);
     if (notification_tag == HIOS_CAP_TAG_NULL ||
-        notification_tag == HIOS_CAP_TAG_ENDPOINT ||
-        seL4_DebugCapIdentify(request_notification) != notification_tag) {
+        notification_tag == HIOS_CAP_TAG_ENDPOINT) {
         puts("HIOS_DISPLAY_ERROR notification_cap_tag_invalid");
         goto display_fail;
     }
     display.flags = (seL4_Word)notification_tag;
-    const seL4_Error mint_request_notification = seL4_CNode_Mint(
-        cnode, 1, HIOS_CHILD_CNODE_RADIX,
-        seL4_CapInitThreadCNode, request_notification, seL4_WordBits,
-        seL4_CanRead, 0);
-    if (mint_request_notification != seL4_NoError) {
-        printf("HIOS_DISPLAY_ERROR request_notification_mint result=%u\n",
-               (unsigned)mint_request_notification);
-        goto display_fail;
-    }
-    display.child_slots_minted_mask |= (uint8_t)(1u << 0);
-
     const seL4_Error mint_response_notification = seL4_CNode_Mint(
         cnode, 2, HIOS_CHILD_CNODE_RADIX,
         seL4_CapInitThreadCNode, response_notification, seL4_WordBits,
@@ -5150,7 +5130,7 @@ static int run_display_service_tcb_experiment(
     hios_display_memory_barrier();
 
     printf("HIOS_DISPLAY_SERVICE_TCB_CONFIGURED role=%u generation=%" PRIuPTR
-           " cspace_slots=16 separate_vspace=1 private_ipc=1 notifications=2 notification_tag=%u gop_frames=0\n",
+           " cspace_slots=16 separate_vspace=1 private_ipc=1 notifications=1 notification_tag=%u gop_frames=0\n",
            (unsigned)HIOS_SERVICE_DISPLAY_ROLE, (uintptr_t)generation,
            (unsigned)notification_tag);
 
@@ -5166,8 +5146,8 @@ static int run_display_service_tcb_experiment(
         puts("HIOS_DISPLAY_ERROR ready_notification_timeout");
         goto display_fail;
     }
-    puts("HIOS_DISPLAY_SERVICE_CSPACE_READY slots=16 nonempty=2 request=CanRead response=CanWrite all_other_slots_null=1");
-    puts("HIOS_DISPLAY_SERVICE_TCB_READY role=display generation=1 separate_cspace=1 separate_vspace=1 private_ipc=1 notifications=2 gop_frames=0");
+    puts("HIOS_DISPLAY_SERVICE_CSPACE_READY slots=16 nonempty=1 response=CanWrite all_other_slots_null=1");
+    puts("HIOS_DISPLAY_SERVICE_TCB_READY role=display generation=1 separate_cspace=1 separate_vspace=1 private_ipc=1 notifications=1 gop_frames=0");
 
     if (hios_supervisor_runtime_register(
             supervisor_request_endpoint, supervisor_reply_endpoint,
@@ -5197,14 +5177,14 @@ static int run_display_service_tcb_experiment(
     }
 
     const seL4_Word ping_value = (seL4_Word)0x48494f5344495350ULL;
-    if (hios_display_command(request_notification, response_notification, area, generation, 1u, generation,
+    if (hios_display_command(response_notification, area, generation, 1u, generation,
             HIOS_DISPLAY_IPC_OP_PING, ping_value,
             HIOS_DISPLAY_IPC_STATUS_OK,
             ping_value ^ HIOS_DISPLAY_IPC_RESULT_XOR) != 0 ||
-        hios_display_command(request_notification, response_notification, area, generation, 2u, generation,
+        hios_display_command(response_notification, area, generation, 2u, generation,
             0xdeadU, 0u,
             HIOS_DISPLAY_IPC_STATUS_BAD_OPERATION, 0u) != 0 ||
-        hios_display_command(request_notification, response_notification, area, generation, 3u, generation - 1u,
+        hios_display_command(response_notification, area, generation, 3u, generation - 1u,
             HIOS_DISPLAY_IPC_OP_PING, ping_value,
             HIOS_DISPLAY_IPC_STATUS_STALE_GENERATION, 0u) != 0) {
         puts("HIOS_DISPLAY_ERROR ipc_contract_failed");
@@ -5223,7 +5203,7 @@ static int run_display_service_tcb_experiment(
             HIOS_SUPERVISOR_SERVICE_DISPLAY_ID, generation,
             HIOS_SUPERVISOR_EVENT_STOPPING, HIOS_SUPERVISOR_STATE_STOPPING,
             NULL) != 0 ||
-        hios_display_command(request_notification, response_notification, area, generation, 4u, generation,
+        hios_display_command(response_notification, area, generation, 4u, generation,
             HIOS_DISPLAY_IPC_OP_STOP, 0u,
             HIOS_DISPLAY_IPC_STATUS_OK, 0u) != 0) {
         puts("HIOS_DISPLAY_ERROR stop_handshake_failed");
@@ -5272,7 +5252,7 @@ static int run_display_service_tcb_experiment(
             return -1;
         }
     }
-    puts("HIOS_DISPLAY_SERVICE_TCB_PASS tcb=1 cspace=1 vspace=1 notifications=2 private_ipc=1 source_revoke=1 resources_zero=1 supervisor_registry=1 gop_frames=0");
+    puts("HIOS_DISPLAY_SERVICE_TCB_PASS tcb=1 cspace=1 vspace=1 notifications=1 private_ipc=1 source_revoke=1 resources_zero=1 supervisor_registry=1 gop_frames=0");
     puts("HIOS_DISPLAY_SERVICE_GOP_AUTHORITY frames=0 physical_mapping=0 bootstrap_writer_retained=1");
     return 0;
 
