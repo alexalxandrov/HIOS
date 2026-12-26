@@ -291,13 +291,13 @@ static void test_power_and_reset_command_framing(void)
     assert(model.commands[0] == 0x50u);
     assert(model.commands[1] == 0x00u);
     assert(model.commands[2] == 0x00u);
-    assert(model.commands[3] == 0x08u | HIOS_I2C_DW_CMD_STOP);
+    assert(model.commands[3] == (0x08u | HIOS_I2C_DW_CMD_STOP));
 
     /* RESET: command register 0x0050, command bytes 00 01. */
     assert(model.commands[4] == 0x50u);
     assert(model.commands[5] == 0x00u);
     assert(model.commands[6] == 0x00u);
-    assert(model.commands[7] == 0x01u | HIOS_I2C_DW_CMD_STOP);
+    assert(model.commands[7] == (0x01u | HIOS_I2C_DW_CMD_STOP));
 }
 
 static void test_transport_rejects_invalid_setup(void)
