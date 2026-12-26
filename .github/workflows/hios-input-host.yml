@@ -4,10 +4,12 @@ on:
   push:
     branches:
       - stage2/graphics-foundation-20261226
+      - feature/input-i8042-bringup-20261226
     paths:
       - 'services/input/**'
       - 'tests/c/hios_input_test.c'
       - 'tests/c/hios_input_hid_boot_test.c'
+      - 'tests/c/hios_input_ps2_test.c'
       - '.github/workflows/hios-input-host.yml'
   pull_request:
     paths:
@@ -62,6 +64,17 @@ jobs:
             -o "$RUNNER_TEMP/hios-input-hid-boot-sanitized"
           ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
             UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-input-hid-boot-sanitized"
+      - name: Compile and run PS/2/i8042 tests
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -I services/input/include \
+            tests/c/hios_input_ps2_test.c \
+            services/input/src/hios_input.c \
+            services/input/src/hios_input_ps2.c \
+            services/input/src/hios_input_i8042.c \
+            -o "$RUNNER_TEMP/hios-input-ps2-test"
+          "$RUNNER_TEMP/hios-input-ps2-test"
       - name: Configure and run CMake/CTest
         run: |
           set -Eeuo pipefail
