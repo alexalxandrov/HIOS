@@ -63,8 +63,27 @@ typedef enum {
     HIOS_I2C_DW_DATA_NACK = -6,
     HIOS_I2C_DW_ARBITRATION_LOST = -7,
     HIOS_I2C_DW_CONTROLLER_ABORT = -8,
-    HIOS_I2C_DW_RX_OVERFLOW = -9
+    HIOS_I2C_DW_RX_OVERFLOW = -9,
+    HIOS_I2C_DW_LIMIT_EXCEEDED = -10
 } hios_input_i2c_dw_status_t;
+
+typedef struct {
+    uint16_t hcnt;
+    uint16_t lcnt;
+} hios_i2c_dw_scl_timing_t;
+
+/*
+ * Compute DesignWare HCNT/LCNT using the Linux DesignWare timing formula.
+ * Times are nanoseconds; input clock is Hz. SDA falling time is added to
+ * tHIGH and SCL falling time to tLOW. This is a pure function: no MMIO.
+ */
+hios_input_i2c_dw_status_t hios_i2c_dw_calculate_scl_timing(
+    uint32_t input_clock_hz,
+    uint32_t t_high_ns,
+    uint32_t t_low_ns,
+    uint32_t sda_fall_time_ns,
+    uint32_t scl_fall_time_ns,
+    hios_i2c_dw_scl_timing_t *timing_out);
 
 typedef int (*hios_i2c_dw_read32_fn)(
     void *context, uint32_t register_offset, uint32_t *value_out);
@@ -88,7 +107,7 @@ typedef struct {
  * identified and initialized the controller as an enabled DesignWare I2C
  * master, set a valid bus timing, and provide a bounded MMIO mapping.
  *
- * Transfers are 7-bit only, bounded to 256 bytes per direction, use PIO
+ * Transfers are 7-bit only, bounded to 4096 bytes per direction, use PIO
  * only, and never touch DMA registers. Every poll consumes from one total
  * per-transfer register-read budget. No interrupt handler or DMA authority
  * is required.
