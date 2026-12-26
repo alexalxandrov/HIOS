@@ -464,14 +464,18 @@ jobs:
           SERIAL="$OUT/ovmf-serial.log"
           DEBUG="$OUT/ovmf-debugcon.log"
           QEMU_LOG="$OUT/ovmf-qemu.log"
+          HMP_SOCKET="$RUNNER_TEMP/hios-input-hmp.sock"
+          HMP_LOG="$OUT/ovmf-input-monitor.log"
+          rm -f "$HMP_SOCKET"
           : > "$SERIAL"
           : > "$DEBUG"
           : > "$QEMU_LOG"
+          : > "$HMP_LOG"
 
           qemu-system-x86_64 \
             -machine q35,accel=tcg \
             -cpu max -m 2048 -smp 1 \
-            -display none -monitor none -no-reboot \
+            -display none -monitor "unix:$HMP_SOCKET,server=on,wait=off" -no-reboot \
             -serial "file:$SERIAL" \
             -debugcon "file:$DEBUG" \
             -global isa-debugcon.iobase=0x402 \
@@ -480,6 +484,7 @@ jobs:
             -drive if=none,id=uefi-usb,format=raw,file="$OUT/hios-uefi-usb.img" \
             -device qemu-xhci,id=xhci \
             -device usb-storage,bus=xhci.0,drive=uefi-usb,removable=on \
+            -device ps2-mouse \
             > "$QEMU_LOG" 2>&1 &
           qemu_pid=$!
           marker_seen=0
@@ -498,6 +503,85 @@ jobs:
             fi
             sleep 0.1
           done
+          if [[ "$marker_seen" -eq 1 ]]; then
+            python3 - "$HMP_SOCKET" "$HMP_LOG" <<'PY'
+          import socket
+          import sys
+          import time
+          from pathlib import Path
+
+          socket_path, log_path = sys.argv[1], sys.argv[2]
+          monitor = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+          monitor.settimeout(2.0)
+          deadline = time.monotonic() + 10.0
+          while True:
+              try:
+                  monitor.connect(socket_path)
+                  break
+              except (FileNotFoundError, ConnectionRefusedError):
+                  if time.monotonic() >= deadline:
+                      raise SystemExit("QEMU HMP monitor socket did not become ready")
+                  time.sleep(0.1)
+
+          def drain():
+              time.sleep(0.15)
+              chunks = []
+              monitor.setblocking(False)
+              while True:
+                  try:
+                      chunk = monitor.recv(65536)
+                      if not chunk:
+                          break
+                      chunks.append(chunk)
+                  except BlockingIOError:
+                      break
+              monitor.setblocking(True)
+              return b"".join(chunks).decode(errors="replace")
+
+          transcript = [drain()]
+          for command in (
+              "sendkey a",
+              "mouse_move 45 35",
+              "mouse_button 1",
+              "mouse_button 0",
+          ):
+              monitor.sendall(command.encode() + b"\\n")
+              transcript.append(f"(qemu) {command}\\n")
+              transcript.append(drain())
+              time.sleep(0.15)
+
+          monitor.close()
+          Path(log_path).write_text("".join(transcript))
+          print("Injected PS/2 keyboard A and PS/2 mouse motion/left-click through QEMU HMP.")
+          PY
+
+            input_deadline=$((SECONDS + 5))
+            while (( SECONDS < input_deadline )); do
+              if grep -Fq 'HIOS_INPUT_KEY_EVENT usage=0x04 pressed=1' "$SERIAL" &&
+                 grep -Fq 'HIOS_INPUT_POINTER_MOTION' "$SERIAL" &&
+                 grep -Fq 'HIOS_INPUT_POINTER_BUTTON button=1 pressed=1' "$SERIAL"; then
+                break
+              fi
+              sleep 0.1
+            done
+            cat "$HMP_LOG"
+            cat "$SERIAL"
+            for required in \
+              'HIOS_INPUT_DEVICE_ADDED' \
+              'HIOS_INPUT_KEY_EVENT usage=0x04 pressed=1' \
+              'HIOS_INPUT_KEY_EVENT usage=0x04 pressed=0' \
+              'HIOS_INPUT_POINTER_MOTION' \
+              'HIOS_INPUT_POINTER_BUTTON button=1 pressed=1' \
+              'HIOS_INPUT_POINTER_BUTTON button=1 pressed=0'; do
+              if ! grep -Fq "$required" "$SERIAL"; then
+                echo "QEMU PS/2 input injection did not reach HIOS: missing $required"
+                exit 1
+              fi
+            done
+            echo "HIOS_INPUT_QEMU_PS2_EVENT_PATH_PASS keyboard=make+break mouse=motion+left_click" \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
           # Bound teardown as well as boot polling. Some emulated firmware
           # paths can leave QEMU slow to exit after SIGTERM; never let CI hang
           # indefinitely in wait after the diagnostic deadline.
