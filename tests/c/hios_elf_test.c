@@ -107,7 +107,7 @@ int main(void)
     test_phdr_t ph = get_phdr(data, 2);
     ph.vaddr = UINT64_C(0x00600000);
     set_phdr(data, 2, ph);
-    CHECK(validate(data, sizeof(data)) == HIOS_ELF_DUPLICATE_LOAD_PAGE);
+    CHECK(validate(data, sizeof(data)) == HIOS_ELF_BAD_LOAD_SEGMENT);
 
     make_valid_elf(data, sizeof(data));
     ph = get_phdr(data, 3);
