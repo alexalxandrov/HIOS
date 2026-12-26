@@ -1,30 +1,29 @@
-## 2026-12-26 — first owner-observed graphical output
+## 2026-12-25 — one-way X64 executable-frame sealing prototype added (stacked draft)
 
-The project owner reports that the current HIOS build now produces a visible graphical desktop/rendering output. This is a preliminary visual milestone beyond the earlier framebuffer/text-only presentation.
+- A separate branch, `decision/x64-frame-executable-seal-20261225`, is being prepared on top of PR #94. It adds an X64-only, irreversible transition for a 4 KiB non-device RAM frame: the cap must be unmapped, writable and NX, and it must be the final capability to that frame object in the seL4 MDB. The transition removes write authority before granting Execute; duplicated caps cause `seL4_RevokeFirst`.
+- Newly retyped X64 RAM frames now start RW/NX. Copy/Mint continues to attenuate Execute; the X64 derivation path rejects a source frame capability that simultaneously has Write and Execute. Page Map rejects a raw RWX request even if capability attenuation would otherwise reduce one of those rights.
+- The bootstrap execution probe now checks that sealing fails while mapped, fails while a duplicate frame capability exists, and succeeds only after the duplicate is deleted. Child and service ELF RX frames are populated through a temporary writable mapping, unmapped, sealed RO/X, and only then mapped into their isolated VSpaces. These checks are awaiting exact-head hosted CI.
+- **Explicit bootstrap exception:** seL4's initial root task is still loaded as one contiguous image range, with each image page currently marked executable by the boot path. The root image remains RWX so its data and stack continue to work; extra BootInfo frames are classified NX. This is not whole-system W^X. Removing the root-task exception requires a segment-aware initial-task ELF mapper and remains a hardening gate.
+- The final-MDB-capability check applies to capabilities for the same seL4 frame object (same base, size and device-memory class). HIOS must continue to enforce a single retype lineage for each physical RAM frame and keep Untyped authority inside the trusted bootstrap/memory manager; this prototype is not a general global physical-frame registry.
+- Formal proof coverage remains absent for the modified kernel/API. PTE XD/PAT readback, the actual alias-write fault probe, X86-32 build compatibility, and exact-head QEMU/OVMF validation remain outstanding. No physical target, disk, EFI variable, partition or bootloader operation has been performed.
 
-### Owner-observed state
 
-- Graphics are now visible, but the output is still pixelated/coarse.
-- No usable input interaction is available yet; mouse input is not working/available.
-- The current appearance is not yet recognizably close to the selected macOS Tahoe 26 / dark Liquid Glass visual target.
-- An unwanted extra cross/close glyph is visible on the right side and remains a known UI defect.
+- The X64 Page Map patch now rejects an explicit Execute request when the target frame capability is marked device memory, returning `seL4_IllegalOperation`. This is distinct from ordinary RAM capability attenuation.
+- The bootstrap performs the negative Execute-map attempt only when a validated GOP device-Untyped range is available. The ordinary PC99 QEMU profile reports no such range, so its workflow deliberately does not require this marker. The UEFI/OVMF workflow does require `HIOS_GOP_DEVICE_EXECUTE_REJECTED` before accepting its GOP mapping test.
+- This proves the device-frame API rejection path only if the exact-head UEFI/OVMF workflow passes. It does not read back the hardware PTE's XD or PAT/cache bits, and does not close the physical-frame alias gap for RAM.
+- No physical target, disk, EFI variable, partition or bootloader operation is authorized or performed.
 
-### Validation boundary
+## 2026-12-25 — GOP execute policy superseded: HIOS W^X extension selected
 
-- Record this as **owner-observed preliminary graphical output**, not as a completed desktop shell, compositor/window manager, or input stack.
-- A visible frame does not demonstrate working pointer movement, keyboard input, hit testing, focus, window movement, or control activation.
-- The exact image/commit, execution environment, screenshot, and reproducible test evidence were not included with this observation. Therefore this entry does not claim a specific CI result or physical Target 001 qualification.
-- The selected design direction and visual requirements remain documented in [HIOS desktop experience target](research/HIOS-APPLE-LIKE-DESKTOP-EXPERIENCE-TARGET.md) and [macOS Tahoe 26 desktop visual specification](research/MACOS-TAHOE-26-DESKTOP-VISUAL-SPEC.md).
+Base main: `c9e18f59ebf7422772c5d7ed26ba621d77025f7c`.
 
-### Next graphics tasks
-
-1. Preserve the working first render and record the exact image/commit, execution environment, and a reference screenshot.
-2. Find and remove the unintended right-side cross/close glyph.
-3. Improve rendering sharpness and scaling; verify the active framebuffer mode, pixel format, stride, and coordinate scaling before changing drawing code.
-4. Implement and validate the input path separately, beginning with pointer/mouse delivery and hit testing; then verify keyboard focus and control behavior.
-5. Refine the Tahoe-like dark visual language against matched reference screenshots after the layout and input contract are stable.
-
----
+- The owner has superseded the earlier PR #92 Option B acceptance. The target GOP mapping is **RW/NX + UC**. The current HIOS X86-64 patch is only a partial per-PTE Execute prototype; it is not yet complete physical-frame-wide W^X enforcement.
+- ADR-0010, the GOP execute-policy research note, and the X86-64 W^X extension design record this decision.
+- The stock pinned seL4 17.0.0 API still maps user pages with XD clear; it must not be used for the GOP mapping.
+- Exact-match patch application, static source audit, pinned kernel build and QEMU probes are present on the PR branch. The QEMU probe demonstrates per-PTE NX, single-mapping RWX rejection, Execute-right attenuation and an instruction-fetch fault. It does not test simultaneous writable/executable aliases or device-memory GOP frames.
+- Before physical mapping: solve and test cross-capability physical-frame alias exclusion; add a device-frame GOP probe proving RW/NX + UC and execute denial; audit all ABI/rights call sites and X86-32 compatibility; collect PTE XD/PAT evidence. Current test evidence is not sufficient for the stronger W^X claim.
+- Dedicated display TCB, CSpace/VSpace, exact GOP range derivation, UC attribute verification, isolation, rollback and exact-head tests remain required.
+- No physical GOP mapping, disk, EFI, partition or bootloader operation was performed.
 
 ## 2026-12-25 — GOP execute policy decision accepted (PR #92)
 
