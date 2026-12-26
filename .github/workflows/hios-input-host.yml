@@ -6,14 +6,14 @@ on:
       - stage2/graphics-foundation-20261226
     paths:
       - 'services/input/**'
-      - 'tests/c/hios_input_test.c \
-            tests/c/hios_input_hid_boot_test.c'
+      - 'tests/c/hios_input_test.c'
       - 'tests/c/hios_input_hid_boot_test.c'
       - '.github/workflows/hios-input-host.yml'
   pull_request:
     paths:
       - 'services/input/**'
       - 'tests/c/hios_input_test.c'
+      - 'tests/c/hios_input_hid_boot_test.c'
       - '.github/workflows/hios-input-host.yml'
 
 permissions:
@@ -32,7 +32,7 @@ jobs:
             tests/c/hios_input_test.c services/input/src/hios_input.c \
             -o "$RUNNER_TEMP/hios-input-test"
           "$RUNNER_TEMP/hios-input-test"
-      - name: Compile and run under ASan and UBSan
+      - name: Compile and run input broker under ASan and UBSan
         run: |
           set -Eeuo pipefail
           gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
@@ -42,13 +42,6 @@ jobs:
             -o "$RUNNER_TEMP/hios-input-sanitized"
           ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
             UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-input-sanitized"
-      - name: Configure and run CMake/CTest
-        run: |
-          set -Eeuo pipefail
-          cmake -S services/input -B "$RUNNER_TEMP/hios-input-build" -DBUILD_TESTING=ON
-          cmake --build "$RUNNER_TEMP/hios-input-build" --parallel 2
-          ctest --test-dir "$RUNNER_TEMP/hios-input-build" --output-on-failure
-
       - name: Compile and run USB HID boot report tests
         run: |
           set -Eeuo pipefail
@@ -69,3 +62,9 @@ jobs:
             -o "$RUNNER_TEMP/hios-input-hid-boot-sanitized"
           ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
             UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-input-hid-boot-sanitized"
+      - name: Configure and run CMake/CTest
+        run: |
+          set -Eeuo pipefail
+          cmake -S services/input -B "$RUNNER_TEMP/hios-input-build" -DBUILD_TESTING=ON
+          cmake --build "$RUNNER_TEMP/hios-input-build" --parallel 2
+          ctest --test-dir "$RUNNER_TEMP/hios-input-build" --output-on-failure
