@@ -1,6 +1,6 @@
 # seL4 X86-64 execute and cache policy for HIOS GOP
 
-Status: **HIOS X86-64 W^X extension selected; GOP PTE readback audit implemented in the current Draft PR, exact-head validation pending.**
+Status: **HIOS X86-64 W^X extension selected; GOP device PTE/XD/UC readback audit passed exact-head hosted QEMU and UEFI/OVMF validation in Draft PR #105.**
 
 - Pinned kernel: seL4 17.0.0, commit `62e345c240a15671484530b4e6e069ce266c28d7`.
 - Canonical architecture decision: [ADR-0010](../adr/0010-isolated-gop-display-service.md).
