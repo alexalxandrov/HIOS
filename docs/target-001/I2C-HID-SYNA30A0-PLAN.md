@@ -100,6 +100,12 @@ The ACPI dump can be disassembled with ACPICA's iasl on a separate copy. Preserv
 
 Do not run i2cdetect, generic address scans, i2cset, i2cget, controller reset tools, or arbitrary ACPI method calls as an initial discovery method.
 
+Run the checked-in read-only collector from the HIOS repository root with:
+
+    bash tools/target001_i2c_inventory.sh
+
+It reports the ACPI node, the two known LPSS PCI functions and their resource BARs, existing I2C adapters and already-enumerated I2C client nodes. It does not probe bus addresses or issue device commands. If ACPI table contents are needed after reviewing this first output, capture them separately with ACPICA tooling and review/redact them before sharing.
+
 ## 6. Current acceptance boundary
 
 - The PS/2 keyboard and mouse path is QEMU/OVMF-tested at the event level; this does not qualify the internal Synaptics touchpad.
