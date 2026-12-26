@@ -110,6 +110,26 @@ jobs:
             -o "$RUNNER_TEMP/hios-input-i2c-hid-sanitized"
           ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
             UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-input-i2c-hid-sanitized"
+      - name: Compile and run DesignWare I2C PIO tests
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -I services/input/include \
+            tests/c/hios_input_i2c_dw_test.c \
+            services/input/src/hios_input_i2c_dw.c \
+            -o "$RUNNER_TEMP/hios-input-i2c-dw-test"
+          "$RUNNER_TEMP/hios-input-i2c-dw-test"
+      - name: Run DesignWare I2C PIO tests under ASan and UBSan
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -fno-omit-frame-pointer -fsanitize=address,undefined \
+            -I services/input/include \
+            tests/c/hios_input_i2c_dw_test.c \
+            services/input/src/hios_input_i2c_dw.c \
+            -o "$RUNNER_TEMP/hios-input-i2c-dw-sanitized"
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+            UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-input-i2c-dw-sanitized"
       - name: Configure and run CMake/CTest
         run: |
           set -Eeuo pipefail
