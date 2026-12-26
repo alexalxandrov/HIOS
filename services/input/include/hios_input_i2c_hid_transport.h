@@ -56,7 +56,7 @@ hios_input_i2c_hid_status_t hios_i2c_hid_transport_read_input(
     size_t packet_capacity,
     hios_i2c_hid_packet_view_t *view_out);
 
-/* Send SET_POWER or RESET through wCommandRegister. No reset wait is implied. */
+/* Send SET_POWER or RESET through wCommandRegister. RESET is separate: the caller chooses any device-specific wake delay after SET_POWER(ON). Completion is asynchronous. */
 hios_input_i2c_hid_status_t hios_i2c_hid_transport_set_power(
     hios_i2c_hid_transport_t *transport,
     hios_i2c_hid_power_state_t power_state);
