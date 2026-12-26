@@ -23,6 +23,8 @@ on:
       - feature/display-dedicated-tcb-20261226
       - feature/display-startup-fault-injection-20261226
       - feature/gop-pte-audit-20261226
+      - feature/display-resident-lifecycle-20261226
+      - feature/display-gop-handoff-verified-20261226
     paths:
       - "bootstrap/**"
       - "patches/sel4-17.0.0/*.patch"
@@ -47,6 +49,8 @@ on:
       - feature/display-supervisor-registry-20261226
       - feature/display-dedicated-tcb-20261226
       - feature/display-startup-fault-injection-20261226
+      - feature/gop-pte-audit-20261226
+      - feature/display-gop-handoff-verified-20261226
     paths:
       - "bootstrap/**"
       - "patches/sel4-17.0.0/*.patch"
@@ -810,7 +814,11 @@ jobs:
               'HIOS_SUPERVISOR_SCHEDULER mode=shared_priority cooperative_yield=1 root_priority=child_priority' \
               'HIOS_DISPLAY_SERVICE_TCB_READY role=display generation=1 separate_cspace=1 separate_vspace=1 private_ipc=1 notifications=1 gop_frames=0' \
               'HIOS_DISPLAY_SERVICE_IPC_PASS commands=ping,bad_operation,stale_generation response_badge_verified=1 bounded=1' \
-              'HIOS_DISPLAY_SERVICE_TCB_PASS tcb=1 cspace=1 vspace=1 notifications=1 private_ipc=1 source_revoke=1 resources_zero=1 supervisor_registry=1 gop_frames=0' \
+              'HIOS_DISPLAY_SERVICE_TCB_RESIDENT role=display generation=1 cspace_slots=16 separate_vspace=1 private_ipc=1 notifications=1 supervisor_state=running resources_active=1 gop_frames=0' \
+              'HIOS_DISPLAY_SERVICE_REGISTRY_PASS id=3 generation=1 state=running' \
+              'HIOS_RESOURCE_DISPLAY_RETAINED tcb=1 cspace_slots=16 page_tables=4 frames=7 notifications=1 untyped=owned source_revoke=0' \
+              'HIOS_RESOURCE_TRANSIENT_SERVICES_RELEASED server=1 client=1 vfs=1 usage_zero=1' \
+              'HIOS_DISPLAY_SERVICE_RESIDENT_HEALTH_PASS sequence=4 response=valid supervisor_state=running gop_frames=0' \
               'HIOS_DISPLAY_SERVICE_GOP_AUTHORITY frames=0 physical_mapping=0 bootstrap_writer_retained=1' \
               'HIOS_CHILD_CSPACE child_nonempty_slots=2' \
               'HIOS_EXEC_FRAME_SEAL_READY final_capability=1 unmapped=1 readonly=1 execute=1' \
@@ -837,7 +845,7 @@ jobs:
               'HIOS_PERSISTENT_SUPERVISOR_LOOP_READY' \
               'HIOS_SUPERVISOR_LEDGER_PASS services=2 monotonic_generations=1 bounded_transitions=1 stale_rejected=1 query=1 fault_escalation_intent=1 guardian_policy=host-tested event_queue=1 capacity=4 authority=endpoint_only' \
               'HIOS_SUPERVISOR_EVENT_QUEUE_PASS capacity=4 sequence_monotonic=1 peek_non_destructive=1 ack_exact_head=1 backpressure=1 retry_without_sequence_loss=1 replay_rejected=1 authority=guardian_request_endpoint_only' \
-              'HIOS_RESOURCE_LEDGER_PASS owners=5 services=4 control_pool=1 source_bytes=tracked tcb=tracked cspace_slots=tracked page_tables=tracked frames=tracked endpoints=tracked notifications=tracked reserve_before_retype=1 release_after_revoke=1 user_usage_zero=1 control_pool_usage_zero=1 supervisor_retained=1 display_reclaimed=1' \
+              'HIOS_RESOURCE_LEDGER_PASS owners=5 services=4 control_pool=1 source_bytes=tracked tcb=tracked cspace_slots=tracked page_tables=tracked frames=tracked endpoints=tracked notifications=tracked reserve_before_retype=1 release_after_revoke=1 transient_user_usage_zero=1 control_pool_usage_zero=1 supervisor_retained=1 display_resident=1' \
               'HIOS_GUARDIAN_RESTART_AUTHORIZED service=2 generation=3' \
               'HIOS_GUARDIAN_RUNTIME_PASS actual_vm_fault=1 exact_sequence=1 service_identity=1 generation=1 state=1 peek=1 policy=1 ack_after_validation=1 root_owns_lifecycle=1 supervisor_has_no_allocation_caps=1' \
               'HIOS_SUPERVISOR_RESTART_READY services=2 generations=3,4,5 fault_recovered=1 stale_cap_revoked=1 stale_generation_rejected=1 independent_client_restart=1 original_server_preserved=1 cleanup=1' \
