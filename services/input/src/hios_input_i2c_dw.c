@@ -1,6 +1,69 @@
 /* HIOS bounded DesignWare I2C PIO master. SPDX-License-Identifier: MIT. */
 #include "hios_input_i2c_dw.h"
 
+#define HIOS_I2C_DW_NANOSECONDS_PER_SECOND UINT64_C(1000000000)
+#define HIOS_I2C_DW_MAX_CLOCK_HZ UINT32_C(1000000000)
+#define HIOS_I2C_DW_MAX_TIMING_NS UINT32_C(1000000)
+
+static hios_input_i2c_dw_status_t calculate_cycles(
+    uint32_t input_clock_hz,
+    uint64_t period_ns,
+    uint32_t subtract,
+    uint16_t *cycles_out)
+{
+    if (input_clock_hz == 0u || input_clock_hz > HIOS_I2C_DW_MAX_CLOCK_HZ ||
+        period_ns == 0u || period_ns > HIOS_I2C_DW_MAX_TIMING_NS ||
+        cycles_out == NULL)
+        return HIOS_I2C_DW_BAD_ARGUMENT;
+
+    /* Round to nearest, matching Linux DIV_ROUND_CLOSEST_ULL. */
+    const uint64_t numerator = (uint64_t)input_clock_hz * period_ns;
+    const uint64_t rounded =
+        (numerator + HIOS_I2C_DW_NANOSECONDS_PER_SECOND / 2u) /
+        HIOS_I2C_DW_NANOSECONDS_PER_SECOND;
+    if (rounded <= subtract)
+        return HIOS_I2C_DW_LIMIT_EXCEEDED;
+
+    const uint64_t adjusted = rounded - subtract;
+    if (adjusted > UINT16_MAX)
+        return HIOS_I2C_DW_LIMIT_EXCEEDED;
+
+    *cycles_out = (uint16_t)adjusted;
+    return HIOS_I2C_DW_OK;
+}
+
+hios_input_i2c_dw_status_t hios_i2c_dw_calculate_scl_timing(
+    uint32_t input_clock_hz,
+    uint32_t t_high_ns,
+    uint32_t t_low_ns,
+    uint32_t sda_fall_time_ns,
+    uint32_t scl_fall_time_ns,
+    hios_i2c_dw_scl_timing_t *timing_out)
+{
+    if (timing_out == NULL || t_high_ns == 0u || t_low_ns == 0u)
+        return HIOS_I2C_DW_BAD_ARGUMENT;
+
+    const uint64_t high_period =
+        (uint64_t)t_high_ns + (uint64_t)sda_fall_time_ns;
+    const uint64_t low_period =
+        (uint64_t)t_low_ns + (uint64_t)scl_fall_time_ns;
+
+    hios_i2c_dw_scl_timing_t calculated;
+    hios_input_i2c_dw_status_t result = calculate_cycles(
+        input_clock_hz, high_period, 3u, &calculated.hcnt);
+    if (result != HIOS_I2C_DW_OK)
+        return result;
+
+    result = calculate_cycles(
+        input_clock_hz, low_period, 1u, &calculated.lcnt);
+    if (result != HIOS_I2C_DW_OK)
+        return result;
+
+    *timing_out = calculated;
+    return HIOS_I2C_DW_OK;
+}
+
+
 static hios_input_i2c_dw_status_t read_register(
     hios_i2c_dw_pio_t *controller,
     uint32_t offset,
