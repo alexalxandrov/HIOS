@@ -211,6 +211,7 @@ static bool find_empty_root_slot_range(const seL4_BootInfo *bootinfo,
 static bool untyped_ranges_disjoint(const seL4_UntypedDesc *a,
                                     const seL4_UntypedDesc *b);
 static bool hios_fault_point(hios_fault_operation_t operation);
+static hios_supervisor_ipc_u64_t hios_supervisor_read_tsc(void *opaque);
 
 static bool disjoint_from_framebuffer_page_table_source(
     const seL4_BootInfo *bootinfo, const seL4_UntypedDesc *candidate)
