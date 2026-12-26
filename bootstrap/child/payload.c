@@ -12,6 +12,7 @@
 #include "hios_supervisor_state.h"
 #include "hios_supervisor_ipc.h"
 #include "hios_vfs_rpc_transport.h"
+#include "hios_display_ipc.h"
 
 #define HIOS_CHILD_SHARED_VADDR ((seL4_Word)0x00720000u)
 #define HIOS_CHILD_MESSAGE_LABEL ((seL4_Word)0x48494f53u)
@@ -30,6 +31,7 @@ volatile seL4_Word hios_child_private_state = 0x5052495641544531ULL;
 #define HIOS_SERVICE_CNODE_RADIX 4u
 #define HIOS_SERVICE_ROLE_SERVER ((seL4_Word)1)
 #define HIOS_SERVICE_ROLE_CLIENT ((seL4_Word)2)
+#define HIOS_SERVICE_ROLE_DISPLAY ((seL4_Word)4)
 #define HIOS_SERVICE_REQUEST_LABEL ((seL4_Word)0x48495352u)
 #define HIOS_SERVICE_REPLY_LABEL ((seL4_Word)0x48495350u)
 #define HIOS_SERVICE_STATUS_LABEL ((seL4_Word)0x48495354u)
@@ -605,9 +607,95 @@ static void hios_persistent_supervisor_loop(
         seL4_Signal(2);
     }
 }
+__attribute__((noreturn, no_stack_protector, noinline))
+static void hios_display_service_loop(seL4_Word generation,
+                                      seL4_Word notification_tag)
+{
+    if (generation == 0 || notification_tag == 0 || notification_tag == 4u) {
+        for (;;) seL4_Yield();
+    }
+
+    for (seL4_Word slot = 0; slot < (1u << HIOS_SERVICE_CNODE_RADIX); ++slot) {
+        const seL4_Uint32 actual =
+            seL4_DebugCapIdentify((seL4_CPtr)slot);
+        const seL4_Uint32 expected = slot == 2
+            ? (seL4_Uint32)notification_tag : 0u;
+        if (actual != expected) {
+            for (;;) seL4_Yield();
+        }
+    }
+
+    volatile hios_display_ipc_area_t *area =
+        (volatile hios_display_ipc_area_t *)(uintptr_t)HIOS_SERVICE_SHARED_VADDR;
+    if (area->magic != HIOS_DISPLAY_IPC_MAGIC ||
+        area->version != HIOS_DISPLAY_IPC_VERSION ||
+        area->generation != generation) {
+        for (;;) seL4_Yield();
+    }
+
+    area->ready_generation = generation;
+    __asm__ volatile("mfence" ::: "memory");
+    seL4_Signal(2);
+
+    /*
+     * Requests use the versioned shared-page sequence protocol. Keep the
+     * freestanding child independent of TLS-backed seL4_Wait/IPC-buffer state;
+     * the parent bounds its wait for the one-way response Notification.
+     */
+    seL4_Word last_sequence = 0;
+    for (;;) {
+        __asm__ volatile("mfence" ::: "memory");
+        const seL4_Word sequence = (seL4_Word)area->request_sequence;
+        if (sequence == 0 || sequence <= last_sequence) {
+            seL4_Yield();
+            continue;
+        }
+
+        const seL4_Word request_generation =
+            (seL4_Word)area->request_generation;
+        const seL4_Word opcode = (seL4_Word)area->request_opcode;
+        const seL4_Word value = (seL4_Word)area->request_value;
+
+        seL4_Word status = HIOS_DISPLAY_IPC_STATUS_OK;
+        seL4_Word response_value = 0;
+        seL4_Word stop_after_reply = 0;
+        if (area->magic != HIOS_DISPLAY_IPC_MAGIC ||
+            area->version != HIOS_DISPLAY_IPC_VERSION ||
+            area->generation != generation) {
+            status = HIOS_DISPLAY_IPC_STATUS_BAD_MESSAGE;
+        } else if (request_generation != generation) {
+            status = HIOS_DISPLAY_IPC_STATUS_STALE_GENERATION;
+        } else if (opcode == HIOS_DISPLAY_IPC_OP_PING) {
+            response_value = value ^ HIOS_DISPLAY_IPC_RESULT_XOR;
+        } else if (opcode == HIOS_DISPLAY_IPC_OP_STOP && value == 0) {
+            stop_after_reply = 1;
+        } else {
+            status = HIOS_DISPLAY_IPC_STATUS_BAD_OPERATION;
+        }
+
+        last_sequence = sequence;
+        area->response_generation = generation;
+        area->response_status = status;
+        area->response_value = response_value;
+        __asm__ volatile("mfence" ::: "memory");
+        area->response_sequence = sequence;
+        __asm__ volatile("mfence" ::: "memory");
+        seL4_Signal(2);
+
+        if (stop_after_reply != 0 &&
+            status == HIOS_DISPLAY_IPC_STATUS_OK) {
+            for (;;) seL4_Yield();
+        }
+        seL4_Yield();
+    }
+}
+
 __attribute__((noreturn, no_stack_protector, section(".text.entry")))
 void hios_child_entry(seL4_Word role, seL4_Word generation, seL4_Word flags)
 {
+    if (role == HIOS_SERVICE_ROLE_DISPLAY) {
+        hios_display_service_loop(generation, flags);
+    }
     if (role == HIOS_SERVICE_ROLE_SUPERVISOR) {
         hios_persistent_supervisor_loop(generation, flags);
     }
