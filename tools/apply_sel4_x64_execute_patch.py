@@ -121,9 +121,119 @@ def main() -> int:
         "                   deviceMemory        /* capFIsDevice             */",
         "                   VMReadWrite,        /* capFVMRights             */\n"
         "                   deviceMemory,       /* capFIsDevice             */\n"
-        "                   !deviceMemory       /* capFExecute              */",
+        "                   0                   /* capFExecute              */",
         count=3,
         label="X64 retyped frame Execute authority initialization",
+    )
+
+    edit(
+        "src/arch/x86/object/objecttype.c",
+        "    switch (cap_get_capType(cap)) {\n"
+        "    case cap_page_table_cap:",
+        "    switch (cap_get_capType(cap)) {\n"
+        "    case cap_frame_cap:\n"
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "        if (cap_frame_cap_get_capFExecute(slot->cap) &&\n"
+        "            cap_frame_cap_get_capFVMRights(slot->cap) == VMReadWrite) {\n"
+        "            userError(\"X86FrameDerive: writable executable source capability rejected.\");\n"
+        "            current_syscall_error.type = seL4_IllegalOperation;\n"
+        "            ret.cap = cap_null_cap_new();\n"
+        "            ret.status = EXCEPTION_SYSCALL_ERROR;\n"
+        "            return ret;\n"
+        "        }\n"
+        "#endif\n"
+        "        ret.cap = cap;\n"
+        "        ret.status = EXCEPTION_NONE;\n"
+        "        return ret;\n"
+        "    case cap_page_table_cap:",
+        label="X64 CNode derivation rejects writable+executable source caps",
+    )
+
+    edit(
+        "include/arch/x86/arch/kernel/elf.h",
+        "#define EM_X86_64  62 /* AMD x86-64 */",
+        "#define EM_X86_64  62 /* AMD x86-64 */\n"
+        "#define ELF_PF_X   1u\n"
+        "#define ELF_PF_W   2u\n"
+        "#define ELF_PF_R   4u",
+        label="ELF PT_LOAD permission flags",
+    )
+
+    edit(
+        "include/arch/x86/arch/kernel/elf.h",
+        "void elf_load(Elf_Header_t *elfFile, seL4_Word offset);",
+        "void elf_load(Elf_Header_t *elfFile, seL4_Word offset);\n"
+        "bool_t elf_getPagePermissions(Elf_Header_t *elfFile, vptr_t page_vaddr,\n"
+        "                              bool_t *covered, bool_t *writable,\n"
+        "                              bool_t *executable);",
+        label="ELF per-page permission query API",
+    )
+
+    edit(
+        "src/arch/x86/kernel/elf.c",
+        "            phdr[i].p_memsz > ~0UL - phdr[i].p_vaddr) {",
+        "            phdr[i].p_memsz > ~0UL - phdr[i].p_vaddr ||\n"
+        "            (phdr[i].p_memsz > 0 &&\n"
+        "             phdr[i].p_vaddr + phdr[i].p_memsz >\n"
+        "                 ~0UL - (BIT(PAGE_BITS) - 1))) {",
+        label="ELF segment page-rounding overflow rejection",
+    )
+
+    edit(
+        "src/arch/x86/kernel/elf.c",
+        "BOOT_CODE void elf_load(Elf_Header_t *elfFile, seL4_Word offset)",
+        "BOOT_CODE bool_t elf_getPagePermissions(Elf_Header_t *elfFile, vptr_t page_vaddr,\n"
+        "                                       bool_t *covered, bool_t *writable,\n"
+        "                                       bool_t *executable)\n"
+        "{\n"
+        "    Elf_Phdr_t *phdr;\n"
+        "    vptr_t page_end;\n"
+        "    vptr_t segment_start;\n"
+        "    vptr_t segment_end;\n"
+        "    uint32_t flags = 0;\n"
+        "    uint32_t i;\n"
+        "    bool_t found = false;\n"
+        "\n"
+        "    if (elfFile == NULL || covered == NULL || writable == NULL ||\n"
+        "        executable == NULL || !IS_ALIGNED(page_vaddr, PAGE_BITS) ||\n"
+        "        page_vaddr > ~0UL - BIT(PAGE_BITS)) {\n"
+        "        return false;\n"
+        "    }\n"
+        "    page_end = page_vaddr + BIT(PAGE_BITS);\n"
+        "    phdr = (Elf_Phdr_t *)((paddr_t)elfFile + elfFile->e_phoff);\n"
+        "    for (i = 0; i < elfFile->e_phnum; i++) {\n"
+        "        if (phdr[i].p_type != PT_LOAD || phdr[i].p_memsz == 0) {\n"
+        "            continue;\n"
+        "        }\n"
+        "        segment_start = ROUND_DOWN(phdr[i].p_vaddr, PAGE_BITS);\n"
+        "        segment_end = phdr[i].p_vaddr + phdr[i].p_memsz;\n"
+        "        if (segment_end > ~0UL - (BIT(PAGE_BITS) - 1)) {\n"
+        "            return false;\n"
+        "        }\n"
+        "        segment_end = ROUND_UP(segment_end, PAGE_BITS);\n"
+        "        if (page_vaddr < segment_end && segment_start < page_end) {\n"
+        "            flags |= phdr[i].p_flags & (ELF_PF_R | ELF_PF_W | ELF_PF_X);\n"
+        "            found = true;\n"
+        "        }\n"
+        "    }\n"
+        "\n"
+        "    *covered = found;\n"
+        "    *writable = false;\n"
+        "    *executable = false;\n"
+        "    if (!found) {\n"
+        "        return true;\n"
+        "    }\n"
+        "    if (!(flags & ELF_PF_R) ||\n"
+        "        ((flags & ELF_PF_W) && (flags & ELF_PF_X))) {\n"
+        "        return false;\n"
+        "    }\n"
+        "    *writable = (flags & ELF_PF_W) != 0;\n"
+        "    *executable = (flags & ELF_PF_X) != 0;\n"
+        "    return true;\n"
+        "}\n"
+        "\n"
+        "BOOT_CODE void elf_load(Elf_Header_t *elfFile, seL4_Word offset)",
+        label="derive safe page rights from intersecting PT_LOAD segments",
     )
 
     edit(
@@ -181,6 +291,35 @@ def main() -> int:
         "    cap_t cap = create_it_frame_cap(pptr, vptr, asid, use_large, X86_MappingVSpace, executable);",
         label="boot mapped frame executable argument",
     )
+    edit(
+        "src/arch/x86/64/kernel/vspace.c",
+        "    *(pt + GET_PT_INDEX(vptr)) = pte_new(\n"
+        "                                     !cap_frame_cap_get_capFExecute(frame_cap), /* xd                   */\n"
+        "                                     pptr_to_paddr(pptr),    /* page_base_address    */\n"
+        "                                     0,                      /* global               */\n"
+        "                                     0,                      /* pat                  */\n"
+        "                                     0,                      /* dirty                */\n"
+        "                                     0,                      /* accessed             */\n"
+        "                                     0,                      /* cache_disabled       */\n"
+        "                                     0,                      /* write_through        */\n"
+        "                                     1,                      /* super_user           */\n"
+        "                                     1,                      /* read_write           */\n"
+        "                                     1                       /* present              */",
+        "    *(pt + GET_PT_INDEX(vptr)) = pte_new(\n"
+        "                                     !cap_frame_cap_get_capFExecute(frame_cap), /* xd                   */\n"
+        "                                     pptr_to_paddr(pptr),    /* page_base_address    */\n"
+        "                                     0,                      /* global               */\n"
+        "                                     0,                      /* pat                  */\n"
+        "                                     0,                      /* dirty                */\n"
+        "                                     0,                      /* accessed             */\n"
+        "                                     0,                      /* cache_disabled       */\n"
+        "                                     0,                      /* write_through        */\n"
+        "                                     1,                      /* super_user           */\n"
+        "                                     WritableFromVMRights(cap_frame_cap_get_capFVMRights(frame_cap)), /* read_write */\n"
+        "                                     1                       /* present              */",
+        label="boot PTE writable permission follows boot frame capability",
+    )
+
     edit(
         "src/arch/x86/64/kernel/vspace.c",
         "pde_t CONST makeUserPDELargePage(paddr_t paddr, vm_attributes_t vm_attr, vm_rights_t vm_rights)\n"
@@ -246,12 +385,20 @@ def main() -> int:
         "        vmRights = maskVMRights(capVMRights, rightsFromWord(w_rightsMask));\n",
         "        vmRights = maskVMRights(capVMRights, rightsFromWord(w_rightsMask));\n"
         "#ifdef CONFIG_ARCH_X86_64\n"
+        "        if (((w_rightsMask >> seL4_CapRightsBits) & 1) &&\n"
+        "            cap_frame_cap_get_capFIsDevice(cap)) {\n"
+        "            userError(\"X86FrameMap: Execute requested for device frame.\");\n"
+        "            current_syscall_error.type = seL4_IllegalOperation;\n"
+        "            return EXCEPTION_SYSCALL_ERROR;\n"
+        "        }\n"
         "        executable = cap_frame_cap_get_capFExecute(cap) &&\n"
         "                     ((w_rightsMask >> seL4_CapRightsBits) & 1);\n"
         "#else\n"
         "        executable = false;\n"
         "#endif\n"
-        "        if (executable && vmRights == VMReadWrite) {\n"
+        "        if ((((w_rightsMask >> seL4_CapRightsBits) & 1) &&\n"
+        "             (w_rightsMask & 1)) ||\n"
+        "            (executable && vmRights == VMReadWrite)) {\n"
         "            userError(\"X86FrameMap: Writable and executable mapping rejected.\");\n"
         "            current_syscall_error.type = seL4_IllegalOperation;\n"
         "            return EXCEPTION_SYSCALL_ERROR;\n"
@@ -264,9 +411,421 @@ def main() -> int:
     )
     edit(
         "src/arch/x86/kernel/vspace.c",
+        "#include <mode/kernel/vspace.h>\n",
+        "#include <mode/kernel/vspace.h>\n"
+        "#include <object/cnode.h>\n",
+        label="frame sealing uses final MDB capability check",
+    )
+
+    edit(
+        "src/arch/x86/kernel/vspace.c",
+        "    case X86PageUnmap: { /* Unmap */\n"
+        "        setThreadState(NODE_STATE(ksCurThread), ThreadState_Restart);\n"
+        "        return performX86FrameInvocationUnmap(cap, cte);\n"
+        "    }",
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "    case X86PageMakeExecutable: {\n"
+        "        if (cap_frame_cap_get_capFIsDevice(cap) ||\n"
+        "            cap_frame_cap_get_capFSize(cap) != X86_SmallPage ||\n"
+        "            cap_frame_cap_get_capFVMRights(cap) != VMReadWrite ||\n"
+        "            cap_frame_cap_get_capFExecute(cap)) {\n"
+        "            current_syscall_error.type = seL4_IllegalOperation;\n"
+        "            return EXCEPTION_SYSCALL_ERROR;\n"
+        "        }\n"
+        "        if (cap_frame_cap_get_capFMappedASID(cap) != asidInvalid ||\n"
+        "            cap_frame_cap_get_capFMapType(cap) != X86_MappingNone) {\n"
+        "            current_syscall_error.type = seL4_InvalidCapability;\n"
+        "            return EXCEPTION_SYSCALL_ERROR;\n"
+        "        }\n"
+        "        if (!isFinalCapability(cte)) {\n"
+        "            current_syscall_error.type = seL4_RevokeFirst;\n"
+        "            return EXCEPTION_SYSCALL_ERROR;\n"
+        "        }\n"
+        "        cap = cap_frame_cap_set_capFVMRights(cap, wordFromVMRights(VMReadOnly));\n"
+        "        cap = cap_frame_cap_set_capFExecute(cap, 1);\n"
+        "        cte->cap = cap;\n"
+        "        setThreadState(NODE_STATE(ksCurThread), ThreadState_Restart);\n"
+        "        return EXCEPTION_NONE;\n"
+        "    }\n"
+        "#endif\n"
+        "    case X86PageUnmap: { /* Unmap */\n"
+        "        setThreadState(NODE_STATE(ksCurThread), ThreadState_Restart);\n"
+        "        return performX86FrameInvocationUnmap(cap, cte);\n"
+        "    }",
+        label="one-way unmapped final frame seal to read-only executable",
+    )
+
+    edit(
+        "src/arch/x86/kernel/vspace.c",
         "map_ret = createSafeMappingEntries_PTE(paddr, vaddr, vmRights, vmAttr, vspace);",
         "map_ret = createSafeMappingEntries_PTE(paddr, vaddr, vmRights, executable, vmAttr, vspace);",
         label="Page Map PTE Execute argument",
+    )
+
+    edit(
+        "libsel4/arch_include/x86/interfaces/object-api-arch.xml",
+        "        <method id=\"X86PageMapIO\"",
+        "        <method id=\"X86PageMakeExecutable\" name=\"MakeExecutable\" manual_name=\"Make Executable\" manual_label=\"page_make_executable\">\n"
+        "            <condition><config var=\"CONFIG_ARCH_X86_64\"/></condition>\n"
+        "            <brief>Irreversibly seal an unmapped 4 KiB RAM frame as read-only executable.</brief>\n"
+        "            <description>The operation succeeds only when this is the final capability to the frame object in the MDB. Delete or revoke all copies first. The transition cannot be reversed: all descendants of the sealed capability remain read-only, so the frame cannot acquire a writable alias.</description>\n"
+        "            <error name=\"seL4_IllegalOperation\"><description>The frame is device memory, is not 4 KiB, or does not have writable non-executable authority.</description></error>\n"
+        "            <error name=\"seL4_InvalidCapability\"><description>The frame is already mapped and must be unmapped before sealing.</description></error>\n"
+        "            <error name=\"seL4_RevokeFirst\"><description>Another capability to the same frame object exists.</description></error>\n"
+        "        </method>\n"
+        "        <method id=\"X86PageMapIO\"",
+        label="generated public X64 MakeExecutable API",
+    )
+
+    edit(
+        "include/kernel/boot.h",
+        "    bool_t   do_map,\n"
+        "    sword_t  pv_offset",
+        "    bool_t   do_map,\n"
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "    bool_t   executable,\n"
+        "#endif\n"
+        "    sword_t  pv_offset",
+        label="X64 initial-task frame execution policy parameter",
+    )
+
+    edit(
+        "src/kernel/boot.c",
+        "    bool_t   do_map,\n"
+        "    sword_t  pv_offset",
+        "    bool_t   do_map,\n"
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "    bool_t   executable,\n"
+        "#endif\n"
+        "    sword_t  pv_offset",
+        label="X64 initial-task frame execution policy plumbing",
+    )
+
+    edit(
+        "src/arch/x86/kernel/boot.c",
+        "            extra_bi_region,\n"
+        "            true,\n"
+        "            pptr_to_paddr((void *)(extra_bi_region.start - extra_bi_frame_vptr))",
+        "            extra_bi_region,\n"
+        "            true,\n"
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "            false,\n"
+        "#endif\n"
+        "            pptr_to_paddr((void *)(extra_bi_region.start - extra_bi_frame_vptr))",
+        label="X64 extra boot info frames are non-executable",
+    )
+
+    edit(
+        "src/arch/x86/kernel/boot.c",
+        "            ui_reg,\n"
+        "            true,\n"
+        "            ui_info.pv_offset",
+        "            ui_reg,\n"
+        "            true,\n"
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "            true,\n"
+        "#endif\n"
+        "            ui_info.pv_offset",
+        label="X64 initial task image keeps explicit trusted boot execute permission",
+    )
+
+    edit(
+        "include/arch/x86/arch/kernel/boot.h",
+        "#include <sel4/arch/bootinfo_types.h>",
+        "#include <sel4/arch/bootinfo_types.h>\n"
+        "#include <arch/kernel/elf.h>\n"
+        "#include <object/structures.h>",
+        label="X86 boot metadata can retain ELF and VM rights types",
+    )
+
+    edit(
+        "include/arch/x86/arch/kernel/boot.h",
+        "    vptr_t     v_entry;   /* entry point (virtual address) of userland image */",
+        "    vptr_t     v_entry;   /* entry point (virtual address) of userland image */\n"
+        "    Elf_Header_t *elf_file; /* stable BOOT_BSS snapshot, not relocated GRUB module */",
+        label="UI boot information retains its ELF program headers",
+    )
+
+    edit(
+        "include/arch/x86/arch/kernel/boot.h",
+        "cap_t create_mapped_it_frame_cap(cap_t pd_cap, pptr_t pptr, vptr_t vptr, asid_t asid, bool_t use_large,\n"
+        "                                 bool_t executable);",
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "cap_t create_mapped_it_frame_cap(cap_t pd_cap, pptr_t pptr, vptr_t vptr, asid_t asid,\n"
+        "                                 bool_t use_large, vm_rights_t vm_rights, bool_t executable);\n"
+        "#else\n"
+        "cap_t create_mapped_it_frame_cap(cap_t pd_cap, pptr_t pptr, vptr_t vptr, asid_t asid,\n"
+        "                                 bool_t use_large, bool_t executable);\n"
+        "#endif",
+        label="X64 boot frame constructor accepts ELF-derived VM rights",
+    )
+
+    edit(
+        "include/kernel/boot.h",
+        "#include <arch/bootinfo.h>",
+        "#include <arch/bootinfo.h>\n"
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "#include <arch/kernel/elf.h>\n"
+        "#endif",
+        label="generic boot API can carry X64 initial ELF metadata",
+    )
+
+    edit(
+        "include/kernel/boot.h",
+        "    bool_t   executable,\n"
+        "#endif\n"
+        "    sword_t  pv_offset",
+        "    bool_t   executable,\n"
+        "    Elf_Header_t *elf_file,\n"
+        "#endif\n"
+        "    sword_t  pv_offset",
+        label="X64 create_frames_of_region receives initial ELF headers",
+    )
+
+    edit(
+        "src/kernel/boot.c",
+        "    bool_t   executable,\n"
+        "#endif\n"
+        "    sword_t  pv_offset",
+        "    bool_t   executable,\n"
+        "    Elf_Header_t *elf_file,\n"
+        "#endif\n"
+        "    sword_t  pv_offset",
+        label="X64 boot frame creation receives initial ELF headers",
+    )
+
+    edit(
+        "src/kernel/boot.c",
+        "    cap_t cap = create_mapped_it_frame_cap(pd_cap, rootserver.ipc_buf, vptr, IT_ASID, false, false);",
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "    cap_t cap = create_mapped_it_frame_cap(pd_cap, rootserver.ipc_buf, vptr,\n"
+        "                                          IT_ASID, false, VMReadWrite, false);\n"
+        "#else\n"
+        "    cap_t cap = create_mapped_it_frame_cap(pd_cap, rootserver.ipc_buf, vptr, IT_ASID, false, false);\n"
+        "#endif",
+        label="root IPC buffer is explicitly RW/NX",
+    )
+
+    edit(
+        "src/kernel/boot.c",
+        "    cap_t cap = create_mapped_it_frame_cap(pd_cap, rootserver.boot_info, vptr, IT_ASID, false, false);",
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "    cap_t cap = create_mapped_it_frame_cap(pd_cap, rootserver.boot_info, vptr,\n"
+        "                                          IT_ASID, false, VMReadWrite, false);\n"
+        "#else\n"
+        "    cap_t cap = create_mapped_it_frame_cap(pd_cap, rootserver.boot_info, vptr, IT_ASID, false, false);\n"
+        "#endif",
+        label="BootInfo frame is explicitly RW/NX",
+    )
+
+    edit(
+        "src/kernel/boot.c",
+        "            frame_cap = create_mapped_it_frame_cap(pd_cap, f, pptr_to_paddr((void *)(f - pv_offset)), IT_ASID, false, true);",
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "            if (elf_file != NULL) {\n"
+        "                bool_t covered;\n"
+        "                bool_t writable;\n"
+        "                bool_t page_executable;\n"
+        "                const vptr_t page_vaddr = (vptr_t)(f - pv_offset);\n"
+        "                if (!elf_getPagePermissions(elf_file, page_vaddr, &covered,\n"
+        "                                            &writable, &page_executable)) {\n"
+        "                    printf(\"HIOS_BOOT_ELF_PERMISSION_ERROR vaddr=0x%lx invalid_or_wx=1\\n\",\n"
+        "                           (word_t)page_vaddr);\n"
+        "                    return (create_frames_of_region_ret_t) {\n"
+        "                        .region = S_REG_EMPTY,\n"
+        "                        .success = false\n"
+        "                    };\n"
+        "                }\n"
+        "                frame_cap = create_mapped_it_frame_cap(\n"
+        "                    pd_cap, f, pptr_to_paddr((void *)(f - pv_offset)), IT_ASID,\n"
+        "                    false, writable ? VMReadWrite : VMReadOnly, page_executable);\n"
+        "                user_image_pages++;\n"
+        "                if (!covered) {\n"
+        "                    user_image_holes++;\n"
+        "                } else if (page_executable) {\n"
+        "                    user_image_rx++;\n"
+        "                } else if (writable) {\n"
+        "                    user_image_rw_nx++;\n"
+        "                } else {\n"
+        "                    user_image_r_nx++;\n"
+        "                }\n"
+        "            } else {\n"
+        "                frame_cap = create_mapped_it_frame_cap(\n"
+        "                    pd_cap, f, pptr_to_paddr((void *)(f - pv_offset)), IT_ASID,\n"
+        "                    false, VMReadWrite, executable);\n"
+        "            }\n"
+        "#else\n"
+        "            frame_cap = create_mapped_it_frame_cap(pd_cap, f, pptr_to_paddr((void *)(f - pv_offset)), IT_ASID, false, true);\n"
+        "#endif",
+        label="initial root image frames derive ROX/RWNX/RO_NX from PT_LOAD segments",
+    )
+    edit(
+        "src/kernel/boot.c",
+        "    seL4_SlotPos slot_pos_after;\n"
+        "\n"
+        "    slot_pos_before = ndks_boot.slot_pos_cur;",
+        "    seL4_SlotPos slot_pos_after;\n"
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "    word_t user_image_pages = 0;\n"
+        "    word_t user_image_rx = 0;\n"
+        "    word_t user_image_rw_nx = 0;\n"
+        "    word_t user_image_r_nx = 0;\n"
+        "    word_t user_image_holes = 0;\n"
+        "#endif\n"
+        "\n"
+        "    slot_pos_before = ndks_boot.slot_pos_cur;",
+        label="count initial ELF page permission classes",
+    )
+
+    edit(
+        "src/kernel/boot.c",
+        "    slot_pos_after = ndks_boot.slot_pos_cur;\n"
+        "\n"
+        "    return (create_frames_of_region_ret_t) {",
+        "    slot_pos_after = ndks_boot.slot_pos_cur;\n"
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "    if (elf_file != NULL) {\n"
+        "        printf(\"HIOS_BOOT_ELF_PERMISSIONS pages=%lu rx=%lu rw_nx=%lu r_nx=%lu holes=%lu wx_rejected=1 root_rwx=0\\n\",\n"
+        "               user_image_pages, user_image_rx, user_image_rw_nx,\n"
+        "               user_image_r_nx, user_image_holes);\n"
+        "    }\n"
+        "#endif\n"
+        "\n"
+        "    return (create_frames_of_region_ret_t) {",
+        label="report initial task W^X page class totals",
+    )
+
+    edit(
+        "src/arch/x86/kernel/boot.c",
+        "            extra_bi_region,\n"
+        "            true,\n"
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "            false,\n"
+        "#endif\n"
+        "            pptr_to_paddr((void *)(extra_bi_region.start - extra_bi_frame_vptr))",
+        "            extra_bi_region,\n"
+        "            true,\n"
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "            false,\n"
+        "            NULL,\n"
+        "#endif\n"
+        "            pptr_to_paddr((void *)(extra_bi_region.start - extra_bi_frame_vptr))",
+        label="extra BootInfo frames have no ELF metadata and remain RW/NX",
+    )
+
+    edit(
+        "src/arch/x86/kernel/boot.c",
+        "            ui_reg,\n"
+        "            true,\n"
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "            true,\n"
+        "#endif\n"
+        "            ui_info.pv_offset",
+        "            ui_reg,\n"
+        "            true,\n"
+        "#ifdef CONFIG_ARCH_X86_64\n"
+        "            false,\n"
+        "            ui_info.elf_file,\n"
+        "#endif\n"
+        "            ui_info.pv_offset",
+        label="initial root task uses per-page PT_LOAD permissions, not blanket RWX",
+    )
+
+    edit(
+        "src/arch/x86/kernel/boot_sys.c",
+        "#define HIGHMEM_PADDR 0x100000",
+        "#define HIGHMEM_PADDR 0x100000\n"
+        "#define HIOS_MAX_BOOT_ELF_PHDRS 128u\n"
+        "\n"
+        "typedef struct {\n"
+        "    Elf_Header_t header;\n"
+        "    Elf_Phdr_t phdr[HIOS_MAX_BOOT_ELF_PHDRS];\n"
+        "} hios_boot_elf_snapshot_t;\n"
+        "\n"
+        "BOOT_BSS static hios_boot_elf_snapshot_t hios_boot_elf_snapshot;",
+        label="reserve bounded persistent BOOT_BSS storage for initial ELF metadata",
+    )
+
+    edit(
+        "src/arch/x86/kernel/boot_sys.c",
+        "    if (!elf_checkFile(elf_file, boot_module_end - boot_module_start)) {\n"
+        "        printf(\"Boot module does not contain a valid ELF image\\n\");\n"
+        "        return 0;\n"
+        "    }",
+        "    if (!elf_checkFile(elf_file, boot_module_end - boot_module_start)) {\n"
+        "        printf(\"Boot module does not contain a valid ELF image\\n\");\n"
+        "        return 0;\n"
+        "    }\n"
+        "    if (elf_file->e_phnum > HIOS_MAX_BOOT_ELF_PHDRS) {\n"
+        "        printf(\"Boot module ELF has too many program headers (%u > %u)\\n\",\n"
+        "               elf_file->e_phnum, HIOS_MAX_BOOT_ELF_PHDRS);\n"
+        "        return 0;\n"
+        "    }\n"
+        "    memcpy(&hios_boot_elf_snapshot.header, elf_file, sizeof(Elf_Header_t));\n"
+        "    hios_boot_elf_snapshot.header.e_phoff = sizeof(Elf_Header_t);\n"
+        "    memcpy(hios_boot_elf_snapshot.phdr,\n"
+        "           (void *)((paddr_t)elf_file + elf_file->e_phoff),\n"
+        "           elf_file->e_phnum * sizeof(Elf_Phdr_t));",
+        label="copy validated ELF program headers before image relocation can overwrite GRUB module",
+    )
+
+    edit(
+        "src/arch/x86/kernel/boot_sys.c",
+        "    boot_state.ui_info.v_entry = entry;",
+        "    boot_state.ui_info.v_entry = entry;\n"
+        "    boot_state.ui_info.elf_file = &hios_boot_elf_snapshot.header;",
+        label="retain stable BOOT_BSS ELF snapshot for per-page permission mapping",
+    )
+
+    edit(
+        "src/arch/x86/kernel/elf.c",
+        "#include <linker.h>",
+        "#include <linker.h>\n"
+        "#include <util.h>",
+        label="ELF segment page classification uses checked alignment helpers",
+    )
+
+    edit(
+        "src/arch/x86/64/kernel/vspace.c",
+        "static BOOT_CODE cap_t create_it_frame_cap(pptr_t pptr, vptr_t vptr, asid_t asid, bool_t use_large, seL4_Word map_type, bool_t executable)",
+        "static BOOT_CODE cap_t create_it_frame_cap(pptr_t pptr, vptr_t vptr, asid_t asid,\n"
+        "                                               bool_t use_large, seL4_Word map_type,\n"
+        "                                               vm_rights_t vm_rights, bool_t executable)",
+        label="boot frame cap constructor accepts ELF VM rights",
+    )
+
+    edit(
+        "src/arch/x86/64/kernel/vspace.c",
+        "            wordFromVMRights(VMReadWrite), /* capFVMRights       */\n"
+        "            0,                             /* capFIsDevice       */\n"
+        "            executable                     /* capFExecute        */",
+        "            wordFromVMRights(vm_rights),  /* capFVMRights       */\n"
+        "            0,                             /* capFIsDevice       */\n"
+        "            executable                     /* capFExecute        */",
+        label="initial frame cap preserves ELF-derived VM rights",
+    )
+
+    edit(
+        "src/arch/x86/64/kernel/vspace.c",
+        "return create_it_frame_cap(pptr, 0, asidInvalid, use_large, X86_MappingNone, false);",
+        "return create_it_frame_cap(pptr, 0, asidInvalid, use_large, X86_MappingNone,\n"
+        "                               VMReadWrite, false);",
+        label="unmapped initial frame defaults RW/NX",
+    )
+
+    edit(
+        "src/arch/x86/64/kernel/vspace.c",
+        "BOOT_CODE cap_t create_mapped_it_frame_cap(cap_t vspace_cap, pptr_t pptr, vptr_t vptr, asid_t asid, bool_t use_large,\n"
+        "                                           bool_t executable)\n"
+        "{\n"
+        "    cap_t cap = create_it_frame_cap(pptr, vptr, asid, use_large, X86_MappingVSpace, executable);",
+        "BOOT_CODE cap_t create_mapped_it_frame_cap(cap_t vspace_cap, pptr_t pptr, vptr_t vptr,\n"
+        "                                           asid_t asid, bool_t use_large,\n"
+        "                                           vm_rights_t vm_rights, bool_t executable)\n"
+        "{\n"
+        "    cap_t cap = create_it_frame_cap(pptr, vptr, asid, use_large,\n"
+        "                                    X86_MappingVSpace, vm_rights, executable);",
+        label="boot frame map installs ELF-derived VM rights",
     )
 
     # Only write after every exact source match has been validated.
