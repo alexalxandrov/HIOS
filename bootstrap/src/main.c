@@ -5132,7 +5132,7 @@ static int run_display_service_tcb_experiment(
     const seL4_Error display_priority =
         seL4_TCB_SetPriority(tcb, seL4_CapInitThreadTCB, seL4_MaxPrio);
     if (display_priority != seL4_NoError) {
-        printf("HIOS_DISPLAY_ERROR parent_equal_priority_setup result=%u\\n",
+        printf("HIOS_DISPLAY_ERROR parent_equal_priority_setup result=%u\n",
                (unsigned)display_priority);
         goto display_fail;
     }
