@@ -13,6 +13,16 @@
 
 static uint32_t fake_gop[TEST_WIDTH * TEST_HEIGHT];
 
+static uint64_t framebuffer_checksum(void)
+{
+    uint64_t checksum = UINT64_C(1469598103934665603);
+    for (size_t i = 0u; i < TEST_WIDTH * TEST_HEIGHT; ++i) {
+        checksum ^= fake_gop[i];
+        checksum *= UINT64_C(1099511628211);
+    }
+    return checksum;
+}
+
 int main(void)
 {
     memset(fake_gop, 0xff, sizeof(fake_gop));
@@ -47,7 +57,21 @@ int main(void)
         assert(reserved == 0u);
     }
 
-    printf("HIOS_DESKTOP_BOOT_HOST_TEST_PASSED mode=%ux%u bytes=%zu samples=%u checksum=0x%016llx\n",
+    const uint64_t initial_frame = framebuffer_checksum();
+    assert(hios_desktop_boot_set_input_status(1, 1) == 0);
+    const uint64_t pointer_ready_frame = framebuffer_checksum();
+    assert(pointer_ready_frame != initial_frame);
+
+    assert(hios_desktop_boot_set_input_status(1, 0) == 0);
+    const uint64_t keyboard_only_frame = framebuffer_checksum();
+    assert(keyboard_only_frame != pointer_ready_frame);
+
+    assert(hios_desktop_boot_set_input_status(0, 0) == 0);
+    const uint64_t input_unavailable_frame = framebuffer_checksum();
+    assert(input_unavailable_frame != keyboard_only_frame);
+    assert(hios_desktop_boot_set_input_status(0, 1) == -1);
+
+    printf("HIOS_DESKTOP_BOOT_HOST_TEST_PASSED mode=%ux%u bytes=%zu samples=%u checksum=0x%016llx input_states=3\n",
            TEST_WIDTH, TEST_HEIGHT, TEST_BYTES, samples,
            (unsigned long long)checksum);
     return 0;
