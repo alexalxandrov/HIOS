@@ -1957,16 +1957,80 @@ static int hios_resource_release_service_after_revoke(seL4_Word service_id)
 
 static int hios_resource_verify_supervisor_retained(void)
 {
-    static const hios_resource_word_t expected[HIOS_RESOURCE_KIND_COUNT]={1u,16u,7u,0u,4u,0u,1u};
-    for(hios_resource_word_t k=0;k<HIOS_RESOURCE_KIND_COUNT;++k){hios_resource_word_t q=0,u=0,a=0;
-        if(hios_resource_query(&hios_resource_ledger,HIOS_RESOURCE_SUPERVISOR_ID,k,&q,&u,&a)!=HIOS_RESOURCE_STATUS_OK)return -1;
-        if(k==HIOS_RESOURCE_UNTYPED_BYTES){if(q==0||u!=q||a!=0)return -1;} else if(q!=expected[k]||u!=expected[k]||a!=0)return -1;}
-    if(hios_supervisor_source_slot==(seL4_CPtr)-1||hios_supervisor_cnode_slot==(seL4_CPtr)-1||hios_supervisor_tcb_slot==(seL4_CPtr)-1||hios_supervisor_shared_owner_slot==(seL4_CPtr)-1||
-       require_cap_tag(hios_supervisor_source_slot,HIOS_CAP_TAG_UNTYPED,"supervisor_source")!=0||hios_supervisor_notification_tag==0||require_cap_tag(hios_supervisor_request_endpoint,hios_supervisor_notification_tag,"supervisor_request_notification")!=0||require_cap_tag(hios_supervisor_reply_endpoint,hios_supervisor_notification_tag,"supervisor_reply_notification")!=0||
-       seL4_DebugCapIdentify(hios_supervisor_cnode_slot)==HIOS_CAP_TAG_NULL||seL4_DebugCapIdentify(hios_supervisor_tcb_slot)==HIOS_CAP_TAG_NULL||seL4_DebugCapIdentify(hios_supervisor_shared_owner_slot)==HIOS_CAP_TAG_NULL)return -1;
-    for(seL4_Word i=0;i<11u;++i)if(seL4_DebugCapIdentify(hios_supervisor_vspace_slots[i])==HIOS_CAP_TAG_NULL)return -1;
-    if(seL4_DebugCapIdentify(hios_supervisor_vspace_slots[11])!=HIOS_CAP_TAG_NULL)return -1;
-    puts("HIOS_RESOURCE_SUPERVISOR_RETAINED tcb=1 cspace_slots=16 page_tables=4 frames=7 notifications=1 untyped=owned source_revoke=0");return 0;
+    static const hios_resource_word_t expected[HIOS_RESOURCE_KIND_COUNT] =
+        {1u, 16u, 7u, 0u, 4u, 0u, 1u};
+    for (hios_resource_word_t kind = 0; kind < HIOS_RESOURCE_KIND_COUNT; ++kind) {
+        hios_resource_word_t quota = 0, used = 0, available = 0;
+        if (hios_resource_query(&hios_resource_ledger,
+                HIOS_RESOURCE_SUPERVISOR_ID, kind,
+                &quota, &used, &available) != HIOS_RESOURCE_STATUS_OK ||
+            available != 0u) {
+            printf("HIOS_RESOURCE_ERROR supervisor_ledger_query kind=%lu quota=%lu used=%lu available=%lu\n",
+                   (unsigned long)kind, (unsigned long)quota,
+                   (unsigned long)used, (unsigned long)available);
+            return -1;
+        }
+        if (kind == HIOS_RESOURCE_UNTYPED_BYTES) {
+            if (quota == 0u || used != quota) {
+                printf("HIOS_RESOURCE_ERROR supervisor_untyped kind=%lu quota=%lu used=%lu\n",
+                       (unsigned long)kind, (unsigned long)quota,
+                       (unsigned long)used);
+                return -1;
+            }
+        } else if (quota != expected[kind] || used != expected[kind]) {
+            printf("HIOS_RESOURCE_ERROR supervisor_usage kind=%lu quota=%lu used=%lu expected=%lu\n",
+                   (unsigned long)kind, (unsigned long)quota,
+                   (unsigned long)used, (unsigned long)expected[kind]);
+            return -1;
+        }
+    }
+    const seL4_CPtr required_slots[] = {
+        hios_supervisor_source_slot, hios_supervisor_cnode_slot,
+        hios_supervisor_tcb_slot, hios_supervisor_shared_owner_slot
+    };
+    for (size_t i = 0; i < sizeof(required_slots) / sizeof(required_slots[0]); ++i) {
+        if (required_slots[i] == (seL4_CPtr)-1 ||
+            seL4_DebugCapIdentify(required_slots[i]) == HIOS_CAP_TAG_NULL) {
+            printf("HIOS_RESOURCE_ERROR supervisor_required_cap index=%lu slot=%" PRIuPTR "\n",
+                   (unsigned long)i, (uintptr_t)required_slots[i]);
+            return -1;
+        }
+    }
+    if (hios_supervisor_notification_tag == 0 ||
+        require_cap_tag(hios_supervisor_source_slot, HIOS_CAP_TAG_UNTYPED,
+                        "supervisor_source") != 0 ||
+        require_cap_tag(hios_supervisor_request_endpoint,
+                        hios_supervisor_notification_tag,
+                        "supervisor_request_notification") != 0 ||
+        require_cap_tag(hios_supervisor_reply_endpoint,
+                        hios_supervisor_notification_tag,
+                        "supervisor_reply_notification") != 0) {
+        puts("HIOS_RESOURCE_ERROR supervisor_notification_caps");
+        return -1;
+    }
+    for (seL4_Word i = 0; i < 11u; ++i) {
+        const seL4_Uint32 tag =
+            seL4_DebugCapIdentify(hios_supervisor_vspace_slots[i]);
+        if (tag == HIOS_CAP_TAG_NULL) {
+            printf("HIOS_RESOURCE_ERROR supervisor_vspace_slot index=%" PRIuPTR
+                   " slot=%" PRIuPTR " tag=%u\n",
+                   (uintptr_t)i,
+                   (uintptr_t)hios_supervisor_vspace_slots[i],
+                   (unsigned)tag);
+            return -1;
+        }
+    }
+    const seL4_Uint32 extra_tag =
+        seL4_DebugCapIdentify(hios_supervisor_vspace_slots[11]);
+    if (extra_tag != HIOS_CAP_TAG_NULL) {
+        printf("HIOS_RESOURCE_ERROR supervisor_vspace_extra slot=%" PRIuPTR
+               " tag=%u\n",
+               (uintptr_t)hios_supervisor_vspace_slots[11],
+               (unsigned)extra_tag);
+        return -1;
+    }
+    puts("HIOS_RESOURCE_SUPERVISOR_RETAINED tcb=1 cspace_slots=16 page_tables=4 frames=7 notifications=1 untyped=owned source_revoke=0");
+    return 0;
 }
 static int hios_resource_verify_display_resident(void)
 {
