@@ -24,7 +24,11 @@ typedef enum {
     HIOS_I2C_HID_BAD_DESCRIPTOR = -2,
     HIOS_I2C_HID_BAD_REPORT_DESCRIPTOR = -3,
     HIOS_I2C_HID_BAD_PACKET = -4,
-    HIOS_I2C_HID_LIMIT_EXCEEDED = -5
+    HIOS_I2C_HID_LIMIT_EXCEEDED = -5,
+    HIOS_I2C_HID_IO_ERROR = -6,
+    HIOS_I2C_HID_IO_TIMEOUT = -7,
+    HIOS_I2C_HID_DEVICE_BUSY = -8,
+    HIOS_I2C_HID_DEVICE_NACK = -9
 } hios_input_i2c_hid_status_t;
 
 typedef struct {
