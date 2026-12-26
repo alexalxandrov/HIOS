@@ -5,8 +5,8 @@
 #include <stdio.h>
 #include <string.h>
 
-#define MODEL_MAX_COMMANDS 32u
-#define MODEL_MAX_READS 32u
+#define MODEL_MAX_COMMANDS 5000u
+#define MODEL_MAX_READS 4096u
 
 typedef struct {
     uint32_t raw_interrupts;
@@ -211,6 +211,28 @@ static void test_combined_write_read_repeated_start(void)
     assert(model.dma_accesses == 0u);
 }
 
+static void test_large_pio_read(void)
+{
+    static dw_model_t model;
+    hios_i2c_dw_pio_t controller;
+    memset(&model, 0, sizeof(model));
+    model.enabled = 1u;
+    model.read_script_length = 300u;
+    for (size_t i = 0u; i < model.read_script_length; ++i)
+        model.read_script[i] = (uint8_t)(i ^ 0x5au);
+    init_controller(&controller, &model);
+    uint8_t rx[300];
+    memset(rx, 0, sizeof(rx));
+
+    assert(hios_i2c_dw_pio_transfer(
+        &controller, 0x2cu, NULL, 0u, rx, sizeof(rx)) == HIOS_I2C_DW_OK);
+    assert(model.command_count == sizeof(rx));
+    assert(model.read_consumed == sizeof(rx));
+    for (size_t i = 0u; i < sizeof(rx); ++i)
+        assert(rx[i] == (uint8_t)(i ^ 0x5au));
+    assert(model.dma_accesses == 0u);
+}
+
 static void test_busy_and_poll_budget(void)
 {
     dw_model_t model;
@@ -278,6 +300,12 @@ static void test_io_failures_and_argument_limits(void)
         &controller, 0x80u, &tx, 1u, NULL, 0u) ==
         HIOS_I2C_DW_BAD_ARGUMENT);
     assert(hios_i2c_dw_pio_transfer(
+        &controller, 0x00u, &tx, 1u, NULL, 0u) ==
+        HIOS_I2C_DW_BAD_ARGUMENT);
+    assert(hios_i2c_dw_pio_transfer(
+        &controller, 0x78u, &tx, 1u, NULL, 0u) ==
+        HIOS_I2C_DW_BAD_ARGUMENT);
+    assert(hios_i2c_dw_pio_transfer(
         &controller, 0x20u, NULL, 1u, NULL, 0u) ==
         HIOS_I2C_DW_BAD_ARGUMENT);
     assert(hios_i2c_dw_pio_transfer(
@@ -301,6 +329,7 @@ int main(void)
     test_write_only_transfer();
     test_read_only_transfer();
     test_combined_write_read_repeated_start();
+    test_large_pio_read();
     test_busy_and_poll_budget();
     test_abort_mapping();
     test_io_failures_and_argument_limits();
