@@ -4917,6 +4917,7 @@ static int hios_display_wait_for_notification(
         seL4_Word badge = 0;
         (void)seL4_NBRecv(response_notification, &badge);
         if (badge != 0) {
+            hios_display_memory_barrier();
             if (badge == HIOS_DISPLAY_NOTIFICATION_BADGE &&
                 (expected_sequence == 0
                     ? area->ready_generation == generation
