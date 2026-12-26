@@ -28,6 +28,8 @@ on:
       - "services/vfs/**"
       - "services/storage/include/**"
       - "tools/verify_hios_child_elf.py"
+      - "tools/apply_sel4_x64_execute_patch.py"
+      - "tools/verify_sel4_x64_wx_patch.py"
       - "tools/verify_multiboot2_framebuffer_header.py"
       - "tools/hios_build_manifest.py"
       - "patches/sel4-17.0.0/*.patch"
@@ -41,6 +43,9 @@ on:
       - ".github/workflows/hios-uefi-grub-ovmf.yml"
   pull_request:
     branches:
+      - decision/gop-rwnx-x64-wx-20261225
+      - test/gop-device-execute-denial-20261225
+      - decision/x64-frame-executable-seal-20261225
       - main
       - feature/bootstrap-root-task-v0
       - feature/untyped-retype-one-object
@@ -54,6 +59,9 @@ on:
       - "bootstrap/**"
       - "services/vfs/**"
       - "services/storage/include/**"
+      - "tools/apply_sel4_x64_execute_patch.py"
+      - "tools/verify_sel4_x64_wx_patch.py"
+      - "patches/sel4-17.0.0/*.patch"
       - ".github/workflows/hios-bootstrap-qemu.yml"
 
 permissions:
@@ -154,6 +162,7 @@ jobs:
           git -C "$KERNEL" apply --check "$FRAMEBUFFER_PATCH"
           git -C "$KERNEL" apply "$FRAMEBUFFER_PATCH"
           python3 "$EXEC_SCRIPT" "$KERNEL"
+          python3 "$GITHUB_WORKSPACE/tools/verify_sel4_x64_wx_patch.py" "$KERNEL"
           git -C "$KERNEL" diff --check
           git -C "$KERNEL" diff --stat
           git -C "$KERNEL" diff --binary > "$RUNNER_TEMP/hios-kernel-patch.diff"
@@ -338,19 +347,31 @@ jobs:
             'HIOS_CHILD_NEGATIVE case=configure_wrong_cspace'
             'HIOS_CHILD_NEGATIVE case=configure_wrong_vspace'
             'HIOS_CHILD_NEGATIVE case=configure_misaligned_ipc_buffer'
+            'HIOS_CHILD_IPC_BUFFER_PRIVATE shared_vspace=1 root_buffer_untouched=1'
+            'HIOS_BOOT_ELF_PERMISSIONS'
             'HIOS_CHILD_MINT endpoint_source='
             'HIOS_CHILD_IPC label=0x48494f53'
-            'child_slot0=0 child_slot1=4'
-            'HIOS_CHILD_CSPACE child_nonempty_slots=1'
+            'child_slot0=0 child_slot1=4 child_slot2=4'
+            'HIOS_CHILD_CSPACE child_nonempty_slots=2'
             'HIOS_CHILD_CLEANUP revoke_tcb=0 revoke_cnode=0'
             'HIOS_CHILD_READY cspace_slots=16 delegated_caps=2 normal_endpoint=CanWrite fault_endpoint=CanWrite+CanGrantReply shared_vspace=0 memory_isolation=1 child_payload=1'
-            'HIOS_EXEC_PROTECTION_READY wx_rejected=1 execute_cap_attenuated=1 nx_instruction_fault=1'
+            'HIOS_EXEC_FRAME_SEAL_READY final_capability=1 unmapped=1 readonly=1 execute=1'
+            'HIOS_EXEC_ALIAS_WRITE_BLOCKED'
+            'HIOS_CHILD_FRAME_SEAL name=text_rx_0 vaddr=0x600000 result=0'
+            'HIOS_CHILD_FRAME_SEAL name=text_rx_1 vaddr=0x601000 result=0'
+            'HIOS_SERVICE_FRAME_SEAL role=server name=text_rx_0 result=0'
+            'HIOS_SERVICE_FRAME_SEAL role=client name=text_rx_0 result=0'
+            'HIOS_EXEC_PROTECTION_READY wx_rejected=1 execute_cap_attenuated=1 nx_instruction_fault=1 alias_write_blocked=1'
             'HIOS_CHILD_VSPACE_READY separate_pml4=1 asid_assigned=1 private_segments=4 private_rx_pages=2 shared_frames=1 parent_memory_fault=1 guard_page_fault=1'
             'HIOS_CHILD_GUARD_FAULT label=5'
             'HIOS_CHILD_VSPACE_CLEANUP revoke_frames=0 unmap_page_tables=0 release_asid=1'
             'HIOS_SERVICE_MONITOR label=0x48495354'
             'HIOS_SERVICE_PRIVATE_FAULT label=5'
             'HIOS_SUPERVISOR_TRANSITION_POLICY invalid=reject legal=bounded'
+            'HIOS_SUPERVISOR_SHARED_OWNER_UNMAPPED root_mapping_copy=1 child_copy_source=1'
+            'HIOS_SERVICE_SHARED_MAP role=supervisor vaddr=0x720000 source_unmapped=1 result=0'
+            'HIOS_SERVICE_SHARED_MAP role=server vaddr=0x720000 source_unmapped=1 result=0'
+            'HIOS_SERVICE_SHARED_MAP role=client vaddr=0x720000 source_unmapped=1 result=0'
             'HIOS_SUPERVISOR_EVENT_STREAM_READY endpoint=shared service_events=2 fault_events=1 badge_routing=1'
             'HIOS_SUPERVISOR_EVENT_STREAM_READY endpoint=shared service_events=2 fault_events=0 badge_routing=1'
             'HIOS_SUPERVISOR_CYCLE_START generation=3 recovery=0'
@@ -434,6 +455,17 @@ jobs:
 
             if ! grep -Fq 'HIOS_RETYPE_READY objects_created=1 type=endpoint device_authority=unchanged services=0' "$qemu_log" "$serial_log" "$debugcon_log" 2>/dev/null; then
               echo "Cold QEMU run $run_index/10 missed the retype readiness marker (exit=$qemu_rc)"
+              # Keep the first failing boot diagnosable in the Actions job log.
+              # The summary/artifact alone is inconvenient when a dependent
+              # workflow fails before it can download this run's evidence.
+              for diagnostic_log in "$qemu_log" "$serial_log" "$debugcon_log"; do
+                echo "=== QEMU failure evidence: $diagnostic_log ==="
+                if [[ -s "$diagnostic_log" ]]; then
+                  tail -n 200 "$diagnostic_log"
+                else
+                  echo "(empty)"
+                fi
+              done
               exit 1
             fi
             for marker in "${required_markers[@]}"; do
