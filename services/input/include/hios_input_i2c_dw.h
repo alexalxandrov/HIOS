@@ -9,8 +9,8 @@
 extern "C" {
 #endif
 
-#define HIOS_I2C_DW_MAX_TRANSFER_BYTES 256u
-#define HIOS_I2C_DW_DEFAULT_POLL_BUDGET 4096u
+#define HIOS_I2C_DW_MAX_TRANSFER_BYTES 4096u
+#define HIOS_I2C_DW_DEFAULT_POLL_BUDGET 32768u
 
 /* DesignWare APB I2C register offsets used by the PIO master. */
 enum {
