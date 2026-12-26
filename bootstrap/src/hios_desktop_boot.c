@@ -666,14 +666,13 @@ int hios_desktop_boot_render(
     pointer_y = (int32_t)(mode->height / 2u);
     pointer_x_16_16 = (int64_t)pointer_x * 65536;
     pointer_y_16_16 = (int64_t)pointer_y * 65536;
-    pointer_draw();
-
     /*
      * BootInfo does not carry GOP channel masks. Store equal RGB channels and
      * a zero reserved byte directly into the validated BGRX/RGBX scanout map.
      */
     if (grayscale_surface(&screen_surface) != 0)
         return desktop_boot_fail("grayscale_surface", -1);
+    pointer_draw();
     puts("HIOS_DESKTOP_STAGE1_STEP grayscale_ready");
     const hios_display_status_t display_status = hios_display_present_direct(
         mode, &screen_surface, mapped_framebuffer, mapped_bytes);
@@ -769,9 +768,9 @@ static int redraw_desktop(void)
         &desktop_shell, render_workspace, sizeof(render_workspace));
     if (status != HIOS_GFX_OK)
         return desktop_boot_fail("input_shell_redraw", (int)status);
-    pointer_draw();
     if (grayscale_surface(&screen_surface) != 0)
         return desktop_boot_fail("input_grayscale", -1);
+    pointer_draw();
     status = hios_display_present_direct(
         &boot_display_mode, &screen_surface, screen_surface.pixels,
         boot_scanout_bytes);
@@ -785,7 +784,6 @@ static uint32_t key_usage_to_ascii(uint16_t usage, uint32_t modifiers)
     static const char digits[] = "1234567890";
     static const char shifted_digits[] = "!@#$%^&*()";
     static const char letters[] = "abcdefghijklmnopqrstuvwxyz";
-    static const char shifted_symbols[] = ")!@#$%^&*(";
     const int shift = (modifiers & ((UINT32_C(1) << 1) |
                                    (UINT32_C(1) << 5))) != 0u;
     if (usage >= 0x04u && usage <= 0x1du) {
@@ -837,6 +835,8 @@ int hios_desktop_boot_dispatch_input(const hios_input_event_t *event)
         if (status == HIOS_GFX_OK &&
             shell_event.kind == HIOS_GFX_DESKTOP_EVENT_WINDOW_DRAG_UPDATE)
             return redraw_desktop();
+        if (status != HIOS_GFX_OK && status != HIOS_GFX_NOT_FOUND)
+            return desktop_boot_fail("input_pointer_move", (int)status);
         pointer_draw();
         return 0;
     }
