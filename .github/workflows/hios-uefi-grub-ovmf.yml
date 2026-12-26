@@ -23,10 +23,13 @@ on:
       - feature/display-dedicated-tcb-20261226
       - feature/display-startup-fault-injection-20261226
       - feature/display-resident-lifecycle-20261226
+      - feature/gop-pte-audit-20261226
     paths:
       - "bootstrap/**"
       - "patches/sel4-17.0.0/*.patch"
       - "tools/verify_hios_child_elf.py"
+      - "tools/apply_sel4_x64_execute_patch.py"
+      - "tools/verify_sel4_x64_wx_patch.py"
       - "tools/verify_multiboot2_framebuffer_header.py"
       - "tools/verify_uefi_image.py"
       - "tools/hios_build_manifest.py"
@@ -49,6 +52,8 @@ on:
       - "bootstrap/**"
       - "patches/sel4-17.0.0/*.patch"
       - "tools/verify_hios_child_elf.py"
+      - "tools/apply_sel4_x64_execute_patch.py"
+      - "tools/verify_sel4_x64_wx_patch.py"
       - "tools/verify_multiboot2_framebuffer_header.py"
       - "tools/verify_uefi_image.py"
       - "tools/hios_build_manifest.py"
@@ -639,6 +644,10 @@ jobs:
             echo "HIOS did not reject an Execute request for the GOP device frame"
             exit 1
           fi
+          if ! grep -Eq 'HIOS_GOP_PTE_AUDIT device=1 paddr=0x[0-9a-f]+ xd=1 pat=0 pcd=1 pwt=1 pat_index=3 pat_pa3=0 rw=1 present=1 execute_cap=0 memory_type=UC' "$SERIAL"; then
+            echo "HIOS did not read back an installed GOP PTE with XD=1 and PAT index 3 (UC)"
+            exit 1
+          fi
           if ! grep -Fq 'HIOS_ROOT_TASK_ENTERED display=gop stage=before_runtime_experiments' "$SERIAL"; then
             echo "HIOS root task did not render the early pre-experiment GOP checkpoint"
             exit 1
@@ -888,6 +897,11 @@ jobs:
                 exit 1
               fi
             done
+            if ! grep -Eq 'HIOS_GOP_PTE_AUDIT device=1 paddr=0x[0-9a-f]+ xd=1 pat=0 pcd=1 pwt=1 pat_index=3 pat_pa3=0 rw=1 present=1 execute_cap=0 memory_type=UC' "$run_serial"; then
+              echo "UEFI cold run $run_index/10 did not read back the expected GOP PTE XD/UC bits"
+              cat "$run_serial"
+              exit 1
+            fi
             if ! grep -Eq 'HIOS_DEBUG_SCREEN_READY cols=80 rows=[1-9][0-9]* cell_width=12 char_height=16 top_pixels=8 mapped_pages=' "$run_serial" ||
                ! grep -Eq 'HIOS_DEBUG_SCREEN_READBACK_PASS cols=80 rows=[1-9][0-9]* cell_width=12 char_height=16 top_pixels=8' "$run_serial"; then
               echo "UEFI cold run $run_index/10 did not verify the display-height console"
