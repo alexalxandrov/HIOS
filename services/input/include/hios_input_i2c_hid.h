@@ -61,6 +61,7 @@ typedef struct {
     uint32_t report_count;
     uint32_t collection_usage;
     uint32_t collection_usage_page;
+    uint32_t contact_collection_instance;
     uint16_t flags;
     uint8_t report_id;
     uint8_t usage_count;
