@@ -791,7 +791,7 @@ jobs:
               'HIOS_SERVICE_SHARED_MAP role=server vaddr=0x720000 source_unmapped=1 result=0' \
               'HIOS_SERVICE_SHARED_MAP role=client vaddr=0x720000 source_unmapped=1 result=0' \
               'HIOS_SERVICE_SHARED_MAP role=display vaddr=0x720000 source_unmapped=1 result=0' \
-              'HIOS_DISPLAY_SERVICE_TCB_READY role=display generation=1 separate_cspace=1 separate_vspace=1 private_ipc=1 notification=1 gop_frames=0' \
+              'HIOS_DISPLAY_SERVICE_TCB_READY role=display generation=1 separate_cspace=1 separate_vspace=1 private_ipc=1 notifications=2 gop_frames=0' \
               'HIOS_DISPLAY_SERVICE_IPC_PASS commands=ping,bad_operation,stale_generation response_badge_verified=1 bounded=1' \
               'HIOS_DISPLAY_SERVICE_TCB_PASS tcb=1 cspace=1 vspace=1 notification=1 private_ipc=1 source_revoke=1 resources_zero=1 supervisor_registry=1 gop_frames=0' \
               'HIOS_DISPLAY_SERVICE_GOP_AUTHORITY frames=0 physical_mapping=0 bootstrap_writer_retained=1' \
