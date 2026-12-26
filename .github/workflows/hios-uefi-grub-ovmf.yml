@@ -587,7 +587,7 @@ jobs:
             cat "$HMP_LOG"
             cat "$SERIAL"
             for required in \
-              'HIOS_INPUT_MOUSE_REPORTING enabled=1 ack=0xfa' \
+              'HIOS_INPUT_I8042_MOUSE_REPORTING enabled=1 ack=0xfa' \
               'HIOS_INPUT_DEVICE_ADDED' \
               'capabilities=0x00000002' \
               'capabilities=0x00000001' \
