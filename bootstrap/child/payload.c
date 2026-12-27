@@ -256,14 +256,19 @@ static int hios_vfs_rpc_client_call(
             HIOS_VFS_RPC_ENDPOINT_REQUEST_LABEL, 0, 0, 0),
         seL4_Null, seL4_Null, seL4_Null, seL4_Null);
     __asm__ volatile("mfence" ::: "memory");
-    if (seL4_MessageInfo_get_label(reply) != HIOS_VFS_RPC_ENDPOINT_REPLY_LABEL ||
-        seL4_MessageInfo_get_length(reply) != 0 ||
-        seL4_MessageInfo_get_extraCaps(reply) != 0 ||
-        shared->transport_status != (int32_t)expected_transport ||
-        shared->response.magic != HIOS_VFS_RPC_MAGIC ||
-        shared->response.version != HIOS_VFS_RPC_VERSION ||
-        shared->response.sequence != sequence)
-        return -1;
+    if (seL4_MessageInfo_get_label(reply) != HIOS_VFS_RPC_ENDPOINT_REPLY_LABEL)
+        return -301;
+    if (seL4_MessageInfo_get_length(reply) != 0 ||
+        seL4_MessageInfo_get_extraCaps(reply) != 0)
+        return -302;
+    if (shared->transport_status != (int32_t)expected_transport)
+        return -303;
+    if (shared->response.magic != HIOS_VFS_RPC_MAGIC)
+        return -304;
+    if (shared->response.version != HIOS_VFS_RPC_VERSION)
+        return -305;
+    if (shared->response.sequence != sequence)
+        return -306;
     return 0;
 }
 
@@ -356,9 +361,10 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(void)
         return -211;
 
     /* Replaying CLOSEDIR must be rejected by the monotonic session sequence. */
-    if (hios_vfs_rpc_client_call(shared, 8u, HIOS_VFS_RPC_OP_CLOSEDIR,
-            NULL, 0u, directory, 0u, 0u, HIOS_VFS_RPC_REPLAY) != 0)
-        return -213;
+    const int replay_transport = hios_vfs_rpc_client_call(
+        shared, 8u, HIOS_VFS_RPC_OP_CLOSEDIR, NULL, 0u,
+        directory, 0u, 0u, HIOS_VFS_RPC_REPLAY);
+    if (replay_transport != 0) return replay_transport;
     if (shared->response.status != HIOS_VFS_STALE_HANDLE)
         return -214;
 
