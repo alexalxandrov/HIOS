@@ -102,11 +102,14 @@ static void hios_service_report(seL4_Word role, seL4_Word generation,
     }
 }
 
+static int hios_service_vfs_rpc_client_test(uint64_t expected_page_cookie);
+
 __attribute__((noreturn, no_stack_protector))
 static void hios_service_server(seL4_Word generation, seL4_Word flags)
 {
     const seL4_Word notification_tag = flags >> HIOS_SERVICE_NOTIFICATION_TAG_SHIFT;
-    if (hios_service_validate_cspace(notification_tag, 0) != 0) {
+    if (hios_service_validate_cspace(
+            notification_tag, (flags & HIOS_SERVICE_MODE_VFS_CLIENT) != 0u) != 0) {
         hios_service_report(HIOS_SERVICE_ROLE_SERVER, generation,
                             HIOS_SERVICE_STATUS_BAD_MESSAGE, 0);
     }
@@ -155,6 +158,15 @@ static void hios_service_server(seL4_Word generation, seL4_Word flags)
         seL4_Word mr3 = status;
         seL4_SendWithMRs(2, seL4_MessageInfo_new(HIOS_SERVICE_REPLY_LABEL, 0, 0, 4),
                          &mr0, &mr1, &mr2, &mr3);
+    }
+
+    const int vfs_client_result =
+        hios_service_vfs_rpc_client_test(HIOS_VFS_CLIENT_PAGE_COOKIE_2);
+    if (vfs_client_result != 0) {
+        const seL4_Word diagnostic = vfs_client_result < 0
+            ? (seL4_Word)(-vfs_client_result) : 0u;
+        hios_service_report(HIOS_SERVICE_ROLE_SERVER, generation,
+                            HIOS_SERVICE_STATUS_BAD_MESSAGE, diagnostic);
     }
 
     seL4_Word notification_badge = 0;
@@ -282,7 +294,8 @@ static int hios_vfs_rpc_client_call(
     return 0;
 }
 
-__attribute__((noinline)) static int hios_service_vfs_rpc_client_test(void)
+__attribute__((noinline)) static int hios_service_vfs_rpc_client_test(
+    uint64_t expected_page_cookie)
 {
     static const char expected[] = "HIOS VFS RPC endpoint OK";
     static const char expected_name[] = "hello.txt";
@@ -302,6 +315,10 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(void)
         seL4_Yield();
     }
     if (ready == 0u) return -1100;
+    if (shared->page_cookie != expected_page_cookie ||
+        shared->peer_session == 0u ||
+        shared->peer_session == shared->session)
+        return -1104;
     seL4_SendWithMRs(6, seL4_MessageInfo_new(
         HIOS_VFS_RPC_ENDPOINT_CLIENT_READY_LABEL, 0, 0, 0),
         seL4_Null, seL4_Null, seL4_Null, seL4_Null);
@@ -381,6 +398,17 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(void)
             : (uint32_t)shared->response.status;
         return (int)(-(int32_t)(500u + observed));
     }
+
+    /* A valid peer session token must not authorize this caller's badge. */
+    const uint64_t own_session = shared->session;
+    shared->session = shared->peer_session;
+    const int cross_client = hios_vfs_rpc_client_call(
+        shared, 10u, HIOS_VFS_RPC_OP_STAT, "/hello.txt", 10u,
+        0u, 0u, 0u, HIOS_VFS_RPC_UNAUTHORIZED);
+    shared->session = own_session;
+    if (cross_client != 0 ||
+        shared->response.status != HIOS_VFS_PERMISSION_DENIED)
+        return -212;
 
     /* The isolated server must complete session revocation and unmount before
      * the client reports success to Bootstrap. Yield is bounded and explicit. */
@@ -516,7 +544,8 @@ static void hios_service_client(seL4_Word generation, seL4_Word flags)
         }
     }
 
-    const int vfs_test_result = hios_service_vfs_rpc_client_test();
+    const int vfs_test_result =
+        hios_service_vfs_rpc_client_test(HIOS_VFS_CLIENT_PAGE_COOKIE_1);
     if (vfs_test_result != 0) {
         const seL4_Word diagnostic = vfs_test_result < 0
             ? (seL4_Word)(-vfs_test_result) : 4u;
