@@ -2,6 +2,8 @@
 
 Implementation branch: `feature/fs01-isolated-vfs-20261227`.
 
+The current documentation checkpoint is being validated at its exact branch head; the executable VFS/QEMU baseline below is already green on the immediately preceding source revision.
+
 - Dedicated VFS service TCB with separate CSpace/VSpace, receive-only endpoint, read-only fixture backend, client shared-page mapping, RPC dispatch outside Bootstrap, replay rejection, session revoke/unmount and supervised restart are implemented in the branch.
 - Two-client VFS integration is now exercised in QEMU: distinct badges/pages, peer-session denial, replay rejection, session revocation and unmount. The required structured markers include `HIOS_VFS_MULTI_CLIENT_PASS clients=2 distinct_badges=1 distinct_pages=1 peer_session_denied=1 replay_rejected=1 session_revoked=1 unmounted=1` and `HIOS_VFS_SERVER_ALL_REQUESTS_PASS`.
 - Exact-head QEMU workflow [#52128776705](https://github.com/alexalxandrov/HIOS/actions/runs/52128776705): **PASS** on `9d0d905d7b5af4e6d0dae9c794eb780bfa15f0fe`. Generated ELF/BootInfo checks, 10/10 independent cold boots, isolated VFS two-client checks, Supervisor timeout/rollback fault matrix and evidence upload passed.
