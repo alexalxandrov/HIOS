@@ -868,6 +868,31 @@ static int test_internal_journal_reader_and_jbd2_scanner_integration(void)
     CHECK(plan[1].sequence == 7u);
     CHECK(plan[1].target_block == 10u);
     CHECK(plan[1].journal_block == 4u);
+    /* In-range superblock/metadata targets are permitted destinations. */
+    plan[0].target_block = 1u;
+    CHECK(hios_ext4_journal_reader_validate_manifest_targets(
+          &reader, &jbd2_info, plan, scan_result.plan_entry_count) ==
+          HIOS_EXT4_OK);
+    CHECK(plan[0].target_block == 1u);
+    CHECK(plan[1].target_block == 10u);
+
+    /* The journal must not overwrite its own data or extent-index blocks. */
+    plan[0].target_block = 18u; /* physical journal payload block */
+    CHECK(hios_ext4_journal_reader_validate_manifest_targets(
+          &reader, &jbd2_info, plan, scan_result.plan_entry_count) ==
+          HIOS_EXT4_CORRUPT_METADATA);
+    CHECK(plan[0].target_block == 18u);
+    CHECK(plan[1].target_block == 10u);
+
+    plan[0].target_block = 0u; /* reserved before s_first_data_block in 1 KiB ext4 */
+    CHECK(hios_ext4_journal_reader_validate_manifest_targets(
+          &reader, &jbd2_info, plan, scan_result.plan_entry_count) ==
+          HIOS_EXT4_CORRUPT_METADATA);
+    plan[0].target_block = 1u;
+    plan[1].target_block = (uint32_t)reader.volume.filesystem_block_count;
+    CHECK(hios_ext4_journal_reader_validate_manifest_targets(
+          &reader, &jbd2_info, plan, scan_result.plan_entry_count) ==
+          HIOS_EXT4_CORRUPT_METADATA);
     return 0;
 }
 

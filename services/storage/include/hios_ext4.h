@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #include "hios_block.h"
+#include "hios_jbd2.h"
 
 #define HIOS_EXT4_SUPERBLOCK_BYTES 1024u
 #define HIOS_EXT4_SUPERBLOCK_OFFSET 1024u
@@ -196,6 +197,22 @@ int hios_ext4_journal_reader_read_block(
     uint32_t journal_block,
     void *destination,
     size_t destination_bytes);
+
+/*
+ * Validate a JBD2 candidate manifest against this ext4 volume's destination
+ * policy. Targets must lie at or after s_first_data_block and below the
+ * filesystem end. All in-range filesystem blocks (including superblock/GDT/
+ * bitmap/inode-table metadata) remain possible journal targets, but a target
+ * may not alias any data or extent-index block belonging to the journal inode.
+ *
+ * The plan is sorted temporarily and restored to logical journal order.
+ * The backing image must remain immutable throughout this operation.
+ */
+hios_ext4_status_t hios_ext4_journal_reader_validate_manifest_targets(
+    hios_ext4_journal_reader_t *reader,
+    const hios_jbd2_superblock_info_t *jbd2,
+    hios_jbd2_plan_entry_t *entries,
+    uint32_t entry_count);
 
 /* Compatibility helper that returns only the validated J0 metadata. */
 hios_ext4_status_t hios_ext4_journal_read_superblock(

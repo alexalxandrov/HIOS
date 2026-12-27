@@ -771,7 +771,29 @@ typedef struct {
     uint32_t group_number;
     uint8_t valid;
     hios_ext4_group_info_t group_info;
+    const hios_jbd2_plan_entry_t *target_entries;
+    uint32_t target_count;
 } hios_ext4_journal_block_validator_t;
+
+
+static int journal_plan_contains_target(
+    const hios_ext4_journal_block_validator_t *validator,
+    uint32_t target_block)
+{
+    uint32_t low = 0u;
+    uint32_t high = validator->target_count;
+    while (low < high) {
+        const uint32_t middle = low + (high - low) / 2u;
+        const uint32_t candidate =
+            validator->target_entries[middle].target_block;
+        if (candidate < target_block)
+            low = middle + 1u;
+        else
+            high = middle;
+    }
+    return low < validator->target_count &&
+           validator->target_entries[low].target_block == target_block;
+}
 
 static int ext4_power_of_u32(uint32_t value, uint32_t base)
 {
@@ -866,6 +888,9 @@ static hios_ext4_status_t journal_validate_physical_block(
 
     const uint32_t bitmap_index = (uint32_t)(physical_block - group_first);
     if (!bitmap_bit_is_set((const uint8_t *)scratch, bitmap_index))
+        return HIOS_EXT4_CORRUPT_METADATA;
+    if (validator->target_entries != NULL &&
+        journal_plan_contains_target(validator, physical_block))
         return HIOS_EXT4_CORRUPT_METADATA;
     return HIOS_EXT4_OK;
 }
@@ -1079,6 +1104,96 @@ static int ext4_ranges_overlap(
     return left < right + b_bytes && right < left + a_bytes;
 }
 
+
+static int ext4_sequence_after(uint32_t left, uint32_t right)
+{
+    const uint32_t difference = left - right;
+    return difference != 0u && difference < UINT32_C(0x80000000);
+}
+
+static uint32_t ext4_plan_ring_distance(
+    const hios_jbd2_superblock_info_t *jbd2,
+    uint32_t journal_block)
+{
+    const uint32_t capacity =
+        jbd2->max_length_blocks - jbd2->first_log_block;
+    if (journal_block >= jbd2->start_block)
+        return journal_block - jbd2->start_block;
+    return capacity - (jbd2->start_block - journal_block);
+}
+
+/* mode 0 sorts by target for the journal-self-alias merge scan;
+ * mode 1 restores committed log order after validation. */
+static int ext4_plan_entry_less(
+    const hios_jbd2_plan_entry_t *left,
+    const hios_jbd2_plan_entry_t *right,
+    const hios_jbd2_superblock_info_t *jbd2,
+    int mode)
+{
+    if (mode == 0) {
+        if (left->target_block != right->target_block)
+            return left->target_block < right->target_block;
+        if (left->sequence != right->sequence)
+            return ext4_sequence_after(right->sequence, left->sequence);
+        if (left->kind != right->kind)
+            return left->kind < right->kind;
+        return left->journal_block < right->journal_block;
+    }
+
+    if (left->sequence != right->sequence)
+        return ext4_sequence_after(right->sequence, left->sequence);
+    return ext4_plan_ring_distance(jbd2, left->journal_block) <
+           ext4_plan_ring_distance(jbd2, right->journal_block);
+}
+
+static void ext4_plan_swap(
+    hios_jbd2_plan_entry_t *left,
+    hios_jbd2_plan_entry_t *right)
+{
+    const hios_jbd2_plan_entry_t temporary = *left;
+    *left = *right;
+    *right = temporary;
+}
+
+static void ext4_plan_sift_down(
+    hios_jbd2_plan_entry_t *entries,
+    size_t root,
+    size_t count,
+    const hios_jbd2_superblock_info_t *jbd2,
+    int mode)
+{
+    for (;;) {
+        const size_t left_child = root * 2u + 1u;
+        if (left_child >= count) return;
+        size_t larger = left_child;
+        const size_t right_child = left_child + 1u;
+        if (right_child < count &&
+            ext4_plan_entry_less(&entries[larger], &entries[right_child],
+                                 jbd2, mode))
+            larger = right_child;
+        if (!ext4_plan_entry_less(&entries[root], &entries[larger],
+                                  jbd2, mode))
+            return;
+        ext4_plan_swap(&entries[root], &entries[larger]);
+        root = larger;
+    }
+}
+
+static void ext4_plan_heapsort(
+    hios_jbd2_plan_entry_t *entries,
+    uint32_t count,
+    const hios_jbd2_superblock_info_t *jbd2,
+    int mode)
+{
+    if (count < 2u) return;
+    for (size_t start = (size_t)count / 2u; start > 0u; --start)
+        ext4_plan_sift_down(entries, start - 1u, count, jbd2, mode);
+    for (size_t end = count; end > 1u; --end) {
+        ext4_plan_swap(&entries[0], &entries[end - 1u]);
+        ext4_plan_sift_down(entries, 0u, end - 1u, jbd2, mode);
+    }
+}
+
 hios_ext4_status_t hios_ext4_journal_reader_open(
     const hios_block_device_t *device,
     uint64_t partition_start_lba,
@@ -1271,6 +1386,106 @@ int hios_ext4_journal_reader_read_block(
         destination, destination_bytes, &bytes_read,
         reader->workspace, reader->workspace_bytes);
     return status == HIOS_EXT4_OK && bytes_read == block_size ? 0 : -1;
+}
+
+
+hios_ext4_status_t hios_ext4_journal_reader_validate_manifest_targets(
+    hios_ext4_journal_reader_t *reader,
+    const hios_jbd2_superblock_info_t *jbd2,
+    hios_jbd2_plan_entry_t *entries,
+    uint32_t entry_count)
+{
+    if (reader == NULL || jbd2 == NULL ||
+        (entry_count != 0u && entries == NULL))
+        return HIOS_EXT4_BAD_ARGUMENT;
+    if (reader->magic != UINT32_C(0x484a5231) ||
+        reader->workspace == NULL ||
+        reader->volume.magic != UINT32_C(0x48344556))
+        return HIOS_EXT4_BAD_ARGUMENT;
+    if (entry_count > HIOS_JBD2_MAX_PLAN_ENTRIES)
+        return HIOS_EXT4_UNSUPPORTED;
+    if (entry_count == 0u) return HIOS_EXT4_OK;
+
+    const uint32_t block_size = reader->volume.block_size;
+    if (block_size == 0u ||
+        reader->workspace_bytes < (size_t)block_size * 2u ||
+        jbd2->block_size != block_size ||
+        jbd2->start_block < jbd2->first_log_block ||
+        jbd2->start_block >= jbd2->max_length_blocks ||
+        jbd2->max_length_blocks <= jbd2->first_log_block ||
+        (uint64_t)jbd2->max_length_blocks * block_size >
+            reader->info.file_bytes)
+        return HIOS_EXT4_BAD_ARGUMENT;
+
+    const size_t entries_bytes =
+        (size_t)entry_count * sizeof(entries[0]);
+    if (ext4_ranges_overlap(entries, entries_bytes, reader, sizeof(*reader)) ||
+        ext4_ranges_overlap(entries, entries_bytes,
+                            reader->workspace, reader->workspace_bytes) ||
+        ext4_ranges_overlap(entries, entries_bytes,
+                            reader->volume.device,
+                            sizeof(*reader->volume.device)))
+        return HIOS_EXT4_BAD_ARGUMENT;
+
+    for (uint32_t index = 0u; index < entry_count; ++index) {
+        if (entries[index].target_block < reader->volume.first_data_block ||
+            entries[index].target_block >=
+                reader->volume.filesystem_block_count ||
+            entries[index].journal_block < jbd2->first_log_block ||
+            entries[index].journal_block >= jbd2->max_length_blocks ||
+            (entries[index].kind != HIOS_JBD2_PLAN_DATA &&
+             entries[index].kind != HIOS_JBD2_PLAN_REVOKE) ||
+            (entries[index].disposition !=
+                 HIOS_JBD2_PLAN_DISPOSITION_ACTIVE &&
+             entries[index].disposition !=
+                 HIOS_JBD2_PLAN_DISPOSITION_REVOKED) ||
+            (entries[index].kind == HIOS_JBD2_PLAN_REVOKE &&
+             entries[index].disposition !=
+                 HIOS_JBD2_PLAN_DISPOSITION_ACTIVE))
+            return HIOS_EXT4_CORRUPT_METADATA;
+    }
+
+    ext4_plan_heapsort(entries, entry_count, jbd2, 0);
+
+    hios_ext4_status_t status = HIOS_EXT4_OK;
+    const uint64_t journal_blocks64 =
+        reader->inode.size / reader->volume.block_size;
+    if (journal_blocks64 == 0u ||
+        journal_blocks64 > HIOS_EXT4_MAX_JOURNAL_BLOCKS) {
+        status = HIOS_EXT4_UNSUPPORTED;
+        goto restore_order;
+    }
+
+    hios_ext4_journal_block_validator_t validator;
+    memset(&validator, 0, sizeof(validator));
+    validator.target_entries = entries;
+    validator.target_count = entry_count;
+
+    uint8_t *allocation_workspace =
+        (uint8_t *)reader->workspace + block_size;
+    for (uint32_t logical = 0u;
+         logical < (uint32_t)journal_blocks64; ++logical) {
+        uint32_t physical_block = 0u;
+        int is_hole = 1;
+        status = extent_map_block(
+            &reader->volume, reader->inode.extent_root, logical,
+            reader->workspace, block_size,
+            allocation_workspace, block_size,
+            journal_blocks64, &validator, &physical_block, &is_hole);
+        if (status != HIOS_EXT4_OK) goto restore_order;
+        if (is_hole || physical_block == 0u) {
+            status = HIOS_EXT4_CORRUPT_METADATA;
+            goto restore_order;
+        }
+        status = journal_validate_physical_block(
+            &reader->volume, physical_block, allocation_workspace,
+            block_size, &validator);
+        if (status != HIOS_EXT4_OK) goto restore_order;
+    }
+
+restore_order:
+    ext4_plan_heapsort(entries, entry_count, jbd2, 1);
+    return status;
 }
 
 hios_ext4_status_t hios_ext4_read(
