@@ -1,5 +1,6 @@
 /* HIOS Stage 1 desktop boot-render host regression. SPDX-License-Identifier: MIT. */
 #include "hios_desktop_boot.h"
+#include "hios_gfx_window_chrome.h"
 
 #include <assert.h>
 #include <stdint.h>
@@ -12,6 +13,34 @@
 #define TEST_BYTES ((size_t)TEST_STRIDE * TEST_HEIGHT)
 
 static uint32_t fake_gop[TEST_WIDTH * TEST_HEIGHT];
+static int32_t pointer_test_x = (int32_t)(TEST_WIDTH / 2u);
+static int32_t pointer_test_y = (int32_t)(TEST_HEIGHT / 2u);
+
+static void dispatch_pointer_move_to(int32_t x, int32_t y)
+{
+    hios_input_event_t event;
+    memset(&event, 0, sizeof(event));
+    event.timestamp_ns = 2u;
+    event.device_id = 2u;
+    event.type = HIOS_INPUT_EVENT_POINTER_MOTION;
+    event.data.pointer_motion.delta_x_16_16 = (x - pointer_test_x) * 65536;
+    event.data.pointer_motion.delta_y_16_16 = (y - pointer_test_y) * 65536;
+    assert(hios_desktop_boot_dispatch_input(&event) == 0);
+    pointer_test_x = x;
+    pointer_test_y = y;
+}
+
+static void dispatch_pointer_button(int pressed)
+{
+    hios_input_event_t event;
+    memset(&event, 0, sizeof(event));
+    event.timestamp_ns = 3u;
+    event.device_id = 2u;
+    event.type = HIOS_INPUT_EVENT_POINTER_BUTTON;
+    event.data.pointer_button.button = 1u;
+    event.data.pointer_button.pressed = (uint8_t)(pressed != 0);
+    assert(hios_desktop_boot_dispatch_input(&event) == 0);
+}
 
 static void dispatch_key(uint16_t usage)
 {
@@ -99,6 +128,53 @@ int main(void)
     const uint64_t files_preview = framebuffer_checksum();
     assert(files_preview != launcher_open);
     assert(files_preview != before_launcher);
+
+    /* Menu items are actionable: click HIOS, then accept ABOUT HIOS. */
+    const uint64_t before_menu = framebuffer_checksum();
+    dispatch_pointer_move_to(80, 16);
+    dispatch_pointer_button(1);
+    dispatch_key(0x28u);
+    const uint64_t menu_action = framebuffer_checksum();
+    assert(menu_action != before_menu);
+
+    /* Titlebar dragging remains live after menu routing is enabled. */
+    hios_gfx_window_chrome_hit_t chrome_hit = HIOS_GFX_WINDOW_CHROME_HIT_NONE;
+    int32_t titlebar_x = -1, titlebar_y = -1;
+    for (int32_t y = 0; y < 40 && titlebar_x < 0; ++y) {
+        for (int32_t x = 0; x < 180; ++x) {
+            assert(hios_gfx_window_chrome_hit_test(
+                &HIOS_GFX_WINDOW_CHROME_DARK, 832, 520, x, y,
+                &chrome_hit) == HIOS_GFX_OK);
+            if (chrome_hit == HIOS_GFX_WINDOW_CHROME_HIT_TITLEBAR) {
+                titlebar_x = x; titlebar_y = y; break;
+            }
+        }
+    }
+    assert(titlebar_x >= 0 && titlebar_y >= 0);
+    dispatch_pointer_move_to(224 + titlebar_x, 140 + titlebar_y);
+    dispatch_pointer_button(1);
+    dispatch_pointer_move_to(256 + titlebar_x, 164 + titlebar_y);
+    dispatch_pointer_button(0);
+    const uint64_t dragged_window = framebuffer_checksum();
+    assert(dragged_window != menu_action);
+
+    /* Close hides the preview window while the desktop shell remains usable. */
+    int32_t close_x = -1, close_y = -1;
+    for (int32_t y = 0; y < 40 && close_x < 0; ++y) {
+        for (int32_t x = 0; x < 180; ++x) {
+            assert(hios_gfx_window_chrome_hit_test(
+                &HIOS_GFX_WINDOW_CHROME_DARK, 832, 520, x, y,
+                &chrome_hit) == HIOS_GFX_OK);
+            if (chrome_hit == HIOS_GFX_WINDOW_CHROME_HIT_CLOSE) {
+                close_x = x; close_y = y; break;
+            }
+        }
+    }
+    assert(close_x >= 0 && close_y >= 0);
+    dispatch_pointer_move_to(256 + close_x, 164 + close_y);
+    dispatch_pointer_button(1);
+    const uint64_t closed_window = framebuffer_checksum();
+    assert(closed_window != dragged_window);
 
     printf("HIOS_DESKTOP_APP_PREVIEW_HOST_TEST_PASSED app=FILES backend=preview\n");
     printf("HIOS_DESKTOP_BOOT_HOST_TEST_PASSED mode=%ux%u bytes=%zu samples=%u checksum=0x%016llx input_states=3\n",
