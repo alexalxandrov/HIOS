@@ -1576,7 +1576,6 @@ static int ext4_plan_entry_equal(
 
 hios_ext4_status_t hios_ext4_journal_reader_build_recovery_snapshot(
     hios_ext4_journal_reader_t *reader,
-    const hios_jbd2_superblock_info_t *jbd2,
     uint32_t max_scan_blocks,
     void *scan_workspace,
     size_t scan_workspace_bytes,
@@ -1586,7 +1585,7 @@ hios_ext4_status_t hios_ext4_journal_reader_build_recovery_snapshot(
     uint32_t snapshot_capacity,
     hios_ext4_recovery_snapshot_t *snapshot)
 {
-    if (reader == NULL || jbd2 == NULL || scan_workspace == NULL ||
+    if (reader == NULL || scan_workspace == NULL ||
         snapshot_entries == NULL || snapshot == NULL)
         return HIOS_EXT4_BAD_ARGUMENT;
     if (reader->magic != UINT32_C(0x484a5231) ||
@@ -1620,7 +1619,6 @@ hios_ext4_status_t hios_ext4_journal_reader_build_recovery_snapshot(
      * reader->workspace internally while the scanner owns scan_workspace.
      */
     if (ext4_ranges_overlap(snapshot, sizeof(*snapshot), reader, sizeof(*reader)) ||
-        ext4_ranges_overlap(snapshot, sizeof(*snapshot), jbd2, sizeof(*jbd2)) ||
         ext4_ranges_overlap(snapshot, sizeof(*snapshot),
                             reader->workspace, reader->workspace_bytes) ||
         ext4_ranges_overlap(snapshot, sizeof(*snapshot),
@@ -1635,8 +1633,6 @@ hios_ext4_status_t hios_ext4_journal_reader_build_recovery_snapshot(
         ext4_ranges_overlap(snapshot_entries, snapshot_bytes,
                             reader, sizeof(*reader)) ||
         ext4_ranges_overlap(snapshot_entries, snapshot_bytes,
-                            jbd2, sizeof(*jbd2)) ||
-        ext4_ranges_overlap(snapshot_entries, snapshot_bytes,
                             reader->workspace, reader->workspace_bytes) ||
         ext4_ranges_overlap(snapshot_entries, snapshot_bytes,
                             scan_workspace, scan_bytes) ||
@@ -1648,8 +1644,6 @@ hios_ext4_status_t hios_ext4_journal_reader_build_recovery_snapshot(
         ext4_ranges_overlap(candidate_entries, candidate_bytes,
                             reader, sizeof(*reader)) ||
         ext4_ranges_overlap(candidate_entries, candidate_bytes,
-                            jbd2, sizeof(*jbd2)) ||
-        ext4_ranges_overlap(candidate_entries, candidate_bytes,
                             reader->workspace, reader->workspace_bytes) ||
         ext4_ranges_overlap(candidate_entries, candidate_bytes,
                             scan_workspace, scan_bytes) ||
@@ -1659,17 +1653,37 @@ hios_ext4_status_t hios_ext4_journal_reader_build_recovery_snapshot(
         ext4_ranges_overlap(scan_workspace, scan_bytes,
                             reader, sizeof(*reader)) ||
         ext4_ranges_overlap(scan_workspace, scan_bytes,
-                            jbd2, sizeof(*jbd2)) ||
-        ext4_ranges_overlap(scan_workspace, scan_bytes,
                             reader->workspace, reader->workspace_bytes))
         return HIOS_EXT4_BAD_ARGUMENT;
 
     memset(snapshot, 0, sizeof(*snapshot));
     memset(snapshot_entries, 0, snapshot_bytes);
 
+    /*
+     * Do not trust a caller-owned parsed JBD2 structure. Re-read logical
+     * journal block zero through the validated internal inode map, re-check
+     * ext4 UUID binding, geometry, feature masks and the JBD2 superblock CRC,
+     * then use this local parse result for the authoritative scan.
+     */
+    if (hios_ext4_journal_reader_read_block(
+            reader, 0u, scan_workspace, block_size) != 0) {
+        memset(snapshot, 0, sizeof(*snapshot));
+        memset(snapshot_entries, 0, snapshot_bytes);
+        return HIOS_EXT4_BLOCK_ERROR;
+    }
+    hios_jbd2_superblock_info_t fresh_jbd2;
+    hios_jbd2_status_t parse_status = hios_jbd2_parse_superblock(
+        scan_workspace, block_size, block_size, reader->info.file_bytes,
+        reader->info.filesystem_uuid, &fresh_jbd2);
+    if (parse_status != HIOS_JBD2_OK) {
+        memset(snapshot, 0, sizeof(*snapshot));
+        memset(snapshot_entries, 0, snapshot_bytes);
+        return HIOS_EXT4_CORRUPT_METADATA;
+    }
+
     hios_jbd2_scan_request_t request;
     memset(&request, 0, sizeof(request));
-    request.superblock = jbd2;
+    request.superblock = &fresh_jbd2;
     request.filesystem_block_count =
         (uint32_t)reader->volume.filesystem_block_count;
     request.max_scan_blocks = max_scan_blocks;
@@ -1717,7 +1731,7 @@ hios_ext4_status_t hios_ext4_journal_reader_build_recovery_snapshot(
 
     hios_ext4_status_t status =
         hios_ext4_journal_reader_validate_manifest_targets(
-            reader, jbd2, snapshot_entries, scan_result.plan_entry_count);
+            reader, &fresh_jbd2, snapshot_entries, scan_result.plan_entry_count);
     if (status != HIOS_EXT4_OK) {
         memset(snapshot_entries, 0, snapshot_bytes);
         return status;
@@ -1741,7 +1755,7 @@ hios_ext4_status_t hios_ext4_journal_reader_build_recovery_snapshot(
     snapshot->empty = scan_result.empty;
     memcpy(snapshot->filesystem_uuid, reader->info.filesystem_uuid,
            sizeof(snapshot->filesystem_uuid));
-    memcpy(snapshot->journal_uuid, jbd2->uuid,
+    memcpy(snapshot->journal_uuid, fresh_jbd2.uuid,
            sizeof(snapshot->journal_uuid));
     return HIOS_EXT4_OK;
 }
