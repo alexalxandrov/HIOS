@@ -198,6 +198,7 @@ static void build_fat32(void)
     put32(fat1 + 4u, 0xffffffffu);
     put32(fat1 + 8u, 0x0fffffffu);  /* root cluster 2: EOC */
     put32(fat1 + 12u, 0x0fffffffu); /* HELLO.TXT cluster 3: EOC */
+    put32(fat1 + 16u, 0x0fffffffu); /* CP866 short-name file cluster 4: EOC */
     memcpy(fat2, fat1, (size_t)FAT_SECTORS * BLOCK_SIZE);
 
     uint8_t *root = partition_sector(DATA_START);
@@ -208,7 +209,17 @@ static void build_fat32(void)
     put16(root + 26u, 3u); /* low cluster word */
     put32(root + 28u, 12u);
 
+    const uint8_t cp866_short_name[11] = {
+        0x92u, 0x85u, 0x91u, 0x92u, ' ', ' ', ' ', ' ', 'T', 'X', 'T'
+    };
+    memcpy(root + 32u, cp866_short_name, sizeof(cp866_short_name));
+    root[43u] = 0x20u; /* archive */
+    put16(root + 52u, 0u); /* high cluster word */
+    put16(root + 58u, 4u); /* low cluster word */
+    put32(root + 60u, 4u);
+
     memcpy(partition_sector(DATA_START + 1u), "hello world!", 12u);
+    memcpy(partition_sector(DATA_START + 2u), "test", 4u);
 }
 
 static void build_disk(void)
