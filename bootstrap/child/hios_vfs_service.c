@@ -283,7 +283,13 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
             &hios_vfs_service_namespace, mount_id) != HIOS_VFS_OK)
         result = -1;
 
-    shared->transport_status = result == 0 ? (int32_t)HIOS_VFS_RPC_OK : -1005;
+    /*
+     * Keep transport_status bound to the final RPC reply until the client
+     * has consumed it. Service teardown status uses an independent word.
+     */
+    shared->legacy[6] = result == 0
+        ? (uint64_t)(int64_t)HIOS_VFS_RPC_OK
+        : (uint64_t)(int64_t)-1005;
     __asm__ volatile("mfence" ::: "memory");
     shared->reserved = result == 0
         ? HIOS_VFS_RPC_SERVER_DONE_MARKER
