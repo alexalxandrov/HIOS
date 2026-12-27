@@ -171,17 +171,20 @@ jobs:
           KERNEL="$RUNNER_TEMP/hios-workspace/kernel"
           NX_PATCH="$GITHUB_WORKSPACE/patches/sel4-17.0.0/0001-x86-64-require-nx-and-enable-nxe.patch"
           FRAMEBUFFER_PATCH="$GITHUB_WORKSPACE/patches/sel4-17.0.0/0002-multiboot2-request-framebuffer.patch"
+          GOP_FORMAT_PATCH="$GITHUB_WORKSPACE/patches/sel4-17.0.0/0003-multiboot2-preserve-gop-channel-masks.patch"
           EXEC_SCRIPT="$GITHUB_WORKSPACE/tools/apply_sel4_x64_execute_patch.py"
           git -C "$KERNEL" apply --check "$NX_PATCH"
           git -C "$KERNEL" apply "$NX_PATCH"
           git -C "$KERNEL" apply --check "$FRAMEBUFFER_PATCH"
           git -C "$KERNEL" apply "$FRAMEBUFFER_PATCH"
+          git -C "$KERNEL" apply --check "$GOP_FORMAT_PATCH"
+          git -C "$KERNEL" apply "$GOP_FORMAT_PATCH"
           python3 "$EXEC_SCRIPT" "$KERNEL"
           python3 "$GITHUB_WORKSPACE/tools/verify_sel4_x64_wx_patch.py" "$KERNEL"
           git -C "$KERNEL" diff --check
           git -C "$KERNEL" diff --stat
           git -C "$KERNEL" diff --binary > "$RUNNER_TEMP/hios-kernel-patch.diff"
-          sha256sum "$NX_PATCH" "$FRAMEBUFFER_PATCH" "$EXEC_SCRIPT" | tee "$RUNNER_TEMP/hios-kernel-patch.sha256"
+          sha256sum "$NX_PATCH" "$FRAMEBUFFER_PATCH" "$GOP_FORMAT_PATCH" "$EXEC_SCRIPT" | tee "$RUNNER_TEMP/hios-kernel-patch.sha256"
           cat "$RUNNER_TEMP/hios-kernel-patch.sha256" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Stage HIOS root-task project in pinned tutorial workspace
