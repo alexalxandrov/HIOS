@@ -179,10 +179,8 @@ static int hios_vfs_service_private_store_probe(void)
     hios_vfs_recovery_store_t *store =
         (hios_vfs_recovery_store_t *)(uintptr_t)
             HIOS_VFS_SERVICE_PRIVATE_SNAPSHOT_VADDR;
-    hios_ext4_recovery_snapshot_t summary, observed;
-    hios_jbd2_plan_entry_t entry, copied;
-    memset(&summary, 0, sizeof(summary));
-    memset(&entry, 0, sizeof(entry));
+    hios_ext4_recovery_snapshot_t summary = {0};
+    hios_jbd2_plan_entry_t entry = {0};
 
     if (sizeof(*store) > 4096u ||
         hios_vfs_recovery_store_init(store, 4096u) !=
@@ -208,28 +206,27 @@ static int hios_vfs_service_private_store_probe(void)
             HIOS_VFS_RECOVERY_STORE_OK)
         return -2;
 
-    /* Prove that private storage owns a copy, not the caller's memory. */
+    /* Prove copy-in isolation by mutating the caller-owned source objects. */
     entry.target_block = 99u;
     summary.filesystem_uuid[0] = 0xffu;
-    if (hios_vfs_recovery_store_read_summary(
-            store, 4096u, &observed) != HIOS_VFS_RECOVERY_STORE_OK ||
-        observed.filesystem_uuid[0] != 0x41u ||
-        observed.journal_uuid[15] != 0x42u ||
-        observed.entry_count != 1u ||
-        hios_vfs_recovery_store_read_entry(
-            store, 4096u, 0u, &copied) != HIOS_VFS_RECOVERY_STORE_OK ||
-        copied.target_block != 7u ||
-        copied.kind != HIOS_JBD2_PLAN_DATA)
+    if (store->summary.filesystem_uuid[0] != 0x41u ||
+        store->summary.journal_uuid[15] != 0x42u ||
+        store->summary.entry_count != 1u ||
+        store->entries[0].target_block != 7u ||
+        store->entries[0].kind != HIOS_JBD2_PLAN_DATA)
         return -3;
 
     if (hios_vfs_recovery_store_clear(store, 4096u) !=
             HIOS_VFS_RECOVERY_STORE_OK ||
-        hios_vfs_recovery_store_read_summary(
-            store, 4096u, &observed) != HIOS_VFS_RECOVERY_STORE_EMPTY)
+        store->state != HIOS_VFS_RECOVERY_STORE_STATE_EMPTY ||
+        store->summary.magic != 0u ||
+        store->entries[0].kind != 0u)
         return -4;
 
     return 0;
 }
+
+static int hios_vfs_service_initialize(
 
 static int hios_vfs_service_initialize(
     hios_vfs_rpc_session_t sessions_out[HIOS_VFS_SERVICE_CLIENTS],
