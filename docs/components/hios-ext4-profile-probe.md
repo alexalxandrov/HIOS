@@ -46,9 +46,9 @@ This remains a read-only candidate manifest, not replay authorization. The curre
 ## Explicit non-goals
 
 This is not a writable filesystem. It does not:
-- validate the manifest's DATA targets against the selected ext4 metadata/destination policy;
-- reconcile revoke ordering and produce an immutable, fully checked recovery authorization;
-- build a fully authenticated immutable recovery authorization or replay JBD2 transactions;
+- independently authenticate caller-owned manifest entries against a fresh journal scan and resolve duplicate/conflicting DATA destinations;
+- interpret committed bitmap updates so newly allocated DATA targets can be admitted safely;
+- produce an immutable, fully checked recovery authorization and replay JBD2 transactions;
 - write blocks or change inode/directory metadata;
 - allocate/free blocks or update bitmaps;
 - expose writable namespace operations;
