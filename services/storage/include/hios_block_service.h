@@ -74,6 +74,7 @@ typedef hios_block_provider_status_t (*hios_block_provider_flush_fn)(
 
 typedef struct {
     void *context;
+    size_t context_bytes;
     uint64_t device_id;
     uint64_t block_count;
     uint32_t generation;
@@ -126,15 +127,27 @@ typedef struct {
 typedef struct {
     uint32_t magic;
     uint32_t device_state;
+    uint16_t service_generation;
+    uint16_t reserved;
+    uint64_t device_id;
+    uint32_t device_generation;
+    uint32_t reserved2;
     const hios_block_provider_t *provider;
     uint64_t write_epoch;
     uint64_t durable_epoch;
     hios_block_service_session_t sessions[HIOS_BLOCK_SERVICE_MAX_CLIENTS];
 } hios_block_service_t;
 
-/* device_id and generation must be nonzero; provider and callback storage are borrowed. */
+/*
+ * device_id, provider generation, context_bytes and service_generation must
+ * be nonzero. service_generation is supplied by the trusted lifecycle owner
+ * and must strictly increase across service restarts; the token binds it to
+ * the slot generation so an old session cannot revive after reinitialization.
+ * Provider descriptor and context storage are borrowed for the service life.
+ */
 hios_block_service_status_t hios_block_service_init(
-    hios_block_service_t *service, const hios_block_provider_t *provider);
+    hios_block_service_t *service, const hios_block_provider_t *provider,
+    uint32_t service_generation);
 
 /*
  * Trusted control-plane operation, not an RPC. The session is bound to a
@@ -147,7 +160,7 @@ hios_block_service_status_t hios_block_service_grant(
     uint64_t first_lba, uint64_t block_count, uint32_t rights,
     uint64_t *session_out);
 
-/* Trusted control-plane operation. Revocation invalidates the generation. */
+/* Trusted control-plane operation. Revocation invalidates the slot generation. */
 hios_block_service_status_t hios_block_service_revoke(
     hios_block_service_t *service, uint64_t session);
 
@@ -155,7 +168,8 @@ hios_block_service_status_t hios_block_service_revoke(
  * Serialized request dispatch. caller_badge is out-of-band kernel metadata.
  * buffer is a service-owned staging window, not a client physical address.
  * READ/WRITE require exactly block_count * block_size bytes. FLUSH requires
- * an empty window. All packet/service/staging ranges must be disjoint.
+ * an empty window. Packet, response, service, provider descriptor, provider
+ * context and staging ranges must be disjoint.
  */
 hios_block_service_status_t hios_block_service_dispatch(
     hios_block_service_t *service, uint64_t caller_badge,
