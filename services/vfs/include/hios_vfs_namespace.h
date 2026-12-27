@@ -119,7 +119,7 @@ hios_vfs_status_t hios_vfs_namespace_mount(
     const hios_vfs_backend_ops_t *ops, void *context,
     hios_vfs_mount_id_t *mount_id);
 
-/* Unmount is refused while any file handle from the mount remains open. */
+/* Unmount is refused while any file or directory handle from the mount remains open. */
 hios_vfs_status_t hios_vfs_namespace_unmount(
     hios_vfs_namespace_t *ns, hios_vfs_mount_id_t mount_id);
 
