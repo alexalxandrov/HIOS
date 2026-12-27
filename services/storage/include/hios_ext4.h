@@ -250,12 +250,14 @@ hios_ext4_status_t hios_ext4_journal_reader_validate_manifest_targets(
     uint32_t entry_count);
 
 /*
- * Re-scan the reader's internal journal and compare its complete committed
- * DATA/REVOKE result field-for-field with a caller-supplied candidate. On
- * success, copy the verified entries into snapshot_entries and fill summary.
+ * Re-read and parse the JBD2 superblock from the reader's internal journal,
+ * then compare a fresh complete DATA/REVOKE scan field-for-field with a
+ * caller-supplied candidate. On success, copy verified entries to
+ * snapshot_entries and fill the summary.
  *
- * The backing image/provider must remain immutable for the entire call.
- * scan_workspace must be separate from reader->workspace. The caller must
+ * The reader and backing image/provider must remain stable and private for
+ * the entire call. scan_workspace must be separate from reader->workspace.
+ * The caller must
  * keep snapshot_entries and snapshot in service-private memory inaccessible
  * for client writes before treating them as recovery authorization. This
  * routine performs no replay, write, allocation update or disk mutation.
@@ -263,7 +265,6 @@ hios_ext4_status_t hios_ext4_journal_reader_validate_manifest_targets(
  */
 hios_ext4_status_t hios_ext4_journal_reader_build_recovery_snapshot(
     hios_ext4_journal_reader_t *reader,
-    const hios_jbd2_superblock_info_t *jbd2,
     uint32_t max_scan_blocks,
     void *scan_workspace,
     size_t scan_workspace_bytes,
