@@ -414,6 +414,28 @@ int main(void)
         CHECK(hios_vfs_namespace_unmount(&rollover_ns, rollover_mount) == HIOS_VFS_OK);
     }
 
+    /* The fixed session table rejects the ninth active client without aliasing. */
+    {
+        hios_vfs_namespace_t capacity_ns;
+        hios_vfs_rpc_server_t capacity_server;
+        hios_vfs_mount_id_t capacity_mount;
+        hios_vfs_rpc_session_t sessions[HIOS_VFS_RPC_MAX_CLIENTS];
+        hios_vfs_rpc_session_t overflow_session;
+        fixture_t capacity_fixture = { "hello world!", 12u };
+        hios_vfs_namespace_init(&capacity_ns);
+        CHECK(hios_vfs_namespace_mount(&capacity_ns, "/", 1u, &fixture_ops,
+              &capacity_fixture, &capacity_mount) == HIOS_VFS_OK);
+        CHECK(hios_vfs_rpc_server_init(&capacity_server, &capacity_ns) == HIOS_VFS_RPC_OK);
+        for (uint64_t i = 0u; i < HIOS_VFS_RPC_MAX_CLIENTS; ++i)
+            CHECK(hios_vfs_rpc_grant_client(&capacity_server, i + 1u,
+                  HIOS_VFS_RPC_RIGHT_STAT, &sessions[i]) == HIOS_VFS_OK);
+        CHECK(hios_vfs_rpc_grant_client(&capacity_server, UINT64_C(0x999),
+              HIOS_VFS_RPC_RIGHT_STAT, &overflow_session) == HIOS_VFS_NO_CAPACITY);
+        for (size_t i = 0u; i < HIOS_VFS_RPC_MAX_CLIENTS; ++i)
+            CHECK(hios_vfs_rpc_revoke_client(&capacity_server, sessions[i]) == HIOS_VFS_OK);
+        CHECK(hios_vfs_namespace_unmount(&capacity_ns, capacity_mount) == HIOS_VFS_OK);
+    }
+
     printf("HIOS_VFS_RPC_TEST checks=%u failures=%u\n", checks, failures);
     return failures == 0u ? 0 : 1;
 }
