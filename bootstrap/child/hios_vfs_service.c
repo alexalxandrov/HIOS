@@ -228,7 +228,6 @@ static int hios_vfs_service_private_store_probe(void)
             store, 4096u, &observed) != HIOS_VFS_RECOVERY_STORE_EMPTY)
         return -4;
 
-    puts("HIOS_VFS_PRIVATE_RECOVERY_STORE_PASS frame_bytes=4096 capacity=192 copy_only=1 scrub=1 synthetic_probe=1");
     return 0;
 }
 
