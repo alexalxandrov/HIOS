@@ -521,6 +521,84 @@ static int test_scans_wrapped_v2_transaction_with_revoke(void)
     return 0;
 }
 
+static int test_scans_multiple_descriptors_in_one_transaction(void)
+{
+    scan_memory_t memory;
+    uint8_t workspace[2048];
+    uint32_t first_target[1] = {9u};
+    uint32_t second_target[1] = {10u};
+    hios_jbd2_superblock_info_t info = scan_superblock_info(1u);
+    hios_jbd2_scan_result_t result;
+    memset(&memory, 0, sizeof(memory));
+    memory.block_size = info.block_size;
+    scan_build_v3_descriptor(&memory, 2u, 7u, first_target, 1u, 3u);
+    scan_build_v3_descriptor(&memory, 4u, 7u, second_target, 1u, 5u);
+    scan_build_commit(&memory, 6u, 7u);
+    hios_jbd2_scan_request_t request =
+        scan_request(&info, &memory, workspace, sizeof(workspace));
+    CHECK(hios_jbd2_scan_log(&request, &result) == HIOS_JBD2_OK);
+    CHECK(result.transactions_committed == 1u);
+    CHECK(result.descriptor_blocks == 2u);
+    CHECK(result.data_blocks == 2u);
+    CHECK(result.last_committed_sequence == 7u);
+    CHECK(result.reached_end == 1u);
+    return 0;
+}
+
+static int test_committed_prefix_is_preserved_before_incomplete_tail(void)
+{
+    scan_memory_t memory;
+    uint8_t workspace[2048];
+    uint32_t first_target[1] = {9u};
+    uint32_t second_target[1] = {10u};
+    hios_jbd2_superblock_info_t info = scan_superblock_info(1u);
+    hios_jbd2_scan_result_t result;
+    memset(&memory, 0, sizeof(memory));
+    memory.block_size = info.block_size;
+    scan_build_v3_descriptor(&memory, 2u, 7u, first_target, 1u, 3u);
+    scan_build_commit(&memory, 4u, 7u);
+    scan_build_v3_descriptor(&memory, 5u, 8u, second_target, 1u, 6u);
+    hios_jbd2_scan_request_t request =
+        scan_request(&info, &memory, workspace, sizeof(workspace));
+    CHECK(hios_jbd2_scan_log(&request, &result) == HIOS_JBD2_OK);
+    CHECK(result.transactions_committed == 1u);
+    CHECK(result.descriptor_blocks == 1u);
+    CHECK(result.data_blocks == 1u);
+    CHECK(result.last_committed_sequence == 7u);
+    CHECK(result.incomplete_tail == 1u);
+    CHECK(result.reached_end == 0u);
+    return 0;
+}
+
+static int test_rejects_unsupported_scanner_feature_combinations(void)
+{
+    scan_memory_t memory;
+    uint8_t workspace[2048];
+    hios_jbd2_superblock_info_t info = scan_superblock_info(1u);
+    hios_jbd2_scan_result_t result;
+    memset(&memory, 0, sizeof(memory));
+    memory.block_size = info.block_size;
+    hios_jbd2_scan_request_t request =
+        scan_request(&info, &memory, workspace, sizeof(workspace));
+
+    info.feature_incompat &= ~HIOS_JBD2_INCOMPAT_REVOKE;
+    CHECK(hios_jbd2_scan_log(&request, &result) ==
+          HIOS_JBD2_UNSUPPORTED_FEATURE);
+
+    info = scan_superblock_info(1u);
+    info.feature_incompat |= HIOS_JBD2_INCOMPAT_64BIT;
+    request = scan_request(&info, &memory, workspace, sizeof(workspace));
+    CHECK(hios_jbd2_scan_log(&request, &result) ==
+          HIOS_JBD2_UNSUPPORTED_FEATURE);
+
+    info = scan_superblock_info(1u);
+    info.checksum_type = 1u;
+    request = scan_request(&info, &memory, workspace, sizeof(workspace));
+    CHECK(hios_jbd2_scan_log(&request, &result) ==
+          HIOS_JBD2_UNSUPPORTED_FEATURE);
+    return 0;
+}
+
 static int test_reports_incomplete_tail_without_committing_it(void)
 {
     scan_memory_t memory;
@@ -684,8 +762,11 @@ int main(void)
         test_rejects_short_input_and_checksum_conflicts() != 0 ||
         test_scans_one_committed_v3_transaction() != 0 ||
         test_scans_multiple_v3_tags_with_uuid_inheritance() != 0 ||
+        test_scans_multiple_descriptors_in_one_transaction() != 0 ||
         test_scans_wrapped_v2_transaction_with_revoke() != 0 ||
         test_reports_incomplete_tail_without_committing_it() != 0 ||
+        test_committed_prefix_is_preserved_before_incomplete_tail() != 0 ||
+        test_rejects_unsupported_scanner_feature_combinations() != 0 ||
         test_rejects_descriptor_data_revoke_and_commit_checksums() != 0 ||
         test_rejects_bad_tags_features_and_sequence() != 0 ||
         test_scan_limits_io_failure_empty_and_bad_workspace() != 0)
