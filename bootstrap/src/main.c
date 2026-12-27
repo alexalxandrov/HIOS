@@ -5769,7 +5769,8 @@ static int run_block_service_tcb_experiment(
     if (hios_block_tcb_rpc(
             root_slots + BLOCK_CLIENT_ENDPOINT_SLOT, shared,
             2u, HIOS_BLOCK_SERVICE_OP_WRITE, 1u, 1u, write_data,
-            HIOS_BLOCK_TCB_TEST_BLOCK_SIZE, 0u, 1u, 0u, 0u) != 0) {
+            HIOS_BLOCK_TCB_TEST_BLOCK_SIZE, HIOS_BLOCK_TCB_TEST_BLOCK_SIZE,
+            1u, 0u, 0u) != 0) {
         puts("HIOS_BLOCK_TCB_ERROR write_before_flush_failed");
         goto block_fail;
     }
@@ -5792,7 +5793,8 @@ static int run_block_service_tcb_experiment(
     if (hios_block_tcb_rpc(
             root_slots + BLOCK_CLIENT_ENDPOINT_SLOT, shared,
             5u, HIOS_BLOCK_SERVICE_OP_WRITE, 1u, 1u, write_data,
-            HIOS_BLOCK_TCB_TEST_BLOCK_SIZE, 0u, 2u, 1u, 0u) != 0 ||
+            HIOS_BLOCK_TCB_TEST_BLOCK_SIZE, HIOS_BLOCK_TCB_TEST_BLOCK_SIZE,
+            2u, 1u, 0u) != 0 ||
         hios_block_tcb_rpc(
             root_slots + BLOCK_CLIENT_ENDPOINT_SLOT, shared,
             6u, HIOS_BLOCK_SERVICE_OP_READ, 1u, 1u, NULL,
