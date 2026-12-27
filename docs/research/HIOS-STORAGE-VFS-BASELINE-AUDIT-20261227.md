@@ -60,9 +60,11 @@ At the inspected main SHA:
 
 These are general host/bootstrap/boot-chain runs. They are **not** evidence that the specialized storage-host workflow ran on this main SHA. The revised workflow must report its own exact-head result before FS-00 is marked complete.
 
-## Baseline completion rule
+## Baseline completion — PASS
 
-FS-00 is complete only when the revised Storage Host Core workflow passes on the exact branch head and the resulting run includes block/GPT, ext2, VFS path, RPC, FAT32/FatFs, ASan/UBSan and CMake/CTest steps. Any failure must be triaged and either fixed or recorded as an explicit blocker; no result is inferred from unrelated workflows.
+The revised Storage Host Core workflow passed on the exact PR head `c6c2bdd89045152ce29fa14f5a8d0477d034fa16` in [push run 52109452756](https://github.com/alexalxandrov/HIOS/actions/runs/52109452756) and [pull-request run 52109500775](https://github.com/alexalxandrov/HIOS/actions/runs/52109500775). Both runs completed the block/GPT, ext2, GPT-to-ext2 mount, VFS paths, badge-bound VFS RPC, ASan/UBSan, FAT32/FatFs, FatFs ASan/UBSan and CMake/CTest steps successfully.
+
+FS-00 is therefore **COMPLETE**. This is a regression baseline for the current read-only prototype stack, not production filesystem qualification.
 
 ## Next stage
 
