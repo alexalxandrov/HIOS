@@ -15,6 +15,8 @@
 #define HIOS_VFS_RPC_SERVER_DONE_MARKER UINT32_C(0x56524632)
 #define HIOS_VFS_RPC_SERVER_FAILED_MARKER UINT32_C(0x565246ff)
 #define HIOS_VFS_RPC_SERVICE_STATUS_LEGACY_SLOT 6u
+/* Mapped only in the isolated VFS service VSpace, never in a client. */
+#define HIOS_VFS_SERVICE_PRIVATE_SNAPSHOT_VADDR ((uintptr_t)0x00611000u)
 
 typedef struct {
     /* Preserve the existing service ping/fault test's first seven words. */
