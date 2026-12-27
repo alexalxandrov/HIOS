@@ -110,6 +110,7 @@ static hios_ext4_status_t volume_validate(const hios_ext4_volume_t *volume)
         volume->inode_size < 128u ||
         volume->inode_size > volume->block_size ||
         volume->group_count == 0u ||
+        volume->group_count > HIOS_EXT4_MAX_GROUPS ||
         volume->gdt_start_block >= volume->filesystem_block_count)
         return HIOS_EXT4_CORRUPT_METADATA;
     const uint64_t descriptor_bytes =
@@ -254,6 +255,8 @@ hios_ext4_status_t hios_ext4_probe(
     if (group_count64 == 0u || group_count64 > UINT32_MAX ||
         inode_capacity < inode_count)
         return HIOS_EXT4_CORRUPT_METADATA;
+    if (group_count64 > HIOS_EXT4_MAX_GROUPS)
+        return HIOS_EXT4_BAD_GEOMETRY;
 
     result->partition_start_lba = partition_start_lba;
     result->partition_block_count = partition_block_count;
@@ -343,6 +346,14 @@ static int bitmap_bit_is_set(const uint8_t *bitmap, uint32_t bit)
     return (bitmap[bit / 8u] & (uint8_t)(1u << (bit % 8u))) != 0u;
 }
 
+static uint32_t popcount8(uint8_t value)
+{
+    value = (uint8_t)(value - ((value >> 1u) & UINT8_C(0x55)));
+    value = (uint8_t)((value & UINT8_C(0x33)) +
+                      ((value >> 2u) & UINT8_C(0x33)));
+    return (uint32_t)((value + (value >> 4u)) & UINT8_C(0x0f));
+}
+
 static hios_ext4_status_t bitmap_count_free(
     const uint8_t *bitmap,
     uint32_t valid_bits,
@@ -350,18 +361,37 @@ static hios_ext4_status_t bitmap_count_free(
     uint32_t *free_bits)
 {
     if (bitmap == NULL || free_bits == NULL ||
-        valid_bits == 0u || valid_bits > bitmap_capacity_bits)
+        valid_bits == 0u || valid_bits > bitmap_capacity_bits ||
+        (bitmap_capacity_bits & 7u) != 0u)
         return HIOS_EXT4_BAD_ARGUMENT;
 
+    const uint32_t full_bytes = valid_bits / 8u;
+    const uint32_t remainder_bits = valid_bits % 8u;
+    const uint32_t capacity_bytes = bitmap_capacity_bits / 8u;
     uint32_t free_count = 0u;
-    for (uint32_t bit = 0u; bit < valid_bits; ++bit) {
-        if (!bitmap_bit_is_set(bitmap, bit)) ++free_count;
+
+    for (uint32_t byte = 0u; byte < full_bytes; ++byte)
+        free_count += 8u - popcount8(bitmap[byte]);
+
+    uint32_t padding_start_byte = full_bytes;
+    if (remainder_bits != 0u) {
+        const uint8_t valid_mask =
+            (uint8_t)((UINT16_C(1) << remainder_bits) - 1u);
+        const uint8_t padding_mask = (uint8_t)~valid_mask;
+        if ((bitmap[full_bytes] & padding_mask) != padding_mask)
+            return HIOS_EXT4_CORRUPT_METADATA;
+        free_count += remainder_bits -
+            popcount8((uint8_t)(bitmap[full_bytes] & valid_mask));
+        padding_start_byte = full_bytes + 1u;
     }
-    /* Padding bits beyond the group/filesystem end must be allocated. */
-    for (uint32_t bit = valid_bits; bit < bitmap_capacity_bits; ++bit) {
-        if (!bitmap_bit_is_set(bitmap, bit))
+
+    /* Every bit beyond the final valid block/inode must be allocated. */
+    for (uint32_t byte = padding_start_byte;
+         byte < capacity_bytes; ++byte) {
+        if (bitmap[byte] != UINT8_MAX)
             return HIOS_EXT4_CORRUPT_METADATA;
     }
+
     *free_bits = free_count;
     return HIOS_EXT4_OK;
 }

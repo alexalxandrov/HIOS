@@ -600,6 +600,29 @@ static int test_large_group_descriptor_table_crosses_block(void)
     CHECK(audit.free_blocks_count == 66u && audit.free_inodes_count == 64u);
     return 0;
 }
+static int test_rejects_unbounded_group_count(void)
+{
+    hios_block_device_t device = make_device();
+    hios_ext4_probe_result_t probe;
+    uint8_t *super;
+
+    build_image();
+    device.block_count = 30000u;
+    super = disk + (size_t)PARTITION_START * DEVICE_BLOCK_SIZE + 1024u;
+    put32(super + 0x00u, 8193u); /* 8193 inodes */
+    put32(super + 0x04u, 8194u); /* 8193 data blocks */
+    put32(super + 0x08u, 0u);
+    put32(super + 0x0cu, 0u);
+    put32(super + 0x10u, 0u);
+    put32(super + 0x20u, 1u);
+    put32(super + 0x28u, 1u);
+    CHECK(hios_ext4_probe(&device, PARTITION_START, 20000u,
+                          workspace, sizeof(workspace), &probe) ==
+          HIOS_EXT4_BAD_GEOMETRY);
+    CHECK(probe.group_count == 0u);
+    return 0;
+}
+
 static int test_rejects_bad_inode_and_bounds(void)
 {
     hios_block_device_t device = make_device();
@@ -635,6 +658,7 @@ int main(void)
         test_rejects_bad_group_descriptor_locations() != 0 ||
         test_multi_group_descriptor_bitmap_and_inode_audit() != 0 ||
         test_large_group_descriptor_table_crosses_block() != 0 ||
+        test_rejects_unbounded_group_count() != 0 ||
         test_rejects_bad_inode_and_bounds() != 0)
         return 1;
 
