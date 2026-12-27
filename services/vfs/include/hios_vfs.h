@@ -5,8 +5,12 @@
 #include <stdint.h>
 #include "hios_ext2.h"
 
+#ifndef HIOS_VFS_MAX_PATH_BYTES
 #define HIOS_VFS_MAX_PATH_BYTES 1024u
+#endif
+#ifndef HIOS_VFS_MAX_COMPONENTS
 #define HIOS_VFS_MAX_COMPONENTS 32u
+#endif
 
 typedef enum {
     HIOS_VFS_OK = 0,
