@@ -4858,14 +4858,14 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         }
         seL4_Yield();
     }
+    const seL4_Word vfs_start_marker = vfs_startup->reserved;
     if (unmap_child_frame(vfs_shared_owner, "vfs_startup_status_ro") != 0) {
         puts("HIOS_VFS_SERVICE_ERROR startup_observer_unmap");
         HIOS_SERVICE_FAIL_CLEANUP();
     }
     if (vfs_ready == 0u) {
         printf("HIOS_VFS_SERVICE_ERROR ready_barrier status=%d marker=0x%08lx\\n",
-               (int)vfs_start_status,
-               (unsigned long)vfs_startup->reserved);
+               (int)vfs_start_status, (unsigned long)vfs_start_marker);
         HIOS_SERVICE_FAIL_CLEANUP();
     }
     puts("HIOS_VFS_SERVICE_READY_BARRIER_PASS startup_mapping=read-only removed_before_clients=1");
