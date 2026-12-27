@@ -250,7 +250,10 @@ int main(void)
     CHECK(hios_vfs_lookup(&vfs,"relative",8u,&stat)==HIOS_VFS_INVALID_PATH);
     CHECK(hios_vfs_lookup(&vfs,"/hello.txt/",11u,&stat)==HIOS_VFS_INVALID_PATH);
     CHECK(hios_vfs_lookup(&vfs,"/hello.txt/child",16u,&stat)==HIOS_VFS_NOT_DIRECTORY);
-    CHECK(hios_vfs_lookup(&vfs,"/hello\\\\world",12u,&stat)==HIOS_VFS_INVALID_PATH);
+    {
+        const char backslash_path[] = {'/', 'h', 'e', 'l', 'l', 'o', 0x5c, 'w', 'o', 'r', 'l', 'd'};
+        CHECK(hios_vfs_lookup(&vfs, backslash_path, sizeof(backslash_path), &stat)==HIOS_VFS_INVALID_PATH);
+    }
     CHECK(hios_vfs_lookup(&vfs,"/hello:world",12u,&stat)==HIOS_VFS_INVALID_PATH);
     {
         const char embedded_nul[] = {'/', 'h', 'i', 0, 'x'};
