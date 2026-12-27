@@ -6373,7 +6373,7 @@ static int run_block_service_tcb_experiment(
     }
 
     hios_block_tcb_request_init(&request, HIOS_BLOCK_SERVICE_OP_READ,
-        7u, shared->session, 1u, 1u, HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
+        6u, shared->session, 1u, 1u, HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
     if (hios_block_tcb_call(root_slots + BLOCK_ROOT_CLIENT_ENDPOINT,
             shared, &request, NULL, 0u, readback, sizeof(readback),
             &response, &status) != 0 ||
@@ -6383,7 +6383,7 @@ static int run_block_service_tcb_experiment(
     }
 
     hios_block_tcb_request_init(&request, HIOS_BLOCK_SERVICE_OP_READ,
-        6u, shared->session, 0u, 1u, HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
+        7u, shared->session, 0u, 1u, HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
     if (hios_block_tcb_call(root_slots + BLOCK_ROOT_CLIENT_ENDPOINT,
             shared, &request, NULL, 0u, readback, sizeof(readback),
             &response, &status) != 0 ||
