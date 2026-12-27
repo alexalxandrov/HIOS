@@ -14,7 +14,7 @@
 - **FS-02 — COMPLETE (100%):** canonical byte-path policy, mount/handle generations, rights and ownership, replay/revocation, alias protection, ext2/FatFs behavior, metadata/error mapping and output guarantees.
 - **FS-03 — COMPLETE (100% engineering prototype gate):** internal Block Service policy and isolated TCB, volume-scoped INFO/READ/WRITE/FLUSH, host file-backed durability/fault fixture, QEMU and UEFI/OVMF acceptance.
 - **FS-04 — COMPLETE (research deliverable and owner decision):** candidate comparison completed; owner accepted ADR-0012, selecting one primary ext4 volume and rejecting littlefs.
-- **FS-05 — IN PROGRESS (approximately 80%):** HIOS-owned ext4 read-only metadata/VFS backend, full J0 internal journal inode map validation, J2 bounded ring scanner and ext4 reader callback integration, plus a bounded J3 committed DATA/REVOKE manifest with revoke-ordering, current-bitmap DATA-target checks and journal-self-alias validation. Immutable recovery authorization, replay, allocator, write/FLUSH durability and tools remain outstanding.
+- **FS-05 — IN PROGRESS (approximately 85%):** HIOS-owned ext4 read-only metadata/VFS backend, full J0 internal journal inode map validation, J2 bounded ring scanner, and J3 DATA/REVOKE manifest with revoke ordering, current-bitmap DATA-target checks and journal-self-alias validation. A tested snapshot builder now rereads/reparses the JBD2 superblock, performs a fresh complete scan, compares the candidate field-by-field, applies duplicate policy and repeats destination validation. VFS-private storage integration, committed bitmap-update interpretation, replay/idempotence, allocator, write/FLUSH durability and tools remain outstanding.
 - **FS-06–FS-10 — NOT STARTED.**
 
 FS-03 exact-source evidence (dd1d81a72d63f295eca6fcafe8b59f57c10a374c):
@@ -209,7 +209,7 @@ Deliverables:
 
 ### Phase FS-05 — implement the selected ext4 read/write filesystem backend
 
-**Status: IN PROGRESS — approximately 80% of FS-05.** The read-only ext4 metadata/VFS backend, full bounded J0 journal map validation, J2 read-only transaction scanner and J3 caller-owned committed DATA/REVOKE candidate manifest are implemented. J3 applies cross-transaction revoke ordering, validates DATA targets against the current ext4 allocation bitmap, revalidates caller-owned entries and rejects target aliases to the journal inode's own extents. Immutable recovery authorization, replay, write/FLUSH durability and tools remain outstanding.
+**Status: IN PROGRESS — approximately 85% of FS-05.** The read-only ext4 metadata/VFS backend, full bounded J0 journal map validation, J2 read-only transaction scanner, and J3 committed DATA/REVOKE manifest are implemented. The verified-snapshot helper rereads/reparses JBD2 block zero, rescans the complete committed prefix, compares all candidate fields, rejects duplicate same-target/same-TID/same-kind operations and repeats DATA allocation/journal-alias checks. Its copied output becomes trusted recovery input only when stored in VFS-service-private memory; private placement and protection are not yet integrated. Committed bitmap-update interpretation, replay, write/FLUSH durability and tools remain outstanding.
 
 **Purpose:** implement the owner-selected ext4 filesystem for the single primary HIOS volume. HIOS owns the implementation and feature profile. Donor code remains case-by-case; no Linux ext4/JBD2 source has been imported.
 
