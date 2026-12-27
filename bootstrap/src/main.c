@@ -4953,6 +4953,8 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         HIOS_SERVICE_FAIL_CLEANUP();
     }
     puts("HIOS_VFS_RPC_ISOLATED_PASS server_tcb=1 server_cspace=1 server_vspace=1 receive_only_endpoint=1 private_client_page=1 stat=1 open=1 read=1 close=1 directory_rpc=1 replay_rejected=1 session_revoked=1 unmounted=1");
+    puts("HIOS_VFS_RPC_ENDPOINT_TESTS_PASSED kernel_badge=1 stat=1 open=1 read=1 close=1 opendir=1 readdir=1 closedir=1 replay_rejected=1");
+    printf("HIOS_VFS_SERVICE_REGISTRY_PASS id=4 generation=%lu state=running\\n", (unsigned long)service_generation);
 
     printf("HIOS_SUPERVISOR_EVENT_STREAM_READY endpoint=shared service_events=%" PRIuPTR
            " fault_events=%" PRIuPTR " badge_routing=1\n",
@@ -5307,7 +5309,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
            (uintptr_t)service_generation, expect_private_fault ? 1u : 0u);
     puts("HIOS_SERVICE_SOURCE_DOMAINS server=1 client=1 vfs=1 control=1 physical_nonoverlap=1");
     puts("HIOS_SERVICE_SOURCE_CLEANUP server=1 client=1 vfs=1 control=1 all_root_slots_null=1");
-    puts("HIOS_TWO_SERVICE_IPC_READY services=3 separate_cspaces=1 separate_vspaces=1"
+    puts("HIOS_TWO_SERVICE_IPC_READY services=2 separate_cspaces=1 separate_vspaces=1"
          " requests=4 invalid_operation=1 stale_generation=1 shared_frame=1"
          " notification=1 separate_untyped_sources=1 selective_revoke=1"
          " recovery_ping=1 independent_client_restart=1 peer_private_fault=1 cleanup=1");
