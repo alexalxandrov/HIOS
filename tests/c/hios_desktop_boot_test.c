@@ -142,22 +142,27 @@ int main(void)
     assert(menu_action != before_menu);
 
     /* Titlebar dragging remains live after menu routing is enabled. */
+    const int32_t window_width = 1120;
+    const int32_t window_height = 720;
+    const int32_t window_x = ((int32_t)TEST_WIDTH - window_width) / 2;
+    const int32_t window_y = ((int32_t)TEST_HEIGHT - window_height) / 2;
     hios_gfx_window_chrome_hit_t chrome_hit = HIOS_GFX_WINDOW_CHROME_HIT_NONE;
     int32_t titlebar_x = -1, titlebar_y = -1;
     for (int32_t y = 0; y < 40 && titlebar_x < 0; ++y) {
-        for (int32_t x = 0; x < 180; ++x) {
+        for (int32_t x = 0; x < window_width; ++x) {
             assert(hios_gfx_window_chrome_hit_test(
-                &HIOS_GFX_WINDOW_CHROME_DARK, 832, 520, x, y,
-                &chrome_hit) == HIOS_GFX_OK);
+                &HIOS_GFX_WINDOW_CHROME_DARK, window_width, window_height,
+                x, y, &chrome_hit) == HIOS_GFX_OK);
             if (chrome_hit == HIOS_GFX_WINDOW_CHROME_HIT_TITLEBAR) {
                 titlebar_x = x; titlebar_y = y; break;
             }
         }
     }
     assert(titlebar_x >= 0 && titlebar_y >= 0);
-    dispatch_pointer_move_to(224 + titlebar_x, 140 + titlebar_y);
+    dispatch_pointer_move_to(window_x + titlebar_x, window_y + titlebar_y);
     dispatch_pointer_button(1);
-    dispatch_pointer_move_to(256 + titlebar_x, 164 + titlebar_y);
+    dispatch_pointer_move_to(window_x + titlebar_x + 32,
+                             window_y + titlebar_y + 24);
     dispatch_pointer_button(0);
     const uint64_t dragged_window = framebuffer_checksum();
     assert(dragged_window != menu_action);
@@ -165,17 +170,18 @@ int main(void)
     /* Close hides the preview window while the desktop shell remains usable. */
     int32_t close_x = -1, close_y = -1;
     for (int32_t y = 0; y < 40 && close_x < 0; ++y) {
-        for (int32_t x = 0; x < 180; ++x) {
+        for (int32_t x = 0; x < window_width; ++x) {
             assert(hios_gfx_window_chrome_hit_test(
-                &HIOS_GFX_WINDOW_CHROME_DARK, 832, 520, x, y,
-                &chrome_hit) == HIOS_GFX_OK);
+                &HIOS_GFX_WINDOW_CHROME_DARK, window_width, window_height,
+                x, y, &chrome_hit) == HIOS_GFX_OK);
             if (chrome_hit == HIOS_GFX_WINDOW_CHROME_HIT_CLOSE) {
                 close_x = x; close_y = y; break;
             }
         }
     }
     assert(close_x >= 0 && close_y >= 0);
-    dispatch_pointer_move_to(256 + close_x, 164 + close_y);
+    dispatch_pointer_move_to(window_x + 32 + close_x,
+                             window_y + 24 + close_y);
     dispatch_pointer_button(1);
     const uint64_t closed_window = framebuffer_checksum();
     assert(closed_window != dragged_window);
