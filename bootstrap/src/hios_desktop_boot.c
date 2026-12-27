@@ -113,6 +113,7 @@ static int pointer_backup_valid;
 static void pointer_restore(void);
 static void pointer_draw(void);
 static int redraw_desktop(void);
+static uint32_t count_chromatic_scanout_pixels(void);
 
 
 /* The boot preview uses the documented opaque dark fallback: geometry and
@@ -881,6 +882,30 @@ static void pointer_draw(void)
     pointer_backup_valid = 1;
 }
 
+static uint32_t count_chromatic_scanout_pixels(void)
+{
+    if (screen_surface.pixels == NULL) return 0u;
+    uint32_t chromatic = 0u;
+    for (uint32_t y = 0u; y < screen_surface.height; ++y) {
+        const uint32_t *row = screen_surface.pixels +
+            (size_t)y * screen_surface.stride_pixels;
+        for (uint32_t x = 0u; x < screen_surface.width; ++x) {
+            const uint32_t pixel = row[x];
+            const uint32_t red = (pixel >> 16) & 0xffu;
+            const uint32_t green = (pixel >> 8) & 0xffu;
+            const uint32_t blue = pixel & 0xffu;
+            const uint32_t maximum = red > green
+                ? (red > blue ? red : blue)
+                : (green > blue ? green : blue);
+            const uint32_t minimum = red < green
+                ? (red < blue ? red : blue)
+                : (green < blue ? green : blue);
+            if (maximum - minimum >= 8u) ++chromatic;
+        }
+    }
+    return chromatic;
+}
+
 static int redraw_desktop(void)
 {
     if (!boot_desktop_ready) return -1;
@@ -906,6 +931,18 @@ static int redraw_desktop(void)
         boot_scanout_bytes);
     if (display_status != HIOS_DISPLAY_OK)
         return desktop_boot_fail("input_scanout_validate", (int)display_status);
+    static int input_redraw_color_verified;
+    if (!input_redraw_color_verified) {
+        const uint32_t chromatic_pixels = count_chromatic_scanout_pixels();
+        printf("HIOS_DESKTOP_REDRAW_COLOR_CHECK chromatic_pixels=%u"
+               " pixel_format=%s\\n",
+               chromatic_pixels,
+               boot_display_mode.pixel_format == HIOS_DISPLAY_PIXEL_BGRX8888
+                   ? "BGRX8888" : "RGBX8888");
+        if (chromatic_pixels < 1000u)
+            return desktop_boot_fail("input_redraw_lost_color", -1);
+        input_redraw_color_verified = 1;
+    }
     return 0;
 }
 
