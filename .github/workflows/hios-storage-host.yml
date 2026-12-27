@@ -1,10 +1,14 @@
 name: HIOS Storage Host Core
 
 on:
+  workflow_dispatch:
   push:
     branches:
-      - feature/readonly-gpt-block-core-20261224
-      - feature/fatfs-r016-readonly-service-20261224
+      - main
+      - 'feature/**'
+      - 'fix/**'
+      - 'security/**'
+      - 'test/**'
     paths:
       - 'services/storage/**'
       - 'third_party/fatfs-r0.16/**'
@@ -17,8 +21,12 @@ on:
       - 'services/vfs/**'
       - '.github/workflows/hios-storage-host.yml'
   pull_request:
+    branches:
+      - main
     paths:
       - 'services/storage/**'
+      - 'third_party/fatfs-r0.16/**'
+      - 'tests/c/hios_fatfs_test.c'
       - 'tests/c/hios_storage_test.c'
       - 'tests/c/hios_ext2_test.c'
       - 'tests/c/hios_storage_mount_test.c'
