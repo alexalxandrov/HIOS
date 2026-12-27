@@ -57,9 +57,14 @@ No external code is imported by this ADR. Existing HIOS-owned VFS and RPC source
 
 ## Implementation progress (2026-12-27)
 
-The implementation branch `feature/fs01-isolated-vfs-20261227` currently demonstrates a dedicated VFS TCB, separate CSpace/VSpace, receive-only endpoint, one private client page, read-only fixture RPC, replay rejection, session revocation/unmount, supervised restart and exact-head QEMU/OVMF success (`e5dbded`; QEMU run [#52116777589](https://github.com/alexalxandrov/HIOS/actions/runs/52116777589), OVMF run [#52116777587](https://github.com/alexalxandrov/HIOS/actions/runs/52116777587)).
+The implementation branch `feature/fs01-isolated-vfs-20261227` now exercises the dedicated VFS TCB, separate CSpace/VSpace, receive-only endpoint, per-client shared pages, read-only fixture RPC, two-client badge/page isolation, peer-session denial, replay rejection, session revocation/unmount, supervised timeout/rollback and restart invalidation.
 
-This is **partial implementation evidence**, not acceptance. The required two-client distinct-page/badge and cross-client isolation tests, plus exact-head host/sanitizer gates, remain open. ADR status remains accepted for the limited prototype scope; implementation completion is not yet claimed.
+Exact-head evidence on `9d0d905d7b5af4e6d0dae9c794eb780bfa15f0fe`:
+- QEMU run [#52128776705](https://github.com/alexalxandrov/HIOS/actions/runs/52128776705): **PASS**, including 10/10 cold boots and Supervisor timeout/rollback fault injection.
+- Storage Host Core run [#52128659816](https://github.com/alexalxandrov/HIOS/actions/runs/52128659816): **PASS**.
+- OVMF run [#52127467633](https://github.com/alexalxandrov/HIOS/actions/runs/52127467633) passed on the earlier commit `eb24c9c`; this is not exact-head evidence for the current implementation.
+
+This remains **partial implementation evidence**, not acceptance. The exact-head UEFI/GRUB2/OVMF gate and final review are still required. ADR status remains accepted for the limited prototype scope; implementation completion is not yet claimed.
 
 ## Validation and acceptance
 
