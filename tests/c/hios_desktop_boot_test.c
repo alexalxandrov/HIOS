@@ -54,7 +54,7 @@ static void dispatch_key(uint16_t usage)
     const int status = hios_desktop_boot_dispatch_input(&event);
     if (status != 0) {
         fflush(stdout);
-        fprintf(stderr, "desktop input dispatch failed usage=0x%04x status=%d\\n",
+        fprintf(stderr, "desktop input dispatch failed usage=0x%04x status=%d\n",
                 (unsigned)usage, status);
         assert(status == 0);
     }
@@ -84,7 +84,7 @@ static void assert_chromatic_frame(const char *stage)
     const size_t count = chromatic_pixel_count();
     if (count < 1000u) {
         fprintf(stderr,
-                "desktop color regression at %s: chromatic_pixels=%zu\\n",
+                "desktop color regression at %s: chromatic_pixels=%zu\n",
                 stage, count);
     }
     assert(count >= 1000u);
