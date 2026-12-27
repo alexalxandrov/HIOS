@@ -30,15 +30,17 @@ FS-04 deliverables and owner decision:
 - [HIOS writable filesystem format comparison](HIOS-WRITABLE-FILESYSTEM-FORMAT-COMPARISON-20261227.md): candidate assessment; its earlier role-separated recommendation is superseded by the owner decision.
 - [ADR-0012](../adr/0012-writable-filesystem-format.md): **ACCEPTED — OWNER DECISION (2026-12-27)**. One primary ext4 volume for HIOS root/system/state/apps/user data; separate FAT32 EFI boot partition retained read-only by HIOS; littlefs rejected; GPL-2.0/donor code reviewed case by case.
 
-FS-05 read-only backend milestone (current checkpoint `fd2ae7b5d219162f2db48da338b611e53da86b52`):
+FS-05 read-only backend milestone (current checkpoint `6b255c275fa3bbdd2849819cc686cc9266d5af8e`):
 - Added [HIOS ext4 profile probe and read-only metadata backend](../components/hios-ext4-profile-probe.md): primary superblock validation, strict feature allow-list, group-descriptor/inode lookup, inline and external extent-tree traversal, sparse-aware regular-file reads, classic linear directory iteration and name lookup.
 - Added read-only ext4 group allocation audit: descriptor and metadata locations, block/inode bitmap consistency, free counts and padding-bit validation; unsupported group flags/checksums and flex_bg placement fail closed.
-- Verified block-group geometry with synthetic images: one group; two groups with a partially populated 25-block final group; and **33 groups**, requiring a 2-block primary GDT. The 33rd descriptor is read from the second GDT block and group 32 bitmaps/inode table are audited.
-- Added ext4 VFS namespace adapter at `services/vfs/src/hios_vfs_ext4_backend.c`; the adapter resolves path components and provides stat/open/read/opendir/readdir/close through the common read-only namespace.
-- Exact-head Storage Host Core push run [#52163410261](https://github.com/alexalxandrov/HIOS/actions/runs/52163410261): **PASS**. ASan/UBSan passed for ext4 profile, metadata parser and VFS adapter. CMake/CTest: **11/11 PASS**. Test evidence: profile `checks=21`, read-only parser `checks=1117`, VFS adapter `checks=25`.
+- Verified block-group geometries: one group; two groups with a partial 25-block final group; 33 groups with a two-block primary GDT. Descriptor 32 is fetched from the second GDT block. A synthetic 8193-group volume is rejected by the hard geometry limit. The configured initial maximum is **4096 groups**.
+- Bitmap counting uses bounded byte-wise popcount and checks the unused high bits in a partial final byte plus all remaining padding bytes.
+- Added ext4 VFS namespace adapter at `services/vfs/src/hios_vfs_ext4_backend.c`; it resolves path components and provides stat/open/read/opendir/readdir/close through the common read-only namespace.
+- Exact-head Storage Host Core push run [#52163745962](https://github.com/alexalxandrov/HIOS/actions/runs/52163745962) and PR run [#52163750875](https://github.com/alexalxandrov/HIOS/actions/runs/52163750875): **PASS**. ASan/UBSan passed for ext4 profile/parser/VFS adapter. CMake/CTest: **11/11 PASS**. Test evidence: profile `checks=21`, read-only parser `checks=1119`, VFS adapter `checks=25`.
+- Python host tests, Resource Accounting and hosted refinement lint: **PASS**. QEMU and UEFI/OVMF were still in progress at this snapshot. The X64 proof checkpoint was skipped; no formal proof is claimed.
 - No metadata mutation, allocation/free, JBD2/journal replay, metadata checksums, formatter, offline checker, recovery or writable VFS API exists. No physical storage was used.
 
-**Progress:** FS-00 through FS-04 complete; FS-05 read-only parser, group geometry/audit, directories and VFS backend milestone approximately **47%**; FS-06 through FS-10 not started. Overall filesystem roadmap: approximately **50% (5.47 of 11 phase-equivalents by equal phase weighting)**. This is a phase-deliverable estimate, not source-code completeness, production readiness or hardware qualification.
+**Progress:** FS-00 through FS-04 complete; FS-05 read-only parser, bounded multi-group audit, directories and VFS backend milestone approximately **50%**. FS-06 through FS-10 are not started. Overall filesystem roadmap: approximately **50% (5.5 of 11 phase-equivalents by equal phase weighting)**. This is a phase-deliverable estimate, not source-code completeness, production readiness or hardware qualification.
 
 ## 1. Goal and definition of done
 

@@ -1,20 +1,21 @@
-## 2026-12-27 — FS-05 ext4 read-only multi-group geometry/VFS milestone; ADR-0012 accepted
+## 2026-12-27 — FS-05 ext4 read-only parser/VFS foundation; ADR-0012 accepted
 
 Implementation branch: `feature/fs01-isolated-vfs-20261227`.  
-Current validated source checkpoint: `fd2ae7b5d219162f2db48da338b611e53da86b52`.
+Current validated source checkpoint: `6b255c275fa3bbdd2849819cc686cc9266d5af8e`.
 
 - **FS-00–FS-04: COMPLETE** at their documented audit, service-prototype, contract and decision gates.
 - **ADR-0012: ACCEPTED by the project owner.** One ext4 primary HIOS volume for root/system/state/apps/user data; EFI System Partition remains separately FAT32 and read-only in HIOS; littlefs rejected; GPL/donor code reviewed case by case.
-- **FS-05: IN PROGRESS — approximately 47% of the phase.** Read-only ext4 superblock/profile probe, group descriptor and inode lookup, bounded inline/external extent-tree traversal, sparse-aware file reads, classic linear directory operations, read-only allocation-bitmap audit and VFS namespace adapter are implemented.
-- **Geometry coverage:** one group; two groups with a 25-block partial final group; 33 groups with a 2-block primary GDT. The descriptor for group 32 is read from GDT block 2, and its bitmap/inode-table metadata is audited.
-- **Exact-head Storage Host Core push #52163410261: PASS.** ASan/UBSan passed for ext4 profile/parser/VFS adapter. CMake/CTest passed **11/11**. Results: `HIOS_EXT4_PROFILE_TEST_PASS checks=21`, `HIOS_EXT4_READONLY_TEST_PASS checks=1117`, `HIOS_VFS_EXT4_BACKEND_TEST_PASS checks=25`.
-- The current backend is strictly **read-only**. It audits supported group descriptors and reconciles bitmap counts with group and superblock free counters; it does not allocate/free, mutate metadata, write file data, run JBD2, replay a journal, validate metadata checksums, format, offline-check or recover a filesystem. Writable VFS and writable mount remain prohibited.
+- **FS-05: IN PROGRESS — approximately 50% of the phase.** Read-only ext4 superblock/profile probe, group descriptor/inode lookup, bounded inline/external extent traversal, sparse-aware file reads, classic linear directory operations, read-only group bitmap audit, hard geometry limits and VFS namespace adapter are implemented.
+- **Geometry coverage:** single group; two groups with a 25-block partial final group; 33 groups with a two-block primary GDT; and rejection of a volume requiring 8193 groups. The current profile limit is 4096 groups.
+- **Exact-head Storage Host Core push #52163745962 and PR #52163750875: PASS.** ASan/UBSan passed for ext4 probe/parser/VFS backend. CMake/CTest passed **11/11**. Results: `HIOS_EXT4_PROFILE_TEST_PASS checks=21`, `HIOS_EXT4_READONLY_TEST_PASS checks=1119`, `HIOS_VFS_EXT4_BACKEND_TEST_PASS checks=25`.
+- **Exact-head Python host tests #52163750831, Resource Accounting #52163750852 and hosted-refinement lint: PASS.** QEMU and UEFI/OVMF were still running at this snapshot. X64 proof checkpoint was skipped; no formal proof is claimed.
+- The backend is strictly **read-only**. It does not allocate/free, mutate metadata, write file data, run JBD2, replay a journal, validate metadata checksums, format, offline-check or recover a filesystem. Writable VFS and writable mount remain prohibited.
 - Strict limitations: no 64-bit block-count profile, journal/recovery-required volumes, metadata checksums, flex_bg, uninitialized group bitmap flags, exclude bitmap fields, descriptor checksums or indexed directories. Unsupported features fail closed.
 - No Linux/e2fsprogs source was imported. HIOS ext4 code and VFS adapter are MIT-licensed project code based on the on-disk format; future donor code remains case-by-case reviewed.
 - No physical disk, NVMe controller, EFI partition, firmware, partition table, DMA, PCI, MMIO or IRQ was accessed or modified. Tests use synthetic disposable images / hosted CI fixtures only.
-- **Overall FS roadmap: approximately 50% (5.47 of 11 phase-equivalents by equal phase weighting).** This is an engineering deliverable estimate, not source-code completeness, production readiness, hardware qualification or formal verification.
+- **Overall FS roadmap: approximately 50% (5.5 of 11 phase-equivalents by equal phase weighting).** This is an engineering deliverable estimate, not source-code completeness, production readiness, hardware qualification or formal verification.
 
-Next FS-05 gates: finalize the ext4 compatible feature/checksum profile and hard limits; implement checksummed metadata or reject unsupported checksums explicitly; then define write transaction, JBD2, replay and stable-storage FLUSH ordering. Only afterwards begin write/allocator implementation on disposable images, with crash fault injection, formatter/checker/recovery; no writable mount before all gates pass.
+Next FS-05 gates: freeze feature and checksum policy; define journal transaction/replay and stable-storage FLUSH semantics; implement mutations and allocator only after the transaction design; then formatter/checker/recovery and exhaustive crash injection. No writable mount before those gates pass.
 
 ---
 
