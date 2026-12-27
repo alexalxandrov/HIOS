@@ -5,6 +5,7 @@
 
 #include "hios_vfs_rpc_transport.h"
 #include "hios_vfs_service.h"
+#include "hios_vfs_recovery_store.h"
 
 #define HIOS_VFS_SERVICE_CNODE_RADIX 4u
 #define HIOS_VFS_SERVICE_ENDPOINT_SLOT 1u
@@ -173,10 +174,70 @@ static void hios_vfs_service_fail(
     for (;;) seL4_Yield();
 }
 
+static int hios_vfs_service_private_store_probe(void)
+{
+    hios_vfs_recovery_store_t *store =
+        (hios_vfs_recovery_store_t *)(uintptr_t)
+            HIOS_VFS_SERVICE_PRIVATE_SNAPSHOT_VADDR;
+    hios_ext4_recovery_snapshot_t summary, observed;
+    hios_jbd2_plan_entry_t entry, copied;
+    memset(&summary, 0, sizeof(summary));
+    memset(&entry, 0, sizeof(entry));
+
+    if (sizeof(*store) > 4096u ||
+        hios_vfs_recovery_store_init(store, 4096u) !=
+            HIOS_VFS_RECOVERY_STORE_OK)
+        return -1;
+
+    summary.magic = HIOS_EXT4_RECOVERY_SNAPSHOT_MAGIC;
+    summary.version = HIOS_EXT4_RECOVERY_SNAPSHOT_VERSION;
+    summary.entry_count = 1u;
+    summary.transactions_committed = 1u;
+    summary.journal_blocks_scanned = 5u;
+    summary.last_committed_sequence = 1u;
+    summary.filesystem_uuid[0] = 0x41u;
+    summary.journal_uuid[15] = 0x42u;
+
+    entry.sequence = 1u;
+    entry.target_block = 7u;
+    entry.journal_block = 3u;
+    entry.kind = HIOS_JBD2_PLAN_DATA;
+    entry.disposition = HIOS_JBD2_PLAN_DISPOSITION_ACTIVE;
+    if (hios_vfs_recovery_store_commit(
+            store, 4096u, &summary, &entry, 1u) !=
+            HIOS_VFS_RECOVERY_STORE_OK)
+        return -2;
+
+    /* Prove that private storage owns a copy, not the caller's memory. */
+    entry.target_block = 99u;
+    summary.filesystem_uuid[0] = 0xffu;
+    if (hios_vfs_recovery_store_read_summary(
+            store, 4096u, &observed) != HIOS_VFS_RECOVERY_STORE_OK ||
+        observed.filesystem_uuid[0] != 0x41u ||
+        observed.journal_uuid[15] != 0x42u ||
+        observed.entry_count != 1u ||
+        hios_vfs_recovery_store_read_entry(
+            store, 4096u, 0u, &copied) != HIOS_VFS_RECOVERY_STORE_OK ||
+        copied.target_block != 7u ||
+        copied.kind != HIOS_JBD2_PLAN_DATA)
+        return -3;
+
+    if (hios_vfs_recovery_store_clear(store, 4096u) !=
+            HIOS_VFS_RECOVERY_STORE_OK ||
+        hios_vfs_recovery_store_read_summary(
+            store, 4096u, &observed) != HIOS_VFS_RECOVERY_STORE_EMPTY)
+        return -4;
+
+    puts("HIOS_VFS_PRIVATE_RECOVERY_STORE_PASS frame_bytes=4096 capacity=192 copy_only=1 scrub=1 synthetic_probe=1");
+    return 0;
+}
+
 static int hios_vfs_service_initialize(
     hios_vfs_rpc_session_t sessions_out[HIOS_VFS_SERVICE_CLIENTS],
     hios_vfs_mount_id_t *mount_out)
 {
+    if (hios_vfs_service_private_store_probe() != 0)
+        return -1;
     hios_vfs_namespace_init(&hios_vfs_service_namespace);
     if (hios_vfs_namespace_mount(
             &hios_vfs_service_namespace, "/", 1u,
