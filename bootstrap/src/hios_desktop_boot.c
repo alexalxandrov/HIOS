@@ -752,7 +752,7 @@ int hios_desktop_boot_render(
         window_height = HIOS_DESKTOP_BOOT_WINDOW_MAX_HEIGHT;
     if (window_width < 720u || window_height < 420u)
         return desktop_boot_fail("window_geometry", -1);
-    printf("HIOS_DESKTOP_STAGE1_WINDOW x=%u y=%u width=%u height=%u workspace=%u\\n",
+    printf("HIOS_DESKTOP_STAGE1_WINDOW x=%u y=%u width=%u height=%u workspace=%u\n",
            (unsigned)((mode->width - window_width) / 2u),
            (unsigned)((mode->height - window_height) / 2u),
            window_width, window_height, HIOS_DESKTOP_BOOT_WORKSPACE_BYTES);
@@ -935,7 +935,7 @@ static int redraw_desktop(void)
     if (!input_redraw_color_verified) {
         const uint32_t chromatic_pixels = count_chromatic_scanout_pixels();
         printf("HIOS_DESKTOP_REDRAW_COLOR_CHECK chromatic_pixels=%u"
-               " pixel_format=%s\\n",
+               " pixel_format=%s\n",
                chromatic_pixels,
                boot_display_mode.pixel_format == HIOS_DISPLAY_PIXEL_BGRX8888
                    ? "BGRX8888" : "RGBX8888");
