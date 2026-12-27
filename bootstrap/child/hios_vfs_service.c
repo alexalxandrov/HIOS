@@ -17,6 +17,12 @@
 #define HIOS_VFS_SERVICE_CAP_TAG_ENDPOINT 4u
 #define HIOS_VFS_SERVICE_REQUESTS (HIOS_VFS_SERVICE_REQUESTS_PER_CLIENT * HIOS_VFS_SERVICE_CLIENTS)
 
+static void hios_vfs_debug_marker(const char *message)
+{
+    while (*message != '\0') seL4_DebugPutChar(*message++);
+    seL4_DebugPutChar('\n');
+}
+
 typedef struct {
     const char *bytes;
     size_t length;
@@ -252,6 +258,7 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
         ready_mask |= 1u << client_index;
     }
 
+    hios_vfs_debug_marker("HIOS_VFS_SERVER_BOTH_CLIENTS_READY");
     int result = 0;
     uint32_t request_counts[HIOS_VFS_SERVICE_CLIENTS] = {0u, 0u};
     for (uint32_t request_index = 0;
@@ -306,12 +313,16 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
     if (request_counts[0] != HIOS_VFS_SERVICE_REQUESTS_PER_CLIENT ||
         request_counts[1] != HIOS_VFS_SERVICE_REQUESTS_PER_CLIENT)
         result = -1;
+    if (result == 0)
+        hios_vfs_debug_marker("HIOS_VFS_SERVER_ALL_REQUESTS_PASS");
     if (hios_vfs_rpc_revoke_client(&hios_vfs_service_rpc, sessions[0]) != HIOS_VFS_OK ||
         hios_vfs_rpc_revoke_client(&hios_vfs_service_rpc, sessions[1]) != HIOS_VFS_OK)
         result = -1;
     if (hios_vfs_namespace_unmount(
             &hios_vfs_service_namespace, mount_id) != HIOS_VFS_OK)
         result = -1;
+    if (result == 0)
+        hios_vfs_debug_marker("HIOS_VFS_SERVER_REVOKE_UNMOUNT_PASS");
 
     for (size_t i = 0; i < HIOS_VFS_SERVICE_CLIENTS; ++i) {
         shared[i]->legacy[6] = result == 0
