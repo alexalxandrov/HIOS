@@ -70,6 +70,7 @@ The internal path contract is byte-oriented. It does not currently promise UTF-8
 
 - Fixed capacity: 16 file handles and 16 directory handles.
 - File handles identify regular files only; opening a directory as a file returns `HIOS_VFS_NOT_REGULAR`.
+- Namespace file and directory handle generations are 31-bit because bit 63 tags directory tokens; a slot retires at generation `0x7fffffff` rather than wrapping. Mount tokens use the same 31-bit generation ceiling.
 - Directory handles are distinct from file handles and carry a directory tag plus generation/slot identity.
 - Every handle is bound to the mount slot and mount generation that created it.
 - Close/closedir retires the handle generation. Reuse never revives an old token.
@@ -89,7 +90,7 @@ The internal path contract is byte-oriented. It does not currently promise UTF-8
 
 - Maximum active client sessions: 8.
 - A nonzero kernel-derived badge is bound to each session by trusted setup.
-- Session, file and directory tokens are generation-tagged. File and directory RPC handles are owner-bound to both client slot and client generation.
+- Session, file and directory tokens are generation-tagged. Session generations are 32-bit and retire at `UINT32_MAX`; file and directory RPC handle generations are 31-bit and retire at `0x7fffffff`. File and directory RPC handles are owner-bound to both client slot and client generation.
 - Session revoke closes every RPC-owned file and directory handle before retiring the session; it clears rights and advances/retire the generation.
 - Rights are independent bits: `STAT`, `OPEN`, `READ`, `CLOSE`, `OPENDIR`, `READDIR`, `CLOSEDIR`. There are no write, create, remove, rename or mount-admin rights in v1.
 - Request envelope requires the fixed magic/version, nonzero sequence/session, zero reserved words and bounded path length.
@@ -111,12 +112,13 @@ The internal path contract is byte-oriented. It does not currently promise UTF-8
 
 ## 7. Current implementation deltas to close in FS-02
 
-1. **Path parser mismatch — RESOLVED:** low-level `hios_vfs_lookup` and namespace/RPC now call one shared canonical path validator. Alias-acceptance tests were replaced with rejection tests.
-2. **Control-byte boundary — RESOLVED:** NUL, backslash, colon, C0 controls and DEL are rejected consistently.
-3. **Header accuracy — RESOLVED:** the unmount comment now correctly includes both file and directory handles.
-4. **Negative-path coverage — IN PROGRESS:** low-level and namespace tests cover repeated separators, dot/dot-dot, trailing slash, embedded NUL, backslash, colon, C0/DEL controls, component length and path depth. Remaining: mount-prefix boundaries, generation exhaustion, capacity exhaustion and exhaustive rights combinations.
-5. **Backend-specific constraints:** document and test that generic namespace component limits do not imply every backend accepts every name. FatFs v1 remains 8.3/code-page-866 only; ext2 has its own on-disk name limits.
-6. **Ownership/aliasing:** keep caller buffers disjoint from namespace/server storage and verify failure paths leave output objects unchanged where that is the contract.
+1. **Canonical path policy — RESOLVED:** low-level `hios_vfs_lookup` and namespace/RPC call one shared validator. Repeated separators, dot/dot-dot, trailing slash, NUL, backslash, colon, C0 and DEL are rejected. The ext2 directory adapter obtains child metadata by inode, preserving enumeration of on-disk `.`/`..` entries without non-canonical path traversal.
+2. **Mount/file/directory generation exhaustion — RESOLVED:** namespace mount, file and directory slots retire at their encoded generation ceiling. RPC session slots retire at `UINT32_MAX`; RPC file/directory slots retire at `0x7fffffff`. Tests exercise all six cases and verify the next allocation uses another slot.
+3. **Fixed-pool exhaustion — PARTIALLY RESOLVED:** tests cover all 8 namespace mount slots, all 16 namespace file handles, all 16 namespace directory handles and all 8 RPC client slots. RPC handle tables have the same 16-slot limit as their backing namespace tables; independent RPC-table saturation still needs a white-box ownership/capacity test.
+4. **Rights matrix — PARTIALLY RESOLVED:** a STAT-only client is allowed STAT and denied OPEN, READ, CLOSE, OPENDIR, READDIR and CLOSEDIR; the all-rights client exercises the complete read-only path. Add explicit per-right positive/negative cases for each operation and ensure no unsupported write/admin right can be granted.
+5. **Encoding and backend constraints:** the contract is byte-oriented, not UTF-8. FatFs v1 remains 8.3/code-page-866 only; ext2 retains byte-sensitive names. Add a high-byte non-UTF-8 regression and case-semantics tests per backend.
+6. **Ownership/aliasing and metadata:** keep caller buffers disjoint from namespace/server storage; verify failure paths leave outputs unchanged where promised; specify node metadata/flags and backend error mapping.
+7. **Host evidence:** Storage Host Core [#52132797863](https://github.com/alexalxandrov/HIOS/actions/runs/52132797863) passed on `d164931`: VFS 220 assertions, RPC 124 assertions with zero failures, ASan/UBSan, FatFs integration and CMake/CTest 6/6. QEMU [#52132359125](https://github.com/alexalxandrov/HIOS/actions/runs/52132359125) passed on the same executable source tree before subsequent test-only commits.
 
 
 ## 8. Explicitly deferred
