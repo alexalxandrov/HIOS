@@ -1,5 +1,6 @@
 /* HIOS bounded read-only VFS path layer. SPDX-License-Identifier: MIT. */
 #include "hios_vfs.h"
+#include "hios_vfs_internal.h"
 #include <string.h>
 
 #define EXT2_MODE_TYPE 0xf000u
@@ -70,47 +71,27 @@ hios_vfs_status_t hios_vfs_lookup(const hios_vfs_t *vfs,
     if (vfs == 0 || vfs->volume == 0 || vfs->workspace == 0 ||
         path == 0 || result == 0)
         return HIOS_VFS_BAD_ARGUMENT;
-    if (path_length == 0u || path[0] != '/')
-        return HIOS_VFS_INVALID_PATH;
-    if (path_length > HIOS_VFS_MAX_PATH_BYTES)
-        return HIOS_VFS_PATH_TOO_LONG;
-    for (size_t i = 0; i < path_length; ++i)
-        if (path[i] == '\0') return HIOS_VFS_INVALID_PATH;
+    const hios_vfs_status_t path_status = hios_vfs_validate_canonical_path(
+        path, path_length, HIOS_VFS_MAX_PATH_BYTES, 1);
+    if (path_status != HIOS_VFS_OK) return path_status;
     if (vfs->workspace_bytes < (size_t)vfs->volume->block_size * 2u)
         return HIOS_VFS_BUFFER_TOO_SMALL;
     if (memory_ranges_overlap(path, path_length, vfs->workspace, vfs->workspace_bytes))
         return HIOS_VFS_BAD_ARGUMENT;
 
-    uint32_t directory_stack[HIOS_VFS_MAX_COMPONENTS + 1u];
-    uint32_t depth = 0u;
     uint32_t current = HIOS_EXT2_ROOT_INODE;
     int current_is_directory = 1;
-    directory_stack[0] = current;
 
     size_t cursor = 1u;
     while (cursor < path_length) {
-        while (cursor < path_length && path[cursor] == '/') ++cursor;
-        if (cursor == path_length) break;
-
         const size_t start = cursor;
         while (cursor < path_length && path[cursor] != '/') ++cursor;
         const size_t component_length = cursor - start;
-        if (component_length == 0u || component_length > HIOS_EXT2_MAX_NAME)
-            return HIOS_VFS_INVALID_PATH;
         if (!current_is_directory) return HIOS_VFS_NOT_DIRECTORY;
-
-        const char *component = path + start;
-        if (component_length == 1u && component[0] == '.') continue;
-        if (component_length == 2u && component[0] == '.' && component[1] == '.') {
-            if (depth != 0u) --depth;
-            current = directory_stack[depth];
-            current_is_directory = 1;
-            continue;
-        }
 
         uint32_t child = 0u;
         hios_vfs_status_t status = map_ext2(hios_ext2_lookup(
-            vfs->volume, current, component, component_length,
+            vfs->volume, current, path + start, component_length,
             vfs->workspace, vfs->workspace_bytes, &child));
         if (status != HIOS_VFS_OK) return status;
 
@@ -124,15 +105,8 @@ hios_vfs_status_t hios_vfs_lookup(const hios_vfs_t *vfs,
 
         current = child;
         current_is_directory = type == EXT2_MODE_DIRECTORY;
-        if (current_is_directory) {
-            if (depth >= HIOS_VFS_MAX_COMPONENTS) return HIOS_VFS_PATH_TOO_DEEP;
-            directory_stack[++depth] = current;
-        }
+        if (cursor < path_length) ++cursor;
     }
-
-    if (path_length > 1u && path[path_length - 1u] == '/' &&
-        !current_is_directory)
-        return HIOS_VFS_NOT_DIRECTORY;
 
     hios_ext2_inode_t final_inode;
     hios_vfs_status_t status = read_inode(vfs, current, &final_inode);
