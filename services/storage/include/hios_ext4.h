@@ -38,6 +38,7 @@ typedef struct {
     uint64_t filesystem_block_count;
     uint32_t block_size;
     uint32_t inode_count;
+    uint32_t free_block_count;
     uint32_t free_inode_count;
     uint32_t first_data_block;
     uint32_t blocks_per_group;
@@ -79,6 +80,24 @@ typedef struct {
 } hios_ext4_inode_t;
 
 typedef struct {
+    uint32_t group_number;
+    uint32_t block_bitmap_block;
+    uint32_t inode_bitmap_block;
+    uint32_t inode_table_block;
+    uint32_t blocks_in_group;
+    uint32_t inodes_in_group;
+    uint32_t free_blocks_count;
+    uint32_t free_inodes_count;
+    uint32_t used_dirs_count;
+} hios_ext4_group_info_t;
+
+typedef struct {
+    uint32_t groups_audited;
+    uint64_t free_blocks_count;
+    uint64_t free_inodes_count;
+} hios_ext4_audit_result_t;
+
+typedef struct {
     uint32_t inode;
     uint8_t file_type;
     uint16_t name_length;
@@ -115,6 +134,21 @@ hios_ext4_status_t hios_ext4_inode_read(
     void *workspace,
     size_t workspace_bytes,
     hios_ext4_inode_t *inode);
+
+/* Verify one initialized 32-byte block-group descriptor and both bitmaps. */
+hios_ext4_status_t hios_ext4_group_audit(
+    const hios_ext4_volume_t *volume,
+    uint32_t group_number,
+    void *workspace,
+    size_t workspace_bytes,
+    hios_ext4_group_info_t *group_info);
+
+/* Audit all groups and reconcile their free counts with the superblock. */
+hios_ext4_status_t hios_ext4_audit(
+    const hios_ext4_volume_t *volume,
+    void *workspace,
+    size_t workspace_bytes,
+    hios_ext4_audit_result_t *audit_result);
 
 /* Read regular-file bytes through bounded extent-tree traversal. */
 hios_ext4_status_t hios_ext4_read(

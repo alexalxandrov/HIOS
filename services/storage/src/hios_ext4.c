@@ -103,6 +103,8 @@ static hios_ext4_status_t volume_validate(const hios_ext4_volume_t *volume)
         volume->partition_block_count >
             volume->device->block_count - volume->partition_start_lba ||
         volume->inode_count < 2u ||
+        volume->free_block_count > volume->filesystem_block_count ||
+        volume->free_inode_count > volume->inode_count ||
         volume->blocks_per_group == 0u ||
         volume->inodes_per_group == 0u ||
         volume->inode_size < 128u ||
@@ -117,6 +119,10 @@ static hios_ext4_status_t volume_validate(const hios_ext4_volume_t *volume)
     if (descriptor_blocks == 0u ||
         descriptor_blocks >
             volume->filesystem_block_count - volume->gdt_start_block)
+        return HIOS_EXT4_CORRUPT_METADATA;
+    const uint64_t inode_group_count =
+        ceil_div_u64(volume->inode_count, volume->inodes_per_group);
+    if (inode_group_count != volume->group_count)
         return HIOS_EXT4_CORRUPT_METADATA;
     if (volume->feature_compat != EXT4_FEATURE_COMPAT_ALLOWED ||
         volume->feature_incompat != EXT4_FEATURE_INCOMPAT_REQUIRED ||
@@ -254,6 +260,7 @@ hios_ext4_status_t hios_ext4_probe(
     result->filesystem_block_count = block_count;
     result->block_size = block_size;
     result->inode_count = inode_count;
+    result->free_block_count = free_block_count;
     result->free_inode_count = free_inode_count;
     result->first_data_block = first_data_block;
     result->blocks_per_group = blocks_per_group;
@@ -298,6 +305,8 @@ hios_ext4_status_t hios_ext4_mount(
     candidate.filesystem_block_count = probe.filesystem_block_count;
     candidate.block_size = probe.block_size;
     candidate.inode_count = probe.inode_count;
+    candidate.free_block_count = probe.free_block_count;
+    candidate.free_inode_count = probe.free_inode_count;
     candidate.first_data_block = probe.first_data_block;
     candidate.blocks_per_group = probe.blocks_per_group;
     candidate.inodes_per_group = probe.inodes_per_group;
@@ -312,6 +321,11 @@ hios_ext4_status_t hios_ext4_mount(
     status = volume_validate(&candidate);
     if (status != HIOS_EXT4_OK) return status;
 
+    hios_ext4_audit_result_t audit_result;
+    status = hios_ext4_audit(&candidate, workspace, workspace_bytes,
+                             &audit_result);
+    if (status != HIOS_EXT4_OK) return status;
+
     hios_ext4_inode_t root;
     status = hios_ext4_inode_read(&candidate, HIOS_EXT4_ROOT_INODE,
                                   workspace, workspace_bytes, &root);
@@ -320,6 +334,227 @@ hios_ext4_status_t hios_ext4_mount(
         return HIOS_EXT4_BAD_SUPERBLOCK;
 
     *volume = candidate;
+    return HIOS_EXT4_OK;
+}
+
+
+static int bitmap_bit_is_set(const uint8_t *bitmap, uint32_t bit)
+{
+    return (bitmap[bit / 8u] & (uint8_t)(1u << (bit % 8u))) != 0u;
+}
+
+static hios_ext4_status_t bitmap_count_free(
+    const uint8_t *bitmap,
+    uint32_t valid_bits,
+    uint32_t bitmap_capacity_bits,
+    uint32_t *free_bits)
+{
+    if (bitmap == NULL || free_bits == NULL ||
+        valid_bits == 0u || valid_bits > bitmap_capacity_bits)
+        return HIOS_EXT4_BAD_ARGUMENT;
+
+    uint32_t free_count = 0u;
+    for (uint32_t bit = 0u; bit < valid_bits; ++bit) {
+        if (!bitmap_bit_is_set(bitmap, bit)) ++free_count;
+    }
+    /* Padding bits beyond the group/filesystem end must be allocated. */
+    for (uint32_t bit = valid_bits; bit < bitmap_capacity_bits; ++bit) {
+        if (!bitmap_bit_is_set(bitmap, bit))
+            return HIOS_EXT4_CORRUPT_METADATA;
+    }
+    *free_bits = free_count;
+    return HIOS_EXT4_OK;
+}
+
+hios_ext4_status_t hios_ext4_group_audit(
+    const hios_ext4_volume_t *volume,
+    uint32_t group_number,
+    void *workspace,
+    size_t workspace_bytes,
+    hios_ext4_group_info_t *group_info)
+{
+    if (group_info == NULL) return HIOS_EXT4_BAD_ARGUMENT;
+    memset(group_info, 0, sizeof(*group_info));
+
+    hios_ext4_status_t status = volume_validate(volume);
+    if (status != HIOS_EXT4_OK) return status;
+    if (workspace == NULL || workspace_bytes < volume->block_size)
+        return HIOS_EXT4_BUFFER_TOO_SMALL;
+    if (group_number >= volume->group_count)
+        return HIOS_EXT4_OUT_OF_RANGE;
+
+    const uint64_t descriptor_byte_offset =
+        (uint64_t)group_number * EXT4_GROUP_DESC_BYTES;
+    const uint64_t descriptor_block_offset =
+        descriptor_byte_offset / volume->block_size;
+    const size_t descriptor_offset =
+        (size_t)(descriptor_byte_offset % volume->block_size);
+    if (descriptor_offset + EXT4_GROUP_DESC_BYTES > volume->block_size ||
+        descriptor_block_offset > UINT32_MAX - volume->gdt_start_block)
+        return HIOS_EXT4_CORRUPT_METADATA;
+
+    status = read_fs_block(volume,
+        volume->gdt_start_block + (uint32_t)descriptor_block_offset,
+        workspace, workspace_bytes);
+    if (status != HIOS_EXT4_OK) return status;
+    const uint8_t *descriptor =
+        (const uint8_t *)workspace + descriptor_offset;
+
+    const uint32_t block_bitmap = read_le32(descriptor + 0u);
+    const uint32_t inode_bitmap = read_le32(descriptor + 4u);
+    const uint32_t inode_table = read_le32(descriptor + 8u);
+    const uint32_t free_blocks = read_le16(descriptor + 12u);
+    const uint32_t free_inodes = read_le16(descriptor + 14u);
+    const uint32_t used_dirs = read_le16(descriptor + 16u);
+    const uint16_t flags = read_le16(descriptor + 18u);
+    const uint32_t exclude_bitmap = read_le32(descriptor + 20u);
+    const uint16_t block_bitmap_checksum = read_le16(descriptor + 24u);
+    const uint16_t inode_bitmap_checksum = read_le16(descriptor + 26u);
+    const uint16_t descriptor_checksum = read_le16(descriptor + 30u);
+
+    if (flags != 0u) return HIOS_EXT4_UNSUPPORTED;
+    if (exclude_bitmap != 0u || block_bitmap_checksum != 0u ||
+        inode_bitmap_checksum != 0u || descriptor_checksum != 0u)
+        return HIOS_EXT4_UNSUPPORTED;
+
+    const uint64_t group_first_block =
+        (uint64_t)volume->first_data_block +
+        (uint64_t)group_number * volume->blocks_per_group;
+    if (group_first_block >= volume->filesystem_block_count)
+        return HIOS_EXT4_CORRUPT_METADATA;
+    uint64_t group_block_count =
+        volume->filesystem_block_count - group_first_block;
+    if (group_block_count > volume->blocks_per_group)
+        group_block_count = volume->blocks_per_group;
+
+    const uint64_t group_first_inode =
+        (uint64_t)group_number * volume->inodes_per_group;
+    if (group_first_inode >= volume->inode_count)
+        return HIOS_EXT4_CORRUPT_METADATA;
+    uint64_t group_inode_count =
+        volume->inode_count - group_first_inode;
+    if (group_inode_count > volume->inodes_per_group)
+        group_inode_count = volume->inodes_per_group;
+
+    const uint64_t inode_table_bytes =
+        (uint64_t)volume->inodes_per_group * volume->inode_size;
+    const uint64_t inode_table_blocks =
+        ceil_div_u64(inode_table_bytes, volume->block_size);
+    const uint64_t group_end_block = group_first_block + group_block_count;
+    if (block_bitmap == 0u || inode_bitmap == 0u || inode_table == 0u ||
+        block_bitmap < group_first_block || block_bitmap >= group_end_block ||
+        inode_bitmap < group_first_block || inode_bitmap >= group_end_block ||
+        inode_table < group_first_block || inode_table >= group_end_block ||
+        block_bitmap == inode_bitmap ||
+        block_bitmap == inode_table || inode_bitmap == inode_table ||
+        inode_table_blocks == 0u ||
+        inode_table_blocks > group_end_block - inode_table ||
+        (block_bitmap >= inode_table &&
+         block_bitmap < (uint64_t)inode_table + inode_table_blocks) ||
+        (inode_bitmap >= inode_table &&
+         inode_bitmap < (uint64_t)inode_table + inode_table_blocks) ||
+        free_blocks > group_block_count ||
+        free_inodes > group_inode_count ||
+        used_dirs > group_inode_count)
+        return HIOS_EXT4_CORRUPT_METADATA;
+
+    /* Without flex_bg, every group's metadata must stay within that group. */
+    hios_ext4_group_info_t candidate;
+    memset(&candidate, 0, sizeof(candidate));
+    candidate.group_number = group_number;
+    candidate.block_bitmap_block = block_bitmap;
+    candidate.inode_bitmap_block = inode_bitmap;
+    candidate.inode_table_block = inode_table;
+    candidate.blocks_in_group = (uint32_t)group_block_count;
+    candidate.inodes_in_group = (uint32_t)group_inode_count;
+    candidate.free_blocks_count = free_blocks;
+    candidate.free_inodes_count = free_inodes;
+    candidate.used_dirs_count = used_dirs;
+
+    status = read_fs_block(volume, block_bitmap, workspace, workspace_bytes);
+    if (status != HIOS_EXT4_OK) return status;
+    const uint8_t *block_bits = workspace;
+    uint32_t actual_free_blocks = 0u;
+    status = bitmap_count_free(
+        block_bits, candidate.blocks_in_group,
+        volume->block_size * 8u, &actual_free_blocks);
+    if (status != HIOS_EXT4_OK) return status;
+    if (actual_free_blocks != free_blocks)
+        return HIOS_EXT4_CORRUPT_METADATA;
+
+    const uint64_t group_gdt_start = volume->gdt_start_block;
+    const uint64_t group_gdt_end =
+        group_gdt_start +
+        ceil_div_u64((uint64_t)volume->group_count * EXT4_GROUP_DESC_BYTES,
+                     volume->block_size);
+    if (group_gdt_start >= group_first_block &&
+        group_gdt_start < group_end_block) {
+        const uint64_t first_gdt_block =
+            group_gdt_start > group_first_block
+                ? group_gdt_start : group_first_block;
+        const uint64_t last_gdt_block =
+            group_gdt_end < group_end_block ? group_gdt_end : group_end_block;
+        for (uint64_t block = first_gdt_block; block < last_gdt_block; ++block) {
+            const uint32_t bit = (uint32_t)(block - group_first_block);
+            if (!bitmap_bit_is_set(block_bits, bit))
+                return HIOS_EXT4_CORRUPT_METADATA;
+        }
+    }
+    if (!bitmap_bit_is_set(block_bits,
+            (uint32_t)(block_bitmap - group_first_block)) ||
+        !bitmap_bit_is_set(block_bits,
+            (uint32_t)(inode_bitmap - group_first_block)))
+        return HIOS_EXT4_CORRUPT_METADATA;
+    for (uint64_t block = inode_table;
+         block < (uint64_t)inode_table + inode_table_blocks; ++block) {
+        if (!bitmap_bit_is_set(block_bits,
+                (uint32_t)(block - group_first_block)))
+            return HIOS_EXT4_CORRUPT_METADATA;
+    }
+
+    status = read_fs_block(volume, inode_bitmap, workspace, workspace_bytes);
+    if (status != HIOS_EXT4_OK) return status;
+    uint32_t actual_free_inodes = 0u;
+    status = bitmap_count_free(
+        (const uint8_t *)workspace, candidate.inodes_in_group,
+        volume->block_size * 8u, &actual_free_inodes);
+    if (status != HIOS_EXT4_OK) return status;
+    if (actual_free_inodes != free_inodes)
+        return HIOS_EXT4_CORRUPT_METADATA;
+
+    *group_info = candidate;
+    return HIOS_EXT4_OK;
+}
+
+hios_ext4_status_t hios_ext4_audit(
+    const hios_ext4_volume_t *volume,
+    void *workspace,
+    size_t workspace_bytes,
+    hios_ext4_audit_result_t *audit_result)
+{
+    if (audit_result == NULL) return HIOS_EXT4_BAD_ARGUMENT;
+    memset(audit_result, 0, sizeof(*audit_result));
+    hios_ext4_status_t status = volume_validate(volume);
+    if (status != HIOS_EXT4_OK) return status;
+    if (workspace == NULL || workspace_bytes < volume->block_size)
+        return HIOS_EXT4_BUFFER_TOO_SMALL;
+
+    hios_ext4_audit_result_t candidate;
+    memset(&candidate, 0, sizeof(candidate));
+    for (uint32_t group = 0u; group < volume->group_count; ++group) {
+        hios_ext4_group_info_t info;
+        status = hios_ext4_group_audit(
+            volume, group, workspace, workspace_bytes, &info);
+        if (status != HIOS_EXT4_OK) return status;
+        candidate.free_blocks_count += info.free_blocks_count;
+        candidate.free_inodes_count += info.free_inodes_count;
+        ++candidate.groups_audited;
+    }
+
+    if (candidate.free_blocks_count != volume->free_block_count ||
+        candidate.free_inodes_count != volume->free_inode_count)
+        return HIOS_EXT4_CORRUPT_METADATA;
+    *audit_result = candidate;
     return HIOS_EXT4_OK;
 }
 

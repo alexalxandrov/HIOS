@@ -91,16 +91,16 @@ static void build_image(void)
 
     uint8_t *super =
         disk + (size_t)PARTITION_START * DEVICE_BLOCK_SIZE + 1024u;
-    put32(super + 0x00u, 32u);
+    put32(super + 0x00u, 8u);
     put32(super + 0x04u, FS_BLOCK_COUNT);
     put32(super + 0x08u, 1u);
     put32(super + 0x0cu, 80u);
-    put32(super + 0x10u, 20u);
+    put32(super + 0x10u, 3u);
     put32(super + 0x14u, 1u);
     put32(super + 0x18u, 0u);
     put32(super + 0x1cu, 0u);
     put32(super + 0x20u, 95u);
-    put32(super + 0x28u, 32u);
+    put32(super + 0x28u, 8u);
     put16(super + 0x38u, UINT16_C(0xef53));
     put16(super + 0x3au, 1u);
     put32(super + 0x4cu, 1u);
@@ -110,8 +110,24 @@ static void build_image(void)
     for (size_t i = 0u; i < 16u; ++i)
         super[0x68u + i] = (uint8_t)(0xa0u + i);
 
-    /* Group 0 descriptor: inode table starts at filesystem block 5. */
-    put32(fs_block(2u) + 8u, 5u);
+    /* Group 0 descriptor: initialized bitmaps and one-block inode table. */
+    uint8_t *group_desc = fs_block(2u);
+    put32(group_desc + 0u, 3u);  /* block bitmap */
+    put32(group_desc + 4u, 4u);  /* inode bitmap */
+    put32(group_desc + 8u, 5u);  /* inode table */
+    put16(group_desc + 12u, 80u); /* free blocks */
+    put16(group_desc + 14u, 3u);  /* free inodes */
+    put16(group_desc + 16u, 1u);  /* used directories */
+
+    uint8_t *block_bitmap = fs_block(3u);
+    memset(block_bitmap, 0xff, FS_BLOCK_SIZE);
+    for (uint32_t bit = 15u; bit < 95u; ++bit)
+        block_bitmap[bit / 8u] &= (uint8_t)~(1u << (bit % 8u));
+
+    uint8_t *inode_bitmap = fs_block(4u);
+    memset(inode_bitmap, 0xff, FS_BLOCK_SIZE);
+    for (uint32_t bit = 5u; bit < 8u; ++bit)
+        inode_bitmap[bit / 8u] &= (uint8_t)~(1u << (bit % 8u));
 
     uint8_t *table = fs_block(5u);
     uint8_t *root = table + 128u;          /* inode 2 */
