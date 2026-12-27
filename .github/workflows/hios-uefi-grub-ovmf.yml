@@ -1038,6 +1038,8 @@ jobs:
               'HIOS_SERVICE_SHARED_MAP role=display vaddr=0x720000 source_unmapped=1 result=0' \
               'HIOS_SERVICE_SHARED_MAP role=vfs vaddr=0x720000 source_unmapped=1 result=0' \
               'HIOS_VFS_SHARED_MAP role=client vaddr=0x730000 source_unmapped=1 result=0' \
+              'HIOS_VFS_SHARED_MAP role=client2 vaddr=0x730000 source_unmapped=1 result=0' \
+              'HIOS_VFS_SHARED_MAP role=vfs_client2 vaddr=0x721000 source_unmapped=1 result=0' \
               'HIOS_RESOURCE_QUOTAS_READY owners=6 services=5 rx_pages=' \
               'HIOS_DISPLAY_SERVICE_SOURCE_DOMAIN' \
               'HIOS_DISPLAY_SERVICE_CSPACE_READY slots=16 nonempty=1 response=CanWrite all_other_slots_null=1' \
@@ -1055,6 +1057,7 @@ jobs:
               'HIOS_SERVICE_FRAME_SEAL role=display name=text_rx page=' \
               'HIOS_VFS_SERVICE_TCB_STARTED role=vfs endpoint=receive-only cspace=dedicated vspace=dedicated shared_page=private' \
               'HIOS_VFS_RPC_ISOLATED_PASS server_tcb=1 server_cspace=1 server_vspace=1 receive_only_endpoint=1 private_client_page=1 stat=1 open=1 read=1 close=1 directory_rpc=1 replay_rejected=1 session_revoked=1 unmounted=1' \
+              'HIOS_VFS_MULTI_CLIENT_PASS clients=2 distinct_badges=1 distinct_pages=1 peer_session_denied=1 replay_rejected=1 session_revoked=1 unmounted=1' \
               'HIOS_VFS_RPC_ENDPOINT_TESTS_PASSED kernel_badge=1 stat=1 open=1 read=1 close=1 opendir=1 readdir=1 closedir=1 replay_rejected=1' \
               'HIOS_VFS_SERVICE_REGISTRY_PASS id=4 generation=' \
               'HIOS_VFS_SERVICE_REVOKED tcb_deleted=1 cspace_deleted=1 vspace_unmapped=1 endpoint_revoked=1 source_untyped_restored=1' \
