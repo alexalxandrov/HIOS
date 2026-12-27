@@ -149,7 +149,7 @@ int main(void)
 
     /* Read-only clients cannot write; authenticated denied requests consume sequence. */
     memset(buffer, 0x22, sizeof(buffer));
-    request_init(&request, HIOS_BLOCK_SERVICE_OP_WRITE, 1u,
+    request_init(&request, HIOS_BLOCK_SERVICE_OP_WRITE, 2u,
                  reader_session, 0u, 1u, IMAGE_BLOCK_SIZE);
     CHECK(hios_block_service_dispatch(&service, UINT64_C(0xb22),
           &request, &response, buffer, sizeof(buffer)) ==
@@ -157,7 +157,7 @@ int main(void)
     CHECK(hios_block_service_dispatch(&service, UINT64_C(0xb22),
           &request, &response, buffer, sizeof(buffer)) ==
           HIOS_BLOCK_SERVICE_REPLAY);
-    request_init(&request, HIOS_BLOCK_SERVICE_OP_READ, 2u,
+    request_init(&request, HIOS_BLOCK_SERVICE_OP_READ, 3u,
                  reader_session, 3u, 2u, IMAGE_BLOCK_SIZE * 2u);
     {
         uint8_t large_buffer[IMAGE_BLOCK_SIZE * 2u];
@@ -248,12 +248,12 @@ int main(void)
         } alias_window;
         hios_block_service_request_t *alias_request =
             (hios_block_service_request_t *)(void *)alias_window.bytes;
-        request_init(alias_request, HIOS_BLOCK_SERVICE_OP_READ, 3u,
+        request_init(alias_request, HIOS_BLOCK_SERVICE_OP_READ, 4u,
                      reader_session, 0u, 1u, IMAGE_BLOCK_SIZE);
         CHECK(hios_block_service_dispatch(&service, UINT64_C(0xb22),
               alias_request, &response, alias_window.bytes,
               sizeof(alias_window.bytes)) == HIOS_BLOCK_SERVICE_BAD_ARGUMENT);
-        request_init(&request, HIOS_BLOCK_SERVICE_OP_READ, 3u,
+        request_init(&request, HIOS_BLOCK_SERVICE_OP_READ, 4u,
                      reader_session, 0u, 1u, IMAGE_BLOCK_SIZE);
         CHECK(hios_block_service_dispatch(&service, UINT64_C(0xb22),
               &request, &response, buffer, IMAGE_BLOCK_SIZE - 1u) ==
@@ -284,7 +284,7 @@ int main(void)
 
     /* Device removal fails closed and prevents later requests from reaching the provider. */
     image.read_result = HIOS_BLOCK_PROVIDER_DEVICE_GONE;
-    request_init(&request, HIOS_BLOCK_SERVICE_OP_READ, 4u,
+    request_init(&request, HIOS_BLOCK_SERVICE_OP_READ, 6u,
                  reader_session, 0u, 1u, IMAGE_BLOCK_SIZE);
     CHECK(hios_block_service_dispatch(&service, UINT64_C(0xb22),
           &request, &response, buffer, sizeof(buffer)) ==
