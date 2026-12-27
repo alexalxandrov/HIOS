@@ -267,7 +267,7 @@ static void test_gpt_and_fat32_mount(void)
         '/', (char)0x92, (char)0x85, (char)0x91, (char)0x92, '.', 'T', 'X', 'T'
     };
     const char cp866_display_name[] = {
-        (char)0x92, (char)0x85, (char)0x91, (char)0x92, '.', 'T', 'X', 'T', '\\0'
+        (char)0x92, (char)0x85, (char)0x91, (char)0x92, '.', 'T', 'X', 'T', 0
     };
     CHECK(hios_fatfs_stat(&volume, cp866_path, sizeof(cp866_path), &stat) == HIOS_FATFS_OK);
     CHECK(stat.size == 4u && (stat.attributes & AM_DIR) == 0u);
