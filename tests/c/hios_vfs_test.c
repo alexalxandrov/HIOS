@@ -253,7 +253,7 @@ int main(void)
     CHECK(hios_vfs_lookup(&vfs,"/hello\\\\world",12u,&stat)==HIOS_VFS_INVALID_PATH);
     CHECK(hios_vfs_lookup(&vfs,"/hello:world",12u,&stat)==HIOS_VFS_INVALID_PATH);
     {
-        const char embedded_nul[] = {'/', 'h', 'i', '\\0', 'x'};
+        const char embedded_nul[] = {'/', 'h', 'i', 0, 'x'};
         const char c0_control[] = {'/', 'x', 0x1f, 'y'};
         const char del_control[] = {'/', 'x', 0x7f, 'y'};
         char long_component[257];
