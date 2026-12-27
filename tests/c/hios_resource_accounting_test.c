@@ -39,7 +39,7 @@ int main(void)
     hios_resource_ledger_init(0);
 
     CHECK(HIOS_RESOURCE_MAX_SERVICES == 7u);
-    /* All six owner rows start empty across every tracked dimension. */
+    /* All seven owner rows start empty across every tracked dimension. */
     for (hios_resource_word_t kind = 0; kind < HIOS_RESOURCE_KIND_COUNT; ++kind) {
         CHECK(expect_usage(&ledger, HIOS_RESOURCE_SUPERVISOR_ID,
                            kind, 0, 0, 0) == 0);
