@@ -1,3 +1,24 @@
+## 2026-12-27 — FS-05 verified recovery snapshot + ADR-0012 accepted
+
+Implementation branch: `feature/fs01-isolated-vfs-20261227`.  
+Validated code checkpoint: `87281fb5e56f54612d982d5726803c49ef28010b`.
+
+- **ADR-0012: ACCEPTED by the project owner.** One primary ext4 volume for HIOS root/system/state/apps/package/user data; separate EFI System Partition remains FAT32; HIOS FAT32 path remains read-only; littlefs rejected; GPL/donor components reviewed case by case.
+- **FS-00–FS-04: COMPLETE** at their documented audit, service-prototype, contract and owner-decision gates.
+- **FS-05: IN PROGRESS — approximately 85% of the phase.** The ext4 read-only metadata/VFS backend, bounded J0 internal journal map, J2 read-only JBD2 scanner and J3 DATA/REVOKE candidate manifest are implemented. A new snapshot builder rereads and reparses JBD2 block zero, checks ext4 UUID binding, geometry, feature profile and CRC32C again, rescans the committed prefix, requires a complete scan and compares every candidate field against the fresh result before returning a separate copied snapshot array and summary.
+- **Exact-code-head Storage Host Core #52179957035: PASS** on `87281fb5e56f54612d982d5726803c49ef28010b`. ASan/UBSan passed; CMake/CTest **12/12 PASS**. Evidence: `HIOS_JBD2_SUPERBLOCK_TEST_PASS checks=185`, `HIOS_EXT4_PROFILE_TEST_PASS checks=38`, `HIOS_EXT4_READONLY_TEST_PASS checks=1227`, `HIOS_VFS_EXT4_BACKEND_TEST_PASS checks=25`; VFS path checks=242; storage mount checks=9.
+- **Exact-code-head Resource Accounting #52179957012, host-side Python #52179957021 and seL4 hosted refinement #52179957034: PASS.** The X64 formal-proof checkpoint was skipped; no formal-verification claim is made.
+- **Exact-code-head QEMU #52179957063 and UEFI/GRUB2/OVMF #52179957009 were still running** at the last status check; no result is inferred from earlier revisions.
+- **J2 scanner profile:** REVOKE + checksum-v2 or checksum-v3 only; checksum-v1, 64-bit tags, async commit and fast commit are rejected. The scanner checks descriptor/data/revoke/commit structure, UUID/SAME_UUID binding, accepted CRC32C checksums, sequence progression, ring wrap and incomplete tails. Scan work is capped at 32,768 journal blocks.
+- **J3 verified snapshot:** fresh JBD2 superblock read/parse, a fresh bounded scan, strict complete-scan requirements, candidate-to-scan field-by-field equality and a repeated destination validation pass. Duplicate operations with the same destination, transaction sequence and operation kind fail closed. DATA plus REVOKE for the same destination/sequence remains allowed; repeated operations across different transaction sequences remain allowed and are governed by JBD2 ordering.
+- **Trust boundary:** the helper returns a verified copy and summary, but it does not enforce seL4 memory isolation and the summary is not a cryptographic signature. The snapshot array and summary are trusted recovery input only when kept in VFS-service-private memory that clients cannot map or modify. That private-memory integration is still outstanding.
+- **Conservative allocation limitation:** DATA targets not yet marked allocated in the checkpointed ext4 bitmap are rejected. Supporting newly allocated DATA targets requires interpreting committed bitmap updates in the same recovery prefix.
+- The normal ext4 mount and VFS remain read-only; journaled/recovery-required ext4 volumes are not mounted. No replay, allocation/free mutation, writable VFS, formatter, offline checker or recovery engine exists.
+- The internal journal UUID binding remains: JBD2 `s_uuid` must match ext4 filesystem `s_uuid`; ext4 `s_journal_uuid` is external-journal-only. External journals remain unsupported.
+- No Linux/e2fsprogs source was imported. HIOS code remains independently authored MIT-licensed code based on public on-disk format documentation.
+- No physical disk, NVMe controller, EFI partition, firmware, partition table, DMA, PCI, MMIO or IRQ was accessed or modified. Filesystem tests use synthetic disposable images / hosted CI fixtures.
+- **Overall FS roadmap: approximately 53.2% (5.85 of 11 phase-equivalents by equal phase weighting).** This is a phase-deliverable estimate, not source-code completeness, production readiness, hardware qualification or formal verification.
+
 Next FS-05 gate: place the verified snapshot and copied entries inside memory private to the isolated VFS service and prove clients cannot map or mutate it. Then implement committed bitmap-update interpretation for newly allocated DATA targets, followed by replay/idempotence, write/FLUSH ordering and power-loss fault injection. Allocator, formatter, offline checker and recovery tooling remain later gates. No writable mount yet.
 
 ---
