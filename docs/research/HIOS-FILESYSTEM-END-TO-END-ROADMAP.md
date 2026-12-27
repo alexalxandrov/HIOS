@@ -10,21 +10,17 @@
 ## Implementation checkpoint — 2026-12-27
 
 - **FS-00 — COMPLETE:** storage/VFS baseline audit, regression lock and Storage Host Core workflow.
-- **FS-01 — COMPLETE:** dedicated VFS service TCB, separate CSpace/VSpace, receive-only endpoint, independently badged clients/private pages, peer-session denial, replay rejection, revocation/unmount and supervised restart.
-- **FS-02 — COMPLETE (100%):** canonical byte-path policy, mount/handle generations, rights and ownership, replay/revocation, alias protection, ext2/FatFs behavior, metadata/error mapping and output guarantees.
-- **FS-03 — COMPLETE (100% engineering prototype gate):** internal Block Service policy and isolated TCB, volume-scoped INFO/READ/WRITE/FLUSH, host file-backed durability/fault fixture, QEMU and UEFI/OVMF acceptance.
-- **FS-04–FS-10 — NOT STARTED.**
+- **FS-01 — COMPLETE:** dedicated isolated VFS service TCB and two-client RPC/session/revocation lifecycle.
+- **FS-02 — COMPLETE:** internal VFS contract, path/handle generations, rights, replay, revocation and backend semantics.
+- **FS-03 — COMPLETE (100% engineering prototype gate):** isolated Block Service TCB, volume-scoped INFO/READ/WRITE/FLUSH, host file-image fault tests, QEMU and UEFI/OVMF evidence.
+- **FS-04 — COMPLETE (100% research/proposal gate):** candidate comparison and ADR-0012 prepared. ADR-0012 remains PROPOSED and awaits owner acceptance; no permanent format is selected.
+- **FS-05–FS-10 — NOT STARTED.**
 
-FS-03 exact-source evidence (`dd1d81a72d63f295eca6fcafe8b59f57c10a374c`):
-- Storage Host Core [#52155907693](https://github.com/alexalxandrov/HIOS/actions/runs/52155907693): **PASS** — block/GPT, host policy, disposable file-backed image, ext2, FatFs, VFS/RPC, ASan/UBSan and CMake/CTest 8/8.
-- Resource Accounting [#52155907701](https://github.com/alexalxandrov/HIOS/actions/runs/52155907701) and Python [#52155907750](https://github.com/alexalxandrov/HIOS/actions/runs/52155907750): **PASS**.
-- QEMU [#52155907702](https://github.com/alexalxandrov/HIOS/actions/runs/52155907702): **PASS** — 10/10 cold boots, INFO plus six further RPC requests, six timeout/rollback fault-injection scenarios and resource cleanup.
-- UEFI/GRUB2/OVMF [#52155907802](https://github.com/alexalxandrov/HIOS/actions/runs/52155907802): **PASS** — exact-source removable GPT/FAT32 image and provenance, 10/10 UEFI cold boots and GOP write/readback of 588 pixels.
-- seL4 hosted refinement [#52155907734](https://github.com/alexalxandrov/HIOS/actions/runs/52155907734) validated workflow/lint. Its X64 proof checkpoint was skipped; this is not formal-proof evidence.
+FS-03 exact-source evidence (`dd1d81a72d63f295eca6fcafe8b59f57c10a374c`): Storage Host Core [#52155907693](https://github.com/alexalxandrov/HIOS/actions/runs/52155907693), Resource Accounting [#52155907701](https://github.com/alexalxandrov/HIOS/actions/runs/52155907701), Python [#52155907750](https://github.com/alexalxandrov/HIOS/actions/runs/52155907750), QEMU [#52155907702](https://github.com/alexalxandrov/HIOS/actions/runs/52155907702) and UEFI/OVMF [#52155907802](https://github.com/alexalxandrov/HIOS/actions/runs/52155907802) all passed. QEMU and UEFI/OVMF each completed 10/10 cold boots.
 
-The QEMU Block Service provider is RAM-only and contains a one-block disposable image. The POSIX file-backed provider is a separate host test fixture using a temporary file and fdatasync/reopen. Simulated power loss is a controlled volatile-state reset/reopen test. No physical NVMe, DMA, IRQ, MMIO, PCI or owner disk is accessed. The internal Block Service contract remains a draft rather than a frozen public ABI; FS-03 completion means the current engineering prototype gates pass, not production or physical-device qualification.
+FS-04 deliverables: [writable filesystem format comparison](HIOS-WRITABLE-FILESYSTEM-FORMAT-COMPARISON-20261227.md) and [ADR-0012](../adr/0012-writable-filesystem-format.md). The proposal is role-separated: keep FAT32 read-only for boot/interchange; evaluate littlefs for small service state; compare HIOS-native CoW with an ext4 feature subset for the main desktop volume; keep Btrfs as research/reference for now. It does not select a permanent root format and does not authorize FS-05 code.
 
-The permanent writable filesystem format remains undecided. Next phase FS-04 prepares a format comparison and PROPOSED ADR; only the project owner can accept that architecture decision. Overall estimate: approximately 36% (4/11 phases by equal weighting).
+Overall estimate: approximately 45% (five completed phases of eleven by equal phase weighting).
 
 ## 1. Goal and definition of done
 
@@ -182,28 +178,21 @@ Validation:
 
 ### Phase FS-04 — filesystem format and semantics decision
 
-**Purpose:** select the permanent writable HIOS filesystem without silently turning a research note into an accepted architecture.
+**Status: COMPLETE (100% research/proposal exit gate) — 2026-12-27. Permanent format decision remains OPEN.**
 
-Evaluate at minimum:
-1. **HIOS-native format:** design ownership and long-term integration are strongest, but HIOS assumes responsibility for format design, crash consistency, tooling, fuzzing and maintenance.
-2. **ext4 integration:** mature existing format and tooling, but requires a reviewed parser/writer port, a well-defined feature subset and careful journal/recovery behavior.
-3. **Btrfs-derived or other donor implementation:** potentially rich transactional features, but substantial code/dependency/porting and license/security review; no direct import without file-level review.
+Deliverables:
+- [HIOS writable filesystem format comparison](HIOS-WRITABLE-FILESYSTEM-FORMAT-COMPARISON-20261227.md) compares FAT32/FatFs, littlefs, ext4 feature subset, Btrfs and HIOS-native CoW.
+- [ADR-0012](../adr/0012-writable-filesystem-format.md) records a proposed role-separated strategy and is explicitly **PROPOSED — NOT ACCEPTED**.
 
-Use the existing owner direction as context: FatFs R0.16/FAT32 read-only is the first ready-made integration; ext2 is optional read-only; ext4 is a future candidate; the permanent writable root format remains undecided. The earlier APFS-inspired native concept is a research direction only, not an accepted format and not permission to clone APFS code or disk structures.
+Proposed strategy (not an accepted format decision):
+- keep FAT32/FatFs R0.16 read-only for UEFI boot and removable interchange;
+- evaluate littlefs only as a small isolated system-state/recovery-volume candidate;
+- keep the primary desktop root/user-data volume open between an HIOS-native CoW format and an ext4-compatible, explicitly allow-listed subset;
+- retain Btrfs as a research/reference candidate; no direct donor import is proposed for the first writable release.
 
-Compare:
-- crash-consistency and recovery model;
-- metadata integrity/checksums and corruption containment;
-- implementation size, parser attack surface and memory requirements;
-- allocation, fragmentation and free-space accounting;
-- snapshots/clones and future package transactions;
-- encryption/key management only if it can be designed properly;
-- portability, existing validation tools, source-build/install requirements and licensing;
-- migration, versioning and repair-tool strategy.
+The comparison includes crash/recovery semantics, integrity checks, TCB/memory complexity, general desktop features, external tooling, source licensing and migration/repair requirements. It records the different ext4 journaling modes and avoids treating metadata journaling as a guarantee of user-data transactions. It also distinguishes the littlefs embedded use case from a desktop root and FAT32's role as boot/interchange.
 
-Prepare a complete **PROPOSED** ADR with options, evidence, recommendation, security/licensing consequences and reversal plan. Do not mark it ACCEPTED: only the project owner can accept the permanent format decision.
-
-**Exit gate:** documented comparison and proposed ADR are ready. Implementation of the writable on-disk format does not cross this gate without owner acceptance.
+**Exit gate: COMPLETE for research and proposed architecture documentation only.** The project owner must accept ADR-0012 and the exact candidate/feature/licensing scope before FS-05. No writable filesystem code, donor import, physical storage operation or firmware/partition change is authorized by this phase.
 
 ### Phase FS-05 — implement the selected read/write filesystem backend
 

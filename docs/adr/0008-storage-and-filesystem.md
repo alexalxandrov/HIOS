@@ -3,7 +3,7 @@
 - Status: **PROPOSED**
 - Date: 2026-12-24
 - Decision owner: HIOS project owner
-- Related: ADR-0002 (native ABI and IPC), ADR-0003 (driver model), ADR-0004 (DMA/IOMMU), ADR-0007 (VSpace/ASID isolation), ADR-0006 (application/runtime and packages)
+- Related: ADR-0002 (native ABI and IPC), ADR-0003 (driver model), ADR-0004 (DMA/IOMMU), ADR-0007 (VSpace/ASID isolation), ADR-0006 (application/runtime and packages), ADR-0012 (PROPOSED writable filesystem format and volume-role strategy)
 
 
 ## Owner direction recorded 2026-12-24 — initial filesystem and desktop reference
@@ -14,6 +14,10 @@ This owner-directed selection supersedes provisional APFS-inspired/HIOFS format 
 - **Sole desktop visual reference: macOS Tahoe 26 with Liquid Glass.** HIOS uses original implementation, assets and identity. **Appearance is dark-only**: no light theme, automatic light/dark switching or appearance toggle.
 - ext4 remains a later evaluation candidate for writable volumes after block/VFS contracts, DMA/IRQ isolation, crash consistency, recovery and donor licensing are qualified. exFAT is a possible future interchange filesystem, not root.
 - This selection fixes the initial direction only. ADR-0008 remains PROPOSED; no donor import, physical NVMe operation, writable mount, firmware or partition operation is authorized.
+
+## FS-04 follow-on — writable filesystem format evaluation
+
+The FS-04 comparison is recorded in [ADR-0012](0012-writable-filesystem-format.md) and [the candidate matrix](../research/HIOS-WRITABLE-FILESYSTEM-FORMAT-COMPARISON-20261227.md). ADR-0012 remains **PROPOSED — NOT ACCEPTED**. It proposes retaining FAT32 read-only for boot/interchange, evaluating littlefs for small isolated state, and comparing HIOS-native CoW with an ext4 feature subset for the primary writable volume. This does not select a permanent format or authorize FS-05 implementation. ADR-0008 itself remains PROPOSED.
 
 ## Context
 

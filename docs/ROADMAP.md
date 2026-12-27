@@ -1,19 +1,16 @@
-## 2026-12-27 — FS-03 Block Service complete (100% engineering gate); FS-04 next
+## 2026-12-27 — FS-04 comparison and proposed ADR ready; owner decision pending
 
-The exact executable checkpoint is `dd1d81a72d63f295eca6fcafe8b59f57c10a374c` on `feature/fs01-isolated-vfs-20261227`.
+Implementation branch: `feature/fs01-isolated-vfs-20261227`. Executable evidence remains anchored to `dd1d81a72d63f295eca6fcafe8b59f57c10a374c`; this FS-04 commit changes documentation/research only.
 
-- FS-00 through FS-03 have passed their current host/emulator engineering gates.
-- Storage Host Core [#52155907693](https://github.com/alexalxandrov/HIOS/actions/runs/52155907693): **PASS** — disposable file-backed provider, WRITE/FLUSH/reopen and injected failure cases, strict host checks, ASan/UBSan and CTest 8/8.
-- Resource Accounting [#52155907701](https://github.com/alexalxandrov/HIOS/actions/runs/52155907701) and Python [#52155907750](https://github.com/alexalxandrov/HIOS/actions/runs/52155907750): **PASS**.
-- QEMU [#52155907702](https://github.com/alexalxandrov/HIOS/actions/runs/52155907702): **PASS** — 10/10 cold boots, INFO + READ/WRITE/FLUSH/boundary RPC sequence and all six rollback/fault-injection scenarios.
-- UEFI/GRUB2/OVMF [#52155907802](https://github.com/alexalxandrov/HIOS/actions/runs/52155907802): **PASS** — exact-source GPT/FAT32 removable image, provenance manifest, 10/10 cold boots and GOP 588-pixel readback.
-- seL4 hosted refinement [#52155907734](https://github.com/alexalxandrov/HIOS/actions/runs/52155907734): workflow validation passed; X64 proof checkpoint skipped, so no formal-proof claim is made.
+- FS-00 through FS-04 phase exit gates are complete.
+- ADR-0012, [Writable filesystem format and volume-role strategy](adr/0012-writable-filesystem-format.md), is **PROPOSED — NOT ACCEPTED**.
+- Detailed comparison: [HIOS writable filesystem format comparison](research/HIOS-WRITABLE-FILESYSTEM-FORMAT-COMPARISON-20261227.md).
+- Proposed role split: FAT32 remains read-only for boot/interchange; littlefs is a candidate for small isolated system state; the primary desktop root remains open between HIOS-native CoW and an ext4 feature subset; Btrfs remains research-only for the initial writable release.
+- FS-05 implementation is not authorized until the project owner accepts ADR-0012 and the exact candidate/feature/licensing scope.
 
-The isolated Block Service TCB has its own CSpace/VSpace, receive-only endpoint, badge-bound session policy, resource accounting and Supervisor lifecycle. The host file-backed provider uses a temporary file and fdatasync; QEMU uses a private one-block RAM-only image fixture. Neither path accesses physical storage.
+FS-03 host/QEMU/UEFI evidence remains: Storage Host Core [#52155907693](https://github.com/alexalxandrov/HIOS/actions/runs/52155907693), Resource Accounting [#52155907701](https://github.com/alexalxandrov/HIOS/actions/runs/52155907701), Python [#52155907750](https://github.com/alexalxandrov/HIOS), QEMU [#52155907702](https://github.com/alexalxandrov/HIOS/actions/runs/52155907702) and UEFI/OVMF [#52155907802](https://github.com/alexalxandrov/HIOS/actions/runs/52155907802): all passed at exact executable checkpoint `dd1d81a`.
 
-**FS-03: COMPLETE (100% engineering prototype gate). FS-04: NOT STARTED.** The internal contract remains a draft, not a public ABI. The permanent writable filesystem format remains undecided and requires a proposed comparison/ADR plus explicit owner acceptance before implementation. Physical NVMe remains blocked by separate DMA/IOMMU and interrupt-remapping qualification.
-
-**Overall filesystem roadmap: approximately 36%** (four completed phases out of eleven, equal-phase estimate).
+**Overall filesystem roadmap: approximately 45%** (five completed phases out of eleven, equal-phase estimate).
 ---
 
 ## 2026-12-27 — FS-00 through FS-02 complete; FS-03 in progress
