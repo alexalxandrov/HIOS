@@ -1,3 +1,18 @@
+## 2026-12-27 — FS-01 isolated VFS service: emulator gates passed; acceptance still in progress
+
+Implementation branch: `feature/fs01-isolated-vfs-20261227`, exact head `e5dbdedec070d0fcf58ff6774be81aabc8d34c54`.
+
+- Dedicated VFS service TCB with separate CSpace/VSpace, receive-only endpoint, read-only fixture backend, client shared-page mapping, RPC dispatch outside Bootstrap, replay rejection, session revoke/unmount and supervised restart are implemented in the branch.
+- QEMU bootstrap workflow [#52116777589](https://github.com/alexalxandrov/HIOS/actions/runs/52116777589): **PASS**. Generated ELF/BootInfo checks, 10/10 cold boots, VFS endpoint operations and replay rejection, session revoke/unmount, Supervisor timeout/rollback fault matrix and restart path passed.
+- UEFI/GRUB2/OVMF workflow [#52116777587](https://github.com/alexalxandrov/HIOS/actions/runs/52116777587): **PASS**, exact bootstrap artifact from the same source SHA.
+- The VFS transport/terminal-status race found during QEMU replay testing was fixed by keeping per-request `transport_status` separate from service terminal status.
+- **Remaining FS-01 acceptance gaps:** the current integration exercises one VFS client; the ADR-0009 implementation plan requires two independent client TCBs with distinct badges and shared pages plus cross-client isolation/denial tests. Host VFS/storage tests and sanitizers must also be run on the final PR head. Do not mark FS-01 complete or merge until these gates pass.
+- No physical disk, DMA, IRQ, MMIO, PCI, NVMe, filesystem writes or Docker were used.
+
+**FS-01 status: IN PROGRESS (approximately 85%).** Next: implement and test two-client VFS isolation, then run exact-head host/sanitizer and emulator gates.
+
+---
+
 ## 2026-12-27 — FS-00 storage/VFS baseline complete
 
 Baseline main before this work: `25dea2c9ae8b75365f239b14b3a5e258eda41456`.
