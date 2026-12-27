@@ -15,6 +15,7 @@ on:
       - 'tests/c/hios_fatfs_test.c'
       - 'tests/c/hios_storage_test.c'
       - 'tests/c/hios_block_service_test.c'
+      - 'tests/c/hios_block_image_file_test.c'
       - 'tests/c/hios_ext2_test.c'
       - 'tests/c/hios_storage_mount_test.c'
       - 'tests/c/hios_vfs_test.c'
@@ -60,6 +61,14 @@ jobs:
             services/storage/src/hios_block_service.c \
             -o "$RUNNER_TEMP/hios-block-service-test"
           "$RUNNER_TEMP/hios-block-service-test"
+      - name: Compile and run disposable file-backed block image tests
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -I services/storage/include tests/c/hios_block_image_file_test.c \
+            services/storage/src/hios_block_service.c \
+            -o "$RUNNER_TEMP/hios-block-file-image-test"
+          "$RUNNER_TEMP/hios-block-file-image-test"
       - name: Compile and run ext2 read-only tests
         run: |
           set -Eeuo pipefail
@@ -107,6 +116,13 @@ jobs:
             -o "$RUNNER_TEMP/hios-block-service-sanitized"
           ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
             UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-block-service-sanitized"
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -fno-omit-frame-pointer -fsanitize=address,undefined \
+            -I services/storage/include tests/c/hios_block_image_file_test.c \
+            services/storage/src/hios_block_service.c \
+            -o "$RUNNER_TEMP/hios-block-file-image-sanitized"
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+            UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-block-file-image-sanitized"
           gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
             -fno-omit-frame-pointer -fsanitize=address,undefined \
             -I services/storage/include tests/c/hios_storage_test.c \

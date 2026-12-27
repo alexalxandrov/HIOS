@@ -13,6 +13,12 @@ if(BUILD_TESTING)
   target_compile_options(hios-block-service-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
   add_test(NAME hios-block-service-policy COMMAND hios-block-service-test)
 
+  add_executable(hios-block-file-image-test
+    ../../tests/c/hios_block_image_file_test.c src/hios_block_service.c)
+  target_include_directories(hios-block-file-image-test PRIVATE include)
+  target_compile_options(hios-block-file-image-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
+  add_test(NAME hios-block-service-file-image COMMAND hios-block-file-image-test)
+
   add_executable(hios-storage-gpt-test ../../tests/c/hios_storage_test.c src/hios_block.c src/hios_gpt.c)
   target_include_directories(hios-storage-gpt-test PRIVATE include)
   target_compile_options(hios-storage-gpt-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
