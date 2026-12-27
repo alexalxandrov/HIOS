@@ -109,10 +109,20 @@ static uint32_t pointer_backup[HIOS_BOOT_POINTER_WIDTH * HIOS_BOOT_POINTER_HEIGH
 static uint32_t pointer_backup_width, pointer_backup_height;
 static int32_t pointer_backup_x, pointer_backup_y;
 static int pointer_backup_valid;
+#define HIOS_BOOT_DOCK_BACKUP_WIDTH 512u
+#define HIOS_BOOT_DOCK_BACKUP_HEIGHT 96u
+static uint32_t dock_underlay[HIOS_BOOT_DOCK_BACKUP_WIDTH * HIOS_BOOT_DOCK_BACKUP_HEIGHT];
+static uint32_t dock_underlay_x, dock_underlay_y;
+static uint32_t dock_underlay_width, dock_underlay_height;
+static int dock_underlay_valid;
+static uint32_t full_frame_redraw_count, partial_dock_redraw_count;
 
 static void pointer_restore(void);
 static void pointer_draw(void);
 static int redraw_desktop(void);
+static int redraw_dock_hover(void);
+static int capture_dock_underlay(void);
+static int restore_dock_underlay(void);
 static uint32_t count_chromatic_scanout_samples(void);
 
 
@@ -614,30 +624,90 @@ static int render_welcome_window(
     return 0;
 }
 
-static int pack_surface_for_scanout(
-    hios_gfx_surface_t *surface, uint32_t pixel_format)
+static int pack_surface_region_for_scanout(
+    hios_gfx_surface_t *surface, uint32_t pixel_format,
+    uint32_t x, uint32_t y, uint32_t width, uint32_t height)
 {
     if (surface == NULL || surface->pixels == NULL ||
         (pixel_format != HIOS_DISPLAY_PIXEL_BGRX8888 &&
-         pixel_format != HIOS_DISPLAY_PIXEL_RGBX8888))
+         pixel_format != HIOS_DISPLAY_PIXEL_RGBX8888) ||
+        x > surface->width || y > surface->height ||
+        width > surface->width - x || height > surface->height - y)
         return -1;
 
-    for (uint32_t y = 0u; y < surface->height; ++y) {
-        uint32_t *row = surface->pixels + (size_t)y * surface->stride_pixels;
-        for (uint32_t x = 0u; x < surface->width; ++x) {
-            const uint32_t argb = row[x];
+    for (uint32_t row_index = y; row_index < y + height; ++row_index) {
+        uint32_t *row = surface->pixels +
+            (size_t)row_index * surface->stride_pixels + x;
+        for (uint32_t column = 0u; column < width; ++column) {
+            const uint32_t argb = row[column];
             const uint32_t red = (argb >> 16) & 0xffu;
             const uint32_t green = (argb >> 8) & 0xffu;
             const uint32_t blue = argb & 0xffu;
-            /*
-             * ARGB8888 is held in a little-endian uint32_t. Its memory bytes
-             * are B,G,R,A, which is BGRX-compatible after clearing X. RGBX
-             * requires swapping the red and blue byte positions.
-             */
-            row[x] = pixel_format == HIOS_DISPLAY_PIXEL_BGRX8888
+            row[column] = pixel_format == HIOS_DISPLAY_PIXEL_BGRX8888
                 ? (red << 16) | (green << 8) | blue
                 : (blue << 16) | (green << 8) | red;
         }
+    }
+    return 0;
+}
+
+static int pack_surface_for_scanout(
+    hios_gfx_surface_t *surface, uint32_t pixel_format)
+{
+    if (surface == NULL) return -1;
+    return pack_surface_region_for_scanout(
+        surface, pixel_format, 0u, 0u, surface->width, surface->height);
+}
+
+static int capture_dock_underlay(void)
+{
+    hios_gfx_dock_layout_t layout;
+    if (hios_gfx_dock_layout(&dock, &boot_dock_style,
+            screen_surface.width, screen_surface.height, &layout) != HIOS_GFX_OK ||
+        layout.width <= 0 || layout.height <= 0 ||
+        (uint32_t)layout.width > HIOS_BOOT_DOCK_BACKUP_WIDTH ||
+        (uint32_t)layout.height > HIOS_BOOT_DOCK_BACKUP_HEIGHT ||
+        layout.x < 0 || layout.y < 0 ||
+        (uint32_t)layout.x > screen_surface.width ||
+        (uint32_t)layout.y > screen_surface.height ||
+        (uint32_t)layout.width > screen_surface.width - (uint32_t)layout.x ||
+        (uint32_t)layout.height > screen_surface.height - (uint32_t)layout.y)
+        return -1;
+
+    for (uint32_t row = 0u; row < (uint32_t)layout.height; ++row) {
+        const uint32_t *source = screen_surface.pixels +
+            ((size_t)(uint32_t)layout.y + row) * screen_surface.stride_pixels +
+            (uint32_t)layout.x;
+        memcpy(&dock_underlay[(size_t)row * HIOS_BOOT_DOCK_BACKUP_WIDTH],
+               source, (size_t)(uint32_t)layout.width * sizeof(uint32_t));
+    }
+    dock_underlay_x = (uint32_t)layout.x;
+    dock_underlay_y = (uint32_t)layout.y;
+    dock_underlay_width = (uint32_t)layout.width;
+    dock_underlay_height = (uint32_t)layout.height;
+    dock_underlay_valid = 1;
+    return 0;
+}
+
+static int restore_dock_underlay(void)
+{
+    if (!dock_underlay_valid || dock_underlay_width == 0u ||
+        dock_underlay_height == 0u ||
+        dock_underlay_width > HIOS_BOOT_DOCK_BACKUP_WIDTH ||
+        dock_underlay_height > HIOS_BOOT_DOCK_BACKUP_HEIGHT ||
+        dock_underlay_x > screen_surface.width ||
+        dock_underlay_y > screen_surface.height ||
+        dock_underlay_width > screen_surface.width - dock_underlay_x ||
+        dock_underlay_height > screen_surface.height - dock_underlay_y)
+        return -1;
+
+    for (uint32_t row = 0u; row < dock_underlay_height; ++row) {
+        uint32_t *destination = screen_surface.pixels +
+            ((size_t)dock_underlay_y + row) * screen_surface.stride_pixels +
+            dock_underlay_x;
+        memcpy(destination,
+               &dock_underlay[(size_t)row * HIOS_BOOT_DOCK_BACKUP_WIDTH],
+               (size_t)dock_underlay_width * sizeof(uint32_t));
     }
     return 0;
 }
@@ -779,17 +849,19 @@ int hios_desktop_boot_render(
         return desktop_boot_fail("shell_models", render_status);
     puts("HIOS_DESKTOP_STAGE1_STEP shell_models_ready");
 
-    gfx_status = hios_gfx_desktop_shell_render(
-        &desktop_shell, render_workspace, sizeof(render_workspace));
-    if (gfx_status != HIOS_GFX_OK)
-        return desktop_boot_fail("shell_render", (int)gfx_status);
-    puts("HIOS_DESKTOP_STAGE1_STEP shell_render_ready");
     hios_gfx_dock_layout_t boot_dock_layout;
     gfx_status = hios_gfx_dock_layout(
         &dock, &boot_dock_style, mode->width, mode->height,
         &boot_dock_layout);
     if (gfx_status != HIOS_GFX_OK || boot_dock_layout.count < 2u)
         return desktop_boot_fail("dock_input_layout", (int)gfx_status);
+    if (capture_dock_underlay() != 0)
+        return desktop_boot_fail("dock_underlay_capture", -1);
+    gfx_status = hios_gfx_desktop_shell_render(
+        &desktop_shell, render_workspace, sizeof(render_workspace));
+    if (gfx_status != HIOS_GFX_OK)
+        return desktop_boot_fail("shell_render", (int)gfx_status);
+    puts("HIOS_DESKTOP_STAGE1_STEP shell_render_ready");
     printf("HIOS_INPUT_DOCK_TARGET app_id=2 x=%d y=%d screen=%ux%u\n",
            boot_dock_layout.items[1].x + boot_dock_layout.items[1].width / 2,
            boot_dock_layout.items[1].y + boot_dock_layout.items[1].height / 2,
@@ -917,6 +989,7 @@ static uint32_t count_chromatic_scanout_samples(void)
 static int redraw_desktop(void)
 {
     if (!boot_desktop_ready) return -1;
+    ++full_frame_redraw_count;
     pointer_restore();
     hios_gfx_status_t status = hios_gfx_wallpaper_render(
         &screen_surface, &HIOS_GFX_WALLPAPER_DARK);
@@ -926,6 +999,8 @@ static int redraw_desktop(void)
             (int32_t)boot_window_x, (int32_t)boot_window_y,
             boot_window_width, boot_window_height) != 0)
         return desktop_boot_fail("input_window_redraw", -1);
+    if (capture_dock_underlay() != 0)
+        return desktop_boot_fail("dock_underlay_refresh", -1);
     status = hios_gfx_desktop_shell_render(
         &desktop_shell, render_workspace, sizeof(render_workspace));
     if (status != HIOS_GFX_OK)
@@ -951,6 +1026,29 @@ static int redraw_desktop(void)
             return desktop_boot_fail("input_redraw_lost_color", -1);
         input_redraw_color_verified = 1;
     }
+    return 0;
+}
+
+/* Dock hover is a small dirty rectangle; preserve the wallpaper/window below it. */
+static int redraw_dock_hover(void)
+{
+    if (!boot_desktop_ready) return -1;
+    if (!dock_underlay_valid) return redraw_desktop();
+    pointer_restore();
+    if (restore_dock_underlay() != 0)
+        return desktop_boot_fail("dock_underlay_restore", -1);
+    const hios_gfx_status_t status = hios_gfx_dock_render(
+        &screen_surface, &dock, &boot_dock_style,
+        render_workspace, sizeof(render_workspace));
+    if (status != HIOS_GFX_OK)
+        return desktop_boot_fail("dock_partial_render", (int)status);
+    if (pack_surface_region_for_scanout(
+            &screen_surface, boot_display_mode.pixel_format,
+            dock_underlay_x, dock_underlay_y,
+            dock_underlay_width, dock_underlay_height) != 0)
+        return desktop_boot_fail("dock_partial_pixel_format", -1);
+    ++partial_dock_redraw_count;
+    pointer_draw();
     return 0;
 }
 
@@ -987,6 +1085,13 @@ static uint32_t key_usage_to_ascii(uint16_t usage, uint32_t modifiers)
     }
 }
 
+void hios_desktop_boot_get_render_stats(hios_desktop_boot_render_stats_t *stats_out)
+{
+    if (stats_out == NULL) return;
+    stats_out->full_frame_redraws = full_frame_redraw_count;
+    stats_out->partial_dock_redraws = partial_dock_redraw_count;
+}
+
 int hios_desktop_boot_set_input_status(int keyboard_ready, int pointer_ready)
 {
     if ((keyboard_ready != 0 && keyboard_ready != 1) ||
@@ -994,6 +1099,9 @@ int hios_desktop_boot_set_input_status(int keyboard_ready, int pointer_ready)
         (pointer_ready != 0 && keyboard_ready == 0) ||
         !boot_desktop_ready)
         return -1;
+    if (boot_keyboard_ready == keyboard_ready &&
+        boot_pointer_ready == pointer_ready)
+        return 0;
     boot_keyboard_ready = keyboard_ready;
     boot_pointer_ready = pointer_ready;
     return redraw_desktop();
@@ -1202,9 +1310,11 @@ int hios_desktop_boot_dispatch_input(const hios_input_event_t *event)
         const hios_gfx_status_t status = hios_gfx_desktop_shell_pointer_move(
             &desktop_shell, pointer_x, pointer_y, &shell_event);
         if (status == HIOS_GFX_OK &&
-            (shell_event.kind == HIOS_GFX_DESKTOP_EVENT_WINDOW_DRAG_UPDATE ||
-             shell_event.kind == HIOS_GFX_DESKTOP_EVENT_DOCK_HOVER_CHANGED))
+            shell_event.kind == HIOS_GFX_DESKTOP_EVENT_WINDOW_DRAG_UPDATE)
             return redraw_desktop();
+        if (status == HIOS_GFX_OK &&
+            shell_event.kind == HIOS_GFX_DESKTOP_EVENT_DOCK_HOVER_CHANGED)
+            return redraw_dock_hover();
         if (status != HIOS_GFX_OK && status != HIOS_GFX_NOT_FOUND)
             return desktop_boot_fail("input_pointer_move", (int)status);
         pointer_draw();
@@ -1242,6 +1352,7 @@ int hios_desktop_boot_dispatch_input(const hios_input_event_t *event)
                 &desktop_shell, pointer_x, pointer_y, &shell_event);
         if (status != HIOS_GFX_OK && status != HIOS_GFX_NOT_FOUND)
             return desktop_boot_fail("input_pointer_route", (int)status);
+        int visual_change = shell_event.kind != HIOS_GFX_DESKTOP_EVENT_NONE;
         if (event->data.pointer_button.pressed != 0u &&
             status == HIOS_GFX_OK) {
             const int action_status =
@@ -1256,9 +1367,11 @@ int hios_desktop_boot_dispatch_input(const hios_input_event_t *event)
             const int window_action =
                 handle_boot_window_pointer_down(pointer_x, pointer_y);
             if (window_action < 0) return window_action;
-            if (window_action > 0) return redraw_desktop();
+            visual_change = window_action > 0;
         }
-        return redraw_desktop();
+        if (visual_change) return redraw_desktop();
+        pointer_draw();
+        return 0;
     }
 
     if (event->type != HIOS_INPUT_EVENT_KEY) return 0;
@@ -1299,7 +1412,8 @@ int hios_desktop_boot_dispatch_input(const hios_input_event_t *event)
             return desktop_boot_fail("input_key_route", (int)status);
         const int action_status = handle_desktop_shell_action(&shell_event);
         if (action_status != 0) return action_status;
-        return redraw_desktop();
+        return shell_event.kind == HIOS_GFX_DESKTOP_EVENT_NONE
+            ? 0 : redraw_desktop();
     }
 
     const uint32_t codepoint =
@@ -1310,7 +1424,8 @@ int hios_desktop_boot_dispatch_input(const hios_input_event_t *event)
         if (status == HIOS_GFX_NOT_FOUND) return 0;
         if (status != HIOS_GFX_OK)
             return desktop_boot_fail("input_text_route", (int)status);
-        return redraw_desktop();
+        return shell_event.kind == HIOS_GFX_DESKTOP_EVENT_NONE
+            ? 0 : redraw_desktop();
     }
     return 0;
 }
