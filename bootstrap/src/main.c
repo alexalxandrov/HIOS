@@ -2267,7 +2267,7 @@ static int hios_resource_accounting_initialize(void)
 #undef SETQ
     printf("HIOS_RESOURCE_QUOTAS_READY owners=7 services=6 rx_pages=%lu display_tcb=1 display_cspace_slots=16 display_frames=%lu display_page_tables=4 display_notifications=1 vfs_tcb=1 vfs_cspace_slots=16 vfs_frames=%lu vfs_page_tables=4 control_pool=1 supervisor_notifications=1 control_endpoints=4 control_notifications=1 control_frames=3\n",
            (unsigned long)rx_frames, (unsigned long)(rx_frames + 5u),
-           (unsigned long)(rx_frames + 4u));
+           (unsigned long)(rx_frames + 5u));
     return 0;
 }
 
