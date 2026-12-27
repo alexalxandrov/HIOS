@@ -30,14 +30,15 @@ FS-04 deliverables and owner decision:
 - [HIOS writable filesystem format comparison](HIOS-WRITABLE-FILESYSTEM-FORMAT-COMPARISON-20261227.md): candidate assessment; its earlier role-separated recommendation is superseded by the owner decision.
 - [ADR-0012](../adr/0012-writable-filesystem-format.md): **ACCEPTED — OWNER DECISION (2026-12-27)**. One primary ext4 volume for HIOS root/system/state/apps/user data; separate FAT32 EFI boot partition retained read-only by HIOS; littlefs rejected; GPL-2.0/donor code reviewed case by case.
 
-FS-05 read-only backend milestone (current checkpoint `a3dc333bcebc1c0cca35b0740f1e406db9e94a7b`):
+FS-05 read-only backend milestone (current checkpoint `10a4f805f5a09a0427b070e86c228adf7207e776`):
 - Added [HIOS ext4 profile probe and read-only metadata backend](../components/hios-ext4-profile-probe.md): primary superblock validation, strict feature allow-list, group-descriptor/inode lookup, inline and external extent-tree traversal, sparse-aware regular-file reads, classic linear directory iteration and name lookup.
-- Added ext4 VFS namespace adapter at `services/vfs/src/hios_vfs_ext4_backend.c` with a public context header. The adapter resolves path components by directory lookup and connects stat/open/read/opendir/readdir/close to the common read-only VFS namespace.
-- Synthetic tests cover 512/4096-byte device sectors, constrained block-transfer sizes, inode and extent bounds, sparse holes, malformed directory entries, directory lookup, end-of-directory, namespace file handles, directory handles and unmount-busy rules.
-- Exact-head Storage Host Core run [#52161962725](https://github.com/alexalxandrov/HIOS/actions/runs/52161962725): **PASS**. ASan/UBSan passed for ext4 probe, extent/directory parser and ext4 VFS adapter. CMake/CTest passed **11/11**; ext4 VFS adapter test reported `HIOS_VFS_EXT4_BACKEND_TEST_PASS checks=25`.
-- This is read-only only. No allocation/bitmap mutation, writes, JBD2/journal replay, metadata checksums, formatter, offline checker, recovery or writable VFS API exists. No physical storage was used.
+- Added read-only ext4 group allocation audit: descriptor and metadata locations, block/inode bitmap consistency, free counts and padding-bit validation. The mounted volume refuses groups with unsupported flags/checksums, invalid bounds or inconsistent superblock/group/bitmap counts.
+- Added ext4 VFS namespace adapter at `services/vfs/src/hios_vfs_ext4_backend.c`. The adapter resolves path components and provides stat/open/read/opendir/readdir/close through the common read-only namespace.
+- Synthetic tests cover constrained block transfers, malformed metadata, extents, sparse holes, directories, VFS namespace lifecycle and bitmap/free-count/padding/descriptor failures.
+- Exact-head Storage Host Core push run [#52162672960](https://github.com/alexalxandrov/HIOS/actions/runs/52162672960) and PR run [#52162677009](https://github.com/alexalxandrov/HIOS/actions/runs/52162677009): **PASS**. ASan/UBSan passed for ext4 profile, metadata parser and ext4 VFS adapter. CMake/CTest: **11/11 PASS**. Test evidence: profile `checks=21`, read-only parser including group audit `checks=1091`, VFS adapter `checks=25`.
+- This is still read-only. No metadata mutation, allocation/free, JBD2/journal replay, metadata checksums, formatter, offline checker, recovery or writable VFS API exists. No physical storage was used.
 
-**Progress:** FS-00 through FS-04 complete; FS-05 read-only parser + directory + VFS backend milestone approximately **35%**; FS-06 through FS-10 not started. Overall filesystem roadmap: approximately **48% (5.35 of 11 phase-equivalents by equal phase weighting)**. This is a phase-deliverable estimate, not source-code completeness, production readiness or hardware qualification.
+**Progress:** FS-00 through FS-04 complete; FS-05 read-only parser, group audit, directory and VFS backend milestone approximately **42%**; FS-06 through FS-10 not started. Overall filesystem roadmap: approximately **49% (5.42 of 11 phase-equivalents by equal phase weighting)**. This is a phase-deliverable estimate, not source-code completeness, production readiness or hardware qualification.
 
 ## 1. Goal and definition of done
 
