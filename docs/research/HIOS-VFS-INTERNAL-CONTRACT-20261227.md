@@ -99,27 +99,48 @@ The internal path contract is byte-oriented. It does not currently promise UTF-8
 - A syntactically valid, authenticated request consumes its sequence even if the requested right is absent or the namespace operation fails. Invalid envelopes and unauthenticated badges do not consume it.
 - RPC read payload maximum: 256 bytes.
 - The service snapshots the fixed request packet before validating client-controlled fields.
-- Request and response buffers must be disjoint from one another and from server/namespace storage for the duration of dispatch.
+- Dispatch validates that request and response buffers are disjoint from one another and from server/namespace storage. Overlap is rejected with transport status `HIOS_VFS_RPC_BAD_ARGUMENT` before packet snapshot or response initialization. Server initialization likewise rejects overlapping server/namespace objects.
 
-## 6. Error and lifecycle semantics
+## 6. Metadata, errors and output semantics
 
-- Namespace status codes are stable internal categories: invalid argument/path, bounds/depth, not found/not directory/not regular, unsupported/corrupt, buffer/IO, busy/no mount/stale handle, duplicate mount/no capacity/permission denied/end-of-directory.
-- Transport/RPC status is separate from the namespace operation status. A denied operation may have transport status `OK` while the response carries `HIOS_VFS_PERMISSION_DENIED`.
+### 6.1 Metadata v1
+
+- Generic namespace node metadata is `type`, `size` and opaque backend `flags`; directory entries add a bounded byte-name and `name_length`.
+- `flags` are not portable POSIX mode or permission bits. ext2 inode flags and FAT attributes retain backend-specific meanings; callers must not interpret them as a common permission model.
+- The low-level ext2 `hios_vfs_stat_t` exposes its inode number. The generic namespace/RPC node does not promise a cross-backend stable object ID: FatFs v1 does not expose a portable stable file ID.
+- FatFs supplies packed FAT date/time values, but the VFS adapter intentionally does not publish them as portable timestamps. No owner/group, ACL, POSIX mode, birthtime or normalized timestamp contract exists in v1.
+- This is an explicit bounded v1 contract, not an accidental omission. A common stable ID/timestamp/permission extension is deferred until the writable filesystem and its identity/durability semantics are selected.
+
+### 6.2 Backend status mapping
+
+- ext2: `NOT_FOUND`, `NOT_DIRECTORY`, `NOT_REGULAR`, `UNSUPPORTED`, `BUFFER_TOO_SMALL` and `BAD_ARGUMENT` map to their same-named VFS categories; `BLOCK_ERROR` maps to `IO_ERROR`; `BAD_SUPERBLOCK`, `OUT_OF_RANGE` and `CORRUPT_METADATA` map to `CORRUPT`. Unknown ext2 statuses fail closed as `CORRUPT`. Directory EOF is handled by the directory adapter as `END_OF_DIRECTORY`.
+- FatFs: `BAD_ARGUMENT`, `BAD_PATH`, `NOT_FOUND`, `NOT_DIRECTORY`, `BUFFER_TOO_SMALL`, `IO_ERROR`, `UNSUPPORTED` and `BUSY` map to their corresponding VFS categories; `NOT_MOUNTED` maps to `NO_MOUNT`; `NO_FILESYSTEM`, `GPT_ERROR` and `CORRUPT` map to `CORRUPT`; read-only mutation status maps to `UNSUPPORTED`. Unknown FatFs statuses fail closed as `CORRUPT`.
+- Transport/RPC status is separate from namespace operation status. A denied operation may have transport status `OK` while the response carries `HIOS_VFS_PERMISSION_DENIED`.
 - File EOF is `OK + bytes_read=0`; directory EOF is `END_OF_DIRECTORY`.
-- Session revoke is the authoritative cleanup boundary for RPC-owned handles.
-- Service restart invalidates sessions and all client-visible handles through generation advancement. No pre-restart token may become valid again.
+
+### 6.3 Buffer ownership and output guarantees
+
+- `hios_vfs_init` rejects overlap among its VFS object, volume descriptor and workspace. Low-level lookup/read reject result or destination overlap with path and VFS/volume/workspace storage.
+- Namespace mount/stat/open/opendir reject the input/output overlap they could otherwise retain or overwrite. Namespace storage must remain disjoint from caller buffers.
+- Namespace `stat` stages backend output in a local candidate and publishes the node only after a successful status and valid node type; on backend error or invalid type the caller's result remains unchanged.
+- Namespace `read` sets `bytes_read=0` before dispatch and keeps it zero on error. A backend may have partially modified the destination before reporting an I/O error; callers must discard that buffer on error.
+- Directory enumeration stages and validates each candidate before publishing it. RPC dispatch snapshots the fixed request packet before parsing client-controlled fields.
+- Session revoke is the authoritative cleanup boundary for RPC-owned handles. Service restart invalidates sessions and all client-visible handles through generation advancement. No pre-restart token may become valid again.
 - Supervisor timeout is a lifecycle deadline, not cancellation of synchronous IPC. Resources are not reused until the old service is quiescent and capabilities/pages are revoked.
 
-## 7. Current implementation deltas to close in FS-02
+## 7. FS-02 implementation checkpoint
 
-1. **Canonical path policy — RESOLVED:** low-level `hios_vfs_lookup` and namespace/RPC call one shared validator. Repeated separators, dot/dot-dot, trailing slash, NUL, backslash, colon, C0 and DEL are rejected. The ext2 directory adapter obtains child metadata by inode, preserving on-disk `.`/`..` entries without non-canonical path traversal.
-2. **Mount/file/directory generation exhaustion — RESOLVED:** namespace mount, file and directory slots retire at their encoded generation ceiling. RPC session slots retire at `UINT32_MAX`; RPC file/directory slots retire at `0x7fffffff`. Tests exercise all six cases and verify the next allocation uses another slot.
-3. **Fixed-pool exhaustion — RESOLVED:** tests fill all 8 namespace mount slots, 16 namespace file handles, 16 namespace directory handles and 8 RPC client slots. White-box tests also saturate all 16 RPC file/directory table slots, verify `NO_CAPACITY`, and verify the temporary namespace object is closed on allocation rollback.
-4. **Read-only rights matrix — RESOLVED:** STAT-only clients may STAT and are denied OPEN, READ, CLOSE, OPENDIR, READDIR and CLOSEDIR. The all-rights client exercises every supported operation. Unknown rights bits are rejected; no write/admin operation is part of v1.
-5. **Encoding and backend constraints — PARTIALLY RESOLVED:** contract is byte-oriented, not UTF-8. ext2 tests confirm case-sensitive lookup and acceptance of high-byte path data at the VFS parser boundary. FatFs v1 remains 8.3/code-page-866 only with LFN disabled; add a direct FatFs case/code-page regression and document per-backend limits.
-6. **Ownership/aliasing and metadata — IN PROGRESS:** transport buffer disjointness and request snapshot are enforced; document exact output-preservation guarantees, node/dirent metadata and backend error mapping. Stable identity is ext2 inode-backed; FatFs v1 does not yet expose a portable stable file ID.
-7. **Host evidence:** Storage Host Core [#52133068485](https://github.com/alexalxandrov/HIOS/actions/runs/52133068485) passed on `f8ea079`: VFS 222 assertions, RPC 140 assertions/0 failures, ASan/UBSan, FatFs integration and CMake/CTest 6/6. The later encoding assertions are covered by [#52132969397](https://github.com/alexalxandrov/HIOS/actions/runs/52132969397). QEMU [#52132359125](https://github.com/alexalxandrov/HIOS/actions/runs/52132359125) passed on the same executable source tree; subsequent changes were test/documentation-only.
+**Progress: approximately 70%.** The core semantics and most regression gates are now aligned.
 
+1. **Canonical path policy — RESOLVED:** low-level VFS and namespace/RPC use the shared validator. Repeated separators, dot/dot-dot, trailing slash, NUL, backslash, colon, C0 and DEL are rejected. ext2 directory iteration reads child metadata by inode without non-canonical lookup paths.
+2. **Mount/file/directory generation exhaustion — RESOLVED:** all six namespace/RPC token pools retire at their encoded generation ceiling; tests verify the next allocation uses a different slot.
+3. **Fixed-pool exhaustion and rollback — RESOLVED:** tests fill 8 namespace mounts, 16 namespace file handles, 16 namespace directory handles, 8 RPC clients and both 16-entry RPC handle tables. Failed RPC handle allocation closes the temporary namespace object.
+4. **Read-only rights and ownership — RESOLVED:** STAT-only clients are denied all six other operations; the all-rights client exercises every supported operation. File and directory tokens are bound to client slot and generation; peer use is denied; revocation closes owned handles. Unknown rights bits and duplicate active badges are rejected.
+5. **Encoding and backend constraints — RESOLVED for v1:** ext2 tests confirm byte/case-sensitive lookup and a non-UTF-8 high-byte name. FatFs tests confirm the pinned code-page-866 short-name path, directory display, ASCII case-insensitive lookup, and LFN-disabled 8.3 constraints. The namespace does not convert or normalize Unicode.
+6. **Buffer ownership/aliasing — IMPLEMENTED:** low-level VFS, namespace and RPC reject overlapping input/output and protected-storage ranges. RPC server initialization rejects overlapping server/namespace objects; dispatch rejects packet overlap with server/namespace and request/response overlap. Tests cover partial overlap and stat output preservation.
+7. **Metadata and errors — CONTRACTED:** generic v1 metadata is type/size/opaque backend flags; stable ID, portable timestamps and permission semantics are explicitly deferred. ext2 corrupt-metadata and block-I/O errors are tested through VFS mapping. FatFs missing-path and unmounted-volume statuses are tested through the namespace adapter.
+8. **Host evidence:** Storage Host Core [#52135001202](https://github.com/alexalxandrov/HIOS/actions/runs/52135001202) passed on the scalar-copy fix checkpoint: VFS 242 assertions, RPC 145 assertions/0 failures, ASan/UBSan, FatFs integration and CMake/CTest 6/6. The later FatFs mapping tests passed on [#52134417018](https://github.com/alexalxandrov/HIOS/actions/runs/52134417018).
+9. **Integration evidence:** exact-head QEMU run [#52135001220](https://github.com/alexalxandrov/HIOS/actions/runs/52135001220) is validating the scalar-copy change after an earlier QEMU run exposed an alignment-sensitive aggregate copy in namespace stat. The implementation now copies metadata fields individually; do not close FS-02 until QEMU confirms the service path.
 
 ## 8. Explicitly deferred
 
