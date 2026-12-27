@@ -11,6 +11,7 @@
 #define HIOS_EXT4_SUPERBLOCK_OFFSET 1024u
 #define HIOS_EXT4_MAX_BLOCK_SIZE 4096u
 #define HIOS_EXT4_MAX_GROUPS 4096u
+#define HIOS_EXT4_MAX_JOURNAL_BLOCKS 32768u
 #define HIOS_EXT4_ROOT_INODE 2u
 #define HIOS_EXT4_MAX_NAME 255u
 #define HIOS_EXT4_MAX_EXTENT_DEPTH 5u
@@ -159,8 +160,9 @@ hios_ext4_status_t hios_ext4_journal_binding_parse(
 
 /*
  * Read the first 1024 bytes of the internal journal through a private
- * inspection context. Ordinary probe/mount and VFS paths still reject
- * HAS_JOURNAL. External journals are not supported.
+ * inspection context. The complete journal inode logical extent map is
+ * validated up to HIOS_EXT4_MAX_JOURNAL_BLOCKS. Ordinary probe/mount and VFS
+ * paths still reject HAS_JOURNAL. External journals are not supported.
  */
 hios_ext4_status_t hios_ext4_journal_read_superblock(
     const hios_block_device_t *device,

@@ -262,6 +262,7 @@ static hios_ext4_status_t ext4_probe_impl(
     const uint32_t revision = read_le32(superblock + 0x4cu);
     const uint16_t inode_size = read_le16(superblock + 0x58u);
     const uint16_t block_group_number = read_le16(superblock + 0x5au);
+    const uint16_t reserved_gdt_blocks = read_le16(superblock + 0xceu);
     const uint32_t feature_compat = read_le32(superblock + 0x5cu);
     const uint32_t feature_incompat = read_le32(superblock + 0x60u);
     const uint32_t feature_ro_compat = read_le32(superblock + 0x64u);
@@ -278,6 +279,8 @@ static hios_ext4_status_t ext4_probe_impl(
             EXT4_FEATURE_INCOMPAT_REQUIRED)
         return HIOS_EXT4_UNSUPPORTED;
 
+    if (reserved_gdt_blocks != 0u)
+        return HIOS_EXT4_UNSUPPORTED;
     if (block_count_high != 0u || revision != EXT4_REV_DYNAMIC ||
         block_group_number != 0u ||
         (state & EXT4_STATE_VALID) == 0u ||
@@ -764,12 +767,119 @@ hios_ext4_status_t hios_ext4_inode_read(
  * Resolve one logical file block. The depth field strictly decreases on each
  * descent; this bounds traversal and prevents cycles from causing recursion.
  */
+typedef struct {
+    uint32_t group_number;
+    uint8_t valid;
+    hios_ext4_group_info_t group_info;
+} hios_ext4_journal_block_validator_t;
+
+static int ext4_power_of_u32(uint32_t value, uint32_t base)
+{
+    if (value < base) return 0;
+    while ((value % base) == 0u) value /= base;
+    return value == 1u;
+}
+
+static int ext4_group_has_backup_super(const hios_ext4_volume_t *volume,
+                                       uint32_t group_number)
+{
+    if ((volume->feature_ro_compat &
+         EXT4_FEATURE_RO_COMPAT_SPARSE_SUPER) == 0u)
+        return 1;
+    if (group_number == 0u || group_number == 1u) return 1;
+    return ext4_power_of_u32(group_number, 3u) ||
+           ext4_power_of_u32(group_number, 5u) ||
+           ext4_power_of_u32(group_number, 7u);
+}
+
+static hios_ext4_status_t journal_validate_physical_block(
+    const hios_ext4_volume_t *volume,
+    uint32_t physical_block,
+    void *scratch,
+    size_t scratch_bytes,
+    hios_ext4_journal_block_validator_t *validator)
+{
+    if (validator == NULL || scratch == NULL ||
+        scratch_bytes < volume->block_size)
+        return HIOS_EXT4_BAD_ARGUMENT;
+    if (physical_block < volume->first_data_block ||
+        physical_block >= volume->filesystem_block_count)
+        return HIOS_EXT4_CORRUPT_METADATA;
+
+    const uint64_t relative =
+        (uint64_t)physical_block - volume->first_data_block;
+    const uint32_t group_number =
+        (uint32_t)(relative / volume->blocks_per_group);
+    if (group_number >= volume->group_count)
+        return HIOS_EXT4_CORRUPT_METADATA;
+
+    if (validator->valid == 0u ||
+        validator->group_number != group_number) {
+        hios_ext4_status_t status = hios_ext4_group_audit(
+            volume, group_number, scratch, scratch_bytes,
+            &validator->group_info);
+        if (status != HIOS_EXT4_OK) return status;
+        status = read_fs_block(volume,
+            validator->group_info.block_bitmap_block,
+            scratch, scratch_bytes);
+        if (status != HIOS_EXT4_OK) return status;
+        validator->group_number = group_number;
+        validator->valid = 1u;
+    }
+
+    const hios_ext4_group_info_t *group = &validator->group_info;
+    const uint64_t group_first =
+        (uint64_t)volume->first_data_block +
+        (uint64_t)group_number * volume->blocks_per_group;
+    const uint64_t group_end = group_first + group->blocks_in_group;
+    const uint64_t inode_table_bytes =
+        (uint64_t)volume->inodes_per_group * volume->inode_size;
+    const uint64_t inode_table_blocks =
+        ceil_div_u64(inode_table_bytes, volume->block_size);
+    const uint64_t gdt_blocks =
+        ceil_div_u64((uint64_t)volume->group_count * EXT4_GROUP_DESC_BYTES,
+                     volume->block_size);
+    const uint64_t primary_super_block =
+        volume->block_size == 1024u ? 1u : 0u;
+    const uint64_t primary_gdt_end =
+        (uint64_t)volume->gdt_start_block + gdt_blocks;
+
+    if (physical_block == primary_super_block ||
+        ((uint64_t)physical_block >= volume->gdt_start_block &&
+         (uint64_t)physical_block < primary_gdt_end) ||
+        physical_block == group->block_bitmap_block ||
+        physical_block == group->inode_bitmap_block ||
+        ((uint64_t)physical_block >= group->inode_table_block &&
+         (uint64_t)physical_block <
+             (uint64_t)group->inode_table_block + inode_table_blocks))
+        return HIOS_EXT4_CORRUPT_METADATA;
+
+    if (ext4_group_has_backup_super(volume, group_number)) {
+        const uint64_t backup_metadata_end = group_first + 1u + gdt_blocks;
+        if ((uint64_t)physical_block >= group_first &&
+            (uint64_t)physical_block < backup_metadata_end &&
+            backup_metadata_end <= group_end)
+            return HIOS_EXT4_CORRUPT_METADATA;
+        if (backup_metadata_end > group_end)
+            return HIOS_EXT4_UNSUPPORTED;
+    }
+
+    const uint32_t bitmap_index = (uint32_t)(physical_block - group_first);
+    if (!bitmap_bit_is_set((const uint8_t *)scratch, bitmap_index))
+        return HIOS_EXT4_CORRUPT_METADATA;
+    return HIOS_EXT4_OK;
+}
+
 static hios_ext4_status_t extent_map_block(
     const hios_ext4_volume_t *volume,
     const uint8_t root[60],
     uint32_t logical_block,
     void *workspace,
     size_t workspace_bytes,
+    void *allocation_workspace,
+    size_t allocation_workspace_bytes,
+    uint64_t logical_block_limit,
+    hios_ext4_journal_block_validator_t *validator,
     uint32_t *physical_block,
     int *is_hole)
 {
@@ -814,6 +924,8 @@ static hios_ext4_status_t extent_map_block(
                 const uint64_t logical_end = (uint64_t)logical_start + length;
                 if (length == 0u || logical_start < previous_end ||
                     logical_end > (uint64_t)UINT32_MAX + 1u ||
+                    (logical_block_limit != 0u &&
+                     logical_end > logical_block_limit) ||
                     physical_start == 0u ||
                     physical_start >= volume->filesystem_block_count ||
                     length > volume->filesystem_block_count - physical_start)
@@ -845,7 +957,9 @@ static hios_ext4_status_t extent_map_block(
             const uint16_t child_high = read_le16(index + 8u);
             if ((i != 0u && logical_start <= previous_start) ||
                 child_high != 0u || child_low == 0u ||
-                child_low >= volume->filesystem_block_count)
+                child_low >= volume->filesystem_block_count ||
+                (logical_block_limit != 0u &&
+                 logical_start >= logical_block_limit))
                 return HIOS_EXT4_CORRUPT_METADATA;
             previous_start = logical_start;
             if (logical_start <= logical_block) {
@@ -857,6 +971,14 @@ static hios_ext4_status_t extent_map_block(
         if (!have_child || logical_block < selected_start)
             return HIOS_EXT4_OK;
 
+        if (logical_block_limit != 0u) {
+            hios_ext4_status_t validation_status =
+                journal_validate_physical_block(
+                    volume, selected_child, allocation_workspace,
+                    allocation_workspace_bytes, validator);
+            if (validation_status != HIOS_EXT4_OK)
+                return validation_status;
+        }
         hios_ext4_status_t status = read_fs_block(
             volume, selected_child, workspace, workspace_bytes);
         if (status != HIOS_EXT4_OK) return status;
@@ -905,6 +1027,7 @@ static hios_ext4_status_t read_inode_bytes(
         int is_hole = 1;
         status = extent_map_block(volume, inode->extent_root, logical,
                                   workspace, volume->block_size,
+                                  NULL, 0u, 0u, NULL,
                                   &physical, &is_hole);
         if (status != HIOS_EXT4_OK) return status;
         if (is_hole) {
@@ -1034,14 +1157,36 @@ hios_ext4_status_t hios_ext4_journal_read_superblock(
         journal_inode.blocks_512 < ceil_div_u64(journal_inode.size, 512u))
         return HIOS_EXT4_CORRUPT_METADATA;
 
-    uint32_t first_physical_block = 0u;
-    int first_is_hole = 1;
-    status = extent_map_block(&inspection, journal_inode.extent_root, 0u,
-                              workspace, probe.block_size,
-                              &first_physical_block, &first_is_hole);
-    if (status != HIOS_EXT4_OK) return status;
-    if (first_is_hole || first_physical_block == 0u)
+    const uint64_t journal_blocks64 =
+        journal_inode.size / probe.block_size;
+    if (journal_blocks64 == 0u)
         return HIOS_EXT4_CORRUPT_METADATA;
+    if (journal_blocks64 > HIOS_EXT4_MAX_JOURNAL_BLOCKS)
+        return HIOS_EXT4_UNSUPPORTED;
+    const uint32_t journal_blocks = (uint32_t)journal_blocks64;
+    uint32_t first_physical_block = 0u;
+    uint8_t *allocation_workspace =
+        (uint8_t *)workspace + probe.block_size;
+    hios_ext4_journal_block_validator_t block_validator;
+    memset(&block_validator, 0, sizeof(block_validator));
+
+    for (uint32_t logical = 0u; logical < journal_blocks; ++logical) {
+        uint32_t physical = 0u;
+        int is_hole = 1;
+        status = extent_map_block(
+            &inspection, journal_inode.extent_root, logical,
+            workspace, probe.block_size,
+            allocation_workspace, probe.block_size,
+            journal_blocks, &block_validator, &physical, &is_hole);
+        if (status != HIOS_EXT4_OK) return status;
+        if (is_hole || physical == 0u)
+            return HIOS_EXT4_CORRUPT_METADATA;
+        status = journal_validate_physical_block(
+            &inspection, physical, allocation_workspace,
+            probe.block_size, &block_validator);
+        if (status != HIOS_EXT4_OK) return status;
+        if (logical == 0u) first_physical_block = physical;
+    }
 
     size_t bytes_read = 0u;
     status = read_inode_bytes(&inspection, &journal_inode, 0u,
