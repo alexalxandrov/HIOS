@@ -3,6 +3,8 @@
 Implementation branch: `feature/fs01-isolated-vfs-20261227`.
 Validated source checkpoint: `c5df69ff6e29e75fd8f29f175698854fe4cfd6f2`.
 
+Final documentation close-out includes ADR-0009 and the FS roadmap update; these commits change documentation only. The QEMU and OVMF workflows are being rerun against this final branch head before moving to FS-02.
+
 - Dedicated VFS service TCB has a separate CSpace/VSpace, receive-only server endpoint, separately badged client Call/Reply capabilities, two private client shared pages, read-only fixture RPC dispatch outside Bootstrap, bounded Supervisor lifecycle and generation-based restart invalidation.
 - Two-client integration passed: distinct kernel badges and shared pages, peer-session denial, replay rejection, per-session handle cleanup, session revocation and unmount. Evidence markers: `HIOS_VFS_MULTI_CLIENT_PASS clients=2 distinct_badges=1 distinct_pages=1 peer_session_denied=1 replay_rejected=1 session_revoked=1 unmounted=1` and `HIOS_VFS_SERVER_ALL_REQUESTS_PASS`.
 - Exact-source QEMU run [#52129346319](https://github.com/alexalxandrov/HIOS/actions/runs/52129346319): **PASS**. Ten independent cold boots passed; all six Supervisor/Display timeout and rollback fault-injection scenarios passed.
