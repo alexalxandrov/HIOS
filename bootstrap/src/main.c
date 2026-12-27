@@ -1223,10 +1223,16 @@ typedef struct __attribute__((packed)) {
     uint32_t height;
     uint8_t bpp;
     uint8_t type;
+    uint8_t red_field_position;
+    uint8_t red_mask_size;
+    uint8_t green_field_position;
+    uint8_t green_mask_size;
+    uint8_t blue_field_position;
+    uint8_t blue_mask_size;
 } hios_multiboot2_fb_t;
 
-_Static_assert(sizeof(hios_multiboot2_fb_t) == 22,
-               "seL4 17.0.0 X64 framebuffer payload must be 22 bytes");
+_Static_assert(sizeof(hios_multiboot2_fb_t) == 28,
+               "HIOS seL4 framebuffer extension must preserve GOP RGB masks");
 _Static_assert((1u << seL4_PageBits) == HIOS_FB_PAGE_SIZE,
                "framebuffer planner page size must match the seL4 X64 base page");
 
@@ -1571,9 +1577,13 @@ static int validate_framebuffer_bootinfo(const seL4_BootInfo *bootinfo)
             hios_framebuffer_info_valid = true;
             printf("HIOS_FRAMEBUFFER_INFO_READY address=0x%" PRIx64
                    " pitch=%" PRIu32 " width=%" PRIu32
-                   " height=%" PRIu32 " bpp=%u type=%u bytes=%" PRIu64 "\n",
+                   " height=%" PRIu32 " bpp=%u type=%u bytes=%" PRIu64
+                   " red=%u/%u green=%u/%u blue=%u/%u\n",
                    fb.addr, fb.pitch, fb.width, fb.height,
-                   (unsigned)fb.bpp, (unsigned)fb.type, bytes);
+                   (unsigned)fb.bpp, (unsigned)fb.type, bytes,
+                   (unsigned)fb.red_field_position, (unsigned)fb.red_mask_size,
+                   (unsigned)fb.green_field_position, (unsigned)fb.green_mask_size,
+                   (unsigned)fb.blue_field_position, (unsigned)fb.blue_mask_size);
             hios_framebuffer_device_untyped_valid =
                 report_framebuffer_device_untyped(
                     bootinfo, &fb, &hios_framebuffer_device_untyped_slot);
@@ -7492,6 +7502,26 @@ static int render_hios_boot_banner(const seL4_BootInfo *bootinfo)
     return 0;
 }
 
+static uint32_t hios_gop_display_pixel_format(
+    const hios_multiboot2_fb_t *fb)
+{
+    if (fb == NULL || fb->type != 1u || fb->bpp != 32u ||
+        fb->red_mask_size != 8u || fb->green_mask_size != 8u ||
+        fb->blue_mask_size != 8u)
+        return 0u;
+
+    /* The three 8-bit channels must occupy distinct, byte-aligned fields. */
+    if (fb->red_field_position == 16u &&
+        fb->green_field_position == 8u &&
+        fb->blue_field_position == 0u)
+        return HIOS_DISPLAY_PIXEL_BGRX8888;
+    if (fb->red_field_position == 0u &&
+        fb->green_field_position == 8u &&
+        fb->blue_field_position == 16u)
+        return HIOS_DISPLAY_PIXEL_RGBX8888;
+    return 0u;
+}
+
 static int render_hios_desktop_stage1(void)
 {
     if (!hios_framebuffer_mapped || !hios_framebuffer_scanout_capable) {
@@ -7505,6 +7535,11 @@ static int render_hios_desktop_stage1(void)
         puts("HIOS_DESKTOP_STAGE1_ERROR framebuffer_extent_overflow");
         return -1;
     }
+    const uint32_t pixel_format = hios_gop_display_pixel_format(fb);
+    if (pixel_format == 0u) {
+        puts("HIOS_DESKTOP_STAGE1_SKIPPED reason=unsupported_gop_channel_masks");
+        return 1;
+    }
 
     const hios_display_mode_t mode = {
         .physical_base = fb->addr,
@@ -7512,8 +7547,7 @@ static int render_hios_desktop_stage1(void)
         .width = fb->width,
         .height = fb->height,
         .stride_bytes = fb->pitch,
-        /* BootInfo omits GOP channel masks; Stage 1 emits equal RGB channels. */
-        .pixel_format = HIOS_DISPLAY_PIXEL_BGRX8888
+        .pixel_format = pixel_format
     };
     uint64_t readback_checksum = 0u;
     uint32_t readback_samples = 0u;
@@ -7526,8 +7560,9 @@ static int render_hios_desktop_stage1(void)
     }
 
     printf("HIOS_DESKTOP_STAGE1_READY composition=wallpaper+window+menubar+dock"
-           " color=grayscale channel_masks=unavailable input=initializing"
-           " readback_samples=%" PRIu32 " checksum=0x%016" PRIx64 "\n",
+           " color=full channel_masks=validated input=initializing"
+           " pixel_format=%s readback_samples=%" PRIu32 " checksum=0x%016" PRIx64 "\n",
+           pixel_format == HIOS_DISPLAY_PIXEL_BGRX8888 ? "BGRX8888" : "RGBX8888",
            readback_samples, readback_checksum);
     printf("HIOS_PC_BOOTED display=gop resolution=%ux%u bpp=%u"
            " banner=HIOS_PC_BOOTED desktop=HIOS_STAGE1 pages=%" PRIuPTR
