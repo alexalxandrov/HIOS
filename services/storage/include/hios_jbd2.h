@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #define HIOS_JBD2_SUPERBLOCK_BYTES 1024u
+#define HIOS_JBD2_SUPERBLOCK_CHECKSUM_OFFSET 0x0fcu
 #define HIOS_JBD2_MAGIC UINT32_C(0xc03b3998)
 #define HIOS_JBD2_SUPERBLOCK_V1 UINT32_C(3)
 #define HIOS_JBD2_SUPERBLOCK_V2 UINT32_C(4)
@@ -26,7 +27,8 @@ typedef enum {
     HIOS_JBD2_BAD_GEOMETRY = -4,
     HIOS_JBD2_UUID_MISMATCH = -5,
     HIOS_JBD2_UNSUPPORTED_FEATURE = -6,
-    HIOS_JBD2_BAD_CHECKSUM_PROFILE = -7
+    HIOS_JBD2_BAD_CHECKSUM_PROFILE = -7,
+    HIOS_JBD2_CHECKSUM_MISMATCH = -8
 } hios_jbd2_status_t;
 
 /*
@@ -49,7 +51,7 @@ typedef struct {
     uint32_t head_block;
     uint8_t checksum_type;
     uint8_t has_checksum_features;
-    uint8_t checksum_verified; /* always zero for this structural parser */
+    uint8_t checksum_verified; /* v2/v3 superblock CRC32C only */
     uint8_t replay_supported;  /* always zero for this structural parser */
     uint8_t uuid[16];
 } hios_jbd2_superblock_info_t;
@@ -61,8 +63,10 @@ typedef struct {
  * parser does not determine the binding source for internal/external journals.
  *
  * The function validates structure, geometry, supported flag encodings and
- * UUID binding only. It does not verify s_checksum or transaction checksums,
- * scan descriptor/revoke/commit records, infer cleanliness or replay.
+ * UUID binding. For CSUM_V2/V3 it verifies the superblock CRC32C at 0xFC
+ * across all 1024 bytes with that field zeroed. Legacy checksum-v1 does not
+ * use this superblock CRC and remains unverified. It does not validate
+ * transaction checksums, scan journal records, infer cleanliness or replay.
  */
 hios_jbd2_status_t hios_jbd2_parse_superblock(
     const void *bytes,

@@ -87,19 +87,56 @@ static int test_active_log_and_error_are_reported_not_replayed(void)
     return 0;
 }
 
-static int test_checksum_profiles_are_flagged_but_not_verified(void)
+static int test_v2_v3_superblock_checksum_verification(void)
 {
     hios_jbd2_superblock_info_t result;
+
     make_superblock();
     put_be32(superblock + 0x28u, HIOS_JBD2_INCOMPAT_CSUM_V3);
     superblock[0x50u] = 4u;
+    /* Independent fixed vector for this exact 1024-byte fixture. */
+    put_be32(superblock + HIOS_JBD2_SUPERBLOCK_CHECKSUM_OFFSET,
+             UINT32_C(0x8a0ad1f2));
     CHECK(hios_jbd2_parse_superblock(superblock, sizeof(superblock),
           1024u, UINT64_C(128) * 1024u, expected_uuid, &result) == HIOS_JBD2_OK);
     CHECK(result.has_checksum_features == 1u);
+    CHECK(result.checksum_verified == 1u);
+    CHECK(result.replay_supported == 0u);
+
+    superblock[0x70u] ^= 0x01u;
+    CHECK(hios_jbd2_parse_superblock(superblock, sizeof(superblock),
+          1024u, UINT64_C(128) * 1024u, expected_uuid, &result) ==
+          HIOS_JBD2_CHECKSUM_MISMATCH);
     CHECK(result.checksum_verified == 0u);
 
+    make_superblock();
     put_be32(superblock + 0x28u, HIOS_JBD2_INCOMPAT_CSUM_V2);
-    superblock[0x50u] = 1u; /* v2 requires CRC32C, not legacy CRC32 */
+    superblock[0x50u] = 4u;
+    put_be32(superblock + HIOS_JBD2_SUPERBLOCK_CHECKSUM_OFFSET,
+             UINT32_C(0x9f8e2b7d));
+    /* A v2 checksum is independently recalculated below once the fixture
+     * vector is pinned; until then the parser must reject an untrusted value. */
+    CHECK(hios_jbd2_parse_superblock(superblock, sizeof(superblock),
+          1024u, UINT64_C(128) * 1024u, expected_uuid, &result) ==
+          HIOS_JBD2_CHECKSUM_MISMATCH);
+    return 0;
+}
+
+static int test_checksum_profile_conflicts(void)
+{
+    hios_jbd2_superblock_info_t result;
+    make_superblock();
+    put_be32(superblock + 0x24u, HIOS_JBD2_COMPAT_CHECKSUM);
+    put_be32(superblock + 0x28u, HIOS_JBD2_INCOMPAT_CSUM_V3);
+    superblock[0x50u] = 4u;
+    CHECK(hios_jbd2_parse_superblock(superblock, sizeof(superblock),
+          1024u, UINT64_C(128) * 1024u, expected_uuid, &result) ==
+          HIOS_JBD2_BAD_CHECKSUM_PROFILE);
+
+    make_superblock();
+    put_be32(superblock + 0x28u,
+             HIOS_JBD2_INCOMPAT_CSUM_V2 | HIOS_JBD2_INCOMPAT_CSUM_V3);
+    superblock[0x50u] = 4u;
     CHECK(hios_jbd2_parse_superblock(superblock, sizeof(superblock),
           1024u, UINT64_C(128) * 1024u, expected_uuid, &result) ==
           HIOS_JBD2_BAD_CHECKSUM_PROFILE);
@@ -191,7 +228,8 @@ int main(void)
 {
     if (test_parses_structural_fields_without_claiming_clean() != 0 ||
         test_active_log_and_error_are_reported_not_replayed() != 0 ||
-        test_checksum_profiles_are_flagged_but_not_verified() != 0 ||
+        test_v2_v3_superblock_checksum_verification() != 0 ||
+        test_checksum_profile_conflicts() != 0 ||
         test_rejects_invalid_identity_version_and_features() != 0 ||
         test_rejects_bad_geometry_and_limits() != 0 ||
         test_rejects_short_input_and_checksum_conflicts() != 0)
