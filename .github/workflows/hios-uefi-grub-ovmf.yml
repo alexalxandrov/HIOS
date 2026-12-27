@@ -704,6 +704,16 @@ jobs:
           page_tables = re.search(
               r"HIOS_FRAMEBUFFER_PAGE_TABLE_READY .*pt_count=(\d+)", log
           )
+          fb = re.search(
+              r"HIOS_FRAMEBUFFER_INFO_READY .*reserved=(\d+) "
+              r"red=(\d+)/(\d+) green=(\d+)/(\d+) blue=(\d+)/(\d+)",
+              log,
+          )
+          desktop = re.search(
+              r"HIOS_DESKTOP_STAGE1_READY .*color=full channel_masks=validated "
+              r"input=initializing pixel_format=(BGRX8888|RGBX8888)",
+              log,
+          )
           screen = re.search(
               r"HIOS_DEBUG_SCREEN_READY cols=(\d+) rows=(\d+)", log
           )
@@ -715,6 +725,26 @@ jobs:
               raise SystemExit("missing multi-page-table framebuffer hierarchy")
           if not screen:
               raise SystemExit("missing framebuffer console row-capacity evidence")
+          if not fb or not desktop:
+              raise SystemExit("missing validated full-color GOP desktop evidence")
+          reserved, red_pos, red_size, green_pos, green_size, blue_pos, blue_size = map(
+              int, fb.groups()
+          )
+          if reserved != 0:
+              raise SystemExit(f"non-zero Multiboot2 framebuffer reserved word: {reserved}")
+          masks = (
+              red_pos, red_size, green_pos, green_size, blue_pos, blue_size
+          )
+          expected_formats = {
+              (16, 8, 8, 8, 0, 8): "BGRX8888",
+              (0, 8, 8, 8, 16, 8): "RGBX8888",
+          }
+          if masks not in expected_formats:
+              raise SystemExit(f"unsupported GOP channel masks: {masks}")
+          if desktop.group(1) != expected_formats[masks]:
+              raise SystemExit(
+                  f"GOP mask/pixel-format mismatch: {masks} vs {desktop.group(1)}"
+              )
           width, height = map(int, boot.groups())
           (p_width, p_height, pitch, panel_w, panel_h, required, mapped,
            pages, max_pages, span, full_scanout) = map(int, plan.groups())
