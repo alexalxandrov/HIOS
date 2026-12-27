@@ -149,7 +149,11 @@ hios_vfs_status_t hios_vfs_namespace_mount(
     if (!namespace_valid(ns) || ops == NULL || ops->stat == NULL ||
         ops->read == NULL || context == NULL || mount_id == NULL ||
         memory_ranges_overlap(ns, sizeof(*ns), mount_path, path_length) ||
-        memory_ranges_overlap(ns, sizeof(*ns), mount_id, sizeof(*mount_id)))
+        memory_ranges_overlap(ns, sizeof(*ns), mount_id, sizeof(*mount_id)) ||
+        memory_ranges_overlap(mount_path, path_length,
+                              mount_id, sizeof(*mount_id)) ||
+        memory_ranges_overlap(ops, sizeof(*ops),
+                              mount_id, sizeof(*mount_id)))
         return HIOS_VFS_BAD_ARGUMENT;
     hios_vfs_status_t status = hios_vfs_validate_canonical_path(
         mount_path, path_length, HIOS_VFS_NS_MAX_MOUNT_PATH, 1);
@@ -208,7 +212,8 @@ hios_vfs_status_t hios_vfs_namespace_stat(
 {
     if (!namespace_valid(ns) || result == NULL ||
         memory_ranges_overlap(ns, sizeof(*ns), path, path_length) ||
-        memory_ranges_overlap(ns, sizeof(*ns), result, sizeof(*result)))
+        memory_ranges_overlap(ns, sizeof(*ns), result, sizeof(*result)) ||
+        memory_ranges_overlap(path, path_length, result, sizeof(*result)))
         return HIOS_VFS_BAD_ARGUMENT;
     const hios_vfs_mount_slot_t *mount = NULL;
     uint32_t index;
@@ -231,7 +236,8 @@ hios_vfs_status_t hios_vfs_namespace_open(
 {
     if (!namespace_valid(ns) || file == NULL ||
         memory_ranges_overlap(ns, sizeof(*ns), path, path_length) ||
-        memory_ranges_overlap(ns, sizeof(*ns), file, sizeof(*file)))
+        memory_ranges_overlap(ns, sizeof(*ns), file, sizeof(*file)) ||
+        memory_ranges_overlap(path, path_length, file, sizeof(*file)))
         return HIOS_VFS_BAD_ARGUMENT;
     hios_vfs_mount_slot_t *mount = NULL;
     uint32_t mount_index;
@@ -352,7 +358,8 @@ hios_vfs_status_t hios_vfs_namespace_opendir(
 {
     if (!namespace_valid(ns) || directory == NULL ||
         memory_ranges_overlap(ns, sizeof(*ns), path, path_length) ||
-        memory_ranges_overlap(ns, sizeof(*ns), directory, sizeof(*directory)))
+        memory_ranges_overlap(ns, sizeof(*ns), directory, sizeof(*directory)) ||
+        memory_ranges_overlap(path, path_length, directory, sizeof(*directory)))
         return HIOS_VFS_BAD_ARGUMENT;
 
     hios_vfs_mount_slot_t *mount = NULL;
