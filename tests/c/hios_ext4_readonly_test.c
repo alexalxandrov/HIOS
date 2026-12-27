@@ -8,7 +8,7 @@
 #define DEVICE_BLOCK_SIZE 512u
 #define DEVICE_BLOCK_COUNT 256u
 #define PARTITION_START 8u
-#define PARTITION_BLOCK_COUNT 128u
+#define PARTITION_BLOCK_COUNT 192u
 #define FS_BLOCK_SIZE 1024u
 #define FS_BLOCK_COUNT 96u
 
@@ -237,7 +237,7 @@ static int test_rejects_bad_extent_metadata(void)
     CHECK(hios_ext4_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
                           workspace, sizeof(workspace), &volume) == HIOS_EXT4_OK);
     file_inode = fs_block(5u) + 256u;
-    put16(file_inode + 44u, UINT16_C(0x8001)); /* unwritten extent not in v0 */
+    put16(file_inode + 56u, UINT16_C(0x8001)); /* unwritten extent not in v0 */
     CHECK(hios_ext4_read(&volume, 3u, 0u, output, 4u, &bytes_read,
                          workspace, sizeof(workspace)) == HIOS_EXT4_UNSUPPORTED);
 
@@ -245,7 +245,7 @@ static int test_rejects_bad_extent_metadata(void)
     CHECK(hios_ext4_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
                           workspace, sizeof(workspace), &volume) == HIOS_EXT4_OK);
     file_inode = fs_block(5u) + 256u;
-    put16(file_inode + 44u, UINT16_C(0x8000)); /* 32768 is initialized */
+    put16(file_inode + 56u, UINT16_C(0x8000)); /* 32768 is initialized */
     CHECK(hios_ext4_read(&volume, 3u, 0u, output, 4u, &bytes_read,
                          workspace, sizeof(workspace)) == HIOS_EXT4_CORRUPT_METADATA);
 
