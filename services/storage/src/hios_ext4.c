@@ -337,12 +337,13 @@ static hios_ext4_status_t ext4_probe_impl(
     result->feature_incompat = feature_incompat;
     result->feature_ro_compat = feature_ro_compat;
     memcpy(result->uuid, superblock + 0x68u, sizeof(result->uuid));
-    status = hios_ext4_journal_binding_parse(
-        superblock, HIOS_EXT4_SUPERBLOCK_BYTES,
-        &result->journal_binding);
-    if (status != HIOS_EXT4_OK) {
+    const hios_ext4_status_t binding_status =
+        hios_ext4_journal_binding_parse(
+            superblock, HIOS_EXT4_SUPERBLOCK_BYTES,
+            &result->journal_binding);
+    if (binding_status != HIOS_EXT4_OK) {
         memset(result, 0, sizeof(*result));
-        return status;
+        return binding_status;
     }
     return HIOS_EXT4_OK;
 }
