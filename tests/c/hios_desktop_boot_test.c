@@ -141,6 +141,26 @@ int main(void)
     const uint64_t pointer_ready_frame = framebuffer_checksum();
     assert(pointer_ready_frame != initial_frame);
     assert_chromatic_frame("input_status_keyboard_and_pointer");
+    hios_desktop_boot_render_stats_t render_stats;
+    hios_desktop_boot_get_render_stats(&render_stats);
+    const uint32_t after_status_full_redraws = render_stats.full_frame_redraws;
+    const uint32_t after_status_partial_redraws = render_stats.partial_dock_redraws;
+    assert(hios_desktop_boot_set_input_status(1, 1) == 0);
+    hios_desktop_boot_get_render_stats(&render_stats);
+    assert(render_stats.full_frame_redraws == after_status_full_redraws);
+    assert(render_stats.partial_dock_redraws == after_status_partial_redraws);
+    dispatch_pointer_move_to(10, 100);
+    hios_desktop_boot_get_render_stats(&render_stats);
+    assert(render_stats.full_frame_redraws == after_status_full_redraws);
+    assert(render_stats.partial_dock_redraws == after_status_partial_redraws);
+    dispatch_pointer_move_to(640, 740);
+    hios_desktop_boot_get_render_stats(&render_stats);
+    assert(render_stats.full_frame_redraws == after_status_full_redraws);
+    assert(render_stats.partial_dock_redraws == after_status_partial_redraws + 1u);
+    dispatch_pointer_move_to(10, 100);
+    hios_desktop_boot_get_render_stats(&render_stats);
+    assert(render_stats.full_frame_redraws == after_status_full_redraws);
+    assert(render_stats.partial_dock_redraws == after_status_partial_redraws + 2u);
 
     assert(hios_desktop_boot_set_input_status(1, 0) == 0);
     const uint64_t keyboard_only_frame = framebuffer_checksum();
