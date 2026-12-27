@@ -864,6 +864,23 @@ static int test_empty_journal_reports_empty_complete_plan(void)
 }
 
 
+static int test_manifest_rejects_buffer_aliasing_workspace(void)
+{
+    scan_memory_t memory;
+    uint8_t workspace[2048];
+    hios_jbd2_superblock_info_t info = scan_superblock_info(1u);
+    hios_jbd2_scan_result_t result;
+    memset(&memory, 0, sizeof(memory));
+    memory.block_size = info.block_size;
+    hios_jbd2_scan_request_t request =
+        scan_request(&info, &memory, workspace, sizeof(workspace));
+    request.plan_entries = (hios_jbd2_plan_entry_t *)(void *)workspace;
+    request.plan_capacity = 1u;
+    CHECK(hios_jbd2_scan_log(&request, &result) == HIOS_JBD2_BAD_ARGUMENT);
+    CHECK(result.plan_entry_count == 0u);
+    return 0;
+}
+
 int main(void)
 {
     if (test_parses_structural_fields_without_claiming_clean() != 0 ||
@@ -886,7 +903,8 @@ int main(void)
         test_exports_only_committed_data_and_revoke_plan_entries() != 0 ||
         test_manifest_discards_incomplete_tail_and_marks_partial() != 0 ||
         test_manifest_capacity_failure_scrubs_partial_entries() != 0 ||
-        test_empty_journal_reports_empty_complete_plan() != 0)
+        test_empty_journal_reports_empty_complete_plan() != 0 ||
+        test_manifest_rejects_buffer_aliasing_workspace() != 0)
         return 1;
     printf("HIOS_JBD2_SUPERBLOCK_TEST_PASS checks=%u\n", checks);
     return 0;

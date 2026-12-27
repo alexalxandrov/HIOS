@@ -621,37 +621,41 @@ hios_jbd2_status_t hios_jbd2_scan_log(
                                  request->superblock,
                                  sizeof(*request->superblock))))
             return HIOS_JBD2_BAD_ARGUMENT;
+
+        if (request->plan_entries != NULL) {
+            if (request->plan_capacity == 0u ||
+                request->plan_capacity > HIOS_JBD2_MAX_PLAN_ENTRIES) {
+                memset(result, 0, sizeof(*result));
+                return HIOS_JBD2_BAD_ARGUMENT;
+            }
+            const size_t plan_bytes =
+                (size_t)request->plan_capacity *
+                sizeof(request->plan_entries[0]);
+            if (jbd2_ranges_overlap(request->plan_entries, plan_bytes,
+                                    result, sizeof(*result)) ||
+                jbd2_ranges_overlap(request->plan_entries, plan_bytes,
+                                    request, sizeof(*request)) ||
+                (request->workspace != NULL &&
+                 jbd2_ranges_overlap(request->plan_entries, plan_bytes,
+                                     request->workspace,
+                                     request->workspace_bytes)) ||
+                (request->superblock != NULL &&
+                 jbd2_ranges_overlap(request->plan_entries, plan_bytes,
+                                     request->superblock,
+                                     sizeof(*request->superblock))))
+                return HIOS_JBD2_BAD_ARGUMENT;
+        }
     }
+
+    memset(result, 0, sizeof(*result));
     if (request != NULL && request->plan_entries != NULL) {
-        if (request->plan_capacity == 0u ||
-            request->plan_capacity > HIOS_JBD2_MAX_PLAN_ENTRIES)
-            return HIOS_JBD2_BAD_ARGUMENT;
-        const size_t plan_bytes =
-            (size_t)request->plan_capacity * sizeof(request->plan_entries[0]);
-        if (jbd2_ranges_overlap(request->plan_entries, plan_bytes,
-                                result, sizeof(*result)) ||
-            jbd2_ranges_overlap(request->plan_entries, plan_bytes,
-                                request, sizeof(*request)) ||
-            (request->workspace != NULL &&
-             jbd2_ranges_overlap(request->plan_entries, plan_bytes,
-                                 request->workspace,
-                                 request->workspace_bytes)) ||
-            (request->superblock != NULL &&
-             jbd2_ranges_overlap(request->plan_entries, plan_bytes,
-                                 request->superblock,
-                                 sizeof(*request->superblock))))
-            return HIOS_JBD2_BAD_ARGUMENT;
-    }
-    if (request != NULL && request->plan_entries != NULL &&
-        request->plan_capacity <= HIOS_JBD2_MAX_PLAN_ENTRIES) {
         memset(request->plan_entries, 0,
                (size_t)request->plan_capacity *
                    sizeof(request->plan_entries[0]));
     }
     hios_jbd2_status_t status = jbd2_scan_log_impl(request, result);
     if (status != HIOS_JBD2_OK) {
-        if (request != NULL && request->plan_entries != NULL &&
-            request->plan_capacity <= HIOS_JBD2_MAX_PLAN_ENTRIES) {
+        if (request != NULL && request->plan_entries != NULL) {
             memset(request->plan_entries, 0,
                    (size_t)request->plan_capacity *
                        sizeof(request->plan_entries[0]));
@@ -660,3 +664,4 @@ hios_jbd2_status_t hios_jbd2_scan_log(
     }
     return status;
 }
+

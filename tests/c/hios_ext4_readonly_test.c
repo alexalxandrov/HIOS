@@ -795,6 +795,7 @@ static int test_internal_journal_reader_and_jbd2_scanner_integration(void)
     uint8_t block[FS_BLOCK_SIZE];
     hios_jbd2_superblock_info_t jbd2_info;
     hios_jbd2_scan_result_t scan_result;
+    hios_jbd2_plan_entry_t plan[4];
 
     build_internal_journal_image();
     CHECK(hios_ext4_journal_reader_open(
@@ -824,12 +825,22 @@ static int test_internal_journal_reader_and_jbd2_scanner_integration(void)
     request.read_block = hios_ext4_journal_reader_read_block;
     request.workspace = scan_workspace;
     request.workspace_bytes = sizeof(scan_workspace);
+    request.plan_entries = plan;
+    request.plan_capacity = 4u;
     CHECK(hios_jbd2_scan_log(&request, &scan_result) == HIOS_JBD2_OK);
     CHECK(scan_result.transactions_committed == 1u);
     CHECK(scan_result.descriptor_blocks == 1u);
     CHECK(scan_result.data_blocks == 1u);
     CHECK(scan_result.last_committed_sequence == 7u);
     CHECK(scan_result.reached_end == 1u);
+    CHECK(scan_result.plan_available == 1u);
+    CHECK(scan_result.plan_complete == 1u);
+    CHECK(scan_result.plan_entry_count == 1u);
+    CHECK(plan[0].kind == HIOS_JBD2_PLAN_DATA);
+    CHECK(plan[0].sequence == 7u);
+    CHECK(plan[0].target_block == 9u);
+    CHECK(plan[0].journal_block == 3u);
+    CHECK((plan[0].tag_flags & UINT32_C(0x00000008)) != 0u);
     return 0;
 }
 
