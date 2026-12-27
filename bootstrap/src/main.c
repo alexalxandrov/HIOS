@@ -2134,6 +2134,7 @@ static void __attribute__((no_stack_protector)) child_task_entry(void)
 #define HIOS_SERVICE_SLOT_COUNT 48u
 #define HIOS_SERVICE_SERVER_BASE 8u
 #define HIOS_SERVICE_CLIENT_BASE 26u
+#define HIOS_SERVICE_VFS_BASE 48u
 #define HIOS_SERVICE_SERVER_SLOT_COUNT 18u
 #define HIOS_SERVICE_CLIENT_SLOT_COUNT 18u
 #define HIOS_SERVICE_NOTIFICATION_TAG_SHIFT 8u
@@ -2473,11 +2474,11 @@ static int hios_resource_verify_display_resident(void)
 
 static int hios_resource_verify_control_pool_released(void)
 {
-    static const hios_resource_word_t expected[HIOS_RESOURCE_KIND_COUNT]={0u,0u,1u,0u,0u,4u,1u};
+    static const hios_resource_word_t expected[HIOS_RESOURCE_KIND_COUNT]={0u,0u,2u,0u,0u,4u,1u};
     for(hios_resource_word_t k=0;k<HIOS_RESOURCE_KIND_COUNT;++k){hios_resource_word_t q=0,u=0,a=0;
         if(hios_resource_query(&hios_resource_ledger,HIOS_RESOURCE_CONTROL_POOL_ID,k,&q,&u,&a)!=HIOS_RESOURCE_STATUS_OK||u!=0||a!=q)return -1;
         if(k==HIOS_RESOURCE_UNTYPED_BYTES){if(q==0)return -1;}else if(q!=expected[k])return -1;}
-    puts("HIOS_RESOURCE_CONTROL_POOL_RELEASED endpoints=4 notifications=1 frames=1 untyped=owned source_revoke=1 usage_zero=1");return 0;
+    puts("HIOS_RESOURCE_CONTROL_POOL_RELEASED endpoints=4 notifications=1 frames=2 untyped=owned source_revoke=1 usage_zero=1");return 0;
 }
 
 static int hios_resource_verify_transient_services_released(void)
@@ -4702,7 +4703,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         client.slots[i] = block + HIOS_SERVICE_CLIENT_BASE + i;
     }
     for (seL4_Word i = 0; i < vfs.slot_count; i++) {
-        vfs.slots[i] = block + 48u + i;
+        vfs.slots[i] = block + HIOS_SERVICE_VFS_BASE + i;
     }
 
     if (service_transaction_begin(&server, server_source.cap) != 0 ||
@@ -5881,7 +5882,7 @@ static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
          hios_resource_verify_display_resident() != 0) ||
         hios_resource_verify_transient_services_released() != 0) return -1;
     if (hios_display_service_resident) {
-        puts("HIOS_RESOURCE_LEDGER_PASS owners=5 services=4 control_pool=1 source_bytes=tracked tcb=tracked cspace_slots=tracked page_tables=tracked frames=tracked endpoints=tracked notifications=tracked reserve_before_retype=1 release_after_revoke=1 transient_user_usage_zero=1 control_pool_usage_zero=1 supervisor_retained=1 display_resident=1");
+        puts("HIOS_RESOURCE_LEDGER_PASS owners=6 services=5 control_pool=1 source_bytes=tracked tcb=tracked cspace_slots=tracked page_tables=tracked frames=tracked endpoints=tracked notifications=tracked reserve_before_retype=1 release_after_revoke=1 transient_user_usage_zero=1 control_pool_usage_zero=1 supervisor_retained=1 display_resident=1");
     } else {
         puts("HIOS_RESOURCE_LEDGER_PASS owners=5 services=4 control_pool=1 source_bytes=tracked tcb=tracked cspace_slots=tracked page_tables=tracked frames=tracked endpoints=tracked notifications=tracked reserve_before_retype=1 release_after_revoke=1 transient_user_usage_zero=1 control_pool_usage_zero=1 supervisor_retained=1 display_resident=0 display_reclaimed=1");
     }
