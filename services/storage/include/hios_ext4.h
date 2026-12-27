@@ -43,7 +43,7 @@ typedef struct {
     hios_ext4_journal_kind_t kind;
     uint32_t inode_number;
     uint32_t device_number;
-    uint8_t journal_uuid[16];
+    uint8_t external_journal_uuid[16];
 } hios_ext4_journal_binding_t;
 
 typedef struct {
@@ -106,7 +106,7 @@ typedef struct {
     uint32_t first_physical_block;
     uint32_t filesystem_block_size;
     uint64_t file_bytes;
-    uint8_t journal_uuid[16];
+    uint8_t filesystem_uuid[16];
 } hios_ext4_journal_inode_info_t;
 
 typedef struct {

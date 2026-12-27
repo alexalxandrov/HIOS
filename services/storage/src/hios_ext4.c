@@ -167,8 +167,8 @@ hios_ext4_status_t hios_ext4_journal_binding_parse(
         if (journal_inode != 0u || journal_device != 0u)
             return HIOS_EXT4_CORRUPT_METADATA;
         binding->kind = HIOS_EXT4_JOURNAL_NONE;
-        memcpy(binding->journal_uuid, journal_uuid,
-               sizeof(binding->journal_uuid));
+        memcpy(binding->external_journal_uuid, journal_uuid,
+               sizeof(binding->external_journal_uuid));
         return HIOS_EXT4_OK;
     }
 
@@ -187,8 +187,8 @@ hios_ext4_status_t hios_ext4_journal_binding_parse(
         return HIOS_EXT4_CORRUPT_METADATA;
     }
 
-    memcpy(binding->journal_uuid, journal_uuid,
-           sizeof(binding->journal_uuid));
+    memcpy(binding->external_journal_uuid, journal_uuid,
+           sizeof(binding->external_journal_uuid));
     return HIOS_EXT4_OK;
 }
 
@@ -1059,8 +1059,8 @@ hios_ext4_status_t hios_ext4_journal_read_superblock(
     candidate.first_physical_block = first_physical_block;
     candidate.filesystem_block_size = probe.block_size;
     candidate.file_bytes = journal_inode.size;
-    memcpy(candidate.journal_uuid, probe.journal_binding.journal_uuid,
-           sizeof(candidate.journal_uuid));
+    memcpy(candidate.filesystem_uuid, probe.uuid,
+           sizeof(candidate.filesystem_uuid));
     *journal_info = candidate;
     return HIOS_EXT4_OK;
 }

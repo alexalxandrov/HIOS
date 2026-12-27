@@ -197,8 +197,8 @@ static int test_ext4_journal_binding_fields(void)
           superblock, HIOS_EXT4_SUPERBLOCK_BYTES, &binding) == HIOS_EXT4_OK);
     CHECK(binding.kind == HIOS_EXT4_JOURNAL_INTERNAL_INODE);
     CHECK(binding.inode_number == 8u && binding.device_number == 0u);
-    CHECK(binding.journal_uuid[0] == 0x20u &&
-          binding.journal_uuid[15] == 0x2fu);
+    CHECK(binding.external_journal_uuid[0] == 0x20u &&
+          binding.external_journal_uuid[15] == 0x2fu);
 
     put_le32(superblock + 0xe0u, 0u);
     put_le32(superblock + 0xe4u, UINT32_C(0x00010002));

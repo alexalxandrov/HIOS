@@ -115,7 +115,8 @@ static void build_internal_journal_image(void)
     put32(super + 0x10u, 2u);
     put32(super + 0x5cu, UINT32_C(0x0004)); /* HAS_JOURNAL */
     for (size_t i = 0u; i < 16u; ++i)
-        super[0xd0u + i] = (uint8_t)(0x40u + i);
+        super[0x68u + i] = (uint8_t)(0x10u + i); /* ext4 filesystem UUID */
+    /* s_journal_uuid at 0xD0 is external-journal-only and stays zero. */
     put32(super + 0xe0u, 8u);
     put32(super + 0xe4u, 0u);
 
@@ -150,7 +151,7 @@ static void build_internal_journal_image(void)
     put_be32(journal_super + 0x18u, 1u);
     put_be32(journal_super + 0x1cu, 0u);
     put_be32(journal_super + 0x28u, HIOS_JBD2_INCOMPAT_CSUM_V3);
-    memcpy(journal_super + 0x30u, super + 0xd0u, 16u);
+    memcpy(journal_super + 0x30u, super + 0x68u, 16u);
     put_be32(journal_super + 0x40u, 1u);
     journal_super[0x50u] = 4u;
     put_be32(journal_super + HIOS_JBD2_SUPERBLOCK_CHECKSUM_OFFSET,
@@ -718,11 +719,13 @@ static int test_internal_journal_inode_to_jbd2_superblock(void)
     CHECK(journal_info.file_bytes == 8u * FS_BLOCK_SIZE);
     CHECK(hios_jbd2_parse_superblock(
           journal_super, sizeof(journal_super), FS_BLOCK_SIZE,
-          journal_info.file_bytes, journal_info.journal_uuid, &jbd2_info) ==
+          journal_info.file_bytes, journal_info.filesystem_uuid, &jbd2_info) ==
           HIOS_JBD2_OK);
     CHECK(jbd2_info.checksum_verified == 1u);
     CHECK(jbd2_info.max_length_blocks == 8u);
-    CHECK(jbd2_info.uuid[0] == 0x40u && jbd2_info.uuid[15] == 0x4fu);
+    CHECK(jbd2_info.uuid[0] == 0x10u && jbd2_info.uuid[15] == 0x1fu);
+    CHECK(journal_info.filesystem_uuid[0] == 0x10u &&
+          journal_info.filesystem_uuid[15] == 0x1fu);
     return 0;
 }
 
