@@ -7,7 +7,9 @@
 set(CMAKE_C_LINK_EXECUTABLE
     "<CMAKE_C_COMPILER> <FLAGS> <CMAKE_C_LINK_FLAGS> <LINK_FLAGS> <OBJECTS> -Wl,--start-group -lgcc -lgcc_eh <LINK_LIBRARIES> -Wl,--end-group -o <TARGET>")
 
-add_executable(hios-child-payload payload.c hios_supervisor_state.c hios_vfs_service.c freestanding/string.c)
+add_executable(hios-child-payload payload.c hios_supervisor_state.c hios_vfs_service.c freestanding/string.c
+    ../../services/vfs/src/hios_vfs_namespace.c
+    ../../services/vfs/src/hios_vfs_rpc.c)
 target_include_directories(hios-child-payload PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/freestanding
     ${CMAKE_CURRENT_SOURCE_DIR}/../include
@@ -19,7 +21,7 @@ target_compile_definitions(hios-child-payload PRIVATE
     HIOS_FAULT_INJECT_SUPERVISOR_HANG_AFTER_READY=$<BOOL:${HIOS_FAULT_INJECT_SUPERVISOR_HANG_AFTER_READY}>
     HIOS_VFS_MAX_PATH_BYTES=512u
     HIOS_VFS_NS_MAX_MOUNTS=1u
-    HIOS_VFS_NS_MAX_HANDLES=2u
+    HIOS_VFS_NS_MAX_HANDLES=1u
     HIOS_VFS_NS_MAX_MOUNT_PATH=64u
     HIOS_VFS_BACKEND_DIR_STATE_BYTES=64u
     HIOS_VFS_RPC_MAX_CLIENTS=1u)
