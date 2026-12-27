@@ -1,18 +1,17 @@
-## 2026-12-27 — FS-02 internal VFS contract complete (100%); FS-03 next
+## 2026-12-27 — FS-02 complete (100%); FS-03 block-service contract started (10%)
 
 Implementation branch: `feature/fs01-isolated-vfs-20261227`.
 Validated integration checkpoint: `577c4d4d3c9a32e96a24948ae16323773341ecaf`.
 
-- Canonical byte-path policy, mount boundaries/generations, fixed-pool exhaustion and rollback, read-only rights matrix, owner-bound file/directory handles, replay rejection and revocation are implemented and regression-tested.
-- ext2 covers case-sensitive byte paths, non-UTF-8 high-byte names, corrupt directory metadata and block-I/O mapping. FatFs covers CP866 short names, 8.3/LFN-disabled behavior, ASCII case semantics, missing paths and unmounted-volume mapping.
-- Low-level VFS, namespace and RPC enforce disjoint input/output/protected storage ranges. Namespace stat stages backend metadata and preserves caller output on failure. Metadata v1 and backend error mapping are explicitly documented in [HIOS internal VFS contract](research/HIOS-VFS-INTERNAL-CONTRACT-20261227.md).
-- Storage Host Core [#52136396877](https://github.com/alexalxandrov/HIOS/actions/runs/52136396877): **PASS** — 242 VFS assertions, 145 RPC assertions/0 failures, ASan/UBSan and CMake/CTest 6/6. VFS source and test files remained unchanged from this validated host revision through the current integration checkpoint.
-- QEMU [#52141813827](https://github.com/alexalxandrov/HIOS/actions/runs/52141813827): **PASS on current checkpoint** — 10/10 cold boots, two-client VFS integration, Supervisor timeout/rollback and all six fault-injection scenarios.
-- UEFI/GRUB2/OVMF [#52141813915](https://github.com/alexalxandrov/HIOS/actions/runs/52141813915): **PASS on current checkpoint** — 10/10 cold boots, GOP banner write/readback (588 pixels), full-color desktop and keyboard/mouse event path.
-- The earlier OVMF failure [#52136396844](https://github.com/alexalxandrov/HIOS/actions/runs/52136396844) was caused by concurrent TCBs writing serial diagnostics character-by-character, which could interleave marker strings despite successful shared-page completion. Those non-atomic debug markers were removed; CI now checks the synchronized root-side result after both client/service terminal statuses.
-- No physical storage, DMA/IRQ/MMIO/PCI/NVMe authority, disk writes or Docker were used.
+- FS-00, FS-01 and FS-02 are complete. FS-02 covers canonical byte paths, mount/handle generations, fixed-pool rollback, read-only rights, per-session ownership, replay/revocation, buffer alias protection, ext2/FatFs behavior, metadata and error mapping.
+- Storage Host Core [#52136396877](https://github.com/alexalxandrov/HIOS/actions/runs/52136396877): **PASS** — 242 VFS assertions, 145 RPC assertions/0 failures, ASan/UBSan and CMake/CTest 6/6. VFS implementation and test files were unchanged from that validated host revision through the current integration checkpoint.
+- QEMU [#52141813827](https://github.com/alexalxandrov/HIOS/actions/runs/52141813827): **PASS** — 10/10 cold boots, dual-client VFS integration and Supervisor timeout/rollback fault injection.
+- UEFI/GRUB2/OVMF [#52141813915](https://github.com/alexalxandrov/HIOS/actions/runs/52141813915): **PASS** — 10/10 cold boots, GOP banner write/readback (588 pixels), full-color desktop and keyboard/mouse event path.
+- Earlier OVMF run [#52136396844](https://github.com/alexalxandrov/HIOS/actions/runs/52136396844) failed only because concurrent TCB serial debug strings interleaved. The non-atomic debug prints were removed and root-side synchronized service-result validation is now used; the corrected exact-checkpoint OVMF run passed.
+- FS-03 is now started (~10%). Initial draft: [HIOS isolated block-service contract v1](research/HIOS-BLOCK-SERVICE-CONTRACT-20261227.md). It specifies device/session authority, geometry, READ/WRITE/FLUSH semantics, partial failure, durability, fault injection and acceptance gates. The existing block API remains read-only; no isolated block-service TCB or WRITE/FLUSH implementation is claimed yet.
+- No physical storage, DMA/IRQ/MMIO/PCI/NVMe authority, disk writes, Docker or owner-environment changes were used. Permanent writable filesystem format remains undecided and requires explicit owner acceptance.
 
-**FS-02: COMPLETE (100%).** Next: **FS-03 — define the isolated block-service contract** using deterministic image-backed fixtures. The permanent writable filesystem format remains undecided and requires explicit owner acceptance.
+**Progress:** FS-00/FS-01/FS-02 complete; FS-03 approximately 10%; overall filesystem roadmap approximately 28% (3 complete phases plus initial FS-03 contract draft out of 11 planned phases).
 
 ---
 
