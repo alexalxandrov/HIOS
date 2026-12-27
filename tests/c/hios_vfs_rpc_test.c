@@ -343,6 +343,77 @@ int main(void)
     CHECK(hios_vfs_rpc_revoke_client(&server, second_reader) == HIOS_VFS_OK);
     CHECK(hios_vfs_rpc_revoke_client(&server, stat_only) == HIOS_VFS_OK);
 
+    /* Session and RPC handle generations retire rather than wrapping. */
+    {
+        hios_vfs_namespace_t rollover_ns;
+        hios_vfs_rpc_server_t rollover_server;
+        hios_vfs_mount_id_t rollover_mount;
+        hios_vfs_rpc_session_t rollover_session;
+        hios_vfs_rpc_request_t rollover_request;
+        hios_vfs_rpc_response_t rollover_response;
+        fixture_t rollover_fixture = { "hello world!", 12u };
+        hios_vfs_namespace_init(&rollover_ns);
+        CHECK(hios_vfs_namespace_mount(&rollover_ns, "/", 1u, &fixture_ops,
+              &rollover_fixture, &rollover_mount) == HIOS_VFS_OK);
+        CHECK(hios_vfs_rpc_server_init(&rollover_server, &rollover_ns) == HIOS_VFS_RPC_OK);
+        rollover_server.clients[0].generation = UINT32_MAX;
+        CHECK(hios_vfs_rpc_grant_client(&rollover_server, UINT64_C(0xf001),
+              HIOS_VFS_RPC_RIGHT_ALL, &rollover_session) == HIOS_VFS_OK);
+        CHECK((uint32_t)(rollover_session >> 32) == UINT32_MAX);
+        CHECK(hios_vfs_rpc_revoke_client(&rollover_server, rollover_session) == HIOS_VFS_OK);
+        CHECK(rollover_server.clients[0].retired == 1u);
+        CHECK(hios_vfs_rpc_grant_client(&rollover_server, UINT64_C(0xf002),
+              HIOS_VFS_RPC_RIGHT_ALL, &rollover_session) == HIOS_VFS_OK);
+        CHECK((uint32_t)rollover_session == 2u);
+
+        rollover_server.files[0].generation = UINT32_C(0x7fffffff);
+        request_init(&rollover_request, rollover_session, 1u, HIOS_VFS_RPC_OP_OPEN);
+        request_path(&rollover_request, "/hello.txt", 10u);
+        CHECK(hios_vfs_rpc_dispatch(&rollover_server, UINT64_C(0xf002),
+              &rollover_request, &rollover_response) == HIOS_VFS_RPC_OK);
+        CHECK(rollover_response.status == HIOS_VFS_OK);
+        CHECK((uint32_t)(rollover_response.file >> 32) == UINT32_C(0x7fffffff));
+        request_init(&rollover_request, rollover_session, 2u, HIOS_VFS_RPC_OP_CLOSE);
+        rollover_request.file = rollover_response.file;
+        CHECK(hios_vfs_rpc_dispatch(&rollover_server, UINT64_C(0xf002),
+              &rollover_request, &rollover_response) == HIOS_VFS_RPC_OK);
+        CHECK(rollover_server.files[0].retired == 1u);
+        request_init(&rollover_request, rollover_session, 3u, HIOS_VFS_RPC_OP_OPEN);
+        request_path(&rollover_request, "/hello.txt", 10u);
+        CHECK(hios_vfs_rpc_dispatch(&rollover_server, UINT64_C(0xf002),
+              &rollover_request, &rollover_response) == HIOS_VFS_RPC_OK);
+        CHECK((uint32_t)rollover_response.file == 2u);
+        request_init(&rollover_request, rollover_session, 4u, HIOS_VFS_RPC_OP_CLOSE);
+        rollover_request.file = rollover_response.file;
+        CHECK(hios_vfs_rpc_dispatch(&rollover_server, UINT64_C(0xf002),
+              &rollover_request, &rollover_response) == HIOS_VFS_RPC_OK);
+
+        rollover_server.directories[0].generation = UINT32_C(0x7fffffff);
+        request_init(&rollover_request, rollover_session, 5u, HIOS_VFS_RPC_OP_OPENDIR);
+        request_path(&rollover_request, "/", 1u);
+        CHECK(hios_vfs_rpc_dispatch(&rollover_server, UINT64_C(0xf002),
+              &rollover_request, &rollover_response) == HIOS_VFS_RPC_OK);
+        CHECK((rollover_response.file & (UINT64_C(1) << 63)) != 0u);
+        CHECK(((rollover_response.file >> 32) & UINT64_C(0x7fffffff)) ==
+              UINT64_C(0x7fffffff));
+        request_init(&rollover_request, rollover_session, 6u, HIOS_VFS_RPC_OP_CLOSEDIR);
+        rollover_request.file = rollover_response.file;
+        CHECK(hios_vfs_rpc_dispatch(&rollover_server, UINT64_C(0xf002),
+              &rollover_request, &rollover_response) == HIOS_VFS_RPC_OK);
+        CHECK(rollover_server.directories[0].retired == 1u);
+        request_init(&rollover_request, rollover_session, 7u, HIOS_VFS_RPC_OP_OPENDIR);
+        request_path(&rollover_request, "/", 1u);
+        CHECK(hios_vfs_rpc_dispatch(&rollover_server, UINT64_C(0xf002),
+              &rollover_request, &rollover_response) == HIOS_VFS_RPC_OK);
+        CHECK((uint32_t)rollover_response.file == 2u);
+        request_init(&rollover_request, rollover_session, 8u, HIOS_VFS_RPC_OP_CLOSEDIR);
+        rollover_request.file = rollover_response.file;
+        CHECK(hios_vfs_rpc_dispatch(&rollover_server, UINT64_C(0xf002),
+              &rollover_request, &rollover_response) == HIOS_VFS_RPC_OK);
+        CHECK(hios_vfs_rpc_revoke_client(&rollover_server, rollover_session) == HIOS_VFS_OK);
+        CHECK(hios_vfs_namespace_unmount(&rollover_ns, rollover_mount) == HIOS_VFS_OK);
+    }
+
     printf("HIOS_VFS_RPC_TEST checks=%u failures=%u\n", checks, failures);
     return failures == 0u ? 0 : 1;
 }
