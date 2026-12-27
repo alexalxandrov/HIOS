@@ -37,7 +37,7 @@ No writable mount may be exposed before journal/recovery, flush ordering and fau
 
 ## Implementation direction
 
-The default implementation direction is an independent HIOS implementation of the ext4 on-disk format and a constrained feature profile. External code may be considered only through the case-by-case donor process above. The first FS-05 commit adds a read-only primary-superblock/profile probe as an initial parser boundary; it is not a writable filesystem.
+The default implementation direction is an independent HIOS implementation of the ext4 on-disk format and a constrained feature profile. External code may be considered only through the case-by-case donor process above. FS-05 now includes a read-only ext4 metadata/VFS backend and a standalone JBD2 v2 superblock parser that verifies CRC32C for checksum-v2/v3. The journaled ext4 mount path remains disabled; the parser does not bind the internal journal inode, scan transactions or replay. This is not a writable filesystem.
 
 ## Consequences
 

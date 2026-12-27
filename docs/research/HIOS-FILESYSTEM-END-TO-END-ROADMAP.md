@@ -14,7 +14,7 @@
 - **FS-02 — COMPLETE (100%):** canonical byte-path policy, mount/handle generations, rights and ownership, replay/revocation, alias protection, ext2/FatFs behavior, metadata/error mapping and output guarantees.
 - **FS-03 — COMPLETE (100% engineering prototype gate):** internal Block Service policy and isolated TCB, volume-scoped INFO/READ/WRITE/FLUSH, host file-backed durability/fault fixture, QEMU and UEFI/OVMF acceptance.
 - **FS-04 — COMPLETE (research deliverable and owner decision):** candidate comparison completed; owner accepted ADR-0012, selecting one primary ext4 volume and rejecting littlefs.
-- **FS-05 — IN PROGRESS (read-only inode/extent milestone):** HIOS-owned ext4 superblock probe, group-descriptor/inode lookup, bounded extent-tree traversal and sparse-aware regular-file reads; no writable mount yet.
+- **FS-05 — IN PROGRESS (approximately 55%):** HIOS-owned ext4 read-only metadata/VFS backend, bounded multi-group bitmap audit and a JBD2 v2 superblock parser with CRC32C verification for checksum-v2/v3; no journal replay or writable mount.
 - **FS-06–FS-10 — NOT STARTED.**
 
 FS-03 exact-source evidence (dd1d81a72d63f295eca6fcafe8b59f57c10a374c):
@@ -30,15 +30,16 @@ FS-04 deliverables and owner decision:
 - [HIOS writable filesystem format comparison](HIOS-WRITABLE-FILESYSTEM-FORMAT-COMPARISON-20261227.md): candidate assessment; its earlier role-separated recommendation is superseded by the owner decision.
 - [ADR-0012](../adr/0012-writable-filesystem-format.md): **ACCEPTED — OWNER DECISION (2026-12-27)**. One primary ext4 volume for HIOS root/system/state/apps/user data; separate FAT32 EFI boot partition retained read-only by HIOS; littlefs rejected; GPL-2.0/donor code reviewed case by case.
 
-FS-05 read-only ext4 + JBD2 structural milestone (current source checkpoint `e91e017d76e45ed392faf131b94e6e34cfdac36f`):
-- HIOS-owned ext4 superblock/profile probe, strict feature allow-list, bounded group descriptors and inode lookup, inline/external extent-tree traversal, sparse-aware regular-file reads, classic linear directory iteration/name lookup, group bitmap/free-count audit, hard geometry limits and read-only VFS namespace adapter.
-- Synthetic geometry coverage: one group; two groups with a partial final group; 33 groups with a two-block primary GDT; rejection of an 8193-group volume. The profile caps a volume at 4096 groups.
-- Added a standalone JBD2 v2 superblock parser. It validates BE structure, block/log geometry, ring boundaries, one journal user, expected UUID equality and known feature/checksum encodings. It does not verify checksum bytes, scan transactions, infer cleanliness or replay.
-- Exact-head Storage Host Core #52164880764 and PR #52164887515: **PASS**; ASan/UBSan passed; CMake/CTest **12/12 PASS**. Evidence: JBD2 `checks=32`; ext4 profile `checks=21`; ext4 read-only parser `checks=1119`; ext4 VFS backend `checks=25`.
-- Exact-head QEMU #52164887667, Python #52164887606, Resource Accounting #52164887654 and hosted refinement #52164887577: **PASS**. X64 proof checkpoint skipped (not formal proof). UEFI/GRUB2/OVMF #52164887818 was still in progress; no PASS claim.
-- Journaled ext4 remains rejected. No journal inode binding, superblock/transaction checksum verification, descriptor/data/revoke/commit scan, replay, ext4 write, allocator mutation, formatter, offline checker or recovery exists.
+FS-05 ext4/JBD2 read-only backend milestone (current source checkpoint `ef3f036ecfb1055c5c910ebd915be15786b66fb7`):
+- HIOS-owned ext4 superblock/profile probe, strict feature allow-list, bounded group descriptors/inode lookup, inline/external extent-tree traversal, sparse-aware regular-file reads, classic linear directory iteration/name lookup, multi-group bitmap/free-count audit, 4096-group hard limit and read-only VFS namespace adapter.
+- Synthetic geometry coverage: one group; two groups with a partial final group; 33 groups with a two-block primary GDT; rejection of an 8193-group volume. Group 32 metadata and inode lookup are covered.
+- HIOS-owned JBD2 v2 parser checks big-endian layout, ring geometry, single-user profile, caller-supplied UUID binding, known feature masks and checksum profile conflicts. For checksum-v2/v3 it verifies CRC32C over the 1024-byte journal superblock with `s_checksum` at `0xFC` treated as zero. Corrupt checksums fail with a dedicated status. It does not infer log cleanliness, scan transaction records or replay.
+- Exact-head Storage Host Core push [#52166069124](https://github.com/alexalxandrov/HIOS/actions/runs/52166069124) and PR run [#52166073365](https://github.com/alexalxandrov/HIOS/actions/runs/52166073365): **PASS**. ASan/UBSan passed; CMake/CTest **12/12 PASS**. Evidence: JBD2 `checks=37`; ext4 profile `checks=21`; ext4 read-only parser `checks=1119`; ext4 VFS backend `checks=25`.
+- Exact-head Resource Accounting [#52166073446](https://github.com/alexalxandrov/HIOS/actions/runs/52166073446), Python tests [#52166073369](https://github.com/alexalxandrov/HIOS/actions/runs/52166073369) and hosted-refinement workflow [#52166073382](https://github.com/alexalxandrov/HIOS/actions/runs/52166073382): **PASS**. The X64 proof checkpoint was skipped; this is not formal-proof evidence.
+- QEMU [#52166073393](https://github.com/alexalxandrov/HIOS/actions/runs/52166073393) and UEFI/OVMF [#52166073387](https://github.com/alexalxandrov/HIOS/actions/runs/52166073387) were still running at this checkpoint; no result is claimed.
+- Journaled ext4 remains rejected by the active ext4 mount path. No internal journal inode binding, journal extent lookup, descriptor/data/revoke/commit scan, transaction checksum verification, replay, allocator mutation, writes, formatter, offline checker or recovery exists.
 
-**Progress:** FS-00 through FS-04 complete; FS-05 approximately **52%**. FS-06 through FS-10 not started. Overall filesystem roadmap: approximately **50% (5.52 of 11 phase-equivalents by equal phase weighting)**. This is an engineering phase-deliverable estimate, not source-code completeness, production readiness, hardware qualification or formal verification.
+**Progress:** FS-00 through FS-04 complete; FS-05 approximately **55%**. FS-06 through FS-10 not started. Overall filesystem roadmap: approximately **50% (5.55 of 11 phase-equivalents by equal phase weighting)**. This is an engineering phase-deliverable estimate, not source-code completeness, production readiness, hardware qualification or formal verification.
 
 ## 1. Goal and definition of done
 
@@ -196,14 +197,14 @@ Validation:
 
 ### Phase FS-04 — filesystem format and semantics decision
 
-**Status: COMPLETE as a research/proposal deliverable (2026-12-27); permanent format decision remains open.**
+**Status: COMPLETE — research and owner architecture decision accepted (2026-12-27).**
 
 Deliverables:
 - [HIOS writable filesystem format comparison](HIOS-WRITABLE-FILESYSTEM-FORMAT-COMPARISON-20261227.md) compares FAT32/FatFs, littlefs, ext4, Btrfs and a HIOS-native CoW design, including feature scope, crash model, tooling, implementation burden and licensing.
-- [ADR-0012](../adr/0012-writable-filesystem-format.md) proposes a role-separated evaluation strategy: FAT32 read-only for boot/interchange, littlefs as a possible small-state pilot, and a common bake-off between an ext4 feature subset and HIOS-native CoW for the primary writable volume. Btrfs remains a research/reference option.
+- [ADR-0012](../adr/0012-writable-filesystem-format.md) records the owner decision: one primary ext4 volume for HIOS root/system/state/apps/user data; a separate FAT32 EFI boot partition retained read-only by HIOS; littlefs rejected; GPL-2.0/donor components evaluated case by case. The earlier role-separated proposal is superseded.
 - The comparison explicitly avoids selecting one permanent root format before equivalent disposable-image tests and project-owner review.
 
-**Exit gate: COMPLETE for FS-04 research and proposal.** ADR-0012 is **ACCEPTED — OWNER DECISION (2026-12-27)**. Only the project owner may accept the role strategy and decide which primary-volume prototype to run first. No writable filesystem code, formatter, writable mount, donor import or physical storage operation is authorized by this phase. FS-05 is blocked until the owner decision and the defined common bake-off/specification gates are satisfied.
+**Exit gate: COMPLETE.** The project owner explicitly accepted ADR-0012 on 2026-12-27, selecting a single primary ext4 volume and rejecting littlefs. FS-05 proceeds under that decision. This acceptance does not authorize a physical-storage driver, EFI/firmware changes or writable mount.
 
 ### Phase FS-05 — implement the selected ext4 read/write filesystem backend
 
