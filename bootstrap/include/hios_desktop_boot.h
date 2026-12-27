@@ -23,6 +23,7 @@ int hios_desktop_boot_render(
 typedef struct {
     uint32_t full_frame_redraws;
     uint32_t partial_dock_redraws;
+    uint32_t partial_window_redraws;
 } hios_desktop_boot_render_stats_t;
 
 /* Read-only counters used by host regression tests and boot diagnostics. */
