@@ -245,6 +245,14 @@ static int test_rejects_bad_extent_metadata(void)
     CHECK(hios_ext4_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
                           workspace, sizeof(workspace), &volume) == HIOS_EXT4_OK);
     file_inode = fs_block(5u) + 256u;
+    put16(file_inode + 44u, UINT16_C(0x8000)); /* 32768 is initialized */
+    CHECK(hios_ext4_read(&volume, 3u, 0u, output, 4u, &bytes_read,
+                         workspace, sizeof(workspace)) == HIOS_EXT4_CORRUPT_METADATA);
+
+    build_image();
+    CHECK(hios_ext4_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
+                          workspace, sizeof(workspace), &volume) == HIOS_EXT4_OK);
+    file_inode = fs_block(5u) + 256u;
     put32(file_inode + 60u, UINT32_C(0x7fffffff)); /* out-of-range physical block */
     CHECK(hios_ext4_read(&volume, 3u, 0u, output, 4u, &bytes_read,
                          workspace, sizeof(workspace)) == HIOS_EXT4_CORRUPT_METADATA);

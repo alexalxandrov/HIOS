@@ -25,8 +25,7 @@
 #define EXT4_INODE_MODE_TYPE UINT16_C(0xf000)
 #define EXT4_INODE_MODE_DIRECTORY UINT16_C(0x4000)
 #define EXT4_INODE_MODE_REGULAR UINT16_C(0x8000)
-#define EXT4_EXTENT_UNWRITTEN UINT16_C(0x8000)
-#define EXT4_EXTENT_LENGTH_MASK UINT16_C(0x7fff)
+#define EXT4_EXTENT_UNWRITTEN_THRESHOLD UINT32_C(32768)
 
 static uint16_t read_le16(const uint8_t *bytes)
 {
@@ -110,6 +109,14 @@ static hios_ext4_status_t volume_validate(const hios_ext4_volume_t *volume)
         volume->inode_size > volume->block_size ||
         volume->group_count == 0u ||
         volume->gdt_start_block >= volume->filesystem_block_count)
+        return HIOS_EXT4_CORRUPT_METADATA;
+    const uint64_t descriptor_bytes =
+        (uint64_t)volume->group_count * EXT4_GROUP_DESC_BYTES;
+    const uint64_t descriptor_blocks =
+        ceil_div_u64(descriptor_bytes, volume->block_size);
+    if (descriptor_blocks == 0u ||
+        descriptor_blocks >
+            volume->filesystem_block_count - volume->gdt_start_block)
         return HIOS_EXT4_CORRUPT_METADATA;
     if (volume->feature_compat != EXT4_FEATURE_COMPAT_ALLOWED ||
         volume->feature_incompat != EXT4_FEATURE_INCOMPAT_REQUIRED ||
@@ -340,6 +347,8 @@ hios_ext4_status_t hios_ext4_inode_read(
     if (status != HIOS_EXT4_OK) return status;
 
     const uint8_t *descriptor = (const uint8_t *)workspace + descriptor_offset;
+    const uint16_t descriptor_flags = read_le16(descriptor + 18u);
+    if (descriptor_flags != 0u) return HIOS_EXT4_UNSUPPORTED;
     const uint32_t inode_table_start = read_le32(descriptor + 8u);
     const uint64_t inode_table_bytes =
         (uint64_t)volume->inodes_per_group * volume->inode_size;
@@ -431,12 +440,12 @@ static hios_ext4_status_t extent_map_block(
                 const uint16_t encoded_length = read_le16(extent + 4u);
                 const uint16_t physical_high = read_le16(extent + 6u);
                 const uint32_t physical_start = read_le32(extent + 8u);
-                if (encoded_length == 0u ||
-                    (encoded_length & EXT4_EXTENT_UNWRITTEN) != 0u ||
+                if ((uint32_t)encoded_length > EXT4_EXTENT_UNWRITTEN_THRESHOLD ||
                     physical_high != 0u)
                     return HIOS_EXT4_UNSUPPORTED;
-                const uint32_t length =
-                    (uint32_t)(encoded_length & EXT4_EXTENT_LENGTH_MASK);
+                const uint32_t length = encoded_length == 0u
+                    ? EXT4_EXTENT_UNWRITTEN_THRESHOLD
+                    : (uint32_t)encoded_length;
                 const uint64_t logical_end = (uint64_t)logical_start + length;
                 if (length == 0u || logical_start < previous_end ||
                     logical_end > (uint64_t)UINT32_MAX + 1u ||
