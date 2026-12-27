@@ -161,6 +161,13 @@ int main(void)
         }
     }
     assert(titlebar_x >= 0 && titlebar_y >= 0);
+    const int32_t body_sample_x = window_x + 8;
+    const int32_t body_sample_y = window_y +
+        (int32_t)HIOS_GFX_WINDOW_CHROME_DARK.titlebar_height + 8;
+    const size_t body_sample_before_offset =
+        (size_t)body_sample_y * TEST_WIDTH + (size_t)body_sample_x;
+    const uint32_t body_sample_before =
+        fake_gop[body_sample_before_offset];
     dispatch_pointer_move_to(window_x + titlebar_x, window_y + titlebar_y);
     dispatch_pointer_button(1);
     dispatch_pointer_move_to(window_x + titlebar_x + 32,
@@ -168,6 +175,13 @@ int main(void)
     dispatch_pointer_button(0);
     const uint64_t dragged_window = framebuffer_checksum();
     assert(dragged_window != menu_action);
+    const uint32_t old_body_after_drag =
+        fake_gop[body_sample_before_offset];
+    const size_t moved_body_offset =
+        (size_t)(body_sample_y + 24) * TEST_WIDTH +
+        (size_t)(body_sample_x + 32);
+    assert(old_body_after_drag != body_sample_before);
+    assert(fake_gop[moved_body_offset] == body_sample_before);
 
     /* Close hides the preview window while the desktop shell remains usable. */
     int32_t close_x = -1, close_y = -1;
@@ -187,6 +201,7 @@ int main(void)
     dispatch_pointer_button(1);
     const uint64_t closed_window = framebuffer_checksum();
     assert(closed_window != dragged_window);
+    assert(fake_gop[moved_body_offset] != body_sample_before);
 
     printf("HIOS_DESKTOP_APP_PREVIEW_HOST_TEST_PASSED app=FILES backend=preview\n");
     printf("HIOS_DESKTOP_BOOT_HOST_TEST_PASSED mode=%ux%u bytes=%zu samples=%u checksum=0x%016llx input_states=3\n",
