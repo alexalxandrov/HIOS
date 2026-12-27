@@ -19,6 +19,7 @@
 #define HIOS_JBD2_INCOMPAT_CSUM_V3 UINT32_C(0x00000010)
 #define HIOS_JBD2_INCOMPAT_FAST_COMMIT UINT32_C(0x00000020)
 #define HIOS_JBD2_MAX_SCAN_BLOCKS 32768u
+#define HIOS_JBD2_MAX_PLAN_ENTRIES 32768u
 #define HIOS_JBD2_BLOCK_HEADER_BYTES 12u
 #define HIOS_JBD2_DESCRIPTOR_BLOCK UINT32_C(1)
 #define HIOS_JBD2_COMMIT_BLOCK UINT32_C(2)
@@ -35,7 +36,8 @@ typedef enum {
     HIOS_JBD2_BAD_CHECKSUM_PROFILE = -7,
     HIOS_JBD2_CHECKSUM_MISMATCH = -8,
     HIOS_JBD2_BAD_RECORD = -9,
-    HIOS_JBD2_IO_ERROR = -10
+    HIOS_JBD2_IO_ERROR = -10,
+    HIOS_JBD2_PLAN_TOO_SMALL = -11
 } hios_jbd2_status_t;
 
 /*
@@ -94,6 +96,20 @@ typedef int (*hios_jbd2_read_block_fn)(
     void *destination,
     size_t destination_bytes);
 
+typedef enum {
+    HIOS_JBD2_PLAN_DATA = 1,
+    HIOS_JBD2_PLAN_REVOKE = 2
+} hios_jbd2_plan_kind_t;
+
+typedef struct {
+    uint32_t sequence;
+    uint32_t target_block;
+    uint32_t journal_block;
+    uint32_t tag_flags;
+    uint8_t kind;
+    uint8_t reserved[3];
+} hios_jbd2_plan_entry_t;
+
 typedef struct {
     const hios_jbd2_superblock_info_t *superblock;
     uint32_t filesystem_block_count;
@@ -102,6 +118,8 @@ typedef struct {
     hios_jbd2_read_block_fn read_block;
     void *workspace;
     size_t workspace_bytes;
+    hios_jbd2_plan_entry_t *plan_entries; /* optional caller-owned output */
+    uint32_t plan_capacity;
 } hios_jbd2_scan_request_t;
 
 typedef struct {
@@ -112,6 +130,9 @@ typedef struct {
     uint32_t revoke_blocks;
     uint32_t revoked_blocks;
     uint32_t last_committed_sequence;
+    uint32_t plan_entry_count; /* committed entries only */
+    uint8_t plan_available;
+    uint8_t plan_complete; /* false if an incomplete tail or scan cap was seen */
     uint8_t empty;
     uint8_t reached_end;
     uint8_t incomplete_tail;
@@ -125,9 +146,12 @@ typedef struct {
  * supplies two block-sized workspace buffers (record + data payload).
  *
  * Complete transactions are counted only after a valid commit block. An
- * uncommitted tail is reported explicitly. This function never creates a
- * replay plan, changes a block, replays a transaction or declares the
- * filesystem writable.
+ * uncommitted tail is reported explicitly. If plan_entries is supplied,
+ * committed DATA and REVOKE operations are emitted in log order into the
+ * caller-owned bounded array. Entries belonging to an incomplete tail are
+ * discarded. This is a read-only candidate manifest, not permission to
+ * replay: destination metadata policy, revoke ordering and idempotence still
+ * require later recovery gates. No write callback exists.
  */
 hios_jbd2_status_t hios_jbd2_scan_log(
     const hios_jbd2_scan_request_t *request,

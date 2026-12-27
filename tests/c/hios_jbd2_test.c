@@ -751,6 +751,119 @@ static int test_scan_limits_io_failure_empty_and_bad_workspace(void)
     return 0;
 }
 
+
+static int test_exports_only_committed_data_and_revoke_plan_entries(void)
+{
+    scan_memory_t memory;
+    uint8_t workspace[2048];
+    hios_jbd2_plan_entry_t plan[4];
+    hios_jbd2_superblock_info_t info = scan_superblock_info(0u);
+    hios_jbd2_scan_result_t result;
+    memset(&memory, 0, sizeof(memory));
+    memset(plan, 0xa5, sizeof(plan));
+    memory.block_size = info.block_size;
+    info.start_block = 14u;
+    info.sequence = 19u;
+    scan_build_v2_descriptor(&memory, 14u, 19u, 10u, 15u);
+    scan_build_revoke(&memory, 1u, 19u, 11u);
+    scan_build_commit(&memory, 2u, 19u);
+    hios_jbd2_scan_request_t request =
+        scan_request(&info, &memory, workspace, sizeof(workspace));
+    request.plan_entries = plan;
+    request.plan_capacity = 4u;
+    CHECK(hios_jbd2_scan_log(&request, &result) == HIOS_JBD2_OK);
+    CHECK(result.plan_available == 1u);
+    CHECK(result.plan_complete == 1u);
+    CHECK(result.plan_entry_count == 2u);
+    CHECK(plan[0].kind == HIOS_JBD2_PLAN_DATA);
+    CHECK(plan[0].sequence == 19u);
+    CHECK(plan[0].target_block == 10u);
+    CHECK(plan[0].journal_block == 15u);
+    CHECK((plan[0].tag_flags & UINT32_C(0x00000008)) != 0u);
+    CHECK(plan[1].kind == HIOS_JBD2_PLAN_REVOKE);
+    CHECK(plan[1].sequence == 19u);
+    CHECK(plan[1].target_block == 11u);
+    CHECK(plan[1].journal_block == 1u);
+    CHECK(plan[2].kind == 0u);
+    return 0;
+}
+
+static int test_manifest_discards_incomplete_tail_and_marks_partial(void)
+{
+    scan_memory_t memory;
+    uint8_t workspace[2048];
+    hios_jbd2_plan_entry_t plan[4];
+    uint32_t first_target[1] = {9u};
+    uint32_t second_target[1] = {10u};
+    hios_jbd2_superblock_info_t info = scan_superblock_info(1u);
+    hios_jbd2_scan_result_t result;
+    memset(&memory, 0, sizeof(memory));
+    memory.block_size = info.block_size;
+    scan_build_v3_descriptor(&memory, 2u, 7u, first_target, 1u, 3u);
+    scan_build_commit(&memory, 4u, 7u);
+    scan_build_v3_descriptor(&memory, 5u, 8u, second_target, 1u, 6u);
+    hios_jbd2_scan_request_t request =
+        scan_request(&info, &memory, workspace, sizeof(workspace));
+    request.plan_entries = plan;
+    request.plan_capacity = 4u;
+    CHECK(hios_jbd2_scan_log(&request, &result) == HIOS_JBD2_OK);
+    CHECK(result.transactions_committed == 1u);
+    CHECK(result.plan_entry_count == 1u);
+    CHECK(result.plan_available == 1u);
+    CHECK(result.plan_complete == 0u);
+    CHECK(plan[0].sequence == 7u && plan[0].target_block == 9u);
+    CHECK(plan[1].kind == 0u);
+    return 0;
+}
+
+static int test_manifest_capacity_failure_scrubs_partial_entries(void)
+{
+    scan_memory_t memory;
+    uint8_t workspace[2048];
+    hios_jbd2_plan_entry_t plan[1];
+    uint32_t targets[2] = {9u, 10u};
+    hios_jbd2_superblock_info_t info = scan_superblock_info(1u);
+    hios_jbd2_scan_result_t result;
+    memset(&memory, 0, sizeof(memory));
+    memset(plan, 0xa5, sizeof(plan));
+    memory.block_size = info.block_size;
+    scan_build_v3_descriptor(&memory, 2u, 7u, targets, 2u, 3u);
+    scan_build_commit(&memory, 5u, 7u);
+    hios_jbd2_scan_request_t request =
+        scan_request(&info, &memory, workspace, sizeof(workspace));
+    request.plan_entries = plan;
+    request.plan_capacity = 1u;
+    CHECK(hios_jbd2_scan_log(&request, &result) ==
+          HIOS_JBD2_PLAN_TOO_SMALL);
+    CHECK(plan[0].kind == 0u);
+    CHECK(result.transactions_committed == 0u);
+    CHECK(result.plan_entry_count == 0u);
+    return 0;
+}
+
+static int test_empty_journal_reports_empty_complete_plan(void)
+{
+    scan_memory_t memory;
+    uint8_t workspace[2048];
+    hios_jbd2_plan_entry_t plan[2];
+    hios_jbd2_superblock_info_t info = scan_superblock_info(1u);
+    hios_jbd2_scan_result_t result;
+    memset(&memory, 0, sizeof(memory));
+    memory.block_size = info.block_size;
+    info.start_block = 0u;
+    hios_jbd2_scan_request_t request =
+        scan_request(&info, &memory, workspace, sizeof(workspace));
+    request.plan_entries = plan;
+    request.plan_capacity = 2u;
+    CHECK(hios_jbd2_scan_log(&request, &result) == HIOS_JBD2_OK);
+    CHECK(result.empty == 1u);
+    CHECK(result.plan_available == 1u);
+    CHECK(result.plan_complete == 1u);
+    CHECK(result.plan_entry_count == 0u);
+    return 0;
+}
+
+
 int main(void)
 {
     if (test_parses_structural_fields_without_claiming_clean() != 0 ||
@@ -769,7 +882,11 @@ int main(void)
         test_rejects_unsupported_scanner_feature_combinations() != 0 ||
         test_rejects_descriptor_data_revoke_and_commit_checksums() != 0 ||
         test_rejects_bad_tags_features_and_sequence() != 0 ||
-        test_scan_limits_io_failure_empty_and_bad_workspace() != 0)
+        test_scan_limits_io_failure_empty_and_bad_workspace() != 0 ||
+        test_exports_only_committed_data_and_revoke_plan_entries() != 0 ||
+        test_manifest_discards_incomplete_tail_and_marks_partial() != 0 ||
+        test_manifest_capacity_failure_scrubs_partial_entries() != 0 ||
+        test_empty_journal_reports_empty_complete_plan() != 0)
         return 1;
     printf("HIOS_JBD2_SUPERBLOCK_TEST_PASS checks=%u\n", checks);
     return 0;

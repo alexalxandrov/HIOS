@@ -161,6 +161,19 @@ hios_jbd2_status_t hios_jbd2_parse_superblock(
     }
     /* Transaction checksums and replay remain explicitly unsupported. */
     candidate.replay_supported = 0u;
+    if (pending_plan_entries > committed_plan_entries &&
+        request->plan_entries != NULL) {
+        memset(request->plan_entries + committed_plan_entries, 0,
+               (size_t)(pending_plan_entries - committed_plan_entries) *
+                   sizeof(request->plan_entries[0]));
+    }
+    candidate.plan_available = (uint8_t)(request->plan_entries != NULL);
+    candidate.plan_entry_count = committed_plan_entries;
+    candidate.plan_complete = (uint8_t)(
+        candidate.plan_available != 0u &&
+        candidate.reached_end != 0u &&
+        candidate.incomplete_tail == 0u &&
+        candidate.scan_limit_reached == 0u);
     *result = candidate;
     return HIOS_JBD2_OK;
 }
@@ -255,6 +268,32 @@ static hios_jbd2_status_t jbd2_validate_scan_profile(
     return HIOS_JBD2_OK;
 }
 
+
+static hios_jbd2_status_t jbd2_plan_append(
+    const hios_jbd2_scan_request_t *request,
+    uint32_t sequence,
+    uint32_t target_block,
+    uint32_t journal_block,
+    uint32_t tag_flags,
+    hios_jbd2_plan_kind_t kind,
+    uint32_t *plan_count)
+{
+    if (request->plan_entries == NULL) return HIOS_JBD2_OK;
+    if (*plan_count >= request->plan_capacity)
+        return HIOS_JBD2_PLAN_TOO_SMALL;
+
+    hios_jbd2_plan_entry_t entry;
+    memset(&entry, 0, sizeof(entry));
+    entry.sequence = sequence;
+    entry.target_block = target_block;
+    entry.journal_block = journal_block;
+    entry.tag_flags = tag_flags;
+    entry.kind = (uint8_t)kind;
+    request->plan_entries[*plan_count] = entry;
+    ++(*plan_count);
+    return HIOS_JBD2_OK;
+}
+
 static hios_jbd2_status_t jbd2_scan_descriptor(
     const hios_jbd2_scan_request_t *request,
     uint32_t sequence,
@@ -262,6 +301,7 @@ static hios_jbd2_status_t jbd2_scan_descriptor(
     uint32_t *blocks_scanned,
     uint8_t *descriptor_bytes,
     uint8_t *data_bytes,
+    uint32_t *plan_count,
     uint32_t *data_blocks)
 {
     const hios_jbd2_superblock_info_t *superblock = request->superblock;
@@ -312,8 +352,9 @@ static hios_jbd2_status_t jbd2_scan_descriptor(
             offset += 16u;
         }
 
+        const uint32_t data_journal_block = *next_block;
         const int read_status = jbd2_scan_read_block(
-            request, *next_block, data_bytes, blocks_scanned);
+            request, data_journal_block, data_bytes, blocks_scanned);
         if (read_status == 1)
             return (hios_jbd2_status_t)1;
         if (read_status < 0)
@@ -337,6 +378,11 @@ static hios_jbd2_status_t jbd2_scan_descriptor(
             return HIOS_JBD2_CHECKSUM_MISMATCH;
         }
 
+        hios_jbd2_status_t plan_status = jbd2_plan_append(
+            request, sequence, target_block, data_journal_block, flags,
+            HIOS_JBD2_PLAN_DATA, plan_count);
+        if (plan_status != HIOS_JBD2_OK) return plan_status;
+
         ++data_count;
         *next_block = jbd2_ring_next(superblock, *next_block);
         if ((flags & JBD2_TAG_FLAG_LAST) != 0u) {
@@ -355,6 +401,9 @@ static hios_jbd2_status_t jbd2_scan_descriptor(
 static hios_jbd2_status_t jbd2_scan_revoke(
     const hios_jbd2_scan_request_t *request,
     const uint8_t *block,
+    uint32_t journal_record_block,
+    uint32_t sequence,
+    uint32_t *plan_count,
     uint32_t *revoked_count)
 {
     const hios_jbd2_superblock_info_t *superblock = request->superblock;
@@ -378,6 +427,10 @@ static hios_jbd2_status_t jbd2_scan_revoke(
         if (revoked_block == 0u ||
             revoked_block >= request->filesystem_block_count)
             return HIOS_JBD2_BAD_RECORD;
+        hios_jbd2_status_t plan_status = jbd2_plan_append(
+            request, sequence, revoked_block, journal_record_block, 0u,
+            HIOS_JBD2_PLAN_REVOKE, plan_count);
+        if (plan_status != HIOS_JBD2_OK) return plan_status;
     }
     *revoked_count = count;
     return HIOS_JBD2_OK;
@@ -398,7 +451,7 @@ static hios_jbd2_status_t jbd2_scan_commit(
     return HIOS_JBD2_OK;
 }
 
-hios_jbd2_status_t hios_jbd2_scan_log(
+static hios_jbd2_status_t jbd2_scan_log_impl(
     const hios_jbd2_scan_request_t *request,
     hios_jbd2_scan_result_t *result)
 {
@@ -408,7 +461,9 @@ hios_jbd2_status_t hios_jbd2_scan_log(
         request->read_block == NULL || request->workspace == NULL ||
         request->filesystem_block_count == 0u ||
         request->max_scan_blocks == 0u ||
-        request->max_scan_blocks > HIOS_JBD2_MAX_SCAN_BLOCKS)
+        request->max_scan_blocks > HIOS_JBD2_MAX_SCAN_BLOCKS ||
+        ((request->plan_entries == NULL) != (request->plan_capacity == 0u)) ||
+        request->plan_capacity > HIOS_JBD2_MAX_PLAN_ENTRIES)
         return HIOS_JBD2_BAD_ARGUMENT;
 
     const hios_jbd2_superblock_info_t *superblock = request->superblock;
@@ -433,6 +488,8 @@ hios_jbd2_status_t hios_jbd2_scan_log(
     if (superblock->start_block == 0u) {
         candidate.empty = 1u;
         candidate.reached_end = 1u;
+        candidate.plan_available = (uint8_t)(request->plan_entries != NULL);
+        candidate.plan_complete = candidate.plan_available;
         *result = candidate;
         return HIOS_JBD2_OK;
     }
@@ -448,6 +505,8 @@ hios_jbd2_status_t hios_jbd2_scan_log(
     uint32_t pending_data_blocks = 0u;
     uint32_t pending_revoke_blocks = 0u;
     uint32_t pending_revoked_blocks = 0u;
+    uint32_t pending_plan_entries = 0u;
+    uint32_t committed_plan_entries = 0u;
     int pending_transaction = 0;
     int saw_valid_header = 0;
 
@@ -475,6 +534,7 @@ hios_jbd2_status_t hios_jbd2_scan_log(
         }
         saw_valid_header = 1;
         pending_transaction = 1;
+        const uint32_t current_record_block = next_block;
         next_block = jbd2_ring_next(superblock, next_block);
 
         if (block_type == HIOS_JBD2_DESCRIPTOR_BLOCK) {
@@ -482,7 +542,8 @@ hios_jbd2_status_t hios_jbd2_scan_log(
             status = jbd2_scan_descriptor(
                 request, sequence, &next_block,
                 &candidate.journal_blocks_scanned,
-                record_bytes, data_bytes, &data_count);
+                record_bytes, data_bytes, &pending_plan_entries,
+                &data_count);
             if ((int)status == 1) {
                 candidate.scan_limit_reached = 1u;
                 candidate.incomplete_tail = 1u;
@@ -494,7 +555,9 @@ hios_jbd2_status_t hios_jbd2_scan_log(
             pending_data_blocks += data_count;
         } else if (block_type == HIOS_JBD2_REVOKE_BLOCK) {
             uint32_t revoked_count = 0u;
-            status = jbd2_scan_revoke(request, record_bytes, &revoked_count);
+            status = jbd2_scan_revoke(
+                request, record_bytes, current_record_block, sequence,
+                &pending_plan_entries, &revoked_count);
             if (status != HIOS_JBD2_OK) return status;
             ++pending_revoke_blocks;
             pending_revoked_blocks += revoked_count;
@@ -511,6 +574,7 @@ hios_jbd2_status_t hios_jbd2_scan_log(
             candidate.revoke_blocks += pending_revoke_blocks;
             candidate.revoked_blocks += pending_revoked_blocks;
             candidate.last_committed_sequence = sequence;
+            committed_plan_entries = pending_plan_entries;
             ++expected_sequence;
             pending_descriptor_blocks = 0u;
             pending_data_blocks = 0u;
@@ -524,4 +588,28 @@ hios_jbd2_status_t hios_jbd2_scan_log(
 
     *result = candidate;
     return HIOS_JBD2_OK;
+}
+
+hios_jbd2_status_t hios_jbd2_scan_log(
+    const hios_jbd2_scan_request_t *request,
+    hios_jbd2_scan_result_t *result)
+{
+    if (result == NULL) return HIOS_JBD2_BAD_ARGUMENT;
+    if (request != NULL && request->plan_entries != NULL &&
+        request->plan_capacity <= HIOS_JBD2_MAX_PLAN_ENTRIES) {
+        memset(request->plan_entries, 0,
+               (size_t)request->plan_capacity *
+                   sizeof(request->plan_entries[0]));
+    }
+    hios_jbd2_status_t status = jbd2_scan_log_impl(request, result);
+    if (status != HIOS_JBD2_OK) {
+        if (request != NULL && request->plan_entries != NULL &&
+            request->plan_capacity <= HIOS_JBD2_MAX_PLAN_ENTRIES) {
+            memset(request->plan_entries, 0,
+                   (size_t)request->plan_capacity *
+                       sizeof(request->plan_entries[0]));
+        }
+        memset(result, 0, sizeof(*result));
+    }
+    return status;
 }
