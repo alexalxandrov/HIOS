@@ -15,6 +15,18 @@
 - **Next: FS-02 — internal VFS contract.** Specify canonical paths, mount identity/lifecycle, file/directory object and handle semantics, per-session rights, metadata and error mapping before adding persistent writes.
 - No physical storage, DMA/IRQ/MMIO/PCI/NVMe authority, disk writes, Docker or owner-environment changes were used. The permanent writable filesystem format remains undecided.
 
+## FS-02 implementation checkpoint — 2026-12-27
+
+**Progress: approximately 70%; not yet accepted.** The internal contract is recorded in [HIOS-VFS-INTERNAL-CONTRACT-20261227.md](HIOS-VFS-INTERNAL-CONTRACT-20261227.md).
+
+- Canonical paths, mount boundaries, generation retirement, fixed-pool exhaustion/rollback, rights matrix, owner-bound handles, replay/revocation, ext2 byte/case behavior and FatFs CP866/8.3 behavior are covered.
+- Low-level VFS, namespace and RPC buffer disjointness is enforced. Namespace stat stages backend metadata and preserves caller output on failure.
+- Generic metadata v1 is explicitly limited to type, size and opaque backend flags. Portable stable IDs, timestamps, permissions and ACLs remain deferred pending filesystem-format decisions.
+- ext2 corruption/I/O and FatFs not-found/unmounted status mappings are covered by host tests.
+- Storage Host Core [#52135001202](https://github.com/alexalxandrov/HIOS/actions/runs/52135001202): **PASS**, 242 VFS assertions, 145 RPC assertions/0 failures, ASan/UBSan and CMake/CTest 6/6.
+- QEMU [#52135001220](https://github.com/alexalxandrov/HIOS/actions/runs/52135001220): main disposable boot marker and ELF/BootInfo checks passed; Supervisor timeout/rollback fault injection is in progress after the stat aggregate-copy alignment fix.
+- FS-02 remains open until exact-head QEMU/fault-injection passes and all comments/contract semantics are reconciled.
+
 ## 1. Goal and definition of done
 
 The goal is a complete, native HIOS filesystem stack that can safely mount a volume, navigate directories, create and modify files, preserve data across reboot, recover from interrupted operations, enforce per-client authority, and serve the desktop and system applications through one stable internal interface.
