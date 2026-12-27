@@ -1,12 +1,13 @@
 # HIOS isolated block-service contract — draft v1
 
-- **Status:** DRAFT for FS-03 engineering review; not an accepted public ABI
-- **Date:** 2026-12-27
-- **Scope:** serialized, capability-controlled block I/O through disposable image-backed providers
-- **Related:** ADR-0002 (PROPOSED), ADR-0003 (PROPOSED), ADR-0004 (PROPOSED), ADR-0008 (PROPOSED), ADR-0009 (ACCEPTED — limited VFS prototype), FS-00/FS-01/FS-02
-- **Current code baseline:** `services/storage/include/hios_block.h` and `services/storage/src/hios_block.c` implement bounded read-only block callbacks only. This draft does not claim that a block service TCB, WRITE or FLUSH already exists.
+- **Status:** DRAFT for internal engineering review; not an accepted public ABI.
+- **Date:** 2026-12-27.
+- **Scope:** serialized, capability-controlled block I/O through disposable image-backed providers.
+- **Related:** ADR-0002 (PROPOSED), ADR-0003 (PROPOSED), ADR-0004 (PROPOSED), ADR-0008 (PROPOSED), ADR-0009 (ACCEPTED — limited VFS prototype), FS-00 through FS-03.
+- **Validated implementation checkpoint:** `dd1d81a72d63f295eca6fcafe8b59f57c10a374c` on `feature/fs01-isolated-vfs-20261227`.
+- **Implementation state:** policy core, INFO/READ/WRITE/FLUSH, isolated Block Service TCB, host file-backed test provider and QEMU RAM-image fixture passed the current FS-03 host/QEMU/UEFI engineering gates.
 
-This document proposes the internal contract for FS-03. It is deliberately separated from the VFS contract: block requests carry a granted device/volume object and block range, never a file path. The first implementation provider is a deterministic disposable image fixture. Physical controller access remains blocked by the DMA/IOMMU and interrupt-remapping qualification requirements.
+This document records the internal prototype contract. It is not a frozen public ABI and does not authorize physical storage access. The host file-backed provider is a CI fixture; the QEMU TCB uses a private one-block RAM image. Neither path accesses an owner disk or a physical controller.
 
 ## 1. Purpose and scope
 
@@ -95,35 +96,30 @@ Rules:
 
 ## 5. Request/response model
 
-The internal packet is fixed-width, versioned and bounded. Exact C layout and wire ABI remain to be implemented and reviewed separately.
+The current internal C packet is fixed-width, versioned and bounded in `hios_block_service.h`. Its layout remains an implementation detail for this prototype and is not a frozen public ABI.
 
 Common request envelope:
 - magic and protocol version;
 - opcode;
 - strictly increasing per-session sequence number;
-- session token and object-generation token;
-- device/partition-relative LBA and block count (for data operations);
-- buffer capability identity, offset, length and direction;
-- zero-required reserved fields.
+- opaque session token. The token binds service generation and session-slot generation; the trusted server-side session also retains volume generation;
+- device/partition-relative LBA and block count for data operations;
+- exact data byte count and zero-required flags/reserved fields.
+
+The isolated v1 TCB transport uses one bounded 4 KiB shared page with fixed request, response and 512-byte transfer-data regions. Opcode defines the data direction. No caller pointer, physical address, arbitrary offset or caller-selected buffer identity is accepted. The TCB copies payloads to/from private service staging before invoking provider callbacks.
 
 Proposed operations:
 
 | Operation | Required right | Semantics |
 |---|---|---|
-| INFO | INFO | Return validated geometry and supported flags; no side effects. |
+| INFO | INFO | Return only the granted volume ID, volume block count, volume generation, block size, transfer ceiling and rights granted to this session. No parent LBA or provider details; no side effects. |
 | READ | READ | Read exactly the requested whole logical blocks, subject to provider completion status. |
 | WRITE | WRITE | Submit exact whole logical blocks; completion does not imply durability. |
 | FLUSH | FLUSH | Establish a persistence barrier for earlier accepted writes to the same logical device. |
 
 No byte-granular or unaligned operation is defined at this layer. Partial-block read/modify/write, allocation policy and metadata transactions belong above the block service and require their own serialization and recovery design.
 
-Every response returns:
-- echoed sequence and current object/session generation;
-- a typed status;
-- requested block count and completed block count;
-- exact transferred byte count when meaningful;
-- a durability indication only for a successful FLUSH with the provider guarantee defined below;
-- no provider pointer, physical address, controller register or internal object address.
+Every response returns the echoed request sequence, typed status, write/durable epochs, exact transferred byte count when meaningful and a durability indication only for a successful FLUSH. INFO additionally returns the granted volume metadata and session-rights mask. Responses do not expose provider pointers, physical addresses, controller registers, parent-device first LBA or internal object addresses.
 
 A well-formed, authenticated request consumes its sequence even if it is denied by the operation right or fails in the provider. Invalid envelopes and unauthenticated badges do not advance the sequence. Replays and lower sequences fail closed.
 
@@ -174,60 +170,54 @@ Cross-session ordering is device-wide, not per filename or LBA. The serialized v
 - No hidden unbounded retry loop exists. READ retry, if added later, is an explicit bounded policy. WRITE retry is prohibited after uncertain completion.
 - Provider reset and controller recovery are internal lifecycle operations; there is no client RESET or controller-admin operation in v1.
 
-## 10. Deterministic image-backed provider and fault model
+## 10. Deterministic image-backed providers and fault model
 
-The first provider is host-side and disposable. It must not open or mutate the owner's physical storage.
+Two disposable fixtures cover different layers. Neither may access the owner's physical storage.
 
-Test image model:
-- a generated image with a declared block size, block count and stable fixture identity;
-- bounded read/write operations against an owned byte array or a newly created temporary image file;
-- a volatile write view and a durable view so FLUSH behavior can be tested deterministically;
-- no path from client packet to arbitrary host filesystem path; image identity is registered by the trusted test harness.
+Host file-backed fixture:
+- creates a new temporary file in the CI runner's temporary directory;
+- keeps a separate volatile view in memory and writes it to the file only on FLUSH using pwrite/fdatasync;
+- closes and reopens the file to verify unflushed-write loss and successful-FLUSH persistence;
+- injects a 100-byte torn write and failed FLUSH, then verifies response fields and resulting bytes;
+- removes the temporary file during test cleanup.
 
-Required fault injection:
-1. fail READ before modifying the destination;
-2. short READ / I/O failure after a known prefix;
-3. fail WRITE before modifying any block;
-4. fail WRITE after a known completed prefix;
-5. model a torn logical block/sector;
-6. accept WRITE into the volatile view, then fail FLUSH;
-7. successful FLUSH promotes the accepted volatile prefix to the durable view;
-8. simulate power loss by discarding volatile state and reloading the durable view;
-9. provider disappearance/reset between requests and while a request is outstanding;
-10. stale session/object generation and replayed sequence.
+QEMU TCB fixture:
+- uses a private one-logical-block RAM image inside the isolated Block Service TCB;
+- verifies INFO, initial READ, WRITE, volatile READ, FLUSH, partition-boundary rejection, post-FLUSH READ and graceful stop/revoke;
+- is intentionally RAM-only; it validates service isolation and IPC/lifecycle, not a hardware or host-file block adapter.
 
-Tests must verify both returned status/completion fields and resulting image bytes. A diagnostic marker is not a substitute for checking actual content and durable image state.
+Required host fault injection includes failed/short READ, failed/torn WRITE, failed FLUSH, volatile-vs-durable state, provider disappearance/reset, stale generation and replay. Tests verify returned status/completion fields and resulting image bytes. Power loss is simulated by discarding volatile state and restoring/reopening the durable image; this is not a physical power-cut test.
 
 ## 11. Capability and buffer ownership
 
 - The block service holds the registered provider object and private service state. Clients cannot choose a callback/context or pass a host path.
-- Each client receives only a narrowly scoped endpoint and bounded buffer capability for the request direction.
-- READ destination pages are writable to the service only for the bounded range; WRITE source pages are readable to the service and must not be modified during the request.
-- The service snapshots request metadata before validation and must reject aliasing between the request/response, private state, geometry, provider state and transfer buffer where mutation or TOCTOU could occur.
+- Each client receives a narrowly scoped endpoint capability and access to one bounded shared request page. The page contains fixed request/response fields and a 512-byte v1 transfer-data region.
+- READ data is copied from private service staging into the bounded shared data region; WRITE data is copied from the region into private service staging before provider invocation. INFO and FLUSH have no data payload.
+- The service snapshots request metadata before validation and rejects aliasing between request/response, private state, provider state and host staging buffers where mutation or TOCTOU could occur.
 - Buffer byte count must equal the checked block_count × block_size request size; no over-read or over-write is permitted.
-- No client physical address is used. Capability identity, offset and length are validated by the service.
+- No client pointer or physical address is used. A separate transfer-frame capability may be introduced for larger or multi-block TCB transfers; it is not part of the serialized one-block v1 transport.
 - The service remains single-threaded, serialized and bounded in memory/CPU for v1.
 
-## 12. Host, sanitizer and QEMU acceptance gates
+## 12. Host, sanitizer and emulator acceptance evidence
 
 Host:
-- geometry, block-size, LBA/count overflow, transfer ceiling, buffer-size and alignment tests;
-- INFO/READ/WRITE/FLUSH rights and session/badge/generation tests;
-- request sequence, replay and stale-session tests;
-- partial completion, no hidden retry, write-before-flush vs durable-after-flush tests;
-- injected failure matrix, torn-write simulation and recovery/reopen checks;
-- strict warnings, ASan, UBSan, leak checks and CMake/CTest.
+- Storage Host Core [#52155907693](https://github.com/alexalxandrov/HIOS/actions/runs/52155907693): strict block/GPT, ext2, FatFs, VFS/RPC and disposable file-backed image tests, ASan/UBSan and CMake/CTest 8/8 — PASS;
+- INFO/READ/WRITE/FLUSH rights, session/badge/generation, sequence/replay, partial completion, durability and injected failure cases — PASS;
+- file-backed fixture validates pwrite/fdatasync/reopen, unflushed-write loss, successful-FLUSH persistence, a 100-byte torn-write prefix and failed-FLUSH behavior.
 
 QEMU:
-- use only a disposable image-backed provider;
-- prove separate service CSpace/VSpace and a bounded receive-only endpoint;
-- verify that the block service has no PCI, MMIO, IRQ, DMA, IOMMU or raw controller authority;
-- verify that VFS/filesystem clients cannot bypass session rights or partition-range bounds;
-- test service restart, quiescence, revoked capabilities, stale generations and failed-transaction handling.
+- [#52155907702](https://github.com/alexalxandrov/HIOS/actions/runs/52155907702): 10/10 cold boots and bounded fault-injection suite — PASS;
+- isolated TCB validates INFO followed by READ/WRITE/READ/FLUSH/boundary-check/READ, with strict monotonic request sequencing;
+- separate CSpace/VSpace, receive-only endpoint, badge-bound client, resource reclaim and absence of PCI/MMIO/IRQ/DMA/IOMMU/controller authority are verified;
+- QEMU uses a private one-block RAM image fixture, not a physical or host-file block device.
 
 UEFI/OVMF:
-- rerun boot-chain compatibility after integrating the block-service TCB;
-- do not use firmware variables, physical media or the Target 001 NVMe device for block-service tests.
+- [#52155907802](https://github.com/alexalxandrov/HIOS/actions/runs/52155907802): exact-source GPT/FAT32 removable image and provenance, 10/10 cold boots and GOP write/readback of 588 pixels — PASS;
+- no firmware variables, physical media or Target 001 NVMe device is used.
+
+Supporting checks:
+- Resource Accounting [#52155907701](https://github.com/alexalxandrov/HIOS/actions/runs/52155907701) and Python [#52155907750](https://github.com/alexalxandrov/HIOS/actions/runs/52155907750) — PASS;
+- hosted refinement [#52155907734](https://github.com/alexalxandrov/HIOS/actions/runs/52155907734) validates workflow/lint only; its X64 proof checkpoint was skipped.
 
 ## 13. Explicit residuals and decisions not made
 
@@ -238,12 +228,16 @@ UEFI/OVMF:
 - Filesystem journaling, atomic metadata transactions, allocation, snapshots, encryption and recovery remain higher-layer design work.
 - Discard/trim, device admin, concurrent queues, NCQ/NVMe command semantics and reset authority are deferred.
 
-## 14. FS-03 proposed exit gate
+## 14. FS-03 engineering prototype exit gate
 
-FS-03 is complete only when:
-- the internal block request/session contract is reconciled with implementation and public-internal comments;
-- host image tests verify READ/WRITE/FLUSH semantics, buffer/range validation, authorization, partial failure and durability model;
-- fault injection verifies resulting image bytes across failures and simulated power loss;
-- strict host, ASan/UBSan and CMake/CTest pass;
-- disposable QEMU integration validates the service isolation and capability boundary;
-- no physical controller or owner disk is accessed.
+**COMPLETE (2026-12-27)** for the internal v1 engineering prototype at `dd1d81a72d63f295eca6fcafe8b59f57c10a374c`.
+
+- The internal request/session contract is reconciled with the current C policy core and isolated TCB transport; the contract remains draft and the public ABI is not frozen.
+- Host file-backed tests verify INFO/READ/WRITE/FLUSH, buffer/range validation, authorization, partial failure and the durability model.
+- Fault injection verifies resulting image bytes across torn-write, failed-FLUSH and simulated power-loss/reopen cases.
+- Strict host, ASan/UBSan and CMake/CTest pass.
+- Disposable QEMU integration validates the isolated service, seven-request sequence, Supervisor lifecycle, resource cleanup and capability boundary over 10/10 cold boots.
+- Exact-source UEFI/OVMF removable-media boot passes 10/10 cold boots.
+- No physical controller or owner disk is accessed.
+
+This gate does not imply a production provider, public ABI freeze, physical-device qualification, real power-cut test, filesystem transaction/recovery implementation, formal proof or whole-system security certification.

@@ -10,11 +10,21 @@
 ## Implementation checkpoint — 2026-12-27
 
 - **FS-00 — COMPLETE:** storage/VFS baseline audit, regression lock and Storage Host Core workflow.
-- **FS-01 — COMPLETE:** dedicated VFS service TCB, separate CSpace/VSpace, receive-only endpoint, two independently badged clients with private pages, READY/ACTIVE rendezvous, peer-session denial, replay rejection, revocation/unmount and supervised restart.
-- **FS-02 — COMPLETE (100%):** canonical byte-path policy, mount/handle generations, rights and ownership, replay/revocation, alias protection, ext2/FatFs behavior, metadata/error mapping and output guarantees are consolidated in [HIOS internal VFS contract v1](HIOS-VFS-INTERNAL-CONTRACT-20261227.md).
-- FS-02 evidence: Storage Host Core [#52136396877](https://github.com/alexalxandrov/HIOS/actions/runs/52136396877) (242 VFS assertions, 145 RPC assertions/0 failures, ASan/UBSan, CMake/CTest 6/6); QEMU [#52141813827](https://github.com/alexalxandrov/HIOS/actions/runs/52141813827) (10/10 cold boots and Supervisor fault-injection); UEFI/OVMF [#52141813915](https://github.com/alexalxandrov/HIOS/actions/runs/52141813915) (10/10 cold boots, 588-pixel GOP readback, keyboard/mouse event path).
-- **FS-03 — IN PROGRESS (~10%):** initial [isolated block-service contract draft](HIOS-BLOCK-SERVICE-CONTRACT-20261227.md) created. It defines the proposed session/object boundary and READ/WRITE/FLUSH, partial-failure, durability and image-fault semantics; implementation and tests are not yet complete.
-- No physical storage, DMA/IRQ/MMIO/PCI/NVMe authority, disk writes, Docker or owner-environment changes were used. The permanent writable filesystem format remains undecided.
+- **FS-01 — COMPLETE:** dedicated VFS service TCB, separate CSpace/VSpace, receive-only endpoint, independently badged clients/private pages, peer-session denial, replay rejection, revocation/unmount and supervised restart.
+- **FS-02 — COMPLETE (100%):** canonical byte-path policy, mount/handle generations, rights and ownership, replay/revocation, alias protection, ext2/FatFs behavior, metadata/error mapping and output guarantees.
+- **FS-03 — COMPLETE (100% engineering prototype gate):** internal Block Service policy and isolated TCB, volume-scoped INFO/READ/WRITE/FLUSH, host file-backed durability/fault fixture, QEMU and UEFI/OVMF acceptance.
+- **FS-04–FS-10 — NOT STARTED.**
+
+FS-03 exact-source evidence (`dd1d81a72d63f295eca6fcafe8b59f57c10a374c`):
+- Storage Host Core [#52155907693](https://github.com/alexalxandrov/HIOS/actions/runs/52155907693): **PASS** — block/GPT, host policy, disposable file-backed image, ext2, FatFs, VFS/RPC, ASan/UBSan and CMake/CTest 8/8.
+- Resource Accounting [#52155907701](https://github.com/alexalxandrov/HIOS/actions/runs/52155907701) and Python [#52155907750](https://github.com/alexalxandrov/HIOS/actions/runs/52155907750): **PASS**.
+- QEMU [#52155907702](https://github.com/alexalxandrov/HIOS/actions/runs/52155907702): **PASS** — 10/10 cold boots, INFO plus six further RPC requests, six timeout/rollback fault-injection scenarios and resource cleanup.
+- UEFI/GRUB2/OVMF [#52155907802](https://github.com/alexalxandrov/HIOS/actions/runs/52155907802): **PASS** — exact-source removable GPT/FAT32 image and provenance, 10/10 UEFI cold boots and GOP write/readback of 588 pixels.
+- seL4 hosted refinement [#52155907734](https://github.com/alexalxandrov/HIOS/actions/runs/52155907734) validated workflow/lint. Its X64 proof checkpoint was skipped; this is not formal-proof evidence.
+
+The QEMU Block Service provider is RAM-only and contains a one-block disposable image. The POSIX file-backed provider is a separate host test fixture using a temporary file and fdatasync/reopen. Simulated power loss is a controlled volatile-state reset/reopen test. No physical NVMe, DMA, IRQ, MMIO, PCI or owner disk is accessed. The internal Block Service contract remains a draft rather than a frozen public ABI; FS-03 completion means the current engineering prototype gates pass, not production or physical-device qualification.
+
+The permanent writable filesystem format remains undecided. Next phase FS-04 prepares a format comparison and PROPOSED ADR; only the project owner can accept that architecture decision. Overall estimate: approximately 36% (4/11 phases by equal weighting).
 
 ## 1. Goal and definition of done
 
@@ -150,29 +160,25 @@ Validation evidence:
 
 ### Phase FS-03 — define the storage/block service contract
 
-**Status: IN PROGRESS (~10%) — initial internal draft created 2026-12-27.** See [HIOS isolated block-service contract draft v1](HIOS-BLOCK-SERVICE-CONTRACT-20261227.md).
+**Status: COMPLETE (100% engineering prototype gate) — 2026-12-27.** See [HIOS isolated block-service contract draft v1](HIOS-BLOCK-SERVICE-CONTRACT-20261227.md) and [Block Service component record](../components/hios-block-service.md).
 
 **Purpose:** separate block I/O from both VFS and filesystem parsers, with explicit completion, authorization and durability semantics.
 
-Current baseline:
-- `services/storage/include/hios_block.h` and `services/storage/src/hios_block.c` provide only a bounded read-only callback API: block sizes 512/4096, a maximum of 128 blocks per transfer, geometry/range/overflow/buffer checks.
-- There is no isolated block-service TCB and no WRITE or FLUSH implementation yet.
-- GPT remains a read-only parser over the existing block-read interface. Do not turn GPT parsing or a client LBA into a device capability.
+Implemented scope:
+- Versioned internal READ, WRITE, FLUSH and INFO operations. INFO has a distinct capability right and returns only the granted volume ID, block count, volume generation, block size, transfer ceiling and session rights. It does not disclose parent-device LBAs or provider internals.
+- Badge- and generation-bound sessions; volume-relative range validation; transfer ceilings; checked byte arithmetic; request sequencing/replay rejection; typed provider errors.
+- WRITE completion is distinct from durability. Only a successful FLUSH advances the durable epoch. Partial/torn writes report the exact completed-byte prefix and never claim durability.
+- Device-gone is terminal; timeout/reset quarantines the service. An uncertain write is not automatically retried.
+- Dedicated Block Service TCB with separate CSpace/VSpace, receive-only server endpoint, separately badged Call/Reply client cap, shared bounded request page, private staging, Supervisor lifecycle and independent resource-ledger owner.
+- Host tests use a disposable temporary file-backed image (`mkstemp`, `pwrite`, `fdatasync`, close/reopen), while the QEMU TCB uses a one-block RAM-only disposable image fixture. The fixtures validate different layers and must not be conflated.
 
-Tasks:
-- Specify a bounded block-device/session interface with explicit device/volume identity, geometry, object generation and per-session rights.
-- Define READ, WRITE and FLUSH semantics, including whole-block alignment, maximum transfer size, overflow checks, request ordering, partial completion, error reporting and durability guarantees.
-- Keep WRITE completion distinct from durability. A completed WRITE is not durable until a successful FLUSH satisfies the provider's declared persistence contract.
-- Define short I/O, device disappearance, reset, timeout, retry and failed-flush behavior. A timeout is not cancellation; an uncertain WRITE must not be automatically retried.
-- Keep the first provider deterministic and image-backed. It must support write faults, partial completion, torn-block simulation, volatile-vs-durable state and power-loss simulation without touching host disks.
-- Add opaque device/partition handles and per-client rights. A raw LBA, path, PCI address or device name is never authority.
-- Keep GPT validation separate and fail-closed. Partition-relative handles must enforce the partition's authorized LBA range.
-- Introduce a serialized block-service boundary with bounded request metadata and separate transfer-buffer capabilities; do not pass raw device/controller access to VFS or filesystem parsers.
-- Preserve the existing physical-storage hard gate: no real NVMe assignment until the pinned seL4 DMA/IOMMU and interrupt-remapping requirements are qualified and separately approved.
+Validation:
+- Storage Host Core [#52155907693](https://github.com/alexalxandrov/HIOS/actions/runs/52155907693): **PASS** — policy, file-backed durability and injected failures, ext2/FatFs/VFS regressions, ASan/UBSan and CTest 8/8.
+- Resource Accounting [#52155907701](https://github.com/alexalxandrov/HIOS/actions/runs/52155907701) and Python [#52155907750](https://github.com/alexalxandrov/HIOS/actions/runs/52155907750): **PASS**.
+- QEMU [#52155907702](https://github.com/alexalxandrov/HIOS/actions/runs/52155907702): **PASS** — 10/10 cold boots, seven Block Service RPCs (INFO, two READ, WRITE, FLUSH, boundary rejection and post-FLUSH READ), all six bounded Supervisor/Display fault-injection scenarios and resource cleanup.
+- UEFI/GRUB2/OVMF [#52155907802](https://github.com/alexalxandrov/HIOS/actions/runs/52155907802): **PASS** — 10/10 cold boots from exact-source removable GPT/FAT32 media, provenance verification and 588-pixel GOP readback.
 
-**Initial draft scope:** request/session authority, geometry and limits, READ/WRITE/FLUSH semantics, partial/uncertain completion, quiescence/restart, image-provider fault model and host/QEMU acceptance gates are written. The draft is not yet an accepted ABI or implementation.
-
-**Exit gate:** host image provider supports deterministic reads/writes/flush and injected failures; bounds, authorization, partial-failure and durability tests pass; QEMU integration uses only disposable image-backed devices. No physical controller is enabled.
+**Exit gate: COMPLETE for the internal engineering prototype.** This does not freeze a public ABI or qualify a physical block driver. QEMU uses a RAM-only image provider; the POSIX file-backed adapter is a host test fixture. Power-loss behavior is simulated by reopening the temporary file and discarding volatile state. No physical controller, owner disk, PCI, MMIO, IRQ, DMA or IOMMU authority is enabled.
 
 ### Phase FS-04 — filesystem format and semantics decision
 
