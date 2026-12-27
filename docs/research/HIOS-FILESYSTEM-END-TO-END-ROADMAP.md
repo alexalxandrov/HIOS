@@ -98,7 +98,7 @@ Tasks:
 - Create a baseline corpus of valid and malformed GPT, FAT32 and supported ext2 images. Keep it synthetic and deterministic.
 - Record current memory bounds, fixed capacities, maximum path/name/read sizes, state ownership and all borrowed-buffer lifetimes.
 
-**Exit gate:** baseline is reproducible, all existing tests have known results, and every source component has a clear test/ownership map. Existing failures are triaged rather than hidden.
+**Exit gate:** baseline is reproducible, all existing tests have known results, and every source component has a clear test/ownership map. Existing failures are triaged rather than hidden. **COMPLETE:** Storage Host Core push run [#52109452756](https://github.com/alexalxandrov/HIOS/actions/runs/52109452756) and PR run [#52109500775](https://github.com/alexalxandrov/HIOS/actions/runs/52109500775) both passed all block/GPT, ext2, VFS, RPC, FatFs, sanitizer and CMake/CTest steps. See [FS-00 baseline audit](../HIOS-STORAGE-VFS-BASELINE-AUDIT-20261227.md).
 
 ### Phase FS-01 — isolate VFS in its dedicated service TCB
 
@@ -330,4 +330,4 @@ The next tasks, in order, are:
 5. **FS-04:** prepare the filesystem-format comparison and proposed ADR; stop short of accepting the permanent format.
 6. Continue FS-05 through FS-10 in dependency order after the required decision gate.
 
-**Immediate next engineering task:** FS-00 baseline, then FS-01. Do not begin writable on-disk format code before the format/durability ADR is accepted.
+**Immediate next engineering task:** FS-01 — dedicated VFS service TCB. FS-00 is complete. Do not begin writable on-disk format code before the format/durability ADR is accepted.
