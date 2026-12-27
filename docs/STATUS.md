@@ -1,26 +1,4 @@
-## 2026-12-27 — FS-05 ext4/JBD2 candidate manifest + destination checks; ADR-0012 accepted
-
-Implementation branch: `feature/fs01-isolated-vfs-20261227`.  
-Validated source checkpoint: `261e56f42708e546f6b546f6120143633ec59ae6`.
-
-- **ADR-0012: ACCEPTED by the project owner.** One primary ext4 volume for HIOS root/system/state/apps/package/user data; separate EFI System Partition remains FAT32; HIOS FAT32 path remains read-only; littlefs rejected; GPL/donor components reviewed case by case.
-- **FS-00–FS-04: COMPLETE** at their documented audit, service-prototype, contract and owner-decision gates.
-- **FS-05: IN PROGRESS — approximately 80% of the phase.** HIOS-owned read-only ext4 metadata/VFS backend; complete bounded J0 internal journal inode map; J2 read-only JBD2 ring scanner; ext4 journal-reader callback; J3 caller-owned committed DATA/REVOKE candidate manifest, revoke-order semantics, DATA allocation checks and journal-self-alias validation.
-- **Exact-head Storage Host Core push #52178134076 and PR #52178141160: PASS.** ASan/UBSan passed; CMake/CTest **12/12 PASS**. Evidence: `HIOS_JBD2_SUPERBLOCK_TEST_PASS checks=185`, `HIOS_EXT4_PROFILE_TEST_PASS checks=38`, `HIOS_EXT4_READONLY_TEST_PASS checks=1196`, `HIOS_VFS_EXT4_BACKEND_TEST_PASS checks=25`.
-- **Exact-head Resource Accounting #52178140009 and hosted-refinement workflow/lint #52178139977: PASS.** Host Python #52178139973 was still pending at this snapshot. X64 proof checkpoint was skipped; no formal-proof claim is made.
-- **Exact-head QEMU #52178139959 and UEFI/GRUB2/OVMF #52178139970 were still running** at this snapshot. The prior code checkpoint `29b7a0e` passed QEMU and UEFI/OVMF, but that does not replace rerunning the latest exact SHA.
-- **J2 scanner profile:** REVOKE + checksum-v2 or checksum-v3 only; checksum-v1, 64-bit tags, async commit and fast commit are rejected. The scanner checks descriptor/data/revoke/commit structure, UUID/SAME_UUID binding, accepted CRC32C checksums, sequence progression, ring wrap and incomplete tails. Scan work is capped at 32,768 journal blocks.
-- **J3 candidate manifest:** bounded caller-owned DATA/REVOKE entries are emitted only for committed transactions; incomplete-tail entries are scrubbed. The latest committed revoke suppresses DATA at or before its sequence for the same target; later DATA remains active, including sequence wrap-around. Capacity/parse/I/O failures clear the manifest.
-- **Destination checks:** DATA targets are range-checked and must be allocated according to the current ext4 block bitmap; the caller-owned manifest validator repeats that check. REVOKE targets are range-checked but intentionally need not be allocated. The ext4 manifest validator re-walks the journal inode map and rejects targets that alias the journal's own data or extent-index blocks. Metadata targets such as superblock/GDT/bitmaps are not categorically forbidden because ext4 journal transactions may legitimately update metadata.
-- **Conservative limitation:** DATA targets not yet marked allocated in the currently checkpointed bitmap are rejected. Supporting newly allocated DATA targets would require interpreting committed bitmap updates in the same recovery prefix; it is not silently assumed.
-- The candidate manifest is **not yet a recovery authorization**. It is caller-owned and mutable; full provenance/consistency validation, immutable recovery-plan construction, duplicate/conflict disposition, idempotence proof, replay, write/FLUSH ordering and crash recovery remain outstanding.
-- The normal ext4 mount and VFS remain read-only; journaled/recovery-required ext4 volumes are not mounted. No allocation/free mutation, writable VFS, formatter, offline checker or recovery engine exists.
-- The internal journal UUID binding remains: JBD2 `s_uuid` must match ext4 filesystem `s_uuid`; ext4 `s_journal_uuid` is external-journal-only. External journals remain unsupported.
-- No Linux/e2fsprogs source was imported. HIOS code remains independently authored MIT-licensed code based on public on-disk format documentation.
-- No physical disk, NVMe controller, EFI partition, firmware, partition table, DMA, PCI, MMIO or IRQ was accessed or modified. Filesystem tests use synthetic disposable images / hosted CI fixtures.
-- **Overall FS roadmap: approximately 52.7% (5.8 of 11 phase-equivalents by equal phase weighting; about 53% rounded).** This is a phase-deliverable estimate, not source-code completeness, production readiness, hardware qualification or formal verification.
-
-Next FS-05 gate: specify and validate a bounded immutable recovery authorization over the candidate manifest, including sequence/provenance consistency, duplicate/conflict policy and post-replay allocation semantics. After that, replay and durability/FLUSH fault-injection remain separate gates. No writable mount yet.
+Next FS-05 gate: place the verified snapshot and copied entries inside memory private to the isolated VFS service and prove clients cannot map or mutate it. Then implement committed bitmap-update interpretation for newly allocated DATA targets, followed by replay/idempotence, write/FLUSH ordering and power-loss fault injection. Allocator, formatter, offline checker and recovery tooling remain later gates. No writable mount yet.
 
 ---
 ---
