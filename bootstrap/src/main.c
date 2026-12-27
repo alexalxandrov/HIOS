@@ -3923,12 +3923,16 @@ static int hios_supervisor_publish_event(
     const seL4_Word action = event_type == HIOS_SUPERVISOR_EVENT_FAULTED
         ? HIOS_SUPERVISOR_ACTION_ESCALATE_FAULT_TO_GUARDIAN
         : HIOS_SUPERVISOR_ACTION_NONE;
+    printf("HIOS_SUPERVISOR_EVENT_PUSH_BEGIN sequence=%" PRIuPTR
+           " service=%" PRIuPTR " type=%" PRIuPTR "\\n",
+           (uintptr_t)sequence, (uintptr_t)service_id, (uintptr_t)event_type);
     if (hios_supervisor_test_rpc(request_endpoint, reply_endpoint, sequence,
             HIOS_SUPERVISOR_OP_EVENT_PUSH, service_id, generation, event_type,
             HIOS_SUPERVISOR_STATUS_OK, generation, observed_state, action) != 0) {
         puts("HIOS_GUARDIAN_ERROR event_push_failed");
         return -1;
     }
+    puts("HIOS_SUPERVISOR_EVENT_PUSH_PASS");
 
     hios_guardian_event_t peeked_event = {0};
     if (hios_supervisor_event_peek(request_endpoint, reply_endpoint,
@@ -3936,6 +3940,7 @@ static int hios_supervisor_publish_event(
         puts("HIOS_GUARDIAN_ERROR event_peek_failed");
         return -1;
     }
+    puts("HIOS_SUPERVISOR_EVENT_PEEK_PASS");
 
     if (event_type == HIOS_SUPERVISOR_EVENT_FAULTED) {
         const hios_guardian_result_t decision =
@@ -3967,6 +3972,7 @@ static int hios_supervisor_publish_event(
         puts("HIOS_GUARDIAN_ERROR exact_event_ack_failed");
         return -1;
     }
+    puts("HIOS_SUPERVISOR_EVENT_ACK_PASS");
     return 0;
 }
 
