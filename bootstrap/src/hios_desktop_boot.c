@@ -111,7 +111,10 @@ static int32_t pointer_backup_x, pointer_backup_y;
 static int pointer_backup_valid;
 #define HIOS_BOOT_DOCK_BACKUP_WIDTH 512u
 #define HIOS_BOOT_DOCK_BACKUP_HEIGHT 96u
-static uint32_t dock_underlay[HIOS_BOOT_DOCK_BACKUP_WIDTH * HIOS_BOOT_DOCK_BACKUP_HEIGHT];
+#define HIOS_BOOT_DOCK_BACKUP_BYTES \
+    (HIOS_BOOT_DOCK_BACKUP_WIDTH * HIOS_BOOT_DOCK_BACKUP_HEIGHT * sizeof(uint32_t))
+_Static_assert(HIOS_BOOT_DOCK_BACKUP_BYTES <= HIOS_DESKTOP_BOOT_WORKSPACE_BYTES,
+               "Dock underlay must fit the bounded boot render workspace");
 static uint32_t dock_underlay_x, dock_underlay_y;
 static uint32_t dock_underlay_width, dock_underlay_height;
 static int dock_underlay_valid;
@@ -662,10 +665,27 @@ static int pack_surface_for_scanout(
         surface, pixel_format, 0u, 0u, surface->width, surface->height);
 }
 
+static uint32_t *dock_underlay_workspace(void)
+{
+    return (uint32_t *)(void *)render_workspace;
+}
+
+static int boot_glass_workspace_is_unused(void)
+{
+    return boot_panel_glass.blur_radius == 0u &&
+        boot_menubar_glass.blur_radius == 0u &&
+        boot_dock_glass.blur_radius == 0u &&
+        boot_control_center_glass.blur_radius == 0u &&
+        boot_popover_glass.blur_radius == 0u &&
+        boot_launcher_glass.blur_radius == 0u &&
+        boot_window_glass.blur_radius == 0u;
+}
+
 static int capture_dock_underlay(void)
 {
     hios_gfx_dock_layout_t layout;
-    if (hios_gfx_dock_layout(&dock, &boot_dock_style,
+    if (!boot_glass_workspace_is_unused() ||
+        hios_gfx_dock_layout(&dock, &boot_dock_style,
             screen_surface.width, screen_surface.height, &layout) != HIOS_GFX_OK ||
         layout.width <= 0 || layout.height <= 0 ||
         (uint32_t)layout.width > HIOS_BOOT_DOCK_BACKUP_WIDTH ||
@@ -681,7 +701,7 @@ static int capture_dock_underlay(void)
         const uint32_t *source = screen_surface.pixels +
             ((size_t)(uint32_t)layout.y + row) * screen_surface.stride_pixels +
             (uint32_t)layout.x;
-        memcpy(&dock_underlay[(size_t)row * HIOS_BOOT_DOCK_BACKUP_WIDTH],
+        memcpy(&dock_underlay_workspace()[(size_t)row * HIOS_BOOT_DOCK_BACKUP_WIDTH],
                source, (size_t)(uint32_t)layout.width * sizeof(uint32_t));
     }
     dock_underlay_x = (uint32_t)layout.x;
@@ -709,7 +729,7 @@ static int restore_dock_underlay(void)
             ((size_t)dock_underlay_y + row) * screen_surface.stride_pixels +
             dock_underlay_x;
         memcpy(destination,
-               &dock_underlay[(size_t)row * HIOS_BOOT_DOCK_BACKUP_WIDTH],
+               &dock_underlay_workspace()[(size_t)row * HIOS_BOOT_DOCK_BACKUP_WIDTH],
                (size_t)dock_underlay_width * sizeof(uint32_t));
     }
     return 0;
