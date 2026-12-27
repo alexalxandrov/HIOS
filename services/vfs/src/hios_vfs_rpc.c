@@ -85,6 +85,11 @@ static hios_vfs_rpc_status_t find_client(
     hios_vfs_rpc_server_t *server, uint64_t badge, uint64_t token,
     uint32_t *slot_out)
 {
+    /*
+     * The session token selects a slot/generation, but is not authority.
+     * A request is authorized only when the kernel-supplied endpoint badge
+     * also matches the badge bound to that active session.
+     */
     uint32_t generation, slot;
     if (badge == 0u ||
         !split_token(token, HIOS_VFS_RPC_MAX_CLIENTS, &generation, &slot))
