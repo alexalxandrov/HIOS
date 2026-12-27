@@ -20,7 +20,7 @@ After probe, the read-only mount path:
 
 The current profile has 32-bit physical block addresses and a maximum ext4 filesystem size below 2^32 blocks. The final volume feature profile is not frozen. 64-bit file sizes are accepted when LARGE_FILE is set; only classic linear directory entries are supported. HTree/indexed directories, symlinks, device nodes, xattrs and metadata-checksummed directories remain unsupported.
 
-## Current allocation metadata audit\n\nThe initial profile has 32-byte, non-64-bit group descriptors and has been tested with two block groups, distinct bitmap/inode-table locations and inodes addressed in the second group. The read-only audit rejects non-zero group flags, flex_bg placement, uninitialized bitmaps, exclude bitmaps and bitmap/descriptor checksums until those formats are implemented. Metadata blocks must remain inside their own block group. The audit validates counts and locations but **does not allocate or free anything**.\n\n## Explicit non-goals
+## Current allocation metadata audit\n\nThe initial profile has 32-byte, non-64-bit group descriptors and has been tested with multiple block groups, distinct bitmap/inode-table locations, a partially populated final group, and 33 groups whose primary descriptor table spans two blocks; inode lookup from the second group is covered. The read-only audit rejects non-zero group flags, flex_bg placement, uninitialized bitmaps, exclude bitmaps and bitmap/descriptor checksums until those formats are implemented. Metadata blocks must remain inside their own block group. The audit validates counts and locations but **does not allocate or free anything**.\n\n## Explicit non-goals
 
 This is not a writable filesystem. It does not:
 - write blocks or change inode/directory metadata;
@@ -37,6 +37,6 @@ A writable mount remains prohibited until the final format profile, journal/repl
 ## Tests
 
 - `hios-storage-ext4-profile-test`: superblock, geometry, flags and partition bounds.
-- `hios-storage-ext4-readonly-test`: synthetic inode tables, root validation, regular-file read, inline and external extent trees, sparse holes, linear directory iteration/lookup, malformed directory records, group bitmap auditing across multiple groups, group-1 inode lookup/read, mismatched free counters, non-allocated padding bits, invalid bitmap locations/flags, unsupported unwritten extents, out-of-range pointers and buffer/range bounds.
+- `hios-storage-ext4-readonly-test`: synthetic inode tables, root validation, regular-file read, inline and external extent trees, sparse holes, linear directory iteration/lookup, malformed directory records, group bitmap auditing across multiple groups, group-1 inode lookup/read, mismatched free counters, non-allocated padding bits, invalid bitmap locations/flags, partial last group, 33-group/two-block descriptor table and group-32 descriptor lookup, unsupported unwritten extents, out-of-range pointers and buffer/range bounds.
 - `hios-vfs-ext4-backend-test`: connects the backend to the common VFS namespace and exercises stat/open/read/opendir/readdir/end-of-directory/close/unmount on a synthetic disposable image.
 - The storage CI runs the ext4 parser and VFS adapter suites under ASan and UBSan. The exact-head results are recorded in `docs/STATUS.md`.
