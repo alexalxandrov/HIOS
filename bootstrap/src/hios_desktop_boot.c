@@ -113,7 +113,7 @@ static int pointer_backup_valid;
 static void pointer_restore(void);
 static void pointer_draw(void);
 static int redraw_desktop(void);
-static uint32_t count_chromatic_scanout_pixels(void);
+static uint32_t count_chromatic_scanout_samples(void);
 
 
 /* The boot preview uses the documented opaque dark fallback: geometry and
