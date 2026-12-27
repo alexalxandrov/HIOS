@@ -1,0 +1,238 @@
+/* HIOS dedicated Block Service TCB with RAM-only provider. SPDX-License-Identifier: MIT. */
+#include <sel4/sel4.h>
+#include <string.h>
+
+#include "hios_block_service_tcb.h"
+
+#define HIOS_BLOCK_TCB_ENDPOINT_SLOT 1u
+#define HIOS_BLOCK_TCB_SHARED_VADDR ((uintptr_t)0x00720000u)
+#define HIOS_BLOCK_TCB_CAP_TAG_ENDPOINT 4u
+#define HIOS_BLOCK_TCB_IMAGE_BLOCKS 2u
+#define HIOS_BLOCK_TCB_IMAGE_BYTES \
+    (HIOS_BLOCK_TCB_IMAGE_BLOCKS * HIOS_BLOCK_TCB_TEST_BLOCK_SIZE)
+
+typedef struct {
+    uint8_t volatile_image[HIOS_BLOCK_TCB_IMAGE_BYTES];
+    uint8_t durable_image[HIOS_BLOCK_TCB_IMAGE_BYTES];
+} hios_block_tcb_image_t;
+
+static hios_block_tcb_image_t hios_block_tcb_image;
+static hios_block_provider_t hios_block_tcb_provider;
+static hios_block_service_t hios_block_tcb_service;
+
+_Static_assert(sizeof(hios_block_tcb_image_t) +
+               sizeof(hios_block_provider_t) +
+               sizeof(hios_block_service_t) + 256u <= 3072u,
+               "Block Service static state must fit its private RW/NX data page");
+
+static hios_block_provider_status_t hios_block_tcb_read(
+    void *context, uint64_t lba, uint32_t block_count,
+    void *buffer, size_t requested_bytes, size_t *completed_bytes)
+{
+    hios_block_tcb_image_t *image = context;
+    if (completed_bytes == NULL) return HIOS_BLOCK_PROVIDER_IO_ERROR;
+    *completed_bytes = 0u;
+    if (image == NULL || buffer == NULL || block_count == 0u ||
+        lba >= HIOS_BLOCK_TCB_IMAGE_BLOCKS ||
+        (uint64_t)block_count > HIOS_BLOCK_TCB_IMAGE_BLOCKS - lba ||
+        requested_bytes != (size_t)block_count * HIOS_BLOCK_TCB_TEST_BLOCK_SIZE)
+        return HIOS_BLOCK_PROVIDER_IO_ERROR;
+    memcpy(buffer, image->volatile_image +
+           (size_t)lba * HIOS_BLOCK_TCB_TEST_BLOCK_SIZE, requested_bytes);
+    *completed_bytes = requested_bytes;
+    return HIOS_BLOCK_PROVIDER_OK;
+}
+
+static hios_block_provider_status_t hios_block_tcb_write(
+    void *context, uint64_t lba, uint32_t block_count,
+    const void *buffer, size_t requested_bytes, size_t *completed_bytes)
+{
+    hios_block_tcb_image_t *image = context;
+    if (completed_bytes == NULL) return HIOS_BLOCK_PROVIDER_IO_ERROR;
+    *completed_bytes = 0u;
+    if (image == NULL || buffer == NULL || block_count == 0u ||
+        lba >= HIOS_BLOCK_TCB_IMAGE_BLOCKS ||
+        (uint64_t)block_count > HIOS_BLOCK_TCB_IMAGE_BLOCKS - lba ||
+        requested_bytes != (size_t)block_count * HIOS_BLOCK_TCB_TEST_BLOCK_SIZE)
+        return HIOS_BLOCK_PROVIDER_IO_ERROR;
+    memcpy(image->volatile_image +
+           (size_t)lba * HIOS_BLOCK_TCB_TEST_BLOCK_SIZE, buffer, requested_bytes);
+    *completed_bytes = requested_bytes;
+    return HIOS_BLOCK_PROVIDER_OK;
+}
+
+static hios_block_provider_status_t hios_block_tcb_flush(void *context)
+{
+    hios_block_tcb_image_t *image = context;
+    if (image == NULL) return HIOS_BLOCK_PROVIDER_IO_ERROR;
+    memcpy(image->durable_image, image->volatile_image,
+           sizeof(image->durable_image));
+    return HIOS_BLOCK_PROVIDER_OK;
+}
+
+static int hios_block_tcb_cspace_valid(void)
+{
+    for (seL4_Word slot = 0u; slot < 16u; ++slot) {
+        const seL4_Uint32 actual =
+            seL4_DebugCapIdentify((seL4_CPtr)slot);
+        const seL4_Uint32 expected =
+            slot == HIOS_BLOCK_TCB_ENDPOINT_SLOT
+                ? HIOS_BLOCK_TCB_CAP_TAG_ENDPOINT : 0u;
+        if (actual != expected) return 0;
+    }
+    return 1;
+}
+
+static __attribute__((noreturn)) void hios_block_tcb_fail(
+    hios_block_tcb_shared_page_t *shared, uint32_t status)
+{
+    if (shared != NULL) {
+        shared->transport_status = status;
+        __asm__ volatile("mfence" ::: "memory");
+        shared->marker = HIOS_BLOCK_TCB_FAILED_MARKER;
+        __asm__ volatile("mfence" ::: "memory");
+    }
+    for (;;) seL4_Yield();
+}
+
+static void hios_block_tcb_reply(uintptr_t label, uintptr_t status)
+{
+    seL4_Word mr0 = status;
+    seL4_ReplyWithMRs(
+        seL4_MessageInfo_new(label, 0u, 0u, 1u),
+        &mr0, seL4_Null, seL4_Null, seL4_Null);
+}
+
+__attribute__((noreturn, no_stack_protector, noinline))
+void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
+{
+    (void)flags;
+    hios_block_tcb_shared_page_t *shared =
+        (hios_block_tcb_shared_page_t *)HIOS_BLOCK_TCB_SHARED_VADDR;
+    shared->transport_status = 0u;
+    __asm__ volatile("mfence" ::: "memory");
+    shared->marker = HIOS_BLOCK_TCB_STARTING_MARKER;
+    __asm__ volatile("mfence" ::: "memory");
+
+    if (generation == 0u || !hios_block_tcb_cspace_valid())
+        hios_block_tcb_fail(shared, 1u);
+
+    memset(&hios_block_tcb_image, 0x31, sizeof(hios_block_tcb_image));
+    memcpy(hios_block_tcb_image.durable_image,
+           hios_block_tcb_image.volatile_image,
+           sizeof(hios_block_tcb_image.durable_image));
+
+    memset(&hios_block_tcb_provider, 0, sizeof(hios_block_tcb_provider));
+    hios_block_tcb_provider.context = &hios_block_tcb_image;
+    hios_block_tcb_provider.device_id = UINT64_C(0x48494f53424c4b31);
+    hios_block_tcb_provider.block_count = HIOS_BLOCK_TCB_IMAGE_BLOCKS;
+    hios_block_tcb_provider.generation = (uint32_t)generation;
+    hios_block_tcb_provider.block_size = HIOS_BLOCK_TCB_TEST_BLOCK_SIZE;
+    hios_block_tcb_provider.max_transfer_blocks = 1u;
+    hios_block_tcb_provider.read = hios_block_tcb_read;
+    hios_block_tcb_provider.write = hios_block_tcb_write;
+    hios_block_tcb_provider.flush = hios_block_tcb_flush;
+
+    if (hios_block_service_init(
+            &hios_block_tcb_service, &hios_block_tcb_provider) !=
+        HIOS_BLOCK_SERVICE_OK)
+        hios_block_tcb_fail(shared, 2u);
+
+    uint64_t session = 0u;
+    const uint32_t rights = HIOS_BLOCK_SERVICE_RIGHT_READ |
+                            HIOS_BLOCK_SERVICE_RIGHT_WRITE |
+                            HIOS_BLOCK_SERVICE_RIGHT_FLUSH;
+    if (hios_block_service_grant(
+            &hios_block_tcb_service, HIOS_BLOCK_TCB_CLIENT_BADGE,
+            UINT64_C(0x48494f53564f4c31), 1u, 0u,
+            HIOS_BLOCK_TCB_IMAGE_BLOCKS, rights, &session) !=
+        HIOS_BLOCK_SERVICE_OK)
+        hios_block_tcb_fail(shared, 3u);
+
+    shared->magic = HIOS_BLOCK_TCB_PAGE_MAGIC;
+    shared->version = HIOS_BLOCK_TCB_PROTOCOL_VERSION;
+    shared->session = session;
+    shared->sequence = 0u;
+    shared->data_bytes = HIOS_BLOCK_TCB_TEST_BLOCK_SIZE;
+    shared->transport_status = 0u;
+    __asm__ volatile("mfence" ::: "memory");
+    shared->marker = HIOS_BLOCK_TCB_READY_MARKER;
+    __asm__ volatile("mfence" ::: "memory");
+
+    uint8_t staging[HIOS_BLOCK_TCB_TEST_BLOCK_SIZE];
+    for (uint32_t index = 0u; index < HIOS_BLOCK_TCB_REQUEST_COUNT; ++index) {
+        seL4_Word badge = 0u;
+        seL4_Word mr0 = 0u, mr1 = 0u, mr2 = 0u, mr3 = 0u;
+        const seL4_MessageInfo_t message = seL4_RecvWithMRs(
+            HIOS_BLOCK_TCB_ENDPOINT_SLOT, &badge, &mr0, &mr1, &mr2, &mr3);
+        (void)mr1;
+        (void)mr2;
+        (void)mr3;
+        if (badge != HIOS_BLOCK_TCB_CLIENT_BADGE ||
+            seL4_MessageInfo_get_label(message) != HIOS_BLOCK_TCB_REQUEST_LABEL ||
+            seL4_MessageInfo_get_length(message) != 1u ||
+            seL4_MessageInfo_get_extraCaps(message) != 0u)
+            hios_block_tcb_fail(shared, 4u);
+        __asm__ volatile("mfence" ::: "memory");
+
+        hios_block_service_request_t request;
+        hios_block_service_response_t response;
+        memcpy(&request, &shared->request, sizeof(request));
+        if (request.sequence != (uint64_t)mr0 ||
+            request.sequence != (uint64_t)index + 1u ||
+            request.session != session)
+            hios_block_tcb_fail(shared, 5u);
+
+        const void *input = NULL;
+        void *output = NULL;
+        size_t buffer_bytes = 0u;
+        if (request.opcode == HIOS_BLOCK_SERVICE_OP_WRITE) {
+            if (request.data_bytes > sizeof(staging))
+                hios_block_tcb_fail(shared, 6u);
+            memcpy(staging, shared->data, request.data_bytes);
+            input = staging;
+            buffer_bytes = sizeof(staging);
+        } else if (request.opcode == HIOS_BLOCK_SERVICE_OP_READ) {
+            output = staging;
+            buffer_bytes = sizeof(staging);
+        }
+
+        const hios_block_service_status_t status =
+            hios_block_service_dispatch(
+                &hios_block_tcb_service, (uint64_t)badge,
+                &request, &response,
+                request.opcode == HIOS_BLOCK_SERVICE_OP_WRITE
+                    ? (void *)input : output,
+                buffer_bytes);
+        if (request.opcode == HIOS_BLOCK_SERVICE_OP_READ &&
+            status == HIOS_BLOCK_SERVICE_OK) {
+            memcpy(shared->data, staging, response.bytes_transferred);
+            shared->data_bytes = response.bytes_transferred;
+        } else if (request.opcode != HIOS_BLOCK_SERVICE_OP_READ) {
+            shared->data_bytes = 0u;
+        }
+        memcpy(&shared->response, &response, sizeof(response));
+        shared->transport_status = (uint32_t)(int32_t)status;
+        __asm__ volatile("mfence" ::: "memory");
+        hios_block_tcb_reply(HIOS_BLOCK_TCB_REPLY_LABEL, (uintptr_t)(intptr_t)status);
+    }
+
+    seL4_Word badge = 0u;
+    seL4_Word mr0 = 0u, mr1 = 0u, mr2 = 0u, mr3 = 0u;
+    const seL4_MessageInfo_t stop = seL4_RecvWithMRs(
+        HIOS_BLOCK_TCB_ENDPOINT_SLOT, &badge, &mr0, &mr1, &mr2, &mr3);
+    if (badge != HIOS_BLOCK_TCB_CLIENT_BADGE ||
+        seL4_MessageInfo_get_label(stop) != HIOS_BLOCK_TCB_STOP_LABEL ||
+        seL4_MessageInfo_get_length(stop) != 0u ||
+        seL4_MessageInfo_get_extraCaps(stop) != 0u ||
+        hios_block_service_revoke(
+            &hios_block_tcb_service, session) != HIOS_BLOCK_SERVICE_OK)
+        hios_block_tcb_fail(shared, 7u);
+
+    shared->transport_status = 0u;
+    __asm__ volatile("mfence" ::: "memory");
+    shared->marker = HIOS_BLOCK_TCB_DONE_MARKER;
+    __asm__ volatile("mfence" ::: "memory");
+    hios_block_tcb_reply(HIOS_BLOCK_TCB_REPLY_LABEL, 0u);
+    for (;;) seL4_Yield();
+}

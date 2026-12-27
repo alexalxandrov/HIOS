@@ -7,7 +7,8 @@
 set(CMAKE_C_LINK_EXECUTABLE
     "<CMAKE_C_COMPILER> <FLAGS> <CMAKE_C_LINK_FLAGS> <LINK_FLAGS> <OBJECTS> -Wl,--start-group -lgcc -lgcc_eh <LINK_LIBRARIES> -Wl,--end-group -o <TARGET>")
 
-add_executable(hios-child-payload payload.c hios_supervisor_state.c hios_vfs_service.c freestanding/string.c
+add_executable(hios-child-payload payload.c hios_supervisor_state.c hios_vfs_service.c hios_block_service_tcb.c freestanding/string.c
+    ../../services/storage/src/hios_block_service.c
     ../../services/vfs/src/hios_vfs_namespace.c
     ../../services/vfs/src/hios_vfs_rpc.c)
 target_include_directories(hios-child-payload PRIVATE

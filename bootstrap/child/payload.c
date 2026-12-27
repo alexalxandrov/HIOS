@@ -14,6 +14,7 @@
 #include "hios_vfs_rpc_transport.h"
 #include "hios_display_ipc.h"
 #include "hios_vfs_service.h"
+#include "hios_block_service_tcb.h"
 
 #define HIOS_CHILD_SHARED_VADDR ((seL4_Word)0x00720000u)
 #define HIOS_CHILD_MESSAGE_LABEL ((seL4_Word)0x48494f53u)
@@ -34,6 +35,7 @@ volatile seL4_Word hios_child_private_state = 0x5052495641544531ULL;
 #define HIOS_SERVICE_ROLE_CLIENT ((seL4_Word)2)
 #define HIOS_SERVICE_ROLE_DISPLAY ((seL4_Word)4)
 #define HIOS_SERVICE_ROLE_VFS_SERVER ((seL4_Word)5)
+#define HIOS_SERVICE_ROLE_BLOCK_SERVER ((seL4_Word)6)
 #define HIOS_SERVICE_REQUEST_LABEL ((seL4_Word)0x48495352u)
 #define HIOS_SERVICE_REPLY_LABEL ((seL4_Word)0x48495350u)
 #define HIOS_SERVICE_STATUS_LABEL ((seL4_Word)0x48495354u)
@@ -783,6 +785,9 @@ void hios_child_entry(seL4_Word role, seL4_Word generation, seL4_Word flags)
     }
     if (role == HIOS_SERVICE_ROLE_VFS_SERVER) {
         hios_vfs_service_loop(generation, flags);
+    }
+    if (role == HIOS_SERVICE_ROLE_BLOCK_SERVER) {
+        hios_block_service_tcb_loop(generation, flags);
     }
     if (role == HIOS_SERVICE_ROLE_SUPERVISOR) {
         hios_persistent_supervisor_loop(generation, flags);
