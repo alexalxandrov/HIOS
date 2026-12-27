@@ -1079,7 +1079,7 @@ static int ext4_ranges_overlap(
     return left < right + b_bytes && right < left + a_bytes;
 }
 
-hios_ext4_status_t hios_ext4_journal_read_superblock(
+hios_ext4_status_t hios_ext4_journal_reader_open(
     const hios_block_device_t *device,
     uint64_t partition_start_lba,
     uint64_t partition_block_count,
@@ -1087,18 +1087,19 @@ hios_ext4_status_t hios_ext4_journal_read_superblock(
     size_t superblock_bytes_available,
     void *workspace,
     size_t workspace_bytes,
-    hios_ext4_journal_inode_info_t *journal_info)
+    hios_ext4_journal_reader_t *reader)
 {
-    if (journal_info == NULL) return HIOS_EXT4_BAD_ARGUMENT;
-    memset(journal_info, 0, sizeof(*journal_info));
-    if (superblock_bytes == NULL ||
-        superblock_bytes_available < HIOS_EXT4_SUPERBLOCK_BYTES ||
-        workspace == NULL)
+    if (reader == NULL) return HIOS_EXT4_BAD_ARGUMENT;
+    if (superblock_bytes == NULL || workspace == NULL ||
+        superblock_bytes_available < HIOS_EXT4_SUPERBLOCK_BYTES)
         return HIOS_EXT4_BAD_ARGUMENT;
-    if (ext4_ranges_overlap(superblock_bytes, HIOS_EXT4_SUPERBLOCK_BYTES,
+    if (ext4_ranges_overlap(reader, sizeof(*reader),
+                            superblock_bytes, HIOS_EXT4_SUPERBLOCK_BYTES) ||
+        ext4_ranges_overlap(reader, sizeof(*reader), workspace, workspace_bytes) ||
+        ext4_ranges_overlap(superblock_bytes, HIOS_EXT4_SUPERBLOCK_BYTES,
                             workspace, workspace_bytes))
         return HIOS_EXT4_BAD_ARGUMENT;
-
+    memset(reader, 0, sizeof(*reader));
     hios_ext4_probe_result_t probe;
     hios_ext4_status_t status = ext4_probe_impl(
         device, partition_start_lba, partition_block_count,
@@ -1206,8 +1207,64 @@ hios_ext4_status_t hios_ext4_journal_read_superblock(
     candidate.file_bytes = journal_inode.size;
     memcpy(candidate.filesystem_uuid, probe.uuid,
            sizeof(candidate.filesystem_uuid));
-    *journal_info = candidate;
+    hios_ext4_journal_reader_t candidate_reader;
+    memset(&candidate_reader, 0, sizeof(candidate_reader));
+    candidate_reader.magic = UINT32_C(0x484a5231);
+    candidate_reader.volume = inspection;
+    candidate_reader.inode = journal_inode;
+    candidate_reader.info = candidate;
+    candidate_reader.workspace = workspace;
+    candidate_reader.workspace_bytes = workspace_bytes;
+    *reader = candidate_reader;
     return HIOS_EXT4_OK;
+}
+
+hios_ext4_status_t hios_ext4_journal_read_superblock(
+    const hios_block_device_t *device,
+    uint64_t partition_start_lba,
+    uint64_t partition_block_count,
+    void *superblock_bytes,
+    size_t superblock_bytes_available,
+    void *workspace,
+    size_t workspace_bytes,
+    hios_ext4_journal_inode_info_t *journal_info)
+{
+    if (journal_info == NULL) return HIOS_EXT4_BAD_ARGUMENT;
+    memset(journal_info, 0, sizeof(*journal_info));
+    hios_ext4_journal_reader_t reader;
+    hios_ext4_status_t status = hios_ext4_journal_reader_open(
+        device, partition_start_lba, partition_block_count,
+        superblock_bytes, superblock_bytes_available,
+        workspace, workspace_bytes, &reader);
+    if (status != HIOS_EXT4_OK) return status;
+    *journal_info = reader.info;
+    return HIOS_EXT4_OK;
+}
+
+int hios_ext4_journal_reader_read_block(
+    void *context,
+    uint32_t journal_block,
+    void *destination,
+    size_t destination_bytes)
+{
+    hios_ext4_journal_reader_t *reader = context;
+    if (reader == NULL || reader->magic != UINT32_C(0x484a5231) ||
+        destination == NULL || reader->workspace == NULL)
+        return -1;
+    const uint32_t block_size = reader->volume.block_size;
+    if (destination_bytes != block_size ||
+        journal_block >= reader->info.file_bytes / block_size ||
+        ext4_ranges_overlap(destination, destination_bytes,
+                            reader->workspace, reader->workspace_bytes))
+        return -1;
+
+    const uint64_t offset = (uint64_t)journal_block * block_size;
+    size_t bytes_read = 0u;
+    const hios_ext4_status_t status = read_inode_bytes(
+        &reader->volume, &reader->inode, offset,
+        destination, destination_bytes, &bytes_read,
+        reader->workspace, reader->workspace_bytes);
+    return status == HIOS_EXT4_OK && bytes_read == block_size ? 0 : -1;
 }
 
 hios_ext4_status_t hios_ext4_read(

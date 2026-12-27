@@ -110,6 +110,19 @@ typedef struct {
     uint8_t filesystem_uuid[16];
 } hios_ext4_journal_inode_info_t;
 
+/*
+ * Private read-only view of the validated internal journal inode. The
+ * workspace remains caller-owned and must outlive all callback reads.
+ */
+typedef struct {
+    uint32_t magic;
+    hios_ext4_volume_t volume;
+    hios_ext4_inode_t inode;
+    hios_ext4_journal_inode_info_t info;
+    void *workspace;
+    size_t workspace_bytes;
+} hios_ext4_journal_reader_t;
+
 typedef struct {
     uint32_t group_number;
     uint32_t block_bitmap_block;
@@ -164,6 +177,24 @@ hios_ext4_status_t hios_ext4_journal_binding_parse(
  * validated up to HIOS_EXT4_MAX_JOURNAL_BLOCKS. Ordinary probe/mount and VFS
  * paths still reject HAS_JOURNAL. External journals are not supported.
  */
+hios_ext4_status_t hios_ext4_journal_reader_open(
+    const hios_block_device_t *device,
+    uint64_t partition_start_lba,
+    uint64_t partition_block_count,
+    void *superblock_bytes,
+    size_t superblock_bytes_available,
+    void *workspace,
+    size_t workspace_bytes,
+    hios_ext4_journal_reader_t *reader);
+
+/* Callback-compatible reader for a logical block in the internal journal. */
+int hios_ext4_journal_reader_read_block(
+    void *context,
+    uint32_t journal_block,
+    void *destination,
+    size_t destination_bytes);
+
+/* Compatibility helper that returns only the validated J0 metadata. */
 hios_ext4_status_t hios_ext4_journal_read_superblock(
     const hios_block_device_t *device,
     uint64_t partition_start_lba,

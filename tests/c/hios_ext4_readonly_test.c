@@ -94,9 +94,9 @@ static void put_be32(uint8_t *p, uint32_t v)
     p[2] = (uint8_t)(v >> 8); p[3] = (uint8_t)v;
 }
 
-static uint32_t test_crc32c(const uint8_t *bytes, size_t length)
+static uint32_t test_crc32c_seeded(
+    uint32_t crc, const uint8_t *bytes, size_t length)
 {
-    uint32_t crc = UINT32_MAX;
     for (size_t i = 0u; i < length; ++i) {
         crc ^= bytes[i];
         for (uint32_t bit = 0u; bit < 8u; ++bit) {
@@ -105,6 +105,11 @@ static uint32_t test_crc32c(const uint8_t *bytes, size_t length)
         }
     }
     return crc;
+}
+
+static uint32_t test_crc32c(const uint8_t *bytes, size_t length)
+{
+    return test_crc32c_seeded(UINT32_MAX, bytes, length);
 }
 
 static void build_internal_journal_image(void)
@@ -148,14 +153,54 @@ static void build_internal_journal_image(void)
     put_be32(journal_super + 0x0cu, FS_BLOCK_SIZE);
     put_be32(journal_super + 0x10u, 8u);
     put_be32(journal_super + 0x14u, 1u);
-    put_be32(journal_super + 0x18u, 1u);
-    put_be32(journal_super + 0x1cu, 0u);
-    put_be32(journal_super + 0x28u, HIOS_JBD2_INCOMPAT_CSUM_V3);
+    put_be32(journal_super + 0x18u, 7u);
+    put_be32(journal_super + 0x1cu, 2u);
+    put_be32(journal_super + 0x28u,
+             HIOS_JBD2_INCOMPAT_REVOKE | HIOS_JBD2_INCOMPAT_CSUM_V3);
     memcpy(journal_super + 0x30u, super + 0x68u, 16u);
     put_be32(journal_super + 0x40u, 1u);
     journal_super[0x50u] = 4u;
     put_be32(journal_super + HIOS_JBD2_SUPERBLOCK_CHECKSUM_OFFSET,
              test_crc32c(journal_super, HIOS_JBD2_SUPERBLOCK_BYTES));
+
+    uint8_t *descriptor = fs_block(17u); /* logical journal block 2 */
+    uint8_t *payload = fs_block(18u);    /* logical journal block 3 */
+    uint8_t *commit = fs_block(19u);     /* logical journal block 4 */
+    const uint32_t checksum_seed =
+        test_crc32c(journal_super + 0x30u, 16u);
+    const uint8_t sequence_bytes[4] = {0u, 0u, 0u, 7u};
+    const uint8_t zeros[4] = {0u, 0u, 0u, 0u};
+    for (uint32_t i = 0u; i < FS_BLOCK_SIZE; ++i)
+        payload[i] = (uint8_t)((i * 11u + 0x5au) & 0xffu);
+
+    memset(descriptor, 0, FS_BLOCK_SIZE);
+    put_be32(descriptor, HIOS_JBD2_MAGIC);
+    put_be32(descriptor + 4u, HIOS_JBD2_DESCRIPTOR_BLOCK);
+    put_be32(descriptor + 8u, 7u);
+    put_be32(descriptor + 12u, 9u);
+    put_be32(descriptor + 16u, UINT32_C(0x00000008)); /* LAST_TAG */
+    uint32_t tag_checksum = test_crc32c_seeded(
+        checksum_seed, sequence_bytes, sizeof(sequence_bytes));
+    tag_checksum = test_crc32c_seeded(tag_checksum, payload, FS_BLOCK_SIZE);
+    put_be32(descriptor + 20u, tag_checksum);
+    memcpy(descriptor + 24u, journal_super + 0x30u, 16u);
+    uint32_t descriptor_checksum = test_crc32c_seeded(
+        checksum_seed, descriptor, FS_BLOCK_SIZE - 4u);
+    descriptor_checksum = test_crc32c_seeded(
+        descriptor_checksum, zeros, sizeof(zeros));
+    put_be32(descriptor + FS_BLOCK_SIZE - 4u, descriptor_checksum);
+
+    memset(commit, 0, FS_BLOCK_SIZE);
+    put_be32(commit, HIOS_JBD2_MAGIC);
+    put_be32(commit + 4u, HIOS_JBD2_COMMIT_BLOCK);
+    put_be32(commit + 8u, 7u);
+    uint32_t commit_checksum = test_crc32c_seeded(
+        checksum_seed, commit, 0x10u);
+    commit_checksum = test_crc32c_seeded(
+        commit_checksum, zeros, sizeof(zeros));
+    commit_checksum = test_crc32c_seeded(
+        commit_checksum, commit + 0x14u, FS_BLOCK_SIZE - 0x14u);
+    put_be32(commit + 0x10u, commit_checksum);
 }
 
 static void build_image(void)
@@ -740,6 +785,54 @@ static int test_internal_journal_inode_to_jbd2_superblock(void)
     return 0;
 }
 
+static int test_internal_journal_reader_and_jbd2_scanner_integration(void)
+{
+    hios_block_device_t device = make_device();
+    hios_ext4_journal_reader_t reader;
+    uint8_t journal_super[HIOS_JBD2_SUPERBLOCK_BYTES];
+    uint8_t journal_io_workspace[HIOS_EXT4_WORKSPACE_BYTES(FS_BLOCK_SIZE)];
+    uint8_t scan_workspace[FS_BLOCK_SIZE * 2u];
+    uint8_t block[FS_BLOCK_SIZE];
+    hios_jbd2_superblock_info_t jbd2_info;
+    hios_jbd2_scan_result_t scan_result;
+
+    build_internal_journal_image();
+    CHECK(hios_ext4_journal_reader_open(
+          &device, PARTITION_START, PARTITION_BLOCK_COUNT,
+          journal_super, sizeof(journal_super),
+          journal_io_workspace, sizeof(journal_io_workspace),
+          &reader) == HIOS_EXT4_OK);
+    CHECK(reader.info.inode_number == 8u);
+    CHECK(reader.info.file_bytes == 8u * FS_BLOCK_SIZE);
+    CHECK(hios_ext4_journal_reader_read_block(
+          &reader, 0u, block, sizeof(block)) == 0);
+    CHECK(memcmp(block, journal_super, sizeof(journal_super)) == 0);
+    CHECK(hios_ext4_journal_reader_read_block(
+          &reader, 8u, block, sizeof(block)) != 0);
+
+    CHECK(hios_jbd2_parse_superblock(
+          journal_super, sizeof(journal_super), FS_BLOCK_SIZE,
+          reader.info.file_bytes, reader.info.filesystem_uuid,
+          &jbd2_info) == HIOS_JBD2_OK);
+    hios_jbd2_scan_request_t request;
+    memset(&request, 0, sizeof(request));
+    request.superblock = &jbd2_info;
+    request.filesystem_block_count =
+        (uint32_t)reader.volume.filesystem_block_count;
+    request.max_scan_blocks = 7u;
+    request.context = &reader;
+    request.read_block = hios_ext4_journal_reader_read_block;
+    request.workspace = scan_workspace;
+    request.workspace_bytes = sizeof(scan_workspace);
+    CHECK(hios_jbd2_scan_log(&request, &scan_result) == HIOS_JBD2_OK);
+    CHECK(scan_result.transactions_committed == 1u);
+    CHECK(scan_result.descriptor_blocks == 1u);
+    CHECK(scan_result.data_blocks == 1u);
+    CHECK(scan_result.last_committed_sequence == 7u);
+    CHECK(scan_result.reached_end == 1u);
+    return 0;
+}
+
 static int test_internal_journal_inode_validation_fail_closed(void)
 {
     hios_block_device_t device = make_device();
@@ -1096,6 +1189,7 @@ int main(void)
         test_large_group_descriptor_table_crosses_block() != 0 ||
         test_rejects_unbounded_group_count() != 0 ||
         test_internal_journal_inode_to_jbd2_superblock() != 0 ||
+        test_internal_journal_reader_and_jbd2_scanner_integration() != 0 ||
         test_internal_journal_inode_validation_fail_closed() != 0 ||
         test_internal_journal_external_extent_and_inode_allocation() != 0 ||
         test_internal_journal_full_extent_map_rejections() != 0 ||
