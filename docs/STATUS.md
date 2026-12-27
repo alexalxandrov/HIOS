@@ -1,14 +1,14 @@
 ## 2026-12-27 — FS-05 ext4/JBD2 scanner + bounded committed manifest; ADR-0012 accepted
 
 Implementation branch: `feature/fs01-isolated-vfs-20261227`.  
-Validated source checkpoint: `956a76c94148686b2e7ac66a376fd2e4d5bf9ce6`.
+Validated source checkpoint: `60eb5830d24e2dea5cd1c062345371c0d077ab85`.
 
 - **ADR-0012: ACCEPTED by the project owner.** One primary ext4 volume for HIOS root/system/state/apps/package/user data; separate EFI System Partition remains FAT32; HIOS FAT32 path remains read-only; littlefs rejected; GPL/donor code reviewed case by case.
 - **FS-00–FS-04: COMPLETE** at their documented audit, service-prototype, contract and owner-decision gates.
 - **FS-05: IN PROGRESS — approximately 75% of the phase.** HIOS-owned read-only ext4 metadata/VFS backend, complete bounded J0 internal journal inode map validation, J2 bounded JBD2 ring scanner and ext4 journal-reader callback integration are implemented. J3 exports an optional caller-owned bounded candidate manifest of committed DATA/REVOKE entries.
-- **Exact-head Storage Host Core push #52175150917 and PR #52175157130: PASS.** ASan/UBSan passed; CMake/CTest **12/12 PASS**. Evidence: `HIOS_JBD2_SUPERBLOCK_TEST_PASS checks=126`, `HIOS_EXT4_PROFILE_TEST_PASS checks=38`, `HIOS_EXT4_READONLY_TEST_PASS checks=1166`, `HIOS_VFS_EXT4_BACKEND_TEST_PASS checks=25`.
-- **Exact-head Python host tests #52175157121 and Resource Accounting #52175157064: PASS.** Hosted-refinement workflow/lint #52175157117 passed; X64 proof checkpoint skipped. No formal-proof claim is made.
-- **QEMU #52175157119 is still running:** HIOS bootstrap marker passed; Supervisor timeout/rollback fault-injection remains in progress. **UEFI/GRUB2/OVMF #52175157095 is still waiting for exact QEMU artifacts**; no PASS claim is made at this snapshot.
+- **Exact-head Storage Host Core push #52175491255 and PR #52175498020: PASS.** ASan/UBSan passed; CMake/CTest **12/12 PASS**. Evidence: `HIOS_JBD2_SUPERBLOCK_TEST_PASS checks=129`, `HIOS_EXT4_PROFILE_TEST_PASS checks=38`, `HIOS_EXT4_READONLY_TEST_PASS checks=1176`, `HIOS_VFS_EXT4_BACKEND_TEST_PASS checks=25`.
+- **Exact-head Python host tests #52175498028 and Resource Accounting #52175498142: PASS.** Hosted-refinement workflow/lint #52175498048 passed; X64 proof checkpoint skipped. No formal-proof claim is made.
+- **QEMU #52175498087 is still running:** artifact staging and kernel build steps have passed, but the disposable QEMU bootstrap marker step is still in progress. Supervisor timeout/rollback fault-injection has not started. **UEFI/GRUB2/OVMF #52175498066 is still waiting for exact QEMU artifacts**; no PASS claim is made at this snapshot.
 - **J2 scanner profile:** supports only REVOKE + checksum-v2 or checksum-v3. It rejects checksum-v1, 64-bit tags, async commit and fast commit. It checks descriptor/data/revoke/commit structures, UUID/SAME_UUID bindings, supported CRC32C, sequence progression, ring wrap and incomplete tail. Work is capped at 32,768 journal blocks.
 - **J3 candidate manifest:** optional caller-owned fixed-capacity entries record sequence, target block, journal block, tag flags and DATA/REVOKE kind. Entries belong to the committed prefix only after a valid COMMIT. Incomplete-tail entries are scrubbed; capacity/parse/I/O errors clear the whole output. `plan_complete` distinguishes a complete scan from an incomplete/limited tail.
 - The candidate manifest is **not yet a recovery authorization**: destination-block policy against ext4 primary/backup metadata, cross-transaction revoke ordering and idempotence/replay-plan consistency remain outstanding. There is no replay, write path, allocator mutation, writable VFS, formatter, offline checker or recovery engine.
