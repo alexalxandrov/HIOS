@@ -6210,16 +6210,19 @@ static int run_block_service_tcb_experiment(
 
     if (hios_supervisor_runtime_register(
             supervisor_request_endpoint, supervisor_reply_endpoint,
-            HIOS_SUPERVISOR_SERVICE_BLOCK_ID, generation) != 0 ||
-        hios_supervisor_publish_event(
-            supervisor_request_endpoint, supervisor_reply_endpoint,
-            HIOS_SUPERVISOR_SERVICE_BLOCK_ID, generation,
-            HIOS_SUPERVISOR_EVENT_STARTING, HIOS_SUPERVISOR_STATE_STARTING,
-            NULL) != 0) {
+            HIOS_SUPERVISOR_SERVICE_BLOCK_ID, generation) != 0) {
         puts("HIOS_BLOCK_SERVICE_ERROR supervisor_register_failed");
         goto block_fail;
     }
     registry_registered = true;
+    if (hios_supervisor_publish_event(
+            supervisor_request_endpoint, supervisor_reply_endpoint,
+            HIOS_SUPERVISOR_SERVICE_BLOCK_ID, generation,
+            HIOS_SUPERVISOR_EVENT_STARTING, HIOS_SUPERVISOR_STATE_STARTING,
+            NULL) != 0) {
+        puts("HIOS_BLOCK_SERVICE_ERROR supervisor_starting_event_failed");
+        goto block_fail;
+    }
 
     const seL4_Error resume = seL4_TCB_Resume(block.tcb_slot);
     if (resume != seL4_NoError) {
@@ -6369,18 +6372,17 @@ static int run_block_service_tcb_experiment(
         goto block_fail;
     }
 
+    seL4_Word stop_mr0 = (seL4_Word)-1;
     const seL4_MessageInfo_t stop_reply = seL4_CallWithMRs(
         root_slots + BLOCK_ROOT_CLIENT_ENDPOINT,
         seL4_MessageInfo_new(HIOS_BLOCK_TCB_STOP_LABEL, 0u, 0u, 0u),
-        NULL, NULL, NULL, NULL);
-    seL4_Word stop_status = (seL4_Word)-1;
+        &stop_mr0, NULL, NULL, NULL);
     if (seL4_MessageInfo_get_label(stop_reply) != HIOS_BLOCK_TCB_REPLY_LABEL ||
         seL4_MessageInfo_get_length(stop_reply) != 1u ||
         seL4_MessageInfo_get_extraCaps(stop_reply) != 0u ||
-        seL4_GetMR(0) != 0u ||
+        stop_mr0 != 0u ||
         shared->marker != HIOS_BLOCK_TCB_DONE_MARKER ||
         shared->transport_status != 0u) {
-        (void)stop_status;
         puts("HIOS_BLOCK_SERVICE_ERROR graceful_stop_handshake");
         goto block_fail;
     }
