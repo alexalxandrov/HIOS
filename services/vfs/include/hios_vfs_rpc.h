@@ -146,9 +146,10 @@ hios_vfs_status_t hios_vfs_rpc_revoke_client(
 
 /*
  * One request/response at a time. caller_badge is out-of-band transport
- * metadata. Request and response buffers must be disjoint from each other and
- * from server/namespace storage. A valid authenticated request consumes its
- * sequence even when the operation is denied or fails in the VFS namespace.
+ * metadata. Dispatch checks that request and response buffers are disjoint
+ * from each other and from server/namespace storage, returning BAD_ARGUMENT
+ * on overlap. A valid authenticated request consumes its sequence even when
+ * the operation is denied or fails in the VFS namespace.
  */
 hios_vfs_rpc_status_t hios_vfs_rpc_dispatch(
     hios_vfs_rpc_server_t *server, uint64_t caller_badge,
