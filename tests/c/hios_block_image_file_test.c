@@ -215,10 +215,22 @@ int main(void)
     CHECK(hios_block_service_grant(&service, UINT64_C(0xf11e),
           UINT64_C(0x46494c45494d4731), 1u, 0u, IMAGE_BLOCK_COUNT,
           HIOS_BLOCK_SERVICE_RIGHT_READ | HIOS_BLOCK_SERVICE_RIGHT_WRITE |
-          HIOS_BLOCK_SERVICE_RIGHT_FLUSH, &session) == HIOS_BLOCK_SERVICE_OK);
+          HIOS_BLOCK_SERVICE_RIGHT_FLUSH | HIOS_BLOCK_SERVICE_RIGHT_INFO, &session) == HIOS_BLOCK_SERVICE_OK);
+
+    /* INFO is volume-scoped and exposes only the rights granted to this session. */
+    request_init(&request, HIOS_BLOCK_SERVICE_OP_INFO, 1u, session,
+                 0u, 0u, 0u);
+    CHECK(hios_block_service_dispatch(&service, UINT64_C(0xf11e),
+          &request, &response, NULL, 0u) == HIOS_BLOCK_SERVICE_OK);
+    CHECK(response.volume_id == UINT64_C(0x46494c45494d4731) &&
+          response.volume_block_count == IMAGE_BLOCK_COUNT &&
+          response.volume_generation == 1u &&
+          response.block_size == IMAGE_BLOCK_SIZE &&
+          response.max_transfer_blocks == 4u &&
+          (response.supported_rights & HIOS_BLOCK_SERVICE_RIGHT_INFO) != 0u);
 
     /* READ uses the volatile image view, initially loaded from the disposable file. */
-    request_init(&request, HIOS_BLOCK_SERVICE_OP_READ, 1u, session,
+    request_init(&request, HIOS_BLOCK_SERVICE_OP_READ, 2u, session,
                  0u, 1u, IMAGE_BLOCK_SIZE);
     CHECK(hios_block_service_dispatch(&service, UINT64_C(0xf11e),
           &request, &response, buffer, sizeof(buffer)) == HIOS_BLOCK_SERVICE_OK);
@@ -226,7 +238,7 @@ int main(void)
 
     /* A completed WRITE updates volatile state but not the backing image. */
     memset(write_data, 0xa5, sizeof(write_data));
-    request_init(&request, HIOS_BLOCK_SERVICE_OP_WRITE, 2u, session,
+    request_init(&request, HIOS_BLOCK_SERVICE_OP_WRITE, 4u, session,
                  1u, 1u, IMAGE_BLOCK_SIZE);
     CHECK(hios_block_service_dispatch(&service, UINT64_C(0xf11e),
           &request, &response, write_data, sizeof(write_data)) ==
@@ -248,7 +260,7 @@ int main(void)
     CHECK(hios_block_service_dispatch(&service, UINT64_C(0xf11e),
           &request, &response, write_data, sizeof(write_data)) ==
           HIOS_BLOCK_SERVICE_OK);
-    request_init(&request, HIOS_BLOCK_SERVICE_OP_FLUSH, 4u, session,
+    request_init(&request, HIOS_BLOCK_SERVICE_OP_FLUSH, 5u, session,
                  0u, 0u, 0u);
     CHECK(hios_block_service_dispatch(&service, UINT64_C(0xf11e),
           &request, &response, NULL, 0u) == HIOS_BLOCK_SERVICE_OK);
@@ -261,7 +273,7 @@ int main(void)
     memset(write_data, 0xc7, sizeof(write_data));
     image.fail_write = 1u;
     image.tear_after_bytes = 100u;
-    request_init(&request, HIOS_BLOCK_SERVICE_OP_WRITE, 5u, session,
+    request_init(&request, HIOS_BLOCK_SERVICE_OP_WRITE, 6u, session,
                  2u, 1u, IMAGE_BLOCK_SIZE);
     CHECK(hios_block_service_dispatch(&service, UINT64_C(0xf11e),
           &request, &response, write_data, sizeof(write_data)) ==
@@ -274,13 +286,13 @@ int main(void)
 
     /* Failed FLUSH leaves a successful WRITE volatile; reopening loses it. */
     memset(write_data, 0xd8, sizeof(write_data));
-    request_init(&request, HIOS_BLOCK_SERVICE_OP_WRITE, 6u, session,
+    request_init(&request, HIOS_BLOCK_SERVICE_OP_WRITE, 7u, session,
                  3u, 1u, IMAGE_BLOCK_SIZE);
     CHECK(hios_block_service_dispatch(&service, UINT64_C(0xf11e),
           &request, &response, write_data, sizeof(write_data)) ==
           HIOS_BLOCK_SERVICE_OK);
     image.fail_flush = 1u;
-    request_init(&request, HIOS_BLOCK_SERVICE_OP_FLUSH, 7u, session,
+    request_init(&request, HIOS_BLOCK_SERVICE_OP_FLUSH, 8u, session,
                  0u, 0u, 0u);
     CHECK(hios_block_service_dispatch(&service, UINT64_C(0xf11e),
           &request, &response, NULL, 0u) == HIOS_BLOCK_SERVICE_FLUSH_FAILED);

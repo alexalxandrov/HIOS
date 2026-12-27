@@ -150,7 +150,8 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
         hios_block_tcb_fail(shared, 2u);
 
     uint64_t session = 0u;
-    const uint32_t rights = HIOS_BLOCK_SERVICE_RIGHT_READ |
+    const uint32_t rights = HIOS_BLOCK_SERVICE_RIGHT_INFO |
+                            HIOS_BLOCK_SERVICE_RIGHT_READ |
                             HIOS_BLOCK_SERVICE_RIGHT_WRITE |
                             HIOS_BLOCK_SERVICE_RIGHT_FLUSH;
     if (hios_block_service_grant(
