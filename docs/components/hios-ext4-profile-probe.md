@@ -1,6 +1,6 @@
 # HIOS ext4 profile probe and read-only metadata backend
 
-- **Status:** FS-05 IMPLEMENTING — read-only ext4 metadata/VFS backend, full J0 internal journal map validation, J2 bounded ring scanner and J3 committed DATA/REVOKE candidate-manifest export.
+- **Status:** FS-05 IMPLEMENTING — read-only ext4 metadata/VFS backend, full J0 internal journal map validation, J2 bounded ring scanner and J3 committed DATA/REVOKE manifest with revoke ordering and destination checks.
 - **Local provenance:** HIOS-owned code, SPDX-License-Identifier: MIT.
 - **Upstream imported:** none. On-disk structure interpretation is based on published ext4/JBD2 format documentation; no Linux/e2fsprogs source was copied.
 - **Related:** [ADR-0012](../adr/0012-writable-filesystem-format.md), [filesystem roadmap](../research/HIOS-FILESYSTEM-END-TO-END-ROADMAP.md), [JBD2 recovery design](../research/HIOS-EXT4-JBD2-RECOVERY-DESIGN-20261227.md).
@@ -37,14 +37,18 @@ The ext4-side `hios_ext4_journal_binding_parse` extracts the journal reference f
 
 The parser returns the external journal UUID bytes verbatim. HIOS rejects external journals. For an internal journal inode, `hios_ext4_journal_reader_open` validates the complete logical extent map (bounded at 32,768 blocks) before reading the JBD2 superblock and comparing its `s_uuid` with ext4 filesystem `s_uuid`; it does not use ext4 `s_journal_uuid` for this binding. Every logical block must be mapped without holes, all data/extent-index blocks must be allocated, and extents beyond EOF or metadata aliases are rejected. `hios_ext4_journal_reader_read_block` exposes a callback for block-at-a-time scanner reads. The reader borrows caller workspace and assumes the backing image remains immutable during the scan. The active ext4 mount continues to reject HAS_JOURNAL/RECOVER.
 
-The separate `hios_jbd2_scan_log` scans descriptor/data/revoke/commit records in a bounded ring. It validates transaction sequence, UUID/SAME_UUID tag binding, target block bounds, supported CRC32C checksums and wrap-around. The scanner accepts only REVOKE + checksum-v2 or checksum-v3; checksum-v1, JBD2 64-bit tags, async commit and fast commit are rejected. When the caller supplies a bounded `plan_entries` array, the scanner exports DATA and REVOKE candidate entries in log order. Entries from incomplete tails are removed; capacity/parser/I/O errors clear the whole output. This is not a replay authorization: destination metadata policy, revoke ordering, idempotence and recovery-plan consistency remain outstanding.
+The separate `hios_jbd2_scan_log` scans descriptor/data/revoke/commit records in a bounded ring. It validates transaction sequence, UUID/SAME_UUID tag binding, target block bounds, supported CRC32C checksums and wrap-around. The scanner accepts only REVOKE + checksum-v2 or checksum-v3; checksum-v1, JBD2 64-bit tags, async commit and fast commit are rejected. When the caller supplies a bounded `plan_entries` array, the scanner exports DATA and REVOKE candidate entries in log order. Entries from incomplete tails are removed; capacity/parser/I/O errors clear the whole output. A second bounded pass applies revoke semantics: DATA at or before the latest committed revoke for the same target is marked REVOKED; later DATA remains ACTIVE, including TID wrap-around.
+
+For manifest scans, `validate_data_target` is mandatory. The ext4 callback requires DATA targets to be within the volume and currently allocated in the ext4 block bitmap. `hios_ext4_journal_reader_validate_manifest_targets` repeats DATA bitmap validation against the caller-owned array, verifies bounds, re-walks the internal journal inode map and rejects targets that alias the journal's own data or extent-index blocks. REVOKE entries are range-checked but are not required to be allocated. Ordinary ext4 metadata targets are not globally forbidden because committed JBD2 transactions may legitimately update them.
+
+This remains a read-only candidate manifest, not replay authorization. The currently allocated DATA-target rule is conservative and rejects data blocks allocated by an uncheckpointed transaction until the recovery planner can interpret the corresponding bitmap changes. Immutable provenance/consistency, duplicate/conflict handling, idempotence and recovery-plan construction remain outstanding.
 
 ## Explicit non-goals
 
 This is not a writable filesystem. It does not:
 - validate the manifest's DATA targets against the selected ext4 metadata/destination policy;
 - reconcile revoke ordering and produce an immutable, fully checked recovery authorization;
-- replay JBD2 transactions;
+- build a fully authenticated immutable recovery authorization or replay JBD2 transactions;
 - write blocks or change inode/directory metadata;
 - allocate/free blocks or update bitmaps;
 - expose writable namespace operations;
@@ -57,8 +61,8 @@ A writable mount remains prohibited until ext4 feature/checksum policy, J3 desti
 ## Tests and exact-head validation
 
 - `hios-storage-ext4-profile-test`: superblock geometry/features plus internal/external journal reference parsing and malformed reference refusal.
-- `hios-storage-ext4-readonly-test`: inode tables, extents, sparse files, directories, bitmap auditing, multi-group geometries, complete internal-journal coverage, holes/EOF bounds, unallocated data/index blocks, primary/backup metadata aliases, journal-size cap refusals and ext4-reader-to-JBD2-scanner integration.
+- `hios-storage-ext4-readonly-test`: inode tables, extents, sparse files, directories, bitmap auditing, multi-group geometries, complete internal-journal coverage, holes/EOF bounds, unallocated data/index blocks, primary/backup metadata aliases, journal-size cap refusals, ext4-reader-to-JBD2-scanner integration, DATA-target bitmap validation and rejection of manifest targets that alias the internal journal extents.
 - `hios-vfs-ext4-backend-test`: common namespace stat/open/read/opendir/readdir/close/unmount path on a synthetic image.
-- `hios-jbd2-superblock-test`: JBD2 structure/UUID/geometry/features, CRC32C success for v2/v3, descriptor/data/revoke/commit scanner tests, wrap/sequence handling, incomplete tails, committed manifest export, capacity-failure cleanup and unsupported-feature refusal.
+- `hios-jbd2-superblock-test`: JBD2 structure/UUID/geometry/features, CRC32C success for v2/v3, descriptor/data/revoke/commit scanner tests, wrap/sequence handling, incomplete tails, committed manifest export, capacity-failure cleanup, unsupported-feature refusal, latest-revoke selection, same-transaction revoke suppression and TID-wrap ordering.
 
-Exact source checkpoint `b9443827be2e73c3ea9bdae8e95415349edbb1e6`: Storage Host Core passed ASan/UBSan and CMake/CTest **12/12**. Markers: ext4 profile `checks=38`, JBD2 `checks=37`, ext4/journal read-only `checks=1153`, VFS adapter `checks=25`. Python, Resource Accounting and hosted-refinement lint passed; QEMU and UEFI/OVMF were still running at this checkpoint. The full CI status is recorded in `docs/STATUS.md`.
+Exact source checkpoint `261e56f42708e546f6b546f6120143633ec59ae6`: Storage Host Core passed ASan/UBSan and CMake/CTest **12/12**. Markers: ext4 profile `checks=38`, JBD2 `checks=185`, ext4/journal read-only `checks=1196`, VFS adapter `checks=25`. Resource Accounting and hosted-refinement workflow/lint passed; Python, QEMU and UEFI/OVMF were still running at this snapshot. X64 proof checkpoint was skipped. The full CI status is recorded in `docs/STATUS.md`.

@@ -1,6 +1,6 @@
 # HIOS ext4/JBD2 journal recovery safety design
 
-- **Status:** FS-05 design gate; JBD2 v2 superblock parsing/CRC32C, ext4 journal-reference extraction and full bounded J0 internal journal inode extent-map validation implemented; transaction scan and recovery not implemented.
+- **Status:** FS-05 implementation gate; JBD2 v2 superblock parsing/CRC32C, full bounded J0 internal journal map, J2 scanner, ext4 reader integration and J3 committed DATA/REVOKE candidate manifest with revoke ordering and target validation implemented. Immutable recovery authorization and replay are not implemented.
 - **Date:** 2026-12-27.
 - **Local code provenance:** HIOS-owned MIT implementation. No Linux kernel or e2fsprogs source imported.
 - **Related:** [ADR-0012](../adr/0012-writable-filesystem-format.md), [ext4 read-only backend](../components/hios-ext4-profile-probe.md), [filesystem roadmap](HIOS-FILESYSTEM-END-TO-END-ROADMAP.md).
@@ -45,14 +45,20 @@ This parser returns the external journal UUID bytes verbatim. The internal-journ
 
 The inspection-only reader traverses every logical block in the internal journal inode, bounded by `HIOS_EXT4_MAX_JOURNAL_BLOCKS` (32,768). It requires complete logical coverage with no sparse holes, rejects any extent extending past `i_size`, checks that every data and external extent-index block is allocated in its block-group bitmap, and rejects physical aliases to primary/backup superblocks, GDT blocks, block/inode bitmaps and inode tables. Non-zero `s_reserved_gdt_blocks` is outside the first profile and fails closed. This verifies the journal file's mapping only; it does not read every JBD2 log record or prove transactional consistency.
 
+### J2 read-only scanner and J3 candidate manifest
+
+`hios_jbd2_scan_log` scans a bounded ring, checks transaction sequence progression and CRC32C for the strict checksum-v2/v3 profile, and emits only DATA/REVOKE entries from committed transactions. The incomplete tail is discarded; capacity, parser and I/O failures clear the output. The revoke pass selects the latest committed revoke per target and marks DATA at or before that TID as REVOKED; later DATA remains active, with sequence wrap-around covered by tests.
+
+A manifest request requires a DATA-target callback. The ext4 reader checks each DATA target is in-range and allocated in the current block bitmap. The separate manifest validator repeats that check because the manifest is caller-owned, re-walks the internal journal map, and rejects DATA/REVOKE targets that alias the journal's own physical data or extent-index blocks. REVOKE targets are not required to be allocated. The current DATA allocation check is conservative: a DATA block newly allocated by a transaction but not yet reflected in the checkpointed on-disk bitmap is rejected until a future recovery planner can interpret bitmap updates from the committed prefix.
+
 ### Still not implemented
 
 The current JBD2/ext4 journal code does **not**:
-- scan descriptor/data/revoke/commit/fast-commit records and verify transaction-level integrity;
-- parse descriptor, data, revoke, commit or fast-commit records;
-- verify transaction/tag/commit/revoke checksums;
-- determine whether all committed transactions are checkpointed;
-- produce a recovery plan, replay, repair or write any block.
+- create an immutable or independently authenticated recovery authorization from the mutable caller-owned candidate manifest;
+- fully reconcile duplicate/conflicting DATA destinations and verify their provenance against a second authoritative scan;
+- interpret journaled block/inode bitmap updates to admit newly allocated DATA targets safely;
+- prove replay idempotence, write/FLUSH ordering or crash recovery;
+- replay, repair or write any block.
 
 The active ext4 mount continues to reject journaled and recovery-required volumes. The standalone parsers are safety groundwork only.
 
@@ -61,7 +67,7 @@ The active ext4 mount continues to reject journaled and recovery-required volume
 1. **J0 — internal journal inode resolution: COMPLETE for the bounded read-only mapping gate.** Resolve `s_journal_inum` through the read-only inode path; validate regular-file mode, allocation bit, link count, size and i_blocks; walk every logical journal block (maximum 32,768), reject holes/EOF overflow, check allocation for every data/index block and reject primary/backup filesystem metadata aliases. Support internal inode journals only; reject external/shared devices.
 2. **J1 — journal block binding/integrity: PARTIAL.** JBD2 s_uuid must match ext4 filesystem s_uuid; ext4 s_journal_uuid is external-journal-only. CRC32C is verified for checksum-v2/v3. Remaining: pin the exact supported JBD2 feature profile and transaction checksum policy.
 3. **J2 — transaction scanner: IMPLEMENTED as a read-only integrity scan.** Bounded ring traversal with wrap-around, sequence progression, descriptor tags, data blocks, revoke records and commit blocks; verifies the accepted CRC32C profile; rejects checksum-v1, 64-bit tags, async commit and fast commit. It returns counters and tail state.
-4. **J3 — candidate manifest: PARTIAL.** The scanner exports bounded DATA/REVOKE entries for the committed prefix and discards incomplete-tail entries. Still required: validate destinations against the exact ext4 metadata allow-list, reconcile revoke ordering across transactions, check conflicts/duplicate targets and derive a fully authorized immutable replay plan. No writes.
+4. **J3 — candidate manifest: PARTIAL.** Bounded caller-owned DATA/REVOKE entries for the committed prefix; incomplete-tail entries removed and errors scrub output. Latest-revoke ordering is applied across transactions and sequence wrap. DATA targets are checked against the current ext4 allocation bitmap, the caller-owned manifest is revalidated, and targets may not alias the journal's own extent map. REVOKE targets need only be in range. Still required: immutable provenance/consistency validation, duplicate/conflict policy, bitmap-update interpretation for newly allocated DATA targets, and a fully authorized immutable recovery plan. No writes.
 5. **J4 — disposable-image replay:** replay only committed, checksum-valid transactions. Define exact write/FLUSH barriers for descriptor, data, commit, checkpoint and superblock transitions. Inject power loss after every write/flush boundary and verify idempotent recovery.
 6. **J5 — writable namespace:** enable VFS mutations only after allocator, journal, clean unmount, formatter, offline checker and recovery-tool gates all pass.
 

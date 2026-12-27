@@ -14,7 +14,7 @@
 - **FS-02 — COMPLETE (100%):** canonical byte-path policy, mount/handle generations, rights and ownership, replay/revocation, alias protection, ext2/FatFs behavior, metadata/error mapping and output guarantees.
 - **FS-03 — COMPLETE (100% engineering prototype gate):** internal Block Service policy and isolated TCB, volume-scoped INFO/READ/WRITE/FLUSH, host file-backed durability/fault fixture, QEMU and UEFI/OVMF acceptance.
 - **FS-04 — COMPLETE (research deliverable and owner decision):** candidate comparison completed; owner accepted ADR-0012, selecting one primary ext4 volume and rejecting littlefs.
-- **FS-05 — IN PROGRESS (approximately 75%):** HIOS-owned ext4 read-only metadata/VFS backend, full J0 internal journal inode map validation, J2 bounded ring scanner and ext4 reader callback integration, plus an optional bounded J3 candidate manifest for committed DATA/REVOKE entries. Destination-block policy, revoke-ordering/replay checks and writable support remain outstanding.
+- **FS-05 — IN PROGRESS (approximately 80%):** HIOS-owned ext4 read-only metadata/VFS backend, full J0 internal journal inode map validation, J2 bounded ring scanner and ext4 reader callback integration, plus a bounded J3 committed DATA/REVOKE manifest with revoke-ordering, current-bitmap DATA-target checks and journal-self-alias validation. Immutable recovery authorization, replay, allocator, write/FLUSH durability and tools remain outstanding.
 - **FS-06–FS-10 — NOT STARTED.**
 
 FS-03 exact-source evidence (dd1d81a72d63f295eca6fcafe8b59f57c10a374c):
@@ -40,7 +40,7 @@ FS-05 ext4/JBD2 read-only milestone (validated source checkpoint `60eb5830d24e2d
 - Exact-head Storage Host Core push [#52175491255](https://github.com/alexalxandrov/HIOS/actions/runs/52175150917) and PR [#52175498020](https://github.com/alexalxandrov/HIOS/actions/runs/52175157130): **PASS**. ASan/UBSan **PASS**; CMake/CTest **12/12 PASS**. Evidence: JBD2 `checks=129`; ext4 profile `checks=38`; ext4/journal read-only integration `checks=1176`; VFS backend `checks=25`.
 - Python host tests [#52175498028](https://github.com/alexalxandrov/HIOS/actions/runs/52175157121), Resource Accounting [#52175498142](https://github.com/alexalxandrov/HIOS/actions/runs/52175157064) and hosted-refinement workflow/lint [#52175498048](https://github.com/alexalxandrov/HIOS/actions/runs/52175157117): **PASS**. X64 proof checkpoint skipped. QEMU [#52175498087](https://github.com/alexalxandrov/HIOS/actions/runs/52175157119): bootstrap marker passed but Supervisor timeout/rollback fault injection still running. UEFI/OVMF [#52175498066](https://github.com/alexalxandrov/HIOS/actions/runs/52175157095): waiting for exact QEMU artifacts.
 
-**Progress:** FS-00 through FS-04 complete; FS-05 approximately **75%**. FS-06 through FS-10 not started. Overall filesystem roadmap approximately **52.3% (5.75 of 11 phase-equivalents by equal phase weighting; about 52% rounded)**. This is a phase-deliverable estimate, not source-code completeness, production readiness, hardware qualification or formal verification.
+**Progress:** FS-00 through FS-04 complete; FS-05 approximately **80%**. FS-06 through FS-10 not started. Overall filesystem roadmap approximately **52.7% (5.8 of 11 phase-equivalents by equal phase weighting; about 53% rounded)**. This is a phase-deliverable estimate, not source-code completeness, production readiness, hardware qualification or formal verification.
 
 ## 1. Goal and definition of done
 
@@ -209,7 +209,7 @@ Deliverables:
 
 ### Phase FS-05 — implement the selected ext4 read/write filesystem backend
 
-**Status: IN PROGRESS — approximately 75% of FS-05.** The read-only ext4 metadata/VFS backend, full bounded J0 journal map validation, J2 read-only transaction scanner and J3 caller-owned committed DATA/REVOKE candidate manifest are implemented. Destination-block policy, revoke-ordering, recovery authorization, replay, writes and tools remain outstanding.
+**Status: IN PROGRESS — approximately 80% of FS-05.** The read-only ext4 metadata/VFS backend, full bounded J0 journal map validation, J2 read-only transaction scanner and J3 caller-owned committed DATA/REVOKE candidate manifest are implemented. J3 applies cross-transaction revoke ordering, validates DATA targets against the current ext4 allocation bitmap, revalidates caller-owned entries and rejects target aliases to the journal inode's own extents. Immutable recovery authorization, replay, write/FLUSH durability and tools remain outstanding.
 
 **Purpose:** implement the owner-selected ext4 filesystem for the single primary HIOS volume. HIOS owns the implementation and feature profile. Donor code remains case-by-case; no Linux ext4/JBD2 source has been imported.
 
@@ -224,7 +224,7 @@ The probe is **not** a mount and is not a final writable ext4 feature profile. I
 Remaining FS-05 implementation sequence:
 1. Specify the final ext4 feature allow-list and hard limits, including 64-bit block addressing if required for target capacity, inode size/extra-isize rules, extent tree depth, directory formats, metadata checksums and unsupported feature rejection.
 2. Implement bounded read-only validation for group descriptors, bitmaps, inodes, extent trees and directory entries; verify checksums before trusting pointers where the selected profile enables them. The current profile has this read-only audit plus a full, bounded internal-journal extent-map pass.
-3. Implement the journal/transaction layer with explicit JBD2 descriptor/data/revoke/commit parsing, checksum verification, commit point, replay ordering, idempotence and error handling. J2 read-only scanning and a bounded committed DATA/REVOKE candidate manifest are implemented. Destination metadata policy, revoke ordering, immutable recovery authorization, replay and durability proof remain outstanding. A writable mount is prohibited before this gate is complete.
+3. Implement the journal/transaction layer with explicit JBD2 descriptor/data/revoke/commit parsing, checksum verification, commit point, replay ordering, idempotence and error handling. J2 read-only scanning and a bounded committed DATA/REVOKE manifest are implemented; cross-transaction revoke semantics, current-bitmap DATA checks and journal-self-alias validation are covered. Immutable recovery authorization, conflict/idempotence rules, replay and durability proof remain outstanding. A writable mount is prohibited before this gate is complete.
 4. Implement allocation/free-space accounting and file/directory mutation with checked arithmetic and fixed workspace/quota limits.
 5. Implement explicit durable sync, clean unmount, formatter, offline checker and recovery tooling.
 6. Exercise all success/failure paths on disposable images, external interoperability tools and fault injection at every write/FLUSH/commit boundary. Recovery must expose only a consistent committed state or fail closed.
