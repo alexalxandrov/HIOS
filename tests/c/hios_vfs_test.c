@@ -400,6 +400,11 @@ int main(void)
     CHECK(strcmp(directory_entry.name, "hello.txt") == 0 &&
           directory_entry.size == 12u);
     CHECK(hios_vfs_namespace_readdir(&namespace, root_directory,
+          &directory_entry) == HIOS_VFS_OK);
+    CHECK(directory_entry.name_length == 2u &&
+          (uint8_t)directory_entry.name[0] == 0xffu &&
+          directory_entry.name[1] == 'x');
+    CHECK(hios_vfs_namespace_readdir(&namespace, root_directory,
           &directory_entry) == HIOS_VFS_END_OF_DIRECTORY);
     stale_directory = root_directory;
     CHECK(hios_vfs_namespace_closedir(&namespace, root_directory) == HIOS_VFS_OK);
