@@ -4655,12 +4655,15 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
      * seL4 tracks mapping state per frame capability. Keep independent copies
      * for the server-client VSpace and the VFS-service VSpace.
      */
+    const seL4_Uint32 vfs_shared_owner_2_tag =
+        seL4_DebugCapIdentify(vfs_shared_owner_2);
     const seL4_Error vfs_shared_owner_2_vfs_copy = seL4_CNode_Copy(
         seL4_CapInitThreadCNode, vfs_shared_owner_2_vfs, seL4_WordBits,
         seL4_CapInitThreadCNode, vfs_shared_owner_2, seL4_WordBits,
         seL4_ReadWrite);
-    if (vfs_shared_owner_2_vfs_copy != seL4_NoError ||
-        require_cap_tag(vfs_shared_owner_2_vfs, HIOS_CAP_TAG_FRAME,
+    if (vfs_shared_owner_2_tag == HIOS_CAP_TAG_NULL ||
+        vfs_shared_owner_2_vfs_copy != seL4_NoError ||
+        require_cap_tag(vfs_shared_owner_2_vfs, vfs_shared_owner_2_tag,
                         "vfs_shared_page_2_vfs_copy") != 0) {
         printf("HIOS_VFS_SERVICE_ERROR shared_page_2_cap_copy result=%u\\n",
                (unsigned)vfs_shared_owner_2_vfs_copy);
