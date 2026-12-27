@@ -21,10 +21,10 @@ target_compile_definitions(hios-child-payload PRIVATE
     HIOS_FAULT_INJECT_SUPERVISOR_HANG_AFTER_READY=$<BOOL:${HIOS_FAULT_INJECT_SUPERVISOR_HANG_AFTER_READY}>
     HIOS_VFS_MAX_PATH_BYTES=512u
     HIOS_VFS_NS_MAX_MOUNTS=1u
-    HIOS_VFS_NS_MAX_HANDLES=1u
+    HIOS_VFS_NS_MAX_HANDLES=2u
     HIOS_VFS_NS_MAX_MOUNT_PATH=64u
     HIOS_VFS_BACKEND_DIR_STATE_BYTES=64u
-    HIOS_VFS_RPC_MAX_CLIENTS=1u)
+    HIOS_VFS_RPC_MAX_CLIENTS=2u)
 target_compile_options(hios-child-payload PRIVATE
     -Wall -Wextra -Werror
     -ffreestanding -fno-stack-protector -fno-pie -fno-pic
