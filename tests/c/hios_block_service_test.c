@@ -308,13 +308,13 @@ int main(void)
 
     /* Device removal fails closed and prevents later requests from reaching the provider. */
     image.read_result = HIOS_BLOCK_PROVIDER_DEVICE_GONE;
-    request_init(&request, HIOS_BLOCK_SERVICE_OP_READ, 7u,
+    request_init(&request, HIOS_BLOCK_SERVICE_OP_READ, 6u,
                  reader_session, 0u, 1u, IMAGE_BLOCK_SIZE);
     CHECK(hios_block_service_dispatch(&service, UINT64_C(0xb22),
           &request, &response, buffer, sizeof(buffer)) ==
           HIOS_BLOCK_SERVICE_DEVICE_GONE);
     image.read_result = HIOS_BLOCK_PROVIDER_OK;
-    request_init(&request, HIOS_BLOCK_SERVICE_OP_READ, 6u,
+    request_init(&request, HIOS_BLOCK_SERVICE_OP_READ, 7u,
                  reader_session, 0u, 1u, IMAGE_BLOCK_SIZE);
     const hios_block_service_status_t gone_again =
         hios_block_service_dispatch(&service, UINT64_C(0xb22),

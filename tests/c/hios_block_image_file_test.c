@@ -238,7 +238,7 @@ int main(void)
 
     /* A completed WRITE updates volatile state but not the backing image. */
     memset(write_data, 0xa5, sizeof(write_data));
-    request_init(&request, HIOS_BLOCK_SERVICE_OP_WRITE, 4u, session,
+    request_init(&request, HIOS_BLOCK_SERVICE_OP_WRITE, 3u, session,
                  1u, 1u, IMAGE_BLOCK_SIZE);
     CHECK(hios_block_service_dispatch(&service, UINT64_C(0xf11e),
           &request, &response, write_data, sizeof(write_data)) ==
@@ -255,7 +255,7 @@ int main(void)
 
     /* A successful FLUSH writes the image and calls fdatasync before acknowledging durability. */
     memset(write_data, 0xb6, sizeof(write_data));
-    request_init(&request, HIOS_BLOCK_SERVICE_OP_WRITE, 3u, session,
+    request_init(&request, HIOS_BLOCK_SERVICE_OP_WRITE, 4u, session,
                  1u, 1u, IMAGE_BLOCK_SIZE);
     CHECK(hios_block_service_dispatch(&service, UINT64_C(0xf11e),
           &request, &response, write_data, sizeof(write_data)) ==
