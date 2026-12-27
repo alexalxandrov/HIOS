@@ -4821,6 +4821,55 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     vfs.tcb_running = true;
     puts("HIOS_VFS_SERVICE_TCB_STARTED role=vfs endpoint=receive-only cspace=dedicated vspace=dedicated shared_page=private");
 
+    /*
+     * Bootstrap observes only the startup fields of the private VFS page.
+     * The temporary root mapping is read-only and is removed before clients
+     * start; normal request/response traffic remains VFS<->client only.
+     */
+    if (map_child_frame(vfs_shared_owner, seL4_CapInitThreadVSpace,
+            HIOS_SERVICE_STAGING_VADDR, seL4_ReadOnly,
+            "vfs_startup_status_ro") != 0 ||
+        hios_supervisor_set_root_priority(HIOS_CHILD_PRIORITY) != 0) {
+        (void)unmap_child_frame(vfs_shared_owner, "vfs_startup_status_ro");
+        puts("HIOS_VFS_SERVICE_ERROR startup_observer_setup");
+        HIOS_SERVICE_FAIL_CLEANUP();
+    }
+    volatile const hios_vfs_rpc_shared_page_t *vfs_startup =
+        (volatile const hios_vfs_rpc_shared_page_t *)(uintptr_t)
+            HIOS_SERVICE_STAGING_VADDR;
+    const uint64_t vfs_start_ticks = hios_supervisor_read_tsc(NULL);
+    seL4_Word vfs_ready = 0;
+    int32_t vfs_start_status = 0;
+    for (seL4_Word poll = 0; poll < HIOS_SUPERVISOR_IPC_MAX_POLLS; ++poll) {
+        __asm__ volatile("mfence" ::: "memory");
+        if (vfs_startup->reserved == HIOS_VFS_RPC_SERVER_FAILED_MARKER) {
+            vfs_start_status = vfs_startup->transport_status;
+            break;
+        }
+        if (vfs_startup->reserved == HIOS_VFS_RPC_SERVER_READY_MARKER &&
+            vfs_startup->session != 0u) {
+            vfs_ready = 1u;
+            break;
+        }
+        if ((uint64_t)(hios_supervisor_read_tsc(NULL) - vfs_start_ticks) >=
+            HIOS_SUPERVISOR_IPC_TIMEOUT_TICKS) {
+            vfs_start_status = -1200;
+            break;
+        }
+        seL4_Yield();
+    }
+    if (unmap_child_frame(vfs_shared_owner, "vfs_startup_status_ro") != 0) {
+        puts("HIOS_VFS_SERVICE_ERROR startup_observer_unmap");
+        HIOS_SERVICE_FAIL_CLEANUP();
+    }
+    if (vfs_ready == 0u) {
+        printf("HIOS_VFS_SERVICE_ERROR ready_barrier status=%d marker=0x%08lx\\n",
+               (int)vfs_start_status,
+               (unsigned long)vfs_startup->reserved);
+        HIOS_SERVICE_FAIL_CLEANUP();
+    }
+    puts("HIOS_VFS_SERVICE_READY_BARRIER_PASS startup_mapping=read-only removed_before_clients=1");
+
     const seL4_Error server_resume = seL4_TCB_Resume(server_tcb);
     if (server_resume != seL4_NoError) {
         printf("HIOS_SERVICE_ERROR server_resume result=%u\n", (unsigned)server_resume);
