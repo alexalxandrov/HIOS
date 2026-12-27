@@ -5990,8 +5990,13 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
                                      endpoint_source_slot,
                                      cnode_source.found ? cnode_source.cap : (seL4_CPtr)-1,
                                      (seL4_CPtr)-1, (seL4_CPtr)-1);
+    /*
+     * The freestanding child now contains the two-client VFS proof. Reserve
+     * at least 128 KiB so its RX pages plus page tables, stack, IPC and
+     * shared frames fit without exhausting this source during retype.
+     */
     const untyped_candidate_t frame_source =
-        select_ram_untyped_excluding(bootinfo, 16,
+        select_ram_untyped_excluding(bootinfo, 17,
                                      endpoint_source_slot, cnode_source.cap,
                                      tcb_source.cap, (seL4_CPtr)-1);
     const untyped_candidate_t device =
