@@ -802,9 +802,17 @@ static int test_internal_journal_reader_and_jbd2_scanner_integration(void)
           &device, PARTITION_START, PARTITION_BLOCK_COUNT,
           journal_super, sizeof(journal_super),
           journal_io_workspace, sizeof(journal_io_workspace),
+          (hios_ext4_journal_reader_t *)(void *)&device) ==
+          HIOS_EXT4_BAD_ARGUMENT);
+    CHECK(hios_ext4_journal_reader_open(
+          &device, PARTITION_START, PARTITION_BLOCK_COUNT,
+          journal_super, sizeof(journal_super),
+          journal_io_workspace, sizeof(journal_io_workspace),
           &reader) == HIOS_EXT4_OK);
     CHECK(reader.info.inode_number == 8u);
     CHECK(reader.info.file_bytes == 8u * FS_BLOCK_SIZE);
+    CHECK(hios_ext4_journal_reader_read_block(
+          &reader, 0u, (void *)&reader, FS_BLOCK_SIZE) != 0);
     CHECK(hios_ext4_journal_reader_read_block(
           &reader, 0u, block, sizeof(block)) == 0);
     CHECK(memcmp(block, journal_super, sizeof(journal_super)) == 0);

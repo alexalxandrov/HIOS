@@ -1093,7 +1093,9 @@ hios_ext4_status_t hios_ext4_journal_reader_open(
     if (superblock_bytes == NULL || workspace == NULL ||
         superblock_bytes_available < HIOS_EXT4_SUPERBLOCK_BYTES)
         return HIOS_EXT4_BAD_ARGUMENT;
-    if (ext4_ranges_overlap(reader, sizeof(*reader),
+    if ((device != NULL &&
+         ext4_ranges_overlap(reader, sizeof(*reader), device, sizeof(*device))) ||
+        ext4_ranges_overlap(reader, sizeof(*reader),
                             superblock_bytes, HIOS_EXT4_SUPERBLOCK_BYTES) ||
         ext4_ranges_overlap(reader, sizeof(*reader), workspace, workspace_bytes) ||
         ext4_ranges_overlap(superblock_bytes, HIOS_EXT4_SUPERBLOCK_BYTES,
@@ -1252,8 +1254,12 @@ int hios_ext4_journal_reader_read_block(
         destination == NULL || reader->workspace == NULL)
         return -1;
     const uint32_t block_size = reader->volume.block_size;
-    if (destination_bytes != block_size ||
+    if (block_size == 0u ||
+        reader->info.file_bytes % block_size != 0u ||
+        destination_bytes != block_size ||
         journal_block >= reader->info.file_bytes / block_size ||
+        ext4_ranges_overlap(destination, destination_bytes,
+                            reader, sizeof(*reader)) ||
         ext4_ranges_overlap(destination, destination_bytes,
                             reader->workspace, reader->workspace_bytes))
         return -1;
