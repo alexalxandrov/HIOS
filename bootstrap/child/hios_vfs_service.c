@@ -6,6 +6,7 @@
 #include "hios_vfs_rpc_transport.h"
 #include "hios_vfs_service.h"
 
+#define HIOS_VFS_SERVICE_CNODE_RADIX 4u
 #define HIOS_VFS_SERVICE_ENDPOINT_SLOT 1u
 #define HIOS_VFS_SERVICE_SHARED_VADDR ((seL4_Word)0x00720000u)
 #define HIOS_VFS_SERVICE_CLIENT_BADGE UINT64_C(0xb22)
