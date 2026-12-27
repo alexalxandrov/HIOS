@@ -6175,18 +6175,12 @@ static int run_block_service_tcb_experiment(
             &block, root_slots + BLOCK_ROOT_SHARED_OWNER,
             root_slots + BLOCK_ROOT_SHARED_MAPPING,
             "block_service_parent_shared_mapping") != 0 ||
-        service_track_frame_map(
+        service_zero_parent_staging_frame(
             &block, root_slots + BLOCK_ROOT_SHARED_MAPPING,
-            seL4_CapInitThreadVSpace, HIOS_SERVICE_STAGING_VADDR,
-            seL4_ReadWrite, "block_service_parent_ipc", NULL) != 0) {
-        puts("HIOS_BLOCK_SERVICE_ERROR parent_shared_mapping_failed");
+            HIOS_SERVICE_STAGING_VADDR, false, NULL) != 0) {
+        puts("HIOS_BLOCK_SERVICE_ERROR parent_shared_page_initialization_failed");
         goto block_fail;
     }
-    volatile hios_block_tcb_shared_page_t *shared =
-        (volatile hios_block_tcb_shared_page_t *)(uintptr_t)
-            HIOS_SERVICE_STAGING_VADDR;
-    memset((void *)(uintptr_t)HIOS_SERVICE_STAGING_VADDR, 0,
-           sizeof(hios_block_tcb_shared_page_t));
 
     const seL4_Error child_receive = seL4_CNode_Mint(
         block.cnode_slot, 1u, HIOS_CHILD_CNODE_RADIX,
@@ -6215,10 +6209,17 @@ static int run_block_service_tcb_experiment(
     }
 
     if (prepare_service_vspace(block_source.cap,
-            root_slots + BLOCK_ROOT_SHARED_OWNER, &block) != 0) {
-        puts("HIOS_BLOCK_SERVICE_ERROR isolated_vspace_setup_failed");
+            root_slots + BLOCK_ROOT_SHARED_OWNER, &block) != 0 ||
+        service_track_frame_map(
+            &block, root_slots + BLOCK_ROOT_SHARED_MAPPING,
+            seL4_CapInitThreadVSpace, HIOS_SERVICE_STAGING_VADDR,
+            seL4_ReadWrite, "block_service_parent_ipc", NULL) != 0) {
+        puts("HIOS_BLOCK_SERVICE_ERROR isolated_vspace_or_parent_ipc_mapping_failed");
         goto block_fail;
     }
+    volatile hios_block_tcb_shared_page_t *shared =
+        (volatile hios_block_tcb_shared_page_t *)(uintptr_t)
+            HIOS_SERVICE_STAGING_VADDR;
     puts("HIOS_BLOCK_SERVICE_TCB_CONFIGURED role=block generation=7 cspace_slots=16 separate_vspace=1 private_ipc=1 receive_only_endpoint=1 staging=bounded");
 
     if (hios_supervisor_runtime_register(
