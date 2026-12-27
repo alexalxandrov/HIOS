@@ -74,9 +74,8 @@ hios_display_status_t hios_display_present(
 
 /*
  * Validate a surface already rendered directly into the one mapped GOP
- * scanout region. No copy is performed. Stage 1 uses this only after reducing
- * every visible pixel to equal RGB channels and clearing the reserved byte,
- * because the current seL4 BootInfo record omits GOP channel masks.
+ * scanout region. No copy is performed. Stage 1 selects RGBX/BGRX from the
+ * validated GOP channel masks and requires the reserved X byte to be zero.
  */
 hios_display_status_t hios_display_present_direct(
     const hios_display_mode_t *mode,
