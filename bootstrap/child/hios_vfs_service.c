@@ -152,10 +152,11 @@ static int hios_vfs_service_cspace_valid(void)
 }
 
 static void hios_vfs_service_fail(
-    hios_vfs_rpc_shared_page_t *shared, uint32_t status)
+    hios_vfs_rpc_shared_page_t *shared, int32_t status)
 {
     if (shared != NULL) {
-        shared->transport_status = (int32_t)status;
+        shared->transport_status = status;
+        __asm__ volatile("mfence" ::: "memory");
         shared->reserved = HIOS_VFS_RPC_SERVER_FAILED_MARKER;
         __asm__ volatile("mfence" ::: "memory");
     }
@@ -189,17 +190,24 @@ __attribute__((noreturn, no_stack_protector, noinline))
 void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
 {
     (void)flags;
-    if (generation == 0u || !hios_vfs_service_cspace_valid()) {
-        for (;;) seL4_Yield();
-    }
-
     hios_vfs_rpc_shared_page_t *shared =
         (hios_vfs_rpc_shared_page_t *)(uintptr_t)
             HIOS_VFS_SERVICE_SHARED_VADDR;
+    shared->transport_status = 0;
+    __asm__ volatile("mfence" ::: "memory");
+    shared->reserved = HIOS_VFS_RPC_SERVER_STARTING_MARKER;
+    __asm__ volatile("mfence" ::: "memory");
+
+    if (generation == 0u) {
+        hios_vfs_service_fail(shared, -1001);
+    }
+    if (!hios_vfs_service_cspace_valid()) {
+        hios_vfs_service_fail(shared, -1002);
+    }
     hios_vfs_rpc_session_t session = 0u;
     hios_vfs_mount_id_t mount_id = 0u;
     if (hios_vfs_service_initialize(&session, &mount_id) != 0) {
-        hios_vfs_service_fail(shared, (uint32_t)HIOS_VFS_RPC_BAD_ARGUMENT);
+        hios_vfs_service_fail(shared, -1003);
     }
 
     shared->session = session;
@@ -217,7 +225,7 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
         seL4_MessageInfo_get_length(ready) != 0u ||
         seL4_MessageInfo_get_extraCaps(ready) != 0u ||
         ready_badge != HIOS_VFS_SERVICE_CLIENT_BADGE) {
-        hios_vfs_service_fail(shared, (uint32_t)HIOS_VFS_RPC_BAD_ENVELOPE);
+        hios_vfs_service_fail(shared, -1004);
     }
 
     int result = 0;
@@ -269,6 +277,8 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
             &hios_vfs_service_namespace, mount_id) != HIOS_VFS_OK)
         result = -1;
 
+    shared->transport_status = result == 0 ? (int32_t)HIOS_VFS_RPC_OK : -1005;
+    __asm__ volatile("mfence" ::: "memory");
     shared->reserved = result == 0
         ? HIOS_VFS_RPC_SERVER_DONE_MARKER
         : HIOS_VFS_RPC_SERVER_FAILED_MARKER;
