@@ -518,6 +518,50 @@ int main(void)
         CHECK(hios_vfs_namespace_unmount(&capacity_ns, capacity_mount) == HIOS_VFS_OK);
     }
 
+    /* Server, namespace and packet objects must never alias. */
+    {
+        union {
+            max_align_t alignment;
+            unsigned char bytes[sizeof(hios_vfs_rpc_server_t) +
+                                sizeof(hios_vfs_namespace_t) + 32u];
+        } overlap_storage;
+        const size_t offset =
+            (sizeof(hios_vfs_rpc_server_t) - 1u) &
+            ~((size_t)_Alignof(max_align_t) - 1u);
+        hios_vfs_rpc_server_t *overlap_server =
+            (hios_vfs_rpc_server_t *)(void *)overlap_storage.bytes;
+        hios_vfs_namespace_t *overlap_namespace =
+            (hios_vfs_namespace_t *)(void *)(overlap_storage.bytes + offset);
+        hios_vfs_namespace_init(overlap_namespace);
+        CHECK(hios_vfs_rpc_server_init(overlap_server, overlap_namespace) ==
+              HIOS_VFS_RPC_BAD_ARGUMENT);
+    }
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xa11ce),
+          (const hios_vfs_rpc_request_t *)(const void *)&server,
+          &response) == HIOS_VFS_RPC_BAD_ARGUMENT);
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xa11ce),
+          &request, (hios_vfs_rpc_response_t *)(void *)&server) ==
+          HIOS_VFS_RPC_BAD_ARGUMENT);
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xa11ce),
+          &request, (hios_vfs_rpc_response_t *)(void *)&ns) ==
+          HIOS_VFS_RPC_BAD_ARGUMENT);
+    {
+        union {
+            max_align_t alignment;
+            unsigned char bytes[sizeof(hios_vfs_rpc_request_t) +
+                                sizeof(hios_vfs_rpc_response_t) + 32u];
+        } packet_storage;
+        hios_vfs_rpc_request_t *overlap_request =
+            (hios_vfs_rpc_request_t *)(void *)packet_storage.bytes;
+        hios_vfs_rpc_response_t *overlap_response =
+            (hios_vfs_rpc_response_t *)(void *)(
+                packet_storage.bytes + _Alignof(max_align_t));
+        request_init(overlap_request, reader, 100u, HIOS_VFS_RPC_OP_STAT);
+        request_path(overlap_request, "/hello.txt", 10u);
+        CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xa11ce),
+              overlap_request, overlap_response) == HIOS_VFS_RPC_BAD_ARGUMENT);
+    }
+
     printf("HIOS_VFS_RPC_TEST checks=%u failures=%u\n", checks, failures);
     return failures == 0u ? 0 : 1;
 }
