@@ -1,7 +1,7 @@
 diff --git a/include/arch/x86/arch/kernel/multiboot2.h b/include/arch/x86/arch/kernel/multiboot2.h
 --- a/include/arch/x86/arch/kernel/multiboot2.h
 +++ b/include/arch/x86/arch/kernel/multiboot2.h
-@@ -37,6 +37,12 @@ typedef struct multiboot2_fb {
+@@ -37,3 +37,9 @@ typedef struct multiboot2_fb {
      uint32_t height;
      uint8_t  bpp;
      uint8_t  type;
@@ -17,33 +17,23 @@ diff --git a/include/arch/x86/arch/kernel/multiboot2.h b/include/arch/x86/arch/k
 diff --git a/src/arch/x86/kernel/boot_sys.c b/src/arch/x86/kernel/boot_sys.c
 --- a/src/arch/x86/kernel/boot_sys.c
 +++ b/src/arch/x86/kernel/boot_sys.c
-@@ -1,5 +1,6 @@
- /*
-  * Copyright 2014, General Dynamics C4 Systems
-  *
-  * SPDX-License-Identifier: GPL-2.0-only
-  */
-+
-@@ -1,5 +1,6 @@
- #include <config.h>
-+#include <string.h>
- #include <util.h>
-@@ -1,5 +1,17 @@
+@@ -600,6 +600,15 @@
          } else if (tag->type == MULTIBOOT2_TAG_FB) {
              multiboot2_fb_t const *fb = (multiboot2_fb_t const *)behind_tag;
              printf("Got framebuffer info in multiboot2. Current video mode is at physical address=%llx pitch=%u resolution=%ux%u@%u type=%u\n",
                     fb->addr, fb->pitch, fb->width, fb->height, fb->bpp, fb->type);
 -            boot_state.fb_info = *fb;
-+            /*
-+             * The common framebuffer payload is 22 bytes. Multiboot2 appends
-+             * six channel-position/width bytes only for RGB (type 1) tags.
-+             * Never read those bytes from a shorter indexed/text tag.
-+             */
-+            memcpy(&boot_state.fb_info, fb, sizeof(*fb) - 6);
-+            memset((uint8_t *)&boot_state.fb_info + sizeof(*fb) - 6, 0, 6);
++            /* RGB tags carry six mask bytes; indexed/text tags do not. */
 +            if (fb->type == 1 && tag->size >= sizeof(*tag) + sizeof(*fb)) {
-+                memcpy((uint8_t *)&boot_state.fb_info + sizeof(*fb) - 6,
-+                       (const uint8_t *)fb + sizeof(*fb) - 6, 6);
++                boot_state.fb_info = *fb;
++            } else {
++                memcpy(&boot_state.fb_info, fb, sizeof(*fb) - 6);
++                boot_state.fb_info.red_field_position = 0;
++                boot_state.fb_info.red_mask_size = 0;
++                boot_state.fb_info.green_field_position = 0;
++                boot_state.fb_info.green_mask_size = 0;
++                boot_state.fb_info.blue_field_position = 0;
++                boot_state.fb_info.blue_mask_size = 0;
 +            }
          }
 
