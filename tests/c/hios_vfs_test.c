@@ -28,6 +28,10 @@ static hios_vfs_status_t fixture_stat(void *context, const char *path,
 {
     if (context == NULL || path == NULL || result == NULL)
         return HIOS_VFS_BAD_ARGUMENT;
+    if (path_length == 14u && memcmp(path, "/partial-error", 14u) == 0) {
+        result->size = UINT64_C(0xdeadbeef);
+        return HIOS_VFS_NOT_FOUND;
+    }
     if (path_length == 1u && path[0] == '/') {
         result->type = HIOS_VFS_NODE_DIRECTORY;
         result->size = 0u;
@@ -170,7 +174,12 @@ static void build_ext2(void)
     set_dir(fs_block(7u),2u,12u,1u,2u,".");
     set_dir(fs_block(7u)+12u,2u,12u,2u,2u,"..");
     set_dir(fs_block(7u)+24u,4u,12u,3u,2u,"sub");
-    set_dir(fs_block(7u)+36u,3u,988u,9u,1u,"hello.txt");
+    set_dir(fs_block(7u)+36u,3u,20u,9u,1u,"hello.txt");
+    const char raw_name[2] = { (char)0xff, 'x' };
+    set_dir(fs_block(7u)+56u,6u,968u,2u,1u,raw_name);
+    uint8_t *raw_file=itable+640u;
+    put16(raw_file,0x81a4u);put32(raw_file+4,3u);put32(raw_file+40,11u);
+    memcpy(fs_block(11u),"raw",3u);
     set_dir(fs_block(9u),4u,12u,1u,2u,".");
     set_dir(fs_block(9u)+12u,2u,12u,2u,2u,"..");
     set_dir(fs_block(9u)+24u,5u,1000u,10u,1u,"nested.txt");
@@ -239,6 +248,30 @@ int main(void)
     CHECK(dirent.inode == 5u && strcmp(dirent.name, "nested.txt") == 0);
     CHECK(hios_vfs_lookup(&vfs,"/hello.txt",10u,&stat)==HIOS_VFS_OK);
     CHECK(stat.inode==3u && stat.size==12u);
+    CHECK(hios_vfs_lookup(&vfs, "/Hello.txt", 10u, &stat) == HIOS_VFS_NOT_FOUND);
+    {
+        const char raw_path[3] = { '/', (char)0xff, 'x' };
+        CHECK(hios_vfs_lookup(&vfs, raw_path, sizeof(raw_path), &stat) == HIOS_VFS_OK);
+        CHECK(stat.inode == 6u && stat.size == 3u);
+    }
+    {
+        union {
+            max_align_t alignment;
+            unsigned char bytes[sizeof(hios_vfs_stat_t)];
+        } alias_stat;
+        union {
+            max_align_t alignment;
+            char bytes[16];
+        } alias_read;
+        memset(alias_stat.bytes, 0, sizeof(alias_stat.bytes));
+        alias_stat.bytes[0] = '/';
+        CHECK(hios_vfs_lookup(&vfs, (const char *)alias_stat.bytes, 1u,
+              (hios_vfs_stat_t *)(void *)alias_stat.bytes) == HIOS_VFS_BAD_ARGUMENT);
+        memset(alias_read.bytes, 0, sizeof(alias_read.bytes));
+        memcpy(alias_read.bytes, "/hello.txt", 10u);
+        CHECK(hios_vfs_read(&vfs, alias_read.bytes, 10u, 0u,
+              alias_read.bytes, 12u) == HIOS_VFS_BAD_ARGUMENT);
+    }
     CHECK(hios_vfs_lookup(&vfs,"//hello.txt",11u,&stat)==HIOS_VFS_INVALID_PATH);
     CHECK(hios_vfs_lookup(&vfs,"/./hello.txt",12u,&stat)==HIOS_VFS_INVALID_PATH);
     CHECK(hios_vfs_lookup(&vfs,"/../hello.txt",13u,&stat)==HIOS_VFS_INVALID_PATH);
