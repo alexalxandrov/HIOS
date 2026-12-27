@@ -17,6 +17,7 @@
 #define HIOS_VFS_RPC_SERVICE_STATUS_LEGACY_SLOT 6u
 /* Mapped only in the isolated VFS service VSpace, never in a client. */
 #define HIOS_VFS_SERVICE_PRIVATE_SNAPSHOT_VADDR ((uintptr_t)0x00611000u)
+#define HIOS_VFS_RPC_PRIVATE_STORE_PROBE_MARKER UINT64_C(0x5650534d)
 
 typedef struct {
     /* Preserve the existing service ping/fault test's first seven words. */
