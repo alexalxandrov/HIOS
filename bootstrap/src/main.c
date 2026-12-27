@@ -56,6 +56,7 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_CHILD_MAX_RX_PAGES 8u
 #define HIOS_CHILD_VSPACE_SLOT_COUNT (5u + HIOS_CHILD_MAX_RX_PAGES + 6u)
 #define HIOS_CHILD_IMAGE_BASE UINT64_C(0x00600000)
+#define HIOS_CHILD_PARENT_PT_ALIAS_BASE UINT64_C(0x00800000)
 #define HIOS_CHILD_RODATA_BASE UINT64_C(0x00608000)
 #define HIOS_CHILD_DATA_BASE UINT64_C(0x00609000)
 #define HIOS_CHILD_IMAGE_END UINT64_C(0x00610000)
@@ -355,6 +356,8 @@ typedef struct {
     uint16_t revoke_token;
     bool tcb_running;
     bool parent_pt_reused;
+    seL4_Word parent_pt_vaddr;
+    seL4_Word parent_shared_vaddr;
 } hios_child_vspace_context_t;
 
 static int retype_child_object(seL4_CPtr untyped, seL4_Word object_type,
@@ -813,6 +816,12 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
     ctx->parent_pt_slot = slot_base + 4u;
     ctx->parent_pt_reused = hios_framebuffer_page_table_mapped &&
         hios_framebuffer_page_table_vaddr == HIOS_CHILD_IMAGE_BASE;
+    ctx->parent_pt_vaddr = ctx->parent_pt_reused
+        ? (seL4_Word)HIOS_CHILD_IMAGE_BASE
+        : (seL4_Word)HIOS_CHILD_PARENT_PT_ALIAS_BASE;
+    ctx->parent_shared_vaddr = ctx->parent_pt_vaddr +
+        ((seL4_Word)HIOS_SERVICE_SHARED_VADDR -
+         (seL4_Word)HIOS_CHILD_IMAGE_BASE);
     if (ctx->parent_pt_reused) {
         ctx->parent_pt_slot = hios_framebuffer_page_table_slot;
     }
@@ -922,7 +931,7 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
     } else if (child_track_table_map(ctx, HIOS_CHILD_TABLE_PARENT_PT,
                                      ctx->parent_pt_slot,
                                      seL4_CapInitThreadVSpace,
-                                     (seL4_Word)HIOS_CHILD_IMAGE_BASE) != 0) {
+                                     ctx->parent_pt_vaddr) != 0) {
         return -1;
     }
 
@@ -998,7 +1007,7 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
     }
 
     if (child_zero_parent_staging_frame(ctx, ctx->shared_parent_frame_slot,
-                                        0x00720000u, true) != 0 ||
+                                        ctx->parent_shared_vaddr, true) != 0 ||
         child_track_frame_map(ctx, ctx->shared_child_frame_slot, ctx->pml4_slot,
                               0x00720000u, seL4_ReadWrite,
                               "shared_child_rw_nx", NULL) != 0 ||
@@ -1053,7 +1062,7 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
     const seL4_Word child_message_length = seL4_MessageInfo_get_length(child_message);
     const seL4_Word child_message_word = seL4_GetMR(0);
     volatile seL4_Word *shared =
-        (volatile seL4_Word *)(uintptr_t)0x00720000u;
+        (volatile seL4_Word *)(uintptr_t)ctx->parent_shared_vaddr;
     const seL4_Word expected_private =
         (seL4_Word)0x5052495641544531ULL + (seL4_Word)0x4348494c44524f31ULL;
     const seL4_Word expected_shared =
