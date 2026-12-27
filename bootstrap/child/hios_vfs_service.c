@@ -301,12 +301,6 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
             page->response.version = HIOS_VFS_RPC_VERSION;
             page->response.status = HIOS_VFS_RPC_BAD_ENVELOPE;
         }
-        page->legacy[0] = (uint64_t)request_index;
-        page->legacy[1] = (uint64_t)(int64_t)rpc_status;
-        page->legacy[2] = hios_vfs_service_rpc.clients[client_index].last_sequence;
-        page->legacy[3] = page->request.sequence;
-        page->legacy[4] = (uint64_t)(int64_t)page->response.status;
-        page->legacy[5] = (uint64_t)badge;
         page->transport_status = (int32_t)rpc_status;
         __asm__ volatile("mfence" ::: "memory");
         seL4_ReplyWithMRs(seL4_MessageInfo_new(
@@ -337,7 +331,7 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
         hios_vfs_debug_marker("HIOS_VFS_SERVER_REVOKE_UNMOUNT_PASS");
 
     for (size_t i = 0; i < HIOS_VFS_SERVICE_CLIENTS; ++i) {
-        shared[i]->legacy[6] = result == 0
+        shared[i]->legacy[HIOS_VFS_RPC_SERVICE_STATUS_LEGACY_SLOT] = result == 0
             ? (uint64_t)(int64_t)HIOS_VFS_RPC_OK
             : (uint64_t)(int64_t)-1005;
         __asm__ volatile("mfence" ::: "memory");
