@@ -4829,7 +4829,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     uint16_t vfs_startup_mapping_token = 0;
     if (service_track_frame_map(&vfs, vfs_shared_owner,
             seL4_CapInitThreadVSpace, HIOS_SERVICE_STAGING_VADDR,
-            seL4_ReadOnly, "vfs_startup_status_ro",
+            seL4_CapRights_new(0, 0, 1, 0), "vfs_startup_status_ro",
             &vfs_startup_mapping_token) != 0 ||
         hios_supervisor_set_root_priority(HIOS_CHILD_PRIORITY) != 0) {
         puts("HIOS_VFS_SERVICE_ERROR startup_observer_setup");
