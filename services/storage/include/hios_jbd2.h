@@ -41,7 +41,7 @@ typedef enum {
 /*
  * Structural fields from a JBD2 v2 superblock. This result deliberately has
  * no "clean" or "recovered" boolean: s_start == 0 is not proof that the log
- * is clean. No transaction scan, checksum verification or replay is done.
+ * is clean. Use the separate bounded scanner to inspect active log records.
  */
 typedef struct {
     uint32_t block_size;

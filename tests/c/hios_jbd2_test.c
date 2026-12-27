@@ -1,4 +1,4 @@
-/* HIOS JBD2 structural parser tests. SPDX-License-Identifier: MIT. */
+/* HIOS JBD2 superblock and read-only log scanner tests. SPDX-License-Identifier: MIT. */
 #include "hios_jbd2.h"
 
 #include <stdint.h>
@@ -395,8 +395,8 @@ static void scan_build_revoke(
     uint8_t *block = memory->blocks[journal_block];
     scan_make_header(block, memory->block_size,
                      HIOS_JBD2_REVOKE_BLOCK, sequence);
-    put_be32(block + 12u, JBD2_REVOKE_HEADER_BYTES + 4u);
-    put_be32(block + JBD2_REVOKE_HEADER_BYTES, target);
+    put_be32(block + 12u, 16u + 4u);
+    put_be32(block + 16u, target);
     scan_finish_metadata_checksum(
         block, memory->block_size, memory->block_size - 4u);
 }

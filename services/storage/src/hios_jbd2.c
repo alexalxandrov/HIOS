@@ -1,4 +1,4 @@
-/* HIOS JBD2 journal superblock inspector. SPDX-License-Identifier: MIT. */
+/* HIOS JBD2 superblock inspector and read-only log scanner. SPDX-License-Identifier: MIT. */
 #include "hios_jbd2.h"
 
 #include <string.h>
@@ -473,7 +473,6 @@ hios_jbd2_status_t hios_jbd2_scan_log(
         }
         saw_valid_header = 1;
         pending_transaction = 1;
-        const uint32_t current_block = next_block;
         next_block = jbd2_ring_next(superblock, next_block);
 
         if (block_type == HIOS_JBD2_DESCRIPTOR_BLOCK) {
@@ -489,7 +488,6 @@ hios_jbd2_status_t hios_jbd2_scan_log(
             }
             if (status != HIOS_JBD2_OK)
                 return status;
-            (void)current_block;
             ++pending_descriptor_blocks;
             pending_data_blocks += data_count;
         } else if (block_type == HIOS_JBD2_REVOKE_BLOCK) {
