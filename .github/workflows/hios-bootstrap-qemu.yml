@@ -414,7 +414,7 @@ jobs:
             'HIOS_SERVICE_SHARED_MAP role=client vaddr=0x720000 source_unmapped=1 result=0'
             'HIOS_SERVICE_SHARED_MAP role=display vaddr=0x720000 source_unmapped=1 result=0'
             'HIOS_SERVICE_SHARED_MAP role=vfs vaddr=0x720000 source_unmapped=1 result=0'
-            'HIOS_SERVICE_SHARED_MAP role=client vaddr=0x730000 source_unmapped=1 result=0'
+            'HIOS_VFS_SHARED_MAP role=client vaddr=0x730000 source_unmapped=1 result=0'
             'HIOS_RESOURCE_QUOTAS_READY owners=6 services=5 rx_pages='
             'HIOS_DISPLAY_SERVICE_SOURCE_DOMAIN'
             'HIOS_DISPLAY_SERVICE_CSPACE_READY slots=16 nonempty=1 response=CanWrite all_other_slots_null=1'
