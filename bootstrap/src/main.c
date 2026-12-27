@@ -6201,12 +6201,14 @@ static int run_block_service_tcb_experiment(
         seL4_CapInitThreadCNode, root_slots + BLOCK_ROOT_CLIENT_ENDPOINT,
         seL4_WordBits, seL4_CapInitThreadCNode,
         root_slots + BLOCK_ROOT_ENDPOINT, seL4_WordBits,
-        seL4_CanWrite, (seL4_Word)HIOS_BLOCK_TCB_CLIENT_BADGE);
+        seL4_CapRights_new(1, 0, 0, 1),
+        (seL4_Word)HIOS_BLOCK_TCB_CLIENT_BADGE);
     if (client_send != seL4_NoError) {
         printf("HIOS_BLOCK_SERVICE_ERROR client_endpoint_mint=%u\n",
                (unsigned)client_send);
         goto block_fail;
     }
+    puts("HIOS_BLOCK_SERVICE_CLIENT_ENDPOINT rights=CanWrite+CanGrantReply badge=0xb10");
 
     if (prepare_service_vspace(block_source.cap,
             root_slots + BLOCK_ROOT_SHARED_OWNER, &block) != 0 ||
