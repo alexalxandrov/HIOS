@@ -13,9 +13,11 @@
 #define HIOS_BLOCK_SERVICE_RIGHT_READ  (UINT32_C(1) << 0)
 #define HIOS_BLOCK_SERVICE_RIGHT_WRITE (UINT32_C(1) << 1)
 #define HIOS_BLOCK_SERVICE_RIGHT_FLUSH (UINT32_C(1) << 2)
+#define HIOS_BLOCK_SERVICE_RIGHT_INFO  (UINT32_C(1) << 3)
 #define HIOS_BLOCK_SERVICE_RIGHT_ALL (HIOS_BLOCK_SERVICE_RIGHT_READ | \
                                       HIOS_BLOCK_SERVICE_RIGHT_WRITE | \
-                                      HIOS_BLOCK_SERVICE_RIGHT_FLUSH)
+                                      HIOS_BLOCK_SERVICE_RIGHT_FLUSH | \
+                                      HIOS_BLOCK_SERVICE_RIGHT_INFO)
 
 typedef enum {
     HIOS_BLOCK_SERVICE_OK = 0,
@@ -51,7 +53,8 @@ typedef enum {
 typedef enum {
     HIOS_BLOCK_SERVICE_OP_READ = 1,
     HIOS_BLOCK_SERVICE_OP_WRITE = 2,
-    HIOS_BLOCK_SERVICE_OP_FLUSH = 3
+    HIOS_BLOCK_SERVICE_OP_FLUSH = 3,
+    HIOS_BLOCK_SERVICE_OP_INFO = 4
 } hios_block_service_opcode_t;
 
 /*
@@ -108,6 +111,12 @@ typedef struct {
     uint64_t durable_epoch;
     uint32_t bytes_transferred;
     uint32_t durable;
+    uint64_t volume_id;
+    uint64_t volume_block_count;
+    uint32_t volume_generation;
+    uint32_t block_size;
+    uint32_t max_transfer_blocks;
+    uint32_t supported_rights;
     uint32_t reserved[2];
 } hios_block_service_response_t;
 

@@ -278,12 +278,14 @@ hios_block_service_status_t hios_block_service_dispatch(
         packet.flags != 0u || packet.reserved != 0u ||
         (packet.opcode != HIOS_BLOCK_SERVICE_OP_READ &&
          packet.opcode != HIOS_BLOCK_SERVICE_OP_WRITE &&
-         packet.opcode != HIOS_BLOCK_SERVICE_OP_FLUSH))
+         packet.opcode != HIOS_BLOCK_SERVICE_OP_FLUSH &&
+         packet.opcode != HIOS_BLOCK_SERVICE_OP_INFO))
         return response_finish(response, &packet, service,
                                HIOS_BLOCK_SERVICE_BAD_ENVELOPE, 0u, 0u);
 
     size_t required_bytes = 0u;
-    if (packet.opcode == HIOS_BLOCK_SERVICE_OP_FLUSH) {
+    if (packet.opcode == HIOS_BLOCK_SERVICE_OP_FLUSH ||
+        packet.opcode == HIOS_BLOCK_SERVICE_OP_INFO) {
         if (packet.relative_lba != 0u || packet.block_count != 0u ||
             packet.data_bytes != 0u || buffer != NULL || buffer_bytes != 0u)
             return response_finish(response, &packet, service,
@@ -349,13 +351,32 @@ hios_block_service_status_t hios_block_service_dispatch(
         return response_finish(response, &packet, service,
                                HIOS_BLOCK_SERVICE_QUARANTINED, 0u, 0u);
 
-    uint32_t required_right = packet.opcode == HIOS_BLOCK_SERVICE_OP_READ
-        ? HIOS_BLOCK_SERVICE_RIGHT_READ :
+    uint32_t required_right = packet.opcode == HIOS_BLOCK_SERVICE_OP_INFO
+        ? HIOS_BLOCK_SERVICE_RIGHT_INFO :
+        packet.opcode == HIOS_BLOCK_SERVICE_OP_READ
+            ? HIOS_BLOCK_SERVICE_RIGHT_READ :
         packet.opcode == HIOS_BLOCK_SERVICE_OP_WRITE
             ? HIOS_BLOCK_SERVICE_RIGHT_WRITE : HIOS_BLOCK_SERVICE_RIGHT_FLUSH;
     if ((session->rights & required_right) == 0u)
         return response_finish(response, &packet, service,
                                HIOS_BLOCK_SERVICE_PERMISSION_DENIED, 0u, 0u);
+
+    if (packet.opcode == HIOS_BLOCK_SERVICE_OP_INFO) {
+        (void)response_finish(response, &packet, service,
+                              HIOS_BLOCK_SERVICE_OK, 0u, 0u);
+        response->volume_id = session->volume_id;
+        response->volume_block_count = session->block_count;
+        response->volume_generation = session->volume_generation;
+        response->block_size = provider->block_size;
+        uint32_t transfer_limit = provider->max_transfer_blocks;
+        if (transfer_limit > HIOS_BLOCK_MAX_TRANSFER_BLOCKS)
+            transfer_limit = HIOS_BLOCK_MAX_TRANSFER_BLOCKS;
+        if ((uint64_t)transfer_limit > session->block_count)
+            transfer_limit = (uint32_t)session->block_count;
+        response->max_transfer_blocks = transfer_limit;
+        response->supported_rights = session->rights;
+        return HIOS_BLOCK_SERVICE_OK;
+    }
 
     if (packet.opcode == HIOS_BLOCK_SERVICE_OP_FLUSH) {
         const hios_block_provider_status_t provider_status =
