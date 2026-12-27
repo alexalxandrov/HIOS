@@ -71,10 +71,11 @@ hios_jbd2_status_t hios_jbd2_parse_superblock(
         candidate.start_block >= candidate.max_length_blocks ||
         (candidate.start_block != 0u &&
          candidate.start_block < candidate.first_log_block) ||
+        (candidate.start_block == 0u &&
+         candidate.head_block >= candidate.max_length_blocks) ||
         candidate.number_of_users != 1u ||
         (uint64_t)candidate.max_length_blocks * candidate.block_size >
-            journal_file_bytes ||
-        candidate.head_block >= candidate.max_length_blocks)
+            journal_file_bytes)
         return HIOS_JBD2_BAD_GEOMETRY;
 
     if ((candidate.feature_compat & ~JBD2_KNOWN_COMPAT) != 0u ||

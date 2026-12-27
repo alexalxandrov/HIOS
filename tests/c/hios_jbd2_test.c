@@ -74,6 +74,16 @@ static int test_active_log_and_error_are_reported_not_replayed(void)
     CHECK(result.start_block == 4u);
     CHECK(result.error_code == 5u);
     CHECK(result.replay_supported == 0u);
+    /* s_head is undefined for a non-empty log; it must not be trusted. */
+    put_be32(superblock + 0x58u, UINT32_MAX);
+    CHECK(hios_jbd2_parse_superblock(superblock, sizeof(superblock),
+          1024u, UINT64_C(128) * 1024u, expected_uuid, &result) == HIOS_JBD2_OK);
+
+    make_superblock();
+    put_be32(superblock + 0x58u, UINT32_MAX);
+    CHECK(hios_jbd2_parse_superblock(superblock, sizeof(superblock),
+          1024u, UINT64_C(128) * 1024u, expected_uuid, &result) ==
+          HIOS_JBD2_BAD_GEOMETRY);
     return 0;
 }
 
