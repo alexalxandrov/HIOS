@@ -292,9 +292,17 @@ int main(void)
     image.read_result = HIOS_BLOCK_PROVIDER_OK;
     request_init(&request, HIOS_BLOCK_SERVICE_OP_READ, 6u,
                  reader_session, 0u, 1u, IMAGE_BLOCK_SIZE);
-    CHECK(hios_block_service_dispatch(&service, UINT64_C(0xb22),
-          &request, &response, buffer, sizeof(buffer)) ==
-          HIOS_BLOCK_SERVICE_DEVICE_GONE);
+    const hios_block_service_status_t gone_again =
+        hios_block_service_dispatch(&service, UINT64_C(0xb22),
+                                   &request, &response, buffer, sizeof(buffer));
+    if (gone_again != HIOS_BLOCK_SERVICE_DEVICE_GONE) {
+        fprintf(stderr,
+                "DEVICE_GONE_RETRY status=%d device_state=%u session=%llu seq=%llu response=%d\\n",
+                (int)gone_again, (unsigned)service.device_state,
+                (unsigned long long)reader_session,
+                (unsigned long long)request.sequence, (int)response.status);
+    }
+    CHECK(gone_again == HIOS_BLOCK_SERVICE_DEVICE_GONE);
 
     /* Timeout quarantines the provider; it is not interpreted as cancellation. */
     {
