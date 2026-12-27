@@ -2251,7 +2251,7 @@ static int hios_resource_accounting_initialize(void)
         !SETQ(HIOS_RESOURCE_DISPLAY_ID,HIOS_RESOURCE_NOTIFICATIONS,1) ||
         !SETQ(HIOS_RESOURCE_VFS_ID,HIOS_RESOURCE_TCB,1) ||
         !SETQ(HIOS_RESOURCE_VFS_ID,HIOS_RESOURCE_CSPACE_SLOTS,cspace_slots) ||
-        !SETQ(HIOS_RESOURCE_VFS_ID,HIOS_RESOURCE_FRAMES,rx_frames + 4u) ||
+        !SETQ(HIOS_RESOURCE_VFS_ID,HIOS_RESOURCE_FRAMES,rx_frames + 5u) ||
         !SETQ(HIOS_RESOURCE_VFS_ID,HIOS_RESOURCE_PAGE_TABLES,4) ||
         !SETQ(HIOS_RESOURCE_VFS_ID,HIOS_RESOURCE_ENDPOINTS,0) ||
         !SETQ(HIOS_RESOURCE_VFS_ID,HIOS_RESOURCE_NOTIFICATIONS,0) ||
@@ -3356,9 +3356,12 @@ static int prepare_service_vspace(seL4_CPtr service_source,
         return -1;
     }
 
-    if (ctx->server &&
-        service_retype_dispatch(ctx,service_source, seL4_X86_4K, 0,
-                              ctx->slots[HIOS_SVC_PRIVATE], "server_private_frame",
+    if ((ctx->server || ctx->role == HIOS_SERVICE_VFS_ROLE) &&
+        service_retype_dispatch(ctx, service_source, seL4_X86_4K, 0,
+                              ctx->slots[HIOS_SVC_PRIVATE],
+                              ctx->role == HIOS_SERVICE_VFS_ROLE
+                                  ? "vfs_private_snapshot_frame"
+                                  : "server_private_frame",
                               HIOS_RESOURCE_FRAMES, 1) != 0) {
         return -1;
     }
@@ -3491,6 +3494,17 @@ static int prepare_service_vspace(seL4_CPtr service_source,
                                  seL4_ReadWrite, "server_private_rw_nx") != 0) {
             return -1;
         }
+    } else if (ctx->role == HIOS_SERVICE_VFS_ROLE) {
+        if (service_zero_dispatch(ctx, ctx->slots[HIOS_SVC_PRIVATE],
+                                  HIOS_SERVICE_STAGING_VADDR, false, NULL) != 0 ||
+            service_map_dispatch(ctx, ctx->slots[HIOS_SVC_PRIVATE],
+                                 ctx->slots[HIOS_SVC_PML4],
+                                 HIOS_VFS_SERVICE_PRIVATE_SNAPSHOT_VADDR,
+                                 seL4_ReadWrite, "vfs_private_snapshot_rw_nx") != 0) {
+            puts("HIOS_VFS_PRIVATE_STORE_MAP_ERROR");
+            return -1;
+        }
+        puts("HIOS_VFS_PRIVATE_STORE_MAP_PASS vaddr=0x611000 rw_nx=1 owner=vfs_tcb only=1");
     }
 
     const seL4_Error configure =
