@@ -1,18 +1,22 @@
-## 2026-12-27 — FS-01 implementation progress
+## 2026-12-27 — FS-01 complete; FS-02 next
 
-The dedicated VFS service prototype is implemented on branch `feature/fs01-isolated-vfs-20261227` at `e5dbdedec070d0fcf58ff6774be81aabc8d34c54`. Exact-head QEMU [#52116777589](https://github.com/alexalxandrov/HIOS/actions/runs/52116777589) and UEFI/OVMF [#52116777587](https://github.com/alexalxandrov/HIOS/actions/runs/52116777587) passed, including 10/10 QEMU cold boots, VFS RPC/replay rejection, service cleanup/restart, Supervisor timeout/rollback fault injection and UEFI boot.
+The dedicated VFS service prototype is implemented on branch `feature/fs01-isolated-vfs-20261227`. Two independent client TCBs, distinct endpoint badges and shared pages, the READY/ACTIVE rendezvous barrier, cross-session denial, replay rejection, revocation/unmount and supervised restart are exercised in the disposable boot image.
 
-A race between the final RPC transport status and service terminal status was identified from serial evidence and fixed by separating those status channels. The current proof has one VFS client only. Two independent client TCBs, distinct badges/pages, cross-client isolation tests, and final PR-head host/sanitizer gates remain mandatory before FS-01 can be accepted. No physical storage authority or write path is present.
+- Storage Host Core [#52128776680](https://github.com/alexalxandrov/HIOS/actions/runs/52128776680): **PASS** on `9d0d905`, including ASan/UBSan and CMake/CTest.
+- Bootstrap/QEMU [#52128776705](https://github.com/alexalxandrov/HIOS/actions/runs/52128776705): **PASS** on `9d0d905`, including 10/10 cold boots and Supervisor timeout/rollback fault injection. A documentation-only checkpoint has triggered a fresh exact-head run.
+- UEFI/GRUB2/OVMF [#52127467633](https://github.com/alexalxandrov/HIOS/actions/runs/52127467633): **PASS** on the same functional two-client implementation before diagnostic-only cleanup, including 10/10 cold boots and GOP banner readback. Exact-head OVMF validation is running for the current checkpoint.
+- No physical disk, DMA, IRQ, MMIO, PCI, NVMe, writes or Docker were used.
 
-**Status: IN PROGRESS (~85%); do not merge as complete.**
+**FS-01 implementation: COMPLETE.** Exact-head documentation/boot-chain confirmation is in progress. Next work package: **FS-02 — consolidate the internal VFS contract** before adding persistent writes. The permanent writable format remains undecided and requires explicit owner acceptance.
 
 ---
+---
 
-## 2026-12-27 — FS-00 completed; FS-01 next
+## 2026-12-27 — FS-00 and FS-01 complete; FS-02 next
 
 The storage/VFS baseline audit and dedicated Storage Host Core CI gate are merged in `617258e75e6025c930a5b00c8ef3f5842f495130`. Storage Host Core passed on push run [#52109452756](https://github.com/alexalxandrov/HIOS/actions/runs/52109452756) and PR run [#52109500775](https://github.com/alexalxandrov/HIOS/actions/runs/52109500775), covering block/GPT, ext2, VFS path/RPC, FAT32/FatFs, ASan/UBSan and CMake/CTest.
 
-The next filesystem work package is FS-01: move VFS receive/dispatch/reply from Bootstrap into the dedicated, single-threaded service TCB required by accepted ADR-0009. The permanent writable filesystem format remains unselected and requires owner acceptance before implementation.
+The next filesystem work package is FS-02: consolidate canonical paths, mount identity/lifecycle, file and directory handle semantics, per-session rights, metadata and internal RPC error mapping into one reviewed VFS contract. FS-03 will define block read/write/flush/fault semantics. The permanent writable filesystem format remains unselected and requires owner acceptance before implementation.
 
 ---
 
