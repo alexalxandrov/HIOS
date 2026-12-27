@@ -1,6 +1,7 @@
 /* HIOS ext4 read-only extent backend tests. SPDX-License-Identifier: MIT. */
 #include "hios_ext4.h"
 #include "hios_jbd2.h"
+#include "hios_vfs_recovery_store.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -808,6 +809,9 @@ static int test_recovery_snapshot_reparses_jbd2_superblock(void)
     uint8_t scan_workspace[FS_BLOCK_SIZE * 2u];
     hios_jbd2_plan_entry_t snapshot_entries[4];
     hios_ext4_recovery_snapshot_t snapshot;
+    hios_vfs_recovery_store_t private_store;
+    hios_ext4_recovery_snapshot_t stored_summary;
+    hios_jbd2_plan_entry_t stored_entry;
 
     build_internal_journal_image();
     CHECK(hios_ext4_journal_reader_open(
@@ -988,7 +992,37 @@ static int test_internal_journal_reader_and_jbd2_scanner_integration(void)
     CHECK(snapshot_entries[1].kind == HIOS_JBD2_PLAN_REVOKE);
     CHECK(snapshot_entries[1].target_block == 10u);
 
+    /*
+     * Exercise the real ext4/JBD2 snapshot output through the VFS store API.
+     * The image is synthetic; the store is a separate bounded copy target.
+     */
+    CHECK(hios_vfs_recovery_store_init(
+          &private_store, sizeof(private_store)) == HIOS_VFS_RECOVERY_STORE_OK);
+    CHECK(hios_vfs_recovery_store_commit(
+          &private_store, sizeof(private_store), &snapshot,
+          snapshot_entries, snapshot.entry_count) == HIOS_VFS_RECOVERY_STORE_OK);
+    snapshot_entries[0].target_block = 999u;
+    CHECK(hios_vfs_recovery_store_read_summary(
+          &private_store, sizeof(private_store), &stored_summary) ==
+          HIOS_VFS_RECOVERY_STORE_OK);
+    CHECK(stored_summary.filesystem_uuid[0] == 0x10u);
+    CHECK(stored_summary.journal_uuid[15] == 0x1fu);
+    CHECK(stored_summary.entry_count == 2u);
+    CHECK(hios_vfs_recovery_store_read_entry(
+          &private_store, sizeof(private_store), 0u, &stored_entry) ==
+          HIOS_VFS_RECOVERY_STORE_OK);
+    CHECK(stored_entry.target_block == 9u);
+    CHECK(stored_entry.kind == HIOS_JBD2_PLAN_DATA);
+    CHECK(hios_vfs_recovery_store_read_entry(
+          &private_store, sizeof(private_store), 1u, &stored_entry) ==
+          HIOS_VFS_RECOVERY_STORE_OK);
+    CHECK(stored_entry.target_block == 10u);
+    CHECK(stored_entry.kind == HIOS_JBD2_PLAN_REVOKE);
+    CHECK(hios_vfs_recovery_store_clear(
+          &private_store, sizeof(private_store)) == HIOS_VFS_RECOVERY_STORE_OK);
+
     /* A modified caller-owned candidate is not accepted as authorization. */
+    snapshot_entries[0].target_block = 9u;
     plan[0].tag_flags ^= UINT32_C(0x00000001);
     CHECK(hios_ext4_journal_reader_build_recovery_snapshot(
           &reader, 7u, scan_workspace, sizeof(scan_workspace),
