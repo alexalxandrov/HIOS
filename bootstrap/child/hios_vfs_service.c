@@ -252,6 +252,12 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
             shared->response.version = HIOS_VFS_RPC_VERSION;
             shared->response.status = HIOS_VFS_RPC_BAD_ENVELOPE;
         }
+        shared->legacy[0] = (uint64_t)(uint32_t)request_index;
+        shared->legacy[1] = (uint64_t)(int64_t)rpc_status;
+        shared->legacy[2] = hios_vfs_service_rpc.clients[0].last_sequence;
+        shared->legacy[3] = shared->request.sequence;
+        shared->legacy[4] = (uint64_t)(int64_t)shared->response.status;
+        shared->legacy[5] = (uint64_t)badge;
         shared->transport_status = (int32_t)rpc_status;
         __asm__ volatile("mfence" ::: "memory");
         /*
