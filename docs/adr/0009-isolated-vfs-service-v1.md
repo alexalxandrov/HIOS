@@ -55,6 +55,12 @@ Residual:
 
 No external code is imported by this ADR. Existing HIOS-owned VFS and RPC sources retain their current SPDX notices. Any future donor backend requires exact-revision, file-level license/provenance review and a component record.
 
+## Implementation progress (2026-12-27)
+
+The implementation branch `feature/fs01-isolated-vfs-20261227` currently demonstrates a dedicated VFS TCB, separate CSpace/VSpace, receive-only endpoint, one private client page, read-only fixture RPC, replay rejection, session revocation/unmount, supervised restart and exact-head QEMU/OVMF success (`e5dbded`; QEMU run [#52116777589](https://github.com/alexalxandrov/HIOS/actions/runs/52116777589), OVMF run [#52116777587](https://github.com/alexalxandrov/HIOS/actions/runs/52116777587)).
+
+This is **partial implementation evidence**, not acceptance. The required two-client distinct-page/badge and cross-client isolation tests, plus exact-head host/sanitizer gates, remain open. ADR status remains accepted for the limited prototype scope; implementation completion is not yet claimed.
+
 ## Validation and acceptance
 
 The implementation must satisfy the host, sanitizer, QEMU, fault-injection, restart/revocation and UEFI/OVMF gates in the linked implementation plan on the exact PR head. Physical Target 001 qualification is separate and is not implied by emulator results.
