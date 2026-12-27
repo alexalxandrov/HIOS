@@ -1,6 +1,6 @@
 # HIOS ext4 profile probe and read-only metadata backend
 
-- **Status:** FS-05 IMPLEMENTING — read-only ext4 metadata/VFS backend, group audit, journal-binding extraction and JBD2 superblock integrity parser.
+- **Status:** FS-05 IMPLEMENTING — read-only ext4 metadata/VFS backend, group audit, internal journal inode inspection and JBD2 superblock integrity parser.
 - **Local provenance:** HIOS-owned code, SPDX-License-Identifier: MIT.
 - **Upstream imported:** none. On-disk structure interpretation is based on published ext4/JBD2 format documentation; no Linux/e2fsprogs source was copied.
 - **Related:** [ADR-0012](../adr/0012-writable-filesystem-format.md), [filesystem roadmap](../research/HIOS-FILESYSTEM-END-TO-END-ROADMAP.md), [JBD2 recovery design](../research/HIOS-EXT4-JBD2-RECOVERY-DESIGN-20261227.md).
@@ -35,14 +35,14 @@ The ext4-side `hios_ext4_journal_binding_parse` extracts the journal reference f
 - `s_journal_inum == 0` with `s_journal_dev` non-zero is classified as an external journal device and requires a non-zero `s_journal_uuid`;
 - both locators zero while HAS_JOURNAL is set, both non-zero, a stale locator without HAS_JOURNAL, an out-of-range inode or an external journal without UUID are rejected.
 
-The UUID bytes are returned verbatim. The parser does not infer how an internal journal inode's JBD2 UUID should be bound, does not access the external device and does not read the internal journal inode. HIOS policy rejects external journals. The active ext4 mount continues to reject HAS_JOURNAL/RECOVER.
+The parser returns the external journal UUID bytes verbatim. HIOS rejects external journals. For an internal journal inode, the separate inspection path reads the first JBD2 superblock and compares its s_uuid with the ext4 filesystem s_uuid; it does not use ext4 s_journal_uuid for this binding. The active ext4 mount continues to reject HAS_JOURNAL/RECOVER.
 
 Neither parser scans descriptor/data/revoke/commit records, verifies transaction/tag/commit checksums, infers journal cleanliness or replays transactions.
 
 ## Explicit non-goals
 
 This is not a writable filesystem. It does not:
-- open and validate the internal journal inode or resolve its extent map;
+- validate the complete internal journal inode extent map and full logical coverage (the initial path currently maps and reads only the first JBD2 superblock);
 - write blocks or change inode/directory metadata;
 - allocate/free blocks or update bitmaps;
 - scan/replay JBD2 transactions or recover interrupted writes;
@@ -51,7 +51,7 @@ This is not a writable filesystem. It does not:
 - validate ext4 metadata checksums (metadata_csum remains rejected);
 - access a physical storage device.
 
-A writable mount remains prohibited until ext4 feature/checksum policy, internal journal inode resolution, transaction scanner/recovery, write ordering/FLUSH semantics, allocator, formatter, offline checker and crash-injection gates are complete.
+A writable mount remains prohibited until ext4 feature/checksum policy, full journal inode extent-map validation, transaction scanner/recovery, write ordering/FLUSH semantics, allocator, formatter, offline checker and crash-injection gates are complete.
 
 ## Tests and exact-head validation
 

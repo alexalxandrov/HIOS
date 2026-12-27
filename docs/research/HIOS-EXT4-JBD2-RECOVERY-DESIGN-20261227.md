@@ -32,20 +32,20 @@ For checksum-v2/v3, `s_checksum` is the big-endian 32-bit value at offset `0xFC)
 
 For legacy checksum-v1, the parser records the feature but does not claim the JBD2 superblock CRC32C was verified. It reports `checksum_verified = 1` only when v2/v3 CRC32C passes. It deliberately has no `clean` boolean and never supports replay.
 
-### Ext4 journal reference extraction
+### Ext4 journal reference extraction and internal UUID binding
 
 `hios_ext4_journal_binding_parse` reads the ext4 `s_journal_inum`, `s_journal_dev` and `s_journal_uuid` fields from a 1024-byte superblock:
 - HAS_JOURNAL + non-zero inode + zero device => internal journal inode;
 - HAS_JOURNAL + zero inode + non-zero device + non-zero UUID => external journal device;
 - empty/conflicting locators, stale locators without HAS_JOURNAL, an inode outside `s_inodes_count`, or an external reference without UUID => corrupt metadata.
 
-This parser returns the UUID bytes verbatim. It does not establish how an internal inode journal's JBD2 `s_uuid` should be bound to the ext4 superblock fields. It does not read or map the internal journal inode, and it does not open an external journal device. HIOS policy rejects external journal devices for the first release.
+This parser returns the external journal UUID bytes verbatim. The internal-journal path is separate: e2fsprogs initializes an internal JBD2 superblock s_uuid from the ext4 filesystem s_uuid; the external path instead copies the journal superblock UUID into ext4 s_journal_uuid. HIOS uses ext4 s_uuid for internal binding and reserves s_journal_uuid for the external-device case. The synthetic test verifies that a mismatch is rejected even when the JBD2 UUID matches the external journal UUID field. Public reference: [e2fsprogs journal superblock initialization](https://github.com/tytso/e2fsprogs/blob/76b5934a82daa43cd54125c7f31c66139c49bd3c/lib/ext2fs/mkjournal.c). No e2fsprogs code was imported.
 
 ### Still not implemented
 
 The current JBD2/ext4 journal code does **not**:
-- open and validate the internal journal inode's type, link count, size or extents;
-- establish the internal journal UUID-binding rule;
+- validate the complete internal journal inode extent map and logical coverage (the current inspection path validates the inode and reads its initial JBD2 superblock only);
+- scan descriptor/data/revoke/commit/fast-commit records and verify transaction-level integrity;
 - parse descriptor, data, revoke, commit or fast-commit records;
 - verify transaction/tag/commit/revoke checksums;
 - determine whether all committed transactions are checkpointed;
@@ -55,8 +55,8 @@ The active ext4 mount continues to reject journaled and recovery-required volume
 
 ## Required recovery phases before writable ext4
 
-1. **J0 — internal journal inode resolution:** resolve `s_journal_inum` through the read-only inode path; validate regular-file mode, link count, size, flags, extent depth, full logical coverage and physical bounds. Support internal inode journals only; reject external/shared devices.
-2. **J1 — journal block binding/integrity:** locate the JBD2 superblock at logical journal block zero through the validated journal inode extent map; decide the precise expected `s_uuid` binding for internal journals; verify the JBD2 superblock CRC32C and pin the accepted feature profile.
+1. **J0 — internal journal inode resolution:** resolve `s_journal_inum` through the read-only inode path; validate regular-file mode, allocation bit, link count, size and i_blocks; map/read the first JBD2 superblock. The full extent map, logical coverage and reserved-block alias audit remain outstanding. Support internal inode journals only; reject external/shared devices.
+2. **J1 — journal block binding/integrity:** locate the JBD2 superblock at logical journal block zero through the internal journal inode. Implemented: JBD2 s_uuid must match ext4 filesystem s_uuid; ext4 s_journal_uuid is reserved for the external journal device. CRC32C is verified for checksum-v2/v3. Remaining: full inode extent coverage, exact supported JBD2 feature profile and transaction checksum policy.
 3. **J2 — transaction scanner:** bounded ring traversal with wrap-around; enforce sequence progression; parse descriptor tags, data blocks, revoke records and commit blocks; verify all required checksums; reject 64-bit tags, async commit and fast commit until explicitly implemented.
 4. **J3 — recovery plan (read-only):** produce an immutable list of committed transactions and revocations to replay, validate destination blocks against volume bounds and reserved metadata regions, and fail closed on gaps, duplicate/conflicting sequence IDs, malformed tags or checksum failure. No writes.
 5. **J4 — disposable-image replay:** replay only committed, checksum-valid transactions. Define exact write/FLUSH barriers for descriptor, data, commit, checkpoint and superblock transitions. Inject power loss after every write/flush boundary and verify idempotent recovery.

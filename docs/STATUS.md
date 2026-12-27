@@ -1,24 +1,24 @@
-## 2026-12-27 — FS-05 ext4 read-only backend + JBD2 integrity/J0 binding; ADR-0012 accepted
+## 2026-12-27 — FS-05 ext4 read-only backend + JBD2 internal journal binding; ADR-0012 accepted
 
 Implementation branch: `feature/fs01-isolated-vfs-20261227`.  
-Current validated source checkpoint: `bf5c3a594799d8280d4d09112f4b892356c55d58`.
+Current validated source checkpoint: `513e22a86c0b29481e92f294260da7d40f45813b`.
 
 - **ADR-0012: ACCEPTED by the project owner.** One primary ext4 volume for HIOS root/system/state/apps/user data; EFI System Partition remains separately FAT32 and read-only in HIOS; littlefs rejected; GPL/donor code reviewed case by case.
 - **FS-00–FS-04: COMPLETE** at their documented audit, service-prototype, contract and decision gates.
-- **FS-05: IN PROGRESS — approximately 58% of the phase.** HIOS-owned read-only ext4 probe/backend covers superblock, bounded multi-group descriptors/bitmaps, inode/extent reads, sparse files, classic linear directories and common read-only VFS namespace. JBD2 v2 superblock parser verifies CRC32C for checksum-v2/v3. A separate ext4-superblock parser now distinguishes an internal journal inode from an external journal device and validates the reference fields.
-- **Exact-head Storage Host Core push #52166514574 and PR #52166518790: PASS.** ASan/UBSan passed; CMake/CTest **12/12 PASS**. Evidence: `HIOS_EXT4_PROFILE_TEST_PASS checks=37`, `HIOS_JBD2_SUPERBLOCK_TEST_PASS checks=37`, `HIOS_EXT4_READONLY_TEST_PASS checks=1119`, `HIOS_VFS_EXT4_BACKEND_TEST_PASS checks=25`.
-- **Exact-head Resource Accounting #52166518802, Python host tests #52166518808 and hosted-refinement workflow #52166518797: PASS.** The X64 proof checkpoint was skipped; no formal proof is claimed.
-- **QEMU #52166518810 and UEFI/GRUB2/OVMF #52166518860 were still in progress** at this checkpoint; no PASS claim is made for them yet.
-- The J0 binding parser only extracts and checks ext4 superblock journal references. It does not open the internal inode, resolve its extents, read the JBD2 block, or bind/compare the journal UUID. External journal devices are recognized but remain unsupported by HIOS policy.
-- The ext4 mount continues to reject journaled/recovery-required volumes. No transaction scan/replay, allocator mutation, ext4 writes, formatter, offline checker or recovery implementation exists.
-- No Linux/e2fsprogs source was imported. HIOS ext4/JBD2 code is MIT-licensed project code based on public on-disk documentation; future donor code remains case-by-case reviewed.
+- **FS-05: IN PROGRESS — approximately 62% of the phase.** HIOS-owned read-only ext4 profile/backend covers bounded multi-group descriptors/bitmaps, inode and extent reads, sparse files, linear directories and the read-only VFS namespace. JBD2 v2 superblock parser verifies CRC32C for checksum-v2/v3. J0 now resolves the internal journal inode through its inode bitmap, validates regular-file mode/link count/size/i_blocks, maps and reads the first journal block, then validates JBD2 superblock UUID and CRC.
+- **Exact-head Storage Host Core push #52169570095 and PR #52169574935: PASS.** ASan/UBSan passed; CMake/CTest **12/12 PASS**. Evidence: `HIOS_JBD2_SUPERBLOCK_TEST_PASS checks=37`, `HIOS_EXT4_PROFILE_TEST_PASS checks=38`, `HIOS_EXT4_READONLY_TEST_PASS checks=1143`, `HIOS_VFS_EXT4_BACKEND_TEST_PASS checks=25`.
+- **Exact-head Python host tests #52169575026 and Resource Accounting #52169574892: PASS.** Hosted-refinement lint was still running at this snapshot; X64 proof checkpoint was skipped, so no formal-proof claim is made.
+- **QEMU #52169574915 and UEFI/GRUB2/OVMF #52169574944 were still running** at this checkpoint; no PASS claim is made for them.
+- **UUID binding rule corrected and tested:** `s_journal_uuid` belongs to the external journal-device binding. For an internal inode journal, JBD2 `s_uuid` is checked against ext4 filesystem `s_uuid`. A test that substitutes the external-journal UUID is rejected with `HIOS_JBD2_UUID_MISMATCH`.
+- The J0 reader currently validates and reads the first journal block/superblock only. Full-map validation of every journal inode extent and coverage remains open before transaction scanning. The ext4 mount continues to reject `HAS_JOURNAL`/`RECOVER`.
+- No JBD2 descriptor/data/revoke/commit scan, transaction checksum validation, immutable recovery plan, replay, allocation/free mutation, ext4 writes, formatter, offline checker or recovery engine exists.
+- No Linux/e2fsprogs source was imported. HIOS code remains independently authored MIT-licensed code; upstream format/source references were consulted only to verify on-disk semantics.
 - No physical disk, NVMe controller, EFI partition, firmware, partition table, DMA, PCI, MMIO or IRQ was accessed or modified. All tests use synthetic disposable images / hosted CI fixtures.
-- **Overall FS roadmap: approximately 51% (5.58 of 11 phase-equivalents by equal phase weighting).** This is a phase-deliverable estimate, not source-code completeness, production readiness, hardware qualification or formal verification.
+- **Overall FS roadmap: approximately 51% (5.62 of 11 phase-equivalents by equal phase weighting).** This is a phase-deliverable estimate, not source-code completeness, production readiness, hardware qualification or formal verification.
 
-Next J0 gates: resolve the internal journal inode through the ext4 inode/extent path, validate its type/link/size and full extent map, and locate the JBD2 superblock within that journal file. Only then begin a bounded read-only journal ring scanner. Replay and writes remain separately gated on transaction semantics, allocator, formatter/checker/recovery and disposable-image crash testing.
+Next FS-05 gates: validate the full internal journal inode extent map and logical coverage, check that the entire journal lies in the ext4 volume and does not alias reserved filesystem metadata, pin the supported JBD2 feature subset, then implement a bounded read-only ring scanner for descriptor/revoke/commit records. No replay or writable mount yet.
 
 ---
-
 ---
 
 ## 2026-12-27 — FS-01 isolated VFS service: implementation and emulator acceptance complete
