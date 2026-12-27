@@ -955,6 +955,110 @@ static int test_internal_journal_external_extent_and_inode_allocation(void)
     return 0;
 }
 
+static void build_backup_super_journal_image(void)
+{
+    memset(disk, 0, sizeof(disk));
+    uint8_t *super =
+        disk + (size_t)PARTITION_START * DEVICE_BLOCK_SIZE + 1024u;
+    put32(super + 0x00u, 64u);
+    put32(super + 0x04u, 129u);
+    put32(super + 0x08u, 0u);
+    put32(super + 0x0cu, 112u);
+    put32(super + 0x10u, 62u);
+    put32(super + 0x14u, 1u);
+    put32(super + 0x18u, 0u);
+    put32(super + 0x1cu, 0u);
+    put32(super + 0x20u, 64u);
+    put32(super + 0x28u, 32u);
+    put16(super + 0x38u, UINT16_C(0xef53));
+    put16(super + 0x3au, 1u);
+    put32(super + 0x4cu, 1u);
+    put16(super + 0x58u, 128u);
+    put32(super + 0x60u, UINT32_C(0x0042));
+    put32(super + 0x64u, UINT32_C(0x0001));
+    put32(super + 0x5cu, UINT32_C(0x0004)); /* HAS_JOURNAL */
+    put32(super + 0xe0u, 8u); /* internal journal inode */
+
+    uint8_t *gdt = fs_block(2u);
+    put32(gdt + 0u, 3u);
+    put32(gdt + 4u, 4u);
+    put32(gdt + 8u, 5u);
+    put16(gdt + 12u, 56u);
+    put16(gdt + 14u, 30u);
+
+    put32(gdt + 32u + 0u, 67u);
+    put32(gdt + 32u + 4u, 68u);
+    put32(gdt + 32u + 8u, 69u);
+    put16(gdt + 32u + 12u, 56u);
+    put16(gdt + 32u + 14u, 32u);
+
+    uint8_t *bb0 = fs_block(3u);
+    uint8_t *bb1 = fs_block(67u);
+    memset(bb0, 0xff, FS_BLOCK_SIZE);
+    memset(bb1, 0xff, FS_BLOCK_SIZE);
+    for (uint32_t bit = 8u; bit < 64u; ++bit) {
+        bb0[bit / 8u] &= (uint8_t)~(1u << (bit % 8u));
+        bb1[bit / 8u] &= (uint8_t)~(1u << (bit % 8u));
+    }
+
+    uint8_t *ib0 = fs_block(4u);
+    uint8_t *ib1 = fs_block(68u);
+    memset(ib0, 0u, FS_BLOCK_SIZE);
+    memset(ib1, 0u, FS_BLOCK_SIZE);
+    for (uint32_t bit = 32u; bit < FS_BLOCK_SIZE * 8u; ++bit) {
+        ib0[bit / 8u] |= (uint8_t)(1u << (bit % 8u));
+        ib1[bit / 8u] |= (uint8_t)(1u << (bit % 8u));
+    }
+    ib0[1u / 8u] |= (uint8_t)(1u << (1u % 8u)); /* inode 2 */
+    ib0[7u / 8u] |= (uint8_t)(1u << (7u % 8u)); /* inode 8 */
+
+    uint8_t *journal_inode = fs_block(5u) + 7u * 128u;
+    make_inode(journal_inode, UINT16_C(0x81a0), 8u * FS_BLOCK_SIZE, 8u);
+    put16(journal_inode + 26u, 1u);
+    put32(journal_inode + 28u, 16u);
+    make_extent_leaf(journal_inode + 40u, 0u, 8u, 65u);
+}
+
+static int test_journal_rejects_primary_backup_and_reserved_metadata(void)
+{
+    hios_block_device_t device = make_device();
+    uint8_t journal_super[HIOS_JBD2_SUPERBLOCK_BYTES];
+    hios_ext4_journal_inode_info_t journal_info;
+    uint8_t *super;
+    uint8_t *inode;
+
+    build_internal_journal_image();
+    inode = fs_block(5u) + 7u * 128u;
+    make_extent_leaf(inode + 40u, 0u, 8u, 1u); /* primary superblock */
+    CHECK(hios_ext4_journal_read_superblock(
+          &device, PARTITION_START, PARTITION_BLOCK_COUNT,
+          journal_super, sizeof(journal_super), workspace, sizeof(workspace),
+          &journal_info) == HIOS_EXT4_CORRUPT_METADATA);
+
+    build_internal_journal_image();
+    inode = fs_block(5u) + 7u * 128u;
+    make_extent_leaf(inode + 40u, 0u, 8u, 2u); /* primary GDT */
+    CHECK(hios_ext4_journal_read_superblock(
+          &device, PARTITION_START, PARTITION_BLOCK_COUNT,
+          journal_super, sizeof(journal_super), workspace, sizeof(workspace),
+          &journal_info) == HIOS_EXT4_CORRUPT_METADATA);
+
+    build_internal_journal_image();
+    super = disk + (size_t)PARTITION_START * DEVICE_BLOCK_SIZE + 1024u;
+    put16(super + 0xceu, 1u); /* reserved GDT blocks are not in the profile */
+    CHECK(hios_ext4_journal_read_superblock(
+          &device, PARTITION_START, PARTITION_BLOCK_COUNT,
+          journal_super, sizeof(journal_super), workspace, sizeof(workspace),
+          &journal_info) == HIOS_EXT4_UNSUPPORTED);
+
+    build_backup_super_journal_image();
+    CHECK(hios_ext4_journal_read_superblock(
+          &device, PARTITION_START, PARTITION_BLOCK_COUNT,
+          journal_super, sizeof(journal_super), workspace, sizeof(workspace),
+          &journal_info) == HIOS_EXT4_CORRUPT_METADATA);
+    return 0;
+}
+
 static int test_rejects_bad_inode_and_bounds(void)
 {
     hios_block_device_t device = make_device();
@@ -995,6 +1099,7 @@ int main(void)
         test_internal_journal_inode_validation_fail_closed() != 0 ||
         test_internal_journal_external_extent_and_inode_allocation() != 0 ||
         test_internal_journal_full_extent_map_rejections() != 0 ||
+        test_journal_rejects_primary_backup_and_reserved_metadata() != 0 ||
         test_rejects_bad_inode_and_bounds() != 0)
         return 1;
 
