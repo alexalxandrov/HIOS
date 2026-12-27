@@ -17,12 +17,6 @@
 #define HIOS_VFS_SERVICE_CAP_TAG_ENDPOINT 4u
 #define HIOS_VFS_SERVICE_REQUESTS (HIOS_VFS_SERVICE_REQUESTS_PER_CLIENT * HIOS_VFS_SERVICE_CLIENTS)
 
-static void hios_vfs_debug_marker(const char *message)
-{
-    while (*message != '\0') seL4_DebugPutChar(*message++);
-    seL4_DebugPutChar('\n');
-}
-
 typedef struct {
     const char *bytes;
     size_t length;
@@ -166,7 +160,6 @@ static hios_vfs_rpc_shared_page_t *hios_vfs_service_shared_pages[HIOS_VFS_SERVIC
 static void hios_vfs_service_fail(
     hios_vfs_rpc_shared_page_t *shared, int32_t status)
 {
-    hios_vfs_debug_marker("HIOS_VFS_SERVICE_FAIL");
     for (size_t i = 0; i < HIOS_VFS_SERVICE_CLIENTS; ++i) {
         hios_vfs_rpc_shared_page_t *page = hios_vfs_service_shared_pages[i];
         if (page == NULL && i == 0u) page = shared;
@@ -250,12 +243,6 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
         const uint32_t client_index =
             badge == HIOS_VFS_SERVICE_CLIENT_BADGE ? 0u :
             badge == HIOS_VFS_SERVICE_CLIENT_2_BADGE ? 1u : HIOS_VFS_SERVICE_CLIENTS;
-        if (client_index == 0u)
-            hios_vfs_debug_marker("HIOS_VFS_READY_RECEIVED_CLIENT1");
-        else if (client_index == 1u)
-            hios_vfs_debug_marker("HIOS_VFS_READY_RECEIVED_CLIENT2");
-        else
-            hios_vfs_debug_marker("HIOS_VFS_READY_RECEIVED_UNKNOWN_BADGE");
         if (client_index >= HIOS_VFS_SERVICE_CLIENTS ||
             (ready_mask & (1u << client_index)) != 0u ||
             seL4_MessageInfo_get_label(ready) != HIOS_VFS_RPC_ENDPOINT_CLIENT_READY_LABEL ||
@@ -270,7 +257,6 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
     for (size_t i = 0; i < HIOS_VFS_SERVICE_CLIENTS; ++i)
         shared[i]->reserved = HIOS_VFS_RPC_SERVER_ACTIVE_MARKER;
     __asm__ volatile("mfence" ::: "memory");
-    hios_vfs_debug_marker("HIOS_VFS_SERVER_BOTH_CLIENTS_READY");
     int result = 0;
     uint32_t request_counts[HIOS_VFS_SERVICE_CLIENTS] = {0u, 0u};
     for (uint32_t request_index = 0;
@@ -319,16 +305,12 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
     if (request_counts[0] != HIOS_VFS_SERVICE_REQUESTS_PER_CLIENT ||
         request_counts[1] != HIOS_VFS_SERVICE_REQUESTS_PER_CLIENT)
         result = -1;
-    if (result == 0)
-        hios_vfs_debug_marker("HIOS_VFS_SERVER_ALL_REQUESTS_PASS");
     if (hios_vfs_rpc_revoke_client(&hios_vfs_service_rpc, sessions[0]) != HIOS_VFS_OK ||
         hios_vfs_rpc_revoke_client(&hios_vfs_service_rpc, sessions[1]) != HIOS_VFS_OK)
         result = -1;
     if (hios_vfs_namespace_unmount(
             &hios_vfs_service_namespace, mount_id) != HIOS_VFS_OK)
         result = -1;
-    if (result == 0)
-        hios_vfs_debug_marker("HIOS_VFS_SERVER_REVOKE_UNMOUNT_PASS");
 
     for (size_t i = 0; i < HIOS_VFS_SERVICE_CLIENTS; ++i) {
         shared[i]->legacy[HIOS_VFS_RPC_SERVICE_STATUS_LEGACY_SLOT] = result == 0
