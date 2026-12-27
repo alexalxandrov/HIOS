@@ -17,6 +17,8 @@ on:
       - 'tests/c/hios_block_service_test.c'
       - 'tests/c/hios_block_image_file_test.c'
       - 'tests/c/hios_ext2_test.c'
+      - 'tests/c/hios_ext4_profile_test.c'
+      - 'tests/c/hios_ext4_readonly_test.c'
       - 'tests/c/hios_storage_mount_test.c'
       - 'tests/c/hios_vfs_test.c'
       - 'tests/c/hios_vfs_rpc_test.c'
@@ -31,6 +33,8 @@ on:
       - 'tests/c/hios_fatfs_test.c'
       - 'tests/c/hios_storage_test.c'
       - 'tests/c/hios_ext2_test.c'
+      - 'tests/c/hios_ext4_profile_test.c'
+      - 'tests/c/hios_ext4_readonly_test.c'
       - 'tests/c/hios_storage_mount_test.c'
       - 'tests/c/hios_vfs_test.c'
       - 'tests/c/hios_vfs_rpc_test.c'
@@ -106,7 +110,7 @@ jobs:
             services/vfs/src/hios_vfs_rpc.c \
             -o "$RUNNER_TEMP/hios-vfs-rpc-test"
           "$RUNNER_TEMP/hios-vfs-rpc-test"
-      - name: Run GPT and ext2 tests under ASan and UBSan
+      - name: Run storage service and filesystem parser tests under ASan and UBSan
         run: |
           set -Eeuo pipefail
           gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
