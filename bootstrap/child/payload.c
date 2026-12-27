@@ -337,6 +337,17 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(
         HIOS_VFS_RPC_ENDPOINT_CLIENT_READY_LABEL, 0, 0, 0),
         seL4_Null, seL4_Null, seL4_Null, seL4_Null);
     hios_child_debug_marker("HIOS_VFS_CLIENT_READY_SENT");
+    uint32_t active_polls = 0u;
+    for (; active_polls < 1000000u; ++active_polls) {
+        if (shared->reserved == HIOS_VFS_RPC_SERVER_ACTIVE_MARKER)
+            break;
+        if (shared->reserved == HIOS_VFS_RPC_SERVER_FAILED_MARKER)
+            return -1105;
+        seL4_Yield();
+    }
+    if (shared->reserved != HIOS_VFS_RPC_SERVER_ACTIVE_MARKER)
+        return -1106;
+    hios_child_debug_marker("HIOS_VFS_CLIENT_ACTIVE_PASS");
 
     if (hios_vfs_rpc_client_call(shared, 1u, HIOS_VFS_RPC_OP_STAT,
             "/hello.txt", 10u, 0u, 0u, 0u, HIOS_VFS_RPC_OK) != 0 ||
