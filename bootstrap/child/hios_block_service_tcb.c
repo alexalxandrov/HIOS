@@ -20,14 +20,18 @@ typedef struct {
     uint8_t durable_image[HIOS_BLOCK_TCB_IMAGE_BYTES];
 } hios_block_tcb_image_t;
 
-static hios_block_tcb_image_t hios_block_tcb_image;
-static hios_block_provider_t hios_block_tcb_provider;
-static hios_block_service_t hios_block_tcb_service;
-
+/*
+ * The service is single-threaded and never returns from its entrypoint.
+ * Keep the mutable image, provider descriptor and policy state in the
+ * private TCB stack, not in the child ELF's one-page writable data segment.
+ */
 _Static_assert(sizeof(hios_block_tcb_image_t) +
                sizeof(hios_block_provider_t) +
-               sizeof(hios_block_service_t) + 256u <= 3072u,
-               "Block Service static state must fit its private RW/NX data page");
+               sizeof(hios_block_service_t) +
+               HIOS_BLOCK_TCB_TEST_BLOCK_SIZE +
+               sizeof(hios_block_service_request_t) +
+               sizeof(hios_block_service_response_t) + 1024u <= 4096u,
+               "Block Service working set plus call reserve must fit one private stack page");
 
 static hios_block_provider_status_t hios_block_tcb_read(
     void *context, uint64_t lba, uint32_t block_count,
@@ -121,26 +125,27 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
     if (generation == 0u || !hios_block_tcb_cspace_valid())
         hios_block_tcb_fail(shared, 1u);
 
-    memset(&hios_block_tcb_image, 0x31, sizeof(hios_block_tcb_image));
-    memcpy(hios_block_tcb_image.durable_image,
-           hios_block_tcb_image.volatile_image,
-           sizeof(hios_block_tcb_image.durable_image));
+    hios_block_tcb_image_t image;
+    hios_block_provider_t provider;
+    hios_block_service_t service;
+    memset(&image, 0x31, sizeof(image));
+    memcpy(image.durable_image, image.volatile_image,
+           sizeof(image.durable_image));
 
-    memset(&hios_block_tcb_provider, 0, sizeof(hios_block_tcb_provider));
-    hios_block_tcb_provider.context = &hios_block_tcb_image;
-    hios_block_tcb_provider.context_bytes = sizeof(hios_block_tcb_image);
-    hios_block_tcb_provider.device_id = UINT64_C(0x48494f53424c4b31);
-    hios_block_tcb_provider.block_count = HIOS_BLOCK_TCB_IMAGE_BLOCKS;
-    hios_block_tcb_provider.generation = (uint32_t)generation;
-    hios_block_tcb_provider.block_size = HIOS_BLOCK_TCB_TEST_BLOCK_SIZE;
-    hios_block_tcb_provider.max_transfer_blocks = 1u;
-    hios_block_tcb_provider.read = hios_block_tcb_read;
-    hios_block_tcb_provider.write = hios_block_tcb_write;
-    hios_block_tcb_provider.flush = hios_block_tcb_flush;
+    memset(&provider, 0, sizeof(provider));
+    provider.context = &image;
+    provider.context_bytes = sizeof(image);
+    provider.device_id = UINT64_C(0x48494f53424c4b31);
+    provider.block_count = HIOS_BLOCK_TCB_IMAGE_BLOCKS;
+    provider.generation = (uint32_t)generation;
+    provider.block_size = HIOS_BLOCK_TCB_TEST_BLOCK_SIZE;
+    provider.max_transfer_blocks = 1u;
+    provider.read = hios_block_tcb_read;
+    provider.write = hios_block_tcb_write;
+    provider.flush = hios_block_tcb_flush;
 
     if (hios_block_service_init(
-            &hios_block_tcb_service, &hios_block_tcb_provider,
-            (uint32_t)generation) !=
+            &service, &provider, (uint32_t)generation) !=
         HIOS_BLOCK_SERVICE_OK)
         hios_block_tcb_fail(shared, 2u);
 
@@ -149,7 +154,7 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
                             HIOS_BLOCK_SERVICE_RIGHT_WRITE |
                             HIOS_BLOCK_SERVICE_RIGHT_FLUSH;
     if (hios_block_service_grant(
-            &hios_block_tcb_service, HIOS_BLOCK_TCB_CLIENT_BADGE,
+            &service, HIOS_BLOCK_TCB_CLIENT_BADGE,
             UINT64_C(0x48494f53564f4c31), 1u, 0u,
             HIOS_BLOCK_TCB_IMAGE_BLOCKS, rights, &session) !=
         HIOS_BLOCK_SERVICE_OK)
@@ -205,7 +210,7 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
 
         const hios_block_service_status_t status =
             hios_block_service_dispatch(
-                &hios_block_tcb_service, (uint64_t)badge,
+                &service, (uint64_t)badge,
                 &request, &response,
                 request.opcode == HIOS_BLOCK_SERVICE_OP_WRITE
                     ? (void *)input : output,
@@ -232,7 +237,7 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
         seL4_MessageInfo_get_length(stop) != 0u ||
         seL4_MessageInfo_get_extraCaps(stop) != 0u ||
         hios_block_service_revoke(
-            &hios_block_tcb_service, session) != HIOS_BLOCK_SERVICE_OK)
+            &service, session) != HIOS_BLOCK_SERVICE_OK)
         hios_block_tcb_fail(shared, 7u);
 
     shared->transport_status = 0u;
