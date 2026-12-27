@@ -20,6 +20,14 @@ int hios_desktop_boot_render(
     uint64_t *readback_checksum_out,
     uint32_t *readback_samples_out);
 
+typedef struct {
+    uint32_t full_frame_redraws;
+    uint32_t partial_dock_redraws;
+} hios_desktop_boot_render_stats_t;
+
+/* Read-only counters used by host regression tests and boot diagnostics. */
+void hios_desktop_boot_get_render_stats(hios_desktop_boot_render_stats_t *stats_out);
+
 /* Dispatch one normalized input event to the Stage 1 shell. */
 int hios_desktop_boot_dispatch_input(const hios_input_event_t *event);
 
