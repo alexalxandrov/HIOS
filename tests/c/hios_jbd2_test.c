@@ -28,6 +28,12 @@ static void put_be32(uint8_t *p, uint32_t value)
     p[3] = (uint8_t)value;
 }
 
+static void put_be16(uint8_t *p, uint16_t value)
+{
+    p[0] = (uint8_t)(value >> 8);
+    p[1] = (uint8_t)value;
+}
+
 static void make_superblock(void)
 {
     memset(superblock, 0, sizeof(superblock));
@@ -342,25 +348,20 @@ static void scan_build_v3_descriptor(
     uint32_t offset = HIOS_JBD2_BLOCK_HEADER_BYTES;
     uint32_t data_block = first_data_block;
     for (uint32_t i = 0u; i < tag_count; ++i) {
-        put_be32(descriptor + offset, targets[i]);
-        put_be32(descriptor + offset + 4u,
-                 (i + 1u == tag_count ? JBD2_TAG_FLAG_LAST : 0u));
+        const uint32_t tag_offset = offset;
+        const uint32_t flags =
+            (i + 1u == tag_count ? UINT32_C(0x00000008) : 0u) |
+            (i == 0u ? 0u : UINT32_C(0x00000002));
+        put_be32(descriptor + tag_offset, targets[i]);
+        put_be32(descriptor + tag_offset + 4u, flags);
+        scan_make_data_block(memory, data_block, sequence);
+        put_be32(descriptor + tag_offset + 8u,
+                 scan_data_checksum(memory, data_block, sequence));
         offset += 12u;
         if (i == 0u) {
             memcpy(descriptor + offset, expected_uuid, sizeof(expected_uuid));
             offset += sizeof(expected_uuid);
-        } else {
-            put_be32(descriptor + offset - 8u,
-                     JBD2_TAG_FLAG_SAME_UUID |
-                     (i + 1u == tag_count ? JBD2_TAG_FLAG_LAST : 0u));
         }
-        scan_make_data_block(memory, data_block, sequence);
-        put_be32(descriptor + offset - 12u,
-                 targets[i]);
-        /* Tag checksum sits at byte eight of the v3 tag. */
-        put_be32(descriptor + offset - 4u,
-                 scan_data_checksum(memory, data_block, sequence));
-        offset = offset;
         data_block = test_ring_next(data_block);
     }
     scan_finish_metadata_checksum(
@@ -381,7 +382,7 @@ static void scan_build_v2_descriptor(
     scan_make_data_block(memory, data_block, sequence);
     put_be16(descriptor + 16u,
              (uint16_t)scan_data_checksum(memory, data_block, sequence));
-    put_be16(descriptor + 18u, (uint16_t)JBD2_TAG_FLAG_LAST);
+    put_be16(descriptor + 18u, (uint16_t)UINT32_C(0x00000008));
     memcpy(descriptor + 20u, expected_uuid, sizeof(expected_uuid));
     scan_finish_metadata_checksum(
         descriptor, memory->block_size, memory->block_size - 4u);
