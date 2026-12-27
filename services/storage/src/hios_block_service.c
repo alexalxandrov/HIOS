@@ -87,8 +87,8 @@ static hios_block_service_status_t map_provider_status(
 hios_block_service_status_t hios_block_service_init(
     hios_block_service_t *service, const hios_block_provider_t *provider)
 {
-    if (service == NULL || !provider_valid(provider))
-        return HIOS_BLOCK_SERVICE_BAD_DEVICE;
+    if (service == NULL) return HIOS_BLOCK_SERVICE_BAD_ARGUMENT;
+    if (!provider_valid(provider)) return HIOS_BLOCK_SERVICE_BAD_DEVICE;
     if (ranges_overlap(service, sizeof(*service), provider, sizeof(*provider)))
         return HIOS_BLOCK_SERVICE_BAD_ARGUMENT;
 
@@ -191,12 +191,20 @@ hios_block_service_status_t hios_block_service_dispatch(
 {
     if (response == NULL) return HIOS_BLOCK_SERVICE_BAD_ARGUMENT;
     if (request == NULL || service == NULL) {
-        return response_finish(response, NULL, service,
+        const hios_block_service_t *safe_service =
+            service_valid(service) ? service : NULL;
+        return response_finish(response, NULL, safe_service,
                                HIOS_BLOCK_SERVICE_BAD_ARGUMENT, 0u, 0u);
     }
     if (ranges_overlap(request, sizeof(*request), response, sizeof(*response)) ||
         ranges_overlap(service, sizeof(*service), response, sizeof(*response)) ||
         ranges_overlap(service, sizeof(*service), request, sizeof(*request)))
+        return HIOS_BLOCK_SERVICE_BAD_ARGUMENT;
+    if (service_valid(service) &&
+        (ranges_overlap(service->provider, sizeof(*service->provider),
+                        response, sizeof(*response)) ||
+         ranges_overlap(service->provider, sizeof(*service->provider),
+                        request, sizeof(*request))))
         return HIOS_BLOCK_SERVICE_BAD_ARGUMENT;
     if (!service_valid(service))
         return response_finish(response, NULL, NULL,
@@ -218,7 +226,7 @@ hios_block_service_status_t hios_block_service_dispatch(
     size_t required_bytes = 0u;
     if (packet.opcode == HIOS_BLOCK_SERVICE_OP_FLUSH) {
         if (packet.relative_lba != 0u || packet.block_count != 0u ||
-            packet.data_bytes != 0u || buffer_bytes != 0u)
+            packet.data_bytes != 0u || buffer != NULL || buffer_bytes != 0u)
             return response_finish(response, &packet, service,
                                    HIOS_BLOCK_SERVICE_BAD_ENVELOPE, 0u, 0u);
     } else {
@@ -266,6 +274,9 @@ hios_block_service_status_t hios_block_service_dispatch(
     if (session->badge != caller_badge || caller_badge == 0u)
         return response_finish(response, &packet, service,
                                HIOS_BLOCK_SERVICE_UNAUTHORIZED, 0u, 0u);
+    if (session->last_sequence == UINT64_MAX)
+        return response_finish(response, &packet, service,
+                               HIOS_BLOCK_SERVICE_SEQUENCE_EXHAUSTED, 0u, 0u);
     if (packet.sequence <= session->last_sequence)
         return response_finish(response, &packet, service,
                                HIOS_BLOCK_SERVICE_REPLAY, 0u, 0u);
