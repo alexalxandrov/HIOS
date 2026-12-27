@@ -93,16 +93,17 @@ int main(void)
 
     assert(samples == 9u);
     assert(checksum != 0u);
+    size_t chromatic_pixels = 0u;
     for (size_t i = 0u; i < TEST_WIDTH * TEST_HEIGHT; ++i) {
         const uint32_t pixel = fake_gop[i];
         const uint32_t red = (pixel >> 16) & 0xffu;
         const uint32_t green = (pixel >> 8) & 0xffu;
         const uint32_t blue = pixel & 0xffu;
         const uint32_t reserved = pixel >> 24;
-        assert(red == green);
-        assert(green == blue);
         assert(reserved == 0u);
+        if (red != green || green != blue) ++chromatic_pixels;
     }
+    assert(chromatic_pixels > 0u);
 
     const uint64_t initial_frame = framebuffer_checksum();
     assert(hios_desktop_boot_set_input_status(1, 1) == 0);
