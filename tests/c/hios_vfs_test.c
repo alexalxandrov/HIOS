@@ -3,6 +3,7 @@
 #include "hios_vfs_namespace.h"
 #include "hios_vfs_backends.h"
 #include <stdio.h>
+#include <stddef.h>
 #include <string.h>
 
 #define DEV_BLOCK 512u
@@ -27,6 +28,10 @@ static hios_vfs_status_t fixture_stat(void *context, const char *path,
 {
     if (context == NULL || path == NULL || result == NULL)
         return HIOS_VFS_BAD_ARGUMENT;
+    if (path_length == 14u && memcmp(path, "/partial-error", 14u) == 0) {
+        result->size = UINT64_C(0xdeadbeef);
+        return HIOS_VFS_NOT_FOUND;
+    }
     if (path_length == 1u && path[0] == '/') {
         result->type = HIOS_VFS_NODE_DIRECTORY;
         result->size = 0u;
@@ -140,6 +145,17 @@ static int memory_read(void *ctx,uint64_t lba,uint32_t count,void *dst,size_t by
     if(lba>=DEV_BLOCKS||count>DEV_BLOCKS-lba||bytes!=(size_t)count*DEV_BLOCK)return -1;
     memcpy(dst,storage+(size_t)lba*DEV_BLOCK,bytes);return 0;
 }
+static int failing_read(void *context, uint64_t lba, uint32_t count,
+                        void *destination, size_t destination_bytes)
+{
+    (void)context;
+    (void)lba;
+    (void)count;
+    (void)destination;
+    (void)destination_bytes;
+    return -1;
+}
+
 static hios_block_device_t make_device(void)
 {
     hios_block_device_t d={disk,DEV_BLOCKS,DEV_BLOCK,1u,memory_read};return d;
@@ -169,7 +185,12 @@ static void build_ext2(void)
     set_dir(fs_block(7u),2u,12u,1u,2u,".");
     set_dir(fs_block(7u)+12u,2u,12u,2u,2u,"..");
     set_dir(fs_block(7u)+24u,4u,12u,3u,2u,"sub");
-    set_dir(fs_block(7u)+36u,3u,988u,9u,1u,"hello.txt");
+    set_dir(fs_block(7u)+36u,3u,20u,9u,1u,"hello.txt");
+    const char raw_name[2] = { (char)0xff, 'x' };
+    set_dir(fs_block(7u)+56u,6u,968u,2u,1u,raw_name);
+    uint8_t *raw_file=itable+640u;
+    put16(raw_file,0x81a4u);put32(raw_file+4,3u);put32(raw_file+40,11u);
+    memcpy(fs_block(11u),"raw",3u);
     set_dir(fs_block(9u),4u,12u,1u,2u,".");
     set_dir(fs_block(9u)+12u,2u,12u,2u,2u,"..");
     set_dir(fs_block(9u)+24u,5u,1000u,10u,1u,"nested.txt");
@@ -220,6 +241,13 @@ int main(void)
     CHECK(dirent.inode == 3u && dirent.file_type == 1u);
     CHECK(strcmp(dirent.name, "hello.txt") == 0);
     directory_cursor = next_directory_cursor;
+    CHECK(directory_cursor == 56u);
+    CHECK(hios_ext2_readdir(&volume, HIOS_EXT2_ROOT_INODE, directory_cursor,
+          workspace, sizeof(workspace), &dirent,
+          &next_directory_cursor) == HIOS_EXT2_OK);
+    CHECK(dirent.inode == 6u && dirent.name_length == 2u &&
+          (uint8_t)dirent.name[0] == 0xffu && dirent.name[1] == 'x');
+    directory_cursor = next_directory_cursor;
     CHECK(directory_cursor == FS_BLOCK);
     CHECK(hios_ext2_readdir(&volume, HIOS_EXT2_ROOT_INODE, directory_cursor,
           workspace, sizeof(workspace), &dirent,
@@ -238,17 +266,83 @@ int main(void)
     CHECK(dirent.inode == 5u && strcmp(dirent.name, "nested.txt") == 0);
     CHECK(hios_vfs_lookup(&vfs,"/hello.txt",10u,&stat)==HIOS_VFS_OK);
     CHECK(stat.inode==3u && stat.size==12u);
-    CHECK(hios_vfs_lookup(&vfs,"//./hello.txt",13u,&stat)==HIOS_VFS_OK && stat.inode==3u);
-    CHECK(hios_vfs_lookup(&vfs,"/../hello.txt",13u,&stat)==HIOS_VFS_OK && stat.inode==3u);
-    CHECK(hios_vfs_lookup(&vfs,"/../../hello.txt",16u,&stat)==HIOS_VFS_OK && stat.inode==3u);
+    CHECK(hios_vfs_lookup(&vfs, "/Hello.txt", 10u, &stat) == HIOS_VFS_NOT_FOUND);
+    {
+        uint8_t *hello_record = fs_block(7u) + 36u;
+        const uint16_t saved_record_length =
+            (uint16_t)(hello_record[4] | ((uint16_t)hello_record[5] << 8));
+        put16(hello_record + 4u, 0u);
+        CHECK(hios_vfs_lookup(&vfs, "/hello.txt", 10u, &stat) == HIOS_VFS_CORRUPT);
+        put16(hello_record + 4u, saved_record_length);
+    }
+    device.read = failing_read;
+    CHECK(hios_vfs_lookup(&vfs, "/hello.txt", 10u, &stat) == HIOS_VFS_IO_ERROR);
+    device.read = memory_read;
+    {
+        const char raw_path[3] = { '/', (char)0xff, 'x' };
+        CHECK(hios_vfs_lookup(&vfs, raw_path, sizeof(raw_path), &stat) == HIOS_VFS_OK);
+        CHECK(stat.inode == 6u && stat.size == 3u);
+    }
+    {
+        union {
+            max_align_t alignment;
+            unsigned char bytes[sizeof(hios_vfs_stat_t)];
+        } alias_stat;
+        union {
+            max_align_t alignment;
+            char bytes[16];
+        } alias_read;
+        memset(alias_stat.bytes, 0, sizeof(alias_stat.bytes));
+        alias_stat.bytes[0] = '/';
+        CHECK(hios_vfs_lookup(&vfs, (const char *)alias_stat.bytes, 1u,
+              (hios_vfs_stat_t *)(void *)alias_stat.bytes) == HIOS_VFS_BAD_ARGUMENT);
+        memset(alias_read.bytes, 0, sizeof(alias_read.bytes));
+        memcpy(alias_read.bytes, "/hello.txt", 10u);
+        CHECK(hios_vfs_read(&vfs, alias_read.bytes, 10u, 0u,
+              alias_read.bytes, 12u) == HIOS_VFS_BAD_ARGUMENT);
+    }
+    CHECK(hios_vfs_lookup(&vfs,"//hello.txt",11u,&stat)==HIOS_VFS_INVALID_PATH);
+    CHECK(hios_vfs_lookup(&vfs,"/./hello.txt",12u,&stat)==HIOS_VFS_INVALID_PATH);
+    CHECK(hios_vfs_lookup(&vfs,"/../hello.txt",13u,&stat)==HIOS_VFS_INVALID_PATH);
+    CHECK(hios_vfs_lookup(&vfs,"/../../hello.txt",16u,&stat)==HIOS_VFS_INVALID_PATH);
     CHECK(hios_vfs_lookup(&vfs,"/sub/nested.txt",15u,&stat)==HIOS_VFS_OK);
     CHECK(stat.inode==5u && stat.size==4u);
-    CHECK(hios_vfs_lookup(&vfs,"/sub/./nested.txt",17u,&stat)==HIOS_VFS_OK);
-    CHECK(hios_vfs_lookup(&vfs,"/sub/../hello.txt",17u,&stat)==HIOS_VFS_OK && stat.inode==3u);
+    CHECK(hios_vfs_lookup(&vfs,"/sub/./nested.txt",17u,&stat)==HIOS_VFS_INVALID_PATH);
+    CHECK(hios_vfs_lookup(&vfs,"/sub/../hello.txt",17u,&stat)==HIOS_VFS_INVALID_PATH);
     CHECK(hios_vfs_lookup(&vfs,"/missing",8u,&stat)==HIOS_VFS_NOT_FOUND);
+    CHECK(hios_vfs_lookup(&vfs,"/Hello.txt",10u,&stat)==HIOS_VFS_NOT_FOUND);
+    {
+        const char high_byte_path[] = {'/', (char)0xff};
+        CHECK(hios_vfs_lookup(&vfs, high_byte_path,
+              sizeof(high_byte_path), &stat) == HIOS_VFS_NOT_FOUND);
+    }
     CHECK(hios_vfs_lookup(&vfs,"relative",8u,&stat)==HIOS_VFS_INVALID_PATH);
-    CHECK(hios_vfs_lookup(&vfs,"/hello.txt/",11u,&stat)==HIOS_VFS_NOT_DIRECTORY);
+    CHECK(hios_vfs_lookup(&vfs,"/hello.txt/",11u,&stat)==HIOS_VFS_INVALID_PATH);
     CHECK(hios_vfs_lookup(&vfs,"/hello.txt/child",16u,&stat)==HIOS_VFS_NOT_DIRECTORY);
+    {
+        const char backslash_path[] = {'/', 'h', 'e', 'l', 'l', 'o', 0x5c, 'w', 'o', 'r', 'l', 'd'};
+        CHECK(hios_vfs_lookup(&vfs, backslash_path, sizeof(backslash_path), &stat)==HIOS_VFS_INVALID_PATH);
+    }
+    CHECK(hios_vfs_lookup(&vfs,"/hello:world",12u,&stat)==HIOS_VFS_INVALID_PATH);
+    {
+        const char embedded_nul[] = {'/', 'h', 'i', 0, 'x'};
+        const char c0_control[] = {'/', 'x', 0x1f, 'y'};
+        const char del_control[] = {'/', 'x', 0x7f, 'y'};
+        char long_component[257];
+        char deep_path[HIOS_VFS_MAX_COMPONENTS * 2u + 4u];
+        CHECK(hios_vfs_lookup(&vfs, embedded_nul, sizeof(embedded_nul), &stat)==HIOS_VFS_INVALID_PATH);
+        CHECK(hios_vfs_lookup(&vfs, c0_control, sizeof(c0_control), &stat)==HIOS_VFS_INVALID_PATH);
+        CHECK(hios_vfs_lookup(&vfs, del_control, sizeof(del_control), &stat)==HIOS_VFS_INVALID_PATH);
+        memset(long_component, 'a', sizeof(long_component));
+        long_component[0] = '/';
+        CHECK(hios_vfs_lookup(&vfs, long_component, sizeof(long_component), &stat)==HIOS_VFS_INVALID_PATH);
+        size_t deep_length = 0u;
+        for (size_t component = 0u; component <= HIOS_VFS_MAX_COMPONENTS; ++component) {
+            deep_path[deep_length++] = '/';
+            deep_path[deep_length++] = 'a';
+        }
+        CHECK(hios_vfs_lookup(&vfs, deep_path, deep_length, &stat)==HIOS_VFS_PATH_TOO_DEEP);
+    }
     CHECK(hios_vfs_lookup(&vfs,"/sub/missing",12u,&stat)==HIOS_VFS_NOT_FOUND);
     memset(long_path,'a',sizeof(long_path));long_path[0]='/';
     CHECK(hios_vfs_lookup(&vfs,long_path,sizeof(long_path),&stat)==HIOS_VFS_PATH_TOO_LONG);
@@ -286,6 +380,15 @@ int main(void)
     CHECK(node.type == HIOS_VFS_NODE_DIRECTORY);
     CHECK(hios_vfs_namespace_stat(&namespace, "/sub/nested.txt", 15u, &node) == HIOS_VFS_OK);
     CHECK(node.type == HIOS_VFS_NODE_REGULAR && node.size == 4u);
+    CHECK(hios_vfs_namespace_stat(&namespace, "//hello.txt", 11u, &node) == HIOS_VFS_INVALID_PATH);
+    CHECK(hios_vfs_namespace_stat(&namespace, "/./hello.txt", 12u, &node) == HIOS_VFS_INVALID_PATH);
+    CHECK(hios_vfs_namespace_stat(&namespace, "/../hello.txt", 13u, &node) == HIOS_VFS_INVALID_PATH);
+    CHECK(hios_vfs_namespace_stat(&namespace, "/hello.txt/", 11u, &node) == HIOS_VFS_INVALID_PATH);
+    {
+        const char namespace_del[] = {'/', 'x', 0x7f, 'y'};
+        CHECK(hios_vfs_namespace_stat(&namespace, namespace_del,
+              sizeof(namespace_del), &node) == HIOS_VFS_INVALID_PATH);
+    }
 
     /* Ext2-backed directory handle enumerates root entries and blocks unmount. */
     CHECK(hios_vfs_namespace_opendir(&namespace, "/", 1u,
@@ -318,6 +421,11 @@ int main(void)
           &directory_entry) == HIOS_VFS_OK);
     CHECK(strcmp(directory_entry.name, "hello.txt") == 0 &&
           directory_entry.size == 12u);
+    CHECK(hios_vfs_namespace_readdir(&namespace, root_directory,
+          &directory_entry) == HIOS_VFS_OK);
+    CHECK(directory_entry.name_length == 2u &&
+          (uint8_t)directory_entry.name[0] == 0xffu &&
+          directory_entry.name[1] == 'x');
     CHECK(hios_vfs_namespace_readdir(&namespace, root_directory,
           &directory_entry) == HIOS_VFS_END_OF_DIRECTORY);
     stale_directory = root_directory;
@@ -361,6 +469,170 @@ int main(void)
     CHECK(hios_vfs_namespace_unmount(&namespace, sub_mount) == HIOS_VFS_STALE_HANDLE);
     CHECK(hios_vfs_namespace_unmount(&namespace, root_mount) == HIOS_VFS_OK);
     CHECK(hios_vfs_namespace_stat(&namespace, "/hello.txt", 10u, &node) == HIOS_VFS_NO_MOUNT);
+
+    /* Generation exhaustion retires mount, file and directory slots instead of wrapping. */
+    {
+        hios_vfs_namespace_t rollover_ns;
+        hios_vfs_mount_id_t rollover_mount;
+        hios_vfs_file_t rollover_file;
+        hios_vfs_dir_t rollover_directory;
+        hios_vfs_namespace_init(&rollover_ns);
+        rollover_ns.mounts[0].generation = UINT32_C(0x7fffffff);
+        CHECK(hios_vfs_namespace_mount(&rollover_ns, "/", 1u,
+              &fixture_ops, &fixture, &rollover_mount) == HIOS_VFS_OK);
+        CHECK((uint32_t)(rollover_mount >> 32) == UINT32_C(0x7fffffff));
+        CHECK(hios_vfs_namespace_unmount(&rollover_ns, rollover_mount) == HIOS_VFS_OK);
+        CHECK(rollover_ns.mounts[0].retired == 1u);
+        CHECK(hios_vfs_namespace_mount(&rollover_ns, "/again", 6u,
+              &fixture_ops, &fixture, &rollover_mount) == HIOS_VFS_OK);
+        CHECK((uint32_t)rollover_mount == 2u);
+
+        rollover_ns.handles[0].generation = UINT32_C(0x7fffffff);
+        CHECK(hios_vfs_namespace_open(&rollover_ns, "/again/nested.txt", 17u,
+              &rollover_file) == HIOS_VFS_OK);
+        CHECK((uint32_t)(rollover_file >> 32) == UINT32_C(0x7fffffff));
+        CHECK(hios_vfs_namespace_close(&rollover_ns, rollover_file) == HIOS_VFS_OK);
+        CHECK(rollover_ns.handles[0].retired == 1u);
+        CHECK(hios_vfs_namespace_open(&rollover_ns, "/again/nested.txt", 17u,
+              &rollover_file) == HIOS_VFS_OK);
+        CHECK((uint32_t)rollover_file == 2u);
+        CHECK(hios_vfs_namespace_close(&rollover_ns, rollover_file) == HIOS_VFS_OK);
+
+        rollover_ns.directories[0].generation = UINT32_C(0x7fffffff);
+        CHECK(hios_vfs_namespace_opendir(&rollover_ns, "/again", 6u,
+              &rollover_directory) == HIOS_VFS_OK);
+        CHECK((rollover_directory & (UINT64_C(1) << 63)) != 0u);
+        CHECK(((rollover_directory >> 32) & UINT64_C(0x7fffffff)) ==
+              UINT64_C(0x7fffffff));
+        CHECK(hios_vfs_namespace_closedir(&rollover_ns, rollover_directory) == HIOS_VFS_OK);
+        CHECK(rollover_ns.directories[0].retired == 1u);
+        CHECK(hios_vfs_namespace_opendir(&rollover_ns, "/again", 6u,
+              &rollover_directory) == HIOS_VFS_OK);
+        CHECK((uint32_t)rollover_directory == 2u);
+        CHECK(hios_vfs_namespace_closedir(&rollover_ns, rollover_directory) == HIOS_VFS_OK);
+        CHECK(hios_vfs_namespace_unmount(&rollover_ns, rollover_mount) == HIOS_VFS_OK);
+    }
+
+    /* Fixed-capacity mount, file and directory pools fail closed at capacity. */
+    {
+        static const char *const mount_paths[HIOS_VFS_NS_MAX_MOUNTS] = {
+            "/m0", "/m1", "/m2", "/m3", "/m4", "/m5", "/m6", "/m7"
+        };
+        hios_vfs_namespace_t capacity_ns;
+        hios_vfs_mount_id_t mounts[HIOS_VFS_NS_MAX_MOUNTS];
+        hios_vfs_namespace_init(&capacity_ns);
+        for (size_t i = 0u; i < HIOS_VFS_NS_MAX_MOUNTS; ++i) {
+            CHECK(hios_vfs_namespace_mount(&capacity_ns, mount_paths[i],
+                  strlen(mount_paths[i]), &fixture_ops, &fixture,
+                  &mounts[i]) == HIOS_VFS_OK);
+        }
+        CHECK(hios_vfs_namespace_mount(&capacity_ns, "/overflow", 9u,
+              &fixture_ops, &fixture, &mounts[0]) == HIOS_VFS_NO_CAPACITY);
+        for (size_t i = 0u; i < HIOS_VFS_NS_MAX_MOUNTS; ++i)
+            CHECK(hios_vfs_namespace_unmount(&capacity_ns, mounts[i]) == HIOS_VFS_OK);
+    }
+    {
+        hios_vfs_namespace_t capacity_ns;
+        hios_vfs_mount_id_t capacity_mount;
+        hios_vfs_file_t files[HIOS_VFS_NS_MAX_HANDLES];
+        hios_vfs_file_t overflow_file;
+        hios_vfs_namespace_init(&capacity_ns);
+        CHECK(hios_vfs_namespace_mount(&capacity_ns, "/", 1u, &fixture_ops,
+              &fixture, &capacity_mount) == HIOS_VFS_OK);
+        for (size_t i = 0u; i < HIOS_VFS_NS_MAX_HANDLES; ++i)
+            CHECK(hios_vfs_namespace_open(&capacity_ns, "/nested.txt", 11u,
+                  &files[i]) == HIOS_VFS_OK);
+        CHECK(hios_vfs_namespace_open(&capacity_ns, "/nested.txt", 11u,
+              &overflow_file) == HIOS_VFS_NO_CAPACITY);
+        CHECK(hios_vfs_namespace_unmount(&capacity_ns, capacity_mount) == HIOS_VFS_BUSY);
+        for (size_t i = 0u; i < HIOS_VFS_NS_MAX_HANDLES; ++i)
+            CHECK(hios_vfs_namespace_close(&capacity_ns, files[i]) == HIOS_VFS_OK);
+        CHECK(hios_vfs_namespace_unmount(&capacity_ns, capacity_mount) == HIOS_VFS_OK);
+    }
+    {
+        hios_vfs_namespace_t capacity_ns;
+        hios_vfs_mount_id_t capacity_mount;
+        hios_vfs_dir_t directories[HIOS_VFS_NS_MAX_HANDLES];
+        hios_vfs_dir_t overflow_directory;
+        hios_vfs_namespace_init(&capacity_ns);
+        CHECK(hios_vfs_namespace_mount(&capacity_ns, "/", 1u, &fixture_ops,
+              &fixture, &capacity_mount) == HIOS_VFS_OK);
+        for (size_t i = 0u; i < HIOS_VFS_NS_MAX_HANDLES; ++i)
+            CHECK(hios_vfs_namespace_opendir(&capacity_ns, "/", 1u,
+                  &directories[i]) == HIOS_VFS_OK);
+        CHECK(hios_vfs_namespace_opendir(&capacity_ns, "/", 1u,
+              &overflow_directory) == HIOS_VFS_NO_CAPACITY);
+        CHECK(hios_vfs_namespace_unmount(&capacity_ns, capacity_mount) == HIOS_VFS_BUSY);
+        for (size_t i = 0u; i < HIOS_VFS_NS_MAX_HANDLES; ++i)
+            CHECK(hios_vfs_namespace_closedir(&capacity_ns, directories[i]) == HIOS_VFS_OK);
+        CHECK(hios_vfs_namespace_unmount(&capacity_ns, capacity_mount) == HIOS_VFS_OK);
+    }
+
+    /* Namespace APIs reject overlapping input/output storage. */
+    {
+        hios_vfs_namespace_t alias_ns;
+        hios_vfs_mount_id_t alias_mount = 0u;
+        union {
+            max_align_t alignment;
+            unsigned char bytes[sizeof(hios_vfs_node_t)];
+        } node_alias;
+        union {
+            max_align_t alignment;
+            unsigned char bytes[sizeof(hios_vfs_file_t)];
+        } file_alias;
+        union {
+            max_align_t alignment;
+            unsigned char bytes[sizeof(hios_vfs_dir_t)];
+        } directory_alias;
+        union {
+            max_align_t alignment;
+            unsigned char bytes[sizeof(hios_vfs_mount_id_t)];
+        } mount_alias;
+
+        hios_vfs_namespace_init(&alias_ns);
+        CHECK(hios_vfs_namespace_mount(&alias_ns, "/", 1u, &fixture_ops,
+              &fixture, &alias_mount) == HIOS_VFS_OK);
+        {
+            hios_vfs_node_t unchanged = {
+                HIOS_VFS_NODE_REGULAR, UINT64_C(0x12345678), 0x55u
+            };
+            CHECK(hios_vfs_namespace_stat(&alias_ns, "/partial-error", 14u,
+                  &unchanged) == HIOS_VFS_NOT_FOUND);
+            CHECK(unchanged.type == HIOS_VFS_NODE_REGULAR &&
+                  unchanged.size == UINT64_C(0x12345678) &&
+                  unchanged.flags == 0x55u);
+        }
+
+        memset(node_alias.bytes, 0, sizeof(node_alias.bytes));
+        node_alias.bytes[0] = '/';
+        CHECK(hios_vfs_namespace_stat(&alias_ns,
+              (const char *)node_alias.bytes, 1u,
+              (hios_vfs_node_t *)(void *)node_alias.bytes) ==
+              HIOS_VFS_BAD_ARGUMENT);
+
+        memset(file_alias.bytes, 0, sizeof(file_alias.bytes));
+        file_alias.bytes[0] = '/';
+        CHECK(hios_vfs_namespace_open(&alias_ns,
+              (const char *)file_alias.bytes, 1u,
+              (hios_vfs_file_t *)(void *)file_alias.bytes) ==
+              HIOS_VFS_BAD_ARGUMENT);
+
+        memset(directory_alias.bytes, 0, sizeof(directory_alias.bytes));
+        directory_alias.bytes[0] = '/';
+        CHECK(hios_vfs_namespace_opendir(&alias_ns,
+              (const char *)directory_alias.bytes, 1u,
+              (hios_vfs_dir_t *)(void *)directory_alias.bytes) ==
+              HIOS_VFS_BAD_ARGUMENT);
+
+        memset(mount_alias.bytes, 0, sizeof(mount_alias.bytes));
+        mount_alias.bytes[0] = '/';
+        CHECK(hios_vfs_namespace_mount(&alias_ns,
+              (const char *)mount_alias.bytes, 1u, &fixture_ops, &fixture,
+              (hios_vfs_mount_id_t *)(void *)mount_alias.bytes) ==
+              HIOS_VFS_BAD_ARGUMENT);
+        CHECK(hios_vfs_namespace_unmount(&alias_ns, alias_mount) == HIOS_VFS_OK);
+    }
+
     puts("HIOS_VFS_TEST_PASS");
     printf("HIOS_VFS_TEST_CHECKS=%u\n",checks);
     return 0;

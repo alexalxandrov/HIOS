@@ -1,10 +1,9 @@
 /* HIOS fixed-capacity read-only VFS namespace. SPDX-License-Identifier: MIT. */
 #include "hios_vfs_namespace.h"
+#include "hios_vfs_internal.h"
 
 #include <string.h>
 
-#define HIOS_VFS_NS_MAX_COMPONENTS 32u
-#define HIOS_VFS_NS_MAX_COMPONENT_BYTES 255u
 
 static int namespace_valid(const hios_vfs_namespace_t *ns)
 {
@@ -64,43 +63,6 @@ static int split_directory_token(
     return 1;
 }
 
-/* Reject aliases: the namespace never resolves dot segments or repeated '/'. */
-static hios_vfs_status_t validate_canonical_path(
-    const char *path, size_t length, size_t maximum, int allow_root)
-{
-    if (path == NULL || length == 0u || path[0] != '/')
-        return HIOS_VFS_INVALID_PATH;
-    if (length > maximum) return HIOS_VFS_PATH_TOO_LONG;
-    for (size_t i = 0; i < length; ++i) {
-        const unsigned char c = (unsigned char)path[i];
-        if (c == 0u || c == '\\' || c < 0x20u)
-            return HIOS_VFS_INVALID_PATH;
-    }
-    if (length == 1u) return allow_root ? HIOS_VFS_OK : HIOS_VFS_INVALID_PATH;
-    if (path[length - 1u] == '/') return HIOS_VFS_INVALID_PATH;
-
-    size_t cursor = 1u;
-    size_t components = 0u;
-    while (cursor < length) {
-        const size_t start = cursor;
-        while (cursor < length && path[cursor] != '/') {
-            if (path[cursor] == ':') return HIOS_VFS_INVALID_PATH;
-            ++cursor;
-        }
-        const size_t component_length = cursor - start;
-        if (component_length == 0u ||
-            component_length > HIOS_VFS_NS_MAX_COMPONENT_BYTES)
-            return HIOS_VFS_INVALID_PATH;
-        if ((component_length == 1u && path[start] == '.') ||
-            (component_length == 2u && path[start] == '.' &&
-             path[start + 1u] == '.'))
-            return HIOS_VFS_INVALID_PATH;
-        if (++components > HIOS_VFS_NS_MAX_COMPONENTS)
-            return HIOS_VFS_PATH_TOO_DEEP;
-        if (cursor < length) ++cursor;
-    }
-    return HIOS_VFS_OK;
-}
 
 static int mount_matches(const char *mount_path, size_t mount_length,
                          const char *path, size_t path_length)
@@ -117,7 +79,7 @@ static hios_vfs_status_t resolve_mount(
     const hios_vfs_mount_slot_t **mount_result, uint32_t *slot_result,
     const char **backend_path, size_t *backend_path_length)
 {
-    hios_vfs_status_t status = validate_canonical_path(
+    hios_vfs_status_t status = hios_vfs_validate_canonical_path(
         path, path_length, HIOS_VFS_MAX_PATH_BYTES, 1);
     if (status != HIOS_VFS_OK) return status;
 
@@ -187,9 +149,13 @@ hios_vfs_status_t hios_vfs_namespace_mount(
     if (!namespace_valid(ns) || ops == NULL || ops->stat == NULL ||
         ops->read == NULL || context == NULL || mount_id == NULL ||
         memory_ranges_overlap(ns, sizeof(*ns), mount_path, path_length) ||
-        memory_ranges_overlap(ns, sizeof(*ns), mount_id, sizeof(*mount_id)))
+        memory_ranges_overlap(ns, sizeof(*ns), mount_id, sizeof(*mount_id)) ||
+        memory_ranges_overlap(mount_path, path_length,
+                              mount_id, sizeof(*mount_id)) ||
+        memory_ranges_overlap(ops, sizeof(*ops),
+                              mount_id, sizeof(*mount_id)))
         return HIOS_VFS_BAD_ARGUMENT;
-    hios_vfs_status_t status = validate_canonical_path(
+    hios_vfs_status_t status = hios_vfs_validate_canonical_path(
         mount_path, path_length, HIOS_VFS_NS_MAX_MOUNT_PATH, 1);
     if (status != HIOS_VFS_OK) return status;
 
@@ -246,7 +212,8 @@ hios_vfs_status_t hios_vfs_namespace_stat(
 {
     if (!namespace_valid(ns) || result == NULL ||
         memory_ranges_overlap(ns, sizeof(*ns), path, path_length) ||
-        memory_ranges_overlap(ns, sizeof(*ns), result, sizeof(*result)))
+        memory_ranges_overlap(ns, sizeof(*ns), result, sizeof(*result)) ||
+        memory_ranges_overlap(path, path_length, result, sizeof(*result)))
         return HIOS_VFS_BAD_ARGUMENT;
     const hios_vfs_mount_slot_t *mount = NULL;
     uint32_t index;
@@ -255,11 +222,19 @@ hios_vfs_status_t hios_vfs_namespace_stat(
     hios_vfs_status_t status = resolve_mount(
         ns, path, path_length, &mount, &index, &relative, &relative_length);
     if (status != HIOS_VFS_OK) return status;
-    status = mount->ops->stat(mount->context, relative, relative_length, result);
+    hios_vfs_node_t candidate;
+    status = mount->ops->stat(
+        mount->context, relative, relative_length, &candidate);
     if (status != HIOS_VFS_OK) return status;
-    if (result->type != HIOS_VFS_NODE_REGULAR &&
-        result->type != HIOS_VFS_NODE_DIRECTORY)
+    if (candidate.type != HIOS_VFS_NODE_REGULAR &&
+        candidate.type != HIOS_VFS_NODE_DIRECTORY)
         return HIOS_VFS_CORRUPT;
+    /* Copy fields individually: the freestanding seL4 entry stack is not
+     * guaranteed to provide the alignment required by vectorized struct
+     * assignment on every compiler/target combination. */
+    result->type = candidate.type;
+    result->size = candidate.size;
+    result->flags = candidate.flags;
     return HIOS_VFS_OK;
 }
 
@@ -269,7 +244,8 @@ hios_vfs_status_t hios_vfs_namespace_open(
 {
     if (!namespace_valid(ns) || file == NULL ||
         memory_ranges_overlap(ns, sizeof(*ns), path, path_length) ||
-        memory_ranges_overlap(ns, sizeof(*ns), file, sizeof(*file)))
+        memory_ranges_overlap(ns, sizeof(*ns), file, sizeof(*file)) ||
+        memory_ranges_overlap(path, path_length, file, sizeof(*file)))
         return HIOS_VFS_BAD_ARGUMENT;
     hios_vfs_mount_slot_t *mount = NULL;
     uint32_t mount_index;
@@ -390,7 +366,8 @@ hios_vfs_status_t hios_vfs_namespace_opendir(
 {
     if (!namespace_valid(ns) || directory == NULL ||
         memory_ranges_overlap(ns, sizeof(*ns), path, path_length) ||
-        memory_ranges_overlap(ns, sizeof(*ns), directory, sizeof(*directory)))
+        memory_ranges_overlap(ns, sizeof(*ns), directory, sizeof(*directory)) ||
+        memory_ranges_overlap(path, path_length, directory, sizeof(*directory)))
         return HIOS_VFS_BAD_ARGUMENT;
 
     hios_vfs_mount_slot_t *mount = NULL;
@@ -517,7 +494,7 @@ hios_vfs_status_t hios_vfs_namespace_closedir(
     slot->mount_slot = 0u;
     memset(slot->path, 0, sizeof(slot->path));
     memset(&slot->backend_state, 0, sizeof(slot->backend_state));
-    if (slot->generation == UINT32_MAX) {
+    if (slot->generation == HIOS_VFS_TOKEN_GENERATION_MAX) {
         slot->retired = 1u;
     } else {
         ++slot->generation;

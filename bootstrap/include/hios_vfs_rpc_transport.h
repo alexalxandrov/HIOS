@@ -9,11 +9,19 @@
 #define HIOS_VFS_RPC_ENDPOINT_REPLY_LABEL   UINT64_C(0x48565253)
 #define HIOS_VFS_RPC_ENDPOINT_REQUESTS 10u
 #define HIOS_VFS_RPC_ENDPOINT_CLIENT_READY_LABEL UINT64_C(0x48565244)
+#define HIOS_VFS_RPC_SERVER_STARTING_MARKER UINT32_C(0x56524630)
+#define HIOS_VFS_RPC_SERVER_READY_MARKER UINT32_C(0x56524631)
+#define HIOS_VFS_RPC_SERVER_ACTIVE_MARKER UINT32_C(0x56524633)
+#define HIOS_VFS_RPC_SERVER_DONE_MARKER UINT32_C(0x56524632)
+#define HIOS_VFS_RPC_SERVER_FAILED_MARKER UINT32_C(0x565246ff)
+#define HIOS_VFS_RPC_SERVICE_STATUS_LEGACY_SLOT 6u
 
 typedef struct {
     /* Preserve the existing service ping/fault test's first seven words. */
     uint64_t legacy[8];
     uint64_t session;
+    uint64_t peer_session;
+    uint64_t page_cookie;
     int32_t transport_status;
     uint32_t reserved;
     hios_vfs_rpc_request_t request;

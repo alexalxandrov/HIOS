@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - 'feature/**'
       - feature/persistent-supervisor-tcb-prototype
       - feature/supervisor-state-ledger-prototype
       - feature/supervisor-guardian-intents
@@ -165,6 +166,27 @@ jobs:
             tests/c/hios_supervisor_wire_test.c bootstrap/child/hios_supervisor_wire.c \
             -o "$RUNNER_TEMP/hios-supervisor-wire-test"
           "$RUNNER_TEMP/hios-supervisor-wire-test"
+
+      - name: Compile and run Supervisor service lifecycle state tests
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic \
+            -I bootstrap/include \
+            tests/c/hios_supervisor_state_test.c bootstrap/child/hios_supervisor_state.c \
+            -o "$RUNNER_TEMP/hios-supervisor-state-test"
+          "$RUNNER_TEMP/hios-supervisor-state-test"
+
+      - name: Run Supervisor service lifecycle state tests under ASan and UBSan
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g3 \
+            -fno-omit-frame-pointer -fsanitize=address,undefined \
+            -I bootstrap/include \
+            tests/c/hios_supervisor_state_test.c bootstrap/child/hios_supervisor_state.c \
+            -o "$RUNNER_TEMP/hios-supervisor-state-sanitized"
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+          UBSAN_OPTIONS=halt_on_error=1 \
+            "$RUNNER_TEMP/hios-supervisor-state-sanitized"
 
       - name: Compile and run Bootstrap child ELF C validator tests
         run: |

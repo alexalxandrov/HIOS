@@ -5,8 +5,12 @@
 #include <stdint.h>
 #include "hios_ext2.h"
 
+#ifndef HIOS_VFS_MAX_PATH_BYTES
 #define HIOS_VFS_MAX_PATH_BYTES 1024u
+#endif
+#ifndef HIOS_VFS_MAX_COMPONENTS
 #define HIOS_VFS_MAX_COMPONENTS 32u
+#endif
 
 typedef enum {
     HIOS_VFS_OK = 0,
@@ -37,22 +41,26 @@ typedef struct {
 } hios_vfs_t;
 
 typedef struct {
-    uint32_t inode;
-    uint16_t mode;
+    uint32_t inode;       /* ext2 inode number; low-level ext2 identity only */
+    uint16_t mode;        /* ext2 mode bits; not a cross-backend permission ABI */
     uint64_t size;
-    uint32_t flags;
+    uint32_t flags;       /* ext2 inode flags */
 } hios_vfs_stat_t;
 
+/* vfs, volume and workspace storage must be disjoint; volume/workspace are borrowed. */
 hios_vfs_status_t hios_vfs_init(hios_vfs_t *vfs,
                                 const hios_ext2_volume_t *volume,
                                 void *workspace, size_t workspace_bytes);
 
-/* Absolute paths only. Handles repeated '/', '.' and root-clamped '..'. */
+/* Canonical absolute paths only. result must be disjoint from path, vfs, volume
+ * and workspace. result is populated only after successful lookup. */
 hios_vfs_status_t hios_vfs_lookup(const hios_vfs_t *vfs,
                                   const char *path, size_t path_length,
                                   hios_vfs_stat_t *result);
 
-/* Read-only regular-file read. Symlinks are not followed. */
+/* Read-only regular-file read. Symlinks are not followed. destination must be
+ * disjoint from path, vfs, volume and workspace. A failed multi-block read may
+ * have partially modified destination; discard it when the call returns error. */
 hios_vfs_status_t hios_vfs_read(const hios_vfs_t *vfs,
                                 const char *path, size_t path_length,
                                 uint64_t offset, void *destination,

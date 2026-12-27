@@ -1,3 +1,43 @@
+## 2026-12-27 — FS-02 internal VFS contract complete (100%); FS-03 next
+
+Implementation branch: `feature/fs01-isolated-vfs-20261227`.
+Validated integration checkpoint: `577c4d4d3c9a32e96a24948ae16323773341ecaf`.
+
+- Canonical byte-path policy, mount boundaries/generations, fixed-pool exhaustion and rollback, read-only rights matrix, owner-bound file/directory handles, replay rejection and revocation are implemented and regression-tested.
+- ext2 covers case-sensitive byte paths, non-UTF-8 high-byte names, corrupt directory metadata and block-I/O mapping. FatFs covers CP866 short names, 8.3/LFN-disabled behavior, ASCII case semantics, missing paths and unmounted-volume mapping.
+- Low-level VFS, namespace and RPC enforce disjoint input/output/protected storage ranges. Namespace stat stages backend metadata and preserves caller output on failure. Metadata v1 and backend error mapping are explicitly documented in [HIOS internal VFS contract](research/HIOS-VFS-INTERNAL-CONTRACT-20261227.md).
+- Storage Host Core [#52136396877](https://github.com/alexalxandrov/HIOS/actions/runs/52136396877): **PASS** — 242 VFS assertions, 145 RPC assertions/0 failures, ASan/UBSan and CMake/CTest 6/6. VFS source and test files remained unchanged from this validated host revision through the current integration checkpoint.
+- QEMU [#52141813827](https://github.com/alexalxandrov/HIOS/actions/runs/52141813827): **PASS on current checkpoint** — 10/10 cold boots, two-client VFS integration, Supervisor timeout/rollback and all six fault-injection scenarios.
+- UEFI/GRUB2/OVMF [#52141813915](https://github.com/alexalxandrov/HIOS/actions/runs/52141813915): **PASS on current checkpoint** — 10/10 cold boots, GOP banner write/readback (588 pixels), full-color desktop and keyboard/mouse event path.
+- The earlier OVMF failure [#52136396844](https://github.com/alexalxandrov/HIOS/actions/runs/52136396844) was caused by concurrent TCBs writing serial diagnostics character-by-character, which could interleave marker strings despite successful shared-page completion. Those non-atomic debug markers were removed; CI now checks the synchronized root-side result after both client/service terminal statuses.
+- No physical storage, DMA/IRQ/MMIO/PCI/NVMe authority, disk writes or Docker were used.
+
+**FS-02: COMPLETE (100%).** Next: **FS-03 — define the isolated block-service contract** using deterministic image-backed fixtures. The permanent writable filesystem format remains undecided and requires explicit owner acceptance.
+
+---
+
+## 2026-12-27 — FS-01 isolated VFS service: implementation and emulator acceptance complete
+
+Implementation branch: `feature/fs01-isolated-vfs-20261227`.
+Validated source checkpoint: `c5df69ff6e29e75fd8f29f175698854fe4cfd6f2`.
+
+Final documentation close-out includes ADR-0009 and the FS roadmap update; these commits change documentation only. The QEMU and OVMF workflows are being rerun against this final branch head before moving to FS-02.
+
+- Dedicated VFS service TCB has a separate CSpace/VSpace, receive-only server endpoint, separately badged client Call/Reply capabilities, two private client shared pages, read-only fixture RPC dispatch outside Bootstrap, bounded Supervisor lifecycle and generation-based restart invalidation.
+- Two-client integration passed: distinct kernel badges and shared pages, peer-session denial, replay rejection, per-session handle cleanup, session revocation and unmount. Evidence markers: `HIOS_VFS_MULTI_CLIENT_PASS clients=2 distinct_badges=1 distinct_pages=1 peer_session_denied=1 replay_rejected=1 session_revoked=1 unmounted=1` and `HIOS_VFS_SERVER_ALL_REQUESTS_PASS`.
+- Exact-source QEMU run [#52129346319](https://github.com/alexalxandrov/HIOS/actions/runs/52129346319): **PASS**. Ten independent cold boots passed; all six Supervisor/Display timeout and rollback fault-injection scenarios passed.
+- Exact-source UEFI/GRUB2/OVMF run [#52129346429](https://github.com/alexalxandrov/HIOS/actions/runs/52129346429): **PASS**. Removable GPT/FAT32 image provenance passed; OVMF boot, GOP banner write/readback, 10/10 UEFI cold boots and PS/2 keyboard/mouse input-to-desktop event path passed.
+- Storage Host Core run [#52128776680](https://github.com/alexalxandrov/HIOS/actions/runs/52128776680): **PASS** on `9d0d905`. The three commits from that source checkpoint to `c5df69f` changed documentation only (`docs/STATUS.md`, ADR-0009); no executable source or test inputs changed. Host VFS/storage/FatFs, sanitizer and CMake/CTest gates therefore cover the same executable tree.
+- No physical disk, DMA, IRQ, MMIO, PCI, NVMe, filesystem writes or Docker were used.
+
+**FS-01: IMPLEMENTATION COMPLETE (100%).** The v1 isolated-service prototype meets the approved ADR-0009 emulator/host acceptance scope. This is not a claim of production filesystem readiness, physical storage qualification, formal verification or whole-system security certification. Next: FS-02, internal VFS contract.
+
+A documentation-only acceptance close-out is being committed now; the QEMU and OVMF workflows will also re-run against that resulting branch head.
+
+
+---
+
+
 ## 2026-12-27 — FS-00 storage/VFS baseline complete
 
 Baseline main before this work: `25dea2c9ae8b75365f239b14b3a5e258eda41456`.

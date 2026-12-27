@@ -85,6 +85,11 @@ static hios_vfs_rpc_status_t find_client(
     hios_vfs_rpc_server_t *server, uint64_t badge, uint64_t token,
     uint32_t *slot_out)
 {
+    /*
+     * The session token selects a slot/generation, but is not authority.
+     * A request is authorized only when the kernel-supplied endpoint badge
+     * also matches the badge bound to that active session.
+     */
     uint32_t generation, slot;
     if (badge == 0u ||
         !split_token(token, HIOS_VFS_RPC_MAX_CLIENTS, &generation, &slot))
@@ -183,7 +188,8 @@ hios_vfs_rpc_status_t hios_vfs_rpc_server_init(
 {
     if (server == NULL || namespace_ref == NULL ||
         namespace_ref->magic != HIOS_VFS_NS_MAGIC ||
-        (const void *)server == (const void *)namespace_ref)
+        memory_ranges_overlap(server, sizeof(*server),
+                              namespace_ref, sizeof(*namespace_ref)))
         return HIOS_VFS_RPC_BAD_ARGUMENT;
 
     /* The caller owns both fixed objects and must provide disjoint storage. */
@@ -362,12 +368,19 @@ hios_vfs_rpc_status_t hios_vfs_rpc_dispatch(
     hios_vfs_rpc_response_t *response)
 {
     if (!server_valid(server) || request == NULL || response == NULL ||
-        (const void *)request == (const void *)response)
+        memory_ranges_overlap(request, sizeof(*request),
+                              response, sizeof(*response)) ||
+        memory_ranges_overlap(request, sizeof(*request),
+                              server, sizeof(*server)) ||
+        memory_ranges_overlap(response, sizeof(*response),
+                              server, sizeof(*server)) ||
+        memory_ranges_overlap(request, sizeof(*request),
+                              server->namespace_ref,
+                              sizeof(*server->namespace_ref)) ||
+        memory_ranges_overlap(response, sizeof(*response),
+                              server->namespace_ref,
+                              sizeof(*server->namespace_ref)))
         return HIOS_VFS_RPC_BAD_ARGUMENT;
-
-    /* The transport owns these buffers; caller must keep them disjoint from
-     * server/namespace storage and from each other for the duration of call.
-     */
 
     /* Snapshot the fixed packet before parsing any client-controlled fields. */
     hios_vfs_rpc_request_t snapshot;

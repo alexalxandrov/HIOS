@@ -31,6 +31,7 @@ on:
       - 'tests/c/hios_ext2_test.c'
       - 'tests/c/hios_storage_mount_test.c'
       - 'tests/c/hios_vfs_test.c'
+      - 'tests/c/hios_vfs_rpc_test.c'
       - 'services/vfs/**'
       - '.github/workflows/hios-storage-host.yml'
 

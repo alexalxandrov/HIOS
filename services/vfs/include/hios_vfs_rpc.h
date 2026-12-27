@@ -9,7 +9,9 @@
 
 #define HIOS_VFS_RPC_MAGIC UINT64_C(0x48494f5356465352)
 #define HIOS_VFS_RPC_VERSION 1u
+#ifndef HIOS_VFS_RPC_MAX_CLIENTS
 #define HIOS_VFS_RPC_MAX_CLIENTS 8u
+#endif
 #define HIOS_VFS_RPC_MAX_READ_BYTES 256u
 
 #define HIOS_VFS_RPC_RIGHT_STAT     (UINT32_C(1) << 0)
@@ -69,7 +71,7 @@ typedef struct {
     uint64_t file;
     uint64_t size;
     uint32_t node_type;
-    uint32_t flags;
+    uint32_t flags; /* opaque backend flags; not portable POSIX permissions */
     uint32_t data_length;
     uint32_t reserved;
     uint8_t data[HIOS_VFS_RPC_MAX_READ_BYTES];
@@ -131,6 +133,7 @@ typedef struct {
  * data. This host-testable policy core does not itself create or validate
  * kernel capabilities or endpoints.
  */
+/* server and namespace_ref storage must be disjoint; overlap is rejected. */
 hios_vfs_rpc_status_t hios_vfs_rpc_server_init(
     hios_vfs_rpc_server_t *server, hios_vfs_namespace_t *namespace_ref);
 
@@ -138,15 +141,17 @@ hios_vfs_status_t hios_vfs_rpc_grant_client(
     hios_vfs_rpc_server_t *server, uint64_t trusted_badge,
     uint32_t rights, hios_vfs_rpc_session_t *session_out);
 
+/* session_out must be disjoint from server/namespace storage. */
 /* Revocation closes every RPC-owned namespace handle before retiring session. */
 hios_vfs_status_t hios_vfs_rpc_revoke_client(
     hios_vfs_rpc_server_t *server, hios_vfs_rpc_session_t session);
 
 /*
  * One request/response at a time. caller_badge is out-of-band transport
- * metadata. Request and response buffers must be disjoint from each other and
- * from server/namespace storage. A valid authenticated request consumes its
- * sequence even when the operation is denied or fails in the VFS namespace.
+ * metadata. Dispatch checks that request and response buffers are disjoint
+ * from each other and from server/namespace storage, returning BAD_ARGUMENT
+ * on overlap. A valid authenticated request consumes its sequence even when
+ * the operation is denied or fails in the VFS namespace.
  */
 hios_vfs_rpc_status_t hios_vfs_rpc_dispatch(
     hios_vfs_rpc_server_t *server, uint64_t caller_badge,

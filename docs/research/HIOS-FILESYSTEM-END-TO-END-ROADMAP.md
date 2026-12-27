@@ -7,6 +7,27 @@
 - **Architecture records:** [ADR-0008](../adr/0008-storage-and-filesystem.md), [ADR-0009](../adr/0009-isolated-vfs-service-v1.md).
 - **Related existing plans:** [isolated VFS service v1](HIOS-ISOLATED-VFS-SERVICE-IMPLEMENTATION-PLAN.md) and [storage/filesystem implementation readiness](HIOS-STORAGE-AND-FILESYSTEM-IMPLEMENTATION-PLAN.md).
 
+## Implementation checkpoint — 2026-12-27
+
+- **FS-00 — COMPLETE:** baseline audit, regression lock and Storage Host Core workflow.
+- **FS-01 — IMPLEMENTATION COMPLETE:** dedicated VFS service TCB; separate CSpace/VSpace; receive-only endpoint; two independent client TCBs with distinct badges/pages; READY/ACTIVE rendezvous; cross-client denial; replay rejection; revocation/unmount; Supervisor timeout/rollback and restart.
+- Evidence: Storage Host Core [#52128776680](https://github.com/alexalxandrov/HIOS/actions/runs/52128776680), QEMU [#52128776705](https://github.com/alexalxandrov/HIOS/actions/runs/52128776705), and UEFI/OVMF [#52127467633](https://github.com/alexalxandrov/HIOS/actions/runs/52127467633). QEMU passed 10/10 cold boots and Supervisor fault injection; OVMF passed 10/10 cold boots with GOP banner readback. An exact-head OVMF run is pending on the current documentation checkpoint.
+- **Next: FS-02 — internal VFS contract.** Specify canonical paths, mount identity/lifecycle, file/directory object and handle semantics, per-session rights, metadata and error mapping before adding persistent writes.
+- No physical storage, DMA/IRQ/MMIO/PCI/NVMe authority, disk writes, Docker or owner-environment changes were used. The permanent writable filesystem format remains undecided.
+
+## FS-02 implementation checkpoint — 2026-12-27
+
+**Progress: approximately 95%; final exact-head gates pending.** The internal contract is recorded in [HIOS-VFS-INTERNAL-CONTRACT-20261227.md](HIOS-VFS-INTERNAL-CONTRACT-20261227.md).
+
+- Canonical paths, mount boundaries/generations, fixed-pool exhaustion/rollback, read-only rights, owner-bound handles, replay/revocation, ext2 byte/case behavior and FatFs CP866/8.3 behavior are covered.
+- Low-level VFS, namespace and RPC enforce buffer disjointness. Namespace stat stages metadata and preserves caller output on failure.
+- Generic metadata v1 is explicitly limited to type, size and opaque backend flags. Stable IDs, portable timestamps, permissions and ACLs are deferred pending filesystem-format decisions.
+- ext2 corruption/I/O and FatFs not-found/unmounted status mappings are covered by host tests.
+- Storage Host Core [#52135001202](https://github.com/alexalxandrov/HIOS/actions/runs/52135001202): **PASS**, 242 VFS assertions, 145 RPC assertions/0 failures, ASan/UBSan and CMake/CTest 6/6.
+- QEMU [#52135204892](https://github.com/alexalxandrov/HIOS/actions/runs/52135204892): **PASS**, 10/10 cold boots, two-client VFS integration and all Supervisor fault-injection scenarios.
+- UEFI/OVMF [#52135204890](https://github.com/alexalxandrov/HIOS/actions/runs/52135204890): **PASS**, 10/10 cold boots, GOP banner readback and keyboard/mouse event path.
+- FS-02 remains open until the exact-head host/QEMU/OVMF rerun after final header/comment alignment passes.
+
 ## 1. Goal and definition of done
 
 The goal is a complete, native HIOS filesystem stack that can safely mount a volume, navigate directories, create and modify files, preserve data across reboot, recover from interrupted operations, enforce per-client authority, and serve the desktop and system applications through one stable internal interface.
@@ -115,9 +136,11 @@ Tasks:
 - Ensure timeout is treated as a supervisor deadline, not as proof that synchronous IPC was cancelled.
 - Test two clients with distinct badges/pages, cross-client isolation, replay rejection, session revocation, startup failure, service fault and restart with stale-token rejection.
 
-**Exit gate:** code inspection proves that normal VFS dispatch no longer executes in Bootstrap; CSpace/VSpace and capability inventories pass; fault/restart tests pass; exact-head host, sanitizer, QEMU cold-boot and UEFI/OVMF gates pass. Update ADR-0009's implementation status and `docs/STATUS.md`.
+**Exit gate — COMPLETE (2026-12-27):** normal VFS receive/dispatch/reply runs in the dedicated VFS TCB; CSpace/VSpace and capability inventories pass; two-client distinct-badge/page isolation, peer-session denial, replay rejection, session revocation/unmount, Supervisor timeout/rollback and restart pass. Storage Host Core, sanitizers and CMake/CTest passed on the same executable source tree. Exact-source QEMU [#52129346319](https://github.com/alexalxandrov/HIOS/actions/runs/52129346319) passed 10/10 cold boots and all six Supervisor/Display fault-injection scenarios. Exact-source UEFI/GRUB2/OVMF [#52129346429](https://github.com/alexalxandrov/HIOS/actions/runs/52129346429) passed the removable GPT/FAT32 image provenance checks, GOP framebuffer readback, PS/2 keyboard/mouse event path and 10/10 cold boots. The final documentation close-out does not change executable sources; exact-head QEMU/OVMF reruns are triggered for the resulting documentation commit.
 
 ### Phase FS-02 — finish the internal VFS contract
+
+**Status: IN PROGRESS (2026-12-27).** Initial contract draft: [HIOS internal VFS contract v1](HIOS-VFS-INTERNAL-CONTRACT-20261227.md).
 
 **Purpose:** make VFS a coherent object and namespace service before adding persistent writes.
 
@@ -130,6 +153,10 @@ Tasks:
 - Preserve the current per-session file and directory token ownership and revocation cleanup.
 - Add explicit metadata fields required by the selected filesystem (type, size, stable ID, timestamps if supported, flags and permission representation).
 - Keep the RPC packet bounded, versioned and validated. Treat the current fixed-width protocol as internal until ADR-0002 is accepted.
+
+**Progress: approximately 55%.** The working contract is written. Low-level VFS and namespace/RPC share one canonical path validator; NUL, backslash, colon, C0/DEL, repeated separators, dot segments and trailing slash are rejected. ext2 directory enumeration resolves child metadata by inode so `.`/`..` entries remain enumerable without path traversal. The namespace directory-generation overflow bug is fixed: 31-bit directory tokens retire at the encoded generation limit. Tests cover mount/file/directory and RPC session/file/directory generation exhaustion; namespace mount/file/directory capacity; RPC client and RPC handle-table capacity with rollback; and the complete v1 read-only rights gate (STAT-only denied all other six operations).
+
+Host evidence: Storage Host Core [#52133068485](https://github.com/alexalxandrov/HIOS/actions/runs/52133068485) passed with VFS 222 assertions, RPC 140 assertions/0 failures, ASan/UBSan and CMake/CTest 6/6. The byte-oriented path/case regression is covered by [#52132969397](https://github.com/alexalxandrov/HIOS/actions/runs/52132969397). QEMU [#52132359125](https://github.com/alexalxandrov/HIOS/actions/runs/52132359125) passed on the same executable source tree. Remaining FS-02 work: direct FatFs code-page/case tests, metadata/stable-ID/error mapping, output preservation and aliasing guarantees, final contract reconciliation.
 
 **Exit gate:** VFS semantics are specified; all existing read-only operations retain compatibility tests; negative tests cover path escape, invalid encoding, stale generations, rights mismatch, replay, capacity exhaustion and session revocation.
 
