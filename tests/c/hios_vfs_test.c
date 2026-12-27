@@ -247,6 +247,12 @@ int main(void)
     CHECK(hios_vfs_lookup(&vfs,"/sub/./nested.txt",17u,&stat)==HIOS_VFS_INVALID_PATH);
     CHECK(hios_vfs_lookup(&vfs,"/sub/../hello.txt",17u,&stat)==HIOS_VFS_INVALID_PATH);
     CHECK(hios_vfs_lookup(&vfs,"/missing",8u,&stat)==HIOS_VFS_NOT_FOUND);
+    CHECK(hios_vfs_lookup(&vfs,"/Hello.txt",10u,&stat)==HIOS_VFS_NOT_FOUND);
+    {
+        const char high_byte_path[] = {'/', (char)0xff};
+        CHECK(hios_vfs_lookup(&vfs, high_byte_path,
+              sizeof(high_byte_path), &stat) == HIOS_VFS_NOT_FOUND);
+    }
     CHECK(hios_vfs_lookup(&vfs,"relative",8u,&stat)==HIOS_VFS_INVALID_PATH);
     CHECK(hios_vfs_lookup(&vfs,"/hello.txt/",11u,&stat)==HIOS_VFS_INVALID_PATH);
     CHECK(hios_vfs_lookup(&vfs,"/hello.txt/child",16u,&stat)==HIOS_VFS_NOT_DIRECTORY);
