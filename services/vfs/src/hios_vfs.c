@@ -40,7 +40,9 @@ hios_vfs_status_t hios_vfs_init(hios_vfs_t *vfs,
 {
     if (vfs == 0 || volume == 0 || workspace == 0)
         return HIOS_VFS_BAD_ARGUMENT;
-    if (memory_ranges_overlap(volume, sizeof(*volume), workspace, workspace_bytes))
+    if (memory_ranges_overlap(volume, sizeof(*volume), workspace, workspace_bytes) ||
+        memory_ranges_overlap(vfs, sizeof(*vfs), volume, sizeof(*volume)) ||
+        memory_ranges_overlap(vfs, sizeof(*vfs), workspace, workspace_bytes))
         return HIOS_VFS_BAD_ARGUMENT;
     if (volume->block_size == 0u ||
         workspace_bytes < (size_t)volume->block_size * 2u)
@@ -76,7 +78,13 @@ hios_vfs_status_t hios_vfs_lookup(const hios_vfs_t *vfs,
     if (path_status != HIOS_VFS_OK) return path_status;
     if (vfs->workspace_bytes < (size_t)vfs->volume->block_size * 2u)
         return HIOS_VFS_BUFFER_TOO_SMALL;
-    if (memory_ranges_overlap(path, path_length, vfs->workspace, vfs->workspace_bytes))
+    if (memory_ranges_overlap(path, path_length, vfs->workspace, vfs->workspace_bytes) ||
+        memory_ranges_overlap(result, sizeof(*result), vfs, sizeof(*vfs)) ||
+        memory_ranges_overlap(result, sizeof(*result), vfs->volume,
+                              sizeof(*vfs->volume)) ||
+        memory_ranges_overlap(result, sizeof(*result), vfs->workspace,
+                              vfs->workspace_bytes) ||
+        memory_ranges_overlap(result, sizeof(*result), path, path_length))
         return HIOS_VFS_BAD_ARGUMENT;
 
     uint32_t current = HIOS_EXT2_ROOT_INODE;
@@ -125,8 +133,13 @@ hios_vfs_status_t hios_vfs_read(const hios_vfs_t *vfs,
 {
     if (vfs == 0 || destination == 0 || length == 0u)
         return HIOS_VFS_BAD_ARGUMENT;
-    if (vfs->workspace == 0 ||
-        memory_ranges_overlap(destination, length, vfs->workspace, vfs->workspace_bytes))
+    if (vfs->volume == 0 || vfs->workspace == 0 ||
+        memory_ranges_overlap(destination, length, vfs, sizeof(*vfs)) ||
+        memory_ranges_overlap(destination, length, vfs->volume,
+                              sizeof(*vfs->volume)) ||
+        memory_ranges_overlap(destination, length, vfs->workspace,
+                              vfs->workspace_bytes) ||
+        memory_ranges_overlap(destination, length, path, path_length))
         return HIOS_VFS_BAD_ARGUMENT;
     hios_vfs_stat_t stat;
     hios_vfs_status_t status = hios_vfs_lookup(vfs, path, path_length, &stat);
