@@ -1,4 +1,8 @@
 /* HIOS dedicated Block Service TCB with RAM-only provider. SPDX-License-Identifier: MIT. */
+/* The child ELF is freestanding and deliberately does not link libc assert(). */
+#ifndef NDEBUG
+#define NDEBUG 1
+#endif
 #include <sel4/sel4.h>
 #include <string.h>
 
