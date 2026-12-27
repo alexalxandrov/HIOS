@@ -196,7 +196,7 @@ static int test_sparse_extents(void)
     CHECK(hios_ext4_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
                           workspace, sizeof(workspace), &volume) == HIOS_EXT4_OK);
     memset(output, 0xa5, sizeof(output));
-    CHECK(hios_ext4_read(&volume, 4u, FS_BLOCK_SIZE, output,
+    CHECK(hios_ext4_read(&volume, 4u, 2u * FS_BLOCK_SIZE, output,
                          sizeof(output), &bytes_read,
                          workspace, sizeof(workspace)) == HIOS_EXT4_OK);
     CHECK(bytes_read == sizeof(output));
