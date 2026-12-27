@@ -324,7 +324,6 @@ static hios_jbd2_status_t jbd2_scan_descriptor(
 
         if ((flags & ~JBD2_TAG_FLAGS_ALLOWED) != 0u ||
             (flags & JBD2_TAG_FLAG_DELETED) != 0u ||
-            target_block == 0u ||
             target_block >= request->filesystem_block_count)
             return HIOS_JBD2_BAD_RECORD;
         if (first_tag && (flags & JBD2_TAG_FLAG_SAME_UUID) != 0u)
@@ -411,8 +410,7 @@ static hios_jbd2_status_t jbd2_scan_revoke(
     for (uint32_t index = 0u; index < count; ++index) {
         const uint32_t revoked_block =
             read_be32(block + JBD2_REVOKE_HEADER_BYTES + index * 4u);
-        if (revoked_block == 0u ||
-            revoked_block >= request->filesystem_block_count)
+        if (revoked_block >= request->filesystem_block_count)
             return HIOS_JBD2_BAD_RECORD;
         hios_jbd2_status_t plan_status = jbd2_plan_append(
             request, sequence, revoked_block, journal_record_block, 0u,

@@ -670,6 +670,35 @@ static int test_rejects_descriptor_data_revoke_and_commit_checksums(void)
     return 0;
 }
 
+static int test_filesystem_block_zero_is_a_valid_target_and_revoke(void)
+{
+    scan_memory_t memory;
+    uint8_t workspace[2048];
+    hios_jbd2_plan_entry_t plan[4];
+    hios_jbd2_superblock_info_t info = scan_superblock_info(1u);
+    hios_jbd2_scan_result_t result;
+    uint32_t target[1] = {0u};
+    memset(&memory, 0, sizeof(memory));
+    memory.block_size = info.block_size;
+    scan_build_v3_descriptor(&memory, 2u, 7u, target, 1u, 3u);
+    scan_build_revoke(&memory, 4u, 7u, 0u);
+    scan_build_commit(&memory, 5u, 7u);
+
+    hios_jbd2_scan_request_t request =
+        scan_request(&info, &memory, workspace, sizeof(workspace));
+    request.plan_entries = plan;
+    request.plan_capacity = 4u;
+    CHECK(hios_jbd2_scan_log(&request, &result) == HIOS_JBD2_OK);
+    CHECK(result.transactions_committed == 1u);
+    CHECK(result.plan_entry_count == 2u);
+    CHECK(plan[0].kind == HIOS_JBD2_PLAN_DATA);
+    CHECK(plan[0].target_block == 0u);
+    CHECK(plan[0].disposition == HIOS_JBD2_PLAN_DISPOSITION_REVOKED);
+    CHECK(plan[1].kind == HIOS_JBD2_PLAN_REVOKE);
+    CHECK(plan[1].target_block == 0u);
+    return 0;
+}
+
 static int test_rejects_bad_tags_features_and_sequence(void)
 {
     scan_memory_t memory;
@@ -1089,7 +1118,8 @@ int main(void)
         test_revoke_suppresses_earlier_data_but_not_later_data() != 0 ||
         test_latest_of_multiple_revokes_suppresses_prior_data() != 0 ||
         test_same_transaction_revoke_suppresses_data() != 0 ||
-        test_latest_revoke_wins_across_sequence_wrap() != 0)
+        test_latest_revoke_wins_across_sequence_wrap() != 0 ||
+        test_filesystem_block_zero_is_a_valid_target_and_revoke() != 0)
         return 1;
     printf("HIOS_JBD2_SUPERBLOCK_TEST_PASS checks=%u\n", checks);
     return 0;
