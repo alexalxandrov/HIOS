@@ -1,7 +1,7 @@
 diff --git a/include/arch/x86/arch/kernel/multiboot2.h b/include/arch/x86/arch/kernel/multiboot2.h
 --- a/include/arch/x86/arch/kernel/multiboot2.h
 +++ b/include/arch/x86/arch/kernel/multiboot2.h
-@@ -37,4 +37,10 @@ typedef struct multiboot2_fb {
+@@ -37,4 +37,11 @@ typedef struct multiboot2_fb {
      uint32_t height;
      uint8_t  bpp;
      uint8_t  type;
