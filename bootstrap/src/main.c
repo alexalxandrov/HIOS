@@ -84,7 +84,7 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_SERVICE_SHARED_VADDR ((seL4_Word)0x00720000u)
 #define HIOS_SERVICE_PRIVATE_SERVER_VADDR ((seL4_Word)0x00610000u)
 #define HIOS_SERVICE_PRIVATE_SERVER_MARKER ((seL4_Word)0x5352565052495631ULL)
-#define HIOS_SERVICE_SLOT_BLOCK 69u
+#define HIOS_SERVICE_SLOT_BLOCK 70u
 #define HIOS_SERVICE_VSPACE_SLOT_COUNT 18u
 
 #ifdef CONFIG_KERNEL_MCS
@@ -4617,6 +4617,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     const seL4_CPtr vfs_shared_owner = block + 66;
     const seL4_CPtr stale_handle_slot = block + 67;
     const seL4_CPtr vfs_shared_owner_2 = block + 68;
+    const seL4_CPtr vfs_shared_owner_2_vfs = block + 69;
 
     if (retype_service_object_accounted(control_source.cap,seL4_EndpointObject,0,request_endpoint,"request_endpoint",HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_ENDPOINTS,1)!=0 ||
         retype_service_object_accounted(control_source.cap,seL4_EndpointObject,0,response_endpoint,"response_endpoint",HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_ENDPOINTS,1)!=0 ||
@@ -4649,6 +4650,23 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         retype_service_object_accounted(control_source.cap,seL4_EndpointObject,0,vfs_endpoint,"vfs_rpc_endpoint",HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_ENDPOINTS,1)!=0) {
         return -1;
     }
+
+    /*
+     * seL4 tracks mapping state per frame capability. Keep independent copies
+     * for the server-client VSpace and the VFS-service VSpace.
+     */
+    const seL4_Error vfs_shared_owner_2_vfs_copy = seL4_CNode_Copy(
+        seL4_CapInitThreadCNode, vfs_shared_owner_2_vfs, seL4_WordBits,
+        seL4_CapInitThreadCNode, vfs_shared_owner_2, seL4_WordBits,
+        seL4_ReadWrite);
+    if (vfs_shared_owner_2_vfs_copy != seL4_NoError ||
+        require_cap_tag(vfs_shared_owner_2_vfs, HIOS_CAP_TAG_FRAME,
+                        "vfs_shared_page_2_vfs_copy") != 0) {
+        printf("HIOS_VFS_SERVICE_ERROR shared_page_2_cap_copy result=%u\\n",
+               (unsigned)vfs_shared_owner_2_vfs_copy);
+        return -1;
+    }
+    puts("HIOS_VFS_SHARED_CAP_COPY page=2 copies=2 result=0");
 
     const seL4_Uint32 notification_tag = seL4_DebugCapIdentify(notification_slot);
     if (notification_tag == HIOS_CAP_TAG_NULL ||
@@ -4828,7 +4846,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         service_track_frame_map(&server, vfs_shared_owner_2,
             server.slots[HIOS_SVC_PML4], HIOS_VFS_CLIENT_SHARED_VADDR,
             seL4_ReadWrite, "server_vfs_client_shared_rw_nx", NULL) != 0 ||
-        service_track_frame_map(&vfs, vfs_shared_owner_2,
+        service_track_frame_map(&vfs, vfs_shared_owner_2_vfs,
             vfs.slots[HIOS_SVC_PML4], HIOS_VFS_SERVICE_SHARED_VADDR_2,
             seL4_ReadWrite, "vfs_client2_shared_rw_nx", NULL) != 0) {
         puts("HIOS_SERVICE_ERROR vspace_prepare_failed");
