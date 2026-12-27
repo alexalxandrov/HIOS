@@ -227,8 +227,6 @@ static int hios_vfs_service_private_store_probe(void)
 }
 
 static int hios_vfs_service_initialize(
-
-static int hios_vfs_service_initialize(
     hios_vfs_rpc_session_t sessions_out[HIOS_VFS_SERVICE_CLIENTS],
     hios_vfs_mount_id_t *mount_out)
 {
