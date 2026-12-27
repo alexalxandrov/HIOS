@@ -17,7 +17,7 @@ diff --git a/include/arch/x86/arch/kernel/multiboot2.h b/include/arch/x86/arch/k
 diff --git a/src/arch/x86/kernel/boot_sys.c b/src/arch/x86/kernel/boot_sys.c
 --- a/src/arch/x86/kernel/boot_sys.c
 +++ b/src/arch/x86/kernel/boot_sys.c
-@@ -600,6 +600,18 @@
+@@ -600,6 +600,17 @@
          } else if (tag->type == MULTIBOOT2_TAG_FB) {
              multiboot2_fb_t const *fb = (multiboot2_fb_t const *)behind_tag;
              printf("Got framebuffer info in multiboot2. Current video mode is at physical address=%llx pitch=%u resolution=%ux%u@%u type=%u\n",
