@@ -168,8 +168,12 @@ static int test_mount_and_read_small_file(void)
     size_t bytes_read = 0u;
 
     build_image();
-    CHECK(hios_ext4_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
-                          workspace, sizeof(workspace), &volume) == HIOS_EXT4_OK);
+    const hios_ext4_status_t mount_status = hios_ext4_mount(
+        &device, PARTITION_START, PARTITION_BLOCK_COUNT,
+        workspace, sizeof(workspace), &volume);
+    if (mount_status != HIOS_EXT4_OK)
+        fprintf(stderr, "HIOS_EXT4_MOUNT_STATUS=%d\\n", (int)mount_status);
+    CHECK(mount_status == HIOS_EXT4_OK);
     CHECK(volume.block_size == FS_BLOCK_SIZE);
     CHECK(volume.group_count == 1u);
     CHECK(hios_ext4_inode_read(&volume, 3u, workspace, sizeof(workspace),
