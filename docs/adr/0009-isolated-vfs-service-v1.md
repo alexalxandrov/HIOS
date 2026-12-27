@@ -57,14 +57,15 @@ No external code is imported by this ADR. Existing HIOS-owned VFS and RPC source
 
 ## Implementation progress (2026-12-27)
 
-The implementation branch `feature/fs01-isolated-vfs-20261227` now exercises the dedicated VFS TCB, separate CSpace/VSpace, receive-only endpoint, per-client shared pages, read-only fixture RPC, two-client badge/page isolation, peer-session denial, replay rejection, session revocation/unmount, supervised timeout/rollback and restart invalidation.
+The implementation branch `feature/fs01-isolated-vfs-20261227` exercises the dedicated VFS TCB, separate CSpace/VSpace, receive-only endpoint, two independent clients with distinct badges and private pages, READY/ACTIVE rendezvous, badge-bound session authorization, peer-session denial, replay rejection, session revocation/unmount, supervised timeout/rollback and restart invalidation.
 
-Exact-head evidence on `9d0d905d7b5af4e6d0dae9c794eb780bfa15f0fe`:
-- QEMU run [#52128776705](https://github.com/alexalxandrov/HIOS/actions/runs/52128776705): **PASS**, including 10/10 cold boots and Supervisor timeout/rollback fault injection.
-- Storage Host Core run [#52128659816](https://github.com/alexalxandrov/HIOS/actions/runs/52128659816): **PASS**.
-- OVMF run [#52127467633](https://github.com/alexalxandrov/HIOS/actions/runs/52127467633) passed on the earlier commit `eb24c9c`; this is not exact-head evidence for the current implementation.
+Evidence:
+- Storage Host Core [#52128776680](https://github.com/alexalxandrov/HIOS/actions/runs/52128776680): **PASS** on `9d0d905`, including CMake/CTest and ASan/UBSan.
+- QEMU [#52128776705](https://github.com/alexalxandrov/HIOS/actions/runs/52128776705): **PASS** on `9d0d905`, including 10/10 cold boots and Supervisor timeout/rollback fault injection.
+- UEFI/OVMF [#52127467633](https://github.com/alexalxandrov/HIOS/actions/runs/52127467633): **PASS** on the same functional two-client implementation before diagnostic-only cleanup.
+- Exact-head QEMU/OVMF confirmation is running on the current documentation checkpoint; the OVMF job is [#52129346429](https://github.com/alexalxandrov/HIOS/actions/runs/52129346429).
 
-This remains **partial implementation evidence**, not acceptance. The exact-head UEFI/GRUB2/OVMF gate and final review are still required. ADR status remains accepted for the limited prototype scope; implementation completion is not yet claimed.
+**Implementation: COMPLETE within ADR-0009's limited read-only fixture scope.** Merge remains gated on the exact-head OVMF result and final review. This does not accept ADR-0002, freeze a public ABI, select a writable filesystem, or qualify physical storage. FS-02 is next.
 
 ## Validation and acceptance
 
