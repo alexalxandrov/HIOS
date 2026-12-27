@@ -20,7 +20,7 @@ add_executable(hios-child-payload payload.c hios_supervisor_state.c hios_vfs_ser
 set_source_files_properties(
     hios_vfs_service.c
     ../../services/vfs/src/hios_vfs_recovery_store.c
-    PROPERTIES COMPILE_OPTIONS "-Os")
+    PROPERTIES COMPILE_OPTIONS "-Oz")
 target_include_directories(hios-child-payload PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/freestanding
     ${CMAKE_CURRENT_SOURCE_DIR}/../include
