@@ -262,10 +262,16 @@ static int hios_vfs_rpc_client_call(
         seL4_MessageInfo_get_extraCaps(reply) != 0)
         return -302;
     if (shared->transport_status != (int32_t)expected_transport) {
-        const uint32_t observed = shared->transport_status < 0
-            ? (uint32_t)(-(int64_t)shared->transport_status)
-            : (uint32_t)shared->transport_status;
-        return (int)(-(int32_t)(400u + observed));
+        /*
+         * Encoded diagnostic: 600 + (server last_sequence << 8)
+         * + the sequence present in the shared request at reply time.
+         */
+        const uint32_t last_sequence =
+            (uint32_t)(shared->legacy[2] & UINT64_C(0xff));
+        const uint32_t request_sequence =
+            (uint32_t)(shared->legacy[3] & UINT64_C(0xff));
+        return (int)(-(int32_t)(600u +
+            (last_sequence << 8) + request_sequence));
     }
     if (shared->response.magic != HIOS_VFS_RPC_MAGIC)
         return -304;
