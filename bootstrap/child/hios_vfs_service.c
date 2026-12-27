@@ -9,9 +9,12 @@
 #define HIOS_VFS_SERVICE_CNODE_RADIX 4u
 #define HIOS_VFS_SERVICE_ENDPOINT_SLOT 1u
 #define HIOS_VFS_SERVICE_SHARED_VADDR ((seL4_Word)0x00720000u)
+#define HIOS_VFS_SERVICE_SHARED_VADDR_2 ((seL4_Word)0x00721000u)
 #define HIOS_VFS_SERVICE_CLIENT_BADGE UINT64_C(0xb22)
+#define HIOS_VFS_SERVICE_CLIENT_2_BADGE UINT64_C(0xc44)
+#define HIOS_VFS_SERVICE_CLIENTS 2u
 #define HIOS_VFS_SERVICE_CAP_TAG_ENDPOINT 4u
-#define HIOS_VFS_SERVICE_REQUESTS HIOS_VFS_RPC_ENDPOINT_REQUESTS
+#define HIOS_VFS_SERVICE_REQUESTS (HIOS_VFS_RPC_ENDPOINT_REQUESTS * HIOS_VFS_SERVICE_CLIENTS)
 
 typedef struct {
     const char *bytes;
@@ -151,20 +154,26 @@ static int hios_vfs_service_cspace_valid(void)
     return 1;
 }
 
+static hios_vfs_rpc_shared_page_t *hios_vfs_service_shared_pages[HIOS_VFS_SERVICE_CLIENTS];
+
 static void hios_vfs_service_fail(
     hios_vfs_rpc_shared_page_t *shared, int32_t status)
 {
-    if (shared != NULL) {
-        shared->transport_status = status;
-        __asm__ volatile("mfence" ::: "memory");
-        shared->reserved = HIOS_VFS_RPC_SERVER_FAILED_MARKER;
-        __asm__ volatile("mfence" ::: "memory");
+    for (size_t i = 0; i < HIOS_VFS_SERVICE_CLIENTS; ++i) {
+        hios_vfs_rpc_shared_page_t *page = hios_vfs_service_shared_pages[i];
+        if (page == NULL && i == 0u) page = shared;
+        if (page != NULL) {
+            page->transport_status = status;
+            __asm__ volatile("mfence" ::: "memory");
+            page->reserved = HIOS_VFS_RPC_SERVER_FAILED_MARKER;
+            __asm__ volatile("mfence" ::: "memory");
+        }
     }
     for (;;) seL4_Yield();
 }
 
 static int hios_vfs_service_initialize(
-    hios_vfs_rpc_session_t *session_out,
+    hios_vfs_rpc_session_t sessions_out[HIOS_VFS_SERVICE_CLIENTS],
     hios_vfs_mount_id_t *mount_out)
 {
     hios_vfs_namespace_init(&hios_vfs_service_namespace);
@@ -178,10 +187,11 @@ static int hios_vfs_service_initialize(
             &hios_vfs_service_namespace) != HIOS_VFS_RPC_OK)
         return -1;
     if (hios_vfs_rpc_grant_client(
-            &hios_vfs_service_rpc,
-            HIOS_VFS_SERVICE_CLIENT_BADGE,
-            HIOS_VFS_RPC_RIGHT_ALL,
-            session_out) != HIOS_VFS_OK)
+            &hios_vfs_service_rpc, HIOS_VFS_SERVICE_CLIENT_BADGE,
+            HIOS_VFS_RPC_RIGHT_ALL, &sessions_out[0]) != HIOS_VFS_OK ||
+        hios_vfs_rpc_grant_client(
+            &hios_vfs_service_rpc, HIOS_VFS_SERVICE_CLIENT_2_BADGE,
+            HIOS_VFS_RPC_RIGHT_ALL, &sessions_out[1]) != HIOS_VFS_OK)
         return -1;
     return 0;
 }
