@@ -115,6 +115,7 @@ static int test_512_byte_device(void)
 
     make_ext4_image(&image, 512u, 1024u);
     make_device(&image, &device);
+    device.max_transfer_blocks = 1u; /* superblock read must split into sectors */
     memset(workspace, 0, sizeof(workspace));
     CHECK(hios_ext4_probe(&device, 0u, IMAGE_BLOCKS, workspace,
           HIOS_EXT4_SUPERBLOCK_BYTES, &result) == HIOS_EXT4_OK);

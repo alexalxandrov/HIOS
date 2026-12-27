@@ -150,20 +150,33 @@ hios_ext4_status_t hios_ext4_probe(
         return HIOS_EXT4_BUFFER_TOO_SMALL;
 
     const uint8_t *superblock;
-    hios_block_status_t block_status;
     if (device->block_size == 512u) {
         if (partition_block_count < 4u)
             return HIOS_EXT4_BAD_ARGUMENT;
-        block_status = hios_block_read(
-            device, partition_start_lba + 2u, 2u,
-            workspace, HIOS_EXT4_SUPERBLOCK_BYTES);
+        uint32_t completed = 0u;
+        while (completed < 2u) {
+            uint32_t count = 2u - completed;
+            if (count > device->max_transfer_blocks)
+                count = device->max_transfer_blocks;
+            const size_t bytes = (size_t)count * device->block_size;
+            const hios_block_status_t block_status = hios_block_read(
+                device, partition_start_lba + 2u + completed,
+                count,
+                (uint8_t *)workspace +
+                    (size_t)completed * device->block_size,
+                bytes);
+            if (block_status != HIOS_BLOCK_OK)
+                return HIOS_EXT4_BLOCK_ERROR;
+            completed += count;
+        }
         superblock = (const uint8_t *)workspace;
     } else {
-        block_status = hios_block_read(
+        const hios_block_status_t block_status = hios_block_read(
             device, partition_start_lba, 1u, workspace, 4096u);
+        if (block_status != HIOS_BLOCK_OK)
+            return HIOS_EXT4_BLOCK_ERROR;
         superblock = (const uint8_t *)workspace + HIOS_EXT4_SUPERBLOCK_OFFSET;
     }
-    if (block_status != HIOS_BLOCK_OK) return HIOS_EXT4_BLOCK_ERROR;
     if (read_le16(superblock + 0x38u) != EXT4_MAGIC)
         return HIOS_EXT4_BAD_SUPERBLOCK;
 
