@@ -246,8 +246,13 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
         }
         shared->transport_status = (int32_t)rpc_status;
         __asm__ volatile("mfence" ::: "memory");
-        (void)seL4_Reply(seL4_MessageInfo_new(
-            HIOS_VFS_RPC_ENDPOINT_REPLY_LABEL, 0, 0, 0));
+        /*
+         * The freestanding child ELF has no TLS-backed libsel4 IPC buffer.
+         * Use the explicit-register reply wrapper with an empty message.
+         */
+        seL4_ReplyWithMRs(seL4_MessageInfo_new(
+            HIOS_VFS_RPC_ENDPOINT_REPLY_LABEL, 0, 0, 0),
+            seL4_Null, seL4_Null, seL4_Null, seL4_Null);
 
         const hios_vfs_rpc_status_t expected =
             request_index == HIOS_VFS_SERVICE_REQUESTS - 1u
