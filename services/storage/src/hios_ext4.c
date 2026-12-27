@@ -4,6 +4,10 @@
 #include <string.h>
 
 #define EXT4_MAGIC UINT16_C(0xef53)
+#define EXT4_FEATURE_COMPAT_HAS_JOURNAL UINT32_C(0x0004)
+#define EXT4_JOURNAL_UUID_OFFSET 0x0d0u
+#define EXT4_JOURNAL_INUM_OFFSET 0x0e0u
+#define EXT4_JOURNAL_DEV_OFFSET 0x0e4u
 #define EXT4_REV_DYNAMIC 1u
 #define EXT4_STATE_VALID UINT16_C(0x0001)
 #define EXT4_STATE_ERROR UINT16_C(0x0002)
@@ -129,6 +133,61 @@ static hios_ext4_status_t volume_validate(const hios_ext4_volume_t *volume)
         volume->feature_incompat != EXT4_FEATURE_INCOMPAT_REQUIRED ||
         (volume->feature_ro_compat & ~EXT4_FEATURE_RO_COMPAT_ALLOWED) != 0u)
         return HIOS_EXT4_UNSUPPORTED;
+    return HIOS_EXT4_OK;
+}
+
+hios_ext4_status_t hios_ext4_journal_binding_parse(
+    const void *superblock,
+    size_t bytes_available,
+    hios_ext4_journal_binding_t *binding)
+{
+    if (binding == NULL) return HIOS_EXT4_BAD_ARGUMENT;
+    memset(binding, 0, sizeof(*binding));
+    if (superblock == NULL ||
+        bytes_available < HIOS_EXT4_SUPERBLOCK_BYTES)
+        return HIOS_EXT4_BAD_ARGUMENT;
+
+    const uint8_t *raw = superblock;
+    if (read_le16(raw + 0x38u) != EXT4_MAGIC)
+        return HIOS_EXT4_BAD_SUPERBLOCK;
+
+    const uint32_t inode_count = read_le32(raw + 0x00u);
+    const uint32_t feature_compat = read_le32(raw + 0x5cu);
+    const uint32_t journal_inode = read_le32(raw + EXT4_JOURNAL_INUM_OFFSET);
+    const uint32_t journal_device = read_le32(raw + EXT4_JOURNAL_DEV_OFFSET);
+    const uint8_t *journal_uuid = raw + EXT4_JOURNAL_UUID_OFFSET;
+    uint8_t uuid_is_zero = 1u;
+    for (size_t i = 0u; i < 16u; ++i)
+        uuid_is_zero &= (uint8_t)(journal_uuid[i] == 0u);
+
+    const int has_journal =
+        (feature_compat & EXT4_FEATURE_COMPAT_HAS_JOURNAL) != 0u;
+    if (!has_journal) {
+        if (journal_inode != 0u || journal_device != 0u)
+            return HIOS_EXT4_CORRUPT_METADATA;
+        binding->kind = HIOS_EXT4_JOURNAL_NONE;
+        memcpy(binding->journal_uuid, journal_uuid,
+               sizeof(binding->journal_uuid));
+        return HIOS_EXT4_OK;
+    }
+
+    if (journal_inode != 0u && journal_device == 0u) {
+        if (journal_inode > inode_count)
+            return HIOS_EXT4_CORRUPT_METADATA;
+        binding->kind = HIOS_EXT4_JOURNAL_INTERNAL_INODE;
+        binding->inode_number = journal_inode;
+    } else if (journal_inode == 0u && journal_device != 0u) {
+        if (uuid_is_zero != 0u)
+            return HIOS_EXT4_CORRUPT_METADATA;
+        binding->kind = HIOS_EXT4_JOURNAL_EXTERNAL_DEVICE;
+        binding->device_number = journal_device;
+    } else {
+        /* Both zero or both non-zero is inconsistent with HAS_JOURNAL. */
+        return HIOS_EXT4_CORRUPT_METADATA;
+    }
+
+    memcpy(binding->journal_uuid, journal_uuid,
+           sizeof(binding->journal_uuid));
     return HIOS_EXT4_OK;
 }
 

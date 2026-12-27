@@ -107,6 +107,19 @@ typedef struct {
     char name[256];
 } hios_ext4_dirent_t;
 
+typedef enum {
+    HIOS_EXT4_JOURNAL_NONE = 0,
+    HIOS_EXT4_JOURNAL_INTERNAL_INODE = 1,
+    HIOS_EXT4_JOURNAL_EXTERNAL_DEVICE = 2
+} hios_ext4_journal_kind_t;
+
+typedef struct {
+    hios_ext4_journal_kind_t kind;
+    uint32_t inode_number;
+    uint32_t device_number;
+    uint8_t journal_uuid[16];
+} hios_ext4_journal_binding_t;
+
 /*
  * Read and validate the primary ext4 superblock. This never writes, replays
  * the journal, repairs or mounts the filesystem. The v0 profile is strict.
@@ -118,6 +131,16 @@ hios_ext4_status_t hios_ext4_probe(
     void *workspace,
     size_t workspace_bytes,
     hios_ext4_probe_result_t *result);
+
+/*
+ * Extract the journal binding from a 1024-byte ext4 superblock.
+ * This does not mount the volume, read the journal inode or accept external
+ * journal devices. UUID bytes are returned verbatim and are not interpreted.
+ */
+hios_ext4_status_t hios_ext4_journal_binding_parse(
+    const void *superblock,
+    size_t bytes_available,
+    hios_ext4_journal_binding_t *binding);
 
 /*
  * Mount the currently supported ext4 read-only profile and validate inode 2
