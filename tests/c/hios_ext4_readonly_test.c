@@ -809,9 +809,6 @@ static int test_recovery_snapshot_reparses_jbd2_superblock(void)
     uint8_t scan_workspace[FS_BLOCK_SIZE * 2u];
     hios_jbd2_plan_entry_t snapshot_entries[4];
     hios_ext4_recovery_snapshot_t snapshot;
-    hios_vfs_recovery_store_t private_store;
-    hios_ext4_recovery_snapshot_t stored_summary;
-    hios_jbd2_plan_entry_t stored_entry;
 
     build_internal_journal_image();
     CHECK(hios_ext4_journal_reader_open(
@@ -913,6 +910,9 @@ static int test_internal_journal_reader_and_jbd2_scanner_integration(void)
     hios_jbd2_plan_entry_t plan[4];
     hios_jbd2_plan_entry_t snapshot_entries[4];
     hios_ext4_recovery_snapshot_t snapshot;
+    hios_vfs_recovery_store_t private_store;
+    hios_ext4_recovery_snapshot_t stored_summary;
+    hios_jbd2_plan_entry_t stored_entry;
 
     build_internal_journal_image();
     CHECK(hios_ext4_journal_reader_open(
