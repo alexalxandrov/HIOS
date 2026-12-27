@@ -386,9 +386,10 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(void)
      * the client reports success to Bootstrap. Yield is bounded and explicit. */
     for (seL4_Word wait = 0; wait < 1000000u; ++wait) {
         __asm__ volatile("mfence" ::: "memory");
-        if (shared->reserved == HIOS_VFS_RPC_SERVER_FAILED_MARKER)
-            return shared->transport_status != 0
-                ? shared->transport_status : -1102;
+        if (shared->reserved == HIOS_VFS_RPC_SERVER_FAILED_MARKER) {
+            const int64_t service_status = (int64_t)shared->legacy[6];
+            return service_status < 0 ? (int)service_status : -1102;
+        }
         if (shared->reserved == HIOS_VFS_RPC_SERVER_DONE_MARKER)
             return 0;
         seL4_Yield();
