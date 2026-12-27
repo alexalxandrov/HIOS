@@ -282,6 +282,9 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
     if (hios_vfs_service_initialize(sessions, &mount_id) != 0)
         hios_vfs_service_fail(shared[0], -1003);
 
+    shared[0]->legacy[7] = HIOS_VFS_RPC_PRIVATE_STORE_PROBE_MARKER;
+    shared[1]->legacy[7] = HIOS_VFS_RPC_PRIVATE_STORE_PROBE_MARKER;
+    __asm__ volatile("mfence" ::: "memory");
     shared[0]->session = sessions[0];
     shared[1]->session = sessions[1];
     shared[0]->peer_session = sessions[1];
