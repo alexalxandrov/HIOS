@@ -150,8 +150,8 @@ typedef struct {
  * committed DATA and REVOKE operations are emitted in log order into the
  * caller-owned bounded array. Entries belonging to an incomplete tail are
  * discarded. This is a read-only candidate manifest, not permission to
- * replay: destination metadata policy, revoke ordering and idempotence still
- * require later recovery gates. No write callback exists.
+ * replay: destination metadata policy, cross-transaction revoke ordering and
+ * idempotence still require later recovery gates. No write callback exists.
  */
 hios_jbd2_status_t hios_jbd2_scan_log(
     const hios_jbd2_scan_request_t *request,
