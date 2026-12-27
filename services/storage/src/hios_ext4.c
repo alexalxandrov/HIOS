@@ -1501,9 +1501,25 @@ hios_ext4_status_t hios_ext4_journal_reader_validate_manifest_targets(
             return HIOS_EXT4_CORRUPT_METADATA;
     }
 
+    hios_ext4_status_t status = HIOS_EXT4_OK;
     ext4_plan_heapsort(entries, entry_count, jbd2, 0);
 
-    hios_ext4_status_t status = HIOS_EXT4_OK;
+    /*
+     * A single committed transaction must not describe the same destination
+     * twice with the same operation kind. Repeated writes to one block across
+     * distinct TIDs are valid; a DATA plus REVOKE at the same TID is also
+     * retained because JBD2 revoke semantics explicitly resolve that pair.
+     */
+    for (uint32_t index = 1u; index < entry_count; ++index) {
+        const hios_jbd2_plan_entry_t *previous = &entries[index - 1u];
+        const hios_jbd2_plan_entry_t *current = &entries[index];
+        if (previous->target_block == current->target_block &&
+            previous->sequence == current->sequence &&
+            previous->kind == current->kind) {
+            status = HIOS_EXT4_CORRUPT_METADATA;
+            goto restore_order;
+        }
+    }
     const uint64_t journal_blocks64 =
         reader->inode.size / reader->volume.block_size;
     if (journal_blocks64 == 0u ||
@@ -1542,6 +1558,192 @@ hios_ext4_status_t hios_ext4_journal_reader_validate_manifest_targets(
 restore_order:
     ext4_plan_heapsort(entries, entry_count, jbd2, 1);
     return status;
+}
+
+static int ext4_plan_entry_equal(
+    const hios_jbd2_plan_entry_t *left,
+    const hios_jbd2_plan_entry_t *right)
+{
+    return left->sequence == right->sequence &&
+           left->target_block == right->target_block &&
+           left->journal_block == right->journal_block &&
+           left->tag_flags == right->tag_flags &&
+           left->kind == right->kind &&
+           left->disposition == right->disposition &&
+           left->reserved[0] == right->reserved[0] &&
+           left->reserved[1] == right->reserved[1];
+}
+
+hios_ext4_status_t hios_ext4_journal_reader_build_recovery_snapshot(
+    hios_ext4_journal_reader_t *reader,
+    const hios_jbd2_superblock_info_t *jbd2,
+    uint32_t max_scan_blocks,
+    void *scan_workspace,
+    size_t scan_workspace_bytes,
+    const hios_jbd2_plan_entry_t *candidate_entries,
+    uint32_t candidate_entry_count,
+    hios_jbd2_plan_entry_t *snapshot_entries,
+    uint32_t snapshot_capacity,
+    hios_ext4_recovery_snapshot_t *snapshot)
+{
+    if (reader == NULL || jbd2 == NULL || scan_workspace == NULL ||
+        snapshot_entries == NULL || snapshot == NULL)
+        return HIOS_EXT4_BAD_ARGUMENT;
+    if (reader->magic != UINT32_C(0x484a5231) ||
+        reader->workspace == NULL || reader->volume.device == NULL ||
+        reader->volume.magic != UINT32_C(0x48344556) ||
+        reader->volume.filesystem_block_count == 0u ||
+        reader->volume.filesystem_block_count > UINT32_MAX)
+        return HIOS_EXT4_BAD_ARGUMENT;
+    if (snapshot_capacity == 0u ||
+        snapshot_capacity > HIOS_JBD2_MAX_PLAN_ENTRIES ||
+        candidate_entry_count > snapshot_capacity ||
+        candidate_entry_count > HIOS_JBD2_MAX_PLAN_ENTRIES ||
+        (candidate_entry_count != 0u && candidate_entries == NULL) ||
+        max_scan_blocks == 0u ||
+        max_scan_blocks > HIOS_JBD2_MAX_SCAN_BLOCKS)
+        return HIOS_EXT4_BAD_ARGUMENT;
+
+    const size_t snapshot_bytes =
+        (size_t)snapshot_capacity * sizeof(snapshot_entries[0]);
+    const size_t candidate_bytes =
+        (size_t)candidate_entry_count * sizeof(candidate_entries[0]);
+    const size_t scan_bytes = scan_workspace_bytes;
+    const uint32_t block_size = reader->volume.block_size;
+    if (block_size == 0u ||
+        scan_workspace_bytes < (size_t)block_size * 2u)
+        return HIOS_EXT4_BUFFER_TOO_SMALL;
+
+    /*
+     * Keep the scanner's scratch, the candidate, the verified output and all
+     * reader/device state disjoint. In particular, journal_read_block() uses
+     * reader->workspace internally while the scanner owns scan_workspace.
+     */
+    if (ext4_ranges_overlap(snapshot, sizeof(*snapshot), reader, sizeof(*reader)) ||
+        ext4_ranges_overlap(snapshot, sizeof(*snapshot), jbd2, sizeof(*jbd2)) ||
+        ext4_ranges_overlap(snapshot, sizeof(*snapshot),
+                            reader->workspace, reader->workspace_bytes) ||
+        ext4_ranges_overlap(snapshot, sizeof(*snapshot),
+                            scan_workspace, scan_bytes) ||
+        ext4_ranges_overlap(snapshot, sizeof(*snapshot),
+                            snapshot_entries, snapshot_bytes) ||
+        ext4_ranges_overlap(snapshot, sizeof(*snapshot),
+                            candidate_entries, candidate_bytes) ||
+        ext4_ranges_overlap(snapshot, sizeof(*snapshot),
+                            reader->volume.device,
+                            sizeof(*reader->volume.device)) ||
+        ext4_ranges_overlap(snapshot_entries, snapshot_bytes,
+                            reader, sizeof(*reader)) ||
+        ext4_ranges_overlap(snapshot_entries, snapshot_bytes,
+                            jbd2, sizeof(*jbd2)) ||
+        ext4_ranges_overlap(snapshot_entries, snapshot_bytes,
+                            reader->workspace, reader->workspace_bytes) ||
+        ext4_ranges_overlap(snapshot_entries, snapshot_bytes,
+                            scan_workspace, scan_bytes) ||
+        ext4_ranges_overlap(snapshot_entries, snapshot_bytes,
+                            candidate_entries, candidate_bytes) ||
+        ext4_ranges_overlap(snapshot_entries, snapshot_bytes,
+                            reader->volume.device,
+                            sizeof(*reader->volume.device)) ||
+        ext4_ranges_overlap(candidate_entries, candidate_bytes,
+                            reader, sizeof(*reader)) ||
+        ext4_ranges_overlap(candidate_entries, candidate_bytes,
+                            jbd2, sizeof(*jbd2)) ||
+        ext4_ranges_overlap(candidate_entries, candidate_bytes,
+                            reader->workspace, reader->workspace_bytes) ||
+        ext4_ranges_overlap(candidate_entries, candidate_bytes,
+                            scan_workspace, scan_bytes) ||
+        ext4_ranges_overlap(candidate_entries, candidate_bytes,
+                            reader->volume.device,
+                            sizeof(*reader->volume.device)) ||
+        ext4_ranges_overlap(scan_workspace, scan_bytes,
+                            reader, sizeof(*reader)) ||
+        ext4_ranges_overlap(scan_workspace, scan_bytes,
+                            jbd2, sizeof(*jbd2)) ||
+        ext4_ranges_overlap(scan_workspace, scan_bytes,
+                            reader->workspace, reader->workspace_bytes))
+        return HIOS_EXT4_BAD_ARGUMENT;
+
+    memset(snapshot, 0, sizeof(*snapshot));
+    memset(snapshot_entries, 0, snapshot_bytes);
+
+    hios_jbd2_scan_request_t request;
+    memset(&request, 0, sizeof(request));
+    request.superblock = jbd2;
+    request.filesystem_block_count =
+        (uint32_t)reader->volume.filesystem_block_count;
+    request.max_scan_blocks = max_scan_blocks;
+    request.context = reader;
+    request.read_block = hios_ext4_journal_reader_read_block;
+    request.validate_data_target =
+        hios_ext4_journal_reader_validate_data_target;
+    request.workspace = scan_workspace;
+    request.workspace_bytes = scan_workspace_bytes;
+    request.plan_entries = snapshot_entries;
+    request.plan_capacity = snapshot_capacity;
+
+    hios_jbd2_scan_result_t scan_result;
+    hios_jbd2_status_t scan_status =
+        hios_jbd2_scan_log(&request, &scan_result);
+    if (scan_status != HIOS_JBD2_OK) {
+        memset(snapshot_entries, 0, snapshot_bytes);
+        if (scan_status == HIOS_JBD2_PLAN_TOO_SMALL)
+            return HIOS_EXT4_BUFFER_TOO_SMALL;
+        if (scan_status == HIOS_JBD2_IO_ERROR)
+            return HIOS_EXT4_BLOCK_ERROR;
+        return HIOS_EXT4_CORRUPT_METADATA;
+    }
+
+    if (scan_result.plan_available == 0u ||
+        scan_result.plan_complete == 0u ||
+        scan_result.reached_end == 0u ||
+        scan_result.incomplete_tail != 0u ||
+        scan_result.scan_limit_reached != 0u) {
+        memset(snapshot_entries, 0, snapshot_bytes);
+        return HIOS_EXT4_NEEDS_RECOVERY;
+    }
+
+    if (candidate_entry_count != scan_result.plan_entry_count) {
+        memset(snapshot_entries, 0, snapshot_bytes);
+        return HIOS_EXT4_CORRUPT_METADATA;
+    }
+    for (uint32_t index = 0u; index < candidate_entry_count; ++index) {
+        if (!ext4_plan_entry_equal(&candidate_entries[index],
+                                   &snapshot_entries[index])) {
+            memset(snapshot_entries, 0, snapshot_bytes);
+            return HIOS_EXT4_CORRUPT_METADATA;
+        }
+    }
+
+    hios_ext4_status_t status =
+        hios_ext4_journal_reader_validate_manifest_targets(
+            reader, jbd2, snapshot_entries, scan_result.plan_entry_count);
+    if (status != HIOS_EXT4_OK) {
+        memset(snapshot_entries, 0, snapshot_bytes);
+        return status;
+    }
+
+    /* The validated output must still match the freshly scanned candidate. */
+    for (uint32_t index = 0u; index < candidate_entry_count; ++index) {
+        if (!ext4_plan_entry_equal(&candidate_entries[index],
+                                   &snapshot_entries[index])) {
+            memset(snapshot_entries, 0, snapshot_bytes);
+            return HIOS_EXT4_CORRUPT_METADATA;
+        }
+    }
+
+    snapshot->magic = HIOS_EXT4_RECOVERY_SNAPSHOT_MAGIC;
+    snapshot->version = HIOS_EXT4_RECOVERY_SNAPSHOT_VERSION;
+    snapshot->entry_count = scan_result.plan_entry_count;
+    snapshot->transactions_committed = scan_result.transactions_committed;
+    snapshot->journal_blocks_scanned = scan_result.journal_blocks_scanned;
+    snapshot->last_committed_sequence = scan_result.last_committed_sequence;
+    snapshot->empty = scan_result.empty;
+    memcpy(snapshot->filesystem_uuid, reader->info.filesystem_uuid,
+           sizeof(snapshot->filesystem_uuid));
+    memcpy(snapshot->journal_uuid, jbd2->uuid,
+           sizeof(snapshot->journal_uuid));
+    return HIOS_EXT4_OK;
 }
 
 hios_ext4_status_t hios_ext4_read(
