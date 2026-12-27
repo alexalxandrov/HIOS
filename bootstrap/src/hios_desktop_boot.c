@@ -882,14 +882,22 @@ static void pointer_draw(void)
     pointer_backup_valid = 1;
 }
 
-static uint32_t count_chromatic_scanout_pixels(void)
+static uint32_t count_chromatic_scanout_samples(void)
 {
-    if (screen_surface.pixels == NULL) return 0u;
+    if (screen_surface.pixels == NULL ||
+        screen_surface.width == 0u || screen_surface.height == 0u)
+        return 0u;
+    static const uint32_t x_percent[] = {5u, 25u, 50u, 75u, 95u};
+    static const uint32_t y_percent[] = {10u, 50u, 90u};
     uint32_t chromatic = 0u;
-    for (uint32_t y = 0u; y < screen_surface.height; ++y) {
+    for (size_t yi = 0u; yi < sizeof(y_percent) / sizeof(y_percent[0]); ++yi) {
+        const uint32_t y = (uint32_t)(
+            (uint64_t)(screen_surface.height - 1u) * y_percent[yi] / 100u);
         const uint32_t *row = screen_surface.pixels +
             (size_t)y * screen_surface.stride_pixels;
-        for (uint32_t x = 0u; x < screen_surface.width; ++x) {
+        for (size_t xi = 0u; xi < sizeof(x_percent) / sizeof(x_percent[0]); ++xi) {
+            const uint32_t x = (uint32_t)(
+                (uint64_t)(screen_surface.width - 1u) * x_percent[xi] / 100u);
             const uint32_t pixel = row[x];
             const uint32_t red = (pixel >> 16) & 0xffu;
             const uint32_t green = (pixel >> 8) & 0xffu;
@@ -933,13 +941,13 @@ static int redraw_desktop(void)
         return desktop_boot_fail("input_scanout_validate", (int)display_status);
     static int input_redraw_color_verified;
     if (!input_redraw_color_verified) {
-        const uint32_t chromatic_pixels = count_chromatic_scanout_pixels();
-        printf("HIOS_DESKTOP_REDRAW_COLOR_CHECK chromatic_pixels=%u"
+        const uint32_t chromatic_samples = count_chromatic_scanout_samples();
+        printf("HIOS_DESKTOP_REDRAW_COLOR_CHECK chromatic_samples=%u/15"
                " pixel_format=%s\n",
-               chromatic_pixels,
+               chromatic_samples,
                boot_display_mode.pixel_format == HIOS_DISPLAY_PIXEL_BGRX8888
                    ? "BGRX8888" : "RGBX8888");
-        if (chromatic_pixels < 1000u)
+        if (chromatic_samples < 12u)
             return desktop_boot_fail("input_redraw_lost_color", -1);
         input_redraw_color_verified = 1;
     }
