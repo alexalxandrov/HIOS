@@ -1,3 +1,17 @@
+## 2026-12-27 — FS-00 storage/VFS baseline complete
+
+Baseline main before this work: `25dea2c9ae8b75365f239b14b3a5e258eda41456`.
+
+- Corrected `.github/workflows/hios-storage-host.yml`: added manual dispatch, main and active feature/fix/security/test push branches, and main-targeted PR coverage including FatFs source/test paths.
+- Added [storage/VFS baseline audit](research/HIOS-STORAGE-VFS-BASELINE-AUDIT-20261227.md), mapping current block/GPT, ext2, FAT32/FatFs, VFS namespace/RPC, tests and trust boundaries.
+- Storage Host Core push run [#52109452756](https://github.com/alexalxandrov/HIOS/actions/runs/52109452756): **PASS** on `b9c67d3e886807a340de8a58ead4cf8fefb15ca0`.
+- Storage Host Core pull-request run [#52109500775](https://github.com/alexalxandrov/HIOS/actions/runs/52109500775): **PASS** on `c6c2bdd89045152ce29fa14f5a8d0477d034fa16`. Block/GPT, ext2, GPT-to-ext2 mount, VFS path, badge-bound VFS RPC, GPT/ext2/VFS sanitizers, FatFs FAT32 integration, FatFs ASan/UBSan and CMake/CTest all passed.
+- This is host/image-fixture evidence for the current read-only stack. It does not qualify a production filesystem, physical disk, write/flush behavior, crash recovery or isolated VFS service.
+
+**FS-00: COMPLETE. Next: FS-01, dedicated VFS service TCB under accepted ADR-0009.**
+
+---
+
 ## 2026-12-26 — current main integration checkpoint (PRs #96, #98, #106–#115)
 
 The accepted Stage 1 desktop and the initial Stage 2 graphics/input/display foundations are integrated into main.
