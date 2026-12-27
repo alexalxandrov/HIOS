@@ -49,6 +49,7 @@ volatile seL4_Word hios_child_private_state = 0x5052495641544531ULL;
 #define HIOS_SERVICE_CLIENT_BADGE ((seL4_Word)0xb22)
 #define HIOS_SERVICE_SHARED_MAGIC ((seL4_Word)0x48494f5353484d31ULL)
 #define HIOS_SERVICE_SHARED_VADDR ((seL4_Word)0x00720000u)
+#define HIOS_VFS_CLIENT_SHARED_VADDR ((seL4_Word)0x00730000u)
 #define HIOS_SERVICE_PRIVATE_SERVER_VADDR ((seL4_Word)0x00610000u)
 #define HIOS_SERVICE_PRIVATE_SERVER_MARKER ((seL4_Word)0x5352565052495631ULL)
 #define HIOS_SERVICE_RESULT_XOR ((seL4_Word)0x9e3779b97f4a7c15ULL)
@@ -271,9 +272,18 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(void)
     static const char expected[] = "HIOS VFS RPC endpoint OK";
     static const char expected_name[] = "hello.txt";
     hios_vfs_rpc_shared_page_t *shared =
-        (hios_vfs_rpc_shared_page_t *)(uintptr_t)HIOS_SERVICE_SHARED_VADDR;
-    if (shared->session == 0u ||
-        shared->reserved != HIOS_VFS_RPC_SERVER_READY_MARKER) return -1;
+        (hios_vfs_rpc_shared_page_t *)(uintptr_t)HIOS_VFS_CLIENT_SHARED_VADDR;
+    seL4_Word ready = 0;
+    for (seL4_Word wait = 0; wait < 1000000u; ++wait) {
+        __asm__ volatile("mfence" ::: "memory");
+        if (shared->session != 0u &&
+            shared->reserved == HIOS_VFS_RPC_SERVER_READY_MARKER) {
+            ready = 1u;
+            break;
+        }
+        seL4_Yield();
+    }
+    if (ready == 0u) return -1;
     seL4_SendWithMRs(6, seL4_MessageInfo_new(
         HIOS_VFS_RPC_ENDPOINT_CLIENT_READY_LABEL, 0, 0, 0),
         seL4_Null, seL4_Null, seL4_Null, seL4_Null);
