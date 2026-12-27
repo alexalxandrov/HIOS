@@ -1,3 +1,22 @@
+## 2026-12-27 — FS-00 completed; FS-01 next
+
+The storage/VFS baseline audit and dedicated Storage Host Core CI gate are merged in `617258e75e6025c930a5b00c8ef3f5842f495130`. Storage Host Core passed on push run [#52109452756](https://github.com/alexalxandrov/HIOS/actions/runs/52109452756) and PR run [#52109500775](https://github.com/alexalxandrov/HIOS/actions/runs/52109500775), covering block/GPT, ext2, VFS path/RPC, FAT32/FatFs, ASan/UBSan and CMake/CTest.
+
+The next filesystem work package is FS-01: move VFS receive/dispatch/reply from Bootstrap into the dedicated, single-threaded service TCB required by accepted ADR-0009. The permanent writable filesystem format remains unselected and requires owner acceptance before implementation.
+
+---
+
+## 2026-12-27 — end-to-end filesystem roadmap prepared
+
+Baseline inspected: `main` at `25dea2c9ae8b75365f239b14b3a5e258eda41456`.
+The detailed staged plan, exit gates and autonomy protocol are in [HIOS filesystem — end-to-end development roadmap](research/HIOS-FILESYSTEM-END-TO-END-ROADMAP.md).
+
+Current implementation already includes bounded block reads, GPT validation, read-only ext2 and FAT32 backends, common VFS mount routing, file and directory handles, and badge-bound read-only VFS RPC. The key missing boundaries are the dedicated VFS service TCB, an isolated block/storage service, a writable filesystem/backend, durable transaction/recovery behavior, and a selected permanent writable filesystem format.
+
+Immediate order: refresh the storage-host baseline (FS-00), isolate VFS according to accepted ADR-0009 (FS-01), consolidate the VFS contract (FS-02), then build an image-backed block service with write/flush/fault semantics (FS-03). The permanent filesystem format requires a proposed comparison/ADR and explicit owner acceptance before implementation. Physical NVMe remains outside this autonomous software plan until the DMA/IOMMU and interrupt-remapping gates are accepted and qualified.
+
+---
+
 ## Latest integration — 2026-12-25 (isolated VFS service v1 architecture and resource ledger)
 
 Current main: `bd16f63c327502982f755168e1dce286fa6658a7`.
