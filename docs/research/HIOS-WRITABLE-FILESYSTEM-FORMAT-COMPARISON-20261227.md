@@ -1,20 +1,16 @@
 # HIOS writable filesystem format comparison
 
-- **Status:** FS-04 research deliverable; informs PROPOSED ADR-0012. No format is accepted here.
+- **Status:** Historical FS-04 research input; the owner decision in ACCEPTED ADR-0012 supersedes the comparison's provisional recommendation.
 - **Date:** 2026-12-27. **Decision owner:** HIOS project owner.
 - **Scope:** permanent writable root/user-data format and separate small system-state/removable-media roles.
 
 ## 1. Executive summary
 
-HIOS has a bounded Block Service engineering prototype, but no writable filesystem, filesystem transaction layer, formatter, offline checker or crash-recovery implementation. Block WRITE/FLUSH tests do not establish filesystem crash consistency.
+HIOS has a bounded Block Service engineering prototype, but no writable filesystem, journal engine, formatter, offline checker or crash-recovery implementation. Block WRITE/FLUSH tests do not establish filesystem crash consistency.
 
-The comparison supports a role-separated strategy rather than one format for every volume:
-1. Keep FAT32/FatFs R0.16 read-only for UEFI-compatible boot and interchange media.
-2. Evaluate littlefs only as a small, isolated system-state/recovery-volume candidate; it is not a complete desktop root recommendation.
-3. Keep the primary general-purpose writable root/user-data format undecided between an HIOS-owned CoW design and an explicit ext4-compatible feature subset. Compare both with the same workload and crash matrix.
-4. Do not import Btrfs for the first writable release. Retain it as a feature/reference comparison unless a concrete requirement justifies its complexity and GPL-2.0 dependency closure.
+The comparison was prepared before the owner decision. On 2026-12-27 the owner selected **one primary ext4 volume** for HIOS system/state/apps/user data, rejected littlefs, and chose case-by-case GPL/donor review. The EFI System Partition remains a separate FAT32 boot partition; HIOS's initial FAT32 path remains read-only. HIOS-native CoW and Btrfs are not selected for the first writable release.
 
-**Proposed recommendation:** accept a role-separated evaluation policy, not a permanent on-disk format. FS-04 research is complete when this comparison and ADR-0012 are ready; FS-05 implementation remains blocked on owner acceptance.
+The owner decision is recorded in [ACCEPTED ADR-0012](../adr/0012-writable-filesystem-format.md). This document remains the evidence record for candidate trade-offs; its earlier role-separated recommendation is superseded. FS-05 is now implementing a strict ext4 profile, beginning with a read-only probe. No writable mount is authorized until journal, checksums, FLUSH ordering and recovery are implemented and fault-tested.
 
 ## 2. HIOS requirements and constraints
 
@@ -55,7 +51,7 @@ Strengths: BSD-3-Clause; bounded static RAM, no unbounded recursion and configur
 
 Limits: its on-disk block pointers are 32-bit, so the addressable block count is below `2^32` (before overhead): roughly 2 TiB at 512-byte blocks or 16 TiB at 4096-byte blocks. This fits today's target scale but is a format ceiling, not an unbounded 64-bit volume model. littlefs is microcontroller/flash-oriented and is not a drop-in desktop POSIX filesystem; hardlinks, symlinks, ACLs, xattrs, snapshots/reflinks and rich administration are not its target feature set. Its guarantees still depend on correct read/program/sync callbacks and trustworthy lower-level FLUSH semantics.
 
-**Conclusion:** include in a limited pilot for small isolated service state if needed. Do not treat as the permanent desktop root without a separate requirements decision.
+**Conclusion:** REJECTED by the 2026-12-27 owner decision. Do not implement or pilot littlefs in the first-release filesystem architecture.
 
 ### 3.3 ext4 feature subset
 
@@ -67,7 +63,7 @@ Crash-consistency nuance: Linux ext4 defaults to `data=ordered`; metadata is jou
 
 Costs: ext4 has many feature interactions (extents, 64-bit descriptors, checksums, flex_bg, bigalloc, inline data, encryption, casefold, journal feature flags). Correct JBD2 replay and writer behaviour are substantial. Importing Linux ext4 source creates GPL-2.0 and Linux dependency obligations; exact files/dependencies require review. Independent HIOS implementation avoids copying GPL source but not the format complexity.
 
-**Conclusion:** keep as the leading interoperability comparator. Do not import or implement it until the supported feature subset, journal/replay rules, memory budget and licensing route are defined.
+**Conclusion:** SELECTED by the 2026-12-27 owner decision as the only writable filesystem format for the first release. Implementation remains gated on a strict feature profile, journal/replay rules, memory budget and file-level donor review.
 
 ### 3.4 Btrfs
 

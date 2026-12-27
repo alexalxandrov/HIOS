@@ -1,17 +1,18 @@
-## 2026-12-27 — FS-04 format comparison and ADR-0012 proposal complete; owner decision pending
+## 2026-12-27 — FS-05 ext4 implementation started; ADR-0012 accepted
 
-Implementation branch: feature/fs01-isolated-vfs-20261227.  
-Latest executable evidence remains the FS-03 checkpoint dd1d81a72d63f295eca6fcafe8b59f57c10a374c.
+Implementation branch: `feature/fs01-isolated-vfs-20261227`.  
+Baseline before this milestone: `095cb1301d28bb9aa93134df54c311b138b21b53`.
 
-- **FS-00, FS-01, FS-02, FS-03: COMPLETE** at their documented engineering prototype gates.
-- **FS-04: COMPLETE as a research/proposal deliverable only.** Added a role-separated comparison of FAT32/FatFs, littlefs, ext4, Btrfs and HIOS-native CoW, plus ADR-0012. The proposal does not select a permanent primary writable root.
-- **ADR-0012: PROPOSED — NOT ACCEPTED.** See [the ADR](adr/0012-writable-filesystem-format.md) and [candidate comparison](research/HIOS-WRITABLE-FILESYSTEM-FORMAT-COMPARISON-20261227.md). The proposal recommends FAT32 read-only for boot/interchange, a possible littlefs small-state pilot, and an equivalent disposable-image bake-off between an ext4 feature subset and HIOS-native CoW for the primary volume.
-- **FS-05–FS-10: NOT STARTED.** No writable filesystem implementation, formatter, writable mount, donor import or physical storage operation was performed or authorized by this milestone.
-- The next owner decision is to confirm the role strategy and pilot order, choose which primary-volume candidate should be tested first, and determine whether a GPL-2.0 filesystem component is acceptable subject to exact-file/legal review.
+- **FS-00–FS-04: COMPLETE** at their documented audit, service-prototype, contract and decision gates.
+- **ADR-0012: ACCEPTED by the project owner.** One ext4 primary HIOS volume for root/system/state/apps/user data; the EFI System Partition remains separate FAT32 and read-only in HIOS; littlefs is rejected; GPL/donor code is reviewed case by case.
+- **FS-05: IN PROGRESS — initial profile probe only (approximately 10% of the phase).** Added HIOS-owned `hios_ext4_probe`, strict ext4 feature gating, 512/4096-byte sector support and synthetic regression tests.
+- The current probe reads only the primary superblock. It does **not** mount or write ext4, parse extents/inodes/directories, allocate blocks, execute JBD2, format, check or recover filesystems. A writable mount remains prohibited.
+- No Linux/e2fsprogs source was imported. The first probe is HIOS-owned MIT code based on public on-disk layout documentation. Donor code remains subject to exact-file review and a component-specific owner decision.
+- No physical disk, NVMe controller, EFI partition, firmware, partition table, DMA, PCI, MMIO or IRQ was accessed or modified. All next write/crash tests remain limited to synthetic disposable file-backed/QEMU images.
+- Latest-head CI is triggered by this change; results are not yet recorded until the exact commit's workflows complete. Earlier FS-03 PASS results remain evidence only for the exact checkpoint SHAs listed in the historical sections below.
+- **Overall FS roadmap: approximately 46% (5.1 of 11 phase-equivalents by equal phase weighting).** The figure is an engineering deliverable estimate, not source-code completeness, production readiness, hardware qualification or formal verification.
 
-The FS-03 executable validation remains documented below: Storage Host Core [#52155907693](https://github.com/alexalxandrov/HIOS/actions/runs/52155907693), Resource Accounting [#52155907701](https://github.com/alexalxandrov/HIOS/actions/runs/52155907701), Python [#52155907750](https://github.com/alexalxandrov/HIOS/actions/runs/52155907750), QEMU [#52155907702](https://github.com/alexalxandrov/HIOS/actions/runs/52155907702), and UEFI/OVMF [#52155907802](https://github.com/alexalxandrov/HIOS/actions/runs/52155907802) all passed on the exact-source checkpoint. The hosted seL4 workflow validated workflow/lint, but its X64 proof checkpoint was skipped. The FS-04 work is documentation only; no executable code or test input was changed.
-
-**Overall FS roadmap: approximately 45% (5/11 phases by equal phase weighting).** This is a phase-deliverable estimate, not production, source-code, physical-hardware or formal-verification completeness.
+Next FS-05 gates: final ext4 feature profile; group-descriptor/bitmap/inode/extent/directory validation; journal and FLUSH semantics; formatter/checker/recovery; complete fault-injection tests before any writable mount.
 
 ---
 

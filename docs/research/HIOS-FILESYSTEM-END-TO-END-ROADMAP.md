@@ -13,8 +13,9 @@
 - **FS-01 — COMPLETE:** dedicated VFS service TCB, separate CSpace/VSpace, receive-only endpoint, independently badged clients/private pages, peer-session denial, replay rejection, revocation/unmount and supervised restart.
 - **FS-02 — COMPLETE (100%):** canonical byte-path policy, mount/handle generations, rights and ownership, replay/revocation, alias protection, ext2/FatFs behavior, metadata/error mapping and output guarantees.
 - **FS-03 — COMPLETE (100% engineering prototype gate):** internal Block Service policy and isolated TCB, volume-scoped INFO/READ/WRITE/FLUSH, host file-backed durability/fault fixture, QEMU and UEFI/OVMF acceptance.
-- **FS-04 — COMPLETE (research/proposal deliverable):** comparison of FAT32/FatFs, littlefs, ext4, Btrfs and HIOS-native CoW; role-separated volume proposal and ADR-0012 prepared. The primary writable root format remains undecided.
-- **FS-05–FS-10 — NOT STARTED.**
+- **FS-04 — COMPLETE (research deliverable and owner decision):** candidate comparison completed; owner accepted ADR-0012, selecting one primary ext4 volume and rejecting littlefs.
+- **FS-05 — IN PROGRESS (initial probe milestone):** HIOS-owned read-only ext4 profile probe and regression tests added; no writable mount yet.
+- **FS-06–FS-10 — NOT STARTED.**
 
 FS-03 exact-source evidence (dd1d81a72d63f295eca6fcafe8b59f57c10a374c):
 - Storage Host Core [#52155907693](https://github.com/alexalxandrov/HIOS/actions/runs/52155907693): **PASS** — block/GPT, host policy, disposable file-backed image, ext2, FatFs, VFS/RPC, ASan/UBSan and CMake/CTest 8/8.
@@ -25,12 +26,16 @@ FS-03 exact-source evidence (dd1d81a72d63f295eca6fcafe8b59f57c10a374c):
 
 The QEMU Block Service provider is RAM-only and contains a one-block disposable image. The POSIX file-backed provider is a separate host test fixture using a temporary file and fdatasync/reopen. Simulated power loss is a controlled volatile-state reset/reopen test. No physical NVMe, DMA, IRQ, MMIO, PCI or owner disk is accessed. The internal Block Service contract remains a draft rather than a frozen public ABI; FS-03 completion means the current engineering prototype gates pass, not production or physical-device qualification.
 
-FS-04 deliverables:
-- [HIOS writable filesystem format comparison](HIOS-WRITABLE-FILESYSTEM-FORMAT-COMPARISON-20261227.md): role-separated assessment of FAT32, littlefs, ext4, Btrfs and HIOS-native CoW.
-- [ADR-0012](../adr/0012-writable-filesystem-format.md): proposes retaining FAT32 read-only for boot/interchange, evaluating littlefs for a small state volume, and comparing ext4 feature subset against HIOS-native CoW for the primary writable volume. **ADR-0012 is PROPOSED — NOT ACCEPTED.**
-- No writable filesystem implementation, formatter, writable mount or physical storage operation was performed. FS-05 remains blocked on owner review/acceptance and the common disposable-image bake-off requirements.
+FS-04 deliverables and owner decision:
+- [HIOS writable filesystem format comparison](HIOS-WRITABLE-FILESYSTEM-FORMAT-COMPARISON-20261227.md): candidate assessment; its earlier role-separated recommendation is superseded by the owner decision.
+- [ADR-0012](../adr/0012-writable-filesystem-format.md): **ACCEPTED — OWNER DECISION (2026-12-27)**. One primary ext4 volume for HIOS root/system/state/apps/user data; separate FAT32 EFI boot partition retained read-only by HIOS; littlefs rejected; GPL-2.0/donor code reviewed case by case.
 
-**Progress:** FS-00 through FS-04 deliverables complete; FS-05 through FS-10 not started. Overall filesystem roadmap: approximately **45% (5 of 11 phases by equal phase weighting)**. This is a phase-deliverable estimate, not a measure of source-code completeness or hardware qualification.
+FS-05 initial implementation milestone:
+- Added [HIOS ext4 profile probe](../components/hios-ext4-profile-probe.md), public metadata contract, implementation and synthetic tests for 512-byte and 4096-byte device sectors.
+- Probe validates the ext4 primary superblock, block/partition geometry, group/inode limits, clean-state marker and a strict feature allow-list. It rejects journaled/recovery-required, 64-bit block-count, metadata-checksum and unreviewed feature profiles.
+- This is read-only format recognition only. There is no extent traversal, inode/directory I/O, allocation, write, journal, formatter, checker, recovery or VFS write integration. No physical storage was used.
+
+**Progress:** FS-00 through FS-04 complete; FS-05 initial probe milestone approximately **10%**; FS-06 through FS-10 not started. Overall filesystem roadmap: approximately **46% (5.1 of 11 phase-equivalents by equal phase weighting)**. This is a phase-deliverable estimate, not source-code completeness or hardware qualification.
 
 ## 1. Goal and definition of done
 
@@ -197,39 +202,31 @@ Deliverables:
 
 **Exit gate: COMPLETE for FS-04 research and proposal.** ADR-0012 remains **PROPOSED — NOT ACCEPTED**. Only the project owner may accept the role strategy and decide which primary-volume prototype to run first. No writable filesystem code, formatter, writable mount, donor import or physical storage operation is authorized by this phase. FS-05 is blocked until the owner decision and the defined common bake-off/specification gates are satisfied.
 
-### Phase FS-05 — implement the selected read/write filesystem backend
+### Phase FS-05 — implement the selected ext4 read/write filesystem backend
 
-**Purpose:** add the actual writable volume implementation only after FS-04 is accepted.
+**Status: IN PROGRESS — initial profile-probe milestone only (approximately 10% of FS-05).**
 
-If HIOS-native is selected, first specify the on-disk format in a versioned design document before writing code. At minimum define:
-- redundant superblocks/checkpoints and volume identity;
-- block size, feature flags and forward/backward compatibility rules;
-- metadata object identity and generation;
-- directory/name indexing and collision rules;
-- file metadata and extent/data mapping;
-- free-space allocation and reservation;
-- checksums and validation order;
-- transaction commit point and write ordering;
-- mount validation, clean/dirty state and recovery;
-- formatter, offline checker and recovery-tool interfaces.
+**Purpose:** implement the owner-selected ext4 filesystem for the single primary HIOS volume. HIOS owns the implementation and feature profile. Donor code remains case-by-case; no Linux ext4/JBD2 source has been imported.
 
-A CoW design may use immutable metadata updates and an atomic root/checkpoint switch; a journal design must instead specify journal records, commit markers, replay ordering and idempotence. Do not combine vague parts of both approaches. The selected design must explain exactly which writes must reach stable storage and when.
+The first milestone is a deliberately read-only profile probe:
+- read the primary ext4 superblock through the bounded read-only block contract;
+- validate magic, dynamic revision, block size, partition bounds, block/inode group geometry and clean-state marker;
+- require the current strict probe profile: FILETYPE + EXTENTS incompat bits and SPARSE_SUPER, with LARGE_FILE optional; reject all other features;
+- add malformed-superblock, unsupported-feature, partition-boundary, block-error, 512-byte-sector and 4096-byte-sector tests.
 
-Implementation sequence:
-1. mount and validate an empty formatted image;
-2. allocate/free metadata and data blocks with checked arithmetic;
-3. lookup and iterate directories;
-4. create directories and regular files;
-5. write/extend/truncate files;
-6. rename and remove entries with correct link/reference accounting;
-7. sync/flush and clean unmount;
-8. crash recovery and offline consistency checking.
+The probe is **not** a mount and is not a final writable ext4 feature profile. It currently rejects journals, recovery-required images, 64-bit block counts, metadata checksums, flex_bg, directory indexing, xattrs and other unimplemented features. Do not enable writable operations against this probe profile.
 
-Keep each operation bounded by quotas and explicit workspace sizes. Unsupported features must be rejected, not partially interpreted.
+Remaining FS-05 implementation sequence:
+1. Specify the final ext4 feature allow-list and hard limits, including 64-bit block addressing if required for target capacity, inode size/extra-isize rules, extent tree depth, directory formats, metadata checksums and unsupported feature rejection.
+2. Implement bounded read-only validation for group descriptors, bitmaps, inodes, extent trees and directory entries; verify checksums before trusting pointers where the selected profile enables them.
+3. Implement the journal/transaction layer (or another ext4-compatible commit scheme only if format semantics support it) with explicit JBD2 records, commit point, replay ordering, idempotence and error handling. A writable mount is prohibited before this gate is complete.
+4. Implement allocation/free-space accounting and file/directory mutation with checked arithmetic and fixed workspace/quota limits.
+5. Implement explicit durable sync, clean unmount, formatter, offline checker and recovery tooling.
+6. Exercise all success/failure paths on disposable images, external interoperability tools and fault injection at every write/FLUSH/commit boundary. Recovery must expose only a consistent committed state or fail closed.
 
-If an existing donor filesystem is selected instead, follow its exact accepted feature subset and component-record obligations; do not pretend that linking a library supplies HIOS capability policy, isolation or recovery guarantees.
+No Linux/e2fsprogs code may be imported without exact repository/revision, file-level SPDX and copyright review, notices, dependency closure, security review and explicit owner approval. The accepted GPL policy is case-by-case, not a blanket approval.
 
-**Exit gate:** the chosen backend can format, mount, inspect, mutate, sync, unmount and remount a disposable image. All operations have success and failure tests, and interrupted operations recover according to the accepted transaction model.
+**Exit gate:** the selected ext4 backend can format, mount, inspect, mutate, sync, unmount and remount a disposable image. Interrupted operations recover according to the implemented journal/commit model. Every feature outside the pinned allow-list is rejected before side effects. No production or physical-storage qualification is inferred from host/QEMU evidence.
 
 ### Phase FS-06 — capability-safe writable VFS and session integration
 
