@@ -6,9 +6,9 @@
 #include <string.h>
 
 #define DEVICE_BLOCK_SIZE 512u
-#define DEVICE_BLOCK_COUNT 512u
+#define DEVICE_BLOCK_COUNT 1024u
 #define PARTITION_START 8u
-#define PARTITION_BLOCK_COUNT 300u
+#define PARTITION_BLOCK_COUNT 600u
 #define FS_BLOCK_SIZE 1024u
 #define FS_BLOCK_COUNT 96u
 
@@ -458,9 +458,9 @@ static void build_multi_group_image(void)
     memset(disk, 0, sizeof(disk));
     uint8_t *super = disk + (size_t)PARTITION_START * DEVICE_BLOCK_SIZE + 1024u;
     put32(super + 0x00u, 8u);
-    put32(super + 0x04u, 129u);
+    put32(super + 0x04u, 90u);
     put32(super + 0x08u, 1u);
-    put32(super + 0x0cu, 114u);
+    put32(super + 0x0cu, 75u);
     put32(super + 0x10u, 4u);
     put32(super + 0x14u, 1u);
     put32(super + 0x18u, 0u);
@@ -520,16 +520,84 @@ static int test_multi_group_descriptor_bitmap_and_inode_audit(void)
     CHECK(volume.group_count == 2u);
     CHECK(hios_ext4_group_audit(&volume, 0u, workspace, sizeof(workspace), &group0) == HIOS_EXT4_OK);
     CHECK(hios_ext4_group_audit(&volume, 1u, workspace, sizeof(workspace), &group1) == HIOS_EXT4_OK);
-    CHECK(group0.blocks_in_group == 64u && group1.blocks_in_group == 64u);
-    CHECK(group0.free_blocks_count == 56u && group1.free_blocks_count == 58u);
+    CHECK(group0.blocks_in_group == 64u && group1.blocks_in_group == 25u);
+    CHECK(group0.free_blocks_count == 56u && group1.free_blocks_count == 19u);
     CHECK(group0.free_inodes_count == 1u && group1.free_inodes_count == 3u);
     CHECK(group1.block_bitmap_block == 67u && group1.inode_bitmap_block == 68u && group1.inode_table_block == 69u);
     CHECK(hios_ext4_audit(&volume, workspace, sizeof(workspace), &audit) == HIOS_EXT4_OK);
-    CHECK(audit.groups_audited == 2u && audit.free_blocks_count == 114u && audit.free_inodes_count == 4u);
+    CHECK(audit.groups_audited == 2u && audit.free_blocks_count == 75u && audit.free_inodes_count == 4u);
     CHECK(hios_ext4_inode_read(&volume, 5u, workspace, sizeof(workspace), &inode) == HIOS_EXT4_OK);
     CHECK(inode.size == 5u && inode.generation == 5u);
     CHECK(hios_ext4_read(&volume, 5u, 0u, contents, 5u, &bytes_read, workspace, sizeof(workspace)) == HIOS_EXT4_OK);
     CHECK(bytes_read == 5u && memcmp(contents, "secon", 5u) == 0);
+    return 0;
+}
+static void build_many_group_image(void)
+{
+    memset(disk, 0, sizeof(disk));
+    uint8_t *super = disk + (size_t)PARTITION_START * DEVICE_BLOCK_SIZE + 1024u;
+    put32(super + 0x00u, 66u);
+    put32(super + 0x04u, 265u);
+    put32(super + 0x08u, 1u);
+    put32(super + 0x0cu, 66u);
+    put32(super + 0x10u, 64u);
+    put32(super + 0x14u, 1u);
+    put32(super + 0x18u, 0u);
+    put32(super + 0x1cu, 0u);
+    put32(super + 0x20u, 8u);
+    put32(super + 0x28u, 2u);
+    put16(super + 0x38u, UINT16_C(0xef53));
+    put16(super + 0x3au, 1u);
+    put32(super + 0x4cu, 1u);
+    put16(super + 0x58u, 128u);
+    put32(super + 0x60u, UINT32_C(0x0042));
+    put32(super + 0x64u, UINT32_C(0x0001));
+
+    uint8_t *gdt = fs_block(2u); /* 33 * 32 bytes -> two 1 KiB blocks */
+    for (uint32_t group = 0u; group < 33u; ++group) {
+        uint8_t *descriptor = gdt + (size_t)group * 32u;
+        const uint32_t first_block = 1u + group * 8u;
+        put32(descriptor + 0u, first_block + 3u);
+        put32(descriptor + 4u, first_block + 4u);
+        put32(descriptor + 8u, first_block + 5u);
+        put16(descriptor + 12u, 2u);
+        put16(descriptor + 14u, group == 0u ? 0u : 2u);
+        put16(descriptor + 16u, group == 0u ? 1u : 0u);
+
+        uint8_t *block_bitmap = fs_block(first_block + 3u);
+        memset(block_bitmap, 0xff, FS_BLOCK_SIZE);
+        block_bitmap[0] = UINT8_C(0x3f); /* six allocated, two free */
+
+        uint8_t *inode_bitmap = fs_block(first_block + 4u);
+        memset(inode_bitmap, 0xff, FS_BLOCK_SIZE);
+        if (group != 0u) inode_bitmap[0] = UINT8_C(0xfc);
+    }
+
+    uint8_t *root = fs_block(6u) + 128u; /* inode 2 in group 0 */
+    make_inode(root, UINT16_C(0x41ed), 0u, 1u);
+}
+
+static int test_large_group_descriptor_table_crosses_block(void)
+{
+    hios_block_device_t device = make_device();
+    hios_ext4_volume_t volume;
+    hios_ext4_group_info_t group;
+    hios_ext4_audit_result_t audit;
+    build_many_group_image();
+    CHECK(hios_ext4_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
+                          workspace, sizeof(workspace), &volume) == HIOS_EXT4_OK);
+    CHECK(volume.group_count == 33u);
+    CHECK(hios_ext4_group_audit(&volume, 32u, workspace, sizeof(workspace),
+                                &group) == HIOS_EXT4_OK);
+    CHECK(group.group_number == 32u);
+    CHECK(group.block_bitmap_block == 260u);
+    CHECK(group.inode_bitmap_block == 261u);
+    CHECK(group.inode_table_block == 262u);
+    CHECK(group.blocks_in_group == 8u && group.free_blocks_count == 2u);
+    CHECK(group.inodes_in_group == 2u && group.free_inodes_count == 2u);
+    CHECK(hios_ext4_audit(&volume, workspace, sizeof(workspace), &audit) == HIOS_EXT4_OK);
+    CHECK(audit.groups_audited == 33u);
+    CHECK(audit.free_blocks_count == 66u && audit.free_inodes_count == 64u);
     return 0;
 }
 static int test_rejects_bad_inode_and_bounds(void)
@@ -566,6 +634,7 @@ int main(void)
         test_rejects_bitmap_count_and_padding_mismatch() != 0 ||
         test_rejects_bad_group_descriptor_locations() != 0 ||
         test_multi_group_descriptor_bitmap_and_inode_audit() != 0 ||
+        test_large_group_descriptor_table_crosses_block() != 0 ||
         test_rejects_bad_inode_and_bounds() != 0)
         return 1;
 
