@@ -820,8 +820,8 @@ static int test_recovery_snapshot_rejects_incomplete_tail(void)
           reader.info.file_bytes, reader.info.filesystem_uuid,
           &jbd2_info) == HIOS_JBD2_OK);
 
-    /* Logical journal block five is the commit record in this fixture. */
-    memset(fs_block(70u), 0, FS_BLOCK_SIZE);
+    /* Logical journal block five maps to physical ext4 block twenty. */
+    memset(fs_block(20u), 0, FS_BLOCK_SIZE);
     memset(snapshot_entries, 0xa5, sizeof(snapshot_entries));
     memset(&snapshot, 0xa5, sizeof(snapshot));
     CHECK(hios_ext4_journal_reader_build_recovery_snapshot(
