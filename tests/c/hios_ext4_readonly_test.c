@@ -783,6 +783,63 @@ static int test_internal_journal_inode_validation_fail_closed(void)
     return 0;
 }
 
+static int test_internal_journal_external_extent_and_inode_allocation(void)
+{
+    hios_block_device_t device = make_device();
+    uint8_t journal_super[HIOS_JBD2_SUPERBLOCK_BYTES];
+    hios_ext4_journal_inode_info_t journal_info;
+    uint8_t *inode;
+    uint8_t *super;
+    uint8_t *group_desc;
+
+    /* A valid journal inode whose depth-1 extent tree lives in block 23. */
+    build_internal_journal_image();
+    super = disk + (size_t)PARTITION_START * DEVICE_BLOCK_SIZE + 1024u;
+    put32(super + 0x0cu, 71u);
+    group_desc = fs_block(2u);
+    put16(group_desc + 12u, 71u);
+    fs_block(3u)[23u / 8u] |= (uint8_t)(1u << (23u % 8u));
+    inode = fs_block(5u) + 7u * 128u;
+    put32(inode + 28u, 18u); /* eight data blocks + one extent-index block */
+    memset(inode + 40u, 0, 60u);
+    put16(inode + 40u, UINT16_C(0xf30a));
+    put16(inode + 42u, 1u);
+    put16(inode + 44u, 4u);
+    put16(inode + 46u, 1u); /* depth 1 */
+    put32(inode + 52u, 0u); /* first logical block */
+    put32(inode + 56u, 23u); /* external extent-index block */
+    put16(inode + 60u, 0u);
+    make_extent_leaf(fs_block(23u), 0u, 8u, 15u);
+    CHECK(hios_ext4_journal_read_superblock(
+          &device, PARTITION_START, PARTITION_BLOCK_COUNT,
+          journal_super, sizeof(journal_super), workspace, sizeof(workspace),
+          &journal_info) == HIOS_EXT4_OK);
+    CHECK(journal_info.first_physical_block == 15u);
+    CHECK(journal_info.file_bytes == 8u * FS_BLOCK_SIZE);
+
+    /* The inode contents exist, but the allocation bitmap marks inode 8 free. */
+    build_internal_journal_image();
+    super = disk + (size_t)PARTITION_START * DEVICE_BLOCK_SIZE + 1024u;
+    put32(super + 0x10u, 3u);
+    put16(fs_block(2u) + 14u, 3u);
+    fs_block(4u)[7u / 8u] &= (uint8_t)~(1u << (7u % 8u));
+    CHECK(hios_ext4_journal_read_superblock(
+          &device, PARTITION_START, PARTITION_BLOCK_COUNT,
+          journal_super, sizeof(journal_super), workspace, sizeof(workspace),
+          &journal_info) == HIOS_EXT4_CORRUPT_METADATA);
+
+    /* External journal references are recognized but never opened here. */
+    build_internal_journal_image();
+    super = disk + (size_t)PARTITION_START * DEVICE_BLOCK_SIZE + 1024u;
+    put32(super + 0xe0u, 0u);
+    put32(super + 0xe4u, UINT32_C(0x00010002));
+    CHECK(hios_ext4_journal_read_superblock(
+          &device, PARTITION_START, PARTITION_BLOCK_COUNT,
+          journal_super, sizeof(journal_super), workspace, sizeof(workspace),
+          &journal_info) == HIOS_EXT4_UNSUPPORTED);
+    return 0;
+}
+
 static int test_rejects_bad_inode_and_bounds(void)
 {
     hios_block_device_t device = make_device();
@@ -821,6 +878,7 @@ int main(void)
         test_rejects_unbounded_group_count() != 0 ||
         test_internal_journal_inode_to_jbd2_superblock() != 0 ||
         test_internal_journal_inode_validation_fail_closed() != 0 ||
+        test_internal_journal_external_extent_and_inode_allocation() != 0 ||
         test_rejects_bad_inode_and_bounds() != 0)
         return 1;
 
