@@ -68,7 +68,7 @@ int main(void) {
      * registry entries. These tests cover lifecycle policy, not a physical
      * storage backend or a complete filesystem service qualification.
      */
-    CHECK(HIOS_SUPERVISOR_MAX_SERVICES == 4u);
+    CHECK(HIOS_SUPERVISOR_MAX_SERVICES == 5u);
     CHECK(HIOS_SUPERVISOR_SERVICE_DISPLAY_ID == 3u);
     CHECK(call(&r,4,3,0,0,8,0,0,HIOS_SUPERVISOR_ACTION_NONE)==0);
     CHECK(call(&r,2,3,1,1,0,1,1,HIOS_SUPERVISOR_ACTION_NONE)==0);
@@ -165,6 +165,17 @@ int main(void) {
     CHECK(call(&r,3,4,2,4,0,2,4,HIOS_SUPERVISOR_ACTION_NONE)==0);
     CHECK(call(&r,3,4,2,0,0,2,0,HIOS_SUPERVISOR_ACTION_NONE)==0);
     CHECK(call(&r,5,4,2,0,0,2,0,HIOS_SUPERVISOR_ACTION_NONE)==0);
+    /* Block Service is supervised independently from VFS and Display. */
+    CHECK(HIOS_SUPERVISOR_SERVICE_BLOCK_ID == 5u);
+    CHECK(call(&r,4,5,0,0,8,0,0,HIOS_SUPERVISOR_ACTION_NONE)==0);
+    CHECK(call(&r,2,5,1,1,0,1,1,HIOS_SUPERVISOR_ACTION_NONE)==0);
+    CHECK(call(&r,2,5,1,1,4,1,1,HIOS_SUPERVISOR_ACTION_NONE)==0);
+    CHECK(call(&r,3,5,1,2,0,1,2,HIOS_SUPERVISOR_ACTION_NONE)==0);
+    CHECK(call(&r,3,5,1,4,0,1,4,HIOS_SUPERVISOR_ACTION_NONE)==0);
+    CHECK(call(&r,3,5,1,0,0,1,0,HIOS_SUPERVISOR_ACTION_NONE)==0);
+    CHECK(call(&r,5,5,1,0,0,1,0,HIOS_SUPERVISOR_ACTION_NONE)==0);
+    CHECK(call(&r,4,5,0,0,8,1,0,HIOS_SUPERVISOR_ACTION_NONE)==0);
+    puts("HIOS_SUPERVISOR_BLOCK_LIFECYCLE_TEST_PASS registration=1 transitions=bounded unregister=1");
     puts("HIOS_SUPERVISOR_VFS_LIFECYCLE_TEST_PASS generations=2 registration=1 stale_rejected=1 event_queue=peek-ack");
     puts("HIOS_SUPERVISOR_DISPLAY_LIFECYCLE_TEST_PASS generations=2 stale_rejected=1 events=peek-ack fault_escalation=1");
     printf("HIOS_SUPERVISOR_EVENT_QUEUE_TEST_PASS capacity=%u\n",HIOS_SUPERVISOR_EVENT_QUEUE_CAPACITY);
