@@ -4,9 +4,9 @@
 #include <string.h>
 
 #define HIOS_BLOCK_SERVICE_STATE_MAGIC UINT32_C(0x48425331)
-#define HIOS_BLOCK_SERVICE_DEVICE_ONLINE 1u
-#define HIOS_BLOCK_SERVICE_DEVICE_GONE 2u
-#define HIOS_BLOCK_SERVICE_DEVICE_QUARANTINED 3u
+#define HIOS_BLOCK_SERVICE_STATE_ONLINE 1u
+#define HIOS_BLOCK_SERVICE_STATE_GONE 2u
+#define HIOS_BLOCK_SERVICE_STATE_QUARANTINED 3u
 
 static int ranges_overlap(const void *left, size_t left_bytes,
                           const void *right, size_t right_bytes)
@@ -69,17 +69,17 @@ static hios_block_service_status_t map_provider_status(
     case HIOS_BLOCK_PROVIDER_OK:
         return HIOS_BLOCK_SERVICE_OK;
     case HIOS_BLOCK_PROVIDER_DEVICE_GONE:
-        service->device_state = HIOS_BLOCK_SERVICE_DEVICE_GONE;
+        service->device_state = HIOS_BLOCK_SERVICE_STATE_GONE;
         return HIOS_BLOCK_SERVICE_DEVICE_GONE;
     case HIOS_BLOCK_PROVIDER_TIMEOUT:
     case HIOS_BLOCK_PROVIDER_RESET:
-        service->device_state = HIOS_BLOCK_SERVICE_DEVICE_QUARANTINED;
+        service->device_state = HIOS_BLOCK_SERVICE_STATE_QUARANTINED;
         return HIOS_BLOCK_SERVICE_QUARANTINED;
     case HIOS_BLOCK_PROVIDER_IO_ERROR:
         return is_flush ? HIOS_BLOCK_SERVICE_FLUSH_FAILED
                         : HIOS_BLOCK_SERVICE_IO_ERROR;
     default:
-        service->device_state = HIOS_BLOCK_SERVICE_DEVICE_QUARANTINED;
+        service->device_state = HIOS_BLOCK_SERVICE_STATE_QUARANTINED;
         return HIOS_BLOCK_SERVICE_PROVIDER_PROTOCOL_ERROR;
     }
 }
@@ -94,7 +94,7 @@ hios_block_service_status_t hios_block_service_init(
 
     memset(service, 0, sizeof(*service));
     service->magic = HIOS_BLOCK_SERVICE_STATE_MAGIC;
-    service->device_state = HIOS_BLOCK_SERVICE_DEVICE_ONLINE;
+    service->device_state = HIOS_BLOCK_SERVICE_STATE_ONLINE;
     service->provider = provider;
     return HIOS_BLOCK_SERVICE_OK;
 }
@@ -123,8 +123,8 @@ hios_block_service_status_t hios_block_service_grant(
     if (first_lba >= service->provider->block_count ||
         block_count > service->provider->block_count - first_lba)
         return HIOS_BLOCK_SERVICE_OUT_OF_RANGE;
-    if (service->device_state != HIOS_BLOCK_SERVICE_DEVICE_ONLINE)
-        return service->device_state == HIOS_BLOCK_SERVICE_DEVICE_GONE
+    if (service->device_state != HIOS_BLOCK_SERVICE_STATE_ONLINE)
+        return service->device_state == HIOS_BLOCK_SERVICE_STATE_GONE
             ? HIOS_BLOCK_SERVICE_DEVICE_GONE
             : HIOS_BLOCK_SERVICE_QUARANTINED;
 
@@ -282,10 +282,10 @@ hios_block_service_status_t hios_block_service_dispatch(
                                HIOS_BLOCK_SERVICE_REPLAY, 0u, 0u);
     session->last_sequence = packet.sequence;
 
-    if (service->device_state == HIOS_BLOCK_SERVICE_DEVICE_GONE)
+    if (service->device_state == HIOS_BLOCK_SERVICE_STATE_GONE)
         return response_finish(response, &packet, service,
                                HIOS_BLOCK_SERVICE_DEVICE_GONE, 0u, 0u);
-    if (service->device_state != HIOS_BLOCK_SERVICE_DEVICE_ONLINE)
+    if (service->device_state != HIOS_BLOCK_SERVICE_STATE_ONLINE)
         return response_finish(response, &packet, service,
                                HIOS_BLOCK_SERVICE_QUARANTINED, 0u, 0u);
 
@@ -336,7 +336,7 @@ hios_block_service_status_t hios_block_service_dispatch(
     }
 
     if (completed_bytes > required_bytes) {
-        service->device_state = HIOS_BLOCK_SERVICE_DEVICE_QUARANTINED;
+        service->device_state = HIOS_BLOCK_SERVICE_STATE_QUARANTINED;
         return response_finish(response, &packet, service,
             HIOS_BLOCK_SERVICE_PROVIDER_PROTOCOL_ERROR, 0u, 0u);
     }
