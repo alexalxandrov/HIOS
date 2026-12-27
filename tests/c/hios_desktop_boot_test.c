@@ -134,8 +134,10 @@ int main(void)
     const uint64_t before_menu = framebuffer_checksum();
     dispatch_pointer_move_to(120, 16);
     dispatch_pointer_button(1);
-    dispatch_key(0x51u); /* Highlight ABOUT HIOS. */
-    dispatch_key(0x28u); /* Execute the highlighted menu command. */
+    dispatch_pointer_button(0);
+    dispatch_pointer_move_to(150, 55);
+    dispatch_pointer_button(1); /* Select ABOUT HIOS from the open popover. */
+    dispatch_pointer_button(0);
     const uint64_t menu_action = framebuffer_checksum();
     assert(menu_action != before_menu);
 
