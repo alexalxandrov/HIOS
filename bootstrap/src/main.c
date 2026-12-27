@@ -1579,9 +1579,10 @@ static int validate_framebuffer_bootinfo(const seL4_BootInfo *bootinfo)
             printf("HIOS_FRAMEBUFFER_INFO_READY address=0x%" PRIx64
                    " pitch=%" PRIu32 " width=%" PRIu32
                    " height=%" PRIu32 " bpp=%u type=%u bytes=%" PRIu64
-                   " red=%u/%u green=%u/%u blue=%u/%u\n",
+                   " reserved=%u red=%u/%u green=%u/%u blue=%u/%u\n",
                    fb.addr, fb.pitch, fb.width, fb.height,
                    (unsigned)fb.bpp, (unsigned)fb.type, bytes,
+                   (unsigned)fb.reserved,
                    (unsigned)fb.red_field_position, (unsigned)fb.red_mask_size,
                    (unsigned)fb.green_field_position, (unsigned)fb.green_mask_size,
                    (unsigned)fb.blue_field_position, (unsigned)fb.blue_mask_size);
