@@ -4930,21 +4930,37 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         HIOS_SERVICE_FAIL_CLEANUP();
     }
     client.tcb_running = true;
+    puts("HIOS_SERVICE_CHILDREN_RESUMED server=1 client=1");
     if (hios_supervisor_transition(server_state, HIOS_SUPERVISOR_RUNNING) != 0 ||
-        hios_supervisor_transition(client_state, HIOS_SUPERVISOR_RUNNING) != 0 ||
-        hios_supervisor_runtime_transition(supervisor_request_endpoint, supervisor_reply_endpoint,
-            HIOS_SUPERVISOR_SERVICE_SERVER_ID, server_state->generation,
-            HIOS_SUPERVISOR_STATE_RUNNING) != 0 ||
-        hios_supervisor_runtime_transition(supervisor_request_endpoint, supervisor_reply_endpoint,
-            HIOS_SUPERVISOR_SERVICE_CLIENT_ID, client_state->generation,
-            HIOS_SUPERVISOR_STATE_RUNNING) != 0 ||
-        hios_supervisor_publish_event(supervisor_request_endpoint, supervisor_reply_endpoint,
-            HIOS_SUPERVISOR_SERVICE_SERVER_ID, server_state->generation,
-            HIOS_SUPERVISOR_EVENT_RUNNING, HIOS_SUPERVISOR_STATE_RUNNING, NULL) != 0 ||
-        hios_supervisor_publish_event(supervisor_request_endpoint, supervisor_reply_endpoint,
-            HIOS_SUPERVISOR_SERVICE_CLIENT_ID, client_state->generation,
-            HIOS_SUPERVISOR_EVENT_RUNNING, HIOS_SUPERVISOR_STATE_RUNNING, NULL) != 0) {
-        puts("HIOS_SUPERVISOR_ERROR runtime_start_transition_failed");
+        hios_supervisor_transition(client_state, HIOS_SUPERVISOR_RUNNING) != 0) {
+        puts("HIOS_SUPERVISOR_ERROR local_start_transition_failed");
+        HIOS_SERVICE_FAIL_CLEANUP();
+    }
+    puts("HIOS_SUPERVISOR_RUNTIME_BEGIN role=server");
+    if (hios_supervisor_runtime_transition(supervisor_request_endpoint,
+            supervisor_reply_endpoint, HIOS_SUPERVISOR_SERVICE_SERVER_ID,
+            server_state->generation, HIOS_SUPERVISOR_STATE_RUNNING) != 0) {
+        puts("HIOS_SUPERVISOR_ERROR runtime_server_transition_failed");
+        HIOS_SERVICE_FAIL_CLEANUP();
+    }
+    puts("HIOS_SUPERVISOR_RUNTIME_PASS role=server");
+    puts("HIOS_SUPERVISOR_RUNTIME_BEGIN role=client");
+    if (hios_supervisor_runtime_transition(supervisor_request_endpoint,
+            supervisor_reply_endpoint, HIOS_SUPERVISOR_SERVICE_CLIENT_ID,
+            client_state->generation, HIOS_SUPERVISOR_STATE_RUNNING) != 0) {
+        puts("HIOS_SUPERVISOR_ERROR runtime_client_transition_failed");
+        HIOS_SERVICE_FAIL_CLEANUP();
+    }
+    puts("HIOS_SUPERVISOR_RUNTIME_PASS role=client");
+    if (hios_supervisor_publish_event(supervisor_request_endpoint,
+            supervisor_reply_endpoint, HIOS_SUPERVISOR_SERVICE_SERVER_ID,
+            server_state->generation, HIOS_SUPERVISOR_EVENT_RUNNING,
+            HIOS_SUPERVISOR_STATE_RUNNING, NULL) != 0 ||
+        hios_supervisor_publish_event(supervisor_request_endpoint,
+            supervisor_reply_endpoint, HIOS_SUPERVISOR_SERVICE_CLIENT_ID,
+            client_state->generation, HIOS_SUPERVISOR_EVENT_RUNNING,
+            HIOS_SUPERVISOR_STATE_RUNNING, NULL) != 0) {
+        puts("HIOS_SUPERVISOR_ERROR runtime_start_event_failed");
         HIOS_SERVICE_FAIL_CLEANUP();
     }
 
