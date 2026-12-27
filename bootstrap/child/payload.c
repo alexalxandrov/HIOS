@@ -52,6 +52,12 @@ volatile seL4_Word hios_child_private_state = 0x5052495641544531ULL;
 #define HIOS_VFS_CLIENT_SHARED_VADDR ((seL4_Word)0x00730000u)
 #define HIOS_VFS_CLIENT_PAGE_COOKIE_1 UINT64_C(0x564653434c493031)
 #define HIOS_VFS_CLIENT_PAGE_COOKIE_2 UINT64_C(0x564653434c493032)
+
+static void hios_child_debug_marker(const char *message)
+{
+    while (*message != '\0') seL4_DebugPutChar(*message++);
+    seL4_DebugPutChar('\n');
+}
 #define HIOS_SERVICE_PRIVATE_SERVER_VADDR ((seL4_Word)0x00610000u)
 #define HIOS_SERVICE_PRIVATE_SERVER_MARKER ((seL4_Word)0x5352565052495631ULL)
 #define HIOS_SERVICE_RESULT_XOR ((seL4_Word)0x9e3779b97f4a7c15ULL)
@@ -163,8 +169,11 @@ static void hios_service_server(seL4_Word generation, seL4_Word flags)
                          &mr0, &mr1, &mr2, &mr3);
     }
 
+    hios_child_debug_marker("HIOS_SERVICE_SERVER_ENTER_VFS_TEST");
     const int vfs_client_result =
         hios_service_vfs_rpc_client_test(HIOS_VFS_CLIENT_PAGE_COOKIE_2);
+    if (vfs_client_result == 0)
+        hios_child_debug_marker("HIOS_SERVICE_SERVER_VFS_TEST_PASS");
     if (vfs_client_result != 0) {
         const seL4_Word diagnostic = vfs_client_result < 0
             ? (seL4_Word)(-vfs_client_result) : 0u;
@@ -322,9 +331,11 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(
         shared->peer_session == 0u ||
         shared->peer_session == shared->session)
         return -1104;
+    hios_child_debug_marker("HIOS_VFS_CLIENT_PAGE_VALIDATED");
     seL4_SendWithMRs(6, seL4_MessageInfo_new(
         HIOS_VFS_RPC_ENDPOINT_CLIENT_READY_LABEL, 0, 0, 0),
         seL4_Null, seL4_Null, seL4_Null, seL4_Null);
+    hios_child_debug_marker("HIOS_VFS_CLIENT_READY_SENT");
 
     if (hios_vfs_rpc_client_call(shared, 1u, HIOS_VFS_RPC_OP_STAT,
             "/hello.txt", 10u, 0u, 0u, 0u, HIOS_VFS_RPC_OK) != 0 ||
@@ -412,6 +423,7 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(
     if (cross_client != 0 ||
         shared->response.status != HIOS_VFS_PERMISSION_DENIED)
         return -212;
+    hios_child_debug_marker("HIOS_VFS_CLIENT_PEER_SESSION_DENIED");
 
     /* The isolated server must complete session revocation and unmount before
      * the client reports success to Bootstrap. Yield is bounded and explicit. */
@@ -547,8 +559,11 @@ static void hios_service_client(seL4_Word generation, seL4_Word flags)
         }
     }
 
+    hios_child_debug_marker("HIOS_SERVICE_CLIENT_ENTER_VFS_TEST");
     const int vfs_test_result =
         hios_service_vfs_rpc_client_test(HIOS_VFS_CLIENT_PAGE_COOKIE_1);
+    if (vfs_test_result == 0)
+        hios_child_debug_marker("HIOS_SERVICE_CLIENT_VFS_TEST_PASS");
     if (vfs_test_result != 0) {
         const seL4_Word diagnostic = vfs_test_result < 0
             ? (seL4_Word)(-vfs_test_result) : 4u;
