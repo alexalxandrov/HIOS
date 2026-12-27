@@ -10,7 +10,8 @@ set(CMAKE_C_LINK_EXECUTABLE
 add_executable(hios-child-payload payload.c hios_supervisor_state.c hios_vfs_service.c hios_block_service_tcb.c freestanding/string.c
     ../../services/storage/src/hios_block_service.c
     ../../services/vfs/src/hios_vfs_namespace.c
-    ../../services/vfs/src/hios_vfs_rpc.c)
+    ../../services/vfs/src/hios_vfs_rpc.c
+    ../../services/vfs/src/hios_vfs_recovery_store.c)
 target_include_directories(hios-child-payload PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/freestanding
     ${CMAKE_CURRENT_SOURCE_DIR}/../include
