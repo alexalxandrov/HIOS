@@ -145,6 +145,7 @@ int main(void)
     hios_desktop_boot_get_render_stats(&render_stats);
     const uint32_t after_status_full_redraws = render_stats.full_frame_redraws;
     const uint32_t after_status_partial_redraws = render_stats.partial_dock_redraws;
+    const uint32_t after_status_partial_window_redraws = render_stats.partial_window_redraws;
     assert(hios_desktop_boot_set_input_status(1, 1) == 0);
     hios_desktop_boot_get_render_stats(&render_stats);
     assert(render_stats.full_frame_redraws == after_status_full_redraws);
@@ -153,6 +154,7 @@ int main(void)
     hios_desktop_boot_get_render_stats(&render_stats);
     assert(render_stats.full_frame_redraws == after_status_full_redraws);
     assert(render_stats.partial_dock_redraws == after_status_partial_redraws);
+    assert(render_stats.partial_window_redraws == after_status_partial_window_redraws);
     dispatch_pointer_move_to(544, 751);
     hios_desktop_boot_get_render_stats(&render_stats);
     assert(render_stats.full_frame_redraws == after_status_full_redraws);
@@ -227,11 +229,17 @@ int main(void)
         (size_t)body_sample_y * TEST_WIDTH + (size_t)body_sample_x;
     const uint32_t body_sample_before =
         fake_gop[body_sample_before_offset];
+    hios_desktop_boot_get_render_stats(&render_stats);
+    const uint32_t before_drag_full_redraws = render_stats.full_frame_redraws;
+    const uint32_t before_drag_partial_window_redraws = render_stats.partial_window_redraws;
     dispatch_pointer_move_to(window_x + titlebar_x, window_y + titlebar_y);
     dispatch_pointer_button(1);
     dispatch_pointer_move_to(window_x + titlebar_x + 32,
                              window_y + titlebar_y + 24);
     dispatch_pointer_button(0);
+    hios_desktop_boot_get_render_stats(&render_stats);
+    assert(render_stats.full_frame_redraws == before_drag_full_redraws);
+    assert(render_stats.partial_window_redraws == before_drag_partial_window_redraws + 1u);
     const uint64_t dragged_window = framebuffer_checksum();
     assert(dragged_window != menu_action);
     assert_chromatic_frame("window_drag");
