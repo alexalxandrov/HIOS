@@ -153,14 +153,16 @@ int main(void)
     hios_desktop_boot_get_render_stats(&render_stats);
     assert(render_stats.full_frame_redraws == after_status_full_redraws);
     assert(render_stats.partial_dock_redraws == after_status_partial_redraws);
-    dispatch_pointer_move_to(640, 740);
+    dispatch_pointer_move_to(544, 751);
     hios_desktop_boot_get_render_stats(&render_stats);
     assert(render_stats.full_frame_redraws == after_status_full_redraws);
     assert(render_stats.partial_dock_redraws == after_status_partial_redraws + 1u);
+    assert_chromatic_frame("dock_hover_partial_redraw");
     dispatch_pointer_move_to(10, 100);
     hios_desktop_boot_get_render_stats(&render_stats);
     assert(render_stats.full_frame_redraws == after_status_full_redraws);
     assert(render_stats.partial_dock_redraws == after_status_partial_redraws + 2u);
+    assert_chromatic_frame("dock_hover_clear_partial_redraw");
 
     assert(hios_desktop_boot_set_input_status(1, 0) == 0);
     const uint64_t keyboard_only_frame = framebuffer_checksum();
