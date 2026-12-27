@@ -1,3 +1,11 @@
+## 2026-12-27 — FS-00 completed; FS-01 next
+
+The storage/VFS baseline audit and dedicated Storage Host Core CI gate are merged in `617258e75e6025c930a5b00c8ef3f5842f495130`. Storage Host Core passed on push run [#52109452756](https://github.com/alexalxandrov/HIOS/actions/runs/52109452756) and PR run [#52109500775](https://github.com/alexalxandrov/HIOS/actions/runs/52109500775), covering block/GPT, ext2, VFS path/RPC, FAT32/FatFs, ASan/UBSan and CMake/CTest.
+
+The next filesystem work package is FS-01: move VFS receive/dispatch/reply from Bootstrap into the dedicated, single-threaded service TCB required by accepted ADR-0009. The permanent writable filesystem format remains unselected and requires owner acceptance before implementation.
+
+---
+
 ## 2026-12-27 — end-to-end filesystem roadmap prepared
 
 Baseline inspected: `main` at `25dea2c9ae8b75365f239b14b3a5e258eda41456`.
