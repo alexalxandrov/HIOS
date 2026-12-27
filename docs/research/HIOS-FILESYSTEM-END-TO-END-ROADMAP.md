@@ -9,12 +9,12 @@
 
 ## Implementation checkpoint — 2026-12-27
 
-- **FS-00 — COMPLETE:** baseline audit, regression lock and Storage Host Core workflow.
+- **FS-00 — COMPLETE:** storage/VFS baseline audit, regression lock and Storage Host Core workflow.
 - **FS-01 — COMPLETE:** dedicated VFS service TCB, separate CSpace/VSpace, receive-only endpoint, two independently badged clients with private pages, READY/ACTIVE rendezvous, peer-session denial, replay rejection, revocation/unmount and supervised restart.
 - **FS-02 — COMPLETE (100%):** canonical byte-path policy, mount/handle generations, rights and ownership, replay/revocation, alias protection, ext2/FatFs behavior, metadata/error mapping and output guarantees are consolidated in [HIOS internal VFS contract v1](HIOS-VFS-INTERNAL-CONTRACT-20261227.md).
-- Evidence: Storage Host Core [#52136396877](https://github.com/alexalxandrov/HIOS/actions/runs/52136396877), QEMU [#52141813827](https://github.com/alexalxandrov/HIOS/actions/runs/52141813827), and UEFI/OVMF [#52141813915](https://github.com/alexalxandrov/HIOS/actions/runs/52141813915). Host: 242 VFS assertions, 145 RPC assertions/0 failures, ASan/UBSan, CMake/CTest 6/6. QEMU and OVMF: 10/10 cold boots each; OVMF also passed 588-pixel GOP readback and keyboard/mouse event path.
-- The earlier OVMF false negative came from concurrent serial diagnostics interleaving at character granularity. Those non-atomic debug strings were removed; the corrected workflows validate the synchronized root-side service result.
-- **Next: FS-03 — isolated block-service contract and deterministic image-backed I/O.** No physical storage, DMA/IRQ/MMIO/PCI/NVMe access or disk writes are authorized by these software milestones. The permanent writable filesystem format remains undecided.
+- FS-02 evidence: Storage Host Core [#52136396877](https://github.com/alexalxandrov/HIOS/actions/runs/52136396877) (242 VFS assertions, 145 RPC assertions/0 failures, ASan/UBSan, CMake/CTest 6/6); QEMU [#52141813827](https://github.com/alexalxandrov/HIOS/actions/runs/52141813827) (10/10 cold boots and Supervisor fault-injection); UEFI/OVMF [#52141813915](https://github.com/alexalxandrov/HIOS/actions/runs/52141813915) (10/10 cold boots, 588-pixel GOP readback, keyboard/mouse event path).
+- **FS-03 — IN PROGRESS (~10%):** initial [isolated block-service contract draft](HIOS-BLOCK-SERVICE-CONTRACT-20261227.md) created. It defines the proposed session/object boundary and READ/WRITE/FLUSH, partial-failure, durability and image-fault semantics; implementation and tests are not yet complete.
+- No physical storage, DMA/IRQ/MMIO/PCI/NVMe authority, disk writes, Docker or owner-environment changes were used. The permanent writable filesystem format remains undecided.
 
 ## 1. Goal and definition of done
 
@@ -150,18 +150,29 @@ Validation evidence:
 
 ### Phase FS-03 — define the storage/block service contract
 
-**Purpose:** separate block I/O from both VFS and filesystem parsers.
+**Status: IN PROGRESS (~10%) — initial internal draft created 2026-12-27.** See [HIOS isolated block-service contract draft v1](HIOS-BLOCK-SERVICE-CONTRACT-20261227.md).
+
+**Purpose:** separate block I/O from both VFS and filesystem parsers, with explicit completion, authorization and durability semantics.
+
+Current baseline:
+- `services/storage/include/hios_block.h` and `services/storage/src/hios_block.c` provide only a bounded read-only callback API: block sizes 512/4096, a maximum of 128 blocks per transfer, geometry/range/overflow/buffer checks.
+- There is no isolated block-service TCB and no WRITE or FLUSH implementation yet.
+- GPT remains a read-only parser over the existing block-read interface. Do not turn GPT parsing or a client LBA into a device capability.
 
 Tasks:
-- Specify a bounded block-device/session interface with explicit device/volume identity and geometry.
-- Define READ, WRITE, FLUSH (and only if required, discard/trim) semantics, including sector alignment, maximum transfer size, overflow checks, request ordering, completion/error reporting and durability guarantees.
-- Define the behavior of short I/O, device disappearance, reset, timeout, retry and failed flush. Never report a write as durable before the required flush/barrier succeeds.
-- Keep the first provider as a deterministic memory/file-backed image fixture. It must support controlled write faults, torn writes and power-loss simulation without touching host disks.
-- Add volume/partition handles and per-client rights. A raw LBA or device name is not authority.
-- Keep GPT validation separate and preserve its current fail-closed behavior.
-- Introduce a serialized block service boundary with its own bounded request memory and capability inventory; do not pass raw device access to VFS or the filesystem parser.
+- Specify a bounded block-device/session interface with explicit device/volume identity, geometry, object generation and per-session rights.
+- Define READ, WRITE and FLUSH semantics, including whole-block alignment, maximum transfer size, overflow checks, request ordering, partial completion, error reporting and durability guarantees.
+- Keep WRITE completion distinct from durability. A completed WRITE is not durable until a successful FLUSH satisfies the provider's declared persistence contract.
+- Define short I/O, device disappearance, reset, timeout, retry and failed-flush behavior. A timeout is not cancellation; an uncertain WRITE must not be automatically retried.
+- Keep the first provider deterministic and image-backed. It must support write faults, partial completion, torn-block simulation, volatile-vs-durable state and power-loss simulation without touching host disks.
+- Add opaque device/partition handles and per-client rights. A raw LBA, path, PCI address or device name is never authority.
+- Keep GPT validation separate and fail-closed. Partition-relative handles must enforce the partition's authorized LBA range.
+- Introduce a serialized block-service boundary with bounded request metadata and separate transfer-buffer capabilities; do not pass raw device/controller access to VFS or filesystem parsers.
+- Preserve the existing physical-storage hard gate: no real NVMe assignment until the pinned seL4 DMA/IOMMU and interrupt-remapping requirements are qualified and separately approved.
 
-**Exit gate:** host image provider supports deterministic reads/writes/flush and injected failures; bounds and authorization tests pass; QEMU integration uses only disposable image-backed devices. No physical controller is enabled.
+**Initial draft scope:** request/session authority, geometry and limits, READ/WRITE/FLUSH semantics, partial/uncertain completion, quiescence/restart, image-provider fault model and host/QEMU acceptance gates are written. The draft is not yet an accepted ABI or implementation.
+
+**Exit gate:** host image provider supports deterministic reads/writes/flush and injected failures; bounds, authorization, partial-failure and durability tests pass; QEMU integration uses only disposable image-backed devices. No physical controller is enabled.
 
 ### Phase FS-04 — filesystem format and semantics decision
 
