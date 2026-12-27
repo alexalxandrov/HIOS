@@ -10,6 +10,7 @@ on:
   push:
     branches:
       - main
+      - 'feature/**'
       - feature/grub-uefi-ovmf-prototype
       - feature/persistent-supervisor-tcb-prototype
       - feature/supervisor-state-ledger-prototype
@@ -45,6 +46,7 @@ on:
       - decision/gop-rwnx-x64-wx-20261225
       - test/gop-device-execute-denial-20261225
       - main
+      - 'feature/**'
       - feature/supervisor-event-loop-prototype
       - feature/hios-tsc-bootinfo-parser-20261224
       - feature/display-supervisor-registry-20261226
@@ -1034,7 +1036,9 @@ jobs:
               'HIOS_SERVICE_FRAME_SEAL role=server name=text_rx page=' \
               'HIOS_SERVICE_FRAME_SEAL role=client name=text_rx page=' \
               'HIOS_SERVICE_SHARED_MAP role=display vaddr=0x720000 source_unmapped=1 result=0' \
-              'HIOS_RESOURCE_QUOTAS_READY owners=5 services=4 rx_pages=' \
+              'HIOS_SERVICE_SHARED_MAP role=vfs vaddr=0x720000 source_unmapped=1 result=0' \
+              'HIOS_SERVICE_SHARED_MAP role=client vaddr=0x730000 source_unmapped=1 result=0' \
+              'HIOS_RESOURCE_QUOTAS_READY owners=6 services=5 rx_pages=' \
               'HIOS_DISPLAY_SERVICE_SOURCE_DOMAIN' \
               'HIOS_DISPLAY_SERVICE_CSPACE_READY slots=16 nonempty=1 response=CanWrite all_other_slots_null=1' \
               'HIOS_DISPLAY_SCHEDULER mode=shared_priority cooperative_yield=1 root_priority=child_priority' \
@@ -1049,6 +1053,11 @@ jobs:
               'HIOS_DISPLAY_SERVICE_GOP_AUTHORITY frames=0 physical_mapping=0 bootstrap_writer_retained=1' \
               'HIOS_SERVICE_FRAME_SEAL role=display name=text_rx page=' \
               'HIOS_SERVICE_FRAME_SEAL role=display name=text_rx page=' \
+              'HIOS_VFS_SERVICE_TCB_STARTED role=vfs endpoint=receive-only cspace=dedicated vspace=dedicated shared_page=private' \
+              'HIOS_VFS_RPC_ISOLATED_PASS server_tcb=1 server_cspace=1 server_vspace=1 receive_only_endpoint=1 private_client_page=1 stat=1 open=1 read=1 close=1 directory_rpc=1 replay_rejected=1 session_revoked=1 unmounted=1' \
+              'HIOS_VFS_RPC_ENDPOINT_TESTS_PASSED kernel_badge=1 stat=1 open=1 read=1 close=1 opendir=1 readdir=1 closedir=1 replay_rejected=1' \
+              'HIOS_VFS_SERVICE_REGISTRY_PASS id=4 generation=' \
+              'HIOS_VFS_SERVICE_REVOKED tcb_deleted=1 cspace_deleted=1 vspace_unmapped=1 endpoint_revoked=1 source_untyped_restored=1' \
               'ACPI: RSDT' \
               'ACPI: MADT' \
               'HIOS_FRAMEBUFFER_INFO_READY' \
@@ -1065,7 +1074,7 @@ jobs:
               'HIOS_PERSISTENT_SUPERVISOR_LOOP_READY' \
               'HIOS_SUPERVISOR_LEDGER_PASS services=2 monotonic_generations=1 bounded_transitions=1 stale_rejected=1 query=1 fault_escalation_intent=1 guardian_policy=host-tested event_queue=1 capacity=4 authority=endpoint_only' \
               'HIOS_SUPERVISOR_EVENT_QUEUE_PASS capacity=4 sequence_monotonic=1 peek_non_destructive=1 ack_exact_head=1 backpressure=1 retry_without_sequence_loss=1 replay_rejected=1 authority=guardian_request_endpoint_only' \
-              'HIOS_RESOURCE_LEDGER_PASS owners=5 services=4 control_pool=1 source_bytes=tracked tcb=tracked cspace_slots=tracked page_tables=tracked frames=tracked endpoints=tracked notifications=tracked reserve_before_retype=1 release_after_revoke=1 transient_user_usage_zero=1 control_pool_usage_zero=1 supervisor_retained=1 display_resident=1' \
+              'HIOS_RESOURCE_LEDGER_PASS owners=6 services=5 control_pool=1 source_bytes=tracked tcb=tracked cspace_slots=tracked page_tables=tracked frames=tracked endpoints=tracked notifications=tracked reserve_before_retype=1 release_after_revoke=1 transient_user_usage_zero=1 control_pool_usage_zero=1 supervisor_retained=1 display_resident=1' \
               'HIOS_GUARDIAN_RESTART_AUTHORIZED service=2 generation=3' \
               'HIOS_GUARDIAN_RUNTIME_PASS actual_vm_fault=1 exact_sequence=1 service_identity=1 generation=1 state=1 peek=1 policy=1 ack_after_validation=1 root_owns_lifecycle=1 supervisor_has_no_allocation_caps=1' \
               'HIOS_SUPERVISOR_RESTART_READY services=2 generations=3,4,5 fault_recovered=1 stale_cap_revoked=1 stale_generation_rejected=1 independent_client_restart=1 original_server_preserved=1 cleanup=1' \
