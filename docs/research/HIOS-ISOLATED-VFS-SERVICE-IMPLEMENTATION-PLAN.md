@@ -1,7 +1,7 @@
 # Isolated VFS service v1 — implementation plan
 
 **Owner direction:** approved in chat on 2026-12-25.  
-**Implementation status:** in progress on `feature/fs01-isolated-vfs-20261227`. Dedicated VFS TCB, one-client read-only fixture RPC, replay rejection, revocation/unmount, restart handling, 10/10 QEMU cold boots and exact-artifact UEFI/OVMF passed on `e5dbded`. Remaining before acceptance: a second independent client TCB with a distinct badge/shared page and cross-client isolation tests, followed by exact-head host/sanitizer gates.  
+**Implementation status:** implementation COMPLETE on `feature/fs01-isolated-vfs-20261227`. Dedicated VFS TCB, separate CSpace/VSpace, receive-only endpoint, two independent clients with distinct badges/pages, READY/ACTIVE rendezvous, replay and cross-session denial, session revoke/unmount, terminal-status separation, Supervisor timeout/rollback and restart are implemented and tested. Storage Host Core/ASan/UBSan and 10/10 QEMU cold boots passed on `9d0d905`; exact-head QEMU/OVMF is being reconfirmed after final diagnostic cleanup. No physical storage or writes are in scope.  
 **Scope:** one isolated, single-threaded VFS service TCB; read-only VFS RPC; no physical storage authority.
 
 ## 1. Goal and explicit non-goals
@@ -150,6 +150,12 @@ Do not merge the implementation until all of the following are true:
 - restart invalidates all previous sessions and handles;
 - no physical device authority or write operation was introduced;
 - docs state the exact test evidence and residual limitations.
+
+## Implementation status — 2026-12-27
+
+**FS-01 acceptance: implementation COMPLETE for the limited read-only fixture scope.** The required two-client, badge-bound, separate-page and cross-session tests passed. Storage Host Core, ASan/UBSan, 10/10 QEMU cold boots and Supervisor timeout/rollback fault injection passed. Exact-head OVMF is being reconfirmed after the final diagnostic cleanup.
+
+Next work package: **FS-02 — consolidate the internal VFS contract** (canonical paths, mounts, handles, rights, metadata, error mapping and lifecycle semantics) before adding persistent writes.
 
 ## 10. Security residuals
 
