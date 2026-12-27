@@ -7,12 +7,20 @@
 
 #include "hios_vfs.h"
 
+#ifndef HIOS_VFS_NS_MAX_MOUNTS
 #define HIOS_VFS_NS_MAX_MOUNTS 8u
+#endif
+#ifndef HIOS_VFS_NS_MAX_HANDLES
 #define HIOS_VFS_NS_MAX_HANDLES 16u
+#endif
+#ifndef HIOS_VFS_NS_MAX_MOUNT_PATH
 #define HIOS_VFS_NS_MAX_MOUNT_PATH 128u
+#endif
 #define HIOS_VFS_NS_MAGIC UINT32_C(0x48494f53)
 #define HIOS_VFS_MAX_NAME_BYTES 255u
+#ifndef HIOS_VFS_BACKEND_DIR_STATE_BYTES
 #define HIOS_VFS_BACKEND_DIR_STATE_BYTES 512u
+#endif
 
 typedef uint64_t hios_vfs_mount_id_t;
 typedef uint64_t hios_vfs_file_t;
