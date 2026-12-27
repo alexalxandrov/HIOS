@@ -124,7 +124,7 @@ static int test_512_byte_device(void)
     CHECK(result.group_count == 1u);
     CHECK(result.inode_size == 128u);
     CHECK(result.uuid[0] == 1u && result.uuid[15] == 16u);
-    CHECK(image.read_calls == 1u);
+    CHECK(image.read_calls == 2u); /* two 512-byte requests, device max is one */
     return 0;
 }
 
