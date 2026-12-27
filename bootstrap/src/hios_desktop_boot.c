@@ -89,6 +89,13 @@ static hios_display_mode_t boot_display_mode;
 static size_t boot_scanout_bytes;
 static uint32_t boot_window_x, boot_window_y;
 static uint32_t boot_window_width, boot_window_height;
+static uint32_t boot_window_restore_x, boot_window_restore_y;
+static uint32_t boot_window_restore_width, boot_window_restore_height;
+static int boot_window_visible = 1;
+static int boot_window_minimized;
+static int boot_window_zoomed;
+static int boot_window_dragging;
+static int32_t boot_window_drag_offset_x, boot_window_drag_offset_y;
 static int boot_desktop_ready;
 static int boot_keyboard_ready = -1;
 static int boot_pointer_ready = -1;
@@ -336,7 +343,7 @@ static int initialize_menu_and_shell(void)
         config.menu_id = i + 1u;
         config.item_count = 1u;
         config.items[0].item_id = 100u + i;
-        config.items[0].flags = HIOS_GFX_MENU_POPOVER_ITEM_DISABLED;
+        config.items[0].flags = 0u;
         size_t length = 0u;
         if (copy_codepoints(config.items[0].label,
                             HIOS_GFX_MENU_POPOVER_LABEL_CODEPOINTS,
@@ -424,6 +431,7 @@ static int initialize_menu_and_shell(void)
 static int render_welcome_window(
     int32_t x, int32_t y, uint32_t width, uint32_t height)
 {
+    if (!boot_window_visible || boot_window_minimized) return 0;
     const uint32_t background = UINT32_C(0xff111a27);
     const int32_t titlebar_height =
         (int32_t)HIOS_GFX_WINDOW_CHROME_DARK.titlebar_height;
@@ -750,6 +758,10 @@ int hios_desktop_boot_render(
     boot_window_y = (uint32_t)window_y;
     boot_window_width = window_width;
     boot_window_height = window_height;
+    boot_window_restore_x = boot_window_x;
+    boot_window_restore_y = boot_window_y;
+    boot_window_restore_width = boot_window_width;
+    boot_window_restore_height = boot_window_height;
     int render_status = render_welcome_window(
         window_x, window_y, window_width, window_height);
     if (render_status != 0)
@@ -972,6 +984,95 @@ static int set_active_app_preview(uint32_t app_id, uint32_t dock_id)
     return 0;
 }
 
+static int set_boot_window_zoomed(int zoomed)
+{
+    if (zoomed != 0 && zoomed != 1) return -1;
+    if (boot_window_zoomed == zoomed) return 0;
+    if (zoomed != 0) {
+        boot_window_restore_x = boot_window_x;
+        boot_window_restore_y = boot_window_y;
+        boot_window_restore_width = boot_window_width;
+        boot_window_restore_height = boot_window_height;
+        const uint32_t margin_x = screen_surface.width / 32u;
+        const uint32_t margin_top = screen_surface.height / 16u;
+        const uint32_t margin_bottom = screen_surface.height / 10u;
+        boot_window_x = margin_x;
+        boot_window_y = margin_top;
+        boot_window_width = screen_surface.width - 2u * margin_x;
+        boot_window_height = screen_surface.height - margin_top - margin_bottom;
+    } else {
+        boot_window_x = boot_window_restore_x;
+        boot_window_y = boot_window_restore_y;
+        boot_window_width = boot_window_restore_width;
+        boot_window_height = boot_window_restore_height;
+    }
+    boot_window_zoomed = zoomed;
+    return 0;
+}
+
+/* Returns 1 when a click is consumed by the boot preview window. */
+static int handle_boot_window_pointer_down(int32_t x, int32_t y)
+{
+    if (!boot_window_visible || boot_window_minimized) return 0;
+    const int64_t right = (int64_t)boot_window_x + boot_window_width;
+    const int64_t bottom = (int64_t)boot_window_y + boot_window_height;
+    if (x < (int32_t)boot_window_x || (int64_t)x >= right ||
+        y < (int32_t)boot_window_y || (int64_t)y >= bottom)
+        return 0;
+
+    const int32_t local_x = x - (int32_t)boot_window_x;
+    const int32_t local_y = y - (int32_t)boot_window_y;
+    hios_gfx_window_chrome_hit_t hit = HIOS_GFX_WINDOW_CHROME_HIT_NONE;
+    const hios_gfx_status_t status = hios_gfx_window_chrome_hit_test(
+        &boot_window_style, (int32_t)boot_window_width,
+        (int32_t)boot_window_height, local_x, local_y, &hit);
+    if (status != HIOS_GFX_OK)
+        return desktop_boot_fail("window_chrome_hit_test", (int)status);
+
+    switch (hit) {
+    case HIOS_GFX_WINDOW_CHROME_HIT_CLOSE:
+        boot_window_visible = 0;
+        boot_window_dragging = 0;
+        boot_active_app_id = 0u;
+        return 1;
+    case HIOS_GFX_WINDOW_CHROME_HIT_MINIMIZE:
+        boot_window_minimized = 1;
+        boot_window_dragging = 0;
+        return 1;
+    case HIOS_GFX_WINDOW_CHROME_HIT_ZOOM:
+        if (set_boot_window_zoomed(!boot_window_zoomed) != 0)
+            return desktop_boot_fail("window_zoom", -1);
+        return 1;
+    case HIOS_GFX_WINDOW_CHROME_HIT_TITLEBAR:
+        boot_window_dragging = 1;
+        boot_window_drag_offset_x = local_x;
+        boot_window_drag_offset_y = local_y;
+        return 1;
+    default:
+        return 1; /* The preview window body is intentionally non-interactive. */
+    }
+}
+
+/* Keep at least the titlebar reachable while dragging beyond screen edges. */
+static int move_boot_window_with_pointer(int32_t x, int32_t y)
+{
+    int64_t next_x = (int64_t)x - boot_window_drag_offset_x;
+    int64_t next_y = (int64_t)y - boot_window_drag_offset_y;
+    const int64_t min_x = 0;
+    const int64_t min_y = 0;
+    const int64_t max_x = screen_surface.width > 64u
+        ? (int64_t)screen_surface.width - 64 : 0;
+    const int64_t max_y = screen_surface.height > 24u
+        ? (int64_t)screen_surface.height - 24 : 0;
+    if (next_x < min_x) next_x = min_x;
+    if (next_y < min_y) next_y = min_y;
+    if (next_x > max_x) next_x = max_x;
+    if (next_y > max_y) next_y = max_y;
+    boot_window_x = (uint32_t)next_x;
+    boot_window_y = (uint32_t)next_y;
+    return redraw_desktop();
+}
+
 static int handle_desktop_shell_action(
     const hios_gfx_desktop_event_t *event)
 {
@@ -985,6 +1086,8 @@ static int handle_desktop_shell_action(
                 return desktop_boot_fail("dock_launcher_toggle", (int)status);
             return 0;
         }
+        boot_window_visible = 1;
+        boot_window_minimized = 0;
         switch (event->item_id) {
         case 2u: return set_active_app_preview(1001u, 2u);
         case 3u: return set_active_app_preview(1005u, 3u);
@@ -995,12 +1098,34 @@ static int handle_desktop_shell_action(
         }
     }
     if (event->kind == HIOS_GFX_DESKTOP_EVENT_APP_LAUNCH_REQUESTED) {
+        boot_window_visible = 1;
+        boot_window_minimized = 0;
         switch (event->item_id) {
         case 1001u: return set_active_app_preview(1001u, 2u);
         case 1002u: return set_active_app_preview(1002u, 4u);
         case 1003u: return set_active_app_preview(1003u, 5u);
         case 1004u: return set_active_app_preview(1004u, 0u);
         default: return desktop_boot_fail("launcher_app_id", (int)event->item_id);
+        }
+    }
+    if (event->kind == HIOS_GFX_DESKTOP_EVENT_MENU_COMMAND) {
+        switch (event->item_id) {
+        case 100u: /* ABOUT HIOS */
+            boot_window_visible = 1;
+            boot_window_minimized = 0;
+            return set_active_app_preview(1004u, 0u);
+        case 101u: /* OPEN FILE */
+            boot_window_visible = 1;
+            boot_window_minimized = 0;
+            return set_active_app_preview(1001u, 2u);
+        case 102u: /* FULL SCREEN */
+            return set_boot_window_zoomed(!boot_window_zoomed);
+        case 103u: /* HELP */
+            boot_window_visible = 1;
+            boot_window_minimized = 0;
+            return set_active_app_preview(1004u, 0u);
+        default:
+            return desktop_boot_fail("menu_command_id", (int)event->item_id);
         }
     }
     return 0;
@@ -1024,6 +1149,8 @@ int hios_desktop_boot_dispatch_input(const hios_input_event_t *event)
         if (pointer_y_16_16 > max_y) pointer_y_16_16 = max_y;
         pointer_x = (int32_t)(pointer_x_16_16 >> 16);
         pointer_y = (int32_t)(pointer_y_16_16 >> 16);
+        if (boot_window_dragging != 0)
+            return move_boot_window_with_pointer(pointer_x, pointer_y);
         const hios_gfx_status_t status = hios_gfx_desktop_shell_pointer_move(
             &desktop_shell, pointer_x, pointer_y, &shell_event);
         if (status == HIOS_GFX_OK &&
@@ -1054,6 +1181,17 @@ int hios_desktop_boot_dispatch_input(const hios_input_event_t *event)
     if (event->type == HIOS_INPUT_EVENT_POINTER_BUTTON) {
         if (event->data.pointer_button.button != 1u) return 0;
         pointer_restore();
+        if (event->data.pointer_button.pressed == 0u &&
+            boot_window_dragging != 0) {
+            boot_window_dragging = 0;
+            return redraw_desktop();
+        }
+        if (event->data.pointer_button.pressed != 0u) {
+            const int window_action =
+                handle_boot_window_pointer_down(pointer_x, pointer_y);
+            if (window_action < 0) return window_action;
+            if (window_action > 0) return redraw_desktop();
+        }
         const hios_gfx_status_t status =
             event->data.pointer_button.pressed != 0u
             ? hios_gfx_desktop_shell_pointer_down(
