@@ -101,13 +101,19 @@ typedef enum {
     HIOS_JBD2_PLAN_REVOKE = 2
 } hios_jbd2_plan_kind_t;
 
+typedef enum {
+    HIOS_JBD2_PLAN_DISPOSITION_ACTIVE = 0,
+    HIOS_JBD2_PLAN_DISPOSITION_REVOKED = 1
+} hios_jbd2_plan_disposition_t;
+
 typedef struct {
     uint32_t sequence;
     uint32_t target_block;
     uint32_t journal_block;
     uint32_t tag_flags;
     uint8_t kind;
-    uint8_t reserved[3];
+    uint8_t disposition; /* DATA only: superseded by a committed revoke */
+    uint8_t reserved[2];
 } hios_jbd2_plan_entry_t;
 
 typedef struct {
@@ -148,10 +154,12 @@ typedef struct {
  * Complete transactions are counted only after a valid commit block. An
  * uncommitted tail is reported explicitly. If plan_entries is supplied,
  * committed DATA and REVOKE operations are emitted in log order into the
- * caller-owned bounded array. Entries belonging to an incomplete tail are
- * discarded. This is a read-only candidate manifest, not permission to
- * replay: destination metadata policy, cross-transaction revoke ordering and
- * idempotence still require later recovery gates. No write callback exists.
+ * caller-owned bounded array. A second bounded pass applies JBD2 revoke
+ * semantics: DATA at or before the latest committed revoke for the same
+ * target is marked REVOKED; later DATA remains ACTIVE. Entries belonging to
+ * an incomplete tail are discarded. This is a read-only candidate manifest,
+ * not permission to replay: destination metadata policy and idempotence still
+ * require later recovery gates. No write callback exists.
  */
 hios_jbd2_status_t hios_jbd2_scan_log(
     const hios_jbd2_scan_request_t *request,

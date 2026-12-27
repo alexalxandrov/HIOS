@@ -438,6 +438,147 @@ static hios_jbd2_status_t jbd2_scan_commit(
     return HIOS_JBD2_OK;
 }
 
+
+static int jbd2_sequence_after(uint32_t left, uint32_t right)
+{
+    const uint32_t difference = left - right;
+    return difference != 0u && difference < UINT32_C(0x80000000);
+}
+
+static uint32_t jbd2_plan_ring_distance(
+    const hios_jbd2_superblock_info_t *superblock,
+    uint32_t journal_block)
+{
+    const uint32_t capacity =
+        superblock->max_length_blocks - superblock->first_log_block;
+    if (journal_block >= superblock->start_block)
+        return journal_block - superblock->start_block;
+    return capacity - (superblock->start_block - journal_block);
+}
+
+/* mode 0: target/sequence order; mode 1: committed journal order. */
+static int jbd2_plan_entry_less(
+    const hios_jbd2_plan_entry_t *left,
+    const hios_jbd2_plan_entry_t *right,
+    const hios_jbd2_superblock_info_t *superblock,
+    int mode)
+{
+    if (mode == 0) {
+        if (left->target_block != right->target_block)
+            return left->target_block < right->target_block;
+        if (left->sequence != right->sequence)
+            return jbd2_sequence_after(right->sequence, left->sequence);
+        if (left->kind != right->kind)
+            return left->kind < right->kind;
+        return left->journal_block < right->journal_block;
+    }
+
+    if (left->sequence != right->sequence)
+        return jbd2_sequence_after(right->sequence, left->sequence);
+    return jbd2_plan_ring_distance(superblock, left->journal_block) <
+           jbd2_plan_ring_distance(superblock, right->journal_block);
+}
+
+static void jbd2_plan_swap(
+    hios_jbd2_plan_entry_t *left,
+    hios_jbd2_plan_entry_t *right)
+{
+    const hios_jbd2_plan_entry_t temporary = *left;
+    *left = *right;
+    *right = temporary;
+}
+
+static void jbd2_plan_sift_down(
+    hios_jbd2_plan_entry_t *entries,
+    size_t root,
+    size_t count,
+    const hios_jbd2_superblock_info_t *superblock,
+    int mode)
+{
+    for (;;) {
+        const size_t left_child = root * 2u + 1u;
+        if (left_child >= count) return;
+        size_t larger = left_child;
+        const size_t right_child = left_child + 1u;
+        if (right_child < count &&
+            jbd2_plan_entry_less(&entries[larger], &entries[right_child],
+                                 superblock, mode))
+            larger = right_child;
+        if (!jbd2_plan_entry_less(&entries[root], &entries[larger],
+                                  superblock, mode))
+            return;
+        jbd2_plan_swap(&entries[root], &entries[larger]);
+        root = larger;
+    }
+}
+
+static void jbd2_plan_heapsort(
+    hios_jbd2_plan_entry_t *entries,
+    uint32_t count,
+    const hios_jbd2_superblock_info_t *superblock,
+    int mode)
+{
+    if (count < 2u) return;
+    for (size_t start = (size_t)count / 2u; start > 0u; --start)
+        jbd2_plan_sift_down(entries, start - 1u, count, superblock, mode);
+    for (size_t end = count; end > 1u; --end) {
+        jbd2_plan_swap(&entries[0], &entries[end - 1u]);
+        jbd2_plan_sift_down(entries, 0u, end - 1u, superblock, mode);
+    }
+}
+
+static void jbd2_plan_apply_revokes(
+    hios_jbd2_plan_entry_t *entries,
+    uint32_t count,
+    const hios_jbd2_superblock_info_t *superblock)
+{
+    if (count == 0u) return;
+
+    /*
+     * JBD2 recovery first collects revokes, then tests each DATA tag against
+     * the latest revoke sequence for that target. A revoke at TID R suppresses
+     * DATA at TID R and all earlier TIDs; DATA at a later TID is replayable.
+     */
+    jbd2_plan_heapsort(entries, count, superblock, 0);
+    uint32_t group_start = 0u;
+    while (group_start < count) {
+        uint32_t group_end = group_start + 1u;
+        while (group_end < count &&
+               entries[group_end].target_block ==
+                   entries[group_start].target_block)
+            ++group_end;
+
+        int has_revoke = 0;
+        uint32_t latest_revoke_sequence = 0u;
+        for (uint32_t index = group_start; index < group_end; ++index) {
+            if (entries[index].kind != HIOS_JBD2_PLAN_REVOKE)
+                continue;
+            if (has_revoke == 0 ||
+                jbd2_sequence_after(entries[index].sequence,
+                                    latest_revoke_sequence)) {
+                latest_revoke_sequence = entries[index].sequence;
+                has_revoke = 1;
+            }
+        }
+
+        if (has_revoke != 0) {
+            for (uint32_t index = group_start; index < group_end; ++index) {
+                if (entries[index].kind == HIOS_JBD2_PLAN_DATA &&
+                    (entries[index].sequence == latest_revoke_sequence ||
+                     !jbd2_sequence_after(entries[index].sequence,
+                                          latest_revoke_sequence))) {
+                    entries[index].disposition =
+                        HIOS_JBD2_PLAN_DISPOSITION_REVOKED;
+                }
+            }
+        }
+        group_start = group_end;
+    }
+
+    /* Restore stable logical chronology: TID first, then ring position. */
+    jbd2_plan_heapsort(entries, count, superblock, 1);
+}
+
 static hios_jbd2_status_t jbd2_scan_log_impl(
     const hios_jbd2_scan_request_t *request,
     hios_jbd2_scan_result_t *result)
@@ -579,6 +720,9 @@ static hios_jbd2_status_t jbd2_scan_log_impl(
                (size_t)(pending_plan_entries - committed_plan_entries) *
                    sizeof(request->plan_entries[0]));
     }
+    if (request->plan_entries != NULL)
+        jbd2_plan_apply_revokes(request->plan_entries,
+                                committed_plan_entries, superblock);
     candidate.plan_available = (uint8_t)(request->plan_entries != NULL);
     candidate.plan_entry_count = committed_plan_entries;
     candidate.plan_complete = (uint8_t)(

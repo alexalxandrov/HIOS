@@ -883,6 +883,138 @@ static int test_manifest_rejects_buffer_aliasing_workspace(void)
     return 0;
 }
 
+
+static void scan_build_two_transaction_revoke_case(
+    scan_memory_t *memory,
+    uint32_t start_sequence,
+    uint32_t data_before_sequence,
+    uint32_t revoke_sequence,
+    uint32_t data_after_sequence,
+    uint32_t target_block)
+{
+    memory->block_size = 1024u;
+    /* T0: DATA(target), descriptor at 2, payload 3, commit 4. */
+    const uint32_t target0[1] = {target_block};
+    scan_build_v3_descriptor(memory, 2u, data_before_sequence,
+                             target0, 1u, 3u);
+    scan_build_commit(memory, 4u, data_before_sequence);
+    /* T1: REVOKE(target), revoke at 5, commit 6. */
+    scan_build_revoke(memory, 5u, revoke_sequence, target_block);
+    scan_build_commit(memory, 6u, revoke_sequence);
+    /* T2: a later DATA(target), descriptor 7, payload 8, commit 9. */
+    const uint32_t target2[1] = {target_block};
+    scan_build_v3_descriptor(memory, 7u, data_after_sequence,
+                             target2, 1u, 8u);
+    scan_build_commit(memory, 9u, data_after_sequence);
+    (void)start_sequence;
+}
+
+static int test_revoke_suppresses_earlier_data_but_not_later_data(void)
+{
+    scan_memory_t memory;
+    uint8_t workspace[2048];
+    hios_jbd2_plan_entry_t plan[8];
+    hios_jbd2_superblock_info_t info = scan_superblock_info(1u);
+    hios_jbd2_scan_result_t result;
+    memset(&memory, 0, sizeof(memory));
+    memset(plan, 0, sizeof(plan));
+    info.start_block = 2u;
+    info.sequence = 7u;
+    scan_build_two_transaction_revoke_case(
+        &memory, 7u, 7u, 8u, 9u, 10u);
+
+    hios_jbd2_scan_request_t request =
+        scan_request(&info, &memory, workspace, sizeof(workspace));
+    request.plan_entries = plan;
+    request.plan_capacity = 8u;
+    CHECK(hios_jbd2_scan_log(&request, &result) == HIOS_JBD2_OK);
+    CHECK(result.transactions_committed == 3u);
+    CHECK(result.data_blocks == 2u);
+    CHECK(result.revoke_blocks == 1u);
+    CHECK(result.plan_entry_count == 3u);
+    CHECK(result.plan_complete == 1u);
+
+    CHECK(plan[0].kind == HIOS_JBD2_PLAN_DATA);
+    CHECK(plan[0].sequence == 7u);
+    CHECK(plan[0].target_block == 10u);
+    CHECK(plan[0].disposition == HIOS_JBD2_PLAN_DISPOSITION_REVOKED);
+
+    CHECK(plan[1].kind == HIOS_JBD2_PLAN_REVOKE);
+    CHECK(plan[1].sequence == 8u);
+    CHECK(plan[1].target_block == 10u);
+
+    CHECK(plan[2].kind == HIOS_JBD2_PLAN_DATA);
+    CHECK(plan[2].sequence == 9u);
+    CHECK(plan[2].target_block == 10u);
+    CHECK(plan[2].disposition == HIOS_JBD2_PLAN_DISPOSITION_ACTIVE);
+    return 0;
+}
+
+static int test_same_transaction_revoke_suppresses_data(void)
+{
+    scan_memory_t memory;
+    uint8_t workspace[2048];
+    hios_jbd2_plan_entry_t plan[4];
+    hios_jbd2_superblock_info_t info = scan_superblock_info(1u);
+    hios_jbd2_scan_result_t result;
+    uint32_t target[1] = {12u};
+    memset(&memory, 0, sizeof(memory));
+    memory.block_size = info.block_size;
+    scan_build_v3_descriptor(&memory, 2u, 7u, target, 1u, 3u);
+    scan_build_revoke(&memory, 4u, 7u, 12u);
+    scan_build_commit(&memory, 5u, 7u);
+
+    hios_jbd2_scan_request_t request =
+        scan_request(&info, &memory, workspace, sizeof(workspace));
+    request.plan_entries = plan;
+    request.plan_capacity = 4u;
+    CHECK(hios_jbd2_scan_log(&request, &result) == HIOS_JBD2_OK);
+    CHECK(result.transactions_committed == 1u);
+    CHECK(result.plan_entry_count == 2u);
+    CHECK(plan[0].kind == HIOS_JBD2_PLAN_DATA);
+    CHECK(plan[0].disposition == HIOS_JBD2_PLAN_DISPOSITION_REVOKED);
+    CHECK(plan[1].kind == HIOS_JBD2_PLAN_REVOKE);
+    return 0;
+}
+
+static int test_latest_revoke_wins_across_sequence_wrap(void)
+{
+    scan_memory_t memory;
+    uint8_t workspace[2048];
+    hios_jbd2_plan_entry_t plan[8];
+    hios_jbd2_scan_result_t result;
+    hios_jbd2_superblock_info_t info = scan_superblock_info(1u);
+    uint32_t target[1] = {13u};
+    memset(&memory, 0, sizeof(memory));
+    memory.block_size = info.block_size;
+    info.sequence = UINT32_C(0xfffffffe);
+    info.start_block = 2u;
+
+    /* DATA at fffffffe, revoke at ffffffff, then DATA at sequence zero. */
+    scan_build_v3_descriptor(&memory, 2u, UINT32_C(0xfffffffe),
+                             target, 1u, 3u);
+    scan_build_commit(&memory, 4u, UINT32_C(0xfffffffe));
+    scan_build_revoke(&memory, 5u, UINT32_C(0xffffffff), 13u);
+    scan_build_commit(&memory, 6u, UINT32_C(0xffffffff));
+    scan_build_v3_descriptor(&memory, 7u, 0u, target, 1u, 8u);
+    scan_build_commit(&memory, 9u, 0u);
+
+    hios_jbd2_scan_request_t request =
+        scan_request(&info, &memory, workspace, sizeof(workspace));
+    request.plan_entries = plan;
+    request.plan_capacity = 8u;
+    CHECK(hios_jbd2_scan_log(&request, &result) == HIOS_JBD2_OK);
+    CHECK(result.transactions_committed == 3u);
+    CHECK(result.plan_entry_count == 3u);
+    CHECK(plan[0].sequence == UINT32_C(0xfffffffe));
+    CHECK(plan[0].disposition == HIOS_JBD2_PLAN_DISPOSITION_REVOKED);
+    CHECK(plan[1].sequence == UINT32_C(0xffffffff));
+    CHECK(plan[1].kind == HIOS_JBD2_PLAN_REVOKE);
+    CHECK(plan[2].sequence == 0u);
+    CHECK(plan[2].disposition == HIOS_JBD2_PLAN_DISPOSITION_ACTIVE);
+    return 0;
+}
+
 int main(void)
 {
     if (test_parses_structural_fields_without_claiming_clean() != 0 ||
@@ -906,7 +1038,10 @@ int main(void)
         test_manifest_discards_incomplete_tail_and_marks_partial() != 0 ||
         test_manifest_capacity_failure_scrubs_partial_entries() != 0 ||
         test_empty_journal_reports_empty_complete_plan() != 0 ||
-        test_manifest_rejects_buffer_aliasing_workspace() != 0)
+        test_manifest_rejects_buffer_aliasing_workspace() != 0 ||
+        test_revoke_suppresses_earlier_data_but_not_later_data() != 0 ||
+        test_same_transaction_revoke_suppresses_data() != 0 ||
+        test_latest_revoke_wins_across_sequence_wrap() != 0)
         return 1;
     printf("HIOS_JBD2_SUPERBLOCK_TEST_PASS checks=%u\n", checks);
     return 0;
