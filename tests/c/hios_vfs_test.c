@@ -230,6 +230,13 @@ int main(void)
     CHECK(dirent.inode == 3u && dirent.file_type == 1u);
     CHECK(strcmp(dirent.name, "hello.txt") == 0);
     directory_cursor = next_directory_cursor;
+    CHECK(directory_cursor == 56u);
+    CHECK(hios_ext2_readdir(&volume, HIOS_EXT2_ROOT_INODE, directory_cursor,
+          workspace, sizeof(workspace), &dirent,
+          &next_directory_cursor) == HIOS_EXT2_OK);
+    CHECK(dirent.inode == 6u && dirent.name_length == 2u &&
+          (uint8_t)dirent.name[0] == 0xffu && dirent.name[1] == 'x');
+    directory_cursor = next_directory_cursor;
     CHECK(directory_cursor == FS_BLOCK);
     CHECK(hios_ext2_readdir(&volume, HIOS_EXT2_ROOT_INODE, directory_cursor,
           workspace, sizeof(workspace), &dirent,
