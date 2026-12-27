@@ -1223,6 +1223,7 @@ typedef struct __attribute__((packed)) {
     uint32_t height;
     uint8_t bpp;
     uint8_t type;
+    uint16_t reserved;
     uint8_t red_field_position;
     uint8_t red_mask_size;
     uint8_t green_field_position;
@@ -1231,7 +1232,7 @@ typedef struct __attribute__((packed)) {
     uint8_t blue_mask_size;
 } hios_multiboot2_fb_t;
 
-_Static_assert(sizeof(hios_multiboot2_fb_t) == 28,
+_Static_assert(sizeof(hios_multiboot2_fb_t) == 30,
                "HIOS seL4 framebuffer extension must preserve GOP RGB masks");
 _Static_assert((1u << seL4_PageBits) == HIOS_FB_PAGE_SIZE,
                "framebuffer planner page size must match the seL4 X64 base page");
@@ -7506,6 +7507,7 @@ static uint32_t hios_gop_display_pixel_format(
     const hios_multiboot2_fb_t *fb)
 {
     if (fb == NULL || fb->type != 1u || fb->bpp != 32u ||
+        fb->reserved != 0u ||
         fb->red_mask_size != 8u || fb->green_mask_size != 8u ||
         fb->blue_mask_size != 8u)
         return 0u;
