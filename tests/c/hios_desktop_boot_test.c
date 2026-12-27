@@ -142,8 +142,10 @@ int main(void)
     assert(menu_action != before_menu);
 
     /* Titlebar dragging remains live after menu routing is enabled. */
-    const int32_t window_width = 1120;
-    const int32_t window_height = 720;
+    const int32_t window_width =
+        ((int32_t)TEST_WIDTH * 65) / 100;
+    const int32_t window_height =
+        ((int32_t)TEST_HEIGHT * 65) / 100;
     const int32_t window_x = ((int32_t)TEST_WIDTH - window_width) / 2;
     const int32_t window_y = ((int32_t)TEST_HEIGHT - window_height) / 2;
     hios_gfx_window_chrome_hit_t chrome_hit = HIOS_GFX_WINDOW_CHROME_HIT_NONE;
