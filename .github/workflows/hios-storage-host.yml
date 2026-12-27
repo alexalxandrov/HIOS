@@ -17,6 +17,7 @@ on:
       - 'tests/c/hios_block_service_test.c'
       - 'tests/c/hios_block_image_file_test.c'
       - 'tests/c/hios_ext2_test.c'
+      - 'tests/c/hios_jbd2_test.c'
       - 'tests/c/hios_ext4_profile_test.c'
       - 'tests/c/hios_ext4_readonly_test.c'
       - 'tests/c/hios_vfs_ext4_backend_test.c'
@@ -34,6 +35,7 @@ on:
       - 'tests/c/hios_fatfs_test.c'
       - 'tests/c/hios_storage_test.c'
       - 'tests/c/hios_ext2_test.c'
+      - 'tests/c/hios_jbd2_test.c'
       - 'tests/c/hios_ext4_profile_test.c'
       - 'tests/c/hios_ext4_readonly_test.c'
       - 'tests/c/hios_vfs_ext4_backend_test.c'
@@ -148,6 +150,13 @@ jobs:
             -I services/storage/include tests/c/hios_ext4_profile_test.c \
             services/storage/src/hios_block.c services/storage/src/hios_ext4.c \
             -o "$RUNNER_TEMP/hios-storage-ext4-profile-sanitized"
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -fno-omit-frame-pointer -fsanitize=address,undefined \
+            -I services/storage/include tests/c/hios_jbd2_test.c \
+            services/storage/src/hios_jbd2.c \
+            -o "$RUNNER_TEMP/hios-jbd2-superblock-sanitized"
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+            UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-jbd2-superblock-sanitized"
           ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
             UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-storage-ext4-profile-sanitized"
           gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \

@@ -40,7 +40,13 @@ FS-05 read-only backend milestone (current checkpoint `6b255c275fa3bbdd2849819cc
 - Python host tests, Resource Accounting and hosted refinement lint: **PASS**. QEMU and UEFI/OVMF were still in progress at this snapshot. The X64 proof checkpoint was skipped; no formal proof is claimed.
 - No metadata mutation, allocation/free, JBD2/journal replay, metadata checksums, formatter, offline checker, recovery or writable VFS API exists. No physical storage was used.
 
-**Progress:** FS-00 through FS-04 complete; FS-05 read-only parser, bounded multi-group audit, directories and VFS backend milestone approximately **50%**. FS-06 through FS-10 are not started. Overall filesystem roadmap: approximately **50% (5.5 of 11 phase-equivalents by equal phase weighting)**. This is a phase-deliverable estimate, not source-code completeness, production readiness or hardware qualification.
+**Progress:** FS-00 through FS-04 complete; FS-05 read-only parser, bounded multi-group audit, directories, VFS backend and initial JBD2 structural parser milestone approximately **52%**. FS-06 through FS-10 are not started. Overall filesystem roadmap: approximately **50% (5.5 of 11 phase-equivalents by equal phase weighting)**. This is a phase-deliverable estimate, not source-code completeness, production readiness or hardware qualification.
+
+## FS-05 journal gate — JBD2 structural parser
+
+The selected ext4 backend requires an explicit journal/recovery design before writable operations. The new [JBD2 recovery safety design](HIOS-EXT4-JBD2-RECOVERY-DESIGN-20261227.md) documents transaction structure, checksum/feature boundaries and the staged J0–J5 gate.
+
+A HIOS-owned JBD2 v2 superblock parser now checks big-endian structure, size/ring geometry, UUID and known feature encodings. It deliberately does not infer journal cleanliness, verify checksums, scan transactions, or replay. Journaled ext4 volumes remain rejected by the mount path.
 
 ## 1. Goal and definition of done
 

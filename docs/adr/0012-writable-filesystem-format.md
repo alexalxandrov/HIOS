@@ -48,7 +48,7 @@ Positive:
 - exact donor review avoids treating public source or a format specification as automatic code-reuse permission.
 
 Costs and risks:
-- ext4/JBD2 correctness, metadata checksums, extents, directories, allocation, formatting and recovery remain substantial implementation work;
+- ext4/JBD2 correctness, transaction scanning/replay, metadata checksums, extents, directories, allocation, formatting and recovery remain substantial implementation work;
 - ext4 is not yet mounted or writable by HIOS;
 - a single filesystem volume increases the impact of its failure and makes recovery/backup important;
 - the EFI System Partition remains separate and must never be modified without explicit authorization;
