@@ -145,6 +145,17 @@ static int memory_read(void *ctx,uint64_t lba,uint32_t count,void *dst,size_t by
     if(lba>=DEV_BLOCKS||count>DEV_BLOCKS-lba||bytes!=(size_t)count*DEV_BLOCK)return -1;
     memcpy(dst,storage+(size_t)lba*DEV_BLOCK,bytes);return 0;
 }
+static int failing_read(void *context, uint64_t lba, uint32_t count,
+                        void *destination, size_t destination_bytes)
+{
+    (void)context;
+    (void)lba;
+    (void)count;
+    (void)destination;
+    (void)destination_bytes;
+    return -1;
+}
+
 static hios_block_device_t make_device(void)
 {
     hios_block_device_t d={disk,DEV_BLOCKS,DEV_BLOCK,1u,memory_read};return d;
@@ -256,6 +267,17 @@ int main(void)
     CHECK(hios_vfs_lookup(&vfs,"/hello.txt",10u,&stat)==HIOS_VFS_OK);
     CHECK(stat.inode==3u && stat.size==12u);
     CHECK(hios_vfs_lookup(&vfs, "/Hello.txt", 10u, &stat) == HIOS_VFS_NOT_FOUND);
+    {
+        uint8_t *hello_record = fs_block(7u) + 36u;
+        const uint16_t saved_record_length =
+            (uint16_t)(hello_record[4] | ((uint16_t)hello_record[5] << 8));
+        put16(hello_record + 4u, 0u);
+        CHECK(hios_vfs_lookup(&vfs, "/hello.txt", 10u, &stat) == HIOS_VFS_CORRUPT);
+        put16(hello_record + 4u, saved_record_length);
+    }
+    device.read = failing_read;
+    CHECK(hios_vfs_lookup(&vfs, "/hello.txt", 10u, &stat) == HIOS_VFS_IO_ERROR);
+    device.read = memory_read;
     {
         const char raw_path[3] = { '/', (char)0xff, 'x' };
         CHECK(hios_vfs_lookup(&vfs, raw_path, sizeof(raw_path), &stat) == HIOS_VFS_OK);
