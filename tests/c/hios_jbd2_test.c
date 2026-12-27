@@ -870,6 +870,7 @@ static int test_manifest_rejects_buffer_aliasing_workspace(void)
     uint8_t workspace[2048];
     hios_jbd2_superblock_info_t info = scan_superblock_info(1u);
     hios_jbd2_scan_result_t result;
+    memset(&result, 0xa5, sizeof(result));
     memset(&memory, 0, sizeof(memory));
     memory.block_size = info.block_size;
     hios_jbd2_scan_request_t request =
@@ -878,6 +879,7 @@ static int test_manifest_rejects_buffer_aliasing_workspace(void)
     request.plan_capacity = 1u;
     CHECK(hios_jbd2_scan_log(&request, &result) == HIOS_JBD2_BAD_ARGUMENT);
     CHECK(result.plan_entry_count == 0u);
+    CHECK(result.transactions_committed == 0u);
     return 0;
 }
 
