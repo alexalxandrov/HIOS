@@ -328,6 +328,9 @@ static hios_jbd2_status_t jbd2_scan_descriptor(
             return HIOS_JBD2_BAD_RECORD;
         if (first_tag && (flags & JBD2_TAG_FLAG_SAME_UUID) != 0u)
             return HIOS_JBD2_BAD_RECORD;
+        if (request->validate_data_target != NULL &&
+            request->validate_data_target(request->context, target_block) != 0)
+            return HIOS_JBD2_BAD_RECORD;
 
         offset += tag_bytes;
         if ((flags & JBD2_TAG_FLAG_SAME_UUID) == 0u) {
@@ -589,6 +592,8 @@ static hios_jbd2_status_t jbd2_scan_log_impl(
         request->max_scan_blocks == 0u ||
         request->max_scan_blocks > HIOS_JBD2_MAX_SCAN_BLOCKS ||
         ((request->plan_entries == NULL) != (request->plan_capacity == 0u)) ||
+        (request->plan_entries != NULL &&
+         request->validate_data_target == NULL) ||
         request->plan_capacity > HIOS_JBD2_MAX_PLAN_ENTRIES)
         return HIOS_JBD2_BAD_ARGUMENT;
 

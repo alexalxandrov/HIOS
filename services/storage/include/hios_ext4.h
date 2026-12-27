@@ -122,6 +122,9 @@ typedef struct {
     hios_ext4_journal_inode_info_t info;
     void *workspace;
     size_t workspace_bytes;
+    uint32_t cached_block_bitmap_group;
+    uint8_t cached_block_bitmap_valid;
+    uint8_t cached_block_bitmap[HIOS_EXT4_MAX_BLOCK_SIZE];
 } hios_ext4_journal_reader_t;
 
 typedef struct {
@@ -197,6 +200,16 @@ int hios_ext4_journal_reader_read_block(
     uint32_t journal_block,
     void *destination,
     size_t destination_bytes);
+
+/*
+ * Conservative J3 DATA-target policy: accept only in-range ext4 blocks that
+ * are allocated in the current home block bitmap. Returns zero on acceptance.
+ * A bitmap bit that is still free causes fail-closed rejection; blocks newly
+ * allocated but not checkpointed by the home bitmap are not supported yet.
+ */
+int hios_ext4_journal_reader_validate_data_target(
+    void *context,
+    uint32_t target_block);
 
 /*
  * Validate a JBD2 candidate manifest against this ext4 volume's destination

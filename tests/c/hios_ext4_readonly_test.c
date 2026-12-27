@@ -798,6 +798,30 @@ static int test_internal_journal_inode_to_jbd2_superblock(void)
     return 0;
 }
 
+
+static int test_internal_journal_data_target_allocation_policy(void)
+{
+    hios_block_device_t device = make_device();
+    hios_ext4_journal_reader_t reader;
+    uint8_t journal_super[HIOS_JBD2_SUPERBLOCK_BYTES];
+    uint8_t reader_workspace[HIOS_EXT4_WORKSPACE_BYTES(FS_BLOCK_SIZE)];
+    build_internal_journal_image();
+    CHECK(hios_ext4_journal_reader_open(
+          &device, PARTITION_START, PARTITION_BLOCK_COUNT,
+          journal_super, sizeof(journal_super),
+          reader_workspace, sizeof(reader_workspace), &reader) == HIOS_EXT4_OK);
+
+    /* Block 9 is allocated by the synthetic ext4 image and is admissible. */
+    CHECK(hios_ext4_journal_reader_validate_data_target(&reader, 9u) == 0);
+    /* Block 30 is in-range but its home bitmap bit is free. */
+    CHECK(hios_ext4_journal_reader_validate_data_target(&reader, 30u) != 0);
+    CHECK(hios_ext4_journal_reader_validate_data_target(
+          &reader, (uint32_t)reader.volume.filesystem_block_count) != 0);
+    /* A 1 KiB ext4 volume starts data blocks at block one. */
+    CHECK(hios_ext4_journal_reader_validate_data_target(&reader, 0u) != 0);
+    return 0;
+}
+
 static int test_internal_journal_reader_and_jbd2_scanner_integration(void)
 {
     hios_block_device_t device = make_device();
@@ -844,6 +868,8 @@ static int test_internal_journal_reader_and_jbd2_scanner_integration(void)
     request.max_scan_blocks = 7u;
     request.context = &reader;
     request.read_block = hios_ext4_journal_reader_read_block;
+    request.validate_data_target =
+        hios_ext4_journal_reader_validate_data_target;
     request.workspace = scan_workspace;
     request.workspace_bytes = sizeof(scan_workspace);
     request.plan_entries = plan;
@@ -1253,6 +1279,7 @@ int main(void)
         test_rejects_unbounded_group_count() != 0 ||
         test_internal_journal_inode_to_jbd2_superblock() != 0 ||
         test_internal_journal_reader_and_jbd2_scanner_integration() != 0 ||
+        test_internal_journal_data_target_allocation_policy() != 0 ||
         test_internal_journal_inode_validation_fail_closed() != 0 ||
         test_internal_journal_external_extent_and_inode_allocation() != 0 ||
         test_internal_journal_full_extent_map_rejections() != 0 ||

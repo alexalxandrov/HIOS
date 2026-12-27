@@ -238,7 +238,9 @@ typedef struct {
     uint8_t blocks[SCAN_IMAGE_BLOCKS][4096];
     uint32_t block_size;
     uint32_t fail_block;
+    uint32_t reject_target;
     uint8_t fail_enabled;
+    uint8_t reject_target_enabled;
 } scan_memory_t;
 
 static uint32_t test_crc32c_update(
@@ -272,6 +274,17 @@ static uint32_t test_ring_next(uint32_t block)
 {
     ++block;
     return block >= 16u ? 1u : block;
+}
+
+
+static int scan_memory_validate_target(void *context, uint32_t target_block)
+{
+    scan_memory_t *memory = context;
+    if (memory == NULL ||
+        (memory->reject_target_enabled != 0u &&
+         memory->reject_target == target_block))
+        return -1;
+    return target_block < SCAN_FS_BLOCKS ? 0 : -1;
 }
 
 static int scan_memory_read(
@@ -444,6 +457,7 @@ static hios_jbd2_scan_request_t scan_request(
     request.max_scan_blocks = 14u;
     request.context = memory;
     request.read_block = scan_memory_read;
+    request.validate_data_target = scan_memory_validate_target;
     request.workspace = workspace;
     request.workspace_bytes = workspace_bytes;
     return request;
@@ -938,6 +952,54 @@ static void scan_build_two_transaction_revoke_case(
     (void)start_sequence;
 }
 
+
+static int test_manifest_requires_a_destination_validator(void)
+{
+    scan_memory_t memory;
+    uint8_t workspace[2048];
+    hios_jbd2_plan_entry_t plan[4];
+    hios_jbd2_superblock_info_t info = scan_superblock_info(1u);
+    hios_jbd2_scan_result_t result;
+    uint32_t targets[1] = {9u};
+    memset(&memory, 0, sizeof(memory));
+    memory.block_size = info.block_size;
+    scan_build_v3_descriptor(&memory, 2u, 7u, targets, 1u, 3u);
+    scan_build_commit(&memory, 4u, 7u);
+    hios_jbd2_scan_request_t request =
+        scan_request(&info, &memory, workspace, sizeof(workspace));
+    request.plan_entries = plan;
+    request.plan_capacity = 4u;
+    request.validate_data_target = NULL;
+    CHECK(hios_jbd2_scan_log(&request, &result) == HIOS_JBD2_BAD_ARGUMENT);
+    CHECK(result.plan_entry_count == 0u);
+    return 0;
+}
+
+static int test_manifest_rejects_data_target_denied_by_policy(void)
+{
+    scan_memory_t memory;
+    uint8_t workspace[2048];
+    hios_jbd2_plan_entry_t plan[4];
+    hios_jbd2_superblock_info_t info = scan_superblock_info(1u);
+    hios_jbd2_scan_result_t result;
+    uint32_t targets[1] = {9u};
+    memset(&memory, 0, sizeof(memory));
+    memset(plan, 0xa5, sizeof(plan));
+    memory.block_size = info.block_size;
+    scan_build_v3_descriptor(&memory, 2u, 7u, targets, 1u, 3u);
+    scan_build_commit(&memory, 4u, 7u);
+    hios_jbd2_scan_request_t request =
+        scan_request(&info, &memory, workspace, sizeof(workspace));
+    request.plan_entries = plan;
+    request.plan_capacity = 4u;
+    memory.reject_target_enabled = 1u;
+    memory.reject_target = 9u;
+    CHECK(hios_jbd2_scan_log(&request, &result) == HIOS_JBD2_BAD_RECORD);
+    CHECK(result.plan_entry_count == 0u);
+    CHECK(plan[0].target_block == 0u && plan[0].kind == 0u);
+    return 0;
+}
+
 static int test_revoke_suppresses_earlier_data_but_not_later_data(void)
 {
     scan_memory_t memory;
@@ -1119,6 +1181,8 @@ int main(void)
         test_latest_of_multiple_revokes_suppresses_prior_data() != 0 ||
         test_same_transaction_revoke_suppresses_data() != 0 ||
         test_latest_revoke_wins_across_sequence_wrap() != 0 ||
+        test_manifest_requires_a_destination_validator() != 0 ||
+        test_manifest_rejects_data_target_denied_by_policy() != 0 ||
         test_filesystem_block_zero_is_a_valid_target_and_revoke() != 0)
         return 1;
     printf("HIOS_JBD2_SUPERBLOCK_TEST_PASS checks=%u\n", checks);

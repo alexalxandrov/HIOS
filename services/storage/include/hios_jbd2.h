@@ -96,6 +96,11 @@ typedef int (*hios_jbd2_read_block_fn)(
     void *destination,
     size_t destination_bytes);
 
+/* Returns zero only if a DATA destination is accepted by the caller policy. */
+typedef int (*hios_jbd2_validate_data_target_fn)(
+    void *context,
+    uint32_t target_block);
+
 typedef enum {
     HIOS_JBD2_PLAN_DATA = 1,
     HIOS_JBD2_PLAN_REVOKE = 2
@@ -122,6 +127,7 @@ typedef struct {
     uint32_t max_scan_blocks;
     void *context;
     hios_jbd2_read_block_fn read_block;
+    hios_jbd2_validate_data_target_fn validate_data_target;
     void *workspace;
     size_t workspace_bytes;
     hios_jbd2_plan_entry_t *plan_entries; /* optional caller-owned output */
@@ -156,10 +162,11 @@ typedef struct {
  * committed DATA and REVOKE operations are emitted in log order into the
  * caller-owned bounded array. A second bounded pass applies JBD2 revoke
  * semantics: DATA at or before the latest committed revoke for the same
- * target is marked REVOKED; later DATA remains ACTIVE. Entries belonging to
- * an incomplete tail are discarded. This is a read-only candidate manifest,
- * not permission to replay: destination metadata policy and idempotence still
- * require later recovery gates. No write callback exists.
+ * target is marked REVOKED; later DATA remains ACTIVE. For a manifest request,
+ * validate_data_target is mandatory and is called for each DATA tag. Entries
+ * belonging to an incomplete tail are discarded. This is a read-only
+ * candidate manifest, not permission to replay: idempotence and full metadata
+ * destination policy still require later recovery gates. No write callback exists.
  */
 hios_jbd2_status_t hios_jbd2_scan_log(
     const hios_jbd2_scan_request_t *request,
