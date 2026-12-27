@@ -332,6 +332,7 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(
         shared->peer_session == shared->session)
         return -1104;
     hios_child_debug_marker("HIOS_VFS_CLIENT_PAGE_VALIDATED");
+    hios_child_debug_marker("HIOS_VFS_CLIENT_READY_SEND_BEGIN");
     seL4_SendWithMRs(6, seL4_MessageInfo_new(
         HIOS_VFS_RPC_ENDPOINT_CLIENT_READY_LABEL, 0, 0, 0),
         seL4_Null, seL4_Null, seL4_Null, seL4_Null);
