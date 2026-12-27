@@ -176,6 +176,8 @@ hios_ext4_status_t hios_ext4_journal_binding_parse(
  * inspection context. The complete journal inode logical extent map is
  * validated up to HIOS_EXT4_MAX_JOURNAL_BLOCKS. Ordinary probe/mount and VFS
  * paths still reject HAS_JOURNAL. External journals are not supported.
+ * The reader borrows caller workspace and assumes the backing image remains
+ * immutable for the reader/scanner lifetime.
  */
 hios_ext4_status_t hios_ext4_journal_reader_open(
     const hios_block_device_t *device,
@@ -187,7 +189,8 @@ hios_ext4_status_t hios_ext4_journal_reader_open(
     size_t workspace_bytes,
     hios_ext4_journal_reader_t *reader);
 
-/* Callback-compatible reader for a logical block in the internal journal. */
+/* Callback-compatible reader for a logical block in the internal journal.
+ * The backing image must remain immutable for the reader/scanner lifetime. */
 int hios_ext4_journal_reader_read_block(
     void *context,
     uint32_t journal_block,
