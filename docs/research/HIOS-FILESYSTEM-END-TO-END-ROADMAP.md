@@ -141,7 +141,7 @@ Tasks:
 - Add explicit metadata fields required by the selected filesystem (type, size, stable ID, timestamps if supported, flags and permission representation).
 - Keep the RPC packet bounded, versioned and validated. Treat the current fixed-width protocol as internal until ADR-0002 is accepted.
 
-**Current audit findings:** namespace/RPC already reject non-canonical paths, but low-level `hios_vfs_lookup` still accepts repeated separators and dot segments. FatFs is currently short-name-only with code page 866 and no LFN/UTF-8 API. The working contract records this mismatch and the backend-specific encoding boundary. FS-02 first aligns path validation and negative tests, then finalizes rights/handle/error semantics.
+**Progress:** the working contract is written. Low-level VFS and namespace/RPC now share one canonical path validator; NUL, backslash, colon, C0/DEL, repeated separators, dot segments and trailing slash are rejected. ext2 directory enumeration now resolves child metadata by inode so `.`/`..` directory entries remain enumerable without path traversal. Header semantics for busy unmount now include file and directory handles. Host VFS tests pass (104 assertions) with ASan/UBSan and CMake/CTest (6/6) on commit `6b64efbe2c6355c369b1c7306e85352a97c39e9c`; namespace-specific negative cases are being expanded. FatFs remains short-name-only, code page 866, with LFN disabled.
 
 **Exit gate:** VFS semantics are specified; all existing read-only operations retain compatibility tests; negative tests cover path escape, invalid encoding, stale generations, rights mismatch, replay, capacity exhaustion and session revocation.
 
