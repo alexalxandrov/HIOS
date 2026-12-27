@@ -60,6 +60,36 @@ static void dispatch_key(uint16_t usage)
     }
 }
 
+static size_t chromatic_pixel_count(void)
+{
+    size_t count = 0u;
+    for (size_t i = 0u; i < TEST_WIDTH * TEST_HEIGHT; ++i) {
+        const uint32_t pixel = fake_gop[i];
+        const uint32_t red = (pixel >> 16) & 0xffu;
+        const uint32_t green = (pixel >> 8) & 0xffu;
+        const uint32_t blue = pixel & 0xffu;
+        const uint32_t maximum = red > green
+            ? (red > blue ? red : blue)
+            : (green > blue ? green : blue);
+        const uint32_t minimum = red < green
+            ? (red < blue ? red : blue)
+            : (green < blue ? green : blue);
+        if (maximum - minimum >= 8u) ++count;
+    }
+    return count;
+}
+
+static void assert_chromatic_frame(const char *stage)
+{
+    const size_t count = chromatic_pixel_count();
+    if (count < 1000u) {
+        fprintf(stderr,
+                "desktop color regression at %s: chromatic_pixels=%zu\\n",
+                stage, count);
+    }
+    assert(count >= 1000u);
+}
+
 static uint64_t framebuffer_checksum(void)
 {
     uint64_t checksum = UINT64_C(1469598103934665603);
@@ -104,19 +134,23 @@ int main(void)
         if (red != green || green != blue) ++chromatic_pixels;
     }
     assert(chromatic_pixels > 0u);
+    assert_chromatic_frame("initial_render");
 
     const uint64_t initial_frame = framebuffer_checksum();
     assert(hios_desktop_boot_set_input_status(1, 1) == 0);
     const uint64_t pointer_ready_frame = framebuffer_checksum();
     assert(pointer_ready_frame != initial_frame);
+    assert_chromatic_frame("input_status_keyboard_and_pointer");
 
     assert(hios_desktop_boot_set_input_status(1, 0) == 0);
     const uint64_t keyboard_only_frame = framebuffer_checksum();
     assert(keyboard_only_frame != pointer_ready_frame);
+    assert_chromatic_frame("input_status_keyboard_only");
 
     assert(hios_desktop_boot_set_input_status(0, 0) == 0);
     const uint64_t input_unavailable_frame = framebuffer_checksum();
     assert(input_unavailable_frame != keyboard_only_frame);
+    assert_chromatic_frame("input_status_unavailable");
     assert(hios_desktop_boot_set_input_status(0, 1) == -1);
 
     /* Exercise a complete keyboard-driven Launcher -> Files preview launch. */
@@ -124,11 +158,13 @@ int main(void)
     dispatch_key(0xe3u); /* Left GUI / Launcher */
     const uint64_t launcher_open = framebuffer_checksum();
     assert(launcher_open != before_launcher);
+    assert_chromatic_frame("launcher_open");
     dispatch_key(0x51u); /* Down selects the first enabled app. */
     dispatch_key(0x28u); /* Enter requests app launch. */
     const uint64_t files_preview = framebuffer_checksum();
     assert(files_preview != launcher_open);
     assert(files_preview != before_launcher);
+    assert_chromatic_frame("files_preview");
 
     /* Menu items are actionable: click HIOS, then accept ABOUT HIOS. */
     const uint64_t before_menu = framebuffer_checksum();
@@ -140,6 +176,7 @@ int main(void)
     dispatch_pointer_button(0);
     const uint64_t menu_action = framebuffer_checksum();
     assert(menu_action != before_menu);
+    assert_chromatic_frame("menu_action");
 
     /* Titlebar dragging remains live after menu routing is enabled. */
     const int32_t window_width =
@@ -175,6 +212,7 @@ int main(void)
     dispatch_pointer_button(0);
     const uint64_t dragged_window = framebuffer_checksum();
     assert(dragged_window != menu_action);
+    assert_chromatic_frame("window_drag");
     const uint32_t old_body_after_drag =
         fake_gop[body_sample_before_offset];
     const size_t moved_body_offset =
@@ -201,6 +239,7 @@ int main(void)
     dispatch_pointer_button(1);
     const uint64_t closed_window = framebuffer_checksum();
     assert(closed_window != dragged_window);
+    assert_chromatic_frame("window_close");
     assert(fake_gop[moved_body_offset] != body_sample_before);
 
     printf("HIOS_DESKTOP_APP_PREVIEW_HOST_TEST_PASSED app=FILES backend=preview\n");
