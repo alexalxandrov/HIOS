@@ -13,7 +13,6 @@ diff --git a/include/arch/x86/arch/kernel/multiboot2.h b/include/arch/x86/arch/k
 +    uint8_t  blue_field_position;
 +    uint8_t  blue_mask_size;
  } PACKED multiboot2_fb_t;
-
 diff --git a/src/arch/x86/kernel/boot_sys.c b/src/arch/x86/kernel/boot_sys.c
 --- a/src/arch/x86/kernel/boot_sys.c
 +++ b/src/arch/x86/kernel/boot_sys.c
@@ -36,4 +35,3 @@ diff --git a/src/arch/x86/kernel/boot_sys.c b/src/arch/x86/kernel/boot_sys.c
 +                boot_state.fb_info.blue_mask_size = 0;
 +            }
          }
-
