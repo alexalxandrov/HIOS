@@ -479,7 +479,7 @@ hios_vfs_status_t hios_vfs_namespace_closedir(
     slot->mount_slot = 0u;
     memset(slot->path, 0, sizeof(slot->path));
     memset(&slot->backend_state, 0, sizeof(slot->backend_state));
-    if (slot->generation == UINT32_MAX) {
+    if (slot->generation == HIOS_VFS_TOKEN_GENERATION_MAX) {
         slot->retired = 1u;
     } else {
         ++slot->generation;
