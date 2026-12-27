@@ -65,6 +65,7 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_SERVICE_DISPLAY_ROLE ((seL4_Word)4u)
 #define HIOS_SERVICE_VFS_ROLE ((seL4_Word)5u)
 #define HIOS_VFS_CLIENT_SHARED_VADDR ((seL4_Word)0x00730000u)
+#define HIOS_VFS_SERVICE_SHARED_VADDR_2 ((seL4_Word)0x00721000u)
 #define HIOS_SUPERVISOR_SHARED_ROOT_VADDR ((seL4_Word)0x00580000u)
 #define HIOS_SERVICE_STAGING_VADDR ((seL4_Word)0x00590000u)
 #define HIOS_EXEC_TEST_VADDR 0x005a0000u
@@ -77,12 +78,13 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_SERVICE_STATUS_LABEL ((seL4_Word)0x48495354u)
 #define HIOS_SERVICE_SERVER_BADGE ((seL4_Word)0xa11u)
 #define HIOS_SERVICE_CLIENT_BADGE ((seL4_Word)0xb22u)
+#define HIOS_VFS_SECOND_CLIENT_BADGE ((seL4_Word)0xc44u)
 #define HIOS_SERVICE_SERVER_ROLE ((seL4_Word)1u)
 #define HIOS_SERVICE_CLIENT_ROLE ((seL4_Word)2u)
 #define HIOS_SERVICE_SHARED_VADDR ((seL4_Word)0x00720000u)
 #define HIOS_SERVICE_PRIVATE_SERVER_VADDR ((seL4_Word)0x00610000u)
 #define HIOS_SERVICE_PRIVATE_SERVER_MARKER ((seL4_Word)0x5352565052495631ULL)
-#define HIOS_SERVICE_SLOT_BLOCK 68u
+#define HIOS_SERVICE_SLOT_BLOCK 69u
 #define HIOS_SERVICE_VSPACE_SLOT_COUNT 18u
 
 #ifdef CONFIG_KERNEL_MCS
@@ -2241,11 +2243,11 @@ static int hios_resource_accounting_initialize(void)
         !SETQ(HIOS_RESOURCE_VFS_ID,HIOS_RESOURCE_PAGE_TABLES,4) ||
         !SETQ(HIOS_RESOURCE_VFS_ID,HIOS_RESOURCE_ENDPOINTS,0) ||
         !SETQ(HIOS_RESOURCE_VFS_ID,HIOS_RESOURCE_NOTIFICATIONS,0) ||
-        !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_FRAMES,2) ||
+        !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_FRAMES,3) ||
         !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_ENDPOINTS,4) ||
         !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_NOTIFICATIONS,1)) return -1;
 #undef SETQ
-    printf("HIOS_RESOURCE_QUOTAS_READY owners=6 services=5 rx_pages=%lu display_tcb=1 display_cspace_slots=16 display_frames=%lu display_page_tables=4 display_notifications=1 vfs_tcb=1 vfs_cspace_slots=16 vfs_frames=%lu vfs_page_tables=4 control_pool=1 supervisor_notifications=1 control_endpoints=4 control_notifications=1 control_frames=2\n",
+    printf("HIOS_RESOURCE_QUOTAS_READY owners=6 services=5 rx_pages=%lu display_tcb=1 display_cspace_slots=16 display_frames=%lu display_page_tables=4 display_notifications=1 vfs_tcb=1 vfs_cspace_slots=16 vfs_frames=%lu vfs_page_tables=4 control_pool=1 supervisor_notifications=1 control_endpoints=4 control_notifications=1 control_frames=3\n",
            (unsigned long)rx_frames, (unsigned long)(rx_frames + 5u),
            (unsigned long)(rx_frames + 4u));
     return 0;
@@ -4613,6 +4615,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     const seL4_CPtr vfs_tcb = block + 47;
     const seL4_CPtr vfs_shared_owner = block + 66;
     const seL4_CPtr stale_handle_slot = block + 67;
+    const seL4_CPtr vfs_shared_owner_2 = block + 68;
 
     if (retype_service_object_accounted(control_source.cap,seL4_EndpointObject,0,request_endpoint,"request_endpoint",HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_ENDPOINTS,1)!=0 ||
         retype_service_object_accounted(control_source.cap,seL4_EndpointObject,0,response_endpoint,"response_endpoint",HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_ENDPOINTS,1)!=0 ||
@@ -4639,7 +4642,8 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                               vfs_tcb, "vfs_tcb", HIOS_RESOURCE_VFS_ID,
                               HIOS_RESOURCE_TCB, 1) != 0 ||
         retype_service_object_accounted(control_source.cap,seL4_X86_4K,0,shared_owner,"service_shared_owner_frame",HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_FRAMES,1)!=0 ||
-        retype_service_object_accounted(control_source.cap,seL4_X86_4K,0,vfs_shared_owner,"vfs_private_shared_page",HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_FRAMES,1)!=0 ||
+        retype_service_object_accounted(control_source.cap,seL4_X86_4K,0,vfs_shared_owner,"vfs_private_shared_page_1",HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_FRAMES,1)!=0 ||
+        retype_service_object_accounted(control_source.cap,seL4_X86_4K,0,vfs_shared_owner_2,"vfs_private_shared_page_2",HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_FRAMES,1)!=0 ||
         retype_service_object_accounted(control_source.cap,seL4_NotificationObject,0,notification_slot,"service_notification",HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_NOTIFICATIONS,1)!=0 ||
         retype_service_object_accounted(control_source.cap,seL4_EndpointObject,0,vfs_endpoint,"vfs_rpc_endpoint",HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_ENDPOINTS,1)!=0) {
         return -1;
@@ -4677,7 +4681,8 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     server.tcb_slot = server_tcb;
     server.role = HIOS_SERVICE_SERVER_ROLE;
     server.generation = service_generation;
-    server.flags = ((seL4_Word)notification_tag << HIOS_SERVICE_NOTIFICATION_TAG_SHIFT);
+    server.flags = ((seL4_Word)notification_tag << HIOS_SERVICE_NOTIFICATION_TAG_SHIFT) |
+                   HIOS_SERVICE_MODE_VFS_CLIENT;
     server.slot_count = HIOS_SERVICE_SERVER_SLOT_COUNT;
     server.server = true;
     client.cnode_slot = client_cnode;
@@ -4758,6 +4763,10 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         client_cnode, 6, HIOS_CHILD_CNODE_RADIX,
         seL4_CapInitThreadCNode, vfs_endpoint, seL4_WordBits,
         seL4_CapRights_new(1, 0, 0, 1), HIOS_SERVICE_CLIENT_BADGE);
+    const seL4_Error server_vfs_endpoint = seL4_CNode_Mint(
+        server_cnode, 6, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, vfs_endpoint, seL4_WordBits,
+        seL4_CapRights_new(1, 0, 0, 1), HIOS_VFS_SECOND_CLIENT_BADGE);
     const seL4_Error vfs_server_endpoint = seL4_CNode_Mint(
         vfs_cnode, 1, HIOS_CHILD_CNODE_RADIX,
         seL4_CapInitThreadCNode, vfs_endpoint, seL4_WordBits,
@@ -4777,6 +4786,9 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     if (client_vfs_endpoint == seL4_NoError) {
         client.child_slots_minted_mask |= (uint8_t)(1u << 5);
     }
+    if (server_vfs_endpoint == seL4_NoError) {
+        server.child_slots_minted_mask |= (uint8_t)(1u << 5);
+    }
     if (vfs_server_endpoint == seL4_NoError) {
         vfs.child_slots_minted_mask |= (uint8_t)1u;
     }
@@ -4787,6 +4799,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         client_monitor != seL4_NoError || client_fault != seL4_NoError ||
         client_notification != seL4_NoError ||
         client_vfs_endpoint != seL4_NoError ||
+        server_vfs_endpoint != seL4_NoError ||
         vfs_server_endpoint != seL4_NoError) {
         printf("HIOS_SERVICE_ERROR capability_delegation server=%u/%u/%u/%u/%u client=%u/%u/%u/%u/%u\n",
                (unsigned)server_req, (unsigned)server_reply, (unsigned)server_monitor,
@@ -4801,6 +4814,8 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             HIOS_SERVICE_STAGING_VADDR, false, NULL) != 0 ||
         service_zero_parent_staging_frame(&vfs, vfs_shared_owner,
             HIOS_SERVICE_STAGING_VADDR, false, NULL) != 0 ||
+        service_zero_parent_staging_frame(&vfs, vfs_shared_owner_2,
+            HIOS_SERVICE_STAGING_VADDR, false, NULL) != 0 ||
         prepare_service_vspace(server_source.cap, shared_owner, &server) != 0 ||
         prepare_service_vspace(client_source.cap, shared_owner, &client) != 0 ||
         prepare_service_vspace(vfs_source.cap, vfs_shared_owner, &vfs) != 0 ||
@@ -4808,11 +4823,19 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             client.slots[HIOS_SVC_PRIVATE], "client_vfs_shared_page") != 0 ||
         service_track_frame_map(&client, client.slots[HIOS_SVC_PRIVATE],
             client.slots[HIOS_SVC_PML4], HIOS_VFS_CLIENT_SHARED_VADDR,
-            seL4_ReadWrite, "client_vfs_shared_rw_nx", NULL) != 0) {
+            seL4_ReadWrite, "client_vfs_shared_rw_nx", NULL) != 0 ||
+        service_track_frame_map(&server, vfs_shared_owner_2,
+            server.slots[HIOS_SVC_PML4], HIOS_VFS_CLIENT_SHARED_VADDR,
+            seL4_ReadWrite, "server_vfs_client_shared_rw_nx", NULL) != 0 ||
+        service_track_frame_map(&vfs, vfs_shared_owner_2,
+            vfs.slots[HIOS_SVC_PML4], HIOS_VFS_SERVICE_SHARED_VADDR_2,
+            seL4_ReadWrite, "vfs_client2_shared_rw_nx", NULL) != 0) {
         puts("HIOS_SERVICE_ERROR vspace_prepare_failed");
         HIOS_SERVICE_FAIL_CLEANUP();
     }
-    puts("HIOS_VFS_SHARED_MAP role=client vaddr=0x730000 source_unmapped=1 result=0");
+    puts("HIOS_VFS_SHARED_MAP role=client1 vaddr=0x730000 source_unmapped=1 result=0");
+    puts("HIOS_VFS_SHARED_MAP role=client2 vaddr=0x730000 source_unmapped=1 result=0");
+    puts("HIOS_VFS_SHARED_MAP role=vfs_client2 vaddr=0x721000 source_unmapped=1 result=0");
 
     const seL4_Error vfs_resume = seL4_TCB_Resume(vfs_tcb);
     if (vfs_resume != seL4_NoError) {
