@@ -11,6 +11,7 @@
 #define HIOS_EXT4_SUPERBLOCK_OFFSET 1024u
 #define HIOS_EXT4_MAX_BLOCK_SIZE 4096u
 #define HIOS_EXT4_ROOT_INODE 2u
+#define HIOS_EXT4_MAX_NAME 255u
 #define HIOS_EXT4_MAX_EXTENT_DEPTH 5u
 #define HIOS_EXT4_WORKSPACE_BYTES(block_size) ((size_t)(block_size) * 2u)
 
