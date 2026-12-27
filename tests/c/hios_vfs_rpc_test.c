@@ -203,13 +203,43 @@ int main(void)
           &request, &response) == HIOS_VFS_RPC_OK);
     CHECK(response.status == HIOS_VFS_OK);
 
-    /* A stat-only client cannot open a file. */
-    request_init(&request, stat_only, 1u, HIOS_VFS_RPC_OP_OPEN);
+    /* A stat-only session has STAT authority and none of the other six rights. */
+    request_init(&request, stat_only, 1u, HIOS_VFS_RPC_OP_STAT);
     request_path(&request, "/hello.txt", 10u);
     CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xcafe),
           &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_OK && response.size == 12u);
+    request_init(&request, stat_only, 2u, HIOS_VFS_RPC_OP_OPEN);
+    request_path(&request, "/hello.txt", 10u);
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xcafe),
+          &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_PERMISSION_DENIED && response.file == 0u);
+    request_init(&request, stat_only, 3u, HIOS_VFS_RPC_OP_READ);
+    request.file = 1u;
+    request.data_length = 1u;
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xcafe),
+          &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_PERMISSION_DENIED && response.data_length == 0u);
+    request_init(&request, stat_only, 4u, HIOS_VFS_RPC_OP_CLOSE);
+    request.file = 1u;
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xcafe),
+          &request, &response) == HIOS_VFS_RPC_OK);
     CHECK(response.status == HIOS_VFS_PERMISSION_DENIED);
-    CHECK(response.file == 0u);
+    request_init(&request, stat_only, 5u, HIOS_VFS_RPC_OP_OPENDIR);
+    request_path(&request, "/", 1u);
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xcafe),
+          &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_PERMISSION_DENIED);
+    request_init(&request, stat_only, 6u, HIOS_VFS_RPC_OP_READDIR);
+    request.file = 1u;
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xcafe),
+          &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_PERMISSION_DENIED);
+    request_init(&request, stat_only, 7u, HIOS_VFS_RPC_OP_CLOSEDIR);
+    request.file = 1u;
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xcafe),
+          &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_PERMISSION_DENIED);
 
     request_init(&request, reader, 3u, HIOS_VFS_RPC_OP_OPEN);
     request_path(&request, "/hello.txt", 10u);
@@ -259,12 +289,6 @@ int main(void)
     CHECK(response.status == HIOS_VFS_STALE_HANDLE);
 
     /* Directory tokens are typed, owned by a session and revoked with it. */
-    request_init(&request, stat_only, 2u, HIOS_VFS_RPC_OP_OPENDIR);
-    request_path(&request, "/", 1u);
-    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xcafe),
-          &request, &response) == HIOS_VFS_RPC_OK);
-    CHECK(response.status == HIOS_VFS_PERMISSION_DENIED);
-
     request_init(&request, reader, 8u, HIOS_VFS_RPC_OP_OPENDIR);
     request_path(&request, "/", 1u);
     CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xa11ce),
