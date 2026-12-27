@@ -18,6 +18,8 @@ typedef struct {
     /* Preserve the existing service ping/fault test's first seven words. */
     uint64_t legacy[8];
     uint64_t session;
+    uint64_t peer_session;
+    uint64_t page_cookie;
     int32_t transport_status;
     uint32_t reserved;
     hios_vfs_rpc_request_t request;
