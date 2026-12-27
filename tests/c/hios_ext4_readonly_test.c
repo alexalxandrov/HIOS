@@ -815,8 +815,15 @@ static int test_recovery_snapshot_reparses_jbd2_superblock(void)
           journal_super, sizeof(journal_super),
           reader_workspace, sizeof(reader_workspace), &reader) == HIOS_EXT4_OK);
 
-    /* Change the journal UUID after reader-open; snapshot must reparse block 0. */
-    fs_block(15u)[0x30u] ^= 1u;
+    /*
+     * Change the journal UUID after reader-open but recompute a valid CRC.
+     * This isolates the UUID-binding check from checksum-failure handling.
+     */
+    uint8_t *journal_superblock = fs_block(15u);
+    journal_superblock[0x30u] ^= 1u;
+    put_be32(journal_superblock + HIOS_JBD2_SUPERBLOCK_CHECKSUM_OFFSET, 0u);
+    put_be32(journal_superblock + HIOS_JBD2_SUPERBLOCK_CHECKSUM_OFFSET,
+             test_crc32c(journal_superblock, HIOS_JBD2_SUPERBLOCK_BYTES));
     memset(snapshot_entries, 0xa5, sizeof(snapshot_entries));
     memset(&snapshot, 0xa5, sizeof(snapshot));
     CHECK(hios_ext4_journal_reader_build_recovery_snapshot(
