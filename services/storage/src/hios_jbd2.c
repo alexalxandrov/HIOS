@@ -161,19 +161,6 @@ hios_jbd2_status_t hios_jbd2_parse_superblock(
     }
     /* Transaction checksums and replay remain explicitly unsupported. */
     candidate.replay_supported = 0u;
-    if (pending_plan_entries > committed_plan_entries &&
-        request->plan_entries != NULL) {
-        memset(request->plan_entries + committed_plan_entries, 0,
-               (size_t)(pending_plan_entries - committed_plan_entries) *
-                   sizeof(request->plan_entries[0]));
-    }
-    candidate.plan_available = (uint8_t)(request->plan_entries != NULL);
-    candidate.plan_entry_count = committed_plan_entries;
-    candidate.plan_complete = (uint8_t)(
-        candidate.plan_available != 0u &&
-        candidate.reached_end != 0u &&
-        candidate.incomplete_tail == 0u &&
-        candidate.scan_limit_reached == 0u);
     *result = candidate;
     return HIOS_JBD2_OK;
 }
@@ -586,8 +573,35 @@ static hios_jbd2_status_t jbd2_scan_log_impl(
         }
     }
 
+    if (pending_plan_entries > committed_plan_entries &&
+        request->plan_entries != NULL) {
+        memset(request->plan_entries + committed_plan_entries, 0,
+               (size_t)(pending_plan_entries - committed_plan_entries) *
+                   sizeof(request->plan_entries[0]));
+    }
+    candidate.plan_available = (uint8_t)(request->plan_entries != NULL);
+    candidate.plan_entry_count = committed_plan_entries;
+    candidate.plan_complete = (uint8_t)(
+        candidate.plan_available != 0u &&
+        candidate.reached_end != 0u &&
+        candidate.incomplete_tail == 0u &&
+        candidate.scan_limit_reached == 0u);
     *result = candidate;
     return HIOS_JBD2_OK;
+}
+
+static int jbd2_ranges_overlap(
+    const void *left_pointer,
+    size_t left_bytes,
+    const void *right_pointer,
+    size_t right_bytes)
+{
+    const uintptr_t left = (uintptr_t)left_pointer;
+    const uintptr_t right = (uintptr_t)right_pointer;
+    if (left_bytes > UINTPTR_MAX - left ||
+        right_bytes > UINTPTR_MAX - right)
+        return 1;
+    return left < right + right_bytes && right < left + left_bytes;
 }
 
 hios_jbd2_status_t hios_jbd2_scan_log(
@@ -595,6 +609,39 @@ hios_jbd2_status_t hios_jbd2_scan_log(
     hios_jbd2_scan_result_t *result)
 {
     if (result == NULL) return HIOS_JBD2_BAD_ARGUMENT;
+    if (request != NULL) {
+        if (jbd2_ranges_overlap(result, sizeof(*result),
+                                request, sizeof(*request)) ||
+            (request->workspace != NULL &&
+             jbd2_ranges_overlap(result, sizeof(*result),
+                                 request->workspace,
+                                 request->workspace_bytes)) ||
+            (request->superblock != NULL &&
+             jbd2_ranges_overlap(result, sizeof(*result),
+                                 request->superblock,
+                                 sizeof(*request->superblock))))
+            return HIOS_JBD2_BAD_ARGUMENT;
+    }
+    if (request != NULL && request->plan_entries != NULL) {
+        if (request->plan_capacity == 0u ||
+            request->plan_capacity > HIOS_JBD2_MAX_PLAN_ENTRIES)
+            return HIOS_JBD2_BAD_ARGUMENT;
+        const size_t plan_bytes =
+            (size_t)request->plan_capacity * sizeof(request->plan_entries[0]);
+        if (jbd2_ranges_overlap(request->plan_entries, plan_bytes,
+                                result, sizeof(*result)) ||
+            jbd2_ranges_overlap(request->plan_entries, plan_bytes,
+                                request, sizeof(*request)) ||
+            (request->workspace != NULL &&
+             jbd2_ranges_overlap(request->plan_entries, plan_bytes,
+                                 request->workspace,
+                                 request->workspace_bytes)) ||
+            (request->superblock != NULL &&
+             jbd2_ranges_overlap(request->plan_entries, plan_bytes,
+                                 request->superblock,
+                                 sizeof(*request->superblock))))
+            return HIOS_JBD2_BAD_ARGUMENT;
+    }
     if (request != NULL && request->plan_entries != NULL &&
         request->plan_capacity <= HIOS_JBD2_MAX_PLAN_ENTRIES) {
         memset(request->plan_entries, 0,
