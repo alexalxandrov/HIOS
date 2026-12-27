@@ -32,7 +32,7 @@ All namespace and RPC paths are length-delimited byte strings, not NUL-terminate
 - Mount path maximum: 128 bytes.
 - Mount root `/` is allowed; a non-root mount path follows the same canonical component rules.
 
-The current namespace validator already enforces the above except that DEL (0x7f) is not yet rejected. FS-02 will reject DEL as a control character and add a regression case.
+The shared internal validator now enforces this policy in both low-level VFS lookup and namespace/RPC paths, including DEL (0x7f). Regression tests cover the rejected forms through both low-level and namespace entry points.
 
 ### 2.2 Encoding and case
 
@@ -50,7 +50,7 @@ The internal path contract is byte-oriented. It does not currently promise UTF-8
 - Mount resolution selects the longest matching mount prefix and requires a component boundary. For example, `/sub` matches `/sub/file` but not `/submarine/file`.
 - A nested mount overrides its parent only for paths within the nested mount boundary.
 - The backend receives a canonical path relative to its mounted root. A request for the mount point itself maps to backend root `/`.
-- The low-level `hios_vfs_lookup` parser currently accepts repeated slashes and dot segments (with root-clamped `..`), unlike the namespace contract. FS-02 must align it with the canonical policy; namespace/RPC is the normative v1 path boundary.
+- Low-level `hios_vfs_lookup`, namespace and RPC now share the same canonical path validator. The ext2 directory adapter obtains entry metadata directly by inode, so it can enumerate on-disk `.` and `..` entries without constructing non-canonical lookup paths.
 
 ## 3. Mount contract
 
@@ -111,12 +111,13 @@ The internal path contract is byte-oriented. It does not currently promise UTF-8
 
 ## 7. Current implementation deltas to close in FS-02
 
-1. **Path parser mismatch:** low-level `hios_vfs_lookup` currently accepts `//`, `.` and root-clamped `..`, while namespace/RPC reject these aliases. Align the low-level path parser with the canonical namespace policy and replace alias-acceptance tests with rejection tests.
-2. **Control-byte boundary:** reject DEL (0x7f) consistently in namespace and low-level path validation.
-3. **Header accuracy:** `hios_vfs_namespace_unmount` is blocked by both file and directory handles; update the public-internal comment that currently mentions only file handles.
-4. **Negative-path coverage:** add explicit tests for repeated separators, dot/dot-dot, trailing slash, embedded NUL, backslash, colon, C0/DEL controls, invalid byte policy, maximum component/path/depth, mount-prefix boundaries, generation exhaustion, capacity exhaustion and all rights combinations.
+1. **Path parser mismatch — RESOLVED:** low-level `hios_vfs_lookup` and namespace/RPC now call one shared canonical path validator. Alias-acceptance tests were replaced with rejection tests.
+2. **Control-byte boundary — RESOLVED:** NUL, backslash, colon, C0 controls and DEL are rejected consistently.
+3. **Header accuracy — RESOLVED:** the unmount comment now correctly includes both file and directory handles.
+4. **Negative-path coverage — IN PROGRESS:** low-level and namespace tests cover repeated separators, dot/dot-dot, trailing slash, embedded NUL, backslash, colon, C0/DEL controls, component length and path depth. Remaining: mount-prefix boundaries, generation exhaustion, capacity exhaustion and exhaustive rights combinations.
 5. **Backend-specific constraints:** document and test that generic namespace component limits do not imply every backend accepts every name. FatFs v1 remains 8.3/code-page-866 only; ext2 has its own on-disk name limits.
 6. **Ownership/aliasing:** keep caller buffers disjoint from namespace/server storage and verify failure paths leave output objects unchanged where that is the contract.
+
 
 ## 8. Explicitly deferred
 
