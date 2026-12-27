@@ -847,6 +847,8 @@ static int test_internal_journal_external_extent_and_inode_allocation(void)
     super = disk + (size_t)PARTITION_START * DEVICE_BLOCK_SIZE + 1024u;
     put32(super + 0xe0u, 0u);
     put32(super + 0xe4u, UINT32_C(0x00010002));
+    for (size_t i = 0u; i < 16u; ++i)
+        super[0xd0u + i] = (uint8_t)(0x60u + i); /* external journal UUID */
     CHECK(hios_ext4_journal_read_superblock(
           &device, PARTITION_START, PARTITION_BLOCK_COUNT,
           journal_super, sizeof(journal_super), workspace, sizeof(workspace),
