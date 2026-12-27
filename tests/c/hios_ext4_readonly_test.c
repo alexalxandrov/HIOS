@@ -478,7 +478,7 @@ static void build_multi_group_image(void)
     put32(gdt + 0u, 3u); put32(gdt + 4u, 4u); put32(gdt + 8u, 5u);
     put16(gdt + 12u, 56u); put16(gdt + 14u, 1u); put16(gdt + 16u, 1u);
     put32(gdt + 32u, 67u); put32(gdt + 36u, 68u); put32(gdt + 40u, 69u);
-    put16(gdt + 44u, 58u); put16(gdt + 46u, 3u); put16(gdt + 48u, 0u);
+    put16(gdt + 44u, 19u); put16(gdt + 46u, 3u); put16(gdt + 48u, 0u);
 
     memset(fs_block(3u), 0xff, FS_BLOCK_SIZE);
     for (uint32_t bit = 8u; bit < 64u; ++bit)
@@ -486,7 +486,7 @@ static void build_multi_group_image(void)
     memset(fs_block(4u), 0xff, FS_BLOCK_SIZE);
     fs_block(4u)[0] &= (uint8_t)~(1u << 3u);
     memset(fs_block(67u), 0xff, FS_BLOCK_SIZE);
-    for (uint32_t bit = 6u; bit < 64u; ++bit)
+    for (uint32_t bit = 6u; bit < 25u; ++bit)
         fs_block(67u)[bit / 8u] &= (uint8_t)~(1u << (bit % 8u));
     memset(fs_block(68u), 0xff, FS_BLOCK_SIZE);
     for (uint32_t bit = 1u; bit < 4u; ++bit)
