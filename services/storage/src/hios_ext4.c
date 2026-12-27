@@ -1489,6 +1489,16 @@ hios_ext4_status_t hios_ext4_journal_reader_validate_manifest_targets(
              entries[index].disposition !=
                  HIOS_JBD2_PLAN_DISPOSITION_ACTIVE))
             return HIOS_EXT4_CORRUPT_METADATA;
+
+        /*
+         * Recheck caller-owned DATA targets here: the candidate manifest may
+         * have been modified after the scanner's initial bitmap callback.
+         * REVOKE targets are intentionally not required to be allocated.
+         */
+        if (entries[index].kind == HIOS_JBD2_PLAN_DATA &&
+            hios_ext4_journal_reader_validate_data_target(
+                reader, entries[index].target_block) != 0)
+            return HIOS_EXT4_CORRUPT_METADATA;
     }
 
     ext4_plan_heapsort(entries, entry_count, jbd2, 0);

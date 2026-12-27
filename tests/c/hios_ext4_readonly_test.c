@@ -914,6 +914,13 @@ static int test_internal_journal_reader_and_jbd2_scanner_integration(void)
     CHECK(hios_ext4_journal_reader_validate_manifest_targets(
           &reader, &jbd2_info, plan, scan_result.plan_entry_count) ==
           HIOS_EXT4_CORRUPT_METADATA);
+    /* DATA entries are rechecked against the bitmap after caller ownership. */
+    plan[0].target_block = 30u; /* in-range, but marked free in this image */
+    CHECK(hios_ext4_journal_reader_validate_manifest_targets(
+          &reader, &jbd2_info, plan, scan_result.plan_entry_count) ==
+          HIOS_EXT4_CORRUPT_METADATA);
+
+    /* A REVOKE may legitimately reference a free block; no allocation check. */
     plan[0].target_block = 1u;
     plan[1].target_block = (uint32_t)reader.volume.filesystem_block_count;
     CHECK(hios_ext4_journal_reader_validate_manifest_targets(
