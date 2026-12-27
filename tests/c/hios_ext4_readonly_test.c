@@ -799,6 +799,37 @@ static int test_internal_journal_inode_to_jbd2_superblock(void)
 }
 
 
+static int test_recovery_snapshot_reparses_jbd2_superblock(void)
+{
+    hios_block_device_t device = make_device();
+    hios_ext4_journal_reader_t reader;
+    uint8_t journal_super[HIOS_JBD2_SUPERBLOCK_BYTES];
+    uint8_t reader_workspace[HIOS_EXT4_WORKSPACE_BYTES(FS_BLOCK_SIZE)];
+    uint8_t scan_workspace[FS_BLOCK_SIZE * 2u];
+    hios_jbd2_plan_entry_t snapshot_entries[4];
+    hios_ext4_recovery_snapshot_t snapshot;
+
+    build_internal_journal_image();
+    CHECK(hios_ext4_journal_reader_open(
+          &device, PARTITION_START, PARTITION_BLOCK_COUNT,
+          journal_super, sizeof(journal_super),
+          reader_workspace, sizeof(reader_workspace), &reader) == HIOS_EXT4_OK);
+
+    /* Change the journal UUID after reader-open; snapshot must reparse block 0. */
+    fs_block(15u)[0x30u] ^= 1u;
+    memset(snapshot_entries, 0xa5, sizeof(snapshot_entries));
+    memset(&snapshot, 0xa5, sizeof(snapshot));
+    CHECK(hios_ext4_journal_reader_build_recovery_snapshot(
+          &reader, 7u, scan_workspace, sizeof(scan_workspace),
+          NULL, 0u, snapshot_entries, 4u, &snapshot) ==
+          HIOS_EXT4_CORRUPT_METADATA);
+    CHECK(snapshot.magic == 0u);
+    CHECK(snapshot.entry_count == 0u);
+    CHECK(snapshot_entries[0].kind == 0u);
+    CHECK(snapshot_entries[1].kind == 0u);
+    return 0;
+}
+
 static int test_recovery_snapshot_rejects_incomplete_tail(void)
 {
     hios_block_device_t device = make_device();
@@ -1371,6 +1402,7 @@ int main(void)
         test_rejects_unbounded_group_count() != 0 ||
         test_internal_journal_inode_to_jbd2_superblock() != 0 ||
         test_internal_journal_reader_and_jbd2_scanner_integration() != 0 ||
+        test_recovery_snapshot_reparses_jbd2_superblock() != 0 ||
         test_recovery_snapshot_rejects_incomplete_tail() != 0 ||
         test_internal_journal_data_target_allocation_policy() != 0 ||
         test_internal_journal_inode_validation_fail_closed() != 0 ||
