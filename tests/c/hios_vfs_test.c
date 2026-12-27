@@ -238,17 +238,39 @@ int main(void)
     CHECK(dirent.inode == 5u && strcmp(dirent.name, "nested.txt") == 0);
     CHECK(hios_vfs_lookup(&vfs,"/hello.txt",10u,&stat)==HIOS_VFS_OK);
     CHECK(stat.inode==3u && stat.size==12u);
-    CHECK(hios_vfs_lookup(&vfs,"//./hello.txt",13u,&stat)==HIOS_VFS_OK && stat.inode==3u);
-    CHECK(hios_vfs_lookup(&vfs,"/../hello.txt",13u,&stat)==HIOS_VFS_OK && stat.inode==3u);
-    CHECK(hios_vfs_lookup(&vfs,"/../../hello.txt",16u,&stat)==HIOS_VFS_OK && stat.inode==3u);
+    CHECK(hios_vfs_lookup(&vfs,"//hello.txt",11u,&stat)==HIOS_VFS_INVALID_PATH);
+    CHECK(hios_vfs_lookup(&vfs,"/./hello.txt",12u,&stat)==HIOS_VFS_INVALID_PATH);
+    CHECK(hios_vfs_lookup(&vfs,"/../hello.txt",13u,&stat)==HIOS_VFS_INVALID_PATH);
+    CHECK(hios_vfs_lookup(&vfs,"/../../hello.txt",16u,&stat)==HIOS_VFS_INVALID_PATH);
     CHECK(hios_vfs_lookup(&vfs,"/sub/nested.txt",15u,&stat)==HIOS_VFS_OK);
     CHECK(stat.inode==5u && stat.size==4u);
-    CHECK(hios_vfs_lookup(&vfs,"/sub/./nested.txt",17u,&stat)==HIOS_VFS_OK);
-    CHECK(hios_vfs_lookup(&vfs,"/sub/../hello.txt",17u,&stat)==HIOS_VFS_OK && stat.inode==3u);
+    CHECK(hios_vfs_lookup(&vfs,"/sub/./nested.txt",17u,&stat)==HIOS_VFS_INVALID_PATH);
+    CHECK(hios_vfs_lookup(&vfs,"/sub/../hello.txt",17u,&stat)==HIOS_VFS_INVALID_PATH);
     CHECK(hios_vfs_lookup(&vfs,"/missing",8u,&stat)==HIOS_VFS_NOT_FOUND);
     CHECK(hios_vfs_lookup(&vfs,"relative",8u,&stat)==HIOS_VFS_INVALID_PATH);
-    CHECK(hios_vfs_lookup(&vfs,"/hello.txt/",11u,&stat)==HIOS_VFS_NOT_DIRECTORY);
+    CHECK(hios_vfs_lookup(&vfs,"/hello.txt/",11u,&stat)==HIOS_VFS_INVALID_PATH);
     CHECK(hios_vfs_lookup(&vfs,"/hello.txt/child",16u,&stat)==HIOS_VFS_NOT_DIRECTORY);
+    CHECK(hios_vfs_lookup(&vfs,"/hello\\\\world",12u,&stat)==HIOS_VFS_INVALID_PATH);
+    CHECK(hios_vfs_lookup(&vfs,"/hello:world",12u,&stat)==HIOS_VFS_INVALID_PATH);
+    {
+        const char embedded_nul[] = {'/', 'h', 'i', '\\0', 'x'};
+        const char c0_control[] = {'/', 'x', 0x1f, 'y'};
+        const char del_control[] = {'/', 'x', 0x7f, 'y'};
+        char long_component[257];
+        char deep_path[HIOS_VFS_MAX_COMPONENTS * 2u + 4u];
+        CHECK(hios_vfs_lookup(&vfs, embedded_nul, sizeof(embedded_nul), &stat)==HIOS_VFS_INVALID_PATH);
+        CHECK(hios_vfs_lookup(&vfs, c0_control, sizeof(c0_control), &stat)==HIOS_VFS_INVALID_PATH);
+        CHECK(hios_vfs_lookup(&vfs, del_control, sizeof(del_control), &stat)==HIOS_VFS_INVALID_PATH);
+        memset(long_component, 'a', sizeof(long_component));
+        long_component[0] = '/';
+        CHECK(hios_vfs_lookup(&vfs, long_component, sizeof(long_component), &stat)==HIOS_VFS_INVALID_PATH);
+        size_t deep_length = 0u;
+        for (size_t component = 0u; component <= HIOS_VFS_MAX_COMPONENTS; ++component) {
+            deep_path[deep_length++] = '/';
+            deep_path[deep_length++] = 'a';
+        }
+        CHECK(hios_vfs_lookup(&vfs, deep_path, deep_length, &stat)==HIOS_VFS_PATH_TOO_DEEP);
+    }
     CHECK(hios_vfs_lookup(&vfs,"/sub/missing",12u,&stat)==HIOS_VFS_NOT_FOUND);
     memset(long_path,'a',sizeof(long_path));long_path[0]='/';
     CHECK(hios_vfs_lookup(&vfs,long_path,sizeof(long_path),&stat)==HIOS_VFS_PATH_TOO_LONG);
