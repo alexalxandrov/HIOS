@@ -152,6 +152,28 @@ typedef struct {
     char name[256];
 } hios_ext4_dirent_t;
 
+#define HIOS_EXT4_RECOVERY_SNAPSHOT_MAGIC UINT32_C(0x48525331)
+#define HIOS_EXT4_RECOVERY_SNAPSHOT_VERSION UINT32_C(1)
+
+/*
+ * Summary for a verified, complete read-only recovery snapshot. The entry
+ * array paired with this record is trusted only when both are stored in
+ * service-private memory that no client can modify. This record is not a
+ * cryptographic signature and does not itself enforce memory isolation.
+ */
+typedef struct {
+    uint32_t magic;
+    uint32_t version;
+    uint32_t entry_count;
+    uint32_t transactions_committed;
+    uint32_t journal_blocks_scanned;
+    uint32_t last_committed_sequence;
+    uint8_t empty;
+    uint8_t reserved[3];
+    uint8_t filesystem_uuid[16];
+    uint8_t journal_uuid[16];
+} hios_ext4_recovery_snapshot_t;
+
 
 /*
  * Read and validate the primary ext4 superblock. This never writes, replays
@@ -226,6 +248,30 @@ hios_ext4_status_t hios_ext4_journal_reader_validate_manifest_targets(
     const hios_jbd2_superblock_info_t *jbd2,
     hios_jbd2_plan_entry_t *entries,
     uint32_t entry_count);
+
+/*
+ * Re-scan the reader's internal journal and compare its complete committed
+ * DATA/REVOKE result field-for-field with a caller-supplied candidate. On
+ * success, copy the verified entries into snapshot_entries and fill summary.
+ *
+ * The backing image/provider must remain immutable for the entire call.
+ * scan_workspace must be separate from reader->workspace. The caller must
+ * keep snapshot_entries and snapshot in service-private memory inaccessible
+ * for client writes before treating them as recovery authorization. This
+ * routine performs no replay, write, allocation update or disk mutation.
+ * Incomplete tails and scan-budget exhaustion fail closed.
+ */
+hios_ext4_status_t hios_ext4_journal_reader_build_recovery_snapshot(
+    hios_ext4_journal_reader_t *reader,
+    const hios_jbd2_superblock_info_t *jbd2,
+    uint32_t max_scan_blocks,
+    void *scan_workspace,
+    size_t scan_workspace_bytes,
+    const hios_jbd2_plan_entry_t *candidate_entries,
+    uint32_t candidate_entry_count,
+    hios_jbd2_plan_entry_t *snapshot_entries,
+    uint32_t snapshot_capacity,
+    hios_ext4_recovery_snapshot_t *snapshot);
 
 /* Compatibility helper that returns only the validated J0 metadata. */
 hios_ext4_status_t hios_ext4_journal_read_superblock(
