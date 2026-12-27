@@ -35,6 +35,30 @@ int main(void)
     CHECK(pixels[45u * 160u + 80u] != pixels[0]);
     CHECK(pixels[89u * 160u + 80u] != UINT32_C(0xff080b10));
 
+    uint32_t region_pixels[160u * 90u];
+    for (size_t i = 0u; i < 160u * 90u; ++i)
+        region_pixels[i] = UINT32_C(0xff080b10);
+    hios_gfx_surface_t region_surface;
+    CHECK(hios_gfx_surface_init(
+          &region_surface, 160u, 90u, 160u,
+          HIOS_GFX_ARGB8888_PREMULTIPLIED,
+          region_pixels, sizeof(region_pixels)) == HIOS_GFX_OK);
+    CHECK(hios_gfx_wallpaper_render_region(
+          &region_surface, &HIOS_GFX_WALLPAPER_DARK,
+          23u, 17u, 61u, 29u) == HIOS_GFX_OK);
+    for (uint32_t y = 0u; y < 90u; ++y) {
+        for (uint32_t x = 0u; x < 160u; ++x) {
+            const uint32_t actual = region_pixels[(size_t)y * 160u + x];
+            if (x >= 23u && x < 84u && y >= 17u && y < 46u)
+                CHECK(actual == pixels[(size_t)y * 160u + x]);
+            else
+                CHECK(actual == UINT32_C(0xff080b10));
+        }
+    }
+    CHECK(hios_gfx_wallpaper_render_region(
+          &region_surface, &HIOS_GFX_WALLPAPER_DARK,
+          159u, 89u, 2u, 1u) == HIOS_GFX_BAD_GEOMETRY);
+
     for (size_t i = 0u; i < 160u * 90u; ++i)
         CHECK(opaque(pixels[i]));
 
