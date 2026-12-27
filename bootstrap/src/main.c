@@ -32,6 +32,7 @@
 #include "hios_fault_injection.h"
 #include "hios_vfs_rpc_transport.h"
 #include "hios_display_ipc.h"
+#include "hios_block_service_tcb.h"
 #include <sel4runtime.h>
 
 _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
@@ -64,6 +65,7 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_DISPLAY_NOTIFICATION_BADGE ((seL4_Word)0xd15u)
 #define HIOS_SERVICE_DISPLAY_ROLE ((seL4_Word)4u)
 #define HIOS_SERVICE_VFS_ROLE ((seL4_Word)5u)
+#define HIOS_SERVICE_BLOCK_ROLE ((seL4_Word)6u)
 #define HIOS_VFS_CLIENT_SHARED_VADDR ((seL4_Word)0x00730000u)
 #define HIOS_VFS_SERVICE_SHARED_VADDR_2 ((seL4_Word)0x00721000u)
 #define HIOS_SUPERVISOR_SHARED_ROOT_VADDR ((seL4_Word)0x00580000u)
@@ -2202,6 +2204,7 @@ static hios_word_t hios_resource_service_id_for_role(seL4_Word role)
     if (role == HIOS_SERVICE_SUPERVISOR_ROLE) return HIOS_RESOURCE_SUPERVISOR_ID;
     if (role == HIOS_SERVICE_DISPLAY_ROLE) return HIOS_RESOURCE_DISPLAY_ID;
     if (role == HIOS_SERVICE_VFS_ROLE) return HIOS_RESOURCE_VFS_ID;
+    if (role == HIOS_SERVICE_BLOCK_ROLE) return HIOS_RESOURCE_BLOCK_ID;
     return 0;
 }
 
@@ -2243,11 +2246,17 @@ static int hios_resource_accounting_initialize(void)
         !SETQ(HIOS_RESOURCE_VFS_ID,HIOS_RESOURCE_PAGE_TABLES,4) ||
         !SETQ(HIOS_RESOURCE_VFS_ID,HIOS_RESOURCE_ENDPOINTS,0) ||
         !SETQ(HIOS_RESOURCE_VFS_ID,HIOS_RESOURCE_NOTIFICATIONS,0) ||
-        !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_FRAMES,3) ||
-        !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_ENDPOINTS,4) ||
+        !SETQ(HIOS_RESOURCE_BLOCK_ID,HIOS_RESOURCE_TCB,1) ||
+        !SETQ(HIOS_RESOURCE_BLOCK_ID,HIOS_RESOURCE_CSPACE_SLOTS,cspace_slots) ||
+        !SETQ(HIOS_RESOURCE_BLOCK_ID,HIOS_RESOURCE_FRAMES,rx_frames + 4u) ||
+        !SETQ(HIOS_RESOURCE_BLOCK_ID,HIOS_RESOURCE_PAGE_TABLES,4) ||
+        !SETQ(HIOS_RESOURCE_BLOCK_ID,HIOS_RESOURCE_ENDPOINTS,0) ||
+        !SETQ(HIOS_RESOURCE_BLOCK_ID,HIOS_RESOURCE_NOTIFICATIONS,0) ||
+        !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_FRAMES,4) ||
+        !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_ENDPOINTS,5) ||
         !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_NOTIFICATIONS,1)) return -1;
 #undef SETQ
-    printf("HIOS_RESOURCE_QUOTAS_READY owners=6 services=5 rx_pages=%lu display_tcb=1 display_cspace_slots=16 display_frames=%lu display_page_tables=4 display_notifications=1 vfs_tcb=1 vfs_cspace_slots=16 vfs_frames=%lu vfs_page_tables=4 control_pool=1 supervisor_notifications=1 control_endpoints=4 control_notifications=1 control_frames=3\n",
+    printf("HIOS_RESOURCE_QUOTAS_READY owners=7 services=6 rx_pages=%lu display_tcb=1 display_cspace_slots=16 display_frames=%lu display_page_tables=4 display_notifications=1 vfs_tcb=1 vfs_cspace_slots=16 vfs_frames=%lu vfs_page_tables=4 control_pool=1 supervisor_notifications=1 control_endpoints=5 control_notifications=1 control_frames=4\n",
            (unsigned long)rx_frames, (unsigned long)(rx_frames + 5u),
            (unsigned long)(rx_frames + 4u));
     return 0;
@@ -2476,17 +2485,18 @@ static int hios_resource_verify_display_resident(void)
 
 static int hios_resource_verify_control_pool_released(void)
 {
-    static const hios_resource_word_t expected[HIOS_RESOURCE_KIND_COUNT]={0u,0u,3u,0u,0u,4u,1u};
+    static const hios_resource_word_t expected[HIOS_RESOURCE_KIND_COUNT]={0u,0u,4u,0u,0u,5u,1u};
     for(hios_resource_word_t k=0;k<HIOS_RESOURCE_KIND_COUNT;++k){hios_resource_word_t q=0,u=0,a=0;
         if(hios_resource_query(&hios_resource_ledger,HIOS_RESOURCE_CONTROL_POOL_ID,k,&q,&u,&a)!=HIOS_RESOURCE_STATUS_OK||u!=0||a!=q)return -1;
         if(k==HIOS_RESOURCE_UNTYPED_BYTES){if(q==0)return -1;}else if(q!=expected[k])return -1;}
-    puts("HIOS_RESOURCE_CONTROL_POOL_RELEASED endpoints=4 notifications=1 frames=3 untyped=owned source_revoke=1 usage_zero=1");return 0;
+    puts("HIOS_RESOURCE_CONTROL_POOL_RELEASED endpoints=5 notifications=1 frames=4 untyped=owned source_revoke=1 usage_zero=1");return 0;
 }
 
 static int hios_resource_verify_transient_services_released(void)
 {
     static const hios_resource_word_t services[] = {
-        HIOS_RESOURCE_SERVER_ID, HIOS_RESOURCE_CLIENT_ID, HIOS_RESOURCE_VFS_ID
+        HIOS_RESOURCE_SERVER_ID, HIOS_RESOURCE_CLIENT_ID, HIOS_RESOURCE_VFS_ID,
+        HIOS_RESOURCE_BLOCK_ID
     };
     for (size_t i = 0; i < sizeof(services) / sizeof(services[0]); ++i) {
         for (hios_resource_word_t kind = 0; kind < HIOS_RESOURCE_KIND_COUNT; ++kind) {
@@ -2501,7 +2511,7 @@ static int hios_resource_verify_transient_services_released(void)
             }
         }
     }
-    puts("HIOS_RESOURCE_TRANSIENT_SERVICES_RELEASED server=1 client=1 vfs=1 usage_zero=1");
+    puts("HIOS_RESOURCE_TRANSIENT_SERVICES_RELEASED server=1 client=1 vfs=1 block=1 usage_zero=1");
     return 0;
 }
 
@@ -3279,6 +3289,7 @@ static int prepare_service_vspace(seL4_CPtr service_source,
     const char *prefix = ctx->role == HIOS_SERVICE_SUPERVISOR_ROLE ? "supervisor" :
                          ctx->role == HIOS_SERVICE_DISPLAY_ROLE ? "display" :
                          ctx->role == HIOS_SERVICE_VFS_ROLE ? "vfs" :
+                         ctx->role == HIOS_SERVICE_BLOCK_ROLE ? "block" :
                          ctx->server ? "server" : "client";
 
     if (service_retype_dispatch(ctx,
@@ -4310,7 +4321,8 @@ static int cleanup_service_vspace(hios_service_context_t *ctx)
     const char *prefix = ctx->role == HIOS_SERVICE_SUPERVISOR_ROLE
         ? "supervisor" : ctx->role == HIOS_SERVICE_DISPLAY_ROLE
         ? "display" : ctx->role == HIOS_SERVICE_VFS_ROLE
-        ? "vfs" : ctx->server ? "server" : "client";
+        ? "vfs" : ctx->role == HIOS_SERVICE_BLOCK_ROLE
+        ? "block" : ctx->server ? "server" : "client";
     if (service_set_dependencies(ctx) != 0) {
         puts("HIOS_SERVICE_ERROR rollback_dependency_setup_failed");
         return -1;
