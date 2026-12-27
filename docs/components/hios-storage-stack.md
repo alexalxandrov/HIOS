@@ -1,25 +1,33 @@
 # HIOS storage and filesystem stack
 
-**Status:** host-testable read-only block/GPT foundation plus an experimental ext2 parser/mount bridge and bounded VFS-style path layer. No physical storage backend, IPC filesystem service or boot-root integration exists yet.
+**Status:** host-testable read-only GPT/ext2/FatFs/VFS stack plus an experimental isolated Block Service TCB and write/flush policy prototype. This is not a production filesystem or physical storage driver.
 
-## Current prototype data path
+## Current component layers
 
-1. A caller supplies a read-only block callback and bounded device geometry.
-2. The GPT validator checks the protective MBR, primary/backup headers, header and array CRCs, usable ranges, partition-entry bounds, GUID uniqueness and non-overlap.
-3. The mount bridge selects one explicitly requested non-empty GPT partition and hands its bounded LBA range to the ext2 reader.
-4. The ext2 reader validates superblock/group geometry and root inode, resolves inode tables and file blocks, and exposes read-only regular-file reads and single-component directory lookup.
-5. The experimental VFS-style path layer resolves bounded absolute paths over that ext2 reader and supports regular-file reads. It does not provide mount namespaces, permission checks, IPC sessions, directory enumeration or file handles.
+1. **Block primitives:** bounded block geometry and read-only GPT parsing validate protective MBR, primary/backup headers, CRCs, usable ranges, entry bounds, GUID uniqueness and non-overlap.
+2. **Block Service policy:** `hios_block_service.c` implements volume-scoped INFO/READ/WRITE/FLUSH with badge-bound, generation-tagged sessions, whole-block range/size checks, replay rejection, partial-completion reporting, durability epochs and fail-closed device-gone/quarantine behavior.
+3. **Block Service TCB prototype:** a dedicated seL4 TCB has its own CSpace/VSpace, receive-only endpoint, separate Supervisor/resource-ledger identity and one bounded shared page. The QEMU provider is a one-block private RAM image; the service receives no PCI/MMIO/IRQ/DMA/IOMMU/controller authority.
+4. **Host file-image provider:** a test-only POSIX fixture creates a temporary file, keeps volatile bytes in memory, persists on FLUSH with pwrite/fdatasync, and verifies close/reopen, simulated power loss, torn writes and failed FLUSH.
+5. **Filesystem parsers:** FatFs R0.16 configured read-only FAT32 is the first selected ready-made integration. ext2 is an optional additional read-only parser and comparison, not the permanent root format.
+6. **VFS:** the isolated VFS service and its namespace/RPC policy own path routing, handles, per-session rights and generation/revocation semantics. Filesystem parsers do not receive controller authority.
 
-**Filesystem decision:** the first ready-made filesystem integration selected by the owner is ChaN FatFs R0.16 configured for FAT32 and read-only. FatFs is not implemented by this prototype. The ext2 chain is an additional host-testable parser/path experiment, not the selected first integration or a declaration of the permanent HIOS root format. The permanent writable format remains undecided.
+## Block Service v1 boundaries
 
-## Security boundaries
+The current INFO operation returns only the granted volume ID, block count, volume generation, block size, transfer ceiling and the session's granted rights. It does not disclose parent-device first LBA, provider context or controller details.
 
-No write, flush, discard, journal replay, formatting, partition repair, PCI enumeration, NVMe/AHCI/USB driver, DMA, MSI/MSI-X, IRQ routing, firmware change, physical disk access or boot integration exists here. GPT partition selection is explicit; the bridge does not scan for a matching filesystem and silently choose one. ext2 unsupported features fail closed.
+READ/WRITE operate on whole logical blocks. WRITE completion is not durability; only a successful FLUSH advances the durable epoch. Partial/torn writes report exact completed bytes and never claim durability. Device disappearance is terminal; timeout/reset quarantines the service. Writes are never automatically retried.
 
-The target laptop's active Kali NVMe and EFI/ext4/LVM layout are not a test device. This work has no code path to access them: only caller-supplied block callbacks and synthetic host memory fixtures are present.
+The QEMU shared transport is serialized and bounded to one logical block. The provider's private staging buffer is separate from the shared data field. The host file-image adapter is a test fixture only; no host path is accepted in the client RPC.
 
-## Tests
+## Validation evidence
 
-Suites validate the block/GPT primitives, ext2 primitives, combined GPT-to-ext2 mount/read path, and bounded VFS path operations. The CI workflow compiles under strict GCC warnings, executes fixtures under AddressSanitizer and UndefinedBehaviorSanitizer, then builds and runs CMake/CTest.
+Exact executable checkpoint: `dd1d81a72d63f295eca6fcafe8b59f57c10a374c`.
 
-The next filesystem increment is the selected FatFs R0.16 read-only FAT32 service behind the block-session interface, together with explicit IPC/capability contracts. Real NVMe work remains gated by a separately qualified DMA and interrupt-isolation design for Target 001.
+- Storage Host Core [#52155907693](https://github.com/alexalxandrov/HIOS/actions/runs/52155907693): block/GPT, file-image provider, ext2, FatFs, VFS/RPC, ASan/UBSan and CTest 8/8 — PASS.
+- QEMU [#52155907702](https://github.com/alexalxandrov/HIOS/actions/runs/52155907702): 10/10 cold boots, seven Block Service RPC requests and timeout/rollback fault-injection suite — PASS.
+- UEFI/GRUB2/OVMF [#52155907802](https://github.com/alexalxandrov/HIOS/actions/runs/52155907802): removable GPT/FAT32 image provenance, 10/10 cold boots and GOP banner write/readback (588 pixels) — PASS.
+- Resource Accounting [#52155907701](https://github.com/alexalxandrov/HIOS/actions/runs/52155907701) and Python [#52155907750](https://github.com/alexalxandrov/HIOS/actions/runs/52155907750) — PASS.
+
+## Explicit residuals
+
+No physical NVMe/AHCI/USB driver, hardware discovery, PCI assignment, MMIO, IRQ, DMA, IOMMU, discard, format or partition writes exist. The active owner NVMe and EFI/Kali volumes are not test devices. Host simulated power loss is not a physical power-cut test. The block-service contract is an internal draft, not a frozen public ABI. The permanent writable filesystem format remains undecided; filesystem journaling, transactions and recovery have not been implemented.
