@@ -5,7 +5,7 @@ Latest executable evidence remains the FS-03 checkpoint dd1d81a72d63f295eca6fcaf
 
 - **FS-00, FS-01, FS-02, FS-03: COMPLETE** at their documented engineering prototype gates.
 - **FS-04: COMPLETE as a research/proposal deliverable only.** Added a role-separated comparison of FAT32/FatFs, littlefs, ext4, Btrfs and HIOS-native CoW, plus ADR-0012. The proposal does not select a permanent primary writable root.
-- **ADR-0012: PROPOSED — NOT ACCEPTED.** It recommends FAT32 read-only for boot/interchange, a possible littlefs small-state pilot, and an equivalent disposable-image bake-off between an ext4 feature subset and HIOS-native CoW for the primary volume.
+- **ADR-0012: PROPOSED — NOT ACCEPTED.** See [the ADR](adr/0012-writable-filesystem-format.md) and [candidate comparison](research/HIOS-WRITABLE-FILESYSTEM-FORMAT-COMPARISON-20261227.md). The proposal recommends FAT32 read-only for boot/interchange, a possible littlefs small-state pilot, and an equivalent disposable-image bake-off between an ext4 feature subset and HIOS-native CoW for the primary volume.
 - **FS-05–FS-10: NOT STARTED.** No writable filesystem implementation, formatter, writable mount, donor import or physical storage operation was performed or authorized by this milestone.
 - The next owner decision is to confirm the role strategy and pilot order, choose which primary-volume candidate should be tested first, and determine whether a GPL-2.0 filesystem component is acceptable subject to exact-file/legal review.
 
@@ -13,28 +13,6 @@ The FS-03 executable validation remains documented below: Storage Host Core [#52
 
 **Overall FS roadmap: approximately 45% (5/11 phases by equal phase weighting).** This is a phase-deliverable estimate, not production, source-code, physical-hardware or formal-verification completeness.
 
----
-
-## 2026-12-27 — FS-04 comparison and proposed ADR complete; owner decision pending
-
-Implementation branch: `feature/fs01-isolated-vfs-20261227`.
-Validated executable checkpoint remains `dd1d81a72d63f295eca6fcafe8b59f57c10a374c`; the FS-04 commits below are documentation/research only.
-
-- **FS-00 through FS-04: COMPLETE (phase exit gates).** FS-04 completion means the comparison and proposed decision are documented; it does not mean the permanent writable format has been selected or accepted.
-- **ADR-0012: PROPOSED — NOT ACCEPTED.** See [Writable filesystem format and volume-role strategy](adr/0012-writable-filesystem-format.md) and [candidate comparison](research/HIOS-WRITABLE-FILESYSTEM-FORMAT-COMPARISON-20261227.md).
-- Current proposed roles: FAT32/FatFs remains read-only for EFI/boot/interchange; littlefs is a possible small system-state pilot; the primary desktop root remains open between HIOS-native CoW and an ext4-compatible feature subset; Btrfs remains a research reference, not an initial donor.
-- No writable format, donor import, physical disk operation, EFI partition write or firmware change is authorized by ADR-0012. FS-05 implementation remains blocked on explicit owner acceptance.
-
-### FS-03 evidence retained
-
-- Storage Host Core [#52155907693](https://github.com/alexalxandrov/HIOS/actions/runs/52155907693): **PASS** — policy, GPT, ext2, FatFs, VFS/RPC, disposable file-backed image fixture, ASan/UBSan and CMake/CTest 8/8.
-- Resource Accounting [#52155907701](https://github.com/alexalxandrov/HIOS/actions/runs/52155907701): **PASS**.
-- Python host tests [#52155907750](https://github.com/alexalxandrov/HIOS/actions/runs/52155907750): **PASS**.
-- QEMU [#52155907702](https://github.com/alexalxandrov/HIOS/actions/runs/52155907702): **PASS** — 10/10 cold boots, INFO + six further Block Service RPCs, six bounded fault-injection scenarios.
-- UEFI/GRUB2/OVMF [#52155907802](https://github.com/alexalxandrov/HIOS/actions/runs/52155907802): **PASS** — 10/10 cold boots and GOP 588-pixel readback.
-- seL4 hosted refinement [#52155907734](https://github.com/alexalxandrov/HIOS/actions/runs/52155907734): workflow/lint validation passed; X64 proof checkpoint was skipped.
-
-**Progress:** FS-00 through FS-04 complete; FS-05 through FS-10 not started. Overall filesystem roadmap: approximately **45%** (5 of 11 phases by equal phase weighting).
 ---
 
 ## 2026-12-27 — FS-01 isolated VFS service: implementation and emulator acceptance complete
