@@ -395,6 +395,50 @@ int main(void)
     CHECK(hios_vfs_namespace_unmount(&namespace, sub_mount) == HIOS_VFS_STALE_HANDLE);
     CHECK(hios_vfs_namespace_unmount(&namespace, root_mount) == HIOS_VFS_OK);
     CHECK(hios_vfs_namespace_stat(&namespace, "/hello.txt", 10u, &node) == HIOS_VFS_NO_MOUNT);
+
+    /* Generation exhaustion retires mount, file and directory slots instead of wrapping. */
+    {
+        hios_vfs_namespace_t rollover_ns;
+        hios_vfs_mount_id_t rollover_mount;
+        hios_vfs_file_t rollover_file;
+        hios_vfs_dir_t rollover_directory;
+        hios_vfs_namespace_init(&rollover_ns);
+        rollover_ns.mounts[0].generation = UINT32_C(0x7fffffff);
+        CHECK(hios_vfs_namespace_mount(&rollover_ns, "/", 1u,
+              &fixture_ops, &fixture, &rollover_mount) == HIOS_VFS_OK);
+        CHECK((uint32_t)(rollover_mount >> 32) == UINT32_C(0x7fffffff));
+        CHECK(hios_vfs_namespace_unmount(&rollover_ns, rollover_mount) == HIOS_VFS_OK);
+        CHECK(rollover_ns.mounts[0].retired == 1u);
+        CHECK(hios_vfs_namespace_mount(&rollover_ns, "/again", 6u,
+              &fixture_ops, &fixture, &rollover_mount) == HIOS_VFS_OK);
+        CHECK((uint32_t)rollover_mount == 2u);
+
+        rollover_ns.handles[0].generation = UINT32_C(0x7fffffff);
+        CHECK(hios_vfs_namespace_open(&rollover_ns, "/again/hello.txt", 16u,
+              &rollover_file) == HIOS_VFS_OK);
+        CHECK((uint32_t)(rollover_file >> 32) == UINT32_C(0x7fffffff));
+        CHECK(hios_vfs_namespace_close(&rollover_ns, rollover_file) == HIOS_VFS_OK);
+        CHECK(rollover_ns.handles[0].retired == 1u);
+        CHECK(hios_vfs_namespace_open(&rollover_ns, "/again/hello.txt", 16u,
+              &rollover_file) == HIOS_VFS_OK);
+        CHECK((uint32_t)rollover_file == 2u);
+        CHECK(hios_vfs_namespace_close(&rollover_ns, rollover_file) == HIOS_VFS_OK);
+
+        rollover_ns.directories[0].generation = UINT32_C(0x7fffffff);
+        CHECK(hios_vfs_namespace_opendir(&rollover_ns, "/again", 6u,
+              &rollover_directory) == HIOS_VFS_OK);
+        CHECK((rollover_directory & (UINT64_C(1) << 63)) != 0u);
+        CHECK(((rollover_directory >> 32) & UINT64_C(0x7fffffff)) ==
+              UINT64_C(0x7fffffff));
+        CHECK(hios_vfs_namespace_closedir(&rollover_ns, rollover_directory) == HIOS_VFS_OK);
+        CHECK(rollover_ns.directories[0].retired == 1u);
+        CHECK(hios_vfs_namespace_opendir(&rollover_ns, "/again", 6u,
+              &rollover_directory) == HIOS_VFS_OK);
+        CHECK((uint32_t)rollover_directory == 2u);
+        CHECK(hios_vfs_namespace_closedir(&rollover_ns, rollover_directory) == HIOS_VFS_OK);
+        CHECK(hios_vfs_namespace_unmount(&rollover_ns, rollover_mount) == HIOS_VFS_OK);
+    }
+
     puts("HIOS_VFS_TEST_PASS");
     printf("HIOS_VFS_TEST_CHECKS=%u\n",checks);
     return 0;
