@@ -1,6 +1,6 @@
 # HIOS internal VFS contract v1
 
-- Status: **FS-02 working contract; implementation alignment in progress**
+- Status: **FS-02 implementation aligned; final exact-head gates pending**
 - Date: 2026-12-27
 - Scope: internal kernel/service contract for the current read-only VFS stack
 - Related: ADR-0009, FS-00 baseline audit, FS end-to-end roadmap, `hios_vfs.h`, `hios_vfs_namespace.h`, `hios_vfs_rpc.h`
@@ -130,7 +130,7 @@ The internal path contract is byte-oriented. It does not currently promise UTF-8
 
 ## 7. FS-02 implementation checkpoint
 
-**Progress: approximately 70%.** The core semantics and most regression gates are now aligned.
+**Progress: approximately 95%.** The core semantics, API comments and regression gates are aligned; only final exact-head confirmation remains.
 
 1. **Canonical path policy — RESOLVED:** low-level VFS and namespace/RPC use the shared validator. Repeated separators, dot/dot-dot, trailing slash, NUL, backslash, colon, C0 and DEL are rejected. ext2 directory iteration reads child metadata by inode without non-canonical lookup paths.
 2. **Mount/file/directory generation exhaustion — RESOLVED:** all six namespace/RPC token pools retire at their encoded generation ceiling; tests verify the next allocation uses a different slot.
@@ -139,8 +139,9 @@ The internal path contract is byte-oriented. It does not currently promise UTF-8
 5. **Encoding and backend constraints — RESOLVED for v1:** ext2 tests confirm byte/case-sensitive lookup and a non-UTF-8 high-byte name. FatFs tests confirm the pinned code-page-866 short-name path, directory display, ASCII case-insensitive lookup, and LFN-disabled 8.3 constraints. The namespace does not convert or normalize Unicode.
 6. **Buffer ownership/aliasing — IMPLEMENTED:** low-level VFS, namespace and RPC reject overlapping input/output and protected-storage ranges. RPC server initialization rejects overlapping server/namespace objects; dispatch rejects packet overlap with server/namespace and request/response overlap. Tests cover partial overlap and stat output preservation.
 7. **Metadata and errors — CONTRACTED:** generic v1 metadata is type/size/opaque backend flags; stable ID, portable timestamps and permission semantics are explicitly deferred. ext2 corrupt-metadata and block-I/O errors are tested through VFS mapping. FatFs missing-path and unmounted-volume statuses are tested through the namespace adapter.
-8. **Host evidence:** Storage Host Core [#52135001202](https://github.com/alexalxandrov/HIOS/actions/runs/52135001202) passed on the scalar-copy fix checkpoint: VFS 242 assertions, RPC 145 assertions/0 failures, ASan/UBSan, FatFs integration and CMake/CTest 6/6. The later FatFs mapping tests passed on [#52134417018](https://github.com/alexalxandrov/HIOS/actions/runs/52134417018).
-9. **Integration evidence:** exact-head QEMU run [#52135001220](https://github.com/alexalxandrov/HIOS/actions/runs/52135001220) is validating the scalar-copy change after an earlier QEMU run exposed an alignment-sensitive aggregate copy in namespace stat. The implementation now copies metadata fields individually; do not close FS-02 until QEMU confirms the service path.
+8. **Host evidence:** Storage Host Core [#52135001202](https://github.com/alexalxandrov/HIOS/actions/runs/52135001202) passed on the scalar-copy executable checkpoint: VFS 242 assertions, RPC 145 assertions/0 failures, ASan/UBSan, FatFs integration and CMake/CTest 6/6. FatFs missing/unmounted mapping tests passed on [#52134417018](https://github.com/alexalxandrov/HIOS/actions/runs/52134417018).
+9. **Integration evidence:** QEMU [#52135204892](https://github.com/alexalxandrov/HIOS/actions/runs/52135204892) passed 10/10 cold boots, both isolated VFS clients, Supervisor timeout/rollback and all six fault-injection scenarios. UEFI/GRUB2/OVMF [#52135204890](https://github.com/alexalxandrov/HIOS/actions/runs/52135204890) passed 10/10 cold boots, GOP banner readback (588 pixels), full-color desktop checks and keyboard/mouse event-path tests. The stat aggregate-copy alignment fault discovered in an earlier run was corrected by explicit scalar field copies.
+10. **Final gate:** header comments and contract wording are being synchronized in this checkpoint. Re-run Host Core, QEMU and UEFI/OVMF on the resulting exact head before marking FS-02 complete.
 
 ## 8. Explicitly deferred
 

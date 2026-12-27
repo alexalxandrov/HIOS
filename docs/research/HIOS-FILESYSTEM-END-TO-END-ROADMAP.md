@@ -17,15 +17,16 @@
 
 ## FS-02 implementation checkpoint — 2026-12-27
 
-**Progress: approximately 70%; not yet accepted.** The internal contract is recorded in [HIOS-VFS-INTERNAL-CONTRACT-20261227.md](HIOS-VFS-INTERNAL-CONTRACT-20261227.md).
+**Progress: approximately 95%; final exact-head gates pending.** The internal contract is recorded in [HIOS-VFS-INTERNAL-CONTRACT-20261227.md](HIOS-VFS-INTERNAL-CONTRACT-20261227.md).
 
-- Canonical paths, mount boundaries, generation retirement, fixed-pool exhaustion/rollback, rights matrix, owner-bound handles, replay/revocation, ext2 byte/case behavior and FatFs CP866/8.3 behavior are covered.
-- Low-level VFS, namespace and RPC buffer disjointness is enforced. Namespace stat stages backend metadata and preserves caller output on failure.
-- Generic metadata v1 is explicitly limited to type, size and opaque backend flags. Portable stable IDs, timestamps, permissions and ACLs remain deferred pending filesystem-format decisions.
+- Canonical paths, mount boundaries/generations, fixed-pool exhaustion/rollback, read-only rights, owner-bound handles, replay/revocation, ext2 byte/case behavior and FatFs CP866/8.3 behavior are covered.
+- Low-level VFS, namespace and RPC enforce buffer disjointness. Namespace stat stages metadata and preserves caller output on failure.
+- Generic metadata v1 is explicitly limited to type, size and opaque backend flags. Stable IDs, portable timestamps, permissions and ACLs are deferred pending filesystem-format decisions.
 - ext2 corruption/I/O and FatFs not-found/unmounted status mappings are covered by host tests.
 - Storage Host Core [#52135001202](https://github.com/alexalxandrov/HIOS/actions/runs/52135001202): **PASS**, 242 VFS assertions, 145 RPC assertions/0 failures, ASan/UBSan and CMake/CTest 6/6.
-- QEMU [#52135001220](https://github.com/alexalxandrov/HIOS/actions/runs/52135001220): main disposable boot marker and ELF/BootInfo checks passed; Supervisor timeout/rollback fault injection is in progress after the stat aggregate-copy alignment fix.
-- FS-02 remains open until exact-head QEMU/fault-injection passes and all comments/contract semantics are reconciled.
+- QEMU [#52135204892](https://github.com/alexalxandrov/HIOS/actions/runs/52135204892): **PASS**, 10/10 cold boots, two-client VFS integration and all Supervisor fault-injection scenarios.
+- UEFI/OVMF [#52135204890](https://github.com/alexalxandrov/HIOS/actions/runs/52135204890): **PASS**, 10/10 cold boots, GOP banner readback and keyboard/mouse event path.
+- FS-02 remains open until the exact-head host/QEMU/OVMF rerun after final header/comment alignment passes.
 
 ## 1. Goal and definition of done
 

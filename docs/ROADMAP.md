@@ -1,15 +1,16 @@
-## 2026-12-27 — FS-02 implementation ~70%; FS-01 complete
+## 2026-12-27 — FS-02 implementation 95%; FS-01 complete
 
-FS-01 is complete. FS-02 is actively aligning the internal contract, low-level VFS, namespace, ext2/FatFs adapters and badge-bound RPC.
+FS-02 has aligned the internal contract, low-level VFS, namespace, ext2/FatFs adapters and badge-bound RPC. Remaining work is final exact-head confirmation after API-comment synchronization.
 
-- Shared canonical path policy, mount/handle generations, longest-prefix mount routing, fixed-pool exhaustion and rollback, read-only rights matrix, owner-bound file/directory tokens, replay rejection and revocation are implemented and regression-tested.
-- ext2 coverage includes byte/case semantics, non-UTF-8 high-byte names, corrupt metadata and block-I/O mapping. FatFs coverage includes code page 866, 8.3/LFN-disabled behavior, case semantics, missing paths and unmounted-volume mapping.
-- Buffer alias checks cover low-level VFS, namespace and RPC storage; namespace stat preserves caller output on backend failure.
+- Shared canonical path policy, mount/handle generations, longest-prefix mount routing, fixed-pool exhaustion/rollback, read-only rights matrix, owner-bound file/directory tokens, replay rejection and revocation are regression-tested.
+- ext2 covers byte/case semantics, non-UTF-8 high-byte names, corrupt metadata and block-I/O mapping. FatFs covers CP866, 8.3/LFN-disabled behavior, case semantics, missing paths and unmounted-volume mapping.
+- Buffer alias checks cover low-level VFS, namespace and RPC; namespace stat preserves caller output on backend failure. Metadata v1 and backend status mapping are documented.
 - Storage Host Core [#52135001202](https://github.com/alexalxandrov/HIOS/actions/runs/52135001202): **PASS** — 242 VFS assertions, 145 RPC assertions/0 failures, ASan/UBSan and CMake/CTest 6/6.
-- QEMU [#52135001220](https://github.com/alexalxandrov/HIOS/actions/runs/52135001220): boot marker and generated ELF/BootInfo checks passed; Supervisor timeout/rollback fault-injection is still running after the scalar-copy fix for stat output.
+- QEMU [#52135204892](https://github.com/alexalxandrov/HIOS/actions/runs/52135204892): **PASS** — 10/10 cold boots and Supervisor timeout/rollback fault injection.
+- UEFI/GRUB2/OVMF [#52135204890](https://github.com/alexalxandrov/HIOS/actions/runs/52135204890): **PASS** — 10/10 cold boots, 588-pixel GOP banner readback and PS/2 keyboard/mouse event path.
 - No physical storage, DMA/IRQ/MMIO/PCI/NVMe authority, disk writes or Docker were used.
 
-**FS-02: approximately 70%, not yet accepted.** Complete exact-head QEMU/fault-injection, finish status/output semantics and reconcile comments with the contract. FS-03 (block-service contract) remains next after FS-02 acceptance. Writable format selection remains explicitly deferred and requires owner acceptance.
+**FS-02: approximately 95%, not yet accepted.** Run the final exact-head host/QEMU/OVMF gates after header/comment synchronization. FS-03 (isolated block-service contract) follows FS-02 acceptance. Writable-format selection remains explicitly deferred and requires owner acceptance.
 
 ---
 ---

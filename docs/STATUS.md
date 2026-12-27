@@ -1,17 +1,18 @@
-## 2026-12-27 — FS-02 internal VFS contract: implementation ~70%
+## 2026-12-27 — FS-02 internal VFS contract: implementation 95%
 
 Implementation branch: `feature/fs01-isolated-vfs-20261227`.
-Current executable checkpoint: `55314914571ca1183e15d0652974d481c8e7b621`.
+Executable source checkpoint: `55314914571ca1183e15d0652974d481c8e7b621`; final header/documentation alignment is being revalidated.
 
-- Shared canonical path policy, mount-prefix boundaries, generation exhaustion, fixed-pool exhaustion/rollback, read-only rights matrix, file/directory ownership, replay protection and revocation are covered by the existing implementation and tests.
-- ext2 tests now cover case-sensitive byte names, a non-UTF-8 high-byte path, corrupt directory metadata and block-I/O error mapping. FatFs tests cover CP866 short names, ASCII case semantics, missing paths and unmounted-volume mapping.
-- Low-level VFS, namespace and RPC reject overlapping input/output/protected storage. RPC server initialization rejects overlapping server/namespace objects; dispatch rejects overlapping packets and packets that alias server/namespace state. Namespace stat stages output and preserves the caller result on backend error.
-- Storage Host Core [#52135001202](https://github.com/alexalxandrov/HIOS/actions/runs/52135001202): **PASS** on the scalar-copy checkpoint — 242 VFS assertions, 145 RPC assertions/0 failures, ASan/UBSan and CMake/CTest 6/6. FatFs mapping tests also passed in [#52134417018](https://github.com/alexalxandrov/HIOS/actions/runs/52134417018).
-- QEMU [#52135001220](https://github.com/alexalxandrov/HIOS/actions/runs/52135001220): kernel/root-task/child ELF and BootInfo evidence passed; disposable QEMU boot marker passed. Supervisor timeout/rollback fault-injection is running.
-- A prior QEMU run exposed an alignment-sensitive aggregate assignment in the VFS stat success path. It has been replaced with explicit scalar field copies in the current checkpoint. FS-02 is not accepted until the exact-head QEMU/fault-injection gate finishes successfully.
+- Canonical path policy, mount boundaries/generations, fixed-pool exhaustion/rollback, read-only rights matrix, owner-bound file/directory handles, replay rejection and revocation are covered.
+- ext2 tests cover case-sensitive byte paths, non-UTF-8 high-byte names, corrupt directory metadata and block-I/O mapping. FatFs tests cover CP866 short names, 8.3/LFN-disabled behavior, ASCII case semantics, missing paths and unmounted-volume mapping.
+- Low-level VFS, namespace and RPC enforce disjoint input/output/protected storage ranges. Namespace stat stages backend metadata and preserves caller output on failure. Metadata v1 and backend error mapping are explicitly documented.
+- Storage Host Core [#52135001202](https://github.com/alexalxandrov/HIOS/actions/runs/52135001202): **PASS** — 242 VFS assertions, 145 RPC assertions/0 failures, ASan/UBSan and CMake/CTest 6/6.
+- QEMU [#52135204892](https://github.com/alexalxandrov/HIOS/actions/runs/52135204892): **PASS** — 10/10 cold boots, two-client VFS integration, Supervisor timeout/rollback and all six fault-injection scenarios.
+- UEFI/GRUB2/OVMF [#52135204890](https://github.com/alexalxandrov/HIOS/actions/runs/52135204890): **PASS** — 10/10 cold boots, GOP banner write/readback (588 pixels), full-color desktop and keyboard/mouse event path.
+- An earlier QEMU run exposed an alignment-sensitive aggregate copy in namespace stat. The fix uses explicit scalar field copies and passed the full QEMU run above.
 - No physical storage, DMA/IRQ/MMIO/PCI/NVMe authority, disk writes or Docker were used.
 
-**FS-02: approximately 70%; implementation and host regression suite progressing.** Next: complete exact-head QEMU/fault-injection, finalize backend status/output semantics and reconcile public-internal comments with the contract.
+**FS-02: approximately 95%; final exact-head host/QEMU/OVMF rerun remains.** Next after acceptance: FS-03, the isolated block-service contract. The permanent writable filesystem format remains undecided and requires explicit owner acceptance.
 
 ---
 

@@ -51,6 +51,9 @@ typedef struct {
  * Backend paths are canonical absolute paths relative to the mounted root.
  * Backends are borrowed and must remain alive until unmount. Operations are
  * serialized by the caller; this namespace contains no locks or heap use.
+ * On HIOS_VFS_OK, stat/readdir callbacks must fully populate their result;
+ * namespace wrappers stage and validate outputs before publishing them.
+ * Backend context is borrowed and must not alias namespace or caller output storage.
  */
 typedef struct {
     hios_vfs_status_t (*stat)(void *context, const char *path,
@@ -115,27 +118,31 @@ typedef struct {
 /* Initialize fresh caller-owned storage once, before mounting anything. */
 void hios_vfs_namespace_init(hios_vfs_namespace_t *ns);
 
-/* Mount path must be canonical and absolute ("/" or "/component/..."). */
+/* Mount path must be canonical and absolute ("/" or "/component/...").
+ * Namespace, path, ops table and mount_id output must be disjoint. The path is
+ * copied; ops/context are borrowed and must outlive the mount. */
 hios_vfs_status_t hios_vfs_namespace_mount(
     hios_vfs_namespace_t *ns, const char *mount_path, size_t path_length,
     const hios_vfs_backend_ops_t *ops, void *context,
     hios_vfs_mount_id_t *mount_id);
 
-/* Unmount is refused while any file or directory handle from the mount remains open.
- * Namespace storage, path inputs and output objects must be disjoint. The API
- * rejects overlap for each input/output pair it writes or retains. */
+/* Unmount is refused while any file or directory handle from the mount remains open. */
 hios_vfs_status_t hios_vfs_namespace_unmount(
     hios_vfs_namespace_t *ns, hios_vfs_mount_id_t mount_id);
 
+/* result must be disjoint from namespace and path; unchanged on failure. */
 hios_vfs_status_t hios_vfs_namespace_stat(
     const hios_vfs_namespace_t *ns, const char *path, size_t path_length,
     hios_vfs_node_t *result);
 
-/* Only read-only regular-file handles exist; there is deliberately no write API. */
+/* Only read-only regular-file handles exist; there is deliberately no write API.
+ * file output must be disjoint from namespace and path. */
 hios_vfs_status_t hios_vfs_namespace_open(
     hios_vfs_namespace_t *ns, const char *path, size_t path_length,
     hios_vfs_file_t *file);
 
+/* bytes_read is zero on error; destination may be partially modified by a backend
+ * before an I/O error and must be discarded on failure. */
 hios_vfs_status_t hios_vfs_namespace_read(
     const hios_vfs_namespace_t *ns, hios_vfs_file_t file,
     uint64_t offset, void *destination, size_t capacity,
@@ -144,11 +151,13 @@ hios_vfs_status_t hios_vfs_namespace_read(
 hios_vfs_status_t hios_vfs_namespace_close(
     hios_vfs_namespace_t *ns, hios_vfs_file_t file);
 
-/* Read-only, generation-tagged directory handles; backend state is handle-owned. */
+/* Read-only, generation-tagged directory handles; backend state is handle-owned.
+ * directory output must be disjoint from namespace and path. */
 hios_vfs_status_t hios_vfs_namespace_opendir(
     hios_vfs_namespace_t *ns, const char *path, size_t path_length,
     hios_vfs_dir_t *directory);
 
+/* result must be disjoint from namespace and is unchanged on error. */
 hios_vfs_status_t hios_vfs_namespace_readdir(
     hios_vfs_namespace_t *ns, hios_vfs_dir_t directory,
     hios_vfs_dirent_t *result);
