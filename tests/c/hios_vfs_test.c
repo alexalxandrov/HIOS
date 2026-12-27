@@ -439,6 +439,61 @@ int main(void)
         CHECK(hios_vfs_namespace_unmount(&rollover_ns, rollover_mount) == HIOS_VFS_OK);
     }
 
+    /* Fixed-capacity mount, file and directory pools fail closed at capacity. */
+    {
+        static const char *const mount_paths[HIOS_VFS_NS_MAX_MOUNTS] = {
+            "/m0", "/m1", "/m2", "/m3", "/m4", "/m5", "/m6", "/m7"
+        };
+        hios_vfs_namespace_t capacity_ns;
+        hios_vfs_mount_id_t mounts[HIOS_VFS_NS_MAX_MOUNTS];
+        hios_vfs_namespace_init(&capacity_ns);
+        for (size_t i = 0u; i < HIOS_VFS_NS_MAX_MOUNTS; ++i) {
+            CHECK(hios_vfs_namespace_mount(&capacity_ns, mount_paths[i],
+                  strlen(mount_paths[i]), &fixture_ops, &fixture,
+                  &mounts[i]) == HIOS_VFS_OK);
+        }
+        CHECK(hios_vfs_namespace_mount(&capacity_ns, "/overflow", 9u,
+              &fixture_ops, &fixture, &mounts[0]) == HIOS_VFS_NO_CAPACITY);
+        for (size_t i = 0u; i < HIOS_VFS_NS_MAX_MOUNTS; ++i)
+            CHECK(hios_vfs_namespace_unmount(&capacity_ns, mounts[i]) == HIOS_VFS_OK);
+    }
+    {
+        hios_vfs_namespace_t capacity_ns;
+        hios_vfs_mount_id_t capacity_mount;
+        hios_vfs_file_t files[HIOS_VFS_NS_MAX_HANDLES];
+        hios_vfs_file_t overflow_file;
+        hios_vfs_namespace_init(&capacity_ns);
+        CHECK(hios_vfs_namespace_mount(&capacity_ns, "/", 1u, &fixture_ops,
+              &fixture, &capacity_mount) == HIOS_VFS_OK);
+        for (size_t i = 0u; i < HIOS_VFS_NS_MAX_HANDLES; ++i)
+            CHECK(hios_vfs_namespace_open(&capacity_ns, "/nested.txt", 11u,
+                  &files[i]) == HIOS_VFS_OK);
+        CHECK(hios_vfs_namespace_open(&capacity_ns, "/nested.txt", 11u,
+              &overflow_file) == HIOS_VFS_NO_CAPACITY);
+        CHECK(hios_vfs_namespace_unmount(&capacity_ns, capacity_mount) == HIOS_VFS_BUSY);
+        for (size_t i = 0u; i < HIOS_VFS_NS_MAX_HANDLES; ++i)
+            CHECK(hios_vfs_namespace_close(&capacity_ns, files[i]) == HIOS_VFS_OK);
+        CHECK(hios_vfs_namespace_unmount(&capacity_ns, capacity_mount) == HIOS_VFS_OK);
+    }
+    {
+        hios_vfs_namespace_t capacity_ns;
+        hios_vfs_mount_id_t capacity_mount;
+        hios_vfs_dir_t directories[HIOS_VFS_NS_MAX_HANDLES];
+        hios_vfs_dir_t overflow_directory;
+        hios_vfs_namespace_init(&capacity_ns);
+        CHECK(hios_vfs_namespace_mount(&capacity_ns, "/", 1u, &fixture_ops,
+              &fixture, &capacity_mount) == HIOS_VFS_OK);
+        for (size_t i = 0u; i < HIOS_VFS_NS_MAX_HANDLES; ++i)
+            CHECK(hios_vfs_namespace_opendir(&capacity_ns, "/", 1u,
+                  &directories[i]) == HIOS_VFS_OK);
+        CHECK(hios_vfs_namespace_opendir(&capacity_ns, "/", 1u,
+              &overflow_directory) == HIOS_VFS_NO_CAPACITY);
+        CHECK(hios_vfs_namespace_unmount(&capacity_ns, capacity_mount) == HIOS_VFS_BUSY);
+        for (size_t i = 0u; i < HIOS_VFS_NS_MAX_HANDLES; ++i)
+            CHECK(hios_vfs_namespace_closedir(&capacity_ns, directories[i]) == HIOS_VFS_OK);
+        CHECK(hios_vfs_namespace_unmount(&capacity_ns, capacity_mount) == HIOS_VFS_OK);
+    }
+
     puts("HIOS_VFS_TEST_PASS");
     printf("HIOS_VFS_TEST_CHECKS=%u\n",checks);
     return 0;
