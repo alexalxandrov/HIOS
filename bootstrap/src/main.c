@@ -3923,8 +3923,9 @@ static int hios_supervisor_publish_event(
     const seL4_Word action = event_type == HIOS_SUPERVISOR_EVENT_FAULTED
         ? HIOS_SUPERVISOR_ACTION_ESCALATE_FAULT_TO_GUARDIAN
         : HIOS_SUPERVISOR_ACTION_NONE;
-    printf("HIOS_SUPERVISOR_EVENT_PUSH_BEGIN sequence=%" PRIuPTR
-           " service=%" PRIuPTR " type=%" PRIuPTR "\\n",
+    puts("HIOS_SUPERVISOR_EVENT_PUSH_BEGIN");
+    printf("HIOS_SUPERVISOR_EVENT_PUSH_DETAIL sequence=%" PRIuPTR
+           " service=%" PRIuPTR " type=%" PRIuPTR "\n",
            (uintptr_t)sequence, (uintptr_t)service_id, (uintptr_t)event_type);
     if (hios_supervisor_test_rpc(request_endpoint, reply_endpoint, sequence,
             HIOS_SUPERVISOR_OP_EVENT_PUSH, service_id, generation, event_type,
