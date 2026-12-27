@@ -558,6 +558,16 @@ int main(void)
         hios_vfs_namespace_init(&alias_ns);
         CHECK(hios_vfs_namespace_mount(&alias_ns, "/", 1u, &fixture_ops,
               &fixture, &alias_mount) == HIOS_VFS_OK);
+        {
+            hios_vfs_node_t unchanged = {
+                HIOS_VFS_NODE_REGULAR, UINT64_C(0x12345678), 0x55u
+            };
+            CHECK(hios_vfs_namespace_stat(&alias_ns, "/partial-error", 14u,
+                  &unchanged) == HIOS_VFS_NOT_FOUND);
+            CHECK(unchanged.type == HIOS_VFS_NODE_REGULAR &&
+                  unchanged.size == UINT64_C(0x12345678) &&
+                  unchanged.flags == 0x55u);
+        }
 
         memset(node_alias.bytes, 0, sizeof(node_alias.bytes));
         node_alias.bytes[0] = '/';
