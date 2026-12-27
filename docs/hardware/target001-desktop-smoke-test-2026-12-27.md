@@ -12,7 +12,7 @@ Manual report from the user running the current HIOS UEFI image on the target ma
 
 ## Observed not working
 
-- The graphics path appears to attempt to enable color, but the desktop remains monochrome/grayscale.
+- On the latest UEFI image, the display briefly shows color during the initial render, then a subsequent redraw replaces the desktop with monochrome/grayscale. The observed failure is therefore specifically a post-initial-render regression, not merely an unvalidated GOP format.
 - Window control buttons do not respond.
 - The desktop menu does not respond.
 
@@ -23,16 +23,16 @@ Manual report from the user running the current HIOS UEFI image on the target ma
 | Keyboard input | PASS (user-reported) | Physical keyboard works on target |
 | Mouse input | PASS (user-reported) | Physical mouse works on target |
 | Window dragging | PASS (user-reported) | Dragging a window works |
-| Color framebuffer | FAIL / unresolved | Color activation is attempted; output remains monochrome |
+| Color framebuffer | FAIL / post-render regression | Initial color appears briefly; later redraw becomes monochrome (latest user report) |
 | Window controls | FAIL | Buttons do not respond |
 | Desktop menu | FAIL | Menu does not respond |
 
 ## Follow-up engineering work
 
-1. Trace GOP pixel format handling end-to-end: GOP PixelFormat, PixelInformation channel masks, framebuffer handoff, and HIOS pixel pack/unpack. Preserve the actual firmware-reported format; do not guess RGB/BGR masks.
-2. Trace window-control hit testing and event dispatch. Verify pointer coordinates, window/client coordinate transforms, z-order, button bounds, and release/click semantics.
-3. Trace menu hit testing and menu state transitions using the same event path.
-4. Add host regression tests for color-format conversion, window-control clicks, and menu open/selection before claiming these paths fixed.
+1. Trace every framebuffer writer after desktop ownership, especially the monochrome boot diagnostic console and the input-status redraw. Preserve the validated GOP channel format and prevent boot diagnostics from overwriting the live desktop.
+2. Add color-content assertions after input-status redraw and every interactive full redraw; compare chromatic pixel counts, not only framebuffer checksums.
+3. Trace window-control hit testing and event dispatch. Verify pointer coordinates, window/client coordinate transforms, z-order, button bounds, and release/click semantics.
+4. Trace menu hit testing and menu state transitions using the same event path.
 5. Rebuild the UEFI image and ask for a repeat physical smoke test.
 
 ## Evidence boundary
