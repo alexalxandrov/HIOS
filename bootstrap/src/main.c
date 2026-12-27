@@ -2507,6 +2507,7 @@ static int hios_resource_verify_transient_services_released(void)
 
 #define HIOS_SERVICE_MODE_NO_PRIVATE_FAULT ((seL4_Word)1u)
 #define HIOS_SERVICE_MODE_RECOVERY_CLIENT ((seL4_Word)2u)
+#define HIOS_SERVICE_MODE_VFS_CLIENT ((seL4_Word)4u)
 
 typedef enum {
     HIOS_SUPERVISOR_STOPPED = 0,
