@@ -1189,12 +1189,6 @@ int hios_desktop_boot_dispatch_input(const hios_input_event_t *event)
             boot_window_dragging = 0;
             return redraw_desktop();
         }
-        if (event->data.pointer_button.pressed != 0u) {
-            const int window_action =
-                handle_boot_window_pointer_down(pointer_x, pointer_y);
-            if (window_action < 0) return window_action;
-            if (window_action > 0) return redraw_desktop();
-        }
         const hios_gfx_status_t status =
             event->data.pointer_button.pressed != 0u
             ? hios_gfx_desktop_shell_pointer_down(
@@ -1208,6 +1202,16 @@ int hios_desktop_boot_dispatch_input(const hios_input_event_t *event)
             const int action_status =
                 handle_desktop_shell_action(&shell_event);
             if (action_status != 0) return action_status;
+        } else if (event->data.pointer_button.pressed != 0u &&
+                   status == HIOS_GFX_NOT_FOUND) {
+            /*
+             * Route menu/launcher/dock overlays first. The preview window is
+             * the bottom layer and must not consume clicks through a popover.
+             */
+            const int window_action =
+                handle_boot_window_pointer_down(pointer_x, pointer_y);
+            if (window_action < 0) return window_action;
+            if (window_action > 0) return redraw_desktop();
         }
         return redraw_desktop();
     }
