@@ -6007,7 +6007,11 @@ static void hios_block_tcb_request_init(
 static int run_block_service_tcb_experiment(
     const seL4_BootInfo *bootinfo,
     seL4_CPtr supervisor_request_endpoint,
-    seL4_CPtr supervisor_reply_endpoint)
+    seL4_CPtr supervisor_reply_endpoint,
+    seL4_CPtr endpoint_source_slot,
+    seL4_CPtr cnode_source_slot,
+    seL4_CPtr tcb_source_slot,
+    seL4_CPtr frame_source_slot)
 {
     enum {
         BLOCK_ROOT_ENDPOINT = 0,
@@ -6548,7 +6552,8 @@ static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
 
     if (run_block_service_tcb_experiment(
             bootinfo, hios_supervisor_request_endpoint,
-            hios_supervisor_reply_endpoint) != 0) {
+            hios_supervisor_reply_endpoint, endpoint_source_slot,
+            cnode_source_slot, tcb_source_slot, frame_source_slot) != 0) {
         puts("HIOS_BLOCK_SERVICE_ERROR isolated_tcb_experiment_failed");
         return -1;
     }
