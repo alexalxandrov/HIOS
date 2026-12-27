@@ -1,10 +1,11 @@
 diff --git a/include/arch/x86/arch/kernel/multiboot2.h b/include/arch/x86/arch/kernel/multiboot2.h
 --- a/include/arch/x86/arch/kernel/multiboot2.h
 +++ b/include/arch/x86/arch/kernel/multiboot2.h
-@@ -37,4 +37,11 @@ typedef struct multiboot2_fb {
+@@ -37,4 +37,12 @@ typedef struct multiboot2_fb {
      uint32_t height;
      uint8_t  bpp;
      uint8_t  type;
++    uint16_t reserved;
 +    /* Multiboot2 RGB framebuffer tag fields (present only for type == 1). */
 +    uint8_t  red_field_position;
 +    uint8_t  red_mask_size;
