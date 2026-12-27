@@ -414,12 +414,12 @@ int main(void)
         CHECK((uint32_t)rollover_mount == 2u);
 
         rollover_ns.handles[0].generation = UINT32_C(0x7fffffff);
-        CHECK(hios_vfs_namespace_open(&rollover_ns, "/again/hello.txt", 16u,
+        CHECK(hios_vfs_namespace_open(&rollover_ns, "/again/nested.txt", 17u,
               &rollover_file) == HIOS_VFS_OK);
         CHECK((uint32_t)(rollover_file >> 32) == UINT32_C(0x7fffffff));
         CHECK(hios_vfs_namespace_close(&rollover_ns, rollover_file) == HIOS_VFS_OK);
         CHECK(rollover_ns.handles[0].retired == 1u);
-        CHECK(hios_vfs_namespace_open(&rollover_ns, "/again/hello.txt", 16u,
+        CHECK(hios_vfs_namespace_open(&rollover_ns, "/again/nested.txt", 17u,
               &rollover_file) == HIOS_VFS_OK);
         CHECK((uint32_t)rollover_file == 2u);
         CHECK(hios_vfs_namespace_close(&rollover_ns, rollover_file) == HIOS_VFS_OK);
