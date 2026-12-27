@@ -1,22 +1,24 @@
-## 2026-12-27 — FS-05 ext4 read-only backend + full J0 journal map validation; ADR-0012 accepted
+## 2026-12-27 — FS-05 ext4/JBD2 scanner + bounded committed manifest; ADR-0012 accepted
 
 Implementation branch: `feature/fs01-isolated-vfs-20261227`.  
-Current validated source checkpoint: `b9443827be2e73c3ea9bdae8e95415349edbb1e6`.
+Validated source checkpoint: `956a76c94148686b2e7ac66a376fd2e4d5bf9ce6`.
 
-- **ADR-0012: ACCEPTED by the project owner.** One primary ext4 volume for HIOS root/system/state/apps/user data; EFI System Partition remains separately FAT32 and read-only in HIOS; littlefs rejected; GPL/donor code reviewed case by case.
-- **FS-00–FS-04: COMPLETE** at their documented audit, service-prototype, contract and decision gates.
-- **FS-05: IN PROGRESS — approximately 66% of the phase.** The read-only ext4 metadata/VFS backend and internal JBD2 inspection path are implemented. J0 validates the complete internal journal inode logical extent map up to 32,768 blocks: every logical block must map with no holes, every physical data and external extent-index block must be allocated, and primary/backup superblock/GDT, block bitmap, inode bitmap and inode-table aliases are rejected.
-- **Exact-head Storage Host Core push #52171022422 and PR #52171027418: PASS.** ASan/UBSan passed; CMake/CTest **12/12 PASS**. Evidence: `HIOS_JBD2_SUPERBLOCK_TEST_PASS checks=37`, `HIOS_EXT4_PROFILE_TEST_PASS checks=38`, `HIOS_EXT4_READONLY_TEST_PASS checks=1153`, `HIOS_VFS_EXT4_BACKEND_TEST_PASS checks=25`.
-- **Exact-head Python host tests #52171027320 and Resource Accounting #52171027300: PASS.** Hosted-refinement lint also passed. Its X64 proof checkpoint was skipped; no formal-proof claim is made.
-- **QEMU #52171027283 and UEFI/GRUB2/OVMF #52171027266 were still running** at this snapshot; no PASS claim is made for them.
-- Internal journal UUID binding remains: JBD2 `s_uuid` must match ext4 filesystem `s_uuid`; ext4 `s_journal_uuid` is external-journal-only. External journal devices remain unsupported.
-- The full logical extent map is now validated, but the journal transaction ring is not scanned. No descriptor/data/revoke/commit parser, transaction checksum validation, immutable recovery plan, replay, allocation/free mutation, ext4 writes, formatter, offline checker or recovery engine exists.
-- The initial J0 limit is 32,768 logical journal blocks. Non-zero `s_reserved_gdt_blocks` and unsupported backup-GDT layouts are rejected rather than guessed.
-- No Linux/e2fsprogs source was imported. HIOS code remains independently authored MIT-licensed code based on public format documentation.
-- No physical disk, NVMe controller, EFI partition, firmware, partition table, DMA, PCI, MMIO or IRQ was accessed or modified. All tests use synthetic disposable images / hosted CI fixtures.
-- **Overall FS roadmap: approximately 51.5% (5.66 of 11 phase-equivalents by equal phase weighting; about 52% rounded).** This is a phase-deliverable estimate, not source-code completeness, production readiness, hardware qualification or formal verification.
+- **ADR-0012: ACCEPTED by the project owner.** One primary ext4 volume for HIOS root/system/state/apps/package/user data; separate EFI System Partition remains FAT32; HIOS FAT32 path remains read-only; littlefs rejected; GPL/donor code reviewed case by case.
+- **FS-00–FS-04: COMPLETE** at their documented audit, service-prototype, contract and owner-decision gates.
+- **FS-05: IN PROGRESS — approximately 75% of the phase.** HIOS-owned read-only ext4 metadata/VFS backend, complete bounded J0 internal journal inode map validation, J2 bounded JBD2 ring scanner and ext4 journal-reader callback integration are implemented. J3 exports an optional caller-owned bounded candidate manifest of committed DATA/REVOKE entries.
+- **Exact-head Storage Host Core push #52175150917 and PR #52175157130: PASS.** ASan/UBSan passed; CMake/CTest **12/12 PASS**. Evidence: `HIOS_JBD2_SUPERBLOCK_TEST_PASS checks=126`, `HIOS_EXT4_PROFILE_TEST_PASS checks=38`, `HIOS_EXT4_READONLY_TEST_PASS checks=1166`, `HIOS_VFS_EXT4_BACKEND_TEST_PASS checks=25`.
+- **Exact-head Python host tests #52175157121 and Resource Accounting #52175157064: PASS.** Hosted-refinement workflow/lint #52175157117 passed; X64 proof checkpoint skipped. No formal-proof claim is made.
+- **QEMU #52175157119 is still running:** HIOS bootstrap marker passed; Supervisor timeout/rollback fault-injection remains in progress. **UEFI/GRUB2/OVMF #52175157095 is still waiting for exact QEMU artifacts**; no PASS claim is made at this snapshot.
+- **J2 scanner profile:** supports only REVOKE + checksum-v2 or checksum-v3. It rejects checksum-v1, 64-bit tags, async commit and fast commit. It checks descriptor/data/revoke/commit structures, UUID/SAME_UUID bindings, supported CRC32C, sequence progression, ring wrap and incomplete tail. Work is capped at 32,768 journal blocks.
+- **J3 candidate manifest:** optional caller-owned fixed-capacity entries record sequence, target block, journal block, tag flags and DATA/REVOKE kind. Entries belong to the committed prefix only after a valid COMMIT. Incomplete-tail entries are scrubbed; capacity/parse/I/O errors clear the whole output. `plan_complete` distinguishes a complete scan from an incomplete/limited tail.
+- The candidate manifest is **not yet a recovery authorization**: destination-block policy against ext4 primary/backup metadata, cross-transaction revoke ordering and idempotence/replay-plan consistency remain outstanding. There is no replay, write path, allocator mutation, writable VFS, formatter, offline checker or recovery engine.
+- The ext4 reader validates the private internal journal inode's complete map before providing logical blocks via read callback. The image must remain immutable for the reader/scanner lifetime; no physical snapshot is created and the whole journal is not staged in RAM.
+- Internal journal UUID binding: JBD2 `s_uuid` must match ext4 filesystem `s_uuid`; ext4 `s_journal_uuid` is external-journal-only. External journal devices remain unsupported.
+- No Linux/e2fsprogs source was imported. HIOS code remains independently authored MIT-licensed code based on public on-disk format documentation.
+- No physical disk, NVMe controller, EFI partition, firmware, partition table, DMA, PCI, MMIO or IRQ was accessed or modified. All filesystem tests use synthetic disposable images / hosted CI fixtures.
+- **Overall FS roadmap: approximately 52.3% (5.75 of 11 phase-equivalents by equal phase weighting; about 52% rounded).** This is a phase-deliverable estimate, not source-code completeness, production readiness, hardware qualification or formal verification.
 
-Next FS-05 gate: implement a bounded read-only JBD2 ring scanner for descriptor/data/revoke/commit records, sequence progression and supported transaction checksums; produce an immutable recovery plan. No replay or writable mount before the later FLUSH, fault-injection, allocator, formatter/checker and recovery gates.
+Next FS-05 gate: destination-block policy and cross-transaction revoke consistency checks over the candidate manifest, then a separately specified immutable recovery plan. No replay or writable mount yet.
 
 ---
 ---
