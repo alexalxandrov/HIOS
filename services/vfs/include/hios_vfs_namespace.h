@@ -34,12 +34,14 @@ typedef enum {
 typedef struct {
     hios_vfs_node_type_t type;
     uint64_t size;
+    /* Opaque backend flags; not portable POSIX mode/permission bits. */
     uint32_t flags;
 } hios_vfs_node_t;
 
 typedef struct {
     hios_vfs_node_type_t type;
     uint64_t size;
+    /* Opaque backend flags; not portable POSIX mode/permission bits. */
     uint32_t flags;
     uint16_t name_length;
     char name[HIOS_VFS_MAX_NAME_BYTES + 1u];
@@ -119,7 +121,9 @@ hios_vfs_status_t hios_vfs_namespace_mount(
     const hios_vfs_backend_ops_t *ops, void *context,
     hios_vfs_mount_id_t *mount_id);
 
-/* Unmount is refused while any file or directory handle from the mount remains open. */
+/* Unmount is refused while any file or directory handle from the mount remains open.
+ * Namespace storage, path inputs and output objects must be disjoint. The API
+ * rejects overlap for each input/output pair it writes or retains. */
 hios_vfs_status_t hios_vfs_namespace_unmount(
     hios_vfs_namespace_t *ns, hios_vfs_mount_id_t mount_id);
 
