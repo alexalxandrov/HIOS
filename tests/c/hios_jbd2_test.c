@@ -473,6 +473,28 @@ static int test_scans_one_committed_v3_transaction(void)
     return 0;
 }
 
+static int test_scans_multiple_v3_tags_with_uuid_inheritance(void)
+{
+    scan_memory_t memory;
+    uint8_t workspace[2048];
+    uint32_t targets[2] = {9u, 10u};
+    hios_jbd2_superblock_info_t info = scan_superblock_info(1u);
+    hios_jbd2_scan_result_t result;
+    memset(&memory, 0, sizeof(memory));
+    memory.block_size = info.block_size;
+    scan_build_v3_descriptor(&memory, 2u, 7u, targets, 2u, 3u);
+    scan_build_commit(&memory, 5u, 7u);
+    hios_jbd2_scan_request_t request =
+        scan_request(&info, &memory, workspace, sizeof(workspace));
+    CHECK(hios_jbd2_scan_log(&request, &result) == HIOS_JBD2_OK);
+    CHECK(result.transactions_committed == 1u);
+    CHECK(result.descriptor_blocks == 1u);
+    CHECK(result.data_blocks == 2u);
+    CHECK(result.last_committed_sequence == 7u);
+    CHECK(result.reached_end == 1u);
+    return 0;
+}
+
 static int test_scans_wrapped_v2_transaction_with_revoke(void)
 {
     scan_memory_t memory;
@@ -661,6 +683,7 @@ int main(void)
         test_rejects_bad_geometry_and_limits() != 0 ||
         test_rejects_short_input_and_checksum_conflicts() != 0 ||
         test_scans_one_committed_v3_transaction() != 0 ||
+        test_scans_multiple_v3_tags_with_uuid_inheritance() != 0 ||
         test_scans_wrapped_v2_transaction_with_revoke() != 0 ||
         test_reports_incomplete_tail_without_committing_it() != 0 ||
         test_rejects_descriptor_data_revoke_and_commit_checksums() != 0 ||

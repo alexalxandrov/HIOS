@@ -247,6 +247,8 @@ static hios_jbd2_status_t jbd2_validate_scan_profile(
         superblock->feature_incompat != expected_incompat ||
         superblock->checksum_verified == 0u ||
         superblock->has_checksum_features == 0u ||
+        superblock->checksum_type != 4u ||
+        superblock->number_of_users != 1u ||
         superblock->number_of_fast_commit_blocks != 0u ||
         superblock->error_code != 0u)
         return HIOS_JBD2_UNSUPPORTED_FEATURE;
