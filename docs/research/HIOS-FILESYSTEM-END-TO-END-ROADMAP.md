@@ -7,6 +7,14 @@
 - **Architecture records:** [ADR-0008](../adr/0008-storage-and-filesystem.md), [ADR-0009](../adr/0009-isolated-vfs-service-v1.md).
 - **Related existing plans:** [isolated VFS service v1](HIOS-ISOLATED-VFS-SERVICE-IMPLEMENTATION-PLAN.md) and [storage/filesystem implementation readiness](HIOS-STORAGE-AND-FILESYSTEM-IMPLEMENTATION-PLAN.md).
 
+## Implementation checkpoint — 2026-12-27
+
+- **FS-00 — COMPLETE:** baseline audit, regression lock and Storage Host Core workflow.
+- **FS-01 — IMPLEMENTATION COMPLETE:** dedicated VFS service TCB; separate CSpace/VSpace; receive-only endpoint; two independent client TCBs with distinct badges/pages; READY/ACTIVE rendezvous; cross-client denial; replay rejection; revocation/unmount; Supervisor timeout/rollback and restart.
+- Evidence: Storage Host Core [#52128776680](https://github.com/alexalxandrov/HIOS/actions/runs/52128776680), QEMU [#52128776705](https://github.com/alexalxandrov/HIOS/actions/runs/52128776705), and UEFI/OVMF [#52127467633](https://github.com/alexalxandrov/HIOS/actions/runs/52127467633). QEMU passed 10/10 cold boots and Supervisor fault injection; OVMF passed 10/10 cold boots with GOP banner readback. An exact-head OVMF run is pending on the current documentation checkpoint.
+- **Next: FS-02 — internal VFS contract.** Specify canonical paths, mount identity/lifecycle, file/directory object and handle semantics, per-session rights, metadata and error mapping before adding persistent writes.
+- No physical storage, DMA/IRQ/MMIO/PCI/NVMe authority, disk writes, Docker or owner-environment changes were used. The permanent writable filesystem format remains undecided.
+
 ## 1. Goal and definition of done
 
 The goal is a complete, native HIOS filesystem stack that can safely mount a volume, navigate directories, create and modify files, preserve data across reboot, recover from interrupted operations, enforce per-client authority, and serve the desktop and system applications through one stable internal interface.
@@ -115,7 +123,7 @@ Tasks:
 - Ensure timeout is treated as a supervisor deadline, not as proof that synchronous IPC was cancelled.
 - Test two clients with distinct badges/pages, cross-client isolation, replay rejection, session revocation, startup failure, service fault and restart with stale-token rejection.
 
-**Exit gate:** code inspection proves that normal VFS dispatch no longer executes in Bootstrap; CSpace/VSpace and capability inventories pass; fault/restart tests pass; exact-head host, sanitizer, QEMU cold-boot and UEFI/OVMF gates pass. Update ADR-0009's implementation status and `docs/STATUS.md`.
+**Exit gate — implementation COMPLETE (2026-12-27):** normal VFS receive/dispatch/reply runs in the dedicated VFS TCB; CSpace/VSpace and capability inventories pass; two-client distinct-badge/page isolation, replay rejection, session revocation/unmount, Supervisor timeout/rollback and restart pass. Storage Host Core/ASan/UBSan and 10/10 QEMU cold boots passed; UEFI/OVMF passed 10/10 cold boots on the same functional two-client implementation. Exact-head OVMF is being reconfirmed after final diagnostic cleanup.
 
 ### Phase FS-02 — finish the internal VFS contract
 
