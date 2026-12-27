@@ -6162,7 +6162,7 @@ static int run_block_service_tcb_experiment(
         goto block_fail;
     }
 
-    if (service_copy_root_aux_cap(
+    if (service_copy_cap(
             &block, root_slots + BLOCK_ROOT_SHARED_OWNER,
             root_slots + BLOCK_ROOT_SHARED_MAPPING,
             "block_service_parent_shared_mapping") != 0 ||
