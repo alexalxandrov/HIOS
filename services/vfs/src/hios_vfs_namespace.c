@@ -229,7 +229,12 @@ hios_vfs_status_t hios_vfs_namespace_stat(
     if (candidate.type != HIOS_VFS_NODE_REGULAR &&
         candidate.type != HIOS_VFS_NODE_DIRECTORY)
         return HIOS_VFS_CORRUPT;
-    *result = candidate;
+    /* Copy fields individually: the freestanding seL4 entry stack is not
+     * guaranteed to provide the alignment required by vectorized struct
+     * assignment on every compiler/target combination. */
+    result->type = candidate.type;
+    result->size = candidate.size;
+    result->flags = candidate.flags;
     return HIOS_VFS_OK;
 }
 
