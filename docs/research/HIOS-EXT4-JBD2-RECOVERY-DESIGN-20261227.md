@@ -1,6 +1,6 @@
 # HIOS ext4/JBD2 journal recovery safety design
 
-- **Status:** FS-05 implementation gate; JBD2 v2 superblock parsing/CRC32C, full bounded J0 internal journal map, J2 scanner, ext4 reader integration and J3 committed DATA/REVOKE candidate manifest with revoke ordering and target validation implemented. Immutable recovery authorization and replay are not implemented.
+- **Status:** FS-05 implementation gate (~85%); JBD2 v2 superblock parsing/CRC32C, full bounded J0 internal journal map, J2 scanner, ext4 reader integration, J3 DATA/REVOKE manifest and tested fresh-scan verified snapshot builder are implemented. VFS-private storage integration, bitmap-update interpretation and replay/durability are not implemented.
 - **Date:** 2026-12-27.
 - **Local code provenance:** HIOS-owned MIT implementation. No Linux kernel or e2fsprogs source imported.
 - **Related:** [ADR-0012](../adr/0012-writable-filesystem-format.md), [ext4 read-only backend](../components/hios-ext4-profile-probe.md), [filesystem roadmap](HIOS-FILESYSTEM-END-TO-END-ROADMAP.md).
@@ -51,12 +51,15 @@ The inspection-only reader traverses every logical block in the internal journal
 
 A manifest request requires a DATA-target callback. The ext4 reader checks each DATA target is in-range and allocated in the current block bitmap. The separate manifest validator repeats that check because the manifest is caller-owned, re-walks the internal journal map, and rejects DATA/REVOKE targets that alias the journal's own physical data or extent-index blocks. REVOKE targets are not required to be allocated. The current DATA allocation check is conservative: a DATA block newly allocated by a transaction but not yet reflected in the checkpointed on-disk bitmap is rejected until a future recovery planner can interpret bitmap updates from the committed prefix.
 
+The new `hios_ext4_journal_reader_build_recovery_snapshot` helper does not trust a caller-supplied parsed JBD2 structure. It rereads logical journal block zero through the validated internal inode, reparses the superblock against the ext4 UUID and verifies its accepted feature/checksum profile, then performs a fresh bounded scan. It fails closed unless the scan is complete, reached the ring end and has no incomplete tail or scan-limit exhaustion. Candidate and fresh entries are compared field-by-field; destination validation is repeated before a separate snapshot array and summary are returned. The summary records both filesystem and journal UUIDs.
+
+The validator rejects duplicate operations with the same target, TID and operation kind. DATA plus REVOKE for the same target/TID is allowed; repeated operations across different TIDs remain allowed. The snapshot is not automatically an authorization: the caller must keep the copied entries and summary in VFS-service-private memory inaccessible to client writes. The helper does not enforce that mapping and the summary is not a cryptographic signature.
+
 ### Still not implemented
 
 The current JBD2/ext4 journal code does **not**:
-- create an immutable or independently authenticated recovery authorization from the mutable caller-owned candidate manifest;
-- fully reconcile duplicate/conflicting DATA destinations and verify their provenance against a second authoritative scan;
-- interpret journaled block/inode bitmap updates to admit newly allocated DATA targets safely;
+- enforce VFS-service-private placement/isolation for the verified snapshot; the C helper returns a caller-managed copy and does not itself enforce client-inaccessible memory or provide a cryptographic signature;
+- interpret committed journaled block/inode bitmap updates to admit newly allocated DATA targets safely;
 - prove replay idempotence, write/FLUSH ordering or crash recovery;
 - replay, repair or write any block.
 
@@ -67,7 +70,7 @@ The active ext4 mount continues to reject journaled and recovery-required volume
 1. **J0 — internal journal inode resolution: COMPLETE for the bounded read-only mapping gate.** Resolve `s_journal_inum` through the read-only inode path; validate regular-file mode, allocation bit, link count, size and i_blocks; walk every logical journal block (maximum 32,768), reject holes/EOF overflow, check allocation for every data/index block and reject primary/backup filesystem metadata aliases. Support internal inode journals only; reject external/shared devices.
 2. **J1 — journal block binding/integrity: PARTIAL.** JBD2 s_uuid must match ext4 filesystem s_uuid; ext4 s_journal_uuid is external-journal-only. CRC32C is verified for checksum-v2/v3. Remaining: pin the exact supported JBD2 feature profile and transaction checksum policy.
 3. **J2 — transaction scanner: IMPLEMENTED as a read-only integrity scan.** Bounded ring traversal with wrap-around, sequence progression, descriptor tags, data blocks, revoke records and commit blocks; verifies the accepted CRC32C profile; rejects checksum-v1, 64-bit tags, async commit and fast commit. It returns counters and tail state.
-4. **J3 — candidate manifest: PARTIAL.** Bounded caller-owned DATA/REVOKE entries for the committed prefix; incomplete-tail entries removed and errors scrub output. Latest-revoke ordering is applied across transactions and sequence wrap. DATA targets are checked against the current ext4 allocation bitmap, the caller-owned manifest is revalidated, and targets may not alias the journal's own extent map. REVOKE targets need only be in range. Still required: immutable provenance/consistency validation, duplicate/conflict policy, bitmap-update interpretation for newly allocated DATA targets, and a fully authorized immutable recovery plan. No writes.
+4. **J3 — candidate manifest and verified snapshot: PARTIAL.** Bounded DATA/REVOKE entries are emitted only for committed transactions; revoke ordering and sequence wrap are covered. A second authoritative pass now rereads/reparses the JBD2 superblock, performs a fresh complete scan, compares the candidate field-by-field, applies duplicate policy and repeats destination validation into a separate snapshot array. Duplicate same-target/same-TID/same-kind operations fail closed; DATA+REVOKE at the same target/TID remains allowed. Remaining: hold the output array and summary in VFS-service-private memory inaccessible to clients, interpret committed bitmap updates to admit newly allocated DATA targets, then establish replay idempotence and write/FLUSH durability. The snapshot helper itself is not a crypto signature and does not enforce memory isolation. No writes.
 5. **J4 — disposable-image replay:** replay only committed, checksum-valid transactions. Define exact write/FLUSH barriers for descriptor, data, commit, checkpoint and superblock transitions. Inject power loss after every write/flush boundary and verify idempotent recovery.
 6. **J5 — writable namespace:** enable VFS mutations only after allocator, journal, clean unmount, formatter, offline checker and recovery-tool gates all pass.
 
