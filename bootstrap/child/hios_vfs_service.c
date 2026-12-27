@@ -166,6 +166,7 @@ static hios_vfs_rpc_shared_page_t *hios_vfs_service_shared_pages[HIOS_VFS_SERVIC
 static void hios_vfs_service_fail(
     hios_vfs_rpc_shared_page_t *shared, int32_t status)
 {
+    hios_vfs_debug_marker("HIOS_VFS_SERVICE_FAIL");
     for (size_t i = 0; i < HIOS_VFS_SERVICE_CLIENTS; ++i) {
         hios_vfs_rpc_shared_page_t *page = hios_vfs_service_shared_pages[i];
         if (page == NULL && i == 0u) page = shared;
@@ -249,6 +250,12 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
         const uint32_t client_index =
             badge == HIOS_VFS_SERVICE_CLIENT_BADGE ? 0u :
             badge == HIOS_VFS_SERVICE_CLIENT_2_BADGE ? 1u : HIOS_VFS_SERVICE_CLIENTS;
+        if (client_index == 0u)
+            hios_vfs_debug_marker("HIOS_VFS_READY_RECEIVED_CLIENT1");
+        else if (client_index == 1u)
+            hios_vfs_debug_marker("HIOS_VFS_READY_RECEIVED_CLIENT2");
+        else
+            hios_vfs_debug_marker("HIOS_VFS_READY_RECEIVED_UNKNOWN_BADGE");
         if (client_index >= HIOS_VFS_SERVICE_CLIENTS ||
             (ready_mask & (1u << client_index)) != 0u ||
             seL4_MessageInfo_get_label(ready) != HIOS_VFS_RPC_ENDPOINT_CLIENT_READY_LABEL ||
