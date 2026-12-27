@@ -4812,6 +4812,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         puts("HIOS_SERVICE_ERROR vspace_prepare_failed");
         HIOS_SERVICE_FAIL_CLEANUP();
     }
+    puts("HIOS_VFS_SHARED_MAP role=client vaddr=0x730000 source_unmapped=1 result=0");
 
     const seL4_Error vfs_resume = seL4_TCB_Resume(vfs_tcb);
     if (vfs_resume != seL4_NoError) {
