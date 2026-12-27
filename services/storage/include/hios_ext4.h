@@ -33,6 +33,19 @@ typedef enum {
     HIOS_EXT4_END_OF_DIRECTORY = -13
 } hios_ext4_status_t;
 
+typedef enum {
+    HIOS_EXT4_JOURNAL_NONE = 0,
+    HIOS_EXT4_JOURNAL_INTERNAL_INODE = 1,
+    HIOS_EXT4_JOURNAL_EXTERNAL_DEVICE = 2
+} hios_ext4_journal_kind_t;
+
+typedef struct {
+    hios_ext4_journal_kind_t kind;
+    uint32_t inode_number;
+    uint32_t device_number;
+    uint8_t journal_uuid[16];
+} hios_ext4_journal_binding_t;
+
 typedef struct {
     uint64_t partition_start_lba;
     uint64_t partition_block_count;
@@ -49,8 +62,9 @@ typedef struct {
     uint32_t feature_compat;
     uint32_t feature_incompat;
     uint32_t feature_ro_compat;
-    uint8_t uuid[16];
+    uint8_t uuid[16];\n    hios_ext4_journal_binding_t journal_binding;
 } hios_ext4_probe_result_t;
+
 
 typedef struct {
     uint32_t magic;
@@ -76,11 +90,23 @@ typedef struct {
 
 typedef struct {
     uint16_t mode;
+    uint16_t links_count;
+    uint32_t blocks_512;
     uint32_t flags;
     uint32_t generation;
     uint64_t size;
     uint8_t extent_root[60];
 } hios_ext4_inode_t;
+
+typedef struct {
+    uint32_t inode_number;
+    uint16_t links_count;
+    uint32_t blocks_512;
+    uint32_t first_physical_block;
+    uint32_t filesystem_block_size;
+    uint64_t file_bytes;
+    uint8_t journal_uuid[16];
+} hios_ext4_journal_inode_info_t;
 
 typedef struct {
     uint32_t group_number;
@@ -107,18 +133,6 @@ typedef struct {
     char name[256];
 } hios_ext4_dirent_t;
 
-typedef enum {
-    HIOS_EXT4_JOURNAL_NONE = 0,
-    HIOS_EXT4_JOURNAL_INTERNAL_INODE = 1,
-    HIOS_EXT4_JOURNAL_EXTERNAL_DEVICE = 2
-} hios_ext4_journal_kind_t;
-
-typedef struct {
-    hios_ext4_journal_kind_t kind;
-    uint32_t inode_number;
-    uint32_t device_number;
-    uint8_t journal_uuid[16];
-} hios_ext4_journal_binding_t;
 
 /*
  * Read and validate the primary ext4 superblock. This never writes, replays
@@ -141,6 +155,21 @@ hios_ext4_status_t hios_ext4_journal_binding_parse(
     const void *superblock,
     size_t bytes_available,
     hios_ext4_journal_binding_t *binding);
+
+/*
+ * Read the first 1024 bytes of the internal journal through a private
+ * inspection context. Ordinary probe/mount and VFS paths still reject
+ * HAS_JOURNAL. External journals are not supported.
+ */
+hios_ext4_status_t hios_ext4_journal_read_superblock(
+    const hios_block_device_t *device,
+    uint64_t partition_start_lba,
+    uint64_t partition_block_count,
+    void *superblock_bytes,
+    size_t superblock_bytes_available,
+    void *workspace,
+    size_t workspace_bytes,
+    hios_ext4_journal_inode_info_t *journal_info);
 
 /*
  * Mount the currently supported ext4 read-only profile and validate inode 2

@@ -129,7 +129,8 @@ static hios_ext4_status_t volume_validate(const hios_ext4_volume_t *volume)
         ceil_div_u64(volume->inode_count, volume->inodes_per_group);
     if (inode_group_count != volume->group_count)
         return HIOS_EXT4_CORRUPT_METADATA;
-    if (volume->feature_compat != EXT4_FEATURE_COMPAT_ALLOWED ||
+    if ((volume->feature_compat != EXT4_FEATURE_COMPAT_ALLOWED &&
+         volume->feature_compat != EXT4_FEATURE_COMPAT_HAS_JOURNAL) ||
         volume->feature_incompat != EXT4_FEATURE_INCOMPAT_REQUIRED ||
         (volume->feature_ro_compat & ~EXT4_FEATURE_RO_COMPAT_ALLOWED) != 0u)
         return HIOS_EXT4_UNSUPPORTED;
@@ -191,12 +192,13 @@ hios_ext4_status_t hios_ext4_journal_binding_parse(
     return HIOS_EXT4_OK;
 }
 
-hios_ext4_status_t hios_ext4_probe(
+static hios_ext4_status_t ext4_probe_impl(
     const hios_block_device_t *device,
     uint64_t partition_start_lba,
     uint64_t partition_block_count,
     void *workspace,
     size_t workspace_bytes,
+    int allow_internal_journal,
     hios_ext4_probe_result_t *result)
 {
     if (result == NULL) return HIOS_EXT4_BAD_ARGUMENT;
@@ -267,7 +269,9 @@ hios_ext4_status_t hios_ext4_probe(
 
     if ((feature_incompat & EXT4_FEATURE_INCOMPAT_RECOVER) != 0u)
         return HIOS_EXT4_NEEDS_RECOVERY;
-    if (feature_compat != EXT4_FEATURE_COMPAT_ALLOWED ||
+    if ((feature_compat != EXT4_FEATURE_COMPAT_ALLOWED &&
+         (!allow_internal_journal ||
+          feature_compat != EXT4_FEATURE_COMPAT_HAS_JOURNAL)) ||
         (feature_incompat & ~EXT4_FEATURE_INCOMPAT_REQUIRED) != 0u ||
         (feature_ro_compat & ~EXT4_FEATURE_RO_COMPAT_ALLOWED) != 0u ||
         (feature_incompat & EXT4_FEATURE_INCOMPAT_REQUIRED) !=
@@ -333,7 +337,26 @@ hios_ext4_status_t hios_ext4_probe(
     result->feature_incompat = feature_incompat;
     result->feature_ro_compat = feature_ro_compat;
     memcpy(result->uuid, superblock + 0x68u, sizeof(result->uuid));
+    status = hios_ext4_journal_binding_parse(
+        superblock, HIOS_EXT4_SUPERBLOCK_BYTES,
+        &result->journal_binding);
+    if (status != HIOS_EXT4_OK) {
+        memset(result, 0, sizeof(*result));
+        return status;
+    }
     return HIOS_EXT4_OK;
+}
+
+hios_ext4_status_t hios_ext4_probe(
+    const hios_block_device_t *device,
+    uint64_t partition_start_lba,
+    uint64_t partition_block_count,
+    void *workspace,
+    size_t workspace_bytes,
+    hios_ext4_probe_result_t *result)
+{
+    return ext4_probe_impl(device, partition_start_lba, partition_block_count,
+                           workspace, workspace_bytes, 0, result);
 }
 
 hios_ext4_status_t hios_ext4_mount(
@@ -354,6 +377,8 @@ hios_ext4_status_t hios_ext4_mount(
         device, partition_start_lba, partition_block_count,
         workspace, workspace_bytes, &probe);
     if (status != HIOS_EXT4_OK) return status;
+    if (probe.feature_compat != EXT4_FEATURE_COMPAT_ALLOWED)
+        return HIOS_EXT4_UNSUPPORTED;
 
     if (workspace_bytes < (size_t)probe.block_size * 2u)
         return HIOS_EXT4_BUFFER_TOO_SMALL;
@@ -716,6 +741,8 @@ hios_ext4_status_t hios_ext4_inode_read(
     hios_ext4_inode_t candidate;
     memset(&candidate, 0, sizeof(candidate));
     candidate.mode = read_le16(raw);
+    candidate.links_count = read_le16(raw + 26u);
+    candidate.blocks_512 = read_le32(raw + 28u);
     candidate.size = (uint64_t)read_le32(raw + 4u);
     const uint32_t size_high = read_le32(raw + 108u);
     if (size_high != 0u &&
@@ -889,6 +916,151 @@ static hios_ext4_status_t read_inode_bytes(
         completed += chunk;
         *bytes_read = completed;
     }
+    return HIOS_EXT4_OK;
+}
+
+static hios_ext4_status_t inode_bitmap_is_set(
+    const hios_ext4_volume_t *volume,
+    uint32_t inode_number,
+    void *workspace,
+    size_t workspace_bytes,
+    int *is_set)
+{
+    if (is_set == NULL) return HIOS_EXT4_BAD_ARGUMENT;
+    *is_set = 0;
+    if (inode_number == 0u || inode_number > volume->inode_count)
+        return HIOS_EXT4_OUT_OF_RANGE;
+
+    const uint64_t zero_based = (uint64_t)inode_number - 1u;
+    const uint32_t group = (uint32_t)(zero_based / volume->inodes_per_group);
+    const uint32_t index = (uint32_t)(zero_based % volume->inodes_per_group);
+    hios_ext4_group_info_t group_info;
+    hios_ext4_status_t status = hios_ext4_group_audit(
+        volume, group, workspace, workspace_bytes, &group_info);
+    if (status != HIOS_EXT4_OK) return status;
+    status = read_fs_block(volume, group_info.inode_bitmap_block,
+                           workspace, workspace_bytes);
+    if (status != HIOS_EXT4_OK) return status;
+    *is_set = bitmap_bit_is_set((const uint8_t *)workspace, index);
+    return HIOS_EXT4_OK;
+}
+
+static int ext4_ranges_overlap(
+    const void *a, size_t a_bytes, const void *b, size_t b_bytes)
+{
+    const uintptr_t left = (uintptr_t)a;
+    const uintptr_t right = (uintptr_t)b;
+    if (a_bytes > UINTPTR_MAX - left || b_bytes > UINTPTR_MAX - right)
+        return 1;
+    return left < right + b_bytes && right < left + a_bytes;
+}
+
+hios_ext4_status_t hios_ext4_journal_read_superblock(
+    const hios_block_device_t *device,
+    uint64_t partition_start_lba,
+    uint64_t partition_block_count,
+    void *superblock_bytes,
+    size_t superblock_bytes_available,
+    void *workspace,
+    size_t workspace_bytes,
+    hios_ext4_journal_inode_info_t *journal_info)
+{
+    if (journal_info == NULL) return HIOS_EXT4_BAD_ARGUMENT;
+    memset(journal_info, 0, sizeof(*journal_info));
+    if (superblock_bytes == NULL ||
+        superblock_bytes_available < HIOS_EXT4_SUPERBLOCK_BYTES ||
+        workspace == NULL)
+        return HIOS_EXT4_BAD_ARGUMENT;
+    if (ext4_ranges_overlap(superblock_bytes, HIOS_EXT4_SUPERBLOCK_BYTES,
+                            workspace, workspace_bytes))
+        return HIOS_EXT4_BAD_ARGUMENT;
+
+    hios_ext4_probe_result_t probe;
+    hios_ext4_status_t status = ext4_probe_impl(
+        device, partition_start_lba, partition_block_count,
+        workspace, workspace_bytes, 1, &probe);
+    if (status != HIOS_EXT4_OK) return status;
+    if (probe.journal_binding.kind != HIOS_EXT4_JOURNAL_INTERNAL_INODE)
+        return HIOS_EXT4_UNSUPPORTED;
+    if (workspace_bytes < (size_t)probe.block_size * 2u)
+        return HIOS_EXT4_BUFFER_TOO_SMALL;
+
+    hios_ext4_volume_t inspection;
+    memset(&inspection, 0, sizeof(inspection));
+    inspection.magic = UINT32_C(0x48344556);
+    inspection.device = device;
+    inspection.partition_start_lba = probe.partition_start_lba;
+    inspection.partition_block_count = probe.partition_block_count;
+    inspection.filesystem_block_count = probe.filesystem_block_count;
+    inspection.block_size = probe.block_size;
+    inspection.inode_count = probe.inode_count;
+    inspection.free_block_count = probe.free_block_count;
+    inspection.free_inode_count = probe.free_inode_count;
+    inspection.first_data_block = probe.first_data_block;
+    inspection.blocks_per_group = probe.blocks_per_group;
+    inspection.inodes_per_group = probe.inodes_per_group;
+    inspection.inode_size = probe.inode_size;
+    inspection.group_count = probe.group_count;
+    inspection.gdt_start_block = probe.block_size == 1024u ? 2u : 1u;
+    inspection.feature_compat = probe.feature_compat;
+    inspection.feature_incompat = probe.feature_incompat;
+    inspection.feature_ro_compat = probe.feature_ro_compat;
+    memcpy(inspection.uuid, probe.uuid, sizeof(inspection.uuid));
+
+    /* Private context: never returned to the VFS or general-purpose mount API. */
+    status = volume_validate(&inspection);
+    if (status != HIOS_EXT4_OK) return status;
+    hios_ext4_audit_result_t audit;
+    status = hios_ext4_audit(&inspection, workspace, workspace_bytes, &audit);
+    if (status != HIOS_EXT4_OK) return status;
+
+    const uint32_t inode_number = probe.journal_binding.inode_number;
+    int inode_allocated = 0;
+    status = inode_bitmap_is_set(&inspection, inode_number, workspace,
+                                 workspace_bytes, &inode_allocated);
+    if (status != HIOS_EXT4_OK) return status;
+    if (!inode_allocated) return HIOS_EXT4_CORRUPT_METADATA;
+
+    hios_ext4_inode_t journal_inode;
+    status = hios_ext4_inode_read(&inspection, inode_number, workspace,
+                                  workspace_bytes, &journal_inode);
+    if (status != HIOS_EXT4_OK) return status;
+    if ((journal_inode.mode & EXT4_INODE_MODE_TYPE) != EXT4_INODE_MODE_REGULAR)
+        return HIOS_EXT4_NOT_REGULAR;
+    if (journal_inode.links_count != 1u ||
+        journal_inode.size < HIOS_EXT4_SUPERBLOCK_BYTES ||
+        journal_inode.size % probe.block_size != 0u ||
+        journal_inode.blocks_512 < ceil_div_u64(journal_inode.size, 512u))
+        return HIOS_EXT4_CORRUPT_METADATA;
+
+    uint32_t first_physical_block = 0u;
+    int first_is_hole = 1;
+    status = extent_map_block(&inspection, journal_inode.extent_root, 0u,
+                              workspace, probe.block_size,
+                              &first_physical_block, &first_is_hole);
+    if (status != HIOS_EXT4_OK) return status;
+    if (first_is_hole || first_physical_block == 0u)
+        return HIOS_EXT4_CORRUPT_METADATA;
+
+    size_t bytes_read = 0u;
+    status = read_inode_bytes(&inspection, &journal_inode, 0u,
+                              superblock_bytes, HIOS_EXT4_SUPERBLOCK_BYTES,
+                              &bytes_read, workspace, workspace_bytes);
+    if (status != HIOS_EXT4_OK) return status;
+    if (bytes_read != HIOS_EXT4_SUPERBLOCK_BYTES)
+        return HIOS_EXT4_CORRUPT_METADATA;
+
+    hios_ext4_journal_inode_info_t candidate;
+    memset(&candidate, 0, sizeof(candidate));
+    candidate.inode_number = inode_number;
+    candidate.links_count = journal_inode.links_count;
+    candidate.blocks_512 = journal_inode.blocks_512;
+    candidate.first_physical_block = first_physical_block;
+    candidate.filesystem_block_size = probe.block_size;
+    candidate.file_bytes = journal_inode.size;
+    memcpy(candidate.journal_uuid, probe.journal_binding.journal_uuid,
+           sizeof(candidate.journal_uuid));
+    *journal_info = candidate;
     return HIOS_EXT4_OK;
 }
 

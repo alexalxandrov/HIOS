@@ -48,7 +48,7 @@ if(BUILD_TESTING)
   add_test(NAME hios-storage-ext4-profile COMMAND hios-storage-ext4-profile-test)
 
   add_executable(hios-storage-ext4-readonly-test
-    ../../tests/c/hios_ext4_readonly_test.c src/hios_block.c src/hios_ext4.c)
+    ../../tests/c/hios_ext4_readonly_test.c src/hios_block.c src/hios_ext4.c src/hios_jbd2.c)
   target_include_directories(hios-storage-ext4-readonly-test PRIVATE include)
   target_compile_options(hios-storage-ext4-readonly-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
   add_test(NAME hios-storage-ext4-readonly COMMAND hios-storage-ext4-readonly-test)
