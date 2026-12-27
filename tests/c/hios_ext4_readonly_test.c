@@ -368,6 +368,91 @@ static int test_rejects_malformed_directory_entries(void)
     return 0;
 }
 
+static int test_group_bitmap_audit(void)
+{
+    hios_block_device_t device = make_device();
+    hios_ext4_volume_t volume;
+    hios_ext4_group_info_t group;
+    hios_ext4_audit_result_t audit;
+
+    build_image();
+    CHECK(hios_ext4_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
+                          workspace, sizeof(workspace), &volume) == HIOS_EXT4_OK);
+    CHECK(hios_ext4_group_audit(&volume, 0u, workspace, sizeof(workspace),
+                                &group) == HIOS_EXT4_OK);
+    CHECK(group.block_bitmap_block == 3u);
+    CHECK(group.inode_bitmap_block == 4u);
+    CHECK(group.inode_table_block == 5u);
+    CHECK(group.blocks_in_group == 95u && group.inodes_in_group == 8u);
+    CHECK(group.free_blocks_count == 80u && group.free_inodes_count == 3u);
+    CHECK(hios_ext4_audit(&volume, workspace, sizeof(workspace), &audit) ==
+          HIOS_EXT4_OK);
+    CHECK(audit.groups_audited == 1u);
+    CHECK(audit.free_blocks_count == 80u && audit.free_inodes_count == 3u);
+    CHECK(hios_ext4_group_audit(&volume, 1u, workspace, sizeof(workspace),
+                                &group) == HIOS_EXT4_OUT_OF_RANGE);
+    return 0;
+}
+
+static int test_rejects_bitmap_count_and_padding_mismatch(void)
+{
+    hios_block_device_t device = make_device();
+    hios_ext4_volume_t volume;
+    hios_ext4_group_info_t group;
+    uint8_t *super;
+
+    build_image();
+    CHECK(hios_ext4_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
+                          workspace, sizeof(workspace), &volume) == HIOS_EXT4_OK);
+    fs_block(3u)[15u / 8u] |= (uint8_t)(1u << (15u % 8u));
+    CHECK(hios_ext4_group_audit(&volume, 0u, workspace, sizeof(workspace),
+                                &group) == HIOS_EXT4_CORRUPT_METADATA);
+
+    build_image();
+    CHECK(hios_ext4_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
+                          workspace, sizeof(workspace), &volume) == HIOS_EXT4_OK);
+    fs_block(3u)[95u / 8u] &= (uint8_t)~(1u << (95u % 8u));
+    CHECK(hios_ext4_group_audit(&volume, 0u, workspace, sizeof(workspace),
+                                &group) == HIOS_EXT4_CORRUPT_METADATA);
+
+    build_image();
+    CHECK(hios_ext4_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
+                          workspace, sizeof(workspace), &volume) == HIOS_EXT4_OK);
+    fs_block(4u)[5u / 8u] |= (uint8_t)(1u << (5u % 8u));
+    CHECK(hios_ext4_group_audit(&volume, 0u, workspace, sizeof(workspace),
+                                &group) == HIOS_EXT4_CORRUPT_METADATA);
+
+    build_image();
+    super = disk + (size_t)PARTITION_START * DEVICE_BLOCK_SIZE + 1024u;
+    put32(super + 0x0cu, 79u); /* disagree with the group summary */
+    CHECK(hios_ext4_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
+                          workspace, sizeof(workspace), &volume) ==
+          HIOS_EXT4_CORRUPT_METADATA);
+    return 0;
+}
+
+static int test_rejects_bad_group_descriptor_locations(void)
+{
+    hios_block_device_t device = make_device();
+    hios_ext4_volume_t volume;
+    hios_ext4_group_info_t group;
+
+    build_image();
+    CHECK(hios_ext4_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
+                          workspace, sizeof(workspace), &volume) == HIOS_EXT4_OK);
+    put32(fs_block(2u), FS_BLOCK_COUNT); /* block bitmap outside the volume */
+    CHECK(hios_ext4_group_audit(&volume, 0u, workspace, sizeof(workspace),
+                                &group) == HIOS_EXT4_CORRUPT_METADATA);
+
+    build_image();
+    CHECK(hios_ext4_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
+                          workspace, sizeof(workspace), &volume) == HIOS_EXT4_OK);
+    put16(fs_block(2u) + 18u, UINT16_C(0x0002)); /* BLOCK_UNINIT */
+    CHECK(hios_ext4_group_audit(&volume, 0u, workspace, sizeof(workspace),
+                                &group) == HIOS_EXT4_UNSUPPORTED);
+    return 0;
+}
+
 static int test_rejects_bad_inode_and_bounds(void)
 {
     hios_block_device_t device = make_device();
@@ -398,6 +483,9 @@ int main(void)
         test_rejects_bad_extent_metadata() != 0 ||
         test_linear_directory_iteration_and_lookup() != 0 ||
         test_rejects_malformed_directory_entries() != 0 ||
+        test_group_bitmap_audit() != 0 ||
+        test_rejects_bitmap_count_and_padding_mismatch() != 0 ||
+        test_rejects_bad_group_descriptor_locations() != 0 ||
         test_rejects_bad_inode_and_bounds() != 0)
         return 1;
 
