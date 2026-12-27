@@ -132,9 +132,10 @@ int main(void)
 
     /* Menu items are actionable: click HIOS, then accept ABOUT HIOS. */
     const uint64_t before_menu = framebuffer_checksum();
-    dispatch_pointer_move_to(80, 16);
+    dispatch_pointer_move_to(120, 16);
     dispatch_pointer_button(1);
-    dispatch_key(0x28u);
+    dispatch_key(0x51u); /* Highlight ABOUT HIOS. */
+    dispatch_key(0x28u); /* Execute the highlighted menu command. */
     const uint64_t menu_action = framebuffer_checksum();
     assert(menu_action != before_menu);
 
