@@ -51,7 +51,7 @@ hios_vfs_status_t hios_vfs_init(hios_vfs_t *vfs,
                                 const hios_ext2_volume_t *volume,
                                 void *workspace, size_t workspace_bytes);
 
-/* Absolute paths only. Handles repeated '/', '.' and root-clamped '..'. */
+/* Canonical absolute paths only; rejects repeated '/', '.' and '..'. */
 hios_vfs_status_t hios_vfs_lookup(const hios_vfs_t *vfs,
                                   const char *path, size_t path_length,
                                   hios_vfs_stat_t *result);
