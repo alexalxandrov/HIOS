@@ -1,6 +1,6 @@
 # HIOS internal VFS contract v1
 
-- Status: **FS-02 implementation aligned; final exact-head gates pending**
+- Status: **FS-02 COMPLETE (2026-12-27): host, QEMU and UEFI/OVMF exit gates passed**
 - Date: 2026-12-27
 - Scope: internal kernel/service contract for the current read-only VFS stack
 - Related: ADR-0009, FS-00 baseline audit, FS end-to-end roadmap, `hios_vfs.h`, `hios_vfs_namespace.h`, `hios_vfs_rpc.h`
@@ -130,18 +130,21 @@ The internal path contract is byte-oriented. It does not currently promise UTF-8
 
 ## 7. FS-02 implementation checkpoint
 
-**Progress: approximately 95%.** The core semantics, API comments and regression gates are aligned; only final exact-head confirmation remains.
+**Status: COMPLETE (100%) — 2026-12-27.** The internal contract is aligned with the implementation and the required host, sanitizer, CMake/CTest, QEMU and UEFI/OVMF gates have passed.
 
 1. **Canonical path policy — RESOLVED:** low-level VFS and namespace/RPC use the shared validator. Repeated separators, dot/dot-dot, trailing slash, NUL, backslash, colon, C0 and DEL are rejected. ext2 directory iteration reads child metadata by inode without non-canonical lookup paths.
-2. **Mount/file/directory generation exhaustion — RESOLVED:** all six namespace/RPC token pools retire at their encoded generation ceiling; tests verify the next allocation uses a different slot.
+2. **Mount/file/directory generation exhaustion — RESOLVED:** all namespace/RPC token pools retire at their encoded generation ceiling; tests verify the next allocation uses a different slot.
 3. **Fixed-pool exhaustion and rollback — RESOLVED:** tests fill 8 namespace mounts, 16 namespace file handles, 16 namespace directory handles, 8 RPC clients and both 16-entry RPC handle tables. Failed RPC handle allocation closes the temporary namespace object.
 4. **Read-only rights and ownership — RESOLVED:** STAT-only clients are denied all six other operations; the all-rights client exercises every supported operation. File and directory tokens are bound to client slot and generation; peer use is denied; revocation closes owned handles. Unknown rights bits and duplicate active badges are rejected.
-5. **Encoding and backend constraints — RESOLVED for v1:** ext2 tests confirm byte/case-sensitive lookup and a non-UTF-8 high-byte name. FatFs tests confirm the pinned code-page-866 short-name path, directory display, ASCII case-insensitive lookup, and LFN-disabled 8.3 constraints. The namespace does not convert or normalize Unicode.
+5. **Encoding and backend constraints — RESOLVED for v1:** ext2 tests confirm byte/case-sensitive lookup and a non-UTF-8 high-byte name. FatFs tests confirm the pinned code-page-866 short-name path, directory display, ASCII case-insensitive lookup and LFN-disabled 8.3 constraints. The namespace does not convert or normalize Unicode.
 6. **Buffer ownership/aliasing — IMPLEMENTED:** low-level VFS, namespace and RPC reject overlapping input/output and protected-storage ranges. RPC server initialization rejects overlapping server/namespace objects; dispatch rejects packet overlap with server/namespace and request/response overlap. Tests cover partial overlap and stat output preservation.
 7. **Metadata and errors — CONTRACTED:** generic v1 metadata is type/size/opaque backend flags; stable ID, portable timestamps and permission semantics are explicitly deferred. ext2 corrupt-metadata and block-I/O errors are tested through VFS mapping. FatFs missing-path and unmounted-volume statuses are tested through the namespace adapter.
-8. **Host evidence:** Storage Host Core [#52135001202](https://github.com/alexalxandrov/HIOS/actions/runs/52135001202) passed on the scalar-copy executable checkpoint: VFS 242 assertions, RPC 145 assertions/0 failures, ASan/UBSan, FatFs integration and CMake/CTest 6/6. FatFs missing/unmounted mapping tests passed on [#52134417018](https://github.com/alexalxandrov/HIOS/actions/runs/52134417018).
-9. **Integration evidence:** QEMU [#52135204892](https://github.com/alexalxandrov/HIOS/actions/runs/52135204892) passed 10/10 cold boots, both isolated VFS clients, Supervisor timeout/rollback and all six fault-injection scenarios. UEFI/GRUB2/OVMF [#52135204890](https://github.com/alexalxandrov/HIOS/actions/runs/52135204890) passed 10/10 cold boots, GOP banner readback (588 pixels), full-color desktop checks and keyboard/mouse event-path tests. The stat aggregate-copy alignment fault discovered in an earlier run was corrected by explicit scalar field copies.
-10. **Final gate:** header comments and contract wording are being synchronized in this checkpoint. Re-run Host Core, QEMU and UEFI/OVMF on the resulting exact head before marking FS-02 complete.
+8. **Host evidence:** Storage Host Core [#52136396877](https://github.com/alexalxandrov/HIOS/actions/runs/52136396877) passed with VFS 242 assertions, RPC 145 assertions/0 failures, ASan/UBSan, FatFs integration and CMake/CTest 6/6. The VFS implementation and test files remained unchanged from that host-tested revision through current integration checkpoint `577c4d4`.
+9. **QEMU and Supervisor evidence:** QEMU [#52141813827](https://github.com/alexalxandrov/HIOS/actions/runs/52141813827) passed on `577c4d4`: 10/10 cold boots, both isolated VFS clients, Supervisor timeout/rollback and all six fault-injection scenarios.
+10. **UEFI/OVMF evidence:** UEFI/GRUB2/OVMF [#52141813915](https://github.com/alexalxandrov/HIOS/actions/runs/52141813915) passed on `577c4d4`: 10/10 cold boots, GOP banner readback (588 pixels), full-color desktop and PS/2 keyboard/mouse event-path tests.
+11. **CI observability correction:** the prior OVMF false negative [#52136396844](https://github.com/alexalxandrov/HIOS/actions/runs/52136396844) came from serial characters emitted concurrently by multiple TCBs; strings could interleave even though the synchronized shared-page results showed both clients had completed revocation/unmount. Those per-TCB debug prints were removed, and CI now checks the root-side result after it validates both client/service terminal states. The corrected exact-checkpoint QEMU and OVMF workflows passed.
+
+**FS-02 exit gate: COMPLETE.** No physical storage, DMA/IRQ/MMIO/PCI/NVMe authority, disk writes or Docker were used. Next: FS-03, the isolated block-service contract. The permanent writable filesystem format remains undecided and requires explicit owner acceptance.
 
 ## 8. Explicitly deferred
 
@@ -154,10 +157,5 @@ The internal path contract is byte-oriented. It does not currently promise UTF-8
 
 ## 9. FS-02 exit gate
 
-FS-02 is complete only when:
-- This contract matches the code and all public-internal comments.
-- Low-level VFS, namespace and RPC enforce one canonical path policy.
-- Host tests cover canonical path rejection, mount prefix boundaries, handle ownership/generation, EOF, rights mismatch, replay, capacity exhaustion and revocation cleanup.
-- Existing read-only ext2/FatFs backend behavior remains compatible.
-- Host, ASan/UBSan and CMake/CTest gates pass.
+**COMPLETE (2026-12-27).** This contract matches the implementation and API comments; low-level VFS, namespace and RPC enforce one canonical path policy; host tests cover path rejection, mount-prefix boundaries, handle ownership/generation, EOF, rights mismatch, replay, capacity exhaustion and revocation cleanup; ext2/FatFs read-only behavior remains compatible; Storage Host Core, ASan/UBSan, CMake/CTest, 10/10 QEMU and 10/10 UEFI/OVMF validation passed on the documented source/test checkpoints.
 
