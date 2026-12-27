@@ -11,7 +11,7 @@
 #define HIOS_BLOCK_TCB_ENDPOINT_SLOT 1u
 #define HIOS_BLOCK_TCB_SHARED_VADDR ((uintptr_t)0x00720000u)
 #define HIOS_BLOCK_TCB_CAP_TAG_ENDPOINT 4u
-#define HIOS_BLOCK_TCB_IMAGE_BLOCKS 2u
+#define HIOS_BLOCK_TCB_IMAGE_BLOCKS 1u
 #define HIOS_BLOCK_TCB_IMAGE_BYTES \
     (HIOS_BLOCK_TCB_IMAGE_BLOCKS * HIOS_BLOCK_TCB_TEST_BLOCK_SIZE)
 
@@ -99,11 +99,11 @@ static __attribute__((noreturn)) void hios_block_tcb_fail(
     for (;;) seL4_Yield();
 }
 
-static void hios_block_tcb_reply(uintptr_t label, uintptr_t status)
+static void hios_block_tcb_reply(uintptr_t status)
 {
     seL4_Word mr0 = status;
     seL4_ReplyWithMRs(
-        seL4_MessageInfo_new(label, 0u, 0u, 1u),
+        seL4_MessageInfo_new(HIOS_BLOCK_TCB_REPLY_LABEL, 0u, 0u, 1u),
         &mr0, seL4_Null, seL4_Null, seL4_Null);
 }
 
@@ -220,7 +220,7 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
         memcpy(&shared->response, &response, sizeof(response));
         shared->transport_status = (uint32_t)(int32_t)status;
         __asm__ volatile("mfence" ::: "memory");
-        hios_block_tcb_reply(HIOS_BLOCK_TCB_REPLY_LABEL, (uintptr_t)(intptr_t)status);
+        hios_block_tcb_reply((uintptr_t)(intptr_t)status);
     }
 
     seL4_Word badge = 0u;
@@ -239,6 +239,6 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
     __asm__ volatile("mfence" ::: "memory");
     shared->marker = HIOS_BLOCK_TCB_DONE_MARKER;
     __asm__ volatile("mfence" ::: "memory");
-    hios_block_tcb_reply(HIOS_BLOCK_TCB_REPLY_LABEL, 0u);
+    hios_block_tcb_reply(0u);
     for (;;) seL4_Yield();
 }
