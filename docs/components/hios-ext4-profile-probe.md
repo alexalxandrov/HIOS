@@ -1,6 +1,6 @@
 # HIOS ext4 profile probe and read-only metadata backend
 
-- **Status:** FS-05 IMPLEMENTING (~85%) — read-only ext4 metadata/VFS backend, full J0 internal journal map validation, J2 bounded ring scanner, J3 DATA/REVOKE manifest and a tested fresh-scan recovery snapshot builder. VFS-private storage integration, bitmap-update interpretation and replay/durability remain outstanding.
+- **Status:** FS-05 IMPLEMENTING (~86%) — read-only ext4 metadata/VFS backend, full J0 internal journal map validation, J2 bounded ring scanner, J3 DATA/REVOKE manifest, verified snapshot builder and a bounded VFS-private snapshot store. Live ext4 block-provider integration, bitmap-update interpretation and replay/durability remain outstanding.
 - **Local provenance:** HIOS-owned code, SPDX-License-Identifier: MIT.
 - **Upstream imported:** none. On-disk structure interpretation is based on published ext4/JBD2 format documentation; no Linux/e2fsprogs source was copied.
 - **Related:** [ADR-0012](../adr/0012-writable-filesystem-format.md), [filesystem roadmap](../research/HIOS-FILESYSTEM-END-TO-END-ROADMAP.md), [JBD2 recovery design](../research/HIOS-EXT4-JBD2-RECOVERY-DESIGN-20261227.md).
@@ -45,12 +45,12 @@ The candidate can now be checked by `hios_ext4_journal_reader_build_recovery_sna
 
 The validator rejects duplicate operations with the same target, transaction sequence and operation kind. DATA and REVOKE for the same target/sequence remain allowed; the same operation across distinct sequences remains allowed for JBD2 ordering.
 
-This is still a read-only verified snapshot, not a replay engine. The helper does not enforce VFS/seL4 memory isolation and the summary is not a cryptographic signature: the output array and summary are trusted only when held in VFS-service-private memory that clients cannot map or mutate. That private placement is not yet integrated. The current DATA-target rule also remains conservative and rejects data blocks allocated by an uncheckpointed transaction until committed bitmap updates can be interpreted.
+This is still a read-only verified snapshot, not a replay engine. The bounded `hios_vfs_recovery_store` now provides copy-in/copy-out storage in a dedicated RW/NX frame mapped only into the VFS TCB at `0x00611000`. Bootstrap removes its temporary zeroing mapping before the service starts; clients receive neither the frame capability nor a PTE at that address. The VFS service runs a synthetic startup probe covering copy and scrub behavior. This is a prototype memory-isolation boundary, not a cryptographic signature. The real ext4/JBD2 snapshot builder is not yet wired to a live block-backed provider in the VFS service, so the store is not yet populated from an actual on-disk journal. The current DATA-target rule also remains conservative and rejects data blocks allocated by an uncheckpointed transaction until committed bitmap updates can be interpreted.
 
 ## Explicit non-goals
 
 This is not a writable filesystem. It does not:
-- enforce VFS-service-private memory ownership/isolation for the verified snapshot (the helper returns a caller-managed copy and does not create a cryptographic signature);
+- wire the verified snapshot builder to a live block-backed ext4 journal provider and commit its actual output to the VFS-private store;
 - interpret committed bitmap updates so newly allocated DATA targets can be admitted safely;
 - replay JBD2 transactions, prove idempotence and durable write/FLUSH ordering;
 - write blocks or change inode/directory metadata;
