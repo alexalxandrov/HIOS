@@ -1678,6 +1678,10 @@ hios_ext4_status_t hios_ext4_journal_reader_build_recovery_snapshot(
     if (parse_status != HIOS_JBD2_OK) {
         memset(snapshot, 0, sizeof(*snapshot));
         memset(snapshot_entries, 0, snapshot_bytes);
+        if (parse_status == HIOS_JBD2_UNSUPPORTED_FEATURE ||
+            parse_status == HIOS_JBD2_UNSUPPORTED_VERSION ||
+            parse_status == HIOS_JBD2_BAD_CHECKSUM_PROFILE)
+            return HIOS_EXT4_UNSUPPORTED;
         return HIOS_EXT4_CORRUPT_METADATA;
     }
 
@@ -1705,6 +1709,10 @@ hios_ext4_status_t hios_ext4_journal_reader_build_recovery_snapshot(
             return HIOS_EXT4_BUFFER_TOO_SMALL;
         if (scan_status == HIOS_JBD2_IO_ERROR)
             return HIOS_EXT4_BLOCK_ERROR;
+        if (scan_status == HIOS_JBD2_UNSUPPORTED_FEATURE ||
+            scan_status == HIOS_JBD2_UNSUPPORTED_VERSION ||
+            scan_status == HIOS_JBD2_BAD_CHECKSUM_PROFILE)
+            return HIOS_EXT4_UNSUPPORTED;
         return HIOS_EXT4_CORRUPT_METADATA;
     }
 
