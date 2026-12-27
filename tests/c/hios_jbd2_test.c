@@ -224,6 +224,432 @@ static int test_rejects_short_input_and_checksum_conflicts(void)
     return 0;
 }
 
+
+#define SCAN_IMAGE_BLOCKS 32u
+#define SCAN_FS_BLOCKS 64u
+
+typedef struct {
+    uint8_t blocks[SCAN_IMAGE_BLOCKS][4096];
+    uint32_t block_size;
+    uint32_t fail_block;
+    uint8_t fail_enabled;
+} scan_memory_t;
+
+static uint32_t test_crc32c_update(
+    uint32_t crc, const uint8_t *bytes, size_t length)
+{
+    for (size_t i = 0u; i < length; ++i) {
+        crc ^= bytes[i];
+        for (uint32_t bit = 0u; bit < 8u; ++bit) {
+            const uint32_t mask = 0u - (crc & 1u);
+            crc = (crc >> 1u) ^ (UINT32_C(0x82f63b78) & mask);
+        }
+    }
+    return crc;
+}
+
+static uint32_t test_crc32c_zero_word(
+    uint32_t seed, const uint8_t *bytes, uint32_t length, uint32_t offset)
+{
+    static const uint8_t zeros[4] = {0u, 0u, 0u, 0u};
+    uint32_t crc = test_crc32c_update(seed, bytes, offset);
+    crc = test_crc32c_update(crc, zeros, sizeof(zeros));
+    return test_crc32c_update(crc, bytes + offset + 4u, length - offset - 4u);
+}
+
+static uint32_t test_jbd2_seed(void)
+{
+    return test_crc32c_update(UINT32_MAX, expected_uuid, sizeof(expected_uuid));
+}
+
+static uint32_t test_ring_next(uint32_t block)
+{
+    ++block;
+    return block >= 16u ? 1u : block;
+}
+
+static int scan_memory_read(
+    void *context, uint32_t journal_block, void *destination,
+    size_t destination_bytes)
+{
+    scan_memory_t *memory = context;
+    if (memory == NULL || destination == NULL ||
+        journal_block >= SCAN_IMAGE_BLOCKS ||
+        destination_bytes != memory->block_size ||
+        (memory->fail_enabled != 0u && journal_block == memory->fail_block))
+        return -1;
+    memcpy(destination, memory->blocks[journal_block], memory->block_size);
+    return 0;
+}
+
+static void scan_make_header(
+    uint8_t *block, uint32_t block_size,
+    uint32_t type, uint32_t sequence)
+{
+    memset(block, 0, block_size);
+    put_be32(block, HIOS_JBD2_MAGIC);
+    put_be32(block + 4u, type);
+    put_be32(block + 8u, sequence);
+}
+
+static void scan_finish_metadata_checksum(
+    uint8_t *block, uint32_t block_size, uint32_t zero_offset)
+{
+    put_be32(block + zero_offset,
+             test_crc32c_zero_word(test_jbd2_seed(), block,
+                                   block_size, zero_offset));
+}
+
+static void scan_make_data_block(
+    scan_memory_t *memory, uint32_t data_block, uint32_t sequence)
+{
+    uint8_t sequence_bytes[4] = {
+        (uint8_t)(sequence >> 24), (uint8_t)(sequence >> 16),
+        (uint8_t)(sequence >> 8), (uint8_t)sequence
+    };
+    uint8_t *payload = memory->blocks[data_block];
+    for (uint32_t i = 0u; i < memory->block_size; ++i)
+        payload[i] = (uint8_t)((i * 13u + data_block) & 0xffu);
+    uint32_t checksum = test_crc32c_update(
+        test_jbd2_seed(), sequence_bytes, sizeof(sequence_bytes));
+    (void)test_crc32c_update(checksum, payload, memory->block_size);
+}
+
+static uint32_t scan_data_checksum(
+    const scan_memory_t *memory, uint32_t data_block, uint32_t sequence)
+{
+    uint8_t sequence_bytes[4] = {
+        (uint8_t)(sequence >> 24), (uint8_t)(sequence >> 16),
+        (uint8_t)(sequence >> 8), (uint8_t)sequence
+    };
+    uint32_t checksum = test_crc32c_update(
+        test_jbd2_seed(), sequence_bytes, sizeof(sequence_bytes));
+    return test_crc32c_update(
+        checksum, memory->blocks[data_block], memory->block_size);
+}
+
+static void scan_build_v3_descriptor(
+    scan_memory_t *memory,
+    uint32_t descriptor_block,
+    uint32_t sequence,
+    const uint32_t *targets,
+    uint32_t tag_count,
+    uint32_t first_data_block)
+{
+    uint8_t *descriptor = memory->blocks[descriptor_block];
+    scan_make_header(descriptor, memory->block_size,
+                     HIOS_JBD2_DESCRIPTOR_BLOCK, sequence);
+    uint32_t offset = HIOS_JBD2_BLOCK_HEADER_BYTES;
+    uint32_t data_block = first_data_block;
+    for (uint32_t i = 0u; i < tag_count; ++i) {
+        put_be32(descriptor + offset, targets[i]);
+        put_be32(descriptor + offset + 4u,
+                 (i + 1u == tag_count ? JBD2_TAG_FLAG_LAST : 0u));
+        offset += 12u;
+        if (i == 0u) {
+            memcpy(descriptor + offset, expected_uuid, sizeof(expected_uuid));
+            offset += sizeof(expected_uuid);
+        } else {
+            put_be32(descriptor + offset - 8u,
+                     JBD2_TAG_FLAG_SAME_UUID |
+                     (i + 1u == tag_count ? JBD2_TAG_FLAG_LAST : 0u));
+        }
+        scan_make_data_block(memory, data_block, sequence);
+        put_be32(descriptor + offset - 12u,
+                 targets[i]);
+        /* Tag checksum sits at byte eight of the v3 tag. */
+        put_be32(descriptor + offset - 4u,
+                 scan_data_checksum(memory, data_block, sequence));
+        offset = offset;
+        data_block = test_ring_next(data_block);
+    }
+    scan_finish_metadata_checksum(
+        descriptor, memory->block_size, memory->block_size - 4u);
+}
+
+static void scan_build_v2_descriptor(
+    scan_memory_t *memory,
+    uint32_t descriptor_block,
+    uint32_t sequence,
+    uint32_t target,
+    uint32_t data_block)
+{
+    uint8_t *descriptor = memory->blocks[descriptor_block];
+    scan_make_header(descriptor, memory->block_size,
+                     HIOS_JBD2_DESCRIPTOR_BLOCK, sequence);
+    put_be32(descriptor + 12u, target);
+    scan_make_data_block(memory, data_block, sequence);
+    put_be16(descriptor + 16u,
+             (uint16_t)scan_data_checksum(memory, data_block, sequence));
+    put_be16(descriptor + 18u, (uint16_t)JBD2_TAG_FLAG_LAST);
+    memcpy(descriptor + 20u, expected_uuid, sizeof(expected_uuid));
+    scan_finish_metadata_checksum(
+        descriptor, memory->block_size, memory->block_size - 4u);
+}
+
+static void scan_build_revoke(
+    scan_memory_t *memory, uint32_t journal_block,
+    uint32_t sequence, uint32_t target)
+{
+    uint8_t *block = memory->blocks[journal_block];
+    scan_make_header(block, memory->block_size,
+                     HIOS_JBD2_REVOKE_BLOCK, sequence);
+    put_be32(block + 12u, JBD2_REVOKE_HEADER_BYTES + 4u);
+    put_be32(block + JBD2_REVOKE_HEADER_BYTES, target);
+    scan_finish_metadata_checksum(
+        block, memory->block_size, memory->block_size - 4u);
+}
+
+static void scan_build_commit(
+    scan_memory_t *memory, uint32_t journal_block, uint32_t sequence)
+{
+    uint8_t *block = memory->blocks[journal_block];
+    scan_make_header(block, memory->block_size,
+                     HIOS_JBD2_COMMIT_BLOCK, sequence);
+    /* checksum-v2/v3 commit header has zero type and size fields. */
+    scan_finish_metadata_checksum(block, memory->block_size, 0x10u);
+}
+
+static hios_jbd2_superblock_info_t scan_superblock_info(uint32_t checksum_v3)
+{
+    hios_jbd2_superblock_info_t info;
+    memset(&info, 0, sizeof(info));
+    info.block_size = 1024u;
+    info.max_length_blocks = 16u;
+    info.first_log_block = 1u;
+    info.sequence = 7u;
+    info.start_block = 2u;
+    info.feature_incompat = HIOS_JBD2_INCOMPAT_REVOKE |
+        (checksum_v3 != 0u ? HIOS_JBD2_INCOMPAT_CSUM_V3
+                           : HIOS_JBD2_INCOMPAT_CSUM_V2);
+    info.number_of_users = 1u;
+    info.checksum_type = 4u;
+    info.has_checksum_features = 1u;
+    info.checksum_verified = 1u;
+    memcpy(info.uuid, expected_uuid, sizeof(info.uuid));
+    return info;
+}
+
+static hios_jbd2_scan_request_t scan_request(
+    const hios_jbd2_superblock_info_t *info,
+    scan_memory_t *memory,
+    uint8_t *workspace,
+    size_t workspace_bytes)
+{
+    hios_jbd2_scan_request_t request;
+    memset(&request, 0, sizeof(request));
+    request.superblock = info;
+    request.filesystem_block_count = SCAN_FS_BLOCKS;
+    request.max_scan_blocks = 14u;
+    request.context = memory;
+    request.read_block = scan_memory_read;
+    request.workspace = workspace;
+    request.workspace_bytes = workspace_bytes;
+    return request;
+}
+
+static int test_scans_one_committed_v3_transaction(void)
+{
+    scan_memory_t memory;
+    uint8_t workspace[2048];
+    uint32_t targets[1] = {9u};
+    hios_jbd2_superblock_info_t info = scan_superblock_info(1u);
+    hios_jbd2_scan_result_t result;
+    memset(&memory, 0, sizeof(memory));
+    memory.block_size = info.block_size;
+    scan_build_v3_descriptor(&memory, 2u, 7u, targets, 1u, 3u);
+    scan_build_commit(&memory, 4u, 7u);
+    hios_jbd2_scan_request_t request =
+        scan_request(&info, &memory, workspace, sizeof(workspace));
+    CHECK(hios_jbd2_scan_log(&request, &result) == HIOS_JBD2_OK);
+    CHECK(result.transactions_committed == 1u);
+    CHECK(result.descriptor_blocks == 1u);
+    CHECK(result.data_blocks == 1u);
+    CHECK(result.revoke_blocks == 0u);
+    CHECK(result.last_committed_sequence == 7u);
+    CHECK(result.reached_end == 1u);
+    CHECK(result.incomplete_tail == 0u);
+    return 0;
+}
+
+static int test_scans_wrapped_v2_transaction_with_revoke(void)
+{
+    scan_memory_t memory;
+    uint8_t workspace[2048];
+    hios_jbd2_superblock_info_t info = scan_superblock_info(0u);
+    hios_jbd2_scan_result_t result;
+    memset(&memory, 0, sizeof(memory));
+    memory.block_size = info.block_size;
+    info.start_block = 14u;
+    info.sequence = 19u;
+    scan_build_v2_descriptor(&memory, 14u, 19u, 10u, 15u);
+    scan_build_revoke(&memory, 1u, 19u, 11u);
+    scan_build_commit(&memory, 2u, 19u);
+    hios_jbd2_scan_request_t request =
+        scan_request(&info, &memory, workspace, sizeof(workspace));
+    CHECK(hios_jbd2_scan_log(&request, &result) == HIOS_JBD2_OK);
+    CHECK(result.transactions_committed == 1u);
+    CHECK(result.descriptor_blocks == 1u);
+    CHECK(result.data_blocks == 1u);
+    CHECK(result.revoke_blocks == 1u);
+    CHECK(result.revoked_blocks == 1u);
+    CHECK(result.last_committed_sequence == 19u);
+    CHECK(result.reached_end == 1u);
+    return 0;
+}
+
+static int test_reports_incomplete_tail_without_committing_it(void)
+{
+    scan_memory_t memory;
+    uint8_t workspace[2048];
+    uint32_t targets[1] = {9u};
+    hios_jbd2_superblock_info_t info = scan_superblock_info(1u);
+    hios_jbd2_scan_result_t result;
+    memset(&memory, 0, sizeof(memory));
+    memory.block_size = info.block_size;
+    scan_build_v3_descriptor(&memory, 2u, 7u, targets, 1u, 3u);
+    hios_jbd2_scan_request_t request =
+        scan_request(&info, &memory, workspace, sizeof(workspace));
+    CHECK(hios_jbd2_scan_log(&request, &result) == HIOS_JBD2_OK);
+    CHECK(result.transactions_committed == 0u);
+    CHECK(result.data_blocks == 0u);
+    CHECK(result.incomplete_tail == 1u);
+    CHECK(result.reached_end == 0u);
+    return 0;
+}
+
+static int test_rejects_descriptor_data_revoke_and_commit_checksums(void)
+{
+    scan_memory_t memory;
+    uint8_t workspace[2048];
+    uint32_t targets[1] = {9u};
+    hios_jbd2_superblock_info_t info = scan_superblock_info(1u);
+    hios_jbd2_scan_result_t result;
+    hios_jbd2_scan_request_t request;
+
+    memset(&memory, 0, sizeof(memory));
+    memory.block_size = info.block_size;
+    scan_build_v3_descriptor(&memory, 2u, 7u, targets, 1u, 3u);
+    scan_build_commit(&memory, 4u, 7u);
+    memory.blocks[2u][40u] ^= 1u;
+    request = scan_request(&info, &memory, workspace, sizeof(workspace));
+    CHECK(hios_jbd2_scan_log(&request, &result) ==
+          HIOS_JBD2_CHECKSUM_MISMATCH);
+
+    memset(&memory, 0, sizeof(memory));
+    memory.block_size = info.block_size;
+    scan_build_v3_descriptor(&memory, 2u, 7u, targets, 1u, 3u);
+    scan_build_commit(&memory, 4u, 7u);
+    memory.blocks[3u][30u] ^= 1u;
+    /* Recalculate descriptor CRC so this specifically tests the data tag. */
+    scan_finish_metadata_checksum(
+        memory.blocks[2u], memory.block_size, memory.block_size - 4u);
+    request = scan_request(&info, &memory, workspace, sizeof(workspace));
+    CHECK(hios_jbd2_scan_log(&request, &result) ==
+          HIOS_JBD2_CHECKSUM_MISMATCH);
+
+    memset(&memory, 0, sizeof(memory));
+    memory.block_size = info.block_size;
+    scan_build_v3_descriptor(&memory, 2u, 7u, targets, 1u, 3u);
+    scan_build_revoke(&memory, 4u, 7u, 11u);
+    scan_build_commit(&memory, 5u, 7u);
+    memory.blocks[4u][100u] ^= 1u;
+    request = scan_request(&info, &memory, workspace, sizeof(workspace));
+    CHECK(hios_jbd2_scan_log(&request, &result) ==
+          HIOS_JBD2_CHECKSUM_MISMATCH);
+
+    memset(&memory, 0, sizeof(memory));
+    memory.block_size = info.block_size;
+    scan_build_v3_descriptor(&memory, 2u, 7u, targets, 1u, 3u);
+    scan_build_commit(&memory, 4u, 7u);
+    memory.blocks[4u][100u] ^= 1u;
+    request = scan_request(&info, &memory, workspace, sizeof(workspace));
+    CHECK(hios_jbd2_scan_log(&request, &result) ==
+          HIOS_JBD2_CHECKSUM_MISMATCH);
+    return 0;
+}
+
+static int test_rejects_bad_tags_features_and_sequence(void)
+{
+    scan_memory_t memory;
+    uint8_t workspace[2048];
+    uint32_t targets[1] = {9u};
+    hios_jbd2_superblock_info_t info = scan_superblock_info(1u);
+    hios_jbd2_scan_result_t result;
+    hios_jbd2_scan_request_t request;
+
+    memset(&memory, 0, sizeof(memory));
+    memory.block_size = info.block_size;
+    scan_build_v3_descriptor(&memory, 2u, 7u, targets, 1u, 3u);
+    scan_build_commit(&memory, 4u, 7u);
+    put_be32(memory.blocks[2u] + 16u, UINT32_C(0x00000080));
+    scan_finish_metadata_checksum(
+        memory.blocks[2u], memory.block_size, memory.block_size - 4u);
+    request = scan_request(&info, &memory, workspace, sizeof(workspace));
+    CHECK(hios_jbd2_scan_log(&request, &result) == HIOS_JBD2_BAD_RECORD);
+
+    memset(&memory, 0, sizeof(memory));
+    memory.block_size = info.block_size;
+    scan_build_v3_descriptor(&memory, 2u, 7u, targets, 1u, 3u);
+    put_be32(memory.blocks[2u] + 24u, UINT32_C(0xff));
+    scan_finish_metadata_checksum(
+        memory.blocks[2u], memory.block_size, memory.block_size - 4u);
+    request = scan_request(&info, &memory, workspace, sizeof(workspace));
+    CHECK(hios_jbd2_scan_log(&request, &result) == HIOS_JBD2_UUID_MISMATCH);
+
+    memset(&memory, 0, sizeof(memory));
+    memory.block_size = info.block_size;
+    scan_make_header(memory.blocks[2u], memory.block_size,
+                     HIOS_JBD2_DESCRIPTOR_BLOCK, 8u);
+    request = scan_request(&info, &memory, workspace, sizeof(workspace));
+    CHECK(hios_jbd2_scan_log(&request, &result) == HIOS_JBD2_BAD_RECORD);
+
+    info = scan_superblock_info(1u);
+    info.feature_incompat |= HIOS_JBD2_INCOMPAT_ASYNC_COMMIT;
+    request = scan_request(&info, &memory, workspace, sizeof(workspace));
+    CHECK(hios_jbd2_scan_log(&request, &result) ==
+          HIOS_JBD2_UNSUPPORTED_FEATURE);
+    return 0;
+}
+
+static int test_scan_limits_io_failure_empty_and_bad_workspace(void)
+{
+    scan_memory_t memory;
+    uint8_t workspace[2048];
+    uint32_t targets[1] = {9u};
+    hios_jbd2_superblock_info_t info = scan_superblock_info(1u);
+    hios_jbd2_scan_result_t result;
+    hios_jbd2_scan_request_t request;
+    memset(&memory, 0, sizeof(memory));
+    memory.block_size = info.block_size;
+    scan_build_v3_descriptor(&memory, 2u, 7u, targets, 1u, 3u);
+    scan_build_commit(&memory, 4u, 7u);
+
+    request = scan_request(&info, &memory, workspace, sizeof(workspace));
+    request.max_scan_blocks = 2u;
+    CHECK(hios_jbd2_scan_log(&request, &result) == HIOS_JBD2_OK);
+    CHECK(result.scan_limit_reached == 1u);
+    CHECK(result.incomplete_tail == 1u);
+    CHECK(result.transactions_committed == 0u);
+
+    request = scan_request(&info, &memory, workspace, sizeof(workspace));
+    memory.fail_enabled = 1u;
+    memory.fail_block = 3u;
+    CHECK(hios_jbd2_scan_log(&request, &result) == HIOS_JBD2_IO_ERROR);
+
+    memory.fail_enabled = 0u;
+    info.start_block = 0u;
+    request = scan_request(&info, &memory, workspace, sizeof(workspace));
+    CHECK(hios_jbd2_scan_log(&request, &result) == HIOS_JBD2_OK);
+    CHECK(result.empty == 1u && result.reached_end == 1u);
+
+    info.start_block = 2u;
+    request = scan_request(&info, &memory, workspace, sizeof(workspace));
+    request.workspace_bytes = 1024u;
+    CHECK(hios_jbd2_scan_log(&request, &result) == HIOS_JBD2_BAD_ARGUMENT);
+    return 0;
+}
+
 int main(void)
 {
     if (test_parses_structural_fields_without_claiming_clean() != 0 ||
@@ -232,7 +658,13 @@ int main(void)
         test_checksum_profile_conflicts() != 0 ||
         test_rejects_invalid_identity_version_and_features() != 0 ||
         test_rejects_bad_geometry_and_limits() != 0 ||
-        test_rejects_short_input_and_checksum_conflicts() != 0)
+        test_rejects_short_input_and_checksum_conflicts() != 0 ||
+        test_scans_one_committed_v3_transaction() != 0 ||
+        test_scans_wrapped_v2_transaction_with_revoke() != 0 ||
+        test_reports_incomplete_tail_without_committing_it() != 0 ||
+        test_rejects_descriptor_data_revoke_and_commit_checksums() != 0 ||
+        test_rejects_bad_tags_features_and_sequence() != 0 ||
+        test_scan_limits_io_failure_empty_and_bad_workspace() != 0)
         return 1;
     printf("HIOS_JBD2_SUPERBLOCK_TEST_PASS checks=%u\n", checks);
     return 0;

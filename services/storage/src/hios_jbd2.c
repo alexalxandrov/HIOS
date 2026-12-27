@@ -164,3 +164,364 @@ hios_jbd2_status_t hios_jbd2_parse_superblock(
     *result = candidate;
     return HIOS_JBD2_OK;
 }
+
+#define JBD2_TAG_FLAG_ESCAPE UINT32_C(0x00000001)
+#define JBD2_TAG_FLAG_SAME_UUID UINT32_C(0x00000002)
+#define JBD2_TAG_FLAG_DELETED UINT32_C(0x00000004)
+#define JBD2_TAG_FLAG_LAST UINT32_C(0x00000008)
+#define JBD2_TAG_FLAGS_ALLOWED UINT32_C(0x0000000f)
+#define JBD2_COMMIT_CHECKSUM_OFFSET UINT32_C(0x10)
+#define JBD2_REVOKE_HEADER_BYTES UINT32_C(16)
+
+static uint16_t read_be16(const uint8_t *bytes)
+{
+    return (uint16_t)(((uint16_t)bytes[0] << 8) | (uint16_t)bytes[1]);
+}
+
+static uint32_t jbd2_crc32c_zero_word(
+    uint32_t seed,
+    const uint8_t *bytes,
+    uint32_t length,
+    uint32_t zero_offset)
+{
+    static const uint8_t zeros[4] = {0u, 0u, 0u, 0u};
+    uint32_t crc;
+    if (zero_offset > length || length - zero_offset < sizeof(zeros))
+        return 0u;
+    crc = crc32c_update(seed, bytes, zero_offset);
+    crc = crc32c_update(crc, zeros, sizeof(zeros));
+    return crc32c_update(
+        crc, bytes + zero_offset + sizeof(zeros),
+        length - zero_offset - (uint32_t)sizeof(zeros));
+}
+
+static uint32_t jbd2_crc32c_seed(const uint8_t uuid[16])
+{
+    return crc32c_update(UINT32_MAX, uuid, 16u);
+}
+
+static uint32_t jbd2_ring_next(
+    const hios_jbd2_superblock_info_t *superblock,
+    uint32_t journal_block)
+{
+    ++journal_block;
+    if (journal_block >= superblock->max_length_blocks)
+        journal_block = superblock->first_log_block;
+    return journal_block;
+}
+
+/* Returns 0 on read, 1 when the explicit scan budget is exhausted. */
+static int jbd2_scan_read_block(
+    const hios_jbd2_scan_request_t *request,
+    uint32_t journal_block,
+    uint8_t *destination,
+    uint32_t *blocks_scanned)
+{
+    const hios_jbd2_superblock_info_t *superblock = request->superblock;
+    if (*blocks_scanned >= request->max_scan_blocks)
+        return 1;
+    if (journal_block < superblock->first_log_block ||
+        journal_block >= superblock->max_length_blocks)
+        return HIOS_JBD2_BAD_RECORD;
+    if (request->read_block(request->context, journal_block, destination,
+                            superblock->block_size) != 0)
+        return HIOS_JBD2_IO_ERROR;
+    ++*blocks_scanned;
+    return 0;
+}
+
+static hios_jbd2_status_t jbd2_validate_scan_profile(
+    const hios_jbd2_superblock_info_t *superblock)
+{
+    const uint32_t checksum_mask =
+        HIOS_JBD2_INCOMPAT_CSUM_V2 | HIOS_JBD2_INCOMPAT_CSUM_V3;
+    const uint32_t checksum_features =
+        superblock->feature_incompat & checksum_mask;
+    const uint32_t expected_incompat =
+        HIOS_JBD2_INCOMPAT_REVOKE | checksum_features;
+
+    if (superblock->feature_compat != 0u ||
+        superblock->feature_ro_compat != 0u ||
+        checksum_features == 0u ||
+        checksum_features == checksum_mask ||
+        superblock->feature_incompat != expected_incompat ||
+        superblock->checksum_verified == 0u ||
+        superblock->has_checksum_features == 0u ||
+        superblock->number_of_fast_commit_blocks != 0u ||
+        superblock->error_code != 0u)
+        return HIOS_JBD2_UNSUPPORTED_FEATURE;
+    return HIOS_JBD2_OK;
+}
+
+static hios_jbd2_status_t jbd2_scan_descriptor(
+    const hios_jbd2_scan_request_t *request,
+    uint32_t sequence,
+    uint32_t *next_block,
+    uint32_t *blocks_scanned,
+    uint8_t *descriptor_bytes,
+    uint8_t *data_bytes,
+    uint32_t *data_blocks)
+{
+    const hios_jbd2_superblock_info_t *superblock = request->superblock;
+    const uint32_t block_size = superblock->block_size;
+    const uint32_t checksum_seed = jbd2_crc32c_seed(superblock->uuid);
+    const uint32_t descriptor_tail = block_size - 4u;
+    const int checksum_v3 =
+        (superblock->feature_incompat & HIOS_JBD2_INCOMPAT_CSUM_V3) != 0u;
+    const uint32_t tag_bytes = checksum_v3 ? 12u : 8u;
+    uint32_t offset = HIOS_JBD2_BLOCK_HEADER_BYTES;
+    uint32_t data_count = 0u;
+    int first_tag = 1;
+    int found_last_tag = 0;
+
+    const uint32_t provided_descriptor_checksum =
+        read_be32(descriptor_bytes + descriptor_tail);
+    const uint32_t calculated_descriptor_checksum =
+        jbd2_crc32c_zero_word(checksum_seed, descriptor_bytes, block_size,
+                              descriptor_tail);
+    if (provided_descriptor_checksum != calculated_descriptor_checksum)
+        return HIOS_JBD2_CHECKSUM_MISMATCH;
+
+    while (offset <= descriptor_tail &&
+           tag_bytes <= descriptor_tail - offset) {
+        const uint8_t *tag = descriptor_bytes + offset;
+        const uint32_t target_block = read_be32(tag);
+        const uint32_t flags = checksum_v3
+            ? read_be32(tag + 4u)
+            : (uint32_t)read_be16(tag + 6u);
+        const uint32_t data_checksum = checksum_v3
+            ? read_be32(tag + 8u)
+            : (uint32_t)read_be16(tag + 4u);
+
+        if ((flags & ~JBD2_TAG_FLAGS_ALLOWED) != 0u ||
+            (flags & JBD2_TAG_FLAG_DELETED) != 0u ||
+            target_block == 0u ||
+            target_block >= request->filesystem_block_count)
+            return HIOS_JBD2_BAD_RECORD;
+        if (first_tag && (flags & JBD2_TAG_FLAG_SAME_UUID) != 0u)
+            return HIOS_JBD2_BAD_RECORD;
+
+        offset += tag_bytes;
+        if ((flags & JBD2_TAG_FLAG_SAME_UUID) == 0u) {
+            if (offset > descriptor_tail || descriptor_tail - offset < 16u)
+                return HIOS_JBD2_BAD_RECORD;
+            if (memcmp(descriptor_bytes + offset, superblock->uuid, 16u) != 0)
+                return HIOS_JBD2_UUID_MISMATCH;
+            offset += 16u;
+        }
+
+        const int read_status = jbd2_scan_read_block(
+            request, *next_block, data_bytes, blocks_scanned);
+        if (read_status == 1)
+            return (hios_jbd2_status_t)1;
+        if (read_status < 0)
+            return (hios_jbd2_status_t)read_status;
+
+        uint8_t sequence_bytes[4] = {
+            (uint8_t)(sequence >> 24),
+            (uint8_t)(sequence >> 16),
+            (uint8_t)(sequence >> 8),
+            (uint8_t)sequence
+        };
+        uint32_t calculated_data_checksum =
+            crc32c_update(checksum_seed, sequence_bytes,
+                          sizeof(sequence_bytes));
+        calculated_data_checksum =
+            crc32c_update(calculated_data_checksum, data_bytes, block_size);
+        if (checksum_v3) {
+            if (data_checksum != calculated_data_checksum)
+                return HIOS_JBD2_CHECKSUM_MISMATCH;
+        } else if (data_checksum != (calculated_data_checksum & UINT32_C(0xffff))) {
+            return HIOS_JBD2_CHECKSUM_MISMATCH;
+        }
+
+        ++data_count;
+        *next_block = jbd2_ring_next(superblock, *next_block);
+        if ((flags & JBD2_TAG_FLAG_LAST) != 0u) {
+            found_last_tag = 1;
+            break;
+        }
+        first_tag = 0;
+    }
+
+    if (!found_last_tag || data_count == 0u)
+        return HIOS_JBD2_BAD_RECORD;
+    *data_blocks = data_count;
+    return HIOS_JBD2_OK;
+}
+
+static hios_jbd2_status_t jbd2_scan_revoke(
+    const hios_jbd2_scan_request_t *request,
+    const uint8_t *block,
+    uint32_t *revoked_count)
+{
+    const hios_jbd2_superblock_info_t *superblock = request->superblock;
+    const uint32_t block_size = superblock->block_size;
+    const uint32_t checksum_seed = jbd2_crc32c_seed(superblock->uuid);
+    const uint32_t tail_offset = block_size - 4u;
+    const uint32_t used_bytes = read_be32(block + 12u);
+    if (read_be32(block + tail_offset) !=
+        jbd2_crc32c_zero_word(checksum_seed, block, block_size, tail_offset))
+        return HIOS_JBD2_CHECKSUM_MISMATCH;
+    if (used_bytes < JBD2_REVOKE_HEADER_BYTES ||
+        used_bytes > tail_offset ||
+        ((used_bytes - JBD2_REVOKE_HEADER_BYTES) % 4u) != 0u)
+        return HIOS_JBD2_BAD_RECORD;
+
+    const uint32_t count =
+        (used_bytes - JBD2_REVOKE_HEADER_BYTES) / 4u;
+    for (uint32_t index = 0u; index < count; ++index) {
+        const uint32_t revoked_block =
+            read_be32(block + JBD2_REVOKE_HEADER_BYTES + index * 4u);
+        if (revoked_block == 0u ||
+            revoked_block >= request->filesystem_block_count)
+            return HIOS_JBD2_BAD_RECORD;
+    }
+    *revoked_count = count;
+    return HIOS_JBD2_OK;
+}
+
+static hios_jbd2_status_t jbd2_scan_commit(
+    const hios_jbd2_superblock_info_t *superblock,
+    const uint8_t *block)
+{
+    const uint32_t checksum_seed = jbd2_crc32c_seed(superblock->uuid);
+    if (block[12u] != 0u || block[13u] != 0u)
+        return HIOS_JBD2_BAD_RECORD;
+    if (read_be32(block + JBD2_COMMIT_CHECKSUM_OFFSET) !=
+        jbd2_crc32c_zero_word(checksum_seed, block,
+                              superblock->block_size,
+                              JBD2_COMMIT_CHECKSUM_OFFSET))
+        return HIOS_JBD2_CHECKSUM_MISMATCH;
+    return HIOS_JBD2_OK;
+}
+
+hios_jbd2_status_t hios_jbd2_scan_log(
+    const hios_jbd2_scan_request_t *request,
+    hios_jbd2_scan_result_t *result)
+{
+    if (result == NULL) return HIOS_JBD2_BAD_ARGUMENT;
+    memset(result, 0, sizeof(*result));
+    if (request == NULL || request->superblock == NULL ||
+        request->read_block == NULL || request->workspace == NULL ||
+        request->filesystem_block_count == 0u ||
+        request->max_scan_blocks == 0u ||
+        request->max_scan_blocks > HIOS_JBD2_MAX_SCAN_BLOCKS)
+        return HIOS_JBD2_BAD_ARGUMENT;
+
+    const hios_jbd2_superblock_info_t *superblock = request->superblock;
+    const uint32_t block_size = superblock->block_size;
+    if (!is_supported_block_size(block_size) ||
+        request->workspace_bytes < (size_t)block_size * 2u ||
+        superblock->first_log_block == 0u ||
+        superblock->first_log_block >= superblock->max_length_blocks ||
+        superblock->max_length_blocks <= superblock->first_log_block)
+        return HIOS_JBD2_BAD_ARGUMENT;
+
+    const uint32_t ring_capacity =
+        superblock->max_length_blocks - superblock->first_log_block;
+    if (request->max_scan_blocks > ring_capacity)
+        return HIOS_JBD2_BAD_ARGUMENT;
+
+    hios_jbd2_status_t status = jbd2_validate_scan_profile(superblock);
+    if (status != HIOS_JBD2_OK) return status;
+
+    hios_jbd2_scan_result_t candidate;
+    memset(&candidate, 0, sizeof(candidate));
+    if (superblock->start_block == 0u) {
+        candidate.empty = 1u;
+        candidate.reached_end = 1u;
+        *result = candidate;
+        return HIOS_JBD2_OK;
+    }
+    if (superblock->start_block < superblock->first_log_block ||
+        superblock->start_block >= superblock->max_length_blocks)
+        return HIOS_JBD2_BAD_RECORD;
+
+    uint8_t *record_bytes = request->workspace;
+    uint8_t *data_bytes = record_bytes + block_size;
+    uint32_t next_block = superblock->start_block;
+    uint32_t expected_sequence = superblock->sequence;
+    uint32_t pending_descriptor_blocks = 0u;
+    uint32_t pending_data_blocks = 0u;
+    uint32_t pending_revoke_blocks = 0u;
+    uint32_t pending_revoked_blocks = 0u;
+    int pending_transaction = 0;
+    int saw_valid_header = 0;
+
+    for (;;) {
+        const int read_status = jbd2_scan_read_block(
+            request, next_block, record_bytes,
+            &candidate.journal_blocks_scanned);
+        if (read_status == 1) {
+            candidate.scan_limit_reached = 1u;
+            if (pending_transaction) candidate.incomplete_tail = 1u;
+            break;
+        }
+        if (read_status < 0)
+            return (hios_jbd2_status_t)read_status;
+
+        const uint32_t magic = read_be32(record_bytes);
+        const uint32_t block_type = read_be32(record_bytes + 4u);
+        const uint32_t sequence = read_be32(record_bytes + 8u);
+        if (magic != HIOS_JBD2_MAGIC || sequence != expected_sequence) {
+            if (!saw_valid_header)
+                return HIOS_JBD2_BAD_RECORD;
+            if (pending_transaction) candidate.incomplete_tail = 1u;
+            else candidate.reached_end = 1u;
+            break;
+        }
+        saw_valid_header = 1;
+        pending_transaction = 1;
+        const uint32_t current_block = next_block;
+        next_block = jbd2_ring_next(superblock, next_block);
+
+        if (block_type == HIOS_JBD2_DESCRIPTOR_BLOCK) {
+            uint32_t data_count = 0u;
+            status = jbd2_scan_descriptor(
+                request, sequence, &next_block,
+                &candidate.journal_blocks_scanned,
+                record_bytes, data_bytes, &data_count);
+            if ((int)status == 1) {
+                candidate.scan_limit_reached = 1u;
+                candidate.incomplete_tail = 1u;
+                break;
+            }
+            if (status != HIOS_JBD2_OK)
+                return status;
+            (void)current_block;
+            ++pending_descriptor_blocks;
+            pending_data_blocks += data_count;
+        } else if (block_type == HIOS_JBD2_REVOKE_BLOCK) {
+            uint32_t revoked_count = 0u;
+            status = jbd2_scan_revoke(request, record_bytes, &revoked_count);
+            if (status != HIOS_JBD2_OK) return status;
+            ++pending_revoke_blocks;
+            pending_revoked_blocks += revoked_count;
+        } else if (block_type == HIOS_JBD2_COMMIT_BLOCK) {
+            if (pending_descriptor_blocks == 0u &&
+                pending_revoke_blocks == 0u)
+                return HIOS_JBD2_BAD_RECORD;
+            status = jbd2_scan_commit(superblock, record_bytes);
+            if (status != HIOS_JBD2_OK) return status;
+
+            ++candidate.transactions_committed;
+            candidate.descriptor_blocks += pending_descriptor_blocks;
+            candidate.data_blocks += pending_data_blocks;
+            candidate.revoke_blocks += pending_revoke_blocks;
+            candidate.revoked_blocks += pending_revoked_blocks;
+            candidate.last_committed_sequence = sequence;
+            ++expected_sequence;
+            pending_descriptor_blocks = 0u;
+            pending_data_blocks = 0u;
+            pending_revoke_blocks = 0u;
+            pending_revoked_blocks = 0u;
+            pending_transaction = 0;
+        } else {
+            return HIOS_JBD2_BAD_RECORD;
+        }
+    }
+
+    *result = candidate;
+    return HIOS_JBD2_OK;
+}

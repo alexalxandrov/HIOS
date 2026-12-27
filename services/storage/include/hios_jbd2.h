@@ -18,6 +18,11 @@
 #define HIOS_JBD2_INCOMPAT_CSUM_V2 UINT32_C(0x00000008)
 #define HIOS_JBD2_INCOMPAT_CSUM_V3 UINT32_C(0x00000010)
 #define HIOS_JBD2_INCOMPAT_FAST_COMMIT UINT32_C(0x00000020)
+#define HIOS_JBD2_MAX_SCAN_BLOCKS 32768u
+#define HIOS_JBD2_BLOCK_HEADER_BYTES 12u
+#define HIOS_JBD2_DESCRIPTOR_BLOCK UINT32_C(1)
+#define HIOS_JBD2_COMMIT_BLOCK UINT32_C(2)
+#define HIOS_JBD2_REVOKE_BLOCK UINT32_C(5)
 
 typedef enum {
     HIOS_JBD2_OK = 0,
@@ -28,7 +33,9 @@ typedef enum {
     HIOS_JBD2_UUID_MISMATCH = -5,
     HIOS_JBD2_UNSUPPORTED_FEATURE = -6,
     HIOS_JBD2_BAD_CHECKSUM_PROFILE = -7,
-    HIOS_JBD2_CHECKSUM_MISMATCH = -8
+    HIOS_JBD2_CHECKSUM_MISMATCH = -8,
+    HIOS_JBD2_BAD_RECORD = -9,
+    HIOS_JBD2_IO_ERROR = -10
 } hios_jbd2_status_t;
 
 /*
@@ -75,5 +82,55 @@ hios_jbd2_status_t hios_jbd2_parse_superblock(
     uint64_t journal_file_bytes,
     const uint8_t expected_uuid[16],
     hios_jbd2_superblock_info_t *result);
+
+/*
+ * The scanner's read callback receives a logical JBD2 journal-file block
+ * number (block zero is the JBD2 superblock). It must fill exactly one
+ * journal block and return zero on success. No write callback exists.
+ */
+typedef int (*hios_jbd2_read_block_fn)(
+    void *context,
+    uint32_t journal_block,
+    void *destination,
+    size_t destination_bytes);
+
+typedef struct {
+    const hios_jbd2_superblock_info_t *superblock;
+    uint32_t filesystem_block_count;
+    uint32_t max_scan_blocks;
+    void *context;
+    hios_jbd2_read_block_fn read_block;
+    void *workspace;
+    size_t workspace_bytes;
+} hios_jbd2_scan_request_t;
+
+typedef struct {
+    uint32_t transactions_committed;
+    uint32_t journal_blocks_scanned;
+    uint32_t descriptor_blocks;
+    uint32_t data_blocks;
+    uint32_t revoke_blocks;
+    uint32_t revoked_blocks;
+    uint32_t last_committed_sequence;
+    uint8_t empty;
+    uint8_t reached_end;
+    uint8_t incomplete_tail;
+    uint8_t scan_limit_reached;
+} hios_jbd2_scan_result_t;
+
+/*
+ * Read-only integrity scan of a bounded JBD2 ring. The first supported
+ * profile requires REVOKE plus checksum-v2 or checksum-v3, and rejects
+ * 64-bit tags, async commit, fast commit and legacy checksum-v1. The caller
+ * supplies two block-sized workspace buffers (record + data payload).
+ *
+ * Complete transactions are counted only after a valid commit block. An
+ * uncommitted tail is reported explicitly. This function never creates a
+ * replay plan, changes a block, replays a transaction or declares the
+ * filesystem writable.
+ */
+hios_jbd2_status_t hios_jbd2_scan_log(
+    const hios_jbd2_scan_request_t *request,
+    hios_jbd2_scan_result_t *result);
 
 #endif
