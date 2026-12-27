@@ -64,11 +64,11 @@ int main(void) {
     CHECK(hios_supervisor_registry_handle(&r,1,&bad,&out)==0); CHECK(out.status==HIOS_SUPERVISOR_STATUS_BAD_MESSAGE); CHECK(out.action==HIOS_SUPERVISOR_ACTION_NONE);
     CHECK(hios_supervisor_registry_handle(0,1,&bad,&out)==-1); CHECK(hios_supervisor_registry_handle(&r,1,0,&out)==-1); CHECK(hios_supervisor_registry_handle(&r,1,&bad,0)==-1);
     /*
-     * Display is a third, independently generation-tagged Supervisor
-     * registry entry. This tests lifecycle policy only: it does not claim
-     * that a Display TCB, CSpace/VSpace or GOP capability exists yet.
+     * Display and VFS are independently generation-tagged Supervisor
+     * registry entries. These tests cover lifecycle policy, not a physical
+     * storage backend or a complete filesystem service qualification.
      */
-    CHECK(HIOS_SUPERVISOR_MAX_SERVICES == 3u);
+    CHECK(HIOS_SUPERVISOR_MAX_SERVICES == 4u);
     CHECK(HIOS_SUPERVISOR_SERVICE_DISPLAY_ID == 3u);
     CHECK(call(&r,4,3,0,0,8,0,0,HIOS_SUPERVISOR_ACTION_NONE)==0);
     CHECK(call(&r,2,3,1,1,0,1,1,HIOS_SUPERVISOR_ACTION_NONE)==0);
