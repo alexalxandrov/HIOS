@@ -125,6 +125,7 @@ int main(void)
   }
   const size_t need=hios_gfx_blur_workspace_bytes(&glass,3,2,10,8,2u);
   CHECK(need>0u && need<=sizeof(scratch));
+  CHECK(hios_gfx_blur_workspace_bytes(&glass,3,2,10,8,0u)==0u);
   const uint32_t outside_before=backdrop[0];
   CHECK(hios_gfx_blur_rect(&glass,3,2,10,8,2u,scratch,need-1u)==HIOS_GFX_BUFFER_TOO_SMALL);
   CHECK(backdrop[0]==outside_before);

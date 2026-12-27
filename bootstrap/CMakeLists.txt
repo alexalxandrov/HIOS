@@ -37,6 +37,9 @@ add_executable(hios-bootstrap
     src/hios_fault_injection.c
     src/hios_framebuffer.c
     src/hios_desktop_boot.c
+    ../services/input/src/hios_input.c
+    ../services/input/src/hios_input_ps2.c
+    ../services/input/src/hios_input_i8042.c
     ../services/graphics/src/hios_graphics.c
     ../services/graphics/src/hios_glass.c
     ../services/graphics/src/hios_gfx_damage.c
@@ -66,7 +69,8 @@ target_include_directories(hios-bootstrap PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/include
     ${CMAKE_CURRENT_SOURCE_DIR}/../services/vfs/include
     ${CMAKE_CURRENT_SOURCE_DIR}/../services/storage/include
-    ${CMAKE_CURRENT_SOURCE_DIR}/../services/graphics/include)
+    ${CMAKE_CURRENT_SOURCE_DIR}/../services/graphics/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../services/input/include)
 target_compile_definitions(hios-bootstrap PRIVATE
     HIOS_FAULT_INJECT_OPERATION=${HIOS_FAULT_INJECT_OPERATION}
     HIOS_FAULT_INJECT_OCCURRENCE=${HIOS_FAULT_INJECT_OCCURRENCE}

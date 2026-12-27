@@ -22,6 +22,8 @@
 #include "hios_elf.h"
 #include "hios_framebuffer.h"
 #include "hios_desktop_boot.h"
+#include "hios_input.h"
+#include "hios_input_i8042.h"
 #include "hios_guardian_policy.h"
 #include "hios_resource_accounting.h"
 #include "hios_tsc_frequency.h"
@@ -146,6 +148,21 @@ static seL4_Word hios_display_next_sequence;
 static bool hios_display_service_resident;
 static uint16_t hios_child_rx_page_count;
 
+/* The first physical input experiment grants only passive access to i8042
+ * status/data ports in the root bootstrap. No IRQ, DMA, or device delegation. */
+typedef struct {
+    seL4_CPtr data_port_cap;
+    seL4_CPtr status_port_cap;
+} hios_i8042_port_context_t;
+static hios_i8042_port_context_t hios_i8042_ports;
+static hios_input_broker_t hios_input_broker;
+static hios_input_i8042_t hios_input_i8042;
+static uint64_t hios_input_tsc_base;
+static uint64_t hios_input_last_timestamp_ns;
+static bool hios_input_i8042_ready;
+static bool hios_input_mouse_available;
+
+
 typedef enum {
     HIOS_TSC_DIAG_STATUS_UNRECORDED = 0,
     HIOS_TSC_DIAG_STATUS_READY,
@@ -195,6 +212,7 @@ static bool find_empty_root_slot_range(const seL4_BootInfo *bootinfo,
 static bool untyped_ranges_disjoint(const seL4_UntypedDesc *a,
                                     const seL4_UntypedDesc *b);
 static bool hios_fault_point(hios_fault_operation_t operation);
+static hios_supervisor_ipc_u64_t hios_supervisor_read_tsc(void *opaque);
 
 static bool disjoint_from_framebuffer_page_table_source(
     const seL4_BootInfo *bootinfo, const seL4_UntypedDesc *candidate)
@@ -1205,10 +1223,17 @@ typedef struct __attribute__((packed)) {
     uint32_t height;
     uint8_t bpp;
     uint8_t type;
+    uint16_t reserved;
+    uint8_t red_field_position;
+    uint8_t red_mask_size;
+    uint8_t green_field_position;
+    uint8_t green_mask_size;
+    uint8_t blue_field_position;
+    uint8_t blue_mask_size;
 } hios_multiboot2_fb_t;
 
-_Static_assert(sizeof(hios_multiboot2_fb_t) == 22,
-               "seL4 17.0.0 X64 framebuffer payload must be 22 bytes");
+_Static_assert(sizeof(hios_multiboot2_fb_t) == 30,
+               "HIOS seL4 framebuffer extension must preserve GOP RGB masks");
 _Static_assert((1u << seL4_PageBits) == HIOS_FB_PAGE_SIZE,
                "framebuffer planner page size must match the seL4 X64 base page");
 
@@ -1233,6 +1258,9 @@ static uint64_t hios_framebuffer_mapping_bytes;
 static char hios_debug_screen_lines[HIOS_FB_DEBUG_MAX_ROWS][HIOS_FB_DEBUG_COLS + 1u];
 static seL4_Word hios_debug_screen_line_count;
 static seL4_Word hios_debug_screen_row_capacity;
+/* Once the desktop owns scanout, the monochrome boot console must never
+ * overwrite it. Later diagnostics remain serial-only. */
+static bool hios_debug_screen_sealed;
 
 static void hios_debug_screen_log(const char *message);
 static int hios_debug_screen_verify(uint64_t *checksum_out);
@@ -1553,9 +1581,14 @@ static int validate_framebuffer_bootinfo(const seL4_BootInfo *bootinfo)
             hios_framebuffer_info_valid = true;
             printf("HIOS_FRAMEBUFFER_INFO_READY address=0x%" PRIx64
                    " pitch=%" PRIu32 " width=%" PRIu32
-                   " height=%" PRIu32 " bpp=%u type=%u bytes=%" PRIu64 "\n",
+                   " height=%" PRIu32 " bpp=%u type=%u bytes=%" PRIu64
+                   " reserved=%u red=%u/%u green=%u/%u blue=%u/%u\n",
                    fb.addr, fb.pitch, fb.width, fb.height,
-                   (unsigned)fb.bpp, (unsigned)fb.type, bytes);
+                   (unsigned)fb.bpp, (unsigned)fb.type, bytes,
+                   (unsigned)fb.reserved,
+                   (unsigned)fb.red_field_position, (unsigned)fb.red_mask_size,
+                   (unsigned)fb.green_field_position, (unsigned)fb.green_mask_size,
+                   (unsigned)fb.blue_field_position, (unsigned)fb.blue_mask_size);
             hios_framebuffer_device_untyped_valid =
                 report_framebuffer_device_untyped(
                     bootinfo, &fb, &hios_framebuffer_device_untyped_slot);
@@ -1621,6 +1654,202 @@ static int require_cap_tag(seL4_CPtr slot, seL4_Uint32 expected, const char *lab
            " actual=%" PRIu32 "\n",
            label, (uintptr_t)slot, (uint32_t)expected, (uint32_t)actual);
     return actual == expected ? 0 : -1;
+}
+
+static int hios_i8042_read8(void *opaque, uint16_t port, uint8_t *value_out)
+{
+    const hios_i8042_port_context_t *context = opaque;
+    if (context == NULL || value_out == NULL) return -1;
+
+    seL4_CPtr cap;
+    if (port == HIOS_I8042_DATA_PORT) cap = context->data_port_cap;
+    else if (port == HIOS_I8042_STATUS_PORT) cap = context->status_port_cap;
+    else return -1;
+
+    const seL4_X86_IOPort_In8_t result = seL4_X86_IOPort_In8(cap, port);
+    if (result.error != seL4_NoError) return -1;
+    *value_out = result.result;
+    return 0;
+}
+
+static int hios_i8042_write8(void *opaque, uint16_t port, uint8_t value)
+{
+    const hios_i8042_port_context_t *context = opaque;
+    if (context == NULL) return -1;
+
+    seL4_CPtr cap;
+    if (port == HIOS_I8042_DATA_PORT) cap = context->data_port_cap;
+    else if (port == HIOS_I8042_STATUS_PORT) cap = context->status_port_cap;
+    else return -1;
+
+    const seL4_Error error = seL4_X86_IOPort_Out8(
+        cap, (seL4_Word)port, (seL4_Word)value);
+    return error == seL4_NoError ? 0 : -1;
+}
+
+static int hios_input_i8042_setup(const seL4_BootInfo *bootinfo)
+{
+    if (bootinfo == NULL || hios_tsc_diag_frequency_mhz == 0u) {
+        puts("HIOS_INPUT_I8042_UNAVAILABLE reason=monotonic_tsc_unavailable");
+        return -1;
+    }
+
+    seL4_CPtr slots = 0;
+    if (!find_empty_root_slot_range(bootinfo, 2u, &slots)) {
+        puts("HIOS_INPUT_I8042_UNAVAILABLE reason=no_cspace_slots");
+        return -1;
+    }
+
+    const int data_issue = seL4_X86_IOPortControl_Issue(
+        seL4_CapIOPortControl,
+        HIOS_I8042_DATA_PORT, HIOS_I8042_DATA_PORT,
+        seL4_CapInitThreadCNode, slots, seL4_WordBits);
+    if (data_issue != 0) {
+        printf("HIOS_INPUT_I8042_UNAVAILABLE reason=data_port_cap status=%d\n",
+               data_issue);
+        return -1;
+    }
+
+    const int status_issue = seL4_X86_IOPortControl_Issue(
+        seL4_CapIOPortControl,
+        HIOS_I8042_STATUS_PORT, HIOS_I8042_STATUS_PORT,
+        seL4_CapInitThreadCNode, slots + 1u, seL4_WordBits);
+    if (status_issue != 0) {
+        (void)seL4_CNode_Delete(
+            seL4_CapInitThreadCNode, slots, seL4_WordBits);
+        printf("HIOS_INPUT_I8042_UNAVAILABLE reason=status_port_cap status=%d\n",
+               status_issue);
+        return -1;
+    }
+
+    hios_i8042_ports.data_port_cap = slots;
+    hios_i8042_ports.status_port_cap = slots + 1u;
+    if (hios_input_broker_init(&hios_input_broker) != HIOS_INPUT_OK ||
+        hios_input_i8042_init(
+            &hios_input_i8042, &hios_input_broker,
+            hios_i8042_read8, hios_i8042_write8, &hios_i8042_ports,
+            HIOS_PS2_MOUSE_PACKET_MIN_BYTES) != HIOS_INPUT_OK) {
+        (void)seL4_CNode_Delete(
+            seL4_CapInitThreadCNode, slots, seL4_WordBits);
+        (void)seL4_CNode_Delete(
+            seL4_CapInitThreadCNode, slots + 1u, seL4_WordBits);
+        puts("HIOS_INPUT_I8042_UNAVAILABLE reason=driver_initialization");
+        return -1;
+    }
+
+    hios_input_tsc_base = hios_supervisor_read_tsc(NULL);
+    hios_input_last_timestamp_ns = 1u;
+
+    const hios_input_status_t mouse_status =
+        hios_input_i8042_enable_mouse(&hios_input_i8042);
+    hios_input_mouse_available = mouse_status == HIOS_INPUT_OK;
+    if (mouse_status == HIOS_INPUT_OK) {
+        puts("HIOS_INPUT_I8042_MOUSE_REPORTING enabled=1 ack=0xfa");
+    } else if (mouse_status == HIOS_INPUT_NOT_FOUND) {
+        puts("HIOS_INPUT_I8042_MOUSE_REPORTING enabled=0 reason=no_ack_or_device");
+    } else {
+        printf("HIOS_INPUT_I8042_MOUSE_REPORTING enabled=0 status=%d\n",
+               (int)mouse_status);
+    }
+
+    hios_input_i8042_ready = true;
+    printf("HIOS_INPUT_I8042_READY ports=0x60,0x64 access=read+bounded-write"
+           " controller_writes=aux-enable,mouse-enable irq=none dma=none"
+           " mode=set1 mouse_packet=%u wheel=%u\n",
+           (unsigned)hios_input_i8042.mouse_packet_bytes,
+           (unsigned)(hios_input_i8042.mouse_packet_bytes ==
+                      HIOS_PS2_MOUSE_PACKET_MAX_BYTES));
+    fflush(stdout);
+    return 0;
+}
+
+static uint64_t hios_input_now_ns(void)
+{
+    const uint64_t ticks = hios_supervisor_read_tsc(NULL);
+    if (ticks < hios_input_tsc_base) return hios_input_last_timestamp_ns;
+    const uint64_t delta = ticks - hios_input_tsc_base;
+    const uint64_t frequency = hios_tsc_diag_frequency_mhz;
+    const uint64_t whole = delta / frequency;
+    const uint64_t remainder = delta % frequency;
+    if (whole > UINT64_MAX / 1000u)
+        return hios_input_last_timestamp_ns;
+    const uint64_t whole_ns = whole * 1000u;
+    const uint64_t fractional_ns = (remainder * 1000u) / frequency;
+    if (fractional_ns > UINT64_MAX - whole_ns)
+        return hios_input_last_timestamp_ns;
+    uint64_t now_ns = whole_ns + fractional_ns;
+    if (now_ns == 0u) now_ns = 1u;
+    if (now_ns < hios_input_last_timestamp_ns)
+        now_ns = hios_input_last_timestamp_ns;
+    hios_input_last_timestamp_ns = now_ns;
+    return now_ns;
+}
+
+static void hios_input_dispatch_pending_events(void)
+{
+    static uint32_t key_diagnostics = 0u;
+    static uint32_t pointer_diagnostics = 0u;
+    static uint32_t button_diagnostics = 0u;
+    hios_input_event_t event;
+    while (hios_input_pop(&hios_input_broker, &event) == HIOS_INPUT_OK) {
+        if (event.type == HIOS_INPUT_EVENT_DEVICE_ADDED) {
+            printf("HIOS_INPUT_DEVICE_ADDED id=%" PRIu32
+                   " capabilities=0x%08" PRIx32 " transport=i8042\n",
+                   event.device_id, event.data.device.capabilities);
+            fflush(stdout);
+            continue;
+        }
+        if (event.type == HIOS_INPUT_EVENT_DEVICE_REMOVED) continue;
+
+        if (event.type == HIOS_INPUT_EVENT_KEY &&
+            key_diagnostics < 16u) {
+            printf("HIOS_INPUT_KEY_EVENT usage=0x%02x pressed=%u"
+                   " modifiers=0x%08" PRIx32 "\n",
+                   (unsigned)event.data.key.usage,
+                   (unsigned)event.data.key.pressed,
+                   event.data.key.modifiers);
+            ++key_diagnostics;
+        } else if (event.type == HIOS_INPUT_EVENT_POINTER_MOTION &&
+                   pointer_diagnostics < 8u) {
+            printf("HIOS_INPUT_POINTER_MOTION dx16=%" PRId32
+                   " dy16=%" PRId32 "\n",
+                   event.data.pointer_motion.delta_x_16_16,
+                   event.data.pointer_motion.delta_y_16_16);
+            ++pointer_diagnostics;
+        } else if (event.type == HIOS_INPUT_EVENT_POINTER_BUTTON &&
+                   button_diagnostics < 8u) {
+            printf("HIOS_INPUT_POINTER_BUTTON button=%u pressed=%u\n",
+                   (unsigned)event.data.pointer_button.button,
+                   (unsigned)event.data.pointer_button.pressed);
+            ++button_diagnostics;
+        }
+
+        fflush(stdout);
+        if (hios_desktop_boot_dispatch_input(&event) != 0) {
+            puts("HIOS_INPUT_DESKTOP_DISPATCH_ERROR event_dropped=1");
+            fflush(stdout);
+        }
+    }
+}
+
+static void hios_input_i8042_poll_once(void)
+{
+    if (!hios_input_i8042_ready) return;
+    const uint64_t now_ns = hios_input_now_ns();
+    size_t consumed = 0u;
+    const hios_input_status_t status = hios_input_i8042_poll(
+        &hios_input_i8042, now_ns, 8u, &consumed);
+    hios_input_dispatch_pending_events();
+
+    if (status == HIOS_INPUT_BAD_STATE) {
+        hios_input_i8042_ready = false;
+        puts("HIOS_INPUT_I8042_STOPPED reason=port_io_error");
+    } else if (status != HIOS_INPUT_OK &&
+               status != HIOS_INPUT_QUEUE_FULL &&
+               status != HIOS_INPUT_BAD_EVENT) {
+        printf("HIOS_INPUT_I8042_POLL_ERROR status=%d consumed=%zu\n",
+               (int)status, consumed);
+    }
 }
 
 static int run_retype_experiment(const seL4_BootInfo *bootinfo, seL4_CPtr *endpoint_out, seL4_CPtr *endpoint_source_out)
@@ -7111,7 +7340,7 @@ static int render_hios_framebuffer_text(const char *banner,
 
 static void hios_debug_screen_log(const char *message)
 {
-    if (message == NULL) {
+    if (message == NULL || hios_debug_screen_sealed) {
         return;
     }
 
@@ -7278,6 +7507,27 @@ static int render_hios_boot_banner(const seL4_BootInfo *bootinfo)
     return 0;
 }
 
+static uint32_t hios_gop_display_pixel_format(
+    const hios_multiboot2_fb_t *fb)
+{
+    if (fb == NULL || fb->type != 1u || fb->bpp != 32u ||
+        fb->reserved != 0u ||
+        fb->red_mask_size != 8u || fb->green_mask_size != 8u ||
+        fb->blue_mask_size != 8u)
+        return 0u;
+
+    /* The three 8-bit channels must occupy distinct, byte-aligned fields. */
+    if (fb->red_field_position == 16u &&
+        fb->green_field_position == 8u &&
+        fb->blue_field_position == 0u)
+        return HIOS_DISPLAY_PIXEL_BGRX8888;
+    if (fb->red_field_position == 0u &&
+        fb->green_field_position == 8u &&
+        fb->blue_field_position == 16u)
+        return HIOS_DISPLAY_PIXEL_RGBX8888;
+    return 0u;
+}
+
 static int render_hios_desktop_stage1(void)
 {
     if (!hios_framebuffer_mapped || !hios_framebuffer_scanout_capable) {
@@ -7291,6 +7541,11 @@ static int render_hios_desktop_stage1(void)
         puts("HIOS_DESKTOP_STAGE1_ERROR framebuffer_extent_overflow");
         return -1;
     }
+    const uint32_t pixel_format = hios_gop_display_pixel_format(fb);
+    if (pixel_format == 0u) {
+        puts("HIOS_DESKTOP_STAGE1_SKIPPED reason=unsupported_gop_channel_masks");
+        return 1;
+    }
 
     const hios_display_mode_t mode = {
         .physical_base = fb->addr,
@@ -7298,8 +7553,7 @@ static int render_hios_desktop_stage1(void)
         .width = fb->width,
         .height = fb->height,
         .stride_bytes = fb->pitch,
-        /* BootInfo omits GOP channel masks; Stage 1 emits equal RGB channels. */
-        .pixel_format = HIOS_DISPLAY_PIXEL_BGRX8888
+        .pixel_format = pixel_format
     };
     uint64_t readback_checksum = 0u;
     uint32_t readback_samples = 0u;
@@ -7312,8 +7566,9 @@ static int render_hios_desktop_stage1(void)
     }
 
     printf("HIOS_DESKTOP_STAGE1_READY composition=wallpaper+window+menubar+dock"
-           " color=grayscale channel_masks=unavailable input=not_yet_active"
-           " readback_samples=%" PRIu32 " checksum=0x%016" PRIx64 "\n",
+           " color=full channel_masks=validated input=initializing"
+           " pixel_format=%s readback_samples=%" PRIu32 " checksum=0x%016" PRIx64 "\n",
+           pixel_format == HIOS_DISPLAY_PIXEL_BGRX8888 ? "BGRX8888" : "RGBX8888",
            readback_samples, readback_checksum);
     printf("HIOS_PC_BOOTED display=gop resolution=%ux%u bpp=%u"
            " banner=HIOS_PC_BOOTED desktop=HIOS_STAGE1 pages=%" PRIuPTR
@@ -7538,6 +7793,11 @@ int main(int argc, char *argv[])
             seL4_Yield();
         }
     }
+    if (desktop_status == 0) {
+        hios_debug_screen_sealed = true;
+        puts("HIOS_DEBUG_SCREEN_SEALED reason=desktop_scanout_owned");
+        fflush(stdout);
+    }
     if (desktop_status > 0 && hios_framebuffer_mapped) {
         const hios_multiboot2_fb_t *fb = &hios_framebuffer_info;
         printf("HIOS_PC_BOOTED display=gop resolution=%ux%u bpp=%u"
@@ -7564,10 +7824,21 @@ int main(int argc, char *argv[])
         puts("HIOS_DISPLAY_SERVICE_RESIDENT_HEALTH_PASS sequence=4 response=valid supervisor_state=running gop_frames=0");
     }
 
+    if (desktop_status == 0) {
+        const int input_setup_status = hios_input_i8042_setup(bootinfo);
+        const int desktop_input_status = hios_desktop_boot_set_input_status(
+            input_setup_status == 0,
+            input_setup_status == 0 && hios_input_mouse_available);
+        if (desktop_input_status != 0) {
+            puts("HIOS_DESKTOP_INPUT_STATUS_RENDER_WARNING redraw_failed=1");
+            fflush(stdout);
+        }
+    }
     report_tsc_frequency_final();
     puts("HIOS_DIAG_STAGE final_idle_loop");
     fflush(stdout);
     for (;;) {
+        hios_input_i8042_poll_once();
         seL4_Yield();
     }
 }

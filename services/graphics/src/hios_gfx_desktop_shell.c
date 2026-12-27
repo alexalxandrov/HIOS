@@ -873,8 +873,46 @@ hios_gfx_status_t hios_gfx_desktop_shell_pointer_move(
     if (status != HIOS_GFX_OK) return status;
     if (memory_aliases_shell_data(shell, event_out, sizeof(*event_out)))
         return HIOS_GFX_BAD_ARGUMENT;
-    if (shell->dragging_window == 0u || shell->scene == NULL)
-        return HIOS_GFX_NOT_FOUND;
+    if (shell->dragging_window == 0u || shell->scene == NULL) {
+        uint32_t hovered_app_id = 0u;
+        const int overlay_open =
+            (shell->launcher != NULL && shell->launcher->open != 0u) ||
+            shell->control_center->open != 0u ||
+            shell->menu_controller->active_menu_id != 0u;
+        if (!overlay_open) {
+            uint32_t item_index = HIOS_GFX_DOCK_NO_ITEM;
+            status = hios_gfx_dock_hit_test(
+                shell->dock, shell->dock_style,
+                shell->surface->width, shell->surface->height,
+                screen_x, screen_y, &item_index);
+            if (status == HIOS_GFX_OK) {
+                if (item_index >= shell->dock->count)
+                    return HIOS_GFX_CORRUPT_STATE;
+                const hios_gfx_dock_item_t *item =
+                    &shell->dock->items[item_index];
+                if ((item->flags & HIOS_GFX_DOCK_ITEM_SEPARATOR) == 0u)
+                    hovered_app_id = item->app_id;
+            } else if (status != HIOS_GFX_NOT_FOUND) {
+                return status;
+            }
+        }
+        if (shell->dock->hovered_app_id == hovered_app_id)
+            return HIOS_GFX_NOT_FOUND;
+
+        status = hios_gfx_dock_set_hovered(shell->dock, hovered_app_id);
+        if (status != HIOS_GFX_OK) return status;
+        hios_gfx_desktop_event_t event = {
+            .kind = HIOS_GFX_DESKTOP_EVENT_DOCK_HOVER_CHANGED,
+            .menu_id = 0u,
+            .item_id = hovered_app_id,
+            .item_index = HIOS_GFX_DOCK_NO_ITEM,
+            .value_percent = 0u,
+            .window = 0u,
+            .window_hit = HIOS_GFX_WINDOW_CHROME_HIT_NONE
+        };
+        *event_out = event;
+        return HIOS_GFX_OK;
+    }
 
     hios_gfx_scene_window_info_t info;
     status = hios_gfx_scene_get_info(

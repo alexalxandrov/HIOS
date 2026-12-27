@@ -1,4 +1,4 @@
-/* HIOS Stage 1 GOP desktop preview. SPDX-License-Identifier: MIT. */
+/* HIOS Stage 1 GOP desktop preview and input bridge. SPDX-License-Identifier: MIT. */
 #ifndef HIOS_DESKTOP_BOOT_H
 #define HIOS_DESKTOP_BOOT_H
 
@@ -6,10 +6,11 @@
 #include <stdint.h>
 
 #include "hios_display_service.h"
+#include "hios_input.h"
 
 /*
- * Render a static HIOS Stage 1 desktop into the validated, caller-owned GOP
- * mapping. The root bootstrap is the sole scanout owner in this prototype.
+ * Render a HIOS Stage 1 desktop into the validated, caller-owned GOP mapping.
+ * The root bootstrap is the sole scanout owner in this prototype.
  * Returns zero only after sampled scanout readback succeeds.
  */
 int hios_desktop_boot_render(
@@ -18,5 +19,20 @@ int hios_desktop_boot_render(
     size_t mapped_bytes,
     uint64_t *readback_checksum_out,
     uint32_t *readback_samples_out);
+
+typedef struct {
+    uint32_t full_frame_redraws;
+    uint32_t partial_dock_redraws;
+    uint32_t partial_window_redraws;
+} hios_desktop_boot_render_stats_t;
+
+/* Read-only counters used by host regression tests and boot diagnostics. */
+void hios_desktop_boot_get_render_stats(hios_desktop_boot_render_stats_t *stats_out);
+
+/* Dispatch one normalized input event to the Stage 1 shell. */
+int hios_desktop_boot_dispatch_input(const hios_input_event_t *event);
+
+/* Refresh the visible input-status line after hardware setup. */
+int hios_desktop_boot_set_input_status(int keyboard_ready, int pointer_ready);
 
 #endif

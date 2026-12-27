@@ -1,0 +1,38 @@
+diff --git a/include/arch/x86/arch/kernel/multiboot2.h b/include/arch/x86/arch/kernel/multiboot2.h
+--- a/include/arch/x86/arch/kernel/multiboot2.h
++++ b/include/arch/x86/arch/kernel/multiboot2.h
+@@ -37,4 +37,12 @@ typedef struct multiboot2_fb {
+     uint32_t height;
+     uint8_t  bpp;
+     uint8_t  type;
++    uint16_t reserved;
++    /* Multiboot2 RGB framebuffer tag fields (present only for type == 1). */
++    uint8_t  red_field_position;
++    uint8_t  red_mask_size;
++    uint8_t  green_field_position;
++    uint8_t  green_mask_size;
++    uint8_t  blue_field_position;
++    uint8_t  blue_mask_size;
+ } PACKED multiboot2_fb_t;
+diff --git a/src/arch/x86/kernel/boot_sys.c b/src/arch/x86/kernel/boot_sys.c
+--- a/src/arch/x86/kernel/boot_sys.c
++++ b/src/arch/x86/kernel/boot_sys.c
+@@ -600,6 +600,17 @@
+         } else if (tag->type == MULTIBOOT2_TAG_FB) {
+             multiboot2_fb_t const *fb = (multiboot2_fb_t const *)behind_tag;
+             printf("Got framebuffer info in multiboot2. Current video mode is at physical address=%llx pitch=%u resolution=%ux%u@%u type=%u\n",
+                    fb->addr, fb->pitch, fb->width, fb->height, fb->bpp, fb->type);
+-            boot_state.fb_info = *fb;
++            /* RGB tags carry six mask bytes; indexed/text tags do not. */
++            if (fb->type == 1 && tag->size >= sizeof(*tag) + sizeof(*fb)) {
++                boot_state.fb_info = *fb;
++            } else {
++                memcpy(&boot_state.fb_info, fb, sizeof(*fb) - 6);
++                boot_state.fb_info.red_field_position = 0;
++                boot_state.fb_info.red_mask_size = 0;
++                boot_state.fb_info.green_field_position = 0;
++                boot_state.fb_info.green_mask_size = 0;
++                boot_state.fb_info.blue_field_position = 0;
++                boot_state.fb_info.blue_mask_size = 0;
++            }
+         }

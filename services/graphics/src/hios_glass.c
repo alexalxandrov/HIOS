@@ -174,6 +174,8 @@ size_t hios_gfx_blur_workspace_bytes(const hios_gfx_surface_t *surface,
     if (validate_surface(surface) != HIOS_GFX_OK ||
         radius > HIOS_GFX_GLASS_MAX_BLUR_RADIUS || width < 0 || height < 0)
         return 0u;
+    /* A zero-radius blur is a no-op and requires no scratch workspace. */
+    if (radius == 0u) return 0u;
     int64_t left, top, right, bottom;
     if (clipped_rect(surface, x, y, width, height,
                      &left, &top, &right, &bottom) <= 0) return 0u;

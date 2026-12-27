@@ -181,7 +181,8 @@ if(BUILD_TESTING)
     ../../bootstrap/src/hios_desktop_boot.c)
   target_include_directories(hios-desktop-boot-test PRIVATE
     include
-    ../../bootstrap/include)
+    ../../bootstrap/include
+    ../../services/input/include)
   target_compile_options(hios-desktop-boot-test PRIVATE
     -Wall -Wextra -Werror -Wpedantic)
   target_link_libraries(hios-desktop-boot-test PRIVATE hios-graphics-core)

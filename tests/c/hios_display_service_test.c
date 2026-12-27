@@ -149,22 +149,26 @@ int main(void)
         HIOS_DISPLAY_BAD_LENGTH);
     assert(memory[0] == 0x5au);
 
-    /* Direct GOP rendering must be the exact mapped surface and grayscale. */
+    /* Direct GOP rendering accepts full-color pixels in either byte order. */
     fixture.framebuffer_bytes = 24u;
     fixture.stride_bytes = 12u;
     fixture.pixel_format = HIOS_DISPLAY_PIXEL_BGRX8888;
     uint32_t *direct_pixels = (uint32_t *)memory;
-    direct_pixels[0] = UINT32_C(0x00101010);
-    direct_pixels[1] = UINT32_C(0x00202020);
-    direct_pixels[2] = UINT32_C(0xa0303030);
-    direct_pixels[3] = UINT32_C(0x00404040);
-    direct_pixels[4] = UINT32_C(0x00505050);
-    direct_pixels[5] = UINT32_C(0x00606060);
+    direct_pixels[0] = UINT32_C(0x00102030);
+    direct_pixels[1] = UINT32_C(0x00405060);
+    direct_pixels[2] = UINT32_C(0x00708090);
+    direct_pixels[3] = UINT32_C(0x00a0b0c0);
+    direct_pixels[4] = UINT32_C(0x00d0e0f0);
+    direct_pixels[5] = UINT32_C(0x00010203);
     hios_gfx_surface_t direct_surface = {
         .width = 2u, .height = 2u, .stride_pixels = 3u,
         .format = HIOS_GFX_ARGB8888_PREMULTIPLIED,
         .pixels = direct_pixels, .buffer_bytes = HIOS_DISPLAY_PAGE_BYTES
     };
+    assert(hios_display_present_direct(
+        &fixture, &direct_surface, direct_pixels,
+        HIOS_DISPLAY_PAGE_BYTES) == HIOS_DISPLAY_OK);
+    fixture.pixel_format = HIOS_DISPLAY_PIXEL_RGBX8888;
     assert(hios_display_present_direct(
         &fixture, &direct_surface, direct_pixels,
         HIOS_DISPLAY_PAGE_BYTES) == HIOS_DISPLAY_OK);
@@ -177,15 +181,11 @@ int main(void)
         &fixture, &direct_surface, direct_pixels,
         HIOS_DISPLAY_PAGE_BYTES) == HIOS_DISPLAY_BAD_STRIDE);
     direct_surface.stride_pixels = 3u;
-    direct_pixels[0] = UINT32_C(0x00112233);
+    direct_pixels[0] = UINT32_C(0x80102030);
     assert(hios_display_present_direct(
         &fixture, &direct_surface, direct_pixels,
         HIOS_DISPLAY_PAGE_BYTES) == HIOS_DISPLAY_BAD_COLOR);
-    direct_pixels[0] = UINT32_C(0x80101010);
-    assert(hios_display_present_direct(
-        &fixture, &direct_surface, direct_pixels,
-        HIOS_DISPLAY_PAGE_BYTES) == HIOS_DISPLAY_BAD_COLOR);
-    direct_pixels[0] = UINT32_C(0x00101010);
+    direct_pixels[0] = UINT32_C(0x00102030);
     fixture.pixel_format = HIOS_DISPLAY_PIXEL_RGB565_LE;
     assert(hios_display_present_direct(
         &fixture, &direct_surface, direct_pixels,

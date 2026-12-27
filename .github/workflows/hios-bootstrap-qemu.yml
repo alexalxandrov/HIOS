@@ -27,10 +27,13 @@ on:
       - feature/display-startup-fault-injection-20261226
       - feature/display-resident-lifecycle-20261226
       - feature/gop-pte-audit-20261226
+      - feature/input-i8042-bringup-20261226
     paths:
       - "bootstrap/**"
+      - "services/input/**"
       - "services/vfs/**"
       - "services/graphics/**"
+      - "services/input/**"
       - "tests/c/hios_framebuffer_test.c"
       - "services/storage/include/**"
       - "tools/verify_hios_child_elf.py"
@@ -68,6 +71,7 @@ on:
       - feature/supervisor-event-loop-prototype
     paths:
       - "bootstrap/**"
+      - "services/input/**"
       - "services/vfs/**"
       - "services/storage/include/**"
       - "tools/apply_sel4_x64_execute_patch.py"
@@ -167,17 +171,20 @@ jobs:
           KERNEL="$RUNNER_TEMP/hios-workspace/kernel"
           NX_PATCH="$GITHUB_WORKSPACE/patches/sel4-17.0.0/0001-x86-64-require-nx-and-enable-nxe.patch"
           FRAMEBUFFER_PATCH="$GITHUB_WORKSPACE/patches/sel4-17.0.0/0002-multiboot2-request-framebuffer.patch"
+          GOP_FORMAT_PATCH="$GITHUB_WORKSPACE/patches/sel4-17.0.0/0003-multiboot2-preserve-gop-channel-masks.patch"
           EXEC_SCRIPT="$GITHUB_WORKSPACE/tools/apply_sel4_x64_execute_patch.py"
           git -C "$KERNEL" apply --check "$NX_PATCH"
           git -C "$KERNEL" apply "$NX_PATCH"
           git -C "$KERNEL" apply --check "$FRAMEBUFFER_PATCH"
           git -C "$KERNEL" apply "$FRAMEBUFFER_PATCH"
+          git -C "$KERNEL" apply --check "$GOP_FORMAT_PATCH"
+          git -C "$KERNEL" apply "$GOP_FORMAT_PATCH"
           python3 "$EXEC_SCRIPT" "$KERNEL"
           python3 "$GITHUB_WORKSPACE/tools/verify_sel4_x64_wx_patch.py" "$KERNEL"
           git -C "$KERNEL" diff --check
           git -C "$KERNEL" diff --stat
           git -C "$KERNEL" diff --binary > "$RUNNER_TEMP/hios-kernel-patch.diff"
-          sha256sum "$NX_PATCH" "$FRAMEBUFFER_PATCH" "$EXEC_SCRIPT" | tee "$RUNNER_TEMP/hios-kernel-patch.sha256"
+          sha256sum "$NX_PATCH" "$FRAMEBUFFER_PATCH" "$GOP_FORMAT_PATCH" "$EXEC_SCRIPT" | tee "$RUNNER_TEMP/hios-kernel-patch.sha256"
           cat "$RUNNER_TEMP/hios-kernel-patch.sha256" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Stage HIOS root-task project in pinned tutorial workspace
@@ -187,6 +194,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/hios-workspace/services/storage"
           cp -a "$GITHUB_WORKSPACE/services/vfs" "$RUNNER_TEMP/hios-workspace/services/vfs"
           cp -a "$GITHUB_WORKSPACE/services/graphics" "$RUNNER_TEMP/hios-workspace/services/graphics"
+          cp -a "$GITHUB_WORKSPACE/services/input" "$RUNNER_TEMP/hios-workspace/services/input"
           cp -a "$GITHUB_WORKSPACE/services/storage/include" "$RUNNER_TEMP/hios-workspace/services/storage/include"
           mkdir -p "$RUNNER_TEMP/hios-workspace/tools"
           cp "$GITHUB_WORKSPACE/tools/verify_hios_child_elf.py" \
@@ -196,6 +204,8 @@ jobs:
           test -f "$RUNNER_TEMP/hios-workspace/services/vfs/src/hios_vfs_rpc.c"
           test -f "$RUNNER_TEMP/hios-workspace/services/graphics/src/hios_graphics.c"
           test -f "$RUNNER_TEMP/hios-workspace/services/graphics/include/hios_gfx_desktop_shell.h"
+          test -f "$RUNNER_TEMP/hios-workspace/services/input/src/hios_input_i8042.c"
+          test -f "$RUNNER_TEMP/hios-workspace/services/input/src/hios_input_ps2.c"
           test -f "$RUNNER_TEMP/hios-workspace/services/storage/include/hios_ext2.h"
           test -f "$RUNNER_TEMP/hios-workspace/tools/verify_hios_child_elf.py"
 

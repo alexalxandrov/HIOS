@@ -95,6 +95,17 @@ static hios_gfx_status_t dock_validate(const hios_gfx_dock_t *dock)
                 return HIOS_GFX_CORRUPT_STATE;
         }
     }
+    if (dock->hovered_app_id != 0u) {
+        int hovered_found = 0;
+        for (uint32_t i = 0u; i < dock->count; ++i) {
+            if ((dock->items[i].flags & HIOS_GFX_DOCK_ITEM_SEPARATOR) == 0u &&
+                dock->items[i].app_id == dock->hovered_app_id) {
+                hovered_found = 1;
+                break;
+            }
+        }
+        if (!hovered_found) return HIOS_GFX_CORRUPT_STATE;
+    }
     return app_count != 0u ? HIOS_GFX_OK : HIOS_GFX_CORRUPT_STATE;
 }
 
@@ -174,6 +185,26 @@ hios_gfx_status_t hios_gfx_dock_set_running(
         }
     }
     return HIOS_GFX_NOT_FOUND;
+}
+
+hios_gfx_status_t hios_gfx_dock_set_hovered(
+    hios_gfx_dock_t *dock, uint32_t app_id)
+{
+    if (dock_validate(dock) != HIOS_GFX_OK)
+        return HIOS_GFX_BAD_ARGUMENT;
+    if (app_id != 0u) {
+        int found = 0;
+        for (uint32_t i = 0u; i < dock->count; ++i) {
+            if ((dock->items[i].flags & HIOS_GFX_DOCK_ITEM_SEPARATOR) == 0u &&
+                dock->items[i].app_id == app_id) {
+                found = 1;
+                break;
+            }
+        }
+        if (!found) return HIOS_GFX_NOT_FOUND;
+    }
+    dock->hovered_app_id = app_id;
+    return HIOS_GFX_OK;
 }
 
 hios_gfx_status_t hios_gfx_dock_layout(
@@ -403,6 +434,49 @@ hios_gfx_status_t hios_gfx_dock_render(
                 style->indicator_width, style->indicator_height,
                 style->running_indicator_color);
             if (status != HIOS_GFX_OK) return status;
+        }
+    }
+
+    if (dock->hovered_app_id != 0u) {
+        for (uint32_t i = 0u; i < dock->count; ++i) {
+            const hios_gfx_dock_item_t *item = &dock->items[i];
+            if (item->app_id != dock->hovered_app_id ||
+                (item->flags & HIOS_GFX_DOCK_ITEM_SEPARATOR) != 0u)
+                continue;
+
+            /* Draw the focused icon last so magnification floats above neighbors. */
+            const int32_t hover_size = layout.icon_size + 8;
+            const int32_t hover_x = layout.items[i].x - 4;
+            const int32_t hover_y = layout.items[i].y - 4;
+            const hios_gfx_glass_style_t hover_tile = {
+                .tint = item->tile_color,
+                .border = style->tile_border_color,
+                .reflection = style->tile_reflection_color,
+                .corner_radius = (uint16_t)(style->tile_radius + 2u),
+                .reflection_height = style->tile_reflection_height,
+                .blur_radius = 0u,
+                .reserved = { 0u, 0u, 0u }
+            };
+            status = hios_gfx_draw_glass_panel(
+                surface, hover_x, hover_y, hover_size, hover_size,
+                &hover_tile, NULL, 0u);
+            if (status != HIOS_GFX_OK) return status;
+            status = draw_icon(
+                surface, hover_x, hover_y, hover_size,
+                item->icon_kind, item->glyph_color);
+            if (status != HIOS_GFX_OK) return status;
+            if ((item->flags & HIOS_GFX_DOCK_ITEM_RUNNING) != 0u) {
+                const int32_t indicator_x = hover_x +
+                    (hover_size - style->indicator_width) / 2;
+                const int32_t indicator_y = hover_y + hover_size +
+                    style->indicator_gap;
+                status = hios_gfx_fill_rect(
+                    surface, indicator_x, indicator_y,
+                    style->indicator_width, style->indicator_height,
+                    style->running_indicator_color);
+                if (status != HIOS_GFX_OK) return status;
+            }
+            break;
         }
     }
 

@@ -35,6 +35,12 @@ hios_gfx_status_t hios_gfx_wallpaper_render(
     hios_gfx_surface_t *surface,
     const hios_gfx_wallpaper_style_t *style);
 
+/* Recompose an in-bounds rectangle using coordinates from the full surface. */
+hios_gfx_status_t hios_gfx_wallpaper_render_region(
+    hios_gfx_surface_t *surface,
+    const hios_gfx_wallpaper_style_t *style,
+    uint32_t x, uint32_t y, uint32_t width, uint32_t height);
+
 #ifdef __cplusplus
 }
 #endif

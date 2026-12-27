@@ -24,8 +24,10 @@ on:
       - feature/display-startup-fault-injection-20261226
       - feature/display-resident-lifecycle-20261226
       - feature/gop-pte-audit-20261226
+      - feature/input-i8042-bringup-20261226
     paths:
       - "bootstrap/**"
+      - "services/input/**"
       - "patches/sel4-17.0.0/*.patch"
       - "tools/verify_hios_child_elf.py"
       - "tools/apply_sel4_x64_execute_patch.py"
@@ -50,6 +52,7 @@ on:
       - feature/display-startup-fault-injection-20261226
     paths:
       - "bootstrap/**"
+      - "services/input/**"
       - "patches/sel4-17.0.0/*.patch"
       - "tools/verify_hios_child_elf.py"
       - "tools/apply_sel4_x64_execute_patch.py"
@@ -461,14 +464,18 @@ jobs:
           SERIAL="$OUT/ovmf-serial.log"
           DEBUG="$OUT/ovmf-debugcon.log"
           QEMU_LOG="$OUT/ovmf-qemu.log"
+          HMP_SOCKET="$RUNNER_TEMP/hios-input-hmp.sock"
+          HMP_LOG="$OUT/ovmf-input-monitor.log"
+          rm -f "$HMP_SOCKET"
           : > "$SERIAL"
           : > "$DEBUG"
           : > "$QEMU_LOG"
+          : > "$HMP_LOG"
 
           qemu-system-x86_64 \
             -machine q35,accel=tcg \
             -cpu max -m 2048 -smp 1 \
-            -display none -monitor none -no-reboot \
+            -display none -monitor "unix:$HMP_SOCKET,server=on,wait=off" -no-reboot \
             -serial "file:$SERIAL" \
             -debugcon "file:$DEBUG" \
             -global isa-debugcon.iobase=0x402 \
@@ -495,6 +502,138 @@ jobs:
             fi
             sleep 0.1
           done
+          if [[ "$marker_seen" -eq 1 ]]; then
+            input_ready_deadline=$((SECONDS + 5))
+            while (( SECONDS < input_ready_deadline )); do
+              if grep -Fq 'HIOS_INPUT_I8042_READY ports=0x60,0x64 access=read+bounded-write' "$SERIAL"; then
+                break
+              fi
+              sleep 0.1
+            done
+            if ! grep -Fq 'HIOS_INPUT_I8042_READY ports=0x60,0x64 access=read+bounded-write' "$SERIAL"; then
+              echo "HIOS did not initialize i8042 before input injection"
+              cat "$SERIAL"
+              exit 1
+            fi
+
+            python3 - "$HMP_SOCKET" "$HMP_LOG" "$SERIAL" <<'PY'
+          import socket
+          import sys
+          import time
+          from pathlib import Path
+
+          socket_path, log_path, serial_path = sys.argv[1], sys.argv[2], sys.argv[3]
+          monitor = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+          monitor.settimeout(2.0)
+          deadline = time.monotonic() + 10.0
+          while True:
+              try:
+                  monitor.connect(socket_path)
+                  break
+              except (FileNotFoundError, ConnectionRefusedError):
+                  if time.monotonic() >= deadline:
+                      raise SystemExit("QEMU HMP monitor socket did not become ready")
+                  time.sleep(0.1)
+
+          def drain():
+              time.sleep(0.15)
+              chunks = []
+              monitor.setblocking(False)
+              while True:
+                  try:
+                      chunk = monitor.recv(65536)
+                      if not chunk:
+                          break
+                      chunks.append(chunk)
+                  except BlockingIOError:
+                      break
+              monitor.setblocking(True)
+              return b"".join(chunks).decode(errors="replace")
+
+          transcript = [drain()]
+
+          def issue(command):
+              monitor.sendall(command.encode() + b"\n")
+              transcript.append(f"(qemu) {command}\n")
+              transcript.append(drain())
+              time.sleep(0.15)
+
+          issue("info mice")
+          monitor_text = "".join(transcript)
+          import re
+          mouse = re.search(r"Mouse #(\d+): QEMU PS/2 Mouse", monitor_text)
+          if not mouse:
+              raise SystemExit("QEMU HMP did not enumerate the built-in PS/2 mouse")
+          issue(f"mouse_set {mouse.group(1)}")
+          issue("sendkey a")
+          issue("mouse_move 45 35")
+          issue("mouse_button 1")
+          issue("mouse_button 0")
+
+          # Click the Files icon in the rendered HIOS Dock. The boot banner
+          # publishes the exact centre of this hit target for the negotiated GOP.
+          serial = Path(serial_path).read_text(errors="replace")
+          target = re.search(
+              r"HIOS_INPUT_DOCK_TARGET app_id=2 x=(-?\d+) y=(-?\d+) screen=(\d+)x(\d+)",
+              serial,
+          )
+          if not target:
+              raise SystemExit("HIOS did not publish the Files Dock hit target")
+          target_x, target_y, width, height = map(int, target.groups())
+          current_x, current_y = width // 2 + 45, height // 2 + 35
+          dx, dy = target_x - current_x, target_y - current_y
+          while dx or dy:
+              step_x = max(-60, min(60, dx))
+              step_y = max(-60, min(60, dy))
+              issue(f"mouse_move {step_x} {step_y}")
+              dx -= step_x
+              dy -= step_y
+          issue("mouse_button 1")
+          issue("mouse_button 0")
+
+          monitor.close()
+          monitor_text = "".join(transcript)
+          Path(log_path).write_text(monitor_text)
+          if "Error:" in monitor_text:
+              raise SystemExit("QEMU HMP rejected a PS/2 mouse/keyboard input command")
+          if "HIOS_APP_PREVIEW_OPEN app_id=1001 dock_id=2 backend=preview" not in Path(serial_path).read_text(errors="replace"):
+              raise SystemExit("QEMU PS/2 click did not launch the Files desktop preview")
+          print(f"QEMU HMP selected PS/2 Mouse #{mouse.group(1)}, injected keyboard A, pointer motion/left-click, and clicked the Files Dock icon.")
+          PY
+
+            input_deadline=$((SECONDS + 5))
+            while (( SECONDS < input_deadline )); do
+              if grep -Fq 'HIOS_INPUT_KEY_EVENT usage=0x04 pressed=1' "$SERIAL" &&
+                 grep -Fq 'HIOS_INPUT_KEY_EVENT usage=0x04 pressed=0' "$SERIAL" &&
+                 grep -Fq 'HIOS_INPUT_POINTER_MOTION' "$SERIAL" &&
+                 grep -Fq 'HIOS_INPUT_POINTER_BUTTON button=1 pressed=1' "$SERIAL" &&
+                 grep -Fq 'HIOS_INPUT_POINTER_BUTTON button=1 pressed=0' "$SERIAL"; then
+                break
+              fi
+              sleep 0.1
+            done
+            cat "$HMP_LOG"
+            cat "$SERIAL"
+            for required in \
+              'HIOS_INPUT_I8042_MOUSE_REPORTING enabled=1 ack=0xfa' \
+              'HIOS_INPUT_DEVICE_ADDED' \
+              'capabilities=0x00000002' \
+              'capabilities=0x00000001' \
+              'HIOS_INPUT_KEY_EVENT usage=0x04 pressed=1' \
+              'HIOS_INPUT_KEY_EVENT usage=0x04 pressed=0' \
+              'HIOS_INPUT_POINTER_MOTION' \
+              'HIOS_INPUT_POINTER_BUTTON button=1 pressed=1' \
+              'HIOS_INPUT_POINTER_BUTTON button=1 pressed=0' \
+              'HIOS_APP_PREVIEW_OPEN app_id=1001 dock_id=2 backend=preview'; do
+              if ! grep -Fq "$required" "$SERIAL"; then
+                echo "QEMU PS/2 input injection did not reach HIOS: missing $required"
+                exit 1
+              fi
+            done
+            echo "HIOS_INPUT_QEMU_PS2_EVENT_PATH_PASS keyboard=make+break mouse=motion+left_click" \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
           # Bound teardown as well as boot polling. Some emulated firmware
           # paths can leave QEMU slow to exit after SIGTERM; never let CI hang
           # indefinitely in wait after the diagnostic deadline.
@@ -565,6 +704,16 @@ jobs:
           page_tables = re.search(
               r"HIOS_FRAMEBUFFER_PAGE_TABLE_READY .*pt_count=(\d+)", log
           )
+          fb = re.search(
+              r"HIOS_FRAMEBUFFER_INFO_READY .*reserved=(\d+) "
+              r"red=(\d+)/(\d+) green=(\d+)/(\d+) blue=(\d+)/(\d+)",
+              log,
+          )
+          desktop = re.search(
+              r"HIOS_DESKTOP_STAGE1_READY .*color=full channel_masks=validated "
+              r"input=initializing pixel_format=(BGRX8888|RGBX8888)",
+              log,
+          )
           screen = re.search(
               r"HIOS_DEBUG_SCREEN_READY cols=(\d+) rows=(\d+)", log
           )
@@ -576,6 +725,26 @@ jobs:
               raise SystemExit("missing multi-page-table framebuffer hierarchy")
           if not screen:
               raise SystemExit("missing framebuffer console row-capacity evidence")
+          if not fb or not desktop:
+              raise SystemExit("missing validated full-color GOP desktop evidence")
+          reserved, red_pos, red_size, green_pos, green_size, blue_pos, blue_size = map(
+              int, fb.groups()
+          )
+          if reserved != 0:
+              raise SystemExit(f"non-zero Multiboot2 framebuffer reserved word: {reserved}")
+          masks = (
+              red_pos, red_size, green_pos, green_size, blue_pos, blue_size
+          )
+          expected_formats = {
+              (16, 8, 8, 8, 0, 8): "BGRX8888",
+              (0, 8, 8, 8, 16, 8): "RGBX8888",
+          }
+          if masks not in expected_formats:
+              raise SystemExit(f"unsupported GOP channel masks: {masks}")
+          if desktop.group(1) != expected_formats[masks]:
+              raise SystemExit(
+                  f"GOP mask/pixel-format mismatch: {masks} vs {desktop.group(1)}"
+              )
           width, height = map(int, boot.groups())
           (p_width, p_height, pitch, panel_w, panel_h, required, mapped,
            pages, max_pages, span, full_scanout) = map(int, plan.groups())
@@ -662,6 +831,23 @@ jobs:
           fi
           if ! grep -Fq 'HIOS_DESKTOP_STAGE1_READY composition=wallpaper+window+menubar+dock' "$SERIAL"; then
             echo "HIOS did not render and read back the Stage 1 desktop composition"
+            exit 1
+          fi
+          if ! grep -Fq 'HIOS_INPUT_I8042_READY ports=0x60,0x64 access=read+bounded-write' "$SERIAL"; then
+            echo "HIOS did not initialize the bounded i8042 read/write capabilities after Stage 1 desktop readiness"
+            exit 1
+          fi
+          if ! grep -Eq 'HIOS_DESKTOP_REDRAW_COLOR_CHECK chromatic_samples=1[2-5]/15 pixel_format=(BGRX8888|RGBX8888)' "$SERIAL"; then
+            echo "HIOS first interactive redraw did not preserve the validated full-color scanout"
+            cat "$SERIAL"
+            exit 1
+          fi
+          if ! grep -Fq 'HIOS_DEBUG_SCREEN_SEALED reason=desktop_scanout_owned' "$SERIAL"; then
+            echo "HIOS did not revoke the monochrome boot console's scanout write path"
+            exit 1
+          fi
+          if ! grep -Fq 'HIOS_INPUT_I8042_MOUSE_REPORTING enabled=1 ack=0xfa' "$SERIAL"; then
+            echo "HIOS did not receive the PS/2 mouse enable ACK"
             exit 1
           fi
           if ! grep -Fq 'desktop=HIOS_STAGE1' "$SERIAL"; then
@@ -890,6 +1076,10 @@ jobs:
               'readback_samples=9' \
               'desktop=HIOS_STAGE1' \
               'HIOS_PC_BOOTED display=gop' \
+              'HIOS_INPUT_I8042_MOUSE_REPORTING enabled=1 ack=0xfa' \
+              'HIOS_INPUT_I8042_READY ports=0x60,0x64 access=read+bounded-write' \
+              'HIOS_DESKTOP_REDRAW_COLOR_CHECK chromatic_samples=' \
+              'HIOS_DEBUG_SCREEN_SEALED reason=desktop_scanout_owned' \
               'HIOS_DIAG_STAGE final_idle_loop'; do
               if ! grep -Fq "$required" "$run_serial"; then
                 echo "UEFI cold run $run_index/10 missing marker: $required"
