@@ -193,6 +193,6 @@ static int test_vfs_namespace_ext4_backend(void)
 int main(void)
 {
     if (test_vfs_namespace_ext4_backend() != 0) return 1;
-    printf("HIOS_VFS_EXT4_BACKEND_TEST_PASS checks=%u\\n", checks);
+    printf("HIOS_VFS_EXT4_BACKEND_TEST_PASS checks=%u\n", checks);
     return 0;
 }

@@ -1,6 +1,6 @@
 # HIOS ext4 profile probe and read-only metadata backend
 
-- **Status:** FS-05 IMPLEMENTING — primary superblock, inode and extent-backed read path.
+- **Status:** FS-05 IMPLEMENTING — read-only ext4 metadata, file/directory and VFS namespace path.
 - **Local provenance:** HIOS-owned code, SPDX-License-Identifier: MIT.
 - **Upstream imported:** none. On-disk structure interpretation is based on published ext4 format documentation; no Linux/e2fsprogs source was copied.
 - **Related:** [ADR-0012](../adr/0012-writable-filesystem-format.md), [filesystem roadmap](../research/HIOS-FILESYSTEM-END-TO-END-ROADMAP.md).
@@ -25,6 +25,7 @@ This is not a writable filesystem. It does not:
 - write blocks or change inode/directory metadata;
 - allocate/free blocks or update bitmaps;
 - journal, replay JBD2, commit transactions or recover an interrupted write;
+- expose writable namespace operations;
 - format an ext4 volume or run an offline checker;
 - validate metadata checksums (metadata_csum is rejected);
 - integrate writable operations with VFS;
@@ -36,4 +37,5 @@ A writable mount remains prohibited until the final format profile, journal/repl
 
 - `hios-storage-ext4-profile-test`: superblock, geometry, flags and partition bounds.
 - `hios-storage-ext4-readonly-test`: synthetic inode tables, root validation, regular-file read, inline and external extent trees, sparse holes, linear directory iteration/lookup, malformed directory records, unsupported unwritten extents, out-of-range pointers and buffer/range bounds.
-- The storage CI runs the ext4 probe profile suite under ASan and UBSan. The exact-head results are recorded in `docs/STATUS.md`.
+- `hios-vfs-ext4-backend-test`: connects the backend to the common VFS namespace and exercises stat/open/read/opendir/readdir/end-of-directory/close/unmount on a synthetic disposable image.
+- The storage CI runs the ext4 parser and VFS adapter suites under ASan and UBSan. The exact-head results are recorded in `docs/STATUS.md`.

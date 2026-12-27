@@ -30,12 +30,14 @@ FS-04 deliverables and owner decision:
 - [HIOS writable filesystem format comparison](HIOS-WRITABLE-FILESYSTEM-FORMAT-COMPARISON-20261227.md): candidate assessment; its earlier role-separated recommendation is superseded by the owner decision.
 - [ADR-0012](../adr/0012-writable-filesystem-format.md): **ACCEPTED — OWNER DECISION (2026-12-27)**. One primary ext4 volume for HIOS root/system/state/apps/user data; separate FAT32 EFI boot partition retained read-only by HIOS; littlefs rejected; GPL-2.0/donor code reviewed case by case.
 
-FS-05 initial implementation milestone:
-- Added [HIOS ext4 profile probe](../components/hios-ext4-profile-probe.md), public metadata contract, implementation and synthetic tests for 512-byte and 4096-byte device sectors.
-- Probe validates the ext4 primary superblock, block/partition geometry, group/inode limits, clean-state marker and a strict feature allow-list. It rejects journaled/recovery-required, 64-bit block-count, metadata-checksum and unreviewed feature profiles.
-- This is read-only format recognition only. There is no extent traversal, inode/directory I/O, allocation, write, journal, formatter, checker, recovery or VFS write integration. No physical storage was used.
+FS-05 read-only backend milestone (current checkpoint `a3dc333bcebc1c0cca35b0740f1e406db9e94a7b`):
+- Added [HIOS ext4 profile probe and read-only metadata backend](../components/hios-ext4-profile-probe.md): primary superblock validation, strict feature allow-list, group-descriptor/inode lookup, inline and external extent-tree traversal, sparse-aware regular-file reads, classic linear directory iteration and name lookup.
+- Added ext4 VFS namespace adapter at `services/vfs/src/hios_vfs_ext4_backend.c` with a public context header. The adapter resolves path components by directory lookup and connects stat/open/read/opendir/readdir/close to the common read-only VFS namespace.
+- Synthetic tests cover 512/4096-byte device sectors, constrained block-transfer sizes, inode and extent bounds, sparse holes, malformed directory entries, directory lookup, end-of-directory, namespace file handles, directory handles and unmount-busy rules.
+- Exact-head Storage Host Core run [#52161962725](https://github.com/alexalxandrov/HIOS/actions/runs/52161962725): **PASS**. ASan/UBSan passed for ext4 probe, extent/directory parser and ext4 VFS adapter. CMake/CTest passed **11/11**; ext4 VFS adapter test reported `HIOS_VFS_EXT4_BACKEND_TEST_PASS checks=25`.
+- This is read-only only. No allocation/bitmap mutation, writes, JBD2/journal replay, metadata checksums, formatter, offline checker, recovery or writable VFS API exists. No physical storage was used.
 
-**Progress:** FS-00 through FS-04 complete; FS-05 initial probe milestone approximately **10%**; FS-06 through FS-10 not started. Overall filesystem roadmap: approximately **46% (5.1 of 11 phase-equivalents by equal phase weighting)**. This is a phase-deliverable estimate, not source-code completeness or hardware qualification.
+**Progress:** FS-00 through FS-04 complete; FS-05 read-only parser + directory + VFS backend milestone approximately **35%**; FS-06 through FS-10 not started. Overall filesystem roadmap: approximately **48% (5.35 of 11 phase-equivalents by equal phase weighting)**. This is a phase-deliverable estimate, not source-code completeness, production readiness or hardware qualification.
 
 ## 1. Goal and definition of done
 
