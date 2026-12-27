@@ -285,18 +285,8 @@ static int hios_vfs_rpc_client_call(
     if (seL4_MessageInfo_get_length(reply) != 0 ||
         seL4_MessageInfo_get_extraCaps(reply) != 0)
         return -302;
-    if (shared->transport_status != (int32_t)expected_transport) {
-        /*
-         * Encoded diagnostic: 600 + (server last_sequence << 8)
-         * + the sequence present in the shared request at reply time.
-         */
-        const uint32_t last_sequence =
-            (uint32_t)(shared->legacy[2] & UINT64_C(0xff));
-        const uint32_t request_sequence =
-            (uint32_t)(shared->legacy[3] & UINT64_C(0xff));
-        return (int)(-(int32_t)(600u +
-            (last_sequence << 8) + request_sequence));
-    }
+    if (shared->transport_status != (int32_t)expected_transport)
+        return -303;
     if (shared->response.magic != HIOS_VFS_RPC_MAGIC)
         return -304;
     if (shared->response.version != HIOS_VFS_RPC_VERSION)
@@ -418,12 +408,8 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(
         shared, 8u, HIOS_VFS_RPC_OP_CLOSEDIR, NULL, 0u,
         directory, 0u, 0u, HIOS_VFS_RPC_REPLAY);
     if (replay_transport != 0) return replay_transport;
-    if (shared->response.status != HIOS_VFS_STALE_HANDLE) {
-        const uint32_t observed = shared->response.status < 0
-            ? (uint32_t)(-(int64_t)shared->response.status)
-            : (uint32_t)shared->response.status;
-        return (int)(-(int32_t)(500u + observed));
-    }
+    if (shared->response.status != HIOS_VFS_STALE_HANDLE)
+        return -214;
 
     /* A valid peer session token must not authorize this caller's badge. */
     const uint64_t own_session = shared->session;
@@ -442,7 +428,7 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(
     for (seL4_Word wait = 0; wait < 1000000u; ++wait) {
         __asm__ volatile("mfence" ::: "memory");
         if (shared->reserved == HIOS_VFS_RPC_SERVER_FAILED_MARKER) {
-            const int64_t service_status = (int64_t)shared->legacy[6];
+            const int64_t service_status = (int64_t)shared->legacy[HIOS_VFS_RPC_SERVICE_STATUS_LEGACY_SLOT];
             return service_status < 0 ? (int)service_status : -1102;
         }
         if (shared->reserved == HIOS_VFS_RPC_SERVER_DONE_MARKER)
