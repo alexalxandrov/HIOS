@@ -127,6 +127,8 @@ Tasks:
 
 ### Phase FS-02 — finish the internal VFS contract
 
+**Status: IN PROGRESS (2026-12-27).** Initial contract draft: [HIOS internal VFS contract v1](HIOS-VFS-INTERNAL-CONTRACT-20261227.md).
+
 **Purpose:** make VFS a coherent object and namespace service before adding persistent writes.
 
 Tasks:
@@ -138,6 +140,8 @@ Tasks:
 - Preserve the current per-session file and directory token ownership and revocation cleanup.
 - Add explicit metadata fields required by the selected filesystem (type, size, stable ID, timestamps if supported, flags and permission representation).
 - Keep the RPC packet bounded, versioned and validated. Treat the current fixed-width protocol as internal until ADR-0002 is accepted.
+
+**Current audit findings:** namespace/RPC already reject non-canonical paths, but low-level `hios_vfs_lookup` still accepts repeated separators and dot segments. FatFs is currently short-name-only with code page 866 and no LFN/UTF-8 API. The working contract records this mismatch and the backend-specific encoding boundary. FS-02 first aligns path validation and negative tests, then finalizes rights/handle/error semantics.
 
 **Exit gate:** VFS semantics are specified; all existing read-only operations retain compatibility tests; negative tests cover path escape, invalid encoding, stale generations, rights mismatch, replay, capacity exhaustion and session revocation.
 
