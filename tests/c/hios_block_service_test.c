@@ -112,6 +112,7 @@ int main(void)
     memcpy(image.durable_image, image.volatile_image, IMAGE_BYTES);
     memset(&provider, 0, sizeof(provider));
     provider.context = &image;
+    provider.context_bytes = sizeof(image);
     provider.device_id = UINT64_C(0x48494f53494d4731);
     provider.block_count = IMAGE_BLOCK_COUNT;
     provider.generation = 1u;
@@ -121,7 +122,7 @@ int main(void)
     provider.write = image_write;
     provider.flush = image_flush;
 
-    CHECK(hios_block_service_init(&service, &provider) == HIOS_BLOCK_SERVICE_OK);
+    CHECK(hios_block_service_init(&service, &provider, 1u) == HIOS_BLOCK_SERVICE_OK);
     CHECK(hios_block_service_grant(&service, UINT64_C(0xa11ce),
           UINT64_C(0x1001), 1u, 0u, IMAGE_BLOCK_COUNT,
           HIOS_BLOCK_SERVICE_RIGHT_READ | HIOS_BLOCK_SERVICE_RIGHT_WRITE |
@@ -314,7 +315,8 @@ int main(void)
         uint64_t timeout_session = 0u;
         memset(&timeout_image, 0, sizeof(timeout_image));
         timeout_provider.context = &timeout_image;
-        CHECK(hios_block_service_init(&timeout_service, &timeout_provider) ==
+        timeout_provider.context_bytes = sizeof(timeout_image);
+        CHECK(hios_block_service_init(&timeout_service, &timeout_provider, 1u) ==
               HIOS_BLOCK_SERVICE_OK);
         CHECK(hios_block_service_grant(&timeout_service, UINT64_C(0xd44),
               UINT64_C(0x4004), 1u, 0u, IMAGE_BLOCK_COUNT,

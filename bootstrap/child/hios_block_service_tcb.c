@@ -124,6 +124,7 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
 
     memset(&hios_block_tcb_provider, 0, sizeof(hios_block_tcb_provider));
     hios_block_tcb_provider.context = &hios_block_tcb_image;
+    hios_block_tcb_provider.context_bytes = sizeof(hios_block_tcb_image);
     hios_block_tcb_provider.device_id = UINT64_C(0x48494f53424c4b31);
     hios_block_tcb_provider.block_count = HIOS_BLOCK_TCB_IMAGE_BLOCKS;
     hios_block_tcb_provider.generation = (uint32_t)generation;
@@ -134,7 +135,8 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
     hios_block_tcb_provider.flush = hios_block_tcb_flush;
 
     if (hios_block_service_init(
-            &hios_block_tcb_service, &hios_block_tcb_provider) !=
+            &hios_block_tcb_service, &hios_block_tcb_provider,
+            (uint32_t)generation) !=
         HIOS_BLOCK_SERVICE_OK)
         hios_block_tcb_fail(shared, 2u);
 

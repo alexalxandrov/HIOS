@@ -21,6 +21,7 @@ static int ranges_overlap(const void *left, size_t left_bytes,
 static int provider_valid(const hios_block_provider_t *provider)
 {
     if (provider == NULL || provider->context == NULL ||
+        provider->context_bytes == 0u ||
         provider->device_id == 0u || provider->generation == 0u ||
         provider->block_count == 0u ||
         (provider->block_size != HIOS_BLOCK_MIN_SIZE &&
@@ -35,9 +36,52 @@ static int provider_valid(const hios_block_provider_t *provider)
 
 static int service_valid(const hios_block_service_t *service)
 {
-    return service != NULL &&
-           service->magic == HIOS_BLOCK_SERVICE_STATE_MAGIC &&
-           provider_valid(service->provider);
+    if (service == NULL || service->magic != HIOS_BLOCK_SERVICE_STATE_MAGIC ||
+        service->service_generation == 0u ||
+        !provider_valid(service->provider))
+        return 0;
+    const hios_block_provider_t *provider = service->provider;
+    return provider->device_id == service->device_id &&
+           provider->generation == service->device_generation &&
+           !ranges_overlap(service, sizeof(*service), provider, sizeof(*provider)) &&
+           !ranges_overlap(service, sizeof(*service),
+                           provider->context, provider->context_bytes) &&
+           !ranges_overlap(provider, sizeof(*provider),
+                           provider->context, provider->context_bytes);
+}
+
+static int provider_context_overlaps(const hios_block_provider_t *provider,
+                                     const void *pointer, size_t bytes)
+{
+    return provider != NULL && pointer != NULL && bytes != 0u &&
+           ranges_overlap(provider->context, provider->context_bytes,
+                          pointer, bytes);
+}
+
+static uint64_t make_session_token(const hios_block_service_t *service,
+                                   uint32_t slot_generation,
+                                   size_t slot_index)
+{
+    return ((uint64_t)service->service_generation << 48) |
+           ((uint64_t)slot_generation << 16) |
+           (uint64_t)(slot_index + 1u);
+}
+
+static int decode_session_token(const hios_block_service_t *service,
+                                uint64_t token, size_t *slot_index,
+                                uint32_t *slot_generation)
+{
+    const uint16_t service_generation = (uint16_t)(token >> 48);
+    const uint32_t generation = (uint32_t)(token >> 16);
+    const uint16_t slot_id = (uint16_t)token;
+    if (token == 0u || service_generation == 0u ||
+        service_generation != service->service_generation ||
+        generation == 0u || slot_id == 0u ||
+        slot_id > HIOS_BLOCK_SERVICE_MAX_CLIENTS)
+        return 0;
+    *slot_index = (size_t)(slot_id - 1u);
+    *slot_generation = generation;
+    return 1;
 }
 
 static hios_block_service_status_t response_finish(
@@ -85,16 +129,26 @@ static hios_block_service_status_t map_provider_status(
 }
 
 hios_block_service_status_t hios_block_service_init(
-    hios_block_service_t *service, const hios_block_provider_t *provider)
+    hios_block_service_t *service, const hios_block_provider_t *provider,
+    uint32_t service_generation)
 {
-    if (service == NULL) return HIOS_BLOCK_SERVICE_BAD_ARGUMENT;
+    if (service == NULL || service_generation == 0u ||
+        service_generation > UINT16_MAX)
+        return HIOS_BLOCK_SERVICE_BAD_ARGUMENT;
     if (!provider_valid(provider)) return HIOS_BLOCK_SERVICE_BAD_DEVICE;
-    if (ranges_overlap(service, sizeof(*service), provider, sizeof(*provider)))
+    if (ranges_overlap(service, sizeof(*service), provider, sizeof(*provider)) ||
+        ranges_overlap(service, sizeof(*service),
+                       provider->context, provider->context_bytes) ||
+        ranges_overlap(provider, sizeof(*provider),
+                       provider->context, provider->context_bytes))
         return HIOS_BLOCK_SERVICE_BAD_ARGUMENT;
 
     memset(service, 0, sizeof(*service));
     service->magic = HIOS_BLOCK_SERVICE_STATE_MAGIC;
     service->device_state = HIOS_BLOCK_SERVICE_STATE_ONLINE;
+    service->service_generation = (uint16_t)service_generation;
+    service->device_id = provider->device_id;
+    service->device_generation = provider->generation;
     service->provider = provider;
     return HIOS_BLOCK_SERVICE_OK;
 }
@@ -112,7 +166,9 @@ hios_block_service_status_t hios_block_service_grant(
     if (ranges_overlap(service, sizeof(*service), session_out,
                        sizeof(*session_out)) ||
         ranges_overlap(service->provider, sizeof(*service->provider),
-                       session_out, sizeof(*session_out)))
+                       session_out, sizeof(*session_out)) ||
+        provider_context_overlaps(service->provider, session_out,
+                                  sizeof(*session_out)))
         return HIOS_BLOCK_SERVICE_BAD_ARGUMENT;
     if ((rights & HIOS_BLOCK_SERVICE_RIGHT_WRITE) != 0u &&
         (rights & HIOS_BLOCK_SERVICE_RIGHT_FLUSH) == 0u)
@@ -149,8 +205,8 @@ hios_block_service_status_t hios_block_service_grant(
     free_slot->rights = rights;
     free_slot->active = 1u;
     const size_t slot_index = (size_t)(free_slot - service->sessions);
-    *session_out = ((uint64_t)free_slot->generation << 32) |
-                   (uint64_t)(slot_index + 1u);
+    *session_out = make_session_token(service, free_slot->generation,
+                                      slot_index);
     return HIOS_BLOCK_SERVICE_OK;
 }
 
@@ -159,12 +215,11 @@ hios_block_service_status_t hios_block_service_revoke(
 {
     if (!service_valid(service) || session == 0u)
         return HIOS_BLOCK_SERVICE_BAD_ARGUMENT;
-    const uint32_t slot_id = (uint32_t)session;
-    const uint32_t generation = (uint32_t)(session >> 32);
-    if (slot_id == 0u || slot_id > HIOS_BLOCK_SERVICE_MAX_CLIENTS ||
-        generation == 0u)
+    size_t slot_index = 0u;
+    uint32_t generation = 0u;
+    if (!decode_session_token(service, session, &slot_index, &generation))
         return HIOS_BLOCK_SERVICE_STALE_SESSION;
-    hios_block_service_session_t *slot = &service->sessions[slot_id - 1u];
+    hios_block_service_session_t *slot = &service->sessions[slot_index];
     if (slot->active == 0u || slot->generation != generation)
         return HIOS_BLOCK_SERVICE_STALE_SESSION;
 
@@ -204,7 +259,11 @@ hios_block_service_status_t hios_block_service_dispatch(
         (ranges_overlap(service->provider, sizeof(*service->provider),
                         response, sizeof(*response)) ||
          ranges_overlap(service->provider, sizeof(*service->provider),
-                        request, sizeof(*request))))
+                        request, sizeof(*request)) ||
+         provider_context_overlaps(service->provider, response,
+                                   sizeof(*response)) ||
+         provider_context_overlaps(service->provider, request,
+                                   sizeof(*request))))
         return HIOS_BLOCK_SERVICE_BAD_ARGUMENT;
     if (!service_valid(service))
         return response_finish(response, NULL, NULL,
@@ -254,20 +313,21 @@ hios_block_service_status_t hios_block_service_dispatch(
                                    HIOS_BLOCK_SERVICE_BUFFER_TOO_SMALL, 0u, 0u);
         if (ranges_overlap(buffer, required_bytes, service, sizeof(*service)) ||
             ranges_overlap(buffer, required_bytes, provider, sizeof(*provider)) ||
+            provider_context_overlaps(provider, buffer, required_bytes) ||
             ranges_overlap(buffer, required_bytes, request, sizeof(*request)) ||
             ranges_overlap(buffer, required_bytes, response, sizeof(*response)))
             return response_finish(response, &packet, service,
                                    HIOS_BLOCK_SERVICE_BAD_ARGUMENT, 0u, 0u);
     }
 
-    const uint32_t slot_id = (uint32_t)packet.session;
-    const uint32_t generation = (uint32_t)(packet.session >> 32);
-    if (slot_id == 0u || slot_id > HIOS_BLOCK_SERVICE_MAX_CLIENTS ||
-        generation == 0u)
+    size_t slot_index = 0u;
+    uint32_t generation = 0u;
+    if (!decode_session_token(service, packet.session,
+                              &slot_index, &generation))
         return response_finish(response, &packet, service,
                                HIOS_BLOCK_SERVICE_STALE_SESSION, 0u, 0u);
     hios_block_service_session_t *session =
-        &service->sessions[slot_id - 1u];
+        &service->sessions[slot_index];
     if (session->active == 0u || session->generation != generation)
         return response_finish(response, &packet, service,
                                HIOS_BLOCK_SERVICE_STALE_SESSION, 0u, 0u);
