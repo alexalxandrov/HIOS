@@ -190,22 +190,16 @@ hios_display_status_t hios_display_present_direct(
         return HIOS_DISPLAY_BAD_STRIDE;
 
     /*
-     * The mapped scanout is also the software composition target. Require
-     * equal R/G/B and X=0 for every visible pixel, so unknown channel masks
-     * cannot change the displayed hue or expose an uninitialised X byte.
+     * Channel order was selected from the validated Multiboot2 GOP masks
+     * before direct rendering. The high byte is reserved by RGBX/BGRX and
+     * must be zero for every visible pixel.
      */
     for (uint32_t y = 0u; y < source->height; ++y) {
         const uint32_t *row =
             source->pixels + (size_t)y * source->stride_pixels;
-        for (uint32_t x = 0u; x < source->width; ++x) {
-            const uint32_t pixel = row[x];
-            const uint32_t red = (pixel >> 16) & 0xffu;
-            const uint32_t green = (pixel >> 8) & 0xffu;
-            const uint32_t blue = pixel & 0xffu;
-            const uint32_t reserved = pixel >> 24;
-            if (red != green || green != blue || reserved != 0u)
+        for (uint32_t x = 0u; x < source->width; ++x)
+            if ((row[x] >> 24) != 0u)
                 return HIOS_DISPLAY_BAD_COLOR;
-        }
     }
     return HIOS_DISPLAY_OK;
 }
