@@ -4937,6 +4937,11 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         }
         if (vfs_startup->reserved == HIOS_VFS_RPC_SERVER_READY_MARKER &&
             vfs_startup->session != 0u) {
+            if (vfs_startup->legacy[7] !=
+                HIOS_VFS_RPC_PRIVATE_STORE_PROBE_MARKER) {
+                vfs_start_status = -1201;
+                break;
+            }
             vfs_ready = 1u;
             break;
         }
@@ -4958,6 +4963,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                (int)vfs_start_status, (unsigned long)vfs_start_marker);
         HIOS_SERVICE_FAIL_CLEANUP();
     }
+    puts("HIOS_VFS_PRIVATE_RECOVERY_STORE_PASS frame_bytes=4096 capacity=192 copy_only=1 scrub=1 synthetic_probe=1");
     puts("HIOS_VFS_SERVICE_READY_BARRIER_PASS startup_mapping=read-only removed_before_clients=1");
 
     const seL4_Error server_resume = seL4_TCB_Resume(server_tcb);
