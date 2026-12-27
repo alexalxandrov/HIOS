@@ -460,6 +460,64 @@ int main(void)
         CHECK(hios_vfs_namespace_unmount(&capacity_ns, capacity_mount) == HIOS_VFS_OK);
     }
 
+    /* RPC handle-table exhaustion rolls back the just-opened namespace object. */
+    {
+        hios_vfs_namespace_t capacity_ns;
+        hios_vfs_rpc_server_t capacity_server;
+        hios_vfs_mount_id_t capacity_mount;
+        hios_vfs_rpc_session_t capacity_session;
+        hios_vfs_rpc_request_t capacity_request;
+        hios_vfs_rpc_response_t capacity_response;
+        fixture_t capacity_fixture = { "hello world!", 12u };
+        hios_vfs_namespace_init(&capacity_ns);
+        CHECK(hios_vfs_namespace_mount(&capacity_ns, "/", 1u, &fixture_ops,
+              &capacity_fixture, &capacity_mount) == HIOS_VFS_OK);
+        CHECK(hios_vfs_rpc_server_init(&capacity_server, &capacity_ns) == HIOS_VFS_RPC_OK);
+        CHECK(hios_vfs_rpc_grant_client(&capacity_server, UINT64_C(0xc001),
+              HIOS_VFS_RPC_RIGHT_ALL, &capacity_session) == HIOS_VFS_OK);
+        for (size_t i = 0u; i < HIOS_VFS_NS_MAX_HANDLES; ++i) {
+            capacity_server.files[i].active = 1u;
+            capacity_server.files[i].owner_slot = 0u;
+            capacity_server.files[i].owner_generation = 1u;
+        }
+        request_init(&capacity_request, capacity_session, 1u, HIOS_VFS_RPC_OP_OPEN);
+        request_path(&capacity_request, "/hello.txt", 10u);
+        CHECK(hios_vfs_rpc_dispatch(&capacity_server, UINT64_C(0xc001),
+              &capacity_request, &capacity_response) == HIOS_VFS_RPC_OK);
+        CHECK(capacity_response.status == HIOS_VFS_NO_CAPACITY);
+        CHECK(capacity_ns.mounts[0].open_handles == 0u);
+        CHECK(hios_vfs_rpc_revoke_client(&capacity_server, capacity_session) == HIOS_VFS_OK);
+        CHECK(hios_vfs_namespace_unmount(&capacity_ns, capacity_mount) == HIOS_VFS_OK);
+    }
+    {
+        hios_vfs_namespace_t capacity_ns;
+        hios_vfs_rpc_server_t capacity_server;
+        hios_vfs_mount_id_t capacity_mount;
+        hios_vfs_rpc_session_t capacity_session;
+        hios_vfs_rpc_request_t capacity_request;
+        hios_vfs_rpc_response_t capacity_response;
+        fixture_t capacity_fixture = { "hello world!", 12u };
+        hios_vfs_namespace_init(&capacity_ns);
+        CHECK(hios_vfs_namespace_mount(&capacity_ns, "/", 1u, &fixture_ops,
+              &capacity_fixture, &capacity_mount) == HIOS_VFS_OK);
+        CHECK(hios_vfs_rpc_server_init(&capacity_server, &capacity_ns) == HIOS_VFS_RPC_OK);
+        CHECK(hios_vfs_rpc_grant_client(&capacity_server, UINT64_C(0xc002),
+              HIOS_VFS_RPC_RIGHT_ALL, &capacity_session) == HIOS_VFS_OK);
+        for (size_t i = 0u; i < HIOS_VFS_NS_MAX_HANDLES; ++i) {
+            capacity_server.directories[i].active = 1u;
+            capacity_server.directories[i].owner_slot = 0u;
+            capacity_server.directories[i].owner_generation = 1u;
+        }
+        request_init(&capacity_request, capacity_session, 1u, HIOS_VFS_RPC_OP_OPENDIR);
+        request_path(&capacity_request, "/", 1u);
+        CHECK(hios_vfs_rpc_dispatch(&capacity_server, UINT64_C(0xc002),
+              &capacity_request, &capacity_response) == HIOS_VFS_RPC_OK);
+        CHECK(capacity_response.status == HIOS_VFS_NO_CAPACITY);
+        CHECK(capacity_ns.mounts[0].open_handles == 0u);
+        CHECK(hios_vfs_rpc_revoke_client(&capacity_server, capacity_session) == HIOS_VFS_OK);
+        CHECK(hios_vfs_namespace_unmount(&capacity_ns, capacity_mount) == HIOS_VFS_OK);
+    }
+
     printf("HIOS_VFS_RPC_TEST checks=%u failures=%u\n", checks, failures);
     return failures == 0u ? 0 : 1;
 }
