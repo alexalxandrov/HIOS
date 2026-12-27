@@ -311,6 +311,15 @@ int main(void)
     CHECK(node.type == HIOS_VFS_NODE_DIRECTORY);
     CHECK(hios_vfs_namespace_stat(&namespace, "/sub/nested.txt", 15u, &node) == HIOS_VFS_OK);
     CHECK(node.type == HIOS_VFS_NODE_REGULAR && node.size == 4u);
+    CHECK(hios_vfs_namespace_stat(&namespace, "//hello.txt", 11u, &node) == HIOS_VFS_INVALID_PATH);
+    CHECK(hios_vfs_namespace_stat(&namespace, "/./hello.txt", 12u, &node) == HIOS_VFS_INVALID_PATH);
+    CHECK(hios_vfs_namespace_stat(&namespace, "/../hello.txt", 13u, &node) == HIOS_VFS_INVALID_PATH);
+    CHECK(hios_vfs_namespace_stat(&namespace, "/hello.txt/", 11u, &node) == HIOS_VFS_INVALID_PATH);
+    {
+        const char namespace_del[] = {'/', 'x', 0x7f, 'y'};
+        CHECK(hios_vfs_namespace_stat(&namespace, namespace_del,
+              sizeof(namespace_del), &node) == HIOS_VFS_INVALID_PATH);
+    }
 
     /* Ext2-backed directory handle enumerates root entries and blocks unmount. */
     CHECK(hios_vfs_namespace_opendir(&namespace, "/", 1u,
