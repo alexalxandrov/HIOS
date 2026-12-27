@@ -13,6 +13,7 @@
 #include "hios_supervisor_ipc.h"
 #include "hios_vfs_rpc_transport.h"
 #include "hios_display_ipc.h"
+#include "hios_vfs_service.h"
 
 #define HIOS_CHILD_SHARED_VADDR ((seL4_Word)0x00720000u)
 #define HIOS_CHILD_MESSAGE_LABEL ((seL4_Word)0x48494f53u)
@@ -32,6 +33,7 @@ volatile seL4_Word hios_child_private_state = 0x5052495641544531ULL;
 #define HIOS_SERVICE_ROLE_SERVER ((seL4_Word)1)
 #define HIOS_SERVICE_ROLE_CLIENT ((seL4_Word)2)
 #define HIOS_SERVICE_ROLE_DISPLAY ((seL4_Word)4)
+#define HIOS_SERVICE_ROLE_VFS_SERVER ((seL4_Word)5)
 #define HIOS_SERVICE_REQUEST_LABEL ((seL4_Word)0x48495352u)
 #define HIOS_SERVICE_REPLY_LABEL ((seL4_Word)0x48495350u)
 #define HIOS_SERVICE_STATUS_LABEL ((seL4_Word)0x48495354u)
@@ -270,7 +272,8 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(void)
     static const char expected_name[] = "hello.txt";
     hios_vfs_rpc_shared_page_t *shared =
         (hios_vfs_rpc_shared_page_t *)(uintptr_t)HIOS_SERVICE_SHARED_VADDR;
-    if (shared->session == 0u) return -1;
+    if (shared->session == 0u ||
+        shared->reserved != HIOS_VFS_RPC_SERVER_READY_MARKER) return -1;
     seL4_SendWithMRs(6, seL4_MessageInfo_new(
         HIOS_VFS_RPC_ENDPOINT_CLIENT_READY_LABEL, 0, 0, 0),
         seL4_Null, seL4_Null, seL4_Null, seL4_Null);
@@ -343,6 +346,16 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(void)
     if (hios_vfs_rpc_client_call(shared, 8u, HIOS_VFS_RPC_OP_CLOSEDIR,
             NULL, 0u, directory, 0u, 0u, HIOS_VFS_RPC_REPLAY) != 0 ||
         shared->response.status != HIOS_VFS_STALE_HANDLE)
+        return -1;
+
+    /* The isolated server must complete session revocation and unmount before
+     * the client reports success to Bootstrap. Yield is bounded and explicit. */
+    for (seL4_Word wait = 0;
+         wait < 1000000u &&
+         shared->reserved == HIOS_VFS_RPC_SERVER_READY_MARKER; ++wait) {
+        seL4_Yield();
+    }
+    if (shared->reserved != HIOS_VFS_RPC_SERVER_DONE_MARKER)
         return -1;
     return 0;
 }
@@ -695,6 +708,9 @@ void hios_child_entry(seL4_Word role, seL4_Word generation, seL4_Word flags)
 {
     if (role == HIOS_SERVICE_ROLE_DISPLAY) {
         hios_display_service_loop(generation, flags);
+    }
+    if (role == HIOS_SERVICE_ROLE_VFS_SERVER) {
+        hios_vfs_service_loop(generation, flags);
     }
     if (role == HIOS_SERVICE_ROLE_SUPERVISOR) {
         hios_persistent_supervisor_loop(generation, flags);
