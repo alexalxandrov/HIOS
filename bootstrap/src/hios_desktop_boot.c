@@ -5,9 +5,9 @@
  * mapping. All visual composition happens in bounded, caller-owned software
  * surfaces; no physical address or seL4 capability enters the graphics API.
  *
- * BootInfo 17.0.0 retains only the common 22-byte framebuffer metadata and
- * omits GOP RGB masks. Therefore output is desaturated to equal RGB channels
- * before presentation; RGB/BGR byte order is then immaterial.
+ * The HIOS seL4 handoff extension preserves the six Multiboot2 GOP channel
+ * mask bytes. Stage 1 validates the exact RGBX/BGRX layout and packs full-color
+ * pixels into the selected scanout byte order before presentation.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -613,24 +613,29 @@ static int render_welcome_window(
     return 0;
 }
 
-static int grayscale_surface(hios_gfx_surface_t *surface)
+static int pack_surface_for_scanout(
+    hios_gfx_surface_t *surface, uint32_t pixel_format)
 {
-    if (surface == NULL || surface->pixels == NULL) return -1;
+    if (surface == NULL || surface->pixels == NULL ||
+        (pixel_format != HIOS_DISPLAY_PIXEL_BGRX8888 &&
+         pixel_format != HIOS_DISPLAY_PIXEL_RGBX8888))
+        return -1;
+
     for (uint32_t y = 0u; y < surface->height; ++y) {
         uint32_t *row = surface->pixels + (size_t)y * surface->stride_pixels;
         for (uint32_t x = 0u; x < surface->width; ++x) {
-            const uint32_t pixel = row[x];
+            const uint32_t argb = row[x];
+            const uint32_t red = (argb >> 16) & 0xffu;
+            const uint32_t green = (argb >> 8) & 0xffu;
+            const uint32_t blue = argb & 0xffu;
             /*
-             * ARGB is premultiplied. Dropping alpha therefore composites the
-             * translucent shell pixels over black without unpremultiplication.
-             * GOP's reserved X byte is always written as zero.
+             * ARGB8888 is held in a little-endian uint32_t. Its memory bytes
+             * are B,G,R,A, which is BGRX-compatible after clearing X. RGBX
+             * requires swapping the red and blue byte positions.
              */
-            const uint32_t red = (pixel >> 16) & 0xffu;
-            const uint32_t green = (pixel >> 8) & 0xffu;
-            const uint32_t blue = pixel & 0xffu;
-            const uint32_t gray =
-                (red * 77u + green * 150u + blue * 29u + 128u) >> 8;
-            row[x] = (gray << 16) | (gray << 8) | gray;
+            row[x] = pixel_format == HIOS_DISPLAY_PIXEL_BGRX8888
+                ? (red << 16) | (green << 8) | blue
+                : (blue << 16) | (green << 8) | red;
         }
     }
     return 0;
@@ -672,18 +677,19 @@ static int verify_scanout_samples(
 
         const uint32_t expected = surface->pixels[
             (size_t)y * surface->stride_pixels + x];
-        const uint8_t gray = (uint8_t)expected;
         const size_t offset = (size_t)y * mode->stride_bytes + (size_t)x * 4u;
-        const uint8_t actual_b = scanout[offset];
-        const uint8_t actual_g = scanout[offset + 1u];
-        const uint8_t actual_r = scanout[offset + 2u];
+        const uint8_t actual0 = scanout[offset];
+        const uint8_t actual1 = scanout[offset + 1u];
+        const uint8_t actual2 = scanout[offset + 2u];
         const uint8_t actual_reserved = scanout[offset + 3u];
-        if (actual_b != gray || actual_g != gray || actual_r != gray ||
+        if (actual0 != (uint8_t)expected ||
+            actual1 != (uint8_t)(expected >> 8) ||
+            actual2 != (uint8_t)(expected >> 16) ||
             actual_reserved != 0u)
             return -1;
 
         const uint8_t values[4] = {
-            actual_b, actual_g, actual_r, actual_reserved
+            actual0, actual1, actual2, actual_reserved
         };
         for (unsigned byte = 0u; byte < 4u; ++byte) {
             checksum ^= values[byte];
@@ -792,14 +798,10 @@ int hios_desktop_boot_render(
     pointer_y = (int32_t)(mode->height / 2u);
     pointer_x_16_16 = (int64_t)pointer_x * 65536;
     pointer_y_16_16 = (int64_t)pointer_y * 65536;
-    /*
-     * BootInfo does not carry GOP channel masks. Store equal RGB channels and
-     * a zero reserved byte directly into the validated BGRX/RGBX scanout map.
-     */
-    if (grayscale_surface(&screen_surface) != 0)
-        return desktop_boot_fail("grayscale_surface", -1);
+    if (pack_surface_for_scanout(&screen_surface, mode->pixel_format) != 0)
+        return desktop_boot_fail("scanout_pixel_format", -1);
     pointer_draw();
-    puts("HIOS_DESKTOP_STAGE1_STEP grayscale_ready");
+    puts("HIOS_DESKTOP_STAGE1_STEP pixel_format_ready");
     const hios_display_status_t display_status = hios_display_present_direct(
         mode, &screen_surface, mapped_framebuffer, mapped_bytes);
     if (display_status != HIOS_DISPLAY_OK)
@@ -895,8 +897,9 @@ static int redraw_desktop(void)
         &desktop_shell, render_workspace, sizeof(render_workspace));
     if (status != HIOS_GFX_OK)
         return desktop_boot_fail("input_shell_redraw", (int)status);
-    if (grayscale_surface(&screen_surface) != 0)
-        return desktop_boot_fail("input_grayscale", -1);
+    if (pack_surface_for_scanout(
+            &screen_surface, boot_display_mode.pixel_format) != 0)
+        return desktop_boot_fail("input_pixel_format", -1);
     pointer_draw();
     const hios_display_status_t display_status = hios_display_present_direct(
         &boot_display_mode, &screen_surface, screen_surface.pixels,
