@@ -1258,6 +1258,9 @@ static uint64_t hios_framebuffer_mapping_bytes;
 static char hios_debug_screen_lines[HIOS_FB_DEBUG_MAX_ROWS][HIOS_FB_DEBUG_COLS + 1u];
 static seL4_Word hios_debug_screen_line_count;
 static seL4_Word hios_debug_screen_row_capacity;
+/* Once the desktop owns scanout, the monochrome boot console must never
+ * overwrite it. Later diagnostics remain serial-only. */
+static bool hios_debug_screen_sealed;
 
 static void hios_debug_screen_log(const char *message);
 static int hios_debug_screen_verify(uint64_t *checksum_out);
@@ -7337,7 +7340,7 @@ static int render_hios_framebuffer_text(const char *banner,
 
 static void hios_debug_screen_log(const char *message)
 {
-    if (message == NULL) {
+    if (message == NULL || hios_debug_screen_sealed) {
         return;
     }
 
@@ -7789,6 +7792,11 @@ int main(int argc, char *argv[])
         for (;;) {
             seL4_Yield();
         }
+    }
+    if (desktop_status == 0) {
+        hios_debug_screen_sealed = true;
+        puts("HIOS_DEBUG_SCREEN_SEALED reason=desktop_scanout_owned");
+        fflush(stdout);
     }
     if (desktop_status > 0 && hios_framebuffer_mapped) {
         const hios_multiboot2_fb_t *fb = &hios_framebuffer_info;
