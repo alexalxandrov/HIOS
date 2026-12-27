@@ -131,9 +131,11 @@ static hios_gfx_status_t style_validate(
     return HIOS_GFX_OK;
 }
 
-hios_gfx_status_t hios_gfx_wallpaper_render(
+hios_gfx_status_t hios_gfx_wallpaper_render_region(
     hios_gfx_surface_t *surface,
-    const hios_gfx_wallpaper_style_t *style)
+    const hios_gfx_wallpaper_style_t *style,
+    uint32_t region_x, uint32_t region_y,
+    uint32_t region_width, uint32_t region_height)
 {
     if (surface == NULL || surface->pixels == NULL || style == NULL)
         return HIOS_GFX_BAD_ARGUMENT;
@@ -145,6 +147,11 @@ hios_gfx_status_t hios_gfx_wallpaper_render(
     if (status != HIOS_GFX_OK) return status;
     status = style_validate(style);
     if (status != HIOS_GFX_OK) return status;
+    if (region_x > surface->width || region_y > surface->height ||
+        region_width > surface->width - region_x ||
+        region_height > surface->height - region_y)
+        return HIOS_GFX_BAD_GEOMETRY;
+    if (region_width == 0u || region_height == 0u) return HIOS_GFX_OK;
     const size_t surface_bytes =
         (size_t)surface->stride_pixels * surface->height * sizeof(uint32_t);
     if (ranges_overlap(surface, sizeof(*surface), surface->pixels, surface_bytes) ||
@@ -175,7 +182,8 @@ hios_gfx_status_t hios_gfx_wallpaper_render(
     const int32_t highlight_thickness =
         height / 120 > 1 ? height / 120 : 1;
 
-    for (int32_t y = 0; y < height; ++y) {
+    for (int32_t y = (int32_t)region_y;
+         y < (int32_t)(region_y + region_height); ++y) {
         const uint32_t vertical = (uint32_t)((int64_t)y * 1024 /
                                               (height - 1));
         const uint32_t base = vertical < 512u
@@ -183,7 +191,8 @@ hios_gfx_status_t hios_gfx_wallpaper_render(
                                 vertical * 2u)
             : interpolate_color(style->middle_color, style->bottom_color,
                                 (vertical - 512u) * 2u);
-        for (int32_t x = 0; x < width; ++x) {
+        for (int32_t x = (int32_t)region_x;
+             x < (int32_t)(region_x + region_width); ++x) {
             uint32_t pixel = base;
             const uint32_t left_coverage =
                 radial_coverage(x, y, left_cx, left_cy, left_rx, left_ry);
@@ -235,4 +244,13 @@ hios_gfx_status_t hios_gfx_wallpaper_render(
         }
     }
     return HIOS_GFX_OK;
+}
+
+hios_gfx_status_t hios_gfx_wallpaper_render(
+    hios_gfx_surface_t *surface,
+    const hios_gfx_wallpaper_style_t *style)
+{
+    if (surface == NULL) return HIOS_GFX_BAD_ARGUMENT;
+    return hios_gfx_wallpaper_render_region(
+        surface, style, 0u, 0u, surface->width, surface->height);
 }
