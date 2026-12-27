@@ -37,7 +37,7 @@ No writable mount may be exposed before journal/recovery, flush ordering and fau
 
 ## Implementation direction
 
-The default implementation direction is an independent HIOS implementation of the ext4 on-disk format and a constrained feature profile. External code may be considered only through the case-by-case donor process above. FS-05 now includes a read-only ext4 metadata/VFS backend, a JBD2 v2 superblock parser that verifies CRC32C for checksum-v2/v3, ext4 journal-reference extraction, and an inspection-only internal journal inode reader. The reader validates inode allocation/type/links/size/i_blocks, reads the first JBD2 superblock, and binds JBD2 s_uuid to ext4 filesystem s_uuid; full journal extent-map validation and transaction scanning/replay remain unimplemented. Journaled ext4 volumes remain rejected by the active mount path.
+The default implementation direction is an independent HIOS implementation of the ext4 on-disk format and a constrained feature profile. External code may be considered only through the case-by-case donor process above. FS-05 now includes a read-only ext4 metadata/VFS backend, a JBD2 v2 superblock parser that verifies CRC32C for checksum-v2/v3, ext4 journal-reference extraction, and an inspection-only internal journal inode reader. The reader validates inode allocation/type/links/size/i_blocks and the complete logical extent map (bounded to 32,768 blocks), requires every data/index block to be allocated and rejects aliases to primary/backup filesystem metadata. It reads the first JBD2 superblock and binds JBD2 s_uuid to ext4 filesystem s_uuid; transaction scanning/replay remain unimplemented. Journaled ext4 volumes remain rejected by the active mount path.
 
 ## Consequences
 

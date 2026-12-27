@@ -17,7 +17,7 @@ The current implementation:
 - iterates classic linear directory entries and resolves names, checking record lengths, inode numbers, names and block boundaries;
 - audits block/inode bitmaps and group descriptor metadata locations, reconciles bitmap free counts with group/superblock counters, checks metadata allocation bits and requires unused padding bits to be set.
 
-The initial geometry profile uses 32-bit physical block addresses, caps ext4 volumes at 4096 block groups and currently assumes 32-byte non-64-bit group descriptors. Tests cover one group, a partial final group, a 33-group/two-block primary GDT and rejection of 8193 groups. The audit rejects flex_bg placement, uninitialized bitmap flags, exclude bitmap fields and descriptor/bitmap checksums until implemented.
+The initial geometry profile uses 32-bit physical block addresses, caps ext4 volumes at 4096 block groups and currently assumes 32-byte non-64-bit group descriptors. It rejects non-zero `s_reserved_gdt_blocks`. Tests cover one group, a partial final group, a 33-group/two-block primary GDT and rejection of 8193 groups. The audit rejects flex_bg placement, uninitialized bitmap flags, exclude bitmap fields and descriptor/bitmap checksums until implemented.
 
 ## JBD2 superblock integrity and ext4 journal binding
 
@@ -35,14 +35,14 @@ The ext4-side `hios_ext4_journal_binding_parse` extracts the journal reference f
 - `s_journal_inum == 0` with `s_journal_dev` non-zero is classified as an external journal device and requires a non-zero `s_journal_uuid`;
 - both locators zero while HAS_JOURNAL is set, both non-zero, a stale locator without HAS_JOURNAL, an out-of-range inode or an external journal without UUID are rejected.
 
-The parser returns the external journal UUID bytes verbatim. HIOS rejects external journals. For an internal journal inode, the separate inspection path reads the first JBD2 superblock and compares its s_uuid with the ext4 filesystem s_uuid; it does not use ext4 s_journal_uuid for this binding. The active ext4 mount continues to reject HAS_JOURNAL/RECOVER.
+The parser returns the external journal UUID bytes verbatim. HIOS rejects external journals. For an internal journal inode, the separate inspection path validates the complete logical extent map (bounded at 32,768 blocks) before reading the first JBD2 superblock and comparing its s_uuid with the ext4 filesystem s_uuid; it does not use ext4 s_journal_uuid for this binding. Every logical block must be mapped without holes, and all data/extent-index blocks must be allocated. The path rejects extents beyond EOF and metadata aliases to primary/backup superblocks, GDTs, bitmaps and inode tables. The active ext4 mount continues to reject HAS_JOURNAL/RECOVER.
 
 Neither parser scans descriptor/data/revoke/commit records, verifies transaction/tag/commit checksums, infers journal cleanliness or replays transactions.
 
 ## Explicit non-goals
 
 This is not a writable filesystem. It does not:
-- validate the complete internal journal inode extent map and full logical coverage (the initial path currently maps and reads only the first JBD2 superblock);
+- scan/replay JBD2 transactions or recover interrupted writes;
 - write blocks or change inode/directory metadata;
 - allocate/free blocks or update bitmaps;
 - scan/replay JBD2 transactions or recover interrupted writes;
@@ -56,8 +56,8 @@ A writable mount remains prohibited until ext4 feature/checksum policy, full jou
 ## Tests and exact-head validation
 
 - `hios-storage-ext4-profile-test`: superblock geometry/features plus internal/external journal reference parsing and malformed reference refusal.
-- `hios-storage-ext4-readonly-test`: inode tables, extents, sparse files, directories, bitmap auditing, multi-group geometries and malformed metadata.
+- `hios-storage-ext4-readonly-test`: inode tables, extents, sparse files, directories, bitmap auditing, multi-group geometries, complete internal-journal coverage, holes/EOF bounds, unallocated data/index blocks, primary/backup metadata aliases and journal-size cap refusals.
 - `hios-vfs-ext4-backend-test`: common namespace stat/open/read/opendir/readdir/close/unmount path on a synthetic image.
 - `hios-jbd2-superblock-test`: JBD2 structure/UUID/geometry/features, CRC32C success for v2/v3, damaged-superblock rejection and feature-conflict refusal.
 
-Exact source checkpoint `bf5c3a594799d8280d4d09112f4b892356c55d58`: Storage Host Core passed ASan/UBSan and CMake/CTest **12/12**. Markers: ext4 profile `checks=37`, JBD2 `checks=37`, ext4 read-only `checks=1119`, VFS adapter `checks=25`. The full CI status is recorded in `docs/STATUS.md`.
+Exact source checkpoint `b9443827be2e73c3ea9bdae8e95415349edbb1e6`: Storage Host Core passed ASan/UBSan and CMake/CTest **12/12**. Markers: ext4 profile `checks=38`, JBD2 `checks=37`, ext4/journal read-only `checks=1153`, VFS adapter `checks=25`. Python, Resource Accounting and hosted-refinement lint passed; QEMU and UEFI/OVMF were still running at this checkpoint. The full CI status is recorded in `docs/STATUS.md`.

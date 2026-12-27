@@ -1,22 +1,22 @@
-## 2026-12-27 — FS-05 ext4 read-only backend + JBD2 internal journal binding; ADR-0012 accepted
+## 2026-12-27 — FS-05 ext4 read-only backend + full J0 journal map validation; ADR-0012 accepted
 
 Implementation branch: `feature/fs01-isolated-vfs-20261227`.  
-Current validated source checkpoint: `513e22a86c0b29481e92f294260da7d40f45813b`.
+Current validated source checkpoint: `b9443827be2e73c3ea9bdae8e95415349edbb1e6`.
 
 - **ADR-0012: ACCEPTED by the project owner.** One primary ext4 volume for HIOS root/system/state/apps/user data; EFI System Partition remains separately FAT32 and read-only in HIOS; littlefs rejected; GPL/donor code reviewed case by case.
 - **FS-00–FS-04: COMPLETE** at their documented audit, service-prototype, contract and decision gates.
-- **FS-05: IN PROGRESS — approximately 62% of the phase.** HIOS-owned read-only ext4 profile/backend covers bounded multi-group descriptors/bitmaps, inode and extent reads, sparse files, linear directories and the read-only VFS namespace. JBD2 v2 superblock parser verifies CRC32C for checksum-v2/v3. J0 now resolves the internal journal inode through its inode bitmap, validates regular-file mode/link count/size/i_blocks, maps and reads the first journal block, then validates JBD2 superblock UUID and CRC.
-- **Exact-head Storage Host Core push #52169570095 and PR #52169574935: PASS.** ASan/UBSan passed; CMake/CTest **12/12 PASS**. Evidence: `HIOS_JBD2_SUPERBLOCK_TEST_PASS checks=37`, `HIOS_EXT4_PROFILE_TEST_PASS checks=38`, `HIOS_EXT4_READONLY_TEST_PASS checks=1143`, `HIOS_VFS_EXT4_BACKEND_TEST_PASS checks=25`.
-- **Exact-head Python host tests #52169575026 and Resource Accounting #52169574892: PASS.** Hosted-refinement lint was still running at this snapshot; X64 proof checkpoint was skipped, so no formal-proof claim is made.
-- **QEMU #52169574915 and UEFI/GRUB2/OVMF #52169574944 were still running** at this checkpoint; no PASS claim is made for them.
-- **UUID binding rule corrected and tested:** `s_journal_uuid` belongs to the external journal-device binding. For an internal inode journal, JBD2 `s_uuid` is checked against ext4 filesystem `s_uuid`. A test that substitutes the external-journal UUID is rejected with `HIOS_JBD2_UUID_MISMATCH`.
-- The J0 reader currently validates and reads the first journal block/superblock only. Full-map validation of every journal inode extent and coverage remains open before transaction scanning. The ext4 mount continues to reject `HAS_JOURNAL`/`RECOVER`.
-- No JBD2 descriptor/data/revoke/commit scan, transaction checksum validation, immutable recovery plan, replay, allocation/free mutation, ext4 writes, formatter, offline checker or recovery engine exists.
-- No Linux/e2fsprogs source was imported. HIOS code remains independently authored MIT-licensed code; upstream format/source references were consulted only to verify on-disk semantics.
+- **FS-05: IN PROGRESS — approximately 66% of the phase.** The read-only ext4 metadata/VFS backend and internal JBD2 inspection path are implemented. J0 validates the complete internal journal inode logical extent map up to 32,768 blocks: every logical block must map with no holes, every physical data and external extent-index block must be allocated, and primary/backup superblock/GDT, block bitmap, inode bitmap and inode-table aliases are rejected.
+- **Exact-head Storage Host Core push #52171022422 and PR #52171027418: PASS.** ASan/UBSan passed; CMake/CTest **12/12 PASS**. Evidence: `HIOS_JBD2_SUPERBLOCK_TEST_PASS checks=37`, `HIOS_EXT4_PROFILE_TEST_PASS checks=38`, `HIOS_EXT4_READONLY_TEST_PASS checks=1153`, `HIOS_VFS_EXT4_BACKEND_TEST_PASS checks=25`.
+- **Exact-head Python host tests #52171027320 and Resource Accounting #52171027300: PASS.** Hosted-refinement lint also passed. Its X64 proof checkpoint was skipped; no formal-proof claim is made.
+- **QEMU #52171027283 and UEFI/GRUB2/OVMF #52171027266 were still running** at this snapshot; no PASS claim is made for them.
+- Internal journal UUID binding remains: JBD2 `s_uuid` must match ext4 filesystem `s_uuid`; ext4 `s_journal_uuid` is external-journal-only. External journal devices remain unsupported.
+- The full logical extent map is now validated, but the journal transaction ring is not scanned. No descriptor/data/revoke/commit parser, transaction checksum validation, immutable recovery plan, replay, allocation/free mutation, ext4 writes, formatter, offline checker or recovery engine exists.
+- The initial J0 limit is 32,768 logical journal blocks. Non-zero `s_reserved_gdt_blocks` and unsupported backup-GDT layouts are rejected rather than guessed.
+- No Linux/e2fsprogs source was imported. HIOS code remains independently authored MIT-licensed code based on public format documentation.
 - No physical disk, NVMe controller, EFI partition, firmware, partition table, DMA, PCI, MMIO or IRQ was accessed or modified. All tests use synthetic disposable images / hosted CI fixtures.
-- **Overall FS roadmap: approximately 51% (5.62 of 11 phase-equivalents by equal phase weighting).** This is a phase-deliverable estimate, not source-code completeness, production readiness, hardware qualification or formal verification.
+- **Overall FS roadmap: approximately 51.5% (5.66 of 11 phase-equivalents by equal phase weighting; about 52% rounded).** This is a phase-deliverable estimate, not source-code completeness, production readiness, hardware qualification or formal verification.
 
-Next FS-05 gates: validate the full internal journal inode extent map and logical coverage, check that the entire journal lies in the ext4 volume and does not alias reserved filesystem metadata, pin the supported JBD2 feature subset, then implement a bounded read-only ring scanner for descriptor/revoke/commit records. No replay or writable mount yet.
+Next FS-05 gate: implement a bounded read-only JBD2 ring scanner for descriptor/data/revoke/commit records, sequence progression and supported transaction checksums; produce an immutable recovery plan. No replay or writable mount before the later FLUSH, fault-injection, allocator, formatter/checker and recovery gates.
 
 ---
 ---

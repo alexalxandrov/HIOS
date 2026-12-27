@@ -14,7 +14,7 @@
 - **FS-02 — COMPLETE (100%):** canonical byte-path policy, mount/handle generations, rights and ownership, replay/revocation, alias protection, ext2/FatFs behavior, metadata/error mapping and output guarantees.
 - **FS-03 — COMPLETE (100% engineering prototype gate):** internal Block Service policy and isolated TCB, volume-scoped INFO/READ/WRITE/FLUSH, host file-backed durability/fault fixture, QEMU and UEFI/OVMF acceptance.
 - **FS-04 — COMPLETE (research deliverable and owner decision):** candidate comparison completed; owner accepted ADR-0012, selecting one primary ext4 volume and rejecting littlefs.
-- **FS-05 — IN PROGRESS (approximately 62%):** HIOS-owned ext4 read-only metadata/VFS backend, bounded multi-group bitmap audit, JBD2 v2 superblock CRC32C verification for checksum-v2/v3, and an inspection-only internal journal inode reader that validates the initial journal block/UUID binding; no transaction scan/replay or writable mount.
+- **FS-05 — IN PROGRESS (approximately 66%):** HIOS-owned ext4 read-only metadata/VFS backend, bounded multi-group bitmap audit, JBD2 v2 superblock CRC32C, and full J0 internal journal inode logical extent-map validation with allocation/reserved-metadata checks; no transaction scan/replay or writable mount.
 - **FS-06–FS-10 — NOT STARTED.**
 
 FS-03 exact-source evidence (dd1d81a72d63f295eca6fcafe8b59f57c10a374c):
@@ -30,18 +30,18 @@ FS-04 deliverables and owner decision:
 - [HIOS writable filesystem format comparison](HIOS-WRITABLE-FILESYSTEM-FORMAT-COMPARISON-20261227.md): candidate assessment; its earlier role-separated recommendation is superseded by the owner decision.
 - [ADR-0012](../adr/0012-writable-filesystem-format.md): **ACCEPTED — OWNER DECISION (2026-12-27)**. One primary ext4 volume for HIOS root/system/state/apps/user data; separate FAT32 EFI boot partition retained read-only by HIOS; littlefs rejected; GPL-2.0/donor code reviewed case by case.
 
-FS-05 ext4/JBD2 read-only milestone (validated source checkpoint `513e22a86c0b29481e92f294260da7d40f45813b`):
+FS-05 ext4/JBD2 read-only milestone (validated source checkpoint `b9443827be2e73c3ea9bdae8e95415349edbb1e6`):
 - HIOS-owned ext4 superblock/profile probe, bounded group descriptors/inode lookup, inline/external extent-tree traversal, sparse-aware regular-file reads, classic linear directory operations, multi-group bitmap/free-count audit, 4096-group hard limit and common read-only VFS adapter.
-- Synthetic geometry coverage includes one group, a partial final group, 33 groups with a two-block primary GDT and rejection of an 8193-group volume.
+- Synthetic ext4 geometry coverage includes one group, a partial final group, 33 groups with a two-block primary GDT and rejection of an 8193-group volume.
 - JBD2 v2 parser validates BE fields, ring geometry, feature/checksum profile and CRC32C for checksum-v2/v3. Legacy checksum-v1 and transaction checksums remain unverified.
-- J0 internal journal inspection now validates the internal inode is allocated, regular, one-link, block-aligned and large enough according to i_size/i_blocks; maps and reads the first journal block/superblock through a private inspection context.
-- Internal journal UUID binding is explicit: JBD2 s_uuid is compared to ext4 filesystem s_uuid. ext4 s_journal_uuid is treated as external-journal-only. A regression test rejects a JBD2 UUID that matches the external-journal UUID field but not the filesystem UUID.
-- Exact-head Storage Host Core push [#52169570095](https://github.com/alexalxandrov/HIOS/actions/runs/52169570095) and PR [#52169574935](https://github.com/alexalxandrov/HIOS/actions/runs/52169574935): **PASS**. ASan/UBSan **PASS**; CMake/CTest **12/12 PASS**. Evidence: JBD2 `checks=37`; ext4 profile `checks=38`; ext4/journal read-only integration `checks=1143`; VFS backend `checks=25`.
-- Python host tests [#52169575026](https://github.com/alexalxandrov/HIOS/actions/runs/52169575026) and Resource Accounting [#52169574892](https://github.com/alexalxandrov/HIOS/actions/runs/52169574892): **PASS**. Hosted-refinement lint still running; X64 proof checkpoint skipped. QEMU [#52169574915](https://github.com/alexalxandrov/HIOS/actions/runs/52169574915) and UEFI/OVMF [#52169574944](https://github.com/alexalxandrov/HIOS/actions/runs/52169574944) were still running at this checkpoint.
-- The J0 reader currently validates/reads the first journal block only. Full journal inode extent-map coverage/reserved-block alias checks remain open before scanning. Journaled ext4 remains rejected from normal mount.
-- No descriptor/data/revoke/commit transaction scan, transaction checksum validation, immutable recovery plan, replay, allocator mutation, writes, formatter, offline checker or recovery engine exists.
+- J0 now validates the complete internal journal inode logical extent map up to `HIOS_EXT4_MAX_JOURNAL_BLOCKS` (32,768 blocks). Every logical block must map; holes and extents beyond file EOF fail closed. External extent-index blocks and data blocks must be allocated and may not alias primary/backup superblocks, primary/backup GDT, block/inode bitmaps or inode tables.
+- The reserved-GDT profile is deliberately constrained: non-zero `s_reserved_gdt_blocks` and backup-GDT layouts not covered by the current profile are rejected.
+- Internal journal UUID binding is explicit: JBD2 `s_uuid` is compared to ext4 filesystem `s_uuid`; ext4 `s_journal_uuid` is external-journal-only. External journals remain unsupported.
+- Exact-head Storage Host Core push [#52171022422](https://github.com/alexalxandrov/HIOS/actions/runs/52171022422) and PR [#52171027418](https://github.com/alexalxandrov/HIOS/actions/runs/52171027418): **PASS**. ASan/UBSan **PASS**; CMake/CTest **12/12 PASS**. Evidence: JBD2 `checks=37`; ext4 profile `checks=38`; ext4/journal read-only integration `checks=1153`; VFS backend `checks=25`.
+- Python host tests [#52171027320](https://github.com/alexalxandrov/HIOS/actions/runs/52171027320), Resource Accounting [#52171027300](https://github.com/alexalxandrov/HIOS/actions/runs/52171027300) and hosted-refinement lint [#52171027301](https://github.com/alexalxandrov/HIOS/actions/runs/52171027301): **PASS**. The X64 proof checkpoint was skipped. QEMU [#52171027283](https://github.com/alexalxandrov/HIOS/actions/runs/52171027283) and UEFI/OVMF [#52171027266](https://github.com/alexalxandrov/HIOS/actions/runs/52171027266) were still running at this checkpoint.
+- The full journal inode extent map is validated, but the JBD2 transaction ring is not scanned. No descriptor/data/revoke/commit parser, transaction checksum verification, immutable recovery plan, replay, allocator mutation, ext4 write, formatter, offline checker or recovery engine exists. Journaled ext4 remains rejected from normal mount.
 
-**Progress:** FS-00 through FS-04 complete; FS-05 approximately **62%**. FS-06 through FS-10 not started. Overall filesystem roadmap: approximately **51% (5.62 of 11 phase-equivalents by equal phase weighting)**. This is a phase-deliverable estimate, not source-code completeness, production readiness, hardware qualification or formal verification.
+**Progress:** FS-00 through FS-04 complete; FS-05 approximately **66%**. FS-06 through FS-10 not started. Overall filesystem roadmap: approximately **51.5% (5.66 of 11 phase-equivalents by equal phase weighting; about 52% rounded)**. This is a phase-deliverable estimate, not source-code completeness, production readiness, hardware qualification or formal verification.
 
 ## 1. Goal and definition of done
 
@@ -210,7 +210,7 @@ Deliverables:
 
 ### Phase FS-05 — implement the selected ext4 read/write filesystem backend
 
-**Status: IN PROGRESS — approximately 62% of FS-05.** The read-only ext4 metadata/VFS backend and initial internal-JBD2 inspection path are implemented; transaction scanning, recovery, writes and tools remain outstanding.
+**Status: IN PROGRESS — approximately 66% of FS-05.** The read-only ext4 metadata/VFS backend and full bounded J0 internal journal inode extent-map validation are implemented. Transaction scanning, recovery, writes and tools remain outstanding.
 
 **Purpose:** implement the owner-selected ext4 filesystem for the single primary HIOS volume. HIOS owns the implementation and feature profile. Donor code remains case-by-case; no Linux ext4/JBD2 source has been imported.
 
@@ -224,8 +224,8 @@ The probe is **not** a mount and is not a final writable ext4 feature profile. I
 
 Remaining FS-05 implementation sequence:
 1. Specify the final ext4 feature allow-list and hard limits, including 64-bit block addressing if required for target capacity, inode size/extra-isize rules, extent tree depth, directory formats, metadata checksums and unsupported feature rejection.
-2. Implement bounded read-only validation for group descriptors, bitmaps, inodes, extent trees and directory entries; verify checksums before trusting pointers where the selected profile enables them.
-3. Implement the journal/transaction layer with explicit JBD2 descriptor/data/revoke/commit parsing, checksum verification, commit point, replay ordering, idempotence and error handling. Initial JBD2 superblock integrity and J0 internal journal block inspection are implemented; transaction scanner/replay remain outstanding. A writable mount is prohibited before this gate is complete.
+2. Implement bounded read-only validation for group descriptors, bitmaps, inodes, extent trees and directory entries; verify checksums before trusting pointers where the selected profile enables them. The current profile has this read-only audit plus a full, bounded internal-journal extent-map pass.
+3. Implement the journal/transaction layer with explicit JBD2 descriptor/data/revoke/commit parsing, checksum verification, commit point, replay ordering, idempotence and error handling. Initial JBD2 superblock integrity and full J0 internal journal inode mapping are implemented; transaction scanner/recovery plan/replay remain outstanding. A writable mount is prohibited before this gate is complete.
 4. Implement allocation/free-space accounting and file/directory mutation with checked arithmetic and fixed workspace/quota limits.
 5. Implement explicit durable sync, clean unmount, formatter, offline checker and recovery tooling.
 6. Exercise all success/failure paths on disposable images, external interoperability tools and fault injection at every write/FLUSH/commit boundary. Recovery must expose only a consistent committed state or fail closed.
