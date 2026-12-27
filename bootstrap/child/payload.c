@@ -565,11 +565,13 @@ static void hios_service_client(seL4_Word generation, seL4_Word flags)
                      &notification_mr2, &notification_mr3);
 
     if ((flags & HIOS_SERVICE_MODE_NO_PRIVATE_FAULT) == 0) {
-        /* Generation one deliberately faults; the replacement generation
-         * takes the clean-stop path after reporting the same protocol result. */
-        volatile seL4_Word server_private =
-            *(volatile seL4_Word *)HIOS_SERVICE_PRIVATE_SERVER_VADDR;
-        (void)server_private;
+        /*
+         * The isolated VFS TCB owns this address; neither client VSpace maps
+         * it. The first client generation must fault on the read.
+         */
+        volatile seL4_Word vfs_private =
+            *(volatile seL4_Word *)HIOS_VFS_SERVICE_PRIVATE_SNAPSHOT_VADDR;
+        (void)vfs_private;
         hios_service_report(HIOS_SERVICE_ROLE_CLIENT, generation,
                             HIOS_SERVICE_STATUS_BAD_SHARED_DESCRIPTOR, 4);
     }
