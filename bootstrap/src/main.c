@@ -5953,8 +5953,10 @@ static int hios_block_tcb_call(
         if (read_data == NULL || read_capacity < request->data_bytes ||
             request->data_bytes > sizeof(shared->data)) return -1;
         shared->data_bytes = request->data_bytes;
-    } else if (request->opcode == HIOS_BLOCK_SERVICE_OP_FLUSH) {
+    } else if (request->opcode == HIOS_BLOCK_SERVICE_OP_FLUSH ||
+               request->opcode == HIOS_BLOCK_SERVICE_OP_INFO) {
         if (write_data != NULL || write_bytes != 0u ||
+            read_data != NULL || read_capacity != 0u ||
             request->data_bytes != 0u) return -1;
         shared->data_bytes = 0u;
     } else {
@@ -6306,20 +6308,38 @@ static int run_block_service_tcb_experiment(
     uint8_t write_data[HIOS_BLOCK_TCB_TEST_BLOCK_SIZE];
     memset(write_data, 0xa5, sizeof(write_data));
 
+    hios_block_tcb_request_init(&request, HIOS_BLOCK_SERVICE_OP_INFO,
+        1u, shared->session, 0u, 0u, 0u);
+    if (hios_block_tcb_call(root_slots + BLOCK_ROOT_CLIENT_ENDPOINT,
+            shared, &request, NULL, 0u, NULL, 0u,
+            &response, &status) != 0 ||
+        status != HIOS_BLOCK_SERVICE_OK ||
+        response.volume_id != UINT64_C(0x48494f53564f4c31) ||
+        response.volume_block_count != 1u ||
+        response.volume_generation != 1u ||
+        response.block_size != HIOS_BLOCK_TCB_TEST_BLOCK_SIZE ||
+        response.max_transfer_blocks != 1u ||
+        response.supported_rights !=
+            (HIOS_BLOCK_SERVICE_RIGHT_INFO | HIOS_BLOCK_SERVICE_RIGHT_READ |
+             HIOS_BLOCK_SERVICE_RIGHT_WRITE | HIOS_BLOCK_SERVICE_RIGHT_FLUSH)) {
+        puts("HIOS_BLOCK_SERVICE_ERROR request_1_info_geometry");
+        goto block_fail;
+    }
+
     hios_block_tcb_request_init(&request, HIOS_BLOCK_SERVICE_OP_READ,
-        1u, shared->session, 0u, 1u, HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
+        2u, shared->session, 0u, 1u, HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
     if (hios_block_tcb_call(root_slots + BLOCK_ROOT_CLIENT_ENDPOINT,
             shared, &request, NULL, 0u, readback, sizeof(readback),
             &response, &status) != 0 ||
         status != HIOS_BLOCK_SERVICE_OK ||
         response.bytes_transferred != HIOS_BLOCK_TCB_TEST_BLOCK_SIZE ||
         readback[0] != 0x31u) {
-        puts("HIOS_BLOCK_SERVICE_ERROR request_1_read_initial");
+        puts("HIOS_BLOCK_SERVICE_ERROR request_2_read_initial");
         goto block_fail;
     }
 
     hios_block_tcb_request_init(&request, HIOS_BLOCK_SERVICE_OP_WRITE,
-        2u, shared->session, 0u, 1u, HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
+        3u, shared->session, 0u, 1u, HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
     if (hios_block_tcb_call(root_slots + BLOCK_ROOT_CLIENT_ENDPOINT,
             shared, &request, write_data, sizeof(write_data), NULL, 0u,
             &response, &status) != 0 ||
@@ -6327,38 +6347,38 @@ static int run_block_service_tcb_experiment(
         response.bytes_transferred != HIOS_BLOCK_TCB_TEST_BLOCK_SIZE ||
         response.write_epoch != 1u || response.durable_epoch != 0u ||
         response.durable != 0u) {
-        puts("HIOS_BLOCK_SERVICE_ERROR request_2_write_not_durable");
+        puts("HIOS_BLOCK_SERVICE_ERROR request_3_write_not_durable");
         goto block_fail;
     }
 
     hios_block_tcb_request_init(&request, HIOS_BLOCK_SERVICE_OP_READ,
-        3u, shared->session, 0u, 1u, HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
+        4u, shared->session, 0u, 1u, HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
     if (hios_block_tcb_call(root_slots + BLOCK_ROOT_CLIENT_ENDPOINT,
             shared, &request, NULL, 0u, readback, sizeof(readback),
             &response, &status) != 0 ||
         status != HIOS_BLOCK_SERVICE_OK || readback[0] != 0xa5u) {
-        puts("HIOS_BLOCK_SERVICE_ERROR request_3_read_after_write");
+        puts("HIOS_BLOCK_SERVICE_ERROR request_4_read_after_write");
         goto block_fail;
     }
 
     hios_block_tcb_request_init(&request, HIOS_BLOCK_SERVICE_OP_FLUSH,
-        4u, shared->session, 0u, 0u, 0u);
+        5u, shared->session, 0u, 0u, 0u);
     if (hios_block_tcb_call(root_slots + BLOCK_ROOT_CLIENT_ENDPOINT,
             shared, &request, NULL, 0u, NULL, 0u,
             &response, &status) != 0 ||
         status != HIOS_BLOCK_SERVICE_OK || response.durable != 1u ||
         response.write_epoch != 1u || response.durable_epoch != 1u) {
-        puts("HIOS_BLOCK_SERVICE_ERROR request_4_flush_failed");
+        puts("HIOS_BLOCK_SERVICE_ERROR request_5_flush_failed");
         goto block_fail;
     }
 
     hios_block_tcb_request_init(&request, HIOS_BLOCK_SERVICE_OP_READ,
-        5u, shared->session, 1u, 1u, HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
+        7u, shared->session, 1u, 1u, HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
     if (hios_block_tcb_call(root_slots + BLOCK_ROOT_CLIENT_ENDPOINT,
             shared, &request, NULL, 0u, readback, sizeof(readback),
             &response, &status) != 0 ||
         status != HIOS_BLOCK_SERVICE_OUT_OF_RANGE) {
-        puts("HIOS_BLOCK_SERVICE_ERROR request_5_volume_boundary");
+        puts("HIOS_BLOCK_SERVICE_ERROR request_6_volume_boundary");
         goto block_fail;
     }
 
@@ -6368,10 +6388,10 @@ static int run_block_service_tcb_experiment(
             shared, &request, NULL, 0u, readback, sizeof(readback),
             &response, &status) != 0 ||
         status != HIOS_BLOCK_SERVICE_OK || readback[0] != 0xa5u) {
-        puts("HIOS_BLOCK_SERVICE_ERROR request_6_read_after_flush");
+        puts("HIOS_BLOCK_SERVICE_ERROR request_7_read_after_flush");
         goto block_fail;
     }
-    puts("HIOS_BLOCK_SERVICE_RPC_PASS requests=6 read=2 write=1 flush=1 volume_boundary=1 badge_bound=1 durable_epoch=1");
+    puts("HIOS_BLOCK_SERVICE_RPC_PASS requests=7 info=1 read=2 write=1 flush=1 volume_boundary=1 badge_bound=1 durable_epoch=1");
 
     if (hios_supervisor_transition(&block_state,
                                    HIOS_SUPERVISOR_STOPPING) != 0 ||
