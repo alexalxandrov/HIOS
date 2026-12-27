@@ -30,23 +30,15 @@ FS-04 deliverables and owner decision:
 - [HIOS writable filesystem format comparison](HIOS-WRITABLE-FILESYSTEM-FORMAT-COMPARISON-20261227.md): candidate assessment; its earlier role-separated recommendation is superseded by the owner decision.
 - [ADR-0012](../adr/0012-writable-filesystem-format.md): **ACCEPTED — OWNER DECISION (2026-12-27)**. One primary ext4 volume for HIOS root/system/state/apps/user data; separate FAT32 EFI boot partition retained read-only by HIOS; littlefs rejected; GPL-2.0/donor code reviewed case by case.
 
-FS-05 read-only backend milestone (current checkpoint `6b255c275fa3bbdd2849819cc686cc9266d5af8e`):
-- Added [HIOS ext4 profile probe and read-only metadata backend](../components/hios-ext4-profile-probe.md): primary superblock validation, strict feature allow-list, group-descriptor/inode lookup, inline and external extent-tree traversal, sparse-aware regular-file reads, classic linear directory iteration and name lookup.
-- Added read-only ext4 group allocation audit: descriptor and metadata locations, block/inode bitmap consistency, free counts and padding-bit validation; unsupported group flags/checksums and flex_bg placement fail closed.
-- Verified block-group geometries: one group; two groups with a partial 25-block final group; 33 groups with a two-block primary GDT. Descriptor 32 is fetched from the second GDT block. A synthetic 8193-group volume is rejected by the hard geometry limit. The configured initial maximum is **4096 groups**.
-- Bitmap counting uses bounded byte-wise popcount and checks the unused high bits in a partial final byte plus all remaining padding bytes.
-- Added ext4 VFS namespace adapter at `services/vfs/src/hios_vfs_ext4_backend.c`; it resolves path components and provides stat/open/read/opendir/readdir/close through the common read-only namespace.
-- Exact-head Storage Host Core push run [#52163745962](https://github.com/alexalxandrov/HIOS/actions/runs/52163745962) and PR run [#52163750875](https://github.com/alexalxandrov/HIOS/actions/runs/52163750875): **PASS**. ASan/UBSan passed for ext4 profile/parser/VFS adapter. CMake/CTest: **11/11 PASS**. Test evidence: profile `checks=21`, read-only parser `checks=1119`, VFS adapter `checks=25`.
-- Python host tests, Resource Accounting and hosted refinement lint: **PASS**. QEMU and UEFI/OVMF were still in progress at this snapshot. The X64 proof checkpoint was skipped; no formal proof is claimed.
-- No metadata mutation, allocation/free, JBD2/journal replay, metadata checksums, formatter, offline checker, recovery or writable VFS API exists. No physical storage was used.
+FS-05 read-only ext4 + JBD2 structural milestone (current source checkpoint `e91e017d76e45ed392faf131b94e6e34cfdac36f`):
+- HIOS-owned ext4 superblock/profile probe, strict feature allow-list, bounded group descriptors and inode lookup, inline/external extent-tree traversal, sparse-aware regular-file reads, classic linear directory iteration/name lookup, group bitmap/free-count audit, hard geometry limits and read-only VFS namespace adapter.
+- Synthetic geometry coverage: one group; two groups with a partial final group; 33 groups with a two-block primary GDT; rejection of an 8193-group volume. The profile caps a volume at 4096 groups.
+- Added a standalone JBD2 v2 superblock parser. It validates BE structure, block/log geometry, ring boundaries, one journal user, expected UUID equality and known feature/checksum encodings. It does not verify checksum bytes, scan transactions, infer cleanliness or replay.
+- Exact-head Storage Host Core #52164880764 and PR #52164887515: **PASS**; ASan/UBSan passed; CMake/CTest **12/12 PASS**. Evidence: JBD2 `checks=32`; ext4 profile `checks=21`; ext4 read-only parser `checks=1119`; ext4 VFS backend `checks=25`.
+- Exact-head QEMU #52164887667, Python #52164887606, Resource Accounting #52164887654 and hosted refinement #52164887577: **PASS**. X64 proof checkpoint skipped (not formal proof). UEFI/GRUB2/OVMF #52164887818 was still in progress; no PASS claim.
+- Journaled ext4 remains rejected. No journal inode binding, superblock/transaction checksum verification, descriptor/data/revoke/commit scan, replay, ext4 write, allocator mutation, formatter, offline checker or recovery exists.
 
-**Progress:** FS-00 through FS-04 complete; FS-05 read-only parser, bounded multi-group audit, directories, VFS backend and initial JBD2 structural parser milestone approximately **52%**. FS-06 through FS-10 are not started. Overall filesystem roadmap: approximately **50% (5.5 of 11 phase-equivalents by equal phase weighting)**. This is a phase-deliverable estimate, not source-code completeness, production readiness or hardware qualification.
-
-## FS-05 journal gate — JBD2 structural parser
-
-The selected ext4 backend requires an explicit journal/recovery design before writable operations. The new [JBD2 recovery safety design](HIOS-EXT4-JBD2-RECOVERY-DESIGN-20261227.md) documents transaction structure, checksum/feature boundaries and the staged J0–J5 gate.
-
-A HIOS-owned JBD2 v2 superblock parser now checks big-endian structure, size/ring geometry, UUID and known feature encodings. It deliberately does not infer journal cleanliness, verify checksums, scan transactions, or replay. Journaled ext4 volumes remain rejected by the mount path.
+**Progress:** FS-00 through FS-04 complete; FS-05 approximately **52%**. FS-06 through FS-10 not started. Overall filesystem roadmap: approximately **50% (5.52 of 11 phase-equivalents by equal phase weighting)**. This is an engineering phase-deliverable estimate, not source-code completeness, production readiness, hardware qualification or formal verification.
 
 ## 1. Goal and definition of done
 
@@ -211,7 +203,7 @@ Deliverables:
 - [ADR-0012](../adr/0012-writable-filesystem-format.md) proposes a role-separated evaluation strategy: FAT32 read-only for boot/interchange, littlefs as a possible small-state pilot, and a common bake-off between an ext4 feature subset and HIOS-native CoW for the primary writable volume. Btrfs remains a research/reference option.
 - The comparison explicitly avoids selecting one permanent root format before equivalent disposable-image tests and project-owner review.
 
-**Exit gate: COMPLETE for FS-04 research and proposal.** ADR-0012 remains **PROPOSED — NOT ACCEPTED**. Only the project owner may accept the role strategy and decide which primary-volume prototype to run first. No writable filesystem code, formatter, writable mount, donor import or physical storage operation is authorized by this phase. FS-05 is blocked until the owner decision and the defined common bake-off/specification gates are satisfied.
+**Exit gate: COMPLETE for FS-04 research and proposal.** ADR-0012 is **ACCEPTED — OWNER DECISION (2026-12-27)**. Only the project owner may accept the role strategy and decide which primary-volume prototype to run first. No writable filesystem code, formatter, writable mount, donor import or physical storage operation is authorized by this phase. FS-05 is blocked until the owner decision and the defined common bake-off/specification gates are satisfied.
 
 ### Phase FS-05 — implement the selected ext4 read/write filesystem backend
 

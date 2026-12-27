@@ -57,7 +57,8 @@ typedef struct {
 /*
  * Parse a 1024-byte JBD2 v2 superblock already read from a bounded image.
  * journal_file_bytes is the exact size of the internal journal inode.
- * expected_uuid is the ext4 superblock's s_journal_uuid.
+ * expected_uuid comes from the caller's verified journal-binding policy. This
+ * parser does not determine the binding source for internal/external journals.
  *
  * The function validates structure, geometry, supported flag encodings and
  * UUID binding only. It does not verify s_checksum or transaction checksums,

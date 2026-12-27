@@ -41,7 +41,7 @@ The ext4 mount profile continues to reject journaled volumes and recovery-requir
 
 ## Required recovery phases before writable ext4
 
-1. **J0 — journal binding:** read `s_journal_inum`, `s_journal_dev` and `s_journal_uuid`; support an internal journal inode only. Reject external/shared journal devices for the first HIOS release. Verify that the journal inode's extents and size are contained within the ext4 volume.
+1. **J0 — journal binding:** read the internal journal inode reference and resolve its extent/size through the filesystem; reject external/shared journal devices for the first HIOS release. Define the precise UUID-binding rule for an internal journal from the on-disk fields before passing an expected UUID to the JBD2 parser. Do not treat the external-journal UUID field as an internal journal locator.
 2. **J1 — superblock integrity:** verify the JBD2 superblock checksum and exact feature profile; pin the supported CRC variants and reject unknown flags.
 3. **J2 — transaction scanner:** bounded ring traversal with wrap-around; enforce sequence progression; parse descriptor tags, data blocks, revoke records and commit blocks; verify all required checksums; handle 64-bit tags and fast-commit explicitly or reject them.
 4. **J3 — recovery plan (read-only):** produce an immutable list of committed transactions and revocations to replay, validate all destination blocks against volume bounds and reserved metadata regions, and fail closed on gaps, duplicate/conflicting sequence IDs, malformed tags or checksum failure. No writes.

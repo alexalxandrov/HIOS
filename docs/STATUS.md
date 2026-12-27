@@ -1,19 +1,21 @@
 ## 2026-12-27 — FS-05 ext4 read-only backend + JBD2 structural parser; ADR-0012 accepted
 
 Implementation branch: `feature/fs01-isolated-vfs-20261227`.  
-Validated ext4 backend checkpoint: `6b255c275fa3bbdd2849819cc686cc9266d5af8e`.  
-Current JBD2 parser change is pending exact-head CI.
+Current validated source checkpoint: `e91e017d76e45ed392faf131b94e6e34cfdac36f`.
 
 - **ADR-0012: ACCEPTED by the project owner.** One primary ext4 HIOS volume for root/system/state/apps/user data; EFI System Partition remains separately FAT32 and read-only in HIOS; littlefs rejected; GPL/donor code reviewed case by case.
 - **FS-00–FS-04: COMPLETE** at their documented audit, service-prototype, contract and decision gates.
-- **FS-05: IN PROGRESS — approximately 52% of the phase.** Ext4 superblock/profile probe, bounded group descriptor and inode lookup, extent-tree traversal, sparse-aware regular-file reads, classic linear directories, read-only group bitmap audit, bounded group geometry and ext4 VFS namespace adapter are implemented.
-- Added a standalone **JBD2 v2 structural superblock parser**. It checks endian-aware fields, block/journal geometry, ring bounds, user count, UUID binding and known feature encodings. It deliberately never reports "clean", never marks checksums verified, and reports replay unsupported.
-- JBD2 parser is not yet connected to the ext4 journal inode. The ext4 mount continues to reject HAS_JOURNAL/RECOVER; no descriptor/data/revoke/commit scanning, transaction checksum validation, replay or writes exist.
-- Previous exact-head ext4 Storage Host Core #52163745962 and PR #52163750875 passed ASan/UBSan and CTest 11/11: profile `checks=21`, ext4 read-only parser `checks=1119`, VFS adapter `checks=25`. These runs apply to the named ext4 source SHA, not the new JBD2 parser.
-- New exact-head JBD2 parser CI is pending. No JBD2 PASS claim until the new commit's host workflow completes.
-- **Overall FS roadmap: approximately 50%** by equal phase weighting. This is an engineering deliverable estimate, not source-code completeness, production readiness, hardware qualification or formal verification.
-- No Linux/e2fsprogs code was imported. No physical disk/NVMe/EFI/firmware/partition changes, Docker, PCI, MMIO, IRQ or DMA activity occurred. All tests are synthetic disposable images.
-- Next JBD2 gates: internal journal inode binding, checksummed superblock verification, bounded transaction scan/revoke/commit validation, dry-run recovery plan, then disposable-image replay with FLUSH/power-fail injection. Writable mount remains prohibited.
+- **FS-05: IN PROGRESS — approximately 52% of the phase.** Read-only ext4 superblock/profile probe, bounded group descriptor and inode lookup, extent-tree traversal, sparse-aware regular-file reads, classic linear directory operations, multi-group allocation-bitmap audit, bounded geometry and ext4 VFS namespace adapter are implemented.
+- Added a separate HIOS-owned **JBD2 v2 superblock structural parser**. It validates big-endian fields, journal geometry/ring bounds, one-user profile, UUID equality to a caller-supplied expected UUID and known feature/checksum encodings. It never reports journal cleanliness, never marks checksums verified and never supports replay.
+- **Exact-head Storage Host Core push #52164880764 and PR #52164887515: PASS.** ASan/UBSan passed. CMake/CTest passed **12/12**. Results: `HIOS_JBD2_SUPERBLOCK_TEST_PASS checks=32`, `HIOS_EXT4_PROFILE_TEST_PASS checks=21`, `HIOS_EXT4_READONLY_TEST_PASS checks=1119`, `HIOS_VFS_EXT4_BACKEND_TEST_PASS checks=25`.
+- **Exact-head QEMU #52164887667: PASS; Python host tests #52164887606 and Resource Accounting #52164887654: PASS; hosted-refinement workflow #52164887577: PASS.** Its X64 proof checkpoint was skipped; no formal proof is claimed.
+- **UEFI/GRUB2/OVMF #52164887818 was still in progress** at the time of this status update; no result is claimed for it.
+- JBD2 implementation scope remains structural-only. No journal inode binding, checksum verification, descriptor/data/revoke/commit scan, transaction replay or write exists. The ext4 mount still rejects journaled/recovery-required volumes.
+- No Linux/e2fsprogs source was imported. HIOS ext4/JBD2 code is MIT-licensed project code based on public format documentation; future donor code remains case-by-case reviewed.
+- No physical disk, NVMe controller, EFI partition, firmware, partition table, DMA, PCI, MMIO or IRQ was accessed or modified. All tests use synthetic disposable images / hosted CI fixtures.
+- **Overall FS roadmap: approximately 50% (5.52 of 11 phase-equivalents by equal phase weighting).** This is a phase-deliverable estimate, not source-code completeness, production readiness, hardware qualification or formal verification.
+
+Next FS-05 gates: define the internal-journal binding profile; verify JBD2 superblock and transaction checksums; implement a bounded, read-only descriptor/revoke/commit scanner and immutable recovery plan. Only after those pass should disposable-image replay and fault injection begin. No writable mount before the complete journal/allocator/formatter/checker/recovery gate passes.
 
 ---
 
