@@ -222,11 +222,14 @@ hios_vfs_status_t hios_vfs_namespace_stat(
     hios_vfs_status_t status = resolve_mount(
         ns, path, path_length, &mount, &index, &relative, &relative_length);
     if (status != HIOS_VFS_OK) return status;
-    status = mount->ops->stat(mount->context, relative, relative_length, result);
+    hios_vfs_node_t candidate;
+    status = mount->ops->stat(
+        mount->context, relative, relative_length, &candidate);
     if (status != HIOS_VFS_OK) return status;
-    if (result->type != HIOS_VFS_NODE_REGULAR &&
-        result->type != HIOS_VFS_NODE_DIRECTORY)
+    if (candidate.type != HIOS_VFS_NODE_REGULAR &&
+        candidate.type != HIOS_VFS_NODE_DIRECTORY)
         return HIOS_VFS_CORRUPT;
+    *result = candidate;
     return HIOS_VFS_OK;
 }
 
