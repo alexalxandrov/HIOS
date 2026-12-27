@@ -133,7 +133,7 @@ hios_block_service_status_t hios_block_service_init(
     uint32_t service_generation)
 {
     if (service == NULL || service_generation == 0u ||
-        service_generation > UINT16_MAX)
+        service_generation > UINT32_C(0xffff))
         return HIOS_BLOCK_SERVICE_BAD_ARGUMENT;
     if (!provider_valid(provider)) return HIOS_BLOCK_SERVICE_BAD_DEVICE;
     if (ranges_overlap(service, sizeof(*service), provider, sizeof(*provider)) ||
