@@ -825,7 +825,7 @@ static int test_recovery_snapshot_rejects_incomplete_tail(void)
     memset(snapshot_entries, 0xa5, sizeof(snapshot_entries));
     memset(&snapshot, 0xa5, sizeof(snapshot));
     CHECK(hios_ext4_journal_reader_build_recovery_snapshot(
-          &reader, &jbd2_info, 7u, scan_workspace, sizeof(scan_workspace),
+          &reader, 7u, scan_workspace, sizeof(scan_workspace),
           NULL, 0u, snapshot_entries, 4u, &snapshot) ==
           HIOS_EXT4_NEEDS_RECOVERY);
     CHECK(snapshot.magic == 0u);
@@ -935,7 +935,7 @@ static int test_internal_journal_reader_and_jbd2_scanner_integration(void)
 
     /* A fresh complete scan must exactly reproduce the caller's candidate. */
     CHECK(hios_ext4_journal_reader_build_recovery_snapshot(
-          &reader, &jbd2_info, 7u, scan_workspace, sizeof(scan_workspace),
+          &reader, 7u, scan_workspace, sizeof(scan_workspace),
           plan, scan_result.plan_entry_count, snapshot_entries, 4u,
           &snapshot) == HIOS_EXT4_OK);
     CHECK(snapshot.magic == HIOS_EXT4_RECOVERY_SNAPSHOT_MAGIC);
@@ -953,7 +953,7 @@ static int test_internal_journal_reader_and_jbd2_scanner_integration(void)
     /* A modified caller-owned candidate is not accepted as authorization. */
     plan[0].tag_flags ^= UINT32_C(0x00000001);
     CHECK(hios_ext4_journal_reader_build_recovery_snapshot(
-          &reader, &jbd2_info, 7u, scan_workspace, sizeof(scan_workspace),
+          &reader, 7u, scan_workspace, sizeof(scan_workspace),
           plan, scan_result.plan_entry_count, snapshot_entries, 4u,
           &snapshot) == HIOS_EXT4_CORRUPT_METADATA);
     CHECK(snapshot.magic == 0u);
