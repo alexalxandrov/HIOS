@@ -139,6 +139,20 @@ static void build_image(void)
     memset(fs_block(9u), 0x33, 2u * FS_BLOCK_SIZE);
     memcpy(fs_block(11u), "TAIL", 4u);
 
+    uint8_t *directory_block = fs_block(7u);
+    put32(directory_block, 2u);
+    put16(directory_block + 4u, 12u);
+    directory_block[6] = 1u; directory_block[7] = 2u;
+    memcpy(directory_block + 8u, ".", 1u);
+    put32(directory_block + 12u, 2u);
+    put16(directory_block + 16u, 12u);
+    directory_block[18] = 2u; directory_block[19] = 2u;
+    memcpy(directory_block + 20u, "..", 2u);
+    put32(directory_block + 24u, 3u);
+    put16(directory_block + 28u, (uint16_t)(FS_BLOCK_SIZE - 24u));
+    directory_block[30] = 9u; directory_block[31] = 1u;
+    memcpy(directory_block + 32u, "hello.txt", 9u);
+
     uint8_t *tree = table + 512u;          /* inode 5 */
     make_inode(tree, UINT16_C(0x81a4), 12u, 4u);
     uint8_t *tree_root = tree + 40u;
@@ -263,6 +277,81 @@ static int test_rejects_bad_extent_metadata(void)
     return 0;
 }
 
+static int test_linear_directory_iteration_and_lookup(void)
+{
+    hios_block_device_t device = make_device();
+    hios_ext4_volume_t volume;
+    hios_ext4_dirent_t entry;
+    uint64_t cursor = 0u;
+    uint64_t next_cursor = 0u;
+    uint32_t found_inode = 0u;
+
+    build_image();
+    CHECK(hios_ext4_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
+                          workspace, sizeof(workspace), &volume) == HIOS_EXT4_OK);
+    CHECK(hios_ext4_readdir(&volume, 2u, cursor, &entry, &next_cursor,
+                            workspace, sizeof(workspace)) == HIOS_EXT4_OK);
+    CHECK(entry.inode == 2u && entry.name_length == 1u &&
+          memcmp(entry.name, ".", 1u) == 0 && next_cursor == 12u);
+    cursor = next_cursor;
+    CHECK(hios_ext4_readdir(&volume, 2u, cursor, &entry, &next_cursor,
+                            workspace, sizeof(workspace)) == HIOS_EXT4_OK);
+    CHECK(entry.inode == 2u && entry.name_length == 2u &&
+          memcmp(entry.name, "..", 2u) == 0 && next_cursor == 24u);
+    cursor = next_cursor;
+    CHECK(hios_ext4_readdir(&volume, 2u, cursor, &entry, &next_cursor,
+                            workspace, sizeof(workspace)) == HIOS_EXT4_OK);
+    CHECK(entry.inode == 3u && entry.file_type == 1u &&
+          entry.name_length == 9u &&
+          memcmp(entry.name, "hello.txt", 9u) == 0 &&
+          next_cursor == FS_BLOCK_SIZE);
+    CHECK(hios_ext4_readdir(&volume, 2u, next_cursor, &entry, &cursor,
+                            workspace, sizeof(workspace)) ==
+          HIOS_EXT4_END_OF_DIRECTORY);
+    CHECK(hios_ext4_lookup(&volume, 2u, "hello.txt", 9u, &found_inode,
+                           workspace, sizeof(workspace)) == HIOS_EXT4_OK);
+    CHECK(found_inode == 3u);
+    CHECK(hios_ext4_lookup(&volume, 2u, "missing", 7u, &found_inode,
+                           workspace, sizeof(workspace)) == HIOS_EXT4_NOT_FOUND);
+    CHECK(hios_ext4_readdir(&volume, 3u, 0u, &entry, &next_cursor,
+                            workspace, sizeof(workspace)) ==
+          HIOS_EXT4_NOT_DIRECTORY);
+    return 0;
+}
+
+static int test_rejects_malformed_directory_entries(void)
+{
+    hios_block_device_t device = make_device();
+    hios_ext4_volume_t volume;
+    hios_ext4_dirent_t entry;
+    uint64_t next_cursor = 0u;
+
+    build_image();
+    CHECK(hios_ext4_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
+                          workspace, sizeof(workspace), &volume) == HIOS_EXT4_OK);
+    put16(fs_block(7u) + 4u, 0u);
+    CHECK(hios_ext4_readdir(&volume, 2u, 0u, &entry, &next_cursor,
+                            workspace, sizeof(workspace)) ==
+          HIOS_EXT4_CORRUPT_METADATA);
+
+    build_image();
+    CHECK(hios_ext4_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
+                          workspace, sizeof(workspace), &volume) == HIOS_EXT4_OK);
+    put32(fs_block(7u), 99u);
+    CHECK(hios_ext4_readdir(&volume, 2u, 0u, &entry, &next_cursor,
+                            workspace, sizeof(workspace)) ==
+          HIOS_EXT4_CORRUPT_METADATA);
+
+    build_image();
+    CHECK(hios_ext4_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
+                          workspace, sizeof(workspace), &volume) == HIOS_EXT4_OK);
+    fs_block(7u)[6] = 250u;
+    CHECK(hios_ext4_readdir(&volume, 2u, 0u, &entry, &next_cursor,
+                            workspace, sizeof(workspace)) ==
+          HIOS_EXT4_CORRUPT_METADATA);
+    return 0;
+}
+
 static int test_rejects_bad_inode_and_bounds(void)
 {
     hios_block_device_t device = make_device();
@@ -291,6 +380,8 @@ int main(void)
         test_sparse_extents() != 0 ||
         test_external_extent_tree() != 0 ||
         test_rejects_bad_extent_metadata() != 0 ||
+        test_linear_directory_iteration_and_lookup() != 0 ||
+        test_rejects_malformed_directory_entries() != 0 ||
         test_rejects_bad_inode_and_bounds() != 0)
         return 1;
 

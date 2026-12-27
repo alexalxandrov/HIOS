@@ -27,7 +27,8 @@ typedef enum {
     HIOS_EXT4_OUT_OF_RANGE = -9,
     HIOS_EXT4_NOT_FOUND = -10,
     HIOS_EXT4_NOT_REGULAR = -11,
-    HIOS_EXT4_NOT_DIRECTORY = -12
+    HIOS_EXT4_NOT_DIRECTORY = -12,
+    HIOS_EXT4_END_OF_DIRECTORY = -13
 } hios_ext4_status_t;
 
 typedef struct {
@@ -76,6 +77,13 @@ typedef struct {
     uint8_t extent_root[60];
 } hios_ext4_inode_t;
 
+typedef struct {
+    uint32_t inode;
+    uint8_t file_type;
+    uint16_t name_length;
+    char name[256];
+} hios_ext4_dirent_t;
+
 /*
  * Read and validate the primary ext4 superblock. This never writes, replays
  * the journal, repairs or mounts the filesystem. The v0 profile is strict.
@@ -115,6 +123,25 @@ hios_ext4_status_t hios_ext4_read(
     void *destination,
     size_t length,
     size_t *bytes_read,
+    void *workspace,
+    size_t workspace_bytes);
+
+/* Iterate a classic linear directory. HTree/indexed directories are rejected. */
+hios_ext4_status_t hios_ext4_readdir(
+    const hios_ext4_volume_t *volume,
+    uint32_t directory_inode,
+    uint64_t cursor,
+    hios_ext4_dirent_t *entry,
+    uint64_t *next_cursor,
+    void *workspace,
+    size_t workspace_bytes);
+
+hios_ext4_status_t hios_ext4_lookup(
+    const hios_ext4_volume_t *volume,
+    uint32_t directory_inode,
+    const char *name,
+    size_t name_length,
+    uint32_t *inode_number,
     void *workspace,
     size_t workspace_bytes);
 

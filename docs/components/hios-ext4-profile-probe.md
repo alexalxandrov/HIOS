@@ -15,9 +15,9 @@ After probe, the read-only mount path:
 - parses the base inode fields and requires extent-based mapping;
 - validates inline extent headers, entry capacity, sorted/non-overlapping logical extents and physical block bounds;
 - follows bounded external extent-index blocks with strictly decreasing depth, rejecting malformed pointers and unsupported uninitialized extents;
-- reads regular-file data by extents and returns zeroes for sparse holes.
+- reads regular-file data by extents and returns zeroes for sparse holes;\n- iterates classic linear directory entries and resolves a name within one directory, validating record lengths, names, inode numbers and block boundaries.
 
-The current profile has 32-bit physical block addresses and a maximum ext4 filesystem size below 2^32 blocks. The final volume feature profile is not frozen. 64-bit file sizes are accepted when LARGE_FILE is set; directory operations and directory-entry checks are not yet implemented.
+The current profile has 32-bit physical block addresses and a maximum ext4 filesystem size below 2^32 blocks. The final volume feature profile is not frozen. 64-bit file sizes are accepted when LARGE_FILE is set; only classic linear directory entries are supported. HTree/indexed directories, symlinks, device nodes, xattrs and metadata-checksummed directories remain unsupported.
 
 ## Explicit non-goals
 
@@ -35,5 +35,5 @@ A writable mount remains prohibited until the final format profile, journal/repl
 ## Tests
 
 - `hios-storage-ext4-profile-test`: superblock, geometry, flags and partition bounds.
-- `hios-storage-ext4-readonly-test`: synthetic inode tables, root validation, regular-file read, inline and external extent trees, sparse holes, malformed extent metadata, unsupported unwritten extents, out-of-range pointers and buffer/range bounds.
+- `hios-storage-ext4-readonly-test`: synthetic inode tables, root validation, regular-file read, inline and external extent trees, sparse holes, linear directory iteration/lookup, malformed directory records, unsupported unwritten extents, out-of-range pointers and buffer/range bounds.
 - The storage CI runs the ext4 probe profile suite under ASan and UBSan. The exact-head results are recorded in `docs/STATUS.md`.
