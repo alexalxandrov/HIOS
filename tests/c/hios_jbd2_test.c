@@ -950,6 +950,53 @@ static int test_revoke_suppresses_earlier_data_but_not_later_data(void)
     return 0;
 }
 
+static int test_latest_of_multiple_revokes_suppresses_prior_data(void)
+{
+    scan_memory_t memory;
+    uint8_t workspace[2048];
+    hios_jbd2_plan_entry_t plan[8];
+    hios_jbd2_scan_result_t result;
+    hios_jbd2_superblock_info_t info = scan_superblock_info(1u);
+    const uint32_t target[1] = {14u};
+    memset(&memory, 0, sizeof(memory));
+    memory.block_size = info.block_size;
+    info.start_block = 2u;
+    info.sequence = 7u;
+
+    /* T7 DATA */
+    scan_build_v3_descriptor(&memory, 2u, 7u, target, 1u, 3u);
+    scan_build_commit(&memory, 4u, 7u);
+    /* T8 REVOKE */
+    scan_build_revoke(&memory, 5u, 8u, 14u);
+    scan_build_commit(&memory, 6u, 8u);
+    /* T9 DATA after the first revoke: still suppressed by the later T10 revoke. */
+    scan_build_v3_descriptor(&memory, 7u, 9u, target, 1u, 8u);
+    scan_build_commit(&memory, 9u, 9u);
+    /* T10 second REVOKE supersedes the prior revoke sequence. */
+    scan_build_revoke(&memory, 10u, 10u, 14u);
+    scan_build_commit(&memory, 11u, 10u);
+    /* T11 DATA after the latest revoke remains active. */
+    scan_build_v3_descriptor(&memory, 12u, 11u, target, 1u, 13u);
+    scan_build_commit(&memory, 14u, 11u);
+
+    hios_jbd2_scan_request_t request =
+        scan_request(&info, &memory, workspace, sizeof(workspace));
+    request.plan_entries = plan;
+    request.plan_capacity = 8u;
+    CHECK(hios_jbd2_scan_log(&request, &result) == HIOS_JBD2_OK);
+    CHECK(result.transactions_committed == 5u);
+    CHECK(result.plan_entry_count == 5u);
+    CHECK(plan[0].sequence == 7u);
+    CHECK(plan[0].disposition == HIOS_JBD2_PLAN_DISPOSITION_REVOKED);
+    CHECK(plan[1].sequence == 8u && plan[1].kind == HIOS_JBD2_PLAN_REVOKE);
+    CHECK(plan[2].sequence == 9u);
+    CHECK(plan[2].disposition == HIOS_JBD2_PLAN_DISPOSITION_REVOKED);
+    CHECK(plan[3].sequence == 10u && plan[3].kind == HIOS_JBD2_PLAN_REVOKE);
+    CHECK(plan[4].sequence == 11u);
+    CHECK(plan[4].disposition == HIOS_JBD2_PLAN_DISPOSITION_ACTIVE);
+    return 0;
+}
+
 static int test_same_transaction_revoke_suppresses_data(void)
 {
     scan_memory_t memory;
@@ -1040,6 +1087,7 @@ int main(void)
         test_empty_journal_reports_empty_complete_plan() != 0 ||
         test_manifest_rejects_buffer_aliasing_workspace() != 0 ||
         test_revoke_suppresses_earlier_data_but_not_later_data() != 0 ||
+        test_latest_of_multiple_revokes_suppresses_prior_data() != 0 ||
         test_same_transaction_revoke_suppresses_data() != 0 ||
         test_latest_revoke_wins_across_sequence_wrap() != 0)
         return 1;
