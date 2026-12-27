@@ -36,6 +36,7 @@ static unsigned checks;
     if (!(condition)) { \
         fprintf(stderr, "FAIL %s:%d: %s (errno=%d)\n", \
                 __FILE__, __LINE__, #condition, errno); \
+        result = 1; \
         goto cleanup; \
     } \
 } while (0)
