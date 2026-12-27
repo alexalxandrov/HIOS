@@ -319,6 +319,8 @@ static void test_gpt_and_fat32_mount(void)
           hios_vfs_fatfs_backend(), &volume, &mount_id) == HIOS_VFS_OK);
     CHECK(hios_vfs_namespace_stat(&namespace, "/HELLO.TXT", 10u, &node) == HIOS_VFS_OK);
     CHECK(node.type == HIOS_VFS_NODE_REGULAR && node.size == 12u);
+    CHECK(hios_vfs_namespace_stat(&namespace, "/MISSING.TXT", 12u, &node) ==
+          HIOS_VFS_NOT_FOUND);
     CHECK(hios_vfs_namespace_stat(&namespace, cp866_path,
           sizeof(cp866_path), &node) == HIOS_VFS_OK);
     CHECK(node.type == HIOS_VFS_NODE_REGULAR && node.size == 4u);
@@ -364,9 +366,18 @@ static void test_gpt_and_fat32_mount(void)
     CHECK(disk_write(0u, NULL, 0u, 1u) == RES_WRPRT);
     uint8_t sector[BLOCK_SIZE];
     CHECK(disk_read(0u, sector, (LBA_t)PART_BLOCKS, 1u) == RES_PARERR);
+    hios_vfs_namespace_t offline_namespace;
+    hios_vfs_mount_id_t offline_mount;
+    hios_vfs_namespace_init(&offline_namespace);
+    CHECK(hios_vfs_namespace_mount(&offline_namespace, "/", 1u,
+          hios_vfs_fatfs_backend(), &volume, &offline_mount) == HIOS_VFS_OK);
     CHECK(hios_fatfs_unmount(&volume) == HIOS_FATFS_OK);
     CHECK(hios_fatfs_is_mounted(&volume) == 0);
     CHECK(hios_fatfs_stat(&volume, "/HELLO.TXT", 10u, &stat) == HIOS_FATFS_NOT_MOUNTED);
+    CHECK(hios_vfs_namespace_stat(&offline_namespace, "/", 1u, &node) ==
+          HIOS_VFS_NO_MOUNT);
+    CHECK(hios_vfs_namespace_unmount(&offline_namespace, offline_mount) ==
+          HIOS_VFS_OK);
 }
 
 static void test_bad_partition_and_workspace(void)
