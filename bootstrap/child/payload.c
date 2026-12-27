@@ -261,8 +261,12 @@ static int hios_vfs_rpc_client_call(
     if (seL4_MessageInfo_get_length(reply) != 0 ||
         seL4_MessageInfo_get_extraCaps(reply) != 0)
         return -302;
-    if (shared->transport_status != (int32_t)expected_transport)
-        return -303;
+    if (shared->transport_status != (int32_t)expected_transport) {
+        const uint32_t observed = shared->transport_status < 0
+            ? (uint32_t)(-(int64_t)shared->transport_status)
+            : (uint32_t)shared->transport_status;
+        return (int)(-(int32_t)(400u + observed));
+    }
     if (shared->response.magic != HIOS_VFS_RPC_MAGIC)
         return -304;
     if (shared->response.version != HIOS_VFS_RPC_VERSION)
@@ -365,8 +369,12 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(void)
         shared, 8u, HIOS_VFS_RPC_OP_CLOSEDIR, NULL, 0u,
         directory, 0u, 0u, HIOS_VFS_RPC_REPLAY);
     if (replay_transport != 0) return replay_transport;
-    if (shared->response.status != HIOS_VFS_STALE_HANDLE)
-        return -214;
+    if (shared->response.status != HIOS_VFS_STALE_HANDLE) {
+        const uint32_t observed = shared->response.status < 0
+            ? (uint32_t)(-(int64_t)shared->response.status)
+            : (uint32_t)shared->response.status;
+        return (int)(-(int32_t)(500u + observed));
+    }
 
     /* The isolated server must complete session revocation and unmount before
      * the client reports success to Bootstrap. Yield is bounded and explicit. */
