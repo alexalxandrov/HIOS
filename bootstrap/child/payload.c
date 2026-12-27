@@ -357,9 +357,10 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(void)
 
     /* Replaying CLOSEDIR must be rejected by the monotonic session sequence. */
     if (hios_vfs_rpc_client_call(shared, 8u, HIOS_VFS_RPC_OP_CLOSEDIR,
-            NULL, 0u, directory, 0u, 0u, HIOS_VFS_RPC_REPLAY) != 0 ||
-        shared->response.status != HIOS_VFS_STALE_HANDLE)
-        return -212;
+            NULL, 0u, directory, 0u, 0u, HIOS_VFS_RPC_REPLAY) != 0)
+        return -213;
+    if (shared->response.status != HIOS_VFS_STALE_HANDLE)
+        return -214;
 
     /* The isolated server must complete session revocation and unmount before
      * the client reports success to Bootstrap. Yield is bounded and explicit. */
