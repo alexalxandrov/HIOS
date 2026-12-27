@@ -1,7 +1,7 @@
 # Isolated VFS service v1 — implementation plan
 
 **Owner direction:** approved in chat on 2026-12-25.  
-**Implementation status:** not implemented; this document is the engineering contract for the next prototype.  
+**Implementation status:** in progress on `feature/fs01-isolated-vfs-20261227`. Dedicated VFS TCB, one-client read-only fixture RPC, replay rejection, revocation/unmount, restart handling, 10/10 QEMU cold boots and exact-artifact UEFI/OVMF passed on `e5dbded`. Remaining before acceptance: a second independent client TCB with a distinct badge/shared page and cross-client isolation tests, followed by exact-head host/sanitizer gates.  
 **Scope:** one isolated, single-threaded VFS service TCB; read-only VFS RPC; no physical storage authority.
 
 ## 1. Goal and explicit non-goals
