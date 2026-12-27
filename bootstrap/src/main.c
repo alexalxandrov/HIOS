@@ -63,6 +63,8 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_DISPLAY_SHARED_ROOT_VADDR ((seL4_Word)0x005b0000u)
 #define HIOS_DISPLAY_NOTIFICATION_BADGE ((seL4_Word)0xd15u)
 #define HIOS_SERVICE_DISPLAY_ROLE ((seL4_Word)4u)
+#define HIOS_SERVICE_VFS_ROLE ((seL4_Word)5u)
+#define HIOS_VFS_CLIENT_SHARED_VADDR ((seL4_Word)0x00730000u)
 #define HIOS_SUPERVISOR_SHARED_ROOT_VADDR ((seL4_Word)0x00580000u)
 #define HIOS_SERVICE_STAGING_VADDR ((seL4_Word)0x00590000u)
 #define HIOS_EXEC_TEST_VADDR 0x005a0000u
@@ -80,7 +82,7 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_SERVICE_SHARED_VADDR ((seL4_Word)0x00720000u)
 #define HIOS_SERVICE_PRIVATE_SERVER_VADDR ((seL4_Word)0x00610000u)
 #define HIOS_SERVICE_PRIVATE_SERVER_MARKER ((seL4_Word)0x5352565052495631ULL)
-#define HIOS_SERVICE_SLOT_BLOCK 48u
+#define HIOS_SERVICE_SLOT_BLOCK 68u
 #define HIOS_SERVICE_VSPACE_SLOT_COUNT 18u
 
 #ifdef CONFIG_KERNEL_MCS
@@ -2133,7 +2135,7 @@ static void __attribute__((no_stack_protector)) child_task_entry(void)
 #define HIOS_SERVICE_SERVER_BASE 8u
 #define HIOS_SERVICE_CLIENT_BASE 26u
 #define HIOS_SERVICE_SERVER_SLOT_COUNT 18u
-#define HIOS_SERVICE_CLIENT_SLOT_COUNT 17u
+#define HIOS_SERVICE_CLIENT_SLOT_COUNT 18u
 #define HIOS_SERVICE_NOTIFICATION_TAG_SHIFT 8u
 #define HIOS_SERVICE_NOTIFICATION_CLIENT_BADGE ((seL4_Word)0xc33u)
 #define HIOS_SERVICE_STATUS_OK ((seL4_Word)0u)
@@ -2196,6 +2198,7 @@ static hios_word_t hios_resource_service_id_for_role(seL4_Word role)
     if (role == HIOS_SERVICE_CLIENT_ROLE) return HIOS_RESOURCE_CLIENT_ID;
     if (role == HIOS_SERVICE_SUPERVISOR_ROLE) return HIOS_RESOURCE_SUPERVISOR_ID;
     if (role == HIOS_SERVICE_DISPLAY_ROLE) return HIOS_RESOURCE_DISPLAY_ID;
+    if (role == HIOS_SERVICE_VFS_ROLE) return HIOS_RESOURCE_VFS_ID;
     return 0;
 }
 
@@ -2231,11 +2234,19 @@ static int hios_resource_accounting_initialize(void)
         !SETQ(HIOS_RESOURCE_DISPLAY_ID,HIOS_RESOURCE_PAGE_TABLES,4) ||
         !SETQ(HIOS_RESOURCE_DISPLAY_ID,HIOS_RESOURCE_ENDPOINTS,0) ||
         !SETQ(HIOS_RESOURCE_DISPLAY_ID,HIOS_RESOURCE_NOTIFICATIONS,1) ||
+        !SETQ(HIOS_RESOURCE_VFS_ID,HIOS_RESOURCE_TCB,1) ||
+        !SETQ(HIOS_RESOURCE_VFS_ID,HIOS_RESOURCE_CSPACE_SLOTS,cspace_slots) ||
+        !SETQ(HIOS_RESOURCE_VFS_ID,HIOS_RESOURCE_FRAMES,rx_frames + 4u) ||
+        !SETQ(HIOS_RESOURCE_VFS_ID,HIOS_RESOURCE_PAGE_TABLES,4) ||
+        !SETQ(HIOS_RESOURCE_VFS_ID,HIOS_RESOURCE_ENDPOINTS,0) ||
+        !SETQ(HIOS_RESOURCE_VFS_ID,HIOS_RESOURCE_NOTIFICATIONS,0) ||
+        !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_FRAMES,2) ||
         !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_ENDPOINTS,4) ||
         !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_NOTIFICATIONS,1)) return -1;
 #undef SETQ
-    printf("HIOS_RESOURCE_QUOTAS_READY owners=5 services=4 rx_pages=%lu display_tcb=1 display_cspace_slots=16 display_frames=%lu display_page_tables=4 display_notifications=1 control_pool=1 supervisor_notifications=1 control_endpoints=4 control_notifications=1 control_frames=1\n",
-           (unsigned long)rx_frames, (unsigned long)(rx_frames + 5u));
+    printf("HIOS_RESOURCE_QUOTAS_READY owners=6 services=5 rx_pages=%lu display_tcb=1 display_cspace_slots=16 display_frames=%lu display_page_tables=4 display_notifications=1 vfs_tcb=1 vfs_cspace_slots=16 vfs_frames=%lu vfs_page_tables=4 control_pool=1 supervisor_notifications=1 control_endpoints=4 control_notifications=1 control_frames=2\n",
+           (unsigned long)rx_frames, (unsigned long)(rx_frames + 5u),
+           (unsigned long)(rx_frames + 4u));
     return 0;
 }
 
@@ -3263,6 +3274,7 @@ static int prepare_service_vspace(seL4_CPtr service_source,
     }
     const char *prefix = ctx->role == HIOS_SERVICE_SUPERVISOR_ROLE ? "supervisor" :
                          ctx->role == HIOS_SERVICE_DISPLAY_ROLE ? "display" :
+                         ctx->role == HIOS_SERVICE_VFS_ROLE ? "vfs" :
                          ctx->server ? "server" : "client";
 
     if (service_retype_dispatch(ctx,
@@ -4286,7 +4298,8 @@ static int cleanup_service_vspace(hios_service_context_t *ctx)
     }
     const char *prefix = ctx->role == HIOS_SERVICE_SUPERVISOR_ROLE
         ? "supervisor" : ctx->role == HIOS_SERVICE_DISPLAY_ROLE
-        ? "display" : ctx->server ? "server" : "client";
+        ? "display" : ctx->role == HIOS_SERVICE_VFS_ROLE
+        ? "vfs" : ctx->server ? "server" : "client";
     if (service_set_dependencies(ctx) != 0) {
         puts("HIOS_SERVICE_ERROR rollback_dependency_setup_failed");
         return -1;
@@ -4357,37 +4370,33 @@ static int cleanup_service_vspace_with_retries(hios_service_context_t *ctx)
 }
 
 static void fail_closed_service_cleanup(
-    hios_service_context_t *client, hios_service_context_t *server,
+    hios_service_context_t *vfs, hios_service_context_t *client,
+    hios_service_context_t *server,
     seL4_CPtr endpoint_source_slot, seL4_CPtr control_source_slot)
 {
     puts("HIOS_SERVICE_ERROR fail_closed_cleanup_started");
     for (;;) {
+        const int vfs_cleanup = cleanup_service_vspace_with_retries(vfs);
         const int client_cleanup = cleanup_service_vspace_with_retries(client);
         const int server_cleanup = cleanup_service_vspace_with_retries(server);
-        if (client_cleanup == 0 && server_cleanup == 0) {
+        if (vfs_cleanup == 0 && client_cleanup == 0 && server_cleanup == 0) {
             break;
         }
         seL4_Yield();
     }
     for (;;) {
         if (seL4_CNode_Revoke(seL4_CapInitThreadCNode,
-                              endpoint_source_slot, seL4_WordBits) == seL4_NoError) {
-            break;
-        }
+                              endpoint_source_slot, seL4_WordBits) == seL4_NoError) break;
         seL4_Yield();
     }
     for (;;) {
         if (seL4_CNode_Revoke(seL4_CapInitThreadCNode,
-                              control_source_slot, seL4_WordBits) == seL4_NoError) {
-            break;
-        }
+                              control_source_slot, seL4_WordBits) == seL4_NoError) break;
         seL4_Yield();
     }
     for (;;) {
         if (hios_resource_release_service_after_revoke(
-                HIOS_RESOURCE_CONTROL_POOL_ID) == 0) {
-            break;
-        }
+                HIOS_RESOURCE_CONTROL_POOL_ID) == 0) break;
         seL4_Yield();
     }
     puts("HIOS_SERVICE_ERROR fail_closed_cleanup_complete");
@@ -4395,277 +4404,11 @@ static void fail_closed_service_cleanup(
 
 #define HIOS_SERVICE_FAIL_CLEANUP() \
     do { \
-        fail_closed_service_cleanup(&client, &server, endpoint_source_slot, \
+        fail_closed_service_cleanup(&vfs, &client, &server, endpoint_source_slot, \
                                     control_source.cap); \
         return -1; \
     } while (0)
 
-typedef struct {
-    const char *bytes;
-    size_t length;
-} hios_vfs_rpc_fixture_t;
-
-static const char hios_vfs_rpc_fixture_bytes[] = "HIOS VFS RPC endpoint OK";
-static hios_vfs_namespace_t hios_vfs_rpc_namespace;
-static hios_vfs_rpc_server_t hios_vfs_rpc_server;
-static const hios_vfs_rpc_fixture_t hios_vfs_rpc_fixture = {
-    hios_vfs_rpc_fixture_bytes, sizeof(hios_vfs_rpc_fixture_bytes) - 1u
-};
-
-static hios_vfs_status_t hios_vfs_rpc_fixture_stat(
-    void *context, const char *path, size_t path_length,
-    hios_vfs_node_t *result)
-{
-    if (context == NULL || path == NULL || result == NULL)
-        return HIOS_VFS_BAD_ARGUMENT;
-    if (path_length == 1u && path[0] == '/') {
-        result->type = HIOS_VFS_NODE_DIRECTORY;
-        result->size = 0u;
-        result->flags = 0u;
-        return HIOS_VFS_OK;
-    }
-    if (path_length == 10u && memcmp(path, "/hello.txt", 10u) == 0) {
-        const hios_vfs_rpc_fixture_t *fixture = context;
-        result->type = HIOS_VFS_NODE_REGULAR;
-        result->size = fixture->length;
-        result->flags = 0x20u;
-        return HIOS_VFS_OK;
-    }
-    return HIOS_VFS_NOT_FOUND;
-}
-
-static hios_vfs_status_t hios_vfs_rpc_fixture_read(
-    void *context, const char *path, size_t path_length, uint64_t offset,
-    void *destination, size_t capacity, size_t *bytes_read)
-{
-    if (context == NULL || path == NULL || bytes_read == NULL ||
-        (destination == NULL && capacity != 0u))
-        return HIOS_VFS_BAD_ARGUMENT;
-    *bytes_read = 0u;
-    if (path_length != 10u || memcmp(path, "/hello.txt", 10u) != 0)
-        return HIOS_VFS_NOT_FOUND;
-    const hios_vfs_rpc_fixture_t *fixture = context;
-    if (offset >= fixture->length || capacity == 0u) return HIOS_VFS_OK;
-    size_t count = capacity;
-    if ((uint64_t)count > fixture->length - offset)
-        count = fixture->length - (size_t)offset;
-    memcpy(destination, fixture->bytes + (size_t)offset, count);
-    *bytes_read = count;
-    return HIOS_VFS_OK;
-}
-
-typedef struct {
-    uint8_t open;
-    uint8_t read_once;
-} hios_vfs_rpc_fixture_directory_state_t;
-
-static hios_vfs_status_t hios_vfs_rpc_fixture_opendir(
-    void *context, const char *path, size_t path_length,
-    void *state, size_t state_bytes)
-{
-    if (context == NULL || path == NULL || state == NULL)
-        return HIOS_VFS_BAD_ARGUMENT;
-    if (path_length != 1u || path[0] != '/')
-        return HIOS_VFS_NOT_DIRECTORY;
-    if (state_bytes < sizeof(hios_vfs_rpc_fixture_directory_state_t))
-        return HIOS_VFS_BUFFER_TOO_SMALL;
-    memset(state, 0, state_bytes);
-    ((hios_vfs_rpc_fixture_directory_state_t *)state)->open = 1u;
-    return HIOS_VFS_OK;
-}
-
-static hios_vfs_status_t hios_vfs_rpc_fixture_readdir(
-    void *context, const char *path, size_t path_length,
-    void *state, hios_vfs_dirent_t *result)
-{
-    if (context == NULL || path == NULL || state == NULL || result == NULL)
-        return HIOS_VFS_BAD_ARGUMENT;
-    if (path_length != 1u || path[0] != '/')
-        return HIOS_VFS_NOT_DIRECTORY;
-    hios_vfs_rpc_fixture_directory_state_t *directory = state;
-    if (directory->open != 1u) return HIOS_VFS_STALE_HANDLE;
-    if (directory->read_once != 0u) return HIOS_VFS_END_OF_DIRECTORY;
-    const hios_vfs_rpc_fixture_t *fixture = context;
-    memset(result, 0, sizeof(*result));
-    result->type = HIOS_VFS_NODE_REGULAR;
-    result->size = fixture->length;
-    result->flags = 0x20u;
-    result->name_length = 9u;
-    memcpy(result->name, "hello.txt", 9u);
-    directory->read_once = 1u;
-    return HIOS_VFS_OK;
-}
-
-static hios_vfs_status_t hios_vfs_rpc_fixture_closedir(
-    void *context, void *state, size_t state_bytes)
-{
-    if (context == NULL || state == NULL)
-        return HIOS_VFS_BAD_ARGUMENT;
-    if (state_bytes < sizeof(hios_vfs_rpc_fixture_directory_state_t))
-        return HIOS_VFS_BUFFER_TOO_SMALL;
-    hios_vfs_rpc_fixture_directory_state_t *directory = state;
-    if (directory->open != 1u) return HIOS_VFS_STALE_HANDLE;
-    memset(state, 0, state_bytes);
-    return HIOS_VFS_OK;
-}
-
-static const hios_vfs_backend_ops_t hios_vfs_rpc_fixture_ops = {
-    .stat = hios_vfs_rpc_fixture_stat,
-    .read = hios_vfs_rpc_fixture_read,
-    .opendir = hios_vfs_rpc_fixture_opendir,
-    .readdir = hios_vfs_rpc_fixture_readdir,
-    .closedir = hios_vfs_rpc_fixture_closedir
-};
-
-/*
- * Bootstrap-hosted endpoint harness: the root task temporarily serves the
- * policy core while the isolated client TCB performs real seL4_Call requests.
- * The received badge is kernel IPC metadata, never a field in shared memory.
- */
-/*
- * The root's initial IPC buffer is not a safe dependency for a non-blocking
- * receive in this bootstrap address space. Use the explicit-register receive
- * path; the outer QEMU/boot supervisor supplies the fail-stop test deadline.
- */
-static int hios_vfs_rpc_receive(
-    seL4_CPtr endpoint, seL4_Word *badge_out,
-    seL4_MessageInfo_t *info_out)
-{
-    if (badge_out == NULL || info_out == NULL) return -1;
-    if (hios_supervisor_set_root_priority(HIOS_CHILD_PRIORITY) != 0)
-        return -1;
-    seL4_Word mr0 = 0u, mr1 = 0u, mr2 = 0u, mr3 = 0u;
-    *badge_out = 0u;
-    *info_out = seL4_RecvWithMRs(
-        endpoint, badge_out, &mr0, &mr1, &mr2, &mr3);
-    return 0;
-}
-
-static int run_vfs_rpc_endpoint_transport(seL4_CPtr endpoint,
-                                          seL4_CPtr shared_frame)
-{
-    const seL4_Error map = seL4_X86_Page_Map(
-        shared_frame, seL4_CapInitThreadVSpace, HIOS_SERVICE_STAGING_VADDR,
-        seL4_ReadWrite, seL4_X86_Default_VMAttributes);
-    if (map != seL4_NoError) {
-        printf("HIOS_VFS_RPC_ENDPOINT_ERROR shared_map=%u\n", (unsigned)map);
-        return -1;
-    }
-
-    hios_vfs_rpc_shared_page_t *shared =
-        (hios_vfs_rpc_shared_page_t *)(uintptr_t)HIOS_SERVICE_STAGING_VADDR;
-    hios_vfs_namespace_init(&hios_vfs_rpc_namespace);
-    hios_vfs_rpc_session_t session = 0u;
-    hios_vfs_mount_id_t mount_id = 0u;
-    hios_vfs_status_t vfs_status = hios_vfs_namespace_mount(
-        &hios_vfs_rpc_namespace, "/", 1u, &hios_vfs_rpc_fixture_ops,
-        (void *)&hios_vfs_rpc_fixture, &mount_id);
-    if (vfs_status != HIOS_VFS_OK ||
-        hios_vfs_rpc_server_init(&hios_vfs_rpc_server,
-                                 &hios_vfs_rpc_namespace) != HIOS_VFS_RPC_OK ||
-        hios_vfs_rpc_grant_client(&hios_vfs_rpc_server,
-            (uint64_t)HIOS_SERVICE_CLIENT_BADGE, HIOS_VFS_RPC_RIGHT_ALL,
-            &session) != HIOS_VFS_OK) {
-        (void)seL4_X86_Page_Unmap(shared_frame);
-        printf("HIOS_VFS_RPC_ENDPOINT_ERROR setup=%d\n", (int)vfs_status);
-        return -1;
-    }
-
-    shared->session = session;
-    shared->transport_status = (int32_t)HIOS_VFS_RPC_BAD_ARGUMENT;
-    __asm__ volatile("mfence" ::: "memory");
-    printf("HIOS_VFS_RPC_ENDPOINT_READY badge=0x%" PRIxPTR
-           " session=0x%" PRIx64 " requests=%u\n",
-           (uintptr_t)HIOS_SERVICE_CLIENT_BADGE, session,
-           HIOS_VFS_RPC_ENDPOINT_REQUESTS);
-
-    /* Block until the isolated client confirms its legacy ping exchange is
-     * complete. Receiving this marker yields the CPU to the lower-priority
-     * child TCB; the root must not spin while waiting for a shared-memory flag.
-     */
-    seL4_Word ready_badge = 0u;
-    seL4_MessageInfo_t ready_info;
-    if (hios_vfs_rpc_receive(
-            endpoint, &ready_badge, &ready_info) != 0) {
-        puts("HIOS_VFS_RPC_ENDPOINT_ERROR client_ready_timeout");
-        (void)hios_vfs_rpc_revoke_client(&hios_vfs_rpc_server, session);
-        (void)hios_vfs_namespace_unmount(&hios_vfs_rpc_namespace, mount_id);
-        (void)seL4_X86_Page_Unmap(shared_frame);
-        return -1;
-    }
-    printf("HIOS_VFS_RPC_ENDPOINT_READY_MESSAGE badge=0x%" PRIxPTR
-           " label=0x%" PRIxPTR " length=%u caps=%u\n",
-           (uintptr_t)ready_badge,
-           (uintptr_t)seL4_MessageInfo_get_label(ready_info),
-           (unsigned)seL4_MessageInfo_get_length(ready_info),
-           (unsigned)seL4_MessageInfo_get_extraCaps(ready_info));
-    if (seL4_MessageInfo_get_label(ready_info) !=
-            HIOS_VFS_RPC_ENDPOINT_CLIENT_READY_LABEL ||
-        seL4_MessageInfo_get_length(ready_info) != 0u ||
-        seL4_MessageInfo_get_extraCaps(ready_info) != 0u ||
-        ready_badge != HIOS_SERVICE_CLIENT_BADGE) {
-        puts("HIOS_VFS_RPC_ENDPOINT_ERROR client_ready_message_invalid");
-        (void)hios_vfs_rpc_revoke_client(&hios_vfs_rpc_server, session);
-        (void)hios_vfs_namespace_unmount(&hios_vfs_rpc_namespace, mount_id);
-        (void)seL4_X86_Page_Unmap(shared_frame);
-        return -1;
-    }
-
-    int result = 0;
-    for (uint32_t request_index = 0;
-         request_index < HIOS_VFS_RPC_ENDPOINT_REQUESTS; ++request_index) {
-        seL4_Word badge = 0u;
-        seL4_MessageInfo_t info;
-        if (hios_vfs_rpc_receive(endpoint, &badge, &info) != 0) {
-            printf("HIOS_VFS_RPC_ENDPOINT_ERROR request_timeout index=%u\n",
-                   request_index);
-            result = -1;
-            break;
-        }
-
-        const uint64_t request_sequence = shared->request.sequence;
-        hios_vfs_rpc_status_t rpc_status;
-        if (seL4_MessageInfo_get_label(info) !=
-                HIOS_VFS_RPC_ENDPOINT_REQUEST_LABEL ||
-            seL4_MessageInfo_get_length(info) != 0u ||
-            seL4_MessageInfo_get_extraCaps(info) != 0u) {
-            rpc_status = HIOS_VFS_RPC_BAD_ENVELOPE;
-        } else {
-            __asm__ volatile("mfence" ::: "memory");
-            rpc_status = hios_vfs_rpc_dispatch(
-                &hios_vfs_rpc_server, (uint64_t)badge,
-                &shared->request, &shared->response);
-        }
-        shared->transport_status = (int32_t)rpc_status;
-        __asm__ volatile("mfence" ::: "memory");
-        /* Reply uses the one-shot kernel reply capability created by Call. */
-        seL4_Reply(seL4_MessageInfo_new(
-            HIOS_VFS_RPC_ENDPOINT_REPLY_LABEL, 0, 0, 0));
-        printf("HIOS_VFS_RPC_ENDPOINT_CALL index=%u badge=0x%" PRIxPTR
-               " sequence=%" PRIu64 " transport=%d vfs=%d\n",
-               request_index, (uintptr_t)badge, request_sequence,
-               (int)rpc_status, (int)shared->response.status);
-        const hios_vfs_rpc_status_t expected_transport =
-            request_index == HIOS_VFS_RPC_ENDPOINT_REQUESTS - 1u
-                ? HIOS_VFS_RPC_REPLAY : HIOS_VFS_RPC_OK;
-        if (rpc_status != expected_transport ||
-            badge != (seL4_Word)HIOS_SERVICE_CLIENT_BADGE)
-            result = -1;
-    }
-
-    if (hios_vfs_rpc_revoke_client(&hios_vfs_rpc_server, session) != HIOS_VFS_OK)
-        result = -1;
-    if (hios_vfs_namespace_unmount(&hios_vfs_rpc_namespace, mount_id) != HIOS_VFS_OK)
-        result = -1;
-    const seL4_Error unmap = seL4_X86_Page_Unmap(shared_frame);
-    if (unmap != seL4_NoError) {
-        printf("HIOS_VFS_RPC_ENDPOINT_ERROR shared_unmap=%u\n", (unsigned)unmap);
-        result = -1;
-    }
-    if (result == 0)
-        puts("HIOS_VFS_RPC_ENDPOINT_TESTS_PASSED kernel_badge=1 stat=1 open=1 read=1 close=1 opendir=1 readdir=1 closedir=1 replay_rejected=1");
-    return result;
-}
 
 static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                                            seL4_CPtr endpoint_source_slot,
