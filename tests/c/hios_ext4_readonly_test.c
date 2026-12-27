@@ -165,7 +165,8 @@ static void build_internal_journal_image(void)
 
     uint8_t *descriptor = fs_block(17u); /* logical journal block 2 */
     uint8_t *payload = fs_block(18u);    /* logical journal block 3 */
-    uint8_t *commit = fs_block(19u);     /* logical journal block 4 */
+    uint8_t *revoke = fs_block(19u);     /* logical journal block 4 */
+    uint8_t *commit = fs_block(20u);     /* logical journal block 5 */
     const uint32_t checksum_seed =
         test_crc32c(journal_super + 0x30u, 16u);
     const uint8_t sequence_bytes[4] = {0u, 0u, 0u, 7u};
@@ -189,6 +190,18 @@ static void build_internal_journal_image(void)
     descriptor_checksum = test_crc32c_seeded(
         descriptor_checksum, zeros, sizeof(zeros));
     put_be32(descriptor + FS_BLOCK_SIZE - 4u, descriptor_checksum);
+
+    memset(revoke, 0, FS_BLOCK_SIZE);
+    put_be32(revoke, HIOS_JBD2_MAGIC);
+    put_be32(revoke + 4u, HIOS_JBD2_REVOKE_BLOCK);
+    put_be32(revoke + 8u, 7u);
+    put_be32(revoke + 12u, 20u); /* header plus one 32-bit revoked block */
+    put_be32(revoke + 16u, 10u);
+    uint32_t revoke_checksum = test_crc32c_seeded(
+        checksum_seed, revoke, FS_BLOCK_SIZE - 4u);
+    revoke_checksum = test_crc32c_seeded(
+        revoke_checksum, zeros, sizeof(zeros));
+    put_be32(revoke + FS_BLOCK_SIZE - 4u, revoke_checksum);
 
     memset(commit, 0, FS_BLOCK_SIZE);
     put_be32(commit, HIOS_JBD2_MAGIC);
@@ -839,16 +852,22 @@ static int test_internal_journal_reader_and_jbd2_scanner_integration(void)
     CHECK(scan_result.transactions_committed == 1u);
     CHECK(scan_result.descriptor_blocks == 1u);
     CHECK(scan_result.data_blocks == 1u);
+    CHECK(scan_result.revoke_blocks == 1u);
+    CHECK(scan_result.revoked_blocks == 1u);
     CHECK(scan_result.last_committed_sequence == 7u);
     CHECK(scan_result.reached_end == 1u);
     CHECK(scan_result.plan_available == 1u);
     CHECK(scan_result.plan_complete == 1u);
-    CHECK(scan_result.plan_entry_count == 1u);
+    CHECK(scan_result.plan_entry_count == 2u);
     CHECK(plan[0].kind == HIOS_JBD2_PLAN_DATA);
     CHECK(plan[0].sequence == 7u);
     CHECK(plan[0].target_block == 9u);
     CHECK(plan[0].journal_block == 3u);
     CHECK((plan[0].tag_flags & UINT32_C(0x00000008)) != 0u);
+    CHECK(plan[1].kind == HIOS_JBD2_PLAN_REVOKE);
+    CHECK(plan[1].sequence == 7u);
+    CHECK(plan[1].target_block == 10u);
+    CHECK(plan[1].journal_block == 4u);
     return 0;
 }
 
