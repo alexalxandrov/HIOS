@@ -1,3 +1,13 @@
+## 2026-12-27 — FS-01 implementation progress
+
+The dedicated VFS service prototype is implemented on branch `feature/fs01-isolated-vfs-20261227` at `e5dbdedec070d0fcf58ff6774be81aabc8d34c54`. Exact-head QEMU [#52116777589](https://github.com/alexalxandrov/HIOS/actions/runs/52116777589) and UEFI/OVMF [#52116777587](https://github.com/alexalxandrov/HIOS/actions/runs/52116777587) passed, including 10/10 QEMU cold boots, VFS RPC/replay rejection, service cleanup/restart, Supervisor timeout/rollback fault injection and UEFI boot.
+
+A race between the final RPC transport status and service terminal status was identified from serial evidence and fixed by separating those status channels. The current proof has one VFS client only. Two independent client TCBs, distinct badges/pages, cross-client isolation tests, and final PR-head host/sanitizer gates remain mandatory before FS-01 can be accepted. No physical storage authority or write path is present.
+
+**Status: IN PROGRESS (~85%); do not merge as complete.**
+
+---
+
 ## 2026-12-27 — FS-00 completed; FS-01 next
 
 The storage/VFS baseline audit and dedicated Storage Host Core CI gate are merged in `617258e75e6025c930a5b00c8ef3f5842f495130`. Storage Host Core passed on push run [#52109452756](https://github.com/alexalxandrov/HIOS/actions/runs/52109452756) and PR run [#52109500775](https://github.com/alexalxandrov/HIOS/actions/runs/52109500775), covering block/GPT, ext2, VFS path/RPC, FAT32/FatFs, ASan/UBSan and CMake/CTest.
