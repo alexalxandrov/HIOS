@@ -1,18 +1,31 @@
-## 2026-12-27 — FS-02 complete (100%); FS-03 block-service contract started (10%)
+## 2026-12-27 — FS-03 Block Service engineering gate complete (100%); FS-04 next
 
 Implementation branch: `feature/fs01-isolated-vfs-20261227`.
-Validated integration checkpoint: `577c4d4d3c9a32e96a24948ae16323773341ecaf`.
+Validated executable checkpoint: `dd1d81a72d63f295eca6fcafe8b59f57c10a374c`.
 
-- FS-00, FS-01 and FS-02 are complete. FS-02 covers canonical byte paths, mount/handle generations, fixed-pool rollback, read-only rights, per-session ownership, replay/revocation, buffer alias protection, ext2/FatFs behavior, metadata and error mapping.
-- Storage Host Core [#52136396877](https://github.com/alexalxandrov/HIOS/actions/runs/52136396877): **PASS** — 242 VFS assertions, 145 RPC assertions/0 failures, ASan/UBSan and CMake/CTest 6/6. VFS implementation and test files were unchanged from that validated host revision through the current integration checkpoint.
-- QEMU [#52141813827](https://github.com/alexalxandrov/HIOS/actions/runs/52141813827): **PASS** — 10/10 cold boots, dual-client VFS integration and Supervisor timeout/rollback fault injection.
-- UEFI/GRUB2/OVMF [#52141813915](https://github.com/alexalxandrov/HIOS/actions/runs/52141813915): **PASS** — 10/10 cold boots, GOP banner write/readback (588 pixels), full-color desktop and keyboard/mouse event path.
-- Earlier OVMF run [#52136396844](https://github.com/alexalxandrov/HIOS/actions/runs/52136396844) failed only because concurrent TCB serial debug strings interleaved. The non-atomic debug prints were removed and root-side synchronized service-result validation is now used; the corrected exact-checkpoint OVMF run passed.
-- FS-03 is now started (~10%). Initial draft: [HIOS isolated block-service contract v1](research/HIOS-BLOCK-SERVICE-CONTRACT-20261227.md). It specifies device/session authority, geometry, READ/WRITE/FLUSH semantics, partial failure, durability, fault injection and acceptance gates. The existing block API remains read-only; no isolated block-service TCB or WRITE/FLUSH implementation is claimed yet.
-- No physical storage, DMA/IRQ/MMIO/PCI/NVMe authority, disk writes, Docker or owner-environment changes were used. Permanent writable filesystem format remains undecided and requires explicit owner acceptance.
+- **FS-00, FS-01, FS-02 and FS-03: COMPLETE (100% engineering prototype gates).** FS-03 has an isolated Block Service TCB, volume-scoped INFO/READ/WRITE/FLUSH policy, deterministic host image fault tests, and exact-head QEMU plus UEFI/OVMF integration evidence.
+- Storage Host Core [#52155907693](https://github.com/alexalxandrov/HIOS/actions/runs/52155907693): **PASS** — block policy, GPT, ext2, FatFs, VFS/RPC, file-backed image fixture, ASan/UBSan and CMake/CTest 8/8.
+- Resource Accounting [#52155907701](https://github.com/alexalxandrov/HIOS/actions/runs/52155907701): **PASS** — strict host and ASan/UBSan runs.
+- Python host tests [#52155907750](https://github.com/alexalxandrov/HIOS/actions/runs/52155907750): **PASS**.
+- QEMU [#52155907702](https://github.com/alexalxandrov/HIOS/actions/runs/52155907702): **PASS** — 10/10 independent cold boots; Block Service INFO plus six further RPC requests; bounded Supervisor/Display rollback and fault-injection suite passed.
+- UEFI/GRUB2/OVMF [#52155907802](https://github.com/alexalxandrov/HIOS/actions/runs/52155907802): **PASS** — exact-source GPT/FAT32 removable image, provenance manifest, 10/10 UEFI cold boots and GOP banner write/readback (588 pixels).
+- seL4 hosted refinement workflow [#52155907734](https://github.com/alexalxandrov/HIOS/actions/runs/52155907734): workflow/lint validation **PASS**. Its X64 proof checkpoint was skipped; this is not formal-proof evidence.
 
-**Progress:** FS-00/FS-01/FS-02 complete; FS-03 approximately 10%; overall filesystem roadmap approximately 28% (3 complete phases plus initial FS-03 contract draft out of 11 planned phases).
+### FS-03 implemented scope
 
+- Dedicated Block Service TCB with separate CSpace/VSpace, receive-only endpoint, separately badged Call/Reply client capability, Supervisor registry lifecycle and independent resource-ledger owner.
+- Host policy core validates volume-relative LBA ranges, whole-block transfers, session/badge/generation, INFO/READ/WRITE/FLUSH rights, replay, partial completion, provider errors, device-gone and timeout quarantine.
+- INFO returns only the granted volume identity, block count, volume generation, block size, transfer ceiling and the session's granted rights. It does not disclose the provider context or parent-device LBA.
+- The host file-backed fixture creates a disposable temporary file, uses pwrite/fdatasync for FLUSH, closes/reopens it, and verifies volatile-versus-durable behavior, a 100-byte torn write and failed-FLUSH behavior.
+- QEMU's isolated TCB uses a one-block RAM-only disposable image fixture. Its INFO/READ/WRITE/FLUSH sequence and resource cleanup pass; it has no physical controller access.
+
+### Explicit limits
+
+This closes the **FS-03 internal engineering prototype gate**, not production storage qualification. The QEMU TCB provider is RAM-only; the POSIX file-backed provider is a host test fixture. Power loss is simulated by discarding/reloading volatile state, not by testing a physical power interruption. No NVMe/AHCI/USB controller, PCI, MMIO, IRQ, DMA, IOMMU or owner disk is accessed. The block contract remains an internal draft, not a frozen public ABI. No writable filesystem format has been selected, and filesystem-level transactions/recovery are not implemented.
+
+**Next: FS-04 — compare permanent writable filesystem options and prepare a PROPOSED ADR.** The permanent format remains undecided. Implementation of a writable on-disk format requires explicit project-owner acceptance.
+
+**Progress:** FS-00 through FS-03 complete; FS-04 through FS-10 not started. Overall filesystem roadmap: approximately 36% (4 of 11 phases by equal phase weighting).
 ---
 
 ## 2026-12-27 — FS-01 isolated VFS service: implementation and emulator acceptance complete

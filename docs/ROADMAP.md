@@ -1,16 +1,19 @@
-## 2026-12-27 — FS-02 complete (100%); FS-03 block-service contract started (10%)
+## 2026-12-27 — FS-03 Block Service complete (100% engineering gate); FS-04 next
 
-FS-02 has passed all internal VFS contract exit gates. The low-level VFS, namespace, ext2/FatFs adapters, RPC policy and API comments are aligned with [HIOS internal VFS contract v1](research/HIOS-VFS-INTERNAL-CONTRACT-20261227.md).
+The exact executable checkpoint is `dd1d81a72d63f295eca6fcafe8b59f57c10a374c` on `feature/fs01-isolated-vfs-20261227`.
 
-- Storage Host Core [#52136396877](https://github.com/alexalxandrov/HIOS/actions/runs/52136396877): **PASS** — 242 VFS assertions, 145 RPC assertions/0 failures, ASan/UBSan and CMake/CTest 6/6.
-- QEMU [#52141813827](https://github.com/alexalxandrov/HIOS/actions/runs/52141813827): **PASS** — 10/10 cold boots, two-client VFS integration and Supervisor timeout/rollback fault injection.
-- UEFI/GRUB2/OVMF [#52141813915](https://github.com/alexalxandrov/HIOS/actions/runs/52141813915): **PASS** — 10/10 cold boots, GOP 588-pixel readback and keyboard/mouse event path.
-- The OVMF serial-marker false negative was fixed by removing concurrent per-TCB character-wise debug strings; CI now verifies the synchronized root-side VFS terminal result.
+- FS-00 through FS-03 have passed their current host/emulator engineering gates.
+- Storage Host Core [#52155907693](https://github.com/alexalxandrov/HIOS/actions/runs/52155907693): **PASS** — disposable file-backed provider, WRITE/FLUSH/reopen and injected failure cases, strict host checks, ASan/UBSan and CTest 8/8.
+- Resource Accounting [#52155907701](https://github.com/alexalxandrov/HIOS/actions/runs/52155907701) and Python [#52155907750](https://github.com/alexalxandrov/HIOS/actions/runs/52155907750): **PASS**.
+- QEMU [#52155907702](https://github.com/alexalxandrov/HIOS/actions/runs/52155907702): **PASS** — 10/10 cold boots, INFO + READ/WRITE/FLUSH/boundary RPC sequence and all six rollback/fault-injection scenarios.
+- UEFI/GRUB2/OVMF [#52155907802](https://github.com/alexalxandrov/HIOS/actions/runs/52155907802): **PASS** — exact-source GPT/FAT32 removable image, provenance manifest, 10/10 cold boots and GOP 588-pixel readback.
+- seL4 hosted refinement [#52155907734](https://github.com/alexalxandrov/HIOS/actions/runs/52155907734): workflow validation passed; X64 proof checkpoint skipped, so no formal-proof claim is made.
 
-**FS-02: COMPLETE (100%). FS-03: IN PROGRESS (~10%).** Initial [isolated block-service contract draft](research/HIOS-BLOCK-SERVICE-CONTRACT-20261227.md) now defines device/session authority, geometry, bounded READ/WRITE/FLUSH, partial failure, durability, fault injection and host/QEMU acceptance. The current block implementation remains read-only; no WRITE/FLUSH or block-service TCB implementation is claimed yet.
+The isolated Block Service TCB has its own CSpace/VSpace, receive-only endpoint, badge-bound session policy, resource accounting and Supervisor lifecycle. The host file-backed provider uses a temporary file and fdatasync; QEMU uses a private one-block RAM-only image fixture. Neither path accesses physical storage.
 
-No physical storage, DMA/IRQ/MMIO/PCI/NVMe authority, disk writes or Docker were used. The permanent writable filesystem format remains undecided and requires explicit owner acceptance.
+**FS-03: COMPLETE (100% engineering prototype gate). FS-04: NOT STARTED.** The internal contract remains a draft, not a public ABI. The permanent writable filesystem format remains undecided and requires a proposed comparison/ADR plus explicit owner acceptance before implementation. Physical NVMe remains blocked by separate DMA/IOMMU and interrupt-remapping qualification.
 
+**Overall filesystem roadmap: approximately 36%** (four completed phases out of eleven, equal-phase estimate).
 ---
 
 ## 2026-12-27 — FS-00 through FS-02 complete; FS-03 in progress
