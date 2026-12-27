@@ -726,6 +726,17 @@ static int test_internal_journal_inode_to_jbd2_superblock(void)
     CHECK(jbd2_info.uuid[0] == 0x10u && jbd2_info.uuid[15] == 0x1fu);
     CHECK(journal_info.filesystem_uuid[0] == 0x10u &&
           journal_info.filesystem_uuid[15] == 0x1fu);
+
+    /* An internal journal must bind to ext4 s_uuid, not external s_journal_uuid. */
+    for (size_t i = 0u; i < 16u; ++i)
+        journal_super[0x30u + i] = (uint8_t)(0x40u + i);
+    put_be32(journal_super + HIOS_JBD2_SUPERBLOCK_CHECKSUM_OFFSET, 0u);
+    put_be32(journal_super + HIOS_JBD2_SUPERBLOCK_CHECKSUM_OFFSET,
+             test_crc32c(journal_super, HIOS_JBD2_SUPERBLOCK_BYTES));
+    CHECK(hios_jbd2_parse_superblock(
+          journal_super, sizeof(journal_super), FS_BLOCK_SIZE,
+          journal_info.file_bytes, journal_info.filesystem_uuid, &jbd2_info) ==
+          HIOS_JBD2_UUID_MISMATCH);
     return 0;
 }
 

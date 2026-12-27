@@ -191,22 +191,24 @@ static int test_ext4_journal_binding_fields(void)
 
     put_le32(superblock + 0x5cu, UINT32_C(0x0004)); /* HAS_JOURNAL */
     put_le32(superblock + 0xe0u, 8u);              /* internal journal inode */
-    for (size_t i = 0u; i < 16u; ++i)
-        superblock[0xd0u + i] = (uint8_t)(0x20u + i);
     CHECK(hios_ext4_journal_binding_parse(
           superblock, HIOS_EXT4_SUPERBLOCK_BYTES, &binding) == HIOS_EXT4_OK);
     CHECK(binding.kind == HIOS_EXT4_JOURNAL_INTERNAL_INODE);
     CHECK(binding.inode_number == 8u && binding.device_number == 0u);
-    CHECK(binding.external_journal_uuid[0] == 0x20u &&
-          binding.external_journal_uuid[15] == 0x2fu);
+    CHECK(binding.external_journal_uuid[0] == 0u &&
+          binding.external_journal_uuid[15] == 0u);
 
     put_le32(superblock + 0xe0u, 0u);
     put_le32(superblock + 0xe4u, UINT32_C(0x00010002));
+    for (size_t i = 0u; i < 16u; ++i)
+        superblock[0xd0u + i] = (uint8_t)(0x20u + i);
     CHECK(hios_ext4_journal_binding_parse(
           superblock, HIOS_EXT4_SUPERBLOCK_BYTES, &binding) == HIOS_EXT4_OK);
     CHECK(binding.kind == HIOS_EXT4_JOURNAL_EXTERNAL_DEVICE);
     CHECK(binding.inode_number == 0u &&
           binding.device_number == UINT32_C(0x00010002));
+    CHECK(binding.external_journal_uuid[0] == 0x20u &&
+          binding.external_journal_uuid[15] == 0x2fu);
 
     return 0;
 }
