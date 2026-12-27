@@ -116,11 +116,14 @@ static uint32_t dock_underlay_x, dock_underlay_y;
 static uint32_t dock_underlay_width, dock_underlay_height;
 static int dock_underlay_valid;
 static uint32_t full_frame_redraw_count, partial_dock_redraw_count;
+static uint32_t partial_window_redraw_count;
 
 static void pointer_restore(void);
 static void pointer_draw(void);
 static int redraw_desktop(void);
 static int redraw_dock_hover(void);
+static int redraw_window_drag_region(
+    uint32_t old_x, uint32_t old_y, uint32_t new_x, uint32_t new_y);
 static int capture_dock_underlay(void);
 static int restore_dock_underlay(void);
 static uint32_t count_chromatic_scanout_samples(void);
@@ -1052,6 +1055,65 @@ static int redraw_dock_hover(void)
     return 0;
 }
 
+static int redraw_window_drag_region(
+    uint32_t old_x, uint32_t old_y, uint32_t new_x, uint32_t new_y)
+{
+    if (!boot_desktop_ready || boot_window_zoomed != 0 ||
+        boot_window_visible == 0 || boot_window_minimized != 0)
+        return redraw_desktop();
+
+    hios_gfx_menubar_layout_t bar_layout;
+    hios_gfx_dock_layout_t dock_layout;
+    if (hios_gfx_menubar_layout(
+            &menubar, &boot_menubar_style, &boot_font,
+            screen_surface.width, screen_surface.height,
+            &bar_layout) != HIOS_GFX_OK ||
+        hios_gfx_dock_layout(
+            &dock, &boot_dock_style, screen_surface.width,
+            screen_surface.height, &dock_layout) != HIOS_GFX_OK)
+        return redraw_desktop();
+
+    const uint32_t safe_top = (uint32_t)(bar_layout.y + bar_layout.height);
+    const uint32_t safe_bottom = (uint32_t)dock_layout.y;
+    if (boot_window_width > screen_surface.width ||
+        old_x > screen_surface.width - boot_window_width ||
+        new_x > screen_surface.width - boot_window_width ||
+        old_y < safe_top || new_y < safe_top ||
+        old_y > safe_bottom || new_y > safe_bottom ||
+        boot_window_height > safe_bottom - old_y ||
+        boot_window_height > safe_bottom - new_y)
+        return redraw_desktop();
+
+    const uint32_t left = old_x < new_x ? old_x : new_x;
+    const uint32_t top = old_y < new_y ? old_y : new_y;
+    const uint32_t old_right = old_x + boot_window_width;
+    const uint32_t new_right = new_x + boot_window_width;
+    const uint32_t old_bottom = old_y + boot_window_height;
+    const uint32_t new_bottom = new_y + boot_window_height;
+    const uint32_t right = old_right > new_right ? old_right : new_right;
+    const uint32_t bottom = old_bottom > new_bottom ? old_bottom : new_bottom;
+
+    const hios_gfx_status_t wallpaper_status =
+        hios_gfx_wallpaper_render_region(
+            &screen_surface, &HIOS_GFX_WALLPAPER_DARK,
+            left, top, right - left, bottom - top);
+    if (wallpaper_status != HIOS_GFX_OK)
+        return desktop_boot_fail("window_drag_wallpaper_region",
+                                 (int)wallpaper_status);
+    if (render_welcome_window(
+            (int32_t)new_x, (int32_t)new_y,
+            boot_window_width, boot_window_height) != 0)
+        return desktop_boot_fail("window_drag_partial_render", -1);
+    if (pack_surface_region_for_scanout(
+            &screen_surface, boot_display_mode.pixel_format,
+            left, top, right - left, bottom - top) != 0)
+        return desktop_boot_fail("window_drag_partial_pixel_format", -1);
+
+    ++partial_window_redraw_count;
+    pointer_draw();
+    return 0;
+}
+
 static uint32_t key_usage_to_ascii(uint16_t usage, uint32_t modifiers)
 {
     static const char digits[] = "1234567890";
@@ -1090,6 +1152,7 @@ void hios_desktop_boot_get_render_stats(hios_desktop_boot_render_stats_t *stats_
     if (stats_out == NULL) return;
     stats_out->full_frame_redraws = full_frame_redraw_count;
     stats_out->partial_dock_redraws = partial_dock_redraw_count;
+    stats_out->partial_window_redraws = partial_window_redraw_count;
 }
 
 int hios_desktop_boot_set_input_status(int keyboard_ready, int pointer_ready)
@@ -1203,29 +1266,67 @@ static int handle_boot_window_pointer_down(int32_t x, int32_t y)
         boot_window_dragging = 1;
         boot_window_drag_offset_x = local_x;
         boot_window_drag_offset_y = local_y;
-        return 1;
+        return 2; /* Drag start changes input state, not the rendered frame. */
     default:
-        return 1; /* The preview window body is intentionally non-interactive. */
+        return 0; /* The preview window body is intentionally non-interactive. */
     }
 }
 
 /* Keep at least the titlebar reachable while dragging beyond screen edges. */
 static int move_boot_window_with_pointer(int32_t x, int32_t y)
 {
+    const uint32_t old_x = boot_window_x;
+    const uint32_t old_y = boot_window_y;
     int64_t next_x = (int64_t)x - boot_window_drag_offset_x;
     int64_t next_y = (int64_t)y - boot_window_drag_offset_y;
-    const int64_t min_x = 0;
-    const int64_t min_y = 0;
+
+    hios_gfx_menubar_layout_t bar_layout;
+    hios_gfx_dock_layout_t dock_layout;
+    if (boot_window_zoomed == 0 &&
+        hios_gfx_menubar_layout(
+            &menubar, &boot_menubar_style, &boot_font,
+            screen_surface.width, screen_surface.height,
+            &bar_layout) == HIOS_GFX_OK &&
+        hios_gfx_dock_layout(
+            &dock, &boot_dock_style, screen_surface.width,
+            screen_surface.height, &dock_layout) == HIOS_GFX_OK &&
+        boot_window_width <= screen_surface.width &&
+        boot_window_height <= (uint32_t)dock_layout.y) {
+        const int64_t min_x = 0;
+        const int64_t max_x = (int64_t)screen_surface.width - boot_window_width;
+        const int64_t min_y = (int64_t)bar_layout.y + bar_layout.height;
+        const int64_t max_y = (int64_t)dock_layout.y - boot_window_height;
+        if (max_y >= min_y) {
+            if (next_x < min_x) next_x = min_x;
+            if (next_x > max_x) next_x = max_x;
+            if (next_y < min_y) next_y = min_y;
+            if (next_y > max_y) next_y = max_y;
+            const uint32_t new_x = (uint32_t)next_x;
+            const uint32_t new_y = (uint32_t)next_y;
+            if (new_x == old_x && new_y == old_y) {
+                pointer_draw();
+                return 0;
+            }
+            boot_window_x = new_x;
+            boot_window_y = new_y;
+            return redraw_window_drag_region(old_x, old_y, new_x, new_y);
+        }
+    }
+
     const int64_t max_x = screen_surface.width > 64u
         ? (int64_t)screen_surface.width - 64 : 0;
     const int64_t max_y = screen_surface.height > 24u
         ? (int64_t)screen_surface.height - 24 : 0;
-    if (next_x < min_x) next_x = min_x;
-    if (next_y < min_y) next_y = min_y;
+    if (next_x < 0) next_x = 0;
+    if (next_y < 0) next_y = 0;
     if (next_x > max_x) next_x = max_x;
     if (next_y > max_y) next_y = max_y;
     boot_window_x = (uint32_t)next_x;
     boot_window_y = (uint32_t)next_y;
+    if (boot_window_x == old_x && boot_window_y == old_y) {
+        pointer_draw();
+        return 0;
+    }
     return redraw_desktop();
 }
 
@@ -1342,7 +1443,8 @@ int hios_desktop_boot_dispatch_input(const hios_input_event_t *event)
         if (event->data.pointer_button.pressed == 0u &&
             boot_window_dragging != 0) {
             boot_window_dragging = 0;
-            return redraw_desktop();
+            pointer_draw();
+            return 0;
         }
         const hios_gfx_status_t status =
             event->data.pointer_button.pressed != 0u
@@ -1367,6 +1469,10 @@ int hios_desktop_boot_dispatch_input(const hios_input_event_t *event)
             const int window_action =
                 handle_boot_window_pointer_down(pointer_x, pointer_y);
             if (window_action < 0) return window_action;
+            if (window_action == 2) {
+                pointer_draw();
+                return 0;
+            }
             visual_change = window_action > 0;
         }
         if (visual_change) return redraw_desktop();
