@@ -1,6 +1,6 @@
 # HIOS ext4 profile probe and read-only metadata backend
 
-- **Status:** FS-05 IMPLEMENTING — read-only ext4 metadata/VFS backend, group audit and JBD2 superblock integrity parser.
+- **Status:** FS-05 IMPLEMENTING — read-only ext4 metadata/VFS backend, group audit, journal-binding extraction and JBD2 superblock integrity parser.
 - **Local provenance:** HIOS-owned code, SPDX-License-Identifier: MIT.
 - **Upstream imported:** none. On-disk structure interpretation is based on published ext4/JBD2 format documentation; no Linux/e2fsprogs source was copied.
 - **Related:** [ADR-0012](../adr/0012-writable-filesystem-format.md), [filesystem roadmap](../research/HIOS-FILESYSTEM-END-TO-END-ROADMAP.md), [JBD2 recovery design](../research/HIOS-EXT4-JBD2-RECOVERY-DESIGN-20261227.md).
@@ -19,39 +19,45 @@ The current implementation:
 
 The initial geometry profile uses 32-bit physical block addresses, caps ext4 volumes at 4096 block groups and currently assumes 32-byte non-64-bit group descriptors. Tests cover one group, a partial final group, a 33-group/two-block primary GDT and rejection of 8193 groups. The audit rejects flex_bg placement, uninitialized bitmap flags, exclude bitmap fields and descriptor/bitmap checksums until implemented.
 
-## JBD2 superblock integrity boundary
+## JBD2 superblock integrity and ext4 journal binding
 
 The separate HIOS-owned `hios_jbd2_parse_superblock` parser accepts a bounded 1024-byte JBD2 v2 superblock. It validates:
 - big-endian JBD2 magic/version and structural fields;
 - expected block size, journal file capacity and ring bounds;
-- single-user profile and caller-supplied UUID equality;
-- feature mask and checksum-format consistency;
+- one-user profile and caller-supplied UUID equality;
+- known feature masks and mutually exclusive checksum-v1/v2/v3 combinations;
 - CRC32C for checksum-v2/v3 superblocks.
 
-For checksum-v2/v3 the checksum is read as big-endian at offset `0xFC) and calculated over all 1024 bytes after treating that four-byte field as zero. A mismatch returns `HIOS_JBD2_CHECKSUM_MISMATCH`; the caller's buffer is never modified. The test suite includes a fixed valid checksum vector and a mutated-superblock failure case.
+For checksum-v2/v3 the checksum is read as big-endian at offset `0xFC) and calculated over all 1024 bytes after treating that four-byte field as zero. A mismatch returns `HIOS_JBD2_CHECKSUM_MISMATCH`; the caller's buffer is never modified. The tests include a fixed valid checksum vector and a mutated-superblock failure case. For legacy checksum-v1 the parser records the feature but does not claim the JBD2 superblock CRC32C was verified. It has no clean/recovered flag; `s_start == 0` is not treated as proof that the log is clean.
 
-For legacy checksum-v1, the parser records that checksum features exist but does not claim the JBD2 superblock CRC32C was verified. Its result has no clean/recovered flag. In particular, `s_start == 0` is not treated as proof of an empty or clean transaction history.
+The ext4-side `hios_ext4_journal_binding_parse` extracts the journal reference fields from a 1024-byte ext4 superblock:
+- `s_journal_inum` non-zero with `s_journal_dev == 0` is classified as an internal journal inode, after checking it is within `s_inodes_count`;
+- `s_journal_inum == 0` with `s_journal_dev` non-zero is classified as an external journal device and requires a non-zero `s_journal_uuid`;
+- both locators zero while HAS_JOURNAL is set, both non-zero, a stale locator without HAS_JOURNAL, an out-of-range inode or an external journal without UUID are rejected.
 
-This is only structural/superblock integrity. The parser does not locate the ext4 internal journal inode, parse journal extents, verify per-transaction/tag/revoke/commit checksums, scan the journal ring, infer cleanliness, produce a replay plan or replay transactions. The ext4 mount path still rejects `HAS_JOURNAL` and `RECOVER`.
+The UUID bytes are returned verbatim. The parser does not infer how an internal journal inode's JBD2 UUID should be bound, does not access the external device and does not read the internal journal inode. HIOS policy rejects external journals. The active ext4 mount continues to reject HAS_JOURNAL/RECOVER.
+
+Neither parser scans descriptor/data/revoke/commit records, verifies transaction/tag/commit checksums, infers journal cleanliness or replays transactions.
 
 ## Explicit non-goals
 
 This is not a writable filesystem. It does not:
+- open and validate the internal journal inode or resolve its extent map;
 - write blocks or change inode/directory metadata;
 - allocate/free blocks or update bitmaps;
-- run JBD2 transactions, scan/replay the journal or recover interrupted writes;
+- scan/replay JBD2 transactions or recover interrupted writes;
 - expose writable namespace operations;
 - format an ext4 volume or run an offline checker;
 - validate ext4 metadata checksums (metadata_csum remains rejected);
 - access a physical storage device.
 
-A writable mount remains prohibited until ext4 feature/checksum policy, journal binding and transaction scanner/recovery, write ordering/FLUSH semantics, allocator, formatter, offline checker and crash-injection gates are complete.
+A writable mount remains prohibited until ext4 feature/checksum policy, internal journal inode resolution, transaction scanner/recovery, write ordering/FLUSH semantics, allocator, formatter, offline checker and crash-injection gates are complete.
 
 ## Tests and exact-head validation
 
-- `hios-storage-ext4-profile-test`: superblock, geometry, flags and partition bounds.
-- `hios-storage-ext4-readonly-test`: inode tables, extents, sparse files, directories, bitmap auditing, multi-group geometries, malformed metadata and bounds.
+- `hios-storage-ext4-profile-test`: superblock geometry/features plus internal/external journal reference parsing and malformed reference refusal.
+- `hios-storage-ext4-readonly-test`: inode tables, extents, sparse files, directories, bitmap auditing, multi-group geometries and malformed metadata.
 - `hios-vfs-ext4-backend-test`: common namespace stat/open/read/opendir/readdir/close/unmount path on a synthetic image.
-- `hios-jbd2-superblock-test`: JBD2 structure/UUID/geometry/feature parsing, checksum-v2/v3 CRC32C success, damaged-superblock rejection, and mutually-exclusive checksum feature refusal.
+- `hios-jbd2-superblock-test`: JBD2 structure/UUID/geometry/features, CRC32C success for v2/v3, damaged-superblock rejection and feature-conflict refusal.
 
-Exact source checkpoint `ef3f036ecfb1055c5c910ebd915be15786b66fb7`: Storage Host Core passed ASan/UBSan and CMake/CTest **12/12**. Markers: JBD2 `checks=37`, ext4 profile `checks=21`, ext4 read-only parser `checks=1119`, VFS adapter `checks=25`. The full current CI status is recorded in `docs/STATUS.md`.
+Exact source checkpoint `bf5c3a594799d8280d4d09112f4b892356c55d58`: Storage Host Core passed ASan/UBSan and CMake/CTest **12/12**. Markers: ext4 profile `checks=37`, JBD2 `checks=37`, ext4 read-only `checks=1119`, VFS adapter `checks=25`. The full CI status is recorded in `docs/STATUS.md`.
