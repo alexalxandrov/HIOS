@@ -50,6 +50,8 @@ volatile seL4_Word hios_child_private_state = 0x5052495641544531ULL;
 #define HIOS_SERVICE_SHARED_MAGIC ((seL4_Word)0x48494f5353484d31ULL)
 #define HIOS_SERVICE_SHARED_VADDR ((seL4_Word)0x00720000u)
 #define HIOS_VFS_CLIENT_SHARED_VADDR ((seL4_Word)0x00730000u)
+#define HIOS_VFS_CLIENT_PAGE_COOKIE_1 UINT64_C(0x564653434c493031)
+#define HIOS_VFS_CLIENT_PAGE_COOKIE_2 UINT64_C(0x564653434c493032)
 #define HIOS_SERVICE_PRIVATE_SERVER_VADDR ((seL4_Word)0x00610000u)
 #define HIOS_SERVICE_PRIVATE_SERVER_MARKER ((seL4_Word)0x5352565052495631ULL)
 #define HIOS_SERVICE_RESULT_XOR ((seL4_Word)0x9e3779b97f4a7c15ULL)
@@ -61,6 +63,7 @@ volatile seL4_Word hios_child_private_state = 0x5052495641544531ULL;
 #define HIOS_SERVICE_STATUS_NOTIFICATION_BAD_BADGE ((seL4_Word)7u)
 #define HIOS_SERVICE_STATUS_RECOVERY_ACCEPTED ((seL4_Word)8u)
 #define HIOS_SERVICE_MODE_RECOVERY_CLIENT ((seL4_Word)2u)
+#define HIOS_SERVICE_MODE_VFS_CLIENT ((seL4_Word)4u)
 
 static int hios_service_validate_cspace(seL4_Word notification_tag,
                                         int expect_vfs_endpoint)
