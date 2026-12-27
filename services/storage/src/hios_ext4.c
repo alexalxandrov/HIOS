@@ -1,39 +1,42 @@
-/* HIOS bounded ext4 profile probe. SPDX-License-Identifier: MIT. */
+/* HIOS bounded ext4 read-only backend. SPDX-License-Identifier: MIT. */
 #include "hios_ext4.h"
 
 #include <string.h>
 
 #define EXT4_MAGIC UINT16_C(0xef53)
 #define EXT4_REV_DYNAMIC 1u
-
 #define EXT4_STATE_VALID UINT16_C(0x0001)
 #define EXT4_STATE_ERROR UINT16_C(0x0002)
 
 #define EXT4_FEATURE_COMPAT_ALLOWED UINT32_C(0x0000)
-
 #define EXT4_FEATURE_INCOMPAT_FILETYPE UINT32_C(0x0002)
 #define EXT4_FEATURE_INCOMPAT_RECOVER UINT32_C(0x0004)
 #define EXT4_FEATURE_INCOMPAT_EXTENTS UINT32_C(0x0040)
 #define EXT4_FEATURE_INCOMPAT_REQUIRED \
     (EXT4_FEATURE_INCOMPAT_FILETYPE | EXT4_FEATURE_INCOMPAT_EXTENTS)
-
 #define EXT4_FEATURE_RO_COMPAT_SPARSE_SUPER UINT32_C(0x0001)
 #define EXT4_FEATURE_RO_COMPAT_LARGE_FILE UINT32_C(0x0002)
 #define EXT4_FEATURE_RO_COMPAT_ALLOWED \
     (EXT4_FEATURE_RO_COMPAT_SPARSE_SUPER | EXT4_FEATURE_RO_COMPAT_LARGE_FILE)
 
+#define EXT4_GROUP_DESC_BYTES 32u
+#define EXT4_EXTENT_MAGIC UINT16_C(0xf30a)
+#define EXT4_INODE_FLAG_EXTENTS UINT32_C(0x00080000)
+#define EXT4_INODE_MODE_TYPE UINT16_C(0xf000)
+#define EXT4_INODE_MODE_DIRECTORY UINT16_C(0x4000)
+#define EXT4_INODE_MODE_REGULAR UINT16_C(0x8000)
+#define EXT4_EXTENT_UNWRITTEN UINT16_C(0x8000)
+#define EXT4_EXTENT_LENGTH_MASK UINT16_C(0x7fff)
+
 static uint16_t read_le16(const uint8_t *bytes)
 {
-    return (uint16_t)((uint16_t)bytes[0] |
-                      ((uint16_t)bytes[1] << 8));
+    return (uint16_t)((uint16_t)bytes[0] | ((uint16_t)bytes[1] << 8));
 }
 
 static uint32_t read_le32(const uint8_t *bytes)
 {
-    return (uint32_t)bytes[0] |
-           ((uint32_t)bytes[1] << 8) |
-           ((uint32_t)bytes[2] << 16) |
-           ((uint32_t)bytes[3] << 24);
+    return (uint32_t)bytes[0] | ((uint32_t)bytes[1] << 8) |
+           ((uint32_t)bytes[2] << 16) | ((uint32_t)bytes[3] << 24);
 }
 
 static uint64_t ceil_div_u64(uint64_t value, uint64_t divisor)
@@ -44,6 +47,75 @@ static uint64_t ceil_div_u64(uint64_t value, uint64_t divisor)
 static int is_power_of_two_u32(uint32_t value)
 {
     return value != 0u && (value & (value - 1u)) == 0u;
+}
+
+static hios_ext4_status_t read_fs_block(
+    const hios_ext4_volume_t *volume,
+    uint32_t fs_block,
+    void *destination,
+    size_t destination_bytes)
+{
+    if (fs_block >= volume->filesystem_block_count)
+        return HIOS_EXT4_CORRUPT_METADATA;
+    if (destination == NULL || destination_bytes < volume->block_size)
+        return HIOS_EXT4_BUFFER_TOO_SMALL;
+
+    const uint64_t sectors_per_fs_block =
+        volume->block_size / volume->device->block_size;
+    const uint64_t lba_offset = (uint64_t)fs_block * sectors_per_fs_block;
+    if (lba_offset >= volume->partition_block_count ||
+        sectors_per_fs_block > volume->partition_block_count - lba_offset)
+        return HIOS_EXT4_CORRUPT_METADATA;
+
+    uint32_t completed = 0u;
+    while ((uint64_t)completed < sectors_per_fs_block) {
+        uint32_t count = (uint32_t)(sectors_per_fs_block - completed);
+        if (count > volume->device->max_transfer_blocks)
+            count = volume->device->max_transfer_blocks;
+        const size_t bytes = (size_t)count * volume->device->block_size;
+        const hios_block_status_t status = hios_block_read(
+            volume->device,
+            volume->partition_start_lba + lba_offset + completed,
+            count,
+            (uint8_t *)destination +
+                (size_t)completed * volume->device->block_size,
+            bytes);
+        if (status != HIOS_BLOCK_OK) return HIOS_EXT4_BLOCK_ERROR;
+        completed += count;
+    }
+    return HIOS_EXT4_OK;
+}
+
+static hios_ext4_status_t volume_validate(const hios_ext4_volume_t *volume)
+{
+    if (volume == NULL || volume->magic != UINT32_C(0x48344556) ||
+        volume->device == NULL)
+        return HIOS_EXT4_BAD_ARGUMENT;
+    if (hios_block_device_validate(volume->device) != HIOS_BLOCK_OK ||
+        (volume->device->block_size != 512u &&
+         volume->device->block_size != 4096u) ||
+        volume->block_size < volume->device->block_size ||
+        volume->block_size > HIOS_EXT4_MAX_BLOCK_SIZE ||
+        volume->block_size % volume->device->block_size != 0u ||
+        volume->filesystem_block_count == 0u ||
+        volume->filesystem_block_count > UINT32_MAX ||
+        volume->partition_start_lba >= volume->device->block_count ||
+        volume->partition_block_count == 0u ||
+        volume->partition_block_count >
+            volume->device->block_count - volume->partition_start_lba ||
+        volume->inode_count < 2u ||
+        volume->blocks_per_group == 0u ||
+        volume->inodes_per_group == 0u ||
+        volume->inode_size < 128u ||
+        volume->inode_size > volume->block_size ||
+        volume->group_count == 0u ||
+        volume->gdt_start_block >= volume->filesystem_block_count)
+        return HIOS_EXT4_CORRUPT_METADATA;
+    if (volume->feature_compat != EXT4_FEATURE_COMPAT_ALLOWED ||
+        volume->feature_incompat != EXT4_FEATURE_INCOMPAT_REQUIRED ||
+        (volume->feature_ro_compat & ~EXT4_FEATURE_RO_COMPAT_ALLOWED) != 0u)
+        return HIOS_EXT4_UNSUPPORTED;
+    return HIOS_EXT4_OK;
 }
 
 hios_ext4_status_t hios_ext4_probe(
@@ -70,7 +142,7 @@ hios_ext4_status_t hios_ext4_probe(
     if (workspace_bytes < required_workspace)
         return HIOS_EXT4_BUFFER_TOO_SMALL;
 
-    const uint8_t *superblock = NULL;
+    const uint8_t *superblock;
     hios_block_status_t block_status;
     if (device->block_size == 512u) {
         if (partition_block_count < 4u)
@@ -80,14 +152,11 @@ hios_ext4_status_t hios_ext4_probe(
             workspace, HIOS_EXT4_SUPERBLOCK_BYTES);
         superblock = (const uint8_t *)workspace;
     } else {
-        if (partition_block_count < 1u)
-            return HIOS_EXT4_BAD_ARGUMENT;
         block_status = hios_block_read(
             device, partition_start_lba, 1u, workspace, 4096u);
         superblock = (const uint8_t *)workspace + HIOS_EXT4_SUPERBLOCK_OFFSET;
     }
     if (block_status != HIOS_BLOCK_OK) return HIOS_EXT4_BLOCK_ERROR;
-
     if (read_le16(superblock + 0x38u) != EXT4_MAGIC)
         return HIOS_EXT4_BAD_SUPERBLOCK;
 
@@ -124,7 +193,6 @@ hios_ext4_status_t hios_ext4_probe(
         (state & EXT4_STATE_VALID) == 0u ||
         (state & EXT4_STATE_ERROR) != 0u)
         return HIOS_EXT4_CORRUPT_METADATA;
-
     if (log_block_size > 2u || log_cluster_size != log_block_size)
         return HIOS_EXT4_BAD_GEOMETRY;
 
@@ -143,7 +211,6 @@ hios_ext4_status_t hios_ext4_probe(
         (uint64_t)blocks_per_group > (uint64_t)block_size * 8u ||
         (uint64_t)inodes_per_group > (uint64_t)block_size * 8u)
         return HIOS_EXT4_CORRUPT_METADATA;
-
     if (inode_size < 128u || inode_size > block_size ||
         (inode_size % 4u) != 0u || !is_power_of_two_u32(inode_size))
         return HIOS_EXT4_BAD_GEOMETRY;
@@ -177,6 +244,310 @@ hios_ext4_status_t hios_ext4_probe(
     result->feature_incompat = feature_incompat;
     result->feature_ro_compat = feature_ro_compat;
     memcpy(result->uuid, superblock + 0x68u, sizeof(result->uuid));
+    return HIOS_EXT4_OK;
+}
 
+hios_ext4_status_t hios_ext4_mount(
+    const hios_block_device_t *device,
+    uint64_t partition_start_lba,
+    uint64_t partition_block_count,
+    void *workspace,
+    size_t workspace_bytes,
+    hios_ext4_volume_t *volume)
+{
+    if (volume == NULL) return HIOS_EXT4_BAD_ARGUMENT;
+    memset(volume, 0, sizeof(*volume));
+    if (device == NULL || workspace == NULL)
+        return HIOS_EXT4_BAD_ARGUMENT;
+
+    hios_ext4_probe_result_t probe;
+    hios_ext4_status_t status = hios_ext4_probe(
+        device, partition_start_lba, partition_block_count,
+        workspace, workspace_bytes, &probe);
+    if (status != HIOS_EXT4_OK) return status;
+
+    if (workspace_bytes < (size_t)probe.block_size * 2u)
+        return HIOS_EXT4_BUFFER_TOO_SMALL;
+
+    hios_ext4_volume_t candidate;
+    memset(&candidate, 0, sizeof(candidate));
+    candidate.magic = UINT32_C(0x48344556);
+    candidate.device = device;
+    candidate.partition_start_lba = probe.partition_start_lba;
+    candidate.partition_block_count = probe.partition_block_count;
+    candidate.filesystem_block_count = probe.filesystem_block_count;
+    candidate.block_size = probe.block_size;
+    candidate.inode_count = probe.inode_count;
+    candidate.first_data_block = probe.first_data_block;
+    candidate.blocks_per_group = probe.blocks_per_group;
+    candidate.inodes_per_group = probe.inodes_per_group;
+    candidate.inode_size = probe.inode_size;
+    candidate.group_count = probe.group_count;
+    candidate.gdt_start_block = probe.block_size == 1024u ? 2u : 1u;
+    candidate.feature_compat = probe.feature_compat;
+    candidate.feature_incompat = probe.feature_incompat;
+    candidate.feature_ro_compat = probe.feature_ro_compat;
+    memcpy(candidate.uuid, probe.uuid, sizeof(candidate.uuid));
+
+    status = volume_validate(&candidate);
+    if (status != HIOS_EXT4_OK) return status;
+
+    hios_ext4_inode_t root;
+    status = hios_ext4_inode_read(&candidate, HIOS_EXT4_ROOT_INODE,
+                                  workspace, workspace_bytes, &root);
+    if (status != HIOS_EXT4_OK) return status;
+    if ((root.mode & EXT4_INODE_MODE_TYPE) != EXT4_INODE_MODE_DIRECTORY)
+        return HIOS_EXT4_BAD_SUPERBLOCK;
+
+    *volume = candidate;
+    return HIOS_EXT4_OK;
+}
+
+hios_ext4_status_t hios_ext4_inode_read(
+    const hios_ext4_volume_t *volume,
+    uint32_t inode_number,
+    void *workspace,
+    size_t workspace_bytes,
+    hios_ext4_inode_t *inode)
+{
+    if (inode == NULL) return HIOS_EXT4_BAD_ARGUMENT;
+    memset(inode, 0, sizeof(*inode));
+    hios_ext4_status_t status = volume_validate(volume);
+    if (status != HIOS_EXT4_OK) return status;
+    if (workspace == NULL || workspace_bytes < volume->block_size)
+        return HIOS_EXT4_BUFFER_TOO_SMALL;
+    if (inode_number == 0u || inode_number > volume->inode_count)
+        return HIOS_EXT4_OUT_OF_RANGE;
+
+    const uint64_t zero_based = (uint64_t)inode_number - 1u;
+    const uint32_t group = (uint32_t)(zero_based / volume->inodes_per_group);
+    const uint32_t index = (uint32_t)(zero_based % volume->inodes_per_group);
+    if (group >= volume->group_count) return HIOS_EXT4_CORRUPT_METADATA;
+
+    const uint64_t descriptor_byte_offset =
+        (uint64_t)group * EXT4_GROUP_DESC_BYTES;
+    const uint64_t descriptor_block_offset =
+        descriptor_byte_offset / volume->block_size;
+    const size_t descriptor_offset =
+        (size_t)(descriptor_byte_offset % volume->block_size);
+    if (descriptor_offset + EXT4_GROUP_DESC_BYTES > volume->block_size ||
+        descriptor_block_offset > UINT32_MAX - volume->gdt_start_block)
+        return HIOS_EXT4_CORRUPT_METADATA;
+
+    status = read_fs_block(volume,
+        volume->gdt_start_block + (uint32_t)descriptor_block_offset,
+        workspace, workspace_bytes);
+    if (status != HIOS_EXT4_OK) return status;
+
+    const uint8_t *descriptor = (const uint8_t *)workspace + descriptor_offset;
+    const uint32_t inode_table_start = read_le32(descriptor + 8u);
+    const uint64_t inode_table_bytes =
+        (uint64_t)volume->inodes_per_group * volume->inode_size;
+    const uint64_t inode_table_blocks =
+        ceil_div_u64(inode_table_bytes, volume->block_size);
+    if (inode_table_start == 0u ||
+        inode_table_blocks == 0u ||
+        inode_table_start >= volume->filesystem_block_count ||
+        inode_table_blocks >
+            volume->filesystem_block_count - inode_table_start)
+        return HIOS_EXT4_CORRUPT_METADATA;
+
+    const uint64_t inode_byte_offset = (uint64_t)index * volume->inode_size;
+    const uint64_t inode_block_offset = inode_byte_offset / volume->block_size;
+    const size_t inode_offset =
+        (size_t)(inode_byte_offset % volume->block_size);
+    if (inode_offset + volume->inode_size > volume->block_size ||
+        inode_block_offset >= inode_table_blocks ||
+        inode_block_offset > UINT32_MAX - inode_table_start)
+        return HIOS_EXT4_CORRUPT_METADATA;
+
+    status = read_fs_block(volume,
+        inode_table_start + (uint32_t)inode_block_offset,
+        workspace, workspace_bytes);
+    if (status != HIOS_EXT4_OK) return status;
+
+    const uint8_t *raw = (const uint8_t *)workspace + inode_offset;
+    hios_ext4_inode_t candidate;
+    memset(&candidate, 0, sizeof(candidate));
+    candidate.mode = read_le16(raw);
+    candidate.size = (uint64_t)read_le32(raw + 4u);
+    const uint32_t size_high = read_le32(raw + 108u);
+    if (size_high != 0u &&
+        (volume->feature_ro_compat & EXT4_FEATURE_RO_COMPAT_LARGE_FILE) == 0u)
+        return HIOS_EXT4_CORRUPT_METADATA;
+    candidate.size |= (uint64_t)size_high << 32;
+    candidate.generation = read_le32(raw + 100u);
+    candidate.flags = read_le32(raw + 32u);
+    if ((candidate.flags & EXT4_INODE_FLAG_EXTENTS) == 0u ||
+        (candidate.flags & ~EXT4_INODE_FLAG_EXTENTS) != 0u)
+        return HIOS_EXT4_UNSUPPORTED;
+    memcpy(candidate.extent_root, raw + 40u, sizeof(candidate.extent_root));
+    *inode = candidate;
+    return HIOS_EXT4_OK;
+}
+
+/*
+ * Resolve one logical file block. The depth field strictly decreases on each
+ * descent; this bounds traversal and prevents cycles from causing recursion.
+ */
+static hios_ext4_status_t extent_map_block(
+    const hios_ext4_volume_t *volume,
+    const uint8_t root[60],
+    uint32_t logical_block,
+    void *workspace,
+    size_t workspace_bytes,
+    uint32_t *physical_block,
+    int *is_hole)
+{
+    if (physical_block == NULL || is_hole == NULL)
+        return HIOS_EXT4_BAD_ARGUMENT;
+    *physical_block = 0u;
+    *is_hole = 1;
+
+    const uint8_t *node = root;
+    size_t node_bytes = 60u;
+    uint8_t depth_expected = UINT8_MAX;
+
+    for (uint32_t level = 0u; level <= HIOS_EXT4_MAX_EXTENT_DEPTH; ++level) {
+        if (node_bytes < 12u) return HIOS_EXT4_CORRUPT_METADATA;
+        if (read_le16(node) != EXT4_EXTENT_MAGIC)
+            return HIOS_EXT4_CORRUPT_METADATA;
+
+        const uint16_t entries = read_le16(node + 2u);
+        const uint16_t maximum = read_le16(node + 4u);
+        const uint16_t depth = read_le16(node + 6u);
+        const uint16_t capacity = (uint16_t)((node_bytes - 12u) / 12u);
+        if (maximum == 0u || maximum > capacity || entries > maximum ||
+            depth > HIOS_EXT4_MAX_EXTENT_DEPTH ||
+            (depth_expected != UINT8_MAX && depth != depth_expected) ||
+            (depth != 0u && entries == 0u))
+            return HIOS_EXT4_CORRUPT_METADATA;
+
+        if (depth == 0u) {
+            uint64_t previous_end = 0u;
+            for (uint16_t i = 0u; i < entries; ++i) {
+                const uint8_t *extent = node + 12u + (size_t)i * 12u;
+                const uint32_t logical_start = read_le32(extent);
+                const uint16_t encoded_length = read_le16(extent + 4u);
+                const uint16_t physical_high = read_le16(extent + 6u);
+                const uint32_t physical_start = read_le32(extent + 8u);
+                if (encoded_length == 0u ||
+                    (encoded_length & EXT4_EXTENT_UNWRITTEN) != 0u ||
+                    physical_high != 0u)
+                    return HIOS_EXT4_UNSUPPORTED;
+                const uint32_t length =
+                    (uint32_t)(encoded_length & EXT4_EXTENT_LENGTH_MASK);
+                const uint64_t logical_end = (uint64_t)logical_start + length;
+                if (length == 0u || logical_start < previous_end ||
+                    logical_end > (uint64_t)UINT32_MAX + 1u ||
+                    physical_start == 0u ||
+                    physical_start >= volume->filesystem_block_count ||
+                    length > volume->filesystem_block_count - physical_start)
+                    return HIOS_EXT4_CORRUPT_METADATA;
+                previous_end = logical_end;
+                if (logical_block >= logical_start &&
+                    (uint64_t)logical_block < logical_end) {
+                    *physical_block =
+                        physical_start + (logical_block - logical_start);
+                    *is_hole = 0;
+                }
+            }
+            return HIOS_EXT4_OK;
+        }
+
+        if (depth_expected == UINT8_MAX)
+            depth_expected = (uint8_t)(depth - 1u);
+        else
+            depth_expected = (uint8_t)(depth - 1u);
+
+        uint32_t selected_child = 0u;
+        uint32_t selected_start = 0u;
+        int have_child = 0;
+        uint32_t previous_start = 0u;
+        for (uint16_t i = 0u; i < entries; ++i) {
+            const uint8_t *index = node + 12u + (size_t)i * 12u;
+            const uint32_t logical_start = read_le32(index);
+            const uint32_t child_low = read_le32(index + 4u);
+            const uint16_t child_high = read_le16(index + 8u);
+            if ((i != 0u && logical_start <= previous_start) ||
+                child_high != 0u || child_low == 0u ||
+                child_low >= volume->filesystem_block_count)
+                return HIOS_EXT4_CORRUPT_METADATA;
+            previous_start = logical_start;
+            if (logical_start <= logical_block) {
+                selected_child = child_low;
+                selected_start = logical_start;
+                have_child = 1;
+            }
+        }
+        if (!have_child || logical_block < selected_start)
+            return HIOS_EXT4_OK;
+
+        hios_ext4_status_t status = read_fs_block(
+            volume, selected_child, workspace, workspace_bytes);
+        if (status != HIOS_EXT4_OK) return status;
+        node = workspace;
+        node_bytes = volume->block_size;
+    }
+    return HIOS_EXT4_CORRUPT_METADATA;
+}
+
+hios_ext4_status_t hios_ext4_read(
+    const hios_ext4_volume_t *volume,
+    uint32_t inode_number,
+    uint64_t offset,
+    void *destination,
+    size_t length,
+    size_t *bytes_read,
+    void *workspace,
+    size_t workspace_bytes)
+{
+    if (bytes_read == NULL) return HIOS_EXT4_BAD_ARGUMENT;
+    *bytes_read = 0u;
+    hios_ext4_status_t status = volume_validate(volume);
+    if (status != HIOS_EXT4_OK) return status;
+    if ((destination == NULL && length != 0u) || workspace == NULL)
+        return HIOS_EXT4_BAD_ARGUMENT;
+    if (workspace_bytes < (size_t)volume->block_size * 2u)
+        return HIOS_EXT4_BUFFER_TOO_SMALL;
+
+    hios_ext4_inode_t inode;
+    status = hios_ext4_inode_read(volume, inode_number,
+                                  workspace, workspace_bytes, &inode);
+    if (status != HIOS_EXT4_OK) return status;
+    if ((inode.mode & EXT4_INODE_MODE_TYPE) != EXT4_INODE_MODE_REGULAR)
+        return HIOS_EXT4_NOT_REGULAR;
+    if (offset > inode.size || (uint64_t)length > inode.size - offset)
+        return HIOS_EXT4_OUT_OF_RANGE;
+    if (length == 0u) return HIOS_EXT4_OK;
+
+    uint8_t *scratch = (uint8_t *)workspace + volume->block_size;
+    uint8_t *output = destination;
+    size_t completed = 0u;
+    while (completed < length) {
+        const uint64_t position = offset + completed;
+        const uint64_t logical64 = position / volume->block_size;
+        if (logical64 > UINT32_MAX) return HIOS_EXT4_OUT_OF_RANGE;
+        const uint32_t logical = (uint32_t)logical64;
+        const size_t within = (size_t)(position % volume->block_size);
+        size_t chunk = volume->block_size - within;
+        if (chunk > length - completed) chunk = length - completed;
+
+        uint32_t physical = 0u;
+        int is_hole = 1;
+        status = extent_map_block(volume, inode.extent_root, logical,
+                                  workspace, volume->block_size,
+                                  &physical, &is_hole);
+        if (status != HIOS_EXT4_OK) return status;
+        if (is_hole) {
+            memset(output + completed, 0, chunk);
+        } else {
+            status = read_fs_block(volume, physical, scratch, volume->block_size);
+            if (status != HIOS_EXT4_OK) return status;
+            memcpy(output + completed, scratch + within, chunk);
+        }
+        completed += chunk;
+        *bytes_read = completed;
+    }
     return HIOS_EXT4_OK;
 }

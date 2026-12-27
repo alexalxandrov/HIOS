@@ -1,0 +1,287 @@
+/* HIOS ext4 read-only extent backend tests. SPDX-License-Identifier: MIT. */
+#include "hios_ext4.h"
+
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#define DEVICE_BLOCK_SIZE 512u
+#define DEVICE_BLOCK_COUNT 256u
+#define PARTITION_START 8u
+#define PARTITION_BLOCK_COUNT 128u
+#define FS_BLOCK_SIZE 1024u
+#define FS_BLOCK_COUNT 96u
+
+static uint8_t disk[DEVICE_BLOCK_SIZE * DEVICE_BLOCK_COUNT];
+static uint8_t workspace[HIOS_EXT4_WORKSPACE_BYTES(FS_BLOCK_SIZE)];
+static unsigned checks;
+
+#define CHECK(expression) do { \
+    ++checks; \
+    if (!(expression)) { \
+        fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #expression); \
+        return 1; \
+    } \
+} while (0)
+
+static void put16(uint8_t *p, uint16_t v)
+{
+    p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8);
+}
+
+static void put32(uint8_t *p, uint32_t v)
+{
+    p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8);
+    p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24);
+}
+
+static int memory_read(void *context, uint64_t lba, uint32_t count,
+                       void *destination, size_t bytes)
+{
+    uint8_t *storage = context;
+    if (storage == NULL || destination == NULL ||
+        lba >= DEVICE_BLOCK_COUNT || count == 0u ||
+        (uint64_t)count > DEVICE_BLOCK_COUNT - lba ||
+        bytes != (size_t)count * DEVICE_BLOCK_SIZE)
+        return -1;
+    memcpy(destination, storage + (size_t)lba * DEVICE_BLOCK_SIZE, bytes);
+    return 0;
+}
+
+static hios_block_device_t make_device(void)
+{
+    hios_block_device_t device = {
+        disk, DEVICE_BLOCK_COUNT, DEVICE_BLOCK_SIZE, 1u, memory_read
+    };
+    return device;
+}
+
+static uint8_t *fs_block(uint32_t number)
+{
+    return disk + (size_t)PARTITION_START * DEVICE_BLOCK_SIZE +
+        (size_t)number * FS_BLOCK_SIZE;
+}
+
+static void make_inode(uint8_t *inode, uint16_t mode, uint64_t size,
+                       uint32_t generation)
+{
+    put16(inode, mode);
+    put32(inode + 4u, (uint32_t)size);
+    put32(inode + 108u, (uint32_t)(size >> 32));
+    put32(inode + 32u, UINT32_C(0x00080000));
+    put32(inode + 100u, generation);
+}
+
+static void make_extent_leaf(uint8_t *root, uint32_t logical,
+                             uint16_t length, uint32_t physical)
+{
+    put16(root, UINT16_C(0xf30a));
+    put16(root + 2u, 1u);
+    put16(root + 4u, 4u);
+    put16(root + 6u, 0u);
+    put32(root + 12u, logical);
+    put16(root + 16u, length);
+    put16(root + 18u, 0u);
+    put32(root + 20u, physical);
+}
+
+static void build_image(void)
+{
+    memset(disk, 0, sizeof(disk));
+
+    uint8_t *super =
+        disk + (size_t)PARTITION_START * DEVICE_BLOCK_SIZE + 1024u;
+    put32(super + 0x00u, 32u);
+    put32(super + 0x04u, FS_BLOCK_COUNT);
+    put32(super + 0x08u, 1u);
+    put32(super + 0x0cu, 80u);
+    put32(super + 0x10u, 20u);
+    put32(super + 0x14u, 1u);
+    put32(super + 0x18u, 0u);
+    put32(super + 0x1cu, 0u);
+    put32(super + 0x20u, 95u);
+    put32(super + 0x28u, 32u);
+    put16(super + 0x38u, UINT16_C(0xef53));
+    put16(super + 0x3au, 1u);
+    put32(super + 0x4cu, 1u);
+    put16(super + 0x58u, 128u);
+    put32(super + 0x60u, UINT32_C(0x0042));
+    put32(super + 0x64u, UINT32_C(0x0001));
+    for (size_t i = 0u; i < 16u; ++i)
+        super[0x68u + i] = (uint8_t)(0xa0u + i);
+
+    /* Group 0 descriptor: inode table starts at filesystem block 5. */
+    put32(fs_block(2u) + 8u, 5u);
+
+    uint8_t *table = fs_block(5u);
+    uint8_t *root = table + 128u;          /* inode 2 */
+    make_inode(root, UINT16_C(0x41ed), FS_BLOCK_SIZE, 1u);
+    make_extent_leaf(root + 40u, 0u, 1u, 7u);
+
+    uint8_t *small = table + 256u;         /* inode 3 */
+    make_inode(small, UINT16_C(0x81a4), 12u, 2u);
+    make_extent_leaf(small + 40u, 0u, 1u, 8u);
+    memcpy(fs_block(8u), "hello world!", 12u);
+
+    uint8_t *sparse = table + 384u;        /* inode 4 */
+    make_inode(sparse, UINT16_C(0x81a4), 3u * FS_BLOCK_SIZE + 4u, 3u);
+    uint8_t *extent_root = sparse + 40u;
+    put16(extent_root, UINT16_C(0xf30a));
+    put16(extent_root + 2u, 2u);
+    put16(extent_root + 4u, 4u);
+    put16(extent_root + 6u, 0u);
+    put32(extent_root + 12u, 0u);
+    put16(extent_root + 16u, 2u);
+    put32(extent_root + 20u, 9u);
+    put32(extent_root + 24u, 3u);
+    put16(extent_root + 28u, 1u);
+    put32(extent_root + 32u, 11u);
+    memset(fs_block(9u), 0x33, 2u * FS_BLOCK_SIZE);
+    memcpy(fs_block(11u), "TAIL", 4u);
+
+    uint8_t *tree = table + 512u;          /* inode 5 */
+    make_inode(tree, UINT16_C(0x81a4), 12u, 4u);
+    uint8_t *tree_root = tree + 40u;
+    put16(tree_root, UINT16_C(0xf30a));
+    put16(tree_root + 2u, 1u);
+    put16(tree_root + 4u, 4u);
+    put16(tree_root + 6u, 1u);
+    put32(tree_root + 12u, 0u);
+    put32(tree_root + 16u, 12u);
+    put16(tree_root + 20u, 0u);
+    put16(fs_block(12u), UINT16_C(0xf30a));
+    put16(fs_block(12u) + 2u, 1u);
+    put16(fs_block(12u) + 4u, 84u);
+    put16(fs_block(12u) + 6u, 0u);
+    put32(fs_block(12u) + 12u, 0u);
+    put16(fs_block(12u) + 16u, 1u);
+    put32(fs_block(12u) + 20u, 13u);
+    memcpy(fs_block(13u), "extent-tree", 11u);
+}
+
+static int test_mount_and_read_small_file(void)
+{
+    hios_block_device_t device = make_device();
+    hios_ext4_volume_t volume;
+    hios_ext4_inode_t inode;
+    char output[16] = {0};
+    size_t bytes_read = 0u;
+
+    build_image();
+    CHECK(hios_ext4_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
+                          workspace, sizeof(workspace), &volume) == HIOS_EXT4_OK);
+    CHECK(volume.block_size == FS_BLOCK_SIZE);
+    CHECK(volume.group_count == 1u);
+    CHECK(hios_ext4_inode_read(&volume, 3u, workspace, sizeof(workspace),
+                               &inode) == HIOS_EXT4_OK);
+    CHECK(inode.size == 12u && inode.generation == 2u);
+    CHECK(hios_ext4_read(&volume, 3u, 0u, output, 12u, &bytes_read,
+                         workspace, sizeof(workspace)) == HIOS_EXT4_OK);
+    CHECK(bytes_read == 12u && memcmp(output, "hello world!", 12u) == 0);
+    return 0;
+}
+
+static int test_sparse_extents(void)
+{
+    hios_block_device_t device = make_device();
+    hios_ext4_volume_t volume;
+    uint8_t output[FS_BLOCK_SIZE + 4u];
+    size_t bytes_read = 0u;
+
+    build_image();
+    CHECK(hios_ext4_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
+                          workspace, sizeof(workspace), &volume) == HIOS_EXT4_OK);
+    memset(output, 0xa5, sizeof(output));
+    CHECK(hios_ext4_read(&volume, 4u, FS_BLOCK_SIZE, output,
+                         sizeof(output), &bytes_read,
+                         workspace, sizeof(workspace)) == HIOS_EXT4_OK);
+    CHECK(bytes_read == sizeof(output));
+    for (size_t i = 0u; i < FS_BLOCK_SIZE; ++i) CHECK(output[i] == 0u);
+    CHECK(memcmp(output + FS_BLOCK_SIZE, "TAIL", 4u) == 0);
+    return 0;
+}
+
+static int test_external_extent_tree(void)
+{
+    hios_block_device_t device = make_device();
+    hios_ext4_volume_t volume;
+    char output[16] = {0};
+    size_t bytes_read = 0u;
+
+    build_image();
+    CHECK(hios_ext4_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
+                          workspace, sizeof(workspace), &volume) == HIOS_EXT4_OK);
+    CHECK(hios_ext4_read(&volume, 5u, 0u, output, 11u, &bytes_read,
+                         workspace, sizeof(workspace)) == HIOS_EXT4_OK);
+    CHECK(bytes_read == 11u && memcmp(output, "extent-tree", 11u) == 0);
+    return 0;
+}
+
+static int test_rejects_bad_extent_metadata(void)
+{
+    hios_block_device_t device = make_device();
+    hios_ext4_volume_t volume;
+    char output[8];
+    size_t bytes_read = 0u;
+    uint8_t *file_inode;
+
+    build_image();
+    CHECK(hios_ext4_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
+                          workspace, sizeof(workspace), &volume) == HIOS_EXT4_OK);
+    file_inode = fs_block(5u) + 256u;
+    put16(file_inode + 40u, 0u);
+    CHECK(hios_ext4_read(&volume, 3u, 0u, output, 4u, &bytes_read,
+                         workspace, sizeof(workspace)) == HIOS_EXT4_CORRUPT_METADATA);
+
+    build_image();
+    CHECK(hios_ext4_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
+                          workspace, sizeof(workspace), &volume) == HIOS_EXT4_OK);
+    file_inode = fs_block(5u) + 256u;
+    put16(file_inode + 44u, UINT16_C(0x8001)); /* unwritten extent not in v0 */
+    CHECK(hios_ext4_read(&volume, 3u, 0u, output, 4u, &bytes_read,
+                         workspace, sizeof(workspace)) == HIOS_EXT4_UNSUPPORTED);
+
+    build_image();
+    CHECK(hios_ext4_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
+                          workspace, sizeof(workspace), &volume) == HIOS_EXT4_OK);
+    file_inode = fs_block(5u) + 256u;
+    put32(file_inode + 60u, UINT32_C(0x7fffffff)); /* out-of-range physical block */
+    CHECK(hios_ext4_read(&volume, 3u, 0u, output, 4u, &bytes_read,
+                         workspace, sizeof(workspace)) == HIOS_EXT4_CORRUPT_METADATA);
+    return 0;
+}
+
+static int test_rejects_bad_inode_and_bounds(void)
+{
+    hios_block_device_t device = make_device();
+    hios_ext4_volume_t volume;
+    char output[16];
+    size_t bytes_read = 0u;
+
+    build_image();
+    CHECK(hios_ext4_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
+                          workspace, sizeof(workspace), &volume) == HIOS_EXT4_OK);
+    CHECK(hios_ext4_inode_read(&volume, 0u, workspace, sizeof(workspace),
+                               &(hios_ext4_inode_t){0}) == HIOS_EXT4_OUT_OF_RANGE);
+    CHECK(hios_ext4_read(&volume, 3u, 8u, output, 8u, &bytes_read,
+                         workspace, sizeof(workspace)) == HIOS_EXT4_OUT_OF_RANGE);
+    CHECK(hios_ext4_read(&volume, 2u, 0u, output, 1u, &bytes_read,
+                         workspace, sizeof(workspace)) == HIOS_EXT4_NOT_REGULAR);
+    CHECK(hios_ext4_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
+                          workspace, FS_BLOCK_SIZE, &volume) ==
+          HIOS_EXT4_BUFFER_TOO_SMALL);
+    return 0;
+}
+
+int main(void)
+{
+    if (test_mount_and_read_small_file() != 0 ||
+        test_sparse_extents() != 0 ||
+        test_external_extent_tree() != 0 ||
+        test_rejects_bad_extent_metadata() != 0 ||
+        test_rejects_bad_inode_and_bounds() != 0)
+        return 1;
+
+    printf("HIOS_EXT4_READONLY_TEST_PASS checks=%u\n", checks);
+    return 0;
+}

@@ -1,30 +1,39 @@
-# HIOS ext4 profile probe
+# HIOS ext4 profile probe and read-only metadata backend
 
-- **Status:** IMPLEMENTING — FS-05 initial probe only.
+- **Status:** FS-05 IMPLEMENTING — primary superblock, inode and extent-backed read path.
 - **Local provenance:** HIOS-owned code, SPDX-License-Identifier: MIT.
-- **Upstream imported:** none. The implementation is based on the published ext4 on-disk format documentation, not copied Linux/e2fsprogs source.
+- **Upstream imported:** none. On-disk structure interpretation is based on published ext4 format documentation; no Linux/e2fsprogs source was copied.
 - **Related:** [ADR-0012](../adr/0012-writable-filesystem-format.md), [filesystem roadmap](../research/HIOS-FILESYSTEM-END-TO-END-ROADMAP.md).
 
-## Current scope
+## Supported read-only profile (initial subset)
 
-`services/storage/src/hios_ext4.c` reads the primary ext4 superblock from a bounded read-only block device and validates:
-- ext4 magic and dynamic revision;
-- filesystem and device block-size relationship;
-- partition bounds and filesystem block count;
-- group and inode geometry;
-- clean-state marker and primary-superblock group number;
-- a strict feature profile: `FILETYPE` + `EXTENTS`, optional `LARGE_FILE`, and `SPARSE_SUPER`.
+The probe reads and validates the primary ext4 superblock. The current profile requires FILETYPE and EXTENTS incompat bits and permits SPARSE_SUPER plus optional LARGE_FILE ro-compat. It deliberately rejects unreviewed compat/incompat/ro-compat bits, journaled volumes, recovery-required volumes, 64-bit block-count mode, metadata checksums, flex_bg, directory indexing, xattrs and other unsupported feature combinations.
 
-It rejects journaled filesystems, journal-recovery-required images, 64-bit block-count mode, metadata checksums, bigalloc, flex_bg, directory indexing, xattrs, and all other features not in the explicit allow-list. That is an intentionally small **probe profile**, not the final writable feature set.
+After probe, the read-only mount path:
+- reads 32-byte group descriptors from the primary descriptor table;
+- validates inode-table range and computes inode location with checked 64-bit arithmetic;
+- parses the base inode fields and requires extent-based mapping;
+- validates inline extent headers, entry capacity, sorted/non-overlapping logical extents and physical block bounds;
+- follows bounded external extent-index blocks with strictly decreasing depth, rejecting malformed pointers and unsupported uninitialized extents;
+- reads regular-file data by extents and returns zeroes for sparse holes.
 
-## Non-goals and limitations
+The current profile has 32-bit physical block addresses and a maximum ext4 filesystem size below 2^32 blocks. The final volume feature profile is not frozen. 64-bit file sizes are accepted when LARGE_FILE is set; directory operations and directory-entry checks are not yet implemented.
 
-- Does not mount a filesystem, traverse extents, read or write inodes, allocate blocks, modify directories, format images, or replay a journal.
-- Does not write to the device; `hios_block_device_t` exposes read only.
-- Does not verify metadata checksums because metadata_csum is rejected.
-- Does not establish crash consistency, durability, power-loss recovery, or suitability as a root filesystem.
-- No GPL-2.0 source has been imported. Donor code remains subject to exact file, revision, license, notice, dependency and security review under the case-by-case owner decision.
+## Explicit non-goals
 
-## Test coverage added
+This is not a writable filesystem. It does not:
+- write blocks or change inode/directory metadata;
+- allocate/free blocks or update bitmaps;
+- journal, replay JBD2, commit transactions or recover an interrupted write;
+- format an ext4 volume or run an offline checker;
+- validate metadata checksums (metadata_csum is rejected);
+- integrate writable operations with VFS;
+- access a physical storage device.
 
-`hios-storage-ext4-profile-test` exercises 512-byte and 4096-byte device sectors, valid ext4 superblocks, unsupported features, journal recovery state, malformed geometry, partition bounds, short workspace, block errors and bad magic. The exact-head CI result is recorded in `docs/STATUS.md` after the workflow completes.
+A writable mount remains prohibited until the final format profile, journal/replay, checksum policy, stable-storage ordering, formatter/checker/recovery and crash-injection gates are complete.
+
+## Tests
+
+- `hios-storage-ext4-profile-test`: superblock, geometry, flags and partition bounds.
+- `hios-storage-ext4-readonly-test`: synthetic inode tables, root validation, regular-file read, inline and external extent trees, sparse holes, malformed extent metadata, unsupported unwritten extents, out-of-range pointers and buffer/range bounds.
+- The storage CI runs the ext4 probe profile suite under ASan and UBSan. The exact-head results are recorded in `docs/STATUS.md`.

@@ -14,7 +14,7 @@
 - **FS-02 — COMPLETE (100%):** canonical byte-path policy, mount/handle generations, rights and ownership, replay/revocation, alias protection, ext2/FatFs behavior, metadata/error mapping and output guarantees.
 - **FS-03 — COMPLETE (100% engineering prototype gate):** internal Block Service policy and isolated TCB, volume-scoped INFO/READ/WRITE/FLUSH, host file-backed durability/fault fixture, QEMU and UEFI/OVMF acceptance.
 - **FS-04 — COMPLETE (research deliverable and owner decision):** candidate comparison completed; owner accepted ADR-0012, selecting one primary ext4 volume and rejecting littlefs.
-- **FS-05 — IN PROGRESS (initial probe milestone):** HIOS-owned read-only ext4 profile probe and regression tests added; no writable mount yet.
+- **FS-05 — IN PROGRESS (read-only inode/extent milestone):** HIOS-owned ext4 superblock probe, group-descriptor/inode lookup, bounded extent-tree traversal and sparse-aware regular-file reads; no writable mount yet.
 - **FS-06–FS-10 — NOT STARTED.**
 
 FS-03 exact-source evidence (dd1d81a72d63f295eca6fcafe8b59f57c10a374c):

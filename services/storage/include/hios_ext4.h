@@ -1,4 +1,4 @@
-/* HIOS bounded ext4 profile probe. SPDX-License-Identifier: MIT. */
+/* HIOS bounded ext4 read-only backend. SPDX-License-Identifier: MIT. */
 #ifndef HIOS_EXT4_H
 #define HIOS_EXT4_H
 
@@ -9,6 +9,10 @@
 
 #define HIOS_EXT4_SUPERBLOCK_BYTES 1024u
 #define HIOS_EXT4_SUPERBLOCK_OFFSET 1024u
+#define HIOS_EXT4_MAX_BLOCK_SIZE 4096u
+#define HIOS_EXT4_ROOT_INODE 2u
+#define HIOS_EXT4_MAX_EXTENT_DEPTH 5u
+#define HIOS_EXT4_WORKSPACE_BYTES(block_size) ((size_t)(block_size) * 2u)
 
 typedef enum {
     HIOS_EXT4_OK = 0,
@@ -19,14 +23,13 @@ typedef enum {
     HIOS_EXT4_NEEDS_RECOVERY = -5,
     HIOS_EXT4_BAD_GEOMETRY = -6,
     HIOS_EXT4_CORRUPT_METADATA = -7,
-    HIOS_EXT4_BUFFER_TOO_SMALL = -8
+    HIOS_EXT4_BUFFER_TOO_SMALL = -8,
+    HIOS_EXT4_OUT_OF_RANGE = -9,
+    HIOS_EXT4_NOT_FOUND = -10,
+    HIOS_EXT4_NOT_REGULAR = -11,
+    HIOS_EXT4_NOT_DIRECTORY = -12
 } hios_ext4_status_t;
 
-/*
- * This is probe metadata, not a mounted or writable filesystem handle.
- * Profile v0 recognises only the strict feature subset documented in
- * docs/components/hios-ext4-profile-probe.md.
- */
 typedef struct {
     uint64_t partition_start_lba;
     uint64_t partition_block_count;
@@ -45,15 +48,37 @@ typedef struct {
     uint8_t uuid[16];
 } hios_ext4_probe_result_t;
 
+typedef struct {
+    uint32_t magic;
+    const hios_block_device_t *device;
+    uint64_t partition_start_lba;
+    uint64_t partition_block_count;
+    uint64_t filesystem_block_count;
+    uint32_t block_size;
+    uint32_t inode_count;
+    uint32_t first_data_block;
+    uint32_t blocks_per_group;
+    uint32_t inodes_per_group;
+    uint32_t inode_size;
+    uint32_t group_count;
+    uint32_t gdt_start_block;
+    uint32_t feature_compat;
+    uint32_t feature_incompat;
+    uint32_t feature_ro_compat;
+    uint8_t uuid[16];
+} hios_ext4_volume_t;
+
+typedef struct {
+    uint16_t mode;
+    uint32_t flags;
+    uint32_t generation;
+    uint64_t size;
+    uint8_t extent_root[60];
+} hios_ext4_inode_t;
+
 /*
- * Read and validate the primary ext4 superblock.
- *
- * The block device is read-only by contract. The function performs no
- * writes, journal replay, mount, repair, or feature negotiation beyond the
- * strict profile-v0 allow-list. partition_* values use device logical blocks.
- *
- * Workspace: 1024 bytes for a 512-byte device block, 4096 bytes for a
- * 4096-byte device block. The output is zeroed on every failure.
+ * Read and validate the primary ext4 superblock. This never writes, replays
+ * the journal, repairs or mounts the filesystem. The v0 profile is strict.
  */
 hios_ext4_status_t hios_ext4_probe(
     const hios_block_device_t *device,
@@ -62,5 +87,35 @@ hios_ext4_status_t hios_ext4_probe(
     void *workspace,
     size_t workspace_bytes,
     hios_ext4_probe_result_t *result);
+
+/*
+ * Mount the currently supported ext4 read-only profile and validate inode 2
+ * as a directory. Workspace must contain two filesystem blocks.
+ */
+hios_ext4_status_t hios_ext4_mount(
+    const hios_block_device_t *device,
+    uint64_t partition_start_lba,
+    uint64_t partition_block_count,
+    void *workspace,
+    size_t workspace_bytes,
+    hios_ext4_volume_t *volume);
+
+hios_ext4_status_t hios_ext4_inode_read(
+    const hios_ext4_volume_t *volume,
+    uint32_t inode_number,
+    void *workspace,
+    size_t workspace_bytes,
+    hios_ext4_inode_t *inode);
+
+/* Read regular-file bytes through bounded extent-tree traversal. */
+hios_ext4_status_t hios_ext4_read(
+    const hios_ext4_volume_t *volume,
+    uint32_t inode_number,
+    uint64_t offset,
+    void *destination,
+    size_t length,
+    size_t *bytes_read,
+    void *workspace,
+    size_t workspace_bytes);
 
 #endif
