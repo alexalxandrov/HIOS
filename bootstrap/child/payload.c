@@ -276,6 +276,9 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(void)
     seL4_Word ready = 0;
     for (seL4_Word wait = 0; wait < 1000000u; ++wait) {
         __asm__ volatile("mfence" ::: "memory");
+        if (shared->reserved == HIOS_VFS_RPC_SERVER_FAILED_MARKER)
+            return shared->transport_status != 0
+                ? shared->transport_status : -1101;
         if (shared->session != 0u &&
             shared->reserved == HIOS_VFS_RPC_SERVER_READY_MARKER) {
             ready = 1u;
@@ -283,7 +286,7 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(void)
         }
         seL4_Yield();
     }
-    if (ready == 0u) return -1;
+    if (ready == 0u) return -1100;
     seL4_SendWithMRs(6, seL4_MessageInfo_new(
         HIOS_VFS_RPC_ENDPOINT_CLIENT_READY_LABEL, 0, 0, 0),
         seL4_Null, seL4_Null, seL4_Null, seL4_Null);
@@ -360,13 +363,16 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(void)
 
     /* The isolated server must complete session revocation and unmount before
      * the client reports success to Bootstrap. Yield is bounded and explicit. */
-    for (seL4_Word wait = 0;
-         wait < 1000000u &&
-         shared->reserved == HIOS_VFS_RPC_SERVER_READY_MARKER; ++wait) {
+    for (seL4_Word wait = 0; wait < 1000000u; ++wait) {
+        __asm__ volatile("mfence" ::: "memory");
+        if (shared->reserved == HIOS_VFS_RPC_SERVER_FAILED_MARKER)
+            return shared->transport_status != 0
+                ? shared->transport_status : -1102;
+        if (shared->reserved == HIOS_VFS_RPC_SERVER_DONE_MARKER)
+            return 0;
         seL4_Yield();
     }
-    if (shared->reserved != HIOS_VFS_RPC_SERVER_DONE_MARKER)
-        return -1;
+    return -1103;
     return 0;
 }
 
@@ -488,9 +494,12 @@ static void hios_service_client(seL4_Word generation, seL4_Word flags)
         }
     }
 
-    if (hios_service_vfs_rpc_client_test() != 0) {
+    const int vfs_test_result = hios_service_vfs_rpc_client_test();
+    if (vfs_test_result != 0) {
+        const seL4_Word diagnostic = vfs_test_result < 0
+            ? (seL4_Word)(-vfs_test_result) : 4u;
         hios_service_report(HIOS_SERVICE_ROLE_CLIENT, generation,
-                            HIOS_SERVICE_STATUS_BAD_MESSAGE, 4);
+                            HIOS_SERVICE_STATUS_BAD_MESSAGE, diagnostic);
     }
     hios_service_status_send(HIOS_SERVICE_ROLE_CLIENT, generation,
                              HIOS_SERVICE_STATUS_OK, 4);
