@@ -265,6 +265,11 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
         ready_mask |= 1u << client_index;
     }
 
+    if (ready_mask != ((1u << HIOS_VFS_SERVICE_CLIENTS) - 1u))
+        hios_vfs_service_fail(shared[0], -1007);
+    for (size_t i = 0; i < HIOS_VFS_SERVICE_CLIENTS; ++i)
+        shared[i]->reserved = HIOS_VFS_RPC_SERVER_ACTIVE_MARKER;
+    __asm__ volatile("mfence" ::: "memory");
     hios_vfs_debug_marker("HIOS_VFS_SERVER_BOTH_CLIENTS_READY");
     int result = 0;
     uint32_t request_counts[HIOS_VFS_SERVICE_CLIENTS] = {0u, 0u};
