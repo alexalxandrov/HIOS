@@ -37,6 +37,8 @@ on:
       - "services/input/**"
       - "tests/c/hios_framebuffer_test.c"
       - "services/storage/include/**"
+      - "services/storage/src/hios_block_service.c"
+      - "services/storage/src/hios_block.c"
       - "tools/verify_hios_child_elf.py"
       - "tools/apply_sel4_x64_execute_patch.py"
       - "tools/verify_sel4_x64_wx_patch.py"
@@ -198,6 +200,7 @@ jobs:
           cp -a "$GITHUB_WORKSPACE/services/graphics" "$RUNNER_TEMP/hios-workspace/services/graphics"
           cp -a "$GITHUB_WORKSPACE/services/input" "$RUNNER_TEMP/hios-workspace/services/input"
           cp -a "$GITHUB_WORKSPACE/services/storage/include" "$RUNNER_TEMP/hios-workspace/services/storage/include"
+          cp -a "$GITHUB_WORKSPACE/services/storage/src" "$RUNNER_TEMP/hios-workspace/services/storage/src"
           mkdir -p "$RUNNER_TEMP/hios-workspace/tools"
           cp "$GITHUB_WORKSPACE/tools/verify_hios_child_elf.py" \
             "$RUNNER_TEMP/hios-workspace/tools/verify_hios_child_elf.py"
@@ -209,6 +212,7 @@ jobs:
           test -f "$RUNNER_TEMP/hios-workspace/services/input/src/hios_input_i8042.c"
           test -f "$RUNNER_TEMP/hios-workspace/services/input/src/hios_input_ps2.c"
           test -f "$RUNNER_TEMP/hios-workspace/services/storage/include/hios_ext2.h"
+          test -f "$RUNNER_TEMP/hios-workspace/services/storage/src/hios_block_service.c"
           test -f "$RUNNER_TEMP/hios-workspace/tools/verify_hios_child_elf.py"
 
       - name: Configure HIOS root task
