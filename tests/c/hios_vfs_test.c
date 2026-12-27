@@ -3,6 +3,7 @@
 #include "hios_vfs_namespace.h"
 #include "hios_vfs_backends.h"
 #include <stdio.h>
+#include <stddef.h>
 #include <string.h>
 
 #define DEV_BLOCK 512u
@@ -498,6 +499,61 @@ int main(void)
         for (size_t i = 0u; i < HIOS_VFS_NS_MAX_HANDLES; ++i)
             CHECK(hios_vfs_namespace_closedir(&capacity_ns, directories[i]) == HIOS_VFS_OK);
         CHECK(hios_vfs_namespace_unmount(&capacity_ns, capacity_mount) == HIOS_VFS_OK);
+    }
+
+    /* Namespace APIs reject overlapping input/output storage. */
+    {
+        hios_vfs_namespace_t alias_ns;
+        hios_vfs_mount_id_t alias_mount = 0u;
+        union {
+            max_align_t alignment;
+            unsigned char bytes[sizeof(hios_vfs_node_t)];
+        } node_alias;
+        union {
+            max_align_t alignment;
+            unsigned char bytes[sizeof(hios_vfs_file_t)];
+        } file_alias;
+        union {
+            max_align_t alignment;
+            unsigned char bytes[sizeof(hios_vfs_dir_t)];
+        } directory_alias;
+        union {
+            max_align_t alignment;
+            unsigned char bytes[sizeof(hios_vfs_mount_id_t)];
+        } mount_alias;
+
+        hios_vfs_namespace_init(&alias_ns);
+        CHECK(hios_vfs_namespace_mount(&alias_ns, "/", 1u, &fixture_ops,
+              &fixture, &alias_mount) == HIOS_VFS_OK);
+
+        memset(node_alias.bytes, 0, sizeof(node_alias.bytes));
+        node_alias.bytes[0] = '/';
+        CHECK(hios_vfs_namespace_stat(&alias_ns,
+              (const char *)node_alias.bytes, 1u,
+              (hios_vfs_node_t *)(void *)node_alias.bytes) ==
+              HIOS_VFS_BAD_ARGUMENT);
+
+        memset(file_alias.bytes, 0, sizeof(file_alias.bytes));
+        file_alias.bytes[0] = '/';
+        CHECK(hios_vfs_namespace_open(&alias_ns,
+              (const char *)file_alias.bytes, 1u,
+              (hios_vfs_file_t *)(void *)file_alias.bytes) ==
+              HIOS_VFS_BAD_ARGUMENT);
+
+        memset(directory_alias.bytes, 0, sizeof(directory_alias.bytes));
+        directory_alias.bytes[0] = '/';
+        CHECK(hios_vfs_namespace_opendir(&alias_ns,
+              (const char *)directory_alias.bytes, 1u,
+              (hios_vfs_dir_t *)(void *)directory_alias.bytes) ==
+              HIOS_VFS_BAD_ARGUMENT);
+
+        memset(mount_alias.bytes, 0, sizeof(mount_alias.bytes));
+        mount_alias.bytes[0] = '/';
+        CHECK(hios_vfs_namespace_mount(&alias_ns,
+              (const char *)mount_alias.bytes, 1u, &fixture_ops, &fixture,
+              (hios_vfs_mount_id_t *)(void *)mount_alias.bytes) ==
+              HIOS_VFS_BAD_ARGUMENT);
+        CHECK(hios_vfs_namespace_unmount(&alias_ns, alias_mount) == HIOS_VFS_OK);
     }
 
     puts("HIOS_VFS_TEST_PASS");
