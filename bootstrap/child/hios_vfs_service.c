@@ -13,8 +13,9 @@
 #define HIOS_VFS_SERVICE_CLIENT_BADGE UINT64_C(0xb22)
 #define HIOS_VFS_SERVICE_CLIENT_2_BADGE UINT64_C(0xc44)
 #define HIOS_VFS_SERVICE_CLIENTS 2u
+#define HIOS_VFS_SERVICE_REQUESTS_PER_CLIENT (HIOS_VFS_RPC_ENDPOINT_REQUESTS + 1u)
 #define HIOS_VFS_SERVICE_CAP_TAG_ENDPOINT 4u
-#define HIOS_VFS_SERVICE_REQUESTS (HIOS_VFS_RPC_ENDPOINT_REQUESTS * HIOS_VFS_SERVICE_CLIENTS)
+#define HIOS_VFS_SERVICE_REQUESTS (HIOS_VFS_SERVICE_REQUESTS_PER_CLIENT * HIOS_VFS_SERVICE_CLIENTS)
 
 typedef struct {
     const char *bytes;
@@ -263,7 +264,7 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
             badge == HIOS_VFS_SERVICE_CLIENT_BADGE ? 0u :
             badge == HIOS_VFS_SERVICE_CLIENT_2_BADGE ? 1u : HIOS_VFS_SERVICE_CLIENTS;
         if (client_index >= HIOS_VFS_SERVICE_CLIENTS ||
-            request_counts[client_index] >= HIOS_VFS_RPC_ENDPOINT_REQUESTS)
+            request_counts[client_index] >= HIOS_VFS_SERVICE_REQUESTS_PER_CLIENT)
             hios_vfs_service_fail(shared[0], -1006);
         hios_vfs_rpc_shared_page_t *page = shared[client_index];
 
@@ -295,13 +296,15 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
 
         const hios_vfs_rpc_status_t expected =
             request_counts[client_index] + 1u == HIOS_VFS_RPC_ENDPOINT_REQUESTS
-                ? HIOS_VFS_RPC_REPLAY : HIOS_VFS_RPC_OK;
+                ? HIOS_VFS_RPC_REPLAY :
+            request_counts[client_index] == HIOS_VFS_RPC_ENDPOINT_REQUESTS
+                ? HIOS_VFS_RPC_UNAUTHORIZED : HIOS_VFS_RPC_OK;
         if (rpc_status != expected) result = -1;
         request_counts[client_index]++;
     }
 
-    if (request_counts[0] != HIOS_VFS_RPC_ENDPOINT_REQUESTS ||
-        request_counts[1] != HIOS_VFS_RPC_ENDPOINT_REQUESTS)
+    if (request_counts[0] != HIOS_VFS_SERVICE_REQUESTS_PER_CLIENT ||
+        request_counts[1] != HIOS_VFS_SERVICE_REQUESTS_PER_CLIENT)
         result = -1;
     if (hios_vfs_rpc_revoke_client(&hios_vfs_service_rpc, sessions[0]) != HIOS_VFS_OK ||
         hios_vfs_rpc_revoke_client(&hios_vfs_service_rpc, sessions[1]) != HIOS_VFS_OK)
