@@ -89,6 +89,7 @@ static int test_checksum_profiles_are_flagged_but_not_verified(void)
     CHECK(result.checksum_verified == 0u);
 
     put_be32(superblock + 0x28u, HIOS_JBD2_INCOMPAT_CSUM_V2);
+    superblock[0x50u] = 1u; /* v2 requires CRC32C, not legacy CRC32 */
     CHECK(hios_jbd2_parse_superblock(superblock, sizeof(superblock),
           1024u, UINT64_C(128) * 1024u, expected_uuid, &result) ==
           HIOS_JBD2_BAD_CHECKSUM_PROFILE);
