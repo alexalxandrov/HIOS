@@ -62,7 +62,8 @@ typedef struct {
     uint32_t feature_compat;
     uint32_t feature_incompat;
     uint32_t feature_ro_compat;
-    uint8_t uuid[16];\n    hios_ext4_journal_binding_t journal_binding;
+    uint8_t uuid[16];
+    hios_ext4_journal_binding_t journal_binding;
 } hios_ext4_probe_result_t;
 
 
