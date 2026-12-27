@@ -4826,11 +4826,12 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
      * The temporary root mapping is read-only and is removed before clients
      * start; normal request/response traffic remains VFS<->client only.
      */
-    if (map_child_frame(vfs_shared_owner, seL4_CapInitThreadVSpace,
-            HIOS_SERVICE_STAGING_VADDR, seL4_ReadOnly,
-            "vfs_startup_status_ro") != 0 ||
+    uint16_t vfs_startup_mapping_token = 0;
+    if (service_track_frame_map(&vfs, vfs_shared_owner,
+            seL4_CapInitThreadVSpace, HIOS_SERVICE_STAGING_VADDR,
+            seL4_ReadOnly, "vfs_startup_status_ro",
+            &vfs_startup_mapping_token) != 0 ||
         hios_supervisor_set_root_priority(HIOS_CHILD_PRIORITY) != 0) {
-        (void)unmap_child_frame(vfs_shared_owner, "vfs_startup_status_ro");
         puts("HIOS_VFS_SERVICE_ERROR startup_observer_setup");
         HIOS_SERVICE_FAIL_CLEANUP();
     }
@@ -4859,7 +4860,8 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         seL4_Yield();
     }
     const seL4_Word vfs_start_marker = vfs_startup->reserved;
-    if (unmap_child_frame(vfs_shared_owner, "vfs_startup_status_ro") != 0) {
+    if (service_unmap_frame_now(&vfs, vfs_shared_owner,
+            vfs_startup_mapping_token, "vfs_startup_status_ro") != 0) {
         puts("HIOS_VFS_SERVICE_ERROR startup_observer_unmap");
         HIOS_SERVICE_FAIL_CLEANUP();
     }
