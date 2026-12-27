@@ -1,17 +1,19 @@
-## 2026-12-27 — FS-01 isolated VFS: two-client QEMU and Supervisor gates passed; exact-head OVMF pending
+## 2026-12-27 — FS-01 isolated VFS service: implementation and emulator acceptance complete
 
 Implementation branch: `feature/fs01-isolated-vfs-20261227`.
+Validated source checkpoint: `c5df69ff6e29e75fd8f29f175698854fe4cfd6f2`.
 
-The current documentation checkpoint is being validated at its exact branch head; the executable VFS/QEMU baseline below is already green on the immediately preceding source revision.
-
-- Dedicated VFS service TCB with separate CSpace/VSpace, receive-only endpoint, read-only fixture backend, client shared-page mapping, RPC dispatch outside Bootstrap, replay rejection, session revoke/unmount and supervised restart are implemented in the branch.
-- Two-client VFS integration is now exercised in QEMU: distinct badges/pages, peer-session denial, replay rejection, session revocation and unmount. The required structured markers include `HIOS_VFS_MULTI_CLIENT_PASS clients=2 distinct_badges=1 distinct_pages=1 peer_session_denied=1 replay_rejected=1 session_revoked=1 unmounted=1` and `HIOS_VFS_SERVER_ALL_REQUESTS_PASS`.
-- Exact-head QEMU workflow [#52128776705](https://github.com/alexalxandrov/HIOS/actions/runs/52128776705): **PASS** on `9d0d905d7b5af4e6d0dae9c794eb780bfa15f0fe`. Generated ELF/BootInfo checks, 10/10 independent cold boots, isolated VFS two-client checks, Supervisor timeout/rollback fault matrix and evidence upload passed.
-- Storage Host Core workflow [#52128659816](https://github.com/alexalxandrov/HIOS/actions/runs/52128659816): **PASS** on the same source commit. The existing host storage/VFS/FatFs and sanitizer/CMake test matrix passed.
-- Exact-head UEFI/GRUB2/OVMF is **not yet confirmed** for the current source. Earlier OVMF run [#52127467633](https://github.com/alexalxandrov/HIOS/actions/runs/52127467633) passed on `eb24c9c`, but the current source has changed since then. A fresh exact-head OVMF run is required before FS-01 acceptance.
+- Dedicated VFS service TCB has a separate CSpace/VSpace, receive-only server endpoint, separately badged client Call/Reply capabilities, two private client shared pages, read-only fixture RPC dispatch outside Bootstrap, bounded Supervisor lifecycle and generation-based restart invalidation.
+- Two-client integration passed: distinct kernel badges and shared pages, peer-session denial, replay rejection, per-session handle cleanup, session revocation and unmount. Evidence markers: `HIOS_VFS_MULTI_CLIENT_PASS clients=2 distinct_badges=1 distinct_pages=1 peer_session_denied=1 replay_rejected=1 session_revoked=1 unmounted=1` and `HIOS_VFS_SERVER_ALL_REQUESTS_PASS`.
+- Exact-source QEMU run [#52129346319](https://github.com/alexalxandrov/HIOS/actions/runs/52129346319): **PASS**. Ten independent cold boots passed; all six Supervisor/Display timeout and rollback fault-injection scenarios passed.
+- Exact-source UEFI/GRUB2/OVMF run [#52129346429](https://github.com/alexalxandrov/HIOS/actions/runs/52129346429): **PASS**. Removable GPT/FAT32 image provenance passed; OVMF boot, GOP banner write/readback, 10/10 UEFI cold boots and PS/2 keyboard/mouse input-to-desktop event path passed.
+- Storage Host Core run [#52128776680](https://github.com/alexalxandrov/HIOS/actions/runs/52128776680): **PASS** on `9d0d905`. The three commits from that source checkpoint to `c5df69f` changed documentation only (`docs/STATUS.md`, ADR-0009); no executable source or test inputs changed. Host VFS/storage/FatFs, sanitizer and CMake/CTest gates therefore cover the same executable tree.
 - No physical disk, DMA, IRQ, MMIO, PCI, NVMe, filesystem writes or Docker were used.
 
-**FS-01 status: IN PROGRESS (approximately 95%).** Remaining acceptance gates: exact-head OVMF/GRUB2 run, final documentation/ADR review and exact-head regression confirmation. Do not merge or mark FS-01 complete until all gates pass.
+**FS-01: IMPLEMENTATION COMPLETE (100%).** The v1 isolated-service prototype meets the approved ADR-0009 emulator/host acceptance scope. This is not a claim of production filesystem readiness, physical storage qualification, formal verification or whole-system security certification. Next: FS-02, internal VFS contract.
+
+A documentation-only acceptance close-out is being committed now; the QEMU and OVMF workflows will also re-run against that resulting branch head.
+
 
 ---
 
