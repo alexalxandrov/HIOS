@@ -730,7 +730,7 @@ static int valid_root_file_name(const char *name,size_t length)
        (length==2u&&name[0]=='.'&&name[1]=='.'))
         return 0;
     for(size_t i=0u;i<length;i++)
-        if(name[i]=='\\0'||name[i]=='/')return 0;
+        if(name[i]=='\0'||name[i]=='/')return 0;
     return 1;
 }
 
@@ -779,7 +779,7 @@ hios_ext4_status_t hios_ext4_unlink_file(
     status=hios_ext4_inode_read(
         volume,inode_number,workspace,(size_t)bs*2u,&inode);
     if(status!=HIOS_EXT4_OK)return status;
-    if((inode.mode&UINT16_C(0xf000))!=EXT4_MODE_REGULAR||
+    if((inode.mode&UINT16_C(0xf000))!=(EXT4_MODE_REGULAR&UINT16_C(0xf000))||
        inode.size==0u||inode.size>bs||inode.links_count!=1u||inode.blocks_512!=2u||
        inode.flags!=EXT4_INODE_EXTENTS)
         return HIOS_EXT4_UNSUPPORTED;
