@@ -216,6 +216,15 @@ jobs:
             UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-storage-ext4-readonly-sanitized"
           gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
             -fno-omit-frame-pointer -fsanitize=address,undefined \
+            -I services/storage/include tests/c/hios_ext4_format_test.c \
+            services/storage/src/hios_block.c \
+            services/storage/src/hios_ext4.c services/storage/src/hios_jbd2.c \
+            services/storage/src/hios_ext4_format.c \
+            -o "$RUNNER_TEMP/hios-storage-ext4-format-sanitized"
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+            UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-storage-ext4-format-sanitized"
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -fno-omit-frame-pointer -fsanitize=address,undefined \
             -I services/storage/include -I services/vfs/include \
             tests/c/hios_vfs_ext4_backend_test.c \
             services/storage/src/hios_block.c services/storage/src/hios_ext4.c \

@@ -1,0 +1,160 @@
+/* HIOS bounded ext4 formatter and offline-check tests. SPDX-License-Identifier: MIT. */
+#include "hios_ext4.h"
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#define DEVICE_BLOCK_SIZE 512u
+#define DEVICE_BLOCKS 1024u
+#define PARTITION_START 8u
+#define PARTITION_DEVICE_BLOCKS 600u
+#define PARTITION_FS_BLOCKS 300u
+#define FORMAT_BLOCK_SIZE 1024u
+
+static uint8_t disk[DEVICE_BLOCK_SIZE*DEVICE_BLOCKS];
+static unsigned checks;
+typedef struct { uint32_t writes,flushes,fail_write_block,fail_flush; } format_io_t;
+
+#define CHECK(x) do { ++checks; if (!(x)) { \
+ fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#x); return 1; \
+} } while (0)
+
+static int memory_read(void *context,uint64_t lba,uint32_t count,
+                       void *destination,size_t bytes)
+{
+    uint8_t *storage=context;
+    if(storage==NULL||destination==NULL||count==0u||
+       lba>=DEVICE_BLOCKS||(uint64_t)count>DEVICE_BLOCKS-lba||
+       bytes!=(size_t)count*DEVICE_BLOCK_SIZE)return -1;
+    memcpy(destination,storage+(size_t)lba*DEVICE_BLOCK_SIZE,bytes);
+    return 0;
+}
+static int memory_write_fs_block(void *context,uint32_t block,
+                                 const void *source,size_t bytes)
+{
+    format_io_t *io=context;
+    if(io==NULL||source==NULL||block>=PARTITION_FS_BLOCKS||
+       bytes!=FORMAT_BLOCK_SIZE)return -1;
+    ++io->writes;
+    if(io->fail_write_block!=0u&&block==io->fail_write_block)return -1;
+    const size_t offset=(size_t)PARTITION_START*DEVICE_BLOCK_SIZE+
+        (size_t)block*FORMAT_BLOCK_SIZE;
+    memcpy(disk+offset,source,bytes);
+    return 0;
+}
+static int memory_flush(void *context)
+{
+    format_io_t *io=context;
+    if(io==NULL)return -1;
+    ++io->flushes;
+    return io->fail_flush!=0u&&io->flushes==io->fail_flush?-1:0;
+}
+static hios_block_device_t make_device(void)
+{
+    hios_block_device_t d;
+    memset(&d,0,sizeof(d));
+    d.context=disk;d.block_count=DEVICE_BLOCKS;
+    d.block_size=DEVICE_BLOCK_SIZE;d.max_transfer_blocks=1u;d.read=memory_read;
+    return d;
+}
+static uint8_t *partition_bytes(void)
+{return disk+(size_t)PARTITION_START*DEVICE_BLOCK_SIZE;}
+
+static int test_blank_format_offline_check_and_readonly_mount(void)
+{
+    hios_block_device_t device=make_device();
+    format_io_t io;
+    uint8_t format_workspace[FORMAT_BLOCK_SIZE*5u];
+    uint8_t check_workspace[FORMAT_BLOCK_SIZE*4u];
+    uint8_t journal_super[HIOS_JBD2_SUPERBLOCK_BYTES];
+    uint8_t uuid[16];
+    uint64_t block_count=0u;
+    hios_ext4_journal_reader_t reader;
+    hios_ext4_volume_t volume;
+    hios_ext4_audit_result_t audit;
+    memset(disk,0,sizeof(disk));memset(&io,0,sizeof(io));
+    for(size_t i=0u;i<sizeof(uuid);++i)uuid[i]=(uint8_t)(i+1u);
+
+    CHECK(hios_ext4_format_blank(
+        &device,PARTITION_START,PARTITION_DEVICE_BLOCKS,uuid,
+        memory_write_fs_block,memory_flush,&io,format_workspace,
+        sizeof(format_workspace),&block_count)==HIOS_EXT4_OK);
+    CHECK(block_count==PARTITION_FS_BLOCKS);
+    CHECK(io.writes==7u&&io.flushes==2u);
+
+    CHECK(hios_ext4_check_clean(
+        &device,PARTITION_START,PARTITION_DEVICE_BLOCKS,
+        check_workspace,sizeof(check_workspace),
+        journal_super,sizeof(journal_super),&reader,&volume,&audit)==HIOS_EXT4_OK);
+    CHECK(volume.block_size==FORMAT_BLOCK_SIZE);
+    CHECK(volume.filesystem_block_count==PARTITION_FS_BLOCKS);
+    CHECK(volume.group_count==1u);
+    CHECK(volume.feature_compat==UINT32_C(0x0004));
+    CHECK(volume.recovery_required==0u);
+    CHECK(audit.groups_audited==1u);
+    CHECK(audit.free_blocks_count==150u);
+    CHECK(audit.free_inodes_count==118u);
+    uint32_t inode=0u;
+    CHECK(hios_ext4_lookup(&volume,2u,".",1u,&inode,
+        check_workspace,sizeof(check_workspace))==HIOS_EXT4_OK&&inode==2u);
+    CHECK(hios_ext4_lookup(&volume,2u,"..",2u,&inode,
+        check_workspace,sizeof(check_workspace))==HIOS_EXT4_OK&&inode==2u);
+
+    CHECK(hios_ext4_mount(&device,PARTITION_START,PARTITION_DEVICE_BLOCKS,
+        check_workspace,sizeof(check_workspace),&(hios_ext4_volume_t){0})==
+        HIOS_EXT4_UNSUPPORTED);
+
+    const unsigned writes_before=io.writes;
+    CHECK(hios_ext4_format_blank(
+        &device,PARTITION_START,PARTITION_DEVICE_BLOCKS,uuid,
+        memory_write_fs_block,memory_flush,&io,format_workspace,
+        sizeof(format_workspace),&block_count)==HIOS_EXT4_NOT_BLANK);
+    CHECK(io.writes==writes_before);
+    return 0;
+}
+static int test_formatter_fail_closed_on_injected_write_and_flush(void)
+{
+    hios_block_device_t device=make_device();format_io_t io;
+    uint8_t workspace[FORMAT_BLOCK_SIZE*5u],uuid[16];uint64_t blocks=0u;
+    memset(uuid,0x42,sizeof(uuid));memset(disk,0,sizeof(disk));memset(&io,0,sizeof(io));
+    io.fail_write_block=149u;
+    CHECK(hios_ext4_format_blank(&device,PARTITION_START,PARTITION_DEVICE_BLOCKS,
+        uuid,memory_write_fs_block,memory_flush,&io,workspace,sizeof(workspace),
+        &blocks)==HIOS_EXT4_BLOCK_ERROR);
+    CHECK(io.flushes==0u);
+    CHECK(memcmp(partition_bytes()+FORMAT_BLOCK_SIZE,
+        (uint8_t[FORMAT_BLOCK_SIZE]){0},FORMAT_BLOCK_SIZE)==0);
+
+    memset(disk,0,sizeof(disk));memset(&io,0,sizeof(io));io.fail_flush=1u;
+    CHECK(hios_ext4_format_blank(&device,PARTITION_START,PARTITION_DEVICE_BLOCKS,
+        uuid,memory_write_fs_block,memory_flush,&io,workspace,sizeof(workspace),
+        &blocks)==HIOS_EXT4_BLOCK_ERROR);
+    CHECK(io.flushes==1u);
+    CHECK(memcmp(partition_bytes()+FORMAT_BLOCK_SIZE,
+        (uint8_t[FORMAT_BLOCK_SIZE]){0},FORMAT_BLOCK_SIZE)==0);
+    return 0;
+}
+static int test_blank_check_refuses_nonzero_and_unsupported_geometry(void)
+{
+    hios_block_device_t device=make_device();format_io_t io;
+    uint8_t workspace[FORMAT_BLOCK_SIZE*5u],uuid[16];uint64_t blocks=0u;
+    memset(uuid,0x11,sizeof(uuid));memset(disk,0,sizeof(disk));
+    partition_bytes()[500u]=1u;memset(&io,0,sizeof(io));
+    CHECK(hios_ext4_format_blank(&device,PARTITION_START,PARTITION_DEVICE_BLOCKS,
+        uuid,memory_write_fs_block,memory_flush,&io,workspace,sizeof(workspace),
+        &blocks)==HIOS_EXT4_NOT_BLANK);
+    CHECK(io.writes==0u);
+    CHECK(hios_ext4_format_blank(&device,PARTITION_START,100u,uuid,
+        memory_write_fs_block,memory_flush,&io,workspace,sizeof(workspace),
+        &blocks)==HIOS_EXT4_UNSUPPORTED);
+    return 0;
+}
+int main(void)
+{
+    if(test_blank_format_offline_check_and_readonly_mount()!=0||
+       test_formatter_fail_closed_on_injected_write_and_flush()!=0||
+       test_blank_check_refuses_nonzero_and_unsupported_geometry()!=0)return 1;
+    printf("HIOS_EXT4_FORMAT_TEST_PASS checks=%u geometry=1k-single-group-jbd2-v2 "
+           "blank_preflight=1 durable_barriers=2 offline_check=1 physical_access=0\n",checks);
+    return 0;
+}

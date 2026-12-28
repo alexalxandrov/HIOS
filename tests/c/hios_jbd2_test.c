@@ -1166,7 +1166,6 @@ static int test_initialize_empty_superblock(void)
     CHECK(info.block_size == 1024u && info.max_length_blocks == 128u);
     CHECK(info.checksum_verified == 1u && info.error_code == 0u);
     CHECK(memcmp(info.uuid, uuid, sizeof(uuid)) == 0);
-    CHECK(hios_jbd2_scan_log == hios_jbd2_scan_log); /* symbol remains linked */
     return 0;
 }
 
