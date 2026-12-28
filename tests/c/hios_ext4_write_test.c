@@ -572,8 +572,25 @@ static int test_root_directory_create_remove_and_file_rename(void)
         &volume,&reader,"rename.txt",10u,"renamed-file.txt",16u,
         memory_write,memory_flush,&io,write_workspace,sizeof(write_workspace),
         candidate,verified,&result)==HIOS_EXT4_OK);
-    CHECK(hios_ext4_lookup(&volume,2u,"rename.txt",10u,&found,
-        clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_NOT_FOUND);
+    const hios_ext4_status_t old_lookup=hios_ext4_lookup(
+        &volume,2u,"rename.txt",10u,&found,clean_workspace,
+        sizeof(clean_workspace));
+    if(old_lookup!=HIOS_EXT4_NOT_FOUND){
+        fprintf(stderr,"RENAME_OLD_LOOKUP status=%d inode=%u\\n",
+            (int)old_lookup,found);
+        uint64_t c=0u,n=0u;hios_vfs_dirent_t *unused=NULL;(void)unused;
+        hios_ext4_dirent_t e;
+        for(unsigned k=0u;k<8u;k++){
+            const hios_ext4_status_t st=hios_ext4_readdir(
+                &volume,2u,c,&e,&n,clean_workspace,sizeof(clean_workspace));
+            fprintf(stderr,"RENAME_ROOT status=%d inode=%u len=%u name=%.*s c=%llu n=%llu\\n",
+                (int)st,e.inode,e.name_length,(int)e.name_length,e.name,
+                (unsigned long long)c,(unsigned long long)n);
+            if(st!=HIOS_EXT4_OK)break;
+            c=n;
+        }
+    }
+    CHECK(old_lookup==HIOS_EXT4_NOT_FOUND);
     CHECK(hios_ext4_lookup(&volume,2u,"renamed-file.txt",16u,&found,
         clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_OK);
     CHECK(found==file_inode);
