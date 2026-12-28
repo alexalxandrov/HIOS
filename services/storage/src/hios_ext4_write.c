@@ -37,8 +37,6 @@ static void write_le16(uint8_t *p,uint16_t v)
 static void write_le32(uint8_t *p,uint32_t v)
 {p[0]=(uint8_t)v;p[1]=(uint8_t)(v>>8);}
 
-static uint16_t read_be16(const uint8_t *p)
-{return (uint16_t)(((uint16_t)p[0]<<8)|(uint16_t)p[1]);}
 static uint32_t read_be32(const uint8_t *p)
 {return ((uint32_t)p[0]<<24)|((uint32_t)p[1]<<16)|((uint32_t)p[2]<<8)|(uint32_t)p[3];}
 static void write_be16(uint8_t *p,uint16_t v)
@@ -133,13 +131,6 @@ static hios_ext4_status_t validate_free_ordered_target(
     const uint32_t bit=(uint32_t)(rel%v->blocks_per_group);
     return bitmap_bit((const uint8_t *)scratch,bit)
         ? HIOS_EXT4_CORRUPT_METADATA : HIOS_EXT4_OK;
-}
-static int has_target(const hios_ext4_write_block_t *blocks,
-                      uint32_t count,uint32_t target)
-{
-    for(uint32_t i=0u;i<count;i++)
-        if(blocks[i].target_block==target)return 1;
-    return 0;
 }
 static hios_ext4_status_t make_superblock_recover(
     hios_ext4_journal_reader_t *reader,
@@ -460,6 +451,8 @@ hios_ext4_status_t hios_ext4_journal_commit_blocks(
 
 static uint32_t align4(uint32_t value)
 {return (value+3u)&~UINT32_C(3);}
+static uint64_t ceil_div_u64_local(uint64_t n,uint64_t d)
+{return n/d+(n%d!=0u);}
 
 static void make_new_extent_inode(uint8_t *raw,uint32_t size,uint32_t physical)
 {
@@ -621,7 +614,7 @@ hios_ext4_status_t hios_ext4_create_file(
     const uint32_t inode_table_offset=(uint32_t)(new_inode_byte/bs);
     const uint32_t inode_byte_offset=(uint32_t)(new_inode_byte%bs);
     uint32_t inode_table_block=group.inode_table_block+inode_table_offset;
-    if(inode_table_offset>=ceil_div_u64(
+    if(inode_table_offset>=ceil_div_u64_local(
         (uint64_t)volume->inodes_per_group*volume->inode_size,bs))
         return HIOS_EXT4_CORRUPT_METADATA;
 
