@@ -180,9 +180,18 @@ hios_ext4_status_t hios_ext4_format_blank(
     uint8_t *scan=(uint8_t *)workspace;
     for(uint64_t block=0u;block<filesystem_blocks;block++){
         const uint64_t lba=partition_start_lba+block*sectors_per_fs_block;
-        if(hios_block_read(device,lba,sectors_per_fs_block,scan,
-                           FORMAT_BLOCK_SIZE)!=HIOS_BLOCK_OK)
-            return HIOS_EXT4_BLOCK_ERROR;
+        uint32_t sectors_done=0u;
+        while(sectors_done<sectors_per_fs_block){
+            uint32_t chunk=sectors_per_fs_block-sectors_done;
+            if(chunk>device->max_transfer_blocks)
+                chunk=device->max_transfer_blocks;
+            const size_t offset=(size_t)sectors_done*device->block_size;
+            const size_t bytes=(size_t)chunk*device->block_size;
+            if(hios_block_read(device,lba+sectors_done,chunk,
+                               scan+offset,bytes)!=HIOS_BLOCK_OK)
+                return HIOS_EXT4_BLOCK_ERROR;
+            sectors_done+=chunk;
+        }
         if(!block_is_zero(scan,FORMAT_BLOCK_SIZE))
             return HIOS_EXT4_NOT_BLANK;
     }
