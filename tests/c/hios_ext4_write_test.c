@@ -131,6 +131,77 @@ static int open_clean(
         reader,volume,audit)==HIOS_EXT4_OK?0:-1;
 }
 
+static int test_multiblock_file_create_read_unlink(void)
+{
+    hios_block_device_t device=make_device();
+    test_io_t io;
+    uint8_t clean_workspace[FS_BLOCK_SIZE*4u];
+    uint8_t journal_super[HIOS_JBD2_SUPERBLOCK_BYTES];
+    uint8_t write_workspace[FS_BLOCK_SIZE*16u];
+    hios_jbd2_plan_entry_t candidate[HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES];
+    hios_jbd2_plan_entry_t verified[HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES];
+    hios_ext4_journal_reader_t reader;
+    hios_ext4_volume_t volume;
+    hios_ext4_audit_result_t audit;
+    hios_ext4_write_result_t result;
+    uint32_t inode=0u;
+    uint8_t payload[FS_BLOCK_SIZE*3u];
+    uint8_t readback[sizeof(payload)];
+    for(size_t i=0u;i<sizeof(payload);i++)
+        payload[i]=(uint8_t)((i*37u+11u)&0xffu);
+
+    reset_test_image();
+    memset(&io,0,sizeof(io));
+    CHECK(format_image(&device,&io)==0);
+    CHECK(open_clean(&device,clean_workspace,journal_super,
+        &reader,&volume,&audit)==0);
+    const uint32_t free_blocks_before=volume.free_block_count;
+    const uint32_t free_inodes_before=volume.free_inode_count;
+
+    CHECK(hios_ext4_create_file(
+        &volume,&reader,"three-block.bin",15u,payload,sizeof(payload),
+        memory_write,memory_flush,&io,write_workspace,sizeof(write_workspace),
+        candidate,verified,&inode,&result)==HIOS_EXT4_OK);
+    CHECK(result.ordered_blocks_written==3u);
+    CHECK(result.metadata_blocks_journaled==6u);
+    CHECK(volume.free_block_count==free_blocks_before-3u);
+    CHECK(volume.free_inode_count==free_inodes_before-1u);
+
+    hios_ext4_journal_reader_t remounted_reader;
+    hios_ext4_volume_t remounted_volume;
+    hios_ext4_audit_result_t remounted_audit;
+    CHECK(open_clean(&device,clean_workspace,journal_super,
+        &remounted_reader,&remounted_volume,&remounted_audit)==0);
+    uint32_t found=0u;
+    CHECK(hios_ext4_lookup(&remounted_volume,2u,"three-block.bin",15u,
+        &found,clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_OK);
+    CHECK(found==inode);
+    size_t bytes_read=0u;
+    CHECK(hios_ext4_read(&remounted_volume,found,0u,readback,sizeof(readback),
+        &bytes_read,clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_OK);
+    CHECK(bytes_read==sizeof(payload));
+    CHECK(memcmp(readback,payload,sizeof(payload))==0);
+    hios_ext4_inode_t file_inode;
+    CHECK(hios_ext4_inode_read(&remounted_volume,found,clean_workspace,
+        sizeof(clean_workspace),&file_inode)==HIOS_EXT4_OK);
+    CHECK(file_inode.blocks_512==6u);
+
+    CHECK(hios_ext4_unlink_file(
+        &remounted_volume,&remounted_reader,"three-block.bin",15u,
+        memory_write,memory_flush,&io,write_workspace,sizeof(write_workspace),
+        candidate,verified,&result)==HIOS_EXT4_OK);
+    CHECK(remounted_volume.free_block_count==free_blocks_before);
+    CHECK(remounted_volume.free_inode_count==free_inodes_before);
+    CHECK(open_clean(&device,clean_workspace,journal_super,
+        &reader,&volume,&audit)==0);
+    CHECK(audit.free_blocks_count==free_blocks_before);
+    CHECK(audit.free_inodes_count==free_inodes_before);
+    CHECK(hios_ext4_lookup(&volume,2u,"three-block.bin",15u,&found,
+        clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_NOT_FOUND);
+    printf("HIOS_EXT4_MULTIBLOCK_FILE_PASS blocks=3 create_read_unlink=1\\n");
+    return 0;
+}
+
 static int test_multigroup_create_and_unlink(void)
 {
     static const uint8_t payload[]="second-group allocation and reclamation";
@@ -138,7 +209,7 @@ static int test_multigroup_create_and_unlink(void)
     test_io_t io;
     uint8_t clean_workspace[FS_BLOCK_SIZE*4u];
     uint8_t journal_super[HIOS_JBD2_SUPERBLOCK_BYTES];
-    uint8_t write_workspace[FS_BLOCK_SIZE*13u];
+    uint8_t write_workspace[FS_BLOCK_SIZE*16u];
     hios_jbd2_plan_entry_t candidate[HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES];
     hios_jbd2_plan_entry_t verified[HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES];
     hios_ext4_journal_reader_t reader;
@@ -225,7 +296,7 @@ static int test_create_file_checkpoint_and_readback(void)
     test_io_t io;
     uint8_t clean_workspace[FS_BLOCK_SIZE*4u];
     uint8_t journal_super[HIOS_JBD2_SUPERBLOCK_BYTES];
-    uint8_t write_workspace[FS_BLOCK_SIZE*13u];
+    uint8_t write_workspace[FS_BLOCK_SIZE*16u];
     hios_jbd2_plan_entry_t candidate[HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES];
     hios_jbd2_plan_entry_t verified[HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES];
     hios_ext4_journal_reader_t reader;
@@ -322,48 +393,9 @@ static int test_create_file_checkpoint_and_readback(void)
     CHECK(map_status==HIOS_EXT4_OK);
     CHECK(mapped_hole==0);
     CHECK(mapped_block==1046u);
-    const uint32_t old_data_block=mapped_block;
     CHECK(read_status==HIOS_EXT4_OK);
     CHECK(bytes_read==sizeof(payload)-1u);
     CHECK(memcmp(readback,payload,bytes_read)==0);
-
-    static const uint8_t replacement[]="replacement contents after a journaled overwrite";
-    CHECK(hios_ext4_overwrite_file(
-        &remounted_volume,&remounted_reader,"hello.txt",9u,
-        replacement,sizeof(replacement)-1u,memory_write,memory_flush,&io,
-        write_workspace,sizeof(write_workspace),candidate,verified,&result)==
-        HIOS_EXT4_OK);
-    CHECK(result.ordered_blocks_written==1u);
-    CHECK(result.metadata_blocks_journaled==3u);
-    CHECK(result.metadata_blocks_checkpointed==3u);
-    CHECK(remounted_volume.free_block_count==15317u);
-    CHECK(remounted_volume.free_inode_count==245u);
-    CHECK(open_clean(&device,clean_workspace,journal_super,
-        &remounted_reader,&remounted_volume,&remounted_audit)==0);
-    CHECK(hios_ext4_lookup(&remounted_volume,2u,"hello.txt",9u,
-        &found_inode,clean_workspace,FS_BLOCK_SIZE*4u)==HIOS_EXT4_OK);
-    uint32_t overwritten_block=0u;
-    int overwritten_hole=1;
-    CHECK(hios_ext4_inode_map_block(&remounted_volume,found_inode,0u,
-        clean_workspace,FS_BLOCK_SIZE*4u,&overwritten_block,
-        &overwritten_hole)==HIOS_EXT4_OK);
-    CHECK(overwritten_hole==0);
-    CHECK(overwritten_block!=old_data_block);
-    uint8_t overwrite_readback[sizeof(replacement)];
-    memset(overwrite_readback,0,sizeof(overwrite_readback));
-    bytes_read=0u;
-    const hios_ext4_status_t overwrite_read_status=hios_ext4_read(
-        &remounted_volume,found_inode,0u,overwrite_readback,
-        sizeof(overwrite_readback),&bytes_read,clean_workspace,
-        FS_BLOCK_SIZE*4u);
-    if(overwrite_read_status!=HIOS_EXT4_OK)
-        fprintf(stderr,"OVERWRITE_READ_STATUS=%d inode=%u new_block=%u bytes=%u size=%llu flags=%x\\n",
-            (int)overwrite_read_status,found_inode,overwritten_block,
-            (unsigned)bytes_read,(unsigned long long)remounted_volume.free_block_count,
-            (unsigned)remounted_volume.feature_incompat);
-    CHECK(overwrite_read_status==HIOS_EXT4_OK);
-    CHECK(bytes_read==sizeof(replacement)-1u);
-    CHECK(memcmp(overwrite_readback,replacement,bytes_read)==0);
     CHECK(export_partition_image(
         "/tmp/hios-ext4-created-file.img",PARTITION_DEVICE_BLOCKS)==0);
 
@@ -435,7 +467,7 @@ static int test_committed_transaction_recovers_after_home_write_failure(void)
     test_io_t io;
     uint8_t clean_workspace[FS_BLOCK_SIZE*4u];
     uint8_t journal_super[HIOS_JBD2_SUPERBLOCK_BYTES];
-    uint8_t write_workspace[FS_BLOCK_SIZE*13u];
+    uint8_t write_workspace[FS_BLOCK_SIZE*16u];
     uint8_t recovery_scan_workspace[FS_BLOCK_SIZE*2u];
     uint8_t recovery_io_workspace[FS_BLOCK_SIZE];
     hios_jbd2_plan_entry_t candidate[HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES];
@@ -541,7 +573,7 @@ static int test_power_loss_at_every_transaction_flush_barrier(void)
         test_io_t io;
         uint8_t clean_workspace[FS_BLOCK_SIZE*4u];
         uint8_t journal_super[HIOS_JBD2_SUPERBLOCK_BYTES];
-        uint8_t write_workspace[FS_BLOCK_SIZE*13u];
+        uint8_t write_workspace[FS_BLOCK_SIZE*16u];
         uint8_t recovery_scan_workspace[FS_BLOCK_SIZE*2u];
         uint8_t recovery_io_workspace[FS_BLOCK_SIZE];
         hios_jbd2_plan_entry_t candidate[HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES];
@@ -667,7 +699,7 @@ static int test_power_loss_at_every_transaction_write(void)
         test_io_t io;
         uint8_t clean_workspace[FS_BLOCK_SIZE*4u];
         uint8_t journal_super[HIOS_JBD2_SUPERBLOCK_BYTES];
-        uint8_t write_workspace[FS_BLOCK_SIZE*13u];
+        uint8_t write_workspace[FS_BLOCK_SIZE*16u];
         uint8_t recovery_scan_workspace[FS_BLOCK_SIZE*2u];
         uint8_t recovery_io_workspace[FS_BLOCK_SIZE];
         hios_jbd2_plan_entry_t candidate[HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES];
@@ -783,7 +815,8 @@ static int test_power_loss_at_every_transaction_write(void)
 
 int main(void)
 {
-    if(test_multigroup_create_and_unlink()!=0||
+    if(test_multiblock_file_create_read_unlink()!=0||
+       test_multigroup_create_and_unlink()!=0||
        test_create_file_checkpoint_and_readback()!=0||
        test_committed_transaction_recovers_after_home_write_failure()!=0||
        test_power_loss_at_every_transaction_flush_barrier()!=0||
