@@ -11,8 +11,6 @@
 typedef struct {
     uint32_t target_block;
     const void *block_bytes;
-    uint8_t target_is_allocated; /* ordered data: 0=free allocation, 1=existing block */
-    uint8_t reserved[3];
 } hios_ext4_write_block_t;
 
 typedef struct {
@@ -89,10 +87,10 @@ hios_ext4_status_t hios_ext4_create_file(
     hios_ext4_write_result_t *result);
 
 /*
- * Replace the complete contents of one existing root-level regular file.
- * The file must have one initialized extent and remain at most one 1KiB
- * block. Copy-on-write allocates a replacement block and switches the inode
- * extent in the same JBD2 transaction, preserving old contents before commit.
+ * Replace one root-level regular file using copy-on-write. The current
+ * prototype supports one initialized 1-KiB extent: data is written to a
+ * newly allocated block, then the block bitmap and inode extent are switched
+ * in one journal transaction. The old block is freed by that same commit.
  */
 hios_ext4_status_t hios_ext4_overwrite_file(
     hios_ext4_volume_t *volume,
