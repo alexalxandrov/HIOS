@@ -202,13 +202,13 @@ static int hios_vfs_service_ext4_mount(
         (volatile hios_block_tcb_shared_page_t *)(uintptr_t)
             HIOS_VFS_SERVICE_BLOCK_SHARED_VADDR;
 
-    if (session == 0u || workspace == NULL ||
-        workspace_bytes < HIOS_EXT4_WORKSPACE_BYTES(1024u) ||
-        shared->vfs_read_session != session ||
-        shared->magic != HIOS_BLOCK_TCB_PAGE_MAGIC ||
-        shared->version != HIOS_BLOCK_TCB_PROTOCOL_VERSION) {
-        return -10;
-    }
+    if (session == 0u) return -101;
+    if (workspace == NULL ||
+        workspace_bytes < HIOS_EXT4_WORKSPACE_BYTES(1024u))
+        return -102;
+    if (shared->vfs_read_session != session) return -103;
+    if (shared->magic != HIOS_BLOCK_TCB_PAGE_MAGIC) return -104;
+    if (shared->version != HIOS_BLOCK_TCB_PROTOCOL_VERSION) return -105;
 
     hios_vfs_service_block_transport.session = session;
     hios_vfs_service_block_transport.next_sequence = 1u;
