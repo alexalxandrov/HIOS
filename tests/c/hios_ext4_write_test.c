@@ -7,11 +7,11 @@
 #include <string.h>
 
 #define DEVICE_BLOCK_SIZE 512u
-#define DEVICE_BLOCKS 8192u
+#define DEVICE_BLOCKS 65536u
 #define PARTITION_START 8u
-#define PARTITION_DEVICE_BLOCKS 4096u
+#define PARTITION_DEVICE_BLOCKS 32768u
 #define FS_BLOCK_SIZE 1024u
-#define FS_BLOCKS 2048u
+#define FS_BLOCKS 16384u
 #define VOLUME_ID UINT64_C(0x4558543457524954)
 
 static uint8_t disk[DEVICE_BLOCK_SIZE*DEVICE_BLOCKS];
@@ -131,6 +131,94 @@ static int open_clean(
         reader,volume,audit)==HIOS_EXT4_OK?0:-1;
 }
 
+static int test_multigroup_create_and_unlink(void)
+{
+    static const uint8_t payload[]="second-group allocation and reclamation";
+    hios_block_device_t device=make_device();
+    test_io_t io;
+    uint8_t clean_workspace[FS_BLOCK_SIZE*4u];
+    uint8_t journal_super[HIOS_JBD2_SUPERBLOCK_BYTES];
+    uint8_t write_workspace[FS_BLOCK_SIZE*13u];
+    hios_jbd2_plan_entry_t candidate[HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES];
+    hios_jbd2_plan_entry_t verified[HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES];
+    hios_ext4_journal_reader_t reader;
+    hios_ext4_volume_t volume;
+    hios_ext4_audit_result_t audit;
+    hios_ext4_write_result_t result;
+    uint32_t inode=0u;
+
+    reset_test_image();
+    memset(&io,0,sizeof(io));
+    CHECK(format_image(&device,&io)==0);
+    uint8_t *base=disk+(size_t)PARTITION_START*DEVICE_BLOCK_SIZE;
+    /* Group zero is marked full; group-one counters remain unchanged. */
+    memset(base+3u*FS_BLOCK_SIZE,0xff,FS_BLOCK_SIZE);
+    const uint32_t remaining_free=8171u;
+    base[2u*FS_BLOCK_SIZE+12u]=0u;
+    base[2u*FS_BLOCK_SIZE+13u]=0u;
+    base[1u*FS_BLOCK_SIZE+12u]=(uint8_t)remaining_free;
+    base[1u*FS_BLOCK_SIZE+13u]=(uint8_t)(remaining_free>>8);
+    base[1u*FS_BLOCK_SIZE+14u]=(uint8_t)(remaining_free>>16);
+    base[1u*FS_BLOCK_SIZE+15u]=(uint8_t)(remaining_free>>24);
+    base[8194u*FS_BLOCK_SIZE+12u]=0u;
+    base[8194u*FS_BLOCK_SIZE+13u]=0u;
+    base[8193u*FS_BLOCK_SIZE+12u]=(uint8_t)remaining_free;
+    base[8193u*FS_BLOCK_SIZE+13u]=(uint8_t)(remaining_free>>8);
+    base[8193u*FS_BLOCK_SIZE+14u]=(uint8_t)(remaining_free>>16);
+    base[8193u*FS_BLOCK_SIZE+15u]=(uint8_t)(remaining_free>>24);
+    CHECK(memory_flush(&io)==0);
+
+    CHECK(open_clean(&device,clean_workspace,journal_super,
+                     &reader,&volume,&audit)==0);
+    CHECK(volume.group_count==2u);
+    CHECK(audit.groups_audited==2u);
+    CHECK(audit.free_blocks_count==remaining_free);
+    CHECK(volume.free_inode_count==246u);
+
+    CHECK(hios_ext4_create_file(
+        &volume,&reader,"group-one.txt",13u,payload,sizeof(payload)-1u,
+        memory_write,memory_flush,&io,write_workspace,sizeof(write_workspace),
+        candidate,verified,&inode,&result)==HIOS_EXT4_OK);
+    CHECK(inode==129u);
+    CHECK(result.metadata_blocks_journaled==6u);
+    CHECK(volume.free_block_count==remaining_free-1u);
+    CHECK(volume.free_inode_count==245u);
+
+    hios_ext4_journal_reader_t remounted_reader;
+    hios_ext4_volume_t remounted_volume;
+    hios_ext4_audit_result_t remounted_audit;
+    CHECK(open_clean(&device,clean_workspace,journal_super,
+        &remounted_reader,&remounted_volume,&remounted_audit)==0);
+    CHECK(remounted_audit.groups_audited==2u);
+    CHECK(remounted_audit.free_blocks_count==remaining_free-1u);
+    uint32_t found=0u;
+    CHECK(hios_ext4_lookup(&remounted_volume,2u,"group-one.txt",13u,
+        &found,clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_OK);
+    CHECK(found==129u);
+    uint8_t readback[sizeof(payload)];
+    size_t bytes_read=0u;
+    CHECK(hios_ext4_read(&remounted_volume,found,0u,readback,
+        sizeof(payload)-1u,&bytes_read,clean_workspace,
+        sizeof(clean_workspace))==HIOS_EXT4_OK);
+    CHECK(bytes_read==sizeof(payload)-1u);
+    CHECK(memcmp(readback,payload,bytes_read)==0);
+
+    CHECK(hios_ext4_unlink_file(
+        &remounted_volume,&remounted_reader,"group-one.txt",13u,
+        memory_write,memory_flush,&io,write_workspace,sizeof(write_workspace),
+        candidate,verified,&result)==HIOS_EXT4_OK);
+    CHECK(remounted_volume.free_block_count==remaining_free);
+    CHECK(remounted_volume.free_inode_count==246u);
+    CHECK(open_clean(&device,clean_workspace,journal_super,
+        &reader,&volume,&audit)==0);
+    CHECK(audit.groups_audited==2u);
+    CHECK(audit.free_blocks_count==remaining_free);
+    CHECK(hios_ext4_lookup(&volume,2u,"group-one.txt",13u,&found,
+        clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_NOT_FOUND);
+    printf("HIOS_EXT4_MULTIGROUP_WRITE_PASS groups=2 allocated_group=1 inode=129 create_unlink=1\\n");
+    return 0;
+}
+
 static int test_create_file_checkpoint_and_readback(void)
 {
     hios_block_device_t device=make_device();
@@ -169,8 +257,8 @@ static int test_create_file_checkpoint_and_readback(void)
     CHECK(result.metadata_blocks_checkpointed==6u);
     CHECK(result.transaction_sequence==1u);
     CHECK(result.durable_flushes==7u);
-    CHECK(volume.free_block_count==1001u);
-    CHECK(volume.free_inode_count==117u);
+    CHECK(volume.free_block_count==15317u);
+    CHECK(volume.free_inode_count==245u);
     CHECK(reader.cached_block_bitmap_valid==0u);
 
     hios_ext4_journal_reader_t remounted_reader;
@@ -178,8 +266,8 @@ static int test_create_file_checkpoint_and_readback(void)
     hios_ext4_audit_result_t remounted_audit;
     CHECK(open_clean(&device,clean_workspace,journal_super,
                      &remounted_reader,&remounted_volume,&remounted_audit)==0);
-    CHECK(remounted_audit.free_blocks_count==1001u);
-    CHECK(remounted_audit.free_inodes_count==117u);
+    CHECK(remounted_audit.free_blocks_count==15317u);
+    CHECK(remounted_audit.free_inodes_count==245u);
     uint32_t found_inode=0u;
     CHECK(hios_ext4_lookup(&remounted_volume,2u,"hello.txt",9u,
         &found_inode,clean_workspace,FS_BLOCK_SIZE*4u)==HIOS_EXT4_OK);
@@ -656,7 +744,8 @@ static int test_power_loss_at_every_transaction_write(void)
 
 int main(void)
 {
-    if(test_create_file_checkpoint_and_readback()!=0||
+    if(test_multigroup_create_and_unlink()!=0||
+       test_create_file_checkpoint_and_readback()!=0||
        test_committed_transaction_recovers_after_home_write_failure()!=0||
        test_power_loss_at_every_transaction_flush_barrier()!=0||
        test_power_loss_at_every_transaction_write()!=0)
