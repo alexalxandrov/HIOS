@@ -87,7 +87,7 @@ static int block_service_read(
 
     if (lba >= client->volume_block_count ||
         (uint64_t)block_count > client->volume_block_count - lba ||
-        (size_t)block_count > SIZE_MAX / client->block_size ||
+        (size_t)block_count > (size_t)-1 / client->block_size ||
         destination_bytes != (size_t)block_count * client->block_size ||
         ranges_overlap(client, sizeof(*client), destination, destination_bytes) ||
         ranges_overlap(client->staging_buffer, client->staging_bytes,
