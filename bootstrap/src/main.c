@@ -72,6 +72,7 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_VFS_SERVICE_SHARED_VADDR_2 ((seL4_Word)0x00721000u)
 #define HIOS_SUPERVISOR_SHARED_ROOT_VADDR ((seL4_Word)0x00580000u)
 #define HIOS_SERVICE_STAGING_VADDR ((seL4_Word)0x00590000u)
+#define HIOS_BLOCK_TCB_PARENT_SHARED_VADDR ((seL4_Word)0x005c0000u)
 #define HIOS_EXEC_TEST_VADDR 0x005a0000u
 #define HIOS_EXEC_ALIAS_VADDR 0x005a1000u
 #define HIOS_EXEC_CHILD_IPC_VADDR 0x005a2000u
@@ -6334,14 +6335,14 @@ static int run_block_service_tcb_experiment(
             root_slots + BLOCK_ROOT_SHARED_OWNER, &block) != 0 ||
         service_track_frame_map(
             &block, root_slots + BLOCK_ROOT_SHARED_MAPPING,
-            seL4_CapInitThreadVSpace, HIOS_SERVICE_STAGING_VADDR,
+            seL4_CapInitThreadVSpace, HIOS_BLOCK_TCB_PARENT_SHARED_VADDR,
             seL4_ReadWrite, "block_service_parent_ipc", NULL) != 0) {
         puts("HIOS_BLOCK_SERVICE_ERROR isolated_vspace_or_parent_ipc_mapping_failed");
         goto block_fail;
     }
     volatile hios_block_tcb_shared_page_t *shared =
         (volatile hios_block_tcb_shared_page_t *)(uintptr_t)
-            HIOS_SERVICE_STAGING_VADDR;
+            HIOS_BLOCK_TCB_PARENT_SHARED_VADDR;
     puts("HIOS_BLOCK_SERVICE_TCB_CONFIGURED role=block generation=7 cspace_slots=16 separate_vspace=1 private_ipc=1 receive_only_endpoint=1 staging=bounded");
 
     if (hios_supervisor_runtime_register(
