@@ -43,6 +43,9 @@ static int valid_entry(const hios_jbd2_plan_entry_t *e)
 static int valid_binding(const hios_vfs_recovery_binding_t *binding)
 {
  return binding != NULL &&
+        binding->volume_id != 0u &&
+        binding->volume_generation != 0u &&
+        binding->reserved == 0u &&
         binding->partition_block_count != 0u &&
         binding->mount_generation != 0u &&
         binding->partition_start_lba <=
@@ -148,6 +151,26 @@ hios_vfs_recovery_store_status_t hios_vfs_recovery_store_read_binding(
   hios_vfs_recovery_store_validate(s,n);
  if(status!=HIOS_VFS_RECOVERY_STORE_OK)return status;
  *out=s->binding;return HIOS_VFS_RECOVERY_STORE_OK;
+}
+hios_vfs_recovery_store_status_t hios_vfs_recovery_store_match_binding(
+ const hios_vfs_recovery_store_t *s,size_t n,
+ const hios_vfs_recovery_binding_t *expected)
+{
+ if(!s||n<sizeof(*s)||!expected||
+    overlap(s,sizeof(*s),expected,sizeof(*expected)))
+  return HIOS_VFS_RECOVERY_STORE_BAD_ARGUMENT;
+ if(!valid_binding(expected))
+  return HIOS_VFS_RECOVERY_STORE_INVALID_BINDING;
+ const hios_vfs_recovery_store_status_t status=
+  hios_vfs_recovery_store_validate(s,n);
+ if(status!=HIOS_VFS_RECOVERY_STORE_OK)return status;
+ if(s->binding.volume_id!=expected->volume_id||
+    s->binding.volume_generation!=expected->volume_generation||
+    s->binding.partition_start_lba!=expected->partition_start_lba||
+    s->binding.partition_block_count!=expected->partition_block_count||
+    s->binding.mount_generation!=expected->mount_generation)
+  return HIOS_VFS_RECOVERY_STORE_PROVENANCE_MISMATCH;
+ return HIOS_VFS_RECOVERY_STORE_OK;
 }
 hios_vfs_recovery_store_status_t hios_vfs_recovery_store_read_summary(
  const hios_vfs_recovery_store_t *s,size_t n,hios_ext4_recovery_snapshot_t *out)
