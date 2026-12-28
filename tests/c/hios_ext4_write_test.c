@@ -464,8 +464,28 @@ static int test_root_directory_create_remove_and_file_rename(void)
     CHECK(volume.free_block_count==free_blocks-1u);
     CHECK(volume.free_inode_count==free_inodes-1u);
     uint32_t found=0u;
-    CHECK(hios_ext4_lookup(&volume,2u,"documents",9u,&found,
-        clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_OK);
+    const hios_ext4_status_t documents_lookup=hios_ext4_lookup(
+        &volume,2u,"documents",9u,&found,
+        clean_workspace,sizeof(clean_workspace));
+    if(documents_lookup!=HIOS_EXT4_OK){
+        fprintf(stderr,"MKDIR_LOOKUP status=%d inode=%u freeb=%u freei=%u\\n",
+            (int)documents_lookup,directory_inode,
+            volume.free_block_count,volume.free_inode_count);
+        uint64_t debug_cursor=0u,debug_next=0u;
+        hios_ext4_dirent_t debug_entry;
+        for(unsigned debug_i=0u;debug_i<6u;debug_i++){
+            const hios_ext4_status_t debug_status=hios_ext4_readdir(
+                &volume,2u,debug_cursor,&debug_entry,&debug_next,
+                clean_workspace,sizeof(clean_workspace));
+            fprintf(stderr,"MKDIR_ROOT_DIRENT status=%d inode=%u len=%u name=%.*s cursor=%llu next=%llu\\n",
+                (int)debug_status,debug_entry.inode,debug_entry.name_length,
+                (int)debug_entry.name_length,debug_entry.name,
+                (unsigned long long)debug_cursor,(unsigned long long)debug_next);
+            if(debug_status!=HIOS_EXT4_OK)break;
+            debug_cursor=debug_next;
+        }
+    }
+    CHECK(documents_lookup==HIOS_EXT4_OK);
     CHECK(found==directory_inode);
     hios_ext4_inode_t directory;
     CHECK(hios_ext4_inode_read(&volume,directory_inode,clean_workspace,
