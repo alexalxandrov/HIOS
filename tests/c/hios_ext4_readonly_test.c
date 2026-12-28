@@ -4,6 +4,7 @@
 #include "hios_block_service_client.h"
 #include "hios_vfs_recovery_store.h"
 #include "hios_vfs_recovery_capture.h"
+#include "hios_vfs_recovery_replay.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -1257,11 +1258,17 @@ static int test_internal_journal_inode_validation_fail_closed(void)
 
     build_internal_journal_image();
     uint8_t *super = disk + (size_t)PARTITION_START * DEVICE_BLOCK_SIZE + 1024u;
-    put32(super + 0x60u, UINT32_C(0x0046)); /* RECOVER */
-    CHECK(hios_ext4_journal_read_superblock(
+    put32(super + 0x60u, UINT32_C(0x0046)); /* FILETYPE|EXTENTS|RECOVER */
+    hios_ext4_journal_reader_t recovery_reader;
+    CHECK(hios_ext4_journal_reader_open(
           &device, PARTITION_START, PARTITION_BLOCK_COUNT,
           journal_super, sizeof(journal_super), workspace, sizeof(workspace),
-          &journal_info) == HIOS_EXT4_NEEDS_RECOVERY);
+          &recovery_reader) == HIOS_EXT4_OK);
+    CHECK(recovery_reader.volume.recovery_required == 1u);
+    CHECK(hios_ext4_probe(
+          &device, PARTITION_START, PARTITION_BLOCK_COUNT,
+          workspace, sizeof(workspace), &(hios_ext4_probe_result_t){0}) ==
+          HIOS_EXT4_NEEDS_RECOVERY);
     return 0;
 }
 
@@ -1549,6 +1556,159 @@ static int test_rejects_bad_inode_and_bounds(void)
     return 0;
 }
 
+static uint32_t replay_get_le32(const uint8_t *p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+        ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+static uint32_t replay_get_be32(const uint8_t *p)
+{
+    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
+        ((uint32_t)p[2] << 8) | (uint32_t)p[3];
+}
+typedef struct {
+    uint32_t writes, flushes, fail_write_at, fail_flush_at, partial_write_at;
+} replay_test_io_t;
+static int replay_test_write_fs_block(
+    void *context,uint32_t block,const void *bytes,size_t length)
+{
+    replay_test_io_t *io=context;
+    if(io==NULL||bytes==NULL||block>=FS_BLOCK_COUNT||length!=FS_BLOCK_SIZE)
+        return -1;
+    ++io->writes;
+    if(io->fail_write_at==io->writes)return -1;
+    if(io->partial_write_at==io->writes){
+        memcpy(fs_block(block),bytes,length/2u);
+        return -1;
+    }
+    memcpy(fs_block(block),bytes,length);
+    return 0;
+}
+static int replay_test_flush(void *context)
+{
+    replay_test_io_t *io=context;
+    if(io==NULL)return -1;
+    ++io->flushes;
+    return io->fail_flush_at==io->flushes?-1:0;
+}
+static int replay_open_reader(hios_block_device_t *device,hios_ext4_journal_reader_t *reader)
+{
+    return hios_ext4_journal_reader_open(
+        device,PARTITION_START,PARTITION_BLOCK_COUNT,
+        journal_super,sizeof(journal_super),journal_io_workspace,
+        sizeof(journal_io_workspace),reader)==HIOS_EXT4_OK?0:-1;
+}
+static int replay_capture_store(
+    hios_vfs_recovery_store_t *store,hios_block_device_t *device,
+    hios_ext4_journal_reader_t *reader,hios_vfs_recovery_binding_t *binding,
+    uint64_t mount_generation)
+{
+    if(replay_open_reader(device,reader)!=0)return -1;
+    if(hios_vfs_recovery_store_init(store,sizeof(*store))!=HIOS_VFS_RECOVERY_STORE_OK)
+        return -1;
+    binding->volume_id=UINT64_C(0x1005);
+    binding->volume_generation=1u;
+    binding->partition_start_lba=PARTITION_START;
+    binding->partition_block_count=PARTITION_BLOCK_COUNT;
+    binding->mount_generation=mount_generation;
+    binding->reserved=0u;
+    hios_ext4_recovery_snapshot_t summary;
+    return hios_vfs_recovery_capture_from_reader(
+        store,sizeof(*store),binding,reader,7u,
+        scan_workspace,sizeof(scan_workspace),plan,4u,
+        snapshot_entries,4u,&summary)==HIOS_VFS_RECOVERY_STORE_OK?0:-1;
+}
+static int test_replay_retries_partial_home_write(void)
+{
+    build_internal_journal_image();
+    uint8_t *super=disk+(size_t)PARTITION_START*DEVICE_BLOCK_SIZE+1024u;
+    put32(super+0x60u,UINT32_C(0x0046)); /* FILETYPE|EXTENTS|RECOVER */
+    hios_block_device_t device=make_device();
+    hios_ext4_journal_reader_t reader;
+    hios_vfs_recovery_store_t store;
+    hios_vfs_recovery_binding_t binding;
+    replay_test_io_t io;
+    memset(&io,0,sizeof(io));
+    CHECK(replay_capture_store(&store,&device,&reader,&binding,3u)==0);
+    CHECK(reader.volume.recovery_required==1u);
+    uint8_t expected[FS_BLOCK_SIZE];
+    memcpy(expected,fs_block(18u),sizeof(expected));
+
+    io.partial_write_at=1u;
+    hios_vfs_recovery_replay_result_t result;
+    CHECK(hios_vfs_recovery_replay_from_store(
+        &store,sizeof(store),&binding,&reader,7u,
+        scan_workspace,sizeof(scan_workspace),plan,4u,snapshot_entries,4u,
+        replay_io_workspace,sizeof(replay_io_workspace),
+        replay_test_write_fs_block,replay_test_flush,&io,&result)==
+        HIOS_VFS_RECOVERY_STORE_BLOCK_IO_ERROR);
+    CHECK(hios_vfs_recovery_store_validate(&store,sizeof(store))==
+          HIOS_VFS_RECOVERY_STORE_OK);
+    CHECK(memcmp(fs_block(9u),expected,FS_BLOCK_SIZE/2u)==0);
+    CHECK(memcmp(fs_block(9u)+FS_BLOCK_SIZE/2u,
+                 expected+FS_BLOCK_SIZE/2u,FS_BLOCK_SIZE/2u)!=0);
+
+    io.partial_write_at=0u;io.writes=0u;io.flushes=0u;
+    CHECK(hios_vfs_recovery_replay_from_store(
+        &store,sizeof(store),&binding,&reader,7u,
+        scan_workspace,sizeof(scan_workspace),plan,4u,snapshot_entries,4u,
+        replay_io_workspace,sizeof(replay_io_workspace),
+        replay_test_write_fs_block,replay_test_flush,&io,&result)==
+        HIOS_VFS_RECOVERY_STORE_OK);
+    CHECK(result.data_blocks_replayed==1u);
+    CHECK(result.transactions_replayed==1u);
+    CHECK(result.ext4_recovery_flag_cleared==1u);
+    CHECK(io.writes==3u&&io.flushes==3u);
+    CHECK(memcmp(fs_block(9u),expected,FS_BLOCK_SIZE)==0);
+    CHECK((replay_get_le32(super+0x60u)&UINT32_C(0x0004))==0u);
+    CHECK(replay_get_be32(fs_block(15u)+0x1cu)==0u);
+    CHECK(hios_vfs_recovery_store_validate(&store,sizeof(store))==
+          HIOS_VFS_RECOVERY_STORE_RETIRED);
+    return 0;
+}
+static int test_restart_after_jbd2_empty_checkpoint(void)
+{
+    build_internal_journal_image();
+    uint8_t *super=disk+(size_t)PARTITION_START*DEVICE_BLOCK_SIZE+1024u;
+    put32(super+0x60u,UINT32_C(0x0046));
+    hios_block_device_t device=make_device();
+    hios_ext4_journal_reader_t reader;
+    hios_vfs_recovery_store_t first,second;
+    hios_vfs_recovery_binding_t binding;
+    replay_test_io_t io;
+    memset(&io,0,sizeof(io));
+    CHECK(replay_capture_store(&first,&device,&reader,&binding,3u)==0);
+    io.fail_write_at=3u; /* JBD2 empty checkpoint durable; ext4 RECOVER clear fails. */
+    hios_vfs_recovery_replay_result_t result;
+    CHECK(hios_vfs_recovery_replay_from_store(
+        &first,sizeof(first),&binding,&reader,7u,
+        scan_workspace,sizeof(scan_workspace),plan,4u,snapshot_entries,4u,
+        replay_io_workspace,sizeof(replay_io_workspace),
+        replay_test_write_fs_block,replay_test_flush,&io,&result)==
+        HIOS_VFS_RECOVERY_STORE_BLOCK_IO_ERROR);
+    CHECK(replay_get_be32(fs_block(15u)+0x1cu)==0u);
+    CHECK((replay_get_le32(super+0x60u)&UINT32_C(0x0004))!=0u);
+    CHECK(hios_vfs_recovery_store_clear(&first,sizeof(first))==
+          HIOS_VFS_RECOVERY_STORE_OK);
+
+    /* Simulate a restarted VFS service with a new mount/service generation. */
+    memset(&io,0,sizeof(io));
+    CHECK(replay_capture_store(&second,&device,&reader,&binding,4u)==0);
+    CHECK(hios_vfs_recovery_replay_from_store(
+        &second,sizeof(second),&binding,&reader,7u,
+        scan_workspace,sizeof(scan_workspace),plan,4u,snapshot_entries,4u,
+        replay_io_workspace,sizeof(replay_io_workspace),
+        replay_test_write_fs_block,replay_test_flush,&io,&result)==
+        HIOS_VFS_RECOVERY_STORE_OK);
+    CHECK(result.journal_was_empty==1u);
+    CHECK(result.data_blocks_replayed==0u);
+    CHECK(result.ext4_recovery_flag_cleared==1u);
+    CHECK(io.writes==1u&&io.flushes==2u);
+    CHECK((replay_get_le32(super+0x60u)&UINT32_C(0x0004))==0u);
+    CHECK(memcmp(fs_block(9u),fs_block(18u),FS_BLOCK_SIZE)==0);
+    return 0;
+}
+
 int main(void)
 {
     if (test_mount_and_read_small_file() != 0 ||
@@ -1572,7 +1732,9 @@ int main(void)
         test_internal_journal_external_extent_and_inode_allocation() != 0 ||
         test_internal_journal_full_extent_map_rejections() != 0 ||
         test_journal_rejects_primary_backup_and_reserved_metadata() != 0 ||
-        test_rejects_bad_inode_and_bounds() != 0)
+        test_rejects_bad_inode_and_bounds() != 0 ||
+        test_replay_retries_partial_home_write() != 0 ||
+        test_restart_after_jbd2_empty_checkpoint() != 0)
         return 1;
 
     printf("HIOS_EXT4_READONLY_TEST_PASS checks=%u\n", checks);

@@ -15,7 +15,8 @@ add_executable(hios-child-payload payload.c hios_supervisor_state.c hios_vfs_ser
     ../../services/vfs/src/hios_vfs_rpc.c
     ../../services/vfs/src/hios_vfs_ext4_backend.c
     ../../services/vfs/src/hios_vfs_recovery_store.c
-    ../../services/vfs/src/hios_vfs_recovery_capture.c)
+    ../../services/vfs/src/hios_vfs_recovery_capture.c
+    ../../services/vfs/src/hios_vfs_recovery_replay.c)
 
 # Keep the freestanding VFS child inside its fixed eight-page RX window. These
 # two paths contain the new snapshot-store probe/API and may use size
@@ -34,6 +35,7 @@ set_source_files_properties(
     ../../services/vfs/src/hios_vfs_ext4_backend.c
     ../../services/vfs/src/hios_vfs_recovery_store.c
     ../../services/vfs/src/hios_vfs_recovery_capture.c
+    ../../services/vfs/src/hios_vfs_recovery_replay.c
     PROPERTIES COMPILE_OPTIONS "-Oz")
 target_include_directories(hios-child-payload PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/freestanding
