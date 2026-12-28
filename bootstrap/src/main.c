@@ -6130,9 +6130,8 @@ static int run_block_service_tcb_experiment(
         BLOCK_ROOT_SHARED_OWNER = 4,
         BLOCK_ROOT_SHARED_MAPPING = 5,
         BLOCK_ROOT_READ_CLIENT_ENDPOINT = 6,
-        BLOCK_ROOT_VFS_CLIENT_ENDPOINT = 7,
-        BLOCK_ROOT_VFS_SHARED_COPY = 8,
-        BLOCK_ROOT_VSPACE_BASE = 9,
+        BLOCK_ROOT_VFS_SHARED_COPY = 7,
+        BLOCK_ROOT_VSPACE_BASE = 8,
         BLOCK_ROOT_SLOT_COUNT =
             BLOCK_ROOT_VSPACE_BASE + HIOS_SERVICE_SERVER_SLOT_COUNT
     };
@@ -6329,24 +6328,7 @@ static int run_block_service_tcb_experiment(
                (unsigned)readonly_client_send);
         goto block_fail;
     }
-    if (service_add_root_aux_delete(
-            &block, root_slots + BLOCK_ROOT_VFS_CLIENT_ENDPOINT) != 0) {
-        puts("HIOS_BLOCK_SERVICE_ERROR vfs_client_endpoint_rollback_reservation");
-        goto block_fail;
-    }
-    const seL4_Error vfs_client_send = seL4_CNode_Mint(
-        seL4_CapInitThreadCNode, root_slots + BLOCK_ROOT_VFS_CLIENT_ENDPOINT,
-        seL4_WordBits, seL4_CapInitThreadCNode,
-        root_slots + BLOCK_ROOT_ENDPOINT, seL4_WordBits,
-        seL4_CapRights_new(1, 0, 0, 1),
-        (seL4_Word)HIOS_BLOCK_TCB_VFS_READ_CLIENT_BADGE);
-    if (vfs_client_send != seL4_NoError) {
-        printf("HIOS_BLOCK_SERVICE_ERROR vfs_client_endpoint_mint=%u\\n",
-               (unsigned)vfs_client_send);
-        goto block_fail;
-    }
     puts("HIOS_BLOCK_SERVICE_READ_CLIENT_ENDPOINT rights=CanWrite+CanGrantReply badge=0xc10 session_rights=READ");
-    puts("HIOS_BLOCK_SERVICE_VFS_CLIENT_ENDPOINT rights=CanWrite+CanGrantReply badge=0xd20 session_rights=READ");
 
     if (prepare_service_vspace(block_source.cap,
             root_slots + BLOCK_ROOT_SHARED_OWNER, &block) != 0 ||
@@ -6539,7 +6521,7 @@ static int run_block_service_tcb_experiment(
         .state = HIOS_SUPERVISOR_STOPPED
     };
     const hios_vfs_block_grant_t vfs_block_grant = {
-        .read_endpoint_slot = root_slots + BLOCK_ROOT_VFS_CLIENT_ENDPOINT,
+        .read_endpoint_slot = root_slots + BLOCK_ROOT_ENDPOINT,
         .shared_frame_slot = root_slots + BLOCK_ROOT_SHARED_OWNER,
         .shared_frame_copy_slot = root_slots + BLOCK_ROOT_VFS_SHARED_COPY,
         .read_session = shared->vfs_read_session
@@ -6585,7 +6567,7 @@ static int run_block_service_tcb_experiment(
         goto block_fail;
     }
     puts("HIOS_BLOCK_SERVICE_CLIENT_SEL4_TRANSPORT_PASS read=1 badge=0xc10 session_rights=READ endpoint_call=1 staging=private sequence=1");
-    puts("HIOS_BLOCK_SERVICE_RPC_PASS requests=9 info=1 read=4 write=1 flush=1 volume_boundary=1 badge_bound=1 durable_epoch=1 read_only_adapter=1 vfs_read=1");
+    puts("HIOS_BLOCK_SERVICE_RPC_PASS requests=9 info=1 read=3 write=1 flush=1 volume_boundary=1 badge_bound=1 durable_epoch=1 read_only_adapter=1 vfs_read=1");
 
     if (hios_supervisor_transition(&block_state,
                                    HIOS_SUPERVISOR_STOPPING) != 0 ||
