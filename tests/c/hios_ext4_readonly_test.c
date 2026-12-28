@@ -950,6 +950,7 @@ static int test_internal_journal_reader_and_jbd2_scanner_integration(void)
     hios_jbd2_plan_entry_t snapshot_entries[4];
     hios_ext4_recovery_snapshot_t snapshot;
     hios_vfs_recovery_store_t private_store;
+    hios_vfs_recovery_binding_t recovery_binding, stored_binding;
     hios_ext4_recovery_snapshot_t stored_summary;
     hios_jbd2_plan_entry_t stored_entry;
 
@@ -1063,8 +1064,11 @@ static int test_internal_journal_reader_and_jbd2_scanner_integration(void)
      */
     CHECK(hios_vfs_recovery_store_init(
           &private_store, sizeof(private_store)) == HIOS_VFS_RECOVERY_STORE_OK);
+    recovery_binding.partition_start_lba = PARTITION_START;
+    recovery_binding.partition_block_count = PARTITION_BLOCK_COUNT;
+    recovery_binding.mount_generation = 1u;
     CHECK(hios_vfs_recovery_store_commit(
-          &private_store, sizeof(private_store), &snapshot,
+          &private_store, sizeof(private_store), &recovery_binding, &snapshot,
           snapshot_entries, snapshot.entry_count) == HIOS_VFS_RECOVERY_STORE_OK);
     snapshot_entries[0].target_block = 999u;
     CHECK(hios_vfs_recovery_store_read_summary(
@@ -1073,6 +1077,12 @@ static int test_internal_journal_reader_and_jbd2_scanner_integration(void)
     CHECK(stored_summary.filesystem_uuid[0] == 0x10u);
     CHECK(stored_summary.journal_uuid[15] == 0x1fu);
     CHECK(stored_summary.entry_count == 2u);
+    CHECK(hios_vfs_recovery_store_read_binding(
+          &private_store, sizeof(private_store), &stored_binding) ==
+          HIOS_VFS_RECOVERY_STORE_OK);
+    CHECK(stored_binding.partition_start_lba == PARTITION_START);
+    CHECK(stored_binding.partition_block_count == PARTITION_BLOCK_COUNT);
+    CHECK(stored_binding.mount_generation == 1u);
     CHECK(hios_vfs_recovery_store_read_entry(
           &private_store, sizeof(private_store), 0u, &stored_entry) ==
           HIOS_VFS_RECOVERY_STORE_OK);
