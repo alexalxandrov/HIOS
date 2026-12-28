@@ -95,6 +95,7 @@ int main(void)
     CHECK(client.max_transfer_blocks == 2u);
     CHECK(hios_block_service_client_make_device(&client, &device) == 0);
     CHECK(hios_block_device_validate(&device) == HIOS_BLOCK_OK);
+    CHECK(device.max_transfer_blocks == HIOS_BLOCK_MAX_TRANSFER_BLOCKS);
 
     memset(output, 0, sizeof(output));
     CHECK(hios_block_read(&device, 1u, 5u, output, sizeof(output)) ==
