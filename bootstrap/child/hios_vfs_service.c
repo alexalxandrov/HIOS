@@ -216,52 +216,26 @@ static int hios_vfs_service_private_store_probe(void)
     hios_vfs_recovery_store_t *store =
         (hios_vfs_recovery_store_t *)(uintptr_t)
             HIOS_VFS_SERVICE_PRIVATE_SNAPSHOT_VADDR;
-    hios_ext4_recovery_snapshot_t summary = {0};
-    hios_jbd2_plan_entry_t entry = {0};
 
     if (sizeof(*store) > 4096u ||
         hios_vfs_recovery_store_init(store, 4096u) !=
             HIOS_VFS_RECOVERY_STORE_OK)
         return -1;
-
-    summary.magic = HIOS_EXT4_RECOVERY_SNAPSHOT_MAGIC;
-    summary.version = HIOS_EXT4_RECOVERY_SNAPSHOT_VERSION;
-    summary.entry_count = 1u;
-    summary.transactions_committed = 1u;
-    summary.journal_blocks_scanned = 5u;
-    summary.last_committed_sequence = 1u;
-    summary.filesystem_uuid[0] = 0x41u;
-    summary.journal_uuid[15] = 0x42u;
-
-    entry.sequence = 1u;
-    entry.target_block = 7u;
-    entry.journal_block = 3u;
-    entry.kind = HIOS_JBD2_PLAN_DATA;
-    entry.disposition = HIOS_JBD2_PLAN_DISPOSITION_ACTIVE;
-    if (hios_vfs_recovery_store_commit(
-            store, 4096u, &summary, &entry, 1u) !=
-            HIOS_VFS_RECOVERY_STORE_OK)
+    if (store->state != HIOS_VFS_RECOVERY_STORE_STATE_EMPTY ||
+        store->generation != 1u || store->seal_crc32c != 0u)
         return -2;
 
-    /* Prove copy-in isolation and seal stability after source mutation. */
-    entry.target_block = 99u;
-    summary.filesystem_uuid[0] = 0xffu;
-    if (store->summary.filesystem_uuid[0] != 0x41u ||
-        store->summary.journal_uuid[15] != 0x42u ||
-        store->summary.entry_count != 1u ||
-        store->entries[0].target_block != 7u ||
-        store->entries[0].kind != HIOS_JBD2_PLAN_DATA)
-        return -3;
-
+    /* Runtime smoke-test only: host tests cover commit, CRC and copy-out APIs. */
     if (hios_vfs_recovery_store_clear(store, 4096u) !=
             HIOS_VFS_RECOVERY_STORE_OK ||
         store->state != HIOS_VFS_RECOVERY_STORE_STATE_RETIRED ||
+        store->generation != 2u || store->seal_crc32c != 0u ||
         store->summary.magic != 0u ||
-        store->entries[0].kind != 0u ||
-        hios_vfs_recovery_store_commit(store, 4096u, &summary, &entry, 1u) !=
+        store->entries[0].kind != 0u)
+        return -3;
+    if (hios_vfs_recovery_store_init(store, 4096u) !=
             HIOS_VFS_RECOVERY_STORE_RETIRED)
         return -4;
-
     return 0;
 }
 
