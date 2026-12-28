@@ -33,6 +33,7 @@
 #include "hios_vfs_rpc_transport.h"
 #include "hios_display_ipc.h"
 #include "hios_block_service_tcb.h"
+#include "hios_block_service_client.h"
 #include <sel4runtime.h>
 
 _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
@@ -5960,7 +5961,12 @@ static int hios_block_tcb_call(
         response_out == NULL || status_out == NULL ||
         shared->magic != HIOS_BLOCK_TCB_PAGE_MAGIC ||
         shared->version != HIOS_BLOCK_TCB_PROTOCOL_VERSION ||
-        shared->session == 0u || request->session != shared->session) {
+        shared->session == 0u ||
+        (request->session != shared->session &&
+         request->session != shared->read_session) ||
+        (request->session == shared->read_session &&
+         (shared->read_session == 0u ||
+          request->opcode != HIOS_BLOCK_SERVICE_OP_READ))) {
         return -1;
     }
 
@@ -6035,6 +6041,39 @@ static void hios_block_tcb_request_init(
     request->data_bytes = data_bytes;
 }
 
+typedef struct {
+    seL4_CPtr endpoint;
+    volatile hios_block_tcb_shared_page_t *shared;
+} hios_block_tcb_client_transport_t;
+
+static hios_block_service_status_t hios_block_tcb_client_transport_call(
+    void *transport_context,
+    uint64_t caller_badge,
+    const hios_block_service_request_t *request,
+    hios_block_service_response_t *response,
+    void *staging_buffer,
+    size_t staging_bytes)
+{
+    hios_block_tcb_client_transport_t *transport = transport_context;
+    if (transport == NULL || transport->endpoint == (seL4_CPtr)-1 ||
+        transport->shared == NULL ||
+        caller_badge != HIOS_BLOCK_TCB_READ_CLIENT_BADGE ||
+        request == NULL || response == NULL ||
+        request->opcode != HIOS_BLOCK_SERVICE_OP_READ ||
+        staging_buffer == NULL ||
+        staging_bytes < request->data_bytes ||
+        request->session != transport->shared->read_session)
+        return HIOS_BLOCK_SERVICE_UNAUTHORIZED;
+
+    hios_block_service_status_t status = HIOS_BLOCK_SERVICE_PROVIDER_PROTOCOL_ERROR;
+    if (hios_block_tcb_call(
+            transport->endpoint, transport->shared, request,
+            NULL, 0u, staging_buffer, staging_bytes,
+            response, &status) != 0)
+        return HIOS_BLOCK_SERVICE_PROVIDER_PROTOCOL_ERROR;
+    return status;
+}
+
 static int run_block_service_tcb_experiment(
     const seL4_BootInfo *bootinfo,
     seL4_CPtr supervisor_request_endpoint,
@@ -6051,7 +6090,8 @@ static int run_block_service_tcb_experiment(
         BLOCK_ROOT_TCB = 3,
         BLOCK_ROOT_SHARED_OWNER = 4,
         BLOCK_ROOT_SHARED_MAPPING = 5,
-        BLOCK_ROOT_VSPACE_BASE = 6,
+        BLOCK_ROOT_READ_CLIENT_ENDPOINT = 6,
+        BLOCK_ROOT_VSPACE_BASE = 7,
         BLOCK_ROOT_SLOT_COUNT =
             BLOCK_ROOT_VSPACE_BASE + HIOS_SERVICE_SERVER_SLOT_COUNT
     };
@@ -6232,6 +6272,24 @@ static int run_block_service_tcb_experiment(
     }
     puts("HIOS_BLOCK_SERVICE_CLIENT_ENDPOINT rights=CanWrite+CanGrantReply badge=0xb10");
 
+    if (service_add_root_aux_delete(
+            &block, root_slots + BLOCK_ROOT_READ_CLIENT_ENDPOINT) != 0) {
+        puts("HIOS_BLOCK_SERVICE_ERROR readonly_client_endpoint_rollback_reservation");
+        goto block_fail;
+    }
+    const seL4_Error readonly_client_send = seL4_CNode_Mint(
+        seL4_CapInitThreadCNode, root_slots + BLOCK_ROOT_READ_CLIENT_ENDPOINT,
+        seL4_WordBits, seL4_CapInitThreadCNode,
+        root_slots + BLOCK_ROOT_ENDPOINT, seL4_WordBits,
+        seL4_CapRights_new(1, 0, 0, 1),
+        (seL4_Word)HIOS_BLOCK_TCB_READ_CLIENT_BADGE);
+    if (readonly_client_send != seL4_NoError) {
+        printf("HIOS_BLOCK_SERVICE_ERROR readonly_client_endpoint_mint=%u\\n",
+               (unsigned)readonly_client_send);
+        goto block_fail;
+    }
+    puts("HIOS_BLOCK_SERVICE_READ_CLIENT_ENDPOINT rights=CanWrite+CanGrantReply badge=0xc10 session_rights=READ");
+
     if (prepare_service_vspace(block_source.cap,
             root_slots + BLOCK_ROOT_SHARED_OWNER, &block) != 0 ||
         service_track_frame_map(
@@ -6411,7 +6469,35 @@ static int run_block_service_tcb_experiment(
         puts("HIOS_BLOCK_SERVICE_ERROR request_7_read_after_flush");
         goto block_fail;
     }
-    puts("HIOS_BLOCK_SERVICE_RPC_PASS requests=7 info=1 read=2 write=1 flush=1 volume_boundary=1 badge_bound=1 durable_epoch=1");
+    hios_block_tcb_client_transport_t readonly_transport = {
+        .endpoint = root_slots + BLOCK_ROOT_READ_CLIENT_ENDPOINT,
+        .shared = shared
+    };
+    hios_block_service_client_t readonly_client;
+    hios_block_device_t readonly_device;
+    uint8_t readonly_staging[HIOS_BLOCK_TCB_TEST_BLOCK_SIZE];
+    uint8_t readonly_data[HIOS_BLOCK_TCB_TEST_BLOCK_SIZE];
+    if (shared->read_session == 0u ||
+        shared->read_session == shared->session ||
+        hios_block_service_client_init(
+            &readonly_client, hios_block_tcb_client_transport_call,
+            &readonly_transport, HIOS_BLOCK_TCB_READ_CLIENT_BADGE,
+            shared->read_session, HIOS_BLOCK_TCB_IMAGE_BLOCKS,
+            HIOS_BLOCK_TCB_TEST_BLOCK_SIZE, 1u,
+            readonly_staging, sizeof(readonly_staging)) != 0 ||
+        hios_block_service_client_make_device(
+            &readonly_client, &readonly_device) != 0 ||
+        hios_block_read(
+            &readonly_device, 0u, 1u, readonly_data,
+            sizeof(readonly_data)) != HIOS_BLOCK_OK ||
+        memcmp(readonly_data, write_data, sizeof(readonly_data)) != 0 ||
+        readonly_client.next_sequence != 2u ||
+        readonly_client.active == 0u) {
+        puts("HIOS_BLOCK_SERVICE_ERROR readonly_adapter_seL4_call_failed");
+        goto block_fail;
+    }
+    puts("HIOS_BLOCK_SERVICE_CLIENT_SEL4_TRANSPORT_PASS read=1 badge=0xc10 session_rights=READ endpoint_call=1 staging=private sequence=1");
+    puts("HIOS_BLOCK_SERVICE_RPC_PASS requests=8 info=1 read=3 write=1 flush=1 volume_boundary=1 badge_bound=1 durable_epoch=1 read_only_adapter=1");
 
     if (hios_supervisor_transition(&block_state,
                                    HIOS_SUPERVISOR_STOPPING) != 0 ||
