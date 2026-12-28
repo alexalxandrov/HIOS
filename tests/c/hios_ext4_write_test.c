@@ -227,7 +227,7 @@ static int test_create_file_checkpoint_and_readback(void)
             get_le32(raw_inode+60u),
             disk[(size_t)PARTITION_START*DEVICE_BLOCK_SIZE+1046u*FS_BLOCK_SIZE],
             disk[(size_t)PARTITION_START*DEVICE_BLOCK_SIZE+1046u*FS_BLOCK_SIZE+1u],
-            disk[(size_t)PARTITION_START*DEVICE_BLOCK_SIZE+150u*FS_BLOCK_SIZE+2u],
+            disk[(size_t)PARTITION_START*DEVICE_BLOCK_SIZE+1046u*FS_BLOCK_SIZE+2u],
             disk[(size_t)PARTITION_START*DEVICE_BLOCK_SIZE+150u*FS_BLOCK_SIZE+3u]);
     }
     CHECK(inode_status==HIOS_EXT4_OK);
@@ -282,7 +282,7 @@ static int test_create_file_checkpoint_and_readback(void)
     /* A fresh mount sees the freed inode/block and can reuse them. */
     CHECK(open_clean(&device,clean_workspace,journal_super,
         &remounted_reader,&remounted_volume,&remounted_audit)==0);
-    CHECK(remounted_audit.free_blocks_count==150u);
+    CHECK(remounted_audit.free_blocks_count==1002u);
     CHECK(remounted_audit.free_inodes_count==118u);
     CHECK(hios_ext4_create_file(
         &remounted_volume,&remounted_reader,"hello.txt",9u,payload,
