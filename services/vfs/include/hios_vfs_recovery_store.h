@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include "hios_ext4.h"
 #define HIOS_VFS_RECOVERY_STORE_MAGIC UINT32_C(0x48565253)
-#define HIOS_VFS_RECOVERY_STORE_VERSION UINT32_C(3)
+#define HIOS_VFS_RECOVERY_STORE_VERSION UINT32_C(4)
 #define HIOS_VFS_RECOVERY_STORE_MAX_ENTRIES 192u
 typedef enum {
  HIOS_VFS_RECOVERY_STORE_OK=0,
@@ -17,7 +17,8 @@ typedef enum {
  HIOS_VFS_RECOVERY_STORE_OUT_OF_RANGE=-6,
  HIOS_VFS_RECOVERY_STORE_RETIRED=-7,
  HIOS_VFS_RECOVERY_STORE_INTEGRITY_ERROR=-8,
- HIOS_VFS_RECOVERY_STORE_INVALID_BINDING=-9
+ HIOS_VFS_RECOVERY_STORE_INVALID_BINDING=-9,
+ HIOS_VFS_RECOVERY_STORE_PROVENANCE_MISMATCH=-10
 } hios_vfs_recovery_store_status_t;
 typedef enum {
  HIOS_VFS_RECOVERY_STORE_STATE_EMPTY=0,
@@ -26,9 +27,12 @@ typedef enum {
 } hios_vfs_recovery_store_state_t;
 
 typedef struct {
+ uint64_t volume_id;
  uint64_t partition_start_lba;
  uint64_t partition_block_count;
  uint64_t mount_generation;
+ uint32_t volume_generation;
+ uint32_t reserved;
 } hios_vfs_recovery_binding_t;
 /*
  * One-generation snapshot in a VFS-service-private frame. Commit copies and
@@ -59,6 +63,9 @@ hios_vfs_recovery_store_status_t hios_vfs_recovery_store_validate(
 hios_vfs_recovery_store_status_t hios_vfs_recovery_store_read_binding(
  const hios_vfs_recovery_store_t *store,size_t store_bytes,
  hios_vfs_recovery_binding_t *binding_out);
+hios_vfs_recovery_store_status_t hios_vfs_recovery_store_match_binding(
+ const hios_vfs_recovery_store_t *store,size_t store_bytes,
+ const hios_vfs_recovery_binding_t *expected_binding);
 hios_vfs_recovery_store_status_t hios_vfs_recovery_store_read_summary(
  const hios_vfs_recovery_store_t *store,size_t store_bytes,
  hios_ext4_recovery_snapshot_t *summary_out);
