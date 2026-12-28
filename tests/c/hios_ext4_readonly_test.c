@@ -1064,6 +1064,8 @@ static int test_internal_journal_reader_and_jbd2_scanner_integration(void)
      */
     CHECK(hios_vfs_recovery_store_init(
           &private_store, sizeof(private_store)) == HIOS_VFS_RECOVERY_STORE_OK);
+    recovery_binding.volume_id = UINT64_C(0x1005);
+    recovery_binding.volume_generation = 1u;
     recovery_binding.partition_start_lba = PARTITION_START;
     recovery_binding.partition_block_count = PARTITION_BLOCK_COUNT;
     recovery_binding.mount_generation = 1u;
@@ -1079,6 +1081,11 @@ static int test_internal_journal_reader_and_jbd2_scanner_integration(void)
     CHECK(stored_summary.entry_count == 2u);
     CHECK(hios_vfs_recovery_store_read_binding(
           &private_store, sizeof(private_store), &stored_binding) ==
+          HIOS_VFS_RECOVERY_STORE_OK);
+    CHECK(stored_binding.volume_id == UINT64_C(0x1005));
+    CHECK(stored_binding.volume_generation == 1u);
+    CHECK(hios_vfs_recovery_store_match_binding(
+          &private_store, sizeof(private_store), &recovery_binding) ==
           HIOS_VFS_RECOVERY_STORE_OK);
     CHECK(stored_binding.partition_start_lba == PARTITION_START);
     CHECK(stored_binding.partition_block_count == PARTITION_BLOCK_COUNT);
