@@ -564,6 +564,50 @@ hios_ext4_status_t hios_ext4_mount_clean_journal(
     return HIOS_EXT4_OK;
 }
 
+hios_ext4_status_t hios_ext4_check_clean(
+    const hios_block_device_t *device,
+    uint64_t partition_start_lba,
+    uint64_t partition_block_count,
+    void *workspace,
+    size_t workspace_bytes,
+    void *journal_superblock_bytes,
+    size_t journal_superblock_bytes_available,
+    hios_ext4_journal_reader_t *journal_reader,
+    hios_ext4_volume_t *volume,
+    hios_ext4_audit_result_t *audit_result)
+{
+    if (device == NULL || workspace == NULL || volume == NULL ||
+        audit_result == NULL)
+        return HIOS_EXT4_BAD_ARGUMENT;
+    memset(volume, 0, sizeof(*volume));
+    memset(audit_result, 0, sizeof(*audit_result));
+    hios_ext4_probe_result_t probe;
+    hios_ext4_status_t status = ext4_probe_impl(
+        device, partition_start_lba, partition_block_count,
+        workspace, workspace_bytes, 1, 0, &probe);
+    if (status != HIOS_EXT4_OK) return status;
+    if (probe.recovery_required != 0u)
+        return HIOS_EXT4_NEEDS_RECOVERY;
+    if (probe.feature_compat == EXT4_FEATURE_COMPAT_HAS_JOURNAL) {
+        if (journal_superblock_bytes == NULL || journal_reader == NULL)
+            return HIOS_EXT4_BAD_ARGUMENT;
+        status = hios_ext4_mount_clean_journal(
+            device, partition_start_lba, partition_block_count,
+            workspace, workspace_bytes,
+            journal_superblock_bytes, journal_superblock_bytes_available,
+            journal_reader, volume);
+    } else if (probe.feature_compat == 0u) {
+        status = hios_ext4_mount(
+            device, partition_start_lba, partition_block_count,
+            workspace, workspace_bytes, volume);
+    } else {
+        return HIOS_EXT4_UNSUPPORTED;
+    }
+    if (status != HIOS_EXT4_OK) return status;
+    return hios_ext4_audit(
+        volume, workspace, workspace_bytes, audit_result);
+}
+
 
 static int bitmap_bit_is_set(const uint8_t *bitmap, uint32_t bit)
 {

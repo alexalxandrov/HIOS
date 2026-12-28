@@ -32,7 +32,8 @@ typedef enum {
     HIOS_EXT4_NOT_FOUND = -10,
     HIOS_EXT4_NOT_REGULAR = -11,
     HIOS_EXT4_NOT_DIRECTORY = -12,
-    HIOS_EXT4_END_OF_DIRECTORY = -13
+    HIOS_EXT4_END_OF_DIRECTORY = -13,
+    HIOS_EXT4_NOT_BLANK = -14
 } hios_ext4_status_t;
 
 typedef enum {
@@ -335,6 +336,45 @@ hios_ext4_status_t hios_ext4_mount_clean_journal(
     size_t journal_superblock_bytes_available,
     hios_ext4_journal_reader_t *journal_reader,
     hios_ext4_volume_t *volume);
+
+typedef int (*hios_ext4_write_fs_block_fn)(
+    void *context, uint32_t filesystem_block,
+    const void *block_bytes, size_t block_size);
+typedef int (*hios_ext4_flush_fn)(void *context);
+
+/*
+ * Format a completely blank disposable/authorized partition using the first
+ * HIOS-owned ext4 profile: 1 KiB blocks, one block group, 128 inodes,
+ * internal 128-block JBD2 checksum-v2 journal. The complete target range is
+ * read and required to be zero before the first write. All write callbacks
+ * receive filesystem-block-relative addresses; they must be bound to exactly
+ * this partition and must implement full-block completion and durable FLUSH.
+ * The ext4 superblock is written last, after the metadata and journal flush.
+ */
+hios_ext4_status_t hios_ext4_format_blank(
+    const hios_block_device_t *device,
+    uint64_t partition_start_lba,
+    uint64_t partition_block_count,
+    const uint8_t filesystem_uuid[16],
+    hios_ext4_write_fs_block_fn write_fs_block,
+    hios_ext4_flush_fn flush,
+    void *write_context,
+    void *workspace,
+    size_t workspace_bytes,
+    uint64_t *filesystem_block_count_out);
+
+/* Read-only offline consistency check for a clean, supported ext4 volume. */
+hios_ext4_status_t hios_ext4_check_clean(
+    const hios_block_device_t *device,
+    uint64_t partition_start_lba,
+    uint64_t partition_block_count,
+    void *workspace,
+    size_t workspace_bytes,
+    void *journal_superblock_bytes,
+    size_t journal_superblock_bytes_available,
+    hios_ext4_journal_reader_t *journal_reader,
+    hios_ext4_volume_t *volume,
+    hios_ext4_audit_result_t *audit_result);
 
 
 hios_ext4_status_t hios_ext4_inode_read(
