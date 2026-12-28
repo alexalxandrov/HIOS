@@ -158,10 +158,15 @@ static int test_multiblock_file_create_read_unlink(void)
     const uint32_t free_blocks_before=volume.free_block_count;
     const uint32_t free_inodes_before=volume.free_inode_count;
 
-    CHECK(hios_ext4_create_file(
+    const hios_ext4_status_t multiblock_status=hios_ext4_create_file(
         &volume,&reader,"three-block.bin",15u,payload,sizeof(payload),
         memory_write,memory_flush,&io,write_workspace,sizeof(write_workspace),
-        candidate,verified,&inode,&result)==HIOS_EXT4_OK);
+        candidate,verified,&inode,&result);
+    if(multiblock_status!=HIOS_EXT4_OK)
+        fprintf(stderr,"MULTIBLOCK_STATUS=%d workspace=%zu free_blocks=%u free_inodes=%u writes=%u flushes=%u\\n",
+            (int)multiblock_status,sizeof(write_workspace),volume.free_block_count,
+            volume.free_inode_count,io.writes,io.flushes);
+    CHECK(multiblock_status==HIOS_EXT4_OK);
     CHECK(result.ordered_blocks_written==3u);
     CHECK(result.metadata_blocks_journaled==6u);
     CHECK(volume.free_block_count==free_blocks_before-3u);
