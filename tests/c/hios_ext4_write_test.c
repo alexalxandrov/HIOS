@@ -125,10 +125,18 @@ static int test_create_file_checkpoint_and_readback(void)
     CHECK(format_image(&device,&io)==0);
     CHECK(open_clean(&device,clean_workspace,journal_super,
                      &reader,&volume,&audit)==0);
-    CHECK(hios_ext4_create_file(
+    const hios_ext4_status_t create_status=hios_ext4_create_file(
         &volume,&reader,"hello.txt",9u,payload,sizeof(payload)-1u,
         memory_write,memory_flush,&io,write_workspace,sizeof(write_workspace),
-        candidate,verified,&inode,&result)==HIOS_EXT4_OK);
+        candidate,verified,&inode,&result);
+    if(create_status!=HIOS_EXT4_OK){
+        fprintf(stderr,"CREATE_STATUS=%d writes=%u flushes=%u recover=%u "
+                "jbd_start=%u\\n",(int)create_status,io.writes,io.flushes,
+                volume.recovery_required,
+                get_be32(disk+(size_t)PARTITION_START*DEVICE_BLOCK_SIZE+
+                         21u*FS_BLOCK_SIZE+0x1cu));
+    }
+    CHECK(create_status==HIOS_EXT4_OK);
     CHECK(inode==11u);
     CHECK(result.ordered_blocks_written==1u);
     CHECK(result.metadata_blocks_journaled==6u);
