@@ -50,6 +50,7 @@ target_compile_definitions(hios-child-payload PRIVATE
     HIOS_VFS_RPC_MAX_CLIENTS=2u)
 target_compile_options(hios-child-payload PRIVATE
     -Wall -Wextra -Werror
+    -flto
     -ffreestanding -fno-stack-protector -fno-pie -fno-pic
     -fno-asynchronous-unwind-tables -fno-unwind-tables
     -ffunction-sections -fdata-sections
@@ -65,6 +66,7 @@ else()
     message(STATUS "HIOS child profile: RELEASE (-Oz, assertions disabled)")
 endif()
 target_link_options(hios-child-payload PRIVATE
+    -flto -Oz
     -nostdlib -static -no-pie
     -Wl,-T,${CMAKE_CURRENT_SOURCE_DIR}/child.ld
     -Wl,-e,hios_child_entry
