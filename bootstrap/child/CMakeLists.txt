@@ -27,6 +27,8 @@ set_source_files_properties(
     ../../services/storage/src/hios_block_service.c
     ../../services/storage/src/hios_block.c
     ../../services/storage/src/hios_ext4.c
+    ../../services/vfs/src/hios_vfs_namespace.c
+    ../../services/vfs/src/hios_vfs_rpc.c
     ../../services/vfs/src/hios_vfs_recovery_store.c
     PROPERTIES COMPILE_OPTIONS "-Oz")
 target_include_directories(hios-child-payload PRIVATE
