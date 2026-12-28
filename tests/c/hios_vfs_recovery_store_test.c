@@ -10,7 +10,7 @@ int main(void)
 {
  hios_vfs_recovery_store_t s,saved,fresh;
  hios_ext4_recovery_snapshot_t sum,out;
- hios_vfs_recovery_binding_t binding,binding_out,invalid_binding;
+ hios_vfs_recovery_binding_t binding,binding_out,invalid_binding,expected_binding;
  hios_jbd2_plan_entry_t e[2],got;
  CHECK(sizeof(s)<=4096u);
  memset(&s,0xa5,sizeof(s));
@@ -23,9 +23,11 @@ int main(void)
  sum.magic=HIOS_EXT4_RECOVERY_SNAPSHOT_MAGIC;
  sum.version=HIOS_EXT4_RECOVERY_SNAPSHOT_VERSION;
  memset(&binding,0,sizeof(binding));
+ binding.volume_id=UINT64_C(0x1005);
  binding.partition_start_lba=2048u;
  binding.partition_block_count=96u;
  binding.mount_generation=7u;
+ binding.volume_generation=1u;
  sum.entry_count=2u;sum.transactions_committed=2u;
  sum.journal_blocks_scanned=9u;sum.last_committed_sequence=12u;
  sum.filesystem_uuid[0]=0x11u;sum.journal_uuid[15]=0x22u;
@@ -39,6 +41,12 @@ int main(void)
  /* Duplicate same-kind operations with one target/TID are rejected. */
  e[1].target_block=e[0].target_block;e[1].sequence=e[0].sequence;
  e[1].kind=HIOS_JBD2_PLAN_DATA;
+ invalid_binding=binding;invalid_binding.volume_id=0u;
+ CHECK(hios_vfs_recovery_store_commit(&s,sizeof(s),&invalid_binding,&sum,e,2u)==
+       HIOS_VFS_RECOVERY_STORE_INVALID_BINDING);
+ invalid_binding=binding;invalid_binding.volume_generation=0u;
+ CHECK(hios_vfs_recovery_store_commit(&s,sizeof(s),&invalid_binding,&sum,e,2u)==
+       HIOS_VFS_RECOVERY_STORE_INVALID_BINDING);
  invalid_binding=binding;invalid_binding.mount_generation=0u;
  CHECK(hios_vfs_recovery_store_commit(&s,sizeof(s),&invalid_binding,&sum,e,2u)==
        HIOS_VFS_RECOVERY_STORE_INVALID_BINDING);
@@ -57,19 +65,38 @@ int main(void)
  CHECK(hios_vfs_recovery_store_validate(&s,sizeof(s))==HIOS_VFS_RECOVERY_STORE_OK);
  CHECK(hios_vfs_recovery_store_read_binding(&s,sizeof(s),&binding_out)==
        HIOS_VFS_RECOVERY_STORE_OK);
+ CHECK(binding_out.volume_id==UINT64_C(0x1005));
+ CHECK(binding_out.volume_generation==1u);
  CHECK(binding_out.partition_start_lba==2048u&&
        binding_out.partition_block_count==96u&&binding_out.mount_generation==7u);
+ expected_binding=binding_out;
+ CHECK(hios_vfs_recovery_store_match_binding(&s,sizeof(s),&expected_binding)==
+       HIOS_VFS_RECOVERY_STORE_OK);
+ expected_binding.mount_generation++;
+ CHECK(hios_vfs_recovery_store_match_binding(&s,sizeof(s),&expected_binding)==
+       HIOS_VFS_RECOVERY_STORE_PROVENANCE_MISMATCH);
+ expected_binding=binding_out;expected_binding.volume_id++;
+ CHECK(hios_vfs_recovery_store_match_binding(&s,sizeof(s),&expected_binding)==
+       HIOS_VFS_RECOVERY_STORE_PROVENANCE_MISMATCH);
+ expected_binding=binding_out;expected_binding.volume_generation++;
+ CHECK(hios_vfs_recovery_store_match_binding(&s,sizeof(s),&expected_binding)==
+       HIOS_VFS_RECOVERY_STORE_PROVENANCE_MISMATCH);
  CHECK(hios_vfs_recovery_store_commit(&s,sizeof(s),&binding,&sum,e,2u)==
        HIOS_VFS_RECOVERY_STORE_BAD_STATE);
  CHECK(hios_vfs_recovery_store_init(&s,sizeof(s))==
        HIOS_VFS_RECOVERY_STORE_BAD_STATE);
  /* Caller mutation cannot modify the sealed copy. */
  e[0].target_block=999u;sum.filesystem_uuid[0]=0xffu;
+ binding.volume_id=UINT64_C(0x9999);
  binding.partition_start_lba=99u;
  CHECK(hios_vfs_recovery_store_read_summary(&s,sizeof(s),&out)==
        HIOS_VFS_RECOVERY_STORE_OK);
  CHECK(out.entry_count==2u&&out.last_committed_sequence==12u);
  CHECK(out.filesystem_uuid[0]==0x11u&&out.journal_uuid[15]==0x22u);
+ CHECK(hios_vfs_recovery_store_read_binding(&s,sizeof(s),&binding_out)==
+       HIOS_VFS_RECOVERY_STORE_OK);
+ CHECK(binding_out.volume_id==UINT64_C(0x1005)&&
+       binding_out.partition_start_lba==2048u&&binding_out.mount_generation==7u);
  CHECK(hios_vfs_recovery_store_read_binding(&s,sizeof(s),&binding_out)==
        HIOS_VFS_RECOVERY_STORE_OK);
  CHECK(binding_out.partition_start_lba==2048u&&binding_out.mount_generation==7u);
@@ -83,7 +110,7 @@ int main(void)
        HIOS_VFS_RECOVERY_STORE_OUT_OF_RANGE);
  /* Summary and entry corruption is detected before read-out. */
  memcpy(&saved,&s,sizeof(s));
- s.binding.partition_start_lba^=1u;
+ s.binding.volume_id^=1u;
  CHECK(hios_vfs_recovery_store_validate(&s,sizeof(s))==
        HIOS_VFS_RECOVERY_STORE_INTEGRITY_ERROR);
  CHECK(hios_vfs_recovery_store_read_binding(&s,sizeof(s),&binding_out)==
