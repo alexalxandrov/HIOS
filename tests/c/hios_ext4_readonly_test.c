@@ -26,6 +26,10 @@ static uint8_t replay_scan_workspace[FS_BLOCK_SIZE * 2u];
 static uint8_t replay_replay_io_workspace[FS_BLOCK_SIZE];
 static hios_jbd2_plan_entry_t replay_plan[4];
 static hios_jbd2_plan_entry_t replay_snapshot_entries[4];
+static uint8_t clean_mount_workspace[FS_BLOCK_SIZE * 4u];
+static uint8_t clean_mount_journal_super[HIOS_JBD2_SUPERBLOCK_BYTES];
+static hios_ext4_journal_reader_t clean_mount_reader;
+static hios_ext4_volume_t clean_mount_volume;
 
 #define CHECK(expression) do { \
     ++checks; \
@@ -1638,6 +1642,11 @@ static int test_replay_retries_partial_home_write(void)
     memset(&io,0,sizeof(io));
     CHECK(replay_capture_store(&store,&device,&reader,&binding,3u)==0);
     CHECK(reader.volume.recovery_required==1u);
+    CHECK(hios_ext4_mount_clean_journal(
+        &device, PARTITION_START, PARTITION_BLOCK_COUNT,
+        clean_mount_workspace, sizeof(clean_mount_workspace),
+        clean_mount_journal_super, sizeof(clean_mount_journal_super),
+        &clean_mount_reader, &clean_mount_volume) == HIOS_EXT4_NEEDS_RECOVERY);
     uint8_t expected[FS_BLOCK_SIZE];
     memcpy(expected,fs_block(18u),sizeof(expected));
 
@@ -1671,6 +1680,23 @@ static int test_replay_retries_partial_home_write(void)
     CHECK(replay_get_be32(fs_block(15u)+0x1cu)==0u);
     CHECK(hios_vfs_recovery_store_validate(&store,sizeof(store))==
           HIOS_VFS_RECOVERY_STORE_RETIRED);
+
+    /* Only the clean, empty journal can be mounted after replay. */
+    CHECK(hios_ext4_mount_clean_journal(
+        &device, PARTITION_START, PARTITION_BLOCK_COUNT,
+        clean_mount_workspace, sizeof(clean_mount_workspace),
+        clean_mount_journal_super, sizeof(clean_mount_journal_super),
+        &clean_mount_reader, &clean_mount_volume) == HIOS_EXT4_OK);
+    CHECK(clean_mount_volume.feature_compat == UINT32_C(0x0004));
+    CHECK(clean_mount_volume.recovery_required == 0u);
+    hios_vfs_ext4_backend_t backend;
+    CHECK(hios_vfs_ext4_backend_init(
+        &backend, &clean_mount_volume, clean_mount_workspace,
+        sizeof(clean_mount_workspace)) == HIOS_VFS_OK);
+    CHECK(hios_ext4_mount(
+        &device, PARTITION_START, PARTITION_BLOCK_COUNT,
+        clean_mount_workspace, sizeof(clean_mount_workspace),
+        &(hios_ext4_volume_t){0}) == HIOS_EXT4_UNSUPPORTED);
     return 0;
 }
 static int test_restart_after_jbd2_empty_checkpoint(void)
