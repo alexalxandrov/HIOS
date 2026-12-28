@@ -59,6 +59,21 @@ static hios_block_device_t make_device(void)
     return device;
 }
 
+static hios_block_provider_status_t block_service_disk_write_denied(
+    void *context, uint64_t lba, uint32_t count,
+    const void *buffer, size_t requested, size_t *completed)
+{
+    (void)context; (void)lba; (void)count; (void)buffer; (void)requested;
+    if (completed != NULL) *completed = 0u;
+    return HIOS_BLOCK_PROVIDER_IO_ERROR;
+}
+
+static hios_block_provider_status_t block_service_disk_flush_denied(void *context)
+{
+    (void)context;
+    return HIOS_BLOCK_PROVIDER_IO_ERROR;
+}
+
 static hios_block_provider_status_t block_service_disk_read(
     void *context, uint64_t lba, uint32_t count,
     void *buffer, size_t requested, size_t *completed)
@@ -948,6 +963,9 @@ static int test_internal_journal_reader_and_jbd2_scanner_integration(void)
     provider.block_size = DEVICE_BLOCK_SIZE;
     provider.max_transfer_blocks = 4u;
     provider.read = block_service_disk_read;
+    /* Writes and FLUSH are wired to fail closed; this test grants READ only. */
+    provider.write = block_service_disk_write_denied;
+    provider.flush = block_service_disk_flush_denied;
     CHECK(hios_block_service_init(&block_service, &provider, 1u) ==
           HIOS_BLOCK_SERVICE_OK);
     CHECK(hios_block_service_grant(
