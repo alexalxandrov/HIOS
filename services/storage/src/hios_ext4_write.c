@@ -710,15 +710,15 @@ hios_ext4_status_t hios_ext4_create_file(
 
     const uint32_t gd_free_blocks=read_le16(group_desc+gd_offset+EXT4_GD_FREE_BLOCKS_OFFSET);
     const uint32_t gd_free_inodes=read_le16(group_desc+gd_offset+EXT4_GD_FREE_INODES_OFFSET);
-    if(gd_free_blocks==0u||gd_free_inodes==0u||
-       volume->free_block_count==0u||volume->free_inode_count==0u)
+    if(gd_free_blocks<required_blocks||gd_free_inodes==0u||
+       volume->free_block_count<required_blocks||volume->free_inode_count==0u)
         return HIOS_EXT4_CORRUPT_METADATA;
     write_le16(group_desc+gd_offset+EXT4_GD_FREE_BLOCKS_OFFSET,
-               (uint16_t)(gd_free_blocks-1u));
+               (uint16_t)(gd_free_blocks-required_blocks));
     write_le16(group_desc+gd_offset+EXT4_GD_FREE_INODES_OFFSET,
                (uint16_t)(gd_free_inodes-1u));
     write_le32(super+EXT4_SB_FREE_BLOCKS_OFFSET,
-               volume->free_block_count-1u);
+               volume->free_block_count-required_blocks);
     write_le32(super+EXT4_SB_FREE_INODES_OFFSET,
                volume->free_inode_count-1u);
     write_le32(super+EXT4_SB_INCOMPAT_OFFSET,
@@ -747,7 +747,7 @@ hios_ext4_status_t hios_ext4_create_file(
         verified_entries,HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES,result);
     if(status!=HIOS_EXT4_OK)return status;
 
-    --volume->free_block_count;
+    volume->free_block_count-=required_blocks;
     --volume->free_inode_count;
     reader->volume.free_block_count=volume->free_block_count;
     reader->volume.free_inode_count=volume->free_inode_count;
