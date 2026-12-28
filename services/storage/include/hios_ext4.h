@@ -429,4 +429,16 @@ hios_ext4_status_t hios_ext4_lookup(
     void *workspace,
     size_t workspace_bytes);
 
+/* Resolve one initialized file/directory logical block through a validated
+ * extent tree. Workspace must contain two filesystem blocks. A hole is
+ * reported with physical_block_out=0 and is_hole_out=1. */
+hios_ext4_status_t hios_ext4_inode_map_block(
+    const hios_ext4_volume_t *volume,
+    uint32_t inode_number,
+    uint32_t logical_block,
+    void *workspace,
+    size_t workspace_bytes,
+    uint32_t *physical_block_out,
+    int *is_hole_out);
+
 #endif

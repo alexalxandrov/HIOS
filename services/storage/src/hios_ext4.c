@@ -2116,6 +2116,58 @@ hios_ext4_status_t hios_ext4_readdir(
     return HIOS_EXT4_END_OF_DIRECTORY;
 }
 
+hios_ext4_status_t hios_ext4_inode_map_block(
+    const hios_ext4_volume_t *volume,
+    uint32_t inode_number,
+    uint32_t logical_block,
+    void *workspace,
+    size_t workspace_bytes,
+    uint32_t *physical_block_out,
+    int *is_hole_out)
+{
+    if (physical_block_out == NULL || is_hole_out == NULL ||
+        workspace == NULL)
+        return HIOS_EXT4_BAD_ARGUMENT;
+    *physical_block_out = 0u;
+    *is_hole_out = 1;
+    hios_ext4_status_t status = volume_validate(volume);
+    if (status != HIOS_EXT4_OK) return status;
+    if (workspace_bytes < (size_t)volume->block_size * 2u)
+        return HIOS_EXT4_BUFFER_TOO_SMALL;
+
+    hios_ext4_inode_t inode;
+    status = hios_ext4_inode_read(
+        volume, inode_number, workspace, workspace_bytes, &inode);
+    if (status != HIOS_EXT4_OK) return status;
+    if (inode.size == 0u) return HIOS_EXT4_OK;
+    const uint64_t logical_limit =
+        ceil_div_u64(inode.size, volume->block_size);
+    if ((uint64_t)logical_block >= logical_limit)
+        return HIOS_EXT4_OUT_OF_RANGE;
+
+    hios_ext4_journal_block_validator_t validator;
+    memset(&validator, 0, sizeof(validator));
+    uint8_t *allocation_workspace =
+        (uint8_t *)workspace + volume->block_size;
+    uint32_t physical = 0u;
+    int is_hole = 1;
+    status = extent_map_block(
+        volume, inode.extent_root, logical_block,
+        workspace, volume->block_size,
+        allocation_workspace, volume->block_size,
+        logical_limit, &validator, &physical, &is_hole);
+    if (status != HIOS_EXT4_OK) return status;
+    if (!is_hole) {
+        status = journal_validate_physical_block(
+            volume, physical, allocation_workspace,
+            volume->block_size, &validator);
+        if (status != HIOS_EXT4_OK) return status;
+    }
+    *physical_block_out = physical;
+    *is_hole_out = is_hole;
+    return HIOS_EXT4_OK;
+}
+
 hios_ext4_status_t hios_ext4_lookup(
     const hios_ext4_volume_t *volume,
     uint32_t directory_inode,
