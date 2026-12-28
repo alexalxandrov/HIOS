@@ -564,14 +564,14 @@ jobs:
               echo "Cold QEMU run $run_index/10 did not report the expected client VM fault at the VFS-private snapshot page"
               exit 1
             fi
-            monitor_generation_3="$(grep -F -c 'HIOS_SERVICE_MONITOR label=0x48495354'\'' badge=0xb22 role=2 generation=3 status=0 processed=4'\'' "$serial_log" || true)"
-            monitor_generation_3_server="$(grep -F -c 'HIOS_SERVICE_MONITOR label=0x48495354'\'' badge=0xa11 role=1 generation=3 status=5 processed=4'\'' "$serial_log" || true)"
-            monitor_generation_5="$(grep -F -c 'HIOS_SERVICE_MONITOR label=0x48495354'\'' badge=0xb22 role=2 generation=5 status=0 processed=4'\'' "$serial_log" || true)"
-            monitor_generation_5_server="$(grep -F -c 'HIOS_SERVICE_MONITOR label=0x48495354'\'' badge=0xa11 role=1 generation=5 status=5 processed=4'\'' "$serial_log" || true)"
-            monitor_generation_7="$(grep -F -c 'HIOS_SERVICE_MONITOR label=0x48495354'\'' badge=0xb22 role=2 generation=7 status=0 processed=4'\'' "$serial_log" || true)"
-            monitor_generation_7_server="$(grep -F -c 'HIOS_SERVICE_MONITOR label=0x48495354'\'' badge=0xa11 role=1 generation=7 status=5 processed=4'\'' "$serial_log" || true)"
-            recovery_server="$(grep -F -c 'HIOS_SERVICE_RECOVERY_MONITOR label=0x48495354'\'' badge=0xa11 role=1 generation=3 status=8 processed=5'\'' "$serial_log" || true)"
-            recovery_client="$(grep -F -c 'HIOS_SERVICE_RECOVERY_MONITOR label=0x48495354'\'' badge=0xb22 role=2 generation=4 status=0 processed=1'\'' "$serial_log" || true)"
+            monitor_generation_3="$(grep -F -c "HIOS_SERVICE_MONITOR label=0x48495354 badge=0xb22 role=2 generation=3 status=0 processed=4" "$serial_log" || true)"
+            monitor_generation_3_server="$(grep -F -c "HIOS_SERVICE_MONITOR label=0x48495354 badge=0xa11 role=1 generation=3 status=5 processed=4" "$serial_log" || true)"
+            monitor_generation_5="$(grep -F -c "HIOS_SERVICE_MONITOR label=0x48495354 badge=0xb22 role=2 generation=5 status=0 processed=4" "$serial_log" || true)"
+            monitor_generation_5_server="$(grep -F -c "HIOS_SERVICE_MONITOR label=0x48495354 badge=0xa11 role=1 generation=5 status=5 processed=4" "$serial_log" || true)"
+            monitor_generation_7="$(grep -F -c "HIOS_SERVICE_MONITOR label=0x48495354 badge=0xb22 role=2 generation=7 status=0 processed=4" "$serial_log" || true)"
+            monitor_generation_7_server="$(grep -F -c "HIOS_SERVICE_MONITOR label=0x48495354 badge=0xa11 role=1 generation=7 status=5 processed=4" "$serial_log" || true)"
+            recovery_server="$(grep -F -c "HIOS_SERVICE_RECOVERY_MONITOR label=0x48495354 badge=0xa11 role=1 generation=3 status=8 processed=5" "$serial_log" || true)"
+            recovery_client="$(grep -F -c "HIOS_SERVICE_RECOVERY_MONITOR label=0x48495354 badge=0xb22 role=2 generation=4 status=0 processed=1" "$serial_log" || true)"
             if [[ "$monitor_generation_3" -ne 1 || "$monitor_generation_3_server" -ne 1 ||
                   "$monitor_generation_5" -ne 1 || "$monitor_generation_5_server" -ne 1 ||
                   "$monitor_generation_7" -ne 1 || "$monitor_generation_7_server" -ne 1 ||
