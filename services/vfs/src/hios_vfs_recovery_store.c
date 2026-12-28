@@ -58,7 +58,7 @@ static int valid_snapshot(const hios_ext4_recovery_snapshot_t *sum,
     sum->version!=HIOS_EXT4_RECOVERY_SNAPSHOT_VERSION||
     sum->entry_count!=count||sum->empty>1u||
     sum->reserved[0]||sum->reserved[1]||sum->reserved[2]||
-    sum->journal_blocks_scanned==0u||
+    (!sum->empty&&sum->journal_blocks_scanned==0u)||
     (sum->empty&&(count||sum->transactions_committed))||
     (count&&sum->transactions_committed==0u))return 0;
  for(uint32_t i=0;i<count;i++){
