@@ -218,6 +218,7 @@ Deliverables:
 - The comparison explicitly avoids selecting one permanent root format before equivalent disposable-image tests and project-owner review.
 
 **Exit gate: COMPLETE.** The project owner explicitly accepted ADR-0012 on 2026-12-27, selecting a single primary ext4 volume and rejecting littlefs. FS-05 proceeds under that decision. This acceptance does not authorize a physical-storage driver, EFI/firmware changes or writable mount.
+
 ### Phase FS-05 — implement the selected ext4 read/write filesystem backend
 
 **Status: COMPLETE — bounded writable ext4/JBD2 disposable-image profile (2026-12-28).** The exact test contract, feature masks, geometry limits, transaction ordering, recovery rules and residual scope are recorded in [HIOS bounded writable ext4 profile](HIOS-EXT4-WRITABLE-PROFILE-20261228.md).

@@ -1,6 +1,6 @@
 # ADR-0012: Writable filesystem and primary-volume layout
 
-- **Status:** **ACCEPTED — OWNER DECISION (2026-12-27); IMPLEMENTATION IN PROGRESS**
+- **Status:** **ACCEPTED — OWNER DECISION (2026-12-27); BOUNDED FS-05 PROFILE COMPLETE (2026-12-28); VFS/PRODUCT INTEGRATION IN PROGRESS**
 - **Date:** 2026-12-27
 - **Decision owner:** HIOS project owner
 - **Related:** ADR-0008 (PROPOSED), ADR-0002/0003/0004/0006 (PROPOSED), FS-03 Block Service prototype
@@ -52,8 +52,9 @@ Positive:
 - exact donor review avoids treating public source or a format specification as automatic code-reuse permission.
 
 Costs and risks:
-- ext4/JBD2 correctness, transaction scanning/replay, metadata checksums, extents, directories, allocation, formatting and recovery remain substantial implementation work;
-- ext4 is not yet mounted or writable by HIOS;
+- the current writable backend is a constrained one-group correctness prototype, not a full ext4 implementation or target-scale general-purpose data volume;
+- multi-group formatting is implemented, but multi-group mutation is still rejected; create/unlink are limited to root-level regular files with one extent and at most one 1KiB data block;
+- the runtime VFS TCB still uses a read-only fixture path; application-facing writable RPC, session rights, namespace confinement and quotas remain FS-06 work;
 - a single filesystem volume increases the impact of its failure and makes recovery/backup important;
 - the EFI System Partition remains separate and must never be modified without explicit authorization;
 - GPL-2.0 donor components may be rejected after exact review.
