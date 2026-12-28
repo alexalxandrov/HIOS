@@ -1,0 +1,88 @@
+/* HIOS bounded ext4/JBD2 mutation prototype. SPDX-License-Identifier: MIT. */
+#ifndef HIOS_EXT4_WRITE_H
+#define HIOS_EXT4_WRITE_H
+#include <stddef.h>
+#include <stdint.h>
+#include "hios_ext4.h"
+
+#define HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES 8u
+#define HIOS_EXT4_WRITE_MAX_ORDERED_BLOCKS 4u
+
+typedef struct {
+    uint32_t target_block;
+    const void *block_bytes;
+} hios_ext4_write_block_t;
+
+typedef struct {
+    uint32_t ordered_blocks_written;
+    uint32_t metadata_blocks_journaled;
+    uint32_t metadata_blocks_checkpointed;
+    uint32_t transaction_sequence;
+    uint32_t durable_flushes;
+} hios_ext4_write_result_t;
+
+/*
+ * Commit one bounded, single-descriptor JBD2 v2 transaction.
+ *
+ * Ordered data blocks must be currently free in the allocation bitmap; they
+ * are written and flushed before the metadata commit. Metadata targets must
+ * already be allocated and must not alias the internal journal.
+ *
+ * The function sets ext4 RECOVER and flushes before the first home-data write,
+ * writes descriptor/data/commit and flushes, publishes s_start and flushes,
+ * independently rescans and verifies the transaction, checkpoints home
+ * blocks and flushes, marks the journal empty and flushes, then clears RECOVER
+ * and flushes. On any failure after RECOVER is set, the caller must stop using
+ * the in-memory volume and run the recovery path before another mount.
+ *
+ * All buffers are caller-owned, mutually disjoint and private to the
+ * filesystem service. workspace_bytes must hold four filesystem blocks;
+ * reader->workspace is separate. The callback must be bound to the same
+ * partition and provide full-block writes plus durable FLUSH.
+ */
+hios_ext4_status_t hios_ext4_journal_commit_blocks(
+    hios_ext4_volume_t *volume,
+    hios_ext4_journal_reader_t *reader,
+    const hios_ext4_write_block_t *ordered_blocks,
+    uint32_t ordered_count,
+    const hios_ext4_write_block_t *metadata_blocks,
+    uint32_t metadata_count,
+    hios_ext4_write_fs_block_fn write_fs_block,
+    hios_ext4_flush_fn flush,
+    void *write_context,
+    void *workspace,
+    size_t workspace_bytes,
+    hios_jbd2_plan_entry_t *candidate_entries,
+    uint32_t candidate_capacity,
+    hios_jbd2_plan_entry_t *verified_entries,
+    uint32_t verified_capacity,
+    hios_ext4_write_result_t *result);
+
+/*
+ * First mutation primitive for the selected single-group, 1-KiB ext4 profile:
+ * create a regular file in the root directory with one initialized extent
+ * and at most one filesystem block of contents. File data uses ordered mode;
+ * metadata is committed through the JBD2 writer above.
+ *
+ * The workspace is 13 filesystem blocks: 2 scratch + 6 metadata images +
+ * 1 ordered-data image + 4 journal-writer scratch blocks. The two plan arrays
+ * hold HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES entries each and must be disjoint.
+ */
+hios_ext4_status_t hios_ext4_create_file(
+    hios_ext4_volume_t *volume,
+    hios_ext4_journal_reader_t *reader,
+    const char *name,
+    size_t name_length,
+    const void *data,
+    size_t data_length,
+    hios_ext4_write_fs_block_fn write_fs_block,
+    hios_ext4_flush_fn flush,
+    void *write_context,
+    void *workspace,
+    size_t workspace_bytes,
+    hios_jbd2_plan_entry_t *candidate_entries,
+    hios_jbd2_plan_entry_t *verified_entries,
+    uint32_t *inode_number_out,
+    hios_ext4_write_result_t *result);
+
+#endif
