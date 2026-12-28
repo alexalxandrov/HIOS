@@ -300,7 +300,6 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
     uint8_t staging[HIOS_BLOCK_TCB_TEST_BLOCK_SIZE];
     uint64_t full_sequence = 0u;
     uint64_t read_sequence = 0u;
-    uint64_t vfs_request_sequence = 0u;
     uint64_t vfs_read_sequence = 0u;
     uint8_t vfs_info_seen = 0u;
     for (;;) {
@@ -341,18 +340,15 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
                 hios_block_tcb_fail(shared, 8u);
             ++read_sequence;
         } else if (badge == HIOS_BLOCK_TCB_VFS_READ_CLIENT_BADGE) {
-            if (request.session != vfs_read_session ||
-                request.sequence != vfs_request_sequence + 1u ||
-                vfs_request_sequence >=
-                    HIOS_BLOCK_TCB_VFS_READ_MAX_REQUESTS + 1u)
+            if (request.session != vfs_read_session)
                 hios_block_tcb_fail(shared, 10u);
-            ++vfs_request_sequence;
             if (request.opcode == HIOS_BLOCK_SERVICE_OP_INFO) {
                 if (vfs_info_seen != 0u || request.sequence != 1u)
                     hios_block_tcb_fail(shared, 13u);
                 vfs_info_seen = 1u;
             } else if (request.opcode == HIOS_BLOCK_SERVICE_OP_READ) {
                 if (vfs_info_seen == 0u ||
+                    request.sequence != vfs_read_sequence + 2u ||
                     vfs_read_sequence >= HIOS_BLOCK_TCB_VFS_READ_MAX_REQUESTS)
                     hios_block_tcb_fail(shared, 14u);
                 ++vfs_read_sequence;
@@ -408,7 +404,6 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
     if (full_sequence != HIOS_BLOCK_TCB_FULL_REQUEST_COUNT ||
         read_sequence != HIOS_BLOCK_TCB_READ_REQUEST_COUNT ||
         vfs_info_seen != 1u ||
-        vfs_request_sequence != vfs_read_sequence + 1u ||
         vfs_read_sequence == 0u ||
         vfs_read_sequence > HIOS_BLOCK_TCB_VFS_READ_MAX_REQUESTS)
         hios_block_tcb_fail(shared, 12u);
