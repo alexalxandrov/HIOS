@@ -27,6 +27,7 @@ typedef struct {
     uint32_t transport_status;
     uint64_t marker;
     uint64_t session;
+    uint64_t read_session;
     uint64_t sequence;
     uint32_t data_bytes;
     uint32_t reserved;
