@@ -1167,7 +1167,8 @@ hios_ext4_status_t hios_ext4_create_directory(
     uint8_t *root_directory=updates+(size_t)bs*3u;
     uint8_t *group_desc=updates+(size_t)bs*4u;
     uint8_t *super=updates+(size_t)bs*5u;
-    uint8_t *root_inode_table=updates+(size_t)bs*6u;
+    /* Reuse the first scratch block after parsing; +8 blocks belongs to ordered data. */
+    uint8_t *root_inode_table=(uint8_t *)workspace;
     uint8_t *ordered_data=(uint8_t *)workspace+(size_t)bs*8u;
     void *transaction_workspace=(uint8_t *)workspace+(size_t)bs*12u;
 
