@@ -419,10 +419,10 @@ static int test_committed_transaction_recovers_after_home_write_failure(void)
     CHECK(open_clean(&device,clean_workspace,journal_super,
                      &reader,&volume,&audit)==0);
 
-    /* Calls 1..7 are format writes. In create: 8=RECOVER, 9=data,
-       10=descriptor, 11..16=journal data, 17=commit, 18=s_start,
-       19=first home metadata block. Fail exactly at that checkpoint. */
-    io.partial_write_call=19u;
+    /* Calls 1..11 are multi-group format writes. In create: 12=RECOVER,
+       13=data, 14=descriptor, 15..20=journal data, 21=commit,
+       22=s_start, 23=first home metadata block. Fail at that checkpoint. */
+    io.partial_write_call=23u;
     CHECK(hios_ext4_create_file(
         &volume,&reader,"recover.txt",11u,payload,sizeof(payload)-1u,
         memory_write,memory_flush,&io,write_workspace,sizeof(write_workspace),
