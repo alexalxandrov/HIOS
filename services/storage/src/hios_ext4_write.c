@@ -496,7 +496,7 @@ static void make_new_extent_inode(
 
 static hios_ext4_status_t add_root_dirent(
     uint8_t *directory,uint32_t block_size,uint32_t inode,
-    const char *name,size_t name_length)
+    const char *name,size_t name_length,uint8_t file_type)
 {
     const uint32_t needed=align4(8u+(uint32_t)name_length);
     uint32_t offset=0u;
@@ -512,7 +512,7 @@ static hios_ext4_status_t add_root_dirent(
         if(old_inode==0u&&rec_len>=needed){
             write_le32(entry,inode);
             entry[6]=(uint8_t)name_length;
-            entry[7]=EXT4_DIRENT_TYPE_REGULAR;
+            entry[7]=file_type;
             memcpy(entry+8u,name,name_length);
             memset(entry+8u+name_length,0,rec_len-8u-(uint32_t)name_length);
             return HIOS_EXT4_OK;
@@ -526,7 +526,7 @@ static hios_ext4_status_t add_root_dirent(
             write_le32(created,inode);
             write_le16(created+4u,(uint16_t)remainder);
             created[6]=(uint8_t)name_length;
-            created[7]=EXT4_DIRENT_TYPE_REGULAR;
+            created[7]=file_type;
             memcpy(created+8u,name,name_length);
             return HIOS_EXT4_OK;
         }
@@ -705,7 +705,7 @@ hios_ext4_status_t hios_ext4_create_file(
                           (uint32_t)data_length,new_block,
                           (uint16_t)required_blocks);
 
-    status=add_root_dirent(directory,bs,new_inode,name,name_length);
+    status=add_root_dirent(directory,bs,new_inode,name,name_length,EXT4_DIRENT_TYPE_REGULAR);
     if(status!=HIOS_EXT4_OK)return status;
 
     const uint32_t gd_free_blocks=read_le16(group_desc+gd_offset+EXT4_GD_FREE_BLOCKS_OFFSET);
