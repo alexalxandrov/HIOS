@@ -130,9 +130,6 @@ typedef struct {
     hios_ext4_journal_inode_info_t info;
     void *workspace;
     size_t workspace_bytes;
-    uint32_t cached_block_bitmap_group;
-    uint8_t cached_block_bitmap_valid;
-    uint8_t cached_block_bitmap[HIOS_EXT4_MAX_BLOCK_SIZE];
 } hios_ext4_journal_reader_t;
 
 typedef struct {
