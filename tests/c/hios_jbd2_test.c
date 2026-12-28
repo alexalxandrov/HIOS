@@ -1153,6 +1153,23 @@ static int test_latest_revoke_wins_across_sequence_wrap(void)
     return 0;
 }
 
+static int test_initialize_empty_superblock(void)
+{
+    uint8_t raw[HIOS_JBD2_SUPERBLOCK_BYTES];
+    uint8_t uuid[16];
+    hios_jbd2_superblock_info_t info;
+    memset(uuid, 0x39, sizeof(uuid));
+    memset(raw, 0xa5, sizeof(raw));
+    CHECK(hios_jbd2_initialize_empty_superblock(
+        raw, sizeof(raw), 1024u, 128u, uuid, 1u, &info) == HIOS_JBD2_OK);
+    CHECK(info.start_block == 0u && info.sequence == 1u);
+    CHECK(info.block_size == 1024u && info.max_length_blocks == 128u);
+    CHECK(info.checksum_verified == 1u && info.error_code == 0u);
+    CHECK(memcmp(info.uuid, uuid, sizeof(uuid)) == 0);
+    CHECK(hios_jbd2_scan_log == hios_jbd2_scan_log); /* symbol remains linked */
+    return 0;
+}
+
 static int test_mark_empty_after_replay(void)
 {
     uint8_t raw[HIOS_JBD2_SUPERBLOCK_BYTES];
@@ -1229,7 +1246,8 @@ int main(void)
         test_manifest_requires_a_destination_validator() != 0 ||
         test_manifest_rejects_data_target_denied_by_policy() != 0 ||
         test_filesystem_block_zero_is_a_valid_target_and_revoke() != 0 ||
-        test_mark_empty_after_replay() != 0)
+        test_mark_empty_after_replay() != 0 ||
+        test_initialize_empty_superblock() != 0)
         return 1;
     printf("HIOS_JBD2_SUPERBLOCK_TEST_PASS checks=%u\n", checks);
     return 0;

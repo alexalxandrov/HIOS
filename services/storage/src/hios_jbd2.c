@@ -226,6 +226,48 @@ hios_jbd2_status_t hios_jbd2_mark_empty_after_replay(
     return HIOS_JBD2_OK;
 }
 
+hios_jbd2_status_t hios_jbd2_initialize_empty_superblock(
+    void *bytes,
+    size_t bytes_available,
+    uint32_t block_size,
+    uint32_t journal_length_blocks,
+    const uint8_t uuid[16],
+    uint32_t sequence,
+    hios_jbd2_superblock_info_t *result)
+{
+    if (bytes == NULL || uuid == NULL || result == NULL ||
+        bytes_available < HIOS_JBD2_SUPERBLOCK_BYTES ||
+        !is_supported_block_size(block_size) ||
+        journal_length_blocks < 8u ||
+        journal_length_blocks > HIOS_JBD2_MAX_SCAN_BLOCKS ||
+        sequence == 0u)
+        return HIOS_JBD2_BAD_ARGUMENT;
+
+    uint8_t *raw = bytes;
+    memset(raw, 0, HIOS_JBD2_SUPERBLOCK_BYTES);
+    write_be32(raw + 0x00u, HIOS_JBD2_MAGIC);
+    write_be32(raw + 0x04u, HIOS_JBD2_SUPERBLOCK_V2);
+    write_be32(raw + 0x0cu, block_size);
+    write_be32(raw + 0x10u, journal_length_blocks);
+    write_be32(raw + 0x14u, 1u); /* first log block follows the superblock */
+    write_be32(raw + 0x18u, sequence);
+    write_be32(raw + 0x1cu, 0u); /* empty log */
+    write_be32(raw + 0x20u, 0u); /* no journal error */
+    write_be32(raw + 0x28u,
+        HIOS_JBD2_INCOMPAT_REVOKE | HIOS_JBD2_INCOMPAT_CSUM_V2);
+    memcpy(raw + 0x30u, uuid, 16u);
+    write_be32(raw + 0x40u, 1u); /* one internal journal user */
+    raw[0x50u] = 4u; /* CRC32C */
+    write_be32(raw + 0x58u, 1u); /* empty-log head */
+    write_be32(raw + HIOS_JBD2_SUPERBLOCK_CHECKSUM_OFFSET, 0u);
+    write_be32(raw + HIOS_JBD2_SUPERBLOCK_CHECKSUM_OFFSET,
+               jbd2_superblock_crc32c(raw));
+
+    return hios_jbd2_parse_superblock(
+        raw, HIOS_JBD2_SUPERBLOCK_BYTES, block_size,
+        (uint64_t)journal_length_blocks * block_size, uuid, result);
+}
+
 #define JBD2_TAG_FLAG_ESCAPE UINT32_C(0x00000001)
 #define JBD2_TAG_FLAG_SAME_UUID UINT32_C(0x00000002)
 #define JBD2_TAG_FLAG_DELETED UINT32_C(0x00000004)

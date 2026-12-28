@@ -85,6 +85,18 @@ hios_jbd2_status_t hios_jbd2_parse_superblock(
     const uint8_t expected_uuid[16],
     hios_jbd2_superblock_info_t *result);
 
+/* Initialize a minimal empty internal JBD2 v2 journal superblock with
+ * REVOKE + checksum-v2. Returns only after reparsing the generated record. */
+hios_jbd2_status_t hios_jbd2_initialize_empty_superblock(
+    void *bytes,
+    size_t bytes_available,
+    uint32_t block_size,
+    uint32_t journal_length_blocks,
+    const uint8_t uuid[16],
+    uint32_t sequence,
+    hios_jbd2_superblock_info_t *result);
+
+
 /*
  * Prepare a verified JBD2 v2 superblock for the EMPTY state after the caller
  * has replayed every committed DATA entry and durably flushed all home blocks.
