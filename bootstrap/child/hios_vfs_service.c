@@ -240,24 +240,30 @@ static int hios_vfs_service_private_store_probe(void)
     entry.disposition = HIOS_JBD2_PLAN_DISPOSITION_ACTIVE;
     if (hios_vfs_recovery_store_commit(
             store, 4096u, &summary, &entry, 1u) !=
+            HIOS_VFS_RECOVERY_STORE_OK ||
+        hios_vfs_recovery_store_validate(store, 4096u) !=
             HIOS_VFS_RECOVERY_STORE_OK)
         return -2;
 
-    /* Prove copy-in isolation by mutating the caller-owned source objects. */
+    /* Prove copy-in isolation and seal stability after source mutation. */
     entry.target_block = 99u;
     summary.filesystem_uuid[0] = 0xffu;
     if (store->summary.filesystem_uuid[0] != 0x41u ||
         store->summary.journal_uuid[15] != 0x42u ||
         store->summary.entry_count != 1u ||
         store->entries[0].target_block != 7u ||
-        store->entries[0].kind != HIOS_JBD2_PLAN_DATA)
+        store->entries[0].kind != HIOS_JBD2_PLAN_DATA ||
+        hios_vfs_recovery_store_validate(store, 4096u) !=
+            HIOS_VFS_RECOVERY_STORE_OK)
         return -3;
 
     if (hios_vfs_recovery_store_clear(store, 4096u) !=
             HIOS_VFS_RECOVERY_STORE_OK ||
-        store->state != HIOS_VFS_RECOVERY_STORE_STATE_EMPTY ||
+        store->state != HIOS_VFS_RECOVERY_STORE_STATE_RETIRED ||
         store->summary.magic != 0u ||
-        store->entries[0].kind != 0u)
+        store->entries[0].kind != 0u ||
+        hios_vfs_recovery_store_commit(store, 4096u, &summary, &entry, 1u) !=
+            HIOS_VFS_RECOVERY_STORE_RETIRED)
         return -4;
 
     return 0;
