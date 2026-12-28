@@ -184,6 +184,25 @@ static int test_create_file_checkpoint_and_readback(void)
             mapped_block,mapped_hole,(unsigned)bytes_read,
             (unsigned)(sizeof(payload)-1u),
             readback[0],readback[1],readback[2],readback[3]);
+        const uint8_t *raw_inode=disk+(size_t)PARTITION_START*DEVICE_BLOCK_SIZE+
+            6u*FS_BLOCK_SIZE+256u;
+        fprintf(stderr,"RAW_INODE mode=%04x flags=%08x size=%u links=%u "
+            "extent_magic=%04x entries=%u max=%u depth=%u logical=%u "
+            "length=%u physical=%u data=%02x%02x%02x%02x\\n",
+            (unsigned)((uint16_t)raw_inode[0]|((uint16_t)raw_inode[1]<<8)),
+            get_le32(raw_inode+32u),get_le32(raw_inode+4u),
+            (unsigned)((uint16_t)raw_inode[26]|((uint16_t)raw_inode[27]<<8)),
+            (unsigned)((uint16_t)raw_inode[40]|((uint16_t)raw_inode[41]<<8)),
+            (unsigned)((uint16_t)raw_inode[42]|((uint16_t)raw_inode[43]<<8)),
+            (unsigned)((uint16_t)raw_inode[44]|((uint16_t)raw_inode[45]<<8)),
+            (unsigned)((uint16_t)raw_inode[46]|((uint16_t)raw_inode[47]<<8)),
+            get_le32(raw_inode+52u),
+            (unsigned)((uint16_t)raw_inode[56]|((uint16_t)raw_inode[57]<<8)),
+            get_le32(raw_inode+60u),
+            disk[(size_t)PARTITION_START*DEVICE_BLOCK_SIZE+150u*FS_BLOCK_SIZE],
+            disk[(size_t)PARTITION_START*DEVICE_BLOCK_SIZE+150u*FS_BLOCK_SIZE+1u],
+            disk[(size_t)PARTITION_START*DEVICE_BLOCK_SIZE+150u*FS_BLOCK_SIZE+2u],
+            disk[(size_t)PARTITION_START*DEVICE_BLOCK_SIZE+150u*FS_BLOCK_SIZE+3u]);
     }
     CHECK(inode_status==HIOS_EXT4_OK);
     CHECK(map_status==HIOS_EXT4_OK);
