@@ -352,9 +352,16 @@ static int test_create_file_checkpoint_and_readback(void)
     uint8_t overwrite_readback[sizeof(replacement)];
     memset(overwrite_readback,0,sizeof(overwrite_readback));
     bytes_read=0u;
-    CHECK(hios_ext4_read(&remounted_volume,found_inode,0u,overwrite_readback,
+    const hios_ext4_status_t overwrite_read_status=hios_ext4_read(
+        &remounted_volume,found_inode,0u,overwrite_readback,
         sizeof(overwrite_readback),&bytes_read,clean_workspace,
-        FS_BLOCK_SIZE*4u)==HIOS_EXT4_OK);
+        FS_BLOCK_SIZE*4u);
+    if(overwrite_read_status!=HIOS_EXT4_OK)
+        fprintf(stderr,"OVERWRITE_READ_STATUS=%d inode=%u new_block=%u bytes=%u size=%llu flags=%x\\n",
+            (int)overwrite_read_status,found_inode,overwritten_block,
+            (unsigned)bytes_read,(unsigned long long)remounted_volume.free_block_count,
+            (unsigned)remounted_volume.feature_incompat);
+    CHECK(overwrite_read_status==HIOS_EXT4_OK);
     CHECK(bytes_read==sizeof(replacement)-1u);
     CHECK(memcmp(overwrite_readback,replacement,bytes_read)==0);
     CHECK(export_partition_image(
