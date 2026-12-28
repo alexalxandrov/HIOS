@@ -5121,7 +5121,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                     printf("HIOS_VFS_RPC_STALL event=%" PRIuPTR
                            " marker1=0x%08" PRIx32 " status1=%" PRId32
                            " client1=0x%016" PRIx64
-                           " observer2=map_failed server=0x%016" PRIx64 "\\\\n",
+                           " observer2=map_failed server=0x%016" PRIx64 "\\n",
                            (uintptr_t)event_index, marker_1, status_1,
                            client_1, server_status);
                     HIOS_SERVICE_FAIL_CLEANUP();
@@ -5133,7 +5133,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                        " marker1=0x%08" PRIx32 " status1=%" PRId32
                        " client1=0x%016" PRIx64 " marker2=0x%08" PRIx32
                        " status2=%" PRId32 " client2=0x%016" PRIx64
-                       " server=0x%016" PRIx64 "\\\\n",
+                       " server=0x%016" PRIx64 "\\n",
                        (uintptr_t)event_index, marker_1, status_1, client_1,
                        (uint32_t)vfs_observer_2->reserved,
                        vfs_observer_2->transport_status,
