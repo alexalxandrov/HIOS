@@ -5,6 +5,7 @@
 #include "hios_vfs_recovery_store.h"
 #include "hios_vfs_recovery_capture.h"
 #include "hios_vfs_recovery_replay.h"
+#include "hios_vfs_ext4_backend.h"
 
 #include <stdint.h>
 #include <stdio.h>
