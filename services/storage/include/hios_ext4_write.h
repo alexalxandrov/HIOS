@@ -112,6 +112,62 @@ hios_ext4_status_t hios_ext4_overwrite_file(
     hios_ext4_write_result_t *result);
 
 /*
+ * Create a single-block child directory directly under the ext4 root.
+ * The bounded v1 implementation allocates the new inode and directory block
+ * from block group zero and commits parent/child link counts, bitmaps,
+ * descriptor counters and the root directory entry in one JBD2 transaction.
+ */
+hios_ext4_status_t hios_ext4_create_directory(
+    hios_ext4_volume_t *volume,
+    hios_ext4_journal_reader_t *reader,
+    const char *name,
+    size_t name_length,
+    hios_ext4_write_fs_block_fn write_fs_block,
+    hios_ext4_flush_fn flush,
+    void *write_context,
+    void *workspace,
+    size_t workspace_bytes,
+    hios_jbd2_plan_entry_t *candidate_entries,
+    hios_jbd2_plan_entry_t *verified_entries,
+    uint32_t *inode_number_out,
+    hios_ext4_write_result_t *result);
+
+/*
+ * Remove an empty root-level child directory. Directories containing any
+ * child other than "." and ".." are rejected with HIOS_EXT4_NOT_EMPTY.
+ */
+hios_ext4_status_t hios_ext4_remove_directory(
+    hios_ext4_volume_t *volume,
+    hios_ext4_journal_reader_t *reader,
+    const char *name,
+    size_t name_length,
+    hios_ext4_write_fs_block_fn write_fs_block,
+    hios_ext4_flush_fn flush,
+    void *write_context,
+    void *workspace,
+    size_t workspace_bytes,
+    hios_jbd2_plan_entry_t *candidate_entries,
+    hios_jbd2_plan_entry_t *verified_entries,
+    hios_ext4_write_result_t *result);
+
+/* Rename one root-level regular file without changing its inode or data. */
+hios_ext4_status_t hios_ext4_rename_file(
+    hios_ext4_volume_t *volume,
+    hios_ext4_journal_reader_t *reader,
+    const char *old_name,
+    size_t old_name_length,
+    const char *new_name,
+    size_t new_name_length,
+    hios_ext4_write_fs_block_fn write_fs_block,
+    hios_ext4_flush_fn flush,
+    void *write_context,
+    void *workspace,
+    size_t workspace_bytes,
+    hios_jbd2_plan_entry_t *candidate_entries,
+    hios_jbd2_plan_entry_t *verified_entries,
+    hios_ext4_write_result_t *result);
+
+/*
  * Append bytes to a root-level regular file using the same bounded COW
  * transaction as overwrite. replacement_buffer is caller-owned scratch/data
  * storage and must hold the resulting file (up to four 1-KiB blocks); it is
