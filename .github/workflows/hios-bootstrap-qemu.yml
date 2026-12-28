@@ -453,7 +453,7 @@ jobs:
             'HIOS_SERVICE_GENERATION_READY generation=5 expected_private_fault=0 stale_cap_revoked=1'
             'HIOS_NOTIFICATION_EVENT_READY generation=3 badge=0xc33 asynchronous=1'
             'HIOS_NOTIFICATION_EVENT_READY generation=5 badge=0xc33 asynchronous=1'
-            'HIOS_SUPERVISOR_FAULT role=client event=private_vspace_fault'
+            'HIOS_SUPERVISOR_FAULT role=client event=vfs_private_snapshot_unmapped'
             'HIOS_SUPERVISOR_RESTART_READY services=2 generations=3,4,5 fault_recovered=1 stale_cap_revoked=1 stale_generation_rejected=1 independent_client_restart=1 original_server_preserved=1 cleanup=1'
             'HIOS_SERVICE_CLIENT_POOL_FINAL_REVOKE generation=4 descendants=0'
             'HIOS_SERVICE_CLIENT_POOL_FINAL_REVOKE generation=5 descendants=0'
