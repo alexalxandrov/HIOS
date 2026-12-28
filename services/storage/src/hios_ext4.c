@@ -1545,7 +1545,8 @@ int hios_ext4_journal_reader_validate_data_target(
 {
     hios_ext4_journal_reader_t *reader = context;
     if (reader == NULL || reader->magic != UINT32_C(0x484a5231) ||
-        reader->workspace == NULL)
+        reader->workspace == NULL ||
+        reader->workspace_bytes < reader->volume.block_size)
         return -1;
 
     const hios_ext4_volume_t *volume = &reader->volume;
@@ -1561,28 +1562,25 @@ int hios_ext4_journal_reader_validate_data_target(
     if (group_number >= volume->group_count)
         return -1;
 
-    if (reader->cached_block_bitmap_valid == 0u ||
-        reader->cached_block_bitmap_group != group_number) {
-        hios_ext4_group_info_t group_info;
-        hios_ext4_status_t status = hios_ext4_group_audit(
+    /*
+     * Keep the reader small enough for a protected service stack. Re-read
+     * the one group bitmap into caller-owned workspace rather than embedding
+     * a 4 KiB bitmap cache in every journal-reader object.
+     */
+    hios_ext4_group_info_t group_info;
+    if (hios_ext4_group_audit(
             volume, group_number, reader->workspace,
-            reader->workspace_bytes, &group_info);
-        if (status != HIOS_EXT4_OK)
-            return -1;
-        status = read_fs_block(
-            volume, group_info.block_bitmap_block,
-            reader->workspace, reader->workspace_bytes);
-        if (status != HIOS_EXT4_OK)
-            return -1;
-        memcpy(reader->cached_block_bitmap, reader->workspace,
-               volume->block_size);
-        reader->cached_block_bitmap_group = group_number;
-        reader->cached_block_bitmap_valid = 1u;
-    }
+            reader->workspace_bytes, &group_info) != HIOS_EXT4_OK)
+        return -1;
+    if (read_fs_block(
+            volume, group_info.block_bitmap_block, reader->workspace,
+            reader->workspace_bytes) != HIOS_EXT4_OK)
+        return -1;
 
     const uint32_t group_bit =
         (uint32_t)(relative % volume->blocks_per_group);
-    return bitmap_bit_is_set(reader->cached_block_bitmap, group_bit) ? 0 : -1;
+    return bitmap_bit_is_set((const uint8_t *)reader->workspace, group_bit)
+        ? 0 : -1;
 }
 
 int hios_ext4_journal_reader_read_block(
