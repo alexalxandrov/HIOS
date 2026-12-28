@@ -714,9 +714,20 @@ static int test_copy_on_write_recovery_boundaries(void)
         const uint8_t *expected=scenario==0u?original:replacement;
         const size_t expected_length=scenario==0u
             ? sizeof(original)-1u : sizeof(replacement)-1u;
-        CHECK(hios_ext4_read(&remounted_volume,found,0u,readback,
-            expected_length,&bytes_read,clean_workspace,
-            sizeof(clean_workspace))==HIOS_EXT4_OK);
+        const hios_ext4_status_t cow_read_status=hios_ext4_read(
+            &remounted_volume,found,0u,readback,expected_length,&bytes_read,
+            clean_workspace,sizeof(clean_workspace));
+        if(cow_read_status!=HIOS_EXT4_OK){
+            hios_ext4_inode_t cow_inode;
+            const hios_ext4_status_t cow_inode_status=hios_ext4_inode_read(
+                &remounted_volume,found,clean_workspace,
+                sizeof(clean_workspace),&cow_inode);
+            fprintf(stderr,"COW_RECOVERY_READ_STATUS=%d scenario=%u offset=%u inode_status=%d inode_size=%llu blocks=%u old_block=%u new_block=%u expected=%zu bytes=%zu\\n",
+                (int)cow_read_status,scenario,offsets[scenario],
+                (int)cow_inode_status,(unsigned long long)cow_inode.size,
+                cow_inode.blocks_512,old_block,new_block,expected_length,bytes_read);
+        }
+        CHECK(cow_read_status==HIOS_EXT4_OK);
         CHECK(bytes_read==expected_length);
         CHECK(memcmp(readback,expected,expected_length)==0);
         if(scenario==0u)CHECK(new_block==old_block);
