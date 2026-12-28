@@ -1069,7 +1069,8 @@ jobs:
               'HIOS_BLOCK_SERVICE_TCB_CONFIGURED role=block generation=7 cspace_slots=16 separate_vspace=1 private_ipc=1 receive_only_endpoint=1 staging=bounded' \
               'HIOS_BLOCK_SERVICE_TCB_READY role=block generation=7 separate_cspace=1 separate_vspace=1 badge_bound=1 session_generation=1 image=ram_only' \
               'HIOS_BLOCK_SERVICE_CLIENT_SEL4_TRANSPORT_PASS read=1 badge=0xc10 session_rights=READ endpoint_call=1 staging=private sequence=1' \
-              'HIOS_BLOCK_SERVICE_RPC_PASS requests=9 info=1 read=3 write=1 flush=1 volume_boundary=1 badge_bound=1 durable_epoch=1 read_only_adapter=1 vfs_read=1' \
+              'HIOS_VFS_EXT4_BLOCK_SERVICE_PROBE_PASS block_size=1024 fs_blocks=2 groups=1 reads=2 badge=0xd20 session_rights=READ' \
+              'HIOS_BLOCK_SERVICE_RPC_PASS requests=10 info=1 read=3 write=1 flush=1 volume_boundary=1 badge_bound=1 durable_epoch=1 read_only_adapter=1 vfs_read=2 ext4_probe=1' \
               'HIOS_BLOCK_SERVICE_TCB_PASS role=block separate_cspace=1 separate_vspace=1 receive_only_endpoint=1 request_page=bounded read=1 write=1 flush=1 cleanup=1 resources_zero=1 physical_device_access=0' \
               'ACPI: RSDT' \
               'ACPI: MADT' \

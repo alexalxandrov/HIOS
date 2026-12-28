@@ -8,7 +8,7 @@
 #include "hios_vfs_recovery_store.h"
 #include "hios_block.h"
 #include "hios_ext4.h"
-#include "hios_block_service_tcb.h
+#include "hios_block_service_tcb.h"
 
 #define HIOS_VFS_SERVICE_CNODE_RADIX 4u
 #define HIOS_VFS_SERVICE_ENDPOINT_SLOT 1u
