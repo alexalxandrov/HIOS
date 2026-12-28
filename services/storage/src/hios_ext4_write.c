@@ -937,6 +937,7 @@ hios_ext4_status_t hios_ext4_overwrite_file(
        read_le32(raw_inode+0x04u)!=inode.size||
        read_le32(raw_inode+0x20u)!=EXT4_INODE_EXTENTS)
         return HIOS_EXT4_CORRUPT_METADATA;
+    write_le32(raw_inode+0x04u,(uint32_t)data_length);
     write_le32(raw_inode+0x3cu,new_block);
 
     memset(ordered_data,0,bs);
