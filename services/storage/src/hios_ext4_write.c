@@ -730,15 +730,14 @@ hios_ext4_status_t hios_ext4_create_file(
     for(uint32_t block_index=0u;block_index<required_blocks;block_index++){
         ordered[block_index].target_block=new_block+block_index;
         ordered[block_index].block_bytes=ordered_data+(size_t)block_index*bs;
-        ordered[block_index].target_is_allocated=0u;
     }
     const hios_ext4_write_block_t metadata[6]={
-        {group.block_bitmap_block,block_bitmap,0u,{0u,0u,0u}},
-        {group.inode_bitmap_block,inode_bitmap,0u,{0u,0u,0u}},
-        {inode_table_block,inode_table,0u,{0u,0u,0u}},
-        {root_dir_block,directory,0u,{0u,0u,0u}},
-        {gd_block,group_desc,0u,{0u,0u,0u}},
-        {sb_block,super,0u,{0u,0u,0u}}
+        {group.block_bitmap_block,block_bitmap},
+        {group.inode_bitmap_block,inode_bitmap},
+        {inode_table_block,inode_table},
+        {root_dir_block,directory},
+        {gd_block,group_desc},
+        {sb_block,super}
     };
     status=hios_ext4_journal_commit_blocks(
         volume,reader,ordered,required_blocks,metadata,6u,
@@ -989,12 +988,12 @@ hios_ext4_status_t hios_ext4_unlink_file(
         read_le32(super+EXT4_SB_INCOMPAT_OFFSET)|EXT4_RECOVER);
 
     const hios_ext4_write_block_t metadata[6]={
-        {group.block_bitmap_block,block_bitmap,0u,{0u,0u,0u}},
-        {group.inode_bitmap_block,inode_bitmap,0u,{0u,0u,0u}},
-        {inode_table_block,inode_table,0u,{0u,0u,0u}},
-        {root_dir_block,directory,0u,{0u,0u,0u}},
-        {gd_block,group_desc,0u,{0u,0u,0u}},
-        {EXT4_SB_BLOCK,super,0u,{0u,0u,0u}}
+        {group.block_bitmap_block,block_bitmap},
+        {group.inode_bitmap_block,inode_bitmap},
+        {inode_table_block,inode_table},
+        {root_dir_block,directory},
+        {gd_block,group_desc},
+        {EXT4_SB_BLOCK,super}
     };
     status=hios_ext4_journal_commit_blocks(
         volume,reader,NULL,0u,metadata,6u,
