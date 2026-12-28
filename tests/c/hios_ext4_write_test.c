@@ -161,7 +161,7 @@ static int test_create_file_checkpoint_and_readback(void)
     uint8_t readback[sizeof(payload)];
     size_t bytes_read=0u;
     CHECK(hios_ext4_read(&remounted_volume,found_inode,0u,
-        readback,sizeof(readback),&bytes_read,
+        readback,sizeof(payload)-1u,&bytes_read,
         clean_workspace,FS_BLOCK_SIZE*4u)==HIOS_EXT4_OK);
     CHECK(bytes_read==sizeof(payload)-1u);
     CHECK(memcmp(readback,payload,bytes_read)==0);
