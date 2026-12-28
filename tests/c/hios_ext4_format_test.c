@@ -5,10 +5,13 @@
 #include <string.h>
 
 #define DEVICE_BLOCK_SIZE 512u
-#define DEVICE_BLOCKS 1024u
+#define DEVICE_BLOCKS 50000u
 #define PARTITION_START 8u
 #define PARTITION_DEVICE_BLOCKS 600u
 #define PARTITION_FS_BLOCKS 300u
+#define FORMAT_MAX_FS_BLOCKS 24577u
+#define MULTI_GROUP_DEVICE_BLOCKS 49154u
+#define MULTI_GROUP_FS_BLOCKS 24577u
 #define FORMAT_BLOCK_SIZE 1024u
 
 static uint8_t disk[DEVICE_BLOCK_SIZE*DEVICE_BLOCKS];
@@ -33,7 +36,7 @@ static int memory_write_fs_block(void *context,uint32_t block,
                                  const void *source,size_t bytes)
 {
     format_io_t *io=context;
-    if(io==NULL||source==NULL||block>=PARTITION_FS_BLOCKS||
+    if(io==NULL||source==NULL||block>=FORMAT_MAX_FS_BLOCKS||
        bytes!=FORMAT_BLOCK_SIZE)return -1;
     ++io->writes;
     if(io->fail_write_block!=0u&&block==io->fail_write_block)return -1;
@@ -64,7 +67,7 @@ static int test_blank_format_offline_check_and_readonly_mount(void)
 {
     hios_block_device_t device=make_device();
     format_io_t io;
-    uint8_t format_workspace[FORMAT_BLOCK_SIZE*5u];
+    uint8_t format_workspace[FORMAT_BLOCK_SIZE*6u];
     uint8_t check_workspace[FORMAT_BLOCK_SIZE*4u];
     uint8_t journal_super[HIOS_JBD2_SUPERBLOCK_BYTES];
     uint8_t uuid[16];
@@ -115,7 +118,7 @@ static int test_blank_format_offline_check_and_readonly_mount(void)
 static int test_formatter_fail_closed_on_injected_write_and_flush(void)
 {
     hios_block_device_t device=make_device();format_io_t io;
-    uint8_t workspace[FORMAT_BLOCK_SIZE*5u],uuid[16];uint64_t blocks=0u;
+    uint8_t workspace[FORMAT_BLOCK_SIZE*6u],uuid[16];uint64_t blocks=0u;
     memset(uuid,0x42,sizeof(uuid));memset(disk,0,sizeof(disk));memset(&io,0,sizeof(io));
     io.fail_write_block=149u;
     CHECK(hios_ext4_format_blank(&device,PARTITION_START,PARTITION_DEVICE_BLOCKS,
@@ -149,12 +152,78 @@ static int test_blank_check_refuses_nonzero_and_unsupported_geometry(void)
         &blocks)==HIOS_EXT4_UNSUPPORTED);
     return 0;
 }
+static int test_multi_group_format_and_sparse_super_audit(void)
+{
+    hios_block_device_t device=make_device();
+    format_io_t io;
+    uint8_t format_workspace[FORMAT_BLOCK_SIZE*6u];
+    uint8_t check_workspace[FORMAT_BLOCK_SIZE*4u];
+    uint8_t journal_super[HIOS_JBD2_SUPERBLOCK_BYTES];
+    uint8_t uuid[16];
+    uint64_t blocks=0u;
+    hios_ext4_journal_reader_t reader;
+    hios_ext4_volume_t volume;
+    hios_ext4_audit_result_t audit;
+    hios_ext4_group_info_t group1,group2;
+    memset(disk,0,sizeof(disk));
+    memset(&io,0,sizeof(io));
+    for(size_t i=0u;i<sizeof(uuid);++i)uuid[i]=(uint8_t)(0xa0u+i);
+
+    CHECK(hios_ext4_format_blank(
+        &device,PARTITION_START,MULTI_GROUP_DEVICE_BLOCKS,uuid,
+        memory_write_fs_block,memory_flush,&io,format_workspace,
+        sizeof(format_workspace),&blocks)==HIOS_EXT4_OK);
+    CHECK(blocks==MULTI_GROUP_FS_BLOCKS);
+    CHECK(io.flushes==2u);
+
+    CHECK(hios_ext4_check_clean(
+        &device,PARTITION_START,MULTI_GROUP_DEVICE_BLOCKS,
+        check_workspace,sizeof(check_workspace),
+        journal_super,sizeof(journal_super),&reader,&volume,&audit)==HIOS_EXT4_OK);
+    CHECK(volume.filesystem_block_count==MULTI_GROUP_FS_BLOCKS);
+    CHECK(volume.group_count==3u);
+    CHECK(volume.inode_count==384u);
+    CHECK(audit.groups_audited==3u);
+    CHECK(audit.free_blocks_count==24389u);
+    CHECK(audit.free_inodes_count==354u);
+
+    CHECK(hios_ext4_group_audit(&volume,1u,check_workspace,
+        sizeof(check_workspace),&group1)==HIOS_EXT4_OK);
+    CHECK(group1.block_bitmap_block==8195u);
+    CHECK(group1.free_blocks_count==8172u);
+    CHECK(hios_ext4_group_audit(&volume,2u,check_workspace,
+        sizeof(check_workspace),&group2)==HIOS_EXT4_OK);
+    CHECK(group2.block_bitmap_block==16385u);
+    CHECK(group2.free_blocks_count==8174u);
+
+    /* Backup superblock/GDT for sparse group 1 are present and identify group 1. */
+    const uint8_t *backup_super=disk+(size_t)PARTITION_START*DEVICE_BLOCK_SIZE+
+        (size_t)8193u*FORMAT_BLOCK_SIZE;
+    CHECK((uint16_t)(backup_super[0x5au]|((uint16_t)backup_super[0x5bu]<<8))==1u);
+    CHECK((uint16_t)(backup_super[0x38u]|((uint16_t)backup_super[0x39u]<<8))==
+          UINT16_C(0xef53));
+    const uint8_t *primary_gdt=disk+(size_t)PARTITION_START*DEVICE_BLOCK_SIZE+
+        (size_t)2u*FORMAT_BLOCK_SIZE;
+    const uint8_t *backup_gdt=disk+(size_t)PARTITION_START*DEVICE_BLOCK_SIZE+
+        (size_t)8194u*FORMAT_BLOCK_SIZE;
+    CHECK(memcmp(primary_gdt,backup_gdt,FORMAT_BLOCK_SIZE)==0);
+
+    const unsigned writes_before=io.writes;
+    CHECK(hios_ext4_format_blank(
+        &device,PARTITION_START,MULTI_GROUP_DEVICE_BLOCKS,uuid,
+        memory_write_fs_block,memory_flush,&io,format_workspace,
+        sizeof(format_workspace),&blocks)==HIOS_EXT4_NOT_BLANK);
+    CHECK(io.writes==writes_before);
+    return 0;
+}
+
 int main(void)
 {
     if(test_blank_format_offline_check_and_readonly_mount()!=0||
        test_formatter_fail_closed_on_injected_write_and_flush()!=0||
-       test_blank_check_refuses_nonzero_and_unsupported_geometry()!=0)return 1;
-    printf("HIOS_EXT4_FORMAT_TEST_PASS checks=%u geometry=1k-single-group-jbd2-v2 "
+       test_blank_check_refuses_nonzero_and_unsupported_geometry()!=0||
+       test_multi_group_format_and_sparse_super_audit()!=0)return 1;
+    printf("HIOS_EXT4_FORMAT_TEST_PASS checks=%u geometry=1k-multi-group-sparse-super-jbd2-v2 "
            "blank_preflight=1 durable_barriers=2 offline_check=1 physical_access=0\n",checks);
     return 0;
 }
