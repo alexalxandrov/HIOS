@@ -251,7 +251,7 @@ static int run_recover(offline_image_t *image)
 
     if (hios_ext4_journal_reader_read_block(
             &reader, 0u, scan_workspace, reader.volume.block_size) != 0) {
-        fprintf(stderr, "offline journal superblock read failed\n");
+        fprintf(stderr, "offline journal superblock read failed\\n");
         return -1;
     }
     hios_jbd2_superblock_info_t scan_super;
@@ -259,7 +259,7 @@ static int run_recover(offline_image_t *image)
         scan_workspace, reader.volume.block_size, reader.volume.block_size,
         reader.info.file_bytes, reader.info.filesystem_uuid, &scan_super);
     if (scan_parse != HIOS_JBD2_OK) {
-        fprintf(stderr, "offline journal superblock parse failed: status=%d\n",
+        fprintf(stderr, "offline journal superblock parse failed: status=%d\\n",
                 (int)scan_parse);
         return -1;
     }
@@ -281,11 +281,11 @@ static int run_recover(offline_image_t *image)
     const hios_jbd2_status_t scan_status =
         hios_jbd2_scan_log(&scan_request, &scan_result);
     if (scan_status != HIOS_JBD2_OK) {
-        fprintf(stderr, "offline journal scan failed: status=%d\n",
+        fprintf(stderr, "offline journal scan failed: status=%d\\n",
                 (int)scan_status);
         return -1;
     }
-    fprintf(stderr, "offline scan diagnostics: entries=%u committed=%u reached_end=%u incomplete=%u limit=%u\n",
+    fprintf(stderr, "offline scan diagnostics: entries=%u committed=%u reached_end=%u incomplete=%u limit=%u\\n",
         scan_result.plan_entry_count, scan_result.transactions_committed,
         scan_result.reached_end, scan_result.incomplete_tail,
         scan_result.scan_limit_reached);
@@ -304,7 +304,7 @@ static int run_recover(offline_image_t *image)
 
     store_status = hios_vfs_recovery_replay_from_store(
         &store, sizeof(store), &binding, &reader,
-        HIOS_JBD2_MAX_SCAN_BLOCKS,
+        max_scan_blocks,
         scan_workspace, sizeof(scan_workspace),
         candidate, OFFLINE_PLAN_CAPACITY,
         verified, OFFLINE_PLAN_CAPACITY,
