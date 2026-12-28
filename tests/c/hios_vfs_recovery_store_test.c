@@ -44,6 +44,9 @@ int main(void)
  invalid_binding=binding;invalid_binding.volume_id=0u;
  CHECK(hios_vfs_recovery_store_commit(&s,sizeof(s),&invalid_binding,&sum,e,2u)==
        HIOS_VFS_RECOVERY_STORE_INVALID_BINDING);
+ invalid_binding=binding;invalid_binding.reserved=1u;
+ CHECK(hios_vfs_recovery_store_commit(&s,sizeof(s),&invalid_binding,&sum,e,2u)==
+       HIOS_VFS_RECOVERY_STORE_INVALID_BINDING);
  invalid_binding=binding;invalid_binding.volume_generation=0u;
  CHECK(hios_vfs_recovery_store_commit(&s,sizeof(s),&invalid_binding,&sum,e,2u)==
        HIOS_VFS_RECOVERY_STORE_INVALID_BINDING);
@@ -79,6 +82,12 @@ int main(void)
  CHECK(hios_vfs_recovery_store_match_binding(&s,sizeof(s),&expected_binding)==
        HIOS_VFS_RECOVERY_STORE_PROVENANCE_MISMATCH);
  expected_binding=binding_out;expected_binding.volume_generation++;
+ CHECK(hios_vfs_recovery_store_match_binding(&s,sizeof(s),&expected_binding)==
+       HIOS_VFS_RECOVERY_STORE_PROVENANCE_MISMATCH);
+ expected_binding=binding_out;expected_binding.partition_start_lba++;
+ CHECK(hios_vfs_recovery_store_match_binding(&s,sizeof(s),&expected_binding)==
+       HIOS_VFS_RECOVERY_STORE_PROVENANCE_MISMATCH);
+ expected_binding=binding_out;expected_binding.partition_block_count--;
  CHECK(hios_vfs_recovery_store_match_binding(&s,sizeof(s),&expected_binding)==
        HIOS_VFS_RECOVERY_STORE_PROVENANCE_MISMATCH);
  CHECK(hios_vfs_recovery_store_commit(&s,sizeof(s),&binding,&sum,e,2u)==
