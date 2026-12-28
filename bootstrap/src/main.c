@@ -5018,26 +5018,18 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
      * stall without reading or mutating client-owned request/response state.
      * They are revoked before the service VSpaces are torn down.
      */
-    uint16_t vfs_observer_token_1 = 0u, vfs_observer_token_2 = 0u;
+    uint16_t vfs_observer_token_1 = 0u;
     if (service_track_frame_map(
             &vfs, vfs_shared_owner, seL4_CapInitThreadVSpace,
             HIOS_SERVICE_STAGING_VADDR,
             seL4_CapRights_new(0, 0, 1, 0),
-            "vfs_runtime_observer_page_1", &vfs_observer_token_1) != 0 ||
-        service_track_frame_map(
-            &vfs, vfs_shared_owner_2, seL4_CapInitThreadVSpace,
-            HIOS_SERVICE_STAGING_VADDR + ((seL4_Word)1u << seL4_PageBits),
-            seL4_CapRights_new(0, 0, 1, 0),
-            "vfs_runtime_observer_page_2", &vfs_observer_token_2) != 0) {
+            "vfs_runtime_observer_page_1", &vfs_observer_token_1) != 0) {
         puts("HIOS_VFS_SERVICE_ERROR runtime_observer_map");
         HIOS_SERVICE_FAIL_CLEANUP();
     }
     volatile const hios_vfs_rpc_shared_page_t *vfs_observer_1 =
         (volatile const hios_vfs_rpc_shared_page_t *)(uintptr_t)
             HIOS_SERVICE_STAGING_VADDR;
-    volatile const hios_vfs_rpc_shared_page_t *vfs_observer_2 =
-        (volatile const hios_vfs_rpc_shared_page_t *)(uintptr_t)
-            (HIOS_SERVICE_STAGING_VADDR + ((seL4_Word)1u << seL4_PageBits));
 
     const seL4_Error server_resume = seL4_TCB_Resume(server_tcb);
     if (server_resume != seL4_NoError) {
@@ -5110,16 +5102,42 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             }
             if ((uint64_t)(hios_supervisor_read_tsc(NULL) - event_wait_started) >=
                     HIOS_SUPERVISOR_IPC_TIMEOUT_TICKS * UINT64_C(4)) {
+                const uint32_t marker_1 = (uint32_t)vfs_observer_1->reserved;
+                const int32_t status_1 = vfs_observer_1->transport_status;
+                const uint64_t client_1 = vfs_observer_1->legacy[5];
+                const uint64_t server_status = vfs_observer_1->legacy[6];
+                if (service_unmap_frame_now(
+                        &vfs, vfs_shared_owner, vfs_observer_token_1,
+                        "vfs_runtime_observer_page_1") != 0) {
+                    puts("HIOS_VFS_SERVICE_ERROR runtime_observer_unmap_first");
+                    HIOS_SERVICE_FAIL_CLEANUP();
+                }
+                uint16_t vfs_observer_token_2 = 0u;
+                if (service_track_frame_map(
+                        &vfs, vfs_shared_owner_2, seL4_CapInitThreadVSpace,
+                        HIOS_SERVICE_STAGING_VADDR,
+                        seL4_CapRights_new(0, 0, 1, 0),
+                        "vfs_runtime_observer_page_2", &vfs_observer_token_2) != 0) {
+                    printf("HIOS_VFS_RPC_STALL event=%" PRIuPTR
+                           " marker1=0x%08" PRIx32 " status1=%" PRId32
+                           " client1=0x%016" PRIx64
+                           " observer2=map_failed server=0x%016" PRIx64 "\\\\n",
+                           (uintptr_t)event_index, marker_1, status_1,
+                           client_1, server_status);
+                    HIOS_SERVICE_FAIL_CLEANUP();
+                }
+                volatile const hios_vfs_rpc_shared_page_t *vfs_observer_2 =
+                    (volatile const hios_vfs_rpc_shared_page_t *)(uintptr_t)
+                        HIOS_SERVICE_STAGING_VADDR;
                 printf("HIOS_VFS_RPC_STALL event=%" PRIuPTR
                        " marker1=0x%08" PRIx32 " status1=%" PRId32
                        " client1=0x%016" PRIx64 " marker2=0x%08" PRIx32
                        " status2=%" PRId32 " client2=0x%016" PRIx64
-                       " server=0x%016" PRIx64 "\\n",
-                       (uintptr_t)event_index,
-                       (uint32_t)vfs_observer_1->reserved, vfs_observer_1->transport_status,
-                       vfs_observer_1->legacy[5],
-                       (uint32_t)vfs_observer_2->reserved, vfs_observer_2->transport_status,
-                       vfs_observer_2->legacy[5], vfs_observer_1->legacy[6]);
+                       " server=0x%016" PRIx64 "\\\\n",
+                       (uintptr_t)event_index, marker_1, status_1, client_1,
+                       (uint32_t)vfs_observer_2->reserved,
+                       vfs_observer_2->transport_status,
+                       vfs_observer_2->legacy[5], server_status);
                 HIOS_SERVICE_FAIL_CLEANUP();
             }
             seL4_Yield();
@@ -5436,10 +5454,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
 
     if (service_unmap_frame_now(
             &vfs, vfs_shared_owner, vfs_observer_token_1,
-            "vfs_runtime_observer_page_1") != 0 ||
-        service_unmap_frame_now(
-            &vfs, vfs_shared_owner_2, vfs_observer_token_2,
-            "vfs_runtime_observer_page_2") != 0) {
+            "vfs_runtime_observer_page_1") != 0) {
         puts("HIOS_VFS_SERVICE_ERROR runtime_observer_unmap");
         HIOS_SERVICE_FAIL_CLEANUP();
     }
