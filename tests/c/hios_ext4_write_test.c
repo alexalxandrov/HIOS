@@ -310,9 +310,38 @@ static int test_multigroup_create_and_unlink(void)
     CHECK(new_group_data_block!=old_group_data_block);
     uint8_t group_replacement_readback[sizeof(group_replacement)];
     bytes_read=0u;
-    CHECK(hios_ext4_read(&remounted_volume,found,0u,
-        group_replacement_readback,sizeof(group_replacement),&bytes_read,
-        clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_OK);
+    hios_ext4_inode_t replacement_inode;
+    const hios_ext4_status_t inode_status=hios_ext4_inode_read(
+        &remounted_volume,found,clean_workspace,sizeof(clean_workspace),
+        &replacement_inode);
+    uint32_t mapped0=0u,mapped1=0u,mapped2=0u;
+    int hole0=1,hole1=1,hole2=1;
+    const hios_ext4_status_t map0=hios_ext4_inode_map_block(
+        &remounted_volume,found,0u,clean_workspace,sizeof(clean_workspace),
+        &mapped0,&hole0);
+    const hios_ext4_status_t map1=hios_ext4_inode_map_block(
+        &remounted_volume,found,1u,clean_workspace,sizeof(clean_workspace),
+        &mapped1,&hole1);
+    const hios_ext4_status_t map2=hios_ext4_inode_map_block(
+        &remounted_volume,found,2u,clean_workspace,sizeof(clean_workspace),
+        &mapped2,&hole2);
+    const hios_ext4_status_t multiread_status=hios_ext4_read(
+        &remounted_volume,found,0u,group_replacement_readback,
+        sizeof(group_replacement),&bytes_read,clean_workspace,
+        sizeof(clean_workspace));
+    if(multiread_status!=HIOS_EXT4_OK)
+        fprintf(stderr,"MULTIBLOCK_COW_READ status=%d inode_status=%d size=%llu blocks512=%u extent_len=%u phys=%u maps=%d/%u/%d/%u/%d/%u bytes=%zu\\n",
+            (int)multiread_status,(int)inode_status,
+            (unsigned long long)replacement_inode.size,
+            replacement_inode.blocks_512,
+            (unsigned)(replacement_inode.extent_root[16]|
+                ((uint16_t)replacement_inode.extent_root[17]<<8)),
+            (unsigned)(replacement_inode.extent_root[20]|
+                ((uint32_t)replacement_inode.extent_root[21]<<8)|
+                ((uint32_t)replacement_inode.extent_root[22]<<16)|
+                ((uint32_t)replacement_inode.extent_root[23]<<24)),
+            (int)map0,mapped0,(int)map1,mapped1,(int)map2,mapped2,bytes_read);
+    CHECK(multiread_status==HIOS_EXT4_OK);
     CHECK(bytes_read==sizeof(group_replacement));
     CHECK(memcmp(group_replacement_readback,group_replacement,bytes_read)==0);
 
