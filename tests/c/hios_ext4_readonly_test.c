@@ -1067,14 +1067,6 @@ static int test_internal_journal_reader_and_jbd2_scanner_integration(void)
     CHECK(stored_entry.kind == HIOS_JBD2_PLAN_REVOKE);
     CHECK(hios_vfs_recovery_store_clear(
           &private_store, sizeof(private_store)) == HIOS_VFS_RECOVERY_STORE_OK);
-    CHECK(block_client.active == 1u);
-    CHECK(block_client.next_sequence > 1u);
-    CHECK(hios_block_service_revoke(
-          &block_service, block_service_session) == HIOS_BLOCK_SERVICE_OK);
-    CHECK(hios_block_read(&device, 0u, 1u, block, sizeof(block)) ==
-          HIOS_BLOCK_IO_ERROR);
-    CHECK(block_client.active == 0u);
-
     /* A modified caller-owned candidate is not accepted as authorization. */
     snapshot_entries[0].target_block = 9u;
     plan[0].tag_flags ^= UINT32_C(0x00000001);
@@ -1137,6 +1129,15 @@ static int test_internal_journal_reader_and_jbd2_scanner_integration(void)
     CHECK(hios_ext4_journal_reader_validate_manifest_targets(
           &reader, &jbd2_info, plan, scan_result.plan_entry_count) ==
           HIOS_EXT4_CORRUPT_METADATA);
+
+    /* The complete JBD2 read used only the READ-scoped Block Service session. */
+    CHECK(block_client.active == 1u);
+    CHECK(block_client.next_sequence > 1u);
+    CHECK(hios_block_service_revoke(
+          &block_service, block_service_session) == HIOS_BLOCK_SERVICE_OK);
+    CHECK(hios_block_read(&device, 0u, 1u, block, sizeof(block)) ==
+          HIOS_BLOCK_IO_ERROR);
+    CHECK(block_client.active == 0u);
     return 0;
 }
 
