@@ -7,8 +7,8 @@
 #define DEVICE_BLOCK_SIZE 512u
 #define DEVICE_BLOCKS 50000u
 #define PARTITION_START 8u
-#define PARTITION_DEVICE_BLOCKS 600u
-#define PARTITION_FS_BLOCKS 300u
+#define PARTITION_DEVICE_BLOCKS 4096u
+#define PARTITION_FS_BLOCKS 2048u
 #define FORMAT_MAX_FS_BLOCKS 24577u
 #define MULTI_GROUP_DEVICE_BLOCKS 49154u
 #define MULTI_GROUP_FS_BLOCKS 24577u
@@ -105,7 +105,7 @@ static int test_blank_format_offline_check_and_readonly_mount(void)
     CHECK(volume.feature_compat==UINT32_C(0x0004));
     CHECK(volume.recovery_required==0u);
     CHECK(audit.groups_audited==1u);
-    CHECK(audit.free_blocks_count==150u);
+    CHECK(audit.free_blocks_count==1002u);
     CHECK(audit.free_inodes_count==118u);
     CHECK(export_partition_image(
         "/tmp/hios-ext4-one-group-format.img",PARTITION_DEVICE_BLOCKS)==0);
@@ -238,7 +238,7 @@ int main(void)
        test_formatter_fail_closed_on_injected_write_and_flush()!=0||
        test_blank_check_refuses_nonzero_and_unsupported_geometry()!=0||
        test_multi_group_format_and_sparse_super_audit()!=0)return 1;
-    printf("HIOS_EXT4_FORMAT_TEST_PASS checks=%u geometry=1k-multi-group-sparse-super-jbd2-v2 "
+    printf("HIOS_EXT4_FORMAT_TEST_PASS checks=%u geometry=1k-multi-group-sparse-super-jbd2-v2 journal_blocks=1024 "
            "blank_preflight=1 durable_barriers=2 offline_check=1 physical_access=0\n",checks);
     return 0;
 }

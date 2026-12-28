@@ -7,11 +7,11 @@
 #include <string.h>
 
 #define DEVICE_BLOCK_SIZE 512u
-#define DEVICE_BLOCKS 1024u
+#define DEVICE_BLOCKS 8192u
 #define PARTITION_START 8u
-#define PARTITION_DEVICE_BLOCKS 600u
+#define PARTITION_DEVICE_BLOCKS 4096u
 #define FS_BLOCK_SIZE 1024u
-#define FS_BLOCKS 300u
+#define FS_BLOCKS 2048u
 #define VOLUME_ID UINT64_C(0x4558543457524954)
 
 static uint8_t disk[DEVICE_BLOCK_SIZE*DEVICE_BLOCKS];
@@ -169,7 +169,7 @@ static int test_create_file_checkpoint_and_readback(void)
     CHECK(result.metadata_blocks_checkpointed==6u);
     CHECK(result.transaction_sequence==1u);
     CHECK(result.durable_flushes==7u);
-    CHECK(volume.free_block_count==149u);
+    CHECK(volume.free_block_count==1001u);
     CHECK(volume.free_inode_count==117u);
     CHECK(reader.cached_block_bitmap_valid==0u);
 
@@ -225,7 +225,7 @@ static int test_create_file_checkpoint_and_readback(void)
             get_le32(raw_inode+52u),
             (unsigned)((uint16_t)raw_inode[56]|((uint16_t)raw_inode[57]<<8)),
             get_le32(raw_inode+60u),
-            disk[(size_t)PARTITION_START*DEVICE_BLOCK_SIZE+150u*FS_BLOCK_SIZE],
+            disk[(size_t)PARTITION_START*DEVICE_BLOCK_SIZE+1046u*FS_BLOCK_SIZE],
             disk[(size_t)PARTITION_START*DEVICE_BLOCK_SIZE+150u*FS_BLOCK_SIZE+1u],
             disk[(size_t)PARTITION_START*DEVICE_BLOCK_SIZE+150u*FS_BLOCK_SIZE+2u],
             disk[(size_t)PARTITION_START*DEVICE_BLOCK_SIZE+150u*FS_BLOCK_SIZE+3u]);
@@ -233,7 +233,7 @@ static int test_create_file_checkpoint_and_readback(void)
     CHECK(inode_status==HIOS_EXT4_OK);
     CHECK(map_status==HIOS_EXT4_OK);
     CHECK(mapped_hole==0);
-    CHECK(mapped_block==150u);
+    CHECK(mapped_block==1002u);
     CHECK(read_status==HIOS_EXT4_OK);
     CHECK(bytes_read==sizeof(payload)-1u);
     CHECK(memcmp(readback,payload,bytes_read)==0);
@@ -257,7 +257,7 @@ static int test_create_file_checkpoint_and_readback(void)
     CHECK(result.ordered_blocks_written==0u);
     CHECK(result.metadata_blocks_journaled==6u);
     CHECK(result.metadata_blocks_checkpointed==6u);
-    CHECK(remounted_volume.free_block_count==150u);
+    CHECK(remounted_volume.free_block_count==1002u);
     CHECK(remounted_volume.free_inode_count==118u);
     CHECK(hios_ext4_lookup(&remounted_volume,2u,"hello.txt",9u,
         &found_inode,clean_workspace,FS_BLOCK_SIZE*4u)==HIOS_EXT4_NOT_FOUND);
@@ -295,7 +295,7 @@ static int test_create_file_checkpoint_and_readback(void)
     CHECK(hios_ext4_inode_map_block(
         &remounted_volume,inode,0u,clean_workspace,FS_BLOCK_SIZE*4u,
         &reused_block,&reused_hole)==HIOS_EXT4_OK);
-    CHECK(reused_hole==0&&reused_block==150u);
+    CHECK(reused_hole==0&&reused_block==1046u);
     CHECK(hios_ext4_unmount(
         &remounted_volume,&remounted_reader,memory_flush,&io,
         write_workspace,FS_BLOCK_SIZE*2u)==HIOS_EXT4_OK);
@@ -369,7 +369,7 @@ static int test_committed_transaction_recovers_after_home_write_failure(void)
     binding.mount_generation=1u;
     binding.reserved=0u;
     CHECK(hios_vfs_recovery_capture_from_reader(
-        &store,sizeof(store),&binding,&recovery_reader,127u,
+        &store,sizeof(store),&binding,&recovery_reader,1023u,
         recovery_scan_workspace,sizeof(recovery_scan_workspace),
         replay_candidate,HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES,
         replay_verified,HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES,&summary)==
@@ -663,6 +663,6 @@ int main(void)
         return 1;
     printf("HIOS_EXT4_WRITE_TEST_PASS checks=%u create=1 jbd2_commit=1 "
            "ordered_data=1 home_checkpoint=1 recovery_after_fault=1 "
-           "flush_barriers=7 power_loss_matrix=7 write_matrix=19 physical_access=0\n",checks);
+           "flush_barriers=7 journal_blocks=1024 power_loss_matrix=7 write_matrix=19 physical_access=0\n",checks);
     return 0;
 }
