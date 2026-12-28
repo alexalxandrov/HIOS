@@ -1657,9 +1657,15 @@ hios_ext4_status_t hios_ext4_rename_file(
             8u+(uint32_t)next_name_length);
         if(next_length<next_minimum+extra)
             return HIOS_EXT4_NO_SPACE;
+        /*
+         * The next dirent's start moves together with the bytes consumed by
+         * the enlarged previous record. Shrinking rec_len without moving the
+         * record leaves the directory cursor in the middle of its header.
+         */
+        memmove(next+extra,next,next_length);
+        write_le16(next+extra+4u,(uint16_t)(next_length-extra));
         record_length=(uint16_t)(record_length+extra);
         write_le16(target+4u,record_length);
-        write_le16(next+4u,(uint16_t)(next_length-extra));
     }
     if(read_le16(super+0x38u)!=EXT4_MAGIC||
        (read_le32(super+EXT4_SB_INCOMPAT_OFFSET)&EXT4_RECOVER)!=0u)
