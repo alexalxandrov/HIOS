@@ -15,6 +15,8 @@
 #define VOLUME_ID UINT64_C(0x4558543457524954)
 
 static uint8_t disk[DEVICE_BLOCK_SIZE*DEVICE_BLOCKS];
+static uint8_t durable_disk[DEVICE_BLOCK_SIZE*DEVICE_BLOCKS];
+static size_t active_image_bytes;
 static unsigned checks;
 
 typedef struct {
@@ -61,7 +63,21 @@ static int memory_flush(void *context)
     test_io_t *io=context;
     if(io==NULL)return -1;
     ++io->flushes;
-    return io->fail_flush_call==io->flushes?-1:0;
+    if(io->fail_flush_call==io->flushes)return -1;
+    if(active_image_bytes==0u||active_image_bytes>sizeof(disk))return -1;
+    memcpy(durable_disk,disk,active_image_bytes);
+    return 0;
+}
+static void reset_test_image(void)
+{
+    memset(disk,0,sizeof(disk));
+    memset(durable_disk,0,sizeof(durable_disk));
+    active_image_bytes=(size_t)(PARTITION_START+PARTITION_DEVICE_BLOCKS)*
+        DEVICE_BLOCK_SIZE;
+}
+static void simulate_power_loss(void)
+{
+    memcpy(disk,durable_disk,active_image_bytes);
 }
 static hios_block_device_t make_device(void)
 {
@@ -120,7 +136,7 @@ static int test_create_file_checkpoint_and_readback(void)
     hios_ext4_write_result_t result;
     uint32_t inode=0u;
     static const uint8_t payload[]="HIOS transactional file contents";
-    memset(disk,0,sizeof(disk));
+    reset_test_image();
     memset(&io,0,sizeof(io));
     CHECK(format_image(&device,&io)==0);
     CHECK(open_clean(&device,clean_workspace,journal_super,
@@ -303,7 +319,7 @@ static int test_committed_transaction_recovers_after_home_write_failure(void)
     /* Calls 1..7 are format writes. In create: 8=RECOVER, 9=data,
        10=descriptor, 11..16=journal data, 17=commit, 18=s_start,
        19=first home metadata block. Fail exactly at that checkpoint. */
-    io.fail_write_call=19u;
+    io.partial_write_call=19u;
     CHECK(hios_ext4_create_file(
         &volume,&reader,"recover.txt",11u,payload,sizeof(payload)-1u,
         memory_write,memory_flush,&io,write_workspace,sizeof(write_workspace),
@@ -315,6 +331,11 @@ static int test_committed_transaction_recovers_after_home_write_failure(void)
     /* The ext4 RECOVER bit and non-empty JBD2 start survive the failed home write. */
     const uint8_t *sb=disk+(size_t)PARTITION_START*DEVICE_BLOCK_SIZE+FS_BLOCK_SIZE;
     CHECK((get_le32(sb+0x60u)&UINT32_C(0x0004))!=0u);
+
+    /* Discard the torn, unflushed home-block prefix exactly as a power loss would. */
+    simulate_power_loss();
+    io.partial_write_call=0u;
+    io.fail_write_call=0u;
 
     /* Open a fresh recovery-only reader for the persisted committed log. */
     hios_ext4_journal_reader_t recovery_reader;
@@ -369,10 +390,136 @@ static int test_committed_transaction_recovers_after_home_write_failure(void)
     return 0;
 }
 
+static int test_power_loss_at_every_transaction_flush_barrier(void)
+{
+    static const uint8_t payload[]="flush-barrier-atomicity";
+    uint32_t completed_cases=0u;
+    for(uint32_t barrier=1u;barrier<=7u;barrier++){
+        hios_block_device_t device=make_device();
+        test_io_t io;
+        uint8_t clean_workspace[FS_BLOCK_SIZE*4u];
+        uint8_t journal_super[HIOS_JBD2_SUPERBLOCK_BYTES];
+        uint8_t write_workspace[FS_BLOCK_SIZE*13u];
+        uint8_t recovery_scan_workspace[FS_BLOCK_SIZE*2u];
+        uint8_t recovery_io_workspace[FS_BLOCK_SIZE];
+        hios_jbd2_plan_entry_t candidate[HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES];
+        hios_jbd2_plan_entry_t verified[HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES];
+        hios_jbd2_plan_entry_t replay_candidate[HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES];
+        hios_jbd2_plan_entry_t replay_verified[HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES];
+        hios_ext4_journal_reader_t reader;
+        hios_ext4_volume_t volume;
+        hios_ext4_audit_result_t audit;
+        hios_ext4_write_result_t result;
+        uint32_t inode=0u;
+
+        reset_test_image();
+        memset(&io,0,sizeof(io));
+        CHECK(format_image(&device,&io)==0);
+        CHECK(open_clean(&device,clean_workspace,journal_super,
+                         &reader,&volume,&audit)==0);
+        const uint32_t original_free_blocks=volume.free_block_count;
+        const uint32_t original_free_inodes=volume.free_inode_count;
+        io.fail_flush_call=io.flushes+barrier;
+
+        CHECK(hios_ext4_create_file(
+            &volume,&reader,"barrier.txt",11u,payload,sizeof(payload)-1u,
+            memory_write,memory_flush,&io,write_workspace,sizeof(write_workspace),
+            candidate,verified,&inode,&result)==HIOS_EXT4_BLOCK_ERROR);
+        CHECK(volume.recovery_required==1u);
+
+        /* Drop every unflushed byte; retain only the last acknowledged FLUSH. */
+        simulate_power_loss();
+        io.fail_flush_call=0u;
+        io.fail_write_call=0u;
+        io.partial_write_call=0u;
+
+        hios_ext4_journal_reader_t remounted_reader;
+        hios_ext4_volume_t remounted_volume;
+        hios_ext4_audit_result_t remounted_audit;
+        if(barrier==1u){
+            /* RECOVER publication itself was not durable; old clean image wins. */
+            CHECK(open_clean(&device,clean_workspace,journal_super,
+                &remounted_reader,&remounted_volume,&remounted_audit)==0);
+        }else{
+            /* All later barriers have durable RECOVER; recover a fresh service generation. */
+            hios_ext4_journal_reader_t recovery_reader;
+            CHECK(hios_ext4_journal_reader_open(
+                &device,PARTITION_START,PARTITION_DEVICE_BLOCKS,
+                journal_super,sizeof(journal_super),
+                clean_workspace,FS_BLOCK_SIZE*2u,&recovery_reader)==HIOS_EXT4_OK);
+            CHECK(recovery_reader.volume.recovery_required==1u);
+            hios_vfs_recovery_store_t store;
+            hios_vfs_recovery_binding_t binding;
+            hios_ext4_recovery_snapshot_t summary;
+            CHECK(hios_vfs_recovery_store_init(&store,sizeof(store))==
+                  HIOS_VFS_RECOVERY_STORE_OK);
+            binding.volume_id=VOLUME_ID;
+            binding.volume_generation=1u;
+            binding.partition_start_lba=PARTITION_START;
+            binding.partition_block_count=PARTITION_DEVICE_BLOCKS;
+            binding.mount_generation=barrier;
+            binding.reserved=0u;
+            CHECK(hios_vfs_recovery_capture_from_reader(
+                &store,sizeof(store),&binding,&recovery_reader,127u,
+                recovery_scan_workspace,sizeof(recovery_scan_workspace),
+                replay_candidate,HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES,
+                replay_verified,HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES,&summary)==
+                HIOS_VFS_RECOVERY_STORE_OK);
+            if(barrier<=4u){
+                CHECK(summary.empty==1u);
+                CHECK(summary.entry_count==0u);
+            }else{
+                CHECK(summary.empty==0u);
+                CHECK(summary.entry_count==6u);
+            }
+            CHECK(hios_vfs_recovery_replay_from_store(
+                &store,sizeof(store),&binding,&recovery_reader,127u,
+                recovery_scan_workspace,sizeof(recovery_scan_workspace),
+                replay_candidate,HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES,
+                replay_verified,HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES,
+                recovery_io_workspace,sizeof(recovery_io_workspace),
+                memory_write,memory_flush,&io,
+                &(hios_vfs_recovery_replay_result_t){0})==
+                HIOS_VFS_RECOVERY_STORE_OK);
+            CHECK(hios_vfs_recovery_store_validate(&store,sizeof(store))==
+                  HIOS_VFS_RECOVERY_STORE_RETIRED);
+            CHECK(open_clean(&device,clean_workspace,journal_super,
+                &remounted_reader,&remounted_volume,&remounted_audit)==0);
+        }
+
+        const hios_ext4_status_t lookup=hios_ext4_lookup(
+            &remounted_volume,2u,"barrier.txt",11u,&inode,
+            clean_workspace,FS_BLOCK_SIZE*4u);
+        if(barrier<=4u){
+            CHECK(lookup==HIOS_EXT4_NOT_FOUND);
+            CHECK(remounted_audit.free_blocks_count==original_free_blocks);
+            CHECK(remounted_audit.free_inodes_count==original_free_inodes);
+        }else{
+            CHECK(lookup==HIOS_EXT4_OK);
+            CHECK(inode==11u);
+            CHECK(remounted_audit.free_blocks_count==original_free_blocks-1u);
+            CHECK(remounted_audit.free_inodes_count==original_free_inodes-1u);
+            uint8_t readback[sizeof(payload)];
+            size_t bytes_read=0u;
+            CHECK(hios_ext4_read(
+                &remounted_volume,inode,0u,readback,sizeof(payload)-1u,
+                &bytes_read,clean_workspace,FS_BLOCK_SIZE*4u)==HIOS_EXT4_OK);
+            CHECK(bytes_read==sizeof(payload)-1u);
+            CHECK(memcmp(readback,payload,bytes_read)==0);
+        }
+        ++completed_cases;
+    }
+    CHECK(completed_cases==7u);
+    printf("HIOS_EXT4_FLUSH_FAULT_MATRIX_PASS barriers=7 "
+           "precommit_rollback=4 committed_recovery=3 durable_image=1\\n");
+    return 0;
+}
+
 int main(void)
 {
     if(test_create_file_checkpoint_and_readback()!=0||
-       test_committed_transaction_recovers_after_home_write_failure()!=0)
+       test_committed_transaction_recovers_after_home_write_failure()!=0||
+       test_power_loss_at_every_transaction_flush_barrier()!=0)
         return 1;
     printf("HIOS_EXT4_WRITE_TEST_PASS checks=%u create=1 jbd2_commit=1 "
            "ordered_data=1 home_checkpoint=1 recovery_after_fault=1 "
