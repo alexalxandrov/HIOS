@@ -429,6 +429,121 @@ static int test_multigroup_create_and_unlink(void)
     return 0;
 }
 
+static int test_root_directory_create_remove_and_file_rename(void)
+{
+    static const uint8_t payload[]="rename must preserve this file data";
+    hios_block_device_t device=make_device();
+    test_io_t io;
+    uint8_t clean_workspace[FS_BLOCK_SIZE*4u];
+    uint8_t journal_super[HIOS_JBD2_SUPERBLOCK_BYTES];
+    uint8_t write_workspace[FS_BLOCK_SIZE*16u];
+    hios_jbd2_plan_entry_t candidate[HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES];
+    hios_jbd2_plan_entry_t verified[HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES];
+    hios_ext4_journal_reader_t reader;
+    hios_ext4_volume_t volume;
+    hios_ext4_audit_result_t audit;
+    hios_ext4_write_result_t result;
+    uint32_t directory_inode=0u,file_inode=0u,other_inode=0u;
+    memset(&io,0,sizeof(io));
+    reset_test_image();
+    CHECK(format_image(&device,&io)==0);
+    CHECK(open_clean(&device,clean_workspace,journal_super,
+        &reader,&volume,&audit)==0);
+    const uint32_t free_blocks=volume.free_block_count;
+    const uint32_t free_inodes=volume.free_inode_count;
+    hios_ext4_group_info_t group;
+    CHECK(hios_ext4_group_audit(&volume,0u,clean_workspace,
+        sizeof(clean_workspace),&group)==HIOS_EXT4_OK);
+    CHECK(group.used_dirs_count==1u);
+
+    CHECK(hios_ext4_create_directory(
+        &volume,&reader,"documents",9u,memory_write,memory_flush,&io,
+        write_workspace,sizeof(write_workspace),candidate,verified,
+        &directory_inode,&result)==HIOS_EXT4_OK);
+    CHECK(directory_inode>=EXT4_FIRST_NON_RESERVED_INODE);
+    CHECK(volume.free_block_count==free_blocks-1u);
+    CHECK(volume.free_inode_count==free_inodes-1u);
+    uint32_t found=0u;
+    CHECK(hios_ext4_lookup(&volume,2u,"documents",9u,&found,
+        clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_OK);
+    CHECK(found==directory_inode);
+    hios_ext4_inode_t directory;
+    CHECK(hios_ext4_inode_read(&volume,directory_inode,clean_workspace,
+        sizeof(clean_workspace),&directory)==HIOS_EXT4_OK);
+    CHECK((directory.mode&UINT16_C(0xf000))==
+          (EXT4_MODE_DIRECTORY&UINT16_C(0xf000)));
+    CHECK(directory.links_count==2u&&directory.size==FS_BLOCK_SIZE);
+    hios_ext4_dirent_t dirent;
+    uint64_t cursor=0u,next_cursor=0u;
+    CHECK(hios_ext4_readdir(&volume,directory_inode,cursor,&dirent,
+        &next_cursor,clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_OK);
+    CHECK(dirent.inode==directory_inode&&dirent.name_length==1u&&
+          dirent.name[0]=='.');
+    cursor=next_cursor;
+    CHECK(hios_ext4_readdir(&volume,directory_inode,cursor,&dirent,
+        &next_cursor,clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_OK);
+    CHECK(dirent.inode==2u&&dirent.name_length==2u&&
+          memcmp(dirent.name,"..",2u)==0);
+    CHECK(hios_ext4_readdir(&volume,directory_inode,next_cursor,&dirent,
+        &cursor,clean_workspace,sizeof(clean_workspace))==
+        HIOS_EXT4_END_OF_DIRECTORY);
+    CHECK(hios_ext4_group_audit(&volume,0u,clean_workspace,
+        sizeof(clean_workspace),&group)==HIOS_EXT4_OK);
+    CHECK(group.used_dirs_count==2u);
+    CHECK(export_partition_image(
+        "/tmp/hios-ext4-directory-created.img",PARTITION_DEVICE_BLOCKS)==0);
+
+    CHECK(hios_ext4_remove_directory(
+        &volume,&reader,"documents",9u,memory_write,memory_flush,&io,
+        write_workspace,sizeof(write_workspace),candidate,verified,&result)==
+        HIOS_EXT4_OK);
+    CHECK(volume.free_block_count==free_blocks);
+    CHECK(volume.free_inode_count==free_inodes);
+    CHECK(hios_ext4_lookup(&volume,2u,"documents",9u,&found,
+        clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_NOT_FOUND);
+    CHECK(hios_ext4_group_audit(&volume,0u,clean_workspace,
+        sizeof(clean_workspace),&group)==HIOS_EXT4_OK);
+    CHECK(group.used_dirs_count==1u);
+    CHECK(export_partition_image(
+        "/tmp/hios-ext4-directory-removed.img",PARTITION_DEVICE_BLOCKS)==0);
+
+    CHECK(hios_ext4_create_file(
+        &volume,&reader,"rename.txt",10u,payload,sizeof(payload)-1u,
+        memory_write,memory_flush,&io,write_workspace,sizeof(write_workspace),
+        candidate,verified,&file_inode,&result)==HIOS_EXT4_OK);
+    CHECK(hios_ext4_create_file(
+        &volume,&reader,"occupied.txt",12u,payload,sizeof(payload)-1u,
+        memory_write,memory_flush,&io,write_workspace,sizeof(write_workspace),
+        candidate,verified,&other_inode,&result)==HIOS_EXT4_OK);
+    CHECK(hios_ext4_rename_file(
+        &volume,&reader,"rename.txt",10u,"occupied.txt",12u,
+        memory_write,memory_flush,&io,write_workspace,sizeof(write_workspace),
+        candidate,verified,&result)==HIOS_EXT4_ALREADY_EXISTS);
+    CHECK(hios_ext4_rename_file(
+        &volume,&reader,"rename.txt",10u,"renamed-file.txt",15u,
+        memory_write,memory_flush,&io,write_workspace,sizeof(write_workspace),
+        candidate,verified,&result)==HIOS_EXT4_OK);
+    CHECK(hios_ext4_lookup(&volume,2u,"rename.txt",10u,&found,
+        clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_NOT_FOUND);
+    CHECK(hios_ext4_lookup(&volume,2u,"renamed-file.txt",15u,&found,
+        clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_OK);
+    CHECK(found==file_inode);
+    uint8_t readback[sizeof(payload)];
+    size_t bytes_read=0u;
+    CHECK(hios_ext4_read(&volume,found,0u,readback,sizeof(payload)-1u,
+        &bytes_read,clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_OK);
+    CHECK(bytes_read==sizeof(payload)-1u);
+    CHECK(memcmp(readback,payload,bytes_read)==0);
+
+    CHECK(hios_ext4_sync(&volume,&reader,memory_flush,&io,
+        clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_OK);
+    CHECK(export_partition_image(
+        "/tmp/hios-ext4-directory-rename.img",PARTITION_DEVICE_BLOCKS)==0);
+    printf("HIOS_EXT4_DIRECTORY_RENAME_PASS mkdir=1 rmdir_empty=1 dot_entries=1 "
+           "rename_preserves_inode=1 rename_collision_rejected=1\\n");
+    return 0;
+}
+
 static int test_create_file_checkpoint_and_readback(void)
 {
     hios_block_device_t device=make_device();
@@ -1083,6 +1198,7 @@ int main(void)
 {
     if(test_multiblock_file_create_read_unlink()!=0||
        test_multigroup_create_and_unlink()!=0||
+       test_root_directory_create_remove_and_file_rename()!=0||
        test_create_file_checkpoint_and_readback()!=0||
        test_committed_transaction_recovers_after_home_write_failure()!=0||
        test_copy_on_write_recovery_boundaries()!=0||
