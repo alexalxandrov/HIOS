@@ -1610,6 +1610,7 @@ static int replay_capture_store(
     uint64_t mount_generation)
 {
     if(replay_open_reader(device,reader)!=0)return -1;
+    memset(store,0,sizeof(*store));
     if(hios_vfs_recovery_store_init(store,sizeof(*store))!=HIOS_VFS_RECOVERY_STORE_OK)
         return -1;
     binding->volume_id=UINT64_C(0x1005);
