@@ -268,7 +268,7 @@ static int run_recover(offline_image_t *image)
     scan_request.superblock = &scan_super;
     scan_request.filesystem_block_count =
         (uint32_t)reader.volume.filesystem_block_count;
-    scan_request.max_scan_blocks = OFFLINE_MAX_SCAN_BLOCKS;
+    scan_request.max_scan_blocks = HIOS_JBD2_MAX_SCAN_BLOCKS;
     scan_request.context = &reader;
     scan_request.read_block = hios_ext4_journal_reader_read_block;
     scan_request.validate_data_target =
@@ -304,7 +304,7 @@ static int run_recover(offline_image_t *image)
 
     store_status = hios_vfs_recovery_replay_from_store(
         &store, sizeof(store), &binding, &reader,
-        OFFLINE_MAX_SCAN_BLOCKS,
+        HIOS_JBD2_MAX_SCAN_BLOCKS,
         scan_workspace, sizeof(scan_workspace),
         candidate, OFFLINE_PLAN_CAPACITY,
         verified, OFFLINE_PLAN_CAPACITY,
