@@ -322,6 +322,7 @@ static int test_create_file_checkpoint_and_readback(void)
     CHECK(map_status==HIOS_EXT4_OK);
     CHECK(mapped_hole==0);
     CHECK(mapped_block==1046u);
+    const uint32_t old_data_block=mapped_block;
     CHECK(read_status==HIOS_EXT4_OK);
     CHECK(bytes_read==sizeof(payload)-1u);
     CHECK(memcmp(readback,payload,bytes_read)==0);
@@ -333,14 +334,21 @@ static int test_create_file_checkpoint_and_readback(void)
         write_workspace,sizeof(write_workspace),candidate,verified,&result)==
         HIOS_EXT4_OK);
     CHECK(result.ordered_blocks_written==1u);
-    CHECK(result.metadata_blocks_journaled==2u);
-    CHECK(result.metadata_blocks_checkpointed==2u);
+    CHECK(result.metadata_blocks_journaled==3u);
+    CHECK(result.metadata_blocks_checkpointed==3u);
     CHECK(remounted_volume.free_block_count==15317u);
     CHECK(remounted_volume.free_inode_count==245u);
     CHECK(open_clean(&device,clean_workspace,journal_super,
         &remounted_reader,&remounted_volume,&remounted_audit)==0);
     CHECK(hios_ext4_lookup(&remounted_volume,2u,"hello.txt",9u,
         &found_inode,clean_workspace,FS_BLOCK_SIZE*4u)==HIOS_EXT4_OK);
+    uint32_t overwritten_block=0u;
+    int overwritten_hole=1;
+    CHECK(hios_ext4_inode_map_block(&remounted_volume,found_inode,0u,
+        clean_workspace,FS_BLOCK_SIZE*4u,&overwritten_block,
+        &overwritten_hole)==HIOS_EXT4_OK);
+    CHECK(overwritten_hole==0);
+    CHECK(overwritten_block!=old_data_block);
     uint8_t overwrite_readback[sizeof(replacement)];
     memset(overwrite_readback,0,sizeof(overwrite_readback));
     bytes_read=0u;
