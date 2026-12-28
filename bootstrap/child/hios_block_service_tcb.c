@@ -382,6 +382,10 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
         }
         memcpy(&shared->response, &response, sizeof(response));
         shared->transport_status = (uint32_t)(int32_t)status;
+        if (badge == HIOS_BLOCK_TCB_VFS_READ_CLIENT_BADGE) {
+            /* Publish the live count; the STOP path is a final consistency check. */
+            shared->sequence = vfs_read_sequence;
+        }
         __asm__ volatile("mfence" ::: "memory");
         hios_block_tcb_reply((uintptr_t)(intptr_t)status);
     }
