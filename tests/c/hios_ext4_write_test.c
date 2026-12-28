@@ -45,10 +45,16 @@ static int memory_write(void *context,uint32_t block,
                         const void *source,size_t bytes)
 {
     test_io_t *io=context;
-    if(io==NULL||source==NULL||block>=FS_BLOCKS||bytes!=FS_BLOCK_SIZE)
+    if(io==NULL||source==NULL||block>=FS_BLOCKS||bytes!=FS_BLOCK_SIZE){
+        fprintf(stderr,"MEMORY_WRITE_BOUNDS block=%u fs_blocks=%u bytes=%zu expected=%u\\n",
+            block,FS_BLOCKS,bytes,FS_BLOCK_SIZE);
         return -1;
+    }
     ++io->writes;
-    if(io->fail_write_call==io->writes)return -1;
+    if(io->fail_write_call==io->writes){
+        fprintf(stderr,"MEMORY_WRITE_INJECTED call=%u block=%u\\n",io->writes,block);
+        return -1;
+    }
     const size_t offset=(size_t)PARTITION_START*DEVICE_BLOCK_SIZE+
         (size_t)block*FS_BLOCK_SIZE;
     if(io->partial_write_call==io->writes){
@@ -63,8 +69,14 @@ static int memory_flush(void *context)
     test_io_t *io=context;
     if(io==NULL)return -1;
     ++io->flushes;
-    if(io->fail_flush_call==io->flushes)return -1;
-    if(active_image_bytes==0u||active_image_bytes>sizeof(disk))return -1;
+    if(io->fail_flush_call==io->flushes){
+        fprintf(stderr,"MEMORY_FLUSH_INJECTED call=%u\\n",io->flushes);
+        return -1;
+    }
+    if(active_image_bytes==0u||active_image_bytes>sizeof(disk)){
+        fprintf(stderr,"MEMORY_FLUSH_BOUNDS bytes=%zu disk=%zu\\n",active_image_bytes,sizeof(disk));
+        return -1;
+    }
     memcpy(durable_disk,disk,active_image_bytes);
     return 0;
 }
