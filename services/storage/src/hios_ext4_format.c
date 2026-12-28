@@ -6,7 +6,8 @@
 
 #define FORMAT_BLOCK_SIZE 1024u
 #define FORMAT_GROUP_BLOCKS 8192u
-#define FORMAT_MAX_GROUPS 64u
+#define FORMAT_MAX_GROUPS HIOS_EXT4_MAX_GROUPS
+#define FORMAT_MAX_GDT_BLOCKS ((FORMAT_MAX_GROUPS * FORMAT_GROUP_DESC_BYTES) / FORMAT_BLOCK_SIZE)
 #define FORMAT_INODES_PER_GROUP 128u
 #define FORMAT_INODE_TABLE_BLOCKS 16u
 #define FORMAT_RESERVED_INODES 10u
@@ -201,7 +202,7 @@ hios_ext4_status_t hios_ext4_format_blank(
     const uint32_t group_count=(uint32_t)group_count64;
     const uint32_t gdt_blocks=(uint32_t)ceil_div_u64(
         (uint64_t)group_count*FORMAT_GROUP_DESC_BYTES,FORMAT_BLOCK_SIZE);
-    if(gdt_blocks==0u||gdt_blocks>4u||
+    if(gdt_blocks==0u||gdt_blocks>FORMAT_MAX_GDT_BLOCKS||
        workspace_bytes<(size_t)(4u+gdt_blocks)*FORMAT_BLOCK_SIZE)
         return HIOS_EXT4_BUFFER_TOO_SMALL;
 
