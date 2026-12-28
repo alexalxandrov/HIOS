@@ -13,7 +13,7 @@ static int exchange(hios_block_service_rw_client_t *c,uint32_t opcode,
                     uint64_t lba,uint32_t blocks,void *buffer,size_t bytes)
 {
     if(c==NULL||c->active==0u||c->call==NULL||c->next_sequence==0u||
-       c->next_sequence==UINT64_MAX){if(c)c->active=0u;return -1;}
+       c->next_sequence==UINT64_MAX){if(c!=NULL) c->active=0u; return -1;}
     memset(&c->request,0,sizeof(c->request));
     memset(&c->response,0,sizeof(c->response));
     c->request.magic=HIOS_BLOCK_SERVICE_MAGIC;
@@ -87,6 +87,7 @@ static int transfer(hios_block_service_rw_client_t *c,uint64_t lba,
        (opcode==HIOS_BLOCK_SERVICE_OP_WRITE&&
         (c->rights&(HIOS_BLOCK_SERVICE_RIGHT_WRITE|HIOS_BLOCK_SERVICE_RIGHT_FLUSH))!=
          (HIOS_BLOCK_SERVICE_RIGHT_WRITE|HIOS_BLOCK_SERVICE_RIGHT_FLUSH))||
+       c->block_size==0u||c->volume_block_count==0u||c->max_transfer_blocks==0u||
        lba>=c->volume_block_count||(uint64_t)blocks>c->volume_block_count-lba||
        (size_t)blocks>SIZE_MAX/c->block_size||
        bytes!=(size_t)blocks*c->block_size||
