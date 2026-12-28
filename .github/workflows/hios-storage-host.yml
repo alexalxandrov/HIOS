@@ -14,7 +14,9 @@ on:
       - 'third_party/fatfs-r0.16/**'
       - 'tests/c/hios_fatfs_test.c'
       - 'tests/c/hios_storage_test.c'
+      - 'tests/c/hios_block_service_client_test.c'
       - 'tests/c/hios_block_service_test.c'
+      - 'tests/c/hios_block_service_client_test.c'
       - 'tests/c/hios_block_image_file_test.c'
       - 'tests/c/hios_ext2_test.c'
       - 'tests/c/hios_jbd2_test.c'
@@ -70,6 +72,16 @@ jobs:
             services/storage/src/hios_block_service.c \
             -o "$RUNNER_TEMP/hios-block-service-test"
           "$RUNNER_TEMP/hios-block-service-test"
+      - name: Compile and run Block Service read-only client adapter tests
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -I services/storage/include tests/c/hios_block_service_client_test.c \
+            services/storage/src/hios_block.c \
+            services/storage/src/hios_block_service.c \
+            services/storage/src/hios_block_service_client.c \
+            -o "$RUNNER_TEMP/hios-block-service-client-test"
+          "$RUNNER_TEMP/hios-block-service-client-test"
       - name: Compile and run disposable file-backed block image tests
         run: |
           set -Eeuo pipefail
@@ -127,6 +139,15 @@ jobs:
             UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-block-service-sanitized"
           gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
             -fno-omit-frame-pointer -fsanitize=address,undefined \
+            -I services/storage/include tests/c/hios_block_service_client_test.c \
+            services/storage/src/hios_block.c \
+            services/storage/src/hios_block_service.c \
+            services/storage/src/hios_block_service_client.c \
+            -o "$RUNNER_TEMP/hios-block-service-client-sanitized"
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+            UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-block-service-client-sanitized"
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -fno-omit-frame-pointer -fsanitize=address,undefined \
             -I services/storage/include tests/c/hios_block_image_file_test.c \
             services/storage/src/hios_block_service.c \
             -o "$RUNNER_TEMP/hios-block-file-image-sanitized"
@@ -165,8 +186,10 @@ jobs:
             -fno-omit-frame-pointer -fsanitize=address,undefined \
             -I services/storage/include -I services/vfs/include \
             tests/c/hios_ext4_readonly_test.c \
-            services/storage/src/hios_block.c services/storage/src/hios_ext4.c \
-            services/storage/src/hios_jbd2.c \
+            services/storage/src/hios_block.c \
+            services/storage/src/hios_block_service.c \
+            services/storage/src/hios_block_service_client.c \
+            services/storage/src/hios_ext4.c services/storage/src/hios_jbd2.c \
             services/vfs/src/hios_vfs_recovery_store.c \
             -o "$RUNNER_TEMP/hios-storage-ext4-readonly-sanitized"
           ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
