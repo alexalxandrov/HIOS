@@ -238,7 +238,7 @@ int main(void)
        test_formatter_fail_closed_on_injected_write_and_flush()!=0||
        test_blank_check_refuses_nonzero_and_unsupported_geometry()!=0||
        test_multi_group_format_and_sparse_super_audit()!=0)return 1;
-    printf("HIOS_EXT4_FORMAT_TEST_PASS checks=%u geometry=1k-multi-group-sparse-super-jbd2-v2 journal_blocks=1024 journal_blocks=1024 "
+    printf("HIOS_EXT4_FORMAT_TEST_PASS checks=%u geometry=1k-multi-group-sparse-super-jbd2-v2 journal_blocks=1024 "
            "blank_preflight=1 durable_barriers=2 offline_check=1 physical_access=0\n",checks);
     return 0;
 }

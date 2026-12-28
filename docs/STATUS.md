@@ -1241,3 +1241,13 @@ PR [#89](https://github.com/alexalxandrov/HIOS/pull/89) records the macOS Tahoe 
 - Integrated the X64 executable-frame sealing path: unmapped RAM frames are sealed RO/X; duplicate-capability rejection, sealed alias write denial, NX instruction-fetch faults, child/service RX sealing, and GOP device Execute denial are covered by the branch's test markers.
 - The initial root-task image remains an explicit RWX bootstrap exception. This is not a whole-system W^X proof. X86-32 compatibility, formal proof coverage, and physical PTE XD/PAT readback remain qualification gates.
 - GOP scanout remains owned by Bootstrap. This integration does not transfer framebuffer authority to Display Service or claim physical hardware qualification.
+
+
+## 2026-12-28 — FS-05 bounded writable ext4 profile complete
+
+- Completed the bounded HIOS-owned ext4/JBD2 disposable-image implementation on exact branch commit 5dd8b408e42b4dabab7aebebaff587cdb801cdc7; evidence and strict profile limits: [HIOS bounded writable ext4 profile](research/HIOS-EXT4-WRITABLE-PROFILE-20261228.md).
+- Storage Host Core [#52369978137](https://github.com/alexalxandrov/HIOS/actions/runs/52369978137): **PASS** on this exact head. ASan/UBSan passed; CMake/CTest **17/17 PASS**.
+- The new transaction tests passed all **19 write boundaries** and **7 FLUSH boundaries**. Pre-commit states roll back to the previous durable image; committed states recover through the VFS-private recovery capture/replay path.
+- Independent e2fsprogs e2fsck 1.47.2 -fn passed on clean, created-file, unlinked-file and three-group read-only disposable images, with no repair.
+- Scope is deliberately limited: 1KiB blocks, internal 1,024-block JBD2 v2 journal, 32-bit addressing; writable mutations are single-group, root-level regular-file create/unlink, one extent, maximum one block payload. Formatter supports up to 64 groups; larger images are read-only only. Public VFS RPC remains read-only.
+- FS-06 must add capability/session-safe writable VFS RPC before applications can use these mutators. No physical disk, NVMe, EFI/firmware, DMA/MMIO/IRQ, owner machine, or production storage qualification was touched or inferred.

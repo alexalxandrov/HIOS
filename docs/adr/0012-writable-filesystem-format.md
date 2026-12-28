@@ -37,7 +37,11 @@ No writable mount may be exposed before journal/recovery, flush ordering and fau
 
 ## Implementation direction
 
-The default implementation direction is an independent HIOS implementation of the ext4 on-disk format and a constrained feature profile. External code may be considered only through the case-by-case donor process above. FS-05 now includes a read-only ext4 metadata/VFS backend, full bounded J0 internal-journal map validation, J2 JBD2 ring scanning, ext4 reader callback integration, and a J3 committed DATA/REVOKE candidate manifest. J3 applies latest-revoke ordering, checks DATA targets against the current ext4 allocation bitmap, revalidates caller-owned manifest entries and rejects targets that alias the journal inode's own extents. The manifest is not an immutable recovery authorization; replay, write/FLUSH ordering, allocator, formatter and offline checker remain unimplemented. Journaled ext4 volumes remain rejected by the active mount path.
+The default implementation direction is an independent HIOS implementation of the ext4 on-disk format and a constrained feature profile. External code may be considered only through the case-by-case donor process above. The FS-05 bounded writable profile is now implemented and validated on disposable images; see [HIOS bounded writable ext4 profile](../research/HIOS-EXT4-WRITABLE-PROFILE-20261228.md).
+
+The implementation includes the bounded J0 internal-journal extent map, JBD2 v2 ring scanner and checksum-verified DATA/REVOKE manifest, sealed VFS recovery-store capture/replay, a single-descriptor transaction writer, bitmap/inode allocation and reclamation, root-level regular-file create/unlink, durable sync, clean unmount, and a formatter/check API. The supported ext4 masks are compat HAS_JOURNAL (0x0004), incompat FILETYPE|EXTENTS (0x0042), and ro-compat SPARSE_SUPER (0x0001); unsupported bits fail closed.
+
+The writable mutators are currently limited to one block group, 1KiB blocks, 128-byte inodes, a 1,024-block internal journal, and one initialized extent with at most one block of file data. The formatter supports up to 64 groups with sparse-super copies, but those larger images are validated read-only only. Public VFS RPC remains read-only; create/unlink/write rights and session isolation belong to FS-06. The exact Storage Host Core run #52369978137 passed ASan/UBSan, CMake/CTest 17/17, 7 FLUSH-boundary and 19 write-boundary crash matrices, and independent e2fsck 1.47.2 checks over four disposable images.
 
 ## Consequences
 

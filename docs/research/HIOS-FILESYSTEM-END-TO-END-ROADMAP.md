@@ -218,32 +218,19 @@ Deliverables:
 - The comparison explicitly avoids selecting one permanent root format before equivalent disposable-image tests and project-owner review.
 
 **Exit gate: COMPLETE.** The project owner explicitly accepted ADR-0012 on 2026-12-27, selecting a single primary ext4 volume and rejecting littlefs. FS-05 proceeds under that decision. This acceptance does not authorize a physical-storage driver, EFI/firmware changes or writable mount.
-
 ### Phase FS-05 — implement the selected ext4 read/write filesystem backend
 
-**Status: IN PROGRESS — approximately 90% of FS-05.** The read-only ext4 metadata/VFS backend, J0/J2/J3 scanner/manifest, fresh-scan snapshot builder and VFS-private copy-only store are implemented. Host tests pass the ext4/JBD2 synthetic-image path through a READ-only Block Service grant and private store. The dedicated VFS TCB now performs the live Block Service READ transport via `seL4_CallWithMRs`, mounts the synthetic ext4 image in its private workspace, and routes VFS RPC operations through the ext4 namespace backend. QEMU on exact code checkpoint `7c06edc51c70c343822524e84dfa9e851568eb1f` passed 10/10 cold boots, all ext4 mount/read and two-client VFS RPC markers, plus Supervisor timeout/rollback fault injection. UEFI/GRUB2/OVMF on the same checkpoint passed 10/10 UEFI cold boots, removable GPT/FAT32 provenance, GOP framebuffer validation and the PS/2 keyboard/mouse input path. The delegated Block Service read budget is bounded at 1,024 requests per VFS session. Committed bitmap-update interpretation, immutable recovery authorization, replay/idempotence, allocator, write/FLUSH durability and tools remain outstanding.
+**Status: COMPLETE — bounded writable ext4/JBD2 disposable-image profile (2026-12-28).** The exact test contract, feature masks, geometry limits, transaction ordering, recovery rules and residual scope are recorded in [HIOS bounded writable ext4 profile](HIOS-EXT4-WRITABLE-PROFILE-20261228.md).
 
-**Purpose:** implement the owner-selected ext4 filesystem for the single primary HIOS volume. HIOS owns the implementation and feature profile. Donor code remains case-by-case; no Linux ext4/JBD2 source has been imported.
+- The formatter creates 1KiB ext4 with an internal 1,024-block JBD2 v2 journal; sparse-super backup superblocks/GDT and up to 64 groups are supported by the formatter. Multi-group images remain read-only.
+- The writable engine is deliberately single-group, 128-byte inode and 32-bit-block only. It provides root-level regular-file create/unlink with one initialized extent and a maximum one-block payload, plus durable sync and clean unmount. It is not a full ext4 implementation and is not exposed through public VFS RPC.
+- The JBD2 writer uses ordered data, seven FLUSH barriers, commit/rescan/checkpoint/empty/RECOVER-clear sequencing. The sealed recovery-store capture/replay path handles the committed state; ambiguous or invalid states fail closed.
+- Exact-head Storage Host Core [#52369978137](https://github.com/alexalxandrov/HIOS/actions/runs/52369978137) passed ASan/UBSan and CMake/CTest **17/17**. The write test covered all 19 write boundaries and all 7 FLUSH boundaries, including rollback before commit and recovery after commit.
+- e2fsprogs e2fsck 1.47.2 -fn passed all five checker passes without repair on four disposable images: clean, after create, after unlink, and multi-group read-only. Formatter tests covered three groups and sparse-super/GDT copies.
 
-The first milestone is a deliberately read-only profile probe:
-- read the primary ext4 superblock through the bounded read-only block contract;
-- validate magic, dynamic revision, block size, partition bounds, block/inode group geometry and clean-state marker;
-- require the current strict probe profile: FILETYPE + EXTENTS incompat bits and SPARSE_SUPER, with LARGE_FILE optional; reject all other features;
-- add malformed-superblock, unsupported-feature, partition-boundary, block-error, 512-byte-sector and 4096-byte-sector tests.
+The acceptance is intentionally scoped: the one-group writable profile has an 8MiB geometry ceiling and small file limits; multi-group writing, overwrite/append/truncate, directories beyond root, rename, and concurrent writers are not implemented. VFS RPC remains read-only; FS-06 owns client-visible write/create/unlink rights, capability/session isolation and quotas. No physical-storage or hardware qualification is inferred.
 
-The probe is **not** a mount and is not a final writable ext4 feature profile. It currently rejects journals, recovery-required images, 64-bit block counts, metadata checksums, flex_bg, directory indexing, xattrs and other unimplemented features. Do not enable writable operations against this probe profile.
-
-Remaining FS-05 implementation sequence:
-1. Specify the final ext4 feature allow-list and hard limits, including 64-bit block addressing if required for target capacity, inode size/extra-isize rules, extent tree depth, directory formats, metadata checksums and unsupported feature rejection.
-2. Implement bounded read-only validation for group descriptors, bitmaps, inodes, extent trees and directory entries; verify checksums before trusting pointers where the selected profile enables them. The current profile has this read-only audit plus a full, bounded internal-journal extent-map pass.
-3. Implement the journal/transaction layer with explicit JBD2 descriptor/data/revoke/commit parsing, checksum verification, commit point, replay ordering, idempotence and error handling. J2 read-only scanning and a bounded committed DATA/REVOKE manifest are implemented; cross-transaction revoke semantics, current-bitmap DATA checks and journal-self-alias validation are covered. Immutable recovery authorization, conflict/idempotence rules, replay and durability proof remain outstanding. A writable mount is prohibited before this gate is complete.
-4. Implement allocation/free-space accounting and file/directory mutation with checked arithmetic and fixed workspace/quota limits.
-5. Implement explicit durable sync, clean unmount, formatter, offline checker and recovery tooling.
-6. Exercise all success/failure paths on disposable images, external interoperability tools and fault injection at every write/FLUSH/commit boundary. Recovery must expose only a consistent committed state or fail closed.
-
-No Linux/e2fsprogs code may be imported without exact repository/revision, file-level SPDX and copyright review, notices, dependency closure, security review and explicit owner approval. The accepted GPL policy is case-by-case, not a blanket approval.
-
-**Exit gate:** the selected ext4 backend can format, mount, inspect, mutate, sync, unmount and remount a disposable image. Interrupted operations recover according to the implemented journal/commit model. Every feature outside the pinned allow-list is rejected before side effects. No production or physical-storage qualification is inferred from host/QEMU evidence.
+**Exit gate: COMPLETE for the bounded profile in the linked implementation record.** This is not a claim of full ext4 compatibility, target-scale capacity, production readiness, physical-storage qualification, formal proof, or whole-system security certification.
 
 ### Phase FS-06 — capability-safe writable VFS and session integration
 
