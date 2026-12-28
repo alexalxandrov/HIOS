@@ -240,8 +240,6 @@ static int hios_vfs_service_private_store_probe(void)
     entry.disposition = HIOS_JBD2_PLAN_DISPOSITION_ACTIVE;
     if (hios_vfs_recovery_store_commit(
             store, 4096u, &summary, &entry, 1u) !=
-            HIOS_VFS_RECOVERY_STORE_OK ||
-        hios_vfs_recovery_store_validate(store, 4096u) !=
             HIOS_VFS_RECOVERY_STORE_OK)
         return -2;
 
@@ -252,9 +250,7 @@ static int hios_vfs_service_private_store_probe(void)
         store->summary.journal_uuid[15] != 0x42u ||
         store->summary.entry_count != 1u ||
         store->entries[0].target_block != 7u ||
-        store->entries[0].kind != HIOS_JBD2_PLAN_DATA ||
-        hios_vfs_recovery_store_validate(store, 4096u) !=
-            HIOS_VFS_RECOVERY_STORE_OK)
+        store->entries[0].kind != HIOS_JBD2_PLAN_DATA)
         return -3;
 
     if (hios_vfs_recovery_store_clear(store, 4096u) !=

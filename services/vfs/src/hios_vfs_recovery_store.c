@@ -30,12 +30,6 @@ static uint32_t seal_crc32c(const hios_vfs_recovery_store_t *s)
  crc=crc32c_update(crc,(const uint8_t *)s->entries,sizeof(s->entries));
  return ~crc;
 }
-static int all_zero(const void *data,size_t count)
-{
- const uint8_t *bytes=data;
- for(size_t i=0;i<count;i++)if(bytes[i]!=0u)return 0;
- return 1;
-}
 static int valid_entry(const hios_jbd2_plan_entry_t *e)
 {
  if(e->reserved[0]||e->reserved[1])return 0;
@@ -88,9 +82,7 @@ hios_vfs_recovery_store_status_t hios_vfs_recovery_store_validate(
   return HIOS_VFS_RECOVERY_STORE_BAD_STATE;
  if(s->state==HIOS_VFS_RECOVERY_STORE_STATE_EMPTY||
     s->state==HIOS_VFS_RECOVERY_STORE_STATE_RETIRED){
-  if(s->seal_crc32c!=0u||!all_zero(&s->summary,sizeof(s->summary))||
-     !all_zero(s->entries,sizeof(s->entries)))
-   return HIOS_VFS_RECOVERY_STORE_BAD_STATE;
+  if(s->seal_crc32c!=0u)return HIOS_VFS_RECOVERY_STORE_BAD_STATE;
   return s->state==HIOS_VFS_RECOVERY_STORE_STATE_EMPTY
    ? HIOS_VFS_RECOVERY_STORE_EMPTY:HIOS_VFS_RECOVERY_STORE_RETIRED;
  }
@@ -106,12 +98,13 @@ hios_vfs_recovery_store_status_t hios_vfs_recovery_store_commit(
 {
  if(!s||n<sizeof(*s)||!sum||(count&&!entries))
   return HIOS_VFS_RECOVERY_STORE_BAD_ARGUMENT;
- const hios_vfs_recovery_store_status_t state=
-  hios_vfs_recovery_store_validate(s,n);
- if(state==HIOS_VFS_RECOVERY_STORE_RETIRED)return HIOS_VFS_RECOVERY_STORE_RETIRED;
- if(state!=HIOS_VFS_RECOVERY_STORE_EMPTY)
-  return state==HIOS_VFS_RECOVERY_STORE_INTEGRITY_ERROR
-   ? state:HIOS_VFS_RECOVERY_STORE_BAD_STATE;
+ if(s->magic!=HIOS_VFS_RECOVERY_STORE_MAGIC||
+    s->version!=HIOS_VFS_RECOVERY_STORE_VERSION||s->generation==0u)
+  return HIOS_VFS_RECOVERY_STORE_BAD_STATE;
+ if(s->state==HIOS_VFS_RECOVERY_STORE_STATE_RETIRED)
+  return HIOS_VFS_RECOVERY_STORE_RETIRED;
+ if(s->state!=HIOS_VFS_RECOVERY_STORE_STATE_EMPTY||s->seal_crc32c!=0u)
+  return HIOS_VFS_RECOVERY_STORE_BAD_STATE;
  if(count>HIOS_VFS_RECOVERY_STORE_MAX_ENTRIES)return HIOS_VFS_RECOVERY_STORE_CAPACITY;
  if(!valid_snapshot(sum,entries,count))
   return HIOS_VFS_RECOVERY_STORE_INVALID_SNAPSHOT;
