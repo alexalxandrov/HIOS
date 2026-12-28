@@ -1,0 +1,296 @@
+#define _POSIX_C_SOURCE 200809L
+/* HIOS offline ext4 checker/recovery utility. SPDX-License-Identifier: MIT. */
+#include "hios_block.h"
+#include "hios_ext4.h"
+#include "hios_vfs_recovery_replay.h"
+
+#include <errno.h>
+#include <fcntl.h>
+#include <inttypes.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <unistd.h>
+
+#define OFFLINE_SECTOR_SIZE 512u
+#define OFFLINE_FS_BLOCK_SIZE 1024u
+#define OFFLINE_MAX_SCAN_BLOCKS HIOS_JBD2_MAX_SCAN_BLOCKS
+#define OFFLINE_PLAN_CAPACITY HIOS_VFS_RECOVERY_STORE_MAX_ENTRIES
+
+typedef struct {
+    int fd;
+    uint64_t bytes;
+    uint64_t block_count;
+    uint32_t sector_size;
+    uint32_t fs_block_size;
+    uint64_t fs_block_count;
+} offline_image_t;
+
+static int pread_full(int fd, void *buffer, size_t bytes, uint64_t offset)
+{
+    uint8_t *out = buffer;
+    size_t done = 0u;
+    while (done < bytes) {
+        if (offset > (uint64_t)INT64_MAX - done) return -1;
+        const ssize_t n = pread(fd, out + done, bytes - done,
+                                (off_t)(offset + done));
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return -1;
+        }
+        if (n == 0) return -1;
+        done += (size_t)n;
+    }
+    return 0;
+}
+
+static int pwrite_full(int fd, const void *buffer, size_t bytes, uint64_t offset)
+{
+    const uint8_t *in = buffer;
+    size_t done = 0u;
+    while (done < bytes) {
+        if (offset > (uint64_t)INT64_MAX - done) return -1;
+        const ssize_t n = pwrite(fd, in + done, bytes - done,
+                                 (off_t)(offset + done));
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return -1;
+        }
+        if (n == 0) return -1;
+        done += (size_t)n;
+    }
+    return 0;
+}
+
+static int offline_read_blocks(void *context, uint64_t lba, uint32_t count,
+                               void *destination, size_t bytes)
+{
+    offline_image_t *image = context;
+    if (image == NULL || destination == NULL || count == 0u ||
+        image->sector_size == 0u ||
+        bytes != (size_t)count * image->sector_size ||
+        lba > image->block_count || count > image->block_count - lba)
+        return -1;
+    if (lba > UINT64_MAX / image->sector_size) return -1;
+    return pread_full(image->fd, destination, bytes,
+                      lba * image->sector_size);
+}
+
+static int offline_write_fs_block(void *context, uint32_t block,
+                                  const void *bytes, size_t block_size)
+{
+    offline_image_t *image = context;
+    if (image == NULL || bytes == NULL ||
+        block_size != image->fs_block_size ||
+        block >= image->fs_block_count ||
+        block > UINT64_MAX / image->fs_block_size)
+        return -1;
+    return pwrite_full(image->fd, bytes, block_size,
+                       (uint64_t)block * image->fs_block_size);
+}
+
+static int offline_flush(void *context)
+{
+    offline_image_t *image = context;
+    if (image == NULL) return -1;
+    int status;
+    do {
+        status = fdatasync(image->fd);
+    } while (status != 0 && errno == EINTR);
+    return status;
+}
+
+static uint64_t recovery_volume_id(const uint8_t uuid[16],
+                                   uint64_t partition_blocks)
+{
+    uint64_t hash = UINT64_C(14695981039346656037);
+    for (size_t i = 0u; i < 16u; ++i) {
+        hash ^= uuid[i];
+        hash *= UINT64_C(1099511628211);
+    }
+    for (size_t i = 0u; i < sizeof(partition_blocks); ++i) {
+        hash ^= (uint8_t)(partition_blocks >> (i * 8u));
+        hash *= UINT64_C(1099511628211);
+    }
+    return hash == 0u ? UINT64_C(1) : hash;
+}
+
+static int open_image(const char *path, int writable, offline_image_t *image)
+{
+    struct stat st;
+    const int flags = (writable ? O_RDWR : O_RDONLY) | O_CLOEXEC | O_NOFOLLOW;
+    const int fd = open(path, flags);
+    if (fd < 0) {
+        fprintf(stderr, "open %s: %s\n", path, strerror(errno));
+        return -1;
+    }
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0 ||
+        ((uint64_t)st.st_size % OFFLINE_SECTOR_SIZE) != 0u) {
+        fprintf(stderr, "refusing non-regular or unaligned image: %s\n", path);
+        (void)close(fd);
+        return -1;
+    }
+    image->fd = fd;
+    image->bytes = (uint64_t)st.st_size;
+    image->sector_size = OFFLINE_SECTOR_SIZE;
+    image->block_count = image->bytes / OFFLINE_SECTOR_SIZE;
+    image->fs_block_size = OFFLINE_FS_BLOCK_SIZE;
+    image->fs_block_count = image->bytes / OFFLINE_FS_BLOCK_SIZE;
+    return 0;
+}
+
+static int run_check(offline_image_t *image)
+{
+    hios_block_device_t device = {
+        .context = image,
+        .block_count = image->block_count,
+        .block_size = image->sector_size,
+        .max_transfer_blocks = 16u,
+        .read = offline_read_blocks
+    };
+    uint8_t workspace[4u * HIOS_EXT4_MAX_BLOCK_SIZE];
+    uint8_t journal_super[HIOS_JBD2_SUPERBLOCK_BYTES];
+    hios_ext4_journal_reader_t reader;
+    hios_ext4_volume_t volume;
+    hios_ext4_audit_result_t audit;
+    const hios_ext4_status_t status = hios_ext4_check_clean(
+        &device, 0u, image->block_count,
+        workspace, sizeof(workspace),
+        journal_super, sizeof(journal_super),
+        &reader, &volume, &audit);
+    if (status != HIOS_EXT4_OK) {
+        fprintf(stderr, "ext4 clean-check failed: status=%d\n", (int)status);
+        return -1;
+    }
+    printf("HIOS_EXT4_OFFLINE_CHECK_PASS blocks=%" PRIu64
+           " block_size=%u groups=%u free_blocks=%" PRIu64
+           " free_inodes=%" PRIu64 "\n",
+           volume.filesystem_block_count, volume.block_size,
+           volume.group_count, audit.free_blocks_count,
+           audit.free_inodes_count);
+    return 0;
+}
+
+static int run_recover(offline_image_t *image)
+{
+    hios_block_device_t device = {
+        .context = image,
+        .block_count = image->block_count,
+        .block_size = image->sector_size,
+        .max_transfer_blocks = 16u,
+        .read = offline_read_blocks
+    };
+    uint8_t reader_workspace[2u * HIOS_EXT4_MAX_BLOCK_SIZE];
+    uint8_t scan_workspace[2u * HIOS_EXT4_MAX_BLOCK_SIZE];
+    uint8_t io_workspace[HIOS_EXT4_MAX_BLOCK_SIZE];
+    uint8_t journal_super[HIOS_JBD2_SUPERBLOCK_BYTES];
+    hios_ext4_journal_reader_t reader;
+    const hios_ext4_status_t open_status = hios_ext4_journal_reader_open(
+        &device, 0u, image->block_count,
+        journal_super, sizeof(journal_super),
+        reader_workspace, sizeof(reader_workspace), &reader);
+    if (open_status != HIOS_EXT4_OK) {
+        fprintf(stderr, "journal reader open failed: status=%d\n",
+                (int)open_status);
+        return -1;
+    }
+
+    if (reader.volume.recovery_required == 0u) {
+        fprintf(stderr, "image does not require journal recovery; use check\n");
+        memset(&reader, 0, sizeof(reader));
+        return -1;
+    }
+
+    hios_vfs_recovery_store_t store;
+    hios_jbd2_plan_entry_t candidate[OFFLINE_PLAN_CAPACITY];
+    hios_jbd2_plan_entry_t verified[OFFLINE_PLAN_CAPACITY];
+    hios_vfs_recovery_binding_t binding;
+    hios_ext4_recovery_snapshot_t summary;
+    hios_vfs_recovery_replay_result_t replay_result;
+    memset(&store, 0, sizeof(store));
+    memset(&binding, 0, sizeof(binding));
+    memset(&summary, 0, sizeof(summary));
+    memset(&replay_result, 0, sizeof(replay_result));
+
+    binding.volume_id = recovery_volume_id(
+        reader.volume.uuid, image->block_count);
+    binding.partition_start_lba = 0u;
+    binding.partition_block_count = image->block_count;
+    binding.mount_generation = 1u;
+    binding.volume_generation = 1u;
+
+    hios_vfs_recovery_store_status_t store_status =
+        hios_vfs_recovery_store_init(&store, sizeof(store));
+    if (store_status != HIOS_VFS_RECOVERY_STORE_OK) {
+        fprintf(stderr, "recovery store init failed: status=%d\n",
+                (int)store_status);
+        return -1;
+    }
+
+    store_status = hios_vfs_recovery_capture_from_reader(
+        &store, sizeof(store), &binding, &reader,
+        OFFLINE_MAX_SCAN_BLOCKS,
+        scan_workspace, sizeof(scan_workspace),
+        candidate, OFFLINE_PLAN_CAPACITY,
+        verified, OFFLINE_PLAN_CAPACITY, &summary);
+    if (store_status != HIOS_VFS_RECOVERY_STORE_OK) {
+        fprintf(stderr, "journal capture failed: status=%d\n",
+                (int)store_status);
+        return -1;
+    }
+
+    store_status = hios_vfs_recovery_replay_from_store(
+        &store, sizeof(store), &binding, &reader,
+        OFFLINE_MAX_SCAN_BLOCKS,
+        scan_workspace, sizeof(scan_workspace),
+        candidate, OFFLINE_PLAN_CAPACITY,
+        verified, OFFLINE_PLAN_CAPACITY,
+        io_workspace, sizeof(io_workspace),
+        offline_write_fs_block, offline_flush, image, &replay_result);
+    if (store_status != HIOS_VFS_RECOVERY_STORE_OK) {
+        fprintf(stderr, "journal replay failed: status=%d\n",
+                (int)store_status);
+        return -1;
+    }
+
+    if (hios_vfs_recovery_store_validate(&store, sizeof(store)) !=
+        HIOS_VFS_RECOVERY_STORE_RETIRED) {
+        fprintf(stderr, "recovery store was not retired after replay\n");
+        return -1;
+    }
+    memset(&reader, 0, sizeof(reader));
+    if (run_check(image) != 0) return -1;
+
+    printf("HIOS_EXT4_OFFLINE_RECOVERY_PASS transactions=%u replayed_blocks=%u"
+           " last_sequence=%u recovered_flag_cleared=%u\n",
+           replay_result.transactions_replayed,
+           replay_result.data_blocks_replayed,
+           replay_result.last_committed_sequence,
+           replay_result.ext4_recovery_flag_cleared);
+    return 0;
+}
+
+int main(int argc, char **argv)
+{
+    if (argc != 3 ||
+        (strcmp(argv[1], "check") != 0 &&
+         strcmp(argv[1], "recover") != 0)) {
+        fprintf(stderr, "usage: %s check|recover REGULAR_FILE_IMAGE\n",
+                argc > 0 ? argv[0] : "hios-ext4-offline");
+        return 2;
+    }
+
+    const int writable = strcmp(argv[1], "recover") == 0;
+    offline_image_t image;
+    memset(&image, 0, sizeof(image));
+    image.fd = -1;
+    if (open_image(argv[2], writable, &image) != 0) return 2;
+
+    const int status = writable ? run_recover(&image) : run_check(&image);
+    if (close(image.fd) != 0) {
+        fprintf(stderr, "close image: %s\n", strerror(errno));
+        return 1;
+    }
+    return status == 0 ? 0 : 1;
+}

@@ -6,6 +6,16 @@ add_library(hios-storage-core STATIC src/hios_block.c src/hios_block_service.c s
 target_include_directories(hios-storage-core PUBLIC include ../../services/vfs/include ../../third_party/fatfs-r0.16)
 target_compile_features(hios-storage-core PUBLIC c_std_11)
 target_compile_options(hios-storage-core PRIVATE -Wall -Wextra -Werror -Wpedantic)
+add_executable(hios-ext4-offline
+  ../../tools/hios_ext4_offline.c
+  src/hios_block.c src/hios_ext4.c src/hios_jbd2.c
+  ../../services/vfs/src/hios_vfs_recovery_store.c
+  ../../services/vfs/src/hios_vfs_recovery_capture.c
+  ../../services/vfs/src/hios_vfs_recovery_replay.c)
+target_include_directories(hios-ext4-offline PRIVATE
+  include ../../services/vfs/include)
+target_compile_options(hios-ext4-offline PRIVATE -Wall -Wextra -Werror -Wpedantic)
+
 include(CTest)
 if(BUILD_TESTING)
   add_executable(hios-block-service-test ../../tests/c/hios_block_service_test.c src/hios_block_service.c)
@@ -76,6 +86,15 @@ if(BUILD_TESTING)
     include ../../services/vfs/include)
   target_compile_options(hios-storage-ext4-write-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
   add_test(NAME hios-storage-ext4-write COMMAND hios-storage-ext4-write-test)
+
+  add_test(NAME hios-ext4-offline-recover
+    COMMAND hios-ext4-offline recover /tmp/hios-ext4-recovery-needed.img)
+  set_tests_properties(hios-ext4-offline-recover PROPERTIES
+    DEPENDS hios-storage-ext4-write)
+  add_test(NAME hios-ext4-offline-check
+    COMMAND hios-ext4-offline check /tmp/hios-ext4-recovery-needed.img)
+  set_tests_properties(hios-ext4-offline-check PROPERTIES
+    DEPENDS hios-ext4-offline-recover)
 
   add_executable(hios-storage-ext4-readonly-test
     ../../tests/c/hios_ext4_readonly_test.c
