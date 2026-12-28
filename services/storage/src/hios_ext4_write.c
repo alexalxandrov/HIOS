@@ -557,7 +557,8 @@ hios_ext4_status_t hios_ext4_create_file(
             return HIOS_EXT4_BAD_ARGUMENT;
     const uint32_t bs=volume->block_size;
     if(bs!=1024u||data_length>bs||workspace_bytes<(size_t)bs*13u||
-       volume->group_count!=1u||volume->inode_size!=128u||
+       volume->group_count==0u||volume->group_count>HIOS_EXT4_MAX_GROUPS||
+       volume->inode_size!=128u||
        volume->feature_compat!=UINT32_C(0x0004)||
        volume->recovery_required!=0u||reader->volume.recovery_required!=0u)
         return HIOS_EXT4_UNSUPPORTED;
@@ -580,13 +581,10 @@ hios_ext4_status_t hios_ext4_create_file(
     if(lookup!=HIOS_EXT4_NOT_FOUND)return lookup;
 
     hios_ext4_group_info_t group;
-    hios_ext4_status_t status=hios_ext4_group_audit(
-        volume,0u,workspace,(size_t)bs,&group);
-    if(status!=HIOS_EXT4_OK)return status;
-    if(group.free_blocks_count==0u||group.free_inodes_count==0u||
-       volume->free_block_count==0u||volume->free_inode_count==0u)
-        return HIOS_EXT4_NO_SPACE;
-
+    uint32_t allocation_group=UINT32_MAX;
+    uint32_t block_bit=UINT32_MAX;
+    uint32_t inode_bit=UINT32_MAX;
+    hios_ext4_status_t status=HIOS_EXT4_NO_SPACE;
     uint8_t *updates=(uint8_t *)workspace+(size_t)bs*2u;
     uint8_t *block_bitmap=updates;
     uint8_t *inode_bitmap=updates+bs;
@@ -597,30 +595,53 @@ hios_ext4_status_t hios_ext4_create_file(
     uint8_t *ordered_data=(uint8_t *)workspace+(size_t)bs*8u;
     void *transaction_workspace=(uint8_t *)workspace+(size_t)bs*9u;
 
-    status=hios_ext4_journal_reader_read_filesystem_block(
-        reader,group.block_bitmap_block,block_bitmap,bs);
-    if(status!=HIOS_EXT4_OK)return status;
-    status=hios_ext4_journal_reader_read_filesystem_block(
-        reader,group.inode_bitmap_block,inode_bitmap,bs);
-    if(status!=HIOS_EXT4_OK)return status;
+    if(volume->free_block_count==0u||volume->free_inode_count==0u)
+        return HIOS_EXT4_NO_SPACE;
 
-    uint32_t block_bit=UINT32_MAX;
-    for(uint32_t bit=0u;bit<group.blocks_in_group;bit++){
-        if(!bitmap_bit(block_bitmap,bit)){block_bit=bit;break;}
+    /*
+     * Keep each new file's inode and data block in the same block group.
+     * This keeps the transaction bounded to one block bitmap, one inode
+     * bitmap, one inode table, and one group descriptor even for multi-group
+     * filesystems. The root directory remains in group zero.
+     */
+    for(uint32_t candidate_group=0u;
+        candidate_group<volume->group_count;candidate_group++){
+        status=hios_ext4_group_audit(
+            volume,candidate_group,workspace,(size_t)bs,&group);
+        if(status!=HIOS_EXT4_OK)return status;
+        if(group.free_blocks_count==0u||group.free_inodes_count==0u)
+            continue;
+        status=hios_ext4_journal_reader_read_filesystem_block(
+            reader,group.block_bitmap_block,block_bitmap,bs);
+        if(status!=HIOS_EXT4_OK)return status;
+        status=hios_ext4_journal_reader_read_filesystem_block(
+            reader,group.inode_bitmap_block,inode_bitmap,bs);
+        if(status!=HIOS_EXT4_OK)return status;
+        block_bit=UINT32_MAX;
+        for(uint32_t bit=0u;bit<group.blocks_in_group;bit++)
+            if(!bitmap_bit(block_bitmap,bit)){block_bit=bit;break;}
+        inode_bit=UINT32_MAX;
+        const uint32_t first_inode_bit=candidate_group==0u
+            ? EXT4_FIRST_NON_RESERVED_INODE-1u : 0u;
+        for(uint32_t bit=first_inode_bit;bit<group.inodes_in_group;bit++)
+            if(!bitmap_bit(inode_bitmap,bit)){inode_bit=bit;break;}
+        if(block_bit!=UINT32_MAX&&inode_bit!=UINT32_MAX){
+            allocation_group=candidate_group;
+            break;
+        }
     }
-    if(block_bit==UINT32_MAX)return HIOS_EXT4_NO_SPACE;
-    const uint64_t block64=(uint64_t)volume->first_data_block+block_bit;
+    if(allocation_group==UINT32_MAX)return HIOS_EXT4_NO_SPACE;
+
+    const uint64_t block64=(uint64_t)volume->first_data_block+
+        (uint64_t)allocation_group*volume->blocks_per_group+block_bit;
     if(block64>=volume->filesystem_block_count||block64>UINT32_MAX)
         return HIOS_EXT4_CORRUPT_METADATA;
     const uint32_t new_block=(uint32_t)block64;
-
-    uint32_t inode_bit=UINT32_MAX;
-    for(uint32_t bit=EXT4_FIRST_NON_RESERVED_INODE-1u;
-        bit<group.inodes_in_group;bit++){
-        if(!bitmap_bit(inode_bitmap,bit)){inode_bit=bit;break;}
-    }
-    if(inode_bit==UINT32_MAX)return HIOS_EXT4_NO_SPACE;
-    const uint32_t new_inode=inode_bit+1u;
+    const uint64_t inode_number64=(uint64_t)allocation_group*
+        volume->inodes_per_group+inode_bit+1u;
+    if(inode_number64>volume->inode_count||inode_number64>UINT32_MAX)
+        return HIOS_EXT4_CORRUPT_METADATA;
+    const uint32_t new_inode=(uint32_t)inode_number64;
 
     uint32_t root_dir_block=0u;
     int root_hole=1;
@@ -630,15 +651,15 @@ hios_ext4_status_t hios_ext4_create_file(
     if(status!=HIOS_EXT4_OK)return status;
     if(root_hole)return HIOS_EXT4_UNSUPPORTED;
 
-    uint64_t new_inode_byte=(uint64_t)(new_inode-1u)*volume->inode_size;
+    const uint64_t new_inode_byte=(uint64_t)inode_bit*volume->inode_size;
     const uint32_t inode_table_offset=(uint32_t)(new_inode_byte/bs);
     const uint32_t inode_byte_offset=(uint32_t)(new_inode_byte%bs);
-    uint32_t inode_table_block=group.inode_table_block+inode_table_offset;
+    const uint32_t inode_table_block=group.inode_table_block+inode_table_offset;
     if(inode_table_offset>=ceil_div_u64_local(
         (uint64_t)volume->inodes_per_group*volume->inode_size,bs))
         return HIOS_EXT4_CORRUPT_METADATA;
 
-    uint64_t gd_byte_offset=0u;
+    const uint64_t gd_byte_offset=(uint64_t)allocation_group*32u;
     const uint32_t gd_block=volume->gdt_start_block+
         (uint32_t)(gd_byte_offset/bs);
     const uint32_t gd_offset=(uint32_t)(gd_byte_offset%bs);
@@ -751,7 +772,8 @@ hios_ext4_status_t hios_ext4_unlink_file(
         return HIOS_EXT4_BAD_ARGUMENT;
     const uint32_t bs=volume->block_size;
     if(bs!=1024u||workspace_bytes<(size_t)bs*13u||
-       volume->group_count!=1u||volume->inode_size!=128u||
+       volume->group_count==0u||volume->group_count>HIOS_EXT4_MAX_GROUPS||
+       volume->inode_size!=128u||
        volume->feature_compat!=UINT32_C(0x0004)||
        volume->recovery_required!=0u||reader->volume.recovery_required!=0u)
         return HIOS_EXT4_UNSUPPORTED;
@@ -772,8 +794,12 @@ hios_ext4_status_t hios_ext4_unlink_file(
         workspace,(size_t)bs*2u);
     if(status!=HIOS_EXT4_OK)return status;
     if(inode_number<EXT4_FIRST_NON_RESERVED_INODE||
-       inode_number>volume->inodes_per_group)
+       inode_number>volume->inode_count)
         return HIOS_EXT4_UNSUPPORTED;
+    const uint32_t inode_group=(inode_number-1u)/volume->inodes_per_group;
+    const uint32_t inode_group_bit=(inode_number-1u)%volume->inodes_per_group;
+    if(inode_group>=volume->group_count)
+        return HIOS_EXT4_CORRUPT_METADATA;
 
     hios_ext4_inode_t inode;
     status=hios_ext4_inode_read(
@@ -801,12 +827,17 @@ hios_ext4_status_t hios_ext4_unlink_file(
        data_block>=volume->filesystem_block_count)
         return HIOS_EXT4_CORRUPT_METADATA;
 
+    const uint32_t data_group=(data_block-volume->first_data_block)/
+        volume->blocks_per_group;
+    if(data_group!=inode_group)
+        return HIOS_EXT4_UNSUPPORTED;
     hios_ext4_group_info_t group;
     status=hios_ext4_group_audit(
-        volume,0u,workspace,(size_t)bs,&group);
+        volume,inode_group,workspace,(size_t)bs,&group);
     if(status!=HIOS_EXT4_OK)return status;
-    const uint32_t data_bit=data_block-volume->first_data_block;
-    const uint32_t inode_bit=inode_number-1u;
+    const uint32_t data_bit=data_block-volume->first_data_block-
+        inode_group*volume->blocks_per_group;
+    const uint32_t inode_bit=inode_group_bit;
     if(data_bit>=group.blocks_in_group||inode_bit>=group.inodes_in_group)
         return HIOS_EXT4_CORRUPT_METADATA;
 
@@ -850,15 +881,19 @@ hios_ext4_status_t hios_ext4_unlink_file(
     status=hios_ext4_journal_reader_read_filesystem_block(
         reader,root_dir_block,directory,bs);
     if(status!=HIOS_EXT4_OK)return status;
+    const uint64_t gd_byte_offset=(uint64_t)inode_group*32u;
+    const uint32_t gd_block=volume->gdt_start_block+
+        (uint32_t)(gd_byte_offset/bs);
+    const uint32_t gd_offset=(uint32_t)(gd_byte_offset%bs);
     status=hios_ext4_journal_reader_read_filesystem_block(
-        reader,volume->gdt_start_block,group_desc,bs);
+        reader,gd_block,group_desc,bs);
     if(status!=HIOS_EXT4_OK)return status;
     status=hios_ext4_journal_reader_read_filesystem_block(
         reader,EXT4_SB_BLOCK,super,bs);
     if(status!=HIOS_EXT4_OK)return status;
 
-    const uint32_t gd_free_blocks=read_le16(group_desc+EXT4_GD_FREE_BLOCKS_OFFSET);
-    const uint32_t gd_free_inodes=read_le16(group_desc+EXT4_GD_FREE_INODES_OFFSET);
+    const uint32_t gd_free_blocks=read_le16(group_desc+gd_offset+EXT4_GD_FREE_BLOCKS_OFFSET);
+    const uint32_t gd_free_inodes=read_le16(group_desc+gd_offset+EXT4_GD_FREE_INODES_OFFSET);
     const uint32_t sb_free_blocks=read_le32(super+EXT4_SB_FREE_BLOCKS_OFFSET);
     const uint32_t sb_free_inodes=read_le32(super+EXT4_SB_FREE_INODES_OFFSET);
     if(read_le16(super+0x38u)!=EXT4_MAGIC||
@@ -901,9 +936,9 @@ hios_ext4_status_t hios_ext4_unlink_file(
     clear_bitmap_bit(block_bitmap,data_bit);
     clear_bitmap_bit(inode_bitmap,inode_bit);
 
-    write_le16(group_desc+EXT4_GD_FREE_BLOCKS_OFFSET,
+    write_le16(group_desc+gd_offset+EXT4_GD_FREE_BLOCKS_OFFSET,
                (uint16_t)(gd_free_blocks+1u));
-    write_le16(group_desc+EXT4_GD_FREE_INODES_OFFSET,
+    write_le16(group_desc+gd_offset+EXT4_GD_FREE_INODES_OFFSET,
                (uint16_t)(gd_free_inodes+1u));
     write_le32(super+EXT4_SB_FREE_BLOCKS_OFFSET,sb_free_blocks+1u);
     write_le32(super+EXT4_SB_FREE_INODES_OFFSET,sb_free_inodes+1u);
@@ -915,7 +950,7 @@ hios_ext4_status_t hios_ext4_unlink_file(
         {group.inode_bitmap_block,inode_bitmap},
         {inode_table_block,inode_table},
         {root_dir_block,directory},
-        {volume->gdt_start_block,group_desc},
+        {gd_block,group_desc},
         {EXT4_SB_BLOCK,super}
     };
     status=hios_ext4_journal_commit_blocks(
