@@ -1173,7 +1173,8 @@ static int test_mark_empty_after_replay(void)
     put_be32(raw + 0x40u, 1u);
     raw[0x50u] = 4u;
     put_be32(raw + HIOS_JBD2_SUPERBLOCK_CHECKSUM_OFFSET,
-             test_crc32c(raw, sizeof(raw)));
+             test_crc32c_zero_word(UINT32_MAX, raw, HIOS_JBD2_SUPERBLOCK_BYTES,
+                                  HIOS_JBD2_SUPERBLOCK_CHECKSUM_OFFSET));
 
     CHECK(hios_jbd2_mark_empty_after_replay(
         raw, sizeof(raw), 1024u, 64u * 1024u, uuid, 42u, &info) ==
