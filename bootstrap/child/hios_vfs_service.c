@@ -195,11 +195,6 @@ static int hios_vfs_service_cspace_valid(seL4_Word block_session)
 
 static hios_vfs_rpc_shared_page_t *hios_vfs_service_shared_pages[HIOS_VFS_SERVICE_CLIENTS];
 
-static void hios_vfs_trace(char marker)
-{
-    seL4_DebugPutChar(marker);
-}
-
 static void hios_vfs_service_fail(
     hios_vfs_rpc_shared_page_t *shared, int32_t status)
 {
@@ -345,7 +340,6 @@ static int hios_vfs_block_device_read(
         transport->next_sequence == UINT64_MAX) {
         return -1;
     }
-    hios_vfs_trace('b');
 
     hios_block_service_request_t request = {0};
     request.magic = HIOS_BLOCK_SERVICE_MAGIC;
@@ -425,22 +419,22 @@ static int hios_vfs_service_initialize(
     hios_vfs_mount_id_t *mount_out,
     uint64_t block_session)
 {
-    hios_vfs_trace('<');
+
     if (hios_vfs_service_private_store_probe() != 0) {
-        hios_vfs_trace('!');
+
         return -20;
     }
-    hios_vfs_trace('p');
+
     const hios_vfs_backend_ops_t *backend_ops = &hios_vfs_service_backend;
     void *backend_context = (void *)&hios_vfs_service_fixture;
     if (block_session != 0u) {
-        hios_vfs_trace('m');
+
         const int ext4_result = hios_vfs_service_ext4_mount(
             block_session,
             (void *)(uintptr_t)HIOS_VFS_SERVICE_PRIVATE_SNAPSHOT_VADDR,
             4096u);
-        if (ext4_result != 0) { hios_vfs_trace('!'); return ext4_result; }
-        hios_vfs_trace('M');
+        if (ext4_result != 0) return ext4_result;
+
         backend_ops = hios_vfs_ext4_backend();
         backend_context = (void *)&hios_vfs_service_ext4_backend_context;
     }
@@ -453,10 +447,10 @@ static int hios_vfs_service_initialize(
     if (hios_vfs_namespace_mount(
             &hios_vfs_service_namespace, "/", 1u,
             backend_ops, backend_context, mount_out) != HIOS_VFS_OK) {
-        hios_vfs_trace('!');
+
         return -40;
     }
-    hios_vfs_trace('N');
+
     if (hios_vfs_rpc_server_init(
             &hios_vfs_service_rpc,
             &hios_vfs_service_namespace) != HIOS_VFS_RPC_OK) {
@@ -472,7 +466,7 @@ static int hios_vfs_service_initialize(
             HIOS_VFS_RPC_RIGHT_ALL, &sessions_out[1]) != HIOS_VFS_OK) {
         return -43;
     }
-    hios_vfs_trace('G');
+
     return 0;
 }
 
@@ -502,10 +496,10 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
     const int init_status = hios_vfs_service_initialize(
         sessions, &mount_id, (uint64_t)flags);
     if (init_status != 0) {
-        hios_vfs_trace('!');
+
         hios_vfs_service_fail(shared[0], init_status);
     }
-    hios_vfs_trace('R');
+
     if (flags != 0u) {
         shared[0]->block_service_marker =
             HIOS_VFS_RPC_EXT4_RUNTIME_MOUNT_READ_PASS_MARKER;
@@ -549,9 +543,8 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
         shared[0]->legacy[6] = UINT64_C(0x100) | ready_mask;
         shared[1]->legacy[6] = UINT64_C(0x100) | ready_mask;
         __asm__ volatile("mfence" ::: "memory");
-        hios_vfs_trace('c');
+
     }
-    hios_vfs_trace('A');
 
     if (ready_mask != ((1u << HIOS_VFS_SERVICE_CLIENTS) - 1u))
         hios_vfs_service_fail(shared[0], -1007);
@@ -568,7 +561,7 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
         seL4_Word mr0 = 0u, mr1 = 0u, mr2 = 0u, mr3 = 0u;
         const seL4_MessageInfo_t request = seL4_RecvWithMRs(
             HIOS_VFS_SERVICE_ENDPOINT_SLOT, &badge, &mr0, &mr1, &mr2, &mr3);
-        hios_vfs_trace('d');
+
         const uint32_t client_index =
             badge == HIOS_VFS_SERVICE_CLIENT_BADGE ? 0u :
             badge == HIOS_VFS_SERVICE_CLIENT_2_BADGE ? 1u : HIOS_VFS_SERVICE_CLIENTS;
@@ -584,7 +577,7 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
         shared[0]->legacy[6] = received_progress;
         shared[1]->legacy[6] = received_progress;
         __asm__ volatile("mfence" ::: "memory");
-        if (request_index == 0u) hios_vfs_trace('q');
+
         if (seL4_MessageInfo_get_label(request) == HIOS_VFS_RPC_ENDPOINT_REQUEST_LABEL &&
             seL4_MessageInfo_get_length(request) == 0u &&
             seL4_MessageInfo_get_extraCaps(request) == 0u) {
@@ -598,7 +591,7 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
             page->response.version = HIOS_VFS_RPC_VERSION;
             page->response.status = HIOS_VFS_RPC_BAD_ENVELOPE;
         }
-        if (request_index == 0u) hios_vfs_trace('Q');
+
         page->transport_status = (int32_t)rpc_status;
         shared[0]->legacy[6] = UINT64_C(0x400000000) |
             ((uint64_t)(request_counts[0] + (client_index == 0u)) << 16) |
@@ -608,7 +601,6 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
         seL4_ReplyWithMRs(seL4_MessageInfo_new(
             HIOS_VFS_RPC_ENDPOINT_REPLY_LABEL, 0, 0, 0),
             seL4_Null, seL4_Null, seL4_Null, seL4_Null);
-        hios_vfs_trace('r');
 
         const hios_vfs_rpc_status_t expected =
             request_counts[client_index] + 1u == HIOS_VFS_RPC_ENDPOINT_REQUESTS
