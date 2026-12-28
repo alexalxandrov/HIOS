@@ -382,8 +382,10 @@ hios_ext4_status_t hios_ext4_journal_commit_blocks(
     const uint32_t head=ring_next(&jbd2,log_block);
     write_be32(scratch+0x58u,head);
     write_be32(scratch+HIOS_JBD2_SUPERBLOCK_CHECKSUM_OFFSET,0u);
+    /* JBD2 superblock CRC uses the unseeded CRC32C initial value;
+       UUID-derived seed is reserved for descriptor/data/commit records. */
     write_be32(scratch+HIOS_JBD2_SUPERBLOCK_CHECKSUM_OFFSET,
-        crc32c_zero_word(seed,scratch,HIOS_JBD2_SUPERBLOCK_BYTES,
+        crc32c_zero_word(UINT32_MAX,scratch,HIOS_JBD2_SUPERBLOCK_BYTES,
                          HIOS_JBD2_SUPERBLOCK_CHECKSUM_OFFSET));
     hios_jbd2_superblock_info_t active_jbd2;
     jstatus=hios_jbd2_parse_superblock(
