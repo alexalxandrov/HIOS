@@ -19,8 +19,11 @@ add_executable(hios-child-payload payload.c hios_supervisor_state.c hios_vfs_ser
 # optimization even in the DEBUG profile; debug symbols and frame pointers
 # remain enabled by the target profile.
 set_source_files_properties(
+    payload.c
+    hios_supervisor_state.c
     hios_vfs_service.c
     hios_block_service_tcb.c
+    ../../services/storage/src/hios_block_service.c
     ../../services/storage/src/hios_block.c
     ../../services/vfs/src/hios_vfs_recovery_store.c
     PROPERTIES COMPILE_OPTIONS "-Oz")
