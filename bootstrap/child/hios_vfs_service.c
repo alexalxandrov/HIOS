@@ -7,7 +7,8 @@
 #include "hios_vfs_service.h"
 #include "hios_vfs_recovery_store.h"
 #include "hios_block.h"
-#include "hios_block_service_tcb.h"
+#include "hios_ext4.h"
+#include "hios_block_service_tcb.h
 
 #define HIOS_VFS_SERVICE_CNODE_RADIX 4u
 #define HIOS_VFS_SERVICE_ENDPOINT_SLOT 1u
@@ -250,7 +251,7 @@ static int hios_vfs_block_device_read(
         shared->vfs_read_session != transport->session ||
         shared->magic != HIOS_BLOCK_TCB_PAGE_MAGIC ||
         shared->version != HIOS_BLOCK_TCB_PROTOCOL_VERSION ||
-        lba != 0u || block_count != 1u ||
+        lba >= HIOS_BLOCK_TCB_VOLUME_BLOCKS || block_count != 1u ||
         destination_bytes != HIOS_BLOCK_TCB_TEST_BLOCK_SIZE ||
         transport->next_sequence == 0u ||
         transport->next_sequence == UINT64_MAX)
@@ -310,18 +311,24 @@ static int hios_vfs_service_block_read_probe(uint64_t session)
     };
     hios_block_device_t device = {
         .context = &transport,
-        .block_count = 1u,
+        .block_count = HIOS_BLOCK_TCB_VOLUME_BLOCKS,
         .block_size = HIOS_BLOCK_TCB_TEST_BLOCK_SIZE,
         .max_transfer_blocks = 1u,
         .read = hios_vfs_block_device_read
     };
-    uint8_t data[HIOS_BLOCK_TCB_TEST_BLOCK_SIZE];
+    uint8_t workspace[HIOS_EXT4_SUPERBLOCK_BYTES];
+    hios_ext4_probe_result_t probe;
     if (session == 0u || shared->vfs_read_session != session ||
-        hios_block_read(&device, 0u, 1u, data, sizeof(data)) != HIOS_BLOCK_OK ||
-        transport.next_sequence != 2u)
+        hios_ext4_probe(&device, 0u, HIOS_BLOCK_TCB_VOLUME_BLOCKS,
+                        workspace, sizeof(workspace), &probe) != HIOS_EXT4_OK ||
+        probe.block_size != 1024u ||
+        probe.filesystem_block_count != 2u ||
+        probe.group_count != 1u ||
+        probe.feature_incompat != UINT32_C(0x0042) ||
+        probe.feature_ro_compat != UINT32_C(0x0001) ||
+        probe.uuid[0] != 0xa0u ||
+        transport.next_sequence != 3u)
         return -1;
-    for (size_t i = 0u; i < sizeof(data); ++i)
-        if (data[i] != 0xa5u) return -1;
     return 0;
 }
 

@@ -6435,7 +6435,7 @@ static int run_block_service_tcb_experiment(
             &response, &status) != 0 ||
         status != HIOS_BLOCK_SERVICE_OK ||
         response.volume_id != UINT64_C(0x48494f53564f4c31) ||
-        response.volume_block_count != 1u ||
+        response.volume_block_count != HIOS_BLOCK_TCB_VOLUME_BLOCKS ||
         response.volume_generation != 1u ||
         response.block_size != HIOS_BLOCK_TCB_TEST_BLOCK_SIZE ||
         response.max_transfer_blocks != 1u ||
@@ -6493,7 +6493,7 @@ static int run_block_service_tcb_experiment(
     }
 
     hios_block_tcb_request_init(&request, HIOS_BLOCK_SERVICE_OP_READ,
-        6u, shared->session, 1u, 1u, HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
+        6u, shared->session, HIOS_BLOCK_TCB_VOLUME_BLOCKS, 1u, HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
     if (hios_block_tcb_call(root_slots + BLOCK_ROOT_CLIENT_ENDPOINT,
             shared, &request, NULL, 0u, readback, sizeof(readback),
             &response, &status) != 0 ||
@@ -6539,6 +6539,7 @@ static int run_block_service_tcb_experiment(
         goto block_fail;
     }
     puts("HIOS_BLOCK_SERVICE_VFS_TCB_LIVE_READ_PASS separate_vfs_cspace=1 read_only_badge=0xd20 block_tcb_resident=1");
+    puts("HIOS_VFS_EXT4_BLOCK_SERVICE_PROBE_PASS block_size=1024 fs_blocks=2 groups=1 reads=2 badge=0xd20 session_rights=READ");
 
     hios_block_tcb_client_transport_t readonly_transport = {
         .endpoint = root_slots + BLOCK_ROOT_READ_CLIENT_ENDPOINT,
@@ -6553,7 +6554,7 @@ static int run_block_service_tcb_experiment(
         hios_block_service_client_init(
             &readonly_client, hios_block_tcb_client_transport_call,
             &readonly_transport, HIOS_BLOCK_TCB_READ_CLIENT_BADGE,
-            shared->read_session, 1u,
+            shared->read_session, HIOS_BLOCK_TCB_VOLUME_BLOCKS,
             HIOS_BLOCK_TCB_TEST_BLOCK_SIZE, 1u,
             readonly_staging, sizeof(readonly_staging)) != 0 ||
         hios_block_service_client_make_device(
@@ -6568,7 +6569,7 @@ static int run_block_service_tcb_experiment(
         goto block_fail;
     }
     puts("HIOS_BLOCK_SERVICE_CLIENT_SEL4_TRANSPORT_PASS read=1 badge=0xc10 session_rights=READ endpoint_call=1 staging=private sequence=1");
-    puts("HIOS_BLOCK_SERVICE_RPC_PASS requests=9 info=1 read=3 write=1 flush=1 volume_boundary=1 badge_bound=1 durable_epoch=1 read_only_adapter=1 vfs_read=1");
+    puts("HIOS_BLOCK_SERVICE_RPC_PASS requests=10 info=1 read=3 write=1 flush=1 volume_boundary=1 badge_bound=1 durable_epoch=1 read_only_adapter=1 vfs_read=2 ext4_probe=1");
 
     if (hios_supervisor_transition(&block_state,
                                    HIOS_SUPERVISOR_STOPPING) != 0 ||

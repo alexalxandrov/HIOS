@@ -33,6 +33,44 @@ _Static_assert(sizeof(hios_block_tcb_image_t) +
                sizeof(hios_block_service_response_t) + 1024u <= 4096u,
                "Block Service working set plus call reserve must fit one private stack page");
 
+static void hios_block_tcb_put_le16(uint8_t *bytes, uint16_t value)
+{
+    bytes[0] = (uint8_t)value;
+    bytes[1] = (uint8_t)(value >> 8);
+}
+
+static void hios_block_tcb_put_le32(uint8_t *bytes, uint32_t value)
+{
+    bytes[0] = (uint8_t)value;
+    bytes[1] = (uint8_t)(value >> 8);
+    bytes[2] = (uint8_t)(value >> 16);
+    bytes[3] = (uint8_t)(value >> 24);
+}
+
+/* Minimal clean ext4 probe fixture at byte offset 1024 / device LBA 2.
+ * This is not a mountable filesystem image. */
+static void hios_block_tcb_make_ext4_superblock(uint8_t *sector)
+{
+    memset(sector, 0, HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
+    hios_block_tcb_put_le32(sector + 0x00u, 4u);
+    hios_block_tcb_put_le32(sector + 0x04u, 2u);
+    hios_block_tcb_put_le32(sector + 0x0cu, 1u);
+    hios_block_tcb_put_le32(sector + 0x10u, 2u);
+    hios_block_tcb_put_le32(sector + 0x14u, 1u);
+    hios_block_tcb_put_le32(sector + 0x18u, 0u);
+    hios_block_tcb_put_le32(sector + 0x1cu, 0u);
+    hios_block_tcb_put_le32(sector + 0x20u, 1u);
+    hios_block_tcb_put_le32(sector + 0x28u, 4u);
+    hios_block_tcb_put_le16(sector + 0x38u, UINT16_C(0xef53));
+    hios_block_tcb_put_le16(sector + 0x3au, 1u);
+    hios_block_tcb_put_le32(sector + 0x4cu, 1u);
+    hios_block_tcb_put_le16(sector + 0x58u, 128u);
+    hios_block_tcb_put_le32(sector + 0x60u, UINT32_C(0x0042));
+    hios_block_tcb_put_le32(sector + 0x64u, UINT32_C(0x0001));
+    for (size_t i = 0u; i < 16u; ++i)
+        sector[0x68u + i] = (uint8_t)(0xa0u + i);
+}
+
 static hios_block_provider_status_t hios_block_tcb_read(
     void *context, uint64_t lba, uint32_t block_count,
     void *buffer, size_t requested_bytes, size_t *completed_bytes)
@@ -40,13 +78,16 @@ static hios_block_provider_status_t hios_block_tcb_read(
     hios_block_tcb_image_t *image = context;
     if (completed_bytes == NULL) return HIOS_BLOCK_PROVIDER_IO_ERROR;
     *completed_bytes = 0u;
-    if (image == NULL || buffer == NULL || block_count == 0u ||
-        lba >= HIOS_BLOCK_TCB_IMAGE_BLOCKS ||
-        (uint64_t)block_count > HIOS_BLOCK_TCB_IMAGE_BLOCKS - lba ||
-        requested_bytes != (size_t)block_count * HIOS_BLOCK_TCB_TEST_BLOCK_SIZE)
+    if (image == NULL || buffer == NULL || block_count != 1u ||
+        lba >= HIOS_BLOCK_TCB_VOLUME_BLOCKS ||
+        requested_bytes != HIOS_BLOCK_TCB_TEST_BLOCK_SIZE)
         return HIOS_BLOCK_PROVIDER_IO_ERROR;
-    memcpy(buffer, image->volatile_image +
-           (size_t)lba * HIOS_BLOCK_TCB_TEST_BLOCK_SIZE, requested_bytes);
+    if (lba == 0u)
+        memcpy(buffer, image->volatile_image, requested_bytes);
+    else if (lba == 2u)
+        hios_block_tcb_make_ext4_superblock(buffer);
+    else
+        memset(buffer, 0, requested_bytes);
     *completed_bytes = requested_bytes;
     return HIOS_BLOCK_PROVIDER_OK;
 }
@@ -136,7 +177,7 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
     provider.context = &image;
     provider.context_bytes = sizeof(image);
     provider.device_id = UINT64_C(0x48494f53424c4b31);
-    provider.block_count = HIOS_BLOCK_TCB_IMAGE_BLOCKS;
+    provider.block_count = HIOS_BLOCK_TCB_VOLUME_BLOCKS;
     provider.generation = (uint32_t)generation;
     provider.block_size = HIOS_BLOCK_TCB_TEST_BLOCK_SIZE;
     provider.max_transfer_blocks = 1u;
@@ -159,18 +200,18 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
     if (hios_block_service_grant(
             &service, HIOS_BLOCK_TCB_CLIENT_BADGE,
             UINT64_C(0x48494f53564f4c31), 1u, 0u,
-            HIOS_BLOCK_TCB_IMAGE_BLOCKS, rights, &session) !=
+            HIOS_BLOCK_TCB_VOLUME_BLOCKS, rights, &session) !=
         HIOS_BLOCK_SERVICE_OK ||
         hios_block_service_grant(
             &service, HIOS_BLOCK_TCB_READ_CLIENT_BADGE,
             UINT64_C(0x48494f53564f4c31), 1u, 0u,
-            HIOS_BLOCK_TCB_IMAGE_BLOCKS,
+            HIOS_BLOCK_TCB_VOLUME_BLOCKS,
             HIOS_BLOCK_SERVICE_RIGHT_READ, &read_session) !=
         HIOS_BLOCK_SERVICE_OK ||
         hios_block_service_grant(
             &service, HIOS_BLOCK_TCB_VFS_READ_CLIENT_BADGE,
             UINT64_C(0x48494f53564f4c31), 1u, 0u,
-            HIOS_BLOCK_TCB_IMAGE_BLOCKS,
+            HIOS_BLOCK_TCB_VOLUME_BLOCKS,
             HIOS_BLOCK_SERVICE_RIGHT_READ, &vfs_read_session) !=
         HIOS_BLOCK_SERVICE_OK)
         hios_block_tcb_fail(shared, 3u);
