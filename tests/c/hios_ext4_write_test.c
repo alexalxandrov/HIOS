@@ -285,14 +285,17 @@ static int test_multigroup_create_and_unlink(void)
         clean_workspace,sizeof(clean_workspace),&old_group_data_block,
         &old_group_data_hole)==HIOS_EXT4_OK);
     CHECK(old_group_data_hole==0);
-    static const uint8_t group_replacement[]="group-one copy-on-write replacement";
+    uint8_t group_replacement[FS_BLOCK_SIZE*3u];
+    for(size_t i=0u;i<sizeof(group_replacement);i++)
+        group_replacement[i]=(uint8_t)((i*29u+7u)&0xffu);
     CHECK(hios_ext4_overwrite_file(
         &remounted_volume,&remounted_reader,"group-one.txt",13u,
         group_replacement,sizeof(group_replacement)-1u,memory_write,memory_flush,
         &io,write_workspace,sizeof(write_workspace),candidate,verified,&result)==
         HIOS_EXT4_OK);
-    CHECK(result.metadata_blocks_journaled==3u);
-    CHECK(remounted_volume.free_block_count==remaining_free-1u);
+    CHECK(result.metadata_blocks_journaled==4u);
+    CHECK(result.ordered_blocks_written==3u);
+    CHECK(remounted_volume.free_block_count==remaining_free-3u);
     CHECK(remounted_volume.free_inode_count==245u);
     CHECK(open_clean(&device,clean_workspace,journal_super,
         &remounted_reader,&remounted_volume,&remounted_audit)==0);
@@ -308,9 +311,9 @@ static int test_multigroup_create_and_unlink(void)
     uint8_t group_replacement_readback[sizeof(group_replacement)];
     bytes_read=0u;
     CHECK(hios_ext4_read(&remounted_volume,found,0u,
-        group_replacement_readback,sizeof(group_replacement)-1u,&bytes_read,
+        group_replacement_readback,sizeof(group_replacement),&bytes_read,
         clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_OK);
-    CHECK(bytes_read==sizeof(group_replacement)-1u);
+    CHECK(bytes_read==sizeof(group_replacement));
     CHECK(memcmp(group_replacement_readback,group_replacement,bytes_read)==0);
 
     CHECK(hios_ext4_unlink_file(
@@ -325,7 +328,7 @@ static int test_multigroup_create_and_unlink(void)
     CHECK(audit.free_blocks_count==remaining_free);
     CHECK(hios_ext4_lookup(&volume,2u,"group-one.txt",13u,&found,
         clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_NOT_FOUND);
-    printf("HIOS_EXT4_MULTIGROUP_WRITE_PASS groups=2 allocated_group=1 inode=129 create_unlink=1\\n");
+    printf("HIOS_EXT4_MULTIGROUP_WRITE_PASS groups=2 allocated_group=1 inode=129 create_multiblock_cow_unlink=1\\n");
     return 0;
 }
 
