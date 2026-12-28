@@ -460,7 +460,7 @@ static int test_root_directory_create_remove_and_file_rename(void)
         &volume,&reader,"documents",9u,memory_write,memory_flush,&io,
         write_workspace,sizeof(write_workspace),candidate,verified,
         &directory_inode,&result)==HIOS_EXT4_OK);
-    CHECK(directory_inode>=EXT4_FIRST_NON_RESERVED_INODE);
+    CHECK(directory_inode>=11u);
     CHECK(volume.free_block_count==free_blocks-1u);
     CHECK(volume.free_inode_count==free_inodes-1u);
     uint32_t found=0u;
@@ -520,12 +520,12 @@ static int test_root_directory_create_remove_and_file_rename(void)
         memory_write,memory_flush,&io,write_workspace,sizeof(write_workspace),
         candidate,verified,&result)==HIOS_EXT4_ALREADY_EXISTS);
     CHECK(hios_ext4_rename_file(
-        &volume,&reader,"rename.txt",10u,"renamed-file.txt",15u,
+        &volume,&reader,"rename.txt",10u,"renamed-file.txt",16u,
         memory_write,memory_flush,&io,write_workspace,sizeof(write_workspace),
         candidate,verified,&result)==HIOS_EXT4_OK);
     CHECK(hios_ext4_lookup(&volume,2u,"rename.txt",10u,&found,
         clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_NOT_FOUND);
-    CHECK(hios_ext4_lookup(&volume,2u,"renamed-file.txt",15u,&found,
+    CHECK(hios_ext4_lookup(&volume,2u,"renamed-file.txt",16u,&found,
         clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_OK);
     CHECK(found==file_inode);
     uint8_t readback[sizeof(payload)];
