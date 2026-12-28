@@ -279,8 +279,11 @@ static int hios_vfs_block_device_read(
         lba >= HIOS_BLOCK_TCB_VOLUME_BLOCKS || block_count != 1u ||
         destination_bytes != HIOS_BLOCK_TCB_TEST_BLOCK_SIZE ||
         transport->next_sequence == 0u ||
-        transport->next_sequence == UINT64_MAX)
+        transport->next_sequence == UINT64_MAX) {
+        hios_vfs_trace('x');
         return -1;
+    }
+    hios_vfs_trace('b');
 
     hios_block_service_request_t request = {0};
     request.magic = HIOS_BLOCK_SERVICE_MAGIC;
@@ -297,18 +300,19 @@ static int hios_vfs_block_device_read(
     __asm__ volatile("mfence" ::: "memory");
 
     seL4_Word mr0 = (seL4_Word)request.sequence;
-    if (request.sequence == 1u) hios_vfs_trace('b');
     const seL4_MessageInfo_t reply = seL4_CallWithMRs(
         HIOS_VFS_SERVICE_BLOCK_ENDPOINT_SLOT,
         seL4_MessageInfo_new(HIOS_BLOCK_TCB_REQUEST_LABEL, 0u, 0u, 1u),
         &mr0, NULL, NULL, NULL);
     if (seL4_MessageInfo_get_label(reply) != HIOS_BLOCK_TCB_REPLY_LABEL ||
         seL4_MessageInfo_get_length(reply) != 1u ||
-        seL4_MessageInfo_get_extraCaps(reply) != 0u)
+        seL4_MessageInfo_get_extraCaps(reply) != 0u) {
+        hios_vfs_trace('e');
         return -1;
+    }
 
     const int32_t status = (int32_t)mr0;
-    if (request.sequence == 1u) hios_vfs_trace('B');
+    hios_vfs_trace('B');
     __asm__ volatile("mfence" ::: "memory");
     hios_block_service_response_t response;
     memcpy(&response, (const void *)(uintptr_t)&shared->response,
@@ -320,8 +324,10 @@ static int hios_vfs_block_device_read(
         response.sequence != request.sequence ||
         response.status != status ||
         response.bytes_transferred != destination_bytes ||
-        shared->data_bytes != destination_bytes)
+        shared->data_bytes != destination_bytes) {
+        hios_vfs_trace('E');
         return -1;
+    }
 
     memcpy(destination, (const void *)(uintptr_t)shared->data,
            destination_bytes);
@@ -525,6 +531,7 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
         seL4_Word mr0 = 0u, mr1 = 0u, mr2 = 0u, mr3 = 0u;
         const seL4_MessageInfo_t request = seL4_RecvWithMRs(
             HIOS_VFS_SERVICE_ENDPOINT_SLOT, &badge, &mr0, &mr1, &mr2, &mr3);
+        hios_vfs_trace('d');
         const uint32_t client_index =
             badge == HIOS_VFS_SERVICE_CLIENT_BADGE ? 0u :
             badge == HIOS_VFS_SERVICE_CLIENT_2_BADGE ? 1u : HIOS_VFS_SERVICE_CLIENTS;
@@ -564,6 +571,7 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
         seL4_ReplyWithMRs(seL4_MessageInfo_new(
             HIOS_VFS_RPC_ENDPOINT_REPLY_LABEL, 0, 0, 0),
             seL4_Null, seL4_Null, seL4_Null, seL4_Null);
+        hios_vfs_trace('r');
 
         const hios_vfs_rpc_status_t expected =
             request_counts[client_index] + 1u == HIOS_VFS_RPC_ENDPOINT_REQUESTS
