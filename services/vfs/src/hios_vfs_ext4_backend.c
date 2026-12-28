@@ -7,6 +7,7 @@
 #define EXT4_MODE_TYPE UINT16_C(0xf000)
 #define EXT4_MODE_DIRECTORY UINT16_C(0x4000)
 #define EXT4_MODE_REGULAR UINT16_C(0x8000)
+#define EXT4_FEATURE_COMPAT_HAS_JOURNAL UINT32_C(0x0004)
 
 typedef struct {
     uint32_t inode;
@@ -63,7 +64,9 @@ hios_vfs_status_t hios_vfs_ext4_backend_init(
 
     if (volume->magic != UINT32_C(0x48344556) ||
         volume->device == NULL || volume->block_size == 0u ||
-        volume->feature_compat != 0u)
+        (volume->feature_compat != 0u &&
+         volume->feature_compat != EXT4_FEATURE_COMPAT_HAS_JOURNAL) ||
+        volume->recovery_required != 0u)
         return HIOS_VFS_CORRUPT;
     if (workspace_bytes < (size_t)volume->block_size * 2u)
         return HIOS_VFS_BUFFER_TOO_SMALL;

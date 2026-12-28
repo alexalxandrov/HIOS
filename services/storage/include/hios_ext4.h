@@ -314,6 +314,29 @@ hios_ext4_status_t hios_ext4_mount(
     size_t workspace_bytes,
     hios_ext4_volume_t *volume);
 
+/*
+ * Mount a clean, journaled ext4 volume read-only. This path is deliberately
+ * separate from hios_ext4_mount: it requires a caller-owned recovery reader,
+ * an independent scan workspace, a valid JBD2 checksum profile, an empty
+ * journal, and no ext4 RECOVER flag. The normal hios_ext4_probe and
+ * hios_ext4_mount remain fail-closed for journaled images.
+ *
+ * Workspace layout: reader_workspace = first 2 filesystem blocks;
+ * scan_workspace = next 2 filesystem blocks. journal_superblock_bytes must
+ * hold 1024 bytes and must be disjoint from all other objects.
+ */
+hios_ext4_status_t hios_ext4_mount_clean_journal(
+    const hios_block_device_t *device,
+    uint64_t partition_start_lba,
+    uint64_t partition_block_count,
+    void *workspace,
+    size_t workspace_bytes,
+    void *journal_superblock_bytes,
+    size_t journal_superblock_bytes_available,
+    hios_ext4_journal_reader_t *journal_reader,
+    hios_ext4_volume_t *volume);
+
+
 hios_ext4_status_t hios_ext4_inode_read(
     const hios_ext4_volume_t *volume,
     uint32_t inode_number,

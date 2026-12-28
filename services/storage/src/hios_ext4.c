@@ -435,6 +435,135 @@ hios_ext4_status_t hios_ext4_mount(
     return HIOS_EXT4_OK;
 }
 
+hios_ext4_status_t hios_ext4_mount_clean_journal(
+    const hios_block_device_t *device,
+    uint64_t partition_start_lba,
+    uint64_t partition_block_count,
+    void *workspace,
+    size_t workspace_bytes,
+    void *journal_superblock_bytes,
+    size_t journal_superblock_bytes_available,
+    hios_ext4_journal_reader_t *journal_reader,
+    hios_ext4_volume_t *volume)
+{
+    if (volume == NULL || journal_reader == NULL ||
+        device == NULL || workspace == NULL || journal_superblock_bytes == NULL)
+        return HIOS_EXT4_BAD_ARGUMENT;
+    memset(volume, 0, sizeof(*volume));
+    memset(journal_reader, 0, sizeof(*journal_reader));
+    if (journal_superblock_bytes_available < HIOS_EXT4_SUPERBLOCK_BYTES)
+        return HIOS_EXT4_BUFFER_TOO_SMALL;
+
+    hios_ext4_probe_result_t probe;
+    hios_ext4_status_t status = ext4_probe_impl(
+        device, partition_start_lba, partition_block_count,
+        workspace, workspace_bytes, 1, 0, &probe);
+    if (status != HIOS_EXT4_OK) return status;
+    if (probe.recovery_required != 0u)
+        return HIOS_EXT4_NEEDS_RECOVERY;
+    if (probe.feature_compat != EXT4_FEATURE_COMPAT_HAS_JOURNAL ||
+        probe.journal_binding.kind != HIOS_EXT4_JOURNAL_INTERNAL_INODE)
+        return HIOS_EXT4_UNSUPPORTED;
+
+    const size_t two_blocks = (size_t)probe.block_size * 2u;
+    if (probe.block_size == 0u || workspace_bytes < two_blocks * 2u)
+        return HIOS_EXT4_BUFFER_TOO_SMALL;
+
+    hios_ext4_volume_t candidate;
+    memset(&candidate, 0, sizeof(candidate));
+    candidate.magic = UINT32_C(0x48344556);
+    candidate.device = device;
+    candidate.partition_start_lba = probe.partition_start_lba;
+    candidate.partition_block_count = probe.partition_block_count;
+    candidate.filesystem_block_count = probe.filesystem_block_count;
+    candidate.block_size = probe.block_size;
+    candidate.inode_count = probe.inode_count;
+    candidate.free_block_count = probe.free_block_count;
+    candidate.free_inode_count = probe.free_inode_count;
+    candidate.first_data_block = probe.first_data_block;
+    candidate.blocks_per_group = probe.blocks_per_group;
+    candidate.inodes_per_group = probe.inodes_per_group;
+    candidate.inode_size = probe.inode_size;
+    candidate.group_count = probe.group_count;
+    candidate.gdt_start_block = probe.block_size == 1024u ? 2u : 1u;
+    candidate.feature_compat = probe.feature_compat;
+    candidate.feature_incompat = probe.feature_incompat;
+    candidate.feature_ro_compat = probe.feature_ro_compat;
+    candidate.recovery_required = 0u;
+    memcpy(candidate.uuid, probe.uuid, sizeof(candidate.uuid));
+
+    status = volume_validate(&candidate);
+    if (status != HIOS_EXT4_OK) return status;
+
+    /*
+     * The journal reader owns the first two filesystem blocks of workspace.
+     * The scanner receives the next two; it never aliases the reader's I/O
+     * scratch or the caller-owned superblock output.
+     */
+    status = hios_ext4_journal_reader_open(
+        device, partition_start_lba, partition_block_count,
+        journal_superblock_bytes, journal_superblock_bytes_available,
+        workspace, two_blocks, journal_reader);
+    if (status != HIOS_EXT4_OK) return status;
+    if (journal_reader->volume.recovery_required != 0u)
+        return HIOS_EXT4_NEEDS_RECOVERY;
+
+    hios_jbd2_superblock_info_t jbd2;
+    status = hios_jbd2_parse_superblock(
+        journal_superblock_bytes, journal_superblock_bytes_available,
+        candidate.block_size, journal_reader->info.file_bytes,
+        candidate.uuid, &jbd2) == HIOS_JBD2_OK
+            ? HIOS_EXT4_OK : HIOS_EXT4_CORRUPT_METADATA;
+    if (status != HIOS_EXT4_OK || jbd2.error_code != 0u ||
+        jbd2.checksum_verified == 0u)
+        return HIOS_EXT4_CORRUPT_METADATA;
+
+    const uint32_t ring_capacity =
+        jbd2.max_length_blocks - jbd2.first_log_block;
+    if (ring_capacity == 0u || ring_capacity > HIOS_JBD2_MAX_SCAN_BLOCKS)
+        return HIOS_EXT4_UNSUPPORTED;
+    hios_jbd2_scan_request_t scan_request;
+    memset(&scan_request, 0, sizeof(scan_request));
+    scan_request.superblock = &jbd2;
+    if (candidate.filesystem_block_count > UINT32_MAX)
+        return HIOS_EXT4_UNSUPPORTED;
+    scan_request.filesystem_block_count =
+        (uint32_t)candidate.filesystem_block_count;
+    scan_request.max_scan_blocks = ring_capacity;
+    scan_request.context = journal_reader;
+    scan_request.read_block = hios_ext4_journal_reader_read_block;
+    scan_request.workspace = (uint8_t *)workspace + two_blocks;
+    scan_request.workspace_bytes = two_blocks;
+
+    hios_jbd2_scan_result_t scan_result;
+    const hios_jbd2_status_t scan_status =
+        hios_jbd2_scan_log(&scan_request, &scan_result);
+    if (scan_status != HIOS_JBD2_OK)
+        return scan_status == HIOS_JBD2_IO_ERROR
+            ? HIOS_EXT4_BLOCK_ERROR : HIOS_EXT4_CORRUPT_METADATA;
+    if (scan_result.empty == 0u ||
+        scan_result.reached_end == 0u ||
+        scan_result.incomplete_tail != 0u ||
+        scan_result.scan_limit_reached != 0u ||
+        scan_result.transactions_committed != 0u)
+        return HIOS_EXT4_NEEDS_RECOVERY;
+
+    hios_ext4_audit_result_t audit;
+    status = hios_ext4_audit(
+        &candidate, workspace, workspace_bytes, &audit);
+    if (status != HIOS_EXT4_OK) return status;
+    hios_ext4_inode_t root;
+    status = hios_ext4_inode_read(
+        &candidate, HIOS_EXT4_ROOT_INODE,
+        workspace, workspace_bytes, &root);
+    if (status != HIOS_EXT4_OK) return status;
+    if ((root.mode & EXT4_INODE_MODE_TYPE) != EXT4_INODE_MODE_DIRECTORY)
+        return HIOS_EXT4_BAD_SUPERBLOCK;
+
+    *volume = candidate;
+    return HIOS_EXT4_OK;
+}
+
 
 static int bitmap_bit_is_set(const uint8_t *bitmap, uint32_t bit)
 {
