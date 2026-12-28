@@ -408,7 +408,7 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
         hios_vfs_service_fail(shared[0], -1003);
     if (flags != 0u) {
         shared[0]->block_service_marker =
-            HIOS_VFS_RPC_BLOCK_SERVICE_READ_PASS_MARKER;
+            HIOS_VFS_RPC_EXT4_RUNTIME_MOUNT_READ_PASS_MARKER;
         __asm__ volatile("mfence" ::: "memory");
     }
 
