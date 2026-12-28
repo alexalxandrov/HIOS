@@ -254,7 +254,12 @@ static int hios_vfs_block_service_call(
         (volatile hios_block_tcb_shared_page_t *)(uintptr_t)
             HIOS_VFS_SERVICE_BLOCK_SHARED_VADDR;
     if (transport == NULL || request == NULL || response_out == NULL ||
-        transport->session == 0u ||
+        transport->session == 0u || request->session != transport->session ||
+        request->sequence == 0u ||
+        transport->next_sequence != request->sequence + 1u ||
+        shared->vfs_read_session != transport->session ||
+        shared->magic != HIOS_BLOCK_TCB_PAGE_MAGIC ||
+        shared->version != HIOS_BLOCK_TCB_PROTOCOL_VERSION ||
         (request->opcode == HIOS_BLOCK_SERVICE_OP_READ
             ? (destination == NULL || data_bytes == 0u)
             : (request->opcode != HIOS_BLOCK_SERVICE_OP_INFO ||
@@ -396,7 +401,6 @@ static int hios_vfs_service_ext4_mount(
         hios_vfs_service_block_transport.volume_block_count !=
             HIOS_BLOCK_TCB_VOLUME_BLOCKS)
         return -106;
-    hios_vfs_trace('I');
     hios_vfs_service_block_device = (hios_block_device_t) {
         .context = &hios_vfs_service_block_transport,
         .block_count = hios_vfs_service_block_transport.volume_block_count,
