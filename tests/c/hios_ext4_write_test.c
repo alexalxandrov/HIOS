@@ -578,7 +578,7 @@ static int test_root_directory_create_remove_and_file_rename(void)
     if(old_lookup!=HIOS_EXT4_NOT_FOUND){
         fprintf(stderr,"RENAME_OLD_LOOKUP status=%d inode=%u\\n",
             (int)old_lookup,found);
-        uint64_t c=0u,n=0u;hios_vfs_dirent_t *unused=NULL;(void)unused;
+        uint64_t c=0u,n=0u;
         hios_ext4_dirent_t e;
         for(unsigned k=0u;k<8u;k++){
             const hios_ext4_status_t st=hios_ext4_readdir(
