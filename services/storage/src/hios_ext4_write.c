@@ -250,6 +250,24 @@ hios_ext4_status_t hios_ext4_journal_commit_blocks(
     if(metadata_count+2u>=ring_capacity)
         return HIOS_EXT4_UNSUPPORTED;
 
+    /*
+     * Check home-target allocation and journal self-aliasing before the
+     * first on-disk side effect. An empty journal has s_start == 0; the
+     * manifest validator accepts that state and uses first_log_block only
+     * as a neutral ordering reference for these prospective targets.
+     */
+    memset(candidate_entries,0,plan_bytes);
+    for(uint32_t i=0u;i<metadata_count;i++){
+        candidate_entries[i].sequence=jbd2.sequence;
+        candidate_entries[i].target_block=metadata_blocks[i].target_block;
+        candidate_entries[i].journal_block=jbd2.first_log_block;
+        candidate_entries[i].kind=HIOS_JBD2_PLAN_DATA;
+        candidate_entries[i].disposition=HIOS_JBD2_PLAN_DISPOSITION_ACTIVE;
+    }
+    status=hios_ext4_journal_reader_validate_manifest_targets(
+        reader,&jbd2,candidate_entries,metadata_count);
+    if(status!=HIOS_EXT4_OK)return status;
+
     hios_jbd2_scan_request_t scan_request;
     memset(&scan_request,0,sizeof(scan_request));
     scan_request.superblock=&jbd2;

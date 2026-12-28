@@ -1692,8 +1692,9 @@ hios_ext4_status_t hios_ext4_journal_reader_validate_manifest_targets(
     if (block_size == 0u ||
         reader->workspace_bytes < (size_t)block_size * 2u ||
         jbd2->block_size != block_size ||
-        jbd2->start_block < jbd2->first_log_block ||
-        jbd2->start_block >= jbd2->max_length_blocks ||
+        (jbd2->start_block != 0u &&
+         (jbd2->start_block < jbd2->first_log_block ||
+          jbd2->start_block >= jbd2->max_length_blocks)) ||
         jbd2->max_length_blocks <= jbd2->first_log_block ||
         (uint64_t)jbd2->max_length_blocks * block_size >
             reader->info.file_bytes)
