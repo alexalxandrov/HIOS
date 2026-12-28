@@ -601,8 +601,26 @@ static int test_root_directory_create_remove_and_file_rename(void)
     CHECK(bytes_read==sizeof(payload)-1u);
     CHECK(memcmp(readback,payload,bytes_read)==0);
 
-    CHECK(hios_ext4_sync(&volume,&reader,memory_flush,&io,
-        clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_OK);
+    const hios_ext4_status_t rename_sync=hios_ext4_sync(
+        &volume,&reader,memory_flush,&io,
+        clean_workspace,sizeof(clean_workspace));
+    if(rename_sync!=HIOS_EXT4_OK){
+        uint8_t debug_journal[FS_BLOCK_SIZE];
+        hios_jbd2_superblock_info_t debug_jbd2;
+        const int read_journal=hios_ext4_journal_reader_read_block(
+            &reader,0u,debug_journal,sizeof(debug_journal));
+        const hios_jbd2_status_t parse_journal=read_journal==0?
+            hios_jbd2_parse_superblock(debug_journal,sizeof(debug_journal),
+                FS_BLOCK_SIZE,reader.info.file_bytes,
+                reader.info.filesystem_uuid,&debug_jbd2):
+            HIOS_JBD2_IO_ERROR;
+        fprintf(stderr,"RENAME_SYNC status=%d volume_recover=%u reader_recover=%u read=%d parse=%d start=%u seq=%u checksum=%u feature=%x\\n",
+            (int)rename_sync,volume.recovery_required,
+            reader.volume.recovery_required,read_journal,(int)parse_journal,
+            debug_jbd2.start_block,debug_jbd2.sequence,
+            debug_jbd2.checksum_verified,debug_jbd2.feature_incompat);
+    }
+    CHECK(rename_sync==HIOS_EXT4_OK);
     CHECK(export_partition_image(
         "/tmp/hios-ext4-directory-rename.img",PARTITION_DEVICE_BLOCKS)==0);
     printf("HIOS_EXT4_DIRECTORY_RENAME_PASS mkdir=1 rmdir_empty=1 dot_entries=1 "
