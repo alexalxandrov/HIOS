@@ -4983,7 +4983,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                 HIOS_VFS_RPC_PRIVATE_STORE_PROBE_MARKER ||
                 (block_grant != NULL &&
                  vfs_startup->block_service_marker !=
-                    HIOS_VFS_RPC_BLOCK_SERVICE_READ_PASS_MARKER)) {
+                    HIOS_VFS_RPC_EXT4_RUNTIME_MOUNT_READ_PASS_MARKER)) {
                 vfs_start_status = -1201;
                 break;
             }
@@ -6545,7 +6545,7 @@ static int run_block_service_tcb_experiment(
         goto block_fail;
     }
     puts("HIOS_BLOCK_SERVICE_VFS_TCB_LIVE_READ_PASS separate_vfs_cspace=1 read_only_badge=0xd20 block_tcb_resident=1");
-    puts("HIOS_VFS_EXT4_BLOCK_SERVICE_PROBE_PASS block_size=1024 fs_blocks=2 groups=1 reads=2 badge=0xd20 session_rights=READ");
+    puts("HIOS_VFS_EXT4_RUNTIME_MOUNT_READ_PASS block_size=1024 fs_blocks=96 groups=1 lookup=hello.txt read_bytes=12 badge=0xd20 session_rights=READ");
 
     hios_block_tcb_client_transport_t readonly_transport = {
         .endpoint = root_slots + BLOCK_ROOT_READ_CLIENT_ENDPOINT,
@@ -6575,7 +6575,14 @@ static int run_block_service_tcb_experiment(
         goto block_fail;
     }
     puts("HIOS_BLOCK_SERVICE_CLIENT_SEL4_TRANSPORT_PASS read=1 badge=0xc10 session_rights=READ endpoint_call=1 staging=private sequence=1");
-    puts("HIOS_BLOCK_SERVICE_RPC_PASS requests=10 info=1 read=3 write=1 flush=1 volume_boundary=1 badge_bound=1 durable_epoch=1 read_only_adapter=1 vfs_read=2 ext4_probe=1");
+    if (shared->sequence == 0u ||
+        shared->sequence > HIOS_BLOCK_TCB_VFS_READ_MAX_REQUESTS) {
+        puts("HIOS_BLOCK_SERVICE_ERROR invalid_vfs_read_request_total");
+        goto block_fail;
+    }
+    puts("HIOS_BLOCK_SERVICE_RPC_PASS info=1 read=3 write=1 flush=1 volume_boundary=1 badge_bound=1 durable_epoch=1 read_only_adapter=1 vfs_read_dynamic=1 ext4_mount=1");
+    printf("HIOS_BLOCK_SERVICE_VFS_READ_COUNT reads=%" PRIu64 "\\n",
+           (uint64_t)shared->sequence);
 
     if (hios_supervisor_transition(&block_state,
                                    HIOS_SUPERVISOR_STOPPING) != 0 ||

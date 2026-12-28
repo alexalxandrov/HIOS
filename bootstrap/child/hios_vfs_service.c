@@ -301,7 +301,8 @@ static int hios_vfs_block_device_read(
     return 0;
 }
 
-static int hios_vfs_service_block_read_probe(uint64_t session)
+static int hios_vfs_service_ext4_mount_read_probe(
+    uint64_t session, void *workspace, size_t workspace_bytes)
 {
     volatile hios_block_tcb_shared_page_t *shared =
         (volatile hios_block_tcb_shared_page_t *)(uintptr_t)
@@ -316,26 +317,47 @@ static int hios_vfs_service_block_read_probe(uint64_t session)
         .max_transfer_blocks = 1u,
         .read = hios_vfs_block_device_read
     };
-    uint8_t workspace[HIOS_EXT4_SUPERBLOCK_BYTES];
-    hios_ext4_probe_result_t probe;
+    hios_ext4_volume_t volume;
+    uint32_t file_inode = 0u;
+    size_t bytes_read = 0u;
+    uint8_t file_data[12];
+    static const char file_name[] = "hello.txt";
+    static const char expected[] = "hello world!";
+
     if (session == 0u || shared->vfs_read_session != session ||
-        hios_ext4_probe(&device, 0u, HIOS_BLOCK_TCB_VOLUME_BLOCKS,
-                        workspace, sizeof(workspace), &probe) != HIOS_EXT4_OK ||
-        probe.block_size != 1024u ||
-        probe.filesystem_block_count != 2u ||
-        probe.group_count != 1u ||
-        probe.feature_incompat != UINT32_C(0x0042) ||
-        probe.feature_ro_compat != UINT32_C(0x0001) ||
-        probe.uuid[0] != 0xa0u ||
-        transport.next_sequence != 3u)
+        hios_ext4_mount(
+            &device, 0u, HIOS_BLOCK_TCB_VOLUME_BLOCKS,
+            workspace, workspace_bytes, &volume) != HIOS_EXT4_OK ||
+        volume.block_size != 1024u ||
+        volume.filesystem_block_count != 96u ||
+        volume.group_count != 1u ||
+        hios_ext4_lookup(
+            &volume, HIOS_EXT4_ROOT_INODE,
+            file_name, sizeof(file_name) - 1u,
+            &file_inode, workspace, workspace_bytes) != HIOS_EXT4_OK ||
+        file_inode != 3u ||
+        hios_ext4_read(
+            &volume, file_inode, 0u, file_data, sizeof(file_data),
+            &bytes_read, workspace, workspace_bytes) != HIOS_EXT4_OK ||
+        bytes_read != sizeof(expected) - 1u ||
+        memcmp(file_data, expected, sizeof(expected) - 1u) != 0 ||
+        transport.next_sequence <= 3u ||
+        transport.next_sequence > HIOS_BLOCK_TCB_VFS_READ_MAX_REQUESTS + 1u)
         return -1;
     return 0;
 }
 
 static int hios_vfs_service_initialize(
     hios_vfs_rpc_session_t sessions_out[HIOS_VFS_SERVICE_CLIENTS],
-    hios_vfs_mount_id_t *mount_out)
+    hios_vfs_mount_id_t *mount_out,
+    uint64_t block_session)
 {
+    if (block_session != 0u &&
+        hios_vfs_service_ext4_mount_read_probe(
+            block_session,
+            (void *)(uintptr_t)HIOS_VFS_SERVICE_PRIVATE_SNAPSHOT_VADDR,
+            4096u) != 0)
+        return -2;
     if (hios_vfs_service_private_store_probe() != 0)
         return -1;
     hios_vfs_namespace_init(&hios_vfs_service_namespace);
@@ -381,11 +403,10 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
 
     hios_vfs_rpc_session_t sessions[HIOS_VFS_SERVICE_CLIENTS] = {0u, 0u};
     hios_vfs_mount_id_t mount_id = 0u;
-    if (hios_vfs_service_initialize(sessions, &mount_id) != 0)
+    if (hios_vfs_service_initialize(
+            sessions, &mount_id, (uint64_t)flags) != 0)
         hios_vfs_service_fail(shared[0], -1003);
     if (flags != 0u) {
-        if (hios_vfs_service_block_read_probe((uint64_t)flags) != 0)
-            hios_vfs_service_fail(shared[0], -1008);
         shared[0]->block_service_marker =
             HIOS_VFS_RPC_BLOCK_SERVICE_READ_PASS_MARKER;
         __asm__ volatile("mfence" ::: "memory");
