@@ -150,6 +150,7 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
         hios_block_tcb_fail(shared, 2u);
 
     uint64_t session = 0u;
+    uint64_t read_session = 0u;
     const uint32_t rights = HIOS_BLOCK_SERVICE_RIGHT_INFO |
                             HIOS_BLOCK_SERVICE_RIGHT_READ |
                             HIOS_BLOCK_SERVICE_RIGHT_WRITE |
@@ -158,12 +159,19 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
             &service, HIOS_BLOCK_TCB_CLIENT_BADGE,
             UINT64_C(0x48494f53564f4c31), 1u, 0u,
             HIOS_BLOCK_TCB_IMAGE_BLOCKS, rights, &session) !=
+        HIOS_BLOCK_SERVICE_OK ||
+        hios_block_service_grant(
+            &service, HIOS_BLOCK_TCB_READ_CLIENT_BADGE,
+            UINT64_C(0x48494f53564f4c31), 1u, 0u,
+            HIOS_BLOCK_TCB_IMAGE_BLOCKS,
+            HIOS_BLOCK_SERVICE_RIGHT_READ, &read_session) !=
         HIOS_BLOCK_SERVICE_OK)
         hios_block_tcb_fail(shared, 3u);
 
     shared->magic = HIOS_BLOCK_TCB_PAGE_MAGIC;
     shared->version = HIOS_BLOCK_TCB_PROTOCOL_VERSION;
     shared->session = session;
+    shared->read_session = read_session;
     shared->sequence = 0u;
     shared->data_bytes = HIOS_BLOCK_TCB_TEST_BLOCK_SIZE;
     shared->transport_status = 0u;
@@ -172,6 +180,8 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
     __asm__ volatile("mfence" ::: "memory");
 
     uint8_t staging[HIOS_BLOCK_TCB_TEST_BLOCK_SIZE];
+    uint64_t full_sequence = 0u;
+    uint64_t read_sequence = 0u;
     for (uint32_t index = 0u; index < HIOS_BLOCK_TCB_REQUEST_COUNT; ++index) {
         seL4_Word badge = 0u;
         seL4_Word mr0 = 0u, mr1 = 0u, mr2 = 0u, mr3 = 0u;
@@ -180,7 +190,8 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
         (void)mr1;
         (void)mr2;
         (void)mr3;
-        if (badge != HIOS_BLOCK_TCB_CLIENT_BADGE ||
+        if ((badge != HIOS_BLOCK_TCB_CLIENT_BADGE &&
+             badge != HIOS_BLOCK_TCB_READ_CLIENT_BADGE) ||
             seL4_MessageInfo_get_label(message) != HIOS_BLOCK_TCB_REQUEST_LABEL ||
             seL4_MessageInfo_get_length(message) != 1u ||
             seL4_MessageInfo_get_extraCaps(message) != 0u)
@@ -190,10 +201,22 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
         hios_block_service_request_t request;
         hios_block_service_response_t response;
         memcpy(&request, &shared->request, sizeof(request));
-        if (request.sequence != (uint64_t)mr0 ||
-            request.sequence != (uint64_t)index + 1u ||
-            request.session != session)
+        if (request.sequence != (uint64_t)mr0)
             hios_block_tcb_fail(shared, 5u);
+        if (badge == HIOS_BLOCK_TCB_READ_CLIENT_BADGE) {
+            if (request.session != read_session ||
+                request.opcode != HIOS_BLOCK_SERVICE_OP_READ ||
+                request.sequence != read_sequence + 1u ||
+                read_sequence >= 1u)
+                hios_block_tcb_fail(shared, 8u);
+            ++read_sequence;
+        } else {
+            if (request.session != session ||
+                request.sequence != full_sequence + 1u ||
+                full_sequence >= HIOS_BLOCK_TCB_FULL_REQUEST_COUNT)
+                hios_block_tcb_fail(shared, 9u);
+            ++full_sequence;
+        }
 
         const void *input = NULL;
         void *output = NULL;
@@ -233,10 +256,14 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
     seL4_Word mr0 = 0u, mr1 = 0u, mr2 = 0u, mr3 = 0u;
     const seL4_MessageInfo_t stop = seL4_RecvWithMRs(
         HIOS_BLOCK_TCB_ENDPOINT_SLOT, &badge, &mr0, &mr1, &mr2, &mr3);
-    if (badge != HIOS_BLOCK_TCB_CLIENT_BADGE ||
+    if (full_sequence != HIOS_BLOCK_TCB_FULL_REQUEST_COUNT ||
+        read_sequence != 1u ||
+        badge != HIOS_BLOCK_TCB_CLIENT_BADGE ||
         seL4_MessageInfo_get_label(stop) != HIOS_BLOCK_TCB_STOP_LABEL ||
         seL4_MessageInfo_get_length(stop) != 0u ||
         seL4_MessageInfo_get_extraCaps(stop) != 0u ||
+        hios_block_service_revoke(
+            &service, read_session) != HIOS_BLOCK_SERVICE_OK ||
         hios_block_service_revoke(
             &service, session) != HIOS_BLOCK_SERVICE_OK)
         hios_block_tcb_fail(shared, 7u);
