@@ -206,8 +206,10 @@ static int hios_vfs_service_ext4_mount(
         workspace_bytes < HIOS_EXT4_WORKSPACE_BYTES(1024u) ||
         shared->vfs_read_session != session ||
         shared->magic != HIOS_BLOCK_TCB_PAGE_MAGIC ||
-        shared->version != HIOS_BLOCK_TCB_PROTOCOL_VERSION)
-        return -1;
+        shared->version != HIOS_BLOCK_TCB_PROTOCOL_VERSION) {
+        puts("HIOS_VFS_EXT4_STAGE_FAIL precheck");
+        return -10;
+    }
 
     hios_vfs_service_block_transport.session = session;
     hios_vfs_service_block_transport.next_sequence = 1u;
@@ -219,20 +221,30 @@ static int hios_vfs_service_ext4_mount(
         .read = hios_vfs_block_device_read
     };
 
-    if (hios_ext4_mount(
-            &hios_vfs_service_block_device, 0u,
-            HIOS_BLOCK_TCB_VOLUME_BLOCKS,
-            workspace, workspace_bytes,
-            &hios_vfs_service_ext4_volume) != HIOS_EXT4_OK ||
-        hios_vfs_service_ext4_volume.block_size != 1024u ||
+    const hios_ext4_status_t mount_status = hios_ext4_mount(
+        &hios_vfs_service_block_device, 0u,
+        HIOS_BLOCK_TCB_VOLUME_BLOCKS,
+        workspace, workspace_bytes,
+        &hios_vfs_service_ext4_volume);
+    if (mount_status != HIOS_EXT4_OK) {
+        puts("HIOS_VFS_EXT4_STAGE_FAIL mount");
+        return -11;
+    }
+    if (hios_vfs_service_ext4_volume.block_size != 1024u ||
         hios_vfs_service_ext4_volume.filesystem_block_count != 96u ||
-        hios_vfs_service_ext4_volume.group_count != 1u ||
-        hios_vfs_ext4_backend_init(
-            &hios_vfs_service_ext4_backend_context,
-            &hios_vfs_service_ext4_volume,
-            workspace, workspace_bytes) != HIOS_VFS_OK)
-        return -1;
+        hios_vfs_service_ext4_volume.group_count != 1u) {
+        puts("HIOS_VFS_EXT4_STAGE_FAIL geometry");
+        return -12;
+    }
 
+    const hios_vfs_status_t backend_status = hios_vfs_ext4_backend_init(
+        &hios_vfs_service_ext4_backend_context,
+        &hios_vfs_service_ext4_volume,
+        workspace, workspace_bytes);
+    if (backend_status != HIOS_VFS_OK) {
+        puts("HIOS_VFS_EXT4_STAGE_FAIL backend_init");
+        return -13;
+    }
     return 0;
 }
 
@@ -241,13 +253,18 @@ static int hios_vfs_service_initialize(
     hios_vfs_mount_id_t *mount_out,
     uint64_t block_session)
 {
-    if (hios_vfs_service_private_store_probe() != 0)
-        return -1;
-    if (hios_vfs_service_ext4_mount(
-            block_session,
-            (void *)(uintptr_t)HIOS_VFS_SERVICE_PRIVATE_SNAPSHOT_VADDR,
-            4096u) != 0)
-        return -2;
+    if (hios_vfs_service_private_store_probe() != 0) {
+        puts("HIOS_VFS_INIT_STAGE_FAIL private_store");
+        return -20;
+    }
+    const int ext4_result = hios_vfs_service_ext4_mount(
+        block_session,
+        (void *)(uintptr_t)HIOS_VFS_SERVICE_PRIVATE_SNAPSHOT_VADDR,
+        4096u);
+    if (ext4_result != 0) {
+        puts("HIOS_VFS_INIT_STAGE_FAIL ext4_mount");
+        return ext4_result;
+    }
 
     /* The private page is now the serialized ext4 scratch workspace. */
     hios_vfs_namespace_init(&hios_vfs_service_namespace);
@@ -255,19 +272,28 @@ static int hios_vfs_service_initialize(
             &hios_vfs_service_namespace, "/", 1u,
             hios_vfs_ext4_backend(),
             (void *)&hios_vfs_service_ext4_backend_context,
-            mount_out) != HIOS_VFS_OK)
-        return -1;
+            mount_out) != HIOS_VFS_OK) {
+        puts("HIOS_VFS_INIT_STAGE_FAIL namespace_mount");
+        return -40;
+    }
     if (hios_vfs_rpc_server_init(
             &hios_vfs_service_rpc,
-            &hios_vfs_service_namespace) != HIOS_VFS_RPC_OK)
-        return -1;
+            &hios_vfs_service_namespace) != HIOS_VFS_RPC_OK) {
+        puts("HIOS_VFS_INIT_STAGE_FAIL rpc_init");
+        return -41;
+    }
     if (hios_vfs_rpc_grant_client(
             &hios_vfs_service_rpc, HIOS_VFS_SERVICE_CLIENT_BADGE,
-            HIOS_VFS_RPC_RIGHT_ALL, &sessions_out[0]) != HIOS_VFS_OK ||
-        hios_vfs_rpc_grant_client(
+            HIOS_VFS_RPC_RIGHT_ALL, &sessions_out[0]) != HIOS_VFS_OK) {
+        puts("HIOS_VFS_INIT_STAGE_FAIL grant_client_1");
+        return -42;
+    }
+    if (hios_vfs_rpc_grant_client(
             &hios_vfs_service_rpc, HIOS_VFS_SERVICE_CLIENT_2_BADGE,
-            HIOS_VFS_RPC_RIGHT_ALL, &sessions_out[1]) != HIOS_VFS_OK)
-        return -1;
+            HIOS_VFS_RPC_RIGHT_ALL, &sessions_out[1]) != HIOS_VFS_OK) {
+        puts("HIOS_VFS_INIT_STAGE_FAIL grant_client_2");
+        return -43;
+    }
     return 0;
 }
 
@@ -294,9 +320,11 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
 
     hios_vfs_rpc_session_t sessions[HIOS_VFS_SERVICE_CLIENTS] = {0u, 0u};
     hios_vfs_mount_id_t mount_id = 0u;
-    if (hios_vfs_service_initialize(
-            sessions, &mount_id, (uint64_t)flags) != 0)
-        hios_vfs_service_fail(shared[0], -1003);
+    const int init_status = hios_vfs_service_initialize(
+        sessions, &mount_id, (uint64_t)flags);
+    if (init_status != 0) {
+        hios_vfs_service_fail(shared[0], init_status);
+    }
     if (flags != 0u) {
         shared[0]->block_service_marker =
             HIOS_VFS_RPC_EXT4_RUNTIME_MOUNT_READ_PASS_MARKER;
