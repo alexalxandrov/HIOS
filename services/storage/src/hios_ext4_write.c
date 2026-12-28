@@ -827,10 +827,19 @@ hios_ext4_status_t hios_ext4_overwrite_file(
        data_block>=volume->filesystem_block_count)
         return HIOS_EXT4_CORRUPT_METADATA;
 
+    const uint32_t data_group=(data_block-volume->first_data_block)/
+        volume->blocks_per_group;
+    if(data_group!=group_number)return HIOS_EXT4_UNSUPPORTED;
     hios_ext4_group_info_t group;
     status=hios_ext4_group_audit(volume,group_number,
         workspace,(size_t)bs,&group);
     if(status!=HIOS_EXT4_OK)return status;
+    if(group.free_blocks_count==0u)return HIOS_EXT4_NO_SPACE;
+    const uint32_t old_data_bit=data_block-volume->first_data_block-
+        group_number*volume->blocks_per_group;
+    if(old_data_bit>=group.blocks_in_group)
+        return HIOS_EXT4_CORRUPT_METADATA;
+
     const uint64_t inode_byte=(uint64_t)inode_bit*volume->inode_size;
     const uint32_t inode_table_offset=(uint32_t)(inode_byte/bs);
     const uint32_t inode_byte_offset=(uint32_t)(inode_byte%bs);
@@ -840,10 +849,26 @@ hios_ext4_status_t hios_ext4_overwrite_file(
     const uint32_t inode_table_block=group.inode_table_block+inode_table_offset;
 
     uint8_t *updates=(uint8_t *)workspace+(size_t)bs*2u;
-    uint8_t *inode_table=updates;
-    uint8_t *super=updates+bs;
+    uint8_t *block_bitmap=updates;
+    uint8_t *inode_table=updates+bs;
+    uint8_t *super=updates+(size_t)bs*2u;
     uint8_t *ordered_data=(uint8_t *)workspace+(size_t)bs*8u;
     void *transaction_workspace=(uint8_t *)workspace+(size_t)bs*9u;
+    status=hios_ext4_journal_reader_read_filesystem_block(
+        reader,group.block_bitmap_block,block_bitmap,bs);
+    if(status!=HIOS_EXT4_OK)return status;
+    if(!bitmap_bit(block_bitmap,old_data_bit))
+        return HIOS_EXT4_CORRUPT_METADATA;
+    uint32_t new_data_bit=UINT32_MAX;
+    for(uint32_t bit=0u;bit<group.blocks_in_group;bit++)
+        if(!bitmap_bit(block_bitmap,bit)){new_data_bit=bit;break;}
+    if(new_data_bit==UINT32_MAX)return HIOS_EXT4_NO_SPACE;
+    const uint64_t new_block64=(uint64_t)volume->first_data_block+
+        (uint64_t)group_number*volume->blocks_per_group+new_data_bit;
+    if(new_block64>=volume->filesystem_block_count||new_block64>UINT32_MAX)
+        return HIOS_EXT4_CORRUPT_METADATA;
+    const uint32_t new_block=(uint32_t)new_block64;
+
     status=hios_ext4_journal_reader_read_filesystem_block(
         reader,inode_table_block,inode_table,bs);
     if(status!=HIOS_EXT4_OK)return status;
@@ -856,21 +881,26 @@ hios_ext4_status_t hios_ext4_overwrite_file(
        read_le32(super+EXT4_SB_FREE_INODES_OFFSET)!=volume->free_inode_count)
         return HIOS_EXT4_CORRUPT_METADATA;
 
+    /* Copy-on-write preserves the old file contents until the JBD2 commit. */
+    set_bitmap_bit(block_bitmap,new_data_bit);
+    clear_bitmap_bit(block_bitmap,old_data_bit);
     write_le32(inode_table+inode_byte_offset+4u,(uint32_t)data_length);
+    write_le16(inode_table+inode_byte_offset+40u+18u,0u);
+    write_le32(inode_table+inode_byte_offset+40u+20u,new_block);
     memset(ordered_data,0,bs);
     memcpy(ordered_data,data,data_length);
     write_le32(super+EXT4_SB_INCOMPAT_OFFSET,
         read_le32(super+EXT4_SB_INCOMPAT_OFFSET)|EXT4_RECOVER);
     const hios_ext4_write_block_t ordered={
-        .target_block=data_block,.block_bytes=ordered_data,
-        .target_is_allocated=1u
+        .target_block=new_block,.block_bytes=ordered_data
     };
-    const hios_ext4_write_block_t metadata[2]={
+    const hios_ext4_write_block_t metadata[3]={
+        {group.block_bitmap_block,block_bitmap,0u,{0u,0u,0u}},
         {inode_table_block,inode_table,0u,{0u,0u,0u}},
         {EXT4_SB_BLOCK,super,0u,{0u,0u,0u}}
     };
     status=hios_ext4_journal_commit_blocks(
-        volume,reader,&ordered,1u,metadata,2u,
+        volume,reader,&ordered,1u,metadata,3u,
         write_fs_block,flush,write_context,
         transaction_workspace,(size_t)bs*4u,
         candidate_entries,HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES,
