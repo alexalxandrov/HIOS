@@ -45,16 +45,10 @@ static int memory_write(void *context,uint32_t block,
                         const void *source,size_t bytes)
 {
     test_io_t *io=context;
-    if(io==NULL||source==NULL||block>=FS_BLOCKS||bytes!=FS_BLOCK_SIZE){
-        fprintf(stderr,"MEMORY_WRITE_BOUNDS block=%u fs_blocks=%u bytes=%zu expected=%u\\n",
-            block,FS_BLOCKS,bytes,FS_BLOCK_SIZE);
+    if(io==NULL||source==NULL||block>=FS_BLOCKS||bytes!=FS_BLOCK_SIZE)
         return -1;
-    }
     ++io->writes;
-    if(io->fail_write_call==io->writes){
-        fprintf(stderr,"MEMORY_WRITE_INJECTED call=%u block=%u\\n",io->writes,block);
-        return -1;
-    }
+    if(io->fail_write_call==io->writes)return -1;
     const size_t offset=(size_t)PARTITION_START*DEVICE_BLOCK_SIZE+
         (size_t)block*FS_BLOCK_SIZE;
     if(io->partial_write_call==io->writes){
@@ -69,14 +63,8 @@ static int memory_flush(void *context)
     test_io_t *io=context;
     if(io==NULL)return -1;
     ++io->flushes;
-    if(io->fail_flush_call==io->flushes){
-        fprintf(stderr,"MEMORY_FLUSH_INJECTED call=%u\\n",io->flushes);
-        return -1;
-    }
-    if(active_image_bytes==0u||active_image_bytes>sizeof(disk)){
-        fprintf(stderr,"MEMORY_FLUSH_BOUNDS bytes=%zu disk=%zu\\n",active_image_bytes,sizeof(disk));
-        return -1;
-    }
+    if(io->fail_flush_call==io->flushes)return -1;
+    if(active_image_bytes==0u||active_image_bytes>sizeof(disk))return -1;
     memcpy(durable_disk,disk,active_image_bytes);
     return 0;
 }
@@ -290,6 +278,40 @@ static int test_multigroup_create_and_unlink(void)
         sizeof(clean_workspace))==HIOS_EXT4_OK);
     CHECK(bytes_read==sizeof(payload)-1u);
     CHECK(memcmp(readback,payload,bytes_read)==0);
+
+    uint32_t old_group_data_block=0u;
+    int old_group_data_hole=1;
+    CHECK(hios_ext4_inode_map_block(&remounted_volume,found,0u,
+        clean_workspace,sizeof(clean_workspace),&old_group_data_block,
+        &old_group_data_hole)==HIOS_EXT4_OK);
+    CHECK(old_group_data_hole==0);
+    static const uint8_t group_replacement[]="group-one copy-on-write replacement";
+    CHECK(hios_ext4_overwrite_file(
+        &remounted_volume,&remounted_reader,"group-one.txt",13u,
+        group_replacement,sizeof(group_replacement)-1u,memory_write,memory_flush,
+        &io,write_workspace,sizeof(write_workspace),candidate,verified,&result)==
+        HIOS_EXT4_OK);
+    CHECK(result.metadata_blocks_journaled==3u);
+    CHECK(remounted_volume.free_block_count==remaining_free-1u);
+    CHECK(remounted_volume.free_inode_count==245u);
+    CHECK(open_clean(&device,clean_workspace,journal_super,
+        &remounted_reader,&remounted_volume,&remounted_audit)==0);
+    CHECK(hios_ext4_lookup(&remounted_volume,2u,"group-one.txt",13u,
+        &found,clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_OK);
+    uint32_t new_group_data_block=0u;
+    int new_group_data_hole=1;
+    CHECK(hios_ext4_inode_map_block(&remounted_volume,found,0u,
+        clean_workspace,sizeof(clean_workspace),&new_group_data_block,
+        &new_group_data_hole)==HIOS_EXT4_OK);
+    CHECK(new_group_data_hole==0);
+    CHECK(new_group_data_block!=old_group_data_block);
+    uint8_t group_replacement_readback[sizeof(group_replacement)];
+    bytes_read=0u;
+    CHECK(hios_ext4_read(&remounted_volume,found,0u,
+        group_replacement_readback,sizeof(group_replacement)-1u,&bytes_read,
+        clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_OK);
+    CHECK(bytes_read==sizeof(group_replacement)-1u);
+    CHECK(memcmp(group_replacement_readback,group_replacement,bytes_read)==0);
 
     CHECK(hios_ext4_unlink_file(
         &remounted_volume,&remounted_reader,"group-one.txt",13u,
