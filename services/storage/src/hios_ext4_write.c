@@ -1542,6 +1542,129 @@ hios_ext4_status_t hios_ext4_remove_directory(
     return HIOS_EXT4_OK;
 }
 
+hios_ext4_status_t hios_ext4_rename_file(
+    hios_ext4_volume_t *volume,hios_ext4_journal_reader_t *reader,
+    const char *old_name,size_t old_name_length,
+    const char *new_name,size_t new_name_length,
+    hios_ext4_write_fs_block_fn write_fs_block,hios_ext4_flush_fn flush,
+    void *write_context,void *workspace,size_t workspace_bytes,
+    hios_jbd2_plan_entry_t *candidate_entries,
+    hios_jbd2_plan_entry_t *verified_entries,hios_ext4_write_result_t *result)
+{
+    if(result!=NULL)memset(result,0,sizeof(*result));
+    if(volume==NULL||reader==NULL||
+       !valid_root_file_name(old_name,old_name_length)||
+       !valid_root_file_name(new_name,new_name_length)||
+       write_fs_block==NULL||flush==NULL||write_context==NULL||
+       workspace==NULL||candidate_entries==NULL||verified_entries==NULL||
+       result==NULL||!same_volume(volume,&reader->volume))
+        return HIOS_EXT4_BAD_ARGUMENT;
+    if(old_name_length==new_name_length&&
+       memcmp(old_name,new_name,old_name_length)==0)
+        return HIOS_EXT4_OK;
+
+    const uint32_t bs=volume->block_size;
+    if(bs!=1024u||workspace_bytes<(size_t)bs*16u||
+       volume->group_count==0u||volume->group_count>HIOS_EXT4_MAX_GROUPS||
+       volume->inode_size!=128u||volume->feature_compat!=UINT32_C(0x0004)||
+       volume->recovery_required!=0u||reader->volume.recovery_required!=0u)
+        return HIOS_EXT4_UNSUPPORTED;
+
+    const size_t plan_bytes=HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES*
+        sizeof(candidate_entries[0]);
+    if(ranges_overlap(workspace,(size_t)bs*16u,reader,sizeof(*reader))||
+       ranges_overlap(workspace,(size_t)bs*16u,reader->workspace,reader->workspace_bytes)||
+       ranges_overlap(candidate_entries,plan_bytes,verified_entries,plan_bytes)||
+       ranges_overlap(candidate_entries,plan_bytes,workspace,(size_t)bs*16u)||
+       ranges_overlap(verified_entries,plan_bytes,workspace,(size_t)bs*16u)||
+       ranges_overlap(old_name,old_name_length,workspace,(size_t)bs*16u)||
+       ranges_overlap(new_name,new_name_length,workspace,(size_t)bs*16u)||
+       ranges_overlap(old_name,old_name_length,new_name,new_name_length))
+        return HIOS_EXT4_BAD_ARGUMENT;
+
+    uint32_t source_inode=0u,destination_inode=0u;
+    hios_ext4_status_t status=hios_ext4_lookup(
+        volume,EXT4_ROOT_INODE,old_name,old_name_length,&source_inode,
+        workspace,(size_t)bs*2u);
+    if(status!=HIOS_EXT4_OK)return status;
+    status=hios_ext4_lookup(
+        volume,EXT4_ROOT_INODE,new_name,new_name_length,&destination_inode,
+        workspace,(size_t)bs*2u);
+    if(status==HIOS_EXT4_OK)return HIOS_EXT4_ALREADY_EXISTS;
+    if(status!=HIOS_EXT4_NOT_FOUND)return status;
+    hios_ext4_inode_t source;
+    status=hios_ext4_inode_read(
+        volume,source_inode,workspace,(size_t)bs*2u,&source);
+    if(status!=HIOS_EXT4_OK)return status;
+    if((source.mode&UINT16_C(0xf000))!=
+            (EXT4_MODE_REGULAR&UINT16_C(0xf000)))
+        return HIOS_EXT4_NOT_REGULAR;
+
+    uint32_t root_dir_block=0u;
+    int root_hole=1;
+    status=hios_ext4_inode_map_block(
+        volume,EXT4_ROOT_INODE,0u,workspace,(size_t)bs*2u,
+        &root_dir_block,&root_hole);
+    if(status!=HIOS_EXT4_OK)return status;
+    if(root_hole)return HIOS_EXT4_UNSUPPORTED;
+
+    uint8_t *directory=(uint8_t *)workspace+(size_t)bs*2u;
+    uint8_t *super=(uint8_t *)workspace+(size_t)bs*3u;
+    void *transaction_workspace=(uint8_t *)workspace+(size_t)bs*12u;
+    status=hios_ext4_journal_reader_read_filesystem_block(
+        reader,root_dir_block,directory,bs);
+    if(status!=HIOS_EXT4_OK)return status;
+    status=hios_ext4_journal_reader_read_filesystem_block(
+        reader,EXT4_SB_BLOCK,super,bs);
+    if(status!=HIOS_EXT4_OK)return status;
+
+    uint32_t found=UINT32_MAX,offset=0u;
+    while(offset<bs){
+        if(bs-offset<8u)return HIOS_EXT4_CORRUPT_METADATA;
+        uint8_t *entry=directory+offset;
+        const uint32_t entry_inode=read_le32(entry);
+        const uint16_t rec_len=read_le16(entry+4u);
+        const uint8_t entry_name_len=entry[6];
+        if(rec_len<8u||(rec_len&3u)!=0u||rec_len>bs-offset||
+           entry_name_len>rec_len-8u)
+            return HIOS_EXT4_CORRUPT_METADATA;
+        if(entry_inode==source_inode&&entry_name_len==old_name_length&&
+           entry[7]==EXT4_DIRENT_TYPE_REGULAR&&
+           memcmp(entry+8u,old_name,old_name_length)==0){
+            if(found!=UINT32_MAX)return HIOS_EXT4_CORRUPT_METADATA;
+            found=offset;
+        }
+        offset+=rec_len;
+    }
+    if(offset!=bs||found==UINT32_MAX)
+        return HIOS_EXT4_CORRUPT_METADATA;
+    uint8_t *target=directory+found;
+    const uint16_t record_length=read_le16(target+4u);
+    if(align4(8u+(uint32_t)new_name_length)>record_length)
+        return HIOS_EXT4_NO_SPACE;
+    if(read_le16(super+0x38u)!=EXT4_MAGIC||
+       (read_le32(super+EXT4_SB_INCOMPAT_OFFSET)&EXT4_RECOVER)!=0u)
+        return HIOS_EXT4_CORRUPT_METADATA;
+    target[6]=(uint8_t)new_name_length;
+    memcpy(target+8u,new_name,new_name_length);
+    memset(target+8u+new_name_length,0,
+           (size_t)record_length-8u-new_name_length);
+    write_le32(super+EXT4_SB_INCOMPAT_OFFSET,
+        read_le32(super+EXT4_SB_INCOMPAT_OFFSET)|EXT4_RECOVER);
+
+    const hios_ext4_write_block_t metadata[2]={
+        {root_dir_block,directory},
+        {EXT4_SB_BLOCK,super}
+    };
+    status=hios_ext4_journal_commit_blocks(
+        volume,reader,NULL,0u,metadata,2u,
+        write_fs_block,flush,write_context,
+        transaction_workspace,(size_t)bs*4u,
+        candidate_entries,HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES,
+        verified_entries,HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES,result);
+    return status;
+}
+
 hios_ext4_status_t hios_ext4_append_file(
     hios_ext4_volume_t *volume,hios_ext4_journal_reader_t *reader,
     const char *name,size_t name_length,const void *append_data,
