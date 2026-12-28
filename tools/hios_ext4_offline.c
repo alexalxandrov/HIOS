@@ -15,8 +15,7 @@
 
 #define OFFLINE_SECTOR_SIZE 512u
 #define OFFLINE_FS_BLOCK_SIZE 1024u
-#define OFFLINE_MAX_SCAN_BLOCKS HIOS_JBD2_MAX_SCAN_BLOCKS
-#define OFFLINE_PLAN_CAPACITY HIOS_VFS_RECOVERY_STORE_MAX_ENTRIES
+##define OFFLINE_PLAN_CAPACITY HIOS_VFS_RECOVERY_STORE_MAX_ENTRIES
 
 typedef struct {
     int fd;
@@ -126,7 +125,7 @@ static int open_image(const char *path, int writable, offline_image_t *image)
         return -1;
     }
     if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0 ||
-        ((uint64_t)st.st_size % OFFLINE_SECTOR_SIZE) != 0u) {
+        ((uint64_t)st.st_size % OFFLINE_FS_BLOCK_SIZE) != 0u) {
         fprintf(stderr, "refusing non-regular or unaligned image: %s\n", path);
         (void)close(fd);
         return -1;
@@ -208,10 +207,32 @@ static int run_recover(offline_image_t *image)
     hios_vfs_recovery_binding_t binding;
     hios_ext4_recovery_snapshot_t summary;
     hios_vfs_recovery_replay_result_t replay_result;
+    hios_jbd2_superblock_info_t journal_info;
+    uint32_t max_scan_blocks = 0u;
     memset(&store, 0, sizeof(store));
     memset(&binding, 0, sizeof(binding));
     memset(&summary, 0, sizeof(summary));
     memset(&replay_result, 0, sizeof(replay_result));
+
+    if (hios_ext4_journal_reader_read_block(
+            &reader, 0u, scan_workspace, reader.volume.block_size) != 0 ||
+        hios_jbd2_parse_superblock(
+            scan_workspace, reader.volume.block_size, reader.volume.block_size,
+            reader.info.file_bytes, reader.info.filesystem_uuid,
+            &journal_info) != HIOS_JBD2_OK) {
+        fprintf(stderr, "cannot parse the internal JBD2 superblock\n");
+        return -1;
+    }
+    if (journal_info.max_length_blocks <= journal_info.first_log_block) {
+        fprintf(stderr, "invalid JBD2 ring geometry\n");
+        return -1;
+    }
+    max_scan_blocks = journal_info.max_length_blocks -
+                      journal_info.first_log_block;
+    if (max_scan_blocks > HIOS_JBD2_MAX_SCAN_BLOCKS) {
+        fprintf(stderr, "JBD2 ring exceeds the supported scan limit\n");
+        return -1;
+    }
 
     binding.volume_id = recovery_volume_id(
         reader.volume.uuid, image->block_count);
@@ -230,7 +251,7 @@ static int run_recover(offline_image_t *image)
 
     store_status = hios_vfs_recovery_capture_from_reader(
         &store, sizeof(store), &binding, &reader,
-        OFFLINE_MAX_SCAN_BLOCKS,
+        max_scan_blocks,
         scan_workspace, sizeof(scan_workspace),
         candidate, OFFLINE_PLAN_CAPACITY,
         verified, OFFLINE_PLAN_CAPACITY, &summary);
