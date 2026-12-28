@@ -3,6 +3,7 @@
 #include "hios_jbd2.h"
 #include "hios_block_service_client.h"
 #include "hios_vfs_recovery_store.h"
+#include "hios_vfs_recovery_capture.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -950,6 +951,7 @@ static int test_internal_journal_reader_and_jbd2_scanner_integration(void)
     hios_jbd2_plan_entry_t snapshot_entries[4];
     hios_ext4_recovery_snapshot_t snapshot;
     hios_vfs_recovery_store_t private_store;
+    hios_vfs_recovery_store_t captured_store;
     hios_vfs_recovery_binding_t recovery_binding, stored_binding;
     hios_ext4_recovery_snapshot_t stored_summary;
     hios_jbd2_plan_entry_t stored_entry;
@@ -1102,6 +1104,36 @@ static int test_internal_journal_reader_and_jbd2_scanner_integration(void)
     CHECK(stored_entry.kind == HIOS_JBD2_PLAN_REVOKE);
     CHECK(hios_vfs_recovery_store_clear(
           &private_store, sizeof(private_store)) == HIOS_VFS_RECOVERY_STORE_OK);
+
+    /* End-to-end host capture: initial scan, fresh verification, bound seal. */
+    CHECK(hios_vfs_recovery_store_init(
+          &captured_store, sizeof(captured_store)) == HIOS_VFS_RECOVERY_STORE_OK);
+    memset(plan, 0xa5, sizeof(plan));
+    memset(snapshot_entries, 0xa5, sizeof(snapshot_entries));
+    memset(&snapshot, 0xa5, sizeof(snapshot));
+    CHECK(hios_vfs_recovery_capture_from_reader(
+          &captured_store, sizeof(captured_store), &recovery_binding,
+          &reader, 7u, scan_workspace, sizeof(scan_workspace),
+          plan, 4u, snapshot_entries, 4u, &snapshot) ==
+          HIOS_VFS_RECOVERY_STORE_OK);
+    CHECK(snapshot.entry_count == 2u);
+    CHECK(snapshot.transactions_committed == 1u);
+    CHECK(snapshot.last_committed_sequence == 7u);
+    CHECK(plan[0].target_block == 9u);
+    CHECK(snapshot_entries[0].target_block == 9u);
+    CHECK(snapshot_entries[1].target_block == 10u);
+    CHECK(hios_vfs_recovery_store_validate(
+          &captured_store, sizeof(captured_store)) == HIOS_VFS_RECOVERY_STORE_OK);
+    CHECK(hios_vfs_recovery_store_match_binding(
+          &captured_store, sizeof(captured_store), &recovery_binding) ==
+          HIOS_VFS_RECOVERY_STORE_OK);
+    CHECK(hios_vfs_recovery_store_read_summary(
+          &captured_store, sizeof(captured_store), &stored_summary) ==
+          HIOS_VFS_RECOVERY_STORE_OK);
+    CHECK(stored_summary.entry_count == 2u);
+    CHECK(hios_vfs_recovery_store_clear(
+          &captured_store, sizeof(captured_store)) == HIOS_VFS_RECOVERY_STORE_OK);
+
     /* A modified caller-owned candidate is not accepted as authorization. */
     snapshot_entries[0].target_block = 9u;
     plan[0].tag_flags ^= UINT32_C(0x00000001);
