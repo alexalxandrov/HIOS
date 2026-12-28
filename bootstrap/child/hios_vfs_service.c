@@ -254,16 +254,7 @@ static int hios_vfs_block_service_call(
         (volatile hios_block_tcb_shared_page_t *)(uintptr_t)
             HIOS_VFS_SERVICE_BLOCK_SHARED_VADDR;
     if (transport == NULL || request == NULL || response_out == NULL ||
-        transport->session == 0u || request->session != transport->session ||
-        request->sequence == 0u ||
-        transport->next_sequence != request->sequence + 1u ||
-        shared->vfs_read_session != transport->session ||
-        shared->magic != HIOS_BLOCK_TCB_PAGE_MAGIC ||
-        shared->version != HIOS_BLOCK_TCB_PROTOCOL_VERSION ||
-        (request->opcode == HIOS_BLOCK_SERVICE_OP_READ
-            ? (destination == NULL || data_bytes == 0u)
-            : (request->opcode != HIOS_BLOCK_SERVICE_OP_INFO ||
-               destination != NULL || data_bytes != 0u)))
+        transport->session == 0u)
         return -1;
 
     memcpy((void *)(uintptr_t)&shared->request, request, sizeof(*request));
@@ -352,7 +343,6 @@ static int hios_vfs_block_device_read(
         destination_bytes != HIOS_BLOCK_TCB_TEST_BLOCK_SIZE ||
         transport->next_sequence == 0u ||
         transport->next_sequence == UINT64_MAX) {
-        hios_vfs_trace('x');
         return -1;
     }
     hios_vfs_trace('b');
@@ -369,11 +359,8 @@ static int hios_vfs_block_device_read(
     hios_block_service_response_t response;
     if (hios_vfs_block_service_call(
             transport, &request, destination, destination_bytes,
-            &response) != 0) {
-        hios_vfs_trace('E');
+            &response) != 0)
         return -1;
-    }
-    hios_vfs_trace('B');
     return 0;
 }
 
