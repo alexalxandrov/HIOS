@@ -5111,14 +5111,14 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             if ((uint64_t)(hios_supervisor_read_tsc(NULL) - event_wait_started) >=
                     HIOS_SUPERVISOR_IPC_TIMEOUT_TICKS * UINT64_C(4)) {
                 printf("HIOS_VFS_RPC_STALL event=%" PRIuPTR
-                       " marker1=0x%08" PRIx64 " status1=%" PRId32
-                       " client1=0x%016" PRIx64 " marker2=0x%08" PRIx64
+                       " marker1=0x%08" PRIx32 " status1=%" PRId32
+                       " client1=0x%016" PRIx64 " marker2=0x%08" PRIx32
                        " status2=%" PRId32 " client2=0x%016" PRIx64
                        " server=0x%016" PRIx64 "\\n",
                        (uintptr_t)event_index,
-                       vfs_observer_1->reserved, vfs_observer_1->transport_status,
+                       (uint32_t)vfs_observer_1->reserved, vfs_observer_1->transport_status,
                        vfs_observer_1->legacy[5],
-                       vfs_observer_2->reserved, vfs_observer_2->transport_status,
+                       (uint32_t)vfs_observer_2->reserved, vfs_observer_2->transport_status,
                        vfs_observer_2->legacy[5], vfs_observer_1->legacy[6]);
                 HIOS_SERVICE_FAIL_CLEANUP();
             }
