@@ -18,6 +18,7 @@
 /* Mapped only in the isolated VFS service VSpace, never in a client. */
 #define HIOS_VFS_SERVICE_PRIVATE_SNAPSHOT_VADDR ((uintptr_t)0x00611000u)
 #define HIOS_VFS_RPC_PRIVATE_STORE_PROBE_MARKER UINT64_C(0x5650534d)
+#define HIOS_VFS_RPC_BLOCK_SERVICE_READ_PASS_MARKER UINT64_C(0x564653424c4b5244)
 
 typedef struct {
     /* Preserve the existing service ping/fault test's first seven words. */
@@ -25,6 +26,7 @@ typedef struct {
     uint64_t session;
     uint64_t peer_session;
     uint64_t page_cookie;
+    uint64_t block_service_marker;
     int32_t transport_status;
     uint32_t reserved;
     hios_vfs_rpc_request_t request;
