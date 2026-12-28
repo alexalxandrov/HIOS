@@ -175,10 +175,15 @@ static int test_multigroup_create_and_unlink(void)
     CHECK(audit.free_blocks_count==remaining_free);
     CHECK(volume.free_inode_count==246u);
 
-    CHECK(hios_ext4_create_file(
+    const hios_ext4_status_t multi_create_status=hios_ext4_create_file(
         &volume,&reader,"group-one.txt",13u,payload,sizeof(payload)-1u,
         memory_write,memory_flush,&io,write_workspace,sizeof(write_workspace),
-        candidate,verified,&inode,&result)==HIOS_EXT4_OK);
+        candidate,verified,&inode,&result);
+    if(multi_create_status!=HIOS_EXT4_OK)
+        fprintf(stderr,"MULTIGROUP_CREATE_STATUS=%d group_count=%u free_blocks=%u free_inodes=%u writes=%u flushes=%u\\n",
+            (int)multi_create_status,volume.group_count,volume.free_block_count,
+            volume.free_inode_count,io.writes,io.flushes);
+    CHECK(multi_create_status==HIOS_EXT4_OK);
     CHECK(inode==129u);
     CHECK(result.metadata_blocks_journaled==6u);
     CHECK(volume.free_block_count==remaining_free-1u);
