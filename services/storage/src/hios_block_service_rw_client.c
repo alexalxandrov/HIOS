@@ -13,7 +13,10 @@ static int exchange(hios_block_service_rw_client_t *c,uint32_t opcode,
                     uint64_t lba,uint32_t blocks,void *buffer,size_t bytes)
 {
     if(c==NULL||c->active==0u||c->call==NULL||c->next_sequence==0u||
-       c->next_sequence==UINT64_MAX){if(c!=NULL) c->active=0u; return -1;}
+       c->next_sequence==UINT64_MAX) {
+        if (c != NULL) { c->active = 0u; }
+        return -1;
+    }
     memset(&c->request,0,sizeof(c->request));
     memset(&c->response,0,sizeof(c->response));
     c->request.magic=HIOS_BLOCK_SERVICE_MAGIC;
@@ -34,7 +37,8 @@ static int exchange(hios_block_service_rw_client_t *c,uint32_t opcode,
        status!=HIOS_BLOCK_SERVICE_OK||
        c->response.write_epoch<c->write_epoch||
        c->response.durable_epoch<c->durable_epoch){
-        c->active=0u;return -1;
+        c->active = 0u;
+        return -1;
     }
     ++c->next_sequence;
     c->write_epoch=c->response.write_epoch;
@@ -64,7 +68,8 @@ int hios_block_service_rw_client_init(
        c->response.max_transfer_blocks>HIOS_BLOCK_MAX_TRANSFER_BLOCKS||
        (c->response.supported_rights&HIOS_BLOCK_SERVICE_RIGHT_ALL)!=
            HIOS_BLOCK_SERVICE_RIGHT_ALL||
-       staging_bytes<c->response.block_size){c->active=0u;return -1;}
+       staging_bytes<c->response.block_size){c->active = 0u;
+        return -1;}
     c->volume_id=c->response.volume_id;
     c->volume_generation=c->response.volume_generation;
     c->volume_block_count=c->response.volume_block_count;
@@ -74,7 +79,10 @@ int hios_block_service_rw_client_init(
     const size_t staging_blocks=staging_bytes/c->block_size;
     if((size_t)c->max_transfer_blocks>staging_blocks)
         c->max_transfer_blocks=(uint32_t)staging_blocks;
-    if(c->max_transfer_blocks==0u){c->active=0u;return -1;}
+    if (c->max_transfer_blocks == 0u) {
+        c->active = 0u;
+        return -1;
+    }
     return 0;
 }
 static int transfer(hios_block_service_rw_client_t *c,uint64_t lba,
@@ -93,7 +101,8 @@ static int transfer(hios_block_service_rw_client_t *c,uint64_t lba,
        bytes!=(size_t)blocks*c->block_size||
        overlap(c,sizeof(*c),buffer,bytes)||
        overlap(c->staging_buffer,c->staging_bytes,buffer,bytes)){
-        if(c)c->active=0u;return -1;
+        if (c != NULL) { c->active = 0u; }
+        return -1;
     }
     uint32_t done=0u;
     while(done<blocks){
@@ -105,7 +114,8 @@ static int transfer(hios_block_service_rw_client_t *c,uint64_t lba,
         if(exchange(c,opcode,lba+done,n,staging,chunk)!=0||
            c->response.bytes_transferred!=chunk||
            (opcode==HIOS_BLOCK_SERVICE_OP_WRITE&&c->response.durable!=0u)){
-            c->active=0u;return -1;
+            c->active = 0u;
+        return -1;
         }
         if(opcode==HIOS_BLOCK_SERVICE_OP_READ)memcpy(user,staging,chunk);
         done+=n;
@@ -125,13 +135,15 @@ int hios_block_service_rw_client_flush(hios_block_service_rw_client_t *c)
     if(c==NULL||c->active==0u||
        (c->rights&(HIOS_BLOCK_SERVICE_RIGHT_WRITE|HIOS_BLOCK_SERVICE_RIGHT_FLUSH))!=
         (HIOS_BLOCK_SERVICE_RIGHT_WRITE|HIOS_BLOCK_SERVICE_RIGHT_FLUSH)){
-        if(c)c->active=0u;return -1;
+        if (c != NULL) { c->active = 0u; }
+        return -1;
     }
     if(exchange(c,HIOS_BLOCK_SERVICE_OP_FLUSH,0u,0u,NULL,0u)!=0||
        c->response.durable!=1u||
        c->response.durable_epoch!=c->response.write_epoch||
        c->response.durable_epoch<c->write_epoch){
-        c->active=0u;return -1;
+        c->active = 0u;
+        return -1;
     }
     return 0;
 }
