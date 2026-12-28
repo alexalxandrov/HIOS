@@ -1227,7 +1227,8 @@ int main(void)
         test_latest_revoke_wins_across_sequence_wrap() != 0 ||
         test_manifest_requires_a_destination_validator() != 0 ||
         test_manifest_rejects_data_target_denied_by_policy() != 0 ||
-        test_filesystem_block_zero_is_a_valid_target_and_revoke() != 0)
+        test_filesystem_block_zero_is_a_valid_target_and_revoke() != 0 ||
+        test_mark_empty_after_replay() != 0)
         return 1;
     printf("HIOS_JBD2_SUPERBLOCK_TEST_PASS checks=%u\n", checks);
     return 0;
