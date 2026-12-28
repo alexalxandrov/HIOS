@@ -112,6 +112,53 @@ hios_ext4_status_t hios_ext4_overwrite_file(
     hios_ext4_write_result_t *result);
 
 /*
+ * Append bytes to a root-level regular file using the same bounded COW
+ * transaction as overwrite. replacement_buffer is caller-owned scratch/data
+ * storage and must hold the resulting file (up to four 1-KiB blocks); it is
+ * disjoint from append_data, workspace and the recovery plan arrays.
+ */
+hios_ext4_status_t hios_ext4_append_file(
+    hios_ext4_volume_t *volume,
+    hios_ext4_journal_reader_t *reader,
+    const char *name,
+    size_t name_length,
+    const void *append_data,
+    size_t append_length,
+    void *replacement_buffer,
+    size_t replacement_capacity,
+    hios_ext4_write_fs_block_fn write_fs_block,
+    hios_ext4_flush_fn flush,
+    void *write_context,
+    void *workspace,
+    size_t workspace_bytes,
+    hios_jbd2_plan_entry_t *candidate_entries,
+    hios_jbd2_plan_entry_t *verified_entries,
+    hios_ext4_write_result_t *result);
+
+/*
+ * Shrink a root-level regular file to new_size. A zero-length truncate
+ * releases all data blocks in one journaled metadata transaction. A positive
+ * truncate reads the retained prefix into replacement_buffer and commits a
+ * copy-on-write replacement. Growing files is handled by append/overwrite.
+ */
+hios_ext4_status_t hios_ext4_truncate_file(
+    hios_ext4_volume_t *volume,
+    hios_ext4_journal_reader_t *reader,
+    const char *name,
+    size_t name_length,
+    uint64_t new_size,
+    void *replacement_buffer,
+    size_t replacement_capacity,
+    hios_ext4_write_fs_block_fn write_fs_block,
+    hios_ext4_flush_fn flush,
+    void *write_context,
+    void *workspace,
+    size_t workspace_bytes,
+    hios_jbd2_plan_entry_t *candidate_entries,
+    hios_jbd2_plan_entry_t *verified_entries,
+    hios_ext4_write_result_t *result);
+
+/*
  * Remove one root-level regular file created by the HIOS writer. One
  * contiguous initialized extent of up to HIOS_EXT4_WRITE_MAX_ORDERED_BLOCKS
  * blocks is supported. Inode and all data-block reclamation is journaled
