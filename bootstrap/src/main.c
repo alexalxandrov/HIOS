@@ -6482,7 +6482,7 @@ static int run_block_service_tcb_experiment(
         hios_block_service_client_init(
             &readonly_client, hios_block_tcb_client_transport_call,
             &readonly_transport, HIOS_BLOCK_TCB_READ_CLIENT_BADGE,
-            shared->read_session, HIOS_BLOCK_TCB_IMAGE_BLOCKS,
+            shared->read_session, 1u,
             HIOS_BLOCK_TCB_TEST_BLOCK_SIZE, 1u,
             readonly_staging, sizeof(readonly_staging)) != 0 ||
         hios_block_service_client_make_device(
