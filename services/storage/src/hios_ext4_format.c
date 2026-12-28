@@ -106,10 +106,13 @@ static void make_block_bitmap(
     for(uint32_t bit=allocated_prefix;bit<valid_bits;bit++)
         bitmap[bit/8u]&=(uint8_t)~(1u<<(bit%8u));
 }
-static void make_inode_bitmap(uint8_t *bitmap)
+static void make_inode_bitmap(uint8_t *bitmap,uint32_t group)
 {
     memset(bitmap,0xff,FORMAT_BLOCK_SIZE);
-    for(uint32_t bit=FORMAT_RESERVED_INODES;bit<FORMAT_INODES_PER_GROUP;bit++)
+    /* ext4 reserves inode numbers 1..10 globally, only in group zero. */
+    const uint32_t first_free_inode_bit=
+        group==0u?FORMAT_RESERVED_INODES:0u;
+    for(uint32_t bit=first_free_inode_bit;bit<FORMAT_INODES_PER_GROUP;bit++)
         bitmap[bit/8u]&=(uint8_t)~(1u<<(bit%8u));
 }
 static void make_group_descriptor(
@@ -257,7 +260,8 @@ hios_ext4_status_t hios_ext4_format_blank(
         const uint32_t inode_bitmap_block=bitmap_block+1u;
         const uint32_t inode_table_block=inode_bitmap_block+1u;
         const uint32_t free_blocks=valid-reserved_prefix;
-        const uint32_t free_inodes=FORMAT_INODES_PER_GROUP-FORMAT_RESERVED_INODES;
+        const uint32_t free_inodes=FORMAT_INODES_PER_GROUP-
+            (group==0u?FORMAT_RESERVED_INODES:0u);
         make_group_descriptor(gdt,group,bitmap_block,inode_bitmap_block,
             inode_table_block,free_blocks,free_inodes,group==0u?1u:0u);
         free_blocks_total+=free_blocks;
@@ -266,7 +270,7 @@ hios_ext4_status_t hios_ext4_format_blank(
         make_block_bitmap(block_bitmap,valid,reserved_prefix);
         if(format_write(write_fs_block,write_context,bitmap_block,block_bitmap)!=0)
             return HIOS_EXT4_BLOCK_ERROR;
-        make_inode_bitmap(inode_bitmap);
+        make_inode_bitmap(inode_bitmap,group);
         if(format_write(write_fs_block,write_context,inode_bitmap_block,inode_bitmap)!=0)
             return HIOS_EXT4_BLOCK_ERROR;
         if(group==0u){

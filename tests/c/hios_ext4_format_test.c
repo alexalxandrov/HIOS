@@ -197,7 +197,7 @@ static int test_multi_group_format_and_sparse_super_audit(void)
     CHECK(volume.inode_count==384u);
     CHECK(audit.groups_audited==3u);
     CHECK(audit.free_blocks_count==23493u);
-    CHECK(audit.free_inodes_count==354u);
+    CHECK(audit.free_inodes_count==374u);
 
     CHECK(hios_ext4_group_audit(&volume,1u,check_workspace,
         sizeof(check_workspace),&group1)==HIOS_EXT4_OK);
