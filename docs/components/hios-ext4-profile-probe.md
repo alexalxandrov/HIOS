@@ -1,6 +1,6 @@
 # HIOS ext4 profile probe and read-only metadata backend
 
-- **Status:** FS-05 IMPLEMENTING (~86%) — read-only ext4 metadata/VFS backend, full J0 internal journal map validation, J2 bounded ring scanner, J3 DATA/REVOKE manifest, verified snapshot builder and a bounded VFS-private snapshot store. Live ext4 block-provider integration, bitmap-update interpretation and replay/durability remain outstanding.
+- **Status:** FS-05 IMPLEMENTING (~87%) — read-only ext4 metadata/VFS backend, full J0 internal journal map validation, J2 scanner, J3 manifest and verified snapshot builder; bounded VFS-private store; and a transport-neutral READ-only Block Service client adapter exercised by the hosted ext4/JBD2 test. The seL4 IPC transport from the VFS TCB is not yet connected; bitmap-update interpretation and replay/durability remain outstanding.
 - **Local provenance:** HIOS-owned code, SPDX-License-Identifier: MIT.
 - **Upstream imported:** none. On-disk structure interpretation is based on published ext4/JBD2 format documentation; no Linux/e2fsprogs source was copied.
 - **Related:** [ADR-0012](../adr/0012-writable-filesystem-format.md), [filesystem roadmap](../research/HIOS-FILESYSTEM-END-TO-END-ROADMAP.md), [JBD2 recovery design](../research/HIOS-EXT4-JBD2-RECOVERY-DESIGN-20261227.md).
@@ -45,12 +45,12 @@ The candidate can now be checked by `hios_ext4_journal_reader_build_recovery_sna
 
 The validator rejects duplicate operations with the same target, transaction sequence and operation kind. DATA and REVOKE for the same target/sequence remain allowed; the same operation across distinct sequences remains allowed for JBD2 ordering.
 
-This is still a read-only verified snapshot, not a replay engine. The bounded `hios_vfs_recovery_store` now provides copy-in/copy-out storage in a dedicated RW/NX frame mapped only into the VFS TCB at `0x00611000`. Bootstrap removes its temporary zeroing mapping before the service starts; clients receive neither the frame capability nor a PTE at that address. The VFS service runs a synthetic startup probe covering copy and scrub behavior. This is a prototype memory-isolation boundary, not a cryptographic signature. The real ext4/JBD2 snapshot builder is not yet wired to a live block-backed provider in the VFS service, so the store is not yet populated from an actual on-disk journal. The current DATA-target rule also remains conservative and rejects data blocks allocated by an uncheckpointed transaction until committed bitmap updates can be interpreted.
+This is still a read-only verified snapshot, not a replay engine. The bounded `hios_vfs_recovery_store` provides copy-in/copy-out storage in a dedicated RW/NX frame mapped only into the VFS TCB at `0x00611000`; Bootstrap removes its temporary zeroing mapping before service startup, and clients receive neither the frame capability nor a PTE there. A synthetic VFS startup probe tests copy/scrub behavior. A transport-neutral `hios_block_service_client` now converts the block-device read callback into bounded, sequenced Block Service READ requests, using a private staging buffer and fail-closed response/session handling. The hosted ext4/JBD2 integration test uses an actual READ-only Block Service grant and the direct-dispatch transport to scan a synthetic on-disk journal, build the verified snapshot and commit it to the VFS store; provider write/flush hooks fail closed. This does not yet provide a production IPC path: the VFS TCB still lacks a seL4 Call/shared-page transport to the isolated Block Service and continues to use its deterministic fixture backend at runtime. The store is not a cryptographic signature. The current DATA-target rule remains conservative and rejects data blocks allocated by an uncheckpointed transaction until committed bitmap updates can be interpreted.
 
 ## Explicit non-goals
 
 This is not a writable filesystem. It does not:
-- wire the verified snapshot builder to a live block-backed ext4 journal provider and commit its actual output to the VFS-private store;
+- connect the transport-neutral block-service client to a bounded seL4 Call/shared-page transport in the isolated VFS TCB, grant only READ authority, and route the runtime ext4/JBD2 snapshot output into the VFS-private store;
 - interpret committed bitmap updates so newly allocated DATA targets can be admitted safely;
 - replay JBD2 transactions, prove idempotence and durable write/FLUSH ordering;
 - write blocks or change inode/directory metadata;
@@ -63,6 +63,9 @@ This is not a writable filesystem. It does not:
 A writable mount remains prohibited until ext4 feature/checksum policy, J3 destination-block policy and revoke ordering, an immutable recovery authorization, replay correctness, write ordering/FLUSH semantics, allocator, formatter, offline checker and crash-injection gates are complete.
 
 ## Tests and exact-head validation
+
+- The hosted adapter test covers sequenced multi-chunk reads, READ-only access, response validation, local volume bounds, wrong-badge denial and session revocation (20 checks). The ext4/JBD2 synthetic-image integration now reaches the snapshot builder through the Block Service dispatch path and then stores the verified result (ext4 read-only total: 1250 checks).
+- Exact code checkpoint `0dcd946eeeaa59b6198122905453cc57c8f095f9`: Storage Host Core PASS with ASan/UBSan and CTest 14/14; recovery store 23 checks; JBD2 superblock 185 checks. The direct-dispatch adapter is hosted integration evidence, not a seL4 IPC runtime proof.
 
 - `hios-storage-ext4-profile-test`: superblock geometry/features plus internal/external journal reference parsing and malformed reference refusal.
 - `hios-storage-ext4-readonly-test`: inode tables, extents, sparse files, directories, bitmap auditing, multi-group geometries, complete internal-journal coverage, holes/EOF bounds, unallocated data/index blocks, primary/backup metadata aliases, journal-size cap refusals, ext4-reader-to-JBD2-scanner integration, DATA-target bitmap validation and rejection of manifest targets that alias the internal journal extents.
