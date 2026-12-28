@@ -320,7 +320,9 @@ static int run_recover(offline_image_t *image)
     }
     const hios_ext4_status_t verify_status =
         hios_ext4_journal_reader_build_recovery_snapshot(
-            &reader, max_scan_blocks, candidate, stored_summary.entry_count,
+            &reader, max_scan_blocks,
+            scan_workspace, sizeof(scan_workspace),
+            candidate, stored_summary.entry_count,
             verified, OFFLINE_PLAN_CAPACITY, &fresh_summary);
     fprintf(stderr, "offline replay preflight: verify=%d stored_entries=%u fresh_entries=%u stored_tx=%u fresh_tx=%u stored_scan=%u fresh_scan=%u stored_seq=%u fresh_seq=%u stored_empty=%u fresh_empty=%u\n",
         (int)verify_status, stored_summary.entry_count, fresh_summary.entry_count,
