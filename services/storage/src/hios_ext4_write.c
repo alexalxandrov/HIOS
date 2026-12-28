@@ -1640,9 +1640,27 @@ hios_ext4_status_t hios_ext4_rename_file(
     if(offset!=bs||found==UINT32_MAX)
         return HIOS_EXT4_CORRUPT_METADATA;
     uint8_t *target=directory+found;
-    const uint16_t record_length=read_le16(target+4u);
-    if(align4(8u+(uint32_t)new_name_length)>record_length)
-        return HIOS_EXT4_NO_SPACE;
+    uint16_t record_length=read_le16(target+4u);
+    const uint32_t needed=align4(8u+(uint32_t)new_name_length);
+    if(needed>record_length){
+        const uint32_t next_offset=found+record_length;
+        const uint32_t extra=needed-record_length;
+        if(next_offset+8u>bs)return HIOS_EXT4_NO_SPACE;
+        uint8_t *next=directory+next_offset;
+        const uint16_t next_length=read_le16(next+4u);
+        const uint8_t next_name_length=next[6];
+        if(next_length<8u||(next_length&3u)!=0u||
+           next_length>bs-next_offset||
+           next_name_length>next_length-8u)
+            return HIOS_EXT4_CORRUPT_METADATA;
+        const uint32_t next_minimum=align4(
+            8u+(uint32_t)next_name_length);
+        if(next_length<next_minimum+extra)
+            return HIOS_EXT4_NO_SPACE;
+        record_length=(uint16_t)(record_length+extra);
+        write_le16(target+4u,record_length);
+        write_le16(next+4u,(uint16_t)(next_length-extra));
+    }
     if(read_le16(super+0x38u)!=EXT4_MAGIC||
        (read_le32(super+EXT4_SB_INCOMPAT_OFFSET)&EXT4_RECOVER)!=0u)
         return HIOS_EXT4_CORRUPT_METADATA;
