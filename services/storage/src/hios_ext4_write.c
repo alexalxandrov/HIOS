@@ -551,7 +551,7 @@ hios_ext4_status_t hios_ext4_create_file(
        !same_volume(volume,&reader->volume))
         return HIOS_EXT4_BAD_ARGUMENT;
     for(size_t i=0u;i<name_length;i++)
-        if(name[i]=='\0'||name[i]=='/'||name[i]=='.'&&name_length==1u)
+        if(name[i]=='\0'||name[i]=='/'||(name[i]=='.'&&name_length==1u))
             return HIOS_EXT4_BAD_ARGUMENT;
     const uint32_t bs=volume->block_size;
     if(bs!=1024u||data_length>bs||workspace_bytes<(size_t)bs*13u||
