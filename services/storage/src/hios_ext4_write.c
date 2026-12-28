@@ -784,7 +784,7 @@ hios_ext4_status_t hios_ext4_overwrite_file(
 {
     if(result!=NULL)memset(result,0,sizeof(*result));
     if(volume==NULL||reader==NULL||!valid_root_file_name(name,name_length)||
-       data==NULL||data_length==0u||write_fs_block==NULL||flush==NULL||
+       (data==NULL&&data_length!=0u)||write_fs_block==NULL||flush==NULL||
        write_context==NULL||workspace==NULL||candidate_entries==NULL||
        verified_entries==NULL||result==NULL||
        !same_volume(volume,&reader->volume))
@@ -811,7 +811,7 @@ hios_ext4_status_t hios_ext4_overwrite_file(
         return HIOS_EXT4_BAD_ARGUMENT;
 
     const uint32_t new_block_count=(uint32_t)ceil_div_u64_local(data_length,bs);
-    if(new_block_count==0u||new_block_count>HIOS_EXT4_WRITE_MAX_ORDERED_BLOCKS)
+    if(new_block_count>HIOS_EXT4_WRITE_MAX_ORDERED_BLOCKS)
         return HIOS_EXT4_UNSUPPORTED;
 
     uint32_t inode_number=0u;
@@ -909,28 +909,31 @@ hios_ext4_status_t hios_ext4_overwrite_file(
         if(!bitmap_bit(block_bitmap,old_bit+index))
             return HIOS_EXT4_CORRUPT_METADATA;
 
-    uint32_t new_bit=UINT32_MAX;
-    uint32_t free_run=0u;
-    for(uint32_t bit=0u;bit<group.blocks_in_group;bit++){
-        if(!bitmap_bit(block_bitmap,bit)){
-            if(free_run==0u)new_bit=bit;
-            ++free_run;
-            if(free_run==new_block_count)break;
-        }else{
-            free_run=0u;
-            new_bit=UINT32_MAX;
+    uint32_t new_bit=0u;
+    uint32_t new_block=0u;
+    if(new_block_count!=0u){
+        uint32_t free_run=0u;
+        for(uint32_t bit=0u;bit<group.blocks_in_group;bit++){
+            if(!bitmap_bit(block_bitmap,bit)){
+                if(free_run==0u)new_bit=bit;
+                ++free_run;
+                if(free_run==new_block_count)break;
+            }else{
+                free_run=0u;
+                new_bit=0u;
+            }
         }
-    }
-    if(free_run<new_block_count||new_bit==UINT32_MAX)
-        return HIOS_EXT4_NO_SPACE;
+        if(free_run<new_block_count)
+            return HIOS_EXT4_NO_SPACE;
 
-    const uint64_t new_block64=(uint64_t)volume->first_data_block+
-        (uint64_t)group_number*volume->blocks_per_group+new_bit;
-    if(new_block64>=volume->filesystem_block_count||
-       new_block_count>volume->filesystem_block_count-new_block64||
-       new_block64>UINT32_MAX)
-        return HIOS_EXT4_CORRUPT_METADATA;
-    const uint32_t new_block=(uint32_t)new_block64;
+        const uint64_t new_block64=(uint64_t)volume->first_data_block+
+            (uint64_t)group_number*volume->blocks_per_group+new_bit;
+        if(new_block64>=volume->filesystem_block_count||
+           new_block_count>volume->filesystem_block_count-new_block64||
+           new_block64>UINT32_MAX)
+            return HIOS_EXT4_CORRUPT_METADATA;
+        new_block=(uint32_t)new_block64;
+    }
 
     const uint64_t inode_byte=(uint64_t)inode_bit*volume->inode_size;
     const uint32_t inode_table_offset=(uint32_t)(inode_byte/bs);
@@ -984,14 +987,16 @@ hios_ext4_status_t hios_ext4_overwrite_file(
     write_le32(raw_inode+0x04u,(uint32_t)data_length);
     write_le32(raw_inode+0x1cu,new_block_count*2u);
     memset(raw_inode+40u,0u,60u);
-    write_le16(raw_inode+40u,EXT4_EXTENT_MAGIC);
-    write_le16(raw_inode+42u,1u);
-    write_le16(raw_inode+44u,4u);
-    write_le16(raw_inode+46u,0u);
-    write_le32(raw_inode+52u,0u);
-    write_le16(raw_inode+56u,(uint16_t)new_block_count);
-    write_le16(raw_inode+58u,0u);
-    write_le32(raw_inode+60u,new_block);
+    if(new_block_count!=0u){
+        write_le16(raw_inode+40u,EXT4_EXTENT_MAGIC);
+        write_le16(raw_inode+42u,1u);
+        write_le16(raw_inode+44u,4u);
+        write_le16(raw_inode+46u,0u);
+        write_le32(raw_inode+52u,0u);
+        write_le16(raw_inode+56u,(uint16_t)new_block_count);
+        write_le16(raw_inode+58u,0u);
+        write_le32(raw_inode+60u,new_block);
+    }
 
     const uint64_t new_free_group=(uint64_t)gd_free_blocks+
         old_block_count-new_block_count;
@@ -1008,7 +1013,7 @@ hios_ext4_status_t hios_ext4_overwrite_file(
         read_le32(super+EXT4_SB_INCOMPAT_OFFSET)|EXT4_RECOVER);
 
     memset(ordered_data,0,(size_t)bs*HIOS_EXT4_WRITE_MAX_ORDERED_BLOCKS);
-    memcpy(ordered_data,data,data_length);
+    if(data_length!=0u)memcpy(ordered_data,data,data_length);
     hios_ext4_write_block_t ordered[HIOS_EXT4_WRITE_MAX_ORDERED_BLOCKS];
     memset(ordered,0,sizeof(ordered));
     for(uint32_t index=0u;index<new_block_count;index++){
