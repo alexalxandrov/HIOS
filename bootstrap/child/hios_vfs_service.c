@@ -6,7 +6,7 @@
 #include "hios_vfs_rpc_transport.h"
 #include "hios_vfs_service.h"
 #include "hios_vfs_recovery_store.h"
-#include "hios_block_service_client.h"
+#include "hios_block.h"
 #include "hios_block_service_tcb.h"
 
 #define HIOS_VFS_SERVICE_CNODE_RADIX 4u
@@ -234,6 +234,9 @@ static int hios_vfs_service_private_store_probe(void)
 
 typedef struct {
     volatile hios_block_tcb_shared_page_t *shared;
+    uint64_t session;
+    uint64_t next_sequence;
+    uint8_t staging[HIOS_BLOCK_TCB_TEST_BLOCK_SIZE];
 } hios_vfs_block_transport_t;
 
 static hios_block_service_status_t hios_vfs_block_transport_call(
@@ -295,25 +298,59 @@ static hios_block_service_status_t hios_vfs_block_transport_call(
     return status;
 }
 
+static int hios_vfs_block_device_read(
+    void *context, uint64_t lba, uint32_t block_count,
+    void *destination, size_t destination_bytes)
+{
+    hios_vfs_block_transport_t *transport = context;
+    if (transport == NULL || transport->shared == NULL ||
+        destination == NULL || lba != 0u || block_count != 1u ||
+        destination_bytes != HIOS_BLOCK_TCB_TEST_BLOCK_SIZE ||
+        transport->session == 0u || transport->next_sequence == 0u ||
+        transport->next_sequence == UINT64_MAX)
+        return -1;
+
+    hios_block_service_request_t request = {0};
+    hios_block_service_response_t response = {0};
+    request.magic = HIOS_BLOCK_SERVICE_MAGIC;
+    request.version = HIOS_BLOCK_SERVICE_VERSION;
+    request.opcode = HIOS_BLOCK_SERVICE_OP_READ;
+    request.sequence = transport->next_sequence++;
+    request.session = transport->session;
+    request.relative_lba = lba;
+    request.block_count = block_count;
+    request.data_bytes = (uint32_t)destination_bytes;
+    const hios_block_service_status_t status =
+        hios_vfs_block_transport_call(
+            transport, HIOS_BLOCK_TCB_VFS_READ_CLIENT_BADGE,
+            &request, &response, transport->staging,
+            sizeof(transport->staging));
+    if (status != HIOS_BLOCK_SERVICE_OK ||
+        response.bytes_transferred != destination_bytes)
+        return -1;
+    memcpy(destination, transport->staging, destination_bytes);
+    return 0;
+}
+
 static int hios_vfs_service_block_read_probe(uint64_t session)
 {
     volatile hios_block_tcb_shared_page_t *shared =
         (volatile hios_block_tcb_shared_page_t *)(uintptr_t)
             HIOS_VFS_SERVICE_BLOCK_SHARED_VADDR;
-    hios_vfs_block_transport_t transport = { .shared = shared };
-    hios_block_service_client_t client;
-    hios_block_device_t device;
-    uint8_t staging[HIOS_BLOCK_TCB_TEST_BLOCK_SIZE];
+    hios_vfs_block_transport_t transport = {
+        .shared = shared, .session = session, .next_sequence = 1u
+    };
+    hios_block_device_t device = {
+        .context = &transport,
+        .block_count = 1u,
+        .block_size = HIOS_BLOCK_TCB_TEST_BLOCK_SIZE,
+        .max_transfer_blocks = 1u,
+        .read = hios_vfs_block_device_read
+    };
     uint8_t data[HIOS_BLOCK_TCB_TEST_BLOCK_SIZE];
     if (session == 0u || shared->vfs_read_session != session ||
-        hios_block_service_client_init(
-            &client, hios_vfs_block_transport_call, &transport,
-            HIOS_BLOCK_TCB_VFS_READ_CLIENT_BADGE, session,
-            1u, HIOS_BLOCK_TCB_TEST_BLOCK_SIZE, 1u,
-            staging, sizeof(staging)) != 0 ||
-        hios_block_service_client_make_device(&client, &device) != 0 ||
         hios_block_read(&device, 0u, 1u, data, sizeof(data)) != HIOS_BLOCK_OK ||
-        client.active == 0u || client.next_sequence != 2u)
+        transport.next_sequence != 2u)
         return -1;
     for (size_t i = 0u; i < sizeof(data); ++i)
         if (data[i] != 0xa5u) return -1;
