@@ -10,6 +10,7 @@ int main(void)
 {
  hios_vfs_recovery_store_t s,saved,fresh;
  hios_ext4_recovery_snapshot_t sum,out;
+ hios_vfs_recovery_binding_t binding,binding_out,invalid_binding;
  hios_jbd2_plan_entry_t e[2],got;
  CHECK(sizeof(s)<=4096u);
  memset(&s,0xa5,sizeof(s));
@@ -21,6 +22,10 @@ int main(void)
  memset(&sum,0,sizeof(sum));
  sum.magic=HIOS_EXT4_RECOVERY_SNAPSHOT_MAGIC;
  sum.version=HIOS_EXT4_RECOVERY_SNAPSHOT_VERSION;
+ memset(&binding,0,sizeof(binding));
+ binding.partition_start_lba=2048u;
+ binding.partition_block_count=96u;
+ binding.mount_generation=7u;
  sum.entry_count=2u;sum.transactions_committed=2u;
  sum.journal_blocks_scanned=9u;sum.last_committed_sequence=12u;
  sum.filesystem_uuid[0]=0x11u;sum.journal_uuid[15]=0x22u;
@@ -34,25 +39,40 @@ int main(void)
  /* Duplicate same-kind operations with one target/TID are rejected. */
  e[1].target_block=e[0].target_block;e[1].sequence=e[0].sequence;
  e[1].kind=HIOS_JBD2_PLAN_DATA;
- CHECK(hios_vfs_recovery_store_commit(&s,sizeof(s),&sum,e,2u)==
+ invalid_binding=binding;invalid_binding.mount_generation=0u;
+ CHECK(hios_vfs_recovery_store_commit(&s,sizeof(s),&invalid_binding,&sum,e,2u)==
+       HIOS_VFS_RECOVERY_STORE_INVALID_BINDING);
+ invalid_binding=binding;
+ invalid_binding.partition_start_lba=UINT64_MAX-10u;
+ CHECK(hios_vfs_recovery_store_commit(&s,sizeof(s),&invalid_binding,&sum,e,2u)==
+       HIOS_VFS_RECOVERY_STORE_INVALID_BINDING);
+ CHECK(hios_vfs_recovery_store_commit(&s,sizeof(s),&binding,&sum,e,2u)==
        HIOS_VFS_RECOVERY_STORE_INVALID_SNAPSHOT);
  CHECK(s.state==HIOS_VFS_RECOVERY_STORE_STATE_EMPTY);
  /* DATA plus REVOKE for one target/TID remains a valid JBD2 pair. */
  e[1].kind=HIOS_JBD2_PLAN_REVOKE;
- CHECK(hios_vfs_recovery_store_commit(&s,sizeof(s),&sum,e,2u)==
+ CHECK(hios_vfs_recovery_store_commit(&s,sizeof(s),&binding,&sum,e,2u)==
        HIOS_VFS_RECOVERY_STORE_OK);
  CHECK(s.state==HIOS_VFS_RECOVERY_STORE_STATE_SEALED);
  CHECK(hios_vfs_recovery_store_validate(&s,sizeof(s))==HIOS_VFS_RECOVERY_STORE_OK);
- CHECK(hios_vfs_recovery_store_commit(&s,sizeof(s),&sum,e,2u)==
+ CHECK(hios_vfs_recovery_store_read_binding(&s,sizeof(s),&binding_out)==
+       HIOS_VFS_RECOVERY_STORE_OK);
+ CHECK(binding_out.partition_start_lba==2048u&&
+       binding_out.partition_block_count==96u&&binding_out.mount_generation==7u);
+ CHECK(hios_vfs_recovery_store_commit(&s,sizeof(s),&binding,&sum,e,2u)==
        HIOS_VFS_RECOVERY_STORE_BAD_STATE);
  CHECK(hios_vfs_recovery_store_init(&s,sizeof(s))==
        HIOS_VFS_RECOVERY_STORE_BAD_STATE);
  /* Caller mutation cannot modify the sealed copy. */
  e[0].target_block=999u;sum.filesystem_uuid[0]=0xffu;
+ binding.partition_start_lba=99u;
  CHECK(hios_vfs_recovery_store_read_summary(&s,sizeof(s),&out)==
        HIOS_VFS_RECOVERY_STORE_OK);
  CHECK(out.entry_count==2u&&out.last_committed_sequence==12u);
  CHECK(out.filesystem_uuid[0]==0x11u&&out.journal_uuid[15]==0x22u);
+ CHECK(hios_vfs_recovery_store_read_binding(&s,sizeof(s),&binding_out)==
+       HIOS_VFS_RECOVERY_STORE_OK);
+ CHECK(binding_out.partition_start_lba==2048u&&binding_out.mount_generation==7u);
  CHECK(hios_vfs_recovery_store_read_entry(&s,sizeof(s),0u,&got)==
        HIOS_VFS_RECOVERY_STORE_OK);
  CHECK(got.target_block==40u&&got.kind==HIOS_JBD2_PLAN_DATA);
@@ -63,6 +83,12 @@ int main(void)
        HIOS_VFS_RECOVERY_STORE_OUT_OF_RANGE);
  /* Summary and entry corruption is detected before read-out. */
  memcpy(&saved,&s,sizeof(s));
+ s.binding.partition_start_lba^=1u;
+ CHECK(hios_vfs_recovery_store_validate(&s,sizeof(s))==
+       HIOS_VFS_RECOVERY_STORE_INTEGRITY_ERROR);
+ CHECK(hios_vfs_recovery_store_read_binding(&s,sizeof(s),&binding_out)==
+       HIOS_VFS_RECOVERY_STORE_INTEGRITY_ERROR);
+ memcpy(&s,&saved,sizeof(s));
  s.summary.transactions_committed^=1u;
  CHECK(hios_vfs_recovery_store_validate(&s,sizeof(s))==
        HIOS_VFS_RECOVERY_STORE_INTEGRITY_ERROR);
@@ -80,12 +106,13 @@ int main(void)
  CHECK(hios_vfs_recovery_store_clear(&s,sizeof(s))==HIOS_VFS_RECOVERY_STORE_OK);
  CHECK(s.generation==2u&&s.state==HIOS_VFS_RECOVERY_STORE_STATE_RETIRED);
  CHECK(s.seal_crc32c==0u&&s.summary.magic==0u);
+ for(size_t i=0;i<sizeof(s.binding);i++)CHECK(((const uint8_t *)&s.binding)[i]==0u);
  for(size_t i=0;i<sizeof(s.summary);i++)CHECK(((const uint8_t *)&s.summary)[i]==0u);
  for(size_t i=0;i<sizeof(s.entries);i++)CHECK(((const uint8_t *)s.entries)[i]==0u);
  CHECK(hios_vfs_recovery_store_validate(&s,sizeof(s))==HIOS_VFS_RECOVERY_STORE_RETIRED);
  CHECK(hios_vfs_recovery_store_read_summary(&s,sizeof(s),&out)==
        HIOS_VFS_RECOVERY_STORE_RETIRED);
- CHECK(hios_vfs_recovery_store_commit(&s,sizeof(s),&sum,e,2u)==
+ CHECK(hios_vfs_recovery_store_commit(&s,sizeof(s),&binding,&sum,e,2u)==
        HIOS_VFS_RECOVERY_STORE_RETIRED);
  CHECK(hios_vfs_recovery_store_clear(&s,sizeof(s))==HIOS_VFS_RECOVERY_STORE_RETIRED);
  CHECK(hios_vfs_recovery_store_init(&s,sizeof(s))==HIOS_VFS_RECOVERY_STORE_RETIRED);
@@ -96,11 +123,11 @@ int main(void)
  e[0].kind=HIOS_JBD2_PLAN_DATA;
  e[0].disposition=HIOS_JBD2_PLAN_DISPOSITION_ACTIVE;
  sum.transactions_committed=0u;sum.entry_count=1u;sum.empty=0u;
- CHECK(hios_vfs_recovery_store_commit(&fresh,sizeof(fresh),&sum,e,1u)==
+ CHECK(hios_vfs_recovery_store_commit(&fresh,sizeof(fresh),&binding,&sum,e,1u)==
        HIOS_VFS_RECOVERY_STORE_INVALID_SNAPSHOT);
  CHECK(fresh.state==HIOS_VFS_RECOVERY_STORE_STATE_EMPTY);
  sum.entry_count=HIOS_VFS_RECOVERY_STORE_MAX_ENTRIES+1u;
- CHECK(hios_vfs_recovery_store_commit(&fresh,sizeof(fresh),&sum,e,
+ CHECK(hios_vfs_recovery_store_commit(&fresh,sizeof(fresh),&binding,&sum,e,
        HIOS_VFS_RECOVERY_STORE_MAX_ENTRIES+1u)==HIOS_VFS_RECOVERY_STORE_CAPACITY);
  CHECK(fresh.state==HIOS_VFS_RECOVERY_STORE_STATE_EMPTY);
  printf("HIOS_VFS_RECOVERY_STORE_TEST_PASS checks=%u bytes=%lu capacity=%u\n",
