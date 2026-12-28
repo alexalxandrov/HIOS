@@ -124,42 +124,4 @@ hios_ext4_status_t hios_ext4_unmount(
     size_t workspace_bytes);
 
 
-/*
- * Remove one root-level regular file created under the HIOS one-group
- * writable profile. Exactly one initialized data extent is supported.
- * Inode and data-block reclamation is journaled atomically with the directory
- * entry removal and free-count updates.
- */
-hios_ext4_status_t hios_ext4_unlink_file(
-    hios_ext4_volume_t *volume,
-    hios_ext4_journal_reader_t *reader,
-    const char *name,
-    size_t name_length,
-    hios_ext4_write_fs_block_fn write_fs_block,
-    hios_ext4_flush_fn flush,
-    void *write_context,
-    void *workspace,
-    size_t workspace_bytes,
-    hios_jbd2_plan_entry_t *candidate_entries,
-    hios_jbd2_plan_entry_t *verified_entries,
-    hios_ext4_write_result_t *result);
-
-/* Verify a clean/empty JBD2 journal and issue the final provider FLUSH. */
-hios_ext4_status_t hios_ext4_sync(
-    const hios_ext4_volume_t *volume,
-    hios_ext4_journal_reader_t *reader,
-    hios_ext4_flush_fn flush,
-    void *write_context,
-    void *workspace,
-    size_t workspace_bytes);
-
-/* Sync first; on success invalidate both in-memory mount objects. */
-hios_ext4_status_t hios_ext4_unmount(
-    hios_ext4_volume_t *volume,
-    hios_ext4_journal_reader_t *reader,
-    hios_ext4_flush_fn flush,
-    void *write_context,
-    void *workspace,
-    size_t workspace_bytes);
-
 #endif
