@@ -345,6 +345,74 @@ static int test_multigroup_create_and_unlink(void)
     CHECK(bytes_read==sizeof(group_replacement));
     CHECK(memcmp(group_replacement_readback,group_replacement,bytes_read)==0);
 
+    static const uint8_t appended[]="|append-tail-data";
+    uint8_t replacement_buffer[FS_BLOCK_SIZE*4u];
+    memcpy(replacement_buffer,group_replacement,sizeof(group_replacement));
+    CHECK(hios_ext4_append_file(
+        &remounted_volume,&remounted_reader,"group-one.txt",13u,
+        appended,sizeof(appended)-1u,replacement_buffer,
+        sizeof(replacement_buffer),memory_write,memory_flush,&io,
+        write_workspace,sizeof(write_workspace),candidate,verified,&result)==
+        HIOS_EXT4_OK);
+    CHECK(remounted_volume.free_block_count==remaining_free-4u);
+    CHECK(result.ordered_blocks_written==4u);
+
+    CHECK(open_clean(&device,clean_workspace,journal_super,
+        &remounted_reader,&remounted_volume,&remounted_audit)==0);
+    bytes_read=0u;
+    uint8_t appended_readback[FS_BLOCK_SIZE*4u];
+    CHECK(hios_ext4_read(&remounted_volume,found,0u,appended_readback,
+        sizeof(group_replacement)+sizeof(appended)-1u,&bytes_read,
+        clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_OK);
+    CHECK(bytes_read==sizeof(group_replacement)+sizeof(appended)-1u);
+    CHECK(memcmp(appended_readback,group_replacement,
+        sizeof(group_replacement))==0);
+    CHECK(memcmp(appended_readback+sizeof(group_replacement),
+        appended,sizeof(appended)-1u)==0);
+
+    CHECK(hios_ext4_truncate_file(
+        &remounted_volume,&remounted_reader,"group-one.txt",13u,1500u,
+        replacement_buffer,sizeof(replacement_buffer),memory_write,
+        memory_flush,&io,write_workspace,sizeof(write_workspace),
+        candidate,verified,&result)==HIOS_EXT4_OK);
+    CHECK(remounted_volume.free_block_count==remaining_free-2u);
+    CHECK(open_clean(&device,clean_workspace,journal_super,
+        &remounted_reader,&remounted_volume,&remounted_audit)==0);
+    bytes_read=0u;
+    CHECK(hios_ext4_read(&remounted_volume,found,0u,appended_readback,1500u,
+        &bytes_read,clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_OK);
+    CHECK(bytes_read==1500u);
+    CHECK(memcmp(appended_readback,replacement_buffer,1500u)==0);
+
+    CHECK(hios_ext4_truncate_file(
+        &remounted_volume,&remounted_reader,"group-one.txt",13u,0u,
+        replacement_buffer,sizeof(replacement_buffer),memory_write,
+        memory_flush,&io,write_workspace,sizeof(write_workspace),
+        candidate,verified,&result)==HIOS_EXT4_OK);
+    CHECK(remounted_volume.free_block_count==remaining_free);
+    CHECK(open_clean(&device,clean_workspace,journal_super,
+        &remounted_reader,&remounted_volume,&remounted_audit)==0);
+    CHECK(hios_ext4_inode_read(&remounted_volume,found,clean_workspace,
+        sizeof(clean_workspace),&replacement_inode)==HIOS_EXT4_OK);
+    CHECK(replacement_inode.size==0u&&replacement_inode.blocks_512==0u);
+
+    static const uint8_t empty_replacement[]="created again from empty";
+    CHECK(hios_ext4_append_file(
+        &remounted_volume,&remounted_reader,"group-one.txt",13u,
+        empty_replacement,sizeof(empty_replacement)-1u,replacement_buffer,
+        sizeof(replacement_buffer),memory_write,memory_flush,&io,
+        write_workspace,sizeof(write_workspace),candidate,verified,&result)==
+        HIOS_EXT4_OK);
+    CHECK(remounted_volume.free_block_count==remaining_free-1u);
+    CHECK(open_clean(&device,clean_workspace,journal_super,
+        &remounted_reader,&remounted_volume,&remounted_audit)==0);
+    bytes_read=0u;
+    CHECK(hios_ext4_read(&remounted_volume,found,0u,appended_readback,
+        sizeof(empty_replacement)-1u,&bytes_read,clean_workspace,
+        sizeof(clean_workspace))==HIOS_EXT4_OK);
+    CHECK(bytes_read==sizeof(empty_replacement)-1u);
+    CHECK(memcmp(appended_readback,empty_replacement,bytes_read)==0);
+
     CHECK(hios_ext4_unlink_file(
         &remounted_volume,&remounted_reader,"group-one.txt",13u,
         memory_write,memory_flush,&io,write_workspace,sizeof(write_workspace),
