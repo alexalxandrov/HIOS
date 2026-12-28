@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-28
 - **Status:** BOUNDED WRITABLE BACKEND PROTOTYPE — host test gate passed; overall FS-05 remains IN PROGRESS. This constrained profile is not accepted as the first-release primary-volume implementation.
-- **Implementation commit:** 5dd8b408e42b4dabab7aebebaff587cdb801cdc7
+- **Multi-group writable implementation checkpoint:** `a105ead719c5e544b9cba2e720b2377ccec07f80`
 - **PR:** [#120 — storage + ext4 filesystem backend](https://github.com/alexalxandrov/HIOS/pull/120) (Draft; intentionally not merged).
 - **Owner format decision:** [ADR-0012](../adr/0012-writable-filesystem-format.md), accepted 2026-12-27.
 
@@ -24,16 +24,16 @@ The internal JBD2 journal has 1,024 filesystem blocks (1MiB at the selected bloc
 
 ## Geometry and write boundary
 
-The formatter supports up to 64 block groups of 8,192 1KiB blocks each, with 32-bit block addressing and sparse-super backup superblocks/GDT copies. The CI multi-group fixture spans three groups and is checked read-only. The formatter does not imply multi-group writable allocation.
+The formatter supports up to 64 block groups of 8,192 1KiB blocks each (512MiB maximum), with 32-bit block addressing and sparse-super backup superblocks/GDT copies. The writable allocator scans audited groups and selects a group with both a free inode and free data block; the inode and data block are kept in that same group so the metadata transaction remains bounded to six metadata images. A two-group writable fixture fills group zero, creates a file in group one (inode 129), remounts and verifies the contents, then unlinks it and verifies free counts. Storage Host Core #52375019494 passed this test under ASan/UBSan.
 
-The writable transaction and allocator intentionally fail closed unless the mounted volume is exactly one group, with 1KiB blocks, 128-byte inodes, 128 inodes per group, the feature mask above and the supported internal journal. The one-group upper geometry is 8,192 blocks (8MiB); CI's writable image is a 2MiB disposable image. The writable profile is therefore **not yet suitable for a general large data volume**.
+This does **not** make the profile a general-purpose primary filesystem yet. The current mutation surface remains root-only, with one extent and at most one 1KiB data block per file. Existing-file overwrite/append, truncate, sparse allocation, multi-extent files, mkdir/rmdir, rename, links, permissions/ownership changes, and concurrent writers are not implemented.
 
 The current mutation surface is narrower than POSIX:
 - create a new regular file in the root directory, with one initialized extent and at most one 1KiB data block;
 - unlink a regular file created under that same profile, atomically releasing its inode and one data block;
 - durable sync and clean unmount.
 
-Existing-file overwrite/append, truncate, sparse allocation, multi-extent files, mkdir/rmdir, rename, links, permissions/ownership changes, multi-group writes, and concurrent writers are not implemented by this FS-05 backend. Unsupported shapes return an error before side effects. Public VFS RPC remains read-only (STAT/OPEN/READ/CLOSE/OPENDIR/READDIR/CLOSEDIR); exposing create/unlink/write operations, handle rights and session isolation is FS-06, not this phase.
+Existing-file overwrite/append, truncate, sparse allocation, multi-extent files, mkdir/rmdir, rename, links, permissions/ownership changes, concurrent writers are not implemented by this FS-05 backend. Unsupported shapes return an error before side effects. Public VFS RPC remains read-only (STAT/OPEN/READ/CLOSE/OPENDIR/READDIR/CLOSEDIR); exposing create/unlink/write operations, handle rights and session isolation is FS-06, not this phase.
 
 ## Transaction and recovery contract
 

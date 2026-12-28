@@ -59,10 +59,11 @@ hios_ext4_status_t hios_ext4_journal_commit_blocks(
     hios_ext4_write_result_t *result);
 
 /*
- * First mutation primitive for the selected single-group, 1-KiB ext4 profile:
+ * First mutation primitive for the bounded multi-group, 1-KiB ext4 profile:
  * create a regular file in the root directory with one initialized extent
- * and at most one filesystem block of contents. File data uses ordered mode;
- * metadata is committed through the JBD2 writer above.
+ * and at most one filesystem block of contents. The allocator chooses one
+ * audited group with both a free inode and data block, keeping both objects
+ * in that group. File data uses ordered mode; metadata is journaled.
  *
  * The workspace is 13 filesystem blocks: 2 scratch + 6 metadata images +
  * 1 ordered-data image + 4 journal-writer scratch blocks. The two plan arrays
