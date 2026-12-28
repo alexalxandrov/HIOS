@@ -199,6 +199,7 @@ static hios_ext4_status_t ext4_probe_impl(
     void *workspace,
     size_t workspace_bytes,
     int allow_internal_journal,
+    int allow_recovery,
     hios_ext4_probe_result_t *result)
 {
     if (result == NULL) return HIOS_EXT4_BAD_ARGUMENT;
@@ -264,11 +265,15 @@ static hios_ext4_status_t ext4_probe_impl(
     const uint16_t block_group_number = read_le16(superblock + 0x5au);
     const uint16_t reserved_gdt_blocks = read_le16(superblock + 0xceu);
     const uint32_t feature_compat = read_le32(superblock + 0x5cu);
-    const uint32_t feature_incompat = read_le32(superblock + 0x60u);
+    const uint32_t on_disk_feature_incompat = read_le32(superblock + 0x60u);
+    const uint32_t feature_incompat =
+        on_disk_feature_incompat & ~EXT4_FEATURE_INCOMPAT_RECOVER;
+    const uint8_t recovery_required =
+        (on_disk_feature_incompat & EXT4_FEATURE_INCOMPAT_RECOVER) != 0u;
     const uint32_t feature_ro_compat = read_le32(superblock + 0x64u);
     const uint32_t block_count_high = read_le32(superblock + 0x150u);
 
-    if ((feature_incompat & EXT4_FEATURE_INCOMPAT_RECOVER) != 0u)
+    if (recovery_required != 0u && allow_recovery == 0)
         return HIOS_EXT4_NEEDS_RECOVERY;
     if ((feature_compat != EXT4_FEATURE_COMPAT_ALLOWED &&
          (!allow_internal_journal ||
@@ -338,6 +343,7 @@ static hios_ext4_status_t ext4_probe_impl(
     result->group_count = (uint32_t)group_count64;
     result->feature_compat = feature_compat;
     result->feature_incompat = feature_incompat;
+    result->recovery_required = recovery_required;
     result->feature_ro_compat = feature_ro_compat;
     memcpy(result->uuid, superblock + 0x68u, sizeof(result->uuid));
     const hios_ext4_status_t binding_status =
@@ -360,7 +366,7 @@ hios_ext4_status_t hios_ext4_probe(
     hios_ext4_probe_result_t *result)
 {
     return ext4_probe_impl(device, partition_start_lba, partition_block_count,
-                           workspace, workspace_bytes, 0, result);
+                           workspace, workspace_bytes, 0, 0, result);
 }
 
 hios_ext4_status_t hios_ext4_mount(
@@ -406,6 +412,7 @@ hios_ext4_status_t hios_ext4_mount(
     candidate.gdt_start_block = probe.block_size == 1024u ? 2u : 1u;
     candidate.feature_compat = probe.feature_compat;
     candidate.feature_incompat = probe.feature_incompat;
+    candidate.recovery_required = probe.recovery_required;
     candidate.feature_ro_compat = probe.feature_ro_compat;
     memcpy(candidate.uuid, probe.uuid, sizeof(candidate.uuid));
 
@@ -1220,7 +1227,7 @@ hios_ext4_status_t hios_ext4_journal_reader_open(
     hios_ext4_probe_result_t probe;
     hios_ext4_status_t status = ext4_probe_impl(
         device, partition_start_lba, partition_block_count,
-        workspace, workspace_bytes, 1, &probe);
+        workspace, workspace_bytes, 1, 1, &probe);
     if (status != HIOS_EXT4_OK) return status;
     if (probe.journal_binding.kind != HIOS_EXT4_JOURNAL_INTERNAL_INODE)
         return HIOS_EXT4_UNSUPPORTED;
@@ -1246,6 +1253,7 @@ hios_ext4_status_t hios_ext4_journal_reader_open(
     inspection.gdt_start_block = probe.block_size == 1024u ? 2u : 1u;
     inspection.feature_compat = probe.feature_compat;
     inspection.feature_incompat = probe.feature_incompat;
+    inspection.recovery_required = probe.recovery_required;
     inspection.feature_ro_compat = probe.feature_ro_compat;
     memcpy(inspection.uuid, probe.uuid, sizeof(inspection.uuid));
 
@@ -1434,6 +1442,61 @@ int hios_ext4_journal_reader_read_block(
     return status == HIOS_EXT4_OK && bytes_read == block_size ? 0 : -1;
 }
 
+hios_ext4_status_t hios_ext4_journal_reader_read_filesystem_block(
+    hios_ext4_journal_reader_t *reader,
+    uint32_t filesystem_block,
+    void *destination,
+    size_t destination_bytes)
+{
+    if (reader == NULL || reader->magic != UINT32_C(0x484a5231) ||
+        reader->workspace == NULL || destination == NULL ||
+        ext4_ranges_overlap(reader, sizeof(*reader), destination, destination_bytes) ||
+        ext4_ranges_overlap(reader->workspace, reader->workspace_bytes,
+                            destination, destination_bytes))
+        return HIOS_EXT4_BAD_ARGUMENT;
+    const hios_ext4_status_t valid = volume_validate(&reader->volume);
+    if (valid != HIOS_EXT4_OK) return valid;
+    return read_fs_block(&reader->volume, filesystem_block,
+                         destination, destination_bytes);
+}
+
+hios_ext4_status_t hios_ext4_journal_reader_map_journal_block(
+    hios_ext4_journal_reader_t *reader,
+    uint32_t journal_block,
+    uint32_t *filesystem_block_out)
+{
+    if (reader == NULL || filesystem_block_out == NULL ||
+        reader->magic != UINT32_C(0x484a5231) ||
+        reader->workspace == NULL)
+        return HIOS_EXT4_BAD_ARGUMENT;
+    *filesystem_block_out = 0u;
+    const uint32_t block_size = reader->volume.block_size;
+    if (block_size == 0u ||
+        reader->workspace_bytes < (size_t)block_size * 2u ||
+        reader->info.file_bytes % block_size != 0u ||
+        journal_block >= reader->info.file_bytes / block_size)
+        return HIOS_EXT4_BAD_ARGUMENT;
+
+    hios_ext4_journal_block_validator_t validator;
+    memset(&validator, 0, sizeof(validator));
+    uint8_t *scratch = (uint8_t *)reader->workspace;
+    uint8_t *allocation = scratch + block_size;
+    uint32_t physical = 0u;
+    int is_hole = 1;
+    hios_ext4_status_t status = extent_map_block(
+        &reader->volume, reader->inode.extent_root, journal_block,
+        scratch, block_size, allocation, block_size,
+        reader->info.file_bytes / block_size,
+        &validator, &physical, &is_hole);
+    if (status != HIOS_EXT4_OK) return status;
+    if (is_hole != 0 || physical == 0u)
+        return HIOS_EXT4_CORRUPT_METADATA;
+    status = journal_validate_physical_block(
+        &reader->volume, physical, allocation, block_size, &validator);
+    if (status != HIOS_EXT4_OK) return status;
+    *filesystem_block_out = physical;
+    return HIOS_EXT4_OK;
+}
 
 hios_ext4_status_t hios_ext4_journal_reader_validate_manifest_targets(
     hios_ext4_journal_reader_t *reader,

@@ -65,6 +65,8 @@ typedef struct {
     uint32_t feature_incompat;
     uint32_t feature_ro_compat;
     uint8_t uuid[16];
+    uint8_t recovery_required;
+    uint8_t reserved[3];
     hios_ext4_journal_binding_t journal_binding;
 } hios_ext4_probe_result_t;
 
@@ -89,6 +91,8 @@ typedef struct {
     uint32_t feature_incompat;
     uint32_t feature_ro_compat;
     uint8_t uuid[16];
+    uint8_t recovery_required;
+    uint8_t reserved[3];
 } hios_ext4_volume_t;
 
 typedef struct {
@@ -222,6 +226,19 @@ int hios_ext4_journal_reader_read_block(
     uint32_t journal_block,
     void *destination,
     size_t destination_bytes);
+
+/* Recovery-only helpers. They expose validated, partition-relative FS blocks;
+ * the caller still needs a separately granted write capability to mutate them. */
+hios_ext4_status_t hios_ext4_journal_reader_read_filesystem_block(
+    hios_ext4_journal_reader_t *reader,
+    uint32_t filesystem_block,
+    void *destination,
+    size_t destination_bytes);
+
+hios_ext4_status_t hios_ext4_journal_reader_map_journal_block(
+    hios_ext4_journal_reader_t *reader,
+    uint32_t journal_block,
+    uint32_t *filesystem_block_out);
 
 /*
  * Conservative J3 DATA-target policy: accept only in-range ext4 blocks that
