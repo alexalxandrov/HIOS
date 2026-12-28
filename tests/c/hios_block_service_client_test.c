@@ -21,6 +21,21 @@ static unsigned checks;
     } \
 } while (0)
 
+static hios_block_provider_status_t image_write_denied(
+    void *context, uint64_t lba, uint32_t count, const void *buffer,
+    size_t requested, size_t *completed)
+{
+    (void)context; (void)lba; (void)count; (void)buffer; (void)requested;
+    *completed = 0u;
+    return HIOS_BLOCK_PROVIDER_IO_ERROR;
+}
+
+static hios_block_provider_status_t image_flush_denied(void *context)
+{
+    (void)context;
+    return HIOS_BLOCK_PROVIDER_IO_ERROR;
+}
+
 static hios_block_provider_status_t image_read(
     void *context, uint64_t lba, uint32_t count, void *buffer,
     size_t requested, size_t *completed)
@@ -61,6 +76,9 @@ int main(void)
     provider.block_size = IMAGE_BLOCK_SIZE;
     provider.max_transfer_blocks = 8u;
     provider.read = image_read;
+    /* Required provider hooks exist, but the granted session is READ-only. */
+    provider.write = image_write_denied;
+    provider.flush = image_flush_denied;
 
     CHECK(hios_block_service_init(&service, &provider, 9u) ==
           HIOS_BLOCK_SERVICE_OK);
