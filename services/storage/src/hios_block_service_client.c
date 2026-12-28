@@ -160,7 +160,12 @@ int hios_block_service_client_make_device(
     device->context = client;
     device->block_count = client->volume_block_count;
     device->block_size = client->block_size;
-    device->max_transfer_blocks = client->max_transfer_blocks;
+    /*
+     * The block API limit is the largest logical read accepted by this
+     * adapter. The callback splits it into private staging-sized service
+     * transactions, each bounded by client->max_transfer_blocks.
+     */
+    device->max_transfer_blocks = HIOS_BLOCK_MAX_TRANSFER_BLOCKS;
     device->read = block_service_read;
     return hios_block_device_validate(device) == HIOS_BLOCK_OK ? 0 : -1;
 }
