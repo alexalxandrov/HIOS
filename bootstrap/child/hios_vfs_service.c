@@ -317,7 +317,6 @@ static int hios_vfs_service_block_read_probe(uint64_t session)
         return -1;
     for (size_t i = 0u; i < sizeof(data); ++i)
         if (data[i] != 0xa5u) return -1;
-    puts("HIOS_VFS_BLOCK_SERVICE_READ_PASS reads=1 badge=0xd20 session_rights=READ seL4_call=1 data_verified=512");
     return 0;
 }
 
