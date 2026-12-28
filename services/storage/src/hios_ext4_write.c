@@ -466,7 +466,7 @@ hios_ext4_status_t hios_ext4_journal_commit_blocks(
     ++result->durable_flushes;
     volume->recovery_required=0u;
     reader->volume.recovery_required=0u;
-    reader->cached_block_bitmap_valid=0u;
+
     result->metadata_blocks_journaled=metadata_count;
     result->transaction_sequence=summary.last_committed_sequence;
     return HIOS_EXT4_OK;
@@ -821,7 +821,7 @@ hios_ext4_status_t hios_ext4_create_file(
     --volume->free_inode_count;
     reader->volume.free_block_count=volume->free_block_count;
     reader->volume.free_inode_count=volume->free_inode_count;
-    reader->cached_block_bitmap_valid=0u;
+
     *inode_number_out=new_inode;
     return HIOS_EXT4_OK;
 }
@@ -1107,7 +1107,7 @@ hios_ext4_status_t hios_ext4_overwrite_file(
 
     volume->free_block_count=(uint32_t)new_free_volume;
     reader->volume.free_block_count=volume->free_block_count;
-    reader->cached_block_bitmap_valid=0u;
+
     return HIOS_EXT4_OK;
 }
 
@@ -1301,7 +1301,7 @@ hios_ext4_status_t hios_ext4_create_directory(
     --volume->free_inode_count;
     reader->volume.free_block_count=volume->free_block_count;
     reader->volume.free_inode_count=volume->free_inode_count;
-    reader->cached_block_bitmap_valid=0u;
+
     *inode_number_out=new_inode;
     return HIOS_EXT4_OK;
 }
@@ -1539,7 +1539,7 @@ hios_ext4_status_t hios_ext4_remove_directory(
     ++volume->free_inode_count;
     reader->volume.free_block_count=volume->free_block_count;
     reader->volume.free_inode_count=volume->free_inode_count;
-    reader->cached_block_bitmap_valid=0u;
+
     return HIOS_EXT4_OK;
 }
 
@@ -2057,7 +2057,7 @@ hios_ext4_status_t hios_ext4_unlink_file(
     ++volume->free_inode_count;
     reader->volume.free_block_count=volume->free_block_count;
     reader->volume.free_inode_count=volume->free_inode_count;
-    reader->cached_block_bitmap_valid=0u;
+
     return HIOS_EXT4_OK;
 }
 
