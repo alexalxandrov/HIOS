@@ -82,6 +82,15 @@ jobs:
             services/storage/src/hios_block_service_client.c \
             -o "$RUNNER_TEMP/hios-block-service-client-test"
           "$RUNNER_TEMP/hios-block-service-client-test"
+      - name: Compile and run Block Service read/write client tests
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -I services/storage/include tests/c/hios_block_service_rw_client_test.c \
+            services/storage/src/hios_block_service.c \
+            services/storage/src/hios_block_service_rw_client.c \
+            -o "$RUNNER_TEMP/hios-block-service-rw-client-test"
+          "$RUNNER_TEMP/hios-block-service-rw-client-test"
       - name: Compile and run disposable file-backed block image tests
         run: |
           set -Eeuo pipefail
@@ -146,6 +155,14 @@ jobs:
             -o "$RUNNER_TEMP/hios-block-service-client-sanitized"
           ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
             UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-block-service-client-sanitized"
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -fno-omit-frame-pointer -fsanitize=address,undefined \
+            -I services/storage/include tests/c/hios_block_service_rw_client_test.c \
+            services/storage/src/hios_block_service.c \
+            services/storage/src/hios_block_service_rw_client.c \
+            -o "$RUNNER_TEMP/hios-block-service-rw-client-sanitized"
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+            UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-block-service-rw-client-sanitized"
           gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
             -fno-omit-frame-pointer -fsanitize=address,undefined \
             -I services/storage/include tests/c/hios_block_image_file_test.c \
