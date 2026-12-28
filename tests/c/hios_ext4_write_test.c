@@ -471,6 +471,35 @@ static int test_root_directory_create_remove_and_file_rename(void)
         fprintf(stderr,"MKDIR_LOOKUP status=%d inode=%u freeb=%u freei=%u\\n",
             (int)documents_lookup,directory_inode,
             volume.free_block_count,volume.free_inode_count);
+        hios_ext4_inode_t debug_root,debug_child;
+        const hios_ext4_status_t root_inode_status=hios_ext4_inode_read(
+            &volume,2u,clean_workspace,sizeof(clean_workspace),&debug_root);
+        const hios_ext4_status_t child_inode_status=hios_ext4_inode_read(
+            &volume,directory_inode,clean_workspace,sizeof(clean_workspace),&debug_child);
+        uint32_t root_physical=0u;int root_is_hole=1;
+        const hios_ext4_status_t root_map_status=hios_ext4_inode_map_block(
+            &volume,2u,0u,clean_workspace,sizeof(clean_workspace),
+            &root_physical,&root_is_hole);
+        fprintf(stderr,"MKDIR_INODES root=%d mode=%x size=%llu links=%u blocks=%u flags=%x extent=%x/%u/%u/%u phys=%u child=%d mode=%x size=%llu links=%u blocks=%u flags=%x rootmap=%d/%u/%d\\n",
+            (int)root_inode_status,debug_root.mode,
+            (unsigned long long)debug_root.size,debug_root.links_count,
+            debug_root.blocks_512,debug_root.flags,
+            (unsigned)(debug_root.extent_root[0]|
+                ((uint16_t)debug_root.extent_root[1]<<8)),
+            (unsigned)(debug_root.extent_root[2]|
+                ((uint16_t)debug_root.extent_root[3]<<8)),
+            (unsigned)(debug_root.extent_root[4]|
+                ((uint16_t)debug_root.extent_root[5]<<8)),
+            (unsigned)(debug_root.extent_root[6]|
+                ((uint16_t)debug_root.extent_root[7]<<8)),
+            (unsigned)(debug_root.extent_root[20]|
+                ((uint32_t)debug_root.extent_root[21]<<8)|
+                ((uint32_t)debug_root.extent_root[22]<<16)|
+                ((uint32_t)debug_root.extent_root[23]<<24)),
+            (int)child_inode_status,debug_child.mode,
+            (unsigned long long)debug_child.size,debug_child.links_count,
+            debug_child.blocks_512,debug_child.flags,
+            (int)root_map_status,root_physical,root_is_hole);
         uint64_t debug_cursor=0u,debug_next=0u;
         hios_ext4_dirent_t debug_entry;
         for(unsigned debug_i=0u;debug_i<6u;debug_i++){
