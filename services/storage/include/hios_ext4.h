@@ -35,7 +35,8 @@ typedef enum {
     HIOS_EXT4_END_OF_DIRECTORY = -13,
     HIOS_EXT4_NOT_BLANK = -14,
     HIOS_EXT4_ALREADY_EXISTS = -15,
-    HIOS_EXT4_NO_SPACE = -16
+    HIOS_EXT4_NO_SPACE = -16,
+    HIOS_EXT4_NOT_EMPTY = -17
 } hios_ext4_status_t;
 
 typedef enum {
