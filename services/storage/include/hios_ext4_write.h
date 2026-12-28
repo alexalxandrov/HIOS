@@ -87,10 +87,13 @@ hios_ext4_status_t hios_ext4_create_file(
     hios_ext4_write_result_t *result);
 
 /*
- * Replace one root-level regular file using copy-on-write. The current
- * prototype supports one initialized 1-KiB extent: data is written to a
- * newly allocated block, then the block bitmap and inode extent are switched
- * in one journal transaction. The old block is freed by that same commit.
+ * Replace one root-level regular file using copy-on-write. The bounded
+ * profile supports one contiguous initialized extent of up to four 1-KiB
+ * blocks. New data is written and flushed before the inode extent/size,
+ * block bitmap, group descriptor and superblock counters are switched in one
+ * JBD2 transaction. The previous extent is released by that same commit.
+ * The operation requires a 16-block workspace and may return NO_SPACE when
+ * a separate contiguous replacement run cannot be allocated.
  */
 hios_ext4_status_t hios_ext4_overwrite_file(
     hios_ext4_volume_t *volume,
