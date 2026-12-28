@@ -467,7 +467,7 @@ static int test_power_loss_at_every_transaction_flush_barrier(void)
                 replay_candidate,HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES,
                 replay_verified,HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES,&summary)==
                 HIOS_VFS_RECOVERY_STORE_OK);
-            if(barrier<=4u){
+            if(barrier<=4u||barrier==7u){
                 CHECK(summary.empty==1u);
                 CHECK(summary.entry_count==0u);
             }else{
@@ -525,6 +525,6 @@ int main(void)
         return 1;
     printf("HIOS_EXT4_WRITE_TEST_PASS checks=%u create=1 jbd2_commit=1 "
            "ordered_data=1 home_checkpoint=1 recovery_after_fault=1 "
-           "flush_barriers=7 physical_access=0\n",checks);
+           "flush_barriers=7 power_loss_matrix=7 physical_access=0\n",checks);
     return 0;
 }
