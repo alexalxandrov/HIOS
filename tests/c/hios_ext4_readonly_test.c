@@ -20,6 +20,12 @@
 static uint8_t disk[DEVICE_BLOCK_SIZE * DEVICE_BLOCK_COUNT];
 static uint8_t workspace[HIOS_EXT4_WORKSPACE_BYTES(FS_BLOCK_SIZE)];
 static unsigned checks;
+static uint8_t replay_journal_super[HIOS_JBD2_SUPERBLOCK_BYTES];
+static uint8_t replay_journal_io_workspace[HIOS_EXT4_WORKSPACE_BYTES(FS_BLOCK_SIZE)];
+static uint8_t replay_scan_workspace[FS_BLOCK_SIZE * 2u];
+static uint8_t replay_replay_io_workspace[FS_BLOCK_SIZE];
+static hios_jbd2_plan_entry_t replay_plan[4];
+static hios_jbd2_plan_entry_t replay_snapshot_entries[4];
 
 #define CHECK(expression) do { \
     ++checks; \
@@ -1595,8 +1601,8 @@ static int replay_open_reader(hios_block_device_t *device,hios_ext4_journal_read
 {
     return hios_ext4_journal_reader_open(
         device,PARTITION_START,PARTITION_BLOCK_COUNT,
-        journal_super,sizeof(journal_super),journal_io_workspace,
-        sizeof(journal_io_workspace),reader)==HIOS_EXT4_OK?0:-1;
+        replay_journal_super,sizeof(replay_journal_super),replay_journal_io_workspace,
+        sizeof(replay_journal_io_workspace),reader)==HIOS_EXT4_OK?0:-1;
 }
 static int replay_capture_store(
     hios_vfs_recovery_store_t *store,hios_block_device_t *device,
@@ -1615,8 +1621,8 @@ static int replay_capture_store(
     hios_ext4_recovery_snapshot_t summary;
     return hios_vfs_recovery_capture_from_reader(
         store,sizeof(*store),binding,reader,7u,
-        scan_workspace,sizeof(scan_workspace),plan,4u,
-        snapshot_entries,4u,&summary)==HIOS_VFS_RECOVERY_STORE_OK?0:-1;
+        replay_scan_workspace,sizeof(replay_scan_workspace),replay_plan,4u,
+        replay_snapshot_entries,4u,&summary)==HIOS_VFS_RECOVERY_STORE_OK?0:-1;
 }
 static int test_replay_retries_partial_home_write(void)
 {
@@ -1638,8 +1644,8 @@ static int test_replay_retries_partial_home_write(void)
     hios_vfs_recovery_replay_result_t result;
     CHECK(hios_vfs_recovery_replay_from_store(
         &store,sizeof(store),&binding,&reader,7u,
-        scan_workspace,sizeof(scan_workspace),plan,4u,snapshot_entries,4u,
-        replay_io_workspace,sizeof(replay_io_workspace),
+        replay_scan_workspace,sizeof(replay_scan_workspace),replay_plan,4u,replay_snapshot_entries,4u,
+        replay_replay_io_workspace,sizeof(replay_replay_io_workspace),
         replay_test_write_fs_block,replay_test_flush,&io,&result)==
         HIOS_VFS_RECOVERY_STORE_BLOCK_IO_ERROR);
     CHECK(hios_vfs_recovery_store_validate(&store,sizeof(store))==
@@ -1651,8 +1657,8 @@ static int test_replay_retries_partial_home_write(void)
     io.partial_write_at=0u;io.writes=0u;io.flushes=0u;
     CHECK(hios_vfs_recovery_replay_from_store(
         &store,sizeof(store),&binding,&reader,7u,
-        scan_workspace,sizeof(scan_workspace),plan,4u,snapshot_entries,4u,
-        replay_io_workspace,sizeof(replay_io_workspace),
+        replay_scan_workspace,sizeof(replay_scan_workspace),replay_plan,4u,replay_snapshot_entries,4u,
+        replay_replay_io_workspace,sizeof(replay_replay_io_workspace),
         replay_test_write_fs_block,replay_test_flush,&io,&result)==
         HIOS_VFS_RECOVERY_STORE_OK);
     CHECK(result.data_blocks_replayed==1u);
@@ -1682,8 +1688,8 @@ static int test_restart_after_jbd2_empty_checkpoint(void)
     hios_vfs_recovery_replay_result_t result;
     CHECK(hios_vfs_recovery_replay_from_store(
         &first,sizeof(first),&binding,&reader,7u,
-        scan_workspace,sizeof(scan_workspace),plan,4u,snapshot_entries,4u,
-        replay_io_workspace,sizeof(replay_io_workspace),
+        replay_scan_workspace,sizeof(replay_scan_workspace),replay_plan,4u,replay_snapshot_entries,4u,
+        replay_replay_io_workspace,sizeof(replay_replay_io_workspace),
         replay_test_write_fs_block,replay_test_flush,&io,&result)==
         HIOS_VFS_RECOVERY_STORE_BLOCK_IO_ERROR);
     CHECK(replay_get_be32(fs_block(15u)+0x1cu)==0u);
@@ -1696,8 +1702,8 @@ static int test_restart_after_jbd2_empty_checkpoint(void)
     CHECK(replay_capture_store(&second,&device,&reader,&binding,4u)==0);
     CHECK(hios_vfs_recovery_replay_from_store(
         &second,sizeof(second),&binding,&reader,7u,
-        scan_workspace,sizeof(scan_workspace),plan,4u,snapshot_entries,4u,
-        replay_io_workspace,sizeof(replay_io_workspace),
+        replay_scan_workspace,sizeof(replay_scan_workspace),replay_plan,4u,replay_snapshot_entries,4u,
+        replay_replay_io_workspace,sizeof(replay_replay_io_workspace),
         replay_test_write_fs_block,replay_test_flush,&io,&result)==
         HIOS_VFS_RECOVERY_STORE_OK);
     CHECK(result.journal_was_empty==1u);
