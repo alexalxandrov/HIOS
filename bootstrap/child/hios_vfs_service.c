@@ -32,7 +32,6 @@ typedef struct {
     uint32_t volume_generation;
     uint32_t block_size;
     uint32_t max_transfer_blocks;
-    uint32_t supported_rights;
 } hios_vfs_block_transport_t;
 
 typedef struct {
@@ -245,31 +244,28 @@ static int hios_vfs_service_private_store_probe(void)
     return 0;
 }
 
-static int hios_vfs_block_service_info(
-    hios_vfs_block_transport_t *transport)
+static int hios_vfs_block_service_call(
+    hios_vfs_block_transport_t *transport,
+    const hios_block_service_request_t *request,
+    void *destination, size_t data_bytes,
+    hios_block_service_response_t *response_out)
 {
     volatile hios_block_tcb_shared_page_t *shared =
         (volatile hios_block_tcb_shared_page_t *)(uintptr_t)
             HIOS_VFS_SERVICE_BLOCK_SHARED_VADDR;
-    if (transport == NULL || transport->session == 0u ||
-        transport->next_sequence != 1u ||
-        shared->vfs_read_session != transport->session ||
-        shared->magic != HIOS_BLOCK_TCB_PAGE_MAGIC ||
-        shared->version != HIOS_BLOCK_TCB_PROTOCOL_VERSION)
+    if (transport == NULL || request == NULL || response_out == NULL ||
+        transport->session == 0u ||
+        (request->opcode == HIOS_BLOCK_SERVICE_OP_READ
+            ? (destination == NULL || data_bytes == 0u)
+            : (request->opcode != HIOS_BLOCK_SERVICE_OP_INFO ||
+               destination != NULL || data_bytes != 0u)))
         return -1;
 
-    hios_block_service_request_t request = {0};
-    request.magic = HIOS_BLOCK_SERVICE_MAGIC;
-    request.version = HIOS_BLOCK_SERVICE_VERSION;
-    request.opcode = HIOS_BLOCK_SERVICE_OP_INFO;
-    request.sequence = transport->next_sequence++;
-    request.session = transport->session;
-    memcpy((void *)(uintptr_t)&shared->request, &request, sizeof(request));
-    shared->data_bytes = 0u;
+    memcpy((void *)(uintptr_t)&shared->request, request, sizeof(*request));
+    shared->data_bytes = (uint32_t)data_bytes;
     shared->transport_status = UINT32_MAX;
     __asm__ volatile("mfence" ::: "memory");
-
-    seL4_Word mr0 = (seL4_Word)request.sequence;
+    seL4_Word mr0 = (seL4_Word)request->sequence;
     const seL4_MessageInfo_t reply = seL4_CallWithMRs(
         HIOS_VFS_SERVICE_BLOCK_ENDPOINT_SLOT,
         seL4_MessageInfo_new(HIOS_BLOCK_TCB_REQUEST_LABEL, 0u, 0u, 1u),
@@ -281,33 +277,52 @@ static int hios_vfs_block_service_info(
 
     const int32_t status = (int32_t)mr0;
     __asm__ volatile("mfence" ::: "memory");
-    hios_block_service_response_t response;
-    memcpy(&response, (const void *)(uintptr_t)&shared->response,
-           sizeof(response));
-    const uint32_t allowed_rights =
-        HIOS_BLOCK_SERVICE_RIGHT_READ | HIOS_BLOCK_SERVICE_RIGHT_INFO;
+    memcpy(response_out, (const void *)(uintptr_t)&shared->response,
+           sizeof(*response_out));
     if (status != HIOS_BLOCK_SERVICE_OK ||
         (int32_t)shared->transport_status != status ||
-        response.magic != HIOS_BLOCK_SERVICE_MAGIC ||
-        response.version != HIOS_BLOCK_SERVICE_VERSION ||
-        response.sequence != request.sequence ||
-        response.status != status ||
-        response.bytes_transferred != 0u ||
-        shared->data_bytes != 0u ||
+        response_out->magic != HIOS_BLOCK_SERVICE_MAGIC ||
+        response_out->version != HIOS_BLOCK_SERVICE_VERSION ||
+        response_out->sequence != request->sequence ||
+        response_out->status != status ||
+        response_out->bytes_transferred != data_bytes ||
+        shared->data_bytes != data_bytes)
+        return -1;
+    if (data_bytes != 0u)
+        memcpy(destination, (const void *)(uintptr_t)shared->data, data_bytes);
+    return 0;
+}
+
+static int hios_vfs_block_service_info(hios_vfs_block_transport_t *transport)
+{
+    if (transport == NULL || transport->session == 0u ||
+        transport->next_sequence != 1u)
+        return -1;
+    hios_block_service_request_t request = {0};
+    hios_block_service_response_t response;
+    request.magic = HIOS_BLOCK_SERVICE_MAGIC;
+    request.version = HIOS_BLOCK_SERVICE_VERSION;
+    request.opcode = HIOS_BLOCK_SERVICE_OP_INFO;
+    request.sequence = transport->next_sequence++;
+    request.session = transport->session;
+    if (hios_vfs_block_service_call(
+            transport, &request, NULL, 0u, &response) != 0 ||
         response.volume_id == 0u ||
         response.volume_block_count == 0u ||
         response.volume_generation == 0u ||
         response.block_size != HIOS_BLOCK_TCB_TEST_BLOCK_SIZE ||
         response.max_transfer_blocks != 1u ||
-        response.supported_rights != allowed_rights)
+        (response.supported_rights &
+            (HIOS_BLOCK_SERVICE_RIGHT_READ | HIOS_BLOCK_SERVICE_RIGHT_INFO)) !=
+            (HIOS_BLOCK_SERVICE_RIGHT_READ | HIOS_BLOCK_SERVICE_RIGHT_INFO) ||
+        (response.supported_rights &
+            (HIOS_BLOCK_SERVICE_RIGHT_WRITE | HIOS_BLOCK_SERVICE_RIGHT_FLUSH)) != 0u)
         return -1;
-
     transport->volume_id = response.volume_id;
     transport->volume_block_count = response.volume_block_count;
     transport->volume_generation = response.volume_generation;
     transport->block_size = response.block_size;
     transport->max_transfer_blocks = response.max_transfer_blocks;
-    transport->supported_rights = response.supported_rights;
     return 0;
 }
 
@@ -324,8 +339,7 @@ static int hios_vfs_block_device_read(
         transport->volume_block_count == 0u ||
         transport->volume_generation == 0u ||
         transport->block_size != HIOS_BLOCK_TCB_TEST_BLOCK_SIZE ||
-        transport->supported_rights !=
-            (HIOS_BLOCK_SERVICE_RIGHT_READ | HIOS_BLOCK_SERVICE_RIGHT_INFO) ||
+        transport->max_transfer_blocks != 1u ||
         shared->vfs_read_session != transport->session ||
         shared->magic != HIOS_BLOCK_TCB_PAGE_MAGIC ||
         shared->version != HIOS_BLOCK_TCB_PROTOCOL_VERSION ||
@@ -347,43 +361,14 @@ static int hios_vfs_block_device_read(
     request.relative_lba = lba;
     request.block_count = block_count;
     request.data_bytes = (uint32_t)destination_bytes;
-    memcpy((void *)(uintptr_t)&shared->request, &request, sizeof(request));
-    shared->data_bytes = request.data_bytes;
-    shared->transport_status = UINT32_MAX;
-    __asm__ volatile("mfence" ::: "memory");
-
-    seL4_Word mr0 = (seL4_Word)request.sequence;
-    const seL4_MessageInfo_t reply = seL4_CallWithMRs(
-        HIOS_VFS_SERVICE_BLOCK_ENDPOINT_SLOT,
-        seL4_MessageInfo_new(HIOS_BLOCK_TCB_REQUEST_LABEL, 0u, 0u, 1u),
-        &mr0, NULL, NULL, NULL);
-    if (seL4_MessageInfo_get_label(reply) != HIOS_BLOCK_TCB_REPLY_LABEL ||
-        seL4_MessageInfo_get_length(reply) != 1u ||
-        seL4_MessageInfo_get_extraCaps(reply) != 0u) {
-        hios_vfs_trace('e');
-        return -1;
-    }
-
-    const int32_t status = (int32_t)mr0;
-    hios_vfs_trace('B');
-    __asm__ volatile("mfence" ::: "memory");
     hios_block_service_response_t response;
-    memcpy(&response, (const void *)(uintptr_t)&shared->response,
-           sizeof(response));
-    if (status != HIOS_BLOCK_SERVICE_OK ||
-        (int32_t)shared->transport_status != status ||
-        response.magic != HIOS_BLOCK_SERVICE_MAGIC ||
-        response.version != HIOS_BLOCK_SERVICE_VERSION ||
-        response.sequence != request.sequence ||
-        response.status != status ||
-        response.bytes_transferred != destination_bytes ||
-        shared->data_bytes != destination_bytes) {
+    if (hios_vfs_block_service_call(
+            transport, &request, destination, destination_bytes,
+            &response) != 0) {
         hios_vfs_trace('E');
         return -1;
     }
-
-    memcpy(destination, (const void *)(uintptr_t)shared->data,
-           destination_bytes);
+    hios_vfs_trace('B');
     return 0;
 }
 
