@@ -1,7 +1,7 @@
 # HIOS bounded writable ext4 profile — FS-05
 
 - **Date:** 2026-12-28
-- **Status:** FS-05 implementation exit gate passed for the bounded disposable-image profile described below.
+- **Status:** BOUNDED WRITABLE BACKEND PROTOTYPE — host test gate passed; overall FS-05 remains IN PROGRESS. This constrained profile is not accepted as the first-release primary-volume implementation.
 - **Implementation commit:** 5dd8b408e42b4dabab7aebebaff587cdb801cdc7
 - **PR:** [#120 — storage + ext4 filesystem backend](https://github.com/alexalxandrov/HIOS/pull/120) (Draft; intentionally not merged).
 - **Owner format decision:** [ADR-0012](../adr/0012-writable-filesystem-format.md), accepted 2026-12-27.
@@ -75,4 +75,4 @@ Host CI uses a deterministic durable-image fixture: bytes become durable only on
 - No physical disk, NVMe, PCI/MMIO, IRQ, DMA/IOMMU, EFI, firmware, Secure Boot or owner-machine configuration was accessed or modified.
 - No whole-HIOS formal verification or production/hardware qualification is claimed.
 
-**FS-05 exit gate:** COMPLETE for this pinned, bounded HIOS-owned ext4/JBD2 disposable-image profile. Continue with FS-06 writable VFS/session integration; do not broaden the writable geometry or expose mutators through RPC implicitly.
+**Prototype acceptance:** the pinned, bounded HIOS-owned ext4/JBD2 disposable-image backend passes its current host test contract. **Overall FS-05 remains OPEN**: the 8MiB one-group write ceiling, one-block/root-file mutation limits, lack of persistent runtime VFS recovery, and absence of multi-group mutation prevent treating this as the selected first-release primary volume. FS-06 owns client-visible writable RPC, but does not waive these FS-05 backend/runtime recovery gaps.

@@ -221,17 +221,24 @@ Deliverables:
 
 ### Phase FS-05 — implement the selected ext4 read/write filesystem backend
 
-**Status: COMPLETE — bounded writable ext4/JBD2 disposable-image profile (2026-12-28).** The exact test contract, feature masks, geometry limits, transaction ordering, recovery rules and residual scope are recorded in [HIOS bounded writable ext4 profile](HIOS-EXT4-WRITABLE-PROFILE-20261228.md).
+**Status: IN PROGRESS — bounded ext4/JBD2 write-engine prototype implemented and host-validated; the full FS-05 exit gate is NOT yet passed.** The completed prototype and its exact evidence are recorded in [HIOS bounded writable ext4 profile](HIOS-EXT4-WRITABLE-PROFILE-20261228.md). That record is an engineering milestone, not acceptance of the first-release primary-volume implementation.
 
-- The formatter creates 1KiB ext4 with an internal 1,024-block JBD2 v2 journal; sparse-super backup superblocks/GDT and up to 64 groups are supported by the formatter. Multi-group images remain read-only.
-- The writable engine is deliberately single-group, 128-byte inode and 32-bit-block only. It provides root-level regular-file create/unlink with one initialized extent and a maximum one-block payload, plus durable sync and clean unmount. It is not a full ext4 implementation and is not exposed through public VFS RPC.
-- The JBD2 writer uses ordered data, seven FLUSH barriers, commit/rescan/checkpoint/empty/RECOVER-clear sequencing. The sealed recovery-store capture/replay path handles the committed state; ambiguous or invalid states fail closed.
-- Exact-head Storage Host Core [#52369978137](https://github.com/alexalxandrov/HIOS/actions/runs/52369978137) passed ASan/UBSan and CMake/CTest **17/17**. The write test covered all 19 write boundaries and all 7 FLUSH boundaries, including rollback before commit and recovery after commit.
-- e2fsprogs e2fsck 1.47.2 -fn passed all five checker passes without repair on four disposable images: clean, after create, after unlink, and multi-group read-only. Formatter tests covered three groups and sparse-super/GDT copies.
+**Completed backend milestone (host-side disposable images):**
+- Formatter produces a 1KiB ext4 profile with an internal 1,024-block JBD2 v2 journal, sparse-super backup superblocks/GDT, and up to 64 block groups. Multi-group output is currently validated read-only.
+- Clean journal-aware check/mount, bounded inode/block accounting, root-level regular-file create/unlink, one initialized extent, at most one 1KiB data block, sync and clean unmount are implemented.
+- JBD2 writer/recovery path has ordered data, commit/rescan/checkpoint/empty/RECOVER-clear sequencing. Recovery is exercised through the VFS-private recovery-store/capture/replay library APIs on deterministic disposable images.
+- Host Storage Core exact-head run [#52371178250](https://github.com/alexalxandrov/HIOS/actions/runs/52371178250) passed ASan/UBSan, CMake/CTest **17/17**, the 7-FLUSH and 19-write fault matrices, and e2fsprogs e2fsck 1.47.2 checks on four exported images. This proves the bounded backend test contract; it does not prove runtime VFS recovery or target-volume viability.
 
-The acceptance is intentionally scoped: the one-group writable profile has an 8MiB geometry ceiling and small file limits; multi-group writing, overwrite/append/truncate, directories beyond root, rename, and concurrent writers are not implemented. VFS RPC remains read-only; FS-06 owns client-visible write/create/unlink rights, capability/session isolation and quotas. No physical-storage or hardware qualification is inferred.
+**Why FS-05 remains open:**
+1. The only writable geometry is one group, 1KiB blocks, 128-byte inodes and 32-bit physical block addresses: an 8MiB upper bound. That is not a viable general-purpose primary volume for the selected HIOS root, applications, package state and user data. Multi-group writable allocation/mutation has not been implemented.
+2. The mutation surface is a correctness prototype, not a usable filesystem namespace: root-level regular-file create/unlink only, one extent and at most one block of data. Overwrite/append/truncate, directory creation/removal, rename, links, and meaningful multi-file/data workloads are absent.
+3. Runtime recovery is not wired into the running VFS TCB. The private frame at 0x611000 is lifecycle-probed (init/scrub/retire) and then reused as mount workspace; it does not retain a sealed committed JBD2 snapshot. The runtime Block Service grant is READ+INFO only. A fresh service generation does not yet perform the full on-disk recovery lifecycle against the selected runtime volume.
+4. The public VFS/RPC namespace remains read-only. Client-visible create/unlink/write rights, per-handle permissions, quotas and session confinement are FS-06, but FS-05 must provide the runtime recovery/mountable backend foundation before FS-06 can expose it.
+5. Current offline checking is a library check/audit API plus independent CI use of e2fsck; a standalone HIOS offline checker/recovery utility and a broader interrupted-operation qualification suite are not delivered.
 
-**Exit gate: COMPLETE for the bounded profile in the linked implementation record.** This is not a claim of full ext4 compatibility, target-scale capacity, production readiness, physical-storage qualification, formal proof, or whole-system security certification.
+**Remaining FS-05 acceptance work:** raise writable geometry to a practical, explicitly bounded primary-volume scale; implement multi-group allocation and metadata updates; broaden and validate the required file/directory mutation contract; connect recovery snapshot capture/replay to a persistent VFS-private runtime store and prove restart/recovery-before-mount on a disposable image; complete the HIOS offline check/recovery tool interface; and rerun unsupported-feature, I/O, crash and interoperability tests on the final pinned profile. Keep public writable RPC exposure in FS-06.
+
+**Exit gate: NOT COMPLETE.** Do not use the bounded host-tested prototype as the first-release writable primary volume and do not mark FS-05 complete until the remaining requirements above have exact-head evidence. No physical-storage or hardware qualification is claimed.
 
 ### Phase FS-06 — capability-safe writable VFS and session integration
 

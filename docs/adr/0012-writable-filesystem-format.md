@@ -1,6 +1,6 @@
 # ADR-0012: Writable filesystem and primary-volume layout
 
-- **Status:** **ACCEPTED — OWNER DECISION (2026-12-27); BOUNDED FS-05 PROFILE COMPLETE (2026-12-28); VFS/PRODUCT INTEGRATION IN PROGRESS**
+- **Status:** **ACCEPTED — OWNER DECISION (2026-12-27); FS-05 IMPLEMENTATION IN PROGRESS (2026-12-28)**
 - **Date:** 2026-12-27
 - **Decision owner:** HIOS project owner
 - **Related:** ADR-0008 (PROPOSED), ADR-0002/0003/0004/0006 (PROPOSED), FS-03 Block Service prototype
@@ -37,11 +37,11 @@ No writable mount may be exposed before journal/recovery, flush ordering and fau
 
 ## Implementation direction
 
-The default implementation direction is an independent HIOS implementation of the ext4 on-disk format and a constrained feature profile. External code may be considered only through the case-by-case donor process above. The FS-05 bounded writable profile is now implemented and validated on disposable images; see [HIOS bounded writable ext4 profile](../research/HIOS-EXT4-WRITABLE-PROFILE-20261228.md).
+The default implementation direction is an independent HIOS implementation of the ext4 on-disk format and a constrained feature profile. External code may be considered only through the case-by-case donor process above. The bounded FS-05 writable backend prototype is implemented and host-validated on disposable images; see [HIOS bounded writable ext4 profile](../research/HIOS-EXT4-WRITABLE-PROFILE-20261228.md). It is not yet a viable first-release primary volume and does not close FS-05.
 
 The implementation includes the bounded J0 internal-journal extent map, JBD2 v2 ring scanner and checksum-verified DATA/REVOKE manifest, sealed VFS recovery-store capture/replay, a single-descriptor transaction writer, bitmap/inode allocation and reclamation, root-level regular-file create/unlink, durable sync, clean unmount, and a formatter/check API. The supported ext4 masks are compat HAS_JOURNAL (0x0004), incompat FILETYPE|EXTENTS (0x0042), and ro-compat SPARSE_SUPER (0x0001); unsupported bits fail closed.
 
-The writable mutators are currently limited to one block group, 1KiB blocks, 128-byte inodes, a 1,024-block internal journal, and one initialized extent with at most one block of file data. The formatter supports up to 64 groups with sparse-super copies, but those larger images are validated read-only only. Public VFS RPC remains read-only; create/unlink/write rights and session isolation belong to FS-06. The exact Storage Host Core run #52369978137 passed ASan/UBSan, CMake/CTest 17/17, 7 FLUSH-boundary and 19 write-boundary crash matrices, and independent e2fsck 1.47.2 checks over four disposable images.
+The writable mutators are currently limited to one block group, 1KiB blocks, 128-byte inodes, a 1,024-block internal journal, and one initialized extent with at most one block of file data. The formatter supports up to 64 groups with sparse-super copies, but those larger images are validated read-only only. Public VFS RPC remains read-only; create/unlink/write rights and session isolation belong to FS-06. The latest exact-head Storage Host Core run #52371178250 passed ASan/UBSan, CMake/CTest 17/17, 7 FLUSH-boundary and 19 write-boundary crash matrices, and independent e2fsck 1.47.2 checks over four disposable images. These results establish only the bounded backend prototype.
 
 ## Consequences
 
@@ -52,9 +52,9 @@ Positive:
 - exact donor review avoids treating public source or a format specification as automatic code-reuse permission.
 
 Costs and risks:
-- the current writable backend is a constrained one-group correctness prototype, not a full ext4 implementation or target-scale general-purpose data volume;
+- the current writable backend is a constrained one-group correctness prototype, not a full ext4 implementation or target-scale general-purpose data volume; FS-05 therefore remains open;
 - multi-group formatting is implemented, but multi-group mutation is still rejected; create/unlink are limited to root-level regular files with one extent and at most one 1KiB data block;
-- the runtime VFS TCB still uses a read-only fixture path; application-facing writable RPC, session rights, namespace confinement and quotas remain FS-06 work;
+- the runtime VFS TCB still uses a read-only fixture path and does not retain/replay a committed recovery snapshot; runtime volume recovery remains an FS-05 gap, while application-facing writable RPC, session rights, namespace confinement and quotas remain FS-06 work;
 - a single filesystem volume increases the impact of its failure and makes recovery/backup important;
 - the EFI System Partition remains separate and must never be modified without explicit authorization;
 - GPL-2.0 donor components may be rejected after exact review.

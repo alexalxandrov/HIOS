@@ -1251,3 +1251,13 @@ PR [#89](https://github.com/alexalxandrov/HIOS/pull/89) records the macOS Tahoe 
 - Independent e2fsprogs e2fsck 1.47.2 -fn passed on clean, created-file, unlinked-file and three-group read-only disposable images, with no repair.
 - Scope is deliberately limited: 1KiB blocks, internal 1,024-block JBD2 v2 journal, 32-bit addressing; writable mutations are single-group, root-level regular-file create/unlink, one extent, maximum one block payload. Formatter supports up to 64 groups; larger images are read-only only. Public VFS RPC remains read-only.
 - FS-06 must add capability/session-safe writable VFS RPC before applications can use these mutators. No physical disk, NVMe, EFI/firmware, DMA/MMIO/IRQ, owner machine, or production storage qualification was touched or inferred.
+
+
+## 2026-12-28 — correction to FS-05 completion status
+
+The earlier entry titled "FS-05 bounded writable ext4 profile complete" overstated the phase status. It is superseded by this correction.
+
+- The bounded host-side ext4/JBD2 writer prototype is real and tested: latest exact-head Storage Host Core [#52371178250](https://github.com/alexalxandrov/HIOS/actions/runs/52371178250) passed ASan/UBSan, CMake/CTest 17/17, 7 FLUSH fault points, 19 write fault points, and e2fsck 1.47.2 on four disposable images.
+- This does **not** close overall FS-05. Writable geometry is one block group / 8MiB; operations are root-level single-extent regular-file create/unlink with at most 1KiB data. Multi-group writable allocation and a practical primary-volume mutation profile are absent.
+- The runtime VFS recovery frame is only lifecycle-probed and reused as mount workspace; runtime does not retain a sealed JBD2 snapshot or perform recovery-before-mount on the selected volume. Runtime Block Service rights are READ+INFO only.
+- Overall FS-05 status is therefore **IN PROGRESS**. The bounded writer record is prototype evidence, not first-release primary-volume acceptance. FS-06 remains responsible for client-visible writable RPC/session rights after the backend and runtime recovery foundation are complete.
