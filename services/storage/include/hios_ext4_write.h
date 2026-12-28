@@ -11,6 +11,8 @@
 typedef struct {
     uint32_t target_block;
     const void *block_bytes;
+    uint8_t target_is_allocated; /* ordered data: 0=free allocation, 1=existing block */
+    uint8_t reserved[3];
 } hios_ext4_write_block_t;
 
 typedef struct {
@@ -84,6 +86,28 @@ hios_ext4_status_t hios_ext4_create_file(
     hios_jbd2_plan_entry_t *candidate_entries,
     hios_jbd2_plan_entry_t *verified_entries,
     uint32_t *inode_number_out,
+    hios_ext4_write_result_t *result);
+
+/*
+ * Replace the complete contents of one existing root-level regular file.
+ * The file must have one initialized extent and remain at most one 1KiB
+ * block. The existing data block is written in ordered mode; its inode size
+ * and data contents are committed with JBD2 before the clean state returns.
+ */
+hios_ext4_status_t hios_ext4_overwrite_file(
+    hios_ext4_volume_t *volume,
+    hios_ext4_journal_reader_t *reader,
+    const char *name,
+    size_t name_length,
+    const void *data,
+    size_t data_length,
+    hios_ext4_write_fs_block_fn write_fs_block,
+    hios_ext4_flush_fn flush,
+    void *write_context,
+    void *workspace,
+    size_t workspace_bytes,
+    hios_jbd2_plan_entry_t *candidate_entries,
+    hios_jbd2_plan_entry_t *verified_entries,
     hios_ext4_write_result_t *result);
 
 /*
