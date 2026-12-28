@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include "hios_ext4.h"
 #define HIOS_VFS_RECOVERY_STORE_MAGIC UINT32_C(0x48565253)
-#define HIOS_VFS_RECOVERY_STORE_VERSION UINT32_C(2)
+#define HIOS_VFS_RECOVERY_STORE_VERSION UINT32_C(3)
 #define HIOS_VFS_RECOVERY_STORE_MAX_ENTRIES 192u
 typedef enum {
  HIOS_VFS_RECOVERY_STORE_OK=0,
@@ -16,21 +16,31 @@ typedef enum {
  HIOS_VFS_RECOVERY_STORE_EMPTY=-5,
  HIOS_VFS_RECOVERY_STORE_OUT_OF_RANGE=-6,
  HIOS_VFS_RECOVERY_STORE_RETIRED=-7,
- HIOS_VFS_RECOVERY_STORE_INTEGRITY_ERROR=-8
+ HIOS_VFS_RECOVERY_STORE_INTEGRITY_ERROR=-8,
+ HIOS_VFS_RECOVERY_STORE_INVALID_BINDING=-9
 } hios_vfs_recovery_store_status_t;
 typedef enum {
  HIOS_VFS_RECOVERY_STORE_STATE_EMPTY=0,
  HIOS_VFS_RECOVERY_STORE_STATE_SEALED=1,
  HIOS_VFS_RECOVERY_STORE_STATE_RETIRED=2
 } hios_vfs_recovery_store_state_t;
+
+typedef struct {
+ uint64_t partition_start_lba;
+ uint64_t partition_block_count;
+ uint64_t mount_generation;
+} hios_vfs_recovery_binding_t;
 /*
  * One-generation snapshot in a VFS-service-private frame. Commit copies and
- * seals the complete payload. CRC32C detects accidental mutation, not forgery.
+ * seals the complete payload and binds it to one partition and service generation.
+ * CRC32C detects accidental mutation, not forgery.
  * Authority derives from private-frame isolation and trusted VFS code.
  * Lifecycle: EMPTY -> SEALED -> RETIRED. A retired instance cannot be reused.
  */
 typedef struct {
- uint32_t magic, version, generation, state, seal_crc32c;
+ uint32_t magic, version, generation, state;
+ hios_vfs_recovery_binding_t binding;
+ uint32_t seal_crc32c;
  hios_ext4_recovery_snapshot_t summary;
  hios_jbd2_plan_entry_t entries[HIOS_VFS_RECOVERY_STORE_MAX_ENTRIES];
 } hios_vfs_recovery_store_t;
@@ -40,11 +50,15 @@ hios_vfs_recovery_store_status_t hios_vfs_recovery_store_init(
  hios_vfs_recovery_store_t *store,size_t store_bytes);
 hios_vfs_recovery_store_status_t hios_vfs_recovery_store_commit(
  hios_vfs_recovery_store_t *store,size_t store_bytes,
+ const hios_vfs_recovery_binding_t *binding,
  const hios_ext4_recovery_snapshot_t *summary,
  const hios_jbd2_plan_entry_t *entries,uint32_t entry_count);
 /* Validate lifecycle and, for SEALED, schema plus the complete CRC32C seal. */
 hios_vfs_recovery_store_status_t hios_vfs_recovery_store_validate(
  const hios_vfs_recovery_store_t *store,size_t store_bytes);
+hios_vfs_recovery_store_status_t hios_vfs_recovery_store_read_binding(
+ const hios_vfs_recovery_store_t *store,size_t store_bytes,
+ hios_vfs_recovery_binding_t *binding_out);
 hios_vfs_recovery_store_status_t hios_vfs_recovery_store_read_summary(
  const hios_vfs_recovery_store_t *store,size_t store_bytes,
  hios_ext4_recovery_snapshot_t *summary_out);
