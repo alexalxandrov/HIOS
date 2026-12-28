@@ -19,6 +19,7 @@ add_executable(hios-child-payload payload.c hios_supervisor_state.c hios_vfs_ser
 # remain enabled by the target profile.
 set_source_files_properties(
     hios_vfs_service.c
+    hios_block_service_tcb.c
     ../../services/vfs/src/hios_vfs_recovery_store.c
     PROPERTIES COMPILE_OPTIONS "-Oz")
 target_include_directories(hios-child-payload PRIVATE
