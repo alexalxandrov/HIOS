@@ -17,6 +17,16 @@ static uint32_t read_be32(const uint8_t *bytes)
            (uint32_t)bytes[3];
 }
 
+static void write_be32(uint8_t *bytes, uint32_t value)
+{
+    bytes[0] = (uint8_t)(value >> 24);
+    bytes[1] = (uint8_t)(value >> 16);
+    bytes[2] = (uint8_t)(value >> 8);
+    bytes[3] = (uint8_t)value;
+}
+
+
+
 static int is_supported_block_size(uint32_t block_size)
 {
     return block_size >= 1024u && block_size <= 4096u &&
@@ -162,6 +172,57 @@ hios_jbd2_status_t hios_jbd2_parse_superblock(
     /* Transaction checksums and replay remain explicitly unsupported. */
     candidate.replay_supported = 0u;
     *result = candidate;
+    return HIOS_JBD2_OK;
+}
+
+hios_jbd2_status_t hios_jbd2_mark_empty_after_replay(
+    void *bytes,
+    size_t bytes_available,
+    uint32_t expected_block_size,
+    uint64_t journal_file_bytes,
+    const uint8_t expected_uuid[16],
+    uint32_t next_sequence,
+    hios_jbd2_superblock_info_t *updated)
+{
+    if (bytes == NULL || expected_uuid == NULL || updated == NULL ||
+        next_sequence == 0u ||
+        bytes_available < HIOS_JBD2_SUPERBLOCK_BYTES)
+        return HIOS_JBD2_BAD_ARGUMENT;
+
+    hios_jbd2_superblock_info_t current;
+    hios_jbd2_status_t status = hios_jbd2_parse_superblock(
+        bytes, bytes_available, expected_block_size, journal_file_bytes,
+        expected_uuid, &current);
+    if (status != HIOS_JBD2_OK) return status;
+
+    const uint32_t checksum_mask =
+        HIOS_JBD2_INCOMPAT_CSUM_V2 | HIOS_JBD2_INCOMPAT_CSUM_V3;
+    if ((current.feature_incompat & HIOS_JBD2_INCOMPAT_REVOKE) == 0u ||
+        (current.feature_incompat & checksum_mask) == 0u ||
+        current.checksum_verified == 0u ||
+        current.error_code != 0u)
+        return HIOS_JBD2_BAD_CHECKSUM_PROFILE;
+
+    uint8_t *raw = bytes;
+    write_be32(raw + 0x18u, next_sequence);           /* s_sequence */
+    write_be32(raw + 0x1cu, 0u);                     /* s_start */
+    write_be32(raw + 0x58u, current.first_log_block);/* empty-log head */
+
+    write_be32(raw + HIOS_JBD2_SUPERBLOCK_CHECKSUM_OFFSET, 0u);
+    write_be32(raw + HIOS_JBD2_SUPERBLOCK_CHECKSUM_OFFSET,
+               jbd2_superblock_crc32c(raw));
+
+    status = hios_jbd2_parse_superblock(
+        raw, bytes_available, expected_block_size, journal_file_bytes,
+        expected_uuid, updated);
+    if (status != HIOS_JBD2_OK ||
+        updated->start_block != 0u ||
+        updated->sequence != next_sequence ||
+        updated->head_block != updated->first_log_block) {
+        memset(updated, 0, sizeof(*updated));
+        return status == HIOS_JBD2_OK
+            ? HIOS_JBD2_BAD_RECORD : status;
+    }
     return HIOS_JBD2_OK;
 }
 

@@ -1153,6 +1153,50 @@ static int test_latest_revoke_wins_across_sequence_wrap(void)
     return 0;
 }
 
+static int test_mark_empty_after_replay(void)
+{
+    uint8_t raw[HIOS_JBD2_SUPERBLOCK_BYTES];
+    uint8_t uuid[16];
+    hios_jbd2_superblock_info_t info;
+    memset(uuid, 0x5a, sizeof(uuid));
+    memset(raw, 0, sizeof(raw));
+    put_be32(raw + 0x00u, HIOS_JBD2_MAGIC);
+    put_be32(raw + 0x04u, HIOS_JBD2_SUPERBLOCK_V2);
+    put_be32(raw + 0x0cu, 1024u);
+    put_be32(raw + 0x10u, 64u);
+    put_be32(raw + 0x14u, 1u);
+    put_be32(raw + 0x18u, 41u);
+    put_be32(raw + 0x1cu, 3u);
+    put_be32(raw + 0x28u,
+        HIOS_JBD2_INCOMPAT_REVOKE | HIOS_JBD2_INCOMPAT_CSUM_V2);
+    memcpy(raw + 0x30u, uuid, sizeof(uuid));
+    put_be32(raw + 0x40u, 1u);
+    raw[0x50u] = 4u;
+    put_be32(raw + HIOS_JBD2_SUPERBLOCK_CHECKSUM_OFFSET,
+             test_crc32c(raw, sizeof(raw)));
+
+    CHECK(hios_jbd2_mark_empty_after_replay(
+        raw, sizeof(raw), 1024u, 64u * 1024u, uuid, 42u, &info) ==
+        HIOS_JBD2_OK);
+    CHECK(info.start_block == 0u);
+    CHECK(info.sequence == 42u);
+    CHECK(info.head_block == info.first_log_block);
+    CHECK(info.checksum_verified == 1u);
+
+    /* Updating an already-empty superblock is idempotent. */
+    CHECK(hios_jbd2_mark_empty_after_replay(
+        raw, sizeof(raw), 1024u, 64u * 1024u, uuid, 42u, &info) ==
+        HIOS_JBD2_OK);
+    CHECK(info.start_block == 0u && info.sequence == 42u);
+
+    /* A torn or stale checksum is rejected and remains unmodified by parser. */
+    raw[200u] ^= 1u;
+    CHECK(hios_jbd2_mark_empty_after_replay(
+        raw, sizeof(raw), 1024u, 64u * 1024u, uuid, 43u, &info) ==
+        HIOS_JBD2_CHECKSUM_MISMATCH);
+    return 0;
+}
+
 int main(void)
 {
     if (test_parses_structural_fields_without_claiming_clean() != 0 ||

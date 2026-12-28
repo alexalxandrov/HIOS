@@ -86,6 +86,22 @@ hios_jbd2_status_t hios_jbd2_parse_superblock(
     hios_jbd2_superblock_info_t *result);
 
 /*
+ * Prepare a verified JBD2 v2 superblock for the EMPTY state after the caller
+ * has replayed every committed DATA entry and durably flushed all home blocks.
+ * The helper updates s_sequence, s_start, s_head and the v2/v3 CRC32C.
+ * It performs no I/O and does not itself authorize replay or checkpointing.
+ */
+hios_jbd2_status_t hios_jbd2_mark_empty_after_replay(
+    void *bytes,
+    size_t bytes_available,
+    uint32_t expected_block_size,
+    uint64_t journal_file_bytes,
+    const uint8_t expected_uuid[16],
+    uint32_t next_sequence,
+    hios_jbd2_superblock_info_t *updated);
+
+
+/*
  * The scanner's read callback receives a logical JBD2 journal-file block
  * number (block zero is the JBD2 superblock). It must fill exactly one
  * journal block and return zero on success. No write callback exists.
