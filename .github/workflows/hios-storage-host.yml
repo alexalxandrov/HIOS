@@ -323,3 +323,6 @@ jobs:
           e2fsck -fn /tmp/hios-ext4-created-file.img
           e2fsck -fn /tmp/hios-ext4-unlinked-file.img
           e2fsck -fn /tmp/hios-ext4-multi-group-readonly.img
+          e2fsck -fn /tmp/hios-ext4-directory-created.img
+          e2fsck -fn /tmp/hios-ext4-directory-removed.img
+          e2fsck -fn /tmp/hios-ext4-directory-rename.img
