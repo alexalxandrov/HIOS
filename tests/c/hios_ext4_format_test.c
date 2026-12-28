@@ -232,12 +232,74 @@ static int test_multi_group_format_and_sparse_super_audit(void)
     return 0;
 }
 
+
+typedef struct { uint64_t block_count, reads; uint32_t writes, flushes; } sparse_format_io_t;
+static int sparse_zero_read(void *context,uint64_t lba,uint32_t count,
+                            void *destination,size_t bytes)
+{
+    sparse_format_io_t *io=context;
+    if(io==NULL||destination==NULL||count==0u||
+       lba>=io->block_count||(uint64_t)count>io->block_count-lba||
+       bytes!=(size_t)count*DEVICE_BLOCK_SIZE)return -1;
+    memset(destination,0,bytes);
+    ++io->reads;
+    return 0;
+}
+static int sparse_count_write(void *context,uint32_t block,
+                              const void *source,size_t bytes)
+{
+    sparse_format_io_t *io=context;
+    if(io==NULL||source==NULL||bytes!=FORMAT_BLOCK_SIZE||
+       (uint64_t)block>=UINT32_MAX)return -1;
+    ++io->writes;
+    return 0;
+}
+static int sparse_count_flush(void *context)
+{
+    sparse_format_io_t *io=context;
+    if(io==NULL)return -1;
+    ++io->flushes;
+    return 0;
+}
+static int test_formatter_accepts_geometry_above_512_mib(void)
+{
+    enum { GROUPS=65 };
+    const uint64_t fs_blocks=UINT64_C(1)+(uint64_t)GROUPS*8192u;
+    sparse_format_io_t io;
+    hios_block_device_t device;
+    uint8_t workspace[FORMAT_BLOCK_SIZE*8u];
+    uint8_t uuid[16];
+    uint64_t formatted_blocks=0u;
+    memset(&io,0,sizeof(io));
+    memset(&device,0,sizeof(device));
+    memset(uuid,0x65,sizeof(uuid));
+    io.block_count=fs_blocks*2u;
+    device.context=&io;
+    device.block_count=io.block_count;
+    device.block_size=DEVICE_BLOCK_SIZE;
+    device.max_transfer_blocks=2u;
+    device.read=sparse_zero_read;
+    CHECK(hios_ext4_format_blank(
+        &device,0u,io.block_count,uuid,
+        sparse_count_write,sparse_count_flush,&io,
+        workspace,sizeof(workspace),&formatted_blocks)==HIOS_EXT4_OK);
+    CHECK(formatted_blocks==fs_blocks);
+    CHECK(io.reads==fs_blocks);
+    CHECK(io.writes>GROUPS*2u);
+    CHECK(io.flushes==2u);
+    printf("HIOS_EXT4_FORMAT_LARGE_GEOMETRY_PASS groups=%u blocks=%llu bytes=%llu gdt_blocks=3\n",
+        GROUPS,(unsigned long long)formatted_blocks,
+        (unsigned long long)(formatted_blocks*FORMAT_BLOCK_SIZE));
+    return 0;
+}
+
 int main(void)
 {
     if(test_blank_format_offline_check_and_readonly_mount()!=0||
        test_formatter_fail_closed_on_injected_write_and_flush()!=0||
        test_blank_check_refuses_nonzero_and_unsupported_geometry()!=0||
-       test_multi_group_format_and_sparse_super_audit()!=0)return 1;
+       test_multi_group_format_and_sparse_super_audit()!=0||
+       test_formatter_accepts_geometry_above_512_mib()!=0)return 1;
     printf("HIOS_EXT4_FORMAT_TEST_PASS checks=%u geometry=1k-multi-group-sparse-super-jbd2-v2 journal_blocks=1024 "
            "blank_preflight=1 durable_barriers=2 offline_check=1 physical_access=0\n",checks);
     return 0;
