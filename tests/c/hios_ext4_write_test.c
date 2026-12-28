@@ -306,6 +306,7 @@ static int test_committed_transaction_recovers_after_home_write_failure(void)
     hios_ext4_audit_result_t audit;
     hios_ext4_write_result_t result;
     hios_vfs_recovery_store_t store;
+    memset(&store,0,sizeof(store));
     hios_vfs_recovery_binding_t binding;
     hios_ext4_recovery_snapshot_t summary;
     uint32_t inode=0u;
@@ -449,6 +450,7 @@ static int test_power_loss_at_every_transaction_flush_barrier(void)
                 clean_workspace,FS_BLOCK_SIZE*2u,&recovery_reader)==HIOS_EXT4_OK);
             CHECK(recovery_reader.volume.recovery_required==1u);
             hios_vfs_recovery_store_t store;
+            memset(&store,0,sizeof(store));
             hios_vfs_recovery_binding_t binding;
             hios_ext4_recovery_snapshot_t summary;
             CHECK(hios_vfs_recovery_store_init(&store,sizeof(store))==
