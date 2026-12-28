@@ -7,11 +7,13 @@
 #define EXT4_RECOVER UINT32_C(0x0004)
 #define EXT4_MAGIC UINT16_C(0xef53)
 #define EXT4_MODE_REGULAR UINT16_C(0x81a4)
+#define EXT4_MODE_DIRECTORY UINT16_C(0x41ed)
 #define EXT4_EXTENT_MAGIC UINT16_C(0xf30a)
 #define EXT4_INODE_EXTENTS UINT32_C(0x00080000)
 #define EXT4_ROOT_INODE 2u
 #define EXT4_FIRST_NON_RESERVED_INODE 11u
 #define EXT4_DIRENT_TYPE_REGULAR 1u
+#define EXT4_DIRENT_TYPE_DIRECTORY 2u
 #define JBD2_TAG_ESCAPE UINT32_C(0x00000001)
 #define JBD2_TAG_SAME_UUID UINT32_C(0x00000002)
 #define JBD2_TAG_LAST UINT32_C(0x00000008)
@@ -26,6 +28,7 @@
 #define EXT4_SB_FREE_INODES_OFFSET 0x10u
 #define EXT4_GD_FREE_BLOCKS_OFFSET 12u
 #define EXT4_GD_FREE_INODES_OFFSET 14u
+#define EXT4_GD_USED_DIRS_OFFSET 16u
 #define EXT4_GD_INODE_TABLE_OFFSET 8u
 
 static uint16_t read_le16(const uint8_t *p)
@@ -533,6 +536,73 @@ static hios_ext4_status_t add_root_dirent(
         offset+=rec_len;
     }
     return HIOS_EXT4_NO_SPACE;
+}
+
+static void make_new_directory_inode(uint8_t *raw,uint32_t physical)
+{
+    memset(raw,0,128u);
+    write_le16(raw,EXT4_MODE_DIRECTORY);
+    write_le32(raw+4u,1024u);
+    write_le16(raw+26u,2u);
+    write_le32(raw+28u,2u);
+    write_le32(raw+32u,EXT4_INODE_EXTENTS);
+    write_le32(raw+100u,1u);
+    write_le16(raw+40u,EXT4_EXTENT_MAGIC);
+    write_le16(raw+42u,1u);
+    write_le16(raw+44u,4u);
+    write_le16(raw+46u,0u);
+    write_le32(raw+52u,0u);
+    write_le16(raw+56u,1u);
+    write_le16(raw+58u,0u);
+    write_le32(raw+60u,physical);
+}
+
+static void make_directory_block(uint8_t *block,uint32_t block_size,
+                                 uint32_t inode,uint32_t parent_inode)
+{
+    memset(block,0,block_size);
+    write_le32(block,inode);
+    write_le16(block+4u,12u);
+    block[6]=1u;
+    block[7]=EXT4_DIRENT_TYPE_DIRECTORY;
+    block[8]='.';
+    write_le32(block+12u,parent_inode);
+    write_le16(block+16u,(uint16_t)(block_size-12u));
+    block[18]=2u;
+    block[19]=EXT4_DIRENT_TYPE_DIRECTORY;
+    block[20]='.';
+    block[21]='.';
+}
+
+static hios_ext4_status_t remove_root_dirent(
+    uint8_t *directory,uint32_t block_size,uint32_t inode,
+    const char *name,size_t name_length,uint8_t expected_type)
+{
+    uint32_t found=UINT32_MAX;
+    uint32_t offset=0u;
+    while(offset<block_size){
+        if(block_size-offset<8u)return HIOS_EXT4_CORRUPT_METADATA;
+        uint8_t *entry=directory+offset;
+        const uint32_t entry_inode=read_le32(entry);
+        const uint16_t rec_len=read_le16(entry+4u);
+        const uint8_t entry_name_len=entry[6];
+        if(rec_len<8u||(rec_len&3u)!=0u||rec_len>block_size-offset||
+           entry_name_len>rec_len-8u)
+            return HIOS_EXT4_CORRUPT_METADATA;
+        if(entry_inode==inode&&entry_name_len==name_length&&
+           entry[7]==expected_type&&
+           memcmp(entry+8u,name,name_length)==0){
+            if(found!=UINT32_MAX)return HIOS_EXT4_CORRUPT_METADATA;
+            found=offset;
+        }
+        offset+=rec_len;
+    }
+    if(offset!=block_size||found==UINT32_MAX)
+        return HIOS_EXT4_CORRUPT_METADATA;
+    const uint16_t rec_len=read_le16(directory+found+4u);
+    memset(directory+found,0,rec_len);
+    write_le16(directory+found+4u,rec_len);
+    return HIOS_EXT4_OK;
 }
 
 hios_ext4_status_t hios_ext4_create_file(
