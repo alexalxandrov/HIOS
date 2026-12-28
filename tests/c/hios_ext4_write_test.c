@@ -603,6 +603,131 @@ static int test_committed_transaction_recovers_after_home_write_failure(void)
     return 0;
 }
 
+static int test_copy_on_write_recovery_boundaries(void)
+{
+    static const uint8_t original[]="original contents survive precommit failure";
+    static const uint8_t replacement[]="replacement contents become visible after commit";
+    const uint32_t offsets[2]={4u,9u};
+    for(uint32_t scenario=0u;scenario<2u;scenario++){
+        hios_block_device_t device=make_device();
+        test_io_t io;
+        uint8_t clean_workspace[FS_BLOCK_SIZE*4u];
+        uint8_t journal_super[HIOS_JBD2_SUPERBLOCK_BYTES];
+        uint8_t write_workspace[FS_BLOCK_SIZE*16u];
+        uint8_t recovery_scan_workspace[FS_BLOCK_SIZE*2u];
+        uint8_t recovery_io_workspace[FS_BLOCK_SIZE];
+        hios_jbd2_plan_entry_t candidate[HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES];
+        hios_jbd2_plan_entry_t verified[HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES];
+        hios_jbd2_plan_entry_t replay_candidate[HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES];
+        hios_jbd2_plan_entry_t replay_verified[HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES];
+        hios_ext4_journal_reader_t reader;
+        hios_ext4_volume_t volume;
+        hios_ext4_audit_result_t audit;
+        hios_ext4_write_result_t result;
+        uint32_t inode=0u;
+
+        reset_test_image();
+        memset(&io,0,sizeof(io));
+        CHECK(format_image(&device,&io)==0);
+        CHECK(open_clean(&device,clean_workspace,journal_super,
+            &reader,&volume,&audit)==0);
+        CHECK(hios_ext4_create_file(
+            &volume,&reader,"cow.txt",7u,original,sizeof(original)-1u,
+            memory_write,memory_flush,&io,write_workspace,sizeof(write_workspace),
+            candidate,verified,&inode,&result)==HIOS_EXT4_OK);
+        CHECK(inode==11u);
+        uint32_t old_block=0u;
+        int old_hole=1;
+        CHECK(hios_ext4_inode_map_block(&volume,inode,0u,clean_workspace,
+            sizeof(clean_workspace),&old_block,&old_hole)==HIOS_EXT4_OK);
+        CHECK(old_hole==0);
+
+        io.fail_write_call=io.writes+offsets[scenario];
+        CHECK(hios_ext4_overwrite_file(
+            &volume,&reader,"cow.txt",7u,replacement,sizeof(replacement)-1u,
+            memory_write,memory_flush,&io,write_workspace,sizeof(write_workspace),
+            candidate,verified,&result)==HIOS_EXT4_BLOCK_ERROR);
+        CHECK(volume.recovery_required==1u);
+        simulate_power_loss();
+        io.fail_write_call=0u;
+        io.partial_write_call=0u;
+        io.fail_flush_call=0u;
+
+        hios_ext4_journal_reader_t recovery_reader;
+        CHECK(hios_ext4_journal_reader_open(
+            &device,PARTITION_START,PARTITION_DEVICE_BLOCKS,
+            journal_super,sizeof(journal_super),clean_workspace,
+            FS_BLOCK_SIZE*2u,&recovery_reader)==HIOS_EXT4_OK);
+        CHECK(recovery_reader.volume.recovery_required==1u);
+        hios_vfs_recovery_store_t store;
+        memset(&store,0,sizeof(store));
+        hios_vfs_recovery_binding_t binding;
+        binding.volume_id=VOLUME_ID;
+        binding.volume_generation=1u;
+        binding.partition_start_lba=PARTITION_START;
+        binding.partition_block_count=PARTITION_DEVICE_BLOCKS;
+        binding.mount_generation=offsets[scenario];
+        binding.reserved=0u;
+        hios_ext4_recovery_snapshot_t summary;
+        CHECK(hios_vfs_recovery_store_init(&store,sizeof(store))==
+              HIOS_VFS_RECOVERY_STORE_OK);
+        CHECK(hios_vfs_recovery_capture_from_reader(
+            &store,sizeof(store),&binding,&recovery_reader,1023u,
+            recovery_scan_workspace,sizeof(recovery_scan_workspace),
+            replay_candidate,HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES,
+            replay_verified,HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES,&summary)==
+            HIOS_VFS_RECOVERY_STORE_OK);
+        if(scenario==0u){
+            CHECK(summary.empty==1u);
+            CHECK(summary.entry_count==0u);
+        }else{
+            CHECK(summary.empty==0u);
+            CHECK(summary.entry_count==3u);
+        }
+        CHECK(hios_vfs_recovery_replay_from_store(
+            &store,sizeof(store),&binding,&recovery_reader,1023u,
+            recovery_scan_workspace,sizeof(recovery_scan_workspace),
+            replay_candidate,HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES,
+            replay_verified,HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES,
+            recovery_io_workspace,sizeof(recovery_io_workspace),
+            memory_write,memory_flush,&io,
+            &(hios_vfs_recovery_replay_result_t){0})==
+            HIOS_VFS_RECOVERY_STORE_OK);
+
+        hios_ext4_journal_reader_t remounted_reader;
+        hios_ext4_volume_t remounted_volume;
+        hios_ext4_audit_result_t remounted_audit;
+        CHECK(open_clean(&device,clean_workspace,journal_super,
+            &remounted_reader,&remounted_volume,&remounted_audit)==0);
+        uint32_t found=0u;
+        CHECK(hios_ext4_lookup(&remounted_volume,2u,"cow.txt",7u,&found,
+            clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_OK);
+        CHECK(found==11u);
+        uint32_t new_block=0u;
+        int new_hole=1;
+        CHECK(hios_ext4_inode_map_block(&remounted_volume,found,0u,
+            clean_workspace,sizeof(clean_workspace),&new_block,&new_hole)==
+            HIOS_EXT4_OK);
+        CHECK(new_hole==0);
+        uint8_t readback[sizeof(replacement)];
+        size_t bytes_read=0u;
+        const uint8_t *expected=scenario==0u?original:replacement;
+        const size_t expected_length=scenario==0u
+            ? sizeof(original)-1u : sizeof(replacement)-1u;
+        CHECK(hios_ext4_read(&remounted_volume,found,0u,readback,
+            expected_length,&bytes_read,clean_workspace,
+            sizeof(clean_workspace))==HIOS_EXT4_OK);
+        CHECK(bytes_read==expected_length);
+        CHECK(memcmp(readback,expected,expected_length)==0);
+        if(scenario==0u)CHECK(new_block==old_block);
+        else CHECK(new_block!=old_block);
+        CHECK(hios_vfs_recovery_store_validate(&store,sizeof(store))==
+              HIOS_VFS_RECOVERY_STORE_RETIRED);
+    }
+    printf("HIOS_EXT4_COW_RECOVERY_PASS boundaries=2 precommit_old=1 committed_new=1 copy_on_write=1\\n");
+    return 0;
+}
+
 static int test_power_loss_at_every_transaction_flush_barrier(void)
 {
     static const uint8_t payload[]="flush-barrier-atomicity";
@@ -858,6 +983,7 @@ int main(void)
        test_multigroup_create_and_unlink()!=0||
        test_create_file_checkpoint_and_readback()!=0||
        test_committed_transaction_recovers_after_home_write_failure()!=0||
+       test_copy_on_write_recovery_boundaries()!=0||
        test_power_loss_at_every_transaction_flush_barrier()!=0||
        test_power_loss_at_every_transaction_write()!=0)
         return 1;
