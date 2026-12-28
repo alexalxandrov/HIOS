@@ -132,7 +132,7 @@ static int test_formatter_fail_closed_on_injected_write_and_flush(void)
     hios_block_device_t device=make_device();format_io_t io;
     uint8_t workspace[FORMAT_BLOCK_SIZE*6u],uuid[16];uint64_t blocks=0u;
     memset(uuid,0x42,sizeof(uuid));memset(disk,0,sizeof(disk));memset(&io,0,sizeof(io));
-    io.fail_write_block=149u;
+    io.fail_write_block=1045u;
     CHECK(hios_ext4_format_blank(&device,PARTITION_START,PARTITION_DEVICE_BLOCKS,
         uuid,memory_write_fs_block,memory_flush,&io,workspace,sizeof(workspace),
         &blocks)==HIOS_EXT4_BLOCK_ERROR);
@@ -196,7 +196,7 @@ static int test_multi_group_format_and_sparse_super_audit(void)
     CHECK(volume.group_count==3u);
     CHECK(volume.inode_count==384u);
     CHECK(audit.groups_audited==3u);
-    CHECK(audit.free_blocks_count==24389u);
+    CHECK(audit.free_blocks_count==23493u);
     CHECK(audit.free_inodes_count==354u);
 
     CHECK(hios_ext4_group_audit(&volume,1u,check_workspace,
@@ -238,7 +238,7 @@ int main(void)
        test_formatter_fail_closed_on_injected_write_and_flush()!=0||
        test_blank_check_refuses_nonzero_and_unsupported_geometry()!=0||
        test_multi_group_format_and_sparse_super_audit()!=0)return 1;
-    printf("HIOS_EXT4_FORMAT_TEST_PASS checks=%u geometry=1k-multi-group-sparse-super-jbd2-v2 journal_blocks=1024 "
+    printf("HIOS_EXT4_FORMAT_TEST_PASS checks=%u geometry=1k-multi-group-sparse-super-jbd2-v2 journal_blocks=1024 journal_blocks=1024 "
            "blank_preflight=1 durable_barriers=2 offline_check=1 physical_access=0\n",checks);
     return 0;
 }

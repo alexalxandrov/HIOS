@@ -178,7 +178,7 @@ static int test_create_file_checkpoint_and_readback(void)
     hios_ext4_audit_result_t remounted_audit;
     CHECK(open_clean(&device,clean_workspace,journal_super,
                      &remounted_reader,&remounted_volume,&remounted_audit)==0);
-    CHECK(remounted_audit.free_blocks_count==149u);
+    CHECK(remounted_audit.free_blocks_count==1001u);
     CHECK(remounted_audit.free_inodes_count==117u);
     uint32_t found_inode=0u;
     CHECK(hios_ext4_lookup(&remounted_volume,2u,"hello.txt",9u,
@@ -226,7 +226,7 @@ static int test_create_file_checkpoint_and_readback(void)
             (unsigned)((uint16_t)raw_inode[56]|((uint16_t)raw_inode[57]<<8)),
             get_le32(raw_inode+60u),
             disk[(size_t)PARTITION_START*DEVICE_BLOCK_SIZE+1046u*FS_BLOCK_SIZE],
-            disk[(size_t)PARTITION_START*DEVICE_BLOCK_SIZE+150u*FS_BLOCK_SIZE+1u],
+            disk[(size_t)PARTITION_START*DEVICE_BLOCK_SIZE+1046u*FS_BLOCK_SIZE+1u],
             disk[(size_t)PARTITION_START*DEVICE_BLOCK_SIZE+150u*FS_BLOCK_SIZE+2u],
             disk[(size_t)PARTITION_START*DEVICE_BLOCK_SIZE+150u*FS_BLOCK_SIZE+3u]);
     }
@@ -263,7 +263,7 @@ static int test_create_file_checkpoint_and_readback(void)
         &found_inode,clean_workspace,FS_BLOCK_SIZE*4u)==HIOS_EXT4_NOT_FOUND);
     CHECK(hios_ext4_audit(&remounted_volume,clean_workspace,
         FS_BLOCK_SIZE*4u,&remounted_audit)==HIOS_EXT4_OK);
-    CHECK(remounted_audit.free_blocks_count==150u);
+    CHECK(remounted_audit.free_blocks_count==1002u);
     CHECK(remounted_audit.free_inodes_count==118u);
     CHECK(export_partition_image(
         "/tmp/hios-ext4-unlinked-file.img",PARTITION_DEVICE_BLOCKS)==0);
@@ -378,7 +378,7 @@ static int test_committed_transaction_recovers_after_home_write_failure(void)
 
     io.fail_write_call=0u;
     CHECK(hios_vfs_recovery_replay_from_store(
-        &store,sizeof(store),&binding,&recovery_reader,127u,
+        &store,sizeof(store),&binding,&recovery_reader,1023u,
         recovery_scan_workspace,sizeof(recovery_scan_workspace),
         replay_candidate,HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES,
         replay_verified,HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES,
@@ -476,7 +476,7 @@ static int test_power_loss_at_every_transaction_flush_barrier(void)
             binding.mount_generation=barrier;
             binding.reserved=0u;
             CHECK(hios_vfs_recovery_capture_from_reader(
-                &store,sizeof(store),&binding,&recovery_reader,127u,
+                &store,sizeof(store),&binding,&recovery_reader,1023u,
                 recovery_scan_workspace,sizeof(recovery_scan_workspace),
                 replay_candidate,HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES,
                 replay_verified,HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES,&summary)==
@@ -489,7 +489,7 @@ static int test_power_loss_at_every_transaction_flush_barrier(void)
                 CHECK(summary.entry_count==6u);
             }
             CHECK(hios_vfs_recovery_replay_from_store(
-                &store,sizeof(store),&binding,&recovery_reader,127u,
+                &store,sizeof(store),&binding,&recovery_reader,1023u,
                 recovery_scan_workspace,sizeof(recovery_scan_workspace),
                 replay_candidate,HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES,
                 replay_verified,HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES,
@@ -600,7 +600,7 @@ static int test_power_loss_at_every_transaction_write(void)
             binding.mount_generation=write_offset;
             binding.reserved=0u;
             CHECK(hios_vfs_recovery_capture_from_reader(
-                &store,sizeof(store),&binding,&recovery_reader,127u,
+                &store,sizeof(store),&binding,&recovery_reader,1023u,
                 recovery_scan_workspace,sizeof(recovery_scan_workspace),
                 replay_candidate,HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES,
                 replay_verified,HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES,&summary)==
@@ -611,7 +611,7 @@ static int test_power_loss_at_every_transaction_write(void)
             CHECK(summary.empty==(transaction_published?0u:1u));
             CHECK(summary.entry_count==(transaction_published?6u:0u));
             CHECK(hios_vfs_recovery_replay_from_store(
-                &store,sizeof(store),&binding,&recovery_reader,127u,
+                &store,sizeof(store),&binding,&recovery_reader,1023u,
                 recovery_scan_workspace,sizeof(recovery_scan_workspace),
                 replay_candidate,HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES,
                 replay_verified,HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES,
