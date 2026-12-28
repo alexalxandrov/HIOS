@@ -251,7 +251,7 @@ static int run_recover(offline_image_t *image)
 
     if (hios_ext4_journal_reader_read_block(
             &reader, 0u, scan_workspace, reader.volume.block_size) != 0) {
-        fprintf(stderr, "offline journal superblock read failed\\n");
+        fprintf(stderr, "offline journal superblock read failed\n");
         return -1;
     }
     hios_jbd2_superblock_info_t scan_super;
@@ -259,7 +259,7 @@ static int run_recover(offline_image_t *image)
         scan_workspace, reader.volume.block_size, reader.volume.block_size,
         reader.info.file_bytes, reader.info.filesystem_uuid, &scan_super);
     if (scan_parse != HIOS_JBD2_OK) {
-        fprintf(stderr, "offline journal superblock parse failed: status=%d\\n",
+        fprintf(stderr, "offline journal superblock parse failed: status=%d\n",
                 (int)scan_parse);
         return -1;
     }
@@ -281,11 +281,11 @@ static int run_recover(offline_image_t *image)
     const hios_jbd2_status_t scan_status =
         hios_jbd2_scan_log(&scan_request, &scan_result);
     if (scan_status != HIOS_JBD2_OK) {
-        fprintf(stderr, "offline journal scan failed: status=%d\\n",
+        fprintf(stderr, "offline journal scan failed: status=%d\n",
                 (int)scan_status);
         return -1;
     }
-    fprintf(stderr, "offline scan diagnostics: entries=%u committed=%u reached_end=%u incomplete=%u limit=%u\\n",
+    fprintf(stderr, "offline scan diagnostics: entries=%u committed=%u reached_end=%u incomplete=%u limit=%u\n",
         scan_result.plan_entry_count, scan_result.transactions_committed,
         scan_result.reached_end, scan_result.incomplete_tail,
         scan_result.scan_limit_reached);
@@ -301,6 +301,33 @@ static int run_recover(offline_image_t *image)
                 (int)store_status);
         return -1;
     }
+
+    hios_ext4_recovery_snapshot_t stored_summary;
+    hios_ext4_recovery_snapshot_t fresh_summary;
+    memset(&stored_summary, 0, sizeof(stored_summary));
+    memset(&fresh_summary, 0, sizeof(fresh_summary));
+    store_status = hios_vfs_recovery_store_read_summary(
+        &store, sizeof(store), &stored_summary);
+    if (store_status != HIOS_VFS_RECOVERY_STORE_OK) {
+        fprintf(stderr, "offline stored-summary read failed: status=%d\n",
+                (int)store_status);
+        return -1;
+    }
+    for (uint32_t i = 0u; i < stored_summary.entry_count; ++i) {
+        store_status = hios_vfs_recovery_store_read_entry(
+            &store, sizeof(store), i, &candidate[i]);
+        if (store_status != HIOS_VFS_RECOVERY_STORE_OK) return -1;
+    }
+    const hios_ext4_status_t verify_status =
+        hios_ext4_journal_reader_build_recovery_snapshot(
+            &reader, max_scan_blocks, candidate, stored_summary.entry_count,
+            verified, OFFLINE_PLAN_CAPACITY, &fresh_summary);
+    fprintf(stderr, "offline replay preflight: verify=%d stored_entries=%u fresh_entries=%u stored_tx=%u fresh_tx=%u stored_scan=%u fresh_scan=%u stored_seq=%u fresh_seq=%u stored_empty=%u fresh_empty=%u\n",
+        (int)verify_status, stored_summary.entry_count, fresh_summary.entry_count,
+        stored_summary.transactions_committed, fresh_summary.transactions_committed,
+        stored_summary.journal_blocks_scanned, fresh_summary.journal_blocks_scanned,
+        stored_summary.last_committed_sequence, fresh_summary.last_committed_sequence,
+        stored_summary.empty, fresh_summary.empty);
 
     store_status = hios_vfs_recovery_replay_from_store(
         &store, sizeof(store), &binding, &reader,
