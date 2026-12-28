@@ -471,7 +471,7 @@ static int test_root_directory_create_remove_and_file_rename(void)
     CHECK(hios_ext4_inode_read(&volume,directory_inode,clean_workspace,
         sizeof(clean_workspace),&directory)==HIOS_EXT4_OK);
     CHECK((directory.mode&UINT16_C(0xf000))==
-          (EXT4_MODE_DIRECTORY&UINT16_C(0xf000)));
+          (UINT16_C(0x41ed)&UINT16_C(0xf000)));
     CHECK(directory.links_count==2u&&directory.size==FS_BLOCK_SIZE);
     hios_ext4_dirent_t dirent;
     uint64_t cursor=0u,next_cursor=0u;
