@@ -416,7 +416,10 @@ jobs:
             'HIOS_CHILD_GUARD_FAULT label=5'
             'HIOS_CHILD_VSPACE_CLEANUP revoke_frames=0 unmap_page_tables=0 release_asid=1'
             'HIOS_SERVICE_MONITOR label=0x48495354'
-            'HIOS_SERVICE_PRIVATE_FAULT label=5'
+            'HIOS_VFS_PRIVATE_STORE_MAP_PASS vaddr=0x611000 rw_nx=1 owner=vfs_tcb only=1'
+            'HIOS_VFS_PRIVATE_RECOVERY_STORE_PASS frame_bytes=4096 capacity=192 copy_only=1 scrub=1 synthetic_probe=1'
+            'HIOS_VFS_PRIVATE_STORE_ACCESS_DENIED label=5'
+            'HIOS_SUPERVISOR_FAULT role=client event=vfs_private_snapshot_unmapped'
             'HIOS_SUPERVISOR_TRANSITION_POLICY invalid=reject legal=bounded'
             'HIOS_SUPERVISOR_SHARED_OWNER_UNMAPPED root_mapping_copy=1 child_copy_source=1'
             'HIOS_SERVICE_SHARED_MAP role=supervisor vaddr=0x720000 source_unmapped=1 result=0'
@@ -554,6 +557,10 @@ jobs:
                 exit 1
               fi
             done
+            if ! grep -Eq 'HIOS_SUPERVISOR_EVENT type=vm_fault .*addr=0x611000 prefetch=0' "$serial_log"; then
+              echo "Cold QEMU run $run_index/10 did not report the expected client VM fault at the VFS-private snapshot page"
+              exit 1
+            fi
             monitor_count="$(grep -c 'HIOS_SERVICE_MONITOR label=0x48495354' "$serial_log" || true)"
             recovery_monitor_count="$(grep -c 'HIOS_SERVICE_RECOVERY_MONITOR label=0x48495354' "$serial_log" || true)"
             if [[ "$monitor_count" -ne 4 || "$recovery_monitor_count" -ne 2 ]]; then
