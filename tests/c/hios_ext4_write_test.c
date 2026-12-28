@@ -160,9 +160,36 @@ static int test_create_file_checkpoint_and_readback(void)
     CHECK(found_inode==11u);
     uint8_t readback[sizeof(payload)];
     size_t bytes_read=0u;
-    CHECK(hios_ext4_read(&remounted_volume,found_inode,0u,
-        readback,sizeof(payload)-1u,&bytes_read,
-        clean_workspace,FS_BLOCK_SIZE*4u)==HIOS_EXT4_OK);
+    hios_ext4_inode_t debug_inode;
+    const hios_ext4_status_t inode_status=hios_ext4_inode_read(
+        &remounted_volume,found_inode,clean_workspace,
+        FS_BLOCK_SIZE*4u,&debug_inode);
+    uint32_t mapped_block=0u;
+    int mapped_hole=1;
+    const hios_ext4_status_t map_status=hios_ext4_inode_map_block(
+        &remounted_volume,found_inode,0u,clean_workspace,
+        FS_BLOCK_SIZE*4u,&mapped_block,&mapped_hole);
+    const hios_ext4_status_t read_status=hios_ext4_read(
+        &remounted_volume,found_inode,0u,readback,sizeof(payload)-1u,
+        &bytes_read,clean_workspace,FS_BLOCK_SIZE*4u);
+    if(inode_status!=HIOS_EXT4_OK||map_status!=HIOS_EXT4_OK||
+       read_status!=HIOS_EXT4_OK||bytes_read!=sizeof(payload)-1u||
+       memcmp(readback,payload,sizeof(payload)-1u)!=0){
+        fprintf(stderr,"READ_DEBUG inode_status=%d map_status=%d read_status=%d "
+            "inode=%u mode=%x size=%llu blocks=%u flags=%x mapped=%u hole=%d "
+            "bytes=%u expected=%u data_prefix=%02x%02x%02x%02x\\n",
+            (int)inode_status,(int)map_status,(int)read_status,found_inode,
+            (unsigned)debug_inode.mode,(unsigned long long)debug_inode.size,
+            debug_inode.blocks_512,(unsigned)debug_inode.flags,
+            mapped_block,mapped_hole,(unsigned)bytes_read,
+            (unsigned)(sizeof(payload)-1u),
+            readback[0],readback[1],readback[2],readback[3]);
+    }
+    CHECK(inode_status==HIOS_EXT4_OK);
+    CHECK(map_status==HIOS_EXT4_OK);
+    CHECK(mapped_hole==0);
+    CHECK(mapped_block==150u);
+    CHECK(read_status==HIOS_EXT4_OK);
     CHECK(bytes_read==sizeof(payload)-1u);
     CHECK(memcmp(readback,payload,bytes_read)==0);
 
