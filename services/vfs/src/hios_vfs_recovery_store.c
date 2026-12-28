@@ -26,6 +26,7 @@ static uint32_t seal_crc32c(const hios_vfs_recovery_store_t *s)
  crc=crc32c_update(crc,(const uint8_t *)&s->version,sizeof(s->version));
  crc=crc32c_update(crc,(const uint8_t *)&s->generation,sizeof(s->generation));
  crc=crc32c_update(crc,(const uint8_t *)&s->state,sizeof(s->state));
+ crc=crc32c_update(crc,(const uint8_t *)&s->binding,sizeof(s->binding));
  crc=crc32c_update(crc,(const uint8_t *)&s->summary,sizeof(s->summary));
  crc=crc32c_update(crc,(const uint8_t *)s->entries,sizeof(s->entries));
  return ~crc;
@@ -38,6 +39,14 @@ static int valid_entry(const hios_jbd2_plan_entry_t *e)
          e->disposition==HIOS_JBD2_PLAN_DISPOSITION_REVOKED;
  return e->kind==HIOS_JBD2_PLAN_REVOKE&&
         e->disposition==HIOS_JBD2_PLAN_DISPOSITION_ACTIVE;
+}
+static int valid_binding(const hios_vfs_recovery_binding_t *binding)
+{
+ return binding != NULL &&
+        binding->partition_block_count != 0u &&
+        binding->mount_generation != 0u &&
+        binding->partition_start_lba <=
+            UINT64_MAX - binding->partition_block_count;
 }
 static int valid_snapshot(const hios_ext4_recovery_snapshot_t *sum,
                           const hios_jbd2_plan_entry_t *entries,uint32_t count)
@@ -87,16 +96,18 @@ hios_vfs_recovery_store_status_t hios_vfs_recovery_store_validate(
    ? HIOS_VFS_RECOVERY_STORE_EMPTY:HIOS_VFS_RECOVERY_STORE_RETIRED;
  }
  if(s->summary.entry_count>HIOS_VFS_RECOVERY_STORE_MAX_ENTRIES||
+    !valid_binding(&s->binding)||
     !valid_snapshot(&s->summary,s->entries,s->summary.entry_count)||
     s->seal_crc32c!=seal_crc32c(s))
   return HIOS_VFS_RECOVERY_STORE_INTEGRITY_ERROR;
  return HIOS_VFS_RECOVERY_STORE_OK;
 }
 hios_vfs_recovery_store_status_t hios_vfs_recovery_store_commit(
- hios_vfs_recovery_store_t *s,size_t n,const hios_ext4_recovery_snapshot_t *sum,
+ hios_vfs_recovery_store_t *s,size_t n,const hios_vfs_recovery_binding_t *binding,
+ const hios_ext4_recovery_snapshot_t *sum,
  const hios_jbd2_plan_entry_t *entries,uint32_t count)
 {
- if(!s||n<sizeof(*s)||!sum||(count&&!entries))
+ if(!s||n<sizeof(*s)||!binding||!sum||(count&&!entries))
   return HIOS_VFS_RECOVERY_STORE_BAD_ARGUMENT;
  if(s->magic!=HIOS_VFS_RECOVERY_STORE_MAGIC||
     s->version!=HIOS_VFS_RECOVERY_STORE_VERSION||s->generation==0u)
@@ -105,21 +116,38 @@ hios_vfs_recovery_store_status_t hios_vfs_recovery_store_commit(
   return HIOS_VFS_RECOVERY_STORE_RETIRED;
  if(s->state!=HIOS_VFS_RECOVERY_STORE_STATE_EMPTY||s->seal_crc32c!=0u)
   return HIOS_VFS_RECOVERY_STORE_BAD_STATE;
+ if(!valid_binding(binding))return HIOS_VFS_RECOVERY_STORE_INVALID_BINDING;
  if(count>HIOS_VFS_RECOVERY_STORE_MAX_ENTRIES)return HIOS_VFS_RECOVERY_STORE_CAPACITY;
  if(!valid_snapshot(sum,entries,count))
   return HIOS_VFS_RECOVERY_STORE_INVALID_SNAPSHOT;
  const size_t eb=(size_t)count*sizeof(entries[0]);
- if(overlap(s,sizeof(*s),sum,sizeof(*sum))||
-    overlap(s,sizeof(*s),entries,eb)||overlap(sum,sizeof(*sum),entries,eb))
+ if(overlap(s,sizeof(*s),binding,sizeof(*binding))||
+    overlap(s,sizeof(*s),sum,sizeof(*sum))||
+    overlap(s,sizeof(*s),entries,eb)||
+    overlap(binding,sizeof(*binding),sum,sizeof(*sum))||
+    overlap(binding,sizeof(*binding),entries,eb)||
+    overlap(sum,sizeof(*sum),entries,eb))
   return HIOS_VFS_RECOVERY_STORE_BAD_ARGUMENT;
+ memset(&s->binding,0,sizeof(s->binding));
  memset(&s->summary,0,sizeof(s->summary));
  memset(s->entries,0,sizeof(s->entries));
+ s->binding=*binding;
  s->summary=*sum;
  if(eb)memcpy(s->entries,entries,eb);
  s->state=HIOS_VFS_RECOVERY_STORE_STATE_SEALED;
  s->seal_crc32c=seal_crc32c(s);
  __asm__ volatile("" ::: "memory");
  return HIOS_VFS_RECOVERY_STORE_OK;
+}
+hios_vfs_recovery_store_status_t hios_vfs_recovery_store_read_binding(
+ const hios_vfs_recovery_store_t *s,size_t n,hios_vfs_recovery_binding_t *out)
+{
+ if(!s||n<sizeof(*s)||!out||overlap(s,sizeof(*s),out,sizeof(*out)))
+  return HIOS_VFS_RECOVERY_STORE_BAD_ARGUMENT;
+ const hios_vfs_recovery_store_status_t status=
+  hios_vfs_recovery_store_validate(s,n);
+ if(status!=HIOS_VFS_RECOVERY_STORE_OK)return status;
+ *out=s->binding;return HIOS_VFS_RECOVERY_STORE_OK;
 }
 hios_vfs_recovery_store_status_t hios_vfs_recovery_store_read_summary(
  const hios_vfs_recovery_store_t *s,size_t n,hios_ext4_recovery_snapshot_t *out)
@@ -153,6 +181,7 @@ hios_vfs_recovery_store_status_t hios_vfs_recovery_store_clear(
   return HIOS_VFS_RECOVERY_STORE_BAD_STATE;
  if(s->state==HIOS_VFS_RECOVERY_STORE_STATE_RETIRED)
   return HIOS_VFS_RECOVERY_STORE_RETIRED;
+ memset(&s->binding,0,sizeof(s->binding));
  memset(&s->summary,0,sizeof(s->summary));
  memset(s->entries,0,sizeof(s->entries));s->seal_crc32c=0u;
  if(s->generation!=UINT32_MAX)++s->generation;
