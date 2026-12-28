@@ -270,10 +270,13 @@ static int hios_vfs_rpc_client_call(
      * replies through that kernel capability, avoiding a second blocking
      * endpoint send/receive pair.
      */
+    shared->legacy[5] = UINT64_C(0x100000000) | sequence;
+    __asm__ volatile("mfence" ::: "memory");
     const seL4_MessageInfo_t reply = seL4_CallWithMRs(
         6, seL4_MessageInfo_new(
             HIOS_VFS_RPC_ENDPOINT_REQUEST_LABEL, 0, 0, 0),
         seL4_Null, seL4_Null, seL4_Null, seL4_Null);
+    shared->legacy[5] = UINT64_C(0x200000000) | sequence;
     __asm__ volatile("mfence" ::: "memory");
     if (seL4_MessageInfo_get_label(reply) != HIOS_VFS_RPC_ENDPOINT_REPLY_LABEL)
         return -301;
