@@ -264,7 +264,7 @@ hios_ext4_status_t hios_ext4_journal_commit_blocks(
         candidate_entries[i].kind=HIOS_JBD2_PLAN_DATA;
         candidate_entries[i].disposition=HIOS_JBD2_PLAN_DISPOSITION_ACTIVE;
     }
-    status=hios_ext4_journal_reader_validate_manifest_targets(
+    hios_ext4_status_t status=hios_ext4_journal_reader_validate_manifest_targets(
         reader,&jbd2,candidate_entries,metadata_count);
     if(status!=HIOS_EXT4_OK)return status;
 
@@ -285,7 +285,7 @@ hios_ext4_status_t hios_ext4_journal_commit_blocks(
         return HIOS_EXT4_NEEDS_RECOVERY;
 
     /* Publish RECOVER before any ordered-data or journal write. */
-    hios_ext4_status_t status=make_superblock_recover(reader,scratch,bs,1);
+    status=make_superblock_recover(reader,scratch,bs,1);
     if(status!=HIOS_EXT4_OK)return status;
     volume->recovery_required=1u;
     reader->volume.recovery_required=1u;
