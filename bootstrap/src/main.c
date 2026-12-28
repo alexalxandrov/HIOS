@@ -2836,6 +2836,8 @@ static int service_transaction_begin(hios_service_context_t *ctx,
     ctx->revoke_token = 0;
     ctx->tcb_running = false;
     ctx->child_slots_minted_mask = 0;
+    for (size_t i = 0u; i < 7u; ++i)
+        ctx->child_slot_tokens[i] = 0u;
     ctx->journal_ready = true;
     if (service_reserve_action(ctx, service_rollback_delete_cap,
                                (uintptr_t)ctx->tcb_slot,
@@ -2844,6 +2846,10 @@ static int service_transaction_begin(hios_service_context_t *ctx,
     }
     ctx->root_delete_actions |= HIOS_ROLLBACK_DEPENDENCY(ctx->tcb_delete_token);
     for (seL4_CPtr child_slot = 1; child_slot <= 7; ++child_slot) {
+        /* VFS owns only its RPC endpoint (slot 1) and Block READ endpoint (7). */
+        if (ctx->role == HIOS_SERVICE_VFS_ROLE &&
+            child_slot != 1u && child_slot != 7u)
+            continue;
         if (service_reserve_action(ctx, service_rollback_delete_child_slot,
                                    (uintptr_t)child_slot,
                                    &ctx->child_slot_tokens[child_slot - 1u]) != 0) {
@@ -3140,7 +3146,7 @@ static int service_set_dependencies(hios_service_context_t *ctx)
     const uint64_t tcb_delete_dependency = ctx->tcb_delete_token == 0 ? 0 :
         HIOS_ROLLBACK_DEPENDENCY(ctx->tcb_delete_token);
     uint64_t child_slot_dependencies = 0;
-    for (size_t i = 0; i < 5; ++i) {
+    for (size_t i = 0; i < 7; ++i) {
         if (ctx->child_slot_tokens[i] != 0) {
             child_slot_dependencies |=
                 HIOS_ROLLBACK_DEPENDENCY(ctx->child_slot_tokens[i]);
