@@ -5010,7 +5010,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     }
     puts("HIOS_VFS_PRIVATE_RECOVERY_STORE_PASS frame_bytes=4096 capacity=192 copy_only=1 scrub=1 synthetic_probe=1");
     if (block_grant != NULL)
-        puts("HIOS_VFS_BLOCK_SERVICE_INTEGRATION_PASS endpoint_cspace_slot=7 badge=0xd20 session_rights=READ shared_frame_alias=private call=1");
+        puts("HIOS_VFS_BLOCK_SERVICE_INTEGRATION_PASS endpoint_cspace_slot=7 badge=0xd20 session_rights=READ_INFO shared_frame_alias=private call=1");
     puts("HIOS_VFS_SERVICE_READY_BARRIER_PASS startup_mapping=read-only removed_before_clients=1");
 
     const seL4_Error server_resume = seL4_TCB_Resume(server_tcb);
@@ -6545,7 +6545,7 @@ static int run_block_service_tcb_experiment(
         goto block_fail;
     }
     puts("HIOS_BLOCK_SERVICE_VFS_TCB_LIVE_READ_PASS separate_vfs_cspace=1 read_only_badge=0xd20 block_tcb_resident=1");
-    puts("HIOS_VFS_EXT4_RUNTIME_MOUNT_READ_PASS block_size=1024 fs_blocks=96 groups=1 lookup=hello.txt read_bytes=12 badge=0xd20 session_rights=READ");
+    puts("HIOS_VFS_EXT4_RUNTIME_MOUNT_READ_PASS block_size=1024 fs_blocks=96 groups=1 lookup=hello.txt read_bytes=12 badge=0xd20 session_rights=READ_INFO");
 
     hios_block_tcb_client_transport_t readonly_transport = {
         .endpoint = root_slots + BLOCK_ROOT_READ_CLIENT_ENDPOINT,
