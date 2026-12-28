@@ -220,6 +220,55 @@ static int test_create_file_checkpoint_and_readback(void)
         write_workspace,sizeof(write_workspace),candidate,verified,
         &inode,&result)==HIOS_EXT4_ALREADY_EXISTS);
     CHECK(io.writes==writes_before&&io.flushes==flushes_before);
+
+    /* Unlink is a journaled metadata transaction: release inode and data block. */
+    CHECK(hios_ext4_unlink_file(
+        &remounted_volume,&remounted_reader,"hello.txt",9u,
+        memory_write,memory_flush,&io,write_workspace,sizeof(write_workspace),
+        candidate,verified,&result)==HIOS_EXT4_OK);
+    CHECK(result.ordered_blocks_written==0u);
+    CHECK(result.metadata_blocks_journaled==6u);
+    CHECK(result.metadata_blocks_checkpointed==6u);
+    CHECK(remounted_volume.free_block_count==150u);
+    CHECK(remounted_volume.free_inode_count==118u);
+    CHECK(hios_ext4_lookup(&remounted_volume,2u,"hello.txt",9u,
+        &found_inode,clean_workspace,FS_BLOCK_SIZE*4u)==HIOS_EXT4_NOT_FOUND);
+    CHECK(hios_ext4_audit(&remounted_volume,clean_workspace,
+        FS_BLOCK_SIZE*4u,&remounted_audit)==HIOS_EXT4_OK);
+    CHECK(remounted_audit.free_blocks_count==150u);
+    CHECK(remounted_audit.free_inodes_count==118u);
+
+    const uint32_t flushes_before_unmount=io.flushes;
+    CHECK(hios_ext4_unmount(
+        &remounted_volume,&remounted_reader,memory_flush,&io,
+        write_workspace,FS_BLOCK_SIZE*2u)==HIOS_EXT4_OK);
+    CHECK(io.flushes==flushes_before_unmount+1u);
+    CHECK(remounted_volume.magic==0u);
+    CHECK(remounted_reader.magic==0u);
+    CHECK(hios_ext4_inode_read(
+        &remounted_volume,11u,clean_workspace,FS_BLOCK_SIZE*4u,
+        &debug_inode)==HIOS_EXT4_BAD_ARGUMENT);
+
+    /* A fresh mount sees the freed inode/block and can reuse them. */
+    CHECK(open_clean(&device,clean_workspace,journal_super,
+        &remounted_reader,&remounted_volume,&remounted_audit)==0);
+    CHECK(remounted_audit.free_blocks_count==150u);
+    CHECK(remounted_audit.free_inodes_count==118u);
+    CHECK(hios_ext4_create_file(
+        &remounted_volume,&remounted_reader,"hello.txt",9u,payload,
+        sizeof(payload)-1u,memory_write,memory_flush,&io,
+        write_workspace,sizeof(write_workspace),candidate,verified,
+        &inode,&result)==HIOS_EXT4_OK);
+    CHECK(inode==11u);
+    uint32_t reused_block=0u;
+    int reused_hole=1;
+    CHECK(hios_ext4_inode_map_block(
+        &remounted_volume,inode,0u,clean_workspace,FS_BLOCK_SIZE*4u,
+        &reused_block,&reused_hole)==HIOS_EXT4_OK);
+    CHECK(reused_hole==0&&reused_block==150u);
+    CHECK(hios_ext4_unmount(
+        &remounted_volume,&remounted_reader,memory_flush,&io,
+        write_workspace,FS_BLOCK_SIZE*2u)==HIOS_EXT4_OK);
     return 0;
 }
 

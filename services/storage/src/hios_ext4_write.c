@@ -780,7 +780,7 @@ hios_ext4_status_t hios_ext4_unlink_file(
         volume,inode_number,workspace,(size_t)bs*2u,&inode);
     if(status!=HIOS_EXT4_OK)return status;
     if((inode.mode&UINT16_C(0xf000))!=EXT4_MODE_REGULAR||
-       inode.size==0u||inode.size>bs||inode.blocks_512!=2u||
+       inode.size==0u||inode.size>bs||inode.links_count!=1u||inode.blocks_512!=2u||
        inode.flags!=EXT4_INODE_EXTENTS)
         return HIOS_EXT4_UNSUPPORTED;
 
