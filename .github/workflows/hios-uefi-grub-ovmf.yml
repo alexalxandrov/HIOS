@@ -1061,7 +1061,7 @@ jobs:
               'HIOS_VFS_RPC_ISOLATED_PASS server_tcb=1 server_cspace=1 server_vspace=1 receive_only_endpoint=1 private_client_page=1 stat=1 open=1 read=1 close=1 directory_rpc=1 replay_rejected=1 session_revoked=1 unmounted=1' \
               'HIOS_VFS_MULTI_CLIENT_PASS clients=2 distinct_badges=1 distinct_pages=1 peer_session_denied=1 replay_rejected=1 session_revoked=1 unmounted=1' \
               'HIOS_VFS_RPC_ENDPOINT_TESTS_PASSED kernel_badge=1 stat=1 open=1 read=1 close=1 opendir=1 readdir=1 closedir=1 replay_rejected=1' \
-              'HIOS_VFS_BLOCK_SERVICE_INTEGRATION_PASS endpoint_cspace_slot=7 badge=0xd20 session_rights=READ shared_frame_alias=private call=1' \
+              'HIOS_VFS_BLOCK_SERVICE_INTEGRATION_PASS endpoint_cspace_slot=7 badge=0xd20 session_rights=READ_INFO shared_frame_alias=private call=1' \
               'HIOS_BLOCK_SERVICE_VFS_TCB_LIVE_READ_PASS separate_vfs_cspace=1 read_only_badge=0xd20 block_tcb_resident=1' \
               'HIOS_VFS_SERVICE_REGISTRY_PASS id=4 generation=' \
               'HIOS_VFS_SERVICE_REVOKED tcb_deleted=1 cspace_deleted=1 vspace_unmapped=1 endpoint_revoked=1 source_untyped_restored=1' \
@@ -1069,7 +1069,7 @@ jobs:
               'HIOS_BLOCK_SERVICE_TCB_CONFIGURED role=block generation=7 cspace_slots=16 separate_vspace=1 private_ipc=1 receive_only_endpoint=1 staging=bounded' \
               'HIOS_BLOCK_SERVICE_TCB_READY role=block generation=7 separate_cspace=1 separate_vspace=1 badge_bound=1 session_generation=1 image=ram_only' \
               'HIOS_BLOCK_SERVICE_CLIENT_SEL4_TRANSPORT_PASS read=1 badge=0xc10 session_rights=READ endpoint_call=1 staging=private sequence=1' \
-              'HIOS_VFS_EXT4_RUNTIME_MOUNT_READ_PASS block_size=1024 fs_blocks=96 groups=1 lookup=hello.txt read_bytes=12 badge=0xd20 session_rights=READ' \
+              'HIOS_VFS_EXT4_RUNTIME_MOUNT_READ_PASS block_size=1024 fs_blocks=96 groups=1 lookup=hello.txt read_bytes=12 badge=0xd20 session_rights=READ_INFO' \
               'HIOS_BLOCK_SERVICE_RPC_PASS info=1 read=3 write=1 flush=1 volume_boundary=1 badge_bound=1 durable_epoch=1 read_only_adapter=1 vfs_read_dynamic=1 ext4_mount=1' \
               'HIOS_BLOCK_SERVICE_TCB_PASS role=block separate_cspace=1 separate_vspace=1 receive_only_endpoint=1 request_page=bounded read=1 write=1 flush=1 cleanup=1 resources_zero=1 physical_device_access=0' \
               'ACPI: RSDT' \
