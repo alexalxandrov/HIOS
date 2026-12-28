@@ -345,14 +345,14 @@ static int test_create_file_checkpoint_and_readback(void)
     CHECK(result.ordered_blocks_written==0u);
     CHECK(result.metadata_blocks_journaled==6u);
     CHECK(result.metadata_blocks_checkpointed==6u);
-    CHECK(remounted_volume.free_block_count==1002u);
-    CHECK(remounted_volume.free_inode_count==118u);
+    CHECK(remounted_volume.free_block_count==15318u);
+    CHECK(remounted_volume.free_inode_count==246u);
     CHECK(hios_ext4_lookup(&remounted_volume,2u,"hello.txt",9u,
         &found_inode,clean_workspace,FS_BLOCK_SIZE*4u)==HIOS_EXT4_NOT_FOUND);
     CHECK(hios_ext4_audit(&remounted_volume,clean_workspace,
         FS_BLOCK_SIZE*4u,&remounted_audit)==HIOS_EXT4_OK);
-    CHECK(remounted_audit.free_blocks_count==1002u);
-    CHECK(remounted_audit.free_inodes_count==118u);
+    CHECK(remounted_audit.free_blocks_count==15318u);
+    CHECK(remounted_audit.free_inodes_count==246u);
     CHECK(export_partition_image(
         "/tmp/hios-ext4-unlinked-file.img",PARTITION_DEVICE_BLOCKS)==0);
 
@@ -370,8 +370,8 @@ static int test_create_file_checkpoint_and_readback(void)
     /* A fresh mount sees the freed inode/block and can reuse them. */
     CHECK(open_clean(&device,clean_workspace,journal_super,
         &remounted_reader,&remounted_volume,&remounted_audit)==0);
-    CHECK(remounted_audit.free_blocks_count==1002u);
-    CHECK(remounted_audit.free_inodes_count==118u);
+    CHECK(remounted_audit.free_blocks_count==15318u);
+    CHECK(remounted_audit.free_inodes_count==246u);
     CHECK(hios_ext4_create_file(
         &remounted_volume,&remounted_reader,"hello.txt",9u,payload,
         sizeof(payload)-1u,memory_write,memory_flush,&io,

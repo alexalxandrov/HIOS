@@ -177,7 +177,7 @@ hios_ext4_status_t hios_ext4_journal_commit_blocks(
        reader->volume.recovery_required!=0u||volume->recovery_required!=0u||
        volume->feature_compat!=UINT32_C(0x0004)||
        volume->block_size!=1024u||volume->inode_size!=128u||
-       volume->group_count==0u||volume->group_count>HIOS_EXT4_MAX_GROUPS)
+       volume->group_count!=1u)
         return HIOS_EXT4_BAD_ARGUMENT;
 
     const uint32_t bs=volume->block_size;
