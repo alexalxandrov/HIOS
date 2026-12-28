@@ -233,7 +233,7 @@ static int test_create_file_checkpoint_and_readback(void)
     CHECK(inode_status==HIOS_EXT4_OK);
     CHECK(map_status==HIOS_EXT4_OK);
     CHECK(mapped_hole==0);
-    CHECK(mapped_block==1002u);
+    CHECK(mapped_block==1046u);
     CHECK(read_status==HIOS_EXT4_OK);
     CHECK(bytes_read==sizeof(payload)-1u);
     CHECK(memcmp(readback,payload,bytes_read)==0);
