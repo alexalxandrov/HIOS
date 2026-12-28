@@ -976,7 +976,7 @@ hios_ext4_status_t hios_ext4_overwrite_file(
         return HIOS_EXT4_CORRUPT_METADATA;
     write_le32(raw_inode+0x04u,(uint32_t)data_length);
     write_le32(raw_inode+0x1cu,new_block_count*2u);
-    write_le16(raw_inode+0x56u,(uint16_t)new_block_count);
+    write_le16(raw_inode+0x38u,(uint16_t)new_block_count);
     write_le32(raw_inode+0x3cu,new_block);
 
     const uint64_t new_free_group=(uint64_t)gd_free_blocks+
