@@ -1,6 +1,7 @@
 /* HIOS ext4 read-only extent backend tests. SPDX-License-Identifier: MIT. */
 #include "hios_ext4.h"
 #include "hios_jbd2.h"
+#include "hios_block_service_client.h"
 #include "hios_vfs_recovery_store.h"
 
 #include <stdint.h>
@@ -56,6 +57,23 @@ static hios_block_device_t make_device(void)
         disk, DEVICE_BLOCK_COUNT, DEVICE_BLOCK_SIZE, 1u, memory_read
     };
     return device;
+}
+
+static hios_block_provider_status_t block_service_disk_read(
+    void *context, uint64_t lba, uint32_t count,
+    void *buffer, size_t requested, size_t *completed)
+{
+    uint8_t *storage = context;
+    if (completed == NULL) return HIOS_BLOCK_PROVIDER_IO_ERROR;
+    *completed = 0u;
+    if (storage == NULL || buffer == NULL || count == 0u ||
+        lba >= DEVICE_BLOCK_COUNT ||
+        (uint64_t)count > DEVICE_BLOCK_COUNT - lba ||
+        requested != (size_t)count * DEVICE_BLOCK_SIZE)
+        return HIOS_BLOCK_PROVIDER_IO_ERROR;
+    memcpy(buffer, storage + (size_t)lba * DEVICE_BLOCK_SIZE, requested);
+    *completed = requested;
+    return HIOS_BLOCK_PROVIDER_OK;
 }
 
 static uint8_t *fs_block(uint32_t number)
@@ -899,7 +917,13 @@ static int test_internal_journal_data_target_allocation_policy(void)
 
 static int test_internal_journal_reader_and_jbd2_scanner_integration(void)
 {
-    hios_block_device_t device = make_device();
+    const uint64_t block_client_badge = UINT64_C(0xb88);
+    hios_block_provider_t provider;
+    hios_block_service_t block_service;
+    hios_block_service_client_t block_client;
+    hios_block_device_t device;
+    uint8_t block_service_staging[DEVICE_BLOCK_SIZE * 4u];
+    uint64_t block_service_session = 0u;
     hios_ext4_journal_reader_t reader;
     uint8_t journal_super[HIOS_JBD2_SUPERBLOCK_BYTES];
     uint8_t journal_io_workspace[HIOS_EXT4_WORKSPACE_BYTES(FS_BLOCK_SIZE)];
@@ -915,6 +939,29 @@ static int test_internal_journal_reader_and_jbd2_scanner_integration(void)
     hios_jbd2_plan_entry_t stored_entry;
 
     build_internal_journal_image();
+    memset(&provider, 0, sizeof(provider));
+    provider.context = disk;
+    provider.context_bytes = sizeof(disk);
+    provider.device_id = UINT64_C(0x48494f534a424432);
+    provider.block_count = DEVICE_BLOCK_COUNT;
+    provider.generation = 1u;
+    provider.block_size = DEVICE_BLOCK_SIZE;
+    provider.max_transfer_blocks = 4u;
+    provider.read = block_service_disk_read;
+    CHECK(hios_block_service_init(&block_service, &provider, 1u) ==
+          HIOS_BLOCK_SERVICE_OK);
+    CHECK(hios_block_service_grant(
+          &block_service, block_client_badge, UINT64_C(0x1005), 1u,
+          0u, DEVICE_BLOCK_COUNT, HIOS_BLOCK_SERVICE_RIGHT_READ,
+          &block_service_session) == HIOS_BLOCK_SERVICE_OK);
+    CHECK(hios_block_service_client_init(
+          &block_client, hios_block_service_client_dispatch_direct,
+          &block_service, block_client_badge, block_service_session,
+          DEVICE_BLOCK_COUNT, DEVICE_BLOCK_SIZE, 4u,
+          block_service_staging, sizeof(block_service_staging)) == 0);
+    CHECK(hios_block_service_client_make_device(&block_client, &device) == 0);
+    CHECK(hios_block_device_validate(&device) == HIOS_BLOCK_OK);
+
     CHECK(hios_ext4_journal_reader_open(
           &device, PARTITION_START, PARTITION_BLOCK_COUNT,
           journal_super, sizeof(journal_super),
@@ -1020,6 +1067,13 @@ static int test_internal_journal_reader_and_jbd2_scanner_integration(void)
     CHECK(stored_entry.kind == HIOS_JBD2_PLAN_REVOKE);
     CHECK(hios_vfs_recovery_store_clear(
           &private_store, sizeof(private_store)) == HIOS_VFS_RECOVERY_STORE_OK);
+    CHECK(block_client.active == 1u);
+    CHECK(block_client.next_sequence > 1u);
+    CHECK(hios_block_service_revoke(
+          &block_service, block_service_session) == HIOS_BLOCK_SERVICE_OK);
+    CHECK(hios_block_read(&device, 0u, 1u, block, sizeof(block)) ==
+          HIOS_BLOCK_IO_ERROR);
+    CHECK(block_client.active == 0u);
 
     /* A modified caller-owned candidate is not accepted as authorization. */
     snapshot_entries[0].target_block = 9u;
