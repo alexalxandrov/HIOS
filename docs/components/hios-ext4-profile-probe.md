@@ -1,6 +1,6 @@
 # HIOS ext4 profile probe and read-only metadata backend
 
-- **Status:** FS-05 IMPLEMENTING (~88%) — read-only ext4 metadata/VFS backend, J0/J2/J3 scanner and verified snapshot builder; bounded VFS-private store; hosted READ-only Block Service adapter; and a QEMU-validated `seL4_CallWithMRs` adapter path to the isolated Block Service TCB using a distinct READ-only session/badge. The callback is still in Bootstrap, not inside the VFS TCB; runtime ext4/JBD2 remains on the fixture backend. Bitmap-update interpretation and replay/durability remain outstanding.
+- **Status:** FS-05 IMPLEMENTING (~89%) — read-only ext4 metadata/VFS backend, J0/J2/J3 scanner and verified snapshot builder; bounded VFS-private store; hosted READ-only Block Service adapter; and a VFS-TCB-owned READ-only Block Service transport using a separately badged `0xd20` endpoint/session. QEMU proves two READ-only sector calls from VFS followed by the HIOS `hios_ext4_probe()`. The runtime fixture is only four sectors and is not mountable; the namespace still uses the deterministic fixture backend. Full ext4 mount/namespace routing, live JBD2 recovery, bitmap-update interpretation and replay/durability remain outstanding.
 - **Local provenance:** HIOS-owned code, SPDX-License-Identifier: MIT.
 - **Upstream imported:** none. On-disk structure interpretation is based on published ext4/JBD2 format documentation; no Linux/e2fsprogs source was copied.
 - **Related:** [ADR-0012](../adr/0012-writable-filesystem-format.md), [filesystem roadmap](../research/HIOS-FILESYSTEM-END-TO-END-ROADMAP.md), [JBD2 recovery design](../research/HIOS-EXT4-JBD2-RECOVERY-DESIGN-20261227.md).
@@ -73,3 +73,17 @@ A writable mount remains prohibited until ext4 feature/checksum policy, J3 desti
 - `hios-jbd2-superblock-test`: JBD2 structure/UUID/geometry/features, CRC32C success for v2/v3, descriptor/data/revoke/commit scanner tests, wrap/sequence handling, incomplete tails, committed manifest export, capacity-failure cleanup, unsupported-feature refusal, latest-revoke selection, same-transaction revoke suppression and TID-wrap ordering.
 
 Exact source checkpoint `261e56f42708e546f6b546f6120143633ec59ae6`: Storage Host Core passed ASan/UBSan and CMake/CTest **12/12**. Markers: ext4 profile `checks=38`, JBD2 `checks=185`, ext4/journal read-only `checks=1196`, VFS adapter `checks=25`. Resource Accounting and hosted-refinement workflow/lint passed; Python, QEMU and UEFI/OVMF were still running at this snapshot. X64 proof checkpoint was skipped. The full CI status is recorded in `docs/STATUS.md`.
+
+
+## 2026-12-28 — VFS-owned Block Service ext4 probe
+
+On exact source head `564f3d754d0c5aada37819fd97a64c6bc754c823`:
+
+- The VFS TCB receives the Block Service endpoint at CSpace slot 7 with kernel-derived badge `0xd20`; its session has READ rights only. Root full-rights `0xb10` and root READ-only `0xc10` sessions remain distinct.
+- VFS performs two 512-byte READ requests through `seL4_CallWithMRs` and invokes the actual HIOS `hios_ext4_probe()` within the VFS TCB. QEMU marker: `HIOS_VFS_EXT4_BLOCK_SERVICE_PROBE_PASS block_size=1024 fs_blocks=2 groups=1 reads=2 badge=0xd20 session_rights=READ`.
+- QEMU [#52276735719](https://github.com/alexalxandrov/HIOS/actions/runs/52276735719): PASS — 10/10 cold boots, fixed child RX budget, runtime ext4 probe, Supervisor timeout/rollback fault injection.
+- UEFI/GRUB2/OVMF [#52276735695](https://github.com/alexalxandrov/HIOS/actions/runs/52276735695): PASS — exact-source removable image, 10/10 OVMF cold boots, GOP readback of 588 pixels.
+- Storage Host Core [#52276735654](https://github.com/alexalxandrov/HIOS/actions/runs/52276735654): PASS — ASan/UBSan, CMake/CTest 14/14; ext4 read-only 1250 checks, JBD2 185, VFS ext4 backend 25, recovery store 23.
+- Resource Accounting [#52276735610](https://github.com/alexalxandrov/HIOS/actions/runs/52276735610) and Python [#52276735878](https://github.com/alexalxandrov/HIOS/actions/runs/52276735878): PASS. Hosted refinement lint [#52276735625](https://github.com/alexalxandrov/HIOS/actions/runs/52276735625): PASS; X64 proof checkpoint skipped.
+
+The Block TCB provider is a four-sector RAM-only fixture that synthesizes a minimal ext4 superblock at LBA 2. It is **not a mountable filesystem image**. This proves the parser/transport boundary, not a mounted ext4 volume. VFS namespace still uses the deterministic fixture backend; no runtime JBD2 scan/recovery store population, journal replay, writable mount or physical storage access is claimed.
