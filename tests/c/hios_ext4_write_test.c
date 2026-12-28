@@ -650,7 +650,14 @@ static int test_create_file_checkpoint_and_readback(void)
     CHECK(result.durable_flushes==7u);
     CHECK(volume.free_block_count==15317u);
     CHECK(volume.free_inode_count==245u);
-    CHECK(reader.cached_block_bitmap_valid==0u);
+    uint32_t committed_data_block=0u;
+    int committed_data_hole=1;
+    CHECK(hios_ext4_inode_map_block(
+        &volume,inode,0u,clean_workspace,sizeof(clean_workspace),
+        &committed_data_block,&committed_data_hole)==HIOS_EXT4_OK);
+    CHECK(committed_data_hole==0);
+    CHECK(hios_ext4_journal_reader_validate_data_target(
+        &reader,committed_data_block)==0);
 
     hios_ext4_journal_reader_t remounted_reader;
     hios_ext4_volume_t remounted_volume;
