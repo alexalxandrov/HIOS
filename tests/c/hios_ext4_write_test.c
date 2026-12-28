@@ -290,7 +290,7 @@ static int test_multigroup_create_and_unlink(void)
         group_replacement[i]=(uint8_t)((i*29u+7u)&0xffu);
     CHECK(hios_ext4_overwrite_file(
         &remounted_volume,&remounted_reader,"group-one.txt",13u,
-        group_replacement,sizeof(group_replacement)-1u,memory_write,memory_flush,
+        group_replacement,sizeof(group_replacement),memory_write,memory_flush,
         &io,write_workspace,sizeof(write_workspace),candidate,verified,&result)==
         HIOS_EXT4_OK);
     CHECK(result.metadata_blocks_journaled==4u);
