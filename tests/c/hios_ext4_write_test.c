@@ -641,7 +641,7 @@ static int test_copy_on_write_recovery_boundaries(void)
 {
     static const uint8_t original[]="original contents survive precommit failure";
     static const uint8_t replacement[]="replacement contents become visible after commit";
-    const uint32_t offsets[2]={4u,9u};
+    const uint32_t offsets[2]={4u,10u};
     for(uint32_t scenario=0u;scenario<2u;scenario++){
         hios_block_device_t device=make_device();
         test_io_t io;
@@ -716,7 +716,7 @@ static int test_copy_on_write_recovery_boundaries(void)
             CHECK(summary.entry_count==0u);
         }else{
             CHECK(summary.empty==0u);
-            CHECK(summary.entry_count==3u);
+            CHECK(summary.entry_count==4u);
         }
         CHECK(hios_vfs_recovery_replay_from_store(
             &store,sizeof(store),&binding,&recovery_reader,1023u,
