@@ -94,6 +94,16 @@ static uint32_t get_le32(const uint8_t *p)
 {return (uint32_t)p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);}
 static uint32_t get_be32(const uint8_t *p)
 {return ((uint32_t)p[0]<<24)|((uint32_t)p[1]<<16)|((uint32_t)p[2]<<8)|p[3];}
+static int export_partition_image(const char *path,uint32_t sector_count)
+{
+    FILE *image=fopen(path,"wb");
+    if(image==NULL)return -1;
+    const size_t bytes=(size_t)sector_count*DEVICE_BLOCK_SIZE;
+    const size_t written=fwrite(
+        disk+(size_t)PARTITION_START*DEVICE_BLOCK_SIZE,1u,bytes,image);
+    const int close_status=fclose(image);
+    return written==bytes&&close_status==0?0:-1;
+}
 
 static int format_image(hios_block_device_t *device,test_io_t *io)
 {
@@ -227,6 +237,8 @@ static int test_create_file_checkpoint_and_readback(void)
     CHECK(read_status==HIOS_EXT4_OK);
     CHECK(bytes_read==sizeof(payload)-1u);
     CHECK(memcmp(readback,payload,bytes_read)==0);
+    CHECK(export_partition_image(
+        "/tmp/hios-ext4-created-file.img",PARTITION_DEVICE_BLOCKS)==0);
 
     const uint32_t writes_before=io.writes;
     const uint32_t flushes_before=io.flushes;
@@ -253,6 +265,8 @@ static int test_create_file_checkpoint_and_readback(void)
         FS_BLOCK_SIZE*4u,&remounted_audit)==HIOS_EXT4_OK);
     CHECK(remounted_audit.free_blocks_count==150u);
     CHECK(remounted_audit.free_inodes_count==118u);
+    CHECK(export_partition_image(
+        "/tmp/hios-ext4-unlinked-file.img",PARTITION_DEVICE_BLOCKS)==0);
 
     const uint32_t flushes_before_unmount=io.flushes;
     CHECK(hios_ext4_unmount(

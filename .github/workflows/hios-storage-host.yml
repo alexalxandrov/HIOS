@@ -314,3 +314,8 @@ jobs:
           cmake -S services/storage -B "$RUNNER_TEMP/hios-storage-build" -DBUILD_TESTING=ON
           cmake --build "$RUNNER_TEMP/hios-storage-build" --parallel 2
           ctest --test-dir "$RUNNER_TEMP/hios-storage-build" --output-on-failure
+          command -v e2fsck
+          e2fsck -fn /tmp/hios-ext4-one-group-format.img
+          e2fsck -fn /tmp/hios-ext4-created-file.img
+          e2fsck -fn /tmp/hios-ext4-unlinked-file.img
+          e2fsck -fn /tmp/hios-ext4-multi-group-readonly.img

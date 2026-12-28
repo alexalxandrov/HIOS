@@ -62,6 +62,16 @@ static hios_block_device_t make_device(void)
 }
 static uint8_t *partition_bytes(void)
 {return disk+(size_t)PARTITION_START*DEVICE_BLOCK_SIZE;}
+static int export_partition_image(const char *path,uint32_t sector_count)
+{
+    FILE *image=fopen(path,"wb");
+    if(image==NULL)return -1;
+    const size_t bytes=(size_t)sector_count*DEVICE_BLOCK_SIZE;
+    const size_t written=fwrite(
+        disk+(size_t)PARTITION_START*DEVICE_BLOCK_SIZE,1u,bytes,image);
+    const int close_status=fclose(image);
+    return written==bytes&&close_status==0?0:-1;
+}
 
 static int test_blank_format_offline_check_and_readonly_mount(void)
 {
@@ -97,6 +107,8 @@ static int test_blank_format_offline_check_and_readonly_mount(void)
     CHECK(audit.groups_audited==1u);
     CHECK(audit.free_blocks_count==150u);
     CHECK(audit.free_inodes_count==118u);
+    CHECK(export_partition_image(
+        "/tmp/hios-ext4-one-group-format.img",PARTITION_DEVICE_BLOCKS)==0);
     uint32_t inode=0u;
     CHECK(hios_ext4_lookup(&volume,2u,".",1u,&inode,
         check_workspace,sizeof(check_workspace))==HIOS_EXT4_OK&&inode==2u);
@@ -207,6 +219,9 @@ static int test_multi_group_format_and_sparse_super_audit(void)
     const uint8_t *backup_gdt=disk+(size_t)PARTITION_START*DEVICE_BLOCK_SIZE+
         (size_t)8194u*FORMAT_BLOCK_SIZE;
     CHECK(memcmp(primary_gdt,backup_gdt,FORMAT_BLOCK_SIZE)==0);
+    CHECK(export_partition_image(
+        "/tmp/hios-ext4-multi-group-readonly.img",
+        MULTI_GROUP_DEVICE_BLOCKS)==0);
 
     const unsigned writes_before=io.writes;
     CHECK(hios_ext4_format_blank(
