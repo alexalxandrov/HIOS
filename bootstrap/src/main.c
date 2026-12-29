@@ -2271,7 +2271,7 @@ typedef struct {
     size_t table_count;
     uint16_t suspend_token;
     uint16_t tcb_delete_token;
-    uint16_t child_slot_tokens[7];
+    uint16_t child_slot_tokens[8];
     uint8_t child_slots_minted_mask;
     uint16_t cnode_delete_token;
     uint16_t revoke_token;
@@ -2835,7 +2835,7 @@ static int service_rollback_delete_cap(void *opaque, uintptr_t resource)
 static int service_rollback_delete_child_slot(void *opaque, uintptr_t resource)
 {
     hios_service_context_t *ctx = opaque;
-    if (ctx == NULL || resource == 0 || resource > 7) {
+    if (ctx == NULL || resource == 0 || resource > 8) {
         return -1;
     }
     const uint8_t bit = (uint8_t)(1u << ((unsigned)resource - 1u));
@@ -2909,7 +2909,7 @@ static int service_transaction_begin(hios_service_context_t *ctx,
     ctx->revoke_token = 0;
     ctx->tcb_running = false;
     ctx->child_slots_minted_mask = 0;
-    for (size_t i = 0u; i < 7u; ++i)
+    for (size_t i = 0u; i < 8u; ++i)
         ctx->child_slot_tokens[i] = 0u;
     ctx->journal_ready = true;
     if (service_reserve_action(ctx, service_rollback_delete_cap,
@@ -2918,11 +2918,14 @@ static int service_transaction_begin(hios_service_context_t *ctx,
         return -1;
     }
     ctx->root_delete_actions |= HIOS_ROLLBACK_DEPENDENCY(ctx->tcb_delete_token);
-    for (seL4_CPtr child_slot = 1; child_slot <= 7; ++child_slot) {
-        /* VFS owns only its RPC endpoint (slot 1) and Block READ endpoint (7). */
-        if (ctx->role == HIOS_SERVICE_VFS_ROLE &&
-            child_slot != 1u && child_slot != 7u)
+    for (seL4_CPtr child_slot = 1; child_slot <= 8; ++child_slot) {
+        /* VFS owns RPC (1), Block READ (7), and recovery (8) endpoints. */
+        if (ctx->role == HIOS_SERVICE_VFS_ROLE) {
+            if (child_slot != 1u && child_slot != 7u && child_slot != 8u)
+                continue;
+        } else if (child_slot == 8u) {
             continue;
+        }
         if (service_reserve_action(ctx, service_rollback_delete_child_slot,
                                    (uintptr_t)child_slot,
                                    &ctx->child_slot_tokens[child_slot - 1u]) != 0) {
@@ -3257,7 +3260,7 @@ static int service_set_dependencies(hios_service_context_t *ctx)
     const uint64_t tcb_delete_dependency = ctx->tcb_delete_token == 0 ? 0 :
         HIOS_ROLLBACK_DEPENDENCY(ctx->tcb_delete_token);
     uint64_t child_slot_dependencies = 0;
-    for (size_t i = 0; i < 7; ++i) {
+    for (size_t i = 0; i < 8; ++i) {
         if (ctx->child_slot_tokens[i] != 0) {
             child_slot_dependencies |=
                 HIOS_ROLLBACK_DEPENDENCY(ctx->child_slot_tokens[i]);
