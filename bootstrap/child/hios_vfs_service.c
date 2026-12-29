@@ -253,9 +253,14 @@ static int hios_vfs_service_initialize(
             &hios_vfs_service_rpc,
             &hios_vfs_service_namespace) != HIOS_VFS_RPC_OK)
         return -41;
+    const uint32_t read_only_rights =
+        HIOS_VFS_RPC_RIGHT_STAT | HIOS_VFS_RPC_RIGHT_OPEN |
+        HIOS_VFS_RPC_RIGHT_READ | HIOS_VFS_RPC_RIGHT_CLOSE |
+        HIOS_VFS_RPC_RIGHT_OPENDIR | HIOS_VFS_RPC_RIGHT_READDIR |
+        HIOS_VFS_RPC_RIGHT_CLOSEDIR;
     if (hios_vfs_rpc_grant_client(
             &hios_vfs_service_rpc, HIOS_VFS_SERVICE_CLIENT_BADGE,
-            HIOS_VFS_RPC_RIGHT_ALL, &sessions_out[0]) != HIOS_VFS_OK)
+            read_only_rights, &sessions_out[0]) != HIOS_VFS_OK)
         return -42;
     if (hios_vfs_rpc_grant_client(
             &hios_vfs_service_rpc, HIOS_VFS_SERVICE_CLIENT_2_BADGE,
@@ -294,11 +299,12 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
     }
 
     if (flags != 0u) {
-        shared[0]->block_service_marker =
-            HIOS_VFS_RPC_EXT4_RECOVERY_REPLAY_PASS_MARKER;
-        __asm__ volatile("mfence" ::: "memory");
-        shared[0]->legacy[5] =
-            HIOS_VFS_RPC_EXT4_RUNTIME_MOUNT_READ_PASS_MARKER;
+        for (size_t client = 0u; client < HIOS_VFS_SERVICE_CLIENTS; ++client) {
+            shared[client]->block_service_marker =
+                HIOS_VFS_RPC_EXT4_RECOVERY_REPLAY_PASS_MARKER;
+            shared[client]->legacy[5] =
+                HIOS_VFS_RPC_EXT4_RUNTIME_MOUNT_READ_PASS_MARKER;
+        }
         __asm__ volatile("mfence" ::: "memory");
     }
 
