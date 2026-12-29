@@ -2275,6 +2275,8 @@ typedef struct {
     seL4_Word resource_service_id;
     hios_rollback_journal_t journal;
     uint16_t staging_frame_unmap_token;
+    uint16_t rx_frame_unmap_token;
+    uint32_t rx_frame_mapped_mask;
     uint8_t stack_pair_mapped_mask;
     uint64_t frame_unmap_actions;
     uint64_t table_unmap_actions;
@@ -2810,6 +2812,25 @@ static int service_rollback_unmap_frame(void *opaque, uintptr_t resource)
     return seL4_X86_Page_Unmap((seL4_CPtr)resource) == seL4_NoError ? 0 : -1;
 }
 
+/* One rollback action owns the complete child RX mapping set. The bit mask
+ * makes partially completed cleanup retryable without repeating successful
+ * unmaps, and avoids consuming one journal token per text page. */
+static int service_rollback_unmap_rx_frames(void *opaque, uintptr_t resource)
+{
+    (void)resource;
+    hios_service_context_t *ctx = opaque;
+    if (ctx == NULL) return -1;
+    for (seL4_Word page = 0u; page < hios_child_rx_page_count; ++page) {
+        const uint32_t bit = UINT32_C(1) << page;
+        if ((ctx->rx_frame_mapped_mask & bit) == 0u) continue;
+        if (service_rollback_unmap_frame(
+                ctx, ctx->slots[HIOS_SVC_TEXT + page]) != 0)
+            return -1;
+        ctx->rx_frame_mapped_mask &= ~bit;
+    }
+    return 0;
+}
+
 /* One rollback action owns both adjacent stack mappings. The mask makes
  * partial unmap failures retryable without repeating successful unmaps. */
 static int service_zero_dispatch(
@@ -2944,6 +2965,8 @@ static int service_transaction_begin(hios_service_context_t *ctx,
     ctx->source_slot = service_source;
     ctx->resource_service_id = hios_resource_service_id_for_role(ctx->role);
     ctx->staging_frame_unmap_token = 0u;
+    ctx->rx_frame_unmap_token = 0u;
+    ctx->rx_frame_mapped_mask = 0u;
     ctx->frame_unmap_actions = 0;
     ctx->table_unmap_actions = 0;
     ctx->vspace_delete_actions = 0;
@@ -3225,6 +3248,38 @@ static int service_unmap_frame_now(hios_service_context_t *ctx,
  * stays pending and retryable; persistent child mappings keep distinct
  * rollback actions.
  */
+static int service_track_rx_frame_map(
+    hios_service_context_t *ctx, seL4_CPtr frame, seL4_CPtr vspace,
+    seL4_Word vaddr, seL4_CapRights_t rights, const char *name,
+    seL4_Word page)
+{
+    if (ctx == NULL || page >= HIOS_CHILD_MAX_RX_PAGES) return -1;
+    if (!ctx->journal_ready)
+        return map_child_frame(frame, vspace, vaddr, rights, name);
+    const uint32_t bit = UINT32_C(1) << page;
+    if ((ctx->rx_frame_mapped_mask & bit) != 0u) return -1;
+    if (ctx->rx_frame_unmap_token == 0u) {
+        uint16_t token = 0u;
+        if (service_reserve_action(ctx, service_rollback_unmap_rx_frames,
+                                   0u, &token) != 0)
+            return -1;
+        ctx->rx_frame_unmap_token = token;
+        ctx->frame_unmap_actions |= HIOS_ROLLBACK_DEPENDENCY(token);
+    }
+    if (map_child_frame(frame, vspace, vaddr, rights, name) != 0) {
+        if (ctx->rx_frame_mapped_mask == 0u) {
+            (void)hios_rollback_mark_complete(
+                &ctx->journal, ctx->rx_frame_unmap_token);
+            ctx->frame_unmap_actions &=
+                ~HIOS_ROLLBACK_DEPENDENCY(ctx->rx_frame_unmap_token);
+            ctx->rx_frame_unmap_token = 0u;
+        }
+        return -1;
+    }
+    ctx->rx_frame_mapped_mask |= bit;
+    return 0;
+}
+
 static int service_track_staging_frame_map(hios_service_context_t *ctx,
                                            seL4_CPtr frame, seL4_Word vaddr,
                                            uint16_t *token_out)
@@ -3659,9 +3714,9 @@ static int prepare_service_vspace(seL4_CPtr service_source,
                     puts("HIOS_SERVICE_ERROR executable_frame_seal_failed");
                     return -1;
                 }
-                if (service_map_dispatch(ctx, frame_slot,
+                if (service_track_rx_frame_map(ctx, frame_slot,
                         ctx->slots[HIOS_SVC_PML4], page_vaddr,
-                        rx_rights, "text_rx") != 0) {
+                        rx_rights, "text_rx", (seL4_Word)page) != 0) {
                     return -1;
                 }
                 printf("HIOS_SERVICE_SEGMENT_PAGE role=%s name=text_rx page=%zu vaddr=0x%" PRIxPTR "\n",
