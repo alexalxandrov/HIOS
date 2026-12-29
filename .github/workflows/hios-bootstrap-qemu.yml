@@ -416,7 +416,7 @@ jobs:
             'HIOS_CHILD_GUARD_FAULT label=5'
             'HIOS_CHILD_VSPACE_CLEANUP revoke_frames=0 unmap_page_tables=0 release_asid=1'
             'HIOS_SERVICE_MONITOR label=0x48495354'
-            'HIOS_VFS_PRIVATE_STORE_MAP_PASS vaddr=0x614000 rw_nx=1 owner=vfs_tcb only=1'
+            'HIOS_VFS_PRIVATE_STORE_MAP_PASS vaddr=0x640000 rw_nx=1 owner=vfs_tcb only=1'
             'HIOS_VFS_PRIVATE_RECOVERY_STORE_PASS frame_bytes=4096 capacity=192 copy_only=1 scrub=1 synthetic_probe=1'
             'HIOS_VFS_BLOCK_SERVICE_INTEGRATION_PASS endpoint_cspace_slot=7 badge=0xd20 session_rights=READ_INFO shared_frame_alias=private call=1'
             'HIOS_VFS_PRIVATE_STORE_ACCESS_DENIED label=5'
@@ -566,7 +566,7 @@ jobs:
                 exit 1
               fi
             done
-            if ! grep -Eq 'HIOS_SUPERVISOR_EVENT type=vm_fault .*addr=0x614000 prefetch=0' "$serial_log"; then
+            if ! grep -Eq 'HIOS_SUPERVISOR_EVENT type=vm_fault .*addr=0x640000 prefetch=0' "$serial_log"; then
               echo "Cold QEMU run $run_index/10 did not report the expected client VM fault at the VFS-private snapshot page"
               exit 1
             fi
