@@ -142,6 +142,7 @@ static void retire_directory_slot(hios_vfs_rpc_dir_slot_t *directory)
     directory->namespace_directory = 0u;
     directory->owner_generation = 0u;
     directory->owner_slot = 0u;
+    directory->scope_mount_id = 0u;
     if (directory->generation == HIOS_VFS_RPC_HANDLE_GENERATION_MAX) {
         directory->retired = 1u;
     } else {
@@ -167,6 +168,7 @@ static void retire_file_slot(hios_vfs_rpc_file_slot_t *file)
     file->owner_slot = 0u;
     file->open_mode = 0u;
     file->size = 0u;
+    file->scope_mount_id = 0u;
     if (file->generation == HIOS_VFS_RPC_HANDLE_GENERATION_MAX) {
         file->retired = 1u;
     } else {
@@ -213,6 +215,20 @@ hios_vfs_status_t hios_vfs_rpc_grant_client(
     hios_vfs_rpc_server_t *server, uint64_t trusted_badge,
     uint32_t rights, hios_vfs_rpc_session_t *session_out)
 {
+    if (!server_valid(server)) return HIOS_VFS_BAD_ARGUMENT;
+    hios_vfs_mount_id_t mount_id = 0u;
+    const hios_vfs_status_t status = hios_vfs_namespace_default_mount_id(
+        server->namespace_ref, &mount_id);
+    if (status != HIOS_VFS_OK) return status;
+    return hios_vfs_rpc_grant_client_scoped(
+        server, trusted_badge, rights, mount_id, session_out);
+}
+
+hios_vfs_status_t hios_vfs_rpc_grant_client_scoped(
+    hios_vfs_rpc_server_t *server, uint64_t trusted_badge,
+    uint32_t rights, hios_vfs_mount_id_t scope_mount_id,
+    hios_vfs_rpc_session_t *session_out)
+{
     if (!server_valid(server) || trusted_badge == 0u ||
         session_out == NULL || rights == 0u ||
         (rights & ~HIOS_VFS_RPC_RIGHT_ALL) != 0u ||
@@ -220,7 +236,9 @@ hios_vfs_status_t hios_vfs_rpc_grant_client(
                               session_out, sizeof(*session_out)) ||
         memory_ranges_overlap(server->namespace_ref,
                               sizeof(*server->namespace_ref),
-                              session_out, sizeof(*session_out)))
+                              session_out, sizeof(*session_out)) ||
+        hios_vfs_namespace_mount_id_valid(
+            server->namespace_ref, scope_mount_id) != HIOS_VFS_OK)
         return HIOS_VFS_BAD_ARGUMENT;
 
     uint32_t free_slot = HIOS_VFS_RPC_MAX_CLIENTS;
@@ -239,9 +257,10 @@ hios_vfs_status_t hios_vfs_rpc_grant_client(
     client->badge = trusted_badge;
     client->last_sequence = 0u;
     client->rights = rights;
+    client->scope_mount_id = scope_mount_id;
     client->active = 1u;
     *session_out = make_token(client->generation, free_slot);
-    return HIOS_VFS_OK;
+    return HIOS_VFS_RPC_OK;
 }
 
 hios_vfs_status_t hios_vfs_rpc_revoke_client(
@@ -283,6 +302,7 @@ hios_vfs_status_t hios_vfs_rpc_revoke_client(
     client->badge = 0u;
     client->rights = 0u;
     client->last_sequence = 0u;
+    client->scope_mount_id = 0u;
     if (client->generation == UINT32_MAX) {
         client->retired = 1u;
     } else {
@@ -381,11 +401,46 @@ static hios_vfs_rpc_status_t validate_request(
     return HIOS_VFS_RPC_OK;
 }
 
+static uint32_t client_open_handles(
+    const hios_vfs_rpc_server_t *server, uint32_t owner_slot,
+    uint32_t owner_generation)
+{
+    uint32_t count = 0u;
+    for (uint32_t i = 0u; i < HIOS_VFS_NS_MAX_HANDLES; ++i) {
+        const hios_vfs_rpc_file_slot_t *file = &server->files[i];
+        const hios_vfs_rpc_dir_slot_t *directory = &server->directories[i];
+        if (file->active && file->owner_slot == owner_slot &&
+            file->owner_generation == owner_generation)
+            ++count;
+        if (directory->active && directory->owner_slot == owner_slot &&
+            directory->owner_generation == owner_generation)
+            ++count;
+    }
+    return count;
+}
+
+static hios_vfs_status_t check_client_path_scope(
+    const hios_vfs_rpc_server_t *server,
+    const hios_vfs_rpc_client_slot_t *client,
+    const char *path, size_t path_length)
+{
+    hios_vfs_mount_id_t resolved_mount = 0u;
+    const hios_vfs_status_t status = hios_vfs_namespace_path_mount_id(
+        server->namespace_ref, path, path_length, &resolved_mount);
+    if (status != HIOS_VFS_OK) return status;
+    return resolved_mount == client->scope_mount_id
+        ? HIOS_VFS_OK : HIOS_VFS_PERMISSION_DENIED;
+}
+
 static hios_vfs_status_t allocate_rpc_file(
     hios_vfs_rpc_server_t *server, uint32_t owner_slot,
     uint32_t owner_generation, hios_vfs_file_t namespace_file,
-    uint32_t open_mode, uint64_t file_size, uint64_t *rpc_file_out)
+    uint32_t open_mode, uint64_t file_size, uint64_t scope_mount_id,
+    uint64_t *rpc_file_out)
 {
+    if (client_open_handles(server, owner_slot, owner_generation) >=
+        HIOS_VFS_RPC_CLIENT_MAX_HANDLES)
+        return HIOS_VFS_NO_CAPACITY;
     for (uint32_t i = 0; i < HIOS_VFS_NS_MAX_HANDLES; ++i) {
         hios_vfs_rpc_file_slot_t *file = &server->files[i];
         if (file->active || file->retired) continue;
@@ -394,6 +449,7 @@ static hios_vfs_status_t allocate_rpc_file(
         file->owner_generation = owner_generation;
         file->open_mode = open_mode;
         file->size = file_size;
+        file->scope_mount_id = scope_mount_id;
         file->active = 1u;
         *rpc_file_out = make_handle_token(file->generation, i, 0);
         return HIOS_VFS_OK;
@@ -404,14 +460,18 @@ static hios_vfs_status_t allocate_rpc_file(
 static hios_vfs_status_t allocate_rpc_directory(
     hios_vfs_rpc_server_t *server, uint32_t owner_slot,
     uint32_t owner_generation, hios_vfs_dir_t namespace_directory,
-    uint64_t *rpc_directory_out)
+    uint64_t scope_mount_id, uint64_t *rpc_directory_out)
 {
+    if (client_open_handles(server, owner_slot, owner_generation) >=
+        HIOS_VFS_RPC_CLIENT_MAX_HANDLES)
+        return HIOS_VFS_NO_CAPACITY;
     for (uint32_t i = 0; i < HIOS_VFS_NS_MAX_HANDLES; ++i) {
         hios_vfs_rpc_dir_slot_t *directory = &server->directories[i];
         if (directory->active || directory->retired) continue;
         directory->namespace_directory = namespace_directory;
         directory->owner_slot = (uint8_t)owner_slot;
         directory->owner_generation = owner_generation;
+        directory->scope_mount_id = scope_mount_id;
         directory->active = 1u;
         *rpc_directory_out = make_handle_token(directory->generation, i, 1);
         return HIOS_VFS_OK;
@@ -466,6 +526,24 @@ hios_vfs_rpc_status_t hios_vfs_rpc_dispatch(
     client->last_sequence = snapshot.sequence;
 
     hios_vfs_status_t status = HIOS_VFS_PERMISSION_DENIED;
+    if (snapshot.path_length != 0u) {
+        status = check_client_path_scope(
+            server, client, (const char *)snapshot.path, snapshot.path_length);
+        if (status != HIOS_VFS_OK) {
+            response->status = status;
+            return HIOS_VFS_RPC_OK;
+        }
+    }
+    if (snapshot.path2_length != 0u) {
+        status = check_client_path_scope(
+            server, client, (const char *)snapshot.path2,
+            snapshot.path2_length);
+        if (status != HIOS_VFS_OK) {
+            response->status = status;
+            return HIOS_VFS_RPC_OK;
+        }
+    }
+    status = HIOS_VFS_PERMISSION_DENIED;
     switch (snapshot.opcode) {
     case HIOS_VFS_RPC_OP_STAT:
         if ((client->rights & HIOS_VFS_RPC_RIGHT_STAT) == 0u)
@@ -512,7 +590,8 @@ hios_vfs_rpc_status_t hios_vfs_rpc_dispatch(
             if (status != HIOS_VFS_OK) break;
             status = allocate_rpc_file(
                 server, client_slot, client->generation, namespace_file,
-                snapshot.open_mode, node.size, &response->file);
+                snapshot.open_mode, node.size,
+                client->scope_mount_id, &response->file);
             if (status != HIOS_VFS_OK) {
                 (void)hios_vfs_namespace_close(
                     server->namespace_ref, namespace_file);
@@ -544,7 +623,9 @@ hios_vfs_rpc_status_t hios_vfs_rpc_dispatch(
                 status = HIOS_VFS_CORRUPT;
                 break;
             }
-            if ((server->files[file_slot].open_mode & HIOS_VFS_OPEN_READ) == 0u) {
+            if (server->files[file_slot].scope_mount_id !=
+                    client->scope_mount_id ||
+                (server->files[file_slot].open_mode & HIOS_VFS_OPEN_READ) == 0u) {
                 status = HIOS_VFS_PERMISSION_DENIED;
                 break;
             }
@@ -569,6 +650,11 @@ hios_vfs_rpc_status_t hios_vfs_rpc_dispatch(
             if (file_status != HIOS_VFS_RPC_OK) {
                 status = file_status == HIOS_VFS_RPC_NOT_OWNER
                     ? HIOS_VFS_PERMISSION_DENIED : HIOS_VFS_STALE_HANDLE;
+                break;
+            }
+            if (server->files[file_slot].scope_mount_id !=
+                client->scope_mount_id) {
+                status = HIOS_VFS_PERMISSION_DENIED;
                 break;
             }
             status = close_file_slot(server, &server->files[file_slot]);
@@ -596,7 +682,8 @@ hios_vfs_rpc_status_t hios_vfs_rpc_dispatch(
             if (status != HIOS_VFS_OK) break;
             status = allocate_rpc_directory(
                 server, client_slot, client->generation,
-                namespace_directory, &response->file);
+                namespace_directory, client->scope_mount_id,
+                &response->file);
             if (status != HIOS_VFS_OK) {
                 (void)hios_vfs_namespace_closedir(
                     server->namespace_ref, namespace_directory);
@@ -619,6 +706,11 @@ hios_vfs_rpc_status_t hios_vfs_rpc_dispatch(
             if (directory_status != HIOS_VFS_RPC_OK) {
                 status = directory_status == HIOS_VFS_RPC_NOT_OWNER
                     ? HIOS_VFS_PERMISSION_DENIED : HIOS_VFS_STALE_HANDLE;
+                break;
+            }
+            if (server->directories[directory_slot].scope_mount_id !=
+                client->scope_mount_id) {
+                status = HIOS_VFS_PERMISSION_DENIED;
                 break;
             }
             response->file = snapshot.file;
@@ -648,6 +740,11 @@ hios_vfs_rpc_status_t hios_vfs_rpc_dispatch(
             if (directory_status != HIOS_VFS_RPC_OK) {
                 status = directory_status == HIOS_VFS_RPC_NOT_OWNER
                     ? HIOS_VFS_PERMISSION_DENIED : HIOS_VFS_STALE_HANDLE;
+                break;
+            }
+            if (server->directories[directory_slot].scope_mount_id !=
+                client->scope_mount_id) {
+                status = HIOS_VFS_PERMISSION_DENIED;
                 break;
             }
             status = close_directory_slot(
@@ -692,7 +789,8 @@ hios_vfs_rpc_status_t hios_vfs_rpc_dispatch(
                 break;
             }
             hios_vfs_rpc_file_slot_t *file = &server->files[file_slot];
-            if ((file->open_mode & HIOS_VFS_OPEN_WRITE) == 0u) {
+            if (file->scope_mount_id != client->scope_mount_id ||
+                (file->open_mode & HIOS_VFS_OPEN_WRITE) == 0u) {
                 status = HIOS_VFS_PERMISSION_DENIED;
                 break;
             }

@@ -137,6 +137,8 @@ static void request_init(hios_vfs_rpc_request_t *request,
     request->opcode = (uint32_t)opcode;
     request->sequence = sequence;
     request->session = session;
+    if (opcode == HIOS_VFS_RPC_OP_OPEN)
+        request->open_mode = HIOS_VFS_OPEN_READ;
 }
 
 static void request_path(hios_vfs_rpc_request_t *request,

@@ -14,6 +14,7 @@
 #endif
 #define HIOS_VFS_RPC_MAX_READ_BYTES 256u
 #define HIOS_VFS_RPC_MAX_WRITE_BYTES 1024u
+#define HIOS_VFS_RPC_CLIENT_MAX_HANDLES 4u
 
 #define HIOS_VFS_RPC_RIGHT_STAT     (UINT32_C(1) << 0)
 #define HIOS_VFS_RPC_RIGHT_OPEN     (UINT32_C(1) << 1)
@@ -128,6 +129,7 @@ typedef struct {
     uint32_t rights;
     uint8_t active;
     uint8_t retired;
+    uint64_t scope_mount_id;
 } hios_vfs_rpc_client_slot_t;
 
 typedef struct {
@@ -139,6 +141,7 @@ typedef struct {
     uint8_t retired;
     uint32_t open_mode;
     uint64_t size;
+    uint64_t scope_mount_id;
 } hios_vfs_rpc_file_slot_t;
 
 typedef struct {
@@ -148,6 +151,7 @@ typedef struct {
     uint8_t owner_slot;
     uint8_t active;
     uint8_t retired;
+    uint64_t scope_mount_id;
 } hios_vfs_rpc_dir_slot_t;
 
 typedef struct {
@@ -174,6 +178,14 @@ hios_vfs_rpc_status_t hios_vfs_rpc_server_init(
 hios_vfs_status_t hios_vfs_rpc_grant_client(
     hios_vfs_rpc_server_t *server, uint64_t trusted_badge,
     uint32_t rights, hios_vfs_rpc_session_t *session_out);
+
+/* Bind the session to one mounted namespace root; path operations cannot
+ * cross this mount generation even if the client has the corresponding
+ * operation right. This is trusted control-plane state. */
+hios_vfs_status_t hios_vfs_rpc_grant_client_scoped(
+    hios_vfs_rpc_server_t *server, uint64_t trusted_badge,
+    uint32_t rights, hios_vfs_mount_id_t scope_mount_id,
+    hios_vfs_rpc_session_t *session_out);
 
 /* session_out must be disjoint from server/namespace storage. */
 /* Revocation closes every RPC-owned namespace handle before retiring session. */

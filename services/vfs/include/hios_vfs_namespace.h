@@ -160,6 +160,15 @@ hios_vfs_status_t hios_vfs_namespace_mount(
 hios_vfs_status_t hios_vfs_namespace_unmount(
     hios_vfs_namespace_t *ns, hios_vfs_mount_id_t mount_id);
 
+/* Trusted mount identity helpers for VFS session confinement. */
+hios_vfs_status_t hios_vfs_namespace_default_mount_id(
+    const hios_vfs_namespace_t *ns, hios_vfs_mount_id_t *mount_id);
+hios_vfs_status_t hios_vfs_namespace_mount_id_valid(
+    const hios_vfs_namespace_t *ns, hios_vfs_mount_id_t mount_id);
+hios_vfs_status_t hios_vfs_namespace_path_mount_id(
+    const hios_vfs_namespace_t *ns, const char *path, size_t path_length,
+    hios_vfs_mount_id_t *mount_id);
+
 /* result must be disjoint from namespace and path; unchanged on failure. */
 hios_vfs_status_t hios_vfs_namespace_stat(
     const hios_vfs_namespace_t *ns, const char *path, size_t path_length,

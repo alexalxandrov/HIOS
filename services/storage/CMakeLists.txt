@@ -136,6 +136,15 @@ if(BUILD_TESTING)
   target_include_directories(hios-vfs-rpc-test PRIVATE include ../../services/storage/include ../../services/vfs/include)
   target_compile_options(hios-vfs-rpc-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
   add_test(NAME hios-vfs-rpc-policy COMMAND hios-vfs-rpc-test)
+  add_executable(hios-vfs-rw-rpc-test
+    ../../tests/c/hios_vfs_rw_rpc_test.c
+    ../../services/vfs/src/hios_vfs_namespace.c
+    ../../services/vfs/src/hios_vfs_rpc.c)
+  target_include_directories(hios-vfs-rw-rpc-test PRIVATE
+    include ../../services/storage/include ../../services/vfs/include)
+  target_compile_options(hios-vfs-rw-rpc-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
+  add_test(NAME hios-vfs-writable-rpc COMMAND hios-vfs-rw-rpc-test)
+
   add_executable(hios-vfs-recovery-store-test
     ../../tests/c/hios_vfs_recovery_store_test.c
     ../../services/vfs/src/hios_vfs_recovery_store.c)
