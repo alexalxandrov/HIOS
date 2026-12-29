@@ -5890,7 +5890,9 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     puts("HIOS_VFS_SERVICE_REVOKED tcb_deleted=1 cspace_deleted=1 vspace_unmapped=1 endpoint_revoked=1 source_untyped_restored=1");
     if (hios_supervisor_transition(server_state, HIOS_SUPERVISOR_STOPPED) != 0 ||
         hios_supervisor_transition(client_state, HIOS_SUPERVISOR_STOPPED) != 0 ||
-        hios_supervisor_transition(&vfs_state, HIOS_SUPERVISOR_STOPPED) != 0) {
+        hios_supervisor_transition(&vfs_state, HIOS_SUPERVISOR_STOPPED) != 0 ||
+        (block_grant != NULL &&
+         hios_supervisor_transition(&fs_state, HIOS_SUPERVISOR_STOPPED) != 0)) {
         HIOS_SERVICE_FAIL_CLEANUP();
     }
 
