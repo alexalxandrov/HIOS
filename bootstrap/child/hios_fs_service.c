@@ -695,7 +695,7 @@ void hios_fs_service_loop(seL4_Word generation,seL4_Word flags)
   store,4096u,(void *)(uintptr_t)HIOS_FS_SERVICE_PRIVATE_WORKSPACE_VADDR,4096u,
   (void *)(uintptr_t)HIOS_FS_SERVICE_PRIVATE_IO_VADDR,4096u);
  if(mounted!=0)hios_fs_rpc_fail(page,mounted);
- hios_fs_active_ops=hios_vfs_ext4_backend_rw(&hios_fs_service_ext4_backend_context);
+ hios_fs_active_ops=hios_vfs_ext4_backend_rw_core(&hios_fs_service_ext4_backend_context);
  hios_fs_active_context=&hios_fs_service_ext4_backend_context;
  if(!hios_fs_active_ops||!hios_fs_active_ops->stat||!hios_fs_active_ops->read||
     !hios_fs_active_ops->create||!hios_fs_active_ops->write||
