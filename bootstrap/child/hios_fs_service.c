@@ -42,8 +42,6 @@ typedef struct {
     uint8_t recovery_mode;
     uint8_t reserved[3];
 } hios_vfs_block_transport_t;
-static hios_vfs_namespace_t hios_fs_service_namespace;
-static hios_vfs_rpc_server_t hios_fs_service_rpc;
 static hios_vfs_block_transport_t hios_fs_service_block_transport;
 static hios_block_device_t hios_fs_service_block_device;
 static hios_ext4_volume_t hios_fs_service_ext4_volume;
@@ -506,17 +504,20 @@ static hios_vfs_status_t hios_fs_rpc_dispatch(hios_fs_rpc_shared_page_t *p)
  switch(p->opcode){
  case HIOS_FS_RPC_OP_STAT:
   s=o->stat?o->stat(c,path,p->path_length,&node):HIOS_VFS_UNSUPPORTED;
-  if(s==HIOS_VFS_OK)p->node=node;break;
+  if(s==HIOS_VFS_OK) p->node=node;
+  break;
  case HIOS_FS_RPC_OP_READ:
   s=o->read?o->read(c,path,p->path_length,p->offset,p->data,p->capacity,&read):HIOS_VFS_UNSUPPORTED;
-  if(s==HIOS_VFS_OK)p->bytes_read=(uint32_t)read;break;
+  if(s==HIOS_VFS_OK) p->bytes_read=(uint32_t)read;
+  break;
  case HIOS_FS_RPC_OP_OPENDIR:
   s=o->opendir&&p->state_bytes==HIOS_FS_RPC_STATE_BYTES?
     o->opendir(c,path,p->path_length,p->state,p->state_bytes):HIOS_VFS_UNSUPPORTED;break;
  case HIOS_FS_RPC_OP_READDIR:
   s=o->readdir&&p->state_bytes==HIOS_FS_RPC_STATE_BYTES?
     o->readdir(c,path,p->path_length,p->state,&dirent):HIOS_VFS_UNSUPPORTED;
-  if(s==HIOS_VFS_OK)p->dirent=dirent;break;
+  if(s==HIOS_VFS_OK) p->dirent=dirent;
+  break;
  case HIOS_FS_RPC_OP_CLOSEDIR:
   s=o->closedir&&p->state_bytes==HIOS_FS_RPC_STATE_BYTES?
     o->closedir(c,p->state,p->state_bytes):HIOS_VFS_UNSUPPORTED;break;
