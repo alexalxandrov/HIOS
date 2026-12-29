@@ -1,34 +1,27 @@
-## 2026-12-29 — FS-06 capability-safe writable VFS: IN PROGRESS (runtime write path not qualified)
+## 2026-12-29 — FS-06 capability-safe writable VFS: IN PROGRESS (exact-head runtime qualification pending)
 
 Implementation branch: `feature/fs01-isolated-vfs-20261227`.  
-Latest source head reviewed: `02a1fe6c9fcafa70d4e1fefa8abe439ad2f09122`.  
-Draft PR: [#120](https://github.com/alexalxandrov/HIOS/pull/120) (open; not merged; PR title/scope remains FS-01–FS-05).
+Latest source head reviewed: `2620f42a9fe018aa348d77ae20cc94a29cb7be27`.  
+Draft PR: [#120](https://github.com/alexalxandrov/HIOS/pull/120) (open; not merged; title still reflects FS-01–FS-05).
 
-### Implemented and independently evidenced
+### Implemented in the runtime path
 
-- VFS RPC v2 defines CREATE, MKDIR, WRITE, APPEND, TRUNCATE, RENAME, UNLINK, RMDIR and SYNC, explicit open modes and rights, generation-bound sessions/handles, revocation and namespace checks.
-- Host-side integration runs writable VFS RPC through the HIOS ext4/JBD2 writer and exercises create/write/readback/append/truncate/rename/delete/directory operations and sync. This is host-side evidence only.
-- An isolated FS-service implementation exists in source: FS RPC dispatcher, VFS↔FS proxy, separate role, CSpace/VSpace allocation, resource-ledger row, Supervisor lifecycle registration/teardown and a conditional FS-TCB startup path.
-- Block TCB has distinct full, read-only, VFS-read and temporary VFS-recovery sessions. The recovery session is sealed after replay.
-- Bootstrap fixes made during this review: server-private marker address alignment (`d0101b4`); resource-accounting expectations for the Block and FS rows (`7ac9cfd`, `7fc6457`, `d65a583`, `d36d98e`); control-pool quota verifier alignment (`4ccebec`); grouped RX-frame rollback with retry-safe partial-unmap tracking (`02a1fe6`).
+- The Block TCB now maps a bounded disposable 96KiB volatile RAM volume and a separate 96KiB durable image. Its provider accepts arbitrary in-range 512-byte sector reads/writes; FLUSH copies the complete volatile image to the durable image. Physical disks and device MMIO are not involved.
+- The Block TCB issues a dedicated VFS writer session with READ+WRITE+FLUSH+INFO rights, separate from the read-only VFS session and the temporary recovery session. It is reached through a distinct endpoint and badge `0xf40`.
+- FS CSpace owns distinct slots for read (7), recovery (8) and writer (9). Recovery is sealed/revoked before the writer transport is initialized. The FS service uses the post-recovery read session for reads and the dedicated writer session for writes/FLUSH.
+- The child payload links `hios_ext4_write.c`. The isolated FS TCB initializes `hios_vfs_ext4_backend_init_rw()` with private writer workspace (16KiB), two independent bounded JBD2 plan arrays and a replacement buffer (4KiB), each mapped only in the FS VSpace.
+- FS RPC SYNC now clears its path fields, runs the ext4/JBD2 sync barrier, unmounts, reopens the journal reader, performs a clean remount and reinitializes the writable backend.
+- QEMU client test code now exercises CREATE → OPEN_WRITE → WRITE → CLOSE → SYNC/remount → OPEN_READ/READ-back. A separate read-only VFS client attempts CREATE and must receive `PERMISSION_DENIED`. Replay and peer-session denial tests remain in the same bounded endpoint run.
 
-### Runtime acceptance gaps — FS-06 remains OPEN
+### Exact-head CI and remaining exit gate
 
-1. **FS TCB is not in the ordinary Supervisor lifecycle.** The regular lifecycle path calls `run_two_service_ipc_experiment(..., NULL)`; FS startup is conditional on a Block grant supplied by the separate Block-service experiment. Ordinary boot does not yet prove a resident FS service servicing normal VFS requests.
-2. **The mounted FS backend is read-only.** `hios_fs_service_ext4_mount()` constructs a Block device with a read callback, recovers using a temporary RW recovery session, seals/revokes that session, and then the FS loop chooses `hios_vfs_ext4_backend()`, not `hios_vfs_ext4_backend_rw()`. The live FS TCB therefore does not expose the declared mutation operations.
-3. **Runtime does not link the ext4/JBD2 writer.** `bootstrap/child/CMakeLists.txt` includes `hios_ext4.c` and `hios_jbd2.c`, but not `hios_ext4_write.c` or the formatter. The writable backend and writer are host-tested only.
-4. **Block TCB is not a generic writable volume.** Its provider synthesizes a 96-block ext4 recovery fixture (192 × 512-byte sectors), and its write callback accepts only a small set of recovery-specific transitions. It does not retain arbitrary filesystem data/metadata blocks across ordinary requests and FLUSH.
-5. **No dedicated long-lived FS RW+FLUSH capability exists.** The temporary recovery grant is intentionally revoked after mount; the post-recovery VFS grant is READ+INFO only. The FS TCB needs its own bounded RW+FLUSH grant, separate from recovery and VFS client authority.
-6. **End-to-end runtime exit gate is unmet.** There is no passing QEMU sequence proving ordinary VFS→FS→Block CREATE/WRITE→READ-back, durable SYNC, clean remount and journal recovery on a general writable disposable RAM image. Denied cross-client access, stale-generation rejection, revocation and teardown must be demonstrated on that same path.
+- At `2620f42a9fe018aa348d77ae20cc94a29cb7be27`, Python/Host Tests [#52589290200](https://github.com/alexalxandrov/HIOS/actions/runs/52589290200), Resource Accounting [#52589289926](https://github.com/alexalxandrov/HIOS/actions/runs/52589289926), and seL4 refinement workflow [#52589289923](https://github.com/alexalxandrov/HIOS/actions/runs/52589289923) report **PASS**. The X64 formal-proof checkpoint is not claimed.
+- Exact-head Storage Host Core [#52589289927](https://github.com/alexalxandrov/HIOS/actions/runs/52589289927), QEMU [#52589289952](https://github.com/alexalxandrov/HIOS/actions/runs/52589289952), and UEFI/OVMF [#52589289957](https://github.com/alexalxandrov/HIOS/actions/runs/52589289957) were still running when this entry was refreshed.
+- The QEMU workflow now requires the writer-session, writable-backend, remount, create/write/readback and read-only-denial markers. A green boot marker alone is insufficient; the exact runtime markers and ten cold boots must pass.
+- The implementation remains deliberately bounded to the seeded 96-block, one-group ext4 RAM image and the FS-05 writer profile (root-level files; up to four 1KiB data blocks per file). This does not claim general-purpose ext4 compatibility, hardware storage support, power-loss persistence across destruction of the Block TCB's RAM backing, or formal verification.
+- The Block/FS integration runs from the normal boot's resident-Supervisor lifecycle through the Block Service experiment, which launches the VFS and FS TCBs with the delegated Block grant. The earlier fixture-only Supervisor cycles still run without a Block grant; the FS runtime acceptance is the subsequent supervised Block-backed cycle.
 
-### Exact-head CI and runtime state
-
-- At `02a1fe6c9fcafa70d4e1fefa8abe439ad2f09122`, Python/Host Tests, Resource Accounting Host Tests, Storage Host Core, and seL4 X64 refinement workflows reported **PASS**.
-- Exact-head QEMU run [#52562827988](https://github.com/alexalxandrov/HIOS/actions/runs/52562827988) was still running when this entry was updated. Exact-head UEFI/OVMF run [#52562828016](https://github.com/alexalxandrov/HIOS/actions/runs/52562828016) was also still running. These are boot/lifecycle checks, not proof of writable FS functionality.
-- At the immediately preceding source head `4ccebec0f4a6da42ebdefba79cb792c563a90f83`, QEMU got through the two-service/VFS cycles but failed in Block TCB setup when the 64-action rollback journal filled. Commit `02a1fe6` groups RX-page unmaps into one retry-safe action; its exact-head QEMU result is pending and must be reviewed before relying on this change.
-- Historical QEMU/UEFI successes under FS-05 and earlier are not exact-head FS-06 acceptance evidence.
-
-**FS-06 status: IN PROGRESS — do not mark COMPLETE.** Close only after (a) the FS TCB is part of the normal boot/service lifecycle, (b) it receives a dedicated bounded RW+FLUSH Block capability after recovery without inheriting VFS client authority, (c) Block TCB provides a general durable disposable RAM volume, (d) the FS TCB links and runs the writable ext4/JBD2 backend with private manifests/workspaces, and (e) one exact commit passes host, resource, QEMU, UEFI and refinement workflows plus runtime create/write/readback/sync/remount/recovery and denial/revocation tests. Scope remains QEMU/RAM-only; no physical disk, NVMe, DMA/IRQ/MMIO/PCI, EFI or firmware operation is part of this phase.
+**FS-06 status: IN PROGRESS — not closed yet.** Close only after the exact-head Storage Host Core, QEMU and UEFI workflows pass and the required runtime markers prove the writable VFS path, durable FLUSH, clean remount/readback, read-only client denial, replay rejection, revocation and teardown. Scope remains disposable QEMU/RAM only; no physical disk, NVMe, DMA/IRQ/MMIO/PCI, EFI or firmware operation is part of this phase.
 
 ---
 
