@@ -240,7 +240,7 @@ static int hios_vfs_service_initialize(
                 HIOS_VFS_SERVICE_FS_ENDPOINT_SLOT,
                 HIOS_VFS_SERVICE_FS_SHARED_VADDR) != 0)
             return -21;
-        backend_ops = hios_fs_service_proxy_backend();
+        backend_ops = hios_fs_service_proxy_backend_core();
         backend_context = (void *)&hios_vfs_service_fs_proxy;
     }
 
@@ -255,9 +255,7 @@ static int hios_vfs_service_initialize(
         return -41;
     const uint32_t read_only_rights =
         HIOS_VFS_RPC_RIGHT_STAT | HIOS_VFS_RPC_RIGHT_OPEN |
-        HIOS_VFS_RPC_RIGHT_READ | HIOS_VFS_RPC_RIGHT_CLOSE |
-        HIOS_VFS_RPC_RIGHT_OPENDIR | HIOS_VFS_RPC_RIGHT_READDIR |
-        HIOS_VFS_RPC_RIGHT_CLOSEDIR;
+        HIOS_VFS_RPC_RIGHT_READ | HIOS_VFS_RPC_RIGHT_CLOSE;
     if (hios_vfs_rpc_grant_client(
             &hios_vfs_service_rpc, HIOS_VFS_SERVICE_CLIENT_BADGE,
             read_only_rights, &sessions_out[0]) != HIOS_VFS_OK)
