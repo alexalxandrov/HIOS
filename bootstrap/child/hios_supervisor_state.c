@@ -9,6 +9,7 @@ static hios_supervisor_service_record_t *find_service(
     if (id == HIOS_SUPERVISOR_SERVICE_DISPLAY_ID) return &registry->services[2];
     if (id == HIOS_SUPERVISOR_SERVICE_VFS_ID) return &registry->services[3];
     if (id == HIOS_SUPERVISOR_SERVICE_BLOCK_ID) return &registry->services[4];
+    if (id == HIOS_SUPERVISOR_SERVICE_FS_ID) return &registry->services[5];
     return 0;
 }
 

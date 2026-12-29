@@ -4,7 +4,7 @@
 typedef unsigned long hios_resource_word_t;
 typedef unsigned char hios_resource_bool_t;
 _Static_assert(sizeof(hios_resource_word_t) == 8, "HIOS resource accounting requires x86_64 words");
-#define HIOS_RESOURCE_MAX_SERVICES 7u
+#define HIOS_RESOURCE_MAX_SERVICES 8u
 #define HIOS_RESOURCE_SERVER_ID 1u
 #define HIOS_RESOURCE_CLIENT_ID 2u
 #define HIOS_RESOURCE_SUPERVISOR_ID 3u
@@ -12,6 +12,7 @@ _Static_assert(sizeof(hios_resource_word_t) == 8, "HIOS resource accounting requ
 #define HIOS_RESOURCE_VFS_ID 5u
 #define HIOS_RESOURCE_DISPLAY_ID 6u
 #define HIOS_RESOURCE_BLOCK_ID 7u
+#define HIOS_RESOURCE_FS_ID 8u
 #define HIOS_RESOURCE_KIND_COUNT 7u
 #define HIOS_RESOURCE_TCB 0u
 #define HIOS_RESOURCE_CSPACE_SLOTS 1u
