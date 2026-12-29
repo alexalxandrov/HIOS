@@ -223,6 +223,7 @@ jobs:
             services/storage/src/hios_block_service.c \
             services/storage/src/hios_block_service_client.c \
             services/storage/src/hios_ext4.c services/storage/src/hios_jbd2.c \
+            services/storage/src/hios_ext4_write.c \
             services/vfs/src/hios_vfs_recovery_store.c \
             services/vfs/src/hios_vfs_recovery_capture.c \
             services/vfs/src/hios_vfs_recovery_replay.c \
@@ -261,6 +262,7 @@ jobs:
             tests/c/hios_vfs_ext4_backend_test.c \
             services/storage/src/hios_block.c services/storage/src/hios_ext4.c \
             services/storage/src/hios_jbd2.c \
+            services/storage/src/hios_ext4_write.c \
             services/vfs/src/hios_vfs_namespace.c \
             services/vfs/src/hios_vfs_ext4_backend.c \
             -o "$RUNNER_TEMP/hios-vfs-ext4-backend-sanitized"

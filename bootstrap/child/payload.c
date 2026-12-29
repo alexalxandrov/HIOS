@@ -8,6 +8,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include <sel4/sel4.h>
+#include <string.h>
 #include "hios_supervisor_protocol.h"
 #include "hios_supervisor_state.h"
 #include "hios_supervisor_ipc.h"
