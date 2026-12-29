@@ -12,18 +12,14 @@
 #define HIOS_BLOCK_TCB_ENDPOINT_SLOT 1u
 #define HIOS_BLOCK_TCB_SHARED_VADDR ((uintptr_t)0x00720000u)
 #define HIOS_BLOCK_TCB_CAP_TAG_ENDPOINT 4u
-#define HIOS_BLOCK_TCB_IMAGE_BLOCKS 1u
-#define HIOS_BLOCK_TCB_IMAGE_BYTES \
-    (HIOS_BLOCK_TCB_IMAGE_BLOCKS * HIOS_BLOCK_TCB_TEST_BLOCK_SIZE)
-
 #define HIOS_BLOCK_TCB_RECOVERY_DATA_DURABLE UINT32_C(0x01)
 #define HIOS_BLOCK_TCB_RECOVERY_JOURNAL_EMPTY UINT32_C(0x02)
 #define HIOS_BLOCK_TCB_RECOVERY_EXT4_CLEAN UINT32_C(0x04)
 #define HIOS_BLOCK_TCB_EXT4_RECOVER UINT32_C(0x0004)
 
 typedef struct {
-    uint8_t volatile_image[HIOS_BLOCK_TCB_IMAGE_BYTES];
-    uint8_t durable_image[HIOS_BLOCK_TCB_IMAGE_BYTES];
+    uint8_t *volatile_image;
+    uint8_t *durable_image;
     uint32_t recovery_volatile_flags;
     uint32_t recovery_durable_flags;
     uint32_t journal_sequence_volatile;
@@ -381,10 +377,9 @@ static hios_block_provider_status_t hios_block_tcb_read(
         lba >= HIOS_BLOCK_TCB_VOLUME_BLOCKS ||
         requested_bytes != HIOS_BLOCK_TCB_TEST_BLOCK_SIZE)
         return HIOS_BLOCK_PROVIDER_IO_ERROR;
-    if (lba == 0u)
-        memcpy(buffer, image->volatile_image, requested_bytes);
-    else
-        hios_block_tcb_make_ext4_sector(image, lba, buffer);
+    const size_t offset =
+        (size_t)lba * HIOS_BLOCK_TCB_TEST_BLOCK_SIZE;
+    memcpy(buffer, image->volatile_image + offset, requested_bytes);
     *completed_bytes = requested_bytes;
     return HIOS_BLOCK_PROVIDER_OK;
 }
@@ -401,63 +396,9 @@ static hios_block_provider_status_t hios_block_tcb_write(
         lba >= HIOS_BLOCK_TCB_VOLUME_BLOCKS)
         return HIOS_BLOCK_PROVIDER_IO_ERROR;
 
-    const uint8_t *bytes = buffer;
-    if (lba == 0u) {
-        /* Preserve the independent root-test scratch sector across replay. */
-        memcpy(image->volatile_image, buffer, requested_bytes);
-    } else if (lba == 18u) {
-        /* Stage the replayed file block; it becomes readable only after FLUSH. */
-        if (image->recovery_durable_flags != 0u ||
-            (image->recovery_volatile_flags &
-             HIOS_BLOCK_TCB_RECOVERY_DATA_DURABLE) != 0u)
-            return HIOS_BLOCK_PROVIDER_IO_ERROR;
-        memset(image->durable_image, 0, sizeof(image->durable_image));
-        memcpy(image->durable_image, bytes, 16u);
-        image->recovery_volatile_flags |=
-            HIOS_BLOCK_TCB_RECOVERY_DATA_DURABLE;
-    } else if (lba == 19u) {
-        if ((image->recovery_volatile_flags &
-             HIOS_BLOCK_TCB_RECOVERY_DATA_DURABLE) == 0u)
-            return HIOS_BLOCK_PROVIDER_IO_ERROR;
-        for (size_t i = 0u; i < requested_bytes; ++i)
-            if (bytes[i] != 0u) return HIOS_BLOCK_PROVIDER_IO_ERROR;
-    } else if (lba == 30u) {
-        const uint32_t start = hios_block_tcb_read_be32(bytes + 0x1cu);
-        const uint32_t sequence = hios_block_tcb_read_be32(bytes + 0x18u);
-        if ((image->recovery_durable_flags &
-             HIOS_BLOCK_TCB_RECOVERY_DATA_DURABLE) == 0u ||
-            (image->recovery_volatile_flags &
-             HIOS_BLOCK_TCB_RECOVERY_JOURNAL_EMPTY) != 0u ||
-            start != 0u || sequence < 8u)
-            return HIOS_BLOCK_PROVIDER_IO_ERROR;
-        image->journal_sequence_volatile = sequence;
-        image->recovery_volatile_flags |=
-            HIOS_BLOCK_TCB_RECOVERY_JOURNAL_EMPTY;
-    } else if (lba == 31u) {
-        if ((image->recovery_volatile_flags &
-             HIOS_BLOCK_TCB_RECOVERY_JOURNAL_EMPTY) == 0u)
-            return HIOS_BLOCK_PROVIDER_IO_ERROR;
-        for (size_t i = 0u; i < requested_bytes; ++i)
-            if (bytes[i] != 0u) return HIOS_BLOCK_PROVIDER_IO_ERROR;
-    } else if (lba == 2u) {
-        const uint32_t incompat = hios_block_tcb_read_le32(bytes + 0x60u);
-        if ((image->recovery_durable_flags &
-             HIOS_BLOCK_TCB_RECOVERY_JOURNAL_EMPTY) == 0u ||
-            (image->recovery_volatile_flags &
-             HIOS_BLOCK_TCB_RECOVERY_EXT4_CLEAN) != 0u ||
-            (incompat & HIOS_BLOCK_TCB_EXT4_RECOVER) != 0u)
-            return HIOS_BLOCK_PROVIDER_IO_ERROR;
-        image->recovery_volatile_flags |=
-            HIOS_BLOCK_TCB_RECOVERY_EXT4_CLEAN;
-    } else if (lba == 3u) {
-        if ((image->recovery_volatile_flags &
-             HIOS_BLOCK_TCB_RECOVERY_EXT4_CLEAN) == 0u)
-            return HIOS_BLOCK_PROVIDER_IO_ERROR;
-        for (size_t i = 0u; i < requested_bytes; ++i)
-            if (bytes[i] != 0u) return HIOS_BLOCK_PROVIDER_IO_ERROR;
-    } else {
-        return HIOS_BLOCK_PROVIDER_IO_ERROR;
-    }
+    const size_t offset =
+        (size_t)lba * HIOS_BLOCK_TCB_TEST_BLOCK_SIZE;
+    memcpy(image->volatile_image + offset, buffer, requested_bytes);
     *completed_bytes = requested_bytes;
     return HIOS_BLOCK_PROVIDER_OK;
 }
@@ -466,11 +407,11 @@ static hios_block_provider_status_t hios_block_tcb_flush(void *context)
 {
     hios_block_tcb_image_t *image = context;
     if (image == NULL) return HIOS_BLOCK_PROVIDER_IO_ERROR;
-    if (image->recovery_volatile_flags == 0u)
-        memcpy(image->durable_image, image->volatile_image,
-               sizeof(image->durable_image));
+    memcpy(image->durable_image, image->volatile_image,
+           HIOS_BLOCK_TCB_VOLUME_BYTES);
     image->recovery_durable_flags = image->recovery_volatile_flags;
     image->journal_sequence_durable = image->journal_sequence_volatile;
+    __asm__ volatile("mfence" ::: "memory");
     return HIOS_BLOCK_PROVIDER_OK;
 }
 
@@ -524,13 +465,24 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
     hios_block_tcb_image_t image;
     hios_block_provider_t provider;
     hios_block_service_t service;
-    memset(&image, 0x31, sizeof(image));
+    image.volatile_image =
+        (uint8_t *)(uintptr_t)HIOS_BLOCK_TCB_VOLUME_VOLATILE_VADDR;
+    image.durable_image =
+        (uint8_t *)(uintptr_t)HIOS_BLOCK_TCB_VOLUME_DURABLE_VADDR;
     image.recovery_volatile_flags = 0u;
     image.recovery_durable_flags = 0u;
     image.journal_sequence_volatile = 0u;
     image.journal_sequence_durable = 0u;
+    memset(image.volatile_image, 0, HIOS_BLOCK_TCB_VOLUME_BYTES);
+    memset(image.volatile_image, 0x31, HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
+    for (uint64_t lba = 1u; lba < HIOS_BLOCK_TCB_VOLUME_BLOCKS; ++lba) {
+        hios_block_tcb_make_ext4_sector(
+            &image, lba,
+            image.volatile_image +
+                (size_t)lba * HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
+    }
     memcpy(image.durable_image, image.volatile_image,
-           sizeof(image.durable_image));
+           HIOS_BLOCK_TCB_VOLUME_BYTES);
 
     memset(&provider, 0, sizeof(provider));
     provider.context = &image;
@@ -553,6 +505,7 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
     uint64_t read_session = 0u;
     uint64_t vfs_read_session = 0u;
     uint64_t vfs_recovery_session = 0u;
+    uint64_t vfs_write_session = 0u;
     const uint32_t rights = HIOS_BLOCK_SERVICE_RIGHT_INFO |
                             HIOS_BLOCK_SERVICE_RIGHT_READ |
                             HIOS_BLOCK_SERVICE_RIGHT_WRITE |
@@ -580,7 +533,12 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
             UINT64_C(0x48494f53564f4c31), 1u, 0u,
             HIOS_BLOCK_TCB_VOLUME_BLOCKS, rights,
             &vfs_recovery_session) !=
-        HIOS_BLOCK_SERVICE_OK)
+        HIOS_BLOCK_SERVICE_OK ||
+        hios_block_service_grant(
+            &service, HIOS_BLOCK_TCB_VFS_WRITE_CLIENT_BADGE,
+            UINT64_C(0x48494f53564f4c31), 1u, 0u,
+            HIOS_BLOCK_TCB_VOLUME_BLOCKS, rights,
+            &vfs_write_session) != HIOS_BLOCK_SERVICE_OK)
         hios_block_tcb_fail(shared, 3u);
 
     shared->magic = HIOS_BLOCK_TCB_PAGE_MAGIC;
@@ -589,6 +547,7 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
     shared->read_session = read_session;
     shared->vfs_read_session = vfs_read_session;
     shared->vfs_recovery_session = vfs_recovery_session;
+    shared->vfs_write_session = vfs_write_session;
     shared->vfs_recovery_sealed = 0u;
     shared->sequence = 0u;
     shared->data_bytes = HIOS_BLOCK_TCB_TEST_BLOCK_SIZE;
