@@ -15,7 +15,7 @@
 - **FS-03 — COMPLETE (100% engineering prototype gate):** internal Block Service policy and isolated TCB, volume-scoped INFO/READ/WRITE/FLUSH, host file-backed durability/fault fixture, QEMU and UEFI/OVMF acceptance.
 - **FS-04 — COMPLETE (research deliverable and owner decision):** candidate comparison completed; owner accepted ADR-0012, selecting one primary ext4 volume and rejecting littlefs.
 - **FS-05 — IN PROGRESS (70% engineering estimate; exit gate not met):** the 1KiB formatter supports up to 64 groups (512MiB), and the JBD2 writer now allocates a root-level regular file's inode and one data block within the same selected group. Create/unlink across a forced two-group fixture, remount/readback, ASan/UBSan, 7 FLUSH fault boundaries and 19 write fault boundaries pass at executable source `a105ead719c5e544b9cba2e720b2377ccec07f80` (Storage Host Core #52375019494). File contents remain capped at one 1KiB block and namespace mutations remain root-only. Runtime recovery remains unwired: the private page at `0x611000` is lifecycle-probed and then reused as mount workspace, not retained as a sealed JBD2 snapshot. The runtime Block Service grant is READ+INFO only and VFS RPC remains read-only. Overall FS-05 remains open pending broader file/directory mutation, persistent runtime recovery-before-mount, and standalone offline check/recovery tooling.
-- **FS-06–FS-10 — NOT STARTED.**
+- **FS-06 — IN PROGRESS (runtime writer integration implemented; exact-head QEMU/UEFI qualification pending). FS-07–FS-10 — NOT STARTED.**
 
 ### FS-05 read-only runtime integration checkpoint — 2026-12-28 (not phase completion)
 
@@ -366,7 +366,7 @@ Completed phase gates:
 5. **FS-04 — COMPLETE:** filesystem comparison and owner-accepted ADR-0012 selecting one primary ext4 volume; littlefs rejected.
 6. **FS-05 — COMPLETE (2026-12-29) for the bounded HIOS ext4/JBD2 profile:** formatter, multi-group allocation, bounded file/directory mutation, durable sync, clean unmount/remount, offline check/recovery and VFS recovery-before-mount integration. See [the exact FS-05 profile and evidence](HIOS-EXT4-WRITABLE-PROFILE-20261228.md), [ADR-0012](../adr/0012-writable-filesystem-format.md), and [the 2026-12-29 status record](../STATUS.md).
 
-**Next phase: FS-06 — capability-safe writable VFS and session integration.** The backend writer is not exposed to ordinary clients: public VFS RPC remains read-only until FS-06 adds create/write/truncate/rename/unlink/sync operations with explicit rights, generation-bound handles, namespace confinement, revocation cleanup and quotas.
+**Current phase: FS-06 — capability-safe writable VFS and session integration (IN PROGRESS).** Runtime code now wires a dedicated Block RW+FLUSH session to the isolated FS TCB, links the ext4/JBD2 writer, adds private writer workspaces/manifests, and includes a QEMU client scenario for create/write/sync/remount/readback plus a read-only-client denial test. The phase remains open until an exact-head QEMU run proves those runtime markers and the Storage Host Core, UEFI/OVMF and refinement gates pass. The volume remains a bounded disposable RAM image; this is not physical storage qualification.
 
 The current implementation is on `feature/fs01-isolated-vfs-20261227` in draft PR [#120](https://github.com/alexalxandrov/HIOS/pull/120); it is not merged into `main`. The latest exact-head Storage Host Core, QEMU, UEFI/OVMF, Python and Resource Accounting checks pass. The X64 proof checkpoint was skipped; this is not formal-verification evidence.
 
