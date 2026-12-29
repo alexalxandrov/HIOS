@@ -55,16 +55,16 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_CAP_TAG_ENDPOINT 4u
 #define HIOS_CHILD_CNODE_RADIX 4u
 #define HIOS_CHILD_CNODE_GUARD_BITS (seL4_WordBits - HIOS_CHILD_CNODE_RADIX)
-#define HIOS_CHILD_MAX_RX_PAGES 16u
+#define HIOS_CHILD_MAX_RX_PAGES 20u
 #define HIOS_CHILD_VSPACE_SLOT_COUNT (5u + HIOS_CHILD_MAX_RX_PAGES + 6u)
 #define HIOS_CHILD_IMAGE_BASE UINT64_C(0x00600000)
 #define HIOS_CHILD_PARENT_PT_ALIAS_BASE UINT64_C(0x00800000)
-#define HIOS_CHILD_RODATA_BASE UINT64_C(0x00610000)
-#define HIOS_CHILD_DATA_BASE UINT64_C(0x00611000)
-#define HIOS_CHILD_IMAGE_END UINT64_C(0x00612000)
+#define HIOS_CHILD_RODATA_BASE UINT64_C(0x00614000)
+#define HIOS_CHILD_DATA_BASE UINT64_C(0x00615000)
+#define HIOS_CHILD_IMAGE_END UINT64_C(0x00616000)
 #define HIOS_CHILD_MESSAGE_LABEL 0x48494f53u
 #define HIOS_CHILD_PRIORITY 100u
-#define HIOS_CHILD_TLS_BASE UINT64_C(0x00612000)
+#define HIOS_CHILD_TLS_BASE UINT64_C(0x00616000)
 #define HIOS_DISPLAY_SHARED_ROOT_VADDR ((seL4_Word)0x005b0000u)
 #define HIOS_DISPLAY_NOTIFICATION_BADGE ((seL4_Word)0xd15u)
 #define HIOS_SERVICE_DISPLAY_ROLE ((seL4_Word)4u)
@@ -2195,32 +2195,32 @@ static void __attribute__((no_stack_protector)) child_task_entry(void)
 
 #define HIOS_SERVICE_SLOT_COUNT 160u
 #define HIOS_SERVICE_SERVER_BASE 8u
-#define HIOS_SERVICE_SERVER_SLOT_COUNT 27u
-#define HIOS_SERVICE_CLIENT_BASE 35u
-#define HIOS_SERVICE_CLIENT_SLOT_COUNT 27u
-#define HIOS_SERVICE_NOTIFICATION_SLOT 62u
-#define HIOS_VFS_RPC_ENDPOINT_SLOT 63u
-#define HIOS_VFS_CNODE_SLOT 64u
-#define HIOS_VFS_TCB_SLOT 65u
-#define HIOS_SERVICE_VFS_BASE 66u
-#define HIOS_SERVICE_VFS_SLOT_COUNT 29u
-#define HIOS_VFS_SHARED_OWNER_SLOT 95u
-#define HIOS_VFS_STALE_HANDLE_SLOT 96u
-#define HIOS_VFS_SHARED_OWNER_2_SLOT 97u
-#define HIOS_VFS_SHARED_OWNER_2_VFS_SLOT 98u
-#define HIOS_FS_CNODE_SLOT 99u
-#define HIOS_FS_TCB_SLOT 100u
-#define HIOS_FS_RPC_ENDPOINT_SLOT 101u
-#define HIOS_FS_SHARED_OWNER_SLOT 102u
-#define HIOS_SERVICE_FS_BASE 103u
-#define HIOS_SERVICE_FS_SLOT_COUNT 34u
-#define HIOS_FS_SHARED_OWNER_VFS_COPY_SLOT 137u
+#define HIOS_SERVICE_SERVER_SLOT_COUNT 31u
+#define HIOS_SERVICE_CLIENT_BASE 39u
+#define HIOS_SERVICE_CLIENT_SLOT_COUNT 31u
+#define HIOS_SERVICE_NOTIFICATION_SLOT 70u
+#define HIOS_VFS_RPC_ENDPOINT_SLOT 71u
+#define HIOS_VFS_CNODE_SLOT 72u
+#define HIOS_VFS_TCB_SLOT 73u
+#define HIOS_SERVICE_VFS_BASE 74u
+#define HIOS_SERVICE_VFS_SLOT_COUNT 33u
+#define HIOS_VFS_SHARED_OWNER_SLOT 107u
+#define HIOS_VFS_STALE_HANDLE_SLOT 108u
+#define HIOS_VFS_SHARED_OWNER_2_SLOT 109u
+#define HIOS_VFS_SHARED_OWNER_2_VFS_SLOT 110u
+#define HIOS_FS_CNODE_SLOT 111u
+#define HIOS_FS_TCB_SLOT 112u
+#define HIOS_FS_RPC_ENDPOINT_SLOT 113u
+#define HIOS_FS_SHARED_OWNER_SLOT 114u
+#define HIOS_SERVICE_FS_BASE 115u
+#define HIOS_SERVICE_FS_SLOT_COUNT 38u
+#define HIOS_FS_SHARED_OWNER_VFS_COPY_SLOT 153u
 #define HIOS_FS_WRITER_WORKSPACE_FIRST_SLOT HIOS_SERVICE_VFS_SLOT_COUNT
 #define HIOS_FS_WRITER_WORKSPACE_PAGES 4u
 #define HIOS_FS_WRITER_REPLACEMENT_SLOT \
     (HIOS_FS_WRITER_WORKSPACE_FIRST_SLOT + HIOS_FS_WRITER_WORKSPACE_PAGES)
-#define HIOS_FS_WRITER_WORKSPACE_VADDR ((seL4_Word)0x00617000u)
-#define HIOS_FS_WRITER_REPLACEMENT_VADDR ((seL4_Word)0x0061b000u)
+#define HIOS_FS_WRITER_WORKSPACE_VADDR ((seL4_Word)0x00643000u)
+#define HIOS_FS_WRITER_REPLACEMENT_VADDR ((seL4_Word)0x00647000u)
 
 _Static_assert(HIOS_SERVICE_SERVER_BASE + HIOS_SERVICE_SERVER_SLOT_COUNT <=
                HIOS_SERVICE_CLIENT_BASE,
@@ -3936,7 +3936,7 @@ static int prepare_service_vspace(seL4_CPtr service_source,
             service_map_dispatch(ctx,
                 ctx->slots[HIOS_SVC_PRIVATE_WORKSPACE],
                 ctx->slots[HIOS_SVC_PML4],
-                (seL4_Word)0x00615000u, seL4_ReadWrite,
+                (seL4_Word)0x00641000u, seL4_ReadWrite,
                 "vfs_recovery_workspace_rw_nx") != 0 ||
             service_zero_dispatch(ctx,
                 ctx->slots[HIOS_SVC_PRIVATE_IO],
@@ -3944,13 +3944,13 @@ static int prepare_service_vspace(seL4_CPtr service_source,
             service_map_dispatch(ctx,
                 ctx->slots[HIOS_SVC_PRIVATE_IO],
                 ctx->slots[HIOS_SVC_PML4],
-                (seL4_Word)0x00616000u, seL4_ReadWrite,
+                (seL4_Word)0x00642000u, seL4_ReadWrite,
                 "vfs_recovery_io_rw_nx") != 0) {
             puts("HIOS_VFS_RECOVERY_WORKSPACE_MAP_ERROR");
             return -1;
         }
-        puts("HIOS_VFS_PRIVATE_STORE_MAP_PASS vaddr=0x614000 rw_nx=1 owner=vfs_tcb only=1");
-        puts("HIOS_VFS_RECOVERY_WORKSPACE_MAP_PASS vaddr=0x615000 io_vaddr=0x616000 rw_nx=1 owner=vfs_tcb only=1");
+        puts("HIOS_VFS_PRIVATE_STORE_MAP_PASS vaddr=0x640000 rw_nx=1 owner=vfs_tcb only=1");
+        puts("HIOS_VFS_RECOVERY_WORKSPACE_MAP_PASS vaddr=0x641000 io_vaddr=0x642000 rw_nx=1 owner=vfs_tcb only=1");
         if (ctx->role == HIOS_SERVICE_FS_ROLE) {
             for (seL4_Word page = 0u;
                  page < HIOS_FS_WRITER_WORKSPACE_PAGES + 1u; ++page) {
@@ -3967,7 +3967,7 @@ static int prepare_service_vspace(seL4_CPtr service_source,
                         seL4_ReadWrite, "fs_writer_private_rw_nx") != 0)
                     return -1;
             }
-            puts("HIOS_FS_WRITER_PRIVATE_MAP_PASS workspace=0x617000 bytes=16384 replacement=0x61b000 bytes=4096");
+            puts("HIOS_FS_WRITER_PRIVATE_MAP_PASS workspace=0x643000 bytes=16384 replacement=0x647000 bytes=4096");
         }
     }
 
