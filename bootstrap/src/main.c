@@ -2789,6 +2789,10 @@ static int service_rollback_unmap_frame(void *opaque, uintptr_t resource)
 
 /* One rollback action owns both adjacent stack mappings. The mask makes
  * partial unmap failures retryable without repeating successful unmaps. */
+static int service_zero_dispatch(
+    hios_service_context_t *ctx, seL4_CPtr frame, seL4_Word vaddr,
+    bool scrub, uint16_t *token_out);
+
 static int service_rollback_unmap_stack_pair(void *opaque, uintptr_t resource)
 {
     (void)resource;
