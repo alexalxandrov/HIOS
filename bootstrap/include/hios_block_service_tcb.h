@@ -38,6 +38,8 @@ typedef struct {
     uint64_t sequence;
     uint32_t data_bytes;
     uint32_t reserved;
+    uint32_t vfs_recovery_sealed;
+    uint32_t reserved2;
     hios_block_service_request_t request;
     hios_block_service_response_t response;
     uint8_t data[HIOS_BLOCK_TCB_TEST_BLOCK_SIZE];
