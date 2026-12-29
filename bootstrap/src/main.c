@@ -2254,6 +2254,7 @@ typedef struct {
     seL4_Word slot_count;
     seL4_Word resource_service_id;
     hios_rollback_journal_t journal;
+    uint16_t staging_frame_unmap_token;
     uint64_t frame_unmap_actions;
     uint64_t table_unmap_actions;
     uint64_t vspace_delete_actions;
@@ -2889,6 +2890,7 @@ static int service_transaction_begin(hios_service_context_t *ctx,
     hios_rollback_init(&ctx->journal);
     ctx->source_slot = service_source;
     ctx->resource_service_id = hios_resource_service_id_for_role(ctx->role);
+    ctx->staging_frame_unmap_token = 0u;
     ctx->frame_unmap_actions = 0;
     ctx->table_unmap_actions = 0;
     ctx->vspace_delete_actions = 0;
@@ -3115,13 +3117,47 @@ static int service_unmap_frame_now(hios_service_context_t *ctx,
         HIOS_ROLLBACK_OK ? 0 : -1;
 }
 
+/*
+ * ELF population is a sequential parent-VSpace staging operation. Reuse one
+ * inverse token only for temporary map/fill/unmap cycles. A failed unmap
+ * stays pending and retryable; persistent child mappings keep distinct
+ * rollback actions.
+ */
+static int service_track_staging_frame_map(hios_service_context_t *ctx,
+                                           seL4_CPtr frame, seL4_Word vaddr,
+                                           uint16_t *token_out)
+{
+    if (ctx == NULL || token_out == NULL) {
+        return -1;
+    }
+    uint16_t token = ctx->staging_frame_unmap_token;
+    if (token == 0u) {
+        if (service_reserve_action(ctx, service_rollback_unmap_frame,
+                                   (uintptr_t)frame, &token) != 0) {
+            return -1;
+        }
+        ctx->staging_frame_unmap_token = token;
+        ctx->frame_unmap_actions |= HIOS_ROLLBACK_DEPENDENCY(token);
+    } else if (hios_rollback_rearm(&ctx->journal, token,
+                                   (uintptr_t)frame) != HIOS_ROLLBACK_OK) {
+        puts("HIOS_SERVICE_ERROR staging_unmap_action_rearm_failed");
+        return -1;
+    }
+    if (map_child_frame(frame, seL4_CapInitThreadVSpace, vaddr,
+                        seL4_ReadWrite, "service_parent_staging") != 0) {
+        (void)hios_rollback_mark_complete(&ctx->journal, token);
+        return -1;
+    }
+    *token_out = token;
+    return 0;
+}
+
 static int service_populate_frame_from_embedded_elf(
     hios_service_context_t *ctx, seL4_CPtr frame, seL4_Word vaddr,
     uint64_t file_offset, uint64_t file_size)
 {
     uint16_t token = 0;
-    if (service_track_frame_map(ctx, frame, seL4_CapInitThreadVSpace,
-            vaddr, seL4_ReadWrite, "service_parent_elf_staging", &token) != 0) {
+    if (service_track_staging_frame_map(ctx, frame, vaddr, &token) != 0) {
         return -1;
     }
     volatile uint8_t *destination = (volatile uint8_t *)(uintptr_t)vaddr;
@@ -3140,8 +3176,12 @@ static int service_zero_parent_staging_frame(
     seL4_Word vaddr, bool keep_mapped, uint16_t *token_out)
 {
     uint16_t token = 0;
-    if (service_track_frame_map(ctx, frame, seL4_CapInitThreadVSpace,
-            vaddr, seL4_ReadWrite, "service_parent_zero_staging", &token) != 0) {
+    const int map_status = keep_mapped
+        ? service_track_frame_map(ctx, frame, seL4_CapInitThreadVSpace,
+                                  vaddr, seL4_ReadWrite,
+                                  "service_parent_persistent_zero", &token)
+        : service_track_staging_frame_map(ctx, frame, vaddr, &token);
+    if (map_status != 0) {
         return -1;
     }
     volatile uint8_t *destination = (volatile uint8_t *)(uintptr_t)vaddr;
