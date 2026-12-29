@@ -1662,7 +1662,7 @@ hios_ext4_status_t hios_ext4_rename_file(
          * the enlarged previous record. Shrinking rec_len without moving the
          * record leaves the directory cursor in the middle of its header.
          */
-        memmove(next+extra,next,next_length);
+        memmove(next+extra,next,(size_t)(next_length-extra));
         write_le16(next+extra+4u,(uint16_t)(next_length-extra));
         record_length=(uint16_t)(record_length+extra);
         write_le16(target+4u,record_length);
