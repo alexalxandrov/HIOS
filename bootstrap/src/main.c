@@ -5302,16 +5302,81 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
              "fs_block_service_shared_page") != 0 ||
          service_track_frame_map(&fs, block_grant->shared_frame_copy_slot,
              fs.slots[HIOS_SVC_PML4], HIOS_VFS_BLOCK_SHARED_VADDR,
-             seL4_ReadWrite, "fs_block_service_shared_rw_nx", NULL) != 0 ||
-         service_track_frame_map(&vfs, fs_shared_owner_vfs_copy,
-             vfs.slots[HIOS_SVC_PML4], HIOS_VFS_FS_RPC_SHARED_VADDR,
-             seL4_ReadWrite, "vfs_fs_rpc_shared_rw_nx", NULL) != 0)) {
+             seL4_ReadWrite, "fs_block_service_shared_rw_nx", NULL) != 0)) {
         puts("HIOS_FS_SERVICE_ERROR shared_page_delegation");
         HIOS_SERVICE_FAIL_CLEANUP();
     }
     puts("HIOS_VFS_SHARED_MAP role=client vaddr=0x730000 source_unmapped=1 result=0");
     puts("HIOS_VFS_SHARED_MAP role=client2 vaddr=0x730000 source_unmapped=1 result=0");
     puts("HIOS_VFS_SHARED_MAP role=vfs_client2 vaddr=0x721000 source_unmapped=1 result=0");
+
+    if (block_grant != NULL) {
+        uint16_t fs_startup_mapping_token = 0u;
+        if (service_track_frame_map(&fs, fs_shared_owner_vfs_copy,
+                seL4_CapInitThreadVSpace, HIOS_SERVICE_STAGING_VADDR,
+                seL4_CapRights_new(0, 0, 1, 0),
+                "fs_startup_status_ro", &fs_startup_mapping_token) != 0 ||
+            hios_supervisor_set_root_priority(HIOS_CHILD_PRIORITY) != 0) {
+            puts("HIOS_FS_SERVICE_ERROR startup_observer_setup");
+            HIOS_SERVICE_FAIL_CLEANUP();
+        }
+
+        const seL4_Error fs_resume = seL4_TCB_Resume(fs_tcb);
+        if (fs_resume != seL4_NoError) {
+            printf("HIOS_FS_SERVICE_ERROR resume=%u\\n",
+                   (unsigned)fs_resume);
+            HIOS_SERVICE_FAIL_CLEANUP();
+        }
+        fs.tcb_running = true;
+        puts("HIOS_FS_SERVICE_TCB_STARTED role=fs cspace=dedicated vspace=dedicated block_caps=fs_only");
+
+        volatile const hios_fs_rpc_shared_page_t *fs_startup =
+            (volatile const hios_fs_rpc_shared_page_t *)(uintptr_t)
+                HIOS_SERVICE_STAGING_VADDR;
+        const uint64_t fs_start_ticks = hios_supervisor_read_tsc(NULL);
+        seL4_Word fs_ready = 0u;
+        int32_t fs_start_status = 0;
+        for (seL4_Word poll = 0;
+             poll < HIOS_SUPERVISOR_IPC_MAX_POLLS; ++poll) {
+            __asm__ volatile("mfence" ::: "memory");
+            if (fs_startup->ready_marker == HIOS_FS_RPC_FAILED_MARKER) {
+                fs_start_status = fs_startup->status;
+                break;
+            }
+            if (fs_startup->magic == HIOS_FS_RPC_MAGIC &&
+                fs_startup->version == HIOS_FS_RPC_VERSION &&
+                fs_startup->ready_marker == HIOS_FS_RPC_READY_MARKER &&
+                fs_startup->status == 0) {
+                fs_ready = 1u;
+                break;
+            }
+            if ((uint64_t)(hios_supervisor_read_tsc(NULL) -
+                           fs_start_ticks) >=
+                HIOS_SUPERVISOR_IPC_TIMEOUT_TICKS) {
+                fs_start_status = -1300;
+                break;
+            }
+            seL4_Yield();
+        }
+        if (service_unmap_frame_now(&fs, fs_shared_owner_vfs_copy,
+                fs_startup_mapping_token, "fs_startup_status_ro") != 0) {
+            puts("HIOS_FS_SERVICE_ERROR startup_observer_unmap");
+            HIOS_SERVICE_FAIL_CLEANUP();
+        }
+        if (fs_ready == 0u) {
+            printf("HIOS_FS_SERVICE_ERROR not_ready status=%d marker=0x%llx\\n",
+                   (int)fs_start_status,
+                   (unsigned long long)fs_startup->ready_marker);
+            HIOS_SERVICE_FAIL_CLEANUP();
+        }
+        if (service_track_frame_map(&vfs, fs_shared_owner_vfs_copy,
+                vfs.slots[HIOS_SVC_PML4], HIOS_VFS_FS_RPC_SHARED_VADDR,
+                seL4_ReadWrite, "vfs_fs_rpc_shared_rw_nx", NULL) != 0) {
+            puts("HIOS_FS_SERVICE_ERROR vfs_proxy_page_map");
+            HIOS_SERVICE_FAIL_CLEANUP();
+        }
+        puts("HIOS_FS_SERVICE_READY recovery_replayed=1 backend_mounted=1 vfs_proxy_page=0x723000");
+    }
 
     const seL4_Error vfs_resume = seL4_TCB_Resume(vfs_tcb);
     if (vfs_resume != seL4_NoError) {
