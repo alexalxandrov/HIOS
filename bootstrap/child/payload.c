@@ -537,8 +537,8 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(
 
     /* Replaying CLOSEDIR must be rejected by the monotonic session sequence. */
     const int replay_transport = hios_vfs_rpc_client_call(
-        shared, 10u, HIOS_VFS_RPC_OP_CLOSEDIR, NULL, 0u,
-        directory, 0u, 0u, HIOS_VFS_RPC_REPLAY);
+        shared, 10u, HIOS_VFS_RPC_OP_CLOSE, NULL, 0u,
+        file, 0u, 0u, HIOS_VFS_RPC_REPLAY);
     if (replay_transport != 0) return replay_transport;
     if (shared->response.status != HIOS_VFS_STALE_HANDLE)
         return -214;
