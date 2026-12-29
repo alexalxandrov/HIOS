@@ -94,6 +94,7 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_SERVICE_SLOT_BLOCK 128u
 #define HIOS_SERVICE_VSPACE_SLOT_COUNT 25u
 #define HIOS_VFS_BLOCK_SHARED_VADDR ((seL4_Word)0x00722000u)
+#define HIOS_VFS_FS_RPC_SHARED_VADDR ((seL4_Word)0x00723000u)
 
 #ifdef CONFIG_KERNEL_MCS
 #error "Prototype 2 is qualified only for classic non-MCS seL4"
@@ -5131,6 +5132,14 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         puts("HIOS_SERVICE_ERROR transaction_begin_failed");
         HIOS_SERVICE_FAIL_CLEANUP();
     }
+    if (block_grant != NULL &&
+        (service_add_root_aux_delete(&fs, fs_endpoint) != 0 ||
+         service_add_root_aux_delete(&fs, fs_shared_owner) != 0 ||
+         service_copy_root_aux_cap(&fs, fs_shared_owner,
+             fs_shared_owner_vfs_copy, "fs_rpc_shared_page_vfs_copy") != 0)) {
+        puts("HIOS_FS_SERVICE_ERROR root_aux_registration_failed");
+        HIOS_SERVICE_FAIL_CLEANUP();
+    }
 
     const seL4_CapRights_t fault_rights = seL4_CapRights_new(1, 0, 0, 1);
     const seL4_Error server_req = seL4_CNode_Mint(
@@ -5185,15 +5194,26 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         vfs_cnode, 1, HIOS_CHILD_CNODE_RADIX,
         seL4_CapInitThreadCNode, vfs_endpoint, seL4_WordBits,
         seL4_CanRead, 0);
-    const seL4_Error vfs_block_service_endpoint =
+    const seL4_Error vfs_fs_service_endpoint =
         block_grant == NULL ? seL4_NoError : seL4_CNode_Mint(
             vfs_cnode, 7, HIOS_CHILD_CNODE_RADIX,
+            seL4_CapInitThreadCNode, fs_endpoint, seL4_WordBits,
+            seL4_CapRights_new(1, 0, 0, 1),
+            (seL4_Word)HIOS_FS_RPC_VFS_BADGE);
+    const seL4_Error fs_server_endpoint =
+        block_grant == NULL ? seL4_NoError : seL4_CNode_Mint(
+            fs_cnode, 1, HIOS_CHILD_CNODE_RADIX,
+            seL4_CapInitThreadCNode, fs_endpoint, seL4_WordBits,
+            seL4_CanRead, 0);
+    const seL4_Error fs_block_service_endpoint =
+        block_grant == NULL ? seL4_NoError : seL4_CNode_Mint(
+            fs_cnode, 7, HIOS_CHILD_CNODE_RADIX,
             seL4_CapInitThreadCNode, block_grant->read_endpoint_slot,
             seL4_WordBits, seL4_CapRights_new(1, 0, 0, 1),
             (seL4_Word)HIOS_BLOCK_TCB_VFS_READ_CLIENT_BADGE);
-    const seL4_Error vfs_block_recovery_endpoint =
+    const seL4_Error fs_block_recovery_endpoint =
         block_grant == NULL ? seL4_NoError : seL4_CNode_Mint(
-            vfs_cnode, 8, HIOS_CHILD_CNODE_RADIX,
+            fs_cnode, 8, HIOS_CHILD_CNODE_RADIX,
             seL4_CapInitThreadCNode, block_grant->read_endpoint_slot,
             seL4_WordBits, seL4_CapRights_new(1, 0, 0, 1),
             (seL4_Word)HIOS_BLOCK_TCB_VFS_RECOVERY_CLIENT_BADGE);
@@ -5219,11 +5239,16 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         vfs.child_slots_minted_mask |= (uint8_t)1u;
     }
     if (block_grant != NULL &&
-        vfs_block_service_endpoint == seL4_NoError)
+        vfs_fs_service_endpoint == seL4_NoError)
         vfs.child_slots_minted_mask |= (uint8_t)(1u << 6);
+    if (block_grant != NULL && fs_server_endpoint == seL4_NoError)
+        fs.child_slots_minted_mask |= (uint8_t)1u;
     if (block_grant != NULL &&
-        vfs_block_recovery_endpoint == seL4_NoError)
-        vfs.child_slots_minted_mask |= (uint8_t)(1u << 7);
+        fs_block_service_endpoint == seL4_NoError)
+        fs.child_slots_minted_mask |= (uint8_t)(1u << 6);
+    if (block_grant != NULL &&
+        fs_block_recovery_endpoint == seL4_NoError)
+        fs.child_slots_minted_mask |= (uint8_t)(1u << 7);
     if (server_req != seL4_NoError || server_reply != seL4_NoError ||
         server_monitor != seL4_NoError || server_fault != seL4_NoError ||
         server_notification != seL4_NoError ||
@@ -5233,8 +5258,10 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         client_vfs_endpoint != seL4_NoError ||
         server_vfs_endpoint != seL4_NoError ||
         vfs_server_endpoint != seL4_NoError ||
-        vfs_block_service_endpoint != seL4_NoError ||
-        vfs_block_recovery_endpoint != seL4_NoError) {
+        vfs_fs_service_endpoint != seL4_NoError ||
+        fs_server_endpoint != seL4_NoError ||
+        fs_block_service_endpoint != seL4_NoError ||
+        fs_block_recovery_endpoint != seL4_NoError) {
         printf("HIOS_SERVICE_ERROR capability_delegation server=%u/%u/%u/%u/%u client=%u/%u/%u/%u/%u\n",
                (unsigned)server_req, (unsigned)server_reply, (unsigned)server_monitor,
                (unsigned)server_fault, (unsigned)server_notification,
@@ -5253,6 +5280,8 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         prepare_service_vspace(server_source.cap, shared_owner, &server) != 0 ||
         prepare_service_vspace(client_source.cap, shared_owner, &client) != 0 ||
         prepare_service_vspace(vfs_source.cap, vfs_shared_owner, &vfs) != 0 ||
+        (block_grant != NULL &&
+         prepare_service_vspace(fs_source.cap, fs_shared_owner, &fs) != 0) ||
         service_copy_cap(&client, vfs_shared_owner,
             client.slots[HIOS_SVC_PRIVATE], "client_vfs_shared_page") != 0 ||
         service_track_frame_map(&client, client.slots[HIOS_SVC_PRIVATE],
@@ -5268,13 +5297,16 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         HIOS_SERVICE_FAIL_CLEANUP();
     }
     if (block_grant != NULL &&
-        (service_copy_cap(&vfs, block_grant->shared_frame_slot,
+        (service_copy_cap(&fs, block_grant->shared_frame_slot,
              block_grant->shared_frame_copy_slot,
-             "vfs_block_service_shared_page") != 0 ||
-         service_track_frame_map(&vfs, block_grant->shared_frame_copy_slot,
-             vfs.slots[HIOS_SVC_PML4], HIOS_VFS_BLOCK_SHARED_VADDR,
-             seL4_ReadWrite, "vfs_block_service_shared_rw_nx", NULL) != 0)) {
-        puts("HIOS_VFS_SERVICE_ERROR block_service_page_delegation");
+             "fs_block_service_shared_page") != 0 ||
+         service_track_frame_map(&fs, block_grant->shared_frame_copy_slot,
+             fs.slots[HIOS_SVC_PML4], HIOS_VFS_BLOCK_SHARED_VADDR,
+             seL4_ReadWrite, "fs_block_service_shared_rw_nx", NULL) != 0 ||
+         service_track_frame_map(&vfs, fs_shared_owner_vfs_copy,
+             vfs.slots[HIOS_SVC_PML4], HIOS_VFS_FS_RPC_SHARED_VADDR,
+             seL4_ReadWrite, "vfs_fs_rpc_shared_rw_nx", NULL) != 0)) {
+        puts("HIOS_FS_SERVICE_ERROR shared_page_delegation");
         HIOS_SERVICE_FAIL_CLEANUP();
     }
     puts("HIOS_VFS_SHARED_MAP role=client vaddr=0x730000 source_unmapped=1 result=0");
