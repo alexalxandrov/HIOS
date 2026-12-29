@@ -2153,6 +2153,7 @@ static void __attribute__((no_stack_protector)) child_task_entry(void)
 #define HIOS_SERVICE_VFS_BASE 48u
 #define HIOS_SERVICE_SERVER_SLOT_COUNT 18u
 #define HIOS_SERVICE_CLIENT_SLOT_COUNT 18u
+#define HIOS_SERVICE_VFS_SLOT_COUNT 20u
 #define HIOS_SERVICE_NOTIFICATION_TAG_SHIFT 8u
 #define HIOS_SERVICE_NOTIFICATION_CLIENT_BADGE ((seL4_Word)0xc33u)
 #define HIOS_SERVICE_STATUS_OK ((seL4_Word)0u)
@@ -2170,13 +2171,15 @@ enum {
     HIOS_SVC_STACK,
     HIOS_SVC_IPC,
     HIOS_SVC_SHARED,
-    HIOS_SVC_PRIVATE
+    HIOS_SVC_PRIVATE,
+    HIOS_SVC_PRIVATE_WORKSPACE,
+    HIOS_SVC_PRIVATE_IO
 };
 
 typedef struct {
     seL4_CPtr cnode_slot;
     seL4_CPtr tcb_slot;
-    seL4_CPtr slots[HIOS_SERVICE_SERVER_SLOT_COUNT];
+    seL4_CPtr slots[HIOS_SERVICE_VFS_SLOT_COUNT];
     seL4_CPtr source_slot;
     seL4_Word role;
     seL4_Word generation;
@@ -2262,7 +2265,7 @@ static int hios_resource_accounting_initialize(void)
         !SETQ(HIOS_RESOURCE_DISPLAY_ID,HIOS_RESOURCE_NOTIFICATIONS,1) ||
         !SETQ(HIOS_RESOURCE_VFS_ID,HIOS_RESOURCE_TCB,1) ||
         !SETQ(HIOS_RESOURCE_VFS_ID,HIOS_RESOURCE_CSPACE_SLOTS,cspace_slots) ||
-        !SETQ(HIOS_RESOURCE_VFS_ID,HIOS_RESOURCE_FRAMES,rx_frames + 6u) ||
+        !SETQ(HIOS_RESOURCE_VFS_ID,HIOS_RESOURCE_FRAMES,rx_frames + 8u) ||
         !SETQ(HIOS_RESOURCE_VFS_ID,HIOS_RESOURCE_PAGE_TABLES,4) ||
         !SETQ(HIOS_RESOURCE_VFS_ID,HIOS_RESOURCE_ENDPOINTS,0) ||
         !SETQ(HIOS_RESOURCE_VFS_ID,HIOS_RESOURCE_NOTIFICATIONS,0) ||
@@ -3383,6 +3386,16 @@ static int prepare_service_vspace(seL4_CPtr service_source,
         return -1;
     }
 
+    if (ctx->role == HIOS_SERVICE_VFS_ROLE &&
+        (service_retype_dispatch(ctx, service_source, seL4_X86_4K, 0,
+            ctx->slots[HIOS_SVC_PRIVATE_WORKSPACE],
+            "vfs_recovery_workspace_frame", HIOS_RESOURCE_FRAMES, 1) != 0 ||
+         service_retype_dispatch(ctx, service_source, seL4_X86_4K, 0,
+            ctx->slots[HIOS_SVC_PRIVATE_IO],
+            "vfs_recovery_io_frame", HIOS_RESOURCE_FRAMES, 1) != 0)) {
+        return -1;
+    }
+
     const seL4_Error asid = seL4_X86_ASIDPool_Assign(
         seL4_CapInitThreadASIDPool, ctx->slots[HIOS_SVC_PML4]);
     if (asid != seL4_NoError) {
@@ -3521,7 +3534,27 @@ static int prepare_service_vspace(seL4_CPtr service_source,
             puts("HIOS_VFS_PRIVATE_STORE_MAP_ERROR");
             return -1;
         }
+        if (service_zero_dispatch(ctx,
+                ctx->slots[HIOS_SVC_PRIVATE_WORKSPACE],
+                HIOS_SERVICE_STAGING_VADDR, false, NULL) != 0 ||
+            service_map_dispatch(ctx,
+                ctx->slots[HIOS_SVC_PRIVATE_WORKSPACE],
+                ctx->slots[HIOS_SVC_PML4],
+                (seL4_Word)0x00612000u, seL4_ReadWrite,
+                "vfs_recovery_workspace_rw_nx") != 0 ||
+            service_zero_dispatch(ctx,
+                ctx->slots[HIOS_SVC_PRIVATE_IO],
+                HIOS_SERVICE_STAGING_VADDR, false, NULL) != 0 ||
+            service_map_dispatch(ctx,
+                ctx->slots[HIOS_SVC_PRIVATE_IO],
+                ctx->slots[HIOS_SVC_PML4],
+                (seL4_Word)0x00613000u, seL4_ReadWrite,
+                "vfs_recovery_io_rw_nx") != 0) {
+            puts("HIOS_VFS_RECOVERY_WORKSPACE_MAP_ERROR");
+            return -1;
+        }
         puts("HIOS_VFS_PRIVATE_STORE_MAP_PASS vaddr=0x611000 rw_nx=1 owner=vfs_tcb only=1");
+        puts("HIOS_VFS_RECOVERY_WORKSPACE_MAP_PASS vaddr=0x612000 io_vaddr=0x613000 rw_nx=1 owner=vfs_tcb only=1");
     }
 
     const seL4_Error configure =
@@ -4789,7 +4822,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
        after replay and then uses the separate READ+INFO session. */
     vfs.flags = block_grant != NULL
         ? (seL4_Word)block_grant->recovery_session : 0u;
-    vfs.slot_count = HIOS_SERVICE_SERVER_SLOT_COUNT;
+    vfs.slot_count = HIOS_SERVICE_VFS_SLOT_COUNT;
     vfs.server = false;
 
     for (seL4_Word i = 0; i < server.slot_count; i++) {
