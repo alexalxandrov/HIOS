@@ -162,7 +162,7 @@ int main(void)
 
     make_valid_elf(data, sizeof(data));
     ph = get_phdr(data, 0);
-    ph.memsz = 16u * 4096u;
+    ph.memsz = 20u * 4096u;
     set_phdr(data, 0, ph);
     CHECK(validate(data, sizeof(data)) == HIOS_ELF_OK);
 
