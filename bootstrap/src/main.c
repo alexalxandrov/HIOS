@@ -89,7 +89,7 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_SERVICE_SHARED_VADDR ((seL4_Word)0x00720000u)
 #define HIOS_SERVICE_PRIVATE_SERVER_VADDR ((seL4_Word)0x00610000u)
 #define HIOS_SERVICE_PRIVATE_SERVER_MARKER ((seL4_Word)0x5352565052495631ULL)
-#define HIOS_SERVICE_SLOT_BLOCK 80u
+#define HIOS_SERVICE_SLOT_BLOCK 96u
 #define HIOS_SERVICE_VSPACE_SLOT_COUNT 18u
 #define HIOS_VFS_BLOCK_SHARED_VADDR ((seL4_Word)0x00722000u)
 
@@ -2187,12 +2187,12 @@ static void __attribute__((no_stack_protector)) child_task_entry(void)
 }
 
 
-#define HIOS_SERVICE_SLOT_COUNT 48u
+#define HIOS_SERVICE_SLOT_COUNT 82u
 #define HIOS_SERVICE_SERVER_BASE 8u
-#define HIOS_SERVICE_CLIENT_BASE 26u
-#define HIOS_SERVICE_VFS_BASE 48u
-#define HIOS_SERVICE_SERVER_SLOT_COUNT 18u
-#define HIOS_SERVICE_CLIENT_SLOT_COUNT 18u
+#define HIOS_SERVICE_CLIENT_BASE 31u
+#define HIOS_SERVICE_VFS_BASE 57u
+#define HIOS_SERVICE_SERVER_SLOT_COUNT 23u
+#define HIOS_SERVICE_CLIENT_SLOT_COUNT 22u
 #define HIOS_SERVICE_VFS_SLOT_COUNT 25u
 #define HIOS_SERVICE_NOTIFICATION_TAG_SHIFT 8u
 #define HIOS_SERVICE_NOTIFICATION_CLIENT_BADGE ((seL4_Word)0xc33u)
@@ -4749,14 +4749,14 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     const seL4_CPtr shared_owner = block + 7;
     /* One event endpoint receives normal supervisor messages and TCB faults. */
     const seL4_CPtr fault_endpoint_slot = monitor_endpoint;
-    const seL4_CPtr notification_slot = block + 44;
-    const seL4_CPtr vfs_endpoint = block + 45;
-    const seL4_CPtr vfs_cnode = block + 46;
-    const seL4_CPtr vfs_tcb = block + 47;
-    const seL4_CPtr vfs_shared_owner = block + 75;
-    const seL4_CPtr stale_handle_slot = block + 76;
-    const seL4_CPtr vfs_shared_owner_2 = block + 77;
-    const seL4_CPtr vfs_shared_owner_2_vfs = block + 78;
+    const seL4_CPtr notification_slot = block + 53;
+    const seL4_CPtr vfs_endpoint = block + 54;
+    const seL4_CPtr vfs_cnode = block + 55;
+    const seL4_CPtr vfs_tcb = block + 56;
+    const seL4_CPtr vfs_shared_owner = block + 92;
+    const seL4_CPtr stale_handle_slot = block + 93;
+    const seL4_CPtr vfs_shared_owner_2 = block + 94;
+    const seL4_CPtr vfs_shared_owner_2_vfs = block + 95;
 
     if (retype_service_object_accounted(control_source.cap,seL4_EndpointObject,0,request_endpoint,"request_endpoint",HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_ENDPOINTS,1)!=0 ||
         retype_service_object_accounted(control_source.cap,seL4_EndpointObject,0,response_endpoint,"response_endpoint",HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_ENDPOINTS,1)!=0 ||
