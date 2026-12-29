@@ -846,3 +846,19 @@ hios_vfs_status_t hios_vfs_namespace_sync(hios_vfs_namespace_t *ns)
     }
     return found ? HIOS_VFS_OK : HIOS_VFS_NO_MOUNT;
 }
+
+hios_vfs_status_t hios_vfs_namespace_sync_mount(
+    hios_vfs_namespace_t *ns, hios_vfs_mount_id_t mount_id)
+{
+    if (!namespace_valid(ns)) return HIOS_VFS_BAD_ARGUMENT;
+    uint32_t generation = 0u, index = 0u;
+    if (!split_token(mount_id, &generation, &index) ||
+        index >= HIOS_VFS_NS_MAX_MOUNTS)
+        return HIOS_VFS_STALE_HANDLE;
+    hios_vfs_mount_slot_t *mount = &ns->mounts[index];
+    if (!mount->mounted || mount->generation != generation)
+        return HIOS_VFS_STALE_HANDLE;
+    if (mount->ops == NULL || mount->ops->sync == NULL)
+        return HIOS_VFS_UNSUPPORTED;
+    return mount->ops->sync(mount->context);
+}

@@ -213,6 +213,9 @@ hios_vfs_status_t hios_vfs_namespace_unlink(
 hios_vfs_status_t hios_vfs_namespace_rmdir(
     hios_vfs_namespace_t *ns, const char *path, size_t path_length);
 hios_vfs_status_t hios_vfs_namespace_sync(hios_vfs_namespace_t *ns);
+/* Session-scoped durable flush for exactly one mount generation. */
+hios_vfs_status_t hios_vfs_namespace_sync_mount(
+    hios_vfs_namespace_t *ns, hios_vfs_mount_id_t mount_id);
 
 /* bytes_read is zero on error; destination may be partially modified by a backend
  * before an I/O error and must be discarded on failure. */

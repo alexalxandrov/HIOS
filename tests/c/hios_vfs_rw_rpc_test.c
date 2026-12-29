@@ -531,7 +531,7 @@ int main(void)
     request_init(&request, writer, 19u, HIOS_VFS_RPC_OP_SYNC);
     CHECK(hios_vfs_rpc_dispatch(&server, 0x111u, &request, &response) ==
           HIOS_VFS_RPC_OK && response.status == HIOS_VFS_OK);
-    CHECK(primary.sync_count == 1u && system.sync_count == 1u);
+    CHECK(primary.sync_count == 1u && system.sync_count == 0u);
 
     /* Mount roots and ancestor paths are protected; duplicate mutations fail. */
     request_init(&request, writer, 20u, HIOS_VFS_RPC_OP_UNLINK);

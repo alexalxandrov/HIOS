@@ -861,7 +861,8 @@ hios_vfs_rpc_status_t hios_vfs_rpc_dispatch(
         break;
     case HIOS_VFS_RPC_OP_SYNC:
         if ((client->rights & HIOS_VFS_RPC_RIGHT_SYNC) == 0u) break;
-        status = hios_vfs_namespace_sync(server->namespace_ref);
+        status = hios_vfs_namespace_sync_mount(
+            server->namespace_ref, client->scope_mount_id);
         break;
     default:
         return HIOS_VFS_RPC_BAD_ENVELOPE;
