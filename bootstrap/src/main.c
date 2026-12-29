@@ -831,6 +831,7 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
     ctx->tcb_slot = tcb_slot;
     hios_rollback_init(&ctx->journal);
     ctx->staging_frame_unmap_token = 0;
+    ctx->stack_pair_mapped_mask = 0u;
     ctx->frame_unmap_actions = 0;
     ctx->table_unmap_actions = 0;
     ctx->delete_actions = 0;
@@ -2258,6 +2259,7 @@ typedef struct {
     seL4_Word resource_service_id;
     hios_rollback_journal_t journal;
     uint16_t staging_frame_unmap_token;
+    uint8_t stack_pair_mapped_mask;
     uint64_t frame_unmap_actions;
     uint64_t table_unmap_actions;
     uint64_t vspace_delete_actions;
@@ -2786,6 +2788,28 @@ static int service_rollback_unmap_frame(void *opaque, uintptr_t resource)
     return seL4_X86_Page_Unmap((seL4_CPtr)resource) == seL4_NoError ? 0 : -1;
 }
 
+/* One rollback action owns both adjacent stack mappings. The mask makes
+ * partial unmap failures retryable without repeating successful unmaps. */
+static int service_rollback_unmap_stack_pair(void *opaque, uintptr_t resource)
+{
+    (void)resource;
+    hios_service_context_t *ctx = opaque;
+    if (ctx == NULL) return -1;
+    if ((ctx->stack_pair_mapped_mask & 0x02u) != 0u) {
+        if (service_rollback_unmap_frame(
+                ctx, ctx->slots[HIOS_SVC_STACK]) != 0)
+            return -1;
+        ctx->stack_pair_mapped_mask &= (uint8_t)~0x02u;
+    }
+    if ((ctx->stack_pair_mapped_mask & 0x01u) != 0u) {
+        if (service_rollback_unmap_frame(
+                ctx, ctx->slots[HIOS_SVC_STACK_EXTRA]) != 0)
+            return -1;
+        ctx->stack_pair_mapped_mask &= (uint8_t)~0x01u;
+    }
+    return 0;
+}
+
 static int service_rollback_unmap_table(void *opaque, uintptr_t resource)
 {
     hios_service_context_t *ctx = opaque;
@@ -3089,6 +3113,50 @@ static int service_copy_cap(hios_service_context_t *ctx,
         (void)hios_rollback_mark_complete(&ctx->journal, token);
     }
     return -1;
+}
+
+static int service_track_stack_pair_map(hios_service_context_t *ctx)
+{
+    if (ctx == NULL) return -1;
+    uint16_t token = 0u;
+    ctx->stack_pair_mapped_mask = 0u;
+    if (service_reserve_action(ctx, service_rollback_unmap_stack_pair,
+                               0u, &token) != 0)
+        return -1;
+    ctx->frame_unmap_actions |= HIOS_ROLLBACK_DEPENDENCY(token);
+
+    if (ctx->role == HIOS_SERVICE_SUPERVISOR_ROLE &&
+        hios_fault_point(HIOS_FAULT_OP_FRAME_MAP)) {
+        (void)hios_rollback_mark_complete(&ctx->journal, token);
+        return -1;
+    }
+    if (map_child_frame(ctx->slots[HIOS_SVC_STACK_EXTRA],
+                        ctx->slots[HIOS_SVC_PML4],
+                        HIOS_SERVICE_STACK_EXTRA_VADDR,
+                        seL4_ReadWrite, "service_stack_extra_rw_nx") != 0) {
+        (void)hios_rollback_mark_complete(&ctx->journal, token);
+        return -1;
+    }
+    ctx->stack_pair_mapped_mask |= 0x01u;
+    volatile uint8_t *extra =
+        (volatile uint8_t *)(uintptr_t)HIOS_SERVICE_STACK_EXTRA_VADDR;
+    for (size_t i = 0u; i < (size_t)1u << seL4_PageBits; ++i)
+        extra[i] = 0u;
+
+    if (ctx->role == HIOS_SERVICE_SUPERVISOR_ROLE &&
+        hios_fault_point(HIOS_FAULT_OP_FRAME_MAP))
+        return -1;
+    if (map_child_frame(ctx->slots[HIOS_SVC_STACK],
+                        ctx->slots[HIOS_SVC_PML4],
+                        HIOS_CHILD_STACK_VADDR,
+                        seL4_ReadWrite, "service_stack_rw_nx") != 0)
+        return -1;
+    ctx->stack_pair_mapped_mask |= 0x02u;
+    volatile uint8_t *stack =
+        (volatile uint8_t *)(uintptr_t)HIOS_CHILD_STACK_VADDR;
+    for (size_t i = 0u; i < (size_t)1u << seL4_PageBits; ++i)
+        stack[i] = 0u;
+    return 0;
 }
 
 static int service_track_frame_map(hios_service_context_t *ctx,
@@ -3599,17 +3667,7 @@ static int prepare_service_vspace(seL4_CPtr service_source,
                prefix, segment_name, (uintptr_t)ph->vaddr);
     }
 
-    if (service_zero_dispatch(ctx, ctx->slots[HIOS_SVC_STACK_EXTRA],
-                              HIOS_SERVICE_STAGING_VADDR, false, NULL) != 0 ||
-        service_map_dispatch(ctx, ctx->slots[HIOS_SVC_STACK_EXTRA],
-                             ctx->slots[HIOS_SVC_PML4],
-                             HIOS_SERVICE_STACK_EXTRA_VADDR,
-                             seL4_ReadWrite, "service_stack_extra_rw_nx") != 0 ||
-        service_zero_dispatch(ctx, ctx->slots[HIOS_SVC_STACK],
-                              HIOS_SERVICE_STAGING_VADDR, false, NULL) != 0 ||
-        service_map_dispatch(ctx, ctx->slots[HIOS_SVC_STACK],
-                             ctx->slots[HIOS_SVC_PML4], HIOS_CHILD_STACK_VADDR,
-                             seL4_ReadWrite, "service_stack_rw_nx") != 0 ||
+    if (service_track_stack_pair_map(ctx) != 0 ||
         service_zero_dispatch(ctx, ctx->slots[HIOS_SVC_IPC],
                               HIOS_SERVICE_STAGING_VADDR, false, NULL) != 0 ||
         service_map_dispatch(ctx, ctx->slots[HIOS_SVC_IPC],
