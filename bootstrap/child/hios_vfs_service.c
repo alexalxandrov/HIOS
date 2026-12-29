@@ -260,9 +260,14 @@ static int hios_vfs_service_initialize(
             &hios_vfs_service_rpc, HIOS_VFS_SERVICE_CLIENT_BADGE,
             read_only_rights, &sessions_out[0]) != HIOS_VFS_OK)
         return -42;
+    /* The no-Block fixture lifecycle is read-only for both clients.
+     * Mutation authority is issued only when a real Block-backed FS service
+     * has supplied its independent RW+FLUSH session. */
+    const uint32_t client_2_rights = fs_session == 0u
+        ? read_only_rights : HIOS_VFS_RPC_RIGHT_ALL;
     if (hios_vfs_rpc_grant_client(
             &hios_vfs_service_rpc, HIOS_VFS_SERVICE_CLIENT_2_BADGE,
-            HIOS_VFS_RPC_RIGHT_ALL, &sessions_out[1]) != HIOS_VFS_OK)
+            client_2_rights, &sessions_out[1]) != HIOS_VFS_RPC_OK)
         return -43;
     return 0;
 }
