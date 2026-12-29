@@ -1,27 +1,32 @@
-## 2026-12-29 — FS-06 capability-safe writable VFS: IN PROGRESS (runtime architecture gate open)
+## 2026-12-29 — FS-06 capability-safe writable VFS: IN PROGRESS (runtime write path not qualified)
 
 Implementation branch: `feature/fs01-isolated-vfs-20261227`.  
-Exact inspected HEAD: `bec8c0d86fb03fb6ae7384deefc50cb386da1e2d`.  
-Draft PR: [#120](https://github.com/alexalxandrov/HIOS/pull/120) (open; not merged).
+Reviewed source head: `d65a5832eed434f6a2c9b16f533e394b86b450c6`; follow-up test-only corrections are in the branch through `d36d98ebd02beac99aaaf881061beb384abbf6d7`.  
+Draft PR: [#120](https://github.com/alexalxandrov/HIOS/pull/120) (open; not merged; PR scope remains FS-01–FS-05).
 
-### Completed implementation and host evidence
+### Implemented and independently evidenced
 
-- VFS RPC v2 exposes CREATE, MKDIR, WRITE, APPEND, TRUNCATE, RENAME, UNLINK, RMDIR and SYNC, with explicit open modes and rights.
-- Client sessions are bound to a mount generation. File/directory handles are bound to their owner session and generation; revocation invalidates the session and closes its handles. Namespace checks reject protected paths, mount-root mutation and cross-mount rename. Per-client open-object and request-size bounds are enforced.
-- The disposable host integration exercises the writable VFS RPC through the HIOS ext4/JBD2 backend, including create/write/readback/append/truncate/rename/delete/directory operations and sync. It is host-side evidence, not a runtime FS-service TCB.
-- Exact inspected-head Storage Host Core run [#52512809652](https://github.com/alexalxandrov/HIOS/actions/runs/52512809652): **PASS**; ASan/UBSan passed; CMake/CTest **20/20** passed; `HIOS_VFS_RW_RPC_TEST checks=57 failures=0`; the ext4/JBD2 write suite reported **716 checks** and its durability/fault matrices passed.
-- Exact inspected-head QEMU run [#52512809477](https://github.com/alexalxandrov/HIOS/actions/runs/52512809477): **PASS**, 10/10 cold boots and current bootstrap/service lifecycle checks.
-- Exact inspected-head UEFI/GRUB2/OVMF run [#52512809688](https://github.com/alexalxandrov/HIOS/actions/runs/52512809688): **PASS**, 10/10 cold boots and framebuffer readback.
-- Python [#52512809530](https://github.com/alexalxandrov/HIOS/actions/runs/52512809530), Resource Accounting [#52512809508](https://github.com/alexalxandrov/HIOS/actions/runs/52512809508), and hosted workflow lint [#52512809506](https://github.com/alexalxandrov/HIOS/actions/runs/52512809506): **PASS**. The X64 formal proof checkpoint was skipped; no formal-verification claim is made.
+- VFS RPC v2 defines CREATE, MKDIR, WRITE, APPEND, TRUNCATE, RENAME, UNLINK, RMDIR and SYNC, explicit open modes and rights, generation-bound sessions/handles, revocation and namespace checks.
+- The host-side integration runs writable VFS RPC through the HIOS ext4/JBD2 writer and exercises create/write/readback/append/truncate/rename/delete/directory operations and sync. This is host-side evidence only.
+- An isolated FS-service implementation now exists in source: FS RPC dispatcher, VFS↔FS proxy, separate role, CSpace/VSpace allocation, resource-ledger row, Supervisor lifecycle registration/teardown and a conditional FS-TCB startup path were added after the older status snapshot. The previous statement that no FS TCB source exists was stale.
+- The Block TCB provides distinct sessions for the ordinary Block client, read-only client, VFS read, and temporary VFS recovery. The recovery capability is sealed after replay.
 
-### Blocking acceptance gaps — do not mark FS-06 COMPLETE
+### Runtime acceptance gaps — FS-06 remains OPEN
 
-1. **No separate filesystem service TCB exists.** `bootstrap/child/hios_vfs_service.c` still initializes and invokes the ext4/JBD2 parser, recovery path and ext4 VFS backend in the VFS TCB. The child payload CMake target links the filesystem parser/backend into that same payload. This violates the FS-06 requirement that VFS only enforce namespace/session policy and route requests to an isolated FS service TCB.
-2. **The live VFS block session is read-only.** The QEMU VFS uses the Block Service READ+INFO session (badge `0xd20`). Its temporary recovery/write session is separately sealed/revoked after recovery. The live runtime path does not expose ordinary writable VFS requests through a dedicated FS-service Block capability.
-3. **The runtime volume fixture is not a writable filesystem image.** `bootstrap/child/hios_block_service_tcb.c` synthesizes a 96-filesystem-block ext4 fixture. Its own comment identifies it as read-only, without a journal allocator or writable metadata path; the provider write callback accepts only bounded recovery-test transitions. Host-side writable ext4 tests do not change this runtime property.
-4. A separate FS service therefore still needs its own CSpace/VSpace, TCB lifecycle and rollback/resource accounting; a versioned VFS↔FS IPC contract; dedicated Block Service RW+FLUSH session/capabilities; and a disposable runtime image/provider that can sustain ext4/JBD2 mutations. QEMU tests must then prove the request path VFS→FS→Block, denied cross-client authority, session revocation, durable write/readback, remount recovery, fault cleanup and stale-generation rejection.
+1. **The FS TCB is not part of the ordinary Supervisor lifecycle.** The normal lifecycle experiment calls `run_two_service_ipc_experiment(..., NULL)`; the FS TCB branch is entered only when a `block_grant` is supplied by the separate Block-service experiment. Thus the ordinary cold-boot path does not prove a resident FS service participating in normal VFS operations.
+2. **The mounted FS backend is read-only.** `hios_fs_service_ext4_mount()` creates a Block device with a read callback only, mounts after recovery, and seals the temporary recovery capability. The FS loop then selects `hios_vfs_ext4_backend()`, not `hios_vfs_ext4_backend_rw()`. CREATE/WRITE/APPEND/TRUNCATE/RENAME/UNLINK/RMDIR/SYNC are therefore not available through the live FS TCB.
+3. **The runtime payload does not link the ext4 writer.** `bootstrap/child/CMakeLists.txt` includes `hios_ext4.c` and `hios_jbd2.c`, but not `hios_ext4_write.c`. The writable backend and writer workspace are exercised by host tests, not by the freestanding runtime FS service.
+4. **The Block TCB image is still a synthetic recovery fixture.** It exposes 192 sectors of 512 bytes (96 ext4 blocks of 1KiB), synthesizes the filesystem sectors, and only accepts a bounded set of special recovery writes. Its provider is not a general persistent writable volume; its FLUSH implementation commits the fixture's recovery state, not arbitrary ext4 data and metadata updates.
+5. **The end-to-end runtime exit gate is unmet.** There is no passing QEMU evidence for ordinary VFS→FS→Block CREATE/WRITE→READ-back, durable SYNC, remount, and recovery using a generic writable Block session. Cross-client denial, stale handles, capability revocation and teardown must be verified on that same runtime path.
 
-**FS-06 status: IN PROGRESS.** The host-side VFS RPC and backend integration are substantial and tested, but the isolated filesystem TCB and writable runtime storage path are not implemented. Do not update the phase count or claim closure until the remaining acceptance gaps pass on one exact final commit. No physical storage, NVMe, DMA/IRQ/MMIO/PCI, EFI or firmware operation is part of this work.
+### Recent regression repair and test state
+
+- The QEMU failure at source head `9e853669abed89f13bf3e033c12afa68e03f3680` was traced to an address mismatch: bootstrap mapped the server-private marker at `0x617000`, while the child payload read `0x610000`. The payload address was corrected in commit `d0101b4bb969e6e22cd0d63dd0062d10946b7d08`.
+- Resource-accounting test expectations were updated to reflect the Block quota and the eighth (FS) ledger owner; the resource-accounting workflow passed at `d65a5832eed434f6a2c9b16f533e394b86b450c6`.
+- Stale Supervisor test assertions that expected five services were updated to six for the addition of the FS service. The Python/host suite exposed both assertions; the latest correction is `d36d98ebd02beac99aaaf881061beb384abbf6d7`. The exact latest-head rerun is required before treating this test suite as green.
+- The older successful Storage Host Core, QEMU and UEFI results recorded in historical entries below predate the FS-06 runtime changes and must not be reused as exact-head acceptance evidence.
+
+**FS-06 status: IN PROGRESS — do not mark COMPLETE.** Close only when the FS TCB is in the ordinary boot/service lifecycle, has a capability-scoped writable Block session and a generic durable disposable runtime volume, the FS TCB runs the writable ext4/JBD2 backend, and one exact commit passes the full host, resource-accounting, QEMU, UEFI and refinement workflows plus runtime create/write/readback/sync/recovery and denial tests. This phase remains a QEMU/RAM-only experiment; no physical disk, NVMe, DMA/IRQ/MMIO/PCI, EFI or firmware operation is part of the work.
 
 ---
 
