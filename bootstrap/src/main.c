@@ -344,6 +344,8 @@ typedef struct {
     seL4_CPtr parent_pt_slot;
     seL4_CPtr text_frame_slots[HIOS_CHILD_MAX_RX_PAGES];
     size_t text_page_count;
+    uint32_t text_unmap_pending_mask;
+    uint16_t text_unmap_token;
     seL4_CPtr rodata_frame_slot;
     seL4_CPtr data_frame_slot;
     seL4_CPtr shared_parent_frame_slot;
@@ -444,6 +446,29 @@ static int child_rollback_unmap_frame(void *opaque, uintptr_t resource)
 {
     (void)opaque;
     return seL4_X86_Page_Unmap((seL4_CPtr)resource) == seL4_NoError ? 0 : -1;
+}
+
+/*
+ * The child ELF RX segment can span twenty pages. One rollback action owns
+ * the whole RX page set, while a bitmask records exactly which frames were
+ * mapped. Successful unmaps clear their bits immediately so a retry never
+ * repeats completed work.
+ */
+static int child_rollback_unmap_text_pages(void *opaque, uintptr_t resource)
+{
+    (void)resource;
+    hios_child_vspace_context_t *ctx = opaque;
+    if (ctx == NULL) return -1;
+    for (size_t page = ctx->text_page_count; page > 0u; --page) {
+        const size_t index = page - 1u;
+        const uint32_t bit = UINT32_C(1) << index;
+        if ((ctx->text_unmap_pending_mask & bit) == 0u) continue;
+        if (child_rollback_unmap_frame(
+                ctx, (uintptr_t)ctx->text_frame_slots[index]) != 0)
+            return -1;
+        ctx->text_unmap_pending_mask &= ~bit;
+    }
+    return ctx->text_unmap_pending_mask == 0u ? 0 : -1;
 }
 
 static int child_rollback_unmap_table(void *opaque, uintptr_t resource)
@@ -574,18 +599,40 @@ static int child_track_frame_map(hios_child_vspace_context_t *ctx,
                                  const char *name, uint16_t *token_out)
 {
     uint16_t token = 0;
-    if (child_reserve_action(ctx, child_rollback_unmap_frame,
-                             (uintptr_t)frame, &token) != 0) {
-        return -1;
+    size_t text_page = HIOS_CHILD_MAX_RX_PAGES;
+    const bool text_rx = name != NULL && strcmp(name, "text_rx") == 0;
+    if (text_rx) {
+        for (size_t page = 0u; page < ctx->text_page_count; ++page) {
+            if (ctx->text_frame_slots[page] == frame) {
+                text_page = page;
+                break;
+            }
+        }
+        if (text_page >= ctx->text_page_count)
+            return -1;
+        token = ctx->text_unmap_token;
+        if (token == 0u) {
+            if (child_reserve_action(ctx, child_rollback_unmap_text_pages,
+                                     0u, &token) != 0)
+                return -1;
+            ctx->text_unmap_token = token;
+            ctx->frame_unmap_actions |= HIOS_ROLLBACK_DEPENDENCY(token);
+        }
+    } else {
+        if (child_reserve_action(ctx, child_rollback_unmap_frame,
+                                 (uintptr_t)frame, &token) != 0)
+            return -1;
+        ctx->frame_unmap_actions |= HIOS_ROLLBACK_DEPENDENCY(token);
     }
-    ctx->frame_unmap_actions |= HIOS_ROLLBACK_DEPENDENCY(token);
+
     if (map_child_frame(frame, vspace, vaddr, rights, name) != 0) {
-        (void)hios_rollback_mark_complete(&ctx->journal, token);
+        if (!text_rx)
+            (void)hios_rollback_mark_complete(&ctx->journal, token);
         return -1;
     }
-    if (token_out != NULL) {
-        *token_out = token;
-    }
+    if (text_rx)
+        ctx->text_unmap_pending_mask |= UINT32_C(1) << text_page;
+    if (token_out != NULL) *token_out = token;
     return 0;
 }
 
