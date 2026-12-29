@@ -349,6 +349,30 @@ static void test_supervisor_startup_unwind(void)
     CHECK(context.events[context.event_count - 1u] == 10);
 }
 
+static void test_rearm_reusable_action(void)
+{
+    hios_rollback_journal_t journal;
+    fake_context_t context = {0};
+    uint16_t token = 0;
+    hios_rollback_init(&journal);
+
+    CHECK(hios_rollback_push(&journal, fake_rollback, &context, 11, 0,
+        &token) == HIOS_ROLLBACK_OK);
+    CHECK(hios_rollback_execute(&journal) == HIOS_ROLLBACK_OK);
+    CHECK(context.event_count == 1 && context.events[0] == 11);
+    CHECK(hios_rollback_pending_count(&journal) == 0);
+
+    CHECK(hios_rollback_rearm(&journal, token, 22) == HIOS_ROLLBACK_OK);
+    CHECK(hios_rollback_pending_count(&journal) == 1);
+    CHECK(hios_rollback_execute(&journal) == HIOS_ROLLBACK_OK);
+    CHECK(context.event_count == 2 && context.events[1] == 22);
+
+    CHECK(hios_rollback_rearm(&journal, token, 33) == HIOS_ROLLBACK_OK);
+    CHECK(hios_rollback_rearm(&journal, token, 44) == HIOS_ROLLBACK_INCOMPLETE);
+    CHECK(hios_rollback_execute(&journal) == HIOS_ROLLBACK_OK);
+    CHECK(context.event_count == 3 && context.events[2] == 33);
+}
+
 static void test_argument_and_capacity_checks(void)
 {
     hios_rollback_journal_t journal;
@@ -377,6 +401,7 @@ int main(void)
     test_tcb_gated_vspace_unwind();
     test_service_transaction_unwind();
     test_supervisor_startup_unwind();
+    test_rearm_reusable_action();
     test_argument_and_capacity_checks();
     printf("HIOS_ROLLBACK_TEST checks=%u failures=%u\n", checks, failures);
     return failures == 0 ? 0 : 1;
