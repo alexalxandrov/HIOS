@@ -471,15 +471,36 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(
         static const char renamed_path[] = "/fs06-renamed.txt";
         static const char directory_path[] = "/fs06-dir";
 
-        /* The recovery marker is diagnostic only. Badge-bound VFS session
-         * rights are the authority for this client's writable operations. */
-        if (hios_vfs_rpc_client_data_call(
-                shared, 5u, HIOS_VFS_RPC_OP_CREATE,
-                fs_path, sizeof(fs_path) - 1u, 0u, 0u,
-                created, sizeof(created) - 1u, HIOS_VFS_RPC_OK) != 0 ||
-            shared->response.status != HIOS_VFS_OK ||
-            shared->response.size != sizeof(created) - 1u)
-            return -220;
+        /*
+         * Do not infer authority from the diagnostic recovery marker. Probe
+         * CREATE on this badge-bound session: an authorized client receives
+         * HIOS_VFS_OK; a client attached to the read-only fixture receives
+         * HIOS_VFS_PERMISSION_DENIED and must continue the read-only path.
+         * This client routine is used in both the standalone VFS and full
+         * Block/FS integration experiments.
+         */
+        const int create_transport = hios_vfs_rpc_client_data_call(
+            shared, 5u, HIOS_VFS_RPC_OP_CREATE,
+            fs_path, sizeof(fs_path) - 1u, 0u, 0u,
+            created, sizeof(created) - 1u, HIOS_VFS_RPC_OK);
+        if (create_transport != 0) return -220;
+
+        if (shared->response.status == HIOS_VFS_PERMISSION_DENIED) {
+            hios_vfs_rpc_debug_marker(
+                "HIOS_VFS_READ_ONLY_CLIENT_CREATE_DENIED_PASS");
+            for (uint64_t sequence = 6u; sequence <= 19u; ++sequence) {
+                if (hios_vfs_rpc_client_call(
+                        shared, sequence, HIOS_VFS_RPC_OP_STAT,
+                        "/hello.txt", 10u, 0u, 0u, 0u,
+                        HIOS_VFS_RPC_OK) != 0 ||
+                    shared->response.status != HIOS_VFS_OK ||
+                    shared->response.node_type != HIOS_VFS_NODE_REGULAR ||
+                    shared->response.size != sizeof(expected) - 1u)
+                    return -229;
+            }
+        } else if (shared->response.status == HIOS_VFS_OK) {
+            if (shared->response.size != sizeof(created) - 1u)
+                return -220;
 
         if (hios_vfs_rpc_client_data_call(
                 shared, 6u, HIOS_VFS_RPC_OP_OPEN,
@@ -585,6 +606,9 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(
 
         hios_vfs_rpc_debug_marker(
             "HIOS_FS06_RUNTIME_MUTATION_MATRIX_PASS create=1 write=1 append=1 truncate=1 rename=1 unlink=1 mkdir=1 rmdir=1 sync=2");
+        } else {
+            return -237;
+        }
     } else {
         static const char denied_data[] = "not allowed";
         if (hios_vfs_rpc_client_data_call(
