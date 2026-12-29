@@ -2319,9 +2319,9 @@ static int hios_resource_accounting_initialize(void)
         !SETQ(HIOS_RESOURCE_SERVER_ID,HIOS_RESOURCE_CSPACE_SLOTS,cspace_slots) ||
         !SETQ(HIOS_RESOURCE_CLIENT_ID,HIOS_RESOURCE_CSPACE_SLOTS,cspace_slots) ||
         !SETQ(HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_CSPACE_SLOTS,cspace_slots) ||
-        !SETQ(HIOS_RESOURCE_SERVER_ID,HIOS_RESOURCE_FRAMES,rx_frames + 5u) ||
-        !SETQ(HIOS_RESOURCE_CLIENT_ID,HIOS_RESOURCE_FRAMES,rx_frames + 4u) ||
-        !SETQ(HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_FRAMES,rx_frames + 5u) ||
+        !SETQ(HIOS_RESOURCE_SERVER_ID,HIOS_RESOURCE_FRAMES,rx_frames + 6u) ||
+        !SETQ(HIOS_RESOURCE_CLIENT_ID,HIOS_RESOURCE_FRAMES,rx_frames + 5u) ||
+        !SETQ(HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_FRAMES,rx_frames + 6u) ||
         !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_FRAMES,1) ||
         !SETQ(HIOS_RESOURCE_SERVER_ID,HIOS_RESOURCE_PAGE_TABLES,4) ||
         !SETQ(HIOS_RESOURCE_CLIENT_ID,HIOS_RESOURCE_PAGE_TABLES,4) ||
@@ -2330,19 +2330,19 @@ static int hios_resource_accounting_initialize(void)
         !SETQ(HIOS_RESOURCE_SUPERVISOR_ID,HIOS_RESOURCE_NOTIFICATIONS,1) ||
         !SETQ(HIOS_RESOURCE_DISPLAY_ID,HIOS_RESOURCE_TCB,1) ||
         !SETQ(HIOS_RESOURCE_DISPLAY_ID,HIOS_RESOURCE_CSPACE_SLOTS,cspace_slots) ||
-        !SETQ(HIOS_RESOURCE_DISPLAY_ID,HIOS_RESOURCE_FRAMES,rx_frames + 5u) ||
+        !SETQ(HIOS_RESOURCE_DISPLAY_ID,HIOS_RESOURCE_FRAMES,rx_frames + 6u) ||
         !SETQ(HIOS_RESOURCE_DISPLAY_ID,HIOS_RESOURCE_PAGE_TABLES,4) ||
         !SETQ(HIOS_RESOURCE_DISPLAY_ID,HIOS_RESOURCE_ENDPOINTS,0) ||
         !SETQ(HIOS_RESOURCE_DISPLAY_ID,HIOS_RESOURCE_NOTIFICATIONS,1) ||
         !SETQ(HIOS_RESOURCE_VFS_ID,HIOS_RESOURCE_TCB,1) ||
         !SETQ(HIOS_RESOURCE_VFS_ID,HIOS_RESOURCE_CSPACE_SLOTS,cspace_slots) ||
-        !SETQ(HIOS_RESOURCE_VFS_ID,HIOS_RESOURCE_FRAMES,rx_frames + 8u) ||
+        !SETQ(HIOS_RESOURCE_VFS_ID,HIOS_RESOURCE_FRAMES,rx_frames + 9u) ||
         !SETQ(HIOS_RESOURCE_VFS_ID,HIOS_RESOURCE_PAGE_TABLES,4) ||
         !SETQ(HIOS_RESOURCE_VFS_ID,HIOS_RESOURCE_ENDPOINTS,0) ||
         !SETQ(HIOS_RESOURCE_VFS_ID,HIOS_RESOURCE_NOTIFICATIONS,0) ||
         !SETQ(HIOS_RESOURCE_BLOCK_ID,HIOS_RESOURCE_TCB,1) ||
         !SETQ(HIOS_RESOURCE_BLOCK_ID,HIOS_RESOURCE_CSPACE_SLOTS,cspace_slots) ||
-        !SETQ(HIOS_RESOURCE_BLOCK_ID,HIOS_RESOURCE_FRAMES,rx_frames + 5u) ||
+        !SETQ(HIOS_RESOURCE_BLOCK_ID,HIOS_RESOURCE_FRAMES,rx_frames + 6u) ||
         !SETQ(HIOS_RESOURCE_BLOCK_ID,HIOS_RESOURCE_PAGE_TABLES,4) ||
         !SETQ(HIOS_RESOURCE_BLOCK_ID,HIOS_RESOURCE_ENDPOINTS,1) ||
         !SETQ(HIOS_RESOURCE_BLOCK_ID,HIOS_RESOURCE_NOTIFICATIONS,0) ||
@@ -2416,7 +2416,7 @@ static int hios_resource_release_service_after_revoke(seL4_Word service_id)
 static int hios_resource_verify_supervisor_retained(void)
 {
     const hios_resource_word_t expected[HIOS_RESOURCE_KIND_COUNT] =
-        {1u, 16u, (hios_resource_word_t)hios_child_rx_page_count + 5u,
+        {1u, 16u, (hios_resource_word_t)hios_child_rx_page_count + 6u,
          0u, 4u, 0u, 1u};
     for (hios_resource_word_t kind = 0; kind < HIOS_RESOURCE_KIND_COUNT; ++kind) {
         hios_resource_word_t quota = 0, used = 0, available = 0;
@@ -2470,7 +2470,7 @@ static int hios_resource_verify_supervisor_retained(void)
     const seL4_Word supervisor_fixed_slots[] = {
         HIOS_SVC_PML4, HIOS_SVC_PDPT, HIOS_SVC_PD, HIOS_SVC_PT,
         HIOS_SVC_RODATA, HIOS_SVC_DATA, HIOS_SVC_STACK,
-        HIOS_SVC_IPC, HIOS_SVC_SHARED
+        HIOS_SVC_STACK_EXTRA, HIOS_SVC_IPC, HIOS_SVC_SHARED
     };
     for (size_t i = 0; i < sizeof(supervisor_fixed_slots) /
                             sizeof(supervisor_fixed_slots[0]); ++i) {
@@ -2500,13 +2500,13 @@ static int hios_resource_verify_supervisor_retained(void)
         }
     }
     printf("HIOS_RESOURCE_SUPERVISOR_RETAINED tcb=1 cspace_slots=16 page_tables=4 frames=%u notifications=1 untyped=owned source_revoke=0\n",
-           (unsigned)(hios_child_rx_page_count + 5u));
+           (unsigned)(hios_child_rx_page_count + 6u));
     return 0;
 }
 static int hios_resource_verify_display_resident(void)
 {
     const hios_resource_word_t expected[HIOS_RESOURCE_KIND_COUNT] =
-        {1u, 16u, (hios_resource_word_t)hios_child_rx_page_count + 5u,
+        {1u, 16u, (hios_resource_word_t)hios_child_rx_page_count + 6u,
          0u, 4u, 0u, 1u};
     if (!hios_display_service_resident ||
         hios_display_response_notification_slot == (seL4_CPtr)-1 ||
@@ -2552,7 +2552,7 @@ static int hios_resource_verify_display_resident(void)
     const seL4_Word display_fixed_slots[] = {
         HIOS_SVC_PML4, HIOS_SVC_PDPT, HIOS_SVC_PD, HIOS_SVC_PT,
         HIOS_SVC_RODATA, HIOS_SVC_DATA, HIOS_SVC_STACK,
-        HIOS_SVC_IPC, HIOS_SVC_SHARED
+        HIOS_SVC_STACK_EXTRA, HIOS_SVC_IPC, HIOS_SVC_SHARED
     };
     for (size_t i = 0; i < sizeof(display_fixed_slots) /
                             sizeof(display_fixed_slots[0]); ++i) {
@@ -2573,7 +2573,7 @@ static int hios_resource_verify_display_resident(void)
         }
     }
     printf("HIOS_RESOURCE_DISPLAY_RETAINED tcb=1 cspace_slots=16 page_tables=4 frames=%u notifications=1 untyped=owned source_revoke=0\n",
-           (unsigned)(hios_child_rx_page_count + 5u));
+           (unsigned)(hios_child_rx_page_count + 6u));
     return 0;
 }
 
