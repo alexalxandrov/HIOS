@@ -539,6 +539,20 @@ static const hios_vfs_backend_ops_t ext4_rw_ops = {
     .sync = ext4_backend_sync
 };
 
+/* Compact runtime profile: the isolated child currently exposes only the
+ * mutation operations covered by its bounded FS-06 QEMU acceptance path.
+ * The full host adapter above remains available to offline/host tests. */
+static const hios_vfs_backend_ops_t ext4_rw_core_ops = {
+    .stat = ext4_backend_stat,
+    .read = ext4_backend_read,
+    .opendir = ext4_backend_opendir,
+    .readdir = ext4_backend_readdir,
+    .closedir = ext4_backend_closedir,
+    .create = ext4_backend_create,
+    .write = ext4_backend_write,
+    .sync = ext4_backend_sync
+};
+
 static const hios_vfs_backend_ops_t ext4_ops = {
     .stat = ext4_backend_stat,
     .read = ext4_backend_read,
@@ -557,6 +571,13 @@ const hios_vfs_backend_ops_t *hios_vfs_ext4_backend_rw(
 {
     return backend != NULL && backend->writer_enabled == 1u
         ? &ext4_rw_ops : &ext4_ops;
+}
+
+const hios_vfs_backend_ops_t *hios_vfs_ext4_backend_rw_core(
+    const hios_vfs_ext4_backend_t *backend)
+{
+    return backend != NULL && backend->writer_enabled == 1u
+        ? &ext4_rw_core_ops : &ext4_ops;
 }
 
 
