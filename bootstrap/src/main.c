@@ -2215,6 +2215,12 @@ static void __attribute__((no_stack_protector)) child_task_entry(void)
 #define HIOS_SERVICE_FS_BASE 103u
 #define HIOS_SERVICE_FS_SLOT_COUNT 34u
 #define HIOS_FS_SHARED_OWNER_VFS_COPY_SLOT 137u
+#define HIOS_FS_WRITER_WORKSPACE_FIRST_SLOT HIOS_SERVICE_VFS_SLOT_COUNT
+#define HIOS_FS_WRITER_WORKSPACE_PAGES 4u
+#define HIOS_FS_WRITER_REPLACEMENT_SLOT \
+    (HIOS_FS_WRITER_WORKSPACE_FIRST_SLOT + HIOS_FS_WRITER_WORKSPACE_PAGES)
+#define HIOS_FS_WRITER_WORKSPACE_VADDR ((seL4_Word)0x00617000u)
+#define HIOS_FS_WRITER_REPLACEMENT_VADDR ((seL4_Word)0x0061b000u)
 
 _Static_assert(HIOS_SERVICE_SERVER_BASE + HIOS_SERVICE_SERVER_SLOT_COUNT <=
                HIOS_SERVICE_CLIENT_BASE,
@@ -2376,7 +2382,7 @@ static int hios_resource_accounting_initialize(void)
         !SETQ(HIOS_RESOURCE_BLOCK_ID,HIOS_RESOURCE_NOTIFICATIONS,0) ||
         !SETQ(HIOS_RESOURCE_FS_ID,HIOS_RESOURCE_TCB,1) ||
         !SETQ(HIOS_RESOURCE_FS_ID,HIOS_RESOURCE_CSPACE_SLOTS,cspace_slots) ||
-        !SETQ(HIOS_RESOURCE_FS_ID,HIOS_RESOURCE_FRAMES,rx_frames + 9u) ||
+        !SETQ(HIOS_RESOURCE_FS_ID,HIOS_RESOURCE_FRAMES,rx_frames + 14u) ||
         !SETQ(HIOS_RESOURCE_FS_ID,HIOS_RESOURCE_PAGE_TABLES,4) ||
         !SETQ(HIOS_RESOURCE_FS_ID,HIOS_RESOURCE_ENDPOINTS,0) ||
         !SETQ(HIOS_RESOURCE_FS_ID,HIOS_RESOURCE_NOTIFICATIONS,0) ||
@@ -3778,6 +3784,17 @@ static int prepare_service_vspace(seL4_CPtr service_source,
             "vfs_recovery_io_frame", HIOS_RESOURCE_FRAMES, 1) != 0)) {
         return -1;
     }
+    if (ctx->role == HIOS_SERVICE_FS_ROLE) {
+        for (seL4_Word page = 0u; page < HIOS_FS_WRITER_WORKSPACE_PAGES + 1u; ++page) {
+            const seL4_CPtr slot = page < HIOS_FS_WRITER_WORKSPACE_PAGES
+                ? ctx->slots[HIOS_FS_WRITER_WORKSPACE_FIRST_SLOT + page]
+                : ctx->slots[HIOS_FS_WRITER_REPLACEMENT_SLOT];
+            if (service_retype_dispatch(ctx, service_source, seL4_X86_4K, 0,
+                    slot, "fs_writer_private_frame",
+                    HIOS_RESOURCE_FRAMES, 1u) != 0)
+                return -1;
+        }
+    }
 
     const seL4_Error asid = seL4_X86_ASIDPool_Assign(
         seL4_CapInitThreadASIDPool, ctx->slots[HIOS_SVC_PML4]);
@@ -3934,6 +3951,24 @@ static int prepare_service_vspace(seL4_CPtr service_source,
         }
         puts("HIOS_VFS_PRIVATE_STORE_MAP_PASS vaddr=0x614000 rw_nx=1 owner=vfs_tcb only=1");
         puts("HIOS_VFS_RECOVERY_WORKSPACE_MAP_PASS vaddr=0x615000 io_vaddr=0x616000 rw_nx=1 owner=vfs_tcb only=1");
+        if (ctx->role == HIOS_SERVICE_FS_ROLE) {
+            for (seL4_Word page = 0u;
+                 page < HIOS_FS_WRITER_WORKSPACE_PAGES + 1u; ++page) {
+                const seL4_CPtr frame = page < HIOS_FS_WRITER_WORKSPACE_PAGES
+                    ? ctx->slots[HIOS_FS_WRITER_WORKSPACE_FIRST_SLOT + page]
+                    : ctx->slots[HIOS_FS_WRITER_REPLACEMENT_SLOT];
+                const seL4_Word address = page < HIOS_FS_WRITER_WORKSPACE_PAGES
+                    ? HIOS_FS_WRITER_WORKSPACE_VADDR + page * 4096u
+                    : HIOS_FS_WRITER_REPLACEMENT_VADDR;
+                if (service_zero_dispatch(ctx, frame,
+                        HIOS_SERVICE_STAGING_VADDR, false, NULL) != 0 ||
+                    service_map_dispatch(ctx, frame,
+                        ctx->slots[HIOS_SVC_PML4], address,
+                        seL4_ReadWrite, "fs_writer_private_rw_nx") != 0)
+                    return -1;
+            }
+            puts("HIOS_FS_WRITER_PRIVATE_MAP_PASS workspace=0x617000 bytes=16384 replacement=0x61b000 bytes=4096");
+        }
     }
 
     const seL4_Error configure =
