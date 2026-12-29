@@ -3124,6 +3124,11 @@ static int service_track_stack_pair_map(hios_service_context_t *ctx)
         return -1;
     ctx->frame_unmap_actions |= HIOS_ROLLBACK_DEPENDENCY(token);
 
+    if (service_zero_dispatch(ctx, ctx->slots[HIOS_SVC_STACK_EXTRA],
+                              HIOS_SERVICE_STAGING_VADDR, false, NULL) != 0) {
+        (void)hios_rollback_mark_complete(&ctx->journal, token);
+        return -1;
+    }
     if (ctx->role == HIOS_SERVICE_SUPERVISOR_ROLE &&
         hios_fault_point(HIOS_FAULT_OP_FRAME_MAP)) {
         (void)hios_rollback_mark_complete(&ctx->journal, token);
@@ -3137,11 +3142,9 @@ static int service_track_stack_pair_map(hios_service_context_t *ctx)
         return -1;
     }
     ctx->stack_pair_mapped_mask |= 0x01u;
-    volatile uint8_t *extra =
-        (volatile uint8_t *)(uintptr_t)HIOS_SERVICE_STACK_EXTRA_VADDR;
-    for (size_t i = 0u; i < (size_t)1u << seL4_PageBits; ++i)
-        extra[i] = 0u;
-
+    if (service_zero_dispatch(ctx, ctx->slots[HIOS_SVC_STACK],
+                              HIOS_SERVICE_STAGING_VADDR, false, NULL) != 0)
+        return -1;
     if (ctx->role == HIOS_SERVICE_SUPERVISOR_ROLE &&
         hios_fault_point(HIOS_FAULT_OP_FRAME_MAP))
         return -1;
@@ -3151,10 +3154,6 @@ static int service_track_stack_pair_map(hios_service_context_t *ctx)
                         seL4_ReadWrite, "service_stack_rw_nx") != 0)
         return -1;
     ctx->stack_pair_mapped_mask |= 0x02u;
-    volatile uint8_t *stack =
-        (volatile uint8_t *)(uintptr_t)HIOS_CHILD_STACK_VADDR;
-    for (size_t i = 0u; i < (size_t)1u << seL4_PageBits; ++i)
-        stack[i] = 0u;
     return 0;
 }
 
