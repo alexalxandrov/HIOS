@@ -501,6 +501,7 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(
                 HIOS_VFS_RPC_OK) != 0 ||
             shared->response.status != HIOS_VFS_PERMISSION_DENIED)
             return -228;
+        puts("HIOS_VFS_READ_ONLY_CLIENT_CREATE_DENIED_PASS");
 
         if (hios_vfs_rpc_client_call(shared, 8u, HIOS_VFS_RPC_OP_READDIR,
                 NULL, 0u, directory, 0u, 0u, HIOS_VFS_RPC_OK) != 0 ||
