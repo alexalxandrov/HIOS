@@ -90,7 +90,7 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_SERVICE_SERVER_ROLE ((seL4_Word)1u)
 #define HIOS_SERVICE_CLIENT_ROLE ((seL4_Word)2u)
 #define HIOS_SERVICE_SHARED_VADDR ((seL4_Word)0x00720000u)
-#define HIOS_SERVICE_PRIVATE_SERVER_VADDR ((seL4_Word)0x00610000u)
+#define HIOS_SERVICE_PRIVATE_SERVER_VADDR ((seL4_Word)0x00617000u)
 #define HIOS_SERVICE_PRIVATE_SERVER_MARKER ((seL4_Word)0x5352565052495631ULL)
 #define HIOS_SERVICE_SLOT_BLOCK 128u
 #define HIOS_SERVICE_VSPACE_SLOT_COUNT 25u
@@ -3750,7 +3750,7 @@ static int prepare_service_vspace(seL4_CPtr service_source,
             service_map_dispatch(ctx,
                 ctx->slots[HIOS_SVC_PRIVATE_WORKSPACE],
                 ctx->slots[HIOS_SVC_PML4],
-                (seL4_Word)0x00612000u, seL4_ReadWrite,
+                (seL4_Word)0x00615000u, seL4_ReadWrite,
                 "vfs_recovery_workspace_rw_nx") != 0 ||
             service_zero_dispatch(ctx,
                 ctx->slots[HIOS_SVC_PRIVATE_IO],
@@ -3758,7 +3758,7 @@ static int prepare_service_vspace(seL4_CPtr service_source,
             service_map_dispatch(ctx,
                 ctx->slots[HIOS_SVC_PRIVATE_IO],
                 ctx->slots[HIOS_SVC_PML4],
-                (seL4_Word)0x00613000u, seL4_ReadWrite,
+                (seL4_Word)0x00616000u, seL4_ReadWrite,
                 "vfs_recovery_io_rw_nx") != 0) {
             puts("HIOS_VFS_RECOVERY_WORKSPACE_MAP_ERROR");
             return -1;
