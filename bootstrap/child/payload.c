@@ -8,6 +8,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include <sel4/sel4.h>
+#include <sel4/debug.h>
 #include <string.h>
 #include "hios_supervisor_protocol.h"
 #include "hios_supervisor_state.h"
@@ -293,6 +294,13 @@ static int hios_vfs_rpc_client_data_call(
     return 0;
 }
 
+static void hios_vfs_rpc_debug_marker(const char *text)
+{
+    if (text == NULL) return;
+    while (*text != '\0') seL4_DebugPutChar(*text++);
+    seL4_DebugPutChar('\n');
+}
+
 static int hios_vfs_rpc_client_call(
     hios_vfs_rpc_shared_page_t *shared, uint64_t sequence,
     hios_vfs_rpc_opcode_t opcode, const char *path, size_t path_length,
@@ -473,7 +481,7 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(
         for (size_t i = 0u; i < sizeof(written) - 1u; ++i)
             if (shared->response.data[i] != (uint8_t)written[i])
                 return -227;
-        puts("HIOS_FS06_RUNTIME_CREATE_WRITE_READ_SYNC_REMOUNT_PASS");
+        hios_vfs_rpc_debug_marker("HIOS_FS06_RUNTIME_CREATE_WRITE_READ_SYNC_REMOUNT_PASS");
     } else {
         if (hios_vfs_rpc_client_call(shared, 5u, HIOS_VFS_RPC_OP_OPENDIR,
                 "/", 1u, 0u, 0u, 0u, HIOS_VFS_RPC_OK) != 0 ||
@@ -501,7 +509,7 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(
                 HIOS_VFS_RPC_OK) != 0 ||
             shared->response.status != HIOS_VFS_PERMISSION_DENIED)
             return -228;
-        puts("HIOS_VFS_READ_ONLY_CLIENT_CREATE_DENIED_PASS");
+        hios_vfs_rpc_debug_marker("HIOS_VFS_READ_ONLY_CLIENT_CREATE_DENIED_PASS");
 
         if (hios_vfs_rpc_client_call(shared, 8u, HIOS_VFS_RPC_OP_READDIR,
                 NULL, 0u, directory, 0u, 0u, HIOS_VFS_RPC_OK) != 0 ||
