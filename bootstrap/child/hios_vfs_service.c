@@ -6,6 +6,8 @@
 #include "hios_vfs_rpc_transport.h"
 #include "hios_vfs_service.h"
 #include "hios_vfs_recovery_store.h"
+#include "hios_vfs_recovery_capture.h"
+#include "hios_vfs_recovery_replay.h"
 #include "hios_block.h"
 #include "hios_ext4.h"
 #include "hios_vfs_ext4_backend.h"
@@ -14,9 +16,12 @@
 #define HIOS_VFS_SERVICE_CNODE_RADIX 4u
 #define HIOS_VFS_SERVICE_ENDPOINT_SLOT 1u
 #define HIOS_VFS_SERVICE_BLOCK_ENDPOINT_SLOT 7u
+#define HIOS_VFS_SERVICE_BLOCK_RECOVERY_ENDPOINT_SLOT 8u
 #define HIOS_VFS_SERVICE_BLOCK_SHARED_VADDR ((seL4_Word)0x00722000u)
 #define HIOS_VFS_SERVICE_SHARED_VADDR ((seL4_Word)0x00720000u)
 #define HIOS_VFS_SERVICE_SHARED_VADDR_2 ((seL4_Word)0x00721000u)
+#define HIOS_VFS_SERVICE_PRIVATE_WORKSPACE_VADDR ((uintptr_t)0x00612000u)
+#define HIOS_VFS_SERVICE_PRIVATE_IO_VADDR ((uintptr_t)0x00613000u)
 #define HIOS_VFS_SERVICE_CLIENT_BADGE UINT64_C(0xb22)
 #define HIOS_VFS_SERVICE_CLIENT_2_BADGE UINT64_C(0xc44)
 #define HIOS_VFS_SERVICE_CLIENTS 2u
@@ -32,6 +37,9 @@ typedef struct {
     uint32_t volume_generation;
     uint32_t block_size;
     uint32_t max_transfer_blocks;
+    seL4_CPtr endpoint_slot;
+    uint8_t recovery_mode;
+    uint8_t reserved[3];
 } hios_vfs_block_transport_t;
 
 typedef struct {
@@ -54,6 +62,7 @@ static hios_vfs_rpc_server_t hios_vfs_service_rpc;
 static hios_vfs_block_transport_t hios_vfs_service_block_transport;
 static hios_block_device_t hios_vfs_service_block_device;
 static hios_ext4_volume_t hios_vfs_service_ext4_volume;
+static hios_ext4_journal_reader_t hios_vfs_service_ext4_reader;
 static hios_vfs_ext4_backend_t hios_vfs_service_ext4_backend_context;
 
 _Static_assert(sizeof(hios_vfs_namespace_t) +
@@ -61,6 +70,7 @@ _Static_assert(sizeof(hios_vfs_namespace_t) +
                sizeof(hios_vfs_block_transport_t) +
                sizeof(hios_block_device_t) +
                sizeof(hios_ext4_volume_t) +
+               sizeof(hios_ext4_journal_reader_t) +
                sizeof(hios_vfs_ext4_backend_t) + 256u <= 3584u,
                "bounded VFS service state must fit inside its RW/NX page");
 _Static_assert(sizeof(hios_vfs_rpc_shared_page_t) <= 4096u,
@@ -186,7 +196,8 @@ static int hios_vfs_service_cspace_valid(seL4_Word block_session)
         const seL4_Uint32 expected =
             (slot == HIOS_VFS_SERVICE_ENDPOINT_SLOT ||
              (block_session != 0u &&
-              slot == HIOS_VFS_SERVICE_BLOCK_ENDPOINT_SLOT))
+              (slot == HIOS_VFS_SERVICE_BLOCK_ENDPOINT_SLOT ||
+               slot == HIOS_VFS_SERVICE_BLOCK_RECOVERY_ENDPOINT_SLOT)))
                 ? HIOS_VFS_SERVICE_CAP_TAG_ENDPOINT : 0u;
         if (actual != expected) return 0;
     }
