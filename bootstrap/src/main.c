@@ -5942,7 +5942,18 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             service_generation, HIOS_SUPERVISOR_STATE_STOPPED) != 0 ||
         hios_supervisor_runtime_unregister(supervisor_request_endpoint,
             supervisor_reply_endpoint, HIOS_SUPERVISOR_SERVICE_VFS_ID,
-            service_generation) != 0) {
+            service_generation) != 0 ||
+        (block_grant != NULL &&
+         (hios_supervisor_runtime_transition(supervisor_request_endpoint,
+              supervisor_reply_endpoint, HIOS_SUPERVISOR_SERVICE_FS_ID,
+              service_generation, HIOS_SUPERVISOR_STATE_STOPPED) != 0 ||
+          hios_supervisor_publish_event(supervisor_request_endpoint,
+              supervisor_reply_endpoint, HIOS_SUPERVISOR_SERVICE_FS_ID,
+              service_generation, HIOS_SUPERVISOR_EVENT_STOPPED,
+              HIOS_SUPERVISOR_STATE_STOPPED, NULL) != 0 ||
+          hios_supervisor_runtime_unregister(supervisor_request_endpoint,
+              supervisor_reply_endpoint, HIOS_SUPERVISOR_SERVICE_FS_ID,
+              service_generation) != 0))) {
         HIOS_SERVICE_FAIL_CLEANUP();
     }
     if (seL4_DebugCapIdentify(stale_handle_slot) == HIOS_CAP_TAG_NULL ||
