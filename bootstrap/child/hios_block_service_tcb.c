@@ -393,31 +393,58 @@ static hios_block_provider_status_t hios_block_tcb_write(
 
     const uint8_t *bytes = buffer;
     if (lba == 0u) {
+        /* Preserve the independent root-test scratch sector across replay. */
         memcpy(image->volatile_image, buffer, requested_bytes);
     } else if (lba == 18u) {
-        /* Journal replay writes the single file-data home block here. */
-        memset(image->volatile_image, 0, sizeof(image->volatile_image));
-        memcpy(image->volatile_image, bytes, 16u);
+        /* Stage the replayed file block; it becomes readable only after FLUSH. */
+        if (image->recovery_durable_flags != 0u ||
+            (image->recovery_volatile_flags &
+             HIOS_BLOCK_TCB_RECOVERY_DATA_DURABLE) != 0u)
+            return HIOS_BLOCK_PROVIDER_IO_ERROR;
+        memset(image->durable_image, 0, sizeof(image->durable_image));
+        memcpy(image->durable_image, bytes, 16u);
         image->recovery_volatile_flags |=
             HIOS_BLOCK_TCB_RECOVERY_DATA_DURABLE;
-    } else if (lba == 19u || lba == 31u || lba == 3u) {
-        /* Second sectors of 1 KiB DATA/JBD2/ext4 blocks are zero-filled. */
+    } else if (lba == 19u) {
+        if ((image->recovery_volatile_flags &
+             HIOS_BLOCK_TCB_RECOVERY_DATA_DURABLE) == 0u)
+            return HIOS_BLOCK_PROVIDER_IO_ERROR;
         for (size_t i = 0u; i < requested_bytes; ++i)
             if (bytes[i] != 0u) return HIOS_BLOCK_PROVIDER_IO_ERROR;
     } else if (lba == 30u) {
         const uint32_t start = hios_block_tcb_read_be32(bytes + 0x1cu);
         const uint32_t sequence = hios_block_tcb_read_be32(bytes + 0x18u);
-        if (start != 0u || sequence == 0u)
+        if ((image->recovery_durable_flags &
+             HIOS_BLOCK_TCB_RECOVERY_DATA_DURABLE) == 0u ||
+            (image->recovery_volatile_flags &
+             HIOS_BLOCK_TCB_RECOVERY_JOURNAL_EMPTY) != 0u ||
+            start != 0u || sequence < 8u)
             return HIOS_BLOCK_PROVIDER_IO_ERROR;
         image->journal_sequence_volatile = sequence;
         image->recovery_volatile_flags |=
             HIOS_BLOCK_TCB_RECOVERY_JOURNAL_EMPTY;
+    } else if (lba == 31u) {
+        if ((image->recovery_volatile_flags &
+             HIOS_BLOCK_TCB_RECOVERY_JOURNAL_EMPTY) == 0u)
+            return HIOS_BLOCK_PROVIDER_IO_ERROR;
+        for (size_t i = 0u; i < requested_bytes; ++i)
+            if (bytes[i] != 0u) return HIOS_BLOCK_PROVIDER_IO_ERROR;
     } else if (lba == 2u) {
         const uint32_t incompat = hios_block_tcb_read_le32(bytes + 0x60u);
-        if ((incompat & HIOS_BLOCK_TCB_EXT4_RECOVER) != 0u)
+        if ((image->recovery_durable_flags &
+             HIOS_BLOCK_TCB_RECOVERY_JOURNAL_EMPTY) == 0u ||
+            (image->recovery_volatile_flags &
+             HIOS_BLOCK_TCB_RECOVERY_EXT4_CLEAN) != 0u ||
+            (incompat & HIOS_BLOCK_TCB_EXT4_RECOVER) != 0u)
             return HIOS_BLOCK_PROVIDER_IO_ERROR;
         image->recovery_volatile_flags |=
             HIOS_BLOCK_TCB_RECOVERY_EXT4_CLEAN;
+    } else if (lba == 3u) {
+        if ((image->recovery_volatile_flags &
+             HIOS_BLOCK_TCB_RECOVERY_EXT4_CLEAN) == 0u)
+            return HIOS_BLOCK_PROVIDER_IO_ERROR;
+        for (size_t i = 0u; i < requested_bytes; ++i)
+            if (bytes[i] != 0u) return HIOS_BLOCK_PROVIDER_IO_ERROR;
     } else {
         return HIOS_BLOCK_PROVIDER_IO_ERROR;
     }
@@ -429,8 +456,9 @@ static hios_block_provider_status_t hios_block_tcb_flush(void *context)
 {
     hios_block_tcb_image_t *image = context;
     if (image == NULL) return HIOS_BLOCK_PROVIDER_IO_ERROR;
-    memcpy(image->durable_image, image->volatile_image,
-           sizeof(image->durable_image));
+    if (image->recovery_volatile_flags == 0u)
+        memcpy(image->durable_image, image->volatile_image,
+               sizeof(image->durable_image));
     image->recovery_durable_flags = image->recovery_volatile_flags;
     image->journal_sequence_durable = image->journal_sequence_volatile;
     return HIOS_BLOCK_PROVIDER_OK;
