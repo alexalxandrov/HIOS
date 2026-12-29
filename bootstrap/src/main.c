@@ -345,6 +345,7 @@ typedef struct {
     seL4_CPtr stack_frame_slot;
     seL4_CPtr ipc_frame_slot;
     hios_rollback_journal_t journal;
+    uint16_t staging_frame_unmap_token;
     uint64_t frame_unmap_actions;
     uint64_t table_unmap_actions;
     uint64_t delete_actions;
@@ -593,6 +594,41 @@ static int child_unmap_frame_now(hios_child_vspace_context_t *ctx,
         HIOS_ROLLBACK_OK ? 0 : -1;
 }
 
+/*
+ * Parent staging is a synchronous map/fill/unmap operation. Reuse one
+ * rollback token across sequential frames instead of consuming one permanent
+ * journal entry per ELF page. The inverse remains armed for exactly the frame
+ * currently mapped; a failed unmap therefore remains retryable.
+ */
+static int child_track_staging_frame_map(hios_child_vspace_context_t *ctx,
+                                         seL4_CPtr frame, seL4_Word vaddr,
+                                         uint16_t *token_out)
+{
+    if (ctx == NULL || token_out == NULL) {
+        return -1;
+    }
+    uint16_t token = ctx->staging_frame_unmap_token;
+    if (token == 0u) {
+        if (child_reserve_action(ctx, child_rollback_unmap_frame,
+                                 (uintptr_t)frame, &token) != 0) {
+            return -1;
+        }
+        ctx->staging_frame_unmap_token = token;
+        ctx->frame_unmap_actions |= HIOS_ROLLBACK_DEPENDENCY(token);
+    } else if (hios_rollback_rearm(&ctx->journal, token,
+                                   (uintptr_t)frame) != HIOS_ROLLBACK_OK) {
+        puts("HIOS_VSPACE_ERROR staging_unmap_action_rearm_failed");
+        return -1;
+    }
+    if (map_child_frame(frame, seL4_CapInitThreadVSpace, vaddr,
+                        seL4_ReadWrite, "parent_staging") != 0) {
+        (void)hios_rollback_mark_complete(&ctx->journal, token);
+        return -1;
+    }
+    *token_out = token;
+    return 0;
+}
+
 static int child_track_table_map(hios_child_vspace_context_t *ctx,
                                  uint8_t kind, seL4_CPtr slot,
                                  seL4_CPtr vspace, seL4_Word vaddr)
@@ -701,8 +737,7 @@ static int child_populate_frame_from_embedded_elf(
     uint64_t file_offset, uint64_t file_size)
 {
     uint16_t token = 0;
-    if (child_track_frame_map(ctx, frame, seL4_CapInitThreadVSpace, vaddr,
-                              seL4_ReadWrite, "parent_elf_staging", &token) != 0) {
+    if (child_track_staging_frame_map(ctx, frame, vaddr, &token) != 0) {
         return -1;
     }
     volatile uint8_t *destination = (volatile uint8_t *)(uintptr_t)vaddr;
@@ -721,8 +756,7 @@ static int child_zero_parent_staging_frame(
     seL4_Word vaddr, bool keep_mapped)
 {
     uint16_t token = 0;
-    if (child_track_frame_map(ctx, frame, seL4_CapInitThreadVSpace, vaddr,
-                              seL4_ReadWrite, "parent_zero_staging", &token) != 0) {
+    if (child_track_staging_frame_map(ctx, frame, vaddr, &token) != 0) {
         return -1;
     }
     volatile uint8_t *destination = (volatile uint8_t *)(uintptr_t)vaddr;
@@ -789,6 +823,7 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
     ctx->frame_source = frame_source;
     ctx->tcb_slot = tcb_slot;
     hios_rollback_init(&ctx->journal);
+    ctx->staging_frame_unmap_token = 0;
     ctx->frame_unmap_actions = 0;
     ctx->table_unmap_actions = 0;
     ctx->delete_actions = 0;
