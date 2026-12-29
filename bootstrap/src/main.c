@@ -90,7 +90,7 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_SERVICE_PRIVATE_SERVER_VADDR ((seL4_Word)0x00610000u)
 #define HIOS_SERVICE_PRIVATE_SERVER_MARKER ((seL4_Word)0x5352565052495631ULL)
 #define HIOS_SERVICE_SLOT_BLOCK 96u
-#define HIOS_SERVICE_VSPACE_SLOT_COUNT 18u
+#define HIOS_SERVICE_VSPACE_SLOT_COUNT 25u
 #define HIOS_VFS_BLOCK_SHARED_VADDR ((seL4_Word)0x00722000u)
 
 #ifdef CONFIG_KERNEL_MCS
@@ -5826,7 +5826,7 @@ static int run_display_service_tcb_experiment(
            (unsigned)display_source.descriptor.sizeBits);
 
     enum {
-        DISPLAY_ROOT_SLOT_COUNT = 17,
+        DISPLAY_ROOT_SLOT_COUNT = 5 + HIOS_SERVICE_SERVER_SLOT_COUNT,
         DISPLAY_RESPONSE_NOTIFICATION = 0,
         DISPLAY_CNODE = 1,
         DISPLAY_TCB = 2,
