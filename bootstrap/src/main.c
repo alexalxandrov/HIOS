@@ -2242,7 +2242,7 @@ static void __attribute__((no_stack_protector)) child_task_entry(void)
 }
 
 
-#define HIOS_SERVICE_SLOT_COUNT 160u
+#define HIOS_SERVICE_SLOT_COUNT 176u
 #define HIOS_SERVICE_SERVER_BASE 8u
 #define HIOS_SERVICE_SERVER_SLOT_COUNT 35u
 #define HIOS_SERVICE_CLIENT_BASE 43u
@@ -8474,7 +8474,7 @@ static uint8_t hios_font5x7_row(char character, unsigned row)
 
 /*
  * Reserve framebuffer frame caps below the final service-owned CSpace
- * block. That 32-slot block includes the child VSpace/execute test slots and
+ * block. That 176-slot block includes all isolated service VSpaces and
  * is checked as an all-null range by the later service lifecycle experiment.
  */
 static bool find_framebuffer_root_slot_range(const seL4_BootInfo *bootinfo,
