@@ -1,6 +1,8 @@
 /* HIOS ext4/JBD2 writable transaction tests. SPDX-License-Identifier: MIT. */
 #include "hios_ext4_write.h"
 #include "hios_vfs_recovery_replay.h"
+#include "hios_vfs_ext4_backend.h"
+#include "hios_vfs_rpc.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -1286,9 +1288,192 @@ static int test_power_loss_at_every_transaction_write(void)
     return 0;
 }
 
+
+static void vfs_ext4_request_init(
+    hios_vfs_rpc_request_t *request, hios_vfs_rpc_session_t session,
+    uint64_t sequence, hios_vfs_rpc_opcode_t opcode)
+{
+    memset(request, 0, sizeof(*request));
+    request->magic = HIOS_VFS_RPC_MAGIC;
+    request->version = HIOS_VFS_RPC_VERSION;
+    request->opcode = (uint32_t)opcode;
+    request->sequence = sequence;
+    request->session = session;
+}
+
+static void vfs_ext4_set_path(hios_vfs_rpc_request_t *request,
+                              const char *path)
+{
+    request->path_length = (uint32_t)strlen(path);
+    memcpy(request->path, path, request->path_length);
+}
+
+static void vfs_ext4_set_path2(hios_vfs_rpc_request_t *request,
+                               const char *path)
+{
+    request->path2_length = (uint32_t)strlen(path);
+    memcpy(request->path2, path, request->path2_length);
+}
+
+static int test_writable_vfs_rpc_over_ext4_backend(void)
+{
+    hios_block_device_t device = make_device();
+    test_io_t io;
+    uint8_t read_workspace[FS_BLOCK_SIZE * 4u];
+    uint8_t journal_super[HIOS_JBD2_SUPERBLOCK_BYTES];
+    uint8_t write_workspace[FS_BLOCK_SIZE * 16u];
+    uint8_t replacement_buffer[FS_BLOCK_SIZE * HIOS_EXT4_WRITE_MAX_ORDERED_BLOCKS];
+    hios_jbd2_plan_entry_t candidate[HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES];
+    hios_jbd2_plan_entry_t verified[HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES];
+    hios_ext4_journal_reader_t reader;
+    hios_ext4_volume_t volume;
+    hios_ext4_audit_result_t audit;
+    hios_vfs_ext4_backend_t backend;
+    hios_vfs_namespace_t namespace_storage;
+    hios_vfs_rpc_server_t server;
+    hios_vfs_mount_id_t mount_id = 0u;
+    hios_vfs_rpc_session_t session = 0u;
+    hios_vfs_rpc_request_t request;
+    hios_vfs_rpc_response_t response;
+    uint64_t file = 0u;
+
+    reset_test_image();
+    memset(&io, 0, sizeof(io));
+    CHECK(format_image(&device, &io) == 0);
+    CHECK(open_clean(&device, read_workspace, journal_super,
+                     &reader, &volume, &audit) == 0);
+    CHECK(hios_vfs_ext4_backend_init_rw(
+        &backend, &volume, &reader,
+        read_workspace, sizeof(read_workspace),
+        memory_write, memory_flush, &io,
+        write_workspace, sizeof(write_workspace),
+        candidate, verified, replacement_buffer,
+        sizeof(replacement_buffer)) == HIOS_VFS_OK);
+
+    hios_vfs_namespace_init(&namespace_storage);
+    CHECK(hios_vfs_namespace_mount(
+        &namespace_storage, "/", 1u,
+        hios_vfs_ext4_backend_rw(&backend), &backend,
+        &mount_id) == HIOS_VFS_OK);
+    CHECK(hios_vfs_rpc_server_init(&server, &namespace_storage) ==
+          HIOS_VFS_RPC_OK);
+    CHECK(hios_vfs_rpc_grant_client_scoped(
+        &server, UINT64_C(0x777), HIOS_VFS_RPC_RIGHT_ALL,
+        mount_id, &session) == HIOS_VFS_OK);
+
+    vfs_ext4_request_init(&request, session, 1u, HIOS_VFS_RPC_OP_CREATE);
+    vfs_ext4_set_path(&request, "/alpha");
+    memcpy(request.data, "abc", 3u);
+    request.data_length = 3u;
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0x777),
+        &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_OK && response.size == 3u);
+
+    vfs_ext4_request_init(&request, session, 2u, HIOS_VFS_RPC_OP_OPEN);
+    vfs_ext4_set_path(&request, "/alpha");
+    request.open_mode = HIOS_VFS_OPEN_READ | HIOS_VFS_OPEN_WRITE;
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0x777),
+        &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_OK && response.file != 0u);
+    file = response.file;
+
+    vfs_ext4_request_init(&request, session, 3u, HIOS_VFS_RPC_OP_WRITE);
+    request.file = file;
+    memcpy(request.data, "hello", 5u);
+    request.data_length = 5u;
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0x777),
+        &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_OK && response.size == 5u);
+
+    vfs_ext4_request_init(&request, session, 4u, HIOS_VFS_RPC_OP_APPEND);
+    request.file = file;
+    memcpy(request.data, "!", 1u);
+    request.data_length = 1u;
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0x777),
+        &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_OK && response.size == 6u);
+
+    vfs_ext4_request_init(&request, session, 5u, HIOS_VFS_RPC_OP_READ);
+    request.file = file;
+    request.data_length = 6u;
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0x777),
+        &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_OK && response.data_length == 6u);
+    CHECK(memcmp(response.data, "hello!", 6u) == 0);
+
+    vfs_ext4_request_init(&request, session, 6u, HIOS_VFS_RPC_OP_CLOSE);
+    request.file = file;
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0x777),
+        &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_OK);
+
+    vfs_ext4_request_init(&request, session, 7u, HIOS_VFS_RPC_OP_TRUNCATE);
+    vfs_ext4_set_path(&request, "/alpha");
+    request.offset = 3u;
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0x777),
+        &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_OK && response.size == 3u);
+
+    vfs_ext4_request_init(&request, session, 8u, HIOS_VFS_RPC_OP_RENAME);
+    vfs_ext4_set_path(&request, "/alpha");
+    vfs_ext4_set_path2(&request, "/beta");
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0x777),
+        &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_OK);
+
+    vfs_ext4_request_init(&request, session, 9u, HIOS_VFS_RPC_OP_STAT);
+    vfs_ext4_set_path(&request, "/beta");
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0x777),
+        &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_OK && response.size == 3u);
+
+    vfs_ext4_request_init(&request, session, 10u, HIOS_VFS_RPC_OP_UNLINK);
+    vfs_ext4_set_path(&request, "/beta");
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0x777),
+        &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_OK);
+
+    vfs_ext4_request_init(&request, session, 11u, HIOS_VFS_RPC_OP_MKDIR);
+    vfs_ext4_set_path(&request, "/docs");
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0x777),
+        &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_OK);
+
+    vfs_ext4_request_init(&request, session, 12u, HIOS_VFS_RPC_OP_RMDIR);
+    vfs_ext4_set_path(&request, "/docs");
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0x777),
+        &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_OK);
+
+    vfs_ext4_request_init(&request, session, 13u, HIOS_VFS_RPC_OP_SYNC);
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0x777),
+        &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_OK);
+
+    CHECK(hios_vfs_rpc_revoke_client(&server, session) == HIOS_VFS_OK);
+    CHECK(hios_vfs_namespace_unmount(&namespace_storage, mount_id) ==
+          HIOS_VFS_OK);
+
+    hios_ext4_journal_reader_t verify_reader;
+    hios_ext4_volume_t verify_volume;
+    hios_ext4_audit_result_t verify_audit;
+    CHECK(open_clean(&device, read_workspace, journal_super,
+        &verify_reader, &verify_volume, &verify_audit) == 0);
+    uint32_t inode_number = 0u;
+    CHECK(hios_ext4_lookup(&verify_volume, HIOS_EXT4_ROOT_INODE,
+        "beta", 4u, &inode_number, read_workspace,
+        sizeof(read_workspace)) == HIOS_EXT4_NOT_FOUND);
+    CHECK(hios_ext4_lookup(&verify_volume, HIOS_EXT4_ROOT_INODE,
+        "docs", 4u, &inode_number, read_workspace,
+        sizeof(read_workspace)) == HIOS_EXT4_NOT_FOUND);
+    printf("HIOS_VFS_EXT4_RW_RPC_PASS operations=13 recovery=clean\\n");
+    return 0;
+}
+
 int main(void)
 {
-    if(test_multiblock_file_create_read_unlink()!=0||
+    if(test_writable_vfs_rpc_over_ext4_backend()!=0||
+       test_multiblock_file_create_read_unlink()!=0||
        test_multigroup_create_and_unlink()!=0||
        test_root_directory_create_remove_and_file_rename()!=0||
        test_create_file_checkpoint_and_readback()!=0||

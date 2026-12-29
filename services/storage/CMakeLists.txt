@@ -81,7 +81,10 @@ if(BUILD_TESTING)
     src/hios_ext4_format.c src/hios_ext4_write.c
     ../../services/vfs/src/hios_vfs_recovery_store.c
     ../../services/vfs/src/hios_vfs_recovery_capture.c
-    ../../services/vfs/src/hios_vfs_recovery_replay.c)
+    ../../services/vfs/src/hios_vfs_recovery_replay.c
+    ../../services/vfs/src/hios_vfs_namespace.c
+    ../../services/vfs/src/hios_vfs_rpc.c
+    ../../services/vfs/src/hios_vfs_ext4_backend.c)
   target_include_directories(hios-storage-ext4-write-test PRIVATE
     include ../../services/vfs/include)
   target_compile_options(hios-storage-ext4-write-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
