@@ -501,7 +501,7 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(
                 shared->response.size != sizeof(expected) - 1u)
                 return -229;
         }
-    }}
+    }
 
     /* Replaying CLOSEDIR must be rejected by the monotonic session sequence. */
     const int replay_transport = hios_vfs_rpc_client_call(
