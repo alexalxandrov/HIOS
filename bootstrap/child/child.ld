@@ -28,17 +28,17 @@ SECTIONS
     ASSERT(SIZEOF(.text) <= 0x1000,
            "child entry/guard text exceeds its first mapped RX page")
 
-    /* One contiguous RX PT_LOAD may occupy up to thirteen 4 KiB pages. */
+    /* One contiguous RX PT_LOAD may occupy up to fourteen 4 KiB pages. */
     . = 0x00601000;
     .text.more :
     {
         *(.text .text.*)
     } :text
-    ASSERT(SIZEOF(.text.more) <= 0xc000,
-           "child routine text exceeds the remaining twelve RX pages")
+    ASSERT(SIZEOF(.text.more) <= 0xd000,
+           "child routine text exceeds the remaining thirteen RX pages")
 
-    /* RX is page-rounded through 0x0060cfff; keep RO/RW on separate pages. */
-    . = 0x0060d000;
+    /* RX ends at 0x0060dfff; RO and RW stay on distinct following pages. */
+    . = 0x0060e000;
     .rodata :
     {
         /* Keep the RO canary even in fault-injection links using --gc-sections. */
@@ -49,7 +49,7 @@ SECTIONS
     ASSERT(SIZEOF(.rodata) <= 0x1000,
            "child read-only data exceeds its single R/NX page")
 
-    . = 0x0060e000;
+    . = 0x0060f000;
     .data :
     {
         /* Retain the private-state canary used by the child isolation probe. */

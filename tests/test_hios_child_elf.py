@@ -10,8 +10,8 @@ SECTION_HEADER = struct.Struct("<IIQQQQIIQQ")
 def make_elf(code_flags=5, rx_memsz=0x2000, extra_phdr=None, section_type=0):
     phdrs = [
         (1, code_flags, 0x1000, 0x600000, 0, 1, rx_memsz, 0x1000),
-        (1, 4, 0x2000, 0x60d000, 0, 1, 1, 0x1000),
-        (1, 6, 0x3000, 0x60e000, 0, 1, 1, 0x1000),
+        (1, 4, 0x2000, 0x60e000, 0, 1, 1, 0x1000),
+        (1, 6, 0x3000, 0x60f000, 0, 1, 1, 0x1000),
         (0x6474E551, 6, 0, 0, 0, 0, 0, 16),
     ]
     if extra_phdr is not None:
@@ -74,13 +74,13 @@ class ChildElfValidatorTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "exactly three PT_LOAD"):
             validate(make_elf(extra_phdr=extra))
 
-    def test_rejects_fourteen_rx_pages(self):
+    def test_rejects_fifteen_rx_pages(self):
         data = bytearray(make_elf())
         phoff = ELF_HEADER.unpack_from(data)[5]
         values = list(PROGRAM_HEADER.unpack_from(data, phoff))
-        values[6] = 0xE000
+        values[6] = 0xF000
         PROGRAM_HEADER.pack_into(data, phoff, *values)
-        with self.assertRaisesRegex(ValueError, "1-13 pages"):
+        with self.assertRaisesRegex(ValueError, "1-14 pages"):
             validate(bytes(data))
 
     def test_accepts_eight_rx_pages(self):
@@ -90,6 +90,10 @@ class ChildElfValidatorTests(unittest.TestCase):
     def test_accepts_thirteen_rx_pages(self):
         result = validate(make_elf(rx_memsz=0xD000))
         self.assertEqual(result["rx_pages"], 13)
+
+    def test_accepts_fourteen_rx_pages(self):
+        result = validate(make_elf(rx_memsz=0xE000))
+        self.assertEqual(result["rx_pages"], 14)
 
     def test_rejects_multi_page_ro_segment(self):
         data = bytearray(make_elf())
