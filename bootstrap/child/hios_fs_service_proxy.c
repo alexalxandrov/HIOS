@@ -16,7 +16,9 @@ static hios_vfs_status_t fs_call(hios_fs_service_proxy_t *p,uint32_t op){
  ++p->next_sequence;return (hios_vfs_status_t)s->status;
 }
 int hios_fs_service_proxy_init(hios_fs_service_proxy_t *p,seL4_CPtr ep,uintptr_t va){
- if(!p||!ep||!va)return -1;hios_fs_rpc_shared_page_t *s=(void *)va;__asm__ volatile("mfence" ::: "memory");
+ if(!p||!ep||!va) return -1;
+ hios_fs_rpc_shared_page_t *s=(void *)va;
+ __asm__ volatile("mfence" ::: "memory");
  if(s->magic!=HIOS_FS_RPC_MAGIC||s->version!=HIOS_FS_RPC_VERSION||s->ready_marker!=HIOS_FS_RPC_READY_MARKER||s->status!=HIOS_VFS_OK)return -1;
  p->shared=s;p->endpoint_slot=ep;p->next_sequence=1u;return 0;
 }
@@ -48,7 +50,9 @@ static hios_vfs_status_t closedir_cb(void*c,void*st,size_t z){
 }
 static hios_vfs_status_t data_op(hios_fs_service_proxy_t*x,uint32_t op,const char*p,size_t n,const void*d,size_t z){
  if(z>HIOS_FS_RPC_MAX_DATA_BYTES||(d==NULL&&z)||path_set(x,p,n))return HIOS_VFS_BAD_ARGUMENT;
- if(z)memcpy(x->shared->data,d,z);x->shared->data_length=(uint32_t)z;return fs_call(x,op);
+ if(z) memcpy(x->shared->data,d,z);
+ x->shared->data_length=(uint32_t)z;
+ return fs_call(x,op);
 }
 static hios_vfs_status_t create_cb(void*c,const char*p,size_t n,const void*d,size_t z){return data_op(c,HIOS_FS_RPC_OP_CREATE,p,n,d,z);}
 static hios_vfs_status_t write_cb(void*c,const char*p,size_t n,const void*d,size_t z){return data_op(c,HIOS_FS_RPC_OP_WRITE,p,n,d,z);}
