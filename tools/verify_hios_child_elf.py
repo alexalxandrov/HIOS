@@ -100,11 +100,11 @@ def validate(data: bytes) -> dict[str, object]:
         raise ValueError("expected one RX, one R/NX and one RW/NX PT_LOAD")
     rx = rx_segments[0]
     rx_pages = (rx.memsz + 0xFFF) // 0x1000
-    if rx.vaddr != 0x00600000 or not 1 <= rx_pages <= 8:
-        raise ValueError("RX PT_LOAD must occupy 1-8 pages at 0x00600000")
-    if ro_segments[0].vaddr != 0x00608000 or ro_segments[0].memsz > 0x1000:
+    if rx.vaddr != 0x00600000 or not 1 <= rx_pages <= 13:
+        raise ValueError("RX PT_LOAD must occupy 1-13 pages at 0x00600000")
+    if ro_segments[0].vaddr != 0x0060d000 or ro_segments[0].memsz > 0x1000:
         raise ValueError("RO PT_LOAD must be a single page at 0x00608000")
-    if rw_segments[0].vaddr != 0x00609000 or rw_segments[0].memsz > 0x1000:
+    if rw_segments[0].vaddr != 0x0060e000 or rw_segments[0].memsz > 0x1000:
         raise ValueError("RW PT_LOAD must be a single page at 0x00609000")
     if stack_flags is None or stack_flags & PF_X:
         raise ValueError("missing non-executable GNU_STACK metadata")
