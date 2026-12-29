@@ -92,7 +92,7 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_SERVICE_SHARED_VADDR ((seL4_Word)0x00720000u)
 #define HIOS_SERVICE_PRIVATE_SERVER_VADDR ((seL4_Word)0x00648000u)
 #define HIOS_SERVICE_PRIVATE_SERVER_MARKER ((seL4_Word)0x5352565052495631ULL)
-#define HIOS_SERVICE_SLOT_BLOCK 160u
+#define HIOS_SERVICE_SLOT_BLOCK 176u
 #define HIOS_SERVICE_VSPACE_SLOT_COUNT HIOS_CHILD_VSPACE_SLOT_COUNT
 #define HIOS_VFS_BLOCK_SHARED_VADDR ((seL4_Word)0x00722000u)
 #define HIOS_VFS_FS_RPC_SHARED_VADDR ((seL4_Word)0x00723000u)
@@ -2244,26 +2244,26 @@ static void __attribute__((no_stack_protector)) child_task_entry(void)
 
 #define HIOS_SERVICE_SLOT_COUNT 160u
 #define HIOS_SERVICE_SERVER_BASE 8u
-#define HIOS_SERVICE_SERVER_SLOT_COUNT 31u
-#define HIOS_SERVICE_CLIENT_BASE 39u
-#define HIOS_SERVICE_CLIENT_SLOT_COUNT 31u
-#define HIOS_SERVICE_NOTIFICATION_SLOT 70u
-#define HIOS_VFS_RPC_ENDPOINT_SLOT 71u
-#define HIOS_VFS_CNODE_SLOT 72u
-#define HIOS_VFS_TCB_SLOT 73u
-#define HIOS_SERVICE_VFS_BASE 74u
-#define HIOS_SERVICE_VFS_SLOT_COUNT 33u
-#define HIOS_VFS_SHARED_OWNER_SLOT 107u
-#define HIOS_VFS_STALE_HANDLE_SLOT 108u
-#define HIOS_VFS_SHARED_OWNER_2_SLOT 109u
-#define HIOS_VFS_SHARED_OWNER_2_VFS_SLOT 110u
-#define HIOS_FS_CNODE_SLOT 111u
-#define HIOS_FS_TCB_SLOT 112u
-#define HIOS_FS_RPC_ENDPOINT_SLOT 113u
-#define HIOS_FS_SHARED_OWNER_SLOT 114u
-#define HIOS_SERVICE_FS_BASE 115u
-#define HIOS_SERVICE_FS_SLOT_COUNT 38u
-#define HIOS_FS_SHARED_OWNER_VFS_COPY_SLOT 153u
+#define HIOS_SERVICE_SERVER_SLOT_COUNT 35u
+#define HIOS_SERVICE_CLIENT_BASE 43u
+#define HIOS_SERVICE_CLIENT_SLOT_COUNT 34u
+#define HIOS_SERVICE_NOTIFICATION_SLOT 77u
+#define HIOS_VFS_RPC_ENDPOINT_SLOT 78u
+#define HIOS_VFS_CNODE_SLOT 79u
+#define HIOS_VFS_TCB_SLOT 80u
+#define HIOS_SERVICE_VFS_BASE 81u
+#define HIOS_SERVICE_VFS_SLOT_COUNT 37u
+#define HIOS_VFS_SHARED_OWNER_SLOT 118u
+#define HIOS_VFS_STALE_HANDLE_SLOT 119u
+#define HIOS_VFS_SHARED_OWNER_2_SLOT 120u
+#define HIOS_VFS_SHARED_OWNER_2_VFS_SLOT 121u
+#define HIOS_FS_CNODE_SLOT 122u
+#define HIOS_FS_TCB_SLOT 123u
+#define HIOS_FS_RPC_ENDPOINT_SLOT 124u
+#define HIOS_FS_SHARED_OWNER_SLOT 125u
+#define HIOS_SERVICE_FS_BASE 126u
+#define HIOS_SERVICE_FS_SLOT_COUNT 42u
+#define HIOS_FS_SHARED_OWNER_VFS_COPY_SLOT 168u
 #define HIOS_FS_WRITER_WORKSPACE_FIRST_SLOT HIOS_SERVICE_VFS_SLOT_COUNT
 #define HIOS_FS_WRITER_WORKSPACE_PAGES 4u
 #define HIOS_FS_WRITER_REPLACEMENT_SLOT \
@@ -2274,6 +2274,20 @@ static void __attribute__((no_stack_protector)) child_task_entry(void)
 _Static_assert(HIOS_SERVICE_SERVER_BASE + HIOS_SERVICE_SERVER_SLOT_COUNT <=
                HIOS_SERVICE_CLIENT_BASE,
                "server CSpace range overlaps client range");
+_Static_assert(HIOS_SERVICE_CLIENT_BASE + HIOS_SERVICE_CLIENT_SLOT_COUNT ==
+               HIOS_SERVICE_NOTIFICATION_SLOT,
+               "client CSpace range must end at notification slot");
+_Static_assert(HIOS_SERVICE_VFS_BASE + HIOS_SERVICE_VFS_SLOT_COUNT ==
+               HIOS_VFS_SHARED_OWNER_SLOT,
+               "VFS CSpace range must end at VFS owner slot");
+_Static_assert(HIOS_SERVICE_FS_BASE + HIOS_SERVICE_FS_SLOT_COUNT ==
+               HIOS_FS_SHARED_OWNER_VFS_COPY_SLOT,
+               "FS CSpace range must end at FS owner copy");
+_Static_assert(HIOS_FS_WRITER_WORKSPACE_FIRST_SLOT ==
+               HIOS_SERVICE_VFS_SLOT_COUNT &&
+               HIOS_FS_WRITER_REPLACEMENT_SLOT + 1u ==
+               HIOS_SERVICE_FS_SLOT_COUNT,
+               "FS writer workspace must follow VFS service frame range");
 _Static_assert(HIOS_SERVICE_CLIENT_BASE + HIOS_SERVICE_CLIENT_SLOT_COUNT <=
                HIOS_SERVICE_NOTIFICATION_SLOT,
                "client CSpace range overlaps VFS bootstrap caps");
@@ -4614,7 +4628,7 @@ static int run_persistent_supervisor_tcb_experiment(
     hios_supervisor_source_slot = supervisor_source.cap;
 
     enum {
-        SUPERVISOR_ROOT_SLOT_COUNT = 17,
+        SUPERVISOR_ROOT_SLOT_COUNT = 5 + HIOS_SERVICE_SERVER_SLOT_COUNT,
         SUPERVISOR_RESPONSE_NOTIFICATION = 0,
         SUPERVISOR_CNODE = 1,
         SUPERVISOR_TCB = 2,
