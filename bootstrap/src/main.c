@@ -2267,6 +2267,11 @@ typedef struct {
     seL4_CPtr cnode_slot;
     seL4_CPtr tcb_slot;
     seL4_CPtr slots[HIOS_SERVICE_VFS_SLOT_COUNT];
+    seL4_CPtr volume_frame_slots[HIOS_BLOCK_TCB_TOTAL_VOLUME_FRAME_COUNT];
+    uint64_t volume_created_mask;
+    uint64_t volume_mapped_mask;
+    uint16_t volume_unmap_token;
+    uint16_t volume_delete_token;
     seL4_CPtr source_slot;
     seL4_Word role;
     seL4_Word generation;
@@ -2362,7 +2367,8 @@ static int hios_resource_accounting_initialize(void)
         !SETQ(HIOS_RESOURCE_VFS_ID,HIOS_RESOURCE_NOTIFICATIONS,0) ||
         !SETQ(HIOS_RESOURCE_BLOCK_ID,HIOS_RESOURCE_TCB,1) ||
         !SETQ(HIOS_RESOURCE_BLOCK_ID,HIOS_RESOURCE_CSPACE_SLOTS,cspace_slots) ||
-        !SETQ(HIOS_RESOURCE_BLOCK_ID,HIOS_RESOURCE_FRAMES,rx_frames + 6u) ||
+        !SETQ(HIOS_RESOURCE_BLOCK_ID,HIOS_RESOURCE_FRAMES,
+              rx_frames + 6u + HIOS_BLOCK_TCB_TOTAL_VOLUME_FRAME_COUNT) ||
         !SETQ(HIOS_RESOURCE_BLOCK_ID,HIOS_RESOURCE_PAGE_TABLES,4) ||
         !SETQ(HIOS_RESOURCE_BLOCK_ID,HIOS_RESOURCE_ENDPOINTS,1) ||
         !SETQ(HIOS_RESOURCE_BLOCK_ID,HIOS_RESOURCE_NOTIFICATIONS,0) ||
@@ -6677,9 +6683,12 @@ static int run_block_service_tcb_experiment(
         BLOCK_ROOT_SHARED_MAPPING = 5,
         BLOCK_ROOT_READ_CLIENT_ENDPOINT = 6,
         BLOCK_ROOT_VFS_SHARED_COPY = 7,
-        BLOCK_ROOT_VSPACE_BASE = 8,
-        BLOCK_ROOT_SLOT_COUNT =
-            BLOCK_ROOT_VSPACE_BASE + HIOS_SERVICE_SERVER_SLOT_COUNT
+        BLOCK_ROOT_VFS_WRITE_CLIENT_ENDPOINT = 8,
+        BLOCK_ROOT_VSPACE_BASE = 9,
+        BLOCK_ROOT_VOLUME_FRAME_BASE =
+            BLOCK_ROOT_VSPACE_BASE + HIOS_SERVICE_SERVER_SLOT_COUNT,
+        BLOCK_ROOT_SLOT_COUNT = BLOCK_ROOT_VOLUME_FRAME_BASE +
+            HIOS_BLOCK_TCB_TOTAL_VOLUME_FRAME_COUNT
     };
     const seL4_Word generation = 7u;
     hios_supervisor_service_t block_state = {
@@ -6789,6 +6798,10 @@ static int run_block_service_tcb_experiment(
     block.generation = generation;
     block.flags = 0u;
     block.slot_count = HIOS_SERVICE_SERVER_SLOT_COUNT;
+    block.volume_created_mask = 0u;
+    block.volume_mapped_mask = 0u;
+    block.volume_unmap_token = 0u;
+    block.volume_delete_token = 0u;
     block.server = false;
     for (seL4_Word i = 0; i < block.slot_count; ++i)
         block.slots[i] = root_slots + BLOCK_ROOT_VSPACE_BASE + i;
