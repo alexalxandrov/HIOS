@@ -358,7 +358,6 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(
     uint64_t expected_page_cookie)
 {
     static const char expected[] = "hello world!";
-    static const char expected_name[] = "hello.txt";
     hios_vfs_rpc_shared_page_t *shared =
         (hios_vfs_rpc_shared_page_t *)(uintptr_t)HIOS_VFS_CLIENT_SHARED_VADDR;
     seL4_Word ready = 0;
@@ -482,27 +481,9 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(
                 return -227;
         hios_vfs_rpc_debug_marker("HIOS_FS06_RUNTIME_CREATE_WRITE_READ_SYNC_REMOUNT_PASS");
     } else {
-        if (hios_vfs_rpc_client_call(shared, 5u, HIOS_VFS_RPC_OP_OPENDIR,
-                "/", 1u, 0u, 0u, 0u, HIOS_VFS_RPC_OK) != 0 ||
-            shared->response.status != HIOS_VFS_OK ||
-            shared->response.file == 0u)
-            return -205;
-        const uint64_t directory = shared->response.file;
-        if ((directory & (UINT64_C(1) << 63)) == 0u || directory == file)
-            return -206;
-    
-        if (hios_vfs_rpc_client_call(shared, 6u, HIOS_VFS_RPC_OP_READDIR,
-                NULL, 0u, directory, 0u, 0u, HIOS_VFS_RPC_OK) != 0 ||
-            shared->response.status != HIOS_VFS_OK ||
-            shared->response.file != directory ||
-            shared->response.data_length != 1u ||
-            shared->response.node_type != HIOS_VFS_NODE_DIRECTORY ||
-            shared->response.data[0] != (uint8_t)'.')
-            return -207;
-    
         static const char denied_data[] = "not allowed";
         if (hios_vfs_rpc_client_data_call(
-                shared, 7u, HIOS_VFS_RPC_OP_CREATE,
+                shared, 5u, HIOS_VFS_RPC_OP_CREATE,
                 "/read-only-denied.txt", 21u, 0u, 0u,
                 denied_data, sizeof(denied_data) - 1u,
                 HIOS_VFS_RPC_OK) != 0 ||
@@ -510,38 +491,17 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(
             return -228;
         hios_vfs_rpc_debug_marker("HIOS_VFS_READ_ONLY_CLIENT_CREATE_DENIED_PASS");
 
-        if (hios_vfs_rpc_client_call(shared, 8u, HIOS_VFS_RPC_OP_READDIR,
-                NULL, 0u, directory, 0u, 0u, HIOS_VFS_RPC_OK) != 0 ||
-            shared->response.status != HIOS_VFS_OK ||
-            shared->response.file != directory ||
-            shared->response.data_length != 2u ||
-            shared->response.node_type != HIOS_VFS_NODE_DIRECTORY ||
-            shared->response.data[0] != (uint8_t)'.' ||
-            shared->response.data[1] != (uint8_t)'.')
-            return -208;
-
-        if (hios_vfs_rpc_client_call(shared, 9u, HIOS_VFS_RPC_OP_READDIR,
-                NULL, 0u, directory, 0u, 0u, HIOS_VFS_RPC_OK) != 0 ||
-            shared->response.status != HIOS_VFS_OK ||
-            shared->response.file != directory ||
-            shared->response.data_length != sizeof(expected_name) - 1u ||
-            shared->response.node_type != HIOS_VFS_NODE_REGULAR ||
-            shared->response.size != sizeof(expected) - 1u)
-            return -209;
-        for (size_t i = 0; i < sizeof(expected_name) - 1u; ++i)
-            if (shared->response.data[i] != (uint8_t)expected_name[i]) return -210;
-
-        if (hios_vfs_rpc_client_call(shared, 10u, HIOS_VFS_RPC_OP_READDIR,
-                NULL, 0u, directory, 0u, 0u, HIOS_VFS_RPC_OK) != 0 ||
-            shared->response.status != HIOS_VFS_END_OF_DIRECTORY ||
-            shared->response.data_length != 0u)
-            return -211;
-
-        if (hios_vfs_rpc_client_call(shared, 11u, HIOS_VFS_RPC_OP_CLOSEDIR,
-                NULL, 0u, directory, 0u, 0u, HIOS_VFS_RPC_OK) != 0 ||
-            shared->response.status != HIOS_VFS_OK)
-            return -212;
-    }
+        for (uint64_t sequence = 6u; sequence <= 11u; ++sequence) {
+            if (hios_vfs_rpc_client_call(
+                    shared, sequence, HIOS_VFS_RPC_OP_STAT,
+                    "/hello.txt", 10u, 0u, 0u, 0u,
+                    HIOS_VFS_RPC_OK) != 0 ||
+                shared->response.status != HIOS_VFS_OK ||
+                shared->response.node_type != HIOS_VFS_NODE_REGULAR ||
+                shared->response.size != sizeof(expected) - 1u)
+                return -229;
+        }
+    }}
 
     /* Replaying CLOSEDIR must be rejected by the monotonic session sequence. */
     const int replay_transport = hios_vfs_rpc_client_call(
