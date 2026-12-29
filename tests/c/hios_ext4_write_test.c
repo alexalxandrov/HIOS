@@ -272,7 +272,6 @@ static int test_multigroup_create_and_unlink(void)
         &found,clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_OK);
     CHECK(found==129u);
     uint8_t readback[sizeof(payload)];
-    uint8_t sync_workspace[FS_BLOCK_SIZE*2u];
     size_t bytes_read=0u;
     CHECK(hios_ext4_read(&remounted_volume,found,0u,readback,
         sizeof(payload)-1u,&bytes_read,clean_workspace,
@@ -596,6 +595,7 @@ static int test_root_directory_create_remove_and_file_rename(void)
         clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_OK);
     CHECK(found==file_inode);
     uint8_t readback[sizeof(payload)];
+    uint8_t sync_workspace[FS_BLOCK_SIZE*2u];
     size_t bytes_read=0u;
     CHECK(hios_ext4_read(&volume,found,0u,readback,sizeof(payload)-1u,
         &bytes_read,clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_OK);
