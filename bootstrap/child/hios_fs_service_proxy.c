@@ -73,3 +73,14 @@ static const hios_vfs_backend_ops_t proxy_ops={
  .rename=rename_cb,.unlink=unlink_cb,.rmdir=rmdir_cb,.sync=sync_cb
 };
 const hios_vfs_backend_ops_t *hios_fs_service_proxy_backend(void){return &proxy_ops;}
+static const hios_vfs_backend_ops_t proxy_core_ops = {
+    .stat = stat_cb,
+    .read = read_cb,
+    .create = create_cb,
+    .write = write_cb,
+    .sync = sync_cb
+};
+const hios_vfs_backend_ops_t *hios_fs_service_proxy_backend_core(void)
+{
+    return &proxy_core_ops;
+}
