@@ -230,19 +230,20 @@ static void hios_block_tcb_make_ext4_sector(
     if (fs_block == 1u) {
         uint8_t *super = fs_block_bytes;
         memset(super, 0, sizeof(fs_block_bytes));
-        hios_block_tcb_put_le32(super + 0x00u, 8u);
+        hios_block_tcb_put_le32(super + 0x00u, 16u);
         hios_block_tcb_put_le32(super + 0x04u, 96u);
-        hios_block_tcb_put_le32(super + 0x0cu, 72u);
-        hios_block_tcb_put_le32(super + 0x10u, 2u);
+        hios_block_tcb_put_le32(super + 0x0cu, 79u);
+        hios_block_tcb_put_le32(super + 0x10u, 6u);
         hios_block_tcb_put_le32(super + 0x14u, 1u);
         hios_block_tcb_put_le32(super + 0x18u, 0u);
         hios_block_tcb_put_le32(super + 0x1cu, 0u);
         hios_block_tcb_put_le32(super + 0x20u, 95u);
         hios_block_tcb_put_le32(super + 0x24u, 95u);
-        hios_block_tcb_put_le32(super + 0x28u, 8u);
+        hios_block_tcb_put_le32(super + 0x28u, 16u);
         hios_block_tcb_put_le16(super + 0x38u, UINT16_C(0xef53));
         hios_block_tcb_put_le16(super + 0x3au, 1u);
         hios_block_tcb_put_le32(super + 0x4cu, 1u);
+        hios_block_tcb_put_le32(super + 0x54u, 11u);
         hios_block_tcb_put_le32(super + 0x54u, 11u);
         hios_block_tcb_put_le16(super + 0x58u, 128u);
         hios_block_tcb_put_le32(super + 0x5cu, UINT32_C(0x0004));
@@ -263,20 +264,29 @@ static void hios_block_tcb_make_ext4_sector(
         hios_block_tcb_put_le32(sector + 0u, 3u);
         hios_block_tcb_put_le32(sector + 4u, 4u);
         hios_block_tcb_put_le32(sector + 8u, 5u);
-        hios_block_tcb_put_le16(sector + 12u, 72u);
-        hios_block_tcb_put_le16(sector + 14u, 2u);
+        hios_block_tcb_put_le16(sector + 12u, 79u);
+        hios_block_tcb_put_le16(sector + 14u, 6u);
         hios_block_tcb_put_le16(sector + 16u, 1u);
     } else if (fs_block == 3u) {
         memset(sector, 0xff, HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
         if (half == 0u) {
-            for (uint32_t bit = 23u; bit < 95u; ++bit)
-                sector[bit / 8u] &= (uint8_t)~(1u << (bit % 8u));
+            /* Allocated: metadata blocks 1-6, root dir 7, file data 9,
+             * and the internal journal 15-22. Everything else is free. */
+            static const uint32_t free_ranges[][2] = {
+                {7u, 8u}, {9u, 14u}, {22u, 95u}
+            };
+            for (size_t range = 0u;
+                 range < sizeof(free_ranges) / sizeof(free_ranges[0]); ++range)
+                for (uint32_t bit = free_ranges[range][0];
+                     bit < free_ranges[range][1]; ++bit)
+                    sector[bit / 8u] &=
+                        (uint8_t)~(1u << (bit % 8u));
         }
     } else if (fs_block == 4u) {
         memset(sector, 0xff, HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
         if (half == 0u) {
-            sector[5u / 8u] &= (uint8_t)~(1u << (5u % 8u));
-            sector[6u / 8u] &= (uint8_t)~(1u << (6u % 8u));
+            for (uint32_t bit = 10u; bit < 16u; ++bit)
+                sector[bit / 8u] &= (uint8_t)~(1u << (bit % 8u));
         }
     } else if (fs_block == 5u) {
         uint8_t *table = fs_block_bytes;
