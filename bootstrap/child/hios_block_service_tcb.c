@@ -561,8 +561,10 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
     uint64_t read_sequence = 0u;
     uint64_t vfs_read_sequence = 0u;
     uint64_t vfs_recovery_sequence = 0u;
+    uint64_t vfs_write_sequence = 0u;
     uint8_t vfs_info_seen = 0u;
     uint8_t vfs_recovery_info_seen = 0u;
+    uint8_t vfs_write_info_seen = 0u;
     uint8_t vfs_recovery_sealed = 0u;
     for (;;) {
         seL4_Word badge = 0u;
@@ -578,7 +580,10 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
                 seL4_MessageInfo_get_length(message) != 0u ||
                 seL4_MessageInfo_get_extraCaps(message) != 0u ||
                 vfs_recovery_sealed == 0u ||
-                shared->vfs_recovery_session != 0u)
+                shared->vfs_recovery_session != 0u ||
+                shared->vfs_write_session != vfs_write_session ||
+                vfs_write_info_seen == 0u ||
+                vfs_write_sequence == 0u)
                 hios_block_tcb_fail(shared, 11u);
             break;
         }
@@ -603,7 +608,8 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
         if ((badge != HIOS_BLOCK_TCB_CLIENT_BADGE &&
              badge != HIOS_BLOCK_TCB_READ_CLIENT_BADGE &&
              badge != HIOS_BLOCK_TCB_VFS_READ_CLIENT_BADGE &&
-             badge != HIOS_BLOCK_TCB_VFS_RECOVERY_CLIENT_BADGE) ||
+             badge != HIOS_BLOCK_TCB_VFS_RECOVERY_CLIENT_BADGE &&
+             badge != HIOS_BLOCK_TCB_VFS_WRITE_CLIENT_BADGE) ||
             label != HIOS_BLOCK_TCB_REQUEST_LABEL ||
             seL4_MessageInfo_get_length(message) != 1u ||
             seL4_MessageInfo_get_extraCaps(message) != 0u)
@@ -639,6 +645,25 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
             } else {
                 hios_block_tcb_fail(shared, 15u);
             }
+        } else if (badge == HIOS_BLOCK_TCB_VFS_WRITE_CLIENT_BADGE) {
+            if (request.session != vfs_write_session ||
+                vfs_recovery_sealed == 0u ||
+                request.sequence != vfs_write_sequence + 1u ||
+                vfs_write_sequence >= HIOS_BLOCK_TCB_VFS_WRITE_MAX_REQUESTS)
+                hios_block_tcb_fail(shared, 21u);
+            if (request.opcode == HIOS_BLOCK_SERVICE_OP_INFO) {
+                if (vfs_write_info_seen != 0u || request.sequence != 1u)
+                    hios_block_tcb_fail(shared, 22u);
+                vfs_write_info_seen = 1u;
+            } else if (request.opcode == HIOS_BLOCK_SERVICE_OP_READ ||
+                       request.opcode == HIOS_BLOCK_SERVICE_OP_WRITE ||
+                       request.opcode == HIOS_BLOCK_SERVICE_OP_FLUSH) {
+                if (vfs_write_info_seen == 0u)
+                    hios_block_tcb_fail(shared, 23u);
+            } else {
+                hios_block_tcb_fail(shared, 24u);
+            }
+            ++vfs_write_sequence;
         } else if (badge == HIOS_BLOCK_TCB_VFS_RECOVERY_CLIENT_BADGE) {
             if (request.session != vfs_recovery_session ||
                 vfs_recovery_sealed != 0u ||
@@ -701,6 +726,8 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
         if (badge == HIOS_BLOCK_TCB_VFS_READ_CLIENT_BADGE) {
             /* Publish post-seal READs; the STOP path checks the final count. */
             shared->sequence = vfs_read_sequence;
+        } else if (badge == HIOS_BLOCK_TCB_VFS_WRITE_CLIENT_BADGE) {
+            shared->sequence = vfs_write_sequence;
         }
         __asm__ volatile("mfence" ::: "memory");
         hios_block_tcb_reply((uintptr_t)(intptr_t)status);
@@ -714,7 +741,10 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
         vfs_recovery_sequence == 0u ||
         shared->vfs_recovery_sealed != 1u ||
         vfs_read_sequence == 0u ||
-        vfs_read_sequence > HIOS_BLOCK_TCB_VFS_READ_MAX_REQUESTS)
+        vfs_read_sequence > HIOS_BLOCK_TCB_VFS_READ_MAX_REQUESTS ||
+        vfs_write_info_seen != 1u ||
+        vfs_write_sequence == 0u ||
+        vfs_write_sequence > HIOS_BLOCK_TCB_VFS_WRITE_MAX_REQUESTS)
         hios_block_tcb_fail(shared, 12u);
     shared->sequence = vfs_read_sequence;
     __asm__ volatile("mfence" ::: "memory");
@@ -723,8 +753,11 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
         hios_block_service_revoke(
             &service, vfs_read_session) != HIOS_BLOCK_SERVICE_OK ||
         hios_block_service_revoke(
+            &service, vfs_write_session) != HIOS_BLOCK_SERVICE_OK ||
+        hios_block_service_revoke(
             &service, session) != HIOS_BLOCK_SERVICE_OK)
         hios_block_tcb_fail(shared, 7u);
+    shared->vfs_write_session = 0u;
 
     shared->transport_status = 0u;
     __asm__ volatile("mfence" ::: "memory");
