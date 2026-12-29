@@ -9,6 +9,19 @@ void *memcpy(void *destination, const void *source, size_t length)
     return destination;
 }
 
+void *memmove(void *destination, const void *source, size_t length)
+{
+    unsigned char *out = (unsigned char *)destination;
+    const unsigned char *in = (const unsigned char *)source;
+    if (out == in || length == 0u) return destination;
+    if (out < in || out >= in + length) {
+        for (size_t i = 0u; i < length; ++i) out[i] = in[i];
+    } else {
+        for (size_t i = length; i != 0u; --i) out[i - 1u] = in[i - 1u];
+    }
+    return destination;
+}
+
 void *memset(void *destination, int value, size_t length)
 {
     unsigned char *out = (unsigned char *)destination;
