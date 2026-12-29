@@ -360,7 +360,7 @@ int main(void)
     CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xb0b),
           &request, &response) == HIOS_VFS_RPC_BAD_ENVELOPE);
     request.data_length = 1u;
-    request.reserved[1] = 1u;
+    request.reserved = 1u;
     CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xb0b),
           &request, &response) == HIOS_VFS_RPC_BAD_ENVELOPE);
 
