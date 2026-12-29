@@ -1,4 +1,4 @@
-/* HIOS bounded read-only VFS RPC policy service. SPDX-License-Identifier: MIT. */
+/* HIOS bounded VFS RPC policy service. SPDX-License-Identifier: MIT. */
 #ifndef HIOS_VFS_RPC_H
 #define HIOS_VFS_RPC_H
 
@@ -8,11 +8,12 @@
 #include "hios_vfs_namespace.h"
 
 #define HIOS_VFS_RPC_MAGIC UINT64_C(0x48494f5356465352)
-#define HIOS_VFS_RPC_VERSION 1u
+#define HIOS_VFS_RPC_VERSION 2u
 #ifndef HIOS_VFS_RPC_MAX_CLIENTS
 #define HIOS_VFS_RPC_MAX_CLIENTS 8u
 #endif
 #define HIOS_VFS_RPC_MAX_READ_BYTES 256u
+#define HIOS_VFS_RPC_MAX_WRITE_BYTES 1024u
 
 #define HIOS_VFS_RPC_RIGHT_STAT     (UINT32_C(1) << 0)
 #define HIOS_VFS_RPC_RIGHT_OPEN     (UINT32_C(1) << 1)
@@ -21,13 +22,31 @@
 #define HIOS_VFS_RPC_RIGHT_OPENDIR  (UINT32_C(1) << 4)
 #define HIOS_VFS_RPC_RIGHT_READDIR  (UINT32_C(1) << 5)
 #define HIOS_VFS_RPC_RIGHT_CLOSEDIR (UINT32_C(1) << 6)
+#define HIOS_VFS_RPC_RIGHT_CREATE   (UINT32_C(1) << 7)
+#define HIOS_VFS_RPC_RIGHT_MKDIR    (UINT32_C(1) << 8)
+#define HIOS_VFS_RPC_RIGHT_WRITE    (UINT32_C(1) << 9)
+#define HIOS_VFS_RPC_RIGHT_APPEND   (UINT32_C(1) << 10)
+#define HIOS_VFS_RPC_RIGHT_TRUNCATE (UINT32_C(1) << 11)
+#define HIOS_VFS_RPC_RIGHT_RENAME   (UINT32_C(1) << 12)
+#define HIOS_VFS_RPC_RIGHT_UNLINK   (UINT32_C(1) << 13)
+#define HIOS_VFS_RPC_RIGHT_RMDIR    (UINT32_C(1) << 14)
+#define HIOS_VFS_RPC_RIGHT_SYNC     (UINT32_C(1) << 15)
 #define HIOS_VFS_RPC_RIGHT_ALL      (HIOS_VFS_RPC_RIGHT_STAT | \
                                      HIOS_VFS_RPC_RIGHT_OPEN | \
                                      HIOS_VFS_RPC_RIGHT_READ | \
                                      HIOS_VFS_RPC_RIGHT_CLOSE | \
                                      HIOS_VFS_RPC_RIGHT_OPENDIR | \
                                      HIOS_VFS_RPC_RIGHT_READDIR | \
-                                     HIOS_VFS_RPC_RIGHT_CLOSEDIR)
+                                     HIOS_VFS_RPC_RIGHT_CLOSEDIR | \
+                                     HIOS_VFS_RPC_RIGHT_CREATE | \
+                                     HIOS_VFS_RPC_RIGHT_MKDIR | \
+                                     HIOS_VFS_RPC_RIGHT_WRITE | \
+                                     HIOS_VFS_RPC_RIGHT_APPEND | \
+                                     HIOS_VFS_RPC_RIGHT_TRUNCATE | \
+                                     HIOS_VFS_RPC_RIGHT_RENAME | \
+                                     HIOS_VFS_RPC_RIGHT_UNLINK | \
+                                     HIOS_VFS_RPC_RIGHT_RMDIR | \
+                                     HIOS_VFS_RPC_RIGHT_SYNC)
 
 typedef uint64_t hios_vfs_rpc_session_t;
 typedef uint64_t hios_vfs_rpc_file_t;
@@ -40,7 +59,16 @@ typedef enum {
     HIOS_VFS_RPC_OP_CLOSE = 4,
     HIOS_VFS_RPC_OP_OPENDIR = 5,
     HIOS_VFS_RPC_OP_READDIR = 6,
-    HIOS_VFS_RPC_OP_CLOSEDIR = 7
+    HIOS_VFS_RPC_OP_CLOSEDIR = 7,
+    HIOS_VFS_RPC_OP_CREATE = 8,
+    HIOS_VFS_RPC_OP_MKDIR = 9,
+    HIOS_VFS_RPC_OP_WRITE = 10,
+    HIOS_VFS_RPC_OP_APPEND = 11,
+    HIOS_VFS_RPC_OP_TRUNCATE = 12,
+    HIOS_VFS_RPC_OP_RENAME = 13,
+    HIOS_VFS_RPC_OP_UNLINK = 14,
+    HIOS_VFS_RPC_OP_RMDIR = 15,
+    HIOS_VFS_RPC_OP_SYNC = 16
 } hios_vfs_rpc_opcode_t;
 
 /*
@@ -58,9 +86,13 @@ typedef struct {
     uint64_t file;
     uint64_t offset;
     uint32_t path_length;
+    uint32_t path2_length;
     uint32_t data_length;
-    uint32_t reserved[2];
+    uint32_t open_mode;
+    uint32_t reserved;
     uint8_t path[HIOS_VFS_MAX_PATH_BYTES];
+    uint8_t path2[HIOS_VFS_MAX_PATH_BYTES];
+    uint8_t data[HIOS_VFS_RPC_MAX_WRITE_BYTES];
 } hios_vfs_rpc_request_t;
 
 typedef struct {
@@ -105,6 +137,8 @@ typedef struct {
     uint8_t owner_slot;
     uint8_t active;
     uint8_t retired;
+    uint32_t open_mode;
+    uint64_t size;
 } hios_vfs_rpc_file_slot_t;
 
 typedef struct {

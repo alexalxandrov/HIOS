@@ -1,4 +1,4 @@
-/* HIOS fixed-capacity read-only VFS namespace. SPDX-License-Identifier: MIT. */
+/* HIOS fixed-capacity VFS namespace. SPDX-License-Identifier: MIT. */
 #ifndef HIOS_VFS_NAMESPACE_H
 #define HIOS_VFS_NAMESPACE_H
 
@@ -30,6 +30,10 @@ typedef enum {
     HIOS_VFS_NODE_REGULAR = 1,
     HIOS_VFS_NODE_DIRECTORY = 2
 } hios_vfs_node_type_t;
+
+#define HIOS_VFS_OPEN_READ  UINT32_C(0x01)
+#define HIOS_VFS_OPEN_WRITE UINT32_C(0x02)
+#define HIOS_VFS_OPEN_ALL   (HIOS_VFS_OPEN_READ | HIOS_VFS_OPEN_WRITE)
 
 typedef struct {
     hios_vfs_node_type_t type;
@@ -71,6 +75,31 @@ typedef struct {
                                  hios_vfs_dirent_t *result);
     hios_vfs_status_t (*closedir)(void *context, void *state,
                                   size_t state_bytes);
+
+    /* Optional mutation callbacks. Missing callbacks are fail-closed. */
+    hios_vfs_status_t (*create)(void *context, const char *path,
+                                size_t path_length, const void *data,
+                                size_t data_length);
+    hios_vfs_status_t (*mkdir)(void *context, const char *path,
+                               size_t path_length);
+    /* write replaces the complete regular-file contents atomically. */
+    hios_vfs_status_t (*write)(void *context, const char *path,
+                               size_t path_length, const void *data,
+                               size_t data_length);
+    /* append adds bytes to the current EOF and commits atomically. */
+    hios_vfs_status_t (*append)(void *context, const char *path,
+                                size_t path_length, const void *data,
+                                size_t data_length);
+    hios_vfs_status_t (*truncate)(void *context, const char *path,
+                                  size_t path_length, uint64_t new_size);
+    hios_vfs_status_t (*rename)(void *context, const char *old_path,
+                                size_t old_path_length, const char *new_path,
+                                size_t new_path_length);
+    hios_vfs_status_t (*unlink)(void *context, const char *path,
+                                size_t path_length);
+    hios_vfs_status_t (*rmdir)(void *context, const char *path,
+                               size_t path_length);
+    hios_vfs_status_t (*sync)(void *context);
 } hios_vfs_backend_ops_t;
 
 typedef struct {
@@ -88,6 +117,7 @@ typedef struct {
     uint64_t size;
     uint32_t generation;
     uint32_t mount_generation;
+    uint32_t open_mode;
     uint8_t mount_slot;
     uint8_t active;
     uint8_t retired;
@@ -135,11 +165,45 @@ hios_vfs_status_t hios_vfs_namespace_stat(
     const hios_vfs_namespace_t *ns, const char *path, size_t path_length,
     hios_vfs_node_t *result);
 
-/* Only read-only regular-file handles exist; there is deliberately no write API.
- * file output must be disjoint from namespace and path. */
+/* Legacy convenience API: opens a regular file read-only. */
 hios_vfs_status_t hios_vfs_namespace_open(
     hios_vfs_namespace_t *ns, const char *path, size_t path_length,
     hios_vfs_file_t *file);
+
+/* Open with explicit READ/WRITE mode. WRITE handles require a backend write
+ * callback; unsupported modes are rejected before allocating a handle. */
+hios_vfs_status_t hios_vfs_namespace_open_mode(
+    hios_vfs_namespace_t *ns, const char *path, size_t path_length,
+    uint32_t open_mode, hios_vfs_file_t *file);
+
+/* WRITE replaces the complete file; APPEND adds bytes at EOF. Both are
+ * atomic backend operations and require a handle opened with WRITE. */
+hios_vfs_status_t hios_vfs_namespace_write(
+    hios_vfs_namespace_t *ns, hios_vfs_file_t file,
+    const void *data, size_t data_length);
+hios_vfs_status_t hios_vfs_namespace_append(
+    hios_vfs_namespace_t *ns, hios_vfs_file_t file,
+    const void *data, size_t data_length);
+
+/* Path mutations are confined to one mounted backend and cannot target a
+ * mount root or a path that contains a nested mount point. */
+hios_vfs_status_t hios_vfs_namespace_create(
+    hios_vfs_namespace_t *ns, const char *path, size_t path_length,
+    const void *data, size_t data_length);
+hios_vfs_status_t hios_vfs_namespace_mkdir(
+    hios_vfs_namespace_t *ns, const char *path, size_t path_length);
+hios_vfs_status_t hios_vfs_namespace_truncate(
+    hios_vfs_namespace_t *ns, const char *path, size_t path_length,
+    uint64_t new_size);
+hios_vfs_status_t hios_vfs_namespace_rename(
+    hios_vfs_namespace_t *ns, const char *old_path,
+    size_t old_path_length, const char *new_path,
+    size_t new_path_length);
+hios_vfs_status_t hios_vfs_namespace_unlink(
+    hios_vfs_namespace_t *ns, const char *path, size_t path_length);
+hios_vfs_status_t hios_vfs_namespace_rmdir(
+    hios_vfs_namespace_t *ns, const char *path, size_t path_length);
+hios_vfs_status_t hios_vfs_namespace_sync(hios_vfs_namespace_t *ns);
 
 /* bytes_read is zero on error; destination may be partially modified by a backend
  * before an I/O error and must be discarded on failure. */

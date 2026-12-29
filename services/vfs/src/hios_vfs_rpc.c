@@ -165,6 +165,8 @@ static void retire_file_slot(hios_vfs_rpc_file_slot_t *file)
     file->namespace_file = 0u;
     file->owner_generation = 0u;
     file->owner_slot = 0u;
+    file->open_mode = 0u;
+    file->size = 0u;
     if (file->generation == HIOS_VFS_RPC_HANDLE_GENERATION_MAX) {
         file->retired = 1u;
     } else {
@@ -295,29 +297,82 @@ static hios_vfs_rpc_status_t validate_request(
     if (request->magic != HIOS_VFS_RPC_MAGIC ||
         request->version != HIOS_VFS_RPC_VERSION ||
         request->sequence == 0u || request->session == 0u ||
-        request->reserved[0] != 0u || request->reserved[1] != 0u ||
-        request->path_length > HIOS_VFS_MAX_PATH_BYTES)
+        request->reserved != 0u ||
+        request->path_length > HIOS_VFS_MAX_PATH_BYTES ||
+        request->path2_length > HIOS_VFS_MAX_PATH_BYTES ||
+        request->data_length > HIOS_VFS_RPC_MAX_WRITE_BYTES)
         return HIOS_VFS_RPC_BAD_ENVELOPE;
 
     switch (request->opcode) {
     case HIOS_VFS_RPC_OP_STAT:
-    case HIOS_VFS_RPC_OP_OPEN:
     case HIOS_VFS_RPC_OP_OPENDIR:
         if (request->path_length == 0u || request->file != 0u ||
-            request->offset != 0u || request->data_length != 0u)
+            request->offset != 0u || request->path2_length != 0u ||
+            request->data_length != 0u || request->open_mode != 0u)
+            return HIOS_VFS_RPC_BAD_ENVELOPE;
+        break;
+    case HIOS_VFS_RPC_OP_OPEN:
+        if (request->path_length == 0u || request->file != 0u ||
+            request->offset != 0u || request->path2_length != 0u ||
+            request->data_length != 0u ||
+            request->open_mode == 0u ||
+            (request->open_mode & ~HIOS_VFS_OPEN_ALL) != 0u)
             return HIOS_VFS_RPC_BAD_ENVELOPE;
         break;
     case HIOS_VFS_RPC_OP_READ:
-        if (request->path_length != 0u || request->file == 0u ||
-            request->data_length == 0u ||
-            request->data_length > HIOS_VFS_RPC_MAX_READ_BYTES)
+        if (request->path_length != 0u || request->path2_length != 0u ||
+            request->file == 0u || request->data_length == 0u ||
+            request->data_length > HIOS_VFS_RPC_MAX_READ_BYTES ||
+            request->open_mode != 0u)
             return HIOS_VFS_RPC_BAD_ENVELOPE;
         break;
     case HIOS_VFS_RPC_OP_CLOSE:
     case HIOS_VFS_RPC_OP_READDIR:
     case HIOS_VFS_RPC_OP_CLOSEDIR:
-        if (request->path_length != 0u || request->file == 0u ||
-            request->offset != 0u || request->data_length != 0u)
+        if (request->path_length != 0u || request->path2_length != 0u ||
+            request->file == 0u || request->offset != 0u ||
+            request->data_length != 0u || request->open_mode != 0u)
+            return HIOS_VFS_RPC_BAD_ENVELOPE;
+        break;
+    case HIOS_VFS_RPC_OP_CREATE:
+        if (request->path_length == 0u || request->file != 0u ||
+            request->offset != 0u || request->path2_length != 0u ||
+            request->open_mode != 0u)
+            return HIOS_VFS_RPC_BAD_ENVELOPE;
+        break;
+    case HIOS_VFS_RPC_OP_MKDIR:
+    case HIOS_VFS_RPC_OP_UNLINK:
+    case HIOS_VFS_RPC_OP_RMDIR:
+        if (request->path_length == 0u || request->file != 0u ||
+            request->offset != 0u || request->path2_length != 0u ||
+            request->data_length != 0u || request->open_mode != 0u)
+            return HIOS_VFS_RPC_BAD_ENVELOPE;
+        break;
+    case HIOS_VFS_RPC_OP_WRITE:
+    case HIOS_VFS_RPC_OP_APPEND:
+        if (request->path_length != 0u || request->path2_length != 0u ||
+            request->file == 0u || request->data_length == 0u ||
+            request->open_mode != 0u ||
+            (request->opcode == HIOS_VFS_RPC_OP_WRITE &&
+             request->offset != 0u))
+            return HIOS_VFS_RPC_BAD_ENVELOPE;
+        break;
+    case HIOS_VFS_RPC_OP_TRUNCATE:
+        if (request->path_length == 0u || request->file != 0u ||
+            request->path2_length != 0u || request->data_length != 0u ||
+            request->open_mode != 0u)
+            return HIOS_VFS_RPC_BAD_ENVELOPE;
+        break;
+    case HIOS_VFS_RPC_OP_RENAME:
+        if (request->path_length == 0u || request->path2_length == 0u ||
+            request->file != 0u || request->offset != 0u ||
+            request->data_length != 0u || request->open_mode != 0u)
+            return HIOS_VFS_RPC_BAD_ENVELOPE;
+        break;
+    case HIOS_VFS_RPC_OP_SYNC:
+        if (request->path_length != 0u || request->path2_length != 0u ||
+            request->file != 0u || request->offset != 0u ||
+            request->data_length != 0u || request->open_mode != 0u)
             return HIOS_VFS_RPC_BAD_ENVELOPE;
         break;
     default:
@@ -329,7 +384,7 @@ static hios_vfs_rpc_status_t validate_request(
 static hios_vfs_status_t allocate_rpc_file(
     hios_vfs_rpc_server_t *server, uint32_t owner_slot,
     uint32_t owner_generation, hios_vfs_file_t namespace_file,
-    uint64_t *rpc_file_out)
+    uint32_t open_mode, uint64_t file_size, uint64_t *rpc_file_out)
 {
     for (uint32_t i = 0; i < HIOS_VFS_NS_MAX_HANDLES; ++i) {
         hios_vfs_rpc_file_slot_t *file = &server->files[i];
@@ -337,6 +392,8 @@ static hios_vfs_status_t allocate_rpc_file(
         file->namespace_file = namespace_file;
         file->owner_slot = (uint8_t)owner_slot;
         file->owner_generation = owner_generation;
+        file->open_mode = open_mode;
+        file->size = file_size;
         file->active = 1u;
         *rpc_file_out = make_handle_token(file->generation, i, 0);
         return HIOS_VFS_OK;
@@ -430,6 +487,12 @@ hios_vfs_rpc_status_t hios_vfs_rpc_dispatch(
     case HIOS_VFS_RPC_OP_OPEN:
         if ((client->rights & HIOS_VFS_RPC_RIGHT_OPEN) == 0u)
             break;
+        if ((snapshot.open_mode & HIOS_VFS_OPEN_READ) != 0u &&
+            (client->rights & HIOS_VFS_RPC_RIGHT_READ) == 0u)
+            break;
+        if ((snapshot.open_mode & HIOS_VFS_OPEN_WRITE) != 0u &&
+            (client->rights & HIOS_VFS_RPC_RIGHT_WRITE) == 0u)
+            break;
         {
             char path[HIOS_VFS_MAX_PATH_BYTES + 1u];
             hios_vfs_node_t node;
@@ -443,13 +506,13 @@ hios_vfs_rpc_status_t hios_vfs_rpc_dispatch(
                 status = HIOS_VFS_NOT_REGULAR;
                 break;
             }
-            status = hios_vfs_namespace_open(
+            status = hios_vfs_namespace_open_mode(
                 server->namespace_ref, path, snapshot.path_length,
-                &namespace_file);
+                snapshot.open_mode, &namespace_file);
             if (status != HIOS_VFS_OK) break;
-            status = allocate_rpc_file(server, client_slot,
-                                       client->generation,
-                                       namespace_file, &response->file);
+            status = allocate_rpc_file(
+                server, client_slot, client->generation, namespace_file,
+                snapshot.open_mode, node.size, &response->file);
             if (status != HIOS_VFS_OK) {
                 (void)hios_vfs_namespace_close(
                     server->namespace_ref, namespace_file);
@@ -479,6 +542,10 @@ hios_vfs_rpc_status_t hios_vfs_rpc_dispatch(
             }
             if (file_status != HIOS_VFS_RPC_OK) {
                 status = HIOS_VFS_CORRUPT;
+                break;
+            }
+            if ((server->files[file_slot].open_mode & HIOS_VFS_OPEN_READ) == 0u) {
+                status = HIOS_VFS_PERMISSION_DENIED;
                 break;
             }
             size_t bytes_read = 0u;
@@ -586,6 +653,117 @@ hios_vfs_rpc_status_t hios_vfs_rpc_dispatch(
             status = close_directory_slot(
                 server, &server->directories[directory_slot]);
         }
+        break;
+    case HIOS_VFS_RPC_OP_CREATE:
+        if ((client->rights & HIOS_VFS_RPC_RIGHT_CREATE) == 0u) break;
+        {
+            char path[HIOS_VFS_MAX_PATH_BYTES + 1u];
+            memcpy(path, snapshot.path, snapshot.path_length);
+            path[snapshot.path_length] = '\0';
+            status = hios_vfs_namespace_create(
+                server->namespace_ref, path, snapshot.path_length,
+                snapshot.data, snapshot.data_length);
+            if (status == HIOS_VFS_OK) response->size = snapshot.data_length;
+        }
+        break;
+    case HIOS_VFS_RPC_OP_MKDIR:
+        if ((client->rights & HIOS_VFS_RPC_RIGHT_MKDIR) == 0u) break;
+        {
+            char path[HIOS_VFS_MAX_PATH_BYTES + 1u];
+            memcpy(path, snapshot.path, snapshot.path_length);
+            path[snapshot.path_length] = '\0';
+            status = hios_vfs_namespace_mkdir(
+                server->namespace_ref, path, snapshot.path_length);
+        }
+        break;
+    case HIOS_VFS_RPC_OP_WRITE:
+    case HIOS_VFS_RPC_OP_APPEND:
+        if ((client->rights & (snapshot.opcode == HIOS_VFS_RPC_OP_WRITE
+                ? HIOS_VFS_RPC_RIGHT_WRITE : HIOS_VFS_RPC_RIGHT_APPEND)) == 0u)
+            break;
+        {
+            uint32_t file_slot = 0u;
+            const hios_vfs_rpc_status_t file_status = find_file(
+                server, client_slot, client->generation,
+                snapshot.file, &file_slot);
+            if (file_status != HIOS_VFS_RPC_OK) {
+                status = file_status == HIOS_VFS_RPC_NOT_OWNER
+                    ? HIOS_VFS_PERMISSION_DENIED : HIOS_VFS_STALE_HANDLE;
+                break;
+            }
+            hios_vfs_rpc_file_slot_t *file = &server->files[file_slot];
+            if ((file->open_mode & HIOS_VFS_OPEN_WRITE) == 0u) {
+                status = HIOS_VFS_PERMISSION_DENIED;
+                break;
+            }
+            status = snapshot.opcode == HIOS_VFS_RPC_OP_WRITE
+                ? hios_vfs_namespace_write(
+                    server->namespace_ref, file->namespace_file,
+                    snapshot.data, snapshot.data_length)
+                : hios_vfs_namespace_append(
+                    server->namespace_ref, file->namespace_file,
+                    snapshot.data, snapshot.data_length);
+            if (status == HIOS_VFS_OK) {
+                if (snapshot.opcode == HIOS_VFS_RPC_OP_WRITE)
+                    file->size = snapshot.data_length;
+                else if ((uint64_t)snapshot.data_length > UINT64_MAX - file->size)
+                    status = HIOS_VFS_CORRUPT;
+                else
+                    file->size += snapshot.data_length;
+                response->file = snapshot.file;
+                response->size = file->size;
+            }
+        }
+        break;
+    case HIOS_VFS_RPC_OP_TRUNCATE:
+        if ((client->rights & HIOS_VFS_RPC_RIGHT_TRUNCATE) == 0u) break;
+        {
+            char path[HIOS_VFS_MAX_PATH_BYTES + 1u];
+            memcpy(path, snapshot.path, snapshot.path_length);
+            path[snapshot.path_length] = '\0';
+            status = hios_vfs_namespace_truncate(
+                server->namespace_ref, path, snapshot.path_length,
+                snapshot.offset);
+            if (status == HIOS_VFS_OK) response->size = snapshot.offset;
+        }
+        break;
+    case HIOS_VFS_RPC_OP_RENAME:
+        if ((client->rights & HIOS_VFS_RPC_RIGHT_RENAME) == 0u) break;
+        {
+            char old_path[HIOS_VFS_MAX_PATH_BYTES + 1u];
+            char new_path[HIOS_VFS_MAX_PATH_BYTES + 1u];
+            memcpy(old_path, snapshot.path, snapshot.path_length);
+            old_path[snapshot.path_length] = '\0';
+            memcpy(new_path, snapshot.path2, snapshot.path2_length);
+            new_path[snapshot.path2_length] = '\0';
+            status = hios_vfs_namespace_rename(
+                server->namespace_ref, old_path, snapshot.path_length,
+                new_path, snapshot.path2_length);
+        }
+        break;
+    case HIOS_VFS_RPC_OP_UNLINK:
+        if ((client->rights & HIOS_VFS_RPC_RIGHT_UNLINK) == 0u) break;
+        {
+            char path[HIOS_VFS_MAX_PATH_BYTES + 1u];
+            memcpy(path, snapshot.path, snapshot.path_length);
+            path[snapshot.path_length] = '\0';
+            status = hios_vfs_namespace_unlink(
+                server->namespace_ref, path, snapshot.path_length);
+        }
+        break;
+    case HIOS_VFS_RPC_OP_RMDIR:
+        if ((client->rights & HIOS_VFS_RPC_RIGHT_RMDIR) == 0u) break;
+        {
+            char path[HIOS_VFS_MAX_PATH_BYTES + 1u];
+            memcpy(path, snapshot.path, snapshot.path_length);
+            path[snapshot.path_length] = '\0';
+            status = hios_vfs_namespace_rmdir(
+                server->namespace_ref, path, snapshot.path_length);
+        }
+        break;
+    case HIOS_VFS_RPC_OP_SYNC:
+        if ((client->rights & HIOS_VFS_RPC_RIGHT_SYNC) == 0u) break;
+        status = hios_vfs_namespace_sync(server->namespace_ref);
         break;
     default:
         return HIOS_VFS_RPC_BAD_ENVELOPE;
