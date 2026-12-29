@@ -72,8 +72,8 @@ static void make_valid_elf(uint8_t *data, size_t size)
 
     const test_phdr_t phdrs[4] = {
         {1, 5, 0x1000, 0x00600000, 0, 1, 0x2000, 0x1000},
-        {1, 4, 0x2000, 0x0060d000, 0, 1, 1, 0x1000},
-        {1, 6, 0x3000, 0x0060e000, 0, 1, 1, 0x1000},
+        {1, 4, 0x2000, 0x0060e000, 0, 1, 1, 0x1000},
+        {1, 6, 0x3000, 0x0060f000, 0, 1, 1, 0x1000},
         {UINT32_C(0x6474e551), 6, 0, 0, 0, 0, 0, 16}
     };
     for (uint16_t i = 0; i < 4; ++i) put_phdr(data, i, phdrs[i]);
@@ -138,7 +138,7 @@ int main(void)
 
     make_valid_elf(data, sizeof(data));
     ph = get_phdr(data, 0);
-    ph.memsz = 14u * 4096u;
+    ph.memsz = 15u * 4096u;
     set_phdr(data, 0, ph);
     CHECK(validate(data, sizeof(data)) == HIOS_ELF_BAD_LOAD_SEGMENT);
 
@@ -158,7 +158,7 @@ int main(void)
     ph = get_phdr(data, 0);
     ph.memsz = 14u * 4096u;
     set_phdr(data, 0, ph);
-    CHECK(validate(data, sizeof(data)) == HIOS_ELF_BAD_LOAD_SEGMENT);
+    CHECK(validate(data, sizeof(data)) == HIOS_ELF_OK);
 
     make_valid_elf(data, sizeof(data));
     ph = get_phdr(data, 1);
