@@ -272,6 +272,7 @@ static int test_multigroup_create_and_unlink(void)
         &found,clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_OK);
     CHECK(found==129u);
     uint8_t readback[sizeof(payload)];
+    uint8_t sync_workspace[FS_BLOCK_SIZE*2u];
     size_t bytes_read=0u;
     CHECK(hios_ext4_read(&remounted_volume,found,0u,readback,
         sizeof(payload)-1u,&bytes_read,clean_workspace,
@@ -603,7 +604,7 @@ static int test_root_directory_create_remove_and_file_rename(void)
 
     const hios_ext4_status_t rename_sync=hios_ext4_sync(
         &volume,&reader,memory_flush,&io,
-        clean_workspace,sizeof(clean_workspace));
+        sync_workspace,sizeof(sync_workspace));
     if(rename_sync!=HIOS_EXT4_OK){
         uint8_t debug_journal[FS_BLOCK_SIZE];
         hios_jbd2_superblock_info_t debug_jbd2;
