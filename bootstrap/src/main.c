@@ -68,6 +68,7 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_SERVICE_DISPLAY_ROLE ((seL4_Word)4u)
 #define HIOS_SERVICE_VFS_ROLE ((seL4_Word)5u)
 #define HIOS_SERVICE_BLOCK_ROLE ((seL4_Word)6u)
+#define HIOS_SERVICE_FS_ROLE ((seL4_Word)7u)
 #define HIOS_VFS_CLIENT_SHARED_VADDR ((seL4_Word)0x00730000u)
 #define HIOS_VFS_SERVICE_SHARED_VADDR_2 ((seL4_Word)0x00721000u)
 #define HIOS_SUPERVISOR_SHARED_ROOT_VADDR ((seL4_Word)0x00580000u)
@@ -89,7 +90,7 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_SERVICE_SHARED_VADDR ((seL4_Word)0x00720000u)
 #define HIOS_SERVICE_PRIVATE_SERVER_VADDR ((seL4_Word)0x00610000u)
 #define HIOS_SERVICE_PRIVATE_SERVER_MARKER ((seL4_Word)0x5352565052495631ULL)
-#define HIOS_SERVICE_SLOT_BLOCK 96u
+#define HIOS_SERVICE_SLOT_BLOCK 128u
 #define HIOS_SERVICE_VSPACE_SLOT_COUNT 25u
 #define HIOS_VFS_BLOCK_SHARED_VADDR ((seL4_Word)0x00722000u)
 
@@ -2189,7 +2190,7 @@ static void __attribute__((no_stack_protector)) child_task_entry(void)
 }
 
 
-#define HIOS_SERVICE_SLOT_COUNT 88u
+#define HIOS_SERVICE_SLOT_COUNT 128u
 #define HIOS_SERVICE_SERVER_BASE 8u
 #define HIOS_SERVICE_SERVER_SLOT_COUNT 25u
 #define HIOS_SERVICE_CLIENT_BASE 33u
@@ -2204,6 +2205,13 @@ static void __attribute__((no_stack_protector)) child_task_entry(void)
 #define HIOS_VFS_STALE_HANDLE_SLOT 93u
 #define HIOS_VFS_SHARED_OWNER_2_SLOT 94u
 #define HIOS_VFS_SHARED_OWNER_2_VFS_SLOT 95u
+#define HIOS_FS_CNODE_SLOT 88u
+#define HIOS_FS_TCB_SLOT 89u
+#define HIOS_FS_RPC_ENDPOINT_SLOT 90u
+#define HIOS_FS_SHARED_OWNER_SLOT 91u
+#define HIOS_SERVICE_FS_BASE 96u
+#define HIOS_SERVICE_FS_SLOT_COUNT 27u
+#define HIOS_FS_SHARED_OWNER_VFS_COPY_SLOT 123u
 
 _Static_assert(HIOS_SERVICE_SERVER_BASE + HIOS_SERVICE_SERVER_SLOT_COUNT <=
                HIOS_SERVICE_CLIENT_BASE,
@@ -2216,6 +2224,12 @@ _Static_assert(HIOS_VFS_TCB_SLOT + 1u <= HIOS_SERVICE_VFS_BASE,
 _Static_assert(HIOS_SERVICE_VFS_BASE + HIOS_SERVICE_VFS_SLOT_COUNT <=
                HIOS_VFS_SHARED_OWNER_SLOT,
                "VFS service range overlaps VFS owner caps");
+_Static_assert(HIOS_SERVICE_FS_BASE + HIOS_SERVICE_FS_SLOT_COUNT <=
+               HIOS_FS_SHARED_OWNER_VFS_COPY_SLOT,
+               "FS service range overlaps FS owner copy");
+_Static_assert(HIOS_FS_SHARED_OWNER_VFS_COPY_SLOT + 1u <=
+               HIOS_SERVICE_SLOT_BLOCK,
+               "FS owner copy exceeds root service reservation");
 _Static_assert(HIOS_VFS_SHARED_OWNER_2_VFS_SLOT + 1u <=
                HIOS_SERVICE_SLOT_BLOCK,
                "VFS owner caps exceed root service reservation");
@@ -2300,6 +2314,7 @@ static hios_word_t hios_resource_service_id_for_role(seL4_Word role)
     if (role == HIOS_SERVICE_DISPLAY_ROLE) return HIOS_RESOURCE_DISPLAY_ID;
     if (role == HIOS_SERVICE_VFS_ROLE) return HIOS_RESOURCE_VFS_ID;
     if (role == HIOS_SERVICE_BLOCK_ROLE) return HIOS_RESOURCE_BLOCK_ID;
+    if (role == HIOS_SERVICE_FS_ROLE) return HIOS_RESOURCE_FS_ID;
     return 0;
 }
 
@@ -2347,11 +2362,17 @@ static int hios_resource_accounting_initialize(void)
         !SETQ(HIOS_RESOURCE_BLOCK_ID,HIOS_RESOURCE_PAGE_TABLES,4) ||
         !SETQ(HIOS_RESOURCE_BLOCK_ID,HIOS_RESOURCE_ENDPOINTS,1) ||
         !SETQ(HIOS_RESOURCE_BLOCK_ID,HIOS_RESOURCE_NOTIFICATIONS,0) ||
-        !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_FRAMES,3) ||
-        !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_ENDPOINTS,4) ||
+        !SETQ(HIOS_RESOURCE_FS_ID,HIOS_RESOURCE_TCB,1) ||
+        !SETQ(HIOS_RESOURCE_FS_ID,HIOS_RESOURCE_CSPACE_SLOTS,cspace_slots) ||
+        !SETQ(HIOS_RESOURCE_FS_ID,HIOS_RESOURCE_FRAMES,rx_frames + 9u) ||
+        !SETQ(HIOS_RESOURCE_FS_ID,HIOS_RESOURCE_PAGE_TABLES,4) ||
+        !SETQ(HIOS_RESOURCE_FS_ID,HIOS_RESOURCE_ENDPOINTS,0) ||
+        !SETQ(HIOS_RESOURCE_FS_ID,HIOS_RESOURCE_NOTIFICATIONS,0) ||
+        !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_FRAMES,4) ||
+        !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_ENDPOINTS,5) ||
         !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_NOTIFICATIONS,1)) return -1;
 #undef SETQ
-    printf("HIOS_RESOURCE_QUOTAS_READY owners=7 services=6 rx_pages=%lu display_tcb=1 display_cspace_slots=16 display_frames=%lu display_page_tables=4 display_notifications=1 vfs_tcb=1 vfs_cspace_slots=16 vfs_frames=%lu vfs_page_tables=4 control_pool=1 supervisor_notifications=1 control_endpoints=4 control_notifications=1 control_frames=3\n",
+    printf("HIOS_RESOURCE_QUOTAS_READY owners=8 services=7 rx_pages=%lu display_tcb=1 display_cspace_slots=16 display_frames=%lu display_page_tables=4 display_notifications=1 vfs_tcb=1 vfs_cspace_slots=16 vfs_frames=%lu vfs_page_tables=4 control_pool=1 supervisor_notifications=1 control_endpoints=4 control_notifications=1 control_frames=3\n",
            (unsigned long)rx_frames, (unsigned long)(rx_frames + 5u),
            (unsigned long)(rx_frames + 5u));
     return 0;
@@ -2949,8 +2970,11 @@ static int service_transaction_begin(hios_service_context_t *ctx,
     }
     ctx->root_delete_actions |= HIOS_ROLLBACK_DEPENDENCY(ctx->tcb_delete_token);
     for (seL4_CPtr child_slot = 1; child_slot <= 8; ++child_slot) {
-        /* VFS owns RPC (1), Block READ (7), and recovery (8) endpoints. */
+        /* VFS owns RPC (1) and FS (7); FS owns Block READ (7) and recovery (8). */
         if (ctx->role == HIOS_SERVICE_VFS_ROLE) {
+            if (child_slot != 1u && child_slot != 7u)
+                continue;
+        } else if (ctx->role == HIOS_SERVICE_FS_ROLE) {
             if (child_slot != 1u && child_slot != 7u && child_slot != 8u)
                 continue;
         } else if (child_slot == 8u) {
@@ -3562,7 +3586,8 @@ static int prepare_service_vspace(seL4_CPtr service_source,
         return -1;
     }
 
-    if ((ctx->server || ctx->role == HIOS_SERVICE_VFS_ROLE) &&
+    if ((ctx->server || ctx->role == HIOS_SERVICE_VFS_ROLE ||
+         ctx->role == HIOS_SERVICE_FS_ROLE) &&
         service_retype_dispatch(ctx, service_source, seL4_X86_4K, 0,
                               ctx->slots[HIOS_SVC_PRIVATE],
                               ctx->role == HIOS_SERVICE_VFS_ROLE
@@ -3572,7 +3597,7 @@ static int prepare_service_vspace(seL4_CPtr service_source,
         return -1;
     }
 
-    if (ctx->role == HIOS_SERVICE_VFS_ROLE &&
+    if ((ctx->role == HIOS_SERVICE_VFS_ROLE || ctx->role == HIOS_SERVICE_FS_ROLE) &&
         (service_retype_dispatch(ctx, service_source, seL4_X86_4K, 0,
             ctx->slots[HIOS_SVC_PRIVATE_WORKSPACE],
             "vfs_recovery_workspace_frame", HIOS_RESOURCE_FRAMES, 1) != 0 ||
@@ -3706,7 +3731,7 @@ static int prepare_service_vspace(seL4_CPtr service_source,
                                  seL4_ReadWrite, "server_private_rw_nx") != 0) {
             return -1;
         }
-    } else if (ctx->role == HIOS_SERVICE_VFS_ROLE) {
+    } else if (ctx->role == HIOS_SERVICE_VFS_ROLE || ctx->role == HIOS_SERVICE_FS_ROLE) {
         if (service_zero_dispatch(ctx, ctx->slots[HIOS_SVC_PRIVATE],
                                   HIOS_SERVICE_STAGING_VADDR, false, NULL) != 0 ||
             service_map_dispatch(ctx, ctx->slots[HIOS_SVC_PRIVATE],
@@ -4576,7 +4601,8 @@ static int cleanup_service_vspace(hios_service_context_t *ctx)
     const char *prefix = ctx->role == HIOS_SERVICE_SUPERVISOR_ROLE
         ? "supervisor" : ctx->role == HIOS_SERVICE_DISPLAY_ROLE
         ? "display" : ctx->role == HIOS_SERVICE_VFS_ROLE
-        ? "vfs" : ctx->role == HIOS_SERVICE_BLOCK_ROLE
+        ? "vfs" : ctx->role == HIOS_SERVICE_FS_ROLE
+        ? "fs" : ctx->role == HIOS_SERVICE_BLOCK_ROLE
         ? "block" : ctx->server ? "server" : "client";
     if (service_set_dependencies(ctx) != 0) {
         puts("HIOS_SERVICE_ERROR rollback_dependency_setup_failed");
