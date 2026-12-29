@@ -3822,8 +3822,8 @@ static int prepare_service_vspace(seL4_CPtr service_source,
             puts("HIOS_VFS_RECOVERY_WORKSPACE_MAP_ERROR");
             return -1;
         }
-        puts("HIOS_VFS_PRIVATE_STORE_MAP_PASS vaddr=0x611000 rw_nx=1 owner=vfs_tcb only=1");
-        puts("HIOS_VFS_RECOVERY_WORKSPACE_MAP_PASS vaddr=0x612000 io_vaddr=0x613000 rw_nx=1 owner=vfs_tcb only=1");
+        puts("HIOS_VFS_PRIVATE_STORE_MAP_PASS vaddr=0x614000 rw_nx=1 owner=vfs_tcb only=1");
+        puts("HIOS_VFS_RECOVERY_WORKSPACE_MAP_PASS vaddr=0x615000 io_vaddr=0x616000 rw_nx=1 owner=vfs_tcb only=1");
     }
 
     const seL4_Error configure =
