@@ -5,19 +5,13 @@
 
 #include "hios_vfs_rpc_transport.h"
 #include "hios_vfs_service.h"
+#include "hios_fs_service.h"
 #include "hios_vfs_recovery_store.h"
-#include "hios_vfs_recovery_capture.h"
-#include "hios_vfs_recovery_replay.h"
-#include "hios_block.h"
-#include "hios_ext4.h"
-#include "hios_vfs_ext4_backend.h"
-#include "hios_block_service_tcb.h"
 
 #define HIOS_VFS_SERVICE_CNODE_RADIX 4u
 #define HIOS_VFS_SERVICE_ENDPOINT_SLOT 1u
-#define HIOS_VFS_SERVICE_BLOCK_ENDPOINT_SLOT 7u
-#define HIOS_VFS_SERVICE_BLOCK_RECOVERY_ENDPOINT_SLOT 8u
-#define HIOS_VFS_SERVICE_BLOCK_SHARED_VADDR ((seL4_Word)0x00722000u)
+#define HIOS_VFS_SERVICE_FS_ENDPOINT_SLOT 7u
+#define HIOS_VFS_SERVICE_FS_SHARED_VADDR ((uintptr_t)0x00723000u)
 #define HIOS_VFS_SERVICE_SHARED_VADDR ((seL4_Word)0x00720000u)
 #define HIOS_VFS_SERVICE_SHARED_VADDR_2 ((seL4_Word)0x00721000u)
 #define HIOS_VFS_SERVICE_PRIVATE_WORKSPACE_VADDR ((uintptr_t)0x00612000u)
@@ -28,19 +22,6 @@
 #define HIOS_VFS_SERVICE_REQUESTS_PER_CLIENT (HIOS_VFS_RPC_ENDPOINT_REQUESTS + 1u)
 #define HIOS_VFS_SERVICE_CAP_TAG_ENDPOINT 4u
 #define HIOS_VFS_SERVICE_REQUESTS (HIOS_VFS_SERVICE_REQUESTS_PER_CLIENT * HIOS_VFS_SERVICE_CLIENTS)
-
-typedef struct {
-    uint64_t session;
-    uint64_t next_sequence;
-    uint64_t volume_id;
-    uint64_t volume_block_count;
-    uint32_t volume_generation;
-    uint32_t block_size;
-    uint32_t max_transfer_blocks;
-    seL4_CPtr endpoint_slot;
-    uint8_t recovery_mode;
-    uint8_t reserved[3];
-} hios_vfs_block_transport_t;
 
 typedef struct {
     const char *bytes;
@@ -59,22 +40,17 @@ static const hios_vfs_service_fixture_t hios_vfs_service_fixture = {
 
 static hios_vfs_namespace_t hios_vfs_service_namespace;
 static hios_vfs_rpc_server_t hios_vfs_service_rpc;
-static hios_vfs_block_transport_t hios_vfs_service_block_transport;
-static hios_block_device_t hios_vfs_service_block_device;
-static hios_ext4_volume_t hios_vfs_service_ext4_volume;
-static hios_ext4_journal_reader_t hios_vfs_service_ext4_reader;
-static hios_vfs_ext4_backend_t hios_vfs_service_ext4_backend_context;
 
 _Static_assert(sizeof(hios_vfs_namespace_t) +
                sizeof(hios_vfs_rpc_server_t) +
-               sizeof(hios_vfs_block_transport_t) +
-               sizeof(hios_block_device_t) +
-               sizeof(hios_ext4_volume_t) +
-               sizeof(hios_ext4_journal_reader_t) +
-               sizeof(hios_vfs_ext4_backend_t) + 256u <= 3584u,
+               sizeof(hios_fs_service_proxy_t) + 256u <= 3584u,
                "bounded VFS service state must fit inside its RW/NX page");
 _Static_assert(sizeof(hios_vfs_rpc_shared_page_t) <= 4096u,
                "VFS IPC state must fit inside one shared page");
+
+static hios_vfs_namespace_t hios_vfs_service_namespace;
+static hios_vfs_rpc_server_t hios_vfs_service_rpc;
+static hios_fs_service_proxy_t hios_vfs_service_fs_proxy;
 
 static hios_vfs_status_t hios_vfs_fixture_stat(
     void *context, const char *path, size_t path_length,
@@ -187,7 +163,7 @@ static const hios_vfs_backend_ops_t hios_vfs_service_backend = {
     .closedir = hios_vfs_fixture_closedir
 };
 
-static int hios_vfs_service_cspace_valid(seL4_Word block_session)
+static int hios_vfs_service_cspace_valid(seL4_Word fs_session)
 {
     for (seL4_Word slot = 0;
          slot < (1u << HIOS_VFS_SERVICE_CNODE_RADIX); ++slot) {
@@ -195,9 +171,7 @@ static int hios_vfs_service_cspace_valid(seL4_Word block_session)
             seL4_DebugCapIdentify((seL4_CPtr)slot);
         const seL4_Uint32 expected =
             (slot == HIOS_VFS_SERVICE_ENDPOINT_SLOT ||
-             (block_session != 0u &&
-              (slot == HIOS_VFS_SERVICE_BLOCK_ENDPOINT_SLOT ||
-               slot == HIOS_VFS_SERVICE_BLOCK_RECOVERY_ENDPOINT_SLOT)))
+             (fs_session != 0u && slot == HIOS_VFS_SERVICE_FS_ENDPOINT_SLOT))
                 ? HIOS_VFS_SERVICE_CAP_TAG_ENDPOINT : 0u;
         if (actual != expected) return 0;
     }
@@ -250,470 +224,48 @@ static int hios_vfs_service_private_store_probe(void)
     return 0;
 }
 
-static int hios_vfs_block_service_call(
-    hios_vfs_block_transport_t *transport,
-    const hios_block_service_request_t *request,
-    void *buffer, size_t data_bytes,
-    hios_block_service_response_t *response_out)
-{
-    volatile hios_block_tcb_shared_page_t *shared =
-        (volatile hios_block_tcb_shared_page_t *)(uintptr_t)
-            HIOS_VFS_SERVICE_BLOCK_SHARED_VADDR;
-    if (transport == NULL || request == NULL || response_out == NULL ||
-        transport->session == 0u ||
-        (transport->recovery_mode != 0u
-            ? transport->endpoint_slot != HIOS_VFS_SERVICE_BLOCK_RECOVERY_ENDPOINT_SLOT
-            : transport->endpoint_slot != HIOS_VFS_SERVICE_BLOCK_ENDPOINT_SLOT))
-        return -1;
-
-    if (request->opcode == HIOS_BLOCK_SERVICE_OP_WRITE) {
-        if (transport->recovery_mode == 0u || buffer == NULL ||
-            data_bytes != request->data_bytes ||
-            data_bytes > sizeof(shared->data))
-            return -1;
-        memcpy((void *)(uintptr_t)shared->data, buffer, data_bytes);
-    } else if (request->opcode == HIOS_BLOCK_SERVICE_OP_READ) {
-        if (buffer == NULL || data_bytes != request->data_bytes ||
-            data_bytes > sizeof(shared->data))
-            return -1;
-    } else if (request->opcode == HIOS_BLOCK_SERVICE_OP_INFO ||
-               request->opcode == HIOS_BLOCK_SERVICE_OP_FLUSH) {
-        if (buffer != NULL || data_bytes != 0u ||
-            request->data_bytes != 0u)
-            return -1;
-    } else {
-        return -1;
-    }
-
-    memcpy((void *)(uintptr_t)&shared->request, request, sizeof(*request));
-    shared->data_bytes = (uint32_t)data_bytes;
-    shared->transport_status = UINT32_MAX;
-    __asm__ volatile("mfence" ::: "memory");
-    seL4_Word mr0 = (seL4_Word)request->sequence;
-    const seL4_MessageInfo_t reply = seL4_CallWithMRs(
-        transport->endpoint_slot,
-        seL4_MessageInfo_new(HIOS_BLOCK_TCB_REQUEST_LABEL, 0u, 0u, 1u),
-        &mr0, NULL, NULL, NULL);
-    if (seL4_MessageInfo_get_label(reply) != HIOS_BLOCK_TCB_REPLY_LABEL ||
-        seL4_MessageInfo_get_length(reply) != 1u ||
-        seL4_MessageInfo_get_extraCaps(reply) != 0u)
-        return -1;
-
-    const int32_t status = (int32_t)mr0;
-    __asm__ volatile("mfence" ::: "memory");
-    memcpy(response_out, (const void *)(uintptr_t)&shared->response,
-           sizeof(*response_out));
-    if (status != HIOS_BLOCK_SERVICE_OK ||
-        (int32_t)shared->transport_status != status ||
-        response_out->magic != HIOS_BLOCK_SERVICE_MAGIC ||
-        response_out->version != HIOS_BLOCK_SERVICE_VERSION ||
-        response_out->sequence != request->sequence ||
-        response_out->status != status ||
-        response_out->bytes_transferred != data_bytes ||
-        shared->data_bytes != data_bytes)
-        return -1;
-    if (request->opcode == HIOS_BLOCK_SERVICE_OP_READ && data_bytes != 0u)
-        memcpy(buffer, (const void *)(uintptr_t)shared->data, data_bytes);
-    return 0;
-}
-
-static int hios_vfs_block_service_info(hios_vfs_block_transport_t *transport)
-{
-    if (transport == NULL || transport->session == 0u ||
-        transport->next_sequence != 1u)
-        return -1;
-    hios_block_service_request_t request = {0};
-    hios_block_service_response_t response;
-    request.magic = HIOS_BLOCK_SERVICE_MAGIC;
-    request.version = HIOS_BLOCK_SERVICE_VERSION;
-    request.opcode = HIOS_BLOCK_SERVICE_OP_INFO;
-    request.sequence = transport->next_sequence++;
-    request.session = transport->session;
-    if (hios_vfs_block_service_call(
-            transport, &request, NULL, 0u, &response) != 0 ||
-        response.volume_id == 0u ||
-        response.volume_block_count != HIOS_BLOCK_TCB_VOLUME_BLOCKS ||
-        response.volume_generation == 0u ||
-        response.block_size != HIOS_BLOCK_TCB_TEST_BLOCK_SIZE ||
-        response.max_transfer_blocks != 1u)
-        return -1;
-
-    const uint32_t read_info =
-        HIOS_BLOCK_SERVICE_RIGHT_READ | HIOS_BLOCK_SERVICE_RIGHT_INFO;
-    const uint32_t all_recovery = read_info |
-        HIOS_BLOCK_SERVICE_RIGHT_WRITE | HIOS_BLOCK_SERVICE_RIGHT_FLUSH;
-    if (transport->recovery_mode != 0u) {
-        if (response.supported_rights != all_recovery)
-            return -1;
-    } else if (response.supported_rights != read_info) {
-        return -1;
-    }
-    transport->volume_id = response.volume_id;
-    transport->volume_block_count = response.volume_block_count;
-    transport->volume_generation = response.volume_generation;
-    transport->block_size = response.block_size;
-    transport->max_transfer_blocks = response.max_transfer_blocks;
-    return 0;
-}
-
-static int hios_vfs_block_device_read(
-    void *context, uint64_t lba, uint32_t block_count,
-    void *destination, size_t destination_bytes)
-{
-    hios_vfs_block_transport_t *transport = context;
-    volatile hios_block_tcb_shared_page_t *shared =
-        (volatile hios_block_tcb_shared_page_t *)(uintptr_t)
-            HIOS_VFS_SERVICE_BLOCK_SHARED_VADDR;
-    const uint64_t authorized_session = transport != NULL &&
-        transport->recovery_mode != 0u
-            ? shared->vfs_recovery_session
-            : shared->vfs_read_session;
-    if (transport == NULL || destination == NULL ||
-        transport->session == 0u || transport->session != authorized_session ||
-        transport->volume_id == 0u || transport->volume_block_count == 0u ||
-        transport->volume_generation == 0u ||
-        transport->block_size != HIOS_BLOCK_TCB_TEST_BLOCK_SIZE ||
-        transport->max_transfer_blocks != 1u ||
-        shared->magic != HIOS_BLOCK_TCB_PAGE_MAGIC ||
-        shared->version != HIOS_BLOCK_TCB_PROTOCOL_VERSION ||
-        lba >= transport->volume_block_count || block_count != 1u ||
-        destination_bytes != HIOS_BLOCK_TCB_TEST_BLOCK_SIZE ||
-        transport->next_sequence == 0u ||
-        transport->next_sequence == UINT64_MAX)
-        return -1;
-
-    hios_block_service_request_t request = {0};
-    request.magic = HIOS_BLOCK_SERVICE_MAGIC;
-    request.version = HIOS_BLOCK_SERVICE_VERSION;
-    request.opcode = HIOS_BLOCK_SERVICE_OP_READ;
-    request.sequence = transport->next_sequence++;
-    request.session = transport->session;
-    request.relative_lba = lba;
-    request.block_count = block_count;
-    request.data_bytes = (uint32_t)destination_bytes;
-    hios_block_service_response_t response;
-    return hios_vfs_block_service_call(
-        transport, &request, destination, destination_bytes, &response);
-}
-
-static int hios_vfs_block_device_write(
-    void *context, uint64_t lba, uint32_t block_count,
-    const void *source, size_t source_bytes)
-{
-    hios_vfs_block_transport_t *transport = context;
-    volatile hios_block_tcb_shared_page_t *shared =
-        (volatile hios_block_tcb_shared_page_t *)(uintptr_t)
-            HIOS_VFS_SERVICE_BLOCK_SHARED_VADDR;
-    if (transport == NULL || transport->recovery_mode == 0u ||
-        source == NULL || transport->session == 0u ||
-        transport->session != shared->vfs_recovery_session ||
-        lba >= transport->volume_block_count || block_count != 1u ||
-        source_bytes != HIOS_BLOCK_TCB_TEST_BLOCK_SIZE ||
-        transport->next_sequence == 0u ||
-        transport->next_sequence == UINT64_MAX)
-        return -1;
-    hios_block_service_request_t request = {0};
-    hios_block_service_response_t response;
-    request.magic = HIOS_BLOCK_SERVICE_MAGIC;
-    request.version = HIOS_BLOCK_SERVICE_VERSION;
-    request.opcode = HIOS_BLOCK_SERVICE_OP_WRITE;
-    request.sequence = transport->next_sequence++;
-    request.session = transport->session;
-    request.relative_lba = lba;
-    request.block_count = block_count;
-    request.data_bytes = (uint32_t)source_bytes;
-    return hios_vfs_block_service_call(
-        transport, &request, (void *)(uintptr_t)source, source_bytes, &response);
-}
-
-static int hios_vfs_block_device_flush(void *context)
-{
-    hios_vfs_block_transport_t *transport = context;
-    volatile hios_block_tcb_shared_page_t *shared =
-        (volatile hios_block_tcb_shared_page_t *)(uintptr_t)
-            HIOS_VFS_SERVICE_BLOCK_SHARED_VADDR;
-    if (transport == NULL || transport->recovery_mode == 0u ||
-        transport->session == 0u ||
-        transport->session != shared->vfs_recovery_session ||
-        transport->next_sequence == 0u ||
-        transport->next_sequence == UINT64_MAX)
-        return -1;
-    hios_block_service_request_t request = {0};
-    hios_block_service_response_t response;
-    request.magic = HIOS_BLOCK_SERVICE_MAGIC;
-    request.version = HIOS_BLOCK_SERVICE_VERSION;
-    request.opcode = HIOS_BLOCK_SERVICE_OP_FLUSH;
-    request.sequence = transport->next_sequence++;
-    request.session = transport->session;
-    return hios_vfs_block_service_call(
-        transport, &request, NULL, 0u, &response);
-}
-
-static int hios_vfs_recovery_write_fs_block(
-    void *context, uint32_t filesystem_block,
-    const void *block_bytes, size_t block_size)
-{
-    hios_vfs_block_transport_t *transport = context;
-    if (transport == NULL || block_bytes == NULL ||
-        block_size != 1024u ||
-        (uint64_t)filesystem_block * 2u + 1u >=
-            transport->volume_block_count)
-        return -1;
-    const uint8_t *bytes = block_bytes;
-    for (uint32_t half = 0u; half < 2u; ++half) {
-        if (hios_vfs_block_device_write(
-                transport, (uint64_t)filesystem_block * 2u + half,
-                1u, bytes + (size_t)half * HIOS_BLOCK_TCB_TEST_BLOCK_SIZE,
-                HIOS_BLOCK_TCB_TEST_BLOCK_SIZE) != 0)
-            return -1;
-    }
-    return 0;
-}
-
-static int hios_vfs_recovery_flush(void *context)
-{
-    return hios_vfs_block_device_flush(context);
-}
-
-static int hios_vfs_block_service_recovery_seal(
-    hios_vfs_block_transport_t *transport)
-{
-    volatile hios_block_tcb_shared_page_t *shared =
-        (volatile hios_block_tcb_shared_page_t *)(uintptr_t)
-            HIOS_VFS_SERVICE_BLOCK_SHARED_VADDR;
-    if (transport == NULL || transport->recovery_mode == 0u ||
-        transport->endpoint_slot != HIOS_VFS_SERVICE_BLOCK_RECOVERY_ENDPOINT_SLOT ||
-        shared->vfs_recovery_session != transport->session)
-        return -1;
-
-    seL4_Word mr0 = 0u;
-    const seL4_MessageInfo_t reply = seL4_CallWithMRs(
-        HIOS_VFS_SERVICE_BLOCK_RECOVERY_ENDPOINT_SLOT,
-        seL4_MessageInfo_new(HIOS_BLOCK_TCB_RECOVERY_SEAL_LABEL, 0u, 0u, 0u),
-        &mr0, NULL, NULL, NULL);
-    if (seL4_MessageInfo_get_label(reply) != HIOS_BLOCK_TCB_REPLY_LABEL ||
-        seL4_MessageInfo_get_length(reply) != 1u ||
-        seL4_MessageInfo_get_extraCaps(reply) != 0u || mr0 != 0u ||
-        shared->vfs_recovery_session != 0u ||
-        shared->vfs_recovery_sealed != 1u ||
-        shared->vfs_read_session == 0u)
-        return -1;
-
-    transport->session = shared->vfs_read_session;
-    transport->next_sequence = 1u;
-    transport->endpoint_slot = HIOS_VFS_SERVICE_BLOCK_ENDPOINT_SLOT;
-    transport->recovery_mode = 0u;
-    return hios_vfs_block_service_info(transport);
-}
-
-static int hios_vfs_service_ext4_mount(
-    uint64_t recovery_session, uint64_t mount_generation,
-    hios_vfs_recovery_store_t *store, size_t store_bytes,
-    void *workspace, size_t workspace_bytes,
-    void *io_workspace, size_t io_workspace_bytes)
-{
-    volatile hios_block_tcb_shared_page_t *shared =
-        (volatile hios_block_tcb_shared_page_t *)(uintptr_t)
-            HIOS_VFS_SERVICE_BLOCK_SHARED_VADDR;
-    if (recovery_session == 0u || mount_generation == 0u ||
-        store == NULL || store_bytes < sizeof(*store) ||
-        workspace == NULL || workspace_bytes < 4096u ||
-        io_workspace == NULL || io_workspace_bytes < 4096u ||
-        shared->vfs_recovery_session != recovery_session ||
-        shared->magic != HIOS_BLOCK_TCB_PAGE_MAGIC ||
-        shared->version != HIOS_BLOCK_TCB_PROTOCOL_VERSION)
-        return -101;
-
-    memset(&hios_vfs_service_block_transport, 0,
-           sizeof(hios_vfs_service_block_transport));
-    hios_vfs_service_block_transport.session = recovery_session;
-    hios_vfs_service_block_transport.next_sequence = 1u;
-    hios_vfs_service_block_transport.endpoint_slot =
-        HIOS_VFS_SERVICE_BLOCK_RECOVERY_ENDPOINT_SLOT;
-    hios_vfs_service_block_transport.recovery_mode = 1u;
-    if (hios_vfs_block_service_info(
-            &hios_vfs_service_block_transport) != 0)
-        return -102;
-
-    hios_vfs_service_block_device = (hios_block_device_t) {
-        .context = &hios_vfs_service_block_transport,
-        .block_count = hios_vfs_service_block_transport.volume_block_count,
-        .block_size = hios_vfs_service_block_transport.block_size,
-        .max_transfer_blocks = 1u,
-        .read = hios_vfs_block_device_read
-    };
-
-    void *reader_workspace = workspace;
-    const size_t reader_workspace_bytes = 2u * HIOS_BLOCK_TCB_TEST_BLOCK_SIZE * 2u;
-    void *scan_workspace = (uint8_t *)workspace + reader_workspace_bytes;
-    const size_t scan_workspace_bytes = workspace_bytes - reader_workspace_bytes;
-    uint8_t *journal_super = io_workspace;
-    hios_jbd2_plan_entry_t candidate[4];
-    hios_jbd2_plan_entry_t verified[4];
-    hios_ext4_recovery_snapshot_t summary;
-    hios_vfs_recovery_binding_t binding;
-    hios_vfs_recovery_replay_result_t replay_result;
-    hios_jbd2_superblock_info_t journal_info;
-    memset(candidate, 0, sizeof(candidate));
-    memset(verified, 0, sizeof(verified));
-    memset(&summary, 0, sizeof(summary));
-    memset(&binding, 0, sizeof(binding));
-    memset(&replay_result, 0, sizeof(replay_result));
-
-    hios_vfs_recovery_store_status_t store_status =
-        hios_vfs_recovery_store_init(store, store_bytes);
-    if (store_status != HIOS_VFS_RECOVERY_STORE_OK)
-        return -103;
-
-    hios_ext4_status_t ext4_status = hios_ext4_journal_reader_open(
-        &hios_vfs_service_block_device, 0u,
-        hios_vfs_service_block_transport.volume_block_count,
-        journal_super, HIOS_JBD2_SUPERBLOCK_BYTES,
-        reader_workspace, reader_workspace_bytes,
-        &hios_vfs_service_ext4_reader);
-    if (ext4_status != HIOS_EXT4_OK)
-        return -104;
-
-    hios_jbd2_status_t jbd2_status = hios_jbd2_parse_superblock(
-        journal_super, HIOS_JBD2_SUPERBLOCK_BYTES,
-        hios_vfs_service_ext4_reader.volume.block_size,
-        hios_vfs_service_ext4_reader.info.file_bytes,
-        hios_vfs_service_ext4_reader.info.filesystem_uuid,
-        &journal_info);
-    if (jbd2_status != HIOS_JBD2_OK ||
-        journal_info.max_length_blocks <= journal_info.first_log_block)
-        return -105;
-    const uint32_t max_scan_blocks =
-        journal_info.max_length_blocks - journal_info.first_log_block;
-    if (max_scan_blocks > HIOS_JBD2_MAX_SCAN_BLOCKS)
-        return -106;
-
-    binding.volume_id = hios_vfs_service_block_transport.volume_id;
-    binding.partition_start_lba = 0u;
-    binding.partition_block_count =
-        hios_vfs_service_block_transport.volume_block_count;
-    binding.mount_generation = mount_generation;
-    binding.volume_generation =
-        hios_vfs_service_block_transport.volume_generation;
-
-    /*
-     * A dirty ext4 volume must be captured and replayed before mount. A
-     * freshly formatted or previously clean volume must take the clean path:
-     * do not require a non-empty recovery manifest, but still seal the
-     * dedicated recovery capability and let mount_clean_journal independently
-     * verify that the JBD2 ring is empty and contains no committed records.
-     */
-    const int recovery_required =
-        hios_vfs_service_ext4_reader.volume.recovery_required != 0u;
-    if (recovery_required) {
-        store_status = hios_vfs_recovery_capture_from_reader(
-            store, store_bytes, &binding, &hios_vfs_service_ext4_reader,
-            max_scan_blocks, scan_workspace, scan_workspace_bytes,
-            candidate, 4u, verified, 4u, &summary);
-        if (store_status != HIOS_VFS_RECOVERY_STORE_OK ||
-            summary.entry_count == 0u)
-            return -107;
-
-        store_status = hios_vfs_recovery_replay_from_store(
-            store, store_bytes, &binding, &hios_vfs_service_ext4_reader,
-            max_scan_blocks, scan_workspace, scan_workspace_bytes,
-            candidate, 4u, verified, 4u,
-            io_workspace, io_workspace_bytes,
-            hios_vfs_recovery_write_fs_block, hios_vfs_recovery_flush,
-            &hios_vfs_service_block_transport, &replay_result);
-        if (store_status != HIOS_VFS_RECOVERY_STORE_OK ||
-            replay_result.data_blocks_replayed == 0u ||
-            replay_result.ext4_recovery_flag_cleared == 0u)
-            return -108;
-    }
-
-    if (hios_vfs_block_service_recovery_seal(
-            &hios_vfs_service_block_transport) != 0)
-        return -109;
-
-    ext4_status = hios_ext4_mount_clean_journal(
-        &hios_vfs_service_block_device, 0u,
-        hios_vfs_service_block_transport.volume_block_count,
-        workspace, workspace_bytes,
-        journal_super, HIOS_JBD2_SUPERBLOCK_BYTES,
-        &hios_vfs_service_ext4_reader,
-        &hios_vfs_service_ext4_volume);
-    if (ext4_status != HIOS_EXT4_OK ||
-        hios_vfs_service_ext4_volume.block_size != 1024u ||
-        hios_vfs_service_ext4_volume.filesystem_block_count != 96u ||
-        hios_vfs_service_ext4_volume.group_count != 1u ||
-        hios_vfs_service_ext4_volume.recovery_required != 0u)
-        return -110;
-
-    const hios_vfs_status_t backend_status = hios_vfs_ext4_backend_init(
-        &hios_vfs_service_ext4_backend_context,
-        &hios_vfs_service_ext4_volume,
-        io_workspace, io_workspace_bytes);
-    if (backend_status != HIOS_VFS_OK)
-        return -111;
-
-    return 0;
-}
-
 static int hios_vfs_service_initialize(
     hios_vfs_rpc_session_t sessions_out[HIOS_VFS_SERVICE_CLIENTS],
     hios_vfs_mount_id_t *mount_out,
-    uint64_t recovery_session,
+    uint64_t fs_session,
     uint64_t mount_generation)
 {
+    (void)mount_generation;
     const hios_vfs_backend_ops_t *backend_ops = &hios_vfs_service_backend;
     void *backend_context = (void *)&hios_vfs_service_fixture;
-    if (recovery_session == 0u) {
+    if (fs_session == 0u) {
         /* The no-storage Supervisor lifecycle test uses only the fixture. */
         if (hios_vfs_service_private_store_probe() != 0)
             return -20;
     } else {
-        hios_vfs_recovery_store_t *store =
-            (hios_vfs_recovery_store_t *)(uintptr_t)
-                HIOS_VFS_SERVICE_PRIVATE_SNAPSHOT_VADDR;
-        const int ext4_result = hios_vfs_service_ext4_mount(
-            recovery_session, mount_generation,
-            store, 4096u,
-            (void *)(uintptr_t)HIOS_VFS_SERVICE_PRIVATE_WORKSPACE_VADDR,
-            4096u,
-            (void *)(uintptr_t)HIOS_VFS_SERVICE_PRIVATE_IO_VADDR,
-            4096u);
-        if (ext4_result != 0) return ext4_result;
-        backend_ops = hios_vfs_ext4_backend();
-        backend_context = (void *)&hios_vfs_service_ext4_backend_context;
+        if (hios_fs_service_proxy_init(
+                &hios_vfs_service_fs_proxy,
+                HIOS_VFS_SERVICE_FS_ENDPOINT_SLOT,
+                HIOS_VFS_SERVICE_FS_SHARED_VADDR) != 0)
+            return -21;
+        backend_ops = hios_fs_service_proxy_backend();
+        backend_context = (void *)&hios_vfs_service_fs_proxy;
     }
 
-    /*
-     * The no-block-grant supervisor lifecycle test uses a synthetic fixture.
-     * The live storage integration path mounts the ext4 backend above.
-     */
     hios_vfs_namespace_init(&hios_vfs_service_namespace);
     if (hios_vfs_namespace_mount(
             &hios_vfs_service_namespace, "/", 1u,
-            backend_ops, backend_context, mount_out) != HIOS_VFS_OK) {
-
+            backend_ops, backend_context, mount_out) != HIOS_VFS_OK)
         return -40;
-    }
-
     if (hios_vfs_rpc_server_init(
             &hios_vfs_service_rpc,
-            &hios_vfs_service_namespace) != HIOS_VFS_RPC_OK) {
+            &hios_vfs_service_namespace) != HIOS_VFS_RPC_OK)
         return -41;
-    }
     if (hios_vfs_rpc_grant_client(
             &hios_vfs_service_rpc, HIOS_VFS_SERVICE_CLIENT_BADGE,
-            HIOS_VFS_RPC_RIGHT_ALL, &sessions_out[0]) != HIOS_VFS_OK) {
+            HIOS_VFS_RPC_RIGHT_ALL, &sessions_out[0]) != HIOS_VFS_OK)
         return -42;
-    }
     if (hios_vfs_rpc_grant_client(
             &hios_vfs_service_rpc, HIOS_VFS_SERVICE_CLIENT_2_BADGE,
-            HIOS_VFS_RPC_RIGHT_ALL, &sessions_out[1]) != HIOS_VFS_OK) {
+            HIOS_VFS_RPC_RIGHT_ALL, &sessions_out[1]) != HIOS_VFS_OK)
         return -43;
-    }
-
     return 0;
 }
-
 __attribute__((noreturn, no_stack_protector, noinline))
 void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
 {
