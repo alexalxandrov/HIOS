@@ -34,6 +34,7 @@
 #include "hios_display_ipc.h"
 #include "hios_block_service_tcb.h"
 #include "hios_block_service_client.h"
+#include "hios_fs_service_rpc.h"
 #include <sel4runtime.h>
 
 _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
@@ -4675,7 +4676,7 @@ static int cleanup_service_vspace_with_retries(hios_service_context_t *ctx)
 
 static void fail_closed_service_cleanup(
     hios_service_context_t *vfs, hios_service_context_t *client,
-    hios_service_context_t *server,
+    hios_service_context_t *server, hios_service_context_t *fs,
     seL4_CPtr endpoint_source_slot, seL4_CPtr control_source_slot)
 {
     puts("HIOS_SERVICE_ERROR fail_closed_cleanup_started");
@@ -4683,7 +4684,9 @@ static void fail_closed_service_cleanup(
         const int vfs_cleanup = cleanup_service_vspace_with_retries(vfs);
         const int client_cleanup = cleanup_service_vspace_with_retries(client);
         const int server_cleanup = cleanup_service_vspace_with_retries(server);
-        if (vfs_cleanup == 0 && client_cleanup == 0 && server_cleanup == 0) {
+        const int fs_cleanup = cleanup_service_vspace_with_retries(fs);
+        if (vfs_cleanup == 0 && client_cleanup == 0 &&
+            server_cleanup == 0 && fs_cleanup == 0) {
             break;
         }
         seL4_Yield();
@@ -4708,7 +4711,7 @@ static void fail_closed_service_cleanup(
 
 #define HIOS_SERVICE_FAIL_CLEANUP() \
     do { \
-        fail_closed_service_cleanup(&vfs, &client, &server, endpoint_source_slot, \
+        fail_closed_service_cleanup(&vfs, &client, &server, &fs, endpoint_source_slot, \
                                     control_source.cap); \
         return -1; \
     } while (0)
@@ -4747,6 +4750,11 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         .generation = service_generation,
         .state = HIOS_SUPERVISOR_STOPPED
     };
+    hios_supervisor_service_t fs_state = {
+        .role = HIOS_SERVICE_FS_ROLE,
+        .generation = service_generation,
+        .state = HIOS_SUPERVISOR_STOPPED
+    };
     server_state->generation = service_generation;
     client_state->generation = service_generation;
     if (hios_supervisor_transition(server_state, HIOS_SUPERVISOR_STARTING) != 0 ||
@@ -4765,6 +4773,18 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             HIOS_SUPERVISOR_SERVICE_CLIENT_ID, service_generation,
             HIOS_SUPERVISOR_EVENT_STARTING, HIOS_SUPERVISOR_STATE_STARTING, NULL) != 0) {
         puts("HIOS_SUPERVISOR_ERROR runtime_registration_failed");
+        return -1;
+    }
+    if (block_grant != NULL &&
+        (hios_supervisor_transition(&fs_state, HIOS_SUPERVISOR_STARTING) != 0 ||
+         hios_supervisor_runtime_register(supervisor_request_endpoint,
+             supervisor_reply_endpoint, HIOS_SUPERVISOR_SERVICE_FS_ID,
+             service_generation) != 0 ||
+         hios_supervisor_publish_event(supervisor_request_endpoint,
+             supervisor_reply_endpoint, HIOS_SUPERVISOR_SERVICE_FS_ID,
+             service_generation, HIOS_SUPERVISOR_EVENT_STARTING,
+             HIOS_SUPERVISOR_STATE_STARTING, NULL) != 0)) {
+        puts("HIOS_SUPERVISOR_ERROR fs_runtime_registration_failed");
         return -1;
     }
     seL4_CPtr block = 0;
@@ -4833,6 +4853,19 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         excluded_count >= 40) return -1;
     excluded_caps[excluded_count++] = vfs_source.cap;
 
+    untyped_candidate_t fs_source = {0};
+    if (block_grant != NULL) {
+        fs_source = select_ram_untyped_inventory(
+            bootinfo, 18, excluded_caps, excluded_count);
+        if (!fs_source.found || fs_source.descriptor.isDevice ||
+            remember_untyped_source(fs_source.cap) != 0 ||
+            excluded_count >= 40) {
+            puts("HIOS_FS_SERVICE_ERROR no_fs_256k_ram_untyped");
+            return -1;
+        }
+        excluded_caps[excluded_count++] = fs_source.cap;
+    }
+
     const untyped_candidate_t control_source =
         select_ram_untyped_inventory(bootinfo, 17, excluded_caps, excluded_count);
     if (!control_source.found || control_source.descriptor.isDevice) {
@@ -4853,14 +4886,15 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         endpoint_desc, cnode_desc, tcb_desc, frame_desc
     };
     const untyped_candidate_t owned_sources[] = {
-        server_source, client_source, vfs_source, control_source
+        server_source, client_source, vfs_source, control_source, fs_source
     };
-    for (seL4_Word i = 0; i < 4; ++i) {
+    const seL4_Word owned_source_count = block_grant != NULL ? 5u : 4u;
+    for (seL4_Word i = 0; i < owned_source_count; ++i) {
         if (owned_sources[i].descriptor.isDevice) {
             puts("HIOS_SERVICE_ERROR device_untyped_selected_for_service");
             return -1;
         }
-        for (seL4_Word j = i + 1; j < 4; ++j) {
+        for (seL4_Word j = i + 1; j < owned_source_count; ++j) {
             if (!untyped_ranges_disjoint(&owned_sources[i].descriptor,
                                          &owned_sources[j].descriptor)) {
                 puts("HIOS_SERVICE_ERROR service_untyped_ranges_overlap");
@@ -4901,10 +4935,19 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
            " paddr=0x%" PRIxPTR " size_bits=%u\n",
            (uintptr_t)control_source.cap, (uintptr_t)control_source.descriptor_index,
            (uintptr_t)control_source.descriptor.paddr, (unsigned)control_source.descriptor.sizeBits);
+    if (block_grant != NULL) {
+        printf("HIOS_SERVICE_SOURCE role=fs slot=%" PRIuPTR " descriptor=%" PRIuPTR
+               " paddr=0x%" PRIxPTR " size_bits=%u\n",
+               (uintptr_t)fs_source.cap, (uintptr_t)fs_source.descriptor_index,
+               (uintptr_t)fs_source.descriptor.paddr,
+               (unsigned)fs_source.descriptor.sizeBits);
+    }
 
     if (hios_resource_account_source(HIOS_RESOURCE_SERVER_ID, &server_source.descriptor) != 0 ||
         hios_resource_account_source(HIOS_RESOURCE_CLIENT_ID, &client_source.descriptor) != 0 ||
         hios_resource_account_source(HIOS_RESOURCE_VFS_ID, &vfs_source.descriptor) != 0 ||
+        (block_grant != NULL &&
+         hios_resource_account_source(HIOS_RESOURCE_FS_ID, &fs_source.descriptor) != 0) ||
         hios_resource_account_source(HIOS_RESOURCE_CONTROL_POOL_ID, &control_source.descriptor) != 0) {
         return -1;
     }
@@ -4927,6 +4970,12 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     const seL4_CPtr stale_handle_slot = block + HIOS_VFS_STALE_HANDLE_SLOT;
     const seL4_CPtr vfs_shared_owner_2 = block + HIOS_VFS_SHARED_OWNER_2_SLOT;
     const seL4_CPtr vfs_shared_owner_2_vfs = block + HIOS_VFS_SHARED_OWNER_2_VFS_SLOT;
+    const seL4_CPtr fs_cnode = block + HIOS_FS_CNODE_SLOT;
+    const seL4_CPtr fs_tcb = block + HIOS_FS_TCB_SLOT;
+    const seL4_CPtr fs_endpoint = block + HIOS_FS_RPC_ENDPOINT_SLOT;
+    const seL4_CPtr fs_shared_owner = block + HIOS_FS_SHARED_OWNER_SLOT;
+    const seL4_CPtr fs_shared_owner_vfs_copy =
+        block + HIOS_FS_SHARED_OWNER_VFS_COPY_SLOT;
 
     if (retype_service_object_accounted(control_source.cap,seL4_EndpointObject,0,request_endpoint,"request_endpoint",HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_ENDPOINTS,1)!=0 ||
         retype_service_object_accounted(control_source.cap,seL4_EndpointObject,0,response_endpoint,"response_endpoint",HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_ENDPOINTS,1)!=0 ||
@@ -5005,9 +5054,11 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     static hios_service_context_t server;
     static hios_service_context_t client;
     static hios_service_context_t vfs;
+    static hios_service_context_t fs;
     memset(&server, 0, sizeof(server));
     memset(&client, 0, sizeof(client));
     memset(&vfs, 0, sizeof(vfs));
+    memset(&fs, 0, sizeof(fs));
     server.cnode_slot = server_cnode;
     server.tcb_slot = server_tcb;
     server.role = HIOS_SERVICE_SERVER_ROLE;
@@ -5034,6 +5085,15 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         ? (seL4_Word)block_grant->recovery_session : 0u;
     vfs.slot_count = HIOS_SERVICE_VFS_SLOT_COUNT;
     vfs.server = false;
+    if (block_grant != NULL) {
+        fs.cnode_slot = fs_cnode;
+        fs.tcb_slot = fs_tcb;
+        fs.role = HIOS_SERVICE_FS_ROLE;
+        fs.generation = service_generation;
+        fs.flags = (seL4_Word)block_grant->recovery_session;
+        fs.slot_count = HIOS_SERVICE_FS_SLOT_COUNT;
+        fs.server = false;
+    }
 
     for (seL4_Word i = 0; i < server.slot_count; i++) {
         server.slots[i] = block + HIOS_SERVICE_SERVER_BASE + i;
@@ -5044,10 +5104,17 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     for (seL4_Word i = 0; i < vfs.slot_count; i++) {
         vfs.slots[i] = block + HIOS_SERVICE_VFS_BASE + i;
     }
+    if (block_grant != NULL) {
+        for (seL4_Word i = 0; i < fs.slot_count; i++) {
+            fs.slots[i] = block + HIOS_SERVICE_FS_BASE + i;
+        }
+    }
 
     if (service_transaction_begin(&server, server_source.cap) != 0 ||
         service_transaction_begin(&client, client_source.cap) != 0 ||
-        service_transaction_begin(&vfs, vfs_source.cap) != 0) {
+        service_transaction_begin(&vfs, vfs_source.cap) != 0 ||
+        (block_grant != NULL &&
+         service_transaction_begin(&fs, fs_source.cap) != 0)) {
         puts("HIOS_SERVICE_ERROR transaction_begin_failed");
         HIOS_SERVICE_FAIL_CLEANUP();
     }
