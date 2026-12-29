@@ -57,6 +57,12 @@ static void hios_block_tcb_put_le32(uint8_t *bytes, uint32_t value)
     bytes[3] = (uint8_t)(value >> 24);
 }
 
+static uint32_t hios_block_tcb_read_le32(const uint8_t *bytes)
+{
+    return (uint32_t)bytes[0] | ((uint32_t)bytes[1] << 8) |
+           ((uint32_t)bytes[2] << 16) | ((uint32_t)bytes[3] << 24);
+}
+
 static void hios_block_tcb_make_inode(
     uint8_t *inode, uint16_t mode, uint32_t size, uint32_t generation)
 {
