@@ -343,14 +343,29 @@ typedef int (*hios_ext4_write_fs_block_fn)(
 typedef int (*hios_ext4_flush_fn)(void *context);
 
 /*
- * Format a completely blank disposable/authorized partition using the first
- * HIOS-owned ext4 profile: 1 KiB blocks, one block group, 128 inodes,
- * internal 128-block JBD2 checksum-v2 journal. The complete target range is
- * read and required to be zero before the first write. All write callbacks
- * receive filesystem-block-relative addresses; they must be bound to exactly
- * this partition and must implement full-block completion and durable FLUSH.
- * The ext4 superblock is written last, after the metadata and journal flush.
+ * Format a completely blank disposable/authorized partition using the HIOS
+ * ext4 profile: 1 KiB blocks, 128 inodes per group and an internal JBD2
+ * checksum-v2 journal. The journal length is explicit so small RAM-backed
+ * runtime volumes can use a proportionally smaller journal; it must be at
+ * least 16 blocks and fit the formatter/JBD2 profile. The complete target
+ * range is checked for zeroes before the first write. Callbacks receive
+ * filesystem-block-relative addresses and must implement full-block writes
+ * and durable FLUSH. The ext4 superblock is written last.
  */
+hios_ext4_status_t hios_ext4_format_blank_profile(
+    const hios_block_device_t *device,
+    uint64_t partition_start_lba,
+    uint64_t partition_block_count,
+    const uint8_t filesystem_uuid[16],
+    uint32_t journal_blocks,
+    hios_ext4_write_fs_block_fn write_fs_block,
+    hios_ext4_flush_fn flush,
+    void *write_context,
+    void *workspace,
+    size_t workspace_bytes,
+    uint64_t *filesystem_block_count_out);
+
+/* Compatibility profile retained for host images and existing callers. */
 hios_ext4_status_t hios_ext4_format_blank(
     const hios_block_device_t *device,
     uint64_t partition_start_lba,

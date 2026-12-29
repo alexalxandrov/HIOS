@@ -79,16 +79,16 @@ static void make_root_inode(uint8_t *inode,uint32_t root_block)
     write_le32(inode+100u,1u);
     make_extent_root(inode+40u,1u,root_block);
 }
-static void make_journal_inode(uint8_t *inode,uint32_t journal_start)
+static void make_journal_inode(uint8_t *inode,uint32_t journal_start,uint32_t journal_blocks)
 {
     memset(inode,0,128u);
     write_le16(inode+0u,UINT16_C(0x8180));
-    write_le32(inode+4u,FORMAT_JOURNAL_BLOCKS*FORMAT_BLOCK_SIZE);
+    write_le32(inode+4u,journal_blocks*FORMAT_BLOCK_SIZE);
     write_le16(inode+26u,1u);
-    write_le32(inode+28u,FORMAT_JOURNAL_BLOCKS*2u);
+    write_le32(inode+28u,journal_blocks*2u);
     write_le32(inode+32u,FORMAT_FEATURE_EXTENTS);
     write_le32(inode+100u,1u);
-    make_extent_root(inode+40u,(uint16_t)FORMAT_JOURNAL_BLOCKS,journal_start);
+    make_extent_root(inode+40u,(uint16_t)journal_blocks,journal_start);
 }
 static void make_root_directory(uint8_t *block)
 {
@@ -161,11 +161,12 @@ static void make_ext4_superblock(
     write_le16(super+0xfeu,FORMAT_GROUP_DESC_BYTES);
 }
 
-hios_ext4_status_t hios_ext4_format_blank(
+hios_ext4_status_t hios_ext4_format_blank_profile(
     const hios_block_device_t *device,
     uint64_t partition_start_lba,
     uint64_t partition_block_count,
     const uint8_t filesystem_uuid[16],
+    uint32_t journal_blocks,
     hios_ext4_write_fs_block_fn write_fs_block,
     hios_ext4_flush_fn flush,
     void *write_context,
@@ -176,7 +177,9 @@ hios_ext4_status_t hios_ext4_format_blank(
     if(filesystem_block_count_out!=NULL)*filesystem_block_count_out=0u;
     if(device==NULL||filesystem_uuid==NULL||write_fs_block==NULL||
        flush==NULL||write_context==NULL||workspace==NULL||
-       filesystem_block_count_out==NULL||uuid_is_zero(filesystem_uuid))
+       filesystem_block_count_out==NULL||uuid_is_zero(filesystem_uuid)||
+       journal_blocks<16u||journal_blocks>HIOS_EXT4_MAX_JOURNAL_BLOCKS||
+       journal_blocks>UINT16_MAX)
         return HIOS_EXT4_BAD_ARGUMENT;
     if(hios_block_device_validate(device)!=HIOS_BLOCK_OK||
        device->block_size>FORMAT_BLOCK_SIZE||
@@ -210,7 +213,7 @@ hios_ext4_status_t hios_ext4_format_blank(
     const uint32_t inode_bitmap0=block_bitmap0+1u;
     const uint32_t inode_table0=inode_bitmap0+1u;
     const uint32_t journal_start=inode_table0+FORMAT_INODE_TABLE_BLOCKS;
-    const uint32_t root_block=journal_start+FORMAT_JOURNAL_BLOCKS;
+    const uint32_t root_block=journal_start+journal_blocks;
     const uint64_t group0_valid=data_blocks<FORMAT_GROUP_BLOCKS?
         data_blocks:FORMAT_GROUP_BLOCKS;
     if((uint64_t)root_block>=FORMAT_FIRST_DATA_BLOCK+group0_valid)
@@ -277,7 +280,7 @@ hios_ext4_status_t hios_ext4_format_blank(
         if(group==0u){
             memset(inode_table,0,FORMAT_BLOCK_SIZE);
             make_root_inode(inode_table+128u,root_block);
-            make_journal_inode(inode_table+7u*128u,journal_start);
+            make_journal_inode(inode_table+7u*128u,journal_start,journal_blocks);
             if(format_write(write_fs_block,write_context,inode_table_block,inode_table)!=0)
                 return HIOS_EXT4_BLOCK_ERROR;
         }
@@ -307,7 +310,7 @@ hios_ext4_status_t hios_ext4_format_blank(
     hios_jbd2_superblock_info_t jbd2;
     if(hios_jbd2_initialize_empty_superblock(
         super,FORMAT_BLOCK_SIZE,FORMAT_BLOCK_SIZE,
-        FORMAT_JOURNAL_BLOCKS,filesystem_uuid,1u,&jbd2)!=HIOS_JBD2_OK||
+        journal_blocks,filesystem_uuid,1u,&jbd2)!=HIOS_JBD2_OK||
        format_write(write_fs_block,write_context,journal_start,super)!=0)
         return HIOS_EXT4_BLOCK_ERROR;
 
@@ -332,4 +335,23 @@ hios_ext4_status_t hios_ext4_format_blank(
 
     *filesystem_block_count_out=filesystem_blocks;
     return HIOS_EXT4_OK;
+}
+
+/* Preserve the established 1024-block host formatting profile. */
+hios_ext4_status_t hios_ext4_format_blank(
+    const hios_block_device_t *device,
+    uint64_t partition_start_lba,
+    uint64_t partition_block_count,
+    const uint8_t filesystem_uuid[16],
+    hios_ext4_write_fs_block_fn write_fs_block,
+    hios_ext4_flush_fn flush,
+    void *write_context,
+    void *workspace,
+    size_t workspace_bytes,
+    uint64_t *filesystem_block_count_out)
+{
+    return hios_ext4_format_blank_profile(
+        device,partition_start_lba,partition_block_count,filesystem_uuid,
+        FORMAT_JOURNAL_BLOCKS,write_fs_block,flush,write_context,
+        workspace,workspace_bytes,filesystem_block_count_out);
 }
