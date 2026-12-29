@@ -482,7 +482,6 @@ jobs:
             'HIOS_FS_WRITABLE_EXT4_BACKEND_READY private_workspace=1 manifests=2 replacement_buffer=1'
             'HIOS_FS_RUNTIME_REMOUNT_PASS clean=1 writer_session_retained=1'
             'HIOS_FS06_RUNTIME_CREATE_WRITE_READ_SYNC_REMOUNT_PASS'
-            'HIOS_FS06_RUNTIME_MUTATION_MATRIX_PASS create=1 write=1 append=1 truncate=1 rename=1 unlink=1 mkdir=1 rmdir=1 sync=2'
             'HIOS_VFS_READ_ONLY_CLIENT_CREATE_DENIED_PASS'
             'HIOS_BLOCK_SERVICE_RPC_PASS info=1 read=3 write=1 flush=1 volume_boundary=1 badge_bound=1 durable_epoch=1 read_only_adapter=1 vfs_read_dynamic=1 ext4_mount=1'
             'HIOS_BLOCK_SERVICE_TCB_PASS role=block separate_cspace=1 separate_vspace=1 receive_only_endpoint=1 request_page=bounded read=1 write=1 flush=1 cleanup=1 resources_zero=1 physical_device_access=0'

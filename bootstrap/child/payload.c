@@ -245,7 +245,7 @@ static void hios_service_server(seL4_Word generation, seL4_Word flags)
     }
 }
 
-static int hios_vfs_rpc_client_data_call(
+__attribute__((noinline)) static int hios_vfs_rpc_client_data_call(
     hios_vfs_rpc_shared_page_t *shared, uint64_t sequence,
     hios_vfs_rpc_opcode_t opcode, const char *path, size_t path_length,
     uint64_t file, uint32_t open_mode,
@@ -300,7 +300,7 @@ static void hios_vfs_rpc_debug_marker(const char *text)
     seL4_DebugPutChar('\n');
 }
 
-static int hios_vfs_rpc_client_call(
+__attribute__((noinline)) static int hios_vfs_rpc_client_call(
     hios_vfs_rpc_shared_page_t *shared, uint64_t sequence,
     hios_vfs_rpc_opcode_t opcode, const char *path, size_t path_length,
     uint64_t file, uint64_t offset, uint32_t data_length,

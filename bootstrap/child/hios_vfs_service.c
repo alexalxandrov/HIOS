@@ -240,7 +240,7 @@ static int hios_vfs_service_initialize(
                 HIOS_VFS_SERVICE_FS_ENDPOINT_SLOT,
                 HIOS_VFS_SERVICE_FS_SHARED_VADDR) != 0)
             return -21;
-        backend_ops = hios_fs_service_proxy_backend();
+        backend_ops = hios_fs_service_proxy_backend_core();
         backend_context = (void *)&hios_vfs_service_fs_proxy;
     }
 
