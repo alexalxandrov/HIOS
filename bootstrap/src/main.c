@@ -5852,9 +5852,23 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         puts("HIOS_VFS_SERVICE_ERROR supervisor_stopping_transition");
         HIOS_SERVICE_FAIL_CLEANUP();
     }
+    if (block_grant != NULL &&
+        (hios_supervisor_transition(&fs_state, HIOS_SUPERVISOR_STOPPING) != 0 ||
+         hios_supervisor_runtime_transition(supervisor_request_endpoint,
+             supervisor_reply_endpoint, HIOS_SUPERVISOR_SERVICE_FS_ID,
+             service_generation, HIOS_SUPERVISOR_STATE_STOPPING) != 0 ||
+         hios_supervisor_publish_event(supervisor_request_endpoint,
+             supervisor_reply_endpoint, HIOS_SUPERVISOR_SERVICE_FS_ID,
+             service_generation, HIOS_SUPERVISOR_EVENT_STOPPING,
+             HIOS_SUPERVISOR_STATE_STOPPING, NULL) != 0)) {
+        puts("HIOS_FS_SERVICE_ERROR supervisor_stopping_transition");
+        HIOS_SERVICE_FAIL_CLEANUP();
+    }
     if (cleanup_service_vspace_with_retries(&client) != 0 ||
         cleanup_service_vspace_with_retries(&server) != 0 ||
-        cleanup_service_vspace_with_retries(&vfs) != 0) {
+        cleanup_service_vspace_with_retries(&vfs) != 0 ||
+        (block_grant != NULL &&
+         cleanup_service_vspace_with_retries(&fs) != 0)) {
         puts("HIOS_SERVICE_ERROR service_vspace_cleanup_failed");
         HIOS_SERVICE_FAIL_CLEANUP();
     }
@@ -5863,7 +5877,10 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         require_cap_tag(server_source.cap, HIOS_CAP_TAG_UNTYPED,
                         "server_source_after_final_revoke") != 0 ||
         require_cap_tag(vfs_source.cap, HIOS_CAP_TAG_UNTYPED,
-                        "vfs_source_after_final_revoke") != 0) {
+                        "vfs_source_after_final_revoke") != 0 ||
+        (block_grant != NULL &&
+         require_cap_tag(fs_source.cap, HIOS_CAP_TAG_UNTYPED,
+                         "fs_source_after_final_revoke") != 0)) {
         HIOS_SERVICE_FAIL_CLEANUP();
     }
     printf("HIOS_SERVICE_CLIENT_POOL_FINAL_REVOKE generation=%" PRIuPTR " descendants=0\n",
