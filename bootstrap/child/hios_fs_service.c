@@ -11,6 +11,7 @@
 #include "hios_vfs_recovery_replay.h"
 #include "hios_block.h"
 #include "hios_ext4.h"
+#include "hios_ext4_write.h"
 #include "hios_vfs_ext4_backend.h"
 #include "hios_block_service_tcb.h"
 
@@ -53,6 +54,14 @@ static hios_block_device_t hios_fs_service_block_device;
 static hios_ext4_volume_t hios_fs_service_ext4_volume;
 static hios_ext4_journal_reader_t hios_fs_service_ext4_reader;
 static hios_vfs_ext4_backend_t hios_fs_service_ext4_backend_context;
+static void *hios_fs_service_mount_workspace;
+static size_t hios_fs_service_mount_workspace_bytes;
+static void *hios_fs_service_reader_workspace;
+static size_t hios_fs_service_reader_workspace_bytes;
+static uint8_t *hios_fs_service_journal_super;
+static hios_jbd2_plan_entry_t *hios_fs_service_writer_candidate;
+static hios_jbd2_plan_entry_t *hios_fs_service_writer_verified;
+static uint8_t hios_fs_service_writer_ready;
 static int hios_fs_service_cspace_valid(seL4_Word block_session)
 {
     for (seL4_Word slot = 0;
@@ -376,6 +385,11 @@ static int hios_fs_service_ext4_mount(
     void *scan_workspace = (uint8_t *)workspace + reader_workspace_bytes;
     const size_t scan_workspace_bytes = workspace_bytes - reader_workspace_bytes;
     uint8_t *journal_super = io_workspace;
+    hios_fs_service_mount_workspace = workspace;
+    hios_fs_service_mount_workspace_bytes = workspace_bytes;
+    hios_fs_service_reader_workspace = reader_workspace;
+    hios_fs_service_reader_workspace_bytes = reader_workspace_bytes;
+    hios_fs_service_journal_super = journal_super;
     hios_jbd2_plan_entry_t candidate[4];
     hios_jbd2_plan_entry_t verified[4];
     hios_ext4_recovery_snapshot_t summary;
@@ -487,9 +501,12 @@ static int hios_fs_service_ext4_mount(
         return -111;
 
     hios_jbd2_plan_entry_t *writer_candidate =
-        (hios_jbd2_plan_entry_t *)io_workspace;
+        (hios_jbd2_plan_entry_t *)((uint8_t *)io_workspace +
+                                   HIOS_JBD2_SUPERBLOCK_BYTES);
     hios_jbd2_plan_entry_t *writer_verified =
         writer_candidate + HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES;
+    hios_fs_service_writer_candidate = writer_candidate;
+    hios_fs_service_writer_verified = writer_verified;
     memset(writer_candidate, 0,
            sizeof(*writer_candidate) * HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES);
     memset(writer_verified, 0,
@@ -509,8 +526,71 @@ static int hios_fs_service_ext4_mount(
         HIOS_FS_SERVICE_WRITER_REPLACEMENT_BYTES);
     if (backend_status != HIOS_VFS_OK)
         return -112;
+    hios_fs_service_writer_ready = 1u;
 
     return 0;
+}
+
+static hios_vfs_status_t hios_fs_service_remount_clean(void)
+{
+    if (hios_fs_service_writer_ready != 1u ||
+        hios_fs_service_mount_workspace == NULL ||
+        hios_fs_service_reader_workspace == NULL ||
+        hios_fs_service_journal_super == NULL ||
+        hios_fs_service_writer_candidate == NULL ||
+        hios_fs_service_writer_verified == NULL)
+        return HIOS_VFS_BUSY;
+
+    hios_ext4_status_t ext4_status = hios_ext4_unmount(
+        &hios_fs_service_ext4_volume,
+        &hios_fs_service_ext4_reader,
+        hios_vfs_block_device_flush,
+        &hios_fs_service_writer_transport,
+        (void *)(uintptr_t)HIOS_FS_SERVICE_WRITER_WORKSPACE_VADDR,
+        HIOS_FS_SERVICE_WRITER_WORKSPACE_BYTES);
+    if (ext4_status != HIOS_EXT4_OK)
+        return HIOS_VFS_IO_ERROR;
+
+    ext4_status = hios_ext4_journal_reader_open(
+        &hios_fs_service_block_device, 0u,
+        hios_fs_service_block_transport.volume_block_count,
+        hios_fs_service_journal_super, HIOS_JBD2_SUPERBLOCK_BYTES,
+        hios_fs_service_reader_workspace,
+        hios_fs_service_reader_workspace_bytes,
+        &hios_fs_service_ext4_reader);
+    if (ext4_status != HIOS_EXT4_OK)
+        return HIOS_VFS_CORRUPT;
+
+    ext4_status = hios_ext4_mount_clean_journal(
+        &hios_fs_service_block_device, 0u,
+        hios_fs_service_block_transport.volume_block_count,
+        hios_fs_service_mount_workspace,
+        hios_fs_service_mount_workspace_bytes,
+        hios_fs_service_journal_super, HIOS_JBD2_SUPERBLOCK_BYTES,
+        &hios_fs_service_ext4_reader,
+        &hios_fs_service_ext4_volume);
+    if (ext4_status != HIOS_EXT4_OK ||
+        hios_fs_service_ext4_volume.recovery_required != 0u)
+        return HIOS_VFS_CORRUPT;
+
+    const hios_vfs_status_t backend_status = hios_vfs_ext4_backend_init_rw(
+        &hios_fs_service_ext4_backend_context,
+        &hios_fs_service_ext4_volume,
+        &hios_fs_service_ext4_reader,
+        hios_fs_service_reader_workspace,
+        hios_fs_service_reader_workspace_bytes,
+        hios_vfs_recovery_write_fs_block, hios_vfs_recovery_flush,
+        &hios_fs_service_writer_transport,
+        (void *)(uintptr_t)HIOS_FS_SERVICE_WRITER_WORKSPACE_VADDR,
+        HIOS_FS_SERVICE_WRITER_WORKSPACE_BYTES,
+        hios_fs_service_writer_candidate, hios_fs_service_writer_verified,
+        (void *)(uintptr_t)HIOS_FS_SERVICE_WRITER_REPLACEMENT_VADDR,
+        HIOS_FS_SERVICE_WRITER_REPLACEMENT_BYTES);
+    if (backend_status != HIOS_VFS_OK)
+        return backend_status;
+
+    puts("HIOS_FS_RUNTIME_REMOUNT_PASS clean=1 writer_session_retained=1");
+    return HIOS_VFS_OK;
 }
 #define HIOS_FS_RPC_SHARED_VADDR ((uintptr_t)0x00720000u)
 #define HIOS_FS_RPC_ENDPOINT_SLOT 1u
@@ -529,7 +609,8 @@ static hios_vfs_status_t hios_fs_rpc_dispatch(hios_fs_rpc_shared_page_t *p)
  char path[HIOS_FS_RPC_MAX_PATH_BYTES+1u];
  char path2[HIOS_FS_RPC_MAX_PATH_BYTES+1u];
  if(p->magic!=HIOS_FS_RPC_MAGIC||p->version!=HIOS_FS_RPC_VERSION||
-    p->sequence==0u||p->path_length==0u||
+    p->sequence==0u||
+    (p->opcode!=HIOS_FS_RPC_OP_SYNC&&p->path_length==0u)||
     p->path_length>HIOS_FS_RPC_MAX_PATH_BYTES||
     p->path2_length>HIOS_FS_RPC_MAX_PATH_BYTES||
     p->data_length>HIOS_FS_RPC_MAX_DATA_BYTES||
@@ -583,7 +664,9 @@ static hios_vfs_status_t hios_fs_rpc_dispatch(hios_fs_rpc_shared_page_t *p)
  case HIOS_FS_RPC_OP_RMDIR:
   s=o->rmdir?o->rmdir(c,path,p->path_length):HIOS_VFS_UNSUPPORTED;break;
  case HIOS_FS_RPC_OP_SYNC:
-  s=o->sync?o->sync(c):HIOS_VFS_UNSUPPORTED;break;
+  s=o->sync?o->sync(c):HIOS_VFS_UNSUPPORTED;
+  if(s==HIOS_VFS_OK)s=hios_fs_service_remount_clean();
+  break;
  default:s=HIOS_VFS_UNSUPPORTED;break;
  }
  return s;
