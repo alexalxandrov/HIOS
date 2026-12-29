@@ -324,6 +324,8 @@ static int validate_embedded_child_elf(void)
 }
 
 #define HIOS_CHILD_STACK_VADDR ((seL4_Word)0x007f0000u)
+#define HIOS_SERVICE_STACK_EXTRA_VADDR ((seL4_Word)0x007ef000u)
+#define HIOS_SERVICE_STACK_GUARD_VADDR ((seL4_Word)0x007ee000u)
 #define HIOS_CHILD_IPC_VADDR ((seL4_Word)0x007e0000u)
 #define HIOS_CHILD_PARENT_PROBE_VADDR ((seL4_Word)0x00400000u)
 #define HIOS_CHILD_PARENT_READ_MARKER ((seL4_Word)0x504152454e545f52ULL)
@@ -2187,17 +2189,17 @@ static void __attribute__((no_stack_protector)) child_task_entry(void)
 }
 
 
-#define HIOS_SERVICE_SLOT_COUNT 85u
+#define HIOS_SERVICE_SLOT_COUNT 88u
 #define HIOS_SERVICE_SERVER_BASE 8u
-#define HIOS_SERVICE_CLIENT_BASE 32u
-#define HIOS_SERVICE_VFS_BASE 59u
-#define HIOS_SERVICE_SERVER_SLOT_COUNT 24u
-#define HIOS_SERVICE_CLIENT_SLOT_COUNT 23u
-#define HIOS_SERVICE_VFS_SLOT_COUNT 26u
-#define HIOS_SERVICE_NOTIFICATION_SLOT 55u
-#define HIOS_VFS_RPC_ENDPOINT_SLOT 56u
-#define HIOS_VFS_CNODE_SLOT 57u
-#define HIOS_VFS_TCB_SLOT 58u
+#define HIOS_SERVICE_SERVER_SLOT_COUNT 25u
+#define HIOS_SERVICE_CLIENT_BASE 33u
+#define HIOS_SERVICE_CLIENT_SLOT_COUNT 24u
+#define HIOS_SERVICE_NOTIFICATION_SLOT 57u
+#define HIOS_VFS_RPC_ENDPOINT_SLOT 58u
+#define HIOS_VFS_CNODE_SLOT 59u
+#define HIOS_VFS_TCB_SLOT 60u
+#define HIOS_SERVICE_VFS_BASE 61u
+#define HIOS_SERVICE_VFS_SLOT_COUNT 27u
 #define HIOS_VFS_SHARED_OWNER_SLOT 92u
 #define HIOS_VFS_STALE_HANDLE_SLOT 93u
 #define HIOS_VFS_SHARED_OWNER_2_SLOT 94u
@@ -2236,6 +2238,7 @@ enum {
     HIOS_SVC_RODATA = HIOS_SVC_TEXT + HIOS_CHILD_MAX_RX_PAGES,
     HIOS_SVC_DATA,
     HIOS_SVC_STACK,
+    HIOS_SVC_STACK_EXTRA,
     HIOS_SVC_IPC,
     HIOS_SVC_SHARED,
     HIOS_SVC_PRIVATE,
@@ -3466,6 +3469,9 @@ static int prepare_service_vspace(seL4_CPtr service_source,
             ctx->slots[HIOS_SVC_STACK], "service_stack_frame",
             HIOS_RESOURCE_FRAMES, 1) != 0 ||
         service_retype_dispatch(ctx, service_source, seL4_X86_4K, 0,
+            ctx->slots[HIOS_SVC_STACK_EXTRA], "service_stack_extra_frame",
+            HIOS_RESOURCE_FRAMES, 1) != 0 ||
+        service_retype_dispatch(ctx, service_source, seL4_X86_4K, 0,
             ctx->slots[HIOS_SVC_IPC], "service_ipc_frame",
             HIOS_RESOURCE_FRAMES, 1) != 0) {
         return -1;
@@ -3593,7 +3599,13 @@ static int prepare_service_vspace(seL4_CPtr service_source,
                prefix, segment_name, (uintptr_t)ph->vaddr);
     }
 
-    if (service_zero_dispatch(ctx, ctx->slots[HIOS_SVC_STACK],
+    if (service_zero_dispatch(ctx, ctx->slots[HIOS_SVC_STACK_EXTRA],
+                              HIOS_SERVICE_STAGING_VADDR, false, NULL) != 0 ||
+        service_map_dispatch(ctx, ctx->slots[HIOS_SVC_STACK_EXTRA],
+                             ctx->slots[HIOS_SVC_PML4],
+                             HIOS_SERVICE_STACK_EXTRA_VADDR,
+                             seL4_ReadWrite, "service_stack_extra_rw_nx") != 0 ||
+        service_zero_dispatch(ctx, ctx->slots[HIOS_SVC_STACK],
                               HIOS_SERVICE_STAGING_VADDR, false, NULL) != 0 ||
         service_map_dispatch(ctx, ctx->slots[HIOS_SVC_STACK],
                              ctx->slots[HIOS_SVC_PML4], HIOS_CHILD_STACK_VADDR,
