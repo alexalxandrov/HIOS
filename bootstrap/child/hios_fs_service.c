@@ -18,11 +18,16 @@
 #define HIOS_FS_SERVICE_ENDPOINT_SLOT 1u
 #define HIOS_FS_SERVICE_BLOCK_ENDPOINT_SLOT 7u
 #define HIOS_FS_SERVICE_BLOCK_RECOVERY_ENDPOINT_SLOT 8u
+#define HIOS_FS_SERVICE_BLOCK_WRITE_ENDPOINT_SLOT 9u
 #define HIOS_FS_SERVICE_BLOCK_SHARED_VADDR ((seL4_Word)0x00722000u)
 #define HIOS_FS_SERVICE_SHARED_VADDR ((seL4_Word)0x00720000u)
 #define HIOS_FS_SERVICE_SHARED_VADDR_2 ((seL4_Word)0x00721000u)
 #define HIOS_FS_SERVICE_PRIVATE_WORKSPACE_VADDR ((uintptr_t)0x00615000u)
 #define HIOS_FS_SERVICE_PRIVATE_IO_VADDR ((uintptr_t)0x00616000u)
+#define HIOS_FS_SERVICE_WRITER_WORKSPACE_VADDR ((uintptr_t)0x00617000u)
+#define HIOS_FS_SERVICE_WRITER_WORKSPACE_BYTES (16u * 1024u)
+#define HIOS_FS_SERVICE_WRITER_REPLACEMENT_VADDR ((uintptr_t)0x0061b000u)
+#define HIOS_FS_SERVICE_WRITER_REPLACEMENT_BYTES 4096u
 #define HIOS_FS_SERVICE_CLIENT_BADGE UINT64_C(0xb22)
 #define HIOS_FS_SERVICE_CLIENT_2_BADGE UINT64_C(0xc44)
 #define HIOS_FS_SERVICE_CLIENTS 2u
@@ -39,10 +44,11 @@ typedef struct {
     uint32_t block_size;
     uint32_t max_transfer_blocks;
     seL4_CPtr endpoint_slot;
-    uint8_t recovery_mode;
+    uint8_t rw_mode; /* 0=read-only, 1=recovery, 2=resident writer */
     uint8_t reserved[3];
 } hios_vfs_block_transport_t;
 static hios_vfs_block_transport_t hios_fs_service_block_transport;
+static hios_vfs_block_transport_t hios_fs_service_writer_transport;
 static hios_block_device_t hios_fs_service_block_device;
 static hios_ext4_volume_t hios_fs_service_ext4_volume;
 static hios_ext4_journal_reader_t hios_fs_service_ext4_reader;
@@ -57,7 +63,8 @@ static int hios_fs_service_cspace_valid(seL4_Word block_session)
             (slot == HIOS_FS_SERVICE_ENDPOINT_SLOT ||
              (block_session != 0u &&
               (slot == HIOS_FS_SERVICE_BLOCK_ENDPOINT_SLOT ||
-               slot == HIOS_FS_SERVICE_BLOCK_RECOVERY_ENDPOINT_SLOT)))
+               slot == HIOS_FS_SERVICE_BLOCK_RECOVERY_ENDPOINT_SLOT ||
+               slot == HIOS_FS_SERVICE_BLOCK_WRITE_ENDPOINT_SLOT)))
                 ? HIOS_FS_SERVICE_CAP_TAG_ENDPOINT : 0u;
         if (actual != expected) return 0;
     }
@@ -74,13 +81,15 @@ static int hios_vfs_block_service_call(
             HIOS_FS_SERVICE_BLOCK_SHARED_VADDR;
     if (transport == NULL || request == NULL || response_out == NULL ||
         transport->session == 0u ||
-        (transport->recovery_mode != 0u
+        (transport->rw_mode == 1u
             ? transport->endpoint_slot != HIOS_FS_SERVICE_BLOCK_RECOVERY_ENDPOINT_SLOT
-            : transport->endpoint_slot != HIOS_FS_SERVICE_BLOCK_ENDPOINT_SLOT))
+            : transport->rw_mode == 2u
+                ? transport->endpoint_slot != HIOS_FS_SERVICE_BLOCK_WRITE_ENDPOINT_SLOT
+                : transport->endpoint_slot != HIOS_FS_SERVICE_BLOCK_ENDPOINT_SLOT))
         return -1;
 
     if (request->opcode == HIOS_BLOCK_SERVICE_OP_WRITE) {
-        if (transport->recovery_mode == 0u || buffer == NULL ||
+        if (transport->rw_mode == 0u || buffer == NULL ||
             data_bytes != request->data_bytes ||
             data_bytes > sizeof(shared->data))
             return -1;
@@ -155,7 +164,7 @@ static int hios_vfs_block_service_info(hios_vfs_block_transport_t *transport)
         HIOS_BLOCK_SERVICE_RIGHT_READ | HIOS_BLOCK_SERVICE_RIGHT_INFO;
     const uint32_t all_recovery = read_info |
         HIOS_BLOCK_SERVICE_RIGHT_WRITE | HIOS_BLOCK_SERVICE_RIGHT_FLUSH;
-    if (transport->recovery_mode != 0u) {
+    if (transport->rw_mode != 0u) {
         if (response.supported_rights != all_recovery)
             return -1;
     } else if (response.supported_rights != read_info) {
@@ -177,10 +186,10 @@ static int hios_vfs_block_device_read(
     volatile hios_block_tcb_shared_page_t *shared =
         (volatile hios_block_tcb_shared_page_t *)(uintptr_t)
             HIOS_FS_SERVICE_BLOCK_SHARED_VADDR;
-    const uint64_t authorized_session = transport != NULL &&
-        transport->recovery_mode != 0u
-            ? shared->vfs_recovery_session
-            : shared->vfs_read_session;
+    const uint64_t authorized_session = transport == NULL ? 0u :
+        transport->rw_mode == 1u ? shared->vfs_recovery_session :
+        transport->rw_mode == 2u ? shared->vfs_write_session :
+                                   shared->vfs_read_session;
     if (transport == NULL || destination == NULL ||
         transport->session == 0u || transport->session != authorized_session ||
         transport->volume_id == 0u || transport->volume_block_count == 0u ||
@@ -217,9 +226,12 @@ static int hios_vfs_block_device_write(
     volatile hios_block_tcb_shared_page_t *shared =
         (volatile hios_block_tcb_shared_page_t *)(uintptr_t)
             HIOS_FS_SERVICE_BLOCK_SHARED_VADDR;
-    if (transport == NULL || transport->recovery_mode == 0u ||
+    const uint64_t authorized_session = transport == NULL ? 0u :
+        transport->rw_mode == 1u ? shared->vfs_recovery_session :
+        transport->rw_mode == 2u ? shared->vfs_write_session : 0u;
+    if (transport == NULL || transport->rw_mode == 0u ||
         source == NULL || transport->session == 0u ||
-        transport->session != shared->vfs_recovery_session ||
+        transport->session != authorized_session ||
         lba >= transport->volume_block_count || block_count != 1u ||
         source_bytes != HIOS_BLOCK_TCB_TEST_BLOCK_SIZE ||
         transport->next_sequence == 0u ||
@@ -245,9 +257,12 @@ static int hios_vfs_block_device_flush(void *context)
     volatile hios_block_tcb_shared_page_t *shared =
         (volatile hios_block_tcb_shared_page_t *)(uintptr_t)
             HIOS_FS_SERVICE_BLOCK_SHARED_VADDR;
-    if (transport == NULL || transport->recovery_mode == 0u ||
+    const uint64_t authorized_session = transport == NULL ? 0u :
+        transport->rw_mode == 1u ? shared->vfs_recovery_session :
+        transport->rw_mode == 2u ? shared->vfs_write_session : 0u;
+    if (transport == NULL || transport->rw_mode == 0u ||
         transport->session == 0u ||
-        transport->session != shared->vfs_recovery_session ||
+        transport->session != authorized_session ||
         transport->next_sequence == 0u ||
         transport->next_sequence == UINT64_MAX)
         return -1;
@@ -294,7 +309,7 @@ static int hios_vfs_block_service_recovery_seal(
     volatile hios_block_tcb_shared_page_t *shared =
         (volatile hios_block_tcb_shared_page_t *)(uintptr_t)
             HIOS_FS_SERVICE_BLOCK_SHARED_VADDR;
-    if (transport == NULL || transport->recovery_mode == 0u ||
+    if (transport == NULL || transport->rw_mode != 1u ||
         transport->endpoint_slot != HIOS_FS_SERVICE_BLOCK_RECOVERY_ENDPOINT_SLOT ||
         shared->vfs_recovery_session != transport->session)
         return -1;
@@ -315,7 +330,7 @@ static int hios_vfs_block_service_recovery_seal(
     transport->session = shared->vfs_read_session;
     transport->next_sequence = 1u;
     transport->endpoint_slot = HIOS_FS_SERVICE_BLOCK_ENDPOINT_SLOT;
-    transport->recovery_mode = 0u;
+    transport->rw_mode = 0u;
     return hios_vfs_block_service_info(transport);
 }
 
@@ -343,7 +358,7 @@ static int hios_fs_service_ext4_mount(
     hios_fs_service_block_transport.next_sequence = 1u;
     hios_fs_service_block_transport.endpoint_slot =
         HIOS_FS_SERVICE_BLOCK_RECOVERY_ENDPOINT_SLOT;
-    hios_fs_service_block_transport.recovery_mode = 1u;
+    hios_fs_service_block_transport.rw_mode = 1u;
     if (hios_vfs_block_service_info(
             &hios_fs_service_block_transport) != 0)
         return -102;
@@ -458,12 +473,42 @@ static int hios_fs_service_ext4_mount(
         hios_fs_service_ext4_volume.recovery_required != 0u)
         return -110;
 
-    const hios_vfs_status_t backend_status = hios_vfs_ext4_backend_init(
+    /* Establish a separate, long-lived RW+FLUSH session only after recovery
+     * has been sealed. It never inherits the recovery endpoint or its badge. */
+    memset(&hios_fs_service_writer_transport, 0,
+           sizeof(hios_fs_service_writer_transport));
+    hios_fs_service_writer_transport.session = shared->vfs_write_session;
+    hios_fs_service_writer_transport.next_sequence = 1u;
+    hios_fs_service_writer_transport.endpoint_slot =
+        HIOS_FS_SERVICE_BLOCK_WRITE_ENDPOINT_SLOT;
+    hios_fs_service_writer_transport.rw_mode = 2u;
+    if (hios_fs_service_writer_transport.session == 0u ||
+        hios_vfs_block_service_info(&hios_fs_service_writer_transport) != 0)
+        return -111;
+
+    hios_jbd2_plan_entry_t *writer_candidate =
+        (hios_jbd2_plan_entry_t *)io_workspace;
+    hios_jbd2_plan_entry_t *writer_verified =
+        writer_candidate + HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES;
+    memset(writer_candidate, 0,
+           sizeof(*writer_candidate) * HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES);
+    memset(writer_verified, 0,
+           sizeof(*writer_verified) * HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES);
+
+    const hios_vfs_status_t backend_status = hios_vfs_ext4_backend_init_rw(
         &hios_fs_service_ext4_backend_context,
         &hios_fs_service_ext4_volume,
-        io_workspace, io_workspace_bytes);
+        &hios_fs_service_ext4_reader,
+        reader_workspace, reader_workspace_bytes,
+        hios_vfs_recovery_write_fs_block, hios_vfs_recovery_flush,
+        &hios_fs_service_writer_transport,
+        (void *)(uintptr_t)HIOS_FS_SERVICE_WRITER_WORKSPACE_VADDR,
+        HIOS_FS_SERVICE_WRITER_WORKSPACE_BYTES,
+        writer_candidate, writer_verified,
+        (void *)(uintptr_t)HIOS_FS_SERVICE_WRITER_REPLACEMENT_VADDR,
+        HIOS_FS_SERVICE_WRITER_REPLACEMENT_BYTES);
     if (backend_status != HIOS_VFS_OK)
-        return -111;
+        return -112;
 
     return 0;
 }
@@ -558,9 +603,12 @@ void hios_fs_service_loop(seL4_Word generation,seL4_Word flags)
   store,4096u,(void *)(uintptr_t)HIOS_FS_SERVICE_PRIVATE_WORKSPACE_VADDR,4096u,
   (void *)(uintptr_t)HIOS_FS_SERVICE_PRIVATE_IO_VADDR,4096u);
  if(mounted!=0)hios_fs_rpc_fail(page,mounted);
- hios_fs_active_ops=hios_vfs_ext4_backend();
+ hios_fs_active_ops=hios_vfs_ext4_backend_rw(&hios_fs_service_ext4_backend_context);
  hios_fs_active_context=&hios_fs_service_ext4_backend_context;
- if(!hios_fs_active_ops||!hios_fs_active_ops->stat||!hios_fs_active_ops->read)
+ if(!hios_fs_active_ops||!hios_fs_active_ops->stat||!hios_fs_active_ops->read||
+    !hios_fs_active_ops->create||!hios_fs_active_ops->write||
+    !hios_fs_active_ops->append||!hios_fs_active_ops->truncate||
+    !hios_fs_active_ops->sync)
   hios_fs_rpc_fail(page,-2002);
  page->status=HIOS_VFS_OK;page->ready_marker=HIOS_FS_RPC_READY_MARKER;
  __asm__ volatile("mfence" ::: "memory");
