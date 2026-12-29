@@ -5376,6 +5376,17 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             HIOS_SERVICE_FAIL_CLEANUP();
         }
         puts("HIOS_FS_SERVICE_READY recovery_replayed=1 backend_mounted=1 vfs_proxy_page=0x723000");
+        if (hios_supervisor_transition(&fs_state, HIOS_SUPERVISOR_RUNNING) != 0 ||
+            hios_supervisor_runtime_transition(supervisor_request_endpoint,
+                supervisor_reply_endpoint, HIOS_SUPERVISOR_SERVICE_FS_ID,
+                service_generation, HIOS_SUPERVISOR_STATE_RUNNING) != 0 ||
+            hios_supervisor_publish_event(supervisor_request_endpoint,
+                supervisor_reply_endpoint, HIOS_SUPERVISOR_SERVICE_FS_ID,
+                service_generation, HIOS_SUPERVISOR_EVENT_RUNNING,
+                HIOS_SUPERVISOR_STATE_RUNNING, NULL) != 0) {
+            puts("HIOS_FS_SERVICE_ERROR supervisor_running_transition");
+            HIOS_SERVICE_FAIL_CLEANUP();
+        }
     }
 
     const seL4_Error vfs_resume = seL4_TCB_Resume(vfs_tcb);
