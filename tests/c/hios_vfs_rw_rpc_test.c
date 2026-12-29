@@ -549,7 +549,7 @@ int main(void)
           HIOS_VFS_RPC_OK && response.status == HIOS_VFS_PERMISSION_DENIED);
 
     /* Replay, revoke and stale-token invalidation. */
-    request_init(&request, writer, 20u, HIOS_VFS_RPC_OP_STAT);
+    request_init(&request, writer, 21u, HIOS_VFS_RPC_OP_STAT);
     set_path(&request, "/");
     CHECK(hios_vfs_rpc_dispatch(&server, 0x111u, &request, &response) ==
           HIOS_VFS_RPC_OK && response.status == HIOS_VFS_OK);
