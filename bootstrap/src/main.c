@@ -2214,6 +2214,7 @@ typedef struct {
     seL4_CPtr shared_frame_slot;
     seL4_CPtr shared_frame_copy_slot;
     uint64_t read_session;
+    uint64_t recovery_session;
 } hios_vfs_block_grant_t;
 
 static hios_word_t hios_resource_service_id_for_role(seL4_Word role)
@@ -4490,7 +4491,8 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
          (block_grant->read_endpoint_slot == (seL4_CPtr)-1 ||
           block_grant->shared_frame_slot == (seL4_CPtr)-1 ||
           block_grant->shared_frame_copy_slot == (seL4_CPtr)-1 ||
-          block_grant->read_session == 0u)) ||
+          block_grant->read_session == 0u ||
+          block_grant->recovery_session == 0u)) ||
         server_state->role != HIOS_SERVICE_SERVER_ROLE ||
         client_state->role != HIOS_SERVICE_CLIENT_ROLE ||
         server_state->state != HIOS_SUPERVISOR_STOPPED ||
@@ -4783,7 +4785,10 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     vfs.tcb_slot = vfs_tcb;
     vfs.role = HIOS_SERVICE_VFS_ROLE;
     vfs.generation = service_generation;
-    vfs.flags = block_grant != NULL ? (seL4_Word)block_grant->read_session : 0u;
+    /* The VFS starts with the short-lived recovery session; it seals it
+       after replay and then uses the separate READ+INFO session. */
+    vfs.flags = block_grant != NULL
+        ? (seL4_Word)block_grant->recovery_session : 0u;
     vfs.slot_count = HIOS_SERVICE_SERVER_SLOT_COUNT;
     vfs.server = false;
 
@@ -4863,6 +4868,12 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             seL4_CapInitThreadCNode, block_grant->read_endpoint_slot,
             seL4_WordBits, seL4_CapRights_new(1, 0, 0, 1),
             (seL4_Word)HIOS_BLOCK_TCB_VFS_READ_CLIENT_BADGE);
+    const seL4_Error vfs_block_recovery_endpoint =
+        block_grant == NULL ? seL4_NoError : seL4_CNode_Mint(
+            vfs_cnode, 8, HIOS_CHILD_CNODE_RADIX,
+            seL4_CapInitThreadCNode, block_grant->read_endpoint_slot,
+            seL4_WordBits, seL4_CapRights_new(1, 0, 0, 1),
+            (seL4_Word)HIOS_BLOCK_TCB_VFS_RECOVERY_CLIENT_BADGE);
     const seL4_Error mint_results[10] = {
         server_req, server_reply, server_monitor, server_fault, server_notification,
         client_req, client_reply, client_monitor, client_fault, client_notification
@@ -4887,6 +4898,9 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     if (block_grant != NULL &&
         vfs_block_service_endpoint == seL4_NoError)
         vfs.child_slots_minted_mask |= (uint8_t)(1u << 6);
+    if (block_grant != NULL &&
+        vfs_block_recovery_endpoint == seL4_NoError)
+        vfs.child_slots_minted_mask |= (uint8_t)(1u << 7);
     if (server_req != seL4_NoError || server_reply != seL4_NoError ||
         server_monitor != seL4_NoError || server_fault != seL4_NoError ||
         server_notification != seL4_NoError ||
@@ -4896,7 +4910,8 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         client_vfs_endpoint != seL4_NoError ||
         server_vfs_endpoint != seL4_NoError ||
         vfs_server_endpoint != seL4_NoError ||
-        vfs_block_service_endpoint != seL4_NoError) {
+        vfs_block_service_endpoint != seL4_NoError ||
+        vfs_block_recovery_endpoint != seL4_NoError) {
         printf("HIOS_SERVICE_ERROR capability_delegation server=%u/%u/%u/%u/%u client=%u/%u/%u/%u/%u\n",
                (unsigned)server_req, (unsigned)server_reply, (unsigned)server_monitor,
                (unsigned)server_fault, (unsigned)server_notification,
@@ -6531,7 +6546,8 @@ static int run_block_service_tcb_experiment(
         .read_endpoint_slot = root_slots + BLOCK_ROOT_ENDPOINT,
         .shared_frame_slot = root_slots + BLOCK_ROOT_SHARED_OWNER,
         .shared_frame_copy_slot = root_slots + BLOCK_ROOT_VFS_SHARED_COPY,
-        .read_session = shared->vfs_read_session
+        .read_session = shared->vfs_read_session,
+        .recovery_session = shared->vfs_recovery_session
     };
     if (run_two_service_ipc_experiment(
             bootinfo, endpoint_source_slot, cnode_source_slot,
