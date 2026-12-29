@@ -3053,11 +3053,18 @@ static int service_reserve_action(hios_service_context_t *ctx,
                                   uintptr_t resource,
                                   uint16_t *token_out)
 {
-    if (ctx == NULL || token_out == NULL ||
-        hios_rollback_push(&ctx->journal, callback, ctx, resource,
-                           HIOS_ROLLBACK_NO_DEPENDENCIES, token_out) !=
-            HIOS_ROLLBACK_OK) {
-        puts("HIOS_SERVICE_ERROR rollback_reservation_failed");
+    const hios_rollback_status_t reserve_status =
+        ctx == NULL || token_out == NULL
+            ? HIOS_ROLLBACK_BAD_ARGUMENT
+            : hios_rollback_push(&ctx->journal, callback, ctx, resource,
+                                 HIOS_ROLLBACK_NO_DEPENDENCIES, token_out);
+    if (reserve_status != HIOS_ROLLBACK_OK) {
+        printf("HIOS_SERVICE_ERROR rollback_reservation_failed role=%" PRIuPTR
+               " count=%u capacity=%u status=%d resource=%" PRIuPTR "\\n",
+               ctx != NULL ? (uintptr_t)ctx->role : 0u,
+               ctx != NULL ? (unsigned)ctx->journal.count : 0u,
+               (unsigned)HIOS_ROLLBACK_MAX_ACTIONS,
+               (int)reserve_status, resource);
         return -1;
     }
     return 0;
