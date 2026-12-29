@@ -357,7 +357,9 @@ typedef struct {
     uint64_t frame_unmap_actions;
     uint64_t table_unmap_actions;
     uint64_t delete_actions;
-    uint16_t delete_tokens[32];
+    /* Four page-table objects, 24 RX frames, RO/RW/shared/stack/IPC,
+     * plus the shared-frame copy and optional parent page table. */
+    uint16_t delete_tokens[HIOS_CHILD_MAX_RX_PAGES + 16u];
     size_t delete_count;
     seL4_CPtr table_slots[4];
     uint8_t table_kinds[4];
