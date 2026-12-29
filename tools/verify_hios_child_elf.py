@@ -78,7 +78,7 @@ def validate(data: bytes) -> dict[str, object]:
                 p_vaddr >= 0x00610000 or p_vaddr % 0x1000 != 0 or
                 p_vaddr + p_memsz > 0x00610000):
             raise ValueError(
-                "PT_LOAD outside bounded ten-page child image window: "
+                "PT_LOAD outside bounded child image window: "
                 f"index={i} vaddr=0x{p_vaddr:x} memsz=0x{p_memsz:x} "
                 f"filesz=0x{p_filesz:x} offset=0x{p_offset:x} "
                 f"flags=0x{p_flags:x} image_end=0x00610000"
@@ -103,9 +103,9 @@ def validate(data: bytes) -> dict[str, object]:
     if rx.vaddr != 0x00600000 or not 1 <= rx_pages <= 13:
         raise ValueError("RX PT_LOAD must occupy 1-13 pages at 0x00600000")
     if ro_segments[0].vaddr != 0x0060d000 or ro_segments[0].memsz > 0x1000:
-        raise ValueError("RO PT_LOAD must be a single page at 0x00608000")
+        raise ValueError("RO PT_LOAD must be a single page at 0x0060d000")
     if rw_segments[0].vaddr != 0x0060e000 or rw_segments[0].memsz > 0x1000:
-        raise ValueError("RW PT_LOAD must be a single page at 0x00609000")
+        raise ValueError("RW PT_LOAD must be a single page at 0x0060e000")
     if stack_flags is None or stack_flags & PF_X:
         raise ValueError("missing non-executable GNU_STACK metadata")
 
