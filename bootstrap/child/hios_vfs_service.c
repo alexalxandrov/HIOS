@@ -650,24 +650,27 @@ static int hios_vfs_service_ext4_mount(
 static int hios_vfs_service_initialize(
     hios_vfs_rpc_session_t sessions_out[HIOS_VFS_SERVICE_CLIENTS],
     hios_vfs_mount_id_t *mount_out,
-    uint64_t block_session)
+    uint64_t recovery_session,
+    uint64_t mount_generation)
 {
-
-    if (hios_vfs_service_private_store_probe() != 0) {
-
-        return -20;
-    }
-
     const hios_vfs_backend_ops_t *backend_ops = &hios_vfs_service_backend;
     void *backend_context = (void *)&hios_vfs_service_fixture;
-    if (block_session != 0u) {
-
+    if (recovery_session == 0u) {
+        /* The no-storage Supervisor lifecycle test uses only the fixture. */
+        if (hios_vfs_service_private_store_probe() != 0)
+            return -20;
+    } else {
+        hios_vfs_recovery_store_t *store =
+            (hios_vfs_recovery_store_t *)(uintptr_t)
+                HIOS_VFS_SERVICE_PRIVATE_SNAPSHOT_VADDR;
         const int ext4_result = hios_vfs_service_ext4_mount(
-            block_session,
-            (void *)(uintptr_t)HIOS_VFS_SERVICE_PRIVATE_SNAPSHOT_VADDR,
+            recovery_session, mount_generation,
+            store, 4096u,
+            (void *)(uintptr_t)HIOS_VFS_SERVICE_PRIVATE_WORKSPACE_VADDR,
+            4096u,
+            (void *)(uintptr_t)HIOS_VFS_SERVICE_PRIVATE_IO_VADDR,
             4096u);
         if (ext4_result != 0) return ext4_result;
-
         backend_ops = hios_vfs_ext4_backend();
         backend_context = (void *)&hios_vfs_service_ext4_backend_context;
     }
@@ -727,14 +730,14 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
     hios_vfs_rpc_session_t sessions[HIOS_VFS_SERVICE_CLIENTS] = {0u, 0u};
     hios_vfs_mount_id_t mount_id = 0u;
     const int init_status = hios_vfs_service_initialize(
-        sessions, &mount_id, (uint64_t)flags);
+        sessions, &mount_id, (uint64_t)flags, (uint64_t)generation);
     if (init_status != 0) {
 
         hios_vfs_service_fail(shared[0], init_status);
     }
 
     if (flags != 0u) {
-        shared[0]->block_service_marker =
+        shared[0]->legacy[5] =
             HIOS_VFS_RPC_EXT4_RUNTIME_MOUNT_READ_PASS_MARKER;
         __asm__ volatile("mfence" ::: "memory");
     }
