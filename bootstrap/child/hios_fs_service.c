@@ -697,9 +697,12 @@ void hios_fs_service_loop(seL4_Word generation,seL4_Word flags)
  if(mounted!=0)hios_fs_rpc_fail(page,mounted);
  hios_fs_active_ops=hios_vfs_ext4_backend_rw_core(&hios_fs_service_ext4_backend_context);
  hios_fs_active_context=&hios_fs_service_ext4_backend_context;
+ /* The bounded runtime adapter intentionally exposes STAT/READ,
+  * CREATE/WRITE and SYNC. The host VFS policy core exercises the broader
+  * MKDIR/APPEND/TRUNCATE/RENAME/UNLINK/RMDIR contract independently. Do not
+  * require callbacks that are deliberately absent from rw_core_ops. */
  if(!hios_fs_active_ops||!hios_fs_active_ops->stat||!hios_fs_active_ops->read||
     !hios_fs_active_ops->create||!hios_fs_active_ops->write||
-    !hios_fs_active_ops->append||!hios_fs_active_ops->truncate||
     !hios_fs_active_ops->sync)
   hios_fs_rpc_fail(page,-2002);
  page->status=HIOS_VFS_OK;page->ready_marker=HIOS_FS_RPC_READY_MARKER;
