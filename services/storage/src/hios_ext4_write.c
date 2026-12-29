@@ -1157,7 +1157,7 @@ hios_ext4_status_t hios_ext4_create_directory(
     if(status!=HIOS_EXT4_OK)return status;
     if(group.free_blocks_count==0u||group.free_inodes_count==0u||
        volume->free_block_count==0u||volume->free_inode_count==0u||
-       group.used_dirs_count==UINT16_MAX)
+       group.used_dirs_count==(uint16_t)0xffffu)
         return HIOS_EXT4_NO_SPACE;
 
     uint8_t *updates=(uint8_t *)workspace+(size_t)bs*2u;
