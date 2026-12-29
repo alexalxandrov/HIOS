@@ -332,7 +332,7 @@ int main(void)
         CHECK(expect_usage(&ledger, HIOS_RESOURCE_FS_ID, kind,
                            10u + kind, 3u, 7u + kind) == 0);
         CHECK(expect_usage(&ledger, HIOS_RESOURCE_BLOCK_ID, kind,
-                           0u, 0u, 0u) == 0);
+                           4u + kind, 0u, 4u + kind) == 0);
         CHECK(expect_usage(&ledger, HIOS_RESOURCE_VFS_ID, kind,
                            3u + kind, 0u, 3u + kind) == 0);
         CHECK(hios_resource_release(
