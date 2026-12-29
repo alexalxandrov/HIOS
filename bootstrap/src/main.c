@@ -449,7 +449,7 @@ static int child_rollback_unmap_frame(void *opaque, uintptr_t resource)
 }
 
 /*
- * The child ELF RX segment can span twenty pages. One rollback action owns
+ * The child ELF RX segment can span twenty-four pages. One rollback action owns
  * the whole RX page set, while a bitmask records exactly which frames were
  * mapped. Successful unmaps clear their bits immediately so a retry never
  * repeats completed work.
@@ -7699,11 +7699,11 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
                                      (seL4_CPtr)-1, (seL4_CPtr)-1);
     /*
      * The freestanding child now contains the two-client VFS proof. Reserve
-     * at least 128 KiB so its RX pages plus page tables, stack, IPC and
+     * at least 256 KiB so 24 RX pages plus RO/RW, page tables, stack, IPC and
      * shared frames fit without exhausting this source during retype.
      */
     const untyped_candidate_t frame_source =
-        select_ram_untyped_excluding(bootinfo, 17,
+        select_ram_untyped_excluding(bootinfo, 18,
                                      endpoint_source_slot, cnode_source.cap,
                                      tcb_source.cap, (seL4_CPtr)-1);
     const untyped_candidate_t device =
