@@ -46,6 +46,9 @@ static hios_vfs_status_t map_ext4_status(hios_ext4_status_t status)
     case HIOS_EXT4_NOT_REGULAR: return HIOS_VFS_NOT_REGULAR;
     case HIOS_EXT4_NOT_DIRECTORY: return HIOS_VFS_NOT_DIRECTORY;
     case HIOS_EXT4_END_OF_DIRECTORY: return HIOS_VFS_END_OF_DIRECTORY;
+    case HIOS_EXT4_ALREADY_EXISTS: return HIOS_VFS_ALREADY_EXISTS;
+    case HIOS_EXT4_NO_SPACE: return HIOS_VFS_NO_CAPACITY;
+    case HIOS_EXT4_NOT_EMPTY: return HIOS_VFS_NOT_EMPTY;
     default: return HIOS_VFS_CORRUPT;
     }
 }
@@ -291,6 +294,250 @@ static hios_vfs_status_t ext4_backend_closedir(
     return HIOS_VFS_OK;
 }
 
+
+static hios_vfs_status_t ext4_root_name(
+    const char *path, size_t path_length, const char **name,
+    size_t *name_length)
+{
+    if (path == NULL || name == NULL || name_length == NULL ||
+        path_length < 2u || path_length > HIOS_VFS_MAX_PATH_BYTES ||
+        path[0] != '/' || path[1] == '/')
+        return HIOS_VFS_INVALID_PATH;
+    if (memchr(path + 1u, '/', path_length - 1u) != NULL)
+        return HIOS_VFS_UNSUPPORTED;
+    const size_t length = path_length - 1u;
+    if (length > HIOS_EXT4_MAX_NAME ||
+        (length == 1u && path[1] == '.') ||
+        (length == 2u && path[1] == '.' && path[2] == '.'))
+        return HIOS_VFS_INVALID_PATH;
+    *name = path + 1u;
+    *name_length = length;
+    return HIOS_VFS_OK;
+}
+
+static hios_vfs_status_t ext4_writer_ready(
+    const hios_vfs_ext4_backend_t *backend)
+{
+    if (backend == NULL) return HIOS_VFS_BAD_ARGUMENT;
+    if (backend->writer_enabled != 1u || backend->write_volume == NULL ||
+        backend->journal_reader == NULL ||
+        backend->write_fs_block == NULL || backend->flush == NULL ||
+        backend->write_workspace == NULL ||
+        backend->candidate_entries == NULL ||
+        backend->verified_entries == NULL ||
+        backend->replacement_buffer == NULL)
+        return HIOS_VFS_UNSUPPORTED;
+    if (backend->write_volume->recovery_required != 0u ||
+        backend->journal_reader->volume.recovery_required != 0u)
+        return HIOS_VFS_BUSY;
+    return HIOS_VFS_OK;
+}
+
+static hios_vfs_status_t ext4_backend_create(
+    void *context, const char *path, size_t path_length,
+    const void *data, size_t data_length)
+{
+    const hios_vfs_ext4_backend_t *backend = context;
+    if (backend == NULL || (data == NULL && data_length != 0u))
+        return HIOS_VFS_BAD_ARGUMENT;
+    hios_vfs_status_t status = ext4_writer_ready(backend);
+    if (status != HIOS_VFS_OK) return status;
+    const char *name = NULL;
+    size_t name_length = 0u;
+    status = ext4_root_name(path, path_length, &name, &name_length);
+    if (status != HIOS_VFS_OK) return status;
+    uint32_t inode_number = 0u;
+    hios_ext4_write_result_t result;
+    return map_ext4_status(hios_ext4_create_file(
+        backend->write_volume, backend->journal_reader,
+        name, name_length, data, data_length,
+        backend->write_fs_block, backend->flush, backend->write_context,
+        backend->write_workspace, backend->write_workspace_bytes,
+        backend->candidate_entries, backend->verified_entries,
+        &inode_number, &result));
+}
+
+static hios_vfs_status_t ext4_backend_mkdir(
+    void *context, const char *path, size_t path_length)
+{
+    const hios_vfs_ext4_backend_t *backend = context;
+    if (backend == NULL) return HIOS_VFS_BAD_ARGUMENT;
+    hios_vfs_status_t status = ext4_writer_ready(backend);
+    if (status != HIOS_VFS_OK) return status;
+    const char *name = NULL;
+    size_t name_length = 0u;
+    status = ext4_root_name(path, path_length, &name, &name_length);
+    if (status != HIOS_VFS_OK) return status;
+    uint32_t inode_number = 0u;
+    hios_ext4_write_result_t result;
+    return map_ext4_status(hios_ext4_create_directory(
+        backend->write_volume, backend->journal_reader,
+        name, name_length, backend->write_fs_block, backend->flush,
+        backend->write_context, backend->write_workspace,
+        backend->write_workspace_bytes, backend->candidate_entries,
+        backend->verified_entries, &inode_number, &result));
+}
+
+static hios_vfs_status_t ext4_backend_write(
+    void *context, const char *path, size_t path_length,
+    const void *data, size_t data_length)
+{
+    const hios_vfs_ext4_backend_t *backend = context;
+    if (backend == NULL || (data == NULL && data_length != 0u))
+        return HIOS_VFS_BAD_ARGUMENT;
+    hios_vfs_status_t status = ext4_writer_ready(backend);
+    if (status != HIOS_VFS_OK) return status;
+    const char *name = NULL;
+    size_t name_length = 0u;
+    status = ext4_root_name(path, path_length, &name, &name_length);
+    if (status != HIOS_VFS_OK) return status;
+    hios_ext4_write_result_t result;
+    return map_ext4_status(hios_ext4_overwrite_file(
+        backend->write_volume, backend->journal_reader,
+        name, name_length, data, data_length,
+        backend->write_fs_block, backend->flush, backend->write_context,
+        backend->write_workspace, backend->write_workspace_bytes,
+        backend->candidate_entries, backend->verified_entries, &result));
+}
+
+static hios_vfs_status_t ext4_backend_append(
+    void *context, const char *path, size_t path_length,
+    const void *data, size_t data_length)
+{
+    const hios_vfs_ext4_backend_t *backend = context;
+    if (backend == NULL || (data == NULL && data_length != 0u))
+        return HIOS_VFS_BAD_ARGUMENT;
+    hios_vfs_status_t status = ext4_writer_ready(backend);
+    if (status != HIOS_VFS_OK) return status;
+    const char *name = NULL;
+    size_t name_length = 0u;
+    status = ext4_root_name(path, path_length, &name, &name_length);
+    if (status != HIOS_VFS_OK) return status;
+    hios_ext4_write_result_t result;
+    return map_ext4_status(hios_ext4_append_file(
+        backend->write_volume, backend->journal_reader,
+        name, name_length, data, data_length,
+        backend->replacement_buffer, backend->replacement_capacity,
+        backend->write_fs_block, backend->flush, backend->write_context,
+        backend->write_workspace, backend->write_workspace_bytes,
+        backend->candidate_entries, backend->verified_entries, &result));
+}
+
+static hios_vfs_status_t ext4_backend_truncate(
+    void *context, const char *path, size_t path_length, uint64_t new_size)
+{
+    const hios_vfs_ext4_backend_t *backend = context;
+    if (backend == NULL) return HIOS_VFS_BAD_ARGUMENT;
+    hios_vfs_status_t status = ext4_writer_ready(backend);
+    if (status != HIOS_VFS_OK) return status;
+    const char *name = NULL;
+    size_t name_length = 0u;
+    status = ext4_root_name(path, path_length, &name, &name_length);
+    if (status != HIOS_VFS_OK) return status;
+    hios_ext4_write_result_t result;
+    return map_ext4_status(hios_ext4_truncate_file(
+        backend->write_volume, backend->journal_reader,
+        name, name_length, new_size,
+        backend->replacement_buffer, backend->replacement_capacity,
+        backend->write_fs_block, backend->flush, backend->write_context,
+        backend->write_workspace, backend->write_workspace_bytes,
+        backend->candidate_entries, backend->verified_entries, &result));
+}
+
+static hios_vfs_status_t ext4_backend_rename(
+    void *context, const char *old_path, size_t old_path_length,
+    const char *new_path, size_t new_path_length)
+{
+    const hios_vfs_ext4_backend_t *backend = context;
+    if (backend == NULL) return HIOS_VFS_BAD_ARGUMENT;
+    hios_vfs_status_t status = ext4_writer_ready(backend);
+    if (status != HIOS_VFS_OK) return status;
+    const char *old_name = NULL, *new_name = NULL;
+    size_t old_name_length = 0u, new_name_length = 0u;
+    status = ext4_root_name(old_path, old_path_length,
+                            &old_name, &old_name_length);
+    if (status != HIOS_VFS_OK) return status;
+    status = ext4_root_name(new_path, new_path_length,
+                            &new_name, &new_name_length);
+    if (status != HIOS_VFS_OK) return status;
+    hios_ext4_write_result_t result;
+    return map_ext4_status(hios_ext4_rename_file(
+        backend->write_volume, backend->journal_reader,
+        old_name, old_name_length, new_name, new_name_length,
+        backend->write_fs_block, backend->flush, backend->write_context,
+        backend->write_workspace, backend->write_workspace_bytes,
+        backend->candidate_entries, backend->verified_entries, &result));
+}
+
+static hios_vfs_status_t ext4_backend_unlink(
+    void *context, const char *path, size_t path_length)
+{
+    const hios_vfs_ext4_backend_t *backend = context;
+    if (backend == NULL) return HIOS_VFS_BAD_ARGUMENT;
+    hios_vfs_status_t status = ext4_writer_ready(backend);
+    if (status != HIOS_VFS_OK) return status;
+    const char *name = NULL;
+    size_t name_length = 0u;
+    status = ext4_root_name(path, path_length, &name, &name_length);
+    if (status != HIOS_VFS_OK) return status;
+    hios_ext4_write_result_t result;
+    return map_ext4_status(hios_ext4_unlink_file(
+        backend->write_volume, backend->journal_reader,
+        name, name_length, backend->write_fs_block, backend->flush,
+        backend->write_context, backend->write_workspace,
+        backend->write_workspace_bytes, backend->candidate_entries,
+        backend->verified_entries, &result));
+}
+
+static hios_vfs_status_t ext4_backend_rmdir(
+    void *context, const char *path, size_t path_length)
+{
+    const hios_vfs_ext4_backend_t *backend = context;
+    if (backend == NULL) return HIOS_VFS_BAD_ARGUMENT;
+    hios_vfs_status_t status = ext4_writer_ready(backend);
+    if (status != HIOS_VFS_OK) return status;
+    const char *name = NULL;
+    size_t name_length = 0u;
+    status = ext4_root_name(path, path_length, &name, &name_length);
+    if (status != HIOS_VFS_OK) return status;
+    hios_ext4_write_result_t result;
+    return map_ext4_status(hios_ext4_remove_directory(
+        backend->write_volume, backend->journal_reader,
+        name, name_length, backend->write_fs_block, backend->flush,
+        backend->write_context, backend->write_workspace,
+        backend->write_workspace_bytes, backend->candidate_entries,
+        backend->verified_entries, &result));
+}
+
+static hios_vfs_status_t ext4_backend_sync(void *context)
+{
+    const hios_vfs_ext4_backend_t *backend = context;
+    if (backend == NULL) return HIOS_VFS_BAD_ARGUMENT;
+    hios_vfs_status_t status = ext4_writer_ready(backend);
+    if (status != HIOS_VFS_OK) return status;
+    return map_ext4_status(hios_ext4_sync(
+        backend->write_volume, backend->journal_reader,
+        backend->flush, backend->write_context,
+        backend->write_workspace, backend->write_workspace_bytes));
+}
+
+static const hios_vfs_backend_ops_t ext4_rw_ops = {
+    .stat = ext4_backend_stat,
+    .read = ext4_backend_read,
+    .opendir = ext4_backend_opendir,
+    .readdir = ext4_backend_readdir,
+    .closedir = ext4_backend_closedir,
+    .create = ext4_backend_create,
+    .mkdir = ext4_backend_mkdir,
+    .write = ext4_backend_write,
+    .append = ext4_backend_append,
+    .truncate = ext4_backend_truncate,
+    .rename = ext4_backend_rename,
+    .unlink = ext4_backend_unlink,
+    .rmdir = ext4_backend_rmdir,
+    .sync = ext4_backend_sync
+};
+
 static const hios_vfs_backend_ops_t ext4_ops = {
     .stat = ext4_backend_stat,
     .read = ext4_backend_read,
@@ -302,4 +549,113 @@ static const hios_vfs_backend_ops_t ext4_ops = {
 const hios_vfs_backend_ops_t *hios_vfs_ext4_backend(void)
 {
     return &ext4_ops;
+}
+
+const hios_vfs_backend_ops_t *hios_vfs_ext4_backend_rw(
+    const hios_vfs_ext4_backend_t *backend)
+{
+    return backend != NULL && backend->writer_enabled == 1u
+        ? &ext4_rw_ops : &ext4_ops;
+}
+
+
+hios_vfs_status_t hios_vfs_ext4_backend_init_rw(
+    hios_vfs_ext4_backend_t *backend,
+    hios_ext4_volume_t *volume,
+    hios_ext4_journal_reader_t *journal_reader,
+    void *read_workspace,
+    size_t read_workspace_bytes,
+    hios_ext4_write_fs_block_fn write_fs_block,
+    hios_ext4_flush_fn flush,
+    void *write_context,
+    void *write_workspace,
+    size_t write_workspace_bytes,
+    hios_jbd2_plan_entry_t *candidate_entries,
+    hios_jbd2_plan_entry_t *verified_entries,
+    void *replacement_buffer,
+    size_t replacement_capacity)
+{
+    const size_t plan_bytes =
+        sizeof(*candidate_entries) * HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES;
+    if (backend == NULL || volume == NULL || journal_reader == NULL ||
+        read_workspace == NULL || write_fs_block == NULL || flush == NULL ||
+        write_context == NULL || write_workspace == NULL ||
+        candidate_entries == NULL || verified_entries == NULL ||
+        replacement_buffer == NULL ||
+        ranges_overlap(backend, sizeof(*backend), volume, sizeof(*volume)) ||
+        ranges_overlap(backend, sizeof(*backend), journal_reader,
+                       sizeof(*journal_reader)) ||
+        ranges_overlap(backend, sizeof(*backend), read_workspace,
+                       read_workspace_bytes) ||
+        ranges_overlap(backend, sizeof(*backend), write_workspace,
+                       write_workspace_bytes) ||
+        ranges_overlap(backend, sizeof(*backend), candidate_entries, plan_bytes) ||
+        ranges_overlap(backend, sizeof(*backend), verified_entries, plan_bytes) ||
+        ranges_overlap(backend, sizeof(*backend), replacement_buffer,
+                       replacement_capacity))
+        return HIOS_VFS_BAD_ARGUMENT;
+
+    /* Read I/O is serialized; read_workspace may be the reader's workspace.
+     * Every writable workspace and manifest is private and pairwise disjoint. */
+    const struct { const void *pointer; size_t bytes; } private_ranges[] = {
+        { volume, sizeof(*volume) },
+        { journal_reader, sizeof(*journal_reader) },
+        { write_workspace, write_workspace_bytes },
+        { candidate_entries, plan_bytes },
+        { verified_entries, plan_bytes },
+        { replacement_buffer, replacement_capacity }
+    };
+    for (size_t i = 0u; i < sizeof(private_ranges) / sizeof(private_ranges[0]); ++i) {
+        if (ranges_overlap(read_workspace, read_workspace_bytes,
+                           private_ranges[i].pointer, private_ranges[i].bytes))
+            return HIOS_VFS_BAD_ARGUMENT;
+        for (size_t j = i + 1u;
+             j < sizeof(private_ranges) / sizeof(private_ranges[0]); ++j) {
+            if (ranges_overlap(private_ranges[i].pointer,
+                               private_ranges[i].bytes,
+                               private_ranges[j].pointer,
+                               private_ranges[j].bytes))
+                return HIOS_VFS_BAD_ARGUMENT;
+        }
+    }
+    if (journal_reader->magic != UINT32_C(0x484a5231) ||
+        journal_reader->workspace == NULL ||
+        journal_reader->volume.magic != UINT32_C(0x48344556) ||
+        journal_reader->volume.device != volume->device ||
+        journal_reader->volume.partition_start_lba != volume->partition_start_lba ||
+        journal_reader->volume.partition_block_count != volume->partition_block_count ||
+        journal_reader->volume.filesystem_block_count != volume->filesystem_block_count ||
+        journal_reader->volume.block_size != volume->block_size ||
+        memcmp(journal_reader->volume.uuid, volume->uuid, sizeof(volume->uuid)) != 0)
+        return HIOS_VFS_BAD_ARGUMENT;
+    if (volume->magic != UINT32_C(0x48344556) ||
+        volume->device == NULL || volume->block_size == 0u ||
+        volume->recovery_required != 0u ||
+        journal_reader->volume.recovery_required != 0u)
+        return HIOS_VFS_CORRUPT;
+    if (read_workspace_bytes < (size_t)volume->block_size * 2u ||
+        write_workspace_bytes < (size_t)volume->block_size * 16u ||
+        replacement_capacity < (size_t)volume->block_size *
+            HIOS_EXT4_WRITE_MAX_ORDERED_BLOCKS)
+        return HIOS_VFS_BUFFER_TOO_SMALL;
+
+    const hios_vfs_ext4_backend_t candidate = {
+        .volume = volume,
+        .workspace = read_workspace,
+        .workspace_bytes = read_workspace_bytes,
+        .write_volume = volume,
+        .journal_reader = journal_reader,
+        .write_fs_block = write_fs_block,
+        .flush = flush,
+        .write_context = write_context,
+        .write_workspace = write_workspace,
+        .write_workspace_bytes = write_workspace_bytes,
+        .candidate_entries = candidate_entries,
+        .verified_entries = verified_entries,
+        .replacement_buffer = replacement_buffer,
+        .replacement_capacity = replacement_capacity,
+        .writer_enabled = 1u
+    };
+    *backend = candidate;
+    return HIOS_VFS_OK;
 }
