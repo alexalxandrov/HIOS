@@ -4,7 +4,8 @@
 #include <string.h>
 
 #include "hios_vfs_rpc_transport.h"
-#include "hios_vfs_service.h"
+#include "hios_fs_service.h"
+#include "hios_fs_service_rpc.h"
 #include "hios_vfs_recovery_store.h"
 #include "hios_vfs_recovery_capture.h"
 #include "hios_vfs_recovery_replay.h"
@@ -41,22 +42,6 @@ typedef struct {
     uint8_t recovery_mode;
     uint8_t reserved[3];
 } hios_vfs_block_transport_t;
-
-typedef struct {
-    const char *bytes;
-    size_t length;
-} hios_fs_service_fixture_t;
-
-typedef struct {
-    uint8_t open;
-    uint8_t index;
-} hios_fs_service_directory_state_t;
-
-static const char hios_fs_service_file[] = "hello world!";
-static const hios_fs_service_fixture_t hios_fs_service_fixture = {
-    hios_fs_service_file, sizeof(hios_fs_service_file) - 1u
-};
-
 static hios_vfs_namespace_t hios_fs_service_namespace;
 static hios_vfs_rpc_server_t hios_fs_service_rpc;
 static hios_vfs_block_transport_t hios_fs_service_block_transport;
@@ -64,129 +49,6 @@ static hios_block_device_t hios_fs_service_block_device;
 static hios_ext4_volume_t hios_fs_service_ext4_volume;
 static hios_ext4_journal_reader_t hios_fs_service_ext4_reader;
 static hios_vfs_ext4_backend_t hios_fs_service_ext4_backend_context;
-
-_Static_assert(sizeof(hios_vfs_namespace_t) +
-               sizeof(hios_vfs_rpc_server_t) +
-               sizeof(hios_vfs_block_transport_t) +
-               sizeof(hios_block_device_t) +
-               sizeof(hios_ext4_volume_t) +
-               sizeof(hios_ext4_journal_reader_t) +
-               sizeof(hios_vfs_ext4_backend_t) + 256u <= 3584u,
-               "bounded VFS service state must fit inside its RW/NX page");
-_Static_assert(sizeof(hios_vfs_rpc_shared_page_t) <= 4096u,
-               "VFS IPC state must fit inside one shared page");
-
-static hios_vfs_status_t hios_vfs_fixture_stat(
-    void *context, const char *path, size_t path_length,
-    hios_vfs_node_t *result)
-{
-    if (context == NULL || path == NULL || result == NULL)
-        return HIOS_VFS_BAD_ARGUMENT;
-    if (path_length == 1u && path[0] == '/') {
-        *result = (hios_vfs_node_t) {
-            .type = HIOS_VFS_NODE_DIRECTORY, .size = 0u, .flags = 0u
-        };
-        return HIOS_VFS_OK;
-    }
-    if (path_length == 10u && memcmp(path, "/hello.txt", 10u) == 0) {
-        const hios_fs_service_fixture_t *fixture = context;
-        *result = (hios_vfs_node_t) {
-            .type = HIOS_VFS_NODE_REGULAR,
-            .size = fixture->length, .flags = 0x20u
-        };
-        return HIOS_VFS_OK;
-    }
-    return HIOS_VFS_NOT_FOUND;
-}
-
-static hios_vfs_status_t hios_vfs_fixture_read(
-    void *context, const char *path, size_t path_length, uint64_t offset,
-    void *destination, size_t capacity, size_t *bytes_read)
-{
-    if (context == NULL || path == NULL || bytes_read == NULL ||
-        (destination == NULL && capacity != 0u))
-        return HIOS_VFS_BAD_ARGUMENT;
-    *bytes_read = 0u;
-    if (path_length != 10u || memcmp(path, "/hello.txt", 10u) != 0)
-        return HIOS_VFS_NOT_FOUND;
-    const hios_fs_service_fixture_t *fixture = context;
-    if (offset >= fixture->length || capacity == 0u) return HIOS_VFS_OK;
-    size_t count = capacity;
-    if ((uint64_t)count > fixture->length - offset)
-        count = fixture->length - (size_t)offset;
-    memcpy(destination, fixture->bytes + (size_t)offset, count);
-    *bytes_read = count;
-    return HIOS_VFS_OK;
-}
-
-static hios_vfs_status_t hios_vfs_fixture_opendir(
-    void *context, const char *path, size_t path_length,
-    void *state, size_t state_bytes)
-{
-    if (context == NULL || path == NULL || state == NULL)
-        return HIOS_VFS_BAD_ARGUMENT;
-    if (path_length != 1u || path[0] != '/')
-        return HIOS_VFS_NOT_DIRECTORY;
-    if (state_bytes < sizeof(hios_fs_service_directory_state_t))
-        return HIOS_VFS_BUFFER_TOO_SMALL;
-    memset(state, 0, state_bytes);
-    ((hios_fs_service_directory_state_t *)state)->open = 1u;
-    return HIOS_VFS_OK;
-}
-
-static hios_vfs_status_t hios_vfs_fixture_readdir(
-    void *context, const char *path, size_t path_length,
-    void *state, hios_vfs_dirent_t *result)
-{
-    if (context == NULL || path == NULL || state == NULL || result == NULL)
-        return HIOS_VFS_BAD_ARGUMENT;
-    if (path_length != 1u || path[0] != '/')
-        return HIOS_VFS_NOT_DIRECTORY;
-    hios_fs_service_directory_state_t *directory = state;
-    if (directory->open != 1u) return HIOS_VFS_STALE_HANDLE;
-    if (directory->index >= 3u) return HIOS_VFS_END_OF_DIRECTORY;
-
-    static const char dot[] = ".";
-    static const char dotdot[] = "..";
-    static const char filename[] = "hello.txt";
-    const char *name = directory->index == 0u ? dot :
-                       directory->index == 1u ? dotdot : filename;
-    const size_t name_length = directory->index == 0u ? 1u :
-                              directory->index == 1u ? 2u : 9u;
-    const hios_vfs_node_type_t type = directory->index < 2u
-        ? HIOS_VFS_NODE_DIRECTORY : HIOS_VFS_NODE_REGULAR;
-    memset(result, 0, sizeof(*result));
-    result->type = type;
-    result->size = type == HIOS_VFS_NODE_REGULAR
-        ? ((const hios_fs_service_fixture_t *)context)->length : 0u;
-    result->flags = type == HIOS_VFS_NODE_REGULAR ? 0x20u : 0u;
-    result->name_length = (uint16_t)name_length;
-    memcpy(result->name, name, name_length);
-    ++directory->index;
-    return HIOS_VFS_OK;
-}
-
-static hios_vfs_status_t hios_vfs_fixture_closedir(
-    void *context, void *state, size_t state_bytes)
-{
-    if (context == NULL || state == NULL)
-        return HIOS_VFS_BAD_ARGUMENT;
-    if (state_bytes < sizeof(hios_fs_service_directory_state_t))
-        return HIOS_VFS_BUFFER_TOO_SMALL;
-    hios_fs_service_directory_state_t *directory = state;
-    if (directory->open != 1u) return HIOS_VFS_STALE_HANDLE;
-    memset(state, 0, state_bytes);
-    return HIOS_VFS_OK;
-}
-
-static const hios_vfs_backend_ops_t hios_fs_service_backend = {
-    .stat = hios_vfs_fixture_stat,
-    .read = hios_vfs_fixture_read,
-    .opendir = hios_vfs_fixture_opendir,
-    .readdir = hios_vfs_fixture_readdir,
-    .closedir = hios_vfs_fixture_closedir
-};
-
 static int hios_fs_service_cspace_valid(seL4_Word block_session)
 {
     for (seL4_Word slot = 0;
@@ -203,53 +65,6 @@ static int hios_fs_service_cspace_valid(seL4_Word block_session)
     }
     return 1;
 }
-
-static hios_vfs_rpc_shared_page_t *hios_fs_service_shared_pages[HIOS_FS_SERVICE_CLIENTS];
-
-static void hios_fs_service_fail(
-    hios_vfs_rpc_shared_page_t *shared, int32_t status)
-{
-    for (size_t i = 0; i < HIOS_FS_SERVICE_CLIENTS; ++i) {
-        hios_vfs_rpc_shared_page_t *page = hios_fs_service_shared_pages[i];
-        if (page == NULL && i == 0u) page = shared;
-        if (page != NULL) {
-            page->transport_status = status;
-            __asm__ volatile("mfence" ::: "memory");
-            page->reserved = HIOS_VFS_RPC_SERVER_FAILED_MARKER;
-            __asm__ volatile("mfence" ::: "memory");
-        }
-    }
-    for (;;) seL4_Yield();
-}
-
-static int hios_fs_service_private_store_probe(void)
-{
-    hios_vfs_recovery_store_t *store =
-        (hios_vfs_recovery_store_t *)(uintptr_t)
-            HIOS_FS_SERVICE_PRIVATE_SNAPSHOT_VADDR;
-
-    if (sizeof(*store) > 4096u ||
-        hios_vfs_recovery_store_init(store, 4096u) !=
-            HIOS_VFS_RECOVERY_STORE_OK)
-        return -1;
-    if (store->state != HIOS_VFS_RECOVERY_STORE_STATE_EMPTY ||
-        store->generation != 1u || store->seal_crc32c != 0u)
-        return -2;
-
-    /* Runtime smoke-test only: host tests cover commit, CRC and copy-out APIs. */
-    if (hios_vfs_recovery_store_clear(store, 4096u) !=
-            HIOS_VFS_RECOVERY_STORE_OK ||
-        store->state != HIOS_VFS_RECOVERY_STORE_STATE_RETIRED ||
-        store->generation != 2u || store->seal_crc32c != 0u ||
-        store->summary.magic != 0u ||
-        store->entries[0].kind != 0u)
-        return -3;
-    if (hios_vfs_recovery_store_init(store, 4096u) !=
-            HIOS_VFS_RECOVERY_STORE_RETIRED)
-        return -4;
-    return 0;
-}
-
 static int hios_vfs_block_service_call(
     hios_vfs_block_transport_t *transport,
     const hios_block_service_request_t *request,
@@ -654,7 +469,6 @@ static int hios_fs_service_ext4_mount(
 
     return 0;
 }
-
 #define HIOS_FS_RPC_SHARED_VADDR ((uintptr_t)0x00720000u)
 #define HIOS_FS_RPC_ENDPOINT_SLOT 1u
 #define HIOS_FS_RPC_VFS_BADGE UINT64_C(0xf51)
