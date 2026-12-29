@@ -19,6 +19,7 @@
 #define HIOS_BLOCK_TCB_CLIENT_BADGE UINT64_C(0xb10)
 #define HIOS_BLOCK_TCB_READ_CLIENT_BADGE UINT64_C(0xc10)
 #define HIOS_BLOCK_TCB_VFS_READ_CLIENT_BADGE UINT64_C(0xd20)
+#define HIOS_BLOCK_TCB_VFS_RECOVERY_CLIENT_BADGE UINT64_C(0xe30)
 #define HIOS_BLOCK_TCB_FULL_REQUEST_COUNT 7u
 #define HIOS_BLOCK_TCB_READ_REQUEST_COUNT 1u
 #define HIOS_BLOCK_TCB_VFS_READ_MAX_REQUESTS 1024u
@@ -33,6 +34,7 @@ typedef struct {
     uint64_t session;
     uint64_t read_session;
     uint64_t vfs_read_session;
+    uint64_t vfs_recovery_session;
     uint64_t sequence;
     uint32_t data_bytes;
     uint32_t reserved;
