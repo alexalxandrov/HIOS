@@ -5005,7 +5005,20 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         retype_service_object_accounted(control_source.cap,seL4_X86_4K,0,vfs_shared_owner,"vfs_private_shared_page_1",HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_FRAMES,1)!=0 ||
         retype_service_object_accounted(control_source.cap,seL4_X86_4K,0,vfs_shared_owner_2,"vfs_private_shared_page_2",HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_FRAMES,1)!=0 ||
         retype_service_object_accounted(control_source.cap,seL4_NotificationObject,0,notification_slot,"service_notification",HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_NOTIFICATIONS,1)!=0 ||
-        retype_service_object_accounted(control_source.cap,seL4_EndpointObject,0,vfs_endpoint,"vfs_rpc_endpoint",HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_ENDPOINTS,1)!=0) {
+        retype_service_object_accounted(control_source.cap,seL4_EndpointObject,0,vfs_endpoint,"vfs_rpc_endpoint",HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_ENDPOINTS,1)!=0 ||
+         (block_grant != NULL &&
+          (retype_service_object_accounted(fs_source.cap,seL4_CapTableObject,
+               HIOS_CHILD_CNODE_RADIX,fs_cnode,"fs_cnode",
+               HIOS_RESOURCE_FS_ID,HIOS_RESOURCE_CSPACE_SLOTS,
+               (hios_resource_word_t)1u<<HIOS_CHILD_CNODE_RADIX)!=0 ||
+           retype_service_object_accounted(fs_source.cap,seL4_TCBObject,0,
+               fs_tcb,"fs_tcb",HIOS_RESOURCE_FS_ID,HIOS_RESOURCE_TCB,1)!=0 ||
+           retype_service_object_accounted(control_source.cap,seL4_EndpointObject,0,
+               fs_endpoint,"fs_rpc_endpoint",HIOS_RESOURCE_CONTROL_POOL_ID,
+               HIOS_RESOURCE_ENDPOINTS,1)!=0 ||
+           retype_service_object_accounted(control_source.cap,seL4_X86_4K,0,
+               fs_shared_owner,"fs_internal_rpc_shared_page",
+               HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_FRAMES,1)!=0))) {
         return -1;
     }
 
