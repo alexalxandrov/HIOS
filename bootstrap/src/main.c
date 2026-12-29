@@ -2294,8 +2294,8 @@ typedef struct {
     uint64_t vspace_delete_actions;
     uint64_t root_delete_actions;
     uint64_t root_aux_delete_actions;
-    seL4_CPtr root_aux_slots[4];
-    uint16_t root_aux_tokens[4];
+    seL4_CPtr root_aux_slots[5];
+    uint16_t root_aux_tokens[5];
     size_t root_aux_count;
     uint16_t vspace_delete_tokens[32];
     size_t vspace_delete_count;
