@@ -625,9 +625,7 @@ static int hios_vfs_service_ext4_mount(
             replay_result.data_blocks_replayed == 0u ||
             replay_result.ext4_recovery_flag_cleared == 0u)
             return -108;
-        puts("HIOS_VFS_EXT4_RECOVERY_REPLAY_PASS committed_log=1 recovery_flag_cleared=1");
-    } else {
-        puts("HIOS_VFS_EXT4_CLEAN_JOURNAL_REPLAY_SKIPPED recovery_required=0");
+    }
     }
 
     if (hios_vfs_block_service_recovery_seal(
