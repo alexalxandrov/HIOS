@@ -30,7 +30,7 @@ The internal JBD2 journal contains 1,024 filesystem blocks (1MiB). It uses REVOK
 - Source ceiling: 4,096 block groups and 32-bit filesystem block addressing, approximately 32GiB maximum geometry. The formatter also rejects a total block count above `UINT32_MAX`.
 - GDT size at the source ceiling: up to 128 blocks; formatter workspace must cover the GDT and its scratch blocks.
 - Sparse-super backup superblocks and byte-identical backup GDT copies are written for the groups selected by the profile's sparse-super rule.
-- The host large-geometry fixture formats and checks 65 groups (545,260,544 bytes, above 512MiB). This validates multi-dozen-group formatter operation; it is **not** a full 4,096-group / 32GiB format-and-check stress run.
+- The host large-geometry fixture exercises the formatter's 65-group path (545,260,544 bytes, above 512MiB) with sparse/counting I/O callbacks. It does not persist a 545MiB image or run e2fsck over that counted fixture; it validates geometry acceptance and the multi-group formatter loop, not a full 4,096-group / 32GiB format-and-check stress run.
 - The writable allocator audits groups and can allocate an inode and data run outside group zero. A deterministic two-group fixture fills group zero and forces the file allocation into group one (inode 129).
 
 ## Bounded mutation contract
