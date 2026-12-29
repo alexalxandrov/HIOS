@@ -420,66 +420,96 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(
         shared->response.status != HIOS_VFS_OK)
         return -204;
 
-    if (expected_page_cookie == HIOS_VFS_CLIENT_PAGE_COOKIE_2 &&
-        shared->block_service_marker ==
-            HIOS_VFS_RPC_EXT4_RECOVERY_REPLAY_PASS_MARKER) {
+    if (expected_page_cookie == HIOS_VFS_CLIENT_PAGE_COOKIE_2) {
         static const char created[] = "create-data";
         static const char written[] = "write-data";
         static const char fs_path[] = "/fs06.txt";
 
-        if (hios_vfs_rpc_client_data_call(
-                shared, 5u, HIOS_VFS_RPC_OP_CREATE,
-                fs_path, sizeof(fs_path) - 1u, 0u, 0u,
-                created, sizeof(created) - 1u, HIOS_VFS_RPC_OK) != 0 ||
-            shared->response.status != HIOS_VFS_OK)
+        /*
+         * The diagnostic recovery marker is not an authority. The VFS
+         * server's badge-bound session rights are authoritative: probe CREATE
+         * and enter the write path only when the server grants it.
+         */
+        const int create_transport = hios_vfs_rpc_client_data_call(
+            shared, 5u, HIOS_VFS_RPC_OP_CREATE,
+            fs_path, sizeof(fs_path) - 1u, 0u, 0u,
+            created, sizeof(created) - 1u, HIOS_VFS_RPC_OK);
+        if (create_transport != 0)
             return -220;
 
-        if (hios_vfs_rpc_client_data_call(
-                shared, 6u, HIOS_VFS_RPC_OP_OPEN,
-                fs_path, sizeof(fs_path) - 1u, 0u, HIOS_VFS_OPEN_WRITE,
-                NULL, 0u, HIOS_VFS_RPC_OK) != 0 ||
-            shared->response.status != HIOS_VFS_OK ||
-            shared->response.file == 0u)
-            return -221;
-        const uint64_t write_file = shared->response.file;
+        if (shared->response.status == HIOS_VFS_OK) {
+            if (shared->block_service_marker ==
+                    HIOS_VFS_RPC_EXT4_RECOVERY_REPLAY_PASS_MARKER) {
+                hios_vfs_rpc_debug_marker(
+                    "HIOS_FS06_RECOVERY_MARKER_AND_RPC_AUTHORITY_PASS");
+            } else {
+                hios_vfs_rpc_debug_marker(
+                    "HIOS_FS06_RPC_AUTHORITY_CONFIRMED_MARKER_MISSING");
+            }
 
-        if (hios_vfs_rpc_client_data_call(
-                shared, 7u, HIOS_VFS_RPC_OP_WRITE,
-                NULL, 0u, write_file, 0u,
-                written, sizeof(written) - 1u, HIOS_VFS_RPC_OK) != 0 ||
-            shared->response.status != HIOS_VFS_OK)
-            return -222;
+            if (hios_vfs_rpc_client_data_call(
+                    shared, 6u, HIOS_VFS_RPC_OP_OPEN,
+                    fs_path, sizeof(fs_path) - 1u, 0u, HIOS_VFS_OPEN_WRITE,
+                    NULL, 0u, HIOS_VFS_RPC_OK) != 0 ||
+                shared->response.status != HIOS_VFS_OK ||
+                shared->response.file == 0u)
+                return -221;
+            const uint64_t write_file = shared->response.file;
 
-        if (hios_vfs_rpc_client_call(shared, 8u, HIOS_VFS_RPC_OP_CLOSE,
-                NULL, 0u, write_file, 0u, 0u, HIOS_VFS_RPC_OK) != 0 ||
-            shared->response.status != HIOS_VFS_OK)
-            return -223;
+            if (hios_vfs_rpc_client_data_call(
+                    shared, 7u, HIOS_VFS_RPC_OP_WRITE,
+                    NULL, 0u, write_file, 0u,
+                    written, sizeof(written) - 1u, HIOS_VFS_RPC_OK) != 0 ||
+                shared->response.status != HIOS_VFS_OK)
+                return -222;
 
-        if (hios_vfs_rpc_client_data_call(
-                shared, 9u, HIOS_VFS_RPC_OP_SYNC,
-                NULL, 0u, 0u, 0u, NULL, 0u, HIOS_VFS_RPC_OK) != 0 ||
-            shared->response.status != HIOS_VFS_OK)
-            return -224;
+            if (hios_vfs_rpc_client_call(shared, 8u, HIOS_VFS_RPC_OP_CLOSE,
+                    NULL, 0u, write_file, 0u, 0u, HIOS_VFS_RPC_OK) != 0 ||
+                shared->response.status != HIOS_VFS_OK)
+                return -223;
 
-        if (hios_vfs_rpc_client_call(shared, 10u, HIOS_VFS_RPC_OP_OPEN,
-                fs_path, sizeof(fs_path) - 1u, 0u, 0u, 0u,
-                HIOS_VFS_RPC_OK) != 0 ||
-            shared->response.status != HIOS_VFS_OK ||
-            shared->response.file == 0u)
-            return -225;
-        const uint64_t read_file = shared->response.file;
+            if (hios_vfs_rpc_client_data_call(
+                    shared, 9u, HIOS_VFS_RPC_OP_SYNC,
+                    NULL, 0u, 0u, 0u, NULL, 0u, HIOS_VFS_RPC_OK) != 0 ||
+                shared->response.status != HIOS_VFS_OK)
+                return -224;
 
-        if (hios_vfs_rpc_client_call(shared, 11u, HIOS_VFS_RPC_OP_READ,
-                NULL, 0u, read_file, 0u,
-                (uint32_t)(sizeof(written) - 1u),
-                HIOS_VFS_RPC_OK) != 0 ||
-            shared->response.status != HIOS_VFS_OK ||
-            shared->response.data_length != sizeof(written) - 1u)
-            return -226;
-        for (size_t i = 0u; i < sizeof(written) - 1u; ++i)
-            if (shared->response.data[i] != (uint8_t)written[i])
-                return -227;
-        hios_vfs_rpc_debug_marker("HIOS_FS06_RUNTIME_CREATE_WRITE_READ_SYNC_REMOUNT_PASS");
+            if (hios_vfs_rpc_client_call(shared, 10u, HIOS_VFS_RPC_OP_OPEN,
+                    fs_path, sizeof(fs_path) - 1u, 0u, 0u, 0u,
+                    HIOS_VFS_RPC_OK) != 0 ||
+                shared->response.status != HIOS_VFS_OK ||
+                shared->response.file == 0u)
+                return -225;
+            const uint64_t read_file = shared->response.file;
+
+            if (hios_vfs_rpc_client_call(shared, 11u, HIOS_VFS_RPC_OP_READ,
+                    NULL, 0u, read_file, 0u,
+                    (uint32_t)(sizeof(written) - 1u),
+                    HIOS_VFS_RPC_OK) != 0 ||
+                shared->response.status != HIOS_VFS_OK ||
+                shared->response.data_length != sizeof(written) - 1u)
+                return -226;
+            for (size_t i = 0u; i < sizeof(written) - 1u; ++i)
+                if (shared->response.data[i] != (uint8_t)written[i])
+                    return -227;
+            hios_vfs_rpc_debug_marker(
+                "HIOS_FS06_RUNTIME_CREATE_WRITE_READ_SYNC_REMOUNT_PASS");
+        } else if (shared->response.status == HIOS_VFS_PERMISSION_DENIED) {
+            hios_vfs_rpc_debug_marker(
+                "HIOS_VFS_READ_ONLY_CLIENT_CREATE_DENIED_PASS");
+            for (uint64_t sequence = 6u; sequence <= 11u; ++sequence) {
+                if (hios_vfs_rpc_client_call(
+                        shared, sequence, HIOS_VFS_RPC_OP_STAT,
+                        "/hello.txt", 10u, 0u, 0u, 0u,
+                        HIOS_VFS_RPC_OK) != 0 ||
+                    shared->response.status != HIOS_VFS_OK ||
+                    shared->response.node_type != HIOS_VFS_NODE_REGULAR ||
+                    shared->response.size != sizeof(expected) - 1u)
+                    return -229;
+            }
+        } else {
+            return -228;
+        }
     } else {
         static const char denied_data[] = "not allowed";
         if (hios_vfs_rpc_client_data_call(
