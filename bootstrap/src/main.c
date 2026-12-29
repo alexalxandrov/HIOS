@@ -5829,7 +5829,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     }
     puts("HIOS_VFS_RPC_ISOLATED_PASS server_tcb=1 server_cspace=1 server_vspace=1 receive_only_endpoint=1 private_client_page=1 stat=1 open=1 read=1 close=1 read_only_session=1 mutation_denied=1 replay_rejected=1 session_revoked=1 unmounted=1");
     puts("HIOS_VFS_MULTI_CLIENT_PASS clients=2 distinct_badges=1 distinct_pages=1 peer_session_denied=1 replay_rejected=1 session_revoked=1 unmounted=1");
-    puts("HIOS_VFS_RPC_ENDPOINT_TESTS_PASSED kernel_badge=1 stat=1 open=1 read=1 close=1 opendir=1 readdir=1 closedir=1 replay_rejected=1");
+    puts("HIOS_VFS_RPC_ENDPOINT_TESTS_PASSED kernel_badge=1 stat=1 open=1 read=1 close=1 create_denied=1 replay_rejected=1");
     printf("HIOS_VFS_SERVICE_REGISTRY_PASS id=4 generation=%lu state=running\\n", (unsigned long)service_generation);
 
     printf("HIOS_SUPERVISOR_EVENT_STREAM_READY endpoint=shared service_events=%" PRIuPTR
