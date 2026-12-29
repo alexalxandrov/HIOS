@@ -55,15 +55,16 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_CAP_TAG_ENDPOINT 4u
 #define HIOS_CHILD_CNODE_RADIX 4u
 #define HIOS_CHILD_CNODE_GUARD_BITS (seL4_WordBits - HIOS_CHILD_CNODE_RADIX)
-#define HIOS_CHILD_MAX_RX_PAGES 14u
+#define HIOS_CHILD_MAX_RX_PAGES 16u
 #define HIOS_CHILD_VSPACE_SLOT_COUNT (5u + HIOS_CHILD_MAX_RX_PAGES + 6u)
 #define HIOS_CHILD_IMAGE_BASE UINT64_C(0x00600000)
 #define HIOS_CHILD_PARENT_PT_ALIAS_BASE UINT64_C(0x00800000)
-#define HIOS_CHILD_RODATA_BASE UINT64_C(0x0060e000)
-#define HIOS_CHILD_DATA_BASE UINT64_C(0x0060f000)
-#define HIOS_CHILD_IMAGE_END UINT64_C(0x00610000)
+#define HIOS_CHILD_RODATA_BASE UINT64_C(0x00610000)
+#define HIOS_CHILD_DATA_BASE UINT64_C(0x00611000)
+#define HIOS_CHILD_IMAGE_END UINT64_C(0x00612000)
 #define HIOS_CHILD_MESSAGE_LABEL 0x48494f53u
 #define HIOS_CHILD_PRIORITY 100u
+#define HIOS_CHILD_TLS_BASE UINT64_C(0x00612000)
 #define HIOS_DISPLAY_SHARED_ROOT_VADDR ((seL4_Word)0x005b0000u)
 #define HIOS_DISPLAY_NOTIFICATION_BADGE ((seL4_Word)0xd15u)
 #define HIOS_SERVICE_DISPLAY_ROLE ((seL4_Word)4u)
@@ -3796,6 +3797,7 @@ static int prepare_service_vspace(seL4_CPtr service_source,
     registers.rsp = HIOS_CHILD_STACK_VADDR +
                     (((seL4_Word)1 << seL4_PageBits) - 16);
     registers.rflags = 0x202;
+    registers.fs_base = (seL4_Word)HIOS_CHILD_TLS_BASE;
     registers.rdi = ctx->role;
     registers.rsi = ctx->generation;
     registers.rdx = ctx->flags;
