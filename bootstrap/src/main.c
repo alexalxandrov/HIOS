@@ -2583,9 +2583,14 @@ static int hios_resource_verify_display_resident(void)
     for (size_t i = 0; i < sizeof(display_fixed_slots) /
                             sizeof(display_fixed_slots[0]); ++i) {
         const seL4_Word index = display_fixed_slots[i];
-        if (seL4_DebugCapIdentify(hios_display_vspace_slots[index]) ==
-            HIOS_CAP_TAG_NULL) {
-            puts("HIOS_RESOURCE_ERROR display_resident_vspace_missing");
+        const seL4_Uint32 tag =
+            seL4_DebugCapIdentify(hios_display_vspace_slots[index]);
+        if (tag == HIOS_CAP_TAG_NULL) {
+            printf("HIOS_RESOURCE_ERROR display_resident_vspace_missing index=%" PRIuPTR
+                   " slot=%" PRIuPTR " tag=%u\n",
+                   (uintptr_t)index,
+                   (uintptr_t)hios_display_vspace_slots[index],
+                   (unsigned)tag);
             return -1;
         }
     }
