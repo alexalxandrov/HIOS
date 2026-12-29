@@ -38,9 +38,6 @@ static const hios_vfs_service_fixture_t hios_vfs_service_fixture = {
     hios_vfs_service_file, sizeof(hios_vfs_service_file) - 1u
 };
 
-static hios_vfs_namespace_t hios_vfs_service_namespace;
-static hios_vfs_rpc_server_t hios_vfs_service_rpc;
-
 _Static_assert(sizeof(hios_vfs_namespace_t) +
                sizeof(hios_vfs_rpc_server_t) +
                sizeof(hios_fs_service_proxy_t) + 256u <= 3584u,
