@@ -2344,7 +2344,7 @@ typedef struct {
     seL4_CPtr root_aux_slots[5];
     uint16_t root_aux_tokens[5];
     size_t root_aux_count;
-    uint16_t vspace_delete_tokens[32];
+    uint16_t vspace_delete_tokens[48];
     size_t vspace_delete_count;
     seL4_CPtr table_slots[3];
     uint8_t table_kinds[3];
