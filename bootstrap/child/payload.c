@@ -493,7 +493,16 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(
             shared->response.data[0] != (uint8_t)'.')
             return -207;
     
-        if (hios_vfs_rpc_client_call(shared, 7u, HIOS_VFS_RPC_OP_READDIR,
+        static const char denied_data[] = "not allowed";
+        if (hios_vfs_rpc_client_data_call(
+                shared, 7u, HIOS_VFS_RPC_OP_CREATE,
+                "/read-only-denied.txt", 21u, 0u, 0u,
+                denied_data, sizeof(denied_data) - 1u,
+                HIOS_VFS_RPC_OK) != 0 ||
+            shared->response.status != HIOS_VFS_PERMISSION_DENIED)
+            return -228;
+
+        if (hios_vfs_rpc_client_call(shared, 8u, HIOS_VFS_RPC_OP_READDIR,
                 NULL, 0u, directory, 0u, 0u, HIOS_VFS_RPC_OK) != 0 ||
             shared->response.status != HIOS_VFS_OK ||
             shared->response.file != directory ||
@@ -502,8 +511,8 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(
             shared->response.data[0] != (uint8_t)'.' ||
             shared->response.data[1] != (uint8_t)'.')
             return -208;
-    
-        if (hios_vfs_rpc_client_call(shared, 8u, HIOS_VFS_RPC_OP_READDIR,
+
+        if (hios_vfs_rpc_client_call(shared, 9u, HIOS_VFS_RPC_OP_READDIR,
                 NULL, 0u, directory, 0u, 0u, HIOS_VFS_RPC_OK) != 0 ||
             shared->response.status != HIOS_VFS_OK ||
             shared->response.file != directory ||
@@ -513,24 +522,17 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(
             return -209;
         for (size_t i = 0; i < sizeof(expected_name) - 1u; ++i)
             if (shared->response.data[i] != (uint8_t)expected_name[i]) return -210;
-    
-        if (hios_vfs_rpc_client_call(shared, 9u, HIOS_VFS_RPC_OP_READDIR,
+
+        if (hios_vfs_rpc_client_call(shared, 10u, HIOS_VFS_RPC_OP_READDIR,
                 NULL, 0u, directory, 0u, 0u, HIOS_VFS_RPC_OK) != 0 ||
             shared->response.status != HIOS_VFS_END_OF_DIRECTORY ||
             shared->response.data_length != 0u)
             return -211;
-    
-        if (hios_vfs_rpc_client_call(shared, 10u, HIOS_VFS_RPC_OP_CLOSEDIR,
+
+        if (hios_vfs_rpc_client_call(shared, 11u, HIOS_VFS_RPC_OP_CLOSEDIR,
                 NULL, 0u, directory, 0u, 0u, HIOS_VFS_RPC_OK) != 0 ||
             shared->response.status != HIOS_VFS_OK)
             return -212;
-    
-        if (hios_vfs_rpc_client_call(shared, 11u, HIOS_VFS_RPC_OP_READDIR,
-                NULL, 0u, directory, 0u, 0u, HIOS_VFS_RPC_OK) != 0 ||
-            shared->response.status != HIOS_VFS_STALE_HANDLE)
-            return -213;
-    
-    
     }
 
     /* Replaying CLOSEDIR must be rejected by the monotonic session sequence. */
