@@ -267,7 +267,7 @@ static int hios_vfs_service_initialize(
         ? read_only_rights : HIOS_VFS_RPC_RIGHT_ALL;
     if (hios_vfs_rpc_grant_client(
             &hios_vfs_service_rpc, HIOS_VFS_SERVICE_CLIENT_2_BADGE,
-            client_2_rights, &sessions_out[1]) != HIOS_VFS_RPC_OK)
+            client_2_rights, &sessions_out[1]) != HIOS_VFS_OK)
         return -43;
     return 0;
 }
