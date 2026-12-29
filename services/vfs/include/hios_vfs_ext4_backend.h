@@ -66,5 +66,7 @@ hios_vfs_status_t hios_vfs_ext4_backend_init_rw(
 const hios_vfs_backend_ops_t *hios_vfs_ext4_backend(void);
 const hios_vfs_backend_ops_t *hios_vfs_ext4_backend_rw(
     const hios_vfs_ext4_backend_t *backend);
+const hios_vfs_backend_ops_t *hios_vfs_ext4_backend_rw_core(
+    const hios_vfs_ext4_backend_t *backend);
 
 #endif
