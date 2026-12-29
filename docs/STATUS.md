@@ -1,22 +1,23 @@
-## 2026-12-29 — FS-05 bounded ext4 backend: COMPLETE
+## 2026-12-29 — FS-05 bounded ext4/JBD2 backend: COMPLETE
 
 Implementation branch: `feature/fs01-isolated-vfs-20261227`.  
-Exact validated source SHA: `28907250f7a664459b1c9dbfc9f0b43773ba8d6`.  
+Exact tested branch HEAD: `6c4db702987cb43c569cd57926981867ebf7db75`.  
 Draft PR: [#120](https://github.com/alexalxandrov/HIOS/pull/120) (not merged).
 
-- **FS-05: COMPLETE (100% phase gate for the declared bounded profile).** The selected ext4/JBD2 formatter, multi-group allocation, root-level file/directory mutation APIs, offline `check|recover`, and VFS recovery-before-mount integration are implemented and tested.
-- **Geometry:** 1KiB blocks, 1MiB internal JBD2 v2 journal, up to 4,096 groups × 8,192 blocks (approximately 32GiB theoretical source ceiling, 32-bit block addressing). Host CI exercises the 65-group formatter path / 545,260,544-byte geometry using sparse/counting callbacks; it does not persist or e2fsck a full 545MiB image, and is not a full 32GiB stress test.
-- **Mutation boundary:** root-level regular files, one contiguous extent of up to four 1KiB blocks (4KiB per file), create/COW overwrite/append/shrink truncate/unlink; root child-directory create/empty remove; root-level file rename. Nested trees, multi-extents, hard/symlinks, permissions/ownership changes and concurrent writers remain unsupported by the bounded profile.
-- **Durability/recovery:** JBD2 ordered-data/commit/checkpoint/RECOVER protocol; 7 FLUSH boundaries and 19 write-boundary fault matrices; runtime VFS TCB captures/revalidates/replays committed journal records through a dedicated Block Service recovery session, seals that capability, then clean-mounts ext4. The private recovery store is 3,960 bytes / 192 entries in a 4KiB VFS-only frame.
-- **Offline tooling:** `hios-ext4-offline check IMAGE` is read-only; `hios-ext4-offline recover IMAGE` replays a recovery-required regular-file image and verifies the clean result.
-- **Storage Host Core [#52497440138](https://github.com/alexalxandrov/HIOS/actions/runs/52497440138):** ASan/UBSan passed, CMake/CTest **19/19**, ext4 writer **678 checks**, recovery store **4,000 checks**, and e2fsprogs `e2fsck -fn` 1.47.2 passed all exported supported images without repair.
-- **Other exact-head checks:** Resource Accounting [#52497440083](https://github.com/alexalxandrov/HIOS/actions/runs/52497440083) passed 1,506 checks; host Python [#52497440076](https://github.com/alexalxandrov/HIOS/actions/runs/52497440076) passed; hosted refinement [#52497440067](https://github.com/alexalxandrov/HIOS/actions/runs/52497440067) passed.
-- **QEMU [#52497440107](https://github.com/alexalxandrov/HIOS/actions/runs/52497440107):** 10/10 cold boots; live VFS recovery/mount/read; Block TCB cleanup; Supervisor timeout/rollback; Display startup rollback and ready-timeout all passed.
-- **UEFI/GRUB2/OVMF [#52497440130](https://github.com/alexalxandrov/HIOS/actions/runs/52497440130):** 10/10 cold boots; exact-source removable GPT/FAT32 provenance; negotiated GOP 1280×800 and 1920×1080; UC/NX PTE audit and all 588 banner pixels read back.
-- **FS roadmap overall: 54.55% (6 of 11 equal-weight phases complete).** This is phase-deliverable progress, not production readiness, physical hardware qualification, a full-ext4 compatibility statement or formal verification.
-- **Deferred by design:** client-visible writable VFS RPC/handle rights/session quotas are FS-06. Full POSIX namespace, arbitrary-sized/multi-extent files, adversarial fuzzing, performance qualification and physical-storage work are later phases. No physical disk, EFI partition, firmware, PCI/MMIO, IRQ, DMA/IOMMU or owner-machine configuration was accessed or changed.
+- **FS-05: COMPLETE (100% phase gate for the declared bounded profile).** The selected HIOS-owned ext4/JBD2 formatter, multi-group allocation, bounded file/directory mutation, durable sync, clean unmount/remount, offline `check|recover`, and runtime VFS recovery-before-mount are implemented.
+- **Format:** 1KiB ext4 blocks; internal 1,024-block (1MiB) JBD2 v2 journal; supported ext4 masks compat HAS_JOURNAL (0x0004), incompat FILETYPE|EXTENTS (0x0042), ro-compat SPARSE_SUPER (0x0001); unsupported features fail closed.
+- **Geometry:** source ceiling 4,096 groups × 8,192 blocks (approximately 32GiB, 32-bit block addressing). Hosted geometry validation exercises 65 groups / 545,260,544 bytes using sparse/counting callbacks; it is not a full 545MiB or 32GiB stress format/check.
+- **Mutation boundary:** root-level regular files, one contiguous extent of up to four 1KiB blocks (4KiB per file), create/COW overwrite/append/shrink truncate/unlink/rename; root child-directory create/empty remove. Nested trees, multi-extents, sparse files, hard/symlinks, permission/ownership changes and concurrent writers remain unsupported.
+- **Durability/recovery:** ordered data, JBD2 commit/checkpoint and explicit Block Service FLUSH barriers; fault-injected write/FLUSH recovery tests; runtime VFS captures/revalidates/replays committed journal records through a dedicated recovery capability before clean mount. Recovery state is private to VFS (4KiB frame, 3,960 bytes / 192 entries).
+- **Offline tools:** `hios-ext4-offline check IMAGE` is read-only; `hios-ext4-offline recover IMAGE` replays a recovery-required regular-file image and verifies the clean result.
+- **Exact-head Storage Host Core [#52501019840](https://github.com/alexalxandrov/HIOS/actions/runs/52501019840): PASS** — ASan/UBSan, CMake/CTest **19/19**, including ext4 format/write, offline check/recover and VFS recovery-store targets; `e2fsck -fn` 1.47.2 passed the exported disposable images without repair.
+- **Exact-head QEMU [#52501019906](https://github.com/alexalxandrov/HIOS/actions/runs/52501019906): PASS.** **UEFI/GRUB2/OVMF [#52501019831](https://github.com/alexalxandrov/HIOS/actions/runs/52501019831): PASS.**
+- **Python [#52501019836](https://github.com/alexalxandrov/HIOS/actions/runs/52501019836) and Resource Accounting [#52501019837](https://github.com/alexalxandrov/HIOS/actions/runs/52501019837): PASS.** Hosted refinement/lint [#52501019881](https://github.com/alexalxandrov/HIOS/actions/runs/52501019881): PASS; its X64 proof checkpoint was **SKIPPED**, so no formal-proof claim is made.
+- **FS roadmap overall: 54.55% (6 of 11 phases complete).** This is phase-deliverable progress, not production readiness, physical hardware qualification, full-ext4 compatibility or formal verification.
+- **Deferred by design:** client-visible writable VFS RPC/handle rights/session quotas are FS-06; broader namespace/filesystem support, adversarial fuzzing and performance qualification are later work. No physical disk, NVMe, PCI/MMIO, IRQ, DMA/IOMMU, EFI partition, firmware or owner-machine configuration was accessed or changed.
 
-**FS-05 exit gate: COMPLETE for the documented bounded HIOS profile.** See [end-to-end filesystem roadmap](research/HIOS-FILESYSTEM-END-TO-END-ROADMAP.md) and [bounded writable ext4 profile](research/HIOS-EXT4-WRITABLE-PROFILE-20261228.md).
+**FS-05 exit gate: COMPLETE for the documented bounded HIOS profile.** The feature remains in draft PR #120 and has not been merged into `main`.
+
 
 ---
 

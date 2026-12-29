@@ -1,6 +1,6 @@
 # ADR-0012: Writable filesystem and primary-volume layout
 
-- **Status:** **ACCEPTED — OWNER DECISION (2026-12-27); FS-05 IMPLEMENTATION IN PROGRESS (2026-12-28)**
+- **Status:** **ACCEPTED — OWNER DECISION (2026-12-27); FS-05 IMPLEMENTATION COMPLETE FOR THE BOUNDED HIOS PROFILE (2026-12-29)**
 - **Date:** 2026-12-27
 - **Decision owner:** HIOS project owner
 - **Related:** ADR-0008 (PROPOSED), ADR-0002/0003/0004/0006 (PROPOSED), FS-03 Block Service prototype
@@ -9,9 +9,9 @@
 
 ## Context
 
-HIOS has read-only FatFs R0.16/FAT32 and ext2 paths, an isolated read-only VFS service, and an internal Block Service engineering prototype with volume-scoped WRITE/FLUSH. There is no writable filesystem, ext4 journal engine, formatter, offline checker, writable mount, or filesystem crash-recovery implementation. Block Service WRITE/FLUSH tests do not establish filesystem crash consistency.
+At the time of the owner's decision on 2026-12-27, HIOS had read-only FatFs R0.16/FAT32 and ext2 paths, an isolated read-only VFS service, and an image-backed Block Service prototype with volume-scoped WRITE/FLUSH. Block Service WRITE/FLUSH tests alone did not establish filesystem crash consistency.
 
-The project owner supplied explicit decisions on 2026-12-27. This ADR records those decisions and supersedes the FS-04 role-separated proposal.
+The project owner supplied the format and volume-layout decisions on 2026-12-27. This ADR records those decisions and supersedes the earlier FS-04 role-separated proposal. The subsequent FS-05 implementation and its bounded acceptance evidence are recorded below and in [the FS-05 profile](../research/HIOS-EXT4-WRITABLE-PROFILE-20261228.md).
 
 ## Decision
 
@@ -35,13 +35,33 @@ Before a writable mount is allowed, the FS-05 implementation must define and tes
 
 No writable mount may be exposed before journal/recovery, flush ordering and fault-injection gates pass. A successful block write or FLUSH operation is not a substitute for filesystem transaction correctness.
 
-## Implementation direction
+## Implementation status — FS-05 bounded profile (2026-12-29)
 
-The default implementation direction is an independent HIOS implementation of the ext4 on-disk format and a constrained feature profile. External code may be considered only through the case-by-case donor process above. The bounded FS-05 writable backend prototype is implemented and host-validated on disposable images; see [HIOS bounded writable ext4 profile](../research/HIOS-EXT4-WRITABLE-PROFILE-20261228.md). It is not yet a viable first-release primary volume and does not close FS-05.
+**FS-05 is COMPLETE for the documented bounded HIOS ext4/JBD2 profile.** This is a phase-gate acceptance, not a claim of full ext4/POSIX compatibility or production readiness.
 
-The implementation includes the bounded J0 internal-journal extent map, JBD2 v2 ring scanner and checksum-verified DATA/REVOKE manifest, sealed VFS recovery-store capture/replay, a single-descriptor transaction writer, bitmap/inode allocation and reclamation, root-level regular-file create/unlink, durable sync, clean unmount, and a formatter/check API. The supported ext4 masks are compat HAS_JOURNAL (0x0004), incompat FILETYPE|EXTENTS (0x0042), and ro-compat SPARSE_SUPER (0x0001); unsupported bits fail closed.
+HIOS independently implements the selected ext4 on-disk profile and JBD2 path. No Linux ext4/JBD2 or e2fsprogs implementation source was imported. The supported masks remain compat HAS_JOURNAL (0x0004), incompat FILETYPE|EXTENTS (0x0042), and ro-compat SPARSE_SUPER (0x0001); unknown or unsupported features fail closed.
 
-The writable mutators are currently limited to one block group, 1KiB blocks, 128-byte inodes, a 1,024-block internal journal, and one initialized extent with at most one block of file data. The formatter supports up to 64 groups with sparse-super copies, but those larger images are validated read-only only. Public VFS RPC remains read-only; create/unlink/write rights and session isolation belong to FS-06. The latest exact-head Storage Host Core run #52371178250 passed ASan/UBSan, CMake/CTest 17/17, 7 FLUSH-boundary and 19 write-boundary crash matrices, and independent e2fsck 1.47.2 checks over four disposable images. These results establish only the bounded backend prototype.
+The bounded implementation now includes:
+- a 1KiB-block formatter and multi-group allocator, with a 1,024-block (1MiB) internal JBD2 v2 journal;
+- root-level regular-file create, COW overwrite, append, shrink/zero truncate, unlink and rename; root-child directory creation and empty-directory removal;
+- one contiguous initialized extent per regular file, capped at four 1KiB blocks (4KiB); nested directory trees, multiple extents, sparse files, links, ownership/permission updates and concurrent writers remain unsupported;
+- ordered data writes, JBD2 commit/checkpoint, explicit Block Service FLUSH barriers and fail-closed recovery;
+- runtime VFS recovery-before-mount using a private 4KiB/3,960-byte/192-entry recovery store and a dedicated recovery Block Service capability;
+- offline `hios-ext4-offline check IMAGE` and `hios-ext4-offline recover IMAGE` commands, restricted to regular-file images.
+
+The theoretical source geometry ceiling is 4,096 groups × 8,192 blocks (approximately 32GiB with 32-bit block addressing). Hosted tests exercise the formatter at 65 groups using sparse/counting callbacks; they do not constitute a full 545MiB or 32GiB stress format/check.
+
+### Exact-head validation
+
+The implementation is on branch `feature/fs01-isolated-vfs-20261227`, exact tested HEAD `6c4db702987cb43c569cd57926981867ebf7db75`, in [draft PR #120](https://github.com/alexalxandrov/HIOS/pull/120).
+
+- Storage Host Core [run #52501019840](https://github.com/alexalxandrov/HIOS/actions/runs/52501019840): **PASS**; ASan/UBSan passed and CMake/CTest **19/19** passed, including ext4 format/write, offline check/recover and VFS recovery-store targets. Independent `e2fsck -fn` 1.47.2 checks passed for the exported disposable images without repair.
+- QEMU [run #52501019906](https://github.com/alexalxandrov/HIOS/actions/runs/52501019906): **PASS** on the exact branch HEAD.
+- UEFI/GRUB2/OVMF [run #52501019831](https://github.com/alexalxandrov/HIOS/actions/runs/52501019831): **PASS** on the exact branch HEAD.
+- Resource Accounting [run #52501019837](https://github.com/alexalxandrov/HIOS/actions/runs/52501019837) and Python [run #52501019836](https://github.com/alexalxandrov/HIOS/actions/runs/52501019836): **PASS**.
+- Hosted refinement [run #52501019881](https://github.com/alexalxandrov/HIOS/actions/runs/52501019881): workflow/lint **PASS**; X64 proof checkpoint **SKIPPED**, so no formal-verification claim is made.
+
+The latest branch HEAD is still a draft PR and is not merged into `main`. Public VFS RPC remains read-only; exposing backend mutation operations with per-handle rights, session confinement and quotas belongs to FS-06.
 
 ## Consequences
 
@@ -52,9 +72,10 @@ Positive:
 - exact donor review avoids treating public source or a format specification as automatic code-reuse permission.
 
 Costs and risks:
-- the current writable backend is a constrained one-group correctness prototype, not a full ext4 implementation or target-scale general-purpose data volume; FS-05 therefore remains open;
-- multi-group formatting is implemented, but multi-group mutation is still rejected; create/unlink are limited to root-level regular files with one extent and at most one 1KiB data block;
-- the runtime VFS TCB still uses a read-only fixture path and does not retain/replay a committed recovery snapshot; runtime volume recovery remains an FS-05 gap, while application-facing writable RPC, session rights, namespace confinement and quotas remain FS-06 work;
+- the accepted backend is intentionally bounded: root-level namespace mutation, one contiguous extent and a 4KiB per-file limit; it is not full ext4/POSIX support or a target-scale general-purpose data-volume qualification;
+- public VFS RPC remains read-only; client-visible mutation, per-handle rights, namespace/session confinement and quotas remain FS-06 work;
+- the 32GiB geometry is a source-level ceiling; the largest geometry fixture exercises the 65-group formatter path using sparse/counting callbacks, not a full 32GiB stress test;
+- durability and recovery are validated against deterministic disposable-image fault models, not physical power cuts or storage-controller caches;
 - a single filesystem volume increases the impact of its failure and makes recovery/backup important;
 - the EFI System Partition remains separate and must never be modified without explicit authorization;
 - GPL-2.0 donor components may be rejected after exact review.
@@ -65,4 +86,4 @@ All development and crash tests use synthetic, disposable file-backed images or 
 
 ## Reversal
 
-A later owner-approved ADR may change the selected ext4 feature profile, donor component, or volume layout if implementation evidence makes the current choice unsafe or infeasible. The ext4 on-disk data must not be relied upon as a production store until the formatter, checker, migration/export and recovery path are accepted.
+A later owner-approved ADR may change the selected ext4 feature profile, donor component, or volume layout if implementation evidence makes the current choice unsafe or infeasible. The bounded FS-05 gate is accepted for engineering development and disposable images only. Do not treat it as production storage until broader namespace/file-size support, adversarial fuzzing, performance qualification, install/recovery integration and physical-storage qualification receive their own evidence and approvals.

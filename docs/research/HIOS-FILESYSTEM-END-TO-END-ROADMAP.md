@@ -1,7 +1,7 @@
 # HIOS filesystem — end-to-end development roadmap
 
 - **Status:** implementation roadmap; not an architecture acceptance or a claim of completion.
-- **Prepared:** 2026-12-27.
+- **Prepared:** 2026-12-27. **Execution checkpoint refreshed:** 2026-12-29.
 - **Repository baseline inspected:** `main` at `25dea2c9ae8b75365f239b14b3a5e258eda41456`.
 - **Primary status source:** [`docs/STATUS.md`](../STATUS.md), which is a dated handoff snapshot and must be refreshed against the live repository before every implementation task.
 - **Architecture records:** [ADR-0008](../adr/0008-storage-and-filesystem.md), [ADR-0009](../adr/0009-isolated-vfs-service-v1.md).
@@ -356,18 +356,20 @@ For each implementation increment, the coding agent must:
 
 At such a gate, prepare the evidence, alternatives, proposed decision and exact next action. Do not silently guess, weaken the security boundary, or claim a phase is finished. The agent cannot run work in the background after the session ends; this roadmap is the persistent handoff for the next active implementation session.
 
-## 8. First execution queue
+## 8. Current execution checkpoint — 2026-12-29
 
-Completed:
-1. **FS-00:** refresh storage-host CI and source/test inventory.
-2. **FS-01:** implement the dedicated isolated VFS service TCB according to ADR-0009.
-3. **FS-02:** consolidate and test the internal VFS contract.
-4. **FS-03:** implement the image-backed Block Service prototype with explicit write/flush/fault semantics.
-5. **FS-04:** complete the filesystem-format comparison and prepare ADR-0012.
+Completed phase gates:
+1. **FS-00 — COMPLETE:** storage/VFS baseline, source/test inventory and regression CI.
+2. **FS-01 — COMPLETE:** dedicated isolated VFS service TCB, separate CSpace/VSpace, client badges/pages, supervised lifecycle and revocation/restart checks.
+3. **FS-02 — COMPLETE:** internal VFS path, mount, object-handle, rights, replay and revocation contract.
+4. **FS-03 — COMPLETE:** isolated image-backed Block Service with bounded INFO/READ/WRITE/FLUSH, durability semantics and injected-fault tests.
+5. **FS-04 — COMPLETE:** filesystem comparison and owner-accepted ADR-0012 selecting one primary ext4 volume; littlefs rejected.
+6. **FS-05 — COMPLETE (2026-12-29) for the bounded HIOS ext4/JBD2 profile:** formatter, multi-group allocation, bounded file/directory mutation, durable sync, clean unmount/remount, offline check/recovery and VFS recovery-before-mount integration. See [the exact FS-05 profile and evidence](HIOS-EXT4-WRITABLE-PROFILE-20261228.md), [ADR-0012](../adr/0012-writable-filesystem-format.md), and [the 2026-12-29 status record](../STATUS.md).
 
-**Current gate:** project-owner review of ADR-0012. The owner must confirm the role-separated evaluation strategy, decide whether to run a littlefs small-state pilot, choose whether ext4 or HIOS-native CoW should be prototyped first for the primary volume, and decide the acceptable donor licensing model. ADR-0012 remains PROPOSED until then.
+**Next phase: FS-06 — capability-safe writable VFS and session integration.** The backend writer is not exposed to ordinary clients: public VFS RPC remains read-only until FS-06 adds create/write/truncate/rename/unlink/sync operations with explicit rights, generation-bound handles, namespace confinement, revocation cleanup and quotas.
 
-After the required owner direction, FS-05 begins with a pinned, disposable-image bake-off and a complete versioned on-disk specification for the selected primary candidate. Define allocation, object/directory records, checkpoint/journal design, commit ordering, durability barriers, mount validation, recovery and checker behavior before writing persistent-format code.
+The current implementation is on `feature/fs01-isolated-vfs-20261227` in draft PR [#120](https://github.com/alexalxandrov/HIOS/pull/120); it is not merged into `main`. The latest exact-head Storage Host Core, QEMU, UEFI/OVMF, Python and Resource Accounting checks pass. The X64 proof checkpoint was skipped; this is not formal-verification evidence.
 
-No primary writable root format is selected by the current proposal. If the owner changes the evaluation order, update ADR-0012 and the comparison before implementation. Do not silently pick a format.
+**Progress: 6 of 11 phases complete (54.55% by equal phase weighting).** This measures phase deliverables only; it is not source-code completeness, production readiness, physical hardware qualification or formal verification.
 
+All existing hard constraints remain in force: no Docker, no access or writes to the owner's active Kali NVMe, no physical storage/DMA/IRQ/MMIO/PCI assignment, and no EFI/firmware changes without explicit approval. Continue with FS-06 only; do not silently expand the bounded FS-05 format contract.
