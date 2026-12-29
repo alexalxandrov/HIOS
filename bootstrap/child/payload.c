@@ -249,6 +249,7 @@ static int hios_vfs_rpc_client_call(
     hios_vfs_rpc_status_t expected_transport)
 {
     hios_vfs_rpc_request_t *request = &shared->request;
+    memset(request, 0, sizeof(*request));
     request->magic = HIOS_VFS_RPC_MAGIC;
     request->version = HIOS_VFS_RPC_VERSION;
     request->opcode = (uint32_t)opcode;
@@ -258,8 +259,9 @@ static int hios_vfs_rpc_client_call(
     request->offset = offset;
     request->path_length = (uint32_t)path_length;
     request->data_length = data_length;
-    request->reserved[0] = 0u;
-    request->reserved[1] = 0u;
+    request->reserved = 0u;
+    if (opcode == HIOS_VFS_RPC_OP_OPEN)
+        request->open_mode = HIOS_VFS_OPEN_READ;
     for (size_t i = 0; i < path_length; ++i)
         request->path[i] = (uint8_t)path[i];
 
