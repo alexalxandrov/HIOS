@@ -4720,10 +4720,12 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         excluded_count >= 40) return -1;
     excluded_caps[excluded_count++] = client_source.cap;
 
+    /* VFS additionally owns three private recovery frames and the
+       expanded 13-page code image; keep a larger disjoint RAM pool for it. */
     const untyped_candidate_t vfs_source =
-        select_ram_untyped_inventory(bootinfo, 17, excluded_caps, excluded_count);
+        select_ram_untyped_inventory(bootinfo, 18, excluded_caps, excluded_count);
     if (!vfs_source.found || vfs_source.descriptor.isDevice) {
-        puts("HIOS_VFS_SERVICE_ERROR no_vfs_128k_ram_untyped");
+        puts("HIOS_VFS_SERVICE_ERROR no_vfs_256k_ram_untyped");
         return -1;
     }
     if (remember_untyped_source(vfs_source.cap) != 0 ||
