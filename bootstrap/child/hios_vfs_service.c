@@ -641,9 +641,6 @@ static int hios_vfs_service_ext4_mount(
     if (backend_status != HIOS_VFS_OK)
         return -111;
 
-    shared->block_service_marker =
-        HIOS_VFS_RPC_EXT4_RECOVERY_REPLAY_PASS_MARKER;
-    __asm__ volatile("mfence" ::: "memory");
     return 0;
 }
 
@@ -737,6 +734,9 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
     }
 
     if (flags != 0u) {
+        shared[0]->block_service_marker =
+            HIOS_VFS_RPC_EXT4_RECOVERY_REPLAY_PASS_MARKER;
+        __asm__ volatile("mfence" ::: "memory");
         shared[0]->legacy[5] =
             HIOS_VFS_RPC_EXT4_RUNTIME_MOUNT_READ_PASS_MARKER;
         __asm__ volatile("mfence" ::: "memory");
