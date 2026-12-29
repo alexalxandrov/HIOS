@@ -260,7 +260,7 @@ hios_vfs_status_t hios_vfs_rpc_grant_client_scoped(
     client->scope_mount_id = scope_mount_id;
     client->active = 1u;
     *session_out = make_token(client->generation, free_slot);
-    return HIOS_VFS_RPC_OK;
+    return HIOS_VFS_OK;
 }
 
 hios_vfs_status_t hios_vfs_rpc_revoke_client(
