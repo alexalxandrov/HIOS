@@ -153,7 +153,7 @@ static int test_small_ram_volume_journal_profile(void)
         &device,PARTITION_START,192u,check_workspace,
         sizeof(check_workspace),journal_super,sizeof(journal_super),
         &reader,&volume,&audit)==HIOS_EXT4_OK);
-    CHECK(reader.info.max_length_blocks==16u);
+    CHECK(reader.info.file_bytes==(UINT64_C(16)*FORMAT_BLOCK_SIZE));
     CHECK(volume.filesystem_block_count==96u);
     CHECK(volume.recovery_required==0u);
     CHECK(audit.groups_audited==1u);
