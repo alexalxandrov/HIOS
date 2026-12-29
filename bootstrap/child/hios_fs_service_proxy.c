@@ -66,7 +66,7 @@ static hios_vfs_status_t rename_cb(void*c,const char*a,size_t an,const char*b,si
  hios_fs_service_proxy_t*x=c;if(path_set(x,a,an)||!b||bn==0u||bn>HIOS_FS_RPC_MAX_PATH_BYTES)return HIOS_VFS_BAD_ARGUMENT;
  memset(x->shared->path2,0,sizeof(x->shared->path2));memcpy(x->shared->path2,b,bn);x->shared->path2_length=(uint32_t)bn;return fs_call(x,HIOS_FS_RPC_OP_RENAME);
 }
-static hios_vfs_status_t sync_cb(void*c){hios_fs_service_proxy_t*x=c;if(!x||!x->shared)return HIOS_VFS_BAD_ARGUMENT;return fs_call(x,HIOS_FS_RPC_OP_SYNC);}
+static hios_vfs_status_t sync_cb(void*c){hios_fs_service_proxy_t*x=c;if(!x||!x->shared)return HIOS_VFS_BAD_ARGUMENT;x->shared->path_length=0u;x->shared->path2_length=0u;x->shared->data_length=0u;x->shared->capacity=0u;x->shared->state_bytes=0u;memset(x->shared->path,0,sizeof(x->shared->path));memset(x->shared->path2,0,sizeof(x->shared->path2));return fs_call(x,HIOS_FS_RPC_OP_SYNC);}
 static const hios_vfs_backend_ops_t proxy_ops={
  .stat=stat_cb,.read=read_cb,.opendir=opendir_cb,.readdir=readdir_cb,.closedir=closedir_cb,
  .create=create_cb,.mkdir=mkdir_cb,.write=write_cb,.append=append_cb,.truncate=truncate_cb,
