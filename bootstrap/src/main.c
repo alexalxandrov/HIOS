@@ -5030,8 +5030,10 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             if (vfs_startup->legacy[7] !=
                 HIOS_VFS_RPC_PRIVATE_STORE_PROBE_MARKER ||
                 (block_grant != NULL &&
-                 vfs_startup->block_service_marker !=
-                    HIOS_VFS_RPC_EXT4_RUNTIME_MOUNT_READ_PASS_MARKER)) {
+                 (vfs_startup->block_service_marker !=
+                    HIOS_VFS_RPC_EXT4_RECOVERY_REPLAY_PASS_MARKER ||
+                  vfs_startup->legacy[5] !=
+                    HIOS_VFS_RPC_EXT4_RUNTIME_MOUNT_READ_PASS_MARKER))) {
                 vfs_start_status = -1201;
                 break;
             }
@@ -6453,7 +6455,8 @@ static int run_block_service_tcb_experiment(
     if (!ready || shared->magic != HIOS_BLOCK_TCB_PAGE_MAGIC ||
         shared->version != HIOS_BLOCK_TCB_PROTOCOL_VERSION ||
         shared->session == 0u || shared->read_session == 0u ||
-        shared->vfs_read_session == 0u) {
+        shared->vfs_read_session == 0u ||
+        shared->vfs_recovery_session == 0u) {
         printf("HIOS_BLOCK_SERVICE_ERROR ready_barrier status=%d marker=0x%016" PRIx64 "\n",
                startup_status, (uint64_t)shared->marker);
         goto block_fail;
@@ -6593,6 +6596,13 @@ static int run_block_service_tcb_experiment(
         puts("HIOS_BLOCK_SERVICE_ERROR VFS_TCB_live_read_integration_failed");
         goto block_fail;
     }
+    if (shared->vfs_recovery_session != 0u ||
+        shared->vfs_recovery_sealed != 1u ||
+        shared->vfs_read_session == 0u) {
+        puts("HIOS_BLOCK_SERVICE_ERROR VFS_recovery_capability_not_sealed");
+        goto block_fail;
+    }
+    puts("HIOS_BLOCK_SERVICE_VFS_RECOVERY_SEAL_PASS temporary_write_flush_session_revoked=1 read_info_session_retained=1");
     puts("HIOS_BLOCK_SERVICE_VFS_TCB_LIVE_READ_PASS separate_vfs_cspace=1 read_only_badge=0xd20 block_tcb_resident=1");
     puts("HIOS_VFS_EXT4_RUNTIME_MOUNT_READ_PASS block_size=1024 fs_blocks=96 groups=1 lookup=hello.txt read_bytes=12 badge=0xd20 session_rights=READ_INFO");
 
