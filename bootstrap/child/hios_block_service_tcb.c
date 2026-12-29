@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "hios_block_service_tcb.h"
+#include "hios_jbd2.h"
 
 #define HIOS_BLOCK_TCB_ENDPOINT_SLOT 1u
 #define HIOS_BLOCK_TCB_SHARED_VADDR ((uintptr_t)0x00720000u)
@@ -15,9 +16,18 @@
 #define HIOS_BLOCK_TCB_IMAGE_BYTES \
     (HIOS_BLOCK_TCB_IMAGE_BLOCKS * HIOS_BLOCK_TCB_TEST_BLOCK_SIZE)
 
+#define HIOS_BLOCK_TCB_RECOVERY_DATA_DURABLE UINT32_C(0x01)
+#define HIOS_BLOCK_TCB_RECOVERY_JOURNAL_EMPTY UINT32_C(0x02)
+#define HIOS_BLOCK_TCB_RECOVERY_EXT4_CLEAN UINT32_C(0x04)
+#define HIOS_BLOCK_TCB_EXT4_RECOVER UINT32_C(0x0004)
+
 typedef struct {
     uint8_t volatile_image[HIOS_BLOCK_TCB_IMAGE_BYTES];
     uint8_t durable_image[HIOS_BLOCK_TCB_IMAGE_BYTES];
+    uint32_t recovery_volatile_flags;
+    uint32_t recovery_durable_flags;
+    uint32_t journal_sequence_volatile;
+    uint32_t journal_sequence_durable;
 } hios_block_tcb_image_t;
 
 /*
@@ -75,56 +85,215 @@ static void hios_block_tcb_make_extent_leaf(
  * It is sufficient for mount/audit/lookup/read, but deliberately has no
  * journal, allocator or writable metadata path.
  */
-static void hios_block_tcb_make_ext4_sector(uint64_t lba, uint8_t *sector)
+static uint32_t hios_block_tcb_read_be32(const uint8_t *p)
 {
+    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
+           ((uint32_t)p[2] << 8) | (uint32_t)p[3];
+}
+
+static void hios_block_tcb_put_be32(uint8_t *p, uint32_t value)
+{
+    p[0] = (uint8_t)(value >> 24);
+    p[1] = (uint8_t)(value >> 16);
+    p[2] = (uint8_t)(value >> 8);
+    p[3] = (uint8_t)value;
+}
+
+static uint32_t hios_block_tcb_crc32c_seeded(
+    uint32_t crc, const uint8_t *bytes, size_t length)
+{
+    for (size_t i = 0u; i < length; ++i) {
+        crc ^= bytes[i];
+        for (uint32_t bit = 0u; bit < 8u; ++bit) {
+            const uint32_t mask = 0u - (crc & 1u);
+            crc = (crc >> 1u) ^ (UINT32_C(0x82f63b78) & mask);
+        }
+    }
+    return crc;
+}
+
+static uint32_t hios_block_tcb_crc32c(const uint8_t *bytes, size_t length)
+{
+    return hios_block_tcb_crc32c_seeded(UINT32_MAX, bytes, length);
+}
+
+static void hios_block_tcb_make_journal_superblock(
+    const hios_block_tcb_image_t *image, uint8_t *superblock)
+{
+    memset(superblock, 0, 1024u);
+    hios_block_tcb_put_be32(superblock, HIOS_JBD2_MAGIC);
+    hios_block_tcb_put_be32(superblock + 0x04u, HIOS_JBD2_SUPERBLOCK_V2);
+    hios_block_tcb_put_be32(superblock + 0x0cu, 1024u);
+    hios_block_tcb_put_be32(superblock + 0x10u, 8u);
+    hios_block_tcb_put_be32(superblock + 0x14u, 1u);
+    const int empty =
+        (image->recovery_durable_flags &
+         HIOS_BLOCK_TCB_RECOVERY_JOURNAL_EMPTY) != 0u;
+    hios_block_tcb_put_be32(superblock + 0x18u,
+        empty ? image->journal_sequence_durable : 7u);
+    hios_block_tcb_put_be32(superblock + 0x1cu, empty ? 0u : 2u);
+    hios_block_tcb_put_be32(superblock + 0x28u,
+        HIOS_JBD2_INCOMPAT_REVOKE | HIOS_JBD2_INCOMPAT_CSUM_V3);
+    for (size_t i = 0u; i < 16u; ++i)
+        superblock[0x30u + i] = (uint8_t)(0x10u + i);
+    hios_block_tcb_put_be32(superblock + 0x40u, 1u);
+    superblock[0x50u] = 4u;
+    hios_block_tcb_put_be32(superblock + 0x58u, empty ? 1u : 0u);
+    hios_block_tcb_put_be32(superblock + HIOS_JBD2_SUPERBLOCK_CHECKSUM_OFFSET,
+        hios_block_tcb_crc32c(superblock, 1024u));
+}
+
+static void hios_block_tcb_make_journal_descriptor(uint8_t *descriptor)
+{
+    uint8_t payload[1024];
+    const uint8_t sequence_bytes[4] = {0u, 0u, 0u, 7u};
+    const uint8_t zeros[4] = {0u, 0u, 0u, 0u};
+    uint8_t uuid[16];
+    memset(payload, 0, sizeof(payload));
+    memcpy(payload, "hello world!", 12u);
+    for (size_t i = 0u; i < 16u; ++i) uuid[i] = (uint8_t)(0x10u + i);
+    const uint32_t checksum_seed = hios_block_tcb_crc32c(uuid, sizeof(uuid));
+    memset(descriptor, 0, 1024u);
+    hios_block_tcb_put_be32(descriptor, HIOS_JBD2_MAGIC);
+    hios_block_tcb_put_be32(descriptor + 4u, HIOS_JBD2_DESCRIPTOR_BLOCK);
+    hios_block_tcb_put_be32(descriptor + 8u, 7u);
+    hios_block_tcb_put_be32(descriptor + 12u, 9u);
+    hios_block_tcb_put_be32(descriptor + 16u, UINT32_C(0x00000008));
+    uint32_t tag_checksum = hios_block_tcb_crc32c_seeded(
+        checksum_seed, sequence_bytes, sizeof(sequence_bytes));
+    tag_checksum = hios_block_tcb_crc32c_seeded(
+        tag_checksum, payload, sizeof(payload));
+    hios_block_tcb_put_be32(descriptor + 20u, tag_checksum);
+    memcpy(descriptor + 24u, uuid, sizeof(uuid));
+    uint32_t descriptor_checksum = hios_block_tcb_crc32c_seeded(
+        checksum_seed, descriptor, 1020u);
+    descriptor_checksum = hios_block_tcb_crc32c_seeded(
+        descriptor_checksum, zeros, sizeof(zeros));
+    hios_block_tcb_put_be32(descriptor + 1020u, descriptor_checksum);
+}
+
+static void hios_block_tcb_make_journal_revoke(uint8_t *revoke)
+{
+    const uint8_t zeros[4] = {0u, 0u, 0u, 0u};
+    uint8_t uuid[16];
+    for (size_t i = 0u; i < 16u; ++i) uuid[i] = (uint8_t)(0x10u + i);
+    const uint32_t seed = hios_block_tcb_crc32c(uuid, sizeof(uuid));
+    memset(revoke, 0, 1024u);
+    hios_block_tcb_put_be32(revoke, HIOS_JBD2_MAGIC);
+    hios_block_tcb_put_be32(revoke + 4u, HIOS_JBD2_REVOKE_BLOCK);
+    hios_block_tcb_put_be32(revoke + 8u, 7u);
+    hios_block_tcb_put_be32(revoke + 12u, 20u);
+    hios_block_tcb_put_be32(revoke + 16u, 10u);
+    uint32_t checksum = hios_block_tcb_crc32c_seeded(seed, revoke, 1020u);
+    checksum = hios_block_tcb_crc32c_seeded(checksum, zeros, sizeof(zeros));
+    hios_block_tcb_put_be32(revoke + 1020u, checksum);
+}
+
+static void hios_block_tcb_make_journal_commit(uint8_t *commit)
+{
+    const uint8_t zeros[4] = {0u, 0u, 0u, 0u};
+    uint8_t uuid[16];
+    for (size_t i = 0u; i < 16u; ++i) uuid[i] = (uint8_t)(0x10u + i);
+    const uint32_t seed = hios_block_tcb_crc32c(uuid, sizeof(uuid));
+    memset(commit, 0, 1024u);
+    hios_block_tcb_put_be32(commit, HIOS_JBD2_MAGIC);
+    hios_block_tcb_put_be32(commit + 4u, HIOS_JBD2_COMMIT_BLOCK);
+    hios_block_tcb_put_be32(commit + 8u, 7u);
+    uint32_t checksum = hios_block_tcb_crc32c_seeded(seed, commit, 0x10u);
+    checksum = hios_block_tcb_crc32c_seeded(checksum, zeros, sizeof(zeros));
+    checksum = hios_block_tcb_crc32c_seeded(checksum, commit + 0x14u,
+                                             1024u - 0x14u);
+    hios_block_tcb_put_be32(commit + 0x10u, checksum);
+}
+
+static void hios_block_tcb_make_ext4_sector(
+    const hios_block_tcb_image_t *image, uint64_t lba, uint8_t *sector)
+{
+    uint8_t fs_block_bytes[1024];
     memset(sector, 0, HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
     const uint32_t fs_block = (uint32_t)(lba / 2u);
     const uint32_t half = (uint32_t)(lba & 1u);
 
-    if (fs_block == 1u && half == 0u) {
-        hios_block_tcb_put_le32(sector + 0x00u, 8u);   /* inodes */
-        hios_block_tcb_put_le32(sector + 0x04u, 96u);  /* blocks */
-        hios_block_tcb_put_le32(sector + 0x0cu, 80u);  /* free blocks */
-        hios_block_tcb_put_le32(sector + 0x10u, 3u);   /* free inodes */
-        hios_block_tcb_put_le32(sector + 0x14u, 1u);   /* first data block */
-        hios_block_tcb_put_le32(sector + 0x18u, 0u);   /* 1 KiB block size */
-        hios_block_tcb_put_le32(sector + 0x1cu, 0u);
-        hios_block_tcb_put_le32(sector + 0x20u, 95u);  /* blocks/group */
-        hios_block_tcb_put_le32(sector + 0x28u, 8u);   /* inodes/group */
-        hios_block_tcb_put_le16(sector + 0x38u, UINT16_C(0xef53));
-        hios_block_tcb_put_le16(sector + 0x3au, 1u);   /* clean state */
-        hios_block_tcb_put_le32(sector + 0x4cu, 1u);   /* dynamic rev */
-        hios_block_tcb_put_le16(sector + 0x58u, 128u);
-        hios_block_tcb_put_le32(sector + 0x60u, UINT32_C(0x0042));
-        hios_block_tcb_put_le32(sector + 0x64u, UINT32_C(0x0001));
+    if (fs_block == 1u) {
+        uint8_t *super = fs_block_bytes;
+        memset(super, 0, sizeof(fs_block_bytes));
+        hios_block_tcb_put_le32(super + 0x00u, 8u);
+        hios_block_tcb_put_le32(super + 0x04u, 96u);
+        hios_block_tcb_put_le32(super + 0x0cu, 72u);
+        hios_block_tcb_put_le32(super + 0x10u, 2u);
+        hios_block_tcb_put_le32(super + 0x14u, 1u);
+        hios_block_tcb_put_le32(super + 0x18u, 0u);
+        hios_block_tcb_put_le32(super + 0x1cu, 0u);
+        hios_block_tcb_put_le32(super + 0x20u, 95u);
+        hios_block_tcb_put_le32(super + 0x24u, 95u);
+        hios_block_tcb_put_le32(super + 0x28u, 8u);
+        hios_block_tcb_put_le16(super + 0x38u, UINT16_C(0xef53));
+        hios_block_tcb_put_le16(super + 0x3au, 1u);
+        hios_block_tcb_put_le32(super + 0x4cu, 1u);
+        hios_block_tcb_put_le32(super + 0x54u, 11u);
+        hios_block_tcb_put_le16(super + 0x58u, 128u);
+        hios_block_tcb_put_le32(super + 0x5cu, UINT32_C(0x0004));
+        hios_block_tcb_put_le32(super + 0x60u,
+            UINT32_C(0x0042) |
+            ((image->recovery_durable_flags &
+              HIOS_BLOCK_TCB_RECOVERY_EXT4_CLEAN) == 0u
+                ? HIOS_BLOCK_TCB_EXT4_RECOVER : 0u));
+        hios_block_tcb_put_le32(super + 0x64u, UINT32_C(0x0001));
         for (size_t i = 0u; i < 16u; ++i)
-            sector[0x68u + i] = (uint8_t)(0xa0u + i);
+            super[0x68u + i] = (uint8_t)(0x10u + i);
+        hios_block_tcb_put_le32(super + 0xe0u, 8u);
+        hios_block_tcb_put_le32(super + 0xe4u, 0u);
+        hios_block_tcb_put_le16(super + 0xfeu, 32u);
+        memcpy(sector, super + (size_t)half * HIOS_BLOCK_TCB_TEST_BLOCK_SIZE,
+               HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
     } else if (fs_block == 2u && half == 0u) {
-        hios_block_tcb_put_le32(sector + 0u, 3u);  /* block bitmap */
-        hios_block_tcb_put_le32(sector + 4u, 4u);  /* inode bitmap */
-        hios_block_tcb_put_le32(sector + 8u, 5u);  /* inode table */
-        hios_block_tcb_put_le16(sector + 12u, 80u);
-        hios_block_tcb_put_le16(sector + 14u, 3u);
+        hios_block_tcb_put_le32(sector + 0u, 3u);
+        hios_block_tcb_put_le32(sector + 4u, 4u);
+        hios_block_tcb_put_le32(sector + 8u, 5u);
+        hios_block_tcb_put_le16(sector + 12u, 72u);
+        hios_block_tcb_put_le16(sector + 14u, 2u);
         hios_block_tcb_put_le16(sector + 16u, 1u);
     } else if (fs_block == 3u) {
         memset(sector, 0xff, HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
         if (half == 0u) {
-            for (uint32_t bit = 15u; bit < 95u; ++bit)
+            for (uint32_t bit = 23u; bit < 95u; ++bit)
                 sector[bit / 8u] &= (uint8_t)~(1u << (bit % 8u));
         }
-    } else if (fs_block == 4u) {
+    } else if (fs_block == 4u && half == 0u) {
         memset(sector, 0xff, HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
-        if (half == 0u) {
-            for (uint32_t bit = 5u; bit < 8u; ++bit)
-                sector[bit / 8u] &= (uint8_t)~(1u << (bit % 8u));
-        }
-    } else if (fs_block == 5u && half == 0u) {
+        sector[5u / 8u] &= (uint8_t)~(1u << (5u % 8u));
+        sector[6u / 8u] &= (uint8_t)~(1u << (6u % 8u));
+    } else if (fs_block == 5u) {
+        uint8_t *table = fs_block_bytes;
+        memset(table, 0, sizeof(fs_block_bytes));
         hios_block_tcb_make_inode(
-            sector + 128u, UINT16_C(0x41ed), 1024u, 1u);
-        hios_block_tcb_make_extent_leaf(sector + 128u + 40u, 0u, 1u, 7u);
+            table + 128u, UINT16_C(0x41ed), 1024u, 1u);
+        hios_block_tcb_put_le16(table + 128u + 26u, 2u);
+        hios_block_tcb_put_le32(table + 128u + 28u, 2u);
+        hios_block_tcb_make_extent_leaf(table + 128u + 40u, 0u, 1u, 7u);
         hios_block_tcb_make_inode(
-            sector + 256u, UINT16_C(0x81a4), 12u, 2u);
-        hios_block_tcb_make_extent_leaf(sector + 256u + 40u, 0u, 1u, 8u);
+            table + 256u, UINT16_C(0x81a4), 12u, 2u);
+        hios_block_tcb_put_le16(table + 256u + 26u, 1u);
+        hios_block_tcb_put_le32(table + 256u + 28u, 2u);
+        hios_block_tcb_make_extent_leaf(table + 256u + 40u, 0u, 1u, 9u);
+        hios_block_tcb_make_inode(
+            table + 384u, UINT16_C(0x81a4), 3u * 1024u + 4u, 3u);
+        hios_block_tcb_put_le16(table + 384u + 26u, 1u);
+        hios_block_tcb_put_le32(table + 384u + 28u, 6u);
+        hios_block_tcb_make_extent_leaf(table + 384u + 40u, 0u, 2u, 10u);
+        hios_block_tcb_make_inode(
+            table + 512u, UINT16_C(0x81a4), 12u, 4u);
+        hios_block_tcb_put_le16(table + 512u + 26u, 1u);
+        hios_block_tcb_put_le32(table + 512u + 28u, 2u);
+        hios_block_tcb_make_extent_leaf(table + 512u + 40u, 0u, 1u, 12u);
+        hios_block_tcb_make_inode(
+            table + 7u * 128u, UINT16_C(0x81a0), 8u * 1024u, 5u);
+        hios_block_tcb_put_le16(table + 7u * 128u + 26u, 1u);
+        hios_block_tcb_put_le32(table + 7u * 128u + 28u, 16u);
+        hios_block_tcb_make_extent_leaf(
+            table + 7u * 128u + 40u, 0u, 8u, 15u);
+        memcpy(sector, table + (size_t)half * HIOS_BLOCK_TCB_TEST_BLOCK_SIZE,
+               HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
     } else if (fs_block == 7u && half == 0u) {
         hios_block_tcb_put_le32(sector + 0u, 2u);
         hios_block_tcb_put_le16(sector + 4u, 12u);
@@ -138,10 +307,43 @@ static void hios_block_tcb_make_ext4_sector(uint64_t lba, uint8_t *sector)
         hios_block_tcb_put_le16(sector + 28u, 1000u);
         sector[30] = 9u; sector[31] = 1u;
         memcpy(sector + 32u, "hello.txt", 9u);
-    } else if (fs_block == 8u && half == 0u) {
-        memcpy(sector, "hello world!", 12u);
+    } else if (fs_block == 9u && half == 0u) {
+        if ((image->recovery_durable_flags &
+             HIOS_BLOCK_TCB_RECOVERY_DATA_DURABLE) != 0u) {
+            memcpy(sector, image->durable_image, 16u);
+        } else {
+            memcpy(sector, "stale bytes!!", 12u);
+        }
+    } else if (fs_block == 10u && half == 0u) {
+        memset(sector, 0x33, HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
+    } else if (fs_block == 11u && half == 0u) {
+        memset(sector, 0x33, HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
+    } else if (fs_block == 12u && half == 0u) {
+        memcpy(sector, "TREE DATA", 9u);
+    } else if (fs_block == 15u) {
+        hios_block_tcb_make_journal_superblock(image, fs_block_bytes);
+        memcpy(sector, fs_block_bytes + (size_t)half * HIOS_BLOCK_TCB_TEST_BLOCK_SIZE,
+               HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
+    } else if (fs_block == 17u) {
+        hios_block_tcb_make_journal_descriptor(fs_block_bytes);
+        memcpy(sector, fs_block_bytes + (size_t)half * HIOS_BLOCK_TCB_TEST_BLOCK_SIZE,
+               HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
+    } else if (fs_block == 18u) {
+        memset(fs_block_bytes, 0, sizeof(fs_block_bytes));
+        memcpy(fs_block_bytes, "hello world!", 12u);
+        memcpy(sector, fs_block_bytes + (size_t)half * HIOS_BLOCK_TCB_TEST_BLOCK_SIZE,
+               HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
+    } else if (fs_block == 19u) {
+        hios_block_tcb_make_journal_revoke(fs_block_bytes);
+        memcpy(sector, fs_block_bytes + (size_t)half * HIOS_BLOCK_TCB_TEST_BLOCK_SIZE,
+               HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
+    } else if (fs_block == 20u) {
+        hios_block_tcb_make_journal_commit(fs_block_bytes);
+        memcpy(sector, fs_block_bytes + (size_t)half * HIOS_BLOCK_TCB_TEST_BLOCK_SIZE,
+               HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
     }
 }
+
 
 static hios_block_provider_status_t hios_block_tcb_read(
     void *context, uint64_t lba, uint32_t block_count,
