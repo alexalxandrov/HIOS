@@ -737,7 +737,12 @@ static int child_populate_frame_from_embedded_elf(
     uint64_t file_offset, uint64_t file_size)
 {
     uint16_t token = 0;
-    if (child_track_staging_frame_map(ctx, frame, vaddr, &token) != 0) {
+    const int map_status = keep_mapped
+        ? child_track_frame_map(ctx, frame, seL4_CapInitThreadVSpace,
+                                vaddr, seL4_ReadWrite,
+                                "parent_persistent_shared", &token)
+        : child_track_staging_frame_map(ctx, frame, vaddr, &token);
+    if (map_status != 0) {
         return -1;
     }
     volatile uint8_t *destination = (volatile uint8_t *)(uintptr_t)vaddr;
