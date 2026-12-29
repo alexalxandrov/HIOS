@@ -596,25 +596,39 @@ static int hios_vfs_service_ext4_mount(
     binding.volume_generation =
         hios_vfs_service_block_transport.volume_generation;
 
-    store_status = hios_vfs_recovery_capture_from_reader(
-        store, store_bytes, &binding, &hios_vfs_service_ext4_reader,
-        max_scan_blocks, scan_workspace, scan_workspace_bytes,
-        candidate, 4u, verified, 4u, &summary);
-    if (store_status != HIOS_VFS_RECOVERY_STORE_OK ||
-        summary.entry_count == 0u)
-        return -107;
+    /*
+     * A dirty ext4 volume must be captured and replayed before mount. A
+     * freshly formatted or previously clean volume must take the clean path:
+     * do not require a non-empty recovery manifest, but still seal the
+     * dedicated recovery capability and let mount_clean_journal independently
+     * verify that the JBD2 ring is empty and contains no committed records.
+     */
+    const int recovery_required =
+        hios_vfs_service_ext4_reader.volume.recovery_required != 0u;
+    if (recovery_required) {
+        store_status = hios_vfs_recovery_capture_from_reader(
+            store, store_bytes, &binding, &hios_vfs_service_ext4_reader,
+            max_scan_blocks, scan_workspace, scan_workspace_bytes,
+            candidate, 4u, verified, 4u, &summary);
+        if (store_status != HIOS_VFS_RECOVERY_STORE_OK ||
+            summary.entry_count == 0u)
+            return -107;
 
-    store_status = hios_vfs_recovery_replay_from_store(
-        store, store_bytes, &binding, &hios_vfs_service_ext4_reader,
-        max_scan_blocks, scan_workspace, scan_workspace_bytes,
-        candidate, 4u, verified, 4u,
-        io_workspace, io_workspace_bytes,
-        hios_vfs_recovery_write_fs_block, hios_vfs_recovery_flush,
-        &hios_vfs_service_block_transport, &replay_result);
-    if (store_status != HIOS_VFS_RECOVERY_STORE_OK ||
-        replay_result.data_blocks_replayed == 0u ||
-        replay_result.ext4_recovery_flag_cleared == 0u)
-        return -108;
+        store_status = hios_vfs_recovery_replay_from_store(
+            store, store_bytes, &binding, &hios_vfs_service_ext4_reader,
+            max_scan_blocks, scan_workspace, scan_workspace_bytes,
+            candidate, 4u, verified, 4u,
+            io_workspace, io_workspace_bytes,
+            hios_vfs_recovery_write_fs_block, hios_vfs_recovery_flush,
+            &hios_vfs_service_block_transport, &replay_result);
+        if (store_status != HIOS_VFS_RECOVERY_STORE_OK ||
+            replay_result.data_blocks_replayed == 0u ||
+            replay_result.ext4_recovery_flag_cleared == 0u)
+            return -108;
+        puts("HIOS_VFS_EXT4_RECOVERY_REPLAY_PASS committed_log=1 recovery_flag_cleared=1");
+    } else {
+        puts("HIOS_VFS_EXT4_CLEAN_JOURNAL_REPLAY_SKIPPED recovery_required=0");
+    }
 
     if (hios_vfs_block_service_recovery_seal(
             &hios_vfs_service_block_transport) != 0)
