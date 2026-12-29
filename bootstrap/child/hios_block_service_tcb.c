@@ -145,12 +145,11 @@ static void hios_block_tcb_make_journal_superblock(
 
 static void hios_block_tcb_make_journal_descriptor(uint8_t *descriptor)
 {
-    uint8_t payload[1024];
+    static const uint8_t payload[] = "hello world!";
+    static const uint8_t zero_chunk[64] = {0u};
     const uint8_t sequence_bytes[4] = {0u, 0u, 0u, 7u};
     const uint8_t zeros[4] = {0u, 0u, 0u, 0u};
     uint8_t uuid[16];
-    memset(payload, 0, sizeof(payload));
-    memcpy(payload, "hello world!", 12u);
     for (size_t i = 0u; i < 16u; ++i) uuid[i] = (uint8_t)(0x10u + i);
     const uint32_t checksum_seed = hios_block_tcb_crc32c(uuid, sizeof(uuid));
     memset(descriptor, 0, 1024u);
@@ -162,7 +161,15 @@ static void hios_block_tcb_make_journal_descriptor(uint8_t *descriptor)
     uint32_t tag_checksum = hios_block_tcb_crc32c_seeded(
         checksum_seed, sequence_bytes, sizeof(sequence_bytes));
     tag_checksum = hios_block_tcb_crc32c_seeded(
-        tag_checksum, payload, sizeof(payload));
+        tag_checksum, payload, sizeof(payload) - 1u);
+    for (size_t remaining = 1024u - (sizeof(payload) - 1u);
+         remaining != 0u;) {
+        const size_t chunk = remaining < sizeof(zero_chunk)
+            ? remaining : sizeof(zero_chunk);
+        tag_checksum = hios_block_tcb_crc32c_seeded(
+            tag_checksum, zero_chunk, chunk);
+        remaining -= chunk;
+    }
     hios_block_tcb_put_be32(descriptor + 20u, tag_checksum);
     memcpy(descriptor + 24u, uuid, sizeof(uuid));
     uint32_t descriptor_checksum = hios_block_tcb_crc32c_seeded(
@@ -259,10 +266,12 @@ static void hios_block_tcb_make_ext4_sector(
             for (uint32_t bit = 23u; bit < 95u; ++bit)
                 sector[bit / 8u] &= (uint8_t)~(1u << (bit % 8u));
         }
-    } else if (fs_block == 4u && half == 0u) {
+    } else if (fs_block == 4u) {
         memset(sector, 0xff, HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
-        sector[5u / 8u] &= (uint8_t)~(1u << (5u % 8u));
-        sector[6u / 8u] &= (uint8_t)~(1u << (6u % 8u));
+        if (half == 0u) {
+            sector[5u / 8u] &= (uint8_t)~(1u << (5u % 8u));
+            sector[6u / 8u] &= (uint8_t)~(1u << (6u % 8u));
+        }
     } else if (fs_block == 5u) {
         uint8_t *table = fs_block_bytes;
         memset(table, 0, sizeof(fs_block_bytes));
@@ -381,6 +390,7 @@ static hios_block_provider_status_t hios_block_tcb_write(
         memcpy(image->volatile_image, buffer, requested_bytes);
     } else if (lba == 18u) {
         /* Journal replay writes the single file-data home block here. */
+        memset(image->volatile_image, 0, sizeof(image->volatile_image));
         memcpy(image->volatile_image, bytes, 16u);
         image->recovery_volatile_flags |=
             HIOS_BLOCK_TCB_RECOVERY_DATA_DURABLE;
