@@ -5527,7 +5527,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         fs_block_service_endpoint != seL4_NoError ||
         fs_block_recovery_endpoint != seL4_NoError ||
         fs_block_write_endpoint != seL4_NoError) {
-        printf("HIOS_SERVICE_ERROR capability_delegation server=%u/%u/%u/%u/%u client=%u/%u/%u/%u/%u vfs=%u/%u fs=%u/%u/%u/%u\\n",
+        printf("HIOS_SERVICE_ERROR capability_delegation server=%u/%u/%u/%u/%u client=%u/%u/%u/%u/%u vfs=%u/%u/%u/%u fs=%u/%u/%u/%u\\n",
                (unsigned)server_req, (unsigned)server_reply, (unsigned)server_monitor,
                (unsigned)server_fault, (unsigned)server_notification,
                (unsigned)client_req, (unsigned)client_reply,
