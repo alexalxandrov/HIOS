@@ -5472,12 +5472,13 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             seL4_CapInitThreadCNode, block_grant->read_endpoint_slot,
             seL4_WordBits, seL4_CapRights_new(1, 0, 0, 1),
             (seL4_Word)HIOS_BLOCK_TCB_VFS_RECOVERY_CLIENT_BADGE);
+    /* The source is already a narrowly-righted, badged endpoint (0xf40).
+       Copy it as-is; seL4 forbids minting a second badge onto a badged cap. */
     const seL4_Error fs_block_write_endpoint =
-        block_grant == NULL ? seL4_NoError : seL4_CNode_Mint(
+        block_grant == NULL ? seL4_NoError : seL4_CNode_Copy(
             fs_cnode, 9, HIOS_CHILD_CNODE_RADIX,
             seL4_CapInitThreadCNode, block_grant->write_endpoint_slot,
-            seL4_WordBits, seL4_CapRights_new(1, 0, 0, 1),
-            (seL4_Word)HIOS_BLOCK_TCB_VFS_WRITE_CLIENT_BADGE);
+            seL4_WordBits, seL4_CapRights_new(1, 0, 0, 1));
     const seL4_Error mint_results[10] = {
         server_req, server_reply, server_monitor, server_fault, server_notification,
         client_req, client_reply, client_monitor, client_fault, client_notification
