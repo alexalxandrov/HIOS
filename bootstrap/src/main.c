@@ -2213,8 +2213,8 @@ static void __attribute__((no_stack_protector)) child_task_entry(void)
 #define HIOS_FS_RPC_ENDPOINT_SLOT 101u
 #define HIOS_FS_SHARED_OWNER_SLOT 102u
 #define HIOS_SERVICE_FS_BASE 103u
-#define HIOS_SERVICE_FS_SLOT_COUNT 29u
-#define HIOS_FS_SHARED_OWNER_VFS_COPY_SLOT 132u
+#define HIOS_SERVICE_FS_SLOT_COUNT 34u
+#define HIOS_FS_SHARED_OWNER_VFS_COPY_SLOT 137u
 
 _Static_assert(HIOS_SERVICE_SERVER_BASE + HIOS_SERVICE_SERVER_SLOT_COUNT <=
                HIOS_SERVICE_CLIENT_BASE,
@@ -2266,7 +2266,7 @@ enum {
 typedef struct {
     seL4_CPtr cnode_slot;
     seL4_CPtr tcb_slot;
-    seL4_CPtr slots[HIOS_SERVICE_VFS_SLOT_COUNT];
+    seL4_CPtr slots[HIOS_SERVICE_FS_SLOT_COUNT];
     seL4_CPtr volume_frame_slots[HIOS_BLOCK_TCB_TOTAL_VOLUME_FRAME_COUNT];
     uint64_t volume_created_mask;
     uint64_t volume_mapped_mask;
@@ -2299,8 +2299,8 @@ typedef struct {
     size_t table_count;
     uint16_t suspend_token;
     uint16_t tcb_delete_token;
-    uint16_t child_slot_tokens[8];
-    uint8_t child_slots_minted_mask;
+    uint16_t child_slot_tokens[9];
+    uint16_t child_slots_minted_mask;
     uint16_t cnode_delete_token;
     uint16_t revoke_token;
     bool tcb_running;
@@ -2310,10 +2310,12 @@ typedef struct {
 
 typedef struct {
     seL4_CPtr read_endpoint_slot;
+    seL4_CPtr write_endpoint_slot;
     seL4_CPtr shared_frame_slot;
     seL4_CPtr shared_frame_copy_slot;
     uint64_t read_session;
     uint64_t recovery_session;
+    uint64_t write_session;
 } hios_vfs_block_grant_t;
 
 static hios_word_t hios_resource_service_id_for_role(seL4_Word role)
@@ -2962,10 +2964,10 @@ static int service_rollback_delete_cap(void *opaque, uintptr_t resource)
 static int service_rollback_delete_child_slot(void *opaque, uintptr_t resource)
 {
     hios_service_context_t *ctx = opaque;
-    if (ctx == NULL || resource == 0 || resource > 8) {
+    if (ctx == NULL || resource == 0 || resource > 9) {
         return -1;
     }
-    const uint8_t bit = (uint8_t)(1u << ((unsigned)resource - 1u));
+    const uint16_t bit = (uint16_t)(1u << ((unsigned)resource - 1u));
     if ((ctx->child_slots_minted_mask & bit) == 0) {
         return 0;
     }
@@ -2977,7 +2979,7 @@ static int service_rollback_delete_child_slot(void *opaque, uintptr_t resource)
                          HIOS_CHILD_CNODE_RADIX) != seL4_NoError) {
         return -1;
     }
-    ctx->child_slots_minted_mask &= (uint8_t)~bit;
+    ctx->child_slots_minted_mask &= (uint16_t)~bit;
     return 0;
 }
 
@@ -3042,7 +3044,7 @@ static int service_transaction_begin(hios_service_context_t *ctx,
     ctx->revoke_token = 0;
     ctx->tcb_running = false;
     ctx->child_slots_minted_mask = 0;
-    for (size_t i = 0u; i < 8u; ++i)
+    for (size_t i = 0u; i < 9u; ++i)
         ctx->child_slot_tokens[i] = 0u;
     ctx->journal_ready = true;
     if (service_reserve_action(ctx, service_rollback_delete_cap,
@@ -3051,15 +3053,17 @@ static int service_transaction_begin(hios_service_context_t *ctx,
         return -1;
     }
     ctx->root_delete_actions |= HIOS_ROLLBACK_DEPENDENCY(ctx->tcb_delete_token);
-    for (seL4_CPtr child_slot = 1; child_slot <= 8; ++child_slot) {
-        /* VFS owns RPC (1) and FS (7); FS owns Block READ (7) and recovery (8). */
+    for (seL4_CPtr child_slot = 1; child_slot <= 9; ++child_slot) {
+        /* VFS owns RPC (1) and FS proxy (7). FS owns receive (1),
+         * Block READ (7), recovery (8), and persistent writer (9). */
         if (ctx->role == HIOS_SERVICE_VFS_ROLE) {
             if (child_slot != 1u && child_slot != 7u)
                 continue;
         } else if (ctx->role == HIOS_SERVICE_FS_ROLE) {
-            if (child_slot != 1u && child_slot != 7u && child_slot != 8u)
+            if (child_slot != 1u && child_slot != 7u &&
+                child_slot != 8u && child_slot != 9u)
                 continue;
-        } else if (child_slot == 8u) {
+        } else if (child_slot >= 8u) {
             continue;
         }
         if (service_reserve_action(ctx, service_rollback_delete_child_slot,
@@ -3471,7 +3475,7 @@ static int service_set_dependencies(hios_service_context_t *ctx)
     const uint64_t tcb_delete_dependency = ctx->tcb_delete_token == 0 ? 0 :
         HIOS_ROLLBACK_DEPENDENCY(ctx->tcb_delete_token);
     uint64_t child_slot_dependencies = 0;
-    for (size_t i = 0; i < 8; ++i) {
+    for (size_t i = 0; i < 9; ++i) {
         if (ctx->child_slot_tokens[i] != 0) {
             child_slot_dependencies |=
                 HIOS_ROLLBACK_DEPENDENCY(ctx->child_slot_tokens[i]);
@@ -4902,9 +4906,11 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         (block_grant != NULL &&
          (block_grant->read_endpoint_slot == (seL4_CPtr)-1 ||
           block_grant->shared_frame_slot == (seL4_CPtr)-1 ||
+          block_grant->write_endpoint_slot == (seL4_CPtr)-1 ||
           block_grant->shared_frame_copy_slot == (seL4_CPtr)-1 ||
           block_grant->read_session == 0u ||
-          block_grant->recovery_session == 0u)) ||
+          block_grant->recovery_session == 0u ||
+          block_grant->write_session == 0u)) ||
         server_state->role != HIOS_SERVICE_SERVER_ROLE ||
         client_state->role != HIOS_SERVICE_CLIENT_ROLE ||
         server_state->state != HIOS_SUPERVISOR_STOPPED ||
@@ -5384,6 +5390,12 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             seL4_CapInitThreadCNode, block_grant->read_endpoint_slot,
             seL4_WordBits, seL4_CapRights_new(1, 0, 0, 1),
             (seL4_Word)HIOS_BLOCK_TCB_VFS_RECOVERY_CLIENT_BADGE);
+    const seL4_Error fs_block_write_endpoint =
+        block_grant == NULL ? seL4_NoError : seL4_CNode_Mint(
+            fs_cnode, 9, HIOS_CHILD_CNODE_RADIX,
+            seL4_CapInitThreadCNode, block_grant->write_endpoint_slot,
+            seL4_WordBits, seL4_CapRights_new(1, 0, 0, 1),
+            (seL4_Word)HIOS_BLOCK_TCB_VFS_WRITE_CLIENT_BADGE);
     const seL4_Error mint_results[10] = {
         server_req, server_reply, server_monitor, server_fault, server_notification,
         client_req, client_reply, client_monitor, client_fault, client_notification
@@ -5415,7 +5427,10 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         fs.child_slots_minted_mask |= (uint8_t)(1u << 6);
     if (block_grant != NULL &&
         fs_block_recovery_endpoint == seL4_NoError)
-        fs.child_slots_minted_mask |= (uint8_t)(1u << 7);
+        fs.child_slots_minted_mask |= (uint16_t)(1u << 7);
+    if (block_grant != NULL &&
+        fs_block_write_endpoint == seL4_NoError)
+        fs.child_slots_minted_mask |= (uint16_t)(1u << 8);
     if (server_req != seL4_NoError || server_reply != seL4_NoError ||
         server_monitor != seL4_NoError || server_fault != seL4_NoError ||
         server_notification != seL4_NoError ||
@@ -5428,7 +5443,8 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         vfs_fs_service_endpoint != seL4_NoError ||
         fs_server_endpoint != seL4_NoError ||
         fs_block_service_endpoint != seL4_NoError ||
-        fs_block_recovery_endpoint != seL4_NoError) {
+        fs_block_recovery_endpoint != seL4_NoError ||
+        fs_block_write_endpoint != seL4_NoError) {
         printf("HIOS_SERVICE_ERROR capability_delegation server=%u/%u/%u/%u/%u client=%u/%u/%u/%u/%u\n",
                (unsigned)server_req, (unsigned)server_reply, (unsigned)server_monitor,
                (unsigned)server_fault, (unsigned)server_notification,
@@ -7211,10 +7227,12 @@ static int run_block_service_tcb_experiment(
     };
     const hios_vfs_block_grant_t vfs_block_grant = {
         .read_endpoint_slot = root_slots + BLOCK_ROOT_ENDPOINT,
+        .write_endpoint_slot = root_slots + BLOCK_ROOT_VFS_WRITE_CLIENT_ENDPOINT,
         .shared_frame_slot = root_slots + BLOCK_ROOT_SHARED_OWNER,
         .shared_frame_copy_slot = root_slots + BLOCK_ROOT_VFS_SHARED_COPY,
         .read_session = shared->vfs_read_session,
-        .recovery_session = shared->vfs_recovery_session
+        .recovery_session = shared->vfs_recovery_session,
+        .write_session = shared->vfs_write_session
     };
     if (run_two_service_ipc_experiment(
             bootinfo, endpoint_source_slot, cnode_source_slot,
