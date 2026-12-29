@@ -1244,7 +1244,7 @@ hios_ext4_status_t hios_ext4_create_directory(
         group_desc+EXT4_GD_USED_DIRS_OFFSET);
     if((read_le16(root_inode)&UINT16_C(0xf000))!=
             (EXT4_MODE_DIRECTORY&UINT16_C(0xf000))||
-       root_links<2u||root_links==UINT16_MAX||
+       root_links<2u||root_links==(uint16_t)0xffffu||
        read_le16(super+0x38u)!=EXT4_MAGIC||
        (read_le32(super+EXT4_SB_INCOMPAT_OFFSET)&EXT4_RECOVER)!=0u||
        read_le32(super+EXT4_SB_FREE_BLOCKS_OFFSET)!=volume->free_block_count||
