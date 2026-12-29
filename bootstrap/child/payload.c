@@ -422,6 +422,8 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(
 
     if (expected_page_cookie == HIOS_VFS_CLIENT_PAGE_COOKIE_2 &&
         shared->block_service_marker ==
+            HIOS_VFS_RPC_EXT4_RECOVERY_REPLAY_PASS_MARKER &&
+        shared->legacy[5] ==
             HIOS_VFS_RPC_EXT4_RUNTIME_MOUNT_READ_PASS_MARKER) {
         static const char created[] = "create-data";
         static const char written[] = "write-data";
