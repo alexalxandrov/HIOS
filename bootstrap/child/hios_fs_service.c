@@ -62,6 +62,13 @@ static uint8_t *hios_fs_service_journal_super;
 static hios_jbd2_plan_entry_t *hios_fs_service_writer_candidate;
 static hios_jbd2_plan_entry_t *hios_fs_service_writer_verified;
 static uint8_t hios_fs_service_writer_ready;
+
+static void hios_fs_debug_marker(const char *text)
+{
+    if (text == NULL) return;
+    while (*text != '\0') seL4_DebugPutChar(*text++);
+    seL4_DebugPutChar('\n');
+}
 static int hios_fs_service_cspace_valid(seL4_Word block_session)
 {
     for (seL4_Word slot = 0;
@@ -499,7 +506,7 @@ static int hios_fs_service_ext4_mount(
     if (hios_fs_service_writer_transport.session == 0u ||
         hios_vfs_block_service_info(&hios_fs_service_writer_transport) != 0)
         return -111;
-    puts("HIOS_FS_BLOCK_WRITER_SESSION_READY rights=READ+WRITE+FLUSH badge=0xf40");
+    hios_fs_debug_marker("HIOS_FS_BLOCK_WRITER_SESSION_READY rights=READ+WRITE+FLUSH badge=0xf40");
 
     hios_jbd2_plan_entry_t *writer_candidate =
         (hios_jbd2_plan_entry_t *)((uint8_t *)io_workspace +
@@ -528,7 +535,7 @@ static int hios_fs_service_ext4_mount(
     if (backend_status != HIOS_VFS_OK)
         return -112;
     hios_fs_service_writer_ready = 1u;
-    puts("HIOS_FS_WRITABLE_EXT4_BACKEND_READY private_workspace=1 manifests=2 replacement_buffer=1");
+    hios_fs_debug_marker("HIOS_FS_WRITABLE_EXT4_BACKEND_READY private_workspace=1 manifests=2 replacement_buffer=1");
 
     return 0;
 }
@@ -591,7 +598,7 @@ static hios_vfs_status_t hios_fs_service_remount_clean(void)
     if (backend_status != HIOS_VFS_OK)
         return backend_status;
 
-    puts("HIOS_FS_RUNTIME_REMOUNT_PASS clean=1 writer_session_retained=1");
+    hios_fs_debug_marker("HIOS_FS_RUNTIME_REMOUNT_PASS clean=1 writer_session_retained=1");
     return HIOS_VFS_OK;
 }
 #define HIOS_FS_RPC_SHARED_VADDR ((uintptr_t)0x00720000u)
