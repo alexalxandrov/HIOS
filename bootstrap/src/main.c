@@ -831,7 +831,6 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
     ctx->tcb_slot = tcb_slot;
     hios_rollback_init(&ctx->journal);
     ctx->staging_frame_unmap_token = 0;
-    ctx->stack_pair_mapped_mask = 0u;
     ctx->frame_unmap_actions = 0;
     ctx->table_unmap_actions = 0;
     ctx->delete_actions = 0;
