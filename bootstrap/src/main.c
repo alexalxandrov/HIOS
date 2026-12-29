@@ -2842,6 +2842,48 @@ static int service_rollback_unmap_rx_frames(void *opaque, uintptr_t resource)
     return 0;
 }
 
+/* The Block volume is backed by root-owned frames mapped into the Block TCB.
+ * One grouped unmap and one grouped delete action keep the rollback journal
+ * bounded while the masks make partially completed cleanup retry-safe. */
+static int service_rollback_unmap_block_volume(
+    void *opaque, uintptr_t resource)
+{
+    (void)resource;
+    hios_service_context_t *ctx = opaque;
+    if (ctx == NULL) return -1;
+    for (size_t i = 0u; i < HIOS_BLOCK_TCB_TOTAL_VOLUME_FRAME_COUNT; ++i) {
+        const uint64_t bit = UINT64_C(1) << i;
+        if ((ctx->volume_mapped_mask & bit) == 0u) continue;
+        if (seL4_X86_Page_Unmap(ctx->volume_frame_slots[i]) != seL4_NoError)
+            return -1;
+        ctx->volume_mapped_mask &= ~bit;
+    }
+    return 0;
+}
+
+static int service_rollback_delete_block_volume(
+    void *opaque, uintptr_t resource)
+{
+    (void)resource;
+    hios_service_context_t *ctx = opaque;
+    if (ctx == NULL) return -1;
+    for (size_t i = 0u; i < HIOS_BLOCK_TCB_TOTAL_VOLUME_FRAME_COUNT; ++i) {
+        const uint64_t bit = UINT64_C(1) << i;
+        if ((ctx->volume_created_mask & bit) == 0u) continue;
+        const seL4_CPtr slot = ctx->volume_frame_slots[i];
+        if (seL4_DebugCapIdentify(slot) != HIOS_CAP_TAG_NULL &&
+            seL4_CNode_Delete(seL4_CapInitThreadCNode,
+                              slot, seL4_WordBits) != seL4_NoError)
+            return -1;
+        if (hios_resource_release(
+                &hios_resource_ledger, HIOS_RESOURCE_BLOCK_ID,
+                HIOS_RESOURCE_FRAMES, 1u) != HIOS_RESOURCE_STATUS_OK)
+            return -1;
+        ctx->volume_created_mask &= ~bit;
+    }
+    return 0;
+}
+
 /* One rollback action owns both adjacent stack mappings. The mask makes
  * partial unmap failures retryable without repeating successful unmaps. */
 static int service_zero_dispatch(
@@ -2978,6 +3020,10 @@ static int service_transaction_begin(hios_service_context_t *ctx,
     ctx->staging_frame_unmap_token = 0u;
     ctx->rx_frame_unmap_token = 0u;
     ctx->rx_frame_mapped_mask = 0u;
+    ctx->volume_unmap_token = 0u;
+    ctx->volume_delete_token = 0u;
+    ctx->volume_created_mask = 0u;
+    ctx->volume_mapped_mask = 0u;
     ctx->frame_unmap_actions = 0;
     ctx->table_unmap_actions = 0;
     ctx->vspace_delete_actions = 0;
@@ -3508,6 +3554,60 @@ static int service_retype_dispatch(
     }
     return retype_service_object_accounted(source, object_type, size_bits,
         destination, name, ctx->resource_service_id, kind, amount);
+}
+
+static int service_retype_block_volume_frames(
+    hios_service_context_t *ctx, seL4_CPtr source,
+    seL4_CPtr first_destination)
+{
+    if (ctx == NULL || ctx->resource_service_id != HIOS_RESOURCE_BLOCK_ID ||
+        ctx->volume_delete_token != 0u)
+        return -1;
+    if (service_reserve_action(ctx, service_rollback_delete_block_volume,
+                               0u, &ctx->volume_delete_token) != 0)
+        return -1;
+    ctx->vspace_delete_actions |=
+        HIOS_ROLLBACK_DEPENDENCY(ctx->volume_delete_token);
+    for (size_t i = 0u; i < HIOS_BLOCK_TCB_TOTAL_VOLUME_FRAME_COUNT; ++i) {
+        const uint64_t bit = UINT64_C(1) << i;
+        const seL4_CPtr destination = first_destination + (seL4_CPtr)i;
+        ctx->volume_frame_slots[i] = destination;
+        const int status = retype_service_object_accounted(
+            source, seL4_X86_4K, 0u, destination, "block_volume_frame",
+            HIOS_RESOURCE_BLOCK_ID, HIOS_RESOURCE_FRAMES, 1u);
+        if (seL4_DebugCapIdentify(destination) != HIOS_CAP_TAG_NULL)
+            ctx->volume_created_mask |= bit;
+        if (status != 0) return -1;
+    }
+    return 0;
+}
+
+static int service_map_block_volume_frames(
+    hios_service_context_t *ctx, seL4_CPtr vspace)
+{
+    if (ctx == NULL || ctx->volume_created_mask !=
+            ((UINT64_C(1) << HIOS_BLOCK_TCB_TOTAL_VOLUME_FRAME_COUNT) - 1u) ||
+        ctx->volume_unmap_token != 0u)
+        return -1;
+    if (service_reserve_action(ctx, service_rollback_unmap_block_volume,
+                               0u, &ctx->volume_unmap_token) != 0)
+        return -1;
+    ctx->frame_unmap_actions |=
+        HIOS_ROLLBACK_DEPENDENCY(ctx->volume_unmap_token);
+    for (size_t i = 0u; i < HIOS_BLOCK_TCB_TOTAL_VOLUME_FRAME_COUNT; ++i) {
+        const uint64_t bit = UINT64_C(1) << i;
+        const uintptr_t base = i < HIOS_BLOCK_TCB_VOLUME_FRAME_COUNT
+            ? HIOS_BLOCK_TCB_VOLUME_VOLATILE_VADDR
+            : HIOS_BLOCK_TCB_VOLUME_DURABLE_VADDR;
+        const size_t page_index = i < HIOS_BLOCK_TCB_VOLUME_FRAME_COUNT
+            ? i : i - HIOS_BLOCK_TCB_VOLUME_FRAME_COUNT;
+        const seL4_Word vaddr = (seL4_Word)(base + page_index * 4096u);
+        if (map_child_frame(ctx->volume_frame_slots[i], vspace, vaddr,
+                            seL4_ReadWrite, "block_volume_ram") != 0)
+            return -1;
+        ctx->volume_mapped_mask |= bit;
+    }
+    return 0;
 }
 
 static int service_map_dispatch(
