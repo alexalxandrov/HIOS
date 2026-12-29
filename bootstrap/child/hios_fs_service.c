@@ -499,6 +499,7 @@ static int hios_fs_service_ext4_mount(
     if (hios_fs_service_writer_transport.session == 0u ||
         hios_vfs_block_service_info(&hios_fs_service_writer_transport) != 0)
         return -111;
+    puts("HIOS_FS_BLOCK_WRITER_SESSION_READY rights=READ+WRITE+FLUSH badge=0xf40");
 
     hios_jbd2_plan_entry_t *writer_candidate =
         (hios_jbd2_plan_entry_t *)((uint8_t *)io_workspace +
@@ -527,6 +528,7 @@ static int hios_fs_service_ext4_mount(
     if (backend_status != HIOS_VFS_OK)
         return -112;
     hios_fs_service_writer_ready = 1u;
+    puts("HIOS_FS_WRITABLE_EXT4_BACKEND_READY private_workspace=1 manifests=2 replacement_buffer=1");
 
     return 0;
 }
