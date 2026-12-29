@@ -626,7 +626,6 @@ static int hios_vfs_service_ext4_mount(
             replay_result.ext4_recovery_flag_cleared == 0u)
             return -108;
     }
-    }
 
     if (hios_vfs_block_service_recovery_seal(
             &hios_vfs_service_block_transport) != 0)
