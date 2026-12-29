@@ -4592,7 +4592,7 @@ static int run_persistent_supervisor_tcb_experiment(
     }
 
     const untyped_candidate_t supervisor_source =
-        select_ram_untyped_inventory(bootinfo, 17,
+        select_ram_untyped_inventory(bootinfo, 18,
                                     hios_used_untyped_caps,
                                     hios_used_untyped_count);
     if (!supervisor_source.found || supervisor_source.descriptor.isDevice) {
@@ -5130,9 +5130,9 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         }
     }
     const untyped_candidate_t server_source =
-        select_ram_untyped_inventory(bootinfo, 17, excluded_caps, excluded_count);
+        select_ram_untyped_inventory(bootinfo, 18, excluded_caps, excluded_count);
     if (!server_source.found || server_source.descriptor.isDevice) {
-        puts("HIOS_SERVICE_ERROR no_server_128k_ram_untyped");
+        puts("HIOS_SERVICE_ERROR no_server_256k_ram_untyped");
         return -1;
     }
     if (remember_untyped_source(server_source.cap) != 0 ||
@@ -5140,9 +5140,9 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     excluded_caps[excluded_count++] = server_source.cap;
 
     const untyped_candidate_t client_source =
-        select_ram_untyped_inventory(bootinfo, 17, excluded_caps, excluded_count);
+        select_ram_untyped_inventory(bootinfo, 18, excluded_caps, excluded_count);
     if (!client_source.found || client_source.descriptor.isDevice) {
-        puts("HIOS_SERVICE_ERROR no_client_128k_ram_untyped");
+        puts("HIOS_SERVICE_ERROR no_client_256k_ram_untyped");
         return -1;
     }
     if (remember_untyped_source(client_source.cap) != 0 ||
