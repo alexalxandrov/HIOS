@@ -69,6 +69,10 @@ hios_rollback_status_t hios_rollback_set_dependencies(
 hios_rollback_status_t hios_rollback_mark_complete(
     hios_rollback_journal_t *journal, uint16_t token);
 
+/* Re-arm a completed action for a new instance of the same inverse operation. */
+hios_rollback_status_t hios_rollback_rearm(
+    hios_rollback_journal_t *journal, uint16_t token, uintptr_t resource);
+
 /*
  * Run ready pending actions in reverse registration order. Each callback is
  * attempted at most once per call. Failed actions remain pending; dependent
