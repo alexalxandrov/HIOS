@@ -1,3 +1,30 @@
+## 2026-12-29 — FS-06 capability-safe writable VFS: IN PROGRESS (runtime architecture gate open)
+
+Implementation branch: `feature/fs01-isolated-vfs-20261227`.  
+Exact inspected HEAD: `bec8c0d86fb03fb6ae7384deefc50cb386da1e2d`.  
+Draft PR: [#120](https://github.com/alexalxandrov/HIOS/pull/120) (open; not merged).
+
+### Completed implementation and host evidence
+
+- VFS RPC v2 exposes CREATE, MKDIR, WRITE, APPEND, TRUNCATE, RENAME, UNLINK, RMDIR and SYNC, with explicit open modes and rights.
+- Client sessions are bound to a mount generation. File/directory handles are bound to their owner session and generation; revocation invalidates the session and closes its handles. Namespace checks reject protected paths, mount-root mutation and cross-mount rename. Per-client open-object and request-size bounds are enforced.
+- The disposable host integration exercises the writable VFS RPC through the HIOS ext4/JBD2 backend, including create/write/readback/append/truncate/rename/delete/directory operations and sync. It is host-side evidence, not a runtime FS-service TCB.
+- Exact inspected-head Storage Host Core run [#52512809652](https://github.com/alexalxandrov/HIOS/actions/runs/52512809652): **PASS**; ASan/UBSan passed; CMake/CTest **20/20** passed; `HIOS_VFS_RW_RPC_TEST checks=57 failures=0`; the ext4/JBD2 write suite reported **716 checks** and its durability/fault matrices passed.
+- Exact inspected-head QEMU run [#52512809477](https://github.com/alexalxandrov/HIOS/actions/runs/52512809477): **PASS**, 10/10 cold boots and current bootstrap/service lifecycle checks.
+- Exact inspected-head UEFI/GRUB2/OVMF run [#52512809688](https://github.com/alexalxandrov/HIOS/actions/runs/52512809688): **PASS**, 10/10 cold boots and framebuffer readback.
+- Python [#52512809530](https://github.com/alexalxandrov/HIOS/actions/runs/52512809530), Resource Accounting [#52512809508](https://github.com/alexalxandrov/HIOS/actions/runs/52512809508), and hosted workflow lint [#52512809506](https://github.com/alexalxandrov/HIOS/actions/runs/52512809506): **PASS**. The X64 formal proof checkpoint was skipped; no formal-verification claim is made.
+
+### Blocking acceptance gaps — do not mark FS-06 COMPLETE
+
+1. **No separate filesystem service TCB exists.** `bootstrap/child/hios_vfs_service.c` still initializes and invokes the ext4/JBD2 parser, recovery path and ext4 VFS backend in the VFS TCB. The child payload CMake target links the filesystem parser/backend into that same payload. This violates the FS-06 requirement that VFS only enforce namespace/session policy and route requests to an isolated FS service TCB.
+2. **The live VFS block session is read-only.** The QEMU VFS uses the Block Service READ+INFO session (badge `0xd20`). Its temporary recovery/write session is separately sealed/revoked after recovery. The live runtime path does not expose ordinary writable VFS requests through a dedicated FS-service Block capability.
+3. **The runtime volume fixture is not a writable filesystem image.** `bootstrap/child/hios_block_service_tcb.c` synthesizes a 96-filesystem-block ext4 fixture. Its own comment identifies it as read-only, without a journal allocator or writable metadata path; the provider write callback accepts only bounded recovery-test transitions. Host-side writable ext4 tests do not change this runtime property.
+4. A separate FS service therefore still needs its own CSpace/VSpace, TCB lifecycle and rollback/resource accounting; a versioned VFS↔FS IPC contract; dedicated Block Service RW+FLUSH session/capabilities; and a disposable runtime image/provider that can sustain ext4/JBD2 mutations. QEMU tests must then prove the request path VFS→FS→Block, denied cross-client authority, session revocation, durable write/readback, remount recovery, fault cleanup and stale-generation rejection.
+
+**FS-06 status: IN PROGRESS.** The host-side VFS RPC and backend integration are substantial and tested, but the isolated filesystem TCB and writable runtime storage path are not implemented. Do not update the phase count or claim closure until the remaining acceptance gaps pass on one exact final commit. No physical storage, NVMe, DMA/IRQ/MMIO/PCI, EFI or firmware operation is part of this work.
+
+---
+
 ## 2026-12-29 — FS-05 bounded ext4/JBD2 backend: COMPLETE
 
 Implementation branch: `feature/fs01-isolated-vfs-20261227`.  
