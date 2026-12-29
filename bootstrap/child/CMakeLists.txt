@@ -11,6 +11,7 @@ add_executable(hios-child-payload payload.c hios_supervisor_state.c hios_vfs_ser
     ../../services/storage/src/hios_block_service.c
     ../../services/storage/src/hios_block.c
     ../../services/storage/src/hios_ext4.c
+    ../../services/storage/src/hios_jbd2.c
     ../../services/vfs/src/hios_vfs_namespace.c
     ../../services/vfs/src/hios_vfs_rpc.c
     ../../services/vfs/src/hios_vfs_ext4_backend.c
@@ -30,6 +31,7 @@ set_source_files_properties(
     ../../services/storage/src/hios_block_service.c
     ../../services/storage/src/hios_block.c
     ../../services/storage/src/hios_ext4.c
+    ../../services/storage/src/hios_jbd2.c
     ../../services/vfs/src/hios_vfs_namespace.c
     ../../services/vfs/src/hios_vfs_rpc.c
     ../../services/vfs/src/hios_vfs_ext4_backend.c
