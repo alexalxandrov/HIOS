@@ -5678,6 +5678,10 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             }
             seL4_Yield();
         }
+        /* Preserve diagnostics while the observer mapping is still live.
+         * The page is unmapped immediately below; dereferencing fs_startup
+         * after that point faults in the root task at staging VA 0x590000. */
+        const uint64_t fs_ready_marker = fs_startup->ready_marker;
         if (service_unmap_frame_now(&fs, fs_shared_owner_vfs_copy,
                 fs_startup_mapping_token, "fs_startup_status_ro") != 0) {
             puts("HIOS_FS_SERVICE_ERROR startup_observer_unmap");
@@ -5686,7 +5690,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         if (fs_ready == 0u) {
             printf("HIOS_FS_SERVICE_ERROR not_ready status=%d marker=0x%llx\\n",
                    (int)fs_start_status,
-                   (unsigned long long)fs_startup->ready_marker);
+                   (unsigned long long)fs_ready_marker);
             HIOS_SERVICE_FAIL_CLEANUP();
         }
         if (service_track_frame_map(&vfs, fs_shared_owner_vfs_copy,
