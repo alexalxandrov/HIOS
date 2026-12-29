@@ -2194,6 +2194,33 @@ static void __attribute__((no_stack_protector)) child_task_entry(void)
 #define HIOS_SERVICE_SERVER_SLOT_COUNT 23u
 #define HIOS_SERVICE_CLIENT_SLOT_COUNT 22u
 #define HIOS_SERVICE_VFS_SLOT_COUNT 25u
+#define HIOS_SERVICE_NOTIFICATION_SLOT 53u
+#define HIOS_VFS_RPC_ENDPOINT_SLOT 54u
+#define HIOS_VFS_CNODE_SLOT 55u
+#define HIOS_VFS_TCB_SLOT 56u
+#define HIOS_VFS_SHARED_OWNER_SLOT 92u
+#define HIOS_VFS_STALE_HANDLE_SLOT 93u
+#define HIOS_VFS_SHARED_OWNER_2_SLOT 94u
+#define HIOS_VFS_SHARED_OWNER_2_VFS_SLOT 95u
+
+_Static_assert(HIOS_SERVICE_SERVER_BASE + HIOS_SERVICE_SERVER_SLOT_COUNT <=
+               HIOS_SERVICE_CLIENT_BASE,
+               "server CSpace range overlaps client range");
+_Static_assert(HIOS_SERVICE_CLIENT_BASE + HIOS_SERVICE_CLIENT_SLOT_COUNT <=
+               HIOS_SERVICE_NOTIFICATION_SLOT,
+               "client CSpace range overlaps VFS bootstrap caps");
+_Static_assert(HIOS_VFS_TCB_SLOT + 1u <= HIOS_SERVICE_VFS_BASE,
+               "VFS bootstrap caps overlap VFS service range");
+_Static_assert(HIOS_SERVICE_VFS_BASE + HIOS_SERVICE_VFS_SLOT_COUNT <=
+               HIOS_VFS_SHARED_OWNER_SLOT,
+               "VFS service range overlaps VFS owner caps");
+_Static_assert(HIOS_VFS_SHARED_OWNER_2_VFS_SLOT + 1u <=
+               HIOS_SERVICE_SLOT_BLOCK,
+               "VFS owner caps exceed root service reservation");
+_Static_assert(HIOS_SERVICE_SERVER_SLOT_COUNT <= HIOS_SERVICE_VFS_SLOT_COUNT &&
+               HIOS_SERVICE_CLIENT_SLOT_COUNT <= HIOS_SERVICE_VFS_SLOT_COUNT,
+               "service slot array is too small for role-specific layout");
+
 #define HIOS_SERVICE_NOTIFICATION_TAG_SHIFT 8u
 #define HIOS_SERVICE_NOTIFICATION_CLIENT_BADGE ((seL4_Word)0xc33u)
 #define HIOS_SERVICE_STATUS_OK ((seL4_Word)0u)
@@ -4749,14 +4776,14 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     const seL4_CPtr shared_owner = block + 7;
     /* One event endpoint receives normal supervisor messages and TCB faults. */
     const seL4_CPtr fault_endpoint_slot = monitor_endpoint;
-    const seL4_CPtr notification_slot = block + 53;
-    const seL4_CPtr vfs_endpoint = block + 54;
-    const seL4_CPtr vfs_cnode = block + 55;
-    const seL4_CPtr vfs_tcb = block + 56;
-    const seL4_CPtr vfs_shared_owner = block + 92;
-    const seL4_CPtr stale_handle_slot = block + 93;
-    const seL4_CPtr vfs_shared_owner_2 = block + 94;
-    const seL4_CPtr vfs_shared_owner_2_vfs = block + 95;
+    const seL4_CPtr notification_slot = block + HIOS_SERVICE_NOTIFICATION_SLOT;
+    const seL4_CPtr vfs_endpoint = block + HIOS_VFS_RPC_ENDPOINT_SLOT;
+    const seL4_CPtr vfs_cnode = block + HIOS_VFS_CNODE_SLOT;
+    const seL4_CPtr vfs_tcb = block + HIOS_VFS_TCB_SLOT;
+    const seL4_CPtr vfs_shared_owner = block + HIOS_VFS_SHARED_OWNER_SLOT;
+    const seL4_CPtr stale_handle_slot = block + HIOS_VFS_STALE_HANDLE_SLOT;
+    const seL4_CPtr vfs_shared_owner_2 = block + HIOS_VFS_SHARED_OWNER_2_SLOT;
+    const seL4_CPtr vfs_shared_owner_2_vfs = block + HIOS_VFS_SHARED_OWNER_2_VFS_SLOT;
 
     if (retype_service_object_accounted(control_source.cap,seL4_EndpointObject,0,request_endpoint,"request_endpoint",HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_ENDPOINTS,1)!=0 ||
         retype_service_object_accounted(control_source.cap,seL4_EndpointObject,0,response_endpoint,"response_endpoint",HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_ENDPOINTS,1)!=0 ||
