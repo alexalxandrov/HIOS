@@ -68,7 +68,7 @@ int main(void) {
      * registry entries. These tests cover lifecycle policy, not a physical
      * storage backend or a complete filesystem service qualification.
      */
-    CHECK(HIOS_SUPERVISOR_MAX_SERVICES == 5u);
+    CHECK(HIOS_SUPERVISOR_MAX_SERVICES == 6u);
     CHECK(HIOS_SUPERVISOR_SERVICE_DISPLAY_ID == 3u);
     CHECK(call(&r,4,3,0,0,8,0,0,HIOS_SUPERVISOR_ACTION_NONE)==0);
     CHECK(call(&r,2,3,1,1,0,1,1,HIOS_SUPERVISOR_ACTION_NONE)==0);
