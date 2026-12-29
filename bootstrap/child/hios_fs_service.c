@@ -494,6 +494,27 @@ static int hios_fs_service_ext4_mount(
         hios_fs_service_ext4_volume.recovery_required != 0u)
         return -110;
 
+    /*
+     * The first journal reader was opened before recovery replay and carries
+     * the old on-disk recovery_required bit in its borrowed volume snapshot.
+     * Reopen it only after the clean mount so writer validation uses the
+     * post-recovery superblock and journal state.
+     */
+    ext4_status = hios_ext4_journal_reader_open(
+        &hios_fs_service_block_device, 0u,
+        hios_fs_service_block_transport.volume_block_count,
+        journal_super, HIOS_JBD2_SUPERBLOCK_BYTES,
+        reader_workspace, reader_workspace_bytes,
+        &hios_fs_service_ext4_reader);
+    if (ext4_status != HIOS_EXT4_OK ||
+        hios_fs_service_ext4_reader.volume.recovery_required != 0u ||
+        hios_fs_service_ext4_reader.volume.filesystem_block_count !=
+            hios_fs_service_ext4_volume.filesystem_block_count ||
+        memcmp(hios_fs_service_ext4_reader.volume.uuid,
+               hios_fs_service_ext4_volume.uuid,
+               sizeof(hios_fs_service_ext4_volume.uuid)) != 0)
+        return -113;
+
     /* Establish a separate, long-lived RW+FLUSH session only after recovery
      * has been sealed. It never inherits the recovery endpoint or its badge. */
     memset(&hios_fs_service_writer_transport, 0,
@@ -580,6 +601,23 @@ static hios_vfs_status_t hios_fs_service_remount_clean(void)
         &hios_fs_service_ext4_volume);
     if (ext4_status != HIOS_EXT4_OK ||
         hios_fs_service_ext4_volume.recovery_required != 0u)
+        return HIOS_VFS_CORRUPT;
+
+    /* Refresh the borrowed journal-reader snapshot after clean remount. */
+    ext4_status = hios_ext4_journal_reader_open(
+        &hios_fs_service_block_device, 0u,
+        hios_fs_service_block_transport.volume_block_count,
+        hios_fs_service_journal_super, HIOS_JBD2_SUPERBLOCK_BYTES,
+        hios_fs_service_reader_workspace,
+        hios_fs_service_reader_workspace_bytes,
+        &hios_fs_service_ext4_reader);
+    if (ext4_status != HIOS_EXT4_OK ||
+        hios_fs_service_ext4_reader.volume.recovery_required != 0u ||
+        hios_fs_service_ext4_reader.volume.filesystem_block_count !=
+            hios_fs_service_ext4_volume.filesystem_block_count ||
+        memcmp(hios_fs_service_ext4_reader.volume.uuid,
+               hios_fs_service_ext4_volume.uuid,
+               sizeof(hios_fs_service_ext4_volume.uuid)) != 0)
         return HIOS_VFS_CORRUPT;
 
     const hios_vfs_status_t backend_status = hios_vfs_ext4_backend_init_rw(
@@ -695,15 +733,17 @@ void hios_fs_service_loop(seL4_Word generation,seL4_Word flags)
   store,4096u,(void *)(uintptr_t)HIOS_FS_SERVICE_PRIVATE_WORKSPACE_VADDR,4096u,
   (void *)(uintptr_t)HIOS_FS_SERVICE_PRIVATE_IO_VADDR,4096u);
  if(mounted!=0)hios_fs_rpc_fail(page,mounted);
- hios_fs_active_ops=hios_vfs_ext4_backend_rw_core(&hios_fs_service_ext4_backend_context);
+ hios_fs_active_ops=hios_vfs_ext4_backend_rw(&hios_fs_service_ext4_backend_context);
  hios_fs_active_context=&hios_fs_service_ext4_backend_context;
- /* The bounded runtime adapter intentionally exposes STAT/READ,
-  * CREATE/WRITE and SYNC. The host VFS policy core exercises the broader
-  * MKDIR/APPEND/TRUNCATE/RENAME/UNLINK/RMDIR contract independently. Do not
-  * require callbacks that are deliberately absent from rw_core_ops. */
+ /* Expose the complete bounded writable profile only behind the isolated
+  * filesystem TCB. VFS still enforces per-session rights and mount scope. */
  if(!hios_fs_active_ops||!hios_fs_active_ops->stat||!hios_fs_active_ops->read||
-    !hios_fs_active_ops->create||!hios_fs_active_ops->write||
-    !hios_fs_active_ops->sync)
+    !hios_fs_active_ops->opendir||!hios_fs_active_ops->readdir||
+    !hios_fs_active_ops->closedir||!hios_fs_active_ops->create||
+    !hios_fs_active_ops->mkdir||!hios_fs_active_ops->write||
+    !hios_fs_active_ops->append||!hios_fs_active_ops->truncate||
+    !hios_fs_active_ops->rename||!hios_fs_active_ops->unlink||
+    !hios_fs_active_ops->rmdir||!hios_fs_active_ops->sync)
   hios_fs_rpc_fail(page,-2002);
  page->status=HIOS_VFS_OK;page->ready_marker=HIOS_FS_RPC_READY_MARKER;
  __asm__ volatile("mfence" ::: "memory");
