@@ -127,6 +127,41 @@ static int test_blank_format_offline_check_and_readonly_mount(void)
     CHECK(io.writes==writes_before);
     return 0;
 }
+static int test_small_ram_volume_journal_profile(void)
+{
+    hios_block_device_t device=make_device();
+    format_io_t io;
+    uint8_t format_workspace[FORMAT_BLOCK_SIZE*6u];
+    uint8_t check_workspace[FORMAT_BLOCK_SIZE*4u];
+    uint8_t journal_super[HIOS_JBD2_SUPERBLOCK_BYTES];
+    uint8_t uuid[16];
+    uint64_t block_count=0u;
+    hios_ext4_journal_reader_t reader;
+    hios_ext4_volume_t volume;
+    hios_ext4_audit_result_t audit;
+    memset(disk,0,sizeof(disk));
+    memset(&io,0,sizeof(io));
+    memset(uuid,0x6du,sizeof(uuid));
+
+    CHECK(hios_ext4_format_blank_profile(
+        &device,PARTITION_START,192u,uuid,16u,
+        memory_write_fs_block,memory_flush,&io,format_workspace,
+        sizeof(format_workspace),&block_count)==HIOS_EXT4_OK);
+    CHECK(block_count==96u);
+    CHECK(io.flushes==2u);
+    CHECK(hios_ext4_check_clean(
+        &device,PARTITION_START,192u,check_workspace,
+        sizeof(check_workspace),journal_super,sizeof(journal_super),
+        &reader,&volume,&audit)==HIOS_EXT4_OK);
+    CHECK(reader.info.max_length_blocks==16u);
+    CHECK(volume.filesystem_block_count==96u);
+    CHECK(volume.recovery_required==0u);
+    CHECK(audit.groups_audited==1u);
+    CHECK(export_partition_image(
+        "/tmp/hios-ext4-small-ram-profile.img",192u)==0);
+    return 0;
+}
+
 static int test_formatter_fail_closed_on_injected_write_and_flush(void)
 {
     hios_block_device_t device=make_device();format_io_t io;
@@ -296,6 +331,7 @@ static int test_formatter_accepts_geometry_above_512_mib(void)
 int main(void)
 {
     if(test_blank_format_offline_check_and_readonly_mount()!=0||
+       test_small_ram_volume_journal_profile()!=0||
        test_formatter_fail_closed_on_injected_write_and_flush()!=0||
        test_blank_check_refuses_nonzero_and_unsupported_geometry()!=0||
        test_multi_group_format_and_sparse_super_audit()!=0||
