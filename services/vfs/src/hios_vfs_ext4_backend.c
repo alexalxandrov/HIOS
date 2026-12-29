@@ -303,8 +303,9 @@ static hios_vfs_status_t ext4_root_name(
         path_length < 2u || path_length > HIOS_VFS_MAX_PATH_BYTES ||
         path[0] != '/' || path[1] == '/')
         return HIOS_VFS_INVALID_PATH;
-    if (memchr(path + 1u, '/', path_length - 1u) != NULL)
-        return HIOS_VFS_UNSUPPORTED;
+    for (size_t i = 1u; i < path_length; ++i) {
+        if (path[i] == '/') return HIOS_VFS_UNSUPPORTED;
+    }
     const size_t length = path_length - 1u;
     if (length > HIOS_EXT4_MAX_NAME ||
         (length == 1u && path[1] == '.') ||
