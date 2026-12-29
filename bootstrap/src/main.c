@@ -6835,7 +6835,7 @@ static int run_block_service_tcb_experiment(
     }
 
     block_source = select_ram_untyped_inventory(
-        bootinfo, 17u, excluded_caps, excluded_count);
+        bootinfo, 19u, excluded_caps, excluded_count);
     if (!block_source.found || block_source.descriptor.isDevice) {
         puts("HIOS_BLOCK_SERVICE_ERROR no_dedicated_non_device_untyped_source");
         return -1;
@@ -6989,12 +6989,40 @@ static int run_block_service_tcb_experiment(
     }
     puts("HIOS_BLOCK_SERVICE_READ_CLIENT_ENDPOINT rights=CanWrite+CanGrantReply badge=0xc10 session_rights=READ");
 
+    if (service_add_root_aux_delete(
+            &block, root_slots + BLOCK_ROOT_VFS_WRITE_CLIENT_ENDPOINT) != 0) {
+        puts("HIOS_BLOCK_SERVICE_ERROR vfs_write_endpoint_rollback_reservation");
+        goto block_fail;
+    }
+    const seL4_Error vfs_write_client_send = seL4_CNode_Mint(
+        seL4_CapInitThreadCNode,
+        root_slots + BLOCK_ROOT_VFS_WRITE_CLIENT_ENDPOINT,
+        seL4_WordBits, seL4_CapInitThreadCNode,
+        root_slots + BLOCK_ROOT_ENDPOINT, seL4_WordBits,
+        seL4_CapRights_new(1, 0, 0, 1),
+        (seL4_Word)HIOS_BLOCK_TCB_VFS_WRITE_CLIENT_BADGE);
+    if (vfs_write_client_send != seL4_NoError) {
+        printf("HIOS_BLOCK_SERVICE_ERROR vfs_write_endpoint_mint=%u\\n",
+               (unsigned)vfs_write_client_send);
+        goto block_fail;
+    }
+    puts("HIOS_BLOCK_SERVICE_VFS_WRITE_ENDPOINT rights=CanWrite+CanGrantReply badge=0xf40 session_rights=READ_WRITE_FLUSH");
+
+    if (service_retype_block_volume_frames(
+            &block, block_source.cap,
+            root_slots + BLOCK_ROOT_VOLUME_FRAME_BASE) != 0) {
+        puts("HIOS_BLOCK_SERVICE_ERROR volume_frame_retype_failed");
+        goto block_fail;
+    }
+
     if (prepare_service_vspace(block_source.cap,
             root_slots + BLOCK_ROOT_SHARED_OWNER, &block) != 0 ||
         service_track_frame_map(
             &block, root_slots + BLOCK_ROOT_SHARED_MAPPING,
             seL4_CapInitThreadVSpace, HIOS_BLOCK_TCB_PARENT_SHARED_VADDR,
-            seL4_ReadWrite, "block_service_parent_ipc", NULL) != 0) {
+            seL4_ReadWrite, "block_service_parent_ipc", NULL) != 0 ||
+        service_map_block_volume_frames(
+            &block, block.slots[HIOS_SVC_PML4]) != 0) {
         puts("HIOS_BLOCK_SERVICE_ERROR isolated_vspace_or_parent_ipc_mapping_failed");
         goto block_fail;
     }
@@ -7058,7 +7086,8 @@ static int run_block_service_tcb_experiment(
         shared->version != HIOS_BLOCK_TCB_PROTOCOL_VERSION ||
         shared->session == 0u || shared->read_session == 0u ||
         shared->vfs_read_session == 0u ||
-        shared->vfs_recovery_session == 0u) {
+        shared->vfs_recovery_session == 0u ||
+        shared->vfs_write_session == 0u) {
         printf("HIOS_BLOCK_SERVICE_ERROR ready_barrier status=%d marker=0x%016" PRIx64 "\n",
                startup_status, (uint64_t)shared->marker);
         goto block_fail;
