@@ -250,15 +250,6 @@ static int hios_vfs_block_device_read(
         transport->next_sequence == UINT64_MAX)
         return -1;
 
-    hios_block_service_request_t request = {0};
-    request.magic = HIOS_BLOCK_SERVICE_MAGIC;
-    request.version = HIOS_BLOCK_SERVICE_VERSION;
-    request.opcode = HIOS_BLOCK_SERVICE_OP_READ;
-    request.sequence = transport->next_sequence++;
-    request.session = transport->session;
-    request.relative_lba = lba;
-    request.block_count = block_count;
-    request.data_bytes = (uint32_t)destination_bytes;
     if (transport == &hios_fs_service_block_transport &&
         hios_fs_service_cache_poisoned != 0u)
         return -1;
@@ -274,6 +265,15 @@ static int hios_vfs_block_device_read(
         hios_fs_service_cache_valid = 0u;
     }
 
+    hios_block_service_request_t request = {0};
+    request.magic = HIOS_BLOCK_SERVICE_MAGIC;
+    request.version = HIOS_BLOCK_SERVICE_VERSION;
+    request.opcode = HIOS_BLOCK_SERVICE_OP_READ;
+    request.sequence = transport->next_sequence++;
+    request.session = transport->session;
+    request.relative_lba = lba;
+    request.block_count = block_count;
+    request.data_bytes = (uint32_t)destination_bytes;
     hios_block_service_response_t response;
     void *read_buffer =
         transport == &hios_fs_service_block_transport &&
