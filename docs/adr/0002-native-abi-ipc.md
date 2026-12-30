@@ -1,6 +1,6 @@
 # ADR-0002: Native ABI and IPC
 
-- Status: PROPOSED
+- Status: **ACCEPTED — ARCHITECTURAL DIRECTION; DETAILED ABI/IPC DESIGN OPEN**
 - Date: 2026-12-20
 - Decision owner: HIOS project owner
 
@@ -37,7 +37,11 @@ HIOS must not become a collection of incompatible operating-system ABIs stitched
 
 ## Decision
 
-No final ABI or IPC wire format is selected. The principles above are design constraints for prototypes and interface proposals.
+**ACCEPTED — OWNER DECISION (2026-12-30), architectural direction only.**
+
+HIOS adopts a HIOS-owned native ABI and IPC architecture. Service and application interactions use explicit, bounded, typed interfaces. Authority is capability-mediated; shared memory is an explicit, bounded and revocable capability; discovery does not grant access; service identity and generation are checked at trust boundaries; and donor compatibility adapters remain outside the trusted core wherever practical.
+
+This acceptance establishes the system-wide direction and required security properties. It does **not** freeze a public ABI, IPC wire format, syscall numbering, executable format, complete process/thread model, scheduler, timeout/cancellation implementation, timer/IRQ ownership, resource taxonomy, or system-construction framework. Those require narrower specifications, prototypes, threat analysis and separate acceptance where they affect public or security-critical contracts.
 
 ## Evaluation requirements
 
@@ -161,3 +165,18 @@ This is a prototype accounting taxonomy, not a complete system-wide allocator or
 Implementation source SHA `901c4b2eb9eb9439d449f9d20ce216d14192b021` passed host tests, ten independent cold QEMU boots and ten independent cold UEFI/OVMF boots. The resource ledger tracks server, client, resident Supervisor and temporary shared control-pool owners across TCB, CSpace capacity, Frames, owned Untyped bytes, page tables, Endpoints and Notifications. The Supervisor's dedicated objects remain live and verified; user-service and control-pool usage is released only after successful source revoke. The actual client VMFault was checked against the Supervisor event tuple before Guardian authorization and ACK, then recovered by root-owned cleanup/restart.
 
 This is prototype evidence only. The deadline queue is not yet connected to a live hardware timer/IRQ; timeout/cancellation, concurrent accounting, exhaustive resource taxonomy, performance on Target 001 and public ABI stability remain open. The hosted one-session formal proof was skipped. ADR-0002 remains PROPOSED.
+
+## Owner acceptance scope — 2026-12-30
+
+The project owner accepted the architectural direction above. The following are binding design constraints for future implementation:
+
+- HIOS owns its native application and service interfaces; it does not adopt another operating system's complete kernel ABI as its internal foundation.
+- IPC messages and shared-memory exchanges must be typed or otherwise explicitly specified, bounded, versioned where appropriate, validated, and tied to the sender's actual kernel-established identity.
+- Names, paths and service identifiers are discovery/routing information, never authority. Access requires explicit, least-privilege, revocable capabilities or an equivalently explicit authority mechanism.
+- Service restart, client revocation and resource teardown must invalidate stale generations and handles. Timeout must not be represented as cancellation unless the operation is actually stopped or its outcome is otherwise resolved.
+- Application-facing APIs and donor compatibility layers remain above the trusted kernel/service boundary and cannot grant foreign applications ambient device or kernel authority.
+- A compatibility implementation may use code or designs from any donor OS under the project-wide donor policy, but must preserve HIOS's native authority model.
+
+Detailed contracts remain open and must be recorded separately. In particular, this ADR does not select a final seL4 scheduling configuration, Microkit/MCS, process manager implementation, IPC data layout, timer source, IRQ route, or public SDK ABI. ADR-0001's accepted standalone upstream seL4 kernel foundation remains unchanged.
+
+Older addenda below that state ADR-0002 remains PROPOSED describe the project state at the time they were written; they are superseded by this owner decision for the architectural direction only.
