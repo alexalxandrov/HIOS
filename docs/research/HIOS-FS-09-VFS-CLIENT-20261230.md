@@ -129,3 +129,14 @@ The full same-inode COW recovery matrix is accepted for the bounded regular-file
 ## 9. PR #128 manifest hardening — 2026-12-30
 
 PR [#128](https://github.com/alexalxandrov/HIOS/pull/128) merged as `c7b2a8e017188b5aed3e86e32954755ac067712b`. It hardens the removable-image provenance writer by opening input evidence with `O_NOFOLLOW|O_NONBLOCK`, validating the resulting descriptor using `fstat`, pinning output operations to a directory descriptor, and rejecting FIFO/non-regular/symlink-swapped inputs. Exact-head Python 29/29, QEMU 17/17 and OVMF 10/10 passed. This improves build provenance handling but does not implement the system installer or an ext4-root image.
+
+
+## 10. Owner-approved Native Process Manager direction — 2026-12-30
+
+The project owner approved the staged native application-launch direction documented in [HIOS-NATIVE-PROCESS-MANAGER-FS-09-PLAN-20261230.md](HIOS-NATIVE-PROCESS-MANAGER-FS-09-PLAN-20261230.md).
+
+The first prototype uses Bootstrap/root task as trusted Process Manager; a static trusted application registry; one TCB, CSpace and VSpace per launched app; and one private IPC page plus unique badge-bound VFS endpoint/session per app. Process Manager resolves only registered verified ELF images, performs resource accounting, supervises READY/stop/quiescence, revokes VFS sessions/endpoint descendants, invalidates generations and only then reclaims resources.
+
+This owner decision is an implementation direction for FS-09, not evidence of implementation. It does not freeze the public Native ABI, IPC wire format, executable ABI, process/thread API, scheduler, timeout/cancellation contract, timer/IRQ ownership or final Process Manager topology. The current finite two-client VFS service harness still needs to become a bounded persistent service with a trusted join/grant/revoke path. The graphical File Manager must be launched as a real isolated app and use its own live VFS session; the current UI-independent 32-entry model and static boot preview do not satisfy this gate.
+
+Implementation must proceed through the PM-0..PM-5 stages and acceptance conditions in the linked plan. No Docker, physical storage, external-media, EFI or firmware operations are authorized by this decision.
