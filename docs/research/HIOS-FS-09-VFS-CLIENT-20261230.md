@@ -2,8 +2,9 @@
 
 - **Status:** PARTIAL IMPLEMENTATION — not phase completion.
 - **Date:** 2026-12-30.
-- **Implementation branch:** `feature/fs09-vfs-client-20261230`.
-- **Validated host commit:** `22e18e4fa2e9a1bcd69f80cddb658897ef1e250c`.
+- **Implementation branch:** `feature/fs09-vfs-client-rebased-20261230` (PR [#125](https://github.com/alexalxandrov/HIOS/pull/125), merged).
+- **Validated functional commit:** `115215635fa77717a0430d123d447337b4ddc72c`.
+- **Integrated main commit:** `a6e79478188f77082dfc7ba34dd7c7af9399b315`.
 - **Related architecture:** [isolated VFS RPC contract](../components/hios-vfs-rpc.md), [system mount layout](HIOS-SYSTEM-MOUNT-LAYOUT-FS-09-20261230.md), [ADR-0006](../adr/0006-application-runtime-and-packages.md).
 
 ## 1. Delivered client layer
@@ -73,3 +74,24 @@ FS-09 remains **NOT COMPLETE** until the application-facing seL4 service, file m
 The app-facing RPC client, Call/Reply transport adapter, and UI-independent fixed-memory file-manager model are now prepared for integration on the FS-08-complete mainline. Code review identified aliasing hazards in the file-manager state and seL4 transport setup: overlapping caller-owned state, shared-page, request, response, or output ranges are now rejected before any destructive initialization or output write. Regression tests cover manager/client overlap, read destination/output overlap, and transport/shared-page overlap.
 
 The host build is wired to run the RPC client, seL4 transport shim, and file-manager tests with strict warnings and ASan/UBSan. This remains a library/model milestone only. The transport test uses a host ABI shim; it does not prove live kernel IPC, application capability distribution, timeouts/cancellation, or process lifecycle. There is still no native graphical File Manager, application launcher, installer, complete installed ext4 system image, or crash-atomic replace contract. FS-09 remains PARTIAL until the full system-level acceptance gate is satisfied.
+
+
+## 5. Rebased integration and latest validation — 2026-12-30
+
+PR [#125](https://github.com/alexalxandrov/HIOS/pull/125) is merged to `main` as `a6e79478188f77082dfc7ba34dd7c7af9399b315`. It rebased the client, adapter and model onto the FS-08-complete mainline and added defensive overlap rejection before destructive operations:
+- file-manager init rejects overlapping manager/client state before reading client activity or writing either object;
+- file-manager READ rejects overlap between its state, destination buffer and byte-count output before zeroing or copying caller memory;
+- seL4 transport init/exchange rejects overlap among client, transport, private shared page, request and response ranges.
+
+The additional regression cases cover both active and inactive overlapping client state, read destination/state and output aliases, and transport/shared-page overlap.
+
+### Exact post-rebase host evidence
+
+On functional commit `115215635fa77717a0430d123d447337b4ddc72c`:
+- Storage Host Core [#52799125995](https://github.com/alexalxandrov/HIOS/actions/runs/52799125995): **PASS**; RPC client 64 checks, transport shim 34 checks, file-manager model 138 checks; strict warnings; ASan/UBSan; parser fuzz smoke; CMake/CTest **29/29**.
+- Python tests [#52799126010](https://github.com/alexalxandrov/HIOS/actions/runs/52799126010): **PASS**.
+- Disposable QEMU [#52799117909](https://github.com/alexalxandrov/HIOS/actions/runs/52799117909): **PASS**; 10/10 independent cold boots and bounded Supervisor timeout/rollback fault injection.
+
+The final documentation-only/workflow-comment commit is `c748877df8617574b3ab7fc8eff8975195333d11`; no executable source or test changed after the validated functional commit.
+
+This merge closes an FS-09 **library/model integration checkpoint only**. It does not close FS-09. The host transport shim is not live kernel IPC; there is still no per-application capability/session lifecycle, persistent VFS service, native File Manager GUI, process launcher, accepted package/install architecture, full installed ext4 image or crash-atomic replacement. FS-09 remains **PARTIAL / NOT COMPLETE**.
