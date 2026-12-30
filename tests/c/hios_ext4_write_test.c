@@ -1549,16 +1549,24 @@ static int verify_cow_old_or_new(
                 (int)lookup_status, inode, original_inode);
         return -1;
     }
+    hios_ext4_inode_t inode_info;
+    const hios_ext4_status_t inode_status = hios_ext4_inode_read(
+        volume, inode, workspace, workspace_bytes, &inode_info);
+    if (inode_status != HIOS_EXT4_OK ||
+        inode_info.size > FS_BLOCK_SIZE * HIOS_EXT4_WRITE_MAX_ORDERED_BLOCKS) {
+        fprintf(stderr, "COW_MATRIX_INODE_FAIL status=%d size=%llu\\n",
+                (int)inode_status, (unsigned long long)inode_info.size);
+        return -1;
+    }
     uint8_t readback[FS_BLOCK_SIZE * HIOS_EXT4_WRITE_MAX_ORDERED_BLOCKS];
     size_t bytes_read = 0u;
-    const size_t expected_capacity =
-        original_length > replacement_length ? original_length : replacement_length;
+    const size_t actual_size = (size_t)inode_info.size;
     const hios_ext4_status_t read_status = hios_ext4_read(
-        volume, inode, 0u, readback, expected_capacity,
+        volume, inode, 0u, readback, actual_size,
         &bytes_read, workspace, workspace_bytes);
     if (read_status != HIOS_EXT4_OK) {
-        fprintf(stderr, "COW_MATRIX_READ_FAIL status=%d bytes=%zu\\n",
-                (int)read_status, bytes_read);
+        fprintf(stderr, "COW_MATRIX_READ_FAIL status=%d inode_size=%zu bytes=%zu\\n",
+                (int)read_status, actual_size, bytes_read);
         return -1;
     }
     uint32_t current_block = 0u;
