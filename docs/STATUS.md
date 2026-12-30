@@ -1,3 +1,16 @@
+## 2026-12-30 — FS-09 app-facing VFS client: PARTIAL IMPLEMENTATION
+
+Implementation branch: `feature/fs09-vfs-client-20261230`.
+Validated host commit: `e5f131eb125aba7c5ea0687df28c76073f5fc6c1`.
+Design and remaining gates: [FS-09 VFS client checkpoint](research/HIOS-FS-09-VFS-CLIENT-20261230.md).
+
+- Added transport-independent `hios_vfs_rpc_client.h/.c` with STAT/OPEN/READ/CLOSE, directory traversal and bounded mutation/SYNC operations. App-facing code need not call ext4/JBD2 or Block Service directly.
+- Client sequence is monotonic. A transport error or malformed response poisons local client state rather than retrying an ambiguous request. Badge binding remains in the trusted transport adapter/server, not a packet field.
+- Storage Host Core [#52780585200](https://github.com/alexalxandrov/HIOS/actions/runs/52780585200): **PASS** on exact commit. Client test passed 64 checks, strict warnings passed, ASan/UBSan passed and CMake/CTest passed 24/24.
+- This is a host-tested client library only. No seL4 app exchange adapter, application endpoint distribution, process lifecycle, File Manager GUI, package/install implementation or full-system image is delivered. FS-09 remains **NOT COMPLETE**.
+
+---
+
 ## 2026-12-30 — FS-07 durability, recovery and consistency tooling: COMPLETE
 
 Implementation branch: `feature/fs07-recovery-fuzz-20261230`.  
