@@ -29,6 +29,8 @@ on:
       - 'tests/c/hios_vfs_test.c'
       - 'tests/c/hios_vfs_rpc_test.c'
       - 'tests/c/hios_vfs_rpc_client_test.c'
+      - 'tests/c/hios_vfs_rpc_sel4_transport_test.c'
+      - 'tests/stubs/sel4/**'
       - 'tests/c/hios_vfs_rw_rpc_test.c'
       - 'tests/c/hios_vfs_recovery_store_test.c'
       - 'tests/fuzz/**'
@@ -53,6 +55,8 @@ on:
       - 'tests/c/hios_vfs_test.c'
       - 'tests/c/hios_vfs_rpc_test.c'
       - 'tests/c/hios_vfs_rpc_client_test.c'
+      - 'tests/c/hios_vfs_rpc_sel4_transport_test.c'
+      - 'tests/stubs/sel4/**'
       - 'tests/c/hios_vfs_rw_rpc_test.c'
       - 'tests/fuzz/**'
       - 'services/vfs/**'
@@ -157,6 +161,18 @@ jobs:
             services/vfs/src/hios_vfs_rpc_client.c \
             -o "$RUNNER_TEMP/hios-vfs-rpc-client-test"
           "$RUNNER_TEMP/hios-vfs-rpc-client-test"
+      - name: Compile and run seL4 VFS RPC transport tests
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -I tests/stubs -I services/storage/include -I services/vfs/include -I bootstrap/include \
+            tests/c/hios_vfs_rpc_sel4_transport_test.c \
+            services/vfs/src/hios_vfs_namespace.c \
+            services/vfs/src/hios_vfs_rpc.c \
+            services/vfs/src/hios_vfs_rpc_client.c \
+            services/vfs/src/hios_vfs_rpc_sel4_transport.c \
+            -o "$RUNNER_TEMP/hios-vfs-rpc-sel4-transport-test"
+          "$RUNNER_TEMP/hios-vfs-rpc-sel4-transport-test"
       - name: Compile and run writable VFS RPC capability tests
         run: |
           set -Eeuo pipefail
@@ -319,6 +335,17 @@ jobs:
             -o "$RUNNER_TEMP/hios-vfs-rpc-client-sanitized"
           ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
             UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-vfs-rpc-client-sanitized"
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -fno-omit-frame-pointer -fsanitize=address,undefined \
+            -I tests/stubs -I services/storage/include -I services/vfs/include -I bootstrap/include \
+            tests/c/hios_vfs_rpc_sel4_transport_test.c \
+            services/vfs/src/hios_vfs_namespace.c \
+            services/vfs/src/hios_vfs_rpc.c \
+            services/vfs/src/hios_vfs_rpc_client.c \
+            services/vfs/src/hios_vfs_rpc_sel4_transport.c \
+            -o "$RUNNER_TEMP/hios-vfs-rpc-sel4-transport-sanitized"
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+            UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-vfs-rpc-sel4-transport-sanitized"
           gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
             -fno-omit-frame-pointer -fsanitize=address,undefined \
             -I services/storage/include -I services/vfs/include \
