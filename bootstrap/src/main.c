@@ -7718,7 +7718,7 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
                                      (seL4_CPtr)-1, (seL4_CPtr)-1);
     /*
      * The freestanding child now contains the two-client VFS proof. Reserve
-     * at least 256 KiB so 24 RX pages plus RO/RW, page tables, stack, IPC and
+     * at least 256 KiB so 25 RX pages plus RO/RW, page tables, stack, IPC and
      * shared frames fit without exhausting this source during retype.
      */
     const untyped_candidate_t frame_source =
