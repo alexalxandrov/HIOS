@@ -50,3 +50,29 @@ FS-09 remains unaccepted until an app-facing VFS client, file manager, package/i
 **FS-10 exit gate: NOT MET.** Do not create a release or claim production readiness from this checkpoint. Continue to record exact source SHA, image SHA-256, toolchain, test outcomes and residual risks. Physical hardware qualification remains a separate explicit approval gate and is not required to pretend that it has passed.
 
 No physical disk/NVMe, EFI variable, firmware, Secure Boot key, host storage configuration, DMA/IRQ/MMIO/PCI assignment or active Kali NVMe was modified by this work.
+
+
+## 5. Updated evidence — 2026-12-30
+
+FS-08's bounded runtime gate is now complete on exact source SHA `addbcfd7dd840c91fcce02e59e833fc1df2318f9`:
+
+- Storage Host Core run [#52788356242](https://github.com/alexalxandrov/HIOS/actions/runs/52788356242): PASS, 47 LRU checks + 27 compact-cache checks, ASan/UBSan, CTest 26/26.
+- QEMU run [#52790170597](https://github.com/alexalxandrov/HIOS/actions/runs/52790170597): PASS, ten cold boots, cache-hit and byte-identity smoke after mount/remount, mutation matrix and Supervisor fault injection.
+- UEFI/GRUB2/OVMF run [#52790170487](https://github.com/alexalxandrov/HIOS/actions/runs/52790170487): PASS, exact-source 128 MiB GPT/FAT32 developer image and ten cold boots. Image SHA-256 `6fdb3410a6234bc06c8601bd29ba9ce7fb8289d817e7bafee9a768e045303969`. This is unsigned; Secure Boot is not qualified.
+
+FS-09 also has a tested partial building block: host VFS RPC client and seL4 transport adapter on branch `feature/fs09-vfs-client-20261230`; host run [#52785413220](https://github.com/alexalxandrov/HIOS/actions/runs/52785413220) passed 64 API checks, 29 transport-shim checks, strict warnings, ASan/UBSan and CTest 25/25. Draft PR [#123](https://github.com/alexalxandrov/HIOS/pull/123). The transport run uses a host-only seL4 shim and is not kernel IPC qualification.
+
+These successes close the bounded FS-08 acceptance gate only. They do not close FS-09 or FS-10.
+
+## 6. Remaining FS-10 release blockers
+
+The following remain unmet:
+
+1. Independent, line-by-line review and final security sign-off for every FS-08 and FS-09 source, test, build and CI change. The inventories in `AUDIT-COVERAGE.md` are evidence maps only and remain NOT REVIEWED.
+2. Refresh the repository-wide file inventory against current main and reconcile all stale/historical audit records, imported components, toolchain and CI inputs. Record reviewer, methods/tools/versions, findings, remediation commits and residual risk.
+3. Complete FS-09: live seL4 kernel IPC qualification of per-app endpoint/page grants, dynamic client lifecycle, persistent VFS service, process launcher, File Manager application, accepted package/install/source-build architecture, atomic replace and durable-save crash tests.
+4. Produce and boot a complete disposable installed system image with one ext4 root plus FAT32 ESP and auditable source-build/package provenance. Current UEFI artifact is a boot-chain developer image with FAT32 ESP; it is not an installed ext4 system image.
+5. Close outstanding project security/lifecycle audit findings, including exhaustive seL4 rollback syscall fault injection and project-wide debug-profile policy.
+6. Keep physical Target 001, DMA/IOMMU and interrupt-remapping explicitly unqualified until a separate safe hardware qualification is approved. No physical disk or active Kali NVMe access was used in this work.
+
+**FS-10 remains NOT COMPLETE.** The repository-wide audit status remains OPEN and no file is marked AUDIT COMPLETE. Do not create a production release from these prototype milestones.
