@@ -32,6 +32,14 @@ Scope: declared bounded HIOS ext4/JBD2 profile; single serialized worker; one 51
 
 ---
 
+## 2026-12-30 — owner-approved FS-09 Process Manager implementation direction
+
+- The owner approved Bootstrap/root task as trusted Process Manager for the first native app-launch prototype; use a static trusted application catalog, per-app TCB/CSpace/VSpace, and per-app badge-bound VFS endpoint/private IPC page.
+- Process Manager validates app ID against the registry, resolves only the registered verified ELF, accounts resources, supervises READY/stop/quiescence, and performs endpoint/session revocation and generation invalidation before resource reuse.
+- This direction is recorded in [HIOS Native Process Manager FS-09 plan](research/HIOS-NATIVE-PROCESS-MANAGER-FS-09-PLAN-20261230.md). Public Native ABI, IPC wire format, executable ABI, scheduler, timeout/cancellation, timer/IRQ and final manager topology remain open.
+- This is an approved design direction, not implementation evidence. FS-09 remains PARTIAL until the live path and application acceptance gates pass.
+
+---
 ## 2026-12-30 — FS-09 application-facing filesystem integration: PARTIAL
 
 - Owner-approved layout: one primary ext4 volume plus FAT32 EFI System Partition; there is no second internal writable data volume. See [FS-09 mount and authority contract](research/HIOS-SYSTEM-MOUNT-LAYOUT-FS-09-20261230.md).
