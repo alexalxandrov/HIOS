@@ -74,8 +74,6 @@ static uint64_t hios_fs_service_cache_lba;
 static uint32_t hios_fs_service_cache_generation;
 static uint8_t *hios_fs_service_cache_storage;
 static uint8_t hios_fs_service_cache_valid;
-static uint8_t hios_fs_service_block_cache_active;
-static hios_block_device_t hios_fs_service_cached_block_device;
 static void *hios_fs_service_scan_workspace;
 static size_t hios_fs_service_scan_workspace_bytes;
 static int hios_fs_service_cached_block_read(
@@ -84,32 +82,23 @@ static int hios_fs_service_cached_block_read(
 
 static void hios_fs_service_cache_shutdown(void)
 {
-    hios_fs_service_block_cache_active = 0u;
     hios_fs_service_cache_valid = 0u;
     if (hios_fs_service_cache_storage != NULL)
         memset(hios_fs_service_cache_storage, 0,
                HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
+    hios_fs_service_cache_storage = NULL;
 }
 
 static int hios_fs_service_cache_enable(void)
 {
-    if (hios_fs_service_scan_workspace == NULL ||
-        hios_fs_service_block_transport.volume_generation == 0u)
+    if (hios_fs_service_scan_workspace == NULL)
         return -1;
     hios_fs_service_cache_storage = hios_fs_service_scan_workspace;
     hios_fs_service_cache_generation =
         hios_fs_service_block_transport.volume_generation;
     hios_fs_service_cache_valid = 0u;
-    hios_fs_service_cached_block_device = hios_fs_service_block_device;
-    hios_fs_service_cached_block_device.context =
-        &hios_fs_service_cache_lba;
-    hios_fs_service_cached_block_device.read =
-        hios_fs_service_cached_block_read;
-    hios_fs_service_ext4_volume.device =
-        &hios_fs_service_cached_block_device;
-    hios_fs_service_ext4_reader.volume.device =
-        &hios_fs_service_cached_block_device;
-    hios_fs_service_block_cache_active = 1u;
+    hios_fs_service_block_device.context = &hios_fs_service_cache_lba;
+    hios_fs_service_block_device.read = hios_fs_service_cached_block_read;
     return 0;
 }
 
@@ -295,7 +284,7 @@ static int hios_fs_service_cached_block_read(
     void *destination, size_t)
 {
     if (context != &hios_fs_service_cache_lba ||
-        hios_fs_service_block_cache_active != 1u ||
+        hios_fs_service_cache_storage == NULL ||
         hios_fs_service_cache_generation !=
             hios_fs_service_block_transport.volume_generation)
         return -1;
@@ -680,6 +669,9 @@ static hios_vfs_status_t hios_fs_service_remount_clean(void)
         return HIOS_VFS_IO_ERROR;
 
     hios_fs_service_cache_shutdown();
+    hios_fs_service_block_device.context =
+        &hios_fs_service_block_transport;
+    hios_fs_service_block_device.read = hios_vfs_block_device_read;
 
     ext4_status = hios_ext4_journal_reader_open(
         &hios_fs_service_block_device, 0u,
