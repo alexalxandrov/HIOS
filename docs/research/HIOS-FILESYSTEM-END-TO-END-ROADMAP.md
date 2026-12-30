@@ -1,7 +1,7 @@
 # HIOS filesystem — end-to-end development roadmap
 
 - **Status:** implementation roadmap; not an architecture acceptance or a claim of completion.
-- **Prepared:** 2026-12-27. **Execution checkpoint refreshed:** 2026-12-29.
+- **Prepared:** 2026-12-27. **Execution checkpoint refreshed:** 2026-12-30.
 - **Repository baseline inspected:** `main` at `25dea2c9ae8b75365f239b14b3a5e258eda41456`.
 - **Primary status source:** [`docs/STATUS.md`](../STATUS.md), which is a dated handoff snapshot and must be refreshed against the live repository before every implementation task.
 - **Architecture records:** [ADR-0008](../adr/0008-storage-and-filesystem.md), [ADR-0009](../adr/0009-isolated-vfs-service-v1.md).
@@ -14,8 +14,8 @@
 - **FS-02 — COMPLETE (100%):** canonical byte-path policy, mount/handle generations, rights and ownership, replay/revocation, alias protection, ext2/FatFs behavior, metadata/error mapping and output guarantees.
 - **FS-03 — COMPLETE (100% engineering prototype gate):** internal Block Service policy and isolated TCB, volume-scoped INFO/READ/WRITE/FLUSH, host file-backed durability/fault fixture, QEMU and UEFI/OVMF acceptance.
 - **FS-04 — COMPLETE (research deliverable and owner decision):** candidate comparison completed; owner accepted ADR-0012, selecting one primary ext4 volume and rejecting littlefs.
-- **FS-05 — IN PROGRESS (70% engineering estimate; exit gate not met):** the 1KiB formatter supports up to 64 groups (512MiB), and the JBD2 writer now allocates a root-level regular file's inode and one data block within the same selected group. Create/unlink across a forced two-group fixture, remount/readback, ASan/UBSan, 7 FLUSH fault boundaries and 19 write fault boundaries pass at executable source `a105ead719c5e544b9cba2e720b2377ccec07f80` (Storage Host Core #52375019494). File contents remain capped at one 1KiB block and namespace mutations remain root-only. Runtime recovery remains unwired: the private page at `0x611000` is lifecycle-probed and then reused as mount workspace, not retained as a sealed JBD2 snapshot. The runtime Block Service grant is READ+INFO only and VFS RPC remains read-only. Overall FS-05 remains open pending broader file/directory mutation, persistent runtime recovery-before-mount, and standalone offline check/recovery tooling.
-- **FS-06 — IN PROGRESS (runtime writer integration implemented; exact-head QEMU/UEFI qualification pending). FS-07–FS-10 — NOT STARTED.**
+- **FS-05 — COMPLETE (2026-12-29) for the declared bounded HIOS ext4/JBD2 profile:** formatter, multi-group allocation, bounded file/directory mutation, durable sync, clean unmount/remount, offline check/recovery and VFS recovery-before-mount integration. See [the exact FS-05 profile and evidence](HIOS-EXT4-WRITABLE-PROFILE-20261228.md), [ADR-0012](../adr/0012-writable-filesystem-format.md), and the [FS-05 close-out](../STATUS.md).
+- **FS-06 — COMPLETE (2026-12-30, bounded runtime capability/session gate):** isolated VFS/FS/Block TCB integration, dedicated RW+FLUSH writer session, read-only denial, multi-client/session/replay isolation, file and directory mutations, durable sync/remount/readback, exact-head QEMU/OVMF and host-side validation. See the [FS-06 close-out and evidence](../STATUS.md). **FS-07–FS-10 — NOT STARTED.****
 
 ### FS-05 read-only runtime integration checkpoint — 2026-12-28 (not phase completion)
 
@@ -257,7 +257,7 @@ Tasks:
 - Ensure the VFS TCB only routes and enforces namespace/session policy; filesystem-specific parsing stays in the isolated filesystem service.
 - Add quotas for open objects, sessions, path sizes, request bytes, cache memory and per-volume consumption.
 
-**Exit gate:** end-to-end RPC tests exercise concurrent attempts, denied rights, stale tokens, replay, session teardown, file creation/write/readback, rename, delete and sync. No client can access another client's handles or shared memory.
+**Exit gate: COMPLETE (2026-12-30; executable source SHA `2989fe90dba6cd7b18aa1433a580e854b33a6a56`).** End-to-end runtime RPC and the bounded mutation matrix pass, including read-only denial, peer-session isolation, replay rejection, revocation/unmount, create/write/append/truncate/rename/unlink/mkdir/rmdir, durable sync, clean remount and readback. Ten independent QEMU cold boots and ten independent UEFI/OVMF cold boots each contain the FS-06 runtime mutation-matrix PASS marker. Exact-head evidence: QEMU [#52743924381](https://github.com/alexalxandrov/HIOS/actions/runs/52743924381), UEFI/OVMF [#52743924285](https://github.com/alexalxandrov/HIOS/actions/runs/52743924285), Storage Host Core [#52743924328](https://github.com/alexalxandrov/HIOS/actions/runs/52743924328), Python [#52743924361](https://github.com/alexalxandrov/HIOS/actions/runs/52743924361), Resource Accounting [#52743924332](https://github.com/alexalxandrov/HIOS/actions/runs/52743924332), and seL4 hosted refinement [#52743924269](https://github.com/alexalxandrov/HIOS/actions/runs/52743924269) all PASS. The X64 proof checkpoint was skipped; no formal-proof claim is made. No client can access another client's handles or shared memory. The volume remains a bounded disposable RAM image; this is not physical-storage qualification.
 
 ### Phase FS-07 — durability, recovery and consistency tooling
 
@@ -366,10 +366,10 @@ Completed phase gates:
 5. **FS-04 — COMPLETE:** filesystem comparison and owner-accepted ADR-0012 selecting one primary ext4 volume; littlefs rejected.
 6. **FS-05 — COMPLETE (2026-12-29) for the bounded HIOS ext4/JBD2 profile:** formatter, multi-group allocation, bounded file/directory mutation, durable sync, clean unmount/remount, offline check/recovery and VFS recovery-before-mount integration. See [the exact FS-05 profile and evidence](HIOS-EXT4-WRITABLE-PROFILE-20261228.md), [ADR-0012](../adr/0012-writable-filesystem-format.md), and [the 2026-12-29 status record](../STATUS.md).
 
-**Current phase: FS-06 — capability-safe writable VFS and session integration (IN PROGRESS).** Runtime code now wires a dedicated Block RW+FLUSH session to the isolated FS TCB, links the ext4/JBD2 writer, adds private writer workspaces/manifests, and includes a QEMU client scenario for create/write/sync/remount/readback plus a read-only-client denial test. The phase remains open until an exact-head QEMU run proves those runtime markers and the Storage Host Core, UEFI/OVMF and refinement gates pass. The volume remains a bounded disposable RAM image; this is not physical storage qualification.
+**Current phase: FS-07 — durability, recovery and consistency tooling (NOT STARTED).** FS-06 is closed for the declared bounded runtime profile: the isolated VFS/FS/Block path, per-session capability enforcement, read-only denial, multi-client/replay/session isolation, full mutation matrix and clean sync/remount/readback passed exact-head QEMU/OVMF and host validation. The volume remains a bounded disposable RAM image; this is not physical storage qualification.
 
 The current implementation is on `feature/fs01-isolated-vfs-20261227` in draft PR [#120](https://github.com/alexalxandrov/HIOS/pull/120); it is not merged into `main`. The latest exact-head Storage Host Core, QEMU, UEFI/OVMF, Python and Resource Accounting checks pass. The X64 proof checkpoint was skipped; this is not formal-verification evidence.
 
-**Progress: 6 of 11 phases complete (54.55% by equal phase weighting).** This measures phase deliverables only; it is not source-code completeness, production readiness, physical hardware qualification or formal verification.
+**Progress: 7 of 11 phases complete (63.64% by equal phase weighting).** This measures phase deliverables only; it is not source-code completeness, production readiness, physical hardware qualification or formal verification.
 
-All existing hard constraints remain in force: no Docker, no access or writes to the owner's active Kali NVMe, no physical storage/DMA/IRQ/MMIO/PCI assignment, and no EFI/firmware changes without explicit approval. Continue with FS-06 only; do not silently expand the bounded FS-05 format contract.
+All existing hard constraints remain in force: no Docker, no access or writes to the owner's active Kali NVMe, no physical storage/DMA/IRQ/MMIO/PCI assignment, and no EFI/firmware changes without explicit approval. Continue with FS-07 only; do not silently expand the bounded FS-05 format contract.
