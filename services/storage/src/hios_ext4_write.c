@@ -1111,8 +1111,10 @@ hios_ext4_status_t hios_ext4_overwrite_file(
     return HIOS_EXT4_OK;
 }
 
-hios_ext4_status_t hios_ext4_create_directory(
+
+hios_ext4_status_t hios_ext4_create_directory_at(
     hios_ext4_volume_t *volume,hios_ext4_journal_reader_t *reader,
+    uint32_t parent_inode_number,
     const char *name,size_t name_length,
     hios_ext4_write_fs_block_fn write_fs_block,hios_ext4_flush_fn flush,
     void *write_context,void *workspace,size_t workspace_bytes,
@@ -1122,7 +1124,7 @@ hios_ext4_status_t hios_ext4_create_directory(
 {
     if(inode_number_out!=NULL)*inode_number_out=0u;
     if(result!=NULL)memset(result,0,sizeof(*result));
-    if(volume==NULL||reader==NULL||!valid_root_file_name(name,name_length)||
+    if(volume==NULL||reader==NULL||parent_inode_number==0u||!valid_root_file_name(name,name_length)||
        write_fs_block==NULL||flush==NULL||write_context==NULL||
        workspace==NULL||candidate_entries==NULL||verified_entries==NULL||
        inode_number_out==NULL||result==NULL||!same_volume(volume,&reader->volume))
@@ -1146,7 +1148,7 @@ hios_ext4_status_t hios_ext4_create_directory(
 
     uint32_t duplicate=0u;
     hios_ext4_status_t status=hios_ext4_lookup(
-        volume,EXT4_ROOT_INODE,name,name_length,&duplicate,
+        volume,parent_inode_number,name,name_length,&duplicate,
         workspace,(size_t)bs*2u);
     if(status==HIOS_EXT4_OK)return HIOS_EXT4_ALREADY_EXISTS;
     if(status!=HIOS_EXT4_NOT_FOUND)return status;
@@ -1164,11 +1166,11 @@ hios_ext4_status_t hios_ext4_create_directory(
     uint8_t *block_bitmap=updates;
     uint8_t *inode_bitmap=updates+bs;
     uint8_t *child_inode_table=updates+(size_t)bs*2u;
-    uint8_t *root_directory=updates+(size_t)bs*3u;
+    uint8_t *parent_directory=updates+(size_t)bs*3u;
     uint8_t *group_desc=updates+(size_t)bs*4u;
     uint8_t *super=updates+(size_t)bs*5u;
     /* Reuse the first scratch block after parsing; +8 blocks belongs to ordered data. */
-    uint8_t *root_inode_table=(uint8_t *)workspace;
+    uint8_t *parent_inode_table=(uint8_t *)workspace;
     uint8_t *ordered_data=(uint8_t *)workspace+(size_t)bs*8u;
     void *transaction_workspace=(uint8_t *)workspace+(size_t)bs*12u;
 
@@ -1200,32 +1202,40 @@ hios_ext4_status_t hios_ext4_create_directory(
     const uint32_t child_table_offset=(uint32_t)(child_byte/bs);
     const uint32_t child_inode_offset=(uint32_t)(child_byte%bs);
     const uint32_t child_table_block=group.inode_table_block+child_table_offset;
-    const uint64_t root_byte=(uint64_t)(EXT4_ROOT_INODE-1u)*volume->inode_size;
-    const uint32_t root_table_offset=(uint32_t)(root_byte/bs);
-    const uint32_t root_inode_offset=(uint32_t)(root_byte%bs);
-    const uint32_t root_table_block=group.inode_table_block+root_table_offset;
+    if(parent_inode_number>volume->inodes_per_group)
+        return HIOS_EXT4_UNSUPPORTED;
+    const uint64_t parent_byte=(uint64_t)(parent_inode_number-1u)*volume->inode_size;
+    const uint32_t parent_table_offset=(uint32_t)(parent_byte/bs);
+    const uint32_t parent_inode_offset=(uint32_t)(parent_byte%bs);
+    const uint32_t parent_table_block=group.inode_table_block+parent_table_offset;
     if(child_table_offset>=ceil_div_u64_local(
         (uint64_t)volume->inodes_per_group*volume->inode_size,bs)||
-       child_table_block==root_table_block)
+       parent_table_offset>=ceil_div_u64_local(
+        (uint64_t)volume->inodes_per_group*volume->inode_size,bs))
         return HIOS_EXT4_CORRUPT_METADATA;
 
-    uint32_t root_dir_block=0u;
-    int root_hole=1;
+    uint32_t parent_dir_block=0u;
+    int parent_hole=1;
     status=hios_ext4_inode_map_block(
-        volume,EXT4_ROOT_INODE,0u,workspace,(size_t)bs*2u,
-        &root_dir_block,&root_hole);
+        volume,parent_inode_number,0u,workspace,(size_t)bs*2u,
+        &parent_dir_block,&parent_hole);
     if(status!=HIOS_EXT4_OK)return status;
-    if(root_hole)return HIOS_EXT4_UNSUPPORTED;
+    if(parent_hole||parent_dir_block==directory_block)
+        return HIOS_EXT4_CORRUPT_METADATA;
 
     const uint32_t gd_block=volume->gdt_start_block;
     status=hios_ext4_journal_reader_read_filesystem_block(
         reader,child_table_block,child_inode_table,bs);
     if(status!=HIOS_EXT4_OK)return status;
+    if(parent_table_block==child_table_block){
+        parent_inode_table=child_inode_table;
+    }else{
+        status=hios_ext4_journal_reader_read_filesystem_block(
+            reader,parent_table_block,parent_inode_table,bs);
+        if(status!=HIOS_EXT4_OK)return status;
+    }
     status=hios_ext4_journal_reader_read_filesystem_block(
-        reader,root_table_block,root_inode_table,bs);
-    if(status!=HIOS_EXT4_OK)return status;
-    status=hios_ext4_journal_reader_read_filesystem_block(
-        reader,root_dir_block,root_directory,bs);
+        reader,parent_dir_block,parent_directory,bs);
     if(status!=HIOS_EXT4_OK)return status;
     status=hios_ext4_journal_reader_read_filesystem_block(
         reader,gd_block,group_desc,bs);
@@ -1234,17 +1244,17 @@ hios_ext4_status_t hios_ext4_create_directory(
         reader,EXT4_SB_BLOCK,super,bs);
     if(status!=HIOS_EXT4_OK)return status;
 
-    uint8_t *root_inode=root_inode_table+root_inode_offset;
-    const uint16_t root_links=read_le16(root_inode+26u);
+    uint8_t *parent_inode=parent_inode_table+parent_inode_offset;
+    const uint16_t parent_links=read_le16(parent_inode+26u);
     const uint32_t gd_free_blocks=read_le16(
         group_desc+EXT4_GD_FREE_BLOCKS_OFFSET);
     const uint32_t gd_free_inodes=read_le16(
         group_desc+EXT4_GD_FREE_INODES_OFFSET);
     const uint32_t used_dirs=read_le16(
         group_desc+EXT4_GD_USED_DIRS_OFFSET);
-    if((read_le16(root_inode)&UINT16_C(0xf000))!=
+    if((read_le16(parent_inode)&UINT16_C(0xf000))!=
             (EXT4_MODE_DIRECTORY&UINT16_C(0xf000))||
-       root_links<2u||root_links==(uint16_t)0xffffu||
+       parent_links<2u||parent_links==(uint16_t)0xffffu||
        read_le16(super+0x38u)!=EXT4_MAGIC||
        (read_le32(super+EXT4_SB_INCOMPAT_OFFSET)&EXT4_RECOVER)!=0u||
        read_le32(super+EXT4_SB_FREE_BLOCKS_OFFSET)!=volume->free_block_count||
@@ -1259,11 +1269,11 @@ hios_ext4_status_t hios_ext4_create_directory(
     set_bitmap_bit(inode_bitmap,inode_bit);
     make_new_directory_inode(
         child_inode_table+child_inode_offset,directory_block);
-    write_le16(root_inode+26u,(uint16_t)(root_links+1u));
-    status=add_root_dirent(root_directory,bs,new_inode,name,name_length,
+    write_le16(parent_inode+26u,(uint16_t)(parent_links+1u));
+    status=add_root_dirent(parent_directory,bs,new_inode,name,name_length,
                            EXT4_DIRENT_TYPE_DIRECTORY);
     if(status!=HIOS_EXT4_OK)return status;
-    make_directory_block(ordered_data,bs,new_inode,EXT4_ROOT_INODE);
+    make_directory_block(ordered_data,bs,new_inode,parent_inode_number);
 
     write_le16(group_desc+EXT4_GD_FREE_BLOCKS_OFFSET,
                (uint16_t)(gd_free_blocks-1u));
@@ -1280,17 +1290,18 @@ hios_ext4_status_t hios_ext4_create_directory(
     const hios_ext4_write_block_t ordered={
         .target_block=directory_block,.block_bytes=ordered_data
     };
-    const hios_ext4_write_block_t metadata[7]={
-        {group.block_bitmap_block,block_bitmap},
-        {group.inode_bitmap_block,inode_bitmap},
-        {child_table_block,child_inode_table},
-        {root_table_block,root_inode_table},
-        {root_dir_block,root_directory},
-        {gd_block,group_desc},
-        {EXT4_SB_BLOCK,super}
-    };
+    hios_ext4_write_block_t metadata[7];
+    uint32_t metadata_count=0u;
+    metadata[metadata_count++]=(hios_ext4_write_block_t){group.block_bitmap_block,block_bitmap};
+    metadata[metadata_count++]=(hios_ext4_write_block_t){group.inode_bitmap_block,inode_bitmap};
+    metadata[metadata_count++]=(hios_ext4_write_block_t){child_table_block,child_inode_table};
+    if(parent_table_block!=child_table_block)
+        metadata[metadata_count++]=(hios_ext4_write_block_t){parent_table_block,parent_inode_table};
+    metadata[metadata_count++]=(hios_ext4_write_block_t){parent_dir_block,parent_directory};
+    metadata[metadata_count++]=(hios_ext4_write_block_t){gd_block,group_desc};
+    metadata[metadata_count++]=(hios_ext4_write_block_t){EXT4_SB_BLOCK,super};
     status=hios_ext4_journal_commit_blocks(
-        volume,reader,&ordered,1u,metadata,7u,
+        volume,reader,&ordered,1u,metadata,metadata_count,
         write_fs_block,flush,write_context,
         transaction_workspace,(size_t)bs*4u,
         candidate_entries,HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES,
@@ -1306,8 +1317,26 @@ hios_ext4_status_t hios_ext4_create_directory(
     return HIOS_EXT4_OK;
 }
 
-hios_ext4_status_t hios_ext4_remove_directory(
+
+hios_ext4_status_t hios_ext4_create_directory(
     hios_ext4_volume_t *volume,hios_ext4_journal_reader_t *reader,
+    const char *name,size_t name_length,
+    hios_ext4_write_fs_block_fn write_fs_block,hios_ext4_flush_fn flush,
+    void *write_context,void *workspace,size_t workspace_bytes,
+    hios_jbd2_plan_entry_t *candidate_entries,
+    hios_jbd2_plan_entry_t *verified_entries,
+    uint32_t *inode_number_out,hios_ext4_write_result_t *result)
+{
+    return hios_ext4_create_directory_at(
+        volume,reader,EXT4_ROOT_INODE,name,name_length,
+        write_fs_block,flush,write_context,workspace,workspace_bytes,
+        candidate_entries,verified_entries,inode_number_out,result);
+}
+
+
+hios_ext4_status_t hios_ext4_remove_directory_at(
+    hios_ext4_volume_t *volume,hios_ext4_journal_reader_t *reader,
+    uint32_t parent_inode_number,
     const char *name,size_t name_length,
     hios_ext4_write_fs_block_fn write_fs_block,hios_ext4_flush_fn flush,
     void *write_context,void *workspace,size_t workspace_bytes,
@@ -1315,7 +1344,7 @@ hios_ext4_status_t hios_ext4_remove_directory(
     hios_jbd2_plan_entry_t *verified_entries,hios_ext4_write_result_t *result)
 {
     if(result!=NULL)memset(result,0,sizeof(*result));
-    if(volume==NULL||reader==NULL||!valid_root_file_name(name,name_length)||
+    if(volume==NULL||reader==NULL||parent_inode_number==0u||!valid_root_file_name(name,name_length)||
        write_fs_block==NULL||flush==NULL||write_context==NULL||
        workspace==NULL||candidate_entries==NULL||verified_entries==NULL||
        result==NULL||!same_volume(volume,&reader->volume))
@@ -1339,7 +1368,7 @@ hios_ext4_status_t hios_ext4_remove_directory(
 
     uint32_t inode_number=0u;
     hios_ext4_status_t status=hios_ext4_lookup(
-        volume,EXT4_ROOT_INODE,name,name_length,&inode_number,
+        volume,parent_inode_number,name,name_length,&inode_number,
         workspace,(size_t)bs*2u);
     if(status!=HIOS_EXT4_OK)return status;
     if(inode_number<EXT4_FIRST_NON_RESERVED_INODE||
@@ -1392,7 +1421,7 @@ hios_ext4_status_t hios_ext4_remove_directory(
     uint8_t *directory_contents=updates+(size_t)bs*3u;
     uint8_t *group_desc=updates+(size_t)bs*4u;
     uint8_t *super=updates+(size_t)bs*5u;
-    uint8_t *root_inode_table=updates+(size_t)bs*6u;
+    uint8_t *parent_inode_table=updates+(size_t)bs*6u;
     void *transaction_workspace=(uint8_t *)workspace+(size_t)bs*12u;
 
     status=hios_ext4_journal_reader_read_filesystem_block(
@@ -1415,21 +1444,22 @@ hios_ext4_status_t hios_ext4_remove_directory(
         return HIOS_EXT4_CORRUPT_METADATA;
     child_table_block=group.inode_table_block+child_table_offset;
 
-    const uint64_t root_byte=(uint64_t)(EXT4_ROOT_INODE-1u)*volume->inode_size;
-    const uint32_t root_table_offset=(uint32_t)(root_byte/bs);
-    const uint32_t root_inode_offset=(uint32_t)(root_byte%bs);
-    const uint32_t root_table_block=group.inode_table_block+root_table_offset;
-    if(child_table_block==root_table_block)
+    if(parent_inode_number>volume->inodes_per_group)
         return HIOS_EXT4_UNSUPPORTED;
+    const uint64_t parent_byte=(uint64_t)(parent_inode_number-1u)*volume->inode_size;
+    const uint32_t parent_table_offset=(uint32_t)(parent_byte/bs);
+    const uint32_t parent_inode_offset=(uint32_t)(parent_byte%bs);
+    const uint32_t parent_table_block=group.inode_table_block+parent_table_offset;
     const uint32_t gd_block=volume->gdt_start_block;
 
-    uint32_t root_dir_block=0u;
-    int root_hole=1;
+    uint32_t parent_dir_block=0u;
+    int parent_hole=1;
     status=hios_ext4_inode_map_block(
-        volume,EXT4_ROOT_INODE,0u,workspace,(size_t)bs*2u,
-        &root_dir_block,&root_hole);
+        volume,parent_inode_number,0u,workspace,(size_t)bs*2u,
+        &parent_dir_block,&parent_hole);
     if(status!=HIOS_EXT4_OK)return status;
-    if(root_hole)return HIOS_EXT4_UNSUPPORTED;
+    if(parent_hole||parent_dir_block==directory_block)
+        return HIOS_EXT4_CORRUPT_METADATA;
 
     status=hios_ext4_journal_reader_read_filesystem_block(
         reader,child_table_block,child_inode_table,bs);
@@ -1437,13 +1467,17 @@ hios_ext4_status_t hios_ext4_remove_directory(
     status=hios_ext4_journal_reader_read_filesystem_block(
         reader,directory_block,directory_contents,bs);
     if(status!=HIOS_EXT4_OK)return status;
-    status=hios_ext4_journal_reader_read_filesystem_block(
-        reader,root_table_block,root_inode_table,bs);
-    if(status!=HIOS_EXT4_OK)return status;
-    uint8_t *root_inode=root_inode_table+root_inode_offset;
-    const uint16_t root_links=read_le16(root_inode+26u);
-    if((read_le16(root_inode)&UINT16_C(0xf000))!=
-            (EXT4_MODE_DIRECTORY&UINT16_C(0xf000))||root_links<3u)
+    if(parent_table_block==child_table_block){
+        parent_inode_table=child_inode_table;
+    }else{
+        status=hios_ext4_journal_reader_read_filesystem_block(
+            reader,parent_table_block,parent_inode_table,bs);
+        if(status!=HIOS_EXT4_OK)return status;
+    }
+    uint8_t *parent_inode=parent_inode_table+parent_inode_offset;
+    const uint16_t parent_links=read_le16(parent_inode+26u);
+    if((read_le16(parent_inode)&UINT16_C(0xf000))!=
+            (EXT4_MODE_DIRECTORY&UINT16_C(0xf000))||parent_links<3u)
         return HIOS_EXT4_CORRUPT_METADATA;
 
     uint8_t seen_dot=0u,seen_dotdot=0u;
@@ -1462,7 +1496,7 @@ hios_ext4_status_t hios_ext4_remove_directory(
                entry[7]==EXT4_DIRENT_TYPE_DIRECTORY&&seen_dot==0u){
                 seen_dot=1u;
             }else if(name_len==2u&&entry[8]=='.'&&entry[9]=='.'&&
-                     child==EXT4_ROOT_INODE&&
+                     child==parent_inode_number&&
                      entry[7]==EXT4_DIRENT_TYPE_DIRECTORY&&seen_dotdot==0u){
                 seen_dotdot=1u;
             }else{
@@ -1475,7 +1509,7 @@ hios_ext4_status_t hios_ext4_remove_directory(
         return HIOS_EXT4_CORRUPT_METADATA;
 
     status=hios_ext4_journal_reader_read_filesystem_block(
-        reader,root_dir_block,directory_contents,bs);
+        reader,parent_dir_block,directory_contents,bs);
     if(status!=HIOS_EXT4_OK)return status;
     status=hios_ext4_journal_reader_read_filesystem_block(
         reader,gd_block,group_desc,bs);
@@ -1507,7 +1541,7 @@ hios_ext4_status_t hios_ext4_remove_directory(
     clear_bitmap_bit(block_bitmap,block_bit);
     clear_bitmap_bit(inode_bitmap,inode_bit);
     memset(child_inode_table+child_inode_offset,0,volume->inode_size);
-    write_le16(root_inode+26u,(uint16_t)(root_links-1u));
+    write_le16(parent_inode+26u,(uint16_t)(parent_links-1u));
     write_le16(group_desc+EXT4_GD_FREE_BLOCKS_OFFSET,
                (uint16_t)(gd_free_blocks+1u));
     write_le16(group_desc+EXT4_GD_FREE_INODES_OFFSET,
@@ -1518,17 +1552,18 @@ hios_ext4_status_t hios_ext4_remove_directory(
     write_le32(super+EXT4_SB_INCOMPAT_OFFSET,
         read_le32(super+EXT4_SB_INCOMPAT_OFFSET)|EXT4_RECOVER);
 
-    const hios_ext4_write_block_t metadata[7]={
-        {group.block_bitmap_block,block_bitmap},
-        {group.inode_bitmap_block,inode_bitmap},
-        {child_table_block,child_inode_table},
-        {root_table_block,root_inode_table},
-        {root_dir_block,directory_contents},
-        {gd_block,group_desc},
-        {EXT4_SB_BLOCK,super}
-    };
+    hios_ext4_write_block_t metadata[7];
+    uint32_t metadata_count=0u;
+    metadata[metadata_count++]=(hios_ext4_write_block_t){group.block_bitmap_block,block_bitmap};
+    metadata[metadata_count++]=(hios_ext4_write_block_t){group.inode_bitmap_block,inode_bitmap};
+    metadata[metadata_count++]=(hios_ext4_write_block_t){child_table_block,child_inode_table};
+    if(parent_table_block!=child_table_block)
+        metadata[metadata_count++]=(hios_ext4_write_block_t){parent_table_block,parent_inode_table};
+    metadata[metadata_count++]=(hios_ext4_write_block_t){parent_dir_block,directory_contents};
+    metadata[metadata_count++]=(hios_ext4_write_block_t){gd_block,group_desc};
+    metadata[metadata_count++]=(hios_ext4_write_block_t){EXT4_SB_BLOCK,super};
     status=hios_ext4_journal_commit_blocks(
-        volume,reader,NULL,0u,metadata,7u,
+        volume,reader,NULL,0u,metadata,metadata_count,
         write_fs_block,flush,write_context,
         transaction_workspace,(size_t)bs*4u,
         candidate_entries,HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES,
@@ -1541,6 +1576,21 @@ hios_ext4_status_t hios_ext4_remove_directory(
     reader->volume.free_inode_count=volume->free_inode_count;
 
     return HIOS_EXT4_OK;
+}
+
+
+hios_ext4_status_t hios_ext4_remove_directory(
+    hios_ext4_volume_t *volume,hios_ext4_journal_reader_t *reader,
+    const char *name,size_t name_length,
+    hios_ext4_write_fs_block_fn write_fs_block,hios_ext4_flush_fn flush,
+    void *write_context,void *workspace,size_t workspace_bytes,
+    hios_jbd2_plan_entry_t *candidate_entries,
+    hios_jbd2_plan_entry_t *verified_entries,hios_ext4_write_result_t *result)
+{
+    return hios_ext4_remove_directory_at(
+        volume,reader,EXT4_ROOT_INODE,name,name_length,
+        write_fs_block,flush,write_context,workspace,workspace_bytes,
+        candidate_entries,verified_entries,result);
 }
 
 hios_ext4_status_t hios_ext4_rename_file(

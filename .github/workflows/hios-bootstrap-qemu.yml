@@ -79,6 +79,9 @@ on:
       - feature/supervisor-event-loop-prototype
     paths:
       - "bootstrap/**"
+      - "services/storage/**"
+      - "services/vfs/**"
+      - "tests/c/hios_ext4_write_test.c"
       - "services/input/**"
       - "services/vfs/**"
       - "services/storage/include/**"

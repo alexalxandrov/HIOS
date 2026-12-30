@@ -117,6 +117,26 @@ hios_ext4_status_t hios_ext4_overwrite_file(
  * from block group zero and commits parent/child link counts, bitmaps,
  * descriptor counters and the root directory entry in one JBD2 transaction.
  */
+/*
+ * Create a single-block child directory beneath an existing directory inode.
+ * Parent and new inode must be in block group zero; ".." names the parent.
+ */
+hios_ext4_status_t hios_ext4_create_directory_at(
+    hios_ext4_volume_t *volume,
+    hios_ext4_journal_reader_t *reader,
+    uint32_t parent_inode_number,
+    const char *name,
+    size_t name_length,
+    hios_ext4_write_fs_block_fn write_fs_block,
+    hios_ext4_flush_fn flush,
+    void *write_context,
+    void *workspace,
+    size_t workspace_bytes,
+    hios_jbd2_plan_entry_t *candidate_entries,
+    hios_jbd2_plan_entry_t *verified_entries,
+    uint32_t *inode_number_out,
+    hios_ext4_write_result_t *result);
+
 hios_ext4_status_t hios_ext4_create_directory(
     hios_ext4_volume_t *volume,
     hios_ext4_journal_reader_t *reader,
@@ -136,6 +156,25 @@ hios_ext4_status_t hios_ext4_create_directory(
  * Remove an empty root-level child directory. Directories containing any
  * child other than "." and ".." are rejected with HIOS_EXT4_NOT_EMPTY.
  */
+/*
+ * Remove an empty child directory from an existing group-zero parent.
+ * The child's ".." entry must refer to parent_inode_number.
+ */
+hios_ext4_status_t hios_ext4_remove_directory_at(
+    hios_ext4_volume_t *volume,
+    hios_ext4_journal_reader_t *reader,
+    uint32_t parent_inode_number,
+    const char *name,
+    size_t name_length,
+    hios_ext4_write_fs_block_fn write_fs_block,
+    hios_ext4_flush_fn flush,
+    void *write_context,
+    void *workspace,
+    size_t workspace_bytes,
+    hios_jbd2_plan_entry_t *candidate_entries,
+    hios_jbd2_plan_entry_t *verified_entries,
+    hios_ext4_write_result_t *result);
+
 hios_ext4_status_t hios_ext4_remove_directory(
     hios_ext4_volume_t *volume,
     hios_ext4_journal_reader_t *reader,
