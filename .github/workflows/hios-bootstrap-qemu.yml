@@ -480,6 +480,7 @@ jobs:
             'HIOS_VFS_EXT4_RUNTIME_MOUNT_READ_PASS block_size=1024 fs_blocks=96 groups=1 lookup=hello.txt read_bytes=12 badge=0xd20 session_rights=READ_INFO'
             'HIOS_FS_BLOCK_WRITER_SESSION_READY rights=READ+WRITE+FLUSH badge=0xf40'
             'HIOS_FS_WRITABLE_EXT4_BACKEND_READY private_workspace=1 manifests=2 replacement_buffer=1'
+            'HIOS_FS_BLOCK_CACHE_HIT'
             'HIOS_FS_RUNTIME_REMOUNT_PASS clean=1 writer_session_retained=1'
             'HIOS_FS06_RUNTIME_CREATE_WRITE_READ_SYNC_REMOUNT_PASS'
             'HIOS_FS06_RUNTIME_MUTATION_MATRIX_PASS create=1 write=1 append=1 truncate=1 rename=1 unlink=1 mkdir=1 rmdir=1 sync=2'
