@@ -11,7 +11,7 @@ def make_elf(code_flags=5, rx_memsz=0x2000, extra_phdr=None, section_type=0):
     phdrs = [
         (1, code_flags, 0x1000, 0x600000, 0, 1, rx_memsz, 0x1000),
         (1, 4, 0x2000, 0x619000, 0, 1, 1, 0x1000),
-        (1, 6, 0x3000, 0x619000, 0, 1, 1, 0x1000),
+        (1, 6, 0x3000, 0x61A000, 0, 1, 1, 0x1000),
         (0x6474E551, 6, 0, 0, 0, 0, 0, 16),
     ]
     if extra_phdr is not None:
