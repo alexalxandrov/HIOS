@@ -360,7 +360,7 @@ jobs:
           set -Eeuo pipefail
           clang -std=c11 -O1 -g -fno-omit-frame-pointer \
             -fsanitize=fuzzer,address,undefined \
-            -I services/storage/include -I third_party/fatfs-r0.16 \
+            -I services/storage/include -I services/vfs/include -I third_party/fatfs-r0.16 \
             tests/fuzz/hios_storage_fuzz.c \
             services/storage/src/hios_block.c \
             services/storage/src/hios_gpt.c \
@@ -370,6 +370,8 @@ jobs:
             services/storage/src/hios_fatfs.c \
             services/storage/src/hios_fatfs_diskio.c \
             third_party/fatfs-r0.16/ff.c \
+            services/vfs/src/hios_vfs_namespace.c \
+            services/vfs/src/hios_vfs_fatfs_backend.c \
             -o "$RUNNER_TEMP/hios-storage-fuzz"
           mkdir -p "$RUNNER_TEMP/hios-storage-fuzz-corpus"
           printf 'EFI PART' > "$RUNNER_TEMP/hios-storage-fuzz-corpus/gpt-signature"
@@ -377,6 +379,7 @@ jobs:
           printf '\x53\xef' > "$RUNNER_TEMP/hios-storage-fuzz-corpus/ext-magic"
           printf '\xc0\x3b\x39\x98' > "$RUNNER_TEMP/hios-storage-fuzz-corpus/jbd2-magic"
           dd if=/dev/zero of="$RUNNER_TEMP/hios-storage-fuzz-corpus/zero-sector" bs=512 count=1 status=none
+          dd if=/dev/zero of="$RUNNER_TEMP/hios-storage-fuzz-corpus/fat32-base-patch" bs=5 count=1 status=none
           ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
           UBSAN_OPTIONS=halt_on_error=1 \
             "$RUNNER_TEMP/hios-storage-fuzz" \
