@@ -586,3 +586,10 @@ No Critical or High finding was confirmed in reviewed evidence. This is not a re
 No local checkout/rebuild/fuzz/sanitizer run was possible because this environment could not resolve github.com for git clone. No physical hardware, internal disk, USB, EFI variable, firmware, TPM or DMA-capable device was touched. No fresh formal theorem result, kernel binary proof or Target 001 qualification was obtained. Source-build/install and compatibility implementation requirements remain open.
 
 **FS-10 remains OPEN and NOT COMPLETE.** Further manual review must cover the remaining files and partial ranges; findings must be fixed or explicitly dispositioned; fixes must be independently re-reviewed at exact commits; applicable tests/provenance/hardware gates must be evidenced; and the project owner must approve residual risk.
+
+## 2026-12-30 — FS-10 storage API aliasing review extension
+
+- Additional complete manual review: 23 storage implementation/header/test files (3,642 lines) at baseline `39baddd5285347d0528154bbf57c82c2f459ec24`.
+- Total whole-file review is now 54 files / 14,256 lines; 7 partial files / 7,762 inspected lines; 205 inventory candidates remain NOT REVIEWED.
+- New finding HIOS-AUDIT-STORAGE-ALIAS-001 — Low, OPEN: FatFs/ext2/GPT read-only public APIs do not enforce consistent disjointness between outputs, destinations, handles, volumes and workspaces. Exact file blobs, ranges and regression requirements are recorded in FS10-FINDINGS.md.
+- Inventory and line coverage CSVs now include the 23 additional exact-baseline files. No source code was changed; no finding is marked FIX VERIFIED.
