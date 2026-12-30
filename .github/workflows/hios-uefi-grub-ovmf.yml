@@ -993,7 +993,18 @@ jobs:
               fi
               sleep 0.1
             done
+            # Bound QEMU teardown too: SIGTERM is best-effort, and a stuck
+            # firmware process must not hold the cold-boot matrix indefinitely.
             kill -TERM "$run_pid" 2>/dev/null || true
+            for terminate_poll in $(seq 1 50); do
+              if ! kill -0 "$run_pid" 2>/dev/null; then
+                break
+              fi
+              sleep 0.1
+            done
+            if kill -0 "$run_pid" 2>/dev/null; then
+              kill -KILL "$run_pid" 2>/dev/null || true
+            fi
             set +e
             wait "$run_pid" 2>/dev/null
             set -e
