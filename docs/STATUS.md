@@ -1,17 +1,39 @@
 ## 2026-12-30 — FS-08 cache/performance: IN PROGRESS
 
-Implementation branch: `feature/fs08-cache-performance-20261230`.
-Design checkpoint commit: `c0fe842a8acac5a26012275e447e8b5fb7b40b83`.
-Design: [FS-08 cache design and acceptance](research/HIOS-FS-08-CACHE-DESIGN-20261230.md).
+Implementation branch: `feature/fs08-runtime-cache-20261230`.
+Host implementation baseline: `94b447ca111e9abdbb991990c43010f81a3f736`.
+Runtime candidate at last QEMU/OVMF dispatch: `24b26a4a3a2ca21b3354100f9768701229606e30`.
+Design and evidence: [FS-08 cache design and acceptance](research/HIOS-FS-08-CACHE-DESIGN-20261230.md).
 
-- Revalidated the live `main` baseline at FS-07 merge `ecbe71b1441a2dbf910c4bfdcbf3236f9c547278`.
-- Inspected the ext4 VFS adapter, read-only Block Service client, block provider contract, storage CMake targets and FS-07 roadmap.
-- Confirmed existing storage providers are synchronous/serialized and the ext4 backend already documents caller serialization. FS-08 therefore starts with a bounded caller-owned read-through cache; parallel I/O is explicitly deferred.
-- Defined generation binding, invalidation, fail-closed error handling, no dirty cache entries, deterministic tests, performance measurements and exact-source exit gates.
+### Delivered so far
 
-**No FS-08 implementation or performance gain is claimed yet.** The cache code, tests, benchmark, and exact-head CI are still outstanding. FS-09 and FS-10 remain not started. Existing no-Docker/no-host-change/no-physical-disk/no-firmware constraints remain in force.
+- Added a fixed-capacity caller-owned read-through LRU cache (maximum 1,024 lines), generation binding, overflow-safe counters, deterministic eviction, fail-closed provider errors and explicit range/full invalidation.
+- Added a compact one-line runtime variant and a private one-block cache path in the isolated FS TCB. It reuses the existing Block Service READ session; it receives no new device or kernel capabilities.
+- Cache writes invalidate a matching block; successful FLUSH invalidates the line; ambiguous write/flush failure disables and scrubs it so subsequent access fails closed. Clean remount restores the raw descriptor only during the controlled remount window and reinitializes the cache after the new clean mount.
+- Added host tests for both cache implementations, ext4 VFS integration coverage and a deterministic benchmark through hosted Block Service direct dispatch.
+- Storage Host Core [run #52774964049](https://github.com/alexalxandrov/HIOS/actions/runs/52774964049) passed on commit `94b447ca111e9abdbb991990c43010f81a3f736`: cache strict/sanitizer tests, ext4 VFS integration and CMake/CTest **26/26 PASS**.
+- Benchmark on that tested host source: 310,000 baseline provider reads versus 8 cached reads (99.997% reduction), identical checksums, median CPU ticks/op 0.0754 versus 0.0251 and p95 0.0765 versus 0.0267. This is hosted direct-dispatch evidence, not seL4 IPC or physical-disk measurement.
+
+### Remaining FS-08 gate
+
+Runtime integration is wired into the FS TCB but is not accepted yet. QEMU/OVMF candidate runs for `24b26a4a3a2ca21b3354100f9768701229606e30` are still being validated. Earlier candidates failed the child ELF RX-size or compile gates and do not count as passes. The exact final runtime candidate must pass child ELF size checks, QEMU, UEFI/OVMF, and the existing durability/recovery regression before FS-08 can be marked COMPLETE. No concurrency or parallel I/O was introduced.
 
 ---
+
+## 2026-12-30 — FS-09 system mount / desktop / installer integration: DESIGN PARTIAL
+
+- Owner-approved volume layout is one primary ext4 volume plus the FAT32 EFI System Partition (ADR-0012); no second internal writable data volume is introduced.
+- Recorded the mount and authority proposal in [HIOS-SYSTEM-MOUNT-LAYOUT-FS-09-20261230.md](research/HIOS-SYSTEM-MOUNT-LAYOUT-FS-09-20261230.md).
+- FS-09 is not complete: no file-manager app or app-facing VFS RPC client exists; the current VFS seL4 service is a finite integration harness; the desktop shell only emits an app-launch request event; general nested-directory support and atomic replace semantics are absent from the bounded ext4 profile; ADR-0006/HPM and the source-build installer are still PROPOSED.
+
+---
+
+## 2026-12-30 — FS-10 release audit / qualification: NOT COMPLETE
+
+- Added [the FS-10 release qualification checkpoint](research/HIOS-FS-10-RELEASE-QUALIFICATION-20261230.md) and candidate FS-08 file inventory to [AUDIT-COVERAGE.md](security/AUDIT-COVERAGE.md).
+- The repository-wide security audit remains OPEN; all FS-08 executable/build/test files are still NOT REVIEWED for final security sign-off. No file is marked AUDIT COMPLETE.
+- No final exact-source QEMU/OVMF release evidence, complete installed ext4 system image, signed package/source-build installer, physical Target 001 qualification or DMA/IOMMU/IRQ qualification is claimed.
+
 
 ## 2026-12-30 — FS-07 durability, recovery and consistency tooling: COMPLETE
 
