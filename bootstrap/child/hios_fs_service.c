@@ -421,7 +421,7 @@ static int hios_fs_service_ext4_mount(
         reader_workspace, reader_workspace_bytes,
         &hios_fs_service_ext4_reader);
     if (ext4_status != HIOS_EXT4_OK)
-        return -104;
+        return -10400 + (int)ext4_status;
 
     hios_jbd2_status_t jbd2_status = hios_jbd2_parse_superblock(
         journal_super, HIOS_JBD2_SUPERBLOCK_BYTES,
