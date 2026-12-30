@@ -26,7 +26,7 @@
 - **Impact:** the calling service thread can remain blocked indefinitely; a shared service thread can stop serving other work. This is currently assessed as a prototype/pre-production availability gap, not a demonstrated remotely exploitable vulnerability. Project status still describes the persistent per-app VFS/session lifecycle as incomplete.
 - **Remediation:** define a bounded request lifecycle (deadline, cancellation/retirement and late-reply handling), isolate outstanding calls per client, and connect service health/restart policy to Supervisor. Do not reuse shared request state while a call remains outstanding.
 - **Regression tests:** server-never-replies, server exits before reply, delayed/late reply after timeout, caller retirement, repeated requests after timeout, and proof that one blocked client cannot starve unrelated clients.
-- **Disposition owner:** VFS/FS service owner. No code changes were made in this audit.
+- **Disposition owner:** VFS/FS/Block service owners. No code changes were made in this audit.
 
 ### HIOS-FS10-INV-001 — Low — CORRECTED ON AUDIT BRANCH; NOT YET MERGED
 
