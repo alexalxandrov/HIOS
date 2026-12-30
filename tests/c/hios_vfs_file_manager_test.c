@@ -440,6 +440,7 @@ static int test_file_manager_flow(void)
     CHECK(hios_vfs_file_manager_replace_selected(
         &manager, "world!", 6u) == HIOS_VFS_RPC_OK);
     CHECK(manager.last_status == HIOS_VFS_OK && manager.items[0].entry.size == 6u);
+    CHECK(hios_vfs_file_manager_select(&manager, 0u) == HIOS_VFS_RPC_OK);
     memset(readback, 0, sizeof(readback));
     CHECK(hios_vfs_file_manager_read_selected(
         &manager, readback, sizeof(readback), &bytes_read) == HIOS_VFS_RPC_OK);
@@ -448,6 +449,7 @@ static int test_file_manager_flow(void)
     CHECK(hios_vfs_file_manager_replace_selected(&manager, NULL, 0u) ==
           HIOS_VFS_RPC_OK);
     CHECK(manager.items[0].entry.size == 0u);
+    CHECK(hios_vfs_file_manager_select(&manager, 0u) == HIOS_VFS_RPC_OK);
     CHECK(hios_vfs_file_manager_read_selected(
         &manager, readback, sizeof(readback), &bytes_read) == HIOS_VFS_RPC_OK);
     CHECK(bytes_read == 0u && manager.last_status == HIOS_VFS_OK);
