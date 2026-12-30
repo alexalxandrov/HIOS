@@ -1,12 +1,13 @@
 ## 2026-12-30 — FS-09 app-facing VFS client: PARTIAL IMPLEMENTATION
 
 Implementation branch: `feature/fs09-vfs-client-20261230`.
-Validated host commit: `e5f131eb125aba7c5ea0687df28c76073f5fc6c1`.
+Validated host commit: `22e18e4fa2e9a1bcd69f80cddb658897ef1e250c`.
 Design and remaining gates: [FS-09 VFS client checkpoint](research/HIOS-FS-09-VFS-CLIENT-20261230.md).
 
 - Added transport-independent `hios_vfs_rpc_client.h/.c` with STAT/OPEN/READ/CLOSE, directory traversal and bounded mutation/SYNC operations. App-facing code need not call ext4/JBD2 or Block Service directly.
+- Added `hios_vfs_rpc_sel4_transport.h/.c`: endpoint Call/Reply using a private shared page, ACTIVE/session/cookie checks and kernel-derived badge identity. The host ABI shim exercises the actual badge-bound server dispatcher but is not a kernel IPC qualification.
 - Client sequence is monotonic. A transport error or malformed response poisons local client state rather than retrying an ambiguous request. Badge binding remains in the trusted transport adapter/server, not a packet field.
-- Storage Host Core [#52780585200](https://github.com/alexalxandrov/HIOS/actions/runs/52780585200): **PASS** on exact commit. Client test passed 64 checks, strict warnings passed, ASan/UBSan passed and CMake/CTest passed 24/24.
+- Storage Host Core [#52780585200](https://github.com/alexalxandrov/HIOS/actions/runs/52780585200): **PASS** on exact commit. Client test passed 64 checks and seL4 transport shim test passed 29 checks; strict warnings and ASan/UBSan passed; CMake/CTest passed 25/25.
 - This is a host-tested client library only. No seL4 app exchange adapter, application endpoint distribution, process lifecycle, File Manager GUI, package/install implementation or full-system image is delivered. FS-09 remains **NOT COMPLETE**.
 
 ---
