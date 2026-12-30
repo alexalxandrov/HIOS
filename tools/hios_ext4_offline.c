@@ -164,6 +164,64 @@ static int dirent_name_is(const hios_ext4_dirent_t *entry, const char *name)
  * Unsupported namespace shapes fail closed rather than being partially
  * interpreted as a clean HIOS volume.
  */
+
+#define OFFLINE_NAMESPACE_MAX_BLOCKS 2048u
+#define OFFLINE_PROFILE_MAX_FILE_BLOCKS 4u
+
+typedef struct {
+    uint32_t physical_block;
+    uint32_t owner_inode;
+} offline_block_owner_t;
+
+static int offline_check_inode_blocks(
+    const hios_ext4_volume_t *volume,
+    uint32_t inode_number,
+    const hios_ext4_inode_t *inode,
+    void *workspace,
+    size_t workspace_bytes,
+    offline_block_owner_t *owners,
+    uint32_t *owner_count)
+{
+    if (volume == NULL || inode == NULL || owners == NULL ||
+        owner_count == NULL || volume->block_size < 512u ||
+        (volume->block_size % 512u) != 0u)
+        return -1;
+
+    const uint64_t blocks = inode->size / volume->block_size +
+        ((inode->size % volume->block_size) != 0u ? 1u : 0u);
+    const uint16_t type = inode->mode & OFFLINE_MODE_TYPE;
+    const uint64_t limit = type == OFFLINE_MODE_DIRECTORY ? 1u :
+                           OFFLINE_PROFILE_MAX_FILE_BLOCKS;
+    if (blocks > limit ||
+        blocks * (volume->block_size / 512u) != inode->blocks_512)
+        return -1;
+
+    for (uint32_t logical = 0u; logical < (uint32_t)blocks; ++logical) {
+        uint32_t physical = 0u;
+        int is_hole = 1;
+        if (hios_ext4_inode_map_block(
+                volume, inode_number, logical, workspace, workspace_bytes,
+                &physical, &is_hole) != HIOS_EXT4_OK ||
+            is_hole != 0 || physical == 0u ||
+            *owner_count >= OFFLINE_NAMESPACE_MAX_BLOCKS)
+            return -1;
+
+        for (uint32_t i = 0u; i < *owner_count; ++i) {
+            if (owners[i].physical_block == physical) {
+                fprintf(stderr,
+                        "namespace check: physical block alias block=%u "
+                        "owners=%u,%u\n",
+                        physical, owners[i].owner_inode, inode_number);
+                return -1;
+            }
+        }
+        owners[*owner_count].physical_block = physical;
+        owners[*owner_count].owner_inode = inode_number;
+        ++*owner_count;
+    }
+    return 0;
+}
+
 static int offline_check_namespace(
     const hios_ext4_volume_t *volume,
     void *workspace,
@@ -178,17 +236,27 @@ static int offline_check_namespace(
     }
 
     offline_inode_reference_t references[OFFLINE_NAMESPACE_MAX_ROOT_ENTRIES];
+    offline_block_owner_t block_owners[OFFLINE_NAMESPACE_MAX_BLOCKS];
     char names[OFFLINE_NAMESPACE_MAX_ROOT_ENTRIES][HIOS_EXT4_MAX_NAME];
     uint16_t name_lengths[OFFLINE_NAMESPACE_MAX_ROOT_ENTRIES];
     memset(references, 0, sizeof(references));
+    memset(block_owners, 0, sizeof(block_owners));
     memset(name_lengths, 0, sizeof(name_lengths));
 
     uint32_t item_count = 0u;
     uint32_t name_count = 0u;
+    uint32_t block_owner_count = 0u;
     uint32_t child_directories = 0u;
     uint32_t root_dot = 0u;
     uint32_t root_dotdot = 0u;
     uint64_t cursor = 0u;
+    if (root.size != volume->block_size ||
+        offline_check_inode_blocks(volume, HIOS_EXT4_ROOT_INODE, &root,
+            workspace, workspace_bytes, block_owners,
+            &block_owner_count) != 0) {
+        fprintf(stderr, "namespace check: root block map/counter mismatch\\n");
+        return -1;
+    }
 
     for (;;) {
         hios_ext4_dirent_t entry;
@@ -245,11 +313,19 @@ static int offline_check_namespace(
         while (ref_index < item_count &&
                references[ref_index].inode != entry.inode)
             ++ref_index;
-        if (ref_index == item_count) {
+        const int new_inode = ref_index == item_count;
+        if (new_inode) {
             references[ref_index].inode = entry.inode;
             references[ref_index].mode = type;
             references[ref_index].references = 0u;
             ++item_count;
+            if (offline_check_inode_blocks(volume, entry.inode, &inode,
+                    workspace, workspace_bytes, block_owners,
+                    &block_owner_count) != 0) {
+                fprintf(stderr, "namespace check: inode block map/counter mismatch inode=%u\\n",
+                        entry.inode);
+                return -1;
+            }
         } else if (references[ref_index].mode != type) {
             return -1;
         }
