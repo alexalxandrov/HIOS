@@ -2,8 +2,8 @@
 
 - **Status:** NOT COMPLETE — release gate remains open.
 - **Date:** 2026-12-30.
-- **Scope:** filesystem work through FS-08 and the documented FS-09 mount-layout contract.
-- **Baseline:** `main` at FS-07 merge `ecbe71b1441a2dbf910c4bfdcbf3236f9c547278`.
+- **Scope:** filesystem work through the current FS-09 client/model integration and FS-10 software/release qualification. Physical Target 001 qualification remains separate.
+- **Baseline:** `main` at `e5bef90923becf0913a6fd59c4393a555c047f6a` (2026-12-30).
 - **Primary audit record:** [security audit coverage ledger](../security/AUDIT-COVERAGE.md).
 - **Related:** [filesystem end-to-end roadmap](HIOS-FILESYSTEM-END-TO-END-ROADMAP.md), [FS-08 cache design](HIOS-FS-08-CACHE-DESIGN-20261230.md), [FS-09 mount-layout contract](HIOS-SYSTEM-MOUNT-LAYOUT-FS-09-20261230.md).
 
@@ -11,13 +11,13 @@
 
 | FS-10 criterion | Evidence / current position | State |
 |---|---|---|
-| Review every changed source line and imported component | Main's audit ledger remains OPEN; older inventory is explicitly historical/stale. FS-08 files have been added to a new candidate inventory as NOT REVIEWED. No independent full review or finding disposition exists. | **BLOCKED** |
-| Exact-source strict diagnostics, host tests, ASan/UBSan and parser-fuzz regression | FS-07 exact-head host/sanitizer/fuzz gate is recorded as PASS. FS-08 cache host tests passed on an earlier exact storage-source commit; current runtime candidate still needs a final exact-head storage run. | **PARTIAL** |
-| Re-run the durability/fault matrix | FS-07 inherited the bounded 19-write-boundary and 7-FLUSH-barrier matrix; exact FS-08 runtime integration has not yet demonstrated the same matrix with its cache enabled. | **PARTIAL** |
-| Exact-source QEMU and UEFI/OVMF | The current FS-08 child-payload candidate is still under QEMU/OVMF validation. Earlier cache-runtime candidates failed either the child ELF size gate or compile-time integration; those runs are not acceptance evidence. | **NOT ACCEPTED** |
-| Repeated cold boots with mount/recovery invariants | FS-06 evidence includes ten cold boots per QEMU/OVMF workflow. No ten-boot exact-head result includes the FS-08 cache-enabled runtime yet. | **NOT ACCEPTED** |
+| Review every changed source line and imported component | A fresh current-main/candidate inventory is generated as `REPOSITORY-AUDIT-INVENTORY-20261230.csv` (266 executable/source/build/test/CI candidates, 3,678,440 bytes). The inventory is a coverage map only; all rows remain NOT REVIEWED pending line-level audit and finding disposition. | **BLOCKED** |
+| Exact-source strict diagnostics, host tests, ASan/UBSan and parser-fuzz regression | FS-08 exact runtime and FS-09 client/model gates have exact-source host evidence. FS-09 source `1152156` passed RPC client 64, transport shim 34, file-manager model 138, strict warnings, ASan/UBSan, parser fuzz smoke and CTest 29/29; QEMU/Python also passed. | **PASS for bounded hosted scope** |
+| Re-run the durability/fault matrix | FS-07's 19-write/7-FLUSH matrices and FS-08 cache-enabled runtime smoke, mutation/remount and invalidation paths are covered. The complete 19/7 power-loss matrix has not been re-run end-to-end with the cache-enabled seL4 runtime as one exact-source acceptance suite. | **PARTIAL** |
+| Exact-source QEMU and UEFI/OVMF | FS-08 runtime passed QEMU [#52790170597](https://github.com/alexalxandrov/HIOS/actions/runs/52790170597) and UEFI/OVMF [#52790170487](https://github.com/alexalxandrov/HIOS/actions/runs/52790170487), 10/10 cold boots each. FS-09's functional source passed QEMU [#52799117909](https://github.com/alexalxandrov/HIOS/actions/runs/52799117909) 10/10; it is not a full GUI/install workflow. | **PASS for bounded prototype boot scope** |
+| Repeated cold boots with mount/recovery invariants | FS-08 QEMU/OVMF each passed 10/10; FS-09 QEMU passed 10/10 plus rollback fault injection. | **PASS for bounded prototype boot scope** |
 | Reproducible image manifest | Existing boot workflows generate exact-source provenance for the disposable GPT/FAT32 boot image. There is no complete installed system image containing the primary ext4 root and a package/install manifest. | **PARTIAL** |
-| ADR, component, status and roadmap synchronization | FS-09 mount layout and FS-08 implementation notes are being recorded. ADR-0006 remains PROPOSED; no system installer or app-facing file manager is accepted. | **PARTIAL** |
+| ADR, component, status and roadmap synchronization | FS-09 mount layout, client checkpoint, STATUS and roadmap reflect PR #125; ADR-0002 and ADR-0006 remain PROPOSED and require owner decisions before the application runtime/package architecture is frozen. | **PARTIAL / OWNER DECISION REQUIRED** |
 | Physical Target 001 | No independently approved disposable physical target, read-only inventory or physical test authorization is present. The active Kali NVMe and all physical media remain excluded. | **OUT OF SCOPE / NOT QUALIFIED** |
 | DMA/IOMMU and interrupt-remapping qualification | Target 001 controller assignment remains blocked by the existing seL4 DMA/IOMMU and MSI/MSI-X interrupt-remapping gates. | **NOT QUALIFIED** |
 
@@ -27,13 +27,13 @@ The main-branch audit ledger states that no file has final security sign-off and
 
 The following are still explicit blockers:
 
-- The historical 122-file audit inventory is stale and must be regenerated against the current main tree.
+- The historical 122-file baseline is stale; a fresh 266-candidate CSV inventory now pins candidate paths, blob SHAs and byte sizes against the FS-10 working tree. Full line coverage is still absent.
 - Service lifecycle/rollback still lacks exhaustive syscall-level fault injection at every real seL4 retype/map/unmap/delete/suspend/revoke operation.
-- The project-wide maximum-practical-debug policy is not uniformly implemented; freestanding exceptions require per-component records.
+- The child build now defaults to `HIOS_CHILD_DEBUG_PROFILE=ON` (`-Og -g3`, assertions, frame pointers) and CI requires `.debug_info`/`.debug_frame`. The child still disables stack protector and runtime unwind tables as documented freestanding exceptions; the project-wide policy needs per-component review and an approved canary/unwinder design.
 - ADR-0006 package-manager, signed repository and isolated build-sandbox architecture remain proposed; the install-time source-build requirement is not implemented.
-- GitHub Actions immutable pinning and branch protection/required checks remain an owner-governance decision. Draft PRs are not merged into main and do not create a release.
+- PRs #48, #50 and #51 are merged. PR #50 pinned most workflows, but four current workflows still used mutable `actions/checkout@v4`; this work pins those remaining references to the already-verified commit. Branch protection and required checks remain a separate owner-governance decision (`main` is currently unprotected).
 - Secure Boot, signed updates, physical recovery, DMA/IOMMU, SMP, production device drivers and physical storage are not qualified.
-- Desktop application process lifecycle and the file-manager application are not implemented; FS-09 is therefore not complete.
+- The FS-09 VFS client and 32-entry UI-independent manager model are merged, but live per-app seL4 capability/session lifecycle, persistent VFS service, native process launcher and graphical file-manager application are not implemented; FS-09 remains incomplete.
 
 These are project/release blockers, not findings that can be fixed by marking filesystem phases complete.
 
@@ -41,9 +41,9 @@ These are project/release blockers, not findings that can be fixed by marking fi
 
 The completed FS-05–FS-07 gates apply only to the explicitly bounded HIOS ext4/JBD2 profile. They do not establish general ext4, POSIX or Linux compatibility, a production-scale root filesystem, physical power-loss safety, physical NVMe support, or formal verification.
 
-FS-08 remains unaccepted until the exact same source SHA passes the runtime and host gates, including QEMU/OVMF and the durability/recovery regression with the cache enabled.
+FS-08 is COMPLETE for the declared bounded cache/runtime scope on exact source `addbcfd7dd840c91fcce02e59e833fc1df2318f9`, with host, QEMU and OVMF evidence. The full cache-enabled power-loss matrix remains a residual integration test rather than a general ext4/physical-storage claim.
 
-FS-09 remains unaccepted until an app-facing VFS client, file manager, package/install architecture and fresh disposable system-image workflow exist and pass end-to-end tests.
+FS-09 remains incomplete: the app-facing RPC client and UI-independent file-manager model are merged/tested, but a native launched app, real per-app seL4 endpoint/page grants, persistent VFS service, GUI, atomic replacement, accepted HPM architecture and complete installed ext4 system image do not exist.
 
 ## 4. Release disposition
 
@@ -76,3 +76,17 @@ The following remain unmet:
 6. Keep physical Target 001, DMA/IOMMU and interrupt-remapping explicitly unqualified until a separate safe hardware qualification is approved. No physical disk or active Kali NVMe access was used in this work.
 
 **FS-10 remains NOT COMPLETE.** The repository-wide audit status remains OPEN and no file is marked AUDIT COMPLETE. Do not create a production release from these prototype milestones.
+
+
+## 7. Current-main exact evidence and merged audit remediations — 2026-12-30
+
+Current main after FS-09/documentation merges: `e5bef90923becf0913a6fd59c4393a555c047f6a`.
+
+- FS-08 bounded cache/runtime: host, QEMU 10/10 and UEFI/OVMF 10/10 passed on the exact recorded runtime source; the developer image remains unsigned and has only a FAT32 ESP, not an installed ext4 root.
+- FS-09 functional source `115215635fa77717a0430d123d447337b4ddc72c`: Storage Host Core [#52799125995](https://github.com/alexalxandrov/HIOS/actions/runs/52799125995) PASS (64 RPC client, 34 host transport shim, 138 file-manager checks; ASan/UBSan; CTest 29/29), Python [#52799126010](https://github.com/alexalxandrov/HIOS/actions/runs/52799126010) PASS; QEMU [#52799117909](https://github.com/alexalxandrov/HIOS/actions/runs/52799117909) PASS (10/10 cold boots and bounded rollback fault injection).
+- Security PR #46 (child VSpace), #47 (service lifecycle), #48 (build manifest symlink protection), #50 (Action pinning in most workflows), and #51 (untyped CNode bounds) are merged. Their remediation status is updated in the audit ledger; merge/test evidence is not a substitute for a fresh independent review of every changed line.
+- PR #52 is closed as superseded. The current main has a 25-page RX budget, page-level validator agreement and a default debug profile; its old one-to-eight-page branch is 1,834 commits behind and is not merged.
+- This FS-10 branch pins the remaining four `actions/checkout` tags to the same already-verified immutable commit SHA used by the other workflows. Exact-head workflow validation is pending.
+- The branch governance setting `protected=false` remains an owner-controlled external GitHub setting and is not changed by a source commit.
+
+**Current disposition:** FS-08 COMPLETE for bounded runtime; FS-09 PARTIAL; FS-10 NOT COMPLETE. The audit inventory is refreshed, but no file receives `AUDIT COMPLETE` status from inventory generation or CI results alone.

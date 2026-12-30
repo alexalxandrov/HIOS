@@ -57,15 +57,22 @@ File saves and package staging must use a transaction protocol, not a series of 
 
 ### Current implementation boundary
 
-The repository contains an isolated FS TCB, a synchronous VFS-to-FS proxy, an ext4 backend, and host-tested mutation operations. However:
+The repository now contains the isolated FS TCB, synchronous VFS-to-FS proxy, bounded ext4 backend, app-facing VFS RPC client, a concrete seL4 Call/Reply transport adapter, and a fixed-memory UI-independent file-manager model. PR [#125](https://github.com/alexalxandrov/HIOS/pull/125) merged this increment to `main` as `a6e79478188f77082dfc7ba34dd7c7af9399b315`.
 
-- the VFS service's current seL4 loop is a bounded integration harness (two fixed clients and a finite request budget), not a permanent general-purpose application service;
-- the first client is read-only; the second client receives the broader mutation rights for the integration test;
-- the desktop launcher reports an `APP_LAUNCH_REQUESTED` event to its caller; the shell documentation explicitly says it does not execute applications or system commands;
-- no file-manager application or reusable app-facing VFS RPC client is present in the repository;
-- the accepted writable ext4 profile does not yet provide general nested-directory trees, general file sizes or the complete permission/metadata model expected by a system file manager.
+Exact functional-source evidence on `115215635fa77717a0430d123d447337b4ddc72c`:
+- Storage Host Core [#52799125995](https://github.com/alexalxandrov/HIOS/actions/runs/52799125995): RPC client 64 checks, transport host shim 34 checks, file-manager model 138 checks, strict warnings, ASan/UBSan, parser fuzz smoke and CTest 29/29.
+- Python [#52799126010](https://github.com/alexalxandrov/HIOS/actions/runs/52799126010): PASS.
+- QEMU [#52799117909](https://github.com/alexalxandrov/HIOS/actions/runs/52799117909): 10/10 independent cold boots plus bounded Supervisor timeout/rollback fault injection.
 
-These are implementation blockers, not documentation-only issues.
+The remaining application/system boundaries are:
+- the VFS service's current seL4 loop is still a bounded integration harness (two fixed clients and a finite request budget), not a persistent service that accepts dynamically launched applications;
+- the seL4 client adapter is exercised by a host ABI shim, not by an actual application TCB making kernel IPC with a supervisor-minted endpoint capability;
+- no dynamic per-app endpoint/shared-page grant, join/revocation lifecycle, or native application process launcher exists;
+- the launcher returns an `APP_LAUNCH_REQUESTED` event and does not execute applications or commands;
+- the new file-manager model is UI-independent; there is no graphical file-manager application bound to a live application session;
+- the bounded ext4 profile still lacks general nested-directory trees, general file sizes, and a complete ownership/permission/metadata model.
+
+These are implementation and architecture blockers, not documentation-only issues.
 
 ## 5. Package-manager / installer dependency
 
@@ -87,8 +94,8 @@ The existing UEFI removable-media build path produces a GPT/FAT32 boot image. It
 |---|---|---|
 | Owner-approved volume count and filesystem format | ADR-0012: one ext4 primary volume plus FAT32 ESP | **DECIDED** |
 | Mount namespace and authority policy | This contract is now recorded; no complete runtime policy matrix | **DESIGN PARTIAL** |
-| File-manager VFS client and UI | No app-facing client or file manager; no process launch runtime | **BLOCKED** |
-| Atomic save / package replace / durable sync | WRITE/RENAME/SYNC exist; atomic replace contract and crash tests for replacement are absent | **BLOCKED** |
+| File-manager VFS client and UI | RPC client and 32-entry UI-independent model merged/tested; no native app process, live per-app session, or graphical file-manager application | **PARTIAL** |
+| Atomic save / package replace / durable sync | WRITE/RENAME/SYNC exist; manager replacement is bounded in-place WRITE/TRUNCATE and is not crash-atomic; no staged atomic-replace primitive or replacement crash matrix | **BLOCKED** |
 | Installer and source-build/package flow | ADR-0006 proposed only; no system installer | **BLOCKED** |
 | Fresh image, boot, mount and desktop file operations | Existing QEMU/OVMF proves bounded service/boot paths, not the FS-09 end-to-end workflow | **NOT ACCEPTED** |
 
@@ -97,3 +104,10 @@ FS-09 remains **NOT COMPLETE** until every row except explicitly deferred physic
 ## 7. Safety and scope
 
 All image creation, formatting and fault tests must use synthetic or disposable regular-file images and disposable QEMU/OVMF media. No physical disk/NVMe access, host storage changes, firmware/EFI-variable changes, or DMA/IRQ/MMIO/PCI delegation is part of this phase. Target 001 remains separately blocked on the documented DMA/IOMMU and interrupt-remapping qualification.
+
+
+## 8. Post-merge implementation checkpoint — 2026-12-30
+
+The status above supersedes the original 2026-12-30 implementation-boundary bullets. The VFS RPC client and UI-independent file-manager model are now in `main` through PR #125. This closes only the client/model code increment, not the complete FS-09 criterion. The test transport remains a host shim, and the desktop shell/launcher remains an event producer rather than a process manager.
+
+The next implementation slice requires owner acceptance of the minimum native process/IPC contract (ADR-0002) and application/package/install architecture (ADR-0006). The project policy requires every installed program and component to be built from authenticated, pinned source in a bounded isolated build; the older binary-first wording in ADR-0006 must be reconciled with that policy before the package transaction is implemented.
