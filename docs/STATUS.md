@@ -1,4 +1,35 @@
-## 2026-12-29 — FS-06 capability-safe writable VFS: IN PROGRESS (exact-head runtime qualification pending)
+## 2026-12-30 — FS-06 capability-safe writable VFS: COMPLETE
+
+Implementation branch: `feature/fs01-isolated-vfs-20261227`.  
+Validated exact source SHA: `2989fe90dba6cd7b18aa1433a580e854b33a6a56`.  
+Draft PR: [#120](https://github.com/alexalxandrov/HIOS/pull/120) (still open and not merged into `main`).
+
+### Delivered and runtime-verified
+
+- VFS, FS and Block execute in isolated service TCBs with dedicated CSpace/VSpace and bounded IPC pages. The FS TCB receives a separate Block READ+WRITE+FLUSH capability; recovery access is sealed/revoked before the resident writer session is enabled.
+- VFS sessions are badge-bound and generation-bound. Read-only mutation is denied; peer-session handles are rejected; replay/stale requests are rejected; revocation closes handles and the namespace is unmounted during teardown.
+- The FS TCB keeps filesystem parsing and ext4/JBD2 writer state out of the VFS TCB. Writable operations are routed through the private FS RPC page and dedicated Block endpoint.
+- The live mutation matrix passes: CREATE, WRITE, APPEND, TRUNCATE, RENAME, UNLINK, MKDIR, RMDIR, two SYNC barriers, clean unmount/remount and readback. The runtime serial includes `HIOS_FS06_RUNTIME_CREATE_WRITE_READ_SYNC_REMOUNT_PASS` and `HIOS_FS06_RUNTIME_MUTATION_MATRIX_PASS create=1 write=1 append=1 truncate=1 rename=1 unlink=1 mkdir=1 rmdir=1 sync=2`.
+- The same serial evidence confirms `HIOS_FS_SERVICE_READY recovery_replayed=1 backend_mounted=1`, `HIOS_FS_WRITABLE_EXT4_BACKEND_READY`, VFS isolated/multi-client/replay/revocation markers and `HIOS_BLOCK_SERVICE_TCB_PASS ... cleanup=1 resources_zero=1`.
+
+### Exact-head evidence — all runs used source SHA `2989fe90dba6cd7b18aa1433a580e854b33a6a56`
+
+- QEMU [#52743924381](https://github.com/alexalxandrov/HIOS/actions/runs/52743924381): **PASS** — ten independent cold boots; FS-06 mutation matrix in all ten cold-boot serial logs; Supervisor timeout/rollback fault-injection stage passed.
+- UEFI/GRUB2/OVMF [#52743924285](https://github.com/alexalxandrov/HIOS/actions/runs/52743924285): **PASS** — exact-source GPT/FAT32 image provenance; ten independent OVMF cold boots; FS-06 mutation matrix in all ten cold-boot serial logs; GOP framebuffer and PS/2 input acceptance passed.
+- Storage Host Core [#52743924328](https://github.com/alexalxandrov/HIOS/actions/runs/52743924328): **PASS**, including sanitizer and CMake/CTest stages.
+- Python host tests [#52743924361](https://github.com/alexalxandrov/HIOS/actions/runs/52743924361): **PASS**.
+- Resource Accounting [#52743924332](https://github.com/alexalxandrov/HIOS/actions/runs/52743924332): **PASS**.
+- seL4 17.0.0 hosted refinement workflow [#52743924269](https://github.com/alexalxandrov/HIOS/actions/runs/52743924269): **PASS**. Its X64 formal-proof checkpoint was skipped; no formal-verification claim is made.
+
+### Scope and limitations
+
+The runtime test volume is a bounded disposable 96KiB RAM-backed ext4 image with a separate RAM durable snapshot. This proves the bounded RPC/Block/FS integration and FLUSH/remount behavior in the emulator; it does not establish persistence after destruction of the RAM backing, general-purpose ext4 compatibility, physical-disk/NVMe support, power-loss qualification or production readiness. The bounded FS-05 format and unsupported-feature limits remain in force. No physical disk, DMA/IRQ/MMIO/PCI, EFI partition or firmware operation was performed.
+
+**FS-06 exit gate: COMPLETE** for the declared bounded HIOS runtime profile. Next phase: **FS-07 — durability, recovery and consistency tooling**. The draft PR remains unmerged.
+
+---
+
+## 2026-12-29 — FS-06 implementation checkpoint (historical; superseded by the 2026-12-30 COMPLETE record)
 
 Implementation branch: `feature/fs01-isolated-vfs-20261227`.  
 Latest source head reviewed: `2620f42a9fe018aa348d77ae20cc94a29cb7be27`.  
