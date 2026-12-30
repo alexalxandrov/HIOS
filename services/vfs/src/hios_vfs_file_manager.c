@@ -88,10 +88,12 @@ hios_vfs_rpc_status_t hios_vfs_file_manager_init(
     hios_vfs_file_manager_t *manager,
     hios_vfs_rpc_client_t *client)
 {
-    if (manager == NULL || client == NULL || client->active != 1u)
+    if (manager == NULL || client == NULL)
         return local_error(manager, HIOS_VFS_BAD_ARGUMENT);
     if (ranges_overlap(manager, sizeof(*manager), client, sizeof(*client)))
         return HIOS_VFS_RPC_BAD_ARGUMENT;
+    if (client->active != 1u)
+        return local_error(manager, HIOS_VFS_BAD_ARGUMENT);
     memset(manager, 0, sizeof(*manager));
     manager->client = client;
     manager->selected_index = HIOS_VFS_FILE_MANAGER_NO_SELECTION;

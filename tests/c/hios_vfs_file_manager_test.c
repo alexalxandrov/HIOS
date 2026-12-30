@@ -550,6 +550,10 @@ static int test_file_manager_init_rejects_alias(void)
     CHECK(hios_vfs_file_manager_init(&state.manager, &state.client) ==
           HIOS_VFS_RPC_BAD_ARGUMENT);
     CHECK(state.client.active == 1u);
+    state.client.active = 0u;
+    CHECK(hios_vfs_file_manager_init(&state.manager, &state.client) ==
+          HIOS_VFS_RPC_BAD_ARGUMENT);
+    CHECK(state.client.active == 0u);
     return 0;
 }
 

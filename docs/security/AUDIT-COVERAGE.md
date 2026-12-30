@@ -474,10 +474,10 @@ Candidate branch: `feature/fs09-vfs-client-rebased-20261230`, based on FS-08-com
 | `services/vfs/include/hios_vfs_file_manager.h` | `7e8fabc9fe134209d871b562f0f545b681165d03` | NOT REVIEWED |
 | `services/vfs/include/hios_vfs_rpc_client.h` | `68dab1ddf771338e87dda18d38eb2034c136c71d` | NOT REVIEWED |
 | `services/vfs/include/hios_vfs_rpc_sel4_transport.h` | `b6e788bfbcbc496cb0bcbb40d7b5e8e9f3eda576` | NOT REVIEWED |
-| `services/vfs/src/hios_vfs_file_manager.c` | `e5b8c257810830496b07daa8bcef900221b351e1` | NOT REVIEWED |
+| `services/vfs/src/hios_vfs_file_manager.c` | `f7de5ca600ee1d8f1532ce55ff52f5ffe5996475` | NOT REVIEWED |
 | `services/vfs/src/hios_vfs_rpc_client.c` | `884e96a4bbd81360a91e2da8e2dec7f1b9f791a8` | NOT REVIEWED |
 | `services/vfs/src/hios_vfs_rpc_sel4_transport.c` | `e8cbbcf1654c6c596805763faac4a50414244d56` | NOT REVIEWED |
-| `tests/c/hios_vfs_file_manager_test.c` | `66e432e5977a3708ad01bda25df674ff173b3293` | NOT REVIEWED |
+| `tests/c/hios_vfs_file_manager_test.c` | `3f13ad9026b509bbb41cf860df86ad985d01045e` | NOT REVIEWED |
 | `tests/c/hios_vfs_rpc_client_test.c` | `9c3a32bd6477aad164f73caf653f538fa055344d` | NOT REVIEWED |
 | `tests/c/hios_vfs_rpc_sel4_transport_test.c` | `bfbead040a968e74866442db3a05abfe45919a31` | NOT REVIEWED |
 | `tests/stubs/sel4/sel4.h` | `450592768658acc42ffe0c497e50209d5c3a1ee3` | NOT REVIEWED |
