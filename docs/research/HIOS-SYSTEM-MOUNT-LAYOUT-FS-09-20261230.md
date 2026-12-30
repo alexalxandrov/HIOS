@@ -53,7 +53,7 @@ Required operations are:
 - explicit durable SYNC for save/export operations;
 - typed errors for permission denial, stale handles, end-of-directory, capacity exhaustion, I/O failure and unsupported filesystem features.
 
-File saves and package staging must use a transaction protocol, not a series of unchecked in-place writes. Until an atomic replace primitive and its recovery semantics are implemented, clients must not describe a save as atomic or durable merely because WRITE returned success.
+The bounded ext4 backend already implements same-inode copy-on-write replacement in `hios_ext4_overwrite_file()`: new data blocks are written and flushed before one JBD2 metadata commit switches the inode extent and frees the old blocks in that same transaction. The File Manager model routes non-empty `replace_selected()` through VFS WRITE (this COW path) followed by SYNC; empty replacement uses TRUNCATE, which also calls the COW overwrite primitive. Current tests prove the old content survives a pre-commit cut and the new content survives a post-commit cut. A new candidate test in PR #127 expands this to every write and FLUSH boundary; its exact-head CI result is pending. This is a bounded single-file, same-inode contract only. It does not make a series of file operations or a multi-file package install atomic, and a lost RPC response remains ambiguous.
 
 ### Current implementation boundary
 
@@ -95,7 +95,7 @@ The existing UEFI removable-media build path produces a GPT/FAT32 boot image. It
 | Owner-approved volume count and filesystem format | ADR-0012: one ext4 primary volume plus FAT32 ESP | **DECIDED** |
 | Mount namespace and authority policy | This contract is now recorded; no complete runtime policy matrix | **DESIGN PARTIAL** |
 | File-manager VFS client and UI | RPC client and 32-entry UI-independent model merged/tested; no native app process, live per-app session, or graphical file-manager application | **PARTIAL** |
-| Atomic save / package replace / durable sync | WRITE/RENAME/SYNC exist; manager replacement is bounded in-place WRITE/TRUNCATE and is not crash-atomic; no staged atomic-replace primitive or replacement crash matrix | **BLOCKED** |
+| Atomic save / package replace / durable sync | Same-inode ext4 COW overwrite + JBD2 transaction and explicit SYNC exist; two old/new recovery cuts are tested. PR #127 adds exhaustive write/FLUSH boundary tests (CI pending). Multi-file package staging/atomic install transaction remains absent. | **PARTIAL** |
 | Installer and source-build/package flow | ADR-0006 proposed only; no system installer | **BLOCKED** |
 | Fresh image, boot, mount and desktop file operations | Existing QEMU/OVMF proves bounded service/boot paths, not the FS-09 end-to-end workflow | **NOT ACCEPTED** |
 
@@ -111,3 +111,8 @@ All image creation, formatting and fault tests must use synthetic or disposable 
 The status above supersedes the original 2026-12-30 implementation-boundary bullets. The VFS RPC client and UI-independent file-manager model are now in `main` through PR #125. This closes only the client/model code increment, not the complete FS-09 criterion. The test transport remains a host shim, and the desktop shell/launcher remains an event producer rather than a process manager.
 
 The next implementation slice requires owner acceptance of the minimum native process/IPC contract (ADR-0002) and application/package/install architecture (ADR-0006). The project policy requires every installed program and component to be built from authenticated, pinned source in a bounded isolated build; the older binary-first wording in ADR-0006 must be reconciled with that policy before the package transaction is implemented.
+
+
+### Bounded single-file save semantics
+
+`hios_ext4_overwrite_file()` allocates a fresh contiguous extent while the old extent is still allocated, writes ordered data and FLUSHes it, then commits the inode extent pointer plus allocation/free bitmaps and super/group counters in one JBD2 metadata transaction. Thus a successful journal commit is intended to make the complete old or new file contents visible, not a partially overwritten buffer. `hios_ext4_truncate_file()` rebuilds the file through the same COW primitive for shrink/empty operations. `hios_vfs_file_manager_replace_selected()` uses this backend via VFS WRITE or TRUNCATE and then issues SYNC. The current main test `test_copy_on_write_recovery_boundaries()` checks one pre-commit and one committed-recovery fault. PR #127 adds an exhaustive write/FLUSH cut sweep; it must pass exact-head CI before being called validated. This is not a multi-file transaction, package staging protocol, or generic POSIX atomic-rename guarantee.

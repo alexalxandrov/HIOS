@@ -81,7 +81,7 @@ PR #120 adds the bounded isolated writable VFS/storage implementation and its va
 | `tests/c/hios_ext4_format_test.c` | added | `3ff633189008ba20f6c2ce18a170b8c50ac73302` | 13923 | NOT REVIEWED |
 | `tests/c/hios_ext4_profile_test.c` | added | `ce700233d069f00d53ae0f7847a5438ededd2538` | 12352 | NOT REVIEWED |
 | `tests/c/hios_ext4_readonly_test.c` | added | `3cbaff55dd7a8e3555a06aa165ea0d8dcb0c91ff` | 76581 | NOT REVIEWED |
-| `tests/c/hios_ext4_write_test.c` | added | `0a205657cab5f357c7de57cadcc5a1dd8bd7e10b` | 70529 | NOT REVIEWED |
+| `tests/c/hios_ext4_write_test.c` | `1cc9501d902c868092eebc9a9a5c44e94448bd0b` | 83653 | NOT REVIEWED |
 | `tests/c/hios_fatfs_test.c` | modified | `a6dc8ff5f943ec12ac2e13dc671bac6dc7d25308` | 15870 | NOT REVIEWED |
 | `tests/c/hios_jbd2_test.c` | added | `3fb75cc3300f9428ac51ef6597094624aa9f8f38` | 47771 | NOT REVIEWED |
 | `tests/c/hios_resource_accounting_test.c` | modified | `3d5c82fc70bde7041ade82397d4483fa9d32c43d` | 22270 | NOT REVIEWED |
@@ -491,9 +491,9 @@ An engineering pass added defensive overlap checks and regression cases for the 
 ## 2026-12-30 — current-main source/build/test/CI inventory refresh
 
 - Baseline main: `e5bef90923becf0913a6fd59c4393a555c047f6a`.
-- Candidate source/build tree (including the four remaining workflow-action pins): `267af9c80fb504a0d6615f4ff8992743098f2d77`.
+- Candidate source/build tree (including the four remaining workflow-action pins and exhaustive COW test candidate): pending recalculation at the final PR tree; the CSV is refreshed from exact blob SHAs.
 - Inventory file: [REPOSITORY-AUDIT-INVENTORY-20261230.csv](REPOSITORY-AUDIT-INVENTORY-20261230.csv).
-- Scope: 266 executable/source/build/test/CI/import candidates, 3,678,440 bytes total. Each row records exact path, byte count and blob SHA.
+- Scope: 266 executable/source/build/test/CI/import candidates, 3,691,564 bytes total. Each row records exact path, byte count and blob SHA. `tests/c/hios_ext4_write_test.c` is updated in this PR candidate with an all-write/all-FLUSH COW overwrite recovery sweep.
 - The inventory is a change-coverage map, not a line-level review. Every row remains `NOT REVIEWED`; no PASS 1 or AUDIT COMPLETE claims are created by this refresh.
 - It excludes prose-only documentation, the audit ledger itself and the inventory CSV itself. Imported third-party code is included when it matches the executable/source/build candidate patterns; separate license/provenance review remains required.
 
@@ -508,3 +508,8 @@ FS-08 and the FS-09 client/model increment are merged. The latter is PR [#125](h
 - PR #52 is closed as superseded by current main's 25-page RX mapping and default debug profile; its stale branch is not to be merged.
 
 Global audit remains **OPEN**. Main is currently unprotected; branch protection and required checks require an owner-controlled GitHub governance decision.
+
+
+### FS-09 COW save transaction review note
+
+The bounded backend does not implement a generic atomic rename-over-existing-target primitive. It does implement same-inode copy-on-write via `hios_ext4_overwrite_file()`: allocate a fresh contiguous extent, write/FLUSH ordered data, then atomically publish the new inode extent and free the old extent in one JBD2 metadata transaction. The File Manager model's existing-file replacement calls this through VFS WRITE (or TRUNCATE for empty data), then SYNC. The current C test `test_copy_on_write_recovery_boundaries()` checks a pre-commit fault (old contents survive) and a committed journal replay (new contents survive). PR #127 adds a full cut sweep across every write and FLUSH callback in the COW transaction; this remains pending exact-head CI. Do not overstate this as multi-file/package atomicity, a general POSIX rename guarantee, or end-to-end application save acceptance.

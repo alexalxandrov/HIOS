@@ -43,7 +43,7 @@ The completed FS-05–FS-07 gates apply only to the explicitly bounded HIOS ext4
 
 FS-08 is COMPLETE for the declared bounded cache/runtime scope on exact source `addbcfd7dd840c91fcce02e59e833fc1df2318f9`, with host, QEMU and OVMF evidence. The full cache-enabled power-loss matrix remains a residual integration test rather than a general ext4/physical-storage claim.
 
-FS-09 remains incomplete: the app-facing RPC client and UI-independent file-manager model are merged/tested, but a native launched app, real per-app seL4 endpoint/page grants, persistent VFS service, GUI, atomic replacement, accepted HPM architecture and complete installed ext4 system image do not exist.
+FS-09 remains incomplete: the app-facing RPC client and UI-independent file-manager model are merged/tested; a bounded same-inode COW overwrite path plus SYNC exists and two pre/post-commit recovery cuts are tested. A candidate full COW write/FLUSH matrix is in PR #127 pending exact-head CI. A native launched app, real per-app seL4 endpoint/page grants, persistent VFS service, GUI, multi-file atomic package staging, accepted HPM architecture and complete installed ext4 system image do not exist.
 
 ## 4. Release disposition
 
@@ -70,7 +70,7 @@ The following remain unmet:
 
 1. Independent, line-by-line review and final security sign-off for every FS-08 and FS-09 source, test, build and CI change. The inventories in `AUDIT-COVERAGE.md` are evidence maps only and remain NOT REVIEWED.
 2. Refresh the repository-wide file inventory against current main and reconcile all stale/historical audit records, imported components, toolchain and CI inputs. Record reviewer, methods/tools/versions, findings, remediation commits and residual risk.
-3. Complete FS-09: live seL4 kernel IPC qualification of per-app endpoint/page grants, dynamic client lifecycle, persistent VFS service, process launcher, File Manager application, accepted package/install/source-build architecture, atomic replace and durable-save crash tests.
+3. Complete FS-09: live seL4 kernel IPC qualification of per-app endpoint/page grants, dynamic client lifecycle, persistent VFS service, process launcher, File Manager application, accepted package/install/source-build architecture, exact-head acceptance of the exhaustive single-file COW write/FLUSH fault matrix, and multi-file package staging/atomic install semantics with recovery tests.
 4. Produce and boot a complete disposable installed system image with one ext4 root plus FAT32 ESP and auditable source-build/package provenance. Current UEFI artifact is a boot-chain developer image with FAT32 ESP; it is not an installed ext4 system image.
 5. Close outstanding project security/lifecycle audit findings, including exhaustive seL4 rollback syscall fault injection and project-wide debug-profile policy.
 6. Keep physical Target 001, DMA/IOMMU and interrupt-remapping explicitly unqualified until a separate safe hardware qualification is approved. No physical disk or active Kali NVMe access was used in this work.
