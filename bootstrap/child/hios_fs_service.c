@@ -128,18 +128,13 @@ static void hios_fs_service_cache_invalidate_lba(uint64_t lba)
         hios_fs_service_cache_line.valid == 1u &&
         hios_fs_service_cache_line.lba == lba) {
         hios_fs_service_cache_line.valid = 0u;
-        memset(hios_fs_service_cache_line.storage, 0,
-               HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
     }
 }
 
 static void hios_fs_service_cache_invalidate_all(void)
 {
-    if (hios_fs_service_block_cache_active == 1u) {
+    if (hios_fs_service_block_cache_active == 1u)
         hios_fs_service_cache_line.valid = 0u;
-        memset(hios_fs_service_cache_line.storage, 0,
-               HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
-    }
 }
 
 static int hios_fs_service_cspace_valid(seL4_Word block_session)
@@ -308,36 +303,26 @@ static int hios_vfs_block_device_read(
 }
 
 static int hios_fs_service_cached_block_read(
-    void *context, uint64_t lba, uint32_t block_count,
-    void *destination, size_t destination_bytes)
+    void *context, uint64_t lba, uint32_t count,
+    void *destination, size_t bytes)
 {
     hios_fs_cache_line_t *line = context;
-    const size_t block_size = HIOS_BLOCK_TCB_TEST_BLOCK_SIZE;
-    if (line == NULL || line != &hios_fs_service_cache_line ||
+    if (line != &hios_fs_service_cache_line ||
         hios_fs_service_block_cache_active != 1u ||
-        line->storage == NULL || destination == NULL || block_count == 0u ||
-        destination_bytes != (size_t)block_count * block_size ||
-        lba >= hios_fs_service_block_transport.volume_block_count ||
-        (uint64_t)block_count >
-            hios_fs_service_block_transport.volume_block_count - lba)
+        destination == NULL || count != 1u ||
+        bytes != HIOS_BLOCK_TCB_TEST_BLOCK_SIZE ||
+        lba >= hios_fs_service_block_transport.volume_block_count)
         return -1;
-
-    uint8_t *out = destination;
-    for (uint32_t i = 0u; i < block_count; ++i) {
-        const uint64_t key = lba + i;
-        if (line->valid != 1u || line->lba != key) {
-            line->valid = 0u;
-            if (hios_vfs_block_device_read(
-                    &hios_fs_service_block_transport, key, 1u,
-                    line->storage, block_size) != 0) {
-                memset(line->storage, 0, block_size);
-                return -1;
-            }
-            line->lba = key;
-            line->valid = 1u;
-        }
-        memcpy(out + (size_t)i * block_size, line->storage, block_size);
+    if (line->valid != 1u || line->lba != lba) {
+        line->valid = 0u;
+        if (hios_vfs_block_device_read(
+                &hios_fs_service_block_transport, lba, 1u,
+                line->storage, HIOS_BLOCK_TCB_TEST_BLOCK_SIZE) != 0)
+            return -1;
+        line->lba = lba;
+        line->valid = 1u;
     }
+    memcpy(destination, line->storage, HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
     return 0;
 }
 
