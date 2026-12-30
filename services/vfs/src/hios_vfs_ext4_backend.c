@@ -310,7 +310,7 @@ static hios_vfs_status_t ext4_resolve_parent_component(
     if (backend == NULL || path == NULL || parent_inode_number == NULL ||
         name == NULL || name_length == NULL ||
         path_length < 2u || path_length > HIOS_VFS_MAX_PATH_BYTES ||
-        path[0] != '/' || path[path_length - 1u] == '/')
+        path[0] != '/' || path[1] == '/' || path[path_length - 1u] == '/')
         return HIOS_VFS_INVALID_PATH;
 
     size_t separator = path_length;

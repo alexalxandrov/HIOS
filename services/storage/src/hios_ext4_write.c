@@ -1220,7 +1220,8 @@ hios_ext4_status_t hios_ext4_create_directory_at(
         volume,parent_inode_number,0u,workspace,(size_t)bs*2u,
         &parent_dir_block,&parent_hole);
     if(status!=HIOS_EXT4_OK)return status;
-    if(parent_hole)return HIOS_EXT4_UNSUPPORTED;
+    if(parent_hole||parent_dir_block==directory_block)
+        return HIOS_EXT4_CORRUPT_METADATA;
 
     const uint32_t gd_block=volume->gdt_start_block;
     status=hios_ext4_journal_reader_read_filesystem_block(
@@ -1457,7 +1458,8 @@ hios_ext4_status_t hios_ext4_remove_directory_at(
         volume,parent_inode_number,0u,workspace,(size_t)bs*2u,
         &parent_dir_block,&parent_hole);
     if(status!=HIOS_EXT4_OK)return status;
-    if(parent_hole)return HIOS_EXT4_UNSUPPORTED;
+    if(parent_hole||parent_dir_block==directory_block)
+        return HIOS_EXT4_CORRUPT_METADATA;
 
     status=hios_ext4_journal_reader_read_filesystem_block(
         reader,child_table_block,child_inode_table,bs);

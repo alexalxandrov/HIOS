@@ -558,7 +558,7 @@ static int test_root_directory_create_remove_and_file_rename(void)
     CHECK(hios_ext4_create_directory_at(
         &volume,&reader,archive_inode,"deep",4u,
         memory_write,memory_flush,&io,write_workspace,sizeof(write_workspace),
-        &deep_inode,&result)==HIOS_EXT4_OK);
+        candidate,verified,&deep_inode,&result)==HIOS_EXT4_OK);
     CHECK(hios_ext4_lookup(&volume,archive_inode,"deep",4u,
         &found_nested,clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_OK);
     CHECK(found_nested==deep_inode);
