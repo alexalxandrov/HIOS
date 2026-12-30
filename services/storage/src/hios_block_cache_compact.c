@@ -16,15 +16,17 @@ static int read_one(void *context, uint64_t lba, uint32_t count,
     for (uint32_t n = 0u; n < count; ++n) {
         uint64_t key = lba + n;
         if (c->entries[0].valid == 0u || c->entries[0].lba != key) {
+            const int was_valid = c->entries[0].valid == 1u;
             c->entries[0].valid = 0u;
+            if (c->misses != UINT64_MAX) ++c->misses;
+            if (c->provider_reads != UINT64_MAX) ++c->provider_reads;
+            if (was_valid && c->evictions != UINT64_MAX) ++c->evictions;
             if (hios_block_read(&c->backing, key, 1u,
                                 c->storage, c->block_size) != HIOS_BLOCK_OK) {
                 memset(c->storage, 0, c->block_size);
                 if (c->provider_failures != UINT64_MAX) ++c->provider_failures;
                 return -1;
             }
-            if (c->misses != UINT64_MAX) ++c->misses;
-            if (c->provider_reads != UINT64_MAX) ++c->provider_reads;
             c->entries[0].lba = key;
             c->entries[0].valid = 1u;
         } else if (c->hits != UINT64_MAX) {
