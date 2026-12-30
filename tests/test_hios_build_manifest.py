@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -158,6 +160,82 @@ class HIOSBuildManifestTests(unittest.TestCase):
         identity_path.unlink()
         identity_path.symlink_to(target.name)
         with self.assertRaisesRegex(ManifestError, "bootstrap run identity is not a regular file"):
+            self._create()
+
+    def test_sha256sums_symlink_swap_immediately_before_open_is_rejected(self) -> None:
+        sums_path = self.root / "SHA256SUMS"
+        target = self.root / "raced-checksums.txt"
+        target.write_text(sums_path.read_text(encoding="ascii"), encoding="ascii")
+        original_open = os.open
+        swapped = False
+
+        def swap_before_open(path, flags, *args, **kwargs):
+            nonlocal swapped
+            if Path(path) == sums_path and not swapped:
+                sums_path.unlink()
+                sums_path.symlink_to(target.name)
+                swapped = True
+            return original_open(path, flags, *args, **kwargs)
+
+        with patch("tools.hios_build_manifest.os.open", side_effect=swap_before_open):
+            with self.assertRaisesRegex(ManifestError, "SHA256SUMS is not a regular file"):
+                self._create()
+        self.assertTrue(swapped)
+
+    def test_checksum_target_symlink_swap_immediately_before_open_is_rejected(self) -> None:
+        target_path = self.root / "BOOTX64.EFI"
+        replacement = self.root / "replacement.bin"
+        replacement.write_bytes(b"attacker-controlled replacement")
+        original_open = os.open
+        swapped = False
+
+        def swap_before_open(path, flags, *args, **kwargs):
+            nonlocal swapped
+            if Path(path) == target_path and not swapped:
+                target_path.unlink()
+                target_path.symlink_to(replacement.name)
+                swapped = True
+            return original_open(path, flags, *args, **kwargs)
+
+        with patch("tools.hios_build_manifest.os.open", side_effect=swap_before_open):
+            with self.assertRaisesRegex(ManifestError, "checksum target is missing or not a regular file"):
+                self._create()
+        self.assertTrue(swapped)
+
+    def test_identity_symlink_swap_immediately_before_open_is_rejected(self) -> None:
+        identity_path = self.root / "bootstrap-run-identity.json"
+        target = self.root / "identity-race-copy.json"
+        target.write_bytes(identity_path.read_bytes())
+        original_open = os.open
+        swapped = False
+
+        def swap_before_open(path, flags, *args, **kwargs):
+            nonlocal swapped
+            if Path(path) == identity_path and not swapped:
+                identity_path.unlink()
+                identity_path.symlink_to(target.name)
+                swapped = True
+            return original_open(path, flags, *args, **kwargs)
+
+        with patch("tools.hios_build_manifest.os.open", side_effect=swap_before_open):
+            with self.assertRaisesRegex(ManifestError, "bootstrap run identity is not a regular file"):
+                self._create()
+        self.assertTrue(swapped)
+
+    def test_fifo_evidence_is_rejected_without_blocking(self) -> None:
+        evidence = self.root / "uefi-tool-versions.txt"
+        evidence.unlink()
+        os.mkfifo(evidence)
+        with self.assertRaisesRegex(
+            ManifestError, "UEFI tool-version evidence is not a regular file"
+        ):
+            self._create()
+
+    def test_directory_substituted_for_required_evidence_is_rejected(self) -> None:
+        evidence = self.root / "image-validation.txt"
+        evidence.unlink()
+        evidence.mkdir()
+        with self.assertRaisesRegex(ManifestError, "UEFI image-validation evidence is not a regular file"):
             self._create()
 
     def test_modified_image_is_rejected_by_sha256sums(self) -> None:

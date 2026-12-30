@@ -13,9 +13,11 @@ import hashlib
 import json
 import os
 import re
-import tempfile
+import secrets
+import stat
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 REQUIRED_FILES = {
     "BOOTX64.EFI",
@@ -35,9 +37,58 @@ class ManifestError(ValueError):
     """The UEFI build evidence is incomplete or inconsistent."""
 
 
+@contextmanager
+def _open_regular_file(path: Path, description: str) -> Iterator[tuple[Any, os.stat_result]]:
+    """Open one regular file atomically with respect to symlink substitution.
+
+    The file is opened with O_NOFOLLOW before fstat validates the opened
+    descriptor. A pathname check followed by Path.open/read_text is not safe:
+    an attacker can replace the path with a symlink between those operations.
+    """
+    nofollow = getattr(os, "O_NOFOLLOW", None)
+    nonblock = getattr(os, "O_NONBLOCK", None)
+    if nofollow is None or nonblock is None:
+        raise ManifestError(
+            "platform lacks O_NOFOLLOW/O_NONBLOCK; refusing unsafe file access"
+        )
+    flags = os.O_RDONLY | nofollow | nonblock | getattr(os, "O_CLOEXEC", 0)
+    try:
+        descriptor = os.open(path, flags)
+    except OSError as exc:
+        raise ManifestError(
+            f"{description} is not a regular file or could not be opened safely: {exc}"
+        ) from exc
+
+    stream = None
+    try:
+        metadata = os.fstat(descriptor)
+        if not stat.S_ISREG(metadata.st_mode):
+            raise ManifestError(f"{description} is not a regular file")
+        stream = os.fdopen(descriptor, "rb")
+        descriptor = -1
+        yield stream, metadata
+    except OSError as exc:
+        raise ManifestError(f"cannot read {description}: {exc}") from exc
+    finally:
+        if stream is not None:
+            stream.close()
+        if descriptor >= 0:
+            os.close(descriptor)
+
+
+def _read_regular_bytes(path: Path, description: str) -> bytes:
+    with _open_regular_file(path, description) as (stream, _):
+        return stream.read()
+
+
+def _regular_file_size(path: Path, description: str) -> int:
+    with _open_regular_file(path, description) as (_, metadata):
+        return metadata.st_size
+
+
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
-    with path.open("rb") as stream:
+    with _open_regular_file(path, f"SHA-256 input {path.name}") as (stream, _):
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
@@ -45,12 +96,10 @@ def sha256_file(path: Path) -> str:
 
 def _read_sha256sums(root: Path) -> dict[str, str]:
     sums_path = root / "SHA256SUMS"
-    if sums_path.is_symlink() or not sums_path.is_file():
-        raise ManifestError("SHA256SUMS is not a regular file")
     try:
-        lines = sums_path.read_text(encoding="utf-8").splitlines()
-    except OSError as exc:
-        raise ManifestError(f"cannot read SHA256SUMS: {exc}") from exc
+        lines = _read_regular_bytes(sums_path, "SHA256SUMS").decode("utf-8").splitlines()
+    except UnicodeDecodeError as exc:
+        raise ManifestError(f"SHA256SUMS is not valid UTF-8: {exc}") from exc
 
     entries: dict[str, str] = {}
     for line_number, line in enumerate(lines, 1):
@@ -63,9 +112,12 @@ def _read_sha256sums(root: Path) -> dict[str, str]:
         if filename in entries:
             raise ManifestError(f"duplicate SHA256SUMS entry: {filename}")
         path = root / filename
-        if path.is_symlink() or not path.is_file():
-            raise ManifestError(f"checksum target is missing or not a regular file: {filename}")
-        actual = sha256_file(path)
+        try:
+            actual = sha256_file(path)
+        except ManifestError as exc:
+            raise ManifestError(
+                f"checksum target is missing or not a regular file: {filename}"
+            ) from exc
         if actual != digest:
             raise ManifestError(f"SHA-256 mismatch for {filename}")
         entries[filename] = digest
@@ -77,11 +129,10 @@ def _read_sha256sums(root: Path) -> dict[str, str]:
 
 
 def _read_json(path: Path, description: str) -> dict[str, Any]:
-    if path.is_symlink() or not path.is_file():
-        raise ManifestError(f"{description} is not a regular file")
     try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        raw = _read_regular_bytes(path, description)
+        value = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ManifestError(f"cannot read {description}: {exc}") from exc
     if not isinstance(value, dict):
         raise ManifestError(f"{description} must be a JSON object")
@@ -124,13 +175,15 @@ def create_manifest(
 
     tool_versions_path = root / "uefi-tool-versions.txt"
     image_validation_path = root / "image-validation.txt"
-    if not tool_versions_path.is_file() or tool_versions_path.is_symlink():
-        raise ManifestError("UEFI tool-version evidence is missing")
-    if not image_validation_path.is_file() or image_validation_path.is_symlink():
-        raise ManifestError("UEFI image-validation evidence is missing")
-
-    tool_versions = tool_versions_path.read_text(encoding="utf-8").splitlines()
-    image_validation = image_validation_path.read_text(encoding="utf-8").strip()
+    try:
+        tool_versions = _read_regular_bytes(
+            tool_versions_path, "UEFI tool-version evidence"
+        ).decode("utf-8").splitlines()
+        image_validation = _read_regular_bytes(
+            image_validation_path, "UEFI image-validation evidence"
+        ).decode("utf-8").strip()
+    except UnicodeDecodeError as exc:
+        raise ManifestError(f"UEFI evidence is not valid UTF-8: {exc}") from exc
     if not image_validation.startswith("HIOS_UEFI_IMAGE_VALID "):
         raise ManifestError("raw image did not pass the GPT/ESP/FAT32 verifier")
 
@@ -164,12 +217,13 @@ def create_manifest(
         },
         "image": {
             "filename": image_path.name,
-            "bytes": image_path.stat().st_size,
+            "bytes": _regular_file_size(image_path, "UEFI raw image"),
             "sha256": file_hashes[image_path.name],
             "validation": image_validation,
         },
         "components": [
-            {"filename": name, "sha256": digest, "bytes": (root / name).stat().st_size}
+            {"filename": name, "sha256": digest,
+             "bytes": _regular_file_size(root / name, f"component {name}")}
             for name, digest in sorted(file_hashes.items())
         ],
         "evidence": {
@@ -184,25 +238,56 @@ def create_manifest(
 
 
 def _atomic_write(path: Path, data: bytes) -> None:
-    """Atomically replace an output without following a pre-existing symlink."""
-    descriptor, temporary_name = tempfile.mkstemp(
-        prefix=f".{path.name}.", dir=path.parent
-    )
-    temporary_path = Path(temporary_name)
+    """Atomically replace an output using a pinned directory descriptor.
+
+    The destination is replaced as a directory entry (a symlink is not
+    followed). A held directory fd prevents a concurrent parent-path swap
+    from redirecting temporary-file creation or the final rename.
+    """
+    nofollow = getattr(os, "O_NOFOLLOW", None)
+    directory_flag = getattr(os, "O_DIRECTORY", None)
+    if nofollow is None or directory_flag is None:
+        raise ManifestError("platform lacks O_NOFOLLOW/O_DIRECTORY; refusing unsafe output")
+    directory_flags = os.O_RDONLY | directory_flag | nofollow | getattr(os, "O_CLOEXEC", 0)
     try:
+        directory_fd = os.open(path.parent, directory_flags)
+    except OSError as exc:
+        raise ManifestError(f"cannot safely open output directory {path.parent}: {exc}") from exc
+
+    temporary_name = f".{path.name}.{os.getpid()}.{secrets.token_hex(8)}.tmp"
+    descriptor = -1
+    try:
+        if not stat.S_ISDIR(os.fstat(directory_fd).st_mode):
+            raise ManifestError("manifest output parent is not a directory")
+        flags = (
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL | nofollow
+            | getattr(os, "O_CLOEXEC", 0)
+        )
+        descriptor = os.open(
+            temporary_name, flags, 0o600, dir_fd=directory_fd
+        )
         with os.fdopen(descriptor, "wb") as stream:
+            descriptor = -1
             stream.write(data)
             stream.flush()
             os.fsync(stream.fileno())
-        # os.replace replaces a destination symlink itself; it never follows
-        # that symlink to overwrite its target.
-        os.replace(temporary_path, path)
+        # dir_fd anchors both names in the directory opened above.
+        # os.replace replaces a destination symlink itself; it never follows it.
+        os.replace(
+            temporary_name, path.name,
+            src_dir_fd=directory_fd, dst_dir_fd=directory_fd,
+        )
+        os.fsync(directory_fd)
     except BaseException:
+        if descriptor >= 0:
+            os.close(descriptor)
         try:
-            temporary_path.unlink()
+            os.unlink(temporary_name, dir_fd=directory_fd)
         except FileNotFoundError:
             pass
         raise
+    finally:
+        os.close(directory_fd)
 
 
 def write_manifest(
@@ -258,7 +343,7 @@ def main() -> int:
         )
     except (ManifestError, OSError) as exc:
         parser.exit(1, f"HIOS build manifest failed: {exc}\n")
-    data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    data = json.loads(_read_regular_bytes(manifest_path, "written build manifest").decode("utf-8"))
     image = data["image"]
     print(
         "HIOS_BUILD_MANIFEST_VALID "
