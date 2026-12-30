@@ -10,7 +10,7 @@
 
 ## Executive result
 
-This is an initial independent audit checkpoint, not a project-wide security sign-off. The repository contains 266 inventory candidates (3,711,462 bytes after refreshing metadata against the baseline tree). All 266 paths exist in the immutable baseline. Nine files received whole-file manual review (3,152 lines); six additional files received partial range review (3,727 lines). The remaining 251 files were not reviewed. No file is marked AUDIT COMPLETE.
+This is an initial independent audit checkpoint, not a project-wide security sign-off. The repository contains 266 inventory candidates (3,711,462 bytes after refreshing metadata against the baseline tree). All 266 paths exist in the immutable baseline. Twelve files received whole-file manual review (5,255 lines); three additional files received partial range review (2,881 lines). The remaining 251 files were not reviewed. No file is marked AUDIT COMPLETE.
 
 This pass confirmed two Medium findings and one Low audit-integrity finding. No Critical or High finding was confirmed in the inspected scope. That is not evidence that Critical or High defects do not exist elsewhere: 251 candidate files remain unreviewed and several very large/high-risk files have only partial coverage.
 
@@ -80,7 +80,7 @@ New or reconfirmed findings in this pass:
 - Medium: 2
 - Low: 1
 
-The two Medium findings are the repository's unprotected main branch (reconfirmed from GitHub branch metadata) and the unbounded synchronous Call/Reply wait in the VFS/FS transports. The Low finding is the stale inventory identity metadata, corrected on this report branch. Sixteen other historical findings are carried forward with their original IDs and P1/P2 priority labels; they have not been silently closed or treated as independently verified fixes.
+The two Medium findings are the repository's unprotected main branch (reconfirmed from GitHub branch metadata) and the unbounded synchronous Call/Reply wait in the app-to-VFS, VFS-to-FS and FS-to-Block transports. The Low finding is the stale inventory identity metadata, corrected on this report branch. Sixteen other historical findings are carried forward with their original IDs and P1/P2 priority labels; they have not been silently closed or treated as independently verified fixes.
 
 See FS10-FINDINGS.md for the evidence, status, impact, remediation and regression requirements for every current and carried-forward finding.
 
