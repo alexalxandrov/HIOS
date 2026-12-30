@@ -117,7 +117,7 @@ Signatures establish identity and integrity relative to a key; they do not prove
 
 This policy is an owner-directed target. It does **not** mean that HIOS already has an install-time compiler, package manager, universal donor integrations, complete line-level audit coverage, or maximum-debug profile. Those require design, implementation, tests and owner-reviewed acceptance criteria.
 
-Existing ADR statuses remain intact. In particular, ADR-0001 standalone seL4 remains ACCEPTED; ADR-0002 through ADR-0006 remain PROPOSED unless separately changed by the owner. This policy expands donor eligibility and establishes project-wide requirements; it does not silently finalize ABI, driver, graphics, storage, compatibility or package-manager designs.
+ADR-0001 standalone seL4 remains ACCEPTED. On 2026-12-30, the owner accepted ADR-0002 at the Native ABI/IPC architectural-direction level and ADR-0006 at the application runtime/package/required-compatibility direction level. Their detailed public interfaces and implementation mechanisms remain open as stated in those ADRs. ADR-0003 and ADR-0004 remain PROPOSED; ADR-0005 and the other records retain their individual statuses. This policy permits direct donor-code reuse from any OS, including Windows and macOS, only where exact legal rights permit and the required provenance, license, dependency, security and component-record gates are met. It does not silently approve an individual import or finalize unrelated driver, graphics, storage, ABI or package-format details.
 
 ## 8. Definition of done for this policy
 
