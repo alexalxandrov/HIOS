@@ -3157,13 +3157,11 @@ static int service_transaction_begin(hios_service_context_t *ctx,
     for (size_t i = 0u; i < 9u; ++i)
         ctx->child_slot_tokens[i] = 0u;
     ctx->journal_ready = true;
-    if (ctx->role == HIOS_SERVICE_FS_ROLE) {
-        if (service_reserve_action(ctx, service_rollback_delete_rx_frames,
-                                   0u, &ctx->rx_frame_delete_token) != 0)
-            return -1;
-        ctx->vspace_delete_actions |=
-            HIOS_ROLLBACK_DEPENDENCY(ctx->rx_frame_delete_token);
-    }
+    if (service_reserve_action(ctx, service_rollback_delete_rx_frames,
+                               0u, &ctx->rx_frame_delete_token) != 0)
+        return -1;
+    ctx->vspace_delete_actions |=
+        HIOS_ROLLBACK_DEPENDENCY(ctx->rx_frame_delete_token);
     if (service_reserve_action(ctx, service_rollback_delete_cap,
                                (uintptr_t)ctx->tcb_slot,
                                &ctx->tcb_delete_token) != 0) {
@@ -3837,21 +3835,15 @@ static int prepare_service_vspace(seL4_CPtr service_source,
     }
     for (size_t page = 0; page < rx_pages; ++page) {
         const seL4_CPtr frame_slot = ctx->slots[HIOS_SVC_TEXT + page];
-        if (ctx->role == HIOS_SERVICE_FS_ROLE) {
-            if (ctx->rx_frame_delete_token == 0u || page >= 32u)
-                return -1;
-            const int retype_status = retype_service_object_accounted(
-                service_source, seL4_X86_4K, 0, frame_slot,
-                "service_text_rx_frame", ctx->resource_service_id,
-                HIOS_RESOURCE_FRAMES, 1u);
-            if (seL4_DebugCapIdentify(frame_slot) != HIOS_CAP_TAG_NULL)
-                ctx->rx_frame_created_mask |= UINT32_C(1) << page;
-            if (retype_status != 0) return -1;
-        } else if (service_retype_dispatch(ctx, service_source, seL4_X86_4K, 0,
-                frame_slot, "service_text_rx_frame",
-                HIOS_RESOURCE_FRAMES, 1) != 0) {
+        if (ctx->rx_frame_delete_token == 0u || page >= 32u)
             return -1;
-        }
+        const int retype_status = retype_service_object_accounted(
+            service_source, seL4_X86_4K, 0, frame_slot,
+            "service_text_rx_frame", ctx->resource_service_id,
+            HIOS_RESOURCE_FRAMES, 1u);
+        if (seL4_DebugCapIdentify(frame_slot) != HIOS_CAP_TAG_NULL)
+            ctx->rx_frame_created_mask |= UINT32_C(1) << page;
+        if (retype_status != 0) return -1;
     }
     if (service_retype_dispatch(ctx, service_source, seL4_X86_4K, 0,
             ctx->slots[HIOS_SVC_RODATA], "service_rodata_frame",
