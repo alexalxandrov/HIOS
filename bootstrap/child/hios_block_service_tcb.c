@@ -121,7 +121,7 @@ static void hios_block_tcb_make_journal_superblock(
     hios_block_tcb_put_be32(superblock, HIOS_JBD2_MAGIC);
     hios_block_tcb_put_be32(superblock + 0x04u, HIOS_JBD2_SUPERBLOCK_V2);
     hios_block_tcb_put_be32(superblock + 0x0cu, 1024u);
-    hios_block_tcb_put_be32(superblock + 0x10u, 10u);
+    hios_block_tcb_put_be32(superblock + 0x10u, 11u);
     hios_block_tcb_put_be32(superblock + 0x14u, 1u);
     const int empty =
         (image->recovery_durable_flags &
@@ -224,7 +224,7 @@ static void hios_block_tcb_make_ext4_sector(
         memset(super, 0, sizeof(fs_block_bytes));
         hios_block_tcb_put_le32(super + 0x00u, 16u);
         hios_block_tcb_put_le32(super + 0x04u, 96u);
-        hios_block_tcb_put_le32(super + 0x0cu, 77u);
+        hios_block_tcb_put_le32(super + 0x0cu, 76u);
         hios_block_tcb_put_le32(super + 0x10u, 6u);
         hios_block_tcb_put_le32(super + 0x14u, 1u);
         hios_block_tcb_put_le32(super + 0x18u, 0u);
@@ -256,16 +256,16 @@ static void hios_block_tcb_make_ext4_sector(
         hios_block_tcb_put_le32(sector + 0u, 3u);
         hios_block_tcb_put_le32(sector + 4u, 4u);
         hios_block_tcb_put_le32(sector + 8u, 5u);
-        hios_block_tcb_put_le16(sector + 12u, 77u);
+        hios_block_tcb_put_le16(sector + 12u, 76u);
         hios_block_tcb_put_le16(sector + 14u, 6u);
         hios_block_tcb_put_le16(sector + 16u, 1u);
     } else if (fs_block == 3u) {
         memset(sector, 0xff, HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
         if (half == 0u) {
             /* Allocated: metadata blocks 1-6, root dir 7, file data 9,
-             * and the internal journal 15-24. Everything else is free. */
+             * and the internal journal 15-25. Everything else is free. */
             static const uint32_t free_ranges[][2] = {
-                {7u, 8u}, {9u, 14u}, {24u, 95u}
+                {7u, 8u}, {9u, 14u}, {25u, 95u}
             };
             for (size_t range = 0u;
                  range < sizeof(free_ranges) / sizeof(free_ranges[0]); ++range)
@@ -304,11 +304,11 @@ static void hios_block_tcb_make_ext4_sector(
         hios_block_tcb_put_le32(table + 512u + 28u, 2u);
         hios_block_tcb_make_extent_leaf(table + 512u + 40u, 0u, 1u, 12u);
         hios_block_tcb_make_inode(
-            table + 7u * 128u, UINT16_C(0x81a0), 10u * 1024u, 5u);
+            table + 7u * 128u, UINT16_C(0x81a0), 11u * 1024u, 5u);
         hios_block_tcb_put_le16(table + 7u * 128u + 26u, 1u);
-        hios_block_tcb_put_le32(table + 7u * 128u + 28u, 20u);
+        hios_block_tcb_put_le32(table + 7u * 128u + 28u, 22u);
         hios_block_tcb_make_extent_leaf(
-            table + 7u * 128u + 40u, 0u, 10u, 15u);
+            table + 7u * 128u + 40u, 0u, 11u, 15u);
         memcpy(sector, table + (size_t)half * HIOS_BLOCK_TCB_TEST_BLOCK_SIZE,
                HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
     } else if (fs_block == 7u && half == 0u) {
