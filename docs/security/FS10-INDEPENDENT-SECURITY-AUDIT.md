@@ -86,7 +86,7 @@ Applied to inspected code:
 Not performed in this environment:
 - A local repository checkout or rebuild. A git clone attempt failed because this container could not resolve github.com (DNS/network blocker).
 - New local strict builds, CTest, ASan/UBSan, fuzzing, static analysis or fault-injection runs. The current-main evidence below is from already completed GitHub Actions jobs, not runs performed by this reviewer.
-- Full line-by-line review of all 266 files; 228 remain not reviewed.
+- Full line-by-line review of all 266 candidates; 198 remain not reviewed.
 - Formal proof execution or binary verification.
 - Physical Target 001, USB, internal disk, EFI, firmware, TPM, DMA/IOMMU or physical input/display testing. No host hardware, firmware, disks or settings were modified. No Docker or package installation was used.
 
@@ -161,7 +161,7 @@ All runs below were completed on immutable baseline 39baddd5285347d0528154bbf57c
 
 ## 8. Final FS-10 gate decision
 
-FS-10 remains OPEN and NOT COMPLETE. This checkpoint does not authorize a release-security claim, does not attest HIOS secure, and does not mark any component AUDIT COMPLETE. A further manual pass must review all remaining 205 files and finish partial ranges; findings must be fixed or explicitly dispositioned; fixes must be independently re-reviewed at exact commits; applicable tests/provenance/hardware gates must be evidenced; and the project owner must approve residual risk.
+FS-10 remains OPEN and NOT COMPLETE. This checkpoint does not authorize a release-security claim, does not attest HIOS secure, and does not mark any component AUDIT COMPLETE. A further manual pass must review all remaining 198 candidates and finish partial ranges; findings must be fixed or explicitly dispositioned; fixes must be independently re-reviewed at exact commits; applicable tests/provenance/hardware gates must be evidenced; and the project owner must approve residual risk.
 
 This branch does not change main or GitHub security settings.
 
