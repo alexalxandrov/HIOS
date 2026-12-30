@@ -127,11 +127,19 @@ static int hios_vfs_block_service_call(
     shared->data_bytes = (uint32_t)data_bytes;
     shared->transport_status = UINT32_MAX;
     __asm__ volatile("mfence" ::: "memory");
+    if (request->opcode == HIOS_BLOCK_SERVICE_OP_WRITE)
+        hios_fs_debug_marker("HIOS_FS_BLOCK_WRITE_BEGIN");
+    else if (request->opcode == HIOS_BLOCK_SERVICE_OP_FLUSH)
+        hios_fs_debug_marker("HIOS_FS_BLOCK_FLUSH_BEGIN");
     seL4_Word mr0 = (seL4_Word)request->sequence;
     const seL4_MessageInfo_t reply = seL4_CallWithMRs(
         transport->endpoint_slot,
         seL4_MessageInfo_new(HIOS_BLOCK_TCB_REQUEST_LABEL, 0u, 0u, 1u),
         &mr0, NULL, NULL, NULL);
+    if (request->opcode == HIOS_BLOCK_SERVICE_OP_WRITE)
+        hios_fs_debug_marker("HIOS_FS_BLOCK_WRITE_REPLY");
+    else if (request->opcode == HIOS_BLOCK_SERVICE_OP_FLUSH)
+        hios_fs_debug_marker("HIOS_FS_BLOCK_FLUSH_REPLY");
     if (seL4_MessageInfo_get_label(reply) != HIOS_BLOCK_TCB_REPLY_LABEL ||
         seL4_MessageInfo_get_length(reply) != 1u ||
         seL4_MessageInfo_get_extraCaps(reply) != 0u)
@@ -695,7 +703,9 @@ static hios_vfs_status_t hios_fs_rpc_dispatch(hios_fs_rpc_shared_page_t *p)
   s=o->closedir&&p->state_bytes==HIOS_FS_RPC_STATE_BYTES?
     o->closedir(c,p->state,p->state_bytes):HIOS_VFS_UNSUPPORTED;break;
  case HIOS_FS_RPC_OP_CREATE:
-  s=o->create?o->create(c,path,p->path_length,p->data,p->data_length):HIOS_VFS_UNSUPPORTED;break;
+  hios_fs_debug_marker("HIOS_FS_RPC_CREATE_BEGIN");
+  s=o->create?o->create(c,path,p->path_length,p->data,p->data_length):HIOS_VFS_UNSUPPORTED;
+  hios_fs_debug_marker("HIOS_FS_RPC_CREATE_END");break;
  case HIOS_FS_RPC_OP_MKDIR:
   s=o->mkdir?o->mkdir(c,path,p->path_length):HIOS_VFS_UNSUPPORTED;break;
  case HIOS_FS_RPC_OP_WRITE:
