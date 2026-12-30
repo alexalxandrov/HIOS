@@ -184,6 +184,7 @@ static int offline_check_namespace(
     memset(name_lengths, 0, sizeof(name_lengths));
 
     uint32_t item_count = 0u;
+    uint32_t name_count = 0u;
     uint32_t child_directories = 0u;
     uint32_t root_dot = 0u;
     uint32_t root_dotdot = 0u;
@@ -214,18 +215,19 @@ static int offline_check_namespace(
                 return -1;
             continue;
         }
-        if (entry.inode == 0u || item_count >= OFFLINE_NAMESPACE_MAX_ROOT_ENTRIES)
+        if (entry.inode == 0u || name_count >= OFFLINE_NAMESPACE_MAX_ROOT_ENTRIES)
             return -1;
 
-        for (uint32_t i = 0u; i < item_count; ++i) {
+        for (uint32_t i = 0u; i < name_count; ++i) {
             if (name_lengths[i] == entry.name_length &&
                 memcmp(names[i], entry.name, entry.name_length) == 0) {
                 fprintf(stderr, "namespace check: duplicate root name\n");
                 return -1;
             }
         }
-        memcpy(names[item_count], entry.name, entry.name_length);
-        name_lengths[item_count] = entry.name_length;
+        memcpy(names[name_count], entry.name, entry.name_length);
+        name_lengths[name_count] = entry.name_length;
+        ++name_count;
 
         hios_ext4_inode_t inode;
         if (hios_ext4_inode_read(volume, entry.inode, workspace,
@@ -316,7 +318,7 @@ static int offline_check_namespace(
 
     printf("HIOS_EXT4_OFFLINE_NAMESPACE_PASS root_entries=%u "
            "root_directories=%u inode_links=verified namespace_profile=bounded\n",
-           item_count, child_directories);
+           name_count, child_directories);
     return 0;
 }
 
