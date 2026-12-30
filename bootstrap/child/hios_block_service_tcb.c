@@ -76,11 +76,18 @@ static void hios_block_tcb_make_extent_leaf(
 }
 
 /*
- * Sector-backed, read-only ext4 fixture:
- * 96 filesystem blocks of 1 KiB, one group, root directory and hello.txt.
- * It is sufficient for mount/audit/lookup/read, but deliberately has no
- * journal, allocator or writable metadata path.
+ * Sector-backed disposable ext4/JBD2 fixture:
+ * 96 filesystem blocks of 1 KiB, one group, root directory, hello.txt and
+ * a bounded internal journal. The provider supports volatile writes and
+ * durable flush snapshots only for the isolated FS/VFS runtime experiment;
+ * it is not a physical storage device or a production image.
  */
+static void hios_block_tcb_put_be16(uint8_t *p, uint16_t value)
+{
+    p[0] = (uint8_t)(value >> 8);
+    p[1] = (uint8_t)value;
+}
+
 static void hios_block_tcb_put_be32(uint8_t *p, uint32_t value)
 {
     p[0] = (uint8_t)(value >> 24);
@@ -147,7 +154,6 @@ static void hios_block_tcb_make_journal_descriptor(uint8_t *descriptor)
     hios_block_tcb_put_be32(descriptor + 4u, HIOS_JBD2_DESCRIPTOR_BLOCK);
     hios_block_tcb_put_be32(descriptor + 8u, 7u);
     hios_block_tcb_put_be32(descriptor + 12u, 9u);
-    hios_block_tcb_put_be32(descriptor + 16u, UINT32_C(0x00000008));
     uint32_t tag_checksum = hios_block_tcb_crc32c_seeded(
         checksum_seed, sequence_bytes, sizeof(sequence_bytes));
     tag_checksum = hios_block_tcb_crc32c_seeded(
@@ -160,8 +166,10 @@ static void hios_block_tcb_make_journal_descriptor(uint8_t *descriptor)
             tag_checksum, zero_chunk, chunk);
         remaining -= chunk;
     }
-    hios_block_tcb_put_be32(descriptor + 20u, tag_checksum);
-    memcpy(descriptor + 24u, uuid, sizeof(uuid));
+    /* JBD2 checksum-v2 tags use 16-bit checksum and flags, then UUID. */
+    hios_block_tcb_put_be16(descriptor + 16u, (uint16_t)tag_checksum);
+    hios_block_tcb_put_be16(descriptor + 18u, UINT16_C(0x0008));
+    memcpy(descriptor + 20u, uuid, sizeof(uuid));
     uint32_t descriptor_checksum = hios_block_tcb_crc32c_seeded(
         checksum_seed, descriptor, 1020u);
     descriptor_checksum = hios_block_tcb_crc32c_seeded(
