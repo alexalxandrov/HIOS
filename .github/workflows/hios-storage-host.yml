@@ -282,7 +282,8 @@ jobs:
             -fno-omit-frame-pointer -fsanitize=address,undefined \
             -I services/storage/include -I services/vfs/include \
             tests/c/hios_vfs_ext4_backend_test.c \
-            services/storage/src/hios_block.c services/storage/src/hios_ext4.c \
+            services/storage/src/hios_block.c services/storage/src/hios_block_cache.c \
+            services/storage/src/hios_ext4.c \
             services/storage/src/hios_jbd2.c \
             services/storage/src/hios_ext4_write.c \
             services/vfs/src/hios_vfs_namespace.c \
