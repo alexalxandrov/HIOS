@@ -399,3 +399,24 @@ Draft PR [#50](https://github.com/alexalxandrov/HIOS/pull/50) pins all external 
 ### Untyped inventory CNode bounds — PR #51
 
 Draft PR [#51](https://github.com/alexalxandrov/HIOS/pull/51) hardens `build_untyped_inventory()` for manually constructed/future `BootInfo` objects by checking root CNode size bits, untyped slot region end against CNode capacity, and overlap with fixed initial capability slots. Exact-head Python tests, C tests and rollback ASan/UBSan passed. The helper remains a non-mutating metadata inventory; no allocator or retype behavior was added. Finding HIOS-AUDIT-BOOTINFO-001 remains OPEN on main until reviewed and merged.
+
+
+
+## 2026-12-30 — FS-09 VFS client candidate inventory
+
+Candidate branch: `feature/fs09-vfs-client-20261230`, tree capture at `4fdeee7ac53c44c759af509c29762f1e0c2266a3`.
+
+This records the app-facing client prototype and its build/test/documentation changes. It is **not** a security review. All executable, build, test and workflow files remain **NOT REVIEWED** for final security sign-off; documentation review is pending.
+
+| Path | Change | Blob SHA | Bytes | Audit status |
+|---|---|---|---:|---|
+| `services/vfs/include/hios_vfs_rpc_client.h` | added | `68dab1ddf771338e87dda18d38eb2034c136c71d` | 5192 | NOT REVIEWED |
+| `services/vfs/src/hios_vfs_rpc_client.c` | added | `884e96a4bbd81360a91e2da8e2dec7f1b9f791a8` | 20923 | NOT REVIEWED |
+| `tests/c/hios_vfs_rpc_client_test.c` | added | `9c3a32bd6477aad164f73caf653f538fa055344d` | 19382 | NOT REVIEWED |
+| `services/storage/CMakeLists.txt` | modified | `2c4e4220a8a93c3f9cf55d312951ee3eac35e26b` | 11505 | NOT REVIEWED |
+| `.github/workflows/hios-storage-host.yml` | modified | `7e03a9d72a9c210375c5c172323ec1e119b4c6ad` | 22663 | NOT REVIEWED |
+| `docs/STATUS.md` | modified | `9f935e8dcf11063dd6feabae46465cbde9806dbc` | 196225 | documentation review pending |
+| `docs/research/HIOS-FILESYSTEM-END-TO-END-ROADMAP.md` | modified | `21c9b9cb0b3e482eff329e460077485879d80b67` | 48022 | documentation review pending |
+| `docs/research/HIOS-FS-09-VFS-CLIENT-20261230.md` | added | `1acd2a26332e4c1a4ef3a834e779b3ba991504a1` | 4959 | documentation review pending |
+
+All changes require full review and finding disposition before any file-level audit status is upgraded. Host CI PASS does not constitute security sign-off. The project-wide audit status remains **OPEN**.
