@@ -76,7 +76,7 @@ static hios_block_device_t hios_fs_service_cached_block_device;
 static uint8_t hios_fs_service_block_cache_active;
 static void *hios_fs_service_scan_workspace;
 static size_t hios_fs_service_scan_workspace_bytes;
-#define HIOS_FS_BLOCK_CACHE_ENTRIES 3u
+#define HIOS_FS_BLOCK_CACHE_ENTRIES 1u
 
 static void hios_fs_service_cache_shutdown(void)
 {
@@ -123,7 +123,7 @@ static int hios_fs_service_cache_enable(void)
         &hios_fs_service_cached_block_device;
     hios_fs_service_block_cache_active = 1u;
     hios_fs_debug_marker(
-        "HIOS_FS_BLOCK_CACHE_READY entries=3 block_size=512 caller_owned=1 read_through=1 serialized=1");
+        "HIOS_FS_BLOCK_CACHE_READY entries=1 block_size=512 caller_owned=1 read_through=1 serialized=1");
     return 0;
 }
 
