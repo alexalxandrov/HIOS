@@ -73,11 +73,9 @@ static void hios_fs_debug_marker(const char *text)
 static uint64_t hios_fs_service_cache_lba;
 static uint8_t *hios_fs_service_cache_storage;
 static uint8_t hios_fs_service_cache_valid;
+static uint8_t hios_fs_service_cache_poisoned;
 static void *hios_fs_service_scan_workspace;
 static size_t hios_fs_service_scan_workspace_bytes;
-static int hios_fs_service_cached_block_read(
-    void *context, uint64_t lba, uint32_t count,
-    void *destination, size_t destination_bytes);
 
 static void hios_fs_service_cache_shutdown(void)
 {
@@ -86,6 +84,7 @@ static void hios_fs_service_cache_shutdown(void)
         memset(hios_fs_service_cache_storage, 0,
                HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
     hios_fs_service_cache_storage = NULL;
+    hios_fs_service_cache_poisoned = 1u;
 }
 
 static int hios_fs_service_cache_enable(void)
@@ -96,8 +95,7 @@ static int hios_fs_service_cache_enable(void)
         return -1;
     hios_fs_service_cache_storage = hios_fs_service_scan_workspace;
     hios_fs_service_cache_valid = 0u;
-    hios_fs_service_block_device.context = &hios_fs_service_cache_lba;
-    hios_fs_service_block_device.read = hios_fs_service_cached_block_read;
+    hios_fs_service_cache_poisoned = 0u;
     return 0;
 }
 
@@ -261,35 +259,38 @@ static int hios_vfs_block_device_read(
     request.relative_lba = lba;
     request.block_count = block_count;
     request.data_bytes = (uint32_t)destination_bytes;
-    hios_block_service_response_t response;
-    return hios_vfs_block_service_call(
-        transport, &request, destination, destination_bytes, &response);
-}
-
-static int hios_fs_service_cached_block_read(
-    void *context, uint64_t lba, uint32_t,
-    void *destination, size_t)
-{
-    volatile hios_block_tcb_shared_page_t *shared =
-        (volatile hios_block_tcb_shared_page_t *)(uintptr_t)
-            HIOS_FS_SERVICE_BLOCK_SHARED_VADDR;
-    if (context != &hios_fs_service_cache_lba ||
-        hios_fs_service_cache_storage == NULL ||
-        shared->vfs_read_session != hios_fs_service_block_transport.session)
+    if (transport == &hios_fs_service_block_transport &&
+        hios_fs_service_cache_poisoned != 0u)
         return -1;
-    if (hios_fs_service_cache_valid != 1u ||
-        hios_fs_service_cache_lba != lba) {
+
+    if (transport == &hios_fs_service_block_transport &&
+        hios_fs_service_cache_storage != NULL) {
+        if (hios_fs_service_cache_valid == 1u &&
+            hios_fs_service_cache_lba == lba) {
+            memcpy(destination, hios_fs_service_cache_storage,
+                   HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
+            return 0;
+        }
         hios_fs_service_cache_valid = 0u;
-        if (hios_vfs_block_device_read(
-                &hios_fs_service_block_transport, lba, 1u,
-                hios_fs_service_cache_storage,
-                HIOS_BLOCK_TCB_TEST_BLOCK_SIZE) != 0)
-            return -1;
+    }
+
+    hios_block_service_response_t response;
+    void *read_buffer =
+        transport == &hios_fs_service_block_transport &&
+        hios_fs_service_cache_storage != NULL
+            ? hios_fs_service_cache_storage : destination;
+    const int status = hios_vfs_block_service_call(
+        transport, &request, read_buffer, destination_bytes, &response);
+    if (status != 0) {
+        if (read_buffer != destination)
+            memset(read_buffer, 0, HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
+        return status;
+    }
+    if (read_buffer != destination) {
         hios_fs_service_cache_lba = lba;
         hios_fs_service_cache_valid = 1u;
+        memcpy(destination, read_buffer, HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
     }
-    memcpy(destination, hios_fs_service_cache_storage,
-           HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
     return 0;
 }
 
@@ -661,10 +662,12 @@ static hios_vfs_status_t hios_fs_service_remount_clean(void)
         return HIOS_VFS_IO_ERROR;
     }
 
-    hios_fs_service_cache_shutdown();
-    hios_fs_service_block_device.context =
-        &hios_fs_service_block_transport;
-    hios_fs_service_block_device.read = hios_vfs_block_device_read;
+    hios_fs_service_cache_valid = 0u;
+    if (hios_fs_service_cache_storage != NULL)
+        memset(hios_fs_service_cache_storage, 0,
+               HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
+    hios_fs_service_cache_storage = NULL;
+    hios_fs_service_cache_poisoned = 0u;
 
     ext4_status = hios_ext4_journal_reader_open(
         &hios_fs_service_block_device, 0u,
