@@ -10,6 +10,7 @@
 #include "hios_vfs_recovery_capture.h"
 #include "hios_vfs_recovery_replay.h"
 #include "hios_block.h"
+#include "hios_block_cache.h"
 #include "hios_ext4.h"
 #include "hios_ext4_write.h"
 #include "hios_vfs_ext4_backend.h"
@@ -69,6 +70,70 @@ static void hios_fs_debug_marker(const char *text)
     while (*text != '\0') seL4_DebugPutChar(*text++);
     seL4_DebugPutChar('\n');
 }
+
+static hios_block_cache_t hios_fs_service_block_cache;
+static hios_block_device_t hios_fs_service_cached_block_device;
+static uint8_t hios_fs_service_block_cache_active;
+static void *hios_fs_service_scan_workspace;
+static size_t hios_fs_service_scan_workspace_bytes;
+#define HIOS_FS_BLOCK_CACHE_ENTRIES 3u
+
+static void hios_fs_service_cache_shutdown(void)
+{
+    if (hios_fs_service_block_cache_active == 1u) {
+        (void)hios_block_cache_shutdown(&hios_fs_service_block_cache);
+        hios_fs_service_block_cache_active = 0u;
+    }
+}
+
+static int hios_fs_service_cache_enable(void)
+{
+    if (hios_fs_service_scan_workspace == NULL ||
+        hios_fs_service_scan_workspace_bytes <
+            sizeof(hios_block_cache_entry_t) * HIOS_FS_BLOCK_CACHE_ENTRIES +
+            (size_t)HIOS_FS_BLOCK_CACHE_ENTRIES *
+                hios_fs_service_block_device.block_size)
+        return -1;
+
+    hios_block_cache_entry_t *entries =
+        (hios_block_cache_entry_t *)hios_fs_service_scan_workspace;
+    uint8_t *storage = (uint8_t *)hios_fs_service_scan_workspace +
+        sizeof(*entries) * HIOS_FS_BLOCK_CACHE_ENTRIES;
+    const size_t storage_bytes = hios_fs_service_scan_workspace_bytes -
+        sizeof(*entries) * HIOS_FS_BLOCK_CACHE_ENTRIES;
+
+    if (hios_block_cache_init(
+            &hios_fs_service_block_cache,
+            &hios_fs_service_block_device,
+            hios_fs_service_block_transport.volume_generation,
+            entries, HIOS_FS_BLOCK_CACHE_ENTRIES,
+            storage, storage_bytes) != 0 ||
+        hios_block_cache_make_device(
+            &hios_fs_service_block_cache,
+            &hios_fs_service_cached_block_device) != 0) {
+        hios_fs_service_cache_shutdown();
+        return -2;
+    }
+
+    hios_fs_service_ext4_volume.device =
+        &hios_fs_service_cached_block_device;
+    hios_fs_service_ext4_reader.volume.device =
+        &hios_fs_service_cached_block_device;
+    hios_fs_service_block_cache_active = 1u;
+    hios_fs_debug_marker(
+        "HIOS_FS_BLOCK_CACHE_READY entries=3 block_size=512 caller_owned=1 read_through=1 serialized=1");
+    return 0;
+}
+
+static void hios_fs_service_cache_invalidate_all(void)
+{
+    if (hios_fs_service_block_cache_active == 1u &&
+        hios_block_cache_invalidate_all(
+            &hios_fs_service_block_cache) != HIOS_BLOCK_OK)
+        hios_fs_service_cache_shutdown();
+}
+
+
 static int hios_fs_service_cspace_valid(seL4_Word block_session)
 {
     for (seL4_Word slot = 0;
@@ -305,18 +370,34 @@ static int hios_vfs_recovery_write_fs_block(
         return -1;
     const uint8_t *bytes = block_bytes;
     for (uint32_t half = 0u; half < 2u; ++half) {
+        const uint64_t target_lba =
+            (uint64_t)filesystem_block * 2u + half;
         if (hios_vfs_block_device_write(
-                transport, (uint64_t)filesystem_block * 2u + half,
-                1u, bytes + (size_t)half * HIOS_BLOCK_TCB_TEST_BLOCK_SIZE,
-                HIOS_BLOCK_TCB_TEST_BLOCK_SIZE) != 0)
+                transport, target_lba, 1u,
+                bytes + (size_t)half * HIOS_BLOCK_TCB_TEST_BLOCK_SIZE,
+                HIOS_BLOCK_TCB_TEST_BLOCK_SIZE) != 0) {
+            hios_fs_service_cache_shutdown();
             return -1;
+        }
+        if (hios_fs_service_block_cache_active == 1u &&
+            hios_block_cache_invalidate(
+                &hios_fs_service_block_cache, target_lba, 1u) !=
+                HIOS_BLOCK_OK) {
+            hios_fs_service_cache_shutdown();
+            return -1;
+        }
     }
     return 0;
 }
 
 static int hios_vfs_recovery_flush(void *context)
 {
-    return hios_vfs_block_device_flush(context);
+    const int status = hios_vfs_block_device_flush(context);
+    if (status == 0)
+        hios_fs_service_cache_invalidate_all();
+    else
+        hios_fs_service_cache_shutdown();
+    return status;
 }
 
 static int hios_vfs_block_service_recovery_seal(
@@ -515,6 +596,12 @@ static int hios_fs_service_ext4_mount(
                sizeof(hios_fs_service_ext4_volume.uuid)) != 0)
         return -113;
 
+    hios_fs_service_scan_workspace =
+        (uint8_t *)workspace + reader_workspace_bytes;
+    hios_fs_service_scan_workspace_bytes = scan_workspace_bytes;
+    if (hios_fs_service_cache_enable() != 0)
+        return -114;
+
     /* Establish a separate, long-lived RW+FLUSH session only after recovery
      * has been sealed. It never inherits the recovery endpoint or its badge. */
     memset(&hios_fs_service_writer_transport, 0,
@@ -581,6 +668,8 @@ static hios_vfs_status_t hios_fs_service_remount_clean(void)
     if (ext4_status != HIOS_EXT4_OK)
         return HIOS_VFS_IO_ERROR;
 
+    hios_fs_service_cache_shutdown();
+
     ext4_status = hios_ext4_journal_reader_open(
         &hios_fs_service_block_device, 0u,
         hios_fs_service_block_transport.volume_block_count,
@@ -619,6 +708,13 @@ static hios_vfs_status_t hios_fs_service_remount_clean(void)
                hios_fs_service_ext4_volume.uuid,
                sizeof(hios_fs_service_ext4_volume.uuid)) != 0)
         return HIOS_VFS_CORRUPT;
+
+    hios_fs_service_scan_workspace =
+        (uint8_t *)hios_fs_service_mount_workspace + 2048u;
+    hios_fs_service_scan_workspace_bytes =
+        hios_fs_service_mount_workspace_bytes - 2048u;
+    if (hios_fs_service_cache_enable() != 0)
+        return HIOS_VFS_IO_ERROR;
 
     const hios_vfs_status_t backend_status = hios_vfs_ext4_backend_init_rw(
         &hios_fs_service_ext4_backend_context,
