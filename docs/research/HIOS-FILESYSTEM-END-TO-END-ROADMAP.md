@@ -376,7 +376,7 @@ Completed phase gates:
 
 FS-07 implementation is integrated through PR [#121](https://github.com/alexalxandrov/HIOS/pull/121), validated at exact source SHA `b7c65ee1d166e6cc7299e331f861a34d1214f194`. The FS-06 implementation was merged through PR [#120](https://github.com/alexalxandrov/HIOS/pull/120). The hosted X64 proof checkpoint remains skipped; this is not formal-verification evidence.
 
-**Progress: 8 of 11 phases complete (72.73% by equal phase weighting).** This measures phase deliverables only; it is not source-code completeness, production readiness, physical hardware qualification or formal verification.
+**Progress: 9 of 11 phases closed (81.82% by equal phase weighting).** FS-00 through FS-08 are complete within their explicitly bounded scopes; FS-09 remains partial and FS-10 remains open. This measures phase gates only, not source completeness, production readiness, physical qualification or formal verification. This measures phase deliverables only; it is not source-code completeness, production readiness, physical hardware qualification or formal verification.
 
 All existing hard constraints remain in force: no Docker, no access or writes to the owner's active Kali NVMe, no physical storage/DMA/IRQ/MMIO/PCI assignment, and no EFI/firmware changes without explicit approval. Continue with FS-08 only; do not silently expand the bounded FS-05 format contract.
 
@@ -402,3 +402,8 @@ Exact PR-head `0ad2e6022123b8a12837c28f4ce564ca7fb2117d` validation:
 - UEFI/GRUB2/OVMF [#52807935775](https://github.com/alexalxandrov/HIOS/actions/runs/52807935775): PASS, 10/10 independent cold boots; 588 GOP banner pixels read back per run; PS/2 keyboard/mouse event path and Files preview checked. Evidence artifact [#18265486720](https://github.com/alexalxandrov/HIOS/actions/runs/52807935775/artifacts/18265486720).
 
 The exact emulator/host gates are closed for this checkpoint. FS-09 remains partial at the system/application boundary; FS-10 remains open for independent security audit, physical qualification, installed-system image, and owner decisions in ADR-0002/ADR-0006.
+
+
+### PR #128 security follow-up — 2026-12-30
+
+PR #128 (`c7b2a8e`) closes the remaining build-manifest symlink TOCTOU/FIFO input-handling implementation gap. Exact Python 29/29, QEMU 17/17 and OVMF 10/10 cold boots passed. This is an FS-10 remediation milestone; repository-wide independent line-level security review remains open. Current main inventory refreshed to 266 source/build/test/CI candidates (3,700,520 bytes), all still NOT REVIEWED.

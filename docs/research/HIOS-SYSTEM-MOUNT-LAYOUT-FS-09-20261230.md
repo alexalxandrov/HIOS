@@ -115,7 +115,7 @@ The next implementation slice requires owner acceptance of the minimum native pr
 
 ### Bounded single-file save semantics
 
-`hios_ext4_overwrite_file()` allocates a fresh contiguous extent while the old extent is still allocated, writes ordered data and FLUSHes it, then commits the inode extent pointer plus allocation/free bitmaps and super/group counters in one JBD2 metadata transaction. Thus a successful journal commit is intended to make the complete old or new file contents visible, not a partially overwritten buffer. `hios_ext4_truncate_file()` rebuilds the file through the same COW primitive for shrink/empty operations. `hios_vfs_file_manager_replace_selected()` uses this backend via VFS WRITE or TRUNCATE and then issues SYNC. The current main test `test_copy_on_write_recovery_boundaries()` checks one pre-commit and one committed-recovery fault. PR #127 adds an exhaustive write/FLUSH cut sweep; it must pass exact-head CI before being called validated. This is not a multi-file transaction, package staging protocol, or generic POSIX atomic-rename guarantee.
+`hios_ext4_overwrite_file()` allocates a fresh contiguous extent while the old extent is still allocated, writes ordered data and FLUSHes it, then commits the inode extent pointer plus allocation/free bitmaps and super/group counters in one JBD2 metadata transaction. Thus a successful journal commit is intended to make the complete old or new file contents visible, not a partially overwritten buffer. `hios_ext4_truncate_file()` rebuilds the file through the same COW primitive for shrink/empty operations. `hios_vfs_file_manager_replace_selected()` uses this backend via VFS WRITE or TRUNCATE and then issues SYNC. The exhaustive write/FLUSH cut sweep passed exact Storage Host Core [#52807935387](https://github.com/alexalxandrov/HIOS/actions/runs/52807935387): 15 write cuts and 7 FLUSH cuts, recovering complete old or new contents. This is a same-inode regular-file contract, not multi-file package atomicity. This is not a multi-file transaction, package staging protocol, or generic POSIX atomic-rename guarantee.
 
 
 ### Exact COW fault-matrix result — 2026-12-30
@@ -136,3 +136,8 @@ Exact PR-head `0ad2e6022123b8a12837c28f4ce564ca7fb2117d` validation:
 - UEFI/GRUB2/OVMF [#52807935775](https://github.com/alexalxandrov/HIOS/actions/runs/52807935775): PASS, 10/10 independent cold boots; 588 GOP banner pixels read back per run; PS/2 keyboard/mouse event path and Files preview checked. Evidence artifact [#18265486720](https://github.com/alexalxandrov/HIOS/actions/runs/52807935775/artifacts/18265486720).
 
 The OVMF evidence validates a disposable unsigned GPT/FAT32 boot image and does not qualify a production ext4 root, Secure Boot, physical storage or Target 001 hardware.
+
+
+### Manifest build-evidence hardening — PR #128
+
+PR #128 (`c7b2a8e`) makes the removable-image manifest input handling resilient to symlink substitution and FIFO blocking: input files are opened with `O_NOFOLLOW|O_NONBLOCK` and checked via `fstat`; output operations are pinned to a directory FD. Python 29/29, QEMU 17/17 and OVMF 10/10 passed. The provenance manifest remains unsigned and does not qualify Secure Boot.

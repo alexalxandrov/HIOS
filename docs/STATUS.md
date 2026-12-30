@@ -1422,3 +1422,10 @@ Exact PR-head `0ad2e6022123b8a12837c28f4ce564ca7fb2117d` validation:
 - UEFI/GRUB2/OVMF [#52807935775](https://github.com/alexalxandrov/HIOS/actions/runs/52807935775): PASS, 10/10 independent cold boots; 588 GOP banner pixels read back per run; PS/2 keyboard/mouse event path and Files preview checked. Evidence artifact [#18265486720](https://github.com/alexalxandrov/HIOS/actions/runs/52807935775/artifacts/18265486720).
 
 This closes the bounded same-inode COW recovery test and the exact-source emulator/host CI gates for the PR. It does not close live per-app IPC, app process lifecycle, the graphical File Manager, multi-file package transactions, whole-system ext4 installation, the repository-wide security audit, or physical Target 001 qualification. The OVMF image is a disposable unsigned developer image; Secure Boot and physical hardware remain unqualified.
+
+
+## 2026-12-30 — PR #128 manifest security remediation
+
+PR [#128](https://github.com/alexalxandrov/HIOS/pull/128) merged as `c7b2a8e017188b5aed3e86e32954755ac067712b`. The build-manifest tool now opens evidence inputs with `O_NOFOLLOW|O_NONBLOCK`, verifies opened objects with `fstat`, pins output operations to a directory FD and rejects FIFO/non-regular/symlink-swapped evidence. Exact-head checks on `4bd4778`: Python [#52814888805](https://github.com/alexalxandrov/HIOS/actions/runs/52814888805) PASS (29/29); QEMU [#52814888825](https://github.com/alexalxandrov/HIOS/actions/runs/52814888825) PASS (17/17); UEFI/OVMF [#52814888816](https://github.com/alexalxandrov/HIOS/actions/runs/52814888816) PASS (10/10 cold boots, 588 GOP pixels each). Storage Host Core [#52813515687](https://github.com/alexalxandrov/HIOS/actions/runs/52813515687) PASS (25/25, ASan/UBSan and parser fuzz) on the same C sources.
+
+This closes the identified manifest symlink TOCTOU/FIFO implementation finding. It does not make the manifest a digital signature, provide Secure Boot, or complete the global audit.

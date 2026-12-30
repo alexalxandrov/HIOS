@@ -73,7 +73,7 @@ FS-09 remains **NOT COMPLETE** until the application-facing seL4 service, file m
 
 The app-facing RPC client, Call/Reply transport adapter, and UI-independent fixed-memory file-manager model are now prepared for integration on the FS-08-complete mainline. Code review identified aliasing hazards in the file-manager state and seL4 transport setup: overlapping caller-owned state, shared-page, request, response, or output ranges are now rejected before any destructive initialization or output write. Regression tests cover manager/client overlap, read destination/output overlap, and transport/shared-page overlap.
 
-The host build is wired to run the RPC client, seL4 transport shim, and file-manager tests with strict warnings and ASan/UBSan. The bounded same-inode COW save path is implemented as described above; a full write/FLUSH fault sweep is a candidate addition in PR #127 and remains unaccepted until exact-head CI passes. This remains a library/model milestone only. The transport test uses a host ABI shim; it does not prove live kernel IPC, application capability distribution, timeouts/cancellation, or process lifecycle. There is still no native graphical File Manager, application launcher, installer, complete installed ext4 system image, or multi-file atomic package transaction. FS-09 remains PARTIAL until the full system-level acceptance gate is satisfied.
+The host build runs the RPC client, seL4 transport shim, and file-manager model tests with strict warnings and ASan/UBSan. The bounded same-inode COW save path and its full write/FLUSH boundary matrix are accepted for the limited regular-file contract. This remains a library/model milestone only. The transport test uses a host ABI shim; it does not prove live kernel IPC, application capability distribution, timeouts/cancellation, or process lifecycle. There is still no native graphical File Manager, application launcher, installer, complete installed ext4 system image, or multi-file atomic package transaction. FS-09 remains PARTIAL until the full system-level acceptance gate is satisfied.
 
 
 ## 5. Rebased integration and latest validation — 2026-12-30
@@ -97,11 +97,11 @@ The final documentation-only/workflow-comment commit is `c748877df8617574b3ab7fc
 This merge closes an FS-09 **library/model integration checkpoint only**. It does not close FS-09. The host transport shim is not live kernel IPC; there is still no per-application capability/session lifecycle, persistent VFS service, native File Manager GUI, process launcher, accepted package/install architecture or full installed ext4 image. Same-inode COW replacement is available in the bounded backend; multi-file package atomicity and full app-level end-to-end qualification remain open. FS-09 remains **PARTIAL / NOT COMPLETE**.
 
 
-## 6. COW overwrite recovery test candidate — 2026-12-30
+## 6. COW overwrite recovery test — accepted for bounded single-file scope
 
 The current bounded ext4 overwrite implementation is a same-inode copy-on-write JBD2 transaction, not an in-place overwrite. New blocks are allocated while the old extent remains allocated; ordered data is flushed before the metadata transaction publishes the new inode extent and frees the old blocks. The file-manager model routes existing-file replacement through VFS WRITE (or TRUNCATE for an empty file) and follows it with SYNC.
 
-Main already contains two targeted recovery checks in `test_copy_on_write_recovery_boundaries()` (a pre-commit cut must preserve old bytes; a committed transaction must replay to new bytes). PR #127 adds `test_cow_overwrite_power_loss_at_every_write_and_flush()`, covering every write and FLUSH callback boundary of the COW overwrite operation. It verifies recovered payload bytes and physical extent selection. Exact-head Storage Host Core is pending; until it passes, treat the exhaustive sweep as candidate evidence only. This is limited to one existing file/inode in the bounded profile, not an atomic multi-file package transaction.
+Main already contains two targeted recovery checks in `test_copy_on_write_recovery_boundaries()` (a pre-commit cut must preserve old bytes; a committed transaction must replay to new bytes). `test_cow_overwrite_power_loss_at_every_write_and_flush()` covers every write and FLUSH callback boundary of the COW overwrite operation. It verifies recovered payload bytes and physical extent selection. Exact Storage Host Core [#52807935387](https://github.com/alexalxandrov/HIOS/actions/runs/52807935387) passed: 15 write cuts and 7 FLUSH cuts, with complete old-or-new recovery. This is accepted for the bounded same-inode regular-file path. This is limited to one existing file/inode in the bounded profile, not an atomic multi-file package transaction.
 
 
 ## 7. COW overwrite fault matrix — exact-source PASS — 2026-12-30
@@ -124,3 +124,8 @@ Exact PR-head `0ad2e6022123b8a12837c28f4ce564ca7fb2117d` validation:
 - UEFI/GRUB2/OVMF [#52807935775](https://github.com/alexalxandrov/HIOS/actions/runs/52807935775): PASS, 10/10 independent cold boots; 588 GOP banner pixels read back per run; PS/2 keyboard/mouse event path and Files preview checked. Evidence artifact [#18265486720](https://github.com/alexalxandrov/HIOS/actions/runs/52807935775/artifacts/18265486720).
 
 The full same-inode COW recovery matrix is accepted for the bounded regular-file profile. FS-09 remains PARTIAL because live per-app IPC, persistent dynamic VFS service/client grant lifecycle, native process launch, graphical File Manager, complete nested-directory semantics, multi-file package transaction, installer and installed ext4 system image remain unimplemented or unqualified.
+
+
+## 9. PR #128 manifest hardening — 2026-12-30
+
+PR [#128](https://github.com/alexalxandrov/HIOS/pull/128) merged as `c7b2a8e017188b5aed3e86e32954755ac067712b`. It hardens the removable-image provenance writer by opening input evidence with `O_NOFOLLOW|O_NONBLOCK`, validating the resulting descriptor using `fstat`, pinning output operations to a directory descriptor, and rejecting FIFO/non-regular/symlink-swapped inputs. Exact-head Python 29/29, QEMU 17/17 and OVMF 10/10 passed. This improves build provenance handling but does not implement the system installer or an ext4-root image.

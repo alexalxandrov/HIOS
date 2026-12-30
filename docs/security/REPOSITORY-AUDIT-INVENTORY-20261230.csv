@@ -1,11 +1,11 @@
 path,bytes,blob_sha,audit_status
 ".github/actionlint.yaml",123,adce7590c0b65c6aca1ee7a4a5a944cb0887efa6,NOT REVIEWED
-".github/workflows/hios-bootstrap-qemu.yml",50737,b34a1ffc974e1aaa25f633dc6b4507c88d43adb6,NOT REVIEWED
+".github/workflows/hios-bootstrap-qemu.yml",50776,81c5a641304b5210766f32685c8f3d1cb71d103f,NOT REVIEWED
 ".github/workflows/hios-graphics-host.yml",12664,b5d6b16182b1f5fe07665feb100f29569973616e,NOT REVIEWED
 ".github/workflows/hios-input-host.yml",9078,b2d2df523e2c220be7cc60f21e036382e8d0eca5,NOT REVIEWED
 ".github/workflows/hios-resource-accounting.yml",1723,6575daae0754523cdc9b12ae2542d4ec85c267cb,NOT REVIEWED
 ".github/workflows/hios-storage-host.yml",28583,efd81bf7ecd2041d1ce8f66633e0b4b2203a6ea3,NOT REVIEWED
-".github/workflows/hios-uefi-grub-ovmf.yml",57050,3a6659974d7176372130942bc9bb071567749def,NOT REVIEWED
+".github/workflows/hios-uefi-grub-ovmf.yml",57514,d1e5958bc12b228aaeb1f4f04035c706c3c868e1,NOT REVIEWED
 ".github/workflows/python-tests.yml",11305,b39a6aaa5056cbd35ad893a7ae2335276442b48b,NOT REVIEWED
 ".github/workflows/sel4-17.0.0-smoke.yml",4312,8b1aef01d9931ddcc28cf121a687bda37ad008a7,NOT REVIEWED
 ".github/workflows/sel4-17.0.0-x64-crefine.yml",34834,4932c44969b05452b7d2851551843d2841e4046b,NOT REVIEWED
@@ -235,7 +235,7 @@ path,bytes,blob_sha,audit_status
 "tests/stubs/sel4/sel4.h",1073,450592768658acc42ffe0c497e50209d5c3a1ee3,NOT REVIEWED
 "tests/test_capture_sel4_x64_build_evidence.py",3686,5ea307b07c8980c59a6098df7356a5ff961bf851,NOT REVIEWED
 "tests/test_hios_bootinfo.py",21944,c040a825a702500501c67fcacc0217c2588d2d70,NOT REVIEWED
-"tests/test_hios_build_manifest.py",8400,e3b243a6882c8312291d4136253681cbeb9b61be,NOT REVIEWED
+"tests/test_hios_build_manifest.py",11821,13eeb206d234acf868a9a79103cd1fc781909a70,NOT REVIEWED
 "tests/test_hios_child_elf.py",5953,587a9e9eb3582f45b1ed8c12ec7ef2be721a1eed,NOT REVIEWED
 "tests/test_hios_framebuffer.py",14139,7ef40da4baf9f499c61f4c271006ac0bdd280664,NOT REVIEWED
 "tests/test_hios_supervisor_state.py",1488,11e027a67e20fb42f6d48bea80db451e551f1221,NOT REVIEWED
@@ -250,7 +250,7 @@ path,bytes,blob_sha,audit_status
 "tools/collect-dev-environment.sh",5764,5300bca156ae5770379ae8b0325708ff7e310c9d,NOT REVIEWED
 "tools/collect-hardware.sh",5741,1a398557a21657fda4db048072f83cee260d8b3e,NOT REVIEWED
 "tools/hios_bootinfo.py",14881,5e5df75a8dd7e2430aa0a1ca43dd98f4a12d2d08,NOT REVIEWED
-"tools/hios_build_manifest.py",10938,c80be5a3addfefd488e068216e58bc7afe18c964,NOT REVIEWED
+"tools/hios_build_manifest.py",14171,1baed7b2bf095a3a013519740124450c81ce1607,NOT REVIEWED
 "tools/hios_ext4_offline.c",24780,73847c232d0ffe844fee8e95869c7093f78fc823,NOT REVIEWED
 "tools/hios_framebuffer.py",9265,488c2aab440e4ca32a2c1133f0017be64c946616,NOT REVIEWED
 "tools/hios_untyped_inventory.py",7734,ebd4fef5f2fb84dce088f8193f08bca1a406cb65,NOT REVIEWED
