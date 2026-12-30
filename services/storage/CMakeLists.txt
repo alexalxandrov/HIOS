@@ -25,6 +25,13 @@ if(BUILD_TESTING)
   target_compile_options(hios-block-cache-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
   add_test(NAME hios-block-cache COMMAND hios-block-cache-test)
 
+  add_executable(hios-block-cache-compact-test
+    ../../tests/c/hios_block_cache_compact_test.c
+    src/hios_block.c src/hios_block_cache_compact.c)
+  target_include_directories(hios-block-cache-compact-test PRIVATE include)
+  target_compile_options(hios-block-cache-compact-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
+  add_test(NAME hios-block-cache-compact COMMAND hios-block-cache-compact-test)
+
   add_executable(hios-block-cache-bench
     ../../tests/c/hios_block_cache_bench.c
     src/hios_block.c src/hios_block_cache.c
