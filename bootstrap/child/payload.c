@@ -171,7 +171,6 @@ static void hios_service_server(seL4_Word generation, seL4_Word flags)
 
     const int vfs_client_result =
         hios_service_vfs_rpc_client_test(HIOS_VFS_CLIENT_PAGE_COOKIE_2);
-    if (vfs_client_result == 0)
     if (vfs_client_result != 0) {
         const seL4_Word diagnostic = vfs_client_result < 0
             ? (seL4_Word)(-vfs_client_result) : 0u;
