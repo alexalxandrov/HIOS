@@ -1,3 +1,18 @@
+## 2026-12-30 — FS-08 cache/performance: IN PROGRESS
+
+Implementation branch: `feature/fs08-cache-performance-20261230`.
+Design checkpoint commit: `c0fe842a8acac5a26012275e447e8b5fb7b40b83`.
+Design: [FS-08 cache design and acceptance](research/HIOS-FS-08-CACHE-DESIGN-20261230.md).
+
+- Revalidated the live `main` baseline at FS-07 merge `ecbe71b1441a2dbf910c4bfdcbf3236f9c547278`.
+- Inspected the ext4 VFS adapter, read-only Block Service client, block provider contract, storage CMake targets and FS-07 roadmap.
+- Confirmed existing storage providers are synchronous/serialized and the ext4 backend already documents caller serialization. FS-08 therefore starts with a bounded caller-owned read-through cache; parallel I/O is explicitly deferred.
+- Defined generation binding, invalidation, fail-closed error handling, no dirty cache entries, deterministic tests, performance measurements and exact-source exit gates.
+
+**No FS-08 implementation or performance gain is claimed yet.** The cache code, tests, benchmark, and exact-head CI are still outstanding. FS-09 and FS-10 remain not started. Existing no-Docker/no-host-change/no-physical-disk/no-firmware constraints remain in force.
+
+---
+
 ## 2026-12-30 — FS-07 durability, recovery and consistency tooling: COMPLETE
 
 Implementation branch: `feature/fs07-recovery-fuzz-20261230`.  
