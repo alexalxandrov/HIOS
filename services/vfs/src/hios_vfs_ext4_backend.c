@@ -295,6 +295,57 @@ static hios_vfs_status_t ext4_backend_closedir(
 }
 
 
+
+/*
+ * Resolve the directory containing a final path component. The bounded
+ * writable profile keeps all newly allocated inodes in group zero, but the
+ * lookup path itself may descend through the existing directory tree.
+ */
+static hios_vfs_status_t ext4_resolve_parent_component(
+    const hios_vfs_ext4_backend_t *backend,
+    const char *path, size_t path_length,
+    uint32_t *parent_inode_number,
+    const char **name, size_t *name_length)
+{
+    if (backend == NULL || path == NULL || parent_inode_number == NULL ||
+        name == NULL || name_length == NULL ||
+        path_length < 2u || path_length > HIOS_VFS_MAX_PATH_BYTES ||
+        path[0] != '/' || path[path_length - 1u] == '/')
+        return HIOS_VFS_INVALID_PATH;
+
+    size_t separator = path_length;
+    while (separator > 0u && path[separator - 1u] != '/') --separator;
+    if (separator == 0u || separator >= path_length)
+        return HIOS_VFS_INVALID_PATH;
+
+    const size_t component_start = separator;
+    const size_t component_length = path_length - component_start;
+    const size_t parent_length = separator == 1u ? 1u : separator - 1u;
+    if (component_length == 0u || component_length > HIOS_EXT4_MAX_NAME ||
+        (component_length == 1u && path[component_start] == '.') ||
+        (component_length == 2u && path[component_start] == '.' &&
+         path[component_start + 1u] == '.'))
+        return HIOS_VFS_INVALID_PATH;
+
+    for (size_t i = 1u; i < path_length; ++i) {
+        if (path[i] == '/' && (i + 1u == path_length || path[i + 1u] == '/'))
+            return HIOS_VFS_INVALID_PATH;
+    }
+
+    hios_ext4_inode_t parent;
+    uint32_t inode_number = 0u;
+    const hios_vfs_status_t status = resolve_path(
+        backend, path, parent_length, &parent, &inode_number);
+    if (status != HIOS_VFS_OK) return status;
+    if ((parent.mode & EXT4_MODE_TYPE) != EXT4_MODE_DIRECTORY)
+        return HIOS_VFS_NOT_DIRECTORY;
+
+    *parent_inode_number = inode_number;
+    *name = path + component_start;
+    *name_length = component_length;
+    return HIOS_VFS_OK;
+}
+
 static hios_vfs_status_t ext4_root_name(
     const char *path, size_t path_length, const char **name,
     size_t *name_length)
@@ -365,14 +416,18 @@ static hios_vfs_status_t ext4_backend_mkdir(
     if (backend == NULL) return HIOS_VFS_BAD_ARGUMENT;
     hios_vfs_status_t status = ext4_writer_ready(backend);
     if (status != HIOS_VFS_OK) return status;
+
+    uint32_t parent_inode = 0u;
     const char *name = NULL;
     size_t name_length = 0u;
-    status = ext4_root_name(path, path_length, &name, &name_length);
+    status = ext4_resolve_parent_component(
+        backend, path, path_length, &parent_inode, &name, &name_length);
     if (status != HIOS_VFS_OK) return status;
+
     uint32_t inode_number = 0u;
     hios_ext4_write_result_t result;
-    return map_ext4_status(hios_ext4_create_directory(
-        backend->write_volume, backend->journal_reader,
+    return map_ext4_status(hios_ext4_create_directory_at(
+        backend->write_volume, backend->journal_reader, parent_inode,
         name, name_length, backend->write_fs_block, backend->flush,
         backend->write_context, backend->write_workspace,
         backend->write_workspace_bytes, backend->candidate_entries,
@@ -497,13 +552,17 @@ static hios_vfs_status_t ext4_backend_rmdir(
     if (backend == NULL) return HIOS_VFS_BAD_ARGUMENT;
     hios_vfs_status_t status = ext4_writer_ready(backend);
     if (status != HIOS_VFS_OK) return status;
+
+    uint32_t parent_inode = 0u;
     const char *name = NULL;
     size_t name_length = 0u;
-    status = ext4_root_name(path, path_length, &name, &name_length);
+    status = ext4_resolve_parent_component(
+        backend, path, path_length, &parent_inode, &name, &name_length);
     if (status != HIOS_VFS_OK) return status;
+
     hios_ext4_write_result_t result;
-    return map_ext4_status(hios_ext4_remove_directory(
-        backend->write_volume, backend->journal_reader,
+    return map_ext4_status(hios_ext4_remove_directory_at(
+        backend->write_volume, backend->journal_reader, parent_inode,
         name, name_length, backend->write_fs_block, backend->flush,
         backend->write_context, backend->write_workspace,
         backend->write_workspace_bytes, backend->candidate_entries,

@@ -541,6 +541,54 @@ static int test_root_directory_create_remove_and_file_rename(void)
     CHECK(hios_ext4_group_audit(&volume,0u,clean_workspace,
         sizeof(clean_workspace),&group)==HIOS_EXT4_OK);
     CHECK(group.used_dirs_count==2u);
+
+    /* Extend the bounded directory profile beyond root-child operations. */
+    uint32_t archive_inode=0u,deep_inode=0u,found_nested=0u;
+    CHECK(hios_ext4_create_directory_at(
+        &volume,&reader,directory_inode,"archive",7u,
+        memory_write,memory_flush,&io,write_workspace,sizeof(write_workspace),
+        candidate,verified,&archive_inode,&result)==HIOS_EXT4_OK);
+    CHECK(hios_ext4_lookup(&volume,directory_inode,"archive",7u,
+        &found_nested,clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_OK);
+    CHECK(found_nested==archive_inode);
+    CHECK(hios_ext4_inode_read(&volume,directory_inode,clean_workspace,
+        sizeof(clean_workspace),&directory)==HIOS_EXT4_OK);
+    CHECK(directory.links_count==3u);
+
+    CHECK(hios_ext4_create_directory_at(
+        &volume,&reader,archive_inode,"deep",4u,
+        memory_write,memory_flush,&io,write_workspace,sizeof(write_workspace),
+        &deep_inode,&result)==HIOS_EXT4_OK);
+    CHECK(hios_ext4_lookup(&volume,archive_inode,"deep",4u,
+        &found_nested,clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_OK);
+    CHECK(found_nested==deep_inode);
+    cursor=0u;
+    CHECK(hios_ext4_readdir(&volume,deep_inode,cursor,&dirent,
+        &next_cursor,clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_OK);
+    CHECK(dirent.inode==deep_inode&&dirent.name_length==1u&&dirent.name[0]=='.');
+    cursor=next_cursor;
+    CHECK(hios_ext4_readdir(&volume,deep_inode,cursor,&dirent,
+        &next_cursor,clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_OK);
+    CHECK(dirent.inode==archive_inode&&dirent.name_length==2u&&
+          memcmp(dirent.name,"..",2u)==0);
+    CHECK(hios_ext4_remove_directory_at(
+        &volume,&reader,archive_inode,"deep",4u,
+        memory_write,memory_flush,&io,write_workspace,sizeof(write_workspace),
+        candidate,verified,&result)==HIOS_EXT4_OK);
+    CHECK(hios_ext4_lookup(&volume,archive_inode,"deep",4u,
+        &found_nested,clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_NOT_FOUND);
+    CHECK(hios_ext4_remove_directory_at(
+        &volume,&reader,directory_inode,"archive",7u,
+        memory_write,memory_flush,&io,write_workspace,sizeof(write_workspace),
+        candidate,verified,&result)==HIOS_EXT4_OK);
+    CHECK(hios_ext4_lookup(&volume,directory_inode,"archive",7u,
+        &found_nested,clean_workspace,sizeof(clean_workspace))==HIOS_EXT4_NOT_FOUND);
+    CHECK(hios_ext4_inode_read(&volume,directory_inode,clean_workspace,
+        sizeof(clean_workspace),&directory)==HIOS_EXT4_OK);
+    CHECK(directory.links_count==2u);
+    CHECK(hios_ext4_group_audit(&volume,0u,clean_workspace,
+        sizeof(clean_workspace),&group)==HIOS_EXT4_OK);
+    CHECK(group.used_dirs_count==2u);
     CHECK(export_partition_image(
         "/tmp/hios-ext4-directory-created.img",PARTITION_DEVICE_BLOCKS)==0);
 
@@ -626,7 +674,7 @@ static int test_root_directory_create_remove_and_file_rename(void)
     CHECK(rename_sync==HIOS_EXT4_OK);
     CHECK(export_partition_image(
         "/tmp/hios-ext4-directory-rename.img",PARTITION_DEVICE_BLOCKS)==0);
-    printf("HIOS_EXT4_DIRECTORY_RENAME_PASS mkdir=1 rmdir_empty=1 dot_entries=1 "
+    printf("HIOS_EXT4_DIRECTORY_RENAME_PASS mkdir=1 rmdir_empty=1 nested_depth=2 dotdot_parent=1 "
            "rename_preserves_inode=1 rename_collision_rejected=1\\n");
     return 0;
 }
