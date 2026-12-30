@@ -1541,32 +1541,58 @@ static int verify_cow_old_or_new(
     uint32_t *old_cases, uint32_t *new_cases)
 {
     uint32_t inode = 0u;
-    if (hios_ext4_lookup(volume, HIOS_EXT4_ROOT_INODE, "cow-matrix.txt",
-                         14u, &inode, workspace, workspace_bytes) !=
-            HIOS_EXT4_OK ||
-        inode != original_inode)
+    const hios_ext4_status_t lookup_status = hios_ext4_lookup(
+        volume, HIOS_EXT4_ROOT_INODE, "cow-matrix.txt", 14u,
+        &inode, workspace, workspace_bytes);
+    if (lookup_status != HIOS_EXT4_OK || inode != original_inode) {
+        fprintf(stderr, "COW_MATRIX_LOOKUP_FAIL status=%d inode=%u expected=%u\\n",
+                (int)lookup_status, inode, original_inode);
         return -1;
+    }
     uint8_t readback[FS_BLOCK_SIZE * HIOS_EXT4_WRITE_MAX_ORDERED_BLOCKS];
     size_t bytes_read = 0u;
-    if (hios_ext4_read(volume, inode, 0u, readback, sizeof(readback),
-                       &bytes_read, workspace, workspace_bytes) != HIOS_EXT4_OK)
+    const hios_ext4_status_t read_status = hios_ext4_read(
+        volume, inode, 0u, readback, sizeof(readback),
+        &bytes_read, workspace, workspace_bytes);
+    if (read_status != HIOS_EXT4_OK) {
+        fprintf(stderr, "COW_MATRIX_READ_FAIL status=%d bytes=%zu\\n",
+                (int)read_status, bytes_read);
         return -1;
+    }
     uint32_t current_block = 0u;
     int is_hole = 1;
-    if (hios_ext4_inode_map_block(volume, inode, 0u, workspace,
-            workspace_bytes, &current_block, &is_hole) != HIOS_EXT4_OK ||
-        is_hole != 0)
+    const hios_ext4_status_t map_status = hios_ext4_inode_map_block(
+        volume, inode, 0u, workspace, workspace_bytes,
+        &current_block, &is_hole);
+    if (map_status != HIOS_EXT4_OK || is_hole != 0) {
+        fprintf(stderr, "COW_MATRIX_MAP_FAIL status=%d block=%u hole=%d\\n",
+                (int)map_status, current_block, is_hole);
         return -1;
+    }
 
     if (bytes_read == original_length &&
         memcmp(readback, original, original_length) == 0) {
-        if (current_block != old_block) return -1;
+        if (current_block != old_block) {
+            fprintf(stderr, "COW_MATRIX_OLD_EXTENT_MISMATCH block=%u old=%u\\n",
+                    current_block, old_block);
+            return -1;
+        }
         ++*old_cases;
     } else if (bytes_read == replacement_length &&
                memcmp(readback, replacement, replacement_length) == 0) {
-        if (current_block == old_block) return -1;
+        if (current_block == old_block) {
+            fprintf(stderr, "COW_MATRIX_NEW_EXTENT_REUSED old=%u size=%zu\\n",
+                    old_block, bytes_read);
+            return -1;
+        }
         ++*new_cases;
     } else {
+        fprintf(stderr,
+                "COW_MATRIX_CONTENT_MISMATCH bytes=%zu old=%zu new=%zu "
+                "block=%u old_block=%u prefix=%02x%02x%02x%02x\\n",
+                bytes_read, original_length, replacement_length,
+                current_block, old_block,
+                readback[0], readback[1], readback[2], readback[3]);
         return -1;
     }
     return 0;
