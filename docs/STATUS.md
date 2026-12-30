@@ -2,7 +2,7 @@
 
 Implementation branch: `feature/fs08-runtime-cache-20261230`.
 Host implementation baseline: `94b447ca111e9abdbb991990c43010f81a3f736`.
-Runtime candidate at last QEMU/OVMF dispatch: `24b26a4a3a2ca21b3354100f9768701229606e30`.
+Runtime candidate under current QEMU/OVMF validation: `4532b19825ec7cbcc44938a9ec901215648e0ebd`.
 Design and evidence: [FS-08 cache design and acceptance](research/HIOS-FS-08-CACHE-DESIGN-20261230.md).
 
 ### Delivered so far
@@ -16,7 +16,9 @@ Design and evidence: [FS-08 cache design and acceptance](research/HIOS-FS-08-CAC
 
 ### Remaining FS-08 gate
 
-Runtime integration is wired into the FS TCB but is not accepted yet. QEMU/OVMF candidate runs for `24b26a4a3a2ca21b3354100f9768701229606e30` are still being validated. Earlier candidates failed the child ELF RX-size or compile gates and do not count as passes. The exact final runtime candidate must pass child ELF size checks, QEMU, UEFI/OVMF, and the existing durability/recovery regression before FS-08 can be marked COMPLETE. No concurrency or parallel I/O was introduced.
+The child ELF now passes the 25-page verifier. QEMU evidence from the preceding candidate `a196eb18a1f56ae22c33528f01890f0dd0e2ee86` shows that all 25 RX frames were sealed/mapped and RO/RW/TLS segments mapped at their shifted addresses, but service startup then failed: the 34-slot client root-service range did not include the new `HIOS_SVC_SHARED` slot (index 34), causing a copy attempt into a null cap and a fail-closed cleanup loop. The root CSpace layout has now been expanded consistently: server/client ranges are 36 slots each, and subsequent notification/VFS/FS slots shifted by three while remaining within the 176-slot root reservation. The new exact-head candidate `4532b19825ec7cbcc44938a9ec901215648e0ebd` is under QEMU/OVMF validation. This is a real boot blocker fix, not an acceptance pass.
+
+FS-08 remains IN PROGRESS until one exact final source SHA passes the 10 independent cold QEMU boots, UEFI/OVMF, cache-enabled write/flush/remount recovery regression and exact-head host/sanitizer tests. No concurrency or parallel I/O was introduced.
 
 ---
 
