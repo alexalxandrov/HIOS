@@ -99,6 +99,18 @@ if(BUILD_TESTING)
   set_tests_properties(hios-ext4-offline-check PROPERTIES
     DEPENDS hios-ext4-offline-recover)
 
+  add_test(NAME hios-ext4-offline-directory-created-check
+    COMMAND hios-ext4-offline check /tmp/hios-ext4-directory-created.img)
+  add_test(NAME hios-ext4-offline-directory-removed-check
+    COMMAND hios-ext4-offline check /tmp/hios-ext4-directory-removed.img)
+  add_test(NAME hios-ext4-offline-directory-rename-check
+    COMMAND hios-ext4-offline check /tmp/hios-ext4-directory-rename.img)
+  set_tests_properties(
+    hios-ext4-offline-directory-created-check
+    hios-ext4-offline-directory-removed-check
+    hios-ext4-offline-directory-rename-check
+    PROPERTIES DEPENDS hios-storage-ext4-write)
+
   add_executable(hios-storage-ext4-readonly-test
     ../../tests/c/hios_ext4_readonly_test.c
     src/hios_block.c src/hios_block_service.c src/hios_block_service_client.c

@@ -139,6 +139,265 @@ static int open_image(const char *path, int writable, offline_image_t *image)
     return 0;
 }
 
+
+#define OFFLINE_NAMESPACE_MAX_ROOT_ENTRIES 256u
+#define OFFLINE_MODE_TYPE UINT16_C(0xf000)
+#define OFFLINE_MODE_DIRECTORY UINT16_C(0x4000)
+#define OFFLINE_MODE_REGULAR UINT16_C(0x8000)
+
+typedef struct {
+    uint32_t inode;
+    uint16_t references;
+    uint16_t mode;
+} offline_inode_reference_t;
+
+static int dirent_name_is(const hios_ext4_dirent_t *entry, const char *name)
+{
+    const size_t length = strlen(name);
+    return entry->name_length == length &&
+           memcmp(entry->name, name, length) == 0;
+}
+
+/*
+ * Validate the namespace shape implemented by the bounded HIOS writer:
+ * root-level regular files and empty, root-child directories only.
+ * Unsupported namespace shapes fail closed rather than being partially
+ * interpreted as a clean HIOS volume.
+ */
+
+#define OFFLINE_NAMESPACE_MAX_BLOCKS 2048u
+#define OFFLINE_PROFILE_MAX_FILE_BLOCKS 4u
+
+typedef struct {
+    uint32_t physical_block;
+    uint32_t owner_inode;
+} offline_block_owner_t;
+
+static int offline_check_inode_blocks(
+    const hios_ext4_volume_t *volume,
+    uint32_t inode_number,
+    const hios_ext4_inode_t *inode,
+    void *workspace,
+    size_t workspace_bytes,
+    offline_block_owner_t *owners,
+    uint32_t *owner_count)
+{
+    if (volume == NULL || inode == NULL || owners == NULL ||
+        owner_count == NULL || volume->block_size < 512u ||
+        (volume->block_size % 512u) != 0u)
+        return -1;
+
+    const uint64_t blocks = inode->size / volume->block_size +
+        ((inode->size % volume->block_size) != 0u ? 1u : 0u);
+    const uint16_t type = inode->mode & OFFLINE_MODE_TYPE;
+    const uint64_t limit = type == OFFLINE_MODE_DIRECTORY ? 1u :
+                           OFFLINE_PROFILE_MAX_FILE_BLOCKS;
+    if (blocks > limit ||
+        blocks * (volume->block_size / 512u) != inode->blocks_512)
+        return -1;
+
+    for (uint32_t logical = 0u; logical < (uint32_t)blocks; ++logical) {
+        uint32_t physical = 0u;
+        int is_hole = 1;
+        if (hios_ext4_inode_map_block(
+                volume, inode_number, logical, workspace, workspace_bytes,
+                &physical, &is_hole) != HIOS_EXT4_OK ||
+            is_hole != 0 || physical == 0u ||
+            *owner_count >= OFFLINE_NAMESPACE_MAX_BLOCKS)
+            return -1;
+
+        for (uint32_t i = 0u; i < *owner_count; ++i) {
+            if (owners[i].physical_block == physical) {
+                fprintf(stderr,
+                        "namespace check: physical block alias block=%u "
+                        "owners=%u,%u\n",
+                        physical, owners[i].owner_inode, inode_number);
+                return -1;
+            }
+        }
+        owners[*owner_count].physical_block = physical;
+        owners[*owner_count].owner_inode = inode_number;
+        ++*owner_count;
+    }
+    return 0;
+}
+
+static int offline_check_namespace(
+    const hios_ext4_volume_t *volume,
+    void *workspace,
+    size_t workspace_bytes)
+{
+    hios_ext4_inode_t root;
+    if (hios_ext4_inode_read(volume, HIOS_EXT4_ROOT_INODE, workspace,
+                             workspace_bytes, &root) != HIOS_EXT4_OK ||
+        (root.mode & OFFLINE_MODE_TYPE) != OFFLINE_MODE_DIRECTORY) {
+        fprintf(stderr, "namespace check: invalid root inode\n");
+        return -1;
+    }
+
+    offline_inode_reference_t references[OFFLINE_NAMESPACE_MAX_ROOT_ENTRIES];
+    offline_block_owner_t block_owners[OFFLINE_NAMESPACE_MAX_BLOCKS];
+    char names[OFFLINE_NAMESPACE_MAX_ROOT_ENTRIES][HIOS_EXT4_MAX_NAME];
+    uint16_t name_lengths[OFFLINE_NAMESPACE_MAX_ROOT_ENTRIES];
+    memset(references, 0, sizeof(references));
+    memset(block_owners, 0, sizeof(block_owners));
+    memset(name_lengths, 0, sizeof(name_lengths));
+
+    uint32_t item_count = 0u;
+    uint32_t name_count = 0u;
+    uint32_t block_owner_count = 0u;
+    uint32_t child_directories = 0u;
+    uint32_t root_dot = 0u;
+    uint32_t root_dotdot = 0u;
+    uint64_t cursor = 0u;
+    if (root.size != volume->block_size ||
+        offline_check_inode_blocks(volume, HIOS_EXT4_ROOT_INODE, &root,
+            workspace, workspace_bytes, block_owners,
+            &block_owner_count) != 0) {
+        fprintf(stderr, "namespace check: root block map/counter mismatch\\n");
+        return -1;
+    }
+
+    for (;;) {
+        hios_ext4_dirent_t entry;
+        uint64_t next = cursor;
+        const hios_ext4_status_t status = hios_ext4_readdir(
+            volume, HIOS_EXT4_ROOT_INODE, cursor, &entry, &next,
+            workspace, workspace_bytes);
+        if (status == HIOS_EXT4_END_OF_DIRECTORY) break;
+        if (status != HIOS_EXT4_OK || next <= cursor ||
+            entry.name_length == 0u ||
+            entry.name_length > HIOS_EXT4_MAX_NAME) {
+            fprintf(stderr, "namespace check: invalid root directory stream\n");
+            return -1;
+        }
+        cursor = next;
+
+        if (dirent_name_is(&entry, ".")) {
+            if (entry.inode != HIOS_EXT4_ROOT_INODE || ++root_dot != 1u)
+                return -1;
+            continue;
+        }
+        if (dirent_name_is(&entry, "..")) {
+            if (entry.inode != HIOS_EXT4_ROOT_INODE || ++root_dotdot != 1u)
+                return -1;
+            continue;
+        }
+        if (entry.inode == 0u || name_count >= OFFLINE_NAMESPACE_MAX_ROOT_ENTRIES)
+            return -1;
+
+        for (uint32_t i = 0u; i < name_count; ++i) {
+            if (name_lengths[i] == entry.name_length &&
+                memcmp(names[i], entry.name, entry.name_length) == 0) {
+                fprintf(stderr, "namespace check: duplicate root name\n");
+                return -1;
+            }
+        }
+        memcpy(names[name_count], entry.name, entry.name_length);
+        name_lengths[name_count] = entry.name_length;
+        ++name_count;
+
+        hios_ext4_inode_t inode;
+        if (hios_ext4_inode_read(volume, entry.inode, workspace,
+                                 workspace_bytes, &inode) != HIOS_EXT4_OK)
+            return -1;
+        const uint16_t type = inode.mode & OFFLINE_MODE_TYPE;
+        if (type != OFFLINE_MODE_REGULAR && type != OFFLINE_MODE_DIRECTORY)
+            return -1;
+        if (entry.file_type != 0u &&
+            ((type == OFFLINE_MODE_REGULAR && entry.file_type != 1u) ||
+             (type == OFFLINE_MODE_DIRECTORY && entry.file_type != 2u)))
+            return -1;
+
+        uint32_t ref_index = 0u;
+        while (ref_index < item_count &&
+               references[ref_index].inode != entry.inode)
+            ++ref_index;
+        const int new_inode = ref_index == item_count;
+        if (new_inode) {
+            references[ref_index].inode = entry.inode;
+            references[ref_index].mode = type;
+            references[ref_index].references = 0u;
+            ++item_count;
+            if (offline_check_inode_blocks(volume, entry.inode, &inode,
+                    workspace, workspace_bytes, block_owners,
+                    &block_owner_count) != 0) {
+                fprintf(stderr, "namespace check: inode block map/counter mismatch inode=%u\\n",
+                        entry.inode);
+                return -1;
+            }
+        } else if (references[ref_index].mode != type) {
+            return -1;
+        }
+        if (references[ref_index].references == UINT16_MAX) return -1;
+        ++references[ref_index].references;
+
+        if (type == OFFLINE_MODE_DIRECTORY) {
+            /* Directory hard links and nested directory trees are not in
+             * the accepted first writer profile. */
+            if (references[ref_index].references != 1u ||
+                inode.links_count != 2u)
+                return -1;
+
+            uint64_t child_cursor = 0u;
+            uint32_t child_dot = 0u;
+            uint32_t child_dotdot = 0u;
+            for (;;) {
+                hios_ext4_dirent_t child;
+                uint64_t child_next = child_cursor;
+                const hios_ext4_status_t child_status = hios_ext4_readdir(
+                    volume, entry.inode, child_cursor, &child, &child_next,
+                    workspace, workspace_bytes);
+                if (child_status == HIOS_EXT4_END_OF_DIRECTORY) break;
+                if (child_status != HIOS_EXT4_OK ||
+                    child_next <= child_cursor)
+                    return -1;
+                child_cursor = child_next;
+                if (dirent_name_is(&child, ".")) {
+                    if (child.inode != entry.inode || ++child_dot != 1u)
+                        return -1;
+                } else if (dirent_name_is(&child, "..")) {
+                    if (child.inode != HIOS_EXT4_ROOT_INODE ||
+                        ++child_dotdot != 1u)
+                        return -1;
+                } else {
+                    fprintf(stderr,
+                            "namespace check: nested directory entry unsupported\n");
+                    return -1;
+                }
+            }
+            if (child_dot != 1u || child_dotdot != 1u) return -1;
+            ++child_directories;
+        }
+    }
+
+    if (root_dot != 1u || root_dotdot != 1u ||
+        root.links_count != (uint16_t)(2u + child_directories)) {
+        fprintf(stderr, "namespace check: root dot entries/link count mismatch\n");
+        return -1;
+    }
+
+    for (uint32_t i = 0u; i < item_count; ++i) {
+        if (references[i].mode == OFFLINE_MODE_REGULAR) {
+            hios_ext4_inode_t inode;
+            if (hios_ext4_inode_read(volume, references[i].inode, workspace,
+                                     workspace_bytes, &inode) != HIOS_EXT4_OK ||
+                inode.links_count != references[i].references ||
+                inode.links_count == 0u) {
+                fprintf(stderr,
+                        "namespace check: regular-file link count mismatch inode=%u\n",
+                        references[i].inode);
+                return -1;
+            }
+        }
+    }
+
+    printf("HIOS_EXT4_OFFLINE_NAMESPACE_PASS root_entries=%u "
+           "root_directories=%u inode_links=verified namespace_profile=bounded\n",
+           name_count, child_directories);
+    return 0;
+}
+
 static int run_check(offline_image_t *image)
 {
     hios_block_device_t device = {
@@ -162,6 +421,8 @@ static int run_check(offline_image_t *image)
         fprintf(stderr, "ext4 clean-check failed: status=%d\n", (int)status);
         return -1;
     }
+    if (offline_check_namespace(&volume, workspace, sizeof(workspace)) != 0)
+        return -1;
     printf("HIOS_EXT4_OFFLINE_CHECK_PASS blocks=%" PRIu64
            " block_size=%u groups=%u free_blocks=%" PRIu64
            " free_inodes=%" PRIu64 "\n",

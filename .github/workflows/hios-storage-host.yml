@@ -30,6 +30,7 @@ on:
       - 'tests/c/hios_vfs_rpc_test.c'
       - 'tests/c/hios_vfs_rw_rpc_test.c'
       - 'tests/c/hios_vfs_recovery_store_test.c'
+      - 'tests/fuzz/**'
       - 'services/vfs/**'
       - '.github/workflows/hios-storage-host.yml'
   pull_request:
@@ -51,6 +52,7 @@ on:
       - 'tests/c/hios_vfs_test.c'
       - 'tests/c/hios_vfs_rpc_test.c'
       - 'tests/c/hios_vfs_rw_rpc_test.c'
+      - 'tests/fuzz/**'
       - 'services/vfs/**'
       - '.github/workflows/hios-storage-host.yml'
 
@@ -352,3 +354,36 @@ jobs:
           e2fsck -fn /tmp/hios-ext4-directory-created.img
           e2fsck -fn /tmp/hios-ext4-directory-removed.img
           e2fsck -fn /tmp/hios-ext4-directory-rename.img
+
+      - name: Run storage parser fuzz smoke under libFuzzer, ASan and UBSan
+        run: |
+          set -Eeuo pipefail
+          clang -std=c11 -O1 -g -fno-omit-frame-pointer \
+            -ffunction-sections -fdata-sections -Wl,--gc-sections \
+            -fsanitize=fuzzer,address,undefined \
+            -I services/storage/include -I services/vfs/include -I third_party/fatfs-r0.16 \
+            tests/fuzz/hios_storage_fuzz.c \
+            services/storage/src/hios_block.c \
+            services/storage/src/hios_gpt.c \
+            services/storage/src/hios_ext2.c \
+            services/storage/src/hios_ext4.c \
+            services/storage/src/hios_jbd2.c \
+            services/storage/src/hios_fatfs.c \
+            services/storage/src/hios_fatfs_diskio.c \
+            third_party/fatfs-r0.16/ff.c \
+            services/vfs/src/hios_vfs_namespace.c \
+            services/vfs/src/hios_vfs_fatfs_backend.c \
+            -o "$RUNNER_TEMP/hios-storage-fuzz"
+          mkdir -p "$RUNNER_TEMP/hios-storage-fuzz-corpus"
+          printf 'EFI PART' > "$RUNNER_TEMP/hios-storage-fuzz-corpus/gpt-signature"
+          printf '\x55\xaa' > "$RUNNER_TEMP/hios-storage-fuzz-corpus/mbr-signature"
+          printf '\x53\xef' > "$RUNNER_TEMP/hios-storage-fuzz-corpus/ext-magic"
+          printf '\xc0\x3b\x39\x98' > "$RUNNER_TEMP/hios-storage-fuzz-corpus/jbd2-magic"
+          dd if=/dev/zero of="$RUNNER_TEMP/hios-storage-fuzz-corpus/zero-sector" bs=512 count=1 status=none
+          dd if=/dev/zero of="$RUNNER_TEMP/hios-storage-fuzz-corpus/fat32-base-patch" bs=5 count=1 status=none
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+          UBSAN_OPTIONS=halt_on_error=1 \
+            "$RUNNER_TEMP/hios-storage-fuzz" \
+              -runs=5000 -max_len=131072 -timeout=2 \
+              -dict=tests/fuzz/storage.dict \
+              "$RUNNER_TEMP/hios-storage-fuzz-corpus"

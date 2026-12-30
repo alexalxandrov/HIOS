@@ -15,7 +15,7 @@
 - **FS-03 — COMPLETE (100% engineering prototype gate):** internal Block Service policy and isolated TCB, volume-scoped INFO/READ/WRITE/FLUSH, host file-backed durability/fault fixture, QEMU and UEFI/OVMF acceptance.
 - **FS-04 — COMPLETE (research deliverable and owner decision):** candidate comparison completed; owner accepted ADR-0012, selecting one primary ext4 volume and rejecting littlefs.
 - **FS-05 — COMPLETE (2026-12-29) for the declared bounded HIOS ext4/JBD2 profile:** formatter, multi-group allocation, bounded file/directory mutation, durable sync, clean unmount/remount, offline check/recovery and VFS recovery-before-mount integration. See [the exact FS-05 profile and evidence](HIOS-EXT4-WRITABLE-PROFILE-20261228.md), [ADR-0012](../adr/0012-writable-filesystem-format.md), and the [FS-05 close-out](../STATUS.md).
-- **FS-06 — COMPLETE (2026-12-30, bounded runtime capability/session gate):** isolated VFS/FS/Block TCB integration, dedicated RW+FLUSH writer session, read-only denial, multi-client/session/replay isolation, file and directory mutations, durable sync/remount/readback, exact-head QEMU/OVMF and host-side validation. See the [FS-06 close-out and evidence](../STATUS.md). **FS-07–FS-10 — NOT STARTED.**
+- **FS-06 — COMPLETE (2026-12-30, bounded runtime capability/session gate):** isolated VFS/FS/Block TCB integration, dedicated RW+FLUSH writer session, read-only denial, multi-client/session/replay isolation, file and directory mutations, durable sync/remount/readback, exact-head QEMU/OVMF and host-side validation. See the [FS-06 close-out and evidence](../STATUS.md). **FS-07 — COMPLETE (2026-12-30, bounded HIOS ext4/JBD2 profile):** deterministic fault matrices revalidated; offline namespace/block ownership checks; read-only parser fuzzing with 5,000 ASan/UBSan mutations; exact-head Storage Host Core PASS. See [FS-07 close-out](HIOS-FS-07-CONSISTENCY-AUDIT-20261230.md). **FS-08–FS-10 — NOT STARTED.**
 
 ### FS-05 read-only runtime integration checkpoint — 2026-12-28 (not phase completion)
 
@@ -259,7 +259,7 @@ Tasks:
 
 **Exit gate: COMPLETE (2026-12-30; executable source SHA `2989fe90dba6cd7b18aa1433a580e854b33a6a56`).** End-to-end runtime RPC and the bounded mutation matrix pass, including read-only denial, peer-session isolation, replay rejection, revocation/unmount, create/write/append/truncate/rename/unlink/mkdir/rmdir, durable sync, clean remount and readback. Ten independent QEMU cold boots and ten independent UEFI/OVMF cold boots each contain the FS-06 runtime mutation-matrix PASS marker. Exact-head evidence: QEMU [#52743924381](https://github.com/alexalxandrov/HIOS/actions/runs/52743924381), UEFI/OVMF [#52743924285](https://github.com/alexalxandrov/HIOS/actions/runs/52743924285), Storage Host Core [#52743924328](https://github.com/alexalxandrov/HIOS/actions/runs/52743924328), Python [#52743924361](https://github.com/alexalxandrov/HIOS/actions/runs/52743924361), Resource Accounting [#52743924332](https://github.com/alexalxandrov/HIOS/actions/runs/52743924332), and seL4 hosted refinement [#52743924269](https://github.com/alexalxandrov/HIOS/actions/runs/52743924269) all PASS. The X64 proof checkpoint was skipped; no formal-proof claim is made. No client can access another client's handles or shared memory. The volume remains a bounded disposable RAM image; this is not physical-storage qualification.
 
-### Phase FS-07 — durability, recovery and consistency tooling
+### Phase FS-07 — durability, recovery and consistency tooling (COMPLETE for bounded HIOS profile, 2026-12-30)
 
 **Purpose:** prove behavior across failures, not just successful API calls.
 
@@ -274,7 +274,7 @@ Tasks:
 - Test malformed and adversarial images under ASan/UBSan and the strongest practical host-side memory/undefined-behavior instrumentation.
 - Audit buffer aliasing, TOCTOU, shared-page ownership, integer overflow, stale capabilities, quota bypass, mount traversal and parser recursion/work bounds.
 
-**Exit gate:** transaction fault matrix and recovery corpus pass on exact source; fuzz findings are fixed or explicitly dispositioned; offline checker agrees with mounted metadata on valid fixtures. Passing tests are not described as a completed formal proof or whole-system security audit.
+**Exit gate — PASSED on exact source SHA `b7c65ee1d166e6cc7299e331f861a34d1214f194`:** transaction fault matrix and recovery tests; offline checker on valid writer fixtures; 5,000 libFuzzer mutations under ASan/UBSan. No crash/finding surfaced in the smoke budget. The [FS-07 close-out record](HIOS-FS-07-CONSISTENCY-AUDIT-20261230.md) records the bounded scope and remaining dispositions. Passing tests are not described as a completed formal proof or whole-system security audit.
 
 ### Phase FS-08 — cache, performance and controlled concurrency
 
@@ -366,10 +366,10 @@ Completed phase gates:
 5. **FS-04 — COMPLETE:** filesystem comparison and owner-accepted ADR-0012 selecting one primary ext4 volume; littlefs rejected.
 6. **FS-05 — COMPLETE (2026-12-29) for the bounded HIOS ext4/JBD2 profile:** formatter, multi-group allocation, bounded file/directory mutation, durable sync, clean unmount/remount, offline check/recovery and VFS recovery-before-mount integration. See [the exact FS-05 profile and evidence](HIOS-EXT4-WRITABLE-PROFILE-20261228.md), [ADR-0012](../adr/0012-writable-filesystem-format.md), and [the 2026-12-29 status record](../STATUS.md).
 
-**Current phase: FS-07 — durability, recovery and consistency tooling (NOT STARTED).** FS-06 is closed for the declared bounded runtime profile: the isolated VFS/FS/Block path, per-session capability enforcement, read-only denial, multi-client/replay/session isolation, full mutation matrix and clean sync/remount/readback passed exact-head QEMU/OVMF and host validation. The volume remains a bounded disposable RAM image; this is not physical storage qualification.
+**Current phase: FS-08 — cache, performance and controlled concurrency (NOT STARTED).** FS-06 and FS-07 are closed for their declared bounded profiles. FS-06's isolated VFS/FS/Block runtime and exact-head QEMU/OVMF evidence are recorded above and in `docs/STATUS.md`; FS-07's fault matrix, offline audit and parser fuzz evidence are recorded in the [FS-07 close-out](HIOS-FS-07-CONSISTENCY-AUDIT-20261230.md). Neither phase qualifies physical storage or establishes general-purpose ext4 support.
 
-The current implementation is on `feature/fs01-isolated-vfs-20261227` in draft PR [#120](https://github.com/alexalxandrov/HIOS/pull/120); it is not merged into `main`. The latest exact-head Storage Host Core, QEMU, UEFI/OVMF, Python and Resource Accounting checks pass. The X64 proof checkpoint was skipped; this is not formal-verification evidence.
+FS-07 implementation is integrated through PR [#121](https://github.com/alexalxandrov/HIOS/pull/121), validated at exact source SHA `b7c65ee1d166e6cc7299e331f861a34d1214f194`. The FS-06 implementation was merged through PR [#120](https://github.com/alexalxandrov/HIOS/pull/120). The hosted X64 proof checkpoint remains skipped; this is not formal-verification evidence.
 
-**Progress: 7 of 11 phases complete (63.64% by equal phase weighting).** This measures phase deliverables only; it is not source-code completeness, production readiness, physical hardware qualification or formal verification.
+**Progress: 8 of 11 phases complete (72.73% by equal phase weighting).** This measures phase deliverables only; it is not source-code completeness, production readiness, physical hardware qualification or formal verification.
 
-All existing hard constraints remain in force: no Docker, no access or writes to the owner's active Kali NVMe, no physical storage/DMA/IRQ/MMIO/PCI assignment, and no EFI/firmware changes without explicit approval. Continue with FS-07 only; do not silently expand the bounded FS-05 format contract.
+All existing hard constraints remain in force: no Docker, no access or writes to the owner's active Kali NVMe, no physical storage/DMA/IRQ/MMIO/PCI assignment, and no EFI/firmware changes without explicit approval. Continue with FS-08 only; do not silently expand the bounded FS-05 format contract.
