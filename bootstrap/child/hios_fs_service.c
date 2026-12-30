@@ -71,20 +71,17 @@ static void hios_fs_debug_marker(const char *text)
 }
 
 static uint64_t hios_fs_service_cache_lba;
-static uint8_t *hios_fs_service_cache_storage;
 static uint8_t hios_fs_service_cache_valid;
-static uint8_t hios_fs_service_cache_poisoned;
 static void *hios_fs_service_scan_workspace;
 static size_t hios_fs_service_scan_workspace_bytes;
 
 static void hios_fs_service_cache_shutdown(void)
 {
     hios_fs_service_cache_valid = 0u;
-    if (hios_fs_service_cache_storage != NULL)
-        memset(hios_fs_service_cache_storage, 0,
+    if (hios_fs_service_scan_workspace != NULL)
+        memset(hios_fs_service_scan_workspace, 0,
                HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
-    hios_fs_service_cache_storage = NULL;
-    hios_fs_service_cache_poisoned = 1u;
+    hios_fs_service_writer_ready = 3u;
 }
 
 static int hios_fs_service_cache_enable(void)
@@ -93,9 +90,8 @@ static int hios_fs_service_cache_enable(void)
         hios_fs_service_scan_workspace_bytes <
             HIOS_BLOCK_TCB_TEST_BLOCK_SIZE)
         return -1;
-    hios_fs_service_cache_storage = hios_fs_service_scan_workspace;
-    hios_fs_service_cache_valid = 0u;
-    hios_fs_service_cache_poisoned = 0u;
+    if (hios_fs_service_writer_ready == 1u)
+        hios_fs_service_cache_valid = 0u;
     return 0;
 }
 
@@ -251,14 +247,14 @@ static int hios_vfs_block_device_read(
         return -1;
 
     if (transport == &hios_fs_service_block_transport &&
-        hios_fs_service_cache_poisoned != 0u)
+        hios_fs_service_writer_ready == 3u)
         return -1;
 
     if (transport == &hios_fs_service_block_transport &&
-        hios_fs_service_cache_storage != NULL) {
+        hios_fs_service_writer_ready == 1u) {
         if (hios_fs_service_cache_valid == 1u &&
             hios_fs_service_cache_lba == lba) {
-            memcpy(destination, hios_fs_service_cache_storage,
+            memcpy(destination, hios_fs_service_scan_workspace,
                    HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
             return 0;
         }
@@ -277,8 +273,8 @@ static int hios_vfs_block_device_read(
     hios_block_service_response_t response;
     void *read_buffer =
         transport == &hios_fs_service_block_transport &&
-        hios_fs_service_cache_storage != NULL
-            ? hios_fs_service_cache_storage : destination;
+        hios_fs_service_writer_ready == 1u
+            ? hios_fs_service_scan_workspace : destination;
     const int status = hios_vfs_block_service_call(
         transport, &request, read_buffer, destination_bytes, &response);
     if (status != 0) {
@@ -374,7 +370,8 @@ static int hios_vfs_recovery_write_fs_block(
             hios_fs_service_cache_shutdown();
             return -1;
         }
-        if (hios_fs_service_cache_valid == 1u &&
+        if (hios_fs_service_writer_ready == 1u &&
+            hios_fs_service_cache_valid == 1u &&
             hios_fs_service_cache_lba == target_lba)
             hios_fs_service_cache_valid = 0u;
     }
@@ -663,11 +660,9 @@ static hios_vfs_status_t hios_fs_service_remount_clean(void)
     }
 
     hios_fs_service_cache_valid = 0u;
-    if (hios_fs_service_cache_storage != NULL)
-        memset(hios_fs_service_cache_storage, 0,
-               HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
-    hios_fs_service_cache_storage = NULL;
-    hios_fs_service_cache_poisoned = 0u;
+    memset(hios_fs_service_scan_workspace, 0,
+           HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
+    hios_fs_service_writer_ready = 2u;
 
     ext4_status = hios_ext4_journal_reader_open(
         &hios_fs_service_block_device, 0u,
@@ -728,8 +723,11 @@ static hios_vfs_status_t hios_fs_service_remount_clean(void)
         hios_fs_service_writer_candidate, hios_fs_service_writer_verified,
         (void *)(uintptr_t)HIOS_FS_SERVICE_WRITER_REPLACEMENT_VADDR,
         HIOS_FS_SERVICE_WRITER_REPLACEMENT_BYTES);
-    if (backend_status != HIOS_VFS_OK)
+    if (backend_status != HIOS_VFS_OK) {
+        hios_fs_service_cache_shutdown();
         return backend_status;
+    }
+    hios_fs_service_writer_ready = 1u;
 
     hios_fs_debug_marker("HIOS_FS_RUNTIME_REMOUNT_PASS clean=1 writer_session_retained=1");
     return HIOS_VFS_OK;
