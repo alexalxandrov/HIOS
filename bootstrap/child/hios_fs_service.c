@@ -77,10 +77,10 @@ static void *hios_fs_service_scan_workspace;
 static void hios_fs_service_cache_shutdown(void)
 {
     hios_fs_service_cache_valid = 0u;
-    if (hios_fs_service_scan_workspace != NULL)
+    if (hios_fs_service_writer_ready == 1u)
         memset(hios_fs_service_scan_workspace, 0,
                HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
-    hios_fs_service_writer_ready = 3u;
+    hios_fs_service_writer_ready = 2u;
 }
 
 static int hios_fs_service_cspace_valid(seL4_Word block_session)
@@ -234,16 +234,11 @@ static int hios_vfs_block_device_read(
         transport->next_sequence == UINT64_MAX)
         return -1;
 
-    if (transport == &hios_fs_service_block_transport &&
-        hios_fs_service_writer_ready == 3u)
-        return -1;
-
-    if (transport == &hios_fs_service_block_transport &&
+    if (transport->rw_mode == 0u &&
         hios_fs_service_writer_ready == 1u) {
-        if (hios_fs_service_cache_valid == 1u &&
+        if (hios_fs_service_cache_valid != 0u &&
             hios_fs_service_cache_lba == lba) {
-            memcpy(destination, hios_fs_service_scan_workspace,
-                   HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
+            memcpy(destination, hios_fs_service_scan_workspace, 512u);
             return 0;
         }
         hios_fs_service_cache_valid = 0u;
@@ -259,8 +254,7 @@ static int hios_vfs_block_device_read(
     request.block_count = block_count;
     request.data_bytes = (uint32_t)destination_bytes;
     hios_block_service_response_t response;
-    void *read_buffer =
-        transport == &hios_fs_service_block_transport &&
+    void *read_buffer = transport->rw_mode == 0u &&
         hios_fs_service_writer_ready == 1u
             ? hios_fs_service_scan_workspace : destination;
     const int status = hios_vfs_block_service_call(
