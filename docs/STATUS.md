@@ -2,7 +2,7 @@
 
 Implementation branch: `feature/fs01-isolated-vfs-20261227`.  
 Validated exact source SHA: `2989fe90dba6cd7b18aa1433a580e854b33a6a56`.  
-Draft PR: [#120](https://github.com/alexalxandrov/HIOS/pull/120) (still open and not merged into `main`).
+Merged PR: [#120](https://github.com/alexalxandrov/HIOS/pull/120), merge commit `31ddfb68d53aa6cc9637c1ec8ca9729b339f4a60` on `main`.
 
 ### Delivered and runtime-verified
 
@@ -25,7 +25,7 @@ Draft PR: [#120](https://github.com/alexalxandrov/HIOS/pull/120) (still open and
 
 The runtime test volume is a bounded disposable 96KiB RAM-backed ext4 image with a separate RAM durable snapshot. This proves the bounded RPC/Block/FS integration and FLUSH/remount behavior in the emulator; it does not establish persistence after destruction of the RAM backing, general-purpose ext4 compatibility, physical-disk/NVMe support, power-loss qualification or production readiness. The bounded FS-05 format and unsupported-feature limits remain in force. No physical disk, DMA/IRQ/MMIO/PCI, EFI partition or firmware operation was performed.
 
-**FS-06 exit gate: COMPLETE** for the declared bounded HIOS runtime profile. Next phase: **FS-07 — durability, recovery and consistency tooling**. The draft PR remains unmerged.
+**FS-06 exit gate: COMPLETE** for the declared bounded HIOS runtime profile. Next phase: **FS-07 — durability, recovery and consistency tooling**. PR #120 is merged into `main` at `31ddfb68d53aa6cc9637c1ec8ca9729b339f4a60`.
 
 ---
 
