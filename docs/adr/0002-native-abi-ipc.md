@@ -83,7 +83,7 @@ No final interface, syscall numbering or kernel object inventory is selected. AD
 
 The selected-kernel follow-on study is recorded in [SEL4-SYSTEM-CONSTRUCTION.md](../research/SEL4-SYSTEM-CONSTRUCTION.md). It compares the direct seL4 API, capDL, Microkit 2.4.0 and CAmkES without choosing a framework. A HIOS-owned dynamic process/service manager with a small static bootstrap is the current hypothesis, not a decision.
 
-Before accepting this ADR, prototype a root/bootstrap task and two isolated services with distinct CSpaces and VSpaces, typed IPC, capability transfer/revocation, restart generations and bounded shared memory. See the concrete [HIOS bootstrap and two-service prototype plan](../research/HIOS-BOOTSTRAP-PROTOTYPE-PLAN.md). That plan defines a test matrix and acceptance gate without fixing the public ABI. Microkit's fixed static composition model is not assumed to be the HIOS desktop runtime. No ABI, manager, process model or framework is accepted by this addendum; status remains PROPOSED.
+The root/bootstrap plus isolated-service prototype is an implementation-evidence gate for detailed runtime mechanisms, not a prerequisite to accepting the high-level architectural direction. The plan defines a test matrix without fixing the public ABI. Microkit's fixed static composition model is not assumed to be the HIOS desktop runtime. The owner acceptance recorded at the end of this ADR approves the direction only; no ABI, manager, process model or framework is frozen by that approval.
 
 ## Microkit / MCS configuration caveat — 2026-12-20
 
@@ -165,6 +165,12 @@ This is a prototype accounting taxonomy, not a complete system-wide allocator or
 Implementation source SHA `901c4b2eb9eb9439d449f9d20ce216d14192b021` passed host tests, ten independent cold QEMU boots and ten independent cold UEFI/OVMF boots. The resource ledger tracks server, client, resident Supervisor and temporary shared control-pool owners across TCB, CSpace capacity, Frames, owned Untyped bytes, page tables, Endpoints and Notifications. The Supervisor's dedicated objects remain live and verified; user-service and control-pool usage is released only after successful source revoke. The actual client VMFault was checked against the Supervisor event tuple before Guardian authorization and ACK, then recovered by root-owned cleanup/restart.
 
 This is prototype evidence only. The deadline queue is not yet connected to a live hardware timer/IRQ; timeout/cancellation, concurrent accounting, exhaustive resource taxonomy, performance on Target 001 and public ABI stability remain open. The hosted one-session formal proof was skipped. ADR-0002 remains PROPOSED.
+
+
+
+## Status interpretation
+
+The historical research addenda in this file contain statements that ADR-0002 remains PROPOSED. They describe the decision state at their respective dates and are superseded by the owner acceptance recorded below. The ACCEPTED status applies to the architectural principles and direction only; it does not mean that the detailed prototype, interface or security qualification gates have all passed.
 
 ## Owner acceptance scope — 2026-12-30
 
