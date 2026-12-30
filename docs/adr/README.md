@@ -9,11 +9,11 @@ Only the project owner may mark a major ADR ACCEPTED. Agents must not treat a pr
 | ADR | Topic | Status |
 |---|---|---|
 | [0001](0001-kernel-foundation.md) | Kernel foundation — standalone seL4 | **ACCEPTED** |
-| [0002](0002-native-abi-ipc.md) | Native ABI and IPC | PROPOSED |
+| [0002](0002-native-abi-ipc.md) | Native ABI and IPC | **ACCEPTED — ARCHITECTURAL DIRECTION; DETAILS OPEN** |
 | [0003](0003-driver-model.md) | Native driver architecture and donor ports | PROPOSED |
 | [0004](0004-dma-iommu-policy.md) | DMA and IOMMU security | PROPOSED |
 | [0005](0005-graphics-and-input.md) | Graphics and input bring-up | **ACCEPTED — STAGE 1 GOP SOFTWARE DISPLAY** |
-| [0006](0006-application-runtime-and-packages.md) | Application runtime, package management and compatibility | PROPOSED |
+| [0006](0006-application-runtime-and-packages.md) | Application runtime, package management and compatibility | **ACCEPTED — DIRECTION; IMPLEMENTATION DETAILS OPEN** |
 | [0007](0007-vspace-asid-isolation.md) | First isolated child VSpace and ASID ownership | **ACCEPTED** |
 | [0007](0007-vspace-asid-isolation.md) | VSpace construction and ASID ownership | PROPOSED |
 
@@ -26,6 +26,6 @@ Only the project owner may mark a major ADR ACCEPTED. Agents must not treat a pr
 ## Status meanings
 
 - PROPOSED: options and evidence are being evaluated.
-- ACCEPTED: owner-approved decision; implementation may follow the documented scope.
+- ACCEPTED: owner-approved decision; implementation may follow the documented scope. An ADR may be accepted at a bounded direction level while its detailed public interfaces, security-sensitive mechanisms and implementation gates remain open; the ADR must state those limits explicitly.
 - REJECTED: option explicitly not selected, with rationale.
 - SUPERSEDED: replaced by a later ADR.
