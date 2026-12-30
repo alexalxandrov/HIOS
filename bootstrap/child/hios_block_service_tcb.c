@@ -633,15 +633,16 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
                     hios_block_tcb_fail(shared, 13u);
                 vfs_info_seen = 1u;
             } else if (request.opcode == HIOS_BLOCK_SERVICE_OP_READ) {
-                if (vfs_info_seen == 0u ||
-                    request.sequence != vfs_read_sequence + 2u ||
-                    vfs_read_sequence >= HIOS_BLOCK_TCB_VFS_READ_MAX_REQUESTS) {
+                const uint64_t read_highwater = request.sequence - 1u;
+                if (vfs_info_seen == 0u || request.sequence <= 1u ||
+                    read_highwater <= vfs_read_sequence ||
+                    read_highwater > HIOS_BLOCK_TCB_VFS_READ_MAX_REQUESTS) {
                     shared->sequence = request.sequence;
                     shared->reserved2 = (uint32_t)vfs_read_sequence;
                     hios_block_tcb_reply(14u);
                     hios_block_tcb_fail(shared, 14u);
                 }
-                ++vfs_read_sequence;
+                vfs_read_sequence = read_highwater;
             } else {
                 hios_block_tcb_fail(shared, 15u);
             }
