@@ -132,7 +132,7 @@ if(BUILD_TESTING)
   add_test(NAME hios-storage-ext4-readonly COMMAND hios-storage-ext4-readonly-test)
 
   add_executable(hios-vfs-ext4-backend-test ../../tests/c/hios_vfs_ext4_backend_test.c
-    src/hios_block.c src/hios_ext4.c src/hios_jbd2.c src/hios_ext4_write.c
+    src/hios_block.c src/hios_block_cache.c src/hios_ext4.c src/hios_jbd2.c src/hios_ext4_write.c
     ../../services/vfs/src/hios_vfs_namespace.c
     ../../services/vfs/src/hios_vfs_ext4_backend.c)
   target_include_directories(hios-vfs-ext4-backend-test PRIVATE
