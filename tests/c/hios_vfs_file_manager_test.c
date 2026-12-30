@@ -397,7 +397,7 @@ static int test_file_manager_flow(void)
     size_t bytes_read = 0u;
     memset(&fs, 0, sizeof(fs));
 
-    CHECK(mem_create(&fs, "/readme.txt", 10u, "root", 4u) == HIOS_VFS_OK);
+    CHECK(mem_create(&fs, "/readme.txt", 11u, "root", 4u) == HIOS_VFS_OK);
     hios_vfs_namespace_init(&ns);
     CHECK(hios_vfs_namespace_mount(&ns, "/", 1u, &mem_ops, &fs,
                                    &mount_id) == HIOS_VFS_OK);
