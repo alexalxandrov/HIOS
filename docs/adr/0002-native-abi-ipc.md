@@ -185,4 +185,15 @@ The project owner accepted the architectural direction above. The following are 
 
 Detailed contracts remain open and must be recorded separately. In particular, this ADR does not select a final seL4 scheduling configuration, Microkit/MCS, process manager implementation, IPC data layout, timer source, IRQ route, or public SDK ABI. ADR-0001's accepted standalone upstream seL4 kernel foundation remains unchanged.
 
+## Owner-approved FS-09 Process Manager implementation direction — 2026-12-30
+
+The owner separately approved the first staged application-launch implementation direction:
+- Bootstrap/root task performs the trusted Process Manager role in the first prototype.
+- A static trusted registry resolves app IDs to exact verified ELF images; requests cannot supply arbitrary executable paths or bytes.
+- Every app receives its own TCB, CSpace and VSpace, plus only explicitly granted capabilities.
+- Each app receives a unique kernel-badged VFS endpoint and a private IPC page; VFS session rights and mount scope are bound to that trusted badge.
+- Stop/restart requires child quiescence, endpoint/session revocation, handle retirement and generation invalidation before resource reuse.
+
+This is not a public ABI or final process-manager design decision. Exact control messages, wire layouts, executable ABI, scheduler, timer/IRQ ownership, timeout/cancellation semantics and future manager placement remain open. See [the FS-09 implementation plan](../research/HIOS-NATIVE-PROCESS-MANAGER-FS-09-PLAN-20261230.md) for staged acceptance.
+
 Older addenda below that state ADR-0002 remains PROPOSED describe the project state at the time they were written; they are superseded by this owner decision for the architectural direction only.
