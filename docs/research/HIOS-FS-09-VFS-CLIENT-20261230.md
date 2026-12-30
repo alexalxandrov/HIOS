@@ -109,3 +109,18 @@ Main already contains two targeted recovery checks in `test_copy_on_write_recove
 Exact Storage Host Core [#52805374271](https://github.com/alexalxandrov/HIOS/actions/runs/52805374271) passed: `HIOS_EXT4_COW_OVERWRITE_FAULT_MATRIX_PASS writes=15 old=9 new=6 flushes=7 old=4 new=3`; the full ext4 writer reported 896 checks, CTest 29/29 passed, and ASan/UBSan plus parser-fuzz smoke passed. The final code/test blob was `6c165159f06075087a2703fe23e2f5e62f051f0b`.
 
 The recovery test uses a disposable memory-backed image and verifies full payload bytes plus the old/new extent identity. This is a same-inode regular-file replacement guarantee in the bounded ext4 profile. It is not a multi-file package transaction, a whole-system update switch, a general POSIX rename-over-target guarantee, or proof of live application IPC. FS-09 remains PARTIAL / NOT COMPLETE.
+
+
+## 8. PR #127 exact-source validation — 2026-12-30
+
+Exact PR-head `0ad2e6022123b8a12837c28f4ce564ca7fb2117d` validation:
+- Storage Host Core [#52807935387](https://github.com/alexalxandrov/HIOS/actions/runs/52807935387): PASS; COW matrix `writes=15 old=9 new=6 flushes=7 old=4 new=3`, ext4 writer 896 checks, CTest 29/29, ASan/UBSan and parser fuzz smoke.
+- Graphics Host Core [#52807935373](https://github.com/alexalxandrov/HIOS/actions/runs/52807935373): PASS.
+- Input Host Core [#52807935553](https://github.com/alexalxandrov/HIOS/actions/runs/52807935553): PASS.
+- Resource Accounting [#52807935493](https://github.com/alexalxandrov/HIOS/actions/runs/52807935493): PASS.
+- Python [#52807935367](https://github.com/alexalxandrov/HIOS/actions/runs/52807935367): PASS (29/29).
+- seL4 X64 hosted refinement [#52807935292](https://github.com/alexalxandrov/HIOS/actions/runs/52807935292): hosted checks PASS; the separate proof job was SKIPPED by its explicit runner policy.
+- Native bootstrap/QEMU [#52807935393](https://github.com/alexalxandrov/HIOS/actions/runs/52807935393): PASS, including boot marker and bounded Supervisor timeout/rollback fault injection.
+- UEFI/GRUB2/OVMF [#52807935775](https://github.com/alexalxandrov/HIOS/actions/runs/52807935775): PASS, 10/10 independent cold boots; 588 GOP banner pixels read back per run; PS/2 keyboard/mouse event path and Files preview checked. Evidence artifact [#18265486720](https://github.com/alexalxandrov/HIOS/actions/runs/52807935775/artifacts/18265486720).
+
+The full same-inode COW recovery matrix is accepted for the bounded regular-file profile. FS-09 remains PARTIAL because live per-app IPC, persistent dynamic VFS service/client grant lifecycle, native process launch, graphical File Manager, complete nested-directory semantics, multi-file package transaction, installer and installed ext4 system image remain unimplemented or unqualified.

@@ -1407,3 +1407,18 @@ The earlier entry titled "FS-05 bounded writable ext4 profile complete" overstat
 - This does **not** close overall FS-05. Writable geometry is one block group / 8MiB; operations are root-level single-extent regular-file create/unlink with at most 1KiB data. Multi-group writable allocation and a practical primary-volume mutation profile are absent.
 - The runtime VFS recovery frame is only lifecycle-probed and reused as mount workspace; runtime does not retain a sealed JBD2 snapshot or perform recovery-before-mount on the selected volume. Runtime Block Service rights are READ+INFO only.
 - Overall FS-05 status is therefore **IN PROGRESS**. The bounded writer record is prototype evidence, not first-release primary-volume acceptance. FS-06 remains responsible for client-visible writable RPC/session rights after the backend and runtime recovery foundation are complete.
+
+
+## 2026-12-30 — PR #127 exact-head validation and COW acceptance
+
+Exact PR-head `0ad2e6022123b8a12837c28f4ce564ca7fb2117d` validation:
+- Storage Host Core [#52807935387](https://github.com/alexalxandrov/HIOS/actions/runs/52807935387): PASS; COW matrix `writes=15 old=9 new=6 flushes=7 old=4 new=3`, ext4 writer 896 checks, CTest 29/29, ASan/UBSan and parser fuzz smoke.
+- Graphics Host Core [#52807935373](https://github.com/alexalxandrov/HIOS/actions/runs/52807935373): PASS.
+- Input Host Core [#52807935553](https://github.com/alexalxandrov/HIOS/actions/runs/52807935553): PASS.
+- Resource Accounting [#52807935493](https://github.com/alexalxandrov/HIOS/actions/runs/52807935493): PASS.
+- Python [#52807935367](https://github.com/alexalxandrov/HIOS/actions/runs/52807935367): PASS (29/29).
+- seL4 X64 hosted refinement [#52807935292](https://github.com/alexalxandrov/HIOS/actions/runs/52807935292): hosted checks PASS; the separate proof job was SKIPPED by its explicit runner policy.
+- Native bootstrap/QEMU [#52807935393](https://github.com/alexalxandrov/HIOS/actions/runs/52807935393): PASS, including boot marker and bounded Supervisor timeout/rollback fault injection.
+- UEFI/GRUB2/OVMF [#52807935775](https://github.com/alexalxandrov/HIOS/actions/runs/52807935775): PASS, 10/10 independent cold boots; 588 GOP banner pixels read back per run; PS/2 keyboard/mouse event path and Files preview checked. Evidence artifact [#18265486720](https://github.com/alexalxandrov/HIOS/actions/runs/52807935775/artifacts/18265486720).
+
+This closes the bounded same-inode COW recovery test and the exact-source emulator/host CI gates for the PR. It does not close live per-app IPC, app process lifecycle, the graphical File Manager, multi-file package transactions, whole-system ext4 installation, the repository-wide security audit, or physical Target 001 qualification. The OVMF image is a disposable unsigned developer image; Secure Boot and physical hardware remain unqualified.

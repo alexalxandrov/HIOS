@@ -95,7 +95,7 @@ The existing UEFI removable-media build path produces a GPT/FAT32 boot image. It
 | Owner-approved volume count and filesystem format | ADR-0012: one ext4 primary volume plus FAT32 ESP | **DECIDED** |
 | Mount namespace and authority policy | This contract is now recorded; no complete runtime policy matrix | **DESIGN PARTIAL** |
 | File-manager VFS client and UI | RPC client and 32-entry UI-independent model merged/tested; no native app process, live per-app session, or graphical file-manager application | **PARTIAL** |
-| Atomic save / package replace / durable sync | Same-inode ext4 COW overwrite + JBD2 transaction and explicit SYNC; exhaustive 15-write/7-FLUSH cut matrix passes. Multi-file package staging/atomic install transaction remains absent. | **PARTIAL** |
+| Atomic save / package replace / durable sync | Same-inode ext4 COW overwrite + JBD2 transaction and explicit SYNC; exhaustive 15-write/7-FLUSH cut matrix passes on exact PR #127 head. Multi-file package staging/atomic install transaction remains absent. | **PARTIAL** |
 | Installer and source-build/package flow | ADR-0006 proposed only; no system installer | **BLOCKED** |
 | Fresh image, boot, mount and desktop file operations | Existing QEMU/OVMF proves bounded service/boot paths, not the FS-09 end-to-end workflow | **NOT ACCEPTED** |
 
@@ -121,3 +121,18 @@ The next implementation slice requires owner acceptance of the minimum native pr
 ### Exact COW fault-matrix result — 2026-12-30
 
 Exact Storage Host Core [#52805374271](https://github.com/alexalxandrov/HIOS/actions/runs/52805374271) passed: `HIOS_EXT4_COW_OVERWRITE_FAULT_MATRIX_PASS writes=15 old=9 new=6 flushes=7 old=4 new=3`; the full ext4 writer reported 896 checks, CTest 29/29 passed, and ASan/UBSan plus parser-fuzz smoke passed. The final code/test blob was `6c165159f06075087a2703fe23e2f5e62f051f0b`. This validates the bounded same-inode file replacement path only; it does not provide multi-file package or whole-system transaction semantics.
+
+
+### Exact PR #127 emulator gate
+
+Exact PR-head `0ad2e6022123b8a12837c28f4ce564ca7fb2117d` validation:
+- Storage Host Core [#52807935387](https://github.com/alexalxandrov/HIOS/actions/runs/52807935387): PASS; COW matrix `writes=15 old=9 new=6 flushes=7 old=4 new=3`, ext4 writer 896 checks, CTest 29/29, ASan/UBSan and parser fuzz smoke.
+- Graphics Host Core [#52807935373](https://github.com/alexalxandrov/HIOS/actions/runs/52807935373): PASS.
+- Input Host Core [#52807935553](https://github.com/alexalxandrov/HIOS/actions/runs/52807935553): PASS.
+- Resource Accounting [#52807935493](https://github.com/alexalxandrov/HIOS/actions/runs/52807935493): PASS.
+- Python [#52807935367](https://github.com/alexalxandrov/HIOS/actions/runs/52807935367): PASS (29/29).
+- seL4 X64 hosted refinement [#52807935292](https://github.com/alexalxandrov/HIOS/actions/runs/52807935292): hosted checks PASS; the separate proof job was SKIPPED by its explicit runner policy.
+- Native bootstrap/QEMU [#52807935393](https://github.com/alexalxandrov/HIOS/actions/runs/52807935393): PASS, including boot marker and bounded Supervisor timeout/rollback fault injection.
+- UEFI/GRUB2/OVMF [#52807935775](https://github.com/alexalxandrov/HIOS/actions/runs/52807935775): PASS, 10/10 independent cold boots; 588 GOP banner pixels read back per run; PS/2 keyboard/mouse event path and Files preview checked. Evidence artifact [#18265486720](https://github.com/alexalxandrov/HIOS/actions/runs/52807935775/artifacts/18265486720).
+
+The OVMF evidence validates a disposable unsigned GPT/FAT32 boot image and does not qualify a production ext4 root, Secure Boot, physical storage or Target 001 hardware.

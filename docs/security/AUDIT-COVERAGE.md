@@ -517,4 +517,19 @@ The bounded backend does not implement a generic atomic rename-over-existing-tar
 
 ### Exact COW overwrite fault-matrix candidate
 
-`tests/c/hios_ext4_write_test.c` now includes `test_cow_overwrite_power_loss_at_every_write_and_flush()`. It measures the actual callback write/FLUSH counts for one same-inode COW overwrite, injects a failure at each observed boundary, reverts volatile writes to the last durable image, replays any committed JBD2 transaction, and checks that the recovered inode reads exactly the old or new full payload and points at the old/new extent accordingly. It uses disposable memory-backed images only. The code is in PR #127 at blob `6c165159f06075087a2703fe23e2f5e62f051f0b`; exact Storage Host Core [#52805374271](https://github.com/alexalxandrov/HIOS/actions/runs/52805374271) passed with writes=15 old=9 new=6 and flushes=7 old=4 new=3. The source line review remains NOT REVIEWED. This test does not establish multi-file/package atomicity or live application IPC. This test does not establish multi-file/package atomicity or live application IPC.
+`tests/c/hios_ext4_write_test.c` now includes `test_cow_overwrite_power_loss_at_every_write_and_flush()`. It measures the actual callback write/FLUSH counts for one same-inode COW overwrite, injects a failure at each observed boundary, reverts volatile writes to the last durable image, replays any committed JBD2 transaction, and checks that the recovered inode reads exactly the old or new full payload and points at the old/new extent accordingly. It uses disposable memory-backed images only. The code is in PR #127 at blob `6c165159f06075087a2703fe23e2f5e62f051f0b`; exact Storage Host Core [#52807935387](https://github.com/alexalxandrov/HIOS/actions/runs/52807935387) passed with writes=15 old=9 new=6 and flushes=7 old=4 new=3. The source line review remains NOT REVIEWED. This test does not establish multi-file/package atomicity or live application IPC. This test does not establish multi-file/package atomicity or live application IPC.
+
+
+### PR #127 full exact-head validation record — 2026-12-30
+
+Exact PR-head `0ad2e6022123b8a12837c28f4ce564ca7fb2117d` validation:
+- Storage Host Core [#52807935387](https://github.com/alexalxandrov/HIOS/actions/runs/52807935387): PASS; COW matrix `writes=15 old=9 new=6 flushes=7 old=4 new=3`, ext4 writer 896 checks, CTest 29/29, ASan/UBSan and parser fuzz smoke.
+- Graphics Host Core [#52807935373](https://github.com/alexalxandrov/HIOS/actions/runs/52807935373): PASS.
+- Input Host Core [#52807935553](https://github.com/alexalxandrov/HIOS/actions/runs/52807935553): PASS.
+- Resource Accounting [#52807935493](https://github.com/alexalxandrov/HIOS/actions/runs/52807935493): PASS.
+- Python [#52807935367](https://github.com/alexalxandrov/HIOS/actions/runs/52807935367): PASS (29/29).
+- seL4 X64 hosted refinement [#52807935292](https://github.com/alexalxandrov/HIOS/actions/runs/52807935292): hosted checks PASS; the separate proof job was SKIPPED by its explicit runner policy.
+- Native bootstrap/QEMU [#52807935393](https://github.com/alexalxandrov/HIOS/actions/runs/52807935393): PASS, including boot marker and bounded Supervisor timeout/rollback fault injection.
+- UEFI/GRUB2/OVMF [#52807935775](https://github.com/alexalxandrov/HIOS/actions/runs/52807935775): PASS, 10/10 independent cold boots; 588 GOP banner pixels read back per run; PS/2 keyboard/mouse event path and Files preview checked. Evidence artifact [#18265486720](https://github.com/alexalxandrov/HIOS/actions/runs/52807935775/artifacts/18265486720).
+
+This is functional CI evidence, not a security review. The 266-row inventory remains NOT REVIEWED; no candidate is marked PASS 1 or AUDIT COMPLETE. The hosted X64 proof step was skipped by the workflow's explicit policy. QEMU/OVMF are disposable emulators; Target 001 and Secure Boot remain unqualified.

@@ -11,11 +11,11 @@
 
 | FS-10 criterion | Evidence / current position | State |
 |---|---|---|
-| Review every changed source line and imported component | A fresh current-main/candidate inventory is generated as `REPOSITORY-AUDIT-INVENTORY-20261230.csv` (266 executable/source/build/test/CI candidates, 3,678,440 bytes). The inventory is a coverage map only; all rows remain NOT REVIEWED pending line-level audit and finding disposition. | **BLOCKED** |
-| Exact-source strict diagnostics, host tests, ASan/UBSan and parser-fuzz regression | FS-08 exact runtime and FS-09 client/model gates have exact-source host evidence. FS-09 source `1152156` passed RPC client 64, transport shim 34, file-manager model 138, strict warnings, ASan/UBSan, parser fuzz smoke and CTest 29/29; QEMU/Python also passed. | **PASS for bounded hosted scope** |
+| Review every changed source line and imported component | A fresh current-main/candidate inventory is generated as `REPOSITORY-AUDIT-INVENTORY-20261230.csv` (266 executable/source/build/test/CI candidates, 3,693,363 bytes). The inventory is a coverage map only; all rows remain NOT REVIEWED pending line-level audit and finding disposition. | **BLOCKED** |
+| Exact-source strict diagnostics, host tests, ASan/UBSan and parser-fuzz regression | FS-09 RPC client/model source `1152156` passed RPC client 64, transport shim 34, file-manager model 138 and CTest 29/29. PR #127 exact head `0ad2e60` also passed the COW sweep (15 write/7 FLUSH cuts; ext4 writer 896 checks), CTest 29/29, strict diagnostics, ASan/UBSan and parser fuzz. | **PASS for bounded hosted scope** |
 | Re-run the durability/fault matrix | FS-07's 19-write/7-FLUSH matrices and FS-08 cache-enabled runtime smoke, mutation/remount and invalidation paths are covered. The complete 19/7 power-loss matrix has not been re-run end-to-end with the cache-enabled seL4 runtime as one exact-source acceptance suite. | **PARTIAL** |
-| Exact-source QEMU and UEFI/OVMF | FS-08 runtime passed QEMU [#52790170597](https://github.com/alexalxandrov/HIOS/actions/runs/52790170597) and UEFI/OVMF [#52790170487](https://github.com/alexalxandrov/HIOS/actions/runs/52790170487), 10/10 cold boots each. FS-09's functional source passed QEMU [#52799117909](https://github.com/alexalxandrov/HIOS/actions/runs/52799117909) 10/10; it is not a full GUI/install workflow. | **PASS for bounded prototype boot scope** |
-| Repeated cold boots with mount/recovery invariants | FS-08 QEMU/OVMF each passed 10/10; FS-09 QEMU passed 10/10 plus rollback fault injection. | **PASS for bounded prototype boot scope** |
+| Exact-source QEMU and UEFI/OVMF | PR #127 exact head `0ad2e60`: QEMU [#52807935393](https://github.com/alexalxandrov/HIOS/actions/runs/52807935393) PASS including boot marker and Supervisor rollback fault injection; UEFI/OVMF [#52807935775](https://github.com/alexalxandrov/HIOS/actions/runs/52807935775) PASS, 10/10 independent cold boots with 588-pixel GOP readback. | **PASS for bounded prototype boot scope** |
+| Repeated cold boots with mount/recovery invariants | PR #127 QEMU passed on exact head; UEFI/OVMF completed 10/10 cold boots and GOP readback on exact head. | **PASS for bounded prototype boot scope** |
 | Reproducible image manifest | Existing boot workflows generate exact-source provenance for the disposable GPT/FAT32 boot image. There is no complete installed system image containing the primary ext4 root and a package/install manifest. | **PARTIAL** |
 | ADR, component, status and roadmap synchronization | FS-09 mount layout, client checkpoint, STATUS and roadmap reflect PR #125; ADR-0002 and ADR-0006 remain PROPOSED and require owner decisions before the application runtime/package architecture is frozen. | **PARTIAL / OWNER DECISION REQUIRED** |
 | Physical Target 001 | No independently approved disposable physical target, read-only inventory or physical test authorization is present. The active Kali NVMe and all physical media remain excluded. | **OUT OF SCOPE / NOT QUALIFIED** |
@@ -83,10 +83,25 @@ The following remain unmet:
 Current main after FS-09/documentation merges: `e5bef90923becf0913a6fd59c4393a555c047f6a`.
 
 - FS-08 bounded cache/runtime: host, QEMU 10/10 and UEFI/OVMF 10/10 passed on the exact recorded runtime source; the developer image remains unsigned and has only a FAT32 ESP, not an installed ext4 root.
-- FS-09 functional source `115215635fa77717a0430d123d447337b4ddc72c`: Storage Host Core [#52799125995](https://github.com/alexalxandrov/HIOS/actions/runs/52799125995) PASS (64 RPC client, 34 host transport shim, 138 file-manager checks; ASan/UBSan; CTest 29/29), Python [#52799126010](https://github.com/alexalxandrov/HIOS/actions/runs/52799126010) PASS; QEMU [#52799117909](https://github.com/alexalxandrov/HIOS/actions/runs/52799117909) PASS (10/10 cold boots and bounded rollback fault injection).
+- FS-09 functional source `115215635fa77717a0430d123d447337b4ddc72c`: Storage Host Core [#52799125995](https://github.com/alexalxandrov/HIOS/actions/runs/52799125995) PASS (64 RPC client, 34 host transport shim, 138 file-manager checks; ASan/UBSan; CTest 29/29), Python [#52799126010](https://github.com/alexalxandrov/HIOS/actions/runs/52799126010) PASS; QEMU [#52799117909](https://github.com/alexalxandrov/HIOS/actions/runs/52799117909) PASS (10/10 cold boots and bounded rollback fault injection). PR #127 later passed exact current-head COW + emulator gates as listed below.
 - Security PR #46 (child VSpace), #47 (service lifecycle), #48 (build manifest symlink protection), #50 (Action pinning in most workflows), and #51 (untyped CNode bounds) are merged. Their remediation status is updated in the audit ledger; merge/test evidence is not a substitute for a fresh independent review of every changed line.
 - PR #52 is closed as superseded. The current main has a 25-page RX budget, page-level validator agreement and a default debug profile; its old one-to-eight-page branch is 1,834 commits behind and is not merged.
 - This FS-10 branch pins the remaining four `actions/checkout` tags to the same already-verified immutable commit SHA used by the other workflows. Exact-head workflow validation is pending.
 - The branch governance setting `protected=false` remains an owner-controlled external GitHub setting and is not changed by a source commit.
 
 **Current disposition:** FS-08 COMPLETE for bounded runtime; FS-09 PARTIAL; FS-10 NOT COMPLETE. The audit inventory is refreshed, but no file receives `AUDIT COMPLETE` status from inventory generation or CI results alone.
+
+
+## 8. PR #127 exact-head acceptance record — 2026-12-30
+
+Exact PR-head `0ad2e6022123b8a12837c28f4ce564ca7fb2117d` validation:
+- Storage Host Core [#52807935387](https://github.com/alexalxandrov/HIOS/actions/runs/52807935387): PASS; COW matrix `writes=15 old=9 new=6 flushes=7 old=4 new=3`, ext4 writer 896 checks, CTest 29/29, ASan/UBSan and parser fuzz smoke.
+- Graphics Host Core [#52807935373](https://github.com/alexalxandrov/HIOS/actions/runs/52807935373): PASS.
+- Input Host Core [#52807935553](https://github.com/alexalxandrov/HIOS/actions/runs/52807935553): PASS.
+- Resource Accounting [#52807935493](https://github.com/alexalxandrov/HIOS/actions/runs/52807935493): PASS.
+- Python [#52807935367](https://github.com/alexalxandrov/HIOS/actions/runs/52807935367): PASS (29/29).
+- seL4 X64 hosted refinement [#52807935292](https://github.com/alexalxandrov/HIOS/actions/runs/52807935292): hosted checks PASS; the separate proof job was SKIPPED by its explicit runner policy.
+- Native bootstrap/QEMU [#52807935393](https://github.com/alexalxandrov/HIOS/actions/runs/52807935393): PASS, including boot marker and bounded Supervisor timeout/rollback fault injection.
+- UEFI/GRUB2/OVMF [#52807935775](https://github.com/alexalxandrov/HIOS/actions/runs/52807935775): PASS, 10/10 independent cold boots; 588 GOP banner pixels read back per run; PS/2 keyboard/mouse event path and Files preview checked. Evidence artifact [#18265486720](https://github.com/alexalxandrov/HIOS/actions/runs/52807935775/artifacts/18265486720).
+
+This evidence closes the exact bounded host/QEMU/OVMF test scope only. The global audit remains OPEN; all candidate files remain NOT REVIEWED until an independent line-level audit is performed. No physical hardware, Secure Boot, IOMMU/DMA or production installed-system claim is made.
