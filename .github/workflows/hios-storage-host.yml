@@ -359,6 +359,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           clang -std=c11 -O1 -g -fno-omit-frame-pointer \
+            -ffunction-sections -fdata-sections -Wl,--gc-sections \
             -fsanitize=fuzzer,address,undefined \
             -I services/storage/include -I services/vfs/include -I third_party/fatfs-r0.16 \
             tests/fuzz/hios_storage_fuzz.c \
