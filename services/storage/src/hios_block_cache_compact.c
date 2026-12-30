@@ -37,8 +37,10 @@ static int cache_read(void *context, uint64_t lba, uint32_t count,
         if (c->entries[0].valid == 1u && c->entries[0].lba == key) {
             bump(&c->hits);
         } else {
+            const int was_valid = c->entries[0].valid == 1u;
             c->entries[0].valid = 0u;
             bump(&c->misses);
+            if (was_valid) bump(&c->evictions);
             bump(&c->provider_reads);
             if (hios_block_read(&c->backing, key, 1u,
                                 c->storage, c->block_size) != HIOS_BLOCK_OK) {
@@ -46,7 +48,6 @@ static int cache_read(void *context, uint64_t lba, uint32_t count,
                 bump(&c->provider_failures);
                 return -1;
             }
-            if (c->entries[0].valid != 0u) bump(&c->evictions);
             c->entries[0].lba = key;
             c->entries[0].valid = 1u;
         }
