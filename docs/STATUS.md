@@ -1,3 +1,22 @@
+## 2026-12-30 — FS-07 durability, recovery and consistency tooling: COMPLETE
+
+Implementation branch: `feature/fs07-recovery-fuzz-20261230`.  
+Validated exact source SHA: `b7c65ee1d166e6cc7299e331f861a34d1214f194`.  
+Integration PR: [#121](https://github.com/alexalxandrov/HIOS/pull/121).  
+Detailed evidence and explicit limitations: [FS-07 consistency close-out](research/HIOS-FS-07-CONSISTENCY-AUDIT-20261230.md).
+
+### Delivered and validated
+
+- Re-validated the 19-write-boundary and 7-FLUSH-barrier power-loss/recovery matrices on the exact source. These tests are inherited from FS-05 and are not misrepresented as newly added.
+- Added a read-only offline ext4 namespace checker for the bounded HIOS profile: unique names, directory references, inode types/link counts, block counts and reachable physical data-block alias detection.
+- Added CTest coverage for directory-created, directory-removed and directory-rename images.
+- Added a read-only parser fuzz harness for GPT, FAT32, ext2, ext4 and internal JBD2 recovery-snapshot paths, using immutable valid fixtures plus raw malformed inputs.
+- Exact-head Storage Host Core push [#52752500037](https://github.com/alexalxandrov/HIOS/actions/runs/52752500037) and PR [#52752507202](https://github.com/alexalxandrov/HIOS/actions/runs/52752507202): **PASS**. Sanitizer, integration, CMake/CTest and the full 5,000-iteration libFuzzer smoke all passed.
+
+**FS-07 exit gate: COMPLETE** for the declared bounded HIOS ext4/JBD2 writer profile. This does not claim full ext4 support, physical-storage qualification, an exhaustive fuzz campaign, production readiness or formal verification. Next phase: **FS-08 — cache, performance and controlled concurrency**.
+
+---
+
 ## 2026-12-30 — FS-06 capability-safe writable VFS: COMPLETE
 
 Implementation branch: `feature/fs01-isolated-vfs-20261227`.  
