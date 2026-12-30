@@ -582,3 +582,11 @@ No Critical or High finding was confirmed in the inspected ranges. This is not a
 No source fix, host modification, Docker operation, physical disk access, physical target test, build, fuzz run, sanitizer run or CI run was performed by this audit checkpoint. Existing CI references in prior PRs remain historical evidence only. The twelve whole-file reviews and three partial ranges do not constitute component acceptance; see FS10-INDEPENDENT-SECURITY-AUDIT.md for method, assessment and gate answers.
 
 FS-10 remains OPEN. Final acceptance remains with the project owner after full coverage, test evidence, independent remediation review and explicit residual-risk disposition.
+
+## 2026-12-30 — incremental delta after baseline
+
+- Baseline remains 6132c7bf147d89357eaac738e1bfac3c3ff35d5e.
+- PR #130 merged as 39baddd5285347d0528154bbf57c82c2f459ec24 (implementation head 1c3cd88617955dd853cef3bef81072afef390bed); its four changed files are tracked separately.
+- Exact changed-file blob SHA, byte and line counts, and change-review scope are documented in FS10-INCREMENTAL-AUDIT-DELTA-39baddd.md and the updated independent report.
+- The ext4 writer diff and VFS ext4 backend were manually inspected; nested CRUD, cross-directory rename denial and zero truncate/unlink tests were inspected. The zero-length unlink bitmap concern was examined and disproven; no finding was raised for it.
+- No new Critical or High issue was confirmed in the inspected PR #130 changes. This delta check is not a full-file or whole-project audit; FS-10 remains OPEN and NOT COMPLETE.
