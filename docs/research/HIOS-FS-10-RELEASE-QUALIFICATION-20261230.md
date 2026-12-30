@@ -1,3 +1,7 @@
+# FS-10 release qualification — 2026-12-30
+
+**Status: NOT COMPLETE.** The independent audit prompt is ready at [FS10-INDEPENDENT-SECURITY-AUDIT-PROMPT.md](../security/FS10-INDEPENDENT-SECURITY-AUDIT-PROMPT.md). This is a task specification only; no independent audit has been performed or signed off by that prompt yet.
+
 # FS-10 — release audit and qualification checkpoint
 
 - **Status:** NOT COMPLETE — release gate remains open.
