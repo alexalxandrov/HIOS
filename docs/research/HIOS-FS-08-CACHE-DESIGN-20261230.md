@@ -116,3 +116,31 @@ This is an approximately 3.0× median reduction in this synthetic hosted workloa
 ## 7. Explicit exclusions
 
 No Docker; no host configuration changes; no physical disk/NVMe access; no DMA/IRQ/MMIO/PCI assignment; no EFI/firmware changes; no access to or writes on the owner's active Kali NVMe. Physical Target 001 qualification remains a separate, explicitly approved hardware gate. No formal-verification or production-readiness claim is made.
+
+
+## 9. Final acceptance update — 2026-12-30
+
+**FS-08 is COMPLETE** for the bounded HIOS ext4/JBD2 profile on runtime source SHA `addbcfd7dd840c91fcce02e59e833fc1df2318f9`. This section supersedes the earlier IN PROGRESS wording in the initial checkpoint above.
+
+### Implementation clarification
+
+The general `hios_block_cache.c` LRU and `hios_block_cache_compact.c` one-entry implementations are caller-owned host/library variants with dedicated strict and sanitizer tests. The fixed-size FS child does **not** link either cache object into its constrained RX image. Its production cache hot path is an inlined, one-line branch in `bootstrap/child/hios_fs_service.c::hios_vfs_block_device_read`, using the post-recovery scan workspace. This was selected to fit the child ELF's fixed RX budget without changing the seL4 capability boundary.
+
+The child ELF is validated at 25 RX pages, with RO/RW/TLS mapped on separate pages. Root CSpace service regions are sized for the new layout (server 36, client 36, VFS 38, FS 44 slots within the 176-slot reservation); the FS writer workspace begins after the private IO frame. RX frame deletion is grouped under the existing bounded rollback journal rather than extending its 64-bit dependency mask.
+
+### Live cache correctness gate
+
+The FS TCB performs `hios_fs_service_cache_probe()` after the initial writable backend mount and after a successful clean remount. It reads the same metadata LBA twice through the real authorized Block Service READ callback; the second call must take the cache-hit path, preserve the LBA, and return byte-identical 512-byte contents. Any failed condition prevents backend readiness. The runtime emits `HIOS_FS_BLOCK_CACHE_SMOKE_PASS` and `HIOS_FS_BLOCK_CACHE_HIT`; QEMU/OVMF acceptance requires those markers.
+
+### Exact evidence
+
+- **Storage Host Core** [#52788356242](https://github.com/alexalxandrov/HIOS/actions/runs/52788356242), source SHA `1b685d03e214260493adffc1b58bf47253fd7f68`: PASS. LRU test 47 checks; compact test 27 checks; ASan/UBSan and CTest 26/26 pass. Cache storage source blobs are unchanged at the final runtime SHA.
+- **QEMU** [#52790170597](https://github.com/alexalxandrov/HIOS/actions/runs/52790170597), exact SHA `addbcfd7dd840c91fcce02e59e833fc1df2318f9`: PASS. Ten independent cold boots; each serial log contains three cache-hit/smoke marker sets and the FS-06 mutation/remount matrix; Supervisor timeout/rollback fault-injection passed.
+- **UEFI/GRUB2/OVMF** [#52790170487](https://github.com/alexalxandrov/HIOS/actions/runs/52790170487), same exact SHA: PASS. Disposable 128 MiB GPT/FAT32 image, source-bound manifest, 10/10 OVMF cold boots. Image SHA-256 `6fdb3410a6234bc06c8601bd29ba9ce7fb8289d817e7bafee9a768e045303969`. The manifest explicitly marks the developer image unsigned; Secure Boot remains unqualified.
+- QEMU artifact ID `18256454221`; OVMF artifact ID `18258036140`.
+
+The hosted benchmark remains informational: 310,000 baseline provider reads versus 8 cached reads (99.997% fewer), checksums identical and approximately 3.0× median hosted CPU-tick reduction. It is not a measurement of physical-disk throughput or kernel IPC latency.
+
+### Explicit exclusions
+
+No concurrent I/O, read-ahead, background writeback, POSIX/full-ext4 expansion, physical-disk/NVMe access, Secure Boot, signed update, installed root image, formal verification, or production-readiness claim. FS-09 remains a separate incomplete application/installer milestone; FS-10 remains blocked on the repository-wide independent security audit and release qualification.
