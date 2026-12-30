@@ -7399,7 +7399,10 @@ static int run_block_service_tcb_experiment(
             &vfs_block_grant) != 0 ||
         vfs_server_state.state != HIOS_SUPERVISOR_STOPPED ||
         vfs_client_state.state != HIOS_SUPERVISOR_STOPPED) {
-        puts("HIOS_BLOCK_SERVICE_ERROR VFS_TCB_live_read_integration_failed");
+        printf("HIOS_BLOCK_SERVICE_ERROR VFS_TCB_live_read_integration_failed request=%" PRIu64 " completed=%u max=%u status=%u\\n",
+               (uint64_t)shared->sequence, shared->reserved2,
+               HIOS_BLOCK_TCB_VFS_READ_MAX_REQUESTS,
+               shared->transport_status);
         goto block_fail;
     }
     if (shared->vfs_recovery_session != 0u ||
