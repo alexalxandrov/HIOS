@@ -10,7 +10,7 @@ set(CMAKE_C_LINK_EXECUTABLE
 add_executable(hios-child-payload payload.c hios_supervisor_state.c hios_vfs_service.c hios_fs_service.c hios_fs_service_proxy.c hios_block_service_tcb.c freestanding/string.c
     ../../services/storage/src/hios_block_service.c
     ../../services/storage/src/hios_block.c
-    ../../services/storage/src/hios_block_cache.c
+    ../../services/storage/src/hios_block_cache_compact.c
     ../../services/storage/src/hios_ext4.c
     ../../services/storage/src/hios_jbd2.c
     ../../services/storage/src/hios_ext4_write.c
