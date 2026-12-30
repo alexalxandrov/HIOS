@@ -1,0 +1,84 @@
+# HIOS FS-10 findings register
+
+**Immutable baseline:** 39baddd5285347d0528154bbf57c82c2f459ec24  
+**Audit date:** 2026-12-30 UTC  
+**Disposition:** all findings remain open or historical until independently re-reviewed.
+
+## Current-run findings
+
+### HIOS-AUDIT-IPC-001 — Medium — OPEN
+
+Affected files:
+- bootstrap/child/hios_fs_service_proxy.c, blob 00f307c194526ccbb0da786339bc2787efcfbc4e, lines 6-18; synchronous seL4_CallWithMRs at line 11.
+- services/vfs/src/hios_vfs_rpc_sel4_transport.c, blob e8cbbcf1654c6c596805763faac4a50414244d56, lines 16-68; synchronous Call at lines 44-48.
+- bootstrap/child/hios_fs_service.c, blob 1a00706085705937a7ea9b1243cba668c9dde080, lines 104-155 and 408-423; synchronous Calls at lines 146 and 420.
+
+Property: bounded availability and fault containment across app→VFS, VFS→FS and FS→Block. Preconditions are a peer that stalls or exits before replying. A synchronous caller can remain blocked and stall its serialized service thread. Medium prototype availability risk; no remote code execution or privilege escalation demonstrated.
+
+Remediation: define deadlines, cancellation/quiescence, late-reply handling and request retirement. Do not reuse shared request state until the old call is known quiescent; connect health/restart to Supervisor.
+
+Regression: peer never replies; peer exits before reply; reply arrives after timeout; caller is retired; repeated request after timeout; unrelated client continues to make progress.
+
+### HIOS-AUDIT-INPUT-001 — Medium — OPEN
+
+Affected file: services/input/src/hios_input_i2c_dw.c, blob 6fc4eae711a8c897c858217c6b0646dd971a798c, function hios_i2c_dw_pio_transfer lines 379-497. Related test: tests/c/hios_input_i2c_dw_test.c, blob bec892411153b49baa2d06ba9efbee96be4d3eca, model lines 43-75 and selected failure tests lines 510-552.
+
+After a non-STOP READ command is queued, a subsequent DATA_CMD read failure returns IO_ERROR without a shared bounded cleanup path. The test model sets controller activity on that command; the next call sees ACTIVITY and returns BUSY. Existing tests assert the first error code but do not assert recovery and a second successful transaction. An MMIO callback failure or poll timeout after START can leave the controller unavailable until external reset/reinitialization.
+
+Property: controller recovery and availability after a partially issued PIO transaction. Medium availability/recovery finding; not demonstrated memory corruption or privilege escalation.
+
+Remediation: add a common bounded unwind: attempt STOP/abort, clear abort/STOP/FIFO state, disable/reinitialize, wait for idle, and mark the device unavailable if cleanup cannot be verified.
+
+Regression: inject failure at every post-START read/write/poll, address NACK, data NACK, arbitration loss and TX/RX FIFO wait; after each recoverable failure, assert the controller is idle and a second known-good transfer succeeds.
+
+### HIOS-AUDIT-WX-001 — Medium — OPEN (artifact/loader assurance gap)
+
+Affected artifact: kernel.elf from current-baseline bootstrap QEMU run 52832797280, artifact 18275345871; ELF SHA-256 457a77cc462cf11cb11333255667bc61c76c0d66ef1969d14383fefb479d02d1.
+
+Archived readelf -lW output has three PT_LOAD segments and all three advertise RWE. The sections themselves separate .text AX, .rodata A and .bss WA; HIOS's X64 patch/verifier also implements per-page permissions for the initial user ELF. This does not prove every runtime kernel PTE is RWX; it does show that the kernel ELF program-header contract itself does not express W^X and that exact loader/early mapping semantics need proof.
+
+If the loader maps PT_LOAD according to flags, kernel executable ranges may be writable during early boot. If later mapping uses section boundaries or explicit permissions, risk may be narrower. This audit did not establish that behavior.
+
+Remediation: document/prove exact multiboot/elfloader and early kernel mapping semantics; split linker PT_LOAD permissions or deliberately override them from trusted section/page metadata; add exact artifact CI checks. Regression must inspect the produced kernel ELF and verify effective early page-table permissions under QEMU/OVMF.
+
+### HIOS-AUDIT-SOURCE-001 — Medium — OPEN
+
+Affected: docs/research/SEL4-17.0.0-SOURCE-LOCK.md and tools/verify-sel4-source-lock.sh. The source-lock record says GitHub returned unknown_key for seL4 17.0.0 and l4v release-tag signatures; the verification-manifest commit is reported unsigned. The verifier checks exact repository commits and manifest blobs but does not authenticate release signatures and does not cover untracked files. Commit pins establish reproducibility/identity, not publisher authenticity.
+
+Remediation: verify release tags offline against a separately trusted seL4 maintainer key/fingerprint; preserve signed tag object, target commit, verifier output and trust root. Ensure untracked build inputs are excluded or included in an immutable manifest.
+
+Regression: clean-room fetch; valid and invalid signature tests; manifest tampering; untracked-input rejection.
+
+### HIOS-AUDIT-DOC-002 — Low — OPEN
+
+Affected docs: docs/STATUS.md FS-09 section and README.md application-runtime bullet. At baseline main is the merge commit for PR #130, but STATUS still says PR #130 is a draft and not merged. README describes ADR-0006 as PROPOSED while ADR-0006/STATUS accept the product direction and leave implementation details open. This can mislead contributors on code and decision status.
+
+Remediation: update STATUS and README to reflect exact main commit/PR state and ADR-0006 accepted-direction-only status, preserving explicit limits: no frozen ABI, HPM CLI/package format, installer or universal compatibility guarantee. Add docs/ADR consistency check.
+
+## Historical findings carried forward (not closed by this audit)
+
+The existing 17 IDs in AUDIT-COVERAGE.md remain in the register with their original priority/history. No prior merge is treated as independent FIX VERIFIED evidence.
+
+| Finding ID | Severity | Historical state / outstanding evidence |
+|---|---|---|
+| HIOS-AUDIT-CONFIG-001 | Low | PARTIALLY REMEDIATED. Child stack protector and runtime unwind tables remain disabled; trusted canary seed and unwinder decision open. |
+| HIOS-AUDIT-ARCH-001 | Medium | OPEN. 9,510-line monolithic root task increases authority review complexity; no exploit asserted. |
+| HIOS-AUDIT-IMPL-001 | Medium | OPEN. Compile-on-install, compiler bootstrap, isolated builds and transactional package install/recovery are requirements, not implemented. |
+| HIOS-AUDIT-ELF-001 | Low | Remediation present; duplicate PT_LOAD virtual-page rejection. Exact-source independent review and adversarial mapping tests remain required. |
+| HIOS-AUDIT-ELF-002 | Low | Remediation present; C/Python GNU_STACK validation consistency. Exact-source independent review remains required. |
+| HIOS-AUDIT-ELF-003 | Low | Restricted multi-page RX profile is implemented; full adversarial loader integration review remains open. |
+| HIOS-AUDIT-BUILD-001 | Low | Verifier dependency before ELF embedding is present; exact build-flow review remains pending. |
+| HIOS-AUDIT-VSPACE-001 | Medium | PARTIAL. Modeled rollback exists; real seL4 retype/map/configure syscall injection and pre-transaction failures remain open. |
+| HIOS-AUDIT-VSPACE-002 | Medium | PARTIAL. Real seL4 unmap/delete/revoke fault injection and retry coverage remain open. |
+| HIOS-AUDIT-SERVICE-001 | Medium | PARTIAL. Early failures before rollback journal initialization and actual syscall failure matrix remain open. |
+| HIOS-AUDIT-SERVICE-002 | Medium | PARTIAL. Actual unmap/delete/revoke fault injection and post-resume matrix remain open. |
+| HIOS-AUDIT-TCB-001 | Medium | PARTIAL. Resident Supervisor invalid READY/startup and real suspend/delete failure injection remain open. |
+| HIOS-AUDIT-BOOTINFO-001 | Low | Fix merged in prior PR #51; exact-source/adversarial review required. |
+| HIOS-AUDIT-MANIFEST-001 | Medium | No-follow/descriptor-pinned remediation merged in PR #128; manifest remains unsigned and parent artifact-directory trust needs review. |
+| HIOS-AUDIT-CI-001 | Medium | All 13 external GitHub Actions references are pinned to full SHAs; complete workflow/source review and branch governance remain open. |
+| HIOS-AUDIT-GOV-001 | Medium | OPEN. GitHub main metadata reports protected=false; direct push/required review/checks are not enforced by branch protection. |
+| HIOS-AUDIT-DOC-001 | Low | PARTIAL. Six old inventory SHA/size records were stale; refreshed against this baseline on the audit branch, pending owner review/merge. |
+
+## Severity totals
+
+For 22 records: Critical 0; High 0; Medium 14; Low 8. The zero Critical/High count applies only to reviewed evidence; 228 candidate files remain NOT REVIEWED.
