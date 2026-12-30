@@ -638,6 +638,7 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
                     vfs_read_sequence >= HIOS_BLOCK_TCB_VFS_READ_MAX_REQUESTS) {
                     shared->sequence = request.sequence;
                     shared->reserved2 = (uint32_t)vfs_read_sequence;
+                    hios_block_tcb_reply(14u);
                     hios_block_tcb_fail(shared, 14u);
                 }
                 ++vfs_read_sequence;
