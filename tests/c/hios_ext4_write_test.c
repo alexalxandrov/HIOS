@@ -555,6 +555,13 @@ static int test_root_directory_create_remove_and_file_rename(void)
         sizeof(clean_workspace),&directory)==HIOS_EXT4_OK);
     CHECK(directory.links_count==3u);
 
+    const unsigned writes_before_bad_name=io.writes;
+    CHECK(hios_ext4_create_file_at(
+        &volume,&reader,archive_inode,"..",2u,"x",1u,
+        memory_write,memory_flush,&io,write_workspace,sizeof(write_workspace),
+        candidate,verified,&found_nested,&result)==HIOS_EXT4_BAD_ARGUMENT);
+    CHECK(io.writes==writes_before_bad_name);
+
     CHECK(hios_ext4_create_directory_at(
         &volume,&reader,archive_inode,"deep",4u,
         memory_write,memory_flush,&io,write_workspace,sizeof(write_workspace),

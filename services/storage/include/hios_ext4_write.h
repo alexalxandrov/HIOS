@@ -59,10 +59,10 @@ hios_ext4_status_t hios_ext4_journal_commit_blocks(
     hios_ext4_write_result_t *result);
 
 /*
- * Create a root-level regular file with one contiguous initialized extent
- * containing up to HIOS_EXT4_WRITE_MAX_ORDERED_BLOCKS 1-KiB data blocks.
- * The allocator keeps the inode and data run in one audited group. File data
- * uses ordered mode; metadata is committed through the JBD2 writer.
+ * Create a regular file as a child of parent_inode_number. Parent directories
+ * are restricted to group zero and one-block extents. File data uses one
+ * contiguous initialized extent of up to HIOS_EXT4_WRITE_MAX_ORDERED_BLOCKS
+ * 1-KiB blocks; inode/data allocation may use any audited block group.
  *
  * The workspace is 16 filesystem blocks: 2 lookup/audit scratch + 6 metadata
  * images + 4 ordered-data images + 4 journal-writer scratch blocks. The two
@@ -97,13 +97,11 @@ hios_ext4_status_t hios_ext4_create_file(
     hios_ext4_write_result_t *result);
 
 /*
- * Replace one root-level regular file using copy-on-write. The bounded
- * profile supports one contiguous initialized extent of up to four 1-KiB
- * blocks. New data is written and flushed before the inode extent/size,
- * block bitmap, group descriptor and superblock counters are switched in one
- * JBD2 transaction. The previous extent is released by that same commit.
- * The operation requires a 16-block workspace and may return NO_SPACE when
- * a separate contiguous replacement run cannot be allocated.
+ * Replace one regular file in parent_inode_number using copy-on-write. The
+ * bounded profile supports one contiguous initialized extent of up to four
+ * 1-KiB blocks. New data is flushed before the inode extent/size and allocation
+ * metadata are switched in one JBD2 transaction; the old extent is released
+ * by that same commit.
  */
 hios_ext4_status_t hios_ext4_overwrite_file_at(
     hios_ext4_volume_t *volume, hios_ext4_journal_reader_t *reader,
@@ -130,12 +128,7 @@ hios_ext4_status_t hios_ext4_overwrite_file(
     hios_jbd2_plan_entry_t *verified_entries,
     hios_ext4_write_result_t *result);
 
-/*
- * Create a single-block child directory directly under the ext4 root.
- * The bounded v1 implementation allocates the new inode and directory block
- * from block group zero and commits parent/child link counts, bitmaps,
- * descriptor counters and the root directory entry in one JBD2 transaction.
- */
+/* The legacy create_directory entry point below creates a root child. */
 /*
  * Create a single-block child directory beneath an existing directory inode.
  * Parent and new inode must be in block group zero; ".." names the parent.
@@ -171,10 +164,7 @@ hios_ext4_status_t hios_ext4_create_directory(
     uint32_t *inode_number_out,
     hios_ext4_write_result_t *result);
 
-/*
- * Remove an empty root-level child directory. Directories containing any
- * child other than "." and ".." are rejected with HIOS_EXT4_NOT_EMPTY.
- */
+/* The legacy remove_directory entry point below removes a root child. */
 /*
  * Remove an empty child directory from an existing group-zero parent.
  * The child's ".." entry must refer to parent_inode_number.
@@ -208,7 +198,7 @@ hios_ext4_status_t hios_ext4_remove_directory(
     hios_jbd2_plan_entry_t *verified_entries,
     hios_ext4_write_result_t *result);
 
-/* Rename one root-level regular file without changing its inode or data. */
+/* Rename a regular file within one parent directory; inode/data are unchanged. */
 hios_ext4_status_t hios_ext4_rename_file_at(
     hios_ext4_volume_t *volume, hios_ext4_journal_reader_t *reader,
     uint32_t parent_inode_number,
@@ -236,8 +226,8 @@ hios_ext4_status_t hios_ext4_rename_file(
     hios_ext4_write_result_t *result);
 
 /*
- * Append bytes to a root-level regular file using the same bounded COW
- * transaction as overwrite. replacement_buffer is caller-owned scratch/data
+ * Append bytes to a regular file in parent_inode_number using the same bounded
+ * COW transaction as overwrite. replacement_buffer is caller-owned scratch
  * storage and must hold the resulting file (up to four 1-KiB blocks); it is
  * disjoint from append_data, workspace and the recovery plan arrays.
  */
@@ -270,10 +260,9 @@ hios_ext4_status_t hios_ext4_append_file(
     hios_ext4_write_result_t *result);
 
 /*
- * Shrink a root-level regular file to new_size. A zero-length truncate
- * releases all data blocks in one journaled metadata transaction. A positive
- * truncate reads the retained prefix into replacement_buffer and commits a
- * copy-on-write replacement. Growing files is handled by append/overwrite.
+ * Shrink a regular file in parent_inode_number to new_size. A zero-length
+ * truncate releases all data blocks in one journaled metadata transaction.
+ * Positive truncation commits a copy-on-write replacement.
  */
 hios_ext4_status_t hios_ext4_truncate_file_at(
     hios_ext4_volume_t *volume, hios_ext4_journal_reader_t *reader,
@@ -302,10 +291,10 @@ hios_ext4_status_t hios_ext4_truncate_file(
     hios_ext4_write_result_t *result);
 
 /*
- * Remove one root-level regular file created by the HIOS writer. One
- * contiguous initialized extent of up to HIOS_EXT4_WRITE_MAX_ORDERED_BLOCKS
- * blocks is supported. Inode and all data-block reclamation is journaled
- * atomically with directory entry removal and free-count updates.
+ * Remove one regular file from parent_inode_number. One contiguous initialized
+ * extent of up to HIOS_EXT4_WRITE_MAX_ORDERED_BLOCKS blocks is supported.
+ * Inode/data reclamation and parent directory entry removal are journaled
+ * atomically with free-count updates.
  */
 hios_ext4_status_t hios_ext4_unlink_file_at(
     hios_ext4_volume_t *volume, hios_ext4_journal_reader_t *reader,

@@ -608,6 +608,7 @@ static hios_ext4_status_t remove_root_dirent(
 static hios_ext4_status_t hios_ext4_parent_directory_block(
     const hios_ext4_volume_t *volume, uint32_t parent_inode_number,
     void *workspace, size_t workspace_bytes, uint32_t *directory_block_out);
+static int valid_ext4_component_name(const char *name, size_t length);
 
 
 hios_ext4_status_t hios_ext4_create_file_at(
