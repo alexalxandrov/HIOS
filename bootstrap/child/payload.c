@@ -606,7 +606,10 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(
         hios_vfs_rpc_debug_marker(
             "HIOS_FS06_RUNTIME_MUTATION_MATRIX_PASS create=1 write=1 append=1 truncate=1 rename=1 unlink=1 mkdir=1 rmdir=1 sync=2");
         } else {
-            return -237;
+            const int32_t create_status = shared->response.status;
+            const int32_t create_status_magnitude = create_status < 0
+                ? -create_status : create_status;
+            return -2400 - create_status_magnitude;
         }
     } else {
         static const char denied_data[] = "not allowed";
