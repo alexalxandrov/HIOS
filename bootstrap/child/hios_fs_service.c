@@ -107,12 +107,14 @@ static int hios_fs_service_cache_enable(void)
             &hios_fs_service_block_device,
             hios_fs_service_block_transport.volume_generation,
             entries, HIOS_FS_BLOCK_CACHE_ENTRIES,
-            storage, storage_bytes) != 0 ||
-        hios_block_cache_make_device(
+            storage, storage_bytes) != 0)
+        return -2;
+    hios_fs_service_block_cache_active = 1u;
+    if (hios_block_cache_make_device(
             &hios_fs_service_block_cache,
             &hios_fs_service_cached_block_device) != 0) {
         hios_fs_service_cache_shutdown();
-        return -2;
+        return -3;
     }
 
     hios_fs_service_ext4_volume.device =
