@@ -33,12 +33,14 @@ The exact executable format, ABI versioning, dynamic linker, runtime libraries a
 
 Working name: **HPM (HIOS Package Manager)**. HPM is a proposal, not an existing implementation or approved command-line interface.
 
-HPM should manage system components and applications through a transactional package database and content-addressed store. The intended user experience is binary-first, with optional source builds:
+HPM should manage system components and applications through a transactional package database and content-addressed store. The owner-directed installation policy is **source-first and compile-on-install**: every installed program and component must be built locally during installation from authenticated, immutable, pinned source inputs. A downloaded prebuilt binary is not the normal install artifact and must not bypass this build policy.
 
-- Binary mode: resolve dependencies, download signed artifacts, verify repository metadata and package hashes/signatures, stage files, validate declared permissions, then atomically commit the transaction.
-- Source mode: build a reviewed recipe in an isolated, resource-limited build environment, capture source revision and patches, dependencies, toolchain identity, build options and outputs, then emit a package with provenance metadata.
+- Source build: resolve a reviewed declarative recipe and exact source/dependency revisions; verify hashes, signatures/provenance and licenses; build in an isolated, resource-limited sandbox; capture compiler/toolchain identity, build options, debug profile, tests and outputs; then stage the locally built result for installation.
+- Build cache: a local content-addressed cache may reuse an output only when the full source, patch, dependency, toolchain and build-option identity matches. Cache hits remain provenance-bound and must not silently turn remote prebuilt binaries into trusted installation artifacts.
+- Transaction: stage the complete package/system generation, validate dependency and capability declarations, then commit via a recoverable system-generation switch. A transaction must cover package metadata and service state as well as files; per-file COW overwrite is not sufficient for a multi-package system update.
 - Removal/update: preserve dependency integrity, prevent partial upgrades, and support rollback to a known-good system generation.
-- Repository trust: signed repository metadata, key rotation/revocation, freshness/rollback protection, transparency/audit records and reproducible-build comparison are separate requirements; a package signature alone is not proof that software is safe.
+- Repository trust: signed recipe/source metadata, key rotation/revocation, freshness/rollback protection, transparency/audit records and reproducible-build comparison remain requirements; a valid signature alone is not proof that source or output is safe.
+- Debug profile: the default build must enable maximum practical debugging (full symbols, strict diagnostics, assertions, frame pointers/unwind data where supported, debug logging and applicable instrumentation). A freestanding exception must be recorded with its reason; silently stripping debug data or weakening diagnostics is prohibited.
 
 Illustrative future commands (not an approved CLI contract):
 
@@ -46,7 +48,6 @@ Illustrative future commands (not an approved CLI contract):
 hpm search <query>
 hpm info <package>
 hpm install <package>
-hpm install <package> --source
 hpm remove <package>
 hpm configure <package>
 hpm rollback
@@ -121,7 +122,7 @@ No donor code is approved by this ADR. Wine, ReactOS, Darling, POSIX libraries, 
 
 ## Migration and reversal
 
-Start with native HIOS packages and a small binary/source package workflow after ADR-0002 defines the minimum executable and service interfaces. Keep HPM metadata versioned and migration-capable. Add WASM/WASI only after capability APIs exist. Treat POSIX, Win32 and Darwin as independently optional layers with separate milestones and threat models; they can be disabled or removed without changing the native kernel ABI or trusted core.
+Start with native HIOS packages and a source-build-on-install workflow after ADR-0002 defines the minimum executable and service interfaces. Keep HPM metadata versioned and migration-capable. Add WASM/WASI only after capability APIs exist. Treat POSIX, Win32 and Darwin as independently optional layers with separate milestones and threat models; they can be disabled or removed without changing the native kernel ABI or trusted core.
 
 ## Open questions
 
@@ -141,7 +142,7 @@ The owner must explicitly accept or supersede this ADR before the package format
 
 ## Owner-directed install-time compilation requirement — 2026-12-24
 
-The HIOS installation model is required to compile **every installed program and component**, including system components, from authenticated, pinned source during installation. This requirement applies to kernel/system software, drivers, libraries, services, desktop components, runtimes, compatibility components and user applications.
+The HIOS installation model is required to compile **every installed program and component**, including system components, from authenticated, pinned source during installation. This requirement applies to kernel/system software, drivers, libraries, services, desktop components, runtimes, compatibility components and user applications. The HPM proposal above is now aligned with this direction; binary-first installation is not an allowed default.
 
 The default build profile must enable maximum practical debugging: full symbols, strict diagnostics, assertions, frame pointers/unwind information, debug logging and applicable sanitizers/instrumentation. For freestanding or target-specific components where a flag is incompatible, the build record must identify the omitted option and reason. Do not silently strip debug information or silently weaken diagnostics.
 

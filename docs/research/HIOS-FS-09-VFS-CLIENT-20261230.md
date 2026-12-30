@@ -63,7 +63,7 @@ The VFS client is a library contract and a reusable host-tested building block, 
 2. Finalize native process creation/lifecycle, app identity, capability distribution, and executable ABI before any application is launched. The desktop shell currently only emits `APP_LAUNCH_REQUESTED`; it does not create processes.
 3. Build the file-manager application UI and bind its navigation, metadata, file reads, saves, directory operations, and error states to this client.
 4. Extend the bounded ext4 profile and tests for the namespace/metadata semantics required by the app; current support is not general nested-directory ext4.
-5. Specify and implement safe save/replace transactions, durable sync behavior and crash-recovery semantics. A successful WRITE must not be described as atomic replacement unless the backing VFS/FS contract proves it.
+5. The bounded same-inode save path is now concrete: VFS WRITE routes to `hios_ext4_overwrite_file()` (copy-on-write ordered data plus one JBD2 metadata transaction); TRUNCATE uses the same COW path for shrink/empty; the file-manager model follows with SYNC. Main currently tests a pre-commit cut (old bytes survive) and a committed-transaction recovery cut (new bytes survive). `test_cow_overwrite_power_loss_at_every_write_and_flush()` measures the actual write/FLUSH count then tests every boundary through power-loss recovery and old-or-new payload/extent verification. Exact Storage Host Core [#52805374271](https://github.com/alexalxandrov/HIOS/actions/runs/52805374271) passed: 15 write cuts yielded 9 old/6 new states; 7 FLUSH cuts yielded 4 old/3 new states; ext4 writer 896 checks, CTest 29/29, ASan/UBSan and parser fuzz smoke passed. The remaining gap is multi-file package staging/atomic install transactions and explicit UX for ambiguous/lost responses—not the absence of any single-file COW primitive.
 6. Resolve package/install architecture and source-build sandbox through owner acceptance of ADR-0006, then build a disposable full-system image with one ext4 root plus FAT32 ESP.
 
 FS-09 remains **NOT COMPLETE** until the application-facing seL4 service, file manager, accepted install workflow and exact-source end-to-end QEMU/OVMF acceptance all exist.
@@ -73,7 +73,7 @@ FS-09 remains **NOT COMPLETE** until the application-facing seL4 service, file m
 
 The app-facing RPC client, Call/Reply transport adapter, and UI-independent fixed-memory file-manager model are now prepared for integration on the FS-08-complete mainline. Code review identified aliasing hazards in the file-manager state and seL4 transport setup: overlapping caller-owned state, shared-page, request, response, or output ranges are now rejected before any destructive initialization or output write. Regression tests cover manager/client overlap, read destination/output overlap, and transport/shared-page overlap.
 
-The host build is wired to run the RPC client, seL4 transport shim, and file-manager tests with strict warnings and ASan/UBSan. This remains a library/model milestone only. The transport test uses a host ABI shim; it does not prove live kernel IPC, application capability distribution, timeouts/cancellation, or process lifecycle. There is still no native graphical File Manager, application launcher, installer, complete installed ext4 system image, or crash-atomic replace contract. FS-09 remains PARTIAL until the full system-level acceptance gate is satisfied.
+The host build is wired to run the RPC client, seL4 transport shim, and file-manager tests with strict warnings and ASan/UBSan. The bounded same-inode COW save path is implemented as described above; a full write/FLUSH fault sweep is a candidate addition in PR #127 and remains unaccepted until exact-head CI passes. This remains a library/model milestone only. The transport test uses a host ABI shim; it does not prove live kernel IPC, application capability distribution, timeouts/cancellation, or process lifecycle. There is still no native graphical File Manager, application launcher, installer, complete installed ext4 system image, or multi-file atomic package transaction. FS-09 remains PARTIAL until the full system-level acceptance gate is satisfied.
 
 
 ## 5. Rebased integration and latest validation — 2026-12-30
@@ -94,4 +94,33 @@ On functional commit `115215635fa77717a0430d123d447337b4ddc72c`:
 
 The final documentation-only/workflow-comment commit is `c748877df8617574b3ab7fc8eff8975195333d11`; no executable source or test changed after the validated functional commit.
 
-This merge closes an FS-09 **library/model integration checkpoint only**. It does not close FS-09. The host transport shim is not live kernel IPC; there is still no per-application capability/session lifecycle, persistent VFS service, native File Manager GUI, process launcher, accepted package/install architecture, full installed ext4 image or crash-atomic replacement. FS-09 remains **PARTIAL / NOT COMPLETE**.
+This merge closes an FS-09 **library/model integration checkpoint only**. It does not close FS-09. The host transport shim is not live kernel IPC; there is still no per-application capability/session lifecycle, persistent VFS service, native File Manager GUI, process launcher, accepted package/install architecture or full installed ext4 image. Same-inode COW replacement is available in the bounded backend; multi-file package atomicity and full app-level end-to-end qualification remain open. FS-09 remains **PARTIAL / NOT COMPLETE**.
+
+
+## 6. COW overwrite recovery test candidate — 2026-12-30
+
+The current bounded ext4 overwrite implementation is a same-inode copy-on-write JBD2 transaction, not an in-place overwrite. New blocks are allocated while the old extent remains allocated; ordered data is flushed before the metadata transaction publishes the new inode extent and frees the old blocks. The file-manager model routes existing-file replacement through VFS WRITE (or TRUNCATE for an empty file) and follows it with SYNC.
+
+Main already contains two targeted recovery checks in `test_copy_on_write_recovery_boundaries()` (a pre-commit cut must preserve old bytes; a committed transaction must replay to new bytes). PR #127 adds `test_cow_overwrite_power_loss_at_every_write_and_flush()`, covering every write and FLUSH callback boundary of the COW overwrite operation. It verifies recovered payload bytes and physical extent selection. Exact-head Storage Host Core is pending; until it passes, treat the exhaustive sweep as candidate evidence only. This is limited to one existing file/inode in the bounded profile, not an atomic multi-file package transaction.
+
+
+## 7. COW overwrite fault matrix — exact-source PASS — 2026-12-30
+
+Exact Storage Host Core [#52805374271](https://github.com/alexalxandrov/HIOS/actions/runs/52805374271) passed: `HIOS_EXT4_COW_OVERWRITE_FAULT_MATRIX_PASS writes=15 old=9 new=6 flushes=7 old=4 new=3`; the full ext4 writer reported 896 checks, CTest 29/29 passed, and ASan/UBSan plus parser-fuzz smoke passed. The final code/test blob was `6c165159f06075087a2703fe23e2f5e62f051f0b`.
+
+The recovery test uses a disposable memory-backed image and verifies full payload bytes plus the old/new extent identity. This is a same-inode regular-file replacement guarantee in the bounded ext4 profile. It is not a multi-file package transaction, a whole-system update switch, a general POSIX rename-over-target guarantee, or proof of live application IPC. FS-09 remains PARTIAL / NOT COMPLETE.
+
+
+## 8. PR #127 exact-source validation — 2026-12-30
+
+Exact PR-head `0ad2e6022123b8a12837c28f4ce564ca7fb2117d` validation:
+- Storage Host Core [#52807935387](https://github.com/alexalxandrov/HIOS/actions/runs/52807935387): PASS; COW matrix `writes=15 old=9 new=6 flushes=7 old=4 new=3`, ext4 writer 896 checks, CTest 29/29, ASan/UBSan and parser fuzz smoke.
+- Graphics Host Core [#52807935373](https://github.com/alexalxandrov/HIOS/actions/runs/52807935373): PASS.
+- Input Host Core [#52807935553](https://github.com/alexalxandrov/HIOS/actions/runs/52807935553): PASS.
+- Resource Accounting [#52807935493](https://github.com/alexalxandrov/HIOS/actions/runs/52807935493): PASS.
+- Python [#52807935367](https://github.com/alexalxandrov/HIOS/actions/runs/52807935367): PASS (29/29).
+- seL4 X64 hosted refinement [#52807935292](https://github.com/alexalxandrov/HIOS/actions/runs/52807935292): hosted checks PASS; the separate proof job was SKIPPED by its explicit runner policy.
+- Native bootstrap/QEMU [#52807935393](https://github.com/alexalxandrov/HIOS/actions/runs/52807935393): PASS, including boot marker and bounded Supervisor timeout/rollback fault injection.
+- UEFI/GRUB2/OVMF [#52807935775](https://github.com/alexalxandrov/HIOS/actions/runs/52807935775): PASS, 10/10 independent cold boots; 588 GOP banner pixels read back per run; PS/2 keyboard/mouse event path and Files preview checked. Evidence artifact [#18265486720](https://github.com/alexalxandrov/HIOS/actions/runs/52807935775/artifacts/18265486720).
+
+The full same-inode COW recovery matrix is accepted for the bounded regular-file profile. FS-09 remains PARTIAL because live per-app IPC, persistent dynamic VFS service/client grant lifecycle, native process launch, graphical File Manager, complete nested-directory semantics, multi-file package transaction, installer and installed ext4 system image remain unimplemented or unqualified.

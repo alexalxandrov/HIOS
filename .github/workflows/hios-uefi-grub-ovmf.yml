@@ -1,5 +1,7 @@
 name: HIOS UEFI GRUB2 / OVMF boot-chain prototype
 
+# Re-run source-bound OVMF acceptance when FS-10 refreshes the QEMU/OVMF evidence pair.
+
 on:
   workflow_dispatch:
     inputs:

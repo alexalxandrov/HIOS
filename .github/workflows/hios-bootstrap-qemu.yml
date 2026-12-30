@@ -1,5 +1,7 @@
 name: HIOS bootstrap prototype / QEMU
 
+# Keep source-bound QEMU/OVMF acceptance runnable for FS-10 evidence refreshes; behavior unchanged.
+
 on:
   workflow_dispatch:
   push:

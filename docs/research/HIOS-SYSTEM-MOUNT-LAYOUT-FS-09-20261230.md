@@ -53,19 +53,26 @@ Required operations are:
 - explicit durable SYNC for save/export operations;
 - typed errors for permission denial, stale handles, end-of-directory, capacity exhaustion, I/O failure and unsupported filesystem features.
 
-File saves and package staging must use a transaction protocol, not a series of unchecked in-place writes. Until an atomic replace primitive and its recovery semantics are implemented, clients must not describe a save as atomic or durable merely because WRITE returned success.
+The bounded ext4 backend already implements same-inode copy-on-write replacement in `hios_ext4_overwrite_file()`: new data blocks are written and flushed before one JBD2 metadata commit switches the inode extent and frees the old blocks in that same transaction. The File Manager model routes non-empty `replace_selected()` through VFS WRITE (this COW path) followed by SYNC; empty replacement uses TRUNCATE, which also calls the COW overwrite primitive. Current tests prove the old content survives a pre-commit cut and the new content survives a post-commit cut. The exhaustive write/FLUSH sweep now also passes: Exact Storage Host Core [#52805374271](https://github.com/alexalxandrov/HIOS/actions/runs/52805374271) passed: `HIOS_EXT4_COW_OVERWRITE_FAULT_MATRIX_PASS writes=15 old=9 new=6 flushes=7 old=4 new=3`; the full ext4 writer reported 896 checks, CTest 29/29 passed, and ASan/UBSan plus parser-fuzz smoke passed. The final code/test blob was `6c165159f06075087a2703fe23e2f5e62f051f0b`. This is a bounded single-file, same-inode contract only. It does not make a series of file operations or a multi-file package install atomic, and a lost RPC response remains ambiguous.
 
 ### Current implementation boundary
 
-The repository contains an isolated FS TCB, a synchronous VFS-to-FS proxy, an ext4 backend, and host-tested mutation operations. However:
+The repository now contains the isolated FS TCB, synchronous VFS-to-FS proxy, bounded ext4 backend, app-facing VFS RPC client, a concrete seL4 Call/Reply transport adapter, and a fixed-memory UI-independent file-manager model. PR [#125](https://github.com/alexalxandrov/HIOS/pull/125) merged this increment to `main` as `a6e79478188f77082dfc7ba34dd7c7af9399b315`.
 
-- the VFS service's current seL4 loop is a bounded integration harness (two fixed clients and a finite request budget), not a permanent general-purpose application service;
-- the first client is read-only; the second client receives the broader mutation rights for the integration test;
-- the desktop launcher reports an `APP_LAUNCH_REQUESTED` event to its caller; the shell documentation explicitly says it does not execute applications or system commands;
-- no file-manager application or reusable app-facing VFS RPC client is present in the repository;
-- the accepted writable ext4 profile does not yet provide general nested-directory trees, general file sizes or the complete permission/metadata model expected by a system file manager.
+Exact functional-source evidence on `115215635fa77717a0430d123d447337b4ddc72c`:
+- Storage Host Core [#52799125995](https://github.com/alexalxandrov/HIOS/actions/runs/52799125995): RPC client 64 checks, transport host shim 34 checks, file-manager model 138 checks, strict warnings, ASan/UBSan, parser fuzz smoke and CTest 29/29.
+- Python [#52799126010](https://github.com/alexalxandrov/HIOS/actions/runs/52799126010): PASS.
+- QEMU [#52799117909](https://github.com/alexalxandrov/HIOS/actions/runs/52799117909): 10/10 independent cold boots plus bounded Supervisor timeout/rollback fault injection.
 
-These are implementation blockers, not documentation-only issues.
+The remaining application/system boundaries are:
+- the VFS service's current seL4 loop is still a bounded integration harness (two fixed clients and a finite request budget), not a persistent service that accepts dynamically launched applications;
+- the seL4 client adapter is exercised by a host ABI shim, not by an actual application TCB making kernel IPC with a supervisor-minted endpoint capability;
+- no dynamic per-app endpoint/shared-page grant, join/revocation lifecycle, or native application process launcher exists;
+- the launcher returns an `APP_LAUNCH_REQUESTED` event and does not execute applications or commands;
+- the new file-manager model is UI-independent; there is no graphical file-manager application bound to a live application session;
+- the bounded ext4 profile still lacks general nested-directory trees, general file sizes, and a complete ownership/permission/metadata model.
+
+These are implementation and architecture blockers, not documentation-only issues.
 
 ## 5. Package-manager / installer dependency
 
@@ -87,8 +94,8 @@ The existing UEFI removable-media build path produces a GPT/FAT32 boot image. It
 |---|---|---|
 | Owner-approved volume count and filesystem format | ADR-0012: one ext4 primary volume plus FAT32 ESP | **DECIDED** |
 | Mount namespace and authority policy | This contract is now recorded; no complete runtime policy matrix | **DESIGN PARTIAL** |
-| File-manager VFS client and UI | No app-facing client or file manager; no process launch runtime | **BLOCKED** |
-| Atomic save / package replace / durable sync | WRITE/RENAME/SYNC exist; atomic replace contract and crash tests for replacement are absent | **BLOCKED** |
+| File-manager VFS client and UI | RPC client and 32-entry UI-independent model merged/tested; no native app process, live per-app session, or graphical file-manager application | **PARTIAL** |
+| Atomic save / package replace / durable sync | Same-inode ext4 COW overwrite + JBD2 transaction and explicit SYNC; exhaustive 15-write/7-FLUSH cut matrix passes on exact PR #127 head. Multi-file package staging/atomic install transaction remains absent. | **PARTIAL** |
 | Installer and source-build/package flow | ADR-0006 proposed only; no system installer | **BLOCKED** |
 | Fresh image, boot, mount and desktop file operations | Existing QEMU/OVMF proves bounded service/boot paths, not the FS-09 end-to-end workflow | **NOT ACCEPTED** |
 
@@ -97,3 +104,35 @@ FS-09 remains **NOT COMPLETE** until every row except explicitly deferred physic
 ## 7. Safety and scope
 
 All image creation, formatting and fault tests must use synthetic or disposable regular-file images and disposable QEMU/OVMF media. No physical disk/NVMe access, host storage changes, firmware/EFI-variable changes, or DMA/IRQ/MMIO/PCI delegation is part of this phase. Target 001 remains separately blocked on the documented DMA/IOMMU and interrupt-remapping qualification.
+
+
+## 8. Post-merge implementation checkpoint — 2026-12-30
+
+The status above supersedes the original 2026-12-30 implementation-boundary bullets. The VFS RPC client and UI-independent file-manager model are now in `main` through PR #125. This closes only the client/model code increment, not the complete FS-09 criterion. The test transport remains a host shim, and the desktop shell/launcher remains an event producer rather than a process manager.
+
+The next implementation slice requires owner acceptance of the minimum native process/IPC contract (ADR-0002) and application/package/install architecture (ADR-0006). The project policy requires every installed program and component to be built from authenticated, pinned source in a bounded isolated build; the older binary-first wording in ADR-0006 must be reconciled with that policy before the package transaction is implemented.
+
+
+### Bounded single-file save semantics
+
+`hios_ext4_overwrite_file()` allocates a fresh contiguous extent while the old extent is still allocated, writes ordered data and FLUSHes it, then commits the inode extent pointer plus allocation/free bitmaps and super/group counters in one JBD2 metadata transaction. Thus a successful journal commit is intended to make the complete old or new file contents visible, not a partially overwritten buffer. `hios_ext4_truncate_file()` rebuilds the file through the same COW primitive for shrink/empty operations. `hios_vfs_file_manager_replace_selected()` uses this backend via VFS WRITE or TRUNCATE and then issues SYNC. The current main test `test_copy_on_write_recovery_boundaries()` checks one pre-commit and one committed-recovery fault. PR #127 adds an exhaustive write/FLUSH cut sweep; it must pass exact-head CI before being called validated. This is not a multi-file transaction, package staging protocol, or generic POSIX atomic-rename guarantee.
+
+
+### Exact COW fault-matrix result — 2026-12-30
+
+Exact Storage Host Core [#52805374271](https://github.com/alexalxandrov/HIOS/actions/runs/52805374271) passed: `HIOS_EXT4_COW_OVERWRITE_FAULT_MATRIX_PASS writes=15 old=9 new=6 flushes=7 old=4 new=3`; the full ext4 writer reported 896 checks, CTest 29/29 passed, and ASan/UBSan plus parser-fuzz smoke passed. The final code/test blob was `6c165159f06075087a2703fe23e2f5e62f051f0b`. This validates the bounded same-inode file replacement path only; it does not provide multi-file package or whole-system transaction semantics.
+
+
+### Exact PR #127 emulator gate
+
+Exact PR-head `0ad2e6022123b8a12837c28f4ce564ca7fb2117d` validation:
+- Storage Host Core [#52807935387](https://github.com/alexalxandrov/HIOS/actions/runs/52807935387): PASS; COW matrix `writes=15 old=9 new=6 flushes=7 old=4 new=3`, ext4 writer 896 checks, CTest 29/29, ASan/UBSan and parser fuzz smoke.
+- Graphics Host Core [#52807935373](https://github.com/alexalxandrov/HIOS/actions/runs/52807935373): PASS.
+- Input Host Core [#52807935553](https://github.com/alexalxandrov/HIOS/actions/runs/52807935553): PASS.
+- Resource Accounting [#52807935493](https://github.com/alexalxandrov/HIOS/actions/runs/52807935493): PASS.
+- Python [#52807935367](https://github.com/alexalxandrov/HIOS/actions/runs/52807935367): PASS (29/29).
+- seL4 X64 hosted refinement [#52807935292](https://github.com/alexalxandrov/HIOS/actions/runs/52807935292): hosted checks PASS; the separate proof job was SKIPPED by its explicit runner policy.
+- Native bootstrap/QEMU [#52807935393](https://github.com/alexalxandrov/HIOS/actions/runs/52807935393): PASS, including boot marker and bounded Supervisor timeout/rollback fault injection.
+- UEFI/GRUB2/OVMF [#52807935775](https://github.com/alexalxandrov/HIOS/actions/runs/52807935775): PASS, 10/10 independent cold boots; 588 GOP banner pixels read back per run; PS/2 keyboard/mouse event path and Files preview checked. Evidence artifact [#18265486720](https://github.com/alexalxandrov/HIOS/actions/runs/52807935775/artifacts/18265486720).
+
+The OVMF evidence validates a disposable unsigned GPT/FAT32 boot image and does not qualify a production ext4 root, Secure Boot, physical storage or Target 001 hardware.
