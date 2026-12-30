@@ -634,7 +634,7 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
                 vfs_info_seen = 1u;
             } else if (request.opcode == HIOS_BLOCK_SERVICE_OP_READ) {
                 const uint64_t read_highwater = request.sequence - 1u;
-                if (vfs_info_seen == 0u || request.sequence <= 1u ||
+                if (request.sequence <= 1u ||
                     read_highwater <= vfs_read_sequence ||
                     read_highwater > HIOS_BLOCK_TCB_VFS_READ_MAX_REQUESTS) {
                     shared->sequence = request.sequence;
@@ -736,7 +736,6 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
 
     if (full_sequence != HIOS_BLOCK_TCB_FULL_REQUEST_COUNT ||
         read_sequence != HIOS_BLOCK_TCB_READ_REQUEST_COUNT ||
-        vfs_info_seen != 1u ||
         vfs_recovery_info_seen != 1u ||
         vfs_recovery_sealed == 0u ||
         vfs_recovery_sequence == 0u ||
