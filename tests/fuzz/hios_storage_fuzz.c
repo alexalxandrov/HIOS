@@ -64,6 +64,8 @@ static uint8_t ext2_workspace[2u * HIOS_EXT2_MAX_BLOCK_SIZE];
 static uint8_t ext4_workspace[FUZZ_JOURNAL_WORKSPACE];
 static uint8_t journal_superblock[HIOS_JBD2_SUPERBLOCK_BYTES];
 static uint8_t journal_workspace[FUZZ_JOURNAL_WORKSPACE];
+static uint8_t ext4_clean_fixture[sizeof(disk)];
+static uint8_t ext4_journal_fixture[sizeof(disk)];
 static uint8_t fatfs_workspace[HIOS_FATFS_GPT_WORKSPACE_BYTES];
 
 static int fuzz_read(void *context, uint64_t lba, uint32_t count,
@@ -272,6 +274,7 @@ static void fuzz_ext4(const hios_block_device_t *device)
 
 
 typedef struct {
+    const uint8_t *base_image;
     const uint8_t *patches;
     size_t patch_bytes;
 } ext4_patch_context_t;
@@ -289,7 +292,7 @@ static int fuzz_ext4_fixture_read(void *context, uint64_t lba,
         destination_bytes != (size_t)count * block_size)
         return -1;
     const size_t base_offset = (size_t)lba * block_size;
-    memcpy(destination, hios_ext4_test_disk + base_offset, destination_bytes);
+    memcpy(destination, patches->base_image + base_offset, destination_bytes);
 
     const size_t records = patches->patch_bytes / 5u < 64u ?
                            patches->patch_bytes / 5u : 64u;
@@ -313,7 +316,9 @@ static int fuzz_ext4_fixture_read(void *context, uint64_t lba,
 
 static void fuzz_valid_ext4_fixture(const uint8_t *data, size_t size)
 {
-    ext4_patch_context_t patches = {.patches=data, .patch_bytes=size};
+    ext4_patch_context_t patches = {
+        .base_image=ext4_clean_fixture, .patches=data, .patch_bytes=size
+    };
     hios_block_device_t device = make_device();
     device.context = &patches;
     device.read = fuzz_ext4_fixture_read;
@@ -355,6 +360,34 @@ static void fuzz_valid_ext4_fixture(const uint8_t *data, size_t size)
     }
 }
 
+
+static void fuzz_valid_journal_fixture(const uint8_t *data, size_t size)
+{
+    ext4_patch_context_t patches = {
+        .base_image=ext4_journal_fixture, .patches=data, .patch_bytes=size
+    };
+    hios_block_device_t device = make_device();
+    device.context = &patches;
+    device.read = fuzz_ext4_fixture_read;
+
+    hios_ext4_journal_reader_t reader;
+    memset(&reader, 0, sizeof(reader));
+    if (hios_ext4_journal_reader_open(
+            &device, PARTITION_START, PARTITION_BLOCK_COUNT,
+            journal_superblock, sizeof(journal_superblock),
+            journal_workspace, sizeof(journal_workspace), &reader) !=
+        HIOS_EXT4_OK)
+        return;
+
+    hios_jbd2_plan_entry_t verified_entries[4];
+    hios_ext4_recovery_snapshot_t snapshot;
+    memset(verified_entries, 0, sizeof(verified_entries));
+    memset(&snapshot, 0, sizeof(snapshot));
+    (void)hios_ext4_journal_reader_build_recovery_snapshot(
+        &reader, 7u, ext4_workspace, sizeof(ext4_workspace),
+        NULL, 0u, verified_entries, 4u, &snapshot);
+}
+
 static void fuzz_jbd2(const uint8_t *data, size_t size)
 {
     if (size < HIOS_JBD2_SUPERBLOCK_BYTES) return;
@@ -374,6 +407,9 @@ int LLVMFuzzerInitialize(int *argc, char ***argv)
     (void)argv;
     build_disk();
     build_image();
+    memcpy(ext4_clean_fixture, disk, sizeof(disk));
+    build_internal_journal_image();
+    memcpy(ext4_journal_fixture, disk, sizeof(disk));
     return 0;
 }
 
@@ -390,6 +426,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     fuzz_jbd2(data, size);
     fuzz_valid_fat32_fixture(data, size);
     fuzz_valid_ext4_fixture(data, size);
+    fuzz_valid_journal_fixture(data, size);
     if (size < FUZZ_SECTOR_SIZE) return 0;
 
     const fuzz_image_t image = {.bytes = data, .length = size};
