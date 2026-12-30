@@ -16,7 +16,6 @@
 
 #define FUZZ_SECTOR_SIZE 512u
 #define FUZZ_MAX_TRANSFER 128u
-#define FUZZ_EXT_WORKSPACE (2u * HIOS_EXT4_MAX_BLOCK_SIZE)
 #define FUZZ_JOURNAL_WORKSPACE (4u * HIOS_EXT4_MAX_BLOCK_SIZE)
 
 typedef struct {
@@ -171,6 +170,12 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
     if (data == NULL || size == 0u || size > 1024u * 1024u) return 0;
 
+    memset(gpt_workspace, 0, sizeof(gpt_workspace));
+    memset(ext2_workspace, 0, sizeof(ext2_workspace));
+    memset(ext4_workspace, 0, sizeof(ext4_workspace));
+    memset(journal_superblock, 0, sizeof(journal_superblock));
+    memset(journal_workspace, 0, sizeof(journal_workspace));
+    memset(fatfs_workspace, 0, sizeof(fatfs_workspace));
     fuzz_jbd2(data, size);
     if (size < FUZZ_SECTOR_SIZE) return 0;
 
