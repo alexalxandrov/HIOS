@@ -420,3 +420,22 @@ This records the app-facing client prototype and its build/test/documentation ch
 | `docs/research/HIOS-FS-09-VFS-CLIENT-20261230.md` | added | `1acd2a26332e4c1a4ef3a834e779b3ba991504a1` | 4959 | documentation review pending |
 
 All changes require full review and finding disposition before any file-level audit status is upgraded. Host CI PASS does not constitute security sign-off. The project-wide audit status remains **OPEN**.
+
+
+## 2026-12-30 — FS-09 seL4 client-transport addendum
+
+Candidate branch: `feature/fs09-vfs-client-20261230`, tree head at capture `8b129269539369db9c003315b25147c8eeef6f61`. This addendum supersedes neither the earlier FS-09 inventory nor this ledger's global OPEN state. It is an inventory only; none of these files has final security sign-off.
+
+| Path | Change | Blob SHA | Bytes | Audit status |
+|---|---|---|---:|---|
+| `services/vfs/include/hios_vfs_rpc_sel4_transport.h` | added | `b6e788bfbcbc496cb0bcbb40d7b5e8e9f3eda576` | 1206 | NOT REVIEWED |
+| `services/vfs/src/hios_vfs_rpc_sel4_transport.c` | added | `1ced4e44d25a191be91dccdc535ec7c1823d406a` | 3121 | NOT REVIEWED |
+| `tests/stubs/sel4/sel4.h` | added, host-only shim | `450592768658acc42ffe0c497e50209d5c3a1ee3` | 1073 | NOT REVIEWED |
+| `tests/c/hios_vfs_rpc_sel4_transport_test.c` | added | `48045a4fc0d8a86fa8346296c2b39cdc79ae881e` | 9281 | NOT REVIEWED |
+| `services/storage/CMakeLists.txt` | modified | `0fa68a496f1c4a753a527099a4b664edf5844926` | 12148 | NOT REVIEWED |
+| `.github/workflows/hios-storage-host.yml` | modified | `2befe7c66460a288d819ddd5ef12748d416b62dc` | 24211 | NOT REVIEWED |
+| `docs/STATUS.md` | modified | `471e38c874ab0188d4e332d91e0376074a675563` | 196529 | documentation review pending |
+| `docs/research/HIOS-FILESYSTEM-END-TO-END-ROADMAP.md` | modified | `a429a07c8e6d456170be2741a38dc6b7818102d9` | 48137 | documentation review pending |
+| `docs/research/HIOS-FS-09-VFS-CLIENT-20261230.md` | modified | `505e2989311d0614cda2a1e7dada2b9c04cc092a` | 6355 | documentation review pending |
+
+The new adapter depends on a supervisor-minted endpoint capability and a private shared frame. The host shim does not prove kernel badge derivation or IPC semantics; live seL4 qualification is still required. Review must cover the full changed-line diff, endpoint cap provenance and rights, page mapping/aliasing, sequence/response handling, timeout/cancel semantics, service lifecycle and revocation. Host PASS is not security sign-off. Global audit remains **OPEN**.
