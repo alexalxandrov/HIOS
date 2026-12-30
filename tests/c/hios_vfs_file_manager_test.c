@@ -456,6 +456,7 @@ static int test_file_manager_flow(void)
 
     CHECK(hios_vfs_file_manager_replace_selected(
         &manager, "rename", 6u) == HIOS_VFS_RPC_OK);
+    CHECK(hios_vfs_file_manager_select(&manager, 0u) == HIOS_VFS_RPC_OK);
     CHECK(hios_vfs_file_manager_rename_selected(
         &manager, "renamed.txt") == HIOS_VFS_RPC_OK);
     CHECK(manager.item_count == 1u &&
