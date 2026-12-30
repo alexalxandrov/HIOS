@@ -651,8 +651,22 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
             } else if (request.opcode == HIOS_BLOCK_SERVICE_OP_READ) {
                 if (vfs_info_seen == 0u ||
                     request.sequence != vfs_read_sequence + 2u ||
-                    vfs_read_sequence >= HIOS_BLOCK_TCB_VFS_READ_MAX_REQUESTS)
+                    vfs_read_sequence >= HIOS_BLOCK_TCB_VFS_READ_MAX_REQUESTS) {
+                    static const char prefix[] = "HIOS_BLOCK_TCB_READ_SEQ request=";
+                    for (size_t i = 0u; i < sizeof(prefix) - 1u; ++i)
+                        seL4_DebugPutChar(prefix[i]);
+                    hios_block_tcb_debug_u32((uint32_t)request.sequence);
+                    static const char middle[] = " completed=";
+                    for (size_t i = 0u; i < sizeof(middle) - 1u; ++i)
+                        seL4_DebugPutChar(middle[i]);
+                    hios_block_tcb_debug_u32((uint32_t)vfs_read_sequence);
+                    static const char suffix[] = " max=";
+                    for (size_t i = 0u; i < sizeof(suffix) - 1u; ++i)
+                        seL4_DebugPutChar(suffix[i]);
+                    hios_block_tcb_debug_u32(HIOS_BLOCK_TCB_VFS_READ_MAX_REQUESTS);
+                    seL4_DebugPutChar('\\n');
                     hios_block_tcb_fail(shared, 14u);
+                }
                 ++vfs_read_sequence;
             } else {
                 hios_block_tcb_fail(shared, 15u);
