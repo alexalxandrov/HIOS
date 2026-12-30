@@ -13,12 +13,12 @@ This is an expanded independent audit checkpoint, not a completed repository-wid
 The refreshed inventory contains 266 candidates and 3,736,934 bytes. All 266 paths exist at the baseline. Six previous SHA/byte records were stale and are corrected in this branch.
 
 Manual source review recorded:
-- 31 complete files / 10,614 lines;
+- 54 complete files / 14,256 lines;
 - 7 partial files / 7,762 inspected lines;
-- 228 files remain NOT REVIEWED;
+- 205 files remain NOT REVIEWED;
 - zero files are marked FIX VERIFIED or AUDIT COMPLETE.
 
-Five current-run findings are recorded: four Medium (synchronous IPC without cancellation/deadline; DesignWare I2C post-start error recovery; kernel ELF PT_LOAD W^X metadata; upstream seL4 tag authenticity) and one Low documentation drift. The historical governance finding (unprotected main) remains open. No Critical or High finding was confirmed in the inspected evidence; this is not a repository-wide negative result because 228 files remain unreviewed and several high-risk modules have only partial coverage.
+Five current-run findings are recorded: four Medium (synchronous IPC without cancellation/deadline; DesignWare I2C post-start error recovery; kernel ELF PT_LOAD W^X metadata; upstream seL4 tag authenticity) and two Low (documentation drift and storage API aliasing). The historical governance finding (unprotected main) remains open. No Critical or High finding was confirmed in the inspected evidence; this is not a repository-wide negative result because 228 files remain unreviewed and several high-risk modules have only partial coverage.
 
 ## 2. Immutable baseline and repository state
 
@@ -55,9 +55,9 @@ Relevant architecture conclusions:
 
 | Status | Files | Lines |
 |---|---:|---:|
-| Complete-file initial review / review with findings | 31 | 10,614 |
+| Complete-file initial review / review with findings | 54 | 14,256 |
 | Partial-range initial review / review with findings | 7 | 7,762 |
-| NOT REVIEWED | 228 | Not collected |
+| NOT REVIEWED | 205 | Not collected |
 | FIX VERIFIED | 0 | 0 |
 | AUDIT COMPLETE | 0 | 0 |
 | Total inventory | 266 | 18,376 inspected lines |
@@ -92,7 +92,7 @@ Not performed in this environment:
 
 ## 5. Current-run findings
 
-Severity totals for the 22 records in the findings register (17 carried-forward records plus 5 current-run findings): Critical 0; High 0; Medium 14; Low 8. Existing IDs and historical dispositions are preserved; no previous remediation is upgraded to FIX VERIFIED merely because an earlier PR merged.
+Severity totals for the 23 records in the findings register (17 carried-forward records plus 6 current-run findings): Critical 0; High 0; Medium 14; Low 9. Existing IDs and historical dispositions are preserved; no previous remediation is upgraded to FIX VERIFIED merely because an earlier PR merged.
 
 ### HIOS-AUDIT-IPC-001 — Medium — OPEN
 
@@ -161,6 +161,6 @@ All runs below were completed on immutable baseline 39baddd5285347d0528154bbf57c
 
 ## 8. Final FS-10 gate decision
 
-FS-10 remains OPEN and NOT COMPLETE. This checkpoint does not authorize a release-security claim, does not attest HIOS secure, and does not mark any component AUDIT COMPLETE. A further manual pass must review all remaining 228 files and finish partial ranges; findings must be fixed or explicitly dispositioned; fixes must be independently re-reviewed at exact commits; applicable tests/provenance/hardware gates must be evidenced; and the project owner must approve residual risk.
+FS-10 remains OPEN and NOT COMPLETE. This checkpoint does not authorize a release-security claim, does not attest HIOS secure, and does not mark any component AUDIT COMPLETE. A further manual pass must review all remaining 205 files and finish partial ranges; findings must be fixed or explicitly dispositioned; fixes must be independently re-reviewed at exact commits; applicable tests/provenance/hardware gates must be evidenced; and the project owner must approve residual risk.
 
 This branch does not change main or GitHub security settings.
