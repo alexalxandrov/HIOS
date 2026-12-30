@@ -1,5 +1,7 @@
 name: HIOS Storage Host Core
 
+# FS-09 RPC client, transport, and UI-independent file-manager regression suite.
+
 on:
   workflow_dispatch:
   push:

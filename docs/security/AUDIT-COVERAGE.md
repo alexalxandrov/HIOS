@@ -482,7 +482,7 @@ Candidate branch: `feature/fs09-vfs-client-rebased-20261230`, based on FS-08-com
 | `tests/c/hios_vfs_rpc_sel4_transport_test.c` | `bfbead040a968e74866442db3a05abfe45919a31` | NOT REVIEWED |
 | `tests/stubs/sel4/sel4.h` | `450592768658acc42ffe0c497e50209d5c3a1ee3` | NOT REVIEWED |
 | `services/storage/CMakeLists.txt` | `546e67423238a98bc49b0bd59c268ebafb72b810` | NOT REVIEWED |
-| `.github/workflows/hios-storage-host.yml` | `041d6b56ae70cd37d8e74e9f13cb4a1a7a993f74` | NOT REVIEWED |
+| `.github/workflows/hios-storage-host.yml` | `af544782c3c2a271c8218fa413ee86f15634c833` | NOT REVIEWED |
 | `docs/research/HIOS-FS-09-VFS-CLIENT-20261230.md` | `90ec638fba2c714f1cadb74b1518a782c15eb613` | documentation review pending |
 
 An engineering pass added defensive overlap checks and regression cases for the file-manager object/client, read destination/output, and seL4 transport/shared-page ranges. That targeted defect work does not replace line-by-line security review, live seL4 IPC qualification, or the global audit. Global audit remains **OPEN**.
