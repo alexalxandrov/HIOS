@@ -82,13 +82,18 @@ static int hios_fs_service_cached_block_read(
 static void hios_fs_service_cache_shutdown(void)
 {
     hios_fs_service_cache_valid = 0u;
-    memset(hios_fs_service_cache_storage, 0,
-           HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
+    if (hios_fs_service_cache_storage != NULL)
+        memset(hios_fs_service_cache_storage, 0,
+               HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
     hios_fs_service_cache_storage = NULL;
 }
 
 static int hios_fs_service_cache_enable(void)
 {
+    if (hios_fs_service_scan_workspace == NULL ||
+        hios_fs_service_scan_workspace_bytes <
+            HIOS_BLOCK_TCB_TEST_BLOCK_SIZE)
+        return -1;
     hios_fs_service_cache_storage = hios_fs_service_scan_workspace;
     hios_fs_service_cache_valid = 0u;
     hios_fs_service_block_device.context = &hios_fs_service_cache_lba;
@@ -651,8 +656,10 @@ static hios_vfs_status_t hios_fs_service_remount_clean(void)
         &hios_fs_service_writer_transport,
         (void *)(uintptr_t)HIOS_FS_SERVICE_WRITER_WORKSPACE_VADDR,
         HIOS_FS_SERVICE_WRITER_WORKSPACE_BYTES);
-    if (ext4_status != HIOS_EXT4_OK)
+    if (ext4_status != HIOS_EXT4_OK) {
+        hios_fs_service_cache_shutdown();
         return HIOS_VFS_IO_ERROR;
+    }
 
     hios_fs_service_cache_shutdown();
     hios_fs_service_block_device.context =
