@@ -1482,8 +1482,6 @@ static int recover_cow_fault_image(
     hios_ext4_journal_reader_t *reader,
     hios_ext4_volume_t *volume,
     hios_ext4_audit_result_t *audit,
-    hios_jbd2_plan_entry_t *candidate,
-    hios_jbd2_plan_entry_t *verified,
     hios_jbd2_plan_entry_t *replay_candidate,
     hios_jbd2_plan_entry_t *replay_verified)
 {
@@ -1676,7 +1674,7 @@ static int test_cow_overwrite_power_loss_at_every_write_and_flush(void)
             &device, &io, clean_workspace, journal_super,
             scan_workspace, replay_io_workspace, boundary,
             &remounted_reader, &remounted_volume, &remounted_audit,
-            candidate, verified, replay_candidate, replay_verified) == 0);
+            replay_candidate, replay_verified) == 0);
         CHECK(verify_cow_old_or_new(
             &remounted_volume, inode, old_block,
             original, sizeof(original) - 1u,
@@ -1738,7 +1736,7 @@ static int test_cow_overwrite_power_loss_at_every_write_and_flush(void)
             scan_workspace, replay_io_workspace,
             UINT32_C(0x10000) + boundary,
             &remounted_reader, &remounted_volume, &remounted_audit,
-            candidate, verified, replay_candidate, replay_verified) == 0);
+            replay_candidate, replay_verified) == 0);
         CHECK(verify_cow_old_or_new(
             &remounted_volume, inode, old_block,
             original, sizeof(original) - 1u,
