@@ -421,13 +421,7 @@ static int hios_vfs_recovery_write_fs_block(
             hios_fs_service_cache_shutdown();
             return -1;
         }
-        if (hios_fs_service_block_cache_active == 1u &&
-            hios_block_cache_invalidate(
-                &hios_fs_service_block_cache, target_lba, 1u) !=
-                HIOS_BLOCK_OK) {
-            hios_fs_service_cache_shutdown();
-            return -1;
-        }
+        hios_fs_service_cache_invalidate_lba(target_lba);
     }
     return 0;
 }
@@ -439,7 +433,8 @@ static int hios_vfs_recovery_flush(void *context)
         hios_fs_service_cache_shutdown();
         return status;
     }
-    return hios_fs_service_cache_invalidate_all();
+    hios_fs_service_cache_invalidate_all();
+    return 0;
 }
 
 static int hios_vfs_block_service_recovery_seal(
