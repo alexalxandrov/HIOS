@@ -991,7 +991,7 @@ hios_ext4_status_t hios_ext4_overwrite_file_at(
     if(!hios_ext4_writer_buffers_disjoint(
         volume,reader,workspace,(size_t)volume->block_size*16u,
         candidate_entries,verified_entries,name,name_length,data,data_length,
-        NULL,0u,result,sizeof(*result)))
+        NULL,0u,result,NULL,0u))
         return HIOS_EXT4_BAD_ARGUMENT;
     memset(result,0,sizeof(*result));
     const uint32_t bs=volume->block_size;
@@ -1509,7 +1509,7 @@ hios_ext4_status_t hios_ext4_remove_directory_at(
     if(!hios_ext4_writer_buffers_disjoint(
         volume,reader,workspace,(size_t)volume->block_size*16u,
         candidate_entries,verified_entries,name,name_length,NULL,0u,
-        NULL,0u,result,sizeof(*result),NULL,0u))
+        NULL,0u,result,NULL,0u))
         return HIOS_EXT4_BAD_ARGUMENT;
     memset(result,0,sizeof(*result));
     const uint32_t bs=volume->block_size;
@@ -1780,7 +1780,7 @@ hios_ext4_status_t hios_ext4_rename_file_at(
     if(!hios_ext4_writer_buffers_disjoint(
         volume,reader,workspace,(size_t)volume->block_size*16u,
         candidate_entries,verified_entries,old_name,old_name_length,
-        new_name,new_name_length,NULL,0u,result,sizeof(*result),NULL,0u))
+        new_name,new_name_length,NULL,0u,result,NULL,0u))
         return HIOS_EXT4_BAD_ARGUMENT;
     memset(result,0,sizeof(*result));
     const uint32_t bs=volume->block_size;
@@ -1949,7 +1949,7 @@ hios_ext4_status_t hios_ext4_append_file_at(
         candidate_entries,verified_entries,name,name_length,
         append_data,append_length,replacement_buffer,
         (size_t)volume->block_size*HIOS_EXT4_WRITE_MAX_ORDERED_BLOCKS,
-        result,sizeof(*result),NULL,0u))
+        result,NULL,0u))
         return HIOS_EXT4_BAD_ARGUMENT;
     memset(result,0,sizeof(*result));
     const size_t plan_bytes=HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES*
@@ -2047,7 +2047,7 @@ hios_ext4_status_t hios_ext4_truncate_file_at(
         candidate_entries,verified_entries,name,name_length,NULL,0u,
         replacement_buffer,
         (size_t)volume->block_size*HIOS_EXT4_WRITE_MAX_ORDERED_BLOCKS,
-        result,sizeof(*result),NULL,0u))
+        result,NULL,0u))
         return HIOS_EXT4_BAD_ARGUMENT;
     memset(result,0,sizeof(*result));
     const size_t plan_bytes=HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES*
@@ -2138,7 +2138,7 @@ hios_ext4_status_t hios_ext4_unlink_file_at(
     if(!hios_ext4_writer_buffers_disjoint(
         volume,reader,workspace,(size_t)volume->block_size*16u,
         candidate_entries,verified_entries,name,name_length,NULL,0u,
-        NULL,0u,result,sizeof(*result),NULL,0u))
+        NULL,0u,result,NULL,0u))
         return HIOS_EXT4_BAD_ARGUMENT;
     memset(result,0,sizeof(*result));
     const size_t plan_bytes=HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES*
