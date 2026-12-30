@@ -123,7 +123,7 @@ static void hios_block_tcb_make_journal_superblock(
         empty ? image->journal_sequence_durable : 7u);
     hios_block_tcb_put_be32(superblock + 0x1cu, empty ? 0u : 2u);
     hios_block_tcb_put_be32(superblock + 0x28u,
-        HIOS_JBD2_INCOMPAT_REVOKE | HIOS_JBD2_INCOMPAT_CSUM_V3);
+        HIOS_JBD2_INCOMPAT_REVOKE | HIOS_JBD2_INCOMPAT_CSUM_V2);
     for (size_t i = 0u; i < 16u; ++i)
         superblock[0x30u + i] = (uint8_t)(0x10u + i);
     hios_block_tcb_put_be32(superblock + 0x40u, 1u);
