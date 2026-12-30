@@ -49,6 +49,19 @@ Remediation: verify release tags offline against a separately trusted seL4 maint
 
 Regression: clean-room fetch; valid and invalid signature tests; manifest tampering; untracked-input rejection.
 
+
+
+### HIOS-AUDIT-STORAGE-ALIAS-001 — Low — OPEN
+
+- **Affected files:** `services/storage/src/hios_fatfs.c` (blob `a41fffd1cf6006d64bfe1a8985562c5adf068790`), `services/storage/src/hios_ext2.c` (blob `ea4b2e230fb6e25b99961f3a5c10b828b53c750a`), `services/storage/src/hios_gpt.c` (blob `b05032a3313f811d273b9dd3dafe98a4d7642e30`).
+- **Evidence:** FatFs public APIs `hios_fatfs_stat` (148-178), `hios_fatfs_read_file` (181-217), `hios_fatfs_dir_open` (219-235) and `hios_fatfs_dir_next` (237-267) accept result, descriptor, destination and count pointers without pairwise range checks against the mounted volume/active directory state. In particular, `dir_open` zeroes the caller's `directory` object before opening; if it aliases the volume object, it can destroy the mounted-volume state. Ext2 has a partial range check in `hios_ext2_readdir` (525-628), but `hios_ext2_mount`, `hios_ext2_inode_read`, `hios_ext2_read` and `hios_ext2_lookup` do not consistently enforce workspace/output/input disjointness. GPT `hios_gpt_validate` (205-272) and `hios_gpt_get_partition` (275-303) also do not reject result/workspace/device overlap. The public headers do not define a comprehensive aliasing precondition, and the reviewed FatFs/ext2 tests do not exercise these invalid-overlap cases.
+- **Security property:** memory integrity of volume, handle and scratch state when callers supply output buffers.
+- **Preconditions:** an in-process caller passes an output, destination or workspace pointer that aliases a volume/handle/scratch object. No remote or untrusted-pointer path was demonstrated by this finding.
+- **Impact:** a malformed or buggy caller can corrupt live filesystem state or receive overlapping/corrupted data; this can cause service failure or stale/corrupt handles. Low severity because current bridge APIs are internal/serialized and the audit did not demonstrate an app-controlled raw-pointer route.
+- **Remediation:** define disjointness contracts in public headers and apply overflow-safe overlap checks to each exported API. Reject output/input overlap with volume/device/handle/workspace and pairwise overlap among output buffers before mutating them.
+- **Regression evidence:** pass overlapping pointers for each public API against volume, workspace, directory handle, result and destination; require BAD_ARGUMENT with state unchanged. Include boundary/overflow pointer-range tests.
+- **Disposition owner:** storage/filesystem API owner.
+
 ### HIOS-AUDIT-DOC-002 — Low — OPEN
 
 Affected docs: docs/STATUS.md FS-09 section and README.md application-runtime bullet. At baseline main is the merge commit for PR #130, but STATUS still says PR #130 is a draft and not merged. README describes ADR-0006 as PROPOSED while ADR-0006/STATUS accept the product direction and leave implementation details open. This can mislead contributors on code and decision status.
@@ -81,4 +94,4 @@ The existing 17 IDs in AUDIT-COVERAGE.md remain in the register with their origi
 
 ## Severity totals
 
-For 22 records: Critical 0; High 0; Medium 14; Low 8. The zero Critical/High count applies only to reviewed evidence; 228 candidate files remain NOT REVIEWED.
+For 23 records: Critical 0; High 0; Medium 14; Low 9. The zero Critical/High count applies only to reviewed evidence; 205 candidate files remain NOT REVIEWED.
