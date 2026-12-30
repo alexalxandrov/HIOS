@@ -70,15 +70,15 @@ The remaining application/system boundaries are:
 - no dynamic per-app endpoint/shared-page grant, join/revocation lifecycle, or native application process launcher exists;
 - the launcher returns an `APP_LAUNCH_REQUESTED` event and does not execute applications or commands;
 - the new file-manager model is UI-independent; there is no graphical file-manager application bound to a live application session;
-- the bounded ext4 profile still lacks general nested-directory trees, general file sizes, and a complete ownership/permission/metadata model.
+- the bounded ext4 profile now has limited nested-directory create/remove support from PR #129; general ext4 directory trees, general file sizes, and a complete ownership/permission/metadata model remain unsupported. PR #130's nested-file CRUD work is separate and was still a draft at this checkpoint.
 
 These are implementation and architecture blockers, not documentation-only issues.
 
 ## 5. Package-manager / installer dependency
 
-ADR-0006 remains **PROPOSED**. HPM package format, repository trust, transaction database, public CLI and the isolated source-build sandbox have not passed their owner-acceptance gate. An owner-directed requirement says every installed component must be built from authenticated, pinned source with maximum practical debugging enabled; that requirement is recorded in ADR-0006 but is not an implemented installer.
+ADR-0006 is **ACCEPTED at the direction level**. HPM package format, repository trust protocol, transaction database, public CLI and isolated source-build sandbox remain open technical specifications; they are not implemented. The owner-approved requirement remains that every installed component is built from authenticated, pinned source with maximum practical debugging enabled.
 
-Before FS-09 can close, the owner must accept or supersede the package/install architecture and the implementation must provide:
+Before FS-09 can close, the accepted package/install direction must be translated into reviewed technical specifications and implemented. The implementation must provide:
 
 1. a versioned package manifest and provenance chain (immutable source, license, recipe, dependencies, toolchain, options and resulting image/package hashes);
 2. a capability-limited, resource-bounded build/install workflow with no privileged package-supplied scripts;
@@ -110,7 +110,7 @@ All image creation, formatting and fault tests must use synthetic or disposable 
 
 The status above supersedes the original 2026-12-30 implementation-boundary bullets. The VFS RPC client and UI-independent file-manager model are now in `main` through PR #125. This closes only the client/model code increment, not the complete FS-09 criterion. The test transport remains a host shim, and the desktop shell/launcher remains an event producer rather than a process manager.
 
-The next implementation slice requires owner acceptance of the minimum native process/IPC contract (ADR-0002) and application/package/install architecture (ADR-0006). ADR-0006 now records the owner-directed source-first, compile-on-install policy for every installed component, using authenticated pinned source in a bounded isolated build. That policy is a requirement, not an implemented installer; the remaining HPM manifest, package transaction, sandbox, recovery and system-generation switch still require design and implementation.
+The next implementation slice proceeds under the owner-accepted architectural directions in ADR-0002 and ADR-0006, while detailed native process/IPC and package/install specifications remain to be reviewed and validated. ADR-0006 now records the owner-directed source-first, compile-on-install policy for every installed component, using authenticated pinned source in a bounded isolated build. That policy is a requirement, not an implemented installer; the remaining HPM manifest, package transaction, sandbox, recovery and system-generation switch still require design and implementation.
 
 
 ### Bounded single-file save semantics
