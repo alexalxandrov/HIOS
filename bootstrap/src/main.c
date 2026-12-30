@@ -2262,9 +2262,9 @@ static void __attribute__((no_stack_protector)) child_task_entry(void)
 #define HIOS_FS_RPC_ENDPOINT_SLOT 127u
 #define HIOS_FS_SHARED_OWNER_SLOT 128u
 #define HIOS_SERVICE_FS_BASE 129u
-#define HIOS_SERVICE_FS_SLOT_COUNT 42u
-#define HIOS_FS_SHARED_OWNER_VFS_COPY_SLOT 171u
-#define HIOS_FS_WRITER_WORKSPACE_FIRST_SLOT HIOS_SERVICE_VFS_SLOT_COUNT
+#define HIOS_SERVICE_FS_SLOT_COUNT 43u
+#define HIOS_FS_SHARED_OWNER_VFS_COPY_SLOT 172u
+#define HIOS_FS_WRITER_WORKSPACE_FIRST_SLOT (HIOS_SERVICE_VFS_SLOT_COUNT + 1u)
 #define HIOS_FS_WRITER_WORKSPACE_PAGES 4u
 #define HIOS_FS_WRITER_REPLACEMENT_SLOT \
     (HIOS_FS_WRITER_WORKSPACE_FIRST_SLOT + HIOS_FS_WRITER_WORKSPACE_PAGES)
@@ -2280,7 +2280,7 @@ _Static_assert(HIOS_SERVICE_CLIENT_BASE + HIOS_SERVICE_CLIENT_SLOT_COUNT ==
 _Static_assert(HIOS_SERVICE_FS_BASE + HIOS_SERVICE_FS_SLOT_COUNT ==
                HIOS_FS_SHARED_OWNER_VFS_COPY_SLOT,
                "FS service range must end at the VFS owner copy");
-_Static_assert(HIOS_FS_SHARED_OWNER_VFS_COPY_SLOT + 5u ==
+_Static_assert(HIOS_FS_SHARED_OWNER_VFS_COPY_SLOT + 4u ==
                HIOS_SERVICE_SLOT_COUNT,
                "root service CSpace ranges must fit the 176-slot reservation");
 _Static_assert(HIOS_SERVICE_CLIENT_BASE + HIOS_SERVICE_CLIENT_SLOT_COUNT ==
@@ -2293,10 +2293,10 @@ _Static_assert(HIOS_SERVICE_FS_BASE + HIOS_SERVICE_FS_SLOT_COUNT ==
                HIOS_FS_SHARED_OWNER_VFS_COPY_SLOT,
                "FS CSpace range must end at FS owner copy");
 _Static_assert(HIOS_FS_WRITER_WORKSPACE_FIRST_SLOT ==
-               HIOS_SERVICE_VFS_SLOT_COUNT &&
+               HIOS_SERVICE_VFS_SLOT_COUNT + 1u &&
                HIOS_FS_WRITER_REPLACEMENT_SLOT + 1u ==
                HIOS_SERVICE_FS_SLOT_COUNT,
-               "FS writer workspace must follow VFS service frame range");
+               "FS writer workspace must follow VFS and FS-private IO frames");
 _Static_assert(HIOS_SERVICE_CLIENT_BASE + HIOS_SERVICE_CLIENT_SLOT_COUNT <=
                HIOS_SERVICE_NOTIFICATION_SLOT,
                "client CSpace range overlaps VFS bootstrap caps");
@@ -2340,6 +2340,9 @@ enum {
     HIOS_SVC_PRIVATE_WORKSPACE,
     HIOS_SVC_PRIVATE_IO
 };
+
+_Static_assert(HIOS_FS_WRITER_WORKSPACE_FIRST_SLOT > HIOS_SVC_PRIVATE_IO,
+               "FS writer workspace must not alias the VFS recovery IO frame");
 
 typedef struct {
     seL4_CPtr cnode_slot;
