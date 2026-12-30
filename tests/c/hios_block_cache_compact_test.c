@@ -46,6 +46,12 @@ int main(void)
     CHECK(hios_block_read(&cached, 2u, 1u, out, BS) == HIOS_BLOCK_OK);
     CHECK(memcmp(out, f.image + 2u * BS, BS) == 0);
     CHECK(f.reads == 1u && cache.misses == 1u);
+    CHECK(hios_block_read(&cached, 2u, 1u, storage, BS) ==
+          HIOS_BLOCK_IO_ERROR);
+    CHECK(hios_block_read(&cached, 2u, 1u, &entry, BS) ==
+          HIOS_BLOCK_IO_ERROR);
+    CHECK(hios_block_read(&cached, 2u, 1u, &cache, BS) ==
+          HIOS_BLOCK_IO_ERROR);
     CHECK(hios_block_read(&cached, 2u, 1u, out, BS) == HIOS_BLOCK_OK);
     CHECK(f.reads == 1u && cache.hits == 1u);
     CHECK(hios_block_read(&cached, 3u, 1u, out, BS) == HIOS_BLOCK_OK);
@@ -68,6 +74,11 @@ int main(void)
     CHECK(hios_block_cache_shutdown(&cache) == HIOS_BLOCK_BAD_ARGUMENT);
     CHECK(hios_block_cache_init(&cache, &raw, 5u, &entry, 2u,
                                 storage, sizeof(storage)) != 0);
+    CHECK(hios_block_cache_init(&cache, &raw, 5u, &entry, 1u,
+                                &cache, sizeof(cache)) != 0);
+    CHECK(hios_block_cache_init(&cache, &raw, 5u,
+                                (hios_block_cache_entry_t *)(void *)&cache,
+                                1u, storage, sizeof(storage)) != 0);
     printf("HIOS_BLOCK_CACHE_COMPACT_TEST_PASS checks=%u capacity=1 invalidation=1 fail_closed=1\n",
            checks);
     return 0;
