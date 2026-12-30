@@ -630,9 +630,8 @@ hios_ext4_status_t hios_ext4_create_file_at(
        inode_number_out==NULL||result==NULL||
        !same_volume(volume,&reader->volume))
         return HIOS_EXT4_BAD_ARGUMENT;
-    for(size_t i=0u;i<name_length;i++)
-        if(name[i]=='\0'||name[i]=='/'||(name[i]=='.'&&name_length==1u))
-            return HIOS_EXT4_BAD_ARGUMENT;
+    if(!valid_ext4_component_name(name,name_length))
+        return HIOS_EXT4_BAD_ARGUMENT;
     const uint32_t bs=volume->block_size;
     if(bs!=1024u||data_length>(size_t)bs*HIOS_EXT4_WRITE_MAX_ORDERED_BLOCKS||workspace_bytes<(size_t)bs*16u||
        volume->group_count==0u||volume->group_count>HIOS_EXT4_MAX_GROUPS||
@@ -852,7 +851,7 @@ static void clear_bitmap_bit(uint8_t *bits,uint32_t bit)
     bits[bit/8u]&=(uint8_t)~(1u<<(bit%8u));
 }
 
-static int valid_root_file_name(const char *name,size_t length)
+static int valid_ext4_component_name(const char *name,size_t length)
 {
     if(name==NULL||length==0u||length>255u||
        (length==1u&&name[0]=='.')||
@@ -920,7 +919,7 @@ hios_ext4_status_t hios_ext4_overwrite_file_at(
     hios_jbd2_plan_entry_t *verified_entries,hios_ext4_write_result_t *result)
 {
     if(result!=NULL)memset(result,0,sizeof(*result));
-    if(volume==NULL||reader==NULL||parent_inode_number==0u||!valid_root_file_name(name,name_length)||
+    if(volume==NULL||reader==NULL||parent_inode_number==0u||!valid_ext4_component_name(name,name_length)||
        (data==NULL&&data_length!=0u)||write_fs_block==NULL||flush==NULL||
        write_context==NULL||workspace==NULL||candidate_entries==NULL||
        verified_entries==NULL||result==NULL||
@@ -1210,7 +1209,7 @@ hios_ext4_status_t hios_ext4_create_directory_at(
 {
     if(inode_number_out!=NULL)*inode_number_out=0u;
     if(result!=NULL)memset(result,0,sizeof(*result));
-    if(volume==NULL||reader==NULL||parent_inode_number==0u||!valid_root_file_name(name,name_length)||
+    if(volume==NULL||reader==NULL||parent_inode_number==0u||!valid_ext4_component_name(name,name_length)||
        write_fs_block==NULL||flush==NULL||write_context==NULL||
        workspace==NULL||candidate_entries==NULL||verified_entries==NULL||
        inode_number_out==NULL||result==NULL||!same_volume(volume,&reader->volume))
@@ -1430,7 +1429,7 @@ hios_ext4_status_t hios_ext4_remove_directory_at(
     hios_jbd2_plan_entry_t *verified_entries,hios_ext4_write_result_t *result)
 {
     if(result!=NULL)memset(result,0,sizeof(*result));
-    if(volume==NULL||reader==NULL||parent_inode_number==0u||!valid_root_file_name(name,name_length)||
+    if(volume==NULL||reader==NULL||parent_inode_number==0u||!valid_ext4_component_name(name,name_length)||
        write_fs_block==NULL||flush==NULL||write_context==NULL||
        workspace==NULL||candidate_entries==NULL||verified_entries==NULL||
        result==NULL||!same_volume(volume,&reader->volume))
@@ -1691,8 +1690,8 @@ hios_ext4_status_t hios_ext4_rename_file_at(
 {
     if(result!=NULL)memset(result,0,sizeof(*result));
     if(volume==NULL||reader==NULL||parent_inode_number==0u||
-       !valid_root_file_name(old_name,old_name_length)||
-       !valid_root_file_name(new_name,new_name_length)||
+       !valid_ext4_component_name(old_name,old_name_length)||
+       !valid_ext4_component_name(new_name,new_name_length)||
        write_fs_block==NULL||flush==NULL||write_context==NULL||
        workspace==NULL||candidate_entries==NULL||verified_entries==NULL||
        result==NULL||!same_volume(volume,&reader->volume))
@@ -1852,7 +1851,7 @@ hios_ext4_status_t hios_ext4_append_file_at(
     hios_jbd2_plan_entry_t *verified_entries,hios_ext4_write_result_t *result)
 {
     if(result!=NULL)memset(result,0,sizeof(*result));
-    if(volume==NULL||reader==NULL||parent_inode_number==0u||!valid_root_file_name(name,name_length)||
+    if(volume==NULL||reader==NULL||parent_inode_number==0u||!valid_ext4_component_name(name,name_length)||
        (append_data==NULL&&append_length!=0u)||replacement_buffer==NULL||
        write_fs_block==NULL||flush==NULL||write_context==NULL||
        workspace==NULL||candidate_entries==NULL||verified_entries==NULL||
@@ -1943,7 +1942,7 @@ hios_ext4_status_t hios_ext4_truncate_file_at(
     hios_jbd2_plan_entry_t *verified_entries,hios_ext4_write_result_t *result)
 {
     if(result!=NULL)memset(result,0,sizeof(*result));
-    if(volume==NULL||reader==NULL||parent_inode_number==0u||!valid_root_file_name(name,name_length)||
+    if(volume==NULL||reader==NULL||parent_inode_number==0u||!valid_ext4_component_name(name,name_length)||
        replacement_buffer==NULL||write_fs_block==NULL||flush==NULL||
        write_context==NULL||workspace==NULL||candidate_entries==NULL||
        verified_entries==NULL||result==NULL||
@@ -2027,7 +2026,7 @@ hios_ext4_status_t hios_ext4_unlink_file_at(
     hios_ext4_write_result_t *result)
 {
     if(result!=NULL)memset(result,0,sizeof(*result));
-    if(volume==NULL||reader==NULL||parent_inode_number==0u||!valid_root_file_name(name,name_length)||
+    if(volume==NULL||reader==NULL||parent_inode_number==0u||!valid_ext4_component_name(name,name_length)||
        write_fs_block==NULL||flush==NULL||write_context==NULL||
        workspace==NULL||candidate_entries==NULL||verified_entries==NULL||
        result==NULL||!same_volume(volume,&reader->volume))
