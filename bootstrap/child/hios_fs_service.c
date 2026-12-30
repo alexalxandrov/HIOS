@@ -72,6 +72,7 @@ static void hios_fs_debug_marker(const char *text)
 
 static uint64_t hios_fs_service_cache_lba;
 static uint8_t hios_fs_service_cache_valid;
+static uint8_t hios_fs_service_cache_hit_reported;
 static void *hios_fs_service_scan_workspace;
 
 static void hios_fs_service_cache_shutdown(void)
@@ -238,6 +239,10 @@ static int hios_vfs_block_device_read(
         hios_fs_service_writer_ready == 1u) {
         if (hios_fs_service_cache_valid != 0u &&
             hios_fs_service_cache_lba == lba) {
+            if (hios_fs_service_cache_hit_reported == 0u) {
+                hios_fs_service_cache_hit_reported = 1u;
+                hios_fs_debug_marker("HIOS_FS_BLOCK_CACHE_HIT");
+            }
             memcpy(destination, hios_fs_service_scan_workspace, 512u);
             return 0;
         }
@@ -570,6 +575,7 @@ static int hios_fs_service_ext4_mount(
     hios_fs_service_scan_workspace =
         (uint8_t *)workspace + reader_workspace_bytes;
     hios_fs_service_cache_valid = 0u;
+    hios_fs_service_cache_hit_reported = 0u;
 
     /* Establish a separate, long-lived RW+FLUSH session only after recovery
      * has been sealed. It never inherits the recovery endpoint or its badge. */
@@ -687,6 +693,7 @@ static hios_vfs_status_t hios_fs_service_remount_clean(void)
     hios_fs_service_scan_workspace =
         (uint8_t *)hios_fs_service_mount_workspace + 2048u;
     hios_fs_service_cache_valid = 0u;
+    hios_fs_service_cache_hit_reported = 0u;
 
     const hios_vfs_status_t backend_status = hios_vfs_ext4_backend_init_rw(
         &hios_fs_service_ext4_backend_context,
