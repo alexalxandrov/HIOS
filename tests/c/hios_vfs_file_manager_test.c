@@ -156,7 +156,8 @@ static hios_vfs_status_t mem_readdir(
     void *context, const char *path, size_t length, void *state,
     hios_vfs_dirent_t *result)
 {
-    if (context == NULL || path == NULL || state == NULL || result == NULL)
+    if (context == NULL || path == NULL || state == NULL || result == NULL ||
+        length != strlen(path))
         return HIOS_VFS_BAD_ARGUMENT;
     dir_cursor_t *cursor = state;
     if (cursor->open != 1u) return HIOS_VFS_STALE_HANDLE;
@@ -392,7 +393,6 @@ static int test_file_manager_flow(void)
     hios_vfs_rpc_client_t client;
     hios_vfs_file_manager_t manager;
     direct_transport_t transport = {0};
-    hios_vfs_status_t fs_status = HIOS_VFS_IO_ERROR;
     uint8_t readback[32] = {0};
     size_t bytes_read = 0u;
     memset(&fs, 0, sizeof(fs));
