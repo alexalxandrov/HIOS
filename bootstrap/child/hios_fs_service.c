@@ -75,7 +75,9 @@ static uint32_t hios_fs_service_cache_generation;
 static uint8_t *hios_fs_service_cache_storage;
 static uint8_t hios_fs_service_cache_valid;
 static uint8_t hios_fs_service_block_cache_active;
+static hios_block_device_t hios_fs_service_cached_block_device;
 static void *hios_fs_service_scan_workspace;
+static size_t hios_fs_service_scan_workspace_bytes;
 static int hios_fs_service_cached_block_read(
     void *context, uint64_t lba, uint32_t count,
     void *destination, size_t destination_bytes);
