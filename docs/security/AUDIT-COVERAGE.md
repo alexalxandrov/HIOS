@@ -491,7 +491,7 @@ An engineering pass added defensive overlap checks and regression cases for the 
 ## 2026-12-30 — current-main source/build/test/CI inventory refresh
 
 - Baseline main: `e5bef90923becf0913a6fd59c4393a555c047f6a`.
-- Candidate source/build tree (four remaining workflow-action pins plus exhaustive COW test candidate): `be50f10d9993f070275ad993a0fe70ab86697ea5`.
+- Candidate source/build tree (four remaining workflow-action pins plus exhaustive COW test candidate): `e75783b570eddac86cdbe41158ff7df820ddcac2`.
 - Inventory file: [REPOSITORY-AUDIT-INVENTORY-20261230.csv](REPOSITORY-AUDIT-INVENTORY-20261230.csv).
 - Scope: 266 executable/source/build/test/CI/import candidates, 3,691,445 bytes total. Each row records exact path, byte count and blob SHA. `tests/c/hios_ext4_write_test.c` is updated in this PR candidate with an all-write/all-FLUSH COW overwrite recovery sweep.
 - The inventory is a change-coverage map, not a line-level review. Every row remains `NOT REVIEWED`; no PASS 1 or AUDIT COMPLETE claims are created by this refresh.
