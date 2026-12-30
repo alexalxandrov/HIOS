@@ -563,8 +563,8 @@ All 13 GitHub workflow files were scanned. All external Action references are fu
 
 ### Exact review coverage
 
-- Whole-file manual initial review: 9 files / 3,152 lines.
-- Partial range review: 6 files / 3,727 inspected lines.
+- Whole-file manual initial review: 12 files / 5,255 lines.
+- Partial range review: 3 files / 2,881 inspected lines.
 - Not reviewed: 251 files.
 - No AUDIT COMPLETE or FIX VERIFIED state was assigned.
 - Exact files, blob SHAs, full-file line counts, partial ranges and status are recorded in FS10-AUDIT-COVERAGE.csv.
@@ -579,6 +579,6 @@ No Critical or High finding was confirmed in the inspected ranges. This is not a
 
 ### Evidence and limits
 
-No source fix, host modification, Docker operation, physical disk access, physical target test, build, fuzz run, sanitizer run or CI run was performed by this audit checkpoint. Existing CI references in prior PRs remain historical evidence only. The eight-plus? exact whole-file reviews and partial ranges do not constitute component acceptance; see FS10-INDEPENDENT-SECURITY-AUDIT.md for method, assessment and gate answers.
+No source fix, host modification, Docker operation, physical disk access, physical target test, build, fuzz run, sanitizer run or CI run was performed by this audit checkpoint. Existing CI references in prior PRs remain historical evidence only. The twelve whole-file reviews and three partial ranges do not constitute component acceptance; see FS10-INDEPENDENT-SECURITY-AUDIT.md for method, assessment and gate answers.
 
 FS-10 remains OPEN. Final acceptance remains with the project owner after full coverage, test evidence, independent remediation review and explicit residual-risk disposition.
