@@ -160,8 +160,12 @@ int hios_block_cache_init(
         overlaps(backing, sizeof(*backing), storage, required) ||
         overlaps(entries, (size_t)capacity * sizeof(*entries),
                  storage, required) ||
-        backing->context == cache || backing->context == entries ||
-        backing->context == storage)
+        (backing->context != NULL &&
+         (overlaps(backing->context, 1u, cache, sizeof(*cache)) ||
+          overlaps(backing->context, 1u, backing, sizeof(*backing)) ||
+          overlaps(backing->context, 1u, entries,
+                   (size_t)capacity * sizeof(*entries)) ||
+          overlaps(backing->context, 1u, storage, required))))
         return -1;
 
     memset(cache, 0, sizeof(*cache));
@@ -184,7 +188,12 @@ int hios_block_cache_make_device(
     if (cache == NULL || device == NULL || cache->active != 1u ||
         cache->capacity == 0u || cache->block_size == 0u)
         return -1;
-    if (overlaps(cache, sizeof(*cache), device, sizeof(*device)))
+    if (overlaps(cache, sizeof(*cache), device, sizeof(*device)) ||
+        overlaps(cache->entries,
+                 (size_t)cache->capacity * sizeof(*cache->entries),
+                 device, sizeof(*device)) ||
+        overlaps(cache->storage, cache->storage_bytes,
+                 device, sizeof(*device)))
         return -1;
 
     device->context = cache;
