@@ -1,6 +1,6 @@
 # ADR-0006: Application runtime, package management and compatibility
 
-- Status: **PROPOSED**
+- Status: **ACCEPTED — PRODUCT/ARCHITECTURAL DIRECTION; IMPLEMENTATION DETAILS OPEN**
 - Date: 2026-12-20
 - Decision owner: HIOS project owner
 - Related: ADR-0002 (native ABI/IPC), ADR-0003 (drivers), ADR-0005 (graphics/input)
@@ -9,7 +9,7 @@
 
 HIOS needs a coherent way to install, build, update, remove and run software without inheriting another operating system's kernel ABI or turning the project into a Linux distribution. The desired ecosystem should combine the maintainability of signed binary repositories with the configurability and source-build discipline associated with Gentoo, while allowing carefully isolated compatibility environments for selected Windows, POSIX/Linux and eventually macOS applications.
 
-The native HIOS ABI, process model, IPC, filesystem interfaces, graphics API and permission model are not yet finalized. Therefore this ADR records a proposed direction and staged research plan; it does not authorize implementation of a public ABI or compatibility runtime.
+The native HIOS ABI, process model, IPC, filesystem interfaces, graphics API and permission model are not yet fully specified. This ADR is accepted at the product/architectural direction level; it does not freeze a public ABI, package format, repository protocol, HPM CLI, build sandbox, transaction implementation or compatibility ABI/runtime.
 
 ## Requirements
 
@@ -20,8 +20,9 @@ The native HIOS ABI, process model, IPC, filesystem interfaces, graphics API and
 5. Imported code requires exact revision, license, provenance, dependency and threat-surface review.
 6. Porting automation must report uncertainty and tests; it must not claim universal or verified compatibility.
 7. The system must remain non-VM-based. QEMU is a disposable development/test tool only, not the normal application compatibility architecture.
+8. **Long-term application compatibility with other operating-system ecosystems is a required HIOS product capability**, not an optional feature to be abandoned. Its supported OS families, application classes, versions, implementation techniques and delivery milestones will be specified and qualified later; no universal compatibility guarantee is implied.
 
-## Proposed architecture
+## Accepted direction and staged architecture
 
 ### 1. Native runtime
 
@@ -71,7 +72,7 @@ Any unavoidable hook must execute unprivileged in the build sandbox. Package ins
 
 ### 4. Portable application formats and compatibility layers
 
-Compatibility is a separate subsystem, never an extension of the trusted kernel or native service authority.
+Compatibility is a required long-term HIOS capability and a separate subsystem, never an extension of the trusted kernel or native service authority. The P1/P2/P3 labels below express proposed sequencing and research priority; they do not make the overall compatibility objective optional. The supported application subsets and acceptance tests must be defined in later implementation plans.
 
 - **POSIX/Linux user-space compatibility (candidate P1/P2):** evaluate a narrow POSIX API and Linux syscall compatibility layer for porting applications. Linux kernel modules and drivers are explicitly out of scope. A Linux application may require more than POSIX: Linux-specific syscalls, procfs semantics, namespaces, epoll, io_uring, graphics and audio interfaces may require individual work.
 - **Windows PE/Win32 compatibility (candidate P2):** investigate a user-mode PE loader and Win32 API implementation inspired by Wine's compatibility approach. Native x86-64 machine instructions can run on the CPU, but executable loading alone is insufficient: Win32/NT user-mode APIs, synchronization, process/thread semantics, registry/configuration, filesystem, networking, graphics and installer behaviour must be implemented or adapted. Kernel-mode Windows drivers are not supported. No promise of universal .exe/.msi compatibility is made. A Wine-derived implementation cannot be assumed to work unchanged because its Unix host interfaces and dependencies may not exist on HIOS.
@@ -116,9 +117,11 @@ Risks and required controls:
 - compatibility APIs expand attack surface and may weaken isolation if they expose overly broad host interfaces;
 - transactional rollback must include metadata and service state, not just file replacement.
 
-## Licensing and provenance
+## Licensing, source reuse and provenance
 
-No donor code is approved by this ADR. Wine, ReactOS, Darling, POSIX libraries, WASM runtimes and other candidate projects require file-level license and dependency review, exact revision pinning, attribution and security assessment before import. macOS/Apple framework compatibility must not rely on redistributing proprietary Apple binaries or circumventing platform licensing.
+Windows, macOS/Darwin, Linux, BSD and other operating systems are full donor ecosystems for HIOS. **Direct code reuse is an approved engineering method**: HIOS may inspect, select, copy, adapt, port and integrate source files, substantial code sections or complete components from any donor OS when the exact rights permit it and the component fits the HIOS architecture. This includes Windows- and macOS-origin code; neither ecosystem is reference-only.
+
+This is not blanket approval to copy every file. For each imported or substantially adapted component, verify the exact source repository and immutable revision, file-level license and notices, copyright/patent/distribution obligations, dependency closure, provenance, security history, architecture assumptions and maintenance status. Record the import and local patches under docs/components/, preserve required notices, and add HIOS-specific tests and security review. Public availability alone does not establish reuse rights. Proprietary or restricted source may be used only with explicit authorization and applicable rights; do not obtain or redistribute unavailable proprietary code. Do not misrepresent provenance or license compatibility. Compatibility code remains isolated behind HIOS-owned interfaces and cannot import foreign kernel drivers or acquire ambient hardware/kernel authority.
 
 ## Migration and reversal
 
@@ -137,7 +140,7 @@ Start with native HIOS packages and a source-build-on-install workflow after ADR
 
 ## Acceptance gate
 
-The owner must explicitly accept or supersede this ADR before the package format, public HPM CLI, compatibility ABI or runtime is treated as a committed architecture. ADR-0002 and the security/driver/graphics ADRs remain independent prerequisites.
+The owner has accepted this ADR at the product/architectural direction level on 2026-12-30. That approval does not approve a concrete package format, public HPM CLI, repository trust protocol, build sandbox, transaction engine, compatibility ABI, foreign application runtime, or any individual donor import. Each security-critical or public interface requires its own specification, evidence and owner approval where appropriate. ADR-0002 is also accepted at the architectural-direction level; detailed Native ABI/IPC contracts remain a prerequisite for their dependent implementations. The security, driver and graphics ADRs remain independent.
 
 
 ## Owner-directed install-time compilation requirement — 2026-12-24
@@ -149,3 +152,16 @@ The default build profile must enable maximum practical debugging: full symbols,
 Builds must be isolated, resource-limited and provenance-bound to exact source, recipes, dependencies, compiler/toolchain and options. Package installation must not execute arbitrary privileged package-supplied scripts. A prebuilt remote binary is not the normal installation artifact. Any local build cache must be content-addressed and verified against the pinned inputs.
 
 This owner-directed requirement expands the proposed HPM design; it does not mean HPM or compile-on-install is already implemented. ADR-0006 remains PROPOSED until its complete design and acceptance gates are reviewed. See [the universal donor, security and source-build policy](../UNIVERSAL-DONOR-SECURITY-AND-SOURCE-BUILD-POLICY.md).
+
+## Owner acceptance — 2026-12-30
+
+**ACCEPTED — HIOS PROJECT OWNER.** The accepted direction is:
+
+1. **Native-first:** HIOS-native applications and HIOS-owned service interfaces are the primary system model. Foreign APIs are compatibility layers, not the trusted system foundation.
+2. **Compatibility is required long-term:** HIOS must eventually support selected application ecosystems from other operating systems, including Windows and macOS/Darwin, as well as selected POSIX/Linux and portable application targets. The work is deliberately staged for later; exact versions, application classes, coverage goals, compatibility tiers and milestones must be researched and accepted separately. No claim of universal .exe, .msi, .app, .pkg, Linux or POSIX compatibility is made.
+3. **Direct donor-code reuse is permitted:** code from Windows, macOS/Darwin and any other OS may be inspected, tested, copied, adapted, ported and integrated when file-level legal rights permit. This includes substantial code and complete components, not merely ideas or reference-only study. Every import must pass the project's exact-revision, licensing, provenance, dependency, security, architecture and maintenance gates, retain notices, and receive a component record and regression tests. Proprietary/restricted source without explicit rights is excluded.
+4. **HPM and source-first installation:** the system is intended to compile every installed program and component from authenticated, immutable, pinned source during installation, with the maximum practical debug/diagnostic profile. A content-addressed local build cache is acceptable only when it is verified against the complete source, patch, dependency, toolchain and option identity.
+5. **Safe installation:** builds run in an isolated, resource-bounded, capability-limited environment without Docker. Package-supplied privileged scripts are prohibited. Installation/update/removal must be transactional and recoverable across files, package metadata and relevant service state; single-file COW is not sufficient for system/package transactions.
+6. **Compatibility remains non-VM-based:** QEMU may be used for disposable development tests, but OS virtualization is not the normal compatibility architecture. Compatibility processes receive only brokered HIOS capabilities; foreign kernel drivers are not loaded.
+
+The approval is for these goals and constraints. Exact package/repository formats, signature and key-management details, HPM command syntax, compiler bootstrap implementation, sandbox construction, system-generation switching, executable formats, compatibility runtimes and target application matrices remain open technical work. The older text in this ADR describing compatibility targets as candidates records sequencing research; it must not be read as making long-term compatibility optional.
