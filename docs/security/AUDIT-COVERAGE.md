@@ -463,3 +463,26 @@ Final candidate tree: `addbcfd7dd840c91fcce02e59e833fc1df2318f9`. This inventory
 The source review needed for FS-10 must inspect every changed line and its call-chain/context; in particular: cache storage ownership and alias/bounds behaviour, invalidation ordering around all write/FLUSH failure paths, post-mount workspace lifetime, cache state transitions during unmount/remount/recovery, CSpace slot/quota arithmetic, grouped RX-frame rollback ordering, ELF page-boundary/W^X mapping, linker and validator agreement, and CI's exact-source image/provenance checks.
 
 The QEMU/OVMF and sanitizer passes are functional evidence only. They do not upgrade any file above to PASS 1 or AUDIT COMPLETE. Repository-wide audit remains **OPEN**.
+
+
+## 2026-12-30 — FS-09 rebased VFS client/file-manager candidate inventory
+
+Candidate branch: `feature/fs09-vfs-client-rebased-20261230`, based on FS-08-complete main. The following additions and integration changes are inventoried here; this register is not a security sign-off. Final review remains **PENDING** for every executable, test, build and workflow file.
+
+| Path | Blob SHA | Audit status |
+|---|---|---|
+| `services/vfs/include/hios_vfs_file_manager.h` | `7e8fabc9fe134209d871b562f0f545b681165d03` | NOT REVIEWED |
+| `services/vfs/include/hios_vfs_rpc_client.h` | `68dab1ddf771338e87dda18d38eb2034c136c71d` | NOT REVIEWED |
+| `services/vfs/include/hios_vfs_rpc_sel4_transport.h` | `b6e788bfbcbc496cb0bcbb40d7b5e8e9f3eda576` | NOT REVIEWED |
+| `services/vfs/src/hios_vfs_file_manager.c` | `f7de5ca600ee1d8f1532ce55ff52f5ffe5996475` | NOT REVIEWED |
+| `services/vfs/src/hios_vfs_rpc_client.c` | `884e96a4bbd81360a91e2da8e2dec7f1b9f791a8` | NOT REVIEWED |
+| `services/vfs/src/hios_vfs_rpc_sel4_transport.c` | `e8cbbcf1654c6c596805763faac4a50414244d56` | NOT REVIEWED |
+| `tests/c/hios_vfs_file_manager_test.c` | `3f13ad9026b509bbb41cf860df86ad985d01045e` | NOT REVIEWED |
+| `tests/c/hios_vfs_rpc_client_test.c` | `9c3a32bd6477aad164f73caf653f538fa055344d` | NOT REVIEWED |
+| `tests/c/hios_vfs_rpc_sel4_transport_test.c` | `bfbead040a968e74866442db3a05abfe45919a31` | NOT REVIEWED |
+| `tests/stubs/sel4/sel4.h` | `450592768658acc42ffe0c497e50209d5c3a1ee3` | NOT REVIEWED |
+| `services/storage/CMakeLists.txt` | `546e67423238a98bc49b0bd59c268ebafb72b810` | NOT REVIEWED |
+| `.github/workflows/hios-storage-host.yml` | `af544782c3c2a271c8218fa413ee86f15634c833` | NOT REVIEWED |
+| `docs/research/HIOS-FS-09-VFS-CLIENT-20261230.md` | `90ec638fba2c714f1cadb74b1518a782c15eb613` | documentation review pending |
+
+An engineering pass added defensive overlap checks and regression cases for the file-manager object/client, read destination/output, and seL4 transport/shared-page ranges. That targeted defect work does not replace line-by-line security review, live seL4 IPC qualification, or the global audit. Global audit remains **OPEN**.
