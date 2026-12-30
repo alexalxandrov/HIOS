@@ -58,7 +58,7 @@ FS-05 ext4/JBD2 read-only milestone (validated source checkpoint `60eb5830d24e2d
 - Exact-head Storage Host Core push [#52175491255](https://github.com/alexalxandrov/HIOS/actions/runs/52175150917) and PR [#52175498020](https://github.com/alexalxandrov/HIOS/actions/runs/52175157130): **PASS**. ASan/UBSan **PASS**; CMake/CTest **12/12 PASS**. Evidence: JBD2 `checks=129`; ext4 profile `checks=38`; ext4/journal read-only integration `checks=1176`; VFS backend `checks=25`.
 - Python host tests [#52175498028](https://github.com/alexalxandrov/HIOS/actions/runs/52175157121), Resource Accounting [#52175498142](https://github.com/alexalxandrov/HIOS/actions/runs/52175157064) and hosted-refinement workflow/lint [#52175498048](https://github.com/alexalxandrov/HIOS/actions/runs/52175157117): **PASS**. X64 proof checkpoint skipped. QEMU [#52175498087](https://github.com/alexalxandrov/HIOS/actions/runs/52175157119): bootstrap marker passed but Supervisor timeout/rollback fault injection still running. UEFI/OVMF [#52175498066](https://github.com/alexalxandrov/HIOS/actions/runs/52175157095): waiting for exact QEMU artifacts.
 
-**Progress:** FS-00 through FS-04 complete; FS-05 IN PROGRESS (bounded write-backend prototype host-validated, overall exit gate open). FS-06 through FS-10 not started. Count only fully closed phases until the next exit gate is accepted; no fractional overall percentage is claimed.
+**Historical progress snapshot (2026-12-27; superseded):** At that date FS-00 through FS-04 were complete and FS-05 was in progress. This is not the current status. The current 2026-12-30 phase status is recorded in the FS-08–FS-10 checkpoint near the top of this document and in the latest addenda below.
 
 ## 1. Goal and definition of done
 
@@ -386,7 +386,7 @@ FS-07 is closed on `main` at `ecbe71b1441a2dbf910c4bfdcbf3236f9c547278`. FS-08 h
 
 The live implementation inspection confirms that storage providers are synchronous and serialized and that the ext4 VFS adapter borrows a shared workspace under caller serialization. The initial FS-08 design therefore keeps one active backend operation at a time and proposes a fixed-capacity, caller-owned, read-through cache with explicit device-generation binding, invalidation, fail-closed error handling, deterministic tests and reproducible before/after benchmarks. It does not introduce concurrent writers, background writeback or physical-device access.
 
-**FS-08 status: IN PROGRESS — design committed; implementation, tests, benchmark and exact-head CI remain open.** FS-09 and FS-10 are not started. Do not count design-only work as a completed phase.
+**Historical FS-08 start snapshot (2026-12-30, superseded):** FS-08 was then beginning with design committed and implementation still open. Its later bounded implementation and acceptance are recorded in the current FS-08–FS-10 checkpoint near the top of this document.
 
 
 ### PR #127 acceptance addendum — 2026-12-30

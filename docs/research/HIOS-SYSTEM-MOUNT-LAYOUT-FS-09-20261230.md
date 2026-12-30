@@ -110,7 +110,7 @@ All image creation, formatting and fault tests must use synthetic or disposable 
 
 The status above supersedes the original 2026-12-30 implementation-boundary bullets. The VFS RPC client and UI-independent file-manager model are now in `main` through PR #125. This closes only the client/model code increment, not the complete FS-09 criterion. The test transport remains a host shim, and the desktop shell/launcher remains an event producer rather than a process manager.
 
-The next implementation slice requires owner acceptance of the minimum native process/IPC contract (ADR-0002) and application/package/install architecture (ADR-0006). The project policy requires every installed program and component to be built from authenticated, pinned source in a bounded isolated build; the older binary-first wording in ADR-0006 must be reconciled with that policy before the package transaction is implemented.
+The next implementation slice requires owner acceptance of the minimum native process/IPC contract (ADR-0002) and application/package/install architecture (ADR-0006). ADR-0006 now records the owner-directed source-first, compile-on-install policy for every installed component, using authenticated pinned source in a bounded isolated build. That policy is a requirement, not an implemented installer; the remaining HPM manifest, package transaction, sandbox, recovery and system-generation switch still require design and implementation.
 
 
 ### Bounded single-file save semantics
