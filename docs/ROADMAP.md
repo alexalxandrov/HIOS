@@ -1,8 +1,23 @@
-## 2026-12-27 — FS-00 completed; FS-01 next
+## 2026-12-27 — FS-04 comparison and proposed ADR ready; owner decision pending
+
+Implementation branch: `feature/fs01-isolated-vfs-20261227`. Executable evidence remains anchored to `dd1d81a72d63f295eca6fcafe8b59f57c10a374c`; this FS-04 commit changes documentation/research only.
+
+- FS-00 through FS-04 phase exit gates are complete.
+- ADR-0012, [Writable filesystem format and volume-role strategy](adr/0012-writable-filesystem-format.md), is **PROPOSED — NOT ACCEPTED**.
+- Detailed comparison: [HIOS writable filesystem format comparison](research/HIOS-WRITABLE-FILESYSTEM-FORMAT-COMPARISON-20261227.md).
+- Proposed role split: FAT32 remains read-only for boot/interchange; littlefs is a candidate for small isolated system state; the primary desktop root remains open between HIOS-native CoW and an ext4 feature subset; Btrfs remains research-only for the initial writable release.
+- FS-05 implementation is not authorized until the project owner accepts ADR-0012 and the exact candidate/feature/licensing scope.
+
+FS-03 host/QEMU/UEFI evidence remains: Storage Host Core [#52155907693](https://github.com/alexalxandrov/HIOS/actions/runs/52155907693), Resource Accounting [#52155907701](https://github.com/alexalxandrov/HIOS/actions/runs/52155907701), Python [#52155907750](https://github.com/alexalxandrov/HIOS), QEMU [#52155907702](https://github.com/alexalxandrov/HIOS/actions/runs/52155907702) and UEFI/OVMF [#52155907802](https://github.com/alexalxandrov/HIOS/actions/runs/52155907802): all passed at exact executable checkpoint `dd1d81a`.
+
+**Overall filesystem roadmap: approximately 45%** (five completed phases out of eleven, equal-phase estimate).
+---
+
+## 2026-12-27 — FS-00 through FS-02 complete; FS-03 in progress
 
 The storage/VFS baseline audit and dedicated Storage Host Core CI gate are merged in `617258e75e6025c930a5b00c8ef3f5842f495130`. Storage Host Core passed on push run [#52109452756](https://github.com/alexalxandrov/HIOS/actions/runs/52109452756) and PR run [#52109500775](https://github.com/alexalxandrov/HIOS/actions/runs/52109500775), covering block/GPT, ext2, VFS path/RPC, FAT32/FatFs, ASan/UBSan and CMake/CTest.
 
-The next filesystem work package is FS-01: move VFS receive/dispatch/reply from Bootstrap into the dedicated, single-threaded service TCB required by accepted ADR-0009. The permanent writable filesystem format remains unselected and requires owner acceptance before implementation.
+FS-03 is in progress: define and implement the isolated block-service contract, including image-backed READ/WRITE/FLUSH semantics, device/volume identity, bounds, authorization, ordering, fault injection and durability reporting. Physical controller access remains outside scope. The permanent writable filesystem format remains unselected and requires owner acceptance before implementation.
 
 ---
 

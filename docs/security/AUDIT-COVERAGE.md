@@ -6,6 +6,98 @@ Ledger created: 2026-12-24.
 
 This ledger tracks code, tests, build logic, CI and other executable/configuration inputs. A "PASS 1" means only that an initial manual read was completed; it is **not** a security approval. "PARTIAL" is not complete line coverage. Every changed file or line range must be re-reviewed. Third-party seL4 sources and external toolchain inputs are tracked separately by their immutable source-lock/provenance records and must also be included in the broader supply-chain audit.
 
+## 2026-12-30 — FS-01–FS-06 candidate code inventory (PR #120)
+
+PR #120 adds the bounded isolated writable VFS/storage implementation and its validation infrastructure. The exact source SHA used for the FS-06 runtime acceptance is `2989fe90dba6cd7b18aa1433a580e854b33a6a56`; the branch tip at inventory capture is `7490f13bd66e26a6684e3d05f18e846ed16b989b` (documentation-only commits after the tested source).
+
+**This inventory is not a security review.** Every executable, test, build and CI file changed by PR #120 is listed below with its exact branch blob SHA and byte size. Each is `NOT REVIEWED` for final security sign-off in this audit checkpoint. Functional tests, sanitizer runs and emulator boots do not replace line-by-line review, threat-driven analysis or finding disposition. This preserves the repository-wide audit-open status.
+
+| Path | Change | Blob SHA | Bytes | Audit status |
+|---|---|---|---:|---|
+| `.github/workflows/hios-bootstrap-qemu.yml` | modified | `dc692322402fcbcecacb323243ef27019178ea36` | 50598 | NOT REVIEWED |
+| `.github/workflows/hios-storage-host.yml` | modified | `31bfef94d808931c2afccd821c028c21c30dc947` | 19496 | NOT REVIEWED |
+| `.github/workflows/hios-uefi-grub-ovmf.yml` | modified | `3ddec3ad9b4a4e28109eed5165a888f3b9a39fb4` | 56961 | NOT REVIEWED |
+| `.github/workflows/python-tests.yml` | modified | `b39a6aaa5056cbd35ad893a7ae2335276442b48b` | 11305 | NOT REVIEWED |
+| `bootstrap/CMakeLists.txt` | modified | `6b498dfe345c4f1afe54f8376ba63aab0f256b15` | 5590 | NOT REVIEWED |
+| `bootstrap/child/CMakeLists.txt` | modified | `5a66c475aa25ac4b126f0215828b1a9b551f515f` | 4164 | NOT REVIEWED |
+| `bootstrap/child/child.ld` | modified | `d4a7eeaa4b363665af7153fa34f22eb3ae042389` | 2624 | NOT REVIEWED |
+| `bootstrap/child/freestanding/stdint.h` | modified | `8ea365cf244081ffd3346019adae299bd1dafe10` | 787 | NOT REVIEWED |
+| `bootstrap/child/freestanding/string.c` | added | `8c6412570ddd6985b14cf5d7fd7d11fd1181b43d` | 1555 | NOT REVIEWED |
+| `bootstrap/child/freestanding/string.h` | added | `cabbd48b83a252fbe9ace02dd910a6d4836e60c9` | 478 | NOT REVIEWED |
+| `bootstrap/child/hios_block_service_tcb.c` | added | `385589811abe7dcae184023e4621c009db3dc930` | 33823 | NOT REVIEWED |
+| `bootstrap/child/hios_fs_service.c` | added | `d298c50a6b479d414884fe68569ec0021ce220e2` | 35246 | NOT REVIEWED |
+| `bootstrap/child/hios_fs_service.h` | added | `5af0a77d82107c9aa011ff4b95b8a29addf2e714` | 641 | NOT REVIEWED |
+| `bootstrap/child/hios_fs_service_proxy.c` | added | `00f307c194526ccbb0da786339bc2787efcfbc4e` | 6746 | NOT REVIEWED |
+| `bootstrap/child/hios_resource_accounting.c` | modified | `a2137d2676aeef14c83f80690dbdc4fef2492463` | 4918 | NOT REVIEWED |
+| `bootstrap/child/hios_supervisor_state.c` | modified | `35a44daf8f1d9ff7052fd2e91d9b55442acc1e82` | 11220 | NOT REVIEWED |
+| `bootstrap/child/hios_vfs_service.c` | modified | `efe5827f356e7a5149eb95055ee81aa333d468c3` | 18444 | NOT REVIEWED |
+| `bootstrap/child/hios_vfs_service.h` | added | `008a5ac1628c681ba1e279d189ce407778b7deb0` | 289 | NOT REVIEWED |
+| `bootstrap/child/payload.c` | modified | `25707b627914c82f2a67e0fb5e60da864eee849f` | 45415 | NOT REVIEWED |
+| `bootstrap/include/hios_block_service_tcb.h` | added | `c64f685868c523d72028fcb950802a7bb8623079` | 2925 | NOT REVIEWED |
+| `bootstrap/include/hios_fs_service_rpc.h` | added | `3108da8cafc9608098cdcf300439a4e68f41dda7` | 1881 | NOT REVIEWED |
+| `bootstrap/include/hios_resource_accounting.h` | modified | `c2d0b63101c709b9699f0b24fcb512f54f9bd7b5` | 2316 | NOT REVIEWED |
+| `bootstrap/include/hios_rollback.h` | modified | `cf04749d2da9cb5eac5e922516d60a8203a1bb27` | 3381 | NOT REVIEWED |
+| `bootstrap/include/hios_supervisor_state.h` | modified | `a30ece5df7e09ca368d44bfa378d19cf829a794b` | 3382 | NOT REVIEWED |
+| `bootstrap/include/hios_vfs_rpc_transport.h` | modified | `811e77f55e54b38a7268fac4d1c93e348ce02533` | 1732 | NOT REVIEWED |
+| `bootstrap/src/hios_elf.c` | modified | `0c3367b25188686bee463d0113ab52841fc7311f` | 8610 | NOT REVIEWED |
+| `bootstrap/src/hios_rollback.c` | modified | `7632d26f71e52cb1958697dc0b71338743b1a138` | 7105 | NOT REVIEWED |
+| `bootstrap/src/main.c` | modified | `4a779997d634f32f5ac6a71a724e77fb5dc03fdf` | 436127 | NOT REVIEWED |
+| `services/storage/CMakeLists.txt` | modified | `5c7659b9fc10411c5934c048f5c0d37197f08424` | 10333 | NOT REVIEWED |
+| `services/storage/include/hios_block_service.h` | added | `0ef73b4c1207356f64c75902fde7ca07ac5575b4` | 6708 | NOT REVIEWED |
+| `services/storage/include/hios_block_service_client.h` | added | `4320bf701b8b7ad41d6838aa7ab9f106d228f4b0` | 2358 | NOT REVIEWED |
+| `services/storage/include/hios_block_service_rw_client.h` | added | `6f009dc337788f92ad0323cf7655aef12337bf53` | 1683 | NOT REVIEWED |
+| `services/storage/include/hios_ext4.h` | added | `b6da95a66ae134dc84c6faac72e33589fa915887` | 15574 | NOT REVIEWED |
+| `services/storage/include/hios_ext4_write.h` | added | `d6299e3eae583160724cf5c33ee8586579d85789` | 9386 | NOT REVIEWED |
+| `services/storage/include/hios_jbd2.h` | added | `b587827726cb3269a57dd2a057dc1f1d29b08410` | 7499 | NOT REVIEWED |
+| `services/storage/src/hios_block_service.c` | added | `091fc187631319f6c358623b6b1d39da7275cadb` | 20281 | NOT REVIEWED |
+| `services/storage/src/hios_block_service_client.c` | added | `c5642f83b7052089cb34d8d49d55c610cbc125a8` | 6777 | NOT REVIEWED |
+| `services/storage/src/hios_block_service_rw_client.c` | added | `a12791ebf491e239cb12d5dd5b8c9053bd1d5e1f` | 6462 | NOT REVIEWED |
+| `services/storage/src/hios_ext4.c` | added | `233e937581bd52e32afe4597d76312b16f70df66` | 92603 | NOT REVIEWED |
+| `services/storage/src/hios_ext4_format.c` | added | `b30d495970bf9d081d068dad53927201745b530a` | 14819 | NOT REVIEWED |
+| `services/storage/src/hios_ext4_write.c` | added | `c0b351bb152d8b8d2675dc02b7b30190e0f2b542` | 98150 | NOT REVIEWED |
+| `services/storage/src/hios_jbd2.c` | added | `36a8ccd77ba1ad0a0159a5766d62a9dfe3e98e6d` | 35374 | NOT REVIEWED |
+| `services/vfs/include/hios_vfs.h` | modified | `d79c842ffa01b49a25887993a6b9a4f5e7dbc9f8` | 2600 | NOT REVIEWED |
+| `services/vfs/include/hios_vfs_backends.h` | modified | `076da46757ceb7631884fae513cc3c7909e94162` | 393 | NOT REVIEWED |
+| `services/vfs/include/hios_vfs_ext4_backend.h` | added | `b564f2ee049353de4c409854655c2dd2c09530c9` | 2699 | NOT REVIEWED |
+| `services/vfs/include/hios_vfs_namespace.h` | modified | `9823a5d858caf29546b92aff59a9eda6887df4ee` | 10171 | NOT REVIEWED |
+| `services/vfs/include/hios_vfs_recovery_capture.h` | added | `9473bcef099940c6e923c5bd44f89f0deceeac95` | 1175 | NOT REVIEWED |
+| `services/vfs/include/hios_vfs_recovery_replay.h` | added | `7d0778f48e933c832f3a9f53991d2668d2220186` | 2025 | NOT REVIEWED |
+| `services/vfs/include/hios_vfs_recovery_store.h` | added | `3f33fa35854f29e810856409e22adc2da12d3c30` | 3663 | NOT REVIEWED |
+| `services/vfs/include/hios_vfs_rpc.h` | modified | `f464ca7b51571f842a2d2493aab8c6e674bd2cac` | 7586 | NOT REVIEWED |
+| `services/vfs/src/hios_vfs.c` | modified | `1742a8796802e66e2dd9da5f1938e0b0aff2bc0b` | 6591 | NOT REVIEWED |
+| `services/vfs/src/hios_vfs_ext2_backend.c` | modified | `d0753e1895861ec2d022ad7c7e1065f4e2a2091b` | 5876 | NOT REVIEWED |
+| `services/vfs/src/hios_vfs_ext4_backend.c` | added | `e2e3280726bf83e43be426c6b61a8d136e58094c` | 27379 | NOT REVIEWED |
+| `services/vfs/src/hios_vfs_internal.h` | added | `0eddb9463333c746d75e49fc87bedaaf456d9dd2` | 1831 | NOT REVIEWED |
+| `services/vfs/src/hios_vfs_namespace.c` | modified | `065d717492d777bfbfd41f6598aa8fffdafb2c25` | 34259 | NOT REVIEWED |
+| `services/vfs/src/hios_vfs_recovery_capture.c` | added | `cf4b112e5d0d2dbf2d8acd9d1dc98ca1cf0cdbc4` | 9634 | NOT REVIEWED |
+| `services/vfs/src/hios_vfs_recovery_replay.c` | added | `65f0d403bda97606dded7a1324efca88546f3182` | 12430 | NOT REVIEWED |
+| `services/vfs/src/hios_vfs_recovery_store.c` | added | `99b8ee6d677577378c794fbc609f3c7f245a3870` | 9476 | NOT REVIEWED |
+| `services/vfs/src/hios_vfs_rpc.c` | modified | `e2d54a1183ace9d218727e9cecfe62800840b55b` | 35060 | NOT REVIEWED |
+| `tests/c/hios_block_image_file_test.c` | added | `0145fdf0bc44a44900cfb7949ba5375653db7f40` | 12932 | NOT REVIEWED |
+| `tests/c/hios_block_service_client_test.c` | added | `af8ebb2f1197eb08dff507352a06e0f349b7a0d2` | 4896 | NOT REVIEWED |
+| `tests/c/hios_block_service_rw_client_test.c` | added | `6d7e1c6e766aae0752e9c6387b785ffd5097bbd8` | 3798 | NOT REVIEWED |
+| `tests/c/hios_block_service_test.c` | added | `42cec5ba5c32bb91253443307b06bf9b2c4ea11b` | 17593 | NOT REVIEWED |
+| `tests/c/hios_elf_test.c` | modified | `38748e1f77af6621d0b9179a1645780b2c02d44c` | 6442 | NOT REVIEWED |
+| `tests/c/hios_ext4_format_test.c` | added | `3ff633189008ba20f6c2ce18a170b8c50ac73302` | 13923 | NOT REVIEWED |
+| `tests/c/hios_ext4_profile_test.c` | added | `ce700233d069f00d53ae0f7847a5438ededd2538` | 12352 | NOT REVIEWED |
+| `tests/c/hios_ext4_readonly_test.c` | added | `3cbaff55dd7a8e3555a06aa165ea0d8dcb0c91ff` | 76581 | NOT REVIEWED |
+| `tests/c/hios_ext4_write_test.c` | added | `0a205657cab5f357c7de57cadcc5a1dd8bd7e10b` | 70529 | NOT REVIEWED |
+| `tests/c/hios_fatfs_test.c` | modified | `a6dc8ff5f943ec12ac2e13dc671bac6dc7d25308` | 15870 | NOT REVIEWED |
+| `tests/c/hios_jbd2_test.c` | added | `3fb75cc3300f9428ac51ef6597094624aa9f8f38` | 47771 | NOT REVIEWED |
+| `tests/c/hios_resource_accounting_test.c` | modified | `3d5c82fc70bde7041ade82397d4483fa9d32c43d` | 22270 | NOT REVIEWED |
+| `tests/c/hios_rollback_test.c` | modified | `848fb17ec3eb8879d649639f516dad642b51f95b` | 17946 | NOT REVIEWED |
+| `tests/c/hios_supervisor_state_test.c` | modified | `432048ea2a484b4ee4ca5dfa17f4dc4074d2b002` | 15070 | NOT REVIEWED |
+| `tests/c/hios_vfs_ext4_backend_test.c` | added | `e485434d78f3dff2025d4247ec642319809f882c` | 7653 | NOT REVIEWED |
+| `tests/c/hios_vfs_recovery_store_test.c` | added | `4f15581b60ce99666a5a35ca0aa7a1efc6000859` | 9555 | NOT REVIEWED |
+| `tests/c/hios_vfs_rpc_test.c` | modified | `fa631e321601ce380babddad9b73213866db6393` | 26940 | NOT REVIEWED |
+| `tests/c/hios_vfs_rw_rpc_test.c` | added | `44f37ceccd31cdc95eaf9878d06f3e8939232e6d` | 21768 | NOT REVIEWED |
+| `tests/c/hios_vfs_test.c` | modified | `502735ed9067703ed41bd4dc7cd50fc98ad2263b` | 30935 | NOT REVIEWED |
+| `tests/test_hios_child_elf.py` | modified | `5a6bbb67deeefb2a4bf1cf2b3777c816e783f812` | 5585 | NOT REVIEWED |
+| `tools/hios_ext4_offline.c` | added | `92c32f048441b9099e5fa3c82621ab79288e11df` | 14697 | NOT REVIEWED |
+| `tools/verify_hios_child_elf.py` | modified | `8b0525595d713ef2fcb94dd32cc04f6ebea3bf99` | 6675 | NOT REVIEWED |
+
+Revisit every row against the post-merge `main` blob and record exact reviewed line ranges, methods/tools/versions, findings, remediation commits and residual risks before assigning any `PASS 1` or `AUDIT COMPLETE` status.
+
 ## Status definitions
 
 - **NOT REVIEWED** — no audit work recorded.

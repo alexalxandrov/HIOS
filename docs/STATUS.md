@@ -1,3 +1,134 @@
+## 2026-12-30 — FS-06 capability-safe writable VFS: COMPLETE
+
+Implementation branch: `feature/fs01-isolated-vfs-20261227`.  
+Validated exact source SHA: `2989fe90dba6cd7b18aa1433a580e854b33a6a56`.  
+Draft PR: [#120](https://github.com/alexalxandrov/HIOS/pull/120) (still open and not merged into `main`).
+
+### Delivered and runtime-verified
+
+- VFS, FS and Block execute in isolated service TCBs with dedicated CSpace/VSpace and bounded IPC pages. The FS TCB receives a separate Block READ+WRITE+FLUSH capability; recovery access is sealed/revoked before the resident writer session is enabled.
+- VFS sessions are badge-bound and generation-bound. Read-only mutation is denied; peer-session handles are rejected; replay/stale requests are rejected; revocation closes handles and the namespace is unmounted during teardown.
+- The FS TCB keeps filesystem parsing and ext4/JBD2 writer state out of the VFS TCB. Writable operations are routed through the private FS RPC page and dedicated Block endpoint.
+- The live mutation matrix passes: CREATE, WRITE, APPEND, TRUNCATE, RENAME, UNLINK, MKDIR, RMDIR, two SYNC barriers, clean unmount/remount and readback. The runtime serial includes `HIOS_FS06_RUNTIME_CREATE_WRITE_READ_SYNC_REMOUNT_PASS` and `HIOS_FS06_RUNTIME_MUTATION_MATRIX_PASS create=1 write=1 append=1 truncate=1 rename=1 unlink=1 mkdir=1 rmdir=1 sync=2`.
+- The same serial evidence confirms `HIOS_FS_SERVICE_READY recovery_replayed=1 backend_mounted=1`, `HIOS_FS_WRITABLE_EXT4_BACKEND_READY`, VFS isolated/multi-client/replay/revocation markers and `HIOS_BLOCK_SERVICE_TCB_PASS ... cleanup=1 resources_zero=1`.
+
+### Exact-head evidence — all runs used source SHA `2989fe90dba6cd7b18aa1433a580e854b33a6a56`
+
+- QEMU [#52743924381](https://github.com/alexalxandrov/HIOS/actions/runs/52743924381): **PASS** — ten independent cold boots; FS-06 mutation matrix in all ten cold-boot serial logs; Supervisor timeout/rollback fault-injection stage passed.
+- UEFI/GRUB2/OVMF [#52743924285](https://github.com/alexalxandrov/HIOS/actions/runs/52743924285): **PASS** — exact-source GPT/FAT32 image provenance; ten independent OVMF cold boots; FS-06 mutation matrix in all ten cold-boot serial logs; GOP framebuffer and PS/2 input acceptance passed.
+- Storage Host Core [#52743924328](https://github.com/alexalxandrov/HIOS/actions/runs/52743924328): **PASS**, including sanitizer and CMake/CTest stages.
+- Python host tests [#52743924361](https://github.com/alexalxandrov/HIOS/actions/runs/52743924361): **PASS**.
+- Resource Accounting [#52743924332](https://github.com/alexalxandrov/HIOS/actions/runs/52743924332): **PASS**.
+- seL4 17.0.0 hosted refinement workflow [#52743924269](https://github.com/alexalxandrov/HIOS/actions/runs/52743924269): **PASS**. Its X64 formal-proof checkpoint was skipped; no formal-verification claim is made.
+
+### Scope and limitations
+
+The runtime test volume is a bounded disposable 96KiB RAM-backed ext4 image with a separate RAM durable snapshot. This proves the bounded RPC/Block/FS integration and FLUSH/remount behavior in the emulator; it does not establish persistence after destruction of the RAM backing, general-purpose ext4 compatibility, physical-disk/NVMe support, power-loss qualification or production readiness. The bounded FS-05 format and unsupported-feature limits remain in force. No physical disk, DMA/IRQ/MMIO/PCI, EFI partition or firmware operation was performed.
+
+**FS-06 exit gate: COMPLETE** for the declared bounded HIOS runtime profile. Next phase: **FS-07 — durability, recovery and consistency tooling**. The draft PR remains unmerged.
+
+---
+
+## 2026-12-29 — FS-06 implementation checkpoint (historical; superseded by the 2026-12-30 COMPLETE record)
+
+Implementation branch: `feature/fs01-isolated-vfs-20261227`.  
+Latest source head reviewed: `2620f42a9fe018aa348d77ae20cc94a29cb7be27`.  
+Draft PR: [#120](https://github.com/alexalxandrov/HIOS/pull/120) (open; not merged; title still reflects FS-01–FS-05).
+
+### Implemented in the runtime path
+
+- The Block TCB now maps a bounded disposable 96KiB volatile RAM volume and a separate 96KiB durable image. Its provider accepts arbitrary in-range 512-byte sector reads/writes; FLUSH copies the complete volatile image to the durable image. Physical disks and device MMIO are not involved.
+- The Block TCB issues a dedicated VFS writer session with READ+WRITE+FLUSH+INFO rights, separate from the read-only VFS session and the temporary recovery session. It is reached through a distinct endpoint and badge `0xf40`.
+- FS CSpace owns distinct slots for read (7), recovery (8) and writer (9). Recovery is sealed/revoked before the writer transport is initialized. The FS service uses the post-recovery read session for reads and the dedicated writer session for writes/FLUSH.
+- The child payload links `hios_ext4_write.c`. The isolated FS TCB initializes `hios_vfs_ext4_backend_init_rw()` with private writer workspace (16KiB), two independent bounded JBD2 plan arrays and a replacement buffer (4KiB), each mapped only in the FS VSpace.
+- FS RPC SYNC now clears its path fields, runs the ext4/JBD2 sync barrier, unmounts, reopens the journal reader, performs a clean remount and reinitializes the writable backend.
+- QEMU client test code now exercises CREATE → OPEN_WRITE → WRITE → CLOSE → SYNC/remount → OPEN_READ/READ-back. A separate read-only VFS client attempts CREATE and must receive `PERMISSION_DENIED`. Replay and peer-session denial tests remain in the same bounded endpoint run.
+
+### Exact-head CI and remaining exit gate
+
+- At `2620f42a9fe018aa348d77ae20cc94a29cb7be27`, Python/Host Tests [#52589290200](https://github.com/alexalxandrov/HIOS/actions/runs/52589290200), Resource Accounting [#52589289926](https://github.com/alexalxandrov/HIOS/actions/runs/52589289926), and seL4 refinement workflow [#52589289923](https://github.com/alexalxandrov/HIOS/actions/runs/52589289923) report **PASS**. The X64 formal-proof checkpoint is not claimed.
+- Exact-head Storage Host Core [#52589289927](https://github.com/alexalxandrov/HIOS/actions/runs/52589289927), QEMU [#52589289952](https://github.com/alexalxandrov/HIOS/actions/runs/52589289952), and UEFI/OVMF [#52589289957](https://github.com/alexalxandrov/HIOS/actions/runs/52589289957) were still running when this entry was refreshed.
+- The QEMU workflow now requires the writer-session, writable-backend, remount, create/write/readback and read-only-denial markers. A green boot marker alone is insufficient; the exact runtime markers and ten cold boots must pass.
+- The implementation remains deliberately bounded to the seeded 96-block, one-group ext4 RAM image and the FS-05 writer profile (root-level files; up to four 1KiB data blocks per file). This does not claim general-purpose ext4 compatibility, hardware storage support, power-loss persistence across destruction of the Block TCB's RAM backing, or formal verification.
+- The Block/FS integration runs from the normal boot's resident-Supervisor lifecycle through the Block Service experiment, which launches the VFS and FS TCBs with the delegated Block grant. The earlier fixture-only Supervisor cycles still run without a Block grant; the FS runtime acceptance is the subsequent supervised Block-backed cycle.
+
+**FS-06 status: IN PROGRESS — not closed yet.** Close only after the exact-head Storage Host Core, QEMU and UEFI workflows pass and the required runtime markers prove the writable VFS path, durable FLUSH, clean remount/readback, read-only client denial, replay rejection, revocation and teardown. Scope remains disposable QEMU/RAM only; no physical disk, NVMe, DMA/IRQ/MMIO/PCI, EFI or firmware operation is part of this phase.
+
+---
+
+## 2026-12-29 — FS-05 bounded ext4/JBD2 backend: COMPLETE
+
+Implementation branch: `feature/fs01-isolated-vfs-20261227`.  
+Exact tested branch HEAD: `6c4db702987cb43c569cd57926981867ebf7db75`.  
+Draft PR: [#120](https://github.com/alexalxandrov/HIOS/pull/120) (not merged).
+
+- **FS-05: COMPLETE (100% phase gate for the declared bounded profile).** The selected HIOS-owned ext4/JBD2 formatter, multi-group allocation, bounded file/directory mutation, durable sync, clean unmount/remount, offline `check|recover`, and runtime VFS recovery-before-mount are implemented.
+- **Format:** 1KiB ext4 blocks; internal 1,024-block (1MiB) JBD2 v2 journal; supported ext4 masks compat HAS_JOURNAL (0x0004), incompat FILETYPE|EXTENTS (0x0042), ro-compat SPARSE_SUPER (0x0001); unsupported features fail closed.
+- **Geometry:** source ceiling 4,096 groups × 8,192 blocks (approximately 32GiB, 32-bit block addressing). Hosted geometry validation exercises 65 groups / 545,260,544 bytes using sparse/counting callbacks; it is not a full 545MiB or 32GiB stress format/check.
+- **Mutation boundary:** root-level regular files, one contiguous extent of up to four 1KiB blocks (4KiB per file), create/COW overwrite/append/shrink truncate/unlink/rename; root child-directory create/empty remove. Nested trees, multi-extents, sparse files, hard/symlinks, permission/ownership changes and concurrent writers remain unsupported.
+- **Durability/recovery:** ordered data, JBD2 commit/checkpoint and explicit Block Service FLUSH barriers; fault-injected write/FLUSH recovery tests; runtime VFS captures/revalidates/replays committed journal records through a dedicated recovery capability before clean mount. Recovery state is private to VFS (4KiB frame, 3,960 bytes / 192 entries).
+- **Offline tools:** `hios-ext4-offline check IMAGE` is read-only; `hios-ext4-offline recover IMAGE` replays a recovery-required regular-file image and verifies the clean result.
+- **Exact-head Storage Host Core [#52501019840](https://github.com/alexalxandrov/HIOS/actions/runs/52501019840): PASS** — ASan/UBSan, CMake/CTest **19/19**, including ext4 format/write, offline check/recover and VFS recovery-store targets; `e2fsck -fn` 1.47.2 passed the exported disposable images without repair.
+- **Exact-head QEMU [#52501019906](https://github.com/alexalxandrov/HIOS/actions/runs/52501019906): PASS.** **UEFI/GRUB2/OVMF [#52501019831](https://github.com/alexalxandrov/HIOS/actions/runs/52501019831): PASS.**
+- **Python [#52501019836](https://github.com/alexalxandrov/HIOS/actions/runs/52501019836) and Resource Accounting [#52501019837](https://github.com/alexalxandrov/HIOS/actions/runs/52501019837): PASS.** Hosted refinement/lint [#52501019881](https://github.com/alexalxandrov/HIOS/actions/runs/52501019881): PASS; its X64 proof checkpoint was **SKIPPED**, so no formal-proof claim is made.
+- **FS roadmap overall: 54.55% (6 of 11 phases complete).** This is phase-deliverable progress, not production readiness, physical hardware qualification, full-ext4 compatibility or formal verification.
+- **Deferred by design:** client-visible writable VFS RPC/handle rights/session quotas are FS-06; broader namespace/filesystem support, adversarial fuzzing and performance qualification are later work. No physical disk, NVMe, PCI/MMIO, IRQ, DMA/IOMMU, EFI partition, firmware or owner-machine configuration was accessed or changed.
+
+**FS-05 exit gate: COMPLETE for the documented bounded HIOS profile.** The feature remains in draft PR #120 and has not been merged into `main`.
+
+
+---
+
+## 2026-12-28 — historical FS-05 checkpoint (superseded by the 2026-12-29 close-out)
+
+Implementation branch: `feature/fs01-isolated-vfs-20261227`.  
+Latest executable source head with multi-group write tests passing: `a105ead719c5e544b9cba2e720b2377ccec07f80`.  
+Draft PR: [#120](https://github.com/alexalxandrov/HIOS/pull/120) (open; not merged).
+
+- **ADR-0012: ACCEPTED by the project owner (2026-12-27).** One primary ext4 volume for HIOS root/system/state/apps/package/user data; separate EFI System Partition remains FAT32; HIOS FAT32 access remains read-only; littlefs rejected; donor code reviewed case by case.
+- **FS-00–FS-04: COMPLETE** at their documented audit, service-prototype, VFS-contract and owner-decision gates.
+- **FS-05: IN PROGRESS (70% engineering estimate; exit gate not yet met).** The HIOS-owned formatter supports up to 64 groups (512MiB at 1KiB blocks). The JBD2 writer now supports root-level create/unlink where the inode and one data block are allocated within the same selected group; each file remains limited to one 1KiB block. A two-group fixture forces allocation into group 1, then verifies create, remount/readback and unlink. Storage Host Core #52375019494 passed ASan/UBSan and CMake/CTest, including 523 writer checks, 7 FLUSH fault boundaries and 19 write fault boundaries. Runtime VFS still does not retain/replay a sealed journal snapshot before mounting a real journaled volume; its Block Service grant remains READ+INFO only. Broader file/directory mutation and standalone offline recovery tooling remain open.
+- **Exact-head QEMU #52276735719: PASS** on `564f3d754d0c5aada37819fd97a64c6bc754c823`. Child ELF linked inside the fixed eight-page RX window; **10/10 independent cold starts** passed; Supervisor timeout/rollback fault injection passed. Runtime markers prove the VFS TCB used badge `0xd20`, READ-only session rights, two Block Service reads, and the ext4 probe accepted the expected 1-KiB block size, two-block geometry, one group and feature masks.
+- **Exact-head UEFI/GRUB2/OVMF #52276735695: PASS** on the same source SHA. Exact-source removable GPT/FAT32 image and provenance passed; **10/10 independent OVMF cold boots** passed; GOP banner write/readback verified all 588 pixels.
+- **Exact-head Storage Host Core #52276735654: PASS.** ASan/UBSan passed; CMake/CTest **14/14 PASS**. Test evidence includes Block Service client adapter 20 checks, ext4 read-only 1250 checks, JBD2 superblock 185 checks, VFS ext4 backend 25 checks and recovery store 23 checks/3916 bytes/192-entry capacity.
+- **Exact-head Resource Accounting #52276735610, Python #52276735878 and hosted refinement workflow #52276735625: PASS.** The X64 proof checkpoint in the hosted refinement workflow was skipped; this is not formal-verification evidence.
+- **VFS Block Service authority:** the VFS child CSpace slot 7 contains a separately minted endpoint capability carrying badge `0xd20`; the corresponding Block Service session grants READ only. The Block TCB keeps this session distinct from root's full-rights `0xb10` session and root's READ-only `0xc10` session. Bootstrap reserves rollback actions only for the actual VFS child slots 1 and 7; the dependency graph includes both.
+- **Runtime ext4 probe scope:** the QEMU RAM provider exposes a four-sector disposable fixture. Its sector at LBA 2 contains a minimal ext4 superblock; VFS reads two sectors via the isolated Block Service and invokes the real HIOS `hios_ext4_probe()`. This fixture is deliberately **not a mountable filesystem image**. It proves the in-domain parser/transport path, not a mounted volume.
+- **Still outstanding:** the VFS namespace still mounts its deterministic fixture backend. The runtime ext4 volume is not yet mounted through `hios_vfs_ext4_backend`, and normal VFS STAT/OPEN/READ/READDIR do not yet traverse ext4. The live VFS probe does not read a JBD2 journal or populate the recovery store from a mounted volume. Committed bitmap-update interpretation, cross-transaction recovery authorization, replay/idempotence, allocation/free mutation, WRITE/FLUSH ordering, crash consistency, formatter, offline checker and recovery tools remain outstanding.
+- **VFS-private recovery store:** `hios_vfs_recovery_store` fits in 3916 bytes of a 4096-byte frame, bounded to 192 entries. It copies summary/entries in, exposes copy-out accessors, scrubs on clear and advances generation. The VFS TCB gets its own RW/NX page at `0x00611000`; clients receive neither the frame capability nor a PTE at that address. QEMU confirms the expected client access fault.
+- The normal ext4 read-only mount profile still rejects journaled/recovery-required volumes. No journal replay, on-disk mutation, writable VFS, formatter, offline checker or recovery engine exists.
+- The internal journal UUID binding remains: JBD2 `s_uuid` must match ext4 filesystem `s_uuid`; ext4 `s_journal_uuid` is external-journal-only. External journals remain unsupported.
+- No Linux/e2fsprogs source was imported. HIOS code remains independently authored MIT-licensed code based on published on-disk format documentation.
+- No physical disk, NVMe controller, EFI partition, firmware, partition table, DMA, PCI, MMIO or IRQ was accessed or modified. Filesystem evidence uses synthetic disposable images and hosted CI fixtures.
+- **Overall FS roadmap: approximately 53.55% (5.89 of 11 phase-equivalents by equal phase weighting).** This is a phase-deliverable estimate, not source-code completeness, production readiness, hardware qualification or formal verification.
+
+**Remaining FS-05 gate:** implement practical multi-group writable geometry/allocation and broader file/directory mutation; wire persistent recovery snapshot capture/replay into the runtime VFS volume mount path and prove recovery-before-mount on a restartable disposable image; complete offline check/recovery tooling and rerun exact-head interoperability/fault tests. Keep public writable RPC exposure in FS-06.
+
+---
+---
+
+## 2026-12-27 — FS-01 isolated VFS service: implementation and emulator acceptance complete
+
+Implementation branch: `feature/fs01-isolated-vfs-20261227`.
+Validated source checkpoint: `c5df69ff6e29e75fd8f29f175698854fe4cfd6f2`.
+
+Final documentation close-out includes ADR-0009 and the FS roadmap update; these commits change documentation only. The QEMU and OVMF workflows are being rerun against this final branch head before moving to FS-02.
+
+- Dedicated VFS service TCB has a separate CSpace/VSpace, receive-only server endpoint, separately badged client Call/Reply capabilities, two private client shared pages, read-only fixture RPC dispatch outside Bootstrap, bounded Supervisor lifecycle and generation-based restart invalidation.
+- Two-client integration passed: distinct kernel badges and shared pages, peer-session denial, replay rejection, per-session handle cleanup, session revocation and unmount. Evidence markers: `HIOS_VFS_MULTI_CLIENT_PASS clients=2 distinct_badges=1 distinct_pages=1 peer_session_denied=1 replay_rejected=1 session_revoked=1 unmounted=1` and `HIOS_VFS_SERVER_ALL_REQUESTS_PASS`.
+- Exact-source QEMU run [#52129346319](https://github.com/alexalxandrov/HIOS/actions/runs/52129346319): **PASS**. Ten independent cold boots passed; all six Supervisor/Display timeout and rollback fault-injection scenarios passed.
+- Exact-source UEFI/GRUB2/OVMF run [#52129346429](https://github.com/alexalxandrov/HIOS/actions/runs/52129346429): **PASS**. Removable GPT/FAT32 image provenance passed; OVMF boot, GOP banner write/readback, 10/10 UEFI cold boots and PS/2 keyboard/mouse input-to-desktop event path passed.
+- Storage Host Core run [#52128776680](https://github.com/alexalxandrov/HIOS/actions/runs/52128776680): **PASS** on `9d0d905`. The three commits from that source checkpoint to `c5df69f` changed documentation only (`docs/STATUS.md`, ADR-0009); no executable source or test inputs changed. Host VFS/storage/FatFs, sanitizer and CMake/CTest gates therefore cover the same executable tree.
+- No physical disk, DMA, IRQ, MMIO, PCI, NVMe, filesystem writes or Docker were used.
+
+**FS-01: IMPLEMENTATION COMPLETE (100%).** The v1 isolated-service prototype meets the approved ADR-0009 emulator/host acceptance scope. This is not a claim of production filesystem readiness, physical storage qualification, formal verification or whole-system security certification. Next: FS-02, internal VFS contract.
+
+A documentation-only acceptance close-out is being committed now; the QEMU and OVMF workflows will also re-run against that resulting branch head.
+
+
+---
+
+
 ## 2026-12-27 — FS-00 storage/VFS baseline complete
 
 Baseline main before this work: `25dea2c9ae8b75365f239b14b3a5e258eda41456`.
@@ -1191,3 +1322,23 @@ PR [#89](https://github.com/alexalxandrov/HIOS/pull/89) records the macOS Tahoe 
 - Integrated the X64 executable-frame sealing path: unmapped RAM frames are sealed RO/X; duplicate-capability rejection, sealed alias write denial, NX instruction-fetch faults, child/service RX sealing, and GOP device Execute denial are covered by the branch's test markers.
 - The initial root-task image remains an explicit RWX bootstrap exception. This is not a whole-system W^X proof. X86-32 compatibility, formal proof coverage, and physical PTE XD/PAT readback remain qualification gates.
 - GOP scanout remains owned by Bootstrap. This integration does not transfer framebuffer authority to Display Service or claim physical hardware qualification.
+
+
+## 2026-12-28 — FS-05 bounded writable ext4 profile complete
+
+- Completed the bounded HIOS-owned ext4/JBD2 disposable-image implementation on exact branch commit 5dd8b408e42b4dabab7aebebaff587cdb801cdc7; evidence and strict profile limits: [HIOS bounded writable ext4 profile](research/HIOS-EXT4-WRITABLE-PROFILE-20261228.md).
+- Storage Host Core [#52369978137](https://github.com/alexalxandrov/HIOS/actions/runs/52369978137): **PASS** on this exact head. ASan/UBSan passed; CMake/CTest **17/17 PASS**.
+- The new transaction tests passed all **19 write boundaries** and **7 FLUSH boundaries**. Pre-commit states roll back to the previous durable image; committed states recover through the VFS-private recovery capture/replay path.
+- Independent e2fsprogs e2fsck 1.47.2 -fn passed on clean, created-file, unlinked-file and three-group read-only disposable images, with no repair.
+- Scope is deliberately limited: 1KiB blocks, internal 1,024-block JBD2 v2 journal, 32-bit addressing; writable mutations are single-group, root-level regular-file create/unlink, one extent, maximum one block payload. Formatter supports up to 64 groups; larger images are read-only only. Public VFS RPC remains read-only.
+- FS-06 must add capability/session-safe writable VFS RPC before applications can use these mutators. No physical disk, NVMe, EFI/firmware, DMA/MMIO/IRQ, owner machine, or production storage qualification was touched or inferred.
+
+
+## 2026-12-28 — correction to FS-05 completion status
+
+The earlier entry titled "FS-05 bounded writable ext4 profile complete" overstated the phase status. It is superseded by this correction.
+
+- The bounded host-side ext4/JBD2 writer prototype is real and tested: latest exact-head Storage Host Core [#52371178250](https://github.com/alexalxandrov/HIOS/actions/runs/52371178250) passed ASan/UBSan, CMake/CTest 17/17, 7 FLUSH fault points, 19 write fault points, and e2fsck 1.47.2 on four disposable images.
+- This does **not** close overall FS-05. Writable geometry is one block group / 8MiB; operations are root-level single-extent regular-file create/unlink with at most 1KiB data. Multi-group writable allocation and a practical primary-volume mutation profile are absent.
+- The runtime VFS recovery frame is only lifecycle-probed and reused as mount workspace; runtime does not retain a sealed JBD2 snapshot or perform recovery-before-mount on the selected volume. Runtime Block Service rights are READ+INFO only.
+- Overall FS-05 status is therefore **IN PROGRESS**. The bounded writer record is prototype evidence, not first-release primary-volume acceptance. FS-06 remains responsible for client-visible writable RPC/session rights after the backend and runtime recovery foundation are complete.

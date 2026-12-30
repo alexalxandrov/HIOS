@@ -13,6 +13,7 @@ typedef __INTPTR_TYPE__ intptr_t;
 typedef __UINTPTR_TYPE__ uintptr_t;
 #define INT32_MAX 2147483647
 #define INT32_MIN (-2147483647 - 1)
+#define UINT8_MAX 255U
 #define UINT32_MAX 4294967295U
 #define UINT64_MAX 18446744073709551615UL
 #define UINTPTR_MAX ((uintptr_t)-1)

@@ -7,17 +7,59 @@
 set(CMAKE_C_LINK_EXECUTABLE
     "<CMAKE_C_COMPILER> <FLAGS> <CMAKE_C_LINK_FLAGS> <LINK_FLAGS> <OBJECTS> -Wl,--start-group -lgcc -lgcc_eh <LINK_LIBRARIES> -Wl,--end-group -o <TARGET>")
 
-add_executable(hios-child-payload payload.c hios_supervisor_state.c)
+add_executable(hios-child-payload payload.c hios_supervisor_state.c hios_vfs_service.c hios_fs_service.c hios_fs_service_proxy.c hios_block_service_tcb.c freestanding/string.c
+    ../../services/storage/src/hios_block_service.c
+    ../../services/storage/src/hios_block.c
+    ../../services/storage/src/hios_ext4.c
+    ../../services/storage/src/hios_jbd2.c
+    ../../services/storage/src/hios_ext4_write.c
+    ../../services/vfs/src/hios_vfs_namespace.c
+    ../../services/vfs/src/hios_vfs_rpc.c
+    ../../services/vfs/src/hios_vfs_ext4_backend.c
+    ../../services/vfs/src/hios_vfs_recovery_store.c
+    ../../services/vfs/src/hios_vfs_recovery_capture.c
+    ../../services/vfs/src/hios_vfs_recovery_replay.c)
+
+# Keep the freestanding VFS child inside its fixed 24-page RX window. These
+# two paths contain the new snapshot-store probe/API and may use size
+# optimization even in the DEBUG profile; debug symbols and frame pointers
+# remain enabled by the target profile.
+set_source_files_properties(
+    payload.c
+    hios_supervisor_state.c
+    hios_vfs_service.c
+    hios_fs_service.c
+    hios_fs_service_proxy.c
+    hios_block_service_tcb.c
+    ../../services/storage/src/hios_block_service.c
+    ../../services/storage/src/hios_block.c
+    ../../services/storage/src/hios_ext4.c
+    ../../services/storage/src/hios_jbd2.c
+    ../../services/vfs/src/hios_vfs_namespace.c
+    ../../services/vfs/src/hios_vfs_rpc.c
+    ../../services/vfs/src/hios_vfs_ext4_backend.c
+    ../../services/vfs/src/hios_vfs_recovery_store.c
+    ../../services/vfs/src/hios_vfs_recovery_capture.c
+    ../../services/vfs/src/hios_vfs_recovery_replay.c
+    PROPERTIES COMPILE_OPTIONS "-Oz")
 target_include_directories(hios-child-payload PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/freestanding
     ${CMAKE_CURRENT_SOURCE_DIR}/../include
     ${CMAKE_CURRENT_SOURCE_DIR}/../../services/vfs/include
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../services/storage/include)
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../services/storage/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../bootstrap/include)
 target_link_libraries(hios-child-payload PRIVATE sel4 sel4_autoconf)
 target_compile_definitions(hios-child-payload PRIVATE
-    HIOS_FAULT_INJECT_SUPERVISOR_HANG_AFTER_READY=$<BOOL:${HIOS_FAULT_INJECT_SUPERVISOR_HANG_AFTER_READY}>)
+    HIOS_FAULT_INJECT_SUPERVISOR_HANG_AFTER_READY=$<BOOL:${HIOS_FAULT_INJECT_SUPERVISOR_HANG_AFTER_READY}>
+    HIOS_VFS_MAX_PATH_BYTES=512u
+    HIOS_VFS_NS_MAX_MOUNTS=1u
+    HIOS_VFS_NS_MAX_HANDLES=2u
+    HIOS_VFS_NS_MAX_MOUNT_PATH=64u
+    HIOS_VFS_BACKEND_DIR_STATE_BYTES=64u
+    HIOS_VFS_RPC_MAX_CLIENTS=2u)
 target_compile_options(hios-child-payload PRIVATE
     -Wall -Wextra -Werror
+    -flto
     -ffreestanding -fno-stack-protector -fno-pie -fno-pic
     -fno-asynchronous-unwind-tables -fno-unwind-tables
     -ffunction-sections -fdata-sections
@@ -33,6 +75,7 @@ else()
     message(STATUS "HIOS child profile: RELEASE (-Oz, assertions disabled)")
 endif()
 target_link_options(hios-child-payload PRIVATE
+    -flto -Oz
     -nostdlib -static -no-pie
     -Wl,-T,${CMAKE_CURRENT_SOURCE_DIR}/child.ld
     -Wl,-e,hios_child_entry

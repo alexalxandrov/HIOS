@@ -104,31 +104,30 @@ static hios_vfs_status_t ext2_backend_readdir(
         return ext2_status == HIOS_EXT2_NOT_FOUND
             ? HIOS_VFS_NOT_FOUND : HIOS_VFS_CORRUPT;
 
-    const size_t separator = path_length == 1u && path[0] == '/' ? 0u : 1u;
-    if (path_length > HIOS_VFS_MAX_PATH_BYTES ||
-        separator + path_length + ext2_entry.name_length >
-            HIOS_VFS_MAX_PATH_BYTES)
-        return HIOS_VFS_PATH_TOO_LONG;
-    char child_path[HIOS_VFS_MAX_PATH_BYTES + 1u];
-    memcpy(child_path, path, path_length);
-    size_t child_length = path_length;
-    if (separator != 0u) child_path[child_length++] = '/';
-    memcpy(child_path + child_length, ext2_entry.name,
-           ext2_entry.name_length);
-    child_length += ext2_entry.name_length;
-    child_path[child_length] = '\0';
-
-    hios_vfs_stat_t child_stat;
-    const hios_vfs_status_t status = hios_vfs_lookup(
-        vfs, child_path, child_length, &child_stat);
-    if (status != HIOS_VFS_OK) return status;
+    (void)path;
+    (void)path_length;
+    hios_ext2_inode_t child_inode;
+    const hios_ext2_status_t inode_status = hios_ext2_inode_read(
+        vfs->volume, ext2_entry.inode, vfs->workspace,
+        vfs->workspace_bytes, &child_inode);
+    if (inode_status != HIOS_EXT2_OK) {
+        switch (inode_status) {
+        case HIOS_EXT2_NOT_FOUND: return HIOS_VFS_NOT_FOUND;
+        case HIOS_EXT2_BUFFER_TOO_SMALL: return HIOS_VFS_BUFFER_TOO_SMALL;
+        case HIOS_EXT2_BLOCK_ERROR: return HIOS_VFS_IO_ERROR;
+        default: return HIOS_VFS_CORRUPT;
+        }
+    }
+    const uint16_t child_type = child_inode.mode & EXT2_MODE_TYPE;
+    if (child_type != EXT2_MODE_DIRECTORY && child_type != EXT2_MODE_REGULAR)
+        return HIOS_VFS_UNSUPPORTED;
 
     hios_vfs_dirent_t candidate;
     memset(&candidate, 0, sizeof(candidate));
-    candidate.type = (child_stat.mode & EXT2_MODE_TYPE) == EXT2_MODE_DIRECTORY
+    candidate.type = child_type == EXT2_MODE_DIRECTORY
         ? HIOS_VFS_NODE_DIRECTORY : HIOS_VFS_NODE_REGULAR;
-    candidate.size = child_stat.size;
-    candidate.flags = child_stat.flags;
+    candidate.size = child_inode.size;
+    candidate.flags = child_inode.flags;
     candidate.name_length = ext2_entry.name_length;
     memcpy(candidate.name, ext2_entry.name, ext2_entry.name_length);
     directory->cursor = next_cursor;

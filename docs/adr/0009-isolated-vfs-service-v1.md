@@ -55,6 +55,20 @@ Residual:
 
 No external code is imported by this ADR. Existing HIOS-owned VFS and RPC sources retain their current SPDX notices. Any future donor backend requires exact-revision, file-level license/provenance review and a component record.
 
+## Implementation progress (2026-12-27)
+
+**Implementation: COMPLETE for the limited ADR-0009 v1 prototype scope.**
+
+The branch `feature/fs01-isolated-vfs-20261227` implements a dedicated VFS service TCB with separate CSpace/VSpace, receive-only endpoint, separately badged clients, two private shared pages, read-only fixture RPC, badge-bound session authorization, replay rejection, session revocation, handle cleanup, unmount, bounded Supervisor timeout/rollback and generation-invalidating restart.
+
+Validated source checkpoint `c5df69ff6e29e75fd8f29f175698854fe4cfd6f2`:
+- QEMU [#52129346319](https://github.com/alexalxandrov/HIOS/actions/runs/52129346319): **PASS**; 10/10 cold boots, two-client isolation and six Supervisor/Display fault-injection scenarios.
+- UEFI/GRUB2/OVMF [#52129346429](https://github.com/alexalxandrov/HIOS/actions/runs/52129346429): **PASS**; exact-source GPT/FAT32 removable image, GOP readback, PS/2 input path and 10/10 cold boots.
+- Storage Host Core [#52128776680](https://github.com/alexalxandrov/HIOS/actions/runs/52128776680): **PASS** on `9d0d905`; subsequent commits through `c5df69f` changed documentation only, not executable sources or tests.
+
+The implementation satisfies the approved v1 prototype exit gate. This does **not** qualify physical storage, filesystem writes, durability/crash recovery, production readiness, formal verification or a complete security audit. The first isolated-TCB proof remains based on a deterministic read-only fixture; image-backed FAT32/ext2 integration follows in later filesystem phases.
+
+
 ## Validation and acceptance
 
 The implementation must satisfy the host, sanitizer, QEMU, fault-injection, restart/revocation and UEFI/OVMF gates in the linked implementation plan on the exact PR head. Physical Target 001 qualification is separate and is not implied by emulator results.

@@ -198,6 +198,7 @@ static void build_fat32(void)
     put32(fat1 + 4u, 0xffffffffu);
     put32(fat1 + 8u, 0x0fffffffu);  /* root cluster 2: EOC */
     put32(fat1 + 12u, 0x0fffffffu); /* HELLO.TXT cluster 3: EOC */
+    put32(fat1 + 16u, 0x0fffffffu); /* CP866 short-name file cluster 4: EOC */
     memcpy(fat2, fat1, (size_t)FAT_SECTORS * BLOCK_SIZE);
 
     uint8_t *root = partition_sector(DATA_START);
@@ -208,7 +209,17 @@ static void build_fat32(void)
     put16(root + 26u, 3u); /* low cluster word */
     put32(root + 28u, 12u);
 
+    const uint8_t cp866_short_name[11] = {
+        0x92u, 0x85u, 0x91u, 0x92u, ' ', ' ', ' ', ' ', 'T', 'X', 'T'
+    };
+    memcpy(root + 32u, cp866_short_name, sizeof(cp866_short_name));
+    root[43u] = 0x20u; /* archive */
+    put16(root + 52u, 0u); /* high cluster word */
+    put16(root + 58u, 4u); /* low cluster word */
+    put32(root + 60u, 4u);
+
     memcpy(partition_sector(DATA_START + 1u), "hello world!", 12u);
+    memcpy(partition_sector(DATA_START + 2u), "test", 4u);
 }
 
 static void build_disk(void)
@@ -251,6 +262,15 @@ static void test_gpt_and_fat32_mount(void)
     CHECK(stat_status == HIOS_FATFS_OK);
     CHECK(stat.size == 12u);
     CHECK((stat.attributes & AM_DIR) == 0u);
+    CHECK(hios_fatfs_stat(&volume, "/hello.txt", 10u, &stat) == HIOS_FATFS_OK);
+    const char cp866_path[] = {
+        '/', (char)0x92, (char)0x85, (char)0x91, (char)0x92, '.', 'T', 'X', 'T'
+    };
+    const char cp866_display_name[] = {
+        (char)0x92, (char)0x85, (char)0x91, (char)0x92, '.', 'T', 'X', 'T', 0
+    };
+    CHECK(hios_fatfs_stat(&volume, cp866_path, sizeof(cp866_path), &stat) == HIOS_FATFS_OK);
+    CHECK(stat.size == 4u && (stat.attributes & AM_DIR) == 0u);
 
     char output[32] = {0};
     size_t bytes_read = 0u;
@@ -259,6 +279,11 @@ static void test_gpt_and_fat32_mount(void)
                               &bytes_read) == HIOS_FATFS_OK);
     CHECK(bytes_read == 12u);
     CHECK(memcmp(output, "hello world!", 12u) == 0);
+    memset(output, 0, sizeof(output));
+    bytes_read = 0u;
+    CHECK(hios_fatfs_read_file(&volume, cp866_path, sizeof(cp866_path),
+          0u, output, sizeof(output), &bytes_read) == HIOS_FATFS_OK);
+    CHECK(bytes_read == 4u && memcmp(output, "test", 4u) == 0);
 
     memset(output, 0, sizeof(output));
     bytes_read = 0u;
@@ -273,6 +298,9 @@ static void test_gpt_and_fat32_mount(void)
     CHECK(hios_fatfs_dir_next(&directory, &entry, &has_entry) == HIOS_FATFS_OK);
     CHECK(has_entry == 1 && strcmp(entry.name, "HELLO.TXT") == 0);
     CHECK(entry.size == 12u && (entry.attributes & AM_DIR) == 0u);
+    CHECK(hios_fatfs_dir_next(&directory, &entry, &has_entry) == HIOS_FATFS_OK);
+    CHECK(has_entry == 1 && strcmp(entry.name, cp866_display_name) == 0);
+    CHECK(entry.size == 4u && (entry.attributes & AM_DIR) == 0u);
     CHECK(hios_fatfs_dir_next(&directory, &entry, &has_entry) == HIOS_FATFS_OK);
     CHECK(has_entry == 0);
     CHECK(hios_fatfs_dir_close(&directory) == HIOS_FATFS_OK);
@@ -291,6 +319,11 @@ static void test_gpt_and_fat32_mount(void)
           hios_vfs_fatfs_backend(), &volume, &mount_id) == HIOS_VFS_OK);
     CHECK(hios_vfs_namespace_stat(&namespace, "/HELLO.TXT", 10u, &node) == HIOS_VFS_OK);
     CHECK(node.type == HIOS_VFS_NODE_REGULAR && node.size == 12u);
+    CHECK(hios_vfs_namespace_stat(&namespace, "/MISSING.TXT", 12u, &node) ==
+          HIOS_VFS_NOT_FOUND);
+    CHECK(hios_vfs_namespace_stat(&namespace, cp866_path,
+          sizeof(cp866_path), &node) == HIOS_VFS_OK);
+    CHECK(node.type == HIOS_VFS_NODE_REGULAR && node.size == 4u);
     CHECK(hios_vfs_namespace_opendir(&namespace, "/", 1u,
           &directory_handle) == HIOS_VFS_OK);
     CHECK(hios_vfs_namespace_unmount(&namespace, mount_id) == HIOS_VFS_BUSY);
@@ -300,8 +333,19 @@ static void test_gpt_and_fat32_mount(void)
     CHECK(directory_entry.type == HIOS_VFS_NODE_REGULAR &&
           directory_entry.size == 12u);
     CHECK(hios_vfs_namespace_readdir(&namespace, directory_handle,
+          &directory_entry) == HIOS_VFS_OK);
+    CHECK(memcmp(directory_entry.name, cp866_display_name,
+          sizeof(cp866_display_name)) == 0 && directory_entry.size == 4u);
+    CHECK(hios_vfs_namespace_readdir(&namespace, directory_handle,
           &directory_entry) == HIOS_VFS_END_OF_DIRECTORY);
     CHECK(hios_vfs_namespace_closedir(&namespace, directory_handle) == HIOS_VFS_OK);
+    CHECK(hios_vfs_namespace_open(&namespace, cp866_path,
+          sizeof(cp866_path), &file) == HIOS_VFS_OK);
+    memset(namespace_output, 0, sizeof(namespace_output));
+    CHECK(hios_vfs_namespace_read(&namespace, file, 0u, namespace_output,
+          sizeof(namespace_output), &namespace_bytes) == HIOS_VFS_OK);
+    CHECK(namespace_bytes == 4u && memcmp(namespace_output, "test", 4u) == 0);
+    CHECK(hios_vfs_namespace_close(&namespace, file) == HIOS_VFS_OK);
     CHECK(hios_vfs_namespace_open(&namespace, "/HELLO.TXT", 10u, &file) == HIOS_VFS_OK);
     CHECK(hios_vfs_namespace_unmount(&namespace, mount_id) == HIOS_VFS_BUSY);
     CHECK(hios_vfs_namespace_read(&namespace, file, 6u, namespace_output,
@@ -322,9 +366,18 @@ static void test_gpt_and_fat32_mount(void)
     CHECK(disk_write(0u, NULL, 0u, 1u) == RES_WRPRT);
     uint8_t sector[BLOCK_SIZE];
     CHECK(disk_read(0u, sector, (LBA_t)PART_BLOCKS, 1u) == RES_PARERR);
+    hios_vfs_namespace_t offline_namespace;
+    hios_vfs_mount_id_t offline_mount;
+    hios_vfs_namespace_init(&offline_namespace);
+    CHECK(hios_vfs_namespace_mount(&offline_namespace, "/", 1u,
+          hios_vfs_fatfs_backend(), &volume, &offline_mount) == HIOS_VFS_OK);
     CHECK(hios_fatfs_unmount(&volume) == HIOS_FATFS_OK);
     CHECK(hios_fatfs_is_mounted(&volume) == 0);
     CHECK(hios_fatfs_stat(&volume, "/HELLO.TXT", 10u, &stat) == HIOS_FATFS_NOT_MOUNTED);
+    CHECK(hios_vfs_namespace_stat(&offline_namespace, "/", 1u, &node) ==
+          HIOS_VFS_NO_MOUNT);
+    CHECK(hios_vfs_namespace_unmount(&offline_namespace, offline_mount) ==
+          HIOS_VFS_OK);
 }
 
 static void test_bad_partition_and_workspace(void)

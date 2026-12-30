@@ -3,7 +3,7 @@
 - Status: **PROPOSED**
 - Date: 2026-12-24
 - Decision owner: HIOS project owner
-- Related: ADR-0002 (native ABI and IPC), ADR-0003 (driver model), ADR-0004 (DMA/IOMMU), ADR-0007 (VSpace/ASID isolation), ADR-0006 (application/runtime and packages)
+- Related: ADR-0002 (native ABI and IPC), ADR-0003 (driver model), ADR-0004 (DMA/IOMMU), ADR-0007 (VSpace/ASID isolation), ADR-0006 (application/runtime and packages), ADR-0012 (ACCEPTED owner decision; ext4 primary volume)
 
 
 ## Owner direction recorded 2026-12-24 — initial filesystem and desktop reference
@@ -14,6 +14,10 @@ This owner-directed selection supersedes provisional APFS-inspired/HIOFS format 
 - **Sole desktop visual reference: macOS Tahoe 26 with Liquid Glass.** HIOS uses original implementation, assets and identity. **Appearance is dark-only**: no light theme, automatic light/dark switching or appearance toggle.
 - ext4 remains a later evaluation candidate for writable volumes after block/VFS contracts, DMA/IRQ isolation, crash consistency, recovery and donor licensing are qualified. exFAT is a possible future interchange filesystem, not root.
 - This selection fixes the initial direction only. ADR-0008 remains PROPOSED; no donor import, physical NVMe operation, writable mount, firmware or partition operation is authorized.
+
+## FS-04/FS-05 follow-on — owner decision and ext4 implementation
+
+The FS-04 comparison is recorded in [the candidate matrix](../research/HIOS-WRITABLE-FILESYSTEM-FORMAT-COMPARISON-20261227.md). On 2026-12-27 the project owner accepted [ADR-0012](0012-writable-filesystem-format.md): one primary HIOS ext4 volume for system/state/apps/user data, a separate FAT32 EFI boot partition retained read-only by HIOS, no littlefs pilot, and case-by-case donor licensing. Ext4 is the only selected writable format for the first release. Its feature profile, journal/recovery semantics, formatter, checker and writable mount are still unimplemented and must pass FS-05/FS-07 gates. ADR-0008 itself remains PROPOSED; acceptance of ADR-0012 does not approve a physical NVMe driver or freeze the public storage ABI.
 
 ## Context
 

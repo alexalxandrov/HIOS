@@ -84,6 +84,22 @@ hios_rollback_status_t hios_rollback_set_dependencies(
     return HIOS_ROLLBACK_OK;
 }
 
+hios_rollback_status_t hios_rollback_rearm(
+    hios_rollback_journal_t *journal, uint16_t token, uintptr_t resource)
+{
+    size_t index = 0;
+    if (!find_token(journal, token, &index)) {
+        return HIOS_ROLLBACK_BAD_ARGUMENT;
+    }
+    hios_rollback_action_t *action = &journal->actions[index];
+    if (action->pending != 0) {
+        return HIOS_ROLLBACK_INCOMPLETE;
+    }
+    action->resource = resource;
+    action->pending = 1;
+    return HIOS_ROLLBACK_OK;
+}
+
 hios_rollback_status_t hios_rollback_mark_complete(
     hios_rollback_journal_t *journal, uint16_t token)
 {

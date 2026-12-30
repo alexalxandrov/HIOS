@@ -28,17 +28,17 @@ SECTIONS
     ASSERT(SIZEOF(.text) <= 0x1000,
            "child entry/guard text exceeds its first mapped RX page")
 
-    /* One contiguous RX PT_LOAD may occupy up to eight 4 KiB pages. */
+    /* One contiguous RX PT_LOAD occupies up to twenty-four 4 KiB pages. */
     . = 0x00601000;
     .text.more :
     {
         *(.text .text.*)
     } :text
-    ASSERT(SIZEOF(.text.more) <= 0x7000,
-           "child routine text exceeds the remaining seven RX pages")
+    ASSERT(SIZEOF(.text.more) <= 0x17000,
+           "child routine text exceeds the remaining twenty-three RX pages")
 
-    /* Reserve the full RX window so RO/RW permissions never shift. */
-    . = 0x00608000;
+    /* RO/RW follow the expanded RX window on distinct pages. */
+    . = 0x00618000;
     .rodata :
     {
         /* Keep the RO canary even in fault-injection links using --gc-sections. */
@@ -49,7 +49,7 @@ SECTIONS
     ASSERT(SIZEOF(.rodata) <= 0x1000,
            "child read-only data exceeds its single R/NX page")
 
-    . = 0x00609000;
+    . = 0x00619000;
     .data :
     {
         /* Retain the private-state canary used by the child isolation probe. */
@@ -66,14 +66,25 @@ SECTIONS
         *(COMMON)
     } :data
 
+    /* seL4's IPC-buffer accessor uses one x86-64 local-exec TLS pointer.
+     * Place it at the end of the child RW/NX data page; FS_BASE points just
+     * past the TLS block, so the pointer is addressed at FS_BASE-8. */
+    . = 0x00619ff8;
+    .tbss (NOLOAD) :
+    {
+        *(.tbss .tbss.*)
+    } :data
+    ASSERT(SIZEOF(.tbss) == 8,
+           "child TLS must contain exactly the seL4 IPC-buffer pointer")
+    ASSERT(SIZEOF(.data) + SIZEOF(.bss) <= 0xff8,
+           "child RW/NX data collides with the TLS pointer")
+
     /DISCARD/ :
     {
         *(.comment)
         *(.note*)
         *(.eh_frame*)
         *(.gcc_except_table*)
-        *(.tdata*)
-        *(.tbss*)
         *(.dynamic)
         *(.interp)
         *(.got*)

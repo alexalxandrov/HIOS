@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - 'feature/**'
       - feature/bootstrap-root-task-v0
       - feature/untyped-retype-one-object
       - feature/child-cspace-one-endpoint
@@ -36,6 +37,10 @@ on:
       - "services/input/**"
       - "tests/c/hios_framebuffer_test.c"
       - "services/storage/include/**"
+      - "services/storage/src/hios_block_service.c"
+      - "services/storage/src/hios_block.c"
+      - "services/storage/src/hios_block_service.c"
+      - "services/storage/src/hios_block.c"
       - "tools/verify_hios_child_elf.py"
       - "tools/apply_sel4_x64_execute_patch.py"
       - "tools/verify_sel4_x64_wx_patch.py"
@@ -61,6 +66,7 @@ on:
       - feature/display-dedicated-tcb-20261226
       - feature/display-startup-fault-injection-20261226
       - main
+      - 'feature/**'
       - feature/bootstrap-root-task-v0
       - feature/untyped-retype-one-object
       - feature/child-cspace-one-endpoint
@@ -74,6 +80,8 @@ on:
       - "services/input/**"
       - "services/vfs/**"
       - "services/storage/include/**"
+      - "services/storage/src/hios_block_service.c"
+      - "services/storage/src/hios_block.c"
       - "tools/apply_sel4_x64_execute_patch.py"
       - "tools/verify_sel4_x64_wx_patch.py"
       - "patches/sel4-17.0.0/*.patch"
@@ -196,6 +204,8 @@ jobs:
           cp -a "$GITHUB_WORKSPACE/services/graphics" "$RUNNER_TEMP/hios-workspace/services/graphics"
           cp -a "$GITHUB_WORKSPACE/services/input" "$RUNNER_TEMP/hios-workspace/services/input"
           cp -a "$GITHUB_WORKSPACE/services/storage/include" "$RUNNER_TEMP/hios-workspace/services/storage/include"
+          cp -a "$GITHUB_WORKSPACE/services/storage/src" "$RUNNER_TEMP/hios-workspace/services/storage/src"
+          cp -a "$GITHUB_WORKSPACE/services/storage/src" "$RUNNER_TEMP/hios-workspace/services/storage/src"
           mkdir -p "$RUNNER_TEMP/hios-workspace/tools"
           cp "$GITHUB_WORKSPACE/tools/verify_hios_child_elf.py" \
             "$RUNNER_TEMP/hios-workspace/tools/verify_hios_child_elf.py"
@@ -207,6 +217,8 @@ jobs:
           test -f "$RUNNER_TEMP/hios-workspace/services/input/src/hios_input_i8042.c"
           test -f "$RUNNER_TEMP/hios-workspace/services/input/src/hios_input_ps2.c"
           test -f "$RUNNER_TEMP/hios-workspace/services/storage/include/hios_ext2.h"
+          test -f "$RUNNER_TEMP/hios-workspace/services/storage/src/hios_block_service.c"
+          test -f "$RUNNER_TEMP/hios-workspace/services/storage/src/hios_block_service.c"
           test -f "$RUNNER_TEMP/hios-workspace/tools/verify_hios_child_elf.py"
 
       - name: Configure HIOS root task
@@ -404,14 +416,23 @@ jobs:
             'HIOS_CHILD_GUARD_FAULT label=5'
             'HIOS_CHILD_VSPACE_CLEANUP revoke_frames=0 unmap_page_tables=0 release_asid=1'
             'HIOS_SERVICE_MONITOR label=0x48495354'
-            'HIOS_SERVICE_PRIVATE_FAULT label=5'
+            'HIOS_VFS_PRIVATE_STORE_MAP_PASS vaddr=0x640000 rw_nx=1 owner=vfs_tcb only=1'
+            'HIOS_VFS_PRIVATE_RECOVERY_STORE_PASS frame_bytes=4096 capacity=192 copy_only=1 scrub=1 synthetic_probe=1'
+            'HIOS_VFS_BLOCK_SERVICE_INTEGRATION_PASS endpoint_cspace_slot=7 badge=0xd20 session_rights=READ_INFO shared_frame_alias=private call=1'
+            'HIOS_VFS_PRIVATE_STORE_ACCESS_DENIED label=5'
+            'HIOS_SUPERVISOR_FAULT role=client event=vfs_private_snapshot_unmapped'
             'HIOS_SUPERVISOR_TRANSITION_POLICY invalid=reject legal=bounded'
             'HIOS_SUPERVISOR_SHARED_OWNER_UNMAPPED root_mapping_copy=1 child_copy_source=1'
             'HIOS_SERVICE_SHARED_MAP role=supervisor vaddr=0x720000 source_unmapped=1 result=0'
             'HIOS_SERVICE_SHARED_MAP role=server vaddr=0x720000 source_unmapped=1 result=0'
             'HIOS_SERVICE_SHARED_MAP role=client vaddr=0x720000 source_unmapped=1 result=0'
             'HIOS_SERVICE_SHARED_MAP role=display vaddr=0x720000 source_unmapped=1 result=0'
-            'HIOS_RESOURCE_QUOTAS_READY owners=5 services=4 rx_pages='
+            'HIOS_SERVICE_SHARED_MAP role=vfs vaddr=0x720000 source_unmapped=1 result=0'
+            'HIOS_VFS_SHARED_MAP role=client vaddr=0x730000 source_unmapped=1 result=0'
+            'HIOS_VFS_SHARED_MAP role=client2 vaddr=0x730000 source_unmapped=1 result=0'
+            'HIOS_VFS_SHARED_MAP role=vfs_client2 vaddr=0x721000 source_unmapped=1 result=0'
+            'HIOS_VFS_SHARED_CAP_COPY page=2 copies=2 result=0'
+            'HIOS_RESOURCE_QUOTAS_READY owners=8 services=7 rx_pages='
             'HIOS_DISPLAY_SERVICE_SOURCE_DOMAIN'
             'HIOS_DISPLAY_SERVICE_CSPACE_READY slots=16 nonempty=1 response=CanWrite all_other_slots_null=1'
             'HIOS_DISPLAY_SCHEDULER mode=shared_priority cooperative_yield=1 root_priority=child_priority'
@@ -421,7 +442,8 @@ jobs:
             'HIOS_DISPLAY_SERVICE_TCB_RESIDENT role=display generation=1 cspace_slots=16 separate_vspace=1 private_ipc=1 notifications=1 supervisor_state=running resources_active=1 gop_frames=0'
             'HIOS_DISPLAY_SERVICE_REGISTRY_PASS id=3 generation=1 state=running'
             'HIOS_RESOURCE_DISPLAY_RETAINED tcb=1 cspace_slots=16 page_tables=4 frames='
-            'HIOS_RESOURCE_TRANSIENT_SERVICES_RELEASED server=1 client=1 vfs=1 usage_zero=1'
+            'HIOS_RESOURCE_RECLAIMED service=7 source_revoke=1 usage_zero=1'
+            'HIOS_RESOURCE_TRANSIENT_SERVICES_RELEASED server=1 client=1 vfs=1 block=1 usage_zero=1'
             'HIOS_DISPLAY_SERVICE_RESIDENT_HEALTH_PASS sequence=4 response=valid supervisor_state=running gop_frames=0'
             'HIOS_DISPLAY_SERVICE_GOP_AUTHORITY frames=0 physical_mapping=0 bootstrap_writer_retained=1'
             'HIOS_SUPERVISOR_EVENT_STREAM_READY endpoint=shared service_events=2 fault_events=1 badge_routing=1'
@@ -432,19 +454,38 @@ jobs:
             'HIOS_SERVICE_GENERATION_READY generation=5 expected_private_fault=0 stale_cap_revoked=1'
             'HIOS_NOTIFICATION_EVENT_READY generation=3 badge=0xc33 asynchronous=1'
             'HIOS_NOTIFICATION_EVENT_READY generation=5 badge=0xc33 asynchronous=1'
-            'HIOS_SUPERVISOR_FAULT role=client event=private_vspace_fault'
+            'HIOS_SUPERVISOR_FAULT role=client event=vfs_private_snapshot_unmapped'
             'HIOS_SUPERVISOR_RESTART_READY services=2 generations=3,4,5 fault_recovered=1 stale_cap_revoked=1 stale_generation_rejected=1 independent_client_restart=1 original_server_preserved=1 cleanup=1'
             'HIOS_SERVICE_CLIENT_POOL_FINAL_REVOKE generation=4 descendants=0'
             'HIOS_SERVICE_CLIENT_POOL_FINAL_REVOKE generation=5 descendants=0'
-            'HIOS_RESOURCE_LEDGER_PASS owners=5 services=4 control_pool=1 source_bytes=tracked tcb=tracked cspace_slots=tracked page_tables=tracked frames=tracked endpoints=tracked notifications=tracked reserve_before_retype=1 release_after_revoke=1 transient_user_usage_zero=1 control_pool_usage_zero=1 supervisor_retained=1 display_resident=1'
+            'HIOS_RESOURCE_LEDGER_PASS owners=7 services=6 control_pool=1 source_bytes=tracked tcb=tracked cspace_slots=tracked page_tables=tracked frames=tracked endpoints=tracked notifications=tracked reserve_before_retype=1 release_after_revoke=1 transient_user_usage_zero=1 control_pool_usage_zero=1 supervisor_retained=1 display_resident=1'
             'HIOS_GUARDIAN_RUNTIME_PASS actual_vm_fault=1 exact_sequence=1 service_identity=1 generation=1 state=1 peek=1 policy=1 ack_after_validation=1 root_owns_lifecycle=1 supervisor_has_no_allocation_caps=1'
             'HIOS_INDEPENDENT_CLIENT_RESTART_READY old_client_generation=3 new_client_generation=4 server_generation=3 client_only_revoke=1 server_kept_running=1 recovery_ping=1'
-            'HIOS_SERVICE_SOURCE_DOMAINS server=1 client=1 control=1 physical_nonoverlap=1'
+            'HIOS_SERVICE_SOURCE_DOMAINS server=1 client=1 vfs=1 control=1 physical_nonoverlap=1'
             'HIOS_SERVICE_REVOKE_ISOLATION client_source_revoked=1 client_caps_gone=1 server_caps_retained=1 server_still_running=1 control_caps_retained=1'
             'HIOS_SERVICE_CLIENT_POOL_FINAL_REVOKE generation=5 descendants=0'
-            'HIOS_SERVICE_SOURCE_CLEANUP server=1 client=1 control=1 all_root_slots_null=1'
+            'HIOS_SERVICE_SOURCE_CLEANUP server=1 client=1 vfs=1 control=1 all_root_slots_null=1'
             'HIOS_TWO_SERVICE_IPC_READY services=2 separate_cspaces=1 separate_vspaces=1 requests=4 invalid_operation=1 stale_generation=1 shared_frame=1 notification=1 separate_untyped_sources=1 selective_revoke=1 recovery_ping=1 independent_client_restart=1 peer_private_fault=1 cleanup=1'
-            'HIOS_VFS_RPC_ENDPOINT_TESTS_PASSED kernel_badge=1 stat=1 open=1 read=1 close=1 opendir=1 readdir=1 closedir=1 replay_rejected=1'
+            'HIOS_VFS_SERVICE_TCB_STARTED role=vfs endpoint=receive-only cspace=dedicated vspace=dedicated shared_page=private'
+            'HIOS_VFS_RPC_ISOLATED_PASS server_tcb=1 server_cspace=1 server_vspace=1 receive_only_endpoint=1 private_client_page=1 stat=1 open=1 read=1 close=1 read_only_session=1 mutation_denied=1 replay_rejected=1 session_revoked=1 unmounted=1'
+            'HIOS_VFS_MULTI_CLIENT_PASS clients=2 distinct_badges=1 distinct_pages=1 peer_session_denied=1 replay_rejected=1 session_revoked=1 unmounted=1'
+            'HIOS_VFS_RPC_ENDPOINT_TESTS_PASSED kernel_badge=1 stat=1 open=1 read=1 close=1 create_denied=1 replay_rejected=1'
+            'HIOS_VFS_SERVICE_REGISTRY_PASS id=4 generation=' 
+            'HIOS_VFS_SERVICE_REVOKED tcb_deleted=1 cspace_deleted=1 vspace_unmapped=1 endpoint_revoked=1 source_untyped_restored=1'
+            'HIOS_BLOCK_SERVICE_CLIENT_ENDPOINT rights=CanWrite+CanGrantReply badge=0xb10'
+            'HIOS_BLOCK_SERVICE_TCB_CONFIGURED role=block generation=7 cspace_slots=16 separate_vspace=1 private_ipc=1 receive_only_endpoint=1 staging=bounded'
+            'HIOS_BLOCK_SERVICE_TCB_READY role=block generation=7 separate_cspace=1 separate_vspace=1 badge_bound=1 session_generation=1 image=ram_only'
+            'HIOS_BLOCK_SERVICE_CLIENT_SEL4_TRANSPORT_PASS read=1 badge=0xc10 session_rights=READ endpoint_call=1 staging=private sequence=1'
+            'HIOS_BLOCK_SERVICE_VFS_TCB_LIVE_READ_PASS separate_vfs_cspace=1 read_only_badge=0xd20 block_tcb_resident=1'
+            'HIOS_VFS_EXT4_RUNTIME_MOUNT_READ_PASS block_size=1024 fs_blocks=96 groups=1 lookup=hello.txt read_bytes=12 badge=0xd20 session_rights=READ_INFO'
+            'HIOS_FS_BLOCK_WRITER_SESSION_READY rights=READ+WRITE+FLUSH badge=0xf40'
+            'HIOS_FS_WRITABLE_EXT4_BACKEND_READY private_workspace=1 manifests=2 replacement_buffer=1'
+            'HIOS_FS_RUNTIME_REMOUNT_PASS clean=1 writer_session_retained=1'
+            'HIOS_FS06_RUNTIME_CREATE_WRITE_READ_SYNC_REMOUNT_PASS'
+            'HIOS_FS06_RUNTIME_MUTATION_MATRIX_PASS create=1 write=1 append=1 truncate=1 rename=1 unlink=1 mkdir=1 rmdir=1 sync=2'
+            'HIOS_VFS_READ_ONLY_CLIENT_CREATE_DENIED_PASS'
+            'HIOS_BLOCK_SERVICE_RPC_PASS info=1 read=3 write=1 flush=1 volume_boundary=1 badge_bound=1 durable_epoch=1 read_only_adapter=1 vfs_read_dynamic=1 ext4_mount=1'
+            'HIOS_BLOCK_SERVICE_TCB_PASS role=block separate_cspace=1 separate_vspace=1 receive_only_endpoint=1 request_page=bounded read=1 write=1 flush=1 cleanup=1 resources_zero=1 physical_device_access=0'
             'HIOS_PERSISTENT_SUPERVISOR_TCB_READY cspace=separate vspace=separate asid=assigned notification_caps=1 shared_page=1 delegated_untyped=0 device_caps=0'
             'HIOS_PERSISTENT_SUPERVISOR_LOOP_READY'
             'HIOS_SUPERVISOR_LEDGER_PASS services=2 monotonic_generations=1 bounded_transitions=1 stale_rejected=1 query=1 fault_escalation_intent=1 guardian_policy=host-tested event_queue=1 capacity=4 authority=endpoint_only'
@@ -526,10 +567,23 @@ jobs:
                 exit 1
               fi
             done
-            monitor_count="$(grep -c 'HIOS_SERVICE_MONITOR label=0x48495354' "$serial_log" || true)"
-            recovery_monitor_count="$(grep -c 'HIOS_SERVICE_RECOVERY_MONITOR label=0x48495354' "$serial_log" || true)"
-            if [[ "$monitor_count" -ne 4 || "$recovery_monitor_count" -ne 2 ]]; then
-              echo "Cold QEMU run $run_index/10 expected four initial and two recovery monitor reports, observed initial=$monitor_count recovery=$recovery_monitor_count"
+            if ! grep -Eq 'HIOS_SUPERVISOR_EVENT type=vm_fault .*addr=0x640000 prefetch=0' "$serial_log"; then
+              echo "Cold QEMU run $run_index/10 did not report the expected client VM fault at the VFS-private snapshot page"
+              exit 1
+            fi
+            monitor_generation_3="$(grep -F -c 'HIOS_SERVICE_MONITOR label=0x48495354 badge=0xb22 role=2 generation=3 status=0 processed=4' "$serial_log" || true)"
+            monitor_generation_3_server="$(grep -F -c 'HIOS_SERVICE_MONITOR label=0x48495354 badge=0xa11 role=1 generation=3 status=5 processed=4' "$serial_log" || true)"
+            monitor_generation_5="$(grep -F -c 'HIOS_SERVICE_MONITOR label=0x48495354 badge=0xb22 role=2 generation=5 status=0 processed=4' "$serial_log" || true)"
+            monitor_generation_5_server="$(grep -F -c 'HIOS_SERVICE_MONITOR label=0x48495354 badge=0xa11 role=1 generation=5 status=5 processed=4' "$serial_log" || true)"
+            monitor_generation_7="$(grep -F -c 'HIOS_SERVICE_MONITOR label=0x48495354 badge=0xb22 role=2 generation=7 status=0 processed=4' "$serial_log" || true)"
+            monitor_generation_7_server="$(grep -F -c 'HIOS_SERVICE_MONITOR label=0x48495354 badge=0xa11 role=1 generation=7 status=5 processed=4' "$serial_log" || true)"
+            recovery_server="$(grep -F -c 'HIOS_SERVICE_RECOVERY_MONITOR label=0x48495354 badge=0xa11 role=1 generation=3 status=8 processed=5' "$serial_log" || true)"
+            recovery_client="$(grep -F -c 'HIOS_SERVICE_RECOVERY_MONITOR label=0x48495354 badge=0xb22 role=2 generation=4 status=0 processed=1' "$serial_log" || true)"
+            if [[ "$monitor_generation_3" -ne 1 || "$monitor_generation_3_server" -ne 1 ||
+                  "$monitor_generation_5" -ne 1 || "$monitor_generation_5_server" -ne 1 ||
+                  "$monitor_generation_7" -ne 1 || "$monitor_generation_7_server" -ne 1 ||
+                  "$recovery_server" -ne 1 || "$recovery_client" -ne 1 ]]; then
+              echo "Cold QEMU run $run_index/10 monitor generation matrix failed: gen3=$monitor_generation_3/$monitor_generation_3_server gen5=$monitor_generation_5/$monitor_generation_5_server gen7=$monitor_generation_7/$monitor_generation_7_server recovery=$recovery_server/$recovery_client"
               exit 1
             fi
             if ! grep -Fq 'HIOS_CPU_NX_READY' "$serial_log"; then

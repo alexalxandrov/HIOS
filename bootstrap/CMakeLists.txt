@@ -56,6 +56,9 @@ add_executable(hios-bootstrap
     ../services/graphics/src/hios_display_service.c
     ../services/vfs/src/hios_vfs_namespace.c
     ../services/vfs/src/hios_vfs_rpc.c
+    ../services/storage/src/hios_block.c
+    ../services/storage/src/hios_block_service.c
+    ../services/storage/src/hios_block_service_client.c
     child/hios_resource_accounting.c
     child/hios_deadline_queue.c
     child/hios_tsc_frequency.c
