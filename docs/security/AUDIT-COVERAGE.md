@@ -491,7 +491,7 @@ An engineering pass added defensive overlap checks and regression cases for the 
 ## 2026-12-30 — current-main source/build/test/CI inventory refresh
 
 - Baseline main: `e5bef90923becf0913a6fd59c4393a555c047f6a`.
-- Candidate source/build tree (including the four remaining workflow-action pins and exhaustive COW test candidate): pending recalculation at the final PR tree; the CSV is refreshed from exact blob SHAs.
+- Candidate source/build tree (four remaining workflow-action pins plus exhaustive COW test candidate): `be50f10d9993f070275ad993a0fe70ab86697ea5`.
 - Inventory file: [REPOSITORY-AUDIT-INVENTORY-20261230.csv](REPOSITORY-AUDIT-INVENTORY-20261230.csv).
 - Scope: 266 executable/source/build/test/CI/import candidates, 3,691,564 bytes total. Each row records exact path, byte count and blob SHA. `tests/c/hios_ext4_write_test.c` is updated in this PR candidate with an all-write/all-FLUSH COW overwrite recovery sweep.
 - The inventory is a change-coverage map, not a line-level review. Every row remains `NOT REVIEWED`; no PASS 1 or AUDIT COMPLETE claims are created by this refresh.
@@ -499,7 +499,7 @@ An engineering pass added defensive overlap checks and regression cases for the 
 
 ### Current FS-08/FS-09 evidence state
 
-FS-08 and the FS-09 client/model increment are merged. The latter is PR [#125](https://github.com/alexalxandrov/HIOS/pull/125), merged as `a6e79478188f77082dfc7ba34dd7c7af9399b315`. Exact functional source commit `115215635fa77717a0430d123d447337b4ddc72c` passed Storage Host Core (64 RPC client, 34 host transport shim, 138 file-manager checks; ASan/UBSan; CTest 29/29), Python, and 10/10 QEMU cold boots plus bounded rollback fault injection. The transport is still host-shim tested; no live app TCB IPC, persistent VFS service, process launcher or graphical file-manager application exists.
+FS-08 and the FS-09 client/model increment are merged. The latter is PR [#125](https://github.com/alexalxandrov/HIOS/pull/125), merged as `a6e79478188f77082dfc7ba34dd7c7af9399b315`. Exact functional source commit `115215635fa77717a0430d123d447337b4ddc72c` passed Storage Host Core (64 RPC client, 34 host transport shim, 138 file-manager checks; ASan/UBSan; CTest 29/29), Python, and 10/10 QEMU cold boots plus bounded rollback fault injection. The bounded same-inode COW overwrite + SYNC path is implemented; two fault cuts prove old-before-commit/new-after-commit. PR #127 extends COW recovery validation across every write and FLUSH boundary (source test blob `1cc9501d902c868092eebc9a9a5c44e94448bd0b`; exact-head Storage Host Core pending). The transport is still host-shim tested; no live app TCB IPC, persistent VFS service, process launcher or graphical file-manager application exists.
 
 ### Closed/superseded PR hygiene
 
@@ -513,3 +513,8 @@ Global audit remains **OPEN**. Main is currently unprotected; branch protection 
 ### FS-09 COW save transaction review note
 
 The bounded backend does not implement a generic atomic rename-over-existing-target primitive. It does implement same-inode copy-on-write via `hios_ext4_overwrite_file()`: allocate a fresh contiguous extent, write/FLUSH ordered data, then atomically publish the new inode extent and free the old extent in one JBD2 metadata transaction. The File Manager model's existing-file replacement calls this through VFS WRITE (or TRUNCATE for empty data), then SYNC. The current C test `test_copy_on_write_recovery_boundaries()` checks a pre-commit fault (old contents survive) and a committed journal replay (new contents survive). PR #127 adds a full cut sweep across every write and FLUSH callback in the COW transaction; this remains pending exact-head CI. Do not overstate this as multi-file/package atomicity, a general POSIX rename guarantee, or end-to-end application save acceptance.
+
+
+### Exact COW overwrite fault-matrix candidate
+
+`tests/c/hios_ext4_write_test.c` now includes `test_cow_overwrite_power_loss_at_every_write_and_flush()`. It measures the actual callback write/FLUSH counts for one same-inode COW overwrite, injects a failure at each observed boundary, reverts volatile writes to the last durable image, replays any committed JBD2 transaction, and checks that the recovered inode reads exactly the old or new full payload and points at the old/new extent accordingly. It uses disposable memory-backed images only. The code is in PR #127 at blob `1cc9501d902c868092eebc9a9a5c44e94448bd0b`; it remains NOT REVIEWED and validation is pending exact-head Storage Host Core. This test does not establish multi-file/package atomicity or live application IPC.
