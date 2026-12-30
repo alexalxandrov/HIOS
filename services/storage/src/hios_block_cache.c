@@ -117,6 +117,7 @@ static int block_cache_read(void *context, uint64_t lba, uint32_t block_count,
             &cache->backing, current_lba, 1u, entry_bytes(cache, victim),
             cache->block_size);
         if (status != HIOS_BLOCK_OK) {
+            memset(entry_bytes(cache, victim), 0, cache->block_size);
             increment_saturated(&cache->provider_failures);
             return -1;
         }
@@ -189,6 +190,8 @@ int hios_block_cache_make_device(
         cache->capacity == 0u || cache->block_size == 0u)
         return -1;
     if (overlaps(cache, sizeof(*cache), device, sizeof(*device)) ||
+        overlaps(&cache->backing, sizeof(cache->backing),
+                 device, sizeof(*device)) ||
         overlaps(cache->entries,
                  (size_t)cache->capacity * sizeof(*cache->entries),
                  device, sizeof(*device)) ||
@@ -223,6 +226,7 @@ hios_block_status_t hios_block_cache_invalidate(
             entry->valid = 0u;
             entry->lba = 0u;
             entry->last_use = 0u;
+            memset(entry_bytes(cache, i), 0, cache->block_size);
         }
     }
     return HIOS_BLOCK_OK;
@@ -236,6 +240,7 @@ hios_block_status_t hios_block_cache_invalidate_all(hios_block_cache_t *cache)
         cache->entries[i].valid = 0u;
         cache->entries[i].lba = 0u;
         cache->entries[i].last_use = 0u;
+        memset(entry_bytes(cache, i), 0, cache->block_size);
     }
     return HIOS_BLOCK_OK;
 }
