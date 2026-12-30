@@ -93,6 +93,8 @@ jobs:
             -I services/storage/include tests/c/hios_block_cache_bench.c \
             services/storage/src/hios_block.c \
             services/storage/src/hios_block_cache.c \
+            services/storage/src/hios_block_service.c \
+            services/storage/src/hios_block_service_client.c \
             -o "$RUNNER_TEMP/hios-block-cache-bench"
           "$RUNNER_TEMP/hios-block-cache-bench"
 
