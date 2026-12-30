@@ -56,6 +56,9 @@ on:
       - feature/display-startup-fault-injection-20261226
     paths:
       - "bootstrap/**"
+      - "services/storage/**"
+      - "services/vfs/**"
+      - "tests/c/hios_ext4_write_test.c"
       - "services/input/**"
       - "patches/sel4-17.0.0/*.patch"
       - "tools/verify_hios_child_elf.py"
