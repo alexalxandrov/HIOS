@@ -28,17 +28,20 @@ This is an AI-assisted review, not a third-party human penetration test or indep
 
 | Coverage state | Files | Lines |
 |---|---:|---:|
-| Whole-file manual initial review | 9 | 3,152 |
-| Partial manual range review | 6 | 3,727 |
+| Whole-file manual initial review | 12 | 5,255 |
+| Partial manual range review | 3 | 2,881 |
 | Not reviewed | 251 | Not collected |
 | Audit complete | 0 | 0 |
-| **Total inventory** | **266** | **6,879 reviewed/inspected lines** |
+| **Total inventory** | **266** | **8,136 reviewed/inspected lines** |
 
 Whole-file reviewed paths:
 - bootstrap/src/hios_elf.c
 - bootstrap/src/hios_rollback.c
 - bootstrap/src/hios_supervisor_ipc.c
 - bootstrap/child/hios_fs_service_proxy.c
+- bootstrap/child/hios_block_service_tcb.c
+- bootstrap/child/hios_fs_service.c
+- bootstrap/child/hios_vfs_service.c
 - services/storage/src/hios_block_service.c
 - services/vfs/src/hios_vfs_internal.h
 - services/vfs/src/hios_vfs_namespace.c
@@ -46,9 +49,6 @@ Whole-file reviewed paths:
 - services/vfs/src/hios_vfs_rpc_sel4_transport.c
 
 Partial reviewed paths and ranges:
-- bootstrap/child/hios_vfs_service.c: 150-441
-- bootstrap/child/hios_fs_service.c: 760-893
-- bootstrap/child/hios_block_service_tcb.c: 350-769
 - services/storage/src/hios_ext4.c: 195-438
 - services/storage/src/hios_ext4_write.c: 158-1114 and 1337-2198
 - services/storage/src/hios_jbd2.c: 67-278 and 317-922
@@ -100,8 +100,8 @@ The full implementation requirements for source-build-on-install, isolated packa
 ## 6. Final FS-10 gate answer
 
 1. Refreshed inventory: 266 files.
-2. Complete manual review: 9 files / 3,152 lines.
-3. Partial: 6 files / 3,727 inspected lines. Not reviewed: 251 files.
+2. Complete manual review: 12 files / 5,255 lines.
+3. Partial: 3 files / 2,881 inspected lines. Not reviewed: 251 files.
 4. New/reconfirmed findings in this pass: 0 Critical, 0 High, 2 Medium, 1 Low. Historical records are separately preserved with their original P1/P2 labels.
 5. Open or partially remediated items include branch protection, unbounded synchronous IPC, source-build/install architecture, rollback syscall-level failure coverage, service/TCB lifecycle coverage and the outstanding line-level repository audit.
 6. No fixes were independently verified by this audit. Existing remediations recorded in prior PRs remain pending this audit's exact-source re-review; inventory metadata correction and report artifacts are authored by this reviewer on this branch.
