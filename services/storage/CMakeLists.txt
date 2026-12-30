@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.16)
 project(hios_storage_core C)
 set(HIOS_FATFS_SOURCE ../../third_party/fatfs-r0.16/ff.c)
 set_source_files_properties(${HIOS_FATFS_SOURCE} PROPERTIES COMPILE_OPTIONS "-Wno-unused-parameter;-Wno-conversion;-Wno-sign-conversion;-Wno-overflow;-Wno-unused-variable")
-add_library(hios-storage-core STATIC src/hios_block.c src/hios_block_service.c src/hios_block_service_client.c src/hios_block_service_rw_client.c src/hios_gpt.c src/hios_ext2.c src/hios_ext4.c src/hios_jbd2.c src/hios_ext4_format.c src/hios_ext4_write.c src/hios_storage.c ../../services/vfs/src/hios_vfs.c ../../services/vfs/src/hios_vfs_namespace.c ../../services/vfs/src/hios_vfs_ext2_backend.c ../../services/vfs/src/hios_vfs_ext4_backend.c ../../services/vfs/src/hios_vfs_fatfs_backend.c ../../services/vfs/src/hios_vfs_rpc.c ../../services/vfs/src/hios_vfs_rpc_client.c src/hios_fatfs.c src/hios_fatfs_diskio.c ../../services/vfs/src/hios_vfs_recovery_capture.c ${HIOS_FATFS_SOURCE})
+add_library(hios-storage-core STATIC src/hios_block.c src/hios_block_service.c src/hios_block_service_client.c src/hios_block_service_rw_client.c src/hios_gpt.c src/hios_ext2.c src/hios_ext4.c src/hios_jbd2.c src/hios_ext4_format.c src/hios_ext4_write.c src/hios_storage.c ../../services/vfs/src/hios_vfs.c ../../services/vfs/src/hios_vfs_namespace.c ../../services/vfs/src/hios_vfs_ext2_backend.c ../../services/vfs/src/hios_vfs_ext4_backend.c ../../services/vfs/src/hios_vfs_fatfs_backend.c ../../services/vfs/src/hios_vfs_rpc.c ../../services/vfs/src/hios_vfs_rpc_client.c ../../services/vfs/src/hios_vfs_file_manager.c src/hios_fatfs.c src/hios_fatfs_diskio.c ../../services/vfs/src/hios_vfs_recovery_capture.c ${HIOS_FATFS_SOURCE})
 target_include_directories(hios-storage-core PUBLIC include ../../services/vfs/include ../../third_party/fatfs-r0.16)
 target_compile_features(hios-storage-core PUBLIC c_std_11)
 target_compile_options(hios-storage-core PRIVATE -Wall -Wextra -Werror -Wpedantic)
@@ -172,6 +172,18 @@ if(BUILD_TESTING)
   target_compile_options(hios-vfs-rpc-sel4-transport-test PRIVATE
     -Wall -Wextra -Werror -Wpedantic)
   add_test(NAME hios-vfs-rpc-sel4-transport COMMAND hios-vfs-rpc-sel4-transport-test)
+
+  add_executable(hios-vfs-file-manager-test
+    ../../tests/c/hios_vfs_file_manager_test.c
+    ../../services/vfs/src/hios_vfs_namespace.c
+    ../../services/vfs/src/hios_vfs_rpc.c
+    ../../services/vfs/src/hios_vfs_rpc_client.c
+    ../../services/vfs/src/hios_vfs_file_manager.c)
+  target_include_directories(hios-vfs-file-manager-test PRIVATE
+    include ../../services/vfs/include)
+  target_compile_options(hios-vfs-file-manager-test PRIVATE
+    -Wall -Wextra -Werror -Wpedantic)
+  add_test(NAME hios-vfs-file-manager COMMAND hios-vfs-file-manager-test)
 
   add_executable(hios-vfs-rw-rpc-test
     ../../tests/c/hios_vfs_rw_rpc_test.c
