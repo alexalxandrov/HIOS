@@ -664,7 +664,7 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
                     for (size_t i = 0u; i < sizeof(suffix) - 1u; ++i)
                         seL4_DebugPutChar(suffix[i]);
                     hios_block_tcb_debug_u32(HIOS_BLOCK_TCB_VFS_READ_MAX_REQUESTS);
-                    seL4_DebugPutChar('\\n');
+                    seL4_DebugPutChar('\n');
                     hios_block_tcb_fail(shared, 14u);
                 }
                 ++vfs_read_sequence;
