@@ -1487,13 +1487,44 @@ static int test_writable_vfs_rpc_over_ext4_backend(void)
         &request, &response) == HIOS_VFS_RPC_OK);
     CHECK(response.status == HIOS_VFS_OK);
 
-    vfs_ext4_request_init(&request, session, 12u, HIOS_VFS_RPC_OP_RMDIR);
+    vfs_ext4_request_init(&request, session, 12u, HIOS_VFS_RPC_OP_MKDIR);
+    vfs_ext4_set_path(&request, "/docs/archive");
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0x777),
+        &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_OK);
+
+    vfs_ext4_request_init(&request, session, 13u, HIOS_VFS_RPC_OP_MKDIR);
+    vfs_ext4_set_path(&request, "/docs/archive/deep");
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0x777),
+        &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_OK);
+
+    vfs_ext4_request_init(&request, session, 14u, HIOS_VFS_RPC_OP_STAT);
+    vfs_ext4_set_path(&request, "/docs/archive/deep");
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0x777),
+        &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_OK &&
+          response.node_type == HIOS_VFS_NODE_DIRECTORY);
+
+    vfs_ext4_request_init(&request, session, 15u, HIOS_VFS_RPC_OP_RMDIR);
+    vfs_ext4_set_path(&request, "/docs/archive/deep");
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0x777),
+        &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_OK);
+
+    vfs_ext4_request_init(&request, session, 16u, HIOS_VFS_RPC_OP_RMDIR);
+    vfs_ext4_set_path(&request, "/docs/archive");
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0x777),
+        &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_OK);
+
+    vfs_ext4_request_init(&request, session, 17u, HIOS_VFS_RPC_OP_RMDIR);
     vfs_ext4_set_path(&request, "/docs");
     CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0x777),
         &request, &response) == HIOS_VFS_RPC_OK);
     CHECK(response.status == HIOS_VFS_OK);
 
-    vfs_ext4_request_init(&request, session, 13u, HIOS_VFS_RPC_OP_SYNC);
+    vfs_ext4_request_init(&request, session, 18u, HIOS_VFS_RPC_OP_SYNC);
     CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0x777),
         &request, &response) == HIOS_VFS_RPC_OK);
     CHECK(response.status == HIOS_VFS_OK);
@@ -1514,7 +1545,7 @@ static int test_writable_vfs_rpc_over_ext4_backend(void)
     CHECK(hios_ext4_lookup(&verify_volume, HIOS_EXT4_ROOT_INODE,
         "docs", 4u, &inode_number, read_workspace,
         sizeof(read_workspace)) == HIOS_EXT4_NOT_FOUND);
-    printf("HIOS_VFS_EXT4_RW_RPC_PASS operations=13 recovery=clean\\n");
+    printf("HIOS_VFS_EXT4_RW_RPC_PASS operations=18 nested_depth=2 recovery=clean\\n");
     return 0;
 }
 
