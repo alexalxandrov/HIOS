@@ -61,7 +61,7 @@ Methods applied in the inspected ranges:
 - Manual reading of the complete files or explicitly recorded ranges.
 - Trust-boundary tracing for badge/session ownership, replay sequence, path validation, handle scoping, block-service rights and bounded I/O.
 - Review of the ELF segment/profile checks, rollback journal control flow, bounded ext4 metadata profile and JBD2 scanner/recovery-manifest validation.
-- Inspection of the synchronous seL4 Call/Reply boundary for the VFS/FS transports.
+- Inspection of the synchronous seL4 Call/Reply boundary for the app-to-VFS, VFS-to-FS and FS-to-Block transports.
 
 Not performed in this checkpoint:
 - Strict rebuild or compiler diagnostics against the baseline.
@@ -93,11 +93,37 @@ No component receives FS-10 security acceptance from this checkpoint. The follow
 - VFS namespace/RPC: the inspected path canonicalization, mount-prefix boundary checks, badge/session binding, sequence checks and generation-tagged handles provide useful local invariants. Live service lifecycle, concurrency, timeout, revocation and complete client/server integration review remain open.
 - Block service: the inspected policy core validates session generation, caller badge, sequence, rights, transfer size and volume bounds. The full production block-provider/device path and concurrency assumptions remain unreviewed.
 - ext4/JBD2: reviewed ranges show a deliberately restricted filesystem profile, bounded scan limits, checksums and manifest reconstruction before journal checkpoint. This is not full ext4/JBD2 assurance; most of ext4.c and portions of the writer/scanner remain unreviewed, and fault-injected crash recovery has not been run here.
-- FS/VFS service transport: synchronous calls lack a local deadline/cancellation path. This is an availability concern to resolve before exposing persistent app-facing services.
+- app-to-VFS, VFS-to-FS and FS-to-Block service transports: synchronous calls lack a local deadline/cancellation path. This is an availability concern to resolve before exposing persistent app-facing services.
 
 The full implementation requirements for source-build-on-install, isolated package builds, transactional installation, compatibility and the application runtime remain incomplete as recorded in the project status and prior audit ledger. These are requirements gaps, not proof of a specific exploit.
 
-## 6. Final FS-10 gate answer
+
+## 7. Incremental audit delta after the immutable baseline
+
+The audit baseline remains 6132c7bf147d89357eaac738e1bfac3c3ff35d5e. During this audit, PR #130 was merged into main as commit 39baddd5285347d0528154bbf57c82c2f459ec24. It is a separate delta; it is not silently incorporated into the baseline coverage totals above.
+
+### Exact current-main changed files
+
+| File | Current-main blob SHA | Bytes | Lines | Delta review |
+|---|---|---:|---:|---|
+| services/storage/include/hios_ext4_write.h | 2989d6805c1a9f548199636190c267da65f1764c | 13,624 | 350 | Changed declarations and memory contract manually inspected |
+| services/storage/src/hios_ext4_write.c | 305e0af4cb322f6c6c2a2fed69330f5b4b64f896 | 114,580 | 2,492 | All PR #130 diff hunks manually inspected; change-only, not full-file review |
+| services/vfs/src/hios_vfs_ext4_backend.c | f14c253ad25d50cf219c38042ae090509b0b85ad | 29,581 | 753 | Full file manually inspected |
+| tests/c/hios_ext4_write_test.c | c787f87c82999e2883d33efe58060c34c3f2899b | 98,612 | 2,076 | Changed nested RPC and zero-truncate/unlink block inspected; not full-file review |
+
+### Delta review notes
+
+- The changed writer introduces pairwise disjointness checks before output initialization, parent-inode file operations, bounded parent-directory validation and same-parent rename semantics.
+- The VFS backend resolves the parent directory and rejects cross-parent rename. The shared namespace canonical path validator rejects dot and dot-dot components, repeated/trailing separators and control bytes before dispatch to the backend.
+- The parent directory writer profile is deliberately limited to 1-KiB, one-block group-zero directories. The ext4 probe rejects nonzero reserved-GDT blocks, and the group audit validates per-group metadata and bitmaps. Unsupported layouts fail closed.
+- The zero-length truncate/unlink path was specifically inspected. For a zero-block inode, the bitmap check/free loops execute zero iterations and the free-block counter delta is zero. The initial suspicion that it clears bitmap bit zero was disproven; it is not recorded as a finding.
+- The new tests cover nested CREATE/OPEN/WRITE/APPEND/READ/TRUNCATE/RENAME/UNLINK, zero-length truncate/unlink, cross-directory rename denial and cleanup. The PR description reports exact-head Storage Host Core, Python, QEMU and OVMF passes; these are historical CI results from PR #130, not test runs performed by this audit.
+- No new Critical or High finding was confirmed in the inspected PR #130 changes. This is not a statement that the complete new code or current main is security-audited: the writer and test file were reviewed at change-hunk level, and remaining unchanged lines and other repository files remain outside this delta pass.
+- PR #130 implementation head was 1c3cd88617955dd853cef3bef81072afef390bed; the merge commit on main is 39baddd5285347d0528154bbf57c82c2f459ec24.
+
+The audit branch remains based on the original immutable baseline by design. A full current-main acceptance review requires a separate exact-revision coverage pass and must not rewrite the original audit's evidence.
+
+## 8. Final FS-10 gate answer
 
 1. Refreshed inventory: 266 files.
 2. Complete manual review: 12 files / 5,255 lines.
