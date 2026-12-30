@@ -66,6 +66,11 @@ int main(void)
     CHECK(hios_block_device_validate(&cached_device) == HIOS_BLOCK_OK);
     CHECK(cached_device.block_count == backing.block_count);
     CHECK(cached_device.block_size == backing.block_size);
+    CHECK(cache.device_generation == 1u);
+    CHECK(hios_block_read(&cached_device, 0u, 1u, storage, BLOCK_SIZE) ==
+          HIOS_BLOCK_IO_ERROR);
+    CHECK(hios_block_read(&cached_device, 0u, 1u, entries, BLOCK_SIZE) ==
+          HIOS_BLOCK_IO_ERROR);
 
     /* Cold read fetches provider data once; caller gets exact bytes. */
     CHECK(hios_block_read(&cached_device, 2u, 1u, output, BLOCK_SIZE) ==
@@ -99,12 +104,20 @@ int main(void)
           HIOS_BLOCK_OK);
     CHECK(cache.evictions == 2u);
 
-    /* Explicit range invalidation forces only the selected LBA to refetch. */
+    /* Without invalidation the cache serves old bytes after an external write. */
+    const uint8_t old_byte = image.bytes[2u * BLOCK_SIZE];
+    image.bytes[2u * BLOCK_SIZE] ^= UINT8_C(0xff);
+    CHECK(hios_block_read(&cached_device, 2u, 1u, output, BLOCK_SIZE) ==
+          HIOS_BLOCK_OK);
+    CHECK(output[0] == old_byte);
+
+    /* Invalidation forces the changed LBA to be fetched from the provider. */
     CHECK(hios_block_cache_invalidate(&cache, 2u, 1u) == HIOS_BLOCK_OK);
     const uint32_t reads_before = image.reads;
     CHECK(hios_block_read(&cached_device, 2u, 1u, output, BLOCK_SIZE) ==
           HIOS_BLOCK_OK);
     CHECK(image.reads == reads_before + 1u);
+    CHECK(output[0] == image.bytes[2u * BLOCK_SIZE]);
     CHECK(hios_block_cache_invalidate(&cache, 0u, BLOCK_COUNT + 1u) ==
           HIOS_BLOCK_OUT_OF_RANGE);
     CHECK(hios_block_cache_invalidate(&cache, 0u, 0u) ==
@@ -127,6 +140,15 @@ int main(void)
     CHECK(hios_block_read(&cached_device, 2u, 1u, output, BLOCK_SIZE) ==
           HIOS_BLOCK_OK);
     CHECK(image.reads == all_reads_before + 1u);
+
+    /* LRU timestamps never wrap into a falsely-hot or uninitialized state. */
+    cache.logical_clock = UINT64_MAX;
+    CHECK(hios_block_read(&cached_device, 2u, 1u, output, BLOCK_SIZE) ==
+          HIOS_BLOCK_OK);
+    CHECK(cache.logical_clock == 2u);
+    CHECK(cache.entries[0].last_use != 0u ||
+          cache.entries[1].last_use != 0u ||
+          cache.entries[2].last_use != 0u);
 
     /* Initialization rejects overlapping/undersized/unbounded storage. */
     hios_block_cache_t bad_cache;
