@@ -373,3 +373,11 @@ FS-07 implementation is integrated through PR [#121](https://github.com/alexalxa
 **Progress: 8 of 11 phases complete (72.73% by equal phase weighting).** This measures phase deliverables only; it is not source-code completeness, production readiness, physical hardware qualification or formal verification.
 
 All existing hard constraints remain in force: no Docker, no access or writes to the owner's active Kali NVMe, no physical storage/DMA/IRQ/MMIO/PCI assignment, and no EFI/firmware changes without explicit approval. Continue with FS-08 only; do not silently expand the bounded FS-05 format contract.
+
+## 2026-12-30 — FS-08 execution checkpoint
+
+FS-07 is closed on `main` at `ecbe71b1441a2dbf910c4bfdcbf3236f9c547278`. FS-08 has started on `feature/fs08-cache-performance-20261230`; its first committed deliverable is the bounded cache design and acceptance contract in [HIOS-FS-08-CACHE-DESIGN-20261230.md](HIOS-FS-08-CACHE-DESIGN-20261230.md).
+
+The live implementation inspection confirms that storage providers are synchronous and serialized and that the ext4 VFS adapter borrows a shared workspace under caller serialization. The initial FS-08 design therefore keeps one active backend operation at a time and proposes a fixed-capacity, caller-owned, read-through cache with explicit device-generation binding, invalidation, fail-closed error handling, deterministic tests and reproducible before/after benchmarks. It does not introduce concurrent writers, background writeback or physical-device access.
+
+**FS-08 status: IN PROGRESS — design committed; implementation, tests, benchmark and exact-head CI remain open.** FS-09 and FS-10 are not started. Do not count design-only work as a completed phase.
