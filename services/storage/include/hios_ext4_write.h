@@ -22,6 +22,15 @@ typedef struct {
 } hios_ext4_write_result_t;
 
 /*
+ * Writer API memory contract:
+ * volume, reader, reader->workspace, workspace, both JBD2 plan arrays,
+ * path components, input/replacement buffers, result, and scalar outputs must
+ * be pairwise disjoint. Every entry point rejects overlapping ranges before
+ * clearing result structures or changing scalar outputs. Buffer ownership and
+ * lifetime remain with the serialized filesystem-service caller.
+ */
+
+/*
  * Commit one bounded, single-descriptor JBD2 v2 transaction.
  *
  * Ordered data blocks must be currently free in the allocation bitmap; they

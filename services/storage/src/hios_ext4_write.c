@@ -75,6 +75,64 @@ static int ranges_overlap(const void *a,size_t an,const void *b,size_t bn)
     if(an>UINTPTR_MAX-x||bn>UINTPTR_MAX-y)return 1;
     return x<y+bn&&y<x+an;
 }
+
+typedef struct {
+    const void *address;
+    size_t bytes;
+} hios_ext4_memory_range_t;
+
+/*
+ * Every mutable writer workspace, journal plan, result and scalar output must
+ * be disjoint from the borrowed volume/reader state and from every caller
+ * input. This is checked before clearing or writing any output.
+ */
+static int hios_ext4_writer_buffers_disjoint(
+    const hios_ext4_volume_t *volume,
+    const hios_ext4_journal_reader_t *reader,
+    const void *workspace, size_t workspace_bytes,
+    const hios_jbd2_plan_entry_t *candidate_entries,
+    const hios_jbd2_plan_entry_t *verified_entries,
+    const void *name, size_t name_length,
+    const void *input, size_t input_length,
+    const void *scratch, size_t scratch_length,
+    const hios_ext4_write_result_t *result,
+    const void *scalar_output, size_t scalar_output_bytes)
+{
+    if (volume == NULL || reader == NULL || workspace == NULL ||
+        candidate_entries == NULL || verified_entries == NULL ||
+        result == NULL || (name == NULL && name_length != 0u) ||
+        (input == NULL && input_length != 0u) ||
+        (scratch == NULL && scratch_length != 0u) ||
+        (scalar_output == NULL && scalar_output_bytes != 0u))
+        return 0;
+
+    const size_t plans_bytes = HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES *
+        sizeof(candidate_entries[0]);
+    const hios_ext4_memory_range_t ranges[] = {
+        {volume, sizeof(*volume)},
+        {reader, sizeof(*reader)},
+        {reader->workspace, reader->workspace_bytes},
+        {workspace, workspace_bytes},
+        {candidate_entries, plans_bytes},
+        {verified_entries, plans_bytes},
+        {name, name_length},
+        {input, input_length},
+        {scratch, scratch_length},
+        {result, sizeof(*result)},
+        {scalar_output, scalar_output_bytes}
+    };
+    const size_t range_count = sizeof(ranges) / sizeof(ranges[0]);
+    for (size_t i = 0u; i < range_count; ++i) {
+        if (ranges[i].bytes != 0u && ranges[i].address == NULL)
+            return 0;
+        for (size_t j = i + 1u; j < range_count; ++j) {
+            if (ranges_overlap(ranges[i].address, ranges[i].bytes,
+                               ranges[j].address, ranges[j].bytes))
+                return 0;
+        }
+    }
+    return 1;
+}
 static int bitmap_bit(const uint8_t *bits,uint32_t bit)
 {return (bits[bit/8u]&(uint8_t)(1u<<(bit%8u)))!=0u;}
 static void set_bitmap_bit(uint8_t *bits,uint32_t bit)
@@ -621,8 +679,6 @@ hios_ext4_status_t hios_ext4_create_file_at(
     hios_jbd2_plan_entry_t *verified_entries,
     uint32_t *inode_number_out,hios_ext4_write_result_t *result)
 {
-    if(inode_number_out!=NULL)*inode_number_out=0u;
-    if(result!=NULL)memset(result,0,sizeof(*result));
     if(volume==NULL||reader==NULL||parent_inode_number==0u||name==NULL||data==NULL||
        name_length==0u||name_length>255u||data_length==0u||
        write_fs_block==NULL||flush==NULL||write_context==NULL||
@@ -632,6 +688,13 @@ hios_ext4_status_t hios_ext4_create_file_at(
         return HIOS_EXT4_BAD_ARGUMENT;
     if(!valid_ext4_component_name(name,name_length))
         return HIOS_EXT4_BAD_ARGUMENT;
+    if(!hios_ext4_writer_buffers_disjoint(
+        volume,reader,workspace,(size_t)volume->block_size*16u,
+        candidate_entries,verified_entries,name,name_length,data,data_length,
+        NULL,0u,result,inode_number_out,sizeof(*inode_number_out)))
+        return HIOS_EXT4_BAD_ARGUMENT;
+    *inode_number_out=0u;
+    memset(result,0,sizeof(*result));
     const uint32_t bs=volume->block_size;
     if(bs!=1024u||data_length>(size_t)bs*HIOS_EXT4_WRITE_MAX_ORDERED_BLOCKS||workspace_bytes<(size_t)bs*16u||
        volume->group_count==0u||volume->group_count>HIOS_EXT4_MAX_GROUPS||
@@ -687,7 +750,7 @@ hios_ext4_status_t hios_ext4_create_file_at(
      * Keep each new file's inode and data block in the same block group.
      * This keeps the transaction bounded to one block bitmap, one inode
      * bitmap, one inode table, and one group descriptor even for multi-group
-     * filesystems. The root directory remains in group zero.
+     * filesystems. The parent directory remains in group zero.
      */
     for(uint32_t candidate_group=0u;
         candidate_group<volume->group_count;candidate_group++){
@@ -918,7 +981,6 @@ hios_ext4_status_t hios_ext4_overwrite_file_at(
     hios_jbd2_plan_entry_t *candidate_entries,
     hios_jbd2_plan_entry_t *verified_entries,hios_ext4_write_result_t *result)
 {
-    if(result!=NULL)memset(result,0,sizeof(*result));
     if(volume==NULL||reader==NULL||parent_inode_number==0u||!valid_ext4_component_name(name,name_length)||
        (data==NULL&&data_length!=0u)||write_fs_block==NULL||flush==NULL||
        write_context==NULL||workspace==NULL||candidate_entries==NULL||
@@ -926,6 +988,12 @@ hios_ext4_status_t hios_ext4_overwrite_file_at(
        !same_volume(volume,&reader->volume))
         return HIOS_EXT4_BAD_ARGUMENT;
 
+    if(!hios_ext4_writer_buffers_disjoint(
+        volume,reader,workspace,(size_t)volume->block_size*16u,
+        candidate_entries,verified_entries,name,name_length,data,data_length,
+        NULL,0u,result,sizeof(*result)))
+        return HIOS_EXT4_BAD_ARGUMENT;
+    memset(result,0,sizeof(*result));
     const uint32_t bs=volume->block_size;
     if(bs!=1024u||data_length>(size_t)bs*HIOS_EXT4_WRITE_MAX_ORDERED_BLOCKS||
        workspace_bytes<(size_t)bs*16u||
@@ -1207,13 +1275,18 @@ hios_ext4_status_t hios_ext4_create_directory_at(
     hios_jbd2_plan_entry_t *verified_entries,
     uint32_t *inode_number_out,hios_ext4_write_result_t *result)
 {
-    if(inode_number_out!=NULL)*inode_number_out=0u;
-    if(result!=NULL)memset(result,0,sizeof(*result));
     if(volume==NULL||reader==NULL||parent_inode_number==0u||!valid_ext4_component_name(name,name_length)||
        write_fs_block==NULL||flush==NULL||write_context==NULL||
        workspace==NULL||candidate_entries==NULL||verified_entries==NULL||
        inode_number_out==NULL||result==NULL||!same_volume(volume,&reader->volume))
         return HIOS_EXT4_BAD_ARGUMENT;
+    if(!hios_ext4_writer_buffers_disjoint(
+        volume,reader,workspace,(size_t)volume->block_size*16u,
+        candidate_entries,verified_entries,name,name_length,NULL,0u,
+        NULL,0u,result,inode_number_out,sizeof(*inode_number_out)))
+        return HIOS_EXT4_BAD_ARGUMENT;
+    *inode_number_out=0u;
+    memset(result,0,sizeof(*result));
     const uint32_t bs=volume->block_size;
     if(bs!=1024u||workspace_bytes<(size_t)bs*16u||
        volume->group_count==0u||volume->group_count>HIOS_EXT4_MAX_GROUPS||
@@ -1428,12 +1501,17 @@ hios_ext4_status_t hios_ext4_remove_directory_at(
     hios_jbd2_plan_entry_t *candidate_entries,
     hios_jbd2_plan_entry_t *verified_entries,hios_ext4_write_result_t *result)
 {
-    if(result!=NULL)memset(result,0,sizeof(*result));
     if(volume==NULL||reader==NULL||parent_inode_number==0u||!valid_ext4_component_name(name,name_length)||
        write_fs_block==NULL||flush==NULL||write_context==NULL||
        workspace==NULL||candidate_entries==NULL||verified_entries==NULL||
        result==NULL||!same_volume(volume,&reader->volume))
         return HIOS_EXT4_BAD_ARGUMENT;
+    if(!hios_ext4_writer_buffers_disjoint(
+        volume,reader,workspace,(size_t)volume->block_size*16u,
+        candidate_entries,verified_entries,name,name_length,NULL,0u,
+        NULL,0u,result,sizeof(*result),NULL,0u))
+        return HIOS_EXT4_BAD_ARGUMENT;
+    memset(result,0,sizeof(*result));
     const uint32_t bs=volume->block_size;
     if(bs!=1024u||workspace_bytes<(size_t)bs*16u||
        volume->group_count==0u||volume->group_count>HIOS_EXT4_MAX_GROUPS||
@@ -1688,7 +1766,6 @@ hios_ext4_status_t hios_ext4_rename_file_at(
     hios_jbd2_plan_entry_t *candidate_entries,
     hios_jbd2_plan_entry_t *verified_entries,hios_ext4_write_result_t *result)
 {
-    if(result!=NULL)memset(result,0,sizeof(*result));
     if(volume==NULL||reader==NULL||parent_inode_number==0u||
        !valid_ext4_component_name(old_name,old_name_length)||
        !valid_ext4_component_name(new_name,new_name_length)||
@@ -1700,6 +1777,12 @@ hios_ext4_status_t hios_ext4_rename_file_at(
        memcmp(old_name,new_name,old_name_length)==0)
         return HIOS_EXT4_OK;
 
+    if(!hios_ext4_writer_buffers_disjoint(
+        volume,reader,workspace,(size_t)volume->block_size*16u,
+        candidate_entries,verified_entries,old_name,old_name_length,
+        new_name,new_name_length,NULL,0u,result,sizeof(*result),NULL,0u))
+        return HIOS_EXT4_BAD_ARGUMENT;
+    memset(result,0,sizeof(*result));
     const uint32_t bs=volume->block_size;
     if(bs!=1024u||workspace_bytes<(size_t)bs*16u||
        volume->group_count==0u||volume->group_count>HIOS_EXT4_MAX_GROUPS||
@@ -1850,7 +1933,6 @@ hios_ext4_status_t hios_ext4_append_file_at(
     hios_jbd2_plan_entry_t *candidate_entries,
     hios_jbd2_plan_entry_t *verified_entries,hios_ext4_write_result_t *result)
 {
-    if(result!=NULL)memset(result,0,sizeof(*result));
     if(volume==NULL||reader==NULL||parent_inode_number==0u||!valid_ext4_component_name(name,name_length)||
        (append_data==NULL&&append_length!=0u)||replacement_buffer==NULL||
        write_fs_block==NULL||flush==NULL||write_context==NULL||
@@ -1862,6 +1944,14 @@ hios_ext4_status_t hios_ext4_append_file_at(
        replacement_capacity<(size_t)bs*HIOS_EXT4_WRITE_MAX_ORDERED_BLOCKS||
        volume->recovery_required!=0u||reader->volume.recovery_required!=0u)
         return HIOS_EXT4_UNSUPPORTED;
+    if(!hios_ext4_writer_buffers_disjoint(
+        volume,reader,workspace,(size_t)volume->block_size*16u,
+        candidate_entries,verified_entries,name,name_length,
+        append_data,append_length,replacement_buffer,
+        (size_t)volume->block_size*HIOS_EXT4_WRITE_MAX_ORDERED_BLOCKS,
+        result,sizeof(*result),NULL,0u))
+        return HIOS_EXT4_BAD_ARGUMENT;
+    memset(result,0,sizeof(*result));
     const size_t plan_bytes=HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES*
         sizeof(candidate_entries[0]);
     const size_t replacement_bytes=(size_t)bs*
@@ -1941,7 +2031,6 @@ hios_ext4_status_t hios_ext4_truncate_file_at(
     hios_jbd2_plan_entry_t *candidate_entries,
     hios_jbd2_plan_entry_t *verified_entries,hios_ext4_write_result_t *result)
 {
-    if(result!=NULL)memset(result,0,sizeof(*result));
     if(volume==NULL||reader==NULL||parent_inode_number==0u||!valid_ext4_component_name(name,name_length)||
        replacement_buffer==NULL||write_fs_block==NULL||flush==NULL||
        write_context==NULL||workspace==NULL||candidate_entries==NULL||
@@ -1953,6 +2042,14 @@ hios_ext4_status_t hios_ext4_truncate_file_at(
        replacement_capacity<(size_t)bs*HIOS_EXT4_WRITE_MAX_ORDERED_BLOCKS||
        volume->recovery_required!=0u||reader->volume.recovery_required!=0u)
         return HIOS_EXT4_UNSUPPORTED;
+    if(!hios_ext4_writer_buffers_disjoint(
+        volume,reader,workspace,(size_t)volume->block_size*16u,
+        candidate_entries,verified_entries,name,name_length,NULL,0u,
+        replacement_buffer,
+        (size_t)volume->block_size*HIOS_EXT4_WRITE_MAX_ORDERED_BLOCKS,
+        result,sizeof(*result),NULL,0u))
+        return HIOS_EXT4_BAD_ARGUMENT;
+    memset(result,0,sizeof(*result));
     const size_t plan_bytes=HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES*
         sizeof(candidate_entries[0]);
     const size_t replacement_bytes=(size_t)bs*
@@ -2025,7 +2122,6 @@ hios_ext4_status_t hios_ext4_unlink_file_at(
     hios_jbd2_plan_entry_t *verified_entries,
     hios_ext4_write_result_t *result)
 {
-    if(result!=NULL)memset(result,0,sizeof(*result));
     if(volume==NULL||reader==NULL||parent_inode_number==0u||!valid_ext4_component_name(name,name_length)||
        write_fs_block==NULL||flush==NULL||write_context==NULL||
        workspace==NULL||candidate_entries==NULL||verified_entries==NULL||
@@ -2039,6 +2135,12 @@ hios_ext4_status_t hios_ext4_unlink_file_at(
        volume->recovery_required!=0u||reader->volume.recovery_required!=0u)
         return HIOS_EXT4_UNSUPPORTED;
 
+    if(!hios_ext4_writer_buffers_disjoint(
+        volume,reader,workspace,(size_t)volume->block_size*16u,
+        candidate_entries,verified_entries,name,name_length,NULL,0u,
+        NULL,0u,result,sizeof(*result),NULL,0u))
+        return HIOS_EXT4_BAD_ARGUMENT;
+    memset(result,0,sizeof(*result));
     const size_t plan_bytes=HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES*
         sizeof(candidate_entries[0]);
     if(ranges_overlap(workspace,(size_t)bs*16u,reader,sizeof(*reader))||

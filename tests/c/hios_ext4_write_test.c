@@ -139,7 +139,7 @@ static int test_multiblock_file_create_read_unlink(void)
     test_io_t io;
     uint8_t clean_workspace[FS_BLOCK_SIZE*4u];
     uint8_t journal_super[HIOS_JBD2_SUPERBLOCK_BYTES];
-    uint8_t write_workspace[FS_BLOCK_SIZE*16u];
+    _Alignas(hios_ext4_write_result_t) uint8_t write_workspace[FS_BLOCK_SIZE*16u];
     hios_jbd2_plan_entry_t candidate[HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES];
     hios_jbd2_plan_entry_t verified[HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES];
     hios_ext4_journal_reader_t reader;
@@ -458,6 +458,37 @@ static int test_root_directory_create_remove_and_file_rename(void)
         sizeof(clean_workspace),&group)==HIOS_EXT4_OK);
     CHECK(group.used_dirs_count==1u);
 
+    /* A result buffer may not alias the writer workspace: rejection occurs
+     * before the API initializes outputs or touches caller-owned storage. */
+    memset(write_workspace,0x6cu,sizeof(write_workspace));
+    uint8_t workspace_prefix[sizeof(hios_ext4_write_result_t)];
+    memcpy(workspace_prefix,write_workspace,sizeof(workspace_prefix));
+    uint32_t alias_inode=UINT32_C(0xfeedbeef);
+    const unsigned alias_writes_before=io.writes;
+    CHECK(hios_ext4_create_file_at(
+        &volume,&reader,2u,"alias-result.txt",16u,payload,
+        sizeof(payload)-1u,memory_write,memory_flush,&io,
+        write_workspace,sizeof(write_workspace),candidate,verified,
+        &alias_inode,(hios_ext4_write_result_t *)(void *)write_workspace)==
+        HIOS_EXT4_BAD_ARGUMENT);
+    CHECK(memcmp(workspace_prefix,write_workspace,sizeof(workspace_prefix))==0);
+    CHECK(alias_inode==UINT32_C(0xfeedbeef));
+    CHECK(io.writes==alias_writes_before);
+
+    /* Input data may not alias a journal plan that the writer mutates. */
+    hios_ext4_write_result_t result_before_alias;
+    memset(&result,0xa5,sizeof(result));
+    result_before_alias=result;
+    alias_inode=UINT32_C(0x13572468);
+    CHECK(hios_ext4_create_file_at(
+        &volume,&reader,2u,"alias-data.txt",14u,candidate,1u,
+        memory_write,memory_flush,&io,write_workspace,sizeof(write_workspace),
+        candidate,verified,&alias_inode,&result)==HIOS_EXT4_BAD_ARGUMENT);
+    CHECK(alias_inode==UINT32_C(0x13572468));
+    CHECK(memcmp(&result,&result_before_alias,sizeof(result))==0);
+    CHECK(io.writes==alias_writes_before);
+
+    memset(write_workspace,0,sizeof(write_workspace));
     CHECK(hios_ext4_create_directory(
         &volume,&reader,"documents",9u,memory_write,memory_flush,&io,
         write_workspace,sizeof(write_workspace),candidate,verified,
