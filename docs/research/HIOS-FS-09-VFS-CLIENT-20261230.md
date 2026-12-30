@@ -3,7 +3,7 @@
 - **Status:** PARTIAL IMPLEMENTATION — not phase completion.
 - **Date:** 2026-12-30.
 - **Implementation branch:** `feature/fs09-vfs-client-20261230`.
-- **Validated host commit:** `e5f131eb125aba7c5ea0687df28c76073f5fc6c1`.
+- **Validated host commit:** `22e18e4fa2e9a1bcd69f80cddb658897ef1e250c`.
 - **Related architecture:** [isolated VFS RPC contract](../components/hios-vfs-rpc.md), [system mount layout](HIOS-SYSTEM-MOUNT-LAYOUT-FS-09-20261230.md), [ADR-0006](../adr/0006-application-runtime-and-packages.md).
 
 ## 1. Delivered client layer
@@ -41,11 +41,24 @@ Storage Host Core run [#52780585200](https://github.com/alexalxandrov/HIOS/actio
 
 These tests use a deterministic host fixture and the existing policy dispatcher. They do not prove the seL4 endpoint transport, a GUI application, persistent app service lifetime, or the real ext4 runtime path.
 
+### seL4 Call/Reply transport adapter
+
+The client library now has a concrete seL4 transport adapter in `hios_vfs_rpc_sel4_transport.h/.c`. It binds only to an endpoint capability already minted by a trusted supervisor and a private shared page. The request goes through `seL4_CallWithMRs`; the VFS service derives caller identity from the received endpoint badge. No packet-supplied badge exists. Before and after IPC the adapter checks the service ACTIVE marker, session token and per-page cookie, and it requires the expected zero-extra-cap reply.
+
+Host evidence on exact commit `22e18e4fa2e9a1bcd69f80cddb658897ef1e250c`:
+- run [#52785413220](https://github.com/alexalxandrov/HIOS/actions/runs/52785413220): **PASS**;
+- client checks: 64; seL4 transport shim checks: 29;
+- strict `-Wall -Wextra -Werror -Wpedantic` compilation: PASS;
+- ASan/UBSan: PASS;
+- CMake/CTest: **25/25 PASS**.
+
+The transport test substitutes a small host-only seL4 ABI shim; it tests request/reply framing and calls the real badge-bound VFS dispatch function, but it is not an executed seL4 kernel IPC test. The current VFS child still requires two preconfigured client-ready signals and runs a finite request budget, so the adapter cannot yet be consumed by a newly launched persistent desktop application.
+
 ## 4. Remaining FS-09 blockers
 
 The VFS client is a library contract and a reusable host-tested building block, not a complete desktop file manager. The following work is still required:
 
-1. Implement and test an seL4 Call/Reply exchange adapter bound to a per-app endpoint capability and private shared page. The current VFS receiver is still a finite integration harness, not a general persistent app service.
+1. Integrate the host-tested seL4 adapter into a live per-app endpoint/shared-page grant path, add a client-ready/join policy for dynamically launched apps, and replace the finite VFS request harness with a persistent supervised service. The current adapter requires SERVER_ACTIVE and does not create or receive capabilities itself.
 2. Finalize native process creation/lifecycle, app identity, capability distribution, and executable ABI before any application is launched. The desktop shell currently only emits `APP_LAUNCH_REQUESTED`; it does not create processes.
 3. Build the file-manager application UI and bind its navigation, metadata, file reads, saves, directory operations, and error states to this client.
 4. Extend the bounded ext4 profile and tests for the namespace/metadata semantics required by the app; current support is not general nested-directory ext4.
