@@ -373,9 +373,9 @@ jobs:
             -o "$RUNNER_TEMP/hios-storage-fuzz"
           mkdir -p "$RUNNER_TEMP/hios-storage-fuzz-corpus"
           printf 'EFI PART' > "$RUNNER_TEMP/hios-storage-fuzz-corpus/gpt-signature"
-          printf '\\x55\\xaa' > "$RUNNER_TEMP/hios-storage-fuzz-corpus/mbr-signature"
-          printf '\\x53\\xef' > "$RUNNER_TEMP/hios-storage-fuzz-corpus/ext-magic"
-          printf '\\xc0\\x3b\\x39\\x98' > "$RUNNER_TEMP/hios-storage-fuzz-corpus/jbd2-magic"
+          printf '\x55\xaa' > "$RUNNER_TEMP/hios-storage-fuzz-corpus/mbr-signature"
+          printf '\x53\xef' > "$RUNNER_TEMP/hios-storage-fuzz-corpus/ext-magic"
+          printf '\xc0\x3b\x39\x98' > "$RUNNER_TEMP/hios-storage-fuzz-corpus/jbd2-magic"
           dd if=/dev/zero of="$RUNNER_TEMP/hios-storage-fuzz-corpus/zero-sector" bs=512 count=1 status=none
           ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
           UBSAN_OPTIONS=halt_on_error=1 \
