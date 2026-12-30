@@ -15,8 +15,10 @@ on:
       - 'tests/c/hios_fatfs_test.c'
       - 'tests/c/hios_storage_test.c'
       - 'tests/c/hios_block_service_client_test.c'
+      - 'tests/c/hios_block_cache_test.c'
       - 'tests/c/hios_block_service_test.c'
       - 'tests/c/hios_block_service_client_test.c'
+      - 'tests/c/hios_block_cache_test.c'
       - 'tests/c/hios_block_image_file_test.c'
       - 'tests/c/hios_ext2_test.c'
       - 'tests/c/hios_jbd2_test.c'
@@ -72,6 +74,16 @@ jobs:
             services/storage/src/hios_block.c services/storage/src/hios_gpt.c \
             -o "$RUNNER_TEMP/hios-storage-gpt-test"
           "$RUNNER_TEMP/hios-storage-gpt-test"
+      - name: Compile and run bounded block-cache tests
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -I services/storage/include tests/c/hios_block_cache_test.c \
+            services/storage/src/hios_block.c \
+            services/storage/src/hios_block_cache.c \
+            -o "$RUNNER_TEMP/hios-block-cache-test"
+          "$RUNNER_TEMP/hios-block-cache-test"
+
       - name: Compile and run block-service policy and image-fault tests
         run: |
           set -Eeuo pipefail
