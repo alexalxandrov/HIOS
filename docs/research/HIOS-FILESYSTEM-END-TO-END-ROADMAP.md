@@ -7,7 +7,7 @@
 - **Architecture records:** [ADR-0008](../adr/0008-storage-and-filesystem.md), [ADR-0009](../adr/0009-isolated-vfs-service-v1.md).
 - **Related existing plans:** [isolated VFS service v1](HIOS-ISOLATED-VFS-SERVICE-IMPLEMENTATION-PLAN.md) and [storage/filesystem implementation readiness](HIOS-STORAGE-AND-FILESYSTEM-IMPLEMENTATION-PLAN.md).
 
-## Implementation checkpoint — 2026-12-27
+## Implementation checkpoint — 2026-12-30
 
 - **FS-00 — COMPLETE:** storage/VFS baseline audit, regression lock and Storage Host Core workflow.
 - **FS-01 — COMPLETE:** dedicated VFS service TCB, separate CSpace/VSpace, receive-only endpoint, independently badged clients/private pages, peer-session denial, replay rejection, revocation/unmount and supervised restart.
@@ -15,7 +15,7 @@
 - **FS-03 — COMPLETE (100% engineering prototype gate):** internal Block Service policy and isolated TCB, volume-scoped INFO/READ/WRITE/FLUSH, host file-backed durability/fault fixture, QEMU and UEFI/OVMF acceptance.
 - **FS-04 — COMPLETE (research deliverable and owner decision):** candidate comparison completed; owner accepted ADR-0012, selecting one primary ext4 volume and rejecting littlefs.
 - **FS-05 — COMPLETE (2026-12-29) for the declared bounded HIOS ext4/JBD2 profile:** formatter, multi-group allocation, bounded file/directory mutation, durable sync, clean unmount/remount, offline check/recovery and VFS recovery-before-mount integration. See [the exact FS-05 profile and evidence](HIOS-EXT4-WRITABLE-PROFILE-20261228.md), [ADR-0012](../adr/0012-writable-filesystem-format.md), and the [FS-05 close-out](../STATUS.md).
-- **FS-06 — COMPLETE (2026-12-30, bounded runtime capability/session gate):** isolated VFS/FS/Block TCB integration, dedicated RW+FLUSH writer session, read-only denial, multi-client/session/replay isolation, file and directory mutations, durable sync/remount/readback, exact-head QEMU/OVMF and host-side validation. See the [FS-06 close-out and evidence](../STATUS.md). **FS-07–FS-10 — NOT STARTED.****
+- **FS-06 — COMPLETE (2026-12-30, bounded runtime capability/session gate):** isolated VFS/FS/Block TCB integration, dedicated RW+FLUSH writer session, read-only denial, multi-client/session/replay isolation, file and directory mutations, durable sync/remount/readback, exact-head QEMU/OVMF and host-side validation. See the [FS-06 close-out and evidence](../STATUS.md). **FS-07–FS-10 — NOT STARTED.**
 
 ### FS-05 read-only runtime integration checkpoint — 2026-12-28 (not phase completion)
 
