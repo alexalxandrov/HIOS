@@ -330,8 +330,6 @@ hios_vfs_rpc_status_t hios_vfs_file_manager_read_selected(
     const hios_vfs_dirent_t *entry = selected_entry(manager);
     if (entry == NULL || entry->type != HIOS_VFS_NODE_REGULAR)
         return local_error(manager, HIOS_VFS_NOT_REGULAR);
-    if (entry->size > SIZE_MAX || entry->size > destination_capacity)
-        return record_result(manager, HIOS_VFS_RPC_OK, HIOS_VFS_BUFFER_TOO_SMALL);
     char path[HIOS_VFS_MAX_PATH_BYTES + 1u];
     if (!selected_path(manager, NULL, path))
         return local_error(manager, HIOS_VFS_INVALID_PATH);
@@ -344,6 +342,14 @@ hios_vfs_rpc_status_t hios_vfs_file_manager_read_selected(
         &file, &node, &fs_status);
     record_result(manager, rpc, fs_status);
     if (rpc != HIOS_VFS_RPC_OK || fs_status != HIOS_VFS_OK) return rpc;
+    if (node.size > SIZE_MAX || node.size > destination_capacity) {
+        hios_vfs_status_t close_status = HIOS_VFS_IO_ERROR;
+        const hios_vfs_rpc_status_t close_rpc =
+            hios_vfs_rpc_client_close(manager->client, file, &close_status);
+        if (close_rpc != HIOS_VFS_RPC_OK || close_status != HIOS_VFS_OK)
+            return record_result(manager, close_rpc, close_status);
+        return record_result(manager, HIOS_VFS_RPC_OK, HIOS_VFS_BUFFER_TOO_SMALL);
+    }
 
     size_t total = 0u;
     while ((uint64_t)total < node.size) {
