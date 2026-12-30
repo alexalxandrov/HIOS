@@ -1,0 +1,55 @@
+# FS-09 — application-facing VFS RPC client checkpoint
+
+- **Status:** PARTIAL IMPLEMENTATION — not phase completion.
+- **Date:** 2026-12-30.
+- **Implementation branch:** `feature/fs09-vfs-client-20261230`.
+- **Validated host commit:** `e5f131eb125aba7c5ea0687df28c76073f5fc6c1`.
+- **Related architecture:** [isolated VFS RPC contract](../components/hios-vfs-rpc.md), [system mount layout](HIOS-SYSTEM-MOUNT-LAYOUT-FS-09-20261230.md), [ADR-0006](../adr/0006-application-runtime-and-packages.md).
+
+## 1. Delivered client layer
+
+Added `hios_vfs_rpc_client.h/.c`, a transport-independent, fixed-memory C client API for application code. It exposes:
+
+- STAT, OPEN, READ, CLOSE;
+- OPENDIR, READDIR, CLOSEDIR;
+- CREATE, WRITE, APPEND, TRUNCATE, RENAME, UNLINK, SYNC.
+
+The client holds only a borrowed exchange callback/context, a VFS-granted session token, and a monotonically increasing request sequence. It allocates no heap memory and does not expose ext4, JBD2, raw block I/O or device authority to its caller.
+
+The exchange callback is the trusted transport boundary. A future seL4 implementation must bind the client to a uniquely badged Call/Reply endpoint capability and derive identity from kernel IPC metadata; it must never accept a caller badge from the request packet. The callback's host test adapter invokes the existing badge-bound `hios_vfs_rpc_dispatch()` directly.
+
+## 2. Protocol safeguards
+
+- Client sequences are strictly increasing and are never reused.
+- A lost reply is ambiguous: the server may already have consumed the request. Therefore a transport error poisons the local client; it must obtain a new VFS session instead of retrying an uncertain sequence.
+- A malformed response (wrong magic/version/sequence, invalid status, oversized data, malformed directory entry) also poisons the client.
+- Session tokens and file/directory handles remain server-validated and badge-bound; possessing a token alone does not confer authority.
+- READ is bounded by the existing 256-byte RPC limit; WRITE/APPEND/CREATE are bounded by the existing write packet size.
+- Directory entries are validated and copied into a caller-owned `hios_vfs_dirent_t`; names containing NUL or slash are rejected.
+- The client distinguishes transport/RPC failure from the ordinary filesystem result in `operation_status_out`. It does not translate an ordinary `NOT_FOUND` or `PERMISSION_DENIED` into a transport failure.
+
+The API assumes synchronous, externally serialized exchanges. No concurrent-call safety, asynchronous request queue or automatic retry is claimed. Local retirement does not revoke the server-side session; the supervisor remains responsible for revoke/quiesce and handle cleanup.
+
+## 3. Validation
+
+Storage Host Core run [#52780585200](https://github.com/alexalxandrov/HIOS/actions/runs/52780585200) on exact source SHA `e5f131eb125aba7c5ea0687df28c76073f5fc6c1`: **PASS**.
+
+- `HIOS_VFS_RPC_CLIENT_TEST_PASS checks=64` covers STAT/OPEN/READ/EOF/CLOSE, directory traversal, CREATE/WRITE/APPEND/TRUNCATE/RENAME/UNLINK/SYNC, lost reply, malformed reply and sequence exhaustion.
+- Strict `-Wall -Wextra -Werror -Wpedantic` build passed.
+- ASan/UBSan client test passed.
+- CMake/CTest passed `24/24` targets.
+
+These tests use a deterministic host fixture and the existing policy dispatcher. They do not prove the seL4 endpoint transport, a GUI application, persistent app service lifetime, or the real ext4 runtime path.
+
+## 4. Remaining FS-09 blockers
+
+The VFS client is a library contract and a reusable host-tested building block, not a complete desktop file manager. The following work is still required:
+
+1. Implement and test an seL4 Call/Reply exchange adapter bound to a per-app endpoint capability and private shared page. The current VFS receiver is still a finite integration harness, not a general persistent app service.
+2. Finalize native process creation/lifecycle, app identity, capability distribution, and executable ABI before any application is launched. The desktop shell currently only emits `APP_LAUNCH_REQUESTED`; it does not create processes.
+3. Build the file-manager application UI and bind its navigation, metadata, file reads, saves, directory operations, and error states to this client.
+4. Extend the bounded ext4 profile and tests for the namespace/metadata semantics required by the app; current support is not general nested-directory ext4.
+5. Specify and implement safe save/replace transactions, durable sync behavior and crash-recovery semantics. A successful WRITE must not be described as atomic replacement unless the backing VFS/FS contract proves it.
+6. Resolve package/install architecture and source-build sandbox through owner acceptance of ADR-0006, then build a disposable full-system image with one ext4 root plus FAT32 ESP.
+
+FS-09 remains **NOT COMPLETE** until the application-facing seL4 service, file manager, accepted install workflow and exact-source end-to-end QEMU/OVMF acceptance all exist.
