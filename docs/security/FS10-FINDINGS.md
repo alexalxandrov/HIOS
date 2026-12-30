@@ -19,8 +19,8 @@
 
 ### HIOS-AUDIT-IPC-001 — Medium — OPEN (new)
 
-- **Affected files:** bootstrap/child/hios_fs_service_proxy.c, fs_call(); services/vfs/src/hios_vfs_rpc_sel4_transport.c, hios_vfs_rpc_sel4_exchange().
-- **Evidence:** both paths issue synchronous seL4_CallWithMRs calls and immediately wait for the reply. The inspected call paths do not establish a deadline, cancellation protocol or recovery path for a peer that never replies.
+- **Affected files and exact baseline ranges:** `bootstrap/child/hios_fs_service_proxy.c:6-18` (blob `00f307c194526ccbb0da786339bc2787efcfbc4e`), `fs_call()`; `services/vfs/src/hios_vfs_rpc_sel4_transport.c:16-68` (blob `e8cbbcf1654c6c596805763faac4a50414244d56`), `hios_vfs_rpc_sel4_exchange()`. Both ranges are bound to baseline `6132c7bf147d89357eaac738e1bfac3c3ff35d5e`.
+- **Evidence:** both paths issue synchronous `seL4_CallWithMRs` calls at `bootstrap/child/hios_fs_service_proxy.c:11` and `services/vfs/src/hios_vfs_rpc_sel4_transport.c:44-48`, then validate a reply without a local deadline, cancellation protocol or recovery path for a peer that never replies.
 - **Security property:** service availability and fault containment across IPC boundaries.
 - **Preconditions:** the peer TCB stalls, exits without replying, or otherwise stops servicing the endpoint while a caller is blocked in the synchronous call.
 - **Impact:** the calling service thread can remain blocked indefinitely; a shared service thread can stop serving other work. This is currently assessed as a prototype/pre-production availability gap, not a demonstrated remotely exploitable vulnerability. Project status still describes the persistent per-app VFS/session lifecycle as incomplete.
