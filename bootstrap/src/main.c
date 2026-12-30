@@ -2292,7 +2292,8 @@ _Static_assert(HIOS_SERVICE_VFS_BASE + HIOS_SERVICE_VFS_SLOT_COUNT ==
 _Static_assert(HIOS_SERVICE_FS_BASE + HIOS_SERVICE_FS_SLOT_COUNT ==
                HIOS_FS_SHARED_OWNER_VFS_COPY_SLOT,
                "FS CSpace range must end at FS owner copy");
-_Static_assert(HIOS_SVC_PRIVATE_IO + 1u == HIOS_SERVICE_VFS_SLOT_COUNT,
+_Static_assert(HIOS_CHILD_MAX_RX_PAGES + 13u ==
+               HIOS_SERVICE_VFS_SLOT_COUNT,
                "VFS service CSpace must include the private IO frame");
 _Static_assert(HIOS_FS_WRITER_WORKSPACE_FIRST_SLOT ==
                HIOS_SERVICE_VFS_SLOT_COUNT + 1u &&
