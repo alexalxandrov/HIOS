@@ -64,6 +64,18 @@ Supervisor, Guardian, resource accounting, VFS, FS, Block, Display, Input and al
 ### Tests and developer tools
 Test fixtures, fault injection, fuzz harnesses, image generators, manifest verifiers, offline filesystem tools, recovery tools and CI orchestration. Test-only code can still create supply-chain or CI risks and must be reviewed.
 
+## 3A. Immutable audit baseline and independence
+
+At the start of execution:
+1. Resolve the current `main` HEAD exactly once and record its full 40-character SHA as `AUDIT_BASELINE_SHA`.
+2. Perform all inventory refresh, source review and line coverage against that immutable commit, not against a moving branch name.
+3. Record the baseline SHA in every deliverable and use its exact tree/blob identities for all coverage claims.
+4. Create a dedicated audit branch based on that immutable baseline for the report artifacts. Do not push audit results directly to `main`.
+5. Do not implement fixes while performing the baseline review. Report findings first. Keep auditor-authored suggestions separate from verified remediations.
+6. Code changes merged after `AUDIT_BASELINE_SHA` are not silently included in the baseline. They must be tracked as an incremental audit delta and independently reviewed at their own exact commit after remediation.
+
+This separation is required so that the audited source snapshot cannot move underneath the review and the reviewer does not accidentally audit their own unrecorded changes.
+
 ## 4. Review method and evidence
 
 For each file, record:
