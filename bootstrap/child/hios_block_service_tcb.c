@@ -424,9 +424,25 @@ static int hios_block_tcb_cspace_valid(void)
     return 1;
 }
 
+static void hios_block_tcb_debug_u32(uint32_t value)
+{
+    char digits[10];
+    size_t count = 0u;
+    do {
+        digits[count++] = (char)('0' + (value % 10u));
+        value /= 10u;
+    } while (value != 0u && count < sizeof(digits));
+    while (count != 0u) seL4_DebugPutChar(digits[--count]);
+}
+
 static __attribute__((noreturn)) void hios_block_tcb_fail(
     hios_block_tcb_shared_page_t *shared, uint32_t status)
 {
+    static const char prefix[] = "HIOS_BLOCK_TCB_FAIL code=";
+    for (size_t i = 0u; i < sizeof(prefix) - 1u; ++i)
+        seL4_DebugPutChar(prefix[i]);
+    hios_block_tcb_debug_u32(status);
+    seL4_DebugPutChar('\n');
     if (shared != NULL) {
         shared->transport_status = status;
         __asm__ volatile("mfence" ::: "memory");
