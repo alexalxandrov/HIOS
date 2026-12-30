@@ -1551,8 +1551,10 @@ static int verify_cow_old_or_new(
     }
     uint8_t readback[FS_BLOCK_SIZE * HIOS_EXT4_WRITE_MAX_ORDERED_BLOCKS];
     size_t bytes_read = 0u;
+    const size_t expected_capacity =
+        original_length > replacement_length ? original_length : replacement_length;
     const hios_ext4_status_t read_status = hios_ext4_read(
-        volume, inode, 0u, readback, sizeof(readback),
+        volume, inode, 0u, readback, expected_capacity,
         &bytes_read, workspace, workspace_bytes);
     if (read_status != HIOS_EXT4_OK) {
         fprintf(stderr, "COW_MATRIX_READ_FAIL status=%d bytes=%zu\\n",

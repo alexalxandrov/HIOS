@@ -81,7 +81,7 @@ PR #120 adds the bounded isolated writable VFS/storage implementation and its va
 | `tests/c/hios_ext4_format_test.c` | added | `3ff633189008ba20f6c2ce18a170b8c50ac73302` | 13923 | NOT REVIEWED |
 | `tests/c/hios_ext4_profile_test.c` | added | `ce700233d069f00d53ae0f7847a5438ededd2538` | 12352 | NOT REVIEWED |
 | `tests/c/hios_ext4_readonly_test.c` | added | `3cbaff55dd7a8e3555a06aa165ea0d8dcb0c91ff` | 76581 | NOT REVIEWED |
-| `tests/c/hios_ext4_write_test.c` | `5744c727e4a44f012b63038596c59f477d8331c9` | 83653 | NOT REVIEWED |
+| `tests/c/hios_ext4_write_test.c` | `f13bf94bb01045db171eb83e9e6f0dfaa890226e` | 83653 | NOT REVIEWED |
 | `tests/c/hios_fatfs_test.c` | modified | `a6dc8ff5f943ec12ac2e13dc671bac6dc7d25308` | 15870 | NOT REVIEWED |
 | `tests/c/hios_jbd2_test.c` | added | `3fb75cc3300f9428ac51ef6597094624aa9f8f38` | 47771 | NOT REVIEWED |
 | `tests/c/hios_resource_accounting_test.c` | modified | `3d5c82fc70bde7041ade82397d4483fa9d32c43d` | 22270 | NOT REVIEWED |
@@ -493,13 +493,13 @@ An engineering pass added defensive overlap checks and regression cases for the 
 - Baseline main: `e5bef90923becf0913a6fd59c4393a555c047f6a`.
 - Candidate source/build tree (four remaining workflow-action pins plus exhaustive COW test candidate): `e75783b570eddac86cdbe41158ff7df820ddcac2`.
 - Inventory file: [REPOSITORY-AUDIT-INVENTORY-20261230.csv](REPOSITORY-AUDIT-INVENTORY-20261230.csv).
-- Scope: 266 executable/source/build/test/CI/import candidates, 3,692,639 bytes total. Each row records exact path, byte count and blob SHA. `tests/c/hios_ext4_write_test.c` is updated in this PR candidate with an all-write/all-FLUSH COW overwrite recovery sweep.
+- Scope: 266 executable/source/build/test/CI/import candidates, 3,692,762 bytes total. Each row records exact path, byte count and blob SHA. `tests/c/hios_ext4_write_test.c` is updated in this PR candidate with an all-write/all-FLUSH COW overwrite recovery sweep.
 - The inventory is a change-coverage map, not a line-level review. Every row remains `NOT REVIEWED`; no PASS 1 or AUDIT COMPLETE claims are created by this refresh.
 - It excludes prose-only documentation, the audit ledger itself and the inventory CSV itself. Imported third-party code is included when it matches the executable/source/build candidate patterns; separate license/provenance review remains required.
 
 ### Current FS-08/FS-09 evidence state
 
-FS-08 and the FS-09 client/model increment are merged. The latter is PR [#125](https://github.com/alexalxandrov/HIOS/pull/125), merged as `a6e79478188f77082dfc7ba34dd7c7af9399b315`. Exact functional source commit `115215635fa77717a0430d123d447337b4ddc72c` passed Storage Host Core (64 RPC client, 34 host transport shim, 138 file-manager checks; ASan/UBSan; CTest 29/29), Python, and 10/10 QEMU cold boots plus bounded rollback fault injection. The bounded same-inode COW overwrite + SYNC path is implemented; two fault cuts prove old-before-commit/new-after-commit. PR #127 extends COW recovery validation across every write and FLUSH boundary (source test blob `5744c727e4a44f012b63038596c59f477d8331c9`; exact-head Storage Host Core pending). The transport is still host-shim tested; no live app TCB IPC, persistent VFS service, process launcher or graphical file-manager application exists.
+FS-08 and the FS-09 client/model increment are merged. The latter is PR [#125](https://github.com/alexalxandrov/HIOS/pull/125), merged as `a6e79478188f77082dfc7ba34dd7c7af9399b315`. Exact functional source commit `115215635fa77717a0430d123d447337b4ddc72c` passed Storage Host Core (64 RPC client, 34 host transport shim, 138 file-manager checks; ASan/UBSan; CTest 29/29), Python, and 10/10 QEMU cold boots plus bounded rollback fault injection. The bounded same-inode COW overwrite + SYNC path is implemented; two fault cuts prove old-before-commit/new-after-commit. PR #127 extends COW recovery validation across every write and FLUSH boundary (source test blob `f13bf94bb01045db171eb83e9e6f0dfaa890226e`; exact-head Storage Host Core pending). The transport is still host-shim tested; no live app TCB IPC, persistent VFS service, process launcher or graphical file-manager application exists.
 
 ### Closed/superseded PR hygiene
 
