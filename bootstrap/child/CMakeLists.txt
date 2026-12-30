@@ -33,6 +33,7 @@ set_source_files_properties(
     hios_block_service_tcb.c
     ../../services/storage/src/hios_block_service.c
     ../../services/storage/src/hios_block.c
+    ../../services/storage/src/hios_block_cache.c
     ../../services/storage/src/hios_ext4.c
     ../../services/storage/src/hios_jbd2.c
     ../../services/vfs/src/hios_vfs_namespace.c

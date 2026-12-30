@@ -15,8 +15,14 @@ on:
       - 'tests/c/hios_fatfs_test.c'
       - 'tests/c/hios_storage_test.c'
       - 'tests/c/hios_block_service_client_test.c'
+      - 'tests/c/hios_block_cache_test.c'
+      - 'tests/c/hios_block_cache_compact_test.c'
+      - 'tests/c/hios_block_cache_bench.c'
       - 'tests/c/hios_block_service_test.c'
       - 'tests/c/hios_block_service_client_test.c'
+      - 'tests/c/hios_block_cache_test.c'
+      - 'tests/c/hios_block_cache_compact_test.c'
+      - 'tests/c/hios_block_cache_bench.c'
       - 'tests/c/hios_block_image_file_test.c'
       - 'tests/c/hios_ext2_test.c'
       - 'tests/c/hios_jbd2_test.c'
@@ -72,6 +78,38 @@ jobs:
             services/storage/src/hios_block.c services/storage/src/hios_gpt.c \
             -o "$RUNNER_TEMP/hios-storage-gpt-test"
           "$RUNNER_TEMP/hios-storage-gpt-test"
+      - name: Compile and run bounded block-cache tests
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -I services/storage/include tests/c/hios_block_cache_test.c \
+            services/storage/src/hios_block.c \
+            services/storage/src/hios_block_cache.c \
+            -o "$RUNNER_TEMP/hios-block-cache-test"
+          "$RUNNER_TEMP/hios-block-cache-test"
+
+      - name: Compile and run compact freestanding block-cache tests
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -I services/storage/include tests/c/hios_block_cache_compact_test.c \
+            services/storage/src/hios_block.c \
+            services/storage/src/hios_block_cache_compact.c \
+            -o "$RUNNER_TEMP/hios-block-cache-compact-test"
+          "$RUNNER_TEMP/hios-block-cache-compact-test"
+
+      - name: Compile and run deterministic block-cache benchmark
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -I services/storage/include tests/c/hios_block_cache_bench.c \
+            services/storage/src/hios_block.c \
+            services/storage/src/hios_block_cache.c \
+            services/storage/src/hios_block_service.c \
+            services/storage/src/hios_block_service_client.c \
+            -o "$RUNNER_TEMP/hios-block-cache-bench"
+          "$RUNNER_TEMP/hios-block-cache-bench"
+
       - name: Compile and run block-service policy and image-fault tests
         run: |
           set -Eeuo pipefail
@@ -157,6 +195,22 @@ jobs:
       - name: Run storage service and filesystem parser tests under ASan and UBSan
         run: |
           set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -fno-omit-frame-pointer -fsanitize=address,undefined \
+            -I services/storage/include tests/c/hios_block_cache_test.c \
+            services/storage/src/hios_block.c \
+            services/storage/src/hios_block_cache.c \
+            -o "$RUNNER_TEMP/hios-block-cache-sanitized"
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+            UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-block-cache-sanitized"
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -fno-omit-frame-pointer -fsanitize=address,undefined \
+            -I services/storage/include tests/c/hios_block_cache_compact_test.c \
+            services/storage/src/hios_block.c \
+            services/storage/src/hios_block_cache_compact.c \
+            -o "$RUNNER_TEMP/hios-block-cache-compact-sanitized"
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+            UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-block-cache-compact-sanitized"
           gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
             -fno-omit-frame-pointer -fsanitize=address,undefined \
             -I services/storage/include tests/c/hios_block_service_test.c \
@@ -262,7 +316,8 @@ jobs:
             -fno-omit-frame-pointer -fsanitize=address,undefined \
             -I services/storage/include -I services/vfs/include \
             tests/c/hios_vfs_ext4_backend_test.c \
-            services/storage/src/hios_block.c services/storage/src/hios_ext4.c \
+            services/storage/src/hios_block.c services/storage/src/hios_block_cache.c \
+            services/storage/src/hios_ext4.c \
             services/storage/src/hios_jbd2.c \
             services/storage/src/hios_ext4_write.c \
             services/vfs/src/hios_vfs_namespace.c \

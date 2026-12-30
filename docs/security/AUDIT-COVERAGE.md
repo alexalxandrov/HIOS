@@ -399,3 +399,67 @@ Draft PR [#50](https://github.com/alexalxandrov/HIOS/pull/50) pins all external 
 ### Untyped inventory CNode bounds — PR #51
 
 Draft PR [#51](https://github.com/alexalxandrov/HIOS/pull/51) hardens `build_untyped_inventory()` for manually constructed/future `BootInfo` objects by checking root CNode size bits, untyped slot region end against CNode capacity, and overlap with fixed initial capability slots. Exact-head Python tests, C tests and rollback ASan/UBSan passed. The helper remains a non-mutating metadata inventory; no allocator or retype behavior was added. Finding HIOS-AUDIT-BOOTINFO-001 remains OPEN on main until reviewed and merged.
+
+
+
+## 2026-12-30 — FS-08/FS-09/FS-10 candidate inventory
+
+Candidate branch: `feature/fs08-runtime-cache-20261230`, tree/commit at inventory capture `24b26a4a3a2ca21b3354100f9768701229606e30`.
+
+This inventory records files changed relative to `main` for the FS-08 candidate and the FS-09/FS-10 documentation. **It is not a security review or sign-off.** All executable, test, CMake and workflow changes below remain **NOT REVIEWED** for final security purposes. A targeted initial read of the cache contract and FS service wiring is not independent review and does not justify PASS 1 or AUDIT COMPLETE.
+
+| Path | Change | Blob SHA | Bytes | Audit status |
+|---|---|---|---:|---|
+| `.github/workflows/hios-storage-host.yml` | modified | `ffc249a7b41af9739ba505f0d31e8f2015876455` | 24296 | NOT REVIEWED |
+| `bootstrap/child/CMakeLists.txt` | modified | `09695a20803d4395f97043280bbc2a51db4943bd` | 4214 | NOT REVIEWED |
+| `bootstrap/child/hios_fs_service.c` | modified | `e69991937ca2e8ab1fdc8f3b791ca148f58f8c9c` | 38665 | NOT REVIEWED |
+| `services/storage/CMakeLists.txt` | modified | `ff767da71af5182e2272b2d32cd2b3581ba5895c` | 12159 | NOT REVIEWED |
+| `services/storage/include/hios_block_cache.h` | added | `37895de16bfd62b88b34c55d75755044eb7f503c` | 2662 | NOT REVIEWED |
+| `services/storage/src/hios_block_cache.c` | added | `f94059d93558d39dbecc865f3ce20e042161676f` | 9238 | NOT REVIEWED |
+| `services/storage/src/hios_block_cache_compact.c` | added | `80ca0994a04d9714888c97bbb78059a766c199b6` | 3938 | NOT REVIEWED |
+| `tests/c/hios_block_cache_test.c` | added | `19362f987dd08898327f2813f572f96aa7eb2a0f` | 7265 | NOT REVIEWED |
+| `tests/c/hios_block_cache_compact_test.c` | added | `23ef23a4d1af3db7dc6953335be7b0aee9d5ec0a` | 2939 | NOT REVIEWED |
+| `tests/c/hios_block_cache_bench.c` | added | `175c22eeaaf53bbfd496c94f2474c1ee4160d284` | 6539 | NOT REVIEWED |
+| `tests/c/hios_vfs_ext4_backend_test.c` | modified | `d025e4e85b7d28dc3da4ac124e7e108e0bdfe0b9` | 8629 | NOT REVIEWED |
+| `docs/research/HIOS-FS-08-CACHE-DESIGN-20261230.md` | modified | `43c583bef243b474d183514d9823eacee6b212ef` | 9626 | documentation review pending |
+| `docs/research/HIOS-SYSTEM-MOUNT-LAYOUT-FS-09-20261230.md` | added | `23ccb2c7fc62f40441772f4988297628ab6047ef` | 8359 | documentation review pending |
+| `docs/research/HIOS-FS-10-RELEASE-QUALIFICATION-20261230.md` | added | `6e6a04c1583445526935393817e24dcfb8a987a9` | 5599 | documentation review pending |
+| `docs/STATUS.md` | modified | `c01d7dbda695da14bb1aaa9e94400621f8410cf7` | 196205 | documentation review pending |
+| `docs/research/HIOS-FILESYSTEM-END-TO-END-ROADMAP.md` | modified | `d0f65e848b50e90114eac7d5b725e97bbc5c1aad` | 48298 | documentation review pending |
+
+Before any file-level status is upgraded, regenerate this inventory against the final candidate tree, inspect the complete diff and exact line ranges, record review methods/tools/versions, enumerate findings and fixes, run the required regression set, and document residual risks. The repository-wide audit remains OPEN; no FS-08 or FS-09 change receives final security sign-off from CI success alone.
+
+
+## 2026-12-30 — final FS-08 candidate inventory (runtime cache acceptance)
+
+Final candidate tree: `addbcfd7dd840c91fcce02e59e833fc1df2318f9`. This inventory is a change map against `main`, **not** a line-by-line security review. Every executable, test, build and CI file remains `NOT REVIEWED` for final security sign-off. Documentation rows are `documentation review pending`. The self-referential ledger file is excluded from this table.
+
+| Path | Change | Blob SHA | Bytes | Audit status |
+|---|---|---|---:|---|
+| `.github/workflows/hios-bootstrap-qemu.yml` | modified | `1e2554936bd181728527eff2ce6a79ae08b0df18` | 50636 | NOT REVIEWED |
+| `.github/workflows/hios-storage-host.yml` | modified | `ffc249a7b41af9739ba505f0d31e8f2015876455` | 24296 | NOT REVIEWED |
+| `bootstrap/child/CMakeLists.txt` | modified | `09695a20803d4395f97043280bbc2a51db4943bd` | 4214 | NOT REVIEWED |
+| `bootstrap/child/child.ld` | modified | `6a96b033991f95318ba17f8bfb9a36630b82de0c` | 2623 | NOT REVIEWED |
+| `bootstrap/child/hios_fs_service.c` | modified | `1a00706085705937a7ea9b1243cba668c9dde080` | 39372 | NOT REVIEWED |
+| `bootstrap/src/hios_elf.c` | modified | `d5e2d70b6201a8d4c9e8536c016b68544afa3784` | 8610 | NOT REVIEWED |
+| `bootstrap/src/main.c` | modified | `4a839d62f2e57f07312b64bb8b1f6eb4aada20ac` | 436648 | NOT REVIEWED |
+| `services/storage/CMakeLists.txt` | modified | `ff767da71af5182e2272b2d32cd2b3581ba5895c` | 12159 | NOT REVIEWED |
+| `services/storage/include/hios_block_cache.h` | added | `37895de16bfd62b88b34c55d75755044eb7f503c` | 2662 | NOT REVIEWED |
+| `services/storage/src/hios_block_cache.c` | added | `f94059d93558d39dbecc865f3ce20e042161676f` | 9238 | NOT REVIEWED |
+| `services/storage/src/hios_block_cache_compact.c` | added | `8a72c12bb7d94de1e24e74e73f913ec000369977` | 6085 | NOT REVIEWED |
+| `tests/c/hios_block_cache_bench.c` | added | `175c22eeaaf53bbfd496c94f2474c1ee4160d284` | 6539 | NOT REVIEWED |
+| `tests/c/hios_block_cache_compact_test.c` | added | `ac7bff7687359038333e030653ba1bb6601da34f` | 3529 | NOT REVIEWED |
+| `tests/c/hios_block_cache_test.c` | added | `19362f987dd08898327f2813f572f96aa7eb2a0f` | 7265 | NOT REVIEWED |
+| `tests/c/hios_elf_test.c` | modified | `30142159cd4d6d5d3e1fe5b7bd16b455e8479810` | 6622 | NOT REVIEWED |
+| `tests/c/hios_vfs_ext4_backend_test.c` | modified | `d025e4e85b7d28dc3da4ac124e7e108e0bdfe0b9` | 8629 | NOT REVIEWED |
+| `tests/test_hios_child_elf.py` | modified | `587a9e9eb3582f45b1ed8c12ec7ef2be721a1eed` | 5953 | NOT REVIEWED |
+| `tools/verify_hios_child_elf.py` | modified | `c1cd9dda583db449141d713cd03dfc07764e5483` | 6675 | NOT REVIEWED |
+| `docs/STATUS.md` | modified | `6b9b9079add44059cdabc7cec4085fca4618e366` | 200582 | documentation review pending |
+| `docs/research/HIOS-FILESYSTEM-END-TO-END-ROADMAP.md` | modified | `ac9b91da918ff97670b5f02372055cbc5595b819` | 51063 | documentation review pending |
+| `docs/research/HIOS-FS-08-CACHE-DESIGN-20261230.md` | added | `91e91855b8f00a42a104d36dab268b9168221c85` | 13192 | documentation review pending |
+| `docs/research/HIOS-FS-10-RELEASE-QUALIFICATION-20261230.md` | added | `4e0ba8169f918cd0685a8bc1b0febd038210c100` | 8643 | documentation review pending |
+| `docs/research/HIOS-SYSTEM-MOUNT-LAYOUT-FS-09-20261230.md` | added | `23ccb2c7fc62f40441772f4988297628ab6047ef` | 8359 | documentation review pending |
+
+The source review needed for FS-10 must inspect every changed line and its call-chain/context; in particular: cache storage ownership and alias/bounds behaviour, invalidation ordering around all write/FLUSH failure paths, post-mount workspace lifetime, cache state transitions during unmount/remount/recovery, CSpace slot/quota arithmetic, grouped RX-frame rollback ordering, ELF page-boundary/W^X mapping, linker and validator agreement, and CI's exact-source image/provenance checks.
+
+The QEMU/OVMF and sanitizer passes are functional evidence only. They do not upgrade any file above to PASS 1 or AUDIT COMPLETE. Repository-wide audit remains **OPEN**.

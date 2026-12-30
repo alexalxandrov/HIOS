@@ -1,3 +1,49 @@
+## 2026-12-30 — FS-08 bounded metadata cache: COMPLETE
+
+Implementation branch: `feature/fs08-inline-cache-20261230`.
+Validated runtime source SHA: `addbcfd7dd840c91fcce02e59e833fc1df2318f9`.
+Scope: declared bounded HIOS ext4/JBD2 profile; single serialized worker; one 512-byte runtime metadata-cache line. This does not claim full ext4 compatibility, general POSIX semantics, concurrent I/O, or physical-disk qualification.
+
+### Delivered
+
+- Added a caller-owned fixed-capacity read-through LRU block-cache API (maximum 1,024 entries), plus a compact single-entry variant. Both use no heap allocation, do not add device rights, validate bounds/aliasing, reject stale/failed provider data, support invalidation, and remain externally serialized.
+- The isolated FS TCB uses a minimal inline one-line cache in the existing authorized Block Service read callback, rather than linking the larger LRU library into the fixed-size child ELF. A hit bypasses Block Service request construction and therefore does not consume a transport sequence number; a miss uses the existing READ session.
+- Cache state is invalidated on writes to its LBA and on FLUSH. Ambiguous write/flush failure clears the line and disables the cache; clean remount reads raw while remounting and only re-enables after the new writable backend is ready.
+- A runtime smoke probe executes after initial writable mount and clean remount: it reads LBA 2 twice via the production FS block callback, asserts byte identity and a cache hit, and emits `HIOS_FS_BLOCK_CACHE_SMOKE_PASS` / `HIOS_FS_BLOCK_CACHE_HIT`. Failure prevents backend readiness.
+- Expanded the bounded child image to 25 RX pages and synchronized the ELF validator, linker layout and CSpace slots. Final root layout: 36 server slots, 36 client slots, 38 VFS service slots, 44 FS service slots; FS writer workspace follows the private IO frame and the owner-copy cap remains inside the 176-slot reservation.
+
+### Exact evidence
+
+- Storage Host Core [#52788356242](https://github.com/alexalxandrov/HIOS/actions/runs/52788356242), source SHA `1b685d03e214260493adffc1b58bf47253fd7f68`: **PASS**. General cache test 47 checks; compact cache test 27 checks; strict warnings and ASan/UBSan passed; CMake/CTest **26/26**. The storage cache source blobs were unchanged in the subsequent runtime-only commits.
+- QEMU [#52790170597](https://github.com/alexalxandrov/HIOS/actions/runs/52790170597), exact runtime SHA `addbcfd7dd840c91fcce02e59e833fc1df2318f9`: **PASS**. Ten independent cold boots; each serial log contains the cache-hit and byte-identity smoke markers, the FS-06 write/flush/remount mutation matrix, NX/W^X and Supervisor/rollback acceptance. QEMU evidence artifact ID `18256454221`.
+- UEFI/GRUB2/OVMF [#52790170487](https://github.com/alexalxandrov/HIOS/actions/runs/52790170487), same exact runtime SHA: **PASS**. Disposable 128 MiB GPT/FAT32 image with a source-bound manifest; 10/10 cold OVMF boots passed. OVMF evidence artifact ID `18258036140`.
+- UEFI image SHA-256: `6fdb3410a6234bc06c8601bd29ba9ce7fb8289d817e7bafee9a768e045303969`. Manifest marks it an unsigned developer image; Secure Boot is not qualified.
+
+**FS-08 exit gate: COMPLETE** for this bounded cache/runtime scope. No concurrency/read-ahead, full ext4/POSIX compatibility, physical storage, Secure Boot or production-readiness claim is made.
+
+---
+
+## 2026-12-30 — FS-09 application-facing filesystem integration: PARTIAL
+
+- Owner-approved layout: one primary ext4 volume plus FAT32 EFI System Partition; there is no second internal writable data volume. See [FS-09 mount and authority contract](research/HIOS-SYSTEM-MOUNT-LAYOUT-FS-09-20261230.md).
+- Added a fixed-memory VFS RPC client and seL4 Call/Reply adapter on branch `feature/fs09-vfs-client-20261230`; Draft PR [#123](https://github.com/alexalxandrov/HIOS/pull/123).
+- Storage Host Core [#52785413220](https://github.com/alexalxandrov/HIOS/actions/runs/52785413220): **PASS** on exact client/adapter source SHA `22e18e4fa2e9a1bcd69f80cddb658897ef1e250c`: client API 64 checks, transport shim 29 checks, strict warnings, ASan/UBSan and CTest 25/25.
+- The seL4 adapter test uses a host ABI shim and the real badge-bound VFS dispatcher; it is not an executed kernel IPC qualification. The live VFS server remains a finite integration harness; no per-app endpoint grant/join service, process lifecycle, File Manager GUI, package installer or full installed ext4 system image is delivered. General nested-directory support and atomic/durable replace semantics remain incomplete. ADR-0006/HPM remains PROPOSED.
+
+**FS-09 is NOT COMPLETE.** See [FS-09 client implementation checkpoint](research/HIOS-FS-09-VFS-CLIENT-20261230.md).
+
+---
+
+## 2026-12-30 — FS-10 whole-project audit and release qualification: NOT COMPLETE
+
+- Updated candidate source inventories are recorded in [AUDIT-COVERAGE.md](security/AUDIT-COVERAGE.md). They are inventories, not security sign-offs.
+- The repository-wide security audit remains OPEN; changed executable/build/test files in FS-08 and FS-09 are still NOT REVIEWED for final approval. No file is labelled AUDIT COMPLETE.
+- No complete source-build installer/package format, installed ext4 system image, signed update flow, physical Target 001 qualification, DMA/IOMMU or interrupt-remapping qualification exists yet. The developer boot image is unsigned and not Secure Boot qualified.
+
+**FS-10 exit gate: NOT MET.** No release or production-readiness claim is made. See [FS-10 release qualification checkpoint](research/HIOS-FS-10-RELEASE-QUALIFICATION-20261230.md).
+
+---
+
 ## 2026-12-30 — FS-07 durability, recovery and consistency tooling: COMPLETE
 
 Implementation branch: `feature/fs07-recovery-fuzz-20261230`.  

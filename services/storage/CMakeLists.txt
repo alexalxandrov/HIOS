@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.16)
 project(hios_storage_core C)
 set(HIOS_FATFS_SOURCE ../../third_party/fatfs-r0.16/ff.c)
 set_source_files_properties(${HIOS_FATFS_SOURCE} PROPERTIES COMPILE_OPTIONS "-Wno-unused-parameter;-Wno-conversion;-Wno-sign-conversion;-Wno-overflow;-Wno-unused-variable")
-add_library(hios-storage-core STATIC src/hios_block.c src/hios_block_service.c src/hios_block_service_client.c src/hios_block_service_rw_client.c src/hios_gpt.c src/hios_ext2.c src/hios_ext4.c src/hios_jbd2.c src/hios_ext4_format.c src/hios_ext4_write.c src/hios_storage.c ../../services/vfs/src/hios_vfs.c ../../services/vfs/src/hios_vfs_namespace.c ../../services/vfs/src/hios_vfs_ext2_backend.c ../../services/vfs/src/hios_vfs_ext4_backend.c ../../services/vfs/src/hios_vfs_fatfs_backend.c ../../services/vfs/src/hios_vfs_rpc.c src/hios_fatfs.c src/hios_fatfs_diskio.c ../../services/vfs/src/hios_vfs_recovery_capture.c ${HIOS_FATFS_SOURCE})
+add_library(hios-storage-core STATIC src/hios_block.c src/hios_block_cache.c src/hios_block_service.c src/hios_block_service_client.c src/hios_block_service_rw_client.c src/hios_gpt.c src/hios_ext2.c src/hios_ext4.c src/hios_jbd2.c src/hios_ext4_format.c src/hios_ext4_write.c src/hios_storage.c ../../services/vfs/src/hios_vfs.c ../../services/vfs/src/hios_vfs_namespace.c ../../services/vfs/src/hios_vfs_ext2_backend.c ../../services/vfs/src/hios_vfs_ext4_backend.c ../../services/vfs/src/hios_vfs_fatfs_backend.c ../../services/vfs/src/hios_vfs_rpc.c src/hios_fatfs.c src/hios_fatfs_diskio.c ../../services/vfs/src/hios_vfs_recovery_capture.c ${HIOS_FATFS_SOURCE})
 target_include_directories(hios-storage-core PUBLIC include ../../services/vfs/include ../../third_party/fatfs-r0.16)
 target_compile_features(hios-storage-core PUBLIC c_std_11)
 target_compile_options(hios-storage-core PRIVATE -Wall -Wextra -Werror -Wpedantic)
@@ -18,6 +18,28 @@ target_compile_options(hios-ext4-offline PRIVATE -Wall -Wextra -Werror -Wpedanti
 
 include(CTest)
 if(BUILD_TESTING)
+  add_executable(hios-block-cache-test
+    ../../tests/c/hios_block_cache_test.c
+    src/hios_block.c src/hios_block_cache.c)
+  target_include_directories(hios-block-cache-test PRIVATE include)
+  target_compile_options(hios-block-cache-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
+  add_test(NAME hios-block-cache COMMAND hios-block-cache-test)
+
+  add_executable(hios-block-cache-compact-test
+    ../../tests/c/hios_block_cache_compact_test.c
+    src/hios_block.c src/hios_block_cache_compact.c)
+  target_include_directories(hios-block-cache-compact-test PRIVATE include)
+  target_compile_options(hios-block-cache-compact-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
+  add_test(NAME hios-block-cache-compact COMMAND hios-block-cache-compact-test)
+
+  add_executable(hios-block-cache-bench
+    ../../tests/c/hios_block_cache_bench.c
+    src/hios_block.c src/hios_block_cache.c
+    src/hios_block_service.c src/hios_block_service_client.c)
+  target_include_directories(hios-block-cache-bench PRIVATE include)
+  target_compile_options(hios-block-cache-bench PRIVATE -Wall -Wextra -Werror -Wpedantic)
+  add_test(NAME hios-block-cache-benchmark COMMAND hios-block-cache-bench)
+
   add_executable(hios-block-service-test ../../tests/c/hios_block_service_test.c src/hios_block_service.c)
   target_include_directories(hios-block-service-test PRIVATE include)
   target_compile_options(hios-block-service-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
@@ -125,7 +147,7 @@ if(BUILD_TESTING)
   add_test(NAME hios-storage-ext4-readonly COMMAND hios-storage-ext4-readonly-test)
 
   add_executable(hios-vfs-ext4-backend-test ../../tests/c/hios_vfs_ext4_backend_test.c
-    src/hios_block.c src/hios_ext4.c src/hios_jbd2.c src/hios_ext4_write.c
+    src/hios_block.c src/hios_block_cache.c src/hios_ext4.c src/hios_jbd2.c src/hios_ext4_write.c
     ../../services/vfs/src/hios_vfs_namespace.c
     ../../services/vfs/src/hios_vfs_ext4_backend.c)
   target_include_directories(hios-vfs-ext4-backend-test PRIVATE

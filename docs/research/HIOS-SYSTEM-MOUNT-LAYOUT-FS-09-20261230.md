@@ -1,0 +1,99 @@
+# HIOS system mount layout and FS-09 integration contract
+
+- **Status:** implementation contract / not phase completion.
+- **Date:** 2026-12-30.
+- **Related owner decision:** [ADR-0012](../adr/0012-writable-filesystem-format.md).
+- **Related implementation:** [FS-09 roadmap](HIOS-FILESYSTEM-END-TO-END-ROADMAP.md), [isolated VFS RPC](../components/hios-vfs-rpc.md), [ADR-0006](../adr/0006-application-runtime-and-packages.md).
+
+## 1. Decisions already fixed
+
+ADR-0012 is the controlling owner decision for the first writable release:
+
+1. One primary ext4 volume contains the HIOS root, system files, installed applications, service state, package data and user data.
+2. The EFI System Partition remains FAT32 and is a boot-protocol partition, not a second general-purpose HIOS data volume.
+3. littlefs is rejected. HIOS does not silently fall back to FAT32/ext2 for writable data.
+4. The implemented writable ext4/JBD2 profile is deliberately bounded; it is not general ext4 or POSIX compatibility.
+
+This supersedes the older FS-09 wording that could be read as requiring separate internal root and data volumes. **The initial release has no second internal writable data volume.** A removable volume is a separate, optional mount class, not a second system volume.
+
+## 2. Proposed namespace layout
+
+The mount graph for the first release is:
+
+| Mount | Backing format | HIOS access | Purpose |
+|---|---|---|---|
+| `/` | one primary HIOS ext4 volume | writable only through the isolated FS service and granted VFS sessions | system, apps, service state, package metadata and user data |
+| `/boot` | EFI System Partition, FAT32 | read-only or not mounted after boot | boot files needed by firmware/bootloader; no HIOS bootloader updates |
+| `/media/<volume-id>` | removable filesystem selected by a later mount policy | read-only by default; writes require explicit per-volume policy and capability grants | removable-media exchange |
+
+The logical directories `/system`, `/applications`, `/var`, `/home` and `/media` are intended to live on the single ext4 root; they are **not** separate partitions or volumes. Their exact ownership, service identities and directory creation order must be encoded by the installer once the directory/permission profile supports them.
+
+No physical device or EFI write is authorized by this document. Every implementation and test remains limited to synthetic, disposable images and emulator memory-backed devices.
+
+## 3. Mount and authority policy
+
+- The Block Service owns device/block authority. Filesystem code receives only its session-scoped block endpoint.
+- The FS TCB is the only component that parses or mutates the writable ext4 volume. VFS mediates paths, per-session rights, namespace scope, handles and replay/revocation.
+- Ordinary applications must never receive raw block-device, PCI, MMIO, IRQ, DMA, Untyped or root-CNode authority.
+- The default removable-media policy is read-only. A future writer grant must be per-volume, per-session and revocable; the application cannot select an arbitrary physical target by passing an LBA or path.
+- `/boot` is not a package-data location. The HIOS package transaction must never update EFI files, firmware variables or boot entries as an implicit side effect.
+- A mount generation and underlying volume generation must both be bound to handles and cache state. Unmount, media replacement, service restart and revocation invalidate all dependent handles and cached state.
+- Cross-mount traversal is denied unless a trusted system policy explicitly grants it. Paths remain canonical absolute byte paths at the RPC boundary.
+
+## 4. File-manager interface contract
+
+The file manager must consume only an app-facing VFS client API. It must not call ext4, JBD2, Block Service or device callbacks directly.
+
+Required operations are:
+
+- directory navigation through OPENDIR/READDIR/CLOSEDIR;
+- metadata through STAT;
+- bounded OPEN/READ/CLOSE and explicit EOF handling;
+- CREATE/WRITE/TRUNCATE/RENAME/UNLINK/MKDIR/RMDIR only when the session carries the corresponding capability;
+- explicit durable SYNC for save/export operations;
+- typed errors for permission denial, stale handles, end-of-directory, capacity exhaustion, I/O failure and unsupported filesystem features.
+
+File saves and package staging must use a transaction protocol, not a series of unchecked in-place writes. Until an atomic replace primitive and its recovery semantics are implemented, clients must not describe a save as atomic or durable merely because WRITE returned success.
+
+### Current implementation boundary
+
+The repository contains an isolated FS TCB, a synchronous VFS-to-FS proxy, an ext4 backend, and host-tested mutation operations. However:
+
+- the VFS service's current seL4 loop is a bounded integration harness (two fixed clients and a finite request budget), not a permanent general-purpose application service;
+- the first client is read-only; the second client receives the broader mutation rights for the integration test;
+- the desktop launcher reports an `APP_LAUNCH_REQUESTED` event to its caller; the shell documentation explicitly says it does not execute applications or system commands;
+- no file-manager application or reusable app-facing VFS RPC client is present in the repository;
+- the accepted writable ext4 profile does not yet provide general nested-directory trees, general file sizes or the complete permission/metadata model expected by a system file manager.
+
+These are implementation blockers, not documentation-only issues.
+
+## 5. Package-manager / installer dependency
+
+ADR-0006 remains **PROPOSED**. HPM package format, repository trust, transaction database, public CLI and the isolated source-build sandbox have not passed their owner-acceptance gate. An owner-directed requirement says every installed component must be built from authenticated, pinned source with maximum practical debugging enabled; that requirement is recorded in ADR-0006 but is not an implemented installer.
+
+Before FS-09 can close, the owner must accept or supersede the package/install architecture and the implementation must provide:
+
+1. a versioned package manifest and provenance chain (immutable source, license, recipe, dependencies, toolchain, options and resulting image/package hashes);
+2. a capability-limited, resource-bounded build/install workflow with no privileged package-supplied scripts;
+3. staging and atomic replacement semantics integrated with VFS and JBD2 durability barriers;
+4. a complete disposable GPT image build that lays out the single ext4 root plus the FAT32 ESP, formats only those disposable targets and verifies all content;
+5. a booted QEMU/OVMF runtime in which the desktop file manager performs the VFS operations through its granted client session.
+
+The existing UEFI removable-media build path produces a GPT/FAT32 boot image. It is not evidence of a completed HIOS system installer or an installed ext4 system image.
+
+## 6. FS-09 exit checklist
+
+| Criterion | Current evidence | State |
+|---|---|---|
+| Owner-approved volume count and filesystem format | ADR-0012: one ext4 primary volume plus FAT32 ESP | **DECIDED** |
+| Mount namespace and authority policy | This contract is now recorded; no complete runtime policy matrix | **DESIGN PARTIAL** |
+| File-manager VFS client and UI | No app-facing client or file manager; no process launch runtime | **BLOCKED** |
+| Atomic save / package replace / durable sync | WRITE/RENAME/SYNC exist; atomic replace contract and crash tests for replacement are absent | **BLOCKED** |
+| Installer and source-build/package flow | ADR-0006 proposed only; no system installer | **BLOCKED** |
+| Fresh image, boot, mount and desktop file operations | Existing QEMU/OVMF proves bounded service/boot paths, not the FS-09 end-to-end workflow | **NOT ACCEPTED** |
+
+FS-09 remains **NOT COMPLETE** until every row except explicitly deferred physical qualification has an exact-source, reproducible acceptance result.
+
+## 7. Safety and scope
+
+All image creation, formatting and fault tests must use synthetic or disposable regular-file images and disposable QEMU/OVMF media. No physical disk/NVMe access, host storage changes, firmware/EFI-variable changes, or DMA/IRQ/MMIO/PCI delegation is part of this phase. Target 001 remains separately blocked on the documented DMA/IOMMU and interrupt-remapping qualification.

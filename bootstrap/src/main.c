@@ -55,16 +55,16 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_CAP_TAG_ENDPOINT 4u
 #define HIOS_CHILD_CNODE_RADIX 4u
 #define HIOS_CHILD_CNODE_GUARD_BITS (seL4_WordBits - HIOS_CHILD_CNODE_RADIX)
-#define HIOS_CHILD_MAX_RX_PAGES 24u
+#define HIOS_CHILD_MAX_RX_PAGES 25u
 #define HIOS_CHILD_VSPACE_SLOT_COUNT (5u + HIOS_CHILD_MAX_RX_PAGES + 6u)
 #define HIOS_CHILD_IMAGE_BASE UINT64_C(0x00600000)
 #define HIOS_CHILD_PARENT_PT_ALIAS_BASE UINT64_C(0x00800000)
-#define HIOS_CHILD_RODATA_BASE UINT64_C(0x00618000)
-#define HIOS_CHILD_DATA_BASE UINT64_C(0x00619000)
-#define HIOS_CHILD_IMAGE_END UINT64_C(0x0061a000)
+#define HIOS_CHILD_RODATA_BASE UINT64_C(0x00619000)
+#define HIOS_CHILD_DATA_BASE UINT64_C(0x0061a000)
+#define HIOS_CHILD_IMAGE_END UINT64_C(0x0061b000)
 #define HIOS_CHILD_MESSAGE_LABEL 0x48494f53u
 #define HIOS_CHILD_PRIORITY 100u
-#define HIOS_CHILD_TLS_BASE UINT64_C(0x0061a000)
+#define HIOS_CHILD_TLS_BASE UINT64_C(0x0061b000)
 #define HIOS_DISPLAY_SHARED_ROOT_VADDR ((seL4_Word)0x005b0000u)
 #define HIOS_DISPLAY_NOTIFICATION_BADGE ((seL4_Word)0xd15u)
 #define HIOS_SERVICE_DISPLAY_ROLE ((seL4_Word)4u)
@@ -2244,27 +2244,27 @@ static void __attribute__((no_stack_protector)) child_task_entry(void)
 
 #define HIOS_SERVICE_SLOT_COUNT 176u
 #define HIOS_SERVICE_SERVER_BASE 8u
-#define HIOS_SERVICE_SERVER_SLOT_COUNT 35u
-#define HIOS_SERVICE_CLIENT_BASE 43u
-#define HIOS_SERVICE_CLIENT_SLOT_COUNT 34u
-#define HIOS_SERVICE_NOTIFICATION_SLOT 77u
-#define HIOS_VFS_RPC_ENDPOINT_SLOT 78u
-#define HIOS_VFS_CNODE_SLOT 79u
-#define HIOS_VFS_TCB_SLOT 80u
-#define HIOS_SERVICE_VFS_BASE 81u
-#define HIOS_SERVICE_VFS_SLOT_COUNT 37u
-#define HIOS_VFS_SHARED_OWNER_SLOT 118u
-#define HIOS_VFS_STALE_HANDLE_SLOT 119u
-#define HIOS_VFS_SHARED_OWNER_2_SLOT 120u
-#define HIOS_VFS_SHARED_OWNER_2_VFS_SLOT 121u
-#define HIOS_FS_CNODE_SLOT 122u
-#define HIOS_FS_TCB_SLOT 123u
-#define HIOS_FS_RPC_ENDPOINT_SLOT 124u
-#define HIOS_FS_SHARED_OWNER_SLOT 125u
-#define HIOS_SERVICE_FS_BASE 126u
-#define HIOS_SERVICE_FS_SLOT_COUNT 42u
-#define HIOS_FS_SHARED_OWNER_VFS_COPY_SLOT 168u
-#define HIOS_FS_WRITER_WORKSPACE_FIRST_SLOT HIOS_SERVICE_VFS_SLOT_COUNT
+#define HIOS_SERVICE_SERVER_SLOT_COUNT 36u
+#define HIOS_SERVICE_CLIENT_BASE 44u
+#define HIOS_SERVICE_CLIENT_SLOT_COUNT 36u
+#define HIOS_SERVICE_NOTIFICATION_SLOT 80u
+#define HIOS_VFS_RPC_ENDPOINT_SLOT 81u
+#define HIOS_VFS_CNODE_SLOT 82u
+#define HIOS_VFS_TCB_SLOT 83u
+#define HIOS_SERVICE_VFS_BASE 84u
+#define HIOS_SERVICE_VFS_SLOT_COUNT 38u
+#define HIOS_VFS_SHARED_OWNER_SLOT 122u
+#define HIOS_VFS_STALE_HANDLE_SLOT 123u
+#define HIOS_VFS_SHARED_OWNER_2_SLOT 124u
+#define HIOS_VFS_SHARED_OWNER_2_VFS_SLOT 125u
+#define HIOS_FS_CNODE_SLOT 126u
+#define HIOS_FS_TCB_SLOT 127u
+#define HIOS_FS_RPC_ENDPOINT_SLOT 128u
+#define HIOS_FS_SHARED_OWNER_SLOT 129u
+#define HIOS_SERVICE_FS_BASE 130u
+#define HIOS_SERVICE_FS_SLOT_COUNT 44u
+#define HIOS_FS_SHARED_OWNER_VFS_COPY_SLOT 174u
+#define HIOS_FS_WRITER_WORKSPACE_FIRST_SLOT (HIOS_SERVICE_VFS_SLOT_COUNT + 1u)
 #define HIOS_FS_WRITER_WORKSPACE_PAGES 4u
 #define HIOS_FS_WRITER_REPLACEMENT_SLOT \
     (HIOS_FS_WRITER_WORKSPACE_FIRST_SLOT + HIOS_FS_WRITER_WORKSPACE_PAGES)
@@ -2277,17 +2277,29 @@ _Static_assert(HIOS_SERVICE_SERVER_BASE + HIOS_SERVICE_SERVER_SLOT_COUNT <=
 _Static_assert(HIOS_SERVICE_CLIENT_BASE + HIOS_SERVICE_CLIENT_SLOT_COUNT ==
                HIOS_SERVICE_NOTIFICATION_SLOT,
                "client CSpace range must end at notification slot");
+_Static_assert(HIOS_SERVICE_FS_BASE + HIOS_SERVICE_FS_SLOT_COUNT ==
+               HIOS_FS_SHARED_OWNER_VFS_COPY_SLOT,
+               "FS service range must end at the VFS owner copy");
+_Static_assert(HIOS_FS_SHARED_OWNER_VFS_COPY_SLOT + 2u ==
+               HIOS_SERVICE_SLOT_COUNT,
+               "root service CSpace ranges must fit the 176-slot reservation");
+_Static_assert(HIOS_SERVICE_CLIENT_BASE + HIOS_SERVICE_CLIENT_SLOT_COUNT ==
+               HIOS_SERVICE_NOTIFICATION_SLOT,
+               "client CSpace range must end at notification slot");
 _Static_assert(HIOS_SERVICE_VFS_BASE + HIOS_SERVICE_VFS_SLOT_COUNT ==
                HIOS_VFS_SHARED_OWNER_SLOT,
                "VFS CSpace range must end at VFS owner slot");
 _Static_assert(HIOS_SERVICE_FS_BASE + HIOS_SERVICE_FS_SLOT_COUNT ==
                HIOS_FS_SHARED_OWNER_VFS_COPY_SLOT,
                "FS CSpace range must end at FS owner copy");
+_Static_assert(HIOS_CHILD_MAX_RX_PAGES + 13u ==
+               HIOS_SERVICE_VFS_SLOT_COUNT,
+               "VFS service CSpace must include the private IO frame");
 _Static_assert(HIOS_FS_WRITER_WORKSPACE_FIRST_SLOT ==
-               HIOS_SERVICE_VFS_SLOT_COUNT &&
+               HIOS_SERVICE_VFS_SLOT_COUNT + 1u &&
                HIOS_FS_WRITER_REPLACEMENT_SLOT + 1u ==
                HIOS_SERVICE_FS_SLOT_COUNT,
-               "FS writer workspace must follow VFS service frame range");
+               "FS writer workspace must follow VFS and FS-private IO frames");
 _Static_assert(HIOS_SERVICE_CLIENT_BASE + HIOS_SERVICE_CLIENT_SLOT_COUNT <=
                HIOS_SERVICE_NOTIFICATION_SLOT,
                "client CSpace range overlaps VFS bootstrap caps");
@@ -2331,6 +2343,9 @@ enum {
     HIOS_SVC_PRIVATE_WORKSPACE,
     HIOS_SVC_PRIVATE_IO
 };
+
+_Static_assert(HIOS_FS_WRITER_WORKSPACE_FIRST_SLOT > HIOS_SVC_PRIVATE_IO,
+               "FS writer workspace must not alias the VFS recovery IO frame");
 
 typedef struct {
     seL4_CPtr cnode_slot;
@@ -3148,13 +3163,11 @@ static int service_transaction_begin(hios_service_context_t *ctx,
     for (size_t i = 0u; i < 9u; ++i)
         ctx->child_slot_tokens[i] = 0u;
     ctx->journal_ready = true;
-    if (ctx->role == HIOS_SERVICE_FS_ROLE) {
-        if (service_reserve_action(ctx, service_rollback_delete_rx_frames,
-                                   0u, &ctx->rx_frame_delete_token) != 0)
-            return -1;
-        ctx->vspace_delete_actions |=
-            HIOS_ROLLBACK_DEPENDENCY(ctx->rx_frame_delete_token);
-    }
+    if (service_reserve_action(ctx, service_rollback_delete_rx_frames,
+                               0u, &ctx->rx_frame_delete_token) != 0)
+        return -1;
+    ctx->vspace_delete_actions |=
+        HIOS_ROLLBACK_DEPENDENCY(ctx->rx_frame_delete_token);
     if (service_reserve_action(ctx, service_rollback_delete_cap,
                                (uintptr_t)ctx->tcb_slot,
                                &ctx->tcb_delete_token) != 0) {
@@ -3828,21 +3841,15 @@ static int prepare_service_vspace(seL4_CPtr service_source,
     }
     for (size_t page = 0; page < rx_pages; ++page) {
         const seL4_CPtr frame_slot = ctx->slots[HIOS_SVC_TEXT + page];
-        if (ctx->role == HIOS_SERVICE_FS_ROLE) {
-            if (ctx->rx_frame_delete_token == 0u || page >= 32u)
-                return -1;
-            const int retype_status = retype_service_object_accounted(
-                service_source, seL4_X86_4K, 0, frame_slot,
-                "service_text_rx_frame", ctx->resource_service_id,
-                HIOS_RESOURCE_FRAMES, 1u);
-            if (seL4_DebugCapIdentify(frame_slot) != HIOS_CAP_TAG_NULL)
-                ctx->rx_frame_created_mask |= UINT32_C(1) << page;
-            if (retype_status != 0) return -1;
-        } else if (service_retype_dispatch(ctx, service_source, seL4_X86_4K, 0,
-                frame_slot, "service_text_rx_frame",
-                HIOS_RESOURCE_FRAMES, 1) != 0) {
+        if (ctx->rx_frame_delete_token == 0u || page >= 32u)
             return -1;
-        }
+        const int retype_status = retype_service_object_accounted(
+            service_source, seL4_X86_4K, 0, frame_slot,
+            "service_text_rx_frame", ctx->resource_service_id,
+            HIOS_RESOURCE_FRAMES, 1u);
+        if (seL4_DebugCapIdentify(frame_slot) != HIOS_CAP_TAG_NULL)
+            ctx->rx_frame_created_mask |= UINT32_C(1) << page;
+        if (retype_status != 0) return -1;
     }
     if (service_retype_dispatch(ctx, service_source, seL4_X86_4K, 0,
             ctx->slots[HIOS_SVC_RODATA], "service_rodata_frame",
@@ -7718,7 +7725,7 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
                                      (seL4_CPtr)-1, (seL4_CPtr)-1);
     /*
      * The freestanding child now contains the two-client VFS proof. Reserve
-     * at least 256 KiB so 24 RX pages plus RO/RW, page tables, stack, IPC and
+     * at least 256 KiB so 25 RX pages plus RO/RW, page tables, stack, IPC and
      * shared frames fit without exhausting this source during retype.
      */
     const untyped_candidate_t frame_source =

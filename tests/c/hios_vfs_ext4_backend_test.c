@@ -1,5 +1,6 @@
 /* HIOS ext4 VFS adapter integration tests. SPDX-License-Identifier: MIT. */
 #include "hios_vfs_ext4_backend.h"
+#include "hios_block_cache.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -16,6 +17,10 @@ static uint8_t disk[DEVICE_BLOCK_SIZE * DEVICE_BLOCK_COUNT];
 static uint8_t fs_workspace[HIOS_EXT4_WORKSPACE_BYTES(FS_BLOCK_SIZE)];
 static hios_vfs_namespace_t namespace_storage;
 static hios_vfs_ext4_backend_t backend_context;
+static hios_block_cache_t block_cache;
+static hios_block_cache_entry_t cache_entries[8];
+static uint8_t cache_storage[8u * DEVICE_BLOCK_SIZE];
+static unsigned provider_reads;
 static unsigned checks;
 
 #define CHECK(expression) do { \
@@ -46,6 +51,7 @@ static int memory_read(void *context, uint64_t lba, uint32_t count,
         (uint64_t)count > DEVICE_BLOCK_COUNT - lba ||
         bytes != (size_t)count * DEVICE_BLOCK_SIZE)
         return -1;
+    ++provider_reads;
     memcpy(destination, storage + (size_t)lba * DEVICE_BLOCK_SIZE, bytes);
     return 0;
 }
@@ -144,7 +150,8 @@ static void build_image(void)
 
 static int test_vfs_namespace_ext4_backend(void)
 {
-    hios_block_device_t device = make_device();
+    hios_block_device_t backing = make_device();
+    hios_block_device_t device;
     hios_ext4_volume_t volume;
     hios_vfs_mount_id_t mount_id = 0u;
     hios_vfs_file_t file = 0u;
@@ -155,6 +162,10 @@ static int test_vfs_namespace_ext4_backend(void)
     size_t bytes_read = 0u;
 
     build_image();
+    provider_reads = 0u;
+    CHECK(hios_block_cache_init(&block_cache, &backing, 1u,
+          cache_entries, 8u, cache_storage, sizeof(cache_storage)) == 0);
+    CHECK(hios_block_cache_make_device(&block_cache, &device) == 0);
     CHECK(hios_ext4_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
                           fs_workspace, sizeof(fs_workspace), &volume) ==
           HIOS_EXT4_OK);
@@ -167,6 +178,11 @@ static int test_vfs_namespace_ext4_backend(void)
     CHECK(hios_vfs_namespace_stat(&namespace_storage, "/", 1u, &node) ==
           HIOS_VFS_OK);
     CHECK(node.type == HIOS_VFS_NODE_DIRECTORY && node.size == FS_BLOCK_SIZE);
+    const uint64_t provider_reads_after_first_root_stat = block_cache.provider_reads;
+    CHECK(hios_vfs_namespace_stat(&namespace_storage, "/", 1u, &node) ==
+          HIOS_VFS_OK);
+    CHECK(block_cache.provider_reads == provider_reads_after_first_root_stat);
+    CHECK(block_cache.hits > 0u && provider_reads == block_cache.provider_reads);
     CHECK(hios_vfs_namespace_stat(&namespace_storage, "/hello.txt", 10u, &node) ==
           HIOS_VFS_OK);
     CHECK(node.type == HIOS_VFS_NODE_REGULAR && node.size == 12u);
@@ -201,6 +217,8 @@ static int test_vfs_namespace_ext4_backend(void)
     CHECK(hios_vfs_namespace_close(&namespace_storage, file) == HIOS_VFS_OK);
     CHECK(hios_vfs_namespace_unmount(&namespace_storage, mount_id) ==
           HIOS_VFS_OK);
+    CHECK(hios_block_cache_invalidate_all(&block_cache) == HIOS_BLOCK_OK);
+    CHECK(hios_block_cache_shutdown(&block_cache) == HIOS_BLOCK_OK);
     return 0;
 }
 
