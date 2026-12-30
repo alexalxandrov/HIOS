@@ -2257,7 +2257,8 @@ hios_ext4_status_t hios_ext4_unlink_file_at(
     status=hios_ext4_group_audit(
         volume,inode_group,workspace,(size_t)bs,&group);
     if(status!=HIOS_EXT4_OK)return status;
-    const uint32_t data_bit=data_block-volume->first_data_block-
+    const uint32_t data_bit=data_block_count==0u?0u:
+        data_block-volume->first_data_block-
         inode_group*volume->blocks_per_group;
     const uint32_t inode_bit=inode_group_bit;
     if(data_bit>=group.blocks_in_group||
