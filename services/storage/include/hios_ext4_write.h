@@ -69,6 +69,16 @@ hios_ext4_status_t hios_ext4_journal_commit_blocks(
  * plan arrays hold HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES entries each and must
  * be disjoint.
  */
+hios_ext4_status_t hios_ext4_create_file_at(
+    hios_ext4_volume_t *volume, hios_ext4_journal_reader_t *reader,
+    uint32_t parent_inode_number, const char *name, size_t name_length,
+    const void *data, size_t data_length,
+    hios_ext4_write_fs_block_fn write_fs_block, hios_ext4_flush_fn flush,
+    void *write_context, void *workspace, size_t workspace_bytes,
+    hios_jbd2_plan_entry_t *candidate_entries,
+    hios_jbd2_plan_entry_t *verified_entries,
+    uint32_t *inode_number_out, hios_ext4_write_result_t *result);
+
 hios_ext4_status_t hios_ext4_create_file(
     hios_ext4_volume_t *volume,
     hios_ext4_journal_reader_t *reader,
@@ -95,6 +105,15 @@ hios_ext4_status_t hios_ext4_create_file(
  * The operation requires a 16-block workspace and may return NO_SPACE when
  * a separate contiguous replacement run cannot be allocated.
  */
+hios_ext4_status_t hios_ext4_overwrite_file_at(
+    hios_ext4_volume_t *volume, hios_ext4_journal_reader_t *reader,
+    uint32_t parent_inode_number, const char *name, size_t name_length,
+    const void *data, size_t data_length,
+    hios_ext4_write_fs_block_fn write_fs_block, hios_ext4_flush_fn flush,
+    void *write_context, void *workspace, size_t workspace_bytes,
+    hios_jbd2_plan_entry_t *candidate_entries,
+    hios_jbd2_plan_entry_t *verified_entries, hios_ext4_write_result_t *result);
+
 hios_ext4_status_t hios_ext4_overwrite_file(
     hios_ext4_volume_t *volume,
     hios_ext4_journal_reader_t *reader,
@@ -190,6 +209,16 @@ hios_ext4_status_t hios_ext4_remove_directory(
     hios_ext4_write_result_t *result);
 
 /* Rename one root-level regular file without changing its inode or data. */
+hios_ext4_status_t hios_ext4_rename_file_at(
+    hios_ext4_volume_t *volume, hios_ext4_journal_reader_t *reader,
+    uint32_t parent_inode_number,
+    const char *old_name, size_t old_name_length,
+    const char *new_name, size_t new_name_length,
+    hios_ext4_write_fs_block_fn write_fs_block, hios_ext4_flush_fn flush,
+    void *write_context, void *workspace, size_t workspace_bytes,
+    hios_jbd2_plan_entry_t *candidate_entries,
+    hios_jbd2_plan_entry_t *verified_entries, hios_ext4_write_result_t *result);
+
 hios_ext4_status_t hios_ext4_rename_file(
     hios_ext4_volume_t *volume,
     hios_ext4_journal_reader_t *reader,
@@ -212,6 +241,16 @@ hios_ext4_status_t hios_ext4_rename_file(
  * storage and must hold the resulting file (up to four 1-KiB blocks); it is
  * disjoint from append_data, workspace and the recovery plan arrays.
  */
+hios_ext4_status_t hios_ext4_append_file_at(
+    hios_ext4_volume_t *volume, hios_ext4_journal_reader_t *reader,
+    uint32_t parent_inode_number, const char *name, size_t name_length,
+    const void *append_data, size_t append_length,
+    void *replacement_buffer, size_t replacement_capacity,
+    hios_ext4_write_fs_block_fn write_fs_block, hios_ext4_flush_fn flush,
+    void *write_context, void *workspace, size_t workspace_bytes,
+    hios_jbd2_plan_entry_t *candidate_entries,
+    hios_jbd2_plan_entry_t *verified_entries, hios_ext4_write_result_t *result);
+
 hios_ext4_status_t hios_ext4_append_file(
     hios_ext4_volume_t *volume,
     hios_ext4_journal_reader_t *reader,
@@ -236,6 +275,15 @@ hios_ext4_status_t hios_ext4_append_file(
  * truncate reads the retained prefix into replacement_buffer and commits a
  * copy-on-write replacement. Growing files is handled by append/overwrite.
  */
+hios_ext4_status_t hios_ext4_truncate_file_at(
+    hios_ext4_volume_t *volume, hios_ext4_journal_reader_t *reader,
+    uint32_t parent_inode_number, const char *name, size_t name_length,
+    uint64_t new_size, void *replacement_buffer, size_t replacement_capacity,
+    hios_ext4_write_fs_block_fn write_fs_block, hios_ext4_flush_fn flush,
+    void *write_context, void *workspace, size_t workspace_bytes,
+    hios_jbd2_plan_entry_t *candidate_entries,
+    hios_jbd2_plan_entry_t *verified_entries, hios_ext4_write_result_t *result);
+
 hios_ext4_status_t hios_ext4_truncate_file(
     hios_ext4_volume_t *volume,
     hios_ext4_journal_reader_t *reader,
@@ -259,6 +307,14 @@ hios_ext4_status_t hios_ext4_truncate_file(
  * blocks is supported. Inode and all data-block reclamation is journaled
  * atomically with directory entry removal and free-count updates.
  */
+hios_ext4_status_t hios_ext4_unlink_file_at(
+    hios_ext4_volume_t *volume, hios_ext4_journal_reader_t *reader,
+    uint32_t parent_inode_number, const char *name, size_t name_length,
+    hios_ext4_write_fs_block_fn write_fs_block, hios_ext4_flush_fn flush,
+    void *write_context, void *workspace, size_t workspace_bytes,
+    hios_jbd2_plan_entry_t *candidate_entries,
+    hios_jbd2_plan_entry_t *verified_entries, hios_ext4_write_result_t *result);
+
 hios_ext4_status_t hios_ext4_unlink_file(
     hios_ext4_volume_t *volume,
     hios_ext4_journal_reader_t *reader,
