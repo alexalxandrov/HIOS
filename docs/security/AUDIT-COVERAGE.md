@@ -548,3 +548,37 @@ All 13 GitHub workflow files were scanned. All external Action references are fu
 - Candidate scope: 266 executable/source/build/test/CI/import files, 3,700,520 bytes.
 - Each row records path, byte size, exact blob SHA and `NOT REVIEWED` status. The inventory is not a security sign-off.
 - PR #128 closes the build-manifest symlink TOCTOU/FIFO implementation finding on its exact source. Global line-by-line review remains open.
+
+## 2026-12-30 — FS-10 independent audit checkpoint (baseline 6132c7bf147d89357eaac738e1bfac3c3ff35d5e)
+
+**Status: INCOMPLETE; FS-10 gate NOT MET.** This section records a limited independent source pass. It does not replace or overwrite historical findings above.
+
+### Immutable baseline and refreshed inventory
+
+- Audit baseline: 6132c7bf147d89357eaac738e1bfac3c3ff35d5e; main HEAD was exactly this commit at audit start.
+- Dedicated report branch: audit/fs10-independent-20261230. No audit output was committed to main.
+- Inventory remains 266 paths; all paths are present in the baseline git tree.
+- Current inventory metadata had six stale blob SHA/byte pairs. Exact baseline identities are corrected in this report branch. See HIOS-FS10-INV-001 in FS10-FINDINGS.md.
+- Total inventory size after metadata refresh: 3,711,462 bytes.
+
+### Exact review coverage
+
+- Whole-file manual initial review: 9 files / 3,152 lines.
+- Partial range review: 6 files / 3,727 inspected lines.
+- Not reviewed: 251 files.
+- No AUDIT COMPLETE or FIX VERIFIED state was assigned.
+- Exact files, blob SHAs, full-file line counts, partial ranges and status are recorded in FS10-AUDIT-COVERAGE.csv.
+
+### New/reconfirmed findings
+
+- HIOS-AUDIT-GOV-001 — Medium, OPEN: branch metadata confirms main is not protected and required status checks are disabled.
+- HIOS-AUDIT-IPC-001 — Medium, OPEN: VFS/FS synchronous seL4 Call/Reply paths have no local deadline/cancellation path; a non-responding peer can leave the caller blocked.
+- HIOS-FS10-INV-001 — Low: six stale inventory blob SHA/byte pairs; corrected on the audit branch, not yet merged.
+
+No Critical or High finding was confirmed in the inspected ranges. This is not a repo-wide negative finding because 251 files remain unreviewed.
+
+### Evidence and limits
+
+No source fix, host modification, Docker operation, physical disk access, physical target test, build, fuzz run, sanitizer run or CI run was performed by this audit checkpoint. Existing CI references in prior PRs remain historical evidence only. The eight-plus? exact whole-file reviews and partial ranges do not constitute component acceptance; see FS10-INDEPENDENT-SECURITY-AUDIT.md for method, assessment and gate answers.
+
+FS-10 remains OPEN. Final acceptance remains with the project owner after full coverage, test evidence, independent remediation review and explicit residual-risk disposition.
