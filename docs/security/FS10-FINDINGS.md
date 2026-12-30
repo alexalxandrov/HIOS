@@ -66,7 +66,36 @@ Regression: clean-room fetch; valid and invalid signature tests; manifest tamper
 
 Affected docs: docs/STATUS.md FS-09 section and README.md application-runtime bullet. At baseline main is the merge commit for PR #130, but STATUS still says PR #130 is a draft and not merged. README describes ADR-0006 as PROPOSED while ADR-0006/STATUS accept the product direction and leave implementation details open. This can mislead contributors on code and decision status.
 
+Additional verified documentation inconsistencies at this baseline:
+- README.md lines 41, 66-67 describe ADR-0006 as PROPOSED; the ADR itself and docs/adr/README.md mark it ACCEPTED at direction level, with implementation details open.
+- docs/adr/README.md contains two ADR-0007 rows pointing to the same file but describing different topics and conflicting statuses (ACCEPTED vs PROPOSED).
+- docs/STATUS.md line 48 says PR #130 is a draft and must not be treated as merged. GitHub PR metadata confirms PR #130 was merged on 2026-12-30T20:22:43Z, with merge commit `39baddd5285347d0528154bbf57c82c2f459ec24`.
+
 Remediation: update STATUS and README to reflect exact main commit/PR state and ADR-0006 accepted-direction-only status, preserving explicit limits: no frozen ABI, HPM CLI/package format, installer or universal compatibility guarantee. Add docs/ADR consistency check.
+
+
+
+### HIOS-AUDIT-FREESTANDING-MEMMOVE-001 — Low — OPEN
+
+Affected file: `bootstrap/child/freestanding/string.c`, blob `8c6412570ddd6985b14cf5d7fd7d11fd1181b43d`, lines 12-20 (the overlap test is at lines 17-18).
+
+The freestanding `memmove` implementation tests `out < in` and `out >= in + length`. For valid memmove calls whose source and destination are distinct objects, relational pointer comparisons across those objects have undefined behavior under the C abstract machine. The implementation therefore relies on compiler/target behavior outside the C contract for a normal non-overlapping use case. No specific exploit or current app-controlled call path was demonstrated; this is a low-severity runtime portability/correctness defect.
+
+Remediation: use a target-documented integer-address comparison with checked end-range arithmetic (or another implementation whose ordering assumptions are explicit for this freestanding target). Add overlapping, adjacent, non-overlapping distinct-object and zero-length regression cases under the actual child compiler.
+
+### HIOS-AUDIT-GFX-001 — Low — OPEN
+
+Affected file: `services/graphics/src/hios_gfx_menu_controller.c`, blob `043bf7c58fa5c47c4af583013a6696c6a869da34`. Relevant code: `controller_validate()` lines 16-43 and `hios_gfx_menu_controller_accept_hit()` at the end of the file (lines 280-312).
+
+`controller_validate()` validates the popover pointer, magic, open flag and menu identity, but does not validate the nested popover's `item_count` against `HIOS_GFX_MENU_POPOVER_MAX_ITEMS`. `accept_hit()` then compares the caller-supplied `hit->item_index` against that unbounded `item_count` and indexes `popover->items[hit->item_index]`. If a caller-visible popover model has a corrupted `item_count` greater than 16 and submits an item hit with an index in that excess range, this path can read beyond the fixed array. The normal constructor and normal hit-test path validate the popover; no remote or app-controlled raw-memory route was demonstrated. This is a defensive API validation/memory-safety issue under corrupted in-process model state.
+
+Remediation: make controller validation validate each full popover (including item_count and item contents), or add an explicit `item_count <= MAX_ITEMS` check before any indexing in `accept_hit()`. Add a regression that mutates the public model's count above the maximum and verifies a fail-closed status without an out-of-bounds access.
+
+### HIOS-AUDIT-COVERAGE-002 — Low — RESOLVED IN AUDIT BRANCH; MERGE PENDING
+
+Affected file: `docs/security/FS10-AUDIT-COVERAGE.csv`.
+
+The prior coverage CSV had 289 data rows for 266 candidate paths. Twenty-three paths were duplicated, all in the recently added storage review set. The duplicate records carried stale `NOT REVIEWED` rows alongside their newer reviewed rows; the CSV therefore reported 228 unreviewed records while the inventory reported 205. The audit branch now deduplicates the CSV to exactly 266 unique paths and synchronizes each row's status, blob SHA and byte count to the 266-row inventory. Post-edit verification is recorded in the audit addendum. This is a reporting-integrity defect, not a source-code vulnerability; the correction remains unmerged until PR #132 is merged.
 
 ## Historical findings carried forward (not closed by this audit)
 
@@ -94,4 +123,4 @@ The existing 17 IDs in AUDIT-COVERAGE.md remain in the register with their origi
 
 ## Severity totals
 
-For 23 records: Critical 0; High 0; Medium 14; Low 9. The zero Critical/High count applies only to reviewed evidence; 205 candidate files remain NOT REVIEWED.
+For 26 records (17 historical plus 9 current-run): Critical 0; High 0; Medium 14; Low 12. The zero Critical/High count applies only to reviewed evidence; 198 candidate files remain NOT REVIEWED.

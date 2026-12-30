@@ -39,3 +39,10 @@ Exit evidence: per-file exact blob/ranges for all inventory entries; no hidden e
 4. Obtain owner disposition for all residual Medium/Low findings and explicit acceptance of release target and limitations.
 
 FS-10 may be proposed for owner acceptance only after all 266 files and lines have documented coverage, all applicable evidence gates pass, all findings are dispositioned, exact remediation commits are independently re-reviewed, and owner approval is recorded. This checkpoint does not satisfy that condition.
+
+## Additional findings from 2026-12-30 continuation
+
+- **Freestanding runtime:** replace undefined relational comparisons between unrelated object pointers in `memmove` with a documented target-safe address-range comparison and regression tests for distinct and overlapping objects.
+- **Graphics menu controller:** validate full nested popover invariants, including `item_count <= HIOS_GFX_MENU_POPOVER_MAX_ITEMS`, before any item-array indexing in controller-facing APIs.
+- **Coverage governance:** keep one coverage row per inventory path; validate duplicate-free set equality and status parity as part of the audit-report generation step. This data correction has been made on the audit branch; merge remains pending.
+- **Documentation consistency:** reconcile README/ADR index/STATUS with the exact accepted ADR statuses and merged PR state. Add checks for duplicate ADR identifiers and stale PR-state claims.

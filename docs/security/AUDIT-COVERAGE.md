@@ -593,3 +593,17 @@ No local checkout/rebuild/fuzz/sanitizer run was possible because this environme
 - Total whole-file review is now 54 files / 14,256 lines; 7 partial files / 7,762 inspected lines; 205 inventory candidates remain NOT REVIEWED.
 - New finding HIOS-AUDIT-STORAGE-ALIAS-001 — Low, OPEN: FatFs/ext2/GPT read-only public APIs do not enforce consistent disjointness between outputs, destinations, handles, volumes and workspaces. Exact file blobs, ranges and regression requirements are recorded in FS10-FINDINGS.md.
 - Inventory and line coverage CSVs now include the 23 additional exact-baseline files. No source code was changed; no finding is marked FIX VERIFIED.
+
+
+## 2026-12-30 — FS-10 full-repo review continuation (PR #132)
+
+**Exact baseline:** `39baddd5285347d0528154bbf57c82c2f459ec24`. **Audit state remains OPEN / NOT COMPLETE.**
+
+- The current baseline tree contains 413 tracked blobs; the security inventory covers 266 executable/source/build/test/CI/import candidates.
+- Complete-file manual review is now 61 files / 15,740 lines; partial review remains 7 files / 7,762 inspected lines; 198 inventory candidates remain NOT REVIEWED.
+- Seven complete files added in this pass: freestanding `string.c`, graphics menu controller and popover implementations, their two public headers, and both menu controller/popover test files.
+- New findings: HIOS-AUDIT-FREESTANDING-MEMMOVE-001 (Low), HIOS-AUDIT-GFX-001 (Low), and HIOS-AUDIT-COVERAGE-002 (Low; corrected on audit branch, pending merge).
+- Additional documentary inconsistencies are recorded under HIOS-AUDIT-DOC-002: README/ADR-0006 status drift, duplicate conflicting ADR-0007 entries, and stale PR #130 status in docs/STATUS.md.
+- The old FS10 coverage CSV contained 289 rows for 266 unique paths, including 23 duplicated storage paths. The audit branch has normalized it to 266 unique paths and synchronized status/blob metadata to the inventory.
+
+This is not a security sign-off. No source implementation was changed; no local build/test/fuzz/sanitizer/proof run or hardware qualification was performed in this continuation.

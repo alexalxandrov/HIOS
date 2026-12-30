@@ -13,12 +13,12 @@ This is an expanded independent audit checkpoint, not a completed repository-wid
 The refreshed inventory contains 266 candidates and 3,736,934 bytes. All 266 paths exist at the baseline. Six previous SHA/byte records were stale and are corrected in this branch.
 
 Manual source review recorded:
-- 54 complete files / 14,256 lines;
+- 61 complete files / 15,740 lines;
 - 7 partial files / 7,762 inspected lines;
-- 205 files remain NOT REVIEWED;
+- 198 files remain NOT REVIEWED;
 - zero files are marked FIX VERIFIED or AUDIT COMPLETE.
 
-Five current-run findings are recorded: four Medium (synchronous IPC without cancellation/deadline; DesignWare I2C post-start error recovery; kernel ELF PT_LOAD W^X metadata; upstream seL4 tag authenticity) and two Low (documentation drift and storage API aliasing). The historical governance finding (unprotected main) remains open. No Critical or High finding was confirmed in the inspected evidence; this is not a repository-wide negative result because 228 files remain unreviewed and several high-risk modules have only partial coverage.
+Nine current-run findings are recorded: four Medium (synchronous IPC without cancellation/deadline; DesignWare I2C post-start error recovery; kernel ELF PT_LOAD W^X metadata; upstream seL4 tag authenticity) and five Low (documentation drift; storage API aliasing; freestanding memmove pointer ordering; nested graphics menu-model validation; and the coverage-ledger integrity defect, corrected on this audit branch). The historical governance finding (unprotected main) remains open. No Critical or High finding was confirmed in the inspected evidence; this is not a repository-wide negative result because 198 files remain unreviewed and several high-risk modules have only partial coverage.
 
 ## 2. Immutable baseline and repository state
 
@@ -55,14 +55,14 @@ Relevant architecture conclusions:
 
 | Status | Files | Lines |
 |---|---:|---:|
-| Complete-file initial review / review with findings | 54 | 14,256 |
+| Complete-file initial review / review with findings | 61 | 15,740 |
 | Partial-range initial review / review with findings | 7 | 7,762 |
-| NOT REVIEWED | 205 | Not collected |
+| NOT REVIEWED | 198 | Not collected |
 | FIX VERIFIED | 0 | 0 |
 | AUDIT COMPLETE | 0 | 0 |
-| Total inventory | 266 | 18,376 inspected lines |
+| Total inventory | 266 | 23,502 inspected lines across whole and partial reviews (not total repository LOC) |
 
-The exact per-file baseline SHA, byte size, line count where collected, review status, reviewer, date and ranges are in FS10-AUDIT-COVERAGE.csv. Blank line counts for unreviewed files are intentional; no line count was collected and no review is implied.
+The exact per-file baseline SHA, byte size, line count where collected, review status, reviewer, date and ranges are in FS10-AUDIT-COVERAGE.csv. This pass expanded the whole-file review by seven files: freestanding string runtime (49 lines), graphics menu controller (311), menu popover (593), two headers (80 and 130), and two associated tests (149 and 172). Blank line counts for unreviewed files are intentional; no line count was collected and no review is implied.
 
 Whole-file reviewed files include rollback/ELF/Supervisor IPC primitives; FS, VFS and Block child service paths; input broker, i8042, PS/2, HID boot, DesignWare I2C, HID touch and HID-over-I2C transport; VFS namespace/RPC/client/transport/file manager/ext4 backend; Block Service policy core; seL4 source-lock verifier/recorder; and relevant headers/build glue. The CSV contains the exact complete list.
 
@@ -92,7 +92,7 @@ Not performed in this environment:
 
 ## 5. Current-run findings
 
-Severity totals for the 23 records in the findings register (17 carried-forward records plus 6 current-run findings): Critical 0; High 0; Medium 14; Low 9. Existing IDs and historical dispositions are preserved; no previous remediation is upgraded to FIX VERIFIED merely because an earlier PR merged.
+Severity totals for the 26 records in the findings register (17 carried-forward records plus 9 current-run findings): Critical 0; High 0; Medium 14; Low 12. Existing IDs and historical dispositions are preserved; no previous remediation is upgraded to FIX VERIFIED merely because an earlier PR merged.
 
 ### HIOS-AUDIT-IPC-001 — Medium — OPEN
 
@@ -164,3 +164,32 @@ All runs below were completed on immutable baseline 39baddd5285347d0528154bbf57c
 FS-10 remains OPEN and NOT COMPLETE. This checkpoint does not authorize a release-security claim, does not attest HIOS secure, and does not mark any component AUDIT COMPLETE. A further manual pass must review all remaining 205 files and finish partial ranges; findings must be fixed or explicitly dispositioned; fixes must be independently re-reviewed at exact commits; applicable tests/provenance/hardware gates must be evidenced; and the project owner must approve residual risk.
 
 This branch does not change main or GitHub security settings.
+
+## 9. Additional whole-file review and repository-wide observations — 2026-12-30
+
+The baseline Git tree contains 413 tracked blobs. The 266-row security inventory is the candidate subset of executable, source, build, test, CI, linker, patch and imported inputs; the presence of a 266-row inventory does not mean all 413 repository blobs have been line-reviewed. Third-party FatFs source, the wider research/documentation corpus and the remaining candidate rows are not all independently line-reviewed.
+
+Seven additional inventory files received complete manual review in this pass (1,484 lines total):
+- `bootstrap/child/freestanding/string.c` — complete; HIOS-AUDIT-FREESTANDING-MEMMOVE-001.
+- `services/graphics/src/hios_gfx_menu_controller.c` — complete; HIOS-AUDIT-GFX-001.
+- `services/graphics/src/hios_gfx_menu_popover.c` — complete.
+- `services/graphics/include/hios_gfx_menu_controller.h` — complete.
+- `services/graphics/include/hios_gfx_menu_popover.h` — complete.
+- `tests/c/hios_gfx_menu_controller_test.c` — complete.
+- `tests/c/hios_gfx_menu_popover_test.c` — complete.
+
+Coverage integrity was repaired in this branch: the earlier CSV contained 289 data rows for 266 unique paths, with 23 duplicate storage paths and stale NOT REVIEWED statuses. It now contains 266 unique data rows and is synchronized to the inventory: 198 NOT REVIEWED, 60 INITIAL REVIEW, 8 REVIEWED WITH FINDINGS. The inventory and coverage files were parsed after generation to confirm exact path-set equality, no duplicate paths, and identical status counts.
+
+Project-level implementation boundaries and gaps confirmed against the baseline documentation/source:
+- HPM/source-first compile-on-install, authenticated build sandbox, transactional package install/recovery and the package CLI/format are requirements/direction, not implemented.
+- Long-term Windows, macOS/Darwin, POSIX/Linux and other OS compatibility is an accepted product requirement in ADR-0006, but compatibility ABI/runtime components and qualification are not implemented yet.
+- The app-facing VFS service remains a finite Bootstrap-hosted integration path; a permanent per-application endpoint/join service and complete process lifecycle are not delivered.
+- Display TCB authority remains control-plane-only with no GOP/framebuffer capability; Bootstrap remains the scanout writer.
+- Block Service remains a bounded RAM fixture/prototype, not a physical storage device driver or hardware qualification.
+- DMA/IOMMU/MSI-X interrupt-remapping isolation, physical Target 001, Secure Boot, TPM and firmware qualification remain separate uncompleted gates.
+- Child stack protector and runtime unwind tables remain disabled by explicit freestanding policy exceptions; a trusted canary seed and runtime unwinder decision remain open.
+- `bootstrap/src/main.c` remains a roughly 9,510-line authority-heavy root-task translation unit.
+- X64 C-refinement evidence does not prove the linked kernel binary, HIOS services, device drivers or the complete hardware system.
+- The graphics/UI APIs are state models and event/ID routers; they do not themselves execute app commands or grant device authority.
+
+These are implementation/qualification boundaries, not all security vulnerabilities. No local test, build, fuzz, sanitizer or formal proof was run in this continuation. Existing exact-baseline Actions evidence remains historical CI evidence. No physical hardware or firmware was tested or changed.
