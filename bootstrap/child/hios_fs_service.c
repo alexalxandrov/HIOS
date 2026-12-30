@@ -73,7 +73,6 @@ static void hios_fs_debug_marker(const char *text)
 static uint64_t hios_fs_service_cache_lba;
 static uint8_t hios_fs_service_cache_valid;
 static void *hios_fs_service_scan_workspace;
-static size_t hios_fs_service_scan_workspace_bytes;
 
 static void hios_fs_service_cache_shutdown(void)
 {
@@ -82,17 +81,6 @@ static void hios_fs_service_cache_shutdown(void)
         memset(hios_fs_service_scan_workspace, 0,
                HIOS_BLOCK_TCB_TEST_BLOCK_SIZE);
     hios_fs_service_writer_ready = 3u;
-}
-
-static int hios_fs_service_cache_enable(void)
-{
-    if (hios_fs_service_scan_workspace == NULL ||
-        hios_fs_service_scan_workspace_bytes <
-            HIOS_BLOCK_TCB_TEST_BLOCK_SIZE)
-        return -1;
-    if (hios_fs_service_writer_ready == 1u)
-        hios_fs_service_cache_valid = 0u;
-    return 0;
 }
 
 static int hios_fs_service_cspace_valid(seL4_Word block_session)
@@ -587,9 +575,7 @@ static int hios_fs_service_ext4_mount(
 
     hios_fs_service_scan_workspace =
         (uint8_t *)workspace + reader_workspace_bytes;
-    hios_fs_service_scan_workspace_bytes = scan_workspace_bytes;
-    if (hios_fs_service_cache_enable() != 0)
-        return -114;
+    hios_fs_service_cache_valid = 0u;
 
     /* Establish a separate, long-lived RW+FLUSH session only after recovery
      * has been sealed. It never inherits the recovery endpoint or its badge. */
@@ -632,6 +618,7 @@ static int hios_fs_service_ext4_mount(
     if (backend_status != HIOS_VFS_OK)
         return -112;
     hios_fs_service_writer_ready = 1u;
+    hios_fs_service_cache_valid = 0u;
     hios_fs_debug_marker("HIOS_FS_WRITABLE_EXT4_BACKEND_READY private_workspace=1 manifests=2 replacement_buffer=1");
 
     return 0;
@@ -705,10 +692,7 @@ static hios_vfs_status_t hios_fs_service_remount_clean(void)
 
     hios_fs_service_scan_workspace =
         (uint8_t *)hios_fs_service_mount_workspace + 2048u;
-    hios_fs_service_scan_workspace_bytes =
-        hios_fs_service_mount_workspace_bytes - 2048u;
-    if (hios_fs_service_cache_enable() != 0)
-        return HIOS_VFS_IO_ERROR;
+    hios_fs_service_cache_valid = 0u;
 
     const hios_vfs_status_t backend_status = hios_vfs_ext4_backend_init_rw(
         &hios_fs_service_ext4_backend_context,
@@ -728,6 +712,7 @@ static hios_vfs_status_t hios_fs_service_remount_clean(void)
         return backend_status;
     }
     hios_fs_service_writer_ready = 1u;
+    hios_fs_service_cache_valid = 0u;
 
     hios_fs_debug_marker("HIOS_FS_RUNTIME_REMOUNT_PASS clean=1 writer_session_retained=1");
     return HIOS_VFS_OK;
