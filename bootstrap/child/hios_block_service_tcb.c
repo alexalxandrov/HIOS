@@ -247,7 +247,7 @@ static void hios_block_tcb_make_ext4_sector(
         hios_block_tcb_put_le32(super + 0x64u, UINT32_C(0x0001));
         for (size_t i = 0u; i < 16u; ++i)
             super[0x68u + i] = (uint8_t)(0x10u + i);
-        hios_block_tcb_put_le32(super + 0xe0u, 10u);
+        hios_block_tcb_put_le32(super + 0xe0u, 8u);
         hios_block_tcb_put_le32(super + 0xe4u, 0u);
         hios_block_tcb_put_le16(super + 0xfeu, 32u);
         memcpy(sector, super + (size_t)half * HIOS_BLOCK_TCB_TEST_BLOCK_SIZE,
