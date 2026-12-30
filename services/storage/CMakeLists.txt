@@ -161,6 +161,18 @@ if(BUILD_TESTING)
   target_compile_options(hios-vfs-rpc-client-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
   add_test(NAME hios-vfs-rpc-client COMMAND hios-vfs-rpc-client-test)
 
+  add_executable(hios-vfs-rpc-sel4-transport-test
+    ../../tests/c/hios_vfs_rpc_sel4_transport_test.c
+    ../../services/vfs/src/hios_vfs_namespace.c
+    ../../services/vfs/src/hios_vfs_rpc.c
+    ../../services/vfs/src/hios_vfs_rpc_client.c
+    ../../services/vfs/src/hios_vfs_rpc_sel4_transport.c)
+  target_include_directories(hios-vfs-rpc-sel4-transport-test PRIVATE
+    ../../tests/stubs include ../../services/vfs/include ../../bootstrap/include)
+  target_compile_options(hios-vfs-rpc-sel4-transport-test PRIVATE
+    -Wall -Wextra -Werror -Wpedantic)
+  add_test(NAME hios-vfs-rpc-sel4-transport COMMAND hios-vfs-rpc-sel4-transport-test)
+
   add_executable(hios-vfs-rw-rpc-test
     ../../tests/c/hios_vfs_rw_rpc_test.c
     ../../services/vfs/src/hios_vfs_namespace.c
