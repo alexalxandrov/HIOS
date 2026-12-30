@@ -125,12 +125,16 @@ static int hios_fs_service_cache_enable(void)
     return 0;
 }
 
-static void hios_fs_service_cache_invalidate_all(void)
+static int hios_fs_service_cache_invalidate_all(void)
 {
-    if (hios_fs_service_block_cache_active == 1u &&
-        hios_block_cache_invalidate_all(
-            &hios_fs_service_block_cache) != HIOS_BLOCK_OK)
+    if (hios_fs_service_block_cache_active != 1u)
+        return 0;
+    if (hios_block_cache_invalidate_all(
+            &hios_fs_service_block_cache) != HIOS_BLOCK_OK) {
         hios_fs_service_cache_shutdown();
+        return -1;
+    }
+    return 0;
 }
 
 
@@ -393,11 +397,11 @@ static int hios_vfs_recovery_write_fs_block(
 static int hios_vfs_recovery_flush(void *context)
 {
     const int status = hios_vfs_block_device_flush(context);
-    if (status == 0)
-        hios_fs_service_cache_invalidate_all();
-    else
+    if (status != 0) {
         hios_fs_service_cache_shutdown();
-    return status;
+        return status;
+    }
+    return hios_fs_service_cache_invalidate_all();
 }
 
 static int hios_vfs_block_service_recovery_seal(
