@@ -74,6 +74,45 @@ FS-08 may be marked complete only after:
 
 Until then, FS-08 remains **IN PROGRESS**. FS-09 must not start by assuming FS-08 is complete.
 
+## 8. Implementation checkpoint — 2026-12-30
+
+Implementation is present on `feature/fs08-runtime-cache-20261230`; this does not yet close FS-08.
+
+### Host library and tests
+
+- `hios_block_cache` is a caller-owned bounded LRU adapter over an already-authorized read-only block device. Capacity is capped at 1,024 entries; the cache does not allocate memory or add device rights.
+- The host implementation rejects overlapping cache metadata/storage and caller destinations, validates block-range arithmetic, uses saturated counters and deterministic LRU eviction, binds the backing descriptor and device-generation token, and never publishes a failed provider read.
+- A separate single-entry compact implementation is used for the constrained freestanding target. The host tests cover both implementations, including hits/misses, replacement, invalidation, failure/retry, aliasing, and counter/timestamp edge cases.
+- The ext4 VFS integration test mounts and reads the disposable fixture through the cache adapter and asserts that a repeated root STAT does not cause another provider read.
+
+### Isolated FS TCB runtime integration
+
+- The FS TCB's runtime profile is deliberately one 512-byte cache line. The larger LRU module is retained for host tests and other components; it is not linked into the constrained child payload.
+- The runtime line uses the post-mount scan workspace, after the recovery scan and journal-reader setup have finished using that region. The cached device is a copy of the authorized read-only Block Service device descriptor; it reuses the existing read session and endpoint and receives no new capabilities.
+- A cache hit only copies the cached line to the caller. A miss fetches one block through the existing Block Service READ path. Both ext4 volume and journal-reader device references are switched together.
+- Successful block writes invalidate a matching line; a successful FLUSH invalidates the line; failed/ambiguous writes or FLUSH disable and scrub the cache, causing subsequent accesses through the cached adapter to fail closed. Clean remount disables the cache before reopening the reader and enables a new generation-bound line only after the clean mount succeeds.
+- All operations remain single-threaded and serialized. The one-line policy is an intentional space/performance trade-off to stay inside the child ELF's fixed RX budget; no concurrency or read-ahead is introduced.
+
+### Performance measurement (hosted model)
+
+The deterministic benchmark runs 31 batches of 10,000 hot reads across eight metadata LBAs through hosted Block Service direct dispatch:
+
+- baseline provider reads: 310,000;
+- cached provider reads: 8;
+- provider-read reduction: 99.997%;
+- byte checksums: identical;
+- median CPU clock ticks/op: 0.0754 baseline versus 0.0251 cached;
+- p95 CPU clock ticks/op: 0.0765 baseline versus 0.0267 cached;
+- test cache footprint for the benchmark: 4,288 bytes (eight 512-byte lines plus metadata).
+
+This is an approximately 3.0× median reduction in this synthetic hosted workload, not a measured seL4 IPC latency or physical-disk throughput result. CI timings remain informational.
+
+### Evidence and remaining gate
+
+- Storage Host Core exact-source run `52774964049` on commit `94b447ca111e9abdbb991990c43010f81a3f736`: PASS; cache strict/sanitizer tests and CTest passed. (The storage source files did not change after that host run; runtime wiring is in the child payload.)
+- Earlier child-payload candidates failed the 24-page RX linker budget or had compile-time integration errors. They are not acceptance evidence.
+- Current runtime candidate is being validated separately by exact-commit QEMU and UEFI/OVMF runs. Until both pass with the cache-enabled FS TCB, FS-08 remains IN PROGRESS.
+
 ## 7. Explicit exclusions
 
 No Docker; no host configuration changes; no physical disk/NVMe access; no DMA/IRQ/MMIO/PCI assignment; no EFI/firmware changes; no access to or writes on the owner's active Kali NVMe. Physical Target 001 qualification remains a separate, explicitly approved hardware gate. No formal-verification or production-readiness claim is made.
