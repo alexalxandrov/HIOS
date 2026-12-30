@@ -5,7 +5,7 @@ path,bytes,blob_sha,audit_status
 ".github/workflows/hios-input-host.yml",9078,b2d2df523e2c220be7cc60f21e036382e8d0eca5,NOT REVIEWED
 ".github/workflows/hios-resource-accounting.yml",1723,6575daae0754523cdc9b12ae2542d4ec85c267cb,NOT REVIEWED
 ".github/workflows/hios-storage-host.yml",28583,efd81bf7ecd2041d1ce8f66633e0b4b2203a6ea3,NOT REVIEWED
-".github/workflows/hios-uefi-grub-ovmf.yml",56961,3ddec3ad9b4a4e28109eed5165a888f3b9a39fb4,NOT REVIEWED
+".github/workflows/hios-uefi-grub-ovmf.yml",57050,3a6659974d7176372130942bc9bb071567749def,NOT REVIEWED
 ".github/workflows/python-tests.yml",11305,b39a6aaa5056cbd35ad893a7ae2335276442b48b,NOT REVIEWED
 ".github/workflows/sel4-17.0.0-smoke.yml",4312,8b1aef01d9931ddcc28cf121a687bda37ad008a7,NOT REVIEWED
 ".github/workflows/sel4-17.0.0-x64-crefine.yml",34834,4932c44969b05452b7d2851551843d2841e4046b,NOT REVIEWED

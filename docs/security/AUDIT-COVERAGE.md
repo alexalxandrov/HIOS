@@ -491,9 +491,9 @@ An engineering pass added defensive overlap checks and regression cases for the 
 ## 2026-12-30 — current-main source/build/test/CI inventory refresh
 
 - Baseline main: `e5bef90923becf0913a6fd59c4393a555c047f6a`.
-- Candidate source/build tree (four remaining workflow-action pins plus exhaustive COW test candidate): `cb33e99152ed93df40206c35b50102847c44ab72`.
+- Candidate source/build tree (four remaining workflow-action pins, QEMU/OVMF trigger alignment and exhaustive COW test candidate): `60953fef1eabd2667f5f518a08abcaac8db95457`.
 - Inventory file: [REPOSITORY-AUDIT-INVENTORY-20261230.csv](REPOSITORY-AUDIT-INVENTORY-20261230.csv).
-- Scope: 266 executable/source/build/test/CI/import candidates, 3,693,274 bytes total. Each row records exact path, byte count and blob SHA. `tests/c/hios_ext4_write_test.c` is updated in this PR candidate with an all-write/all-FLUSH COW overwrite recovery sweep.
+- Scope: 266 executable/source/build/test/CI/import candidates, 3,693,363 bytes total. Each row records exact path, byte count and blob SHA. `tests/c/hios_ext4_write_test.c` is updated in this PR candidate with an all-write/all-FLUSH COW overwrite recovery sweep.
 - The inventory is a change-coverage map, not a line-level review. Every row remains `NOT REVIEWED`; no PASS 1 or AUDIT COMPLETE claims are created by this refresh.
 - It excludes prose-only documentation, the audit ledger itself and the inventory CSV itself. Imported third-party code is included when it matches the executable/source/build candidate patterns; separate license/provenance review remains required.
 
