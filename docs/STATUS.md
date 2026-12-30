@@ -45,7 +45,8 @@ Scope: declared bounded HIOS ext4/JBD2 profile; single serialized worker; one 51
 
 ## 2026-12-30 — FS-10 whole-project audit and release qualification: NOT COMPLETE
 
-- Updated candidate source inventories are recorded in [AUDIT-COVERAGE.md](security/AUDIT-COVERAGE.md). They are inventories, not security sign-offs.
+- Updated candidate source inventories are recorded in [AUDIT-COVERAGE.md](security/AUDIT-COVERAGE.md).
+- Independent audit task is prepared in [FS10-INDEPENDENT-SECURITY-AUDIT-PROMPT.md](security/FS10-INDEPENDENT-SECURITY-AUDIT-PROMPT.md). The prompt is ready for the designated independent agent; its audit has not yet been executed or signed off. They are inventories, not security sign-offs.
 - The repository-wide security audit remains OPEN; changed executable/build/test files in FS-08 and FS-09 are still NOT REVIEWED for final approval. No file is labelled AUDIT COMPLETE.
 - No complete source-build installer/package format, installed ext4 system image, signed update flow, physical Target 001 qualification, DMA/IOMMU or interrupt-remapping qualification exists yet. The developer boot image is unsigned and not Secure Boot qualified.
 
