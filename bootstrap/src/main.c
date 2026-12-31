@@ -4126,7 +4126,6 @@ static int prepare_service_vspace(seL4_CPtr service_source,
     registers.rsp = HIOS_CHILD_STACK_VADDR +
                     (((seL4_Word)1 << seL4_PageBits) - 16);
     registers.rflags = 0x202;
-    registers.fs_base = (seL4_Word)HIOS_CHILD_TLS_BASE;
     registers.rdi = ctx->role;
     registers.rsi = ctx->generation;
     registers.rdx = ctx->flags;
@@ -4139,6 +4138,17 @@ static int prepare_service_vspace(seL4_CPtr service_source,
     if (write_registers != seL4_NoError) {
         printf("HIOS_SERVICE_ERROR write_registers role=%s result=%u\n",
                prefix, (unsigned)write_registers);
+        return -1;
+    }
+    const seL4_Error tls_base =
+        (ctx->role == HIOS_SERVICE_SUPERVISOR_ROLE &&
+         hios_fault_point(HIOS_FAULT_OP_TCB_SET_TLS_BASE))
+            ? seL4_InvalidArgument
+            : seL4_TCB_SetTLSBase(
+                ctx->tcb_slot, (seL4_Word)HIOS_CHILD_TLS_BASE);
+    if (tls_base != seL4_NoError) {
+        printf("HIOS_SERVICE_ERROR tls_base role=%s result=%u\n",
+               prefix, (unsigned)tls_base);
         return -1;
     }
     if (ctx->journal_ready) {
