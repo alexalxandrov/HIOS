@@ -110,7 +110,7 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_activate(
     uint64_t trusted_mount_id,
     uint32_t granted_rights);
 
-/* Advance only after Bootstrap has stopped/quiesced the exact client TCB. */
+/* Advance after the client is quiesced, or confirm that a PREPARED child was never resumed. */
 hios_pm_vfs_binding_status_t hios_pm_vfs_binding_confirm_quiesced(
     hios_pm_vfs_binding_table_t *table,
     hios_pm_vfs_binding_handle_t handle);
