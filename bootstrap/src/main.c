@@ -6332,7 +6332,6 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     uint64_t vfs_client_mounts[2] = {0u, 0u};
     char vfs_client_scopes[2][HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES] = {{0}};
     size_t vfs_client_scope_lengths[2] = {0u, 0u};
-    hios_pm_vfs_binding_handle_t vfs_pm_binding_handles[2] = {{0}};
     hios_service_context_t *vfs_children[2] = {&client, &server};
     const seL4_CPtr vfs_child_cnodes[2] = {client_cnode, server_cnode};
 
