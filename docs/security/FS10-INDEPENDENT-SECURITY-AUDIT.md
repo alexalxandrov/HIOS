@@ -8,16 +8,16 @@
 
 ## Executive result
 
-The repository is now audited against the exact post-PR-#133 `main` tree. No audit edits were made to `main`; this checkpoint is committed only to the dedicated self-review branch.
+The repository is inventoried against the immutable post-PR-#133 baseline tree. Later PR #135 was merged separately; this baseline is not silently advanced. No audit edits were made to `main`; this checkpoint is committed only to the dedicated self-review branch.
 
 | Coverage state | Files | Lines |
 |---|---:|---:|
-| Complete-file review | 75 | 22,243 |
+| Complete-file review | 80 | 22,975 |
 | Partial-range review | 8 | 7,662 |
-| NOT REVIEWED | 184 | — |
+| NOT REVIEWED | 179 | — |
 | FIX VERIFIED | 0 | 0 |
 | AUDIT COMPLETE | 0 | 0 |
-| **Candidate inventory** | **267** | **29,905 inspected** |
+| **Candidate inventory** | **267** | **30,637 inspected** |
 
 The inventory contains 267 source/build/test/CI/import candidates (3,747,412 bytes) and is pinned to exact current-baseline blob SHAs. It carries forward earlier review evidence only where the exact file blob is unchanged. The PR #133-changed files were reviewed again; one new memmove test was added to the candidate set. The coverage CSV is duplicate-free and its path set matches the refreshed inventory.
 
@@ -35,6 +35,12 @@ All three findings remain open in the security register pending verification by 
 ## Stage-1 desktop renderer review
 
 The complete 1,557-line `bootstrap/src/hios_desktop_boot.c` was reviewed at the current baseline. Bounds and lifecycle paths checked include 16.16 pointer movement, framebuffer dimensions/stride, software workspace and dock-underlay sizes, cursor backup indexing, window drag clipping, partial redraw regions, and the RGBX/BGRX in-place scanout conversion. No separate memory-safety finding was confirmed in this file. This was source review only; no new test run was performed in this checkpoint.
+
+## Resource-accounting output alias review
+
+The complete 76-line `bootstrap/child/hios_resource_accounting.c`, 39-line public header, 454-line test module, 45-line dedicated CI workflow and 118-line root Bootstrap CMake file were reviewed. **HIOS-AUDIT-RESOURCE-QUERY-ALIAS-001 (Low, OPEN)** was found: `hios_resource_query()` writes three output words without rejecting output-output or output-ledger overlap. This permits silent result clobbering or mutation of ledger quota/usage from a query call.
+
+[PR #140](https://github.com/alexalxandrov/HIOS/pull/140) proposes overflow-safe range checks before any writes, a documented API contract and negative tests for aliased outputs and pointers into the ledger. It is open; exact-head strict/sanitizer validation has not yet completed. The baseline test had no alias cases. Do not mark FIX VERIFIED.
 
 ## Storage API and filesystem alias review
 
