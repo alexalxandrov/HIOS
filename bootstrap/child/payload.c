@@ -262,8 +262,8 @@ static int hios_service_file_manager_app_test(
     const hios_vfs_rpc_status_t close_rpc = hios_vfs_rpc_client_closedir(
         &hios_file_manager_rpc_client, directory, &close_status);
     if (!enumeration_ok || rpc_status != HIOS_VFS_RPC_OK ||
-        fs_status != HIOS_VFS_END_OF_DIRECTORY &&
-        snapshot->truncated == 0u)
+        (fs_status != HIOS_VFS_END_OF_DIRECTORY &&
+         snapshot->truncated == 0u))
         return -1232;
     if (close_rpc != HIOS_VFS_RPC_OK || close_status != HIOS_VFS_OK)
         return -1233;
