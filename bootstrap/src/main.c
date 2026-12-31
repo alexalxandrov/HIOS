@@ -6680,6 +6680,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     }
     puts("HIOS_PM_VFS_RECLAIMED instances=2 ordered_teardown=1");
     if (require_cap_tag(client_source.cap, HIOS_CAP_TAG_UNTYPED,
+                        "client_source_after_final_revoke") != 0 ||
         require_cap_tag(server_source.cap, HIOS_CAP_TAG_UNTYPED,
                         "server_source_after_final_revoke") != 0 ||
         require_cap_tag(vfs_source.cap, HIOS_CAP_TAG_UNTYPED,
