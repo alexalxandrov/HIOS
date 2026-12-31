@@ -198,6 +198,11 @@ static int test_dynamic_join_dispatch_revoke(void)
     CHECK(results[0].page_slot == 0u);
     CHECK(pages[0].session == results[0].session);
     CHECK(pages[0].request.magic == 0u && pages[0].response.size == 0u);
+    init_stat_request(&pages[0], retired_session, 1u, "/apps/app1/file");
+    CHECK(hios_vfs_service_sessions_dispatch(&table, 0x200u) ==
+          HIOS_VFS_SERVICE_SESSION_OK);
+    CHECK(pages[0].transport_status == HIOS_VFS_RPC_UNAUTHORIZED);
+    CHECK(pages[0].response.status == HIOS_VFS_PERMISSION_DENIED);
     CHECK(hios_vfs_service_sessions_revoke(
         &table, 0u, 0x200u, results[0].session, 1) ==
         HIOS_VFS_SERVICE_SESSION_OK);
