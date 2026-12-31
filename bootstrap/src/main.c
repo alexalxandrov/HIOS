@@ -6573,11 +6573,8 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         }
 
         seL4_Word recovery_seen_roles = 0;
-        puts("HIOS_RECOVERY_WAIT_DEBUG waiting_for_server_and_client_status");
-        fflush(stdout);
         for (seL4_Word i = 0; i < 2; ++i) {
             seL4_Word badge = 0, role = 0, generation = 0, status = 0, processed = 0;
-            seL4_DebugPutChar('R'); /* about to receive one recovery monitor status */
             const seL4_MessageInfo_t info = seL4_RecvWithMRs(
                 monitor_endpoint, &badge, &role, &generation, &status, &processed);
             printf("HIOS_SERVICE_RECOVERY_MONITOR label=0x%" PRIxPTR " badge=0x%" PRIxPTR
