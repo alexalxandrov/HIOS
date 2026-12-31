@@ -186,16 +186,26 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_activate(
     uint64_t server_session,
     uint64_t server_bound_badge,
     uint64_t trusted_mount_id,
-    uint32_t granted_rights)
+    uint32_t granted_rights,
+    const char *server_bound_scope_path,
+    size_t server_bound_scope_path_length)
 {
     hios_pm_vfs_binding_record_t *record = find_binding(table, handle);
     if (record == NULL) return HIOS_PM_VFS_BINDING_STALE;
     if (record->state != HIOS_PM_VFS_BINDING_PREPARED)
         return HIOS_PM_VFS_BINDING_WRONG_STATE;
+    size_t expected_scope_length = 0u;
+    while (expected_scope_length < sizeof(record->mount_scope) &&
+           record->mount_scope[expected_scope_length] != '\\0')
+        ++expected_scope_length;
     if (server_session == 0u ||
         server_bound_badge != record->endpoint_badge ||
         trusted_mount_id == 0u ||
-        granted_rights != record->vfs_rights)
+        granted_rights != record->vfs_rights ||
+        server_bound_scope_path == NULL ||
+        server_bound_scope_path_length != expected_scope_length ||
+        memcmp(server_bound_scope_path, record->mount_scope,
+               expected_scope_length) != 0)
         return HIOS_PM_VFS_BINDING_BAD_GRANT;
     record->vfs_session = server_session;
     record->mount_id = trusted_mount_id;
