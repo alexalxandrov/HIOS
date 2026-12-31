@@ -35,6 +35,8 @@
 #include "hios_block_service_tcb.h"
 #include "hios_block_service_client.h"
 #include "hios_fs_service_rpc.h"
+#include "hios_process_manager.h"
+#include "hios_child_payload_identity.h"
 #include <sel4runtime.h>
 
 _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
@@ -57,6 +59,9 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_CHILD_CNODE_GUARD_BITS (seL4_WordBits - HIOS_CHILD_CNODE_RADIX)
 #define HIOS_CHILD_MAX_RX_PAGES 25u
 #define HIOS_CHILD_VSPACE_SLOT_COUNT (5u + HIOS_CHILD_MAX_RX_PAGES + 6u)
+#define HIOS_PM_PROBE_APP_ID UINT32_C(0x48504d32)
+#define HIOS_PM_PROBE_COMPONENT_ID UINT32_C(0x48504d32)
+#define HIOS_PM_FAILURE_PARENT_ACCESS_PROBE (-1001)
 #define HIOS_CHILD_IMAGE_BASE UINT64_C(0x00600000)
 #define HIOS_CHILD_PARENT_PT_ALIAS_BASE UINT64_C(0x00800000)
 #define HIOS_CHILD_RODATA_BASE UINT64_C(0x00619000)
@@ -281,20 +286,27 @@ typedef struct __attribute__((packed)) {
 #define HIOS_ELF_PF_W 2u
 #define HIOS_ELF_PF_R 4u
 
-static bool child_elf_instruction_pointer_is_rx(seL4_Word instruction_pointer)
+static bool child_elf_instruction_pointer_is_rx(
+    const uint8_t *image_bytes, size_t image_size,
+    seL4_Word instruction_pointer)
 {
+    if (image_bytes == NULL || image_size < sizeof(hios_elf64_ehdr_t))
+        return false;
     const hios_elf64_ehdr_t *header =
-        (const hios_elf64_ehdr_t *)hios_child_payload_elf_start;
+        (const hios_elf64_ehdr_t *)image_bytes;
+    if (header->phoff > image_size ||
+        header->phnum > (image_size - (size_t)header->phoff) /
+                        sizeof(hios_elf64_phdr_t))
+        return false;
     const hios_elf64_phdr_t *program_headers =
-        (const hios_elf64_phdr_t *)(hios_child_payload_elf_start + header->phoff);
+        (const hios_elf64_phdr_t *)(image_bytes + (size_t)header->phoff);
     for (seL4_Word i = 0; i < header->phnum; ++i) {
         const hios_elf64_phdr_t *ph = &program_headers[i];
         if (ph->type == HIOS_ELF_PT_LOAD &&
             ph->flags == (HIOS_ELF_PF_R | HIOS_ELF_PF_X) &&
             instruction_pointer >= ph->vaddr &&
-            (uint64_t)instruction_pointer - ph->vaddr < ph->memsz) {
+            (uint64_t)instruction_pointer - ph->vaddr < ph->memsz)
             return true;
-        }
     }
     return false;
 }
@@ -373,6 +385,56 @@ typedef struct {
     seL4_Word parent_pt_vaddr;
     seL4_Word parent_shared_vaddr;
 } hios_child_vspace_context_t;
+
+typedef struct {
+    hios_pm_manager_t *manager;
+    const hios_pm_app_manifest_t *app;
+    uint64_t instance_id;
+    uint64_t generation;
+} hios_pm_launch_context_t;
+
+static int hios_pm_launch_transition(
+    const hios_pm_launch_context_t *launch,
+    hios_pm_process_state_t next_state,
+    int32_t failure_reason)
+{
+    if (launch == NULL || launch->manager == NULL ||
+        launch->instance_id == 0u || launch->generation == 0u)
+        return -1;
+    const hios_pm_status_t status = hios_pm_manager_transition(
+        launch->manager, launch->instance_id, launch->generation,
+        next_state, failure_reason);
+    printf("HIOS_PM_TRANSITION app_id=%" PRIu32
+           " instance=%" PRIu64 " generation=%" PRIu64
+           " state=%u status=%s\\n",
+           launch->app != NULL ? launch->app->app_id : 0u,
+           launch->instance_id, launch->generation,
+           (unsigned)next_state, hios_pm_status_string(status));
+    return status == HIOS_PM_OK ? 0 : -1;
+}
+
+static int hios_pm_reclaim_accounted_resources(
+    const hios_pm_launch_context_t *launch)
+{
+    hios_pm_process_record_t record;
+    if (launch == NULL || launch->manager == NULL ||
+        hios_pm_manager_query(launch->manager, launch->instance_id,
+                              launch->generation, &record) != HIOS_PM_OK ||
+        record.state != HIOS_PM_PROCESS_REVOKED)
+        return -1;
+    for (size_t kind = 0u; kind < HIOS_RESOURCE_KIND_COUNT; ++kind) {
+        if (record.resource_used[kind] == 0u) continue;
+        const hios_pm_status_t released = hios_pm_manager_release_resource(
+            launch->manager, launch->instance_id, launch->generation,
+            kind, record.resource_used[kind]);
+        if (released != HIOS_PM_OK) {
+            printf("HIOS_PM_RECLAIM_ERROR kind=%zu status=%s\\n",
+                   kind, hios_pm_status_string(released));
+            return -1;
+        }
+    }
+    return hios_pm_launch_transition(launch, HIOS_PM_PROCESS_RECLAIMED, 0);
+}
 
 static int retype_child_object(seL4_CPtr untyped, seL4_Word object_type,
                                seL4_CPtr destination, const char *name)
@@ -787,23 +849,30 @@ static int child_set_dependencies(hios_child_vspace_context_t *ctx)
     return 0;
 }
 
-static int child_populate_frame_from_embedded_elf(
-    hios_child_vspace_context_t *ctx, seL4_CPtr frame, seL4_Word vaddr,
+static int child_populate_frame_from_image(
+    hios_child_vspace_context_t *ctx,
+    const uint8_t *image_bytes, size_t image_size,
+    seL4_CPtr frame, seL4_Word vaddr,
     uint64_t file_offset, uint64_t file_size)
 {
-    uint16_t token = 0;
-    if (child_track_staging_frame_map(ctx, frame, vaddr, &token) != 0) {
+    const uint64_t page_size = (uint64_t)1u << seL4_PageBits;
+    if (image_bytes == NULL || image_size == 0u ||
+        file_offset > image_size ||
+        file_size > (uint64_t)image_size - file_offset ||
+        file_size > page_size) {
+        puts("HIOS_VSPACE_ERROR registered_image_segment_bounds");
         return -1;
     }
+    uint16_t token = 0;
+    if (child_track_staging_frame_map(ctx, frame, vaddr, &token) != 0)
+        return -1;
     volatile uint8_t *destination = (volatile uint8_t *)(uintptr_t)vaddr;
-    const size_t page_size = (size_t)1 << seL4_PageBits;
-    for (size_t i = 0; i < page_size; i++) {
+    for (size_t i = 0; i < (size_t)page_size; ++i)
         destination[i] = 0;
-    }
-    for (uint64_t i = 0; i < file_size; i++) {
-        destination[i] = hios_child_payload_elf_start[file_offset + i];
-    }
-    return child_unmap_frame_now(ctx, frame, token, "parent_elf_staging");
+    for (uint64_t i = 0; i < file_size; ++i)
+        destination[i] = image_bytes[(size_t)(file_offset + i)];
+    return child_unmap_frame_now(ctx, frame, token,
+                                 "parent_registered_image_staging");
 }
 
 static int child_zero_parent_staging_frame(
@@ -866,13 +935,15 @@ static int zero_parent_staging_frame(seL4_CPtr frame, seL4_Word vaddr,
     return 0;
 }
 
-static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
-                                             seL4_CPtr frame_source,
-                                             seL4_CPtr endpoint_slot,
-                                             seL4_CPtr cnode_slot,
-                                             seL4_CPtr tcb_slot,
-                                             seL4_Word cspace_data,
-                                             hios_child_vspace_context_t *ctx)
+static int run_child_elf_in_separate_vspace(
+    const seL4_BootInfo *bootinfo,
+    seL4_CPtr frame_source,
+    seL4_CPtr endpoint_slot,
+    seL4_CPtr cnode_slot,
+    seL4_CPtr tcb_slot,
+    seL4_Word cspace_data,
+    const hios_pm_launch_context_t *launch,
+    hios_child_vspace_context_t *ctx)
 {
     if (bootinfo->empty.end < bootinfo->empty.start ||
         bootinfo->empty.end - bootinfo->empty.start < HIOS_CHILD_VSPACE_SLOT_COUNT) {
@@ -894,11 +965,36 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
     ctx->revoke_token = 0;
     ctx->tcb_running = false;
 
+    if (launch == NULL || launch->manager == NULL || launch->app == NULL ||
+        launch->app->image_bytes == NULL || launch->app->image_size == 0u ||
+        launch->app->vfs_rights != 0u) {
+        puts("HIOS_PM_LAUNCH_ERROR invalid_registered_application");
+        return -1;
+    }
+    hios_pm_process_record_t process_record;
+    if (hios_pm_manager_query(launch->manager, launch->instance_id,
+                              launch->generation, &process_record) != HIOS_PM_OK ||
+        process_record.state != HIOS_PM_PROCESS_RESERVED ||
+        process_record.app_id != launch->app->app_id) {
+        puts("HIOS_PM_LAUNCH_ERROR registered_instance_not_reserved");
+        return -1;
+    }
+    const uint8_t *image_bytes = launch->app->image_bytes;
+    const size_t image_size = launch->app->image_size;
+    hios_elf_validation_result_t image_validation = {0};
+    const hios_elf_status_t image_status = hios_elf_validate_child(
+        image_bytes, image_size, (size_t)1u << seL4_PageBits,
+        &image_validation);
+    if (image_status != HIOS_ELF_OK) {
+        printf("HIOS_PM_LAUNCH_ERROR registered_image_invalid status=%s\\n",
+               hios_elf_status_string(image_status));
+        return -1;
+    }
     const hios_elf64_ehdr_t *header =
-        (const hios_elf64_ehdr_t *)hios_child_payload_elf_start;
+        (const hios_elf64_ehdr_t *)image_bytes;
     const hios_elf64_phdr_t *program_headers =
-        (const hios_elf64_phdr_t *)(hios_child_payload_elf_start + header->phoff);
-    ctx->text_page_count = hios_child_rx_page_count;
+        (const hios_elf64_phdr_t *)(image_bytes + (size_t)header->phoff);
+    ctx->text_page_count = image_validation.executable_pages;
     if (ctx->text_page_count == 0u ||
         ctx->text_page_count > HIOS_CHILD_MAX_RX_PAGES) {
         puts("HIOS_VSPACE_ERROR invalid_child_rx_page_count");
@@ -1051,8 +1147,9 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
                 const seL4_Word page_vaddr =
                     (seL4_Word)(ph->vaddr + page_offset);
                 const seL4_CPtr frame_slot = ctx->text_frame_slots[page];
-                if (child_populate_frame_from_embedded_elf(
-                        ctx, frame_slot, HIOS_SERVICE_STAGING_VADDR,
+                if (child_populate_frame_from_image(
+                        ctx, image_bytes, image_size, frame_slot,
+                        HIOS_SERVICE_STAGING_VADDR,
                         ph->offset + page_offset, file_chunk) != 0) {
                     return -1;
                 }
@@ -1091,8 +1188,9 @@ static int run_child_elf_in_separate_vspace(const seL4_BootInfo *bootinfo,
             puts("HIOS_VSPACE_ERROR unexpected_child_segment_flags");
             return -1;
         }
-        if (child_populate_frame_from_embedded_elf(
-                ctx, frame_slot, HIOS_SERVICE_STAGING_VADDR,
+        if (child_populate_frame_from_image(
+                ctx, image_bytes, image_size, frame_slot,
+                HIOS_SERVICE_STAGING_VADDR,
                 ph->offset, ph->filesz) != 0 ||
             child_track_frame_map(ctx, frame_slot, ctx->pml4_slot,
                 (seL4_Word)ph->vaddr, child_rights, segment_name, NULL) != 0) {
