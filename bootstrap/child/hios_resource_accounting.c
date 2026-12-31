@@ -1,5 +1,6 @@
 /* Fixed-size per-service resource accounting metadata. SPDX-License-Identifier: MIT. */
 #include "hios_resource_accounting.h"
+#include <stddef.h>
 #include <stdint.h>
 
 static int ranges_overlap(const void *a_ptr, size_t a_bytes,
