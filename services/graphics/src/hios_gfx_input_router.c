@@ -105,7 +105,11 @@ hios_gfx_input_router_status_t hios_gfx_input_router_process(
  hios_gfx_input_result_t *out)
 {
  if(!r||!s||!e||!out||!valid_router(r,s)||output_aliases(s,r,e,out)||
-    overlap(r,sizeof(*r),e,sizeof(*e)))return HIOS_GFX_INPUT_ROUTER_BAD_ARGUMENT;
+    overlap(r,sizeof(*r),e,sizeof(*e))||
+    overlap(e,sizeof(*e),s,sizeof(*s))||
+    overlap(e,sizeof(*e),s->compositor,sizeof(*s->compositor))||
+    overlap(e,sizeof(*e),s->damage,sizeof(*s->damage)))
+  return HIOS_GFX_INPUT_ROUTER_BAD_ARGUMENT;
  if(!e->timestamp_ns||!e->sequence||!e->device_id||e->flags)
   return HIOS_GFX_INPUT_ROUTER_BAD_EVENT;
  if(e->sequence<=r->last_sequence||e->timestamp_ns<r->last_timestamp_ns)
