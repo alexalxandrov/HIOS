@@ -303,6 +303,10 @@ static void test_gpt_and_fat32_mount(void)
     hios_fatfs_dirent_t entry;
     int has_entry = 0;
     CHECK(hios_fatfs_dir_open(&volume, "/", 1u, &directory) == HIOS_FATFS_OK);
+    CHECK(hios_fatfs_dir_next((hios_fatfs_dir_t *)(void *)&volume,
+          &entry, &has_entry) == HIOS_FATFS_BAD_ARGUMENT);
+    CHECK(hios_fatfs_dir_close((hios_fatfs_dir_t *)(void *)&volume) ==
+          HIOS_FATFS_BAD_ARGUMENT);
     CHECK(hios_fatfs_dir_next(&directory,
           (hios_fatfs_dirent_t *)(void *)&directory, &has_entry) ==
           HIOS_FATFS_BAD_ARGUMENT);
