@@ -6174,7 +6174,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         vfs_client_scopes[0], sizeof(vfs_client_scopes[0]),
         &vfs_client_scope_lengths[0]);
     if (root_join_status != 0) {
-        printf("HIOS_VFS_SERVICE_ERROR root_join_client=0 status=%d\\n",
+        printf("HIOS_VFS_SERVICE_ERROR root_join_client=0 status=%d\n",
                root_join_status);
     } else {
         root_join_status = hios_vfs_root_join(
@@ -6184,7 +6184,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             vfs_client_scopes[1], sizeof(vfs_client_scopes[1]),
             &vfs_client_scope_lengths[1]);
         if (root_join_status != 0)
-            printf("HIOS_VFS_SERVICE_ERROR root_join_client=1 status=%d\\n",
+            printf("HIOS_VFS_SERVICE_ERROR root_join_client=1 status=%d\n",
                    root_join_status);
     }
     if (root_join_status != 0 || vfs_client_mounts[0] == 0u ||
