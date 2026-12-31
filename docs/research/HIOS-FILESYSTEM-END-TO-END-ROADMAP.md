@@ -407,3 +407,11 @@ The exact emulator/host gates are closed for this checkpoint. FS-09 remains part
 ### PR #128 security follow-up — 2026-12-30
 
 PR #128 (`c7b2a8e`) closes the remaining build-manifest symlink TOCTOU/FIFO input-handling implementation gap. Exact Python 29/29, QEMU 17/17 and OVMF 10/10 cold boots passed. This is an FS-10 remediation milestone; repository-wide independent line-level security review remains open. Current main inventory refreshed to 266 source/build/test/CI candidates (3,700,520 bytes), all still NOT REVIEWED.
+
+## 2026-12-31 — owner-approved asynchronous RPC checkpoint (FS-09 remains PARTIAL)
+
+The owner approved an asynchronous request/reply lifecycle for VFS/FS/Block. A prototype branch now publishes requests through a badge-bound request Notification, uses a distinct reply Notification per client, and validates per-request generation, sequence and TSC deadline. Timeout or stale/late response quarantines the page and is not treated as proof of cancellation; Supervisor fault transition, capability/session retirement and teardown are required before resource reuse.
+
+The Storage Host Core exact-head run [#52935843657](https://github.com/alexalxandrov/HIOS/actions/runs/52935843657) passed on `06c8bbb1ff29e1b2b82623ee1a97b6a00d5c1a1e`, including asynchronous adapter shim tests, ASan/UBSan, CMake/CTest and parser fuzz smoke. The subsequent service TSC consolidation at `2612eebbbc02ec2c47066ccdb2e1ba5612a5a1e0` is awaiting exact-head QEMU/OVMF.
+
+This is still a bounded two-client finite integration harness. Dynamic Process Manager grants, persistent VFS join, real isolated app launch, GUI File Manager, multi-file HPM transaction and full installed system image remain unimplemented. FS-09 is therefore not complete. FS-10 remains not complete pending independent audit, findings disposition, signed update/security gates and Target 001 qualification.
