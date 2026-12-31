@@ -77,6 +77,41 @@ int main(void) {
   CHECK(text_event(&e,'B',&action)==HIOS_TERMINAL_EDITOR_LINE_FULL);
   CHECK(e.line[e.length]=='\0');
  }
+ /* HID Set-1 usage to Unicode translation uses the active EN/RU layout. */
+ {
+  hios_input_event_t event; memset(&event,0,sizeof(event));
+  event.type=HIOS_INPUT_EVENT_KEY; event.data.key.pressed=1u;
+  event.data.key.usage=0x14u; /* Q */
+  CHECK(hios_terminal_line_editor_feed(&e,&event,&action)==HIOS_TERMINAL_EDITOR_OK);
+  CHECK(strcmp(e.line,"q")==0);
+  CHECK(event.data.key.modifiers==0u);
+  hios_terminal_line_editor_init(&e);
+  event.data.key.modifiers=UINT32_C(1)<<1u;
+  CHECK(hios_terminal_line_editor_feed(&e,&event,&action)==HIOS_TERMINAL_EDITOR_OK);
+  CHECK(strcmp(e.line,"Q")==0);
+  hios_terminal_line_editor_init(&e);
+  event.data.key.usage=0x39u; event.data.key.modifiers=0u;
+  CHECK(hios_terminal_line_editor_feed(&e,&event,&action)==HIOS_TERMINAL_EDITOR_OK);
+  CHECK(e.caps_lock==1u);
+  event.data.key.usage=0x14u;
+  CHECK(hios_terminal_line_editor_feed(&e,&event,&action)==HIOS_TERMINAL_EDITOR_OK);
+  CHECK(strcmp(e.line,"Q")==0);
+  CHECK(hios_terminal_line_editor_toggle_layout(&e)==HIOS_TERMINAL_LAYOUT_RU);
+  CHECK(hios_terminal_line_editor_layout(&e)==HIOS_TERMINAL_LAYOUT_RU);
+  hios_terminal_line_editor_init(&e);
+  CHECK(hios_terminal_line_editor_toggle_layout(&e)==HIOS_TERMINAL_LAYOUT_RU);
+  event.data.key.usage=0x14u; event.data.key.modifiers=0u;
+  CHECK(hios_terminal_line_editor_feed(&e,&event,&action)==HIOS_TERMINAL_EDITOR_OK);
+  CHECK(e.length==2u && (unsigned char)e.line[0]==0xd0u && (unsigned char)e.line[1]==0xb9u);
+  event.data.key.usage=0x04u;
+  CHECK(hios_terminal_line_editor_feed(&e,&event,&action)==HIOS_TERMINAL_EDITOR_OK);
+  CHECK(e.length==4u && (unsigned char)e.line[2]==0xd1u && (unsigned char)e.line[3]==0x84u);
+  event.data.key.usage=0x04u; event.data.key.modifiers=UINT32_C(1)<<1u;
+  CHECK(hios_terminal_line_editor_feed(&e,&event,&action)==HIOS_TERMINAL_EDITOR_OK);
+  CHECK(e.length==6u && (unsigned char)e.line[4]==0xd0u && (unsigned char)e.line[5]==0xa4u);
+ }
+ CHECK(hios_terminal_builtin_resolve("layout",6u)==HIOS_TERMINAL_BUILTIN_LAYOUT);
+ CHECK(hios_terminal_builtin_resolve("desktop",7u)==HIOS_TERMINAL_BUILTIN_DESKTOP);
  puts("HIOS_TERMINAL_INPUT_TESTS_PASSED");
  printf("HIOS_TERMINAL_INPUT_CHECKS=%u\n",checks);
  return 0;

@@ -17,8 +17,11 @@ typedef enum { HIOS_TERMINAL_EDITOR_CHANGED=1u,
 typedef enum { HIOS_TERMINAL_BUILTIN_INVALID=0, HIOS_TERMINAL_BUILTIN_HELP=1,
  HIOS_TERMINAL_BUILTIN_CLEAR=2, HIOS_TERMINAL_BUILTIN_VERSION=3,
  HIOS_TERMINAL_BUILTIN_STATUS=4, HIOS_TERMINAL_BUILTIN_LOGS=5,
- HIOS_TERMINAL_BUILTIN_MEM=6, HIOS_TERMINAL_BUILTIN_PS=7
+ HIOS_TERMINAL_BUILTIN_MEM=6, HIOS_TERMINAL_BUILTIN_PS=7,
+ HIOS_TERMINAL_BUILTIN_LAYOUT=8, HIOS_TERMINAL_BUILTIN_DESKTOP=9
 } hios_terminal_builtin_t;
+typedef enum { HIOS_TERMINAL_LAYOUT_EN=0, HIOS_TERMINAL_LAYOUT_RU=1 }
+ hios_terminal_layout_t;
 typedef struct {
  char line[HIOS_TERMINAL_LINE_CAPACITY];
  char submitted_line[HIOS_TERMINAL_LINE_CAPACITY];
@@ -26,6 +29,7 @@ typedef struct {
  char history[HIOS_TERMINAL_HISTORY_DEPTH][HIOS_TERMINAL_LINE_CAPACITY];
  size_t length, cursor, submitted_length;
  uint8_t history_next, history_count, history_position, submitted;
+ uint8_t layout, caps_lock, caps_lock_down, reserved_editor;
 } hios_terminal_line_editor_t;
 void hios_terminal_line_editor_init(hios_terminal_line_editor_t *);
 hios_terminal_editor_status_t hios_terminal_line_editor_feed(
@@ -33,6 +37,8 @@ hios_terminal_editor_status_t hios_terminal_line_editor_feed(
 hios_terminal_editor_status_t hios_terminal_line_editor_take_line(
  hios_terminal_line_editor_t *, char *, size_t, size_t *);
 hios_terminal_builtin_t hios_terminal_builtin_resolve(const char *, size_t);
+hios_terminal_layout_t hios_terminal_line_editor_toggle_layout(hios_terminal_line_editor_t *);
+hios_terminal_layout_t hios_terminal_line_editor_layout(const hios_terminal_line_editor_t *);
 #ifdef __cplusplus
 }
 #endif

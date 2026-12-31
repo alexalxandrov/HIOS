@@ -75,6 +75,67 @@ static void erase_next(hios_terminal_line_editor_t *e) {
  memmove(&e->line[e->cursor],&e->line[end],e->length-end+1u);
  e->length-=end-e->cursor; e->history_position=UINT8_MAX;
 }
+static uint32_t key_to_codepoint(
+ const hios_terminal_line_editor_t *e, uint16_t usage, uint32_t modifiers)
+{
+    const bool shift = (modifiers & ((UINT32_C(1) << 1u) |
+                                    (UINT32_C(1) << 5u))) != 0u;
+    const bool upper = shift != (e->caps_lock != 0u);
+    if (usage >= 0x04u && usage <= 0x1du) {
+        static const uint32_t russian[26] = {
+            0x0444u, 0x0438u, 0x0441u, 0x0432u, 0x0443u, 0x0430u,
+            0x043fu, 0x0440u, 0x0448u, 0x043eu, 0x043bu, 0x0434u,
+            0x044cu, 0x0442u, 0x0449u, 0x0437u, 0x0439u, 0x043au,
+            0x044bu, 0x0435u, 0x0433u, 0x043cu, 0x0446u, 0x0447u,
+            0x043du, 0x044fu
+        };
+        if (e->layout == HIOS_TERMINAL_LAYOUT_RU) {
+            const uint32_t cp = russian[usage - 0x04u];
+            return upper ? cp - 0x20u : cp;
+        }
+        const uint32_t cp = (uint32_t)'a' + (uint32_t)(usage - 0x04u);
+        return upper ? cp - (uint32_t)('a' - 'A') : cp;
+    }
+    if (usage >= 0x1eu && usage <= 0x26u) {
+        static const char normal[] = "123456789";
+        static const char shifted[] = "!@#$%^&*(";
+        return (uint32_t)(uint8_t)(shift ? shifted[usage - 0x1eu] :
+                                             normal[usage - 0x1eu]);
+    }
+    if (usage == 0x27u) return (uint32_t)(shift ? ')' : '0');
+    if (usage == 0x2cu) return (uint32_t)' ';
+    if (e->layout == HIOS_TERMINAL_LAYOUT_RU) {
+        switch (usage) {
+        case 0x2du: return (uint32_t)(shift ? '_' : '-');
+        case 0x2eu: return (uint32_t)(shift ? '+' : '=');
+        case 0x2fu: return upper ? 0x0425u : 0x0445u; /* Х */
+        case 0x30u: return upper ? 0x042au : 0x044au; /* Ъ */
+        case 0x31u: return (uint32_t)(shift ? '|' : '\\');
+        case 0x33u: return upper ? 0x0416u : 0x0436u; /* Ж */
+        case 0x34u: return upper ? 0x042du : 0x044du; /* Э */
+        case 0x35u: return upper ? 0x0401u : 0x0451u; /* Ё */
+        case 0x36u: return upper ? 0x0411u : 0x0431u; /* Б */
+        case 0x37u: return upper ? 0x042eu : 0x044eu; /* Ю */
+        case 0x38u: return (uint32_t)(shift ? ',' : '.');
+        default: break;
+        }
+    }
+    switch (usage) {
+    case 0x2du: return (uint32_t)(shift ? '_' : '-');
+    case 0x2eu: return (uint32_t)(shift ? '+' : '=');
+    case 0x2fu: return (uint32_t)(shift ? '{' : '[');
+    case 0x30u: return (uint32_t)(shift ? '}' : ']');
+    case 0x31u: return (uint32_t)(shift ? '|' : '\\');
+    case 0x33u: return (uint32_t)(shift ? ':' : ';');
+    case 0x34u: return (uint32_t)(shift ? '"' : '\'');
+    case 0x35u: return (uint32_t)(shift ? '~' : '`');
+    case 0x36u: return (uint32_t)(shift ? '<' : ',');
+    case 0x37u: return (uint32_t)(shift ? '>' : '.');
+    case 0x38u: return (uint32_t)(shift ? '?' : '/');
+    default: return 0u;
+    }
+}
+
 hios_terminal_editor_status_t hios_terminal_line_editor_feed(
  hios_terminal_line_editor_t *e,const hios_input_event_t *event,uint32_t *action) {
  if(e==NULL||event==NULL||action==NULL) return HIOS_TERMINAL_EDITOR_BAD_ARGUMENT;
@@ -92,7 +153,16 @@ hios_terminal_editor_status_t hios_terminal_line_editor_feed(
   return r;
  }
  if(event->type!=HIOS_INPUT_EVENT_KEY) return HIOS_TERMINAL_EDITOR_OK;
- if(event->data.key.reserved!=0u||event->data.key.pressed>1u) return HIOS_TERMINAL_EDITOR_BAD_EVENT;
+ if(event->data.key.reserved!=0u||event->data.key.pressed>1u||
+    (event->data.key.modifiers & ~HIOS_INPUT_MODIFIER_MASK)!=0u)
+  return HIOS_TERMINAL_EDITOR_BAD_EVENT;
+ if(event->data.key.usage==0x39u) {
+  if(event->data.key.pressed==0u) e->caps_lock_down=0u;
+  else if(e->caps_lock_down==0u) {
+   e->caps_lock^=1u; e->caps_lock_down=1u;
+  }
+  return HIOS_TERMINAL_EDITOR_OK;
+ }
  if(event->data.key.pressed==0u) return HIOS_TERMINAL_EDITOR_OK;
  switch(event->data.key.usage) {
  case KEY_ENTER:
@@ -124,7 +194,13 @@ hios_terminal_editor_status_t hios_terminal_line_editor_feed(
   if(e->history_position==0u) { memcpy(e->line,e->draft,sizeof(e->line)); e->length=strlen(e->line); e->cursor=e->length; e->history_position=UINT8_MAX; }
   else { --e->history_position; load_history(e,e->history_position); }
   *action=HIOS_TERMINAL_EDITOR_CHANGED; return HIOS_TERMINAL_EDITOR_OK;
- default: return HIOS_TERMINAL_EDITOR_OK;
+ default: {
+  const uint32_t cp=key_to_codepoint(e,event->data.key.usage,event->data.key.modifiers);
+  if(cp==0u) return HIOS_TERMINAL_EDITOR_OK;
+  const hios_terminal_editor_status_t r=insert(e,cp);
+  if(r==HIOS_TERMINAL_EDITOR_OK) *action=HIOS_TERMINAL_EDITOR_CHANGED;
+  return r;
+ }
  }
 }
 hios_terminal_editor_status_t hios_terminal_line_editor_take_line(
@@ -152,7 +228,23 @@ hios_terminal_builtin_t hios_terminal_builtin_resolve(const char *line,size_t le
  id=MATCH("status",HIOS_TERMINAL_BUILTIN_STATUS); if(id!=HIOS_TERMINAL_BUILTIN_INVALID) return id;
  id=MATCH("logs",HIOS_TERMINAL_BUILTIN_LOGS); if(id!=HIOS_TERMINAL_BUILTIN_INVALID) return id;
  id=MATCH("mem",HIOS_TERMINAL_BUILTIN_MEM); if(id!=HIOS_TERMINAL_BUILTIN_INVALID) return id;
- id=MATCH("ps",HIOS_TERMINAL_BUILTIN_PS);
+ id=MATCH("ps",HIOS_TERMINAL_BUILTIN_PS); if(id!=HIOS_TERMINAL_BUILTIN_INVALID) return id;
+ id=MATCH("layout",HIOS_TERMINAL_BUILTIN_LAYOUT); if(id!=HIOS_TERMINAL_BUILTIN_INVALID) return id;
+ id=MATCH("desktop",HIOS_TERMINAL_BUILTIN_DESKTOP);
 #undef MATCH
  return id;
+}
+hios_terminal_layout_t hios_terminal_line_editor_toggle_layout(
+ hios_terminal_line_editor_t *e)
+{
+    if(e==NULL||e->layout>HIOS_TERMINAL_LAYOUT_RU) return HIOS_TERMINAL_LAYOUT_EN;
+    e->layout=(uint8_t)(e->layout==HIOS_TERMINAL_LAYOUT_EN ?
+        HIOS_TERMINAL_LAYOUT_RU : HIOS_TERMINAL_LAYOUT_EN);
+    return (hios_terminal_layout_t)e->layout;
+}
+hios_terminal_layout_t hios_terminal_line_editor_layout(
+ const hios_terminal_line_editor_t *e)
+{
+    if(e==NULL||e->layout>HIOS_TERMINAL_LAYOUT_RU) return HIOS_TERMINAL_LAYOUT_EN;
+    return (hios_terminal_layout_t)e->layout;
 }
