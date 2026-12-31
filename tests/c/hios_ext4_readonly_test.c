@@ -1630,6 +1630,102 @@ static int replay_capture_store(
         replay_scan_workspace,sizeof(replay_scan_workspace),replay_plan,4u,
         replay_snapshot_entries,4u,&summary)==HIOS_VFS_RECOVERY_STORE_OK?0:-1;
 }
+static int test_recovery_rejects_device_and_reader_workspace_aliases(void)
+{
+    build_internal_journal_image();
+    uint8_t *super=disk+(size_t)PARTITION_START*DEVICE_BLOCK_SIZE+1024u;
+    put32(super+0x60u,UINT32_C(0x0046));
+    union {
+        hios_block_device_t device;
+        uint8_t bytes[FS_BLOCK_SIZE * 2u];
+    } alias;
+    memset(&alias,0,sizeof(alias));
+    alias.device=make_device();
+    const hios_block_device_t saved_device=alias.device;
+
+    hios_ext4_journal_reader_t reader;
+    hios_vfs_recovery_store_t store;
+    hios_vfs_recovery_binding_t binding;
+    replay_test_io_t io;
+    memset(&io,0,sizeof(io));
+    CHECK(replay_capture_store(&store,&alias.device,&reader,&binding,5u)==0);
+    uint8_t saved_reader_workspace[HIOS_EXT4_WORKSPACE_BYTES(FS_BLOCK_SIZE)];
+    CHECK(reader.workspace_bytes==sizeof(saved_reader_workspace));
+    memcpy(saved_reader_workspace,reader.workspace,sizeof(saved_reader_workspace));
+
+    hios_vfs_recovery_replay_result_t *result_alias=
+        (hios_vfs_recovery_replay_result_t *)(void *)&alias.device;
+    CHECK(hios_vfs_recovery_replay_from_store(
+        &store,sizeof(store),&binding,&reader,7u,
+        replay_scan_workspace,sizeof(replay_scan_workspace),replay_plan,4u,
+        replay_snapshot_entries,4u,
+        replay_replay_io_workspace,sizeof(replay_replay_io_workspace),
+        replay_test_write_fs_block,replay_test_flush,&io,result_alias)==
+        HIOS_VFS_RECOVERY_STORE_BAD_ARGUMENT);
+    CHECK(memcmp(&alias.device,&saved_device,sizeof(saved_device))==0);
+    CHECK(io.writes==0u&&io.flushes==0u);
+
+    hios_vfs_recovery_replay_result_t result;
+    CHECK(hios_vfs_recovery_replay_from_store(
+        &store,sizeof(store),&binding,&reader,7u,
+        (void *)&alias.device,sizeof(alias.bytes),replay_plan,4u,
+        replay_snapshot_entries,4u,
+        replay_replay_io_workspace,sizeof(replay_replay_io_workspace),
+        replay_test_write_fs_block,replay_test_flush,&io,&result)==
+        HIOS_VFS_RECOVERY_STORE_BAD_ARGUMENT);
+    CHECK(memcmp(&alias.device,&saved_device,sizeof(saved_device))==0);
+
+    CHECK(hios_vfs_recovery_replay_from_store(
+        &store,sizeof(store),&binding,&reader,7u,
+        replay_scan_workspace,sizeof(replay_scan_workspace),replay_plan,4u,
+        replay_snapshot_entries,4u,
+        (void *)&alias.device,sizeof(alias.device),
+        replay_test_write_fs_block,replay_test_flush,&io,&result)==
+        HIOS_VFS_RECOVERY_STORE_BAD_ARGUMENT);
+    CHECK(memcmp(&alias.device,&saved_device,sizeof(saved_device))==0);
+
+    hios_ext4_recovery_snapshot_t snapshot;
+    CHECK(hios_ext4_journal_reader_build_recovery_snapshot(
+        &reader,7u,(void *)&alias.device,sizeof(alias.bytes),
+        NULL,0u,replay_snapshot_entries,4u,&snapshot)==
+        HIOS_EXT4_BAD_ARGUMENT);
+    CHECK(memcmp(&alias.device,&saved_device,sizeof(saved_device))==0);
+
+    CHECK(hios_vfs_recovery_replay_from_store(
+        &store,sizeof(store),&binding,&reader,7u,
+        replay_scan_workspace,sizeof(replay_scan_workspace),
+        (hios_jbd2_plan_entry_t *)(void *)&alias.device,4u,
+        replay_snapshot_entries,4u,
+        replay_replay_io_workspace,sizeof(replay_replay_io_workspace),
+        replay_test_write_fs_block,replay_test_flush,&io,&result)==
+        HIOS_VFS_RECOVERY_STORE_BAD_ARGUMENT);
+    CHECK(memcmp(&alias.device,&saved_device,sizeof(saved_device))==0);
+
+    CHECK(hios_vfs_recovery_replay_from_store(
+        &store,sizeof(store),&binding,&reader,7u,
+        replay_scan_workspace,sizeof(replay_scan_workspace),replay_plan,4u,
+        (hios_jbd2_plan_entry_t *)reader.workspace,4u,
+        replay_replay_io_workspace,sizeof(replay_replay_io_workspace),
+        replay_test_write_fs_block,replay_test_flush,&io,&result)==
+        HIOS_VFS_RECOVERY_STORE_BAD_ARGUMENT);
+    CHECK(memcmp(reader.workspace,saved_reader_workspace,
+                 sizeof(saved_reader_workspace))==0);
+
+    CHECK(hios_vfs_recovery_replay_from_store(
+        &store,sizeof(store),&binding,&reader,7u,
+        replay_scan_workspace,sizeof(replay_scan_workspace),
+        replay_plan,4u,(hios_jbd2_plan_entry_t *)reader.workspace,4u,
+        replay_replay_io_workspace,sizeof(replay_replay_io_workspace),
+        replay_test_write_fs_block,replay_test_flush,&io,&result)==
+        HIOS_VFS_RECOVERY_STORE_BAD_ARGUMENT);
+    CHECK(memcmp(reader.workspace,saved_reader_workspace,
+                 sizeof(saved_reader_workspace))==0);
+    CHECK(hios_vfs_recovery_store_validate(&store,sizeof(store))==
+          HIOS_VFS_RECOVERY_STORE_OK);
+    CHECK(io.writes==0u&&io.flushes==0u);
+    return 0;
+}
+
 static int test_replay_retries_partial_home_write(void)
 {
     build_internal_journal_image();
@@ -1767,6 +1863,7 @@ int main(void)
         test_internal_journal_full_extent_map_rejections() != 0 ||
         test_journal_rejects_primary_backup_and_reserved_metadata() != 0 ||
         test_rejects_bad_inode_and_bounds() != 0 ||
+        test_recovery_rejects_device_and_reader_workspace_aliases() != 0 ||
         test_replay_retries_partial_home_write() != 0 ||
         test_restart_after_jbd2_empty_checkpoint() != 0)
         return 1;
