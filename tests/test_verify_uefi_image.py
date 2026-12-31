@@ -145,6 +145,22 @@ class UEFIImageVerifierTests(unittest.TestCase):
         with self.assertRaisesRegex(ImageValidationError, "header CRC"):
             verify_uefi_image(image)
 
+    def test_primary_and_backup_entry_geometry_must_match(self) -> None:
+        image = make_valid_image()
+        backup_header_offset = (DISK_SECTORS - 1) * SECTOR
+        # Preserve the same 16 KiB entry-array byte span while changing the
+        # header geometry: 128 x 128-byte entries versus 64 x 256-byte entries.
+        struct.pack_into("<II", image, backup_header_offset + 80, 64, 256)
+        header = bytearray(image[backup_header_offset:backup_header_offset + 92])
+        struct.pack_into("<I", header, 16, 0)
+        checksum = zlib.crc32(header) & 0xFFFFFFFF
+        struct.pack_into("<I", image, backup_header_offset + 16, checksum)
+
+        with self.assertRaisesRegex(
+            ImageValidationError, "partition-entry geometry differs"
+        ):
+            verify_uefi_image(image)
+
     def test_corrupt_backup_partition_array_is_rejected(self) -> None:
         image = make_valid_image()
         backup_array_lba = DISK_SECTORS - 1 - GPT_ARRAY_SECTORS
