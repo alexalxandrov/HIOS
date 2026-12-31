@@ -52,6 +52,20 @@ The three changed files in PR #149 were read completely at their post-fix exact 
 - Resource accounting performs checked addition/subtraction and rejects output aliasing with the ledger and between output words. It is metadata only and must not be represented as proof of real kernel-object ownership or allocation enforcement.
 - The Supervisor queue has strict global monotonic sequence checks and exact-head ACK semantics; those properties do not resolve the stale-generation head problem above.
 
+## Exact-blob carry-forward to the immutable 2026-12-31 baseline
+
+A previous AI-led review branch used baseline `39baddd5285347d0528154bbf57c82c2f459ec24`. Its coverage ledger contained 54 reviewed records whose exact blob SHA still matches immutable baseline `b79d382154677981e5ee42853df8c84082500dd1`. Three of those records (`bootstrap/src/hios_elf.c`, `bootstrap/src/hios_rollback.c`, `bootstrap/child/hios_supervisor_state.c`) were already covered by this checkpoint's direct 10-file read and are counted once. The net carry-forward is 45 complete-file reviews and 6 partial-file reviews.
+
+Only byte-identical blobs are carried. The machine-readable mapping is `FS10-CARRYFORWARD-REVIEW-DELTA-39BADD-TO-B79D382-20261231.csv`; the 273-row baseline inventory now records range, reviewer, date and source baseline for each carried entry.
+
+The carry-forward exact-blob records retain two current source-level issues:
+- `HIOS-AUDIT-IPC-001`: synchronous VFS Call/Reply may block a serialized service thread indefinitely (three exact-blob files; OPEN).
+- `HIOS-AUDIT-SOURCE-001`: release-tag publisher signatures and untracked build inputs are not authenticated by the source-lock validator (the current source-lock document was re-read; the validator blob is unchanged; OPEN).
+
+Other earlier findings were not copied forward when affected file blobs had changed or an old build artifact could not be tied to the current baseline. In particular the earlier Input, Storage alias, freestanding memmove and Graphics findings need fresh review; the old kernel W^X artifact finding needs a current artifact-level check. The ADR/README/STATUS documentation drift finding is fixed in the current documentation delta.
+
+**Updated immutable-baseline coverage:** 55 complete files / 13,804 lines; 6 partial files / 7,493 inspected lines; 61 distinct files of 273 candidates. 212 candidates remain without baseline review. These are prior AI-led source reviews carried forward on exact blob identity, not independent assurance.
+
 ## Updated review totals and limitations
 
 - Refreshed immutable-baseline inventory: 273 candidate files; 3,802,800 bytes; every row bound to the baseline tree's exact blob SHA.
