@@ -1,0 +1,58 @@
+name: HIOS Terminal Host Validation
+on:
+  push:
+    branches:
+      - main
+      - feature/fs11-hpm-foundation-20261231
+    paths:
+      - 'services/terminal/**'
+      - 'tests/c/hios_terminal_test.c'
+      - 'tests/c/hios_terminal_graphics_test.c'
+      - '.github/workflows/hios-terminal-host.yml'
+  pull_request:
+    paths:
+      - 'services/terminal/**'
+      - 'services/graphics/**'
+      - 'tests/c/hios_terminal_test.c'
+      - 'tests/c/hios_terminal_graphics_test.c'
+      - '.github/workflows/hios-terminal-host.yml'
+permissions:
+  contents: read
+jobs:
+  terminal-host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 immutable commit pin
+      - name: Record exact source revision
+        run: |
+          set -Eeuo pipefail
+          echo "HIOS_TERMINAL_CI_HEAD=$(git rev-parse HEAD)"
+          test -f services/terminal/src/hios_terminal.c
+          test -f services/terminal/src/hios_terminal_graphics.c
+      - name: Configure strict C11 host build
+        run: |
+          set -Eeuo pipefail
+          cmake -S services/terminal -B "$RUNNER_TEMP/hios-terminal-build" -DBUILD_TESTING=ON -DHIOS_TERMINAL_SANITIZERS=OFF
+      - name: Build core and graphics adapter against HIOS graphics
+        run: |
+          set -Eeuo pipefail
+          cmake --build "$RUNNER_TEMP/hios-terminal-build" --target hios-terminal-core-test hios-terminal-graphics-test --parallel 2
+      - name: Run terminal and renderer tests
+        run: |
+          set -Eeuo pipefail
+          ctest --test-dir "$RUNNER_TEMP/hios-terminal-build" --output-on-failure
+      - name: Configure ASan and UBSan build
+        run: |
+          set -Eeuo pipefail
+          cmake -S services/terminal -B "$RUNNER_TEMP/hios-terminal-sanitized" -DBUILD_TESTING=ON -DHIOS_TERMINAL_SANITIZERS=ON
+      - name: Build sanitized terminal targets
+        run: |
+          set -Eeuo pipefail
+          cmake --build "$RUNNER_TEMP/hios-terminal-sanitized" --target hios-terminal-core-test hios-terminal-graphics-test --parallel 2
+      - name: Run ASan and UBSan test suite
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1
+        run: |
+          set -Eeuo pipefail
+          ctest --test-dir "$RUNNER_TEMP/hios-terminal-sanitized" --output-on-failure
