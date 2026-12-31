@@ -204,7 +204,7 @@ int main(void)
     files_snapshot.current_path[0] = '/';
     files_snapshot.current_path[1] = '\0';
     files_snapshot.entry_count = 2u;
-    files_snapshot.entries[0].name_length = 8u;
+    files_snapshot.entries[0].name_length = 9u;
     files_snapshot.entries[0].node_type = HIOS_FILE_MANAGER_NODE_REGULAR;
     memcpy(files_snapshot.entries[0].name, "readme.md", 9u);
     files_snapshot.entries[1].name_length = 4u;
