@@ -147,6 +147,10 @@ hios_vfs_service_session_status_t hios_vfs_service_sessions_join(
     if (table->generation[free_record] == UINT64_MAX)
         return HIOS_VFS_SERVICE_SESSION_NO_CAPACITY;
 
+    if (mount_id == 0u &&
+        hios_vfs_namespace_default_mount_id(table->rpc->namespace_ref,
+                                            &mount_id) != HIOS_VFS_OK)
+        return HIOS_VFS_SERVICE_SESSION_RPC_ERROR;
     hios_vfs_rpc_session_t session = 0u;
     const hios_vfs_status_t grant = hios_vfs_rpc_grant_client_path_scoped(
         table->rpc, requested_client_badge, rights, mount_id,
@@ -172,7 +176,7 @@ hios_vfs_service_session_status_t hios_vfs_service_sessions_join(
 
     hios_vfs_rpc_shared_page_t *page = candidate.shared_page;
     page->session = session;
-    page->peer_session = 0u;
+    page->peer_session = UINT64_MAX;
     page->page_cookie = UINT64_C(0x4856534553530000) |
         ((uint64_t)page_slot << 32) | candidate.generation;
     page->transport_status = (int32_t)HIOS_VFS_RPC_OK;
