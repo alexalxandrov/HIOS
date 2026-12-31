@@ -2442,6 +2442,13 @@ _Static_assert(HIOS_SERVICE_FS_BASE + HIOS_SERVICE_FS_SLOT_COUNT ==
 _Static_assert(HIOS_CHILD_MAX_RX_PAGES + 13u ==
                HIOS_SERVICE_VFS_SLOT_COUNT,
                "VFS service CSpace must include the private IO frame");
+_Static_assert(HIOS_VFS_DYNAMIC_CLIENTS == HIOS_VFS_RPC_MAX_CLIENTS,
+               "Bootstrap VFS page bank must match RPC client capacity");
+_Static_assert(HIOS_VFS_DYNAMIC_CLIENTS == HIOS_PM_VFS_BINDING_MAX_PAGE_SLOTS,
+               "PM binding page limit must match the VFS page bank");
+_Static_assert(HIOS_VFS_SERVICE_DYNAMIC_SHARED_VADDR_BASE >
+               HIOS_VFS_FS_RPC_SHARED_VADDR,
+               "dynamic VFS pages must not overlap the FS RPC page");
 _Static_assert(HIOS_FS_WRITER_WORKSPACE_FIRST_SLOT ==
                HIOS_SERVICE_VFS_SLOT_COUNT + 1u &&
                HIOS_FS_WRITER_REPLACEMENT_SLOT + 1u ==
@@ -5821,7 +5828,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         vfs_shared_owner, vfs_shared_owner_2
     };
     seL4_CPtr vfs_client_page_service_slots[HIOS_VFS_DYNAMIC_CLIENTS] = {
-        block + HIOS_SERVICE_VFS_BASE + HIOS_SVC_SHARED,
+        vfs.slots[HIOS_SVC_SHARED],
         vfs_shared_owner_2_vfs
     };
     for (size_t page = 2u; page < HIOS_VFS_DYNAMIC_CLIENTS; ++page) {
