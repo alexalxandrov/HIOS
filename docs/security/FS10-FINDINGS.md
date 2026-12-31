@@ -21,14 +21,15 @@ The following implementations are present on current `main` and were re-read at 
 
 ## New finding from the 2026-12-31 self-review
 
-- **HIOS-AUDIT-PATCH-ROOT-001 — Low — OPEN.** `tools/apply_sel4_x64_execute_patch.py` reads and writes fixed relative paths without rejecting symlink path components or proving resolved targets are beneath the supplied root. A malicious seL4 checkout can redirect writes outside that directory. Remediation proposed in [PR #135](https://github.com/alexalxandrov/HIOS/pull/135), currently open/unmerged; tests and CI are pending. Do not mark FIX VERIFIED.
+- **HIOS-AUDIT-PATCH-ROOT-001 — Low — OPEN.** `tools/apply_sel4_x64_execute_patch.py` reads and writes fixed relative paths without rejecting symlink path components or proving resolved targets are beneath the supplied root. A malicious seL4 checkout can redirect writes outside that directory. Remediation in [PR #135](https://github.com/alexalxandrov/HIOS/pull/135) was merged to main as `7ffb23e9353e85c948f7fedd2711d2634071d62e`; exact PR-head Python, QEMU and OVMF workflows passed. The implementation fix is merged, but it is not FIX VERIFIED without independent review.
 
 ## Additional checkpoint state
 
 - Historical findings are carried forward from the fixed `39baddd...` audit baseline; exact current code blob SHA and coverage are recorded in `FS10-AUDIT-COVERAGE.csv`.
 - `HIOS-AUDIT-COVERAGE-002` duplicate-row defect is corrected in this branch's regenerated 267-row CSV; validation asserts unique paths and exact parity with the refreshed inventory.
-- The other Medium/Low and historical findings remain at their prior open/partial dispositions unless explicitly updated above. PR #137 is the proposed GPT-verifier remediation. In particular: IPC liveness, kernel ELF W^X semantics, seL4 release authenticity, storage API aliasing, syscall-level rollback fault coverage, source provenance, and governance remain unresolved.
-- No Critical/High finding was recorded in the reviewed slices; this is not a negative finding about the 196 unreviewed candidate files.
+- **HIOS-AUDIT-RESOURCE-QUERY-ALIAS-001 — Low — OPEN.** The complete `hios_resource_query()` implementation did not reject aliased `quota`, `used`, `available` pointers or outputs overlapping the ledger. Pairwise aliases overwrite returned values; pointers into the ledger can mutate quota/usage during a query. [PR #140](https://github.com/alexalxandrov/HIOS/pull/140) adds overflow-safe range checks, header contract and regression tests. PR is open; strict/sanitizer checks are pending.
+- The other Medium/Low and historical findings remain at their prior open/partial dispositions unless explicitly updated above. PR #137 is the proposed GPT-verifier remediation. PR #138's exact head passed Storage Host Core and Python; QEMU/OVMF are pending. In particular: IPC liveness, kernel ELF W^X semantics, seL4 release authenticity, storage API aliasing, syscall-level rollback fault coverage, source provenance, and governance remain unresolved.
+- No Critical/High finding was recorded in the reviewed slices; this is not a negative finding about the 179 unreviewed candidate files.
 
 ---
 
