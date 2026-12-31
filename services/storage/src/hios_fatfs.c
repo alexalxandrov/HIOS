@@ -99,7 +99,9 @@ hios_fatfs_status_t hios_fatfs_mount_gpt(
     if (hios_fatfs_active_volume != NULL) return HIOS_FATFS_BUSY;
     if (workspace_bytes < HIOS_FATFS_GPT_WORKSPACE_BYTES)
         return HIOS_FATFS_BUFFER_TOO_SMALL;
-    if (ranges_overlap(volume, sizeof(*volume), workspace, workspace_bytes))
+    if (ranges_overlap(volume, sizeof(*volume), workspace, workspace_bytes) ||
+        ranges_overlap(volume, sizeof(*volume), device, sizeof(*device)) ||
+        ranges_overlap(workspace, workspace_bytes, device, sizeof(*device)))
         return HIOS_FATFS_BAD_ARGUMENT;
     if (hios_block_device_validate(device) != HIOS_BLOCK_OK)
         return HIOS_FATFS_BAD_ARGUMENT;
@@ -150,7 +152,9 @@ hios_fatfs_status_t hios_fatfs_stat(
     hios_fatfs_stat_t *result)
 {
     if (!hios_fatfs_is_mounted(volume)) return HIOS_FATFS_NOT_MOUNTED;
-    if (result == NULL) return HIOS_FATFS_BAD_ARGUMENT;
+    if (result == NULL ||
+        ranges_overlap(result, sizeof(*result), volume, sizeof(*volume)))
+        return HIOS_FATFS_BAD_ARGUMENT;
     char fat_path[HIOS_FATFS_MAX_PATH_BYTES + 3u];
     hios_fatfs_status_t status = make_fat_path(path, path_length, fat_path, 1);
     if (status != HIOS_FATFS_OK) return status;
@@ -184,6 +188,11 @@ hios_fatfs_status_t hios_fatfs_read_file(
 {
     if (!hios_fatfs_is_mounted(volume)) return HIOS_FATFS_NOT_MOUNTED;
     if (bytes_read == NULL || (destination == NULL && length != 0u))
+        return HIOS_FATFS_BAD_ARGUMENT;
+    if (ranges_overlap(bytes_read, sizeof(*bytes_read), volume, sizeof(*volume)) ||
+        ranges_overlap(destination, length, volume, sizeof(*volume)) ||
+        ranges_overlap(bytes_read, sizeof(*bytes_read), destination, length) ||
+        ranges_overlap(bytes_read, sizeof(*bytes_read), path, path_length))
         return HIOS_FATFS_BAD_ARGUMENT;
     *bytes_read = 0u;
     if (length == 0u) return HIOS_FATFS_OK;
@@ -221,7 +230,9 @@ hios_fatfs_status_t hios_fatfs_dir_open(
     hios_fatfs_dir_t *directory)
 {
     if (!hios_fatfs_is_mounted(volume)) return HIOS_FATFS_NOT_MOUNTED;
-    if (directory == NULL) return HIOS_FATFS_BAD_ARGUMENT;
+    if (directory == NULL ||
+        ranges_overlap(directory, sizeof(*directory), volume, sizeof(*volume)))
+        return HIOS_FATFS_BAD_ARGUMENT;
     char fat_path[HIOS_FATFS_MAX_PATH_BYTES + 3u];
     hios_fatfs_status_t status = make_fat_path(path, path_length, fat_path, 1);
     if (status != HIOS_FATFS_OK) return status;
@@ -240,10 +251,17 @@ hios_fatfs_status_t hios_fatfs_dir_next(
 {
     if (directory == NULL || entry == NULL || has_entry == NULL)
         return HIOS_FATFS_BAD_ARGUMENT;
+    if (ranges_overlap(entry, sizeof(*entry), directory, sizeof(*directory)) ||
+        ranges_overlap(has_entry, sizeof(*has_entry), directory, sizeof(*directory)) ||
+        ranges_overlap(entry, sizeof(*entry), has_entry, sizeof(*has_entry)))
+        return HIOS_FATFS_BAD_ARGUMENT;
     if (directory->open == 0u || directory->volume == NULL ||
         !hios_fatfs_is_mounted(directory->volume) ||
         directory->generation != directory->volume->generation)
         return HIOS_FATFS_NOT_MOUNTED;
+    if (ranges_overlap(entry, sizeof(*entry), directory->volume, sizeof(*directory->volume)) ||
+        ranges_overlap(has_entry, sizeof(*has_entry), directory->volume, sizeof(*directory->volume)))
+        return HIOS_FATFS_BAD_ARGUMENT;
     memset(&directory->info, 0, sizeof(directory->info));
     const FRESULT fr = f_readdir(&directory->handle, &directory->info);
     if (fr != FR_OK) return map_result(fr);
