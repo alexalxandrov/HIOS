@@ -56,7 +56,6 @@ void seL4_Signal(seL4_CPtr notification)
     fake_page->transport_status = (int32_t)status;
     fake_page->response_generation = fake_page->service_generation;
     fake_page->response_sequence = fake_page->request_sequence;
-    fake_page->response_ticks = test_read_tsc();
     if (fake_end_service != 0u)
         fake_page->reserved = HIOS_VFS_RPC_SERVER_DONE_MARKER;
     fake_reply_badge = fake_badge_mismatch != 0u
