@@ -116,8 +116,8 @@ static int manager_valid(const hios_pm_manager_t *manager)
         manager->registry == NULL ||
         manager->registry->sealed != 1u ||
         manager->registry->application_count == 0u ||
-        manager->registry->application_count > HIOS_PM_MAX_APPLICATIONS ||
-        manager->next_instance_id == 0u) return 0;
+        manager->registry->application_count > HIOS_PM_MAX_APPLICATIONS)
+        return 0;
     return 1;
 }
 
