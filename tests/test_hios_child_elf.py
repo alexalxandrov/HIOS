@@ -10,7 +10,7 @@ SECTION_HEADER = struct.Struct("<IIQQQQIIQQ")
 def make_elf(code_flags=5, rx_memsz=0x2000, extra_phdr=None, section_type=0):
     phdrs = [
         (1, code_flags, 0x1000, 0x600000, 0, 1, rx_memsz, 0x1000),
-        (1, 4, 0x2000, 0x619000, 0, 1, 1, 0x1000),
+        (1, 4, 0x2000, 0x61B000, 0, 1, 1, 0x1000),
         (1, 6, 0x3000, 0x61A000, 0, 1, 1, 0x1000),
         (0x6474E551, 6, 0, 0, 0, 0, 0, 16),
     ]
@@ -103,13 +103,22 @@ class ChildElfValidatorTests(unittest.TestCase):
         result = validate(make_elf(rx_memsz=0x18000))
         self.assertEqual(result["rx_pages"], 24)
 
-    def test_rejects_twenty_six_rx_pages(self):
+    def test_accepts_twenty_six_rx_pages(self):
         data = bytearray(make_elf())
         phoff = ELF_HEADER.unpack_from(data)[5]
         values = list(PROGRAM_HEADER.unpack_from(data, phoff))
         values[6] = 0x1A000
         PROGRAM_HEADER.pack_into(data, phoff, *values)
-        with self.assertRaisesRegex(ValueError, "1-25 pages"):
+        result = validate(bytes(data))
+        self.assertEqual(result["rx_pages"], 26)
+
+    def test_rejects_twenty_seven_rx_pages(self):
+        data = bytearray(make_elf())
+        phoff = ELF_HEADER.unpack_from(data)[5]
+        values = list(PROGRAM_HEADER.unpack_from(data, phoff))
+        values[6] = 0x1B000
+        PROGRAM_HEADER.pack_into(data, phoff, *values)
+        with self.assertRaisesRegex(ValueError, "1-26 pages"):
             validate(bytes(data))
 
     def test_rejects_multi_page_ro_segment(self):
