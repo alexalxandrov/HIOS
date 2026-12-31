@@ -126,7 +126,7 @@ class HPM1Tests(unittest.TestCase):
     def test_rejects_unsorted_duplicate_and_prefix_collision(self):
         doc = {**MANIFEST, "files": [dict(FILES[1], offset=0), dict(FILES[0], offset=len(SOURCE))]}
         with self.assertRaisesRegex(HPMError, "sorted"):
-            parse_hpm1(repack(doc))
+            parse_hpm1(repack(doc, SOURCE + LICENSE))
         collision = [
             dict(FILES[0], path="a", offset=0, size=1, sha256=hashlib.sha256(LICENSE[:1]).digest()),
             dict(FILES[1], path="a/b", offset=1, size=len(PAYLOAD)-1,
