@@ -32,11 +32,21 @@ static hios_vfs_status_t fixture_stat(
         result->flags = 0u;
         return HIOS_VFS_OK;
     }
-    if (path_length == 10u && memcmp(path, "/hello.txt", 10u) == 0) {
+    if ((path_length == 10u && memcmp(path, "/hello.txt", 10u) == 0) ||
+        (path_length == sizeof("/private/app/inside.txt") - 1u &&
+         memcmp(path, "/private/app/inside.txt",
+                sizeof("/private/app/inside.txt") - 1u) == 0)) {
         const fixture_t *fixture = context;
         result->type = HIOS_VFS_NODE_REGULAR;
         result->size = fixture->length;
         result->flags = 0x20u;
+        return HIOS_VFS_OK;
+    }
+    if (path_length == sizeof("/private/app") - 1u &&
+        memcmp(path, "/private/app", sizeof("/private/app") - 1u) == 0) {
+        result->type = HIOS_VFS_NODE_DIRECTORY;
+        result->size = 0u;
+        result->flags = 0u;
         return HIOS_VFS_OK;
     }
     return HIOS_VFS_NOT_FOUND;
@@ -50,7 +60,10 @@ static hios_vfs_status_t fixture_read(
         (destination == NULL && capacity != 0u))
         return HIOS_VFS_BAD_ARGUMENT;
     *bytes_read = 0u;
-    if (path_length != 10u || memcmp(path, "/hello.txt", 10u) != 0)
+    if (!((path_length == 10u && memcmp(path, "/hello.txt", 10u) == 0) ||
+          (path_length == sizeof("/private/app/inside.txt") - 1u &&
+           memcmp(path, "/private/app/inside.txt",
+                  sizeof("/private/app/inside.txt") - 1u) == 0)))
         return HIOS_VFS_NOT_FOUND;
     const fixture_t *fixture = context;
     if (offset >= fixture->length || capacity == 0u)
@@ -154,6 +167,7 @@ int main(void)
     hios_vfs_rpc_server_t server;
     hios_vfs_mount_id_t mount_id = 0u;
     hios_vfs_rpc_session_t reader = 0u, second_reader = 0u, stat_only = 0u;
+    hios_vfs_rpc_session_t scoped_reader = 0u, scoped_renamer = 0u;
     hios_vfs_rpc_file_t file = 0u, revoked_file = 0u;
     hios_vfs_rpc_dir_t directory = 0u, revoked_directory = 0u;
     hios_vfs_rpc_request_t request;
@@ -185,6 +199,91 @@ int main(void)
           HIOS_VFS_RPC_RIGHT_ALL, &second_reader) == HIOS_VFS_OK);
     CHECK(hios_vfs_rpc_grant_client(&server, UINT64_C(0xcafe),
           HIOS_VFS_RPC_RIGHT_STAT, &stat_only) == HIOS_VFS_OK);
+
+    static const char app_scope[] = "/private/app";
+    const uint32_t scoped_read_rights =
+        HIOS_VFS_RPC_RIGHT_STAT | HIOS_VFS_RPC_RIGHT_OPEN |
+        HIOS_VFS_RPC_RIGHT_READ | HIOS_VFS_RPC_RIGHT_CLOSE;
+    CHECK(hios_vfs_rpc_grant_client_path_scoped(
+        &server, UINT64_C(0xd00d), scoped_read_rights, mount_id,
+        app_scope, sizeof(app_scope) - 1u, &scoped_reader) == HIOS_VFS_OK);
+    CHECK(hios_vfs_rpc_grant_client_path_scoped(
+        &server, UINT64_C(0xd00e), HIOS_VFS_RPC_RIGHT_STAT, mount_id,
+        "/private//app", sizeof("/private//app") - 1u,
+        &scoped_renamer) == HIOS_VFS_BAD_ARGUMENT);
+    CHECK(hios_vfs_rpc_grant_client_path_scoped(
+        &server, UINT64_C(0xd00e), HIOS_VFS_RPC_RIGHT_STAT, 0u,
+        app_scope, sizeof(app_scope) - 1u,
+        &scoped_renamer) == HIOS_VFS_BAD_ARGUMENT);
+    CHECK(hios_vfs_rpc_grant_client_path_scoped(
+        &server, UINT64_C(0xd00e), HIOS_VFS_RPC_RIGHT_STAT, mount_id,
+        app_scope, sizeof(app_scope) - 1u, &scoped_renamer) == HIOS_VFS_OK);
+
+
+    /* Path-prefix scope uses component boundaries and canonical paths. */
+    request_init(&request, scoped_reader, 1u, HIOS_VFS_RPC_OP_STAT);
+    request_path(&request, "/private/app/inside.txt",
+                 sizeof("/private/app/inside.txt") - 1u);
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xd00d),
+          &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_OK &&
+          response.node_type == HIOS_VFS_NODE_REGULAR &&
+          response.size == fixture.length);
+
+    request_init(&request, scoped_reader, 2u, HIOS_VFS_RPC_OP_STAT);
+    request_path(&request, "/private/application/inside.txt",
+                 sizeof("/private/application/inside.txt") - 1u);
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xd00d),
+          &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_PERMISSION_DENIED);
+
+    request_init(&request, scoped_reader, 3u, HIOS_VFS_RPC_OP_STAT);
+    request_path(&request, "/private/app2/inside.txt",
+                 sizeof("/private/app2/inside.txt") - 1u);
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xd00d),
+          &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_PERMISSION_DENIED);
+
+    request_init(&request, scoped_reader, 4u, HIOS_VFS_RPC_OP_STAT);
+    request_path(&request, "/private/app/../secret.txt",
+                 sizeof("/private/app/../secret.txt") - 1u);
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xd00d),
+          &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_INVALID_PATH);
+
+    request_init(&request, scoped_reader, 5u, HIOS_VFS_RPC_OP_OPEN);
+    request_path(&request, "/private/app/inside.txt",
+                 sizeof("/private/app/inside.txt") - 1u);
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xd00d),
+          &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_OK && response.file != 0u);
+    const hios_vfs_rpc_file_t scoped_file = response.file;
+
+    request_init(&request, scoped_reader, 6u, HIOS_VFS_RPC_OP_READ);
+    request.file = scoped_file;
+    request.data_length = 12u;
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xd00d),
+          &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_OK &&
+          response.data_length == fixture.length);
+
+    /* RENAME must keep both source and destination below the session prefix. */
+    request_init(&request, scoped_renamer, 1u, HIOS_VFS_RPC_OP_RENAME);
+    request.path_length = (uint32_t)(sizeof("/private/app/from.txt") - 1u);
+    memcpy(request.path, "/private/app/from.txt",
+           sizeof("/private/app/from.txt") - 1u);
+    request.path2_length = (uint32_t)(sizeof("/private/application/to.txt") - 1u);
+    memcpy(request.path2, "/private/application/to.txt",
+           sizeof("/private/application/to.txt") - 1u);
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xd00e),
+          &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_PERMISSION_DENIED);
+
+    request_init(&request, scoped_reader, 7u, HIOS_VFS_RPC_OP_CLOSE);
+    request.file = scoped_file;
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xd00d),
+          &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_OK);
 
     request_init(&request, reader, 1u, HIOS_VFS_RPC_OP_STAT);
     request_path(&request, "/hello.txt", 10u);
