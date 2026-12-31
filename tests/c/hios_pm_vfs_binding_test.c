@@ -162,6 +162,38 @@ static int test_ordered_binding_lifecycle(void)
     return 0;
 }
 
+static int test_prepare_failure_cleanup(void)
+{
+    const uint32_t rights = HIOS_PM_VFS_RIGHTS_BASE | HIOS_PM_VFS_RIGHT_READ;
+    hios_pm_app_manifest_t app =
+        make_app(40u, image_a, rights, "/applications/prepared");
+    hios_pm_registry_t registry;
+    hios_pm_manager_t manager;
+    hios_pm_vfs_binding_table_t table;
+    hios_pm_vfs_binding_handle_t handle;
+    uint64_t id = 0u, generation = 0u;
+
+    CHECK(hios_pm_registry_init(&registry, &app, 1u) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_init(&manager, &registry) == HIOS_PM_OK);
+    CHECK(hios_pm_vfs_binding_table_init(&table) == HIOS_PM_VFS_BINDING_OK);
+    CHECK(construct_instance(&manager, 40u, &id, &generation) == 0);
+    CHECK(hios_pm_vfs_binding_prepare(
+        &table, &manager, id, generation, 0xC01u,
+        6u, 50u, 51u, &handle) == HIOS_PM_VFS_BINDING_OK);
+
+    /* The child was constructed but never resumed and no VFS session exists. */
+    CHECK(hios_pm_vfs_binding_confirm_quiesced(&table, handle) ==
+          HIOS_PM_VFS_BINDING_OK);
+    CHECK(hios_pm_vfs_binding_confirm_session_revoked(&table, handle) ==
+          HIOS_PM_VFS_BINDING_OK);
+    CHECK(hios_pm_vfs_binding_confirm_endpoint_revoked(&table, handle) ==
+          HIOS_PM_VFS_BINDING_OK);
+    CHECK(hios_pm_vfs_binding_confirm_page_unmapped(&table, handle) ==
+          HIOS_PM_VFS_BINDING_OK);
+    CHECK(hios_pm_vfs_binding_release(&table, handle) == HIOS_PM_VFS_BINDING_OK);
+    return 0;
+}
+
 static int test_conflicts_and_policy(void)
 {
     const uint32_t rights = HIOS_PM_VFS_RIGHTS_BASE | HIOS_PM_VFS_RIGHT_READ;
@@ -213,6 +245,7 @@ static int test_conflicts_and_policy(void)
 int main(void)
 {
     CHECK(test_ordered_binding_lifecycle() == 0);
+    CHECK(test_prepare_failure_cleanup() == 0);
     CHECK(test_conflicts_and_policy() == 0);
     printf("HIOS_PM_VFS_BINDING_TEST_PASS checks=%u max_bindings=%u metadata_separated=1 ordered_revoke=1\n",
            checks, HIOS_PM_VFS_BINDING_MAX_INSTANCES);
