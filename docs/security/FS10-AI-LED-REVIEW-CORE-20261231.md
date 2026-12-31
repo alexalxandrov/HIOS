@@ -31,7 +31,19 @@ This is a bounded-queue liveness/availability failure in the Supervisor/Guardian
 
 **Required remediation:** when registering a strictly newer service generation, safely compact/remove queued events for older generations of that service while preserving the order and identity of events belonging to other services. Keep the global event sequence monotonic. Add a regression test with a stale head plus a live event for another service, then verify new-generation events can be pushed, peeked and acknowledged.
 
-**Status:** OPEN — not yet remediated or retested.
+**Status at baseline:** OPEN. **Incremental disposition:** REMEDIATED / RETESTED in PR [#149](https://github.com/alexalxandrov/HIOS/pull/149), merge commit `fb3580c637b8403049a8d0bab4240210b98190b3`.
+
+## Incremental remediation review — 2026-12-31
+
+The three changed files in PR #149 were read completely at their post-fix exact blob revisions:
+
+| File | Post-fix blob SHA | Lines | Review |
+|---|---|---:|---|
+| `bootstrap/child/hios_supervisor_state.c` | `56427419420f3bb258951e81eaac291deed4bae6` | 314 | Complete-file delta review |
+| `tests/c/hios_supervisor_state_test.c` | `c34e066c04204a6ed3d56f52366f5ab780042f59` | 226 | Complete-file delta review |
+| `tests/test_hios_supervisor_state.py` | `413c726cb88d893f7bd5ae1e4d4b9c9b12efbd56` | 23 | Complete-file delta review |
+
+**Delta disposition:** stale events for the same service and older generation are removed during registration of the newer generation; unrelated service events remain ordered; `last_event_sequence` is preserved. The regression exercises a stale queue head, another service's live event, restart, then a new event from the restarted service. Exact PR checks: Python #52964031290, QEMU #52964031280 (including fault-injection/rollback), UEFI/OVMF #52964031255 — all passed. This is a bounded regression fix, not proof of the complete Supervisor/Guardian state machine.
 
 ## Cross-file observations
 
@@ -44,5 +56,5 @@ This is a bounded-queue liveness/availability failure in the Supervisor/Guardian
 
 - Refreshed immutable-baseline inventory: 273 candidate files; 3,802,800 bytes; every row bound to the baseline tree's exact blob SHA.
 - Unique complete-file manual review coverage: **10 files / 1,931 lines** (six from PM-1 checkpoint plus four above).
-- Open findings recorded in the PM-1 checkpoint plus this checkpoint: PM-001…PM-005 and SUP-001. No fix is marked verified.
+- Open findings after incremental delta review: PM-001…PM-004 and PM-005 (candidate correction in PR #151 pending exact-head UEFI/QEMU and merge). SUP-001 is remediated/retested in PR #149. No finding is owner-dispositioned.
 - No file is `AUDIT COMPLETE`; no static analyzer, fuzz campaign, full integration test, hardware test or third-party review is implied. FS-10 remains OPEN.
