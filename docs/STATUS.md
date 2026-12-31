@@ -1,6 +1,6 @@
 ## 2026-12-31 — owner-approved asynchronous VFS RPC prototype; FS-09 remains PARTIAL
 
-The owner approved a bounded asynchronous request/reply contract for VFS/FS/Block. A prototype now uses a request Notification with distinct client badges and a separate response Notification object for each client. Each shared-page request carries service generation, transport sequence and a TSC deadline. Clients publish with Signal and wait with bounded Poll/Yield; servers validate generation/sequence/deadline and publish response metadata before signaling.
+The owner approved a bounded asynchronous request/reply contract for VFS/FS/Block. A prototype now uses a request Notification with distinct client badges and a separate response Notification object for each client. Each shared-page request carries service generation, transport sequence and a TSC deadline. Clients publish with Signal and wait with bounded Poll/Yield; servers validate generation/sequence/deadline and publish response status, generation and sequence before signaling.
 
 A timeout, stale badge, stale generation/sequence or late response quarantines the shared page and poisons the client. Deadline expiry is not cancellation: no page, session, endpoint capability, file handle or mapping may be reused solely because a timer expired. Supervisor fault transition and controlled teardown must stop the owner TCB, revoke endpoint descendants, retire server-owned handles and invalidate the service generation before a fresh grant.
 
