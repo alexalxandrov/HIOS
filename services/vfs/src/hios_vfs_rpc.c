@@ -220,8 +220,8 @@ hios_vfs_status_t hios_vfs_rpc_grant_client(
     const hios_vfs_status_t status = hios_vfs_namespace_default_mount_id(
         server->namespace_ref, &mount_id);
     if (status != HIOS_VFS_OK) return status;
-    return hios_vfs_rpc_grant_client_scoped(
-        server, trusted_badge, rights, mount_id, session_out);
+    return hios_vfs_rpc_grant_client_path_scoped(
+        server, trusted_badge, rights, mount_id, "/", 1u, session_out);
 }
 
 hios_vfs_status_t hios_vfs_rpc_grant_client_scoped(
@@ -229,7 +229,20 @@ hios_vfs_status_t hios_vfs_rpc_grant_client_scoped(
     uint32_t rights, hios_vfs_mount_id_t scope_mount_id,
     hios_vfs_rpc_session_t *session_out)
 {
+    return hios_vfs_rpc_grant_client_path_scoped(
+        server, trusted_badge, rights, scope_mount_id, "/", 1u,
+        session_out);
+}
+
+hios_vfs_status_t hios_vfs_rpc_grant_client_path_scoped(
+    hios_vfs_rpc_server_t *server, uint64_t trusted_badge,
+    uint32_t rights, hios_vfs_mount_id_t scope_mount_id,
+    const char *scope_path, size_t scope_path_length,
+    hios_vfs_rpc_session_t *session_out)
+{
     if (!server_valid(server) || trusted_badge == 0u ||
+        scope_path == NULL || scope_path_length == 0u ||
+        scope_path_length > HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES ||
         session_out == NULL || rights == 0u ||
         (rights & ~HIOS_VFS_RPC_RIGHT_ALL) != 0u ||
         memory_ranges_overlap(server, sizeof(*server),
@@ -237,8 +250,22 @@ hios_vfs_status_t hios_vfs_rpc_grant_client_scoped(
         memory_ranges_overlap(server->namespace_ref,
                               sizeof(*server->namespace_ref),
                               session_out, sizeof(*session_out)) ||
+        memory_ranges_overlap(server, sizeof(*server),
+                              scope_path, scope_path_length) ||
+        memory_ranges_overlap(server->namespace_ref,
+                              sizeof(*server->namespace_ref),
+                              scope_path, scope_path_length) ||
+        memory_ranges_overlap(session_out, sizeof(*session_out),
+                              scope_path, scope_path_length) ||
         hios_vfs_namespace_mount_id_valid(
             server->namespace_ref, scope_mount_id) != HIOS_VFS_OK)
+        return HIOS_VFS_BAD_ARGUMENT;
+
+    hios_vfs_mount_id_t resolved_mount = 0u;
+    if (hios_vfs_namespace_path_mount_id(
+            server->namespace_ref, scope_path, scope_path_length,
+            &resolved_mount) != HIOS_VFS_OK ||
+        resolved_mount != scope_mount_id)
         return HIOS_VFS_BAD_ARGUMENT;
 
     uint32_t free_slot = HIOS_VFS_RPC_MAX_CLIENTS;
@@ -258,6 +285,10 @@ hios_vfs_status_t hios_vfs_rpc_grant_client_scoped(
     client->last_sequence = 0u;
     client->rights = rights;
     client->scope_mount_id = scope_mount_id;
+    client->scope_path_length = (uint8_t)scope_path_length;
+    client->reserved = 0u;
+    memset(client->scope_path, 0, sizeof(client->scope_path));
+    memcpy(client->scope_path, scope_path, scope_path_length);
     client->active = 1u;
     *session_out = make_token(client->generation, free_slot);
     return HIOS_VFS_OK;
@@ -303,6 +334,9 @@ hios_vfs_status_t hios_vfs_rpc_revoke_client(
     client->rights = 0u;
     client->last_sequence = 0u;
     client->scope_mount_id = 0u;
+    client->scope_path_length = 0u;
+    client->reserved = 0u;
+    memset(client->scope_path, 0, sizeof(client->scope_path));
     if (client->generation == UINT32_MAX) {
         client->retired = 1u;
     } else {
@@ -428,8 +462,19 @@ static hios_vfs_status_t check_client_path_scope(
     const hios_vfs_status_t status = hios_vfs_namespace_path_mount_id(
         server->namespace_ref, path, path_length, &resolved_mount);
     if (status != HIOS_VFS_OK) return status;
-    return resolved_mount == client->scope_mount_id
-        ? HIOS_VFS_OK : HIOS_VFS_PERMISSION_DENIED;
+    if (resolved_mount != client->scope_mount_id)
+        return HIOS_VFS_PERMISSION_DENIED;
+    if (client->scope_path_length == 0u ||
+        client->scope_path_length > HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES)
+        return HIOS_VFS_PERMISSION_DENIED;
+    const size_t prefix_length = client->scope_path_length;
+    if (prefix_length == 1u && client->scope_path[0] == '/')
+        return HIOS_VFS_OK;
+    if (path_length < prefix_length ||
+        memcmp(client->scope_path, path, prefix_length) != 0 ||
+        (path_length != prefix_length && path[prefix_length] != '/'))
+        return HIOS_VFS_PERMISSION_DENIED;
+    return HIOS_VFS_OK;
 }
 
 static hios_vfs_status_t allocate_rpc_file(
