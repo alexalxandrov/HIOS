@@ -8,14 +8,17 @@
 #include "hios_vfs_rpc.h"
 
 /*
- * The exchange callback is a trusted transport adapter. On seL4 it must use
- * a uniquely badged Call/Reply endpoint and derive caller identity from the
- * received capability; it must never accept a caller badge from the packet.
- * Host tests may bind the callback directly to hios_vfs_rpc_dispatch().
+ * The exchange callback is a trusted transport adapter. On seL4 it publishes
+ * the request to a private page, signals a badge-bound request Notification,
+ * and polls a separate per-client reply Notification until an absolute
+ * deadline. It derives caller identity from the received kernel badge; the
+ * request packet never supplies authority. Host tests may bind the callback
+ * directly to hios_vfs_rpc_dispatch().
  *
- * The callback and its context are borrowed. Calls are synchronous and must
- * be externally serialized. A transport error or malformed response poisons
- * the client because the server may already have consumed the sequence.
+ * The callback and its context are borrowed. Calls are serialized. A timeout,
+ * stale response, or malformed response poisons the client because the
+ * server may already have consumed the operation. Its shared page remains
+ * quarantined until Supervisor-confirmed teardown and a fresh grant.
  */
 typedef hios_vfs_rpc_status_t (*hios_vfs_rpc_exchange_fn)(
     void *context,
