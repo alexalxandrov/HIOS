@@ -293,9 +293,12 @@ static int glyph_index(char character)
 static bool render_text_valid(const char *text)
 {
     if (text == NULL) return false;
+    /*
+     * Text is bounded before drawing. Unsupported bytes are rendered through
+     * the fallback glyph in glyph_index(), so UTF-8 names cannot abort Stage 1.
+     */
     for (size_t i = 0u; text[i] != '\0'; ++i) {
-        const unsigned char c = (unsigned char)text[i];
-        if (c < 0x20u || c > 0x7eu) return false;
+        if (i >= 112u) return false;
     }
     return true;
 }
@@ -714,7 +717,7 @@ static int render_welcome_window(
         ? input_status
         : (boot_active_app_id == 1001u &&
            boot_file_manager_snapshot_valid != 0
-            ? "LIVE VFS LISTING  •  ROOT-OWNED DISPLAY"
+            ? "LIVE VFS LISTING - ROOT-OWNED DISPLAY"
             : "PREVIEW ONLY PRESS LAUNCHER TO RETURN");
     if (draw_scaled_text(
             &screen_surface, footer,
