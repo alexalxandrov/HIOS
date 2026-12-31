@@ -122,6 +122,9 @@ static int boot_pointer_ready = -1;
 static uint32_t boot_active_app_id;
 static hios_file_manager_snapshot_t boot_file_manager_snapshot;
 static int boot_file_manager_snapshot_valid;
+static uint32_t boot_file_manager_selection;
+static hios_desktop_file_manager_action_t boot_file_manager_action;
+static int boot_file_manager_action_pending;
 static int32_t pointer_x, pointer_y;
 static int64_t pointer_x_16_16, pointer_y_16_16;
 static int pointer_caps_lock, pointer_caps_key_down;
@@ -534,12 +537,16 @@ static int render_welcome_window(
         (void)snprintf(files_subtitle, sizeof(files_subtitle),
                        "LIVE VFS: %.96s",
                        boot_file_manager_snapshot.current_path);
+        const uint32_t first_entry =
+            (boot_file_manager_selection / 3u) * 3u;
         for (size_t i = 0u; i < 3u; ++i) {
-            if (i < boot_file_manager_snapshot.entry_count) {
+            const uint32_t entry_index = first_entry + (uint32_t)i;
+            if (entry_index < boot_file_manager_snapshot.entry_count) {
                 const hios_file_manager_snapshot_entry_t *entry =
-                    &boot_file_manager_snapshot.entries[i];
+                    &boot_file_manager_snapshot.entries[entry_index];
                 (void)snprintf(files_title_text[i],
-                               sizeof(files_title_text[i]), "%.28s",
+                               sizeof(files_title_text[i]), "%c %.25s",
+                               entry_index == boot_file_manager_selection ? '>' : ' ',
                                entry->name);
                 (void)snprintf(files_line_text[i],
                                sizeof(files_line_text[i]), "%s %llu B",
@@ -717,7 +724,7 @@ static int render_welcome_window(
         ? input_status
         : (boot_active_app_id == 1001u &&
            boot_file_manager_snapshot_valid != 0
-            ? "LIVE VFS LISTING - ROOT-OWNED DISPLAY"
+            ? "UP/DOWN SELECT ENTER OPEN BACKSPACE UP F5 REFRESH ESC EXIT"
             : "PREVIEW ONLY PRESS LAUNCHER TO RETURN");
     if (draw_scaled_text(
             &screen_surface, footer,
@@ -1321,6 +1328,23 @@ static int set_active_app_preview(uint32_t app_id, uint32_t dock_id)
     return 0;
 }
 
+static int queue_file_manager_action(uint32_t opcode)
+{
+    if (boot_file_manager_snapshot_valid == 0 ||
+        boot_file_manager_action_pending != 0 ||
+        opcode < HIOS_DESKTOP_FILE_MANAGER_ACTION_REFRESH ||
+        opcode > HIOS_DESKTOP_FILE_MANAGER_ACTION_EXIT)
+        return -1;
+    if ((opcode == HIOS_DESKTOP_FILE_MANAGER_ACTION_ENTER ||
+         opcode == HIOS_DESKTOP_FILE_MANAGER_ACTION_READ) &&
+        boot_file_manager_selection >= boot_file_manager_snapshot.entry_count)
+        return -1;
+    boot_file_manager_action.opcode = opcode;
+    boot_file_manager_action.selected_index = boot_file_manager_selection;
+    boot_file_manager_action_pending = 1;
+    return 0;
+}
+
 int hios_desktop_boot_set_file_manager_snapshot(
     const hios_file_manager_snapshot_t *snapshot)
 {
@@ -1351,6 +1375,13 @@ int hios_desktop_boot_set_file_manager_snapshot(
     }
     memcpy(&boot_file_manager_snapshot, snapshot, sizeof(*snapshot));
     boot_file_manager_snapshot_valid = 1;
+    if (boot_file_manager_snapshot.entry_count == 0u) {
+        boot_file_manager_selection = 0u;
+    } else if (boot_file_manager_selection >=
+               boot_file_manager_snapshot.entry_count) {
+        boot_file_manager_selection =
+            boot_file_manager_snapshot.entry_count - 1u;
+    }
     puts("HIOS_DESKTOP_FILES_LIVE snapshot_valid=1 root_mediated_display=1");
     boot_window_visible = 1;
     boot_window_minimized = 0;
@@ -1363,6 +1394,17 @@ int hios_desktop_boot_set_file_manager_snapshot(
     if (redraw_desktop() != 0)
         return -1;
     return 0;
+}
+
+int hios_desktop_boot_take_file_manager_action(
+    hios_desktop_file_manager_action_t *action_out)
+{
+    if (action_out == NULL) return -1;
+    if (boot_file_manager_action_pending == 0) return 0;
+    *action_out = boot_file_manager_action;
+    memset(&boot_file_manager_action, 0, sizeof(boot_file_manager_action));
+    boot_file_manager_action_pending = 0;
+    return 1;
 }
 
 static int set_boot_window_zoomed(int zoomed)
@@ -1412,6 +1454,11 @@ static int handle_boot_window_pointer_down(int32_t x, int32_t y)
 
     switch (hit) {
     case HIOS_GFX_WINDOW_CHROME_HIT_CLOSE:
+        if (boot_active_app_id == 1001u &&
+            boot_file_manager_snapshot_valid != 0 &&
+            queue_file_manager_action(
+                HIOS_DESKTOP_FILE_MANAGER_ACTION_EXIT) != 0)
+            return -1;
         boot_window_visible = 0;
         boot_window_dragging = 0;
         boot_active_app_id = 0u;
@@ -1430,7 +1477,37 @@ static int handle_boot_window_pointer_down(int32_t x, int32_t y)
         boot_window_drag_offset_y = local_y;
         return 2; /* Drag start changes input state, not the rendered frame. */
     default:
-        return 0; /* The preview window body is intentionally non-interactive. */
+        if (boot_active_app_id == 1001u &&
+            boot_file_manager_snapshot_valid != 0) {
+            const int32_t titlebar =
+                (int32_t)HIOS_GFX_WINDOW_CHROME_DARK.titlebar_height;
+            const int32_t card_top = titlebar + 134;
+            const int32_t card_bottom = card_top + 118;
+            const int32_t content_width = (int32_t)boot_window_width - 80;
+            const int32_t card_gap = 14;
+            const int32_t card_width = (content_width - 2 * card_gap) / 3;
+            const int32_t card_left = 40;
+            if (local_y >= card_top && local_y < card_bottom &&
+                card_width > 0 && local_x >= card_left &&
+                local_x < card_left + 3 * card_width + 2 * card_gap) {
+                const uint32_t card = (uint32_t)(
+                    (local_x - card_left) / (card_width + card_gap));
+                const uint32_t index =
+                    (boot_file_manager_selection / 3u) * 3u + card;
+                if (index < boot_file_manager_snapshot.entry_count) {
+                    boot_file_manager_selection = index;
+                    const uint32_t action =
+                        boot_file_manager_snapshot.entries[index].node_type ==
+                            HIOS_FILE_MANAGER_NODE_DIRECTORY
+                        ? HIOS_DESKTOP_FILE_MANAGER_ACTION_ENTER
+                        : HIOS_DESKTOP_FILE_MANAGER_ACTION_READ;
+                    if (queue_file_manager_action(action) != 0)
+                        return -1;
+                    return 1;
+                }
+            }
+        }
+        return 0; /* Non-File-Manager window body remains non-interactive. */
     }
 }
 
@@ -1655,6 +1732,40 @@ int hios_desktop_boot_dispatch_input(const hios_input_event_t *event)
         return 0;
     }
     if (pressed == 0) return 0;
+
+    if (boot_active_app_id == 1001u &&
+        boot_file_manager_snapshot_valid != 0) {
+        if (usage == 0x52u || usage == 0x51u) {
+            if (boot_file_manager_snapshot.entry_count == 0u) return 0;
+            if (usage == 0x52u && boot_file_manager_selection > 0u)
+                --boot_file_manager_selection;
+            else if (usage == 0x51u &&
+                     boot_file_manager_selection + 1u <
+                         boot_file_manager_snapshot.entry_count)
+                ++boot_file_manager_selection;
+            return redraw_desktop();
+        }
+        if (usage == 0x28u) {
+            if (boot_file_manager_selection >=
+                boot_file_manager_snapshot.entry_count) return 0;
+            const uint32_t action =
+                boot_file_manager_snapshot.entries[
+                    boot_file_manager_selection].node_type ==
+                    HIOS_FILE_MANAGER_NODE_DIRECTORY
+                ? HIOS_DESKTOP_FILE_MANAGER_ACTION_ENTER
+                : HIOS_DESKTOP_FILE_MANAGER_ACTION_READ;
+            return queue_file_manager_action(action);
+        }
+        if (usage == 0x2au)
+            return queue_file_manager_action(
+                HIOS_DESKTOP_FILE_MANAGER_ACTION_PARENT);
+        if (usage == 0x3eu)
+            return queue_file_manager_action(
+                HIOS_DESKTOP_FILE_MANAGER_ACTION_REFRESH);
+        if (usage == 0x29u)
+            return queue_file_manager_action(
+                HIOS_DESKTOP_FILE_MANAGER_ACTION_EXIT);
+    }
 
     hios_gfx_desktop_key_t key = 0;
     switch (usage) {
