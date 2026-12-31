@@ -301,6 +301,32 @@ static void hios_vfs_service_reply_control(
         &status, &session, &mount_id, &rights);
 }
 
+static void hios_vfs_service_reply_join(
+    const hios_vfs_service_join_result_t *joined)
+{
+    if (joined == NULL || joined->scope_path_length == 0u ||
+        joined->scope_path_length > HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES)
+        return;
+
+    seL4_IPCBuffer *ipc =
+        (seL4_IPCBuffer *)(uintptr_t)HIOS_VFS_SERVICE_IPC_VADDR;
+    const size_t scope_length = joined->scope_path_length;
+    const size_t scope_words =
+        (scope_length + sizeof(seL4_Word) - 1u) / sizeof(seL4_Word);
+    memset(&ipc->msg[4], 0, (1u + scope_words) * sizeof(seL4_Word));
+    ipc->msg[4] = (seL4_Word)scope_length;
+    memcpy(&ipc->msg[5], joined->scope_path, scope_length);
+
+    seL4_Word status = HIOS_VFS_SERVICE_SESSION_OK;
+    seL4_Word session = (seL4_Word)joined->session;
+    seL4_Word mount_id = (seL4_Word)joined->mount_id;
+    seL4_Word rights = (seL4_Word)joined->rights;
+    seL4_ReplyWithMRs(seL4_MessageInfo_new(
+        HIOS_VFS_RPC_ENDPOINT_CONTROL_REPLY_LABEL, 0u, 0u,
+        (seL4_Word)(5u + scope_words)),
+        &status, &session, &mount_id, &rights);
+}
+
 static int hios_vfs_service_join_clients(
     hios_vfs_service_session_table_t *sessions,
     const uint64_t expected_badges[HIOS_VFS_SERVICE_CLIENTS],
@@ -362,11 +388,13 @@ static int hios_vfs_service_join_clients(
             hios_vfs_service_sessions_join(
                 sessions, badge, client_badge, page_slot, rights,
                 mount_id, scope_path, scope_length, &joined);
-        hios_vfs_service_reply_control(
-            (seL4_Word)status, (seL4_Word)joined.session,
-            (seL4_Word)joined.mount_id, (seL4_Word)joined.rights);
-        if (status != HIOS_VFS_SERVICE_SESSION_OK)
+        if (status == HIOS_VFS_SERVICE_SESSION_OK) {
+            hios_vfs_service_reply_join(&joined);
+        } else {
+            hios_vfs_service_reply_control(
+                (seL4_Word)status, 0u, 0u, 0u);
             return -4;
+        }
         joined_mask |= 1u << client_index;
         __asm__ volatile("mfence" ::: "memory");
     }
