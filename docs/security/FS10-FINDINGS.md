@@ -15,6 +15,10 @@ The following implementations are present on current `main` and were re-read at 
 
 - `bootstrap/child/payload.c` (1,082 lines) was fully reviewed. Its synchronous VFS `seL4_CallWithMRs` remains within the existing **HIOS-AUDIT-IPC-001 (Medium)** liveness finding; readiness and shutdown polling loops do not add an IPC-call deadline. No additional distinct memory-safety finding was recorded.
 
+## Additional build-verifier finding
+
+- **HIOS-AUDIT-GPT-ENTRY-GEOMETRY-001 — Low — OPEN.** `tools/verify_uefi_image.py` validates primary/backup GPT CRCs and equal array bytes but does not compare `entry_count` and `entry_size`. A primary header with 128 × 128-byte entries and backup header with 64 × 256-byte entries describe the same byte extent and could pass. Remediation in [PR #137](https://github.com/alexalxandrov/HIOS/pull/137) compares both fields and adds a crafted valid-CRC negative test. PR is open/unmerged; not FIX VERIFIED.
+
 ## New finding from the 2026-12-31 self-review
 
 - **HIOS-AUDIT-PATCH-ROOT-001 — Low — OPEN.** `tools/apply_sel4_x64_execute_patch.py` reads and writes fixed relative paths without rejecting symlink path components or proving resolved targets are beneath the supplied root. A malicious seL4 checkout can redirect writes outside that directory. Remediation proposed in [PR #135](https://github.com/alexalxandrov/HIOS/pull/135), currently open/unmerged; tests and CI are pending. Do not mark FIX VERIFIED.
@@ -23,7 +27,7 @@ The following implementations are present on current `main` and were re-read at 
 
 - Historical findings are carried forward from the fixed `39baddd...` audit baseline; exact current code blob SHA and coverage are recorded in `FS10-AUDIT-COVERAGE.csv`.
 - `HIOS-AUDIT-COVERAGE-002` duplicate-row defect is corrected in this branch's regenerated 267-row CSV; validation asserts unique paths and exact parity with the refreshed inventory.
-- The other Medium/Low and historical findings remain at their prior open/partial dispositions unless explicitly updated above. In particular: IPC liveness, kernel ELF W^X semantics, seL4 release authenticity, storage API aliasing, syscall-level rollback fault coverage, source provenance, and governance remain unresolved.
+- The other Medium/Low and historical findings remain at their prior open/partial dispositions unless explicitly updated above. PR #137 is the proposed GPT-verifier remediation. In particular: IPC liveness, kernel ELF W^X semantics, seL4 release authenticity, storage API aliasing, syscall-level rollback fault coverage, source provenance, and governance remain unresolved.
 - No Critical/High finding was recorded in the reviewed slices; this is not a negative finding about the 196 unreviewed candidate files.
 
 ---
