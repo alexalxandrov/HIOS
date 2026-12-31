@@ -91,6 +91,7 @@ Stable operation IDs:
 | 13 | Child CNode Delete |
 | 14 | Source Untyped Revoke |
 | 15 | Notification poll (`seL4_NBRecv`) |
+| 16 | TCB TLS-base setup (`seL4_TCB_SetTLSBase`) |
 
 The injector returns a synthetic error at the Bootstrap syscall boundary before invoking the selected seL4 operation (or before accepting a poll result). It does **not** modify seL4 kernel code and is not an internal kernel fault injector. It is compiled into the Bootstrap test build and disabled by default.
 
@@ -110,7 +111,7 @@ A failpoint marker by itself does not count as a pass.
 ## Host tests
 
 - `tests/c/hios_supervisor_ipc_test.c`: shared-page round trip, sequence progression, TSC deadline, bounded poll budget, wraparound, late/stale responses, badge validation, READY generation and poll failures.
-- `tests/c/hios_fault_injection_test.c`: one-shot matching, occurrence selection, unrelated operations, disabled mode and operation-name mapping.
+- `tests/c/hios_fault_injection_test.c`: one-shot matching, occurrence selection, unrelated operations, disabled mode and operation-name mapping, including operation 16 (`tcb_set_tls_base`).
 - Existing rollback-journal test remains under ASan/UBSan.
 - Existing Python suite remains part of the host workflow.
 
@@ -257,7 +258,7 @@ The current branch workflows are the source of truth for build/runtime claims:
 
 The resident Supervisor's own shared-page channel remains a separate control-plane protocol. For application-facing VFS/FS/Block requests, the owner approved a second bounded asynchronous contract. The current prototype is on `feature/fs09-async-rpc-contract-20261231`.
 
-- The VFS service receives a badge-aggregated request Notification; request badges are independent bits for the two fixed test clients.
+- The VFS service receives a badge-aggregated request Notification; request badges are independent bits for the two fixed test clients. Each service TCB gets its FS base through the separate `seL4_TCB_SetTLSBase` invocation: `seL4_TCB_WriteRegisters` is bounded to the first nine `UserContext` fields in this startup path and does not establish the TLS base.
 - Each client owns a distinct reply Notification object. The VFS service signals only the matching reply object after publishing transport status, response generation and request sequence; each client validates its own TSC deadline when it observes the reply.
 - Clients use Signal + Poll + Yield with both a finite poll budget and an invariant-TSC tick deadline. The configured value is ticks, **not milliseconds**; it is not a physical real-time guarantee.
 - A successful reply must match the per-client kernel badge, private page cookie, service generation and transport sequence. Stale/mismatched/late results quarantine the page and poison the client.
