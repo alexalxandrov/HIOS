@@ -165,6 +165,18 @@ The PM binding ledger activation gate now requires the VFS grant acknowledgement
 
 Regression coverage was added to `tests/c/hios_vfs_rpc_test.c` and `tests/c/hios_pm_vfs_binding_test.c`. This closes the policy-core mismatch between PM mount_scope and the prior mount-ID-only RPC grants; it does not yet implement the seL4 root→VFS join/revoke control message, per-instance shared-page mapping, or live dynamic client TCB. PM-3 remains OPEN until that integration and its QEMU/OVMF fault/restart tests pass.
 
+### PM-3 D3 — live Bootstrap/VFS JOIN and ordered REVOKE for two fixed test clients (2026-12-31)
+
+PR #165 now adds a live seL4 integration slice on top of D1 (privileged generation-bound binding ledger) and D2 (manifest-derived path-prefix policy):
+
+- Bootstrap creates two fixed test manifest entries, constructs two isolated child TCB/CSpace/VSpace instances and reserves their Process Manager records before VFS authority is granted.
+- Bootstrap creates distinct badged endpoint capabilities and maps one private shared page per client into the isolated VFS service VSpace. It prepares the privileged binding records only for the exact PM instance/generation in CONSTRUCTED state.
+- The root-only VFS control endpoint accepts JOIN requests from Bootstrap's unbadged control capability. The service validates the configured client badge/page/rights tuple, creates the path-scoped VFS session, and returns session, mount, rights and the accepted scope bytes.
+- The latest PR head changes the JOIN reply to echo the scope from the VFS server result through the IPC-buffer payload. Bootstrap validates the reply length, scope length and exact bytes against the requested trusted manifest scope before activating the PM binding. Invalid server-side JOIN results fail closed with an error reply. The host session-table test asserts the stored scope bytes.
+- Teardown suspends the exact test TCBs, advances the PM/binding state to QUIESCED, asks VFS to revoke each exact badge/session, and advances the binding only after the server acknowledges revocation. VFS session revocation closes owned handles; the fixed test then unmounts its namespace. Kernel endpoint/page and service-VSpace cleanup remains in Bootstrap's tracked cleanup path.
+
+**Acceptance boundary:** this is a live two-client seL4 integration prototype, not the completed general PM-3 contract. The VFS service still has exactly two compile-time clients, fixed badges and page slots; Bootstrap still creates only two VFS-client test manifests from the same service-test payload. The current test does not prove arbitrary registry-driven application count, repeated dynamic JOIN/REJOIN, the complete partial-JOIN rollback matrix, or a general application ABI. Do not infer those properties from the fixed harness. PM-3 remains OPEN pending general application-backed integration and exhaustive failure/restart tests. PM-4 and PM-5 remain separate open gates.
+
 ### PM-4 — File Manager application
 Port the UI-independent file-manager model behind a real app entry point, render a GUI surface through the existing display boundary, and connect it to the app's VFS session. Remove the hard-coded Files preview path only after the app launches and its VFS operations pass end-to-end tests.
 
