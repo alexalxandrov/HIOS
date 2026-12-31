@@ -1,3 +1,13 @@
+## 2026-12-31 — FS-10 self-review checkpoint (OPEN)
+
+- Current immutable main baseline: `5fdbb65d1fe7c21217b404014b384c05664d707c`; dedicated audit branch: `audit/fs10-self-review-20261231`.
+- PR #133 merged with fixes for freestanding memmove ordering, graphics popover bounds and bounded DesignWare I2C transfer cleanup. Exact PR-head Python, Graphics, Input, QEMU and OVMF checks passed. These are functional CI results, not independent remediation verification.
+- Current candidate coverage: 63 complete-file reviews / 16123 lines; 8 partial files / 7662 lines; 196 not reviewed. Zero FIX VERIFIED and zero AUDIT COMPLETE.
+- The audit is an AI self-review because no independent auditor is available. FS-10 remains OPEN / NOT COMPLETE. FS-09 remains PARTIAL; PR #134 is still a draft and is not merged.
+- Current evidence: [FS-10 self-review](security/FS10-INDEPENDENT-SECURITY-AUDIT.md), [findings register](security/FS10-FINDINGS.md), [coverage CSV](security/FS10-AUDIT-COVERAGE.csv), [refreshed inventory](security/REPOSITORY-AUDIT-INVENTORY-20261231.csv), [remediation plan](security/FS10-REMEDIATION-PLAN.md).
+
+---
+
 ## 2026-12-30 — owner architecture decisions: ADR-0002 and ADR-0006 ACCEPTED at direction level
 
 - The project owner accepted [ADR-0002](adr/0002-native-abi-ipc.md) as the HIOS-owned Native ABI / typed IPC / capability-authority architectural direction. Public ABI details, IPC wire formats, process/runtime contracts, timer/IRQ ownership and other detailed mechanisms remain open specifications.
