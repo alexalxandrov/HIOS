@@ -1,3 +1,15 @@
+## 2026-12-31 — FS-10 VFS/RPC review checkpoint 03; FS-09 PM-3/4/5 remain OPEN
+
+- FS-09 implementation review was performed against the owner-approved baseline `b79d382154677981e5ee42853df8c84082500dd1` and the active PM-3 PR #165 head `0f37c9eab094b0e803b58fd102cf1c9de269207b`.
+- PM-3 remains **OPEN**. PR #165 contains a generation-bound PM/VFS ledger and root-side JOIN/REVOKE plumbing, but its current runtime still binds two fixed service-role TCBs/pages/badges rather than arbitrary PM-launched applications. The baseline VFS policy also lacks an incarnation-bound session epoch; see HIOS-FS10-VFS-001.
+- PM-4 remains **OPEN**. The File Manager is a UI-independent state/model library over VFS RPC, not a registered native GUI application with its own PM-owned process and VFS session.
+- PM-5 remains **OPEN**. A real two-application lifecycle across VFS restart, stale-session invalidation, faults, resource exhaustion and rollback has not been qualified.
+- PR #165 exact-head checks at this checkpoint: Process Manager Metadata Host, Storage Host Core and Python host tests **PASS**; both Native x86_64 QEMU cold-boot runs **FAIL**; both UEFI/OVMF runs were still **IN PROGRESS** at the last status read. No failing QEMU gate is waived.
+- FS-10 remains **OPEN**. VFS review checkpoint 03 records 16 additional complete-file manual reads / 4,343 lines. Unique recorded review coverage is 26 files / 6,274 lines out of 273 inventory candidates; one new conditional lifecycle finding, HIOS-FS10-VFS-001 (P2), is OPEN. No audit sign-off is issued.
+- Full details: [FS-10 VFS review checkpoint](security/FS10-AI-LED-REVIEW-VFS-20261231.md), [findings register](security/FS10-FINDINGS-20261231.md), and [coverage ledger](security/AUDIT-COVERAGE.md).
+
+---
+
 ## 2026-12-31 — owner-approved FS-09 / FS-10 scope decisions
 
 **Decision baseline:** `main` commit `b79d382154677981e5ee42853df8c84082500dd1` (tree `856c7c63f1d97b1a408d3aa3662e6da2a1398b0c`). These decisions were supplied by the project owner on 2026-12-31.
