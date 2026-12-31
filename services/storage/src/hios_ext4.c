@@ -1888,7 +1888,10 @@ hios_ext4_status_t hios_ext4_journal_reader_build_recovery_snapshot(
         ext4_ranges_overlap(scan_workspace, scan_bytes,
                             reader, sizeof(*reader)) ||
         ext4_ranges_overlap(scan_workspace, scan_bytes,
-                            reader->workspace, reader->workspace_bytes))
+                            reader->workspace, reader->workspace_bytes) ||
+        ext4_ranges_overlap(scan_workspace, scan_bytes,
+                            reader->volume.device,
+                            sizeof(*reader->volume.device)))
         return HIOS_EXT4_BAD_ARGUMENT;
 
     memset(snapshot, 0, sizeof(*snapshot));
