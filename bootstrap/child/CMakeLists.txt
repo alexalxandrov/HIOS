@@ -102,7 +102,8 @@ set_property(SOURCE
     ../../services/vfs/src/hios_vfs_recovery_store.c
     ../../services/vfs/src/hios_vfs_recovery_capture.c
     ../../services/vfs/src/hios_vfs_recovery_replay.c
-    APPEND PROPERTY COMPILE_OPTIONS "-Oz" "-fomit-frame-pointer")
+    APPEND PROPERTY COMPILE_OPTIONS "-Oz" "-fomit-frame-pointer"
+        "-fno-inline" "-fno-ipa-cp-clone")
 target_link_options(hios-child-payload PRIVATE
     -flto -Oz
     -nostdlib -static -no-pie
