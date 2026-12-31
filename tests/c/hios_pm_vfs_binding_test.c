@@ -1,5 +1,6 @@
 /* Host tests for the privileged PM↔VFS session/capability binding ledger. SPDX-License-Identifier: MIT. */
 #include "hios_pm_vfs_binding.h"
+#include "hios_sha256.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -28,8 +29,8 @@ static hios_pm_app_manifest_t make_app(
     app.max_instances = 2u;
     app.image_bytes = image;
     app.image_size = sizeof(image_a);
-    for (size_t i = 0u; i < HIOS_PM_IMAGE_SHA256_BYTES; ++i)
-        app.image_sha256[i] = (uint8_t)(i + id + 1u);
+    if (hios_sha256_digest(image, app.image_size, app.image_sha256) != 0)
+        memset(app.image_sha256, 0, sizeof(app.image_sha256));
     (void)snprintf(app.label, sizeof(app.label), "App%u", id);
     if (scope != NULL)
         (void)snprintf(app.mount_scope, sizeof(app.mount_scope), "%s", scope);
