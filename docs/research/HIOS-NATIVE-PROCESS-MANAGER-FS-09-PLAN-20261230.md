@@ -148,3 +148,18 @@ FS-09 is not complete until the native app is actually launched in isolation, th
 ## 9. Owner acceptance record
 
 The HIOS project owner approved this implementation direction on 2026-12-30 in conversation. The exact contracts, state encoding, ELF image format details, slot layout, IPC wire structures and public APIs remain subject to implementation review, security review and further owner acceptance where necessary.
+
+## 10. Owner-approved asynchronous RPC lifecycle contract — 2026-12-31
+
+The project owner approved the following contract for VFS/FS/Block request lifecycles:
+
+1. Publish a request in the client's private shared page and wake the service through a non-blocking request Notification.
+2. Use a separate reply Notification per client; the server publishes response status, generation, sequence and payload before signaling the matching client's reply object.
+3. Every request carries service generation, monotonically increasing transport sequence and an absolute deadline in invariant-TSC ticks.
+4. A timeout returns `HIOS_VFS_RPC_TIMEOUT`, but elapsed time is not cancellation. The shared page and its capability/session state are quarantined and cannot be reused until Supervisor-confirmed quiescence/teardown or confirmed completion.
+5. Replies must match the expected reply badge, service generation and request sequence. Late, stale or mismatched responses fail closed.
+6. An unrecoverable timeout/stale-response path faults the VFS service in the Supervisor state model, revokes endpoint descendants and sessions, retires server-owned handles, invalidates the generation, and only then allows a fresh grant.
+
+The first implementation prototype is recorded in [the FS-09 asynchronous VFS client checkpoint](HIOS-FS-09-VFS-CLIENT-20261230.md) and uses a fixed two-client integration harness. It is not yet the persistent/joinable service described by PM-3. The current prototype validates host-side transport framing and quarantine; exact-head QEMU/OVMF is still required to verify the live seL4 capability wiring and boot-time integration.
+
+**Important:** deadline expiration is a notification to the control plane, not proof that the child stopped executing or that the server did not consume the operation. No request page, endpoint cap, session token, file handle or memory backing is recycled solely because a timer elapsed. The first production-grade implementation must explicitly confirm the owning TCB is stopped, revoke child endpoint descendants, retire server-owned handles, invalidate the generation and clean its mapped aliases before reuse.

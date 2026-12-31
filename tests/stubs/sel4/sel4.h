@@ -1,4 +1,4 @@
-/* Minimal seL4 ABI shim for host-only transport tests. SPDX-License-Identifier: MIT. */
+/* Minimal seL4 ABI shim for host-only asynchronous transport tests. SPDX-License-Identifier: MIT. */
 #ifndef HIOS_TEST_SEL4_H
 #define HIOS_TEST_SEL4_H
 #include <stdint.h>
@@ -23,8 +23,7 @@ static inline seL4_Word seL4_MessageInfo_get_length(seL4_MessageInfo_t info)
 static inline seL4_Word seL4_MessageInfo_get_extraCaps(seL4_MessageInfo_t info)
 { return info.extra_caps; }
 #define seL4_Null ((seL4_Word *)0)
-seL4_MessageInfo_t seL4_CallWithMRs(
-    seL4_CPtr endpoint, seL4_MessageInfo_t request,
-    seL4_Word *mr0, seL4_Word *mr1,
-    seL4_Word *mr2, seL4_Word *mr3);
+void seL4_Signal(seL4_CPtr notification);
+seL4_MessageInfo_t seL4_Poll(seL4_CPtr notification, seL4_Word *sender);
+void seL4_Yield(void);
 #endif

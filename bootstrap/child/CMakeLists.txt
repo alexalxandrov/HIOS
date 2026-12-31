@@ -20,7 +20,7 @@ add_executable(hios-child-payload payload.c hios_supervisor_state.c hios_vfs_ser
     ../../services/vfs/src/hios_vfs_recovery_capture.c
     ../../services/vfs/src/hios_vfs_recovery_replay.c)
 
-# Keep the freestanding VFS child inside its fixed 24-page RX window. These
+# Keep the freestanding VFS child inside its fixed 25-page RX window after the entry page (26 RX pages total). These
 # two paths contain the new snapshot-store probe/API and may use size
 # optimization even in the DEBUG profile; debug symbols and frame pointers
 # remain enabled by the target profile.

@@ -11,6 +11,9 @@
 #define HIOS_VFS_SERVICE_CNODE_RADIX 4u
 #define HIOS_VFS_SERVICE_ENDPOINT_SLOT 1u
 #define HIOS_VFS_SERVICE_FS_ENDPOINT_SLOT 7u
+#define HIOS_VFS_SERVICE_REQUEST_NOTIFICATION_SLOT 8u
+#define HIOS_VFS_SERVICE_REPLY_NOTIFICATION_1_SLOT 9u
+#define HIOS_VFS_SERVICE_REPLY_NOTIFICATION_2_SLOT 10u
 #define HIOS_VFS_SERVICE_FS_SHARED_VADDR ((uintptr_t)0x00723000u)
 #define HIOS_VFS_SERVICE_SHARED_VADDR ((seL4_Word)0x00720000u)
 #define HIOS_VFS_SERVICE_SHARED_VADDR_2 ((seL4_Word)0x00721000u)
@@ -21,6 +24,9 @@
 #define HIOS_VFS_SERVICE_CLIENTS 2u
 #define HIOS_VFS_SERVICE_REQUESTS_PER_CLIENT (HIOS_VFS_RPC_ENDPOINT_REQUESTS + 1u)
 #define HIOS_VFS_SERVICE_CAP_TAG_ENDPOINT 4u
+#define HIOS_VFS_SERVICE_REQUEST_BADGE_1 UINT64_C(1)
+#define HIOS_VFS_SERVICE_REQUEST_BADGE_2 UINT64_C(2)
+#define HIOS_VFS_SERVICE_REQUEST_BADGE_MASK UINT64_C(3)
 #define HIOS_VFS_SERVICE_REQUESTS (HIOS_VFS_SERVICE_REQUESTS_PER_CLIENT * HIOS_VFS_SERVICE_CLIENTS)
 
 typedef struct {
@@ -166,16 +172,25 @@ static int hios_vfs_service_cspace_valid(seL4_Word fs_session)
          slot < (1u << HIOS_VFS_SERVICE_CNODE_RADIX); ++slot) {
         const seL4_Uint32 actual =
             seL4_DebugCapIdentify((seL4_CPtr)slot);
-        const seL4_Uint32 expected =
-            (slot == HIOS_VFS_SERVICE_ENDPOINT_SLOT ||
-             (fs_session != 0u && slot == HIOS_VFS_SERVICE_FS_ENDPOINT_SLOT))
-                ? HIOS_VFS_SERVICE_CAP_TAG_ENDPOINT : 0u;
-        if (actual != expected) return 0;
+        if (slot == HIOS_VFS_SERVICE_ENDPOINT_SLOT ||
+            (fs_session != 0u && slot == HIOS_VFS_SERVICE_FS_ENDPOINT_SLOT)) {
+            if (actual != HIOS_VFS_SERVICE_CAP_TAG_ENDPOINT) return 0;
+        } else if (slot >= HIOS_VFS_SERVICE_REQUEST_NOTIFICATION_SLOT &&
+                   slot <= HIOS_VFS_SERVICE_REPLY_NOTIFICATION_2_SLOT) {
+            /* Notification caps are distinct objects: one request waiter and
+             * one reply signaler for each client. */
+            if (actual == 0u || actual == HIOS_VFS_SERVICE_CAP_TAG_ENDPOINT)
+                return 0;
+        } else if (actual != 0u) {
+            return 0;
+        }
     }
     return 1;
 }
 
 static hios_vfs_rpc_shared_page_t *hios_vfs_service_shared_pages[HIOS_VFS_SERVICE_CLIENTS];
+
+extern uint64_t hios_supervisor_child_read_tsc(void);
 
 static void hios_vfs_service_fail(
     hios_vfs_rpc_shared_page_t *shared, int32_t status)
@@ -282,6 +297,15 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
     hios_vfs_service_shared_pages[0] = shared[0];
     hios_vfs_service_shared_pages[1] = shared[1];
     for (size_t i = 0; i < HIOS_VFS_SERVICE_CLIENTS; ++i) {
+        shared[i]->service_generation = (uint64_t)generation;
+        shared[i]->request_sequence = 0u;
+        shared[i]->request_generation = 0u;
+        shared[i]->request_deadline_ticks = 0u;
+        shared[i]->response_sequence = 0u;
+        shared[i]->response_generation = 0u;
+        shared[i]->request_state = HIOS_VFS_RPC_REQUEST_IDLE;
+        shared[i]->quarantined = 0u;
+        shared[i]->quarantine_reason = 0u;
         shared[i]->transport_status = 0;
         __asm__ volatile("mfence" ::: "memory");
         shared[i]->reserved = HIOS_VFS_RPC_SERVER_STARTING_MARKER;
@@ -360,62 +384,87 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
     __asm__ volatile("mfence" ::: "memory");
     int result = 0;
     uint32_t request_counts[HIOS_VFS_SERVICE_CLIENTS] = {0u, 0u};
-    for (uint32_t request_index = 0;
-         request_index < HIOS_VFS_SERVICE_REQUESTS; ++request_index) {
-        seL4_Word badge = 0u;
-        seL4_Word mr0 = 0u, mr1 = 0u, mr2 = 0u, mr3 = 0u;
-        const seL4_MessageInfo_t request = seL4_RecvWithMRs(
-            HIOS_VFS_SERVICE_ENDPOINT_SLOT, &badge, &mr0, &mr1, &mr2, &mr3);
+    uint64_t last_transport_sequence[HIOS_VFS_SERVICE_CLIENTS] = {0u, 0u};
+    uint32_t requests_processed = 0u;
+    while (requests_processed < HIOS_VFS_SERVICE_REQUESTS) {
+        seL4_Word request_badges = 0u;
+        (void)seL4_Wait(
+            HIOS_VFS_SERVICE_REQUEST_NOTIFICATION_SLOT, &request_badges);
+        if (request_badges == 0u ||
+            ((uint64_t)request_badges & ~HIOS_VFS_SERVICE_REQUEST_BADGE_MASK) != 0u)
+            hios_vfs_service_fail(shared[0], -1008);
 
-        const uint32_t client_index =
-            badge == HIOS_VFS_SERVICE_CLIENT_BADGE ? 0u :
-            badge == HIOS_VFS_SERVICE_CLIENT_2_BADGE ? 1u : HIOS_VFS_SERVICE_CLIENTS;
-        if (client_index >= HIOS_VFS_SERVICE_CLIENTS ||
-            request_counts[client_index] >= HIOS_VFS_SERVICE_REQUESTS_PER_CLIENT)
-            hios_vfs_service_fail(shared[0], -1006);
-        hios_vfs_rpc_shared_page_t *page = shared[client_index];
+        for (uint32_t client_index = 0u;
+             client_index < HIOS_VFS_SERVICE_CLIENTS; ++client_index) {
+            const seL4_Word expected_badge = client_index == 0u
+                ? (seL4_Word)HIOS_VFS_SERVICE_REQUEST_BADGE_1
+                : (seL4_Word)HIOS_VFS_SERVICE_REQUEST_BADGE_2;
+            if (((uint64_t)request_badges & (uint64_t)expected_badge) == 0u)
+                continue;
 
-        hios_vfs_rpc_status_t rpc_status = HIOS_VFS_RPC_BAD_ENVELOPE;
-        const uint64_t received_progress = UINT64_C(0x300000000) |
-            ((uint64_t)request_counts[0] << 16) |
-            (uint64_t)request_counts[1];
-        shared[0]->legacy[6] = received_progress;
-        shared[1]->legacy[6] = received_progress;
-        __asm__ volatile("mfence" ::: "memory");
+            if (request_counts[client_index] >=
+                HIOS_VFS_SERVICE_REQUESTS_PER_CLIENT)
+                hios_vfs_service_fail(shared[client_index], -1006);
+            hios_vfs_rpc_shared_page_t *page = shared[client_index];
+            const uint64_t transport_sequence = page->request_sequence;
+            const uint64_t now_ticks = hios_supervisor_child_read_tsc();
 
-        if (seL4_MessageInfo_get_label(request) == HIOS_VFS_RPC_ENDPOINT_REQUEST_LABEL &&
-            seL4_MessageInfo_get_length(request) == 0u &&
-            seL4_MessageInfo_get_extraCaps(request) == 0u) {
+            if (page->request_generation != (uint64_t)generation ||
+                transport_sequence == 0u ||
+                transport_sequence <= last_transport_sequence[client_index] ||
+                page->quarantined != 0u ||
+                page->request_state != HIOS_VFS_RPC_REQUEST_PUBLISHED) {
+                hios_vfs_service_fail(page, -1009);
+            }
+            last_transport_sequence[client_index] = transport_sequence;
+
+            hios_vfs_rpc_status_t rpc_status = HIOS_VFS_RPC_BAD_ENVELOPE;
+            if (!hios_vfs_rpc_deadline_is_within_window(
+                    now_ticks, page->request_deadline_ticks)) {
+                /* The deadline is client-writable metadata. Reject an expired
+                 * or excessively distant deadline before dispatch, otherwise
+                 * an untrusted client could reserve unbounded server work. */
+                rpc_status = HIOS_VFS_RPC_BAD_ENVELOPE;
+            } else {
+                __asm__ volatile("mfence" ::: "memory");
+                rpc_status = hios_vfs_rpc_dispatch(
+                    &hios_vfs_service_rpc,
+                    client_index == 0u
+                        ? HIOS_VFS_SERVICE_CLIENT_BADGE
+                        : HIOS_VFS_SERVICE_CLIENT_2_BADGE,
+                    &page->request, &page->response);
+                /* A dispatch may finish after the caller's deadline. It has
+                 * consumed authority and is not safe to retry: quarantine. */
+                if (!hios_vfs_rpc_deadline_is_within_window(
+                        hios_supervisor_child_read_tsc(),
+                        page->request_deadline_ticks))
+                    rpc_status = HIOS_VFS_RPC_TIMEOUT;
+            }
+
+            page->transport_status = (int32_t)rpc_status;
+            page->response_generation = (uint64_t)generation;
+            page->response_sequence = transport_sequence;
+            shared[0]->legacy[6] = UINT64_C(0x400000000) |
+                ((uint64_t)(request_counts[0] + (client_index == 0u)) << 16) |
+                (uint64_t)(request_counts[1] + (client_index == 1u));
+            shared[1]->legacy[6] = shared[0]->legacy[6];
             __asm__ volatile("mfence" ::: "memory");
-            rpc_status = hios_vfs_rpc_dispatch(
-                &hios_vfs_service_rpc, (uint64_t)badge,
-                &page->request, &page->response);
-        } else {
-            memset(&page->response, 0, sizeof(page->response));
-            page->response.magic = HIOS_VFS_RPC_MAGIC;
-            page->response.version = HIOS_VFS_RPC_VERSION;
-            page->response.status = HIOS_VFS_RPC_BAD_ENVELOPE;
+            seL4_Signal(client_index == 0u
+                ? HIOS_VFS_SERVICE_REPLY_NOTIFICATION_1_SLOT
+                : HIOS_VFS_SERVICE_REPLY_NOTIFICATION_2_SLOT);
+
+            const hios_vfs_rpc_status_t expected =
+                request_counts[client_index] + 1u ==
+                    HIOS_VFS_RPC_ENDPOINT_REQUESTS
+                    ? HIOS_VFS_RPC_REPLAY :
+                request_counts[client_index] ==
+                    HIOS_VFS_RPC_ENDPOINT_REQUESTS
+                    ? HIOS_VFS_RPC_UNAUTHORIZED : HIOS_VFS_RPC_OK;
+            if (rpc_status != expected) result = -1;
+            request_counts[client_index]++;
+            requests_processed++;
         }
-
-        page->transport_status = (int32_t)rpc_status;
-        shared[0]->legacy[6] = UINT64_C(0x400000000) |
-            ((uint64_t)(request_counts[0] + (client_index == 0u)) << 16) |
-            (uint64_t)(request_counts[1] + (client_index == 1u));
-        shared[1]->legacy[6] = shared[0]->legacy[6];
-        __asm__ volatile("mfence" ::: "memory");
-        seL4_ReplyWithMRs(seL4_MessageInfo_new(
-            HIOS_VFS_RPC_ENDPOINT_REPLY_LABEL, 0, 0, 0),
-            seL4_Null, seL4_Null, seL4_Null, seL4_Null);
-
-        const hios_vfs_rpc_status_t expected =
-            request_counts[client_index] + 1u == HIOS_VFS_RPC_ENDPOINT_REQUESTS
-                ? HIOS_VFS_RPC_REPLAY :
-            request_counts[client_index] == HIOS_VFS_RPC_ENDPOINT_REQUESTS
-                ? HIOS_VFS_RPC_UNAUTHORIZED : HIOS_VFS_RPC_OK;
-        if (rpc_status != expected) result = -1;
-        request_counts[client_index]++;
     }
-
     if (request_counts[0] != HIOS_VFS_SERVICE_REQUESTS_PER_CLIENT ||
         request_counts[1] != HIOS_VFS_SERVICE_REQUESTS_PER_CLIENT)
         result = -1;

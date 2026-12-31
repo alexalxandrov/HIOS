@@ -1,12 +1,15 @@
-/* Host tests for the actual seL4 VFS Call/Reply adapter. SPDX-License-Identifier: MIT. */
+/* Host tests for the asynchronous seL4 VFS Notification adapter. SPDX-License-Identifier: MIT. */
 #include "hios_vfs_rpc_sel4_transport.h"
 
 #include <stdio.h>
 #include <string.h>
 
-#define TEST_ENDPOINT ((seL4_CPtr)0x55u)
+#define TEST_REQUEST_NOTIFICATION ((seL4_CPtr)0x55u)
+#define TEST_REPLY_NOTIFICATION ((seL4_CPtr)0x66u)
+#define TEST_REPLY_BADGE ((seL4_Word)0xb221u)
 #define TEST_BADGE UINT64_C(0xb22)
 #define TEST_COOKIE UINT64_C(0x564653434c493031)
+#define TEST_GENERATION UINT64_C(9)
 
 typedef struct { const char *bytes; size_t length; } fixture_t;
 
@@ -14,43 +17,57 @@ static hios_vfs_rpc_server_t *fake_server;
 static volatile hios_vfs_rpc_shared_page_t *fake_page;
 static uint64_t fake_badge;
 static uint32_t fake_calls;
-static uint8_t fake_bad_reply;
+static uint8_t fake_no_reply;
+static uint8_t fake_badge_mismatch;
 static uint8_t fake_end_service;
+static uint8_t fake_reply_pending;
+static seL4_Word fake_reply_badge;
 
 static unsigned checks;
 #define CHECK(x) do { \
     ++checks; \
     if (!(x)) { \
-        fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); \
+        fprintf(stderr, "FAIL %s:%d: %s\\n", __FILE__, __LINE__, #x); \
         return 1; \
     } \
 } while (0)
 
-seL4_MessageInfo_t seL4_CallWithMRs(
-    seL4_CPtr endpoint, seL4_MessageInfo_t request,
-    seL4_Word *mr0, seL4_Word *mr1,
-    seL4_Word *mr2, seL4_Word *mr3)
+void seL4_Signal(seL4_CPtr notification)
 {
-    (void)mr0; (void)mr1; (void)mr2; (void)mr3;
-    if (endpoint != TEST_ENDPOINT ||
-        request.label != HIOS_VFS_RPC_ENDPOINT_REQUEST_LABEL ||
-        request.length != 0u || request.extra_caps != 0u ||
+    if (notification != TEST_REQUEST_NOTIFICATION ||
         fake_server == NULL || fake_page == NULL)
-        return seL4_MessageInfo_new(UINT64_C(0xdead), 0u, 0u, 0u);
+        return;
 
     ++fake_calls;
+    if (fake_no_reply != 0u) return;
+
     const hios_vfs_rpc_status_t status = hios_vfs_rpc_dispatch(
         fake_server, fake_badge,
         (const hios_vfs_rpc_request_t *)(const void *)&fake_page->request,
         (hios_vfs_rpc_response_t *)(void *)&fake_page->response);
     fake_page->transport_status = (int32_t)status;
+    fake_page->response_generation = fake_page->service_generation;
+    fake_page->response_sequence = fake_page->request_sequence;
     if (fake_end_service != 0u)
         fake_page->reserved = HIOS_VFS_RPC_SERVER_DONE_MARKER;
-    if (fake_bad_reply != 0u)
-        return seL4_MessageInfo_new(UINT64_C(0xdead), 0u, 0u, 0u);
-    return seL4_MessageInfo_new(
-        HIOS_VFS_RPC_ENDPOINT_REPLY_LABEL, 0u, 0u, 0u);
+    fake_reply_badge = fake_badge_mismatch != 0u
+        ? (seL4_Word)0xc441u : TEST_REPLY_BADGE;
+    fake_reply_pending = 1u;
 }
+
+seL4_MessageInfo_t seL4_Poll(
+    seL4_CPtr notification, seL4_Word *sender)
+{
+    if (sender == NULL) return seL4_MessageInfo_new(0u, 0u, 0u, 0u);
+    *sender = 0u;
+    if (notification == TEST_REPLY_NOTIFICATION && fake_reply_pending != 0u) {
+        *sender = fake_reply_badge;
+        fake_reply_pending = 0u;
+    }
+    return seL4_MessageInfo_new(0u, 0u, 0u, 0u);
+}
+
+void seL4_Yield(void) { }
 
 static hios_vfs_status_t fixture_stat(
     void *context, const char *path, size_t length, hios_vfs_node_t *node)
@@ -121,18 +138,52 @@ static int setup(
     memset(page, 0, sizeof(*page));
     page->session = *session;
     page->page_cookie = TEST_COOKIE;
+    page->service_generation = TEST_GENERATION;
     page->transport_status = (int32_t)HIOS_VFS_RPC_OK;
     page->reserved = HIOS_VFS_RPC_SERVER_ACTIVE_MARKER;
     fake_server = server;
     fake_page = page;
     fake_badge = TEST_BADGE;
     fake_calls = 0u;
-    fake_bad_reply = 0u;
+    fake_no_reply = 0u;
+    fake_badge_mismatch = 0u;
     fake_end_service = 0u;
+    fake_reply_pending = 0u;
+    fake_reply_badge = 0u;
     return 0;
 }
 
-static int test_seL4_rpc_round_trip(void)
+static hios_vfs_rpc_status_t init_client(
+    hios_vfs_rpc_client_t *client,
+    hios_vfs_rpc_sel4_transport_t *transport,
+    hios_vfs_rpc_shared_page_t *page)
+{
+    return hios_vfs_rpc_sel4_client_init(
+        client, transport,
+        TEST_REQUEST_NOTIFICATION, TEST_REPLY_NOTIFICATION,
+        TEST_REPLY_BADGE, TEST_GENERATION, page);
+}
+
+static int test_request_deadline_window_is_bounded(void)
+{
+    const uint64_t now = UINT64_C(100);
+    CHECK(hios_vfs_rpc_deadline_is_within_window(
+        now, now + HIOS_VFS_RPC_TIMEOUT_TICKS));
+    CHECK(hios_vfs_rpc_deadline_is_within_window(now, now + 1u));
+    CHECK(!hios_vfs_rpc_deadline_is_within_window(now, now));
+    CHECK(!hios_vfs_rpc_deadline_is_within_window(now, now - 1u));
+    CHECK(!hios_vfs_rpc_deadline_is_within_window(
+        now, now + HIOS_VFS_RPC_TIMEOUT_TICKS + 1u));
+    CHECK(!hios_vfs_rpc_deadline_is_within_window(
+        now, now + UINT64_C(0x8000000000000001)));
+
+    const uint64_t near_wrap = UINT64_MAX - 2u;
+    CHECK(hios_vfs_rpc_deadline_is_within_window(
+        near_wrap, near_wrap + 5u));
+    return 0;
+}
+
+static int test_async_round_trip(void)
 {
     fixture_t fixture = {"hello", 5u};
     hios_vfs_namespace_t ns;
@@ -149,9 +200,10 @@ static int test_seL4_rpc_round_trip(void)
     size_t bytes_read = 0u;
 
     CHECK(setup(&fixture, &ns, &mount_id, &server, &session, &page) == 0);
-    CHECK(hios_vfs_rpc_sel4_client_init(
-        &client, &transport, TEST_ENDPOINT, &page) == HIOS_VFS_RPC_OK);
-    CHECK(transport.session == session && transport.page_cookie == TEST_COOKIE);
+    CHECK(init_client(&client, &transport, &page) == HIOS_VFS_RPC_OK);
+    CHECK(transport.session == session &&
+          transport.page_cookie == TEST_COOKIE &&
+          transport.service_generation == TEST_GENERATION);
 
     CHECK(hios_vfs_rpc_client_stat(
         &client, "/hello.txt", 10u, &node, &operation_status) ==
@@ -170,6 +222,9 @@ static int test_seL4_rpc_round_trip(void)
     CHECK(hios_vfs_rpc_client_close(
         &client, file, &operation_status) == HIOS_VFS_RPC_OK);
     CHECK(operation_status == HIOS_VFS_OK && fake_calls == 4u);
+    CHECK(page.request_sequence == 4u && page.response_sequence == 4u);
+    CHECK(page.request_state == HIOS_VFS_RPC_REQUEST_IDLE &&
+          page.quarantined == 0u);
     CHECK(hios_vfs_rpc_client_retire(&client) == HIOS_VFS_RPC_OK);
     hios_vfs_rpc_sel4_client_retire(&transport);
     CHECK(hios_vfs_rpc_revoke_client(&server, session) == HIOS_VFS_OK);
@@ -177,7 +232,7 @@ static int test_seL4_rpc_round_trip(void)
     return 0;
 }
 
-static int test_bad_reply_and_stale_page_fail_closed(void)
+static int test_bad_reply_and_stale_page_quarantine(void)
 {
     fixture_t fixture = {"hello", 5u};
     hios_vfs_namespace_t ns;
@@ -191,29 +246,19 @@ static int test_bad_reply_and_stale_page_fail_closed(void)
     hios_vfs_status_t operation_status = HIOS_VFS_IO_ERROR;
 
     CHECK(setup(&fixture, &ns, &mount_id, &server, &session, &page) == 0);
-    CHECK(hios_vfs_rpc_sel4_client_init(
-        &client, &transport, TEST_ENDPOINT, &page) == HIOS_VFS_RPC_OK);
-    fake_bad_reply = 1u;
+    CHECK(init_client(&client, &transport, &page) == HIOS_VFS_RPC_OK);
+    fake_badge_mismatch = 1u;
     const uint32_t before_bad_reply = fake_calls;
     CHECK(hios_vfs_rpc_client_stat(
         &client, "/hello.txt", 10u, &node, &operation_status) ==
-        HIOS_VFS_RPC_BAD_ENVELOPE);
+        HIOS_VFS_RPC_STALE_RESPONSE);
     CHECK(client.active == 0u && fake_calls == before_bad_reply + 1u);
-    CHECK(hios_vfs_rpc_client_stat(
-        &client, "/hello.txt", 10u, &node, &operation_status) ==
-        HIOS_VFS_RPC_BAD_ARGUMENT);
-    CHECK(fake_calls == before_bad_reply + 1u);
-    CHECK(hios_vfs_rpc_client_retire(&client) == HIOS_VFS_RPC_OK);
-
-    fake_bad_reply = 0u;
+    CHECK(page.quarantined == 1u &&
+          page.request_state == HIOS_VFS_RPC_REQUEST_TIMED_OUT);
     CHECK(hios_vfs_rpc_sel4_client_init(
-        &client, &transport, TEST_ENDPOINT, &page) == HIOS_VFS_RPC_OK);
-    page.page_cookie ^= 1u;
-    const uint32_t before_stale = fake_calls;
-    CHECK(hios_vfs_rpc_client_stat(
-        &client, "/hello.txt", 10u, &node, &operation_status) ==
-        HIOS_VFS_RPC_UNAUTHORIZED);
-    CHECK(client.active == 0u && fake_calls == before_stale);
+        &client, &transport, TEST_REQUEST_NOTIFICATION,
+        TEST_REPLY_NOTIFICATION, TEST_REPLY_BADGE, TEST_GENERATION, &page) ==
+        HIOS_VFS_RPC_BAD_ARGUMENT);
     CHECK(hios_vfs_rpc_client_retire(&client) == HIOS_VFS_RPC_OK);
     hios_vfs_rpc_sel4_client_retire(&transport);
 
@@ -222,7 +267,48 @@ static int test_bad_reply_and_stale_page_fail_closed(void)
     return 0;
 }
 
-static int test_init_rejects_overlapping_objects(void)
+static int test_timeout_quarantines_shared_page(void)
+{
+    fixture_t fixture = {"hello", 5u};
+    hios_vfs_namespace_t ns;
+    hios_vfs_mount_id_t mount_id = 0u;
+    hios_vfs_rpc_server_t server;
+    hios_vfs_rpc_session_t session = 0u;
+    hios_vfs_rpc_shared_page_t page;
+    hios_vfs_rpc_sel4_transport_t transport;
+    hios_vfs_rpc_client_t client;
+    hios_vfs_node_t node = {0};
+    hios_vfs_status_t operation_status = HIOS_VFS_IO_ERROR;
+
+    CHECK(setup(&fixture, &ns, &mount_id, &server, &session, &page) == 0);
+    CHECK(init_client(&client, &transport, &page) == HIOS_VFS_RPC_OK);
+    fake_no_reply = 1u;
+    transport.timeout_ticks = 1u;
+    transport.max_polls = 8u;
+    CHECK(hios_vfs_rpc_client_stat(
+        &client, "/hello.txt", 10u, &node, &operation_status) ==
+        HIOS_VFS_RPC_TIMEOUT);
+    CHECK(client.active == 0u && transport.quarantined == 1u);
+    CHECK(page.quarantined == 1u &&
+          page.request_state == HIOS_VFS_RPC_REQUEST_TIMED_OUT);
+    const uint32_t before = fake_calls;
+    CHECK(hios_vfs_rpc_client_stat(
+        &client, "/hello.txt", 10u, &node, &operation_status) ==
+        HIOS_VFS_RPC_BAD_ARGUMENT);
+    CHECK(fake_calls == before);
+    CHECK(hios_vfs_rpc_client_retire(&client) == HIOS_VFS_RPC_OK);
+    hios_vfs_rpc_sel4_client_retire(&transport);
+    CHECK(hios_vfs_rpc_sel4_client_init(
+        &client, &transport, TEST_REQUEST_NOTIFICATION,
+        TEST_REPLY_NOTIFICATION, TEST_REPLY_BADGE, TEST_GENERATION, &page) ==
+        HIOS_VFS_RPC_BAD_ARGUMENT);
+
+    CHECK(hios_vfs_rpc_revoke_client(&server, session) == HIOS_VFS_OK);
+    CHECK(hios_vfs_namespace_unmount(&ns, mount_id) == HIOS_VFS_OK);
+    return 0;
+}
+
+static int test_stale_service_generation_and_overlap_rejected(void)
 {
     union {
         hios_vfs_rpc_shared_page_t page;
@@ -233,11 +319,14 @@ static int test_init_rejects_overlapping_objects(void)
     memset(&client, 0, sizeof(client));
     shared_transport.page.session = 1u;
     shared_transport.page.page_cookie = TEST_COOKIE;
+    shared_transport.page.service_generation = TEST_GENERATION;
     shared_transport.page.transport_status = (int32_t)HIOS_VFS_RPC_OK;
     shared_transport.page.reserved = HIOS_VFS_RPC_SERVER_ACTIVE_MARKER;
     CHECK(hios_vfs_rpc_sel4_client_init(
-        &client, &shared_transport.transport, TEST_ENDPOINT,
-        &shared_transport.page) == HIOS_VFS_RPC_BAD_ARGUMENT);
+        &client, &shared_transport.transport,
+        TEST_REQUEST_NOTIFICATION, TEST_REPLY_NOTIFICATION,
+        TEST_REPLY_BADGE, TEST_GENERATION, &shared_transport.page) ==
+        HIOS_VFS_RPC_BAD_ARGUMENT);
     CHECK(shared_transport.page.session == 1u);
     CHECK(shared_transport.page.page_cookie == TEST_COOKIE);
     CHECK(shared_transport.page.reserved == HIOS_VFS_RPC_SERVER_ACTIVE_MARKER);
@@ -245,29 +334,39 @@ static int test_init_rejects_overlapping_objects(void)
     return 0;
 }
 
-static int test_init_requires_active_server(void)
+static int test_init_requires_active_server_and_matching_generation(void)
 {
     hios_vfs_rpc_shared_page_t page = {0};
     hios_vfs_rpc_sel4_transport_t transport = {0};
     hios_vfs_rpc_client_t client = {0};
     page.session = 1u;
     page.page_cookie = TEST_COOKIE;
+    page.service_generation = TEST_GENERATION;
     page.transport_status = (int32_t)HIOS_VFS_RPC_OK;
     page.reserved = HIOS_VFS_RPC_SERVER_READY_MARKER;
     CHECK(hios_vfs_rpc_sel4_client_init(
-        &client, &transport, TEST_ENDPOINT, &page) ==
-        HIOS_VFS_RPC_BAD_ARGUMENT);
+        &client, &transport, TEST_REQUEST_NOTIFICATION,
+        TEST_REPLY_NOTIFICATION, TEST_REPLY_BADGE,
+        TEST_GENERATION, &page) == HIOS_VFS_RPC_BAD_ARGUMENT);
+    page.reserved = HIOS_VFS_RPC_SERVER_ACTIVE_MARKER;
+    CHECK(hios_vfs_rpc_sel4_client_init(
+        &client, &transport, TEST_REQUEST_NOTIFICATION,
+        TEST_REPLY_NOTIFICATION, TEST_REPLY_BADGE,
+        TEST_GENERATION + 1u, &page) == HIOS_VFS_RPC_BAD_ARGUMENT);
     CHECK(client.active == 0u);
     return 0;
 }
 
 int main(void)
 {
-    if (test_seL4_rpc_round_trip() != 0) return 1;
-    if (test_bad_reply_and_stale_page_fail_closed() != 0) return 1;
-    if (test_init_requires_active_server() != 0) return 1;
-    if (test_init_rejects_overlapping_objects() != 0) return 1;
-    printf("HIOS_VFS_RPC_SEL4_TRANSPORT_TEST_PASS checks=%u paths=stat/open/read/close failures=bad_reply/stale_page/inactive_server badge=kernel_derived\n",
+    if (test_request_deadline_window_is_bounded() != 0) return 1;
+    if (test_async_round_trip() != 0) return 1;
+    if (test_bad_reply_and_stale_page_quarantine() != 0) return 1;
+    if (test_timeout_quarantines_shared_page() != 0) return 1;
+    if (test_stale_service_generation_and_overlap_rejected() != 0) return 1;
+    if (test_init_requires_active_server_and_matching_generation() != 0)
+        return 1;
+    printf("HIOS_VFS_RPC_SEL4_ASYNC_TRANSPORT_TEST_PASS checks=%u requests=notify replies=private-notification timeout=quarantine stale-generation=rejected\\n",
            checks);
     return 0;
 }

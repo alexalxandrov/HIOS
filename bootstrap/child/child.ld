@@ -28,17 +28,17 @@ SECTIONS
     ASSERT(SIZEOF(.text) <= 0x1000,
            "child entry/guard text exceeds its first mapped RX page")
 
-    /* One contiguous RX PT_LOAD occupies up to twenty-five 4 KiB pages. */
+    /* One contiguous RX PT_LOAD occupies up to twenty-six 4 KiB pages. */
     . = 0x00601000;
     .text.more :
     {
         *(.text .text.*)
     } :text
-    ASSERT(SIZEOF(.text.more) <= 0x18000,
-           "child routine text exceeds the remaining twenty-four RX pages")
+    ASSERT(SIZEOF(.text.more) <= 0x19000,
+           "child routine text exceeds the remaining twenty-five RX pages")
 
     /* RO/RW follow the expanded RX window on distinct pages. */
-    . = 0x00619000;
+    . = 0x0061a000;
     .rodata :
     {
         /* Keep the RO canary even in fault-injection links using --gc-sections. */
@@ -49,7 +49,7 @@ SECTIONS
     ASSERT(SIZEOF(.rodata) <= 0x1000,
            "child read-only data exceeds its single R/NX page")
 
-    . = 0x0061a000;
+    . = 0x0061b000;
     .data :
     {
         /* Retain the private-state canary used by the child isolation probe. */
@@ -66,10 +66,22 @@ SECTIONS
         *(COMMON)
     } :data
 
+    /* The TLS slot is NOBITS and therefore is not part of PT_LOAD by
+     * itself. Keep an allocated byte in the same final page so the RW/NX
+     * PT_LOAD page-rounds across the FS_BASE-8 slot, which the fixed child
+     * runtime addresses through its FS segment base. */
+    . = 0x0061bff0;
+    .data_page_anchor :
+    {
+        BYTE(0)
+    } :data
+    ASSERT(SIZEOF(.data_page_anchor) == 1,
+           "child RW/NX page anchor must remain allocated")
+
     /* seL4's IPC-buffer accessor uses one x86-64 local-exec TLS pointer.
      * Place it at the end of the child RW/NX data page; FS_BASE points just
      * past the TLS block, so the pointer is addressed at FS_BASE-8. */
-    . = 0x0061aff8;
+    . = 0x0061bff8;
     .tbss (NOLOAD) :
     {
         *(.tbss .tbss.*)
