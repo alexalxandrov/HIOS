@@ -126,7 +126,6 @@ static uint32_t boot_file_manager_selection;
 static hios_desktop_file_manager_action_t boot_file_manager_action;
 static int boot_file_manager_action_pending;
 static char boot_file_manager_read_preview[129];
-static size_t boot_file_manager_read_preview_length;
 static int boot_file_manager_read_preview_valid;
 static int32_t pointer_x, pointer_y;
 static int64_t pointer_x_16_16, pointer_y_16_16;
@@ -1391,7 +1390,6 @@ int hios_desktop_boot_set_file_manager_snapshot(
     if (path_changed != 0) {
         boot_file_manager_selection = 0u;
         boot_file_manager_read_preview_valid = 0;
-        boot_file_manager_read_preview_length = 0u;
         memset(boot_file_manager_read_preview, 0,
                sizeof(boot_file_manager_read_preview));
     }
@@ -1439,9 +1437,8 @@ int hios_desktop_boot_set_file_manager_read_preview(
         const uint8_t value = data[i];
         boot_file_manager_read_preview[i] =
             value >= 0x20u && value <= 0x7eu ? (char)value :
-            (value == '\\n' || value == '\\r' || value == '\\t') ? ' ' : '.';
+            (value == '\n' || value == '\r' || value == '\t') ? ' ' : '.';
     }
-    boot_file_manager_read_preview_length = length;
     boot_file_manager_read_preview_valid = 1;
     return redraw_desktop();
 }
@@ -1536,8 +1533,7 @@ static int handle_boot_window_pointer_down(int32_t x, int32_t y)
                 if (index < boot_file_manager_snapshot.entry_count) {
                     boot_file_manager_selection = index;
                     boot_file_manager_read_preview_valid = 0;
-                    boot_file_manager_read_preview_length = 0u;
-                    const uint32_t action =
+                                const uint32_t action =
                         boot_file_manager_snapshot.entries[index].node_type ==
                             HIOS_FILE_MANAGER_NODE_DIRECTORY
                         ? HIOS_DESKTOP_FILE_MANAGER_ACTION_ENTER
@@ -1785,8 +1781,7 @@ int hios_desktop_boot_dispatch_input(const hios_input_event_t *event)
                          boot_file_manager_snapshot.entry_count)
                 ++boot_file_manager_selection;
             boot_file_manager_read_preview_valid = 0;
-            boot_file_manager_read_preview_length = 0u;
-            return redraw_desktop();
+                return redraw_desktop();
         }
         if (usage == 0x28u) {
             if (boot_file_manager_selection >=
