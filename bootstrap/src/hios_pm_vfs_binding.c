@@ -196,7 +196,7 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_activate(
         return HIOS_PM_VFS_BINDING_WRONG_STATE;
     size_t expected_scope_length = 0u;
     while (expected_scope_length < sizeof(record->mount_scope) &&
-           record->mount_scope[expected_scope_length] != '\\0')
+           record->mount_scope[expected_scope_length] != 0)
         ++expected_scope_length;
     if (server_session == 0u ||
         server_bound_badge != record->endpoint_badge ||
