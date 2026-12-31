@@ -78,7 +78,7 @@ static int test_ordered_binding_lifecycle(void)
     CHECK(hios_pm_manager_init(&manager, &registry) == HIOS_PM_OK);
     CHECK(hios_pm_vfs_binding_table_init(&table) == HIOS_PM_VFS_BINDING_OK);
     CHECK(hios_pm_vfs_binding_prepare(
-        &table, &manager, 1u, 1u, 0xA01u, 6u, 30u, 31u, &handle) ==
+        &table, &manager, 1u, 1u, 0xA01u, 10u, 6u, 30u, 31u, &handle) ==
         HIOS_PM_VFS_BINDING_STALE);
 
     CHECK(hios_pm_manager_begin(&manager, 20u, &instance_id, &generation) == HIOS_PM_OK);
@@ -161,7 +161,7 @@ static int test_ordered_binding_lifecycle(void)
     CHECK(construct_instance(&manager, 20u, &next_id, &next_generation) == 0);
     CHECK(hios_pm_vfs_binding_prepare(
         &table, &manager, next_id, next_generation, 0xA02u,
-        6u, 32u, 33u, &handle) == HIOS_PM_VFS_BINDING_OK);
+        10u, 6u, 32u, 33u, &handle) == HIOS_PM_VFS_BINDING_OK);
     CHECK(handle.slot == 0u && handle.generation == 2u);
     CHECK(hios_pm_vfs_binding_query(
         &table, (hios_pm_vfs_binding_handle_t){0u, 0u, 1u}, &record) ==
@@ -186,7 +186,7 @@ static int test_prepare_failure_cleanup(void)
     CHECK(construct_instance(&manager, 40u, &id, &generation) == 0);
     CHECK(hios_pm_vfs_binding_prepare(
         &table, &manager, id, generation, 0xC01u,
-        6u, 50u, 51u, &handle) == HIOS_PM_VFS_BINDING_OK);
+        10u, 6u, 50u, 51u, &handle) == HIOS_PM_VFS_BINDING_OK);
 
     /* The child was constructed but never resumed and no VFS session exists. */
     CHECK(hios_pm_vfs_binding_confirm_quiesced(&table, handle) ==
@@ -221,12 +221,12 @@ static int test_conflicts_and_policy(void)
     CHECK(construct_instance(&manager, 30u, &id_a, &gen_a) == 0);
     CHECK(hios_pm_vfs_binding_prepare(
         &table, &manager, id_a, gen_a, 0xB01u,
-        6u, 40u, 41u, &first) == HIOS_PM_VFS_BINDING_OK);
+        10u, 6u, 40u, 41u, &first) == HIOS_PM_VFS_BINDING_OK);
 
     CHECK(construct_instance(&manager, 31u, &id_b, &gen_b) == 0);
     CHECK(hios_pm_vfs_binding_prepare(
         &table, &manager, id_b, gen_b, 0xB02u,
-        6u, 42u, 43u, &second) == HIOS_PM_VFS_BINDING_NO_VFS_AUTHORITY);
+        11u, 6u, 42u, 43u, &second) == HIOS_PM_VFS_BINDING_NO_VFS_AUTHORITY);
 
     /* A second VFS-enabled app cannot reuse an active endpoint badge. */
     CHECK(construct_instance(&manager, 32u, &id_b, &gen_b) == 0);
@@ -235,16 +235,16 @@ static int test_conflicts_and_policy(void)
         6u, 42u, 43u, &second) == HIOS_PM_VFS_BINDING_CONFLICT);
     CHECK(hios_pm_vfs_binding_prepare(
         &table, &manager, id_b, gen_b, 0xB02u,
-        6u, 40u, 43u, &second) == HIOS_PM_VFS_BINDING_CONFLICT);
+        10u, 6u, 40u, 43u, &second) == HIOS_PM_VFS_BINDING_CONFLICT);
     CHECK(hios_pm_vfs_binding_prepare(
         &table, &manager, id_b, gen_b, 0xB02u,
-        6u, 42u, 41u, &second) == HIOS_PM_VFS_BINDING_CONFLICT);
+        11u, 6u, 42u, 41u, &second) == HIOS_PM_VFS_BINDING_CONFLICT);
     CHECK(hios_pm_vfs_binding_prepare(
         &table, &manager, id_b, gen_b, 0xB02u,
-        0u, 42u, 43u, &second) == HIOS_PM_VFS_BINDING_BAD_ARGUMENT);
+        11u, 0u, 42u, 43u, &second) == HIOS_PM_VFS_BINDING_BAD_ARGUMENT);
     CHECK(hios_pm_vfs_binding_prepare(
         &table, &manager, id_b, gen_b, 0xB02u,
-        6u, 42u, 43u, &second) == HIOS_PM_VFS_BINDING_OK);
+        11u, 6u, 42u, 43u, &second) == HIOS_PM_VFS_BINDING_OK);
     CHECK(second.slot != first.slot);
     return 0;
 }
