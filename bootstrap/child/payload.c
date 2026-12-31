@@ -255,8 +255,10 @@ static int hios_file_manager_handle_command(
         mailbox->struct_size != sizeof(*mailbox) ||
         mailbox->app_id != app_id || mailbox->instance_id != instance_id ||
         mailbox->generation != generation ||
-        op < HIOS_FILE_MANAGER_COMMAND_REFRESH ||
-        op > HIOS_FILE_MANAGER_COMMAND_EXIT || payload_length != 0u)
+        (op != HIOS_FILE_MANAGER_COMMAND_REFRESH &&
+         op != HIOS_FILE_MANAGER_COMMAND_ENTER &&
+         op != HIOS_FILE_MANAGER_COMMAND_PARENT &&
+         op != HIOS_FILE_MANAGER_COMMAND_EXIT) || payload_length != 0u)
         goto bad_command;
 
     if (op == HIOS_FILE_MANAGER_COMMAND_EXIT) {
