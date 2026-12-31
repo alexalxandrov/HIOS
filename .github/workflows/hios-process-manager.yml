@@ -1,0 +1,49 @@
+name: HIOS Process Manager Metadata Host Tests
+
+on:
+  push:
+    paths:
+      - 'bootstrap/include/hios_process_manager.h'
+      - 'bootstrap/src/hios_process_manager.c'
+      - 'bootstrap/include/hios_resource_accounting.h'
+      - 'tests/c/hios_process_manager_test.c'
+      - 'bootstrap/CMakeLists.txt'
+      - '.github/workflows/hios-process-manager.yml'
+  pull_request:
+    paths:
+      - 'bootstrap/include/hios_process_manager.h'
+      - 'bootstrap/src/hios_process_manager.c'
+      - 'bootstrap/include/hios_resource_accounting.h'
+      - 'tests/c/hios_process_manager_test.c'
+      - 'bootstrap/CMakeLists.txt'
+      - '.github/workflows/hios-process-manager.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  process-manager:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4; verified commit
+      - name: Compile and run strict host test
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -I bootstrap/include \
+            tests/c/hios_process_manager_test.c \
+            bootstrap/src/hios_process_manager.c \
+            -o "$RUNNER_TEMP/hios-process-manager"
+          "$RUNNER_TEMP/hios-process-manager"
+      - name: Compile and run under ASan and UBSan
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -fno-omit-frame-pointer -fsanitize=address,undefined \
+            -I bootstrap/include \
+            tests/c/hios_process_manager_test.c \
+            bootstrap/src/hios_process_manager.c \
+            -o "$RUNNER_TEMP/hios-process-manager-sanitized"
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+            UBSAN_OPTIONS=halt_on_error=1 \
+            "$RUNNER_TEMP/hios-process-manager-sanitized"
