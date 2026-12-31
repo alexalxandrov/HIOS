@@ -75,7 +75,7 @@ int main(void) {
    CHECK(text_event(&e,'A',&action)==HIOS_TERMINAL_EDITOR_OK);
   CHECK(e.length==HIOS_TERMINAL_LINE_CAPACITY-1u);
   CHECK(text_event(&e,'B',&action)==HIOS_TERMINAL_EDITOR_LINE_FULL);
-  CHECK(e.line[e.length]=='\\0');
+  CHECK(e.line[e.length]=='\0');
  }
  puts("HIOS_TERMINAL_INPUT_TESTS_PASSED");
  printf("HIOS_TERMINAL_INPUT_CHECKS=%u\n",checks);
