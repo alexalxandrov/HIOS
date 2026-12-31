@@ -13,7 +13,9 @@ static unsigned checks;
     } \
 } while (0)
 
-static const uint8_t image_a[] = {0x7fu, 'E', 'L', 'F', 1u, 2u, 3u, 4u};
+_Alignas(uint64_t) static uint8_t image_a[] = {
+    0x7fu, 'E', 'L', 'F', 1u, 2u, 3u, 4u
+};
 static const uint8_t image_b[] = {0x7fu, 'E', 'L', 'F', 5u, 6u, 7u, 8u};
 
 static hios_pm_app_manifest_t make_app(
@@ -143,6 +145,8 @@ static int test_process_lifecycle(void)
     CHECK(hios_pm_manager_init(NULL, &registry) == HIOS_PM_BAD_ARGUMENT);
     CHECK(hios_pm_manager_init(&manager, NULL) == HIOS_PM_BAD_ARGUMENT);
     CHECK(hios_pm_manager_init(&manager, &registry) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_begin(&manager, 20u,
+          (uint64_t *)(void *)image_a, &generation1) == HIOS_PM_BAD_ARGUMENT);
     CHECK(hios_pm_manager_begin(&manager, 99u, &id1, &generation1) ==
           HIOS_PM_APP_NOT_FOUND);
     CHECK(hios_pm_manager_begin(&manager, 20u, NULL, &generation1) ==
@@ -179,6 +183,8 @@ static int test_process_lifecycle(void)
     CHECK(hios_pm_manager_begin(&manager, 20u, &id3, &generation3) ==
           HIOS_PM_INSTANCE_LIMIT);
     CHECK(hios_pm_manager_query(&manager, id1, generation1, &record) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_query(&manager, id1, generation1,
+          (hios_pm_process_record_t *)(void *)image_a) == HIOS_PM_BAD_ARGUMENT);
     CHECK(record.state == HIOS_PM_PROCESS_VALIDATED);
     CHECK(record.app_id == 20u && record.manifest_index == 0u);
     CHECK(hios_pm_manager_query(&manager, id1, generation1,
