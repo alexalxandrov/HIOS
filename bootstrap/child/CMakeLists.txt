@@ -10,7 +10,6 @@ set(CMAKE_C_LINK_EXECUTABLE
 add_executable(hios-child-payload payload.c hios_supervisor_state.c hios_vfs_service.c hios_vfs_service_sessions.c hios_fs_service.c hios_fs_service_proxy.c hios_block_service_tcb.c freestanding/string.c
     ../../services/vfs/src/hios_vfs_rpc_client.c
     ../../services/vfs/src/hios_vfs_rpc_sel4_transport.c
-    ../../services/vfs/src/hios_vfs_file_manager.c
     ../../services/storage/src/hios_block_service.c
     ../../services/storage/src/hios_block.c
     ../../services/storage/src/hios_ext4.c
@@ -34,7 +33,6 @@ set_source_files_properties(
     hios_vfs_service_sessions.c
     ../../services/vfs/src/hios_vfs_rpc_client.c
     ../../services/vfs/src/hios_vfs_rpc_sel4_transport.c
-    ../../services/vfs/src/hios_vfs_file_manager.c
     hios_fs_service.c
     hios_fs_service_proxy.c
     hios_block_service_tcb.c
@@ -97,7 +95,6 @@ set_property(SOURCE
     hios_vfs_service_sessions.c
     ../../services/vfs/src/hios_vfs_rpc_client.c
     ../../services/vfs/src/hios_vfs_rpc_sel4_transport.c
-    ../../services/vfs/src/hios_vfs_file_manager.c
     hios_fs_service.c
     hios_fs_service_proxy.c
     hios_block_service_tcb.c
