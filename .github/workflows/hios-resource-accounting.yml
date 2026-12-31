@@ -14,7 +14,10 @@ on:
     paths:
       - 'bootstrap/include/hios_resource_accounting.h'
       - 'bootstrap/child/hios_resource_accounting.c'
+      - 'bootstrap/child/hios_supervisor_state.c'
+      - 'bootstrap/include/hios_supervisor_state.h'
       - 'tests/c/hios_resource_accounting_test.c'
+      - 'tests/c/hios_supervisor_state_test.c'
       - '.github/workflows/hios-resource-accounting.yml'
 
 permissions:
