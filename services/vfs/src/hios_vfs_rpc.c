@@ -254,13 +254,9 @@ hios_vfs_status_t hios_vfs_rpc_grant_client_path_scoped(
             server->namespace_ref, scope_mount_id) != HIOS_VFS_OK)
         return HIOS_VFS_BAD_ARGUMENT;
 
-    /* Snapshot the trusted control-plane path before mutating server state.
-       This also makes an input alias of session_out or a server slot safe. */
-    char scope_snapshot[HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES + 1u] = {0};
-    memcpy(scope_snapshot, scope_path, scope_path_length);
     hios_vfs_mount_id_t resolved_mount = 0u;
     if (hios_vfs_namespace_path_mount_id(
-            server->namespace_ref, scope_snapshot, scope_path_length,
+            server->namespace_ref, scope_path, scope_path_length,
             &resolved_mount) != HIOS_VFS_OK ||
         resolved_mount != scope_mount_id)
         return HIOS_VFS_BAD_ARGUMENT;
@@ -284,8 +280,8 @@ hios_vfs_status_t hios_vfs_rpc_grant_client_path_scoped(
     client->scope_mount_id = scope_mount_id;
     client->scope_path_length = (uint8_t)scope_path_length;
     client->reserved = 0u;
-    memset(client->scope_path, 0, sizeof(client->scope_path));
-    memcpy(client->scope_path, scope_snapshot, scope_path_length);
+    memmove(client->scope_path, scope_path, scope_path_length);
+    client->scope_path[scope_path_length] = '\0';
     client->active = 1u;
     *session_out = make_token(client->generation, free_slot);
     return HIOS_VFS_OK;
