@@ -724,7 +724,7 @@ static int render_welcome_window(
         ? input_status
         : (boot_active_app_id == 1001u &&
            boot_file_manager_snapshot_valid != 0
-            ? "UP/DOWN SELECT ENTER OPEN BACKSPACE UP F5 REFRESH ESC EXIT"
+            ? "UP/DOWN SELECT ENTER DIR BACKSPACE UP F5 REFRESH ESC EXIT"
             : "PREVIEW ONLY PRESS LAUNCHER TO RETURN");
     if (draw_scaled_text(
             &screen_surface, footer,
