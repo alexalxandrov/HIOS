@@ -11,6 +11,10 @@ The following implementations are present on current `main` and were re-read at 
 - **HIOS-AUDIT-GFX-001 (Low):** popover `item_count` bound is checked in `controller_validate()` before indexing; current test mutates the public model above MAX and verifies fail-closed output handling. Remains OPEN pending independent review.
 - **HIOS-AUDIT-INPUT-001 (Medium):** bounded ABORT/disable/idle recovery is present in `hios_input_i2c_dw.c`; synthetic model test injects post-START DATA_CMD read failure and verifies a subsequent request. Remains OPEN pending independent source review, expanded fault matrix, and physical controller validation. The model cannot prove electrical bus recovery or real MMIO behavior.
 
+## Additional current-baseline review evidence
+
+- `bootstrap/child/payload.c` (1,082 lines) was fully reviewed. Its synchronous VFS `seL4_CallWithMRs` remains within the existing **HIOS-AUDIT-IPC-001 (Medium)** liveness finding; readiness and shutdown polling loops do not add an IPC-call deadline. No additional distinct memory-safety finding was recorded.
+
 ## New finding from the 2026-12-31 self-review
 
 - **HIOS-AUDIT-PATCH-ROOT-001 — Low — OPEN.** `tools/apply_sel4_x64_execute_patch.py` reads and writes fixed relative paths without rejecting symlink path components or proving resolved targets are beneath the supplied root. A malicious seL4 checkout can redirect writes outside that directory. Remediation proposed in [PR #135](https://github.com/alexalxandrov/HIOS/pull/135), currently open/unmerged; tests and CI are pending. Do not mark FIX VERIFIED.
