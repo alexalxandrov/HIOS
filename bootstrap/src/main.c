@@ -5161,6 +5161,83 @@ static void fail_closed_service_cleanup(
         return -1; \
     } while (0)
 
+static int hios_vfs_root_join(
+    seL4_CPtr endpoint, uint64_t client_badge, uint32_t page_slot,
+    uint32_t rights, const char *scope_path, size_t scope_length,
+    uint64_t *session_out, uint64_t *mount_id_out)
+{
+    if (endpoint == 0u || client_badge == 0u || rights == 0u ||
+        scope_path == NULL || scope_length == 0u ||
+        scope_length > HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES ||
+        session_out == NULL || mount_id_out == NULL)
+        return -1;
+
+    seL4_IPCBuffer *ipc = seL4_GetIPCBuffer();
+    const size_t path_words =
+        (scope_length + sizeof(seL4_Word) - 1u) / sizeof(seL4_Word);
+    memset(&ipc->msg[4], 0, (1u + path_words) * sizeof(seL4_Word));
+    ipc->msg[4] = (seL4_Word)scope_length;
+    memcpy(&ipc->msg[5], scope_path, scope_length);
+
+    seL4_Word mr0 = (seL4_Word)client_badge;
+    seL4_Word mr1 = (seL4_Word)page_slot;
+    seL4_Word mr2 = (seL4_Word)rights;
+    seL4_Word mr3 = 0u; /* zero selects the namespace default mount */
+    const seL4_MessageInfo_t reply = seL4_CallWithMRs(
+        endpoint,
+        seL4_MessageInfo_new(HIOS_VFS_RPC_ENDPOINT_ROOT_JOIN_LABEL,
+                             0u, 0u, (seL4_Word)(5u + path_words)),
+        &mr0, &mr1, &mr2, &mr3);
+    if (seL4_MessageInfo_get_label(reply) !=
+            HIOS_VFS_RPC_ENDPOINT_CONTROL_REPLY_LABEL ||
+        seL4_MessageInfo_get_length(reply) != 4u ||
+        seL4_MessageInfo_get_extraCaps(reply) != 0u ||
+        mr0 != 0u || mr1 == 0u || mr2 == 0u ||
+        mr3 != (seL4_Word)rights)
+        return -2;
+    *session_out = (uint64_t)mr1;
+    *mount_id_out = (uint64_t)mr2;
+    return 0;
+}
+
+static int hios_vfs_root_revoke(
+    seL4_CPtr endpoint, uint64_t client_badge, uint64_t session)
+{
+    if (endpoint == 0u || client_badge == 0u || session == 0u)
+        return -1;
+    seL4_Word mr0 = (seL4_Word)client_badge;
+    seL4_Word mr1 = (seL4_Word)session;
+    seL4_Word mr2 = 1u; /* root has already suspended the exact client TCB */
+    seL4_Word mr3 = 0u;
+    const seL4_MessageInfo_t reply = seL4_CallWithMRs(
+        endpoint,
+        seL4_MessageInfo_new(HIOS_VFS_RPC_ENDPOINT_ROOT_REVOKE_LABEL,
+                             0u, 0u, 3u),
+        &mr0, &mr1, &mr2, &mr3);
+    return seL4_MessageInfo_get_label(reply) ==
+               HIOS_VFS_RPC_ENDPOINT_CONTROL_REPLY_LABEL &&
+           seL4_MessageInfo_get_length(reply) == 4u &&
+           seL4_MessageInfo_get_extraCaps(reply) == 0u &&
+           mr0 == 0u ? 0 : -2;
+}
+
+static int hios_vfs_root_stop(seL4_CPtr endpoint)
+{
+    if (endpoint == 0u) return -1;
+    seL4_Word mr0 = 0u, mr1 = 0u, mr2 = 0u, mr3 = 0u;
+    const seL4_MessageInfo_t reply = seL4_CallWithMRs(
+        endpoint,
+        seL4_MessageInfo_new(HIOS_VFS_RPC_ENDPOINT_ROOT_STOP_LABEL,
+                             0u, 0u, 0u),
+        &mr0, &mr1, &mr2, &mr3);
+    return seL4_MessageInfo_get_label(reply) ==
+               HIOS_VFS_RPC_ENDPOINT_CONTROL_REPLY_LABEL &&
+           seL4_MessageInfo_get_length(reply) == 4u &&
+           seL4_MessageInfo_get_extraCaps(reply) == 0u &&
+           mr0 == 0u ? 0 : -2;
+}
+
+
 
 static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                                            seL4_CPtr endpoint_source_slot,
