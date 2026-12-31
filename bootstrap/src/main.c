@@ -6103,16 +6103,15 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         fs_block_service_endpoint != seL4_NoError ||
         fs_block_recovery_endpoint != seL4_NoError ||
         fs_block_write_endpoint != seL4_NoError) {
-        printf("HIOS_SERVICE_ERROR capability_delegation server=%u/%u/%u/%u/%u client=%u/%u/%u/%u/%u vfs=%u/%u/%u/%u fs=%u/%u/%u/%u\n",
-               (unsigned)server_req, (unsigned)server_reply, (unsigned)server_monitor,
-               (unsigned)server_fault, (unsigned)server_notification,
-               (unsigned)client_req, (unsigned)client_reply,
-               (unsigned)client_monitor, (unsigned)client_fault,
-               (unsigned)client_notification,
-               (unsigned)client_vfs_endpoint, (unsigned)server_vfs_endpoint,
-               (unsigned)vfs_server_endpoint, (unsigned)vfs_fs_service_endpoint,
-               (unsigned)fs_server_endpoint, (unsigned)fs_block_service_endpoint,
-               (unsigned)fs_block_recovery_endpoint, (unsigned)fs_block_write_endpoint);
+         printf("HIOS_SERVICE_ERROR capability_delegation server=%u/%u/%u/%u/%u client=%u/%u/%u/%u/%u vfs=%u/%u fs=%u/%u/%u/%u\n",
+                (unsigned)server_req, (unsigned)server_reply, (unsigned)server_monitor,
+                (unsigned)server_fault, (unsigned)server_notification,
+                (unsigned)client_req, (unsigned)client_reply,
+                (unsigned)client_monitor, (unsigned)client_fault,
+                (unsigned)client_notification,
+                (unsigned)vfs_server_endpoint, (unsigned)vfs_fs_service_endpoint,
+                (unsigned)fs_server_endpoint, (unsigned)fs_block_service_endpoint,
+                (unsigned)fs_block_recovery_endpoint, (unsigned)fs_block_write_endpoint);
         HIOS_SERVICE_FAIL_CLEANUP();
     }
 
