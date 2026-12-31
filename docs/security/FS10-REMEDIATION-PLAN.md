@@ -2,25 +2,25 @@
 
 **Merged remediation (independent review still pending):** `HIOS-AUDIT-PATCH-ROOT-001` (Low) was fixed by PR #135, merged as `7ffb23e9353e85c948f7fedd2711d2634071d62e`; exact PR-head Python/QEMU/OVMF checks passed. Do not mark FIX VERIFIED until another reviewer checks the exact merged blob.
 
-**New open finding:** `HIOS-AUDIT-RESOURCE-QUERY-ALIAS-001` (Low): `hios_resource_query()` did not reject output pointer overlap with each other or the ledger; remediation PR #140 is open and exact-head tests are pending.
+**New open finding:** `HIOS-AUDIT-RESOURCE-QUERY-ALIAS-001` (Low): `hios_resource_query()` did not reject output pointer overlap with each other or the ledger; remediation PR #140 head `b0e49ecfa0585727271832a6bbb1b5c1eb960c46` passes resource-accounting host and Python; QEMU/OVMF are still running.
 
 **Current baseline:** `5fdbb65d1fe7c21217b404014b384c05664d707c`  
 **Gate:** OPEN. No independent auditor is available; fixes by the same reviewer cannot be self-certified as FIX VERIFIED.
 
 ## Immediate remaining work
 
-1. Continue line-by-line review of the 179 NOT REVIEWED candidate files at this exact baseline. Complete all partial ranges; review exact current blob SHAs, not old paths alone.
+1. Continue line-by-line review of the 176 NOT REVIEWED candidate files at this exact baseline. Complete all partial ranges; review exact current blob SHAs, not old paths alone.
 2. Resolve the still-open Medium findings, including the blocking client VFS call in `bootstrap/child/payload.c` (readiness and teardown polls are bounded, but the synchronous call is not): app/VFS/FS/Block synchronous IPC liveness and cancellation/quiescence; kernel ELF PT_LOAD/early-map W^X semantics; authenticated seL4/l4v source release trust; actual seL4 rollback/syscall failure paths.
-3. Resolve Low storage API aliasing contracts across FatFs/ext2/GPT public APIs with pairwise output/workspace/volume/device overlap checks and adversarial tests. PR #138 now has exact-head Storage Host Core and Python PASS; QEMU/OVMF remain pending.
+3. Re-review the merged storage API aliasing change in PR #138 on exact main blob `e4fa74e7e91f9dc1839cfbdec83ac6e985b370bb`; its exact PR-head Storage Host Core, Python, QEMU and OVMF all passed. A second reviewer is still required before FIX VERIFIED.
 4. Review every workflow and build/import input, including the current QEMU workflow delta; pin and authenticate inputs, close manifest trust boundaries, and check artifact lineage.
 5. Keep implementation/qualification gaps separate from vulnerabilities: HPM/package transactions, permanent app-facing VFS process lifecycle, full installed filesystem image, DMA/IOMMU/MSI-X interrupt-remapping, signed updates/Secure Boot/TPM, and physical Target 001 remain open/unqualified.
 6. Obtain a different reviewer for exact-commit verification. If no independent reviewer remains available, record that release gate as unmet and do not claim FS-10 completion.
 
 ## Current baseline accounting
 
-- Candidate files: 267; complete-file self-reviews: 80 / 22975 lines.
-- Partial-file self-reviews: 8 / 7662 lines.
-- Not reviewed: 179.
+- Candidate files: 267; complete-file self-reviews: 83 / 23307 lines.
+- Partial-file self-reviews: 8 / 9683 lines.
+- Not reviewed: 176.
 - FIX VERIFIED: 0. AUDIT COMPLETE: 0.
 - All recorded review evidence is AI self-review, including carried-forward exact-blob reviews. No independent approval is implied.
 
@@ -50,7 +50,7 @@ Exit evidence: tests for each failed state, no resource/capability leak, subsequ
 
 ## P2 — Whole-repository source review
 
-1. Manually inspect all remaining 179 candidate files and complete the partial ranges for all seven partially reviewed files.
+1. Manually inspect all remaining 176 candidate files and complete the partial ranges for all seven partially reviewed files.
 2. Review every C/H/Python/shell/YAML/CMake/linker/patch/test file and all generated/embedded inputs that can affect the build.
 3. Review all 13 GitHub workflows, their permissions, conditions, untrusted inputs, downloads, checksums and artifact handling. Action SHA pinning is a positive control, not a completed supply-chain audit.
 4. Review full ext4/JBD2 parser/writer/recovery path, metadata assumptions, writer API alias contracts and all crash cut points. Add malformed-media, writer fuzz and write/flush fault matrices.
