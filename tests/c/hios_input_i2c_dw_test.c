@@ -35,6 +35,8 @@ typedef struct {
     int active;
     int fail_read;
     int fail_write;
+    int fail_data_read_once;
+    uint32_t abort_requests;
     uint32_t abort_on_command;
     uint32_t abort_source_on_command;
 } dw_model_t;
@@ -86,6 +88,10 @@ static int model_read32(void *context, uint32_t offset, uint32_t *value_out)
         return 0;
     }
     case HIOS_I2C_DW_REG_DATA_CMD:
+        if (model->fail_data_read_once != 0) {
+            model->fail_data_read_once = 0;
+            return -1;
+        }
         if (model->read_consumed >= model->read_requested ||
             model->read_consumed >= model->read_script_length)
             return -1;
@@ -114,8 +120,16 @@ static int model_write32(void *context, uint32_t offset, uint32_t value)
         return 0;
     case HIOS_I2C_DW_REG_ENABLE:
         ++model->enable_write_count;
-        if (model->ignore_enable_writes == 0)
-            model->enabled = value & 1u;
+        if ((value & HIOS_I2C_DW_ENABLE_ABORT_BIT) != 0u) {
+            ++model->abort_requests;
+            model->enabled = 1u;
+            model->active = 0;
+            model->raw_interrupts |= HIOS_I2C_DW_RAW_TX_ABRT |
+                                     HIOS_I2C_DW_RAW_STOP_DET;
+            model->abort_source = HIOS_I2C_DW_ABORT_USER_REQUEST;
+        } else if (model->ignore_enable_writes == 0) {
+            model->enabled = value & HIOS_I2C_DW_ENABLE_BIT;
+        }
         return 0;
     case HIOS_I2C_DW_REG_CON:
         model->control = value;
@@ -507,6 +521,38 @@ static void test_abort_mapping(void)
         HIOS_I2C_DW_DATA_NACK);
 }
 
+static void test_post_start_failure_is_recovered_and_next_transfer_runs(void)
+{
+    dw_model_t model;
+    hios_i2c_dw_pio_t controller;
+    memset(&model, 0, sizeof(model));
+    model.enabled = 1u;
+    model.read_script[0] = 0x5au;
+    model.read_script_length = 1u;
+    model.fail_data_read_once = 1;
+    init_controller(&controller, &model);
+
+    uint8_t rx = 0u;
+    assert(hios_i2c_dw_pio_transfer(
+        &controller, 0x2cu, NULL, 0u, &rx, 1u) == HIOS_I2C_DW_IO_ERROR);
+    assert(model.abort_requests == 1u);
+    assert(model.enabled == 0u);
+    assert(model.active == 0);
+    assert(controller.configured == 1u);
+    assert((model.raw_interrupts & HIOS_I2C_DW_RAW_TX_ABRT) == 0u);
+    assert((model.raw_interrupts & HIOS_I2C_DW_RAW_STOP_DET) == 0u);
+
+    /* The first error must not strand the controller: a fresh transfer works. */
+    rx = 0u;
+    assert(hios_i2c_dw_pio_transfer(
+        &controller, 0x2cu, NULL, 0u, &rx, 1u) == HIOS_I2C_DW_OK);
+    assert(rx == 0x5au);
+    assert(model.abort_requests == 1u);
+    assert(model.enabled == 1u);
+    assert(model.active == 0);
+    assert(model.dma_accesses == 0u);
+}
+
 static void test_io_failures_and_argument_limits(void)
 {
     dw_model_t model;
@@ -562,6 +608,7 @@ int main(void)
     test_large_pio_read();
     test_busy_and_poll_budget();
     test_abort_mapping();
+    test_post_start_failure_is_recovered_and_next_transfer_runs();
     test_io_failures_and_argument_limits();
     puts("HIOS DesignWare I2C PIO tests: PASS");
     return 0;
