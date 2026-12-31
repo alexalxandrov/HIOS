@@ -142,3 +142,8 @@ Donor code is not accepted on reputation alone. Record immutable provenance, exa
 The target HIOS installation model compiles every program and component, including kernel/system components, drivers, libraries, services, desktop software and user applications, from authenticated, pinned source during installation. Builds must be isolated and resource-limited, with source/recipe/toolchain provenance recorded.
 
 Maximum practical debugging is the default install profile: retain debug symbols, assertions, strict compiler diagnostics, frame pointers/unwind information and applicable sanitizers/instrumentation. Freestanding or target-specific incompatibilities must be documented per component. This requirement is not yet an implemented package-manager feature.
+
+
+## Source-built system and terminal-first GUI
+
+All HIOS-controlled installed software is built locally from authenticated, immutable, pinned source. HPM delivers source bundles only and rejects precompiled executables/bytecode by content inspection. The authenticated Stage-0 seed exists only to bootstrap Stage-1 and is excluded from the installed HIOS generation. The first graphical interface is the full-screen terminal showing boot/log output and accepting keyboard input; desktop and File Manager start only after terminal READY. See [ADR-0014](adr/0014-source-built-system-and-terminal-first-boot.md).

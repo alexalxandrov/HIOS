@@ -22,6 +22,8 @@
 #include "hios_elf.h"
 #include "hios_framebuffer.h"
 #include "hios_desktop_boot.h"
+#include "hios_terminal_boot.h"
+#include "hios_graphics.h"
 #include "hios_input.h"
 #include "hios_input_i8042.h"
 #include "hios_guardian_policy.h"
@@ -38,6 +40,9 @@
 #include "hios_process_manager.h"
 #include "hios_child_payload_identity.h"
 #include <sel4runtime.h>
+#ifndef HIOS_TERMINAL_BOOT_TEST_AUTOSTART_DESKTOP
+#define HIOS_TERMINAL_BOOT_TEST_AUTOSTART_DESKTOP 0
+#endif
 
 _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
                "HIOS TSC BootInfo parser requires 64-bit seL4_Word");
@@ -70,7 +75,7 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_CHILD_MESSAGE_LABEL 0x48494f53u
 #define HIOS_CHILD_PRIORITY 100u
 #define HIOS_CHILD_TLS_BASE UINT64_C(0x0061b000)
-#define HIOS_DISPLAY_SHARED_ROOT_VADDR ((seL4_Word)0x005b0000u)
+#define HIOS_DISPLAY_SHARED_ROOT_VADDR ((seL4_Word)0x00745000u)
 #define HIOS_DISPLAY_NOTIFICATION_BADGE ((seL4_Word)0xd15u)
 #define HIOS_SERVICE_DISPLAY_ROLE ((seL4_Word)4u)
 #define HIOS_SERVICE_VFS_ROLE ((seL4_Word)5u)
@@ -78,12 +83,12 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_SERVICE_FS_ROLE ((seL4_Word)7u)
 #define HIOS_VFS_CLIENT_SHARED_VADDR ((seL4_Word)0x00730000u)
 #define HIOS_VFS_SERVICE_SHARED_VADDR_2 ((seL4_Word)0x00721000u)
-#define HIOS_SUPERVISOR_SHARED_ROOT_VADDR ((seL4_Word)0x00580000u)
-#define HIOS_SERVICE_STAGING_VADDR ((seL4_Word)0x00590000u)
-#define HIOS_BLOCK_TCB_PARENT_SHARED_VADDR ((seL4_Word)0x005c0000u)
-#define HIOS_EXEC_TEST_VADDR 0x005a0000u
-#define HIOS_EXEC_ALIAS_VADDR 0x005a1000u
-#define HIOS_EXEC_CHILD_IPC_VADDR 0x005a2000u
+#define HIOS_SUPERVISOR_SHARED_ROOT_VADDR ((seL4_Word)0x00740000u)
+#define HIOS_SERVICE_STAGING_VADDR ((seL4_Word)0x00741000u)
+#define HIOS_BLOCK_TCB_PARENT_SHARED_VADDR ((seL4_Word)0x00746000u)
+#define HIOS_EXEC_TEST_VADDR 0x00742000u
+#define HIOS_EXEC_ALIAS_VADDR 0x00743000u
+#define HIOS_EXEC_CHILD_IPC_VADDR 0x00744000u
 #define HIOS_SUPERVISOR_IPC_TIMEOUT_TICKS UINT64_C(250000000)
 #define HIOS_SUPERVISOR_IPC_MAX_POLLS UINT64_C(1000000)
 #define HIOS_SERVICE_REQUEST_LABEL ((seL4_Word)0x48495352u)
@@ -101,6 +106,58 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_SERVICE_VSPACE_SLOT_COUNT HIOS_CHILD_VSPACE_SLOT_COUNT
 #define HIOS_VFS_BLOCK_SHARED_VADDR ((seL4_Word)0x00722000u)
 #define HIOS_VFS_FS_RPC_SHARED_VADDR ((seL4_Word)0x00723000u)
+
+/*
+ * Root-task ELF .text/.data/.bss and the fixed musl morecore arena end at
+ * the linker's _end symbol. Root-only temporary/shared mappings must stay
+ * outside that image: mapping/unmapping an alias over .bss silently removes
+ * the root task's own data page. Keep these slots in a dedicated 0x740000
+ * window and validate against the linker's actual _end on every boot.
+ */
+extern char _end[];
+
+static int validate_root_vspace_reserved_mappings(void)
+{
+    const seL4_Word slots[] = {
+        HIOS_SUPERVISOR_SHARED_ROOT_VADDR,
+        HIOS_SERVICE_STAGING_VADDR,
+        HIOS_EXEC_TEST_VADDR,
+        HIOS_EXEC_ALIAS_VADDR,
+        HIOS_EXEC_CHILD_IPC_VADDR,
+        HIOS_DISPLAY_SHARED_ROOT_VADDR,
+        HIOS_BLOCK_TCB_PARENT_SHARED_VADDR
+    };
+    const uintptr_t page_size = (uintptr_t)1u << seL4_PageBits;
+    const uintptr_t image_end = (uintptr_t)_end;
+    const size_t slot_count = sizeof(slots) / sizeof(slots[0]);
+
+    for (size_t i = 0u; i < slot_count; ++i) {
+        const uintptr_t address = (uintptr_t)slots[i];
+        if ((address & (page_size - 1u)) != 0u ||
+            address < image_end ||
+            address > UINTPTR_MAX - page_size) {
+            printf("HIOS_ROOT_VSPACE_LAYOUT_ERROR slot=%zu address=0x%" PRIxPTR
+                   " image_end=0x%" PRIxPTR "\\n",
+                   i, address, image_end);
+            return -1;
+        }
+        for (size_t j = 0u; j < i; ++j) {
+            const uintptr_t previous = (uintptr_t)slots[j];
+            if (address < previous + page_size &&
+                previous < address + page_size) {
+                printf("HIOS_ROOT_VSPACE_LAYOUT_ERROR overlapping_slots=%zu,%zu\\n",
+                       j, i);
+                return -1;
+            }
+        }
+    }
+
+    printf("HIOS_ROOT_VSPACE_LAYOUT_PASS image_end=0x%" PRIxPTR
+           " root_slots=%zu first=0x%" PRIxPTR " last=0x%" PRIxPTR "\\n",
+           image_end, slot_count, (uintptr_t)slots[0],
+           (uintptr_t)slots[slot_count - 1u]);
+    return 0;
+}
 
 #ifdef CONFIG_KERNEL_MCS
 #error "Prototype 2 is qualified only for classic non-MCS seL4"
@@ -165,6 +222,7 @@ static volatile hios_display_ipc_area_t *hios_display_ipc_area;
 static seL4_Word hios_display_generation;
 static seL4_Word hios_display_next_sequence;
 static bool hios_display_service_resident;
+static bool hios_terminal_boot_active;
 static uint16_t hios_child_rx_page_count;
 
 /* The first physical input experiment grants only passive access to i8042
@@ -2031,6 +2089,17 @@ static void hios_input_dispatch_pending_events(void)
             continue;
         }
         if (event.type == HIOS_INPUT_EVENT_DEVICE_REMOVED) continue;
+
+        if (hios_terminal_boot_active) {
+            if (event.type == HIOS_INPUT_EVENT_KEY ||
+                event.type == HIOS_INPUT_EVENT_TEXT) {
+                if (hios_terminal_boot_handle_input(&event) != 0) {
+                    puts("HIOS_TERMINAL_INPUT_ERROR event_rejected=1");
+                    fflush(stdout);
+                }
+            }
+            continue;
+        }
 
         if (event.type == HIOS_INPUT_EVENT_KEY &&
             key_diagnostics < 16u) {
@@ -9474,6 +9543,68 @@ static uint32_t hios_gop_display_pixel_format(
     return 0u;
 }
 
+static hios_gfx_surface_t hios_terminal_scanout_surface;
+
+static int render_hios_terminal_stage1(int keyboard_available)
+{
+    if (!hios_framebuffer_mapped || !hios_framebuffer_scanout_capable) {
+        puts("HIOS_TERMINAL_BOOT_ERROR reason=gop_not_mapped");
+        return -1;
+    }
+    const hios_multiboot2_fb_t *fb=&hios_framebuffer_info;
+    if (fb->width==0u || fb->height==0u ||
+        fb->pitch%sizeof(uint32_t)!=0u ||
+        (uint64_t)fb->pitch > UINT64_MAX/(uint64_t)fb->height) {
+        puts("HIOS_TERMINAL_BOOT_ERROR reason=invalid_gop_geometry");
+        return -1;
+    }
+    const uint64_t framebuffer_bytes=(uint64_t)fb->pitch*(uint64_t)fb->height;
+    const uint32_t pixel_format=hios_gop_display_pixel_format(fb);
+    if (pixel_format==0u) {
+        puts("HIOS_TERMINAL_BOOT_ERROR reason=unsupported_gop_format");
+        return -1;
+    }
+    const hios_display_mode_t mode={
+        .physical_base=fb->addr,
+        .framebuffer_bytes=framebuffer_bytes,
+        .width=fb->width,
+        .height=fb->height,
+        .stride_bytes=fb->pitch,
+        .pixel_format=pixel_format
+    };
+    hios_display_validation_t validation;
+    if (hios_display_validate_mode(&mode,&validation)!=HIOS_DISPLAY_OK ||
+        validation.mapping_bytes!=hios_framebuffer_mapping_bytes) {
+        puts("HIOS_TERMINAL_BOOT_ERROR reason=display_validation");
+        return -1;
+    }
+    if (hios_gfx_surface_init(&hios_terminal_scanout_surface,
+            fb->width,fb->height,fb->pitch/sizeof(uint32_t),
+            HIOS_GFX_ARGB8888_PREMULTIPLIED,
+            (uint32_t *)(uintptr_t)HIOS_FB_BANNER_VADDR,
+            (size_t)hios_framebuffer_mapping_bytes)!=HIOS_GFX_OK) {
+        puts("HIOS_TERMINAL_BOOT_ERROR reason=surface_initialization");
+        return -1;
+    }
+    const char *boot_logs[HIOS_TERMINAL_BOOT_MAX_LOG_LINES];
+    size_t count=(size_t)hios_debug_screen_line_count;
+    if (count>HIOS_TERMINAL_BOOT_MAX_LOG_LINES)
+        count=HIOS_TERMINAL_BOOT_MAX_LOG_LINES;
+    for (size_t i=0u;i<count;++i) boot_logs[i]=hios_debug_screen_lines[i];
+    const int status=hios_terminal_boot_start(
+        &hios_terminal_scanout_surface,&mode,boot_logs,count,keyboard_available);
+    if (status!=0) {
+        puts("HIOS_TERMINAL_BOOT_ERROR reason=terminal_render_failed");
+        return -1;
+    }
+    printf("HIOS_TERMINAL_FRAMEBUFFER_READY columns=%" PRIu32
+           " rows=%" PRIu32 " resolution=%ux%u pixel_format=%s\n",
+           hios_terminal_boot_columns(),hios_terminal_boot_rows(),
+           (unsigned)fb->width,(unsigned)fb->height,
+           pixel_format==HIOS_DISPLAY_PIXEL_BGRX8888 ? "BGRX8888" : "RGBX8888");
+    return 0;
+}
+
 static int render_hios_desktop_stage1(void)
 {
     if (!hios_framebuffer_mapped || !hios_framebuffer_scanout_capable) {
@@ -9559,6 +9690,13 @@ int main(int argc, char *argv[])
 {
     (void)argc;
     (void)argv;
+
+    if (validate_root_vspace_reserved_mappings() != 0) {
+        fflush(stdout);
+        for (;;) {
+            seL4_Yield();
+        }
+    }
 
     /*
      * Serial checkpoints are deliberately independent of GOP availability.
@@ -9726,32 +9864,9 @@ int main(int argc, char *argv[])
         hios_debug_screen_log("FATAL FINAL BOOT BANNER");
         puts("HIOS_FRAMEBUFFER_RENDER_ERROR banner_render_failed");
         fflush(stdout);
-        for (;;) {
-            seL4_Yield();
-        }
+        for (;;) seL4_Yield();
     }
 
-    const int desktop_status = render_hios_desktop_stage1();
-    if (desktop_status < 0) {
-        puts("HIOS_DIAG_FATAL stage=desktop_stage1");
-        fflush(stdout);
-        for (;;) {
-            seL4_Yield();
-        }
-    }
-    if (desktop_status == 0) {
-        hios_debug_screen_sealed = true;
-        puts("HIOS_DEBUG_SCREEN_SEALED reason=desktop_scanout_owned");
-        fflush(stdout);
-    }
-    if (desktop_status > 0 && hios_framebuffer_mapped) {
-        const hios_multiboot2_fb_t *fb = &hios_framebuffer_info;
-        printf("HIOS_PC_BOOTED display=gop resolution=%ux%u bpp=%u"
-               " banner=HIOS_PC_BOOTED desktop=diagnostic_only"
-               " pages=%" PRIuPTR " write=UC_RW_NX readback=verified\n",
-               (unsigned)fb->width, (unsigned)fb->height,
-               (unsigned)fb->bpp, (uintptr_t)hios_framebuffer_page_count);
-    }
     if (hios_display_service_resident) {
         const seL4_Word resident_ping =
             (seL4_Word)0x48494f5352455349ULL;
@@ -9770,12 +9885,72 @@ int main(int argc, char *argv[])
         puts("HIOS_DISPLAY_SERVICE_RESIDENT_HEALTH_PASS sequence=4 response=valid supervisor_state=running gop_frames=0");
     }
 
-    if (desktop_status == 0) {
-        const int input_setup_status = hios_input_i8042_setup(bootinfo);
-        const int desktop_input_status = hios_desktop_boot_set_input_status(
-            input_setup_status == 0,
-            input_setup_status == 0 && hios_input_mouse_available);
-        if (desktop_input_status != 0) {
+    /* Input is established before the first interactive HIOS screen. */
+    const int input_setup_status=hios_input_i8042_setup(bootinfo);
+    if (input_setup_status!=0)
+        puts("HIOS_TERMINAL_INPUT_UNAVAILABLE serial_diagnostics=active");
+
+    if (!hios_framebuffer_mapped || !hios_framebuffer_scanout_capable) {
+        /*
+         * The native bootstrap/QEMU integration profile is intentionally
+         * headless. Preserve its serial recovery path; the independent UEFI
+         * OVMF profile supplies GOP and is the mandatory graphical-terminal
+         * first-boot acceptance path.
+         */
+        puts("HIOS_TERMINAL_HEADLESS_READY reason=no_validated_gop serial_diagnostics=active");
+        fflush(stdout);
+    } else {
+        if (render_hios_terminal_stage1(input_setup_status==0)!=0) {
+            puts("HIOS_DIAG_FATAL stage=terminal_first_boot");
+            fflush(stdout);
+            for (;;) seL4_Yield();
+        }
+        hios_debug_screen_sealed=true;
+        hios_terminal_boot_active=true;
+        printf("HIOS_TERMINAL_BOOT_READY columns=%" PRIu32 " rows=%" PRIu32
+               " input=%s logs=replayed\n",
+               hios_terminal_boot_columns(),hios_terminal_boot_rows(),
+               input_setup_status==0 ? "ready" : "unavailable");
+        fflush(stdout);
+
+#if HIOS_TERMINAL_BOOT_TEST_AUTOSTART_DESKTOP
+        /* CI only: the terminal is rendered and validated before auto-handoff. */
+        hios_terminal_boot_request_desktop();
+        puts("HIOS_TERMINAL_TEST_AUTOSTART_DESKTOP");
+        fflush(stdout);
+#endif
+        while (!hios_terminal_boot_desktop_requested()) {
+            hios_input_i8042_poll_once();
+            seL4_Yield();
+        }
+        hios_terminal_boot_active=false;
+        puts("HIOS_TERMINAL_DESKTOP_HANDOFF");
+        fflush(stdout);
+    }
+
+    const int desktop_status=render_hios_desktop_stage1();
+    if (desktop_status<0) {
+        puts("HIOS_DIAG_FATAL stage=desktop_stage1");
+        fflush(stdout);
+        for (;;) seL4_Yield();
+    }
+    if (desktop_status==0) {
+        puts("HIOS_DEBUG_SCREEN_SEALED reason=desktop_scanout_owned");
+        fflush(stdout);
+    }
+    if (desktop_status>0 && hios_framebuffer_mapped) {
+        const hios_multiboot2_fb_t *fb=&hios_framebuffer_info;
+        printf("HIOS_PC_BOOTED display=gop resolution=%ux%u bpp=%u"
+               " banner=HIOS_PC_BOOTED desktop=diagnostic_only"
+               " pages=%" PRIuPTR " write=UC_RW_NX readback=verified\n",
+               (unsigned)fb->width,(unsigned)fb->height,
+               (unsigned)fb->bpp,(uintptr_t)hios_framebuffer_page_count);
+    }
+    if (desktop_status==0) {
+        const int desktop_input_status=hios_desktop_boot_set_input_status(
+            input_setup_status==0,
+            input_setup_status==0 && hios_input_mouse_available);
+        if (desktop_input_status!=0) {
             puts("HIOS_DESKTOP_INPUT_STATUS_RENDER_WARNING redraw_failed=1");
             fflush(stdout);
         }

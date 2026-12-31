@@ -30,6 +30,10 @@ on:
       - feature/input-i8042-bringup-20261226
     paths:
       - "bootstrap/**"
+      - "services/terminal/**"
+      - "tests/c/hios_terminal_test.c"
+      - "tests/c/hios_terminal_graphics_test.c"
+      - "tests/c/hios_terminal_input_test.c"
       - "services/input/**"
       - "patches/sel4-17.0.0/*.patch"
       - "tools/verify_hios_child_elf.py"
@@ -56,6 +60,10 @@ on:
       - feature/display-startup-fault-injection-20261226
     paths:
       - "bootstrap/**"
+      - "services/terminal/**"
+      - "tests/c/hios_terminal_test.c"
+      - "tests/c/hios_terminal_graphics_test.c"
+      - "tests/c/hios_terminal_input_test.c"
       - "services/storage/**"
       - "services/vfs/**"
       - "tests/c/hios_ext4_write_test.c"
@@ -211,7 +219,6 @@ jobs:
           )
           # Prefer Multiboot2: the pinned x86 kernel accepts explicit ACPI RSDP
           # and framebuffer tags, which a UEFI loader must hand off.
-          grub-file --is-x86-multiboot2 "$EVIDENCE/kernel.elf"
           python3 "$GITHUB_WORKSPACE/tools/verify_multiboot2_framebuffer_header.py" "$EVIDENCE/kernel.elf"
           file "$EVIDENCE/kernel.elf" "$EVIDENCE/hios-bootstrap-image-x86_64-pc99"
           readelf -W -h -l "$EVIDENCE/kernel.elf" > "$RUNNER_TEMP/kernel-readelf.txt"
@@ -223,20 +230,70 @@ jobs:
             cat "$RUNNER_TEMP/kernel-readelf.txt"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Install GRUB2 UEFI, OVMF and image tools
+      - name: Install disposable UEFI image and GRUB build tools
         run: |
           set -Eeuo pipefail
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
-            grub-efi-amd64-bin grub-common ovmf \
-            qemu-system-x86 mtools dosfstools gdisk
+            build-essential bison flex gettext autopoint python3 pkg-config \
+            ovmf qemu-system-x86 mtools dosfstools gdisk
           dpkg-query -W -f='${Package}=${Version}\n' \
-            grub-efi-amd64-bin grub-common ovmf \
-            qemu-system-x86 mtools dosfstools gdisk \
+            build-essential bison flex gettext autopoint python3 pkg-config \
+            ovmf qemu-system-x86 mtools dosfstools gdisk \
             | sort | tee "$RUNNER_TEMP/uefi-tool-versions.txt"
           cat "$RUNNER_TEMP/uefi-tool-versions.txt" >> "$GITHUB_STEP_SUMMARY"
-          grub-mkimage --version
           qemu-system-x86_64 --version
+
+      - name: Build GRUB 2.16 UEFI from pinned source
+        run: |
+          set -Eeuo pipefail
+          VERSION=2.16
+          SOURCE_URL="https://gitlab.freedesktop.org/api/v4/projects/26558/packages/generic/source-assets/grub-${VERSION}/grub-${VERSION}.tar.xz"
+          EXPECTED_SHA256="f0db0104927df0b9a48bc41b735c702936190d17eb2d73d3018fa77474a0cabe"
+          WORK="$RUNNER_TEMP/grub-source-build"
+          PREFIX="$RUNNER_TEMP/grub-source-install"
+          mkdir -p "$WORK" "$PREFIX"
+          cd "$WORK"
+          curl --fail --location --retry 3 --output "grub-${VERSION}.tar.xz" "$SOURCE_URL"
+          printf '%s  %s\n' "$EXPECTED_SHA256" "grub-${VERSION}.tar.xz" | sha256sum --check
+          tar -xJf "grub-${VERSION}.tar.xz"
+          cd "grub-${VERSION}"
+          ./configure --target=x86_64 --with-platform=efi \
+            --prefix="$PREFIX" --disable-werror --disable-nls
+          make -j2
+          make install
+
+          GRUB_MKIMAGE="$(find "$PREFIX" -type f -name grub-mkimage -perm -u+x -print -quit)"
+          GRUB_SCRIPT_CHECK="$(find "$PREFIX" -type f -name grub-script-check -perm -u+x -print -quit)"
+          GRUB_FILE="$(find "$PREFIX" -type f -name grub-file -perm -u+x -print -quit)"
+          GRUB_MODULE_DIR="$PREFIX/lib/grub/x86_64-efi"
+          test -x "$GRUB_MKIMAGE"
+          test -x "$GRUB_SCRIPT_CHECK"
+          test -x "$GRUB_FILE"
+          test -s "$GRUB_MODULE_DIR/multiboot2.mod"
+          test -s "$GRUB_MODULE_DIR/efi_gop.mod"
+          test -s "$GRUB_MODULE_DIR/halt.mod"
+          test -s "$GRUB_MODULE_DIR/normal.mod"
+          "$GRUB_MKIMAGE" --version
+          EVIDENCE="$RUNNER_TEMP/hios-bootstrap-source/hios-elf-evidence"
+          "$GRUB_FILE" --is-x86-multiboot2 "$EVIDENCE/kernel.elf"
+          {
+            echo "GRUB_VERSION=$VERSION"
+            echo "GRUB_SOURCE_URL=$SOURCE_URL"
+            echo "GRUB_SOURCE_SHA256=$EXPECTED_SHA256"
+            echo "GRUB_PREFIX=$PREFIX"
+            echo "GRUB_MKIMAGE=$GRUB_MKIMAGE"
+            echo "GRUB_SCRIPT_CHECK=$GRUB_SCRIPT_CHECK"
+            echo "GRUB_FILE=$GRUB_FILE"
+            echo "GRUB_MODULE_DIR=$GRUB_MODULE_DIR"
+          } >> "$GITHUB_ENV"
+          {
+            echo "### Source-built GRUB UEFI toolchain"
+            echo "- Version: $VERSION"
+            echo "- Source: $SOURCE_URL"
+            echo "- SHA-256: $EXPECTED_SHA256"
+            echo "- Configure: --target=x86_64 --with-platform=efi --disable-werror --disable-nls"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build a removable GPT/FAT32 UEFI image
         run: |
@@ -392,16 +449,15 @@ jobs:
             halt
           }
           GRUBCFG
-          grub-script-check "$OUT/grub-early.cfg"
+          "$GRUB_SCRIPT_CHECK" "$OUT/grub-early.cfg"
 
-          GRUB_MODULE_DIR="$(dirname "$(find /usr/lib/grub -type f -name multiboot2.mod -print -quit)")"
           test -d "$GRUB_MODULE_DIR"
           test -s "$GRUB_MODULE_DIR/multiboot2.mod"
           test -s "$GRUB_MODULE_DIR/efi_gop.mod"
           test -s "$GRUB_MODULE_DIR/halt.mod"
           test -s "$GRUB_MODULE_DIR/normal.mod"
-          grub-script-check "$OUT/grub.cfg"
-          grub-mkimage \
+          "$GRUB_SCRIPT_CHECK" "$OUT/grub.cfg"
+          "$GRUB_MKIMAGE" \
             --directory="$GRUB_MODULE_DIR" \
             --format=x86_64-efi \
             --output="$OUT/BOOTX64.EFI" \
@@ -409,6 +465,16 @@ jobs:
             --config="$OUT/grub-early.cfg" \
             part_gpt fat search search_label multiboot2 serial terminal echo halt normal video efi_gop video_fb
 
+          cat > "$OUT/grub-source-provenance.txt" <<EOF
+          version=$GRUB_VERSION
+          source_url=$GRUB_SOURCE_URL
+          source_sha256=$GRUB_SOURCE_SHA256
+          configure=--target=x86_64 --with-platform=efi --disable-werror --disable-nls
+          grub_mkimage=$GRUB_MKIMAGE
+          module_directory=$GRUB_MODULE_DIR
+          efi_binary_sha256=$(sha256sum "$OUT/BOOTX64.EFI" | awk '{print $1}')
+          EOF
+          cat "$OUT/grub-source-provenance.txt" >> "$GITHUB_STEP_SUMMARY"
           mcopy -i "$DISK@@${ESP_OFFSET_BYTES}" "$OUT/BOOTX64.EFI" ::/EFI/BOOT/BOOTX64.EFI
           mcopy -i "$DISK@@${ESP_OFFSET_BYTES}" "$OUT/grub.cfg" ::/boot/grub/grub.cfg
           mcopy -i "$DISK@@${ESP_OFFSET_BYTES}" "$OUT/kernel.elf" ::/boot/sel4kernel
@@ -828,6 +894,10 @@ jobs:
             echo "HIOS root task did not render the early pre-experiment GOP checkpoint"
             exit 1
           fi
+          if ! grep -Fq 'HIOS_ROOT_VSPACE_LAYOUT_PASS' "$SERIAL"; then
+            echo "HIOS root-task mapping slots overlap the ELF image or each other"
+            exit 1
+          fi
           if ! grep -Fq 'HIOS_PERSISTENT_SUPERVISOR_LOOP_READY' "$SERIAL"; then
             echo "HIOS did not start the isolated resident supervisor loop before the display-ready marker"
             exit 1
@@ -1023,7 +1093,21 @@ jobs:
               exit 1
             fi
             # Require display-height-derived console geometry and exact pixel readback.
+            terminal_line="$(grep -n -m1 -F 'HIOS_TERMINAL_BOOT_READY' "$run_serial" | cut -d: -f1 || true)"
+            handoff_line="$(grep -n -m1 -F 'HIOS_TERMINAL_DESKTOP_HANDOFF' "$run_serial" | cut -d: -f1 || true)"
+            desktop_line="$(grep -n -m1 -F 'HIOS_DESKTOP_STAGE1_READY' "$run_serial" | cut -d: -f1 || true)"
+            if [[ -z "$terminal_line" || -z "$handoff_line" || -z "$desktop_line" ||
+                  "$terminal_line" -ge "$handoff_line" || "$handoff_line" -ge "$desktop_line" ]]; then
+              echo "UEFI cold run $run_index/10 violated terminal-first UI ordering"
+              cat "$run_serial"
+              exit 1
+            fi
             for required in \
+              'HIOS_TERMINAL_FRAMEBUFFER_READY columns=' \
+              'HIOS_TERMINAL_BOOT_READY columns=' \
+              'HIOS_TERMINAL_TEST_AUTOSTART_DESKTOP' \
+              'HIOS_TERMINAL_DESKTOP_HANDOFF' \
+              'HIOS_DESKTOP_STAGE1_READY composition=wallpaper+window+menubar+dock' \
               'HIOS_GRUB_UEFI_ENTRY' \
               'HIOS_GRUB_SEARCH_BEGIN' \
               'HIOS_GRUB_ROOT_FOUND' \
@@ -1070,6 +1154,11 @@ jobs:
               'HIOS_RESOURCE_RECLAIMED service=7 source_revoke=1 usage_zero=1' \
               'HIOS_RESOURCE_TRANSIENT_SERVICES_RELEASED server=1 client=1 vfs=1 block=1 usage_zero=1' \
               'HIOS_DISPLAY_SERVICE_RESIDENT_HEALTH_PASS sequence=4 response=valid supervisor_state=running gop_frames=0' \
+              'HIOS_TERMINAL_FRAMEBUFFER_READY columns=' \
+              'HIOS_TERMINAL_BOOT_READY columns=' \
+              'HIOS_TERMINAL_TEST_AUTOSTART_DESKTOP' \
+              'HIOS_TERMINAL_DESKTOP_HANDOFF' \
+              'HIOS_DESKTOP_STAGE1_READY composition=wallpaper+window+menubar+dock' \
               'HIOS_DISPLAY_SERVICE_GOP_AUTHORITY frames=0 physical_mapping=0 bootstrap_writer_retained=1' \
               'HIOS_SERVICE_FRAME_SEAL role=display name=text_rx page=' \
               'HIOS_SERVICE_FRAME_SEAL role=display name=text_rx page=' \
@@ -1101,6 +1190,7 @@ jobs:
               'HIOS_DEBUG_SCREEN_READY' \
               'HIOS_DEBUG_SCREEN_READBACK_PASS' \
               'HIOS_ROOT_TASK_ENTERED display=gop stage=before_runtime_experiments' \
+              'HIOS_ROOT_VSPACE_LAYOUT_PASS' \
               'HIOS_PERSISTENT_SUPERVISOR_LOOP_READY' \
               'HIOS_SUPERVISOR_LEDGER_PASS services=2 monotonic_generations=1 bounded_transitions=1 stale_rejected=1 query=1 fault_escalation_intent=1 guardian_policy=host-tested event_queue=1 capacity=4 authority=endpoint_only' \
               'HIOS_SUPERVISOR_EVENT_QUEUE_PASS capacity=4 sequence_monotonic=1 peek_non_destructive=1 ack_exact_head=1 backpressure=1 retry_without_sequence_loss=1 replay_rejected=1 authority=guardian_request_endpoint_only' \

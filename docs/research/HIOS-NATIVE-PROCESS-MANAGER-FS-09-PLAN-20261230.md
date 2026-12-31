@@ -147,6 +147,24 @@ However, the current boot integration remains a fixed harness, not PM-3:
 
 **Status:** OPEN. Existing scoped grant/revoke primitives are reusable, but dynamic kernel-capability issuance and PM lifecycle integration are not implemented.
 
+### PM-4T — terminal-first graphical system console — OPEN (owner-directed 2026-12-31)
+
+The graphical terminal must be the first HIOS GUI. It replays buffered bootstrap/service logs, streams live console output and provides an interactive prompt before desktop shell, Dock, Launcher, File Manager or other ordinary graphical apps. It is a separate source-built native process, not a static text mock or desktop window.
+
+**Required implementation:**
+- Establish an isolated Display Service and bounded client-surface protocol. Current Display TCB is a control-plane prototype with zero GOP/framebuffer capabilities; Bootstrap remains scanout writer until exact GOP authority handoff and cache/W^X checks are implemented and qualified.
+- Bring up keyboard input and normalize physical reports into logical keys and validated UTF-8 text; Cyrillic is required in the first text profile.
+- Add a bounded console ring buffer. Replay retained boot logs when terminal becomes READY, then stream new events. Mirror all output to serial/headless diagnostics.
+- Launch terminal only via trusted static registry and exact source-built image identity. Give it its own TCB/CSpace/VSpace and bounded memory. Grant display session, keyboard endpoint and console/log endpoint only; no VFS, block, device, root-CNode or arbitrary executable authority.
+- Begin with fixed builtins `help`, `clear`, `version`, `status`, `logs`, `mem`, `ps`; no arbitrary path execution, dynamic ELF loading, package scripts, pipelines or redirection.
+- Implement bounded UTF-8 decoder, cursor, wrapping, line editor, scrollback and SGR-only safe escape handling; reject or inert unknown control families and malformed input.
+
+**Dependencies:** PM-2 trusted child launch, Display Service surface/session lifecycle and keyboard-input path. PM-4T does not depend on PM-3 VFS grant/revoke because the first terminal has no filesystem rights. PM-3 remains OPEN for later apps.
+
+**Acceptance:** strict C11 tests, malformed UTF-8/escape and buffer exhaustion, ASan/UBSan, IPC/session isolation and stale-generation negatives, keyboard injection in QEMU, serial mirroring, boot-log replay/live output and exact-head QEMU/OVMF cold boots. Terminal READY must precede every desktop-shell/File Manager launch marker. A static desktop preview does not satisfy this gate.
+
+See [ADR-0014](../adr/0014-source-built-system-and-terminal-first-boot.md) and [terminal-first plan](HIOS-TERMINAL-FIRST-BOOT-AND-SOURCE-BUILD-PLAN-20261231.md).
+
 ### PM-4 — File Manager application
 Port the UI-independent file-manager model behind a real app entry point, render a GUI surface through the existing display boundary, and connect it to the app's VFS session. Remove the hard-coded Files preview path only after the app launches and its VFS operations pass end-to-end tests.
 
@@ -174,3 +192,9 @@ The HIOS project owner approved this implementation direction on 2026-12-30 in c
 ## 10. Owner-approved phase boundary update — 2026-12-31
 
 The project owner explicitly moved HPM/package format, source-build-on-install, isolated package-build execution, multi-file atomic installation and complete installed-system-image acceptance out of FS-09 into planned FS-11. ADR-0006 remains accepted as the long-term architecture direction. This amendment changes phase ownership only; it does not claim that packaging or installation is implemented. FS-09 exit acceptance is determined by PM-0 through PM-5 and the functional criteria above.
+## 2026-12-31 — PM-3 host policy regression checkpoint (not runtime completion)
+
+The host VFS RPC policy tests now cover scoped clients against nested mount roots, cross-mount denial in both directions, duplicate badge rejection, revocation while a file handle is live, unmount after revoke, regrant with new session/mount generations, and stale-handle rejection. Exact Storage Host Core [#52986534998](https://github.com/alexalxandrov/HIOS/actions/runs/52986534998) passed on source `caede07d5be09044e05b37ec57f8672f60f9b88c`.
+
+This satisfies additional PM-3 host-policy regression coverage only. It does not create the per-app endpoint/frame capabilities or connect dynamic Process Manager launches to VFS grant/revoke. The runtime child still has two fixed clients and a finite request budget. The synchronous VFS→FS Call remains a separate IPC-001 liveness blocker. Do not mark PM-3 complete based on these host tests.
+

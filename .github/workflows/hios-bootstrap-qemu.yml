@@ -36,8 +36,16 @@ on:
       - "tests/c/hios_freestanding_memmove_test.c"
       - "tests/c/hios_process_manager_test.c"
       - "services/input/**"
+      - "services/terminal/**"
+      - "tests/c/hios_terminal_test.c"
+      - "tests/c/hios_terminal_graphics_test.c"
+      - "tests/c/hios_terminal_input_test.c"
       - "services/vfs/**"
       - "services/graphics/**"
+      - "services/terminal/**"
+      - "tests/c/hios_terminal_test.c"
+      - "tests/c/hios_terminal_graphics_test.c"
+      - "tests/c/hios_terminal_input_test.c"
       - "services/input/**"
       - "tests/c/hios_framebuffer_test.c"
       - "services/storage/include/**"
@@ -234,6 +242,7 @@ jobs:
           cp -a "$GITHUB_WORKSPACE/services/vfs" "$RUNNER_TEMP/hios-workspace/services/vfs"
           cp -a "$GITHUB_WORKSPACE/services/graphics" "$RUNNER_TEMP/hios-workspace/services/graphics"
           cp -a "$GITHUB_WORKSPACE/services/input" "$RUNNER_TEMP/hios-workspace/services/input"
+          cp -a "$GITHUB_WORKSPACE/services/terminal" "$RUNNER_TEMP/hios-workspace/services/terminal"
           cp -a "$GITHUB_WORKSPACE/services/storage/include" "$RUNNER_TEMP/hios-workspace/services/storage/include"
           cp -a "$GITHUB_WORKSPACE/services/storage/src" "$RUNNER_TEMP/hios-workspace/services/storage/src"
           cp -a "$GITHUB_WORKSPACE/services/storage/src" "$RUNNER_TEMP/hios-workspace/services/storage/src"
@@ -247,6 +256,8 @@ jobs:
           test -f "$RUNNER_TEMP/hios-workspace/services/graphics/include/hios_gfx_desktop_shell.h"
           test -f "$RUNNER_TEMP/hios-workspace/services/input/src/hios_input_i8042.c"
           test -f "$RUNNER_TEMP/hios-workspace/services/input/src/hios_input_ps2.c"
+          test -f "$RUNNER_TEMP/hios-workspace/services/terminal/src/hios_terminal_boot.c"
+          test -f "$RUNNER_TEMP/hios-workspace/services/terminal/src/hios_terminal_boot_font.c"
           test -f "$RUNNER_TEMP/hios-workspace/services/storage/include/hios_ext2.h"
           test -f "$RUNNER_TEMP/hios-workspace/services/storage/src/hios_block_service.c"
           test -f "$RUNNER_TEMP/hios-workspace/services/storage/src/hios_block_service.c"
@@ -268,6 +279,7 @@ jobs:
             -DKernelMaxNumBootinfoUntypedCaps=230 \
             -DHIOS_CHILD_DEBUG_PROFILE=ON \
             -DHIOS_ALLOW_NONINVARIANT_TSC_TEST_ONLY=ON \
+            -DHIOS_TERMINAL_BOOT_TEST_AUTOSTART_DESKTOP=ON \
             -C ../projects/sel4-tutorials/settings.cmake \
             ../HIOS
           grep -Eq '^KernelMaxNumBootinfoUntypedCaps:(STRING|INTERNAL)=230$' CMakeCache.txt
@@ -487,6 +499,7 @@ jobs:
             'HIOS_RESOURCE_RECLAIMED service=7 source_revoke=1 usage_zero=1'
             'HIOS_RESOURCE_TRANSIENT_SERVICES_RELEASED server=1 client=1 vfs=1 block=1 usage_zero=1'
             'HIOS_DISPLAY_SERVICE_RESIDENT_HEALTH_PASS sequence=4 response=valid supervisor_state=running gop_frames=0'
+            'HIOS_TERMINAL_HEADLESS_READY reason=no_validated_gop serial_diagnostics=active'
             'HIOS_DISPLAY_SERVICE_GOP_AUTHORITY frames=0 physical_mapping=0 bootstrap_writer_retained=1'
             'HIOS_SUPERVISOR_EVENT_STREAM_READY endpoint=shared service_events=2 fault_events=1 badge_routing=1'
             'HIOS_SUPERVISOR_EVENT_STREAM_READY endpoint=shared service_events=2 fault_events=0 badge_routing=1'
@@ -531,6 +544,7 @@ jobs:
             'HIOS_BLOCK_SERVICE_TCB_PASS role=block separate_cspace=1 separate_vspace=1 receive_only_endpoint=1 request_page=bounded read=1 write=1 flush=1 cleanup=1 resources_zero=1 physical_device_access=0'
             'HIOS_PERSISTENT_SUPERVISOR_TCB_READY cspace=separate vspace=separate asid=assigned notification_caps=1 shared_page=1 delegated_untyped=0 device_caps=0'
             'HIOS_PERSISTENT_SUPERVISOR_LOOP_READY'
+            'HIOS_ROOT_VSPACE_LAYOUT_PASS'
             'HIOS_SUPERVISOR_LEDGER_PASS services=2 monotonic_generations=1 bounded_transitions=1 stale_rejected=1 query=1 fault_escalation_intent=1 guardian_policy=host-tested event_queue=1 capacity=4 authority=endpoint_only'
             'HIOS_SUPERVISOR_EVENT_QUEUE_PASS capacity=4 sequence_monotonic=1 peek_non_destructive=1 ack_exact_head=1 backpressure=1 retry_without_sequence_loss=1 replay_rejected=1 authority=guardian_request_endpoint_only'
           )
@@ -549,7 +563,7 @@ jobs:
             set +e
             "$BUILD/simulate" --serial="-serial file:$serial_log" --extra-qemu-args="-debugcon file:$debugcon_log" > "$qemu_log" 2>&1 &
             qemu_pid=$!
-            final_marker='HIOS_DISPLAY_SERVICE_RESIDENT_HEALTH_PASS sequence=4'
+            final_marker='HIOS_DIAG_STAGE final_idle_loop'
             marker_seen=0
             qemu_rc=124
             for poll_index in $(seq 1 300); do
@@ -610,6 +624,17 @@ jobs:
                 exit 1
               fi
             done
+
+            if ! grep -Fq 'HIOS_TERMINAL_HEADLESS_READY reason=no_validated_gop serial_diagnostics=active' "$serial_log"; then
+              echo "Cold headless QEMU run $run_index/10 did not enter the serial recovery console"
+              cat "$serial_log"
+              exit 1
+            fi
+            if grep -Eq 'HIOS_TERMINAL_FRAMEBUFFER_READY|HIOS_TERMINAL_BOOT_READY' "$serial_log"; then
+              echo "Headless QEMU unexpectedly claimed graphical terminal readiness"
+              cat "$serial_log"
+              exit 1
+            fi
             if ! grep -Eq 'HIOS_SUPERVISOR_EVENT type=vm_fault .*addr=0x640000 prefetch=0' "$serial_log"; then
               echo "Cold QEMU run $run_index/10 did not report the expected client VM fault at the VFS-private snapshot page"
               exit 1

@@ -10,6 +10,7 @@ option(HIOS_FAULT_INJECT_STARTUP_ABORT "Force the resident Supervisor into rollb
 option(HIOS_FAULT_INJECT_SUPERVISOR_HANG_AFTER_READY "Keep the resident Supervisor from servicing requests after READY for timeout tests" OFF)
 option(HIOS_FAULT_INJECT_DISPLAY_AFTER_READY "Abort Display startup after READY to test its rollback journal" OFF)
 option(HIOS_FAULT_INJECT_DISPLAY_READY_TIMEOUT "Skip Display TCB resume to test bounded READY timeout rollback" OFF)
+option(HIOS_TERMINAL_BOOT_TEST_AUTOSTART_DESKTOP "QEMU/OVMF validation only: auto-transition after terminal READY" OFF)
 if(HIOS_FAULT_INJECT_DISPLAY_AFTER_READY AND HIOS_FAULT_INJECT_DISPLAY_READY_TIMEOUT)
     message(FATAL_ERROR "Select only one Display fault-injection scenario per build")
 endif()
@@ -38,6 +39,11 @@ add_executable(hios-bootstrap
     src/hios_fault_injection.c
     src/hios_framebuffer.c
     src/hios_desktop_boot.c
+    ../services/terminal/src/hios_terminal.c
+    ../services/terminal/src/hios_terminal_input.c
+    ../services/terminal/src/hios_terminal_graphics.c
+    ../services/terminal/src/hios_terminal_boot_font.c
+    ../services/terminal/src/hios_terminal_boot.c
     ../services/input/src/hios_input.c
     ../services/input/src/hios_input_ps2.c
     ../services/input/src/hios_input_i8042.c
@@ -74,14 +80,16 @@ target_include_directories(hios-bootstrap PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../services/vfs/include
     ${CMAKE_CURRENT_SOURCE_DIR}/../services/storage/include
     ${CMAKE_CURRENT_SOURCE_DIR}/../services/graphics/include
-    ${CMAKE_CURRENT_SOURCE_DIR}/../services/input/include)
+    ${CMAKE_CURRENT_SOURCE_DIR}/../services/input/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../services/terminal/include)
 target_compile_definitions(hios-bootstrap PRIVATE
     HIOS_FAULT_INJECT_OPERATION=${HIOS_FAULT_INJECT_OPERATION}
     HIOS_FAULT_INJECT_OCCURRENCE=${HIOS_FAULT_INJECT_OCCURRENCE}
     HIOS_FAULT_INJECT_STARTUP_ABORT=$<BOOL:${HIOS_FAULT_INJECT_STARTUP_ABORT}>
     HIOS_FAULT_INJECT_DISPLAY_AFTER_READY=$<BOOL:${HIOS_FAULT_INJECT_DISPLAY_AFTER_READY}>
     HIOS_FAULT_INJECT_DISPLAY_READY_TIMEOUT=$<BOOL:${HIOS_FAULT_INJECT_DISPLAY_READY_TIMEOUT}>
-    HIOS_ALLOW_NONINVARIANT_TSC_TEST_ONLY=$<BOOL:${HIOS_ALLOW_NONINVARIANT_TSC_TEST_ONLY}>)
+    HIOS_ALLOW_NONINVARIANT_TSC_TEST_ONLY=$<BOOL:${HIOS_ALLOW_NONINVARIANT_TSC_TEST_ONLY}>
+    HIOS_TERMINAL_BOOT_TEST_AUTOSTART_DESKTOP=$<BOOL:${HIOS_TERMINAL_BOOT_TEST_AUTOSTART_DESKTOP}>)
 target_compile_options(hios-bootstrap PRIVATE -Wall -Wextra -Werror)
 # The initial task uses a writable stack; it must not request an executable one.
 target_link_options(hios-bootstrap PRIVATE -Wl,-z,noexecstack)

@@ -151,7 +151,7 @@ The default build profile must enable maximum practical debugging: full symbols,
 
 Builds must be isolated, resource-limited and provenance-bound to exact source, recipes, dependencies, compiler/toolchain and options. Package installation must not execute arbitrary privileged package-supplied scripts. A prebuilt remote binary is not the normal installation artifact. Any local build cache must be content-addressed and verified against the pinned inputs.
 
-This owner-directed requirement expands the proposed HPM design; it does not mean HPM or compile-on-install is already implemented. ADR-0006 remains PROPOSED until its complete design and acceptance gates are reviewed. See [the universal donor, security and source-build policy](../UNIVERSAL-DONOR-SECURITY-AND-SOURCE-BUILD-POLICY.md).
+This owner-directed requirement defines the accepted source-only direction; it does not mean HPM or compile-on-install is already implemented. ADR-0006 is ACCEPTED at the product/architectural direction level, while its implementation gates remain open. ADR-0014 further requires source-built boot components and terminal-first graphical startup. See [the universal donor, security and source-build policy](../UNIVERSAL-DONOR-SECURITY-AND-SOURCE-BUILD-POLICY.md).
 
 ## Owner acceptance — 2026-12-30
 

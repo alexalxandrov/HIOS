@@ -1,3 +1,23 @@
+## 2026-12-31 — owner requirement: source-built HIOS, terminal-first GUI
+
+- The owner requires **all HIOS-controlled installed software to be built from authenticated, pinned source**: GRUB, seL4, Bootstrap, drivers, libraries, services, graphics/input, terminal, desktop and applications. HPM must transport source bundles only; precompiled executable and bytecode payloads are rejected by content inspection.
+- The only bootstrap exception is a minimal authenticated Stage-0 seed used temporarily to build Stage-1. Stage-1 is source-built and rebuilds the complete HIOS toolchain and all installed components. Stage-0 is not copied into the active generation. Platform firmware/microcode are external hardware substrate, not HIOS-built software.
+- The **first graphical interface is the full-screen HIOS terminal**. It replays buffered boot logs, shows live system output, accepts keyboard input and exposes a fixed safe builtin command table. Output is mirrored to serial. Desktop shell, Dock, Launcher, File Manager and other apps start only after terminal READY.
+- Added ADR-0014 and terminal-first boot plan. Added PM-4T before PM-4 File Manager. PM-4T has no VFS access requirement.
+- **Implementation remains OPEN:** there is no live graphical terminal process or source-build installer yet. The host terminal core and graphics-surface renderer now pass strict C11, CTest and ASan/UBSan on the exact PR head; they are not yet launched by seL4/Process Manager. Stage-1 desktop is still a static preview; Display TCB has no GOP capability. The UEFI workflow now builds GRUB 2.16 from pinned source, but the exact-head source-build + OVMF cold-boot qualification is pending.
+- No physical disk, EFI variable, firmware, Secure Boot key or physical media was modified.
+
+## 2026-12-31 — FS-11 HPM design accepted; host reference foundation started
+
+- The owner authorized ChatGPT GPT-6 to choose the concrete HPM format, repository trust/key lifecycle, declarative build recipe, Build Worker boundary and system-generation transaction without additional per-mechanism approval.
+- ADR-0013 records the selected HPM1 package container, deterministic-CBOR manifest, TUF v1.0.36 repository metadata, Ed25519 role keys and immutable system generations published through one active-generation pointer.
+- HPM v1 recipes are strict TOML with fixed CMake/Meson adapters, immutable source/dependency identities, explicit license notices, max-debug defaults and no privileged package scripts.
+- The initial host reference prototype is separate from HIOS runtime code. It validates recipe metadata and models immutable generation publication on a disposable host filesystem; it does not execute builds, verify TUF signatures, call seL4, or write to the HIOS ext4 volume.
+- The current bounded ext4 writer is limited to 4-KiB files and a narrow directory profile. PM-3/PM-5, enforced object quotas, a real TUF/Ed25519 verifier, Build Worker isolation, expanded ext4/VFS and release qualification remain prerequisites.
+- **FS-11 is IN PROGRESS, not complete.** No installer, target package manager, production trust anchor, or complete installed system image is claimed.
+
+---
+
 ## 2026-12-31 — owner-approved FS-09 / FS-10 scope decisions
 
 **Decision baseline:** `main` commit `b79d382154677981e5ee42853df8c84082500dd1` (tree `856c7c63f1d97b1a408d3aa3662e6da2a1398b0c`). These decisions were supplied by the project owner on 2026-12-31.
@@ -30,7 +50,7 @@
 - FS-00 through FS-08: COMPLETE for their documented bounded acceptance profiles.
 - FS-09: PARTIAL. PM-0, PM-1 and the bounded first-launch PM-2 gate are COMPLETE. PM-1 merged in #143; PM-2 merged in #145. PM-3 trusted dynamic VFS join/grant/revoke, PM-4 the real graphical File Manager application, and PM-5 multi-instance/restart/stale-session/exhaustive rollback qualification remain OPEN.
 - FS-10: IN PROGRESS. Immutable-baseline review covers 55 complete files / 13,804 lines plus 6 partial files / 7,493 inspected lines (61/273 distinct candidates), including 45 complete and 6 partial prior reviews carried forward only on exact blob SHA. Five post-fix delta files / 1,413 lines and one separate 118-line source-lock document were also reviewed. PM-001…PM-004, IPC-001 and SOURCE-001 remain OPEN; PM-005, SUP-001 and DOC-002 are remediated/retested. This is AI-led self-review, not independent assurance; no full audit sign-off.
-- FS-11: PLANNED, not started.
+- FS-11: IN PROGRESS — ADR-0013 accepted by owner authorization; HPM v1 design and host-only recipe/generation prototypes are being added. No HPM signature verifier, isolated Build Worker, target ext4 installer or complete system image exists yet. Real implementation remains blocked by FS-09 PM-3/PM-5, actual kernel-object quota enforcement, ext4/VFS capacity and durability expansion, cryptographic provider review, FS-10 and QEMU/OVMF qualification.
 - Physical Target 001, Secure Boot/measured boot, DMA/IOMMU and device qualification remain separate hardware/platform gates. No physical-device operation is authorized by these scope decisions.
 
 See [FS-10 AI-led review protocol](security/FS10-AI-LED-REVIEW-PROTOCOL-20261231.md) and [FS-11 packaging and installation plan](research/HIOS-FS-11-PACKAGING-AND-INSTALLATION-PLAN-20261231.md).

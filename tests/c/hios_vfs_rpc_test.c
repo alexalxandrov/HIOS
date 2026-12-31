@@ -564,6 +564,114 @@ int main(void)
               overlap_request, overlap_response) == HIOS_VFS_RPC_BAD_ARGUMENT);
     }
 
+
+    /* Per-client mount roots must isolate nested mounts across grant/revoke. */
+    {
+        hios_vfs_namespace_t scoped_ns;
+        hios_vfs_rpc_server_t scoped_server;
+        hios_vfs_mount_id_t root_mount = 0u, private_mount = 0u;
+        hios_vfs_rpc_session_t root_session = 0u, private_session = 0u;
+        hios_vfs_rpc_session_t replacement_session = 0u;
+        hios_vfs_rpc_request_t scoped_request;
+        hios_vfs_rpc_response_t scoped_response;
+        hios_vfs_rpc_file_t private_file = 0u;
+        fixture_t root_fixture = { "public data", 11u };
+        fixture_t private_fixture = { "secret", 6u };
+        const uint32_t read_rights = HIOS_VFS_RPC_RIGHT_STAT |
+            HIOS_VFS_RPC_RIGHT_OPEN | HIOS_VFS_RPC_RIGHT_READ |
+            HIOS_VFS_RPC_RIGHT_CLOSE;
+
+        hios_vfs_namespace_init(&scoped_ns);
+        CHECK(hios_vfs_namespace_mount(&scoped_ns, "/", 1u, &fixture_ops,
+              &root_fixture, &root_mount) == HIOS_VFS_OK);
+        CHECK(hios_vfs_namespace_mount(&scoped_ns, "/private", 8u,
+              &fixture_ops, &private_fixture, &private_mount) == HIOS_VFS_OK);
+        CHECK(hios_vfs_rpc_server_init(&scoped_server, &scoped_ns) ==
+              HIOS_VFS_RPC_OK);
+        CHECK(hios_vfs_rpc_grant_client_scoped(
+              &scoped_server, UINT64_C(0x7101), read_rights,
+              root_mount, &root_session) == HIOS_VFS_OK);
+        CHECK(hios_vfs_rpc_grant_client_scoped(
+              &scoped_server, UINT64_C(0x7102), read_rights,
+              private_mount, &private_session) == HIOS_VFS_OK);
+        CHECK(hios_vfs_rpc_grant_client_scoped(
+              &scoped_server, UINT64_C(0x7102), read_rights,
+              private_mount, &replacement_session) == HIOS_VFS_BUSY);
+
+        request_init(&scoped_request, root_session, 1u, HIOS_VFS_RPC_OP_STAT);
+        request_path(&scoped_request, "/hello.txt", 10u);
+        CHECK(hios_vfs_rpc_dispatch(&scoped_server, UINT64_C(0x7101),
+              &scoped_request, &scoped_response) == HIOS_VFS_RPC_OK);
+        CHECK(scoped_response.status == HIOS_VFS_OK &&
+              scoped_response.size == root_fixture.length);
+
+        request_init(&scoped_request, root_session, 2u, HIOS_VFS_RPC_OP_STAT);
+        request_path(&scoped_request, "/private/hello.txt", 18u);
+        CHECK(hios_vfs_rpc_dispatch(&scoped_server, UINT64_C(0x7101),
+              &scoped_request, &scoped_response) == HIOS_VFS_RPC_OK);
+        CHECK(scoped_response.status == HIOS_VFS_PERMISSION_DENIED);
+
+        request_init(&scoped_request, private_session, 1u, HIOS_VFS_RPC_OP_STAT);
+        request_path(&scoped_request, "/private/hello.txt", 18u);
+        CHECK(hios_vfs_rpc_dispatch(&scoped_server, UINT64_C(0x7102),
+              &scoped_request, &scoped_response) == HIOS_VFS_RPC_OK);
+        CHECK(scoped_response.status == HIOS_VFS_OK &&
+              scoped_response.size == private_fixture.length);
+
+        request_init(&scoped_request, private_session, 2u, HIOS_VFS_RPC_OP_STAT);
+        request_path(&scoped_request, "/hello.txt", 10u);
+        CHECK(hios_vfs_rpc_dispatch(&scoped_server, UINT64_C(0x7102),
+              &scoped_request, &scoped_response) == HIOS_VFS_RPC_OK);
+        CHECK(scoped_response.status == HIOS_VFS_PERMISSION_DENIED);
+
+        request_init(&scoped_request, private_session, 3u, HIOS_VFS_RPC_OP_OPEN);
+        request_path(&scoped_request, "/private/hello.txt", 18u);
+        CHECK(hios_vfs_rpc_dispatch(&scoped_server, UINT64_C(0x7102),
+              &scoped_request, &scoped_response) == HIOS_VFS_RPC_OK);
+        CHECK(scoped_response.status == HIOS_VFS_OK && scoped_response.file != 0u);
+        private_file = scoped_response.file;
+
+        /* Revocation closes the live namespace handle before unmount. */
+        CHECK(hios_vfs_rpc_revoke_client(&scoped_server, private_session) ==
+              HIOS_VFS_OK);
+        CHECK(hios_vfs_namespace_unmount(&scoped_ns, private_mount) ==
+              HIOS_VFS_OK);
+        request_init(&scoped_request, private_session, 4u, HIOS_VFS_RPC_OP_READ);
+        scoped_request.file = private_file;
+        scoped_request.data_length = 1u;
+        CHECK(hios_vfs_rpc_dispatch(&scoped_server, UINT64_C(0x7102),
+              &scoped_request, &scoped_response) == HIOS_VFS_RPC_UNAUTHORIZED);
+
+        /* Re-mount and re-grant must use fresh mount and session generations. */
+        CHECK(hios_vfs_namespace_mount(&scoped_ns, "/private", 8u,
+              &fixture_ops, &private_fixture, &private_mount) == HIOS_VFS_OK);
+        CHECK(hios_vfs_rpc_grant_client_scoped(
+              &scoped_server, UINT64_C(0x7102), read_rights,
+              private_mount, &replacement_session) == HIOS_VFS_OK);
+        CHECK(replacement_session != private_session);
+
+        request_init(&scoped_request, replacement_session, 1u, HIOS_VFS_RPC_OP_READ);
+        scoped_request.file = private_file;
+        scoped_request.data_length = 1u;
+        CHECK(hios_vfs_rpc_dispatch(&scoped_server, UINT64_C(0x7102),
+              &scoped_request, &scoped_response) == HIOS_VFS_RPC_OK);
+        CHECK(scoped_response.status == HIOS_VFS_STALE_HANDLE);
+
+        request_init(&scoped_request, replacement_session, 2u, HIOS_VFS_RPC_OP_STAT);
+        request_path(&scoped_request, "/private/hello.txt", 18u);
+        CHECK(hios_vfs_rpc_dispatch(&scoped_server, UINT64_C(0x7102),
+              &scoped_request, &scoped_response) == HIOS_VFS_RPC_OK);
+        CHECK(scoped_response.status == HIOS_VFS_OK);
+        CHECK(hios_vfs_rpc_revoke_client(&scoped_server, replacement_session) ==
+              HIOS_VFS_OK);
+        CHECK(hios_vfs_rpc_revoke_client(&scoped_server, root_session) ==
+              HIOS_VFS_OK);
+        CHECK(hios_vfs_namespace_unmount(&scoped_ns, private_mount) ==
+              HIOS_VFS_OK);
+        CHECK(hios_vfs_namespace_unmount(&scoped_ns, root_mount) ==
+              HIOS_VFS_OK);
+    }
+
     printf("HIOS_VFS_RPC_TEST checks=%u failures=%u\n", checks, failures);
     return failures == 0u ? 0 : 1;
 }

@@ -21,6 +21,8 @@ Only the project owner may mark a major ADR ACCEPTED. Agents must not treat a pr
 | [0010](0010-isolated-gop-display-service.md) | Isolated GOP Display Service authority boundary | **ACCEPTED — LIMITED CONTROL-PLANE PROTOTYPE; NO GOP DELEGATION** |
 | [0011](0011-xnu-donor-and-kernel-diagnostics.md) | XNU donor policy and kernel diagnostics direction | **ACCEPTED — OWNER-DIRECTED POLICY** |
 | [0012](0012-writable-filesystem-format.md) | Writable filesystem and primary-volume layout | **ACCEPTED — OWNER DECISION; IMPLEMENTING** |
+| [0013](0013-hpm-package-trust-build-and-generation.md) | HPM v1 format, TUF repository trust, isolated build and generation transactions | **ACCEPTED — FS-11 DESIGN; IMPLEMENTATION OPEN** |
+| [0014](0014-source-built-system-and-terminal-first-boot.md) | Source-built HIOS system and terminal-first graphical boot | **ACCEPTED — OWNER-DIRECTED REQUIREMENT; IMPLEMENTATION OPEN** |
 
 ## Status meanings
 
