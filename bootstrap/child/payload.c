@@ -130,21 +130,19 @@ static int hios_file_manager_writer_profile_test(void);
 
 
 static int hios_file_manager_child_path(
-    const char *parent, const char *name, size_t name_length,
-    char *path, size_t capacity)
+    const char *parent, size_t parent_length,
+    const char *name, size_t name_length, char *path)
 {
-    size_t parent_length = 0u;
     if (parent == NULL || name == NULL || path == NULL ||
-        parent[0] != '/' || name_length == 0u ||
+        parent[0] != '/' || parent[parent_length] != '\0' ||
+        parent_length == 0u ||
+        parent_length > HIOS_FILE_MANAGER_SNAPSHOT_PATH_BYTES ||
+        name_length == 0u ||
         name_length >= HIOS_FILE_MANAGER_SNAPSHOT_NAME_BYTES ||
+        parent_length + (parent_length > 1u) + name_length >
+            HIOS_FILE_MANAGER_SNAPSHOT_PATH_BYTES ||
         (name_length == 1u && name[0] == '.') ||
         (name_length == 2u && name[0] == '.' && name[1] == '.'))
-        return -1;
-    while (parent_length <= HIOS_FILE_MANAGER_SNAPSHOT_PATH_BYTES &&
-           parent[parent_length] != '\0') ++parent_length;
-    if (parent_length == 0u ||
-        parent_length > HIOS_FILE_MANAGER_SNAPSHOT_PATH_BYTES ||
-        parent_length + (parent_length > 1u) + name_length >= capacity)
         return -1;
     for (size_t i = 0u; i < name_length; ++i)
         if (name[i] == '\0' || name[i] == '/') return -1;
@@ -204,10 +202,6 @@ static int hios_file_manager_snapshot_refresh(
             rpc = HIOS_VFS_RPC_BAD_ARGUMENT;
             break;
         }
-        for (uint16_t i = 0u; i < entry.name_length; ++i)
-            if (entry.name[i] == '/' || entry.name[i] == '\0')
-                rpc = HIOS_VFS_RPC_BAD_ARGUMENT;
-        if (rpc != HIOS_VFS_RPC_OK) break;
         if (snapshot->entry_count == HIOS_FILE_MANAGER_SNAPSHOT_MAX_ENTRIES) {
             snapshot->truncated = 1u;
             break;
@@ -302,8 +296,9 @@ static int hios_file_manager_handle_command(
             &snapshot->entries[index];
         char selected[HIOS_FILE_MANAGER_SNAPSHOT_PATH_BYTES + 1u];
         if (hios_file_manager_child_path(
-                snapshot->current_path, entry->name, entry->name_length,
-                selected, sizeof(selected)) != 0) goto bad_command;
+                snapshot->current_path, snapshot->path_length,
+                entry->name, entry->name_length, selected) != 0)
+            goto bad_command;
         if (op == HIOS_FILE_MANAGER_COMMAND_ENTER) {
             if (entry->node_type != HIOS_FILE_MANAGER_NODE_DIRECTORY)
                 goto bad_command;
