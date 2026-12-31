@@ -177,8 +177,7 @@ hios_vfs_service_session_status_t hios_vfs_service_sessions_join(
     hios_vfs_rpc_shared_page_t *page = candidate.shared_page;
     page->session = session;
     page->peer_session = UINT64_MAX;
-    page->page_cookie = UINT64_C(0x4856534553530000) |
-        ((uint64_t)page_slot << 32) | candidate.generation;
+    /* Bootstrap initialized the private page cookie before JOIN. */
     page->transport_status = (int32_t)HIOS_VFS_RPC_OK;
     __atomic_thread_fence(__ATOMIC_RELEASE);
     page->reserved = HIOS_VFS_RPC_SERVER_READY_MARKER;
