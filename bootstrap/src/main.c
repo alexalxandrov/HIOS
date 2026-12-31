@@ -6227,7 +6227,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         HIOS_SERVICE_FAIL_CLEANUP();
     }
     printf("HIOS_FILE_MANAGER_LAUNCH_IDENTITY app_id=%" PRIu32
-           " instance=%" PRIu64 " generation=%" PRIu64 "\\n",
+           " instance=%" PRIu64 " generation=%" PRIu64 "\n",
            vfs_pm_apps[1].app_id, vfs_pm_instance_ids[1],
            vfs_pm_generations[1]);
 
@@ -6420,7 +6420,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     }
     printf("HIOS_FILE_MANAGER_SNAPSHOT_PASS app_id=%" PRIu32
            " instance=%" PRIu64 " generation=%" PRIu64
-           " entries=%" PRIu32 " truncated=%" PRIu32 "\\n",
+           " entries=%" PRIu32 " truncated=%" PRIu32 "\n",
            file_manager_snapshot.app_id, file_manager_snapshot.instance_id,
            file_manager_snapshot.generation, file_manager_snapshot.entry_count,
            file_manager_snapshot.truncated);
