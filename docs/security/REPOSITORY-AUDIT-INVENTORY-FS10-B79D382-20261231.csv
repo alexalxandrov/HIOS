@@ -24,7 +24,7 @@ path,bytes,line_count,blob_sha,audit_status
 "bootstrap/child/hios_block_service_tcb.c",33823,,385589811abe7dcae184023e4621c009db3dc930,NOT REVIEWED
 "bootstrap/child/hios_clock_source.c",3191,,e23cfbb38ddd38d310e0f0d8c7a97dc51b176a3f,NOT REVIEWED
 "bootstrap/child/hios_deadline_queue.c",5156,,949a13a2dc5ad8e828df81b38f95743e9cb8d74e,NOT REVIEWED
-"bootstrap/child/hios_fs_service_proxy.c",6746,,00f307c194526ccbb0da786339bc2787efcfbc4e,NOT REVIEWED
+"bootstrap/child/hios_fs_service_proxy.c",6746,88,00f307c194526ccbb0da786339bc2787efcfbc4e,PASS 1 - manual read; no sign-off
 "bootstrap/child/hios_fs_service.c",39372,,1a00706085705937a7ea9b1243cba668c9dde080,NOT REVIEWED
 "bootstrap/child/hios_fs_service.h",641,,5af0a77d82107c9aa011ff4b95b8a29addf2e714,NOT REVIEWED
 "bootstrap/child/hios_guardian_policy.c",1354,,8d8cd395455c05c7b47f045571e1e5c1eeadf139,NOT REVIEWED
@@ -34,8 +34,8 @@ path,bytes,line_count,blob_sha,audit_status
 "bootstrap/child/hios_time_manager.c",8797,,f9f87a96e3ac9124f41fded9b08d25a5393b50c3,NOT REVIEWED
 "bootstrap/child/hios_tsc_clock.c",3036,,b27947579e39301f7852dcf0a6b29998573ad4d6,NOT REVIEWED
 "bootstrap/child/hios_tsc_frequency.c",2153,,2b010a3537438114e11c2ebf6779c166bca7d979,NOT REVIEWED
-"bootstrap/child/hios_vfs_service.c",18444,,efe5827f356e7a5149eb95055ee81aa333d468c3,NOT REVIEWED
-"bootstrap/child/hios_vfs_service.h",289,,008a5ac1628c681ba1e279d189ce407778b7deb0,NOT REVIEWED
+"bootstrap/child/hios_vfs_service.c",18444,441,efe5827f356e7a5149eb95055ee81aa333d468c3,PASS 1 - manual read; no sign-off
+"bootstrap/child/hios_vfs_service.h",289,8,008a5ac1628c681ba1e279d189ce407778b7deb0,PASS 1 - manual read; no sign-off
 "bootstrap/child/payload.c",45415,,25707b627914c82f2a67e0fb5e60da864eee849f,NOT REVIEWED
 "bootstrap/CMakeLists.txt",5621,119,57e170596261fddb5de61ab609e57856b2a5f3a8,PASS 1 - manual read; no sign-off
 "bootstrap/embed_binary_asm.py",1427,,75c2d685b6612159bb0109e84e525d7a66da32ed,NOT REVIEWED
@@ -59,7 +59,7 @@ path,bytes,line_count,blob_sha,audit_status
 "bootstrap/include/hios_time_manager.h",2843,,295c45806b8529943cf4bb855d465bb08884a975,NOT REVIEWED
 "bootstrap/include/hios_tsc_clock.h",1211,,ff2c1de1a58882ae1a678b567a41a99dd587dc41,NOT REVIEWED
 "bootstrap/include/hios_tsc_frequency.h",1189,,21e917758bafbab6e7cdf691b491fdb11752539e,NOT REVIEWED
-"bootstrap/include/hios_vfs_rpc_transport.h",1732,,811e77f55e54b38a7268fac4d1c93e348ce02533,NOT REVIEWED
+"bootstrap/include/hios_vfs_rpc_transport.h",1732,41,811e77f55e54b38a7268fac4d1c93e348ce02533,PASS 1 - manual read; no sign-off
 "bootstrap/src/hios_desktop_boot.c",63854,,6990029c2b5964b13dbd285726eef22475a0e589,NOT REVIEWED
 "bootstrap/src/hios_elf.c",8610,242,d5e2d70b6201a8d4c9e8536c016b68544afa3784,PASS 1 - manual read; no sign-off
 "bootstrap/src/hios_fault_injection.c",2233,,da4a9d231fa46fc5b73da35c62bff19dc1ae33c9,NOT REVIEWED
@@ -151,28 +151,28 @@ path,bytes,line_count,blob_sha,audit_status
 "services/storage/src/hios_storage.c",1946,,3f992603ed14628461ff23d473671add835defda,NOT REVIEWED
 "services/vfs/include/hios_vfs_backends.h",393,,076da46757ceb7631884fae513cc3c7909e94162,NOT REVIEWED
 "services/vfs/include/hios_vfs_ext4_backend.h",2699,,b564f2ee049353de4c409854655c2dd2c09530c9,NOT REVIEWED
-"services/vfs/include/hios_vfs_file_manager.h",3079,,7e8fabc9fe134209d871b562f0f545b681165d03,NOT REVIEWED
-"services/vfs/include/hios_vfs_namespace.h",10171,,9823a5d858caf29546b92aff59a9eda6887df4ee,NOT REVIEWED
+"services/vfs/include/hios_vfs_file_manager.h",3079,89,7e8fabc9fe134209d871b562f0f545b681165d03,PASS 1 - manual read; no sign-off
+"services/vfs/include/hios_vfs_namespace.h",10171,245,9823a5d858caf29546b92aff59a9eda6887df4ee,PASS 1 - manual read; no sign-off
 "services/vfs/include/hios_vfs_recovery_capture.h",1175,,9473bcef099940c6e923c5bd44f89f0deceeac95,NOT REVIEWED
 "services/vfs/include/hios_vfs_recovery_replay.h",2025,,7d0778f48e933c832f3a9f53991d2668d2220186,NOT REVIEWED
 "services/vfs/include/hios_vfs_recovery_store.h",3663,,3f33fa35854f29e810856409e22adc2da12d3c30,NOT REVIEWED
-"services/vfs/include/hios_vfs_rpc_client.h",5192,,68dab1ddf771338e87dda18d38eb2034c136c71d,NOT REVIEWED
-"services/vfs/include/hios_vfs_rpc_sel4_transport.h",1206,,b6e788bfbcbc496cb0bcbb40d7b5e8e9f3eda576,NOT REVIEWED
-"services/vfs/include/hios_vfs_rpc.h",7586,,f464ca7b51571f842a2d2493aab8c6e674bd2cac,NOT REVIEWED
+"services/vfs/include/hios_vfs_rpc_client.h",5192,149,68dab1ddf771338e87dda18d38eb2034c136c71d,PASS 1 - manual read; no sign-off
+"services/vfs/include/hios_vfs_rpc_sel4_transport.h",1206,35,b6e788bfbcbc496cb0bcbb40d7b5e8e9f3eda576,PASS 1 - manual read; no sign-off
+"services/vfs/include/hios_vfs_rpc.h",7586,208,f464ca7b51571f842a2d2493aab8c6e674bd2cac,PASS 1 - manual read; no sign-off
 "services/vfs/include/hios_vfs.h",2600,,d79c842ffa01b49a25887993a6b9a4f5e7dbc9f8,NOT REVIEWED
 "services/vfs/src/hios_vfs_ext2_backend.c",5876,,d0753e1895861ec2d022ad7c7e1065f4e2a2091b,NOT REVIEWED
 "services/vfs/src/hios_vfs_ext4_backend.c",29581,,f14c253ad25d50cf219c38042ae090509b0b85ad,NOT REVIEWED
 "services/vfs/src/hios_vfs_fatfs_backend.c",5200,,c31696315e1619051d9d540e28abff2343fd20d1,NOT REVIEWED
-"services/vfs/src/hios_vfs_file_manager.c",18981,,f7de5ca600ee1d8f1532ce55ff52f5ffe5996475,NOT REVIEWED
-"services/vfs/src/hios_vfs_internal.h",1831,,0eddb9463333c746d75e49fc87bedaaf456d9dd2,NOT REVIEWED
-"services/vfs/src/hios_vfs_namespace.c",34259,,065d717492d777bfbfd41f6598aa8fffdafb2c25,NOT REVIEWED
+"services/vfs/src/hios_vfs_file_manager.c",18981,461,f7de5ca600ee1d8f1532ce55ff52f5ffe5996475,PASS 1 - manual read; no sign-off
+"services/vfs/src/hios_vfs_internal.h",1831,51,0eddb9463333c746d75e49fc87bedaaf456d9dd2,PASS 1 - manual read; no sign-off
+"services/vfs/src/hios_vfs_namespace.c",34259,865,065d717492d777bfbfd41f6598aa8fffdafb2c25,PASS 1 - manual read; no sign-off
 "services/vfs/src/hios_vfs_recovery_capture.c",9634,,cf4b112e5d0d2dbf2d8acd9d1dc98ca1cf0cdbc4,NOT REVIEWED
 "services/vfs/src/hios_vfs_recovery_replay.c",12430,,65f0d403bda97606dded7a1324efca88546f3182,NOT REVIEWED
 "services/vfs/src/hios_vfs_recovery_store.c",9476,,99b8ee6d677577378c794fbc609f3c7f245a3870,NOT REVIEWED
-"services/vfs/src/hios_vfs_rpc_client.c",20923,,884e96a4bbd81360a91e2da8e2dec7f1b9f791a8,NOT REVIEWED
-"services/vfs/src/hios_vfs_rpc_sel4_transport.c",4232,,e8cbbcf1654c6c596805763faac4a50414244d56,NOT REVIEWED
-"services/vfs/src/hios_vfs_rpc.c",35060,,e2d54a1183ace9d218727e9cecfe62800840b55b,NOT REVIEWED
-"services/vfs/src/hios_vfs.c",6591,,1742a8796802e66e2dd9da5f1938e0b0aff2bc0b,NOT REVIEWED
+"services/vfs/src/hios_vfs_rpc_client.c",20923,535,884e96a4bbd81360a91e2da8e2dec7f1b9f791a8,PASS 1 - manual read; no sign-off
+"services/vfs/src/hios_vfs_rpc_sel4_transport.c",4232,101,e8cbbcf1654c6c596805763faac4a50414244d56,PASS 1 - manual read; no sign-off
+"services/vfs/src/hios_vfs_rpc.c",35060,874,e2d54a1183ace9d218727e9cecfe62800840b55b,PASS 1 - manual read; no sign-off
+"services/vfs/src/hios_vfs.c",6591,152,1742a8796802e66e2dd9da5f1938e0b0aff2bc0b,PASS 1 - manual read; no sign-off
 "tests/c/hios_block_cache_bench.c",6539,,175c22eeaaf53bbfd496c94f2474c1ee4160d284,NOT REVIEWED
 "tests/c/hios_block_cache_compact_test.c",3529,,ac7bff7687359038333e030653ba1bb6601da34f,NOT REVIEWED
 "tests/c/hios_block_cache_test.c",7265,,19362f987dd08898327f2813f572f96aa7eb2a0f,NOT REVIEWED
