@@ -79,6 +79,7 @@ int main(void) {
  }
  /* HID Set-1 usage to Unicode translation uses the active EN/RU layout. */
  {
+  hios_terminal_line_editor_init(&e);
   hios_input_event_t event; memset(&event,0,sizeof(event));
   event.type=HIOS_INPUT_EVENT_KEY; event.data.key.pressed=1u;
   event.data.key.usage=0x14u; /* Q */
