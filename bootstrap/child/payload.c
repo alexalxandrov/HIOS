@@ -403,14 +403,8 @@ static int hios_service_file_manager_app_test(
     hios_vfs_rpc_debug_marker("HIOS_FILE_MANAGER_VFS_LIST_PASS entries=");
     hios_vfs_rpc_debug_marker("HIOS_FILE_MANAGER_APP_STARTED isolated_tcb=1 own_vfs_session=1");
 
-    /* Refresh the current directory, then expose a generation-bound
+    /* The validated initial listing is ready; expose the generation-bound
      * command mailbox to the root-owned desktop. */
-    if (hios_file_manager_snapshot_refresh(
-            &hios_file_manager_rpc_client, snapshot,
-            file_manager_app_id, file_manager_instance_id,
-            file_manager_generation, snapshot->current_path,
-            snapshot->path_length) != 0)
-        return -1234;
     volatile hios_file_manager_command_t *mailbox =
         (volatile hios_file_manager_command_t *)(uintptr_t)
             (HIOS_SERVICE_SHARED_VADDR + HIOS_FILE_MANAGER_COMMAND_OFFSET);
