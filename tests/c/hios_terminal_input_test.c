@@ -1,0 +1,61 @@
+#include "hios_terminal_input.h"
+#include <stdio.h>
+#include <string.h>
+static unsigned checks;
+#define CHECK(v) do { ++checks; if (!(v)) { fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#v); return 1; } } while (0)
+static hios_terminal_editor_status_t text_event(hios_terminal_line_editor_t *e,uint32_t cp,uint32_t *a) {
+ hios_input_event_t event; memset(&event,0,sizeof(event)); event.type=HIOS_INPUT_EVENT_TEXT;
+ event.data.text.codepoint=cp; return hios_terminal_line_editor_feed(e,&event,a);
+}
+static hios_terminal_editor_status_t key_event(hios_terminal_line_editor_t *e,uint16_t usage,uint32_t *a) {
+ hios_input_event_t event; memset(&event,0,sizeof(event)); event.type=HIOS_INPUT_EVENT_KEY;
+ event.data.key.usage=usage; event.data.key.pressed=1u;
+ return hios_terminal_line_editor_feed(e,&event,a);
+}
+int main(void) {
+ hios_terminal_line_editor_t e; uint32_t action=0u; char out[HIOS_TERMINAL_LINE_CAPACITY]; size_t n=0u;
+ hios_terminal_line_editor_init(&e);
+ CHECK(e.history_position==UINT8_MAX);
+ CHECK(text_event(&e,'h',&action)==HIOS_TERMINAL_EDITOR_OK && action==HIOS_TERMINAL_EDITOR_CHANGED);
+ CHECK(text_event(&e,'e',&action)==HIOS_TERMINAL_EDITOR_OK);
+ CHECK(text_event(&e,'l',&action)==HIOS_TERMINAL_EDITOR_OK);
+ CHECK(text_event(&e,'p',&action)==HIOS_TERMINAL_EDITOR_OK);
+ CHECK(e.length==4u && e.cursor==4u);
+ CHECK(key_event(&e,0x50u,&action)==HIOS_TERMINAL_EDITOR_OK && e.cursor==3u);
+ CHECK(text_event(&e,'X',&action)==HIOS_TERMINAL_EDITOR_OK);
+ CHECK(strcmp(e.line,"helXp")==0);
+ CHECK(key_event(&e,0x2au,&action)==HIOS_TERMINAL_EDITOR_OK);
+ CHECK(strcmp(e.line,"help")==0);
+ CHECK(hios_terminal_builtin_resolve(e.line,e.length)==HIOS_TERMINAL_BUILTIN_HELP);
+ CHECK(hios_terminal_builtin_resolve(" help  ",7u)==HIOS_TERMINAL_BUILTIN_HELP);
+ CHECK(hios_terminal_builtin_resolve("help /",6u)==HIOS_TERMINAL_BUILTIN_INVALID);
+ CHECK(hios_terminal_builtin_resolve("exec",4u)==HIOS_TERMINAL_BUILTIN_INVALID);
+ CHECK(key_event(&e,0x28u,&action)==HIOS_TERMINAL_EDITOR_OK);
+ CHECK(action==HIOS_TERMINAL_EDITOR_SUBMITTED);
+ CHECK(hios_terminal_line_editor_take_line(&e,out,sizeof(out),&n)==HIOS_TERMINAL_EDITOR_OK);
+ CHECK(n==4u && strcmp(out,"help")==0);
+ CHECK(hios_terminal_line_editor_take_line(&e,out,sizeof(out),&n)==HIOS_TERMINAL_EDITOR_NOT_SUBMITTED);
+ /* Unicode insertion and deletion operate on whole codepoints. */
+ CHECK(text_event(&e,0x0444u,&action)==HIOS_TERMINAL_EDITOR_OK);
+ CHECK(e.length==2u && e.cursor==2u);
+ CHECK(key_event(&e,0x2au,&action)==HIOS_TERMINAL_EDITOR_OK);
+ CHECK(e.length==0u && e.line[0]=='\0');
+ CHECK(text_event(&e,0x202eu,&action)==HIOS_TERMINAL_EDITOR_BAD_EVENT);
+ /* Fixed history supports up/down and restores an unsent draft. */
+ CHECK(text_event(&e,'p',&action)==HIOS_TERMINAL_EDITOR_OK);
+ CHECK(text_event(&e,'s',&action)==HIOS_TERMINAL_EDITOR_OK);
+ CHECK(key_event(&e,0x28u,&action)==HIOS_TERMINAL_EDITOR_OK);
+ CHECK(hios_terminal_line_editor_take_line(&e,out,sizeof(out),&n)==HIOS_TERMINAL_EDITOR_OK);
+ CHECK(strcmp(out,"ps")==0);
+ CHECK(text_event(&e,'d',&action)==HIOS_TERMINAL_EDITOR_OK);
+ CHECK(text_event(&e,'r',&action)==HIOS_TERMINAL_EDITOR_OK);
+ CHECK(key_event(&e,0x52u,&action)==HIOS_TERMINAL_EDITOR_OK);
+ CHECK(strcmp(e.line,"ps")==0);
+ CHECK(key_event(&e,0x51u,&action)==HIOS_TERMINAL_EDITOR_OK);
+ CHECK(strcmp(e.line,"dr")==0);
+ CHECK(key_event(&e,0x4au,&action)==HIOS_TERMINAL_EDITOR_OK && e.cursor==0u);
+ CHECK(key_event(&e,0x4du,&action)==HIOS_TERMINAL_EDITOR_OK && e.cursor==2u);
+ puts("HIOS_TERMINAL_INPUT_TESTS_PASSED");
+ printf("HIOS_TERMINAL_INPUT_CHECKS=%u\n",checks);
+ return 0;
+}
