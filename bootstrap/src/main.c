@@ -1239,6 +1239,13 @@ static int run_child_elf_in_separate_vspace(
         printf("HIOS_VSPACE_ERROR child_register_setup_failed result=%u\n", (unsigned)write_registers);
         return -1;
     }
+    const seL4_Error child_tls_base =
+        seL4_TCB_SetTLSBase(tcb_slot, (seL4_Word)HIOS_CHILD_TLS_BASE);
+    if (child_tls_base != seL4_NoError) {
+        printf("HIOS_VSPACE_ERROR child_tls_base_failed result=%u\n",
+               (unsigned)child_tls_base);
+        return -1;
+    }
     if (hios_pm_launch_transition(launch,
                                   HIOS_PM_PROCESS_CONSTRUCTED, 0) != 0)
         return -1;
@@ -4253,6 +4260,13 @@ static int prepare_service_vspace(seL4_CPtr service_source,
     if (write_registers != seL4_NoError) {
         printf("HIOS_SERVICE_ERROR write_registers role=%s result=%u\n",
                prefix, (unsigned)write_registers);
+        return -1;
+    }
+    const seL4_Error tls_base =
+        seL4_TCB_SetTLSBase(ctx->tcb_slot, (seL4_Word)HIOS_CHILD_TLS_BASE);
+    if (tls_base != seL4_NoError) {
+        printf("HIOS_SERVICE_ERROR tls_base role=%s result=%u\n",
+               prefix, (unsigned)tls_base);
         return -1;
     }
     if (ctx->journal_ready) {
