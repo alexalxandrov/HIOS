@@ -33,7 +33,10 @@ typedef struct {
     hios_block_read_fn read;
 } hios_block_device_t;
 
-/* There is deliberately no write, flush, discard, or admin operation here. */
+/*
+ * There is deliberately no write, flush, discard, or admin operation here.
+ * hios_block_read destination must not overlap the block-device descriptor.
+ */
 hios_block_status_t hios_block_device_validate(const hios_block_device_t *device);
 hios_block_status_t hios_block_read(const hios_block_device_t *device,
                                     uint64_t lba,
