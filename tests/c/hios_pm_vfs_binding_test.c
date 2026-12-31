@@ -169,7 +169,6 @@ static int test_conflicts_and_policy(void)
     };
     hios_pm_registry_t registry;
     hios_pm_manager_t manager;
-    hios_pm_manager_t manager;
     hios_pm_vfs_binding_table_t table;
     hios_pm_vfs_binding_handle_t first, second;
     uint64_t id_a = 0u, gen_a = 0u, id_b = 0u, gen_b = 0u;
