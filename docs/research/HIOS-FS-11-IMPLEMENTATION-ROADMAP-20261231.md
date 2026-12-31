@@ -1,0 +1,38 @@
+# HIOS FS-11 implementation roadmap — first accepted HPM design
+
+**Status:** IN PROGRESS — architecture accepted; host reference tools started.  
+**Decision authority:** owner approval on 2026-12-31.  
+**Controlling record:** ADR-0013.  
+**Wire format:** HPM v1 specification.
+
+## Milestones
+
+| Milestone | Scope | Current state | Exit evidence |
+|---|---|---|---|
+| FS11-0 | Select package format, trust protocol, recipe model, Build Worker boundary and transaction publication | **COMPLETE — design only** | ADR-0013 accepted by owner authorization |
+| FS11-1 | Host recipe validator and generation-commit reference model | **IMPLEMENTED — host only** | Python unit tests; no target or filesystem claim |
+| FS11-2 | HPM1 parser/writer, deterministic CBOR validation, TUF root/targets/snapshot/timestamp verification and Ed25519 provider | OPEN | Complete malformed-input/crypto test suite; exact trust-root pinning; FS-10 review |
+| FS11-3 | Stage-0 bootstrap, source-built Stage-1 toolchain, source/recipe/dependency verification and max-debug build provenance | OPEN | Reproducible native non-Docker bootstrap on a clean host; source and toolchain closure; provenance verification |
+| FS11-4 | Real Build Worker TCB and enforced resource/network/filesystem boundaries | BLOCKED BY FS-09/FS-10 | Actual seL4 TCB/CSpace/VSpace creation, PM resource enforcement, VFS grant/revoke, quiescence and fault rollback |
+| FS11-5 | Real generation staging, active-pointer COW commit, restart recovery and rollback | BLOCKED BY STORAGE/VFS PROFILE | Larger files, nested directory trees, durable SYNC, exact JBD2 failure matrix and live VFS generation resolution |
+| FS11-6 | Complete disposable GPT/FAT32 ESP + ext4 root system image | OPEN | Source-bound manifest, deterministic image check, clean install/upgrade/rollback and QEMU/OVMF evidence |
+| FS11-7 | Release qualification | OPEN | FS-10 disposition, supply-chain review, release signing, trusted time, boot-chain/TPM/Secure Boot decisions and separate physical Target 001 gate |
+
+## Implemented host-only foundation
+
+tools/hpm_recipe.py validates the strict TOML recipe envelope, immutable source revision and source tree digest, explicit license files, exact dependency versions, fixed CMake/Meson adapters, max-debug-only profile, relative output paths and capability request syntax. It rejects arbitrary hooks and shell/install scripts. It does not fetch, build, verify cryptographic signatures or install anything.
+
+tools/hpm_generation.py is a disposable-directory reference model. It writes a complete immutable generation and its digest manifest, then atomically replaces one active-generation pointer file. Fault injection verifies old-generation retention before the pointer switch and new-generation activation after the switch. This validates the protocol model on the host filesystem only; it does not call HIOS ext4, JBD2, seL4, VFS or a physical disk.
+
+## Critical dependencies and blockers
+
+- FS-09 PM-3/PM-5 must provide a real per-worker capability/session lifecycle, revocation, quiescence and failure rollback. The current fixed VFS harness cannot host a general Build Worker safely.
+- The current Process Manager resource ledger is metadata-only; actual frame/TCB/CSpace allocation enforcement is required before an untrusted compiler can be run.
+- The accepted ext4/JBD2 profile currently limits files to 4 KiB and has a bounded namespace. It cannot store a useful compiler/toolchain or full system generation. Expand and re-qualify the filesystem profile before target install code.
+- A TUF metadata verifier and Ed25519 implementation are not present. Select and import a vetted crypto provider only after exact revision, license, dependency, architecture and security review; until then, verification must fail closed.
+- HIOS does not yet have a qualified Secure Boot/measured-boot trust chain or trusted clock. Full-disk rollback and TUF expiry/freeze resistance cannot be claimed until those trust inputs are addressed.
+- FS-10 must review every HPM parser, crypto provider, builder adapter, worker authority path, transaction/recovery path and release workflow at exact blobs.
+
+## Safety boundary
+
+All current tools/tests operate on temporary directories and source text only. They do not touch the active owner NVMe, EFI System Partition, UEFI variables, firmware, Secure Boot keys or physical storage. A future physical installation step requires its own explicit authorization for the exact target and operation.

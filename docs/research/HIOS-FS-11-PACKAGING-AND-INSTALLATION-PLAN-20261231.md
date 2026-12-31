@@ -1,8 +1,16 @@
 # HIOS FS-11 — Packaging and System Installation
 
-**Status:** PLANNED — not started.  
+**Status:** IN PROGRESS — ADR-0013 accepted; host reference tools started; target installer not implemented.  
 **Decision date:** 2026-12-31.  
 **Owner decision:** HPM/package/install work is moved out of FS-09 so that FS-09 can be accepted on its native application-runtime and File Manager criteria. This is a scheduling/scope separation only; ADR-0006 remains accepted as the long-term direction.
+
+## Implementation checkpoint — 2026-12-31
+
+The owner authorized the concrete design details; see [ADR-0013](../adr/0013-hpm-package-trust-build-and-generation.md), [HPM v1 specification](HIOS-HPM-V1-SPEC-20261231.md), and [implementation roadmap](HIOS-FS-11-IMPLEMENTATION-ROADMAP-20261231.md).
+
+A host-only reference foundation has been implemented for strict recipe validation and immutable-generation publication, with tests that inject failures on both sides of the active-pointer commit. It is not an HIOS ext4 installer, does not invoke the compiler, does not implement TUF/Ed25519 verification, and does not launch a seL4 Build Worker.
+
+The target installer remains blocked by FS-09 dynamic VFS/process lifecycle and enforced quotas, the current 4-KiB ext4 writer limit, missing crypto verification/provider, and incomplete FS-10. No physical storage, EFI, firmware, Secure Boot key or owner-machine configuration was touched.
 
 ## 1. Goal
 
