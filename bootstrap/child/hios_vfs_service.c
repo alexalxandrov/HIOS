@@ -17,6 +17,8 @@
 #define HIOS_VFS_SERVICE_SHARED_VADDR_2 ((seL4_Word)0x00721000u)
 #define HIOS_VFS_SERVICE_PRIVATE_WORKSPACE_VADDR ((uintptr_t)0x00641000u)
 #define HIOS_VFS_SERVICE_PRIVATE_IO_VADDR ((uintptr_t)0x00642000u)
+/* This child uses a fixed private IPC mapping; its freestanding image has no TLS. */
+#define HIOS_VFS_SERVICE_IPC_VADDR ((uintptr_t)0x007e0000u)
 #define HIOS_VFS_SERVICE_CLIENT_BADGE UINT64_C(0xb22)
 #define HIOS_VFS_SERVICE_CLIENT_2_BADGE UINT64_C(0xc44)
 #define HIOS_VFS_SERVICE_CLIENTS 2u
@@ -323,7 +325,8 @@ static int hios_vfs_service_join_clients(
         const uint32_t page_slot = (uint32_t)mr1;
         const uint32_t rights = (uint32_t)mr2;
         const uint64_t mount_id = (uint64_t)mr3;
-        seL4_IPCBuffer *ipc = seL4_GetIPCBuffer();
+        seL4_IPCBuffer *ipc =
+            (seL4_IPCBuffer *)(uintptr_t)HIOS_VFS_SERVICE_IPC_VADDR;
         const size_t scope_length = (size_t)ipc->msg[4];
         if (scope_length == 0u ||
             scope_length > HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES ||
