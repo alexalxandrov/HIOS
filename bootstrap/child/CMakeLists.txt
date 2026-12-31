@@ -81,12 +81,27 @@ else()
         -Oz -fomit-frame-pointer)
     message(STATUS "HIOS child profile: RELEASE (-Oz, assertions disabled)")
 endif()
-# Keep the added resident VFS control plane within the fixed 24-page RX
-# payload budget even in DEBUG builds. These two bounded dispatch units trade
-# frame-chain detail for size; the rest of the child retains the DEBUG profile.
+# Keep the VFS child in its fixed 24-page RX window even in DEBUG builds.
+# Only the bounded, isolated VFS/RPC service path and its freestanding client
+# payload trade frame-chain detail for size; Bootstrap itself retains DEBUG.
 set_property(SOURCE
+    payload.c
     hios_vfs_service.c
     hios_vfs_service_sessions.c
+    hios_fs_service.c
+    hios_fs_service_proxy.c
+    hios_block_service_tcb.c
+    ../../services/storage/src/hios_block_service.c
+    ../../services/storage/src/hios_block.c
+    ../../services/storage/src/hios_block_cache.c
+    ../../services/storage/src/hios_ext4.c
+    ../../services/storage/src/hios_jbd2.c
+    ../../services/vfs/src/hios_vfs_namespace.c
+    ../../services/vfs/src/hios_vfs_rpc.c
+    ../../services/vfs/src/hios_vfs_ext4_backend.c
+    ../../services/vfs/src/hios_vfs_recovery_store.c
+    ../../services/vfs/src/hios_vfs_recovery_capture.c
+    ../../services/vfs/src/hios_vfs_recovery_replay.c
     APPEND PROPERTY COMPILE_OPTIONS "-Oz" "-fomit-frame-pointer")
 target_link_options(hios-child-payload PRIVATE
     -flto -Oz
