@@ -475,7 +475,7 @@ jobs:
             'HIOS_VFS_SHARED_MAP role=vfs_client2 vaddr=0x721000 source_unmapped=1 result=0'
             'HIOS_VFS_SHARED_CAP_COPY page=2 copies=2 result=0'
             'HIOS_VFS_DYNAMIC_PAGE_BANK_READY slots=8 root_owned=1 service_mapped=1'
-            'HIOS_PM_VFS_BINDINGS_ACTIVE instances=2 adapter=generic badge=instance_generation page_slots=2 manifest_rights=1 manifest_scope=1'
+            'HIOS_PM_VFS_BINDINGS_ACTIVE instances=2 adapter=generic badge=instance_generation page_slots=0,1 manifest_rights=1 manifest_scope=1'
             'HIOS_VFS_DYNAMIC_JOIN_PASS root_badge=0 clients=2 capacity=8 private_pages=2 badge_bound=1 path_scoped=1'
             'HIOS_FILE_MANAGER_APP_STARTED isolated_tcb=1 own_vfs_session=1'
             'HIOS_FILE_MANAGER_VFS_LIST_PASS entries='
