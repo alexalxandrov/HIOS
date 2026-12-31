@@ -17,11 +17,42 @@ def replace_exact(content: str, old: str, new: str, *, count: int = 1, label: st
     return content.replace(old, new)
 
 
+def resolve_patch_target(root: Path, relative: str) -> Path:
+    """Resolve a regular source file strictly inside root; reject path/symlink escapes."""
+    root = root.resolve(strict=True)
+    if not root.is_dir():
+        raise RuntimeError(f"patch root is not a directory: {root}")
+
+    relative_path = Path(relative)
+    if relative_path.is_absolute() or not relative_path.parts or any(
+        part in (".", "..") for part in relative_path.parts
+    ):
+        raise RuntimeError(f"patch target must be a safe relative path: {relative!r}")
+
+    candidate = root
+    for part in relative_path.parts:
+        candidate = candidate / part
+        if candidate.is_symlink():
+            raise RuntimeError(f"patch target contains a symlink: {relative!r}")
+
+    try:
+        resolved = candidate.resolve(strict=True)
+        resolved.relative_to(root)
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise RuntimeError(f"patch target escapes or is missing under root: {relative!r}") from exc
+    if not resolved.is_file():
+        raise RuntimeError(f"patch target is not a regular file: {relative!r}")
+    return resolved
+
+
 def main() -> int:
     if len(sys.argv) != 2:
         raise SystemExit("usage: apply_sel4_x64_execute_patch.py KERNEL_SOURCE_DIR")
-    root = Path(sys.argv[1]).resolve()
-    if not (root / "src/arch/x86/64/kernel/vspace.c").is_file():
+    try:
+        root = Path(sys.argv[1]).resolve(strict=True)
+    except (OSError, RuntimeError) as exc:
+        raise SystemExit(f"invalid seL4 kernel source root: {exc}") from exc
+    if not root.is_dir() or not (root / "src/arch/x86/64/kernel/vspace.c").is_file():
         raise SystemExit(f"not a pinned seL4 kernel source tree: {root}")
 
     files: dict[str, str] = {}
@@ -29,7 +60,7 @@ def main() -> int:
     def edit(relative: str, old: str, new: str, *, count: int = 1, label: str) -> None:
         content = files.get(relative)
         if content is None:
-            content = (root / relative).read_text(encoding="utf-8")
+            content = resolve_patch_target(root, relative).read_text(encoding="utf-8")
         files[relative] = replace_exact(content, old, new, count=count, label=label)
 
     edit(
@@ -900,9 +931,11 @@ def main() -> int:
         label="boot frame map installs ELF-derived VM rights",
     )
 
-    # Only write after every exact source match has been validated.
+    # Only write after every exact source match has been validated. Re-check
+    # every destination immediately before writing so a static symlink in the
+    # source tree cannot redirect the patch outside the pinned checkout.
     for relative, content in files.items():
-        (root / relative).write_text(content, encoding="utf-8")
+        resolve_patch_target(root, relative).write_text(content, encoding="utf-8")
     print(f"HIOS_X64_EXECUTE_PATCH_APPLIED files={len(files)}")
     for relative in sorted(files):
         print(f"  {relative}")
