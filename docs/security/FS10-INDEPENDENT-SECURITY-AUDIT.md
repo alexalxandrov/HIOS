@@ -12,12 +12,12 @@ The repository is inventoried against the immutable post-PR-#133 baseline tree. 
 
 | Coverage state | Files | Lines |
 |---|---:|---:|
-| Complete-file review | 80 | 22,975 |
-| Partial-range review | 8 | 7,662 |
-| NOT REVIEWED | 179 | — |
+| Complete-file review | 83 | 23,307 |
+| Partial-range review | 8 | 9,683 |
+| NOT REVIEWED | 176 | — |
 | FIX VERIFIED | 0 | 0 |
 | AUDIT COMPLETE | 0 | 0 |
-| **Candidate inventory** | **267** | **30,637 inspected** |
+| **Candidate inventory** | **267** | **32,990 inspected** |
 
 The inventory contains 267 source/build/test/CI/import candidates (3,747,412 bytes) and is pinned to exact current-baseline blob SHAs. It carries forward earlier review evidence only where the exact file blob is unchanged. The PR #133-changed files were reviewed again; one new memmove test was added to the candidate set. The coverage CSV is duplicate-free and its path set matches the refreshed inventory.
 
@@ -42,11 +42,17 @@ The complete 76-line `bootstrap/child/hios_resource_accounting.c`, 39-line publi
 
 [PR #140](https://github.com/alexalxandrov/HIOS/pull/140) proposes overflow-safe range checks before any writes, a documented API contract and negative tests for aliased outputs and pointers into the ledger. It is open; exact-head strict/sanitizer validation has not yet completed. The baseline test had no alias cases. Do not mark FIX VERIFIED.
 
+## Root bootstrap and framebuffer review expansion
+
+The 9,510-line `bootstrap/src/main.c` was expanded to 6,192 explicitly recorded lines across seven disjoint ranges. The reviewed areas include BootInfo and extra-bootinfo length validation, ELF child image validation/loading and RX staging, rollback dependency wiring, untyped range-disjointness helpers, i8042 I/O-port capability setup, framebuffer mapping/carve arithmetic, and root resource-accounting initialization. No additional confirmed defect was found in these inspected ranges. The file remains partial: ranges 1763–2418, 2796–2814, 3671–3797, 6356–8409 and 9051–9510 are not yet reviewed.
+
+The complete 123-line framebuffer geometry planner, 69-line public header and 140-line test module were reviewed. They check pitch, page rounding, base alignment, framebuffer physical range overflow, mapping ceiling and supported 32-bpp scanout geometry; the host test covers the corresponding rejected cases. No separate defect was confirmed.
+
 ## Storage API and filesystem alias review
 
 Reviewed the complete ext2 (628 lines), GPT (304), FatFs (280), block (53) and GPT→ext2 bridge implementations, the public headers, the FatFs internal binding, and the ext2/GPT-to-ext2/FatFs integration tests. The existing **HIOS-AUDIT-STORAGE-ALIAS-001 (Low, OPEN)** is confirmed. In particular, ext2 file reads could pass overlapping scratch/destination ranges to `memcpy`; FatFs `dir_open` clears its output handle before opening and could erase mounted volume state if aliased; and other result/workspace/device descriptor boundaries were not consistently rejected.
 
-[PR #138](https://github.com/alexalxandrov/HIOS/pull/138) proposes overflow-safe range checks across block, GPT, storage bridge, ext2 and FatFs APIs, public buffer contracts, and negative regression tests. PR #138 is open and unmerged; its newest CI run is in progress. This is not FIX VERIFIED. The extent of a block-device callback's opaque `context` cannot be validated by these API contracts.
+[PR #138](https://github.com/alexalxandrov/HIOS/pull/138) was merged to main as `e4fa74e7e91f9dc1839cfbdec83ac6e985b370bb`. Its exact PR-head `b44a618ad7978fdd1fa8a43f1b706c861b8b02d4` passed Storage Host Core (strict tests, ASan/UBSan, parser-fuzz smoke, CTest 29/29), Python, QEMU and OVMF. The implementation is merged, but the finding is not FIX VERIFIED because independent review is unavailable. The opaque extent of a block-device callback's `context` cannot be validated by these API contracts.
 
 ## Build-provenance, ELF and UEFI verifier review
 
