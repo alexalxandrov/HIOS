@@ -133,6 +133,20 @@ This is a first launch-path acceptance only. It is not a general application loa
 ### PM-3 — VFS endpoint/page grant
 Bind one launched child to a unique endpoint badge and private shared page. Add trusted VFS join/grant/revoke and server-owned handle cleanup. Prove another child cannot forge the badge, access the page or use the session.
 
+### PM-3 — VFS endpoint/page grant — CURRENT EVIDENCE AND GAP (2026-12-31)
+
+The VFS RPC library already exposes trusted-control-plane operations `hios_vfs_rpc_grant_client()`, `hios_vfs_rpc_grant_client_scoped()` and `hios_vfs_rpc_revoke_client()`. Server sessions are bound to a kernel-delivered caller badge rather than a caller-chosen token; revocation closes RPC-owned file/directory handles and retires the session generation.
+
+However, the current boot integration remains a fixed harness, not PM-3:
+- `bootstrap/child/hios_vfs_service.c` contains a fixed two-client configuration, fixed badges and fixed shared-page assignments; it does not accept a PM-issued dynamic join/revoke request.
+- `bootstrap/src/main.c` provisions fixed client endpoint capabilities/shared pages and calls the harness; it does not map an arbitrary Process Manager instance/generation to a freshly minted VFS badge plus private page.
+- The Supervisor RPC state machine tracks service registration, state transitions and bounded lifecycle events; it is not yet a privileged VFS join/grant/revoke control plane.
+- No VFS session is granted to the PM-2 `VSpaceProbe` (by design, its accepted PM-2 manifest has zero VFS rights).
+
+**Required PM-3 work:** establish a root/owner-controlled join protocol; authenticate the exact live process instance and generation; mint the endpoint badge and map a private shared frame to that instance; derive a narrow mount/rights scope from trusted policy rather than caller input; grant the scoped VFS session only after all capability and mapping setup succeeds; revoke the session and close all handles before child TCB/CNode teardown; invalidate the generation and scrub/unmap the page on every partial failure. Tests must cover badge forgery, peer-session replay, stale generation, cross-client isolation, resource exhaustion and every partial join/revoke failure.
+
+**Status:** OPEN. Existing scoped grant/revoke primitives are reusable, but dynamic kernel-capability issuance and PM lifecycle integration are not implemented.
+
 ### PM-4 — File Manager application
 Port the UI-independent file-manager model behind a real app entry point, render a GUI surface through the existing display boundary, and connect it to the app's VFS session. Remove the hard-coded Files preview path only after the app launches and its VFS operations pass end-to-end tests.
 

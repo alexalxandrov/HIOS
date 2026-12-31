@@ -29,7 +29,7 @@
 
 - FS-00 through FS-08: COMPLETE for their documented bounded acceptance profiles.
 - FS-09: PARTIAL. PM-0, PM-1 and the bounded first-launch PM-2 gate are COMPLETE. PM-1 merged in #143; PM-2 merged in #145. PM-3 trusted dynamic VFS join/grant/revoke, PM-4 the real graphical File Manager application, and PM-5 multi-instance/restart/stale-session/exhaustive rollback qualification remain OPEN.
-- FS-10: OPEN; AI-led review assigned, not yet executed to completion. No file has final audit sign-off.
+- FS-10: IN PROGRESS. AI-led self-review has covered 10/273 baseline candidates (1,931 lines), plus 3 exact-blob incremental Supervisor-fix files (563 lines). SUP-001 is remediated/retested in #149; PM-005 has a candidate fix under #151 pending UEFI/OVMF; PM-001…PM-004 remain open. No file has final audit sign-off; this is not an independent third-party audit.
 - FS-11: PLANNED, not started.
 - Physical Target 001, Secure Boot/measured boot, DMA/IOMMU and device qualification remain separate hardware/platform gates. No physical-device operation is authorized by these scope decisions.
 
