@@ -6157,9 +6157,6 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         puts("HIOS_FS_SERVICE_ERROR shared_page_delegation");
         HIOS_SERVICE_FAIL_CLEANUP();
     }
-    puts("HIOS_VFS_SHARED_MAP role=client vaddr=0x730000 source_unmapped=1 result=0");
-    puts("HIOS_VFS_SHARED_MAP role=client2 vaddr=0x730000 source_unmapped=1 result=0");
-    puts("HIOS_VFS_SHARED_MAP role=vfs_client2 vaddr=0x721000 source_unmapped=1 result=0");
 
     for (size_t instance = 0u; instance < 2u; ++instance) {
         if (hios_pm_manager_transition(&vfs_pm_manager,
@@ -6368,6 +6365,10 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     }
     puts("HIOS_PM_VFS_BINDINGS_ACTIVE instances=2 adapter=generic badge=instance_generation page_slots=2 manifest_rights=1 manifest_scope=1");
     puts("HIOS_VFS_DYNAMIC_JOIN_PASS root_badge=0 clients=2 capacity=8 private_pages=2 badge_bound=1 path_scoped=1");
+
+    puts("HIOS_VFS_SHARED_MAP role=client vaddr=0x730000 source_unmapped=1 result=0");
+    puts("HIOS_VFS_SHARED_MAP role=client2 vaddr=0x730000 source_unmapped=1 result=0");
+    puts("HIOS_VFS_SHARED_MAP role=vfs_client2 vaddr=0x721000 source_unmapped=1 result=0");
 
     /* Publish the PM identity in the tail of the shared page, disjoint from
      * the generic service ping area and the File Manager result snapshot. */
