@@ -2154,8 +2154,10 @@ static int hios_file_manager_publish_command(
     uint64_t sequence, uint32_t opcode, uint32_t selected_index)
 {
     if (mailbox == NULL || sequence == 0u ||
-        opcode < HIOS_FILE_MANAGER_COMMAND_REFRESH ||
-        opcode > HIOS_FILE_MANAGER_COMMAND_EXIT ||
+        (opcode != HIOS_FILE_MANAGER_COMMAND_REFRESH &&
+         opcode != HIOS_FILE_MANAGER_COMMAND_ENTER &&
+         opcode != HIOS_FILE_MANAGER_COMMAND_PARENT &&
+         opcode != HIOS_FILE_MANAGER_COMMAND_EXIT) ||
         mailbox->magic != HIOS_FILE_MANAGER_COMMAND_MAGIC ||
         mailbox->version != HIOS_FILE_MANAGER_COMMAND_VERSION ||
         mailbox->struct_size != sizeof(*mailbox) ||
@@ -6629,8 +6631,6 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                                rpc_status, fs_status);
                     } else {
                         if (file_manager_pending_opcode !=
-                                HIOS_FILE_MANAGER_COMMAND_READ &&
-                            file_manager_pending_opcode !=
                                 HIOS_FILE_MANAGER_COMMAND_EXIT) {
                             __asm__ volatile("mfence" ::: "memory");
                             memcpy(&file_manager_snapshot,
@@ -6653,30 +6653,6 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                                file_manager_pending_opcode,
                                file_manager_pending_sequence,
                                response_bytes);
-                    }
-                    if (file_manager_pending_opcode ==
-                        HIOS_FILE_MANAGER_COMMAND_READ) {
-                        /* Read data is bounded to the mailbox payload. Do not
-                         * treat it as a path, command, or executable input. */
-                        if (file_manager_mailbox->payload_length >
-                                HIOS_FILE_MANAGER_COMMAND_PAYLOAD_BYTES ||
-                            file_manager_mailbox->payload_length !=
-                                file_manager_mailbox->bytes_transferred) {
-                            puts("HIOS_FILE_MANAGER_ERROR read_response_bounds");
-                            HIOS_SERVICE_FAIL_CLEANUP();
-                        }
-                        uint8_t read_preview[
-                            HIOS_FILE_MANAGER_COMMAND_PAYLOAD_BYTES] = {0};
-                        const uint32_t preview_bytes =
-                            file_manager_mailbox->payload_length;
-                        memcpy(read_preview,
-                               (const void *)file_manager_mailbox->payload,
-                               preview_bytes);
-                        if (hios_desktop_boot_set_file_manager_read_preview(
-                                read_preview, preview_bytes) != 0) {
-                            puts("HIOS_FILE_MANAGER_ERROR read_preview_render");
-                            HIOS_SERVICE_FAIL_CLEANUP();
-                        }
                     }
                     file_manager_command_pending = false;
                     if (file_manager_auto_exit &&
