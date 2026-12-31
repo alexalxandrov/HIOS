@@ -6141,7 +6141,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             hios_pm_manager_transition(&vfs_pm_manager,
                 vfs_pm_instance_ids[instance], vfs_pm_generations[instance],
                 HIOS_PM_PROCESS_VFS_GRANTED, 0) != HIOS_PM_OK) {
-            printf("HIOS_PM_VFS_ERROR binding_activation instance=%zu status=%s\\n",
+            printf("HIOS_PM_VFS_ERROR binding_activation instance=%zu status=%s\n",
                    instance, hios_pm_vfs_binding_status_string(binding_status));
             HIOS_SERVICE_FAIL_CLEANUP();
         }
@@ -6161,6 +6161,15 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         HIOS_SERVICE_FAIL_CLEANUP();
     }
     client.tcb_running = true;
+    for (size_t instance = 0u; instance < 2u; ++instance) {
+        if (hios_pm_manager_transition(&vfs_pm_manager,
+                vfs_pm_instance_ids[instance], vfs_pm_generations[instance],
+                HIOS_PM_PROCESS_STARTED, 0) != HIOS_PM_OK) {
+            puts("HIOS_PM_VFS_ERROR start_transition");
+            HIOS_SERVICE_FAIL_CLEANUP();
+        }
+    }
+    puts("HIOS_PM_VFS_CHILDREN_STARTED instances=2 tcb_resume_confirmed=1");
     puts("HIOS_SERVICE_CHILDREN_RESUMED server=1 client=1");
     if (hios_supervisor_transition(server_state, HIOS_SUPERVISOR_RUNNING) != 0 ||
         hios_supervisor_transition(client_state, HIOS_SUPERVISOR_RUNNING) != 0) {
@@ -6292,6 +6301,20 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         puts("HIOS_SUPERVISOR_ERROR event_stream_incomplete");
         HIOS_SERVICE_FAIL_CLEANUP();
     }
+    for (size_t instance = 0u; instance < 2u; ++instance) {
+        const bool client_faulted = instance == 0u && fault_events != 0u;
+        const hios_pm_process_state_t next_state = client_faulted
+            ? HIOS_PM_PROCESS_FAULTED : HIOS_PM_PROCESS_RUNNING;
+        const int32_t reason = client_faulted
+            ? HIOS_PM_FAILURE_PARENT_ACCESS_PROBE : 0;
+        if (hios_pm_manager_transition(&vfs_pm_manager,
+                vfs_pm_instance_ids[instance], vfs_pm_generations[instance],
+                next_state, reason) != HIOS_PM_OK) {
+            puts("HIOS_PM_VFS_ERROR runtime_transition");
+            HIOS_SERVICE_FAIL_CLEANUP();
+        }
+    }
+    puts("HIOS_PM_VFS_RUNTIME_STATE_PASS running=1 faulted_client_represented=1");
     /* The client reports success only after the VFS service has revoked its
      * session, closed all handles, and published SERVER_DONE in the private page. */
     if (hios_supervisor_transition(&vfs_state, HIOS_SUPERVISOR_RUNNING) != 0 ||
@@ -6302,6 +6325,14 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         HIOS_SERVICE_FAIL_CLEANUP();
     }
 
+    for (size_t instance = 0u; instance < 2u; ++instance) {
+        if (hios_pm_manager_transition(&vfs_pm_manager,
+                vfs_pm_instance_ids[instance], vfs_pm_generations[instance],
+                HIOS_PM_PROCESS_STOPPING, 0) != HIOS_PM_OK) {
+            puts("HIOS_PM_VFS_ERROR stopping_transition");
+            HIOS_SERVICE_FAIL_CLEANUP();
+        }
+    }
     /* The clients have reported completion and no longer need their VFS
      * mappings. Quiesce both exact TCBs before granting the VFS revoke. */
     const seL4_Error server_quiesce = seL4_TCB_Suspend(server_tcb);
@@ -6312,6 +6343,18 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                (unsigned)server_quiesce, (unsigned)client_quiesce);
         HIOS_SERVICE_FAIL_CLEANUP();
     }
+    for (size_t instance = 0u; instance < 2u; ++instance) {
+        if (hios_pm_manager_transition(&vfs_pm_manager,
+                vfs_pm_instance_ids[instance], vfs_pm_generations[instance],
+                HIOS_PM_PROCESS_QUIESCED, 0) != HIOS_PM_OK ||
+            hios_pm_vfs_binding_confirm_quiesced(
+                &vfs_pm_bindings, vfs_pm_binding_handles[instance]) !=
+                HIOS_PM_VFS_BINDING_OK) {
+            puts("HIOS_PM_VFS_ERROR quiescence_not_committed");
+            HIOS_SERVICE_FAIL_CLEANUP();
+        }
+    }
+    puts("HIOS_PM_VFS_QUIESCED instances=2 kernel_suspend=1 binding_quiesced=1");
     if (hios_vfs_root_revoke(
             vfs_endpoint, vfs_client_badges[0],
             vfs_client_sessions[0]) != 0 ||
@@ -6322,6 +6365,15 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         puts("HIOS_VFS_SERVICE_ERROR root_revoke_or_stop_failed");
         HIOS_SERVICE_FAIL_CLEANUP();
     }
+    for (size_t instance = 0u; instance < 2u; ++instance) {
+        if (hios_pm_vfs_binding_confirm_session_revoked(
+                &vfs_pm_bindings, vfs_pm_binding_handles[instance]) !=
+                HIOS_PM_VFS_BINDING_OK) {
+            puts("HIOS_PM_VFS_ERROR session_revoke_not_committed");
+            HIOS_SERVICE_FAIL_CLEANUP();
+        }
+    }
+    puts("HIOS_PM_VFS_SESSIONS_REVOKED instances=2 server_acknowledged=1");
     puts("HIOS_VFS_ROOT_REVOKE_PASS clients=2 tcb_quiesced=1 handles_closed=1 sessions_revoked=1 namespace_unmounted=1");
 
     puts("HIOS_VFS_RPC_ISOLATED_PASS server_tcb=1 server_cspace=1 server_vspace=1 receive_only_endpoint=1 private_client_page=1 stat=1 open=1 read=1 close=1 read_only_session=1 mutation_denied=1 replay_rejected=1 session_revoked=1 unmounted=1");
@@ -6587,8 +6639,47 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         puts("HIOS_SERVICE_ERROR service_vspace_cleanup_failed");
         HIOS_SERVICE_FAIL_CLEANUP();
     }
+    for (size_t instance = 0u; instance < 2u; ++instance) {
+        if (hios_pm_vfs_binding_confirm_endpoint_revoked(
+                &vfs_pm_bindings, vfs_pm_binding_handles[instance]) !=
+                HIOS_PM_VFS_BINDING_OK ||
+            hios_pm_vfs_binding_confirm_page_unmapped(
+                &vfs_pm_bindings, vfs_pm_binding_handles[instance]) !=
+                HIOS_PM_VFS_BINDING_OK ||
+            hios_pm_vfs_binding_release(
+                &vfs_pm_bindings, vfs_pm_binding_handles[instance]) !=
+                HIOS_PM_VFS_BINDING_OK ||
+            hios_pm_manager_transition(&vfs_pm_manager,
+                vfs_pm_instance_ids[instance], vfs_pm_generations[instance],
+                HIOS_PM_PROCESS_REVOKED, 0) != HIOS_PM_OK) {
+            puts("HIOS_PM_VFS_ERROR teardown_order_not_committed");
+            HIOS_SERVICE_FAIL_CLEANUP();
+        }
+        hios_pm_process_record_t process;
+        if (hios_pm_manager_query(&vfs_pm_manager,
+                vfs_pm_instance_ids[instance], vfs_pm_generations[instance],
+                &process) != HIOS_PM_OK) {
+            puts("HIOS_PM_VFS_ERROR final_record_query");
+            HIOS_SERVICE_FAIL_CLEANUP();
+        }
+        for (size_t kind = 0u; kind < HIOS_RESOURCE_KIND_COUNT; ++kind) {
+            if (process.resource_used[kind] == 0u) continue;
+            if (hios_pm_manager_release_resource(&vfs_pm_manager,
+                    vfs_pm_instance_ids[instance], vfs_pm_generations[instance],
+                    kind, process.resource_used[kind]) != HIOS_PM_OK) {
+                puts("HIOS_PM_VFS_ERROR resource_release_after_revoke");
+                HIOS_SERVICE_FAIL_CLEANUP();
+            }
+        }
+        if (hios_pm_manager_transition(&vfs_pm_manager,
+                vfs_pm_instance_ids[instance], vfs_pm_generations[instance],
+                HIOS_PM_PROCESS_RECLAIMED, 0) != HIOS_PM_OK) {
+            puts("HIOS_PM_VFS_ERROR process_reclaim_not_committed");
+            HIOS_SERVICE_FAIL_CLEANUP();
+        }
+    }
+    puts("HIOS_PM_VFS_RECLAIMED instances=2 ordered_teardown=1");
     if (require_cap_tag(client_source.cap, HIOS_CAP_TAG_UNTYPED,
-                        "client_source_after_final_revoke") != 0 ||
         require_cap_tag(server_source.cap, HIOS_CAP_TAG_UNTYPED,
                         "server_source_after_final_revoke") != 0 ||
         require_cap_tag(vfs_source.cap, HIOS_CAP_TAG_UNTYPED,
