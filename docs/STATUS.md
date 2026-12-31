@@ -29,7 +29,7 @@
 
 - FS-00 through FS-08: COMPLETE for their documented bounded acceptance profiles.
 - FS-09: PARTIAL. PM-0, PM-1 and the bounded first-launch PM-2 gate are COMPLETE. PM-1 merged in #143; PM-2 merged in #145. PM-3 trusted dynamic VFS join/grant/revoke, PM-4 the real graphical File Manager application, and PM-5 multi-instance/restart/stale-session/exhaustive rollback qualification remain OPEN.
-- FS-10: IN PROGRESS. Immutable-baseline review covers 55 complete files / 13,804 lines plus 6 partial files / 7,493 inspected lines (61/273 distinct candidates), including 45 complete and 6 partial prior reviews carried forward only on exact blob SHA. Five post-fix delta files / 1,413 lines were also reviewed. PM-001…PM-004, IPC-001 and SOURCE-001 remain OPEN; PM-005, SUP-001 and DOC-002 are remediated/retested. This is AI-led self-review, not independent assurance; no full audit sign-off.
+- FS-10: IN PROGRESS. Immutable-baseline review covers 55 complete files / 13,804 lines plus 6 partial files / 7,493 inspected lines (61/273 distinct candidates), including 45 complete and 6 partial prior reviews carried forward only on exact blob SHA. Five post-fix delta files / 1,413 lines and one separate 118-line source-lock document were also reviewed. PM-001…PM-004, IPC-001 and SOURCE-001 remain OPEN; PM-005, SUP-001 and DOC-002 are remediated/retested. This is AI-led self-review, not independent assurance; no full audit sign-off.
 - FS-11: PLANNED, not started.
 - Physical Target 001, Secure Boot/measured boot, DMA/IOMMU and device qualification remain separate hardware/platform gates. No physical-device operation is authorized by these scope decisions.
 
