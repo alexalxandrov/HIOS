@@ -95,8 +95,7 @@ static hios_vfs_rpc_status_t hios_vfs_rpc_sel4_exchange(
                 page->service_generation != transport->service_generation ||
                 page->response_generation != transport->service_generation ||
                 page->response_sequence != transport_sequence ||
-                page->response_ticks == 0u ||
-                (uint64_t)(page->response_ticks - start_ticks) >=
+                (uint64_t)(hios_vfs_rpc_sel4_read_tsc() - start_ticks) >=
                     transport->timeout_ticks) {
                 quarantine(transport, HIOS_VFS_RPC_STALE_RESPONSE);
                 return HIOS_VFS_RPC_STALE_RESPONSE;
