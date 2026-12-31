@@ -1096,12 +1096,17 @@ __attribute__((noreturn, no_stack_protector, section(".text.entry")))
 void hios_child_entry(seL4_Word role, seL4_Word generation, seL4_Word flags)
 {
     /*
-     * This image enters hios_child_entry directly, without sel4runtime's
-     * startup hook. Seed libsel4's TLS IPC-buffer pointer explicitly before
-     * any seL4 syscall wrapper accesses __sel4_ipc_buffer via FS:-8.
+     * Resident service TCBs enter directly, without sel4runtime's startup
+     * hook. Bootstrap gives these TCBs a private IPC frame at 0x7e0000 and
+     * sets FS_BASE before Resume, so initialize libsel4's TLS pointer here.
+     * The one-off role-0 VSpace probe deliberately retains its separate
+     * startup path and must not inherit the resident-service IPC binding.
      */
-    __sel4_ipc_buffer = (seL4_IPCBuffer *)(uintptr_t)HIOS_CHILD_IPC_VADDR;
-    __asm__ volatile("mfence" ::: "memory");
+    if (role != 0u) {
+        __sel4_ipc_buffer =
+            (seL4_IPCBuffer *)(uintptr_t)HIOS_CHILD_IPC_VADDR;
+        __asm__ volatile("mfence" ::: "memory");
+    }
 
     if (role == HIOS_SERVICE_ROLE_DISPLAY) {
         hios_display_service_loop(generation, flags);
