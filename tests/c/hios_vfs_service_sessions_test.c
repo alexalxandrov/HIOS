@@ -30,8 +30,24 @@ static hios_vfs_status_t fixture_stat(
     return HIOS_VFS_NOT_FOUND;
 }
 
+static hios_vfs_status_t fixture_read(
+    void *context, const char *path, size_t path_length, uint64_t offset,
+    void *destination, size_t capacity, size_t *bytes_read)
+{
+    (void)path;
+    (void)path_length;
+    (void)offset;
+    (void)destination;
+    (void)capacity;
+    if (context == NULL || bytes_read == NULL)
+        return HIOS_VFS_BAD_ARGUMENT;
+    *bytes_read = 0u;
+    return HIOS_VFS_OK;
+}
+
 static const hios_vfs_backend_ops_t backend = {
-    .stat = fixture_stat
+    .stat = fixture_stat,
+    .read = fixture_read
 };
 
 static void init_stat_request(
