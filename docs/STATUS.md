@@ -29,7 +29,7 @@
 
 - FS-00 through FS-08: COMPLETE for their documented bounded acceptance profiles.
 - FS-09: PARTIAL. PM-0, PM-1 and the bounded first-launch PM-2 gate are COMPLETE. PM-1 merged in #143; PM-2 merged in #145. PM-3 trusted dynamic VFS join/grant/revoke, PM-4 the real graphical File Manager application, and PM-5 multi-instance/restart/stale-session/exhaustive rollback qualification remain OPEN.
-- FS-10: IN PROGRESS. AI-led self-review has covered 10/273 immutable-baseline candidates (1,931 lines), plus 5 exact-blob post-fix files (1,413 lines: Supervisor #149 and Process Manager #151). SUP-001 and PM-005 are remediated/retested; PM-001…PM-004 remain OPEN. No file has final audit sign-off; this is not an independent third-party audit.
+- FS-10: IN PROGRESS. On immutable baseline `b79d382154677981e5ee42853df8c84082500dd1`, the ledger records 72/273 complete-file manual reviews, 7 partial-range reviews and 194 NOT REVIEWED. Of the 72 complete files, 10 were reviewed in the current owner-assigned checkpoint and 62 were carried forward only after exact Git blob SHA equality; changed blobs were not carried forward. Five exact-blob post-fix files (1,413 lines: Supervisor #149 and Process Manager #151) are tracked separately as remediation-delta review. SUP-001 and PM-005 are remediated/retested; PM-001…PM-004 remain OPEN. AI-led self-review is not independent audit; no file has final security sign-off; FS-10 remains OPEN.
 - FS-11: PLANNED, not started.
 - Physical Target 001, Secure Boot/measured boot, DMA/IOMMU and device qualification remain separate hardware/platform gates. No physical-device operation is authorized by these scope decisions.
 
