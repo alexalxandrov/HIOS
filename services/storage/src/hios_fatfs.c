@@ -252,6 +252,10 @@ hios_fatfs_status_t hios_fatfs_dir_next(
 {
     if (directory == NULL || entry == NULL || has_entry == NULL)
         return HIOS_FATFS_BAD_ARGUMENT;
+    if (hios_fatfs_active_volume != NULL &&
+        ranges_overlap(directory, sizeof(*directory),
+                       hios_fatfs_active_volume, sizeof(*hios_fatfs_active_volume)))
+        return HIOS_FATFS_BAD_ARGUMENT;
     if (ranges_overlap(entry, sizeof(*entry), directory, sizeof(*directory)) ||
         ranges_overlap(has_entry, sizeof(*has_entry), directory, sizeof(*directory)) ||
         ranges_overlap(entry, sizeof(*entry), has_entry, sizeof(*has_entry)))
@@ -286,7 +290,12 @@ hios_fatfs_status_t hios_fatfs_dir_next(
 
 hios_fatfs_status_t hios_fatfs_dir_close(hios_fatfs_dir_t *directory)
 {
-    if (directory == NULL || directory->open == 0u ||
+    if (directory == NULL) return HIOS_FATFS_BAD_ARGUMENT;
+    if (hios_fatfs_active_volume != NULL &&
+        ranges_overlap(directory, sizeof(*directory),
+                       hios_fatfs_active_volume, sizeof(*hios_fatfs_active_volume)))
+        return HIOS_FATFS_BAD_ARGUMENT;
+    if (directory->open == 0u ||
         directory->volume == NULL ||
         !hios_fatfs_is_mounted(directory->volume) ||
         directory->generation != directory->volume->generation)
