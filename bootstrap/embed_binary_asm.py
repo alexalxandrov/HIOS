@@ -58,27 +58,27 @@ def main() -> int:
 
     escaped = str(snapshot).replace("\\", "\\\\").replace('"', '\\"')
     output.write_text(
-        '.section .rodata.hios_child_payload,"a",@progbits\\n'
-        '.balign 16\\n'
-        '.global hios_child_payload_elf_start\\n'
-        '.type hios_child_payload_elf_start,@object\\n'
-        'hios_child_payload_elf_start:\\n'
-        f'.incbin "{escaped}"\\n'
-        '.global hios_child_payload_elf_end\\n'
-        'hios_child_payload_elf_end:\\n'
-        '.size hios_child_payload_elf_start, hios_child_payload_elf_end - hios_child_payload_elf_start\\n'
-        '.section .note.GNU-stack,"",@progbits\\n',
+        '.section .rodata.hios_child_payload,"a",@progbits\n'
+        '.balign 16\n'
+        '.global hios_child_payload_elf_start\n'
+        '.type hios_child_payload_elf_start,@object\n'
+        'hios_child_payload_elf_start:\n'
+        f'.incbin "{escaped}"\n'
+        '.global hios_child_payload_elf_end\n'
+        'hios_child_payload_elf_end:\n'
+        '.size hios_child_payload_elf_start, hios_child_payload_elf_end - hios_child_payload_elf_start\n'
+        '.section .note.GNU-stack,"",@progbits\n',
         encoding="utf-8",
     )
     digest_values = ", ".join(f"0x{byte:02x}u" for byte in digest)
     header_output.write_text(
-        "#ifndef HIOS_CHILD_PAYLOAD_IDENTITY_H\\n"
-        "#define HIOS_CHILD_PAYLOAD_IDENTITY_H\\n"
-        "#include <stdint.h>\\n"
+        "#ifndef HIOS_CHILD_PAYLOAD_IDENTITY_H\n"
+        "#define HIOS_CHILD_PAYLOAD_IDENTITY_H\n"
+        "#include <stdint.h>\n"
         "static const uint8_t hios_child_payload_sha256[32] = { "
         + digest_values
-        + " };\\n"
-        "#endif\\n",
+        + " };\n"
+        "#endif\n",
         encoding="utf-8",
     )
     print(
