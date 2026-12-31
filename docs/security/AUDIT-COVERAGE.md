@@ -22,6 +22,7 @@ The project owner assigned ChatGPT GPT-6 as the available reviewer. This is an A
 - Additional partial review: `bootstrap/src/main.c:820-1160` at baseline blob `4a839d62f2e57f07312b64bb8b1f6eb4aada20ac`; 341 lines. See `FS10-BOOTSTRAP-CHILD-VSPACE-PARTIAL-REVIEW-20261231.md`. This updates the partial-line total only; `main.c` remains partial and no new finding is claimed.
 - Additional complete-file review: `bootstrap/child/payload.c`, blob `25707b627914c82f2a67e0fb5e60da864eee849f`, 1,083 lines. See `FS10-BOOTSTRAP-CHILD-PAYLOAD-REVIEW-20261231.md`. It corroborates existing IPC-001 (synchronous child→VFS Call) and opens no new finding; the file remains initial triage, not security sign-off.
 - Additional complete-file review: `bootstrap/child/hios_vfs_service.c`, blob `efe5827f356e7a5149eb95055ee81aa333d468c3`, 441 lines. See `FS10-VFS-SERVICE-LIFECYCLE-REVIEW-20261231.md`. It documents the fixed two-client/finite-loop implementation boundary for PM-3/PM-5; it opens no new security finding.
+- Additional complete-file review: `services/vfs/src/hios_vfs_rpc.c`, blob `e2d54a1183ace9d218727e9cecfe62800840b55b`, 874 inventory lines. See `FS10-VFS-RPC-AUTH-HANDLE-REVIEW-20261231.md`. It confirms badge+session authorization, generation-bound handle ownership, per-operation rights and replay rejection; the baseline only scopes by mount ID, while PR #165 adds per-app path-prefix enforcement. No new finding is opened.
 
 ### Current finding disposition
 
