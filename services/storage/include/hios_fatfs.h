@@ -66,6 +66,10 @@ typedef struct {
  * Mount exactly one caller-selected, zero-based GPT partition as FAT32.
  * This prototype is a single-volume, serialized service: callers must not
  * enter FatFs concurrently. workspace is used only for bounded GPT checks.
+ * Caller-owned outputs/handles must be disjoint from the volume and copied
+ * device descriptor. read_file destination, bytes_read and path are pairwise
+ * disjoint; dir_next outputs must be disjoint from the handle and each other.
+ * Invalid overlaps return HIOS_FATFS_BAD_ARGUMENT.
  */
 hios_fatfs_status_t hios_fatfs_mount_gpt(
     hios_fatfs_volume_t *volume, const hios_block_device_t *device,

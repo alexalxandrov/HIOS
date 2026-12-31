@@ -114,6 +114,21 @@ int main(void)
     CHECK(volume.filesystem_block_count == FS_BLOCK_COUNT);
     CHECK(volume.group_count == 1u && volume.root_inode == HIOS_EXT2_ROOT_INODE);
 
+    /* Caller output/workspace overlap must fail before scratch/output mutation. */
+    {
+        hios_ext2_inode_t *overlap_inode = (hios_ext2_inode_t *)(void *)workspace;
+        uint32_t *overlap_result = (uint32_t *)(void *)workspace;
+        CHECK(hios_ext2_inode_read(&volume, 3u, workspace, sizeof(workspace),
+                                   overlap_inode) == HIOS_EXT2_BAD_ARGUMENT);
+        CHECK(hios_ext2_read(&volume, 3u, 0u, workspace, 12u,
+                             workspace, sizeof(workspace)) == HIOS_EXT2_BAD_ARGUMENT);
+        CHECK(hios_ext2_lookup(&volume, 2u, "hello.txt", 9u, workspace,
+                               sizeof(workspace), overlap_result) == HIOS_EXT2_BAD_ARGUMENT);
+        CHECK(hios_ext2_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
+                              workspace, sizeof(workspace),
+                              (hios_ext2_volume_t *)(void *)workspace) == HIOS_EXT2_BAD_ARGUMENT);
+    }
+
     /* Public operations must revalidate even a caller-mutated volume descriptor. */
     {
         hios_ext2_volume_t forged = volume;

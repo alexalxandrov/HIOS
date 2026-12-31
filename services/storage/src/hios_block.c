@@ -1,6 +1,14 @@
 /* HIOS bounded read-only block contract. SPDX-License-Identifier: MIT. */
 #include "hios_block.h"
 
+static int ranges_overlap(const void *a_ptr, size_t a_bytes, const void *b_ptr, size_t b_bytes)
+{
+    const uintptr_t a = (uintptr_t)a_ptr, b = (uintptr_t)b_ptr;
+    if (a_bytes == 0u || b_bytes == 0u) return 0;
+    if (a_bytes > UINTPTR_MAX - a || b_bytes > UINTPTR_MAX - b) return 1;
+    return a < b + b_bytes && b < a + a_bytes;
+}
+
 hios_block_status_t hios_block_device_validate(const hios_block_device_t *device)
 {
     if (device == 0 || device->read == 0) {
@@ -43,6 +51,9 @@ hios_block_status_t hios_block_read(const hios_block_device_t *device,
     const size_t required = (size_t)required64;
     if (destination_bytes < required) {
         return HIOS_BLOCK_BUFFER_TOO_SMALL;
+    }
+    if (ranges_overlap(device, sizeof(*device), destination, required)) {
+        return HIOS_BLOCK_BAD_ARGUMENT;
     }
 
     return device->read(device->context, lba, block_count,

@@ -121,6 +121,15 @@ int main(void)
     CHECK(hios_storage_mount_gpt_ext2(&device,0u,workspace,sizeof(workspace),&volume)==HIOS_STORAGE_OK);
     CHECK(volume.partition_start_lba==PART_START);
     CHECK(volume.partition_block_count==PART_BLOCKS);
+    CHECK(hios_block_read(&device,0u,1u,&device,DEV_BLOCK)==HIOS_BLOCK_BAD_ARGUMENT);
+    CHECK(hios_gpt_validate(&device,workspace,sizeof(workspace),
+          (hios_gpt_info_t *)(void *)workspace)==HIOS_GPT_BAD_ARGUMENT);
+    CHECK(hios_gpt_get_partition(&device,workspace,sizeof(workspace),0u,
+          (hios_gpt_partition_t *)(void *)workspace)==HIOS_GPT_BAD_ARGUMENT);
+    CHECK(hios_storage_mount_gpt_ext2(&device,0u,workspace,sizeof(workspace),
+          (hios_ext2_volume_t *)(void *)workspace)==HIOS_STORAGE_BAD_ARGUMENT);
+    CHECK(hios_storage_mount_gpt_ext2((const hios_block_device_t *)(const void *)&volume,
+          0u,workspace,sizeof(workspace),&volume)==HIOS_STORAGE_BAD_ARGUMENT);
     CHECK(hios_ext2_read(&volume,3u,0u,text,12u,workspace,sizeof(workspace))==HIOS_EXT2_OK);
     CHECK(memcmp(text,"hello world!",12u)==0);
     CHECK(hios_storage_mount_gpt_ext2(&device,1u,workspace,sizeof(workspace),&volume)==HIOS_STORAGE_GPT_ERROR);

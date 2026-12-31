@@ -251,6 +251,11 @@ static void test_gpt_and_fat32_mount(void)
                               workspace, sizeof(workspace)) == HIOS_FATFS_OK);
     CHECK(hios_fatfs_is_mounted(&volume) == 1);
     CHECK(volume.first_lba == PART_START);
+    CHECK(hios_fatfs_stat(&volume, "/", 1u,
+          (hios_fatfs_stat_t *)(void *)&volume) == HIOS_FATFS_BAD_ARGUMENT);
+    CHECK(hios_fatfs_dir_open(&volume, "/", 1u,
+          (hios_fatfs_dir_t *)(void *)&volume) == HIOS_FATFS_BAD_ARGUMENT);
+    CHECK(hios_fatfs_is_mounted(&volume) == 1);
     CHECK(volume.partition_blocks == PART_BLOCKS);
 
     hios_fatfs_stat_t stat;
@@ -276,6 +281,9 @@ static void test_gpt_and_fat32_mount(void)
     size_t bytes_read = 0u;
     CHECK(hios_fatfs_read_file(&volume, "/HELLO.TXT", 10u,
                               0u, output, sizeof(output),
+                              (size_t *)(void *)output) == HIOS_FATFS_BAD_ARGUMENT);
+    CHECK(hios_fatfs_read_file(&volume, "/HELLO.TXT", 10u,
+                              0u, output, sizeof(output),
                               &bytes_read) == HIOS_FATFS_OK);
     CHECK(bytes_read == 12u);
     CHECK(memcmp(output, "hello world!", 12u) == 0);
@@ -295,6 +303,13 @@ static void test_gpt_and_fat32_mount(void)
     hios_fatfs_dirent_t entry;
     int has_entry = 0;
     CHECK(hios_fatfs_dir_open(&volume, "/", 1u, &directory) == HIOS_FATFS_OK);
+    CHECK(hios_fatfs_dir_next((hios_fatfs_dir_t *)(void *)&volume,
+          &entry, &has_entry) == HIOS_FATFS_BAD_ARGUMENT);
+    CHECK(hios_fatfs_dir_close((hios_fatfs_dir_t *)(void *)&volume) ==
+          HIOS_FATFS_BAD_ARGUMENT);
+    CHECK(hios_fatfs_dir_next(&directory,
+          (hios_fatfs_dirent_t *)(void *)&directory, &has_entry) ==
+          HIOS_FATFS_BAD_ARGUMENT);
     CHECK(hios_fatfs_dir_next(&directory, &entry, &has_entry) == HIOS_FATFS_OK);
     CHECK(has_entry == 1 && strcmp(entry.name, "HELLO.TXT") == 0);
     CHECK(entry.size == 12u && (entry.attributes & AM_DIR) == 0u);

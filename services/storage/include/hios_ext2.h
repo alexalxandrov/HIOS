@@ -58,7 +58,13 @@ typedef struct {
     char name[HIOS_EXT2_MAX_NAME + 1u];
 } hios_ext2_dirent_t;
 
-/* workspace must contain two filesystem blocks; mount validates root inode 2. */
+/*
+ * Caller buffers: output objects/workspaces must be disjoint from the volume
+ * object and its block-device descriptor. hios_ext2_read destination must
+ * be disjoint from workspace; lookup name bytes must be disjoint from
+ * workspace. Invalid overlaps return HIOS_EXT2_BAD_ARGUMENT.
+ * workspace must contain two filesystem blocks; mount validates root inode 2.
+ */
 hios_ext2_status_t hios_ext2_mount(const hios_block_device_t *device,
                                    uint64_t partition_start_lba,
                                    uint64_t partition_block_count,
