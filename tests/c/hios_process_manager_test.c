@@ -396,13 +396,33 @@ static int test_sha256_vectors(void)
         0xa3,0x3c,0xe4,0x59,0x64,0xff,0x21,0x67,
         0xf6,0xec,0xed,0xd4,0x19,0xdb,0x06,0xc1
     };
+    static const uint8_t multi_block_message[] =
+        "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmn"
+        "hijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu";
+    static const uint8_t expected_multi_block[HIOS_SHA256_DIGEST_BYTES] = {
+        0xcf,0x5b,0x16,0xa7,0x78,0xaf,0x83,0x80,
+        0x03,0x6c,0xe5,0x9e,0x7b,0x04,0x92,0x37,
+        0x0b,0x24,0x9b,0x11,0xe8,0xf0,0x7a,0x51,
+        0xaf,0xac,0x45,0x03,0x7a,0xfe,0xe9,0xd1
+    };
+    static const uint8_t expected_empty[HIOS_SHA256_DIGEST_BYTES] = {
+        0xe3,0xb0,0xc4,0x42,0x98,0xfc,0x1c,0x14,
+        0x9a,0xfb,0xf4,0xc8,0x99,0x6f,0xb9,0x24,
+        0x27,0xae,0x41,0xe4,0x64,0x9b,0x93,0x4c,
+        0xa4,0x95,0x99,0x1b,0x78,0x52,0xb8,0x55
+    };
     uint8_t actual[HIOS_SHA256_DIGEST_BYTES];
     CHECK(hios_sha256_digest(abc, sizeof(abc), actual) == 0);
     CHECK(memcmp(actual, expected_abc, sizeof(actual)) == 0);
     CHECK(hios_sha256_digest(long_message, sizeof(long_message) - 1u,
                              actual) == 0);
     CHECK(memcmp(actual, expected_long, sizeof(actual)) == 0);
+    CHECK(hios_sha256_digest(multi_block_message,
+                             sizeof(multi_block_message) - 1u,
+                             actual) == 0);
+    CHECK(memcmp(actual, expected_multi_block, sizeof(actual)) == 0);
     CHECK(hios_sha256_digest(NULL, 0u, actual) == 0);
+    CHECK(memcmp(actual, expected_empty, sizeof(actual)) == 0);
     CHECK(hios_sha256_digest(NULL, 1u, actual) != 0);
     CHECK(hios_sha256_digest(abc, sizeof(abc), NULL) != 0);
     return 0;
