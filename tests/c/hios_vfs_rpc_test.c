@@ -216,7 +216,7 @@ int main(void)
         app_scope, sizeof(app_scope) - 1u,
         &scoped_renamer) == HIOS_VFS_BAD_ARGUMENT);
     CHECK(hios_vfs_rpc_grant_client_path_scoped(
-        &server, UINT64_C(0xd00e), HIOS_VFS_RPC_RIGHT_STAT, mount_id,
+        &server, UINT64_C(0xd00e), HIOS_VFS_RPC_RIGHT_RENAME, mount_id,
         app_scope, sizeof(app_scope) - 1u, &scoped_renamer) == HIOS_VFS_OK);
 
 
