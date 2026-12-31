@@ -5179,12 +5179,16 @@ static void fail_closed_service_cleanup(
 static int hios_vfs_root_join(
     seL4_CPtr endpoint, uint64_t client_badge, uint32_t page_slot,
     uint32_t rights, const char *scope_path, size_t scope_length,
-    uint64_t *session_out, uint64_t *mount_id_out)
+    uint64_t *session_out, uint64_t *mount_id_out,
+    char *server_scope_out, size_t server_scope_capacity,
+    size_t *server_scope_length_out)
 {
     if (endpoint == 0u || client_badge == 0u || rights == 0u ||
         scope_path == NULL || scope_length == 0u ||
         scope_length > HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES ||
-        session_out == NULL || mount_id_out == NULL)
+        session_out == NULL || mount_id_out == NULL ||
+        server_scope_out == NULL || server_scope_capacity < scope_length ||
+        server_scope_length_out == NULL)
         return -1;
 
     seL4_IPCBuffer *ipc = seL4_GetIPCBuffer();
@@ -5205,11 +5209,27 @@ static int hios_vfs_root_join(
         &mr0, &mr1, &mr2, &mr3);
     if (seL4_MessageInfo_get_label(reply) !=
             HIOS_VFS_RPC_ENDPOINT_CONTROL_REPLY_LABEL ||
-        seL4_MessageInfo_get_length(reply) != 4u ||
         seL4_MessageInfo_get_extraCaps(reply) != 0u ||
         mr0 != 0u || mr1 == 0u || mr2 == 0u ||
         mr3 != (seL4_Word)rights)
         return -2;
+
+    const size_t server_scope_length = (size_t)ipc->msg[4];
+    const size_t server_scope_words =
+        (server_scope_length + sizeof(seL4_Word) - 1u) /
+        sizeof(seL4_Word);
+    if (server_scope_length == 0u ||
+        server_scope_length > HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES ||
+        server_scope_length > server_scope_capacity ||
+        server_scope_length != scope_length ||
+        seL4_MessageInfo_get_length(reply) !=
+            (seL4_Word)(5u + server_scope_words) ||
+        memcmp(&ipc->msg[5], scope_path, scope_length) != 0)
+        return -3;
+
+    memset(server_scope_out, 0, server_scope_capacity);
+    memcpy(server_scope_out, &ipc->msg[5], server_scope_length);
+    *server_scope_length_out = server_scope_length;
     *session_out = (uint64_t)mr1;
     *mount_id_out = (uint64_t)mr2;
     return 0;
@@ -6133,14 +6153,20 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     }
     uint64_t vfs_client_sessions[2] = {0u, 0u};
     uint64_t vfs_client_mounts[2] = {0u, 0u};
+    char vfs_client_scopes[2][HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES] = {{0}};
+    size_t vfs_client_scope_lengths[2] = {0u, 0u};
     if (hios_vfs_root_join(
             vfs_endpoint, vfs_client_badges[0], 0u,
             vfs_client_rights[0], "/", 1u,
-            &vfs_client_sessions[0], &vfs_client_mounts[0]) != 0 ||
+            &vfs_client_sessions[0], &vfs_client_mounts[0],
+            vfs_client_scopes[0], sizeof(vfs_client_scopes[0]),
+            &vfs_client_scope_lengths[0]) != 0 ||
         hios_vfs_root_join(
             vfs_endpoint, vfs_client_badges[1], 1u,
             vfs_client_rights[1], "/", 1u,
-            &vfs_client_sessions[1], &vfs_client_mounts[1]) != 0 ||
+            &vfs_client_sessions[1], &vfs_client_mounts[1],
+            vfs_client_scopes[1], sizeof(vfs_client_scopes[1]),
+            &vfs_client_scope_lengths[1]) != 0 ||
         vfs_client_mounts[0] == 0u ||
         vfs_client_mounts[0] != vfs_client_mounts[1]) {
         puts("HIOS_VFS_SERVICE_ERROR root_dynamic_join_failed");
@@ -6152,7 +6178,8 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                 &vfs_pm_bindings, vfs_pm_binding_handles[instance],
                 vfs_client_sessions[instance], vfs_client_badges[instance],
                 vfs_client_mounts[instance], vfs_client_rights[instance],
-                "/", 1u);
+                vfs_client_scopes[instance],
+                vfs_client_scope_lengths[instance]);
         if (binding_status != HIOS_PM_VFS_BINDING_OK ||
             hios_pm_manager_transition(&vfs_pm_manager,
                 vfs_pm_instance_ids[instance], vfs_pm_generations[instance],
