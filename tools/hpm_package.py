@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-MAGIC = b"HIOSPKG\\0"
+MAGIC = b"HIOSPKG\0"
 HEADER = struct.Struct("<8sHHIQII")
 SCHEMA = "hios-hpm-manifest/v1"
 PACKAGE_KIND = "source-bundle/v1"
@@ -26,12 +26,12 @@ MAX_PATH_BYTES = 1024
 
 _ID = re.compile(r"^[a-z0-9][a-z0-9._+-]{0,127}$")
 _SEMVER = re.compile(
-    r"^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)"
-    r"(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+    r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
+    r"(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$"
 )
 _GIT_REV = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 _ARCHIVE_REV = re.compile(r"^sha256:[0-9a-f]{64}$")
-_CAP = re.compile(r"^[a-z][a-z0-9_.-]{0,31}:[^\\x00\\r\\n]{1,256}$")
+_CAP = re.compile(r"^[a-z][a-z0-9_.-]{0,31}:[^\x00\r\n]{1,256}$")
 _LICENSE = re.compile(r"^[A-Za-z0-9 .+()/-]{1,256}$")
 
 _TOP_KEYS = {
@@ -235,7 +235,7 @@ def _digest(value: Any, where: str) -> bytes:
 def _path(value: Any, limits: PackageLimits) -> str:
     path = _text(value, "file.path", limits.max_path_bytes)
     parts = path.split("/")
-    if (path.startswith("/") or "\\\\" in path or
+    if (path.startswith("/") or "\\" in path or
         any(part in ("", ".", "..") for part in parts)):
         _fail("file path must be a normalized relative POSIX path")
     if unicodedata.normalize("NFC", path) != path:
@@ -245,26 +245,26 @@ def _path(value: Any, limits: PackageLimits) -> str:
 def _reject_executable_or_archive(data: bytes, path: str) -> None:
     prefix = data[:4096]
     magics = (
-        (b"\\x7fELF", "ELF"), (b"MZ", "PE/DOS executable"),
-        (b"\\x00asm", "WebAssembly"), (b"!<arch>\\n", "ar archive"),
-        (b"BC\\xc0\\xde", "LLVM bitcode"),
-        (b"\\xca\\xfe\\xba\\xbe", "Mach-O/fat/java bytecode"),
-        (b"\\xbe\\xba\\xfe\\xca", "Mach-O"),
-        (b"\\xfe\\xed\\xfa\\xce", "Mach-O"),
-        (b"\\xce\\xfa\\xed\\xfe", "Mach-O"),
-        (b"\\xfe\\xed\\xfa\\xcf", "Mach-O"),
-        (b"\\xcf\\xfa\\xed\\xfe", "Mach-O"),
-        (b"PK\\x03\\x04", "nested ZIP archive"),
-        (b"\\x1f\\x8b", "nested gzip archive"),
+        (b"\x7fELF", "ELF"), (b"MZ", "PE/DOS executable"),
+        (b"\x00asm", "WebAssembly"), (b"!<arch>\n", "ar archive"),
+        (b"BC\xc0\xde", "LLVM bitcode"),
+        (b"\xca\xfe\xba\xbe", "Mach-O/fat/java bytecode"),
+        (b"\xbe\xba\xfe\xca", "Mach-O"),
+        (b"\xfe\xed\xfa\xce", "Mach-O"),
+        (b"\xce\xfa\xed\xfe", "Mach-O"),
+        (b"\xfe\xed\xfa\xcf", "Mach-O"),
+        (b"\xcf\xfa\xed\xfe", "Mach-O"),
+        (b"PK\x03\x04", "nested ZIP archive"),
+        (b"\x1f\x8b", "nested gzip archive"),
         (b"BZh", "nested bzip archive"),
-        (b"\\xfd7zXZ\\x00", "nested xz archive"),
+        (b"\xfd7zXZ\x00", "nested xz archive"),
     )
     for magic, label in magics:
         if prefix.startswith(magic):
             _fail(f"file {path!r} contains forbidden {label} content")
     if len(prefix) >= 64 and prefix.startswith(b"MZ"):
         pe_offset = int.from_bytes(prefix[0x3C:0x40], "little")
-        if pe_offset <= len(prefix) - 4 and prefix[pe_offset:pe_offset + 4] == b"PE\\0\\0":
+        if pe_offset <= len(prefix) - 4 and prefix[pe_offset:pe_offset + 4] == b"PE\0\0":
             _fail(f"file {path!r} contains forbidden PE content")
     # COFF object files do not have a universal magic. Recognize common x86
     # machine IDs only with the object-file header shape (no optional header).
@@ -437,7 +437,7 @@ def main() -> int:
     try:
         package = parse_hpm1(args.package.read_bytes())
     except (OSError, HPMError) as exc:
-        parser.exit(1, f"HPM1 rejected: {exc}\\n")
+        parser.exit(1, f"HPM1 rejected: {exc}\n")
     print(
         f"HIOS_HPM1_VALID package={package.package_id} version={package.version} "
         f"files={len(package.files)} payload_bytes={len(package.payload)} "

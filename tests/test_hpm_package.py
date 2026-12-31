@@ -9,8 +9,8 @@ from tools.hpm_package import (
     encode_deterministic_cbor, parse_hpm1, write_hpm1,
 )
 
-SOURCE = b"#include <stdio.h>\\nint main(void) { return 0; }\\n"
-LICENSE = b"MIT License\\n"
+SOURCE = b"#include <stdio.h>\nint main(void) { return 0; }\n"
+LICENSE = b"MIT License\n"
 FILES = [
     {"path": "LICENSE", "role": "license-notice", "offset": 0,
      "size": len(LICENSE), "sha256": hashlib.sha256(LICENSE).digest(), "mode": 0o644},
@@ -68,7 +68,7 @@ class HPM1Tests(unittest.TestCase):
         raw = package_bytes()
         for bad, message in [
             (b"BADMAGIC", "magic"),
-            (MAGIC + raw[8:10], "magic"),
+            (b"BADMAGIC" + raw[8:], "magic"),
             (raw[:8] + struct.pack("<H", 2) + raw[10:], "version"),
             (raw[:28] + struct.pack("<I", 1) + raw[32:], "flags"),
             (raw[:12] + struct.pack("<I", 0) + raw[16:], "manifest size"),
@@ -84,19 +84,19 @@ class HPM1Tests(unittest.TestCase):
             parse_hpm1(package_bytes(), PackageLimits(max_package_bytes=40))
 
     def test_cbor_rejects_indefinite_nonminimal_negative_tags_and_float(self):
-        for encoded in (b"\\x9f\\xff", b"\\x18\\x01", b"\\x20", b"\\xc0\\x00", b"\\xfa\\x00\\x00\\x00\\x00"):
+        for encoded in (b"\x9f\xff", b"\x18\x01", b"\x20", b"\xc0\x00", b"\xfa\x00\x00\x00\x00"):
             with self.subTest(encoded=encoded), self.assertRaises(HPMError):
                 decode_deterministic_cbor(encoded)
 
     def test_cbor_rejects_duplicate_out_of_order_and_trailing(self):
         # Two identical one-character map keys.
         with self.assertRaisesRegex(HPMError, "duplicate|ordered"):
-            decode_deterministic_cbor(b"\\xa2\\x61a\\x01\\x61a\\x02")
+            decode_deterministic_cbor(b"\xa2\x61a\x01\x61a\x02")
         # "z" sorts after "a"; reverse the deterministic key order.
         with self.assertRaisesRegex(HPMError, "ordered"):
-            decode_deterministic_cbor(b"\\xa2\\x61z\\x01\\x61a\\x02")
+            decode_deterministic_cbor(b"\xa2\x61z\x01\x61a\x02")
         with self.assertRaisesRegex(HPMError, "trailing"):
-            decode_deterministic_cbor(b"\\x00\\x00")
+            decode_deterministic_cbor(b"\x00\x00")
 
     def test_cbor_encoder_uses_length_then_encoded_key_order(self):
         encoded = encode_deterministic_cbor({"bb": 2, "a": 1, "c": 3})
@@ -119,7 +119,7 @@ class HPM1Tests(unittest.TestCase):
             parse_hpm1(repack(doc))
 
     def test_rejects_path_traversal_backslash_and_non_nfc(self):
-        for path in ("../escape", "/absolute", "a//b", "a\\\\b", "e\\u0301.txt"):
+        for path in ("../escape", "/absolute", "a//b", "a\\b", "e\u0301.txt"):
             doc = {**MANIFEST, "files": [dict(FILES[0], path=path), FILES[1]]}
             with self.subTest(path=path), self.assertRaises(HPMError):
                 parse_hpm1(repack(doc))
@@ -154,7 +154,7 @@ class HPM1Tests(unittest.TestCase):
             parse_hpm1(repack(doc))
 
     def test_rejects_executable_and_nested_archive_signatures(self):
-        for signature in (b"\\x7fELF", b"MZ", b"\\x00asm", b"!<arch>\\n", b"PK\\x03\\x04"):
+        for signature in (b"\x7fELF", b"MZ", b"\x00asm", b"!<arch>\n", b"PK\x03\x04"):
             payload = LICENSE + signature + b"x"
             rows = [dict(FILES[0]), dict(FILES[1], offset=len(LICENSE), size=len(signature)+1,
                    sha256=hashlib.sha256(signature+b"x").digest())]
