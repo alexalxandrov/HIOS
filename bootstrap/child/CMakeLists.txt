@@ -70,7 +70,7 @@ target_compile_definitions(hios-child-payload PRIVATE
     HIOS_VFS_NS_MAX_MOUNT_PATH=64u
     HIOS_VFS_BACKEND_DIR_STATE_BYTES=64u
     HIOS_VFS_RPC_MAX_CLIENTS=8u
-    HIOS_VFS_FILE_MANAGER_MAX_ENTRIES=12u)
+    HIOS_VFS_FILE_MANAGER_MAX_ENTRIES=8u)
 target_compile_options(hios-child-payload PRIVATE
     -Wall -Wextra -Werror
     -flto
