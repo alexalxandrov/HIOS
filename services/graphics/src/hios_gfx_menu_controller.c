@@ -30,6 +30,7 @@ static hios_gfx_status_t controller_validate(
         const hios_gfx_menu_popover_t *popover = controller->popovers[i];
         if (popover == NULL ||
             popover->magic != HIOS_GFX_MENU_POPOVER_MAGIC ||
+            popover->item_count > HIOS_GFX_MENU_POPOVER_MAX_ITEMS ||
             popover->open > 1u ||
             ((popover->menu_id == controller->active_menu_id) !=
              (popover->open != 0u)))

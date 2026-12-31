@@ -143,6 +143,21 @@ int main(void)
           &controller, &menubar, bad_popovers, 2u) == HIOS_GFX_DUPLICATE_ID);
     CHECK(memcmp(&controller, &before_invalid, sizeof(controller)) == 0);
 
+    hios_gfx_menu_popover_t *active_popover =
+        controller.active_menu_id == first.menu_id ? &first : &second;
+    CHECK(active_popover->menu_id == controller.active_menu_id);
+    const uint32_t saved_item_count = active_popover->item_count;
+    active_popover->item_count = HIOS_GFX_MENU_POPOVER_MAX_ITEMS + 1u;
+    popover_hit.kind = HIOS_GFX_MENU_POPOVER_HIT_ITEM;
+    popover_hit.menu_id = controller.active_menu_id;
+    popover_hit.item_id = 1u;
+    popover_hit.item_index = HIOS_GFX_MENU_POPOVER_MAX_ITEMS;
+    command_id = UINT32_C(0xdeadbeef);
+    CHECK(hios_gfx_menu_controller_accept_hit(
+          &controller, &popover_hit, &command_id) == HIOS_GFX_CORRUPT_STATE);
+    CHECK(command_id == UINT32_C(0xdeadbeef));
+    active_popover->item_count = saved_item_count;
+
     puts("HIOS_GFX_MENU_CONTROLLER_TESTS_PASSED");
     printf("HIOS_GFX_MENU_CONTROLLER_CHECKS=%u\n", checks);
     return 0;
