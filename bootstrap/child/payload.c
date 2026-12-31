@@ -319,6 +319,13 @@ static int hios_vfs_rpc_client_exchange(
             }
 
             const int32_t status = shared->transport_status;
+            if (status == (int32_t)HIOS_VFS_RPC_TIMEOUT) {
+                shared->request_state = HIOS_VFS_RPC_REQUEST_TIMED_OUT;
+                shared->quarantined = 1u;
+                shared->quarantine_reason = (uint32_t)(-HIOS_VFS_RPC_TIMEOUT);
+                __asm__ volatile("mfence" ::: "memory");
+                return -334;
+            }
             if (status != (int32_t)expected_transport) {
                 shared->request_state = HIOS_VFS_RPC_REQUEST_IDLE;
                 __asm__ volatile("mfence" ::: "memory");
