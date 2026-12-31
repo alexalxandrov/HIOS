@@ -16,12 +16,12 @@ This ADR selects the architecture. It does not assert that the HIOS runtime alre
 
 ### 1. HPM v1 artifact format
 
-- Use a HIOS-owned, versioned HPM1 binary container with a fixed 32-byte little-endian header, a deterministic-CBOR manifest, and a contiguous payload containing regular-file bytes in manifest order.
+- Use a HIOS-owned, versioned HPM1 source-bundle container with a fixed 32-byte little-endian header, deterministic-CBOR manifest and contiguous source-input payload. The container is a binary transport format, not a precompiled executable package.
 - Use the deterministic encoding requirements of RFC 8949 for CBOR. Reject duplicate map keys, indefinite-length items, non-minimal integer encodings, unknown critical schema fields, invalid UTF-8, non-NFC paths and out-of-order file entries.
-- The manifest binds package ID/version, target architecture and HIOS ABI, exact source URL/revision/tree digest, recipe digest, license expression and notice files, exact build/dependency/toolchain provenance, declared capability requests, and every output path/mode/offset/size/SHA-256.
-- HPM v1 contains only regular files. No symlinks, hardlinks, device nodes, FIFOs, sockets, setuid/setgid bits, package-supplied install scripts or privileged hooks. Directories are implied by file paths. Paths are normalized relative POSIX paths; traversal and duplicate paths are rejected.
+- The manifest binds package ID/version, `package_kind=source-bundle/v1`, target architecture/ABI, exact source revision/tree digest, recipe and patch digests, license/notice metadata, dependency/toolchain provenance, declared capability requests, and source-input path/role/offset/size/SHA-256. Generated install outputs belong only in a separate local build-provenance record.
+- HPM v1 contains only regular source-input files normalized to mode 0644. Each payload file has role `source`, `patch`, `build-metadata`, `license-notice` or `source-data`; no payload member is an install-tree output.
 - Do not invent an embedded signature envelope. Authenticate the exact complete .hpm byte stream using its length and SHA-256 entry in signed TUF target metadata. Offline transfer requires the complete trusted TUF metadata chain and the package target entry; a bare .hpm file is never trusted by itself.
-- Package identity and file paths are data, not authority. Capability grants are derived from reviewed owner policy and the trusted Process Manager, not from the package's self-declared requests.
+- Reject precompiled executable/bytecode content regardless of extension, including ELF, PE/COFF, Mach-O, WebAssembly modules, object files, static archives and shared libraries. Inspect file content; an extension denylist alone is insufficient. Package identity and file paths are data, not authority.
 
 ### 2. Repository trust, key lifecycle and rollback policy
 
@@ -40,7 +40,7 @@ This ADR selects the architecture. It does not assert that the HIOS runtime alre
 - The default and only v1 build profile is max-debug: full symbols, strict diagnostics, assertions, frame pointers/unwind data and applicable instrumentation. A freestanding or target-specific exception must be named and justified in the build record; it is not an implicit release profile.
 - The Build Worker is a separate untrusted seL4 TCB with its own CSpace/VSpace. It receives only a read-only verified source snapshot, pinned toolchain input, private bounded scratch storage and a narrow output-staging capability. Network is disabled inside the worker; source acquisition is performed before the worker starts.
 - The worker receives no root CNode, Untyped, kernel-control, device, PCI, MMIO, IRQ, DMA, IOMMU, raw Block Service, EFI or signing-key authority. It cannot install packages or mutate the active system generation. The trusted installer validates outputs and provenance and performs installation after the worker exits and its resources are quiesced/revoked.
-- A minimal authenticated stage-0 seed may bootstrap a source-built stage-1 toolchain. Stage-1 then rebuilds the complete HIOS toolchain and all installed programs/components. The seed is a temporary trust input, pinned and recorded; it is not an installed HIOS component.
+- A minimal authenticated stage-0 seed may bootstrap a source-built stage-1 toolchain. Stage-1 then rebuilds the complete HIOS toolchain and all installed programs/components, including the selected GRUB UEFI loader, seL4 kernel, HIOS initial task/Bootstrap, graphics/input stack and terminal. The seed is temporary, pinned and provenance-recorded; it is not an installed HIOS component. See ADR-0014 for the source-only boot chain and terminal-first UI order.
 - No Build Worker is enabled until actual kernel-object quotas, VFS join/revoke, worker quiescence and rollback are enforced. The current Process Manager resource ledger is metadata-only, and FS-09 PM-3/PM-5 are not complete.
 
 ### 4. Transactional installation and system generations

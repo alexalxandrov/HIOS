@@ -3,7 +3,7 @@
 **Status:** IN PROGRESS — architecture accepted; host reference tools started.  
 **Decision authority:** owner approval on 2026-12-31.  
 **Controlling record:** ADR-0013.  
-**Wire format:** HPM v1 specification.
+**Wire format:** HPM v1 source-bundle specification.\n**Source policy:** every installed HIOS executable/component is built locally from pinned authenticated source; no prebuilt executable/bytecode is accepted in HPM payloads.\n**Boot/UI order:** source-built GRUB → source-built seL4/Bootstrap → graphical terminal with live console output → terminal READY → desktop; see ADR-0014 and the terminal-first plan.
 
 ## Milestones
 
@@ -12,13 +12,13 @@
 | FS11-0 | Select package format, trust protocol, recipe model, Build Worker boundary and transaction publication | **COMPLETE — design only** | ADR-0013 accepted by owner authorization |
 | FS11-1 | Host recipe validator and generation-commit reference model | **IMPLEMENTED — host only** | Python unit tests; no target or filesystem claim |
 | FS11-2 | HPM1 parser/writer, deterministic CBOR validation, TUF root/targets/snapshot/timestamp verification and Ed25519 provider | OPEN | Complete malformed-input/crypto test suite; exact trust-root pinning; FS-10 review |
-| FS11-3 | Stage-0 bootstrap, source-built Stage-1 toolchain, source/recipe/dependency verification and max-debug build provenance | OPEN | Reproducible native non-Docker bootstrap on a clean host; source and toolchain closure; provenance verification |
+| FS11-3 | Stage-0 bootstrap, source-built Stage-1 toolchain, source-built GRUB/seL4/Bootstrap and all HIOS components; source/recipe/dependency verification and max-debug provenance | OPEN | Reproducible native non-Docker bootstrap; complete source/toolchain closure; no prebuilt HIOS executable in install inputs |
 | FS11-4 | Real Build Worker TCB and enforced resource/network/filesystem boundaries | BLOCKED BY FS-09/FS-10 | Actual seL4 TCB/CSpace/VSpace creation, PM resource enforcement, VFS grant/revoke, quiescence and fault rollback |
 | FS11-5 | Real generation staging, active-pointer COW commit, restart recovery and rollback | BLOCKED BY STORAGE/VFS PROFILE | Larger files, nested directory trees, durable SYNC, exact JBD2 failure matrix and live VFS generation resolution |
 | FS11-6 | Complete disposable GPT/FAT32 ESP + ext4 root system image | OPEN | Source-bound manifest, deterministic image check, clean install/upgrade/rollback and QEMU/OVMF evidence |
 | FS11-7 | Release qualification | OPEN | FS-10 disposition, supply-chain review, release signing, trusted time, boot-chain/TPM/Secure Boot decisions and separate physical Target 001 gate |
 
-## Implemented host-only foundation
+## Source-only and terminal-first constraints\n\nHPM v1 is a source-bundle format, not a prebuilt-binary distribution. It transports source inputs, patches, build metadata, notices and reviewed non-executable data assets only. Installation must locally build GRUB, seL4, HIOS Bootstrap and every installed HIOS component. Stage-0 is a temporary authenticated seed; Stage-1 is source-built and rebuilds the complete HIOS toolchain.\n\nFS-09 PM-4T must deliver a live graphical terminal and boot-log output before the desktop shell/File Manager. It is independent of PM-3 VFS because the first terminal receives no VFS rights. PM-4 File Manager remains later; see [terminal-first boot plan](HIOS-TERMINAL-FIRST-BOOT-AND-SOURCE-BUILD-PLAN-20261231.md).\n\nThe current UEFI OVMF workflow still uses a distribution-provided GRUB executable for its emulator fixture. That workflow is not yet a source-build acceptance test; it must build pinned GRUB source before the removable image can be called source-built.\n\n## Implemented host-only foundation
 
 tools/hpm_recipe.py validates the strict TOML recipe envelope, immutable source revision and source tree digest, explicit license files, exact dependency versions, fixed CMake/Meson adapters, max-debug-only profile, relative output paths and capability request syntax. It rejects arbitrary hooks and shell/install scripts. It does not fetch, build, verify cryptographic signatures or install anything.
 
