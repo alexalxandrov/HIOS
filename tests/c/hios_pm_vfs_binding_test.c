@@ -74,7 +74,7 @@ static int test_ordered_binding_lifecycle(void)
     hios_pm_vfs_binding_record_t record;
     uint64_t instance_id = 0u, generation = 0u;
 
-    CHECK(hios_pm_registry_init(&registry, apps, 2u) == HIOS_PM_OK);
+    CHECK(hios_pm_registry_init(&registry, apps, 3u) == HIOS_PM_OK);
     CHECK(hios_pm_manager_init(&manager, &registry) == HIOS_PM_OK);
     CHECK(hios_pm_vfs_binding_table_init(&table) == HIOS_PM_VFS_BINDING_OK);
     CHECK(hios_pm_vfs_binding_prepare(
@@ -162,9 +162,10 @@ static int test_ordered_binding_lifecycle(void)
 static int test_conflicts_and_policy(void)
 {
     const uint32_t rights = HIOS_PM_VFS_RIGHTS_BASE | HIOS_PM_VFS_RIGHT_READ;
-    hios_pm_app_manifest_t apps[2] = {
+    hios_pm_app_manifest_t apps[3] = {
         make_app(30u, image_a, rights, "/applications/a"),
-        make_app(31u, image_b, 0u, NULL)
+        make_app(31u, image_b, 0u, NULL),
+        make_app(32u, image_b, rights, "/applications/b")
     };
     hios_pm_registry_t registry;
     hios_pm_manager_t manager;
@@ -186,10 +187,7 @@ static int test_conflicts_and_policy(void)
         6u, 42u, 43u, &second) == HIOS_PM_VFS_BINDING_NO_VFS_AUTHORITY);
 
     /* A second VFS-enabled app cannot reuse an active endpoint badge. */
-    apps[1] = make_app(31u, image_b, rights, "/applications/b");
-    CHECK(hios_pm_registry_init(&registry, apps, 2u) == HIOS_PM_OK);
-    CHECK(hios_pm_manager_init(&manager, &registry) == HIOS_PM_OK);
-    CHECK(construct_instance(&manager, 31u, &id_b, &gen_b) == 0);
+    CHECK(construct_instance(&manager, 32u, &id_b, &gen_b) == 0);
     CHECK(hios_pm_vfs_binding_prepare(
         &table, &manager, id_b, gen_b, 0xB01u,
         6u, 42u, 43u, &second) == HIOS_PM_VFS_BINDING_CONFLICT);
