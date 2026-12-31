@@ -9,6 +9,15 @@
 #define HIOS_VFS_RPC_ENDPOINT_REPLY_LABEL   UINT64_C(0x48565253)
 #define HIOS_VFS_RPC_ENDPOINT_REQUESTS 20u
 #define HIOS_VFS_RPC_ENDPOINT_CLIENT_READY_LABEL UINT64_C(0x48565244)
+#define HIOS_VFS_RPC_REPLY_BADGE_CLIENT_1 UINT64_C(0xb221)
+#define HIOS_VFS_RPC_REPLY_BADGE_CLIENT_2 UINT64_C(0xc441)
+#define HIOS_VFS_RPC_TIMEOUT_TICKS UINT64_C(250000000)
+#define HIOS_VFS_RPC_MAX_POLLS UINT64_C(1000000)
+
+#define HIOS_VFS_RPC_REQUEST_IDLE 0u
+#define HIOS_VFS_RPC_REQUEST_PUBLISHED 1u
+#define HIOS_VFS_RPC_REQUEST_TIMED_OUT 2u
+#define HIOS_VFS_RPC_REQUEST_COMPLETE 3u
 #define HIOS_VFS_RPC_SERVER_STARTING_MARKER UINT32_C(0x56524630)
 #define HIOS_VFS_RPC_SERVER_READY_MARKER UINT32_C(0x56524631)
 #define HIOS_VFS_RPC_SERVER_ACTIVE_MARKER UINT32_C(0x56524633)
@@ -30,6 +39,17 @@ typedef struct {
     uint64_t block_service_marker;
     int32_t transport_status;
     uint32_t reserved;
+    uint64_t service_generation;
+    uint64_t request_sequence;
+    uint64_t request_generation;
+    uint64_t request_deadline_ticks;
+    uint64_t response_sequence;
+    uint64_t response_generation;
+    uint64_t response_ticks;
+    uint32_t request_state;
+    uint32_t quarantined;
+    uint32_t quarantine_reason;
+    uint32_t transport_reserved;
     hios_vfs_rpc_request_t request;
     hios_vfs_rpc_response_t response;
 } hios_vfs_rpc_shared_page_t;
