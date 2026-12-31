@@ -16,9 +16,9 @@
 
 ## Current baseline accounting
 
-- Candidate files: 267; complete-file self-reviews: 65 / 18118 lines.
+- Candidate files: 267; complete-file self-reviews: 66 / 19675 lines.
 - Partial-file self-reviews: 8 / 7662 lines.
-- Not reviewed: 194.
+- Not reviewed: 193.
 - FIX VERIFIED: 0. AUDIT COMPLETE: 0.
 - All recorded review evidence is AI self-review, including carried-forward exact-blob reviews. No independent approval is implied.
 
