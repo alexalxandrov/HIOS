@@ -17,6 +17,9 @@ static int key(uint16_t usage) {
 int main(void) {
  uint32_t pixels[320u*240u]; memset(pixels,0,sizeof(pixels));
  hios_gfx_surface_t surface;
+ hios_display_mode_t mode={.physical_base=0x100000u,
+  .framebuffer_bytes=320u*4u*240u,.width=320u,.height=240u,
+  .stride_bytes=320u*4u,.pixel_format=HIOS_DISPLAY_PIXEL_BGRX8888};
  CHECK(hios_gfx_surface_init(&surface,320u,240u,320u,
      HIOS_GFX_ARGB8888_PREMULTIPLIED,pixels,sizeof(pixels))==HIOS_GFX_OK);
  CHECK(hios_terminal_boot_font_init()==0);
@@ -28,7 +31,7 @@ int main(void) {
  for(uint32_t i=1u;i<font->glyph_count;i++)
   CHECK(font->glyphs[i-1u].codepoint<font->glyphs[i].codepoint);
  const char *logs[]={"BOOTINFO VALIDATION PASS","GOP METADATA PARSE PASS"};
- CHECK(hios_terminal_boot_start(&surface,logs,2u,1)==0);
+ CHECK(hios_terminal_boot_start(&surface,&mode,logs,2u,1)==0);
  CHECK(hios_terminal_boot_is_ready()==1);
  CHECK(hios_terminal_boot_columns()==26u && hios_terminal_boot_rows()==15u);
  CHECK(hios_terminal_boot_desktop_requested()==0);
@@ -37,7 +40,7 @@ int main(void) {
  CHECK(key(0x0eu)==0); CHECK(key(0x17u)==0); CHECK(key(0x12u)==0);
  CHECK(key(0x13u)==0); CHECK(key(0x28u)==0);
  CHECK(hios_terminal_boot_desktop_requested()==1);
- CHECK(hios_terminal_boot_start(&surface,logs,2u,0)==0);
+ CHECK(hios_terminal_boot_start(&surface,&mode,logs,2u,0)==0);
  CHECK(key(0x07u)!=0);
  CHECK(hios_terminal_boot_desktop_requested()==0);
  puts("HIOS_TERMINAL_BOOT_TESTS_PASSED");

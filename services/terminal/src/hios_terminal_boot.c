@@ -10,6 +10,7 @@
 #include "hios_terminal_graphics.h"
 #include "hios_terminal_input.h"
 #include "hios_terminal_boot_font.h"
+#include "hios_display_service.h"
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
@@ -23,6 +24,7 @@ static hios_terminal_t terminal;
 static hios_terminal_line_editor_t editor;
 static hios_terminal_cell_t cells[HIOS_TERMINAL_MAX_COLUMNS * HIOS_TERMINAL_MAX_ROWS];
 static hios_gfx_surface_t *scanout_surface;
+static hios_display_mode_t scanout_mode;
 static const hios_gfx_a8_font_t *boot_font;
 static uint32_t columns, rows;
 static char transcript[HIOS_TERMINAL_BOOT_MAX_TRANSCRIPT];
@@ -114,9 +116,28 @@ static int render_screen(void)
             &terminal.cells[(size_t)cursor_y * terminal.columns + cursor_x];
         cursor->attributes ^= HIOS_TERMINAL_ATTR_INVERSE;
     }
-    return hios_terminal_render(&terminal, scanout_surface, boot_font,
-                                HIOS_TERMINAL_BOOT_CELL_WIDTH,
-                                HIOS_TERMINAL_BOOT_CELL_HEIGHT) == HIOS_GFX_OK ? 0 : -1;
+    if (hios_gfx_fill_rect(scanout_surface, 0, 0,
+            (int32_t)scanout_surface->width, (int32_t)scanout_surface->height,
+            HIOS_TERMINAL_DEFAULT_BG) != HIOS_GFX_OK)
+        return -1;
+    if (hios_terminal_render(&terminal, scanout_surface, boot_font,
+            HIOS_TERMINAL_BOOT_CELL_WIDTH,
+            HIOS_TERMINAL_BOOT_CELL_HEIGHT) != HIOS_GFX_OK)
+        return -1;
+    for (uint32_t y=0u; y<scanout_surface->height; ++y) {
+        uint32_t *row=scanout_surface->pixels+(size_t)y*scanout_surface->stride_pixels;
+        for (uint32_t x=0u; x<scanout_surface->width; ++x) {
+            const uint32_t argb=row[x];
+            const uint32_t red=(argb>>16u)&0xffu;
+            const uint32_t green=(argb>>8u)&0xffu;
+            const uint32_t blue=argb&0xffu;
+            row[x]=scanout_mode.pixel_format==HIOS_DISPLAY_PIXEL_BGRX8888 ?
+                (red<<16u)|(green<<8u)|blue :
+                (blue<<16u)|(green<<8u)|red;
+        }
+    }
+    return hios_display_present_direct(&scanout_mode,scanout_surface,
+        scanout_surface->pixels,scanout_surface->buffer_bytes)==HIOS_DISPLAY_OK ? 0 : -1;
 }
 static void command_help(void)
 {
@@ -182,12 +203,18 @@ static void process_line(void)
     }
 }
 int hios_terminal_boot_start(
-    hios_gfx_surface_t *surface,
+    hios_gfx_surface_t *surface, const hios_display_mode_t *mode,
     const char *const *logs, size_t log_count, int keyboard_available)
 {
-    if (surface == NULL || (logs == NULL && log_count != 0u) ||
+    hios_display_validation_t display_validation;
+    if (surface == NULL || mode == NULL || (logs == NULL && log_count != 0u) ||
         log_count > HIOS_TERMINAL_BOOT_MAX_LOG_LINES ||
-        (keyboard_available != 0 && keyboard_available != 1))
+        (keyboard_available != 0 && keyboard_available != 1) ||
+        hios_display_validate_mode(mode,&display_validation)!=HIOS_DISPLAY_OK ||
+        (mode->pixel_format!=HIOS_DISPLAY_PIXEL_BGRX8888 && mode->pixel_format!=HIOS_DISPLAY_PIXEL_RGBX8888) ||
+        surface->pixels==NULL || surface->width!=mode->width || surface->height!=mode->height ||
+        surface->stride_pixels*sizeof(uint32_t)!=mode->stride_bytes ||
+        surface->buffer_bytes<display_validation.mapping_bytes)
         return -1;
     if (surface->width / HIOS_TERMINAL_BOOT_CELL_WIDTH < 40u ||
         surface->height / HIOS_TERMINAL_BOOT_CELL_HEIGHT < 20u)
@@ -205,6 +232,7 @@ int hios_terminal_boot_start(
         return -1;
     hios_terminal_line_editor_init(&editor);
     scanout_surface = surface;
+    scanout_mode = *mode;
     input_available = keyboard_available != 0;
     desktop_requested = false;
     boot_log_count = log_count;
