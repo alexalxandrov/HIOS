@@ -149,8 +149,8 @@ def _read_pointer(root: Path) -> str | None:
         return None
     except UnicodeDecodeError as exc:
         raise GenerationError("invalid active-generation pointer") from exc
-    value = raw[:-1] if raw.endswith("\\n") else raw
-    if not value or value.strip() != value or "\\n" in value or "\\r" in value:
+    value = raw[:-1] if raw.endswith("\n") else raw
+    if not value or value.strip() != value or "\n" in value or "\r" in value:
         raise GenerationError("invalid active-generation pointer")
     return _id(value)
 

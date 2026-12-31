@@ -1,5 +1,6 @@
 from __future__ import annotations
 import tempfile
+import unicodedata
 import unittest
 from pathlib import Path
 from tools.hpm_generation import GenerationError, activate_existing_generation, publish_generation, recover
@@ -38,7 +39,7 @@ class HPMGenerationTests(unittest.TestCase):
             publish_generation(self.root, "gen-0004", {"/absolute": b"x"})
     def test_rejects_non_nfc_path(self):
         with self.assertRaisesRegex(GenerationError, "non-NFC"):
-            publish_generation(self.root, "gen-0007", {"cafe\\u0301.txt": b"x"})
+            publish_generation(self.root, "gen-0007", {unicodedata.normalize("NFD", "café.txt"): b"x"})
 
     def test_generation_is_immutable(self):
         with self.assertRaisesRegex(GenerationError, "already exists"):
