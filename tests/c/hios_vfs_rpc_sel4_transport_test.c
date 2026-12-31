@@ -164,6 +164,25 @@ static hios_vfs_rpc_status_t init_client(
         TEST_REPLY_BADGE, TEST_GENERATION, page);
 }
 
+static int test_request_deadline_window_is_bounded(void)
+{
+    const uint64_t now = UINT64_C(100);
+    CHECK(hios_vfs_rpc_deadline_is_within_window(
+        now, now + HIOS_VFS_RPC_TIMEOUT_TICKS));
+    CHECK(hios_vfs_rpc_deadline_is_within_window(now, now + 1u));
+    CHECK(!hios_vfs_rpc_deadline_is_within_window(now, now));
+    CHECK(!hios_vfs_rpc_deadline_is_within_window(now, now - 1u));
+    CHECK(!hios_vfs_rpc_deadline_is_within_window(
+        now, now + HIOS_VFS_RPC_TIMEOUT_TICKS + 1u));
+    CHECK(!hios_vfs_rpc_deadline_is_within_window(
+        now, now + UINT64_C(0x8000000000000001)));
+
+    const uint64_t near_wrap = UINT64_MAX - 2u;
+    CHECK(hios_vfs_rpc_deadline_is_within_window(
+        near_wrap, near_wrap + 5u));
+    return 0;
+}
+
 static int test_async_round_trip(void)
 {
     fixture_t fixture = {"hello", 5u};
@@ -340,6 +359,7 @@ static int test_init_requires_active_server_and_matching_generation(void)
 
 int main(void)
 {
+    if (test_request_deadline_window_is_bounded() != 0) return 1;
     if (test_async_round_trip() != 0) return 1;
     if (test_bad_reply_and_stale_page_quarantine() != 0) return 1;
     if (test_timeout_quarantines_shared_page() != 0) return 1;
