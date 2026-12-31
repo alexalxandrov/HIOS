@@ -857,6 +857,49 @@ jobs:
           fi
           echo "Display bounded READY timeout passed: no child resume occurred and all Display resources were reclaimed." >> "$GITHUB_STEP_SUMMARY"
 
+          # PM-3: inject a one-shot failure at every privileged VFS attach
+          # boundary. The parent must fail closed; post-JOIN activation failure
+          # must obtain a VFS revoke acknowledgement before service teardown.
+          configure_fault_build pm-vfs-endpoint-mint-fault \
+            -DHIOS_FAULT_INJECT_OPERATION=16
+          run_fault_case pm-vfs-endpoint-mint-fault \
+            'HIOS_FAULT_INJECTION_TRIGGERED operation=pm_vfs_endpoint_mint occurrence=1' \
+            'HIOS_SERVICE_ERROR fail_closed_cleanup_complete'
+          echo "PM-3 endpoint-mint failure reached complete fail-closed cleanup." >> "$GITHUB_STEP_SUMMARY"
+
+          configure_fault_build pm-vfs-page-copy-fault \
+            -DHIOS_FAULT_INJECT_OPERATION=17
+          run_fault_case pm-vfs-page-copy-fault \
+            'HIOS_FAULT_INJECTION_TRIGGERED operation=pm_vfs_page_copy occurrence=1' \
+            'HIOS_SERVICE_ERROR fail_closed_cleanup_complete'
+          echo "PM-3 private-page-copy failure reached complete fail-closed cleanup." >> "$GITHUB_STEP_SUMMARY"
+
+          configure_fault_build pm-vfs-page-map-fault \
+            -DHIOS_FAULT_INJECT_OPERATION=18
+          run_fault_case pm-vfs-page-map-fault \
+            'HIOS_FAULT_INJECTION_TRIGGERED operation=pm_vfs_page_map occurrence=1' \
+            'HIOS_SERVICE_ERROR fail_closed_cleanup_complete'
+          echo "PM-3 private-page-map failure reached complete fail-closed cleanup." >> "$GITHUB_STEP_SUMMARY"
+
+          configure_fault_build pm-vfs-join-fault \
+            -DHIOS_FAULT_INJECT_OPERATION=19
+          run_fault_case pm-vfs-join-fault \
+            'HIOS_FAULT_INJECTION_TRIGGERED operation=pm_vfs_join occurrence=1' \
+            'HIOS_SERVICE_ERROR fail_closed_cleanup_complete'
+          echo "PM-3 root JOIN failure reached complete fail-closed cleanup." >> "$GITHUB_STEP_SUMMARY"
+
+          configure_fault_build pm-vfs-session-activate-fault \
+            -DHIOS_FAULT_INJECT_OPERATION=20
+          run_fault_case pm-vfs-session-activate-fault \
+            'HIOS_FAULT_INJECTION_TRIGGERED operation=pm_vfs_session_activate occurrence=1' \
+            'HIOS_SERVICE_ERROR fail_closed_cleanup_complete'
+          if ! grep -Fq 'HIOS_PM_VFS_ATTACH_FAULT_SESSION_REVOKED badge_bound=1 quiesced=1' \
+              "$RUNNER_TEMP/pm-vfs-session-activate-fault-combined.log"; then
+            echo "PM-3 post-JOIN activation fault did not revoke its exact quiesced session"
+            exit 1
+          fi
+          echo "PM-3 post-JOIN activation failure received exact-session VFS revoke acknowledgement before fail-closed cleanup." >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload build and QEMU evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4; verified commit
