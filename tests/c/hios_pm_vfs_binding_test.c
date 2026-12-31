@@ -79,7 +79,7 @@ static int test_ordered_binding_lifecycle(void)
     CHECK(hios_pm_vfs_binding_table_init(&table) == HIOS_PM_VFS_BINDING_OK);
     CHECK(hios_pm_vfs_binding_prepare(
         &table, &manager, 1u, 1u, 0xA01u, 6u, 30u, 31u, &handle) ==
-        HIOS_PM_VFS_BINDING_BAD_MANAGER);
+        HIOS_PM_VFS_BINDING_STALE);
 
     CHECK(hios_pm_manager_begin(&manager, 20u, &instance_id, &generation) == HIOS_PM_OK);
     CHECK(hios_pm_vfs_binding_prepare(
@@ -136,6 +136,26 @@ static int test_ordered_binding_lifecycle(void)
           HIOS_PM_VFS_BINDING_STALE);
     CHECK(hios_pm_vfs_binding_release(&table, handle) ==
           HIOS_PM_VFS_BINDING_STALE);
+
+    /* The PM record and the privileged binding slot are independently
+       generation-tagged; both may be reused only after completed teardown. */
+    CHECK(hios_pm_manager_transition(&manager, instance_id, generation,
+          HIOS_PM_PROCESS_STOPPING, 0) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_transition(&manager, instance_id, generation,
+          HIOS_PM_PROCESS_QUIESCED, 0) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_transition(&manager, instance_id, generation,
+          HIOS_PM_PROCESS_REVOKED, 0) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_transition(&manager, instance_id, generation,
+          HIOS_PM_PROCESS_RECLAIMED, 0) == HIOS_PM_OK);
+    uint64_t next_id = 0u, next_generation = 0u;
+    CHECK(construct_instance(&manager, 20u, &next_id, &next_generation) == 0);
+    CHECK(hios_pm_vfs_binding_prepare(
+        &table, &manager, next_id, next_generation, 0xA02u,
+        6u, 32u, 33u, &handle) == HIOS_PM_VFS_BINDING_OK);
+    CHECK(handle.slot == 0u && handle.generation == 2u);
+    CHECK(hios_pm_vfs_binding_query(
+        &table, (hios_pm_vfs_binding_handle_t){0u, 0u, 1u}, &record) ==
+        HIOS_PM_VFS_BINDING_STALE);
     return 0;
 }
 
