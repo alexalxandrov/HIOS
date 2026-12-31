@@ -5,13 +5,19 @@ on:
     paths:
       - 'bootstrap/include/hios_resource_accounting.h'
       - 'bootstrap/child/hios_resource_accounting.c'
+      - 'bootstrap/child/hios_supervisor_state.c'
+      - 'bootstrap/include/hios_supervisor_state.h'
       - 'tests/c/hios_resource_accounting_test.c'
+      - 'tests/c/hios_supervisor_state_test.c'
       - '.github/workflows/hios-resource-accounting.yml'
   pull_request:
     paths:
       - 'bootstrap/include/hios_resource_accounting.h'
       - 'bootstrap/child/hios_resource_accounting.c'
+      - 'bootstrap/child/hios_supervisor_state.c'
+      - 'bootstrap/include/hios_supervisor_state.h'
       - 'tests/c/hios_resource_accounting_test.c'
+      - 'tests/c/hios_supervisor_state_test.c'
       - '.github/workflows/hios-resource-accounting.yml'
 
 permissions:
@@ -43,3 +49,24 @@ jobs:
           ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
             UBSAN_OPTIONS=halt_on_error=1 \
             "$RUNNER_TEMP/hios-resource-accounting-sanitized"
+      - name: Compile and run strict Supervisor state tests
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -I bootstrap/include \
+            tests/c/hios_supervisor_state_test.c \
+            bootstrap/child/hios_supervisor_state.c \
+            -o "$RUNNER_TEMP/hios-supervisor-state"
+          "$RUNNER_TEMP/hios-supervisor-state"
+      - name: Compile and run Supervisor state tests under ASan and UBSan
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -fno-omit-frame-pointer -fsanitize=address,undefined \
+            -I bootstrap/include \
+            tests/c/hios_supervisor_state_test.c \
+            bootstrap/child/hios_supervisor_state.c \
+            -o "$RUNNER_TEMP/hios-supervisor-state-sanitized"
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+            UBSAN_OPTIONS=halt_on_error=1 \
+            "$RUNNER_TEMP/hios-supervisor-state-sanitized"
