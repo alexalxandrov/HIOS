@@ -11,6 +11,7 @@ import re
 import shutil
 import stat
 import uuid
+import unicodedata
 from pathlib import Path
 from typing import Callable, Mapping
 
@@ -35,8 +36,8 @@ def _path(value: str) -> str:
     parts = value.split("/")
     if value.startswith("/") or "\\" in value or any(p in ("", ".", "..") for p in parts):
         raise GenerationError("unsafe generation file path")
-    if any(ord(c) < 32 for c in value):
-        raise GenerationError("unsafe generation file path")
+    if any(ord(c) < 32 for c in value) or unicodedata.normalize("NFC", value) != value:
+        raise GenerationError("unsafe generation file path or non-NFC path")
     return value
 
 def _fsync_dir(path: Path) -> None:
@@ -143,11 +144,14 @@ def _validate(root: Path, generation_id: str) -> dict:
 
 def _read_pointer(root: Path) -> str | None:
     try:
-        value = _read_regular(root / _POINTER, 128).decode("ascii").strip()
+        raw = _read_regular(root / _POINTER, 128).decode("ascii")
     except FileNotFoundError:
         return None
     except UnicodeDecodeError as exc:
         raise GenerationError("invalid active-generation pointer") from exc
+    value = raw[:-1] if raw.endswith("\\n") else raw
+    if not value or value.strip() != value or "\\n" in value or "\\r" in value:
+        raise GenerationError("invalid active-generation pointer")
     return _id(value)
 
 def _switch(root: Path, generation_id: str) -> None:
@@ -163,9 +167,9 @@ def _switch(root: Path, generation_id: str) -> None:
             pass
 
 def publish_generation(root_path: Path, generation_id: str, files: Mapping[str, bytes], *, fault_injector: Callable[[str], None] | None = None) -> str:
-    root = root_path.resolve(strict=True)
-    if root.is_symlink() or not root.is_dir():
+    if root_path.is_symlink() or not root_path.is_dir():
         raise GenerationError("root must be a real directory")
+    root = root_path.resolve(strict=True)
     _id(generation_id)
     manifest = _build_manifest(generation_id, files)
     base = root / "generations"

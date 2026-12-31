@@ -36,6 +36,10 @@ class HPMGenerationTests(unittest.TestCase):
             publish_generation(self.root, "gen-0003", {"../escape": b"x"})
         with self.assertRaisesRegex(GenerationError, "unsafe"):
             publish_generation(self.root, "gen-0004", {"/absolute": b"x"})
+    def test_rejects_non_nfc_path(self):
+        with self.assertRaisesRegex(GenerationError, "non-NFC"):
+            publish_generation(self.root, "gen-0007", {"cafe\\u0301.txt": b"x"})
+
     def test_generation_is_immutable(self):
         with self.assertRaisesRegex(GenerationError, "already exists"):
             publish_generation(self.root, "gen-0001", self.b)
