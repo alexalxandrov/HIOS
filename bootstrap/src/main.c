@@ -6335,23 +6335,24 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
 
     uint32_t vfs_client_page_indices[2] = {0u, 0u};
     for (size_t instance = 0u; instance < 2u; ++instance) {
-        if (hios_pm_vfs_attach_client(
-                &vfs_pm_manager, &vfs_pm_bindings,
-                vfs_children[instance], vfs_endpoint,
-                vfs_client_page_owner_slots,
-                vfs_client_page_service_slots,
-                vfs_pm_instance_ids[instance],
-                vfs_pm_generations[instance],
-                &vfs_pm_binding_handles[instance],
-                &vfs_client_page_indices[instance],
-                &vfs_client_badges[instance],
-                &vfs_client_sessions[instance],
-                &vfs_client_mounts[instance],
-                vfs_client_scopes[instance],
-                sizeof(vfs_client_scopes[instance]),
-                &vfs_client_scope_lengths[instance]) != 0) {
-            printf("HIOS_PM_VFS_ERROR generic_child_attach instance=%zu\n",
-                   instance);
+        const int attach_status = hios_pm_vfs_attach_client(
+            &vfs_pm_manager, &vfs_pm_bindings,
+            vfs_children[instance], vfs_endpoint,
+            vfs_client_page_owner_slots,
+            vfs_client_page_service_slots,
+            vfs_pm_instance_ids[instance],
+            vfs_pm_generations[instance],
+            &vfs_pm_binding_handles[instance],
+            &vfs_client_page_indices[instance],
+            &vfs_client_badges[instance],
+            &vfs_client_sessions[instance],
+            &vfs_client_mounts[instance],
+            vfs_client_scopes[instance],
+            sizeof(vfs_client_scopes[instance]),
+            &vfs_client_scope_lengths[instance]);
+        if (attach_status != 0) {
+            printf("HIOS_PM_VFS_ERROR generic_child_attach instance=%zu status=%d\\n",
+                   instance, attach_status);
             HIOS_SERVICE_FAIL_CLEANUP();
         }
     }
