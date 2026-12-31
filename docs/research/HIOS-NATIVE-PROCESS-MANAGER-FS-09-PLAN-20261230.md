@@ -188,6 +188,29 @@ The current PM-3 implementation branch extends the D3 two-client slice in the fo
 - Host regressions now exercise all eight distinct binding/page indices, generation-derived badge uniqueness, duplicate page-slot rejection, cross-client session-token replay, page scrubbing and a new session after a page is reused.
 
 **Remaining closure boundary:** the Bootstrap live-boot scenario still constructs and attaches two test child TCB/CSpace/VSpace contexts. The other six page slots are pre-mapped and available to the service, but there is not yet a general Process Manager launch/teardown adapter that can create an arbitrary new application TCB, mint its badge-bound endpoint, map the selected owner frame into that child, issue JOIN and perform ordered rollback for every partial failure. The live QEMU/OVMF scenario also does not yet fill all eight slots, rejoin a slot with a replacement live child, or inject failures at each endpoint/page/JOIN boundary. The current increment therefore improves the service and binding capacity but does **not** close the PM-3 exit criteria. PM-3 remains **OPEN** until that generic live-child path and its exact-head fault/restart qualification pass.
+### PM-3 D5 — generic PM-owned attachment and fail-closed runtime qualification — COMPLETE (2026-12-31)
+
+PR [#176](https://github.com/alexalxandrov/HIOS/pull/176) completes the trusted dynamic VFS grant/revoke contract that was open at D4. Exact validated source head: `5991bac993077996c4d5d3bec33e774211dd29c1`.
+
+- `bootstrap/child/hios_vfs_service.c` now runs a persistent serialized root-control/data loop. Only Bootstrap's unbadged root capability may JOIN, REVOKE or STOP; the client identity is always the kernel-delivered endpoint badge.
+- The service and PM binding ledger support eight unique private page/session slots. Bootstrap provisions each page from a root-owned frame and maps a separate VFS-side copy at a dedicated address that does not alias FS/Block IPC. The PM binding allocator chooses the next free slot and makes it reusable only after ordered revoke/unmap/release.
+- `hios_pm_vfs_attach_client()` is the single attach path for a CONSTRUCTED PM process and its trusted child context. It looks up the exact instance/generation, derives the endpoint badge from that pair, selects a free page slot, prepares the privileged binding, mints the badged child endpoint, copies/maps the private page, issues the root JOIN with sealed-manifest rights and mount scope, verifies the server echo, activates the PM binding and enters VFS_GRANTED. No application input can select its badge, page, rights or scope.
+- Normal teardown transitions the PM record to STOPPING, suspends the exact child TCB, commits QUIESCED, sends REVOKE for that exact badge/session, waits for server acknowledgement, then stops/unmounts VFS, revokes/deletes endpoint/page capabilities and releases the process resource record. VFS revoke closes server-owned handles, scrubs shared request/response/session data and invalidates the session generation before the page can be reused.
+- Host tests exercise all eight binding slots and free-slot allocation/reuse, distinct generation-derived badges, cross-client session-token replay, stale-token replay after page reuse, path-scope isolation, page scrubbing and ordered revoke. The live kernel boot scenario exercises two independently badged child TCB contexts on distinct pages; the evidence does **not** claim eight simultaneously live TCBs.
+- A deterministic QEMU fault matrix injects failures at endpoint mint, private-page copy, private-page map, root JOIN and post-JOIN session activation. Every case must reach complete fail-closed cleanup; the post-JOIN case additionally requires the VFS server's acknowledgement revoking that exact quiesced session before Bootstrap cleanup proceeds.
+
+**Exact-head acceptance evidence** for `5991bac993077996c4d5d3bec33e774211dd29c1`:
+- QEMU [#53047831615](https://github.com/alexalxandrov/HIOS/actions/runs/53047831615): **PASS**, 10/10 independent cold boots, dynamic JOIN markers in every serial log, all five PM-3 attach fault scenarios and full cleanup.
+- UEFI/GRUB2/OVMF [#53047831549](https://github.com/alexalxandrov/HIOS/actions/runs/53047831549): **PASS**, removable GPT/FAT32 media, OVMF firmware boot, GOP/ACPI/NX handoff and PS/2 Files Dock path to the live VFS-backed File Manager surface.
+- Storage Host Core [#53047831562](https://github.com/alexalxandrov/HIOS/actions/runs/53047831562): **PASS**, strict host tests, ASan/UBSan, FatFs integration, CMake/CTest and fuzz smoke.
+- Python [#53047831567](https://github.com/alexalxandrov/HIOS/actions/runs/53047831567): **PASS**.
+- Process Manager strict host tests [#53047831610](https://github.com/alexalxandrov/HIOS/actions/runs/53047831610): **PASS**.
+- Evidence artifacts: QEMU [#18362809237](https://github.com/alexalxandrov/HIOS/actions/runs/53047831615/artifacts/18362809237); OVMF [#18364725906](https://github.com/alexalxandrov/HIOS/actions/runs/53047831549/artifacts/18364725906).
+
+**Status: COMPLETE for PM-3's trusted dynamic endpoint/page grant, manifest-scoped VFS JOIN, ordered REVOKE and attach rollback contract.** This is not an eight-live-process stress claim. Broader scaling/restart/rejoin/crash/resource-exhaustion qualification remains PM-5. The fully interactive File Manager remains PM-4. PM-3 completion does not close FS-09 as a whole, the FS-10 security review, Secure Boot or physical Target 001.
+
+---
+
 ### PM-4 — File Manager application
 
 **Current status: PARTIAL — first live isolated File Manager application increment accepted; full interactive File Manager remains OPEN.**
