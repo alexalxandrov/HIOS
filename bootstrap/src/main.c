@@ -197,6 +197,8 @@ static uint64_t hios_input_tsc_base;
 static uint64_t hios_input_last_timestamp_ns;
 static bool hios_input_i8042_ready;
 static bool hios_input_mouse_available;
+static bool hios_input_i8042_setup_attempted;
+static bool hios_desktop_interactive_ready;
 
 
 typedef enum {
@@ -10619,6 +10621,34 @@ int main(int argc, char *argv[])
         hios_debug_screen_log("ROOT TASK DISPLAY PASS");
     }
     fflush(stdout);
+
+    /*
+     * Bring up the root-owned Stage 1 surface and bounded PS/2 input before
+     * PM-4's isolated child is started. Its VFS application can then remain
+     * live while Bootstrap dispatches user input; scanout never leaves root.
+     */
+    if (framebuffer_setup == 0) {
+        const int early_desktop_status = render_hios_desktop_stage1();
+        if (early_desktop_status < 0) {
+            puts("HIOS_DIAG_FATAL stage=early_desktop_stage1");
+            fflush(stdout);
+            for (;;) seL4_Yield();
+        }
+        if (early_desktop_status == 0) {
+            hios_input_i8042_setup_attempted = true;
+            const int input_setup_status = hios_input_i8042_setup(bootinfo);
+            hios_desktop_interactive_ready = input_setup_status == 0;
+            if (hios_desktop_boot_set_input_status(
+                    hios_input_i8042_ready,
+                    hios_input_i8042_ready && hios_input_mouse_available) != 0) {
+                puts("HIOS_DESKTOP_INPUT_STATUS_RENDER_WARNING redraw_failed=1");
+            }
+            puts(hios_desktop_interactive_ready
+                ? "HIOS_DESKTOP_INTERACTIVE_READY before_pm4=1"
+                : "HIOS_DESKTOP_INTERACTIVE_UNAVAILABLE pm4_auto_exit=1");
+            fflush(stdout);
+        }
+    }
 
     /*
      * Defer validation of the embedded child ELF until after the first
