@@ -143,6 +143,7 @@ static int test_dynamic_join_dispatch_revoke(void)
           HIOS_VFS_SERVICE_SESSION_OK);
     CHECK(record.session == results[0].session &&
           record.shared_page == &pages[0]);
+    const uint64_t retired_session = results[0].session;
 
     /* Revocation retires stale request/response data before page reuse. */
     pages[0].request.magic = HIOS_VFS_RPC_MAGIC;
@@ -175,7 +176,10 @@ static int test_dynamic_join_dispatch_revoke(void)
         "/apps/app1", sizeof("/apps/app1") - 1u, &results[0]) ==
         HIOS_VFS_SERVICE_SESSION_OK);
     CHECK(results[0].session != 0u);
-    CHECK(results[0].session != results[0].session);
+    CHECK(results[0].session != retired_session);
+    CHECK(results[0].page_slot == 0u);
+    CHECK(pages[0].session == results[0].session);
+    CHECK(pages[0].request.magic == 0u && pages[0].response.size == 0u);
     return 0;
 }
 
