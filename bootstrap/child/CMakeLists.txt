@@ -20,7 +20,7 @@ add_executable(hios-child-payload payload.c hios_supervisor_state.c hios_vfs_ser
     ../../services/vfs/src/hios_vfs_recovery_capture.c
     ../../services/vfs/src/hios_vfs_recovery_replay.c)
 
-# Keep the freestanding VFS child inside its fixed 24-page RX window. These
+# Keep the freestanding VFS child inside its fixed 27-page RX window. These
 # two paths contain the new snapshot-store probe/API and may use size
 # optimization even in the DEBUG profile; debug symbols and frame pointers
 # remain enabled by the target profile.
@@ -81,7 +81,7 @@ else()
         -Oz -fomit-frame-pointer)
     message(STATUS "HIOS child profile: RELEASE (-Oz, assertions disabled)")
 endif()
-# Keep the VFS child in its fixed 24-page RX window even in DEBUG builds.
+# Keep the VFS child in its fixed 27-page RX window even in DEBUG builds.
 # Only the bounded, isolated VFS/RPC service path and its freestanding client
 # payload trade frame-chain detail for size; Bootstrap itself retains DEBUG.
 set_property(SOURCE
