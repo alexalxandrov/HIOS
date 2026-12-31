@@ -178,15 +178,37 @@ PR #165 now adds a live seL4 integration slice on top of D1 (privileged generati
 **Acceptance boundary:** this is a live two-client seL4 integration prototype, not the completed general PM-3 contract. The VFS service still has exactly two compile-time clients, fixed badges and page slots; Bootstrap still creates only two VFS-client test manifests from the same service-test payload. The current test does not prove arbitrary registry-driven application count, repeated dynamic JOIN/REJOIN, the complete partial-JOIN rollback matrix, or a general application ABI. Do not infer those properties from the fixed harness. PM-3 remains OPEN pending general application-backed integration and exhaustive failure/restart tests. PM-4 and PM-5 remain separate open gates.
 
 ### PM-4 — File Manager application
-Port the UI-independent file-manager model behind a real app entry point, render a GUI surface through the existing display boundary, and connect it to the app's VFS session. Remove the hard-coded Files preview path only after the app launches and its VFS operations pass end-to-end tests.
 
-### PM-4 architecture gate — current Display boundary inspection (2026-12-31)
+**Current status: PARTIAL — first live isolated File Manager application increment accepted; full interactive File Manager remains OPEN.**
 
-The existing UI-independent File Manager model is implemented in `services/vfs/src/hios_vfs_file_manager.c` and exposed through `services/vfs/include/hios_vfs_file_manager.h`. It is not an application entry point and has no live per-process app session integration.
+The first live application slice was merged in PR [#172](https://github.com/alexalxandrov/HIOS/pull/172), main commit `7863aa65d827c574f9d9b495eb426e927367eb13`, from exact tested head `1bc7d7db71008113e0365ad4a1487fd0004325c6`.
 
-The existing freestanding Display child in `bootstrap/child/payload.c` handles only a versioned shared-page PING/STOP protocol and response Notifications. The root-side Display setup in `bootstrap/src/main.c` tests PING, bad-operation and stale-generation handling, then keeps the Display TCB resident. It explicitly reports `gop_frames=0`; Bootstrap retains scanout authority and the current desktop preview renders through `hios_desktop_boot_render()` in the root task.
+Implemented and exact-head qualified:
 
-Therefore PM-4 is not a simple call from the existing model into an existing GUI Display API. The next implementation must define a real application launch entry, bind its own VFS session, define a bounded UI surface/command transport, and establish an explicit framebuffer authority/ownership path (or a reviewed root-mediated presentation contract) before claiming the File Manager is graphical. Do not grant GOP/framebuffer authority to an application as a shortcut; retain the existing isolation and capability discipline.
+- An independently linked child ELF starts in its own TCB/CSpace/VSpace and creates its own seL4 badged VFS RPC client using a private shared page and its own badge-bound VFS session.
+- The child calls real `OPENDIR/READDIR/CLOSEDIR` against the root directory. Directory entries are streamed into a bounded, versioned snapshot in the child's existing shared page; the child does not allocate a second full directory cache or a second RW/NX page.
+- The launch descriptor binds app ID, PM instance ID and PM process generation. Bootstrap validates the descriptor, snapshot version, exact identity and bounds before passing the snapshot to the desktop renderer.
+- Bootstrap retains sole GOP scanout authority. The child receives no framebuffer/GOP capability; the visible File Manager surface is root-mediated presentation from the validated snapshot.
+- If the trusted manifest grants a writable block-backed VFS profile, the same client/session executes the bounded FS-06 mutation sequence (create, write, append, truncate, rename, sync/remount, readback, unlink, mkdir/rmdir, final sync). For a read-only manifest, CREATE must be denied.
+- The VFS worker accepts bounded per-client RPC traffic until explicit CLIENT_DONE. The root suspends the exact client TCBs before server-acknowledged session revoke; session-owned handles are closed and the namespace is unmounted only after both sessions are revoked.
+- The Stage 1 text renderer handles digits, case-folded filenames, path punctuation and bounded fallback glyphs without changing the sorted font contract used by window chrome. The UEFI boot workflow now asserts that a Files Dock click reaches `backend=live-vfs-file-manager`.
+
+Exact-head validation:
+- QEMU [#53032657939](https://github.com/alexalxandrov/HIOS/actions/runs/53032657939): **PASS 18/18**, including 10/10 independent cold boots, File Manager/VFS/snapshot checks, FS runtime remount, FS-06 mutation matrix and Supervisor timeout/rollback fault injection.
+- Storage Host Core [#53032657930](https://github.com/alexalxandrov/HIOS/actions/runs/53032657930): **PASS 25/25**, including sanitizer and parser fuzz checks.
+- UEFI/GRUB2/OVMF [#53032657944](https://github.com/alexalxandrov/HIOS/actions/runs/53032657944): **PASS 12/12**, including removable-media boot, GOP readback, Stage 1 desktop, i8042 initialization, PS/2 keyboard/mouse events and a Files Dock click to the live VFS backend.
+
+**Remaining PM-4 acceptance work:**
+- The displayed file list is a bounded validated snapshot, not a live interactive view.
+- Keyboard/mouse selection, directory navigation and UI-driven create/read/write/rename/delete are not connected to an app-owned command channel.
+- The UI-independent File Manager model remains in the VFS library; this constrained child image uses its own bounded VFS RPC path rather than linking that complete model.
+- Retain root-owned GOP scanout unless a separate, reviewed display-authority design is accepted.
+
+### PM-4 architecture gate — historical Display boundary inspection (2026-12-31)
+
+Before PR #172, the UI-independent File Manager model was implemented in `services/vfs/src/hios_vfs_file_manager.c` and exposed through `services/vfs/include/hios_vfs_file_manager.h`, but it was not an application entry point and had no live per-process app session integration.
+
+The existing freestanding Display child in `bootstrap/child/payload.c` remains a bounded PING/STOP control service and reports `gop_frames=0`. Bootstrap retains scanout authority and renders the validated File Manager snapshot through `hios_desktop_boot_render()` in the root task. PR #172 adds the bounded application/session/snapshot path above; it does not change that authority boundary or make the Display TCB the framebuffer owner.
 
 ### PM-5 — multi-client lifecycle and qualification
 Test two or more application instances, restart, stale sessions, malformed RPCs, resource exhaustion, child crash, VFS crash, every relevant rollback operation and cleanup ordering. Require exact-head Storage Host Core, strict warnings, ASan/UBSan, fuzz, QEMU cold boots and UEFI/OVMF.
