@@ -150,6 +150,7 @@ The prototype now has:
 - a separate reply Notification object per client, so one client's Poll cannot consume the other client's reply;
 - per-page service generation, transport request sequence, request deadline, response sequence/generation/timestamp, request state and quarantine metadata;
 - non-blocking client publication via `seL4_Signal`, bounded reply polling via `seL4_Poll`, `seL4_Yield` and invariant-TSC deadline checks;
+- explicit per-service TLS initialization via `seL4_TCB_SetTLSBase` before Resume; the child RW/NX PT_LOAD page is page-rounded to cover the local-exec seL4 IPC-buffer pointer at `FS_BASE-8`;
 - server-side generation/monotonic sequence/deadline validation and response publication before signaling the matching reply Notification;
 - fail-closed client/page quarantine on timeout, stale badge, stale generation/sequence or late response. A page is not re-bound after timeout; the owning TCB, endpoint descendants and service generation must be retired before a fresh page is granted;
 - Supervisor FAULTED transition and controlled fail-closed cleanup when the VFS client reports an invalid/timeout response.
