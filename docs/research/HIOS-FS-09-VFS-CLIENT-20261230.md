@@ -140,3 +140,22 @@ The first prototype uses Bootstrap/root task as trusted Process Manager; a stati
 This owner decision is an implementation direction for FS-09, not evidence of implementation. It does not freeze the public Native ABI, IPC wire format, executable ABI, process/thread API, scheduler, timeout/cancellation contract, timer/IRQ ownership or final Process Manager topology. The current finite two-client VFS service harness still needs to become a bounded persistent service with a trusted join/grant/revoke path. The graphical File Manager must be launched as a real isolated app and use its own live VFS session; the current UI-independent 32-entry model and static boot preview do not satisfy this gate.
 
 Implementation must proceed through the PM-0..PM-5 stages and acceptance conditions in the linked plan. No Docker, physical storage, external-media, EFI or firmware operations are authorized by this decision.
+
+## 2026-12-31 — owner-approved asynchronous VFS transport prototype
+
+**Status: implementation in progress; FS-09 remains PARTIAL.** The owner approved replacing blocking VFS Call/Reply with a bounded asynchronous shared-page/Notification protocol. The implementation is on branch `feature/fs09-async-rpc-contract-20261231`, based on frozen main baseline `39baddd5285347d0528154bbf57c82c2f459ec24`.
+
+The prototype now has:
+- one shared request Notification, with kernel badge bits 1 and 2 for the two fixed test clients;
+- a separate reply Notification object per client, so one client's Poll cannot consume the other client's reply;
+- per-page service generation, transport request sequence, request deadline, response sequence/generation/timestamp, request state and quarantine metadata;
+- non-blocking client publication via `seL4_Signal`, bounded reply polling via `seL4_Poll`, `seL4_Yield` and invariant-TSC deadline checks;
+- server-side generation/monotonic sequence/deadline validation and response publication before signaling the matching reply Notification;
+- fail-closed client/page quarantine on timeout, stale badge, stale generation/sequence or late response. A page is not re-bound after timeout; the owning TCB, endpoint descendants and service generation must be retired before a fresh page is granted;
+- Supervisor FAULTED transition and controlled fail-closed cleanup when the VFS client reports an invalid/timeout response.
+
+Timeout values are expressed in invariant-TSC ticks, not wall-clock milliseconds. The host adapter tests inject a missing reply and a wrong reply badge, and verify that the page remains quarantined and cannot be rebound.
+
+**Exact evidence at this checkpoint:** Storage Host Core run [#52935843657](https://github.com/alexalxandrov/HIOS/actions/runs/52935843657) on source head `06c8bbb1ff29e1b2b82623ee1a97b6a00d5c1a1e` completed **PASS**. This includes the new seL4 transport host shim test, existing VFS RPC/client/file-manager tests, ASan/UBSan, CMake/CTest and parser fuzz smoke. The subsequent branch head `2612eebbbc02ec2c47066ccdb2e1ba5612a5a1e0` additionally consolidates TSC helpers and tightens the service request-state check; its exact-head QEMU and OVMF runs are pending. QEMU/OVMF remain emulator evidence only.
+
+The server is still a fixed two-client finite integration harness, not the persistent dynamically joinable service required by PM-3. Process Manager registry/real app launch, dynamic badge-bound page grants, graphical File Manager, HPM/package transactions and full installed image remain outstanding. This transport prototype therefore does not close FS-09 and does not freeze a public ABI.
