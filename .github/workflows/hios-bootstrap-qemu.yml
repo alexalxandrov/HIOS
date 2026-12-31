@@ -33,6 +33,7 @@ on:
       - feature/input-i8042-bringup-20261226
     paths:
       - "bootstrap/**"
+      - "tests/c/hios_freestanding_memmove_test.c"
       - "services/input/**"
       - "services/vfs/**"
       - "services/graphics/**"
@@ -112,6 +113,23 @@ jobs:
     steps:
       - name: Checkout HIOS
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4; verified commit
+
+      - name: Test freestanding memmove with strict warnings and sanitizers
+        run: |
+          set -Eeuo pipefail
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g -ffreestanding -fno-builtin \
+            -I bootstrap/child/freestanding \
+            tests/c/hios_freestanding_memmove_test.c bootstrap/child/freestanding/string.c \
+            -o "$RUNNER_TEMP/hios-freestanding-memmove-test"
+          "$RUNNER_TEMP/hios-freestanding-memmove-test"
+          echo "HIOS_FREESTANDING_MEMMOVE_TEST_PASS" >> "$GITHUB_STEP_SUMMARY"
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g -ffreestanding -fno-builtin \
+            -fno-omit-frame-pointer -fsanitize=address,undefined \
+            -I bootstrap/child/freestanding \
+            tests/c/hios_freestanding_memmove_test.c bootstrap/child/freestanding/string.c \
+            -o "$RUNNER_TEMP/hios-freestanding-memmove-sanitized"
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+            UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-freestanding-memmove-sanitized"
 
       - name: Install native non-Docker build dependencies
         run: |
