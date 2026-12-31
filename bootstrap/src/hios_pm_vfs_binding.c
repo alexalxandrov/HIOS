@@ -87,6 +87,7 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_prepare(
     uint64_t instance_id,
     uint64_t process_generation,
     uint64_t trusted_endpoint_badge,
+    uint32_t endpoint_cnode_slot,
     uint32_t endpoint_cap_slot,
     uint32_t shared_page_owner_slot,
     uint32_t shared_page_service_slot,
@@ -94,7 +95,8 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_prepare(
 {
     if (!table_valid(table) || manager == NULL ||
         instance_id == 0u || process_generation == 0u ||
-        trusted_endpoint_badge == 0u || endpoint_cap_slot == 0u ||
+        trusted_endpoint_badge == 0u || endpoint_cnode_slot == 0u ||
+        endpoint_cap_slot == 0u ||
         shared_page_owner_slot == 0u || shared_page_service_slot == 0u ||
         handle_out == NULL ||
         ranges_overlap(table, sizeof(*table), manager, sizeof(*manager)) ||
@@ -149,6 +151,8 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_prepare(
         if (existing->state == HIOS_PM_VFS_BINDING_RETIRED) continue;
         if (existing->instance_id == instance_id ||
             existing->endpoint_badge == trusted_endpoint_badge ||
+            (existing->endpoint_cnode_slot == endpoint_cnode_slot &&
+             existing->endpoint_cap_slot == endpoint_cap_slot) ||
             existing->shared_page_owner_slot == shared_page_owner_slot ||
             existing->shared_page_service_slot == shared_page_service_slot)
             return HIOS_PM_VFS_BINDING_CONFLICT;
@@ -163,6 +167,7 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_prepare(
     candidate.binding_generation = table->slot_generation[free_slot];
     candidate.app_id = app->app_id;
     candidate.vfs_rights = app->vfs_rights;
+    candidate.endpoint_cnode_slot = endpoint_cnode_slot;
     candidate.endpoint_cap_slot = endpoint_cap_slot;
     candidate.shared_page_owner_slot = shared_page_owner_slot;
     candidate.shared_page_service_slot = shared_page_service_slot;
