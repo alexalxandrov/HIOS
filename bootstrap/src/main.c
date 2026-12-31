@@ -2557,6 +2557,7 @@ _Static_assert(HIOS_SERVICE_SERVER_SLOT_COUNT <= HIOS_SERVICE_VFS_SLOT_COUNT &&
 #define HIOS_SERVICE_STATUS_OK ((seL4_Word)0u)
 #define HIOS_SERVICE_STATUS_NOTIFICATION_RECEIVED ((seL4_Word)5u)
 #define HIOS_SERVICE_STATUS_RECOVERY_ACCEPTED ((seL4_Word)8u)
+#define HIOS_SERVICE_STATUS_FILE_MANAGER_READY ((seL4_Word)9u)
 
 enum {
     HIOS_SVC_PML4 = 0,
@@ -6562,14 +6563,167 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     seL4_Word seen_roles = 0;
     seL4_Word service_events = 0;
     seL4_Word fault_events = 0;
-    const seL4_Word expected_event_count = expect_private_fault ? 3 : 2;
+    static hios_file_manager_snapshot_t file_manager_snapshot;
+    uint16_t file_manager_shared_page_token = 0u;
+    volatile hios_file_manager_command_t *file_manager_mailbox = NULL;
+    bool file_manager_shared_page_mapped = false;
+    bool file_manager_ready = false;
+    bool file_manager_command_pending = false;
+    uint64_t file_manager_next_sequence = 1u;
+    uint64_t file_manager_pending_sequence = 0u;
+    uint32_t file_manager_pending_opcode = HIOS_FILE_MANAGER_COMMAND_NONE;
+    uint32_t file_manager_automated_stage = 0u;
 
-    /* One endpoint is the supervisor event stream. Normal service messages
-     * use CanWrite; TCB fault delivery uses CanWrite+CanGrantReply. */
-    for (seL4_Word event_index = 0; event_index < expected_event_count; ++event_index) {
-        seL4_Word badge = 0, mr0 = 0, mr1 = 0, mr2 = 0, mr3 = 0;
-        const seL4_MessageInfo_t info = seL4_RecvWithMRs(
-            monitor_endpoint, &badge, &mr0, &mr1, &mr2, &mr3);
+    /*
+     * Keep the isolated app and its own badge-bound VFS session alive while
+     * Bootstrap pumps input and forwards one sequence-bound command at a
+     * time. The shared page is mapped only after the exact app generation
+     * publishes READY; all display/scanout work stays in this root task.
+     */
+    while (seen_roles != 3u ||
+           (expect_private_fault && fault_events != 1u) ||
+           (!expect_private_fault && fault_events != 0u) ||
+           !file_manager_ready) {
+        if (file_manager_ready && file_manager_mailbox != NULL) {
+            hios_input_i8042_poll_once();
+
+            if (file_manager_command_pending) {
+                const uint64_t response_sequence = __atomic_load_n(
+                    &file_manager_mailbox->response_sequence, __ATOMIC_ACQUIRE);
+                if (response_sequence == file_manager_pending_sequence) {
+                    __atomic_thread_fence(__ATOMIC_ACQUIRE);
+                    if (file_manager_mailbox->magic !=
+                            HIOS_FILE_MANAGER_COMMAND_MAGIC ||
+                        file_manager_mailbox->version !=
+                            HIOS_FILE_MANAGER_COMMAND_VERSION ||
+                        file_manager_mailbox->struct_size !=
+                            sizeof(*file_manager_mailbox) ||
+                        file_manager_mailbox->app_id != vfs_pm_apps[1].app_id ||
+                        file_manager_mailbox->instance_id !=
+                            vfs_pm_instance_ids[1] ||
+                        file_manager_mailbox->generation !=
+                            vfs_pm_generations[1]) {
+                        puts("HIOS_FILE_MANAGER_ERROR command_response_identity");
+                        HIOS_SERVICE_FAIL_CLEANUP();
+                    }
+                    const int32_t rpc_status =
+                        file_manager_mailbox->rpc_status;
+                    const int32_t fs_status =
+                        file_manager_mailbox->fs_status;
+                    const uint32_t response_bytes =
+                        file_manager_mailbox->bytes_transferred;
+                    if (rpc_status != 0 || fs_status != 0) {
+                        printf("HIOS_FILE_MANAGER_COMMAND_REJECTED opcode=%" PRIu32
+                               " sequence=%" PRIu64 " rpc=%" PRId32
+                               " fs=%" PRId32 "\n",
+                               file_manager_pending_opcode,
+                               file_manager_pending_sequence,
+                               rpc_status, fs_status);
+                    } else {
+                        if (file_manager_pending_opcode !=
+                                HIOS_FILE_MANAGER_COMMAND_READ &&
+                            file_manager_pending_opcode !=
+                                HIOS_FILE_MANAGER_COMMAND_EXIT) {
+                            __asm__ volatile("mfence" ::: "memory");
+                            memcpy(&file_manager_snapshot,
+                                (const void *)(uintptr_t)
+                                    HIOS_SERVICE_STAGING_VADDR,
+                                sizeof(file_manager_snapshot));
+                            if (hios_file_manager_snapshot_validate(
+                                    &file_manager_snapshot,
+                                    vfs_pm_apps[1].app_id,
+                                    vfs_pm_instance_ids[1],
+                                    vfs_pm_generations[1]) != 0 ||
+                                hios_desktop_boot_set_file_manager_snapshot(
+                                    &file_manager_snapshot) != 0) {
+                                puts("HIOS_FILE_MANAGER_ERROR command_snapshot_invalid");
+                                HIOS_SERVICE_FAIL_CLEANUP();
+                            }
+                        }
+                        printf("HIOS_FILE_MANAGER_COMMAND_PASS opcode=%" PRIu32
+                               " sequence=%" PRIu64 " bytes=%" PRIu32 "\n",
+                               file_manager_pending_opcode,
+                               file_manager_pending_sequence,
+                               response_bytes);
+                    }
+                    if (file_manager_pending_opcode ==
+                        HIOS_FILE_MANAGER_COMMAND_READ) {
+                        /* Read data is bounded to the mailbox payload. Do not
+                         * treat it as a path, command, or executable input. */
+                        if (file_manager_mailbox->payload_length >
+                            HIOS_FILE_MANAGER_COMMAND_PAYLOAD_BYTES) {
+                            puts("HIOS_FILE_MANAGER_ERROR read_response_bounds");
+                            HIOS_SERVICE_FAIL_CLEANUP();
+                        }
+                    }
+                    file_manager_command_pending = false;
+                    if (HIOS_FILE_MANAGER_AUTOMATED_TEST &&
+                        file_manager_pending_opcode ==
+                            HIOS_FILE_MANAGER_COMMAND_REFRESH) {
+                        file_manager_automated_stage = 2u;
+                    } else if (HIOS_FILE_MANAGER_AUTOMATED_TEST &&
+                               file_manager_pending_opcode ==
+                                   HIOS_FILE_MANAGER_COMMAND_EXIT) {
+                        file_manager_automated_stage = 4u;
+                    }
+                }
+            }
+
+            if (!file_manager_command_pending) {
+                uint32_t command_opcode = HIOS_FILE_MANAGER_COMMAND_NONE;
+                uint32_t selected_index = 0u;
+                if (HIOS_FILE_MANAGER_AUTOMATED_TEST) {
+                    if (file_manager_automated_stage == 0u) {
+                        command_opcode = HIOS_FILE_MANAGER_COMMAND_REFRESH;
+                        file_manager_automated_stage = 1u;
+                    } else if (file_manager_automated_stage == 2u) {
+                        command_opcode = HIOS_FILE_MANAGER_COMMAND_EXIT;
+                        file_manager_automated_stage = 3u;
+                    }
+                } else {
+                    hios_desktop_file_manager_action_t action;
+                    const int action_ready =
+                        hios_desktop_boot_take_file_manager_action(&action);
+                    if (action_ready < 0) {
+                        puts("HIOS_FILE_MANAGER_ERROR desktop_action_dequeue");
+                        HIOS_SERVICE_FAIL_CLEANUP();
+                    }
+                    if (action_ready > 0) {
+                        command_opcode = action.opcode;
+                        selected_index = action.selected_index;
+                    }
+                }
+                if (command_opcode != HIOS_FILE_MANAGER_COMMAND_NONE) {
+                    if (hios_file_manager_publish_command(
+                            file_manager_mailbox, vfs_pm_apps[1].app_id,
+                            vfs_pm_instance_ids[1], vfs_pm_generations[1],
+                            file_manager_next_sequence, command_opcode,
+                            selected_index) != 0) {
+                        puts("HIOS_FILE_MANAGER_ERROR command_publish");
+                        HIOS_SERVICE_FAIL_CLEANUP();
+                    }
+                    file_manager_pending_sequence = file_manager_next_sequence;
+                    ++file_manager_next_sequence;
+                    file_manager_pending_opcode = command_opcode;
+                    file_manager_command_pending = true;
+                    printf("HIOS_FILE_MANAGER_COMMAND_SENT opcode=%" PRIu32
+                           " sequence=%" PRIu64 "\n",
+                           command_opcode, file_manager_pending_sequence);
+                }
+            }
+        }
+
+        seL4_Word badge = 0u;
+        const seL4_MessageInfo_t info =
+            seL4_NBRecv(monitor_endpoint, &badge);
+        if (badge == 0u) {
+            seL4_Yield();
+            continue;
+        }
+        const seL4_Word mr0 = seL4_GetMR(0u);
+        const seL4_Word mr1 = seL4_GetMR(1u);
+        const seL4_Word mr2 = seL4_GetMR(2u);
+        const seL4_Word mr3 = seL4_GetMR(3u);
         if (seL4_isVMFault_tag(info)) {
             const seL4_Word fault_ip = mr0;
             const seL4_Word fault_address = mr1;
@@ -6579,10 +6733,10 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                    " prefetch=%" PRIuPTR "\n",
                    (uintptr_t)badge, (uintptr_t)fault_ip,
                    (uintptr_t)fault_address, (uintptr_t)prefetch);
-            if (!expect_private_fault || fault_events != 0 ||
+            if (!expect_private_fault || fault_events != 0u ||
                 badge != HIOS_SERVICE_CLIENT_BADGE ||
                 fault_address != HIOS_VFS_SERVICE_PRIVATE_SNAPSHOT_VADDR ||
-                prefetch != 0 || !child_elf_instruction_pointer_is_rx(
+                prefetch != 0u || !child_elf_instruction_pointer_is_rx(
                     hios_child_payload_elf_start,
                     (size_t)(hios_child_payload_elf_end -
                              hios_child_payload_elf_start),
@@ -6590,20 +6744,26 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                 puts("HIOS_SUPERVISOR_ERROR unexpected_or_invalid_fault_event");
                 HIOS_SERVICE_FAIL_CLEANUP();
             }
-            seL4_Word guardian_sequence = 0;
-            if (hios_supervisor_transition(client_state, HIOS_SUPERVISOR_FAULTED) != 0 ||
-                hios_supervisor_runtime_transition(supervisor_request_endpoint, supervisor_reply_endpoint,
-                    HIOS_SUPERVISOR_SERVICE_CLIENT_ID, client_state->generation,
+            seL4_Word guardian_sequence = 0u;
+            if (hios_supervisor_transition(client_state,
+                    HIOS_SUPERVISOR_FAULTED) != 0 ||
+                hios_supervisor_runtime_transition(
+                    supervisor_request_endpoint, supervisor_reply_endpoint,
+                    HIOS_SUPERVISOR_SERVICE_CLIENT_ID,
+                    client_state->generation,
                     HIOS_SUPERVISOR_STATE_FAULTED) != 0 ||
-                hios_supervisor_publish_event(supervisor_request_endpoint, supervisor_reply_endpoint,
-                    HIOS_SUPERVISOR_SERVICE_CLIENT_ID, client_state->generation,
-                    HIOS_SUPERVISOR_EVENT_FAULTED, HIOS_SUPERVISOR_STATE_FAULTED,
+                hios_supervisor_publish_event(
+                    supervisor_request_endpoint, supervisor_reply_endpoint,
+                    HIOS_SUPERVISOR_SERVICE_CLIENT_ID,
+                    client_state->generation,
+                    HIOS_SUPERVISOR_EVENT_FAULTED,
+                    HIOS_SUPERVISOR_STATE_FAULTED,
                     &guardian_sequence) != 0 ||
-                guardian_sequence == 0) {
+                guardian_sequence == 0u) {
                 puts("HIOS_GUARDIAN_ERROR actual_fault_not_authorized");
                 HIOS_SERVICE_FAIL_CLEANUP();
             }
-            fault_events++;
+            ++fault_events;
             puts("HIOS_VFS_PRIVATE_STORE_ACCESS_DENIED label=5");
             puts("HIOS_SUPERVISOR_FAULT role=client event=vfs_private_snapshot_unmapped");
             continue;
@@ -6619,29 +6779,96 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                (uintptr_t)seL4_MessageInfo_get_label(info), (uintptr_t)badge,
                (uintptr_t)role, (uintptr_t)generation,
                (uintptr_t)status, (uintptr_t)processed);
-        const seL4_Word expected_badge =
-            role == HIOS_SERVICE_SERVER_ROLE ? HIOS_SERVICE_SERVER_BADGE :
-            role == HIOS_SERVICE_CLIENT_ROLE ? HIOS_SERVICE_CLIENT_BADGE : 0;
-        const seL4_Word expected_status =
-            role == HIOS_SERVICE_SERVER_ROLE ? HIOS_SERVICE_STATUS_NOTIFICATION_RECEIVED :
-            role == HIOS_SERVICE_CLIENT_ROLE ? HIOS_SERVICE_STATUS_OK : (seL4_Word)-1;
+
         if (seL4_MessageInfo_get_label(info) != HIOS_SERVICE_STATUS_LABEL ||
-            seL4_MessageInfo_get_length(info) != 4 ||
-            seL4_MessageInfo_get_extraCaps(info) != 0 ||
-            badge != expected_badge ||
-            generation != service_generation ||
-            status != expected_status || processed != 4 ||
-            (role != HIOS_SERVICE_SERVER_ROLE && role != HIOS_SERVICE_CLIENT_ROLE)) {
+            seL4_MessageInfo_get_length(info) != 4u ||
+            seL4_MessageInfo_get_extraCaps(info) != 0u ||
+            generation != service_generation) {
             puts("HIOS_SERVICE_ERROR monitor_validation_failed");
             HIOS_SERVICE_FAIL_CLEANUP();
         }
-        const seL4_Word role_bit = role == HIOS_SERVICE_SERVER_ROLE ? 1 : 2;
-        if ((seen_roles & role_bit) != 0) {
+
+        if (status == HIOS_SERVICE_STATUS_FILE_MANAGER_READY) {
+            if (file_manager_ready || role != HIOS_SERVICE_SERVER_ROLE ||
+                badge != HIOS_SERVICE_SERVER_BADGE ||
+                processed > HIOS_FILE_MANAGER_SNAPSHOT_MAX_ENTRIES ||
+                service_track_frame_map(&server, shared_owner,
+                    seL4_CapInitThreadVSpace, HIOS_SERVICE_STAGING_VADDR,
+                    seL4_ReadWrite, "file_manager_live_command_page",
+                    &file_manager_shared_page_token) != 0) {
+                puts("HIOS_FILE_MANAGER_ERROR ready_identity_or_shared_map");
+                HIOS_SERVICE_FAIL_CLEANUP();
+            }
+            file_manager_shared_page_mapped = true;
+            file_manager_mailbox =
+                (volatile hios_file_manager_command_t *)(uintptr_t)
+                    (HIOS_SERVICE_STAGING_VADDR +
+                     HIOS_FILE_MANAGER_COMMAND_OFFSET);
+            __asm__ volatile("mfence" ::: "memory");
+            memcpy(&file_manager_snapshot,
+                (const void *)(uintptr_t)HIOS_SERVICE_STAGING_VADDR,
+                sizeof(file_manager_snapshot));
+            if (hios_file_manager_snapshot_validate(
+                    &file_manager_snapshot, vfs_pm_apps[1].app_id,
+                    vfs_pm_instance_ids[1], vfs_pm_generations[1]) != 0 ||
+                file_manager_mailbox->magic !=
+                    HIOS_FILE_MANAGER_COMMAND_MAGIC ||
+                file_manager_mailbox->version !=
+                    HIOS_FILE_MANAGER_COMMAND_VERSION ||
+                file_manager_mailbox->struct_size !=
+                    sizeof(*file_manager_mailbox) ||
+                file_manager_mailbox->app_id != vfs_pm_apps[1].app_id ||
+                file_manager_mailbox->instance_id !=
+                    vfs_pm_instance_ids[1] ||
+                file_manager_mailbox->generation !=
+                    vfs_pm_generations[1] ||
+                __atomic_load_n(&file_manager_mailbox->request_sequence,
+                                __ATOMIC_ACQUIRE) != 0u ||
+                __atomic_load_n(&file_manager_mailbox->response_sequence,
+                                __ATOMIC_ACQUIRE) != 0u ||
+                hios_desktop_boot_set_file_manager_snapshot(
+                    &file_manager_snapshot) != 0) {
+                puts("HIOS_FILE_MANAGER_ERROR snapshot_or_command_page_invalid");
+                HIOS_SERVICE_FAIL_CLEANUP();
+            }
+            file_manager_ready = true;
+            printf("HIOS_FILE_MANAGER_SNAPSHOT_PASS app_id=%" PRIu32
+                   " instance=%" PRIu64 " generation=%" PRIu64
+                   " entries=%" PRIu32 " truncated=%" PRIu32 "\n",
+                   file_manager_snapshot.app_id,
+                   file_manager_snapshot.instance_id,
+                   file_manager_snapshot.generation,
+                   file_manager_snapshot.entry_count,
+                   file_manager_snapshot.truncated);
+            puts("HIOS_FILE_MANAGER_COMMAND_CHANNEL_ACTIVE mailbox=shared-page-tail"
+                 " sequence=single-flight identity=app-instance-generation"
+                 " app_vfs_session=live root_gop=exclusive");
+            continue;
+        }
+
+        const seL4_Word expected_badge =
+            role == HIOS_SERVICE_SERVER_ROLE ? HIOS_SERVICE_SERVER_BADGE :
+            role == HIOS_SERVICE_CLIENT_ROLE ? HIOS_SERVICE_CLIENT_BADGE : 0u;
+        const seL4_Word expected_status =
+            role == HIOS_SERVICE_SERVER_ROLE
+                ? HIOS_SERVICE_STATUS_NOTIFICATION_RECEIVED
+                : role == HIOS_SERVICE_CLIENT_ROLE
+                    ? HIOS_SERVICE_STATUS_OK : (seL4_Word)-1;
+        if (badge != expected_badge || status != expected_status ||
+            processed != 4u ||
+            (role != HIOS_SERVICE_SERVER_ROLE &&
+             role != HIOS_SERVICE_CLIENT_ROLE)) {
+            puts("HIOS_SERVICE_ERROR monitor_validation_failed");
+            HIOS_SERVICE_FAIL_CLEANUP();
+        }
+        const seL4_Word role_bit =
+            role == HIOS_SERVICE_SERVER_ROLE ? 1u : 2u;
+        if ((seen_roles & role_bit) != 0u) {
             puts("HIOS_SERVICE_ERROR duplicate_service_status");
             HIOS_SERVICE_FAIL_CLEANUP();
         }
         seen_roles |= role_bit;
-        service_events++;
+        ++service_events;
         if (role == HIOS_SERVICE_SERVER_ROLE) {
             printf("HIOS_NOTIFICATION_EVENT_READY generation=%" PRIuPTR
                    " badge=0x%" PRIxPTR " asynchronous=1\n",
@@ -6649,58 +6876,32 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                    (uintptr_t)HIOS_SERVICE_NOTIFICATION_CLIENT_BADGE);
         }
     }
-    if (seen_roles != 3 ||
-        (expect_private_fault && fault_events != 1) ||
-        (!expect_private_fault && fault_events != 0)) {
+
+    if (seen_roles != 3u || service_events != 2u ||
+        (expect_private_fault && fault_events != 1u) ||
+        (!expect_private_fault && fault_events != 0u) ||
+        !file_manager_ready ||
+        (HIOS_FILE_MANAGER_AUTOMATED_TEST &&
+         file_manager_automated_stage != 4u)) {
         puts("HIOS_SUPERVISOR_ERROR event_stream_incomplete");
         HIOS_SERVICE_FAIL_CLEANUP();
     }
 
-    /* Copy the File Manager's untrusted shared-page result into root memory
-     * before the child mappings are revoked. Bootstrap validates identity and
-     * bounds, then remains the only owner of physical scanout. */
-    static hios_file_manager_snapshot_t file_manager_snapshot;
-    uint16_t file_manager_snapshot_token = 0u;
-    if (service_track_frame_map(&server, shared_owner,
-            seL4_CapInitThreadVSpace, HIOS_SERVICE_STAGING_VADDR,
-            seL4_CapRights_new(0, 0, 1, 0),
-            "file_manager_snapshot_readonly",
-            &file_manager_snapshot_token) != 0) {
-        puts("HIOS_FILE_MANAGER_ERROR snapshot_map");
+    if (!file_manager_shared_page_mapped ||
+        service_unmap_frame_now(&server, shared_owner,
+            file_manager_shared_page_token,
+            "file_manager_live_command_page") != 0) {
+        puts("HIOS_FILE_MANAGER_ERROR command_page_unmap");
         HIOS_SERVICE_FAIL_CLEANUP();
     }
-    __asm__ volatile("mfence" ::: "memory");
-    memcpy(&file_manager_snapshot,
-           (const void *)(uintptr_t)HIOS_SERVICE_STAGING_VADDR,
-           sizeof(file_manager_snapshot));
-    if (service_unmap_frame_now(&server, shared_owner,
-            file_manager_snapshot_token,
-            "file_manager_snapshot_readonly") != 0) {
-        puts("HIOS_FILE_MANAGER_ERROR snapshot_unmap");
-        HIOS_SERVICE_FAIL_CLEANUP();
-    }
-    if (file_manager_snapshot.magic != HIOS_FILE_MANAGER_SNAPSHOT_MAGIC ||
-        file_manager_snapshot.version != HIOS_FILE_MANAGER_SNAPSHOT_VERSION ||
-        file_manager_snapshot.struct_size != sizeof(file_manager_snapshot) ||
-        file_manager_snapshot.app_id != vfs_pm_apps[1].app_id ||
-        file_manager_snapshot.instance_id != vfs_pm_instance_ids[1] ||
-        file_manager_snapshot.generation != vfs_pm_generations[1] ||
-        file_manager_snapshot.entry_count >
-            HIOS_FILE_MANAGER_SNAPSHOT_MAX_ENTRIES) {
-        puts("HIOS_FILE_MANAGER_ERROR snapshot_identity_or_bounds");
-        HIOS_SERVICE_FAIL_CLEANUP();
-    }
+    file_manager_shared_page_mapped = false;
+
     printf("HIOS_FILE_MANAGER_SNAPSHOT_PASS app_id=%" PRIu32
            " instance=%" PRIu64 " generation=%" PRIu64
            " entries=%" PRIu32 " truncated=%" PRIu32 "\n",
            file_manager_snapshot.app_id, file_manager_snapshot.instance_id,
            file_manager_snapshot.generation, file_manager_snapshot.entry_count,
            file_manager_snapshot.truncated);
-    if (hios_desktop_boot_set_file_manager_snapshot(
-            &file_manager_snapshot) != 0) {
-        puts("HIOS_FILE_MANAGER_ERROR desktop_present");
-        HIOS_SERVICE_FAIL_CLEANUP();
-    }
 
     for (size_t instance = 0u; instance < 2u; ++instance) {
         const bool client_faulted = instance == 0u && fault_events != 0u;
