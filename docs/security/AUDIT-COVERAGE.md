@@ -1,3 +1,15 @@
+# FS-10 owner-directed AI review assignment — 2026-12-31
+
+The project owner assigned ChatGPT GPT-6 as the available reviewer. This is an AI-assisted technical self-review, not an independent third-party audit. Review scope is not reduced. The governing protocol is [FS10-AI-LED-REVIEW-PROTOCOL-20261231.md](FS10-AI-LED-REVIEW-PROTOCOL-20261231.md).
+
+- Immutable assignment baseline: `b79d382154677981e5ee42853df8c84082500dd1`; tree `856c7c63f1d97b1a408d3aa3662e6da2a1398b0c`.
+- Audit branch: `audit/fs10-ai-led-20261231`.
+- Previous 266-candidate inventory dated 2026-12-30 is historical and must be refreshed against the exact baseline above.
+- No file is counted as reviewed by this assignment yet. The existing historical coverage data is not transferred into the new baseline without blob/line-range verification.
+- FS-10 remains OPEN. No file has final security sign-off; owner acceptance and residual-risk disclosure remain mandatory.
+
+---
+
 # HIOS security audit coverage ledger
 
 Status: **AUDIT OPEN — no file has received final security sign-off**.

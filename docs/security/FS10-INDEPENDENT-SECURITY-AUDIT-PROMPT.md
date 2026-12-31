@@ -1,4 +1,8 @@
-# HIOS — independent security audit agent task for FS-10
+> **Assignment update — 2026-12-31 (supersedes the independent-agent request):** The project owner assigned ChatGPT GPT-6 to conduct the available AI-led FS-10 technical review because no other reviewer is available. This is an owner-directed AI-assisted self-review, **not an independent third-party audit**. Do not describe results as independent assurance or certification. The current governing assignment, immutable baseline, review method and limitations are in [FS10-AI-LED-REVIEW-PROTOCOL-20261231.md](FS10-AI-LED-REVIEW-PROTOCOL-20261231.md). This file is retained as historical context for the original independent-review task, not as an active assignment to an unavailable external agent.
+
+---
+
+# HIOS — historical independent security audit agent task for FS-10 (superseded 2026-12-31)
 
 **Repository:** https://github.com/alexalxandrov/HIOS  
 **Target branch:** `main`  

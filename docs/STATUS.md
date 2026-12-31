@@ -1,3 +1,32 @@
+## 2026-12-31 — owner-approved FS-09 / FS-10 scope decisions
+
+**Decision baseline:** `main` commit `b79d382154677981e5ee42853df8c84082500dd1` (tree `856c7c63f1d97b1a408d3aa3662e6da2a1398b0c`). These decisions were supplied by the project owner on 2026-12-31.
+
+### FS-09 scope boundary
+
+- FS-09 is the native application-runtime and application-facing filesystem integration phase. Its remaining exit gates are PM-2 through PM-5: one isolated application launch; trusted, per-application VFS join/grant/revoke; a real graphical File Manager app using its own VFS session; and multi-instance, restart, stale-session, fault and rollback qualification.
+- HPM/package format, source-build-on-install, isolated package build environment, multi-file atomic package installation, complete installed system image, and package/update transaction machinery are **explicitly moved out of FS-09** into planned **FS-11 — Packaging and System Installation**. This is an owner-approved scope change, not a waiver or completion claim for those capabilities.
+- ADR-0006 remains accepted as the long-term direction. Moving its implementation work to FS-11 does not reject or weaken that direction.
+
+### FS-10 reviewer assignment
+
+- The project owner assigned ChatGPT (GPT-6) to conduct the available AI-led technical security review because no other reviewer is available.
+- This is an **AI-assisted self-review under owner direction**, not an independent third-party audit or external certification. Reports must state that limitation plainly.
+- The full security-review scope is unchanged: exact-baseline inventory, complete line coverage, threat analysis, findings, remediation evidence, regression tests and residual-risk disposition are still required. Passing CI, static scans or successful emulator boots alone do not close the audit.
+- The immutable starting baseline for this review is `b79d382154677981e5ee42853df8c84082500dd1`; the audit branch is `audit/fs10-ai-led-20261231`. The existing 2026-12-30 inventory is historical and must be refreshed against this baseline before any coverage is claimed.
+
+### Live phase state at this checkpoint
+
+- FS-00 through FS-08: COMPLETE for their documented bounded acceptance profiles.
+- FS-09: PARTIAL. PM-0 is complete. PM-1 is present on the baseline above; its exact-head strict host/sanitizer, Python, QEMU and UEFI/OVMF workflows passed. PM-2 through PM-5 remain OPEN.
+- FS-10: OPEN; AI-led review assigned, not yet executed to completion. No file has final audit sign-off.
+- FS-11: PLANNED, not started.
+- Physical Target 001, Secure Boot/measured boot, DMA/IOMMU and device qualification remain separate hardware/platform gates. No physical-device operation is authorized by these scope decisions.
+
+See [FS-10 AI-led review protocol](security/FS10-AI-LED-REVIEW-PROTOCOL-20261231.md) and [FS-11 packaging and installation plan](research/HIOS-FS-11-PACKAGING-AND-INSTALLATION-PLAN-20261231.md).
+
+---
+
 ## 2026-12-31 — FS-09 PM-0 inventory complete; PM-1…PM-5 remain open
 
 - Completed the PM-0 control-plane inventory at main baseline `3871fadfe7346077885625f33bf86251e9d2f2ed`: [PM-0 inventory](research/HIOS-FS-09-PM-0-INVENTORY-20261231.md).
