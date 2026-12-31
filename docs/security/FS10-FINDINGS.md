@@ -17,7 +17,7 @@ The following implementations are present on current `main` and were re-read at 
 
 ## Additional build-verifier finding
 
-- **HIOS-AUDIT-GPT-ENTRY-GEOMETRY-001 — Low — OPEN.** `tools/verify_uefi_image.py` validates primary/backup GPT CRCs and equal array bytes but does not compare `entry_count` and `entry_size`. A primary header with 128 × 128-byte entries and backup header with 64 × 256-byte entries describe the same byte extent and could pass. Remediation in [PR #137](https://github.com/alexalxandrov/HIOS/pull/137) compares both fields and adds a crafted valid-CRC negative test. PR is open/unmerged; not FIX VERIFIED.
+- **HIOS-AUDIT-GPT-ENTRY-GEOMETRY-001 — Low — OPEN.** `tools/verify_uefi_image.py` validates primary/backup GPT CRCs and equal array bytes but does not compare `entry_count` and `entry_size`. A primary header with 128 × 128-byte entries and backup header with 64 × 256-byte entries describe the same byte extent and could pass. Remediation in [PR #137](https://github.com/alexalxandrov/HIOS/pull/137) compares both fields and adds a crafted valid-CRC negative test. Its latest head `399d69531f513d2c1fda624db03056a1bf685355` passed Python and QEMU; OVMF remains in progress. Not FIX VERIFIED.
 
 ## New finding from the 2026-12-31 self-review
 
@@ -27,8 +27,8 @@ The following implementations are present on current `main` and were re-read at 
 
 - Historical findings are carried forward from the fixed `39baddd...` audit baseline; exact current code blob SHA and coverage are recorded in `FS10-AUDIT-COVERAGE.csv`.
 - `HIOS-AUDIT-COVERAGE-002` duplicate-row defect is corrected in this branch's regenerated 267-row CSV; validation asserts unique paths and exact parity with the refreshed inventory.
-- **HIOS-AUDIT-RESOURCE-QUERY-ALIAS-001 — Low — OPEN.** The complete `hios_resource_query()` implementation did not reject aliased `quota`, `used`, `available` pointers or outputs overlapping the ledger. Pairwise aliases overwrite returned values; pointers into the ledger can mutate quota/usage during a query. [PR #140](https://github.com/alexalxandrov/HIOS/pull/140) adds overflow-safe range checks, header contract and regression tests. PR is open; strict/sanitizer checks are pending.
-- The other Medium/Low and historical findings remain at their prior open/partial dispositions unless explicitly updated above. PR #137 is the proposed GPT-verifier remediation. PR #138's exact head passed Storage Host Core and Python; QEMU/OVMF are pending. In particular: IPC liveness, kernel ELF W^X semantics, seL4 release authenticity, storage API aliasing, syscall-level rollback fault coverage, source provenance, and governance remain unresolved.
+- **HIOS-AUDIT-RESOURCE-QUERY-ALIAS-001 — Low — OPEN.** The complete `hios_resource_query()` implementation did not reject aliased `quota`, `used`, `available` pointers or outputs overlapping the ledger. Pairwise aliases overwrite returned values; pointers into the ledger can mutate quota/usage during a query. [PR #140](https://github.com/alexalxandrov/HIOS/pull/140) adds overflow-safe range checks, header contract and regression tests. Its current head `b0e49ecfa0585727271832a6bbb1b5c1eb960c46` passed the resource-accounting host workflow and Python; QEMU/OVMF remain in progress.
+- The other Medium/Low and historical findings remain at their prior open/partial dispositions unless explicitly updated above. PR #137 is the proposed GPT-verifier remediation. PR #138 is merged to main as `e4fa74e7e91f9dc1839cfbdec83ac6e985b370bb` after exact-head Storage Host Core, Python, QEMU and OVMF PASS; independent verification remains outstanding. In particular: IPC liveness, kernel ELF W^X semantics, seL4 release authenticity, storage API aliasing, syscall-level rollback fault coverage, source provenance, and governance remain unresolved.
 - No Critical/High finding was recorded in the reviewed slices; this is not a negative finding about the 179 unreviewed candidate files.
 
 ---
@@ -158,4 +158,4 @@ The existing 17 IDs in AUDIT-COVERAGE.md remain in the register with their origi
 
 ## Severity totals
 
-For 27 records (17 historical plus 9 current-run): Critical 0; High 0; Medium 14; Low 12. The zero Critical/High count applies only to reviewed evidence; 198 candidate files remain NOT REVIEWED.
+For 29 records in the current overlay: Critical 0; High 0; Medium 14; Low 15. The zero Critical/High count applies only to reviewed evidence; 176 candidate files remain NOT REVIEWED.
