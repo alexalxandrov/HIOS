@@ -500,7 +500,7 @@ static int render_welcome_window(
                                entry->name);
                 (void)snprintf(files_line_text[i],
                                sizeof(files_line_text[i]), "%s %llu B",
-                               entry->node_type == HIOS_VFS_NODE_DIRECTORY
+                               entry->node_type == HIOS_FILE_MANAGER_NODE_DIRECTORY
                                    ? "DIR" : "FILE",
                                (unsigned long long)entry->size);
             } else if (boot_file_manager_snapshot.entry_count == 0u) {
@@ -1302,7 +1302,7 @@ int hios_desktop_boot_set_file_manager_snapshot(
             entry->name_length >= HIOS_FILE_MANAGER_SNAPSHOT_NAME_BYTES ||
             entry->name[entry->name_length] != '\\0' ||
             (entry->node_type != HIOS_VFS_NODE_REGULAR &&
-             entry->node_type != HIOS_VFS_NODE_DIRECTORY) ||
+             entry->node_type != HIOS_FILE_MANAGER_NODE_DIRECTORY) ||
             memchr(entry->name, '/', entry->name_length) != NULL)
             return -1;
     }
