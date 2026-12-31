@@ -685,6 +685,7 @@ static void hios_service_client(seL4_Word generation, seL4_Word flags)
     volatile seL4_Word *shared =
         (volatile seL4_Word *)HIOS_SERVICE_SHARED_VADDR;
     if ((flags & HIOS_SERVICE_MODE_RECOVERY_CLIENT) != 0) {
+        seL4_DebugPutChar('A'); /* recovery branch entered */
         if (generation < 2) {
             hios_service_report(HIOS_SERVICE_ROLE_CLIENT, generation,
                                 HIOS_SERVICE_STATUS_STALE_GENERATION, 0);
@@ -699,16 +700,19 @@ static void hios_service_client(seL4_Word generation, seL4_Word flags)
         shared[4] = (seL4_Word)0xd00d0005u;
 
         seL4_Word request_mr0 = HIOS_SERVICE_PROTOCOL_VERSION;
+        seL4_DebugPutChar('B'); /* CSpace validation passed; before ping */
         seL4_Word request_mr1 = HIOS_SERVICE_OP_PING;
         seL4_Word request_mr2 = request_id;
         seL4_Word request_mr3 = server_generation;
         seL4_SendWithMRs(1, seL4_MessageInfo_new(HIOS_SERVICE_REQUEST_LABEL, 0, 0, 4),
                          &request_mr0, &request_mr1, &request_mr2, &request_mr3);
+        seL4_DebugPutChar('C'); /* ping send returned */
 
         seL4_Word badge = 0, reply_version = 0, reply_id = 0;
         seL4_Word reply_generation = 0, reply_status = 0;
         const seL4_MessageInfo_t reply = seL4_RecvWithMRs(
             2, &badge, &reply_version, &reply_id, &reply_generation, &reply_status);
+        seL4_DebugPutChar('D'); /* server reply received */
         const seL4_Word expected_result = input ^ HIOS_SERVICE_RESULT_XOR;
         if (seL4_MessageInfo_get_label(reply) != HIOS_SERVICE_REPLY_LABEL ||
             seL4_MessageInfo_get_length(reply) != 4 ||
@@ -723,7 +727,9 @@ static void hios_service_client(seL4_Word generation, seL4_Word flags)
                                 HIOS_SERVICE_STATUS_BAD_MESSAGE, 0);
         }
         hios_service_status_send(HIOS_SERVICE_ROLE_CLIENT, generation,
+        seL4_DebugPutChar('E'); /* before monitor status */
                                  HIOS_SERVICE_STATUS_OK, 1);
+        seL4_DebugPutChar('F'); /* monitor status send returned */
         for (;;) {
             seL4_Yield();
         }
