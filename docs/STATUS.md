@@ -1,3 +1,12 @@
+## 2026-12-31 — FS-09 PM-0 inventory complete; PM-1…PM-5 remain open
+
+- Completed the PM-0 control-plane inventory at main baseline `3871fadfe7346077885625f33bf86251e9d2f2ed`: [PM-0 inventory](research/HIOS-FS-09-PM-0-INVENTORY-20261231.md).
+- The inventory confirms the current runtime is a fixed service test harness: one embedded child ELF with service-role dispatch, fixed VFS client badges/pages and a finite request loop. The desktop shell emits `APP_LAUNCH_REQUESTED`; no process-creation consumer was found.
+- PM-1 static app registry/process table, PM-2 isolated app launch, PM-3 trusted dynamic VFS join/grant/revoke, PM-4 graphical File Manager app, and PM-5 multi-client lifecycle/qualification remain OPEN.
+- FS-09 remains PARTIAL / NOT COMPLETE. This PM-0 checkpoint is documentation/inventory only; it adds no launch code.
+
+---
+
 ## 2026-12-30 — owner architecture decisions: ADR-0002 and ADR-0006 ACCEPTED at direction level
 
 - The project owner accepted [ADR-0002](adr/0002-native-abi-ipc.md) as the HIOS-owned Native ABI / typed IPC / capability-authority architectural direction. Public ABI details, IPC wire formats, process/runtime contracts, timer/IRQ ownership and other detailed mechanisms remain open specifications.
