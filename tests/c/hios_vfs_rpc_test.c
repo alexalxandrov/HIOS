@@ -669,6 +669,64 @@ int main(void)
               overlap_request, overlap_response) == HIOS_VFS_RPC_BAD_ARGUMENT);
     }
 
+    /*
+     * A client token from an earlier VFS server incarnation must remain
+     * invalid even if the replacement server reuses the same badge and slot.
+     * This models a VFS restart while an old client endpoint may still exist.
+     */
+    {
+        hios_vfs_namespace_t old_ns, new_ns;
+        hios_vfs_rpc_server_t old_server, new_server;
+        hios_vfs_rpc_scope_store_t old_scope_store, new_scope_store;
+        hios_vfs_mount_id_t old_mount = 0u, new_mount = 0u;
+        hios_vfs_rpc_session_t old_session = 0u, new_session = 0u;
+        hios_vfs_rpc_request_t restart_request;
+        hios_vfs_rpc_response_t restart_response;
+        fixture_t old_fixture = { "old instance", 12u };
+        fixture_t new_fixture = { "new instance", 12u };
+        const uint64_t reused_badge = UINT64_C(0xd00d);
+
+        hios_vfs_namespace_init(&old_ns);
+        hios_vfs_namespace_init(&new_ns);
+        CHECK(hios_vfs_namespace_mount(&old_ns, "/", 1u, &fixture_ops,
+              &old_fixture, &old_mount) == HIOS_VFS_OK);
+        CHECK(hios_vfs_namespace_mount(&new_ns, "/", 1u, &fixture_ops,
+              &new_fixture, &new_mount) == HIOS_VFS_OK);
+        CHECK(hios_vfs_rpc_server_init_incarnation(
+              &old_server, &old_ns, &old_scope_store, 17u) == HIOS_VFS_RPC_OK);
+        CHECK(hios_vfs_rpc_server_init_incarnation(
+              &new_server, &new_ns, &new_scope_store, 18u) == HIOS_VFS_RPC_OK);
+        CHECK(hios_vfs_rpc_grant_client(
+              &old_server, reused_badge, HIOS_VFS_RPC_RIGHT_ALL,
+              &old_session) == HIOS_VFS_OK);
+        CHECK(hios_vfs_rpc_grant_client(
+              &new_server, reused_badge, HIOS_VFS_RPC_RIGHT_ALL,
+              &new_session) == HIOS_VFS_OK);
+        CHECK(old_session != 0u && new_session != 0u &&
+              old_session != new_session);
+        CHECK((uint32_t)(old_session >> 32) == 17u);
+        CHECK((uint32_t)(new_session >> 32) == 18u);
+
+        request_init(&restart_request, old_session, 1u, HIOS_VFS_RPC_OP_STAT);
+        request_path(&restart_request, "/hello.txt", 10u);
+        CHECK(hios_vfs_rpc_dispatch(
+              &new_server, reused_badge, &restart_request,
+              &restart_response) == HIOS_VFS_RPC_UNAUTHORIZED);
+        CHECK(restart_response.status == HIOS_VFS_PERMISSION_DENIED);
+
+        request_init(&restart_request, new_session, 1u, HIOS_VFS_RPC_OP_STAT);
+        request_path(&restart_request, "/hello.txt", 10u);
+        CHECK(hios_vfs_rpc_dispatch(
+              &new_server, reused_badge, &restart_request,
+              &restart_response) == HIOS_VFS_RPC_OK);
+        CHECK(restart_response.status == HIOS_VFS_OK);
+
+        CHECK(hios_vfs_rpc_revoke_client(&old_server, old_session) == HIOS_VFS_OK);
+        CHECK(hios_vfs_rpc_revoke_client(&new_server, new_session) == HIOS_VFS_OK);
+        CHECK(hios_vfs_namespace_unmount(&old_ns, old_mount) == HIOS_VFS_OK);
+        CHECK(hios_vfs_namespace_unmount(&new_ns, new_mount) == HIOS_VFS_OK);
+    }
+
     printf("HIOS_VFS_RPC_TEST checks=%u failures=%u\n", checks, failures);
     return failures == 0u ? 0 : 1;
 }
