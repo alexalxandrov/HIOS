@@ -6101,14 +6101,14 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     if (hios_pm_vfs_binding_prepare(
             &vfs_pm_bindings, &vfs_pm_manager,
             vfs_pm_instance_ids[0], vfs_pm_generations[0],
-            vfs_client_badges[0], 6u,
+            vfs_client_badges[0], (uint32_t)client_cnode, 6u,
             (uint32_t)vfs_shared_owner,
             (uint32_t)vfs.slots[HIOS_SVC_SHARED],
             &vfs_pm_binding_handles[0]) != HIOS_PM_VFS_BINDING_OK ||
         hios_pm_vfs_binding_prepare(
             &vfs_pm_bindings, &vfs_pm_manager,
             vfs_pm_instance_ids[1], vfs_pm_generations[1],
-            vfs_client_badges[1], 6u,
+            vfs_client_badges[1], (uint32_t)server_cnode, 6u,
             (uint32_t)vfs_shared_owner_2,
             (uint32_t)vfs_shared_owner_2_vfs,
             &vfs_pm_binding_handles[1]) != HIOS_PM_VFS_BINDING_OK) {
