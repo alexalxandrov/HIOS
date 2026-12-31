@@ -39,7 +39,6 @@ typedef enum {
     HIOS_DESKTOP_FILE_MANAGER_ACTION_REFRESH = 1,
     HIOS_DESKTOP_FILE_MANAGER_ACTION_ENTER = 2,
     HIOS_DESKTOP_FILE_MANAGER_ACTION_PARENT = 3,
-    HIOS_DESKTOP_FILE_MANAGER_ACTION_READ = 4,
     HIOS_DESKTOP_FILE_MANAGER_ACTION_EXIT = 5
 } hios_desktop_file_manager_action_opcode_t;
 
@@ -52,9 +51,6 @@ typedef struct {
 int hios_desktop_boot_take_file_manager_action(
     hios_desktop_file_manager_action_t *action_out);
 
-/* Display a bounded, text-sanitized read preview returned by the app session. */
-int hios_desktop_boot_set_file_manager_read_preview(
-    const uint8_t *data, size_t length);
 
 /* Dispatch one normalized input event to the Stage 1 shell. */
 int hios_desktop_boot_dispatch_input(const hios_input_event_t *event);
