@@ -219,6 +219,26 @@ hios_vfs_rpc_status_t hios_vfs_rpc_server_init(
     return HIOS_VFS_RPC_OK;
 }
 
+hios_vfs_rpc_status_t hios_vfs_rpc_server_init_incarnation(
+    hios_vfs_rpc_server_t *server, hios_vfs_namespace_t *namespace_ref,
+    hios_vfs_rpc_scope_store_t *scope_store, uint32_t incarnation)
+{
+    if (incarnation == 0u) return HIOS_VFS_RPC_BAD_ARGUMENT;
+    const hios_vfs_rpc_status_t status = hios_vfs_rpc_server_init(
+        server, namespace_ref, scope_store);
+    if (status != HIOS_VFS_RPC_OK) return status;
+
+    /*
+     * The session's high 32 bits are the client-slot generation. Seed every
+     * slot from a trusted VFS incarnation before any JOIN can allocate it.
+     * Revoke increments from this value; exhausted generations are retired
+     * by the normal RPC policy.
+     */
+    for (size_t i = 0u; i < HIOS_VFS_RPC_MAX_CLIENTS; ++i)
+        server->clients[i].generation = incarnation;
+    return HIOS_VFS_RPC_OK;
+}
+
 hios_vfs_status_t hios_vfs_rpc_grant_client(
     hios_vfs_rpc_server_t *server, uint64_t trusted_badge,
     uint32_t rights, hios_vfs_rpc_session_t *session_out)
