@@ -726,8 +726,8 @@ static void hios_service_client(seL4_Word generation, seL4_Word flags)
             hios_service_report(HIOS_SERVICE_ROLE_CLIENT, generation,
                                 HIOS_SERVICE_STATUS_BAD_MESSAGE, 0);
         }
-        hios_service_status_send(HIOS_SERVICE_ROLE_CLIENT, generation,
         seL4_DebugPutChar('E'); /* before monitor status */
+        hios_service_status_send(HIOS_SERVICE_ROLE_CLIENT, generation,
                                  HIOS_SERVICE_STATUS_OK, 1);
         seL4_DebugPutChar('F'); /* monitor status send returned */
         for (;;) {
