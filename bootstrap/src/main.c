@@ -6184,6 +6184,29 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         puts("HIOS_VFS_SERVICE_ERROR supervisor_running_transition");
         HIOS_SERVICE_FAIL_CLEANUP();
     }
+
+    /* The clients have reported completion and no longer need their VFS
+     * mappings. Quiesce both exact TCBs before granting the VFS revoke. */
+    const seL4_Error server_quiesce = seL4_TCB_Suspend(server_tcb);
+    const seL4_Error client_quiesce = seL4_TCB_Suspend(client_tcb);
+    if (server_quiesce != seL4_NoError ||
+        client_quiesce != seL4_NoError) {
+        printf("HIOS_VFS_SERVICE_ERROR client_quiesce server=%u client=%u\n",
+               (unsigned)server_quiesce, (unsigned)client_quiesce);
+        HIOS_SERVICE_FAIL_CLEANUP();
+    }
+    if (hios_vfs_root_revoke(
+            vfs_endpoint, vfs_client_badges[0],
+            vfs_client_sessions[0]) != 0 ||
+        hios_vfs_root_revoke(
+            vfs_endpoint, vfs_client_badges[1],
+            vfs_client_sessions[1]) != 0 ||
+        hios_vfs_root_stop(vfs_endpoint) != 0) {
+        puts("HIOS_VFS_SERVICE_ERROR root_revoke_or_stop_failed");
+        HIOS_SERVICE_FAIL_CLEANUP();
+    }
+    puts("HIOS_VFS_ROOT_REVOKE_PASS clients=2 tcb_quiesced=1 handles_closed=1 sessions_revoked=1 namespace_unmounted=1");
+
     puts("HIOS_VFS_RPC_ISOLATED_PASS server_tcb=1 server_cspace=1 server_vspace=1 receive_only_endpoint=1 private_client_page=1 stat=1 open=1 read=1 close=1 read_only_session=1 mutation_denied=1 replay_rejected=1 session_revoked=1 unmounted=1");
     puts("HIOS_VFS_MULTI_CLIENT_PASS clients=2 distinct_badges=1 distinct_pages=1 peer_session_denied=1 replay_rejected=1 session_revoked=1 unmounted=1");
     puts("HIOS_VFS_RPC_ENDPOINT_TESTS_PASSED kernel_badge=1 stat=1 open=1 read=1 close=1 create_denied=1 replay_rejected=1");
