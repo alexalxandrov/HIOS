@@ -3,7 +3,7 @@ path,bytes,line_count,blob_sha,audit_status
 ".github/workflows/hios-bootstrap-qemu.yml",52262,,d06b59cf20191455c371e06d6d55503758861cf5,NOT REVIEWED
 ".github/workflows/hios-graphics-host.yml",12664,,b5d6b16182b1f5fe07665feb100f29569973616e,NOT REVIEWED
 ".github/workflows/hios-input-host.yml",9078,,b2d2df523e2c220be7cc60f21e036382e8d0eca5,NOT REVIEWED
-".github/workflows/hios-process-manager.yml",1831,,8ad4fd0a6af4f2fcf0db009c472a125bb01d3215,NOT REVIEWED
+".github/workflows/hios-process-manager.yml",1831,49,8ad4fd0a6af4f2fcf0db009c472a125bb01d3215,PASS 1 - manual read; no sign-off
 ".github/workflows/hios-resource-accounting.yml",1723,,6575daae0754523cdc9b12ae2542d4ec85c267cb,NOT REVIEWED
 ".github/workflows/hios-storage-host.yml",28583,,efd81bf7ecd2041d1ce8f66633e0b4b2203a6ea3,NOT REVIEWED
 ".github/workflows/hios-uefi-grub-ovmf.yml",57611,,d27a91107b1d40db9baa09015172e13102d10dde,NOT REVIEWED
@@ -37,7 +37,7 @@ path,bytes,line_count,blob_sha,audit_status
 "bootstrap/child/hios_vfs_service.c",18444,,efe5827f356e7a5149eb95055ee81aa333d468c3,NOT REVIEWED
 "bootstrap/child/hios_vfs_service.h",289,,008a5ac1628c681ba1e279d189ce407778b7deb0,NOT REVIEWED
 "bootstrap/child/payload.c",45415,,25707b627914c82f2a67e0fb5e60da864eee849f,NOT REVIEWED
-"bootstrap/CMakeLists.txt",5621,,57e170596261fddb5de61ab609e57856b2a5f3a8,NOT REVIEWED
+"bootstrap/CMakeLists.txt",5621,119,57e170596261fddb5de61ab609e57856b2a5f3a8,PASS 1 - manual read; no sign-off
 "bootstrap/embed_binary_asm.py",1427,,75c2d685b6612159bb0109e84e525d7a66da32ed,NOT REVIEWED
 "bootstrap/include/hios_block_service_tcb.h",2925,,c64f685868c523d72028fcb950802a7bb8623079,NOT REVIEWED
 "bootstrap/include/hios_clock_source.h",2169,,d0d5f1dbd4ec5ad5748db4ded8ce6ff17b675758,NOT REVIEWED
@@ -49,8 +49,8 @@ path,bytes,line_count,blob_sha,audit_status
 "bootstrap/include/hios_framebuffer.h",2343,,d38a09275731c64be2f581cfa85a2768b42b6104,NOT REVIEWED
 "bootstrap/include/hios_fs_service_rpc.h",1881,,3108da8cafc9608098cdcf300439a4e68f41dda7,NOT REVIEWED
 "bootstrap/include/hios_guardian_policy.h",1031,,ac063486d35377a59bef051a38879598f158f1a0,NOT REVIEWED
-"bootstrap/include/hios_process_manager.h",4969,,067adbc0a9c985b30bac17d2ca6f99e5ad525af1,NOT REVIEWED
-"bootstrap/include/hios_resource_accounting.h",2509,,684daebe8234b49c965b9c29d3f94b417ddbabcc,NOT REVIEWED
+"bootstrap/include/hios_process_manager.h",4969,153,067adbc0a9c985b30bac17d2ca6f99e5ad525af1,PASS 1 - manual read; no sign-off
+"bootstrap/include/hios_resource_accounting.h",2509,44,684daebe8234b49c965b9c29d3f94b417ddbabcc,PASS 1 - manual read; no sign-off
 "bootstrap/include/hios_rollback.h",3381,,cf04749d2da9cb5eac5e922516d60a8203a1bb27,NOT REVIEWED
 "bootstrap/include/hios_supervisor_ipc.h",4229,,64ae8638877966cdcf0b3e7d39b6b07c6049a15d,NOT REVIEWED
 "bootstrap/include/hios_supervisor_protocol.h",803,,e40811afb223d252f697d7d411941969583ecb20,NOT REVIEWED
@@ -64,7 +64,7 @@ path,bytes,line_count,blob_sha,audit_status
 "bootstrap/src/hios_elf.c",8610,,d5e2d70b6201a8d4c9e8536c016b68544afa3784,NOT REVIEWED
 "bootstrap/src/hios_fault_injection.c",2233,,da4a9d231fa46fc5b73da35c62bff19dc1ae33c9,NOT REVIEWED
 "bootstrap/src/hios_framebuffer.c",4394,,eb586a6f42ca2426a5396a7359fcf626fc4f556f,NOT REVIEWED
-"bootstrap/src/hios_process_manager.c",15680,,dece476127829b1de847bda5a0d72e4aa3f61a88,NOT REVIEWED
+"bootstrap/src/hios_process_manager.c",15680,400,dece476127829b1de847bda5a0d72e4aa3f61a88,PASS 1 - manual read; no sign-off
 "bootstrap/src/hios_rollback.c",7105,,7632d26f71e52cb1958697dc0b71338743b1a138,NOT REVIEWED
 "bootstrap/src/hios_supervisor_ipc.c",9130,,02be652fbb6cba6c6ab40fb1566299a065248989,NOT REVIEWED
 "bootstrap/src/main.c",436648,,4a839d62f2e57f07312b64bb8b1f6eb4aada20ac,NOT REVIEWED
@@ -218,7 +218,7 @@ path,bytes,line_count,blob_sha,audit_status
 "tests/c/hios_input_ps2_test.c",25884,,5a139eb80377d4e750b1d6c7daaebc32d3c8dfe2,NOT REVIEWED
 "tests/c/hios_input_test.c",7030,,aa7d348cd5e86853b0679b11ae1849560fb1a851,NOT REVIEWED
 "tests/c/hios_jbd2_test.c",47771,,3fb75cc3300f9428ac51ef6597094624aa9f8f38,NOT REVIEWED
-"tests/c/hios_process_manager_test.c",14414,,485935380e4bec8d811155102d3daa303d792a90,NOT REVIEWED
+"tests/c/hios_process_manager_test.c",14414,308,485935380e4bec8d811155102d3daa303d792a90,PASS 1 - manual read; no sign-off
 "tests/c/hios_resource_accounting_test.c",23799,,848796435bc14e1fe75b4c76165a389122a01ab6,NOT REVIEWED
 "tests/c/hios_rollback_test.c",17946,,848fb17ec3eb8879d649639f516dad642b51f95b,NOT REVIEWED
 "tests/c/hios_storage_mount_test.c",5910,,12215a33d4a90e007ee3712c3266faf29f959974,NOT REVIEWED
