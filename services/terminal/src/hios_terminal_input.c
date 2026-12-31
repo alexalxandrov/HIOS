@@ -25,12 +25,14 @@ static size_t encode(uint32_t cp, char out[4]) {
  out[2]=(char)(0x80u|((cp>>6u)&0x3fu)); out[3]=(char)(0x80u|(cp&0x3fu)); return 4u;
 }
 static size_t prev_boundary(const char *s,size_t p) {
- if (p==0u) return 0u; --p;
+ if (p==0u) return 0u;
+ --p;
  while (p>0u && (((unsigned char)s[p]&0xc0u)==0x80u)) --p;
  return p;
 }
 static size_t next_boundary(const char *s,size_t n,size_t p) {
- if (p>=n) return n; ++p;
+ if (p>=n) return n;
+ ++p;
  while (p<n && (((unsigned char)s[p]&0xc0u)==0x80u)) ++p;
  return p;
 }
@@ -62,12 +64,14 @@ static hios_terminal_editor_status_t insert(hios_terminal_line_editor_t *e,uint3
  e->history_position=UINT8_MAX; return HIOS_TERMINAL_EDITOR_OK;
 }
 static void erase_previous(hios_terminal_line_editor_t *e) {
- if (e->cursor==0u) return; const size_t start=prev_boundary(e->line,e->cursor);
+ if (e->cursor==0u) return;
+ const size_t start=prev_boundary(e->line,e->cursor);
  memmove(&e->line[start],&e->line[e->cursor],e->length-e->cursor+1u);
  e->length-=e->cursor-start; e->cursor=start; e->history_position=UINT8_MAX;
 }
 static void erase_next(hios_terminal_line_editor_t *e) {
- if (e->cursor>=e->length) return; const size_t end=next_boundary(e->line,e->length,e->cursor);
+ if (e->cursor>=e->length) return;
+ const size_t end=next_boundary(e->line,e->length,e->cursor);
  memmove(&e->line[e->cursor],&e->line[end],e->length-end+1u);
  e->length-=end-e->cursor; e->history_position=UINT8_MAX;
 }
@@ -125,7 +129,7 @@ hios_terminal_editor_status_t hios_terminal_line_editor_take_line(
  if(e==NULL||dst==NULL||length==NULL) return HIOS_TERMINAL_EDITOR_BAD_ARGUMENT;
  if(e->submitted==0u) return HIOS_TERMINAL_EDITOR_NOT_SUBMITTED;
  if(e->submitted!=1u||e->submitted_length>=HIOS_TERMINAL_LINE_CAPACITY||
-    e->submitted_line[e->submitted_length]!='\\0') return HIOS_TERMINAL_EDITOR_BAD_ARGUMENT;
+    e->submitted_line[e->submitted_length]!='\0') return HIOS_TERMINAL_EDITOR_BAD_ARGUMENT;
  if(cap<=e->submitted_length) return HIOS_TERMINAL_EDITOR_BUFFER_TOO_SMALL;
  memcpy(dst,e->submitted_line,e->submitted_length+1u); *length=e->submitted_length;
  e->submitted=0u; e->submitted_line[0]='\0'; e->submitted_length=0u; return HIOS_TERMINAL_EDITOR_OK;
