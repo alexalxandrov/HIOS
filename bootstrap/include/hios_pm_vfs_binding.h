@@ -64,6 +64,7 @@ typedef struct {
     uint64_t binding_generation;
     uint32_t app_id;
     uint32_t vfs_rights;
+    uint32_t endpoint_cnode_slot;
     uint32_t endpoint_cap_slot;
     uint32_t shared_page_owner_slot;
     uint32_t shared_page_service_slot;
@@ -96,6 +97,7 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_prepare(
     uint64_t instance_id,
     uint64_t process_generation,
     uint64_t trusted_endpoint_badge,
+    uint32_t endpoint_cnode_slot,
     uint32_t endpoint_cap_slot,
     uint32_t shared_page_owner_slot,
     uint32_t shared_page_service_slot,
