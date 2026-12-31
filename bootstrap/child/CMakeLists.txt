@@ -7,7 +7,7 @@
 set(CMAKE_C_LINK_EXECUTABLE
     "<CMAKE_C_COMPILER> <FLAGS> <CMAKE_C_LINK_FLAGS> <LINK_FLAGS> <OBJECTS> -Wl,--start-group -lgcc -lgcc_eh <LINK_LIBRARIES> -Wl,--end-group -o <TARGET>")
 
-add_executable(hios-child-payload payload.c hios_supervisor_state.c hios_vfs_service.c hios_fs_service.c hios_fs_service_proxy.c hios_block_service_tcb.c freestanding/string.c
+add_executable(hios-child-payload payload.c hios_supervisor_state.c hios_vfs_service.c hios_vfs_service_sessions.c hios_fs_service.c hios_fs_service_proxy.c hios_block_service_tcb.c freestanding/string.c
     ../../services/storage/src/hios_block_service.c
     ../../services/storage/src/hios_block.c
     ../../services/storage/src/hios_ext4.c
@@ -28,6 +28,7 @@ set_source_files_properties(
     payload.c
     hios_supervisor_state.c
     hios_vfs_service.c
+    hios_vfs_service_sessions.c
     hios_fs_service.c
     hios_fs_service_proxy.c
     hios_block_service_tcb.c
@@ -62,7 +63,7 @@ target_compile_definitions(hios-child-payload PRIVATE
     HIOS_VFS_NS_MAX_HANDLES=2u
     HIOS_VFS_NS_MAX_MOUNT_PATH=64u
     HIOS_VFS_BACKEND_DIR_STATE_BYTES=64u
-    HIOS_VFS_RPC_MAX_CLIENTS=2u)
+    HIOS_VFS_RPC_MAX_CLIENTS=8u)
 target_compile_options(hios-child-payload PRIVATE
     -Wall -Wextra -Werror
     -flto
