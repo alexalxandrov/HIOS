@@ -25,6 +25,7 @@ static int table_valid(const hios_vfs_service_session_table_t *table)
         if (record->active != 0u) {
             if (record->active != 1u || record->client_badge == 0u ||
                 record->session == 0u ||
+                record->generation != table->generation[i] ||
                 record->page_slot >= HIOS_VFS_SERVICE_SESSION_MAX_CLIENTS ||
                 record->shared_page == NULL ||
                 table->page_slots[record->page_slot] != record->shared_page)
@@ -136,7 +137,8 @@ hios_vfs_service_session_status_t hios_vfs_service_sessions_join(
             if (record->client_badge == requested_client_badge ||
                 record->page_slot == page_slot)
                 return HIOS_VFS_SERVICE_SESSION_CONFLICT;
-        } else if (free_record == HIOS_VFS_SERVICE_SESSION_MAX_CLIENTS) {
+        } else if (table->generation[i] != UINT64_MAX &&
+                   free_record == HIOS_VFS_SERVICE_SESSION_MAX_CLIENTS) {
             free_record = i;
         }
     }
