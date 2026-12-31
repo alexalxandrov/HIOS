@@ -81,6 +81,13 @@ else()
         -Oz -fomit-frame-pointer)
     message(STATUS "HIOS child profile: RELEASE (-Oz, assertions disabled)")
 endif()
+# Keep the added resident VFS control plane within the fixed 24-page RX
+# payload budget even in DEBUG builds. These two bounded dispatch units trade
+# frame-chain detail for size; the rest of the child retains the DEBUG profile.
+set_property(SOURCE
+    hios_vfs_service.c
+    hios_vfs_service_sessions.c
+    APPEND PROPERTY COMPILE_OPTIONS "-Oz" "-fomit-frame-pointer")
 target_link_options(hios-child-payload PRIVATE
     -flto -Oz
     -nostdlib -static -no-pie
