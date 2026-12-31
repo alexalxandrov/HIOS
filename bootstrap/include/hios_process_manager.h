@@ -17,24 +17,20 @@
 #define HIOS_PM_APP_SINGLE_INSTANCE  (1u << 1)
 #define HIOS_PM_APP_FLAGS_MASK       (HIOS_PM_APP_ENABLED | HIOS_PM_APP_SINGLE_INSTANCE)
 
-/* Keep PM manifest rights numerically ABI-compatible with VFS RPC rights. */
 #define HIOS_PM_VFS_RIGHT_STAT       (1u << 0)
 #define HIOS_PM_VFS_RIGHT_OPEN       (1u << 1)
 #define HIOS_PM_VFS_RIGHT_READ       (1u << 2)
 #define HIOS_PM_VFS_RIGHT_CLOSE      (1u << 3)
 #define HIOS_PM_VFS_RIGHT_OPENDIR    (1u << 4)
 #define HIOS_PM_VFS_RIGHT_READDIR    (1u << 5)
-#define HIOS_PM_VFS_RIGHT_CLOSEDIR   (1u << 6)
-#define HIOS_PM_VFS_RIGHT_CREATE     (1u << 7)
-#define HIOS_PM_VFS_RIGHT_MKDIR      (1u << 8)
-#define HIOS_PM_VFS_RIGHT_WRITE      (1u << 9)
-#define HIOS_PM_VFS_RIGHT_APPEND     (1u << 10)
-#define HIOS_PM_VFS_RIGHT_TRUNCATE   (1u << 11)
-#define HIOS_PM_VFS_RIGHT_RENAME     (1u << 12)
-#define HIOS_PM_VFS_RIGHT_UNLINK     (1u << 13)
-#define HIOS_PM_VFS_RIGHT_RMDIR      (1u << 14)
-#define HIOS_PM_VFS_RIGHT_SYNC       (1u << 15)
-#define HIOS_PM_VFS_RIGHT_MASK       ((1u << 16) - 1u)
+#define HIOS_PM_VFS_RIGHT_CREATE     (1u << 6)
+#define HIOS_PM_VFS_RIGHT_WRITE      (1u << 7)
+#define HIOS_PM_VFS_RIGHT_APPEND     (1u << 8)
+#define HIOS_PM_VFS_RIGHT_TRUNCATE   (1u << 9)
+#define HIOS_PM_VFS_RIGHT_RENAME     (1u << 10)
+#define HIOS_PM_VFS_RIGHT_UNLINK     (1u << 11)
+#define HIOS_PM_VFS_RIGHT_SYNC       (1u << 12)
+#define HIOS_PM_VFS_RIGHT_MASK       ((1u << 13) - 1u)
 #define HIOS_PM_VFS_RIGHTS_BASE      (HIOS_PM_VFS_RIGHT_STAT | HIOS_PM_VFS_RIGHT_OPEN | HIOS_PM_VFS_RIGHT_CLOSE)
 
 typedef enum {
@@ -109,7 +105,8 @@ typedef struct {
 } hios_pm_process_record_t;
 
 typedef struct {
-    const hios_pm_registry_t *registry;
+    hios_pm_app_manifest_t applications[HIOS_PM_MAX_APPLICATIONS];
+    size_t application_count;
     hios_pm_process_record_t instances[HIOS_PM_MAX_INSTANCES];
     uint64_t slot_generation[HIOS_PM_MAX_INSTANCES];
     uint64_t next_instance_id;
@@ -135,6 +132,9 @@ const hios_pm_app_manifest_t *hios_pm_registry_find(
 hios_pm_status_t hios_pm_manager_init(
     hios_pm_manager_t *manager,
     const hios_pm_registry_t *sealed_registry);
+
+const hios_pm_app_manifest_t *hios_pm_manager_find_app(
+    const hios_pm_manager_t *manager, uint32_t app_id);
 
 /* Reserves one metadata slot and enters VALIDATED; creates no kernel objects. */
 hios_pm_status_t hios_pm_manager_begin(
