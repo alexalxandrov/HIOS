@@ -76,12 +76,12 @@ def validate(data: bytes) -> dict[str, object]:
             raise ValueError("PT_LOAD file range invalid")
         if (p_memsz == 0 or p_vaddr < 0x00600000 or
                 p_vaddr >= 0x0061C000 or p_vaddr % 0x1000 != 0 or
-                p_vaddr + p_memsz > 0x0061B000):
+                p_vaddr + p_memsz > 0x0061C000):
             raise ValueError(
                 "PT_LOAD outside bounded child image window: "
                 f"index={i} vaddr=0x{p_vaddr:x} memsz=0x{p_memsz:x} "
                 f"filesz=0x{p_filesz:x} offset=0x{p_offset:x} "
-                f"flags=0x{p_flags:x} image_end=0x0061B000"
+                f"flags=0x{p_flags:x} image_end=0x0061C000"
             )
         if p_align != 0x1000 or p_offset % 0x1000 != 0:
             raise ValueError("PT_LOAD requires 4 KiB aligned file and virtual pages")
@@ -102,10 +102,10 @@ def validate(data: bytes) -> dict[str, object]:
     rx_pages = (rx.memsz + 0xFFF) // 0x1000
     if rx.vaddr != 0x00600000 or not 1 <= rx_pages <= 26:
         raise ValueError("RX PT_LOAD must occupy 1-26 pages at 0x00600000")
-    if ro_segments[0].vaddr != 0x0061B000 or ro_segments[0].memsz > 0x1000:
-        raise ValueError("RO PT_LOAD must be a single page at 0x00619000")
-    if rw_segments[0].vaddr != 0x0061A000 or rw_segments[0].memsz > 0x1000:
-        raise ValueError("RW PT_LOAD must be a single page at 0x0061A000")
+    if ro_segments[0].vaddr != 0x0061A000 or ro_segments[0].memsz > 0x1000:
+        raise ValueError("RO PT_LOAD must be a single page at 0x0061A000")
+    if rw_segments[0].vaddr != 0x0061B000 or rw_segments[0].memsz > 0x1000:
+        raise ValueError("RW PT_LOAD must be a single page at 0x0061B000")
     if stack_flags is None or stack_flags & PF_X:
         raise ValueError("missing non-executable GNU_STACK metadata")
 
