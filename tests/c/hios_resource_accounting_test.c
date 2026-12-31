@@ -421,6 +421,37 @@ int main(void)
               &ledger, HIOS_RESOURCE_SERVER_ID, HIOS_RESOURCE_TCB,
               &quota, &used, 0) == HIOS_RESOURCE_STATUS_BAD_ARGUMENT);
 
+    /* Query outputs must be pairwise disjoint and outside the ledger. */
+    quota = 21; used = 22; available = 23;
+    CHECK(hios_resource_query(
+              &ledger, HIOS_RESOURCE_SERVER_ID, HIOS_RESOURCE_TCB,
+              &quota, &quota, &available) == HIOS_RESOURCE_STATUS_BAD_ARGUMENT);
+    CHECK(quota == 21 && used == 22 && available == 23);
+    CHECK(hios_resource_query(
+              &ledger, HIOS_RESOURCE_SERVER_ID, HIOS_RESOURCE_TCB,
+              &quota, &used, &used) == HIOS_RESOURCE_STATUS_BAD_ARGUMENT);
+    CHECK(quota == 21 && used == 22 && available == 23);
+    {
+        const hios_resource_word_t saved =
+            ledger.services[0].quota[HIOS_RESOURCE_TCB];
+        CHECK(hios_resource_query(
+                  &ledger, HIOS_RESOURCE_SERVER_ID, HIOS_RESOURCE_TCB,
+                  &ledger.services[0].quota[HIOS_RESOURCE_TCB],
+                  &used, &available) == HIOS_RESOURCE_STATUS_BAD_ARGUMENT);
+        CHECK(ledger.services[0].quota[HIOS_RESOURCE_TCB] == saved);
+        CHECK(used == 22 && available == 23);
+    }
+    {
+        const hios_resource_word_t saved =
+            ledger.services[0].used[HIOS_RESOURCE_TCB];
+        CHECK(hios_resource_query(
+                  &ledger, HIOS_RESOURCE_SERVER_ID, HIOS_RESOURCE_TCB,
+                  &quota, &ledger.services[0].used[HIOS_RESOURCE_TCB],
+                  &available) == HIOS_RESOURCE_STATUS_BAD_ARGUMENT);
+        CHECK(ledger.services[0].used[HIOS_RESOURCE_TCB] == saved);
+        CHECK(quota == 21 && available == 23);
+    }
+
     /* Arithmetic overflow and release underflow preserve the ledger. */
     CHECK(hios_resource_set_quota(
               &ledger, HIOS_RESOURCE_SERVER_ID,

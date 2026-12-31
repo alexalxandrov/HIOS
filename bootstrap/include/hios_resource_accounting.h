@@ -30,7 +30,12 @@ _Static_assert(sizeof(hios_resource_word_t) == 8, "HIOS resource accounting requ
 #define HIOS_RESOURCE_STATUS_UNDERFLOW 6
 typedef struct { hios_resource_word_t quota[HIOS_RESOURCE_KIND_COUNT]; hios_resource_word_t used[HIOS_RESOURCE_KIND_COUNT]; } hios_resource_service_t;
 typedef struct { hios_resource_service_t services[HIOS_RESOURCE_MAX_SERVICES]; } hios_resource_ledger_t;
-/* Metadata only: caller must validate identity and hold actual allocation authority. */
+/*
+ * Metadata only: caller must validate identity and hold actual allocation
+ * authority. hios_resource_query requires three pairwise-disjoint output words
+ * that do not overlap the ledger; invalid aliasing returns BAD_ARGUMENT
+ * without modifying the ledger or any output.
+ */
 void hios_resource_ledger_init(hios_resource_ledger_t *ledger);
 int hios_resource_set_quota(hios_resource_ledger_t *ledger, hios_resource_word_t service_id, hios_resource_word_t kind, hios_resource_word_t quota);
 int hios_resource_reserve(hios_resource_ledger_t *ledger, hios_resource_word_t service_id, hios_resource_word_t kind, hios_resource_word_t amount);

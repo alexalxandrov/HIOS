@@ -1,5 +1,17 @@
 /* Fixed-size per-service resource accounting metadata. SPDX-License-Identifier: MIT. */
 #include "hios_resource_accounting.h"
+#include <stddef.h>
+#include <stdint.h>
+
+static int ranges_overlap(const void *a_ptr, size_t a_bytes,
+                          const void *b_ptr, size_t b_bytes)
+{
+    const uintptr_t a = (uintptr_t)a_ptr;
+    const uintptr_t b = (uintptr_t)b_ptr;
+    if (a_bytes == 0u || b_bytes == 0u) return 0;
+    if (a_bytes > UINTPTR_MAX - a || b_bytes > UINTPTR_MAX - b) return 1;
+    return a < b + b_bytes && b < a + a_bytes;
+}
 #define HIOS_RESOURCE_WORD_MAX (~(hios_resource_word_t)0)
 static hios_resource_service_t *find_service(hios_resource_ledger_t *ledger, hios_resource_word_t id) {
     if (id == HIOS_RESOURCE_SERVER_ID) return &ledger->services[0];
@@ -67,10 +79,22 @@ int hios_resource_release(hios_resource_ledger_t *ledger, hios_resource_word_t s
     return HIOS_RESOURCE_STATUS_OK;
 }
 int hios_resource_query(const hios_resource_ledger_t *ledger, hios_resource_word_t service_id, hios_resource_word_t kind, hios_resource_word_t *quota, hios_resource_word_t *used, hios_resource_word_t *available) {
-    if (!ledger || !quota || !used || !available) return HIOS_RESOURCE_STATUS_BAD_ARGUMENT;
+    if (!ledger || !quota || !used || !available)
+        return HIOS_RESOURCE_STATUS_BAD_ARGUMENT;
+    if (ranges_overlap(ledger, sizeof(*ledger), quota, sizeof(*quota)) ||
+        ranges_overlap(ledger, sizeof(*ledger), used, sizeof(*used)) ||
+        ranges_overlap(ledger, sizeof(*ledger), available, sizeof(*available)) ||
+        ranges_overlap(quota, sizeof(*quota), used, sizeof(*used)) ||
+        ranges_overlap(quota, sizeof(*quota), available, sizeof(*available)) ||
+        ranges_overlap(used, sizeof(*used), available, sizeof(*available)))
+        return HIOS_RESOURCE_STATUS_BAD_ARGUMENT;
     int status = validate(service_id, kind);
     if (status != HIOS_RESOURCE_STATUS_OK) return status;
     const hios_resource_service_t *service = find_service_const(ledger, service_id);
-    *quota = service->quota[kind]; *used = service->used[kind]; *available = service->quota[kind] - service->used[kind];
+    const hios_resource_word_t quota_value = service->quota[kind];
+    const hios_resource_word_t used_value = service->used[kind];
+    *quota = quota_value;
+    *used = used_value;
+    *available = quota_value - used_value;
     return HIOS_RESOURCE_STATUS_OK;
 }
