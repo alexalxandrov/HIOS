@@ -12,12 +12,12 @@ The repository is now audited against the exact post-PR-#133 `main` tree. No aud
 
 | Coverage state | Files | Lines |
 |---|---:|---:|
-| Complete-file review | 72 | 22,044 |
+| Complete-file review | 75 | 22,243 |
 | Partial-range review | 8 | 7,662 |
-| NOT REVIEWED | 187 | — |
+| NOT REVIEWED | 184 | — |
 | FIX VERIFIED | 0 | 0 |
 | AUDIT COMPLETE | 0 | 0 |
-| **Candidate inventory** | **267** | **29,706 inspected** |
+| **Candidate inventory** | **267** | **29,905 inspected** |
 
 The inventory contains 267 source/build/test/CI/import candidates (3,747,412 bytes) and is pinned to exact current-baseline blob SHAs. It carries forward earlier review evidence only where the exact file blob is unchanged. The PR #133-changed files were reviewed again; one new memmove test was added to the candidate set. The coverage CSV is duplicate-free and its path set matches the refreshed inventory.
 
@@ -35,6 +35,12 @@ All three findings remain open in the security register pending verification by 
 ## Stage-1 desktop renderer review
 
 The complete 1,557-line `bootstrap/src/hios_desktop_boot.c` was reviewed at the current baseline. Bounds and lifecycle paths checked include 16.16 pointer movement, framebuffer dimensions/stride, software workspace and dock-underlay sizes, cursor backup indexing, window drag clipping, partial redraw regions, and the RGBX/BGRX in-place scanout conversion. No separate memory-safety finding was confirmed in this file. This was source review only; no new test run was performed in this checkpoint.
+
+## Storage API and filesystem alias review
+
+Reviewed the complete ext2 (628 lines), GPT (304), FatFs (280), block (53) and GPT→ext2 bridge implementations, the public headers, the FatFs internal binding, and the ext2/GPT-to-ext2/FatFs integration tests. The existing **HIOS-AUDIT-STORAGE-ALIAS-001 (Low, OPEN)** is confirmed. In particular, ext2 file reads could pass overlapping scratch/destination ranges to `memcpy`; FatFs `dir_open` clears its output handle before opening and could erase mounted volume state if aliased; and other result/workspace/device descriptor boundaries were not consistently rejected.
+
+[PR #138](https://github.com/alexalxandrov/HIOS/pull/138) proposes overflow-safe range checks across block, GPT, storage bridge, ext2 and FatFs APIs, public buffer contracts, and negative regression tests. PR #138 is open and unmerged; its newest CI run is in progress. This is not FIX VERIFIED. The extent of a block-device callback's opaque `context` cannot be validated by these API contracts.
 
 ## Build-provenance, ELF and UEFI verifier review
 
@@ -71,7 +77,7 @@ The prior findings register is carried forward, with two new current-baseline fi
 - permanent app-facing VFS/process lifecycle and a complete installed filesystem image;
 - DMA/IOMMU/MSI-X interrupt remapping, signed updates, Secure Boot/TPM and physical Target 001 qualification.
 
-No Critical/High issue was recorded in the reviewed slices. This is not a conclusion about the 187 files not reviewed.
+No Critical/High issue was recorded in the reviewed slices. This is not a conclusion about the 184 files not reviewed.
 
 ## Method and limitations
 
