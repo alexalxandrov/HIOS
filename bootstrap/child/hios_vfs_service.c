@@ -446,6 +446,8 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
     };
     hios_vfs_service_shared_pages[0] = shared[0];
     hios_vfs_service_shared_pages[1] = shared[1];
+    shared[0]->page_cookie = UINT64_C(0x564653434c493031);
+    shared[1]->page_cookie = UINT64_C(0x564653434c493032);
     for (size_t i = 0; i < HIOS_VFS_SERVICE_CLIENTS; ++i) {
         shared[i]->transport_status = 0;
         __asm__ volatile("mfence" ::: "memory");
