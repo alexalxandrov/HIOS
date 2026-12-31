@@ -104,13 +104,14 @@ static int setup(
     hios_vfs_namespace_t *ns,
     hios_vfs_mount_id_t *mount_id,
     hios_vfs_rpc_server_t *server,
+    hios_vfs_rpc_scope_store_t *scope_store,
     hios_vfs_rpc_session_t *session,
     hios_vfs_rpc_shared_page_t *page)
 {
     hios_vfs_namespace_init(ns);
     if (hios_vfs_namespace_mount(ns, "/", 1u, &fixture_ops, fixture,
                                  mount_id) != HIOS_VFS_OK ||
-        hios_vfs_rpc_server_init(server, ns) != HIOS_VFS_RPC_OK ||
+        hios_vfs_rpc_server_init(server, ns, scope_store) != HIOS_VFS_RPC_OK ||
         hios_vfs_rpc_grant_client(
             server, TEST_BADGE,
             HIOS_VFS_RPC_RIGHT_STAT | HIOS_VFS_RPC_RIGHT_OPEN |
@@ -138,6 +139,7 @@ static int test_seL4_rpc_round_trip(void)
     hios_vfs_namespace_t ns;
     hios_vfs_mount_id_t mount_id = 0u;
     hios_vfs_rpc_server_t server;
+    hios_vfs_rpc_scope_store_t scope_store;
     hios_vfs_rpc_session_t session = 0u;
     hios_vfs_rpc_shared_page_t page;
     hios_vfs_rpc_sel4_transport_t transport;
@@ -148,7 +150,7 @@ static int test_seL4_rpc_round_trip(void)
     char buffer[8] = {0};
     size_t bytes_read = 0u;
 
-    CHECK(setup(&fixture, &ns, &mount_id, &server, &session, &page) == 0);
+    CHECK(setup(&fixture, &ns, &mount_id, &server, &scope_store, &session, &page) == 0);
     CHECK(hios_vfs_rpc_sel4_client_init(
         &client, &transport, TEST_ENDPOINT, &page) == HIOS_VFS_RPC_OK);
     CHECK(transport.session == session && transport.page_cookie == TEST_COOKIE);
@@ -183,6 +185,7 @@ static int test_bad_reply_and_stale_page_fail_closed(void)
     hios_vfs_namespace_t ns;
     hios_vfs_mount_id_t mount_id = 0u;
     hios_vfs_rpc_server_t server;
+    hios_vfs_rpc_scope_store_t scope_store;
     hios_vfs_rpc_session_t session = 0u;
     hios_vfs_rpc_shared_page_t page;
     hios_vfs_rpc_sel4_transport_t transport;
@@ -190,7 +193,7 @@ static int test_bad_reply_and_stale_page_fail_closed(void)
     hios_vfs_node_t node = {0};
     hios_vfs_status_t operation_status = HIOS_VFS_IO_ERROR;
 
-    CHECK(setup(&fixture, &ns, &mount_id, &server, &session, &page) == 0);
+    CHECK(setup(&fixture, &ns, &mount_id, &server, &scope_store, &session, &page) == 0);
     CHECK(hios_vfs_rpc_sel4_client_init(
         &client, &transport, TEST_ENDPOINT, &page) == HIOS_VFS_RPC_OK);
     fake_bad_reply = 1u;
