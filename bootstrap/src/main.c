@@ -2498,6 +2498,12 @@ enum {
     HIOS_SVC_PRIVATE_IO
 };
 
+_Static_assert(HIOS_SERVICE_SERVER_SLOT_COUNT >
+               HIOS_SVC_PRIVATE_WORKSPACE,
+               "server root-slot range must include a private VFS client page");
+_Static_assert(HIOS_SERVICE_CLIENT_SLOT_COUNT >
+               HIOS_SVC_PRIVATE_WORKSPACE,
+               "client root-slot range must include a private VFS client page");
 _Static_assert(HIOS_FS_WRITER_WORKSPACE_FIRST_SLOT > HIOS_SVC_PRIVATE_IO,
                "FS writer workspace must not alias the VFS recovery IO frame");
 
