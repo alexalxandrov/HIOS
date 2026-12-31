@@ -114,8 +114,9 @@ The existing 32-entry UI-independent file-manager model may be reused, but it is
 
 ## 7. Implementation stages and acceptance
 
-### PM-0 — control-plane inventory and contract
-Map the current ELF loader, child service construction, resource ledger, Supervisor rollback, VFS service and shell launch events. Record ownership of each capability and every failure/rollback edge. No public ABI is frozen.
+### PM-0 — control-plane inventory and contract — COMPLETE (2026-12-31)
+
+The inventory is recorded in [FS-09 PM-0 control-plane inventory](HIOS-FS-09-PM-0-INVENTORY-20261231.md). It maps the single embedded child ELF, `hios_service_context_t`, root-task TCB/CSpace/VSpace construction, the fixed two-client VFS badge/page setup, the service Supervisor/resource registries, rollback journal and desktop launch-request producer. It confirms there is no application registry or APP_LAUNCH_REQUESTED process-creation consumer yet. This closes only the PM-0 inventory deliverable; no application runtime or public ABI is implied.
 
 ### PM-1 — static registry and process records
 Add a fixed trusted app registry, process instance table, generation/state validation and bounded resource policy. Host tests cover malformed IDs, disabled entries, duplicate policy, exhausted capacity and stale generations.
