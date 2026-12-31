@@ -1,5 +1,6 @@
 /* Trusted static native-app catalog and bounded process-instance ledger. SPDX-License-Identifier: MIT. */
 #include "hios_process_manager.h"
+#include "hios_sha256.h"
 
 #include <string.h>
 
@@ -67,7 +68,7 @@ static int mount_scope_valid(const char scope[HIOS_PM_MOUNT_SCOPE_BYTES])
     return 1;
 }
 
-static int manifest_valid(const hios_pm_app_manifest_t *app)
+static int manifest_shape_valid(const hios_pm_app_manifest_t *app)
 {
     if (app == NULL || app->app_id == 0u ||
         app->source_component_id == 0u ||
@@ -82,11 +83,6 @@ static int manifest_valid(const hios_pm_app_manifest_t *app)
 
     if ((app->flags & HIOS_PM_APP_SINGLE_INSTANCE) != 0u &&
         app->max_instances != 1u) return 0;
-
-    uint8_t digest_nonzero = 0u;
-    for (size_t i = 0u; i < HIOS_PM_IMAGE_SHA256_BYTES; ++i)
-        digest_nonzero |= app->image_sha256[i];
-    if (digest_nonzero == 0u) return 0;
 
     if (app->vfs_rights & ~HIOS_PM_VFS_RIGHT_MASK) return 0;
     if (app->resource_quota[HIOS_RESOURCE_TCB] != 1u ||
@@ -106,6 +102,20 @@ static int manifest_valid(const hios_pm_app_manifest_t *app)
                                 sizeof(app->mount_scope)) != 0u) return 0;
     }
     return 1;
+}
+
+static int manifest_valid(const hios_pm_app_manifest_t *app)
+{
+    if (!manifest_shape_valid(app)) return 0;
+    uint8_t actual_digest[HIOS_SHA256_DIGEST_BYTES];
+    if (hios_sha256_digest(app->image_bytes, app->image_size,
+                           actual_digest) != 0)
+        return 0;
+    uint8_t difference = 0u;
+    for (size_t i = 0u; i < HIOS_PM_IMAGE_SHA256_BYTES; ++i)
+        difference |= (uint8_t)(actual_digest[i] ^ app->image_sha256[i]);
+    memset(actual_digest, 0, sizeof(actual_digest));
+    return difference == 0u;
 }
 
 static const hios_pm_app_manifest_t *find_app(
@@ -149,7 +159,7 @@ static int manager_valid(const hios_pm_manager_t *manager)
         manager->application_count > HIOS_PM_MAX_APPLICATIONS)
         return 0;
     for (size_t i = 0u; i < manager->application_count; ++i) {
-        if (!manifest_valid(&manager->applications[i])) return 0;
+        if (!manifest_shape_valid(&manager->applications[i])) return 0;
         for (size_t j = 0u; j < i; ++j) {
             if (manager->applications[j].app_id ==
                 manager->applications[i].app_id) return 0;
@@ -276,6 +286,9 @@ static hios_pm_status_t pm_manager_begin_locked(
     if (app == NULL) return HIOS_PM_APP_NOT_FOUND;
     if ((app->flags & HIOS_PM_APP_ENABLED) == 0u)
         return HIOS_PM_APP_DISABLED;
+    /* Re-hash immediately before each launch, not on every manager query. */
+    if (!manifest_valid(app))
+        return HIOS_PM_BAD_CATALOG;
     if (manager->next_instance_id == 0u)
         return HIOS_PM_ID_EXHAUSTED;
 

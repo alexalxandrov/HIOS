@@ -122,7 +122,8 @@ typedef struct {
 /*
  * Build a sealed catalog from a compile-time trusted manifest array.
  * This API is not a runtime package/path loader. The caller must provide
- * immutable image bytes and a separately established digest/provenance.
+ * image bytes and their SHA-256 digest; the registry and manager independently
+ * recompute SHA-256 when accepting the manifest snapshot.
  */
 hios_pm_status_t hios_pm_registry_init(
     hios_pm_registry_t *registry,
