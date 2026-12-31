@@ -47,7 +47,7 @@ typedef struct {
     uint64_t request_deadline_ticks;
     uint64_t response_sequence;
     uint64_t response_generation;
-    uint64_t response_ticks;
+    uint64_t response_reserved;
     uint32_t request_state;
     uint32_t quarantined;
     uint32_t quarantine_reason;
