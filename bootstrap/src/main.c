@@ -39,7 +39,12 @@
 #include "hios_pm_vfs_binding.h"
 #include "hios_child_payload_identity.h"
 #include "hios_file_manager_snapshot.h"
+#include "hios_file_manager_command.h"
 #include <sel4runtime.h>
+
+#ifndef HIOS_FILE_MANAGER_AUTOMATED_TEST
+#define HIOS_FILE_MANAGER_AUTOMATED_TEST 0
+#endif
 
 _Static_assert(HIOS_PM_VFS_RIGHT_MASK == HIOS_VFS_RPC_RIGHT_ALL,
                "PM manifest rights must exactly match VFS RPC rights");
@@ -2100,6 +2105,77 @@ static void hios_input_i8042_poll_once(void)
         printf("HIOS_INPUT_I8042_POLL_ERROR status=%d consumed=%zu\n",
                (int)status, consumed);
     }
+}
+
+
+static int hios_file_manager_snapshot_validate(
+    const hios_file_manager_snapshot_t *snapshot,
+    uint32_t app_id, uint64_t instance_id, uint64_t generation)
+{
+    if (snapshot == NULL ||
+        snapshot->magic != HIOS_FILE_MANAGER_SNAPSHOT_MAGIC ||
+        snapshot->version != HIOS_FILE_MANAGER_SNAPSHOT_VERSION ||
+        snapshot->struct_size != sizeof(*snapshot) ||
+        snapshot->app_id != app_id ||
+        snapshot->instance_id != instance_id ||
+        snapshot->generation != generation ||
+        snapshot->rpc_status != 0 || snapshot->fs_status != 0 ||
+        snapshot->entry_count > HIOS_FILE_MANAGER_SNAPSHOT_MAX_ENTRIES ||
+        snapshot->truncated > 1u ||
+        snapshot->path_length == 0u ||
+        snapshot->path_length > HIOS_FILE_MANAGER_SNAPSHOT_PATH_BYTES ||
+        snapshot->current_path[0] != '/' ||
+        snapshot->current_path[snapshot->path_length] != '\0' ||
+        memchr(snapshot->current_path, '\0', snapshot->path_length) != NULL)
+        return -1;
+    for (uint32_t i = 0u; i < snapshot->entry_count; ++i) {
+        const hios_file_manager_snapshot_entry_t *entry =
+            &snapshot->entries[i];
+        if (entry->name_length == 0u ||
+            entry->name_length >= HIOS_FILE_MANAGER_SNAPSHOT_NAME_BYTES ||
+            entry->name[entry->name_length] != '\0' ||
+            memchr(entry->name, '\0', entry->name_length) != NULL ||
+            memchr(entry->name, '/', entry->name_length) != NULL ||
+            (entry->node_type != HIOS_FILE_MANAGER_NODE_REGULAR &&
+             entry->node_type != HIOS_FILE_MANAGER_NODE_DIRECTORY) ||
+            (entry->name_length == 1u && entry->name[0] == '.') ||
+            (entry->name_length == 2u && entry->name[0] == '.' &&
+             entry->name[1] == '.'))
+            return -1;
+    }
+    return 0;
+}
+
+static int hios_file_manager_publish_command(
+    volatile hios_file_manager_command_t *mailbox,
+    uint32_t app_id, uint64_t instance_id, uint64_t generation,
+    uint64_t sequence, uint32_t opcode, uint32_t selected_index)
+{
+    if (mailbox == NULL || sequence == 0u ||
+        opcode < HIOS_FILE_MANAGER_COMMAND_REFRESH ||
+        opcode > HIOS_FILE_MANAGER_COMMAND_EXIT ||
+        mailbox->magic != HIOS_FILE_MANAGER_COMMAND_MAGIC ||
+        mailbox->version != HIOS_FILE_MANAGER_COMMAND_VERSION ||
+        mailbox->struct_size != sizeof(*mailbox) ||
+        mailbox->app_id != app_id ||
+        mailbox->instance_id != instance_id ||
+        mailbox->generation != generation)
+        return -1;
+    const uint64_t request_sequence = __atomic_load_n(
+        &mailbox->request_sequence, __ATOMIC_ACQUIRE);
+    const uint64_t response_sequence = __atomic_load_n(
+        &mailbox->response_sequence, __ATOMIC_ACQUIRE);
+    if (request_sequence != response_sequence ||
+        sequence <= response_sequence)
+        return -1;
+    mailbox->opcode = opcode;
+    mailbox->selected_index = selected_index;
+    mailbox->payload_length = 0u;
+    mailbox->bytes_transferred = 0u;
+    memset((void *)mailbox->payload, 0,
+           HIOS_FILE_MANAGER_COMMAND_PAYLOAD_BYTES);
+    __atomic_store_n(&mailbox->request_sequence, sequence, __ATOMIC_RELEASE);
+    return 0;
 }
 
 static int run_retype_experiment(const seL4_BootInfo *bootinfo, seL4_CPtr *endpoint_out, seL4_CPtr *endpoint_source_out)
