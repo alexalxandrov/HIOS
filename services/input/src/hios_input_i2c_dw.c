@@ -376,31 +376,6 @@ static hios_input_i2c_dw_status_t wait_stop(
     return HIOS_I2C_DW_TIMEOUT;
 }
 
-static hios_input_i2c_dw_status_t wait_stop(
-    hios_i2c_dw_pio_t *controller,
-    uint32_t *budget)
-{
-    while (*budget != 0u) {
-        hios_input_i2c_dw_status_t result = check_abort(controller, budget);
-        if (result != HIOS_I2C_DW_OK)
-            return result;
-
-        uint32_t raw = 0u;
-        result = read_register(
-            controller, HIOS_I2C_DW_REG_RAW_INTR_STAT, &raw, budget);
-        if (result != HIOS_I2C_DW_OK)
-            return result;
-
-        if ((raw & HIOS_I2C_DW_RAW_STOP_DET) != 0u) {
-            uint32_t ignored = 0u;
-            return read_register(
-                controller, HIOS_I2C_DW_REG_CLR_STOP_DET,
-                &ignored, budget);
-        }
-    }
-    return HIOS_I2C_DW_TIMEOUT;
-}
-
 static int abort_status_is_acknowledged(hios_input_i2c_dw_status_t status)
 {
     return status == HIOS_I2C_DW_CONTROLLER_ABORT ||
