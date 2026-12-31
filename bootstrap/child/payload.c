@@ -82,7 +82,9 @@ static int hios_service_validate_cspace(seL4_Word notification_tag,
         const seL4_Uint32 expected =
             (slot >= 1 && slot <= 4) ? 4u :
             (slot == 5) ? (seL4_Uint32)notification_tag :
-            (slot == 6 && expect_vfs_endpoint != 0) ? 4u : 0u;
+            (slot == 6 && expect_vfs_endpoint != 0) ? 4u :
+            ((slot == 7u || slot == 8u) && expect_vfs_endpoint != 0)
+                ? (seL4_Uint32)notification_tag : 0u;
         if (actual != expected) {
             return -1;
         }
@@ -244,6 +246,130 @@ static void hios_service_server(seL4_Word generation, seL4_Word flags)
     }
 }
 
+static uint64_t hios_vfs_client_read_tsc(void)
+{
+    unsigned int low = 0u, high = 0u;
+    __asm__ volatile("lfence\\n\\trdtsc\\n\\tlfence"
+                     : "=a"(low), "=d"(high) : : "memory");
+    return ((uint64_t)high << 32) | low;
+}
+
+/*
+ * Publish a shared-page request and wake the VFS service through a
+ * non-blocking Notification signal. Each client waits on its own response
+ * Notification; timeout permanently quarantines this page for its lifetime.
+ * The enclosing client TCB must be torn down before a replacement page or
+ * capability is granted.
+ */
+static int hios_vfs_rpc_client_exchange(
+    hios_vfs_rpc_shared_page_t *shared,
+    hios_vfs_rpc_status_t expected_transport)
+{
+    if (shared == NULL || shared->service_generation == 0u ||
+        shared->request_state != HIOS_VFS_RPC_REQUEST_IDLE ||
+        shared->quarantined != 0u)
+        return -330;
+
+    const uint64_t generation = shared->service_generation;
+    if (shared->request_sequence == UINT64_MAX) {
+        shared->quarantined = 1u;
+        shared->quarantine_reason = (uint32_t)(-HIOS_VFS_RPC_SEQUENCE_EXHAUSTED);
+        __asm__ volatile("mfence" ::: "memory");
+        return -331;
+    }
+
+    const uint64_t request_sequence = shared->request_sequence + 1u;
+    const uint64_t start_ticks = hios_vfs_client_read_tsc();
+    const uint64_t deadline_ticks = start_ticks + HIOS_VFS_RPC_TIMEOUT_TICKS;
+    const seL4_Word expected_reply_badge =
+        shared->page_cookie == HIOS_VFS_CLIENT_PAGE_COOKIE_1
+            ? (seL4_Word)HIOS_VFS_RPC_REPLY_BADGE_CLIENT_1
+            : shared->page_cookie == HIOS_VFS_CLIENT_PAGE_COOKIE_2
+                ? (seL4_Word)HIOS_VFS_RPC_REPLY_BADGE_CLIENT_2 : 0u;
+    if (expected_reply_badge == 0u) return -332;
+
+    shared->transport_status = (int32_t)HIOS_VFS_RPC_BAD_ENVELOPE;
+    shared->request_sequence = request_sequence;
+    shared->request_generation = generation;
+    shared->request_deadline_ticks = deadline_ticks;
+    shared->request_state = HIOS_VFS_RPC_REQUEST_PUBLISHED;
+    __asm__ volatile("mfence" ::: "memory");
+
+    /* Notification signal is non-blocking; the VFS server drains queued pages. */
+    seL4_Signal(8);
+
+    for (uint64_t poll = 0u; poll < HIOS_VFS_RPC_MAX_POLLS; ++poll) {
+        seL4_Word badge = 0u;
+        (void)seL4_Poll(7, &badge);
+        if (badge != 0u) {
+            __asm__ volatile("mfence" ::: "memory");
+            if (badge != expected_reply_badge ||
+                shared->service_generation != generation ||
+                shared->response_generation != generation ||
+                shared->response_sequence != request_sequence ||
+                shared->response_ticks == 0u ||
+                (uint64_t)(shared->response_ticks - start_ticks) >=
+                    HIOS_VFS_RPC_TIMEOUT_TICKS) {
+                shared->request_state = HIOS_VFS_RPC_REQUEST_TIMED_OUT;
+                shared->quarantined = 1u;
+                shared->quarantine_reason =
+                    (uint32_t)(-HIOS_VFS_RPC_STALE_RESPONSE);
+                __asm__ volatile("mfence" ::: "memory");
+                return -333;
+            }
+
+            const int32_t status = shared->transport_status;
+            if (status != (int32_t)expected_transport) {
+                shared->request_state = HIOS_VFS_RPC_REQUEST_IDLE;
+                __asm__ volatile("mfence" ::: "memory");
+                return -334;
+            }
+            if (shared->response.magic != HIOS_VFS_RPC_MAGIC ||
+                shared->response.version != HIOS_VFS_RPC_VERSION ||
+                shared->response.sequence == 0u) {
+                shared->request_state = HIOS_VFS_RPC_REQUEST_TIMED_OUT;
+                shared->quarantined = 1u;
+                shared->quarantine_reason =
+                    (uint32_t)(-HIOS_VFS_RPC_STALE_RESPONSE);
+                __asm__ volatile("mfence" ::: "memory");
+                return -335;
+            }
+            shared->request_state = HIOS_VFS_RPC_REQUEST_IDLE;
+            __asm__ volatile("mfence" ::: "memory");
+            return 0;
+        }
+
+        if (shared->service_generation != generation ||
+            shared->reserved != HIOS_VFS_RPC_SERVER_ACTIVE_MARKER) {
+            shared->request_state = HIOS_VFS_RPC_REQUEST_TIMED_OUT;
+            shared->quarantined = 1u;
+            shared->quarantine_reason =
+                (uint32_t)(-HIOS_VFS_RPC_STALE_RESPONSE);
+            __asm__ volatile("mfence" ::: "memory");
+            return -336;
+        }
+
+        if ((uint64_t)(hios_vfs_client_read_tsc() - start_ticks) >=
+            HIOS_VFS_RPC_TIMEOUT_TICKS) {
+            shared->request_state = HIOS_VFS_RPC_REQUEST_TIMED_OUT;
+            shared->quarantined = 1u;
+            shared->quarantine_reason = (uint32_t)(-HIOS_VFS_RPC_TIMEOUT);
+            __asm__ volatile("mfence" ::: "memory");
+            hios_service_status_send(HIOS_SERVICE_ROLE_CLIENT, generation,
+                                     HIOS_SERVICE_STATUS_BAD_MESSAGE,
+                                     (seL4_Word)(-HIOS_VFS_RPC_TIMEOUT));
+            return -337;
+        }
+        seL4_Yield();
+    }
+
+    shared->request_state = HIOS_VFS_RPC_REQUEST_TIMED_OUT;
+    shared->quarantined = 1u;
+    shared->quarantine_reason = (uint32_t)(-HIOS_VFS_RPC_TIMEOUT);
+    __asm__ volatile("mfence" ::: "memory");
+    return -338;
+}
+
 __attribute__((noinline)) static int hios_vfs_rpc_client_data_call(
     hios_vfs_rpc_shared_page_t *shared, uint64_t sequence,
     hios_vfs_rpc_opcode_t opcode, const char *path, size_t path_length,
@@ -271,24 +397,10 @@ __attribute__((noinline)) static int hios_vfs_rpc_client_data_call(
         memcpy(request->path, path, path_length);
     if (data_length != 0u)
         memcpy(request->data, data, data_length);
-    shared->transport_status = (int32_t)HIOS_VFS_RPC_BAD_ARGUMENT;
-    __asm__ volatile("mfence" ::: "memory");
-    shared->legacy[5] = UINT64_C(0x100000000) | sequence;
-    __asm__ volatile("mfence" ::: "memory");
-    const seL4_MessageInfo_t reply = seL4_CallWithMRs(
-        6, seL4_MessageInfo_new(
-            HIOS_VFS_RPC_ENDPOINT_REQUEST_LABEL, 0, 0, 0),
-        seL4_Null, seL4_Null, seL4_Null, seL4_Null);
-    shared->legacy[5] = UINT64_C(0x200000000) | sequence;
-    __asm__ volatile("mfence" ::: "memory");
-    if (seL4_MessageInfo_get_label(reply) != HIOS_VFS_RPC_ENDPOINT_REPLY_LABEL ||
-        seL4_MessageInfo_get_length(reply) != 0u ||
-        seL4_MessageInfo_get_extraCaps(reply) != 0u ||
-        shared->transport_status != (int32_t)expected_transport ||
-        shared->response.magic != HIOS_VFS_RPC_MAGIC ||
-        shared->response.version != HIOS_VFS_RPC_VERSION ||
-        shared->response.sequence != sequence)
-        return -321;
+    const int exchanged =
+        hios_vfs_rpc_client_exchange(shared, expected_transport);
+    if (exchanged != 0) return -321 + exchanged;
+    if (shared->response.sequence != sequence) return -321;
     return 0;
 }
 
@@ -322,35 +434,10 @@ __attribute__((noinline)) static int hios_vfs_rpc_client_call(
     for (size_t i = 0; i < path_length; ++i)
         request->path[i] = (uint8_t)path[i];
 
-    shared->transport_status = (int32_t)HIOS_VFS_RPC_BAD_ARGUMENT;
-    __asm__ volatile("mfence" ::: "memory");
-    /*
-     * Call stores a one-shot reply capability in the root task. The server
-     * replies through that kernel capability, avoiding a second blocking
-     * endpoint send/receive pair.
-     */
-    shared->legacy[5] = UINT64_C(0x100000000) | sequence;
-    __asm__ volatile("mfence" ::: "memory");
-    const seL4_MessageInfo_t reply = seL4_CallWithMRs(
-        6, seL4_MessageInfo_new(
-            HIOS_VFS_RPC_ENDPOINT_REQUEST_LABEL, 0, 0, 0),
-        seL4_Null, seL4_Null, seL4_Null, seL4_Null);
-    shared->legacy[5] = UINT64_C(0x200000000) | sequence;
-    __asm__ volatile("mfence" ::: "memory");
-    if (seL4_MessageInfo_get_label(reply) != HIOS_VFS_RPC_ENDPOINT_REPLY_LABEL)
-        return -301;
-    if (seL4_MessageInfo_get_length(reply) != 0 ||
-        seL4_MessageInfo_get_extraCaps(reply) != 0)
-        return -302;
-    if (shared->transport_status != (int32_t)expected_transport)
-        return -303;
-    if (shared->response.magic != HIOS_VFS_RPC_MAGIC)
-        return -304;
-    if (shared->response.version != HIOS_VFS_RPC_VERSION)
-        return -305;
-    if (shared->response.sequence != sequence)
-        return -306;
-    return 0;
+    const int exchanged =
+        hios_vfs_rpc_client_exchange(shared, expected_transport);
+    if (exchanged != 0) return -301 + exchanged;
+    return shared->response.sequence == sequence ? 0 : -306;
 }
 
 static int hios_vfs_rpc_client_rename_call(
@@ -378,22 +465,10 @@ static int hios_vfs_rpc_client_rename_call(
     request->path2_length = (uint32_t)new_length;
     memcpy(request->path, old_path, old_length);
     memcpy(request->path2, new_path, new_length);
-    shared->transport_status = (int32_t)HIOS_VFS_RPC_BAD_ARGUMENT;
-    __asm__ volatile("mfence" ::: "memory");
-    const seL4_MessageInfo_t reply = seL4_CallWithMRs(
-        6, seL4_MessageInfo_new(
-            HIOS_VFS_RPC_ENDPOINT_REQUEST_LABEL, 0, 0, 0),
-        seL4_Null, seL4_Null, seL4_Null, seL4_Null);
-    __asm__ volatile("mfence" ::: "memory");
-    if (seL4_MessageInfo_get_label(reply) != HIOS_VFS_RPC_ENDPOINT_REPLY_LABEL ||
-        seL4_MessageInfo_get_length(reply) != 0u ||
-        seL4_MessageInfo_get_extraCaps(reply) != 0u ||
-        shared->transport_status != (int32_t)expected_transport ||
-        shared->response.magic != HIOS_VFS_RPC_MAGIC ||
-        shared->response.version != HIOS_VFS_RPC_VERSION ||
-        shared->response.sequence != sequence)
-        return -309;
-    return 0;
+    const int exchanged =
+        hios_vfs_rpc_client_exchange(shared, expected_transport);
+    if (exchanged != 0) return -309 + exchanged;
+    return shared->response.sequence == sequence ? 0 : -309;
 }
 
 __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(
