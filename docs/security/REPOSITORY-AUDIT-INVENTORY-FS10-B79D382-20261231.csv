@@ -1,274 +1,274 @@
 path,bytes,line_count,blob_sha,audit_status
-".github/actionlint.yaml",123,,adce7590c0b65c6aca1ee7a4a5a944cb0887efa6,NOT REVIEWED
-".github/workflows/hios-bootstrap-qemu.yml",52262,,d06b59cf20191455c371e06d6d55503758861cf5,NOT REVIEWED
-".github/workflows/hios-graphics-host.yml",12664,,b5d6b16182b1f5fe07665feb100f29569973616e,NOT REVIEWED
-".github/workflows/hios-input-host.yml",9078,,b2d2df523e2c220be7cc60f21e036382e8d0eca5,NOT REVIEWED
-".github/workflows/hios-process-manager.yml",1831,49,8ad4fd0a6af4f2fcf0db009c472a125bb01d3215,PASS 1 - manual read; no sign-off
-".github/workflows/hios-resource-accounting.yml",1723,,6575daae0754523cdc9b12ae2542d4ec85c267cb,NOT REVIEWED
-".github/workflows/hios-storage-host.yml",28583,,efd81bf7ecd2041d1ce8f66633e0b4b2203a6ea3,NOT REVIEWED
-".github/workflows/hios-uefi-grub-ovmf.yml",57611,,d27a91107b1d40db9baa09015172e13102d10dde,NOT REVIEWED
-".github/workflows/python-tests.yml",11305,,b39a6aaa5056cbd35ad893a7ae2335276442b48b,NOT REVIEWED
-".github/workflows/sel4-17.0.0-smoke.yml",4312,,8b1aef01d9931ddcc28cf121a687bda37ad008a7,NOT REVIEWED
-".github/workflows/sel4-17.0.0-x64-crefine.yml",34834,,4932c44969b05452b7d2851551843d2841e4046b,NOT REVIEWED
-".github/workflows/sel4-17.0.0-x64-full-verification.yml",1817,,2c9914379c3e5cd6898fa07c9ce311dc880b01d9,NOT REVIEWED
-".github/workflows/sel4-17.0.0-x64-hosted-calibration.yml",18783,,8a6317458010eeb255a533f65a959fc869ca8800,NOT REVIEWED
-".github/workflows/sel4-17.0.0-x64-hosted-refinement.yml",40031,,905d1bc11a640797bc797a2001d757afe31dee16,NOT REVIEWED
-".github/workflows/sel4-17.0.0-x64-proof-scope.yml",6561,,2b846aceb8cef9f17792f76343bed3da5748bb5d,NOT REVIEWED
-".gitignore",527,,4a78aa4bb22cf057dd472a711c5202fd54c7f13b,NOT REVIEWED
-"bootstrap/child/child.ld",2623,,6a96b033991f95318ba17f8bfb9a36630b82de0c,NOT REVIEWED
-"bootstrap/child/CMakeLists.txt",4214,,09695a20803d4395f97043280bbc2a51db4943bd,NOT REVIEWED
-"bootstrap/child/freestanding/stddef.h",293,,6b22585c0ceb291d9540e7b98607cb3e22dd83f1,NOT REVIEWED
-"bootstrap/child/freestanding/stdint.h",787,,8ea365cf244081ffd3346019adae299bd1dafe10,NOT REVIEWED
-"bootstrap/child/freestanding/string.c",2062,,17cdecc1a5b0799689e96995f42f4d4acedfae1b,NOT REVIEWED
-"bootstrap/child/freestanding/string.h",478,,cabbd48b83a252fbe9ace02dd910a6d4836e60c9,NOT REVIEWED
-"bootstrap/child/hios_block_service_tcb.c",33823,,385589811abe7dcae184023e4621c009db3dc930,NOT REVIEWED
-"bootstrap/child/hios_clock_source.c",3191,,e23cfbb38ddd38d310e0f0d8c7a97dc51b176a3f,NOT REVIEWED
-"bootstrap/child/hios_deadline_queue.c",5156,,949a13a2dc5ad8e828df81b38f95743e9cb8d74e,NOT REVIEWED
-"bootstrap/child/hios_fs_service_proxy.c",6746,,00f307c194526ccbb0da786339bc2787efcfbc4e,NOT REVIEWED
-"bootstrap/child/hios_fs_service.c",39372,,1a00706085705937a7ea9b1243cba668c9dde080,NOT REVIEWED
-"bootstrap/child/hios_fs_service.h",641,,5af0a77d82107c9aa011ff4b95b8a29addf2e714,NOT REVIEWED
-"bootstrap/child/hios_guardian_policy.c",1354,,8d8cd395455c05c7b47f045571e1e5c1eeadf139,NOT REVIEWED
-"bootstrap/child/hios_resource_accounting.c",5956,100,696b65185660117b44c8dd1528edae64c969891f,PASS 1 - manual read; no sign-off
-"bootstrap/child/hios_supervisor_state.c",11220,286,35a44daf8f1d9ff7052fd2e91d9b55442acc1e82,PASS 1 - manual read; no sign-off
-"bootstrap/child/hios_supervisor_wire.c",2355,,5da75352b135aa1192c2b1ab32faebf135d14ad9,NOT REVIEWED
-"bootstrap/child/hios_time_manager.c",8797,,f9f87a96e3ac9124f41fded9b08d25a5393b50c3,NOT REVIEWED
-"bootstrap/child/hios_tsc_clock.c",3036,,b27947579e39301f7852dcf0a6b29998573ad4d6,NOT REVIEWED
-"bootstrap/child/hios_tsc_frequency.c",2153,,2b010a3537438114e11c2ebf6779c166bca7d979,NOT REVIEWED
-"bootstrap/child/hios_vfs_service.c",18444,,efe5827f356e7a5149eb95055ee81aa333d468c3,NOT REVIEWED
-"bootstrap/child/hios_vfs_service.h",289,,008a5ac1628c681ba1e279d189ce407778b7deb0,NOT REVIEWED
-"bootstrap/child/payload.c",45415,,25707b627914c82f2a67e0fb5e60da864eee849f,NOT REVIEWED
-"bootstrap/CMakeLists.txt",5621,119,57e170596261fddb5de61ab609e57856b2a5f3a8,PASS 1 - manual read; no sign-off
-"bootstrap/embed_binary_asm.py",1427,,75c2d685b6612159bb0109e84e525d7a66da32ed,NOT REVIEWED
-"bootstrap/include/hios_block_service_tcb.h",2925,,c64f685868c523d72028fcb950802a7bb8623079,NOT REVIEWED
-"bootstrap/include/hios_clock_source.h",2169,,d0d5f1dbd4ec5ad5748db4ded8ce6ff17b675758,NOT REVIEWED
-"bootstrap/include/hios_deadline_queue.h",2437,,1a24e95dcbd6dea2073587622b6cffbf5021f01b,NOT REVIEWED
-"bootstrap/include/hios_desktop_boot.h",1268,,997bf2f66b682ee900813cdcda7ffedf38119bae,NOT REVIEWED
-"bootstrap/include/hios_display_ipc.h",1141,,d4a98ca90dbebdff61660d807302e7601183f6f9,NOT REVIEWED
-"bootstrap/include/hios_elf.h",984,,c1d11bbd2496e60f2b713b2740fbeeecc271568d,NOT REVIEWED
-"bootstrap/include/hios_fault_injection.h",1453,,b6558d2ab4d3cd21eb05740458f6f83ec293f957,NOT REVIEWED
-"bootstrap/include/hios_framebuffer.h",2343,,d38a09275731c64be2f581cfa85a2768b42b6104,NOT REVIEWED
-"bootstrap/include/hios_fs_service_rpc.h",1881,,3108da8cafc9608098cdcf300439a4e68f41dda7,NOT REVIEWED
-"bootstrap/include/hios_guardian_policy.h",1031,,ac063486d35377a59bef051a38879598f158f1a0,NOT REVIEWED
-"bootstrap/include/hios_process_manager.h",4969,153,067adbc0a9c985b30bac17d2ca6f99e5ad525af1,PASS 1 - manual read; no sign-off
-"bootstrap/include/hios_resource_accounting.h",2509,44,684daebe8234b49c965b9c29d3f94b417ddbabcc,PASS 1 - manual read; no sign-off
-"bootstrap/include/hios_rollback.h",3381,,cf04749d2da9cb5eac5e922516d60a8203a1bb27,NOT REVIEWED
-"bootstrap/include/hios_supervisor_ipc.h",4229,,64ae8638877966cdcf0b3e7d39b6b07c6049a15d,NOT REVIEWED
-"bootstrap/include/hios_supervisor_protocol.h",803,,e40811afb223d252f697d7d411941969583ecb20,NOT REVIEWED
-"bootstrap/include/hios_supervisor_state.h",3382,,a30ece5df7e09ca368d44bfa378d19cf829a794b,NOT REVIEWED
-"bootstrap/include/hios_supervisor_wire.h",2350,,103bf5c96b8f45d86c52d5d9a2dcce29e0ece953,NOT REVIEWED
-"bootstrap/include/hios_time_manager.h",2843,,295c45806b8529943cf4bb855d465bb08884a975,NOT REVIEWED
-"bootstrap/include/hios_tsc_clock.h",1211,,ff2c1de1a58882ae1a678b567a41a99dd587dc41,NOT REVIEWED
-"bootstrap/include/hios_tsc_frequency.h",1189,,21e917758bafbab6e7cdf691b491fdb11752539e,NOT REVIEWED
-"bootstrap/include/hios_vfs_rpc_transport.h",1732,,811e77f55e54b38a7268fac4d1c93e348ce02533,NOT REVIEWED
-"bootstrap/src/hios_desktop_boot.c",63854,,6990029c2b5964b13dbd285726eef22475a0e589,NOT REVIEWED
-"bootstrap/src/hios_elf.c",8610,242,d5e2d70b6201a8d4c9e8536c016b68544afa3784,PASS 1 - manual read; no sign-off
-"bootstrap/src/hios_fault_injection.c",2233,,da4a9d231fa46fc5b73da35c62bff19dc1ae33c9,NOT REVIEWED
-"bootstrap/src/hios_framebuffer.c",4394,,eb586a6f42ca2426a5396a7359fcf626fc4f556f,NOT REVIEWED
-"bootstrap/src/hios_process_manager.c",15680,400,dece476127829b1de847bda5a0d72e4aa3f61a88,PASS 1 - manual read; no sign-off
-"bootstrap/src/hios_rollback.c",7105,230,7632d26f71e52cb1958697dc0b71338743b1a138,PASS 1 - manual read; no sign-off
-"bootstrap/src/hios_supervisor_ipc.c",9130,,02be652fbb6cba6c6ab40fb1566299a065248989,NOT REVIEWED
-"bootstrap/src/main.c",436648,,4a839d62f2e57f07312b64bb8b1f6eb4aada20ac,NOT REVIEWED
-"patches/sel4-17.0.0/0001-x86-64-require-nx-and-enable-nxe.patch",1804,,0f73c16adfcfd53fd122f1f1a055fbbd7f98c9b4,NOT REVIEWED
-"patches/sel4-17.0.0/0002-multiboot2-request-framebuffer.patch",741,,88525bcea87d982b711ea8487e2134b610c4ab37,NOT REVIEWED
-"patches/sel4-17.0.0/0003-multiboot2-preserve-gop-channel-masks.patch",1865,,1167b469d1eebba2ad72ae76550d4083303fde8e,NOT REVIEWED
-"services/graphics/CMakeLists.txt",8172,,c6981b20f122242e57389416cfeb11482926f9bf,NOT REVIEWED
-"services/graphics/include/hios_display_service.h",2612,,000acb8f9ab9d1b13d3246271ccf7cceaf9a8196,NOT REVIEWED
-"services/graphics/include/hios_gfx_control_center.h",5284,,e185b3e9774cdba4bd19120ab201f5da11ab819a,NOT REVIEWED
-"services/graphics/include/hios_gfx_coverage.h",444,,73bedc31a13487f5665b7ff710c1b47c9d3b2ade,NOT REVIEWED
-"services/graphics/include/hios_gfx_damage.h",2302,,542cd288eafe2237807867ab79bdfa8a2c90c363,NOT REVIEWED
-"services/graphics/include/hios_gfx_desktop_shell.h",6900,,ef8c44c633caeb14a0b4f9e2e624a66cf442207c,NOT REVIEWED
-"services/graphics/include/hios_gfx_dock.h",3281,,90aabc322a1fe1eb50cd8536d17f232b033735f9,NOT REVIEWED
-"services/graphics/include/hios_gfx_launcher.h",4174,,1f3e7148ff723b775039c7c4ca45253fbb9e2d7d,NOT REVIEWED
-"services/graphics/include/hios_gfx_menu_controller.h",2919,,c5d0d1e8046ba5f4b354acdc07133afe5892240c,NOT REVIEWED
-"services/graphics/include/hios_gfx_menu_popover.h",3976,,9825bc92d78d2878091ace0e00c8e7699bc37023,NOT REVIEWED
-"services/graphics/include/hios_gfx_menubar.h",4569,,91963abced83694e6f9df3800f0a9459b265db42,NOT REVIEWED
-"services/graphics/include/hios_gfx_scene.h",3951,,c2766c8fee5f3e10c55a13bcb74813fbecc6ec98,NOT REVIEWED
-"services/graphics/include/hios_gfx_theme.h",11116,,8227332677fc5950be962ad6735b99bae2cdfa9a,NOT REVIEWED
-"services/graphics/include/hios_gfx_wallpaper.h",1363,,dd3410ea4c1997214e2678bcb59ff4e2fdf8c464,NOT REVIEWED
-"services/graphics/include/hios_gfx_window_chrome.h",3039,,cfff8d132e78a3948335289e9949e9e675bb1163,NOT REVIEWED
-"services/graphics/include/hios_glass.h",2363,,c6af90e4b023a6852c7b61c0c5893418e8c87e48,NOT REVIEWED
-"services/graphics/include/hios_graphics.h",6059,,c281e19828be2164c3b0490bba7324a4f3b1ac04,NOT REVIEWED
-"services/graphics/src/hios_display_service.c",7822,,491f3a6fa981a5f44f029e7a460a9fd945c72eb9,NOT REVIEWED
-"services/graphics/src/hios_gfx_control_center.c",30814,,94ea95785b8d30f1c23bce12ae90c5ac07e71c73,NOT REVIEWED
-"services/graphics/src/hios_gfx_coverage.c",5242,,422f8649f3f2105c8d3c189b30a7c20fedad667e,NOT REVIEWED
-"services/graphics/src/hios_gfx_damage.c",7342,,3a95d63ec1059503f1d3f6d9d25894ffa2b75f32,NOT REVIEWED
-"services/graphics/src/hios_gfx_desktop_shell.c",57754,,262a6f513b3a59c1fa75dd0daf8557eb9013de8f,NOT REVIEWED
-"services/graphics/src/hios_gfx_dock.c",21323,,9273a1cff44cd40521c64253cbc8b06d5660642f,NOT REVIEWED
-"services/graphics/src/hios_gfx_launcher.c",31461,,4d3cc52d782d5bb4bc1b30cf417945566562ed75,NOT REVIEWED
-"services/graphics/src/hios_gfx_menu_controller.c",12823,,d3ce26b04d3d6df2a008d69fb2d1acc850004f35,NOT REVIEWED
-"services/graphics/src/hios_gfx_menu_popover.c",26355,,0edd2add1b153a68f3e5f67ecb3c00316afeab39,NOT REVIEWED
-"services/graphics/src/hios_gfx_menubar.c",25155,,e821f21e6874e8e750419e15cd826fe9709009e1,NOT REVIEWED
-"services/graphics/src/hios_gfx_scene.c",30405,,485da2b1ac9a84a9a3315ecc00c1526c50e5b628,NOT REVIEWED
-"services/graphics/src/hios_gfx_wallpaper.c",10967,,43ada5fc70fd790cbfba3a9133e61f029b767bd8,NOT REVIEWED
-"services/graphics/src/hios_gfx_window_chrome.c",14469,,8b5145d93e461c2b8af82e0fd2be1fa4c0668fe8,NOT REVIEWED
-"services/graphics/src/hios_glass.c",15303,,48e4ce47381f159c94a20b6212d2dc4b647a1f22,NOT REVIEWED
-"services/graphics/src/hios_graphics.c",48834,,1ce320f2058bdfea675116f03c7ecfa83fe103ad,NOT REVIEWED
-"services/input/CMakeLists.txt",3199,,48da0c72594072e0bd690b64107c20479255e549,NOT REVIEWED
-"services/input/include/hios_input_hid_boot.h",1301,,ad768be9b8c44c829fcebb7304710a71f093d1b9,NOT REVIEWED
-"services/input/include/hios_input_i2c_dw.h",5667,,599625e5100937931f7fa7d0705269518c04b3c4,NOT REVIEWED
-"services/input/include/hios_input_i2c_hid_touch.h",2286,,e7d9fbafe02fb854c7f4c793f2ed3e17af0ae95e,NOT REVIEWED
-"services/input/include/hios_input_i2c_hid_transport.h",2367,,188db5e31983f4d3ec0f6bd232328d057c7d0c18,NOT REVIEWED
-"services/input/include/hios_input_i2c_hid.h",4482,,dea3a4a4470c1eea4ba2cac634d26e13ed8b9ae1,NOT REVIEWED
-"services/input/include/hios_input_i8042.h",2640,,b386b2c8aa04c06032499cd8f1d27a4d8d4bacdc,NOT REVIEWED
-"services/input/include/hios_input_ps2.h",1813,,fcfdaed1052c48e98f5a24433191e35c11e2d313,NOT REVIEWED
-"services/input/include/hios_input.h",4348,,8ef3cb798aaa534d6f8d3a5850de97b2b2faf343,NOT REVIEWED
-"services/input/src/hios_input_hid_boot.c",8222,,88be3a3cb23585bcd9face6d5010f705c1007da0,NOT REVIEWED
-"services/input/src/hios_input_i2c_dw.c",20835,,3d5af4c474d87a4259ce257d93d1daeded632da6,NOT REVIEWED
-"services/input/src/hios_input_i2c_hid_touch.c",14406,,aa9d417eec36e6a17ea8c9ccc725b348c12feef4,NOT REVIEWED
-"services/input/src/hios_input_i2c_hid_transport.c",6931,,00d399a7ad1d25049f658064241a2477da0d3d7d,NOT REVIEWED
-"services/input/src/hios_input_i2c_hid.c",22317,,5f59e14c100a8fba055ddd1b2128afa8080af257,NOT REVIEWED
-"services/input/src/hios_input_i8042.c",14036,,7eb97083471cb2414006c30fbcf12df835f5984e,NOT REVIEWED
-"services/input/src/hios_input_ps2.c",13247,,66276ee834b9ea3ad431bbeac198a4b8a8020f8b,NOT REVIEWED
-"services/input/src/hios_input.c",11803,,2fb26a777083fc942f27ad7b1e5d1d700e90b4a5,NOT REVIEWED
-"services/storage/CMakeLists.txt",13972,,546e67423238a98bc49b0bd59c268ebafb72b810,NOT REVIEWED
-"services/storage/include/hios_block_cache.h",2662,,37895de16bfd62b88b34c55d75755044eb7f503c,NOT REVIEWED
-"services/storage/include/hios_block_service_client.h",2358,,4320bf701b8b7ad41d6838aa7ab9f106d228f4b0,NOT REVIEWED
-"services/storage/include/hios_block_service_rw_client.h",1683,,6f009dc337788f92ad0323cf7655aef12337bf53,NOT REVIEWED
-"services/storage/include/hios_block_service.h",6708,,0ef73b4c1207356f64c75902fde7ca07ac5575b4,NOT REVIEWED
-"services/storage/include/hios_block.h",1531,,4bd8335c944c9f0cb1122542b34dcc40478e823a,NOT REVIEWED
-"services/storage/include/hios_ext2.h",3904,,1d65a15346ee9a4bc036481b051bf2d50b761d21,NOT REVIEWED
-"services/storage/include/hios_ext4_write.h",13624,,2989d6805c1a9f548199636190c267da65f1764c,NOT REVIEWED
-"services/storage/include/hios_ext4.h",15574,,b6da95a66ae134dc84c6faac72e33589fa915887,NOT REVIEWED
-"services/storage/include/hios_fatfs.h",3050,,6e83499a7b95f1afc5f3c96096bfeb48227b42dc,NOT REVIEWED
-"services/storage/include/hios_gpt.h",2253,,c8d614f5ac4fdd4ab24b9ff5dd6081e03d569f99,NOT REVIEWED
-"services/storage/include/hios_jbd2.h",7499,,b587827726cb3269a57dd2a057dc1f1d29b08410,NOT REVIEWED
-"services/storage/include/hios_storage.h",926,,ba7d2711d251ab9f6ff86bec95a979ef4d358a49,NOT REVIEWED
-"services/storage/src/hios_block_cache_compact.c",6085,,8a72c12bb7d94de1e24e74e73f913ec000369977,NOT REVIEWED
-"services/storage/src/hios_block_cache.c",9238,,f94059d93558d39dbecc865f3ce20e042161676f,NOT REVIEWED
-"services/storage/src/hios_block_service_client.c",6777,,c5642f83b7052089cb34d8d49d55c610cbc125a8,NOT REVIEWED
-"services/storage/src/hios_block_service_rw_client.c",6462,,a12791ebf491e239cb12d5dd5b8c9053bd1d5e1f,NOT REVIEWED
-"services/storage/src/hios_block_service.c",20281,,091fc187631319f6c358623b6b1d39da7275cadb,NOT REVIEWED
-"services/storage/src/hios_block.c",2298,,bb00ae4d5e956dfd50d2ef9f5539ed0b0339df43,NOT REVIEWED
-"services/storage/src/hios_ext2.c",31243,,0ce66eddd0a706192b14ec6bb668dde8d443fe88,NOT REVIEWED
-"services/storage/src/hios_ext4_format.c",14819,,b30d495970bf9d081d068dad53927201745b530a,NOT REVIEWED
-"services/storage/src/hios_ext4_write.c",114580,,305e0af4cb322f6c6c2a2fed69330f5b4b64f896,NOT REVIEWED
-"services/storage/src/hios_ext4.c",92603,,233e937581bd52e32afe4597d76312b16f70df66,NOT REVIEWED
-"services/storage/src/hios_fatfs_diskio.c",2975,,c3b058f6b1b81e40efd7dd168491313d7c65bdcd,NOT REVIEWED
-"services/storage/src/hios_fatfs_internal.h",211,,2819dba46711498091c01022e203228d0d2b9841,NOT REVIEWED
-"services/storage/src/hios_fatfs.c",12655,,24c4dae5284fd31a643c24027280332ad4f31ac8,NOT REVIEWED
-"services/storage/src/hios_gpt.c",14545,,1f88f8e85bcc209a44c876a7fe47e0eb8ab243aa,NOT REVIEWED
-"services/storage/src/hios_jbd2.c",35374,,36a8ccd77ba1ad0a0159a5766d62a9dfe3e98e6d,NOT REVIEWED
-"services/storage/src/hios_storage.c",1946,,3f992603ed14628461ff23d473671add835defda,NOT REVIEWED
-"services/vfs/include/hios_vfs_backends.h",393,,076da46757ceb7631884fae513cc3c7909e94162,NOT REVIEWED
-"services/vfs/include/hios_vfs_ext4_backend.h",2699,,b564f2ee049353de4c409854655c2dd2c09530c9,NOT REVIEWED
-"services/vfs/include/hios_vfs_file_manager.h",3079,,7e8fabc9fe134209d871b562f0f545b681165d03,NOT REVIEWED
-"services/vfs/include/hios_vfs_namespace.h",10171,,9823a5d858caf29546b92aff59a9eda6887df4ee,NOT REVIEWED
-"services/vfs/include/hios_vfs_recovery_capture.h",1175,,9473bcef099940c6e923c5bd44f89f0deceeac95,NOT REVIEWED
-"services/vfs/include/hios_vfs_recovery_replay.h",2025,,7d0778f48e933c832f3a9f53991d2668d2220186,NOT REVIEWED
-"services/vfs/include/hios_vfs_recovery_store.h",3663,,3f33fa35854f29e810856409e22adc2da12d3c30,NOT REVIEWED
-"services/vfs/include/hios_vfs_rpc_client.h",5192,,68dab1ddf771338e87dda18d38eb2034c136c71d,NOT REVIEWED
-"services/vfs/include/hios_vfs_rpc_sel4_transport.h",1206,,b6e788bfbcbc496cb0bcbb40d7b5e8e9f3eda576,NOT REVIEWED
-"services/vfs/include/hios_vfs_rpc.h",7586,,f464ca7b51571f842a2d2493aab8c6e674bd2cac,NOT REVIEWED
-"services/vfs/include/hios_vfs.h",2600,,d79c842ffa01b49a25887993a6b9a4f5e7dbc9f8,NOT REVIEWED
-"services/vfs/src/hios_vfs_ext2_backend.c",5876,,d0753e1895861ec2d022ad7c7e1065f4e2a2091b,NOT REVIEWED
-"services/vfs/src/hios_vfs_ext4_backend.c",29581,,f14c253ad25d50cf219c38042ae090509b0b85ad,NOT REVIEWED
-"services/vfs/src/hios_vfs_fatfs_backend.c",5200,,c31696315e1619051d9d540e28abff2343fd20d1,NOT REVIEWED
-"services/vfs/src/hios_vfs_file_manager.c",18981,,f7de5ca600ee1d8f1532ce55ff52f5ffe5996475,NOT REVIEWED
-"services/vfs/src/hios_vfs_internal.h",1831,,0eddb9463333c746d75e49fc87bedaaf456d9dd2,NOT REVIEWED
-"services/vfs/src/hios_vfs_namespace.c",34259,,065d717492d777bfbfd41f6598aa8fffdafb2c25,NOT REVIEWED
-"services/vfs/src/hios_vfs_recovery_capture.c",9634,,cf4b112e5d0d2dbf2d8acd9d1dc98ca1cf0cdbc4,NOT REVIEWED
-"services/vfs/src/hios_vfs_recovery_replay.c",12430,,65f0d403bda97606dded7a1324efca88546f3182,NOT REVIEWED
-"services/vfs/src/hios_vfs_recovery_store.c",9476,,99b8ee6d677577378c794fbc609f3c7f245a3870,NOT REVIEWED
-"services/vfs/src/hios_vfs_rpc_client.c",20923,,884e96a4bbd81360a91e2da8e2dec7f1b9f791a8,NOT REVIEWED
-"services/vfs/src/hios_vfs_rpc_sel4_transport.c",4232,,e8cbbcf1654c6c596805763faac4a50414244d56,NOT REVIEWED
-"services/vfs/src/hios_vfs_rpc.c",35060,,e2d54a1183ace9d218727e9cecfe62800840b55b,NOT REVIEWED
-"services/vfs/src/hios_vfs.c",6591,,1742a8796802e66e2dd9da5f1938e0b0aff2bc0b,NOT REVIEWED
-"tests/c/hios_block_cache_bench.c",6539,,175c22eeaaf53bbfd496c94f2474c1ee4160d284,NOT REVIEWED
-"tests/c/hios_block_cache_compact_test.c",3529,,ac7bff7687359038333e030653ba1bb6601da34f,NOT REVIEWED
-"tests/c/hios_block_cache_test.c",7265,,19362f987dd08898327f2813f572f96aa7eb2a0f,NOT REVIEWED
-"tests/c/hios_block_image_file_test.c",12932,,0145fdf0bc44a44900cfb7949ba5375653db7f40,NOT REVIEWED
-"tests/c/hios_block_service_client_test.c",4896,,af8ebb2f1197eb08dff507352a06e0f349b7a0d2,NOT REVIEWED
-"tests/c/hios_block_service_rw_client_test.c",3798,,6d7e1c6e766aae0752e9c6387b785ffd5097bbd8,NOT REVIEWED
-"tests/c/hios_block_service_test.c",17593,,42cec5ba5c32bb91253443307b06bf9b2c4ea11b,NOT REVIEWED
-"tests/c/hios_clock_source_test.c",5103,,08b064f10b54937248f8140b46e3c56e3d3911ae,NOT REVIEWED
-"tests/c/hios_deadline_queue_test.c",14964,,0a6aa7a93c2f0f2695e0da965bd975e445968b84,NOT REVIEWED
-"tests/c/hios_desktop_boot_test.c",11830,,e3454a6c8dcd76e26d53c7518138ed289f26a673,NOT REVIEWED
-"tests/c/hios_display_service_test.c",8295,,f7e7225caf7a405c189952520c33c07b10439351,NOT REVIEWED
-"tests/c/hios_elf_test.c",6622,,30142159cd4d6d5d3e1fe5b7bd16b455e8479810,NOT REVIEWED
-"tests/c/hios_ext2_test.c",9629,,a8d889475482475b3f799e7d276d8c99ef5f6972,NOT REVIEWED
-"tests/c/hios_ext4_format_test.c",13923,,3ff633189008ba20f6c2ce18a170b8c50ac73302,NOT REVIEWED
-"tests/c/hios_ext4_profile_test.c",12352,,ce700233d069f00d53ae0f7847a5438ededd2538,NOT REVIEWED
-"tests/c/hios_ext4_readonly_test.c",76581,,3cbaff55dd7a8e3555a06aa165ea0d8dcb0c91ff,NOT REVIEWED
-"tests/c/hios_ext4_write_test.c",98612,,c787f87c82999e2883d33efe58060c34c3f2899b,NOT REVIEWED
-"tests/c/hios_fatfs_test.c",16744,,39428ba4a3be7678c80c9e0fadb088dc850751c7,NOT REVIEWED
-"tests/c/hios_fault_injection_test.c",3378,,1e87e7caef0b538b73aab55306655efa6631f434,NOT REVIEWED
-"tests/c/hios_framebuffer_test.c",5529,,d5e7ee6ffeb72a54e3b7e68213f57459ebc2c1dc,NOT REVIEWED
-"tests/c/hios_freestanding_memmove_test.c",1690,,528c30646fd0f7aa79af345950a7593c862a1ae6,NOT REVIEWED
-"tests/c/hios_gfx_a8_test.c",5126,,71ad1f786179b4415dc1245c0518b4efeb0adfdb,NOT REVIEWED
-"tests/c/hios_gfx_control_center_test.c",7420,,0d698ef51bd9db55bd792857c95df8987228e2c3,NOT REVIEWED
-"tests/c/hios_gfx_coverage_test.c",2625,,e36a172b23c55a0bb641b5ab14652f437d23c4fe,NOT REVIEWED
-"tests/c/hios_gfx_damage_test.c",8412,,0349e6b0b42b1791214950720b3545b68fe7f092,NOT REVIEWED
-"tests/c/hios_gfx_desktop_shell_test.c",21725,,0fa4eb3b89876397baea092fc1b8775fe2a64142,NOT REVIEWED
-"tests/c/hios_gfx_dock_test.c",6555,,0093e65b07ab7e407cda2ade45f1ad7d8a9706b3,NOT REVIEWED
-"tests/c/hios_gfx_launcher_test.c",7210,,5476695cb57d4ae78030737ac23fabda20ef0219,NOT REVIEWED
-"tests/c/hios_gfx_menu_controller_test.c",7281,,66a34d7c221afd812ebf4803aefa1c5c915e2573,NOT REVIEWED
-"tests/c/hios_gfx_menu_popover_test.c",7857,,65811c1e59eae37d061561b68c59943b034dda48,NOT REVIEWED
-"tests/c/hios_gfx_menubar_test.c",8031,,ce463211de856f448e7da61ca08ad9b4c79b8190,NOT REVIEWED
-"tests/c/hios_gfx_scene_chrome_test.c",8948,,e5cf9d6e4ca6f12c462c614e8d809280d4a42280,NOT REVIEWED
-"tests/c/hios_gfx_scene_test.c",7120,,aecaabcd1f7effe9987b243e3e1fe7c1519dc80b,NOT REVIEWED
-"tests/c/hios_gfx_wallpaper_test.c",2956,,59a38c36def553131be019beffb8409479347d25,NOT REVIEWED
-"tests/c/hios_gfx_window_chrome_test.c",8129,,f8873b6a5992f983e770c3e3558d9a18249e7404,NOT REVIEWED
-"tests/c/hios_graphics_test.c",18230,,8082965aebe690297d46761b5cd93d5175588c3c,NOT REVIEWED
-"tests/c/hios_guardian_policy_test.c",2264,,7924477ec758b9c7421b0099f11b374f94f18d06,NOT REVIEWED
-"tests/c/hios_input_hid_boot_test.c",4820,,7adeab19cc091e8f1aa130e16e4b49413133149a,NOT REVIEWED
-"tests/c/hios_input_i2c_dw_test.c",21249,,07708341529c3ef0ce50c5cbd7e408b53947e506,NOT REVIEWED
-"tests/c/hios_input_i2c_hid_test.c",19412,,495bd8bd7b81348d46e56c8d3bbe7564acaff167,NOT REVIEWED
-"tests/c/hios_input_i2c_hid_touch_test.c",16236,,c817b207e014b8a7198c058980404e30152f260c,NOT REVIEWED
-"tests/c/hios_input_i2c_hid_transport_test.c",11762,,3fb9d4105f05c197d0ad58c5b3187b1f55fd0977,NOT REVIEWED
-"tests/c/hios_input_ps2_test.c",25884,,5a139eb80377d4e750b1d6c7daaebc32d3c8dfe2,NOT REVIEWED
-"tests/c/hios_input_test.c",7030,,aa7d348cd5e86853b0679b11ae1849560fb1a851,NOT REVIEWED
-"tests/c/hios_jbd2_test.c",47771,,3fb75cc3300f9428ac51ef6597094624aa9f8f38,NOT REVIEWED
-"tests/c/hios_process_manager_test.c",14414,308,485935380e4bec8d811155102d3daa303d792a90,PASS 1 - manual read; no sign-off
-"tests/c/hios_resource_accounting_test.c",23799,,848796435bc14e1fe75b4c76165a389122a01ab6,NOT REVIEWED
-"tests/c/hios_rollback_test.c",17946,,848fb17ec3eb8879d649639f516dad642b51f95b,NOT REVIEWED
-"tests/c/hios_storage_mount_test.c",5910,,12215a33d4a90e007ee3712c3266faf29f959974,NOT REVIEWED
-"tests/c/hios_storage_test.c",5812,,9f921198ecd109aacbfe2ae29d9736727b41c407,NOT REVIEWED
-"tests/c/hios_supervisor_ipc_test.c",12357,,740fa512da48107282fc8db611a79eb4e1ae6fa3,NOT REVIEWED
-"tests/c/hios_supervisor_state_test.c",15070,,432048ea2a484b4ee4ca5dfa17f4dc4074d2b002,NOT REVIEWED
-"tests/c/hios_supervisor_wire_test.c",8001,,394852291580ef293f35b23a167c340438d6d9d9,NOT REVIEWED
-"tests/c/hios_time_manager_test.c",4312,,b695483dad086a06c74a6af9aab7b30e3c412aae,NOT REVIEWED
-"tests/c/hios_tsc_clock_test.c",4215,,9071a37b515ef829046f3e3f40687fd8e6e6771c,NOT REVIEWED
-"tests/c/hios_tsc_frequency_test.c",5114,,d1c51c9b7e4f86a0dbdd27c60208a7f7935c49c7,NOT REVIEWED
-"tests/c/hios_vfs_ext4_backend_test.c",8629,,d025e4e85b7d28dc3da4ac124e7e108e0bdfe0b9,NOT REVIEWED
-"tests/c/hios_vfs_file_manager_test.c",22026,,3f13ad9026b509bbb41cf860df86ad985d01045e,NOT REVIEWED
-"tests/c/hios_vfs_recovery_store_test.c",9555,,4f15581b60ce99666a5a35ca0aa7a1efc6000859,NOT REVIEWED
-"tests/c/hios_vfs_rpc_client_test.c",19382,,9c3a32bd6477aad164f73caf653f538fa055344d,NOT REVIEWED
-"tests/c/hios_vfs_rpc_sel4_transport_test.c",10301,,bfbead040a968e74866442db3a05abfe45919a31,NOT REVIEWED
-"tests/c/hios_vfs_rpc_test.c",26940,,fa631e321601ce380babddad9b73213866db6393,NOT REVIEWED
-"tests/c/hios_vfs_rw_rpc_test.c",21768,,44f37ceccd31cdc95eaf9878d06f3e8939232e6d,NOT REVIEWED
-"tests/c/hios_vfs_test.c",30935,,502735ed9067703ed41bd4dc7cd50fc98ad2263b,NOT REVIEWED
-"tests/fuzz/hios_storage_fuzz.c",16724,,908b83f7f178126602b3d7c05764a3496d053b1d,NOT REVIEWED
-"tests/stubs/sel4/sel4.h",1073,,450592768658acc42ffe0c497e50209d5c3a1ee3,NOT REVIEWED
-"tests/test_apply_sel4_x64_execute_patch.py",2523,,6462318b893c6bceec65659c70a70798a5d3fc9a,NOT REVIEWED
-"tests/test_capture_sel4_x64_build_evidence.py",3686,,5ea307b07c8980c59a6098df7356a5ff961bf851,NOT REVIEWED
-"tests/test_hios_bootinfo.py",21944,,c040a825a702500501c67fcacc0217c2588d2d70,NOT REVIEWED
-"tests/test_hios_build_manifest.py",11821,,13eeb206d234acf868a9a79103cd1fc781909a70,NOT REVIEWED
-"tests/test_hios_child_elf.py",5953,,587a9e9eb3582f45b1ed8c12ec7ef2be721a1eed,NOT REVIEWED
-"tests/test_hios_framebuffer.py",14139,,7ef40da4baf9f499c61f4c271006ac0bdd280664,NOT REVIEWED
-"tests/test_hios_supervisor_state.py",1488,,11e027a67e20fb42f6d48bea80db451e551f1221,NOT REVIEWED
-"tests/test_run_sel4test_qemu.py",3687,,ed78070c10bebd245b89e0d53613b3dcb8d4036a,NOT REVIEWED
-"tests/test_verify_uefi_image.py",6120,,72303965f2e09a16768e846fe01906f3ec10e453,NOT REVIEWED
-"third_party/fatfs-r0.16/diskio.h",2733,,c3cda9661e5f9f1b5d3080dd3cb4692896ee8549,NOT REVIEWED
-"third_party/fatfs-r0.16/ff.c",270494,,739077c068e298eb96e40b40de53b1710c988cc1,NOT REVIEWED
-"third_party/fatfs-r0.16/ff.h",17422,,ef678fb7a685d6bf0da807f0edbdec8b45b47250,NOT REVIEWED
-"third_party/fatfs-r0.16/ffconf.h",13373,,7ef8e47ec2b38c7c307f736a45d1decba93374fe,NOT REVIEWED
-"tools/apply_sel4_x64_execute_patch.py",45912,,0163baa7afbdb08ee43925437a11eeaf7dbb10b0,NOT REVIEWED
-"tools/capture-sel4-x64-build-evidence.sh",3625,,f61f5e6c563097ab811671bd736358b8b3851f02,NOT REVIEWED
-"tools/collect-dev-environment.sh",5764,,5300bca156ae5770379ae8b0325708ff7e310c9d,NOT REVIEWED
-"tools/collect-hardware.sh",5741,,1a398557a21657fda4db048072f83cee260d8b3e,NOT REVIEWED
-"tools/hios_bootinfo.py",14881,,5e5df75a8dd7e2430aa0a1ca43dd98f4a12d2d08,NOT REVIEWED
-"tools/hios_build_manifest.py",14171,,1baed7b2bf095a3a013519740124450c81ce1607,NOT REVIEWED
-"tools/hios_ext4_offline.c",24780,,73847c232d0ffe844fee8e95869c7093f78fc823,NOT REVIEWED
-"tools/hios_framebuffer.py",9265,,488c2aab440e4ca32a2c1133f0017be64c946616,NOT REVIEWED
-"tools/hios_untyped_inventory.py",7734,,ebd4fef5f2fb84dce088f8193f08bca1a406cb65,NOT REVIEWED
-"tools/hios_x86_clock_inventory.c",5762,,027727e840f061d36bf9cde23de38d18dab8b925,NOT REVIEWED
-"tools/prepare_multiboot_module.py",5289,,6b2c623c52dd0d8df4636add76b57f931d312daf,NOT REVIEWED
-"tools/provision-sel4-proof-host.sh",1527,,f5d91e543bc438ea370e6f7f56d9915f7f79fa75,NOT REVIEWED
-"tools/record-source-lock.sh",2863,,93e2729bd8ec04aee104c7ba3cb9e09c9a57b83b,NOT REVIEWED
-"tools/run-sel4test-qemu.py",6459,,2a52e2cc3decc31c91e7c1f0f0a442f3a2ea49d8,NOT REVIEWED
-"tools/target001_i2c_inventory.sh",3920,,b42b90fbb91c4876d0d9069caf2c223fd3957b80,NOT REVIEWED
-"tools/verify_hios_child_elf.py",6675,,c1cd9dda583db449141d713cd03dfc07764e5483,NOT REVIEWED
-"tools/verify_multiboot2_framebuffer_header.py",3860,,ef14f66cb7b2f7215895589ce6708233f4546727,NOT REVIEWED
-"tools/verify_sel4_x64_wx_patch.py",7485,,d4f2c1329404a422efbfbc16dd4454e59b97c2f5,NOT REVIEWED
-"tools/verify_uefi_image.py",10898,,fd979076c2e6c717b88acae8326a3ef97bbfed3f,NOT REVIEWED
-"tools/verify-sel4-source-lock.sh",4682,,fc5832d1bd85b4d03db2e535015019e086b3496d,NOT REVIEWED
+.github/actionlint.yaml,123,,adce7590c0b65c6aca1ee7a4a5a944cb0887efa6,NOT REVIEWED
+.github/workflows/hios-bootstrap-qemu.yml,52262,,d06b59cf20191455c371e06d6d55503758861cf5,NOT REVIEWED
+.github/workflows/hios-graphics-host.yml,12664,,b5d6b16182b1f5fe07665feb100f29569973616e,NOT REVIEWED
+.github/workflows/hios-input-host.yml,9078,,b2d2df523e2c220be7cc60f21e036382e8d0eca5,NOT REVIEWED
+.github/workflows/hios-process-manager.yml,1831,49,8ad4fd0a6af4f2fcf0db009c472a125bb01d3215,PASS 1 - manual read; no sign-off
+.github/workflows/hios-resource-accounting.yml,1723,45,6575daae0754523cdc9b12ae2542d4ec85c267cb,PASS 1 - manual read; no sign-off
+.github/workflows/hios-storage-host.yml,28583,,efd81bf7ecd2041d1ce8f66633e0b4b2203a6ea3,NOT REVIEWED
+.github/workflows/hios-uefi-grub-ovmf.yml,57611,1166,d27a91107b1d40db9baa09015172e13102d10dde,PASS 1 - manual read; no sign-off
+.github/workflows/python-tests.yml,11305,,b39a6aaa5056cbd35ad893a7ae2335276442b48b,NOT REVIEWED
+.github/workflows/sel4-17.0.0-smoke.yml,4312,,8b1aef01d9931ddcc28cf121a687bda37ad008a7,NOT REVIEWED
+.github/workflows/sel4-17.0.0-x64-crefine.yml,34834,,4932c44969b05452b7d2851551843d2841e4046b,NOT REVIEWED
+.github/workflows/sel4-17.0.0-x64-full-verification.yml,1817,,2c9914379c3e5cd6898fa07c9ce311dc880b01d9,NOT REVIEWED
+.github/workflows/sel4-17.0.0-x64-hosted-calibration.yml,18783,,8a6317458010eeb255a533f65a959fc869ca8800,NOT REVIEWED
+.github/workflows/sel4-17.0.0-x64-hosted-refinement.yml,40031,,905d1bc11a640797bc797a2001d757afe31dee16,NOT REVIEWED
+.github/workflows/sel4-17.0.0-x64-proof-scope.yml,6561,,2b846aceb8cef9f17792f76343bed3da5748bb5d,NOT REVIEWED
+.gitignore,527,,4a78aa4bb22cf057dd472a711c5202fd54c7f13b,NOT REVIEWED
+bootstrap/child/child.ld,2623,,6a96b033991f95318ba17f8bfb9a36630b82de0c,NOT REVIEWED
+bootstrap/child/CMakeLists.txt,4214,92,09695a20803d4395f97043280bbc2a51db4943bd,PASS 1 - manual read; no sign-off
+bootstrap/child/freestanding/stddef.h,293,,6b22585c0ceb291d9540e7b98607cb3e22dd83f1,NOT REVIEWED
+bootstrap/child/freestanding/stdint.h,787,,8ea365cf244081ffd3346019adae299bd1dafe10,NOT REVIEWED
+bootstrap/child/freestanding/string.c,2062,61,17cdecc1a5b0799689e96995f42f4d4acedfae1b,REVIEWED WITH FINDINGS
+bootstrap/child/freestanding/string.h,478,,cabbd48b83a252fbe9ace02dd910a6d4836e60c9,NOT REVIEWED
+bootstrap/child/hios_block_service_tcb.c,33823,769,385589811abe7dcae184023e4621c009db3dc930,PASS 1 - manual read; no sign-off
+bootstrap/child/hios_clock_source.c,3191,,e23cfbb38ddd38d310e0f0d8c7a97dc51b176a3f,NOT REVIEWED
+bootstrap/child/hios_deadline_queue.c,5156,,949a13a2dc5ad8e828df81b38f95743e9cb8d74e,NOT REVIEWED
+bootstrap/child/hios_fs_service_proxy.c,6746,88,00f307c194526ccbb0da786339bc2787efcfbc4e,REVIEWED WITH FINDINGS
+bootstrap/child/hios_fs_service.c,39372,893,1a00706085705937a7ea9b1243cba668c9dde080,REVIEWED WITH FINDINGS
+bootstrap/child/hios_fs_service.h,641,,5af0a77d82107c9aa011ff4b95b8a29addf2e714,NOT REVIEWED
+bootstrap/child/hios_guardian_policy.c,1354,,8d8cd395455c05c7b47f045571e1e5c1eeadf139,NOT REVIEWED
+bootstrap/child/hios_resource_accounting.c,5956,100,696b65185660117b44c8dd1528edae64c969891f,PASS 1 - manual read; no sign-off
+bootstrap/child/hios_supervisor_state.c,11220,286,35a44daf8f1d9ff7052fd2e91d9b55442acc1e82,REVIEWED WITH FINDINGS
+bootstrap/child/hios_supervisor_wire.c,2355,63,5da75352b135aa1192c2b1ab32faebf135d14ad9,PASS 1 - manual read; no sign-off
+bootstrap/child/hios_time_manager.c,8797,,f9f87a96e3ac9124f41fded9b08d25a5393b50c3,NOT REVIEWED
+bootstrap/child/hios_tsc_clock.c,3036,,b27947579e39301f7852dcf0a6b29998573ad4d6,NOT REVIEWED
+bootstrap/child/hios_tsc_frequency.c,2153,,2b010a3537438114e11c2ebf6779c166bca7d979,NOT REVIEWED
+bootstrap/child/hios_vfs_service.c,18444,441,efe5827f356e7a5149eb95055ee81aa333d468c3,PASS 1 - manual read; no sign-off
+bootstrap/child/hios_vfs_service.h,289,,008a5ac1628c681ba1e279d189ce407778b7deb0,NOT REVIEWED
+bootstrap/child/payload.c,45415,1082,25707b627914c82f2a67e0fb5e60da864eee849f,REVIEWED WITH FINDINGS
+bootstrap/CMakeLists.txt,5621,119,57e170596261fddb5de61ab609e57856b2a5f3a8,PASS 1 - manual read; no sign-off
+bootstrap/embed_binary_asm.py,1427,,75c2d685b6612159bb0109e84e525d7a66da32ed,NOT REVIEWED
+bootstrap/include/hios_block_service_tcb.h,2925,,c64f685868c523d72028fcb950802a7bb8623079,NOT REVIEWED
+bootstrap/include/hios_clock_source.h,2169,,d0d5f1dbd4ec5ad5748db4ded8ce6ff17b675758,NOT REVIEWED
+bootstrap/include/hios_deadline_queue.h,2437,,1a24e95dcbd6dea2073587622b6cffbf5021f01b,NOT REVIEWED
+bootstrap/include/hios_desktop_boot.h,1268,,997bf2f66b682ee900813cdcda7ffedf38119bae,NOT REVIEWED
+bootstrap/include/hios_display_ipc.h,1141,,d4a98ca90dbebdff61660d807302e7601183f6f9,NOT REVIEWED
+bootstrap/include/hios_elf.h,984,,c1d11bbd2496e60f2b713b2740fbeeecc271568d,NOT REVIEWED
+bootstrap/include/hios_fault_injection.h,1453,,b6558d2ab4d3cd21eb05740458f6f83ec293f957,NOT REVIEWED
+bootstrap/include/hios_framebuffer.h,2343,69,d38a09275731c64be2f581cfa85a2768b42b6104,PASS 1 - manual read; no sign-off
+bootstrap/include/hios_fs_service_rpc.h,1881,,3108da8cafc9608098cdcf300439a4e68f41dda7,NOT REVIEWED
+bootstrap/include/hios_guardian_policy.h,1031,,ac063486d35377a59bef051a38879598f158f1a0,NOT REVIEWED
+bootstrap/include/hios_process_manager.h,4969,153,067adbc0a9c985b30bac17d2ca6f99e5ad525af1,REVIEWED WITH FINDINGS
+bootstrap/include/hios_resource_accounting.h,2509,44,684daebe8234b49c965b9c29d3f94b417ddbabcc,REVIEWED WITH FINDINGS
+bootstrap/include/hios_rollback.h,3381,93,cf04749d2da9cb5eac5e922516d60a8203a1bb27,PASS 1 - manual read; no sign-off
+bootstrap/include/hios_supervisor_ipc.h,4229,109,64ae8638877966cdcf0b3e7d39b6b07c6049a15d,PASS 1 - manual read; no sign-off
+bootstrap/include/hios_supervisor_protocol.h,803,,e40811afb223d252f697d7d411941969583ecb20,NOT REVIEWED
+bootstrap/include/hios_supervisor_state.h,3382,,a30ece5df7e09ca368d44bfa378d19cf829a794b,NOT REVIEWED
+bootstrap/include/hios_supervisor_wire.h,2350,,103bf5c96b8f45d86c52d5d9a2dcce29e0ece953,NOT REVIEWED
+bootstrap/include/hios_time_manager.h,2843,,295c45806b8529943cf4bb855d465bb08884a975,NOT REVIEWED
+bootstrap/include/hios_tsc_clock.h,1211,,ff2c1de1a58882ae1a678b567a41a99dd587dc41,NOT REVIEWED
+bootstrap/include/hios_tsc_frequency.h,1189,,21e917758bafbab6e7cdf691b491fdb11752539e,NOT REVIEWED
+bootstrap/include/hios_vfs_rpc_transport.h,1732,,811e77f55e54b38a7268fac4d1c93e348ce02533,NOT REVIEWED
+bootstrap/src/hios_desktop_boot.c,63854,1557,6990029c2b5964b13dbd285726eef22475a0e589,PASS 1 - manual read; no sign-off
+bootstrap/src/hios_elf.c,8610,242,d5e2d70b6201a8d4c9e8536c016b68544afa3784,PASS 1 - manual read; no sign-off
+bootstrap/src/hios_fault_injection.c,2233,66,da4a9d231fa46fc5b73da35c62bff19dc1ae33c9,PASS 1 - manual read; no sign-off
+bootstrap/src/hios_framebuffer.c,4394,123,eb586a6f42ca2426a5396a7359fcf626fc4f556f,PASS 1 - manual read; no sign-off
+bootstrap/src/hios_process_manager.c,15680,400,dece476127829b1de847bda5a0d72e4aa3f61a88,REVIEWED WITH FINDINGS
+bootstrap/src/hios_rollback.c,7105,230,7632d26f71e52cb1958697dc0b71338743b1a138,PASS 1 - manual read; no sign-off
+bootstrap/src/hios_supervisor_ipc.c,9130,265,02be652fbb6cba6c6ab40fb1566299a065248989,PASS 1 - manual read; no sign-off
+bootstrap/src/main.c,436648,9510,4a839d62f2e57f07312b64bb8b1f6eb4aada20ac,PARTIAL
+patches/sel4-17.0.0/0001-x86-64-require-nx-and-enable-nxe.patch,1804,,0f73c16adfcfd53fd122f1f1a055fbbd7f98c9b4,NOT REVIEWED
+patches/sel4-17.0.0/0002-multiboot2-request-framebuffer.patch,741,,88525bcea87d982b711ea8487e2134b610c4ab37,NOT REVIEWED
+patches/sel4-17.0.0/0003-multiboot2-preserve-gop-channel-masks.patch,1865,,1167b469d1eebba2ad72ae76550d4083303fde8e,NOT REVIEWED
+services/graphics/CMakeLists.txt,8172,,c6981b20f122242e57389416cfeb11482926f9bf,NOT REVIEWED
+services/graphics/include/hios_display_service.h,2612,,000acb8f9ab9d1b13d3246271ccf7cceaf9a8196,NOT REVIEWED
+services/graphics/include/hios_gfx_control_center.h,5284,,e185b3e9774cdba4bd19120ab201f5da11ab819a,NOT REVIEWED
+services/graphics/include/hios_gfx_coverage.h,444,,73bedc31a13487f5665b7ff710c1b47c9d3b2ade,NOT REVIEWED
+services/graphics/include/hios_gfx_damage.h,2302,,542cd288eafe2237807867ab79bdfa8a2c90c363,NOT REVIEWED
+services/graphics/include/hios_gfx_desktop_shell.h,6900,,ef8c44c633caeb14a0b4f9e2e624a66cf442207c,NOT REVIEWED
+services/graphics/include/hios_gfx_dock.h,3281,,90aabc322a1fe1eb50cd8536d17f232b033735f9,NOT REVIEWED
+services/graphics/include/hios_gfx_launcher.h,4174,,1f3e7148ff723b775039c7c4ca45253fbb9e2d7d,NOT REVIEWED
+services/graphics/include/hios_gfx_menu_controller.h,2919,80,c5d0d1e8046ba5f4b354acdc07133afe5892240c,PASS 1 - manual read; no sign-off
+services/graphics/include/hios_gfx_menu_popover.h,3976,130,9825bc92d78d2878091ace0e00c8e7699bc37023,PASS 1 - manual read; no sign-off
+services/graphics/include/hios_gfx_menubar.h,4569,,91963abced83694e6f9df3800f0a9459b265db42,NOT REVIEWED
+services/graphics/include/hios_gfx_scene.h,3951,,c2766c8fee5f3e10c55a13bcb74813fbecc6ec98,NOT REVIEWED
+services/graphics/include/hios_gfx_theme.h,11116,,8227332677fc5950be962ad6735b99bae2cdfa9a,NOT REVIEWED
+services/graphics/include/hios_gfx_wallpaper.h,1363,,dd3410ea4c1997214e2678bcb59ff4e2fdf8c464,NOT REVIEWED
+services/graphics/include/hios_gfx_window_chrome.h,3039,,cfff8d132e78a3948335289e9949e9e675bb1163,NOT REVIEWED
+services/graphics/include/hios_glass.h,2363,,c6af90e4b023a6852c7b61c0c5893418e8c87e48,NOT REVIEWED
+services/graphics/include/hios_graphics.h,6059,,c281e19828be2164c3b0490bba7324a4f3b1ac04,NOT REVIEWED
+services/graphics/src/hios_display_service.c,7822,,491f3a6fa981a5f44f029e7a460a9fd945c72eb9,NOT REVIEWED
+services/graphics/src/hios_gfx_control_center.c,30814,,94ea95785b8d30f1c23bce12ae90c5ac07e71c73,NOT REVIEWED
+services/graphics/src/hios_gfx_coverage.c,5242,,422f8649f3f2105c8d3c189b30a7c20fedad667e,NOT REVIEWED
+services/graphics/src/hios_gfx_damage.c,7342,,3a95d63ec1059503f1d3f6d9d25894ffa2b75f32,NOT REVIEWED
+services/graphics/src/hios_gfx_desktop_shell.c,57754,,262a6f513b3a59c1fa75dd0daf8557eb9013de8f,NOT REVIEWED
+services/graphics/src/hios_gfx_dock.c,21323,,9273a1cff44cd40521c64253cbc8b06d5660642f,NOT REVIEWED
+services/graphics/src/hios_gfx_launcher.c,31461,,4d3cc52d782d5bb4bc1b30cf417945566562ed75,NOT REVIEWED
+services/graphics/src/hios_gfx_menu_controller.c,12823,312,d3ce26b04d3d6df2a008d69fb2d1acc850004f35,REVIEWED WITH FINDINGS
+services/graphics/src/hios_gfx_menu_popover.c,26355,593,0edd2add1b153a68f3e5f67ecb3c00316afeab39,PASS 1 - manual read; no sign-off
+services/graphics/src/hios_gfx_menubar.c,25155,,e821f21e6874e8e750419e15cd826fe9709009e1,NOT REVIEWED
+services/graphics/src/hios_gfx_scene.c,30405,,485da2b1ac9a84a9a3315ecc00c1526c50e5b628,NOT REVIEWED
+services/graphics/src/hios_gfx_wallpaper.c,10967,,43ada5fc70fd790cbfba3a9133e61f029b767bd8,NOT REVIEWED
+services/graphics/src/hios_gfx_window_chrome.c,14469,,8b5145d93e461c2b8af82e0fd2be1fa4c0668fe8,NOT REVIEWED
+services/graphics/src/hios_glass.c,15303,,48e4ce47381f159c94a20b6212d2dc4b647a1f22,NOT REVIEWED
+services/graphics/src/hios_graphics.c,48834,,1ce320f2058bdfea675116f03c7ecfa83fe103ad,NOT REVIEWED
+services/input/CMakeLists.txt,3199,,48da0c72594072e0bd690b64107c20479255e549,NOT REVIEWED
+services/input/include/hios_input_hid_boot.h,1301,,ad768be9b8c44c829fcebb7304710a71f093d1b9,NOT REVIEWED
+services/input/include/hios_input_i2c_dw.h,5667,178,599625e5100937931f7fa7d0705269518c04b3c4,PASS 1 - manual read; no sign-off
+services/input/include/hios_input_i2c_hid_touch.h,2286,,e7d9fbafe02fb854c7f4c793f2ed3e17af0ae95e,NOT REVIEWED
+services/input/include/hios_input_i2c_hid_transport.h,2367,,188db5e31983f4d3ec0f6bd232328d057c7d0c18,NOT REVIEWED
+services/input/include/hios_input_i2c_hid.h,4482,,dea3a4a4470c1eea4ba2cac634d26e13ed8b9ae1,NOT REVIEWED
+services/input/include/hios_input_i8042.h,2640,,b386b2c8aa04c06032499cd8f1d27a4d8d4bacdc,NOT REVIEWED
+services/input/include/hios_input_ps2.h,1813,,fcfdaed1052c48e98f5a24433191e35c11e2d313,NOT REVIEWED
+services/input/include/hios_input.h,4348,,8ef3cb798aaa534d6f8d3a5850de97b2b2faf343,NOT REVIEWED
+services/input/src/hios_input_hid_boot.c,8222,211,88be3a3cb23585bcd9face6d5010f705c1007da0,PASS 1 - manual read; no sign-off
+services/input/src/hios_input_i2c_dw.c,20835,629,3d5af4c474d87a4259ce257d93d1daeded632da6,REVIEWED WITH FINDINGS
+services/input/src/hios_input_i2c_hid_touch.c,14406,398,aa9d417eec36e6a17ea8c9ccc725b348c12feef4,PASS 1 - manual read; no sign-off
+services/input/src/hios_input_i2c_hid_transport.c,6931,201,00d399a7ad1d25049f658064241a2477da0d3d7d,PASS 1 - manual read; no sign-off
+services/input/src/hios_input_i2c_hid.c,22317,570,5f59e14c100a8fba055ddd1b2128afa8080af257,PARTIAL
+services/input/src/hios_input_i8042.c,14036,365,7eb97083471cb2414006c30fbcf12df835f5984e,PASS 1 - manual read; no sign-off
+services/input/src/hios_input_ps2.c,13247,352,66276ee834b9ea3ad431bbeac198a4b8a8020f8b,PASS 1 - manual read; no sign-off
+services/input/src/hios_input.c,11803,320,2fb26a777083fc942f27ad7b1e5d1d700e90b4a5,PASS 1 - manual read; no sign-off
+services/storage/CMakeLists.txt,13972,,546e67423238a98bc49b0bd59c268ebafb72b810,NOT REVIEWED
+services/storage/include/hios_block_cache.h,2662,76,37895de16bfd62b88b34c55d75755044eb7f503c,PASS 1 - manual read; no sign-off
+services/storage/include/hios_block_service_client.h,2358,72,4320bf701b8b7ad41d6838aa7ab9f106d228f4b0,PASS 1 - manual read; no sign-off
+services/storage/include/hios_block_service_rw_client.h,1683,48,6f009dc337788f92ad0323cf7655aef12337bf53,PASS 1 - manual read; no sign-off
+services/storage/include/hios_block_service.h,6708,,0ef73b4c1207356f64c75902fde7ca07ac5575b4,NOT REVIEWED
+services/storage/include/hios_block.h,1531,,4bd8335c944c9f0cb1122542b34dcc40478e823a,NOT REVIEWED
+services/storage/include/hios_ext2.h,3904,,1d65a15346ee9a4bc036481b051bf2d50b761d21,NOT REVIEWED
+services/storage/include/hios_ext4_write.h,13624,350,2989d6805c1a9f548199636190c267da65f1764c,PASS 1 - manual read; no sign-off
+services/storage/include/hios_ext4.h,15574,,b6da95a66ae134dc84c6faac72e33589fa915887,NOT REVIEWED
+services/storage/include/hios_fatfs.h,3050,,6e83499a7b95f1afc5f3c96096bfeb48227b42dc,NOT REVIEWED
+services/storage/include/hios_gpt.h,2253,70,c8d614f5ac4fdd4ab24b9ff5dd6081e03d569f99,REVIEWED WITH FINDINGS
+services/storage/include/hios_jbd2.h,7499,,b587827726cb3269a57dd2a057dc1f1d29b08410,NOT REVIEWED
+services/storage/include/hios_storage.h,926,28,ba7d2711d251ab9f6ff86bec95a979ef4d358a49,REVIEWED WITH FINDINGS
+services/storage/src/hios_block_cache_compact.c,6085,155,8a72c12bb7d94de1e24e74e73f913ec000369977,PASS 1 - manual read; no sign-off
+services/storage/src/hios_block_cache.c,9238,258,f94059d93558d39dbecc865f3ce20e042161676f,PASS 1 - manual read; no sign-off
+services/storage/src/hios_block_service_client.c,6777,172,c5642f83b7052089cb34d8d49d55c610cbc125a8,PASS 1 - manual read; no sign-off
+services/storage/src/hios_block_service_rw_client.c,6462,150,a12791ebf491e239cb12d5dd5b8c9053bd1d5e1f,PASS 1 - manual read; no sign-off
+services/storage/src/hios_block_service.c,20281,434,091fc187631319f6c358623b6b1d39da7275cadb,PASS 1 - manual read; no sign-off
+services/storage/src/hios_block.c,2298,,bb00ae4d5e956dfd50d2ef9f5539ed0b0339df43,NOT REVIEWED
+services/storage/src/hios_ext2.c,31243,,0ce66eddd0a706192b14ec6bb668dde8d443fe88,NOT REVIEWED
+services/storage/src/hios_ext4_format.c,14819,,b30d495970bf9d081d068dad53927201745b530a,NOT REVIEWED
+services/storage/src/hios_ext4_write.c,114580,2492,305e0af4cb322f6c6c2a2fed69330f5b4b64f896,PARTIAL
+services/storage/src/hios_ext4.c,92603,2213,233e937581bd52e32afe4597d76312b16f70df66,PARTIAL
+services/storage/src/hios_fatfs_diskio.c,2975,86,c3b058f6b1b81e40efd7dd168491313d7c65bdcd,PASS 1 - manual read; no sign-off
+services/storage/src/hios_fatfs_internal.h,211,7,2819dba46711498091c01022e203228d0d2b9841,PASS 1 - manual read; no sign-off
+services/storage/src/hios_fatfs.c,12655,,24c4dae5284fd31a643c24027280332ad4f31ac8,NOT REVIEWED
+services/storage/src/hios_gpt.c,14545,,1f88f8e85bcc209a44c876a7fe47e0eb8ab243aa,NOT REVIEWED
+services/storage/src/hios_jbd2.c,35374,922,36a8ccd77ba1ad0a0159a5766d62a9dfe3e98e6d,PARTIAL
+services/storage/src/hios_storage.c,1946,,3f992603ed14628461ff23d473671add835defda,NOT REVIEWED
+services/vfs/include/hios_vfs_backends.h,393,,076da46757ceb7631884fae513cc3c7909e94162,NOT REVIEWED
+services/vfs/include/hios_vfs_ext4_backend.h,2699,,b564f2ee049353de4c409854655c2dd2c09530c9,NOT REVIEWED
+services/vfs/include/hios_vfs_file_manager.h,3079,,7e8fabc9fe134209d871b562f0f545b681165d03,NOT REVIEWED
+services/vfs/include/hios_vfs_namespace.h,10171,,9823a5d858caf29546b92aff59a9eda6887df4ee,NOT REVIEWED
+services/vfs/include/hios_vfs_recovery_capture.h,1175,,9473bcef099940c6e923c5bd44f89f0deceeac95,NOT REVIEWED
+services/vfs/include/hios_vfs_recovery_replay.h,2025,,7d0778f48e933c832f3a9f53991d2668d2220186,NOT REVIEWED
+services/vfs/include/hios_vfs_recovery_store.h,3663,,3f33fa35854f29e810856409e22adc2da12d3c30,NOT REVIEWED
+services/vfs/include/hios_vfs_rpc_client.h,5192,,68dab1ddf771338e87dda18d38eb2034c136c71d,NOT REVIEWED
+services/vfs/include/hios_vfs_rpc_sel4_transport.h,1206,,b6e788bfbcbc496cb0bcbb40d7b5e8e9f3eda576,NOT REVIEWED
+services/vfs/include/hios_vfs_rpc.h,7586,,f464ca7b51571f842a2d2493aab8c6e674bd2cac,NOT REVIEWED
+services/vfs/include/hios_vfs.h,2600,,d79c842ffa01b49a25887993a6b9a4f5e7dbc9f8,NOT REVIEWED
+services/vfs/src/hios_vfs_ext2_backend.c,5876,,d0753e1895861ec2d022ad7c7e1065f4e2a2091b,NOT REVIEWED
+services/vfs/src/hios_vfs_ext4_backend.c,29581,753,f14c253ad25d50cf219c38042ae090509b0b85ad,PASS 1 - manual read; no sign-off
+services/vfs/src/hios_vfs_fatfs_backend.c,5200,,c31696315e1619051d9d540e28abff2343fd20d1,NOT REVIEWED
+services/vfs/src/hios_vfs_file_manager.c,18981,461,f7de5ca600ee1d8f1532ce55ff52f5ffe5996475,PASS 1 - manual read; no sign-off
+services/vfs/src/hios_vfs_internal.h,1831,51,0eddb9463333c746d75e49fc87bedaaf456d9dd2,PASS 1 - manual read; no sign-off
+services/vfs/src/hios_vfs_namespace.c,34259,865,065d717492d777bfbfd41f6598aa8fffdafb2c25,PASS 1 - manual read; no sign-off
+services/vfs/src/hios_vfs_recovery_capture.c,9634,,cf4b112e5d0d2dbf2d8acd9d1dc98ca1cf0cdbc4,NOT REVIEWED
+services/vfs/src/hios_vfs_recovery_replay.c,12430,,65f0d403bda97606dded7a1324efca88546f3182,NOT REVIEWED
+services/vfs/src/hios_vfs_recovery_store.c,9476,,99b8ee6d677577378c794fbc609f3c7f245a3870,NOT REVIEWED
+services/vfs/src/hios_vfs_rpc_client.c,20923,535,884e96a4bbd81360a91e2da8e2dec7f1b9f791a8,PASS 1 - manual read; no sign-off
+services/vfs/src/hios_vfs_rpc_sel4_transport.c,4232,101,e8cbbcf1654c6c596805763faac4a50414244d56,REVIEWED WITH FINDINGS
+services/vfs/src/hios_vfs_rpc.c,35060,874,e2d54a1183ace9d218727e9cecfe62800840b55b,PASS 1 - manual read; no sign-off
+services/vfs/src/hios_vfs.c,6591,,1742a8796802e66e2dd9da5f1938e0b0aff2bc0b,NOT REVIEWED
+tests/c/hios_block_cache_bench.c,6539,,175c22eeaaf53bbfd496c94f2474c1ee4160d284,NOT REVIEWED
+tests/c/hios_block_cache_compact_test.c,3529,86,ac7bff7687359038333e030653ba1bb6601da34f,PASS 1 - manual read; no sign-off
+tests/c/hios_block_cache_test.c,7265,176,19362f987dd08898327f2813f572f96aa7eb2a0f,PASS 1 - manual read; no sign-off
+tests/c/hios_block_image_file_test.c,12932,,0145fdf0bc44a44900cfb7949ba5375653db7f40,NOT REVIEWED
+tests/c/hios_block_service_client_test.c,4896,133,af8ebb2f1197eb08dff507352a06e0f349b7a0d2,PASS 1 - manual read; no sign-off
+tests/c/hios_block_service_rw_client_test.c,3798,53,6d7e1c6e766aae0752e9c6387b785ffd5097bbd8,PASS 1 - manual read; no sign-off
+tests/c/hios_block_service_test.c,17593,,42cec5ba5c32bb91253443307b06bf9b2c4ea11b,NOT REVIEWED
+tests/c/hios_clock_source_test.c,5103,,08b064f10b54937248f8140b46e3c56e3d3911ae,NOT REVIEWED
+tests/c/hios_deadline_queue_test.c,14964,,0a6aa7a93c2f0f2695e0da965bd975e445968b84,NOT REVIEWED
+tests/c/hios_desktop_boot_test.c,11830,,e3454a6c8dcd76e26d53c7518138ed289f26a673,NOT REVIEWED
+tests/c/hios_display_service_test.c,8295,,f7e7225caf7a405c189952520c33c07b10439351,NOT REVIEWED
+tests/c/hios_elf_test.c,6622,,30142159cd4d6d5d3e1fe5b7bd16b455e8479810,NOT REVIEWED
+tests/c/hios_ext2_test.c,9629,,a8d889475482475b3f799e7d276d8c99ef5f6972,NOT REVIEWED
+tests/c/hios_ext4_format_test.c,13923,,3ff633189008ba20f6c2ce18a170b8c50ac73302,NOT REVIEWED
+tests/c/hios_ext4_profile_test.c,12352,,ce700233d069f00d53ae0f7847a5438ededd2538,NOT REVIEWED
+tests/c/hios_ext4_readonly_test.c,76581,,3cbaff55dd7a8e3555a06aa165ea0d8dcb0c91ff,NOT REVIEWED
+tests/c/hios_ext4_write_test.c,98612,2076,c787f87c82999e2883d33efe58060c34c3f2899b,PARTIAL
+tests/c/hios_fatfs_test.c,16744,,39428ba4a3be7678c80c9e0fadb088dc850751c7,NOT REVIEWED
+tests/c/hios_fault_injection_test.c,3378,,1e87e7caef0b538b73aab55306655efa6631f434,NOT REVIEWED
+tests/c/hios_framebuffer_test.c,5529,140,d5e7ee6ffeb72a54e3b7e68213f57459ebc2c1dc,PASS 1 - manual read; no sign-off
+tests/c/hios_freestanding_memmove_test.c,1690,45,528c30646fd0f7aa79af345950a7593c862a1ae6,PASS 1 - manual read; no sign-off
+tests/c/hios_gfx_a8_test.c,5126,,71ad1f786179b4415dc1245c0518b4efeb0adfdb,NOT REVIEWED
+tests/c/hios_gfx_control_center_test.c,7420,,0d698ef51bd9db55bd792857c95df8987228e2c3,NOT REVIEWED
+tests/c/hios_gfx_coverage_test.c,2625,,e36a172b23c55a0bb641b5ab14652f437d23c4fe,NOT REVIEWED
+tests/c/hios_gfx_damage_test.c,8412,,0349e6b0b42b1791214950720b3545b68fe7f092,NOT REVIEWED
+tests/c/hios_gfx_desktop_shell_test.c,21725,,0fa4eb3b89876397baea092fc1b8775fe2a64142,NOT REVIEWED
+tests/c/hios_gfx_dock_test.c,6555,,0093e65b07ab7e407cda2ade45f1ad7d8a9706b3,NOT REVIEWED
+tests/c/hios_gfx_launcher_test.c,7210,,5476695cb57d4ae78030737ac23fabda20ef0219,NOT REVIEWED
+tests/c/hios_gfx_menu_controller_test.c,7281,164,66a34d7c221afd812ebf4803aefa1c5c915e2573,PASS 1 - manual read; no sign-off
+tests/c/hios_gfx_menu_popover_test.c,7857,172,65811c1e59eae37d061561b68c59943b034dda48,PASS 1 - manual read; no sign-off
+tests/c/hios_gfx_menubar_test.c,8031,,ce463211de856f448e7da61ca08ad9b4c79b8190,NOT REVIEWED
+tests/c/hios_gfx_scene_chrome_test.c,8948,,e5cf9d6e4ca6f12c462c614e8d809280d4a42280,NOT REVIEWED
+tests/c/hios_gfx_scene_test.c,7120,,aecaabcd1f7effe9987b243e3e1fe7c1519dc80b,NOT REVIEWED
+tests/c/hios_gfx_wallpaper_test.c,2956,,59a38c36def553131be019beffb8409479347d25,NOT REVIEWED
+tests/c/hios_gfx_window_chrome_test.c,8129,,f8873b6a5992f983e770c3e3558d9a18249e7404,NOT REVIEWED
+tests/c/hios_graphics_test.c,18230,,8082965aebe690297d46761b5cd93d5175588c3c,NOT REVIEWED
+tests/c/hios_guardian_policy_test.c,2264,,7924477ec758b9c7421b0099f11b374f94f18d06,NOT REVIEWED
+tests/c/hios_input_hid_boot_test.c,4820,,7adeab19cc091e8f1aa130e16e4b49413133149a,NOT REVIEWED
+tests/c/hios_input_i2c_dw_test.c,21249,618,07708341529c3ef0ce50c5cbd7e408b53947e506,PARTIAL
+tests/c/hios_input_i2c_hid_test.c,19412,,495bd8bd7b81348d46e56c8d3bbe7564acaff167,NOT REVIEWED
+tests/c/hios_input_i2c_hid_touch_test.c,16236,,c817b207e014b8a7198c058980404e30152f260c,NOT REVIEWED
+tests/c/hios_input_i2c_hid_transport_test.c,11762,,3fb9d4105f05c197d0ad58c5b3187b1f55fd0977,NOT REVIEWED
+tests/c/hios_input_ps2_test.c,25884,,5a139eb80377d4e750b1d6c7daaebc32d3c8dfe2,NOT REVIEWED
+tests/c/hios_input_test.c,7030,,aa7d348cd5e86853b0679b11ae1849560fb1a851,NOT REVIEWED
+tests/c/hios_jbd2_test.c,47771,,3fb75cc3300f9428ac51ef6597094624aa9f8f38,NOT REVIEWED
+tests/c/hios_process_manager_test.c,14414,308,485935380e4bec8d811155102d3daa303d792a90,REVIEWED WITH FINDINGS
+tests/c/hios_resource_accounting_test.c,23799,,848796435bc14e1fe75b4c76165a389122a01ab6,NOT REVIEWED
+tests/c/hios_rollback_test.c,17946,,848fb17ec3eb8879d649639f516dad642b51f95b,NOT REVIEWED
+tests/c/hios_storage_mount_test.c,5910,,12215a33d4a90e007ee3712c3266faf29f959974,NOT REVIEWED
+tests/c/hios_storage_test.c,5812,,9f921198ecd109aacbfe2ae29d9736727b41c407,NOT REVIEWED
+tests/c/hios_supervisor_ipc_test.c,12357,,740fa512da48107282fc8db611a79eb4e1ae6fa3,NOT REVIEWED
+tests/c/hios_supervisor_state_test.c,15070,,432048ea2a484b4ee4ca5dfa17f4dc4074d2b002,NOT REVIEWED
+tests/c/hios_supervisor_wire_test.c,8001,,394852291580ef293f35b23a167c340438d6d9d9,NOT REVIEWED
+tests/c/hios_time_manager_test.c,4312,,b695483dad086a06c74a6af9aab7b30e3c412aae,NOT REVIEWED
+tests/c/hios_tsc_clock_test.c,4215,,9071a37b515ef829046f3e3f40687fd8e6e6771c,NOT REVIEWED
+tests/c/hios_tsc_frequency_test.c,5114,,d1c51c9b7e4f86a0dbdd27c60208a7f7935c49c7,NOT REVIEWED
+tests/c/hios_vfs_ext4_backend_test.c,8629,,d025e4e85b7d28dc3da4ac124e7e108e0bdfe0b9,NOT REVIEWED
+tests/c/hios_vfs_file_manager_test.c,22026,,3f13ad9026b509bbb41cf860df86ad985d01045e,NOT REVIEWED
+tests/c/hios_vfs_recovery_store_test.c,9555,,4f15581b60ce99666a5a35ca0aa7a1efc6000859,NOT REVIEWED
+tests/c/hios_vfs_rpc_client_test.c,19382,,9c3a32bd6477aad164f73caf653f538fa055344d,NOT REVIEWED
+tests/c/hios_vfs_rpc_sel4_transport_test.c,10301,,bfbead040a968e74866442db3a05abfe45919a31,NOT REVIEWED
+tests/c/hios_vfs_rpc_test.c,26940,,fa631e321601ce380babddad9b73213866db6393,NOT REVIEWED
+tests/c/hios_vfs_rw_rpc_test.c,21768,,44f37ceccd31cdc95eaf9878d06f3e8939232e6d,NOT REVIEWED
+tests/c/hios_vfs_test.c,30935,,502735ed9067703ed41bd4dc7cd50fc98ad2263b,NOT REVIEWED
+tests/fuzz/hios_storage_fuzz.c,16724,,908b83f7f178126602b3d7c05764a3496d053b1d,NOT REVIEWED
+tests/stubs/sel4/sel4.h,1073,,450592768658acc42ffe0c497e50209d5c3a1ee3,NOT REVIEWED
+tests/test_apply_sel4_x64_execute_patch.py,2523,,6462318b893c6bceec65659c70a70798a5d3fc9a,NOT REVIEWED
+tests/test_capture_sel4_x64_build_evidence.py,3686,,5ea307b07c8980c59a6098df7356a5ff961bf851,NOT REVIEWED
+tests/test_hios_bootinfo.py,21944,,c040a825a702500501c67fcacc0217c2588d2d70,NOT REVIEWED
+tests/test_hios_build_manifest.py,11821,289,13eeb206d234acf868a9a79103cd1fc781909a70,PASS 1 - manual read; no sign-off
+tests/test_hios_child_elf.py,5953,,587a9e9eb3582f45b1ed8c12ec7ef2be721a1eed,NOT REVIEWED
+tests/test_hios_framebuffer.py,14139,,7ef40da4baf9f499c61f4c271006ac0bdd280664,NOT REVIEWED
+tests/test_hios_supervisor_state.py,1488,,11e027a67e20fb42f6d48bea80db451e551f1221,NOT REVIEWED
+tests/test_run_sel4test_qemu.py,3687,,ed78070c10bebd245b89e0d53613b3dcb8d4036a,NOT REVIEWED
+tests/test_verify_uefi_image.py,6120,,72303965f2e09a16768e846fe01906f3ec10e453,NOT REVIEWED
+third_party/fatfs-r0.16/diskio.h,2733,,c3cda9661e5f9f1b5d3080dd3cb4692896ee8549,NOT REVIEWED
+third_party/fatfs-r0.16/ff.c,270494,,739077c068e298eb96e40b40de53b1710c988cc1,NOT REVIEWED
+third_party/fatfs-r0.16/ff.h,17422,,ef678fb7a685d6bf0da807f0edbdec8b45b47250,NOT REVIEWED
+third_party/fatfs-r0.16/ffconf.h,13373,,7ef8e47ec2b38c7c307f736a45d1decba93374fe,NOT REVIEWED
+tools/apply_sel4_x64_execute_patch.py,45912,,0163baa7afbdb08ee43925437a11eeaf7dbb10b0,NOT REVIEWED
+tools/capture-sel4-x64-build-evidence.sh,3625,,f61f5e6c563097ab811671bd736358b8b3851f02,NOT REVIEWED
+tools/collect-dev-environment.sh,5764,,5300bca156ae5770379ae8b0325708ff7e310c9d,NOT REVIEWED
+tools/collect-hardware.sh,5741,,1a398557a21657fda4db048072f83cee260d8b3e,NOT REVIEWED
+tools/hios_bootinfo.py,14881,,5e5df75a8dd7e2430aa0a1ca43dd98f4a12d2d08,NOT REVIEWED
+tools/hios_build_manifest.py,14171,361,1baed7b2bf095a3a013519740124450c81ce1607,PASS 1 - manual read; no sign-off
+tools/hios_ext4_offline.c,24780,,73847c232d0ffe844fee8e95869c7093f78fc823,NOT REVIEWED
+tools/hios_framebuffer.py,9265,,488c2aab440e4ca32a2c1133f0017be64c946616,NOT REVIEWED
+tools/hios_untyped_inventory.py,7734,,ebd4fef5f2fb84dce088f8193f08bca1a406cb65,NOT REVIEWED
+tools/hios_x86_clock_inventory.c,5762,,027727e840f061d36bf9cde23de38d18dab8b925,NOT REVIEWED
+tools/prepare_multiboot_module.py,5289,,6b2c623c52dd0d8df4636add76b57f931d312daf,NOT REVIEWED
+tools/provision-sel4-proof-host.sh,1527,,f5d91e543bc438ea370e6f7f56d9915f7f79fa75,NOT REVIEWED
+tools/record-source-lock.sh,2863,76,93e2729bd8ec04aee104c7ba3cb9e09c9a57b83b,PASS 1 - manual read; no sign-off
+tools/run-sel4test-qemu.py,6459,,2a52e2cc3decc31c91e7c1f0f0a442f3a2ea49d8,NOT REVIEWED
+tools/target001_i2c_inventory.sh,3920,,b42b90fbb91c4876d0d9069caf2c223fd3957b80,NOT REVIEWED
+tools/verify_hios_child_elf.py,6675,154,c1cd9dda583db449141d713cd03dfc07764e5483,REVIEWED WITH FINDINGS
+tools/verify_multiboot2_framebuffer_header.py,3860,,ef14f66cb7b2f7215895589ce6708233f4546727,NOT REVIEWED
+tools/verify_sel4_x64_wx_patch.py,7485,,d4f2c1329404a422efbfbc16dd4454e59b97c2f5,NOT REVIEWED
+tools/verify_uefi_image.py,10898,,fd979076c2e6c717b88acae8326a3ef97bbfed3f,NOT REVIEWED
+tools/verify-sel4-source-lock.sh,4682,130,fc5832d1bd85b4d03db2e535015019e086b3496d,PASS 1 - manual read; no sign-off
