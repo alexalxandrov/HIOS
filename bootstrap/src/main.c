@@ -6651,8 +6651,22 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                         /* Read data is bounded to the mailbox payload. Do not
                          * treat it as a path, command, or executable input. */
                         if (file_manager_mailbox->payload_length >
-                            HIOS_FILE_MANAGER_COMMAND_PAYLOAD_BYTES) {
+                                HIOS_FILE_MANAGER_COMMAND_PAYLOAD_BYTES ||
+                            file_manager_mailbox->payload_length !=
+                                file_manager_mailbox->bytes_transferred) {
                             puts("HIOS_FILE_MANAGER_ERROR read_response_bounds");
+                            HIOS_SERVICE_FAIL_CLEANUP();
+                        }
+                        uint8_t read_preview[
+                            HIOS_FILE_MANAGER_COMMAND_PAYLOAD_BYTES] = {0};
+                        const uint32_t preview_bytes =
+                            file_manager_mailbox->payload_length;
+                        memcpy(read_preview,
+                               (const void *)file_manager_mailbox->payload,
+                               preview_bytes);
+                        if (hios_desktop_boot_set_file_manager_read_preview(
+                                read_preview, preview_bytes) != 0) {
+                            puts("HIOS_FILE_MANAGER_ERROR read_preview_render");
                             HIOS_SERVICE_FAIL_CLEANUP();
                         }
                     }
