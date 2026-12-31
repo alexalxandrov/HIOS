@@ -221,18 +221,8 @@ int main(void)
     assert(hios_desktop_boot_take_file_manager_action(&files_action) == 0);
 
     dispatch_key(0x52u); /* Up: select readme.md. */
-    dispatch_key(0x28u); /* Enter: request file read. */
-    assert(hios_desktop_boot_take_file_manager_action(&files_action) == 1);
-    assert(files_action.opcode == HIOS_DESKTOP_FILE_MANAGER_ACTION_READ);
-    assert(files_action.selected_index == 0u);
+    dispatch_key(0x28u); /* Enter on a regular file selects; it does not dispatch READ. */
     assert(hios_desktop_boot_take_file_manager_action(&files_action) == 0);
-
-    const uint8_t read_preview[] = "sample file contents";
-    const uint64_t before_read_preview = framebuffer_checksum();
-    assert(hios_desktop_boot_set_file_manager_read_preview(
-        read_preview, sizeof(read_preview) - 1u) == 0);
-    assert(framebuffer_checksum() != before_read_preview);
-    assert_chromatic_frame("files_read_preview");
 
     dispatch_key(0x2au); /* Backspace: navigate to parent. */
     assert(hios_desktop_boot_take_file_manager_action(&files_action) == 1);
@@ -244,7 +234,7 @@ int main(void)
     assert(files_action.opcode == HIOS_DESKTOP_FILE_MANAGER_ACTION_REFRESH);
     assert(hios_desktop_boot_take_file_manager_action(&files_action) == 0);
 
-    /* Pointer selection of a file card must issue the same bounded READ action. */
+    /* Pointer selection of a regular file is local selection only. */
     assert(hios_desktop_boot_set_input_status(1, 1) == 0);
     const int32_t files_window_width = ((int32_t)TEST_WIDTH * 65) / 100;
     const int32_t files_window_height = ((int32_t)TEST_HEIGHT * 65) / 100;
@@ -260,6 +250,12 @@ int main(void)
                                   files_card_width + 14 +
                                   files_card_width / 2;
     const int32_t files_card_y = files_window_y + files_titlebar + 134 + 20;
+    const int32_t first_card_x = files_window_x + 40 + files_card_width / 2;
+    dispatch_pointer_move_to(first_card_x, files_card_y);
+    dispatch_pointer_button(1);
+    dispatch_pointer_button(0);
+    assert(hios_desktop_boot_take_file_manager_action(&files_action) == 0);
+
     dispatch_pointer_move_to(second_card_x, files_card_y);
     dispatch_pointer_button(1);
     dispatch_pointer_button(0);
