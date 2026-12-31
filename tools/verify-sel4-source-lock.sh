@@ -63,7 +63,7 @@ check_repo() {
   if [[ -n "$worktree_status" ]]; then
     fail "$label: tracked, untracked, or ignored paths are present ($relative)"
   else
-    printf 'OK: %s worktree has no tracked changes, untracked files, or ignored inputs\\n' "$label"
+    printf 'OK: %s worktree has no tracked changes, untracked files, or ignored inputs\n' "$label"
   fi
 }
 
