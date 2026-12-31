@@ -657,9 +657,6 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
         shared[i]->reserved = HIOS_VFS_RPC_SERVER_DONE_MARKER;
     }
     __atomic_thread_fence(__ATOMIC_SEQ_CST);
-    printf("HIOS_VFS_DYNAMIC_REQUEST_LOOP_DONE clients=%u requests=%u,%u done_mask=%u\\n",
-           HIOS_VFS_SERVICE_CLIENTS, request_counts[0], request_counts[1],
-           done_mask);
 
     uint64_t expected_sessions[HIOS_VFS_SERVICE_CLIENTS] = {0u, 0u};
     for (size_t i = 0u; i < HIOS_VFS_SERVICE_CLIENTS; ++i) {
