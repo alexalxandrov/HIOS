@@ -192,7 +192,8 @@ hios_fatfs_status_t hios_fatfs_read_file(
     if (ranges_overlap(bytes_read, sizeof(*bytes_read), volume, sizeof(*volume)) ||
         ranges_overlap(destination, length, volume, sizeof(*volume)) ||
         ranges_overlap(bytes_read, sizeof(*bytes_read), destination, length) ||
-        ranges_overlap(bytes_read, sizeof(*bytes_read), path, path_length))
+        ranges_overlap(bytes_read, sizeof(*bytes_read), path, path_length) ||
+        ranges_overlap(destination, length, path, path_length))
         return HIOS_FATFS_BAD_ARGUMENT;
     *bytes_read = 0u;
     if (length == 0u) return HIOS_FATFS_OK;
