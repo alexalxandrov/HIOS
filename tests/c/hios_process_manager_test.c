@@ -1,6 +1,7 @@
 /* Host tests for the trusted static app catalog and process metadata ledger. SPDX-License-Identifier: MIT. */
 #include "hios_process_manager.h"
 
+#include <pthread.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -333,11 +334,78 @@ static int test_no_vfs_and_capacity(void)
     return 0;
 }
 
+
+#define PM_CONCURRENT_CALLERS 8u
+
+typedef struct {
+    hios_pm_manager_t *manager;
+    volatile unsigned *ready_count;
+    volatile unsigned *start_flag;
+    hios_pm_status_t status;
+    uint64_t instance_id;
+    uint64_t generation;
+} pm_concurrent_begin_t;
+
+static void *pm_concurrent_begin_worker(void *opaque)
+{
+    pm_concurrent_begin_t *argument = (pm_concurrent_begin_t *)opaque;
+    (void)__atomic_add_fetch(argument->ready_count, 1u, __ATOMIC_RELEASE);
+    while (__atomic_load_n(argument->start_flag, __ATOMIC_ACQUIRE) == 0u) {
+        /* Test barrier: release every worker at the same point. */
+    }
+    argument->status = hios_pm_manager_begin(
+        argument->manager, 70u, &argument->instance_id,
+        &argument->generation);
+    return NULL;
+}
+
+static int test_concurrent_manager_begin(void)
+{
+    hios_pm_registry_t registry;
+    hios_pm_app_manifest_t app = make_app(
+        70u, image_a, "Concurrent", HIOS_PM_APP_ENABLED,
+        PM_CONCURRENT_CALLERS, 0u, NULL);
+    hios_pm_manager_t manager;
+    pthread_t threads[PM_CONCURRENT_CALLERS];
+    pm_concurrent_begin_t arguments[PM_CONCURRENT_CALLERS];
+    volatile unsigned ready_count = 0u;
+    volatile unsigned start_flag = 0u;
+
+    CHECK(hios_pm_registry_init(&registry, &app, 1u) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_init(&manager, &registry) == HIOS_PM_OK);
+    memset(arguments, 0, sizeof(arguments));
+    for (size_t i = 0u; i < PM_CONCURRENT_CALLERS; ++i) {
+        arguments[i].manager = &manager;
+        arguments[i].ready_count = &ready_count;
+        arguments[i].start_flag = &start_flag;
+        CHECK(pthread_create(&threads[i], NULL,
+              pm_concurrent_begin_worker, &arguments[i]) == 0);
+    }
+    while (__atomic_load_n(&ready_count, __ATOMIC_ACQUIRE) !=
+           PM_CONCURRENT_CALLERS) {
+        /* Wait until all callers are ready before releasing the barrier. */
+    }
+    __atomic_store_n(&start_flag, 1u, __ATOMIC_RELEASE);
+    for (size_t i = 0u; i < PM_CONCURRENT_CALLERS; ++i)
+        CHECK(pthread_join(threads[i], NULL) == 0);
+
+    for (size_t i = 0u; i < PM_CONCURRENT_CALLERS; ++i) {
+        CHECK(arguments[i].status == HIOS_PM_OK);
+        CHECK(arguments[i].instance_id != 0u);
+        CHECK(arguments[i].generation == 1u);
+        for (size_t j = 0u; j < i; ++j)
+            CHECK(arguments[i].instance_id != arguments[j].instance_id);
+    }
+    return 0;
+}
+
+
 int main(void)
 {
     CHECK(test_catalog_validation() == 0);
     CHECK(test_process_lifecycle() == 0);
     CHECK(test_no_vfs_and_capacity() == 0);
+    CHECK(test_concurrent_manager_begin() == 0);
     CHECK(strcmp(hios_pm_status_string(HIOS_PM_OK), "ok") == 0);
     CHECK(strcmp(hios_pm_status_string(HIOS_PM_STALE_INSTANCE),
                  "stale_instance") == 0);
