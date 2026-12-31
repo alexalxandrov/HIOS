@@ -155,6 +155,16 @@ The binding accepts only a PM instance already in `CONSTRUCTED`. It rejects miss
 
 **Scope boundary:** this is a control-plane ledger and host-testable state machine, not the seL4 capability adapter. It does not mint/copy endpoint capabilities, map/unmap frames, send a dynamic join request to the VFS TCB, or replace the fixed two-client VFS harness. The ledger must be driven only after the corresponding kernel operation succeeds; an elapsed timeout is not evidence of quiescence. PM-3 remains OPEN until the dynamic Bootstrap/VFS service integration and live child-TCB join/revoke tests pass.
 
+### PM-3 D2 — manifest path-prefix confinement in VFS RPC policy (2026-12-31)
+
+The VFS RPC policy core now exposes `hios_vfs_rpc_grant_client_path_scoped()`. A trusted grant binds a session to both a namespace mount generation and a canonical path prefix (up to 64 bytes, matching the PM mount-scope bound). Existing `grant_client()` and `grant_client_scoped()` preserve their prior mount-wide semantics by delegating with prefix `/`.
+
+At dispatch, every path-bearing operation is checked against the resolved mount and the stored path prefix. Prefix matching is component-boundary aware, so `/private/app` does not authorize `/private/application` or `/private/app2`; canonical-path validation rejects traversal such as `/private/app/../secret`. Both old and new paths are checked on RENAME. File and directory handles remain bound to the owning session generation after a path-authorized OPEN/OPENDIR.
+
+The PM binding ledger activation gate now requires the VFS grant acknowledgement to echo the exact endpoint badge, mount ID, rights and path scope copied from the sealed manifest. A mismatched badge, rights set or path prefix cannot transition PREPARED to ACTIVE.
+
+Regression coverage was added to `tests/c/hios_vfs_rpc_test.c` and `tests/c/hios_pm_vfs_binding_test.c`. This closes the policy-core mismatch between PM mount_scope and the prior mount-ID-only RPC grants; it does not yet implement the seL4 root→VFS join/revoke control message, per-instance shared-page mapping, or live dynamic client TCB. PM-3 remains OPEN until that integration and its QEMU/OVMF fault/restart tests pass.
+
 ### PM-4 — File Manager application
 Port the UI-independent file-manager model behind a real app entry point, render a GUI surface through the existing display boundary, and connect it to the app's VFS session. Remove the hard-coded Files preview path only after the app launches and its VFS operations pass end-to-end tests.
 
