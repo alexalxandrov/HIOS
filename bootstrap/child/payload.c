@@ -500,86 +500,16 @@ static int hios_service_file_manager_app_test(
     const uint64_t file_manager_generation = launch->generation;
 
     /*
-     * The snapshot occupies the existing private-to-this-client shared page.
-     * Directory entries are streamed directly from VFS into that page, so the
-     * child does not need a second full directory cache in its one RW/NX page.
+     * Initial listing and every navigation/refresh use one bounded VFS
+     * enumeration path. Entries stream directly into the private page.
      */
     hios_file_manager_snapshot_t *snapshot =
         (hios_file_manager_snapshot_t *)(uintptr_t)HIOS_SERVICE_SHARED_VADDR;
-    memset(snapshot, 0, sizeof(*snapshot));
-    snapshot->magic = HIOS_FILE_MANAGER_SNAPSHOT_MAGIC;
-    snapshot->version = HIOS_FILE_MANAGER_SNAPSHOT_VERSION;
-    snapshot->struct_size = (uint32_t)sizeof(*snapshot);
-    snapshot->app_id = file_manager_app_id;
-    snapshot->instance_id = file_manager_instance_id;
-    snapshot->generation = file_manager_generation;
-    snapshot->current_path[0] = '/';
-    snapshot->current_path[1] = '\0';
-    snapshot->path_length = 1u;
-
-    hios_vfs_rpc_dir_t directory = 0u;
-    hios_vfs_node_t directory_node = {0};
-    hios_vfs_status_t fs_status = HIOS_VFS_IO_ERROR;
-    hios_vfs_rpc_status_t rpc_status = hios_vfs_rpc_client_opendir(
-        &hios_file_manager_rpc_client, "/", 1u,
-        &directory, &directory_node, &fs_status);
-    if (rpc_status != HIOS_VFS_RPC_OK || fs_status != HIOS_VFS_OK ||
-        directory_node.type != HIOS_VFS_NODE_DIRECTORY)
-        return -1220 - (int)fs_status;
-
-    int enumeration_ok = 1;
-    for (;;) {
-        hios_vfs_dirent_t entry = {0};
-        fs_status = HIOS_VFS_IO_ERROR;
-        rpc_status = hios_vfs_rpc_client_readdir(
-            &hios_file_manager_rpc_client, directory, &entry, &fs_status);
-        if (rpc_status != HIOS_VFS_RPC_OK) {
-            enumeration_ok = 0;
-            break;
-        }
-        if (fs_status == HIOS_VFS_END_OF_DIRECTORY) break;
-        if (fs_status != HIOS_VFS_OK) {
-            enumeration_ok = 0;
-            break;
-        }
-        if ((entry.name_length == 1u && entry.name[0] == '.') ||
-            (entry.name_length == 2u && entry.name[0] == '.' &&
-             entry.name[1] == '.'))
-            continue;
-        if (entry.name_length == 0u ||
-            entry.name_length >= HIOS_FILE_MANAGER_SNAPSHOT_NAME_BYTES ||
-            (entry.type != HIOS_VFS_NODE_REGULAR &&
-             entry.type != HIOS_VFS_NODE_DIRECTORY)) {
-            enumeration_ok = 0;
-            break;
-        }
-        if (snapshot->entry_count == HIOS_FILE_MANAGER_SNAPSHOT_MAX_ENTRIES) {
-            snapshot->truncated = 1u;
-            break;
-        }
-        hios_file_manager_snapshot_entry_t *destination =
-            &snapshot->entries[snapshot->entry_count];
-        destination->name_length = entry.name_length;
-        destination->node_type = (uint16_t)entry.type;
-        destination->flags = entry.flags;
-        destination->size = entry.size;
-        memcpy(destination->name, entry.name,
-               (size_t)entry.name_length + 1u);
-        ++snapshot->entry_count;
-    }
-
-    hios_vfs_status_t close_status = HIOS_VFS_IO_ERROR;
-    const hios_vfs_rpc_status_t close_rpc = hios_vfs_rpc_client_closedir(
-        &hios_file_manager_rpc_client, directory, &close_status);
-    if (!enumeration_ok || rpc_status != HIOS_VFS_RPC_OK ||
-        (fs_status != HIOS_VFS_END_OF_DIRECTORY &&
-         snapshot->truncated == 0u))
-        return -1232;
-    if (close_rpc != HIOS_VFS_RPC_OK || close_status != HIOS_VFS_OK)
-        return -1233;
-
-    snapshot->rpc_status = (int32_t)HIOS_VFS_RPC_OK;
-    snapshot->fs_status = (int32_t)HIOS_VFS_OK;
+    if (hios_file_manager_snapshot_refresh(
+            &hios_file_manager_rpc_client, snapshot,
+            file_manager_app_id, file_manager_instance_id,
+            file_manager_generation, "/") != 0)
+        return -1220;
     __atomic_thread_fence(__ATOMIC_RELEASE);
     hios_vfs_rpc_debug_marker("HIOS_FILE_MANAGER_VFS_LIST_PASS entries=");
     hios_vfs_rpc_debug_marker("HIOS_FILE_MANAGER_APP_STARTED isolated_tcb=1 own_vfs_session=1");
