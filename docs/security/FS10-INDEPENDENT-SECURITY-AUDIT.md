@@ -12,12 +12,12 @@ The repository is now audited against the exact post-PR-#133 `main` tree. No aud
 
 | Coverage state | Files | Lines |
 |---|---:|---:|
-| Complete-file review | 65 | 18,118 |
+| Complete-file review | 66 | 19,675 |
 | Partial-range review | 8 | 7,662 |
-| NOT REVIEWED | 194 | — |
+| NOT REVIEWED | 193 | — |
 | FIX VERIFIED | 0 | 0 |
 | AUDIT COMPLETE | 0 | 0 |
-| **Candidate inventory** | **267** | **23,785 inspected** |
+| **Candidate inventory** | **267** | **27,337 inspected** |
 
 The inventory contains 267 source/build/test/CI/import candidates (3,747,412 bytes) and is pinned to exact current-baseline blob SHAs. It carries forward earlier review evidence only where the exact file blob is unchanged. The PR #133-changed files were reviewed again; one new memmove test was added to the candidate set. The coverage CSV is duplicate-free and its path set matches the refreshed inventory.
 
@@ -31,6 +31,10 @@ Three implementation findings now have code changes on main:
 - DesignWare I2C PIO has bounded post-start ABORT/disable/idle recovery and fail-closed state when cleanup cannot be proven.
 
 All three findings remain open in the security register pending verification by a different reviewer. The I2C model test is not proof of electrical bus behavior or physical MMIO correctness.
+
+## Stage-1 desktop renderer review
+
+The complete 1,557-line `bootstrap/src/hios_desktop_boot.c` was reviewed at the current baseline. Bounds and lifecycle paths checked include 16.16 pointer movement, framebuffer dimensions/stride, software workspace and dock-underlay sizes, cursor backup indexing, window drag clipping, partial redraw regions, and the RGBX/BGRX in-place scanout conversion. No separate memory-safety finding was confirmed in this file. This was source review only; no new test run was performed in this checkpoint.
 
 ## Bootstrap child payload review
 
@@ -59,7 +63,7 @@ The prior findings register is carried forward, with one new current-baseline fi
 - permanent app-facing VFS/process lifecycle and a complete installed filesystem image;
 - DMA/IOMMU/MSI-X interrupt remapping, signed updates, Secure Boot/TPM and physical Target 001 qualification.
 
-No Critical/High issue was recorded in the reviewed slices. This is not a conclusion about the 194 files not reviewed.
+No Critical/High issue was recorded in the reviewed slices. This is not a conclusion about the 193 files not reviewed.
 
 ## Method and limitations
 
