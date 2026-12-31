@@ -15,7 +15,6 @@ Only the project owner may mark a major ADR ACCEPTED. Agents must not treat a pr
 | [0005](0005-graphics-and-input.md) | Graphics and input bring-up | **ACCEPTED — STAGE 1 GOP SOFTWARE DISPLAY** |
 | [0006](0006-application-runtime-and-packages.md) | Application runtime, package management and compatibility | **ACCEPTED — DIRECTION; IMPLEMENTATION DETAILS OPEN** |
 | [0007](0007-vspace-asid-isolation.md) | First isolated child VSpace and ASID ownership | **ACCEPTED** |
-| [0007](0007-vspace-asid-isolation.md) | VSpace construction and ASID ownership | PROPOSED |
 
 | [0008](0008-storage-and-filesystem.md) | Storage, block-device, VFS and filesystem architecture | PROPOSED |
 | [0009](0009-isolated-vfs-service-v1.md) | Isolated VFS service v1 execution boundary | **ACCEPTED — LIMITED PROTOTYPE SCOPE** |
