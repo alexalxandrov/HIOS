@@ -376,6 +376,132 @@ static hios_input_i2c_dw_status_t wait_stop(
     return HIOS_I2C_DW_TIMEOUT;
 }
 
+static hios_input_i2c_dw_status_t wait_stop(
+    hios_i2c_dw_pio_t *controller,
+    uint32_t *budget)
+{
+    while (*budget != 0u) {
+        hios_input_i2c_dw_status_t result = check_abort(controller, budget);
+        if (result != HIOS_I2C_DW_OK)
+            return result;
+
+        uint32_t raw = 0u;
+        result = read_register(
+            controller, HIOS_I2C_DW_REG_RAW_INTR_STAT, &raw, budget);
+        if (result != HIOS_I2C_DW_OK)
+            return result;
+
+        if ((raw & HIOS_I2C_DW_RAW_STOP_DET) != 0u) {
+            uint32_t ignored = 0u;
+            return read_register(
+                controller, HIOS_I2C_DW_REG_CLR_STOP_DET,
+                &ignored, budget);
+        }
+    }
+    return HIOS_I2C_DW_TIMEOUT;
+}
+
+static int abort_status_is_acknowledged(hios_input_i2c_dw_status_t status)
+{
+    return status == HIOS_I2C_DW_CONTROLLER_ABORT ||
+           status == HIOS_I2C_DW_ADDRESS_NACK ||
+           status == HIOS_I2C_DW_DATA_NACK ||
+           status == HIOS_I2C_DW_ARBITRATION_LOST;
+}
+
+/*
+ * Recover only through the controller's documented master-mode ABORT path.
+ * ABORT completes with STOP and TX FIFO flush. Disable only after the abort
+ * acknowledgement, then prove disabled + idle before keeping the controller
+ * usable. If any step cannot be verified, mark it unconfigured: the caller
+ * must reinitialize/reset the platform block before another transfer.
+ */
+static int recover_failed_transfer(
+    hios_i2c_dw_pio_t *controller,
+    int transfer_started,
+    int request_abort,
+    uint32_t *budget)
+{
+    if (write_register(
+            controller, HIOS_I2C_DW_REG_INTR_MASK, 0u) != HIOS_I2C_DW_OK)
+        goto failed;
+
+    if (transfer_started && request_abort) {
+        if (write_register(
+                controller, HIOS_I2C_DW_REG_ENABLE,
+                HIOS_I2C_DW_ENABLE_BIT |
+                    HIOS_I2C_DW_ENABLE_ABORT_BIT) != HIOS_I2C_DW_OK)
+            goto failed;
+
+        int abort_acknowledged = 0;
+        while (*budget != 0u) {
+            uint32_t raw = 0u;
+            if (read_register(
+                    controller, HIOS_I2C_DW_REG_RAW_INTR_STAT,
+                    &raw, budget) != HIOS_I2C_DW_OK)
+                goto failed;
+            if ((raw & HIOS_I2C_DW_RAW_TX_ABRT) == 0u)
+                continue;
+
+            const hios_input_i2c_dw_status_t abort_status =
+                check_abort(controller, budget);
+            if (!abort_status_is_acknowledged(abort_status))
+                goto failed;
+            abort_acknowledged = 1;
+            break;
+        }
+        if (!abort_acknowledged)
+            goto failed;
+    }
+
+    if (write_register(
+            controller, HIOS_I2C_DW_REG_ENABLE, 0u) != HIOS_I2C_DW_OK)
+        goto failed;
+    if (wait_enable_state(controller, 0, budget) != HIOS_I2C_DW_OK)
+        goto failed;
+
+    int idle = 0;
+    while (*budget != 0u) {
+        uint32_t status = 0u;
+        if (read_register(
+                controller, HIOS_I2C_DW_REG_STATUS,
+                &status, budget) != HIOS_I2C_DW_OK)
+            goto failed;
+        if ((status & (HIOS_I2C_DW_STATUS_ACTIVITY |
+                       HIOS_I2C_DW_STATUS_MASTER_ACTIVITY)) == 0u) {
+            idle = 1;
+            break;
+        }
+    }
+    if (!idle)
+        goto failed;
+
+    uint32_t ignored = 0u;
+    if (read_register(
+            controller, HIOS_I2C_DW_REG_CLR_INTR,
+            &ignored, budget) != HIOS_I2C_DW_OK)
+        goto failed;
+    if (read_register(
+            controller, HIOS_I2C_DW_REG_CLR_STOP_DET,
+            &ignored, budget) != HIOS_I2C_DW_OK)
+        goto failed;
+
+    if (read_register(
+            controller, HIOS_I2C_DW_REG_STATUS,
+            &ignored, budget) != HIOS_I2C_DW_OK)
+        goto failed;
+    if ((ignored & (HIOS_I2C_DW_STATUS_ACTIVITY |
+                    HIOS_I2C_DW_STATUS_MASTER_ACTIVITY)) != 0u)
+        goto failed;
+
+    /* Leave the block disabled; the next transfer re-enables it cleanly. */
+    return 0;
+
+failed:
+    controller->configured = 0u;
+    return -1;
+}
+
 hios_input_i2c_dw_status_t hios_i2c_dw_pio_transfer(
     hios_i2c_dw_pio_t *controller,
     uint16_t target_address,
@@ -397,7 +523,20 @@ hios_input_i2c_dw_status_t hios_i2c_dw_pio_transfer(
         (rx_length != 0u && rx_data == NULL))
         return HIOS_I2C_DW_BAD_ARGUMENT;
 
-    uint32_t budget = controller->poll_budget;
+    /*
+     * Reserve one quarter of the caller's total read budget for bounded
+     * failure cleanup. Recovery therefore cannot extend the advertised
+     * per-transfer polling bound.
+     */
+    uint32_t recovery_budget = controller->poll_budget / 4u;
+    if (recovery_budget == 0u)
+        recovery_budget = 1u;
+    uint32_t budget = controller->poll_budget - recovery_budget;
+    if (budget == 0u)
+        return HIOS_I2C_DW_TIMEOUT;
+
+    int controller_touched = 0;
+    int transfer_started = 0;
     uint32_t status = 0u;
     hios_input_i2c_dw_status_t result = read_register(
         controller, HIOS_I2C_DW_REG_STATUS, &status, &budget);
@@ -412,53 +551,56 @@ hios_input_i2c_dw_status_t hios_i2c_dw_pio_transfer(
         controller, HIOS_I2C_DW_REG_INTR_MASK, 0u);
     if (result != HIOS_I2C_DW_OK)
         return result;
+    controller_touched = 1;
 
     uint32_t ignored = 0u;
     result = read_register(
         controller, HIOS_I2C_DW_REG_CLR_INTR, &ignored, &budget);
     if (result != HIOS_I2C_DW_OK)
-        return result;
+        goto failed;
 
     /* TAR can only be updated while the DesignWare master is disabled. */
     result = write_register(controller, HIOS_I2C_DW_REG_ENABLE, 0u);
     if (result != HIOS_I2C_DW_OK)
-        return result;
+        goto failed;
     result = wait_enable_state(controller, 0, &budget);
     if (result != HIOS_I2C_DW_OK)
-        return result;
+        goto failed;
 
     result = write_register(
         controller, HIOS_I2C_DW_REG_TAR, (uint32_t)target_address);
     if (result != HIOS_I2C_DW_OK)
-        return result;
+        goto failed;
 
-    result = write_register(controller, HIOS_I2C_DW_REG_ENABLE, 1u);
+    result = write_register(
+        controller, HIOS_I2C_DW_REG_ENABLE, HIOS_I2C_DW_ENABLE_BIT);
     if (result != HIOS_I2C_DW_OK)
-        return result;
+        goto failed;
     result = wait_enable_state(controller, 1, &budget);
     if (result != HIOS_I2C_DW_OK)
-        return result;
+        goto failed;
 
     for (size_t i = 0u; i < tx_length; ++i) {
         result = wait_status(
             controller, HIOS_I2C_DW_STATUS_TFNF, 0u, &budget);
         if (result != HIOS_I2C_DW_OK)
-            return result;
+            goto failed;
 
         uint32_t command = tx_data[i];
         if (i + 1u == tx_length && rx_length == 0u)
             command |= HIOS_I2C_DW_CMD_STOP;
+        transfer_started = 1;
         result = write_register(
             controller, HIOS_I2C_DW_REG_DATA_CMD, command);
         if (result != HIOS_I2C_DW_OK)
-            return result;
+            goto failed;
     }
 
     for (size_t i = 0u; i < rx_length; ++i) {
         result = wait_status(
             controller, HIOS_I2C_DW_STATUS_TFNF, 0u, &budget);
         if (result != HIOS_I2C_DW_OK)
-            return result;
+            goto failed;
 
         uint32_t command = HIOS_I2C_DW_CMD_READ;
         if (i == 0u && tx_length != 0u)
@@ -466,31 +608,47 @@ hios_input_i2c_dw_status_t hios_i2c_dw_pio_transfer(
         if (i + 1u == rx_length)
             command |= HIOS_I2C_DW_CMD_STOP;
 
+        transfer_started = 1;
         result = write_register(
             controller, HIOS_I2C_DW_REG_DATA_CMD, command);
         if (result != HIOS_I2C_DW_OK)
-            return result;
+            goto failed;
 
         result = wait_status(
             controller, HIOS_I2C_DW_STATUS_RFNE, 0u, &budget);
         if (result != HIOS_I2C_DW_OK)
-            return result;
+            goto failed;
 
         uint32_t data = 0u;
         result = read_register(
             controller, HIOS_I2C_DW_REG_DATA_CMD, &data, &budget);
         if (result != HIOS_I2C_DW_OK)
-            return result;
+            goto failed;
         rx_data[i] = (uint8_t)(data & UINT32_C(0xff));
     }
 
     result = wait_stop(controller, &budget);
     if (result != HIOS_I2C_DW_OK)
-        return result;
+        goto failed;
 
-    return wait_status(
+    result = wait_status(
         controller, HIOS_I2C_DW_STATUS_TFE,
         HIOS_I2C_DW_STATUS_ACTIVITY |
             HIOS_I2C_DW_STATUS_MASTER_ACTIVITY,
         &budget);
+    if (result != HIOS_I2C_DW_OK)
+        goto failed;
+
+    return HIOS_I2C_DW_OK;
+
+failed:
+    if (controller_touched) {
+        const int request_abort =
+            transfer_started &&
+            (result == HIOS_I2C_DW_IO_ERROR ||
+             result == HIOS_I2C_DW_TIMEOUT);
+        (void)recover_failed_transfer(
+            controller, transfer_started, request_abort, &recovery_budget);
+    }
+    return result;
 }
