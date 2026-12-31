@@ -208,7 +208,7 @@ static int test_process_lifecycle(void)
     CHECK(hios_pm_manager_query(&manager, id1, generation1, &record) ==
           HIOS_PM_STALE_INSTANCE);
     CHECK(hios_pm_manager_begin(&manager, 21u, &id1, &generation1) ==
-          HIOS_PM_INSTANCE_LIMIT);
+          HIOS_PM_APP_DISABLED);
     return 0;
 }
 
@@ -261,20 +261,23 @@ static int test_no_vfs_and_capacity(void)
           HIOS_PM_OK);
     CHECK(generation[0] == 2u);
 
+    /* A saturated per-slot generation fails closed without publishing outputs. */
+    {
+        hios_pm_manager_t exhausted_generation;
+        CHECK(hios_pm_manager_init(&exhausted_generation, &registry) == HIOS_PM_OK);
+        exhausted_generation.slot_generation[0] = UINT64_MAX;
+        uint64_t extra_id = 55u, extra_generation = 66u;
+        CHECK(hios_pm_manager_begin(&exhausted_generation, 101u,
+              &extra_id, &extra_generation) == HIOS_PM_GENERATION_EXHAUSTED);
+        CHECK(extra_id == 55u && extra_generation == 66u);
+    }
+
     manager.next_instance_id = 0u;
     {
         uint64_t extra_id = 77u, extra_generation = 88u;
         CHECK(hios_pm_manager_begin(&manager, 100u, &extra_id,
               &extra_generation) == HIOS_PM_ID_EXHAUSTED);
         CHECK(extra_id == 77u && extra_generation == 88u);
-    }
-
-    manager.slot_generation[1] = UINT64_MAX;
-    {
-        uint64_t extra_id = 55u, extra_generation = 66u;
-        CHECK(hios_pm_manager_begin(&manager, 101u, &extra_id,
-              &extra_generation) == HIOS_PM_ID_EXHAUSTED);
-        CHECK(extra_id == 55u && extra_generation == 66u);
     }
     return 0;
 }
