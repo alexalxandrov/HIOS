@@ -15,6 +15,7 @@
 #define HIOS_VFS_RPC_MAX_READ_BYTES 256u
 #define HIOS_VFS_RPC_MAX_WRITE_BYTES 1024u
 #define HIOS_VFS_RPC_CLIENT_MAX_HANDLES 4u
+#define HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES 64u
 
 #define HIOS_VFS_RPC_RIGHT_STAT     (UINT32_C(1) << 0)
 #define HIOS_VFS_RPC_RIGHT_OPEN     (UINT32_C(1) << 1)
@@ -129,7 +130,10 @@ typedef struct {
     uint32_t rights;
     uint8_t active;
     uint8_t retired;
+    uint8_t scope_path_length;
+    uint8_t reserved;
     uint64_t scope_mount_id;
+    char scope_path[HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES + 1u];
 } hios_vfs_rpc_client_slot_t;
 
 typedef struct {
@@ -185,6 +189,15 @@ hios_vfs_status_t hios_vfs_rpc_grant_client(
 hios_vfs_status_t hios_vfs_rpc_grant_client_scoped(
     hios_vfs_rpc_server_t *server, uint64_t trusted_badge,
     uint32_t rights, hios_vfs_mount_id_t scope_mount_id,
+    hios_vfs_rpc_session_t *session_out);
+
+/* Bind a session to one canonical path prefix within a mounted namespace.
+ * Requests (including both sides of RENAME) must remain below this directory
+ * boundary. The path is copied into trusted server state. */
+hios_vfs_status_t hios_vfs_rpc_grant_client_path_scoped(
+    hios_vfs_rpc_server_t *server, uint64_t trusted_badge,
+    uint32_t rights, hios_vfs_mount_id_t scope_mount_id,
+    const char *scope_path, size_t scope_path_length,
     hios_vfs_rpc_session_t *session_out);
 
 /* session_out must be disjoint from server/namespace storage. */
