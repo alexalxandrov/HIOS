@@ -16,6 +16,7 @@
 #define HIOS_VFS_RPC_MAX_WRITE_BYTES 1024u
 #define HIOS_VFS_RPC_CLIENT_MAX_HANDLES 4u
 #define HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES 64u
+#define HIOS_VFS_RPC_SCOPE_STORE_MAGIC UINT32_C(0x48565343)
 
 #define HIOS_VFS_RPC_RIGHT_STAT     (UINT32_C(1) << 0)
 #define HIOS_VFS_RPC_RIGHT_OPEN     (UINT32_C(1) << 1)
@@ -133,8 +134,13 @@ typedef struct {
     uint8_t scope_path_length;
     uint8_t reserved;
     uint64_t scope_mount_id;
-    char scope_path[HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES + 1u];
 } hios_vfs_rpc_client_slot_t;
+
+typedef struct {
+    uint32_t magic;
+    uint32_t reserved;
+    char paths[HIOS_VFS_RPC_MAX_CLIENTS][HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES];
+} hios_vfs_rpc_scope_store_t;
 
 typedef struct {
     hios_vfs_file_t namespace_file;
@@ -161,6 +167,7 @@ typedef struct {
 typedef struct {
     uint32_t magic;
     hios_vfs_namespace_t *namespace_ref; /* borrowed */
+    hios_vfs_rpc_scope_store_t *scope_store; /* borrowed, trusted VFS-TCB memory */
     hios_vfs_rpc_client_slot_t clients[HIOS_VFS_RPC_MAX_CLIENTS];
     hios_vfs_rpc_file_slot_t files[HIOS_VFS_NS_MAX_HANDLES];
     hios_vfs_rpc_dir_slot_t directories[HIOS_VFS_NS_MAX_HANDLES];
@@ -177,7 +184,8 @@ typedef struct {
  */
 /* server and namespace_ref storage must be disjoint; overlap is rejected. */
 hios_vfs_rpc_status_t hios_vfs_rpc_server_init(
-    hios_vfs_rpc_server_t *server, hios_vfs_namespace_t *namespace_ref);
+    hios_vfs_rpc_server_t *server, hios_vfs_namespace_t *namespace_ref,
+    hios_vfs_rpc_scope_store_t *scope_store);
 
 hios_vfs_status_t hios_vfs_rpc_grant_client(
     hios_vfs_rpc_server_t *server, uint64_t trusted_badge,
