@@ -603,8 +603,8 @@ jobs:
           Path(log_path).write_text(monitor_text)
           if "Error:" in monitor_text:
               raise SystemExit("QEMU HMP rejected a PS/2 mouse/keyboard input command")
-          if "HIOS_APP_PREVIEW_OPEN app_id=1001 dock_id=2 backend=preview" not in Path(serial_path).read_text(errors="replace"):
-              raise SystemExit("QEMU PS/2 click did not launch the Files desktop preview")
+          if "HIOS_APP_PREVIEW_OPEN app_id=1001 dock_id=2 backend=live-vfs-file-manager" not in Path(serial_path).read_text(errors="replace"):
+              raise SystemExit("QEMU PS/2 click did not open the live VFS File Manager surface")
           print(f"QEMU HMP selected PS/2 Mouse #{mouse.group(1)}, injected keyboard A, pointer motion/left-click, and clicked the Files Dock icon.")
           PY
 
@@ -631,7 +631,7 @@ jobs:
               'HIOS_INPUT_POINTER_MOTION' \
               'HIOS_INPUT_POINTER_BUTTON button=1 pressed=1' \
               'HIOS_INPUT_POINTER_BUTTON button=1 pressed=0' \
-              'HIOS_APP_PREVIEW_OPEN app_id=1001 dock_id=2 backend=preview'; do
+              'HIOS_APP_PREVIEW_OPEN app_id=1001 dock_id=2 backend=live-vfs-file-manager'; do
               if ! grep -Fq "$required" "$SERIAL"; then
                 echo "QEMU PS/2 input injection did not reach HIOS: missing $required"
                 exit 1

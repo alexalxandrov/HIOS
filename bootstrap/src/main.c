@@ -38,6 +38,7 @@
 #include "hios_process_manager.h"
 #include "hios_pm_vfs_binding.h"
 #include "hios_child_payload_identity.h"
+#include "hios_file_manager_snapshot.h"
 #include <sel4runtime.h>
 
 _Static_assert(HIOS_PM_VFS_RIGHT_MASK == HIOS_VFS_RPC_RIGHT_ALL,
@@ -5323,7 +5324,9 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     hios_pm_app_manifest_t vfs_pm_apps[2];
     const uint32_t vfs_read_only_rights =
         HIOS_PM_VFS_RIGHT_STAT | HIOS_PM_VFS_RIGHT_OPEN |
-        HIOS_PM_VFS_RIGHT_READ | HIOS_PM_VFS_RIGHT_CLOSE;
+        HIOS_PM_VFS_RIGHT_READ | HIOS_PM_VFS_RIGHT_CLOSE |
+        HIOS_PM_VFS_RIGHT_OPENDIR | HIOS_PM_VFS_RIGHT_READDIR |
+        HIOS_PM_VFS_RIGHT_CLOSEDIR;
     const uint32_t vfs_client_rights[2] = {
         vfs_read_only_rights,
         block_grant != NULL ? HIOS_PM_VFS_RIGHT_MASK : vfs_read_only_rights
@@ -6164,19 +6167,27 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     uint64_t vfs_client_mounts[2] = {0u, 0u};
     char vfs_client_scopes[2][HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES] = {{0}};
     size_t vfs_client_scope_lengths[2] = {0u, 0u};
-    if (hios_vfs_root_join(
-            vfs_endpoint, vfs_client_badges[0], 0u,
-            vfs_client_rights[0], "/", 1u,
-            &vfs_client_sessions[0], &vfs_client_mounts[0],
-            vfs_client_scopes[0], sizeof(vfs_client_scopes[0]),
-            &vfs_client_scope_lengths[0]) != 0 ||
-        hios_vfs_root_join(
+    int root_join_status = hios_vfs_root_join(
+        vfs_endpoint, vfs_client_badges[0], 0u,
+        vfs_client_rights[0], "/", 1u,
+        &vfs_client_sessions[0], &vfs_client_mounts[0],
+        vfs_client_scopes[0], sizeof(vfs_client_scopes[0]),
+        &vfs_client_scope_lengths[0]);
+    if (root_join_status != 0) {
+        printf("HIOS_VFS_SERVICE_ERROR root_join_client=0 status=%d\n",
+               root_join_status);
+    } else {
+        root_join_status = hios_vfs_root_join(
             vfs_endpoint, vfs_client_badges[1], 1u,
             vfs_client_rights[1], "/", 1u,
             &vfs_client_sessions[1], &vfs_client_mounts[1],
             vfs_client_scopes[1], sizeof(vfs_client_scopes[1]),
-            &vfs_client_scope_lengths[1]) != 0 ||
-        vfs_client_mounts[0] == 0u ||
+            &vfs_client_scope_lengths[1]);
+        if (root_join_status != 0)
+            printf("HIOS_VFS_SERVICE_ERROR root_join_client=1 status=%d\n",
+                   root_join_status);
+    }
+    if (root_join_status != 0 || vfs_client_mounts[0] == 0u ||
         vfs_client_mounts[0] != vfs_client_mounts[1]) {
         puts("HIOS_VFS_SERVICE_ERROR root_dynamic_join_failed");
         HIOS_SERVICE_FAIL_CLEANUP();
@@ -6200,6 +6211,35 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     }
     puts("HIOS_PM_VFS_BINDINGS_ACTIVE instances=2 process_generation=1 badge_session_page=1 manifest_rights=1 path_scope=1");
     puts("HIOS_VFS_DYNAMIC_JOIN_PASS root_badge=0 clients=2 private_pages=2 badge_bound=1 path_scoped=1");
+
+    /* Publish the PM identity in the tail of the shared page, disjoint from
+     * the generic service ping area and the File Manager result snapshot. */
+    uint16_t file_manager_launch_token = 0u;
+    if (service_track_frame_map(&server, shared_owner,
+            seL4_CapInitThreadVSpace, HIOS_SERVICE_STAGING_VADDR,
+            seL4_ReadWrite, "file_manager_launch_descriptor",
+            &file_manager_launch_token) != 0) {
+        puts("HIOS_FILE_MANAGER_ERROR launch_descriptor_map");
+        HIOS_SERVICE_FAIL_CLEANUP();
+    }
+    volatile hios_file_manager_launch_t *file_manager_launch =
+        (volatile hios_file_manager_launch_t *)(uintptr_t)
+            (HIOS_SERVICE_STAGING_VADDR + HIOS_FILE_MANAGER_LAUNCH_OFFSET);
+    file_manager_launch->magic = HIOS_FILE_MANAGER_LAUNCH_MAGIC;
+    file_manager_launch->version = HIOS_FILE_MANAGER_SNAPSHOT_VERSION;
+    file_manager_launch->app_id = vfs_pm_apps[1].app_id;
+    file_manager_launch->instance_id = vfs_pm_instance_ids[1];
+    file_manager_launch->generation = vfs_pm_generations[1];
+    __asm__ volatile("mfence" ::: "memory");
+    if (service_unmap_frame_now(&server, shared_owner,
+            file_manager_launch_token, "file_manager_launch_descriptor") != 0) {
+        puts("HIOS_FILE_MANAGER_ERROR launch_descriptor_unmap");
+        HIOS_SERVICE_FAIL_CLEANUP();
+    }
+    printf("HIOS_FILE_MANAGER_LAUNCH_IDENTITY app_id=%" PRIu32
+           " instance=%" PRIu64 " generation=%" PRIu64 "\n",
+           vfs_pm_apps[1].app_id, vfs_pm_instance_ids[1],
+           vfs_pm_generations[1]);
 
     const seL4_Error server_resume = seL4_TCB_Resume(server_tcb);
     if (server_resume != seL4_NoError) {
@@ -6353,6 +6393,53 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         puts("HIOS_SUPERVISOR_ERROR event_stream_incomplete");
         HIOS_SERVICE_FAIL_CLEANUP();
     }
+
+    /* Copy the File Manager's untrusted shared-page result into root memory
+     * before the child mappings are revoked. Bootstrap validates identity and
+     * bounds, then remains the only owner of physical scanout. */
+    static hios_file_manager_snapshot_t file_manager_snapshot;
+    uint16_t file_manager_snapshot_token = 0u;
+    if (service_track_frame_map(&server, shared_owner,
+            seL4_CapInitThreadVSpace, HIOS_SERVICE_STAGING_VADDR,
+            seL4_CapRights_new(0, 0, 1, 0),
+            "file_manager_snapshot_readonly",
+            &file_manager_snapshot_token) != 0) {
+        puts("HIOS_FILE_MANAGER_ERROR snapshot_map");
+        HIOS_SERVICE_FAIL_CLEANUP();
+    }
+    __asm__ volatile("mfence" ::: "memory");
+    memcpy(&file_manager_snapshot,
+           (const void *)(uintptr_t)HIOS_SERVICE_STAGING_VADDR,
+           sizeof(file_manager_snapshot));
+    if (service_unmap_frame_now(&server, shared_owner,
+            file_manager_snapshot_token,
+            "file_manager_snapshot_readonly") != 0) {
+        puts("HIOS_FILE_MANAGER_ERROR snapshot_unmap");
+        HIOS_SERVICE_FAIL_CLEANUP();
+    }
+    if (file_manager_snapshot.magic != HIOS_FILE_MANAGER_SNAPSHOT_MAGIC ||
+        file_manager_snapshot.version != HIOS_FILE_MANAGER_SNAPSHOT_VERSION ||
+        file_manager_snapshot.struct_size != sizeof(file_manager_snapshot) ||
+        file_manager_snapshot.app_id != vfs_pm_apps[1].app_id ||
+        file_manager_snapshot.instance_id != vfs_pm_instance_ids[1] ||
+        file_manager_snapshot.generation != vfs_pm_generations[1] ||
+        file_manager_snapshot.entry_count >
+            HIOS_FILE_MANAGER_SNAPSHOT_MAX_ENTRIES) {
+        puts("HIOS_FILE_MANAGER_ERROR snapshot_identity_or_bounds");
+        HIOS_SERVICE_FAIL_CLEANUP();
+    }
+    printf("HIOS_FILE_MANAGER_SNAPSHOT_PASS app_id=%" PRIu32
+           " instance=%" PRIu64 " generation=%" PRIu64
+           " entries=%" PRIu32 " truncated=%" PRIu32 "\n",
+           file_manager_snapshot.app_id, file_manager_snapshot.instance_id,
+           file_manager_snapshot.generation, file_manager_snapshot.entry_count,
+           file_manager_snapshot.truncated);
+    if (hios_desktop_boot_set_file_manager_snapshot(
+            &file_manager_snapshot) != 0) {
+        puts("HIOS_FILE_MANAGER_ERROR desktop_present");
+        HIOS_SERVICE_FAIL_CLEANUP();
+    }
+
     for (size_t instance = 0u; instance < 2u; ++instance) {
         const bool client_faulted = instance == 0u && fault_events != 0u;
         const hios_pm_process_state_t next_state = client_faulted

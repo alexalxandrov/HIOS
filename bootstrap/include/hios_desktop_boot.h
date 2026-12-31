@@ -7,6 +7,7 @@
 
 #include "hios_display_service.h"
 #include "hios_input.h"
+#include "hios_file_manager_snapshot.h"
 
 /*
  * Render a HIOS Stage 1 desktop into the validated, caller-owned GOP mapping.
@@ -28,6 +29,10 @@ typedef struct {
 
 /* Read-only counters used by host regression tests and boot diagnostics. */
 void hios_desktop_boot_get_render_stats(hios_desktop_boot_render_stats_t *stats_out);
+
+/* Publish a validated VFS File Manager listing through the root-owned scanout renderer. */
+int hios_desktop_boot_set_file_manager_snapshot(
+    const hios_file_manager_snapshot_t *snapshot);
 
 /* Dispatch one normalized input event to the Stage 1 shell. */
 int hios_desktop_boot_dispatch_input(const hios_input_event_t *event);

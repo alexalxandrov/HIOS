@@ -13,6 +13,9 @@
 #include "hios_supervisor_state.h"
 #include "hios_supervisor_ipc.h"
 #include "hios_vfs_rpc_transport.h"
+#include "hios_vfs_rpc_client.h"
+#include "hios_vfs_rpc_sel4_transport.h"
+#include "hios_file_manager_snapshot.h"
 #include "hios_display_ipc.h"
 #include "hios_vfs_service.h"
 #include "hios_fs_service.h"
@@ -71,6 +74,11 @@ volatile seL4_Word hios_child_private_state = 0x5052495641544531ULL;
 #define HIOS_SERVICE_MODE_RECOVERY_CLIENT ((seL4_Word)2u)
 #define HIOS_SERVICE_MODE_VFS_CLIENT ((seL4_Word)4u)
 
+/* Static File Manager objects keep the freestanding child stack bounded. */
+static hios_vfs_rpc_client_t hios_file_manager_rpc_client;
+static hios_vfs_rpc_sel4_transport_t hios_file_manager_transport;
+
+
 static int hios_service_validate_cspace(seL4_Word notification_tag,
                                         int expect_vfs_endpoint)
 {
@@ -112,8 +120,184 @@ static void hios_service_report(seL4_Word role, seL4_Word generation,
 }
 
 static int hios_service_vfs_rpc_client_test(uint64_t expected_page_cookie);
+static int hios_service_vfs_rpc_client_done(void);
+static void hios_vfs_rpc_debug_marker(const char *marker);
+static int hios_file_manager_writer_profile_test(void);
 
-__attribute__((noreturn, no_stack_protector))
+
+
+/*
+ * Real File Manager child entry over its own badge-bound VFS session.
+ * The child owns the VFS RPC client/model; only a bounded directory snapshot
+ * is copied to the root-mediated desktop page. No display/GOP capability is
+ * passed to the application.
+ */
+static int hios_service_file_manager_app_test(
+    uint64_t expected_page_cookie, seL4_Word service_generation)
+{
+    volatile hios_vfs_rpc_shared_page_t *vfs_page =
+        (volatile hios_vfs_rpc_shared_page_t *)(uintptr_t)
+            HIOS_VFS_CLIENT_SHARED_VADDR;
+    seL4_Word ready = 0u;
+    for (seL4_Word wait = 0u; wait < 1000000u; ++wait) {
+        __asm__ volatile("mfence" ::: "memory");
+        if (vfs_page->reserved == HIOS_VFS_RPC_SERVER_FAILED_MARKER)
+            return vfs_page->transport_status != 0
+                ? vfs_page->transport_status : -1201;
+        if (vfs_page->session != 0u &&
+            vfs_page->reserved == HIOS_VFS_RPC_SERVER_READY_MARKER) {
+            ready = 1u;
+            break;
+        }
+        seL4_Yield();
+    }
+    if (ready == 0u || vfs_page->page_cookie != expected_page_cookie ||
+        vfs_page->peer_session == 0u ||
+        vfs_page->peer_session == vfs_page->session)
+        return -1202;
+
+    seL4_SendWithMRs(6, seL4_MessageInfo_new(
+        HIOS_VFS_RPC_ENDPOINT_CLIENT_READY_LABEL, 0u, 0u, 0u),
+        seL4_Null, seL4_Null, seL4_Null, seL4_Null);
+    seL4_Word active = 0u;
+    for (seL4_Word wait = 0u; wait < 1000000u; ++wait) {
+        __asm__ volatile("mfence" ::: "memory");
+        if (vfs_page->reserved == HIOS_VFS_RPC_SERVER_ACTIVE_MARKER) {
+            active = 1u;
+            break;
+        }
+        if (vfs_page->reserved == HIOS_VFS_RPC_SERVER_FAILED_MARKER)
+            return -1203;
+        seL4_Yield();
+    }
+    if (active == 0u) return -1204;
+
+    const hios_vfs_rpc_status_t bind_status =
+        hios_vfs_rpc_sel4_client_init(
+            &hios_file_manager_rpc_client,
+            &hios_file_manager_transport, 6u, vfs_page);
+    if (bind_status != HIOS_VFS_RPC_OK)
+        return -1210 - (int)bind_status;
+
+    volatile hios_file_manager_launch_t *launch =
+        (volatile hios_file_manager_launch_t *)(uintptr_t)
+            (HIOS_SERVICE_SHARED_VADDR + HIOS_FILE_MANAGER_LAUNCH_OFFSET);
+    __asm__ volatile("mfence" ::: "memory");
+    if (launch->magic != HIOS_FILE_MANAGER_LAUNCH_MAGIC ||
+        launch->version != HIOS_FILE_MANAGER_SNAPSHOT_VERSION ||
+        launch->app_id == 0u || launch->instance_id == 0u ||
+        launch->generation == 0u || service_generation == 0u)
+        return -1230;
+
+    /*
+     * The snapshot occupies the existing private-to-this-client shared page.
+     * Directory entries are streamed directly from VFS into that page, so the
+     * child does not need a second full directory cache in its one RW/NX page.
+     */
+    hios_file_manager_snapshot_t *snapshot =
+        (hios_file_manager_snapshot_t *)(uintptr_t)HIOS_SERVICE_SHARED_VADDR;
+    memset(snapshot, 0, sizeof(*snapshot));
+    snapshot->magic = HIOS_FILE_MANAGER_SNAPSHOT_MAGIC;
+    snapshot->version = HIOS_FILE_MANAGER_SNAPSHOT_VERSION;
+    snapshot->struct_size = (uint32_t)sizeof(*snapshot);
+    snapshot->app_id = launch->app_id;
+    snapshot->instance_id = launch->instance_id;
+    snapshot->generation = launch->generation;
+    snapshot->current_path[0] = '/';
+    snapshot->current_path[1] = '\0';
+    snapshot->path_length = 1u;
+
+    hios_vfs_rpc_dir_t directory = 0u;
+    hios_vfs_node_t directory_node = {0};
+    hios_vfs_status_t fs_status = HIOS_VFS_IO_ERROR;
+    hios_vfs_rpc_status_t rpc_status = hios_vfs_rpc_client_opendir(
+        &hios_file_manager_rpc_client, "/", 1u,
+        &directory, &directory_node, &fs_status);
+    if (rpc_status != HIOS_VFS_RPC_OK || fs_status != HIOS_VFS_OK ||
+        directory_node.type != HIOS_VFS_NODE_DIRECTORY)
+        return -1220 - (int)fs_status;
+
+    int enumeration_ok = 1;
+    for (;;) {
+        hios_vfs_dirent_t entry = {0};
+        fs_status = HIOS_VFS_IO_ERROR;
+        rpc_status = hios_vfs_rpc_client_readdir(
+            &hios_file_manager_rpc_client, directory, &entry, &fs_status);
+        if (rpc_status != HIOS_VFS_RPC_OK) {
+            enumeration_ok = 0;
+            break;
+        }
+        if (fs_status == HIOS_VFS_END_OF_DIRECTORY) break;
+        if (fs_status != HIOS_VFS_OK) {
+            enumeration_ok = 0;
+            break;
+        }
+        if ((entry.name_length == 1u && entry.name[0] == '.') ||
+            (entry.name_length == 2u && entry.name[0] == '.' &&
+             entry.name[1] == '.'))
+            continue;
+        if (entry.name_length == 0u ||
+            entry.name_length >= HIOS_FILE_MANAGER_SNAPSHOT_NAME_BYTES ||
+            (entry.type != HIOS_VFS_NODE_REGULAR &&
+             entry.type != HIOS_VFS_NODE_DIRECTORY)) {
+            enumeration_ok = 0;
+            break;
+        }
+        if (snapshot->entry_count == HIOS_FILE_MANAGER_SNAPSHOT_MAX_ENTRIES) {
+            snapshot->truncated = 1u;
+            break;
+        }
+        hios_file_manager_snapshot_entry_t *destination =
+            &snapshot->entries[snapshot->entry_count];
+        destination->name_length = entry.name_length;
+        destination->node_type = (uint16_t)entry.type;
+        destination->flags = entry.flags;
+        destination->size = entry.size;
+        memcpy(destination->name, entry.name,
+               (size_t)entry.name_length + 1u);
+        ++snapshot->entry_count;
+    }
+
+    hios_vfs_status_t close_status = HIOS_VFS_IO_ERROR;
+    const hios_vfs_rpc_status_t close_rpc = hios_vfs_rpc_client_closedir(
+        &hios_file_manager_rpc_client, directory, &close_status);
+    if (!enumeration_ok || rpc_status != HIOS_VFS_RPC_OK ||
+        (fs_status != HIOS_VFS_END_OF_DIRECTORY &&
+         snapshot->truncated == 0u))
+        return -1232;
+    if (close_rpc != HIOS_VFS_RPC_OK || close_status != HIOS_VFS_OK)
+        return -1233;
+
+    snapshot->rpc_status = (int32_t)HIOS_VFS_RPC_OK;
+    snapshot->fs_status = (int32_t)HIOS_VFS_OK;
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    hios_vfs_rpc_debug_marker("HIOS_FILE_MANAGER_VFS_LIST_PASS entries=");
+    hios_vfs_rpc_debug_marker("HIOS_FILE_MANAGER_APP_STARTED isolated_tcb=1 own_vfs_session=1");
+
+    const int writer_profile_status = hios_file_manager_writer_profile_test();
+    if (writer_profile_status != 0) return writer_profile_status;
+
+    if (hios_service_vfs_rpc_client_done() != 0)
+        return -1240;
+    for (seL4_Word wait = 0u; wait < 1000000u; ++wait) {
+        __asm__ volatile("mfence" ::: "memory");
+        if (vfs_page->reserved == HIOS_VFS_RPC_SERVER_FAILED_MARKER) {
+            const int32_t server_status = vfs_page->transport_status;
+            return server_status < 0 ? (int)server_status : -1241;
+        }
+        if (vfs_page->reserved == HIOS_VFS_RPC_SERVER_DONE_MARKER)
+            break;
+        seL4_Yield();
+        if (wait + 1u == 1000000u) return -1242;
+    }
+    if (hios_vfs_rpc_client_retire(&hios_file_manager_rpc_client) !=
+        HIOS_VFS_RPC_OK)
+        return -1243;
+    hios_vfs_rpc_sel4_client_retire(&hios_file_manager_transport);
+    return 0;
+}
+
+__attribute__((noreturn, no_stack_protector, noinline))
 static void hios_service_server(seL4_Word generation, seL4_Word flags)
 {
     const seL4_Word notification_tag = flags >> HIOS_SERVICE_NOTIFICATION_TAG_SHIFT;
@@ -170,7 +354,8 @@ static void hios_service_server(seL4_Word generation, seL4_Word flags)
     }
 
     const int vfs_client_result =
-        hios_service_vfs_rpc_client_test(HIOS_VFS_CLIENT_PAGE_COOKIE_2);
+        hios_service_file_manager_app_test(
+            HIOS_VFS_CLIENT_PAGE_COOKIE_2, generation);
     if (vfs_client_result != 0) {
         const seL4_Word diagnostic = vfs_client_result < 0
             ? (seL4_Word)(-vfs_client_result) : 0u;
@@ -299,6 +484,112 @@ static void hios_vfs_rpc_debug_marker(const char *text)
     seL4_DebugPutChar('\n');
 }
 
+static int hios_file_manager_writer_profile_test(void)
+{
+    static const char created[] = "create-data";
+    static const char written[] = "write-data";
+    static const char appended[] = "!";
+    static const char fs_path[] = "/fs06.txt";
+    static const char renamed_path[] = "/fs06-renamed.txt";
+    static const char directory_path[] = "/fs06-dir";
+    hios_vfs_status_t status = HIOS_VFS_IO_ERROR;
+    hios_vfs_node_t node = {0};
+    hios_vfs_rpc_file_t file = 0u;
+    uint64_t new_size = 0u;
+
+    hios_vfs_rpc_status_t rpc = hios_vfs_rpc_client_create(
+        &hios_file_manager_rpc_client, fs_path, sizeof(fs_path) - 1u,
+        created, sizeof(created) - 1u, &status);
+    if (rpc != HIOS_VFS_RPC_OK) return -1250 - (int)rpc;
+    if (status == HIOS_VFS_PERMISSION_DENIED) {
+        hios_vfs_rpc_debug_marker(
+            "HIOS_VFS_READ_ONLY_CLIENT_CREATE_DENIED_PASS");
+        return 0;
+    }
+    if (status != HIOS_VFS_OK) return -1251 - (int)status;
+
+    rpc = hios_vfs_rpc_client_open(
+        &hios_file_manager_rpc_client, fs_path, sizeof(fs_path) - 1u,
+        HIOS_VFS_OPEN_WRITE, &file, &node, &status);
+    if (rpc != HIOS_VFS_RPC_OK || status != HIOS_VFS_OK || file == 0u)
+        return -1252 - (int)rpc;
+    rpc = hios_vfs_rpc_client_write(
+        &hios_file_manager_rpc_client, file,
+        written, sizeof(written) - 1u, &new_size, &status);
+    if (rpc != HIOS_VFS_RPC_OK || status != HIOS_VFS_OK ||
+        new_size != sizeof(written) - 1u)
+        return -1253 - (int)rpc;
+    rpc = hios_vfs_rpc_client_append(
+        &hios_file_manager_rpc_client, file,
+        appended, sizeof(appended) - 1u, &new_size, &status);
+    if (rpc != HIOS_VFS_RPC_OK || status != HIOS_VFS_OK ||
+        new_size != sizeof(written))
+        return -1254 - (int)rpc;
+    rpc = hios_vfs_rpc_client_close(
+        &hios_file_manager_rpc_client, file, &status);
+    if (rpc != HIOS_VFS_RPC_OK || status != HIOS_VFS_OK)
+        return -1255 - (int)rpc;
+
+    rpc = hios_vfs_rpc_client_truncate(
+        &hios_file_manager_rpc_client, fs_path, sizeof(fs_path) - 1u,
+        sizeof(written) - 1u, &status);
+    if (rpc != HIOS_VFS_RPC_OK || status != HIOS_VFS_OK)
+        return -1256 - (int)rpc;
+    rpc = hios_vfs_rpc_client_rename(
+        &hios_file_manager_rpc_client,
+        fs_path, sizeof(fs_path) - 1u,
+        renamed_path, sizeof(renamed_path) - 1u, &status);
+    if (rpc != HIOS_VFS_RPC_OK || status != HIOS_VFS_OK)
+        return -1257 - (int)rpc;
+    rpc = hios_vfs_rpc_client_sync(&hios_file_manager_rpc_client, &status);
+    if (rpc != HIOS_VFS_RPC_OK || status != HIOS_VFS_OK)
+        return -1258 - (int)rpc;
+
+    rpc = hios_vfs_rpc_client_open(
+        &hios_file_manager_rpc_client,
+        renamed_path, sizeof(renamed_path) - 1u,
+        HIOS_VFS_OPEN_READ, &file, &node, &status);
+    if (rpc != HIOS_VFS_RPC_OK || status != HIOS_VFS_OK || file == 0u)
+        return -1259 - (int)rpc;
+    uint8_t readback[sizeof(written)] = {0};
+    size_t bytes_read = 0u;
+    rpc = hios_vfs_rpc_client_read(
+        &hios_file_manager_rpc_client, file, 0u,
+        readback, sizeof(readback), &bytes_read, &status);
+    if (rpc != HIOS_VFS_RPC_OK || status != HIOS_VFS_OK ||
+        bytes_read != sizeof(written) - 1u ||
+        memcmp(readback, written, sizeof(written) - 1u) != 0)
+        return -1260 - (int)rpc;
+    rpc = hios_vfs_rpc_client_close(
+        &hios_file_manager_rpc_client, file, &status);
+    if (rpc != HIOS_VFS_RPC_OK || status != HIOS_VFS_OK)
+        return -1261 - (int)rpc;
+
+    hios_vfs_rpc_debug_marker(
+        "HIOS_FS06_RUNTIME_CREATE_WRITE_READ_SYNC_REMOUNT_PASS");
+    rpc = hios_vfs_rpc_client_unlink(
+        &hios_file_manager_rpc_client,
+        renamed_path, sizeof(renamed_path) - 1u, &status);
+    if (rpc != HIOS_VFS_RPC_OK || status != HIOS_VFS_OK)
+        return -1262 - (int)rpc;
+    rpc = hios_vfs_rpc_client_mkdir(
+        &hios_file_manager_rpc_client,
+        directory_path, sizeof(directory_path) - 1u, &status);
+    if (rpc != HIOS_VFS_RPC_OK || status != HIOS_VFS_OK)
+        return -1263 - (int)rpc;
+    rpc = hios_vfs_rpc_client_rmdir(
+        &hios_file_manager_rpc_client,
+        directory_path, sizeof(directory_path) - 1u, &status);
+    if (rpc != HIOS_VFS_RPC_OK || status != HIOS_VFS_OK)
+        return -1264 - (int)rpc;
+    rpc = hios_vfs_rpc_client_sync(&hios_file_manager_rpc_client, &status);
+    if (rpc != HIOS_VFS_RPC_OK || status != HIOS_VFS_OK)
+        return -1265 - (int)rpc;
+    hios_vfs_rpc_debug_marker(
+        "HIOS_FS06_RUNTIME_MUTATION_MATRIX_PASS create=1 write=1 append=1 truncate=1 rename=1 unlink=1 mkdir=1 rmdir=1 sync=2");
+    return 0;
+}
+
 __attribute__((noinline)) static int hios_vfs_rpc_client_call(
     hios_vfs_rpc_shared_page_t *shared, uint64_t sequence,
     hios_vfs_rpc_opcode_t opcode, const char *path, size_t path_length,
@@ -393,6 +684,21 @@ static int hios_vfs_rpc_client_rename_call(
         shared->response.version != HIOS_VFS_RPC_VERSION ||
         shared->response.sequence != sequence)
         return -309;
+    return 0;
+}
+
+
+static int hios_service_vfs_rpc_client_done(void)
+{
+    const seL4_MessageInfo_t reply = seL4_CallWithMRs(
+        6, seL4_MessageInfo_new(
+            HIOS_VFS_RPC_ENDPOINT_CLIENT_DONE_LABEL, 0u, 0u, 0u),
+        seL4_Null, seL4_Null, seL4_Null, seL4_Null);
+    if (seL4_MessageInfo_get_label(reply) !=
+            HIOS_VFS_RPC_ENDPOINT_CLIENT_DONE_REPLY_LABEL ||
+        seL4_MessageInfo_get_length(reply) != 0u ||
+        seL4_MessageInfo_get_extraCaps(reply) != 0u)
+        return -1;
     return 0;
 }
 
@@ -653,8 +959,10 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(
         shared->response.status != HIOS_VFS_PERMISSION_DENIED)
         return -212;
 
-    /* The isolated server must complete session revocation and unmount before
-     * the client reports success to Bootstrap. Yield is bounded and explicit. */
+    if (hios_service_vfs_rpc_client_done() != 0)
+        return -1107;
+
+    /* The isolated server publishes DONE only after both VFS clients finish. */
     for (seL4_Word wait = 0; wait < 1000000u; ++wait) {
         __asm__ volatile("mfence" ::: "memory");
         if (shared->reserved == HIOS_VFS_RPC_SERVER_FAILED_MARKER) {

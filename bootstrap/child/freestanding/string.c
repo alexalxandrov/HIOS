@@ -42,6 +42,32 @@ void *memset(void *destination, int value, size_t length)
     return destination;
 }
 
+int strcmp(const char *left, const char *right)
+{
+    if (left == NULL || right == NULL) {
+        if (left == right) return 0;
+        return left == NULL ? -1 : 1;
+    }
+    while (*left != '\0' && *left == *right) {
+        ++left;
+        ++right;
+    }
+    const unsigned char a = (unsigned char)*left;
+    const unsigned char b = (unsigned char)*right;
+    return a < b ? -1 : a > b ? 1 : 0;
+}
+
+void *memchr(const void *memory, int value, size_t length)
+{
+    if (memory == NULL && length != 0u) return NULL;
+    const unsigned char *bytes = (const unsigned char *)memory;
+    const unsigned char target = (unsigned char)value;
+    for (size_t i = 0u; i < length; ++i) {
+        if (bytes[i] == target) return (void *)(bytes + i);
+    }
+    return NULL;
+}
+
 int memcmp(const void *left, const void *right, size_t length)
 {
     const unsigned char *a = (const unsigned char *)left;
