@@ -94,6 +94,7 @@ on:
       - "tools/hios_build_manifest.py"
       - "tools/verify_uefi_image.py"
       - "tests/test_verify_uefi_image.py"
+      - "docs/STATUS.md"
       - "tools/verify_sel4_x64_wx_patch.py"
       - "patches/sel4-17.0.0/*.patch"
       - ".github/workflows/hios-bootstrap-qemu.yml"
