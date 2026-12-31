@@ -6351,7 +6351,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             sizeof(vfs_client_scopes[instance]),
             &vfs_client_scope_lengths[instance]);
         if (attach_status != 0) {
-            printf("HIOS_PM_VFS_ERROR generic_child_attach instance=%zu status=%d\\n",
+            printf("HIOS_PM_VFS_ERROR generic_child_attach instance=%zu status=%d\n",
                    instance, attach_status);
             HIOS_SERVICE_FAIL_CLEANUP();
         }
