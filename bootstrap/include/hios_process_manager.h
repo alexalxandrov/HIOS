@@ -17,7 +17,7 @@
 #define HIOS_PM_APP_SINGLE_INSTANCE  (1u << 1)
 #define HIOS_PM_APP_FLAGS_MASK       (HIOS_PM_APP_ENABLED | HIOS_PM_APP_SINGLE_INSTANCE)
 
-/* Keep PM manifest rights numerically ABI-compatible with VFS RPC rights. */
+/* Keep manifest rights bit-for-bit aligned with services/vfs/include/hios_vfs_rpc.h. */
 #define HIOS_PM_VFS_RIGHT_STAT       (1u << 0)
 #define HIOS_PM_VFS_RIGHT_OPEN       (1u << 1)
 #define HIOS_PM_VFS_RIGHT_READ       (1u << 2)
@@ -109,7 +109,8 @@ typedef struct {
 } hios_pm_process_record_t;
 
 typedef struct {
-    const hios_pm_registry_t *registry;
+    hios_pm_app_manifest_t applications[HIOS_PM_MAX_APPLICATIONS];
+    size_t application_count;
     hios_pm_process_record_t instances[HIOS_PM_MAX_INSTANCES];
     uint64_t slot_generation[HIOS_PM_MAX_INSTANCES];
     uint64_t next_instance_id;
@@ -135,6 +136,9 @@ const hios_pm_app_manifest_t *hios_pm_registry_find(
 hios_pm_status_t hios_pm_manager_init(
     hios_pm_manager_t *manager,
     const hios_pm_registry_t *sealed_registry);
+
+const hios_pm_app_manifest_t *hios_pm_manager_find_app(
+    const hios_pm_manager_t *manager, uint32_t app_id);
 
 /* Reserves one metadata slot and enters VALIDATED; creates no kernel objects. */
 hios_pm_status_t hios_pm_manager_begin(

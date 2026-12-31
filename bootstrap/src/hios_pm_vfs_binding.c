@@ -101,10 +101,7 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_prepare(
         handle_out == NULL ||
         ranges_overlap(table, sizeof(*table), manager, sizeof(*manager)) ||
         ranges_overlap(table, sizeof(*table), handle_out, sizeof(*handle_out)) ||
-        ranges_overlap(manager, sizeof(*manager), handle_out, sizeof(*handle_out)) ||
-        (manager->registry != NULL &&
-         ranges_overlap(manager->registry, sizeof(*manager->registry),
-                        handle_out, sizeof(*handle_out))))
+        ranges_overlap(manager, sizeof(*manager), handle_out, sizeof(*handle_out)))
         return HIOS_PM_VFS_BINDING_BAD_ARGUMENT;
 
     hios_pm_process_record_t process;
@@ -117,16 +114,16 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_prepare(
         return HIOS_PM_VFS_BINDING_NOT_CONSTRUCTED;
 
     const hios_pm_app_manifest_t *app =
-        hios_pm_registry_find(manager->registry, process.app_id);
-    if (app == NULL || process.manifest_index >= manager->registry->application_count ||
-        &manager->registry->applications[process.manifest_index] != app)
+        hios_pm_manager_find_app(manager, process.app_id);
+    if (app == NULL || process.manifest_index >= manager->application_count ||
+        &manager->applications[process.manifest_index] != app)
         return HIOS_PM_VFS_BINDING_BAD_MANAGER;
     if (app->vfs_rights == 0u ||
         app->resource_quota[HIOS_RESOURCE_ENDPOINTS] == 0u)
         return HIOS_PM_VFS_BINDING_NO_VFS_AUTHORITY;
-    for (size_t i = 0u; i < manager->registry->application_count; ++i) {
+    for (size_t i = 0u; i < manager->application_count; ++i) {
         const hios_pm_app_manifest_t *registered =
-            &manager->registry->applications[i];
+            &manager->applications[i];
         if (ranges_overlap(registered->image_bytes, registered->image_size,
                            handle_out, sizeof(*handle_out)))
             return HIOS_PM_VFS_BINDING_BAD_ARGUMENT;
