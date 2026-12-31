@@ -2471,9 +2471,9 @@ static int hios_resource_accounting_initialize(void)
         !SETQ(HIOS_RESOURCE_FS_ID,HIOS_RESOURCE_NOTIFICATIONS,0) ||
         !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_FRAMES,4) ||
         !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_ENDPOINTS,5) ||
-        !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_NOTIFICATIONS,1)) return -1;
+        !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_NOTIFICATIONS,4)) return -1;
 #undef SETQ
-    printf("HIOS_RESOURCE_QUOTAS_READY owners=8 services=7 rx_pages=%lu display_tcb=1 display_cspace_slots=16 display_frames=%lu display_page_tables=4 display_notifications=1 vfs_tcb=1 vfs_cspace_slots=16 vfs_frames=%lu vfs_page_tables=4 control_pool=1 supervisor_notifications=1 control_endpoints=5 control_notifications=1 control_frames=4\n",
+    printf("HIOS_RESOURCE_QUOTAS_READY owners=8 services=7 rx_pages=%lu display_tcb=1 display_cspace_slots=16 display_frames=%lu display_page_tables=4 display_notifications=1 vfs_tcb=1 vfs_cspace_slots=16 vfs_frames=%lu vfs_page_tables=4 control_pool=1 supervisor_notifications=1 control_endpoints=5 control_notifications=4 control_frames=4\n",
            (unsigned long)rx_frames, (unsigned long)(rx_frames + 5u),
            (unsigned long)(rx_frames + 5u));
     return 0;
