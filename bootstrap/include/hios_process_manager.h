@@ -48,7 +48,10 @@ typedef enum {
     HIOS_PM_GENERATION_EXHAUSTED,
     HIOS_PM_STALE_INSTANCE,
     HIOS_PM_ILLEGAL_TRANSITION,
-    HIOS_PM_VFS_GRANT_NOT_ALLOWED
+    HIOS_PM_VFS_GRANT_NOT_ALLOWED,
+    HIOS_PM_RESOURCE_QUOTA_EXCEEDED,
+    HIOS_PM_RESOURCE_UNDERFLOW,
+    HIOS_PM_RESOURCES_STILL_RESERVED
 } hios_pm_status_t;
 
 typedef struct {
@@ -98,6 +101,7 @@ typedef struct {
     uint32_t manifest_index;
     hios_pm_process_state_t state;
     int32_t failure_reason;
+    hios_resource_word_t resource_used[HIOS_RESOURCE_KIND_COUNT];
 } hios_pm_process_record_t;
 
 typedef struct {
@@ -134,6 +138,21 @@ hios_pm_status_t hios_pm_manager_begin(
     uint64_t *generation_out);
 
 /* Strict, generation-checked lifecycle transition. */
+/* Reserve/release bounded numeric quota; no kernel capabilities are stored. */
+hios_pm_status_t hios_pm_manager_reserve_resource(
+    hios_pm_manager_t *manager,
+    uint64_t instance_id,
+    uint64_t generation,
+    size_t resource_kind,
+    hios_resource_word_t amount);
+
+hios_pm_status_t hios_pm_manager_release_resource(
+    hios_pm_manager_t *manager,
+    uint64_t instance_id,
+    uint64_t generation,
+    size_t resource_kind,
+    hios_resource_word_t amount);
+
 hios_pm_status_t hios_pm_manager_transition(
     hios_pm_manager_t *manager,
     uint64_t instance_id,
