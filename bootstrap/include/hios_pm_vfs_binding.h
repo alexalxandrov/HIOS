@@ -89,6 +89,11 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_derive_badge(
     uint64_t process_generation,
     uint64_t *badge_out);
 
+/* Find the lowest page slot not held by a live/prepared binding. */
+hios_pm_vfs_binding_status_t hios_pm_vfs_binding_find_free_page_slot(
+    const hios_pm_vfs_binding_table_t *table,
+    uint32_t *page_slot_out);
+
 /* Initialize a trusted, fixed-capacity table. */
 hios_pm_vfs_binding_status_t hios_pm_vfs_binding_table_init(
     hios_pm_vfs_binding_table_t *table);
