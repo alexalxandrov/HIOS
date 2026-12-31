@@ -211,7 +211,6 @@ jobs:
           )
           # Prefer Multiboot2: the pinned x86 kernel accepts explicit ACPI RSDP
           # and framebuffer tags, which a UEFI loader must hand off.
-          grub-file --is-x86-multiboot2 "$EVIDENCE/kernel.elf"
           python3 "$GITHUB_WORKSPACE/tools/verify_multiboot2_framebuffer_header.py" "$EVIDENCE/kernel.elf"
           file "$EVIDENCE/kernel.elf" "$EVIDENCE/hios-bootstrap-image-x86_64-pc99"
           readelf -W -h -l "$EVIDENCE/kernel.elf" > "$RUNNER_TEMP/kernel-readelf.txt"
@@ -258,14 +257,18 @@ jobs:
 
           GRUB_MKIMAGE="$(find "$PREFIX" -type f -name grub-mkimage -perm -u+x -print -quit)"
           GRUB_SCRIPT_CHECK="$(find "$PREFIX" -type f -name grub-script-check -perm -u+x -print -quit)"
+          GRUB_FILE="$(find "$PREFIX" -type f -name grub-file -perm -u+x -print -quit)"
           GRUB_MODULE_DIR="$PREFIX/lib/grub/x86_64-efi"
           test -x "$GRUB_MKIMAGE"
           test -x "$GRUB_SCRIPT_CHECK"
+          test -x "$GRUB_FILE"
           test -s "$GRUB_MODULE_DIR/multiboot2.mod"
           test -s "$GRUB_MODULE_DIR/efi_gop.mod"
           test -s "$GRUB_MODULE_DIR/halt.mod"
           test -s "$GRUB_MODULE_DIR/normal.mod"
           "$GRUB_MKIMAGE" --version
+          EVIDENCE="$RUNNER_TEMP/hios-bootstrap-source/hios-elf-evidence"
+          "$GRUB_FILE" --is-x86-multiboot2 "$EVIDENCE/kernel.elf"
           {
             echo "GRUB_VERSION=$VERSION"
             echo "GRUB_SOURCE_URL=$SOURCE_URL"
@@ -273,6 +276,7 @@ jobs:
             echo "GRUB_PREFIX=$PREFIX"
             echo "GRUB_MKIMAGE=$GRUB_MKIMAGE"
             echo "GRUB_SCRIPT_CHECK=$GRUB_SCRIPT_CHECK"
+            echo "GRUB_FILE=$GRUB_FILE"
             echo "GRUB_MODULE_DIR=$GRUB_MODULE_DIR"
           } >> "$GITHUB_ENV"
           {
