@@ -597,9 +597,14 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
                 HIOS_VFS_SERVICE_SESSION_OK)
             hios_vfs_service_fail(shared[0], -1008);
         hios_vfs_rpc_shared_page_t *page = record.shared_page;
-        if (page == NULL || page->session == 0u ||
-            page->session != record.session ||
-            page->page_cookie == 0u)
+        /*
+         * The private session table and kernel-delivered badge are trusted.
+         * page->session/page_cookie live in a client-writable shared frame,
+         * so they are not an authentication source and must not be used to
+         * authorize a request or crash the service. The RPC policy core checks
+         * the request token against the trusted badge-bound session record.
+         */
+        if (page == NULL)
             hios_vfs_service_fail(shared[0], -1009);
 
         const seL4_Word label = seL4_MessageInfo_get_label(request);
