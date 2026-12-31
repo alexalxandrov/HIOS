@@ -22,7 +22,7 @@ Exit evidence: tests for each failed state, no resource/capability leak, subsequ
 
 ## P2 — Whole-repository source review
 
-1. Manually inspect all remaining 228 candidate files and complete the partial ranges for all seven partially reviewed files.
+1. Manually inspect all remaining 198 candidate files and complete the partial ranges for all seven partially reviewed files.
 2. Review every C/H/Python/shell/YAML/CMake/linker/patch/test file and all generated/embedded inputs that can affect the build.
 3. Review all 13 GitHub workflows, their permissions, conditions, untrusted inputs, downloads, checksums and artifact handling. Action SHA pinning is a positive control, not a completed supply-chain audit.
 4. Review full ext4/JBD2 parser/writer/recovery path, metadata assumptions, writer API alias contracts and all crash cut points. Add malformed-media, writer fuzz and write/flush fault matrices.
