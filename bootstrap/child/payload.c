@@ -355,9 +355,6 @@ static int hios_vfs_rpc_client_exchange(
             shared->quarantined = 1u;
             shared->quarantine_reason = (uint32_t)(-HIOS_VFS_RPC_TIMEOUT);
             __asm__ volatile("mfence" ::: "memory");
-            hios_service_status_send(HIOS_SERVICE_ROLE_CLIENT, generation,
-                                     HIOS_SERVICE_STATUS_BAD_MESSAGE,
-                                     (seL4_Word)(-HIOS_VFS_RPC_TIMEOUT));
             return -337;
         }
         seL4_Yield();
