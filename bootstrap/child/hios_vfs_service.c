@@ -303,7 +303,6 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
         shared[i]->request_deadline_ticks = 0u;
         shared[i]->response_sequence = 0u;
         shared[i]->response_generation = 0u;
-        shared[i]->response_ticks = 0u;
         shared[i]->request_state = HIOS_VFS_RPC_REQUEST_IDLE;
         shared[i]->quarantined = 0u;
         shared[i]->quarantine_reason = 0u;
