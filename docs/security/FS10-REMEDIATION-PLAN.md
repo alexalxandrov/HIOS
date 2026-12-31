@@ -1,5 +1,7 @@
 # FS-10 remediation and completion plan — current self-review checkpoint
 
+**New open finding:** `HIOS-AUDIT-PATCH-ROOT-001` (Low): reject symlink/path escapes in `tools/apply_sel4_x64_execute_patch.py`; remediation PR #135 is open, not merged or verified. Re-check the exact merged blob and unit tests independently.
+
 **Current baseline:** `5fdbb65d1fe7c21217b404014b384c05664d707c`  
 **Gate:** OPEN. No independent auditor is available; fixes by the same reviewer cannot be self-certified as FIX VERIFIED.
 
@@ -14,9 +16,9 @@
 
 ## Current baseline accounting
 
-- Candidate files: 267; complete-file self-reviews: 63 / 16123 lines.
+- Candidate files: 267; complete-file self-reviews: 64 / 17036 lines.
 - Partial-file self-reviews: 8 / 7662 lines.
-- Not reviewed: 196.
+- Not reviewed: 195.
 - FIX VERIFIED: 0. AUDIT COMPLETE: 0.
 - All recorded review evidence is AI self-review, including carried-forward exact-blob reviews. No independent approval is implied.
 
