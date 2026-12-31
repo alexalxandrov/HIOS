@@ -1089,7 +1089,21 @@ jobs:
               exit 1
             fi
             # Require display-height-derived console geometry and exact pixel readback.
+            terminal_line="$(grep -n -m1 -F 'HIOS_TERMINAL_BOOT_READY' "$run_serial" | cut -d: -f1 || true)"
+            handoff_line="$(grep -n -m1 -F 'HIOS_TERMINAL_DESKTOP_HANDOFF' "$run_serial" | cut -d: -f1 || true)"
+            desktop_line="$(grep -n -m1 -F 'HIOS_DESKTOP_STAGE1_READY' "$run_serial" | cut -d: -f1 || true)"
+            if [[ -z "$terminal_line" || -z "$handoff_line" || -z "$desktop_line" ||
+                  "$terminal_line" -ge "$handoff_line" || "$handoff_line" -ge "$desktop_line" ]]; then
+              echo "UEFI cold run $run_index/10 violated terminal-first UI ordering"
+              cat "$run_serial"
+              exit 1
+            fi
             for required in \
+              'HIOS_TERMINAL_FRAMEBUFFER_READY columns=' \
+              'HIOS_TERMINAL_BOOT_READY columns=' \
+              'HIOS_TERMINAL_TEST_AUTOSTART_DESKTOP' \
+              'HIOS_TERMINAL_DESKTOP_HANDOFF' \
+              'HIOS_DESKTOP_STAGE1_READY composition=wallpaper+window+menubar+dock' \
               'HIOS_GRUB_UEFI_ENTRY' \
               'HIOS_GRUB_SEARCH_BEGIN' \
               'HIOS_GRUB_ROOT_FOUND' \
@@ -1136,6 +1150,11 @@ jobs:
               'HIOS_RESOURCE_RECLAIMED service=7 source_revoke=1 usage_zero=1' \
               'HIOS_RESOURCE_TRANSIENT_SERVICES_RELEASED server=1 client=1 vfs=1 block=1 usage_zero=1' \
               'HIOS_DISPLAY_SERVICE_RESIDENT_HEALTH_PASS sequence=4 response=valid supervisor_state=running gop_frames=0' \
+              'HIOS_TERMINAL_FRAMEBUFFER_READY columns=' \
+              'HIOS_TERMINAL_BOOT_READY columns=' \
+              'HIOS_TERMINAL_TEST_AUTOSTART_DESKTOP' \
+              'HIOS_TERMINAL_DESKTOP_HANDOFF' \
+              'HIOS_DESKTOP_STAGE1_READY composition=wallpaper+window+menubar+dock' \
               'HIOS_DISPLAY_SERVICE_GOP_AUTHORITY frames=0 physical_mapping=0 bootstrap_writer_retained=1' \
               'HIOS_SERVICE_FRAME_SEAL role=display name=text_rx page=' \
               'HIOS_SERVICE_FRAME_SEAL role=display name=text_rx page=' \

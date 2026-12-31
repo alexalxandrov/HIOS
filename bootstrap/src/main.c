@@ -9502,10 +9502,11 @@ static int render_hios_terminal_stage1(int keyboard_available)
     const hios_multiboot2_fb_t *fb=&hios_framebuffer_info;
     if (fb->width==0u || fb->height==0u ||
         fb->pitch%sizeof(uint32_t)!=0u ||
-        (uint64_t)fb->pitch*fb->height!=fb->pitch*(uint64_t)fb->height) {
+        (uint64_t)fb->pitch > UINT64_MAX/(uint64_t)fb->height) {
         puts("HIOS_TERMINAL_BOOT_ERROR reason=invalid_gop_geometry");
         return -1;
     }
+    const uint64_t framebuffer_bytes=(uint64_t)fb->pitch*(uint64_t)fb->height;
     const uint32_t pixel_format=hios_gop_display_pixel_format(fb);
     if (pixel_format==0u) {
         puts("HIOS_TERMINAL_BOOT_ERROR reason=unsupported_gop_format");
@@ -9513,7 +9514,7 @@ static int render_hios_terminal_stage1(int keyboard_available)
     }
     const hios_display_mode_t mode={
         .physical_base=fb->addr,
-        .framebuffer_bytes=(uint64_t)fb->pitch*fb->height,
+        .framebuffer_bytes=framebuffer_bytes,
         .width=fb->width,
         .height=fb->height,
         .stride_bytes=fb->pitch,
