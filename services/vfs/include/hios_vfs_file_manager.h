@@ -7,7 +7,9 @@
 
 #include "hios_vfs_rpc_client.h"
 
+#ifndef HIOS_VFS_FILE_MANAGER_MAX_ENTRIES
 #define HIOS_VFS_FILE_MANAGER_MAX_ENTRIES 32u
+#endif
 #define HIOS_VFS_FILE_MANAGER_NO_SELECTION UINT32_MAX
 
 typedef struct {
