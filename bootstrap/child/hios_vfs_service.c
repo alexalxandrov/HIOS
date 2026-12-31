@@ -440,7 +440,6 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
             page->transport_status = (int32_t)rpc_status;
             page->response_generation = (uint64_t)generation;
             page->response_sequence = transport_sequence;
-            page->response_ticks = hios_supervisor_child_read_tsc();
             shared[0]->legacy[6] = UINT64_C(0x400000000) |
                 ((uint64_t)(request_counts[0] + (client_index == 0u)) << 16) |
                 (uint64_t)(request_counts[1] + (client_index == 1u));
