@@ -83,7 +83,9 @@ static hios_gfx_status_t hit_target(const hios_gfx_scene_t *s,hios_gfx_input_res
 static void move_axis(int32_t *p,int32_t d,uint32_t extent)
 {
  int64_t n=(int64_t)*p+d,maximum=(int64_t)extent*FIXED_ONE-1;
- if(n<0)n=0;if(n>maximum)n=maximum;*p=(int32_t)n;
+ if (n < 0) n = 0;
+ if (n > maximum) n = maximum;
+ *p = (int32_t)n;
 }
 hios_gfx_input_router_status_t hios_gfx_input_router_init(
  hios_gfx_input_router_t *r,const hios_gfx_scene_t *s,int32_t x,int32_t y)
