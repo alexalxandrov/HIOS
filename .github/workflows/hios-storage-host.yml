@@ -36,6 +36,9 @@ on:
       - 'tests/c/hios_storage_mount_test.c'
       - 'tests/c/hios_vfs_test.c'
       - 'tests/c/hios_vfs_rpc_test.c'
+      - 'tests/c/hios_vfs_service_sessions_test.c'
+      - 'bootstrap/child/hios_vfs_service_sessions.h'
+      - 'bootstrap/child/hios_vfs_service_sessions.c'
       - 'tests/c/hios_vfs_rpc_client_test.c'
       - 'tests/c/hios_vfs_rpc_sel4_transport_test.c'
       - 'tests/c/hios_vfs_file_manager_test.c'
@@ -63,6 +66,9 @@ on:
       - 'tests/c/hios_storage_mount_test.c'
       - 'tests/c/hios_vfs_test.c'
       - 'tests/c/hios_vfs_rpc_test.c'
+      - 'tests/c/hios_vfs_service_sessions_test.c'
+      - 'bootstrap/child/hios_vfs_service_sessions.h'
+      - 'bootstrap/child/hios_vfs_service_sessions.c'
       - 'tests/c/hios_vfs_rpc_client_test.c'
       - 'tests/c/hios_vfs_rpc_sel4_transport_test.c'
       - 'tests/c/hios_vfs_file_manager_test.c'
@@ -192,6 +198,15 @@ jobs:
             services/vfs/src/hios_vfs_rpc.c \
             -o "$RUNNER_TEMP/hios-vfs-rpc-test"
           "$RUNNER_TEMP/hios-vfs-rpc-test"
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -I bootstrap/child -I bootstrap/include \
+            -I services/storage/include -I services/vfs/include \
+            tests/c/hios_vfs_service_sessions_test.c \
+            bootstrap/child/hios_vfs_service_sessions.c \
+            services/vfs/src/hios_vfs_namespace.c \
+            services/vfs/src/hios_vfs_rpc.c \
+            -o "$RUNNER_TEMP/hios-vfs-service-sessions"
+          "$RUNNER_TEMP/hios-vfs-service-sessions"
       - name: Compile and run app-facing VFS RPC client tests
         run: |
           set -Eeuo pipefail
@@ -396,6 +411,17 @@ jobs:
             -o "$RUNNER_TEMP/hios-vfs-rpc-sanitized"
           ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
             UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-vfs-rpc-sanitized"
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -fno-omit-frame-pointer -fsanitize=address,undefined \
+            -I bootstrap/child -I bootstrap/include \
+            -I services/storage/include -I services/vfs/include \
+            tests/c/hios_vfs_service_sessions_test.c \
+            bootstrap/child/hios_vfs_service_sessions.c \
+            services/vfs/src/hios_vfs_namespace.c \
+            services/vfs/src/hios_vfs_rpc.c \
+            -o "$RUNNER_TEMP/hios-vfs-service-sessions-sanitized"
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+            UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-vfs-service-sessions-sanitized"
           gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
             -fno-omit-frame-pointer -fsanitize=address,undefined \
             -I services/storage/include -I services/vfs/include \
