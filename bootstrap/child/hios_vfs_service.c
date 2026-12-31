@@ -617,9 +617,15 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
     }
     __atomic_thread_fence(__ATOMIC_SEQ_CST);
 
-    const uint64_t expected_sessions[HIOS_VFS_SERVICE_CLIENTS] = {
-        shared[0]->session, shared[1]->session
-    };
+    uint64_t expected_sessions[HIOS_VFS_SERVICE_CLIENTS] = {0u, 0u};
+    for (size_t i = 0u; i < HIOS_VFS_SERVICE_CLIENTS; ++i) {
+        hios_vfs_service_session_record_t record;
+        if (hios_vfs_service_sessions_query(
+                sessions, expected_badges[i], &record) !=
+                HIOS_VFS_SERVICE_SESSION_OK)
+            hios_vfs_service_fail(shared[0], -1011);
+        expected_sessions[i] = record.session;
+    }
     if (hios_vfs_service_revoke_and_stop(
             sessions, mount_id, expected_badges, expected_sessions) != 0)
         hios_vfs_service_fail(shared[0], -1010);
