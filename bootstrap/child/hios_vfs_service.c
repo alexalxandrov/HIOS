@@ -305,8 +305,13 @@ static void hios_vfs_service_reply_join(
     const hios_vfs_service_join_result_t *joined)
 {
     if (joined == NULL || joined->scope_path_length == 0u ||
-        joined->scope_path_length > HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES)
+        joined->scope_path_length > HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES ||
+        joined->session == 0u || joined->mount_id == 0u ||
+        joined->rights == 0u) {
+        hios_vfs_service_reply_control(
+            HIOS_VFS_SERVICE_SESSION_BAD_ARGUMENT, 0u, 0u, 0u);
         return;
+    }
 
     seL4_IPCBuffer *ipc =
         (seL4_IPCBuffer *)(uintptr_t)HIOS_VFS_SERVICE_IPC_VADDR;
