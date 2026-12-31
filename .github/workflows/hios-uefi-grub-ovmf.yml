@@ -223,20 +223,65 @@ jobs:
             cat "$RUNNER_TEMP/kernel-readelf.txt"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Install GRUB2 UEFI, OVMF and image tools
+      - name: Install disposable UEFI image and GRUB build tools
         run: |
           set -Eeuo pipefail
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
-            grub-efi-amd64-bin grub-common ovmf \
-            qemu-system-x86 mtools dosfstools gdisk
+            build-essential bison flex gettext autopoint python3 pkg-config \
+            ovmf qemu-system-x86 mtools dosfstools gdisk
           dpkg-query -W -f='${Package}=${Version}\n' \
-            grub-efi-amd64-bin grub-common ovmf \
-            qemu-system-x86 mtools dosfstools gdisk \
+            build-essential bison flex gettext autopoint python3 pkg-config \
+            ovmf qemu-system-x86 mtools dosfstools gdisk \
             | sort | tee "$RUNNER_TEMP/uefi-tool-versions.txt"
           cat "$RUNNER_TEMP/uefi-tool-versions.txt" >> "$GITHUB_STEP_SUMMARY"
-          grub-mkimage --version
           qemu-system-x86_64 --version
+
+      - name: Build GRUB 2.16 UEFI from pinned source
+        run: |
+          set -Eeuo pipefail
+          VERSION=2.16
+          SOURCE_URL="https://gitlab.freedesktop.org/api/v4/projects/26558/packages/generic/source-assets/grub-${VERSION}/grub-${VERSION}.tar.xz"
+          EXPECTED_SHA256="f0db0104927df0b9a48bc41b735c702936190d17eb2d73d3018fa77474a0cabe"
+          WORK="$RUNNER_TEMP/grub-source-build"
+          PREFIX="$RUNNER_TEMP/grub-source-install"
+          mkdir -p "$WORK" "$PREFIX"
+          cd "$WORK"
+          curl --fail --location --retry 3 --output "grub-${VERSION}.tar.xz" "$SOURCE_URL"
+          printf '%s  %s\n' "$EXPECTED_SHA256" "grub-${VERSION}.tar.xz" | sha256sum --check
+          tar -xJf "grub-${VERSION}.tar.xz"
+          cd "grub-${VERSION}"
+          ./configure --target=x86_64 --with-platform=efi \
+            --prefix="$PREFIX" --disable-werror --disable-nls
+          make -j2
+          make install
+
+          GRUB_MKIMAGE="$(find "$PREFIX" -type f -name grub-mkimage -perm -u+x -print -quit)"
+          GRUB_SCRIPT_CHECK="$(find "$PREFIX" -type f -name grub-script-check -perm -u+x -print -quit)"
+          GRUB_MODULE_DIR="$PREFIX/lib/grub/x86_64-efi"
+          test -x "$GRUB_MKIMAGE"
+          test -x "$GRUB_SCRIPT_CHECK"
+          test -s "$GRUB_MODULE_DIR/multiboot2.mod"
+          test -s "$GRUB_MODULE_DIR/efi_gop.mod"
+          test -s "$GRUB_MODULE_DIR/halt.mod"
+          test -s "$GRUB_MODULE_DIR/normal.mod"
+          "$GRUB_MKIMAGE" --version
+          {
+            echo "GRUB_VERSION=$VERSION"
+            echo "GRUB_SOURCE_URL=$SOURCE_URL"
+            echo "GRUB_SOURCE_SHA256=$EXPECTED_SHA256"
+            echo "GRUB_PREFIX=$PREFIX"
+            echo "GRUB_MKIMAGE=$GRUB_MKIMAGE"
+            echo "GRUB_SCRIPT_CHECK=$GRUB_SCRIPT_CHECK"
+            echo "GRUB_MODULE_DIR=$GRUB_MODULE_DIR"
+          } >> "$GITHUB_ENV"
+          {
+            echo "### Source-built GRUB UEFI toolchain"
+            echo "- Version: $VERSION"
+            echo "- Source: $SOURCE_URL"
+            echo "- SHA-256: $EXPECTED_SHA256"
+            echo "- Configure: --target=x86_64 --with-platform=efi --disable-werror --disable-nls"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build a removable GPT/FAT32 UEFI image
         run: |
@@ -392,16 +437,15 @@ jobs:
             halt
           }
           GRUBCFG
-          grub-script-check "$OUT/grub-early.cfg"
+          "$GRUB_SCRIPT_CHECK" "$OUT/grub-early.cfg"
 
-          GRUB_MODULE_DIR="$(dirname "$(find /usr/lib/grub -type f -name multiboot2.mod -print -quit)")"
           test -d "$GRUB_MODULE_DIR"
           test -s "$GRUB_MODULE_DIR/multiboot2.mod"
           test -s "$GRUB_MODULE_DIR/efi_gop.mod"
           test -s "$GRUB_MODULE_DIR/halt.mod"
           test -s "$GRUB_MODULE_DIR/normal.mod"
-          grub-script-check "$OUT/grub.cfg"
-          grub-mkimage \
+          "$GRUB_SCRIPT_CHECK" "$OUT/grub.cfg"
+          "$GRUB_MKIMAGE" \
             --directory="$GRUB_MODULE_DIR" \
             --format=x86_64-efi \
             --output="$OUT/BOOTX64.EFI" \
@@ -409,6 +453,16 @@ jobs:
             --config="$OUT/grub-early.cfg" \
             part_gpt fat search search_label multiboot2 serial terminal echo halt normal video efi_gop video_fb
 
+          cat > "$OUT/grub-source-provenance.txt" <<EOF
+          version=$GRUB_VERSION
+          source_url=$GRUB_SOURCE_URL
+          source_sha256=$GRUB_SOURCE_SHA256
+          configure=--target=x86_64 --with-platform=efi --disable-werror --disable-nls
+          grub_mkimage=$GRUB_MKIMAGE
+          module_directory=$GRUB_MODULE_DIR
+          efi_binary_sha256=$(sha256sum "$OUT/BOOTX64.EFI" | awk '{print $1}')
+          EOF
+          cat "$OUT/grub-source-provenance.txt" >> "$GITHUB_STEP_SUMMARY"
           mcopy -i "$DISK@@${ESP_OFFSET_BYTES}" "$OUT/BOOTX64.EFI" ::/EFI/BOOT/BOOTX64.EFI
           mcopy -i "$DISK@@${ESP_OFFSET_BYTES}" "$OUT/grub.cfg" ::/boot/grub/grub.cfg
           mcopy -i "$DISK@@${ESP_OFFSET_BYTES}" "$OUT/kernel.elf" ::/boot/sel4kernel
