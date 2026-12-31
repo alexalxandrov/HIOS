@@ -40,6 +40,15 @@
 #include "hios_child_payload_identity.h"
 #include <sel4runtime.h>
 
+_Static_assert(HIOS_PM_VFS_RIGHT_MASK == HIOS_VFS_RPC_RIGHT_ALL,
+               "PM manifest rights must exactly match VFS RPC rights");
+_Static_assert(HIOS_PM_VFS_RIGHT_CLOSEDIR == HIOS_VFS_RPC_RIGHT_CLOSEDIR &&
+               HIOS_PM_VFS_RIGHT_CREATE == HIOS_VFS_RPC_RIGHT_CREATE &&
+               HIOS_PM_VFS_RIGHT_MKDIR == HIOS_VFS_RPC_RIGHT_MKDIR &&
+               HIOS_PM_VFS_RIGHT_WRITE == HIOS_VFS_RPC_RIGHT_WRITE &&
+               HIOS_PM_VFS_RIGHT_RMDIR == HIOS_VFS_RPC_RIGHT_RMDIR,
+               "PM and VFS right bit positions must stay aligned");
+
 _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
                "HIOS TSC BootInfo parser requires 64-bit seL4_Word");
 
