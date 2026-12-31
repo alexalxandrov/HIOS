@@ -29,7 +29,7 @@ jobs:
       - name: Compile and run strict host test
         run: |
           set -Eeuo pipefail
-          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -pthread -O1 -g \
             -I bootstrap/include \
             tests/c/hios_process_manager_test.c \
             bootstrap/src/hios_process_manager.c \
@@ -38,7 +38,7 @@ jobs:
       - name: Compile and run under ASan and UBSan
         run: |
           set -Eeuo pipefail
-          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -pthread -O1 -g \
             -fno-omit-frame-pointer -fsanitize=address,undefined \
             -I bootstrap/include \
             tests/c/hios_process_manager_test.c \

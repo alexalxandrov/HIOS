@@ -110,7 +110,8 @@ typedef struct {
     uint64_t slot_generation[HIOS_PM_MAX_INSTANCES];
     uint64_t next_instance_id;
     uint8_t initialized;
-    uint8_t reserved[7];
+    volatile uint8_t access_lock;
+    uint8_t reserved[6];
 } hios_pm_manager_t;
 
 /*
@@ -126,6 +127,7 @@ hios_pm_status_t hios_pm_registry_init(
 const hios_pm_app_manifest_t *hios_pm_registry_find(
     const hios_pm_registry_t *registry, uint32_t app_id);
 
+/* Initialization requires exclusive ownership; all later manager operations serialize internally. */
 hios_pm_status_t hios_pm_manager_init(
     hios_pm_manager_t *manager,
     const hios_pm_registry_t *sealed_registry);
