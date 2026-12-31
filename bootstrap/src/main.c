@@ -92,7 +92,7 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_SERVICE_SHARED_VADDR ((seL4_Word)0x00720000u)
 #define HIOS_SERVICE_PRIVATE_SERVER_VADDR ((seL4_Word)0x00648000u)
 #define HIOS_SERVICE_PRIVATE_SERVER_MARKER ((seL4_Word)0x5352565052495631ULL)
-#define HIOS_SERVICE_SLOT_BLOCK 177u
+#define HIOS_SERVICE_SLOT_BLOCK 178u
 #define HIOS_SERVICE_VSPACE_SLOT_COUNT HIOS_CHILD_VSPACE_SLOT_COUNT
 #define HIOS_VFS_BLOCK_SHARED_VADDR ((seL4_Word)0x00722000u)
 #define HIOS_VFS_FS_RPC_SHARED_VADDR ((seL4_Word)0x00723000u)
@@ -2242,7 +2242,7 @@ static void __attribute__((no_stack_protector)) child_task_entry(void)
 }
 
 
-#define HIOS_SERVICE_SLOT_COUNT 177u
+#define HIOS_SERVICE_SLOT_COUNT 178u
 #define HIOS_SERVICE_SERVER_BASE 8u
 #define HIOS_SERVICE_SERVER_SLOT_COUNT 36u
 #define HIOS_SERVICE_CLIENT_BASE 44u
@@ -2283,9 +2283,9 @@ _Static_assert(HIOS_SERVICE_CLIENT_BASE + HIOS_SERVICE_CLIENT_SLOT_COUNT ==
 _Static_assert(HIOS_SERVICE_FS_BASE + HIOS_SERVICE_FS_SLOT_COUNT ==
                HIOS_FS_SHARED_OWNER_VFS_COPY_SLOT,
                "FS service range must end at the VFS owner copy");
-_Static_assert(HIOS_FS_SHARED_OWNER_VFS_COPY_SLOT + 3u ==
+_Static_assert(HIOS_FS_SHARED_OWNER_VFS_COPY_SLOT + 4u ==
                HIOS_SERVICE_SLOT_COUNT,
-               "root service CSpace ranges must fit the 177-slot reservation");
+               "root service CSpace ranges must fit the 178-slot reservation");
 _Static_assert(HIOS_SERVICE_CLIENT_BASE + HIOS_SERVICE_CLIENT_SLOT_COUNT ==
                HIOS_SERVICE_NOTIFICATION_SLOT,
                "client CSpace range must end at notification slot");
