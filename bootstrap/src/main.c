@@ -6406,6 +6406,21 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     }
 
     if (expect_private_fault) {
+        /*
+         * Both VFS clients were suspended above so their exact sessions could
+         * be revoked safely. The generation-1 server is also the recovery
+         * peer for the replacement client; resume it now that VFS has
+         * acknowledged revoke/unmount, before the replacement sends its ping.
+         */
+        const seL4_Error recovery_server_resume = seL4_TCB_Resume(server_tcb);
+        if (recovery_server_resume != seL4_NoError) {
+            printf("HIOS_SUPERVISOR_ERROR recovery_server_resume result=%u\n",
+                   (unsigned)recovery_server_resume);
+            HIOS_SERVICE_FAIL_CLEANUP();
+        }
+        server.tcb_running = true;
+        puts("HIOS_SUPERVISOR_SERVER_RESUMED_FOR_RECOVERY endpoint=preserved vfs_session=revoked");
+
         /* Stop and revoke only the failed client. The generation-1 server stays
          * RUNNING and blocked on its existing request endpoint. */
         if (hios_supervisor_runtime_transition(supervisor_request_endpoint, supervisor_reply_endpoint,
