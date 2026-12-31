@@ -15,10 +15,20 @@
 - The full security-review scope is unchanged: exact-baseline inventory, complete line coverage, threat analysis, findings, remediation evidence, regression tests and residual-risk disposition are still required. Passing CI, static scans or successful emulator boots alone do not close the audit.
 - The immutable starting baseline for this review is `b79d382154677981e5ee42853df8c84082500dd1`; the audit branch is `audit/fs10-ai-led-20261231`. The existing 2026-12-30 inventory is historical and must be refreshed against this baseline before any coverage is claimed.
 
+## 2026-12-31 — FS-09 PM-2 bounded registered-app launch ACCEPTED
+
+- PM-2 implementation PR [#145](https://github.com/alexalxandrov/HIOS/pull/145) merged to `main` as `aefe55e02af3c8d934f13db2378dd793c2d4fa16`; exact PR head: `2e4f0b9c2a80ca339382d660384d5ff6eb8fed48`.
+- The trusted static registry launches one fixed `VSpaceProbe` child ELF in a separate TCB, CSpace and VSpace. Its build-bound image identity is generated from the exact immutable ELF snapshot consumed by the loader. The probe receives **no VFS endpoint, no VFS rights and no mount scope**.
+- The tested path confirms registration, child READY over the isolated IPC endpoint, the intentional memory-isolation fault, then STOPPING → QUIESCED → REVOKED → RECLAIMED. The metadata resource ledger rejects quota overflow and reclaim while reservations remain.
+- Exact PR-head validation: Python [#52963323921](https://github.com/alexalxandrov/HIOS/actions/runs/52963323921) PASS; strict Process Manager host tests [#52963323924](https://github.com/alexalxandrov/HIOS/actions/runs/52963323924) PASS; QEMU [#52963323919](https://github.com/alexalxandrov/HIOS/actions/runs/52963323919) PASS with all required lifecycle/reclaim markers in 10/10 cold serial logs; UEFI/GRUB2/OVMF [#52963323929](https://github.com/alexalxandrov/HIOS/actions/runs/52963323929) PASS with all required markers in 10/10 cold serial logs. OVMF evidence artifact: [#18328817684](https://github.com/alexalxandrov/HIOS/actions/runs/52963323929/artifacts/18328817684).
+- **Acceptance boundary:** this closes the first registered-app launch prototype only. The probe is not the graphical File Manager; it does not establish dynamic per-app VFS join/grant/revoke; quota reservation is a metadata ledger rather than complete allocation-site enforcement; and the test does not prove every partial-creation failure path. These remain PM-3/PM-4/PM-5 and FS-10 concerns. The OVMF image is unsigned; Secure Boot and physical Target 001 are not qualified.
+
+---
+
 ### Live phase state at this checkpoint
 
 - FS-00 through FS-08: COMPLETE for their documented bounded acceptance profiles.
-- FS-09: PARTIAL. PM-0 is complete. PM-1 is present on the baseline above; its exact-head strict host/sanitizer, Python, QEMU and UEFI/OVMF workflows passed. PM-2 through PM-5 remain OPEN.
+- FS-09: PARTIAL. PM-0, PM-1 and the bounded first-launch PM-2 gate are COMPLETE. PM-1 merged in #143; PM-2 merged in #145. PM-3 trusted dynamic VFS join/grant/revoke, PM-4 the real graphical File Manager application, and PM-5 multi-instance/restart/stale-session/exhaustive rollback qualification remain OPEN.
 - FS-10: OPEN; AI-led review assigned, not yet executed to completion. No file has final audit sign-off.
 - FS-11: PLANNED, not started.
 - Physical Target 001, Secure Boot/measured boot, DMA/IOMMU and device qualification remain separate hardware/platform gates. No physical-device operation is authorized by these scope decisions.
