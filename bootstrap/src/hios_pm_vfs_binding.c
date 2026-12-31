@@ -209,7 +209,8 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_confirm_quiesced(
 {
     hios_pm_vfs_binding_record_t *record = find_binding(table, handle);
     if (record == NULL) return HIOS_PM_VFS_BINDING_STALE;
-    if (record->state != HIOS_PM_VFS_BINDING_ACTIVE)
+    if (record->state != HIOS_PM_VFS_BINDING_PREPARED &&
+        record->state != HIOS_PM_VFS_BINDING_ACTIVE)
         return HIOS_PM_VFS_BINDING_WRONG_STATE;
     record->state = HIOS_PM_VFS_BINDING_QUIESCED;
     return HIOS_PM_VFS_BINDING_OK;
