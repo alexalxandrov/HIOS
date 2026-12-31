@@ -6607,7 +6607,10 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                         file_manager_mailbox->instance_id !=
                             vfs_pm_instance_ids[1] ||
                         file_manager_mailbox->generation !=
-                            vfs_pm_generations[1]) {
+                            vfs_pm_generations[1] ||
+                        __atomic_load_n(
+                            &file_manager_mailbox->request_sequence,
+                            __ATOMIC_ACQUIRE) != file_manager_pending_sequence) {
                         puts("HIOS_FILE_MANAGER_ERROR command_response_identity");
                         HIOS_SERVICE_FAIL_CLEANUP();
                     }
