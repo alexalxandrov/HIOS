@@ -688,8 +688,11 @@ static int child_retype_object(
     if (ctx == NULL || child_add_delete_action(ctx, destination) != 0)
         return -1;
     if (retype_child_object(launch, untyped, object_type, 0u,
-            destination, name, resource_kind, amount) == 0)
+            destination, name, resource_kind, amount) == 0) {
+        printf("HIOS_VSPACE_RETYPE name=%s slot=%" PRIuPTR " result=0\n",
+               name, (uintptr_t)destination);
         return 0;
+    }
     if (seL4_DebugCapIdentify(destination) == HIOS_CAP_TAG_NULL) {
         const uint16_t token = ctx->delete_tokens[ctx->delete_count - 1u];
         (void)hios_rollback_mark_complete(&ctx->journal, token);
@@ -8536,6 +8539,10 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
         puts("HIOS_CHILD_ERROR cnode_retype_failed");
         return -1;
     }
+    printf("HIOS_CHILD_CREATE type=cnode radix=%u object_size_bits=%" PRIuPTR
+           " result=0 slot=%" PRIuPTR "\n",
+           HIOS_CHILD_CNODE_RADIX, (uintptr_t)cnode_object_bits,
+           (uintptr_t)cnode_slot);
 
     const int tcb_result = hios_pm_retype_accounted(
         &launch, tcb_source.cap, seL4_TCBObject, 0u, tcb_slot,
@@ -8544,6 +8551,8 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
         puts("HIOS_CHILD_ERROR tcb_retype_failed");
         return -1;
     }
+    printf("HIOS_CHILD_CREATE type=tcb object_size_bits=%u result=0 slot=%" PRIuPTR "\n",
+           (unsigned)seL4_TCBBits, (uintptr_t)tcb_slot);
 
     if (seL4_DebugCapIdentify(cnode_slot) == HIOS_CAP_TAG_NULL ||
         seL4_DebugCapIdentify(tcb_slot) == HIOS_CAP_TAG_NULL ||
@@ -8758,6 +8767,8 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
         puts("HIOS_EXEC_ERROR frame_retype_failed");
         return -1;
     }
+    printf("HIOS_EXEC_FRAME_CREATE type=x86_4k slot=%" PRIuPTR " result=0\n",
+           (uintptr_t)execute_frame_slot);
 
     const seL4_Error map_rw_result = seL4_X86_Page_Map(
         execute_frame_slot, seL4_CapInitThreadVSpace, HIOS_EXEC_TEST_VADDR,
