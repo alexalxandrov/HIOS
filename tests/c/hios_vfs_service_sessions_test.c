@@ -79,8 +79,10 @@ static int test_dynamic_join_dispatch_revoke(void)
     hios_vfs_service_session_record_t record;
     uint64_t mount_id = 0u;
     memset(pages, 0, sizeof(pages));
-    for (size_t i = 0u; i < HIOS_VFS_SERVICE_SESSION_MAX_CLIENTS; ++i)
+    for (size_t i = 0u; i < HIOS_VFS_SERVICE_SESSION_MAX_CLIENTS; ++i) {
         page_ptrs[i] = &pages[i];
+        pages[i].page_cookie = UINT64_C(0x5041474500000000) + i;
+    }
 
     hios_vfs_namespace_init(&ns);
     CHECK(hios_vfs_namespace_mount(
@@ -134,7 +136,7 @@ static int test_dynamic_join_dispatch_revoke(void)
 
     init_stat_request(&pages[0], results[0].session, 1u,
                       "/apps/app0/file");
-    CHECK(hios_vfs_service_sessions_dispatch(&table, 0x101u) ==
+    CHECK(hios_vfs_service_sessions_dispatch(&table, 0x102u) ==
           HIOS_VFS_SERVICE_SESSION_UNAUTHORIZED);
     CHECK(hios_vfs_service_sessions_dispatch(&table, 0x100u) ==
           HIOS_VFS_SERVICE_SESSION_OK);
