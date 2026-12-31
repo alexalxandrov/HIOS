@@ -6333,7 +6333,6 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     char vfs_client_scopes[2][HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES] = {{0}};
     size_t vfs_client_scope_lengths[2] = {0u, 0u};
     hios_service_context_t *vfs_children[2] = {&client, &server};
-    const seL4_CPtr vfs_child_cnodes[2] = {client_cnode, server_cnode};
 
     uint32_t vfs_client_page_indices[2] = {0u, 0u};
     for (size_t instance = 0u; instance < 2u; ++instance) {
@@ -6362,7 +6361,9 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         puts("HIOS_VFS_SERVICE_ERROR root_dynamic_join_failed");
         HIOS_SERVICE_FAIL_CLEANUP();
     }
-    puts("HIOS_PM_VFS_BINDINGS_ACTIVE instances=2 adapter=generic badge=instance_generation page_slots=2 manifest_rights=1 manifest_scope=1");
+    printf("HIOS_PM_VFS_BINDINGS_ACTIVE instances=2 adapter=generic badge=instance_generation page_slots=%u,%u manifest_rights=1 manifest_scope=1\n",
+           (unsigned)vfs_client_page_indices[0],
+           (unsigned)vfs_client_page_indices[1]);
     puts("HIOS_VFS_DYNAMIC_JOIN_PASS root_badge=0 clients=2 capacity=8 private_pages=2 badge_bound=1 path_scoped=1");
 
     puts("HIOS_VFS_SHARED_MAP role=client vaddr=0x730000 source_unmapped=1 result=0");
