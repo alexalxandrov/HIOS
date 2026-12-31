@@ -277,9 +277,7 @@ hios_vfs_status_t hios_vfs_rpc_grant_client_path_scoped(
     client->rights = rights;
     client->scope_mount_id = scope_mount_id;
     client->scope_path_length = (uint8_t)scope_path_length;
-    client->reserved = 0u;
-    memmove(client->scope_path, scope_path, scope_path_length);
-    client->scope_path[scope_path_length] = '\0';
+    memcpy(client->scope_path, scope_path, scope_path_length);
     client->active = 1u;
     *session_out = make_token(client->generation, free_slot);
     return HIOS_VFS_OK;
