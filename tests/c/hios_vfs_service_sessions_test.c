@@ -1,0 +1,209 @@
+/* Host tests for dynamic VFS service JOIN/REVOKE and per-client page routing. SPDX-License-Identifier: MIT. */
+#include "hios_vfs_service_sessions.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static unsigned checks;
+static unsigned failures;
+
+#define CHECK(expr) do { \
+    ++checks; \
+    if (!(expr)) { \
+        fprintf(stderr, "FAIL line=%d: %s\n", __LINE__, #expr); \
+        ++failures; \
+    } \
+} while (0)
+
+static hios_vfs_status_t fixture_stat(
+    void *context, const char *path, size_t path_length,
+    hios_vfs_node_t *node)
+{
+    if (context == NULL || path == NULL || node == NULL)
+        return HIOS_VFS_BAD_ARGUMENT;
+    if (path_length > 10u && memcmp(path, "/apps/app", 9u) == 0) {
+        node->type = HIOS_VFS_NODE_REGULAR;
+        node->size = 3u;
+        node->flags = 0u;
+        return HIOS_VFS_OK;
+    }
+    return HIOS_VFS_NOT_FOUND;
+}
+
+static const hios_vfs_backend_ops_t backend = {
+    .stat = fixture_stat
+};
+
+static void init_stat_request(
+    hios_vfs_rpc_shared_page_t *page,
+    uint64_t session,
+    uint64_t sequence,
+    const char *path)
+{
+    memset(&page->request, 0, sizeof(page->request));
+    page->request.magic = HIOS_VFS_RPC_MAGIC;
+    page->request.version = HIOS_VFS_RPC_VERSION;
+    page->request.opcode = HIOS_VFS_RPC_OP_STAT;
+    page->request.sequence = sequence;
+    page->request.session = session;
+    page->request.path_length = (uint32_t)strlen(path);
+    memcpy(page->request.path, path, page->request.path_length);
+}
+
+static int test_dynamic_join_dispatch_revoke(void)
+{
+    hios_vfs_namespace_t ns;
+    hios_vfs_rpc_server_t rpc;
+    hios_vfs_service_session_table_t table;
+    hios_vfs_rpc_shared_page_t pages[HIOS_VFS_SERVICE_SESSION_MAX_CLIENTS];
+    hios_vfs_rpc_shared_page_t *page_ptrs[HIOS_VFS_SERVICE_SESSION_MAX_CLIENTS];
+    hios_vfs_service_join_result_t results[HIOS_VFS_SERVICE_SESSION_MAX_CLIENTS];
+    hios_vfs_service_session_record_t record;
+    uint64_t mount_id = 0u;
+    memset(pages, 0, sizeof(pages));
+    for (size_t i = 0u; i < HIOS_VFS_SERVICE_SESSION_MAX_CLIENTS; ++i)
+        page_ptrs[i] = &pages[i];
+
+    hios_vfs_namespace_init(&ns);
+    CHECK(hios_vfs_namespace_mount(
+        &ns, "/", 1u, &backend, &ns, &mount_id) == HIOS_VFS_OK);
+    CHECK(hios_vfs_rpc_server_init(&rpc, &ns) == HIOS_VFS_RPC_OK);
+    CHECK(hios_vfs_service_sessions_init(&table, &rpc, page_ptrs) ==
+          HIOS_VFS_SERVICE_SESSION_OK);
+
+    CHECK(hios_vfs_service_sessions_join(
+        &table, 0xdeadU, 0x100u, 0u,
+        HIOS_VFS_RPC_RIGHT_STAT, mount_id,
+        "/apps/app0", sizeof("/apps/app0") - 1u, &results[0]) ==
+        HIOS_VFS_SERVICE_SESSION_UNAUTHORIZED);
+    CHECK(hios_vfs_service_sessions_join(
+        &table, HIOS_VFS_SERVICE_ROOT_CONTROL_BADGE, 0u, 0u,
+        HIOS_VFS_RPC_RIGHT_STAT, mount_id,
+        "/apps/app0", sizeof("/apps/app0") - 1u, &results[0]) ==
+        HIOS_VFS_SERVICE_SESSION_BAD_ARGUMENT);
+    CHECK(hios_vfs_service_sessions_join(
+        &table, HIOS_VFS_SERVICE_ROOT_CONTROL_BADGE, 0x100u, 0u,
+        HIOS_VFS_RPC_RIGHT_STAT, mount_id,
+        "/apps/app0", sizeof("/apps/app0") - 1u, &results[0]) ==
+        HIOS_VFS_SERVICE_SESSION_OK);
+    CHECK(results[0].client_badge == 0x100u);
+    CHECK(results[0].session != 0u && results[0].mount_id == mount_id);
+    CHECK(results[0].page_slot == 0u);
+    CHECK(results[0].scope_path_length == sizeof("/apps/app0") - 1u);
+    CHECK(pages[0].session == results[0].session);
+    CHECK(pages[0].reserved == HIOS_VFS_RPC_SERVER_READY_MARKER);
+    CHECK(pages[0].peer_session == 0u);
+
+    CHECK(hios_vfs_service_sessions_join(
+        &table, 0u, 0x100u, 1u, HIOS_VFS_RPC_RIGHT_STAT, mount_id,
+        "/apps/other", sizeof("/apps/other") - 1u, &results[1]) ==
+        HIOS_VFS_SERVICE_SESSION_CONFLICT);
+    CHECK(hios_vfs_service_sessions_join(
+        &table, 0u, 0x101u, 0u, HIOS_VFS_RPC_RIGHT_STAT, mount_id,
+        "/apps/other", sizeof("/apps/other") - 1u, &results[1]) ==
+        HIOS_VFS_SERVICE_SESSION_CONFLICT);
+
+    init_stat_request(&pages[0], results[0].session, 1u,
+                      "/apps/app0/file");
+    CHECK(hios_vfs_service_sessions_dispatch(&table, 0x101u) ==
+          HIOS_VFS_SERVICE_SESSION_UNAUTHORIZED);
+    CHECK(hios_vfs_service_sessions_dispatch(&table, 0x100u) ==
+          HIOS_VFS_SERVICE_SESSION_OK);
+    CHECK(pages[0].transport_status == HIOS_VFS_RPC_OK);
+    CHECK(pages[0].response.status == HIOS_VFS_OK);
+    CHECK(pages[0].response.size == 3u);
+
+    init_stat_request(&pages[0], results[0].session, 2u,
+                      "/apps/app01/file");
+    CHECK(hios_vfs_service_sessions_dispatch(&table, 0x100u) ==
+          HIOS_VFS_SERVICE_SESSION_OK);
+    CHECK(pages[0].response.status == HIOS_VFS_PERMISSION_DENIED);
+
+    CHECK(hios_vfs_service_sessions_query(&table, 0x100u, &record) ==
+          HIOS_VFS_SERVICE_SESSION_OK);
+    CHECK(record.session == results[0].session &&
+          record.shared_page == &pages[0]);
+
+    CHECK(hios_vfs_service_sessions_revoke(
+        &table, 0u, 0x100u, results[0].session, 0) ==
+        HIOS_VFS_SERVICE_SESSION_NOT_QUIESCED);
+    CHECK(hios_vfs_service_sessions_revoke(
+        &table, 0xdeadU, 0x100u, results[0].session, 1) ==
+        HIOS_VFS_SERVICE_SESSION_UNAUTHORIZED);
+    CHECK(hios_vfs_service_sessions_revoke(
+        &table, 0u, 0x100u, results[0].session, 1) ==
+        HIOS_VFS_SERVICE_SESSION_OK);
+    CHECK(pages[0].session == 0u);
+    CHECK(pages[0].reserved == HIOS_VFS_RPC_SERVER_DONE_MARKER);
+    CHECK(hios_vfs_service_sessions_query(&table, 0x100u, &record) ==
+          HIOS_VFS_SERVICE_SESSION_STALE);
+    CHECK(hios_vfs_service_sessions_dispatch(&table, 0x100u) ==
+          HIOS_VFS_SERVICE_SESSION_UNAUTHORIZED);
+    CHECK(hios_vfs_service_sessions_revoke(
+        &table, 0u, 0x100u, results[0].session, 1) ==
+        HIOS_VFS_SERVICE_SESSION_STALE);
+
+    CHECK(hios_vfs_service_sessions_join(
+        &table, 0u, 0x200u, 0u, HIOS_VFS_RPC_RIGHT_STAT, mount_id,
+        "/apps/app1", sizeof("/apps/app1") - 1u, &results[0]) ==
+        HIOS_VFS_SERVICE_SESSION_OK);
+    CHECK(results[0].session != 0u);
+    CHECK(hios_vfs_service_sessions_revoke(
+        &table, 0u, 0x200u, results[0].session, 1) ==
+        HIOS_VFS_SERVICE_SESSION_OK);
+    return 0;
+}
+
+static int test_eight_client_capacity_and_scope_isolation(void)
+{
+    hios_vfs_namespace_t ns;
+    hios_vfs_rpc_server_t rpc;
+    hios_vfs_service_session_table_t table;
+    hios_vfs_rpc_shared_page_t pages[HIOS_VFS_SERVICE_SESSION_MAX_CLIENTS];
+    hios_vfs_rpc_shared_page_t *page_ptrs[HIOS_VFS_SERVICE_SESSION_MAX_CLIENTS];
+    hios_vfs_service_join_result_t result;
+    uint64_t mount_id = 0u;
+    memset(pages, 0, sizeof(pages));
+    for (size_t i = 0u; i < HIOS_VFS_SERVICE_SESSION_MAX_CLIENTS; ++i)
+        page_ptrs[i] = &pages[i];
+    hios_vfs_namespace_init(&ns);
+    CHECK(hios_vfs_namespace_mount(
+        &ns, "/", 1u, &backend, &ns, &mount_id) == HIOS_VFS_OK);
+    CHECK(hios_vfs_rpc_server_init(&rpc, &ns) == HIOS_VFS_RPC_OK);
+    CHECK(hios_vfs_service_sessions_init(&table, &rpc, page_ptrs) ==
+          HIOS_VFS_SERVICE_SESSION_OK);
+
+    for (uint32_t i = 0u; i < HIOS_VFS_SERVICE_SESSION_MAX_CLIENTS; ++i) {
+        char scope[HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES];
+        const int n = snprintf(scope, sizeof(scope), "/apps/app%u", i);
+        CHECK(n > 0 && (size_t)n < sizeof(scope));
+        CHECK(hios_vfs_service_sessions_join(
+            &table, 0u, UINT64_C(0x1000) + i, i,
+            HIOS_VFS_RPC_RIGHT_STAT, mount_id, scope, (size_t)n, &result) ==
+            HIOS_VFS_SERVICE_SESSION_OK);
+        CHECK(result.page_slot == i && result.client_badge == UINT64_C(0x1000) + i);
+    }
+    CHECK(hios_vfs_service_sessions_join(
+        &table, 0u, 0x2000u, 0u, HIOS_VFS_RPC_RIGHT_STAT, mount_id,
+        "/apps/overflow", sizeof("/apps/overflow") - 1u, &result) ==
+        HIOS_VFS_SERVICE_SESSION_NO_CAPACITY);
+    CHECK(hios_vfs_service_sessions_revoke(
+        &table, 0u, 0x1003u, pages[3].session, 1) ==
+        HIOS_VFS_SERVICE_SESSION_OK);
+    CHECK(hios_vfs_service_sessions_join(
+        &table, 0u, 0x2000u, 3u, HIOS_VFS_RPC_RIGHT_STAT, mount_id,
+        "/apps/replacement", sizeof("/apps/replacement") - 1u, &result) ==
+        HIOS_VFS_SERVICE_SESSION_OK);
+    CHECK(result.page_slot == 3u);
+    return 0;
+}
+
+int main(void)
+{
+    CHECK(test_dynamic_join_dispatch_revoke() == 0);
+    CHECK(test_eight_client_capacity_and_scope_isolation() == 0);
+    if (failures != 0u) return 1;
+    printf("HIOS_VFS_SERVICE_SESSIONS_TEST_PASS checks=%u capacity=%u root_only_join_revoke=1 badge_page_binding=1 quiesced_revoke=1\n",
+           checks, HIOS_VFS_SERVICE_SESSION_MAX_CLIENTS);
+    return 0;
+}
