@@ -7,6 +7,7 @@
 #include "hios_vfs_service.h"
 #include "hios_fs_service.h"
 #include "hios_vfs_recovery_store.h"
+#include "hios_vfs_service_sessions.h"
 
 #define HIOS_VFS_SERVICE_CNODE_RADIX 4u
 #define HIOS_VFS_SERVICE_ENDPOINT_SLOT 1u
@@ -352,7 +353,7 @@ static int hios_vfs_service_join_clients(
             return -3;
         }
 
-        hios_vfs_service_join_result_t joined;
+        hios_vfs_service_join_result_t joined = {0};
         const hios_vfs_service_session_status_t status =
             hios_vfs_service_sessions_join(
                 sessions, badge, client_badge, page_slot, rights,
