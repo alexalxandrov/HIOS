@@ -1238,6 +1238,9 @@ static int run_child_elf_in_separate_vspace(
         printf("HIOS_VSPACE_ERROR child_register_setup_failed result=%u\n", (unsigned)write_registers);
         return -1;
     }
+    if (hios_pm_launch_transition(launch,
+                                  HIOS_PM_PROCESS_CONSTRUCTED, 0) != 0)
+        return -1;
     if (child_reserve_action(ctx, child_rollback_suspend, 0,
                              &ctx->suspend_token) != 0 ||
         child_set_dependencies(ctx) != 0) {
@@ -1251,6 +1254,12 @@ static int run_child_elf_in_separate_vspace(
         return -1;
     }
     ctx->tcb_running = true;
+    if (hios_pm_launch_transition(launch,
+                                  HIOS_PM_PROCESS_STARTED, 0) != 0) {
+        (void)seL4_TCB_Suspend(tcb_slot);
+        ctx->tcb_running = false;
+        return -1;
+    }
 
     seL4_Word badge = 0;
     const seL4_MessageInfo_t child_message = seL4_Recv(endpoint_slot, &badge);
@@ -1274,6 +1283,12 @@ static int run_child_elf_in_separate_vspace(
         puts("HIOS_VSPACE_ERROR isolated_child_shared_ipc_mismatch");
         return -1;
     }
+    if (hios_pm_launch_transition(launch,
+                                  HIOS_PM_PROCESS_RUNNING, 0) != 0) {
+        (void)seL4_TCB_Suspend(tcb_slot);
+        ctx->tcb_running = false;
+        return -1;
+    }
 
     const seL4_MessageInfo_t parent_memory_fault = seL4_Recv(endpoint_slot, &badge);
     const seL4_Word fault_ip = seL4_GetMR(seL4_VMFault_IP);
@@ -1288,7 +1303,7 @@ static int run_child_elf_in_separate_vspace(
     if (!seL4_isVMFault_tag(parent_memory_fault) ||
         fault_address != HIOS_CHILD_PARENT_PROBE_VADDR ||
         prefetch_fault != 0 ||
-        !child_elf_instruction_pointer_is_rx(fault_ip) ||
+        !child_elf_instruction_pointer_is_rx(image_bytes, image_size, fault_ip) ||
         shared[1] != HIOS_CHILD_PARENT_READ_MARKER ||
         shared[2] != 0) {
         puts("HIOS_VSPACE_ERROR parent_memory_was_not_isolated");
@@ -1304,6 +1319,11 @@ static int run_child_elf_in_separate_vspace(
                (unsigned)suspend_after_parent_fault);
         return -1;
     }
+
+    if (hios_pm_launch_transition(
+            launch, HIOS_PM_PROCESS_FAULTED,
+            HIOS_PM_FAILURE_PARENT_ACCESS_PROBE) != 0)
+        return -1;
 
     /* Re-enter a fixed child-code probe that writes to the unmapped page
      * immediately below the one-page child stack (the stack guard page).
@@ -7943,6 +7963,128 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
         return -1;
     }
 
+    static hios_pm_registry_t pm_registry;
+    static hios_pm_manager_t pm_manager;
+    static bool pm_initialized;
+    if (!pm_initialized) {
+        hios_pm_app_manifest_t compiled_app;
+        memset(&compiled_app, 0, sizeof(compiled_app));
+        compiled_app.app_id = HIOS_PM_PROBE_APP_ID;
+        compiled_app.source_component_id = HIOS_PM_PROBE_COMPONENT_ID;
+        compiled_app.flags = HIOS_PM_APP_ENABLED | HIOS_PM_APP_SINGLE_INSTANCE;
+        compiled_app.max_instances = 1u;
+        compiled_app.image_bytes = hios_child_payload_elf_start;
+        compiled_app.image_size =
+            (size_t)(hios_child_payload_elf_end - hios_child_payload_elf_start);
+        memcpy(compiled_app.image_sha256, hios_child_payload_sha256,
+               sizeof(compiled_app.image_sha256));
+        (void)snprintf(compiled_app.label, sizeof(compiled_app.label),
+                       "VSpaceProbe");
+        compiled_app.resource_quota[HIOS_RESOURCE_TCB] = 1u;
+        compiled_app.resource_quota[HIOS_RESOURCE_CSPACE_SLOTS] = 16u;
+        compiled_app.resource_quota[HIOS_RESOURCE_FRAMES] =
+            HIOS_CHILD_MAX_RX_PAGES + 5u;
+        compiled_app.resource_quota[HIOS_RESOURCE_UNTYPED_BYTES] =
+            UINT64_C(1024) * 1024u;
+        compiled_app.resource_quota[HIOS_RESOURCE_PAGE_TABLES] = 5u;
+        compiled_app.resource_quota[HIOS_RESOURCE_ENDPOINTS] = 0u;
+        compiled_app.resource_quota[HIOS_RESOURCE_NOTIFICATIONS] = 0u;
+        if (hios_pm_registry_init(&pm_registry, &compiled_app, 1u) != HIOS_PM_OK ||
+            hios_pm_manager_init(&pm_manager, &pm_registry) != HIOS_PM_OK) {
+            puts("HIOS_PM_INIT_ERROR static_registry_or_manager_rejected");
+            return -1;
+        }
+        pm_initialized = true;
+    }
+
+    const hios_pm_app_manifest_t *registered_app =
+        hios_pm_registry_find(&pm_registry, HIOS_PM_PROBE_APP_ID);
+    if (registered_app == NULL ||
+        registered_app->image_bytes != hios_child_payload_elf_start ||
+        registered_app->image_size !=
+            (size_t)(hios_child_payload_elf_end - hios_child_payload_elf_start) ||
+        memcmp(registered_app->image_sha256, hios_child_payload_sha256,
+               HIOS_PM_IMAGE_SHA256_BYTES) != 0) {
+        puts("HIOS_PM_INIT_ERROR registered_image_identity_mismatch");
+        return -1;
+    }
+    if (cnode_source.descriptor.sizeBits >= 64u ||
+        tcb_source.descriptor.sizeBits >= 64u ||
+        frame_source.descriptor.sizeBits >= 64u) {
+        puts("HIOS_PM_QUOTA_ERROR untyped_descriptor_size_overflow");
+        return -1;
+    }
+    const uint64_t cnode_bytes =
+        UINT64_C(1) << cnode_source.descriptor.sizeBits;
+    const uint64_t tcb_bytes =
+        UINT64_C(1) << tcb_source.descriptor.sizeBits;
+    const uint64_t frame_bytes =
+        UINT64_C(1) << frame_source.descriptor.sizeBits;
+    if (cnode_bytes > UINT64_MAX - tcb_bytes ||
+        cnode_bytes + tcb_bytes > UINT64_MAX - frame_bytes) {
+        puts("HIOS_PM_QUOTA_ERROR untyped_byte_sum_overflow");
+        return -1;
+    }
+    const uint64_t untyped_bytes = cnode_bytes + tcb_bytes + frame_bytes;
+
+    hios_pm_launch_context_t launch = {
+        .manager = &pm_manager,
+        .app = registered_app,
+        .instance_id = 0u,
+        .generation = 0u
+    };
+    if (hios_pm_manager_begin(&pm_manager, HIOS_PM_PROBE_APP_ID,
+                              &launch.instance_id, &launch.generation) != HIOS_PM_OK) {
+        puts("HIOS_PM_LAUNCH_ERROR process_record_reservation_failed");
+        return -1;
+    }
+    const hios_resource_word_t requested[HIOS_RESOURCE_KIND_COUNT] = {
+        [HIOS_RESOURCE_TCB] = 1u,
+        [HIOS_RESOURCE_CSPACE_SLOTS] = 16u,
+        [HIOS_RESOURCE_FRAMES] = HIOS_CHILD_MAX_RX_PAGES + 5u,
+        [HIOS_RESOURCE_UNTYPED_BYTES] = (hios_resource_word_t)untyped_bytes,
+        [HIOS_RESOURCE_PAGE_TABLES] = 5u,
+        [HIOS_RESOURCE_ENDPOINTS] = 0u,
+        [HIOS_RESOURCE_NOTIFICATIONS] = 0u
+    };
+    for (size_t kind = 0u; kind < HIOS_RESOURCE_KIND_COUNT; ++kind) {
+        if (requested[kind] == 0u) continue;
+        const hios_pm_status_t reserved = hios_pm_manager_reserve_resource(
+            &pm_manager, launch.instance_id, launch.generation,
+            kind, requested[kind]);
+        if (reserved != HIOS_PM_OK) {
+            printf("HIOS_PM_QUOTA_ERROR kind=%zu status=%s\\n",
+                   kind, hios_pm_status_string(reserved));
+            hios_pm_process_record_t pending;
+            if (hios_pm_manager_query(&pm_manager, launch.instance_id,
+                                      launch.generation, &pending) == HIOS_PM_OK) {
+                for (size_t release_kind = 0u;
+                     release_kind < HIOS_RESOURCE_KIND_COUNT; ++release_kind) {
+                    if (pending.resource_used[release_kind] != 0u) {
+                        (void)hios_pm_manager_release_resource(
+                            &pm_manager, launch.instance_id, launch.generation,
+                            release_kind, pending.resource_used[release_kind]);
+                    }
+                }
+            }
+            (void)hios_pm_manager_transition(&pm_manager, launch.instance_id,
+                launch.generation, HIOS_PM_PROCESS_STOPPING, 0);
+            (void)hios_pm_manager_transition(&pm_manager, launch.instance_id,
+                launch.generation, HIOS_PM_PROCESS_QUIESCED, 0);
+            (void)hios_pm_manager_transition(&pm_manager, launch.instance_id,
+                launch.generation, HIOS_PM_PROCESS_REVOKED, 0);
+            (void)hios_pm_manager_transition(&pm_manager, launch.instance_id,
+                launch.generation, HIOS_PM_PROCESS_RECLAIMED, 0);
+            return -1;
+        }
+    }
+    printf("HIOS_PM_APP_REGISTERED app_id=%" PRIu32
+           " label=%s image_bytes=%zu sha256=build-bound vfs_rights=0\\n",
+           registered_app->app_id, registered_app->label,
+           registered_app->image_size);
+    if (hios_pm_launch_transition(&launch, HIOS_PM_PROCESS_RESERVED, 0) != 0)
+        return -1;
+
     const seL4_Error cnode_result = seL4_Untyped_Retype(
         cnode_source.cap, seL4_CapTableObject, HIOS_CHILD_CNODE_RADIX,
         seL4_CapInitThreadCNode, 0, 0, cnode_slot, 1);
@@ -8417,12 +8559,19 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
     memset(&child_vspace, 0, sizeof(child_vspace));
     if (run_child_elf_in_separate_vspace(bootinfo, frame_source.cap,
                                          endpoint_slot, cnode_slot, tcb_slot,
-                                         cspace_data, &child_vspace) != 0) {
+                                         cspace_data, &launch,
+                                         &child_vspace) != 0) {
         puts("HIOS_CHILD_ERROR separate_vspace_test_failed");
+        if (hios_pm_launch_transition(&launch,
+                                      HIOS_PM_PROCESS_STOPPING, 0) != 0)
+            return -1;
         if (cleanup_child_elf_vspace_with_retries(&child_vspace) != 0) {
             puts("HIOS_CHILD_ERROR rollback_pending_tcb_and_vspace_retained");
             return -1;
         }
+        if (hios_pm_launch_transition(&launch,
+                                      HIOS_PM_PROCESS_QUIESCED, 0) != 0)
+            return -1;
         const seL4_Error failed_delete_tcb =
             seL4_DebugCapIdentify(tcb_slot) == HIOS_CAP_TAG_NULL ? seL4_NoError :
             seL4_CNode_Delete(seL4_CapInitThreadCNode, tcb_slot, seL4_WordBits);
@@ -8440,13 +8589,35 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
                (unsigned)failed_delete_tcb, (unsigned)failed_delete_cnode,
                (unsigned)failed_delete_child_endpoint, (unsigned)failed_delete_fault_endpoint,
                (unsigned)failed_revoke_tcb, (unsigned)failed_revoke_cnode);
+        if (failed_delete_tcb != seL4_NoError ||
+            failed_delete_child_endpoint != seL4_NoError ||
+            failed_delete_fault_endpoint != seL4_NoError ||
+            failed_delete_cnode != seL4_NoError ||
+            failed_revoke_tcb != seL4_NoError ||
+            failed_revoke_cnode != seL4_NoError) {
+            puts("HIOS_PM_CLEANUP_INCOMPLETE state=QUIESCED resources_retained=1");
+            return -1;
+        }
+        if (hios_pm_launch_transition(&launch,
+                                     HIOS_PM_PROCESS_REVOKED, 0) != 0 ||
+            hios_pm_reclaim_accounted_resources(&launch) != 0) {
+            puts("HIOS_PM_CLEANUP_INCOMPLETE revoke_or_reclaim_failed");
+            return -1;
+        }
+        puts("HIOS_PM_LAUNCH_ROLLBACK_RECLAIMED app_id=VSpaceProbe");
         return -1;
     }
 
+    if (hios_pm_launch_transition(&launch,
+                                  HIOS_PM_PROCESS_STOPPING, 0) != 0)
+        return -1;
     if (cleanup_child_elf_vspace_with_retries(&child_vspace) != 0) {
         puts("HIOS_CHILD_ERROR separate_vspace_cleanup_failed");
         return -1;
     }
+    if (hios_pm_launch_transition(&launch,
+                                  HIOS_PM_PROCESS_QUIESCED, 0) != 0)
+        return -1;
     const seL4_Error delete_child_endpoint =
         seL4_CNode_Delete(cnode_slot, 1, HIOS_CHILD_CNODE_RADIX);
     const seL4_Error delete_fault_endpoint =
@@ -8476,6 +8647,14 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
         puts("HIOS_CHILD_ERROR cleanup_or_capability_invariant_failed");
         return -1;
     }
+
+    if (hios_pm_launch_transition(&launch,
+                                  HIOS_PM_PROCESS_REVOKED, 0) != 0 ||
+        hios_pm_reclaim_accounted_resources(&launch) != 0) {
+        puts("HIOS_PM_CLEANUP_INCOMPLETE revoke_or_reclaim_failed");
+        return -1;
+    }
+    puts("HIOS_PM_LAUNCH_RECLAIMED app_id=VSpaceProbe vfs_rights=0 generation_invalidated=1");
 
     puts("HIOS_CHILD_READY cspace_slots=16 delegated_caps=2 normal_endpoint=CanWrite"
          " fault_endpoint=CanWrite+CanGrantReply shared_vspace=0 memory_isolation=1 child_payload=1");
