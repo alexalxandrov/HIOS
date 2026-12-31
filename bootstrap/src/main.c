@@ -6003,6 +6003,35 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         puts("HIOS_VFS_BLOCK_SERVICE_INTEGRATION_PASS endpoint_cspace_slot=7 badge=0xd20 session_rights=READ_INFO shared_frame_alias=private call=1");
     puts("HIOS_VFS_SERVICE_READY_BARRIER_PASS startup_mapping=read-only removed_before_clients=1");
 
+    /* Client sessions are issued only after Bootstrap has observed VFS READY.
+     * The unbadged root endpoint cap is the sole JOIN authority. */
+    const uint64_t vfs_client_badges[2] = {
+        UINT64_C(0xb22), UINT64_C(0xc44)
+    };
+    const uint32_t vfs_read_only_rights =
+        HIOS_VFS_RPC_RIGHT_STAT | HIOS_VFS_RPC_RIGHT_OPEN |
+        HIOS_VFS_RPC_RIGHT_READ | HIOS_VFS_RPC_RIGHT_CLOSE;
+    const uint32_t vfs_client_rights[2] = {
+        vfs_read_only_rights,
+        block_grant != NULL ? HIOS_VFS_RPC_RIGHT_ALL : vfs_read_only_rights
+    };
+    uint64_t vfs_client_sessions[2] = {0u, 0u};
+    uint64_t vfs_client_mounts[2] = {0u, 0u};
+    if (hios_vfs_root_join(
+            vfs_endpoint, vfs_client_badges[0], 0u,
+            vfs_client_rights[0], "/", 1u,
+            &vfs_client_sessions[0], &vfs_client_mounts[0]) != 0 ||
+        hios_vfs_root_join(
+            vfs_endpoint, vfs_client_badges[1], 1u,
+            vfs_client_rights[1], "/", 1u,
+            &vfs_client_sessions[1], &vfs_client_mounts[1]) != 0 ||
+        vfs_client_mounts[0] == 0u ||
+        vfs_client_mounts[0] != vfs_client_mounts[1]) {
+        puts("HIOS_VFS_SERVICE_ERROR root_dynamic_join_failed");
+        HIOS_SERVICE_FAIL_CLEANUP();
+    }
+    puts("HIOS_VFS_DYNAMIC_JOIN_PASS root_badge=0 clients=2 private_pages=2 badge_bound=1 path_scoped=1");
+
     const seL4_Error server_resume = seL4_TCB_Resume(server_tcb);
     if (server_resume != seL4_NoError) {
         printf("HIOS_SERVICE_ERROR server_resume result=%u\n", (unsigned)server_resume);
