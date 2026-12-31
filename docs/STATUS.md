@@ -2,8 +2,8 @@
 
 - Current immutable main baseline: `5fdbb65d1fe7c21217b404014b384c05664d707c`; dedicated audit branch: `audit/fs10-self-review-20261231`.
 - PR #133 merged with fixes for freestanding memmove ordering, graphics popover bounds and bounded DesignWare I2C transfer cleanup. Exact PR-head Python, Graphics, Input, QEMU and OVMF checks passed. These are functional CI results, not independent remediation verification.
-- Current candidate coverage: 72 complete-file reviews / 22044 lines; 8 partial files / 7662 lines; 187 not reviewed. Zero FIX VERIFIED and zero AUDIT COMPLETE.
-- New Low findings HIOS-AUDIT-PATCH-ROOT-001 (patch-script symlink escape) and HIOS-AUDIT-GPT-ENTRY-GEOMETRY-001 (GPT header geometry mismatch) are recorded; PRs #135 and #137 are open and not merged. The audit is an AI self-review because no independent auditor is available. FS-10 remains OPEN / NOT COMPLETE. FS-09 remains PARTIAL; PR #134 is still a draft and is not merged.
+- Current candidate coverage: 83 complete-file reviews / 23307 lines; 8 partial files / 9683 lines; 176 not reviewed. Zero FIX VERIFIED and zero AUDIT COMPLETE.
+- HIOS-AUDIT-PATCH-ROOT-001 has an implementation fix merged in PR #135 (`7ffb23e`), independent review pending. HIOS-AUDIT-GPT-ENTRY-GEOMETRY-001 is in PR #137 (Python/QEMU PASS, OVMF running). HIOS-AUDIT-STORAGE-ALIAS-001 is fixed in PR #138 (`e4fa74e`; Storage Host Core/Python/QEMU/OVMF PASS), independent review pending. HIOS-AUDIT-RESOURCE-QUERY-ALIAS-001 is in PR #140 (resource-host/Python PASS, QEMU/OVMF running). The audit is an AI self-review because no independent auditor is available. FS-10 remains OPEN / NOT COMPLETE. FS-09 remains PARTIAL; PR #134 is still a draft and is not merged.
 - Current evidence: [FS-10 self-review](security/FS10-INDEPENDENT-SECURITY-AUDIT.md), [findings register](security/FS10-FINDINGS.md), [coverage CSV](security/FS10-AUDIT-COVERAGE.csv), [refreshed inventory](security/REPOSITORY-AUDIT-INVENTORY-20261231.csv), [remediation plan](security/FS10-REMEDIATION-PLAN.md).
 
 ---
