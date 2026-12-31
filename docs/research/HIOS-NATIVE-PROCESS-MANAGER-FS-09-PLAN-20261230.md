@@ -118,11 +118,17 @@ The existing 32-entry UI-independent file-manager model may be reused, but it is
 
 The inventory is recorded in [FS-09 PM-0 control-plane inventory](HIOS-FS-09-PM-0-INVENTORY-20261231.md). It maps the single embedded child ELF, `hios_service_context_t`, root-task TCB/CSpace/VSpace construction, the fixed two-client VFS badge/page setup, the service Supervisor/resource registries, rollback journal and desktop launch-request producer. It confirms there is no application registry or APP_LAUNCH_REQUESTED process-creation consumer yet. This closes only the PM-0 inventory deliverable; no application runtime or public ABI is implied.
 
-### PM-1 — static registry and process records
-Add a fixed trusted app registry, process instance table, generation/state validation and bounded resource policy. Host tests cover malformed IDs, disabled entries, duplicate policy, exhausted capacity and stale generations.
+### PM-1 — static registry and process records — COMPLETE (2026-12-31)
 
-### PM-2 — launch one minimal child
-Create a child TCB/CSpace/VSpace from a registry entry, map a known test ELF and stack, grant no filesystem access initially, and validate READY/fault/stop. Prove authority inventory and rollback in host/QEMU tests.
+Merged PR [#143](https://github.com/alexalxandrov/HIOS/pull/143) as `b79d382154677981e5ee42853df8c84082500dd1`. Delivered the bounded static application catalog, process instance/generation table, validated lifecycle transitions and metadata resource policy. Exact-head host strict C11/ASan/UBSan, Python, QEMU and UEFI/OVMF checks passed. Security review limitations are recorded in the FS-10 AI-led PM-1 review note; PM-1 is not a kernel capability allocator or an independent security sign-off.
+
+### PM-2 — launch one minimal child — COMPLETE for the bounded probe (2026-12-31)
+
+Merged PR [#145](https://github.com/alexalxandrov/HIOS/pull/145) as `aefe55e02af3c8d934f13db2378dd793c2d4fa16` (exact validated head `2e4f0b9c2a80ca339382d660384d5ff6eb8fed48`). The trusted static registry selects only the fixed `VSpaceProbe` image; the root task loads that manifest image into a distinct child TCB/CSpace/VSpace, verifies the build-bound image identity and ELF profile, checks READY IPC, exercises the deliberate parent-memory isolation fault, then stops/quiesces/revokes/reclaims the child. The child receives no VFS capability or mount scope.
+
+Exact-head Python, Process Manager strict host tests, QEMU and UEFI/GRUB2/OVMF workflows passed. Each of ten cold QEMU runs and ten cold OVMF runs contains all eleven required PM registration/lifecycle/reclaim markers and no PM cleanup failure marker. Artifacts: QEMU run [#52963323919](https://github.com/alexalxandrov/HIOS/actions/runs/52963323919), UEFI/OVMF run [#52963323929](https://github.com/alexalxandrov/HIOS/actions/runs/52963323929), artifact [#18328817684](https://github.com/alexalxandrov/HIOS/actions/runs/52963323929/artifacts/18328817684).
+
+This is a first launch-path acceptance only. It is not a general application loader or File Manager launch. Resource quotas are tracked in a metadata ledger and are not yet a complete per-allocation kernel enforcement proof. The probe covers its intentional fault-to-cleanup path, not every possible partial construction/retype failure. PM-3 and PM-5 retain those requirements.
 
 ### PM-3 — VFS endpoint/page grant
 Bind one launched child to a unique endpoint badge and private shared page. Add trusted VFS join/grant/revoke and server-owned handle cleanup. Prove another child cannot forge the badge, access the page or use the session.
