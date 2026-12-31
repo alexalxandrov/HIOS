@@ -178,8 +178,7 @@ static int hios_file_manager_snapshot_refresh(
     hios_vfs_status_t fs = HIOS_VFS_IO_ERROR;
     hios_vfs_rpc_status_t rpc = hios_vfs_rpc_client_opendir(
         client, snapshot->current_path, length, &dir, &node, &fs);
-    if (rpc != HIOS_VFS_RPC_OK || fs != HIOS_VFS_OK ||
-        rpc != HIOS_VFS_RPC_OK || fs != HIOS_VFS_OK) goto failed;
+    if (rpc != HIOS_VFS_RPC_OK || fs != HIOS_VFS_OK) goto failed;
 
     for (;;) {
         hios_vfs_dirent_t entry = {0};
