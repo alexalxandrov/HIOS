@@ -75,7 +75,7 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_CHILD_MESSAGE_LABEL 0x48494f53u
 #define HIOS_CHILD_PRIORITY 100u
 #define HIOS_CHILD_TLS_BASE UINT64_C(0x0061b000)
-#define HIOS_DISPLAY_SHARED_ROOT_VADDR ((seL4_Word)0x005b0000u)
+#define HIOS_DISPLAY_SHARED_ROOT_VADDR ((seL4_Word)0x00745000u)
 #define HIOS_DISPLAY_NOTIFICATION_BADGE ((seL4_Word)0xd15u)
 #define HIOS_SERVICE_DISPLAY_ROLE ((seL4_Word)4u)
 #define HIOS_SERVICE_VFS_ROLE ((seL4_Word)5u)
@@ -83,12 +83,12 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_SERVICE_FS_ROLE ((seL4_Word)7u)
 #define HIOS_VFS_CLIENT_SHARED_VADDR ((seL4_Word)0x00730000u)
 #define HIOS_VFS_SERVICE_SHARED_VADDR_2 ((seL4_Word)0x00721000u)
-#define HIOS_SUPERVISOR_SHARED_ROOT_VADDR ((seL4_Word)0x00580000u)
-#define HIOS_SERVICE_STAGING_VADDR ((seL4_Word)0x00590000u)
-#define HIOS_BLOCK_TCB_PARENT_SHARED_VADDR ((seL4_Word)0x005c0000u)
-#define HIOS_EXEC_TEST_VADDR 0x005a0000u
-#define HIOS_EXEC_ALIAS_VADDR 0x005a1000u
-#define HIOS_EXEC_CHILD_IPC_VADDR 0x005a2000u
+#define HIOS_SUPERVISOR_SHARED_ROOT_VADDR ((seL4_Word)0x00740000u)
+#define HIOS_SERVICE_STAGING_VADDR ((seL4_Word)0x00741000u)
+#define HIOS_BLOCK_TCB_PARENT_SHARED_VADDR ((seL4_Word)0x00746000u)
+#define HIOS_EXEC_TEST_VADDR 0x00742000u
+#define HIOS_EXEC_ALIAS_VADDR 0x00743000u
+#define HIOS_EXEC_CHILD_IPC_VADDR 0x00744000u
 #define HIOS_SUPERVISOR_IPC_TIMEOUT_TICKS UINT64_C(250000000)
 #define HIOS_SUPERVISOR_IPC_MAX_POLLS UINT64_C(1000000)
 #define HIOS_SERVICE_REQUEST_LABEL ((seL4_Word)0x48495352u)
@@ -106,6 +106,58 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_SERVICE_VSPACE_SLOT_COUNT HIOS_CHILD_VSPACE_SLOT_COUNT
 #define HIOS_VFS_BLOCK_SHARED_VADDR ((seL4_Word)0x00722000u)
 #define HIOS_VFS_FS_RPC_SHARED_VADDR ((seL4_Word)0x00723000u)
+
+/*
+ * The initial-task ELF, including .bss and the fixed musl morecore arena,
+ * occupies the low 6 MiB. Root-only temporary/shared mappings must stay
+ * outside that image: mapping/unmapping an alias over .bss silently removes
+ * the root task's own data page. Keep these slots in a dedicated 0x740000
+ * window and validate against the linker's actual _end on every boot.
+ */
+extern char _end[];
+
+static int validate_root_vspace_reserved_mappings(void)
+{
+    const seL4_Word slots[] = {
+        HIOS_SUPERVISOR_SHARED_ROOT_VADDR,
+        HIOS_SERVICE_STAGING_VADDR,
+        HIOS_EXEC_TEST_VADDR,
+        HIOS_EXEC_ALIAS_VADDR,
+        HIOS_EXEC_CHILD_IPC_VADDR,
+        HIOS_DISPLAY_SHARED_ROOT_VADDR,
+        HIOS_BLOCK_TCB_PARENT_SHARED_VADDR
+    };
+    const uintptr_t page_size = (uintptr_t)1u << seL4_PageBits;
+    const uintptr_t image_end = (uintptr_t)_end;
+    const size_t slot_count = sizeof(slots) / sizeof(slots[0]);
+
+    for (size_t i = 0u; i < slot_count; ++i) {
+        const uintptr_t address = (uintptr_t)slots[i];
+        if ((address & (page_size - 1u)) != 0u ||
+            address < image_end ||
+            address > UINTPTR_MAX - page_size) {
+            printf("HIOS_ROOT_VSPACE_LAYOUT_ERROR slot=%zu address=0x%" PRIxPTR
+                   " image_end=0x%" PRIxPTR "\\n",
+                   i, address, image_end);
+            return -1;
+        }
+        for (size_t j = 0u; j < i; ++j) {
+            const uintptr_t previous = (uintptr_t)slots[j];
+            if (address < previous + page_size &&
+                previous < address + page_size) {
+                printf("HIOS_ROOT_VSPACE_LAYOUT_ERROR overlapping_slots=%zu,%zu\\n",
+                       j, i);
+                return -1;
+            }
+        }
+    }
+
+    printf("HIOS_ROOT_VSPACE_LAYOUT_PASS image_end=0x%" PRIxPTR
+           " root_slots=%zu first=0x%" PRIxPTR " last=0x%" PRIxPTR "\\n",
+           image_end, slot_count, (uintptr_t)slots[0],
+           (uintptr_t)slots[slot_count - 1u]);
+    return 0;
+}
 
 #ifdef CONFIG_KERNEL_MCS
 #error "Prototype 2 is qualified only for classic non-MCS seL4"
@@ -9638,6 +9690,13 @@ int main(int argc, char *argv[])
 {
     (void)argc;
     (void)argv;
+
+    if (validate_root_vspace_reserved_mappings() != 0) {
+        fflush(stdout);
+        for (;;) {
+            seL4_Yield();
+        }
+    }
 
     /*
      * Serial checkpoints are deliberately independent of GOP availability.
