@@ -397,9 +397,9 @@ static int hios_vfs_service_handle_revoke(
     seL4_Word caller_badge,
     seL4_MessageInfo_t info,
     seL4_Word mr0, seL4_Word mr1, seL4_Word mr2,
-    uint32_t *active_mask, uint32_t *ready_mask)
+    uint32_t *active_mask, uint32_t *ready_mask, uint32_t *done_mask)
 {
-    if (active_mask == NULL || ready_mask == NULL ||
+    if (active_mask == NULL || ready_mask == NULL || done_mask == NULL ||
         caller_badge != HIOS_VFS_SERVICE_ROOT_CONTROL_BADGE ||
         seL4_MessageInfo_get_label(info) != HIOS_VFS_RPC_ENDPOINT_ROOT_REVOKE_LABEL ||
         seL4_MessageInfo_get_length(info) != 3u ||
@@ -527,7 +527,7 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
             if (label == HIOS_VFS_RPC_ENDPOINT_ROOT_REVOKE_LABEL) {
                 (void)hios_vfs_service_handle_revoke(
                     sessions, badge, request, mr0, mr1, mr2,
-                    &active_mask, &ready_mask);
+                    &active_mask, &ready_mask, &done_mask);
                 continue;
             }
             if (label == HIOS_VFS_RPC_ENDPOINT_ROOT_STOP_LABEL &&
