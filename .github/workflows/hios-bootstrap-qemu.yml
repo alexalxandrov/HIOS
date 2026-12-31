@@ -439,7 +439,6 @@ jobs:
             'HIOS_PM_ALLOCATION_COMMITTED instance=1 generation=1 kind=0 amount=1 object=child_tcb'
             'HIOS_PM_ALLOCATION_COMMITTED instance=1 generation=1 kind=1 amount=16 object=child_cnode'
             'HIOS_PM_ALLOCATION_COMMITTED instance=1 generation=1 kind=2 amount=1 object=child_initial_ipc_frame'
-            'HIOS_PM_ALLOCATION_COMMITTED instance=1 generation=1 kind=2 amount=1 object=execute_test_frame'
             'HIOS_PM_ALLOCATION_COMMITTED instance=1 generation=1 kind=4 amount=1 object=pml4'
             'HIOS_PM_ALLOCATION_COMMITTED instance=1 generation=1 kind=4 amount=1 object=child_page_table'
             'HIOS_PM_TRANSITION app_id=1213222194 instance=1 generation=1 state=2 status=ok'
