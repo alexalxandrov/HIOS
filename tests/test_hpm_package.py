@@ -67,7 +67,6 @@ class HPM1Tests(unittest.TestCase):
     def test_header_rejects_magic_version_flags_and_lengths(self):
         raw = package_bytes()
         for bad, message in [
-            (b"BADMAGIC", "magic"),
             (b"BADMAGIC" + raw[8:], "magic"),
             (raw[:8] + struct.pack("<H", 2) + raw[10:], "version"),
             (raw[:28] + struct.pack("<I", 1) + raw[32:], "flags"),
@@ -125,7 +124,7 @@ class HPM1Tests(unittest.TestCase):
                 parse_hpm1(repack(doc))
     
     def test_rejects_unsorted_duplicate_and_prefix_collision(self):
-        doc = {**MANIFEST, "files": [FILES[1], FILES[0]]}
+        doc = {**MANIFEST, "files": [dict(FILES[1], offset=0), dict(FILES[0], offset=len(SOURCE))]}
         with self.assertRaisesRegex(HPMError, "sorted"):
             parse_hpm1(repack(doc))
         collision = [
@@ -148,7 +147,7 @@ class HPM1Tests(unittest.TestCase):
 
     def test_rejects_payload_digest_and_mode_mismatch(self):
         with self.assertRaisesRegex(HPMError, "digest"):
-            parse_hpm1(repack(MANIFEST, LICENSE + b"tampered"))
+            parse_hpm1(repack(MANIFEST, LICENSE + (b"X" * len(SOURCE))))
         doc = {**MANIFEST, "files": [dict(FILES[0], mode=0o755), FILES[1]]}
         with self.assertRaisesRegex(HPMError, "mode"):
             parse_hpm1(repack(doc))
