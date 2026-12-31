@@ -35,7 +35,7 @@ static unsigned checks;
 static uint64_t test_read_tsc(void)
 {
     unsigned int low = 0u, high = 0u;
-    __asm__ volatile("lfence\\n\\trdtsc\\n\\tlfence"
+    __asm__ volatile("lfence\n\trdtsc\n\tlfence"
                      : "=a"(low), "=d"(high) : : "memory");
     return ((uint64_t)high << 32) | low;
 }
