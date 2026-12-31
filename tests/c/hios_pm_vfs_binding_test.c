@@ -74,7 +74,7 @@ static int test_ordered_binding_lifecycle(void)
     hios_pm_vfs_binding_record_t record;
     uint64_t instance_id = 0u, generation = 0u;
 
-    CHECK(hios_pm_registry_init(&registry, apps, 3u) == HIOS_PM_OK);
+    CHECK(hios_pm_registry_init(&registry, apps, 2u) == HIOS_PM_OK);
     CHECK(hios_pm_manager_init(&manager, &registry) == HIOS_PM_OK);
     CHECK(hios_pm_vfs_binding_table_init(&table) == HIOS_PM_VFS_BINDING_OK);
     CHECK(hios_pm_vfs_binding_prepare(
@@ -169,11 +169,12 @@ static int test_conflicts_and_policy(void)
     };
     hios_pm_registry_t registry;
     hios_pm_manager_t manager;
+    hios_pm_manager_t manager;
     hios_pm_vfs_binding_table_t table;
     hios_pm_vfs_binding_handle_t first, second;
     uint64_t id_a = 0u, gen_a = 0u, id_b = 0u, gen_b = 0u;
 
-    CHECK(hios_pm_registry_init(&registry, apps, 2u) == HIOS_PM_OK);
+    CHECK(hios_pm_registry_init(&registry, apps, 3u) == HIOS_PM_OK);
     CHECK(hios_pm_manager_init(&manager, &registry) == HIOS_PM_OK);
     CHECK(hios_pm_vfs_binding_table_init(&table) == HIOS_PM_VFS_BINDING_OK);
     CHECK(construct_instance(&manager, 30u, &id_a, &gen_a) == 0);
