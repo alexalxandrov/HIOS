@@ -193,7 +193,8 @@ hios_vfs_status_t hios_vfs_rpc_grant_client_scoped(
 
 /* Bind a session to one canonical path prefix within a mounted namespace.
  * Requests (including both sides of RENAME) must remain below this directory
- * boundary. The path is copied into trusted server state. */
+ * boundary. The trusted control-plane input must not alias server state
+ * or session_out; the path is copied into the selected client slot. */
 hios_vfs_status_t hios_vfs_rpc_grant_client_path_scoped(
     hios_vfs_rpc_server_t *server, uint64_t trusted_badge,
     uint32_t rights, hios_vfs_mount_id_t scope_mount_id,
