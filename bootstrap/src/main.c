@@ -131,6 +131,7 @@ static seL4_CPtr hios_supervisor_reply_endpoint = (seL4_CPtr)-1;
 static hios_supervisor_ipc_area_t *hios_supervisor_ipc_area;
 static seL4_Uint32 hios_supervisor_notification_tag;
 static bool hios_fault_injection_supervisor_scope;
+static bool hios_fault_injection_pm_vfs_scope;
 #ifndef HIOS_FAULT_INJECT_OPERATION
 #define HIOS_FAULT_INJECT_OPERATION 0u
 #endif
@@ -4347,7 +4348,8 @@ typedef struct {
 
 static bool hios_fault_point(hios_fault_operation_t operation)
 {
-    if (!hios_fault_injection_supervisor_scope) {
+    if (!hios_fault_injection_supervisor_scope &&
+        !hios_fault_injection_pm_vfs_scope) {
         return false;
     }
     if (hios_fault_injector_should_fail(&hios_fault_injector, operation) == 0) {
@@ -5400,17 +5402,23 @@ static int hios_pm_vfs_attach_client(
         HIOS_PM_VFS_BINDING_OK)
         return -6;
 
-    const seL4_Error endpoint = seL4_CNode_Mint(
-        child->cnode_slot, 6u, HIOS_CHILD_CNODE_RADIX,
-        seL4_CapInitThreadCNode, vfs_endpoint, seL4_WordBits,
-        seL4_CapRights_new(1, 0, 0, 1), (seL4_Word)badge);
+    const seL4_Error endpoint =
+        hios_fault_point(HIOS_FAULT_OP_PM_VFS_ENDPOINT_MINT)
+            ? seL4_InvalidArgument
+            : seL4_CNode_Mint(
+                child->cnode_slot, 6u, HIOS_CHILD_CNODE_RADIX,
+                seL4_CapInitThreadCNode, vfs_endpoint, seL4_WordBits,
+                seL4_CapRights_new(1, 0, 0, 1), (seL4_Word)badge);
     if (endpoint != seL4_NoError)
         return -7;
     child->child_slots_minted_mask |= (uint16_t)(1u << 5);
 
-    if (service_copy_cap(child, page_owner_slots[page_slot],
+    if (hios_fault_point(HIOS_FAULT_OP_PM_VFS_PAGE_COPY) ||
+        service_copy_cap(child, page_owner_slots[page_slot],
             child->slots[HIOS_SVC_PRIVATE_WORKSPACE],
-            "pm_vfs_private_shared_page") != 0 ||
+            "pm_vfs_private_shared_page") != 0)
+        return -8;
+    if (hios_fault_point(HIOS_FAULT_OP_PM_VFS_PAGE_MAP) ||
         service_track_frame_map(child,
             child->slots[HIOS_SVC_PRIVATE_WORKSPACE],
             child->slots[HIOS_SVC_PML4], HIOS_VFS_CLIENT_SHARED_VADDR,
@@ -5420,12 +5428,23 @@ static int hios_pm_vfs_attach_client(
     uint64_t session = 0u, mount_id = 0u;
     char accepted_scope[HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES] = {0};
     size_t accepted_scope_length = 0u;
-    if (hios_vfs_root_join(
+    if (hios_fault_point(HIOS_FAULT_OP_PM_VFS_JOIN) ||
+        hios_vfs_root_join(
             vfs_endpoint, badge, page_slot, app->vfs_rights,
             app->mount_scope, scope_length, &session, &mount_id,
             accepted_scope, sizeof(accepted_scope),
             &accepted_scope_length) != 0)
         return -9;
+
+    if (hios_fault_point(HIOS_FAULT_OP_PM_VFS_SESSION_ACTIVATE)) {
+        if (hios_vfs_root_revoke(vfs_endpoint, badge, session) == 0) {
+            puts("HIOS_PM_VFS_ATTACH_FAULT_SESSION_REVOKED badge_bound=1 quiesced=1");
+        } else {
+            puts("HIOS_PM_VFS_ATTACH_FAULT_SESSION_REVOKE_FAILED");
+            return -12;
+        }
+        return -10;
+    }
 
     const hios_pm_vfs_binding_status_t activated =
         hios_pm_vfs_binding_activate(
@@ -6340,6 +6359,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     hios_service_context_t *vfs_children[2] = {&client, &server};
 
     uint32_t vfs_client_page_indices[2] = {0u, 0u};
+    hios_fault_injection_pm_vfs_scope = true;
     for (size_t instance = 0u; instance < 2u; ++instance) {
         const int attach_status = hios_pm_vfs_attach_client(
             &vfs_pm_manager, &vfs_pm_bindings,
@@ -6357,11 +6377,13 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             sizeof(vfs_client_scopes[instance]),
             &vfs_client_scope_lengths[instance]);
         if (attach_status != 0) {
+            hios_fault_injection_pm_vfs_scope = false;
             printf("HIOS_PM_VFS_ERROR generic_child_attach instance=%zu status=%d\n",
                    instance, attach_status);
             HIOS_SERVICE_FAIL_CLEANUP();
         }
     }
+    hios_fault_injection_pm_vfs_scope = false;
     if (vfs_client_mounts[0] == 0u ||
         vfs_client_mounts[0] != vfs_client_mounts[1]) {
         puts("HIOS_VFS_SERVICE_ERROR root_dynamic_join_failed");
