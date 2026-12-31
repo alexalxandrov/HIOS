@@ -36,6 +36,7 @@
 #include "hios_block_service_client.h"
 #include "hios_fs_service_rpc.h"
 #include "hios_process_manager.h"
+#include "hios_pm_vfs_binding.h"
 #include "hios_child_payload_identity.h"
 #include <sel4runtime.h>
 
@@ -5269,6 +5270,83 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         puts("HIOS_SUPERVISOR_ERROR invalid_service_generation_state");
         return -1;
     }
+
+    /* Root-owned PM instances and their privileged VFS binding ledger.
+     * These records name the two concrete child TCBs below; app-visible
+     * process metadata never receives endpoint or page capability slots. */
+    static hios_pm_registry_t vfs_pm_registry;
+    static hios_pm_manager_t vfs_pm_manager;
+    static hios_pm_vfs_binding_table_t vfs_pm_bindings;
+    hios_pm_app_manifest_t vfs_pm_apps[2];
+    const uint32_t vfs_read_only_rights =
+        HIOS_PM_VFS_RIGHT_STAT | HIOS_PM_VFS_RIGHT_OPEN |
+        HIOS_PM_VFS_RIGHT_READ | HIOS_PM_VFS_RIGHT_CLOSE;
+    const uint32_t vfs_client_rights[2] = {
+        vfs_read_only_rights,
+        block_grant != NULL ? HIOS_PM_VFS_RIGHT_MASK : vfs_read_only_rights
+    };
+    memset(vfs_pm_apps, 0, sizeof(vfs_pm_apps));
+    for (size_t i = 0u; i < 2u; ++i) {
+        vfs_pm_apps[i].app_id = UINT32_C(0x48565331) + (uint32_t)i;
+        vfs_pm_apps[i].source_component_id = UINT32_C(0x48565341) + (uint32_t)i;
+        vfs_pm_apps[i].flags = HIOS_PM_APP_ENABLED | HIOS_PM_APP_SINGLE_INSTANCE;
+        vfs_pm_apps[i].max_instances = 1u;
+        vfs_pm_apps[i].image_bytes = hios_child_payload_elf_start;
+        vfs_pm_apps[i].image_size = (size_t)(hios_child_payload_elf_end -
+                                             hios_child_payload_elf_start);
+        memcpy(vfs_pm_apps[i].image_sha256, hios_child_payload_sha256,
+               sizeof(vfs_pm_apps[i].image_sha256));
+        (void)snprintf(vfs_pm_apps[i].label, sizeof(vfs_pm_apps[i].label),
+                       "VFS-client-%u", (unsigned)i);
+        memcpy(vfs_pm_apps[i].mount_scope, "/", 2u);
+        vfs_pm_apps[i].vfs_rights = vfs_client_rights[i];
+        vfs_pm_apps[i].resource_quota[HIOS_RESOURCE_TCB] = 1u;
+        vfs_pm_apps[i].resource_quota[HIOS_RESOURCE_CSPACE_SLOTS] = 16u;
+        vfs_pm_apps[i].resource_quota[HIOS_RESOURCE_FRAMES] =
+            HIOS_CHILD_MAX_RX_PAGES + 9u;
+        vfs_pm_apps[i].resource_quota[HIOS_RESOURCE_PAGE_TABLES] = 4u;
+        vfs_pm_apps[i].resource_quota[HIOS_RESOURCE_ENDPOINTS] = 1u;
+    }
+    if (hios_pm_registry_init(&vfs_pm_registry, vfs_pm_apps, 2u) != HIOS_PM_OK ||
+        hios_pm_manager_init(&vfs_pm_manager, &vfs_pm_registry) != HIOS_PM_OK ||
+        hios_pm_vfs_binding_table_init(&vfs_pm_bindings) !=
+            HIOS_PM_VFS_BINDING_OK) {
+        puts("HIOS_PM_VFS_ERROR trusted_catalog_or_binding_init");
+        return -1;
+    }
+    uint64_t vfs_pm_instance_ids[2] = {0u, 0u};
+    uint64_t vfs_pm_generations[2] = {0u, 0u};
+    const hios_resource_word_t vfs_pm_resource_amounts[HIOS_RESOURCE_KIND_COUNT] = {
+        [HIOS_RESOURCE_TCB] = 1u,
+        [HIOS_RESOURCE_CSPACE_SLOTS] = 16u,
+        [HIOS_RESOURCE_FRAMES] = HIOS_CHILD_MAX_RX_PAGES + 6u,
+        [HIOS_RESOURCE_PAGE_TABLES] = 4u,
+        [HIOS_RESOURCE_ENDPOINTS] = 1u
+    };
+    for (size_t instance = 0u; instance < 2u; ++instance) {
+        if (hios_pm_manager_begin(&vfs_pm_manager, vfs_pm_apps[instance].app_id,
+                &vfs_pm_instance_ids[instance],
+                &vfs_pm_generations[instance]) != HIOS_PM_OK ||
+            hios_pm_manager_transition(&vfs_pm_manager,
+                vfs_pm_instance_ids[instance], vfs_pm_generations[instance],
+                HIOS_PM_PROCESS_RESERVED, 0) != HIOS_PM_OK) {
+            puts("HIOS_PM_VFS_ERROR instance_reservation");
+            return -1;
+        }
+        for (size_t kind = 0u; kind < HIOS_RESOURCE_KIND_COUNT; ++kind) {
+            if (vfs_pm_resource_amounts[kind] == 0u) continue;
+            if (hios_pm_manager_reserve_resource(&vfs_pm_manager,
+                    vfs_pm_instance_ids[instance],
+                    vfs_pm_generations[instance], kind,
+                    vfs_pm_resource_amounts[kind]) != HIOS_PM_OK) {
+                puts("HIOS_PM_VFS_ERROR resource_quota_reservation");
+                return -1;
+            }
+        }
+    }
+    hios_pm_vfs_binding_handle_t vfs_pm_binding_handles[2] = {{0}};
+    puts("HIOS_PM_VFS_INSTANCES_RESERVED instances=2 image=build-bound metadata_separated=1");
+
     hios_supervisor_service_t vfs_state = {
         .role = HIOS_SERVICE_VFS_ROLE,
         .generation = service_generation,
