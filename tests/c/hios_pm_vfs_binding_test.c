@@ -243,7 +243,7 @@ static int test_conflicts_and_policy(void)
         11u, 6u, 1u, 42u, 43u, &second) == HIOS_PM_VFS_BINDING_CONFLICT);
     CHECK(hios_pm_vfs_binding_prepare(
         &table, &manager, id_b, gen_b, 0xB02u,
-        10u, 6u, 40u, 43u, &second) == HIOS_PM_VFS_BINDING_CONFLICT);
+        10u, 6u, 1u, 40u, 43u, &second) == HIOS_PM_VFS_BINDING_CONFLICT);
     CHECK(hios_pm_vfs_binding_prepare(
         &table, &manager, id_b, gen_b, 0xB02u,
         11u, 6u, 1u, 42u, 41u, &second) == HIOS_PM_VFS_BINDING_CONFLICT);
