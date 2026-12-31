@@ -258,7 +258,7 @@ The current branch workflows are the source of truth for build/runtime claims:
 The resident Supervisor's own shared-page channel remains a separate control-plane protocol. For application-facing VFS/FS/Block requests, the owner approved a second bounded asynchronous contract. The current prototype is on `feature/fs09-async-rpc-contract-20261231`.
 
 - The VFS service receives a badge-aggregated request Notification; request badges are independent bits for the two fixed test clients.
-- Each client owns a distinct reply Notification object. The VFS service signals only the matching reply object after publishing transport status, response generation, request sequence and response TSC timestamp.
+- Each client owns a distinct reply Notification object. The VFS service signals only the matching reply object after publishing transport status, response generation and request sequence; each client validates its own TSC deadline when it observes the reply.
 - Clients use Signal + Poll + Yield with both a finite poll budget and an invariant-TSC tick deadline. The configured value is ticks, **not milliseconds**; it is not a physical real-time guarantee.
 - A successful reply must match the per-client kernel badge, private page cookie, service generation and transport sequence. Stale/mismatched/late results quarantine the page and poison the client.
 - Timeout does not cancel server work. The page and its session/capability state stay quarantined until the owning client/service TCB is stopped, endpoint descendants are revoked, server-owned handles are retired and the generation is invalidated.
