@@ -277,8 +277,10 @@ static int hios_service_file_manager_app_test(
         return -1240;
     for (seL4_Word wait = 0u; wait < 1000000u; ++wait) {
         __asm__ volatile("mfence" ::: "memory");
-        if (vfs_page->reserved == HIOS_VFS_RPC_SERVER_FAILED_MARKER)
-            return -1241;
+        if (vfs_page->reserved == HIOS_VFS_RPC_SERVER_FAILED_MARKER) {
+            const int32_t server_status = vfs_page->transport_status;
+            return server_status < 0 ? (int)server_status : -1241;
+        }
         if (vfs_page->reserved == HIOS_VFS_RPC_SERVER_DONE_MARKER)
             break;
         seL4_Yield();
