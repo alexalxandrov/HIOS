@@ -34,6 +34,24 @@ void hios_desktop_boot_get_render_stats(hios_desktop_boot_render_stats_t *stats_
 int hios_desktop_boot_set_file_manager_snapshot(
     const hios_file_manager_snapshot_t *snapshot);
 
+typedef enum {
+    HIOS_DESKTOP_FILE_MANAGER_ACTION_NONE = 0,
+    HIOS_DESKTOP_FILE_MANAGER_ACTION_REFRESH = 1,
+    HIOS_DESKTOP_FILE_MANAGER_ACTION_ENTER = 2,
+    HIOS_DESKTOP_FILE_MANAGER_ACTION_PARENT = 3,
+    HIOS_DESKTOP_FILE_MANAGER_ACTION_READ = 4,
+    HIOS_DESKTOP_FILE_MANAGER_ACTION_EXIT = 5
+} hios_desktop_file_manager_action_opcode_t;
+
+typedef struct {
+    uint32_t opcode;
+    uint32_t selected_index;
+} hios_desktop_file_manager_action_t;
+
+/* Retrieve one keyboard/mouse action for Bootstrap to forward to the app. */
+int hios_desktop_boot_take_file_manager_action(
+    hios_desktop_file_manager_action_t *action_out);
+
 /* Dispatch one normalized input event to the Stage 1 shell. */
 int hios_desktop_boot_dispatch_input(const hios_input_event_t *event);
 
