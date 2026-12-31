@@ -8,7 +8,7 @@
 ## Immediate remaining work
 
 1. Continue line-by-line review of the 196 NOT REVIEWED candidate files at this exact baseline. Complete all partial ranges; review exact current blob SHAs, not old paths alone.
-2. Resolve the still-open Medium findings: app/VFS/FS/Block synchronous IPC liveness and cancellation/quiescence; kernel ELF PT_LOAD/early-map W^X semantics; authenticated seL4/l4v source release trust; actual seL4 rollback/syscall failure paths.
+2. Resolve the still-open Medium findings, including the blocking client VFS call in `bootstrap/child/payload.c` (readiness and teardown polls are bounded, but the synchronous call is not): app/VFS/FS/Block synchronous IPC liveness and cancellation/quiescence; kernel ELF PT_LOAD/early-map W^X semantics; authenticated seL4/l4v source release trust; actual seL4 rollback/syscall failure paths.
 3. Resolve Low storage API aliasing contracts across FatFs/ext2/GPT public APIs with pairwise output/workspace/volume/device overlap checks and adversarial tests.
 4. Review every workflow and build/import input, including the current QEMU workflow delta; pin and authenticate inputs, close manifest trust boundaries, and check artifact lineage.
 5. Keep implementation/qualification gaps separate from vulnerabilities: HPM/package transactions, permanent app-facing VFS process lifecycle, full installed filesystem image, DMA/IOMMU/MSI-X interrupt-remapping, signed updates/Secure Boot/TPM, and physical Target 001 remain open/unqualified.
@@ -16,9 +16,9 @@
 
 ## Current baseline accounting
 
-- Candidate files: 267; complete-file self-reviews: 64 / 17036 lines.
+- Candidate files: 267; complete-file self-reviews: 65 / 18118 lines.
 - Partial-file self-reviews: 8 / 7662 lines.
-- Not reviewed: 195.
+- Not reviewed: 194.
 - FIX VERIFIED: 0. AUDIT COMPLETE: 0.
 - All recorded review evidence is AI self-review, including carried-forward exact-blob reviews. No independent approval is implied.
 
