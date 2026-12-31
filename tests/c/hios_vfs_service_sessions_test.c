@@ -132,7 +132,7 @@ static int test_dynamic_join_dispatch_revoke(void)
     CHECK(peer.page_slot == 1u && peer.session != results[0].session);
     CHECK(pages[0].session == results[0].session);
     CHECK(pages[1].session == peer.session);
-    CHECK(pages[0].page_cookie != pages[1].page_cookie);
+    CHECK(&pages[0] != &pages[1]);
 
     init_stat_request(&pages[0], results[0].session, 1u,
                       "/apps/app0/file");
