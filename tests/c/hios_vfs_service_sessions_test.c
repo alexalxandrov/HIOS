@@ -107,6 +107,8 @@ static int test_dynamic_join_dispatch_revoke(void)
     CHECK(results[0].session != 0u && results[0].mount_id == mount_id);
     CHECK(results[0].page_slot == 0u);
     CHECK(results[0].scope_path_length == sizeof("/apps/app0") - 1u);
+    CHECK(memcmp(results[0].scope_path, "/apps/app0",
+                 sizeof("/apps/app0") - 1u) == 0);
     CHECK(pages[0].session == results[0].session);
     CHECK(pages[0].reserved == HIOS_VFS_RPC_SERVER_READY_MARKER);
     CHECK(pages[0].peer_session == UINT64_MAX);
