@@ -455,8 +455,7 @@ static hios_vfs_status_t check_client_path_scope(
     if (status != HIOS_VFS_OK) return status;
     if (resolved_mount != client->scope_mount_id)
         return HIOS_VFS_PERMISSION_DENIED;
-    if (client->scope_path_length == 0u ||
-        client->scope_path_length > HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES)
+    if (client->scope_path_length == 0u)
         return HIOS_VFS_PERMISSION_DENIED;
     const size_t prefix_length = client->scope_path_length;
     if (prefix_length == 1u) return HIOS_VFS_OK;
