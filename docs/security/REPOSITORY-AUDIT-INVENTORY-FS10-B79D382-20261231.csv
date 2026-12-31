@@ -34,7 +34,7 @@ path,bytes,line_count,blob_sha,audit_status,reviewed_ranges,reviewer,review_date
 "bootstrap/child/hios_time_manager.c",8797,,f9f87a96e3ac9124f41fded9b08d25a5393b50c3,NOT REVIEWED,"","","",""
 "bootstrap/child/hios_tsc_clock.c",3036,,b27947579e39301f7852dcf0a6b29998573ad4d6,NOT REVIEWED,"","","",""
 "bootstrap/child/hios_tsc_frequency.c",2153,,2b010a3537438114e11c2ebf6779c166bca7d979,NOT REVIEWED,"","","",""
-"bootstrap/child/hios_vfs_service.c",18444,441,efe5827f356e7a5149eb95055ee81aa333d468c3,CARRIED FORWARD - COMPLETE,"1-441","ChatGPT GPT-6","2026-12-30","39baddd5285347d0528154bbf57c82c2f459ec24"
+bootstrap/child/hios_vfs_service.c,18444,441,efe5827f356e7a5149eb95055ee81aa333d468c3,CARRIED FORWARD - COMPLETE WITH FINDINGS,1-441,ChatGPT GPT-6,2026-12-31,b79d382154677981e5ee42853df8c84082500dd1
 "bootstrap/child/hios_vfs_service.h",289,,008a5ac1628c681ba1e279d189ce407778b7deb0,NOT REVIEWED,"","","",""
 bootstrap/child/payload.c,45415,1083,25707b627914c82f2a67e0fb5e60da864eee849f,CARRIED FORWARD - COMPLETE WITH FINDINGS,1-1083,ChatGPT GPT-6,2026-12-31,b79d382154677981e5ee42853df8c84082500dd1
 "bootstrap/CMakeLists.txt",5621,119,57e170596261fddb5de61ab609e57856b2a5f3a8,PASS 1 - manual read; no sign-off,"","","",""
