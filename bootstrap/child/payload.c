@@ -246,12 +246,12 @@ static void hios_service_server(seL4_Word generation, seL4_Word flags)
     }
 }
 
-static uint64_t hios_vfs_client_read_tsc(void)
+hios_supervisor_ipc_u64_t hios_supervisor_child_read_tsc(void)
 {
     unsigned int low = 0u, high = 0u;
     __asm__ volatile("lfence\n\trdtsc\n\tlfence"
                      : "=a"(low), "=d"(high) : : "memory");
-    return ((uint64_t)high << 32) | low;
+    return ((hios_supervisor_ipc_u64_t)high << 32) | low;
 }
 
 /*
@@ -279,7 +279,7 @@ static int hios_vfs_rpc_client_exchange(
     }
 
     const uint64_t request_sequence = shared->request_sequence + 1u;
-    const uint64_t start_ticks = hios_vfs_client_read_tsc();
+    const uint64_t start_ticks = hios_supervisor_child_read_tsc();
     const uint64_t deadline_ticks = start_ticks + HIOS_VFS_RPC_TIMEOUT_TICKS;
     const seL4_Word expected_reply_badge =
         shared->page_cookie == HIOS_VFS_CLIENT_PAGE_COOKIE_1
@@ -356,7 +356,7 @@ static int hios_vfs_rpc_client_exchange(
             return -336;
         }
 
-        if ((uint64_t)(hios_vfs_client_read_tsc() - start_ticks) >=
+        if ((uint64_t)(hios_supervisor_child_read_tsc() - start_ticks) >=
             HIOS_VFS_RPC_TIMEOUT_TICKS) {
             shared->request_state = HIOS_VFS_RPC_REQUEST_TIMED_OUT;
             shared->quarantined = 1u;
@@ -904,14 +904,6 @@ static void hios_service_client(seL4_Word generation, seL4_Word flags)
  * two-page RX image. The root task bounds its side using invariant-TSC ticks and
  * a finite poll budget; Yield lets the child run without requiring TLS state.
  */
-static hios_supervisor_ipc_u64_t hios_supervisor_child_read_tsc(void)
-{
-    unsigned int low = 0, high = 0;
-    __asm__ volatile("lfence\n\trdtsc\n\tlfence"
-                     : "=a"(low), "=d"(high) : : "memory");
-    return ((hios_supervisor_ipc_u64_t)high << 32) | low;
-}
-
 static void hios_supervisor_memory_barrier(void)
 {
     __asm__ volatile("mfence" ::: "memory");
