@@ -568,6 +568,7 @@ int main(void)
     {
         hios_vfs_namespace_t capacity_ns;
         hios_vfs_rpc_server_t capacity_server;
+        hios_vfs_rpc_scope_store_t capacity_scope_store;
         hios_vfs_mount_id_t capacity_mount;
         hios_vfs_rpc_session_t capacity_session;
         hios_vfs_rpc_request_t capacity_request;
@@ -596,6 +597,7 @@ int main(void)
     {
         hios_vfs_namespace_t capacity_ns;
         hios_vfs_rpc_server_t capacity_server;
+        hios_vfs_rpc_scope_store_t capacity_scope_store;
         hios_vfs_mount_id_t capacity_mount;
         hios_vfs_rpc_session_t capacity_session;
         hios_vfs_rpc_request_t capacity_request;
