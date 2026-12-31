@@ -10773,10 +10773,13 @@ int main(int argc, char *argv[])
     }
 
     if (desktop_status == 0) {
-        const int input_setup_status = hios_input_i8042_setup(bootinfo);
+        if (!hios_input_i8042_setup_attempted) {
+            hios_input_i8042_setup_attempted = true;
+            (void)hios_input_i8042_setup(bootinfo);
+        }
         const int desktop_input_status = hios_desktop_boot_set_input_status(
-            input_setup_status == 0,
-            input_setup_status == 0 && hios_input_mouse_available);
+            hios_input_i8042_ready,
+            hios_input_i8042_ready && hios_input_mouse_available);
         if (desktop_input_status != 0) {
             puts("HIOS_DESKTOP_INPUT_STATUS_RENDER_WARNING redraw_failed=1");
             fflush(stdout);
