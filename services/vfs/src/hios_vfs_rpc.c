@@ -70,7 +70,9 @@ static int server_valid(const hios_vfs_rpc_server_t *server)
     return server != NULL &&
            server->magic == HIOS_VFS_RPC_SERVER_MAGIC &&
            server->namespace_ref != NULL &&
-           server->namespace_ref->magic == HIOS_VFS_NS_MAGIC;
+           server->namespace_ref->magic == HIOS_VFS_NS_MAGIC &&
+           server->scope_store != NULL &&
+           server->scope_store->magic == HIOS_VFS_RPC_SCOPE_STORE_MAGIC;
 }
 
 static void response_init(hios_vfs_rpc_response_t *response)
@@ -188,26 +190,52 @@ static hios_vfs_status_t close_file_slot(
 }
 
 hios_vfs_rpc_status_t hios_vfs_rpc_server_init(
-    hios_vfs_rpc_server_t *server, hios_vfs_namespace_t *namespace_ref)
+    hios_vfs_rpc_server_t *server, hios_vfs_namespace_t *namespace_ref,
+    hios_vfs_rpc_scope_store_t *scope_store)
 {
-    if (server == NULL || namespace_ref == NULL ||
+    if (server == NULL || namespace_ref == NULL || scope_store == NULL ||
         namespace_ref->magic != HIOS_VFS_NS_MAGIC ||
         memory_ranges_overlap(server, sizeof(*server),
-                              namespace_ref, sizeof(*namespace_ref)))
+                              namespace_ref, sizeof(*namespace_ref)) ||
+        memory_ranges_overlap(server, sizeof(*server),
+                              scope_store, sizeof(*scope_store)) ||
+        memory_ranges_overlap(namespace_ref, sizeof(*namespace_ref),
+                              scope_store, sizeof(*scope_store)))
         return HIOS_VFS_RPC_BAD_ARGUMENT;
 
-    /* The caller owns both fixed objects and must provide disjoint storage. */
-
-
+    /* Namespace, server metadata and the private scope store are disjoint. */
     memset(server, 0, sizeof(*server));
+    memset(scope_store, 0, sizeof(*scope_store));
+    scope_store->magic = HIOS_VFS_RPC_SCOPE_STORE_MAGIC;
     server->magic = HIOS_VFS_RPC_SERVER_MAGIC;
     server->namespace_ref = namespace_ref;
+    server->scope_store = scope_store;
     for (size_t i = 0; i < HIOS_VFS_RPC_MAX_CLIENTS; ++i)
         server->clients[i].generation = 1u;
     for (size_t i = 0; i < HIOS_VFS_NS_MAX_HANDLES; ++i) {
         server->files[i].generation = 1u;
         server->directories[i].generation = 1u;
     }
+    return HIOS_VFS_RPC_OK;
+}
+
+hios_vfs_rpc_status_t hios_vfs_rpc_server_init_incarnation(
+    hios_vfs_rpc_server_t *server, hios_vfs_namespace_t *namespace_ref,
+    hios_vfs_rpc_scope_store_t *scope_store, uint32_t incarnation)
+{
+    if (incarnation == 0u) return HIOS_VFS_RPC_BAD_ARGUMENT;
+    const hios_vfs_rpc_status_t status = hios_vfs_rpc_server_init(
+        server, namespace_ref, scope_store);
+    if (status != HIOS_VFS_RPC_OK) return status;
+
+    /*
+     * The session's high 32 bits are the client-slot generation. Seed every
+     * slot from a trusted VFS incarnation before any JOIN can allocate it.
+     * Revoke increments from this value; exhausted generations are retired
+     * by the normal RPC policy.
+     */
+    for (size_t i = 0u; i < HIOS_VFS_RPC_MAX_CLIENTS; ++i)
+        server->clients[i].generation = incarnation;
     return HIOS_VFS_RPC_OK;
 }
 
@@ -220,8 +248,8 @@ hios_vfs_status_t hios_vfs_rpc_grant_client(
     const hios_vfs_status_t status = hios_vfs_namespace_default_mount_id(
         server->namespace_ref, &mount_id);
     if (status != HIOS_VFS_OK) return status;
-    return hios_vfs_rpc_grant_client_scoped(
-        server, trusted_badge, rights, mount_id, session_out);
+    return hios_vfs_rpc_grant_client_path_scoped(
+        server, trusted_badge, rights, mount_id, "/", 1u, session_out);
 }
 
 hios_vfs_status_t hios_vfs_rpc_grant_client_scoped(
@@ -229,7 +257,20 @@ hios_vfs_status_t hios_vfs_rpc_grant_client_scoped(
     uint32_t rights, hios_vfs_mount_id_t scope_mount_id,
     hios_vfs_rpc_session_t *session_out)
 {
+    return hios_vfs_rpc_grant_client_path_scoped(
+        server, trusted_badge, rights, scope_mount_id, "/", 1u,
+        session_out);
+}
+
+hios_vfs_status_t hios_vfs_rpc_grant_client_path_scoped(
+    hios_vfs_rpc_server_t *server, uint64_t trusted_badge,
+    uint32_t rights, hios_vfs_mount_id_t scope_mount_id,
+    const char *scope_path, size_t scope_path_length,
+    hios_vfs_rpc_session_t *session_out)
+{
     if (!server_valid(server) || trusted_badge == 0u ||
+        scope_path == NULL || scope_path_length == 0u ||
+        scope_path_length > HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES ||
         session_out == NULL || rights == 0u ||
         (rights & ~HIOS_VFS_RPC_RIGHT_ALL) != 0u ||
         memory_ranges_overlap(server, sizeof(*server),
@@ -237,8 +278,19 @@ hios_vfs_status_t hios_vfs_rpc_grant_client_scoped(
         memory_ranges_overlap(server->namespace_ref,
                               sizeof(*server->namespace_ref),
                               session_out, sizeof(*session_out)) ||
-        hios_vfs_namespace_mount_id_valid(
-            server->namespace_ref, scope_mount_id) != HIOS_VFS_OK)
+        memory_ranges_overlap(server->scope_store,
+                              sizeof(*server->scope_store),
+                              session_out, sizeof(*session_out)) ||
+        memory_ranges_overlap(server->scope_store,
+                              sizeof(*server->scope_store),
+                              scope_path, scope_path_length))
+        return HIOS_VFS_BAD_ARGUMENT;
+
+    hios_vfs_mount_id_t resolved_mount = 0u;
+    if (hios_vfs_namespace_path_mount_id(
+            server->namespace_ref, scope_path, scope_path_length,
+            &resolved_mount) != HIOS_VFS_OK ||
+        resolved_mount != scope_mount_id)
         return HIOS_VFS_BAD_ARGUMENT;
 
     uint32_t free_slot = HIOS_VFS_RPC_MAX_CLIENTS;
@@ -258,6 +310,11 @@ hios_vfs_status_t hios_vfs_rpc_grant_client_scoped(
     client->last_sequence = 0u;
     client->rights = rights;
     client->scope_mount_id = scope_mount_id;
+    client->scope_path_length = (uint8_t)scope_path_length;
+    memset(server->scope_store->paths[free_slot], 0,
+           HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES);
+    memcpy(server->scope_store->paths[free_slot],
+           scope_path, scope_path_length);
     client->active = 1u;
     *session_out = make_token(client->generation, free_slot);
     return HIOS_VFS_OK;
@@ -303,6 +360,10 @@ hios_vfs_status_t hios_vfs_rpc_revoke_client(
     client->rights = 0u;
     client->last_sequence = 0u;
     client->scope_mount_id = 0u;
+    client->scope_path_length = 0u;
+    client->reserved = 0u;
+    memset(server->scope_store->paths[slot], 0,
+           HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES);
     if (client->generation == UINT32_MAX) {
         client->retired = 1u;
     } else {
@@ -421,6 +482,7 @@ static uint32_t client_open_handles(
 
 static hios_vfs_status_t check_client_path_scope(
     const hios_vfs_rpc_server_t *server,
+    uint32_t client_slot,
     const hios_vfs_rpc_client_slot_t *client,
     const char *path, size_t path_length)
 {
@@ -428,8 +490,18 @@ static hios_vfs_status_t check_client_path_scope(
     const hios_vfs_status_t status = hios_vfs_namespace_path_mount_id(
         server->namespace_ref, path, path_length, &resolved_mount);
     if (status != HIOS_VFS_OK) return status;
-    return resolved_mount == client->scope_mount_id
-        ? HIOS_VFS_OK : HIOS_VFS_PERMISSION_DENIED;
+    if (resolved_mount != client->scope_mount_id)
+        return HIOS_VFS_PERMISSION_DENIED;
+    if (client->scope_path_length == 0u)
+        return HIOS_VFS_PERMISSION_DENIED;
+    const size_t prefix_length = client->scope_path_length;
+    if (prefix_length == 1u) return HIOS_VFS_OK;
+    if (path_length < prefix_length ||
+        memcmp(server->scope_store->paths[client_slot],
+               path, prefix_length) != 0 ||
+        (path_length != prefix_length && path[prefix_length] != '/'))
+        return HIOS_VFS_PERMISSION_DENIED;
+    return HIOS_VFS_OK;
 }
 
 static hios_vfs_status_t allocate_rpc_file(
@@ -528,7 +600,7 @@ hios_vfs_rpc_status_t hios_vfs_rpc_dispatch(
     hios_vfs_status_t status = HIOS_VFS_PERMISSION_DENIED;
     if (snapshot.path_length != 0u) {
         status = check_client_path_scope(
-            server, client, (const char *)snapshot.path, snapshot.path_length);
+            server, client_slot, client, (const char *)snapshot.path, snapshot.path_length);
         if (status != HIOS_VFS_OK) {
             response->status = status;
             return HIOS_VFS_RPC_OK;
@@ -536,7 +608,7 @@ hios_vfs_rpc_status_t hios_vfs_rpc_dispatch(
     }
     if (snapshot.path2_length != 0u) {
         status = check_client_path_scope(
-            server, client, (const char *)snapshot.path2,
+            server, client_slot, client, (const char *)snapshot.path2,
             snapshot.path2_length);
         if (status != HIOS_VFS_OK) {
             response->status = status;

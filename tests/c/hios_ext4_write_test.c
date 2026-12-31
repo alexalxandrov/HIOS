@@ -1417,6 +1417,7 @@ static int test_writable_vfs_rpc_over_ext4_backend(void)
     hios_vfs_ext4_backend_t backend;
     hios_vfs_namespace_t namespace_storage;
     hios_vfs_rpc_server_t server;
+    hios_vfs_rpc_scope_store_t scope_store;
     hios_vfs_mount_id_t mount_id = 0u;
     hios_vfs_rpc_session_t session = 0u;
     hios_vfs_rpc_request_t request;
@@ -1441,7 +1442,7 @@ static int test_writable_vfs_rpc_over_ext4_backend(void)
         &namespace_storage, "/", 1u,
         hios_vfs_ext4_backend_rw(&backend), &backend,
         &mount_id) == HIOS_VFS_OK);
-    CHECK(hios_vfs_rpc_server_init(&server, &namespace_storage) ==
+    CHECK(hios_vfs_rpc_server_init(&server, &namespace_storage, &scope_store) ==
           HIOS_VFS_RPC_OK);
     CHECK(hios_vfs_rpc_grant_client_scoped(
         &server, UINT64_C(0x777), HIOS_VFS_RPC_RIGHT_ALL,

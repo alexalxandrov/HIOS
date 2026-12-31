@@ -670,7 +670,7 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(
 }
 
 
-__attribute__((noreturn, no_stack_protector))
+__attribute__((noreturn, no_stack_protector, noinline))
 static void hios_service_client(seL4_Word generation, seL4_Word flags)
 {
     const seL4_Word notification_tag = flags >> HIOS_SERVICE_NOTIFICATION_TAG_SHIFT;

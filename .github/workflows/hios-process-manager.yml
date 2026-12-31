@@ -5,6 +5,9 @@ on:
     paths:
       - 'bootstrap/include/hios_process_manager.h'
       - 'bootstrap/src/hios_process_manager.c'
+      - 'bootstrap/include/hios_pm_vfs_binding.h'
+      - 'bootstrap/src/hios_pm_vfs_binding.c'
+      - 'tests/c/hios_pm_vfs_binding_test.c'
       - 'bootstrap/include/hios_resource_accounting.h'
       - 'tests/c/hios_process_manager_test.c'
       - 'bootstrap/CMakeLists.txt'
@@ -13,6 +16,9 @@ on:
     paths:
       - 'bootstrap/include/hios_process_manager.h'
       - 'bootstrap/src/hios_process_manager.c'
+      - 'bootstrap/include/hios_pm_vfs_binding.h'
+      - 'bootstrap/src/hios_pm_vfs_binding.c'
+      - 'tests/c/hios_pm_vfs_binding_test.c'
       - 'bootstrap/include/hios_resource_accounting.h'
       - 'tests/c/hios_process_manager_test.c'
       - 'bootstrap/CMakeLists.txt'
@@ -35,6 +41,13 @@ jobs:
             bootstrap/src/hios_process_manager.c \
             -o "$RUNNER_TEMP/hios-process-manager"
           "$RUNNER_TEMP/hios-process-manager"
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -I bootstrap/include \
+            tests/c/hios_pm_vfs_binding_test.c \
+            bootstrap/src/hios_process_manager.c \
+            bootstrap/src/hios_pm_vfs_binding.c \
+            -o "$RUNNER_TEMP/hios-pm-vfs-binding"
+          "$RUNNER_TEMP/hios-pm-vfs-binding"
       - name: Compile and run under ASan and UBSan
         run: |
           set -Eeuo pipefail
@@ -47,3 +60,13 @@ jobs:
           ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
             UBSAN_OPTIONS=halt_on_error=1 \
             "$RUNNER_TEMP/hios-process-manager-sanitized"
+          gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
+            -fno-omit-frame-pointer -fsanitize=address,undefined \
+            -I bootstrap/include \
+            tests/c/hios_pm_vfs_binding_test.c \
+            bootstrap/src/hios_process_manager.c \
+            bootstrap/src/hios_pm_vfs_binding.c \
+            -o "$RUNNER_TEMP/hios-pm-vfs-binding-sanitized"
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+            UBSAN_OPTIONS=halt_on_error=1 \
+            "$RUNNER_TEMP/hios-pm-vfs-binding-sanitized"

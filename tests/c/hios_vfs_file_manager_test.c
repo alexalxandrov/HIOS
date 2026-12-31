@@ -389,6 +389,7 @@ static int test_file_manager_flow(void)
     hios_vfs_namespace_t ns;
     hios_vfs_mount_id_t mount_id = 0u;
     hios_vfs_rpc_server_t server;
+    hios_vfs_rpc_scope_store_t scope_store;
     hios_vfs_rpc_session_t session = 0u;
     hios_vfs_rpc_client_t client;
     hios_vfs_file_manager_t manager;
@@ -401,7 +402,7 @@ static int test_file_manager_flow(void)
     hios_vfs_namespace_init(&ns);
     CHECK(hios_vfs_namespace_mount(&ns, "/", 1u, &mem_ops, &fs,
                                    &mount_id) == HIOS_VFS_OK);
-    CHECK(hios_vfs_rpc_server_init(&server, &ns) == HIOS_VFS_RPC_OK);
+    CHECK(hios_vfs_rpc_server_init(&server, &ns, &scope_store) == HIOS_VFS_RPC_OK);
     CHECK(hios_vfs_rpc_grant_client(
         &server, TEST_BADGE, HIOS_VFS_RPC_RIGHT_ALL, &session) == HIOS_VFS_OK);
     transport.server = &server;
@@ -508,6 +509,7 @@ static int test_file_manager_listing_bound(void)
     hios_vfs_namespace_t ns;
     hios_vfs_mount_id_t mount_id = 0u;
     hios_vfs_rpc_server_t server;
+    hios_vfs_rpc_scope_store_t scope_store;
     hios_vfs_rpc_session_t session = 0u;
     hios_vfs_rpc_client_t client;
     hios_vfs_file_manager_t manager;
@@ -522,7 +524,7 @@ static int test_file_manager_listing_bound(void)
     hios_vfs_namespace_init(&ns);
     CHECK(hios_vfs_namespace_mount(&ns, "/", 1u, &mem_ops, &fs,
                                    &mount_id) == HIOS_VFS_OK);
-    CHECK(hios_vfs_rpc_server_init(&server, &ns) == HIOS_VFS_RPC_OK);
+    CHECK(hios_vfs_rpc_server_init(&server, &ns, &scope_store) == HIOS_VFS_RPC_OK);
     CHECK(hios_vfs_rpc_grant_client(
         &server, TEST_BADGE + 1u, HIOS_VFS_RPC_RIGHT_ALL, &session) ==
         HIOS_VFS_OK);

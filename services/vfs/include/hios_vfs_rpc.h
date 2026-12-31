@@ -15,6 +15,8 @@
 #define HIOS_VFS_RPC_MAX_READ_BYTES 256u
 #define HIOS_VFS_RPC_MAX_WRITE_BYTES 1024u
 #define HIOS_VFS_RPC_CLIENT_MAX_HANDLES 4u
+#define HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES 64u
+#define HIOS_VFS_RPC_SCOPE_STORE_MAGIC UINT32_C(0x48565343)
 
 #define HIOS_VFS_RPC_RIGHT_STAT     (UINT32_C(1) << 0)
 #define HIOS_VFS_RPC_RIGHT_OPEN     (UINT32_C(1) << 1)
@@ -129,8 +131,16 @@ typedef struct {
     uint32_t rights;
     uint8_t active;
     uint8_t retired;
+    uint8_t scope_path_length;
+    uint8_t reserved;
     uint64_t scope_mount_id;
 } hios_vfs_rpc_client_slot_t;
+
+typedef struct {
+    uint32_t magic;
+    uint32_t reserved;
+    char paths[HIOS_VFS_RPC_MAX_CLIENTS][HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES];
+} hios_vfs_rpc_scope_store_t;
 
 typedef struct {
     hios_vfs_file_t namespace_file;
@@ -157,6 +167,7 @@ typedef struct {
 typedef struct {
     uint32_t magic;
     hios_vfs_namespace_t *namespace_ref; /* borrowed */
+    hios_vfs_rpc_scope_store_t *scope_store; /* borrowed, trusted VFS-TCB memory */
     hios_vfs_rpc_client_slot_t clients[HIOS_VFS_RPC_MAX_CLIENTS];
     hios_vfs_rpc_file_slot_t files[HIOS_VFS_NS_MAX_HANDLES];
     hios_vfs_rpc_dir_slot_t directories[HIOS_VFS_NS_MAX_HANDLES];
@@ -173,7 +184,19 @@ typedef struct {
  */
 /* server and namespace_ref storage must be disjoint; overlap is rejected. */
 hios_vfs_rpc_status_t hios_vfs_rpc_server_init(
-    hios_vfs_rpc_server_t *server, hios_vfs_namespace_t *namespace_ref);
+    hios_vfs_rpc_server_t *server, hios_vfs_namespace_t *namespace_ref,
+    hios_vfs_rpc_scope_store_t *scope_store);
+
+/*
+ * Initialize a fresh service incarnation. The root-owned incarnation is
+ * mixed into every newly issued session token so a client token from a
+ * previous VFS service instance cannot become valid after restart.
+ * Incarnations must be nonzero and must not be reused while old clients may
+ * still hold endpoint capabilities or shared-page mappings.
+ */
+hios_vfs_rpc_status_t hios_vfs_rpc_server_init_incarnation(
+    hios_vfs_rpc_server_t *server, hios_vfs_namespace_t *namespace_ref,
+    hios_vfs_rpc_scope_store_t *scope_store, uint32_t incarnation);
 
 hios_vfs_status_t hios_vfs_rpc_grant_client(
     hios_vfs_rpc_server_t *server, uint64_t trusted_badge,
@@ -185,6 +208,16 @@ hios_vfs_status_t hios_vfs_rpc_grant_client(
 hios_vfs_status_t hios_vfs_rpc_grant_client_scoped(
     hios_vfs_rpc_server_t *server, uint64_t trusted_badge,
     uint32_t rights, hios_vfs_mount_id_t scope_mount_id,
+    hios_vfs_rpc_session_t *session_out);
+
+/* Bind a session to one canonical path prefix within a mounted namespace.
+ * Requests (including both sides of RENAME) must remain below this directory
+ * boundary. The trusted control-plane input must not alias server state
+ * or session_out; the path is copied into the selected client slot. */
+hios_vfs_status_t hios_vfs_rpc_grant_client_path_scoped(
+    hios_vfs_rpc_server_t *server, uint64_t trusted_badge,
+    uint32_t rights, hios_vfs_mount_id_t scope_mount_id,
+    const char *scope_path, size_t scope_path_length,
     hios_vfs_rpc_session_t *session_out);
 
 /* session_out must be disjoint from server/namespace storage. */

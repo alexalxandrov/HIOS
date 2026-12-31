@@ -7,7 +7,7 @@
 set(CMAKE_C_LINK_EXECUTABLE
     "<CMAKE_C_COMPILER> <FLAGS> <CMAKE_C_LINK_FLAGS> <LINK_FLAGS> <OBJECTS> -Wl,--start-group -lgcc -lgcc_eh <LINK_LIBRARIES> -Wl,--end-group -o <TARGET>")
 
-add_executable(hios-child-payload payload.c hios_supervisor_state.c hios_vfs_service.c hios_fs_service.c hios_fs_service_proxy.c hios_block_service_tcb.c freestanding/string.c
+add_executable(hios-child-payload payload.c hios_supervisor_state.c hios_vfs_service.c hios_vfs_service_sessions.c hios_fs_service.c hios_fs_service_proxy.c hios_block_service_tcb.c freestanding/string.c
     ../../services/storage/src/hios_block_service.c
     ../../services/storage/src/hios_block.c
     ../../services/storage/src/hios_ext4.c
@@ -20,7 +20,7 @@ add_executable(hios-child-payload payload.c hios_supervisor_state.c hios_vfs_ser
     ../../services/vfs/src/hios_vfs_recovery_capture.c
     ../../services/vfs/src/hios_vfs_recovery_replay.c)
 
-# Keep the freestanding VFS child inside its fixed 24-page RX window. These
+# Keep the freestanding VFS child inside its fixed 27-page RX window. These
 # two paths contain the new snapshot-store probe/API and may use size
 # optimization even in the DEBUG profile; debug symbols and frame pointers
 # remain enabled by the target profile.
@@ -28,6 +28,7 @@ set_source_files_properties(
     payload.c
     hios_supervisor_state.c
     hios_vfs_service.c
+    hios_vfs_service_sessions.c
     hios_fs_service.c
     hios_fs_service_proxy.c
     hios_block_service_tcb.c
@@ -43,6 +44,11 @@ set_source_files_properties(
     ../../services/vfs/src/hios_vfs_recovery_capture.c
     ../../services/vfs/src/hios_vfs_recovery_replay.c
     PROPERTIES COMPILE_OPTIONS "-Oz")
+# The VFS RPC policy module is near the fixed child RX-window limit. Keep
+# frame pointers in the rest of the DEBUG payload, but omit them in this
+# bounded policy module so path confinement does not grow the RX image.
+set_property(SOURCE ../../services/vfs/src/hios_vfs_rpc.c
+    APPEND PROPERTY COMPILE_OPTIONS "-fomit-frame-pointer")
 target_include_directories(hios-child-payload PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/freestanding
     ${CMAKE_CURRENT_SOURCE_DIR}/../include
@@ -57,7 +63,7 @@ target_compile_definitions(hios-child-payload PRIVATE
     HIOS_VFS_NS_MAX_HANDLES=2u
     HIOS_VFS_NS_MAX_MOUNT_PATH=64u
     HIOS_VFS_BACKEND_DIR_STATE_BYTES=64u
-    HIOS_VFS_RPC_MAX_CLIENTS=2u)
+    HIOS_VFS_RPC_MAX_CLIENTS=8u)
 target_compile_options(hios-child-payload PRIVATE
     -Wall -Wextra -Werror
     -flto
@@ -75,6 +81,28 @@ else()
         -Oz -fomit-frame-pointer)
     message(STATUS "HIOS child profile: RELEASE (-Oz, assertions disabled)")
 endif()
+# Keep the VFS child in its fixed 27-page RX window even in DEBUG builds.
+# Only the bounded, isolated VFS/RPC service path and its freestanding client
+# payload trade frame-chain detail for size; Bootstrap itself retains DEBUG.
+set_property(SOURCE
+    payload.c
+    hios_vfs_service.c
+    hios_vfs_service_sessions.c
+    hios_fs_service.c
+    hios_fs_service_proxy.c
+    hios_block_service_tcb.c
+    ../../services/storage/src/hios_block_service.c
+    ../../services/storage/src/hios_block.c
+    ../../services/storage/src/hios_block_cache.c
+    ../../services/storage/src/hios_ext4.c
+    ../../services/storage/src/hios_jbd2.c
+    ../../services/vfs/src/hios_vfs_namespace.c
+    ../../services/vfs/src/hios_vfs_rpc.c
+    ../../services/vfs/src/hios_vfs_ext4_backend.c
+    ../../services/vfs/src/hios_vfs_recovery_store.c
+    ../../services/vfs/src/hios_vfs_recovery_capture.c
+    ../../services/vfs/src/hios_vfs_recovery_replay.c
+    APPEND PROPERTY COMPILE_OPTIONS "-Oz" "-fomit-frame-pointer")
 target_link_options(hios-child-payload PRIVATE
     -flto -Oz
     -nostdlib -static -no-pie

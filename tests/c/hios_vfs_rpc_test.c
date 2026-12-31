@@ -32,11 +32,21 @@ static hios_vfs_status_t fixture_stat(
         result->flags = 0u;
         return HIOS_VFS_OK;
     }
-    if (path_length == 10u && memcmp(path, "/hello.txt", 10u) == 0) {
+    if ((path_length == 10u && memcmp(path, "/hello.txt", 10u) == 0) ||
+        (path_length == sizeof("/private/app/inside.txt") - 1u &&
+         memcmp(path, "/private/app/inside.txt",
+                sizeof("/private/app/inside.txt") - 1u) == 0)) {
         const fixture_t *fixture = context;
         result->type = HIOS_VFS_NODE_REGULAR;
         result->size = fixture->length;
         result->flags = 0x20u;
+        return HIOS_VFS_OK;
+    }
+    if (path_length == sizeof("/private/app") - 1u &&
+        memcmp(path, "/private/app", sizeof("/private/app") - 1u) == 0) {
+        result->type = HIOS_VFS_NODE_DIRECTORY;
+        result->size = 0u;
+        result->flags = 0u;
         return HIOS_VFS_OK;
     }
     return HIOS_VFS_NOT_FOUND;
@@ -50,7 +60,10 @@ static hios_vfs_status_t fixture_read(
         (destination == NULL && capacity != 0u))
         return HIOS_VFS_BAD_ARGUMENT;
     *bytes_read = 0u;
-    if (path_length != 10u || memcmp(path, "/hello.txt", 10u) != 0)
+    if (!((path_length == 10u && memcmp(path, "/hello.txt", 10u) == 0) ||
+          (path_length == sizeof("/private/app/inside.txt") - 1u &&
+           memcmp(path, "/private/app/inside.txt",
+                  sizeof("/private/app/inside.txt") - 1u) == 0)))
         return HIOS_VFS_NOT_FOUND;
     const fixture_t *fixture = context;
     if (offset >= fixture->length || capacity == 0u)
@@ -152,8 +165,10 @@ int main(void)
 {
     hios_vfs_namespace_t ns;
     hios_vfs_rpc_server_t server;
+    hios_vfs_rpc_scope_store_t scope_store;
     hios_vfs_mount_id_t mount_id = 0u;
     hios_vfs_rpc_session_t reader = 0u, second_reader = 0u, stat_only = 0u;
+    hios_vfs_rpc_session_t scoped_reader = 0u, scoped_renamer = 0u;
     hios_vfs_rpc_file_t file = 0u, revoked_file = 0u;
     hios_vfs_rpc_dir_t directory = 0u, revoked_directory = 0u;
     hios_vfs_rpc_request_t request;
@@ -163,8 +178,8 @@ int main(void)
     hios_vfs_namespace_init(&ns);
     CHECK(hios_vfs_namespace_mount(&ns, "/", 1u, &fixture_ops,
           &fixture, &mount_id) == HIOS_VFS_OK);
-    CHECK(hios_vfs_rpc_server_init(&server, &ns) == HIOS_VFS_RPC_OK);
-    CHECK(hios_vfs_rpc_server_init(NULL, &ns) == HIOS_VFS_RPC_BAD_ARGUMENT);
+    CHECK(hios_vfs_rpc_server_init(&server, &ns, &scope_store) == HIOS_VFS_RPC_OK);
+    CHECK(hios_vfs_rpc_server_init(NULL, &ns, &scope_store) == HIOS_VFS_RPC_BAD_ARGUMENT);
     CHECK(hios_vfs_rpc_grant_client(&server, 0u, HIOS_VFS_RPC_RIGHT_ALL,
           &reader) == HIOS_VFS_BAD_ARGUMENT);
     CHECK(hios_vfs_rpc_grant_client(&server, UINT64_C(0xdead),
@@ -185,6 +200,91 @@ int main(void)
           HIOS_VFS_RPC_RIGHT_ALL, &second_reader) == HIOS_VFS_OK);
     CHECK(hios_vfs_rpc_grant_client(&server, UINT64_C(0xcafe),
           HIOS_VFS_RPC_RIGHT_STAT, &stat_only) == HIOS_VFS_OK);
+
+    static const char app_scope[] = "/private/app";
+    const uint32_t scoped_read_rights =
+        HIOS_VFS_RPC_RIGHT_STAT | HIOS_VFS_RPC_RIGHT_OPEN |
+        HIOS_VFS_RPC_RIGHT_READ | HIOS_VFS_RPC_RIGHT_CLOSE;
+    CHECK(hios_vfs_rpc_grant_client_path_scoped(
+        &server, UINT64_C(0xd00d), scoped_read_rights, mount_id,
+        app_scope, sizeof(app_scope) - 1u, &scoped_reader) == HIOS_VFS_OK);
+    CHECK(hios_vfs_rpc_grant_client_path_scoped(
+        &server, UINT64_C(0xd00e), HIOS_VFS_RPC_RIGHT_STAT, mount_id,
+        "/private//app", sizeof("/private//app") - 1u,
+        &scoped_renamer) == HIOS_VFS_BAD_ARGUMENT);
+    CHECK(hios_vfs_rpc_grant_client_path_scoped(
+        &server, UINT64_C(0xd00e), HIOS_VFS_RPC_RIGHT_STAT, 0u,
+        app_scope, sizeof(app_scope) - 1u,
+        &scoped_renamer) == HIOS_VFS_BAD_ARGUMENT);
+    CHECK(hios_vfs_rpc_grant_client_path_scoped(
+        &server, UINT64_C(0xd00e), HIOS_VFS_RPC_RIGHT_RENAME, mount_id,
+        app_scope, sizeof(app_scope) - 1u, &scoped_renamer) == HIOS_VFS_OK);
+
+
+    /* Path-prefix scope uses component boundaries and canonical paths. */
+    request_init(&request, scoped_reader, 1u, HIOS_VFS_RPC_OP_STAT);
+    request_path(&request, "/private/app/inside.txt",
+                 sizeof("/private/app/inside.txt") - 1u);
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xd00d),
+          &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_OK &&
+          response.node_type == HIOS_VFS_NODE_REGULAR &&
+          response.size == fixture.length);
+
+    request_init(&request, scoped_reader, 2u, HIOS_VFS_RPC_OP_STAT);
+    request_path(&request, "/private/application/inside.txt",
+                 sizeof("/private/application/inside.txt") - 1u);
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xd00d),
+          &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_PERMISSION_DENIED);
+
+    request_init(&request, scoped_reader, 3u, HIOS_VFS_RPC_OP_STAT);
+    request_path(&request, "/private/app2/inside.txt",
+                 sizeof("/private/app2/inside.txt") - 1u);
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xd00d),
+          &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_PERMISSION_DENIED);
+
+    request_init(&request, scoped_reader, 4u, HIOS_VFS_RPC_OP_STAT);
+    request_path(&request, "/private/app/../secret.txt",
+                 sizeof("/private/app/../secret.txt") - 1u);
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xd00d),
+          &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_INVALID_PATH);
+
+    request_init(&request, scoped_reader, 5u, HIOS_VFS_RPC_OP_OPEN);
+    request_path(&request, "/private/app/inside.txt",
+                 sizeof("/private/app/inside.txt") - 1u);
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xd00d),
+          &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_OK && response.file != 0u);
+    const hios_vfs_rpc_file_t scoped_file = response.file;
+
+    request_init(&request, scoped_reader, 6u, HIOS_VFS_RPC_OP_READ);
+    request.file = scoped_file;
+    request.data_length = 12u;
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xd00d),
+          &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_OK &&
+          response.data_length == fixture.length);
+
+    /* RENAME must keep both source and destination below the session prefix. */
+    request_init(&request, scoped_renamer, 1u, HIOS_VFS_RPC_OP_RENAME);
+    request.path_length = (uint32_t)(sizeof("/private/app/from.txt") - 1u);
+    memcpy(request.path, "/private/app/from.txt",
+           sizeof("/private/app/from.txt") - 1u);
+    request.path2_length = (uint32_t)(sizeof("/private/application/to.txt") - 1u);
+    memcpy(request.path2, "/private/application/to.txt",
+           sizeof("/private/application/to.txt") - 1u);
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xd00e),
+          &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_PERMISSION_DENIED);
+
+    request_init(&request, scoped_reader, 7u, HIOS_VFS_RPC_OP_CLOSE);
+    request.file = scoped_file;
+    CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xd00d),
+          &request, &response) == HIOS_VFS_RPC_OK);
+    CHECK(response.status == HIOS_VFS_OK);
 
     request_init(&request, reader, 1u, HIOS_VFS_RPC_OP_STAT);
     request_path(&request, "/hello.txt", 10u);
@@ -373,6 +473,7 @@ int main(void)
     {
         hios_vfs_namespace_t rollover_ns;
         hios_vfs_rpc_server_t rollover_server;
+        hios_vfs_rpc_scope_store_t rollover_scope_store;
         hios_vfs_mount_id_t rollover_mount;
         hios_vfs_rpc_session_t rollover_session;
         hios_vfs_rpc_request_t rollover_request;
@@ -381,7 +482,7 @@ int main(void)
         hios_vfs_namespace_init(&rollover_ns);
         CHECK(hios_vfs_namespace_mount(&rollover_ns, "/", 1u, &fixture_ops,
               &rollover_fixture, &rollover_mount) == HIOS_VFS_OK);
-        CHECK(hios_vfs_rpc_server_init(&rollover_server, &rollover_ns) == HIOS_VFS_RPC_OK);
+        CHECK(hios_vfs_rpc_server_init(&rollover_server, &rollover_ns, &rollover_scope_store) == HIOS_VFS_RPC_OK);
         rollover_server.clients[0].generation = UINT32_MAX;
         CHECK(hios_vfs_rpc_grant_client(&rollover_server, UINT64_C(0xf001),
               HIOS_VFS_RPC_RIGHT_ALL, &rollover_session) == HIOS_VFS_OK);
@@ -444,6 +545,7 @@ int main(void)
     {
         hios_vfs_namespace_t capacity_ns;
         hios_vfs_rpc_server_t capacity_server;
+        hios_vfs_rpc_scope_store_t capacity_scope_store;
         hios_vfs_mount_id_t capacity_mount;
         hios_vfs_rpc_session_t sessions[HIOS_VFS_RPC_MAX_CLIENTS];
         hios_vfs_rpc_session_t overflow_session;
@@ -451,7 +553,7 @@ int main(void)
         hios_vfs_namespace_init(&capacity_ns);
         CHECK(hios_vfs_namespace_mount(&capacity_ns, "/", 1u, &fixture_ops,
               &capacity_fixture, &capacity_mount) == HIOS_VFS_OK);
-        CHECK(hios_vfs_rpc_server_init(&capacity_server, &capacity_ns) == HIOS_VFS_RPC_OK);
+        CHECK(hios_vfs_rpc_server_init(&capacity_server, &capacity_ns, &capacity_scope_store) == HIOS_VFS_RPC_OK);
         for (uint64_t i = 0u; i < HIOS_VFS_RPC_MAX_CLIENTS; ++i)
             CHECK(hios_vfs_rpc_grant_client(&capacity_server, i + 1u,
                   HIOS_VFS_RPC_RIGHT_STAT, &sessions[i]) == HIOS_VFS_OK);
@@ -466,6 +568,7 @@ int main(void)
     {
         hios_vfs_namespace_t capacity_ns;
         hios_vfs_rpc_server_t capacity_server;
+        hios_vfs_rpc_scope_store_t capacity_scope_store;
         hios_vfs_mount_id_t capacity_mount;
         hios_vfs_rpc_session_t capacity_session;
         hios_vfs_rpc_request_t capacity_request;
@@ -474,7 +577,7 @@ int main(void)
         hios_vfs_namespace_init(&capacity_ns);
         CHECK(hios_vfs_namespace_mount(&capacity_ns, "/", 1u, &fixture_ops,
               &capacity_fixture, &capacity_mount) == HIOS_VFS_OK);
-        CHECK(hios_vfs_rpc_server_init(&capacity_server, &capacity_ns) == HIOS_VFS_RPC_OK);
+        CHECK(hios_vfs_rpc_server_init(&capacity_server, &capacity_ns, &capacity_scope_store) == HIOS_VFS_RPC_OK);
         CHECK(hios_vfs_rpc_grant_client(&capacity_server, UINT64_C(0xc001),
               HIOS_VFS_RPC_RIGHT_ALL, &capacity_session) == HIOS_VFS_OK);
         for (size_t i = 0u; i < HIOS_VFS_NS_MAX_HANDLES; ++i) {
@@ -494,6 +597,7 @@ int main(void)
     {
         hios_vfs_namespace_t capacity_ns;
         hios_vfs_rpc_server_t capacity_server;
+        hios_vfs_rpc_scope_store_t capacity_scope_store;
         hios_vfs_mount_id_t capacity_mount;
         hios_vfs_rpc_session_t capacity_session;
         hios_vfs_rpc_request_t capacity_request;
@@ -502,7 +606,7 @@ int main(void)
         hios_vfs_namespace_init(&capacity_ns);
         CHECK(hios_vfs_namespace_mount(&capacity_ns, "/", 1u, &fixture_ops,
               &capacity_fixture, &capacity_mount) == HIOS_VFS_OK);
-        CHECK(hios_vfs_rpc_server_init(&capacity_server, &capacity_ns) == HIOS_VFS_RPC_OK);
+        CHECK(hios_vfs_rpc_server_init(&capacity_server, &capacity_ns, &capacity_scope_store) == HIOS_VFS_RPC_OK);
         CHECK(hios_vfs_rpc_grant_client(&capacity_server, UINT64_C(0xc002),
               HIOS_VFS_RPC_RIGHT_ALL, &capacity_session) == HIOS_VFS_OK);
         for (size_t i = 0u; i < HIOS_VFS_NS_MAX_HANDLES; ++i) {
@@ -534,8 +638,9 @@ int main(void)
             (hios_vfs_rpc_server_t *)(void *)overlap_storage.bytes;
         hios_vfs_namespace_t *overlap_namespace =
             (hios_vfs_namespace_t *)(void *)(overlap_storage.bytes + offset);
+        hios_vfs_rpc_scope_store_t overlap_scope_store;
         hios_vfs_namespace_init(overlap_namespace);
-        CHECK(hios_vfs_rpc_server_init(overlap_server, overlap_namespace) ==
+        CHECK(hios_vfs_rpc_server_init(overlap_server, overlap_namespace, &overlap_scope_store) ==
               HIOS_VFS_RPC_BAD_ARGUMENT);
     }
     CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xa11ce),
@@ -562,6 +667,64 @@ int main(void)
         request_path(overlap_request, "/hello.txt", 10u);
         CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xa11ce),
               overlap_request, overlap_response) == HIOS_VFS_RPC_BAD_ARGUMENT);
+    }
+
+    /*
+     * A client token from an earlier VFS server incarnation must remain
+     * invalid even if the replacement server reuses the same badge and slot.
+     * This models a VFS restart while an old client endpoint may still exist.
+     */
+    {
+        hios_vfs_namespace_t old_ns, new_ns;
+        hios_vfs_rpc_server_t old_server, new_server;
+        hios_vfs_rpc_scope_store_t old_scope_store, new_scope_store;
+        hios_vfs_mount_id_t old_mount = 0u, new_mount = 0u;
+        hios_vfs_rpc_session_t old_session = 0u, new_session = 0u;
+        hios_vfs_rpc_request_t restart_request;
+        hios_vfs_rpc_response_t restart_response;
+        fixture_t old_fixture = { "old instance", 12u };
+        fixture_t new_fixture = { "new instance", 12u };
+        const uint64_t reused_badge = UINT64_C(0xd00d);
+
+        hios_vfs_namespace_init(&old_ns);
+        hios_vfs_namespace_init(&new_ns);
+        CHECK(hios_vfs_namespace_mount(&old_ns, "/", 1u, &fixture_ops,
+              &old_fixture, &old_mount) == HIOS_VFS_OK);
+        CHECK(hios_vfs_namespace_mount(&new_ns, "/", 1u, &fixture_ops,
+              &new_fixture, &new_mount) == HIOS_VFS_OK);
+        CHECK(hios_vfs_rpc_server_init_incarnation(
+              &old_server, &old_ns, &old_scope_store, 17u) == HIOS_VFS_RPC_OK);
+        CHECK(hios_vfs_rpc_server_init_incarnation(
+              &new_server, &new_ns, &new_scope_store, 18u) == HIOS_VFS_RPC_OK);
+        CHECK(hios_vfs_rpc_grant_client(
+              &old_server, reused_badge, HIOS_VFS_RPC_RIGHT_ALL,
+              &old_session) == HIOS_VFS_OK);
+        CHECK(hios_vfs_rpc_grant_client(
+              &new_server, reused_badge, HIOS_VFS_RPC_RIGHT_ALL,
+              &new_session) == HIOS_VFS_OK);
+        CHECK(old_session != 0u && new_session != 0u &&
+              old_session != new_session);
+        CHECK((uint32_t)(old_session >> 32) == 17u);
+        CHECK((uint32_t)(new_session >> 32) == 18u);
+
+        request_init(&restart_request, old_session, 1u, HIOS_VFS_RPC_OP_STAT);
+        request_path(&restart_request, "/hello.txt", 10u);
+        CHECK(hios_vfs_rpc_dispatch(
+              &new_server, reused_badge, &restart_request,
+              &restart_response) == HIOS_VFS_RPC_UNAUTHORIZED);
+        CHECK(restart_response.status == HIOS_VFS_PERMISSION_DENIED);
+
+        request_init(&restart_request, new_session, 1u, HIOS_VFS_RPC_OP_STAT);
+        request_path(&restart_request, "/hello.txt", 10u);
+        CHECK(hios_vfs_rpc_dispatch(
+              &new_server, reused_badge, &restart_request,
+              &restart_response) == HIOS_VFS_RPC_OK);
+        CHECK(restart_response.status == HIOS_VFS_OK);
+
+        CHECK(hios_vfs_rpc_revoke_client(&old_server, old_session) == HIOS_VFS_OK);
+        CHECK(hios_vfs_rpc_revoke_client(&new_server, new_session) == HIOS_VFS_OK);
+        CHECK(hios_vfs_namespace_unmount(&old_ns, old_mount) == HIOS_VFS_OK);
+        CHECK(hios_vfs_namespace_unmount(&new_ns, new_mount) == HIOS_VFS_OK);
     }
 
     printf("HIOS_VFS_RPC_TEST checks=%u failures=%u\n", checks, failures);
