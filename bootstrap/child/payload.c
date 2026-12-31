@@ -160,14 +160,14 @@ static int hios_file_manager_snapshot_refresh(
     const char *path)
 {
     size_t length = 0u;
-    char saved[HIOS_FILE_MANAGER_SNAPSHOT_PATH_BYTES + 1u];
     if (path == NULL || path[0] != '/') return -1;
     while (length <= HIOS_FILE_MANAGER_SNAPSHOT_PATH_BYTES &&
            path[length] != '\0') ++length;
     if (length == 0u || length > HIOS_FILE_MANAGER_SNAPSHOT_PATH_BYTES)
         return -1;
-    memcpy(saved, path, length + 1u);
-    memset(snapshot, 0, sizeof(*snapshot));
+    if (path != snapshot->current_path)
+        memcpy(snapshot->current_path, path, length + 1u);
+    memset(snapshot->entries, 0, sizeof(snapshot->entries));
     snapshot->magic = HIOS_FILE_MANAGER_SNAPSHOT_MAGIC;
     snapshot->version = HIOS_FILE_MANAGER_SNAPSHOT_VERSION;
     snapshot->struct_size = (uint32_t)sizeof(*snapshot);
@@ -175,13 +175,17 @@ static int hios_file_manager_snapshot_refresh(
     snapshot->instance_id = instance_id;
     snapshot->generation = generation;
     snapshot->path_length = (uint32_t)length;
-    memcpy(snapshot->current_path, saved, length + 1u);
+    snapshot->entry_count = 0u;
+    snapshot->truncated = 0u;
+    snapshot->rpc_status = HIOS_VFS_RPC_OK;
+    snapshot->fs_status = HIOS_VFS_OK;
+    memset(snapshot->reserved, 0, sizeof(snapshot->reserved));
 
     hios_vfs_rpc_dir_t dir = 0u;
     hios_vfs_node_t node = {0};
     hios_vfs_status_t fs = HIOS_VFS_IO_ERROR;
     hios_vfs_rpc_status_t rpc = hios_vfs_rpc_client_opendir(
-        client, saved, length, &dir, &node, &fs);
+        client, snapshot->current_path, length, &dir, &node, &fs);
     if (rpc != HIOS_VFS_RPC_OK || fs != HIOS_VFS_OK ||
         node.type != HIOS_VFS_NODE_DIRECTORY) goto failed;
 
