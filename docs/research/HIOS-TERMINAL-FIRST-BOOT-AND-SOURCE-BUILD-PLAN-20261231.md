@@ -61,13 +61,15 @@ Terminal receives its own TCB/CSpace/VSpace and bounded memory, one display sess
 
 ## 4. FS-09 terminal milestones
 
+Host validation on PR head `ed9820f76995c5d8fa5533f83ce9213369635746`: [Terminal Host Validation](https://github.com/alexalxandrov/HIOS/actions/runs/52976544357) passed all three CTest targets in both normal and ASan/UBSan builds. This covers the terminal core/parser, renderer against HIOS Graphics, and bounded line editor/fixed command allowlist. It does not cover a running terminal TCB, live framebuffer delegation, keyboard routing or startup ordering.
+
 | Gate | Work | State | Acceptance |
 |---|---|---|---|
-| PM-4T-0 | Terminal ABI, cell/scrollback model, UTF-8 and safe control parser | OPEN | Host unit/property tests, strict warnings, ASan/UBSan |
-| PM-4T-1 | Source-built font-data pipeline and graphics-surface renderer | OPEN | Cyrillic fixtures, bounds and malformed-font tests |
-| PM-4T-2 | Keyboard routing, line editor and fixed builtin table | OPEN | QEMU key injection, layout/UTF-8 and buffer limits |
-| PM-4T-3 | Isolated terminal TCB, display/input/log endpoints, startup replay | BLOCKED BY DISPLAY/PROCESS LIFECYCLE | Badge/session isolation, stale IPC, quiesce/revoke |
-| PM-4T-4 | Terminal-first boot gate and serial mirroring | OPEN | Terminal READY precedes desktop; QEMU and OVMF |
+| PM-4T-0 | Terminal ABI, cell/scrollback model, UTF-8 and safe control parser | **HOST PASS; SYSTEM INTEGRATION OPEN** | Core CTest and ASan/UBSan pass; kernel log-endpoint integration and fuzzing remain open |
+| PM-4T-1 | Source-built font-data pipeline and graphics-surface renderer | **RENDERER HOST PASS; FONT PIPELINE OPEN** | Renderer builds against HIOS Graphics and passes normal/sanitizer tests; source-derived font assets, Cyrillic font fixtures and target surface lifecycle remain open |
+| PM-4T-2 | Keyboard routing, line editor and fixed builtin table | **EDITOR HOST PASS; QEMU INPUT OPEN** | Line editor/allowlist tests pass normal and sanitizer builds; keyboard routing, text layout and QEMU end-to-end input remain open |
+| PM-4T-3 | Isolated terminal TCB, display/input/log endpoints, startup replay | **BLOCKED BY DISPLAY/PROCESS LIFECYCLE** | Badge/session isolation, stale IPC, quiesce/revoke, log replay/stream and terminal process supervision |
+| PM-4T-4 | Terminal-first boot gate and serial mirroring | OPEN | Terminal READY precedes desktop; QEMU and OVMF cold-boot ordering evidence |
 | PM-4T-5 | Terminal qualification | OPEN | FS-10 review, fuzz, sanitizers, output/input stress, exact-head boot evidence |
 
 PM-4T does not depend on PM-3 dynamic VFS grant/revoke. The first terminal receives no VFS session. PM-3 remains required for later VFS-backed applications and File Manager operations.

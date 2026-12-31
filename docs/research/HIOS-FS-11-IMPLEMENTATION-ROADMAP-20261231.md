@@ -26,7 +26,7 @@ HPM v1 is a source-bundle format, not a prebuilt-binary distribution. It transpo
 
 FS-09 PM-4T must deliver a live graphical terminal and boot-log output before the desktop shell/File Manager. It is independent of PM-3 VFS because the first terminal receives no VFS rights. PM-4 File Manager remains later; see [terminal-first boot plan](HIOS-TERMINAL-FIRST-BOOT-AND-SOURCE-BUILD-PLAN-20261231.md).
 
-The current UEFI OVMF workflow still uses a distribution-provided GRUB executable for its emulator fixture. That workflow is not yet a source-build acceptance test; it must build pinned GRUB source before the removable image can be called source-built.
+The UEFI OVMF workflow now downloads the pinned GRUB 2.16 source archive (SHA-256 checked), builds GRUB tools/modules from source, creates the GPT/FAT32 EFI image and records source provenance. On PR head `ed9820f76995c5d8fa5533f83ce9213369635746`, source compilation, image and provenance steps passed; OVMF cold-boot qualification was still running at the latest check. This validates the GRUB stage only, not complete source bootstrap or an installed source-built HIOS system.
 
 ## Implemented host-only foundation
 
