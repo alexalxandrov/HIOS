@@ -105,7 +105,8 @@ typedef struct {
 } hios_pm_process_record_t;
 
 typedef struct {
-    const hios_pm_registry_t *registry;
+    hios_pm_app_manifest_t applications[HIOS_PM_MAX_APPLICATIONS];
+    size_t application_count;
     hios_pm_process_record_t instances[HIOS_PM_MAX_INSTANCES];
     uint64_t slot_generation[HIOS_PM_MAX_INSTANCES];
     uint64_t next_instance_id;
@@ -131,6 +132,9 @@ const hios_pm_app_manifest_t *hios_pm_registry_find(
 hios_pm_status_t hios_pm_manager_init(
     hios_pm_manager_t *manager,
     const hios_pm_registry_t *sealed_registry);
+
+const hios_pm_app_manifest_t *hios_pm_manager_find_app(
+    const hios_pm_manager_t *manager, uint32_t app_id);
 
 /* Reserves one metadata slot and enters VALIDATED; creates no kernel objects. */
 hios_pm_status_t hios_pm_manager_begin(
