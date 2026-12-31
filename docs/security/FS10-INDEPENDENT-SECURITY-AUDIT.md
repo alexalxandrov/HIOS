@@ -12,12 +12,12 @@ The repository is now audited against the exact post-PR-#133 `main` tree. No aud
 
 | Coverage state | Files | Lines |
 |---|---:|---:|
-| Complete-file review | 66 | 19,675 |
+| Complete-file review | 72 | 22,044 |
 | Partial-range review | 8 | 7,662 |
-| NOT REVIEWED | 193 | — |
+| NOT REVIEWED | 187 | — |
 | FIX VERIFIED | 0 | 0 |
 | AUDIT COMPLETE | 0 | 0 |
-| **Candidate inventory** | **267** | **27,337 inspected** |
+| **Candidate inventory** | **267** | **29,706 inspected** |
 
 The inventory contains 267 source/build/test/CI/import candidates (3,747,412 bytes) and is pinned to exact current-baseline blob SHAs. It carries forward earlier review evidence only where the exact file blob is unchanged. The PR #133-changed files were reviewed again; one new memmove test was added to the candidate set. The coverage CSV is duplicate-free and its path set matches the refreshed inventory.
 
@@ -36,6 +36,14 @@ All three findings remain open in the security register pending verification by 
 
 The complete 1,557-line `bootstrap/src/hios_desktop_boot.c` was reviewed at the current baseline. Bounds and lifecycle paths checked include 16.16 pointer movement, framebuffer dimensions/stride, software workspace and dock-underlay sizes, cursor backup indexing, window drag clipping, partial redraw regions, and the RGBX/BGRX in-place scanout conversion. No separate memory-safety finding was confirmed in this file. This was source review only; no new test run was performed in this checkpoint.
 
+## Build-provenance, ELF and UEFI verifier review
+
+The full 361-line `tools/hios_build_manifest.py` was reviewed. It opens direct-child evidence as non-symlink regular files, binds the bootstrap run head SHA to the manifest source SHA, uses an atomic directory-fd output path, and explicitly distinguishes its unsigned checksum from a signature. The 154-line `tools/verify_hios_child_elf.py` was also reviewed; it validates ELF metadata and page-rounded PT_LOAD separation, but explicitly does not prove effective kernel/seL4 PTE permissions. **HIOS-AUDIT-WX-001 (Medium)** remains open for the kernel PT_LOAD and early loader mapping assurance.
+
+The 242-line `tools/verify_uefi_image.py` exposed **HIOS-AUDIT-GPT-ENTRY-GEOMETRY-001 (Low, OPEN)**: primary and backup GPT headers were not required to agree on entry count and entry size. An image with 128 × 128-byte entries versus 64 × 256-byte entries has identical array byte length and could pass the existing array-byte/CRC checks. [PR #137](https://github.com/alexalxandrov/HIOS/pull/137) adds an exact check and a crafted negative test; it remains open/unmerged. The associated 157-line UEFI verifier test module was also reviewed and the missing case recorded.
+
+The complete 1,166-line `.github/workflows/hios-uefi-grub-ovmf.yml` was reviewed. The workflow has read-only repository/action permissions, immutable action SHAs, exact-SHA automatic QEMU-run selection, and a deliberate manual same-branch run-ID override. The provenance manifest keeps source/bootstrap and workflow commit IDs separate; therefore a manually selected older run must be read as testing that selected source, not silently inferred to equal the current checkout. OVMF proves an emulator boot path, not physical hardware or Secure Boot qualification. No separate workflow defect was confirmed.
+
 ## Bootstrap child payload review
 
 The complete 1,082-line `bootstrap/child/payload.c` was reviewed at the current baseline. It is an integration/test payload with service-role entry points and test clients; it is not a permanent dynamic application-facing VFS runtime. The VFS client still issues blocking `seL4_CallWithMRs` and lacks a client-side timeout/cancellation path around the call; this is recorded under existing **HIOS-AUDIT-IPC-001 (Medium)**. Readiness and teardown polling loops are bounded, but they do not bound the synchronous kernel call itself. No additional memory-safety finding was recorded in this file.
@@ -52,7 +60,7 @@ PR [#134](https://github.com/alexalxandrov/HIOS/pull/134) remains a draft and is
 
 ## Open findings and project-level gaps
 
-The prior findings register is carried forward, with one new current-baseline finding (27 records: 14 Medium and 13 Low). Current implementation does not close:
+The prior findings register is carried forward, with two new current-baseline findings (28 records: 14 Medium and 14 Low). Current implementation does not close:
 - synchronous service IPC liveness, deadlines, cancellation/quiescence and late reply retirement on app→VFS→FS→Block paths;
 - kernel ELF PT_LOAD and early-loader effective W^X permissions;
 - authentication of seL4/l4v upstream release tags and trusted source provenance;
@@ -63,7 +71,7 @@ The prior findings register is carried forward, with one new current-baseline fi
 - permanent app-facing VFS/process lifecycle and a complete installed filesystem image;
 - DMA/IOMMU/MSI-X interrupt remapping, signed updates, Secure Boot/TPM and physical Target 001 qualification.
 
-No Critical/High issue was recorded in the reviewed slices. This is not a conclusion about the 193 files not reviewed.
+No Critical/High issue was recorded in the reviewed slices. This is not a conclusion about the 187 files not reviewed.
 
 ## Method and limitations
 
