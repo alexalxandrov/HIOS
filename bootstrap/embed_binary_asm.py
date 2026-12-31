@@ -39,13 +39,13 @@ def main() -> int:
     header_output.parent.mkdir(parents=True, exist_ok=True)
     digest_values = ", ".join(f"0x{byte:02x}u" for byte in digest)
     header_output.write_text(
-        "#ifndef HIOS_CHILD_PAYLOAD_IDENTITY_H\\n"
-        "#define HIOS_CHILD_PAYLOAD_IDENTITY_H\\n"
-        "#include <stdint.h>\\n"
+        "#ifndef HIOS_CHILD_PAYLOAD_IDENTITY_H\n"
+        "#define HIOS_CHILD_PAYLOAD_IDENTITY_H\n"
+        "#include <stdint.h>\n"
         "static const uint8_t hios_child_payload_sha256[32] = { "
         + digest_values
-        + " };\\n"
-        "#endif\\n",
+        + " };\n"
+        "#endif\n",
         encoding="utf-8",
     )
     print(
