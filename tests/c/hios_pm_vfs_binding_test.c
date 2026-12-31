@@ -84,7 +84,7 @@ static int test_ordered_binding_lifecycle(void)
     CHECK(hios_pm_manager_begin(&manager, 20u, &instance_id, &generation) == HIOS_PM_OK);
     CHECK(hios_pm_vfs_binding_prepare(
         &table, &manager, instance_id, generation, 0xA01u,
-        6u, 30u, 31u, &handle) == HIOS_PM_VFS_BINDING_NOT_CONSTRUCTED);
+        10u, 6u, 30u, 31u, &handle) == HIOS_PM_VFS_BINDING_NOT_CONSTRUCTED);
     CHECK(hios_pm_manager_transition(&manager, instance_id, generation,
           HIOS_PM_PROCESS_RESERVED, 0) == HIOS_PM_OK);
     CHECK(hios_pm_manager_transition(&manager, instance_id, generation,
@@ -92,7 +92,7 @@ static int test_ordered_binding_lifecycle(void)
 
     CHECK(hios_pm_vfs_binding_prepare(
         &table, &manager, instance_id, generation, 0xA01u,
-        6u, 30u, 31u, &handle) == HIOS_PM_VFS_BINDING_OK);
+        10u, 6u, 30u, 31u, &handle) == HIOS_PM_VFS_BINDING_OK);
     CHECK(handle.slot == 0u && handle.generation == 1u);
     CHECK(hios_pm_vfs_binding_query(&table, handle, &record) == HIOS_PM_VFS_BINDING_OK);
     CHECK(record.state == HIOS_PM_VFS_BINDING_PREPARED);
@@ -233,7 +233,7 @@ static int test_conflicts_and_policy(void)
     CHECK(construct_instance(&manager, 32u, &id_b, &gen_b) == 0);
     CHECK(hios_pm_vfs_binding_prepare(
         &table, &manager, id_b, gen_b, 0xB01u,
-        6u, 42u, 43u, &second) == HIOS_PM_VFS_BINDING_CONFLICT);
+        11u, 6u, 42u, 43u, &second) == HIOS_PM_VFS_BINDING_CONFLICT);
     CHECK(hios_pm_vfs_binding_prepare(
         &table, &manager, id_b, gen_b, 0xB02u,
         10u, 6u, 40u, 43u, &second) == HIOS_PM_VFS_BINDING_CONFLICT);
