@@ -44,6 +44,8 @@ _Static_assert(sizeof(hios_vfs_namespace_t) +
                "bounded VFS service state must fit inside its RW/NX page");
 _Static_assert(sizeof(hios_vfs_rpc_shared_page_t) <= 4096u,
                "VFS IPC state must fit inside one shared page");
+_Static_assert(sizeof(hios_vfs_rpc_scope_store_t) <= 4096u,
+               "VFS RPC path-scope store must fit in private workspace page");
 
 static hios_vfs_namespace_t hios_vfs_service_namespace;
 static hios_vfs_rpc_server_t hios_vfs_service_rpc;
@@ -251,7 +253,9 @@ static int hios_vfs_service_initialize(
         return -40;
     if (hios_vfs_rpc_server_init(
             &hios_vfs_service_rpc,
-            &hios_vfs_service_namespace) != HIOS_VFS_RPC_OK)
+            &hios_vfs_service_namespace,
+            (hios_vfs_rpc_scope_store_t *)(uintptr_t)
+                HIOS_VFS_SERVICE_PRIVATE_WORKSPACE_VADDR) != HIOS_VFS_RPC_OK)
         return -41;
     const uint32_t read_only_rights =
         HIOS_VFS_RPC_RIGHT_STAT | HIOS_VFS_RPC_RIGHT_OPEN |
