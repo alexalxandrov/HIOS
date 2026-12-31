@@ -6571,6 +6571,9 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     bool file_manager_shared_page_mapped = false;
     bool file_manager_ready = false;
     bool file_manager_command_pending = false;
+    const bool file_manager_auto_exit =
+        HIOS_FILE_MANAGER_AUTOMATED_TEST != 0 || expect_private_fault ||
+        !hios_desktop_interactive_ready;
     uint64_t file_manager_next_sequence = 1u;
     uint64_t file_manager_pending_sequence = 0u;
     uint32_t file_manager_pending_opcode = HIOS_FILE_MANAGER_COMMAND_NONE;
@@ -6673,11 +6676,11 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                         }
                     }
                     file_manager_command_pending = false;
-                    if (HIOS_FILE_MANAGER_AUTOMATED_TEST &&
+                    if (file_manager_auto_exit &&
                         file_manager_pending_opcode ==
                             HIOS_FILE_MANAGER_COMMAND_REFRESH) {
                         file_manager_automated_stage = 2u;
-                    } else if (HIOS_FILE_MANAGER_AUTOMATED_TEST &&
+                    } else if (file_manager_auto_exit &&
                                file_manager_pending_opcode ==
                                    HIOS_FILE_MANAGER_COMMAND_EXIT) {
                         file_manager_automated_stage = 4u;
@@ -6688,7 +6691,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             if (!file_manager_command_pending) {
                 uint32_t command_opcode = HIOS_FILE_MANAGER_COMMAND_NONE;
                 uint32_t selected_index = 0u;
-                if (HIOS_FILE_MANAGER_AUTOMATED_TEST) {
+                if (file_manager_auto_exit) {
                     if (file_manager_automated_stage == 0u) {
                         command_opcode = HIOS_FILE_MANAGER_COMMAND_REFRESH;
                         file_manager_automated_stage = 1u;
@@ -6897,7 +6900,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         (expect_private_fault && fault_events != 1u) ||
         (!expect_private_fault && fault_events != 0u) ||
         !file_manager_ready ||
-        (HIOS_FILE_MANAGER_AUTOMATED_TEST &&
+        (file_manager_auto_exit &&
          file_manager_automated_stage != 4u)) {
         puts("HIOS_SUPERVISOR_ERROR event_stream_incomplete");
         HIOS_SERVICE_FAIL_CLEANUP();
