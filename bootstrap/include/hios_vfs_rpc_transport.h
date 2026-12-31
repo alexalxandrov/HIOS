@@ -15,6 +15,16 @@
 #define HIOS_VFS_RPC_REPLY_BADGE_CLIENT_2 UINT64_C(0xc441)
 #define HIOS_VFS_RPC_TIMEOUT_TICKS UINT64_C(250000000)
 #define HIOS_VFS_RPC_MAX_POLLS UINT64_C(1000000)
+/* Client-writable deadlines must not extend service work beyond this bound.
+ * Unsigned subtraction handles TSC wrap; zero, expired, and excessive future
+ * deadlines are all rejected. */
+static inline int hios_vfs_rpc_deadline_is_within_window(
+    uint64_t now_ticks, uint64_t deadline_ticks)
+{
+    const uint64_t remaining_ticks = deadline_ticks - now_ticks;
+    return remaining_ticks != 0u &&
+           remaining_ticks <= HIOS_VFS_RPC_TIMEOUT_TICKS;
+}
 
 #define HIOS_VFS_RPC_REQUEST_IDLE 0u
 #define HIOS_VFS_RPC_REQUEST_PUBLISHED 1u
