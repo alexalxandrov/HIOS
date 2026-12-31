@@ -280,9 +280,79 @@ static int test_badge_derivation(void)
     return 0;
 }
 
+static int test_eight_page_slot_bindings(void)
+{
+    const uint32_t rights =
+        HIOS_PM_VFS_RIGHTS_BASE | HIOS_PM_VFS_RIGHT_READ |
+        HIOS_PM_VFS_RIGHT_OPENDIR | HIOS_PM_VFS_RIGHT_READDIR;
+    hios_pm_app_manifest_t app =
+        make_app(80u, image_a, rights, "/applications/eight");
+    app.max_instances = HIOS_PM_VFS_BINDING_MAX_PAGE_SLOTS;
+    hios_pm_registry_t registry;
+    hios_pm_manager_t manager;
+    hios_pm_vfs_binding_table_t table;
+    hios_pm_vfs_binding_handle_t handles[HIOS_PM_VFS_BINDING_MAX_PAGE_SLOTS];
+    uint64_t instance_ids[HIOS_PM_VFS_BINDING_MAX_PAGE_SLOTS] = {0u};
+    uint64_t process_generations[HIOS_PM_VFS_BINDING_MAX_PAGE_SLOTS] = {0u};
+    uint64_t badges[HIOS_PM_VFS_BINDING_MAX_PAGE_SLOTS] = {0u};
+
+    CHECK(hios_pm_registry_init(&registry, &app, 1u) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_init(&manager, &registry) == HIOS_PM_OK);
+    CHECK(hios_pm_vfs_binding_table_init(&table) == HIOS_PM_VFS_BINDING_OK);
+
+    for (uint32_t i = 0u; i < HIOS_PM_VFS_BINDING_MAX_PAGE_SLOTS; ++i) {
+        CHECK(hios_pm_manager_begin(&manager, app.app_id,
+            &instance_ids[i], &process_generations[i]) == HIOS_PM_OK);
+        CHECK(hios_pm_manager_transition(&manager, instance_ids[i],
+            process_generations[i], HIOS_PM_PROCESS_RESERVED, 0) == HIOS_PM_OK);
+        CHECK(hios_pm_manager_transition(&manager, instance_ids[i],
+            process_generations[i], HIOS_PM_PROCESS_CONSTRUCTED, 0) == HIOS_PM_OK);
+        CHECK(hios_pm_vfs_binding_derive_badge(
+            instance_ids[i], process_generations[i], &badges[i]) ==
+            HIOS_PM_VFS_BINDING_OK);
+        CHECK(badges[i] != 0u);
+        for (uint32_t prior = 0u; prior < i; ++prior)
+            CHECK(badges[i] != badges[prior]);
+        CHECK(hios_pm_vfs_binding_prepare(
+            &table, &manager, instance_ids[i], process_generations[i],
+            badges[i], 10u + i, 6u, i, 100u + i, 200u + i,
+            &handles[i]) == HIOS_PM_VFS_BINDING_OK);
+    }
+
+    hios_pm_vfs_binding_record_t record;
+    for (uint32_t i = 0u; i < HIOS_PM_VFS_BINDING_MAX_PAGE_SLOTS; ++i) {
+        CHECK(hios_pm_vfs_binding_query(&table, handles[i], &record) ==
+              HIOS_PM_VFS_BINDING_OK);
+        CHECK(record.shared_page_index == i);
+        CHECK(record.endpoint_badge == badges[i]);
+        CHECK(record.instance_id == instance_ids[i]);
+        CHECK(record.process_generation == process_generations[i]);
+        CHECK(record.vfs_rights == rights);
+        CHECK(hios_pm_vfs_binding_activate(
+            &table, handles[i], 0x1000u + i, badges[i], 7u,
+            rights, "/applications/eight",
+            sizeof("/applications/eight") - 1u) == HIOS_PM_VFS_BINDING_OK);
+    }
+
+    for (uint32_t i = 0u; i < HIOS_PM_VFS_BINDING_MAX_PAGE_SLOTS; ++i) {
+        CHECK(hios_pm_vfs_binding_confirm_quiesced(&table, handles[i]) ==
+              HIOS_PM_VFS_BINDING_OK);
+        CHECK(hios_pm_vfs_binding_confirm_session_revoked(&table, handles[i]) ==
+              HIOS_PM_VFS_BINDING_OK);
+        CHECK(hios_pm_vfs_binding_confirm_endpoint_revoked(&table, handles[i]) ==
+              HIOS_PM_VFS_BINDING_OK);
+        CHECK(hios_pm_vfs_binding_confirm_page_unmapped(&table, handles[i]) ==
+              HIOS_PM_VFS_BINDING_OK);
+        CHECK(hios_pm_vfs_binding_release(&table, handles[i]) ==
+              HIOS_PM_VFS_BINDING_OK);
+    }
+    return 0;
+}
+
 int main(void)
 {
     CHECK(test_badge_derivation() == 0);
+    CHECK(test_eight_page_slot_bindings() == 0);
     CHECK(test_ordered_binding_lifecycle() == 0);
     CHECK(test_prepare_failure_cleanup() == 0);
     CHECK(test_conflicts_and_policy() == 0);
