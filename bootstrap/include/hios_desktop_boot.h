@@ -52,6 +52,10 @@ typedef struct {
 int hios_desktop_boot_take_file_manager_action(
     hios_desktop_file_manager_action_t *action_out);
 
+/* Display a bounded, text-sanitized read preview returned by the app session. */
+int hios_desktop_boot_set_file_manager_read_preview(
+    const uint8_t *data, size_t length);
+
 /* Dispatch one normalized input event to the Stage 1 shell. */
 int hios_desktop_boot_dispatch_input(const hios_input_event_t *event);
 
