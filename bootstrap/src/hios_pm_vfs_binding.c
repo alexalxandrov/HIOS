@@ -74,7 +74,10 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_prepare(
         handle_out == NULL ||
         ranges_overlap(table, sizeof(*table), manager, sizeof(*manager)) ||
         ranges_overlap(table, sizeof(*table), handle_out, sizeof(*handle_out)) ||
-        ranges_overlap(manager, sizeof(*manager), handle_out, sizeof(*handle_out)))
+        ranges_overlap(manager, sizeof(*manager), handle_out, sizeof(*handle_out)) ||
+        (manager->registry != NULL &&
+         ranges_overlap(manager->registry, sizeof(*manager->registry),
+                        handle_out, sizeof(*handle_out))))
         return HIOS_PM_VFS_BINDING_BAD_ARGUMENT;
 
     hios_pm_process_record_t process;
