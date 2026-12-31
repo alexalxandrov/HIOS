@@ -190,13 +190,7 @@ static int hios_vfs_service_cspace_valid(seL4_Word fs_session)
 
 static hios_vfs_rpc_shared_page_t *hios_vfs_service_shared_pages[HIOS_VFS_SERVICE_CLIENTS];
 
-static uint64_t hios_vfs_service_read_tsc(void)
-{
-    unsigned int low = 0u, high = 0u;
-    __asm__ volatile("lfence\n\trdtsc\n\tlfence"
-                     : "=a"(low), "=d"(high) : : "memory");
-    return ((uint64_t)high << 32) | low;
-}
+extern uint64_t hios_supervisor_child_read_tsc(void);
 
 static void hios_vfs_service_fail(
     hios_vfs_rpc_shared_page_t *shared, int32_t status)
@@ -414,21 +408,19 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
                 hios_vfs_service_fail(shared[client_index], -1006);
             hios_vfs_rpc_shared_page_t *page = shared[client_index];
             const uint64_t transport_sequence = page->request_sequence;
-            const uint64_t now_ticks = hios_vfs_service_read_tsc();
+            const uint64_t now_ticks = hios_supervisor_child_read_tsc();
 
             if (page->request_generation != (uint64_t)generation ||
                 transport_sequence == 0u ||
                 transport_sequence <= last_transport_sequence[client_index] ||
                 page->quarantined != 0u ||
-                (page->request_state != HIOS_VFS_RPC_REQUEST_PUBLISHED &&
-                 page->request_state != HIOS_VFS_RPC_REQUEST_TIMED_OUT)) {
+                page->request_state != HIOS_VFS_RPC_REQUEST_PUBLISHED) {
                 hios_vfs_service_fail(page, -1009);
             }
             last_transport_sequence[client_index] = transport_sequence;
 
             hios_vfs_rpc_status_t rpc_status = HIOS_VFS_RPC_BAD_ENVELOPE;
-            if (page->request_state == HIOS_VFS_RPC_REQUEST_TIMED_OUT ||
-                (int64_t)(now_ticks - page->request_deadline_ticks) >= 0) {
+            if ((int64_t)(now_ticks - page->request_deadline_ticks) >= 0) {
                 rpc_status = HIOS_VFS_RPC_TIMEOUT;
             } else {
                 __asm__ volatile("mfence" ::: "memory");
@@ -440,7 +432,7 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
                     &page->request, &page->response);
                 /* A dispatch may finish after the caller's deadline. It has
                  * consumed authority and is not safe to retry: quarantine. */
-                if ((int64_t)(hios_vfs_service_read_tsc() -
+                if ((int64_t)(hios_supervisor_child_read_tsc() -
                               page->request_deadline_ticks) >= 0)
                     rpc_status = HIOS_VFS_RPC_TIMEOUT;
             }
@@ -448,7 +440,7 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
             page->transport_status = (int32_t)rpc_status;
             page->response_generation = (uint64_t)generation;
             page->response_sequence = transport_sequence;
-            page->response_ticks = hios_vfs_service_read_tsc();
+            page->response_ticks = hios_supervisor_child_read_tsc();
             shared[0]->legacy[6] = UINT64_C(0x400000000) |
                 ((uint64_t)(request_counts[0] + (client_index == 0u)) << 16) |
                 (uint64_t)(request_counts[1] + (client_index == 1u));
