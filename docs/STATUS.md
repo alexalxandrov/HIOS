@@ -1,3 +1,18 @@
+## 2026-12-31 — owner-approved asynchronous VFS RPC prototype; FS-09 remains PARTIAL
+
+The owner approved a bounded asynchronous request/reply contract for VFS/FS/Block. A prototype now uses a request Notification with distinct client badges and a separate response Notification object for each client. Each shared-page request carries service generation, transport sequence and a TSC deadline. Clients publish with Signal and wait with bounded Poll/Yield; servers validate generation/sequence/deadline and publish response metadata before signaling.
+
+A timeout, stale badge, stale generation/sequence or late response quarantines the shared page and poisons the client. Deadline expiry is not cancellation: no page, session, endpoint capability, file handle or mapping may be reused solely because a timer expired. Supervisor fault transition and controlled teardown must stop the owner TCB, revoke endpoint descendants, retire server-owned handles and invalidate the service generation before a fresh grant.
+
+- Feature branch: `feature/fs09-async-rpc-contract-20261231`, based on frozen main baseline `39baddd5285347d0528154bbf57c82c2f459ec24`.
+- Storage Host Core [#52935843657](https://github.com/alexalxandrov/HIOS/actions/runs/52935843657): **PASS** on exact source SHA `06c8bbb1ff29e1b2b82623ee1a97b6a00d5c1a1e`; async seL4 adapter tests, strict warnings, ASan/UBSan, CMake/CTest and parser fuzz smoke all passed.
+- Subsequent child TSC consolidation and request-state tightening at `2612eebbbc02ec2c47066ccdb2e1ba5612a5a1e0` awaits exact-head QEMU/OVMF.
+- The implementation still uses a fixed two-client finite integration harness. Persistent dynamically joinable VFS, Process Manager application launch, per-app dynamic grants, graphical File Manager, package transactions and a complete installed image remain incomplete.
+
+**FS-09 remains PARTIAL. FS-10 remains NOT COMPLETE.** The independent line-by-line audit has not been signed off; physical Target 001, DMA/IOMMU/interrupt-remapping, Secure Boot/signed updates and full release qualification are not established by hosted tests.
+
+---
+
 ## 2026-12-30 — owner architecture decisions: ADR-0002 and ADR-0006 ACCEPTED at direction level
 
 - The project owner accepted [ADR-0002](adr/0002-native-abi-ipc.md) as the HIOS-owned Native ABI / typed IPC / capability-authority architectural direction. Public ABI details, IPC wire formats, process/runtime contracts, timer/IRQ ownership and other detailed mechanisms remain open specifications.
