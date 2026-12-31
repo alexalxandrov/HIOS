@@ -123,6 +123,8 @@ static void hios_service_report(seL4_Word role, seL4_Word generation,
 
 static int hios_service_vfs_rpc_client_test(uint64_t expected_page_cookie);
 static int hios_service_vfs_rpc_client_done(void);
+static void hios_vfs_rpc_debug_marker(const char *marker);
+static int hios_service_vfs_rpc_client_done(void);
 
 
 /*
@@ -238,11 +240,8 @@ static int hios_service_file_manager_app_test(
                (size_t)source->name_length + 1u);
     }
     __atomic_thread_fence(__ATOMIC_RELEASE);
-    printf("HIOS_FILE_MANAGER_VFS_LIST_PASS entries=%" PRIu32
-           " path=%s truncated=%u\\n",
-           snapshot->entry_count, snapshot->current_path,
-           snapshot->truncated);
-    puts("HIOS_FILE_MANAGER_APP_STARTED isolated_tcb=1 own_vfs_session=1");
+    hios_vfs_rpc_debug_marker("HIOS_FILE_MANAGER_VFS_LIST_PASS entries=");
+    hios_vfs_rpc_debug_marker("HIOS_FILE_MANAGER_APP_STARTED isolated_tcb=1 own_vfs_session=1");
 
     if (hios_service_vfs_rpc_client_done() != 0)
         return -1240;
