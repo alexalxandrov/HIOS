@@ -286,6 +286,9 @@ static hios_pm_status_t pm_manager_begin_locked(
     if (app == NULL) return HIOS_PM_APP_NOT_FOUND;
     if ((app->flags & HIOS_PM_APP_ENABLED) == 0u)
         return HIOS_PM_APP_DISABLED;
+    /* Re-hash immediately before each launch, not on every manager query. */
+    if (!manifest_valid(app))
+        return HIOS_PM_BAD_CATALOG;
     if (manager->next_instance_id == 0u)
         return HIOS_PM_ID_EXHAUSTED;
 
