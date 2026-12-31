@@ -5,10 +5,32 @@ The project owner assigned ChatGPT GPT-6 as the available reviewer. This is an A
 - Immutable assignment baseline: `b79d382154677981e5ee42853df8c84082500dd1`; tree `856c7c63f1d97b1a408d3aa3662e6da2a1398b0c`.
 - Audit branch: `audit/fs10-ai-led-20261231`.
 - The 2026-12-30 266-candidate inventory is historical; it was refreshed against the exact baseline above to 273 candidates / 3,802,800 bytes.
-- Current recorded coverage is 10 complete-file manual reads / 1,931 lines. The PM-1 and core review checkpoint notes record exact line counts and blob SHAs; all statuses remain initial triage only.
+- The initial checkpoint count of 10 complete-file reads / 1,931 lines is historical; see the current exact-blob reconciliation below for the updated inventory totals.
 - FS-10 remains OPEN. No file has final security sign-off; owner acceptance and residual-risk disclosure remain mandatory.
 
 ---
+
+
+## 2026-12-31 — current immutable-baseline coverage reconciliation
+
+- **Baseline:** `b79d382154677981e5ee42853df8c84082500dd1`; tree `856c7c63f1d97b1a408d3aa3662e6da2a1398b0c`.
+- **Inventory:** `REPOSITORY-AUDIT-INVENTORY-FS10-B79D382-20261231.csv`, blob `02020f1b7bf9b2e34fad2f3d1f7818bf02d59abd`; 273 candidate files / 3,802,800 bytes.
+- **Complete-file review:** 56 unique files / 14,887 lines. This consists of 10 direct baseline reads (1,931 lines) plus 46 exact-blob carry-forward files (12,956 lines; 41 with no recorded finding and 5 with findings). The same file is never counted twice.
+- **Partial review:** 6 files / 7,834 explicitly inspected line ranges. This is the sum of inclusive ranges in the inventory, not the total length of those six files.
+- **Not reviewed:** 211 files. Therefore 62 of 273 candidates have at least some recorded review coverage; 211 remain without baseline review.
+- The previous 10-file / 1,931-line summary below is retained as a dated checkpoint snapshot, not the current total. Complete-file PASS 1 and byte-identical carry-forward statuses are initial review evidence only; they are not final security sign-off.
+- Additional partial review: `bootstrap/src/main.c:820-1160` at baseline blob `4a839d62f2e57f07312b64bb8b1f6eb4aada20ac`; 341 lines. See `FS10-BOOTSTRAP-CHILD-VSPACE-PARTIAL-REVIEW-20261231.md`. This updates the partial-line total only; `main.c` remains partial and no new finding is claimed.
+- Additional complete-file review: `bootstrap/child/payload.c`, blob `25707b627914c82f2a67e0fb5e60da864eee849f`, 1,083 lines. See `FS10-BOOTSTRAP-CHILD-PAYLOAD-REVIEW-20261231.md`. It corroborates existing IPC-001 (synchronous child→VFS Call) and opens no new finding; the file remains initial triage, not security sign-off.
+- Additional complete-file review: `bootstrap/child/hios_vfs_service.c`, blob `efe5827f356e7a5149eb95055ee81aa333d468c3`, 441 lines. See `FS10-VFS-SERVICE-LIFECYCLE-REVIEW-20261231.md`. It documents the fixed two-client/finite-loop implementation boundary for PM-3/PM-5; it opens no new security finding.
+- Additional complete-file review: `services/vfs/src/hios_vfs_rpc.c`, blob `e2d54a1183ace9d218727e9cecfe62800840b55b`, 874 inventory lines. See `FS10-VFS-RPC-AUTH-HANDLE-REVIEW-20261231.md`. It confirms badge+session authorization, generation-bound handle ownership, per-operation rights and replay rejection; the baseline only scopes by mount ID, while PR #165 adds per-app path-prefix enforcement. No new finding is opened.
+
+### Current finding disposition
+
+- **OPEN:** HIOS-AUDIT-IPC-001 (P2), HIOS-AUDIT-SOURCE-001 (P2), HIOS-FS10-PM-001 through PM-004 (P2).
+- **REMEDIATED / RETESTED for the bounded issue only:** HIOS-FS10-PM-005 (PR #151), HIOS-FS10-SUP-001 (PR #149), and HIOS-AUDIT-DOC-002 (documentation consistency correction).
+- No finding is owner-dispositioned. No file is marked `AUDIT COMPLETE`; FS-10 remains **OPEN**.
+- PR #134's asynchronous VFS transport remains a draft/unmerged change and is not credited as remediation of IPC-001. At its latest inspected head, QEMU, Storage Host Core, Python and hosted-refinement workflows passed; UEFI/OVMF was cancelled, so exact-head boot qualification is incomplete.
+- This work is an owner-directed AI-assisted self-review, not an independent third-party audit, certification or formal verification. No physical Target 001 qualification is claimed.
 
 ## 2026-12-31 — immutable-baseline AI-led review checkpoint 02 (Bootstrap, rollback, accounting, Supervisor)
 
