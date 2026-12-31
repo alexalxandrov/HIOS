@@ -3,6 +3,20 @@
 
 #include <string.h>
 
+static void manager_lock(const hios_pm_manager_t *manager)
+{
+    volatile uint8_t *lock = (volatile uint8_t *)&manager->access_lock;
+    while (__atomic_test_and_set(lock, __ATOMIC_ACQUIRE)) {
+        /* Process Manager critical sections are bounded and do not block. */
+    }
+}
+
+static void manager_unlock(const hios_pm_manager_t *manager)
+{
+    volatile uint8_t *lock = (volatile uint8_t *)&manager->access_lock;
+    __atomic_clear(lock, __ATOMIC_RELEASE);
+}
+
 static int ranges_overlap(const void *a_ptr, size_t a_bytes,
                           const void *b_ptr, size_t b_bytes)
 {
@@ -210,7 +224,7 @@ hios_pm_status_t hios_pm_manager_init(
     return HIOS_PM_OK;
 }
 
-hios_pm_status_t hios_pm_manager_begin(
+static hios_pm_status_t pm_manager_begin_locked(
     hios_pm_manager_t *manager,
     uint32_t app_id,
     uint64_t *instance_id_out,
@@ -302,7 +316,7 @@ static hios_pm_process_record_t *find_instance(
     return NULL;
 }
 
-hios_pm_status_t hios_pm_manager_reserve_resource(
+static hios_pm_status_t pm_manager_reserve_resource_locked(
     hios_pm_manager_t *manager,
     uint64_t instance_id,
     uint64_t generation,
@@ -333,7 +347,7 @@ hios_pm_status_t hios_pm_manager_reserve_resource(
     return HIOS_PM_OK;
 }
 
-hios_pm_status_t hios_pm_manager_release_resource(
+static hios_pm_status_t pm_manager_release_resource_locked(
     hios_pm_manager_t *manager,
     uint64_t instance_id,
     uint64_t generation,
@@ -402,7 +416,7 @@ static int transition_allowed(
     }
 }
 
-hios_pm_status_t hios_pm_manager_transition(
+static hios_pm_status_t pm_manager_transition_locked(
     hios_pm_manager_t *manager,
     uint64_t instance_id,
     uint64_t generation,
@@ -445,7 +459,7 @@ hios_pm_status_t hios_pm_manager_transition(
     return HIOS_PM_STALE_INSTANCE;
 }
 
-hios_pm_status_t hios_pm_manager_query(
+static hios_pm_status_t pm_manager_query_locked(
     const hios_pm_manager_t *manager,
     uint64_t instance_id,
     uint64_t generation,
@@ -474,6 +488,85 @@ hios_pm_status_t hios_pm_manager_query(
     }
     return HIOS_PM_STALE_INSTANCE;
 }
+
+
+/*
+ * Manager state and instance IDs are protected as one bounded critical
+ * section. Initialization remains an exclusive, pre-publication operation.
+ */
+hios_pm_status_t hios_pm_manager_begin(
+    hios_pm_manager_t *manager,
+    uint32_t app_id,
+    uint64_t *instance_id_out,
+    uint64_t *generation_out)
+{
+    if (manager == NULL) return HIOS_PM_BAD_ARGUMENT;
+    manager_lock(manager);
+    const hios_pm_status_t status = pm_manager_begin_locked(
+        manager, app_id, instance_id_out, generation_out);
+    manager_unlock(manager);
+    return status;
+}
+
+hios_pm_status_t hios_pm_manager_reserve_resource(
+    hios_pm_manager_t *manager,
+    uint64_t instance_id,
+    uint64_t generation,
+    size_t resource_kind,
+    hios_resource_word_t amount)
+{
+    if (manager == NULL) return HIOS_PM_BAD_ARGUMENT;
+    manager_lock(manager);
+    const hios_pm_status_t status = pm_manager_reserve_resource_locked(
+        manager, instance_id, generation, resource_kind, amount);
+    manager_unlock(manager);
+    return status;
+}
+
+hios_pm_status_t hios_pm_manager_release_resource(
+    hios_pm_manager_t *manager,
+    uint64_t instance_id,
+    uint64_t generation,
+    size_t resource_kind,
+    hios_resource_word_t amount)
+{
+    if (manager == NULL) return HIOS_PM_BAD_ARGUMENT;
+    manager_lock(manager);
+    const hios_pm_status_t status = pm_manager_release_resource_locked(
+        manager, instance_id, generation, resource_kind, amount);
+    manager_unlock(manager);
+    return status;
+}
+
+hios_pm_status_t hios_pm_manager_transition(
+    hios_pm_manager_t *manager,
+    uint64_t instance_id,
+    uint64_t generation,
+    hios_pm_process_state_t next_state,
+    int32_t failure_reason)
+{
+    if (manager == NULL) return HIOS_PM_BAD_ARGUMENT;
+    manager_lock(manager);
+    const hios_pm_status_t status = pm_manager_transition_locked(
+        manager, instance_id, generation, next_state, failure_reason);
+    manager_unlock(manager);
+    return status;
+}
+
+hios_pm_status_t hios_pm_manager_query(
+    const hios_pm_manager_t *manager,
+    uint64_t instance_id,
+    uint64_t generation,
+    hios_pm_process_record_t *record_out)
+{
+    if (manager == NULL) return HIOS_PM_BAD_ARGUMENT;
+    manager_lock(manager);
+    const hios_pm_status_t status = pm_manager_query_locked(
+        manager, instance_id, generation, record_out);
+    manager_unlock(manager);
+    return status;
+}
+
 
 const char *hios_pm_status_string(hios_pm_status_t status)
 {
