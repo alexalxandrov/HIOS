@@ -4,15 +4,37 @@ The project owner assigned ChatGPT GPT-6 as the available reviewer. This is an A
 
 - Immutable assignment baseline: `b79d382154677981e5ee42853df8c84082500dd1`; tree `856c7c63f1d97b1a408d3aa3662e6da2a1398b0c`.
 - Audit branch: `audit/fs10-ai-led-20261231`.
-- Previous 266-candidate inventory dated 2026-12-30 is historical and must be refreshed against the exact baseline above.
-- No file is counted as reviewed by this assignment yet. The existing historical coverage data is not transferred into the new baseline without blob/line-range verification.
+- The 2026-12-30 266-candidate inventory is historical; it was refreshed against the exact baseline above to 273 candidates / 3,802,800 bytes.
+- Current recorded coverage is 10 complete-file manual reads / 1,931 lines. The PM-1 and core review checkpoint notes record exact line counts and blob SHAs; all statuses remain initial triage only.
 - FS-10 remains OPEN. No file has final security sign-off; owner acceptance and residual-risk disclosure remain mandatory.
 
 ---
 
+## 2026-12-31 — immutable-baseline AI-led review checkpoint 02 (Bootstrap, rollback, accounting, Supervisor)
+
+- Owner-assigned reviewer: ChatGPT GPT-6. AI-assisted self-review only; not independent third-party assurance.
+- Baseline: `b79d382154677981e5ee42853df8c84082500dd1`; tree `856c7c63f1d97b1a408d3aa3662e6da2a1398b0c`.
+- Inventory: 273 executable/source/build/test/CI candidates, 3,802,800 bytes; exact blob SHA for each entry in `REPOSITORY-AUDIT-INVENTORY-FS10-B79D382-20261231.csv`.
+- Unique complete-file manual reads: 10 files / 1,931 lines (6 in PM-1 checkpoint; 4 new in this checkpoint). All are PASS 1 / TRIAGED only, not security sign-off.
+- New finding: HIOS-FS10-SUP-001 (P2), stale Supervisor event at queue head blocks progress after a service-generation restart. See `FS10-AI-LED-REVIEW-CORE-20261231.md` and `FS10-FINDINGS-20261231.md`.
+- Existing PM-001…PM-005 remain OPEN. No finding is FIX VERIFIED or OWNER-DISPOSITIONED; no file is AUDIT COMPLETE.
+- No static-analysis, fuzz, whole-system runtime, formal-proof, physical-target or external third-party audit is claimed. FS-10 remains OPEN.
+
+---
 # HIOS security audit coverage ledger
 
 Status: **AUDIT OPEN — no file has received final security sign-off**.
+
+## 2026-12-31 — immutable-baseline AI-led review checkpoint (PM-1)
+
+- Owner-assigned reviewer: ChatGPT GPT-6. This is an AI-assisted self-review, not independent third-party assurance or certification; the owner retains final acceptance authority.
+- Immutable baseline: `b79d382154677981e5ee42853df8c84082500dd1`; tree `856c7c63f1d97b1a408d3aa3662e6da2a1398b0c`.
+- Refreshed inventory: `REPOSITORY-AUDIT-INVENTORY-FS10-B79D382-20261231.csv`; 273 executable/source/build/test/CI candidates; 3,802,800 bytes; exact baseline blob SHA recorded for every row. All entries began `NOT REVIEWED`; six fully reviewed files are now `PASS 1 - manual read; no sign-off` with line counts.
+- Complete-file review coverage in this checkpoint: 6 files / 1,073 lines (Process Manager header and implementation, PM host tests, PM CI workflow, bootstrap CMake, and resource-accounting interface). No static-analysis/fuzz/physical-target claim is made.
+- Review note: `FS10-AI-LED-REVIEW-PM1-20261231.md`.
+- Open findings: HIOS-FS10-PM-001 (P2 registry immutability not enforced); PM-002 (P2 image digest only checked for nonzero, no byte-level comparison in PM-1); PM-003 (P2 resource quotas declarative metadata, not actual seL4 allocation enforcement); PM-004 (P2 manager operations not concurrency-safe); PM-005 (P3 image-range alias not covered by output-pointer overlap checks). No exploit is asserted; see the review note for exact locations and remediation requirements.
+- No file is `AUDIT COMPLETE`; repository-wide audit and FS-10 remain **OPEN**. Historical inventory and statuses are not promoted into this baseline without re-review.
+
 Baseline: `main` at merge commit `8629ecf2180567fa6b29f3b68477a88057b7cf85` (PR #40).
 Ledger created: 2026-12-24.
 
