@@ -245,7 +245,8 @@ static int hios_vfs_service_initialize(
     uint64_t fs_session,
     uint64_t mount_generation)
 {
-    (void)mount_generation;
+    if (mount_generation == 0u || mount_generation > UINT32_MAX)
+        return -43; /* session token has a 32-bit incarnation field */
     const hios_vfs_backend_ops_t *backend_ops = &hios_vfs_service_backend;
     void *backend_context = (void *)&hios_vfs_service_fixture;
     if (fs_session == 0u) {
@@ -274,10 +275,10 @@ static int hios_vfs_service_initialize(
     hios_vfs_service_session_table_t *sessions =
         (hios_vfs_service_session_table_t *)(workspace +
             hios_vfs_sessions_table_offset());
-    if (hios_vfs_rpc_server_init(
+    if (hios_vfs_rpc_server_init_incarnation(
             &hios_vfs_service_rpc,
             &hios_vfs_service_namespace,
-            scope_store) != HIOS_VFS_RPC_OK)
+            scope_store, (uint32_t)mount_generation) != HIOS_VFS_RPC_OK)
         return -41;
 
     hios_vfs_rpc_shared_page_t *page_slots[HIOS_VFS_SERVICE_SESSION_MAX_CLIENTS] = {0};
