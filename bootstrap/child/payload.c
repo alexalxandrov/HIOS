@@ -262,7 +262,7 @@ static int hios_service_file_manager_app_test(
     return 0;
 }
 
-__attribute__((noreturn, no_stack_protector))
+__attribute__((noreturn, no_stack_protector, noinline))
 static void hios_service_server(seL4_Word generation, seL4_Word flags)
 {
     const seL4_Word notification_tag = flags >> HIOS_SERVICE_NOTIFICATION_TAG_SHIFT;
