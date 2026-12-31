@@ -100,6 +100,8 @@ static int boot_desktop_ready;
 static int boot_keyboard_ready = -1;
 static int boot_pointer_ready = -1;
 static uint32_t boot_active_app_id;
+static hios_file_manager_snapshot_t boot_file_manager_snapshot;
+static int boot_file_manager_snapshot_valid;
 static int32_t pointer_x, pointer_y;
 static int64_t pointer_x_16_16, pointer_y_16_16;
 static int pointer_caps_lock, pointer_caps_key_down;
@@ -472,12 +474,54 @@ static int render_welcome_window(
     static const char *const home_lines[3] = {
         "GOP READY", "CPU SOFTWARE", "NO DEVICE CAPS"
     };
-    static const char *const files_titles[3] = {
-        "FILES", "VFS SERVICE", "STORAGE"
+    char files_title_text[3][64] = {
+        "EMPTY DIRECTORY", "NO ENTRIES", "VFS READY"
     };
-    static const char *const files_lines[3] = {
-        "PREVIEW MODE", "NOT CONNECTED", "NO FILE BACKEND"
+    char files_line_text[3][64] = {
+        "0 ITEMS", "PATH /", "READ-ONLY SCAN"
     };
+    char files_subtitle[112] = "VIRTUAL FILESYSTEM NOT CONNECTED";
+    const char *files_titles[3] = {
+        files_title_text[0], files_title_text[1], files_title_text[2]
+    };
+    const char *files_lines[3] = {
+        files_line_text[0], files_line_text[1], files_line_text[2]
+    };
+    if (boot_file_manager_snapshot_valid != 0) {
+        (void)snprintf(files_subtitle, sizeof(files_subtitle),
+                       "LIVE VFS: %.96s",
+                       boot_file_manager_snapshot.current_path);
+        for (size_t i = 0u; i < 3u; ++i) {
+            if (i < boot_file_manager_snapshot.entry_count) {
+                const hios_file_manager_snapshot_entry_t *entry =
+                    &boot_file_manager_snapshot.entries[i];
+                (void)snprintf(files_title_text[i],
+                               sizeof(files_title_text[i]), "%.28s",
+                               entry->name);
+                (void)snprintf(files_line_text[i],
+                               sizeof(files_line_text[i]), "%s %llu B",
+                               entry->node_type == HIOS_VFS_NODE_DIRECTORY
+                                   ? "DIR" : "FILE",
+                               (unsigned long long)entry->size);
+            } else if (boot_file_manager_snapshot.entry_count == 0u) {
+                (void)snprintf(files_title_text[i],
+                               sizeof(files_title_text[i]), "%s",
+                               i == 0u ? "EMPTY DIRECTORY" : "NO ENTRY");
+                (void)snprintf(files_line_text[i],
+                               sizeof(files_line_text[i]), "%s",
+                               i == 0u ? "0 ITEMS" : "VFS READY");
+            } else {
+                (void)snprintf(files_title_text[i],
+                               sizeof(files_title_text[i]), "%s",
+                               i == 2u && boot_file_manager_snapshot.truncated
+                                   ? "MORE ENTRIES" : "VFS READY");
+                (void)snprintf(files_line_text[i],
+                               sizeof(files_line_text[i]), "%s",
+                               i == 2u && boot_file_manager_snapshot.truncated
+                                   ? "LISTING TRUNCATED" : "ROOT DIRECTORY");
+            }
+        }
+    }
     static const char *const terminal_titles[3] = {
         "TERMINAL", "PROCESS", "SHELL"
     };
@@ -514,8 +558,13 @@ static int render_welcome_window(
     switch (boot_active_app_id) {
     case 1001u:
         window_title = "FILES";
-        headline = "FILES PREVIEW";
-        subtitle = "VIRTUAL FILESYSTEM NOT CONNECTED";
+        if (boot_file_manager_snapshot_valid != 0) {
+            headline = "FILE MANAGER";
+            subtitle = files_subtitle;
+        } else {
+            headline = "FILES PREVIEW";
+            subtitle = "VIRTUAL FILESYSTEM NOT CONNECTED";
+        }
         card_titles = files_titles;
         card_lines = files_lines;
         break;
@@ -622,7 +671,11 @@ static int render_welcome_window(
         input_status = "KEYBOARD READY MOUSE UNAVAILABLE";
     }
     const char *footer = boot_active_app_id == 0u
-        ? input_status : "PREVIEW ONLY PRESS LAUNCHER TO RETURN";
+        ? input_status
+        : (boot_active_app_id == 1001u &&
+           boot_file_manager_snapshot_valid != 0
+            ? "LIVE VFS LISTING  •  ROOT-OWNED DISPLAY"
+            : "PREVIEW ONLY PRESS LAUNCHER TO RETURN");
     if (draw_scaled_text(
             &screen_surface, footer,
             left, y + (int32_t)height - 28, 1u, muted) != 0)
@@ -1218,8 +1271,54 @@ static int set_active_app_preview(uint32_t app_id, uint32_t dock_id)
     menubar.active_app_id = app_id;
     menubar.active_app_label_length = (uint16_t)label_length;
     boot_active_app_id = app_id;
-    printf("HIOS_APP_PREVIEW_OPEN app_id=%u dock_id=%u backend=preview\n",
-           (unsigned)app_id, (unsigned)dock_id);
+    printf("HIOS_APP_PREVIEW_OPEN app_id=%u dock_id=%u backend=%s\n",
+           (unsigned)app_id, (unsigned)dock_id,
+           app_id == 1001u && boot_file_manager_snapshot_valid != 0
+               ? "live-vfs-file-manager" : "preview");
+    return 0;
+}
+
+int hios_desktop_boot_set_file_manager_snapshot(
+    const hios_file_manager_snapshot_t *snapshot)
+{
+    if (snapshot == NULL ||
+        snapshot->magic != HIOS_FILE_MANAGER_SNAPSHOT_MAGIC ||
+        snapshot->version != HIOS_FILE_MANAGER_SNAPSHOT_VERSION ||
+        snapshot->struct_size != sizeof(*snapshot) ||
+        snapshot->app_id == 0u || snapshot->instance_id == 0u ||
+        snapshot->generation == 0u ||
+        snapshot->entry_count > HIOS_FILE_MANAGER_SNAPSHOT_MAX_ENTRIES ||
+        snapshot->truncated > 1u ||
+        snapshot->rpc_status != 0 || snapshot->fs_status != 0 ||
+        snapshot->path_length == 0u ||
+        snapshot->path_length > HIOS_FILE_MANAGER_SNAPSHOT_PATH_BYTES ||
+        snapshot->current_path[0] != '/' ||
+        snapshot->current_path[snapshot->path_length] != '\\0')
+        return -1;
+    for (uint32_t i = 0u; i < snapshot->entry_count; ++i) {
+        const hios_file_manager_snapshot_entry_t *entry =
+            &snapshot->entries[i];
+        if (entry->name_length == 0u ||
+            entry->name_length >= HIOS_FILE_MANAGER_SNAPSHOT_NAME_BYTES ||
+            entry->name[entry->name_length] != '\\0' ||
+            (entry->node_type != HIOS_VFS_NODE_REGULAR &&
+             entry->node_type != HIOS_VFS_NODE_DIRECTORY) ||
+            memchr(entry->name, '/', entry->name_length) != NULL)
+            return -1;
+    }
+    memcpy(&boot_file_manager_snapshot, snapshot, sizeof(*snapshot));
+    boot_file_manager_snapshot_valid = 1;
+    boot_window_visible = 1;
+    boot_window_minimized = 0;
+    if (!boot_desktop_ready) {
+        boot_active_app_id = 1001u;
+        return 0;
+    }
+    if (set_active_app_preview(1001u, 2u) != 0)
+        return -1;
+    if (redraw_desktop() != 0)
+        return -1;
+    puts("HIOS_DESKTOP_FILES_LIVE snapshot_valid=1 root_mediated_display=1");
     return 0;
 }
 
