@@ -528,14 +528,17 @@ static void test_post_start_failure_is_recovered_and_next_transfer_runs(void)
     memset(&model, 0, sizeof(model));
     model.enabled = 1u;
     model.read_script[0] = 0x5au;
-    model.read_script_length = 1u;
+    model.read_script[1] = 0xa5u;
+    model.read_script_length = 2u;
     model.fail_data_read_once = 1;
     init_controller(&controller, &model);
 
-    uint8_t rx = 0u;
+    uint8_t failed_rx[2] = {0u, 0u};
     assert(hios_i2c_dw_pio_transfer(
-        &controller, 0x2cu, NULL, 0u, &rx, 1u) == HIOS_I2C_DW_IO_ERROR);
+        &controller, 0x2cu, NULL, 0u, failed_rx, 2u) == HIOS_I2C_DW_IO_ERROR);
     assert(model.abort_requests == 1u);
+    assert(model.commands[0] == HIOS_I2C_DW_CMD_READ);
+    assert(model.active == 0);
     assert(model.enabled == 0u);
     assert(model.active == 0);
     assert(controller.configured == 1u);
