@@ -365,7 +365,7 @@ hios_vfs_rpc_status_t hios_vfs_file_manager_read_selected(
         &file, &node, &fs_status);
     record_result(manager, rpc, fs_status);
     if (rpc != HIOS_VFS_RPC_OK || fs_status != HIOS_VFS_OK) return rpc;
-    if (node.size > SIZE_MAX || node.size > destination_capacity) {
+    if (node.size > (uint64_t)((size_t)-1) || node.size > destination_capacity) {
         hios_vfs_status_t close_status = HIOS_VFS_IO_ERROR;
         const hios_vfs_rpc_status_t close_rpc =
             hios_vfs_rpc_client_close(manager->client, file, &close_status);
