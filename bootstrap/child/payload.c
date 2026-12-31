@@ -198,6 +198,8 @@ static int hios_file_manager_snapshot_refresh(
     if (path_length == 0u ||
         path_length > HIOS_FILE_MANAGER_SNAPSHOT_PATH_BYTES)
         return -1;
+    char saved_path[HIOS_FILE_MANAGER_SNAPSHOT_PATH_BYTES + 1u] = {0};
+    memcpy(saved_path, current_path, path_length + 1u);
     memset(snapshot, 0, sizeof(*snapshot));
     snapshot->magic = HIOS_FILE_MANAGER_SNAPSHOT_MAGIC;
     snapshot->version = HIOS_FILE_MANAGER_SNAPSHOT_VERSION;
@@ -206,7 +208,7 @@ static int hios_file_manager_snapshot_refresh(
     snapshot->instance_id = instance_id;
     snapshot->generation = generation;
     snapshot->path_length = (uint32_t)path_length;
-    memcpy(snapshot->current_path, current_path, path_length + 1u);
+    memcpy(snapshot->current_path, saved_path, path_length + 1u);
 
     hios_vfs_rpc_dir_t directory = 0u;
     hios_vfs_node_t directory_node = {0};
@@ -325,9 +327,14 @@ static int hios_file_manager_handle_command(
             mailbox->fs_status = (int32_t)HIOS_VFS_BAD_ARGUMENT;
             return -1;
         }
-        return hios_file_manager_snapshot_refresh(
-            client, snapshot, app_id, instance_id, generation,
-            snapshot->current_path);
+        if (hios_file_manager_snapshot_refresh(
+                client, snapshot, app_id, instance_id, generation,
+                snapshot->current_path) != 0) {
+            mailbox->rpc_status = snapshot->rpc_status;
+            mailbox->fs_status = snapshot->fs_status;
+            return -1;
+        }
+        return 0;
     }
 
     if (opcode == HIOS_FILE_MANAGER_COMMAND_PARENT) {
@@ -344,8 +351,13 @@ static int hios_file_manager_handle_command(
             mailbox->fs_status = (int32_t)HIOS_VFS_INVALID_PATH;
             return -1;
         }
-        return hios_file_manager_snapshot_refresh(
-            client, snapshot, app_id, instance_id, generation, parent);
+        if (hios_file_manager_snapshot_refresh(
+                client, snapshot, app_id, instance_id, generation, parent) != 0) {
+            mailbox->rpc_status = snapshot->rpc_status;
+            mailbox->fs_status = snapshot->fs_status;
+            return -1;
+        }
+        return 0;
     }
 
     if (selected_index >= snapshot->entry_count || payload_length != 0u) {
@@ -369,8 +381,14 @@ static int hios_file_manager_handle_command(
             mailbox->fs_status = (int32_t)HIOS_VFS_NOT_DIRECTORY;
             return 0;
         }
-        return hios_file_manager_snapshot_refresh(
-            client, snapshot, app_id, instance_id, generation, selected_path);
+        if (hios_file_manager_snapshot_refresh(
+                client, snapshot, app_id, instance_id, generation,
+                selected_path) != 0) {
+            mailbox->rpc_status = snapshot->rpc_status;
+            mailbox->fs_status = snapshot->fs_status;
+            return -1;
+        }
+        return 0;
     }
 
     if (opcode == HIOS_FILE_MANAGER_COMMAND_READ) {
@@ -607,7 +625,6 @@ static int hios_service_file_manager_app_test(
             mailbox->fs_status = (int32_t)HIOS_VFS_BAD_ARGUMENT;
             __atomic_store_n((uint64_t *)&mailbox->response_sequence,
                              request_sequence, __ATOMIC_RELEASE);
-            last_completed_sequence = request_sequence;
             continue;
         }
         int exit_requested = 0;
