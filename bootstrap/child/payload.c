@@ -299,11 +299,11 @@ static int hios_file_manager_handle_command(
                 snapshot->current_path, snapshot->path_length,
                 entry->name, entry->name_length, selected) != 0)
             goto bad_command;
+        const size_t selected_length = snapshot->path_length +
+            (snapshot->path_length > 1u) + entry->name_length;
         if (op == HIOS_FILE_MANAGER_COMMAND_ENTER) {
             if (entry->node_type != HIOS_FILE_MANAGER_NODE_DIRECTORY)
                 goto bad_command;
-            const size_t selected_length = snapshot->path_length +
-                (snapshot->path_length > 1u) + entry->name_length;
             if (hios_file_manager_snapshot_refresh(
                     client, snapshot, app_id, instance_id, generation,
                     selected, selected_length) != 0) goto refresh_failed;
