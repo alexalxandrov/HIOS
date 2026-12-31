@@ -357,7 +357,7 @@ static int hios_vfs_service_handle_join(
         (scope_length + sizeof(seL4_Word) - 1u) / sizeof(seL4_Word);
     if (client_badge == 0u ||
         page_slot >= HIOS_VFS_SERVICE_CLIENTS ||
-        rights == 0u || (rights & ~HIOS_VFS_RPC_RIGHT_MASK) != 0u ||
+        rights == 0u || (rights & ~HIOS_VFS_RPC_RIGHT_ALL) != 0u ||
         scope_length == 0u ||
         scope_length > HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES ||
         seL4_MessageInfo_get_length(info) !=
@@ -371,7 +371,7 @@ static int hios_vfs_service_handle_join(
     memset(scope_path, 0, sizeof(scope_path));
     memcpy(scope_path, &ipc->msg[5], scope_length);
     if (scope_path[0] != '/' ||
-        memchr(scope_path, '\\0', scope_length) != NULL) {
+        memchr(scope_path, '\0', scope_length) != NULL) {
         hios_vfs_service_reply_control(
             HIOS_VFS_SERVICE_SESSION_BAD_ARGUMENT, 0u, 0u, 0u);
         return -3;
