@@ -256,8 +256,8 @@ static int hios_file_manager_handle_command(
 {
     const uint32_t op = mailbox->opcode;
     const uint32_t index = mailbox->selected_index;
+    const uint32_t payload_length = mailbox->payload_length;
     mailbox->bytes_transferred = 0u;
-    mailbox->payload_length = 0u;
     mailbox->rpc_status = HIOS_VFS_RPC_OK;
     mailbox->fs_status = HIOS_VFS_OK;
     *exit_requested = 0;
@@ -268,7 +268,7 @@ static int hios_file_manager_handle_command(
         mailbox->generation != generation ||
         op < HIOS_FILE_MANAGER_COMMAND_REFRESH ||
         op > HIOS_FILE_MANAGER_COMMAND_EXIT ||
-        mailbox->payload_length > HIOS_FILE_MANAGER_COMMAND_PAYLOAD_BYTES)
+        payload_length > HIOS_FILE_MANAGER_COMMAND_PAYLOAD_BYTES)
         goto bad_command;
 
     if (op == HIOS_FILE_MANAGER_COMMAND_EXIT) {
@@ -280,7 +280,7 @@ static int hios_file_manager_handle_command(
     if (op == HIOS_FILE_MANAGER_COMMAND_PARENT) {
         char parent[HIOS_FILE_MANAGER_SNAPSHOT_PATH_BYTES + 1u];
         size_t n = snapshot->path_length;
-        if (mailbox->payload_length != 0u || n == 0u ||
+        if (payload_length != 0u || n == 0u ||
             n > HIOS_FILE_MANAGER_SNAPSHOT_PATH_BYTES)
             goto bad_command;
         memcpy(parent, snapshot->current_path, n + 1u);
@@ -294,7 +294,7 @@ static int hios_file_manager_handle_command(
                 parent) != 0) goto refresh_failed;
         return 0;
     }
-    if (index >= snapshot->entry_count || mailbox->payload_length != 0u)
+    if (index >= snapshot->entry_count || payload_length != 0u)
         goto bad_command;
 
     {
@@ -351,7 +351,7 @@ bad_command:
     mailbox->fs_status = HIOS_VFS_BAD_ARGUMENT;
     return -1;
 refresh_current:
-    if (mailbox->payload_length != 0u) goto bad_command;
+    if (payload_length != 0u) goto bad_command;
     if (hios_file_manager_snapshot_refresh(
             client, snapshot, app_id, instance_id, generation,
             snapshot->current_path) != 0) goto refresh_failed;
