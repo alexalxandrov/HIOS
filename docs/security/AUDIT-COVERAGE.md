@@ -26,8 +26,8 @@ The project owner assigned ChatGPT GPT-6 as the available reviewer. This is an A
 
 ### Current finding disposition
 
-- **OPEN:** HIOS-AUDIT-IPC-001 (P2), HIOS-AUDIT-SOURCE-001 (P2), HIOS-FS10-PM-001 through PM-003 (P2).
-- **REMEDIATED / RETESTED:** HIOS-FS10-PM-004 (bounded metadata-manager concurrency; PR #166; strict C11 and ASan/UBSan contention workflows #53012316737 and #53012357250).
+- **OPEN:** HIOS-AUDIT-IPC-001 (P2), HIOS-AUDIT-SOURCE-001 (P2), HIOS-FS10-PM-002 and PM-003 (P2).
+- **REMEDIATED / RETESTED:** HIOS-FS10-PM-001 (external source-registry mutation path; PR #168; strict C11 + ASan/UBSan #53013984639, Python #53013984648, QEMU #53013984666, OVMF #53013984665); HIOS-FS10-PM-004 (bounded metadata-manager concurrency; PR #166; strict C11 and ASan/UBSan contention workflows #53012316737 and #53012357250).
 - **REMEDIATED / RETESTED for the bounded issue only:** HIOS-FS10-PM-005 (PR #151), HIOS-FS10-SUP-001 (PR #149), and HIOS-AUDIT-DOC-002 (documentation consistency correction).
 - No finding is owner-dispositioned. No file is marked `AUDIT COMPLETE`; FS-10 remains **OPEN**.
 - PR #134's asynchronous VFS transport remains a draft/unmerged change and is not credited as remediation of IPC-001. At its latest inspected head, QEMU, Storage Host Core, Python and hosted-refinement workflows passed; UEFI/OVMF was cancelled, so exact-head boot qualification is incomplete.
