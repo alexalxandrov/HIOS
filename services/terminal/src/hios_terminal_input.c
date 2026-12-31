@@ -80,7 +80,10 @@ hios_terminal_editor_status_t hios_terminal_line_editor_feed(
  if(e==NULL||event==NULL||action==NULL) return HIOS_TERMINAL_EDITOR_BAD_ARGUMENT;
  *action=0u;
  if(e->length>=HIOS_TERMINAL_LINE_CAPACITY||e->cursor>e->length||e->submitted!=0u||
-    e->history_count>HIOS_TERMINAL_HISTORY_DEPTH||e->line[e->length]!='\0')
+    e->history_count>HIOS_TERMINAL_HISTORY_DEPTH||
+    e->history_next>=HIOS_TERMINAL_HISTORY_DEPTH||
+    (e->history_position!=UINT8_MAX&&e->history_position>=e->history_count)||
+    e->line[e->length]!='\\0')
   return HIOS_TERMINAL_EDITOR_BAD_ARGUMENT;
  if(event->flags!=0u) return HIOS_TERMINAL_EDITOR_BAD_EVENT;
  if(event->type==HIOS_INPUT_EVENT_TEXT) {
@@ -129,6 +132,9 @@ hios_terminal_editor_status_t hios_terminal_line_editor_take_line(
  if(e==NULL||dst==NULL||length==NULL) return HIOS_TERMINAL_EDITOR_BAD_ARGUMENT;
  if(e->submitted==0u) return HIOS_TERMINAL_EDITOR_NOT_SUBMITTED;
  if(e->submitted!=1u||e->submitted_length>=HIOS_TERMINAL_LINE_CAPACITY||
+    e->submitted_line[e->submitted_length]!='\\0'||
+    e->history_next>=HIOS_TERMINAL_HISTORY_DEPTH||
+    e->history_count>HIOS_TERMINAL_HISTORY_DEPTH) return HIOS_TERMINAL_EDITOR_BAD_ARGUMENT;
     e->submitted_line[e->submitted_length]!='\0') return HIOS_TERMINAL_EDITOR_BAD_ARGUMENT;
  if(cap<=e->submitted_length) return HIOS_TERMINAL_EDITOR_BUFFER_TOO_SMALL;
  memcpy(dst,e->submitted_line,e->submitted_length+1u); *length=e->submitted_length;

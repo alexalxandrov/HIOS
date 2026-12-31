@@ -55,6 +55,28 @@ int main(void) {
  CHECK(strcmp(e.line,"dr")==0);
  CHECK(key_event(&e,0x4au,&action)==HIOS_TERMINAL_EDITOR_OK && e.cursor==0u);
  CHECK(key_event(&e,0x4du,&action)==HIOS_TERMINAL_EDITOR_OK && e.cursor==2u);
+ /* Corrupted editor metadata must fail closed rather than index beyond history. */
+ {
+  hios_terminal_line_editor_t damaged=e;
+  damaged.history_next=HIOS_TERMINAL_HISTORY_DEPTH;
+  CHECK(text_event(&damaged,'x',&action)==HIOS_TERMINAL_EDITOR_BAD_ARGUMENT);
+  damaged=e; damaged.history_position=(uint8_t)(damaged.history_count+1u);
+  CHECK(text_event(&damaged,'x',&action)==HIOS_TERMINAL_EDITOR_BAD_ARGUMENT);
+  damaged=e; damaged.line[damaged.length]='X';
+  CHECK(text_event(&damaged,'x',&action)==HIOS_TERMINAL_EDITOR_BAD_ARGUMENT);
+ }
+ /* Invalid key-down state and overlong line input are bounded. */
+ {
+  hios_input_event_t bad; memset(&bad,0,sizeof(bad));
+  bad.type=HIOS_INPUT_EVENT_KEY; bad.data.key.usage=0x28u; bad.data.key.pressed=2u;
+  CHECK(hios_terminal_line_editor_feed(&e,&bad,&action)==HIOS_TERMINAL_EDITOR_BAD_EVENT);
+  hios_terminal_line_editor_init(&e);
+  for(size_t i=0u;i<HIOS_TERMINAL_LINE_CAPACITY-1u;i++)
+   CHECK(text_event(&e,'A',&action)==HIOS_TERMINAL_EDITOR_OK);
+  CHECK(e.length==HIOS_TERMINAL_LINE_CAPACITY-1u);
+  CHECK(text_event(&e,'B',&action)==HIOS_TERMINAL_EDITOR_LINE_FULL);
+  CHECK(e.line[e.length]=='\\0');
+ }
  puts("HIOS_TERMINAL_INPUT_TESTS_PASSED");
  printf("HIOS_TERMINAL_INPUT_CHECKS=%u\n",checks);
  return 0;
