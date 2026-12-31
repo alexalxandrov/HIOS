@@ -11,6 +11,10 @@ The following implementations are present on current `main` and were re-read at 
 - **HIOS-AUDIT-GFX-001 (Low):** popover `item_count` bound is checked in `controller_validate()` before indexing; current test mutates the public model above MAX and verifies fail-closed output handling. Remains OPEN pending independent review.
 - **HIOS-AUDIT-INPUT-001 (Medium):** bounded ABORT/disable/idle recovery is present in `hios_input_i2c_dw.c`; synthetic model test injects post-START DATA_CMD read failure and verifies a subsequent request. Remains OPEN pending independent source review, expanded fault matrix, and physical controller validation. The model cannot prove electrical bus recovery or real MMIO behavior.
 
+## New finding from the 2026-12-31 self-review
+
+- **HIOS-AUDIT-PATCH-ROOT-001 — Low — OPEN.** `tools/apply_sel4_x64_execute_patch.py` reads and writes fixed relative paths without rejecting symlink path components or proving resolved targets are beneath the supplied root. A malicious seL4 checkout can redirect writes outside that directory. Remediation proposed in [PR #135](https://github.com/alexalxandrov/HIOS/pull/135), currently open/unmerged; tests and CI are pending. Do not mark FIX VERIFIED.
+
 ## Additional checkpoint state
 
 - Historical findings are carried forward from the fixed `39baddd...` audit baseline; exact current code blob SHA and coverage are recorded in `FS10-AUDIT-COVERAGE.csv`.
@@ -145,4 +149,4 @@ The existing 17 IDs in AUDIT-COVERAGE.md remain in the register with their origi
 
 ## Severity totals
 
-For 26 records (17 historical plus 9 current-run): Critical 0; High 0; Medium 14; Low 12. The zero Critical/High count applies only to reviewed evidence; 198 candidate files remain NOT REVIEWED.
+For 27 records (17 historical plus 9 current-run): Critical 0; High 0; Medium 14; Low 12. The zero Critical/High count applies only to reviewed evidence; 198 candidate files remain NOT REVIEWED.
