@@ -3601,7 +3601,7 @@ static int service_set_dependencies(hios_service_context_t *ctx)
     const uint64_t tcb_delete_dependency = ctx->tcb_delete_token == 0 ? 0 :
         HIOS_ROLLBACK_DEPENDENCY(ctx->tcb_delete_token);
     uint64_t child_slot_dependencies = 0;
-    for (size_t i = 0; i < 9; ++i) {
+    for (size_t i = 0; i < 10; ++i) {
         if (ctx->child_slot_tokens[i] != 0) {
             child_slot_dependencies |=
                 HIOS_ROLLBACK_DEPENDENCY(ctx->child_slot_tokens[i]);
