@@ -65,6 +65,16 @@ The manager checks output pointers against the manager and registry structs and 
 
 **Required remediation:** reject output ranges that overlap any registered image or other immutable manifest-backed region, or replace pointer-output APIs with value-returning/caller-owned result storage outside protected ranges.
 
+## Incremental follow-up after PM-2 — not a baseline rewrite
+
+PM-2 adds a build-bound image snapshot: the SHA-256 header is generated from the exact child ELF bytes that are embedded for the registered `VSpaceProbe`, and the launch path validates that registered image through the bounded ELF profile before loading. This mitigates accidental mismatch between the embedded bytes and the generated build identity for this fixed image. It does **not** make the PM-1 catalog API recompute/verify arbitrary manifest digests, and does not establish signed provenance or a general authenticated package loader. PM-002 therefore remains an architectural API limitation.
+
+PM-2 also adds per-instance numeric reservations in the metadata ledger before the single probe launch and releases those reservations after successful cleanup/revoke. The ledger is still not automatically derived from or enforced at every seL4 retype/map/unmap/delete site. PM-003 remains open until actual object allocation and cleanup are bound to the ledger across all paths.
+
+### PM-005 candidate remediation — PR #151 pending
+
+PR [#151](https://github.com/alexalxandrov/HIOS/pull/151) adds manifest-image range overlap checks to `hios_pm_manager_begin()` and `hios_pm_manager_query()`, with regression tests for output pointers aliasing the registered image. Its exact-head host tests and Python tests have passed; QEMU and UEFI/OVMF checks were still running at the time of this report. PM-005 stays OPEN until all required checks pass and the PR is merged. No remediation is claimed yet.
+
 ## Existing tests and limitations
 
 The host test suite exercises catalog validation, duplicate/disabled IDs, path-scope validation, quotas, pointer overlap against registry/manager structs, state transitions, stale generations, and fixed table capacity. It uses small synthetic byte arrays and arbitrary nonzero digest bytes; it does not prove ELF validity, digest correctness, seL4 object allocation, endpoint authority, real rollback, or concurrent use.
