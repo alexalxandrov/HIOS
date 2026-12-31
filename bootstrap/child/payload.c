@@ -129,77 +129,46 @@ static int hios_file_manager_writer_profile_test(void);
 
 
 
-static size_t hios_file_manager_bounded_length(const char *text, size_t capacity)
-{
-    size_t length = 0u;
-    if (text == NULL) return capacity;
-    while (length < capacity && text[length] != '\0') ++length;
-    return length;
-}
-
 static int hios_file_manager_child_path(
     const char *parent, const char *name, size_t name_length,
-    char *path_out, size_t path_capacity)
+    char *path, size_t capacity)
 {
-    if (parent == NULL || name == NULL || path_out == NULL ||
-        path_capacity == 0u || parent[0] != '/' ||
-        name_length == 0u || name_length > HIOS_VFS_MAX_NAME_BYTES ||
+    size_t parent_length = 0u;
+    if (parent == NULL || name == NULL || path == NULL ||
+        parent[0] != '/' || name_length == 0u ||
+        name_length >= HIOS_FILE_MANAGER_SNAPSHOT_NAME_BYTES ||
         (name_length == 1u && name[0] == '.') ||
         (name_length == 2u && name[0] == '.' && name[1] == '.'))
         return -1;
-    for (size_t i = 0u; i < name_length; ++i)
-        if (name[i] == '/' || name[i] == '\0') return -1;
-    const size_t parent_length = hios_file_manager_bounded_length(
-        parent, HIOS_FILE_MANAGER_SNAPSHOT_PATH_BYTES + 1u);
+    while (parent_length <= HIOS_FILE_MANAGER_SNAPSHOT_PATH_BYTES &&
+           parent[parent_length] != '\0') ++parent_length;
     if (parent_length == 0u ||
-        parent_length > HIOS_FILE_MANAGER_SNAPSHOT_PATH_BYTES)
+        parent_length > HIOS_FILE_MANAGER_SNAPSHOT_PATH_BYTES ||
+        parent_length + (parent_length > 1u) + name_length >= capacity)
         return -1;
-    const size_t separator = parent_length == 1u ? 0u : 1u;
-    if (parent_length + separator + name_length >= path_capacity)
-        return -1;
-    memcpy(path_out, parent, parent_length);
-    size_t cursor = parent_length;
-    if (separator != 0u) path_out[cursor++] = '/';
-    memcpy(path_out + cursor, name, name_length);
-    path_out[cursor + name_length] = '\0';
-    return 0;
-}
-
-static int hios_file_manager_parent_path(char *path)
-{
-    if (path == NULL || path[0] != '/') return -1;
-    size_t length = hios_file_manager_bounded_length(
-        path, HIOS_FILE_MANAGER_SNAPSHOT_PATH_BYTES + 1u);
-    if (length == 0u || length > HIOS_FILE_MANAGER_SNAPSHOT_PATH_BYTES)
-        return -1;
-    if (length == 1u) return 0;
-    size_t slash = length - 1u;
-    while (slash > 0u && path[slash] != '/') --slash;
-    if (slash == 0u) {
-        path[1] = '\0';
-    } else {
-        path[slash] = '\0';
-    }
+    for (size_t i = 0u; i < name_length; ++i)
+        if (name[i] == '\0' || name[i] == '/') return -1;
+    memcpy(path, parent, parent_length);
+    size_t offset = parent_length;
+    if (parent_length > 1u) path[offset++] = '/';
+    memcpy(path + offset, name, name_length);
+    path[offset + name_length] = '\0';
     return 0;
 }
 
 static int hios_file_manager_snapshot_refresh(
-    hios_vfs_rpc_client_t *client,
-    hios_file_manager_snapshot_t *snapshot,
+    hios_vfs_rpc_client_t *client, hios_file_manager_snapshot_t *snapshot,
     uint32_t app_id, uint64_t instance_id, uint64_t generation,
-    const char *current_path)
+    const char *path)
 {
-    if (client == NULL || snapshot == NULL || app_id == 0u ||
-        instance_id == 0u || generation == 0u || current_path == NULL ||
-        current_path[0] != '/')
+    size_t length = 0u;
+    char saved[HIOS_FILE_MANAGER_SNAPSHOT_PATH_BYTES + 1u];
+    if (path == NULL || path[0] != '/') return -1;
+    while (length <= HIOS_FILE_MANAGER_SNAPSHOT_PATH_BYTES &&
+           path[length] != '\0') ++length;
+    if (length == 0u || length > HIOS_FILE_MANAGER_SNAPSHOT_PATH_BYTES)
         return -1;
-    const size_t path_length = hios_file_manager_bounded_length(
-        current_path, HIOS_FILE_MANAGER_SNAPSHOT_PATH_BYTES + 1u);
-    if (path_length == 0u ||
-        path_length > HIOS_FILE_MANAGER_SNAPSHOT_PATH_BYTES)
-        return -1;
-    char saved_path[HIOS_FILE_MANAGER_SNAPSHOT_PATH_BYTES + 1u] = {0};
-    memcpy(saved_path, current_path, path_length + 1u);
+    memcpy(saved, path, length + 1u);
     memset(snapshot, 0, sizeof(*snapshot));
     snapshot->magic = HIOS_FILE_MANAGER_SNAPSHOT_MAGIC;
     snapshot->version = HIOS_FILE_MANAGER_SNAPSHOT_VERSION;
@@ -207,82 +176,75 @@ static int hios_file_manager_snapshot_refresh(
     snapshot->app_id = app_id;
     snapshot->instance_id = instance_id;
     snapshot->generation = generation;
-    snapshot->path_length = (uint32_t)path_length;
-    memcpy(snapshot->current_path, saved_path, path_length + 1u);
+    snapshot->path_length = (uint32_t)length;
+    memcpy(snapshot->current_path, saved, length + 1u);
 
-    hios_vfs_rpc_dir_t directory = 0u;
-    hios_vfs_node_t directory_node = {0};
-    hios_vfs_status_t fs_status = HIOS_VFS_IO_ERROR;
-    hios_vfs_rpc_status_t rpc_status = hios_vfs_rpc_client_opendir(
-        client, current_path, path_length,
-        &directory, &directory_node, &fs_status);
-    if (rpc_status != HIOS_VFS_RPC_OK || fs_status != HIOS_VFS_OK ||
-        directory_node.type != HIOS_VFS_NODE_DIRECTORY) {
-        snapshot->rpc_status = (int32_t)rpc_status;
-        snapshot->fs_status = (int32_t)fs_status;
-        return -1;
-    }
+    hios_vfs_rpc_dir_t dir = 0u;
+    hios_vfs_node_t node = {0};
+    hios_vfs_status_t fs = HIOS_VFS_IO_ERROR;
+    hios_vfs_rpc_status_t rpc = hios_vfs_rpc_client_opendir(
+        client, saved, length, &dir, &node, &fs);
+    if (rpc != HIOS_VFS_RPC_OK || fs != HIOS_VFS_OK ||
+        node.type != HIOS_VFS_NODE_DIRECTORY) goto failed;
 
-    int enumeration_ok = 1;
     for (;;) {
         hios_vfs_dirent_t entry = {0};
-        fs_status = HIOS_VFS_IO_ERROR;
-        rpc_status = hios_vfs_rpc_client_readdir(
-            client, directory, &entry, &fs_status);
-        if (rpc_status != HIOS_VFS_RPC_OK) {
-            enumeration_ok = 0;
+        rpc = hios_vfs_rpc_client_readdir(client, dir, &entry, &fs);
+        if (rpc != HIOS_VFS_RPC_OK || fs == HIOS_VFS_END_OF_DIRECTORY)
             break;
-        }
-        if (fs_status == HIOS_VFS_END_OF_DIRECTORY) break;
-        if (fs_status != HIOS_VFS_OK) {
-            enumeration_ok = 0;
-            break;
-        }
+        if (fs != HIOS_VFS_OK) { rpc = HIOS_VFS_RPC_BAD_ARGUMENT; break; }
         if ((entry.name_length == 1u && entry.name[0] == '.') ||
             (entry.name_length == 2u && entry.name[0] == '.' &&
-             entry.name[1] == '.'))
-            continue;
+             entry.name[1] == '.')) continue;
         if (entry.name_length == 0u ||
-            entry.name_length > HIOS_VFS_MAX_NAME_BYTES ||
+            entry.name_length >= HIOS_FILE_MANAGER_SNAPSHOT_NAME_BYTES ||
             entry.name[entry.name_length] != '\0' ||
-            memchr(entry.name, '/', entry.name_length) != NULL ||
             (entry.type != HIOS_VFS_NODE_REGULAR &&
              entry.type != HIOS_VFS_NODE_DIRECTORY)) {
-            enumeration_ok = 0;
+            rpc = HIOS_VFS_RPC_BAD_ARGUMENT;
             break;
         }
+        for (uint16_t i = 0u; i < entry.name_length; ++i)
+            if (entry.name[i] == '/' || entry.name[i] == '\0')
+                rpc = HIOS_VFS_RPC_BAD_ARGUMENT;
+        if (rpc != HIOS_VFS_RPC_OK) break;
         if (snapshot->entry_count == HIOS_FILE_MANAGER_SNAPSHOT_MAX_ENTRIES) {
             snapshot->truncated = 1u;
             break;
         }
-        hios_file_manager_snapshot_entry_t *destination =
-            &snapshot->entries[snapshot->entry_count];
-        destination->name_length = entry.name_length;
-        destination->node_type = (uint16_t)entry.type;
-        destination->flags = entry.flags;
-        destination->size = entry.size;
-        memcpy(destination->name, entry.name,
-               (size_t)entry.name_length + 1u);
-        ++snapshot->entry_count;
+        hios_file_manager_snapshot_entry_t *dst =
+            &snapshot->entries[snapshot->entry_count++];
+        dst->name_length = entry.name_length;
+        dst->node_type = (uint16_t)entry.type;
+        dst->flags = entry.flags;
+        dst->size = entry.size;
+        memcpy(dst->name, entry.name, (size_t)entry.name_length + 1u);
     }
 
-    hios_vfs_status_t close_status = HIOS_VFS_IO_ERROR;
-    const hios_vfs_rpc_status_t close_rpc =
-        hios_vfs_rpc_client_closedir(client, directory, &close_status);
-    if (!enumeration_ok ||
-        (fs_status != HIOS_VFS_END_OF_DIRECTORY &&
-         snapshot->truncated == 0u) ||
-        close_rpc != HIOS_VFS_RPC_OK || close_status != HIOS_VFS_OK) {
-        snapshot->rpc_status = (int32_t)(
-            rpc_status != HIOS_VFS_RPC_OK ? rpc_status : close_rpc);
-        snapshot->fs_status = (int32_t)(
-            fs_status != HIOS_VFS_END_OF_DIRECTORY &&
-            fs_status != HIOS_VFS_OK ? fs_status : close_status);
-        return -1;
+    {
+        hios_vfs_status_t close_fs = HIOS_VFS_IO_ERROR;
+        const hios_vfs_rpc_status_t close_rpc =
+            hios_vfs_rpc_client_closedir(client, dir, &close_fs);
+        if ((rpc != HIOS_VFS_RPC_OK) ||
+            (fs != HIOS_VFS_END_OF_DIRECTORY &&
+             snapshot->truncated == 0u) ||
+            close_rpc != HIOS_VFS_RPC_OK || close_fs != HIOS_VFS_OK) {
+            snapshot->rpc_status = (int32_t)(
+                rpc != HIOS_VFS_RPC_OK ? rpc : close_rpc);
+            snapshot->fs_status = (int32_t)(
+                fs != HIOS_VFS_END_OF_DIRECTORY &&
+                fs != HIOS_VFS_OK ? fs : close_fs);
+            return -1;
+        }
     }
-    snapshot->rpc_status = (int32_t)HIOS_VFS_RPC_OK;
-    snapshot->fs_status = (int32_t)HIOS_VFS_OK;
+    snapshot->rpc_status = HIOS_VFS_RPC_OK;
+    snapshot->fs_status = HIOS_VFS_OK;
     return 0;
+
+failed:
+    snapshot->rpc_status = (int32_t)rpc;
+    snapshot->fs_status = (int32_t)fs;
+    return -1;
 }
 
 static int hios_file_manager_handle_command(
@@ -292,144 +254,111 @@ static int hios_file_manager_handle_command(
     uint32_t app_id, uint64_t instance_id, uint64_t generation,
     int *exit_requested)
 {
-    if (client == NULL || mailbox == NULL || snapshot == NULL ||
-        exit_requested == NULL)
-        return -1;
-    *exit_requested = 0;
-    const uint32_t opcode = mailbox->opcode;
-    const uint32_t selected_index = mailbox->selected_index;
-    const uint32_t payload_length = mailbox->payload_length;
+    const uint32_t op = mailbox->opcode;
+    const uint32_t index = mailbox->selected_index;
     mailbox->bytes_transferred = 0u;
-    mailbox->rpc_status = (int32_t)HIOS_VFS_RPC_OK;
-    mailbox->fs_status = (int32_t)HIOS_VFS_OK;
+    mailbox->payload_length = 0u;
+    mailbox->rpc_status = HIOS_VFS_RPC_OK;
+    mailbox->fs_status = HIOS_VFS_OK;
+    *exit_requested = 0;
     if (mailbox->magic != HIOS_FILE_MANAGER_COMMAND_MAGIC ||
         mailbox->version != HIOS_FILE_MANAGER_COMMAND_VERSION ||
-        mailbox->struct_size != sizeof(hios_file_manager_command_t) ||
-        mailbox->app_id != app_id ||
-        mailbox->instance_id != instance_id ||
+        mailbox->struct_size != sizeof(*mailbox) ||
+        mailbox->app_id != app_id || mailbox->instance_id != instance_id ||
         mailbox->generation != generation ||
-        payload_length > HIOS_FILE_MANAGER_COMMAND_PAYLOAD_BYTES ||
-        opcode < HIOS_FILE_MANAGER_COMMAND_REFRESH ||
-        opcode > HIOS_FILE_MANAGER_COMMAND_EXIT) {
-        mailbox->rpc_status = (int32_t)HIOS_VFS_RPC_BAD_ENVELOPE;
-        mailbox->fs_status = (int32_t)HIOS_VFS_BAD_ARGUMENT;
-        return -1;
-    }
+        op < HIOS_FILE_MANAGER_COMMAND_REFRESH ||
+        op > HIOS_FILE_MANAGER_COMMAND_EXIT ||
+        mailbox->payload_length > HIOS_FILE_MANAGER_COMMAND_PAYLOAD_BYTES)
+        goto bad_command;
 
-    if (opcode == HIOS_FILE_MANAGER_COMMAND_EXIT) {
+    if (op == HIOS_FILE_MANAGER_COMMAND_EXIT) {
         *exit_requested = 1;
         return 0;
     }
-
-    if (opcode == HIOS_FILE_MANAGER_COMMAND_REFRESH) {
-        if (payload_length != 0u) {
-            mailbox->rpc_status = (int32_t)HIOS_VFS_RPC_BAD_ARGUMENT;
-            mailbox->fs_status = (int32_t)HIOS_VFS_BAD_ARGUMENT;
-            return -1;
+    if (op == HIOS_FILE_MANAGER_COMMAND_REFRESH)
+        goto refresh_current;
+    if (op == HIOS_FILE_MANAGER_COMMAND_PARENT) {
+        char parent[HIOS_FILE_MANAGER_SNAPSHOT_PATH_BYTES + 1u];
+        size_t n = snapshot->path_length;
+        if (mailbox->payload_length != 0u || n == 0u ||
+            n > HIOS_FILE_MANAGER_SNAPSHOT_PATH_BYTES)
+            goto bad_command;
+        memcpy(parent, snapshot->current_path, n + 1u);
+        if (n > 1u) {
+            while (n > 1u && parent[n - 1u] != '/') --n;
+            if (n == 1u) parent[1] = '\0';
+            else parent[n - 1u] = '\0';
         }
         if (hios_file_manager_snapshot_refresh(
                 client, snapshot, app_id, instance_id, generation,
-                snapshot->current_path) != 0) {
-            mailbox->rpc_status = snapshot->rpc_status;
-            mailbox->fs_status = snapshot->fs_status;
-            return -1;
-        }
+                parent) != 0) goto refresh_failed;
         return 0;
     }
+    if (index >= snapshot->entry_count || mailbox->payload_length != 0u)
+        goto bad_command;
 
-    if (opcode == HIOS_FILE_MANAGER_COMMAND_PARENT) {
-        if (payload_length != 0u) {
-            mailbox->rpc_status = (int32_t)HIOS_VFS_RPC_BAD_ARGUMENT;
-            mailbox->fs_status = (int32_t)HIOS_VFS_BAD_ARGUMENT;
-            return -1;
-        }
-        char parent[HIOS_FILE_MANAGER_SNAPSHOT_PATH_BYTES + 1u] = {0};
-        memcpy(parent, snapshot->current_path,
-               (size_t)snapshot->path_length + 1u);
-        if (hios_file_manager_parent_path(parent) != 0) {
-            mailbox->rpc_status = (int32_t)HIOS_VFS_RPC_BAD_ARGUMENT;
-            mailbox->fs_status = (int32_t)HIOS_VFS_INVALID_PATH;
-            return -1;
-        }
-        if (hios_file_manager_snapshot_refresh(
-                client, snapshot, app_id, instance_id, generation, parent) != 0) {
-            mailbox->rpc_status = snapshot->rpc_status;
-            mailbox->fs_status = snapshot->fs_status;
-            return -1;
-        }
-        return 0;
-    }
-
-    if (selected_index >= snapshot->entry_count || payload_length != 0u) {
-        mailbox->rpc_status = (int32_t)HIOS_VFS_RPC_BAD_ARGUMENT;
-        mailbox->fs_status = (int32_t)HIOS_VFS_NOT_FOUND;
-        return -1;
-    }
-    const hios_file_manager_snapshot_entry_t *entry =
-        &snapshot->entries[selected_index];
-    char selected_path[HIOS_FILE_MANAGER_SNAPSHOT_PATH_BYTES + 1u] = {0};
-    if (hios_file_manager_child_path(
-            snapshot->current_path, entry->name, entry->name_length,
-            selected_path, sizeof(selected_path)) != 0) {
-        mailbox->rpc_status = (int32_t)HIOS_VFS_RPC_BAD_ARGUMENT;
-        mailbox->fs_status = (int32_t)HIOS_VFS_INVALID_PATH;
-        return -1;
-    }
-
-    if (opcode == HIOS_FILE_MANAGER_COMMAND_ENTER) {
-        if (entry->node_type != HIOS_FILE_MANAGER_NODE_DIRECTORY) {
-            mailbox->fs_status = (int32_t)HIOS_VFS_NOT_DIRECTORY;
+    {
+        const hios_file_manager_snapshot_entry_t *entry =
+            &snapshot->entries[index];
+        char selected[HIOS_FILE_MANAGER_SNAPSHOT_PATH_BYTES + 1u];
+        if (hios_file_manager_child_path(
+                snapshot->current_path, entry->name, entry->name_length,
+                selected, sizeof(selected)) != 0) goto bad_command;
+        if (op == HIOS_FILE_MANAGER_COMMAND_ENTER) {
+            if (entry->node_type != HIOS_FILE_MANAGER_NODE_DIRECTORY)
+                goto bad_command;
+            if (hios_file_manager_snapshot_refresh(
+                    client, snapshot, app_id, instance_id, generation,
+                    selected) != 0) goto refresh_failed;
             return 0;
         }
-        if (hios_file_manager_snapshot_refresh(
-                client, snapshot, app_id, instance_id, generation,
-                selected_path) != 0) {
-            mailbox->rpc_status = snapshot->rpc_status;
-            mailbox->fs_status = snapshot->fs_status;
-            return -1;
-        }
-        return 0;
-    }
-
-    if (opcode == HIOS_FILE_MANAGER_COMMAND_READ) {
-        if (entry->node_type != HIOS_FILE_MANAGER_NODE_REGULAR) {
-            mailbox->fs_status = (int32_t)HIOS_VFS_NOT_REGULAR;
+        if (op == HIOS_FILE_MANAGER_COMMAND_READ &&
+            entry->node_type == HIOS_FILE_MANAGER_NODE_REGULAR) {
+            hios_vfs_rpc_file_t file = 0u;
+            hios_vfs_node_t node = {0};
+            hios_vfs_status_t fs = HIOS_VFS_IO_ERROR;
+            hios_vfs_rpc_status_t rpc = hios_vfs_rpc_client_open(
+                client, selected, strlen(selected), HIOS_VFS_OPEN_READ,
+                &file, &node, &fs);
+            if (rpc != HIOS_VFS_RPC_OK || fs != HIOS_VFS_OK) {
+                mailbox->rpc_status = (int32_t)rpc;
+                mailbox->fs_status = (int32_t)fs;
+                return -1;
+            }
+            size_t bytes = 0u;
+            rpc = hios_vfs_rpc_client_read(
+                client, file, 0u, (void *)mailbox->payload,
+                HIOS_FILE_MANAGER_COMMAND_PAYLOAD_BYTES, &bytes, &fs);
+            hios_vfs_status_t close_fs = HIOS_VFS_IO_ERROR;
+            const hios_vfs_rpc_status_t close_rpc =
+                hios_vfs_rpc_client_close(client, file, &close_fs);
+            if (rpc != HIOS_VFS_RPC_OK || fs != HIOS_VFS_OK ||
+                close_rpc != HIOS_VFS_RPC_OK || close_fs != HIOS_VFS_OK ||
+                bytes > HIOS_FILE_MANAGER_COMMAND_PAYLOAD_BYTES) {
+                mailbox->rpc_status = (int32_t)(
+                    rpc != HIOS_VFS_RPC_OK ? rpc : close_rpc);
+                mailbox->fs_status = (int32_t)(
+                    fs != HIOS_VFS_OK ? fs : close_fs);
+                return -1;
+            }
+            mailbox->payload_length = (uint32_t)bytes;
+            mailbox->bytes_transferred = (uint32_t)bytes;
             return 0;
         }
-        hios_vfs_rpc_file_t file = 0u;
-        hios_vfs_node_t node = {0};
-        hios_vfs_status_t fs_status = HIOS_VFS_IO_ERROR;
-        hios_vfs_rpc_status_t rpc_status = hios_vfs_rpc_client_open(
-            client, selected_path, strlen(selected_path),
-            HIOS_VFS_OPEN_READ, &file, &node, &fs_status);
-        if (rpc_status != HIOS_VFS_RPC_OK || fs_status != HIOS_VFS_OK) {
-            mailbox->rpc_status = (int32_t)rpc_status;
-            mailbox->fs_status = (int32_t)fs_status;
-            return -1;
-        }
-        uint8_t data[HIOS_FILE_MANAGER_COMMAND_PAYLOAD_BYTES] = {0};
-        size_t bytes_read = 0u;
-        rpc_status = hios_vfs_rpc_client_read(
-            client, file, 0u, data, sizeof(data), &bytes_read, &fs_status);
-        hios_vfs_status_t close_status = HIOS_VFS_IO_ERROR;
-        const hios_vfs_rpc_status_t close_rpc =
-            hios_vfs_rpc_client_close(client, file, &close_status);
-        if (rpc_status != HIOS_VFS_RPC_OK || fs_status != HIOS_VFS_OK ||
-            close_rpc != HIOS_VFS_RPC_OK || close_status != HIOS_VFS_OK) {
-            mailbox->rpc_status = (int32_t)(
-                rpc_status != HIOS_VFS_RPC_OK ? rpc_status : close_rpc);
-            mailbox->fs_status = (int32_t)(
-                fs_status != HIOS_VFS_OK ? fs_status : close_status);
-            return -1;
-        }
-        memcpy((void *)mailbox->payload, data, bytes_read);
-        mailbox->payload_length = (uint32_t)bytes_read;
-        mailbox->bytes_transferred = (uint32_t)bytes_read;
-        return 0;
     }
-
-    mailbox->rpc_status = (int32_t)HIOS_VFS_RPC_BAD_ARGUMENT;
-    mailbox->fs_status = (int32_t)HIOS_VFS_UNSUPPORTED;
+bad_command:
+    mailbox->rpc_status = HIOS_VFS_RPC_BAD_ARGUMENT;
+    mailbox->fs_status = HIOS_VFS_BAD_ARGUMENT;
+    return -1;
+refresh_current:
+    if (mailbox->payload_length != 0u) goto bad_command;
+    if (hios_file_manager_snapshot_refresh(
+            client, snapshot, app_id, instance_id, generation,
+            snapshot->current_path) != 0) goto refresh_failed;
+    return 0;
+refresh_failed:
+    mailbox->rpc_status = snapshot->rpc_status;
+    mailbox->fs_status = snapshot->fs_status;
     return -1;
 }
 
