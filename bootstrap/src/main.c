@@ -5996,7 +5996,11 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             if (!expect_private_fault || fault_events != 0 ||
                 badge != HIOS_SERVICE_CLIENT_BADGE ||
                 fault_address != HIOS_VFS_SERVICE_PRIVATE_SNAPSHOT_VADDR ||
-                prefetch != 0 || !child_elf_instruction_pointer_is_rx(fault_ip)) {
+                prefetch != 0 || !child_elf_instruction_pointer_is_rx(
+                    hios_child_payload_elf_start,
+                    (size_t)(hios_child_payload_elf_end -
+                             hios_child_payload_elf_start),
+                    fault_ip)) {
                 puts("HIOS_SUPERVISOR_ERROR unexpected_or_invalid_fault_event");
                 HIOS_SERVICE_FAIL_CLEANUP();
             }
