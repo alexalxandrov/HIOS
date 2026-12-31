@@ -165,6 +165,7 @@ int main(void)
 {
     hios_vfs_namespace_t ns;
     hios_vfs_rpc_server_t server;
+    hios_vfs_rpc_scope_store_t scope_store;
     hios_vfs_mount_id_t mount_id = 0u;
     hios_vfs_rpc_session_t reader = 0u, second_reader = 0u, stat_only = 0u;
     hios_vfs_rpc_session_t scoped_reader = 0u, scoped_renamer = 0u;
@@ -177,8 +178,8 @@ int main(void)
     hios_vfs_namespace_init(&ns);
     CHECK(hios_vfs_namespace_mount(&ns, "/", 1u, &fixture_ops,
           &fixture, &mount_id) == HIOS_VFS_OK);
-    CHECK(hios_vfs_rpc_server_init(&server, &ns) == HIOS_VFS_RPC_OK);
-    CHECK(hios_vfs_rpc_server_init(NULL, &ns) == HIOS_VFS_RPC_BAD_ARGUMENT);
+    CHECK(hios_vfs_rpc_server_init(&server, &ns, &scope_store) == HIOS_VFS_RPC_OK);
+    CHECK(hios_vfs_rpc_server_init(NULL, &ns, &scope_store) == HIOS_VFS_RPC_BAD_ARGUMENT);
     CHECK(hios_vfs_rpc_grant_client(&server, 0u, HIOS_VFS_RPC_RIGHT_ALL,
           &reader) == HIOS_VFS_BAD_ARGUMENT);
     CHECK(hios_vfs_rpc_grant_client(&server, UINT64_C(0xdead),
@@ -472,6 +473,7 @@ int main(void)
     {
         hios_vfs_namespace_t rollover_ns;
         hios_vfs_rpc_server_t rollover_server;
+        hios_vfs_rpc_scope_store_t rollover_scope_store;
         hios_vfs_mount_id_t rollover_mount;
         hios_vfs_rpc_session_t rollover_session;
         hios_vfs_rpc_request_t rollover_request;
@@ -480,7 +482,7 @@ int main(void)
         hios_vfs_namespace_init(&rollover_ns);
         CHECK(hios_vfs_namespace_mount(&rollover_ns, "/", 1u, &fixture_ops,
               &rollover_fixture, &rollover_mount) == HIOS_VFS_OK);
-        CHECK(hios_vfs_rpc_server_init(&rollover_server, &rollover_ns) == HIOS_VFS_RPC_OK);
+        CHECK(hios_vfs_rpc_server_init(&rollover_server, &rollover_ns, &rollover_scope_store) == HIOS_VFS_RPC_OK);
         rollover_server.clients[0].generation = UINT32_MAX;
         CHECK(hios_vfs_rpc_grant_client(&rollover_server, UINT64_C(0xf001),
               HIOS_VFS_RPC_RIGHT_ALL, &rollover_session) == HIOS_VFS_OK);
@@ -543,6 +545,7 @@ int main(void)
     {
         hios_vfs_namespace_t capacity_ns;
         hios_vfs_rpc_server_t capacity_server;
+        hios_vfs_rpc_scope_store_t capacity_scope_store;
         hios_vfs_mount_id_t capacity_mount;
         hios_vfs_rpc_session_t sessions[HIOS_VFS_RPC_MAX_CLIENTS];
         hios_vfs_rpc_session_t overflow_session;
@@ -550,7 +553,7 @@ int main(void)
         hios_vfs_namespace_init(&capacity_ns);
         CHECK(hios_vfs_namespace_mount(&capacity_ns, "/", 1u, &fixture_ops,
               &capacity_fixture, &capacity_mount) == HIOS_VFS_OK);
-        CHECK(hios_vfs_rpc_server_init(&capacity_server, &capacity_ns) == HIOS_VFS_RPC_OK);
+        CHECK(hios_vfs_rpc_server_init(&capacity_server, &capacity_ns, &capacity_scope_store) == HIOS_VFS_RPC_OK);
         for (uint64_t i = 0u; i < HIOS_VFS_RPC_MAX_CLIENTS; ++i)
             CHECK(hios_vfs_rpc_grant_client(&capacity_server, i + 1u,
                   HIOS_VFS_RPC_RIGHT_STAT, &sessions[i]) == HIOS_VFS_OK);
@@ -573,7 +576,7 @@ int main(void)
         hios_vfs_namespace_init(&capacity_ns);
         CHECK(hios_vfs_namespace_mount(&capacity_ns, "/", 1u, &fixture_ops,
               &capacity_fixture, &capacity_mount) == HIOS_VFS_OK);
-        CHECK(hios_vfs_rpc_server_init(&capacity_server, &capacity_ns) == HIOS_VFS_RPC_OK);
+        CHECK(hios_vfs_rpc_server_init(&capacity_server, &capacity_ns, &capacity_scope_store) == HIOS_VFS_RPC_OK);
         CHECK(hios_vfs_rpc_grant_client(&capacity_server, UINT64_C(0xc001),
               HIOS_VFS_RPC_RIGHT_ALL, &capacity_session) == HIOS_VFS_OK);
         for (size_t i = 0u; i < HIOS_VFS_NS_MAX_HANDLES; ++i) {
@@ -601,7 +604,7 @@ int main(void)
         hios_vfs_namespace_init(&capacity_ns);
         CHECK(hios_vfs_namespace_mount(&capacity_ns, "/", 1u, &fixture_ops,
               &capacity_fixture, &capacity_mount) == HIOS_VFS_OK);
-        CHECK(hios_vfs_rpc_server_init(&capacity_server, &capacity_ns) == HIOS_VFS_RPC_OK);
+        CHECK(hios_vfs_rpc_server_init(&capacity_server, &capacity_ns, &capacity_scope_store) == HIOS_VFS_RPC_OK);
         CHECK(hios_vfs_rpc_grant_client(&capacity_server, UINT64_C(0xc002),
               HIOS_VFS_RPC_RIGHT_ALL, &capacity_session) == HIOS_VFS_OK);
         for (size_t i = 0u; i < HIOS_VFS_NS_MAX_HANDLES; ++i) {
@@ -633,8 +636,9 @@ int main(void)
             (hios_vfs_rpc_server_t *)(void *)overlap_storage.bytes;
         hios_vfs_namespace_t *overlap_namespace =
             (hios_vfs_namespace_t *)(void *)(overlap_storage.bytes + offset);
+        hios_vfs_rpc_scope_store_t overlap_scope_store;
         hios_vfs_namespace_init(overlap_namespace);
-        CHECK(hios_vfs_rpc_server_init(overlap_server, overlap_namespace) ==
+        CHECK(hios_vfs_rpc_server_init(overlap_server, overlap_namespace, &overlap_scope_store) ==
               HIOS_VFS_RPC_BAD_ARGUMENT);
     }
     CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0xa11ce),
