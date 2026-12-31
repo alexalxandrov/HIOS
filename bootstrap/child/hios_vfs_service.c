@@ -530,7 +530,9 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
     };
     const uint32_t read_only_rights =
         HIOS_VFS_RPC_RIGHT_STAT | HIOS_VFS_RPC_RIGHT_OPEN |
-        HIOS_VFS_RPC_RIGHT_READ | HIOS_VFS_RPC_RIGHT_CLOSE;
+        HIOS_VFS_RPC_RIGHT_READ | HIOS_VFS_RPC_RIGHT_CLOSE |
+        HIOS_VFS_RPC_RIGHT_OPENDIR | HIOS_VFS_RPC_RIGHT_READDIR |
+        HIOS_VFS_RPC_RIGHT_CLOSEDIR;
     const uint32_t expected_rights[HIOS_VFS_SERVICE_CLIENTS] = {
         read_only_rights,
         ((uint64_t)flags != 0u) ? HIOS_VFS_RPC_RIGHT_ALL : read_only_rights
