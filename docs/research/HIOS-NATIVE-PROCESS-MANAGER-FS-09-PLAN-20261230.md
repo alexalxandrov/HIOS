@@ -192,3 +192,9 @@ The HIOS project owner approved this implementation direction on 2026-12-30 in c
 ## 10. Owner-approved phase boundary update — 2026-12-31
 
 The project owner explicitly moved HPM/package format, source-build-on-install, isolated package-build execution, multi-file atomic installation and complete installed-system-image acceptance out of FS-09 into planned FS-11. ADR-0006 remains accepted as the long-term architecture direction. This amendment changes phase ownership only; it does not claim that packaging or installation is implemented. FS-09 exit acceptance is determined by PM-0 through PM-5 and the functional criteria above.
+## 2026-12-31 — PM-3 host policy regression checkpoint (not runtime completion)
+
+The host VFS RPC policy tests now cover scoped clients against nested mount roots, cross-mount denial in both directions, duplicate badge rejection, revocation while a file handle is live, unmount after revoke, regrant with new session/mount generations, and stale-handle rejection. Exact Storage Host Core [#52986534998](https://github.com/alexalxandrov/HIOS/actions/runs/52986534998) passed on source `caede07d5be09044e05b37ec57f8672f60f9b88c`.
+
+This satisfies additional PM-3 host-policy regression coverage only. It does not create the per-app endpoint/frame capabilities or connect dynamic Process Manager launches to VFS grant/revoke. The runtime child still has two fixed clients and a finite request budget. The synchronous VFS→FS Call remains a separate IPC-001 liveness blocker. Do not mark PM-3 complete based on these host tests.
+

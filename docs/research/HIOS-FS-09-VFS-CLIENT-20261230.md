@@ -140,3 +140,12 @@ The first prototype uses Bootstrap/root task as trusted Process Manager; a stati
 This owner decision is an implementation direction for FS-09, not evidence of implementation. It does not freeze the public Native ABI, IPC wire format, executable ABI, process/thread API, scheduler, timeout/cancellation contract, timer/IRQ ownership or final Process Manager topology. The current finite two-client VFS service harness still needs to become a bounded persistent service with a trusted join/grant/revoke path. The graphical File Manager must be launched as a real isolated app and use its own live VFS session; the current UI-independent 32-entry model and static boot preview do not satisfy this gate.
 
 Implementation must proceed through the PM-0..PM-5 stages and acceptance conditions in the linked plan. No Docker, physical storage, external-media, EFI or firmware operations are authorized by this decision.
+
+## 2026-12-31 — per-client mount-scope and revoke regression checkpoint
+
+PR #159 extends the VFS RPC host-policy suite with a two-mount isolation test. A root-scoped client is denied access to a nested `/private` mount; a `/private`-scoped client is denied access to the root mount. The test also verifies duplicate active badge rejection, live-handle closure on session revoke, safe unmount after revoke, stale old-session rejection, fresh mount/session generation after regrant, and stale-handle rejection across the new session.
+
+Exact push Storage Host Core [#52986534998](https://github.com/alexalxandrov/HIOS/actions/runs/52986534998) passed on source `caede07d5be09044e05b37ec57f8672f60f9b88c`; exact Python tests [#52986534941](https://github.com/alexalxandrov/HIOS/actions/runs/52986534941) passed. These are host-side policy and regression checks, not live kernel capability-transfer evidence.
+
+**PM-3 remains OPEN.** The isolated VFS child still provisions two fixed badge/shared-page clients, requires both READY signals at startup, and exits after a finite request budget. The live dynamic Process Manager join, per-app seL4 endpoint/frame minting, persistent queue, service-fault quiescence and restart/rollback path remain unimplemented. The VFS→FS proxy still uses synchronous `seL4_CallWithMRs()`; PR #134's client-side notification deadline does not bound that downstream call (see FS-10 IPC-001 delta review).
+
