@@ -125,6 +125,9 @@ static int boot_file_manager_snapshot_valid;
 static uint32_t boot_file_manager_selection;
 static hios_desktop_file_manager_action_t boot_file_manager_action;
 static int boot_file_manager_action_pending;
+static char boot_file_manager_read_preview[129];
+static size_t boot_file_manager_read_preview_length;
+static int boot_file_manager_read_preview_valid;
 static int32_t pointer_x, pointer_y;
 static int64_t pointer_x_16_16, pointer_y_16_16;
 static int pointer_caps_lock, pointer_caps_key_down;
@@ -548,11 +551,18 @@ static int render_welcome_window(
                                sizeof(files_title_text[i]), "%c %.25s",
                                entry_index == boot_file_manager_selection ? '>' : ' ',
                                entry->name);
-                (void)snprintf(files_line_text[i],
-                               sizeof(files_line_text[i]), "%s %llu B",
-                               entry->node_type == HIOS_FILE_MANAGER_NODE_DIRECTORY
-                                   ? "DIR" : "FILE",
-                               (unsigned long long)entry->size);
+                if (entry_index == boot_file_manager_selection &&
+                    boot_file_manager_read_preview_valid != 0) {
+                    (void)snprintf(files_line_text[i],
+                                   sizeof(files_line_text[i]), "READ: %.52s",
+                                   boot_file_manager_read_preview);
+                } else {
+                    (void)snprintf(files_line_text[i],
+                                   sizeof(files_line_text[i]), "%s %llu B",
+                                   entry->node_type == HIOS_FILE_MANAGER_NODE_DIRECTORY
+                                       ? "DIR" : "FILE",
+                                   (unsigned long long)entry->size);
+                }
             } else if (boot_file_manager_snapshot.entry_count == 0u) {
                 (void)snprintf(files_title_text[i],
                                sizeof(files_title_text[i]), "%s",
@@ -1373,8 +1383,18 @@ int hios_desktop_boot_set_file_manager_snapshot(
             memchr(entry->name, '/', entry->name_length) != NULL)
             return -1;
     }
+    const int path_changed = boot_file_manager_snapshot_valid == 0 ||
+        strcmp(boot_file_manager_snapshot.current_path,
+               snapshot->current_path) != 0;
     memcpy(&boot_file_manager_snapshot, snapshot, sizeof(*snapshot));
     boot_file_manager_snapshot_valid = 1;
+    if (path_changed != 0) {
+        boot_file_manager_selection = 0u;
+        boot_file_manager_read_preview_valid = 0;
+        boot_file_manager_read_preview_length = 0u;
+        memset(boot_file_manager_read_preview, 0,
+               sizeof(boot_file_manager_read_preview));
+    }
     if (boot_file_manager_snapshot.entry_count == 0u) {
         boot_file_manager_selection = 0u;
     } else if (boot_file_manager_selection >=
@@ -1405,6 +1425,25 @@ int hios_desktop_boot_take_file_manager_action(
     memset(&boot_file_manager_action, 0, sizeof(boot_file_manager_action));
     boot_file_manager_action_pending = 0;
     return 1;
+}
+
+int hios_desktop_boot_set_file_manager_read_preview(
+    const uint8_t *data, size_t length)
+{
+    if ((data == NULL && length != 0u) || length > 128u ||
+        boot_file_manager_snapshot_valid == 0)
+        return -1;
+    memset(boot_file_manager_read_preview, 0,
+           sizeof(boot_file_manager_read_preview));
+    for (size_t i = 0u; i < length; ++i) {
+        const uint8_t value = data[i];
+        boot_file_manager_read_preview[i] =
+            value >= 0x20u && value <= 0x7eu ? (char)value :
+            (value == '\\n' || value == '\\r' || value == '\\t') ? ' ' : '.';
+    }
+    boot_file_manager_read_preview_length = length;
+    boot_file_manager_read_preview_valid = 1;
+    return redraw_desktop();
 }
 
 static int set_boot_window_zoomed(int zoomed)
@@ -1496,6 +1535,8 @@ static int handle_boot_window_pointer_down(int32_t x, int32_t y)
                     (boot_file_manager_selection / 3u) * 3u + card;
                 if (index < boot_file_manager_snapshot.entry_count) {
                     boot_file_manager_selection = index;
+                    boot_file_manager_read_preview_valid = 0;
+                    boot_file_manager_read_preview_length = 0u;
                     const uint32_t action =
                         boot_file_manager_snapshot.entries[index].node_type ==
                             HIOS_FILE_MANAGER_NODE_DIRECTORY
@@ -1743,6 +1784,8 @@ int hios_desktop_boot_dispatch_input(const hios_input_event_t *event)
                      boot_file_manager_selection + 1u <
                          boot_file_manager_snapshot.entry_count)
                 ++boot_file_manager_selection;
+            boot_file_manager_read_preview_valid = 0;
+            boot_file_manager_read_preview_length = 0u;
             return redraw_desktop();
         }
         if (usage == 0x28u) {
