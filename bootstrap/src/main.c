@@ -88,6 +88,8 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_SERVICE_BLOCK_ROLE ((seL4_Word)6u)
 #define HIOS_SERVICE_FS_ROLE ((seL4_Word)7u)
 #define HIOS_VFS_CLIENT_SHARED_VADDR ((seL4_Word)0x00730000u)
+#define HIOS_VFS_SERVICE_SHARED_VADDR_2 ((seL4_Word)0x00721000u)
+#define HIOS_VFS_SERVICE_DYNAMIC_SHARED_VADDR_BASE ((seL4_Word)0x00724000u)
 #define HIOS_SUPERVISOR_SHARED_ROOT_VADDR ((seL4_Word)0x00580000u)
 #define HIOS_SERVICE_STAGING_VADDR ((seL4_Word)0x00590000u)
 #define HIOS_BLOCK_TCB_PARENT_SHARED_VADDR ((seL4_Word)0x005c0000u)
@@ -6029,8 +6031,8 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             service_track_frame_map(&vfs,
                 vfs_client_page_service_slots[page],
                 vfs.slots[HIOS_SVC_PML4],
-                HIOS_SERVICE_SHARED_VADDR +
-                    (seL4_Word)(page * 4096u),
+                HIOS_VFS_SERVICE_DYNAMIC_SHARED_VADDR_BASE +
+                    (seL4_Word)((page - 2u) * 4096u),
                 seL4_ReadWrite, "vfs_dynamic_client_private_page", NULL) != 0) {
             puts("HIOS_VFS_SERVICE_ERROR dynamic_page_mapping");
             HIOS_SERVICE_FAIL_CLEANUP();
