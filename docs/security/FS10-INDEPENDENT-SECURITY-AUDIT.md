@@ -12,9 +12,9 @@ The repository is now audited against the exact post-PR-#133 `main` tree. No aud
 
 | Coverage state | Files | Lines |
 |---|---:|---:|
-| Complete-file review | 63 | 16,123 |
+| Complete-file review | 64 | 17,036 |
 | Partial-range review | 8 | 7,662 |
-| NOT REVIEWED | 196 | — |
+| NOT REVIEWED | 195 | — |
 | FIX VERIFIED | 0 | 0 |
 | AUDIT COMPLETE | 0 | 0 |
 | **Candidate inventory** | **267** | **23,785 inspected** |
@@ -32,13 +32,19 @@ Three implementation findings now have code changes on main:
 
 All three findings remain open in the security register pending verification by a different reviewer. The I2C model test is not proof of electrical bus behavior or physical MMIO correctness.
 
+## Additional issue found during review of remaining build tooling
+
+A full review of `tools/apply_sel4_x64_execute_patch.py` identified **HIOS-AUDIT-PATCH-ROOT-001 (Low, OPEN)**: paths are fixed relative strings, but the script does not reject symlinks or prove that the resolved read/write target remains beneath the supplied seL4 root. A hostile checkout can use a symlink component to redirect writes outside that source directory. This is a hardening issue in the build patch tool, separate from the ELF/W^X findings.
+
+A remediation is proposed in [PR #135](https://github.com/alexalxandrov/HIOS/pull/135): explicit relative-path validation, symlink-component rejection, canonical-root containment, and unit tests. It is **not merged or verified yet**. The exact current-baseline 913-line script is fully reviewed in the coverage ledger.
+
 ## Existing FS-09 branch
 
 PR [#134](https://github.com/alexalxandrov/HIOS/pull/134) remains a draft and is not merged. Its bounded two-client asynchronous VFS transport prototype has Python, Storage Host Core, QEMU and OVMF validation on code head `038399c44a95188d22bc814ec2e4ba8cab8991f8`; the seL4 hosted-refinement lint passed but the X64 proof checkpoint was skipped. The OVMF rerun completed successfully. This prototype is not a permanent dynamically joinable VFS service; **FS-09 remains PARTIAL**.
 
 ## Open findings and project-level gaps
 
-The prior findings register is carried forward (26 records: 14 Medium and 12 Low). Current implementation does not close:
+The prior findings register is carried forward, with one new current-baseline finding (27 records: 14 Medium and 13 Low). Current implementation does not close:
 - synchronous service IPC liveness, deadlines, cancellation/quiescence and late reply retirement on app→VFS→FS→Block paths;
 - kernel ELF PT_LOAD and early-loader effective W^X permissions;
 - authentication of seL4/l4v upstream release tags and trusted source provenance;
@@ -49,7 +55,7 @@ The prior findings register is carried forward (26 records: 14 Medium and 12 Low
 - permanent app-facing VFS/process lifecycle and a complete installed filesystem image;
 - DMA/IOMMU/MSI-X interrupt remapping, signed updates, Secure Boot/TPM and physical Target 001 qualification.
 
-No Critical/High issue was recorded in the reviewed slices. This is not a conclusion about the 196 files not reviewed.
+No Critical/High issue was recorded in the reviewed slices. This is not a conclusion about the 195 files not reviewed.
 
 ## Method and limitations
 
