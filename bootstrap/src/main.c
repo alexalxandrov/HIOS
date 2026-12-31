@@ -6243,9 +6243,14 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     uint64_t vfs_client_mounts[2] = {0u, 0u};
     char vfs_client_scopes[2][HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES] = {{0}};
     size_t vfs_client_scope_lengths[2] = {0u, 0u};
+    const size_t vfs_client_scope_lengths_requested[2] = {
+        strlen(vfs_pm_apps[0].mount_scope),
+        strlen(vfs_pm_apps[1].mount_scope)
+    };
     int root_join_status = hios_vfs_root_join(
         vfs_endpoint, vfs_client_badges[0], 0u,
-        vfs_client_rights[0], "/", 1u,
+        vfs_client_rights[0], vfs_pm_apps[0].mount_scope,
+        vfs_client_scope_lengths_requested[0],
         &vfs_client_sessions[0], &vfs_client_mounts[0],
         vfs_client_scopes[0], sizeof(vfs_client_scopes[0]),
         &vfs_client_scope_lengths[0]);
@@ -6255,7 +6260,8 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     } else {
         root_join_status = hios_vfs_root_join(
             vfs_endpoint, vfs_client_badges[1], 1u,
-            vfs_client_rights[1], "/", 1u,
+            vfs_client_rights[1], vfs_pm_apps[1].mount_scope,
+            vfs_client_scope_lengths_requested[1],
             &vfs_client_sessions[1], &vfs_client_mounts[1],
             vfs_client_scopes[1], sizeof(vfs_client_scopes[1]),
             &vfs_client_scope_lengths[1]);
@@ -6285,8 +6291,8 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             HIOS_SERVICE_FAIL_CLEANUP();
         }
     }
-    puts("HIOS_PM_VFS_BINDINGS_ACTIVE instances=2 process_generation=1 badge_session_page=1 manifest_rights=1 path_scope=1");
-    puts("HIOS_VFS_DYNAMIC_JOIN_PASS root_badge=0 clients=2 private_pages=2 badge_bound=1 path_scoped=1");
+    puts("HIOS_PM_VFS_BINDINGS_ACTIVE instances=2 generation_bound_badges=1 page_slots=2 manifest_rights=1 manifest_scope=1");
+    puts("HIOS_VFS_DYNAMIC_JOIN_PASS root_badge=0 clients=2 capacity=8 private_pages=2 badge_bound=1 path_scoped=1");
 
     /* Publish the PM identity in the tail of the shared page, disjoint from
      * the generic service ping area and the File Manager result snapshot. */
