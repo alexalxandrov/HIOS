@@ -122,6 +122,22 @@ static int manager_valid(const hios_pm_manager_t *manager)
     return 1;
 }
 
+static int overlaps_registered_image(
+    const hios_pm_registry_t *registry,
+    const void *candidate,
+    size_t candidate_bytes)
+{
+    if (registry == NULL || candidate == NULL || candidate_bytes == 0u)
+        return 0;
+    for (size_t i = 0u; i < registry->application_count; ++i) {
+        const hios_pm_app_manifest_t *app = &registry->applications[i];
+        if (ranges_overlap(candidate, candidate_bytes,
+                           app->image_bytes, app->image_size))
+            return 1;
+    }
+    return 0;
+}
+
 hios_pm_status_t hios_pm_registry_init(
     hios_pm_registry_t *registry,
     const hios_pm_app_manifest_t *compiled_catalog,
@@ -211,7 +227,11 @@ hios_pm_status_t hios_pm_manager_begin(
         ranges_overlap(manager->registry, sizeof(*manager->registry),
                        instance_id_out, sizeof(*instance_id_out)) ||
         ranges_overlap(manager->registry, sizeof(*manager->registry),
-                       generation_out, sizeof(*generation_out)))
+                       generation_out, sizeof(*generation_out)) ||
+        overlaps_registered_image(manager->registry,
+                                  instance_id_out, sizeof(*instance_id_out)) ||
+        overlaps_registered_image(manager->registry,
+                                  generation_out, sizeof(*generation_out)))
         return HIOS_PM_BAD_ARGUMENT;
 
     size_t manifest_index = 0u;
@@ -436,7 +456,9 @@ hios_pm_status_t hios_pm_manager_query(
         ranges_overlap(manager, sizeof(*manager),
                        record_out, sizeof(*record_out)) ||
         ranges_overlap(manager->registry, sizeof(*manager->registry),
-                       record_out, sizeof(*record_out)))
+                       record_out, sizeof(*record_out)) ||
+        overlaps_registered_image(manager->registry,
+                                  record_out, sizeof(*record_out)))
         return HIOS_PM_BAD_ARGUMENT;
 
     for (size_t i = 0u; i < HIOS_PM_MAX_INSTANCES; ++i) {
