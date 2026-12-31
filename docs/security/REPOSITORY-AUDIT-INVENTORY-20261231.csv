@@ -246,7 +246,7 @@
 "third_party/fatfs-r0.16/ff.c","270494","739077c068e298eb96e40b40de53b1710c988cc1","NOT REVIEWED"
 "third_party/fatfs-r0.16/ff.h","17422","ef678fb7a685d6bf0da807f0edbdec8b45b47250","NOT REVIEWED"
 "third_party/fatfs-r0.16/ffconf.h","13373","7ef8e47ec2b38c7c307f736a45d1decba93374fe","NOT REVIEWED"
-"tools/apply_sel4_x64_execute_patch.py","44410","56f7aa160bacacdd3efee90a0c0a43dd0ea7cd62","NOT REVIEWED"
+"tools/apply_sel4_x64_execute_patch.py","44410","56f7aa160bacacdd3efee90a0c0a43dd0ea7cd62","REVIEWED WITH FINDINGS"
 "tools/capture-sel4-x64-build-evidence.sh","3625","f61f5e6c563097ab811671bd736358b8b3851f02","NOT REVIEWED"
 "tools/collect-dev-environment.sh","5764","5300bca156ae5770379ae8b0325708ff7e310c9d","NOT REVIEWED"
 "tools/collect-hardware.sh","5741","1a398557a21657fda4db048072f83cee260d8b3e","NOT REVIEWED"
