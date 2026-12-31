@@ -154,7 +154,7 @@ The HIOS project owner approved this implementation direction on 2026-12-30 in c
 The project owner approved the following contract for VFS/FS/Block request lifecycles:
 
 1. Publish a request in the client's private shared page and wake the service through a non-blocking request Notification.
-2. Use a separate reply Notification per client; the server publishes response metadata and payload before signaling the matching client's reply object.
+2. Use a separate reply Notification per client; the server publishes response status, generation, sequence and payload before signaling the matching client's reply object.
 3. Every request carries service generation, monotonically increasing transport sequence and an absolute deadline in invariant-TSC ticks.
 4. A timeout returns `HIOS_VFS_RPC_TIMEOUT`, but elapsed time is not cancellation. The shared page and its capability/session state are quarantined and cannot be reused until Supervisor-confirmed quiescence/teardown or confirmed completion.
 5. Replies must match the expected reply badge, service generation and request sequence. Late, stale or mismatched responses fail closed.
