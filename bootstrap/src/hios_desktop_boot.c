@@ -89,8 +89,10 @@ static const uint8_t glyph_rows_5x7[HIOS_DESKTOP_BOOT_GLYPH_COUNT][7] = {
     {0x0e,0x11,0x01,0x02,0x04,0x00,0x04}  /* ? fallback */
 };
 
-static uint8_t glyph_bitmaps[HIOS_DESKTOP_BOOT_GLYPH_COUNT][7];
-static hios_gfx_glyph_t glyphs[HIOS_DESKTOP_BOOT_GLYPH_COUNT];
+/* The gfx font keeps its original sorted A-Z/space glyph contract.
+ * draw_scaled_text uses the separate extended glyph_rows_5x7 table above. */
+static uint8_t glyph_bitmaps[27][7];
+static hios_gfx_glyph_t glyphs[27];
 static hios_gfx_font_t boot_font;
 static bool boot_font_ready;
 
@@ -242,23 +244,14 @@ static int copy_codepoints(
     return 0;
 }
 
-static uint32_t glyph_codepoint(uint32_t index)
-{
-    if (index == 0u) return (uint32_t)' ';
-    if (index <= 26u) return (uint32_t)'A' + index - 1u;
-    if (index <= 36u) return (uint32_t)'0' + index - 27u;
-    static const char punctuation[] = "/:.-_?";
-    return (uint32_t)(uint8_t)punctuation[index - 37u];
-}
-
 static int initialize_font(void)
 {
     if (boot_font_ready) return 0;
-    for (uint32_t i = 0u; i < HIOS_DESKTOP_BOOT_GLYPH_COUNT; ++i) {
+    for (uint32_t i = 0u; i < 27u; ++i) {
         for (uint32_t row = 0u; row < 7u; ++row)
             glyph_bitmaps[i][row] = (uint8_t)(glyph_rows_5x7[i][row] << 3);
         glyphs[i] = (hios_gfx_glyph_t) {
-            .codepoint = glyph_codepoint(i),
+            .codepoint = i == 0u ? 32u : 64u + i,
             .width = 5u,
             .height = 7u,
             .stride_bytes = 1u,
@@ -271,7 +264,7 @@ static int initialize_font(void)
     }
     boot_font = (hios_gfx_font_t) {
         .glyphs = glyphs,
-        .glyph_count = HIOS_DESKTOP_BOOT_GLYPH_COUNT,
+        .glyph_count = 27u,
         .line_height = 9u
     };
     boot_font_ready = true;
