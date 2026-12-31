@@ -6387,7 +6387,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     /* Copy the File Manager's untrusted shared-page result into root memory
      * before the child mappings are revoked. Bootstrap validates identity and
      * bounds, then remains the only owner of physical scanout. */
-    hios_file_manager_snapshot_t file_manager_snapshot;
+    static hios_file_manager_snapshot_t file_manager_snapshot;
     uint16_t file_manager_snapshot_token = 0u;
     if (service_track_frame_map(&server, shared_owner,
             seL4_CapInitThreadVSpace, HIOS_SERVICE_STAGING_VADDR,
