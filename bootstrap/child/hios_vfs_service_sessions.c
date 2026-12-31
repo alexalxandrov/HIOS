@@ -117,7 +117,7 @@ hios_vfs_service_session_status_t hios_vfs_service_sessions_join(
     if (requested_client_badge == 0u || page_slot >=
             HIOS_VFS_SERVICE_SESSION_MAX_CLIENTS ||
         table->page_slots[page_slot] == NULL || rights == 0u ||
-        mount_id == 0u || scope_path == NULL || scope_path_length == 0u ||
+        scope_path == NULL || scope_path_length == 0u ||
         scope_path_length > HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES ||
         result_out == NULL ||
         ranges_overlap(table, sizeof(*table), result_out, sizeof(*result_out)) ||
