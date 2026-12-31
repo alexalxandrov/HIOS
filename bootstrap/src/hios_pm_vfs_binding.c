@@ -84,6 +84,34 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_derive_badge(
     return HIOS_PM_VFS_BINDING_OK;
 }
 
+hios_pm_vfs_binding_status_t hios_pm_vfs_binding_find_free_page_slot(
+    const hios_pm_vfs_binding_table_t *table,
+    uint32_t *page_slot_out)
+{
+    if (!table_valid(table) || page_slot_out == NULL ||
+        ranges_overlap(table, sizeof(*table),
+                       page_slot_out, sizeof(*page_slot_out)))
+        return HIOS_PM_VFS_BINDING_BAD_ARGUMENT;
+
+    uint8_t used[HIOS_PM_VFS_BINDING_MAX_PAGE_SLOTS] = {0u};
+    for (size_t i = 0u; i < HIOS_PM_VFS_BINDING_MAX_INSTANCES; ++i) {
+        const hios_pm_vfs_binding_record_t *record = &table->records[i];
+        if (record->state == HIOS_PM_VFS_BINDING_EMPTY ||
+            record->state == HIOS_PM_VFS_BINDING_RETIRED)
+            continue;
+        if (record->shared_page_index >= HIOS_PM_VFS_BINDING_MAX_PAGE_SLOTS)
+            return HIOS_PM_VFS_BINDING_BAD_MANAGER;
+        used[record->shared_page_index] = 1u;
+    }
+    for (uint32_t i = 0u; i < HIOS_PM_VFS_BINDING_MAX_PAGE_SLOTS; ++i) {
+        if (used[i] == 0u) {
+            *page_slot_out = i;
+            return HIOS_PM_VFS_BINDING_OK;
+        }
+    }
+    return HIOS_PM_VFS_BINDING_NO_CAPACITY;
+}
+
 hios_pm_vfs_binding_status_t hios_pm_vfs_binding_table_init(
     hios_pm_vfs_binding_table_t *table)
 {
