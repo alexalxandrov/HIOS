@@ -44,6 +44,22 @@ static hios_pm_vfs_binding_record_t *find_binding(
     return record;
 }
 
+static const hios_pm_vfs_binding_record_t *find_binding_const(
+    const hios_pm_vfs_binding_table_t *table,
+    hios_pm_vfs_binding_handle_t handle)
+{
+    if (!table_valid(table) || handle.reserved != 0u ||
+        handle.slot >= HIOS_PM_VFS_BINDING_MAX_INSTANCES ||
+        handle.generation == 0u) return NULL;
+    const hios_pm_vfs_binding_record_t *record = &table->records[handle.slot];
+    if (record->state == HIOS_PM_VFS_BINDING_EMPTY ||
+        record->state == HIOS_PM_VFS_BINDING_RETIRED ||
+        record->binding_generation != handle.generation ||
+        table->slot_generation[handle.slot] != handle.generation)
+        return NULL;
+    return record;
+}
+
 hios_pm_vfs_binding_status_t hios_pm_vfs_binding_table_init(
     hios_pm_vfs_binding_table_t *table)
 {
@@ -97,6 +113,13 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_prepare(
     if (app->vfs_rights == 0u ||
         app->resource_quota[HIOS_RESOURCE_ENDPOINTS] == 0u)
         return HIOS_PM_VFS_BINDING_NO_VFS_AUTHORITY;
+    for (size_t i = 0u; i < manager->registry->application_count; ++i) {
+        const hios_pm_app_manifest_t *registered =
+            &manager->registry->applications[i];
+        if (ranges_overlap(registered->image_bytes, registered->image_size,
+                           handle_out, sizeof(*handle_out)))
+            return HIOS_PM_VFS_BINDING_BAD_ARGUMENT;
+    }
 
     size_t free_slot = HIOS_PM_VFS_BINDING_MAX_INSTANCES;
     for (size_t i = 0u; i < HIOS_PM_VFS_BINDING_MAX_INSTANCES; ++i) {
@@ -108,8 +131,7 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_prepare(
             continue;
         }
         if (existing->state == HIOS_PM_VFS_BINDING_RETIRED) continue;
-        if ((existing->instance_id == instance_id &&
-             existing->process_generation == process_generation) ||
+        if (existing->instance_id == instance_id ||
             existing->endpoint_badge == trusted_endpoint_badge ||
             existing->shared_page_owner_slot == shared_page_owner_slot ||
             existing->shared_page_service_slot == shared_page_service_slot)
@@ -185,6 +207,7 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_confirm_session_revoked(
     if (record == NULL) return HIOS_PM_VFS_BINDING_STALE;
     if (record->state != HIOS_PM_VFS_BINDING_QUIESCED)
         return HIOS_PM_VFS_BINDING_WRONG_STATE;
+    record->vfs_session = 0u;
     record->state = HIOS_PM_VFS_BINDING_SESSION_REVOKED;
     return HIOS_PM_VFS_BINDING_OK;
 }
@@ -242,8 +265,8 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_query(
     if (!table_valid(table) || record_out == NULL ||
         ranges_overlap(table, sizeof(*table), record_out, sizeof(*record_out)))
         return HIOS_PM_VFS_BINDING_BAD_ARGUMENT;
-    hios_pm_vfs_binding_record_t *record =
-        find_binding((hios_pm_vfs_binding_table_t *)(uintptr_t)table, handle);
+    const hios_pm_vfs_binding_record_t *record =
+        find_binding_const(table, handle);
     if (record == NULL) return HIOS_PM_VFS_BINDING_STALE;
     memcpy(record_out, record, sizeof(*record_out));
     return HIOS_PM_VFS_BINDING_OK;
