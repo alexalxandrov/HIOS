@@ -1308,6 +1308,7 @@ int hios_desktop_boot_set_file_manager_snapshot(
     }
     memcpy(&boot_file_manager_snapshot, snapshot, sizeof(*snapshot));
     boot_file_manager_snapshot_valid = 1;
+    puts("HIOS_DESKTOP_FILES_LIVE snapshot_valid=1 root_mediated_display=1");
     boot_window_visible = 1;
     boot_window_minimized = 0;
     if (!boot_desktop_ready) {
@@ -1318,7 +1319,6 @@ int hios_desktop_boot_set_file_manager_snapshot(
         return -1;
     if (redraw_desktop() != 0)
         return -1;
-    puts("HIOS_DESKTOP_FILES_LIVE snapshot_valid=1 root_mediated_display=1");
     return 0;
 }
 
