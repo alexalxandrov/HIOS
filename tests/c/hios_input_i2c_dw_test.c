@@ -546,7 +546,7 @@ static void test_post_start_failure_is_recovered_and_next_transfer_runs(void)
     assert((model.raw_interrupts & HIOS_I2C_DW_RAW_STOP_DET) == 0u);
 
     /* The first error must not strand the controller: a fresh transfer works. */
-    rx = 0u;
+    uint8_t rx = 0u;
     assert(hios_i2c_dw_pio_transfer(
         &controller, 0x2cu, NULL, 0u, &rx, 1u) == HIOS_I2C_DW_OK);
     assert(rx == 0x5au);
