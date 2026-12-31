@@ -202,7 +202,7 @@ static int test_eight_client_capacity_and_scope_isolation(void)
     CHECK(hios_vfs_service_sessions_join(
         &table, 0u, 0x2000u, 0u, HIOS_VFS_RPC_RIGHT_STAT, mount_id,
         "/apps/overflow", sizeof("/apps/overflow") - 1u, &result) ==
-        HIOS_VFS_SERVICE_SESSION_NO_CAPACITY);
+        HIOS_VFS_SERVICE_SESSION_CONFLICT);
     CHECK(hios_vfs_service_sessions_revoke(
         &table, 0u, 0x1003u, pages[3].session, 1) ==
         HIOS_VFS_SERVICE_SESSION_OK);
@@ -214,10 +214,43 @@ static int test_eight_client_capacity_and_scope_isolation(void)
     return 0;
 }
 
+static int test_rpc_core_capacity_failure(void)
+{
+    hios_vfs_namespace_t ns;
+    hios_vfs_rpc_server_t rpc;
+    hios_vfs_service_session_table_t table;
+    hios_vfs_rpc_shared_page_t pages[HIOS_VFS_SERVICE_SESSION_MAX_CLIENTS];
+    hios_vfs_rpc_shared_page_t *page_ptrs[HIOS_VFS_SERVICE_SESSION_MAX_CLIENTS];
+    hios_vfs_service_join_result_t result;
+    uint64_t mount_id = 0u;
+    memset(pages, 0, sizeof(pages));
+    for (size_t i = 0u; i < HIOS_VFS_SERVICE_SESSION_MAX_CLIENTS; ++i)
+        page_ptrs[i] = &pages[i];
+    hios_vfs_namespace_init(&ns);
+    CHECK(hios_vfs_namespace_mount(
+        &ns, "/", 1u, &backend, &ns, &mount_id) == HIOS_VFS_OK);
+    CHECK(hios_vfs_rpc_server_init(&rpc, &ns) == HIOS_VFS_RPC_OK);
+    CHECK(hios_vfs_service_sessions_init(&table, &rpc, page_ptrs) ==
+          HIOS_VFS_SERVICE_SESSION_OK);
+
+    for (uint32_t i = 0u; i < HIOS_VFS_RPC_MAX_CLIENTS; ++i) {
+        hios_vfs_rpc_session_t external = 0u;
+        CHECK(hios_vfs_rpc_grant_client_path_scoped(
+            &rpc, UINT64_C(0x3000) + i, HIOS_VFS_RPC_RIGHT_STAT,
+            mount_id, "/", 1u, &external) == HIOS_VFS_OK);
+    }
+    CHECK(hios_vfs_service_sessions_join(
+        &table, 0u, 0x4000u, 0u, HIOS_VFS_RPC_RIGHT_STAT, mount_id,
+        "/apps/no-slot", sizeof("/apps/no-slot") - 1u, &result) ==
+        HIOS_VFS_SERVICE_SESSION_NO_CAPACITY);
+    return 0;
+}
+
 int main(void)
 {
     CHECK(test_dynamic_join_dispatch_revoke() == 0);
     CHECK(test_eight_client_capacity_and_scope_isolation() == 0);
+    CHECK(test_rpc_core_capacity_failure() == 0);
     if (failures != 0u) return 1;
     printf("HIOS_VFS_SERVICE_SESSIONS_TEST_PASS checks=%u capacity=%u root_only_join_revoke=1 badge_page_binding=1 quiesced_revoke=1\n",
            checks, HIOS_VFS_SERVICE_SESSION_MAX_CLIENTS);
