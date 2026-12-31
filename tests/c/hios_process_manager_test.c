@@ -130,7 +130,7 @@ static int test_process_lifecycle(void)
         make_app(20u, image_a, "Editor", HIOS_PM_APP_ENABLED,
                  2u, HIOS_PM_VFS_RIGHTS_BASE | HIOS_PM_VFS_RIGHT_READ,
                  "/apps/editor"),
-        make_app(21u, image_b, "NoFs", HIOS_PM_APP_ENABLED,
+        make_app(21u, image_b, "Disabled", 0u,
                  1u, 0u, NULL)
     };
     hios_pm_manager_t manager;
