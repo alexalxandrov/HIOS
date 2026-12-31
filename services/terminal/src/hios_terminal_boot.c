@@ -25,6 +25,7 @@ static hios_terminal_line_editor_t editor;
 static hios_terminal_cell_t cells[HIOS_TERMINAL_MAX_COLUMNS * HIOS_TERMINAL_MAX_ROWS];
 static hios_gfx_surface_t *scanout_surface;
 static hios_display_mode_t scanout_mode;
+static size_t scanout_mapping_bytes;
 static const hios_gfx_a8_font_t *boot_font;
 static uint32_t columns, rows;
 static char transcript[HIOS_TERMINAL_BOOT_MAX_TRANSCRIPT];
@@ -137,7 +138,7 @@ static int render_screen(void)
         }
     }
     return hios_display_present_direct(&scanout_mode,scanout_surface,
-        scanout_surface->pixels,scanout_surface->buffer_bytes)==HIOS_DISPLAY_OK ? 0 : -1;
+        scanout_surface->pixels,scanout_mapping_bytes)==HIOS_DISPLAY_OK ? 0 : -1;
 }
 static void command_help(void)
 {
@@ -233,6 +234,7 @@ int hios_terminal_boot_start(
     hios_terminal_line_editor_init(&editor);
     scanout_surface = surface;
     scanout_mode = *mode;
+    scanout_mapping_bytes = (size_t)display_validation.mapping_bytes;
     input_available = keyboard_available != 0;
     desktop_requested = false;
     boot_log_count = log_count;
