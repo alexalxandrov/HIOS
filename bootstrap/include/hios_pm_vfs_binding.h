@@ -101,11 +101,12 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_prepare(
     uint32_t shared_page_service_slot,
     hios_pm_vfs_binding_handle_t *handle_out);
 
-/* Commit the server-issued grant only when it exactly matches manifest policy. */
+/* Commit only when the returned session is bound to the expected badge and policy. */
 hios_pm_vfs_binding_status_t hios_pm_vfs_binding_activate(
     hios_pm_vfs_binding_table_t *table,
     hios_pm_vfs_binding_handle_t handle,
     uint64_t server_session,
+    uint64_t server_bound_badge,
     uint64_t trusted_mount_id,
     uint32_t granted_rights);
 
