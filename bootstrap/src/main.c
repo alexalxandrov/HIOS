@@ -64,12 +64,12 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_PM_FAILURE_PARENT_ACCESS_PROBE (-1001)
 #define HIOS_CHILD_IMAGE_BASE UINT64_C(0x00600000)
 #define HIOS_CHILD_PARENT_PT_ALIAS_BASE UINT64_C(0x00800000)
-#define HIOS_CHILD_RODATA_BASE UINT64_C(0x00619000)
-#define HIOS_CHILD_DATA_BASE UINT64_C(0x0061a000)
-#define HIOS_CHILD_IMAGE_END UINT64_C(0x0061b000)
+#define HIOS_CHILD_RODATA_BASE UINT64_C(0x0061b000)
+#define HIOS_CHILD_DATA_BASE UINT64_C(0x0061c000)
+#define HIOS_CHILD_IMAGE_END UINT64_C(0x0061d000)
 #define HIOS_CHILD_MESSAGE_LABEL 0x48494f53u
 #define HIOS_CHILD_PRIORITY 100u
-#define HIOS_CHILD_TLS_BASE UINT64_C(0x0061b000)
+#define HIOS_CHILD_TLS_BASE UINT64_C(0x0061d000)
 #define HIOS_DISPLAY_SHARED_ROOT_VADDR ((seL4_Word)0x005b0000u)
 #define HIOS_DISPLAY_NOTIFICATION_BADGE ((seL4_Word)0xd15u)
 #define HIOS_SERVICE_DISPLAY_ROLE ((seL4_Word)4u)
@@ -2400,7 +2400,7 @@ _Static_assert(HIOS_SERVICE_FS_BASE + HIOS_SERVICE_FS_SLOT_COUNT ==
                "FS service range must end at the VFS owner copy");
 _Static_assert(HIOS_FS_SHARED_OWNER_VFS_COPY_SLOT + 2u ==
                HIOS_SERVICE_SLOT_COUNT,
-               "root service CSpace ranges must fit the 176-slot reservation");
+               "root service CSpace ranges must fit the 180-slot reservation");
 _Static_assert(HIOS_SERVICE_CLIENT_BASE + HIOS_SERVICE_CLIENT_SLOT_COUNT ==
                HIOS_SERVICE_NOTIFICATION_SLOT,
                "client CSpace range must end at notification slot");
