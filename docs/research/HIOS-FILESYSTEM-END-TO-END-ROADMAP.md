@@ -1,3 +1,11 @@
+## Owner decision update — 2026-12-31
+
+This phase boundary supersedes any older FS-09 wording below that lists HPM, package format, source-build-on-install, isolated package building, multi-file package transactions or a complete installed system image as FS-09 exit criteria. By explicit owner decision, those capabilities are now tracked in planned FS-11: [HIOS FS-11 — Packaging and System Installation](HIOS-FS-11-PACKAGING-AND-INSTALLATION-PLAN-20261231.md). FS-09 closes on PM-0 through PM-5 and the functional application/File Manager acceptance criteria. ADR-0006 remains the accepted long-term direction; no implementation is implied.
+
+ChatGPT GPT-6 is the owner-assigned FS-10 reviewer. This is an AI-led technical self-review, not an independent third-party audit. FS-10 remains OPEN; the assignment and immutable review baseline are recorded in [the AI-led review protocol](../security/FS10-AI-LED-REVIEW-PROTOCOL-20261231.md).
+
+---
+
 # HIOS filesystem — end-to-end development roadmap
 
 - **Status:** implementation roadmap; not an architecture acceptance or a claim of completion.

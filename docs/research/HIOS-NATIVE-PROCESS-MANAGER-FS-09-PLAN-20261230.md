@@ -133,7 +133,7 @@ Port the UI-independent file-manager model behind a real app entry point, render
 ### PM-5 — multi-client lifecycle and qualification
 Test two or more application instances, restart, stale sessions, malformed RPCs, resource exhaustion, child crash, VFS crash, every relevant rollback operation and cleanup ordering. Require exact-head Storage Host Core, strict warnings, ASan/UBSan, fuzz, QEMU cold boots and UEFI/OVMF.
 
-FS-09 is not complete until the native app is actually launched in isolation, the live VFS capability/session path works, the graphical File Manager performs bounded operations, and package/install/system-image acceptance gates are completed or explicitly moved to a separately approved phase.
+FS-09 is not complete until the native app is actually launched in isolation, the live VFS capability/session path works, the graphical File Manager performs bounded operations, and PM-5 multi-client lifecycle/qualification gates pass. By explicit owner decision dated 2026-12-31, HPM/package format, source-build-on-install, build isolation, multi-file atomic package installation and complete installed-system-image acceptance are moved to planned FS-11; they are not FS-09 exit criteria. See [FS-11 plan](HIOS-FS-11-PACKAGING-AND-INSTALLATION-PLAN-20261231.md).
 
 ## 8. Explicit non-goals and safety constraints
 
@@ -149,3 +149,8 @@ FS-09 is not complete until the native app is actually launched in isolation, th
 ## 9. Owner acceptance record
 
 The HIOS project owner approved this implementation direction on 2026-12-30 in conversation. The exact contracts, state encoding, ELF image format details, slot layout, IPC wire structures and public APIs remain subject to implementation review, security review and further owner acceptance where necessary.
+
+
+## 10. Owner-approved phase boundary update — 2026-12-31
+
+The project owner explicitly moved HPM/package format, source-build-on-install, isolated package-build execution, multi-file atomic installation and complete installed-system-image acceptance out of FS-09 into planned FS-11. ADR-0006 remains accepted as the long-term architecture direction. This amendment changes phase ownership only; it does not claim that packaging or installation is implemented. FS-09 exit acceptance is determined by PM-0 through PM-5 and the functional criteria above.

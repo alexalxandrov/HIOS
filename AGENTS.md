@@ -103,3 +103,12 @@ Follow [Universal donor, security-audit and source-build policy](docs/UNIVERSAL-
 - All existing and new HIOS code is in scope for continuous, line-by-line and component-level security review. Prior implementation, tests or successful boots do not exempt code. Findings must be fixed/patches applied or explicitly dispositioned before acceptance at the relevant trust level.
 - The long-term installation model compiles **every** program and component, including system components, during installation. The default requested profile is maximum practical debugging: symbols, strict diagnostics, assertions, applicable sanitizers, frame pointers/unwind data and retained logs. Document flags that are incompatible with freestanding or target-specific code rather than silently disabling them.
 - These are project requirements, not claims that the complete audit or install-time compiler already exists.
+
+
+## Owner-approved FS-10 review assignment — 2026-12-31
+
+The project owner assigned ChatGPT GPT-6 to conduct the available FS-10 technical security review because no other reviewer is available. Follow [the AI-led FS-10 review protocol](docs/security/FS10-AI-LED-REVIEW-PROTOCOL-20261231.md) and use its immutable baseline and audit branch.
+
+This is an owner-directed AI-assisted self-review, **not an independent third-party audit**. Never describe it as independent assurance or certification. The assignment does not reduce whole-repository line-level review, provenance, test, finding-disposition or residual-risk requirements. No file may be marked AUDIT COMPLETE without exact immutable coverage and documented disposition. Keep source remediation separate from the immutable audit baseline.
+
+The former [independent-agent prompt](docs/security/FS10-INDEPENDENT-SECURITY-AUDIT-PROMPT.md) is superseded as an assignment request; retain it only as historical context.
