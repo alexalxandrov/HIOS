@@ -180,6 +180,14 @@ PR #165 now adds a live seL4 integration slice on top of D1 (privileged generati
 ### PM-4 — File Manager application
 Port the UI-independent file-manager model behind a real app entry point, render a GUI surface through the existing display boundary, and connect it to the app's VFS session. Remove the hard-coded Files preview path only after the app launches and its VFS operations pass end-to-end tests.
 
+### PM-4 architecture gate — current Display boundary inspection (2026-12-31)
+
+The existing UI-independent File Manager model is implemented in `services/vfs/src/hios_vfs_file_manager.c` and exposed through `services/vfs/include/hios_vfs_file_manager.h`. It is not an application entry point and has no live per-process app session integration.
+
+The existing freestanding Display child in `bootstrap/child/payload.c` handles only a versioned shared-page PING/STOP protocol and response Notifications. The root-side Display setup in `bootstrap/src/main.c` tests PING, bad-operation and stale-generation handling, then keeps the Display TCB resident. It explicitly reports `gop_frames=0`; Bootstrap retains scanout authority and the current desktop preview renders through `hios_desktop_boot_render()` in the root task.
+
+Therefore PM-4 is not a simple call from the existing model into an existing GUI Display API. The next implementation must define a real application launch entry, bind its own VFS session, define a bounded UI surface/command transport, and establish an explicit framebuffer authority/ownership path (or a reviewed root-mediated presentation contract) before claiming the File Manager is graphical. Do not grant GOP/framebuffer authority to an application as a shortcut; retain the existing isolation and capability discipline.
+
 ### PM-5 — multi-client lifecycle and qualification
 Test two or more application instances, restart, stale sessions, malformed RPCs, resource exhaustion, child crash, VFS crash, every relevant rollback operation and cleanup ordering. Require exact-head Storage Host Core, strict warnings, ASan/UBSan, fuzz, QEMU cold boots and UEFI/OVMF.
 
