@@ -190,6 +190,90 @@ int main(void)
     assert(files_preview != before_launcher);
     assert_chromatic_frame("files_preview");
 
+    /* The live Files surface emits bounded actions for its app-owned VFS
+     * session. Bootstrap remains responsible only for input and rendering. */
+    hios_file_manager_snapshot_t files_snapshot;
+    memset(&files_snapshot, 0, sizeof(files_snapshot));
+    files_snapshot.magic = HIOS_FILE_MANAGER_SNAPSHOT_MAGIC;
+    files_snapshot.version = HIOS_FILE_MANAGER_SNAPSHOT_VERSION;
+    files_snapshot.struct_size = (uint32_t)sizeof(files_snapshot);
+    files_snapshot.app_id = 1001u;
+    files_snapshot.instance_id = 77u;
+    files_snapshot.generation = 9u;
+    files_snapshot.path_length = 1u;
+    files_snapshot.current_path[0] = '/';
+    files_snapshot.current_path[1] = '\0';
+    files_snapshot.entry_count = 2u;
+    files_snapshot.entries[0].name_length = 8u;
+    files_snapshot.entries[0].node_type = HIOS_FILE_MANAGER_NODE_REGULAR;
+    memcpy(files_snapshot.entries[0].name, "readme.md", 9u);
+    files_snapshot.entries[1].name_length = 4u;
+    files_snapshot.entries[1].node_type = HIOS_FILE_MANAGER_NODE_DIRECTORY;
+    memcpy(files_snapshot.entries[1].name, "docs", 5u);
+    assert(hios_desktop_boot_set_file_manager_snapshot(&files_snapshot) == 0);
+
+    dispatch_key(0x51u); /* Down: select docs. */
+    dispatch_key(0x28u); /* Enter: request directory navigation. */
+    hios_desktop_file_manager_action_t files_action;
+    assert(hios_desktop_boot_take_file_manager_action(&files_action) == 1);
+    assert(files_action.opcode == HIOS_DESKTOP_FILE_MANAGER_ACTION_ENTER);
+    assert(files_action.selected_index == 1u);
+    assert(hios_desktop_boot_take_file_manager_action(&files_action) == 0);
+
+    dispatch_key(0x52u); /* Up: select readme.md. */
+    dispatch_key(0x28u); /* Enter: request file read. */
+    assert(hios_desktop_boot_take_file_manager_action(&files_action) == 1);
+    assert(files_action.opcode == HIOS_DESKTOP_FILE_MANAGER_ACTION_READ);
+    assert(files_action.selected_index == 0u);
+    assert(hios_desktop_boot_take_file_manager_action(&files_action) == 0);
+
+    const uint8_t read_preview[] = "sample file contents";
+    const uint64_t before_read_preview = framebuffer_checksum();
+    assert(hios_desktop_boot_set_file_manager_read_preview(
+        read_preview, sizeof(read_preview) - 1u) == 0);
+    assert(framebuffer_checksum() != before_read_preview);
+    assert_chromatic_frame("files_read_preview");
+
+    dispatch_key(0x2au); /* Backspace: navigate to parent. */
+    assert(hios_desktop_boot_take_file_manager_action(&files_action) == 1);
+    assert(files_action.opcode == HIOS_DESKTOP_FILE_MANAGER_ACTION_PARENT);
+    assert(hios_desktop_boot_take_file_manager_action(&files_action) == 0);
+
+    dispatch_key(0x3eu); /* F5: refresh the current directory. */
+    assert(hios_desktop_boot_take_file_manager_action(&files_action) == 1);
+    assert(files_action.opcode == HIOS_DESKTOP_FILE_MANAGER_ACTION_REFRESH);
+    assert(hios_desktop_boot_take_file_manager_action(&files_action) == 0);
+
+    /* Pointer selection of a file card must issue the same bounded READ action. */
+    assert(hios_desktop_boot_set_input_status(1, 1) == 0);
+    const int32_t files_window_width = ((int32_t)TEST_WIDTH * 65) / 100;
+    const int32_t files_window_height = ((int32_t)TEST_HEIGHT * 65) / 100;
+    const int32_t files_window_x = ((int32_t)TEST_WIDTH -
+                                    files_window_width) / 2;
+    const int32_t files_window_y = ((int32_t)TEST_HEIGHT -
+                                    files_window_height) / 2;
+    const int32_t files_titlebar =
+        (int32_t)HIOS_GFX_WINDOW_CHROME_DARK.titlebar_height;
+    const int32_t files_card_width =
+        (files_window_width - 80 - 28) / 3;
+    const int32_t second_card_x = files_window_x + 40 +
+                                  files_card_width + 14 +
+                                  files_card_width / 2;
+    const int32_t files_card_y = files_window_y + files_titlebar + 134 + 20;
+    dispatch_pointer_move_to(second_card_x, files_card_y);
+    dispatch_pointer_button(1);
+    dispatch_pointer_button(0);
+    assert(hios_desktop_boot_take_file_manager_action(&files_action) == 1);
+    assert(files_action.opcode == HIOS_DESKTOP_FILE_MANAGER_ACTION_ENTER);
+    assert(files_action.selected_index == 1u);
+    assert(hios_desktop_boot_take_file_manager_action(&files_action) == 0);
+
+    dispatch_key(0x29u); /* Escape: request orderly app exit. */
+    assert(hios_desktop_boot_take_file_manager_action(&files_action) == 1);
+    assert(files_action.opcode == HIOS_DESKTOP_FILE_MANAGER_ACTION_EXIT);
+    assert(hios_desktop_boot_take_file_manager_action(&files_action) == 0);
+    assert_chromatic_frame("files_action_routing");
+
     /* Menu items are actionable: click HIOS, then accept ABOUT HIOS. */
     const uint64_t before_menu = framebuffer_checksum();
     dispatch_pointer_move_to(120, 16);
