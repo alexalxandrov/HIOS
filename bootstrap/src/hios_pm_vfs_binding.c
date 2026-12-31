@@ -19,11 +19,20 @@ static int table_valid(const hios_pm_vfs_binding_table_t *table)
     if (table == NULL || table->magic != HIOS_PM_VFS_BINDING_MAGIC ||
         table->initialized != 1u) return 0;
     for (size_t i = 0u; i < HIOS_PM_VFS_BINDING_MAX_INSTANCES; ++i) {
+        const hios_pm_vfs_binding_record_t *record = &table->records[i];
         if (table->slot_generation[i] == 0u ||
-            table->slot_retired[i] > 1u) return 0;
-        if (table->slot_retired[i] != 0u &&
-            table->records[i].state != HIOS_PM_VFS_BINDING_RETIRED)
+            table->slot_retired[i] > 1u ||
+            record->state > HIOS_PM_VFS_BINDING_RETIRED)
             return 0;
+        if (table->slot_retired[i] != 0u) {
+            if (record->state != HIOS_PM_VFS_BINDING_RETIRED ||
+                record->binding_generation != table->slot_generation[i])
+                return 0;
+        } else if (record->state == HIOS_PM_VFS_BINDING_RETIRED ||
+                   (record->state != HIOS_PM_VFS_BINDING_EMPTY &&
+                    record->binding_generation != table->slot_generation[i])) {
+            return 0;
+        }
     }
     return 1;
 }
@@ -126,6 +135,13 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_prepare(
         const hios_pm_vfs_binding_record_t *existing = &table->records[i];
         if (existing->state == HIOS_PM_VFS_BINDING_EMPTY) {
             if (table->slot_retired[i] == 0u &&
+                table->slot_generation[i] == UINT64_MAX) {
+                table->slot_retired[i] = 1u;
+                table->records[i].state = HIOS_PM_VFS_BINDING_RETIRED;
+                table->records[i].binding_generation = UINT64_MAX;
+                continue;
+            }
+            if (table->slot_retired[i] == 0u &&
                 free_slot == HIOS_PM_VFS_BINDING_MAX_INSTANCES)
                 free_slot = i;
             continue;
@@ -139,9 +155,6 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_prepare(
     }
     if (free_slot == HIOS_PM_VFS_BINDING_MAX_INSTANCES)
         return HIOS_PM_VFS_BINDING_NO_CAPACITY;
-    if (table->slot_generation[free_slot] == UINT64_MAX)
-        return HIOS_PM_VFS_BINDING_GENERATION_EXHAUSTED;
-
     hios_pm_vfs_binding_record_t candidate;
     memset(&candidate, 0, sizeof(candidate));
     candidate.instance_id = instance_id;
