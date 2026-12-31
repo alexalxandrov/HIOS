@@ -19,4 +19,5 @@ class SupervisorStateLedgerTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, msg=result.stdout + result.stderr)
             self.assertIn('HIOS_SUPERVISOR_STATE_TEST_PASS', result.stdout)
             self.assertIn('HIOS_SUPERVISOR_DISPLAY_LIFECYCLE_TEST_PASS', result.stdout)
+            self.assertIn('HIOS_SUPERVISOR_STALE_GENERATION_QUEUE_TEST_PASS', result.stdout)
 if __name__ == '__main__': unittest.main()

@@ -137,6 +137,32 @@ static int handle_event_ack(
     return 0;
 }
 
+static void discard_stale_service_events(
+    hios_supervisor_registry_t *registry,
+    hios_word_t service_id,
+    hios_word_t new_generation)
+{
+    hios_supervisor_event_t retained[HIOS_SUPERVISOR_EVENT_QUEUE_CAPACITY] = {{0}};
+    hios_word_t retained_count = 0u;
+
+    for (hios_word_t i = 0u; i < registry->event_count; ++i) {
+        const hios_word_t index =
+            (registry->event_head + i) % HIOS_SUPERVISOR_EVENT_QUEUE_CAPACITY;
+        const hios_supervisor_event_t *event = &registry->events[index];
+        if (event->service_id == service_id &&
+            event->generation < new_generation) {
+            continue;
+        }
+        retained[retained_count++] = *event;
+    }
+
+    for (hios_word_t i = 0u; i < HIOS_SUPERVISOR_EVENT_QUEUE_CAPACITY; ++i) {
+        registry->events[i] = retained[i];
+    }
+    registry->event_head = 0u;
+    registry->event_count = retained_count;
+}
+
 static int handle_event_push(
     hios_supervisor_registry_t *registry,
     const hios_supervisor_request_t *request,
@@ -234,6 +260,8 @@ int hios_supervisor_registry_handle(
         } else if (request->generation <= service->generation) {
             response->status = HIOS_SUPERVISOR_STATUS_STALE_GENERATION;
         } else {
+            discard_stale_service_events(
+                registry, request->service_id, request->generation);
             service->generation = request->generation;
             service->state = HIOS_SUPERVISOR_STATE_STARTING;
             service->registered = 1u;
