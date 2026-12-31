@@ -281,7 +281,7 @@ static int hios_file_manager_handle_command(
         if (n > 1u) {
             while (n > 1u && parent[n - 1u] != '/') --n;
             if (n == 1u) parent[1] = '\0';
-            else parent[n - 1u] = '\0';
+            else { parent[--n] = '\0'; }
         }
         if (hios_file_manager_snapshot_refresh(
                 client, snapshot, app_id, instance_id, generation,
