@@ -16,7 +16,7 @@ static int ranges_overlap(const volatile void *left, size_t left_bytes,
 static uint64_t hios_vfs_rpc_sel4_read_tsc(void)
 {
     unsigned int low = 0u, high = 0u;
-    __asm__ volatile("lfence\\n\\trdtsc\\n\\tlfence"
+    __asm__ volatile("lfence\n\trdtsc\n\tlfence"
                      : "=a"(low), "=d"(high) : : "memory");
     return ((uint64_t)high << 32) | low;
 }
