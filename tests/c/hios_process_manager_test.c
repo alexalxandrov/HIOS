@@ -268,6 +268,33 @@ static int test_process_lifecycle(void)
     return 0;
 }
 
+
+static int test_image_digest_rechecked_before_launch(void)
+{
+    uint8_t image[] = {0x7fu, 'E', 'L', 'F', 0x02u, 0x01u, 0x01u, 0x00u};
+    hios_pm_app_manifest_t app = make_app(
+        80u, image, "DigestProbe", HIOS_PM_APP_ENABLED, 1u, 0u, NULL);
+    hios_pm_registry_t registry;
+    hios_pm_manager_t manager;
+    uint64_t instance_id = 0u, generation = 0u;
+
+    CHECK(hios_pm_registry_init(&registry, &app, 1u) == HIOS_PM_OK);
+    image[0] ^= 0x01u;
+    CHECK(hios_pm_manager_init(&manager, &registry) == HIOS_PM_BAD_CATALOG);
+    image[0] ^= 0x01u;
+    CHECK(hios_pm_manager_init(&manager, &registry) == HIOS_PM_OK);
+
+    image[7] ^= 0x01u;
+    CHECK(hios_pm_manager_begin(&manager, 80u, &instance_id, &generation) ==
+          HIOS_PM_BAD_CATALOG);
+    CHECK(instance_id == 0u && generation == 0u);
+    image[7] ^= 0x01u;
+    CHECK(hios_pm_manager_begin(&manager, 80u, &instance_id, &generation) ==
+          HIOS_PM_OK);
+    return 0;
+}
+
+
 static int test_no_vfs_and_capacity(void)
 {
     hios_pm_registry_t registry;
@@ -452,6 +479,7 @@ int main(void)
     CHECK(test_sha256_vectors() == 0);
     CHECK(test_catalog_validation() == 0);
     CHECK(test_process_lifecycle() == 0);
+    CHECK(test_image_digest_rechecked_before_launch() == 0);
     CHECK(test_no_vfs_and_capacity() == 0);
     CHECK(test_concurrent_manager_begin() == 0);
     CHECK(strcmp(hios_pm_status_string(HIOS_PM_OK), "ok") == 0);
