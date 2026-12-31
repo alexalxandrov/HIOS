@@ -4,7 +4,7 @@
 - The only bootstrap exception is a minimal authenticated Stage-0 seed used temporarily to build Stage-1. Stage-1 is source-built and rebuilds the complete HIOS toolchain and all installed components. Stage-0 is not copied into the active generation. Platform firmware/microcode are external hardware substrate, not HIOS-built software.
 - The **first graphical interface is the full-screen HIOS terminal**. It replays buffered boot logs, shows live system output, accepts keyboard input and exposes a fixed safe builtin command table. Output is mirrored to serial. Desktop shell, Dock, Launcher, File Manager and other apps start only after terminal READY.
 - Added ADR-0014 and terminal-first boot plan. Added PM-4T before PM-4 File Manager. PM-4T has no VFS access requirement.
-- **Implementation remains OPEN:** there is no live graphical terminal or source-build installer yet. Stage-1 desktop is a static preview; Display TCB has no GOP capability; OVMF workflow still uses distribution-provided GRUB for its test image and is not source-build boot-chain qualification.
+- **Implementation remains OPEN:** there is no live graphical terminal process or source-build installer yet. The host terminal core and graphics-surface renderer now pass strict C11, CTest and ASan/UBSan on the exact PR head; they are not yet launched by seL4/Process Manager. Stage-1 desktop is still a static preview; Display TCB has no GOP capability. The UEFI workflow now builds GRUB 2.16 from pinned source, but the exact-head source-build + OVMF cold-boot qualification is pending.
 - No physical disk, EFI variable, firmware, Secure Boot key or physical media was modified.
 
 ## 2026-12-31 — FS-11 HPM design accepted; host reference foundation started

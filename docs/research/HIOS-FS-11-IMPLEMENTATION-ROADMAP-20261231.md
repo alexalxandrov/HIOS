@@ -3,7 +3,9 @@
 **Status:** IN PROGRESS — architecture accepted; host reference tools started.  
 **Decision authority:** owner approval on 2026-12-31.  
 **Controlling record:** ADR-0013.  
-**Wire format:** HPM v1 source-bundle specification.\n**Source policy:** every installed HIOS executable/component is built locally from pinned authenticated source; no prebuilt executable/bytecode is accepted in HPM payloads.\n**Boot/UI order:** source-built GRUB → source-built seL4/Bootstrap → graphical terminal with live console output → terminal READY → desktop; see ADR-0014 and the terminal-first plan.
+**Wire format:** HPM v1 source-bundle specification.
+**Source policy:** every installed HIOS executable/component is built locally from pinned authenticated source; no prebuilt executable/bytecode is accepted in HPM payloads.
+**Boot/UI order:** source-built GRUB → source-built seL4/Bootstrap → graphical terminal with live console output → terminal READY → desktop; see ADR-0014 and the terminal-first plan.
 
 ## Milestones
 
@@ -18,7 +20,15 @@
 | FS11-6 | Complete disposable GPT/FAT32 ESP + ext4 root system image | OPEN | Source-bound manifest, deterministic image check, clean install/upgrade/rollback and QEMU/OVMF evidence |
 | FS11-7 | Release qualification | OPEN | FS-10 disposition, supply-chain review, release signing, trusted time, boot-chain/TPM/Secure Boot decisions and separate physical Target 001 gate |
 
-## Source-only and terminal-first constraints\n\nHPM v1 is a source-bundle format, not a prebuilt-binary distribution. It transports source inputs, patches, build metadata, notices and reviewed non-executable data assets only. Installation must locally build GRUB, seL4, HIOS Bootstrap and every installed HIOS component. Stage-0 is a temporary authenticated seed; Stage-1 is source-built and rebuilds the complete HIOS toolchain.\n\nFS-09 PM-4T must deliver a live graphical terminal and boot-log output before the desktop shell/File Manager. It is independent of PM-3 VFS because the first terminal receives no VFS rights. PM-4 File Manager remains later; see [terminal-first boot plan](HIOS-TERMINAL-FIRST-BOOT-AND-SOURCE-BUILD-PLAN-20261231.md).\n\nThe current UEFI OVMF workflow still uses a distribution-provided GRUB executable for its emulator fixture. That workflow is not yet a source-build acceptance test; it must build pinned GRUB source before the removable image can be called source-built.\n\n## Implemented host-only foundation
+## Source-only and terminal-first constraints
+
+HPM v1 is a source-bundle format, not a prebuilt-binary distribution. It transports source inputs, patches, build metadata, notices and reviewed non-executable data assets only. Installation must locally build GRUB, seL4, HIOS Bootstrap and every installed HIOS component. Stage-0 is a temporary authenticated seed; Stage-1 is source-built and rebuilds the complete HIOS toolchain.
+
+FS-09 PM-4T must deliver a live graphical terminal and boot-log output before the desktop shell/File Manager. It is independent of PM-3 VFS because the first terminal receives no VFS rights. PM-4 File Manager remains later; see [terminal-first boot plan](HIOS-TERMINAL-FIRST-BOOT-AND-SOURCE-BUILD-PLAN-20261231.md).
+
+The current UEFI OVMF workflow still uses a distribution-provided GRUB executable for its emulator fixture. That workflow is not yet a source-build acceptance test; it must build pinned GRUB source before the removable image can be called source-built.
+
+## Implemented host-only foundation
 
 tools/hpm_recipe.py validates the strict TOML recipe envelope, immutable source revision and source tree digest, explicit license files, exact dependency versions, fixed CMake/Meson adapters, max-debug-only profile, relative output paths and capability request syntax. It rejects arbitrary hooks and shell/install scripts. It does not fetch, build, verify cryptographic signatures or install anything.
 
