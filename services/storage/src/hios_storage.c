@@ -1,5 +1,14 @@
 /* HIOS GPT-to-ext2 read-only mount bridge. SPDX-License-Identifier: MIT. */
 #include "hios_storage.h"
+#include <stdint.h>
+
+static int ranges_overlap(const void *a_ptr, size_t a_bytes, const void *b_ptr, size_t b_bytes)
+{
+    const uintptr_t a = (uintptr_t)a_ptr, b = (uintptr_t)b_ptr;
+    if (a_bytes == 0u || b_bytes == 0u) return 0;
+    if (a_bytes > UINTPTR_MAX - a || b_bytes > UINTPTR_MAX - b) return 1;
+    return a < b + b_bytes && b < a + a_bytes;
+}
 
 hios_storage_status_t hios_storage_mount_gpt_ext2(
     const hios_block_device_t *device, uint32_t partition_ordinal,
@@ -9,6 +18,10 @@ hios_storage_status_t hios_storage_mount_gpt_ext2(
         return HIOS_STORAGE_BAD_ARGUMENT;
     if (workspace_bytes < HIOS_STORAGE_WORKSPACE_BYTES)
         return HIOS_STORAGE_WORKSPACE_TOO_SMALL;
+    if (ranges_overlap(device, sizeof(*device), volume, sizeof(*volume)) ||
+        ranges_overlap(workspace, workspace_bytes, volume, sizeof(*volume)) ||
+        ranges_overlap(workspace, workspace_bytes, device, sizeof(*device)))
+        return HIOS_STORAGE_BAD_ARGUMENT;
 
     hios_gpt_info_t info;
     if (hios_gpt_validate(device, workspace, workspace_bytes, &info) != HIOS_GPT_OK)
