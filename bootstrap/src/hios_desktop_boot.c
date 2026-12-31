@@ -41,7 +41,9 @@
 /* Render directly into the one GOP mapping; no full-screen BSS staging copies. */
 static _Alignas(16) uint8_t render_workspace[HIOS_DESKTOP_BOOT_WORKSPACE_BYTES];
 
-static const uint8_t glyph_rows_5x7[27][7] = {
+#define HIOS_DESKTOP_BOOT_GLYPH_COUNT 43u
+
+static const uint8_t glyph_rows_5x7[HIOS_DESKTOP_BOOT_GLYPH_COUNT][7] = {
     {0x00,0x00,0x00,0x00,0x00,0x00,0x00}, /* space */
     {0x0e,0x11,0x11,0x1f,0x11,0x11,0x11}, /* A */
     {0x1e,0x11,0x11,0x1e,0x11,0x11,0x1e}, /* B */
@@ -68,11 +70,27 @@ static const uint8_t glyph_rows_5x7[27][7] = {
     {0x11,0x11,0x11,0x15,0x15,0x15,0x0a}, /* W */
     {0x11,0x11,0x0a,0x04,0x0a,0x11,0x11}, /* X */
     {0x11,0x11,0x0a,0x04,0x04,0x04,0x04}, /* Y */
-    {0x1f,0x01,0x02,0x04,0x08,0x10,0x1f}  /* Z */
+    {0x1f,0x01,0x02,0x04,0x08,0x10,0x1f}, /* Z */
+    {0x0e,0x11,0x13,0x15,0x19,0x11,0x0e}, /* 0 */
+    {0x04,0x0c,0x04,0x04,0x04,0x04,0x0e}, /* 1 */
+    {0x0e,0x11,0x01,0x02,0x04,0x08,0x1f}, /* 2 */
+    {0x1e,0x01,0x01,0x0e,0x01,0x01,0x1e}, /* 3 */
+    {0x02,0x06,0x0a,0x12,0x1f,0x02,0x02}, /* 4 */
+    {0x1f,0x10,0x10,0x1e,0x01,0x01,0x1e}, /* 5 */
+    {0x0e,0x10,0x10,0x1e,0x11,0x11,0x0e}, /* 6 */
+    {0x1f,0x01,0x02,0x04,0x08,0x08,0x08}, /* 7 */
+    {0x0e,0x11,0x11,0x0e,0x11,0x11,0x0e}, /* 8 */
+    {0x0e,0x11,0x11,0x0f,0x01,0x01,0x0e}, /* 9 */
+    {0x01,0x02,0x02,0x04,0x08,0x08,0x10}, /* / */
+    {0x00,0x04,0x04,0x00,0x04,0x04,0x00}, /* : */
+    {0x00,0x00,0x00,0x00,0x00,0x0c,0x0c}, /* . */
+    {0x00,0x00,0x00,0x1f,0x00,0x00,0x00}, /* - */
+    {0x00,0x00,0x00,0x00,0x00,0x00,0x1f}, /* _ */
+    {0x0e,0x11,0x01,0x02,0x04,0x00,0x04}  /* ? fallback */
 };
 
-static uint8_t glyph_bitmaps[27][7];
-static hios_gfx_glyph_t glyphs[27];
+static uint8_t glyph_bitmaps[HIOS_DESKTOP_BOOT_GLYPH_COUNT][7];
+static hios_gfx_glyph_t glyphs[HIOS_DESKTOP_BOOT_GLYPH_COUNT];
 static hios_gfx_font_t boot_font;
 static bool boot_font_ready;
 
@@ -224,14 +242,23 @@ static int copy_codepoints(
     return 0;
 }
 
+static uint32_t glyph_codepoint(uint32_t index)
+{
+    if (index == 0u) return (uint32_t)' ';
+    if (index <= 26u) return (uint32_t)'A' + index - 1u;
+    if (index <= 36u) return (uint32_t)'0' + index - 27u;
+    static const char punctuation[] = "/:.-_?";
+    return (uint32_t)(uint8_t)punctuation[index - 37u];
+}
+
 static int initialize_font(void)
 {
     if (boot_font_ready) return 0;
-    for (uint32_t i = 0u; i < 27u; ++i) {
+    for (uint32_t i = 0u; i < HIOS_DESKTOP_BOOT_GLYPH_COUNT; ++i) {
         for (uint32_t row = 0u; row < 7u; ++row)
             glyph_bitmaps[i][row] = (uint8_t)(glyph_rows_5x7[i][row] << 3);
         glyphs[i] = (hios_gfx_glyph_t) {
-            .codepoint = i == 0u ? 32u : 64u + i,
+            .codepoint = glyph_codepoint(i),
             .width = 5u,
             .height = 7u,
             .stride_bytes = 1u,
@@ -254,9 +281,30 @@ static int initialize_font(void)
 static int glyph_index(char character)
 {
     if (character == ' ') return 0;
+    if (character >= 'a' && character <= 'z')
+        character = (char)(character - 'a' + 'A');
     if (character >= 'A' && character <= 'Z')
         return (int)(character - 'A') + 1;
-    return -1;
+    if (character >= '0' && character <= '9')
+        return (int)(character - '0') + 27;
+    switch (character) {
+    case '/': return 37;
+    case ':': return 38;
+    case '.': return 39;
+    case '-': return 40;
+    case '_': return 41;
+    default: return 42;
+    }
+}
+
+static bool render_text_valid(const char *text)
+{
+    if (text == NULL) return false;
+    for (size_t i = 0u; text[i] != '\\0'; ++i) {
+        const unsigned char c = (unsigned char)text[i];
+        if (c < 0x20u || c > 0x7eu) return false;
+    }
+    return true;
 }
 
 static int draw_scaled_text(
@@ -264,12 +312,11 @@ static int draw_scaled_text(
     int32_t x, int32_t top, uint32_t scale, uint32_t color)
 {
     if (surface == NULL || text == NULL || scale == 0u ||
-        scale > 4u || !ascii_text_valid(text))
+        scale > 4u || !render_text_valid(text))
         return -1;
     int64_t pen_x = x;
     for (size_t i = 0u; text[i] != '\0'; ++i) {
         const int index = glyph_index(text[i]);
-        if (index < 0) return -1;
         for (uint32_t gy = 0u; gy < 7u; ++gy) {
             const uint8_t bits = glyph_rows_5x7[index][gy];
             for (uint32_t gx = 0u; gx < 5u; ++gx) {
