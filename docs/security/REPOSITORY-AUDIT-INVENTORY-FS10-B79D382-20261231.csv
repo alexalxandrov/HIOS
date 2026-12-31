@@ -28,8 +28,8 @@ path,bytes,line_count,blob_sha,audit_status
 "bootstrap/child/hios_fs_service.c",39372,,1a00706085705937a7ea9b1243cba668c9dde080,NOT REVIEWED
 "bootstrap/child/hios_fs_service.h",641,,5af0a77d82107c9aa011ff4b95b8a29addf2e714,NOT REVIEWED
 "bootstrap/child/hios_guardian_policy.c",1354,,8d8cd395455c05c7b47f045571e1e5c1eeadf139,NOT REVIEWED
-"bootstrap/child/hios_resource_accounting.c",5956,,696b65185660117b44c8dd1528edae64c969891f,NOT REVIEWED
-"bootstrap/child/hios_supervisor_state.c",11220,,35a44daf8f1d9ff7052fd2e91d9b55442acc1e82,NOT REVIEWED
+"bootstrap/child/hios_resource_accounting.c",5956,100,696b65185660117b44c8dd1528edae64c969891f,PASS 1 - manual read; no sign-off
+"bootstrap/child/hios_supervisor_state.c",11220,286,35a44daf8f1d9ff7052fd2e91d9b55442acc1e82,PASS 1 - manual read; no sign-off
 "bootstrap/child/hios_supervisor_wire.c",2355,,5da75352b135aa1192c2b1ab32faebf135d14ad9,NOT REVIEWED
 "bootstrap/child/hios_time_manager.c",8797,,f9f87a96e3ac9124f41fded9b08d25a5393b50c3,NOT REVIEWED
 "bootstrap/child/hios_tsc_clock.c",3036,,b27947579e39301f7852dcf0a6b29998573ad4d6,NOT REVIEWED
@@ -61,11 +61,11 @@ path,bytes,line_count,blob_sha,audit_status
 "bootstrap/include/hios_tsc_frequency.h",1189,,21e917758bafbab6e7cdf691b491fdb11752539e,NOT REVIEWED
 "bootstrap/include/hios_vfs_rpc_transport.h",1732,,811e77f55e54b38a7268fac4d1c93e348ce02533,NOT REVIEWED
 "bootstrap/src/hios_desktop_boot.c",63854,,6990029c2b5964b13dbd285726eef22475a0e589,NOT REVIEWED
-"bootstrap/src/hios_elf.c",8610,,d5e2d70b6201a8d4c9e8536c016b68544afa3784,NOT REVIEWED
+"bootstrap/src/hios_elf.c",8610,242,d5e2d70b6201a8d4c9e8536c016b68544afa3784,PASS 1 - manual read; no sign-off
 "bootstrap/src/hios_fault_injection.c",2233,,da4a9d231fa46fc5b73da35c62bff19dc1ae33c9,NOT REVIEWED
 "bootstrap/src/hios_framebuffer.c",4394,,eb586a6f42ca2426a5396a7359fcf626fc4f556f,NOT REVIEWED
 "bootstrap/src/hios_process_manager.c",15680,400,dece476127829b1de847bda5a0d72e4aa3f61a88,PASS 1 - manual read; no sign-off
-"bootstrap/src/hios_rollback.c",7105,,7632d26f71e52cb1958697dc0b71338743b1a138,NOT REVIEWED
+"bootstrap/src/hios_rollback.c",7105,230,7632d26f71e52cb1958697dc0b71338743b1a138,PASS 1 - manual read; no sign-off
 "bootstrap/src/hios_supervisor_ipc.c",9130,,02be652fbb6cba6c6ab40fb1566299a065248989,NOT REVIEWED
 "bootstrap/src/main.c",436648,,4a839d62f2e57f07312b64bb8b1f6eb4aada20ac,NOT REVIEWED
 "patches/sel4-17.0.0/0001-x86-64-require-nx-and-enable-nxe.patch",1804,,0f73c16adfcfd53fd122f1f1a055fbbd7f98c9b4,NOT REVIEWED

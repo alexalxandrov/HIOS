@@ -4,12 +4,23 @@ The project owner assigned ChatGPT GPT-6 as the available reviewer. This is an A
 
 - Immutable assignment baseline: `b79d382154677981e5ee42853df8c84082500dd1`; tree `856c7c63f1d97b1a408d3aa3662e6da2a1398b0c`.
 - Audit branch: `audit/fs10-ai-led-20261231`.
-- Previous 266-candidate inventory dated 2026-12-30 is historical and must be refreshed against the exact baseline above.
-- No file is counted as reviewed by this assignment yet. The existing historical coverage data is not transferred into the new baseline without blob/line-range verification.
+- The 2026-12-30 266-candidate inventory is historical; it was refreshed against the exact baseline above to 273 candidates / 3,802,800 bytes.
+- Current recorded coverage is 10 complete-file manual reads / 1,931 lines. The PM-1 and core review checkpoint notes record exact line counts and blob SHAs; all statuses remain initial triage only.
 - FS-10 remains OPEN. No file has final security sign-off; owner acceptance and residual-risk disclosure remain mandatory.
 
 ---
 
+## 2026-12-31 — immutable-baseline AI-led review checkpoint 02 (Bootstrap, rollback, accounting, Supervisor)
+
+- Owner-assigned reviewer: ChatGPT GPT-6. AI-assisted self-review only; not independent third-party assurance.
+- Baseline: `b79d382154677981e5ee42853df8c84082500dd1`; tree `856c7c63f1d97b1a408d3aa3662e6da2a1398b0c`.
+- Inventory: 273 executable/source/build/test/CI candidates, 3,802,800 bytes; exact blob SHA for each entry in `REPOSITORY-AUDIT-INVENTORY-FS10-B79D382-20261231.csv`.
+- Unique complete-file manual reads: 10 files / 1,931 lines (6 in PM-1 checkpoint; 4 new in this checkpoint). All are PASS 1 / TRIAGED only, not security sign-off.
+- New finding: HIOS-FS10-SUP-001 (P2), stale Supervisor event at queue head blocks progress after a service-generation restart. See `FS10-AI-LED-REVIEW-CORE-20261231.md` and `FS10-FINDINGS-20261231.md`.
+- Existing PM-001…PM-005 remain OPEN. No finding is FIX VERIFIED or OWNER-DISPOSITIONED; no file is AUDIT COMPLETE.
+- No static-analysis, fuzz, whole-system runtime, formal-proof, physical-target or external third-party audit is claimed. FS-10 remains OPEN.
+
+---
 # HIOS security audit coverage ledger
 
 Status: **AUDIT OPEN — no file has received final security sign-off**.
