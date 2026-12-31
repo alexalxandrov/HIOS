@@ -8,6 +8,7 @@
 #include "hios_process_manager.h"
 
 #define HIOS_PM_VFS_BINDING_MAX_INSTANCES HIOS_PM_MAX_INSTANCES
+#define HIOS_PM_VFS_BINDING_MAX_PAGE_SLOTS 8u
 #define HIOS_PM_VFS_BINDING_MAGIC UINT32_C(0x48504231)
 
 typedef enum {
@@ -66,6 +67,7 @@ typedef struct {
     uint32_t vfs_rights;
     uint32_t endpoint_cnode_slot;
     uint32_t endpoint_cap_slot;
+    uint32_t shared_page_index;
     uint32_t shared_page_owner_slot;
     uint32_t shared_page_service_slot;
     hios_pm_vfs_binding_state_t state;
@@ -80,6 +82,12 @@ typedef struct {
     uint8_t slot_retired[HIOS_PM_VFS_BINDING_MAX_INSTANCES];
     uint8_t reserved[HIOS_PM_VFS_BINDING_MAX_INSTANCES];
 } hios_pm_vfs_binding_table_t;
+
+/* Derive a nonzero, instance/generation-unique seL4 endpoint badge. */
+hios_pm_vfs_binding_status_t hios_pm_vfs_binding_derive_badge(
+    uint64_t instance_id,
+    uint64_t process_generation,
+    uint64_t *badge_out);
 
 /* Initialize a trusted, fixed-capacity table. */
 hios_pm_vfs_binding_status_t hios_pm_vfs_binding_table_init(
@@ -99,6 +107,7 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_prepare(
     uint64_t trusted_endpoint_badge,
     uint32_t endpoint_cnode_slot,
     uint32_t endpoint_cap_slot,
+    uint32_t shared_page_index,
     uint32_t shared_page_owner_slot,
     uint32_t shared_page_service_slot,
     hios_pm_vfs_binding_handle_t *handle_out);
