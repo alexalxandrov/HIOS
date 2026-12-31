@@ -70,6 +70,7 @@ static int test_dynamic_join_dispatch_revoke(void)
 {
     hios_vfs_namespace_t ns;
     hios_vfs_rpc_server_t rpc;
+    hios_vfs_rpc_scope_store_t rpc_scope_store;
     hios_vfs_service_session_table_t table;
     hios_vfs_rpc_shared_page_t pages[HIOS_VFS_SERVICE_SESSION_MAX_CLIENTS];
     hios_vfs_rpc_shared_page_t *page_ptrs[HIOS_VFS_SERVICE_SESSION_MAX_CLIENTS];
@@ -83,7 +84,7 @@ static int test_dynamic_join_dispatch_revoke(void)
     hios_vfs_namespace_init(&ns);
     CHECK(hios_vfs_namespace_mount(
         &ns, "/", 1u, &backend, &ns, &mount_id) == HIOS_VFS_OK);
-    CHECK(hios_vfs_rpc_server_init(&rpc, &ns) == HIOS_VFS_RPC_OK);
+    CHECK(hios_vfs_rpc_server_init(&rpc, &ns, &rpc_scope_store) == HIOS_VFS_RPC_OK);
     CHECK(hios_vfs_service_sessions_init(&table, &rpc, page_ptrs) ==
           HIOS_VFS_SERVICE_SESSION_OK);
 
@@ -174,6 +175,7 @@ static int test_eight_client_capacity_and_scope_isolation(void)
 {
     hios_vfs_namespace_t ns;
     hios_vfs_rpc_server_t rpc;
+    hios_vfs_rpc_scope_store_t rpc_scope_store;
     hios_vfs_service_session_table_t table;
     hios_vfs_rpc_shared_page_t pages[HIOS_VFS_SERVICE_SESSION_MAX_CLIENTS];
     hios_vfs_rpc_shared_page_t *page_ptrs[HIOS_VFS_SERVICE_SESSION_MAX_CLIENTS];
@@ -185,7 +187,7 @@ static int test_eight_client_capacity_and_scope_isolation(void)
     hios_vfs_namespace_init(&ns);
     CHECK(hios_vfs_namespace_mount(
         &ns, "/", 1u, &backend, &ns, &mount_id) == HIOS_VFS_OK);
-    CHECK(hios_vfs_rpc_server_init(&rpc, &ns) == HIOS_VFS_RPC_OK);
+    CHECK(hios_vfs_rpc_server_init(&rpc, &ns, &rpc_scope_store) == HIOS_VFS_RPC_OK);
     CHECK(hios_vfs_service_sessions_init(&table, &rpc, page_ptrs) ==
           HIOS_VFS_SERVICE_SESSION_OK);
 
@@ -218,6 +220,7 @@ static int test_rpc_core_capacity_failure(void)
 {
     hios_vfs_namespace_t ns;
     hios_vfs_rpc_server_t rpc;
+    hios_vfs_rpc_scope_store_t rpc_scope_store;
     hios_vfs_service_session_table_t table;
     hios_vfs_rpc_shared_page_t pages[HIOS_VFS_SERVICE_SESSION_MAX_CLIENTS];
     hios_vfs_rpc_shared_page_t *page_ptrs[HIOS_VFS_SERVICE_SESSION_MAX_CLIENTS];
@@ -229,7 +232,7 @@ static int test_rpc_core_capacity_failure(void)
     hios_vfs_namespace_init(&ns);
     CHECK(hios_vfs_namespace_mount(
         &ns, "/", 1u, &backend, &ns, &mount_id) == HIOS_VFS_OK);
-    CHECK(hios_vfs_rpc_server_init(&rpc, &ns) == HIOS_VFS_RPC_OK);
+    CHECK(hios_vfs_rpc_server_init(&rpc, &ns, &rpc_scope_store) == HIOS_VFS_RPC_OK);
     CHECK(hios_vfs_service_sessions_init(&table, &rpc, page_ptrs) ==
           HIOS_VFS_SERVICE_SESSION_OK);
 
