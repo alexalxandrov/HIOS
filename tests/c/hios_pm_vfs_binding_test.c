@@ -299,6 +299,10 @@ static int test_eight_page_slot_bindings(void)
     CHECK(hios_pm_registry_init(&registry, &app, 1u) == HIOS_PM_OK);
     CHECK(hios_pm_manager_init(&manager, &registry) == HIOS_PM_OK);
     CHECK(hios_pm_vfs_binding_table_init(&table) == HIOS_PM_VFS_BINDING_OK);
+    uint32_t free_page_slot = UINT32_MAX;
+    CHECK(hios_pm_vfs_binding_find_free_page_slot(&table, &free_page_slot) ==
+          HIOS_PM_VFS_BINDING_OK);
+    CHECK(free_page_slot == 0u);
 
     for (uint32_t i = 0u; i < HIOS_PM_VFS_BINDING_MAX_PAGE_SLOTS; ++i) {
         CHECK(hios_pm_manager_begin(&manager, app.app_id,
@@ -317,6 +321,14 @@ static int test_eight_page_slot_bindings(void)
             &table, &manager, instance_ids[i], process_generations[i],
             badges[i], 10u + i, 6u, i, 100u + i, 200u + i,
             &handles[i]) == HIOS_PM_VFS_BINDING_OK);
+        if (i + 1u < HIOS_PM_VFS_BINDING_MAX_PAGE_SLOTS) {
+            CHECK(hios_pm_vfs_binding_find_free_page_slot(
+                &table, &free_page_slot) == HIOS_PM_VFS_BINDING_OK);
+            CHECK(free_page_slot == i + 1u);
+        } else {
+            CHECK(hios_pm_vfs_binding_find_free_page_slot(
+                &table, &free_page_slot) == HIOS_PM_VFS_BINDING_NO_CAPACITY);
+        }
     }
 
     hios_pm_vfs_binding_record_t record;
@@ -346,6 +358,9 @@ static int test_eight_page_slot_bindings(void)
         CHECK(hios_pm_vfs_binding_release(&table, handles[i]) ==
               HIOS_PM_VFS_BINDING_OK);
     }
+    CHECK(hios_pm_vfs_binding_find_free_page_slot(&table, &free_page_slot) ==
+          HIOS_PM_VFS_BINDING_OK);
+    CHECK(free_page_slot == 0u);
     return 0;
 }
 
