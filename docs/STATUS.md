@@ -1,3 +1,12 @@
+## 2026-12-31 — owner requirement: source-built HIOS, terminal-first GUI
+
+- The owner requires **all HIOS-controlled installed software to be built from authenticated, pinned source**: GRUB, seL4, Bootstrap, drivers, libraries, services, graphics/input, terminal, desktop and applications. HPM must transport source bundles only; precompiled executable and bytecode payloads are rejected by content inspection.
+- The only bootstrap exception is a minimal authenticated Stage-0 seed used temporarily to build Stage-1. Stage-1 is source-built and rebuilds the complete HIOS toolchain and all installed components. Stage-0 is not copied into the active generation. Platform firmware/microcode are external hardware substrate, not HIOS-built software.
+- The **first graphical interface is the full-screen HIOS terminal**. It replays buffered boot logs, shows live system output, accepts keyboard input and exposes a fixed safe builtin command table. Output is mirrored to serial. Desktop shell, Dock, Launcher, File Manager and other apps start only after terminal READY.
+- Added ADR-0014 and terminal-first boot plan. Added PM-4T before PM-4 File Manager. PM-4T has no VFS access requirement.
+- **Implementation remains OPEN:** there is no live graphical terminal or source-build installer yet. Stage-1 desktop is a static preview; Display TCB has no GOP capability; OVMF workflow still uses distribution-provided GRUB for its test image and is not source-build boot-chain qualification.
+- No physical disk, EFI variable, firmware, Secure Boot key or physical media was modified.
+
 ## 2026-12-31 — FS-11 HPM design accepted; host reference foundation started
 
 - The owner authorized ChatGPT GPT-6 to choose the concrete HPM format, repository trust/key lifecycle, declarative build recipe, Build Worker boundary and system-generation transaction without additional per-mechanism approval.
