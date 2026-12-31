@@ -57,6 +57,7 @@ hios_vfs_recovery_store_status_t hios_vfs_recovery_replay_from_store(
        io_workspace==NULL||write_fs_block==NULL||flush==NULL||
        write_context==NULL||result==NULL||store_bytes<sizeof(*store)||
        reader->magic!=UINT32_C(0x484a5231)||
+       reader->workspace==NULL||reader->workspace_bytes==0u||
        reader->volume.magic!=UINT32_C(0x48344556)||
        reader->volume.recovery_required==0u||reader->volume.device==NULL)
         return HIOS_VFS_RECOVERY_STORE_BAD_ARGUMENT;
@@ -75,30 +76,48 @@ hios_vfs_recovery_store_status_t hios_vfs_recovery_replay_from_store(
 
     const size_t cb=(size_t)candidate_capacity*sizeof(candidate_entries[0]);
     const size_t vb=(size_t)verified_capacity*sizeof(verified_entries[0]);
+    const hios_block_device_t *device = reader->volume.device;
+    const size_t device_bytes = sizeof(*device);
     if(ranges_overlap(result,sizeof(*result),store,store_bytes)||
        ranges_overlap(result,sizeof(*result),expected_binding,sizeof(*expected_binding))||
        ranges_overlap(result,sizeof(*result),reader,sizeof(*reader))||
+       ranges_overlap(result,sizeof(*result),reader->workspace,reader->workspace_bytes)||
+       ranges_overlap(result,sizeof(*result),device,device_bytes)||
        ranges_overlap(result,sizeof(*result),scan_workspace,scan_workspace_bytes)||
        ranges_overlap(result,sizeof(*result),io_workspace,io_workspace_bytes)||
        ranges_overlap(result,sizeof(*result),candidate_entries,cb)||
        ranges_overlap(result,sizeof(*result),verified_entries,vb)||
        ranges_overlap(store,store_bytes,expected_binding,sizeof(*expected_binding))||
        ranges_overlap(store,store_bytes,reader,sizeof(*reader))||
+       ranges_overlap(store,store_bytes,reader->workspace,reader->workspace_bytes)||
+       ranges_overlap(store,store_bytes,device,device_bytes)||
        ranges_overlap(store,store_bytes,scan_workspace,scan_workspace_bytes)||
        ranges_overlap(store,store_bytes,io_workspace,io_workspace_bytes)||
        ranges_overlap(store,store_bytes,candidate_entries,cb)||
        ranges_overlap(store,store_bytes,verified_entries,vb)||
        ranges_overlap(expected_binding,sizeof(*expected_binding),reader,sizeof(*reader))||
+       ranges_overlap(expected_binding,sizeof(*expected_binding),reader->workspace,reader->workspace_bytes)||
+       ranges_overlap(expected_binding,sizeof(*expected_binding),device,device_bytes)||
        ranges_overlap(expected_binding,sizeof(*expected_binding),scan_workspace,scan_workspace_bytes)||
        ranges_overlap(expected_binding,sizeof(*expected_binding),io_workspace,io_workspace_bytes)||
+       ranges_overlap(reader,sizeof(*reader),device,device_bytes)||
        ranges_overlap(reader,sizeof(*reader),scan_workspace,scan_workspace_bytes)||
        ranges_overlap(reader,sizeof(*reader),io_workspace,io_workspace_bytes)||
+       ranges_overlap(reader->workspace,reader->workspace_bytes,device,device_bytes)||
        ranges_overlap(reader->workspace,reader->workspace_bytes,scan_workspace,scan_workspace_bytes)||
        ranges_overlap(reader->workspace,reader->workspace_bytes,io_workspace,io_workspace_bytes)||
+       ranges_overlap(scan_workspace,scan_workspace_bytes,device,device_bytes)||
+       ranges_overlap(io_workspace,io_workspace_bytes,device,device_bytes)||
        ranges_overlap(scan_workspace,scan_workspace_bytes,io_workspace,io_workspace_bytes)||
        ranges_overlap(candidate_entries,cb,verified_entries,vb)||
+       ranges_overlap(candidate_entries,cb,reader,sizeof(*reader))||
+       ranges_overlap(candidate_entries,cb,reader->workspace,reader->workspace_bytes)||
+       ranges_overlap(candidate_entries,cb,device,device_bytes)||
        ranges_overlap(candidate_entries,cb,scan_workspace,scan_workspace_bytes)||
        ranges_overlap(candidate_entries,cb,io_workspace,io_workspace_bytes)||
+       ranges_overlap(verified_entries,vb,reader,sizeof(*reader))||
+       ranges_overlap(verified_entries,vb,reader->workspace,reader->workspace_bytes)||
+       ranges_overlap(verified_entries,vb,device,device_bytes)||
        ranges_overlap(verified_entries,vb,scan_workspace,scan_workspace_bytes)||
        ranges_overlap(verified_entries,vb,io_workspace,io_workspace_bytes))
         return HIOS_VFS_RECOVERY_STORE_BAD_ARGUMENT;
