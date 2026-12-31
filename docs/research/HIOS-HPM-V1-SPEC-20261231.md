@@ -43,7 +43,19 @@ The CBOR top-level map uses only these keys in v1:
 | capabilities | array | requested capabilities; not grants |
 | files | array | sorted source-input file records; never precompiled install outputs |
 
-Each file record is a map with path (UTF-8 NFC relative POSIX path inside the source bundle), role (source, patch, build-metadata, license-notice or source-data), offset (payload-relative), size, sha256 and mode (0644 only; executable mode forbidden). File records are sorted by UTF-8 path bytes with contiguous non-overlapping offsets. Source-bundle paths do not designate install destinations; those are derived only from reviewed local build outputs and trusted installer policy.
+Each file record is a map with path (UTF-8 NFC relative POSIX path inside the source bundle), role (source, patch, build-metadata, license-notice or source-data), offset (payload-relative), size, sha256 and mode (0644 only; executable mode forbidden).
+
+### Exact v1 nested-map schema
+
+The following exact field sets are normative; unknown keys at any level are rejected:
+
+- `source`: `url` (HTTPS text), `revision` (full lowercase 40- or 64-hex Git object ID, or `sha256:<64 lowercase hex>` immutable archive identity), and `source_tree_sha256` (32-byte CBOR byte string).
+- `build`: `toolchain_sha256` and `options_sha256` (each a 32-byte CBOR byte string), `adapter` (`cmake` or `meson`), and `profile` (`max-debug`).
+- Each `dependencies` entry: `package_id`, exact `version`, and `abi` (`hios-native-v1`). Dependency IDs are unique and self-dependencies are rejected.
+- Each `files` entry: `path`, `role`, `offset`, `size`, `sha256` (32-byte CBOR byte string), and `mode` (unsigned integer 420 decimal / octal 0644).
+- `recipe_sha256` is a 32-byte CBOR byte string. `capabilities` contains unique request strings only; it never grants authority.
+
+The HIOS host reference implementation is `tools/hpm_package.py`. It implements the fixed header, constrained deterministic-CBOR codec, structural manifest validation, contiguous payload and digest checks, path/type policy, signature-based rejection of executable and nested archive content, and deterministic writing. Its result is **untrusted format validation only**. It does not fetch sources, verify TUF metadata, validate Ed25519 signatures, authenticate a target, extract files, invoke a build, or install packages. The TUF/Ed25519 and target implementation gates remain mandatory. File records are sorted by UTF-8 path bytes with contiguous non-overlapping offsets. Source-bundle paths do not designate install destinations; those are derived only from reviewed local build outputs and trusted installer policy.
 
 ### Deterministic CBOR profile
 

@@ -103,7 +103,7 @@ class HPM1Tests(unittest.TestCase):
         self.assertEqual(decode_deterministic_cbor(encoded), {"a": 1, "c": 3, "bb": 2})
 
     def test_rejects_unknown_manifest_fields_and_schema(self):
-        doc = {**MANIFEST, "unknown": True}
+        doc = {**MANIFEST, "unknown": "unsupported"}
         with self.assertRaisesRegex(HPMError, "unknown"):
             parse_hpm1(repack(doc))
         doc = {**MANIFEST, "schema": "hios-hpm-manifest/v2"}

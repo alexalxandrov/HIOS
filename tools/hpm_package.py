@@ -262,6 +262,8 @@ def _reject_executable_or_archive(data: bytes, path: str) -> None:
     for magic, label in magics:
         if prefix.startswith(magic):
             _fail(f"file {path!r} contains forbidden {label} content")
+    if len(prefix) >= 262 and prefix[257:262] == b"ustar":
+        _fail(f"file {path!r} contains forbidden nested TAR archive")
     if len(prefix) >= 64 and prefix.startswith(b"MZ"):
         pe_offset = int.from_bytes(prefix[0x3C:0x40], "little")
         if pe_offset <= len(prefix) - 4 and prefix[pe_offset:pe_offset + 4] == b"PE\0\0":
@@ -291,8 +293,12 @@ def _validate_manifest(
 
     source = _exact_keys(doc["source"], _SOURCE_KEYS, "source")
     url = _text(source["url"], "source.url", 2048)
-    parsed = urlsplit(url)
-    if (parsed.scheme != "https" or not parsed.hostname or parsed.username is not None or
+    try:
+        parsed = urlsplit(url)
+        hostname = parsed.hostname
+    except ValueError as exc:
+        raise HPMError("source URL is malformed") from exc
+    if (parsed.scheme != "https" or not hostname or parsed.username is not None or
         parsed.password is not None or parsed.query or parsed.fragment):
         _fail("source URL must be HTTPS without credentials, query or fragment")
     revision = _text(source["revision"], "source.revision", 80)
