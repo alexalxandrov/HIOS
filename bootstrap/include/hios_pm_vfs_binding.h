@@ -108,7 +108,9 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_activate(
     uint64_t server_session,
     uint64_t server_bound_badge,
     uint64_t trusted_mount_id,
-    uint32_t granted_rights);
+    uint32_t granted_rights,
+    const char *server_bound_scope_path,
+    size_t server_bound_scope_path_length);
 
 /* Advance after the client is quiesced, or confirm that a PREPARED child was never resumed. */
 hios_pm_vfs_binding_status_t hios_pm_vfs_binding_confirm_quiesced(
