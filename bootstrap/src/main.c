@@ -6167,19 +6167,27 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     uint64_t vfs_client_mounts[2] = {0u, 0u};
     char vfs_client_scopes[2][HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES] = {{0}};
     size_t vfs_client_scope_lengths[2] = {0u, 0u};
-    if (hios_vfs_root_join(
-            vfs_endpoint, vfs_client_badges[0], 0u,
-            vfs_client_rights[0], "/", 1u,
-            &vfs_client_sessions[0], &vfs_client_mounts[0],
-            vfs_client_scopes[0], sizeof(vfs_client_scopes[0]),
-            &vfs_client_scope_lengths[0]) != 0 ||
-        hios_vfs_root_join(
+    int root_join_status = hios_vfs_root_join(
+        vfs_endpoint, vfs_client_badges[0], 0u,
+        vfs_client_rights[0], "/", 1u,
+        &vfs_client_sessions[0], &vfs_client_mounts[0],
+        vfs_client_scopes[0], sizeof(vfs_client_scopes[0]),
+        &vfs_client_scope_lengths[0]);
+    if (root_join_status != 0) {
+        printf("HIOS_VFS_SERVICE_ERROR root_join_client=0 status=%d\\n",
+               root_join_status);
+    } else {
+        root_join_status = hios_vfs_root_join(
             vfs_endpoint, vfs_client_badges[1], 1u,
             vfs_client_rights[1], "/", 1u,
             &vfs_client_sessions[1], &vfs_client_mounts[1],
             vfs_client_scopes[1], sizeof(vfs_client_scopes[1]),
-            &vfs_client_scope_lengths[1]) != 0 ||
-        vfs_client_mounts[0] == 0u ||
+            &vfs_client_scope_lengths[1]);
+        if (root_join_status != 0)
+            printf("HIOS_VFS_SERVICE_ERROR root_join_client=1 status=%d\\n",
+                   root_join_status);
+    }
+    if (root_join_status != 0 || vfs_client_mounts[0] == 0u ||
         vfs_client_mounts[0] != vfs_client_mounts[1]) {
         puts("HIOS_VFS_SERVICE_ERROR root_dynamic_join_failed");
         HIOS_SERVICE_FAIL_CLEANUP();
