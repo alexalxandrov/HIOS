@@ -38,7 +38,7 @@ SECTIONS
            "child routine text exceeds the remaining twenty-five RX pages")
 
     /* RO/RW follow the expanded RX window on distinct pages. */
-    . = 0x0061b000;
+    . = 0x0061a000;
     .rodata :
     {
         /* Keep the RO canary even in fault-injection links using --gc-sections. */
@@ -49,7 +49,7 @@ SECTIONS
     ASSERT(SIZEOF(.rodata) <= 0x1000,
            "child read-only data exceeds its single R/NX page")
 
-    . = 0x0061a000;
+    . = 0x0061b000;
     .data :
     {
         /* Retain the private-state canary used by the child isolation probe. */
