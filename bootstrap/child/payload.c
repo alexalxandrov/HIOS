@@ -307,8 +307,7 @@ static int hios_vfs_rpc_client_exchange(
                 shared->service_generation != generation ||
                 shared->response_generation != generation ||
                 shared->response_sequence != request_sequence ||
-                shared->response_ticks == 0u ||
-                (uint64_t)(shared->response_ticks - start_ticks) >=
+                (uint64_t)(hios_supervisor_child_read_tsc() - start_ticks) >=
                     HIOS_VFS_RPC_TIMEOUT_TICKS) {
                 shared->request_state = HIOS_VFS_RPC_REQUEST_TIMED_OUT;
                 shared->quarantined = 1u;
