@@ -419,8 +419,12 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
             last_transport_sequence[client_index] = transport_sequence;
 
             hios_vfs_rpc_status_t rpc_status = HIOS_VFS_RPC_BAD_ENVELOPE;
-            if ((int64_t)(now_ticks - page->request_deadline_ticks) >= 0) {
-                rpc_status = HIOS_VFS_RPC_TIMEOUT;
+            if (!hios_vfs_rpc_deadline_is_within_window(
+                    now_ticks, page->request_deadline_ticks)) {
+                /* The deadline is client-writable metadata. Reject an expired
+                 * or excessively distant deadline before dispatch, otherwise
+                 * an untrusted client could reserve unbounded server work. */
+                rpc_status = HIOS_VFS_RPC_BAD_ENVELOPE;
             } else {
                 __asm__ volatile("mfence" ::: "memory");
                 rpc_status = hios_vfs_rpc_dispatch(
@@ -431,8 +435,9 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
                     &page->request, &page->response);
                 /* A dispatch may finish after the caller's deadline. It has
                  * consumed authority and is not safe to retry: quarantine. */
-                if ((int64_t)(hios_supervisor_child_read_tsc() -
-                              page->request_deadline_ticks) >= 0)
+                if (!hios_vfs_rpc_deadline_is_within_window(
+                        hios_supervisor_child_read_tsc(),
+                        page->request_deadline_ticks))
                     rpc_status = HIOS_VFS_RPC_TIMEOUT;
             }
 
