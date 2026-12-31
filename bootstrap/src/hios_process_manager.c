@@ -125,26 +125,49 @@ static const hios_pm_app_manifest_t *find_app(
     return NULL;
 }
 
+static const hios_pm_app_manifest_t *find_manager_app(
+    const hios_pm_manager_t *manager, uint32_t app_id,
+    size_t *index_out)
+{
+    if (manager == NULL || app_id == 0u ||
+        manager->application_count == 0u ||
+        manager->application_count > HIOS_PM_MAX_APPLICATIONS)
+        return NULL;
+    for (size_t i = 0u; i < manager->application_count; ++i) {
+        if (manager->applications[i].app_id == app_id) {
+            if (index_out != NULL) *index_out = i;
+            return &manager->applications[i];
+        }
+    }
+    return NULL;
+}
+
 static int manager_valid(const hios_pm_manager_t *manager)
 {
     if (manager == NULL || manager->initialized != 1u ||
-        manager->registry == NULL ||
-        manager->registry->sealed != 1u ||
-        manager->registry->application_count == 0u ||
-        manager->registry->application_count > HIOS_PM_MAX_APPLICATIONS)
+        manager->application_count == 0u ||
+        manager->application_count > HIOS_PM_MAX_APPLICATIONS)
         return 0;
+    for (size_t i = 0u; i < manager->application_count; ++i) {
+        if (!manifest_valid(&manager->applications[i])) return 0;
+        for (size_t j = 0u; j < i; ++j) {
+            if (manager->applications[j].app_id ==
+                manager->applications[i].app_id) return 0;
+        }
+    }
     return 1;
 }
 
 static int overlaps_registered_image(
-    const hios_pm_registry_t *registry,
+    const hios_pm_app_manifest_t *applications,
+    size_t application_count,
     const void *candidate,
     size_t candidate_bytes)
 {
-    if (registry == NULL || candidate == NULL || candidate_bytes == 0u)
+    if (applications == NULL || candidate == NULL || candidate_bytes == 0u)
         return 0;
-    for (size_t i = 0u; i < registry->application_count; ++i) {
-        const hios_pm_app_manifest_t *app = &registry->applications[i];
+    for (size_t i = 0u; i < application_count; ++i) {
+        const hios_pm_app_manifest_t *app = &applications[i];
         if (ranges_overlap(candidate, candidate_bytes,
                            app->image_bytes, app->image_size))
             return 1;
@@ -217,7 +240,10 @@ hios_pm_status_t hios_pm_manager_init(
 
     hios_pm_manager_t candidate;
     memset(&candidate, 0, sizeof(candidate));
-    candidate.registry = sealed_registry;
+    candidate.application_count = sealed_registry->application_count;
+    memcpy(candidate.applications, sealed_registry->applications,
+           sealed_registry->application_count *
+               sizeof(sealed_registry->applications[0]));
     candidate.next_instance_id = 1u;
     candidate.initialized = 1u;
     memcpy(manager, &candidate, sizeof(candidate));
@@ -238,19 +264,15 @@ static hios_pm_status_t pm_manager_begin_locked(
                        generation_out, sizeof(*generation_out)) ||
         ranges_overlap(instance_id_out, sizeof(*instance_id_out),
                        generation_out, sizeof(*generation_out)) ||
-        ranges_overlap(manager->registry, sizeof(*manager->registry),
-                       instance_id_out, sizeof(*instance_id_out)) ||
-        ranges_overlap(manager->registry, sizeof(*manager->registry),
-                       generation_out, sizeof(*generation_out)) ||
-        overlaps_registered_image(manager->registry,
+        overlaps_registered_image(manager->applications, manager->application_count,
                                   instance_id_out, sizeof(*instance_id_out)) ||
-        overlaps_registered_image(manager->registry,
+        overlaps_registered_image(manager->applications, manager->application_count,
                                   generation_out, sizeof(*generation_out)))
         return HIOS_PM_BAD_ARGUMENT;
 
     size_t manifest_index = 0u;
     const hios_pm_app_manifest_t *app =
-        find_app(manager->registry, app_id, &manifest_index);
+        find_manager_app(manager, app_id, &manifest_index);
     if (app == NULL) return HIOS_PM_APP_NOT_FOUND;
     if ((app->flags & HIOS_PM_APP_ENABLED) == 0u)
         return HIOS_PM_APP_DISABLED;
@@ -298,6 +320,17 @@ static hios_pm_status_t pm_manager_begin_locked(
     return HIOS_PM_OK;
 }
 
+const hios_pm_app_manifest_t *hios_pm_manager_find_app(
+    const hios_pm_manager_t *manager, uint32_t app_id)
+{
+    if (manager == NULL || app_id == 0u) return NULL;
+    manager_lock(manager);
+    const hios_pm_app_manifest_t *app =
+        manager_valid(manager) ? find_manager_app(manager, app_id, NULL) : NULL;
+    manager_unlock(manager);
+    return app;
+}
+
 static hios_pm_process_record_t *find_instance(
     hios_pm_manager_t *manager, uint64_t instance_id,
     uint64_t generation)
@@ -333,11 +366,11 @@ static hios_pm_status_t pm_manager_reserve_resource_locked(
     if (record->state != HIOS_PM_PROCESS_VALIDATED &&
         record->state != HIOS_PM_PROCESS_RESERVED)
         return HIOS_PM_ILLEGAL_TRANSITION;
-    if (record->manifest_index >= manager->registry->application_count)
+    if (record->manifest_index >= manager->application_count)
         return HIOS_PM_BAD_CATALOG;
 
     const hios_pm_app_manifest_t *app =
-        &manager->registry->applications[record->manifest_index];
+        &manager->applications[record->manifest_index];
     const hios_resource_word_t quota = app->resource_quota[resource_kind];
     const hios_resource_word_t used = record->resource_used[resource_kind];
     if (used > quota || amount > quota - used)
@@ -436,10 +469,10 @@ static hios_pm_status_t pm_manager_transition_locked(
             record->state == HIOS_PM_PROCESS_EMPTY ||
             record->state == HIOS_PM_PROCESS_RECLAIMED)
             return HIOS_PM_STALE_INSTANCE;
-        if (record->manifest_index >= manager->registry->application_count)
+        if (record->manifest_index >= manager->application_count)
             return HIOS_PM_BAD_CATALOG;
         const hios_pm_app_manifest_t *app =
-            &manager->registry->applications[record->manifest_index];
+            &manager->applications[record->manifest_index];
         if (!transition_allowed(record, app, next_state))
             return next_state == HIOS_PM_PROCESS_VFS_GRANTED &&
                    app->vfs_rights == 0u
@@ -469,9 +502,7 @@ static hios_pm_status_t pm_manager_query_locked(
         generation == 0u || record_out == NULL ||
         ranges_overlap(manager, sizeof(*manager),
                        record_out, sizeof(*record_out)) ||
-        ranges_overlap(manager->registry, sizeof(*manager->registry),
-                       record_out, sizeof(*record_out)) ||
-        overlaps_registered_image(manager->registry,
+        overlaps_registered_image(manager->applications, manager->application_count,
                                   record_out, sizeof(*record_out)))
         return HIOS_PM_BAD_ARGUMENT;
 
