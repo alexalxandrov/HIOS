@@ -107,14 +107,17 @@ static int test_ordered_binding_lifecycle(void)
     CHECK(record.vfs_session == 0u && record.mount_id == 0u);
 
     CHECK(hios_pm_vfs_binding_activate(
-        &table, handle, 0u, 7u, rights) == HIOS_PM_VFS_BINDING_BAD_GRANT);
+        &table, handle, 0u, 0xA01u, 7u, rights) == HIOS_PM_VFS_BINDING_BAD_GRANT);
     CHECK(hios_pm_vfs_binding_activate(
-        &table, handle, 0x100u, 7u, rights ^ HIOS_PM_VFS_RIGHT_WRITE) ==
+        &table, handle, 0x100u, 0xA01u, 7u, rights ^ HIOS_PM_VFS_RIGHT_WRITE) ==
         HIOS_PM_VFS_BINDING_BAD_GRANT);
     CHECK(hios_pm_vfs_binding_activate(
-        &table, handle, 0x100u, 0u, rights) == HIOS_PM_VFS_BINDING_BAD_GRANT);
+        &table, handle, 0x100u, 0xA01u, 0u, rights) == HIOS_PM_VFS_BINDING_BAD_GRANT);
     CHECK(hios_pm_vfs_binding_activate(
-        &table, handle, 0x100u, 7u, rights) == HIOS_PM_VFS_BINDING_OK);
+        &table, handle, 0x100u, 0xA02u, 7u, rights) ==
+        HIOS_PM_VFS_BINDING_BAD_GRANT);
+    CHECK(hios_pm_vfs_binding_activate(
+        &table, handle, 0x100u, 0xA01u, 7u, rights) == HIOS_PM_VFS_BINDING_OK);
     CHECK(hios_pm_vfs_binding_confirm_session_revoked(&table, handle) ==
           HIOS_PM_VFS_BINDING_WRONG_STATE);
     CHECK(hios_pm_vfs_binding_confirm_quiesced(&table, handle) ==
