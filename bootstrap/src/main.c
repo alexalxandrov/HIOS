@@ -406,7 +406,7 @@ static int hios_pm_launch_transition(
         next_state, failure_reason);
     printf("HIOS_PM_TRANSITION app_id=%" PRIu32
            " instance=%" PRIu64 " generation=%" PRIu64
-           " state=%u status=%s\\n",
+           " state=%u status=%s\n",
            launch->app != NULL ? launch->app->app_id : 0u,
            launch->instance_id, launch->generation,
            (unsigned)next_state, hios_pm_status_string(status));
@@ -428,7 +428,7 @@ static int hios_pm_reclaim_accounted_resources(
             launch->manager, launch->instance_id, launch->generation,
             kind, record.resource_used[kind]);
         if (released != HIOS_PM_OK) {
-            printf("HIOS_PM_RECLAIM_ERROR kind=%zu status=%s\\n",
+            printf("HIOS_PM_RECLAIM_ERROR kind=%zu status=%s\n",
                    kind, hios_pm_status_string(released));
             return -1;
         }
@@ -986,7 +986,7 @@ static int run_child_elf_in_separate_vspace(
         image_bytes, image_size, (size_t)1u << seL4_PageBits,
         &image_validation);
     if (image_status != HIOS_ELF_OK) {
-        printf("HIOS_PM_LAUNCH_ERROR registered_image_invalid status=%s\\n",
+        printf("HIOS_PM_LAUNCH_ERROR registered_image_invalid status=%s\n",
                hios_elf_status_string(image_status));
         return -1;
     }
@@ -3232,7 +3232,7 @@ static int service_reserve_action(hios_service_context_t *ctx,
                                  HIOS_ROLLBACK_NO_DEPENDENCIES, token_out);
     if (reserve_status != HIOS_ROLLBACK_OK) {
         printf("HIOS_SERVICE_ERROR rollback_reservation_failed role=%" PRIuPTR
-               " count=%u capacity=%u status=%d resource=%" PRIuPTR "\\n",
+               " count=%u capacity=%u status=%d resource=%" PRIuPTR "\n",
                ctx != NULL ? (uintptr_t)ctx->role : 0u,
                ctx != NULL ? (unsigned)ctx->journal.count : 0u,
                (unsigned)HIOS_ROLLBACK_MAX_ACTIONS,
@@ -3434,7 +3434,7 @@ static int service_copy_root_aux_cap(hios_service_context_t *ctx,
         seL4_DebugCapIdentify(destination) != HIOS_CAP_TAG_NULL) {
         return 0;
     }
-    printf("HIOS_SUPERVISOR_ERROR root_aux_copy_failed name=%s result=%u\\n",
+    printf("HIOS_SUPERVISOR_ERROR root_aux_copy_failed name=%s result=%u\n",
            name != NULL ? name : "unnamed", (unsigned)error);
     if (seL4_DebugCapIdentify(destination) == HIOS_CAP_TAG_NULL) {
         (void)hios_rollback_mark_complete(&ctx->journal, token);
@@ -5483,7 +5483,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         vfs_shared_owner_2_vfs_copy != seL4_NoError ||
         require_cap_tag(vfs_shared_owner_2_vfs, vfs_shared_owner_2_tag,
                         "vfs_shared_page_2_vfs_copy") != 0) {
-        printf("HIOS_VFS_SERVICE_ERROR shared_page_2_cap_copy result=%u\\n",
+        printf("HIOS_VFS_SERVICE_ERROR shared_page_2_cap_copy result=%u\n",
                (unsigned)vfs_shared_owner_2_vfs_copy);
         return -1;
     }
@@ -5719,7 +5719,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         fs_block_service_endpoint != seL4_NoError ||
         fs_block_recovery_endpoint != seL4_NoError ||
         fs_block_write_endpoint != seL4_NoError) {
-        printf("HIOS_SERVICE_ERROR capability_delegation server=%u/%u/%u/%u/%u client=%u/%u/%u/%u/%u vfs=%u/%u/%u/%u fs=%u/%u/%u/%u\\n",
+        printf("HIOS_SERVICE_ERROR capability_delegation server=%u/%u/%u/%u/%u client=%u/%u/%u/%u/%u vfs=%u/%u/%u/%u fs=%u/%u/%u/%u\n",
                (unsigned)server_req, (unsigned)server_reply, (unsigned)server_monitor,
                (unsigned)server_fault, (unsigned)server_notification,
                (unsigned)client_req, (unsigned)client_reply,
@@ -5784,7 +5784,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
 
         const seL4_Error fs_resume = seL4_TCB_Resume(fs_tcb);
         if (fs_resume != seL4_NoError) {
-            printf("HIOS_FS_SERVICE_ERROR resume=%u\\n",
+            printf("HIOS_FS_SERVICE_ERROR resume=%u\n",
                    (unsigned)fs_resume);
             HIOS_SERVICE_FAIL_CLEANUP();
         }
@@ -5829,7 +5829,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             HIOS_SERVICE_FAIL_CLEANUP();
         }
         if (fs_ready == 0u) {
-            printf("HIOS_FS_SERVICE_ERROR not_ready status=%d marker=0x%llx\\n",
+            printf("HIOS_FS_SERVICE_ERROR not_ready status=%d marker=0x%llx\n",
                    (int)fs_start_status,
                    (unsigned long long)fs_ready_marker);
             HIOS_SERVICE_FAIL_CLEANUP();
@@ -5917,7 +5917,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         HIOS_SERVICE_FAIL_CLEANUP();
     }
     if (vfs_ready == 0u) {
-        printf("HIOS_VFS_SERVICE_ERROR ready_barrier status=%d marker=0x%08lx\\n",
+        printf("HIOS_VFS_SERVICE_ERROR ready_barrier status=%d marker=0x%08lx\n",
                (int)vfs_start_status, (unsigned long)vfs_start_marker);
         HIOS_SERVICE_FAIL_CLEANUP();
     }
@@ -6077,7 +6077,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     puts("HIOS_VFS_RPC_ISOLATED_PASS server_tcb=1 server_cspace=1 server_vspace=1 receive_only_endpoint=1 private_client_page=1 stat=1 open=1 read=1 close=1 read_only_session=1 mutation_denied=1 replay_rejected=1 session_revoked=1 unmounted=1");
     puts("HIOS_VFS_MULTI_CLIENT_PASS clients=2 distinct_badges=1 distinct_pages=1 peer_session_denied=1 replay_rejected=1 session_revoked=1 unmounted=1");
     puts("HIOS_VFS_RPC_ENDPOINT_TESTS_PASSED kernel_badge=1 stat=1 open=1 read=1 close=1 create_denied=1 replay_rejected=1");
-    printf("HIOS_VFS_SERVICE_REGISTRY_PASS id=4 generation=%lu state=running\\n", (unsigned long)service_generation);
+    printf("HIOS_VFS_SERVICE_REGISTRY_PASS id=4 generation=%lu state=running\n", (unsigned long)service_generation);
 
     printf("HIOS_SUPERVISOR_EVENT_STREAM_READY endpoint=shared service_events=%" PRIuPTR
            " fault_events=%" PRIuPTR " badge_routing=1\n",
@@ -7281,7 +7281,7 @@ static int run_block_service_tcb_experiment(
         seL4_CapRights_new(1, 0, 0, 1),
         (seL4_Word)HIOS_BLOCK_TCB_READ_CLIENT_BADGE);
     if (readonly_client_send != seL4_NoError) {
-        printf("HIOS_BLOCK_SERVICE_ERROR readonly_client_endpoint_mint=%u\\n",
+        printf("HIOS_BLOCK_SERVICE_ERROR readonly_client_endpoint_mint=%u\n",
                (unsigned)readonly_client_send);
         goto block_fail;
     }
@@ -7300,7 +7300,7 @@ static int run_block_service_tcb_experiment(
         seL4_CapRights_new(1, 0, 0, 1),
         (seL4_Word)HIOS_BLOCK_TCB_VFS_WRITE_CLIENT_BADGE);
     if (vfs_write_client_send != seL4_NoError) {
-        printf("HIOS_BLOCK_SERVICE_ERROR vfs_write_endpoint_mint=%u\\n",
+        printf("HIOS_BLOCK_SERVICE_ERROR vfs_write_endpoint_mint=%u\n",
                (unsigned)vfs_write_client_send);
         goto block_fail;
     }
@@ -7574,7 +7574,7 @@ static int run_block_service_tcb_experiment(
         goto block_fail;
     }
     puts("HIOS_BLOCK_SERVICE_RPC_PASS info=1 read=3 write=1 flush=1 volume_boundary=1 badge_bound=1 durable_epoch=1 read_only_adapter=1 vfs_read_dynamic=1 ext4_mount=1");
-    printf("HIOS_BLOCK_SERVICE_VFS_READ_COUNT reads=%" PRIu64 "\\n",
+    printf("HIOS_BLOCK_SERVICE_VFS_READ_COUNT reads=%" PRIu64 "\n",
            (uint64_t)shared->sequence);
 
     if (hios_supervisor_transition(&block_state,
@@ -8053,7 +8053,7 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
             &pm_manager, launch.instance_id, launch.generation,
             kind, requested[kind]);
         if (reserved != HIOS_PM_OK) {
-            printf("HIOS_PM_QUOTA_ERROR kind=%zu status=%s\\n",
+            printf("HIOS_PM_QUOTA_ERROR kind=%zu status=%s\n",
                    kind, hios_pm_status_string(reserved));
             hios_pm_process_record_t pending;
             if (hios_pm_manager_query(&pm_manager, launch.instance_id,
@@ -8079,7 +8079,7 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
         }
     }
     printf("HIOS_PM_APP_REGISTERED app_id=%" PRIu32
-           " label=%s image_bytes=%zu sha256=build-bound vfs_rights=0\\n",
+           " label=%s image_bytes=%zu sha256=build-bound vfs_rights=0\n",
            registered_app->app_id, registered_app->label,
            registered_app->image_size);
     if (hios_pm_launch_transition(&launch, HIOS_PM_PROCESS_RESERVED, 0) != 0)
@@ -8142,7 +8142,7 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
         frame_source.cap, seL4_X86_4K, 0,
         seL4_CapInitThreadCNode, 0, 0, child_ipc_frame_slot, 1);
     if (child_ipc_retype != seL4_NoError) {
-        printf("HIOS_CHILD_ERROR child_ipc_frame_retype_failed result=%u\\n",
+        printf("HIOS_CHILD_ERROR child_ipc_frame_retype_failed result=%u\n",
                (unsigned)child_ipc_retype);
         return -1;
     }
