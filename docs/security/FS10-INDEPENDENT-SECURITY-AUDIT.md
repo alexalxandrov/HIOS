@@ -12,9 +12,9 @@ The repository is now audited against the exact post-PR-#133 `main` tree. No aud
 
 | Coverage state | Files | Lines |
 |---|---:|---:|
-| Complete-file review | 64 | 17,036 |
+| Complete-file review | 65 | 18,118 |
 | Partial-range review | 8 | 7,662 |
-| NOT REVIEWED | 195 | — |
+| NOT REVIEWED | 194 | — |
 | FIX VERIFIED | 0 | 0 |
 | AUDIT COMPLETE | 0 | 0 |
 | **Candidate inventory** | **267** | **23,785 inspected** |
@@ -31,6 +31,10 @@ Three implementation findings now have code changes on main:
 - DesignWare I2C PIO has bounded post-start ABORT/disable/idle recovery and fail-closed state when cleanup cannot be proven.
 
 All three findings remain open in the security register pending verification by a different reviewer. The I2C model test is not proof of electrical bus behavior or physical MMIO correctness.
+
+## Bootstrap child payload review
+
+The complete 1,082-line `bootstrap/child/payload.c` was reviewed at the current baseline. It is an integration/test payload with service-role entry points and test clients; it is not a permanent dynamic application-facing VFS runtime. The VFS client still issues blocking `seL4_CallWithMRs` and lacks a client-side timeout/cancellation path around the call; this is recorded under existing **HIOS-AUDIT-IPC-001 (Medium)**. Readiness and teardown polling loops are bounded, but they do not bound the synchronous kernel call itself. No additional memory-safety finding was recorded in this file.
 
 ## Additional issue found during review of remaining build tooling
 
@@ -55,7 +59,7 @@ The prior findings register is carried forward, with one new current-baseline fi
 - permanent app-facing VFS/process lifecycle and a complete installed filesystem image;
 - DMA/IOMMU/MSI-X interrupt remapping, signed updates, Secure Boot/TPM and physical Target 001 qualification.
 
-No Critical/High issue was recorded in the reviewed slices. This is not a conclusion about the 195 files not reviewed.
+No Critical/High issue was recorded in the reviewed slices. This is not a conclusion about the 194 files not reviewed.
 
 ## Method and limitations
 
