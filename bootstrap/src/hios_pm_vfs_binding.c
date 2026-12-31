@@ -184,6 +184,7 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_activate(
     hios_pm_vfs_binding_table_t *table,
     hios_pm_vfs_binding_handle_t handle,
     uint64_t server_session,
+    uint64_t server_bound_badge,
     uint64_t trusted_mount_id,
     uint32_t granted_rights)
 {
@@ -191,7 +192,9 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_activate(
     if (record == NULL) return HIOS_PM_VFS_BINDING_STALE;
     if (record->state != HIOS_PM_VFS_BINDING_PREPARED)
         return HIOS_PM_VFS_BINDING_WRONG_STATE;
-    if (server_session == 0u || trusted_mount_id == 0u ||
+    if (server_session == 0u ||
+        server_bound_badge != record->endpoint_badge ||
+        trusted_mount_id == 0u ||
         granted_rights != record->vfs_rights)
         return HIOS_PM_VFS_BINDING_BAD_GRANT;
     record->vfs_session = server_session;
