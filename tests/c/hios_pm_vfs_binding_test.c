@@ -99,6 +99,7 @@ static int test_ordered_binding_lifecycle(void)
     CHECK(record.instance_id == instance_id &&
           record.process_generation == generation);
     CHECK(record.endpoint_badge == 0xA01u);
+    CHECK(record.endpoint_cnode_slot == 10u);
     CHECK(record.endpoint_cap_slot == 6u);
     CHECK(record.shared_page_owner_slot == 30u);
     CHECK(record.shared_page_service_slot == 31u);
