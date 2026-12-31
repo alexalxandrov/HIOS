@@ -111,6 +111,7 @@ static int test_dynamic_join_dispatch_revoke(void)
                  sizeof("/apps/app0") - 1u) == 0);
     CHECK(pages[0].session == results[0].session);
     CHECK(pages[0].reserved == HIOS_VFS_RPC_SERVER_READY_MARKER);
+    CHECK(pages[0].request.magic == 0u && pages[0].response.status == 0);
     CHECK(pages[0].peer_session == UINT64_MAX);
 
     CHECK(hios_vfs_service_sessions_join(
@@ -143,6 +144,11 @@ static int test_dynamic_join_dispatch_revoke(void)
     CHECK(record.session == results[0].session &&
           record.shared_page == &pages[0]);
 
+    /* Revocation retires stale request/response data before page reuse. */
+    pages[0].request.magic = HIOS_VFS_RPC_MAGIC;
+    pages[0].response.size = 0x1234u;
+    pages[0].legacy[6] = UINT64_C(0xfeed);
+
     CHECK(hios_vfs_service_sessions_revoke(
         &table, 0u, 0x100u, results[0].session, 0) ==
         HIOS_VFS_SERVICE_SESSION_NOT_QUIESCED);
@@ -154,6 +160,8 @@ static int test_dynamic_join_dispatch_revoke(void)
         HIOS_VFS_SERVICE_SESSION_OK);
     CHECK(pages[0].session == 0u);
     CHECK(pages[0].reserved == HIOS_VFS_RPC_SERVER_DONE_MARKER);
+    CHECK(pages[0].request.magic == 0u && pages[0].response.size == 0u);
+    CHECK(pages[0].legacy[6] == 0u && pages[0].peer_session == UINT64_MAX);
     CHECK(hios_vfs_service_sessions_query(&table, 0x100u, &record) ==
           HIOS_VFS_SERVICE_SESSION_STALE);
     CHECK(hios_vfs_service_sessions_dispatch(&table, 0x100u) ==
@@ -167,9 +175,7 @@ static int test_dynamic_join_dispatch_revoke(void)
         "/apps/app1", sizeof("/apps/app1") - 1u, &results[0]) ==
         HIOS_VFS_SERVICE_SESSION_OK);
     CHECK(results[0].session != 0u);
-    CHECK(hios_vfs_service_sessions_revoke(
-        &table, 0u, 0x200u, results[0].session, 1) ==
-        HIOS_VFS_SERVICE_SESSION_OK);
+    CHECK(results[0].session != results[0].session);
     return 0;
 }
 
