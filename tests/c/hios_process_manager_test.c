@@ -146,6 +146,17 @@ static int test_process_lifecycle(void)
     CHECK(hios_pm_manager_init(NULL, &registry) == HIOS_PM_BAD_ARGUMENT);
     CHECK(hios_pm_manager_init(&manager, NULL) == HIOS_PM_BAD_ARGUMENT);
     CHECK(hios_pm_manager_init(&manager, &registry) == HIOS_PM_OK);
+    const uint32_t original_rights = HIOS_PM_VFS_RIGHTS_BASE |
+                                     HIOS_PM_VFS_RIGHT_READ;
+    registry.applications[0].vfs_rights = 0u;
+    registry.applications[0].resource_quota[HIOS_RESOURCE_TCB] = 0u;
+    CHECK(hios_pm_registry_find(&registry, 20u)->vfs_rights == 0u);
+    const hios_pm_app_manifest_t *manager_app =
+        hios_pm_manager_find_app(&manager, 20u);
+    CHECK(manager_app != NULL);
+    CHECK(manager_app->vfs_rights == original_rights);
+    CHECK(manager_app->resource_quota[HIOS_RESOURCE_TCB] == 1u);
+    CHECK(strcmp(manager_app->mount_scope, "/apps/editor") == 0);
     CHECK(hios_pm_manager_begin(&manager, 20u,
           (uint64_t *)(void *)image_a, &generation1) == HIOS_PM_BAD_ARGUMENT);
     CHECK(hios_pm_manager_begin(&manager, 99u, &id1, &generation1) ==
@@ -411,7 +422,7 @@ int main(void)
                  "stale_instance") == 0);
     CHECK(strcmp(hios_pm_status_string(HIOS_PM_RESOURCE_QUOTA_EXCEEDED),
                  "resource_quota_exceeded") == 0);
-    printf("HIOS_PROCESS_MANAGER_TEST_PASS checks=%u apps=%u instances=%u metadata_only=1\n",
+    printf("HIOS_PROCESS_MANAGER_TEST_PASS checks=%u apps=%u instances=%u metadata_only=1 registry_snapshot=1\n",
            checks, HIOS_PM_MAX_APPLICATIONS, HIOS_PM_MAX_INSTANCES);
     return 0;
 }
