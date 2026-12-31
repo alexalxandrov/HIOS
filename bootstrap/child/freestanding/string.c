@@ -1,6 +1,8 @@
 /* Minimal freestanding implementations for child service images. SPDX-License-Identifier: MIT. */
 #include "string.h"
 
+#include <stdint.h>
+
 void *memcpy(void *destination, const void *source, size_t length)
 {
     unsigned char *out = (unsigned char *)destination;
@@ -14,7 +16,17 @@ void *memmove(void *destination, const void *source, size_t length)
     unsigned char *out = (unsigned char *)destination;
     const unsigned char *in = (const unsigned char *)source;
     if (out == in || length == 0u) return destination;
-    if (out < in || out >= in + length) {
+
+    /*
+     * The freestanding HIOS child targets a flat x86_64 address space.
+     * Relational comparisons between pointers to distinct C objects are
+     * undefined, so use the target's integer address representation instead.
+     * Subtraction avoids forming a potentially overflowing end address.
+     */
+    const uintptr_t destination_address = (uintptr_t)out;
+    const uintptr_t source_address = (uintptr_t)in;
+    if (destination_address < source_address ||
+        destination_address - source_address >= length) {
         for (size_t i = 0u; i < length; ++i) out[i] = in[i];
     } else {
         for (size_t i = length; i != 0u; --i) out[i - 1u] = in[i - 1u];
