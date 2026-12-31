@@ -14,12 +14,13 @@ The project owner assigned ChatGPT GPT-6 as the available reviewer. This is an A
 ## 2026-12-31 — current immutable-baseline coverage reconciliation
 
 - **Baseline:** `b79d382154677981e5ee42853df8c84082500dd1`; tree `856c7c63f1d97b1a408d3aa3662e6da2a1398b0c`.
-- **Inventory:** `REPOSITORY-AUDIT-INVENTORY-FS10-B79D382-20261231.csv`, blob `7f49bf0f101e1c5b7baea15fbc7f4344878de8f7`; 273 candidate files / 3,802,800 bytes.
-- **Complete-file review:** 55 unique files / 13,804 lines. This consists of 10 direct baseline reads (1,931 lines) plus 45 exact-blob carry-forward files (11,873 lines; 42 with no recorded finding and 3 with findings). The same file is never counted twice.
+- **Inventory:** `REPOSITORY-AUDIT-INVENTORY-FS10-B79D382-20261231.csv`, blob `02020f1b7bf9b2e34fad2f3d1f7818bf02d59abd`; 273 candidate files / 3,802,800 bytes.
+- **Complete-file review:** 56 unique files / 14,887 lines. This consists of 10 direct baseline reads (1,931 lines) plus 46 exact-blob carry-forward files (12,956 lines; 42 with no recorded finding and 4 with findings). The same file is never counted twice.
 - **Partial review:** 6 files / 7,834 explicitly inspected line ranges. This is the sum of inclusive ranges in the inventory, not the total length of those six files.
-- **Not reviewed:** 212 files. Therefore 61 of 273 candidates have at least some recorded review coverage; 212 remain without baseline review.
+- **Not reviewed:** 211 files. Therefore 62 of 273 candidates have at least some recorded review coverage; 211 remain without baseline review.
 - The previous 10-file / 1,931-line summary below is retained as a dated checkpoint snapshot, not the current total. Complete-file PASS 1 and byte-identical carry-forward statuses are initial review evidence only; they are not final security sign-off.
 - Additional partial review: `bootstrap/src/main.c:820-1160` at baseline blob `4a839d62f2e57f07312b64bb8b1f6eb4aada20ac`; 341 lines. See `FS10-BOOTSTRAP-CHILD-VSPACE-PARTIAL-REVIEW-20261231.md`. This updates the partial-line total only; `main.c` remains partial and no new finding is claimed.
+- Additional complete-file review: `bootstrap/child/payload.c`, blob `25707b627914c82f2a67e0fb5e60da864eee849f`, 1,083 lines. See `FS10-BOOTSTRAP-CHILD-PAYLOAD-REVIEW-20261231.md`. It corroborates existing IPC-001 (synchronous child→VFS Call) and opens no new finding; the file remains initial triage, not security sign-off.
 
 ### Current finding disposition
 
