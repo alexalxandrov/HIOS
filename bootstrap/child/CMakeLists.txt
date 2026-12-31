@@ -43,6 +43,11 @@ set_source_files_properties(
     ../../services/vfs/src/hios_vfs_recovery_capture.c
     ../../services/vfs/src/hios_vfs_recovery_replay.c
     PROPERTIES COMPILE_OPTIONS "-Oz")
+# The VFS RPC policy module is near the fixed child RX-window limit. Keep
+# frame pointers in the rest of the DEBUG payload, but omit them in this
+# bounded policy module so path confinement does not grow the RX image.
+set_property(SOURCE ../../services/vfs/src/hios_vfs_rpc.c
+    APPEND PROPERTY COMPILE_OPTIONS "-fomit-frame-pointer")
 target_include_directories(hios-child-payload PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/freestanding
     ${CMAKE_CURRENT_SOURCE_DIR}/../include
