@@ -1,3 +1,7 @@
+> **Owner decision update — 2026-12-31:** The project owner assigned ChatGPT GPT-6 to conduct the available FS-10 technical review. The review is AI-led and owner-directed, **not an independent third-party audit or certification**. The full review scope and line-level evidence requirements remain in force. Its immutable baseline is `b79d382154677981e5ee42853df8c84082500dd1`; the audit branch is `audit/fs10-ai-led-20261231`. See [FS-10 AI-led review protocol](../security/FS10-AI-LED-REVIEW-PROTOCOL-20261231.md). HPM/package/source-build/atomic-install/complete-system-image requirements have been removed from the FS-09 exit gate and moved to planned FS-11; see [FS-11 plan](HIOS-FS-11-PACKAGING-AND-INSTALLATION-PLAN-20261231.md).
+
+---
+
 # FS-10 release qualification — 2026-12-30
 
 **Status: NOT COMPLETE.** The independent audit prompt is ready at [FS10-INDEPENDENT-SECURITY-AUDIT-PROMPT.md](../security/FS10-INDEPENDENT-SECURITY-AUDIT-PROMPT.md). This is a task specification only; no independent audit has been performed or signed off by that prompt yet.
