@@ -187,6 +187,17 @@ hios_vfs_rpc_status_t hios_vfs_rpc_server_init(
     hios_vfs_rpc_server_t *server, hios_vfs_namespace_t *namespace_ref,
     hios_vfs_rpc_scope_store_t *scope_store);
 
+/*
+ * Initialize a fresh service incarnation. The root-owned incarnation is
+ * mixed into every newly issued session token so a client token from a
+ * previous VFS service instance cannot become valid after restart.
+ * Incarnations must be nonzero and must not be reused while old clients may
+ * still hold endpoint capabilities or shared-page mappings.
+ */
+hios_vfs_rpc_status_t hios_vfs_rpc_server_init_incarnation(
+    hios_vfs_rpc_server_t *server, hios_vfs_namespace_t *namespace_ref,
+    hios_vfs_rpc_scope_store_t *scope_store, uint32_t incarnation);
+
 hios_vfs_status_t hios_vfs_rpc_grant_client(
     hios_vfs_rpc_server_t *server, uint64_t trusted_badge,
     uint32_t rights, hios_vfs_rpc_session_t *session_out);
