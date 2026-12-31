@@ -5,10 +5,28 @@ The project owner assigned ChatGPT GPT-6 as the available reviewer. This is an A
 - Immutable assignment baseline: `b79d382154677981e5ee42853df8c84082500dd1`; tree `856c7c63f1d97b1a408d3aa3662e6da2a1398b0c`.
 - Audit branch: `audit/fs10-ai-led-20261231`.
 - The 2026-12-30 266-candidate inventory is historical; it was refreshed against the exact baseline above to 273 candidates / 3,802,800 bytes.
-- Current recorded coverage is 10 complete-file manual reads / 1,931 lines. The PM-1 and core review checkpoint notes record exact line counts and blob SHAs; all statuses remain initial triage only.
+- The initial checkpoint count of 10 complete-file reads / 1,931 lines is historical; see the current exact-blob reconciliation below for the updated inventory totals.
 - FS-10 remains OPEN. No file has final security sign-off; owner acceptance and residual-risk disclosure remain mandatory.
 
 ---
+
+
+## 2026-12-31 — current immutable-baseline coverage reconciliation
+
+- **Baseline:** `b79d382154677981e5ee42853df8c84082500dd1`; tree `856c7c63f1d97b1a408d3aa3662e6da2a1398b0c`.
+- **Inventory:** `REPOSITORY-AUDIT-INVENTORY-FS10-B79D382-20261231.csv`, blob `fad4cb40005b010029a7924f61d2e32b6d298cea`; 273 candidate files / 3,802,800 bytes.
+- **Complete-file review:** 55 unique files / 13,804 lines. This consists of 10 direct baseline reads (1,931 lines) plus 45 exact-blob carry-forward files (11,873 lines; 42 with no recorded finding and 3 with findings). The same file is never counted twice.
+- **Partial review:** 6 files / 7,493 explicitly inspected line ranges. This is the sum of inclusive ranges in the inventory, not the total length of those six files.
+- **Not reviewed:** 212 files. Therefore 61 of 273 candidates have at least some recorded review coverage; 212 remain without baseline review.
+- The previous 10-file / 1,931-line summary below is retained as a dated checkpoint snapshot, not the current total. Complete-file PASS 1 and byte-identical carry-forward statuses are initial review evidence only; they are not final security sign-off.
+
+### Current finding disposition
+
+- **OPEN:** HIOS-AUDIT-IPC-001 (P2), HIOS-AUDIT-SOURCE-001 (P2), HIOS-FS10-PM-001 through PM-004 (P2).
+- **REMEDIATED / RETESTED for the bounded issue only:** HIOS-FS10-PM-005 (PR #151), HIOS-FS10-SUP-001 (PR #149), and HIOS-AUDIT-DOC-002 (documentation consistency correction).
+- No finding is owner-dispositioned. No file is marked `AUDIT COMPLETE`; FS-10 remains **OPEN**.
+- PR #134's asynchronous VFS transport remains a draft/unmerged change and is not credited as remediation of IPC-001. At its latest inspected head, QEMU, Storage Host Core, Python and hosted-refinement workflows passed; UEFI/OVMF was cancelled, so exact-head boot qualification is incomplete.
+- This work is an owner-directed AI-assisted self-review, not an independent third-party audit, certification or formal verification. No physical Target 001 qualification is claimed.
 
 ## 2026-12-31 — immutable-baseline AI-led review checkpoint 02 (Bootstrap, rollback, accounting, Supervisor)
 
