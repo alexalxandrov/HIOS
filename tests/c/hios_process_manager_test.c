@@ -1,5 +1,6 @@
 /* Host tests for the trusted static app catalog and process metadata ledger. SPDX-License-Identifier: MIT. */
 #include "hios_process_manager.h"
+#include "hios_sha256.h"
 
 #include <pthread.h>
 #include <stdio.h>
@@ -32,8 +33,8 @@ static hios_pm_app_manifest_t make_app(
     app.max_instances = max_instances;
     app.image_bytes = image;
     app.image_size = image == image_a ? sizeof(image_a) : sizeof(image_b);
-    for (size_t i = 0u; i < HIOS_PM_IMAGE_SHA256_BYTES; ++i)
-        app.image_sha256[i] = (uint8_t)(i + id + 1u);
+    if (hios_sha256_digest(image, app.image_size, app.image_sha256) != 0)
+        memset(app.image_sha256, 0, sizeof(app.image_sha256));
     (void)snprintf(app.label, sizeof(app.label), "%s", label);
     if (mount_scope != NULL)
         (void)snprintf(app.mount_scope, sizeof(app.mount_scope), "%s", mount_scope);
@@ -77,10 +78,14 @@ static int test_catalog_validation(void)
           HIOS_PM_DUPLICATE_APP_ID);
     apps[1].app_id = 11u;
 
-    apps[0].image_sha256[0] = 0u;
+    uint8_t valid_digest[HIOS_PM_IMAGE_SHA256_BYTES];
+    memcpy(valid_digest, apps[0].image_sha256, sizeof(valid_digest));
     memset(apps[0].image_sha256, 0, sizeof(apps[0].image_sha256));
     CHECK(hios_pm_registry_init(&registry, apps, 2u) == HIOS_PM_BAD_CATALOG);
-    apps[0].image_sha256[0] = 1u;
+    memcpy(apps[0].image_sha256, valid_digest, sizeof(valid_digest));
+    apps[0].image_sha256[0] ^= 0x80u;
+    CHECK(hios_pm_registry_init(&registry, apps, 2u) == HIOS_PM_BAD_CATALOG);
+    memcpy(apps[0].image_sha256, valid_digest, sizeof(valid_digest));
 
     (void)snprintf(apps[0].mount_scope, sizeof(apps[0].mount_scope),
                    "/apps/../outside");
@@ -346,6 +351,37 @@ static int test_no_vfs_and_capacity(void)
 }
 
 
+
+static int test_sha256_vectors(void)
+{
+    static const uint8_t abc[] = {'a', 'b', 'c'};
+    static const uint8_t long_message[] =
+        "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
+    static const uint8_t expected_abc[HIOS_SHA256_DIGEST_BYTES] = {
+        0xba,0x78,0x16,0xbf,0x8f,0x01,0xcf,0xea,
+        0x41,0x41,0x40,0xde,0x5d,0xae,0x22,0x23,
+        0xb0,0x03,0x61,0xa3,0x96,0x17,0x7a,0x9c,
+        0xb4,0x10,0xff,0x61,0xf2,0x00,0x15,0xad
+    };
+    static const uint8_t expected_long[HIOS_SHA256_DIGEST_BYTES] = {
+        0x24,0x8d,0x6a,0x61,0xd2,0x06,0x38,0xb8,
+        0xe5,0xc0,0x26,0x93,0x0c,0x3e,0x60,0x39,
+        0xa3,0x3c,0xe4,0x59,0x64,0xff,0x21,0x67,
+        0xf6,0xec,0xed,0xd4,0x19,0xdb,0x06,0xc1
+    };
+    uint8_t actual[HIOS_SHA256_DIGEST_BYTES];
+    CHECK(hios_sha256_digest(abc, sizeof(abc), actual) == 0);
+    CHECK(memcmp(actual, expected_abc, sizeof(actual)) == 0);
+    CHECK(hios_sha256_digest(long_message, sizeof(long_message) - 1u,
+                             actual) == 0);
+    CHECK(memcmp(actual, expected_long, sizeof(actual)) == 0);
+    CHECK(hios_sha256_digest(NULL, 0u, actual) == 0);
+    CHECK(hios_sha256_digest(NULL, 1u, actual) != 0);
+    CHECK(hios_sha256_digest(abc, sizeof(abc), NULL) != 0);
+    return 0;
+}
+
+
 #define PM_CONCURRENT_CALLERS 8u
 
 typedef struct {
@@ -413,6 +449,7 @@ static int test_concurrent_manager_begin(void)
 
 int main(void)
 {
+    CHECK(test_sha256_vectors() == 0);
     CHECK(test_catalog_validation() == 0);
     CHECK(test_process_lifecycle() == 0);
     CHECK(test_no_vfs_and_capacity() == 0);
