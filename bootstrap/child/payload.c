@@ -18,6 +18,10 @@
 #include "hios_fs_service.h"
 #include "hios_block_service_tcb.h"
 
+/* Bootstrap configures every child TCB with this private IPC-buffer mapping. */
+#define HIOS_CHILD_IPC_VADDR ((seL4_Word)0x007e0000u)
+extern __thread seL4_IPCBuffer *__sel4_ipc_buffer;
+
 #define HIOS_CHILD_SHARED_VADDR ((seL4_Word)0x00720000u)
 #define HIOS_CHILD_MESSAGE_LABEL ((seL4_Word)0x48494f53u)
 #define HIOS_CHILD_SHARED_MAGIC 0x48494f5356535041ULL
@@ -1091,6 +1095,14 @@ static void hios_display_service_loop(seL4_Word generation,
 __attribute__((noreturn, no_stack_protector, section(".text.entry")))
 void hios_child_entry(seL4_Word role, seL4_Word generation, seL4_Word flags)
 {
+    /*
+     * This image enters hios_child_entry directly, without sel4runtime's
+     * startup hook. Seed libsel4's TLS IPC-buffer pointer explicitly before
+     * any seL4 syscall wrapper accesses __sel4_ipc_buffer via FS:-8.
+     */
+    __sel4_ipc_buffer = (seL4_IPCBuffer *)(uintptr_t)HIOS_CHILD_IPC_VADDR;
+    __asm__ volatile("mfence" ::: "memory");
+
     if (role == HIOS_SERVICE_ROLE_DISPLAY) {
         hios_display_service_loop(generation, flags);
     }
