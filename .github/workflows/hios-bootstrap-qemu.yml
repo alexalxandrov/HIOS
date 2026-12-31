@@ -90,6 +90,7 @@ on:
       - "services/storage/src/hios_block.c"
       - "tools/apply_sel4_x64_execute_patch.py"
       - "tools/hios_build_manifest.py"
+      - "docs/STATUS.md"
       - "tools/verify_sel4_x64_wx_patch.py"
       - "patches/sel4-17.0.0/*.patch"
       - ".github/workflows/hios-bootstrap-qemu.yml"
