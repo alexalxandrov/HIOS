@@ -8398,7 +8398,7 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
     }
 
     const hios_pm_app_manifest_t *registered_app =
-        hios_pm_registry_find(&pm_registry, HIOS_PM_PROBE_APP_ID);
+        hios_pm_manager_find_app(&pm_manager, HIOS_PM_PROBE_APP_ID);
     if (registered_app == NULL ||
         registered_app->image_bytes != hios_child_payload_elf_start ||
         registered_app->image_size !=
