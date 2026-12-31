@@ -32,6 +32,7 @@ sel4_libs_import_libraries()
 add_executable(hios-bootstrap
     src/main.c
     src/hios_elf.c
+    src/hios_process_manager.c
     src/hios_rollback.c
     src/hios_supervisor_ipc.c
     src/hios_fault_injection.c
