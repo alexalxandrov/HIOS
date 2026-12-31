@@ -230,9 +230,10 @@ static int test_no_vfs_and_capacity(void)
           HIOS_PM_OK);
     CHECK(hios_pm_manager_init(&manager, &registry) == HIOS_PM_OK);
 
+    /* Fill the global table with one instance from each distinct app. */
     for (size_t i = 0u; i < HIOS_PM_MAX_INSTANCES; ++i) {
-        CHECK(hios_pm_manager_begin(&manager, 100u, &id[i], &generation[i]) ==
-              HIOS_PM_OK);
+        CHECK(hios_pm_manager_begin(&manager, 100u + (uint32_t)i,
+              &id[i], &generation[i]) == HIOS_PM_OK);
     }
     {
         uint64_t extra_id = 0u, extra_generation = 0u;
