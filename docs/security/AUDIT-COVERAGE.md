@@ -582,3 +582,14 @@ All 13 GitHub workflow files were scanned. All external Action references are fu
 - Candidate scope: 266 executable/source/build/test/CI/import files, 3,700,520 bytes.
 - Each row records path, byte size, exact blob SHA and `NOT REVIEWED` status. The inventory is not a security sign-off.
 - PR #128 closes the build-manifest symlink TOCTOU/FIFO implementation finding on its exact source. Global line-by-line review remains open.
+
+---
+
+## 2026-12-31 — incremental remediation delta after immutable FS-10 baseline
+
+- The immutable baseline remains `b79d382154677981e5ee42853df8c84082500dd1`; baseline inventory remains 273 candidates / 3,802,800 bytes. The 10-file / 1,931-line baseline review count is not inflated by later edits.
+- **SUP-001 remediated/retested:** PR [#149](https://github.com/alexalxandrov/HIOS/pull/149), merged as `fb3580c637b8403049a8d0bab4240210b98190b3`. Three post-fix files were read completely at exact blobs: `bootstrap/child/hios_supervisor_state.c` (SHA `56427419420f3bb258951e81eaac291deed4bae6`, 314 lines), `tests/c/hios_supervisor_state_test.c` (SHA `c34e066c04204a6ed3d56f52366f5ab780042f59`, 226 lines), and `tests/test_hios_supervisor_state.py` (SHA `413c726cb88d893f7bd5ae1e4d4b9c9b12efbd56`, 23 lines). All three exact-head workflows passed: Python #52964031290, QEMU #52964031280, UEFI/OVMF #52964031255.
+- **PM-005 candidate fix:** PR [#151](https://github.com/alexalxandrov/HIOS/pull/151) checks output pointers against registered image ranges and adds C regression tests. Host and Python tests passed at its exact head; QEMU and UEFI/OVMF were still in progress. Do not mark the finding fixed until the remaining exact-head workflows pass and the PR is merged.
+- PM-001…PM-004 remain open. PM-002 has a narrow PM-2 build-bound image identity mitigation for one fixed probe but the PM-1 registry API itself still does not recompute digest bytes. PM-003 remains metadata-only resource accounting; PM-004 requires a single trusted serialized manager owner or a reviewed concurrency model before multiple callers are enabled.
+- Coverage is still initial triage only. The full 273-file audit, supply-chain review, tool-version capture, static analysis, fuzzing, complete release qualification and owner disposition are not complete. FS-10 remains **OPEN**; this AI-led review is not an independent third-party audit or certification.
+
