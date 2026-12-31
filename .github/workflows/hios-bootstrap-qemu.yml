@@ -34,6 +34,7 @@ on:
     paths:
       - "bootstrap/**"
       - "tests/c/hios_freestanding_memmove_test.c"
+      - "tests/c/hios_process_manager_test.c"
       - "services/input/**"
       - "services/vfs/**"
       - "services/graphics/**"
@@ -85,6 +86,7 @@ on:
       - "services/storage/**"
       - "services/vfs/**"
       - "tests/c/hios_ext4_write_test.c"
+      - "tests/c/hios_process_manager_test.c"
       - "services/input/**"
       - "services/vfs/**"
       - "services/storage/include/**"
