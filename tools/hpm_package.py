@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import re
+import stat
 import struct
 import unicodedata
 from dataclasses import dataclass
@@ -436,12 +438,37 @@ def write_hpm1(manifest: dict[str, Any], payload: bytes) -> bytes:
     parse_hpm1(raw)
     return raw
 
+def _read_package_file(path: Path) -> bytes:
+    """Read one bounded regular file without following a final symlink."""
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_size < HEADER.size:
+            _fail("package input must be a regular file with a complete header")
+        if info.st_size > PackageLimits().max_package_bytes:
+            _fail("package input exceeds the host reference size limit")
+        chunks = []
+        remaining = info.st_size
+        while remaining:
+            block = os.read(fd, min(1024 * 1024, remaining))
+            if not block:
+                _fail("short read while loading package")
+            chunks.append(block)
+            remaining -= len(block)
+        if os.read(fd, 1):
+            _fail("package changed while being read")
+        return b"".join(chunks)
+    finally:
+        os.close(fd)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("package", type=Path)
     args = parser.parse_args()
     try:
-        package = parse_hpm1(args.package.read_bytes())
+        package = parse_hpm1(_read_package_file(args.package))
     except (OSError, HPMError) as exc:
         parser.exit(1, f"HPM1 rejected: {exc}\n")
     print(
