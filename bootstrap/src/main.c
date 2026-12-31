@@ -5324,7 +5324,9 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     hios_pm_app_manifest_t vfs_pm_apps[2];
     const uint32_t vfs_read_only_rights =
         HIOS_PM_VFS_RIGHT_STAT | HIOS_PM_VFS_RIGHT_OPEN |
-        HIOS_PM_VFS_RIGHT_READ | HIOS_PM_VFS_RIGHT_CLOSE;
+        HIOS_PM_VFS_RIGHT_READ | HIOS_PM_VFS_RIGHT_CLOSE |
+        HIOS_PM_VFS_RIGHT_OPENDIR | HIOS_PM_VFS_RIGHT_READDIR |
+        HIOS_PM_VFS_RIGHT_CLOSEDIR;
     const uint32_t vfs_client_rights[2] = {
         vfs_read_only_rights,
         block_grant != NULL ? HIOS_PM_VFS_RIGHT_MASK : vfs_read_only_rights
