@@ -55,8 +55,15 @@ check_repo() {
   else
     printf 'OK: %s HEAD %s\n' "$label" "$actual"
   fi
-  if ! git -C "$path" diff --quiet HEAD --; then
-    fail "$label: tracked files have local modifications ($relative)"
+  local worktree_status
+  if ! worktree_status="$(git -C "$path" status --porcelain=v1 --untracked-files=all --ignored=matching 2>/dev/null)"; then
+    fail "$label: cannot inspect tracked, untracked, and ignored paths ($relative)"
+    return
+  fi
+  if [[ -n "$worktree_status" ]]; then
+    fail "$label: tracked, untracked, or ignored paths are present ($relative)"
+  else
+    printf 'OK: %s worktree has no tracked changes, untracked files, or ignored inputs\n' "$label"
   fi
 }
 
