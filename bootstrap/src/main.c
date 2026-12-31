@@ -5926,6 +5926,16 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     puts("HIOS_VFS_SHARED_MAP role=client2 vaddr=0x730000 source_unmapped=1 result=0");
     puts("HIOS_VFS_SHARED_MAP role=vfs_client2 vaddr=0x721000 source_unmapped=1 result=0");
 
+    for (size_t instance = 0u; instance < 2u; ++instance) {
+        if (hios_pm_manager_transition(&vfs_pm_manager,
+                vfs_pm_instance_ids[instance], vfs_pm_generations[instance],
+                HIOS_PM_PROCESS_CONSTRUCTED, 0) != HIOS_PM_OK) {
+            puts("HIOS_PM_VFS_ERROR child_construction_not_committed");
+            HIOS_SERVICE_FAIL_CLEANUP();
+        }
+    }
+    puts("HIOS_PM_VFS_CHILDREN_CONSTRUCTED instances=2 separate_tcb=1 separate_cspace=1 separate_vspace=1");
+
     if (block_grant != NULL) {
         uint16_t fs_startup_mapping_token = 0u;
         if (service_track_frame_map(&fs, fs_shared_owner_vfs_copy,
@@ -6086,13 +6096,25 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     const uint64_t vfs_client_badges[2] = {
         UINT64_C(0xb22), UINT64_C(0xc44)
     };
-    const uint32_t vfs_read_only_rights =
-        HIOS_VFS_RPC_RIGHT_STAT | HIOS_VFS_RPC_RIGHT_OPEN |
-        HIOS_VFS_RPC_RIGHT_READ | HIOS_VFS_RPC_RIGHT_CLOSE;
-    const uint32_t vfs_client_rights[2] = {
-        vfs_read_only_rights,
-        block_grant != NULL ? HIOS_VFS_RPC_RIGHT_ALL : vfs_read_only_rights
-    };
+    /* The root binding ledger reserves these trusted page/capability identities
+     * before a server session exists. VFS receives only the resulting session. */
+    if (hios_pm_vfs_binding_prepare(
+            &vfs_pm_bindings, &vfs_pm_manager,
+            vfs_pm_instance_ids[0], vfs_pm_generations[0],
+            vfs_client_badges[0], 6u,
+            (uint32_t)vfs_shared_owner,
+            (uint32_t)vfs.slots[HIOS_SVC_SHARED],
+            &vfs_pm_binding_handles[0]) != HIOS_PM_VFS_BINDING_OK ||
+        hios_pm_vfs_binding_prepare(
+            &vfs_pm_bindings, &vfs_pm_manager,
+            vfs_pm_instance_ids[1], vfs_pm_generations[1],
+            vfs_client_badges[1], 6u,
+            (uint32_t)vfs_shared_owner_2,
+            (uint32_t)vfs_shared_owner_2_vfs,
+            &vfs_pm_binding_handles[1]) != HIOS_PM_VFS_BINDING_OK) {
+        puts("HIOS_PM_VFS_ERROR binding_prepare_failed");
+        HIOS_SERVICE_FAIL_CLEANUP();
+    }
     uint64_t vfs_client_sessions[2] = {0u, 0u};
     uint64_t vfs_client_mounts[2] = {0u, 0u};
     if (hios_vfs_root_join(
@@ -6108,6 +6130,23 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         puts("HIOS_VFS_SERVICE_ERROR root_dynamic_join_failed");
         HIOS_SERVICE_FAIL_CLEANUP();
     }
+    for (size_t instance = 0u; instance < 2u; ++instance) {
+        const hios_pm_vfs_binding_status_t binding_status =
+            hios_pm_vfs_binding_activate(
+                &vfs_pm_bindings, vfs_pm_binding_handles[instance],
+                vfs_client_sessions[instance], vfs_client_badges[instance],
+                vfs_client_mounts[instance], vfs_client_rights[instance],
+                "/", 1u);
+        if (binding_status != HIOS_PM_VFS_BINDING_OK ||
+            hios_pm_manager_transition(&vfs_pm_manager,
+                vfs_pm_instance_ids[instance], vfs_pm_generations[instance],
+                HIOS_PM_PROCESS_VFS_GRANTED, 0) != HIOS_PM_OK) {
+            printf("HIOS_PM_VFS_ERROR binding_activation instance=%zu status=%s\\n",
+                   instance, hios_pm_vfs_binding_status_string(binding_status));
+            HIOS_SERVICE_FAIL_CLEANUP();
+        }
+    }
+    puts("HIOS_PM_VFS_BINDINGS_ACTIVE instances=2 process_generation=1 badge_session_page=1 manifest_rights=1 path_scope=1");
     puts("HIOS_VFS_DYNAMIC_JOIN_PASS root_badge=0 clients=2 private_pages=2 badge_bound=1 path_scoped=1");
 
     const seL4_Error server_resume = seL4_TCB_Resume(server_tcb);
