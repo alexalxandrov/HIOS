@@ -69,6 +69,49 @@ static const hios_pm_vfs_binding_record_t *find_binding_const(
     return record;
 }
 
+hios_pm_vfs_binding_status_t hios_pm_vfs_binding_derive_badge(
+    uint64_t instance_id,
+    uint64_t process_generation,
+    uint64_t *badge_out)
+{
+    if (instance_id == 0u || process_generation == 0u || badge_out == NULL)
+        return HIOS_PM_VFS_BINDING_BAD_ARGUMENT;
+    if (instance_id > UINT32_MAX || process_generation > UINT32_MAX)
+        return HIOS_PM_VFS_BINDING_GENERATION_EXHAUSTED;
+    const uint64_t badge = (instance_id << 32) | process_generation;
+    if (badge == 0u) return HIOS_PM_VFS_BINDING_BAD_ARGUMENT;
+    *badge_out = badge;
+    return HIOS_PM_VFS_BINDING_OK;
+}
+
+hios_pm_vfs_binding_status_t hios_pm_vfs_binding_find_free_page_slot(
+    const hios_pm_vfs_binding_table_t *table,
+    uint32_t *page_slot_out)
+{
+    if (!table_valid(table) || page_slot_out == NULL ||
+        ranges_overlap(table, sizeof(*table),
+                       page_slot_out, sizeof(*page_slot_out)))
+        return HIOS_PM_VFS_BINDING_BAD_ARGUMENT;
+
+    uint8_t used[HIOS_PM_VFS_BINDING_MAX_PAGE_SLOTS] = {0u};
+    for (size_t i = 0u; i < HIOS_PM_VFS_BINDING_MAX_INSTANCES; ++i) {
+        const hios_pm_vfs_binding_record_t *record = &table->records[i];
+        if (record->state == HIOS_PM_VFS_BINDING_EMPTY ||
+            record->state == HIOS_PM_VFS_BINDING_RETIRED)
+            continue;
+        if (record->shared_page_index >= HIOS_PM_VFS_BINDING_MAX_PAGE_SLOTS)
+            return HIOS_PM_VFS_BINDING_BAD_MANAGER;
+        used[record->shared_page_index] = 1u;
+    }
+    for (uint32_t i = 0u; i < HIOS_PM_VFS_BINDING_MAX_PAGE_SLOTS; ++i) {
+        if (used[i] == 0u) {
+            *page_slot_out = i;
+            return HIOS_PM_VFS_BINDING_OK;
+        }
+    }
+    return HIOS_PM_VFS_BINDING_NO_CAPACITY;
+}
+
 hios_pm_vfs_binding_status_t hios_pm_vfs_binding_table_init(
     hios_pm_vfs_binding_table_t *table)
 {
@@ -89,6 +132,7 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_prepare(
     uint64_t trusted_endpoint_badge,
     uint32_t endpoint_cnode_slot,
     uint32_t endpoint_cap_slot,
+    uint32_t shared_page_index,
     uint32_t shared_page_owner_slot,
     uint32_t shared_page_service_slot,
     hios_pm_vfs_binding_handle_t *handle_out)
@@ -97,6 +141,7 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_prepare(
         instance_id == 0u || process_generation == 0u ||
         trusted_endpoint_badge == 0u || endpoint_cnode_slot == 0u ||
         endpoint_cap_slot == 0u ||
+        shared_page_index >= HIOS_PM_VFS_BINDING_MAX_PAGE_SLOTS ||
         shared_page_owner_slot == 0u || shared_page_service_slot == 0u ||
         handle_out == NULL ||
         ranges_overlap(table, sizeof(*table), manager, sizeof(*manager)) ||
@@ -150,6 +195,7 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_prepare(
             existing->endpoint_badge == trusted_endpoint_badge ||
             (existing->endpoint_cnode_slot == endpoint_cnode_slot &&
              existing->endpoint_cap_slot == endpoint_cap_slot) ||
+            existing->shared_page_index == shared_page_index ||
             existing->shared_page_owner_slot == shared_page_owner_slot ||
             existing->shared_page_service_slot == shared_page_service_slot)
             return HIOS_PM_VFS_BINDING_CONFLICT;
@@ -166,6 +212,7 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_prepare(
     candidate.vfs_rights = app->vfs_rights;
     candidate.endpoint_cnode_slot = endpoint_cnode_slot;
     candidate.endpoint_cap_slot = endpoint_cap_slot;
+    candidate.shared_page_index = shared_page_index;
     candidate.shared_page_owner_slot = shared_page_owner_slot;
     candidate.shared_page_service_slot = shared_page_service_slot;
     candidate.state = HIOS_PM_VFS_BINDING_PREPARED;

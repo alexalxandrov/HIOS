@@ -5,6 +5,7 @@
 #include "hios_fault_injection.h"
 
 #include <stdio.h>
+#include <string.h>
 
 static unsigned checks;
 static unsigned failures;
@@ -32,7 +33,12 @@ static const hios_fault_operation_t operations[] = {
     HIOS_FAULT_OP_CAP_DELETE,
     HIOS_FAULT_OP_CHILD_CAP_DELETE,
     HIOS_FAULT_OP_SOURCE_REVOKE,
-    HIOS_FAULT_OP_NOTIFICATION_POLL
+    HIOS_FAULT_OP_NOTIFICATION_POLL,
+    HIOS_FAULT_OP_PM_VFS_ENDPOINT_MINT,
+    HIOS_FAULT_OP_PM_VFS_PAGE_COPY,
+    HIOS_FAULT_OP_PM_VFS_PAGE_MAP,
+    HIOS_FAULT_OP_PM_VFS_JOIN,
+    HIOS_FAULT_OP_PM_VFS_SESSION_ACTIVATE
 };
 
 static void test_every_operation_occurrence(void)
@@ -82,6 +88,16 @@ static void test_operation_name_mapping(void)
 {
     CHECK(hios_fault_operation_name(HIOS_FAULT_OP_NONE)[0] == 'n');
     CHECK(hios_fault_operation_name(HIOS_FAULT_OP_SOURCE_REVOKE)[0] == 's');
+    CHECK(strcmp(hios_fault_operation_name(HIOS_FAULT_OP_PM_VFS_ENDPOINT_MINT),
+                 "pm_vfs_endpoint_mint") == 0);
+    CHECK(strcmp(hios_fault_operation_name(HIOS_FAULT_OP_PM_VFS_PAGE_COPY),
+                 "pm_vfs_page_copy") == 0);
+    CHECK(strcmp(hios_fault_operation_name(HIOS_FAULT_OP_PM_VFS_PAGE_MAP),
+                 "pm_vfs_page_map") == 0);
+    CHECK(strcmp(hios_fault_operation_name(HIOS_FAULT_OP_PM_VFS_JOIN),
+                 "pm_vfs_join") == 0);
+    CHECK(strcmp(hios_fault_operation_name(HIOS_FAULT_OP_PM_VFS_SESSION_ACTIVATE),
+                 "pm_vfs_session_activate") == 0);
     CHECK(hios_fault_operation_name((hios_fault_operation_t)999)[0] == 'i');
 }
 

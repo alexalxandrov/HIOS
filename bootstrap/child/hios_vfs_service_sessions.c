@@ -175,6 +175,9 @@ hios_vfs_service_session_status_t hios_vfs_service_sessions_join(
     table->records[free_record] = candidate;
 
     hios_vfs_rpc_shared_page_t *page = candidate.shared_page;
+    memset(&page->request, 0, sizeof(page->request));
+    memset(&page->response, 0, sizeof(page->response));
+    page->legacy[6] = 0u;
     page->session = session;
     page->peer_session = UINT64_MAX;
     /* Bootstrap initialized the private page cookie before JOIN. */
@@ -220,6 +223,10 @@ hios_vfs_service_session_status_t hios_vfs_service_sessions_revoke(
         return HIOS_VFS_SERVICE_SESSION_RPC_ERROR;
 
     hios_vfs_rpc_shared_page_t *page = record->shared_page;
+    memset(&page->request, 0, sizeof(page->request));
+    memset(&page->response, 0, sizeof(page->response));
+    page->legacy[6] = 0u;
+    page->peer_session = UINT64_MAX;
     page->transport_status = (int32_t)HIOS_VFS_RPC_UNAUTHORIZED;
     page->session = 0u;
     __atomic_thread_fence(__ATOMIC_RELEASE);

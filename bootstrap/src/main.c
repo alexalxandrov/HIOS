@@ -89,6 +89,7 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_SERVICE_FS_ROLE ((seL4_Word)7u)
 #define HIOS_VFS_CLIENT_SHARED_VADDR ((seL4_Word)0x00730000u)
 #define HIOS_VFS_SERVICE_SHARED_VADDR_2 ((seL4_Word)0x00721000u)
+#define HIOS_VFS_SERVICE_DYNAMIC_SHARED_VADDR_BASE ((seL4_Word)0x00724000u)
 #define HIOS_SUPERVISOR_SHARED_ROOT_VADDR ((seL4_Word)0x00580000u)
 #define HIOS_SERVICE_STAGING_VADDR ((seL4_Word)0x00590000u)
 #define HIOS_BLOCK_TCB_PARENT_SHARED_VADDR ((seL4_Word)0x005c0000u)
@@ -102,13 +103,12 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_SERVICE_STATUS_LABEL ((seL4_Word)0x48495354u)
 #define HIOS_SERVICE_SERVER_BADGE ((seL4_Word)0xa11u)
 #define HIOS_SERVICE_CLIENT_BADGE ((seL4_Word)0xb22u)
-#define HIOS_VFS_SECOND_CLIENT_BADGE ((seL4_Word)0xc44u)
 #define HIOS_SERVICE_SERVER_ROLE ((seL4_Word)1u)
 #define HIOS_SERVICE_CLIENT_ROLE ((seL4_Word)2u)
 #define HIOS_SERVICE_SHARED_VADDR ((seL4_Word)0x00720000u)
 #define HIOS_SERVICE_PRIVATE_SERVER_VADDR ((seL4_Word)0x00648000u)
 #define HIOS_SERVICE_PRIVATE_SERVER_MARKER ((seL4_Word)0x5352565052495631ULL)
-#define HIOS_SERVICE_SLOT_BLOCK 184u
+#define HIOS_SERVICE_SLOT_BLOCK 198u
 #define HIOS_SERVICE_VSPACE_SLOT_COUNT HIOS_CHILD_VSPACE_SLOT_COUNT
 #define HIOS_VFS_BLOCK_SHARED_VADDR ((seL4_Word)0x00722000u)
 #define HIOS_VFS_FS_RPC_SHARED_VADDR ((seL4_Word)0x00723000u)
@@ -131,6 +131,7 @@ static seL4_CPtr hios_supervisor_reply_endpoint = (seL4_CPtr)-1;
 static hios_supervisor_ipc_area_t *hios_supervisor_ipc_area;
 static seL4_Uint32 hios_supervisor_notification_tag;
 static bool hios_fault_injection_supervisor_scope;
+static bool hios_fault_injection_pm_vfs_scope;
 #ifndef HIOS_FAULT_INJECT_OPERATION
 #define HIOS_FAULT_INJECT_OPERATION 0u
 #endif
@@ -2378,28 +2379,31 @@ static void __attribute__((no_stack_protector)) child_task_entry(void)
 }
 
 
-#define HIOS_SERVICE_SLOT_COUNT 184u
+#define HIOS_SERVICE_SLOT_COUNT 198u
 #define HIOS_SERVICE_SERVER_BASE 8u
-#define HIOS_SERVICE_SERVER_SLOT_COUNT 38u
-#define HIOS_SERVICE_CLIENT_BASE 46u
-#define HIOS_SERVICE_CLIENT_SLOT_COUNT 38u
-#define HIOS_SERVICE_NOTIFICATION_SLOT 84u
-#define HIOS_VFS_RPC_ENDPOINT_SLOT 85u
-#define HIOS_VFS_CNODE_SLOT 86u
-#define HIOS_VFS_TCB_SLOT 87u
-#define HIOS_SERVICE_VFS_BASE 88u
+#define HIOS_SERVICE_SERVER_SLOT_COUNT 39u
+#define HIOS_SERVICE_CLIENT_BASE 47u
+#define HIOS_SERVICE_CLIENT_SLOT_COUNT 39u
+#define HIOS_SERVICE_NOTIFICATION_SLOT 86u
+#define HIOS_VFS_RPC_ENDPOINT_SLOT 87u
+#define HIOS_VFS_CNODE_SLOT 88u
+#define HIOS_VFS_TCB_SLOT 89u
+#define HIOS_SERVICE_VFS_BASE 90u
 #define HIOS_SERVICE_VFS_SLOT_COUNT 40u
-#define HIOS_VFS_SHARED_OWNER_SLOT 128u
-#define HIOS_VFS_STALE_HANDLE_SLOT 129u
-#define HIOS_VFS_SHARED_OWNER_2_SLOT 130u
-#define HIOS_VFS_SHARED_OWNER_2_VFS_SLOT 131u
-#define HIOS_FS_CNODE_SLOT 132u
-#define HIOS_FS_TCB_SLOT 133u
-#define HIOS_FS_RPC_ENDPOINT_SLOT 134u
-#define HIOS_FS_SHARED_OWNER_SLOT 135u
-#define HIOS_SERVICE_FS_BASE 136u
+#define HIOS_VFS_SHARED_OWNER_SLOT 130u
+#define HIOS_VFS_STALE_HANDLE_SLOT 131u
+#define HIOS_VFS_SHARED_OWNER_2_SLOT 132u
+#define HIOS_VFS_SHARED_OWNER_2_VFS_SLOT 133u
+#define HIOS_FS_CNODE_SLOT 134u
+#define HIOS_FS_TCB_SLOT 135u
+#define HIOS_FS_RPC_ENDPOINT_SLOT 136u
+#define HIOS_FS_SHARED_OWNER_SLOT 137u
+#define HIOS_SERVICE_FS_BASE 138u
 #define HIOS_SERVICE_FS_SLOT_COUNT 46u
-#define HIOS_FS_SHARED_OWNER_VFS_COPY_SLOT 182u
+#define HIOS_FS_SHARED_OWNER_VFS_COPY_SLOT 184u
+#define HIOS_VFS_CLIENT_PAGE_OWNER_BASE 186u
+#define HIOS_VFS_CLIENT_PAGE_VFS_BASE 192u
+#define HIOS_VFS_DYNAMIC_CLIENTS 8u
 #define HIOS_FS_WRITER_WORKSPACE_FIRST_SLOT (HIOS_SERVICE_VFS_SLOT_COUNT + 1u)
 #define HIOS_FS_WRITER_WORKSPACE_PAGES 4u
 #define HIOS_FS_WRITER_REPLACEMENT_SLOT \
@@ -2417,8 +2421,16 @@ _Static_assert(HIOS_SERVICE_FS_BASE + HIOS_SERVICE_FS_SLOT_COUNT ==
                HIOS_FS_SHARED_OWNER_VFS_COPY_SLOT,
                "FS service range must end at the VFS owner copy");
 _Static_assert(HIOS_FS_SHARED_OWNER_VFS_COPY_SLOT + 2u ==
+               HIOS_VFS_CLIENT_PAGE_OWNER_BASE,
+               "legacy FS/VFS root capabilities must end before the dynamic page bank");
+_Static_assert(HIOS_VFS_CLIENT_PAGE_OWNER_BASE + 6u ==
+               HIOS_VFS_CLIENT_PAGE_VFS_BASE,
+               "VFS owner and mapped-copy page banks must be disjoint");
+_Static_assert(HIOS_VFS_CLIENT_PAGE_VFS_BASE + 6u ==
                HIOS_SERVICE_SLOT_COUNT,
-               "root service CSpace ranges must fit the 184-slot reservation");
+               "dynamic VFS page bank must fit the root CSpace reservation");
+_Static_assert(HIOS_SERVICE_SLOT_COUNT == HIOS_SERVICE_SLOT_BLOCK,
+               "root slot count must match the reserved block");
 _Static_assert(HIOS_SERVICE_CLIENT_BASE + HIOS_SERVICE_CLIENT_SLOT_COUNT ==
                HIOS_SERVICE_NOTIFICATION_SLOT,
                "client CSpace range must end at notification slot");
@@ -2431,6 +2443,13 @@ _Static_assert(HIOS_SERVICE_FS_BASE + HIOS_SERVICE_FS_SLOT_COUNT ==
 _Static_assert(HIOS_CHILD_MAX_RX_PAGES + 13u ==
                HIOS_SERVICE_VFS_SLOT_COUNT,
                "VFS service CSpace must include the private IO frame");
+_Static_assert(HIOS_VFS_DYNAMIC_CLIENTS == HIOS_VFS_RPC_MAX_CLIENTS,
+               "Bootstrap VFS page bank must match RPC client capacity");
+_Static_assert(HIOS_VFS_DYNAMIC_CLIENTS == HIOS_PM_VFS_BINDING_MAX_PAGE_SLOTS,
+               "PM binding page limit must match the VFS page bank");
+_Static_assert(HIOS_VFS_SERVICE_DYNAMIC_SHARED_VADDR_BASE >
+               HIOS_VFS_FS_RPC_SHARED_VADDR,
+               "dynamic VFS pages must not overlap the FS RPC page");
 _Static_assert(HIOS_FS_WRITER_WORKSPACE_FIRST_SLOT ==
                HIOS_SERVICE_VFS_SLOT_COUNT + 1u &&
                HIOS_FS_WRITER_REPLACEMENT_SLOT + 1u ==
@@ -2480,6 +2499,12 @@ enum {
     HIOS_SVC_PRIVATE_IO
 };
 
+_Static_assert(HIOS_SERVICE_SERVER_SLOT_COUNT >
+               HIOS_SVC_PRIVATE_WORKSPACE,
+               "server root-slot range must include a private VFS client page");
+_Static_assert(HIOS_SERVICE_CLIENT_SLOT_COUNT >
+               HIOS_SVC_PRIVATE_WORKSPACE,
+               "client root-slot range must include a private VFS client page");
 _Static_assert(HIOS_FS_WRITER_WORKSPACE_FIRST_SLOT > HIOS_SVC_PRIVATE_IO,
                "FS writer workspace must not alias the VFS recovery IO frame");
 
@@ -2510,8 +2535,8 @@ typedef struct {
     uint64_t vspace_delete_actions;
     uint64_t root_delete_actions;
     uint64_t root_aux_delete_actions;
-    seL4_CPtr root_aux_slots[5];
-    uint16_t root_aux_tokens[5];
+    seL4_CPtr root_aux_slots[16];
+    uint16_t root_aux_tokens[16];
     size_t root_aux_count;
     uint16_t vspace_delete_tokens[48];
     size_t vspace_delete_count;
@@ -2602,11 +2627,11 @@ static int hios_resource_accounting_initialize(void)
         !SETQ(HIOS_RESOURCE_FS_ID,HIOS_RESOURCE_PAGE_TABLES,4) ||
         !SETQ(HIOS_RESOURCE_FS_ID,HIOS_RESOURCE_ENDPOINTS,0) ||
         !SETQ(HIOS_RESOURCE_FS_ID,HIOS_RESOURCE_NOTIFICATIONS,0) ||
-        !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_FRAMES,4) ||
+        !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_FRAMES,10) ||
         !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_ENDPOINTS,5) ||
         !SETQ(HIOS_RESOURCE_CONTROL_POOL_ID,HIOS_RESOURCE_NOTIFICATIONS,1)) return -1;
 #undef SETQ
-    printf("HIOS_RESOURCE_QUOTAS_READY owners=8 services=7 rx_pages=%lu display_tcb=1 display_cspace_slots=16 display_frames=%lu display_page_tables=4 display_notifications=1 vfs_tcb=1 vfs_cspace_slots=16 vfs_frames=%lu vfs_page_tables=4 control_pool=1 supervisor_notifications=1 control_endpoints=5 control_notifications=1 control_frames=4\n",
+    printf("HIOS_RESOURCE_QUOTAS_READY owners=8 services=7 rx_pages=%lu display_tcb=1 display_cspace_slots=16 display_frames=%lu display_page_tables=4 display_notifications=1 vfs_tcb=1 vfs_cspace_slots=16 vfs_frames=%lu vfs_page_tables=4 control_pool=1 supervisor_notifications=1 control_endpoints=5 control_notifications=1 control_frames=10\n",
            (unsigned long)rx_frames, (unsigned long)(rx_frames + 5u),
            (unsigned long)(rx_frames + 5u));
     return 0;
@@ -2840,11 +2865,11 @@ static int hios_resource_verify_display_resident(void)
 
 static int hios_resource_verify_control_pool_released(void)
 {
-    static const hios_resource_word_t expected[HIOS_RESOURCE_KIND_COUNT]={0u,0u,4u,0u,0u,5u,1u};
+    static const hios_resource_word_t expected[HIOS_RESOURCE_KIND_COUNT]={0u,0u,10u,0u,0u,5u,1u};
     for(hios_resource_word_t k=0;k<HIOS_RESOURCE_KIND_COUNT;++k){hios_resource_word_t q=0,u=0,a=0;
         if(hios_resource_query(&hios_resource_ledger,HIOS_RESOURCE_CONTROL_POOL_ID,k,&q,&u,&a)!=HIOS_RESOURCE_STATUS_OK||u!=0||a!=q)return -1;
         if(k==HIOS_RESOURCE_UNTYPED_BYTES){if(q==0)return -1;}else if(q!=expected[k])return -1;}
-    puts("HIOS_RESOURCE_CONTROL_POOL_RELEASED endpoints=5 notifications=1 frames=4 untyped=owned source_revoke=1 usage_zero=1");return 0;
+    puts("HIOS_RESOURCE_CONTROL_POOL_RELEASED endpoints=5 notifications=1 frames=10 untyped=owned source_revoke=1 usage_zero=1");return 0;
 }
 
 static int hios_resource_verify_transient_services_released(void)
@@ -3430,6 +3455,24 @@ static int service_retype_root_aux_object_accounted(
     if (seL4_DebugCapIdentify(destination) == HIOS_CAP_TAG_NULL) {
         (void)hios_rollback_mark_complete(&ctx->journal, token);
     }
+    return -1;
+}
+
+static int service_retype_root_aux_object_accounted_for_service(
+    hios_service_context_t *ctx, seL4_CPtr source, seL4_Word object_type,
+    seL4_Word size_bits, seL4_CPtr destination, const char *name,
+    seL4_Word accounting_service_id,
+    hios_resource_word_t kind, hios_resource_word_t amount)
+{
+    if (ctx == NULL || accounting_service_id == 0u) return -1;
+    const size_t index = ctx->root_aux_count;
+    if (service_add_root_aux_delete(ctx, destination) != 0) return -1;
+    const uint16_t token = ctx->root_aux_tokens[index];
+    if (retype_service_object_accounted(source, object_type, size_bits,
+            destination, name, accounting_service_id, kind, amount) == 0)
+        return 0;
+    if (seL4_DebugCapIdentify(destination) == HIOS_CAP_TAG_NULL)
+        (void)hios_rollback_mark_complete(&ctx->journal, token);
     return -1;
 }
 
@@ -4305,7 +4348,8 @@ typedef struct {
 
 static bool hios_fault_point(hios_fault_operation_t operation)
 {
-    if (!hios_fault_injection_supervisor_scope) {
+    if (!hios_fault_injection_supervisor_scope &&
+        !hios_fault_injection_pm_vfs_scope) {
         return false;
     }
     if (hios_fault_injector_should_fail(&hios_fault_injector, operation) == 0) {
@@ -5266,6 +5310,7 @@ static int hios_vfs_root_revoke(
            mr0 == 0u ? 0 : -2;
 }
 
+
 static int hios_vfs_root_stop(seL4_CPtr endpoint)
 {
     if (endpoint == 0u) return -1;
@@ -5283,6 +5328,156 @@ static int hios_vfs_root_stop(seL4_CPtr endpoint)
 }
 
 
+
+/*
+ * Attach one already-constructed PM child to the isolated VFS service.
+ * All authority inputs are derived from the PM record and sealed manifest;
+ * the caller only supplies trusted Bootstrap capability/page inventories.
+ */
+static int hios_pm_vfs_attach_client(
+    hios_pm_manager_t *manager,
+    hios_pm_vfs_binding_table_t *bindings,
+    hios_service_context_t *child,
+    seL4_CPtr vfs_endpoint,
+    const seL4_CPtr page_owner_slots[HIOS_VFS_DYNAMIC_CLIENTS],
+    const seL4_CPtr page_service_slots[HIOS_VFS_DYNAMIC_CLIENTS],
+    uint64_t instance_id,
+    uint64_t process_generation,
+    hios_pm_vfs_binding_handle_t *binding_handle_out,
+    uint32_t *page_slot_out,
+    uint64_t *badge_out,
+    uint64_t *session_out,
+    uint64_t *mount_id_out,
+    char *scope_out,
+    size_t scope_capacity,
+    size_t *scope_length_out)
+{
+    if (manager == NULL || bindings == NULL || child == NULL ||
+        vfs_endpoint == 0u || page_owner_slots == NULL ||
+        page_service_slots == NULL || instance_id == 0u ||
+        process_generation == 0u || binding_handle_out == NULL ||
+        page_slot_out == NULL || badge_out == NULL || session_out == NULL ||
+        mount_id_out == NULL || scope_out == NULL ||
+        scope_capacity < HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES ||
+        scope_length_out == NULL || !child->journal_ready ||
+        child->tcb_running || child->cnode_slot == 0u ||
+        child->slots[HIOS_SVC_PRIVATE_WORKSPACE] == 0u)
+        return -1;
+
+    hios_pm_process_record_t process;
+    if (hios_pm_manager_query(manager, instance_id, process_generation,
+            &process) != HIOS_PM_OK ||
+        process.state != HIOS_PM_PROCESS_CONSTRUCTED)
+        return -2;
+    const hios_pm_app_manifest_t *app =
+        hios_pm_manager_find_app(manager, process.app_id);
+    if (app == NULL || app->vfs_rights == 0u ||
+        app->mount_scope[0] != '/' ||
+        memchr(app->mount_scope, '\0', sizeof(app->mount_scope)) == NULL)
+        return -3;
+
+    const size_t scope_length = strlen(app->mount_scope);
+    uint32_t page_slot = HIOS_VFS_DYNAMIC_CLIENTS;
+    if (scope_length == 0u ||
+        scope_length >= sizeof(app->mount_scope) ||
+        hios_pm_vfs_binding_find_free_page_slot(bindings, &page_slot) !=
+            HIOS_PM_VFS_BINDING_OK ||
+        page_slot >= HIOS_VFS_DYNAMIC_CLIENTS ||
+        page_owner_slots[page_slot] == 0u ||
+        page_service_slots[page_slot] == 0u)
+        return -4;
+
+    uint64_t badge = 0u;
+    if (hios_pm_vfs_binding_derive_badge(
+            instance_id, process_generation, &badge) !=
+        HIOS_PM_VFS_BINDING_OK)
+        return -5;
+
+    hios_pm_vfs_binding_handle_t binding = {0};
+    if (hios_pm_vfs_binding_prepare(
+            bindings, manager, instance_id, process_generation,
+            badge, (uint32_t)child->cnode_slot, 6u, page_slot,
+            (uint32_t)page_owner_slots[page_slot],
+            (uint32_t)page_service_slots[page_slot], &binding) !=
+        HIOS_PM_VFS_BINDING_OK)
+        return -6;
+
+    const seL4_Error endpoint =
+        hios_fault_point(HIOS_FAULT_OP_PM_VFS_ENDPOINT_MINT)
+            ? seL4_InvalidArgument
+            : seL4_CNode_Mint(
+                child->cnode_slot, 6u, HIOS_CHILD_CNODE_RADIX,
+                seL4_CapInitThreadCNode, vfs_endpoint, seL4_WordBits,
+                seL4_CapRights_new(1, 0, 0, 1), (seL4_Word)badge);
+    if (endpoint != seL4_NoError)
+        return -7;
+    child->child_slots_minted_mask |= (uint16_t)(1u << 5);
+
+    if (hios_fault_point(HIOS_FAULT_OP_PM_VFS_PAGE_COPY) ||
+        service_copy_cap(child, page_owner_slots[page_slot],
+            child->slots[HIOS_SVC_PRIVATE_WORKSPACE],
+            "pm_vfs_private_shared_page") != 0)
+        return -8;
+    if (hios_fault_point(HIOS_FAULT_OP_PM_VFS_PAGE_MAP) ||
+        service_track_frame_map(child,
+            child->slots[HIOS_SVC_PRIVATE_WORKSPACE],
+            child->slots[HIOS_SVC_PML4], HIOS_VFS_CLIENT_SHARED_VADDR,
+            seL4_ReadWrite, "pm_vfs_private_shared_rw_nx", NULL) != 0)
+        return -8;
+
+    uint64_t session = 0u, mount_id = 0u;
+    char accepted_scope[HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES] = {0};
+    size_t accepted_scope_length = 0u;
+    if (hios_fault_point(HIOS_FAULT_OP_PM_VFS_JOIN) ||
+        hios_vfs_root_join(
+            vfs_endpoint, badge, page_slot, app->vfs_rights,
+            app->mount_scope, scope_length, &session, &mount_id,
+            accepted_scope, sizeof(accepted_scope),
+            &accepted_scope_length) != 0)
+        return -9;
+
+    if (hios_fault_point(HIOS_FAULT_OP_PM_VFS_SESSION_ACTIVATE)) {
+        if (hios_vfs_root_revoke(vfs_endpoint, badge, session) == 0) {
+            puts("HIOS_PM_VFS_ATTACH_FAULT_SESSION_REVOKED badge_bound=1 quiesced=1");
+        } else {
+            puts("HIOS_PM_VFS_ATTACH_FAULT_SESSION_REVOKE_FAILED");
+            return -12;
+        }
+        return -10;
+    }
+
+    const hios_pm_vfs_binding_status_t activated =
+        hios_pm_vfs_binding_activate(
+            bindings, binding, session, badge, mount_id,
+            app->vfs_rights, accepted_scope, accepted_scope_length);
+    if (activated != HIOS_PM_VFS_BINDING_OK) {
+        /* The TCB is still suspended: revoke immediately before fail-closed
+           construction rollback. */
+        if (hios_vfs_root_revoke(vfs_endpoint, badge, session) == 0) {
+            (void)hios_pm_vfs_binding_confirm_quiesced(bindings, binding);
+            (void)hios_pm_vfs_binding_confirm_session_revoked(bindings, binding);
+        }
+        return -10;
+    }
+    if (hios_pm_manager_transition(manager, instance_id,
+            process_generation, HIOS_PM_PROCESS_VFS_GRANTED, 0) != HIOS_PM_OK) {
+        if (hios_vfs_root_revoke(vfs_endpoint, badge, session) == 0) {
+            (void)hios_pm_vfs_binding_confirm_quiesced(bindings, binding);
+            (void)hios_pm_vfs_binding_confirm_session_revoked(bindings, binding);
+        }
+        return -11;
+    }
+
+    memset(scope_out, 0, scope_capacity);
+    memcpy(scope_out, accepted_scope, accepted_scope_length);
+    *binding_handle_out = binding;
+    *page_slot_out = page_slot;
+    *badge_out = badge;
+    *session_out = session;
+    *mount_id_out = mount_id;
+    *scope_length_out = accepted_scope_length;
+    return 0;
+}
 
 static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                                            seL4_CPtr endpoint_source_slot,
@@ -5781,6 +5976,33 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         puts("HIOS_SERVICE_ERROR transaction_begin_failed");
         HIOS_SERVICE_FAIL_CLEANUP();
     }
+
+    seL4_CPtr vfs_client_page_owner_slots[HIOS_VFS_DYNAMIC_CLIENTS] = {
+        vfs_shared_owner, vfs_shared_owner_2
+    };
+    seL4_CPtr vfs_client_page_service_slots[HIOS_VFS_DYNAMIC_CLIENTS] = {
+        vfs.slots[HIOS_SVC_SHARED],
+        vfs_shared_owner_2_vfs
+    };
+    for (size_t page = 2u; page < HIOS_VFS_DYNAMIC_CLIENTS; ++page) {
+        const seL4_CPtr owner_slot =
+            block + HIOS_VFS_CLIENT_PAGE_OWNER_BASE + (seL4_CPtr)(page - 2u);
+        const seL4_CPtr service_slot =
+            block + HIOS_VFS_CLIENT_PAGE_VFS_BASE + (seL4_CPtr)(page - 2u);
+        if (service_retype_root_aux_object_accounted_for_service(
+                &vfs, control_source.cap, seL4_X86_4K, 0u, owner_slot,
+                "vfs_dynamic_client_page_owner", HIOS_RESOURCE_CONTROL_POOL_ID,
+                HIOS_RESOURCE_FRAMES, 1u) != 0 ||
+            service_copy_root_aux_cap(
+                &vfs, owner_slot, service_slot,
+                "vfs_dynamic_client_page_vfs_copy") != 0) {
+            puts("HIOS_VFS_SERVICE_ERROR dynamic_page_bank_setup");
+            HIOS_SERVICE_FAIL_CLEANUP();
+        }
+        vfs_client_page_owner_slots[page] = owner_slot;
+        vfs_client_page_service_slots[page] = service_slot;
+    }
+    puts("HIOS_VFS_DYNAMIC_PAGE_BANK_READY slots=8 root_owned=1 service_mapped=1");
     if (block_grant != NULL &&
         (service_add_root_aux_delete(&fs, fs_endpoint) != 0 ||
          service_add_root_aux_delete(&fs, fs_shared_owner) != 0 ||
@@ -5831,14 +6053,6 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         client_cnode, 5, HIOS_CHILD_CNODE_RADIX,
         seL4_CapInitThreadCNode, notification_slot, seL4_WordBits,
         seL4_CanWrite, HIOS_SERVICE_NOTIFICATION_CLIENT_BADGE);
-    const seL4_Error client_vfs_endpoint = seL4_CNode_Mint(
-        client_cnode, 6, HIOS_CHILD_CNODE_RADIX,
-        seL4_CapInitThreadCNode, vfs_endpoint, seL4_WordBits,
-        seL4_CapRights_new(1, 0, 0, 1), HIOS_SERVICE_CLIENT_BADGE);
-    const seL4_Error server_vfs_endpoint = seL4_CNode_Mint(
-        server_cnode, 6, HIOS_CHILD_CNODE_RADIX,
-        seL4_CapInitThreadCNode, vfs_endpoint, seL4_WordBits,
-        seL4_CapRights_new(1, 0, 0, 1), HIOS_VFS_SECOND_CLIENT_BADGE);
     const seL4_Error vfs_server_endpoint = seL4_CNode_Mint(
         vfs_cnode, 1, HIOS_CHILD_CNODE_RADIX,
         seL4_CapInitThreadCNode, vfs_endpoint, seL4_WordBits,
@@ -5885,12 +6099,6 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             client.child_slots_minted_mask |= (uint8_t)(1u << i);
         }
     }
-    if (client_vfs_endpoint == seL4_NoError) {
-        client.child_slots_minted_mask |= (uint8_t)(1u << 5);
-    }
-    if (server_vfs_endpoint == seL4_NoError) {
-        server.child_slots_minted_mask |= (uint8_t)(1u << 5);
-    }
     if (vfs_server_endpoint == seL4_NoError) {
         vfs.child_slots_minted_mask |= (uint8_t)1u;
     }
@@ -5914,24 +6122,21 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         client_req != seL4_NoError || client_reply != seL4_NoError ||
         client_monitor != seL4_NoError || client_fault != seL4_NoError ||
         client_notification != seL4_NoError ||
-        client_vfs_endpoint != seL4_NoError ||
-        server_vfs_endpoint != seL4_NoError ||
         vfs_server_endpoint != seL4_NoError ||
         vfs_fs_service_endpoint != seL4_NoError ||
         fs_server_endpoint != seL4_NoError ||
         fs_block_service_endpoint != seL4_NoError ||
         fs_block_recovery_endpoint != seL4_NoError ||
         fs_block_write_endpoint != seL4_NoError) {
-        printf("HIOS_SERVICE_ERROR capability_delegation server=%u/%u/%u/%u/%u client=%u/%u/%u/%u/%u vfs=%u/%u/%u/%u fs=%u/%u/%u/%u\n",
-               (unsigned)server_req, (unsigned)server_reply, (unsigned)server_monitor,
-               (unsigned)server_fault, (unsigned)server_notification,
-               (unsigned)client_req, (unsigned)client_reply,
-               (unsigned)client_monitor, (unsigned)client_fault,
-               (unsigned)client_notification,
-               (unsigned)client_vfs_endpoint, (unsigned)server_vfs_endpoint,
-               (unsigned)vfs_server_endpoint, (unsigned)vfs_fs_service_endpoint,
-               (unsigned)fs_server_endpoint, (unsigned)fs_block_service_endpoint,
-               (unsigned)fs_block_recovery_endpoint, (unsigned)fs_block_write_endpoint);
+         printf("HIOS_SERVICE_ERROR capability_delegation server=%u/%u/%u/%u/%u client=%u/%u/%u/%u/%u vfs=%u/%u fs=%u/%u/%u/%u\n",
+                (unsigned)server_req, (unsigned)server_reply, (unsigned)server_monitor,
+                (unsigned)server_fault, (unsigned)server_notification,
+                (unsigned)client_req, (unsigned)client_reply,
+                (unsigned)client_monitor, (unsigned)client_fault,
+                (unsigned)client_notification,
+                (unsigned)vfs_server_endpoint, (unsigned)vfs_fs_service_endpoint,
+                (unsigned)fs_server_endpoint, (unsigned)fs_block_service_endpoint,
+                (unsigned)fs_block_recovery_endpoint, (unsigned)fs_block_write_endpoint);
         HIOS_SERVICE_FAIL_CLEANUP();
     }
 
@@ -5946,19 +6151,25 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         prepare_service_vspace(vfs_source.cap, vfs_shared_owner, &vfs) != 0 ||
         (block_grant != NULL &&
          prepare_service_vspace(fs_source.cap, fs_shared_owner, &fs) != 0) ||
-        service_copy_cap(&client, vfs_shared_owner,
-            client.slots[HIOS_SVC_PRIVATE], "client_vfs_shared_page") != 0 ||
-        service_track_frame_map(&client, client.slots[HIOS_SVC_PRIVATE],
-            client.slots[HIOS_SVC_PML4], HIOS_VFS_CLIENT_SHARED_VADDR,
-            seL4_ReadWrite, "client_vfs_shared_rw_nx", NULL) != 0 ||
-        service_track_frame_map(&server, vfs_shared_owner_2,
-            server.slots[HIOS_SVC_PML4], HIOS_VFS_CLIENT_SHARED_VADDR,
-            seL4_ReadWrite, "server_vfs_client_shared_rw_nx", NULL) != 0 ||
         service_track_frame_map(&vfs, vfs_shared_owner_2_vfs,
             vfs.slots[HIOS_SVC_PML4], HIOS_VFS_SERVICE_SHARED_VADDR_2,
             seL4_ReadWrite, "vfs_client2_shared_rw_nx", NULL) != 0) {
         puts("HIOS_SERVICE_ERROR vspace_prepare_failed");
         HIOS_SERVICE_FAIL_CLEANUP();
+    }
+    for (size_t page = 2u; page < HIOS_VFS_DYNAMIC_CLIENTS; ++page) {
+        if (service_zero_parent_staging_frame(&vfs,
+                vfs_client_page_owner_slots[page],
+                HIOS_SERVICE_STAGING_VADDR, false, NULL) != 0 ||
+            service_track_frame_map(&vfs,
+                vfs_client_page_service_slots[page],
+                vfs.slots[HIOS_SVC_PML4],
+                HIOS_VFS_SERVICE_DYNAMIC_SHARED_VADDR_BASE +
+                    (seL4_Word)((page - 2u) * 4096u),
+                seL4_ReadWrite, "vfs_dynamic_client_private_page", NULL) != 0) {
+            puts("HIOS_VFS_SERVICE_ERROR dynamic_page_mapping");
+            HIOS_SERVICE_FAIL_CLEANUP();
+        }
     }
     if (block_grant != NULL &&
         (service_copy_cap(&fs, block_grant->shared_frame_slot,
@@ -5970,9 +6181,6 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         puts("HIOS_FS_SERVICE_ERROR shared_page_delegation");
         HIOS_SERVICE_FAIL_CLEANUP();
     }
-    puts("HIOS_VFS_SHARED_MAP role=client vaddr=0x730000 source_unmapped=1 result=0");
-    puts("HIOS_VFS_SHARED_MAP role=client2 vaddr=0x730000 source_unmapped=1 result=0");
-    puts("HIOS_VFS_SHARED_MAP role=vfs_client2 vaddr=0x721000 source_unmapped=1 result=0");
 
     for (size_t instance = 0u; instance < 2u; ++instance) {
         if (hios_pm_manager_transition(&vfs_pm_manager,
@@ -6139,78 +6347,56 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         puts("HIOS_VFS_BLOCK_SERVICE_INTEGRATION_PASS endpoint_cspace_slot=7 badge=0xd20 session_rights=READ_INFO shared_frame_alias=private call=1");
     puts("HIOS_VFS_SERVICE_READY_BARRIER_PASS startup_mapping=read-only removed_before_clients=1");
 
-    /* Client sessions are issued only after Bootstrap has observed VFS READY.
-     * The unbadged root endpoint cap is the sole JOIN authority. */
-    const uint64_t vfs_client_badges[2] = {
-        UINT64_C(0xb22), UINT64_C(0xc44)
-    };
-    /* The root binding ledger reserves these trusted page/capability identities
-     * before a server session exists. VFS receives only the resulting session. */
-    if (hios_pm_vfs_binding_prepare(
-            &vfs_pm_bindings, &vfs_pm_manager,
-            vfs_pm_instance_ids[0], vfs_pm_generations[0],
-            vfs_client_badges[0], (uint32_t)client_cnode, 6u,
-            (uint32_t)vfs_shared_owner,
-            (uint32_t)vfs.slots[HIOS_SVC_SHARED],
-            &vfs_pm_binding_handles[0]) != HIOS_PM_VFS_BINDING_OK ||
-        hios_pm_vfs_binding_prepare(
-            &vfs_pm_bindings, &vfs_pm_manager,
-            vfs_pm_instance_ids[1], vfs_pm_generations[1],
-            vfs_client_badges[1], (uint32_t)server_cnode, 6u,
-            (uint32_t)vfs_shared_owner_2,
-            (uint32_t)vfs_shared_owner_2_vfs,
-            &vfs_pm_binding_handles[1]) != HIOS_PM_VFS_BINDING_OK) {
-        puts("HIOS_PM_VFS_ERROR binding_prepare_failed");
-        HIOS_SERVICE_FAIL_CLEANUP();
-    }
+    /*
+     * Attach every constructed child through the same Process Manager adapter.
+     * The manifest, not the UI/caller, supplies VFS rights and mount scope.
+     */
+    uint64_t vfs_client_badges[2] = {0u, 0u};
     uint64_t vfs_client_sessions[2] = {0u, 0u};
     uint64_t vfs_client_mounts[2] = {0u, 0u};
     char vfs_client_scopes[2][HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES] = {{0}};
     size_t vfs_client_scope_lengths[2] = {0u, 0u};
-    int root_join_status = hios_vfs_root_join(
-        vfs_endpoint, vfs_client_badges[0], 0u,
-        vfs_client_rights[0], "/", 1u,
-        &vfs_client_sessions[0], &vfs_client_mounts[0],
-        vfs_client_scopes[0], sizeof(vfs_client_scopes[0]),
-        &vfs_client_scope_lengths[0]);
-    if (root_join_status != 0) {
-        printf("HIOS_VFS_SERVICE_ERROR root_join_client=0 status=%d\n",
-               root_join_status);
-    } else {
-        root_join_status = hios_vfs_root_join(
-            vfs_endpoint, vfs_client_badges[1], 1u,
-            vfs_client_rights[1], "/", 1u,
-            &vfs_client_sessions[1], &vfs_client_mounts[1],
-            vfs_client_scopes[1], sizeof(vfs_client_scopes[1]),
-            &vfs_client_scope_lengths[1]);
-        if (root_join_status != 0)
-            printf("HIOS_VFS_SERVICE_ERROR root_join_client=1 status=%d\n",
-                   root_join_status);
+    hios_service_context_t *vfs_children[2] = {&client, &server};
+
+    uint32_t vfs_client_page_indices[2] = {0u, 0u};
+    hios_fault_injection_pm_vfs_scope = true;
+    for (size_t instance = 0u; instance < 2u; ++instance) {
+        const int attach_status = hios_pm_vfs_attach_client(
+            &vfs_pm_manager, &vfs_pm_bindings,
+            vfs_children[instance], vfs_endpoint,
+            vfs_client_page_owner_slots,
+            vfs_client_page_service_slots,
+            vfs_pm_instance_ids[instance],
+            vfs_pm_generations[instance],
+            &vfs_pm_binding_handles[instance],
+            &vfs_client_page_indices[instance],
+            &vfs_client_badges[instance],
+            &vfs_client_sessions[instance],
+            &vfs_client_mounts[instance],
+            vfs_client_scopes[instance],
+            sizeof(vfs_client_scopes[instance]),
+            &vfs_client_scope_lengths[instance]);
+        if (attach_status != 0) {
+            hios_fault_injection_pm_vfs_scope = false;
+            printf("HIOS_PM_VFS_ERROR generic_child_attach instance=%zu status=%d\n",
+                   instance, attach_status);
+            HIOS_SERVICE_FAIL_CLEANUP();
+        }
     }
-    if (root_join_status != 0 || vfs_client_mounts[0] == 0u ||
+    hios_fault_injection_pm_vfs_scope = false;
+    if (vfs_client_mounts[0] == 0u ||
         vfs_client_mounts[0] != vfs_client_mounts[1]) {
         puts("HIOS_VFS_SERVICE_ERROR root_dynamic_join_failed");
         HIOS_SERVICE_FAIL_CLEANUP();
     }
-    for (size_t instance = 0u; instance < 2u; ++instance) {
-        const hios_pm_vfs_binding_status_t binding_status =
-            hios_pm_vfs_binding_activate(
-                &vfs_pm_bindings, vfs_pm_binding_handles[instance],
-                vfs_client_sessions[instance], vfs_client_badges[instance],
-                vfs_client_mounts[instance], vfs_client_rights[instance],
-                vfs_client_scopes[instance],
-                vfs_client_scope_lengths[instance]);
-        if (binding_status != HIOS_PM_VFS_BINDING_OK ||
-            hios_pm_manager_transition(&vfs_pm_manager,
-                vfs_pm_instance_ids[instance], vfs_pm_generations[instance],
-                HIOS_PM_PROCESS_VFS_GRANTED, 0) != HIOS_PM_OK) {
-            printf("HIOS_PM_VFS_ERROR binding_activation instance=%zu status=%s\n",
-                   instance, hios_pm_vfs_binding_status_string(binding_status));
-            HIOS_SERVICE_FAIL_CLEANUP();
-        }
-    }
-    puts("HIOS_PM_VFS_BINDINGS_ACTIVE instances=2 process_generation=1 badge_session_page=1 manifest_rights=1 path_scope=1");
-    puts("HIOS_VFS_DYNAMIC_JOIN_PASS root_badge=0 clients=2 private_pages=2 badge_bound=1 path_scoped=1");
+    printf("HIOS_PM_VFS_BINDINGS_ACTIVE instances=2 adapter=generic badge=instance_generation page_slots=%u,%u manifest_rights=1 manifest_scope=1\n",
+           (unsigned)vfs_client_page_indices[0],
+           (unsigned)vfs_client_page_indices[1]);
+    puts("HIOS_VFS_DYNAMIC_JOIN_PASS root_badge=0 clients=2 capacity=8 private_pages=2 badge_bound=1 path_scoped=1");
+
+    puts("HIOS_VFS_SHARED_MAP role=client vaddr=0x730000 source_unmapped=1 result=0");
+    puts("HIOS_VFS_SHARED_MAP role=client2 vaddr=0x730000 source_unmapped=1 result=0");
+    puts("HIOS_VFS_SHARED_MAP role=vfs_client2 vaddr=0x721000 source_unmapped=1 result=0");
 
     /* Publish the PM identity in the tail of the shared page, disjoint from
      * the generic service ping area and the File Manager result snapshot. */

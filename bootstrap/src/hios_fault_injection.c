@@ -61,6 +61,11 @@ const char *hios_fault_operation_name(hios_fault_operation_t operation)
     case HIOS_FAULT_OP_CHILD_CAP_DELETE: return "child_cap_delete";
     case HIOS_FAULT_OP_SOURCE_REVOKE: return "source_revoke";
     case HIOS_FAULT_OP_NOTIFICATION_POLL: return "notification_poll";
+    case HIOS_FAULT_OP_PM_VFS_ENDPOINT_MINT: return "pm_vfs_endpoint_mint";
+    case HIOS_FAULT_OP_PM_VFS_PAGE_COPY: return "pm_vfs_page_copy";
+    case HIOS_FAULT_OP_PM_VFS_PAGE_MAP: return "pm_vfs_page_map";
+    case HIOS_FAULT_OP_PM_VFS_JOIN: return "pm_vfs_join";
+    case HIOS_FAULT_OP_PM_VFS_SESSION_ACTIVATE: return "pm_vfs_session_activate";
     }
     return "invalid";
 }

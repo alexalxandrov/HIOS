@@ -84,13 +84,13 @@ static int test_ordered_binding_lifecycle(void)
                    sizeof(registry.applications[0].mount_scope), "/outside");
     CHECK(hios_pm_vfs_binding_table_init(&table) == HIOS_PM_VFS_BINDING_OK);
     CHECK(hios_pm_vfs_binding_prepare(
-        &table, &manager, 1u, 1u, 0xA01u, 10u, 6u, 30u, 31u, &handle) ==
+        &table, &manager, 1u, 1u, 0xA01u, 10u, 6u, 0u, 30u, 31u, &handle) ==
         HIOS_PM_VFS_BINDING_STALE);
 
     CHECK(hios_pm_manager_begin(&manager, 20u, &instance_id, &generation) == HIOS_PM_OK);
     CHECK(hios_pm_vfs_binding_prepare(
         &table, &manager, instance_id, generation, 0xA01u,
-        10u, 6u, 30u, 31u, &handle) == HIOS_PM_VFS_BINDING_NOT_CONSTRUCTED);
+        10u, 6u, 0u, 30u, 31u, &handle) == HIOS_PM_VFS_BINDING_NOT_CONSTRUCTED);
     CHECK(hios_pm_manager_transition(&manager, instance_id, generation,
           HIOS_PM_PROCESS_RESERVED, 0) == HIOS_PM_OK);
     CHECK(hios_pm_manager_transition(&manager, instance_id, generation,
@@ -98,7 +98,7 @@ static int test_ordered_binding_lifecycle(void)
 
     CHECK(hios_pm_vfs_binding_prepare(
         &table, &manager, instance_id, generation, 0xA01u,
-        10u, 6u, 30u, 31u, &handle) == HIOS_PM_VFS_BINDING_OK);
+        10u, 6u, 0u, 30u, 31u, &handle) == HIOS_PM_VFS_BINDING_OK);
     CHECK(handle.slot == 0u && handle.generation == 1u);
     CHECK(hios_pm_vfs_binding_query(&table, handle, &record) == HIOS_PM_VFS_BINDING_OK);
     CHECK(record.state == HIOS_PM_VFS_BINDING_PREPARED);
@@ -109,6 +109,7 @@ static int test_ordered_binding_lifecycle(void)
     CHECK(record.endpoint_cap_slot == 6u);
     CHECK(record.shared_page_owner_slot == 30u);
     CHECK(record.shared_page_service_slot == 31u);
+    CHECK(record.shared_page_index == 0u);
     CHECK(record.vfs_rights == rights);
     CHECK(strcmp(record.mount_scope, "/applications/editor") == 0);
     CHECK(record.vfs_session == 0u && record.mount_id == 0u);
@@ -168,7 +169,7 @@ static int test_ordered_binding_lifecycle(void)
     CHECK(construct_instance(&manager, 20u, &next_id, &next_generation) == 0);
     CHECK(hios_pm_vfs_binding_prepare(
         &table, &manager, next_id, next_generation, 0xA02u,
-        10u, 6u, 32u, 33u, &handle) == HIOS_PM_VFS_BINDING_OK);
+        10u, 6u, 0u, 32u, 33u, &handle) == HIOS_PM_VFS_BINDING_OK);
     CHECK(handle.slot == 0u && handle.generation == 2u);
     CHECK(hios_pm_vfs_binding_query(
         &table, (hios_pm_vfs_binding_handle_t){0u, 0u, 1u}, &record) ==
@@ -193,7 +194,7 @@ static int test_prepare_failure_cleanup(void)
     CHECK(construct_instance(&manager, 40u, &id, &generation) == 0);
     CHECK(hios_pm_vfs_binding_prepare(
         &table, &manager, id, generation, 0xC01u,
-        10u, 6u, 50u, 51u, &handle) == HIOS_PM_VFS_BINDING_OK);
+        10u, 6u, 0u, 50u, 51u, &handle) == HIOS_PM_VFS_BINDING_OK);
 
     /* The child was constructed but never resumed and no VFS session exists. */
     CHECK(hios_pm_vfs_binding_confirm_quiesced(&table, handle) ==
@@ -228,36 +229,145 @@ static int test_conflicts_and_policy(void)
     CHECK(construct_instance(&manager, 30u, &id_a, &gen_a) == 0);
     CHECK(hios_pm_vfs_binding_prepare(
         &table, &manager, id_a, gen_a, 0xB01u,
-        10u, 6u, 40u, 41u, &first) == HIOS_PM_VFS_BINDING_OK);
+        10u, 6u, 0u, 40u, 41u, &first) == HIOS_PM_VFS_BINDING_OK);
 
     CHECK(construct_instance(&manager, 31u, &id_b, &gen_b) == 0);
     CHECK(hios_pm_vfs_binding_prepare(
         &table, &manager, id_b, gen_b, 0xB02u,
-        11u, 6u, 42u, 43u, &second) == HIOS_PM_VFS_BINDING_NO_VFS_AUTHORITY);
+        11u, 6u, 1u, 42u, 43u, &second) == HIOS_PM_VFS_BINDING_NO_VFS_AUTHORITY);
 
     /* A second VFS-enabled app cannot reuse an active endpoint badge. */
     CHECK(construct_instance(&manager, 32u, &id_b, &gen_b) == 0);
     CHECK(hios_pm_vfs_binding_prepare(
         &table, &manager, id_b, gen_b, 0xB01u,
-        11u, 6u, 42u, 43u, &second) == HIOS_PM_VFS_BINDING_CONFLICT);
+        11u, 6u, 1u, 42u, 43u, &second) == HIOS_PM_VFS_BINDING_CONFLICT);
     CHECK(hios_pm_vfs_binding_prepare(
         &table, &manager, id_b, gen_b, 0xB02u,
-        10u, 6u, 40u, 43u, &second) == HIOS_PM_VFS_BINDING_CONFLICT);
+        10u, 6u, 1u, 40u, 43u, &second) == HIOS_PM_VFS_BINDING_CONFLICT);
     CHECK(hios_pm_vfs_binding_prepare(
         &table, &manager, id_b, gen_b, 0xB02u,
-        11u, 6u, 42u, 41u, &second) == HIOS_PM_VFS_BINDING_CONFLICT);
+        11u, 6u, 1u, 42u, 41u, &second) == HIOS_PM_VFS_BINDING_CONFLICT);
     CHECK(hios_pm_vfs_binding_prepare(
         &table, &manager, id_b, gen_b, 0xB02u,
-        11u, 0u, 42u, 43u, &second) == HIOS_PM_VFS_BINDING_BAD_ARGUMENT);
+        11u, 0u, 1u, 42u, 43u, &second) == HIOS_PM_VFS_BINDING_BAD_ARGUMENT);
     CHECK(hios_pm_vfs_binding_prepare(
         &table, &manager, id_b, gen_b, 0xB02u,
-        11u, 6u, 42u, 43u, &second) == HIOS_PM_VFS_BINDING_OK);
+        11u, 6u, 0u, 42u, 43u, &second) == HIOS_PM_VFS_BINDING_CONFLICT);
+    CHECK(hios_pm_vfs_binding_prepare(
+        &table, &manager, id_b, gen_b, 0xB02u,
+        11u, 6u, 1u, 42u, 43u, &second) == HIOS_PM_VFS_BINDING_OK);
     CHECK(second.slot != first.slot);
+    return 0;
+}
+
+static int test_badge_derivation(void)
+{
+    uint64_t first = 0u, second = 0u;
+    CHECK(hios_pm_vfs_binding_derive_badge(1u, 1u, &first) ==
+          HIOS_PM_VFS_BINDING_OK);
+    CHECK(hios_pm_vfs_binding_derive_badge(2u, 1u, &second) ==
+          HIOS_PM_VFS_BINDING_OK);
+    CHECK(first == UINT64_C(0x0000000100000001));
+    CHECK(second == UINT64_C(0x0000000200000001));
+    CHECK(first != second && first != 0u);
+    CHECK(hios_pm_vfs_binding_derive_badge(0u, 1u, &second) ==
+          HIOS_PM_VFS_BINDING_BAD_ARGUMENT);
+    CHECK(hios_pm_vfs_binding_derive_badge(1u, 0u, &second) ==
+          HIOS_PM_VFS_BINDING_BAD_ARGUMENT);
+    CHECK(hios_pm_vfs_binding_derive_badge(
+        (uint64_t)UINT32_MAX + 1u, 1u, &second) ==
+        HIOS_PM_VFS_BINDING_GENERATION_EXHAUSTED);
+    return 0;
+}
+
+static int test_eight_page_slot_bindings(void)
+{
+    const uint32_t rights =
+        HIOS_PM_VFS_RIGHTS_BASE | HIOS_PM_VFS_RIGHT_READ |
+        HIOS_PM_VFS_RIGHT_OPENDIR | HIOS_PM_VFS_RIGHT_READDIR;
+    hios_pm_app_manifest_t app =
+        make_app(80u, image_a, rights, "/applications/eight");
+    app.max_instances = HIOS_PM_VFS_BINDING_MAX_PAGE_SLOTS;
+    hios_pm_registry_t registry;
+    hios_pm_manager_t manager;
+    hios_pm_vfs_binding_table_t table;
+    hios_pm_vfs_binding_handle_t handles[HIOS_PM_VFS_BINDING_MAX_PAGE_SLOTS];
+    uint64_t instance_ids[HIOS_PM_VFS_BINDING_MAX_PAGE_SLOTS] = {0u};
+    uint64_t process_generations[HIOS_PM_VFS_BINDING_MAX_PAGE_SLOTS] = {0u};
+    uint64_t badges[HIOS_PM_VFS_BINDING_MAX_PAGE_SLOTS] = {0u};
+
+    CHECK(hios_pm_registry_init(&registry, &app, 1u) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_init(&manager, &registry) == HIOS_PM_OK);
+    CHECK(hios_pm_vfs_binding_table_init(&table) == HIOS_PM_VFS_BINDING_OK);
+    uint32_t free_page_slot = UINT32_MAX;
+    CHECK(hios_pm_vfs_binding_find_free_page_slot(&table, &free_page_slot) ==
+          HIOS_PM_VFS_BINDING_OK);
+    CHECK(free_page_slot == 0u);
+
+    for (uint32_t i = 0u; i < HIOS_PM_VFS_BINDING_MAX_PAGE_SLOTS; ++i) {
+        CHECK(hios_pm_manager_begin(&manager, app.app_id,
+            &instance_ids[i], &process_generations[i]) == HIOS_PM_OK);
+        CHECK(hios_pm_manager_transition(&manager, instance_ids[i],
+            process_generations[i], HIOS_PM_PROCESS_RESERVED, 0) == HIOS_PM_OK);
+        CHECK(hios_pm_manager_transition(&manager, instance_ids[i],
+            process_generations[i], HIOS_PM_PROCESS_CONSTRUCTED, 0) == HIOS_PM_OK);
+        CHECK(hios_pm_vfs_binding_derive_badge(
+            instance_ids[i], process_generations[i], &badges[i]) ==
+            HIOS_PM_VFS_BINDING_OK);
+        CHECK(badges[i] != 0u);
+        for (uint32_t prior = 0u; prior < i; ++prior)
+            CHECK(badges[i] != badges[prior]);
+        CHECK(hios_pm_vfs_binding_prepare(
+            &table, &manager, instance_ids[i], process_generations[i],
+            badges[i], 10u + i, 6u, i, 100u + i, 200u + i,
+            &handles[i]) == HIOS_PM_VFS_BINDING_OK);
+        if (i + 1u < HIOS_PM_VFS_BINDING_MAX_PAGE_SLOTS) {
+            CHECK(hios_pm_vfs_binding_find_free_page_slot(
+                &table, &free_page_slot) == HIOS_PM_VFS_BINDING_OK);
+            CHECK(free_page_slot == i + 1u);
+        } else {
+            CHECK(hios_pm_vfs_binding_find_free_page_slot(
+                &table, &free_page_slot) == HIOS_PM_VFS_BINDING_NO_CAPACITY);
+        }
+    }
+
+    hios_pm_vfs_binding_record_t record;
+    for (uint32_t i = 0u; i < HIOS_PM_VFS_BINDING_MAX_PAGE_SLOTS; ++i) {
+        CHECK(hios_pm_vfs_binding_query(&table, handles[i], &record) ==
+              HIOS_PM_VFS_BINDING_OK);
+        CHECK(record.shared_page_index == i);
+        CHECK(record.endpoint_badge == badges[i]);
+        CHECK(record.instance_id == instance_ids[i]);
+        CHECK(record.process_generation == process_generations[i]);
+        CHECK(record.vfs_rights == rights);
+        CHECK(hios_pm_vfs_binding_activate(
+            &table, handles[i], 0x1000u + i, badges[i], 7u,
+            rights, "/applications/eight",
+            sizeof("/applications/eight") - 1u) == HIOS_PM_VFS_BINDING_OK);
+    }
+
+    for (uint32_t i = 0u; i < HIOS_PM_VFS_BINDING_MAX_PAGE_SLOTS; ++i) {
+        CHECK(hios_pm_vfs_binding_confirm_quiesced(&table, handles[i]) ==
+              HIOS_PM_VFS_BINDING_OK);
+        CHECK(hios_pm_vfs_binding_confirm_session_revoked(&table, handles[i]) ==
+              HIOS_PM_VFS_BINDING_OK);
+        CHECK(hios_pm_vfs_binding_confirm_endpoint_revoked(&table, handles[i]) ==
+              HIOS_PM_VFS_BINDING_OK);
+        CHECK(hios_pm_vfs_binding_confirm_page_unmapped(&table, handles[i]) ==
+              HIOS_PM_VFS_BINDING_OK);
+        CHECK(hios_pm_vfs_binding_release(&table, handles[i]) ==
+              HIOS_PM_VFS_BINDING_OK);
+    }
+    CHECK(hios_pm_vfs_binding_find_free_page_slot(&table, &free_page_slot) ==
+          HIOS_PM_VFS_BINDING_OK);
+    CHECK(free_page_slot == 0u);
     return 0;
 }
 
 int main(void)
 {
+    CHECK(test_badge_derivation() == 0);
+    CHECK(test_eight_page_slot_bindings() == 0);
     CHECK(test_ordered_binding_lifecycle() == 0);
     CHECK(test_prepare_failure_cleanup() == 0);
     CHECK(test_conflicts_and_policy() == 0);
