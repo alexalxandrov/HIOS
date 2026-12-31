@@ -79,7 +79,7 @@ static int test_ordered_binding_lifecycle(void)
     CHECK(hios_pm_vfs_binding_table_init(&table) == HIOS_PM_VFS_BINDING_OK);
     CHECK(hios_pm_vfs_binding_prepare(
         &table, &manager, 1u, 1u, 0xA01u, 6u, 30u, 31u, &handle) ==
-        HIOS_PM_VFS_BINDING_STALE);
+        HIOS_PM_VFS_BINDING_BAD_MANAGER);
 
     CHECK(hios_pm_manager_begin(&manager, 20u, &instance_id, &generation) == HIOS_PM_OK);
     CHECK(hios_pm_vfs_binding_prepare(
