@@ -357,6 +357,7 @@ int main(void)
     fixture_t primary = {0}, system = {0};
     hios_vfs_namespace_t ns;
     hios_vfs_rpc_server_t server;
+    hios_vfs_rpc_scope_store_t scope_store;
     hios_vfs_mount_id_t root_mount = 0u, system_mount = 0u;
     hios_vfs_rpc_session_t writer = 0u, reader = 0u, limited = 0u;
     hios_vfs_rpc_request_t request;
@@ -368,7 +369,7 @@ int main(void)
           &primary, &root_mount) == HIOS_VFS_OK);
     CHECK(hios_vfs_namespace_mount(&ns, "/system", 7u, &fixture_ops,
           &system, &system_mount) == HIOS_VFS_OK);
-    CHECK(hios_vfs_rpc_server_init(&server, &ns) == HIOS_VFS_RPC_OK);
+    CHECK(hios_vfs_rpc_server_init(&server, &ns, &scope_store) == HIOS_VFS_RPC_OK);
     CHECK(hios_vfs_rpc_grant_client(&server, 0x111u,
           HIOS_VFS_RPC_RIGHT_ALL, &writer) == HIOS_VFS_OK);
     CHECK(hios_vfs_rpc_grant_client(&server, 0x222u,
