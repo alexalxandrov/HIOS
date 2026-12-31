@@ -5,9 +5,9 @@ Status: **AUDIT OPEN — no file has received final security sign-off**.
 ## 2026-12-31 — current-main self-review checkpoint
 
 - Immutable baseline: `5fdbb65d1fe7c21217b404014b384c05664d707c`; audit branch: `audit/fs10-self-review-20261231`.
-- Candidate inventory refreshed to 267 exact current-main blobs; 80 complete-file reviews / 22975 lines, 8 partial files / 7662 lines, 179 NOT REVIEWED.
+- Candidate inventory refreshed to 267 exact current-main blobs; 83 complete-file reviews / 23307 lines, 8 partial files / 9683 lines, 176 NOT REVIEWED.
 - Zero FIX VERIFIED / AUDIT COMPLETE. This is an AI self-review, not an independent audit; carried-forward coverage applies only where the current blob SHA is identical.
-- PR #133 is merged and contains implementation/test changes for memmove, graphics menu bounds and I2C recovery. Those findings remain open pending a different reviewer. PR #134 remains a draft FS-09 prototype; FS-09 PARTIAL. New Low findings HIOS-AUDIT-PATCH-ROOT-001 and HIOS-AUDIT-GPT-ENTRY-GEOMETRY-001 are tracked; remediation PR #135 is merged as `7ffb23e`; PR #137 remains open with Python PASS and OVMF pending. PR #138 remains open with Storage Host Core/Python PASS and QEMU/OVMF pending. New resource-query alias finding HIOS-AUDIT-RESOURCE-QUERY-ALIAS-001 is tracked in PR #140.
+- PR #133 is merged and contains implementation/test changes for memmove, graphics menu bounds and I2C recovery. Those findings remain open pending a different reviewer. PR #134 remains a draft FS-09 prototype; FS-09 PARTIAL. New Low findings HIOS-AUDIT-PATCH-ROOT-001 and HIOS-AUDIT-GPT-ENTRY-GEOMETRY-001 are tracked; remediation PR #135 is merged as `7ffb23e`; PR #137 remains open with Python/QEMU PASS and OVMF pending. PR #138 merged as `e4fa74e7e91f9dc1839cfbdec83ac6e985b370bb` after exact-head Storage Host Core, Python, QEMU and OVMF PASS; independent review remains open. New resource-query alias finding HIOS-AUDIT-RESOURCE-QUERY-ALIAS-001 is tracked in PR #140 (resource-host/Python PASS, QEMU/OVMF pending).
 - Current exact inventory: `REPOSITORY-AUDIT-INVENTORY-20261231.csv`; current per-file coverage: `FS10-AUDIT-COVERAGE.csv`; current report/findings/remediation plan are in the same security directory.
 
 Baseline: `main` at merge commit `8629ecf2180567fa6b29f3b68477a88057b7cf85` (PR #40).
