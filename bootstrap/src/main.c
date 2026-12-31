@@ -9831,32 +9831,43 @@ int main(int argc, char *argv[])
     if (input_setup_status!=0)
         puts("HIOS_TERMINAL_INPUT_UNAVAILABLE serial_diagnostics=active");
 
-    if (render_hios_terminal_stage1(input_setup_status==0)!=0) {
-        puts("HIOS_DIAG_FATAL stage=terminal_first_boot");
+    if (!hios_framebuffer_mapped || !hios_framebuffer_scanout_capable) {
+        /*
+         * The native bootstrap/QEMU integration profile is intentionally
+         * headless. Preserve its serial recovery path; the independent UEFI
+         * OVMF profile supplies GOP and is the mandatory graphical-terminal
+         * first-boot acceptance path.
+         */
+        puts("HIOS_TERMINAL_HEADLESS_READY reason=no_validated_gop serial_diagnostics=active");
         fflush(stdout);
-        for (;;) seL4_Yield();
-    }
-    hios_debug_screen_sealed=true;
-    hios_terminal_boot_active=true;
-    printf("HIOS_TERMINAL_BOOT_READY columns=%" PRIu32 " rows=%" PRIu32
-           " input=%s logs=replayed\n",
-           hios_terminal_boot_columns(),hios_terminal_boot_rows(),
-           input_setup_status==0 ? "ready" : "unavailable");
-    fflush(stdout);
+    } else {
+        if (render_hios_terminal_stage1(input_setup_status==0)!=0) {
+            puts("HIOS_DIAG_FATAL stage=terminal_first_boot");
+            fflush(stdout);
+            for (;;) seL4_Yield();
+        }
+        hios_debug_screen_sealed=true;
+        hios_terminal_boot_active=true;
+        printf("HIOS_TERMINAL_BOOT_READY columns=%" PRIu32 " rows=%" PRIu32
+               " input=%s logs=replayed\n",
+               hios_terminal_boot_columns(),hios_terminal_boot_rows(),
+               input_setup_status==0 ? "ready" : "unavailable");
+        fflush(stdout);
 
 #if HIOS_TERMINAL_BOOT_TEST_AUTOSTART_DESKTOP
-    /* CI only: the terminal is rendered and validated before auto-handoff. */
-    hios_terminal_boot_request_desktop();
-    puts("HIOS_TERMINAL_TEST_AUTOSTART_DESKTOP");
-    fflush(stdout);
+        /* CI only: the terminal is rendered and validated before auto-handoff. */
+        hios_terminal_boot_request_desktop();
+        puts("HIOS_TERMINAL_TEST_AUTOSTART_DESKTOP");
+        fflush(stdout);
 #endif
-    while (!hios_terminal_boot_desktop_requested()) {
-        hios_input_i8042_poll_once();
-        seL4_Yield();
+        while (!hios_terminal_boot_desktop_requested()) {
+            hios_input_i8042_poll_once();
+            seL4_Yield();
+        }
+        hios_terminal_boot_active=false;
+        puts("HIOS_TERMINAL_DESKTOP_HANDOFF");
+        fflush(stdout);
     }
-    hios_terminal_boot_active=false;
-    puts("HIOS_TERMINAL_DESKTOP_HANDOFF");
-    fflush(stdout);
 
     const int desktop_status=render_hios_desktop_stage1();
     if (desktop_status<0) {

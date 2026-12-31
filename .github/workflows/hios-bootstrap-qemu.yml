@@ -499,11 +499,7 @@ jobs:
             'HIOS_RESOURCE_RECLAIMED service=7 source_revoke=1 usage_zero=1'
             'HIOS_RESOURCE_TRANSIENT_SERVICES_RELEASED server=1 client=1 vfs=1 block=1 usage_zero=1'
             'HIOS_DISPLAY_SERVICE_RESIDENT_HEALTH_PASS sequence=4 response=valid supervisor_state=running gop_frames=0'
-            'HIOS_TERMINAL_FRAMEBUFFER_READY columns='
-            'HIOS_TERMINAL_BOOT_READY columns='
-            'HIOS_TERMINAL_TEST_AUTOSTART_DESKTOP'
-            'HIOS_TERMINAL_DESKTOP_HANDOFF'
-            'HIOS_DESKTOP_STAGE1_READY composition=wallpaper+window+menubar+dock'
+            'HIOS_TERMINAL_HEADLESS_READY reason=no_validated_gop serial_diagnostics=active'
             'HIOS_DISPLAY_SERVICE_GOP_AUTHORITY frames=0 physical_mapping=0 bootstrap_writer_retained=1'
             'HIOS_SUPERVISOR_EVENT_STREAM_READY endpoint=shared service_events=2 fault_events=1 badge_routing=1'
             'HIOS_SUPERVISOR_EVENT_STREAM_READY endpoint=shared service_events=2 fault_events=0 badge_routing=1'
@@ -628,12 +624,13 @@ jobs:
               fi
             done
 
-            terminal_line="$(grep -n -m1 -F 'HIOS_TERMINAL_BOOT_READY' "$serial_log" | cut -d: -f1 || true)"
-            handoff_line="$(grep -n -m1 -F 'HIOS_TERMINAL_DESKTOP_HANDOFF' "$serial_log" | cut -d: -f1 || true)"
-            desktop_line="$(grep -n -m1 -F 'HIOS_DESKTOP_STAGE1_READY' "$serial_log" | cut -d: -f1 || true)"
-            if [[ -z "$terminal_line" || -z "$handoff_line" || -z "$desktop_line" ||
-                  "$terminal_line" -ge "$handoff_line" || "$handoff_line" -ge "$desktop_line" ]]; then
-              echo "Cold QEMU run $run_index/10 violated terminal-first UI ordering"
+            if ! grep -Fq 'HIOS_TERMINAL_HEADLESS_READY reason=no_validated_gop serial_diagnostics=active' "$serial_log"; then
+              echo "Cold headless QEMU run $run_index/10 did not enter the serial recovery console"
+              cat "$serial_log"
+              exit 1
+            fi
+            if grep -Eq 'HIOS_TERMINAL_FRAMEBUFFER_READY|HIOS_TERMINAL_BOOT_READY' "$serial_log"; then
+              echo "Headless QEMU unexpectedly claimed graphical terminal readiness"
               cat "$serial_log"
               exit 1
             fi
