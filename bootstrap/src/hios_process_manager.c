@@ -264,6 +264,76 @@ hios_pm_status_t hios_pm_manager_begin(
     return HIOS_PM_OK;
 }
 
+static hios_pm_process_record_t *find_instance(
+    hios_pm_manager_t *manager, uint64_t instance_id,
+    uint64_t generation)
+{
+    if (!manager_valid(manager) || instance_id == 0u || generation == 0u)
+        return NULL;
+    for (size_t i = 0u; i < HIOS_PM_MAX_INSTANCES; ++i) {
+        hios_pm_process_record_t *record = &manager->instances[i];
+        if (record->instance_id != instance_id) continue;
+        if (record->generation != generation ||
+            record->state == HIOS_PM_PROCESS_EMPTY ||
+            record->state == HIOS_PM_PROCESS_RECLAIMED)
+            return NULL;
+        return record;
+    }
+    return NULL;
+}
+
+hios_pm_status_t hios_pm_manager_reserve_resource(
+    hios_pm_manager_t *manager,
+    uint64_t instance_id,
+    uint64_t generation,
+    size_t resource_kind,
+    hios_resource_word_t amount)
+{
+    if (!manager_valid(manager) || instance_id == 0u || generation == 0u ||
+        resource_kind >= HIOS_RESOURCE_KIND_COUNT || amount == 0u)
+        return HIOS_PM_BAD_ARGUMENT;
+
+    hios_pm_process_record_t *record =
+        find_instance(manager, instance_id, generation);
+    if (record == NULL) return HIOS_PM_STALE_INSTANCE;
+    if (record->state != HIOS_PM_PROCESS_VALIDATED &&
+        record->state != HIOS_PM_PROCESS_RESERVED)
+        return HIOS_PM_ILLEGAL_TRANSITION;
+    if (record->manifest_index >= manager->registry->application_count)
+        return HIOS_PM_BAD_CATALOG;
+
+    const hios_pm_app_manifest_t *app =
+        &manager->registry->applications[record->manifest_index];
+    const hios_resource_word_t quota = app->resource_quota[resource_kind];
+    const hios_resource_word_t used = record->resource_used[resource_kind];
+    if (used > quota || amount > quota - used)
+        return HIOS_PM_RESOURCE_QUOTA_EXCEEDED;
+
+    record->resource_used[resource_kind] = used + amount;
+    return HIOS_PM_OK;
+}
+
+hios_pm_status_t hios_pm_manager_release_resource(
+    hios_pm_manager_t *manager,
+    uint64_t instance_id,
+    uint64_t generation,
+    size_t resource_kind,
+    hios_resource_word_t amount)
+{
+    if (!manager_valid(manager) || instance_id == 0u || generation == 0u ||
+        resource_kind >= HIOS_RESOURCE_KIND_COUNT || amount == 0u)
+        return HIOS_PM_BAD_ARGUMENT;
+
+    hios_pm_process_record_t *record =
+        find_instance(manager, instance_id, generation);
+    if (record == NULL) return HIOS_PM_STALE_INSTANCE;
+    if (amount > record->resource_used[resource_kind])
+        return HIOS_PM_RESOURCE_UNDERFLOW;
+
+    record->resource_used[resource_kind] -= amount;
+    return HIOS_PM_OK;
+}
+
 static int transition_allowed(
     const hios_pm_process_record_t *record,
     const hios_pm_app_manifest_t *app,
@@ -341,6 +411,12 @@ hios_pm_status_t hios_pm_manager_transition(
                    app->vfs_rights == 0u
                 ? HIOS_PM_VFS_GRANT_NOT_ALLOWED
                 : HIOS_PM_ILLEGAL_TRANSITION;
+        if (next_state == HIOS_PM_PROCESS_RECLAIMED) {
+            for (size_t kind = 0u; kind < HIOS_RESOURCE_KIND_COUNT; ++kind) {
+                if (record->resource_used[kind] != 0u)
+                    return HIOS_PM_RESOURCES_STILL_RESERVED;
+            }
+        }
         record->state = next_state;
         if (next_state == HIOS_PM_PROCESS_FAULTED)
             record->failure_reason = failure_reason;
@@ -395,6 +471,9 @@ const char *hios_pm_status_string(hios_pm_status_t status)
     case HIOS_PM_STALE_INSTANCE: return "stale_instance";
     case HIOS_PM_ILLEGAL_TRANSITION: return "illegal_transition";
     case HIOS_PM_VFS_GRANT_NOT_ALLOWED: return "vfs_grant_not_allowed";
+    case HIOS_PM_RESOURCE_QUOTA_EXCEEDED: return "resource_quota_exceeded";
+    case HIOS_PM_RESOURCE_UNDERFLOW: return "resource_underflow";
+    case HIOS_PM_RESOURCES_STILL_RESERVED: return "resources_still_reserved";
     default: return "unknown";
     }
 }
