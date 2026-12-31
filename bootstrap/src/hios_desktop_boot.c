@@ -1377,9 +1377,13 @@ int hios_desktop_boot_set_file_manager_snapshot(
         if (entry->name_length == 0u ||
             entry->name_length >= HIOS_FILE_MANAGER_SNAPSHOT_NAME_BYTES ||
             entry->name[entry->name_length] != '\0' ||
+            memchr(entry->name, '\0', entry->name_length) != NULL ||
+            memchr(entry->name, '/', entry->name_length) != NULL ||
+            (entry->name_length == 1u && entry->name[0] == '.') ||
+            (entry->name_length == 2u && entry->name[0] == '.' &&
+             entry->name[1] == '.') ||
             (entry->node_type != HIOS_FILE_MANAGER_NODE_REGULAR &&
-             entry->node_type != HIOS_FILE_MANAGER_NODE_DIRECTORY) ||
-            memchr(entry->name, '/', entry->name_length) != NULL)
+             entry->node_type != HIOS_FILE_MANAGER_NODE_DIRECTORY))
             return -1;
     }
     const int path_changed = boot_file_manager_snapshot_valid == 0 ||
@@ -1526,8 +1530,11 @@ static int handle_boot_window_pointer_down(int32_t x, int32_t y)
             if (local_y >= card_top && local_y < card_bottom &&
                 card_width > 0 && local_x >= card_left &&
                 local_x < card_left + 3 * card_width + 2 * card_gap) {
+                const int32_t card_offset = local_x - card_left;
                 const uint32_t card = (uint32_t)(
-                    (local_x - card_left) / (card_width + card_gap));
+                    card_offset / (card_width + card_gap));
+                if (card_offset % (card_width + card_gap) >= card_width)
+                    return 0;
                 const uint32_t index =
                     (boot_file_manager_selection / 3u) * 3u + card;
                 if (index < boot_file_manager_snapshot.entry_count) {
