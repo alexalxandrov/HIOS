@@ -2,6 +2,7 @@
 #include "hios_vfs_file_manager.h"
 
 #include <string.h>
+#include <stdint.h>
 
 static int ranges_overlap(const void *left, size_t left_bytes,
                     const void *right, size_t right_bytes)
