@@ -22,7 +22,7 @@ class EmbedBinaryAsmTests(unittest.TestCase):
         self.source = self.root / "source payload.elf"
         self.output = self.root / "generated" / "embedded payload.S"
         self.header = self.root / "generated" / "identity.h"
-        self.payload = b"\\x7fELF\\x02\\x01HIOS test image\\x00" * 17
+        self.payload = b"\x7fELF\x02\x01HIOS test image\x00" * 17
         self.source.write_bytes(self.payload)
 
     def tearDown(self) -> None:
