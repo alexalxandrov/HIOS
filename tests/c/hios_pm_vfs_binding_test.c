@@ -76,6 +76,11 @@ static int test_ordered_binding_lifecycle(void)
 
     CHECK(hios_pm_registry_init(&registry, apps, 2u) == HIOS_PM_OK);
     CHECK(hios_pm_manager_init(&manager, &registry) == HIOS_PM_OK);
+    /* Source-registry edits after initialization must not change VFS authority. */
+    registry.applications[0].vfs_rights = 0u;
+    registry.applications[0].resource_quota[HIOS_RESOURCE_ENDPOINTS] = 0u;
+    (void)snprintf(registry.applications[0].mount_scope,
+                   sizeof(registry.applications[0].mount_scope), "/outside");
     CHECK(hios_pm_vfs_binding_table_init(&table) == HIOS_PM_VFS_BINDING_OK);
     CHECK(hios_pm_vfs_binding_prepare(
         &table, &manager, 1u, 1u, 0xA01u, 10u, 6u, 30u, 31u, &handle) ==
