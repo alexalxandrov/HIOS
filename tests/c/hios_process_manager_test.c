@@ -1,0 +1,295 @@
+/* Host tests for the trusted static app catalog and process metadata ledger. SPDX-License-Identifier: MIT. */
+#include "hios_process_manager.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static unsigned checks;
+#define CHECK(expr) do { \
+    ++checks; \
+    if (!(expr)) { \
+        fprintf(stderr, "FAIL line=%d: %s\n", __LINE__, #expr); \
+        return 1; \
+    } \
+} while (0)
+
+static const uint8_t image_a[] = {0x7fu, 'E', 'L', 'F', 1u, 2u, 3u, 4u};
+static const uint8_t image_b[] = {0x7fu, 'E', 'L', 'F', 5u, 6u, 7u, 8u};
+
+static hios_pm_app_manifest_t make_app(
+    uint32_t id, const uint8_t *image, const char *label,
+    uint32_t flags, uint32_t max_instances, uint32_t rights,
+    const char *mount_scope)
+{
+    hios_pm_app_manifest_t app;
+    memset(&app, 0, sizeof(app));
+    app.app_id = id;
+    app.source_component_id = 1000u + id;
+    app.flags = flags;
+    app.max_instances = max_instances;
+    app.image_bytes = image;
+    app.image_size = image == image_a ? sizeof(image_a) : sizeof(image_b);
+    for (size_t i = 0u; i < HIOS_PM_IMAGE_SHA256_BYTES; ++i)
+        app.image_sha256[i] = (uint8_t)(i + id + 1u);
+    (void)snprintf(app.label, sizeof(app.label), "%s", label);
+    if (mount_scope != NULL)
+        (void)snprintf(app.mount_scope, sizeof(app.mount_scope), "%s", mount_scope);
+    app.vfs_rights = rights;
+    app.resource_quota[HIOS_RESOURCE_TCB] = 1u;
+    app.resource_quota[HIOS_RESOURCE_CSPACE_SLOTS] = 16u;
+    app.resource_quota[HIOS_RESOURCE_FRAMES] = 4u;
+    app.resource_quota[HIOS_RESOURCE_UNTYPED_BYTES] = 65536u;
+    app.resource_quota[HIOS_RESOURCE_PAGE_TABLES] = 4u;
+    app.resource_quota[HIOS_RESOURCE_ENDPOINTS] = rights != 0u ? 1u : 0u;
+    app.resource_quota[HIOS_RESOURCE_NOTIFICATIONS] = 0u;
+    return app;
+}
+
+static int test_catalog_validation(void)
+{
+    hios_pm_registry_t registry;
+    hios_pm_app_manifest_t apps[2] = {
+        make_app(10u, image_a, "FileManager", HIOS_PM_APP_ENABLED,
+                 2u, HIOS_PM_VFS_RIGHTS_BASE | HIOS_PM_VFS_RIGHT_READ,
+                 "/apps/file-manager"),
+        make_app(11u, image_b,  "Diagnostic", 0u,
+                 1u, 0u, NULL)
+    };
+
+    CHECK(hios_pm_registry_init(NULL, apps, 2u) == HIOS_PM_BAD_ARGUMENT);
+    CHECK(hios_pm_registry_init(&registry, NULL, 2u) == HIOS_PM_BAD_ARGUMENT);
+    CHECK(hios_pm_registry_init(&registry, apps, 0u) == HIOS_PM_BAD_ARGUMENT);
+    CHECK(hios_pm_registry_init(&registry, apps,
+          HIOS_PM_MAX_APPLICATIONS + 1u) == HIOS_PM_BAD_ARGUMENT);
+    CHECK(hios_pm_registry_init(&registry, apps, 2u) == HIOS_PM_OK);
+    CHECK(registry.sealed == 1u);
+    CHECK(registry.application_count == 2u);
+    CHECK(hios_pm_registry_find(&registry, 10u) != NULL);
+    CHECK(hios_pm_registry_find(&registry, 11u) != NULL);
+    CHECK(hios_pm_registry_find(&registry, 99u) == NULL);
+    CHECK(hios_pm_registry_find(&registry, 0u) == NULL);
+
+    apps[1].app_id = apps[0].app_id;
+    CHECK(hios_pm_registry_init(&registry, apps, 2u) ==
+          HIOS_PM_DUPLICATE_APP_ID);
+    apps[1].app_id = 11u;
+
+    apps[0].image_sha256[0] = 0u;
+    memset(apps[0].image_sha256, 0, sizeof(apps[0].image_sha256));
+    CHECK(hios_pm_registry_init(&registry, apps, 2u) == HIOS_PM_BAD_CATALOG);
+    apps[0].image_sha256[0] = 1u;
+
+    (void)snprintf(apps[0].mount_scope, sizeof(apps[0].mount_scope),
+                   "/apps/../outside");
+    CHECK(hios_pm_registry_init(&registry, apps, 2u) == HIOS_PM_BAD_CATALOG);
+    (void)snprintf(apps[0].mount_scope, sizeof(apps[0].mount_scope),
+                   "/apps/file-manager");
+
+    (void)snprintf(apps[0].mount_scope, sizeof(apps[0].mount_scope),
+                   "/apps//nested");
+    CHECK(hios_pm_registry_init(&registry, apps, 2u) == HIOS_PM_BAD_CATALOG);
+    (void)snprintf(apps[0].mount_scope, sizeof(apps[0].mount_scope),
+                   "/apps/file-manager");
+
+    apps[0].vfs_rights |= (1u << 30);
+    CHECK(hios_pm_registry_init(&registry, apps, 2u) == HIOS_PM_BAD_CATALOG);
+    apps[0].vfs_rights &= HIOS_PM_VFS_RIGHT_MASK;
+
+    apps[0].resource_quota[HIOS_RESOURCE_TCB] = 2u;
+    CHECK(hios_pm_registry_init(&registry, apps, 2u) == HIOS_PM_BAD_CATALOG);
+    apps[0].resource_quota[HIOS_RESOURCE_TCB] = 1u;
+
+    apps[0].max_instances = 2u;
+    apps[0].flags |= HIOS_PM_APP_SINGLE_INSTANCE;
+    CHECK(hios_pm_registry_init(&registry, apps, 2u) == HIOS_PM_BAD_CATALOG);
+    apps[0].flags &= ~HIOS_PM_APP_SINGLE_INSTANCE;
+
+    apps[0].label[0] = 'X';
+    memset(apps[0].label, 'X', sizeof(apps[0].label));
+    CHECK(hios_pm_registry_init(&registry, apps, 2u) == HIOS_PM_BAD_CATALOG);
+    (void)snprintf(apps[0].label, sizeof(apps[0].label), "FileManager");
+
+    apps[0].image_bytes = NULL;
+    CHECK(hios_pm_registry_init(&registry, apps, 2u) == HIOS_PM_BAD_CATALOG);
+    apps[0].image_bytes = image_a;
+
+    CHECK(hios_pm_registry_init(
+              &registry, (const hios_pm_app_manifest_t *)(const void *)&registry,
+              1u) == HIOS_PM_BAD_ARGUMENT);
+    CHECK(hios_pm_registry_init(&registry, apps, 2u) == HIOS_PM_OK);
+    CHECK(hios_pm_registry_find(&registry, 10u)->app_id == 10u);
+
+    puts("HIOS_PM_CATALOG_TEST_PASS sealed=1 duplicate=1 disabled=1 provenance=1 scope=1 quota=1 overlap=1");
+    return 0;
+}
+
+static int test_process_lifecycle(void)
+{
+    hios_pm_registry_t registry;
+    hios_pm_app_manifest_t apps[2] = {
+        make_app(20u, image_a, "Editor", HIOS_PM_APP_ENABLED,
+                 2u, HIOS_PM_VFS_RIGHTS_BASE | HIOS_PM_VFS_RIGHT_READ,
+                 "/apps/editor"),
+        make_app(21u, image_b, "NoFs", HIOS_PM_APP_ENABLED,
+                 1u, 0u, NULL)
+    };
+    hios_pm_manager_t manager;
+    hios_pm_process_record_t record;
+    uint64_t id1 = 0u, generation1 = 0u;
+    uint64_t id2 = 0u, generation2 = 0u;
+    uint64_t id3 = 0u, generation3 = 0u;
+
+    CHECK(hios_pm_registry_init(&registry, apps, 2u) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_init(NULL, &registry) == HIOS_PM_BAD_ARGUMENT);
+    CHECK(hios_pm_manager_init(&manager, NULL) == HIOS_PM_BAD_ARGUMENT);
+    CHECK(hios_pm_manager_init(&manager, &registry) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_begin(&manager, 99u, &id1, &generation1) ==
+          HIOS_PM_APP_NOT_FOUND);
+    CHECK(hios_pm_manager_begin(&manager, 20u, NULL, &generation1) ==
+          HIOS_PM_BAD_ARGUMENT);
+    CHECK(hios_pm_manager_begin(&manager, 20u, &id1, &id1) ==
+          HIOS_PM_BAD_ARGUMENT);
+    CHECK(hios_pm_manager_begin(&manager, 20u,
+          (uint64_t *)(void *)&manager, &generation1) ==
+          HIOS_PM_BAD_ARGUMENT);
+
+    /* Both configured editor instances may be reserved, the third may not. */
+    CHECK(hios_pm_manager_begin(&manager, 20u, &id1, &generation1) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_begin(&manager, 20u, &id2, &generation2) == HIOS_PM_OK);
+    CHECK(id1 != id2 && generation1 == 1u && generation2 == 1u);
+    CHECK(hios_pm_manager_begin(&manager, 20u, &id3, &generation3) ==
+          HIOS_PM_INSTANCE_LIMIT);
+    CHECK(hios_pm_manager_query(&manager, id1, generation1, &record) == HIOS_PM_OK);
+    CHECK(record.state == HIOS_PM_PROCESS_VALIDATED);
+    CHECK(record.app_id == 20u && record.manifest_index == 0u);
+    CHECK(hios_pm_manager_query(&manager, id1, generation1,
+          (hios_pm_process_record_t *)(void *)&manager) == HIOS_PM_BAD_ARGUMENT);
+
+    CHECK(hios_pm_manager_transition(&manager, id1, generation1,
+          HIOS_PM_PROCESS_STARTED, 0) == HIOS_PM_ILLEGAL_TRANSITION);
+    CHECK(hios_pm_manager_transition(&manager, id1, generation1,
+          HIOS_PM_PROCESS_RESERVED, 0) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_transition(&manager, id1, generation1,
+          HIOS_PM_PROCESS_CONSTRUCTED, 0) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_transition(&manager, id1, generation1,
+          HIOS_PM_PROCESS_STARTED, 0) == HIOS_PM_ILLEGAL_TRANSITION);
+    CHECK(hios_pm_manager_transition(&manager, id1, generation1,
+          HIOS_PM_PROCESS_VFS_GRANTED, 0) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_transition(&manager, id1, generation1,
+          HIOS_PM_PROCESS_VFS_GRANTED, 0) == HIOS_PM_ILLEGAL_TRANSITION);
+    CHECK(hios_pm_manager_transition(&manager, id1, generation1,
+          HIOS_PM_PROCESS_STARTED, 0) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_transition(&manager, id1, generation1,
+          HIOS_PM_PROCESS_RUNNING, 0) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_transition(&manager, id1, generation1,
+          HIOS_PM_PROCESS_FAULTED, 0) == HIOS_PM_BAD_ARGUMENT);
+    CHECK(hios_pm_manager_transition(&manager, id1, generation1,
+          HIOS_PM_PROCESS_FAULTED, -13) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_query(&manager, id1, generation1, &record) == HIOS_PM_OK);
+    CHECK(record.state == HIOS_PM_PROCESS_FAULTED && record.failure_reason == -13);
+    CHECK(hios_pm_manager_transition(&manager, id1, generation1,
+          HIOS_PM_PROCESS_QUIESCED, 0) == HIOS_PM_ILLEGAL_TRANSITION);
+    CHECK(hios_pm_manager_transition(&manager, id1, generation1,
+          HIOS_PM_PROCESS_STOPPING, 0) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_transition(&manager, id1, generation1,
+          HIOS_PM_PROCESS_QUIESCED, 0) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_transition(&manager, id1, generation1,
+          HIOS_PM_PROCESS_REVOKED, 0) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_transition(&manager, id1, generation1,
+          HIOS_PM_PROCESS_RECLAIMED, 0) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_query(&manager, id1, generation1, &record) ==
+          HIOS_PM_STALE_INSTANCE);
+    CHECK(hios_pm_manager_transition(&manager, id1, generation1,
+          HIOS_PM_PROCESS_RUNNING, 0) == HIOS_PM_STALE_INSTANCE);
+
+    /* Reuse is permitted only after RECLAIMED and advances the slot generation. */
+    CHECK(hios_pm_manager_begin(&manager, 20u, &id3, &generation3) == HIOS_PM_OK);
+    CHECK(id3 != id1 && generation3 == generation1 + 1u);
+    CHECK(hios_pm_manager_query(&manager, id1, generation1, &record) ==
+          HIOS_PM_STALE_INSTANCE);
+    CHECK(hios_pm_manager_begin(&manager, 21u, &id1, &generation1) ==
+          HIOS_PM_APP_DISABLED);
+    return 0;
+}
+
+static int test_no_vfs_and_capacity(void)
+{
+    hios_pm_registry_t registry;
+    hios_pm_app_manifest_t apps[HIOS_PM_MAX_APPLICATIONS];
+    hios_pm_manager_t manager;
+    uint64_t id[HIOS_PM_MAX_INSTANCES] = {0u};
+    uint64_t generation[HIOS_PM_MAX_INSTANCES] = {0u};
+
+    for (uint32_t i = 0u; i < HIOS_PM_MAX_APPLICATIONS; ++i) {
+        apps[i] = make_app(100u + i, image_a, "Worker",
+                           HIOS_PM_APP_ENABLED, HIOS_PM_MAX_INSTANCES, 0u, NULL);
+    }
+    CHECK(hios_pm_registry_init(&registry, apps, HIOS_PM_MAX_APPLICATIONS) ==
+          HIOS_PM_OK);
+    CHECK(hios_pm_registry_init(&registry, apps, HIOS_PM_MAX_APPLICATIONS) ==
+          HIOS_PM_OK);
+    CHECK(hios_pm_manager_init(&manager, &registry) == HIOS_PM_OK);
+
+    for (size_t i = 0u; i < HIOS_PM_MAX_INSTANCES; ++i) {
+        CHECK(hios_pm_manager_begin(&manager, 100u, &id[i], &generation[i]) ==
+              HIOS_PM_OK);
+    }
+    {
+        uint64_t extra_id = 0u, extra_generation = 0u;
+        CHECK(hios_pm_manager_begin(&manager, 100u, &extra_id,
+              &extra_generation) == HIOS_PM_INSTANCE_TABLE_FULL);
+    }
+
+    CHECK(hios_pm_manager_transition(&manager, id[0], generation[0],
+          HIOS_PM_PROCESS_RESERVED, 0) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_transition(&manager, id[0], generation[0],
+          HIOS_PM_PROCESS_CONSTRUCTED, 0) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_transition(&manager, id[0], generation[0],
+          HIOS_PM_PROCESS_VFS_GRANTED, 0) == HIOS_PM_VFS_GRANT_NOT_ALLOWED);
+    CHECK(hios_pm_manager_transition(&manager, id[0], generation[0],
+          HIOS_PM_PROCESS_STARTED, 0) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_transition(&manager, id[0], generation[0],
+          HIOS_PM_PROCESS_STOPPING, 0) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_transition(&manager, id[0], generation[0],
+          HIOS_PM_PROCESS_QUIESCED, 0) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_transition(&manager, id[0], generation[0],
+          HIOS_PM_PROCESS_REVOKED, 0) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_transition(&manager, id[0], generation[0],
+          HIOS_PM_PROCESS_RECLAIMED, 0) == HIOS_PM_OK);
+
+    CHECK(hios_pm_manager_begin(&manager, 100u, &id[0], &generation[0]) ==
+          HIOS_PM_OK);
+    CHECK(generation[0] == 2u);
+
+    /* Generation exhaustion is checked before consuming an ID or output. */
+    {
+        hios_pm_manager_t exhausted_generation;
+        CHECK(hios_pm_manager_init(&exhausted_generation, &registry) == HIOS_PM_OK);
+        exhausted_generation.slot_generation[0] = UINT64_MAX;
+        uint64_t extra_id = 55u, extra_generation = 66u;
+        CHECK(hios_pm_manager_begin(&exhausted_generation, 101u,
+              &extra_id, &extra_generation) == HIOS_PM_GENERATION_EXHAUSTED);
+        CHECK(extra_id == 55u && extra_generation == 66u);
+    }
+    manager.next_instance_id = 0u;
+    {
+        uint64_t extra_id = 77u, extra_generation = 88u;
+        CHECK(hios_pm_manager_begin(&manager, 100u, &extra_id,
+              &extra_generation) == HIOS_PM_ID_EXHAUSTED);
+        CHECK(extra_id == 77u && extra_generation == 88u);
+    }
+    return 0;
+}
+
+int main(void)
+{
+    CHECK(test_catalog_validation() == 0);
+    CHECK(test_process_lifecycle() == 0);
+    CHECK(test_no_vfs_and_capacity() == 0);
+    CHECK(strcmp(hios_pm_status_string(HIOS_PM_OK), "ok") == 0);
+    CHECK(strcmp(hios_pm_status_string(HIOS_PM_STALE_INSTANCE),
+                 "stale_instance") == 0);
+    printf("HIOS_PROCESS_MANAGER_TEST_PASS checks=%u apps=%u instances=%u metadata_only=1\n",
+           checks, HIOS_PM_MAX_APPLICATIONS, HIOS_PM_MAX_INSTANCES);
+    return 0;
+}
