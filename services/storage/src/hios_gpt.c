@@ -10,6 +10,14 @@
 #define GPT_MBR_SIGNATURE_OFFSET 510u
 #define GPT_MBR_PROTECTIVE 0xeeu
 
+static int ranges_overlap(const void *a_ptr, size_t a_bytes, const void *b_ptr, size_t b_bytes)
+{
+    const uintptr_t a = (uintptr_t)a_ptr, b = (uintptr_t)b_ptr;
+    if (a_bytes == 0u || b_bytes == 0u) return 0;
+    if (a_bytes > UINTPTR_MAX - a || b_bytes > UINTPTR_MAX - b) return 1;
+    return a < b + b_bytes && b < a + a_bytes;
+}
+
 typedef struct {
     uint64_t current_lba, backup_lba, first_usable, last_usable, entries_lba;
     uint8_t disk_guid[16];
@@ -208,6 +216,10 @@ hios_gpt_status_t hios_gpt_validate(const hios_block_device_t *device,
 {
     if (device == 0 || workspace == 0 || result == 0)
         return HIOS_GPT_BAD_ARGUMENT;
+    if (ranges_overlap(device, sizeof(*device), workspace, workspace_bytes) ||
+        ranges_overlap(device, sizeof(*device), result, sizeof(*result)) ||
+        ranges_overlap(workspace, workspace_bytes, result, sizeof(*result)))
+        return HIOS_GPT_BAD_ARGUMENT;
     if (hios_block_device_validate(device) != HIOS_BLOCK_OK ||
         device->block_count < 6u || device->block_size > HIOS_BLOCK_MAX_SIZE)
         return HIOS_GPT_BAD_ARGUMENT;
@@ -277,7 +289,12 @@ hios_gpt_status_t hios_gpt_get_partition(const hios_block_device_t *device,
                                          uint32_t active_ordinal,
                                          hios_gpt_partition_t *partition)
 {
-    if (partition == 0) return HIOS_GPT_BAD_ARGUMENT;
+    if (partition == 0 || device == 0 || workspace == 0)
+        return HIOS_GPT_BAD_ARGUMENT;
+    if (ranges_overlap(device, sizeof(*device), workspace, workspace_bytes) ||
+        ranges_overlap(device, sizeof(*device), partition, sizeof(*partition)) ||
+        ranges_overlap(workspace, workspace_bytes, partition, sizeof(*partition)))
+        return HIOS_GPT_BAD_ARGUMENT;
     hios_gpt_info_t info;
     hios_gpt_status_t status = hios_gpt_validate(device, workspace, workspace_bytes, &info);
     if (status != HIOS_GPT_OK) return status;
