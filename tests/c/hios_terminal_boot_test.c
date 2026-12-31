@@ -18,8 +18,8 @@ int main(void) {
  uint32_t pixels[800u*600u+1024u]; memset(pixels,0,sizeof(pixels));
  hios_gfx_surface_t surface;
  hios_display_mode_t mode={.physical_base=0x100000u,
-  .framebuffer_bytes=320u*4u*240u,.width=320u,.height=240u,
-  .stride_bytes=320u*4u,.pixel_format=HIOS_DISPLAY_PIXEL_BGRX8888};
+  .framebuffer_bytes=800u*4u*600u,.width=800u,.height=600u,
+  .stride_bytes=800u*4u,.pixel_format=HIOS_DISPLAY_PIXEL_BGRX8888};
  CHECK(hios_gfx_surface_init(&surface,800u,600u,800u,
      HIOS_GFX_ARGB8888_PREMULTIPLIED,pixels,sizeof(pixels))==HIOS_GFX_OK);
  CHECK(hios_terminal_boot_font_init()==0);
