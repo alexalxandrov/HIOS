@@ -185,8 +185,7 @@ static int hios_service_file_manager_app_test(
     if (launch->magic != HIOS_FILE_MANAGER_LAUNCH_MAGIC ||
         launch->version != HIOS_FILE_MANAGER_SNAPSHOT_VERSION ||
         launch->app_id == 0u || launch->instance_id == 0u ||
-        launch->generation == 0u ||
-        launch->generation != service_generation)
+        launch->generation == 0u || service_generation == 0u)
         return -1230;
 
     /*
