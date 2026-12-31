@@ -175,6 +175,49 @@ int main(void) {
     CHECK(call(&r,3,5,1,0,0,1,0,HIOS_SUPERVISOR_ACTION_NONE)==0);
     CHECK(call(&r,5,5,1,0,0,1,0,HIOS_SUPERVISOR_ACTION_NONE)==0);
     CHECK(call(&r,4,5,0,0,8,1,0,HIOS_SUPERVISOR_ACTION_NONE)==0);
+    /*
+     * A stale head from a previous generation must not block another
+     * service's live event or the restarted service's first notification.
+     */
+    hios_supervisor_registry_t stale_queue;
+    hios_supervisor_registry_init(&stale_queue);
+    CHECK(call(&stale_queue,2,1,1,1,0,1,1,HIOS_SUPERVISOR_ACTION_NONE)==0);
+    CHECK(call(&stale_queue,3,1,1,2,0,1,2,HIOS_SUPERVISOR_ACTION_NONE)==0);
+    CHECK(call_id(&stale_queue,1,HIOS_SUPERVISOR_OP_EVENT_PUSH,1,1,
+        HIOS_SUPERVISOR_EVENT_RUNNING,0,1,1,
+        HIOS_SUPERVISOR_STATE_RUNNING,HIOS_SUPERVISOR_ACTION_NONE)==0);
+
+    CHECK(call(&stale_queue,2,2,1,1,0,1,1,HIOS_SUPERVISOR_ACTION_NONE)==0);
+    CHECK(call(&stale_queue,3,2,1,2,0,1,2,HIOS_SUPERVISOR_ACTION_NONE)==0);
+    CHECK(call_id(&stale_queue,2,HIOS_SUPERVISOR_OP_EVENT_PUSH,2,1,
+        HIOS_SUPERVISOR_EVENT_RUNNING,0,2,1,
+        HIOS_SUPERVISOR_STATE_RUNNING,HIOS_SUPERVISOR_ACTION_NONE)==0);
+
+    CHECK(call(&stale_queue,3,1,1,4,0,1,4,HIOS_SUPERVISOR_ACTION_NONE)==0);
+    CHECK(call(&stale_queue,3,1,1,0,0,1,0,HIOS_SUPERVISOR_ACTION_NONE)==0);
+    CHECK(call(&stale_queue,5,1,1,0,0,1,0,HIOS_SUPERVISOR_ACTION_NONE)==0);
+    CHECK(stale_queue.event_count == 2u);
+    CHECK(call(&stale_queue,2,1,2,1,0,2,1,HIOS_SUPERVISOR_ACTION_NONE)==0);
+    CHECK(stale_queue.event_count == 1u);
+    CHECK(stale_queue.events[stale_queue.event_head].service_id == 2u);
+    CHECK(stale_queue.events[stale_queue.event_head].sequence == 2u);
+
+    CHECK(call_id(&stale_queue,2,HIOS_SUPERVISOR_OP_EVENT_PEEK,2,1,0,0,2,1,
+        HIOS_SUPERVISOR_EVENT_RUNNING,HIOS_SUPERVISOR_ACTION_NONE)==0);
+    CHECK(call_id(&stale_queue,2,HIOS_SUPERVISOR_OP_EVENT_ACK,2,1,0,0,2,1,
+        HIOS_SUPERVISOR_EVENT_RUNNING,HIOS_SUPERVISOR_ACTION_NONE)==0);
+    CHECK(stale_queue.event_count == 0u);
+
+    CHECK(call_id(&stale_queue,3,HIOS_SUPERVISOR_OP_EVENT_PUSH,1,2,
+        HIOS_SUPERVISOR_EVENT_STARTING,0,1,2,
+        HIOS_SUPERVISOR_STATE_STARTING,HIOS_SUPERVISOR_ACTION_NONE)==0);
+    CHECK(call_id(&stale_queue,3,HIOS_SUPERVISOR_OP_EVENT_PEEK,1,2,0,0,1,2,
+        HIOS_SUPERVISOR_EVENT_STARTING,HIOS_SUPERVISOR_ACTION_NONE)==0);
+    CHECK(call_id(&stale_queue,3,HIOS_SUPERVISOR_OP_EVENT_ACK,1,2,0,0,1,2,
+        HIOS_SUPERVISOR_EVENT_STARTING,HIOS_SUPERVISOR_ACTION_NONE)==0);
+    CHECK(stale_queue.last_event_sequence == 3u);
+    puts("HIOS_SUPERVISOR_STALE_GENERATION_QUEUE_TEST_PASS preserved_other_service=1 restarted_service=1 sequence_monotonic=1");
+
     puts("HIOS_SUPERVISOR_BLOCK_LIFECYCLE_TEST_PASS registration=1 transitions=bounded unregister=1");
     puts("HIOS_SUPERVISOR_VFS_LIFECYCLE_TEST_PASS generations=2 registration=1 stale_rejected=1 event_queue=peek-ack");
     puts("HIOS_SUPERVISOR_DISPLAY_LIFECYCLE_TEST_PASS generations=2 stale_rejected=1 events=peek-ack fault_escalation=1");
