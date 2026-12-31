@@ -544,6 +544,7 @@ jobs:
             'HIOS_BLOCK_SERVICE_TCB_PASS role=block separate_cspace=1 separate_vspace=1 receive_only_endpoint=1 request_page=bounded read=1 write=1 flush=1 cleanup=1 resources_zero=1 physical_device_access=0'
             'HIOS_PERSISTENT_SUPERVISOR_TCB_READY cspace=separate vspace=separate asid=assigned notification_caps=1 shared_page=1 delegated_untyped=0 device_caps=0'
             'HIOS_PERSISTENT_SUPERVISOR_LOOP_READY'
+            'HIOS_ROOT_VSPACE_LAYOUT_PASS'
             'HIOS_SUPERVISOR_LEDGER_PASS services=2 monotonic_generations=1 bounded_transitions=1 stale_rejected=1 query=1 fault_escalation_intent=1 guardian_policy=host-tested event_queue=1 capacity=4 authority=endpoint_only'
             'HIOS_SUPERVISOR_EVENT_QUEUE_PASS capacity=4 sequence_monotonic=1 peek_non_destructive=1 ack_exact_head=1 backpressure=1 retry_without_sequence_loss=1 replay_rejected=1 authority=guardian_request_endpoint_only'
           )

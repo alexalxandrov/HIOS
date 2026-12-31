@@ -108,8 +108,8 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_VFS_FS_RPC_SHARED_VADDR ((seL4_Word)0x00723000u)
 
 /*
- * The initial-task ELF, including .bss and the fixed musl morecore arena,
- * occupies the low 6 MiB. Root-only temporary/shared mappings must stay
+ * Root-task ELF .text/.data/.bss and the fixed musl morecore arena end at
+ * the linker's _end symbol. Root-only temporary/shared mappings must stay
  * outside that image: mapping/unmapping an alias over .bss silently removes
  * the root task's own data page. Keep these slots in a dedicated 0x740000
  * window and validate against the linker's actual _end on every boot.
