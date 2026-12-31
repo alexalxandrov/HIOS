@@ -6014,6 +6014,31 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             status != expected_status || processed != 4 ||
             (role != HIOS_SERVICE_SERVER_ROLE && role != HIOS_SERVICE_CLIENT_ROLE)) {
             puts("HIOS_SERVICE_ERROR monitor_validation_failed");
+            if ((role == HIOS_SERVICE_SERVER_ROLE ||
+                 role == HIOS_SERVICE_CLIENT_ROLE) &&
+                vfs_state.state == HIOS_SUPERVISOR_RUNNING) {
+                const int transition_faulted =
+                    hios_supervisor_transition(
+                        &vfs_state, HIOS_SUPERVISOR_FAULTED);
+                const int runtime_faulted =
+                    hios_supervisor_runtime_transition(
+                        supervisor_request_endpoint,
+                        supervisor_reply_endpoint,
+                        HIOS_SUPERVISOR_SERVICE_VFS_ID,
+                        service_generation,
+                        HIOS_SUPERVISOR_STATE_FAULTED);
+                const int publish_faulted =
+                    hios_supervisor_publish_event(
+                        supervisor_request_endpoint,
+                        supervisor_reply_endpoint,
+                        HIOS_SUPERVISOR_SERVICE_VFS_ID,
+                        service_generation,
+                        HIOS_SUPERVISOR_EVENT_FAULTED,
+                        HIOS_SUPERVISOR_STATE_FAULTED, NULL);
+                if (transition_faulted != 0 || runtime_faulted != 0 ||
+                    publish_faulted != 0)
+                    puts("HIOS_SUPERVISOR_ERROR VFS_fault_transition_failed");
+            }
             HIOS_SERVICE_FAIL_CLEANUP();
         }
         const seL4_Word role_bit = role == HIOS_SERVICE_SERVER_ROLE ? 1 : 2;
