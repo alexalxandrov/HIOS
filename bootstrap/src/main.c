@@ -5305,7 +5305,8 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         vfs_pm_apps[i].resource_quota[HIOS_RESOURCE_FRAMES] =
             HIOS_CHILD_MAX_RX_PAGES + 9u;
         vfs_pm_apps[i].resource_quota[HIOS_RESOURCE_PAGE_TABLES] = 4u;
-        vfs_pm_apps[i].resource_quota[HIOS_RESOURCE_ENDPOINTS] = 1u;
+        vfs_pm_apps[i].resource_quota[HIOS_RESOURCE_ENDPOINTS] = 5u;
+        vfs_pm_apps[i].resource_quota[HIOS_RESOURCE_NOTIFICATIONS] = 1u;
     }
     if (hios_pm_registry_init(&vfs_pm_registry, vfs_pm_apps, 2u) != HIOS_PM_OK ||
         hios_pm_manager_init(&vfs_pm_manager, &vfs_pm_registry) != HIOS_PM_OK ||
@@ -5321,7 +5322,8 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         [HIOS_RESOURCE_CSPACE_SLOTS] = 16u,
         [HIOS_RESOURCE_FRAMES] = HIOS_CHILD_MAX_RX_PAGES + 6u,
         [HIOS_RESOURCE_PAGE_TABLES] = 4u,
-        [HIOS_RESOURCE_ENDPOINTS] = 1u
+        [HIOS_RESOURCE_ENDPOINTS] = 5u,
+        [HIOS_RESOURCE_NOTIFICATIONS] = 1u
     };
     for (size_t instance = 0u; instance < 2u; ++instance) {
         if (hios_pm_manager_begin(&vfs_pm_manager, vfs_pm_apps[instance].app_id,
