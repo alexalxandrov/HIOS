@@ -22,9 +22,7 @@
 #define HIOS_VFS_SERVICE_CLIENT_BADGE UINT64_C(0xb22)
 #define HIOS_VFS_SERVICE_CLIENT_2_BADGE UINT64_C(0xc44)
 #define HIOS_VFS_SERVICE_CLIENTS 2u
-#define HIOS_VFS_SERVICE_REQUESTS_PER_CLIENT (HIOS_VFS_RPC_ENDPOINT_REQUESTS + 1u)
 #define HIOS_VFS_SERVICE_CAP_TAG_ENDPOINT 4u
-#define HIOS_VFS_SERVICE_REQUESTS (HIOS_VFS_SERVICE_REQUESTS_PER_CLIENT * HIOS_VFS_SERVICE_CLIENTS)
 
 typedef struct {
     const char *bytes;
@@ -576,10 +574,11 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
     }
     __asm__ volatile("mfence" ::: "memory");
 
-    int result = 0;
     uint32_t request_counts[HIOS_VFS_SERVICE_CLIENTS] = {0u, 0u};
-    for (uint32_t request_index = 0u;
-         request_index < HIOS_VFS_SERVICE_REQUESTS; ++request_index) {
+    uint32_t done_mask = 0u;
+    const uint32_t all_clients_mask =
+        (UINT32_C(1) << HIOS_VFS_SERVICE_CLIENTS) - 1u;
+    while (done_mask != all_clients_mask) {
         seL4_Word badge = 0u;
         seL4_Word mr0 = 0u, mr1 = 0u, mr2 = 0u, mr3 = 0u;
         const seL4_MessageInfo_t request = seL4_RecvWithMRs(
@@ -587,8 +586,7 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
         const uint32_t client_index =
             badge == expected_badges[0] ? 0u :
             badge == expected_badges[1] ? 1u : HIOS_VFS_SERVICE_CLIENTS;
-        if (client_index >= HIOS_VFS_SERVICE_CLIENTS ||
-            request_counts[client_index] >= HIOS_VFS_SERVICE_REQUESTS_PER_CLIENT)
+        if (client_index >= HIOS_VFS_SERVICE_CLIENTS)
             hios_vfs_service_fail(shared[0], -1006);
 
         hios_vfs_service_session_record_t record;
@@ -597,30 +595,50 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
                 HIOS_VFS_SERVICE_SESSION_OK)
             hios_vfs_service_fail(shared[0], -1008);
         hios_vfs_rpc_shared_page_t *page = record.shared_page;
-        hios_vfs_rpc_status_t rpc_status = HIOS_VFS_RPC_BAD_ENVELOPE;
-        const uint64_t received_progress = UINT64_C(0x300000000) |
-            ((uint64_t)request_counts[0] << 16) | (uint64_t)request_counts[1];
-        shared[0]->legacy[6] = received_progress;
-        shared[1]->legacy[6] = received_progress;
-        __asm__ volatile("mfence" ::: "memory");
+        if (page == NULL || page->session == 0u ||
+            page->session != record.session ||
+            page->page_cookie == 0u)
+            hios_vfs_service_fail(shared[0], -1009);
 
-        if (seL4_MessageInfo_get_label(request) ==
-                HIOS_VFS_RPC_ENDPOINT_REQUEST_LABEL &&
-            seL4_MessageInfo_get_length(request) == 0u &&
-            seL4_MessageInfo_get_extraCaps(request) == 0u) {
-            if (hios_vfs_service_sessions_dispatch(
-                    sessions, (uint64_t)badge) !=
-                    HIOS_VFS_SERVICE_SESSION_OK)
-                hios_vfs_service_fail(shared[0], -1009);
-            rpc_status = (hios_vfs_rpc_status_t)page->transport_status;
-        } else {
-            memset(&page->response, 0, sizeof(page->response));
-            page->response.magic = HIOS_VFS_RPC_MAGIC;
-            page->response.version = HIOS_VFS_RPC_VERSION;
-            page->response.status = HIOS_VFS_RPC_BAD_ENVELOPE;
+        const seL4_Word label = seL4_MessageInfo_get_label(request);
+        if (label == HIOS_VFS_RPC_ENDPOINT_CLIENT_DONE_LABEL) {
+            if (seL4_MessageInfo_get_length(request) != 0u ||
+                seL4_MessageInfo_get_extraCaps(request) != 0u ||
+                (done_mask & (UINT32_C(1) << client_index)) != 0u)
+                hios_vfs_service_fail(shared[0], -1012);
+            seL4_ReplyWithMRs(seL4_MessageInfo_new(
+                HIOS_VFS_RPC_ENDPOINT_CLIENT_DONE_REPLY_LABEL, 0u, 0u, 0u),
+                seL4_Null, seL4_Null, seL4_Null, seL4_Null);
+            done_mask |= UINT32_C(1) << client_index;
+            shared[0]->legacy[6] = UINT64_C(0x500000000) | done_mask;
+            shared[1]->legacy[6] = shared[0]->legacy[6];
+            __asm__ volatile("mfence" ::: "memory");
+            continue;
         }
 
-        page->transport_status = (int32_t)rpc_status;
+        if (label != HIOS_VFS_RPC_ENDPOINT_REQUEST_LABEL ||
+            seL4_MessageInfo_get_length(request) != 0u ||
+            seL4_MessageInfo_get_extraCaps(request) != 0u ||
+            (done_mask & (UINT32_C(1) << client_index)) != 0u ||
+            request_counts[client_index] >=
+                HIOS_VFS_RPC_SERVICE_MAX_REQUESTS_PER_CLIENT)
+            hios_vfs_service_fail(shared[0], -1013);
+
+        shared[0]->legacy[6] = UINT64_C(0x300000000) |
+            ((uint64_t)request_counts[0] << 16) | (uint64_t)request_counts[1];
+        shared[1]->legacy[6] = shared[0]->legacy[6];
+        __asm__ volatile("mfence" ::: "memory");
+
+        if (hios_vfs_service_sessions_dispatch(
+                sessions, (uint64_t)badge) !=
+                HIOS_VFS_SERVICE_SESSION_OK)
+            hios_vfs_service_fail(shared[0], -1014);
+        const hios_vfs_rpc_status_t rpc_status =
+            (hios_vfs_rpc_status_t)page->transport_status;
+        if (rpc_status > HIOS_VFS_RPC_OK ||
+            rpc_status < HIOS_VFS_RPC_STALE_DIRECTORY)
+            hios_vfs_service_fail(shared[0], -1015);
+
         shared[0]->legacy[6] = UINT64_C(0x400000000) |
             ((uint64_t)(request_counts[0] + (client_index == 0u)) << 16) |
             (uint64_t)(request_counts[1] + (client_index == 1u));
@@ -629,30 +647,19 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
         seL4_ReplyWithMRs(seL4_MessageInfo_new(
             HIOS_VFS_RPC_ENDPOINT_REPLY_LABEL, 0u, 0u, 0u),
             seL4_Null, seL4_Null, seL4_Null, seL4_Null);
-
-        const hios_vfs_rpc_status_t expected =
-            request_counts[client_index] + 1u ==
-                    HIOS_VFS_RPC_ENDPOINT_REQUESTS
-                ? HIOS_VFS_RPC_REPLAY :
-            request_counts[client_index] == HIOS_VFS_RPC_ENDPOINT_REQUESTS
-                ? HIOS_VFS_RPC_UNAUTHORIZED : HIOS_VFS_RPC_OK;
-        if (rpc_status != expected) result = -1;
         ++request_counts[client_index];
     }
 
-    if (request_counts[0] != HIOS_VFS_SERVICE_REQUESTS_PER_CLIENT ||
-        request_counts[1] != HIOS_VFS_SERVICE_REQUESTS_PER_CLIENT)
-        result = -1;
     for (size_t i = 0u; i < HIOS_VFS_SERVICE_CLIENTS; ++i) {
         shared[i]->legacy[HIOS_VFS_RPC_SERVICE_STATUS_LEGACY_SLOT] =
-            result == 0 ? (uint64_t)(int64_t)HIOS_VFS_RPC_OK
-                        : (uint64_t)(int64_t)-1005;
+            (uint64_t)(int64_t)HIOS_VFS_RPC_OK;
         __atomic_thread_fence(__ATOMIC_RELEASE);
-        shared[i]->reserved = result == 0
-            ? HIOS_VFS_RPC_SERVER_DONE_MARKER
-            : HIOS_VFS_RPC_SERVER_FAILED_MARKER;
+        shared[i]->reserved = HIOS_VFS_RPC_SERVER_DONE_MARKER;
     }
     __atomic_thread_fence(__ATOMIC_SEQ_CST);
+    printf("HIOS_VFS_DYNAMIC_REQUEST_LOOP_DONE clients=%u requests=%u,%u done_mask=%u\\n",
+           HIOS_VFS_SERVICE_CLIENTS, request_counts[0], request_counts[1],
+           done_mask);
 
     uint64_t expected_sessions[HIOS_VFS_SERVICE_CLIENTS] = {0u, 0u};
     for (size_t i = 0u; i < HIOS_VFS_SERVICE_CLIENTS; ++i) {
