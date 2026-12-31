@@ -147,6 +147,14 @@ However, the current boot integration remains a fixed harness, not PM-3:
 
 **Status:** OPEN. Existing scoped grant/revoke primitives are reusable, but dynamic kernel-capability issuance and PM lifecycle integration are not implemented.
 
+### PM-3 D1 — privileged generation-bound binding ledger — implementation increment (2026-12-31)
+
+PR [#165](https://github.com/alexalxandrov/HIOS/pull/165) adds `hios_pm_vfs_binding.h/.c` as a privileged Bootstrap-side ledger, separate from the metadata-only `hios_pm_process_record_t`. The table associates one exact `instance_id + process_generation` with the trusted manifest-derived VFS rights and mount scope, Bootstrap-issued endpoint badge, endpoint capability slot, root-owned shared-page slot, VFS-side shared-page slot, and (after grant) server-issued session/mount ID.
+
+The binding accepts only a PM instance already in `CONSTRUCTED`. It rejects missing VFS authority, duplicate instance IDs, badges and page slots, and mismatched/zero server grants. Its independent slot-generation handle prevents a stale binding handle from identifying a later process instance. Teardown is represented as explicit acknowledgements in this order: client quiesced → VFS session revoked → endpoint descendants revoked → private shared page unmapped → binding slot released. The session token is cleared when revocation is confirmed. The metadata-only PM process record remains free of capability pointers/slots and session tokens.
+
+**Scope boundary:** this is a control-plane ledger and host-testable state machine, not the seL4 capability adapter. It does not mint/copy endpoint capabilities, map/unmap frames, send a dynamic join request to the VFS TCB, or replace the fixed two-client VFS harness. The ledger must be driven only after the corresponding kernel operation succeeds; an elapsed timeout is not evidence of quiescence. PM-3 remains OPEN until the dynamic Bootstrap/VFS service integration and live child-TCB join/revoke tests pass.
+
 ### PM-4 — File Manager application
 Port the UI-independent file-manager model behind a real app entry point, render a GUI surface through the existing display boundary, and connect it to the app's VFS session. Remove the hard-coded Files preview path only after the app launches and its VFS operations pass end-to-end tests.
 
