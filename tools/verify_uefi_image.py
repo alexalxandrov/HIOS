@@ -124,6 +124,11 @@ def verify_uefi_image(image: bytes) -> UEFIImageReport:
     backup = _read_gpt_header(image, disk_sectors - 1)
     if primary.backup_lba != backup.current_lba or backup.backup_lba != primary.current_lba:
         raise ImageValidationError("primary and backup GPT headers are not reciprocal")
+    if (primary.entry_count != backup.entry_count or
+            primary.entry_size != backup.entry_size):
+        raise ImageValidationError(
+            "primary and backup GPT partition-entry geometry differs"
+        )
     if primary.disk_guid != backup.disk_guid:
         raise ImageValidationError("primary and backup GPT disk GUIDs differ")
     if primary.entries != backup.entries:
