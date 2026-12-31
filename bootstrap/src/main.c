@@ -5450,6 +5450,139 @@ static int hios_vfs_root_stop(seL4_CPtr endpoint)
 
 
 
+/*
+ * Attach one already-constructed PM child to the isolated VFS service.
+ * All authority inputs are derived from the PM record and sealed manifest;
+ * the caller only supplies trusted Bootstrap capability/page inventories.
+ */
+static int hios_pm_vfs_attach_client(
+    hios_pm_manager_t *manager,
+    hios_pm_vfs_binding_table_t *bindings,
+    hios_service_context_t *child,
+    seL4_CPtr vfs_endpoint,
+    const seL4_CPtr page_owner_slots[HIOS_VFS_DYNAMIC_CLIENTS],
+    const seL4_CPtr page_service_slots[HIOS_VFS_DYNAMIC_CLIENTS],
+    uint64_t instance_id,
+    uint64_t process_generation,
+    hios_pm_vfs_binding_handle_t *binding_handle_out,
+    uint32_t *page_slot_out,
+    uint64_t *badge_out,
+    uint64_t *session_out,
+    uint64_t *mount_id_out,
+    char *scope_out,
+    size_t scope_capacity,
+    size_t *scope_length_out)
+{
+    if (manager == NULL || bindings == NULL || child == NULL ||
+        vfs_endpoint == 0u || page_owner_slots == NULL ||
+        page_service_slots == NULL || instance_id == 0u ||
+        process_generation == 0u || binding_handle_out == NULL ||
+        page_slot_out == NULL || badge_out == NULL || session_out == NULL ||
+        mount_id_out == NULL || scope_out == NULL ||
+        scope_capacity < HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES ||
+        scope_length_out == NULL || !child->journal_ready ||
+        child->tcb_running || child->cnode_slot == 0u ||
+        child->slots[HIOS_SVC_PRIVATE_WORKSPACE] == 0u)
+        return -1;
+
+    hios_pm_process_record_t process;
+    if (hios_pm_manager_query(manager, instance_id, process_generation,
+            &process) != HIOS_PM_OK ||
+        process.state != HIOS_PM_PROCESS_CONSTRUCTED)
+        return -2;
+    const hios_pm_app_manifest_t *app =
+        hios_pm_manager_find_app(manager, process.app_id);
+    if (app == NULL || app->vfs_rights == 0u ||
+        app->mount_scope[0] != '/' ||
+        memchr(app->mount_scope, '\0', sizeof(app->mount_scope)) == NULL)
+        return -3;
+
+    const size_t scope_length = strlen(app->mount_scope);
+    uint32_t page_slot = HIOS_VFS_DYNAMIC_CLIENTS;
+    if (scope_length == 0u ||
+        scope_length >= sizeof(app->mount_scope) ||
+        hios_pm_vfs_binding_find_free_page_slot(bindings, &page_slot) !=
+            HIOS_PM_VFS_BINDING_OK ||
+        page_slot >= HIOS_VFS_DYNAMIC_CLIENTS ||
+        page_owner_slots[page_slot] == 0u ||
+        page_service_slots[page_slot] == 0u)
+        return -4;
+
+    uint64_t badge = 0u;
+    if (hios_pm_vfs_binding_derive_badge(
+            instance_id, process_generation, &badge) !=
+        HIOS_PM_VFS_BINDING_OK)
+        return -5;
+
+    hios_pm_vfs_binding_handle_t binding = {0};
+    if (hios_pm_vfs_binding_prepare(
+            bindings, manager, instance_id, process_generation,
+            badge, (uint32_t)child->cnode_slot, 6u, page_slot,
+            (uint32_t)page_owner_slots[page_slot],
+            (uint32_t)page_service_slots[page_slot], &binding) !=
+        HIOS_PM_VFS_BINDING_OK)
+        return -6;
+
+    const seL4_Error endpoint = seL4_CNode_Mint(
+        child->cnode_slot, 6u, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, vfs_endpoint, seL4_WordBits,
+        seL4_CapRights_new(1, 0, 0, 1), (seL4_Word)badge);
+    if (endpoint != seL4_NoError)
+        return -7;
+    child->child_slots_minted_mask |= (uint16_t)(1u << 5);
+
+    if (service_copy_cap(child, page_owner_slots[page_slot],
+            child->slots[HIOS_SVC_PRIVATE_WORKSPACE],
+            "pm_vfs_private_shared_page") != 0 ||
+        service_track_frame_map(child,
+            child->slots[HIOS_SVC_PRIVATE_WORKSPACE],
+            child->slots[HIOS_SVC_PML4], HIOS_VFS_CLIENT_SHARED_VADDR,
+            seL4_ReadWrite, "pm_vfs_private_shared_rw_nx", NULL) != 0)
+        return -8;
+
+    uint64_t session = 0u, mount_id = 0u;
+    char accepted_scope[HIOS_VFS_RPC_MAX_SCOPE_PATH_BYTES] = {0};
+    size_t accepted_scope_length = 0u;
+    if (hios_vfs_root_join(
+            vfs_endpoint, badge, page_slot, app->vfs_rights,
+            app->mount_scope, scope_length, &session, &mount_id,
+            accepted_scope, sizeof(accepted_scope),
+            &accepted_scope_length) != 0)
+        return -9;
+
+    const hios_pm_vfs_binding_status_t activated =
+        hios_pm_vfs_binding_activate(
+            bindings, binding, session, badge, mount_id,
+            app->vfs_rights, accepted_scope, accepted_scope_length);
+    if (activated != HIOS_PM_VFS_BINDING_OK) {
+        /* The TCB is still suspended: revoke immediately before fail-closed
+           construction rollback. */
+        if (hios_vfs_root_revoke(vfs_endpoint, badge, session) == 0) {
+            (void)hios_pm_vfs_binding_confirm_quiesced(bindings, binding);
+            (void)hios_pm_vfs_binding_confirm_session_revoked(bindings, binding);
+        }
+        return -10;
+    }
+    if (hios_pm_manager_transition(manager, instance_id,
+            process_generation, HIOS_PM_PROCESS_VFS_GRANTED, 0) != HIOS_PM_OK) {
+        if (hios_vfs_root_revoke(vfs_endpoint, badge, session) == 0) {
+            (void)hios_pm_vfs_binding_confirm_quiesced(bindings, binding);
+            (void)hios_pm_vfs_binding_confirm_session_revoked(bindings, binding);
+        }
+        return -11;
+    }
+
+    memset(scope_out, 0, scope_capacity);
+    memcpy(scope_out, accepted_scope, accepted_scope_length);
+    *binding_handle_out = binding;
+    *page_slot_out = page_slot;
+    *badge_out = badge;
+    *session_out = session;
+    *mount_id_out = mount_id;
+    *scope_length_out = accepted_scope_length;
+    return 0;
+}
+
 static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                                            seL4_CPtr endpoint_source_slot,
                                            seL4_CPtr cnode_source_slot,
