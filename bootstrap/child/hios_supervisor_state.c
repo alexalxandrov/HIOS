@@ -85,6 +85,46 @@ static void response_from_event(
     response->action = HIOS_SUPERVISOR_ACTION_NONE;
 }
 
+static void discard_stale_service_events(
+    hios_supervisor_registry_t *registry,
+    hios_word_t service_id,
+    hios_word_t current_generation)
+{
+    hios_supervisor_event_t retained[HIOS_SUPERVISOR_EVENT_QUEUE_CAPACITY];
+    hios_word_t retained_count = 0u;
+
+    /*
+     * A stopped service may be unregistered while its notifications are
+     * still queued. Once a newer generation is registered, those old events
+     * cannot authorize work against the new instance and must not block the
+     * global FIFO head. Preserve events from every other service in order.
+     */
+    for (hios_word_t offset = 0u; offset < registry->event_count; ++offset) {
+        const hios_word_t index =
+            (registry->event_head + offset) %
+            HIOS_SUPERVISOR_EVENT_QUEUE_CAPACITY;
+        const hios_supervisor_event_t event = registry->events[index];
+        if (event.service_id == service_id &&
+            event.generation != current_generation) {
+            continue;
+        }
+        retained[retained_count++] = event;
+    }
+
+    for (hios_word_t i = 0u; i < HIOS_SUPERVISOR_EVENT_QUEUE_CAPACITY; ++i) {
+        if (i < retained_count) {
+            registry->events[i] = retained[i];
+        } else {
+            registry->events[i].sequence = 0u;
+            registry->events[i].service_id = 0u;
+            registry->events[i].generation = 0u;
+            registry->events[i].type = 0u;
+        }
+    }
+    registry->event_head = 0u;
+    registry->event_count = retained_count;
+}
+
 static int handle_event_peek(
     const hios_supervisor_registry_t *registry,
     const hios_supervisor_request_t *request,
@@ -234,6 +274,8 @@ int hios_supervisor_registry_handle(
         } else if (request->generation <= service->generation) {
             response->status = HIOS_SUPERVISOR_STATUS_STALE_GENERATION;
         } else {
+            discard_stale_service_events(registry, request->service_id,
+                                         request->generation);
             service->generation = request->generation;
             service->state = HIOS_SUPERVISOR_STATE_STARTING;
             service->registered = 1u;

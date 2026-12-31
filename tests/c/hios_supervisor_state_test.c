@@ -175,6 +175,71 @@ int main(void) {
     CHECK(call(&r,3,5,1,0,0,1,0,HIOS_SUPERVISOR_ACTION_NONE)==0);
     CHECK(call(&r,5,5,1,0,0,1,0,HIOS_SUPERVISOR_ACTION_NONE)==0);
     CHECK(call(&r,4,5,0,0,8,1,0,HIOS_SUPERVISOR_ACTION_NONE)==0);
+    /*
+     * A new generation must retire its own stale queued notifications without
+     * deleting another service's live event or reordering the global FIFO.
+     */
+    {
+        hios_supervisor_registry_t restart_registry;
+        hios_supervisor_registry_init(&restart_registry);
+        CHECK(call_id(&restart_registry, 1u, HIOS_SUPERVISOR_OP_REGISTER,
+            1u, 1u, HIOS_SUPERVISOR_STATE_STARTING, 0u, 1u, 1u,
+            HIOS_SUPERVISOR_STATE_STARTING, HIOS_SUPERVISOR_ACTION_NONE) == 0);
+        CHECK(call_id(&restart_registry, 2u, HIOS_SUPERVISOR_OP_EVENT_PUSH,
+            1u, 1u, HIOS_SUPERVISOR_EVENT_STARTING, 0u, 1u, 1u,
+            HIOS_SUPERVISOR_STATE_STARTING, HIOS_SUPERVISOR_ACTION_NONE) == 0);
+
+        CHECK(call_id(&restart_registry, 3u, HIOS_SUPERVISOR_OP_REGISTER,
+            2u, 1u, HIOS_SUPERVISOR_STATE_STARTING, 0u, 2u, 1u,
+            HIOS_SUPERVISOR_STATE_STARTING, HIOS_SUPERVISOR_ACTION_NONE) == 0);
+        CHECK(call_id(&restart_registry, 4u, HIOS_SUPERVISOR_OP_TRANSITION,
+            2u, 1u, HIOS_SUPERVISOR_STATE_RUNNING, 0u, 2u, 1u,
+            HIOS_SUPERVISOR_STATE_RUNNING, HIOS_SUPERVISOR_ACTION_NONE) == 0);
+        CHECK(call_id(&restart_registry, 5u, HIOS_SUPERVISOR_OP_EVENT_PUSH,
+            2u, 1u, HIOS_SUPERVISOR_EVENT_RUNNING, 0u, 2u, 1u,
+            HIOS_SUPERVISOR_STATE_RUNNING, HIOS_SUPERVISOR_ACTION_NONE) == 0);
+
+        CHECK(call_id(&restart_registry, 6u, HIOS_SUPERVISOR_OP_TRANSITION,
+            1u, 1u, HIOS_SUPERVISOR_STATE_RUNNING, 0u, 1u, 1u,
+            HIOS_SUPERVISOR_STATE_RUNNING, HIOS_SUPERVISOR_ACTION_NONE) == 0);
+        CHECK(call_id(&restart_registry, 7u, HIOS_SUPERVISOR_OP_TRANSITION,
+            1u, 1u, HIOS_SUPERVISOR_STATE_STOPPING, 0u, 1u, 1u,
+            HIOS_SUPERVISOR_STATE_STOPPING, HIOS_SUPERVISOR_ACTION_NONE) == 0);
+        CHECK(call_id(&restart_registry, 8u, HIOS_SUPERVISOR_OP_TRANSITION,
+            1u, 1u, HIOS_SUPERVISOR_STATE_STOPPED, 0u, 1u, 1u,
+            HIOS_SUPERVISOR_STATE_STOPPED, HIOS_SUPERVISOR_ACTION_NONE) == 0);
+        CHECK(call_id(&restart_registry, 9u, HIOS_SUPERVISOR_OP_UNREGISTER,
+            1u, 1u, 0u, 0u, 1u, 1u,
+            HIOS_SUPERVISOR_STATE_STOPPED, HIOS_SUPERVISOR_ACTION_NONE) == 0);
+
+        CHECK(call_id(&restart_registry, 10u, HIOS_SUPERVISOR_OP_REGISTER,
+            1u, 2u, HIOS_SUPERVISOR_STATE_STARTING, 0u, 1u, 2u,
+            HIOS_SUPERVISOR_STATE_STARTING, HIOS_SUPERVISOR_ACTION_NONE) == 0);
+        CHECK(call_id(&restart_registry, 11u, HIOS_SUPERVISOR_OP_TRANSITION,
+            1u, 2u, HIOS_SUPERVISOR_STATE_RUNNING, 0u, 1u, 2u,
+            HIOS_SUPERVISOR_STATE_RUNNING, HIOS_SUPERVISOR_ACTION_NONE) == 0);
+        CHECK(call_id(&restart_registry, 12u, HIOS_SUPERVISOR_OP_EVENT_PUSH,
+            1u, 2u, HIOS_SUPERVISOR_EVENT_RUNNING, 0u, 1u, 2u,
+            HIOS_SUPERVISOR_STATE_RUNNING, HIOS_SUPERVISOR_ACTION_NONE) == 0);
+
+        /* Service 2's older, still-valid event remains first in the FIFO. */
+        CHECK(call_id(&restart_registry, 5u, HIOS_SUPERVISOR_OP_EVENT_PEEK,
+            2u, 1u, 0u, 0u, 2u, 1u,
+            HIOS_SUPERVISOR_EVENT_RUNNING, HIOS_SUPERVISOR_ACTION_NONE) == 0);
+        CHECK(call_id(&restart_registry, 5u, HIOS_SUPERVISOR_OP_EVENT_ACK,
+            2u, 1u, 0u, 0u, 2u, 1u,
+            HIOS_SUPERVISOR_EVENT_RUNNING, HIOS_SUPERVISOR_ACTION_NONE) == 0);
+        /* The new service-1 generation can now be consumed normally. */
+        CHECK(call_id(&restart_registry, 12u, HIOS_SUPERVISOR_OP_EVENT_PEEK,
+            1u, 2u, 0u, 0u, 1u, 2u,
+            HIOS_SUPERVISOR_EVENT_RUNNING, HIOS_SUPERVISOR_ACTION_NONE) == 0);
+        CHECK(call_id(&restart_registry, 12u, HIOS_SUPERVISOR_OP_EVENT_ACK,
+            1u, 2u, 0u, 0u, 1u, 2u,
+            HIOS_SUPERVISOR_EVENT_RUNNING, HIOS_SUPERVISOR_ACTION_NONE) == 0);
+        CHECK(call_id(&restart_registry, 12u, HIOS_SUPERVISOR_OP_EVENT_PEEK,
+            1u, 2u, 0u, HIOS_SUPERVISOR_STATUS_QUEUE_EMPTY, 1u, 2u,
+            HIOS_SUPERVISOR_STATE_STOPPED, HIOS_SUPERVISOR_ACTION_NONE) == 0);
+    }
     puts("HIOS_SUPERVISOR_BLOCK_LIFECYCLE_TEST_PASS registration=1 transitions=bounded unregister=1");
     puts("HIOS_SUPERVISOR_VFS_LIFECYCLE_TEST_PASS generations=2 registration=1 stale_rejected=1 event_queue=peek-ack");
     puts("HIOS_SUPERVISOR_DISPLAY_LIFECYCLE_TEST_PASS generations=2 stale_rejected=1 events=peek-ack fault_escalation=1");
