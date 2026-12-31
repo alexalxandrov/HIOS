@@ -434,6 +434,17 @@ jobs:
             'HIOS_CHILD_CSPACE child_nonempty_slots=2'
             'HIOS_CHILD_CLEANUP revoke_tcb=0 revoke_cnode=0'
             'HIOS_CHILD_READY cspace_slots=16 delegated_caps=2 normal_endpoint=CanWrite fault_endpoint=CanWrite+CanGrantReply shared_vspace=0 memory_isolation=1 child_payload=1'
+            'HIOS_PM_APP_REGISTERED app_id=1213222194 label=VSpaceProbe image_bytes='
+            'HIOS_PM_TRANSITION app_id=1213222194 instance=1 generation=1 state=2 status=ok'
+            'HIOS_PM_TRANSITION app_id=1213222194 instance=1 generation=1 state=3 status=ok'
+            'HIOS_PM_TRANSITION app_id=1213222194 instance=1 generation=1 state=5 status=ok'
+            'HIOS_PM_TRANSITION app_id=1213222194 instance=1 generation=1 state=6 status=ok'
+            'HIOS_PM_TRANSITION app_id=1213222194 instance=1 generation=1 state=7 status=ok'
+            'HIOS_PM_TRANSITION app_id=1213222194 instance=1 generation=1 state=8 status=ok'
+            'HIOS_PM_TRANSITION app_id=1213222194 instance=1 generation=1 state=9 status=ok'
+            'HIOS_PM_TRANSITION app_id=1213222194 instance=1 generation=1 state=10 status=ok'
+            'HIOS_PM_TRANSITION app_id=1213222194 instance=1 generation=1 state=11 status=ok'
+            'HIOS_PM_LAUNCH_RECLAIMED app_id=VSpaceProbe vfs_rights=0 generation_invalidated=1'
             'HIOS_EXEC_FRAME_SEAL_READY final_capability=1 unmapped=1 readonly=1 execute=1'
             'HIOS_EXEC_ALIAS_WRITE_BLOCKED'
             'HIOS_CHILD_FRAME_SEAL name=text_rx page='
@@ -620,6 +631,10 @@ jobs:
             fi
             if ! grep -Fq 'HIOS_CPU_NX_READY' "$serial_log"; then
               echo "Cold QEMU run $run_index/10 did not verify CPU NX/EFER.NXE"
+              exit 1
+            fi
+            if grep -Eq 'HIOS_PM_(INIT|LAUNCH|QUOTA|RECLAIM)_ERROR|HIOS_PM_CLEANUP_INCOMPLETE' "$qemu_log" "$serial_log" "$debugcon_log" 2>/dev/null; then
+              echo "Cold QEMU run $run_index/10 reported a Process Manager lifecycle failure"
               exit 1
             fi
             if grep -Eq 'HIOS_(BOOTSTRAP|RETYPE|CHILD|CHILD_ELF|EXEC|VSPACE|SERVICE|SUPERVISOR|RESOURCE|GUARDIAN|DISPLAY)_ERROR' "$qemu_log" "$serial_log" "$debugcon_log" 2>/dev/null; then

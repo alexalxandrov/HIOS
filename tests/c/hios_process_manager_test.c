@@ -157,6 +157,25 @@ static int test_process_lifecycle(void)
     CHECK(hios_pm_manager_begin(&manager, 20u, &id1, &generation1) == HIOS_PM_OK);
     CHECK(hios_pm_manager_begin(&manager, 20u, &id2, &generation2) == HIOS_PM_OK);
     CHECK(id1 != id2 && generation1 == 1u && generation2 == 1u);
+
+    CHECK(hios_pm_manager_reserve_resource(&manager, id1, generation1,
+          HIOS_RESOURCE_TCB, 1u) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_reserve_resource(&manager, id1, generation1,
+          HIOS_RESOURCE_TCB, 1u) == HIOS_PM_RESOURCE_QUOTA_EXCEEDED);
+    CHECK(hios_pm_manager_reserve_resource(&manager, id1, generation1,
+          HIOS_RESOURCE_KIND_COUNT, 1u) == HIOS_PM_BAD_ARGUMENT);
+    CHECK(hios_pm_manager_release_resource(&manager, id1, generation1,
+          HIOS_RESOURCE_TCB, 2u) == HIOS_PM_RESOURCE_UNDERFLOW);
+    CHECK(hios_pm_manager_reserve_resource(&manager, id1, generation1,
+          HIOS_RESOURCE_CSPACE_SLOTS, 16u) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_reserve_resource(&manager, id1, generation1,
+          HIOS_RESOURCE_FRAMES, 4u) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_reserve_resource(&manager, id1, generation1,
+          HIOS_RESOURCE_UNTYPED_BYTES, 65536u) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_reserve_resource(&manager, id1, generation1,
+          HIOS_RESOURCE_PAGE_TABLES, 4u) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_reserve_resource(&manager, id1, generation1,
+          HIOS_RESOURCE_ENDPOINTS, 1u) == HIOS_PM_OK);
     CHECK(hios_pm_manager_begin(&manager, 20u, &id3, &generation3) ==
           HIOS_PM_INSTANCE_LIMIT);
     CHECK(hios_pm_manager_query(&manager, id1, generation1, &record) == HIOS_PM_OK);
@@ -195,6 +214,20 @@ static int test_process_lifecycle(void)
           HIOS_PM_PROCESS_QUIESCED, 0) == HIOS_PM_OK);
     CHECK(hios_pm_manager_transition(&manager, id1, generation1,
           HIOS_PM_PROCESS_REVOKED, 0) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_transition(&manager, id1, generation1,
+          HIOS_PM_PROCESS_RECLAIMED, 0) == HIOS_PM_RESOURCES_STILL_RESERVED);
+    CHECK(hios_pm_manager_release_resource(&manager, id1, generation1,
+          HIOS_RESOURCE_TCB, 1u) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_release_resource(&manager, id1, generation1,
+          HIOS_RESOURCE_CSPACE_SLOTS, 16u) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_release_resource(&manager, id1, generation1,
+          HIOS_RESOURCE_FRAMES, 4u) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_release_resource(&manager, id1, generation1,
+          HIOS_RESOURCE_UNTYPED_BYTES, 65536u) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_release_resource(&manager, id1, generation1,
+          HIOS_RESOURCE_PAGE_TABLES, 4u) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_release_resource(&manager, id1, generation1,
+          HIOS_RESOURCE_ENDPOINTS, 1u) == HIOS_PM_OK);
     CHECK(hios_pm_manager_transition(&manager, id1, generation1,
           HIOS_PM_PROCESS_RECLAIMED, 0) == HIOS_PM_OK);
     CHECK(hios_pm_manager_query(&manager, id1, generation1, &record) ==
@@ -302,6 +335,8 @@ int main(void)
     CHECK(strcmp(hios_pm_status_string(HIOS_PM_OK), "ok") == 0);
     CHECK(strcmp(hios_pm_status_string(HIOS_PM_STALE_INSTANCE),
                  "stale_instance") == 0);
+    CHECK(strcmp(hios_pm_status_string(HIOS_PM_RESOURCE_QUOTA_EXCEEDED),
+                 "resource_quota_exceeded") == 0);
     printf("HIOS_PROCESS_MANAGER_TEST_PASS checks=%u apps=%u instances=%u metadata_only=1\n",
            checks, HIOS_PM_MAX_APPLICATIONS, HIOS_PM_MAX_INSTANCES);
     return 0;

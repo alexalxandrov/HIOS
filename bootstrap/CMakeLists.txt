@@ -105,15 +105,21 @@ add_subdirectory(child)
 # The root task will parse the ELF program headers and later load its PT_LOAD
 # segments into a separately constructed child VSpace.
 set(HIOS_CHILD_BLOB_ASM ${CMAKE_CURRENT_BINARY_DIR}/hios_child_payload_blob.S)
+set(HIOS_CHILD_BLOB_IMAGE ${CMAKE_CURRENT_BINARY_DIR}/hios_child_payload_blob.bin)
+set(HIOS_CHILD_IDENTITY_HEADER ${CMAKE_CURRENT_BINARY_DIR}/hios_child_payload_identity.h)
 add_custom_command(
-    OUTPUT ${HIOS_CHILD_BLOB_ASM}
+    OUTPUT ${HIOS_CHILD_BLOB_ASM} ${HIOS_CHILD_BLOB_IMAGE} ${HIOS_CHILD_IDENTITY_HEADER}
     COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/../tools/verify_hios_child_elf.py
             $<TARGET_FILE:hios-child-payload>
     COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/embed_binary_asm.py
             $<TARGET_FILE:hios-child-payload> ${HIOS_CHILD_BLOB_ASM}
+            ${HIOS_CHILD_IDENTITY_HEADER}
     DEPENDS hios-child-payload
             ${CMAKE_CURRENT_SOURCE_DIR}/embed_binary_asm.py
             ${CMAKE_CURRENT_SOURCE_DIR}/../tools/verify_hios_child_elf.py
     VERBATIM)
-target_sources(hios-bootstrap PRIVATE ${HIOS_CHILD_BLOB_ASM})
+target_include_directories(hios-bootstrap PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+target_sources(hios-bootstrap PRIVATE
+    ${HIOS_CHILD_BLOB_ASM}
+    ${HIOS_CHILD_IDENTITY_HEADER})
 add_dependencies(hios-bootstrap hios-child-payload)
