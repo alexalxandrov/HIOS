@@ -1,3 +1,15 @@
+## 2026-12-31 — exact-blob carry-forward against FS-10 immutable baseline
+
+- Baseline remains `b79d382154677981e5ee42853df8c84082500dd1` / tree `856c7c63f1d97b1a408d3aa3662e6da2a1398b0c`; this update does not move the baseline.
+- Refreshed coverage ledger: `FS10-AUDIT-COVERAGE.csv`; inventory: `REPOSITORY-AUDIT-INVENTORY-FS10-B79D382-20261231.csv`.
+- **72 / 273 candidate files** have complete-file manual review records; **7 / 273** have partial line-range records; **194 / 273** remain NOT REVIEWED.
+- The 72 complete files comprise 10 files reviewed in the current owner-assigned checkpoint and 62 earlier complete-file reviews carried forward from draft audit PR #136 only where each file's Git blob SHA exactly matches the current immutable baseline. Three overlapping files were counted once and use the current checkpoint record. No review is carried forward across a blob mismatch.
+- Seven partial records are also carried forward only on exact blob SHA matches; their unreviewed ranges remain open and they do not count as complete files.
+- Review evidence remains AI-assisted self-review by ChatGPT GPT-6, not an independent audit. All complete records are initial triage or reviewed-with-findings only. No file is AUDIT COMPLETE; no finding is owner-dispositioned by this carry-forward; FS-10 remains OPEN.
+- Historical carry-forward includes unresolved records for IPC liveness, storage API aliasing, ELF/W^X assurance, input recovery and other findings. Exact source hashes are in the CSV; the prior checkpoint was PR #136 at baseline `5fdbb65d1fe7c21217b404014b384c05664d707c`.
+
+---
+
 # FS-10 owner-directed AI review assignment — 2026-12-31
 
 The project owner assigned ChatGPT GPT-6 as the available reviewer. This is an AI-assisted technical self-review, not an independent third-party audit. Review scope is not reduced. The governing protocol is [FS10-AI-LED-REVIEW-PROTOCOL-20261231.md](FS10-AI-LED-REVIEW-PROTOCOL-20261231.md).
