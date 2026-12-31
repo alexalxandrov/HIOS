@@ -19,6 +19,14 @@
 #define EXT2_DIRECT_BLOCKS 12u
 #define EXT2_GD_SIZE 32u
 
+static int ranges_overlap(const void *a_ptr, size_t a_bytes, const void *b_ptr, size_t b_bytes)
+{
+    const uintptr_t a = (uintptr_t)a_ptr, b = (uintptr_t)b_ptr;
+    if (a_bytes == 0u || b_bytes == 0u) return 0;
+    if (a_bytes > UINTPTR_MAX - a || b_bytes > UINTPTR_MAX - b) return 1;
+    return a < b + b_bytes && b < a + a_bytes;
+}
+
 static uint16_t le16(const uint8_t *p)
 {
     return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
@@ -276,8 +284,15 @@ hios_ext2_status_t hios_ext2_inode_read(const hios_ext2_volume_t *volume,
     hios_ext2_status_t volume_status = volume_validate(volume);
     if (volume_status != HIOS_EXT2_OK) return volume_status;
     if (workspace == 0 || inode == 0) return HIOS_EXT2_BAD_ARGUMENT;
-    if (workspace_bytes < (size_t)volume->block_size * 2u)
+    const size_t required_workspace = (size_t)volume->block_size * 2u;
+    if (workspace_bytes < required_workspace)
         return HIOS_EXT2_BUFFER_TOO_SMALL;
+    if (ranges_overlap(workspace, required_workspace, inode, sizeof(*inode)) ||
+        ranges_overlap(workspace, required_workspace, volume, sizeof(*volume)) ||
+        ranges_overlap(inode, sizeof(*inode), volume, sizeof(*volume)) ||
+        ranges_overlap(workspace, required_workspace, volume->device, sizeof(*volume->device)) ||
+        ranges_overlap(inode, sizeof(*inode), volume->device, sizeof(*volume->device)))
+        return HIOS_EXT2_BAD_ARGUMENT;
     return read_inode_internal(volume, inode_number, (uint8_t *)workspace,
                                (uint8_t *)workspace + volume->block_size, inode);
 }
@@ -290,6 +305,10 @@ hios_ext2_status_t hios_ext2_mount(const hios_block_device_t *device,
 {
     if (device == 0 || workspace == 0 || volume == 0 ||
         partition_block_count == 0u || hios_block_device_validate(device) != HIOS_BLOCK_OK)
+        return HIOS_EXT2_BAD_ARGUMENT;
+    if (ranges_overlap(device, sizeof(*device), volume, sizeof(*volume)) ||
+        ranges_overlap(workspace, workspace_bytes, volume, sizeof(*volume)) ||
+        ranges_overlap(workspace, workspace_bytes, device, sizeof(*device)))
         return HIOS_EXT2_BAD_ARGUMENT;
     if (device->block_size != 512u && device->block_size != 4096u)
         return HIOS_EXT2_UNSUPPORTED;
@@ -414,8 +433,15 @@ hios_ext2_status_t hios_ext2_read(const hios_ext2_volume_t *volume,
     if (volume_status != HIOS_EXT2_OK) return volume_status;
     if (workspace == 0 || (destination == 0 && length != 0u))
         return HIOS_EXT2_BAD_ARGUMENT;
-    if (workspace_bytes < (size_t)volume->block_size * 2u)
+    const size_t required_workspace = (size_t)volume->block_size * 2u;
+    if (workspace_bytes < required_workspace)
         return HIOS_EXT2_BUFFER_TOO_SMALL;
+    if (ranges_overlap(workspace, required_workspace, volume, sizeof(*volume)) ||
+        ranges_overlap(workspace, required_workspace, volume->device, sizeof(*volume->device)) ||
+        ranges_overlap(destination, length, workspace, required_workspace) ||
+        ranges_overlap(destination, length, volume, sizeof(*volume)) ||
+        ranges_overlap(destination, length, volume->device, sizeof(*volume->device)))
+        return HIOS_EXT2_BAD_ARGUMENT;
 
     uint8_t *scratch = (uint8_t *)workspace;
     hios_ext2_inode_t inode;
@@ -467,8 +493,17 @@ hios_ext2_status_t hios_ext2_lookup(const hios_ext2_volume_t *volume,
     if (name == 0 || result_inode == 0 || workspace == 0 ||
         name_length == 0u || name_length > HIOS_EXT2_MAX_NAME)
         return HIOS_EXT2_BAD_ARGUMENT;
-    if (workspace_bytes < (size_t)volume->block_size * 2u)
+    const size_t required_workspace = (size_t)volume->block_size * 2u;
+    if (workspace_bytes < required_workspace)
         return HIOS_EXT2_BUFFER_TOO_SMALL;
+    if (ranges_overlap(workspace, required_workspace, volume, sizeof(*volume)) ||
+        ranges_overlap(workspace, required_workspace, volume->device, sizeof(*volume->device)) ||
+        ranges_overlap(name, name_length, workspace, required_workspace) ||
+        ranges_overlap(result_inode, sizeof(*result_inode), workspace, required_workspace) ||
+        ranges_overlap(result_inode, sizeof(*result_inode), volume, sizeof(*volume)) ||
+        ranges_overlap(result_inode, sizeof(*result_inode), volume->device, sizeof(*volume->device)) ||
+        ranges_overlap(result_inode, sizeof(*result_inode), name, name_length))
+        return HIOS_EXT2_BAD_ARGUMENT;
 
     uint8_t *scratch = (uint8_t *)workspace;
     hios_ext2_inode_t directory;
@@ -546,7 +581,13 @@ hios_ext2_status_t hios_ext2_readdir(
         (work_start < cursor_start + sizeof(*next_cursor) &&
          cursor_start < work_start + workspace_bytes) ||
         (result_start < cursor_start + sizeof(*next_cursor) &&
-         cursor_start < result_start + result_bytes))
+         cursor_start < result_start + result_bytes) ||
+        ranges_overlap(workspace, workspace_bytes, volume, sizeof(*volume)) ||
+        ranges_overlap(result, sizeof(*result), volume, sizeof(*volume)) ||
+        ranges_overlap(next_cursor, sizeof(*next_cursor), volume, sizeof(*volume)) ||
+        ranges_overlap(workspace, workspace_bytes, volume->device, sizeof(*volume->device)) ||
+        ranges_overlap(result, sizeof(*result), volume->device, sizeof(*volume->device)) ||
+        ranges_overlap(next_cursor, sizeof(*next_cursor), volume->device, sizeof(*volume->device)))
         return HIOS_EXT2_BAD_ARGUMENT;
 
     uint8_t *scratch = (uint8_t *)workspace;
