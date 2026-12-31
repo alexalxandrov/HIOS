@@ -71,9 +71,12 @@ PM-2 adds a build-bound image snapshot: the SHA-256 header is generated from the
 
 PM-2 also adds per-instance numeric reservations in the metadata ledger before the single probe launch and releases those reservations after successful cleanup/revoke. The ledger is still not automatically derived from or enforced at every seL4 retype/map/unmap/delete site. PM-003 remains open until actual object allocation and cleanup are bound to the ledger across all paths.
 
-### PM-005 candidate remediation — PR #151 pending
+### PM-005 remediation — PR #151 MERGED / RETESTED
 
-PR [#151](https://github.com/alexalxandrov/HIOS/pull/151) adds manifest-image range overlap checks to `hios_pm_manager_begin()` and `hios_pm_manager_query()`, with regression tests for output pointers aliasing the registered image. Its exact-head host tests and Python tests have passed; QEMU and UEFI/OVMF checks were still running at the time of this report. PM-005 stays OPEN until all required checks pass and the PR is merged. No remediation is claimed yet.
+PR [#151](https://github.com/alexalxandrov/HIOS/pull/151) merged as `385b094c8cba0e085319fc2fa08c11eab3c346ad`. `hios_pm_manager_begin()` and `hios_pm_manager_query()` now reject output ranges overlapping every registered manifest image range. C regression tests cover both API paths. Exact-head checks on `190604dc665fbf42684d38507917936b1f463656` passed: Process Manager host #52964709304, Python #52964709448, QEMU #52964709452 and UEFI/OVMF #52964709334.
+
+**Disposition:** HIOS-FS10-PM-005 is REMEDIATED / RETESTED for the bounded metadata API. This is not a general pointer-safety proof.
+
 
 ## Existing tests and limitations
 
@@ -84,7 +87,7 @@ The PM-1 host workflow compiles with strict C11 warnings-as-errors and includes 
 ## Disposition
 
 - All six files: **PASS 1 — complete manual read; no security sign-off**.
-- Findings PM-001 through PM-005: **OPEN**.
+- Findings PM-001 through PM-004: **OPEN**. PM-005: **REMEDIATED / RETESTED** by PR #151.
 - No file is marked `AUDIT COMPLETE`.
 - The refreshed exact-baseline inventory has 273 executable/source/build/test/CI candidates, 3,802,800 bytes total. Only the six files listed above have a recorded complete-file review in this checkpoint. Remaining entries are `NOT REVIEWED`.
 - FS-10 remains **OPEN**. This note is not an independent audit or release qualification.
