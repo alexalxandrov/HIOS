@@ -1293,14 +1293,14 @@ int hios_desktop_boot_set_file_manager_snapshot(
         snapshot->path_length == 0u ||
         snapshot->path_length > HIOS_FILE_MANAGER_SNAPSHOT_PATH_BYTES ||
         snapshot->current_path[0] != '/' ||
-        snapshot->current_path[snapshot->path_length] != '\\0')
+        snapshot->current_path[snapshot->path_length] != '\0')
         return -1;
     for (uint32_t i = 0u; i < snapshot->entry_count; ++i) {
         const hios_file_manager_snapshot_entry_t *entry =
             &snapshot->entries[i];
         if (entry->name_length == 0u ||
             entry->name_length >= HIOS_FILE_MANAGER_SNAPSHOT_NAME_BYTES ||
-            entry->name[entry->name_length] != '\\0' ||
+            entry->name[entry->name_length] != '\0' ||
             (entry->node_type != HIOS_VFS_NODE_REGULAR &&
              entry->node_type != HIOS_FILE_MANAGER_NODE_DIRECTORY) ||
             memchr(entry->name, '/', entry->name_length) != NULL)
