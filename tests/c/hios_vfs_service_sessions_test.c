@@ -109,7 +109,7 @@ static int test_dynamic_join_dispatch_revoke(void)
     CHECK(results[0].scope_path_length == sizeof("/apps/app0") - 1u);
     CHECK(pages[0].session == results[0].session);
     CHECK(pages[0].reserved == HIOS_VFS_RPC_SERVER_READY_MARKER);
-    CHECK(pages[0].peer_session == 0u);
+    CHECK(pages[0].peer_session == UINT64_MAX);
 
     CHECK(hios_vfs_service_sessions_join(
         &table, 0u, 0x100u, 1u, HIOS_VFS_RPC_RIGHT_STAT, mount_id,
