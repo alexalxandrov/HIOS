@@ -8759,16 +8759,16 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
         return -1;
     }
 
-    const int frame_result = hios_pm_retype_accounted(
-        &launch, frame_source.cap, seL4_X86_4K, 0u,
-        execute_frame_slot, "execute_test_frame",
-        HIOS_RESOURCE_FRAMES, 1u);
-    if (frame_result != 0) {
+    const seL4_Error frame_result = seL4_Untyped_Retype(
+        frame_source.cap, seL4_X86_4K, 0,
+        seL4_CapInitThreadCNode, 0, 0, execute_frame_slot, 1);
+    printf("HIOS_EXEC_FRAME_CREATE type=x86_4k slot=%" PRIuPTR " result=%u\n",
+           (uintptr_t)execute_frame_slot, (unsigned)frame_result);
+    if (frame_result != seL4_NoError ||
+        seL4_DebugCapIdentify(execute_frame_slot) == HIOS_CAP_TAG_NULL) {
         puts("HIOS_EXEC_ERROR frame_retype_failed");
         return -1;
     }
-    printf("HIOS_EXEC_FRAME_CREATE type=x86_4k slot=%" PRIuPTR " result=0\n",
-           (uintptr_t)execute_frame_slot);
 
     const seL4_Error map_rw_result = seL4_X86_Page_Map(
         execute_frame_slot, seL4_CapInitThreadVSpace, HIOS_EXEC_TEST_VADDR,
