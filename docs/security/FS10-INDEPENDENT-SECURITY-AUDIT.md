@@ -1,0 +1,68 @@
+# HIOS FS-10 security self-review — current checkpoint
+
+**Status: NOT COMPLETE — FS-10 release/security gate NOT MET.**  
+**Review type:** AI-assisted self-review only; not an independent audit.  
+**Immutable baseline:** `5fdbb65d1fe7c21217b404014b384c05664d707c`  
+**Audit branch:** `audit/fs10-self-review-20261231`  
+**Checkpoint date:** 2026-12-31 UTC
+
+## Executive result
+
+The repository is now audited against the exact post-PR-#133 `main` tree. No audit edits were made to `main`; this checkpoint is committed only to the dedicated self-review branch.
+
+| Coverage state | Files | Lines |
+|---|---:|---:|
+| Complete-file review | 63 | 16,123 |
+| Partial-range review | 8 | 7,662 |
+| NOT REVIEWED | 196 | — |
+| FIX VERIFIED | 0 | 0 |
+| AUDIT COMPLETE | 0 | 0 |
+| **Candidate inventory** | **267** | **23,785 inspected** |
+
+The inventory contains 267 source/build/test/CI/import candidates (3,747,412 bytes) and is pinned to exact current-baseline blob SHAs. It carries forward earlier review evidence only where the exact file blob is unchanged. The PR #133-changed files were reviewed again; one new memmove test was added to the candidate set. The coverage CSV is duplicate-free and its path set matches the refreshed inventory.
+
+## PR #133 merged changes
+
+PR [#133](https://github.com/alexalxandrov/HIOS/pull/133) is merged to `main` at `5fdbb65d1fe7c21217b404014b384c05664d707c`. Exact PR-head `fc09a6fb7364200d10e4350a9d37300548733d6a` had five successful check runs: Python host tests, Graphics Host Core, Input Host Core, native QEMU root-task test, and disposable UEFI/GRUB2/OVMF boot. The QEMU job included strict C11 freestanding memmove testing and ASan/UBSan. These are functional CI results, not independent security verification.
+
+Three implementation findings now have code changes on main:
+- Freestanding `memmove` no longer relies on relational comparisons between unrelated C object pointers; the target-specific uintptr_t contract is documented and regression tested.
+- Graphics controller validation checks nested popover item_count before indexed access.
+- DesignWare I2C PIO has bounded post-start ABORT/disable/idle recovery and fail-closed state when cleanup cannot be proven.
+
+All three findings remain open in the security register pending verification by a different reviewer. The I2C model test is not proof of electrical bus behavior or physical MMIO correctness.
+
+## Existing FS-09 branch
+
+PR [#134](https://github.com/alexalxandrov/HIOS/pull/134) remains a draft and is not merged. Its bounded two-client asynchronous VFS transport prototype has Python, Storage Host Core, QEMU and OVMF validation on code head `038399c44a95188d22bc814ec2e4ba8cab8991f8`; the seL4 hosted-refinement lint passed but the X64 proof checkpoint was skipped. The OVMF rerun completed successfully. This prototype is not a permanent dynamically joinable VFS service; **FS-09 remains PARTIAL**.
+
+## Open findings and project-level gaps
+
+The prior findings register is carried forward (26 records: 14 Medium and 12 Low). Current implementation does not close:
+- synchronous service IPC liveness, deadlines, cancellation/quiescence and late reply retirement on app→VFS→FS→Block paths;
+- kernel ELF PT_LOAD and early-loader effective W^X permissions;
+- authentication of seL4/l4v upstream release tags and trusted source provenance;
+- storage public API aliasing between volume/device/workspace/output/handle objects;
+- real seL4 syscall-level VSpace/service/TCB rollback fault injection;
+- main-branch governance and full workflow/build input review;
+- compile-on-install, isolated HPM/package build and transactional installation;
+- permanent app-facing VFS/process lifecycle and a complete installed filesystem image;
+- DMA/IOMMU/MSI-X interrupt remapping, signed updates, Secure Boot/TPM and physical Target 001 qualification.
+
+No Critical/High issue was recorded in the reviewed slices. This is not a conclusion about the 196 files not reviewed.
+
+## Method and limitations
+
+- Manual current-blob source/header/test review; caller/callee and trust-boundary tracing; bounds, state, alias, lifecycle and failure-path inspection.
+- The audit branch preserves the exact main baseline. Current rows in `FS10-AUDIT-COVERAGE.csv` include current blob SHA, byte size, line count, reviewed ranges, reviewer, method and disposition.
+- Earlier review records are carried forward only when current blob SHA equals the previously reviewed blob SHA.
+- Exact PR #133 CI runs are used as functional evidence; no claim is made that CI substitutes for source audit or independent verification.
+- No physical hardware, firmware, EFI variables, disks, Secure Boot keys, or host settings were changed. No physical Target 001, real storage, or real I2C controller qualification was performed.
+- No local full rebuild, fresh fuzzing campaign, full formal proof run, or independent audit was performed in this checkpoint.
+- No Docker use or host package installation was performed.
+
+## Required gate to finish FS-10
+
+FS-10 can only be proposed for completion after all candidate files and partial ranges are covered at the exact release baseline, every finding has an owner disposition and exact remediation evidence, remediation commits receive independent review, applicable formal/physical qualification gates are met or explicitly excluded from the release target, and the owner accepts the residual-risk statement.
+
+**Final disposition: FS-10 OPEN / NOT COMPLETE. FS-09 PARTIAL.**
