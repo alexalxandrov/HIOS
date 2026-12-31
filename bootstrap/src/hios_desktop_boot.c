@@ -271,7 +271,7 @@ static int initialize_font(void)
     }
     boot_font = (hios_gfx_font_t) {
         .glyphs = glyphs,
-        .glyph_count = 27u,
+        .glyph_count = HIOS_DESKTOP_BOOT_GLYPH_COUNT,
         .line_height = 9u
     };
     boot_font_ready = true;
@@ -300,7 +300,7 @@ static int glyph_index(char character)
 static bool render_text_valid(const char *text)
 {
     if (text == NULL) return false;
-    for (size_t i = 0u; text[i] != '\\0'; ++i) {
+    for (size_t i = 0u; text[i] != '\0'; ++i) {
         const unsigned char c = (unsigned char)text[i];
         if (c < 0x20u || c > 0x7eu) return false;
     }
