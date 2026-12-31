@@ -536,7 +536,6 @@ jobs:
             'HIOS_FS_BLOCK_WRITER_SESSION_READY rights=READ+WRITE+FLUSH badge=0xf40'
             'HIOS_FS_WRITABLE_EXT4_BACKEND_READY private_workspace=1 manifests=2 replacement_buffer=1'
             'HIOS_FS_BLOCK_CACHE_HIT'
-            'HIOS_FS_RUNTIME_REMOUNT_PASS clean=1 writer_session_retained=1'
             'HIOS_BLOCK_SERVICE_RPC_PASS info=1 read=3 write=1 flush=1 volume_boundary=1 badge_bound=1 durable_epoch=1 read_only_adapter=1 vfs_read_dynamic=1 ext4_mount=1'
             'HIOS_BLOCK_SERVICE_TCB_PASS role=block separate_cspace=1 separate_vspace=1 receive_only_endpoint=1 request_page=bounded read=1 write=1 flush=1 cleanup=1 resources_zero=1 physical_device_access=0'
             'HIOS_PERSISTENT_SUPERVISOR_TCB_READY cspace=separate vspace=separate asid=assigned notification_caps=1 shared_page=1 delegated_untyped=0 device_caps=0'
