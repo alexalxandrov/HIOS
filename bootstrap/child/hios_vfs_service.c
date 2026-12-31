@@ -1,4 +1,4 @@
-/* HIOS isolated single-client VFS service prototype. SPDX-License-Identifier: MIT. */
+/* HIOS isolated badge-driven multi-client VFS service. SPDX-License-Identifier: MIT. */
 #include <sel4/sel4.h>
 
 #include <string.h>
@@ -14,6 +14,7 @@
 #define HIOS_VFS_SERVICE_FS_ENDPOINT_SLOT 7u
 #define HIOS_VFS_SERVICE_FS_SHARED_VADDR ((uintptr_t)0x00723000u)
 #define HIOS_VFS_SERVICE_SHARED_VADDR ((seL4_Word)0x00720000u)
+#define HIOS_VFS_SERVICE_DYNAMIC_SHARED_VADDR_BASE ((uintptr_t)0x00724000u)
 #define HIOS_VFS_SERVICE_CLIENTS HIOS_VFS_SERVICE_SESSION_MAX_CLIENTS
 #define HIOS_VFS_SERVICE_PAGE_BYTES 4096u
 #define HIOS_VFS_SERVICE_PRIVATE_WORKSPACE_VADDR ((uintptr_t)0x00641000u)
@@ -396,9 +397,9 @@ static int hios_vfs_service_handle_revoke(
     seL4_Word caller_badge,
     seL4_MessageInfo_t info,
     seL4_Word mr0, seL4_Word mr1, seL4_Word mr2,
-    uint32_t *active_mask, uint32_t *ready_mask, uint32_t *done_mask)
+    uint32_t *active_mask, uint32_t *ready_mask)
 {
-    if (active_mask == NULL || ready_mask == NULL || done_mask == NULL ||
+    if (active_mask == NULL || ready_mask == NULL ||
         caller_badge != HIOS_VFS_SERVICE_ROOT_CONTROL_BADGE ||
         seL4_MessageInfo_get_label(info) != HIOS_VFS_RPC_ENDPOINT_ROOT_REVOKE_LABEL ||
         seL4_MessageInfo_get_length(info) != 3u ||
@@ -420,8 +421,7 @@ static int hios_vfs_service_handle_revoke(
         return -2;
     }
     const uint32_t bit = UINT32_C(1) << record.page_slot;
-    if (mr2 != 1u || (*active_mask & bit) == 0u ||
-        (*done_mask & bit) == 0u) {
+    if (mr2 != 1u || (*active_mask & bit) == 0u) {
         hios_vfs_service_reply_control(
             HIOS_VFS_SERVICE_SESSION_NOT_QUIESCED, 0u, 0u, 0u);
         return -3;
@@ -444,8 +444,11 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
 {
     hios_vfs_rpc_shared_page_t *shared[HIOS_VFS_SERVICE_CLIENTS] = {0};
     for (size_t i = 0u; i < HIOS_VFS_SERVICE_CLIENTS; ++i) {
-        const uintptr_t address = (uintptr_t)HIOS_VFS_SERVICE_SHARED_VADDR +
-            i * HIOS_VFS_SERVICE_PAGE_BYTES;
+        const uintptr_t address = i < 2u
+            ? (uintptr_t)HIOS_VFS_SERVICE_SHARED_VADDR +
+                i * HIOS_VFS_SERVICE_PAGE_BYTES
+            : HIOS_VFS_SERVICE_DYNAMIC_SHARED_VADDR_BASE +
+                (i - 2u) * HIOS_VFS_SERVICE_PAGE_BYTES;
         shared[i] = (hios_vfs_rpc_shared_page_t *)address;
         hios_vfs_service_shared_pages[i] = shared[i];
         shared[i]->page_cookie = UINT64_C(0x564653434c493031) + i;
@@ -524,7 +527,7 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
             if (label == HIOS_VFS_RPC_ENDPOINT_ROOT_REVOKE_LABEL) {
                 (void)hios_vfs_service_handle_revoke(
                     sessions, badge, request, mr0, mr1, mr2,
-                    &active_mask, &ready_mask, &done_mask);
+                    &active_mask, &ready_mask);
                 continue;
             }
             if (label == HIOS_VFS_RPC_ENDPOINT_ROOT_STOP_LABEL &&
