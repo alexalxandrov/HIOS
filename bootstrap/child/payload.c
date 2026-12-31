@@ -124,7 +124,7 @@ static void hios_service_report(seL4_Word role, seL4_Word generation,
 static int hios_service_vfs_rpc_client_test(uint64_t expected_page_cookie);
 static int hios_service_vfs_rpc_client_done(void);
 static void hios_vfs_rpc_debug_marker(const char *marker);
-static int hios_service_vfs_rpc_client_done(void);
+
 
 
 /*
