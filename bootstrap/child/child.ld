@@ -66,6 +66,18 @@ SECTIONS
         *(COMMON)
     } :data
 
+    /* The TLS slot is NOBITS and therefore is not part of PT_LOAD by
+     * itself. Keep an allocated byte in the same final page so the RW/NX
+     * PT_LOAD page-rounds across the FS_BASE-8 slot, which the fixed child
+     * runtime addresses through its FS segment base. */
+    . = 0x0061bff0;
+    .data_page_anchor :
+    {
+        BYTE(0)
+    } :data
+    ASSERT(SIZEOF(.data_page_anchor) == 1,
+           "child RW/NX page anchor must remain allocated")
+
     /* seL4's IPC-buffer accessor uses one x86-64 local-exec TLS pointer.
      * Place it at the end of the child RW/NX data page; FS_BASE points just
      * past the TLS block, so the pointer is addressed at FS_BASE-8. */
