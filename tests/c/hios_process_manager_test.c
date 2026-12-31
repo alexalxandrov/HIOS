@@ -130,7 +130,7 @@ static int test_process_lifecycle(void)
         make_app(20u, image_a, "Editor", HIOS_PM_APP_ENABLED,
                  2u, HIOS_PM_VFS_RIGHTS_BASE | HIOS_PM_VFS_RIGHT_READ,
                  "/apps/editor"),
-        make_app(21u, image_b, "NoFs", HIOS_PM_APP_ENABLED,
+        make_app(21u, image_b, "Disabled", 0u,
                  1u, 0u, NULL)
     };
     hios_pm_manager_t manager;
@@ -273,10 +273,22 @@ static int test_no_vfs_and_capacity(void)
     }
     manager.next_instance_id = 0u;
     {
+        hios_pm_process_record_t existing;
         uint64_t extra_id = 77u, extra_generation = 88u;
         CHECK(hios_pm_manager_begin(&manager, 100u, &extra_id,
               &extra_generation) == HIOS_PM_ID_EXHAUSTED);
         CHECK(extra_id == 77u && extra_generation == 88u);
+        CHECK(hios_pm_manager_query(&manager, id[0], generation[0],
+              &existing) == HIOS_PM_OK);
+        CHECK(existing.state == HIOS_PM_PROCESS_VALIDATED);
+        CHECK(hios_pm_manager_transition(&manager, id[0], generation[0],
+              HIOS_PM_PROCESS_STOPPING, 0) == HIOS_PM_OK);
+        CHECK(hios_pm_manager_transition(&manager, id[0], generation[0],
+              HIOS_PM_PROCESS_QUIESCED, 0) == HIOS_PM_OK);
+        CHECK(hios_pm_manager_transition(&manager, id[0], generation[0],
+              HIOS_PM_PROCESS_REVOKED, 0) == HIOS_PM_OK);
+        CHECK(hios_pm_manager_transition(&manager, id[0], generation[0],
+              HIOS_PM_PROCESS_RECLAIMED, 0) == HIOS_PM_OK);
     }
     return 0;
 }
