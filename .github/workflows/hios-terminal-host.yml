@@ -36,7 +36,7 @@ jobs:
       - name: Build core and graphics adapter against HIOS graphics
         run: |
           set -Eeuo pipefail
-          cmake --build "$RUNNER_TEMP/hios-terminal-build" --target hios-terminal-core-test hios-terminal-graphics-test --parallel 2
+          cmake --build "$RUNNER_TEMP/hios-terminal-build" --target hios-terminal-core-test hios-terminal-input-test hios-terminal-graphics-test --parallel 2
       - name: Run terminal and renderer tests
         run: |
           set -Eeuo pipefail
@@ -48,7 +48,7 @@ jobs:
       - name: Build sanitized terminal targets
         run: |
           set -Eeuo pipefail
-          cmake --build "$RUNNER_TEMP/hios-terminal-sanitized" --target hios-terminal-core-test hios-terminal-graphics-test --parallel 2
+          cmake --build "$RUNNER_TEMP/hios-terminal-sanitized" --target hios-terminal-core-test hios-terminal-input-test hios-terminal-graphics-test --parallel 2
       - name: Run ASan and UBSan test suite
         env:
           ASAN_OPTIONS: detect_leaks=1:halt_on_error=1

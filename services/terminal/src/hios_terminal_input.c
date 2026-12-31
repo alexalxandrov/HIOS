@@ -85,7 +85,7 @@ hios_terminal_editor_status_t hios_terminal_line_editor_feed(
   return r;
  }
  if(event->type!=HIOS_INPUT_EVENT_KEY) return HIOS_TERMINAL_EDITOR_OK;
- if(event->data.key.reserved!=0u) return HIOS_TERMINAL_EDITOR_BAD_EVENT;
+ if(event->data.key.reserved!=0u||event->data.key.pressed>1u) return HIOS_TERMINAL_EDITOR_BAD_EVENT;
  if(event->data.key.pressed==0u) return HIOS_TERMINAL_EDITOR_OK;
  switch(event->data.key.usage) {
  case KEY_ENTER:
@@ -124,6 +124,8 @@ hios_terminal_editor_status_t hios_terminal_line_editor_take_line(
  hios_terminal_line_editor_t *e,char *dst,size_t cap,size_t *length) {
  if(e==NULL||dst==NULL||length==NULL) return HIOS_TERMINAL_EDITOR_BAD_ARGUMENT;
  if(e->submitted==0u) return HIOS_TERMINAL_EDITOR_NOT_SUBMITTED;
+ if(e->submitted!=1u||e->submitted_length>=HIOS_TERMINAL_LINE_CAPACITY||
+    e->submitted_line[e->submitted_length]!='\\0') return HIOS_TERMINAL_EDITOR_BAD_ARGUMENT;
  if(cap<=e->submitted_length) return HIOS_TERMINAL_EDITOR_BUFFER_TOO_SMALL;
  memcpy(dst,e->submitted_line,e->submitted_length+1u); *length=e->submitted_length;
  e->submitted=0u; e->submitted_line[0]='\0'; e->submitted_length=0u; return HIOS_TERMINAL_EDITOR_OK;
