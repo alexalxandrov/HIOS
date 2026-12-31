@@ -48,7 +48,7 @@ int strcmp(const char *left, const char *right)
         if (left == right) return 0;
         return left == NULL ? -1 : 1;
     }
-    while (*left != '\\0' && *left == *right) {
+    while (*left != '\0' && *left == *right) {
         ++left;
         ++right;
     }
