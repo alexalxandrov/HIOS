@@ -5,7 +5,7 @@ Status: **AUDIT OPEN — no file has received final security sign-off**.
 ## 2026-12-31 — current-main self-review checkpoint
 
 - Immutable baseline: `5fdbb65d1fe7c21217b404014b384c05664d707c`; audit branch: `audit/fs10-self-review-20261231`.
-- Candidate inventory refreshed to 267 exact current-main blobs; 65 complete-file reviews / 18118 lines, 8 partial files / 7662 lines, 194 NOT REVIEWED.
+- Candidate inventory refreshed to 267 exact current-main blobs; 66 complete-file reviews / 19675 lines, 8 partial files / 7662 lines, 193 NOT REVIEWED.
 - Zero FIX VERIFIED / AUDIT COMPLETE. This is an AI self-review, not an independent audit; carried-forward coverage applies only where the current blob SHA is identical.
 - PR #133 is merged and contains implementation/test changes for memmove, graphics menu bounds and I2C recovery. Those findings remain open pending a different reviewer. PR #134 remains a draft FS-09 prototype; FS-09 PARTIAL. New Low finding HIOS-AUDIT-PATCH-ROOT-001 is tracked; remediation PR #135 is open/unmerged.
 - Current exact inventory: `REPOSITORY-AUDIT-INVENTORY-20261231.csv`; current per-file coverage: `FS10-AUDIT-COVERAGE.csv`; current report/findings/remediation plan are in the same security directory.
