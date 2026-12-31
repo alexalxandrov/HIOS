@@ -548,3 +548,62 @@ All 13 GitHub workflow files were scanned. All external Action references are fu
 - Candidate scope: 266 executable/source/build/test/CI/import files, 3,700,520 bytes.
 - Each row records path, byte size, exact blob SHA and `NOT REVIEWED` status. The inventory is not a security sign-off.
 - PR #128 closes the build-manifest symlink TOCTOU/FIFO implementation finding on its exact source. Global line-by-line review remains open.
+
+## 2026-12-30 — FS-10 independent security audit full-run checkpoint
+
+**Immutable baseline:** 39baddd5285347d0528154bbf57c82c2f459ec24. **Status: OPEN / NOT COMPLETE.** Dedicated branch: audit/fs10-full-20261230. No audit code changes were committed to main.
+
+### Inventory integrity
+- 266 candidate paths; all are present at this exact baseline.
+- Six historical blob SHA/byte entries were stale and are refreshed from the baseline tree in the audit branch.
+- Corrected inventory size: 3,736,934 bytes.
+- Current inventory statuses: 31 whole-file reviewed, 7 partial reviewed, 228 NOT REVIEWED. No FIX VERIFIED or AUDIT COMPLETE.
+
+### Line review
+- 31 whole files / 10,614 lines manually reviewed.
+- 7 partial files / 7,762 inspected lines.
+- 228 of 266 candidates remain NOT REVIEWED.
+- Exact per-file blob SHA, bytes, line count, reviewer/date, status and reviewed ranges are in FS10-AUDIT-COVERAGE.csv.
+
+### Current-run findings
+- HIOS-AUDIT-IPC-001 — Medium, OPEN: synchronous Call/Reply without local deadline/cancellation/quiescence at app→VFS, VFS→FS and FS→Block.
+- HIOS-AUDIT-INPUT-001 — Medium, OPEN: DesignWare I2C transfer errors after START do not share a bounded cleanup path; a failure model can leave the controller active for the next request.
+- HIOS-AUDIT-WX-001 — Medium, OPEN: current-baseline kernel ELF has three RWE PT_LOAD entries; effective early page mappings need proof or a corrected artifact contract.
+- HIOS-AUDIT-SOURCE-001 — Medium, OPEN: seL4/l4v release tags returned unknown_key; exact source pins are reproducible but upstream publisher authenticity is unverified.
+- HIOS-AUDIT-DOC-002 — Low, OPEN: STATUS says PR #130 remains a draft; README calls ADR-0006 PROPOSED while ADR records accepted direction.
+- Historical HIOS-AUDIT-GOV-001 remains Medium OPEN: main branch metadata reports protected=false.
+
+No Critical or High finding was confirmed in reviewed evidence. This is not a repository-wide negative result because 228 candidate files remain NOT REVIEWED.
+
+### Automated evidence
+- Storage Host Core #52832797274 PASS, CTest 29/29, ASan/UBSan, parser fuzz smoke 5,000.
+- Python #52832797651 PASS, 121 tests.
+- Bootstrap/QEMU #52832797280 PASS, ten cold-run logs and Supervisor fault scenarios.
+- Artifact #18275345871 inspected; ZIP SHA-256 0b1ca715757318b693346f58a163015bdcf88c2ad1044ae8b379c20e8a342fe7.
+- These are existing exact-baseline Actions results, not local runs by the auditor.
+
+### Limitations / acceptance
+No local checkout/rebuild/fuzz/sanitizer run was possible because this environment could not resolve github.com for git clone. No physical hardware, internal disk, USB, EFI variable, firmware, TPM or DMA-capable device was touched. No fresh formal theorem result, kernel binary proof or Target 001 qualification was obtained. Source-build/install and compatibility implementation requirements remain open.
+
+**FS-10 remains OPEN and NOT COMPLETE.** Further manual review must cover the remaining files and partial ranges; findings must be fixed or explicitly dispositioned; fixes must be independently re-reviewed at exact commits; applicable tests/provenance/hardware gates must be evidenced; and the project owner must approve residual risk.
+
+## 2026-12-30 — FS-10 storage API aliasing review extension
+
+- Additional complete manual review: 23 storage implementation/header/test files (3,642 lines) at baseline `39baddd5285347d0528154bbf57c82c2f459ec24`.
+- Total whole-file review is now 54 files / 14,256 lines; 7 partial files / 7,762 inspected lines; 205 inventory candidates remain NOT REVIEWED.
+- New finding HIOS-AUDIT-STORAGE-ALIAS-001 — Low, OPEN: FatFs/ext2/GPT read-only public APIs do not enforce consistent disjointness between outputs, destinations, handles, volumes and workspaces. Exact file blobs, ranges and regression requirements are recorded in FS10-FINDINGS.md.
+- Inventory and line coverage CSVs now include the 23 additional exact-baseline files. No source code was changed; no finding is marked FIX VERIFIED.
+
+
+## 2026-12-30 — FS-10 full-repo review continuation (PR #132)
+
+**Exact baseline:** `39baddd5285347d0528154bbf57c82c2f459ec24`. **Audit state remains OPEN / NOT COMPLETE.**
+
+- The current baseline tree contains 413 tracked blobs; the security inventory covers 266 executable/source/build/test/CI/import candidates.
+- Complete-file manual review is now 61 files / 15,740 lines; partial review remains 7 files / 7,762 inspected lines; 198 inventory candidates remain NOT REVIEWED.
+- Seven complete files added in this pass: freestanding `string.c`, graphics menu controller and popover implementations, their two public headers, and both menu controller/popover test files.
+- New findings: HIOS-AUDIT-FREESTANDING-MEMMOVE-001 (Low), HIOS-AUDIT-GFX-001 (Low), and HIOS-AUDIT-COVERAGE-002 (Low; corrected on audit branch, pending merge).
+- Additional documentary inconsistencies are recorded under HIOS-AUDIT-DOC-002: README/ADR-0006 status drift, duplicate conflicting ADR-0007 entries, and stale PR #130 status in docs/STATUS.md.
+- The old FS10 coverage CSV contained 289 rows for 266 unique paths, including 23 duplicated storage paths. The audit branch has normalized it to 266 unique paths and synchronized status/blob metadata to the inventory.
+
+This is not a security sign-off. No source implementation was changed; no local build/test/fuzz/sanitizer/proof run or hardware qualification was performed in this continuation.
