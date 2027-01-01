@@ -6708,38 +6708,40 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                     }
                     file_manager_command_pending = false;
                     if (file_manager_auto_exit) {
-                        switch (file_manager_pending_opcode) {
-                        case HIOS_FILE_MANAGER_COMMAND_REFRESH:
-                            file_manager_automated_stage = 2u;
-                            break;
-                        case HIOS_FILE_MANAGER_COMMAND_CREATE:
-                            file_manager_automated_stage = 4u;
-                            break;
-                        case HIOS_FILE_MANAGER_COMMAND_WRITE:
-                            file_manager_automated_stage = 6u;
-                            break;
-                        case HIOS_FILE_MANAGER_COMMAND_READ:
-                            file_manager_automated_stage = 8u;
-                            break;
-                        case HIOS_FILE_MANAGER_COMMAND_RENAME:
-                            file_manager_automated_stage = 10u;
-                            break;
-                        case HIOS_FILE_MANAGER_COMMAND_DELETE:
-                            file_manager_automated_stage = 12u;
-                            file_manager_auto_exit_deadline_ns =
-                                hios_input_now_ns() + UINT64_C(5000000000);
-                            puts("HIOS_FILE_MANAGER_RW_ROUNDTRIP_PASS create=1 write=1 read=1 rename=1 delete=1 sync=1");
-                            break;
-                        case HIOS_FILE_MANAGER_COMMAND_REFRESH:
-                            if (file_manager_automated_stage != 12u)
+                        if (file_manager_automated_stage == 12u &&
+                            file_manager_pending_opcode !=
+                                HIOS_FILE_MANAGER_COMMAND_EXIT) {
+                            /* Keep serving bounded user actions during the live UI window. */
+                        } else {
+                            switch (file_manager_pending_opcode) {
+                            case HIOS_FILE_MANAGER_COMMAND_REFRESH:
                                 file_manager_automated_stage = 2u;
-                            break;
-                        case HIOS_FILE_MANAGER_COMMAND_EXIT:
-                            file_manager_automated_stage = 14u;
-                            break;
-                        default:
-                            puts("HIOS_FILE_MANAGER_ERROR unexpected_automated_opcode");
-                            HIOS_SERVICE_FAIL_CLEANUP();
+                                break;
+                            case HIOS_FILE_MANAGER_COMMAND_CREATE:
+                                file_manager_automated_stage = 4u;
+                                break;
+                            case HIOS_FILE_MANAGER_COMMAND_WRITE:
+                                file_manager_automated_stage = 6u;
+                                break;
+                            case HIOS_FILE_MANAGER_COMMAND_READ:
+                                file_manager_automated_stage = 8u;
+                                break;
+                            case HIOS_FILE_MANAGER_COMMAND_RENAME:
+                                file_manager_automated_stage = 10u;
+                                break;
+                            case HIOS_FILE_MANAGER_COMMAND_DELETE:
+                                file_manager_automated_stage = 12u;
+                                file_manager_auto_exit_deadline_ns =
+                                    hios_input_now_ns() + UINT64_C(5000000000);
+                                puts("HIOS_FILE_MANAGER_RW_ROUNDTRIP_PASS create=1 write=1 read=1 rename=1 delete=1 sync=1");
+                                break;
+                            case HIOS_FILE_MANAGER_COMMAND_EXIT:
+                                file_manager_automated_stage = 14u;
+                                break;
+                            default:
+                                puts("HIOS_FILE_MANAGER_ERROR unexpected_automated_opcode");
+                                HIOS_SERVICE_FAIL_CLEANUP();
+                            }
                         }
                     }
                 }
