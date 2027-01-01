@@ -119,6 +119,10 @@ set_property(SOURCE
     ../../services/vfs/src/hios_vfs_recovery_capture.c
     ../../services/vfs/src/hios_vfs_recovery_replay.c
     APPEND PROPERTY COMPILE_OPTIONS "-Oz" "-fomit-frame-pointer")
+# This is appended after the target DEBUG profile flags so sibling-call
+# optimization is not cancelled by -fno-optimize-sibling-calls from -Og.
+set_property(SOURCE payload.c APPEND PROPERTY COMPILE_OPTIONS
+    "-foptimize-sibling-calls")
 target_link_options(hios-child-payload PRIVATE
     -flto -Oz
     -nostdlib -static -no-pie
