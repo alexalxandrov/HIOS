@@ -433,7 +433,7 @@ static int test_multi_client_restart_rejoin_cycles(void)
         {
             uint64_t extra_id = 0u, extra_generation = 0u;
             CHECK(hios_pm_manager_begin(&manager, app.app_id,
-                &extra_id, &extra_generation) == HIOS_PM_INSTANCE_TABLE_FULL);
+                &extra_id, &extra_generation) == HIOS_PM_INSTANCE_LIMIT);
             CHECK(extra_id == 0u && extra_generation == 0u);
         }
 
