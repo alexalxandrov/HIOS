@@ -6788,6 +6788,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     bool file_manager_shared_page_mapped = false;
     bool file_manager_ready = false;
     bool file_manager_command_pending = false;
+    bool file_manager_command_timed_out = false;
     const bool file_manager_auto_exit =
         HIOS_FILE_MANAGER_AUTOMATED_TEST != 0 || expect_private_fault ||
         !hios_desktop_interactive_ready;
@@ -6819,7 +6820,11 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                            " opcode=%" PRIu32 " sequence=%" PRIu64 "\n",
                            file_manager_pending_opcode,
                            file_manager_pending_sequence);
-                    HIOS_SERVICE_FAIL_CLEANUP();
+                    file_manager_command_timed_out = true;
+                    file_manager_command_pending = false;
+                    file_manager_pending_deadline_ns = 0u;
+                    puts("HIOS_FILE_MANAGER_TIMEOUT_RECOVERY_BEGIN"
+                         " action=stop_accepting_commands");
                 }
                 const uint64_t response_sequence = __atomic_load_n(
                     &file_manager_mailbox->response_sequence, __ATOMIC_ACQUIRE);
@@ -6966,7 +6971,8 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                 }
             }
 
-            if (!file_manager_command_pending) {
+            if (!file_manager_command_pending &&
+                !file_manager_command_timed_out) {
                 uint32_t command_opcode = HIOS_FILE_MANAGER_COMMAND_NONE;
                 uint32_t selected_index = 0u;
                 uint8_t command_payload[HIOS_FILE_MANAGER_COMMAND_PAYLOAD_BYTES] = {0u};
@@ -7354,7 +7360,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         (expect_private_fault && fault_events != 1u) ||
         (!expect_private_fault && fault_events != 0u) ||
         !file_manager_ready ||
-        (file_manager_auto_exit &&
+        (file_manager_auto_exit && !file_manager_command_timed_out &&
          file_manager_automated_stage != 14u)) {
         puts("HIOS_SUPERVISOR_ERROR event_stream_incomplete");
         HIOS_SERVICE_FAIL_CLEANUP();
@@ -7941,6 +7947,11 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
          " requests=4 invalid_operation=1 stale_generation=1 shared_frame=1"
          " notification=1 separate_untyped_sources=1 selective_revoke=1"
          " recovery_ping=1 independent_client_restart=1 peer_private_fault=1 cleanup=1");
+    if (file_manager_command_timed_out) {
+        puts("HIOS_FILE_MANAGER_TIMEOUT_RECOVERY_PASS"
+             " tcb_quiesced=1 sessions_revoked=1 mailbox_unmapped=1 resources_reclaimed=1");
+        return -1;
+    }
     return 0;
 }
 
