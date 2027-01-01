@@ -14,7 +14,7 @@ This is a complete source read of four inventory candidates at the immutable bas
 | `bootstrap/child/hios_clock_source.c` | `e23cfbb38ddd38d310e0f0d8c7a97dc51b176a3f` | 3,191 | 120 | 1–120 |
 | `bootstrap/child/hios_deadline_queue.c` | `949a13a2dc5ad8e828df81b38f95743e9cb8d74e` | 5,156 | 181 | 1–181 |
 | `bootstrap/include/hios_deadline_queue.h` | `1a24e95dcbd6dea2073587622b6cffbf5021f01b` | 2,437 | 88 | 1–88 |
-| `bootstrap/include/hios_clock_source.h` | `d0d5f1dbd4ec5ad5748db4ded8ce6ff17b675758` | 1,211 | 78 | 1–78 |
+| `bootstrap/include/hios_clock_source.h` | `d0d5f1dbd4ec5ad5748db4ded8ce6ff17b675758` | 2,169 | 78 | 1–78 |
 
 **Total:** 4 unique complete files / 467 lines. All four were `NOT REVIEWED` in the immutable-baseline inventory before this checkpoint.
 
