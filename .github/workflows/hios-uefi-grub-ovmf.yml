@@ -523,6 +523,29 @@ jobs:
               exit 1
             fi
 
+            # The desktop/input stack is deliberately started before PM-4.
+            # Do not click Files until the isolated child has published its
+            # generation-bound VFS session and Bootstrap has accepted its
+            # initial snapshot; otherwise this click can legitimately open
+            # the disconnected preview surface.
+            file_manager_ready_deadline=$((SECONDS + 15))
+            while (( SECONDS < file_manager_ready_deadline )); do
+              if grep -Fq 'HIOS_FILE_MANAGER_COMMAND_CHANNEL_ACTIVE mailbox=shared-page-tail sequence=single-flight identity=app-instance-generation app_vfs_session=live root_gop=exclusive' "$SERIAL"; then
+                break
+              fi
+              if grep -Eq 'HIOS_FILE_MANAGER_ERROR|HIOS_SERVICE_ERROR|HIOS_BOOTSTRAP_ERROR' "$SERIAL"; then
+                echo "HIOS File Manager failed before its command channel became ready"
+                cat "$SERIAL"
+                exit 1
+              fi
+              sleep 0.1
+            done
+            if ! grep -Fq 'HIOS_FILE_MANAGER_COMMAND_CHANNEL_ACTIVE mailbox=shared-page-tail sequence=single-flight identity=app-instance-generation app_vfs_session=live root_gop=exclusive' "$SERIAL"; then
+              echo "HIOS File Manager did not publish its live VFS command channel before input injection"
+              cat "$SERIAL"
+              exit 1
+            fi
+
             python3 - "$HMP_SOCKET" "$HMP_LOG" "$SERIAL" <<'PY'
           import socket
           import sys
