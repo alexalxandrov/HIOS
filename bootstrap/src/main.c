@@ -7853,7 +7853,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         const seL4_Uint32 actual = seL4_DebugCapIdentify(block + i);
         if (actual != HIOS_CAP_TAG_NULL) {
             printf("HIOS_CAP_TAG label=service_slot_after_cleanup"
-                   " slot=%" PRIuPTR " expected=%" PRIu32 " actual=%" PRIu32 "\\n",
+                   " slot=%" PRIuPTR " expected=%" PRIu32 " actual=%" PRIu32 "\n",
                    (uintptr_t)(block + i), (uint32_t)HIOS_CAP_TAG_NULL,
                    (uint32_t)actual);
             puts("HIOS_SERVICE_ERROR root_slot_leaked");
