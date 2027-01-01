@@ -324,6 +324,7 @@ static int hios_file_manager_handle_command(
         if (payload_length < 2u) goto bad_command;
         const size_t name_length = payload[0];
         if (!hios_file_manager_valid_leaf(payload + 1u, name_length) ||
+            payload_length < 1u + name_length ||
             (op == HIOS_FILE_MANAGER_COMMAND_MKDIR &&
              payload_length != 1u + name_length))
             goto bad_command;
