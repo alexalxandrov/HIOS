@@ -6794,6 +6794,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     uint64_t file_manager_next_sequence = 1u;
     uint64_t file_manager_pending_sequence = 0u;
     uint32_t file_manager_pending_opcode = HIOS_FILE_MANAGER_COMMAND_NONE;
+    uint64_t file_manager_pending_deadline_ns = 0u;
     uint32_t file_manager_automated_stage = 0u;
     uint64_t file_manager_auto_exit_deadline_ns = 0u;
 
@@ -6811,6 +6812,15 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             hios_input_i8042_poll_once();
 
             if (file_manager_command_pending) {
+                const uint64_t now_ns = hios_input_now_ns();
+                if (file_manager_pending_deadline_ns == 0u ||
+                    now_ns >= file_manager_pending_deadline_ns) {
+                    printf("HIOS_FILE_MANAGER_ERROR command_response_timeout"
+                           " opcode=%" PRIu32 " sequence=%" PRIu64 "\n",
+                           file_manager_pending_opcode,
+                           file_manager_pending_sequence);
+                    HIOS_SERVICE_FAIL_CLEANUP();
+                }
                 const uint64_t response_sequence = __atomic_load_n(
                     &file_manager_mailbox->response_sequence, __ATOMIC_ACQUIRE);
                 if (response_sequence == file_manager_pending_sequence) {
@@ -6915,6 +6925,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                                response_bytes);
                     }
                     file_manager_command_pending = false;
+                    file_manager_pending_deadline_ns = 0u;
                     if (file_manager_auto_exit) {
                         if (file_manager_automated_stage == 12u &&
                             file_manager_pending_opcode !=
@@ -7161,6 +7172,8 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                     file_manager_pending_sequence = file_manager_next_sequence;
                     ++file_manager_next_sequence;
                     file_manager_pending_opcode = command_opcode;
+                    file_manager_pending_deadline_ns =
+                        hios_input_now_ns() + UINT64_C(15000000000);
                     file_manager_command_pending = true;
                     printf("HIOS_FILE_MANAGER_COMMAND_SENT opcode=%" PRIu32
                            " sequence=%" PRIu64 "\n",
