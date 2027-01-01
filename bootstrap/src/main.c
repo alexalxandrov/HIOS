@@ -6826,8 +6826,9 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                     puts("HIOS_FILE_MANAGER_TIMEOUT_RECOVERY_BEGIN"
                          " action=stop_accepting_commands");
                 }
-                const uint64_t response_sequence = __atomic_load_n(
-                    &file_manager_mailbox->response_sequence, __ATOMIC_ACQUIRE);
+                if (!file_manager_command_timed_out) {
+                    const uint64_t response_sequence = __atomic_load_n(
+                        &file_manager_mailbox->response_sequence, __ATOMIC_ACQUIRE);
                 if (response_sequence == file_manager_pending_sequence) {
                     __atomic_thread_fence(__ATOMIC_ACQUIRE);
                     if (file_manager_mailbox->magic !=
@@ -6968,6 +6969,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                             }
                         }
                     }
+                }
                 }
             }
 
