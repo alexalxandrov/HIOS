@@ -622,6 +622,22 @@ jobs:
           if "HIOS_APP_PREVIEW_OPEN app_id=1001 dock_id=2 backend=live-vfs-file-manager" not in Path(serial_path).read_text(errors="replace"):
               raise SystemExit("QEMU PS/2 click did not open the live VFS File Manager surface")
 
+          # Do not inject user keys while the automated PM-4 mutation
+          # round-trip still owns the single-slot desktop action mailbox.
+          # Wait until the live interactive window (stage 12) is reached;
+          # otherwise F5 can be mistaken for the automatic refresh and Escape
+          # can be rejected as a second action while the first is still queued.
+          roundtrip_deadline = time.monotonic() + 30.0
+          while time.monotonic() < roundtrip_deadline:
+              serial_text = Path(serial_path).read_text(errors="replace")
+              if "HIOS_FILE_MANAGER_RW_ROUNDTRIP_PASS create=1 write=1 read=1 rename=1 delete=1 sync=4" in serial_text:
+                  break
+              if "HIOS_FILE_MANAGER_ERROR" in serial_text:
+                  raise SystemExit("HIOS File Manager failed during its PM-4 round-trip")
+              time.sleep(0.05)
+          else:
+              raise SystemExit("PM-4 File Manager round-trip did not finish before keyboard interaction")
+
           # The live app must still be serving the exact PM generation after
           # the UI has been opened. Refresh through the real keyboard route,
           # wait for its VFS response, then request orderly app exit.
@@ -658,6 +674,10 @@ jobs:
 
           refresh_sequence = wait_for_key_command(0x3e, 1, "f5")
           exit_sequence = wait_for_key_command(0x29, 5, "esc")
+          print(
+              "HIOS_FILE_MANAGER_INPUT_ROUTE_PASS "
+              f"refresh_sequence={refresh_sequence} exit_sequence={exit_sequence}"
+          )
           monitor.close()
           monitor_text = "".join(transcript)
           Path(log_path).write_text(monitor_text)
@@ -691,8 +711,7 @@ jobs:
               'HIOS_INPUT_POINTER_BUTTON button=1 pressed=0' \
               'HIOS_INPUT_KEY_EVENT usage=0x3e pressed=1' \
               'HIOS_INPUT_KEY_EVENT usage=0x29 pressed=1' \
-              'HIOS_FILE_MANAGER_COMMAND_PASS opcode=1 sequence=7' \
-              'HIOS_FILE_MANAGER_COMMAND_PASS opcode=5 sequence=8' \
+              'HIOS_FILE_MANAGER_INPUT_ROUTE_PASS' \
               'HIOS_APP_PREVIEW_OPEN app_id=1001 dock_id=2 backend=live-vfs-file-manager'; do
               if ! grep -Fq "$required" "$SERIAL"; then
                 echo "QEMU PS/2 input injection did not reach HIOS: missing $required"
