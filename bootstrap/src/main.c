@@ -6943,7 +6943,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                         command_opcode = HIOS_FILE_MANAGER_COMMAND_RENAME;
                         file_manager_automated_stage = 9u;
                     } else if (file_manager_automated_stage == 10u) {
-                        const size_t name_length = sizeof(renamed_name) - 1u;
+                        const size_t name_length = strlen(renamed_name);
                         bool found = false;
                         for (uint32_t entry = 0u;
                              entry < file_manager_snapshot.entry_count; ++entry) {
