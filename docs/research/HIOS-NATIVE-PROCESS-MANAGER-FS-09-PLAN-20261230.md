@@ -283,3 +283,15 @@ Commit `c7ce2ae47e0d8bb8d304f9f2a3aef94659f5a587` adds a deterministic service-s
 Exact-head Storage Host Core [#53202773401](https://github.com/alexalxandrov/HIOS/actions/runs/53202773401): **PASS**, strict host tests, ASan/UBSan, CMake/CTest and fuzz smoke. The run emitted `HIOS_VFS_CRASH_RESTART_SESSION_FENCE_PASS old_incarnation=41 new_incarnation=42 badge_reused=1 page_reused=1 stale_session_rejected=1`; VFS session suite passed with 125 checks.
 
 **Acceptance boundary:** this is a host-level service-incarnation/session-fencing test. It does not yet kill and recreate the live seL4 VFS TCB in QEMU/OVMF, re-map all client pages, or prove end-to-end recovery of live PM child TCBs. It does not close PM-5. The existing QEMU child-only restart remains separate evidence; VFS crash recovery in the live kernel path remains open.
+
+
+### PM-5 D2 — explicit service-death teardown gate — HOST-TESTED (2027-01-01)
+
+The privileged PM↔VFS binding ledger now has a distinct confirm-service-dead transition for the crash path where a server-side REVOKE acknowledgement cannot exist. It is an alternative to, not a shortcut around, normal session revocation:
+
+- The binding must already be QUIESCED; a fault report, timeout, ACTIVE binding or stale handle cannot retire it.
+- Bootstrap may call the transition only after it has independently deleted the failed VFS TCB and retired every backend/session holder owned by that service incarnation. In particular, a still-live FS/backend session must be retired separately; loss of the VFS TCB alone is not sufficient.
+- The transition clears the old VFS session and enters the same SESSION_REVOKED gate as an acknowledged REVOKE. Endpoint-descendant revocation and private-page unmapping remain mandatory, ordered, separately acknowledged steps before binding-slot reuse.
+- Host tests exercise both the normal server-ACK path and the explicit service-death path, including rejection before quiescence and rejection of release before endpoint/page teardown.
+
+**Acceptance boundary:** this is a host-tested state-machine contract, not proof that Bootstrap has yet established those kernel/backend teardown facts. Live VFS fault routing, service teardown, backend-session retirement, endpoint-descendant revocation and VFS recreation remain open PM-5 work.

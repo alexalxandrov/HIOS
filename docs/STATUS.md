@@ -1,3 +1,7 @@
+## 2027-01-01 — PM-5 D2 service-death teardown gate — HOST-TESTED
+
+The privileged PM↔VFS binding ledger now supports an explicit service-death path when a crashed VFS cannot acknowledge REVOKE. It is legal only after client quiescence and a trusted Bootstrap proof that the failed VFS TCB and all incarnation-owned backend/session holders have been retired. Endpoint descendants must still be revoked and private pages unmapped before the binding slot can be reused. Host tests cover the alternative transition and its ordering constraints. This does not yet establish the kernel/backend proof or implement live VFS restart; PM-5 remains OPEN.
+
 ## 2027-01-01 — PM-5 VFS crash/restart session fence — HOST-TESTED
 
 - Feature branch `rebase/fs09-pm4-live-file-manager-main-20270101`, current work includes commit [`c7ce2ae`](https://github.com/alexalxandrov/HIOS/commit/c7ce2ae47e0d8bb8d304f9f2a3aef94659f5a587): the VFS service-session test now models abrupt service loss, starts a fresh trusted incarnation (41 → 42), reuses the same badge/page slot, verifies page scrubbing, and rejects the old session token.

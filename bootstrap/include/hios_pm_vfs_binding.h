@@ -138,6 +138,16 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_confirm_session_revoked(
     hios_pm_vfs_binding_table_t *table,
     hios_pm_vfs_binding_handle_t handle);
 
+/*
+ * Alternative to a server REVOKE acknowledgement after a VFS crash. Bootstrap
+ * may advance only after it has independently deleted the failed VFS TCB and
+ * retired every backend/session holder owned by that service incarnation.
+ * A fault notification or timeout alone is never sufficient proof.
+ */
+hios_pm_vfs_binding_status_t hios_pm_vfs_binding_confirm_service_dead(
+    hios_pm_vfs_binding_table_t *table,
+    hios_pm_vfs_binding_handle_t handle);
+
 /* Advance only after all client/server endpoint descendants are deleted. */
 hios_pm_vfs_binding_status_t hios_pm_vfs_binding_confirm_endpoint_revoked(
     hios_pm_vfs_binding_table_t *table,

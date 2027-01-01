@@ -288,6 +288,21 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_confirm_session_revoked(
     return HIOS_PM_VFS_BINDING_OK;
 }
 
+hios_pm_vfs_binding_status_t hios_pm_vfs_binding_confirm_service_dead(
+    hios_pm_vfs_binding_table_t *table,
+    hios_pm_vfs_binding_handle_t handle)
+{
+    hios_pm_vfs_binding_record_t *record = find_binding(table, handle);
+    if (record == NULL) return HIOS_PM_VFS_BINDING_STALE;
+    if (record->state != HIOS_PM_VFS_BINDING_QUIESCED)
+        return HIOS_PM_VFS_BINDING_WRONG_STATE;
+
+    /* The caller's kernel teardown proof replaces the lost server ACK. */
+    record->vfs_session = 0u;
+    record->state = HIOS_PM_VFS_BINDING_SESSION_REVOKED;
+    return HIOS_PM_VFS_BINDING_OK;
+}
+
 hios_pm_vfs_binding_status_t hios_pm_vfs_binding_confirm_endpoint_revoked(
     hios_pm_vfs_binding_table_t *table,
     hios_pm_vfs_binding_handle_t handle)
