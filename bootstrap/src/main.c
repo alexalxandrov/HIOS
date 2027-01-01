@@ -6985,7 +6985,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                                         hios_input_now_ns() +
                                         (hios_input_user_activity_seen
                                             ? UINT64_C(15000000000) : 0u);
-                                    printf("HIOS_FILE_MANAGER_INTERACTION_WINDOW input_seen=%u delay_ms=%u\\n",
+                                    printf("HIOS_FILE_MANAGER_INTERACTION_WINDOW input_seen=%u delay_ms=%u\n",
                                            hios_input_user_activity_seen ? 1u : 0u,
                                            hios_input_user_activity_seen ? 15000u : 0u);
                                     puts("HIOS_FILE_MANAGER_RW_ROUNDTRIP_PASS create=1 write=1 read=1 rename=1 delete=1 sync=4");
