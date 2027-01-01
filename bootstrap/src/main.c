@@ -3085,11 +3085,37 @@ static int hios_resource_verify_display_resident(void)
 
 static int hios_resource_verify_control_pool_released(void)
 {
-    static const hios_resource_word_t expected[HIOS_RESOURCE_KIND_COUNT]={0u,0u,10u,0u,0u,5u,1u};
-    for(hios_resource_word_t k=0;k<HIOS_RESOURCE_KIND_COUNT;++k){hios_resource_word_t q=0,u=0,a=0;
-        if(hios_resource_query(&hios_resource_ledger,HIOS_RESOURCE_CONTROL_POOL_ID,k,&q,&u,&a)!=HIOS_RESOURCE_STATUS_OK||u!=0||a!=q)return -1;
-        if(k==HIOS_RESOURCE_UNTYPED_BYTES){if(q==0)return -1;}else if(q!=expected[k])return -1;}
-    puts("HIOS_RESOURCE_CONTROL_POOL_RELEASED endpoints=5 notifications=1 frames=10 untyped=owned source_revoke=1 usage_zero=1");return 0;
+    static const hios_resource_word_t expected[HIOS_RESOURCE_KIND_COUNT] =
+        {0u, 0u, 10u, 0u, 0u, 5u, 1u};
+    puts("HIOS_CONTROL_POOL_VERIFY_BEGIN");
+    fflush(stdout);
+    for (hios_resource_word_t kind = 0; kind < HIOS_RESOURCE_KIND_COUNT; ++kind) {
+        hios_resource_word_t quota = 0u, used = 0u, available = 0u;
+        const int query_status = hios_resource_query(
+            &hios_resource_ledger, HIOS_RESOURCE_CONTROL_POOL_ID, kind,
+            &quota, &used, &available);
+        const hios_resource_word_t expected_quota =
+            kind == HIOS_RESOURCE_UNTYPED_BYTES ? 0u : expected[kind];
+        printf("HIOS_CONTROL_POOL_VERIFY_KIND kind=%lu query_status=%d"
+               " quota=%lu used=%lu available=%lu expected=%lu\\n",
+               (unsigned long)kind, query_status, (unsigned long)quota,
+               (unsigned long)used, (unsigned long)available,
+               (unsigned long)expected_quota);
+        fflush(stdout);
+        if (query_status != HIOS_RESOURCE_STATUS_OK || used != 0u ||
+            available != quota ||
+            (kind == HIOS_RESOURCE_UNTYPED_BYTES ? quota == 0u :
+                                                   quota != expected[kind])) {
+            printf("HIOS_CONTROL_POOL_VERIFY_ERROR kind=%lu\\n",
+                   (unsigned long)kind);
+            fflush(stdout);
+            return -1;
+        }
+    }
+    puts("HIOS_RESOURCE_CONTROL_POOL_RELEASED endpoints=5 notifications=1"
+         " frames=10 untyped=owned source_revoke=1 usage_zero=1");
+    fflush(stdout);
+    return 0;
 }
 
 static int hios_resource_verify_transient_services_released(void)
@@ -7831,10 +7857,24 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         require_cap_tag(vfs_source.cap, HIOS_CAP_TAG_UNTYPED,
                         "vfs_source_retained_after_revoke") != 0 ||
         require_cap_tag(control_source.cap, HIOS_CAP_TAG_UNTYPED,
-                        "control_source_retained_after_revoke") != 0 ||
-        hios_resource_release_service_after_revoke(HIOS_RESOURCE_CONTROL_POOL_ID) != 0 ||
-        hios_resource_verify_control_pool_released() != 0) {
+                        "control_source_retained_after_revoke") != 0) {
         puts("HIOS_SUPERVISOR_ERROR source_capability_not_retained");
+        fflush(stdout);
+        HIOS_SERVICE_FAIL_CLEANUP();
+    }
+    puts("HIOS_CONTROL_POOL_RELEASE_BEGIN");
+    fflush(stdout);
+    if (hios_resource_release_service_after_revoke(
+            HIOS_RESOURCE_CONTROL_POOL_ID) != 0) {
+        puts("HIOS_CONTROL_POOL_RELEASE_ERROR");
+        fflush(stdout);
+        HIOS_SERVICE_FAIL_CLEANUP();
+    }
+    puts("HIOS_CONTROL_POOL_RELEASE_PASS");
+    fflush(stdout);
+    if (hios_resource_verify_control_pool_released() != 0) {
+        puts("HIOS_SUPERVISOR_ERROR control_pool_ledger_verification_failed");
+        fflush(stdout);
         HIOS_SERVICE_FAIL_CLEANUP();
     }
 
