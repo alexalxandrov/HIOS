@@ -121,7 +121,7 @@ static void hios_service_report(seL4_Word role, seL4_Word generation,
     }
 }
 
-static int hios_service_vfs_rpc_client_test(uint64_t expected_page_cookie);
+static int hios_service_vfs_rpc_client_test(uint64_t expected_page_cookie, int finish_session);
 static int hios_service_vfs_rpc_client_done(void);
 static void hios_vfs_rpc_debug_marker(const char *marker);
 
@@ -554,39 +554,13 @@ static int hios_service_file_manager_app_test(
     volatile hios_vfs_rpc_shared_page_t *vfs_page =
         (volatile hios_vfs_rpc_shared_page_t *)(uintptr_t)
             HIOS_VFS_CLIENT_SHARED_VADDR;
-    seL4_Word ready = 0u;
-    for (seL4_Word wait = 0u; wait < 1000000u; ++wait) {
-        __asm__ volatile("mfence" ::: "memory");
-        if (vfs_page->reserved == HIOS_VFS_RPC_SERVER_FAILED_MARKER)
-            return vfs_page->transport_status != 0
-                ? vfs_page->transport_status : -1201;
-        if (vfs_page->session != 0u &&
-            vfs_page->reserved == HIOS_VFS_RPC_SERVER_READY_MARKER) {
-            ready = 1u;
-            break;
-        }
-        seL4_Yield();
-    }
-    if (ready == 0u || vfs_page->page_cookie != expected_page_cookie ||
-        vfs_page->peer_session == 0u ||
-        vfs_page->peer_session == vfs_page->session)
-        return -1202;
-
-    seL4_SendWithMRs(6, seL4_MessageInfo_new(
-        HIOS_VFS_RPC_ENDPOINT_CLIENT_READY_LABEL, 0u, 0u, 0u),
-        seL4_Null, seL4_Null, seL4_Null, seL4_Null);
-    seL4_Word active = 0u;
-    for (seL4_Word wait = 0u; wait < 1000000u; ++wait) {
-        __asm__ volatile("mfence" ::: "memory");
-        if (vfs_page->reserved == HIOS_VFS_RPC_SERVER_ACTIVE_MARKER) {
-            active = 1u;
-            break;
-        }
-        if (vfs_page->reserved == HIOS_VFS_RPC_SERVER_FAILED_MARKER)
-            return -1203;
-        seL4_Yield();
-    }
-    if (active == 0u) return -1204;
+    /* Reuse the existing badge-bound client acceptance sequence on this
+     * exact PM-4 session. It qualifies the FS-06 mutation matrix (or proves
+     * CREATE denial for a read-only manifest) before the GUI is published.
+     * It leaves the session active for the File Manager command channel.
+     */
+    if (hios_service_vfs_rpc_client_test(expected_page_cookie, 0) != 0)
+        return -1205;
 
     const hios_vfs_rpc_status_t bind_status =
         hios_vfs_rpc_sel4_client_init(
@@ -594,6 +568,10 @@ static int hios_service_file_manager_app_test(
             &hios_file_manager_transport, 6u, vfs_page);
     if (bind_status != HIOS_VFS_RPC_OK)
         return -1210 - (int)bind_status;
+    /* FS-06 qualification consumed accepted sequences 1..19 on this same
+     * session. The first File Manager command RPC therefore uses sequence 20.
+     */
+    hios_file_manager_rpc_client.next_sequence = 20u;
 
     volatile hios_file_manager_launch_t *launch =
         (volatile hios_file_manager_launch_t *)(uintptr_t)
@@ -989,7 +967,7 @@ static int hios_service_vfs_rpc_client_done(void)
 }
 
 __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(
-    uint64_t expected_page_cookie)
+    uint64_t expected_page_cookie, int finish_session)
 {
     static const char expected[] = "hello world!";
     hios_vfs_rpc_shared_page_t *shared =
@@ -1245,6 +1223,8 @@ __attribute__((noinline)) static int hios_service_vfs_rpc_client_test(
         shared->response.status != HIOS_VFS_PERMISSION_DENIED)
         return -212;
 
+    if (finish_session == 0)
+        return 0;
     if (hios_service_vfs_rpc_client_done() != 0)
         return -1107;
 
@@ -1382,7 +1362,7 @@ static void hios_service_client(seL4_Word generation, seL4_Word flags)
     }
 
     const int vfs_test_result =
-        hios_service_vfs_rpc_client_test(HIOS_VFS_CLIENT_PAGE_COOKIE_1);
+        hios_service_vfs_rpc_client_test(HIOS_VFS_CLIENT_PAGE_COOKIE_1, 1);
     if (vfs_test_result != 0) {
         const seL4_Word diagnostic = vfs_test_result < 0
             ? (seL4_Word)(-vfs_test_result) : 4u;
