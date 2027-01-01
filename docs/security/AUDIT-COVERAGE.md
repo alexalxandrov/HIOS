@@ -1,3 +1,12 @@
+## 2027-01-01 — complete baseline review: clock source and deadline queue
+
+- Immutable baseline remains `b79d382154677981e5ee42853df8c84082500dd1`; inventory denominator remains 273 candidates / 3,802,800 bytes.
+- Added four unique complete-file reads / 467 lines: `bootstrap/child/hios_clock_source.c` (120), `bootstrap/child/hios_deadline_queue.c` (181), `bootstrap/include/hios_deadline_queue.h` (88), and `bootstrap/include/hios_clock_source.h` (78). Exact blob SHAs, byte counts, reviewed ranges, reviewer and date are recorded in the immutable-baseline CSV.
+- Review note: `FS10-CLOCK-DEADLINE-REVIEW-20270101.md`.
+- No new finding was opened. The reviewed code explicitly assumes single-threaded/single-writer ownership; these components do not provide cross-TCB synchronization and do not establish that expiry proves process quiescence.
+- **Updated baseline coverage:** 60 unique complete files / 15,354 lines; 6 partial files / 7,834 inspected lines; 207 files have no baseline review coverage. Therefore 66/273 candidates have at least some recorded review coverage. This remains initial manual triage only.
+- No file is marked `AUDIT COMPLETE`; no owner disposition or independent audit is claimed. FS-10 remains **OPEN**.
+
 # FS-10 owner-directed AI review assignment — 2026-12-31
 
 The project owner assigned ChatGPT GPT-6 as the available reviewer. This is an AI-assisted technical self-review, not an independent third-party audit. Review scope is not reduced. The governing protocol is [FS10-AI-LED-REVIEW-PROTOCOL-20261231.md](FS10-AI-LED-REVIEW-PROTOCOL-20261231.md).
