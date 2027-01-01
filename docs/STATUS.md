@@ -1,3 +1,13 @@
+## 2027-01-01 — PM-5 VFS crash/restart session fence — HOST-TESTED
+
+- Feature branch `rebase/fs09-pm4-live-file-manager-main-20270101`, current work includes commit [`c7ce2ae`](https://github.com/alexalxandrov/HIOS/commit/c7ce2ae47e0d8bb8d304f9f2a3aef94659f5a587): the VFS service-session test now models abrupt service loss, starts a fresh trusted incarnation (41 → 42), reuses the same badge/page slot, verifies page scrubbing, and rejects the old session token.
+- Exact-head Storage Host Core [#53202773401](https://github.com/alexalxandrov/HIOS/actions/runs/53202773401) **PASS**: strict host tests, ASan/UBSan, CMake/CTest and fuzz smoke. Marker: `HIOS_VFS_CRASH_RESTART_SESSION_FENCE_PASS old_incarnation=41 new_incarnation=42 badge_reused=1 page_reused=1 stale_session_rejected=1`; VFS session tests: 125 checks.
+- Process Manager strict host tests [#53202773320](https://github.com/alexalxandrov/HIOS/actions/runs/53202773320) **PASS** on the same code head, including eight-worker concurrent resource accounting and eight-client × three-cycle PM/VFS binding restart/rejoin host tests.
+- **Boundary:** the VFS restart case is host-level. It does not prove a live seL4 VFS TCB crash/recreation, remapping of client pages, or reattachment of live PM child TCBs. PM-5 remains OPEN. QEMU and UEFI/OVMF exact-head qualification for this latest commit were still running at the time of this entry; no completion is claimed here.
+- PR [#180](https://github.com/alexalxandrov/HIOS/pull/180) remains open; `main` is untouched. PM-4 acceptance remains based on its previously recorded evidence; the current branch continues exact-head qualification.
+
+---
+
 ## 2026-12-31 — FS-09 PM-3 trusted dynamic VFS attachment — COMPLETE
 
 - PM-3 implementation was completed in [PR #176](https://github.com/alexalxandrov/HIOS/pull/176), exact validated source head `5991bac993077996c4d5d3bec33e774211dd29c1`. PM-3 closes the trusted per-process VFS endpoint/page grant, manifest-scoped JOIN, ordered REVOKE, session invalidation and fail-closed attach rollback contract. This does **not** close FS-09 as a whole.
