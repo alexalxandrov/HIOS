@@ -631,9 +631,11 @@ static int hios_service_file_manager_app_test(
 #if HIOS_FILE_MANAGER_TEST_NO_RESPONSE
         /*
          * Disposable QEMU fault test: consume the first live command without
-         * publishing a response. Bootstrap must time out, suspend this exact
-         * child generation, revoke its VFS session and reclaim its resources.
+         * publishing a response. The marker proves the child observed it;
+         * Bootstrap must then time out and reclaim this exact generation.
          */
+        hios_vfs_rpc_debug_marker(
+            "HIOS_FILE_MANAGER_FAULT_NO_RESPONSE_ACTIVE");
         for (;;) seL4_Yield();
 #endif
         if (request_sequence == 0u ||
