@@ -7180,8 +7180,12 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                     file_manager_pending_sequence = file_manager_next_sequence;
                     ++file_manager_next_sequence;
                     file_manager_pending_opcode = command_opcode;
+#if HIOS_FILE_MANAGER_TEST_FORCE_TIMEOUT
+                    file_manager_pending_deadline_ns = hios_input_now_ns();
+#else
                     file_manager_pending_deadline_ns =
                         hios_input_now_ns() + UINT64_C(15000000000);
+#endif
                     file_manager_command_pending = true;
                     printf("HIOS_FILE_MANAGER_COMMAND_SENT opcode=%" PRIu32
                            " sequence=%" PRIu64 "\n",
