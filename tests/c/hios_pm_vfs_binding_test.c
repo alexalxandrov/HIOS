@@ -225,6 +225,10 @@ static int test_service_death_fence(void)
     CHECK(hios_pm_registry_init(&registry, &app, 1u) == HIOS_PM_OK);
     CHECK(hios_pm_manager_init(&manager, &registry) == HIOS_PM_OK);
     CHECK(hios_pm_vfs_binding_table_init(&table) == HIOS_PM_VFS_BINDING_OK);
+    CHECK(hios_pm_vfs_binding_advance_incarnation(
+        &table, 1u, &table.service_incarnation) ==
+        HIOS_PM_VFS_BINDING_BAD_ARGUMENT);
+    CHECK(table.service_incarnation == 1u);
     CHECK(construct_instance(&manager, app.app_id,
         &instance_id, &generation) == 0);
     CHECK(hios_pm_vfs_binding_prepare(
@@ -307,6 +311,10 @@ static int test_service_death_fence(void)
           HIOS_PM_VFS_BINDING_OK);
     CHECK(hios_pm_vfs_binding_release(&table, replacement) ==
           HIOS_PM_VFS_BINDING_OK);
+    table.service_incarnation = UINT64_MAX;
+    CHECK(hios_pm_vfs_binding_advance_incarnation(
+        &table, UINT64_MAX, &next_incarnation) ==
+        HIOS_PM_VFS_BINDING_GENERATION_EXHAUSTED);
 
     puts("HIOS_PM_VFS_SERVICE_DEATH_FENCE_PASS quiescence_required=1 server_ack_alternative=1 endpoint_revoke_required=1 page_unmap_required=1 incarnation_advance_gated=1 stale_incarnation_rejected=1");
     return 0;
