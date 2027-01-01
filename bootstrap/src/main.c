@@ -7491,7 +7491,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                (uintptr_t)service_generation);
     }
 
-    if (expect_private_fault) {
+    if (expect_private_fault && !file_manager_command_timed_out) {
         /*
          * Both VFS clients were suspended above so their exact sessions could
          * be revoked safely. The generation-1 server is also the recovery
@@ -7964,10 +7964,12 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
            (uintptr_t)service_generation, expect_private_fault ? 1u : 0u);
     puts("HIOS_SERVICE_SOURCE_DOMAINS server=1 client=1 vfs=1 control=1 physical_nonoverlap=1");
     puts("HIOS_SERVICE_SOURCE_CLEANUP server=1 client=1 vfs=1 control=1 all_root_slots_null=1");
-    puts("HIOS_TWO_SERVICE_IPC_READY services=2 separate_cspaces=1 separate_vspaces=1"
-         " requests=4 invalid_operation=1 stale_generation=1 shared_frame=1"
-         " notification=1 separate_untyped_sources=1 selective_revoke=1"
-         " recovery_ping=1 independent_client_restart=1 peer_private_fault=1 cleanup=1");
+    printf("HIOS_TWO_SERVICE_IPC_READY services=2 separate_cspaces=1 separate_vspaces=1"
+           " requests=4 invalid_operation=1 stale_generation=1 shared_frame=1"
+           " notification=1 separate_untyped_sources=1 selective_revoke=1"
+           " recovery_ping=%u independent_client_restart=%u peer_private_fault=1 cleanup=1\n",
+           file_manager_command_timed_out ? 0u : 1u,
+           file_manager_command_timed_out ? 0u : 1u);
     if (file_manager_command_timed_out) {
         puts("HIOS_FILE_MANAGER_TIMEOUT_RECOVERY_PASS"
              " tcb_quiesced=1 sessions_revoked=1 mailbox_unmapped=1 resources_reclaimed=1");
