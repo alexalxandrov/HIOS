@@ -86,7 +86,7 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_CHILD_MESSAGE_LABEL 0x48494f53u
 #define HIOS_CHILD_PRIORITY 100u
 #define HIOS_CHILD_TLS_BASE UINT64_C(0x0061d000)
-#define HIOS_DISPLAY_SHARED_ROOT_VADDR ((seL4_Word)0x005b0000u)
+#define HIOS_DISPLAY_SHARED_ROOT_VADDR ((seL4_Word)0x00705000u)
 #define HIOS_DISPLAY_NOTIFICATION_BADGE ((seL4_Word)0xd15u)
 #define HIOS_SERVICE_DISPLAY_ROLE ((seL4_Word)4u)
 #define HIOS_SERVICE_VFS_ROLE ((seL4_Word)5u)
@@ -95,12 +95,12 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_VFS_CLIENT_SHARED_VADDR ((seL4_Word)0x00730000u)
 #define HIOS_VFS_SERVICE_SHARED_VADDR_2 ((seL4_Word)0x00721000u)
 #define HIOS_VFS_SERVICE_DYNAMIC_SHARED_VADDR_BASE ((seL4_Word)0x00724000u)
-#define HIOS_SUPERVISOR_SHARED_ROOT_VADDR ((seL4_Word)0x00580000u)
-#define HIOS_SERVICE_STAGING_VADDR ((seL4_Word)0x00590000u)
-#define HIOS_BLOCK_TCB_PARENT_SHARED_VADDR ((seL4_Word)0x005c0000u)
-#define HIOS_EXEC_TEST_VADDR 0x005a0000u
-#define HIOS_EXEC_ALIAS_VADDR 0x005a1000u
-#define HIOS_EXEC_CHILD_IPC_VADDR 0x005a2000u
+#define HIOS_SUPERVISOR_SHARED_ROOT_VADDR ((seL4_Word)0x00700000u)
+#define HIOS_SERVICE_STAGING_VADDR ((seL4_Word)0x00701000u)
+#define HIOS_BLOCK_TCB_PARENT_SHARED_VADDR ((seL4_Word)0x00706000u)
+#define HIOS_EXEC_TEST_VADDR 0x00702000u
+#define HIOS_EXEC_ALIAS_VADDR 0x00703000u
+#define HIOS_EXEC_CHILD_IPC_VADDR 0x00704000u
 #define HIOS_SUPERVISOR_IPC_TIMEOUT_TICKS UINT64_C(250000000)
 #define HIOS_SUPERVISOR_IPC_MAX_POLLS UINT64_C(1000000)
 #define HIOS_SERVICE_REQUEST_LABEL ((seL4_Word)0x48495352u)
@@ -117,6 +117,60 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_SERVICE_VSPACE_SLOT_COUNT HIOS_CHILD_VSPACE_SLOT_COUNT
 #define HIOS_VFS_BLOCK_SHARED_VADDR ((seL4_Word)0x00722000u)
 #define HIOS_VFS_FS_RPC_SHARED_VADDR ((seL4_Word)0x00723000u)
+
+/*
+ * These addresses are temporary mappings in the root task's VSpace.  Keep
+ * them outside the complete root ELF image: mapping a shared frame over an
+ * ELF/BSS page silently aliases and destroys unrelated root globals.
+ */
+extern char _end[];
+
+static int validate_root_mapping_layout(void)
+{
+    const seL4_Word page_size = (seL4_Word)1u << seL4_PageBits;
+    const seL4_Word page_mask = page_size - 1u;
+    const seL4_Word root_mappings[] = {
+        HIOS_SUPERVISOR_SHARED_ROOT_VADDR,
+        HIOS_SERVICE_STAGING_VADDR,
+        HIOS_EXEC_TEST_VADDR,
+        HIOS_EXEC_ALIAS_VADDR,
+        HIOS_EXEC_CHILD_IPC_VADDR,
+        HIOS_DISPLAY_SHARED_ROOT_VADDR,
+        HIOS_BLOCK_TCB_PARENT_SHARED_VADDR
+    };
+    const uintptr_t image_end = (uintptr_t)_end;
+    if (image_end > UINTPTR_MAX - (uintptr_t)page_mask) {
+        puts("HIOS_ROOT_VSPACE_LAYOUT_ERROR image_end_overflow");
+        return -1;
+    }
+    const uintptr_t first_free =
+        (image_end + (uintptr_t)page_mask) & ~(uintptr_t)page_mask;
+
+    for (size_t i = 0u; i < sizeof(root_mappings) / sizeof(root_mappings[0]); ++i) {
+        const uintptr_t address = (uintptr_t)root_mappings[i];
+        if ((root_mappings[i] & page_mask) != 0u ||
+            address < first_free ||
+            address > UINTPTR_MAX - (uintptr_t)page_size) {
+            printf("HIOS_ROOT_VSPACE_LAYOUT_ERROR mapping=0x%" PRIxPTR
+                   " first_free=0x%" PRIxPTR "\\n",
+                   address, first_free);
+            return -1;
+        }
+        for (size_t j = 0u; j < i; ++j) {
+            if (root_mappings[j] == root_mappings[i]) {
+                printf("HIOS_ROOT_VSPACE_LAYOUT_ERROR duplicate=0x%" PRIxPTR
+                       "\\n", address);
+                return -1;
+            }
+        }
+    }
+
+    printf("HIOS_ROOT_VSPACE_LAYOUT_PASS image_end=0x%" PRIxPTR
+           " first_free=0x%" PRIxPTR " reserved_pages=%zu\\n",
+           image_end, first_free,
+           sizeof(root_mappings) / sizeof(root_mappings[0]));
+    return 0;
+}
 
 #ifdef CONFIG_KERNEL_MCS
 #error "Prototype 2 is qualified only for classic non-MCS seL4"
@@ -10853,6 +10907,12 @@ int main(int argc, char *argv[])
         for (;;) {
             seL4_Yield();
         }
+    }
+
+    if (validate_root_mapping_layout() != 0) {
+        puts("HIOS_DIAG_FATAL stage=root_vspace_layout");
+        fflush(stdout);
+        for (;;) seL4_Yield();
     }
 
     puts("HIOS_DIAG_STAGE bootinfo_validation_begin");
