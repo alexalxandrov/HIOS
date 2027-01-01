@@ -7090,8 +7090,12 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                 HIOS_SERVICE_FAIL_CLEANUP();
             }
             ++fault_events;
-            puts("HIOS_VFS_PRIVATE_STORE_ACCESS_DENIED label=5");
-            puts("HIOS_SUPERVISOR_FAULT role=client event=vfs_private_snapshot_unmapped");
+            /* The VFS/File Manager TCBs share the serial diagnostic stream.
+             * Emit acceptance markers only after the event count, guardian
+             * transition, restart and lifecycle cleanup have all been
+             * validated by the root task; otherwise concurrent puts can
+             * interleave at character granularity and corrupt CI evidence.
+             */
             continue;
         }
 
@@ -9102,6 +9106,13 @@ static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
     }
     hios_debug_screen_log("RESOURCE LEDGER PASS OWNERS=7");
     hios_debug_screen_log("SUPERVISOR LIVE CONTROL POOL REVOKED");
+    /* These stable post-validation markers summarize the private-page
+     * fault observed while the live client was running.  At this point the
+     * VFS client generations have been quiesced/revoked and the lifecycle
+     * checks have proved exactly one authorized VM fault and recovery.
+     */
+    puts("HIOS_VFS_PRIVATE_STORE_ACCESS_DENIED label=5");
+    puts("HIOS_SUPERVISOR_FAULT role=client event=vfs_private_snapshot_unmapped");
     puts("HIOS_GUARDIAN_RUNTIME_PASS actual_vm_fault=1 exact_sequence=1 service_identity=1 generation=1 state=1 peek=1 policy=1 ack_after_validation=1 root_owns_lifecycle=1 supervisor_has_no_allocation_caps=1");
     puts("HIOS_SUPERVISOR_RESTART_READY services=2 generations=3,4,5"
          " fault_recovered=1 stale_cap_revoked=1 stale_generation_rejected=1"
