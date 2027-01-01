@@ -7843,9 +7843,19 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                (unsigned)revoke_control_source);
         HIOS_SERVICE_FAIL_CLEANUP();
     }
+    /*
+     * Verify the complete root-side service slot block, but do not emit one
+     * serial line per empty slot. On UEFI/OVMF the 1,137-line audit can consume
+     * the boot acceptance deadline before the final GOP readback checkpoint.
+     * Keep the exhaustive kernel-capability check and report only a mismatch.
+     */
     for (seL4_Word i = 0; i < HIOS_SERVICE_SLOT_BLOCK; i++) {
-        if (require_cap_tag(block + i, HIOS_CAP_TAG_NULL,
-                            "service_slot_after_cleanup") != 0) {
+        const seL4_Uint32 actual = seL4_DebugCapIdentify(block + i);
+        if (actual != HIOS_CAP_TAG_NULL) {
+            printf("HIOS_CAP_TAG label=service_slot_after_cleanup"
+                   " slot=%" PRIuPTR " expected=%" PRIu32 " actual=%" PRIu32 "\n",
+                   (uintptr_t)(block + i), (uint32_t)HIOS_CAP_TAG_NULL,
+                   (uint32_t)actual);
             puts("HIOS_SERVICE_ERROR root_slot_leaked");
             fflush(stdout);
             HIOS_SERVICE_FAIL_CLEANUP();
