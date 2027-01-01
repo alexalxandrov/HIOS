@@ -6763,45 +6763,29 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                         command_opcode = HIOS_FILE_MANAGER_COMMAND_REFRESH;
                         file_manager_automated_stage = 1u;
                     } else if (file_manager_automated_stage == 2u) {
-                        bool unique_pair_found = false;
-                        for (unsigned suffix = 0u; suffix < 16u; ++suffix) {
-                            const int file_written = snprintf(
-                                file_name, sizeof(file_name),
-                                "hios-fm-ci-%u.tmp", suffix);
-                            const int renamed_written = snprintf(
-                                renamed_name, sizeof(renamed_name),
-                                "hios-fm-ci-renamed-%u.tmp", suffix);
-                            if (file_written <= 0 || renamed_written <= 0 ||
-                                (size_t)file_written >= sizeof(file_name) ||
-                                (size_t)renamed_written >= sizeof(renamed_name))
-                                HIOS_SERVICE_FAIL_CLEANUP();
-                            const size_t candidate_length = (size_t)file_written;
-                            const size_t renamed_length = (size_t)renamed_written;
-                            bool collision = false;
-                            for (uint32_t entry = 0u;
-                                 entry < file_manager_snapshot.entry_count; ++entry) {
-                                const hios_file_manager_snapshot_entry_t *candidate =
-                                    &file_manager_snapshot.entries[entry];
-                                if ((candidate->name_length == candidate_length &&
-                                     memcmp(candidate->name, file_name,
-                                            candidate_length) == 0) ||
-                                    (candidate->name_length == renamed_length &&
-                                     memcmp(candidate->name, renamed_name,
-                                            renamed_length) == 0)) {
-                                    collision = true;
-                                    break;
-                                }
-                            }
-                            if (!collision) {
-                                unique_pair_found = true;
-                                break;
-                            }
-                        }
-                        if (!unique_pair_found) {
-                            puts("HIOS_FILE_MANAGER_ERROR no_unique_ci_names");
+                        /* The disposable QEMU volume is freshly seeded for
+                         * each cold boot. Include the monotonic clock in the
+                         * smoke path so repeated CI attempts never collide
+                         * with a stale root entry left by an earlier run.
+                         */
+                        const uint64_t ci_nonce = hios_input_now_ns();
+                        const int file_written = snprintf(
+                            file_name, sizeof(file_name),
+                            "hios-ci-%016" PRIx64 ".tmp", ci_nonce);
+                        const int renamed_written = snprintf(
+                            renamed_name, sizeof(renamed_name),
+                            "hios-ci-renamed-%016" PRIx64 ".tmp", ci_nonce);
+                        if (file_written <= 0 || renamed_written <= 0 ||
+                            (size_t)file_written >= sizeof(file_name) ||
+                            (size_t)renamed_written >= sizeof(renamed_name)) {
+                            puts("HIOS_FILE_MANAGER_ERROR ci_path_format");
                             HIOS_SERVICE_FAIL_CLEANUP();
                         }
-                        const size_t name_length = strlen(file_name);
+                        printf("HIOS_FILE_MANAGER_CI_PATH nonce=%016" PRIx64
+                               " create=%s rename=%s entries=%" PRIu32 "\n",
+                               ci_nonce, file_name, renamed_name,
+                               file_manager_snapshot.entry_count);
+                        const size_t name_length = (size_t)file_written;
                         command_payload[0] = (uint8_t)name_length;
                         memcpy(command_payload + 1u, file_name, name_length);
                         memcpy(command_payload + 1u + name_length,
