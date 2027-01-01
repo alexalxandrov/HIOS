@@ -6834,7 +6834,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                 if (!file_manager_command_timed_out) {
                     const uint64_t response_sequence = __atomic_load_n(
                         &file_manager_mailbox->response_sequence, __ATOMIC_ACQUIRE);
-                        if (response_sequence == file_manager_pending_sequence) {
+                    if (response_sequence == file_manager_pending_sequence) {
                         __atomic_thread_fence(__ATOMIC_ACQUIRE);
                         if (file_manager_mailbox->magic !=
                                 HIOS_FILE_MANAGER_COMMAND_MAGIC ||
