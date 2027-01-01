@@ -403,9 +403,10 @@ static int hios_file_manager_handle_command(
                 mailbox->fs_status = fs;
                 return -1;
             }
-            uint8_t read_buffer[HIOS_FILE_MANAGER_COMMAND_PAYLOAD_BYTES];
-            size_t wanted = node.size > sizeof(read_buffer)
-                ? sizeof(read_buffer) : (size_t)node.size;
+            uint8_t *read_buffer =
+                (uint8_t *)(uintptr_t)mailbox->payload;
+            size_t wanted = node.size > HIOS_FILE_MANAGER_COMMAND_PAYLOAD_BYTES
+                ? HIOS_FILE_MANAGER_COMMAND_PAYLOAD_BYTES : (size_t)node.size;
             size_t received = 0u;
             if (wanted != 0u) {
                 rpc = hios_vfs_rpc_client_read(
@@ -425,9 +426,7 @@ static int hios_file_manager_handle_command(
                 mailbox->fs_status = fs;
                 return -1;
             }
-            memcpy((void *)(uintptr_t)mailbox->payload, read_buffer, received);
             mailbox->bytes_transferred = (uint32_t)received;
-            memset(read_buffer, 0, sizeof(read_buffer));
             return 0;
         }
 
@@ -435,8 +434,6 @@ static int hios_file_manager_handle_command(
             if (payload_length == 0u ||
                 entry->node_type != HIOS_FILE_MANAGER_NODE_REGULAR)
                 goto bad_command;
-            uint8_t data[HIOS_FILE_MANAGER_COMMAND_PAYLOAD_BYTES];
-            memcpy(data, payload, payload_length);
             hios_vfs_status_t fs = HIOS_VFS_IO_ERROR;
             hios_vfs_rpc_status_t rpc = HIOS_VFS_RPC_OK;
             hios_vfs_rpc_file_t file = 0u;
@@ -447,12 +444,12 @@ static int hios_file_manager_handle_command(
             if (rpc != HIOS_VFS_RPC_OK || fs != HIOS_VFS_OK) {
                 mailbox->rpc_status = rpc;
                 mailbox->fs_status = fs;
-                memset(data, 0, sizeof(data));
                 return -1;
             }
             uint64_t new_size = 0u;
             rpc = hios_vfs_rpc_client_write(
-                client, file, data, payload_length, &new_size, &fs);
+                client, file, payload_length == 0u ? NULL : payload,
+                payload_length, &new_size, &fs);
             if (rpc == HIOS_VFS_RPC_OK && fs == HIOS_VFS_OK &&
                 new_size != payload_length)
                 fs = HIOS_VFS_IO_ERROR;
@@ -464,7 +461,6 @@ static int hios_file_manager_handle_command(
                 rpc = close_rpc;
                 fs = close_fs;
             }
-            memset(data, 0, sizeof(data));
             if (rpc != HIOS_VFS_RPC_OK || fs != HIOS_VFS_OK) {
                 mailbox->rpc_status = rpc;
                 mailbox->fs_status = fs;
