@@ -53,7 +53,7 @@ static hios_fs_service_proxy_t hios_vfs_service_fs_proxy;
 
 static void hios_vfs_debug_marker(const char *text)
 {
-    while (*text != '\\0') seL4_DebugPutChar(*text++);
+    while (*text != '\0') seL4_DebugPutChar(*text++);
 }
 
 static hios_vfs_status_t hios_vfs_fixture_stat(
