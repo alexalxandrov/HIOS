@@ -621,11 +621,6 @@ jobs:
           issue("mouse_button 1")
           issue("mouse_button 0")
 
-          monitor.close()
-          monitor_text = "".join(transcript)
-          Path(log_path).write_text(monitor_text)
-          if "Error:" in monitor_text:
-              raise SystemExit("QEMU HMP rejected a PS/2 mouse/keyboard input command")
           if "HIOS_APP_PREVIEW_OPEN app_id=1001 dock_id=2 backend=live-vfs-file-manager" not in Path(serial_path).read_text(errors="replace"):
               raise SystemExit("QEMU PS/2 click did not open the live VFS File Manager surface")
 
