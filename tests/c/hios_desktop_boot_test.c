@@ -224,6 +224,47 @@ int main(void)
     dispatch_key(0x28u); /* Enter on a regular file selects; it does not dispatch READ. */
     assert(hios_desktop_boot_take_file_manager_action(&files_action) == 0);
 
+    dispatch_key(0x3du); /* F4: read the selected regular file. */
+    assert(hios_desktop_boot_take_file_manager_action(&files_action) == 1);
+    assert(files_action.opcode == HIOS_DESKTOP_FILE_MANAGER_ACTION_READ);
+    assert(files_action.selected_index == 0u);
+    assert(files_action.payload_length == 0u);
+    assert(hios_desktop_boot_take_file_manager_action(&files_action) == 0);
+
+    dispatch_key(0x11u); /* N: create a new file with bounded starter contents. */
+    assert(hios_desktop_boot_take_file_manager_action(&files_action) == 1);
+    assert(files_action.opcode == HIOS_DESKTOP_FILE_MANAGER_ACTION_CREATE);
+    assert(files_action.payload_length > 1u);
+    assert(files_action.payload[0] == 7u);
+    assert(memcmp(files_action.payload + 1u, "new.txt", 7u) == 0);
+    assert(hios_desktop_boot_take_file_manager_action(&files_action) == 0);
+
+    dispatch_key(0x16u); /* S: replace the selected regular file contents. */
+    assert(hios_desktop_boot_take_file_manager_action(&files_action) == 1);
+    assert(files_action.opcode == HIOS_DESKTOP_FILE_MANAGER_ACTION_WRITE);
+    assert(files_action.payload_length != 0u);
+    assert(hios_desktop_boot_take_file_manager_action(&files_action) == 0);
+
+    dispatch_key(0x15u); /* R: rename the selected entry. */
+    assert(hios_desktop_boot_take_file_manager_action(&files_action) == 1);
+    assert(files_action.opcode == HIOS_DESKTOP_FILE_MANAGER_ACTION_RENAME);
+    assert(files_action.payload[0] == 11u);
+    assert(memcmp(files_action.payload + 1u, "renamed.txt", 11u) == 0);
+    assert(hios_desktop_boot_take_file_manager_action(&files_action) == 0);
+
+    dispatch_key(0x4cu); /* Delete: remove the selected file/directory. */
+    assert(hios_desktop_boot_take_file_manager_action(&files_action) == 1);
+    assert(files_action.opcode == HIOS_DESKTOP_FILE_MANAGER_ACTION_DELETE);
+    assert(files_action.selected_index == 0u);
+    assert(hios_desktop_boot_take_file_manager_action(&files_action) == 0);
+
+    dispatch_key(0x10u); /* M: create a directory. */
+    assert(hios_desktop_boot_take_file_manager_action(&files_action) == 1);
+    assert(files_action.opcode == HIOS_DESKTOP_FILE_MANAGER_ACTION_MKDIR);
+    assert(files_action.payload[0] == 6u);
+    assert(memcmp(files_action.payload + 1u, "newdir", 6u) == 0);
+    assert(hios_desktop_boot_take_file_manager_action(&files_action) == 0);
+
     dispatch_key(0x2au); /* Backspace: navigate to parent. */
     assert(hios_desktop_boot_take_file_manager_action(&files_action) == 1);
     assert(files_action.opcode == HIOS_DESKTOP_FILE_MANAGER_ACTION_PARENT);
