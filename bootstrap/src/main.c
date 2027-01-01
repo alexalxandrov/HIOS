@@ -6782,9 +6782,22 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                             HIOS_SERVICE_FAIL_CLEANUP();
                         }
                         printf("HIOS_FILE_MANAGER_CI_PATH nonce=%016" PRIx64
-                               " create=%s rename=%s entries=%" PRIu32 "\n",
+                               " create=%s rename=%s entries=%" PRIu32
+                               " directory=%s path_length=%" PRIu32 "\n",
                                ci_nonce, file_name, renamed_name,
-                               file_manager_snapshot.entry_count);
+                               file_manager_snapshot.entry_count,
+                               file_manager_snapshot.current_path,
+                               file_manager_snapshot.path_length);
+                        for (uint32_t entry = 0u;
+                             entry < file_manager_snapshot.entry_count; ++entry) {
+                            const hios_file_manager_snapshot_entry_t *existing =
+                                &file_manager_snapshot.entries[entry];
+                            printf("HIOS_FILE_MANAGER_CI_EXISTING index=%" PRIu32
+                                   " name=%.*s length=%u type=%u\n",
+                                   entry, (int)existing->name_length,
+                                   existing->name, (unsigned)existing->name_length,
+                                   (unsigned)existing->node_type);
+                        }
                         const size_t name_length = (size_t)file_written;
                         command_payload[0] = (uint8_t)name_length;
                         memcpy(command_payload + 1u, file_name, name_length);
