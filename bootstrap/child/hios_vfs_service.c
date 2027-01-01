@@ -611,17 +611,17 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
         __asm__ volatile("mfence" ::: "memory");
         const uint32_t request_opcode = page->request.opcode;
         if (request_opcode == HIOS_VFS_RPC_OP_OPEN)
-            hios_vfs_debug_marker("HIOS_VFS_OPEN_BEGIN\\n");
+            hios_vfs_debug_marker("HIOS_VFS_OPEN_BEGIN\n");
         else if (request_opcode == HIOS_VFS_RPC_OP_WRITE)
-            hios_vfs_debug_marker("HIOS_VFS_WRITE_BEGIN\\n");
+            hios_vfs_debug_marker("HIOS_VFS_WRITE_BEGIN\n");
         if (hios_vfs_service_sessions_dispatch(
                 sessions, (uint64_t)badge) !=
                 HIOS_VFS_SERVICE_SESSION_OK)
             hios_vfs_service_fail(shared[0], -1014);
         if (request_opcode == HIOS_VFS_RPC_OP_OPEN)
-            hios_vfs_debug_marker("HIOS_VFS_OPEN_END\\n");
+            hios_vfs_debug_marker("HIOS_VFS_OPEN_END\n");
         else if (request_opcode == HIOS_VFS_RPC_OP_WRITE)
-            hios_vfs_debug_marker("HIOS_VFS_WRITE_END\\n");
+            hios_vfs_debug_marker("HIOS_VFS_WRITE_END\n");
         const hios_vfs_rpc_status_t rpc_status =
             (hios_vfs_rpc_status_t)page->transport_status;
         if (rpc_status > HIOS_VFS_RPC_OK ||
