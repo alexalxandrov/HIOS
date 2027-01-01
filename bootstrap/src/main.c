@@ -2445,6 +2445,10 @@ static int run_retype_experiment(const seL4_BootInfo *bootinfo, seL4_CPtr *endpo
         return -1;
     }
 
+    printf("HIOS_CAP_AUDIT_OK label=created_endpoint slot=%" PRIuPTR
+           " tag=%" PRIu32 "\n",
+           (uintptr_t)destination, (uint32_t)HIOS_CAP_TAG_ENDPOINT);
+
     /* The destination is now occupied. Retype into the source's own CNode
      * slot must fail before untyped freeIndex handling and leave both caps
      * intact. This does not allocate a second object.
