@@ -817,9 +817,7 @@ static hios_vfs_status_t hios_fs_rpc_dispatch(hios_fs_rpc_shared_page_t *p)
  case HIOS_FS_RPC_OP_MKDIR:
   s=o->mkdir?o->mkdir(c,path,p->path_length):HIOS_VFS_UNSUPPORTED;break;
  case HIOS_FS_RPC_OP_WRITE:
-  hios_fs_debug_marker("HIOS_FS_RPC_WRITE_BEGIN");
-  s=o->write?o->write(c,path,p->path_length,p->data,p->data_length):HIOS_VFS_UNSUPPORTED;
-  hios_fs_debug_marker("HIOS_FS_RPC_WRITE_END");break;
+  s=o->write?o->write(c,path,p->path_length,p->data,p->data_length):HIOS_VFS_UNSUPPORTED;break;
  case HIOS_FS_RPC_OP_APPEND:
   s=o->append?o->append(c,path,p->path_length,p->data,p->data_length):HIOS_VFS_UNSUPPORTED;break;
  case HIOS_FS_RPC_OP_TRUNCATE:
