@@ -170,15 +170,20 @@ def verify(data: bytes) -> dict[str, int | bool]:
     owner = covering[0]
     file_start = owner.offset + (start - owner.vaddr)
     file_end = file_start + (end - start)
+    physical_start = owner.paddr + (start - owner.vaddr)
+    physical_end = physical_start + (end - start)
 
     for seg in segments:
         if (seg.flags & PF_W) == 0:
             continue
         virtual_overlap = start < seg.vaddr + seg.memsz and seg.vaddr < end
         file_overlap = file_start < seg.offset + seg.filesz and seg.offset < file_end
-        physical_start = seg.paddr
-        physical_end = seg.paddr + seg.memsz
-        physical_overlap = start < physical_end and physical_start < end
+        segment_physical_start = seg.paddr
+        segment_physical_end = seg.paddr + seg.memsz
+        physical_overlap = (
+            physical_start < segment_physical_end and
+            segment_physical_start < physical_end
+        )
         if virtual_overlap or file_overlap or physical_overlap:
             raise ValueError("embedded-child bytes have a writable PT_LOAD alias")
 
