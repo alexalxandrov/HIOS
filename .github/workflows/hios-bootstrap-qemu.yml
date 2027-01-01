@@ -267,6 +267,7 @@ jobs:
             -DKernelMaxNumNodes=1 \
             -DKernelMaxNumBootinfoUntypedCaps=230 \
             -DHIOS_CHILD_DEBUG_PROFILE=ON \
+            -DHIOS_FILE_MANAGER_AUTOMATED_TEST=ON \
             -DHIOS_ALLOW_NONINVARIANT_TSC_TEST_ONLY=ON \
             -C ../projects/sel4-tutorials/settings.cmake \
             ../HIOS
@@ -492,6 +493,23 @@ jobs:
             'HIOS_FILE_MANAGER_APP_STARTED isolated_tcb=1 own_vfs_session=1'
             'HIOS_FILE_MANAGER_VFS_LIST_PASS entries='
             'HIOS_FILE_MANAGER_SNAPSHOT_PASS app_id='
+            'HIOS_FILE_MANAGER_COMMAND_CHANNEL_ACTIVE mailbox=shared-page-tail sequence=single-flight identity=app-instance-generation app_vfs_session=live root_gop=exclusive'
+            'HIOS_FILE_MANAGER_COMMAND_SENT opcode=1 sequence=1'
+            'HIOS_FILE_MANAGER_COMMAND_PASS opcode=1 sequence=1'
+            'HIOS_FILE_MANAGER_COMMAND_SENT opcode=6 sequence=2'
+            'HIOS_FILE_MANAGER_COMMAND_PASS opcode=6 sequence=2'
+            'HIOS_FILE_MANAGER_COMMAND_SENT opcode=7 sequence=3'
+            'HIOS_FILE_MANAGER_COMMAND_PASS opcode=7 sequence=3'
+            'HIOS_FILE_MANAGER_COMMAND_SENT opcode=4 sequence=4'
+            'HIOS_FILE_MANAGER_READBACK_PASS bytes=21'
+            'HIOS_FILE_MANAGER_COMMAND_PASS opcode=4 sequence=4'
+            'HIOS_FILE_MANAGER_COMMAND_SENT opcode=8 sequence=5'
+            'HIOS_FILE_MANAGER_COMMAND_PASS opcode=8 sequence=5'
+            'HIOS_FILE_MANAGER_COMMAND_SENT opcode=9 sequence=6'
+            'HIOS_FILE_MANAGER_COMMAND_PASS opcode=9 sequence=6'
+            'HIOS_FILE_MANAGER_RW_ROUNDTRIP_PASS create=1 write=1 read=1 rename=1 delete=1 sync=4'
+            'HIOS_FILE_MANAGER_COMMAND_SENT opcode=5 sequence=7'
+            'HIOS_FILE_MANAGER_COMMAND_PASS opcode=5 sequence=7'
             'HIOS_DESKTOP_FILES_LIVE snapshot_valid=1 root_mediated_display=1'
             'HIOS_RESOURCE_QUOTAS_READY owners=8 services=7 rx_pages='
             'HIOS_DISPLAY_SERVICE_SOURCE_DOMAIN'
@@ -734,6 +752,7 @@ jobs:
               -DKernelMaxNumNodes=1 \
               -DKernelMaxNumBootinfoUntypedCaps=230 \
             -DHIOS_CHILD_DEBUG_PROFILE=ON \
+              -DHIOS_FILE_MANAGER_AUTOMATED_TEST=ON \
               -DHIOS_ALLOW_NONINVARIANT_TSC_TEST_ONLY=ON \
               "$@" \
               -C "$WORKSPACE/projects/sel4-tutorials/settings.cmake" \
