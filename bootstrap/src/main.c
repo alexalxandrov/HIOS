@@ -6751,7 +6751,13 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                             const uint8_t *read_data =
                                 (const uint8_t *)(uintptr_t)
                                     file_manager_mailbox->payload;
-                            if (hios_desktop_boot_set_file_manager_preview(
+                            /* The automated non-interactive acceptance path
+                             * validates the bytes below; it has no visible preview
+                             * surface to update. Only require renderer acceptance
+                             * when the interactive desktop is actually active.
+                             */
+                            if (hios_desktop_interactive_ready &&
+                                hios_desktop_boot_set_file_manager_preview(
                                     read_data, response_bytes) != 0) {
                                 puts("HIOS_FILE_MANAGER_ERROR read_preview");
                                 HIOS_SERVICE_FAIL_CLEANUP();
