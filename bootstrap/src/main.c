@@ -6788,6 +6788,11 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     bool file_manager_shared_page_mapped = false;
     bool file_manager_ready = false;
     bool file_manager_command_pending = false;
+    /*
+     * A mailbox timeout is not a shortcut around lifecycle teardown. Stop
+     * dispatch, drain the monitor stream, then let the common PM/VFS path
+     * quiesce the exact instances and revoke their sessions before reclaim.
+     */
     bool file_manager_command_timed_out = false;
     const bool file_manager_auto_exit =
         HIOS_FILE_MANAGER_AUTOMATED_TEST != 0 || expect_private_fault ||
