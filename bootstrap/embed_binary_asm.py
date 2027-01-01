@@ -58,7 +58,7 @@ def main() -> int:
 
     escaped = str(snapshot).replace("\\", "\\\\").replace('"', '\\"')
     output.write_text(
-        '.section .rodata.hios_child_payload,"a",@progbits\n'
+        '.section .text.hios_child_payload,"a",@progbits\n'
         '.balign 16\n'
         '.global hios_child_payload_elf_start\n'
         '.type hios_child_payload_elf_start,@object\n'
