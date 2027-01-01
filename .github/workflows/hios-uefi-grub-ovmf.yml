@@ -628,7 +628,38 @@ jobs:
               raise SystemExit("QEMU HMP rejected a PS/2 mouse/keyboard input command")
           if "HIOS_APP_PREVIEW_OPEN app_id=1001 dock_id=2 backend=live-vfs-file-manager" not in Path(serial_path).read_text(errors="replace"):
               raise SystemExit("QEMU PS/2 click did not open the live VFS File Manager surface")
-          print(f"QEMU HMP selected PS/2 Mouse #{mouse.group(1)}, injected keyboard A, pointer motion/left-click, and clicked the Files Dock icon.")
+
+          # The live app must still be serving the exact PM generation after
+          # the UI has been opened. Refresh through the real keyboard route,
+          # wait for its VFS response, then request orderly app exit.
+          issue("sendkey f5")
+          refresh_deadline = time.monotonic() + 8.0
+          while time.monotonic() < refresh_deadline:
+              serial = Path(serial_path).read_text(errors="replace")
+              if "HIOS_FILE_MANAGER_COMMAND_PASS opcode=1 sequence=7" in serial:
+                  break
+              if "HIOS_FILE_MANAGER_ERROR" in serial:
+                  raise SystemExit("HIOS File Manager reported an error during live UI refresh")
+              time.sleep(0.05)
+          else:
+              raise SystemExit("PS/2 F5 did not reach the live File Manager command channel")
+          issue("sendkey esc")
+          exit_deadline = time.monotonic() + 8.0
+          while time.monotonic() < exit_deadline:
+              serial = Path(serial_path).read_text(errors="replace")
+              if "HIOS_FILE_MANAGER_COMMAND_PASS opcode=5 sequence=8" in serial:
+                  break
+              if "HIOS_FILE_MANAGER_ERROR" in serial:
+                  raise SystemExit("HIOS File Manager reported an error during live UI exit")
+              time.sleep(0.05)
+          else:
+              raise SystemExit("PS/2 Escape did not complete the File Manager session")
+          monitor.close()
+          monitor_text = "".join(transcript)
+          Path(log_path).write_text(monitor_text)
+          if "Error:" in monitor_text:
+              raise SystemExit("QEMU HMP rejected a PS/2 mouse/keyboard input command")
+          print(f"QEMU HMP selected PS/2 Mouse #{mouse.group(1)}, injected keyboard A, opened the Files Dock icon, refreshed through the live VFS channel, and exited the app.")
           PY
 
             input_deadline=$((SECONDS + 5))
