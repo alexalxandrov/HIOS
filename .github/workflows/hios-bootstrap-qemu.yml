@@ -629,10 +629,17 @@ jobs:
                 exit 1
               fi
             done
+            rx_pages="$(sed -n 's/.*rx_pages=\([0-9][0-9]*\).*/\1/p' "$RUNNER_TEMP/hios-child-elf-evidence/validation.txt" | head -n 1)"
+            if [[ -z "$rx_pages" || "$rx_pages" -lt 1 || "$rx_pages" -gt 27 ]]; then
+              echo "Could not resolve validated PM child RX page count: ${rx_pages:-missing}"
+              exit 1
+            fi
             frame_allocation_count="$(grep -F -c 'HIOS_PM_ALLOCATION_COMMITTED instance=1 generation=1 kind=2 amount=1 object=' "$serial_log" || true)"
             page_table_allocation_count="$(grep -F -c 'HIOS_PM_ALLOCATION_COMMITTED instance=1 generation=1 kind=4 amount=1 object=' "$serial_log" || true)"
-            if [[ "$frame_allocation_count" -lt 7 || "$page_table_allocation_count" -lt 4 ]]; then
-              echo "PM resource allocation accounting incomplete: frames=$frame_allocation_count page_tables=$page_table_allocation_count"
+            expected_frame_allocations=$((rx_pages + 6))
+            echo "PM per-instance allocation ledger: rx_pages=$rx_pages expected_frames=$expected_frame_allocations actual_frames=$frame_allocation_count page_tables=$page_table_allocation_count"
+            if [[ "$frame_allocation_count" -lt "$expected_frame_allocations" || "$page_table_allocation_count" -lt 4 ]]; then
+              echo "PM resource allocation accounting incomplete: expected_frames=$expected_frame_allocations actual_frames=$frame_allocation_count page_tables=$page_table_allocation_count"
               exit 1
             fi
             if ! grep -Eq 'HIOS_SUPERVISOR_EVENT type=vm_fault .*addr=0x640000 prefetch=0' "$serial_log"; then
