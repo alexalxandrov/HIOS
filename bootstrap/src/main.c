@@ -3240,13 +3240,19 @@ static int retype_service_object(seL4_CPtr source, seL4_Word object_type,
         : seL4_Untyped_Retype(
             source, object_type, size_bits, seL4_CapInitThreadCNode,
             0, 0, destination, 1);
-    printf("HIOS_SERVICE_RETYPE name=%s slot=%" PRIuPTR
-           " size_bits=%" PRIuPTR " result=%u\n",
-           name, (uintptr_t)destination, (uintptr_t)size_bits, (unsigned)result);
-    if (result != seL4_NoError ||
-        seL4_DebugCapIdentify(destination) == HIOS_CAP_TAG_NULL) {
-        printf("HIOS_SERVICE_ERROR retype_failed name=%s result=%u\n",
-               name, (unsigned)result);
+    const seL4_Word cap_tag = seL4_DebugCapIdentify(destination);
+    if (result != seL4_NoError || cap_tag == HIOS_CAP_TAG_NULL) {
+        /*
+         * Successful retypes are accounted for by the service-level READY
+         * summaries. Keep the serial channel bounded: per-object success
+         * lines can overwhelm UEFI/OVMF serial output during large scans.
+         * Preserve full failure evidence, including a successful kernel
+         * retype whose destination cap cannot be identified.
+         */
+        printf("HIOS_SERVICE_ERROR retype_failed name=%s slot=%" PRIuPTR
+               " size_bits=%" PRIuPTR " result=%u cap_tag=%" PRIuPTR "\n",
+               name, (uintptr_t)destination, (uintptr_t)size_bits,
+               (unsigned)result, (uintptr_t)cap_tag);
         return -1;
     }
     return 0;
