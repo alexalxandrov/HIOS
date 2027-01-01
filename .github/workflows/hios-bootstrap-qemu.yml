@@ -312,10 +312,16 @@ jobs:
             readelf -W -h -l -S -r "$elf" > "$OUT/$name.readelf.txt"
             file "$elf" >> "$OUT/report.txt"
           done
+          # The embedded child image is the executable source for a later
+          # isolated TCB. Verify the exact linked symbol range, not merely its
+          # build-time digest, resides in a readable non-writable PT_LOAD.
+          python3 "$GITHUB_WORKSPACE/tools/verify_hios_child_payload_immutability.py" \
+            "$ROOT_ELF" | tee "$OUT/child-payload-immutability.txt"
           (
             cd "$OUT"
             sha256sum hios-bootstrap-image-x86_64-pc99 hios-bootstrap.elf \
-              hios-bootstrap.elf.readelf.txt kernel.elf kernel.elf.readelf.txt > SHA256SUMS
+              hios-bootstrap.elf.readelf.txt child-payload-immutability.txt \
+              kernel.elf kernel.elf.readelf.txt > SHA256SUMS
             sha256sum --check SHA256SUMS
           )
           {
