@@ -421,7 +421,7 @@ static int hios_file_manager_handle_command(
                 fs = close_fs;
             }
             if (rpc != HIOS_VFS_RPC_OK || fs != HIOS_VFS_OK ||
-                received > sizeof(read_buffer)) {
+                received > HIOS_FILE_MANAGER_COMMAND_PAYLOAD_BYTES) {
                 mailbox->rpc_status = rpc;
                 mailbox->fs_status = fs;
                 return -1;
