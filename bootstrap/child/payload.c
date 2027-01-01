@@ -437,13 +437,7 @@ static int hios_file_manager_handle_command(
             uint8_t data[HIOS_FILE_MANAGER_COMMAND_PAYLOAD_BYTES];
             memcpy(data, payload, payload_length);
             hios_vfs_status_t fs = HIOS_VFS_IO_ERROR;
-            hios_vfs_rpc_status_t rpc = hios_vfs_rpc_client_truncate(
-                client, selected, selected_length, 0u, &fs);
-            if (rpc != HIOS_VFS_RPC_OK || fs != HIOS_VFS_OK) {
-                mailbox->rpc_status = rpc;
-                mailbox->fs_status = fs;
-                return -1;
-            }
+            hios_vfs_rpc_status_t rpc = HIOS_VFS_RPC_OK;
             hios_vfs_rpc_file_t file = 0u;
             hios_vfs_node_t node = {0};
             rpc = hios_vfs_rpc_client_open(
