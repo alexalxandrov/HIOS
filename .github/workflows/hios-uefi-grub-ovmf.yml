@@ -641,7 +641,7 @@ jobs:
                          for line in delta):
                       for line in delta:
                           match = re.search(
-                              rf"HIOS_FILE_MANAGER_COMMAND_SENT opcode={opcode} sequence=(\\d+)",
+                              rf"HIOS_FILE_MANAGER_COMMAND_SENT opcode={opcode} sequence=(\d+)",
                               line,
                           )
                           if match:
