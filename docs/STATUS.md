@@ -1,8 +1,12 @@
 ## 2027-01-01 — PM-5 D4 VFS incarnation advance gate — HOST-TESTED / LIVE RESTART OPEN
 
-The PM↔VFS binding ledger now stamps every prepared binding with its owning VFS service incarnation. The service incarnation can advance monotonically only after all bindings have passed ordered teardown and are EMPTY or permanently RETIRED. The host regression rejects advancement while an old binding remains QUIESCED, accepts it only after service-death fencing plus endpoint/page cleanup and PM reclamation, rejects replay of the old incarnation, and verifies that the replacement binding carries incarnation 2.
+The PM↔VFS binding ledger now stamps every prepared binding with its owning VFS service incarnation. The service incarnation can advance monotonically only after all bindings have passed ordered teardown and are EMPTY or permanently RETIRED. The host regression rejects advancement while an old binding remains QUIESCED, accepts it only after service-death fencing plus endpoint/page cleanup and PM reclamation, rejects replay of the old incarnation, rejects output aliasing and generation overflow, and verifies that the replacement binding carries incarnation 2. Live records must match the current incarnation exactly.
 
-This is a control-plane generation barrier only. It does not recreate the live seL4 VFS TCB/CNode/VSpace, rebind FS/Block backend sessions, remap child pages or resume clients. D4's host contract is in place; live service recreation remains open under PM-5. Exact-head CI is pending.
+- Implementation commits: a901ace (ledger/API), ed215e6 (incarnation validation and advance gate), bc21337 (service-death restart test), be03071 (exact-incarnation validation), ec2c859 (alias and overflow regressions).
+- Exact-head Process Manager run [#53208791842](https://github.com/alexalxandrov/HIOS/actions/runs/53208791842) **PASS**, strict warnings and ASan/UBSan. The binding suite emitted `incarnation_advance_gated=1 stale_incarnation_rejected=1` and passed 1390 checks.
+- The Storage/Graphics/refinement runs on the immediately preceding code head be03071 were still being qualified; exact-head QEMU/OVMF for ec2c859 has not yet passed.
+
+This is a control-plane generation barrier only. It does not recreate the live seL4 VFS TCB/CNode/VSpace, rebind FS/Block backend sessions, remap child pages or resume clients. D4's host contract is in place; live service recreation remains open under PM-5.
 
 ## 2027-01-01 — PM-5 D3 live VFS fault routing — IMPLEMENTED / CI PENDING
 
