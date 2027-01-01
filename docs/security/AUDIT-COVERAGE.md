@@ -26,12 +26,21 @@ The project owner assigned ChatGPT GPT-6 as the available reviewer. This is an A
 
 ### Current finding disposition
 
-- **OPEN:** HIOS-AUDIT-IPC-001 (P2), HIOS-AUDIT-SOURCE-001 (P2), HIOS-FS10-PM-002 and PM-003 (P2).
+- **OPEN:** HIOS-AUDIT-IPC-001 (P2), HIOS-AUDIT-SOURCE-001 (P2), and HIOS-FS10-PM-003 (P2). PM-002 is remediated/retested for the fixed embedded child-image launch path; see the post-baseline delta below.
 - **REMEDIATED / RETESTED:** HIOS-FS10-PM-001 (external source-registry mutation path; PR #168; strict C11 + ASan/UBSan #53013984639, Python #53013984648, QEMU #53013984666, OVMF #53013984665); HIOS-FS10-PM-004 (bounded metadata-manager concurrency; PR #166; strict C11 and ASan/UBSan contention workflows #53012316737 and #53012357250).
 - **REMEDIATED / RETESTED for the bounded issue only:** HIOS-FS10-PM-005 (PR #151), HIOS-FS10-SUP-001 (PR #149), and HIOS-AUDIT-DOC-002 (documentation consistency correction).
 - No finding is owner-dispositioned. No file is marked `AUDIT COMPLETE`; FS-10 remains **OPEN**.
 - PR #134's asynchronous VFS transport remains a draft/unmerged change and is not credited as remediation of IPC-001. At its latest inspected head, QEMU, Storage Host Core, Python and hosted-refinement workflows passed; UEFI/OVMF was cancelled, so exact-head boot qualification is incomplete.
 - This work is an owner-directed AI-assisted self-review, not an independent third-party audit, certification or formal verification. No physical Target 001 qualification is claimed.
+ 
+## 2027-01-01 — post-baseline PM-002 remediation delta
+
+- PR #178 merged to main as `0901e6ed48b5ec06215045d6dd18e4fb1a9fea04`; exact functional head `adeb8764d598f32effc5e995276b51f73917eaa2`.
+- Exact-head host tests #53128350120, QEMU #53128350135 and UEFI/OVMF #53128350128 all passed. The QEMU root-ELF artifact records `HIOS_CHILD_PAYLOAD_IMMUTABLE_PASS bytes=674192 start=0x451ef0 end=0x4f6880 pt_loads=3 owner_flags=5 owner_executable=1 writable_aliases=0`.
+- Complete post-remediation source reads: `bootstrap/embed_binary_asm.py` (blob `53c945f175f70fea96268d40e908f62b9434e88c`, 95 lines), `tools/verify_hios_child_payload_immutability.py` (blob `9ed746043e55cedbe0653f2c84466be0418e2fd3`, 222 lines), and `tests/test_hios_child_payload_immutable.py` (blob `c0cb34193b2151b9682093d12e821ae29e81a4e8`, 114 lines): 3 files / 431 lines. The QEMU workflow change was inspected as a targeted exact-head delta at blob `d1ee9a6c8a474eba04f399c413339bf42b557d73`; the 934-line workflow was not fully re-reviewed here and remains outside complete-file coverage.
+- Do not add these post-baseline files to the immutable 273-file denominator or inflate the 56-file / 14,887-line baseline complete-read count. Baseline coverage remains 56 complete files, 6 partial files and 211 files with no baseline review.
+- PM-002 is remediated/retested for the fixed embedded child-image launch path. PM-003, IPC-001 and SOURCE-001 remain OPEN. PM-003 PR #179 is a draft bounded to PM-2 VSpaceProbe; service-role VFS allocations and the PM-4 application lifecycle still need instance/generation-coupled accounting. IPC-001 remains open because synchronous calls still exist in the FS/Block path; PR #134 is a bounded, unmerged transport prototype. SOURCE-001 still needs an owner-approved independent seL4 release-signing trust anchor and full toolchain provenance.
+- FS-10 remains OPEN. No file is marked AUDIT COMPLETE, no risk is owner-dispositioned, and this remains AI-led self-review rather than independent assurance or certification.
 
 ## 2026-12-31 — immutable-baseline AI-led review checkpoint 02 (Bootstrap, rollback, accounting, Supervisor)
 
