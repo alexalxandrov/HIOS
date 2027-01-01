@@ -17,12 +17,17 @@ static int ranges_overlap(const void *left, size_t left_bytes,
 static int table_valid(const hios_pm_vfs_binding_table_t *table)
 {
     if (table == NULL || table->magic != HIOS_PM_VFS_BINDING_MAGIC ||
-        table->initialized != 1u) return 0;
+        table->initialized != 1u || table->service_incarnation == 0u) return 0;
     for (size_t i = 0u; i < HIOS_PM_VFS_BINDING_MAX_INSTANCES; ++i) {
         const hios_pm_vfs_binding_record_t *record = &table->records[i];
         if (table->slot_generation[i] == 0u ||
             table->slot_retired[i] > 1u ||
             record->state > HIOS_PM_VFS_BINDING_RETIRED)
+            return 0;
+        if (record->state != HIOS_PM_VFS_BINDING_EMPTY &&
+            record->state != HIOS_PM_VFS_BINDING_RETIRED &&
+            (record->vfs_incarnation == 0u ||
+             record->vfs_incarnation > table->service_incarnation))
             return 0;
         if (table->slot_retired[i] != 0u) {
             if (record->state != HIOS_PM_VFS_BINDING_RETIRED ||
@@ -119,6 +124,7 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_table_init(
     memset(table, 0, sizeof(*table));
     table->magic = HIOS_PM_VFS_BINDING_MAGIC;
     table->initialized = 1u;
+    table->service_incarnation = 1u;
     for (size_t i = 0u; i < HIOS_PM_VFS_BINDING_MAX_INSTANCES; ++i)
         table->slot_generation[i] = 1u;
     return HIOS_PM_VFS_BINDING_OK;
@@ -208,6 +214,7 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_prepare(
     candidate.process_generation = process_generation;
     candidate.endpoint_badge = trusted_endpoint_badge;
     candidate.binding_generation = table->slot_generation[free_slot];
+    candidate.vfs_incarnation = table->service_incarnation;
     candidate.app_id = app->app_id;
     candidate.vfs_rights = app->vfs_rights;
     candidate.endpoint_cnode_slot = endpoint_cnode_slot;
@@ -345,6 +352,33 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_release(
         return HIOS_PM_VFS_BINDING_OK;
     }
     ++table->slot_generation[slot];
+    return HIOS_PM_VFS_BINDING_OK;
+}
+
+hios_pm_vfs_binding_status_t hios_pm_vfs_binding_advance_incarnation(
+    hios_pm_vfs_binding_table_t *table,
+    uint64_t expected_incarnation,
+    uint64_t *new_incarnation_out)
+{
+    if (!table_valid(table) || expected_incarnation == 0u ||
+        new_incarnation_out == NULL ||
+        ranges_overlap(table, sizeof(*table), new_incarnation_out,
+                       sizeof(*new_incarnation_out)))
+        return HIOS_PM_VFS_BINDING_BAD_ARGUMENT;
+    if (table->service_incarnation != expected_incarnation)
+        return HIOS_PM_VFS_BINDING_STALE;
+    if (expected_incarnation == UINT64_MAX)
+        return HIOS_PM_VFS_BINDING_GENERATION_EXHAUSTED;
+
+    for (size_t i = 0u; i < HIOS_PM_VFS_BINDING_MAX_INSTANCES; ++i) {
+        const hios_pm_vfs_binding_state_t state = table->records[i].state;
+        if (state != HIOS_PM_VFS_BINDING_EMPTY &&
+            state != HIOS_PM_VFS_BINDING_RETIRED)
+            return HIOS_PM_VFS_BINDING_WRONG_STATE;
+    }
+
+    table->service_incarnation = expected_incarnation + 1u;
+    *new_incarnation_out = table->service_incarnation;
     return HIOS_PM_VFS_BINDING_OK;
 }
 
