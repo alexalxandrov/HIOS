@@ -34,17 +34,31 @@ void hios_desktop_boot_get_render_stats(hios_desktop_boot_render_stats_t *stats_
 int hios_desktop_boot_set_file_manager_snapshot(
     const hios_file_manager_snapshot_t *snapshot);
 
+/* Render a bounded read-only preview returned by the app's own VFS session. */
+int hios_desktop_boot_set_file_manager_preview(
+    const uint8_t *data, size_t length);
+
 typedef enum {
     HIOS_DESKTOP_FILE_MANAGER_ACTION_NONE = 0,
     HIOS_DESKTOP_FILE_MANAGER_ACTION_REFRESH = 1,
     HIOS_DESKTOP_FILE_MANAGER_ACTION_ENTER = 2,
     HIOS_DESKTOP_FILE_MANAGER_ACTION_PARENT = 3,
-    HIOS_DESKTOP_FILE_MANAGER_ACTION_EXIT = 5
+    HIOS_DESKTOP_FILE_MANAGER_ACTION_READ = 4,
+    HIOS_DESKTOP_FILE_MANAGER_ACTION_EXIT = 5,
+    HIOS_DESKTOP_FILE_MANAGER_ACTION_CREATE = 6,
+    HIOS_DESKTOP_FILE_MANAGER_ACTION_WRITE = 7,
+    HIOS_DESKTOP_FILE_MANAGER_ACTION_RENAME = 8,
+    HIOS_DESKTOP_FILE_MANAGER_ACTION_DELETE = 9,
+    HIOS_DESKTOP_FILE_MANAGER_ACTION_MKDIR = 10
 } hios_desktop_file_manager_action_opcode_t;
+
+#define HIOS_DESKTOP_FILE_MANAGER_ACTION_PAYLOAD_BYTES 128u
 
 typedef struct {
     uint32_t opcode;
     uint32_t selected_index;
+    uint32_t payload_length;
+    uint8_t payload[HIOS_DESKTOP_FILE_MANAGER_ACTION_PAYLOAD_BYTES];
 } hios_desktop_file_manager_action_t;
 
 /* Retrieve one keyboard/mouse action for Bootstrap to forward to the app. */
