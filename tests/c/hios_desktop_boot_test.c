@@ -212,6 +212,26 @@ int main(void)
     memcpy(files_snapshot.entries[1].name, "docs", 5u);
     assert(hios_desktop_boot_set_file_manager_snapshot(&files_snapshot) == 0);
 
+    /*
+     * Subsequent VFS snapshots update only the already-active Files window.
+     * At high GOP resolutions this must remain a bounded window-region redraw,
+     * not another full-frame wallpaper/shell render.
+     */
+    hios_desktop_boot_render_stats_t snapshot_render_stats;
+    hios_desktop_boot_get_render_stats(&snapshot_render_stats);
+    const uint32_t snapshot_full_redraws =
+        snapshot_render_stats.full_frame_redraws;
+    const uint32_t snapshot_partial_window_redraws =
+        snapshot_render_stats.partial_window_redraws;
+    const uint64_t initial_snapshot_frame = framebuffer_checksum();
+    files_snapshot.entries[0].size = 4096u;
+    assert(hios_desktop_boot_set_file_manager_snapshot(&files_snapshot) == 0);
+    hios_desktop_boot_get_render_stats(&snapshot_render_stats);
+    assert(snapshot_render_stats.full_frame_redraws == snapshot_full_redraws);
+    assert(snapshot_render_stats.partial_window_redraws ==
+           snapshot_partial_window_redraws + 1u);
+    assert(framebuffer_checksum() != initial_snapshot_frame);
+
     dispatch_key(0x51u); /* Down: select docs. */
     dispatch_key(0x28u); /* Enter: request directory navigation. */
     hios_desktop_file_manager_action_t files_action;
