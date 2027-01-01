@@ -422,7 +422,7 @@ jobs:
             'HIOS_RETYPE_NEGATIVE case=insufficient_memory'
             'HIOS_RETYPE_NEGATIVE case=occupied_destination'
             'HIOS_RETYPE_CREATE type=endpoint'
-            'HIOS_CAP_TAG label=created_endpoint slot='
+            'HIOS_CAP_AUDIT_OK label=created_endpoint slot='
             'HIOS_CHILD_NEGATIVE case=cnode_radix_zero'
             'HIOS_CHILD_NEGATIVE case=cnode_insufficient_memory'
             'HIOS_CHILD_NEGATIVE case=occupied_parent_destination'
