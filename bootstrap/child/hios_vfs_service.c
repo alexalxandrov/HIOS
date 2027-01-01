@@ -51,6 +51,11 @@ static hios_vfs_namespace_t hios_vfs_service_namespace;
 static hios_vfs_rpc_server_t hios_vfs_service_rpc;
 static hios_fs_service_proxy_t hios_vfs_service_fs_proxy;
 
+static void hios_vfs_debug_marker(const char *text)
+{
+    while (*text != '\\0') seL4_DebugPutChar(*text++);
+}
+
 static hios_vfs_status_t hios_vfs_fixture_stat(
     void *context, const char *path, size_t path_length,
     hios_vfs_node_t *result)
@@ -604,10 +609,19 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
         page->legacy[6] = UINT64_C(0x300000000) |
             (uint64_t)request_counts[page_slot];
         __asm__ volatile("mfence" ::: "memory");
+        const uint32_t request_opcode = page->request.opcode;
+        if (request_opcode == HIOS_VFS_RPC_OP_OPEN)
+            hios_vfs_debug_marker("HIOS_VFS_OPEN_BEGIN\\n");
+        else if (request_opcode == HIOS_VFS_RPC_OP_WRITE)
+            hios_vfs_debug_marker("HIOS_VFS_WRITE_BEGIN\\n");
         if (hios_vfs_service_sessions_dispatch(
                 sessions, (uint64_t)badge) !=
                 HIOS_VFS_SERVICE_SESSION_OK)
             hios_vfs_service_fail(shared[0], -1014);
+        if (request_opcode == HIOS_VFS_RPC_OP_OPEN)
+            hios_vfs_debug_marker("HIOS_VFS_OPEN_END\\n");
+        else if (request_opcode == HIOS_VFS_RPC_OP_WRITE)
+            hios_vfs_debug_marker("HIOS_VFS_WRITE_END\\n");
         const hios_vfs_rpc_status_t rpc_status =
             (hios_vfs_rpc_status_t)page->transport_status;
         if (rpc_status > HIOS_VFS_RPC_OK ||
