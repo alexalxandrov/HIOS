@@ -304,3 +304,12 @@ The live VFS TCB now receives a dedicated fault-endpoint capability in its child
 A disposable QEMU fault-injection scenario sends a one-way root-control test request only after both PM clients are suspended while their VFS sessions remain active. The VFS child then faults on an intentionally unmapped address. The test requires Bootstrap to receive and validate the VM-fault IPC, then reclaim the VFS, FS, Block, client and server TCB/Cspace/Vspace resources and revoke the associated Untyped sources. The Block service context is passed into the fail-closed cleanup path so backend session state is not left live when the FS/VFS consumers are destroyed.
 
 **Acceptance boundary:** this is live fault detection and terminal fail-closed reclamation, not automatic VFS restart. It deliberately does not reuse the PM bindings or rejoin clients. Fresh-incarnation service recreation, backend remount/rebind, client restart and end-to-end stale-capability rejection remain open PM-5 work. Exact-head QEMU/host/UEFI verification is pending for the implementation commit.
+
+
+### PM-5 D4 — trusted VFS incarnation advance gate — HOST-TESTED / LIVE RESTART OPEN (2027-01-01)
+
+The privileged PM↔VFS binding ledger now records the VFS service incarnation on every prepared binding. The table starts at incarnation 1. A new hios_pm_vfs_binding_advance_incarnation() operation permits a monotonic increment only when every binding slot is EMPTY or permanently RETIRED; a stale expected incarnation, active/prepared/quiesced binding, generation overflow, or output alias is rejected. Newly prepared bindings inherit the table's current incarnation.
+
+The regression extends the service-death path: an advance is rejected while an old binding remains QUIESCED, succeeds only after service-death fencing, endpoint-descendant revocation, page unmapping, binding release and PM reclamation, rejects replay of the old incarnation, and proves a replacement binding is stamped with incarnation 2.
+
+**Acceptance boundary:** this is a host-tested control-plane generation barrier. It does not create a replacement seL4 VFS TCB/CNode/VSpace, re-establish backend sessions, remap client pages, or resume live clients. The Bootstrap runtime must still connect this ledger transition to verified kernel-object destruction and a real service recreation transaction. PM-5 remains OPEN.
