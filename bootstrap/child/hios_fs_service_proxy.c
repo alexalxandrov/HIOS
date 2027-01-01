@@ -8,8 +8,8 @@ static hios_vfs_status_t fs_call(hios_fs_service_proxy_t *p,uint32_t op){
  hios_fs_rpc_shared_page_t *s=p->shared;s->magic=HIOS_FS_RPC_MAGIC;s->version=HIOS_FS_RPC_VERSION;s->opcode=op;s->sequence=p->next_sequence;s->status=HIOS_VFS_IO_ERROR;
  __asm__ volatile("mfence" ::: "memory");
  seL4_Word mr=(seL4_Word)p->next_sequence;
- seL4_MessageInfo_t r=seL4_CallWithMRs(p->endpoint_slot,seL4_MessageInfo_new(HIOS_FS_RPC_REQUEST_LABEL,0u,0u,1u),&mr,NULL,NULL,NULL);
  seL4_DebugPutChar('z');
+ seL4_MessageInfo_t r=seL4_CallWithMRs(p->endpoint_slot,seL4_MessageInfo_new(HIOS_FS_RPC_REQUEST_LABEL,0u,0u,1u),&mr,NULL,NULL,NULL);
  __asm__ volatile("mfence" ::: "memory");
  if(seL4_MessageInfo_get_label(r)!=HIOS_FS_RPC_REPLY_LABEL||seL4_MessageInfo_get_length(r)!=1u||seL4_MessageInfo_get_extraCaps(r)!=0u||
     (int32_t)(intptr_t)mr!=s->status||s->magic!=HIOS_FS_RPC_MAGIC||s->version!=HIOS_FS_RPC_VERSION||
