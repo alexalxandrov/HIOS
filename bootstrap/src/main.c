@@ -448,19 +448,71 @@ static int hios_pm_reclaim_accounted_resources(
     return hios_pm_launch_transition(launch, HIOS_PM_PROCESS_RECLAIMED, 0);
 }
 
-static int retype_child_object(seL4_CPtr untyped, seL4_Word object_type,
-                               seL4_CPtr destination, const char *name)
+static int hios_pm_retype_accounted(
+    const hios_pm_launch_context_t *launch,
+    seL4_CPtr untyped, seL4_Word object_type, seL4_Word size_bits,
+    seL4_CPtr destination, const char *name,
+    size_t resource_kind, hios_resource_word_t amount)
 {
-    const seL4_Error result = seL4_Untyped_Retype(
-        untyped, object_type, 0, seL4_CapInitThreadCNode, 0, 0, destination, 1);
-    printf("HIOS_VSPACE_RETYPE name=%s slot=%" PRIuPTR " result=%u\n",
-           name, (uintptr_t)destination, (unsigned)result);
-    if (result != seL4_NoError ||
-        seL4_DebugCapIdentify(destination) == HIOS_CAP_TAG_NULL) {
-        printf("HIOS_VSPACE_ERROR retype_failed name=%s\n", name);
+    if (launch == NULL || launch->manager == NULL ||
+        launch->instance_id == 0u || launch->generation == 0u ||
+        name == NULL || resource_kind >= HIOS_RESOURCE_KIND_COUNT ||
+        amount == 0u ||
+        seL4_DebugCapIdentify(destination) != HIOS_CAP_TAG_NULL)
+        return -1;
+
+    const hios_pm_status_t reserved = hios_pm_manager_reserve_resource(
+        launch->manager, launch->instance_id, launch->generation,
+        resource_kind, amount);
+    if (reserved != HIOS_PM_OK) {
+        printf("HIOS_PM_ALLOCATION_DENIED instance=%" PRIu64
+               " generation=%" PRIu64 " kind=%zu amount=%" PRIu64
+               " object=%s status=%s\n",
+               launch->instance_id, launch->generation, resource_kind,
+               (uint64_t)amount, name, hios_pm_status_string(reserved));
         return -1;
     }
+
+    const seL4_Error result = seL4_Untyped_Retype(
+        untyped, object_type, size_bits,
+        seL4_CapInitThreadCNode, 0, 0, destination, 1);
+    const seL4_Uint32 tag = seL4_DebugCapIdentify(destination);
+    if (result != seL4_NoError || tag == HIOS_CAP_TAG_NULL) {
+        if (result != seL4_NoError && tag == HIOS_CAP_TAG_NULL) {
+            const hios_pm_status_t released = hios_pm_manager_release_resource(
+                launch->manager, launch->instance_id, launch->generation,
+                resource_kind, amount);
+            if (released != HIOS_PM_OK) {
+                printf("HIOS_PM_ALLOCATION_ROLLBACK_ERROR instance=%" PRIu64
+                       " generation=%" PRIu64 " kind=%zu status=%s\n",
+                       launch->instance_id, launch->generation, resource_kind,
+                       hios_pm_status_string(released));
+            }
+        } else {
+            puts("HIOS_PM_ALLOCATION_UNCERTAIN reservation_retained=1");
+        }
+        printf("HIOS_PM_ALLOCATION_RETYPE_FAILED object=%s result=%u cap_tag=%u\n",
+               name, (unsigned)result, (unsigned)tag);
+        return -1;
+    }
+
+    printf("HIOS_PM_ALLOCATION_COMMITTED instance=%" PRIu64
+           " generation=%" PRIu64 " kind=%zu amount=%" PRIu64
+           " object=%s cap_tag=%u\n",
+           launch->instance_id, launch->generation, resource_kind,
+           (uint64_t)amount, name, (unsigned)tag);
     return 0;
+}
+
+static int retype_child_object(
+    const hios_pm_launch_context_t *launch,
+    seL4_CPtr untyped, seL4_Word object_type, seL4_Word size_bits,
+    seL4_CPtr destination, const char *name,
+    size_t resource_kind, hios_resource_word_t amount)
+{
+    return hios_pm_retype_accounted(
+        launch, untyped, object_type, size_bits, destination,
+        name, resource_kind, amount);
 }
 
 static int map_child_frame(seL4_CPtr frame, seL4_CPtr vspace, seL4_Word vaddr,
@@ -629,14 +681,18 @@ static int child_add_delete_action(hios_child_vspace_context_t *ctx,
     return 0;
 }
 
-static int child_retype_object(hios_child_vspace_context_t *ctx,
-                               seL4_CPtr untyped, seL4_Word object_type,
-                               seL4_CPtr destination, const char *name)
+static int child_retype_object(
+    hios_child_vspace_context_t *ctx,
+    const hios_pm_launch_context_t *launch,
+    seL4_CPtr untyped, seL4_Word object_type, seL4_CPtr destination,
+    const char *name, size_t resource_kind, hios_resource_word_t amount)
 {
-    if (child_add_delete_action(ctx, destination) != 0) {
+    if (ctx == NULL || child_add_delete_action(ctx, destination) != 0)
         return -1;
-    }
-    if (retype_child_object(untyped, object_type, destination, name) == 0) {
+    if (retype_child_object(launch, untyped, object_type, 0u,
+            destination, name, resource_kind, amount) == 0) {
+        printf("HIOS_VSPACE_RETYPE name=%s slot=%" PRIuPTR " result=0\n",
+               name, (uintptr_t)destination);
         return 0;
     }
     if (seL4_DebugCapIdentify(destination) == HIOS_CAP_TAG_NULL) {
@@ -1077,37 +1133,37 @@ static int run_child_elf_in_separate_vspace(
                              (uintptr_t)tcb_slot, &ctx->tcb_delete_token) != 0) {
         return -1;
     }
-    if (child_retype_object(ctx, frame_source, seL4_X64_PML4Object,
-                            ctx->pml4_slot, "pml4") != 0 ||
-        child_retype_object(ctx, frame_source, seL4_X86_PDPTObject,
-                            ctx->pdpt_slot, "pdpt") != 0 ||
-        child_retype_object(ctx, frame_source, seL4_X86_PageDirectoryObject,
-                            ctx->pd_slot, "page_directory") != 0 ||
-        child_retype_object(ctx, frame_source, seL4_X86_PageTableObject,
-                            ctx->child_pt_slot, "child_page_table") != 0) {
+    if (child_retype_object(ctx, launch, frame_source, seL4_X64_PML4Object,
+                            ctx->pml4_slot, "pml4", HIOS_RESOURCE_PAGE_TABLES, 1u) != 0 ||
+        child_retype_object(ctx, launch, frame_source, seL4_X86_PDPTObject,
+                            ctx->pdpt_slot, "pdpt", HIOS_RESOURCE_PAGE_TABLES, 1u) != 0 ||
+        child_retype_object(ctx, launch, frame_source, seL4_X86_PageDirectoryObject,
+                            ctx->pd_slot, "page_directory", HIOS_RESOURCE_PAGE_TABLES, 1u) != 0 ||
+        child_retype_object(ctx, launch, frame_source, seL4_X86_PageTableObject,
+                            ctx->child_pt_slot, "child_page_table", HIOS_RESOURCE_PAGE_TABLES, 1u) != 0) {
         return -1;
     }
     for (size_t page = 0; page < ctx->text_page_count; ++page) {
-        if (child_retype_object(ctx, frame_source, seL4_X86_4K,
-                ctx->text_frame_slots[page], "child_text_rx_frame") != 0) {
+        if (child_retype_object(ctx, launch, frame_source, seL4_X86_4K,
+                ctx->text_frame_slots[page], "child_text_rx_frame", HIOS_RESOURCE_FRAMES, 1u) != 0) {
             return -1;
         }
     }
-    if (child_retype_object(ctx, frame_source, seL4_X86_4K,
-            ctx->rodata_frame_slot, "child_rodata_frame") != 0 ||
-        child_retype_object(ctx, frame_source, seL4_X86_4K,
-            ctx->data_frame_slot, "child_data_frame") != 0 ||
-        child_retype_object(ctx, frame_source, seL4_X86_4K,
-            ctx->shared_parent_frame_slot, "shared_parent_frame") != 0 ||
-        child_retype_object(ctx, frame_source, seL4_X86_4K,
-            ctx->stack_frame_slot, "child_stack_frame") != 0 ||
-        child_retype_object(ctx, frame_source, seL4_X86_4K,
-            ctx->ipc_frame_slot, "child_ipc_frame") != 0) {
+    if (child_retype_object(ctx, launch, frame_source, seL4_X86_4K,
+            ctx->rodata_frame_slot, "child_rodata_frame", HIOS_RESOURCE_FRAMES, 1u) != 0 ||
+        child_retype_object(ctx, launch, frame_source, seL4_X86_4K,
+            ctx->data_frame_slot, "child_data_frame", HIOS_RESOURCE_FRAMES, 1u) != 0 ||
+        child_retype_object(ctx, launch, frame_source, seL4_X86_4K,
+            ctx->shared_parent_frame_slot, "shared_parent_frame", HIOS_RESOURCE_FRAMES, 1u) != 0 ||
+        child_retype_object(ctx, launch, frame_source, seL4_X86_4K,
+            ctx->stack_frame_slot, "child_stack_frame", HIOS_RESOURCE_FRAMES, 1u) != 0 ||
+        child_retype_object(ctx, launch, frame_source, seL4_X86_4K,
+            ctx->ipc_frame_slot, "child_ipc_frame", HIOS_RESOURCE_FRAMES, 1u) != 0) {
         return -1;
     }
     if (!ctx->parent_pt_reused &&
-        child_retype_object(ctx, frame_source, seL4_X86_PageTableObject,
-                            ctx->parent_pt_slot, "parent_shared_page_table") != 0) {
+        child_retype_object(ctx, launch, frame_source, seL4_X86_PageTableObject,
+                            ctx->parent_pt_slot, "parent_shared_page_table", HIOS_RESOURCE_PAGE_TABLES, 1u) != 0) {
         return -1;
     }
     if (child_copy_cap(ctx, ctx->shared_parent_frame_slot,
@@ -8720,46 +8776,26 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
         puts("HIOS_PM_LAUNCH_ERROR process_record_reservation_failed");
         return -1;
     }
-    const hios_resource_word_t requested[HIOS_RESOURCE_KIND_COUNT] = {
-        [HIOS_RESOURCE_TCB] = 1u,
-        [HIOS_RESOURCE_CSPACE_SLOTS] = 16u,
-        [HIOS_RESOURCE_FRAMES] = HIOS_CHILD_MAX_RX_PAGES + 5u,
-        [HIOS_RESOURCE_UNTYPED_BYTES] = (hios_resource_word_t)untyped_bytes,
-        [HIOS_RESOURCE_PAGE_TABLES] = 5u,
-        [HIOS_RESOURCE_ENDPOINTS] = 0u,
-        [HIOS_RESOURCE_NOTIFICATIONS] = 0u
-    };
-    for (size_t kind = 0u; kind < HIOS_RESOURCE_KIND_COUNT; ++kind) {
-        if (requested[kind] == 0u) continue;
-        const hios_pm_status_t reserved = hios_pm_manager_reserve_resource(
-            &pm_manager, launch.instance_id, launch.generation,
-            kind, requested[kind]);
-        if (reserved != HIOS_PM_OK) {
-            printf("HIOS_PM_QUOTA_ERROR kind=%zu status=%s\n",
-                   kind, hios_pm_status_string(reserved));
-            hios_pm_process_record_t pending;
-            if (hios_pm_manager_query(&pm_manager, launch.instance_id,
-                                      launch.generation, &pending) == HIOS_PM_OK) {
-                for (size_t release_kind = 0u;
-                     release_kind < HIOS_RESOURCE_KIND_COUNT; ++release_kind) {
-                    if (pending.resource_used[release_kind] != 0u) {
-                        (void)hios_pm_manager_release_resource(
-                            &pm_manager, launch.instance_id, launch.generation,
-                            release_kind, pending.resource_used[release_kind]);
-                    }
-                }
-            }
-            (void)hios_pm_manager_transition(&pm_manager, launch.instance_id,
-                launch.generation, HIOS_PM_PROCESS_STOPPING, 0);
-            (void)hios_pm_manager_transition(&pm_manager, launch.instance_id,
-                launch.generation, HIOS_PM_PROCESS_QUIESCED, 0);
-            (void)hios_pm_manager_transition(&pm_manager, launch.instance_id,
-                launch.generation, HIOS_PM_PROCESS_REVOKED, 0);
-            (void)hios_pm_manager_transition(&pm_manager, launch.instance_id,
-                launch.generation, HIOS_PM_PROCESS_RECLAIMED, 0);
-            return -1;
-        }
+    const hios_pm_status_t untyped_reserved = hios_pm_manager_reserve_resource(
+        &pm_manager, launch.instance_id, launch.generation,
+        HIOS_RESOURCE_UNTYPED_BYTES, (hios_resource_word_t)untyped_bytes);
+    if (untyped_reserved != HIOS_PM_OK) {
+        printf("HIOS_PM_QUOTA_ERROR kind=%u status=%s\n",
+               (unsigned)HIOS_RESOURCE_UNTYPED_BYTES,
+               hios_pm_status_string(untyped_reserved));
+        (void)hios_pm_manager_transition(&pm_manager, launch.instance_id,
+            launch.generation, HIOS_PM_PROCESS_STOPPING, 0);
+        (void)hios_pm_manager_transition(&pm_manager, launch.instance_id,
+            launch.generation, HIOS_PM_PROCESS_QUIESCED, 0);
+        (void)hios_pm_manager_transition(&pm_manager, launch.instance_id,
+            launch.generation, HIOS_PM_PROCESS_REVOKED, 0);
+        (void)hios_pm_manager_transition(&pm_manager, launch.instance_id,
+            launch.generation, HIOS_PM_PROCESS_RECLAIMED, 0);
+        return -1;
     }
+    printf("HIOS_PM_UNTYPED_POOL_RESERVED instance=%" PRIu64
+           " generation=%" PRIu64 " bytes=%" PRIu64 "\n",
+           launch.instance_id, launch.generation, untyped_bytes);
     printf("HIOS_PM_APP_REGISTERED app_id=%" PRIu32
            " label=%s image_bytes=%zu sha256=build-bound vfs_rights=0\n",
            registered_app->app_id, registered_app->label,
@@ -8767,27 +8803,29 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
     if (hios_pm_launch_transition(&launch, HIOS_PM_PROCESS_RESERVED, 0) != 0)
         return -1;
 
-    const seL4_Error cnode_result = seL4_Untyped_Retype(
-        cnode_source.cap, seL4_CapTableObject, HIOS_CHILD_CNODE_RADIX,
-        seL4_CapInitThreadCNode, 0, 0, cnode_slot, 1);
-    printf("HIOS_CHILD_CREATE type=cnode radix=%u object_size_bits=%" PRIuPTR
-           " result=%u slot=%" PRIuPTR "\n",
-           HIOS_CHILD_CNODE_RADIX, (uintptr_t)cnode_object_bits,
-           (unsigned)cnode_result, (uintptr_t)cnode_slot);
-    if (cnode_result != seL4_NoError) {
+    const int cnode_result = hios_pm_retype_accounted(
+        &launch, cnode_source.cap, seL4_CapTableObject,
+        HIOS_CHILD_CNODE_RADIX, cnode_slot, "child_cnode",
+        HIOS_RESOURCE_CSPACE_SLOTS,
+        (hios_resource_word_t)1u << HIOS_CHILD_CNODE_RADIX);
+    if (cnode_result != 0) {
         puts("HIOS_CHILD_ERROR cnode_retype_failed");
         return -1;
     }
+    printf("HIOS_CHILD_CREATE type=cnode radix=%u object_size_bits=%" PRIuPTR
+           " result=0 slot=%" PRIuPTR "\n",
+           HIOS_CHILD_CNODE_RADIX, (uintptr_t)cnode_object_bits,
+           (uintptr_t)cnode_slot);
 
-    const seL4_Error tcb_result = seL4_Untyped_Retype(
-        tcb_source.cap, seL4_TCBObject, 0,
-        seL4_CapInitThreadCNode, 0, 0, tcb_slot, 1);
-    printf("HIOS_CHILD_CREATE type=tcb object_size_bits=%u result=%u slot=%" PRIuPTR "\n",
-           (unsigned)seL4_TCBBits, (unsigned)tcb_result, (uintptr_t)tcb_slot);
-    if (tcb_result != seL4_NoError) {
+    const int tcb_result = hios_pm_retype_accounted(
+        &launch, tcb_source.cap, seL4_TCBObject, 0u, tcb_slot,
+        "child_tcb", HIOS_RESOURCE_TCB, 1u);
+    if (tcb_result != 0) {
         puts("HIOS_CHILD_ERROR tcb_retype_failed");
         return -1;
     }
+    printf("HIOS_CHILD_CREATE type=tcb object_size_bits=%u result=0 slot=%" PRIuPTR "\n",
+           (unsigned)seL4_TCBBits, (uintptr_t)tcb_slot);
 
     if (seL4_DebugCapIdentify(cnode_slot) == HIOS_CAP_TAG_NULL ||
         seL4_DebugCapIdentify(tcb_slot) == HIOS_CAP_TAG_NULL ||
@@ -8820,10 +8858,11 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
         puts("HIOS_CHILD_ERROR child_ipc_frame_slot_not_empty");
         return -1;
     }
-    const seL4_Error child_ipc_retype = seL4_Untyped_Retype(
-        frame_source.cap, seL4_X86_4K, 0,
-        seL4_CapInitThreadCNode, 0, 0, child_ipc_frame_slot, 1);
-    if (child_ipc_retype != seL4_NoError) {
+    const int child_ipc_retype = hios_pm_retype_accounted(
+        &launch, frame_source.cap, seL4_X86_4K, 0u,
+        child_ipc_frame_slot, "child_initial_ipc_frame",
+        HIOS_RESOURCE_FRAMES, 1u);
+    if (child_ipc_retype != 0) {
         printf("HIOS_CHILD_ERROR child_ipc_frame_retype_failed result=%u\n",
                (unsigned)child_ipc_retype);
         return -1;
