@@ -539,10 +539,6 @@ static int render_welcome_window(
         (void)snprintf(files_subtitle, sizeof(files_subtitle),
                        "LIVE VFS: %.96s",
                        boot_file_manager_snapshot.current_path);
-        if (boot_file_manager_preview_valid != 0) {
-            (void)snprintf(files_line_text[2], sizeof(files_line_text[2]),
-                           "READ: %.55s", boot_file_manager_preview);
-        }
         const uint32_t first_entry =
             (boot_file_manager_selection / 3u) * 3u;
         for (size_t i = 0u; i < 3u; ++i) {
@@ -576,6 +572,10 @@ static int render_welcome_window(
                                i == 2u && boot_file_manager_snapshot.truncated
                                    ? "LISTING TRUNCATED" : "ROOT DIRECTORY");
             }
+        }
+        if (boot_file_manager_preview_valid != 0) {
+            (void)snprintf(files_line_text[2], sizeof(files_line_text[2]),
+                           "READ: %.55s", boot_file_manager_preview);
         }
     }
     static const char *const terminal_titles[3] = {
