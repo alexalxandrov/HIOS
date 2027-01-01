@@ -9003,17 +9003,26 @@ static int run_block_service_tcb_experiment(
     puts("HIOS_BLOCK_SERVICE_UNREGISTER_PASS");
     registry_registered = false;
 
+    printf("HIOS_BLOCK_SERVICE_ROOT_SLOT_SCAN_BEGIN count=%" PRIuPTR
+           " first=%" PRIuPTR "\\n",
+           (uintptr_t)BLOCK_ROOT_SLOT_COUNT, (uintptr_t)root_slots);
     for (seL4_Word i = 0; i < BLOCK_ROOT_SLOT_COUNT; ++i) {
+        printf("HIOS_BLOCK_SERVICE_ROOT_SLOT_SCAN_ITEM index=%" PRIuPTR
+               " slot=%" PRIuPTR "\\n",
+               (uintptr_t)i, (uintptr_t)(root_slots + i));
         if (require_cap_tag(root_slots + i, HIOS_CAP_TAG_NULL,
                             "block_service_root_slot_after_cleanup") != 0) {
             puts("HIOS_BLOCK_SERVICE_ERROR root_capability_leak");
             return -1;
         }
     }
+    puts("HIOS_BLOCK_SERVICE_ROOT_SLOT_SCAN_PASS");
+    puts("HIOS_BLOCK_SERVICE_RESOURCE_VERIFY_BEGIN");
     if (hios_resource_verify_transient_services_released() != 0) {
         puts("HIOS_BLOCK_SERVICE_ERROR resource_usage_not_zero");
         return -1;
     }
+    puts("HIOS_BLOCK_SERVICE_RESOURCE_VERIFY_PASS");
     puts("HIOS_BLOCK_SERVICE_TCB_PASS role=block separate_cspace=1 separate_vspace=1 receive_only_endpoint=1 request_page=bounded read=1 write=1 flush=1 cleanup=1 resources_zero=1 physical_device_access=0");
     return 0;
 
