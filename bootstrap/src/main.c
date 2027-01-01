@@ -6810,10 +6810,18 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
      * time. The shared page is mapped only after the exact app generation
      * publishes READY; all display/scanout work stays in this root task.
      */
-    while (seen_roles != 3u ||
-           (expect_private_fault && fault_events != 1u) ||
-           (!expect_private_fault && fault_events != 0u) ||
-           !file_manager_ready) {
+    /*
+     * A File Manager command timeout is a terminal monitor condition: do not
+     * keep waiting for unrelated service-status events from a child that may
+     * be the one that stopped making progress. Break into the common ordered
+     * PM/VFS teardown below; the timeout path still validates the expected
+     * private-fault event and the File Manager READY identity.
+     */
+    while (!file_manager_command_timed_out &&
+           (seen_roles != 3u ||
+            (expect_private_fault && fault_events != 1u) ||
+            (!expect_private_fault && fault_events != 0u) ||
+            !file_manager_ready)) {
         if (file_manager_ready && file_manager_mailbox != NULL) {
             hios_input_i8042_poll_once();
 
@@ -7368,7 +7376,8 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         }
     }
 
-    if (seen_roles != 3u || service_events != 2u ||
+    if ((!file_manager_command_timed_out &&
+         (seen_roles != 3u || service_events != 2u)) ||
         (expect_private_fault && fault_events != 1u) ||
         (!expect_private_fault && fault_events != 0u) ||
         !file_manager_ready ||
