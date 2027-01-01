@@ -8720,8 +8720,9 @@ static int run_child_cspace_experiment(const seL4_BootInfo *bootinfo,
                        "VSpaceProbe");
         compiled_app.resource_quota[HIOS_RESOURCE_TCB] = 1u;
         compiled_app.resource_quota[HIOS_RESOURCE_CSPACE_SLOTS] = 16u;
+        /* One initial private IPC frame, RX pages, then RO/RW/shared/stack/IPC. */
         compiled_app.resource_quota[HIOS_RESOURCE_FRAMES] =
-            HIOS_CHILD_MAX_RX_PAGES + 5u;
+            HIOS_CHILD_MAX_RX_PAGES + 6u;
         compiled_app.resource_quota[HIOS_RESOURCE_UNTYPED_BYTES] =
             UINT64_C(1024) * 1024u;
         compiled_app.resource_quota[HIOS_RESOURCE_PAGE_TABLES] = 5u;
