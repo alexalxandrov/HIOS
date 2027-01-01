@@ -54,7 +54,9 @@ set_source_files_properties(
 # change the child's mapped pages, CSpace, stack or runtime authority.
 set_property(SOURCE payload.c APPEND PROPERTY COMPILE_OPTIONS
     "-fomit-frame-pointer" "-foptimize-sibling-calls"
-    "-fno-jump-tables" "-fno-unroll-loops")
+    "-fno-jump-tables" "-fno-unroll-loops"
+    "-fno-align-functions" "-fno-align-labels"
+    "-fno-align-loops" "-fno-align-jumps")
 # The VFS RPC policy module is near the fixed child RX-window limit. Keep
 # frame pointers in the rest of the DEBUG payload, but omit them in this
 # bounded policy module so path confinement does not grow the RX image.
