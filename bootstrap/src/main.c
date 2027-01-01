@@ -11219,6 +11219,16 @@ int main(int argc, char *argv[])
                 ? "HIOS_DESKTOP_INTERACTIVE_READY before_pm4=1"
                 : "HIOS_DESKTOP_INTERACTIVE_UNAVAILABLE pm4_auto_exit=1");
             fflush(stdout);
+
+            /*
+             * Stage 1 now owns the GOP scanout. Stop repainting the full
+             * monochrome diagnostic console before the PM/runtime tests:
+             * on UC framebuffer memory that repaint is expensive and would
+             * overwrite the live desktop. Later diagnostics remain serial-only.
+             */
+            hios_debug_screen_sealed = true;
+            puts("HIOS_DEBUG_SCREEN_SEALED reason=desktop_scanout_owned");
+            fflush(stdout);
         }
     }
 
@@ -11310,7 +11320,7 @@ int main(int argc, char *argv[])
             seL4_Yield();
         }
     }
-    if (desktop_status == 0) {
+    if (desktop_status == 0 && !hios_debug_screen_sealed) {
         hios_debug_screen_sealed = true;
         puts("HIOS_DEBUG_SCREEN_SEALED reason=desktop_scanout_owned");
         fflush(stdout);
