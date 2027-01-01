@@ -8946,32 +8946,61 @@ static int run_block_service_tcb_experiment(
         stop_mr0 != 0u ||
         shared->marker != HIOS_BLOCK_TCB_DONE_MARKER ||
         shared->transport_status != 0u) {
+        printf("HIOS_BLOCK_SERVICE_STOP_REPLY_ERROR label=%" PRIuPTR
+               " length=%" PRIuPTR " extra_caps=%" PRIuPTR
+               " mr0=%" PRIuPTR " marker=0x%08" PRIx32
+               " transport_status=%" PRIu32 "\\n",
+               (uintptr_t)seL4_MessageInfo_get_label(stop_reply),
+               (uintptr_t)seL4_MessageInfo_get_length(stop_reply),
+               (uintptr_t)seL4_MessageInfo_get_extraCaps(stop_reply),
+               (uintptr_t)stop_mr0, (uint32_t)shared->marker,
+               (uint32_t)shared->transport_status);
         puts("HIOS_BLOCK_SERVICE_ERROR graceful_stop_handshake");
         goto block_fail;
     }
-    if (cleanup_service_vspace_with_retries(&block) != 0 ||
-        require_cap_tag(block_source.cap, HIOS_CAP_TAG_UNTYPED,
-                        "block_service_source_after_revoke") != 0) {
+    puts("HIOS_BLOCK_SERVICE_STOP_REPLY_PASS");
+    puts("HIOS_BLOCK_SERVICE_CLEANUP_BEGIN");
+    if (cleanup_service_vspace_with_retries(&block) != 0) {
         puts("HIOS_BLOCK_SERVICE_ERROR rollback_incomplete");
         for (;;) seL4_Yield();
     }
+    puts("HIOS_BLOCK_SERVICE_CLEANUP_PASS");
+    if (require_cap_tag(block_source.cap, HIOS_CAP_TAG_UNTYPED,
+                        "block_service_source_after_revoke") != 0) {
+        puts("HIOS_BLOCK_SERVICE_ERROR source_revoke_incomplete");
+        for (;;) seL4_Yield();
+    }
+    puts("HIOS_BLOCK_SERVICE_SOURCE_RECLAIM_PASS");
     if (hios_supervisor_transition(&block_state,
-                                   HIOS_SUPERVISOR_STOPPED) != 0 ||
-        hios_supervisor_runtime_transition(
+                                   HIOS_SUPERVISOR_STOPPED) != 0) {
+        puts("HIOS_BLOCK_SERVICE_ERROR local_stopped_transition");
+        return -1;
+    }
+    puts("HIOS_BLOCK_SERVICE_LOCAL_STOPPED");
+    if (hios_supervisor_runtime_transition(
             supervisor_request_endpoint, supervisor_reply_endpoint,
             HIOS_SUPERVISOR_SERVICE_BLOCK_ID, generation,
-            HIOS_SUPERVISOR_STATE_STOPPED) != 0 ||
-        hios_supervisor_publish_event(
+            HIOS_SUPERVISOR_STATE_STOPPED) != 0) {
+        puts("HIOS_BLOCK_SERVICE_ERROR runtime_stopped_transition");
+        return -1;
+    }
+    puts("HIOS_BLOCK_SERVICE_RUNTIME_STOPPED");
+    if (hios_supervisor_publish_event(
             supervisor_request_endpoint, supervisor_reply_endpoint,
             HIOS_SUPERVISOR_SERVICE_BLOCK_ID, generation,
             HIOS_SUPERVISOR_EVENT_STOPPED, HIOS_SUPERVISOR_STATE_STOPPED,
-            NULL) != 0 ||
-        hios_supervisor_runtime_unregister(
+            NULL) != 0) {
+        puts("HIOS_BLOCK_SERVICE_ERROR stopped_event_publish");
+        return -1;
+    }
+    puts("HIOS_BLOCK_SERVICE_STOPPED_EVENT_PASS");
+    if (hios_supervisor_runtime_unregister(
             supervisor_request_endpoint, supervisor_reply_endpoint,
             HIOS_SUPERVISOR_SERVICE_BLOCK_ID, generation) != 0) {
         puts("HIOS_BLOCK_SERVICE_ERROR supervisor_unregister_failed");
         return -1;
     }
+    puts("HIOS_BLOCK_SERVICE_UNREGISTER_PASS");
     registry_registered = false;
 
     for (seL4_Word i = 0; i < BLOCK_ROOT_SLOT_COUNT; ++i) {
