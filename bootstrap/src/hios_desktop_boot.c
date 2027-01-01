@@ -122,6 +122,7 @@ static int boot_pointer_ready = -1;
 static uint32_t boot_active_app_id;
 static hios_file_manager_snapshot_t boot_file_manager_snapshot;
 static int boot_file_manager_snapshot_valid;
+static int boot_file_manager_shell_active;
 static uint32_t boot_file_manager_selection;
 static hios_desktop_file_manager_action_t boot_file_manager_action;
 static int boot_file_manager_action_pending;
@@ -1359,6 +1360,7 @@ static int set_active_app_preview(uint32_t app_id, uint32_t dock_id)
     menubar.active_app_id = app_id;
     menubar.active_app_label_length = (uint16_t)label_length;
     boot_active_app_id = app_id;
+    boot_file_manager_shell_active = app_id == 1001u;
     printf("HIOS_APP_PREVIEW_OPEN app_id=%u dock_id=%u backend=%s\n",
            (unsigned)app_id, (unsigned)dock_id,
            app_id == 1001u && boot_file_manager_snapshot_valid != 0
@@ -1505,7 +1507,8 @@ int hios_desktop_boot_set_file_manager_snapshot(
      * 1920x1080 under software emulation. Reuse the bounded window-region
      * redraw path and leave the unchanged shell surfaces untouched.
      */
-    if (first_snapshot || boot_active_app_id != 1001u) {
+    if (first_snapshot || boot_active_app_id != 1001u ||
+        boot_file_manager_shell_active == 0) {
         if (set_active_app_preview(1001u, 2u) != 0)
             return -1;
         return redraw_desktop();
@@ -1533,8 +1536,10 @@ int hios_desktop_boot_set_file_manager_preview(
             value >= 0x20u && value <= 0x7eu ? (char)value : '.';
     }
     boot_file_manager_preview_valid = 1;
-    if (boot_active_app_id != 1001u || boot_window_visible == 0 ||
-        boot_window_minimized != 0 || boot_window_zoomed != 0)
+    if (boot_active_app_id != 1001u ||
+        boot_file_manager_shell_active == 0 ||
+        boot_window_visible == 0 || boot_window_minimized != 0 ||
+        boot_window_zoomed != 0)
         return redraw_desktop();
     pointer_restore();
     return redraw_window_drag_region(
