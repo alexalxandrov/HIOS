@@ -15,6 +15,7 @@
 
 #define HIOS_VFS_SERVICE_CNODE_RADIX 4u
 #define HIOS_VFS_SERVICE_ENDPOINT_SLOT 1u
+#define HIOS_VFS_SERVICE_FAULT_ENDPOINT_SLOT HIOS_VFS_RPC_ENDPOINT_FAULT_SLOT
 #define HIOS_VFS_SERVICE_FS_ENDPOINT_SLOT 7u
 #define HIOS_VFS_SERVICE_FS_SHARED_VADDR ((uintptr_t)0x00723000u)
 #define HIOS_VFS_SERVICE_SHARED_VADDR ((seL4_Word)0x00720000u)
@@ -174,6 +175,7 @@ static int hios_vfs_service_cspace_valid(seL4_Word fs_session)
             seL4_DebugCapIdentify((seL4_CPtr)slot);
         const seL4_Uint32 expected =
             (slot == HIOS_VFS_SERVICE_ENDPOINT_SLOT ||
+             slot == HIOS_VFS_SERVICE_FAULT_ENDPOINT_SLOT ||
              (fs_session != 0u && slot == HIOS_VFS_SERVICE_FS_ENDPOINT_SLOT))
                 ? HIOS_VFS_SERVICE_CAP_TAG_ENDPOINT : 0u;
         if (actual != expected) return 0;

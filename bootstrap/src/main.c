@@ -5516,7 +5516,7 @@ static void fail_closed_service_cleanup(
         }
         seL4_Yield();
     }
-    printf("HIOS_SERVICE_FAIL_CLOSED_SERVICES_RECLAIMED vfs=1 client=1 server=1 fs=1 block=%u\\n",
+    printf("HIOS_SERVICE_FAIL_CLOSED_SERVICES_RECLAIMED vfs=1 client=1 server=1 fs=1 block=%u\n",
            block != NULL ? 1u : 0u);
     for (;;) {
         if (seL4_CNode_Revoke(seL4_CapInitThreadCNode,
@@ -5807,6 +5807,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                                            hios_service_context_t *block_context)
 {
     if (server_state == NULL || client_state == NULL ||
+        ((block_grant == NULL) != (block_context == NULL)) ||
         (block_grant != NULL &&
          (block_grant->read_endpoint_slot == (seL4_CPtr)-1 ||
           block_grant->shared_frame_slot == (seL4_CPtr)-1 ||
@@ -6372,7 +6373,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         seL4_CapInitThreadCNode, vfs_endpoint, seL4_WordBits,
         seL4_CanRead, 0);
     const seL4_Error vfs_fault_endpoint = seL4_CNode_Mint(
-        vfs_cnode, 4, HIOS_CHILD_CNODE_RADIX,
+        vfs_cnode, HIOS_VFS_RPC_ENDPOINT_FAULT_SLOT, HIOS_CHILD_CNODE_RADIX,
         seL4_CapInitThreadCNode, fault_endpoint_slot, seL4_WordBits,
         fault_rights, HIOS_VFS_SERVICE_FAULT_BADGE);
     const seL4_Error vfs_fs_service_endpoint =
@@ -7274,7 +7275,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                 ++vfs_fault_events;
                 printf("HIOS_VFS_SERVICE_FAULT_DETECTED badge=0x%" PRIxPTR
                        " ip=0x%" PRIxPTR " addr=0x%" PRIxPTR
-                       " prefetch=%" PRIuPTR " action=fail_closed\\n",
+                       " prefetch=%" PRIuPTR " action=fail_closed\n",
                        (uintptr_t)badge, (uintptr_t)fault_ip,
                        (uintptr_t)fault_address, (uintptr_t)prefetch);
                 HIOS_SERVICE_FAIL_CLEANUP();
@@ -7541,7 +7542,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             }
             printf("HIOS_VFS_SERVICE_CRASH_EVENT_PASS fault_badge=0x%" PRIxPTR
                    " fault_ip_rx=1 fault_address=0x%" PRIxPTR
-                   " clients_quiesced=1 active_sessions=2 backend_service=1\\n",
+                   " clients_quiesced=1 active_sessions=2 backend_service=1\n",
                    (uintptr_t)fault_badge, (uintptr_t)fault_address);
             vfs_fault_received = true;
             break;
