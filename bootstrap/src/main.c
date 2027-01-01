@@ -6834,147 +6834,147 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                 if (!file_manager_command_timed_out) {
                     const uint64_t response_sequence = __atomic_load_n(
                         &file_manager_mailbox->response_sequence, __ATOMIC_ACQUIRE);
-                    if (response_sequence == file_manager_pending_sequence) {
-                    __atomic_thread_fence(__ATOMIC_ACQUIRE);
-                    if (file_manager_mailbox->magic !=
-                            HIOS_FILE_MANAGER_COMMAND_MAGIC ||
-                        file_manager_mailbox->version !=
-                            HIOS_FILE_MANAGER_COMMAND_VERSION ||
-                        file_manager_mailbox->struct_size !=
-                            sizeof(*file_manager_mailbox) ||
-                        file_manager_mailbox->app_id != vfs_pm_apps[1].app_id ||
-                        file_manager_mailbox->instance_id !=
-                            vfs_pm_instance_ids[1] ||
-                        file_manager_mailbox->generation !=
-                            vfs_pm_generations[1] ||
-                        __atomic_load_n(
-                            &file_manager_mailbox->request_sequence,
-                            __ATOMIC_ACQUIRE) != file_manager_pending_sequence) {
-                        puts("HIOS_FILE_MANAGER_ERROR command_response_identity");
-                        HIOS_SERVICE_FAIL_CLEANUP();
-                    }
-                    const int32_t rpc_status =
-                        file_manager_mailbox->rpc_status;
-                    const int32_t fs_status =
-                        file_manager_mailbox->fs_status;
-                    const uint32_t response_bytes =
-                        file_manager_mailbox->bytes_transferred;
-                    const bool expected_read_only_create_denial =
-                        file_manager_auto_exit &&
-                        file_manager_pending_opcode ==
-                            HIOS_FILE_MANAGER_COMMAND_CREATE &&
-                        block_grant == NULL &&
-                        rpc_status == (int32_t)HIOS_VFS_RPC_OK &&
-                        fs_status == (int32_t)HIOS_VFS_PERMISSION_DENIED;
-                    if (rpc_status != 0 || fs_status != 0) {
-                        printf("HIOS_FILE_MANAGER_COMMAND_REJECTED opcode=%" PRIu32
-                               " sequence=%" PRIu64 " rpc=%" PRId32
-                               " fs=%" PRId32 "\n",
-                               file_manager_pending_opcode,
-                               file_manager_pending_sequence,
-                               rpc_status, fs_status);
-                        if (expected_read_only_create_denial) {
-                            puts("HIOS_FILE_MANAGER_READ_ONLY_CREATE_DENIED_PASS manifest_rights=read_only namespace_unchanged=1");
-                            file_manager_automated_stage = 12u;
-                            file_manager_auto_exit_deadline_ns =
-                                hios_input_now_ns();
-                        } else if (file_manager_auto_exit) {
+                        if (response_sequence == file_manager_pending_sequence) {
+                        __atomic_thread_fence(__ATOMIC_ACQUIRE);
+                        if (file_manager_mailbox->magic !=
+                                HIOS_FILE_MANAGER_COMMAND_MAGIC ||
+                            file_manager_mailbox->version !=
+                                HIOS_FILE_MANAGER_COMMAND_VERSION ||
+                            file_manager_mailbox->struct_size !=
+                                sizeof(*file_manager_mailbox) ||
+                            file_manager_mailbox->app_id != vfs_pm_apps[1].app_id ||
+                            file_manager_mailbox->instance_id !=
+                                vfs_pm_instance_ids[1] ||
+                            file_manager_mailbox->generation !=
+                                vfs_pm_generations[1] ||
+                            __atomic_load_n(
+                                &file_manager_mailbox->request_sequence,
+                                __ATOMIC_ACQUIRE) != file_manager_pending_sequence) {
+                            puts("HIOS_FILE_MANAGER_ERROR command_response_identity");
                             HIOS_SERVICE_FAIL_CLEANUP();
                         }
-                    } else {
-                        if (file_manager_pending_opcode !=
-                                HIOS_FILE_MANAGER_COMMAND_EXIT) {
-                            __asm__ volatile("mfence" ::: "memory");
-                            memcpy(&file_manager_snapshot,
-                                (const void *)(uintptr_t)
-                                    HIOS_SERVICE_STAGING_VADDR,
-                                sizeof(file_manager_snapshot));
-                            if (hios_file_manager_snapshot_validate(
-                                    &file_manager_snapshot,
-                                    vfs_pm_apps[1].app_id,
-                                    vfs_pm_instance_ids[1],
-                                    vfs_pm_generations[1]) != 0 ||
-                                hios_desktop_boot_set_file_manager_snapshot(
-                                    &file_manager_snapshot) != 0) {
-                                puts("HIOS_FILE_MANAGER_ERROR command_snapshot_invalid");
-                                HIOS_SERVICE_FAIL_CLEANUP();
-                            }
-                        }
-                        if (file_manager_pending_opcode ==
-                                HIOS_FILE_MANAGER_COMMAND_READ) {
-                            const uint8_t *read_data =
-                                (const uint8_t *)(uintptr_t)
-                                    file_manager_mailbox->payload;
-                            /* The automated non-interactive acceptance path
-                             * validates the bytes below; it has no visible preview
-                             * surface to update. Only require renderer acceptance
-                             * when the interactive desktop is actually active.
-                             */
-                            if (hios_desktop_interactive_ready &&
-                                hios_desktop_boot_set_file_manager_preview(
-                                    read_data, response_bytes) != 0) {
-                                puts("HIOS_FILE_MANAGER_ERROR read_preview");
-                                HIOS_SERVICE_FAIL_CLEANUP();
-                            }
-                            if (file_manager_auto_exit) {
-                                static const char expected[] =
-                                    "HIOS File Manager CI\n";
-                                if (response_bytes != sizeof(expected) - 1u ||
-                                    memcmp(read_data, expected,
-                                           sizeof(expected) - 1u) != 0) {
-                                    puts("HIOS_FILE_MANAGER_ERROR readback_mismatch");
-                                    HIOS_SERVICE_FAIL_CLEANUP();
-                                }
-                                printf("HIOS_FILE_MANAGER_READBACK_PASS bytes=%" PRIu32 "\n",
-                                       response_bytes);
-                            }
-                        }
-                        printf("HIOS_FILE_MANAGER_COMMAND_PASS opcode=%" PRIu32
-                               " sequence=%" PRIu64 " bytes=%" PRIu32 "\n",
-                               file_manager_pending_opcode,
-                               file_manager_pending_sequence,
-                               response_bytes);
-                    }
-                    file_manager_command_pending = false;
-                    file_manager_pending_deadline_ns = 0u;
-                    if (file_manager_auto_exit) {
-                        if (file_manager_automated_stage == 12u &&
-                            file_manager_pending_opcode !=
-                                HIOS_FILE_MANAGER_COMMAND_EXIT) {
-                            /* Keep serving bounded user actions during the live UI window. */
-                        } else {
-                            switch (file_manager_pending_opcode) {
-                            case HIOS_FILE_MANAGER_COMMAND_REFRESH:
-                                file_manager_automated_stage = 2u;
-                                break;
-                            case HIOS_FILE_MANAGER_COMMAND_CREATE:
-                                file_manager_automated_stage = 4u;
-                                break;
-                            case HIOS_FILE_MANAGER_COMMAND_WRITE:
-                                file_manager_automated_stage = 6u;
-                                break;
-                            case HIOS_FILE_MANAGER_COMMAND_READ:
-                                file_manager_automated_stage = 8u;
-                                break;
-                            case HIOS_FILE_MANAGER_COMMAND_RENAME:
-                                file_manager_automated_stage = 10u;
-                                break;
-                            case HIOS_FILE_MANAGER_COMMAND_DELETE:
+                        const int32_t rpc_status =
+                            file_manager_mailbox->rpc_status;
+                        const int32_t fs_status =
+                            file_manager_mailbox->fs_status;
+                        const uint32_t response_bytes =
+                            file_manager_mailbox->bytes_transferred;
+                        const bool expected_read_only_create_denial =
+                            file_manager_auto_exit &&
+                            file_manager_pending_opcode ==
+                                HIOS_FILE_MANAGER_COMMAND_CREATE &&
+                            block_grant == NULL &&
+                            rpc_status == (int32_t)HIOS_VFS_RPC_OK &&
+                            fs_status == (int32_t)HIOS_VFS_PERMISSION_DENIED;
+                        if (rpc_status != 0 || fs_status != 0) {
+                            printf("HIOS_FILE_MANAGER_COMMAND_REJECTED opcode=%" PRIu32
+                                   " sequence=%" PRIu64 " rpc=%" PRId32
+                                   " fs=%" PRId32 "\n",
+                                   file_manager_pending_opcode,
+                                   file_manager_pending_sequence,
+                                   rpc_status, fs_status);
+                            if (expected_read_only_create_denial) {
+                                puts("HIOS_FILE_MANAGER_READ_ONLY_CREATE_DENIED_PASS manifest_rights=read_only namespace_unchanged=1");
                                 file_manager_automated_stage = 12u;
                                 file_manager_auto_exit_deadline_ns =
-                                    hios_input_now_ns() + UINT64_C(15000000000);
-                                puts("HIOS_FILE_MANAGER_RW_ROUNDTRIP_PASS create=1 write=1 read=1 rename=1 delete=1 sync=4");
-                                break;
-                            case HIOS_FILE_MANAGER_COMMAND_EXIT:
-                                file_manager_automated_stage = 14u;
-                                break;
-                            default:
-                                puts("HIOS_FILE_MANAGER_ERROR unexpected_automated_opcode");
+                                    hios_input_now_ns();
+                            } else if (file_manager_auto_exit) {
                                 HIOS_SERVICE_FAIL_CLEANUP();
+                            }
+                        } else {
+                            if (file_manager_pending_opcode !=
+                                    HIOS_FILE_MANAGER_COMMAND_EXIT) {
+                                __asm__ volatile("mfence" ::: "memory");
+                                memcpy(&file_manager_snapshot,
+                                    (const void *)(uintptr_t)
+                                        HIOS_SERVICE_STAGING_VADDR,
+                                    sizeof(file_manager_snapshot));
+                                if (hios_file_manager_snapshot_validate(
+                                        &file_manager_snapshot,
+                                        vfs_pm_apps[1].app_id,
+                                        vfs_pm_instance_ids[1],
+                                        vfs_pm_generations[1]) != 0 ||
+                                    hios_desktop_boot_set_file_manager_snapshot(
+                                        &file_manager_snapshot) != 0) {
+                                    puts("HIOS_FILE_MANAGER_ERROR command_snapshot_invalid");
+                                    HIOS_SERVICE_FAIL_CLEANUP();
+                                }
+                            }
+                            if (file_manager_pending_opcode ==
+                                    HIOS_FILE_MANAGER_COMMAND_READ) {
+                                const uint8_t *read_data =
+                                    (const uint8_t *)(uintptr_t)
+                                        file_manager_mailbox->payload;
+                                /* The automated non-interactive acceptance path
+                                 * validates the bytes below; it has no visible preview
+                                 * surface to update. Only require renderer acceptance
+                                 * when the interactive desktop is actually active.
+                                 */
+                                if (hios_desktop_interactive_ready &&
+                                    hios_desktop_boot_set_file_manager_preview(
+                                        read_data, response_bytes) != 0) {
+                                    puts("HIOS_FILE_MANAGER_ERROR read_preview");
+                                    HIOS_SERVICE_FAIL_CLEANUP();
+                                }
+                                if (file_manager_auto_exit) {
+                                    static const char expected[] =
+                                        "HIOS File Manager CI\n";
+                                    if (response_bytes != sizeof(expected) - 1u ||
+                                        memcmp(read_data, expected,
+                                               sizeof(expected) - 1u) != 0) {
+                                        puts("HIOS_FILE_MANAGER_ERROR readback_mismatch");
+                                        HIOS_SERVICE_FAIL_CLEANUP();
+                                    }
+                                    printf("HIOS_FILE_MANAGER_READBACK_PASS bytes=%" PRIu32 "\n",
+                                           response_bytes);
+                                }
+                            }
+                            printf("HIOS_FILE_MANAGER_COMMAND_PASS opcode=%" PRIu32
+                                   " sequence=%" PRIu64 " bytes=%" PRIu32 "\n",
+                                   file_manager_pending_opcode,
+                                   file_manager_pending_sequence,
+                                   response_bytes);
+                        }
+                        file_manager_command_pending = false;
+                        file_manager_pending_deadline_ns = 0u;
+                        if (file_manager_auto_exit) {
+                            if (file_manager_automated_stage == 12u &&
+                                file_manager_pending_opcode !=
+                                    HIOS_FILE_MANAGER_COMMAND_EXIT) {
+                                /* Keep serving bounded user actions during the live UI window. */
+                            } else {
+                                switch (file_manager_pending_opcode) {
+                                case HIOS_FILE_MANAGER_COMMAND_REFRESH:
+                                    file_manager_automated_stage = 2u;
+                                    break;
+                                case HIOS_FILE_MANAGER_COMMAND_CREATE:
+                                    file_manager_automated_stage = 4u;
+                                    break;
+                                case HIOS_FILE_MANAGER_COMMAND_WRITE:
+                                    file_manager_automated_stage = 6u;
+                                    break;
+                                case HIOS_FILE_MANAGER_COMMAND_READ:
+                                    file_manager_automated_stage = 8u;
+                                    break;
+                                case HIOS_FILE_MANAGER_COMMAND_RENAME:
+                                    file_manager_automated_stage = 10u;
+                                    break;
+                                case HIOS_FILE_MANAGER_COMMAND_DELETE:
+                                    file_manager_automated_stage = 12u;
+                                    file_manager_auto_exit_deadline_ns =
+                                        hios_input_now_ns() + UINT64_C(15000000000);
+                                    puts("HIOS_FILE_MANAGER_RW_ROUNDTRIP_PASS create=1 write=1 read=1 rename=1 delete=1 sync=4");
+                                    break;
+                                case HIOS_FILE_MANAGER_COMMAND_EXIT:
+                                    file_manager_automated_stage = 14u;
+                                    break;
+                                default:
+                                    puts("HIOS_FILE_MANAGER_ERROR unexpected_automated_opcode");
+                                    HIOS_SERVICE_FAIL_CLEANUP();
+                                }
                             }
                         }
                     }
-                }
                 }
             }
 
