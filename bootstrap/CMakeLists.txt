@@ -17,6 +17,7 @@ option(HIOS_ALLOW_NONINVARIANT_TSC_TEST_ONLY "Allow non-invariant TSC only in di
 option(HIOS_CHILD_DEBUG_PROFILE "Build freestanding child with debug symbols and frame-pointer stack traces" ON)
 option(HIOS_FILE_MANAGER_AUTOMATED_TEST "Run the bounded live File Manager mailbox smoke test and exit" OFF)
 option(HIOS_FILE_MANAGER_TEST_FORCE_TIMEOUT "Force the first File Manager command deadline to expire in disposable fault tests" OFF)
+option(HIOS_FILE_MANAGER_TEST_NO_RESPONSE "Make the File Manager child ignore its first command in disposable fault tests" OFF)
 
 find_package(seL4 REQUIRED)
 find_package(elfloader-tool REQUIRED)
