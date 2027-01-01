@@ -247,6 +247,10 @@ static int test_service_death_fence(void)
           HIOS_PM_VFS_BINDING_OK);
     CHECK(record.state == HIOS_PM_VFS_BINDING_QUIESCED);
     CHECK(record.vfs_session == 0x4142u);
+    CHECK(record.vfs_incarnation == 1u);
+    uint64_t next_incarnation = 0u;
+    CHECK(hios_pm_vfs_binding_advance_incarnation(
+        &table, 1u, &next_incarnation) == HIOS_PM_VFS_BINDING_WRONG_STATE);
 
     /* This transition is legal only after the caller proves service teardown. */
     CHECK(hios_pm_vfs_binding_confirm_service_dead(&table, handle) ==
@@ -277,7 +281,34 @@ static int test_service_death_fence(void)
     CHECK(hios_pm_manager_transition(&manager, instance_id, generation,
         HIOS_PM_PROCESS_RECLAIMED, 0) == HIOS_PM_OK);
 
-    puts("HIOS_PM_VFS_SERVICE_DEATH_FENCE_PASS quiescence_required=1 server_ack_alternative=1 endpoint_revoke_required=1 page_unmap_required=1");
+    /* A replacement VFS incarnation is fenced until every old binding is gone. */
+    CHECK(hios_pm_vfs_binding_advance_incarnation(
+        &table, 1u, &next_incarnation) == HIOS_PM_VFS_BINDING_OK);
+    CHECK(next_incarnation == 2u);
+    CHECK(hios_pm_vfs_binding_advance_incarnation(
+        &table, 1u, &next_incarnation) == HIOS_PM_VFS_BINDING_STALE);
+    uint64_t replacement_id = 0u, replacement_generation = 0u;
+    hios_pm_vfs_binding_handle_t replacement;
+    CHECK(construct_instance(&manager, app.app_id,
+        &replacement_id, &replacement_generation) == 0);
+    CHECK(hios_pm_vfs_binding_prepare(
+        &table, &manager, replacement_id, replacement_generation, 0xD42u,
+        11u, 6u, 0u, 52u, 53u, &replacement) == HIOS_PM_VFS_BINDING_OK);
+    CHECK(hios_pm_vfs_binding_query(&table, replacement, &record) ==
+          HIOS_PM_VFS_BINDING_OK);
+    CHECK(record.vfs_incarnation == 2u);
+    CHECK(hios_pm_vfs_binding_confirm_quiesced(&table, replacement) ==
+          HIOS_PM_VFS_BINDING_OK);
+    CHECK(hios_pm_vfs_binding_confirm_session_revoked(&table, replacement) ==
+          HIOS_PM_VFS_BINDING_OK);
+    CHECK(hios_pm_vfs_binding_confirm_endpoint_revoked(&table, replacement) ==
+          HIOS_PM_VFS_BINDING_OK);
+    CHECK(hios_pm_vfs_binding_confirm_page_unmapped(&table, replacement) ==
+          HIOS_PM_VFS_BINDING_OK);
+    CHECK(hios_pm_vfs_binding_release(&table, replacement) ==
+          HIOS_PM_VFS_BINDING_OK);
+
+    puts("HIOS_PM_VFS_SERVICE_DEATH_FENCE_PASS quiescence_required=1 server_ack_alternative=1 endpoint_revoke_required=1 page_unmap_required=1 incarnation_advance_gated=1 stale_incarnation_rejected=1");
     return 0;
 }
 
