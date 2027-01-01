@@ -48,6 +48,12 @@ set_source_files_properties(
     ../../services/vfs/src/hios_vfs_recovery_capture.c
     ../../services/vfs/src/hios_vfs_recovery_replay.c
     PROPERTIES COMPILE_OPTIONS "-Oz")
+# Keep the child payload inside its fixed 27-page RX window. Avoid
+# jump tables, loop unrolling and one-use inlining in this large protocol
+# translation unit; the separately linked child remains freestanding.
+set_property(SOURCE payload.c APPEND PROPERTY COMPILE_OPTIONS
+    "-fno-jump-tables" "-fno-unroll-loops"
+    "-fno-inline-functions-called-once")
 # The VFS RPC policy module is near the fixed child RX-window limit. Keep
 # frame pointers in the rest of the DEBUG payload, but omit them in this
 # bounded policy module so path confinement does not grow the RX image.
