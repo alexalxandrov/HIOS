@@ -631,6 +631,8 @@ jobs:
           while time.monotonic() < roundtrip_deadline:
               serial_text = Path(serial_path).read_text(errors="replace")
               if "HIOS_FILE_MANAGER_RW_ROUNDTRIP_PASS create=1 write=1 read=1 rename=1 delete=1 sync=4" in serial_text:
+                  if "HIOS_FILE_MANAGER_INTERACTION_WINDOW input_seen=1 delay_ms=15000" not in serial_text:
+                      raise SystemExit("interactive PM-4 boot did not preserve its bounded user-input window")
                   break
               if "HIOS_FILE_MANAGER_ERROR" in serial_text:
                   raise SystemExit("HIOS File Manager failed during its PM-4 round-trip")
@@ -1207,7 +1209,8 @@ jobs:
               'HIOS_INPUT_I8042_READY ports=0x60,0x64 access=read+bounded-write' \
               'HIOS_DESKTOP_REDRAW_COLOR_CHECK chromatic_samples=' \
               'HIOS_DEBUG_SCREEN_SEALED reason=desktop_scanout_owned' \
-              'HIOS_DIAG_STAGE final_idle_loop'; do
+              'HIOS_DIAG_STAGE final_idle_loop' \
+              'HIOS_FILE_MANAGER_INTERACTION_WINDOW input_seen=0 delay_ms=0'; do
               if ! grep -Fq "$required" "$run_serial"; then
                 echo "UEFI cold run $run_index/10 missing marker: $required"
                 cat "$run_serial"
