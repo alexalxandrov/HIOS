@@ -6649,6 +6649,13 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                         file_manager_mailbox->fs_status;
                     const uint32_t response_bytes =
                         file_manager_mailbox->bytes_transferred;
+                    const bool expected_read_only_create_denial =
+                        file_manager_auto_exit &&
+                        file_manager_pending_opcode ==
+                            HIOS_FILE_MANAGER_COMMAND_CREATE &&
+                        block_grant == NULL &&
+                        rpc_status == (int32_t)HIOS_VFS_RPC_OK &&
+                        fs_status == (int32_t)HIOS_VFS_PERMISSION_DENIED;
                     if (rpc_status != 0 || fs_status != 0) {
                         printf("HIOS_FILE_MANAGER_COMMAND_REJECTED opcode=%" PRIu32
                                " sequence=%" PRIu64 " rpc=%" PRId32
@@ -6656,8 +6663,14 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                                file_manager_pending_opcode,
                                file_manager_pending_sequence,
                                rpc_status, fs_status);
-                        if (file_manager_auto_exit)
+                        if (expected_read_only_create_denial) {
+                            puts("HIOS_FILE_MANAGER_READ_ONLY_CREATE_DENIED_PASS manifest_rights=read_only namespace_unchanged=1");
+                            file_manager_automated_stage = 12u;
+                            file_manager_auto_exit_deadline_ns =
+                                hios_input_now_ns();
+                        } else if (file_manager_auto_exit) {
                             HIOS_SERVICE_FAIL_CLEANUP();
+                        }
                     } else {
                         if (file_manager_pending_opcode !=
                                 HIOS_FILE_MANAGER_COMMAND_EXIT) {
