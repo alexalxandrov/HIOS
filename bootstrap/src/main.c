@@ -7847,21 +7847,40 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         if (require_cap_tag(block + i, HIOS_CAP_TAG_NULL,
                             "service_slot_after_cleanup") != 0) {
             puts("HIOS_SERVICE_ERROR root_slot_leaked");
+            fflush(stdout);
             HIOS_SERVICE_FAIL_CLEANUP();
         }
     }
+    puts("HIOS_SERVICE_CLEANUP_STAGE root_slots_verified");
+    fflush(stdout);
+    puts("HIOS_SERVICE_CLEANUP_STAGE retained_sources_begin");
+    fflush(stdout);
     if (require_cap_tag(client_source.cap, HIOS_CAP_TAG_UNTYPED,
-                        "client_source_retained_after_revoke") != 0 ||
-        require_cap_tag(server_source.cap, HIOS_CAP_TAG_UNTYPED,
-                        "server_source_retained_after_revoke") != 0 ||
-        require_cap_tag(vfs_source.cap, HIOS_CAP_TAG_UNTYPED,
-                        "vfs_source_retained_after_revoke") != 0 ||
-        require_cap_tag(control_source.cap, HIOS_CAP_TAG_UNTYPED,
-                        "control_source_retained_after_revoke") != 0) {
-        puts("HIOS_SUPERVISOR_ERROR source_capability_not_retained");
+                        "client_source_retained_after_revoke") != 0) {
+        puts("HIOS_SERVICE_CLEANUP_ERROR client_source_not_retained");
         fflush(stdout);
         HIOS_SERVICE_FAIL_CLEANUP();
     }
+    if (require_cap_tag(server_source.cap, HIOS_CAP_TAG_UNTYPED,
+                        "server_source_retained_after_revoke") != 0) {
+        puts("HIOS_SERVICE_CLEANUP_ERROR server_source_not_retained");
+        fflush(stdout);
+        HIOS_SERVICE_FAIL_CLEANUP();
+    }
+    if (require_cap_tag(vfs_source.cap, HIOS_CAP_TAG_UNTYPED,
+                        "vfs_source_retained_after_revoke") != 0) {
+        puts("HIOS_SERVICE_CLEANUP_ERROR vfs_source_not_retained");
+        fflush(stdout);
+        HIOS_SERVICE_FAIL_CLEANUP();
+    }
+    if (require_cap_tag(control_source.cap, HIOS_CAP_TAG_UNTYPED,
+                        "control_source_retained_after_revoke") != 0) {
+        puts("HIOS_SERVICE_CLEANUP_ERROR control_source_not_retained");
+        fflush(stdout);
+        HIOS_SERVICE_FAIL_CLEANUP();
+    }
+    puts("HIOS_SERVICE_CLEANUP_STAGE retained_sources_verified");
+    fflush(stdout);
     puts("HIOS_CONTROL_POOL_RELEASE_BEGIN");
     fflush(stdout);
     if (hios_resource_release_service_after_revoke(
