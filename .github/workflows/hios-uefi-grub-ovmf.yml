@@ -674,9 +674,13 @@ jobs:
 
           refresh_sequence = wait_for_key_command(0x3e, 1, "f5")
           exit_sequence = wait_for_key_command(0x29, 5, "esc")
-          print(
+          input_route_marker = (
               "HIOS_FILE_MANAGER_INPUT_ROUTE_PASS "
               f"refresh_sequence={refresh_sequence} exit_sequence={exit_sequence}"
+          )
+          print(input_route_marker)
+          Path(log_path).with_name("ovmf-file-manager-input-route.marker").write_text(
+              input_route_marker + "\\n"
           )
           monitor.close()
           monitor_text = "".join(transcript)
@@ -718,6 +722,10 @@ jobs:
                 exit 1
               fi
             done
+            if ! grep -Fq 'HIOS_FILE_MANAGER_INPUT_ROUTE_PASS' "$OUT/ovmf-file-manager-input-route.marker"; then
+              echo "QEMU PS/2 input injection did not complete the File Manager refresh/exit route"
+              exit 1
+            fi
             echo "HIOS_INPUT_QEMU_PS2_EVENT_PATH_PASS keyboard=make+break mouse=motion+left_click" \
               | tee -a "$GITHUB_STEP_SUMMARY"
           fi
