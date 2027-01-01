@@ -2017,10 +2017,18 @@ static untyped_candidate_t select_device_untyped(const seL4_BootInfo *bootinfo,
 static int require_cap_tag(seL4_CPtr slot, seL4_Uint32 expected, const char *label)
 {
     const seL4_Uint32 actual = seL4_DebugCapIdentify(slot);
-    printf("HIOS_CAP_TAG label=%s slot=%" PRIuPTR " expected=%" PRIu32
-           " actual=%" PRIu32 "\n",
-           label, (uintptr_t)slot, (uint32_t)expected, (uint32_t)actual);
-    return actual == expected ? 0 : -1;
+    if (actual != expected) {
+        /*
+         * Successful capability audits can cover thousands of slots. Keep
+         * the serial channel quiet on the success path so firmware boot
+         * acceptance is not delayed by diagnostic output.
+         */
+        printf("HIOS_CAP_TAG_ERROR label=%s slot=%" PRIuPTR
+               " expected=%" PRIu32 " actual=%" PRIu32 "\n",
+               label, (uintptr_t)slot, (uint32_t)expected, (uint32_t)actual);
+        return -1;
+    }
+    return 0;
 }
 
 static int hios_i8042_read8(void *opaque, uint16_t port, uint8_t *value_out)
