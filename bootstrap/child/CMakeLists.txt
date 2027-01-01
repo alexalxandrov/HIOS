@@ -122,7 +122,9 @@ set_property(SOURCE
 # This is appended after the target DEBUG profile flags so sibling-call
 # optimization is not cancelled by -fno-optimize-sibling-calls from -Og.
 set_property(SOURCE payload.c APPEND PROPERTY COMPILE_OPTIONS
-    "-foptimize-sibling-calls")
+    "-foptimize-sibling-calls"
+    "-fno-ipa-cp-clone" "-fno-partial-inlining"
+    "-fno-reorder-blocks-and-partition")
 target_link_options(hios-child-payload PRIVATE
     -flto -Oz
     -nostdlib -static -no-pie
