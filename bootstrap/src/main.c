@@ -11199,8 +11199,21 @@ int main(int argc, char *argv[])
      * PM-4's isolated child is started. Its VFS application can then remain
      * live while Bootstrap dispatches user input; scanout never leaves root.
      */
+    int early_desktop_status = 1;
+    bool early_boot_banner_rendered = false;
     if (framebuffer_setup == 0) {
-        const int early_desktop_status = render_hios_desktop_stage1();
+        /*
+         * Verify the final boot-banner glyphs before Stage 1 takes scanout.
+         * Once the desktop owns GOP, runtime diagnostics must not repaint
+         * either the banner or the complete desktop over UC framebuffer memory.
+         */
+        if (render_hios_boot_banner(bootinfo) != 0) {
+            puts("HIOS_DIAG_FATAL stage=early_boot_banner");
+            fflush(stdout);
+            for (;;) seL4_Yield();
+        }
+        early_boot_banner_rendered = true;
+        early_desktop_status = render_hios_desktop_stage1();
         if (early_desktop_status < 0) {
             puts("HIOS_DIAG_FATAL stage=early_desktop_stage1");
             fflush(stdout);
@@ -11303,16 +11316,26 @@ int main(int argc, char *argv[])
     fflush(stdout);
 
 
-    if (render_hios_boot_banner(bootinfo) != 0) {
-        hios_debug_screen_log("FATAL FINAL BOOT BANNER");
-        puts("HIOS_FRAMEBUFFER_RENDER_ERROR banner_render_failed");
-        fflush(stdout);
-        for (;;) {
-            seL4_Yield();
+    if (!early_boot_banner_rendered) {
+        if (render_hios_boot_banner(bootinfo) != 0) {
+            hios_debug_screen_log("FATAL FINAL BOOT BANNER");
+            puts("HIOS_FRAMEBUFFER_RENDER_ERROR banner_render_failed");
+            fflush(stdout);
+            for (;;) {
+                seL4_Yield();
+            }
         }
+    } else {
+        puts("HIOS_FRAMEBUFFER_BANNER_RETAINED early_readback=verified desktop_owns_scanout=1 repaint=0");
     }
 
-    const int desktop_status = render_hios_desktop_stage1();
+    int desktop_status = early_desktop_status;
+    if (desktop_status == 0) {
+        /* The early Stage 1 surface is still authoritative; do not redraw it. */
+        puts("HIOS_DESKTOP_STAGE1_RETAINED after_runtime=1 repaint=0 scanout_owner=root");
+    } else {
+        desktop_status = render_hios_desktop_stage1();
+    }
     if (desktop_status < 0) {
         puts("HIOS_DIAG_FATAL stage=desktop_stage1");
         fflush(stdout);
@@ -11351,7 +11374,7 @@ int main(int argc, char *argv[])
         puts("HIOS_DISPLAY_SERVICE_RESIDENT_HEALTH_PASS sequence=4 response=valid supervisor_state=running gop_frames=0");
     }
 
-    if (desktop_status == 0) {
+    if (desktop_status == 0 && early_desktop_status != 0) {
         if (!hios_input_i8042_setup_attempted) {
             hios_input_i8042_setup_attempted = true;
             (void)hios_input_i8042_setup(bootinfo);
