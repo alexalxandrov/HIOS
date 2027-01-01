@@ -494,6 +494,95 @@ static int test_concurrent_manager_begin(void)
 }
 
 
+
+#define PM_RESOURCE_WORKERS 8u
+#define PM_RESOURCE_ITERATIONS 2000u
+
+typedef struct {
+    hios_pm_manager_t *manager;
+    uint64_t instance_id;
+    uint64_t generation;
+    volatile unsigned *ready_count;
+    volatile unsigned *start_flag;
+    volatile unsigned *failure_flag;
+} pm_resource_worker_t;
+
+static void *pm_concurrent_resource_worker(void *opaque)
+{
+    pm_resource_worker_t *argument = (pm_resource_worker_t *)opaque;
+    (void)__atomic_add_fetch(argument->ready_count, 1u, __ATOMIC_RELEASE);
+    while (__atomic_load_n(argument->start_flag, __ATOMIC_ACQUIRE) == 0u) {
+        /* Release all workers together to maximize lock contention. */
+    }
+
+    for (unsigned i = 0u; i < PM_RESOURCE_ITERATIONS; ++i) {
+        if (hios_pm_manager_reserve_resource(
+                argument->manager, argument->instance_id,
+                argument->generation, HIOS_RESOURCE_CSPACE_SLOTS, 1u) !=
+            HIOS_PM_OK) {
+            __atomic_store_n(argument->failure_flag, 1u, __ATOMIC_RELEASE);
+            return NULL;
+        }
+        if (hios_pm_manager_release_resource(
+                argument->manager, argument->instance_id,
+                argument->generation, HIOS_RESOURCE_CSPACE_SLOTS, 1u) !=
+            HIOS_PM_OK) {
+            __atomic_store_n(argument->failure_flag, 1u, __ATOMIC_RELEASE);
+            return NULL;
+        }
+    }
+    return NULL;
+}
+
+static int test_concurrent_resource_accounting(void)
+{
+    hios_pm_app_manifest_t app = make_app(
+        71u, image_a, "ConcurrentResources", HIOS_PM_APP_ENABLED,
+        1u, 0u, NULL);
+    hios_pm_registry_t registry;
+    hios_pm_manager_t manager;
+    pthread_t threads[PM_RESOURCE_WORKERS];
+    pm_resource_worker_t arguments[PM_RESOURCE_WORKERS];
+    volatile unsigned ready_count = 0u;
+    volatile unsigned start_flag = 0u;
+    volatile unsigned failure_flag = 0u;
+    uint64_t instance_id = 0u, generation = 0u;
+    hios_pm_process_record_t record;
+
+    CHECK(hios_pm_registry_init(&registry, &app, 1u) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_init(&manager, &registry) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_begin(
+        &manager, app.app_id, &instance_id, &generation) == HIOS_PM_OK);
+
+    memset(arguments, 0, sizeof(arguments));
+    for (size_t i = 0u; i < PM_RESOURCE_WORKERS; ++i) {
+        arguments[i].manager = &manager;
+        arguments[i].instance_id = instance_id;
+        arguments[i].generation = generation;
+        arguments[i].ready_count = &ready_count;
+        arguments[i].start_flag = &start_flag;
+        arguments[i].failure_flag = &failure_flag;
+        CHECK(pthread_create(&threads[i], NULL,
+            pm_concurrent_resource_worker, &arguments[i]) == 0);
+    }
+    while (__atomic_load_n(&ready_count, __ATOMIC_ACQUIRE) !=
+           PM_RESOURCE_WORKERS) {
+        /* Wait for every worker before releasing the start barrier. */
+    }
+    __atomic_store_n(&start_flag, 1u, __ATOMIC_RELEASE);
+    for (size_t i = 0u; i < PM_RESOURCE_WORKERS; ++i)
+        CHECK(pthread_join(threads[i], NULL) == 0);
+
+    CHECK(__atomic_load_n(&failure_flag, __ATOMIC_ACQUIRE) == 0u);
+    CHECK(hios_pm_manager_query(
+        &manager, instance_id, generation, &record) == HIOS_PM_OK);
+    CHECK(record.resource_used[HIOS_RESOURCE_CSPACE_SLOTS] == 0u);
+    printf("HIOS_PM_CONCURRENT_RESOURCE_ACCOUNTING_PASS workers=%u iterations=%u shared_record=1 quota_preserved=1 final_used=0\n",
+           PM_RESOURCE_WORKERS, PM_RESOURCE_ITERATIONS);
+    return 0;
+}
+
+
 int main(void)
 {
     CHECK(test_sha256_vectors() == 0);
@@ -502,6 +591,7 @@ int main(void)
     CHECK(test_image_digest_rechecked_before_launch() == 0);
     CHECK(test_no_vfs_and_capacity() == 0);
     CHECK(test_concurrent_manager_begin() == 0);
+    CHECK(test_concurrent_resource_accounting() == 0);
     CHECK(strcmp(hios_pm_status_string(HIOS_PM_OK), "ok") == 0);
     CHECK(strcmp(hios_pm_status_string(HIOS_PM_STALE_INSTANCE),
                  "stale_instance") == 0);
