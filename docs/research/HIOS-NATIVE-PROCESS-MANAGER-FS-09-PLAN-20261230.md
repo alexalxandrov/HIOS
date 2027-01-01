@@ -268,3 +268,18 @@ The HIOS project owner approved this implementation direction on 2026-12-30 in c
 ## 10. Owner-approved phase boundary update — 2026-12-31
 
 The project owner explicitly moved HPM/package format, source-build-on-install, isolated package-build execution, multi-file atomic installation and complete installed-system-image acceptance out of FS-09 into planned FS-11. ADR-0006 remains accepted as the long-term architecture direction. This amendment changes phase ownership only; it does not claim that packaging or installation is implemented. FS-09 exit acceptance is determined by PM-0 through PM-5 and the functional criteria above.
+
+
+### PM-5 D1 — VFS service-incarnation fence after crash/restart — HOST-TESTED (2027-01-01)
+
+Commit `c7ce2ae47e0d8bb8d304f9f2a3aef94659f5a587` adds a deterministic service-session regression for an abrupt VFS service loss where no orderly REVOKE acknowledgement is available:
+
+- A client joins VFS incarnation 41 and receives a session token bound to that incarnation.
+- The test models loss of the VFS service state without a REVOKE acknowledgement, initializes a fresh VFS RPC server/session table at trusted incarnation 42, and rejoins using the same client badge and page slot.
+- The replacement session token must differ; the new service JOIN scrubs the reused shared page before publishing SERVER_READY.
+- Replaying the old request/session through the replacement service must be rejected as unauthorized; the new session remains bound to the client badge.
+- The replacement session is then revoked through the normal quiesced path.
+
+Exact-head Storage Host Core [#53202773401](https://github.com/alexalxandrov/HIOS/actions/runs/53202773401): **PASS**, strict host tests, ASan/UBSan, CMake/CTest and fuzz smoke. The run emitted `HIOS_VFS_CRASH_RESTART_SESSION_FENCE_PASS old_incarnation=41 new_incarnation=42 badge_reused=1 page_reused=1 stale_session_rejected=1`; VFS session suite passed with 125 checks.
+
+**Acceptance boundary:** this is a host-level service-incarnation/session-fencing test. It does not yet kill and recreate the live seL4 VFS TCB in QEMU/OVMF, re-map all client pages, or prove end-to-end recovery of live PM child TCBs. It does not close PM-5. The existing QEMU child-only restart remains separate evidence; VFS crash recovery in the live kernel path remains open.
