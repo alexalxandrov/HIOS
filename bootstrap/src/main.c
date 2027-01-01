@@ -6606,6 +6606,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     uint64_t file_manager_pending_sequence = 0u;
     uint32_t file_manager_pending_opcode = HIOS_FILE_MANAGER_COMMAND_NONE;
     uint32_t file_manager_automated_stage = 0u;
+    uint64_t file_manager_auto_exit_deadline_ns = 0u;
 
     /*
      * Keep the isolated app and its own badge-bound VFS session alive while
@@ -6725,6 +6726,13 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                             break;
                         case HIOS_FILE_MANAGER_COMMAND_DELETE:
                             file_manager_automated_stage = 12u;
+                            file_manager_auto_exit_deadline_ns =
+                                hios_input_now_ns() + UINT64_C(5000000000);
+                            puts("HIOS_FILE_MANAGER_RW_ROUNDTRIP_PASS create=1 write=1 read=1 rename=1 delete=1 sync=1");
+                            break;
+                        case HIOS_FILE_MANAGER_COMMAND_REFRESH:
+                            if (file_manager_automated_stage != 12u)
+                                file_manager_automated_stage = 2u;
                             break;
                         case HIOS_FILE_MANAGER_COMMAND_EXIT:
                             file_manager_automated_stage = 14u;
@@ -6842,8 +6850,34 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                         command_opcode = HIOS_FILE_MANAGER_COMMAND_DELETE;
                         file_manager_automated_stage = 11u;
                     } else if (file_manager_automated_stage == 12u) {
-                        command_opcode = HIOS_FILE_MANAGER_COMMAND_EXIT;
-                        file_manager_automated_stage = 13u;
+                        hios_desktop_file_manager_action_t action;
+                        const int action_ready =
+                            hios_desktop_boot_take_file_manager_action(&action);
+                        if (action_ready < 0) {
+                            puts("HIOS_FILE_MANAGER_ERROR desktop_action_dequeue");
+                            HIOS_SERVICE_FAIL_CLEANUP();
+                        }
+                        if (action_ready > 0) {
+                            command_opcode = action.opcode;
+                            selected_index = action.selected_index;
+                            command_payload_length = action.payload_length;
+                            if (command_payload_length >
+                                HIOS_FILE_MANAGER_COMMAND_PAYLOAD_BYTES) {
+                                puts("HIOS_FILE_MANAGER_ERROR desktop_action_payload");
+                                HIOS_SERVICE_FAIL_CLEANUP();
+                            }
+                            if (command_payload_length != 0u)
+                                memcpy(command_payload, action.payload,
+                                       command_payload_length);
+                            if (command_opcode ==
+                                HIOS_FILE_MANAGER_COMMAND_EXIT)
+                                file_manager_automated_stage = 13u;
+                        } else if (file_manager_auto_exit_deadline_ns == 0u ||
+                            hios_input_now_ns() >=
+                                file_manager_auto_exit_deadline_ns) {
+                            command_opcode = HIOS_FILE_MANAGER_COMMAND_EXIT;
+                            file_manager_automated_stage = 13u;
+                        }
                     }
                 } else {
                     hios_desktop_file_manager_action_t action;
