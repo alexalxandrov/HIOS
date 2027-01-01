@@ -545,6 +545,7 @@ jobs:
             'HIOS_SERVICE_CLIENT_POOL_FINAL_REVOKE generation=5 descendants=0'
             'HIOS_SERVICE_SOURCE_CLEANUP server=1 client=1 vfs=1 control=1 all_root_slots_null=1'
             'HIOS_TWO_SERVICE_IPC_READY services=2 separate_cspaces=1 separate_vspaces=1 requests=4 invalid_operation=1 stale_generation=1 shared_frame=1 notification=1 separate_untyped_sources=1 selective_revoke=1 recovery_ping=1 independent_client_restart=1 peer_private_fault=1 cleanup=1'
+            'HIOS_VFS_FAULT_ENDPOINT_READY badge=0x5f5 child_slot=4 monitor_endpoint=1'
             'HIOS_VFS_SERVICE_TCB_STARTED role=vfs endpoint=receive-only cspace=dedicated vspace=dedicated shared_page=private'
             'HIOS_VFS_RPC_ISOLATED_PASS server_tcb=1 server_cspace=1 server_vspace=1 receive_only_endpoint=1 private_client_page=1 stat=1 open=1 read=1 close=1 read_only_session=1 mutation_denied=1 replay_rejected=1 session_revoked=1 unmounted=1'
             'HIOS_VFS_MULTI_CLIENT_PASS clients=2 distinct_badges=1 distinct_pages=1 peer_session_denied=1 replay_rejected=1 session_revoked=1 unmounted=1'
@@ -967,6 +968,29 @@ jobs:
             fi
           done
           echo "PM-4 File Manager command timeout reached ordered PM/VFS cleanup and resource reclaim." >> "$GITHUB_STEP_SUMMARY"
+
+          # Scenario 6: fault the live VFS TCB after both PM clients are
+          # suspended. The fault must reach Bootstrap through the VFS-specific
+          # fault endpoint, and teardown must reclaim VFS plus its FS/Block backend.
+          configure_fault_build vfs-crash \
+            -DHIOS_FAULT_INJECT_VFS_CRASH_AFTER_QUIESCED=ON
+          vfs_crash_cleanup='HIOS_SERVICE_ERROR fail_closed_cleanup_complete'
+          run_fault_case vfs-crash \
+            'HIOS_VFS_SERVICE_CRASH_EVENT_PASS fault_badge=0x5f5 fault_ip_rx=1 fault_address=0x500000 clients_quiesced=1 active_sessions=2 backend_service=1' \
+            "$vfs_crash_cleanup"
+          vfs_crash_log="$RUNNER_TEMP/vfs-crash-combined.log"
+          for required in \
+            'HIOS_VFS_SERVICE_CRASH_INJECTION_BEGIN clients_quiesced=1 active_sessions=2' \
+            'HIOS_VFS_SERVICE_CRASH_FAIL_CLOSED_BEGIN vfs_tcb=1 fs_backend_tcb=1 block_tcb=1 clients=2' \
+            'HIOS_SERVICE_FAIL_CLOSED_SERVICES_RECLAIMED vfs=1 client=1 server=1 fs=1 block=1' \
+            'HIOS_SERVICE_VSPACE_CLEANUP journal=complete tcb_deleted=1 source_revoked=1'; do
+            if ! grep -Fq "$required" "$vfs_crash_log"; then
+              echo "VFS crash test did not complete ordered teardown: missing $required"
+              cat "$vfs_crash_log"
+              exit 1
+            fi
+          done
+          echo "Live VFS TCB fault was routed to Bootstrap and fail-closed teardown reclaimed VFS/FS/Block/client services." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload build and QEMU evidence
         if: always()

@@ -295,3 +295,12 @@ The privileged PM↔VFS binding ledger now has a distinct confirm-service-dead t
 - Host tests exercise both the normal server-ACK path and the explicit service-death path, including rejection before quiescence and rejection of release before endpoint/page teardown.
 
 **Acceptance boundary:** this is a host-tested state-machine contract, not proof that Bootstrap has yet established those kernel/backend teardown facts. Live VFS fault routing, service teardown, backend-session retirement, endpoint-descendant revocation and VFS recreation remain open PM-5 work.
+
+
+### PM-5 D3 — live VFS TCB fault routing and fail-closed teardown — IMPLEMENTED / EXACT-HEAD CI PENDING (2027-01-01)
+
+The live VFS TCB now receives a dedicated fault-endpoint capability in its child CSpace slot 4, badge-routed to Bootstrap's existing monitor endpoint. Slot 4 is included in the VFS rollback journal, so the capability is explicitly deleted before the VFS CNode is reclaimed. Bootstrap recognizes the VFS fault badge separately from application faults and enters terminal fail-closed cleanup rather than waiting indefinitely for a VFS REVOKE response.
+
+A disposable QEMU fault-injection scenario sends a one-way root-control test request only after both PM clients are suspended while their VFS sessions remain active. The VFS child then faults on an intentionally unmapped address. The test requires Bootstrap to receive and validate the VM-fault IPC, then reclaim the VFS, FS, Block, client and server TCB/Cspace/Vspace resources and revoke the associated Untyped sources. The Block service context is passed into the fail-closed cleanup path so backend session state is not left live when the FS/VFS consumers are destroyed.
+
+**Acceptance boundary:** this is live fault detection and terminal fail-closed reclamation, not automatic VFS restart. It deliberately does not reuse the PM bindings or rejoin clients. Fresh-incarnation service recreation, backend remount/rebind, client restart and end-to-end stale-capability rejection remain open PM-5 work. Exact-head QEMU/host/UEFI verification is pending for the implementation commit.

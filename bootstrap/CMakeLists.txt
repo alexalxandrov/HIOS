@@ -18,6 +18,7 @@ option(HIOS_CHILD_DEBUG_PROFILE "Build freestanding child with debug symbols and
 option(HIOS_FILE_MANAGER_AUTOMATED_TEST "Run the bounded live File Manager mailbox smoke test and exit" OFF)
 option(HIOS_FILE_MANAGER_TEST_FORCE_TIMEOUT "Force the first File Manager command deadline to expire in disposable fault tests" OFF)
 option(HIOS_FILE_MANAGER_TEST_NO_RESPONSE "Make the File Manager child ignore its first command in disposable fault tests" OFF)
+option(HIOS_FAULT_INJECT_VFS_CRASH_AFTER_QUIESCED "Crash the VFS TCB after clients quiesce to verify fault routing and fail-closed teardown" OFF)
 
 find_package(seL4 REQUIRED)
 find_package(elfloader-tool REQUIRED)
@@ -88,7 +89,8 @@ target_compile_definitions(hios-bootstrap PRIVATE
     HIOS_FAULT_INJECT_DISPLAY_READY_TIMEOUT=$<BOOL:${HIOS_FAULT_INJECT_DISPLAY_READY_TIMEOUT}>
     HIOS_ALLOW_NONINVARIANT_TSC_TEST_ONLY=$<BOOL:${HIOS_ALLOW_NONINVARIANT_TSC_TEST_ONLY}>
     HIOS_FILE_MANAGER_AUTOMATED_TEST=$<BOOL:${HIOS_FILE_MANAGER_AUTOMATED_TEST}>
-    HIOS_FILE_MANAGER_TEST_FORCE_TIMEOUT=$<BOOL:${HIOS_FILE_MANAGER_TEST_FORCE_TIMEOUT}>)
+    HIOS_FILE_MANAGER_TEST_FORCE_TIMEOUT=$<BOOL:${HIOS_FILE_MANAGER_TEST_FORCE_TIMEOUT}>
+    HIOS_FAULT_INJECT_VFS_CRASH_AFTER_QUIESCED=$<BOOL:${HIOS_FAULT_INJECT_VFS_CRASH_AFTER_QUIESCED}>)
 target_compile_options(hios-bootstrap PRIVATE -Wall -Wextra -Werror)
 # The initial task uses a writable stack; it must not request an executable one.
 target_link_options(hios-bootstrap PRIVATE -Wl,-z,noexecstack)

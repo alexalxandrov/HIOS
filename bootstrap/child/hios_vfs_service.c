@@ -9,6 +9,10 @@
 #include "hios_vfs_recovery_store.h"
 #include "hios_vfs_service_sessions.h"
 
+#ifndef HIOS_FAULT_INJECT_VFS_CRASH_AFTER_QUIESCED
+#define HIOS_FAULT_INJECT_VFS_CRASH_AFTER_QUIESCED 0
+#endif
+
 #define HIOS_VFS_SERVICE_CNODE_RADIX 4u
 #define HIOS_VFS_SERVICE_ENDPOINT_SLOT 1u
 #define HIOS_VFS_SERVICE_FS_ENDPOINT_SLOT 7u
@@ -507,6 +511,14 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
         const seL4_Word extra_caps = seL4_MessageInfo_get_extraCaps(request);
 
         if (badge == HIOS_VFS_SERVICE_ROOT_CONTROL_BADGE) {
+            if (label == HIOS_VFS_RPC_ENDPOINT_ROOT_CRASH_LABEL &&
+                length == 0u && extra_caps == 0u) {
+#if HIOS_FAULT_INJECT_VFS_CRASH_AFTER_QUIESCED
+                *(volatile uint64_t *)(uintptr_t)0x00500000u =
+                    UINT64_C(0x5646534352415348);
+#endif
+                continue;
+            }
             if (label == HIOS_VFS_RPC_ENDPOINT_ROOT_JOIN_LABEL) {
                 uint32_t page_slot = HIOS_VFS_SERVICE_CLIENTS;
                 if (hios_vfs_service_handle_join(

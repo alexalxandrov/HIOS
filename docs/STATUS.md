@@ -1,3 +1,9 @@
+## 2027-01-01 — PM-5 D3 live VFS fault routing — IMPLEMENTED / CI PENDING
+
+The VFS TCB now has a dedicated badge-routed fault endpoint in child CSpace slot 4. Bootstrap recognizes VFS VM-fault events and enters fail-closed teardown. A disposable QEMU scenario injects a live VFS fault after both PM clients are suspended, while sessions remain active, and requires reclamation of VFS, FS, Block, client and server service contexts. The cleanup journal explicitly deletes the new fault endpoint capability and the Block service context is included so backend session state is not left live.
+
+This increment proves fault routing and terminal cleanup only; it does not restart VFS or rejoin clients. Fresh-incarnation restart and live session rebinding remain open PM-5 work. Exact-head CI is pending.
+
 ## 2027-01-01 — PM-5 D2 service-death teardown gate — HOST-TESTED
 
 The privileged PM↔VFS binding ledger now supports an explicit service-death path when a crashed VFS cannot acknowledge REVOKE. It is legal only after client quiescence and a trusted Bootstrap proof that the failed VFS TCB and all incarnation-owned backend/session holders have been retired. Endpoint descendants must still be revoked and private pages unmapped before the binding slot can be reused. Host tests cover the alternative transition and its ordering constraints. This does not yet establish the kernel/backend proof or implement live VFS restart; PM-5 remains OPEN.

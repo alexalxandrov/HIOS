@@ -107,6 +107,7 @@ _Static_assert(sizeof(seL4_Word) == sizeof(uint64_t),
 #define HIOS_SERVICE_REPLY_LABEL ((seL4_Word)0x48495350u)
 #define HIOS_SERVICE_STATUS_LABEL ((seL4_Word)0x48495354u)
 #define HIOS_SERVICE_SERVER_BADGE ((seL4_Word)0xa11u)
+#define HIOS_VFS_SERVICE_FAULT_BADGE ((seL4_Word)0x5f5u)
 #define HIOS_SERVICE_CLIENT_BADGE ((seL4_Word)0xb22u)
 #define HIOS_SERVICE_SERVER_ROLE ((seL4_Word)1u)
 #define HIOS_SERVICE_CLIENT_ROLE ((seL4_Word)2u)
@@ -3609,7 +3610,7 @@ static int service_transaction_begin(hios_service_context_t *ctx,
         /* VFS owns RPC (1) and FS proxy (7). FS owns receive (1),
          * Block READ (7), recovery (8), and persistent writer (9). */
         if (ctx->role == HIOS_SERVICE_VFS_ROLE) {
-            if (child_slot != 1u && child_slot != 7u)
+            if (child_slot != 1u && child_slot != 4u && child_slot != 7u)
                 continue;
         } else if (ctx->role == HIOS_SERVICE_FS_ROLE) {
             if (child_slot != 1u && child_slot != 7u &&
@@ -5499,6 +5500,7 @@ static int cleanup_service_vspace_with_retries(hios_service_context_t *ctx)
 static void fail_closed_service_cleanup(
     hios_service_context_t *vfs, hios_service_context_t *client,
     hios_service_context_t *server, hios_service_context_t *fs,
+    hios_service_context_t *block,
     seL4_CPtr endpoint_source_slot, seL4_CPtr control_source_slot)
 {
     puts("HIOS_SERVICE_ERROR fail_closed_cleanup_started");
@@ -5507,12 +5509,15 @@ static void fail_closed_service_cleanup(
         const int client_cleanup = cleanup_service_vspace_with_retries(client);
         const int server_cleanup = cleanup_service_vspace_with_retries(server);
         const int fs_cleanup = cleanup_service_vspace_with_retries(fs);
+        const int block_cleanup = cleanup_service_vspace_with_retries(block);
         if (vfs_cleanup == 0 && client_cleanup == 0 &&
-            server_cleanup == 0 && fs_cleanup == 0) {
+            server_cleanup == 0 && fs_cleanup == 0 && block_cleanup == 0) {
             break;
         }
         seL4_Yield();
     }
+    printf("HIOS_SERVICE_FAIL_CLOSED_SERVICES_RECLAIMED vfs=1 client=1 server=1 fs=1 block=%u\\n",
+           block != NULL ? 1u : 0u);
     for (;;) {
         if (seL4_CNode_Revoke(seL4_CapInitThreadCNode,
                               endpoint_source_slot, seL4_WordBits) == seL4_NoError) break;
@@ -5533,8 +5538,8 @@ static void fail_closed_service_cleanup(
 
 #define HIOS_SERVICE_FAIL_CLEANUP() \
     do { \
-        fail_closed_service_cleanup(&vfs, &client, &server, &fs, endpoint_source_slot, \
-                                    control_source.cap); \
+        fail_closed_service_cleanup(&vfs, &client, &server, &fs, block_context, \
+                                    endpoint_source_slot, control_source.cap); \
         return -1; \
     } while (0)
 
@@ -5798,7 +5803,8 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                                            bool expect_private_fault,
                                            hios_supervisor_service_t *server_state,
                                            hios_supervisor_service_t *client_state,
-                                           const hios_vfs_block_grant_t *block_grant)
+                                           const hios_vfs_block_grant_t *block_grant,
+                                           hios_service_context_t *block_context)
 {
     if (server_state == NULL || client_state == NULL ||
         (block_grant != NULL &&
@@ -6365,6 +6371,10 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         vfs_cnode, 1, HIOS_CHILD_CNODE_RADIX,
         seL4_CapInitThreadCNode, vfs_endpoint, seL4_WordBits,
         seL4_CanRead, 0);
+    const seL4_Error vfs_fault_endpoint = seL4_CNode_Mint(
+        vfs_cnode, 4, HIOS_CHILD_CNODE_RADIX,
+        seL4_CapInitThreadCNode, fault_endpoint_slot, seL4_WordBits,
+        fault_rights, HIOS_VFS_SERVICE_FAULT_BADGE);
     const seL4_Error vfs_fs_service_endpoint =
         block_grant == NULL ? seL4_NoError : seL4_CNode_Mint(
             vfs_cnode, 7, HIOS_CHILD_CNODE_RADIX,
@@ -6410,6 +6420,9 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     if (vfs_server_endpoint == seL4_NoError) {
         vfs.child_slots_minted_mask |= (uint8_t)1u;
     }
+    if (vfs_fault_endpoint == seL4_NoError) {
+        vfs.child_slots_minted_mask |= (uint8_t)(1u << 3);
+    }
     if (block_grant != NULL &&
         vfs_fs_service_endpoint == seL4_NoError)
         vfs.child_slots_minted_mask |= (uint8_t)(1u << 6);
@@ -6431,6 +6444,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         client_monitor != seL4_NoError || client_fault != seL4_NoError ||
         client_notification != seL4_NoError ||
         vfs_server_endpoint != seL4_NoError ||
+        vfs_fault_endpoint != seL4_NoError ||
         vfs_fs_service_endpoint != seL4_NoError ||
         fs_server_endpoint != seL4_NoError ||
         fs_block_service_endpoint != seL4_NoError ||
@@ -6589,6 +6603,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         HIOS_SERVICE_FAIL_CLEANUP();
     }
     vfs.tcb_running = true;
+    puts("HIOS_VFS_FAULT_ENDPOINT_READY badge=0x5f5 child_slot=4 monitor_endpoint=1");
     puts("HIOS_VFS_SERVICE_TCB_STARTED role=vfs endpoint=receive-only cspace=dedicated vspace=dedicated shared_page=private");
 
     /*
@@ -6794,6 +6809,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     seL4_Word seen_roles = 0;
     seL4_Word service_events = 0;
     seL4_Word fault_events = 0;
+    seL4_Word vfs_fault_events = 0;
     static hios_file_manager_snapshot_t file_manager_snapshot;
     uint16_t file_manager_shared_page_token = 0u;
     volatile hios_file_manager_command_t *file_manager_mailbox = NULL;
@@ -7245,6 +7261,24 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                    " prefetch=%" PRIuPTR "\n",
                    (uintptr_t)badge, (uintptr_t)fault_ip,
                    (uintptr_t)fault_address, (uintptr_t)prefetch);
+            if (badge == HIOS_VFS_SERVICE_FAULT_BADGE) {
+                if (vfs_fault_events != 0u || prefetch > 1u ||
+                    !child_elf_instruction_pointer_is_rx(
+                        hios_child_payload_elf_start,
+                        (size_t)(hios_child_payload_elf_end -
+                                 hios_child_payload_elf_start),
+                        fault_ip)) {
+                    puts("HIOS_VFS_SERVICE_FAULT_ERROR invalid_fault_event");
+                    HIOS_SERVICE_FAIL_CLEANUP();
+                }
+                ++vfs_fault_events;
+                printf("HIOS_VFS_SERVICE_FAULT_DETECTED badge=0x%" PRIxPTR
+                       " ip=0x%" PRIxPTR " addr=0x%" PRIxPTR
+                       " prefetch=%" PRIuPTR " action=fail_closed\\n",
+                       (uintptr_t)badge, (uintptr_t)fault_ip,
+                       (uintptr_t)fault_address, (uintptr_t)prefetch);
+                HIOS_SERVICE_FAIL_CLEANUP();
+            }
             if (!expect_private_fault || fault_events != 0u ||
                 badge != HIOS_SERVICE_CLIENT_BADGE ||
                 fault_address != HIOS_VFS_SERVICE_PRIVATE_SNAPSHOT_VADDR ||
@@ -7474,6 +7508,53 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         }
     }
     puts("HIOS_PM_VFS_QUIESCED instances=2 kernel_suspend=1 binding_quiesced=1");
+#if HIOS_FAULT_INJECT_VFS_CRASH_AFTER_QUIESCED
+    if (block_grant == NULL) {
+        puts("HIOS_VFS_SERVICE_CRASH_INJECTION_SKIPPED reason=no_backend_service");
+    } else {
+        puts("HIOS_VFS_SERVICE_CRASH_INJECTION_BEGIN clients_quiesced=1 active_sessions=2");
+        seL4_Send(vfs_endpoint, seL4_MessageInfo_new(
+            HIOS_VFS_RPC_ENDPOINT_ROOT_CRASH_LABEL, 0u, 0u, 0u));
+        bool vfs_fault_received = false;
+        for (unsigned poll = 0u; poll < 100000u; ++poll) {
+            seL4_Word fault_badge = 0u;
+            const seL4_MessageInfo_t fault_info =
+                seL4_NBRecv(monitor_endpoint, &fault_badge);
+            if (fault_badge == 0u) {
+                seL4_Yield();
+                continue;
+            }
+            const seL4_Word fault_ip = seL4_GetMR(0u);
+            const seL4_Word fault_address = seL4_GetMR(1u);
+            const seL4_Word prefetch = seL4_GetMR(2u);
+            if (fault_badge != HIOS_VFS_SERVICE_FAULT_BADGE ||
+                !seL4_isVMFault_tag(fault_info) ||
+                fault_address != (seL4_Word)0x00500000u ||
+                prefetch != 0u ||
+                !child_elf_instruction_pointer_is_rx(
+                    hios_child_payload_elf_start,
+                    (size_t)(hios_child_payload_elf_end -
+                             hios_child_payload_elf_start),
+                    fault_ip)) {
+                puts("HIOS_VFS_SERVICE_CRASH_ERROR unexpected_fault_event");
+                HIOS_SERVICE_FAIL_CLEANUP();
+            }
+            printf("HIOS_VFS_SERVICE_CRASH_EVENT_PASS fault_badge=0x%" PRIxPTR
+                   " fault_ip_rx=1 fault_address=0x%" PRIxPTR
+                   " clients_quiesced=1 active_sessions=2 backend_service=1\\n",
+                   (uintptr_t)fault_badge, (uintptr_t)fault_address);
+            vfs_fault_received = true;
+            break;
+        }
+        if (!vfs_fault_received) {
+            puts("HIOS_VFS_SERVICE_CRASH_ERROR fault_event_timeout");
+            HIOS_SERVICE_FAIL_CLEANUP();
+        }
+        puts("HIOS_VFS_SERVICE_CRASH_FAIL_CLOSED_BEGIN vfs_tcb=1 fs_backend_tcb=1 block_tcb=1 clients=2");
+        HIOS_SERVICE_FAIL_CLEANUP();
+    }
+#endif
+
     if (hios_vfs_root_revoke(
             vfs_endpoint, vfs_client_badges[0],
             vfs_client_sessions[0]) != 0 ||
@@ -9047,7 +9128,7 @@ static int run_block_service_tcb_experiment(
             tcb_source_slot, frame_source_slot,
             supervisor_request_endpoint, supervisor_reply_endpoint,
             generation, false, &vfs_server_state, &vfs_client_state,
-            &vfs_block_grant) != 0 ||
+            &vfs_block_grant, &block) != 0 ||
         vfs_server_state.state != HIOS_SUPERVISOR_STOPPED ||
         vfs_client_state.state != HIOS_SUPERVISOR_STOPPED) {
         printf("HIOS_BLOCK_SERVICE_ERROR VFS_TCB_live_read_integration_failed request=%" PRIu64 " completed=%u max=%u status=%u\n",
@@ -9316,7 +9397,7 @@ static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
                 tcb_source_slot, frame_source_slot,
                 hios_supervisor_request_endpoint, hios_supervisor_reply_endpoint,
                 service_generation, expect_private_fault,
-                &server_state, &client_state, NULL) != 0) {
+                &server_state, &client_state, NULL, NULL) != 0) {
             return -1;
         }
         hios_debug_screen_log(service_generation == 3 ?
