@@ -441,6 +441,12 @@ jobs:
             'HIOS_CHILD_CLEANUP revoke_tcb=0 revoke_cnode=0'
             'HIOS_CHILD_READY cspace_slots=16 delegated_caps=2 normal_endpoint=CanWrite fault_endpoint=CanWrite+CanGrantReply shared_vspace=0 memory_isolation=1 child_payload=1'
             'HIOS_PM_APP_REGISTERED app_id=1213222194 label=VSpaceProbe image_bytes='
+            'HIOS_PM_UNTYPED_POOL_RESERVED instance=1 generation=1 bytes='
+            'HIOS_PM_ALLOCATION_COMMITTED instance=1 generation=1 kind=0 amount=1 object=child_tcb'
+            'HIOS_PM_ALLOCATION_COMMITTED instance=1 generation=1 kind=1 amount=16 object=child_cnode'
+            'HIOS_PM_ALLOCATION_COMMITTED instance=1 generation=1 kind=2 amount=1 object=child_initial_ipc_frame'
+            'HIOS_PM_ALLOCATION_COMMITTED instance=1 generation=1 kind=4 amount=1 object=pml4'
+            'HIOS_PM_ALLOCATION_COMMITTED instance=1 generation=1 kind=4 amount=1 object=child_page_table'
             'HIOS_PM_TRANSITION app_id=1213222194 instance=1 generation=1 state=2 status=ok'
             'HIOS_PM_TRANSITION app_id=1213222194 instance=1 generation=1 state=3 status=ok'
             'HIOS_PM_TRANSITION app_id=1213222194 instance=1 generation=1 state=5 status=ok'
@@ -623,6 +629,12 @@ jobs:
                 exit 1
               fi
             done
+            frame_allocation_count="$(grep -F -c 'HIOS_PM_ALLOCATION_COMMITTED instance=1 generation=1 kind=2 amount=1 object=' "$serial_log" || true)"
+            page_table_allocation_count="$(grep -F -c 'HIOS_PM_ALLOCATION_COMMITTED instance=1 generation=1 kind=4 amount=1 object=' "$serial_log" || true)"
+            if [[ "$frame_allocation_count" -lt 7 || "$page_table_allocation_count" -lt 4 ]]; then
+              echo "PM resource allocation accounting incomplete: frames=$frame_allocation_count page_tables=$page_table_allocation_count"
+              exit 1
+            fi
             if ! grep -Eq 'HIOS_SUPERVISOR_EVENT type=vm_fault .*addr=0x640000 prefetch=0' "$serial_log"; then
               echo "Cold QEMU run $run_index/10 did not report the expected client VM fault at the VFS-private snapshot page"
               exit 1
