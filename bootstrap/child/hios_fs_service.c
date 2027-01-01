@@ -886,7 +886,6 @@ void hios_fs_service_loop(seL4_Word generation,seL4_Word flags)
   seL4_Word result=(seL4_Word)(intptr_t)status;
   seL4_ReplyWithMRs(seL4_MessageInfo_new(HIOS_FS_RPC_REPLY_LABEL,0u,0u,1u),
                     &result,NULL,NULL,NULL);
-  seL4_DebugPutChar('Z');
   ++expected;
  }
 }
