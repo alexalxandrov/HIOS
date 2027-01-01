@@ -1,3 +1,9 @@
+## 2027-01-01 — PM-5 D4 VFS incarnation advance gate — HOST-TESTED / LIVE RESTART OPEN
+
+The PM↔VFS binding ledger now stamps every prepared binding with its owning VFS service incarnation. The service incarnation can advance monotonically only after all bindings have passed ordered teardown and are EMPTY or permanently RETIRED. The host regression rejects advancement while an old binding remains QUIESCED, accepts it only after service-death fencing plus endpoint/page cleanup and PM reclamation, rejects replay of the old incarnation, and verifies that the replacement binding carries incarnation 2.
+
+This is a control-plane generation barrier only. It does not recreate the live seL4 VFS TCB/CNode/VSpace, rebind FS/Block backend sessions, remap child pages or resume clients. D4's host contract is in place; live service recreation remains open under PM-5. Exact-head CI is pending.
+
 ## 2027-01-01 — PM-5 D3 live VFS fault routing — IMPLEMENTED / CI PENDING
 
 The VFS TCB now has a dedicated badge-routed fault endpoint in child CSpace slot 4. Bootstrap recognizes VFS VM-fault events and enters fail-closed teardown. A disposable QEMU scenario injects a live VFS fault after both PM clients are suspended, while sessions remain active, and requires reclamation of VFS, FS, Block, client and server service contexts. The cleanup journal explicitly deletes the new fault endpoint capability and the Block service context is included so backend session state is not left live.
