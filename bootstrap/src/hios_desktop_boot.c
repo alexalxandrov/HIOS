@@ -1533,7 +1533,13 @@ int hios_desktop_boot_set_file_manager_preview(
             value >= 0x20u && value <= 0x7eu ? (char)value : '.';
     }
     boot_file_manager_preview_valid = 1;
-    return redraw_desktop();
+    if (boot_active_app_id != 1001u || boot_window_visible == 0 ||
+        boot_window_minimized != 0 || boot_window_zoomed != 0)
+        return redraw_desktop();
+    pointer_restore();
+    return redraw_window_drag_region(
+        boot_window_x, boot_window_y,
+        boot_window_x, boot_window_y);
 }
 
 int hios_desktop_boot_take_file_manager_action(
