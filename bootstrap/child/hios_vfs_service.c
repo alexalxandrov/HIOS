@@ -169,14 +169,17 @@ static const hios_vfs_backend_ops_t hios_vfs_service_backend = {
 
 static int hios_vfs_service_cspace_valid(seL4_Word fs_session)
 {
+    const seL4_Word endpoint_slots =
+        ((seL4_Word)1u << HIOS_VFS_SERVICE_ENDPOINT_SLOT) |
+        ((seL4_Word)1u << HIOS_VFS_SERVICE_FAULT_ENDPOINT_SLOT) |
+        (fs_session != 0u
+             ? ((seL4_Word)1u << HIOS_VFS_SERVICE_FS_ENDPOINT_SLOT) : 0u);
     for (seL4_Word slot = 0;
          slot < (1u << HIOS_VFS_SERVICE_CNODE_RADIX); ++slot) {
         const seL4_Uint32 actual =
             seL4_DebugCapIdentify((seL4_CPtr)slot);
         const seL4_Uint32 expected =
-            (slot == HIOS_VFS_SERVICE_ENDPOINT_SLOT ||
-             slot == HIOS_VFS_SERVICE_FAULT_ENDPOINT_SLOT ||
-             (fs_session != 0u && slot == HIOS_VFS_SERVICE_FS_ENDPOINT_SLOT))
+            (endpoint_slots & ((seL4_Word)1u << slot)) != 0u
                 ? HIOS_VFS_SERVICE_CAP_TAG_ENDPOINT : 0u;
         if (actual != expected) return 0;
     }
