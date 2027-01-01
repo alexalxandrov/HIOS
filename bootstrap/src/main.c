@@ -6753,15 +6753,55 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                 uint8_t command_payload[HIOS_FILE_MANAGER_COMMAND_PAYLOAD_BYTES] = {0u};
                 size_t command_payload_length = 0u;
                 if (file_manager_auto_exit) {
-                    static const char file_name[] = "hios-ci.txt";
-                    static const char renamed_name[] = "hios-ci-renamed.txt";
+                    static char file_name[HIOS_FILE_MANAGER_SNAPSHOT_NAME_BYTES] =
+                        "hios-fm-ci-0.tmp";
+                    static char renamed_name[HIOS_FILE_MANAGER_SNAPSHOT_NAME_BYTES] =
+                        "hios-fm-ci-renamed-0.tmp";
                     static const uint8_t initial_data[] = "initial contents\n";
                     static const uint8_t updated_data[] = "HIOS File Manager CI\n";
                     if (file_manager_automated_stage == 0u) {
                         command_opcode = HIOS_FILE_MANAGER_COMMAND_REFRESH;
                         file_manager_automated_stage = 1u;
                     } else if (file_manager_automated_stage == 2u) {
-                        const size_t name_length = sizeof(file_name) - 1u;
+                        bool unique_pair_found = false;
+                        for (unsigned suffix = 0u; suffix < 16u; ++suffix) {
+                            const int file_written = snprintf(
+                                file_name, sizeof(file_name),
+                                "hios-fm-ci-%u.tmp", suffix);
+                            const int renamed_written = snprintf(
+                                renamed_name, sizeof(renamed_name),
+                                "hios-fm-ci-renamed-%u.tmp", suffix);
+                            if (file_written <= 0 || renamed_written <= 0 ||
+                                (size_t)file_written >= sizeof(file_name) ||
+                                (size_t)renamed_written >= sizeof(renamed_name))
+                                HIOS_SERVICE_FAIL_CLEANUP();
+                            const size_t candidate_length = (size_t)file_written;
+                            const size_t renamed_length = (size_t)renamed_written;
+                            bool collision = false;
+                            for (uint32_t entry = 0u;
+                                 entry < file_manager_snapshot.entry_count; ++entry) {
+                                const hios_file_manager_snapshot_entry_t *candidate =
+                                    &file_manager_snapshot.entries[entry];
+                                if ((candidate->name_length == candidate_length &&
+                                     memcmp(candidate->name, file_name,
+                                            candidate_length) == 0) ||
+                                    (candidate->name_length == renamed_length &&
+                                     memcmp(candidate->name, renamed_name,
+                                            renamed_length) == 0)) {
+                                    collision = true;
+                                    break;
+                                }
+                            }
+                            if (!collision) {
+                                unique_pair_found = true;
+                                break;
+                            }
+                        }
+                        if (!unique_pair_found) {
+                            puts("HIOS_FILE_MANAGER_ERROR no_unique_ci_names");
+                            HIOS_SERVICE_FAIL_CLEANUP();
+                        }
+                        const size_t name_length = strlen(file_name);
                         command_payload[0] = (uint8_t)name_length;
                         memcpy(command_payload + 1u, file_name, name_length);
                         memcpy(command_payload + 1u + name_length,
@@ -6773,7 +6813,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                     } else if (file_manager_automated_stage == 4u ||
                                file_manager_automated_stage == 6u) {
                         const char *wanted_name = file_name;
-                        const size_t wanted_length = sizeof(file_name) - 1u;
+                        const size_t wanted_length = strlen(file_name);
                         bool found = false;
                         for (uint32_t entry = 0u;
                              entry < file_manager_snapshot.entry_count; ++entry) {
@@ -6805,7 +6845,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                             file_manager_automated_stage = 7u;
                         }
                     } else if (file_manager_automated_stage == 8u) {
-                        const size_t name_length = sizeof(file_name) - 1u;
+                        const size_t name_length = strlen(file_name);
                         bool found = false;
                         for (uint32_t entry = 0u;
                              entry < file_manager_snapshot.entry_count; ++entry) {
@@ -6823,7 +6863,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                             puts("HIOS_FILE_MANAGER_ERROR ci_file_not_found_for_rename");
                             HIOS_SERVICE_FAIL_CLEANUP();
                         }
-                        const size_t renamed_length = sizeof(renamed_name) - 1u;
+                        const size_t renamed_length = strlen(renamed_name);
                         command_payload[0] = (uint8_t)renamed_length;
                         memcpy(command_payload + 1u,
                                renamed_name, renamed_length);
