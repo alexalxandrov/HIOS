@@ -631,7 +631,7 @@ jobs:
           refresh_deadline = time.monotonic() + 8.0
           while time.monotonic() < refresh_deadline:
               serial = Path(serial_path).read_text(errors="replace")
-              if "HIOS_FILE_MANAGER_COMMAND_PASS opcode=1 sequence=7" in serial:
+              if "HIOS_FILE_MANAGER_COMMAND_PASS opcode=1 sequence=1" in serial:
                   break
               if "HIOS_FILE_MANAGER_ERROR" in serial:
                   raise SystemExit("HIOS File Manager reported an error during live UI refresh")
@@ -642,7 +642,7 @@ jobs:
           exit_deadline = time.monotonic() + 8.0
           while time.monotonic() < exit_deadline:
               serial = Path(serial_path).read_text(errors="replace")
-              if "HIOS_FILE_MANAGER_COMMAND_PASS opcode=5 sequence=8" in serial:
+              if "HIOS_FILE_MANAGER_COMMAND_PASS opcode=5 sequence=2" in serial:
                   break
               if "HIOS_FILE_MANAGER_ERROR" in serial:
                   raise SystemExit("HIOS File Manager reported an error during live UI exit")
