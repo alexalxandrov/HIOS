@@ -26,8 +26,7 @@ static int table_valid(const hios_pm_vfs_binding_table_t *table)
             return 0;
         if (record->state != HIOS_PM_VFS_BINDING_EMPTY &&
             record->state != HIOS_PM_VFS_BINDING_RETIRED &&
-            (record->vfs_incarnation == 0u ||
-             record->vfs_incarnation > table->service_incarnation))
+            record->vfs_incarnation != table->service_incarnation)
             return 0;
         if (table->slot_retired[i] != 0u) {
             if (record->state != HIOS_PM_VFS_BINDING_RETIRED ||
