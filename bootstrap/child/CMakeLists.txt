@@ -71,6 +71,7 @@ target_include_directories(hios-child-payload PRIVATE
 target_link_libraries(hios-child-payload PRIVATE sel4 sel4_autoconf)
 target_compile_definitions(hios-child-payload PRIVATE
     HIOS_FAULT_INJECT_SUPERVISOR_HANG_AFTER_READY=$<BOOL:${HIOS_FAULT_INJECT_SUPERVISOR_HANG_AFTER_READY}>
+    HIOS_FILE_MANAGER_TEST_NO_RESPONSE=$<BOOL:${HIOS_FILE_MANAGER_TEST_NO_RESPONSE}>
     HIOS_VFS_MAX_PATH_BYTES=512u
     HIOS_VFS_NS_MAX_MOUNTS=1u
     HIOS_VFS_NS_MAX_HANDLES=2u
