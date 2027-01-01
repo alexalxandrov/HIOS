@@ -232,6 +232,20 @@ int main(void)
            snapshot_partial_window_redraws + 1u);
     assert(framebuffer_checksum() != initial_snapshot_frame);
 
+    const uint32_t preview_full_redraws =
+        snapshot_render_stats.full_frame_redraws;
+    const uint32_t preview_partial_window_redraws =
+        snapshot_render_stats.partial_window_redraws;
+    const uint64_t before_file_preview = framebuffer_checksum();
+    static const uint8_t preview_data[] = "readback";
+    assert(hios_desktop_boot_set_file_manager_preview(
+               preview_data, sizeof(preview_data) - 1u) == 0);
+    hios_desktop_boot_get_render_stats(&snapshot_render_stats);
+    assert(snapshot_render_stats.full_frame_redraws == preview_full_redraws);
+    assert(snapshot_render_stats.partial_window_redraws ==
+           preview_partial_window_redraws + 1u);
+    assert(framebuffer_checksum() != before_file_preview);
+
     dispatch_key(0x51u); /* Down: select docs. */
     dispatch_key(0x28u); /* Enter: request directory navigation. */
     hios_desktop_file_manager_action_t files_action;
