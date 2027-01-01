@@ -253,6 +253,7 @@ static bool hios_input_i8042_ready;
 static bool hios_input_mouse_available;
 static bool hios_input_i8042_setup_attempted;
 static bool hios_desktop_interactive_ready;
+static bool hios_input_user_activity_seen;
 
 
 typedef enum {
@@ -2175,6 +2176,11 @@ static void hios_input_dispatch_pending_events(void)
             continue;
         }
         if (event.type == HIOS_INPUT_EVENT_DEVICE_REMOVED) continue;
+
+        if (event.type == HIOS_INPUT_EVENT_KEY ||
+            event.type == HIOS_INPUT_EVENT_POINTER_MOTION ||
+            event.type == HIOS_INPUT_EVENT_POINTER_BUTTON)
+            hios_input_user_activity_seen = true;
 
         if (event.type == HIOS_INPUT_EVENT_KEY &&
             key_diagnostics < 16u) {
@@ -6976,7 +6982,12 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                                 case HIOS_FILE_MANAGER_COMMAND_DELETE:
                                     file_manager_automated_stage = 12u;
                                     file_manager_auto_exit_deadline_ns =
-                                        hios_input_now_ns() + UINT64_C(15000000000);
+                                        hios_input_now_ns() +
+                                        (hios_input_user_activity_seen
+                                            ? UINT64_C(15000000000) : 0u);
+                                    printf("HIOS_FILE_MANAGER_INTERACTION_WINDOW input_seen=%u delay_ms=%u\\n",
+                                           hios_input_user_activity_seen ? 1u : 0u,
+                                           hios_input_user_activity_seen ? 15000u : 0u);
                                     puts("HIOS_FILE_MANAGER_RW_ROUNDTRIP_PASS create=1 write=1 read=1 rename=1 delete=1 sync=4");
                                     break;
                                 case HIOS_FILE_MANAGER_COMMAND_EXIT:
