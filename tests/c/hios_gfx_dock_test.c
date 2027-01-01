@@ -48,6 +48,16 @@ int main(void)
     CHECK((dock.items[1].flags & HIOS_GFX_DOCK_ITEM_RUNNING) == 0u);
     CHECK(hios_gfx_dock_set_running(&dock, 999u, 1) == HIOS_GFX_NOT_FOUND);
     CHECK(hios_gfx_dock_set_running(&dock, 2u, 2) == HIOS_GFX_BAD_ARGUMENT);
+    hios_gfx_dock_t invalid_model = dock;
+    invalid_model.items[0].flags |= UINT32_C(0x80);
+    CHECK(hios_gfx_dock_set_running(&invalid_model, 2u, 1) ==
+          HIOS_GFX_CORRUPT_STATE);
+    CHECK(invalid_model.items[0].flags ==
+          (dock.items[0].flags | UINT32_C(0x80)));
+    invalid_model = dock;
+    invalid_model.magic = 0u;
+    CHECK(hios_gfx_dock_set_running(&invalid_model, 2u, 1) ==
+          HIOS_GFX_BAD_ARGUMENT);
     CHECK(hios_gfx_dock_set_hovered(&dock, 2u) == HIOS_GFX_OK);
     CHECK(dock.hovered_app_id == 2u);
     CHECK(hios_gfx_dock_set_hovered(&dock, 999u) == HIOS_GFX_NOT_FOUND);

@@ -201,6 +201,34 @@ static const hios_gfx_dock_item_t dock_items[] = {
       UINT32_C(0xfff4f7fb), HIOS_GFX_DOCK_ICON_TRASH, {0u,0u,0u} }
 };
 
+/* Keep the Dock's model visible in OVMF failure evidence without weakening
+ * validation or attempting to repair an unexpected state. */
+static void log_dock_state(
+    const char *stage, int status, uint32_t app_id, int running,
+    bool include_items)
+{
+    printf("HIOS_DESKTOP_DOCK_DIAGNOSTIC stage=%s magic=0x%08x"
+           " expected_magic=0x%08x count=%u hovered=%u status=%d"
+           " app_id=%u requested_running=%d\\n",
+           stage, (unsigned)dock.magic, (unsigned)HIOS_GFX_DOCK_MAGIC,
+           (unsigned)dock.count, (unsigned)dock.hovered_app_id, status,
+           (unsigned)app_id, running);
+    if (!include_items) return;
+
+    uint32_t item_count = dock.count;
+    if (item_count > HIOS_GFX_DOCK_MAX_ITEMS)
+        item_count = HIOS_GFX_DOCK_MAX_ITEMS;
+    for (uint32_t i = 0u; i < item_count; ++i) {
+        const hios_gfx_dock_item_t *item = &dock.items[i];
+        printf("HIOS_DESKTOP_DOCK_ITEM index=%u app_id=%u flags=0x%08x"
+               " tile=0x%08x glyph=0x%08x icon=%u reserved=%u/%u/%u\\n",
+               (unsigned)i, (unsigned)item->app_id, (unsigned)item->flags,
+               (unsigned)item->tile_color, (unsigned)item->glyph_color,
+               (unsigned)item->icon_kind, (unsigned)item->reserved[0],
+               (unsigned)item->reserved[1], (unsigned)item->reserved[2]);
+    }
+}
+
 static const char *const menu_labels[HIOS_DESKTOP_BOOT_MENU_COUNT] = {
     "HIOS", "FILE", "VIEW", "HELP"
 };
@@ -1157,6 +1185,7 @@ static int redraw_desktop(void)
         if (chromatic_samples < 12u)
             return desktop_boot_fail("input_redraw_lost_color", -1);
         input_redraw_color_verified = 1;
+        log_dock_state("input_redraw_pass", HIOS_GFX_OK, 0u, 0, false);
     }
     return 0;
 }
@@ -1315,8 +1344,11 @@ static int set_active_app_preview(uint32_t app_id, uint32_t dock_id)
     for (uint32_t id = 1u; id <= 6u; ++id) {
         const hios_gfx_status_t status =
             hios_gfx_dock_set_running(&dock, id, id == dock_id);
-        if (status != HIOS_GFX_OK)
+        if (status != HIOS_GFX_OK) {
+            log_dock_state("app_preview_failed", (int)status,
+                           id, id == dock_id, true);
             return desktop_boot_fail("app_preview_dock_state", (int)status);
+        }
     }
 
     size_t label_length = 0u;
