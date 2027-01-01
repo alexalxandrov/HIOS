@@ -1472,7 +1472,8 @@ int hios_desktop_boot_set_file_manager_snapshot(
              entry->node_type != HIOS_FILE_MANAGER_NODE_DIRECTORY))
             return -1;
     }
-    const int path_changed = boot_file_manager_snapshot_valid == 0 ||
+    const int first_snapshot = boot_file_manager_snapshot_valid == 0;
+    const int path_changed = first_snapshot ||
         strcmp(boot_file_manager_snapshot.current_path,
                snapshot->current_path) != 0;
     memcpy(&boot_file_manager_snapshot, snapshot, sizeof(*snapshot));
@@ -1496,9 +1497,23 @@ int hios_desktop_boot_set_file_manager_snapshot(
         boot_active_app_id = 1001u;
         return 0;
     }
-    if (set_active_app_preview(1001u, 2u) != 0)
-        return -1;
-    if (redraw_desktop() != 0)
+    /*
+     * The first snapshot activates the Files app and must update the Dock,
+     * menubar and window together. Later snapshots change only the contents
+     * of the already-active Files window; repainting the full GOP framebuffer
+     * for every VFS response is unnecessarily expensive, especially at
+     * 1920x1080 under software emulation. Reuse the bounded window-region
+     * redraw path and leave the unchanged shell surfaces untouched.
+     */
+    if (first_snapshot || boot_active_app_id != 1001u) {
+        if (set_active_app_preview(1001u, 2u) != 0)
+            return -1;
+        return redraw_desktop();
+    }
+    pointer_restore();
+    if (redraw_window_drag_region(
+            boot_window_x, boot_window_y,
+            boot_window_x, boot_window_y) != 0)
         return -1;
     return 0;
 }
