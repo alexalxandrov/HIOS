@@ -295,11 +295,94 @@ static int test_rpc_core_capacity_failure(void)
     return 0;
 }
 
+
+static int test_vfs_crash_restart_rejects_old_sessions(void)
+{
+    hios_vfs_namespace_t old_ns, new_ns;
+    hios_vfs_rpc_server_t old_rpc, new_rpc;
+    hios_vfs_rpc_scope_store_t old_scope_store, new_scope_store;
+    hios_vfs_service_session_table_t old_table, new_table;
+    hios_vfs_rpc_shared_page_t page;
+    hios_vfs_rpc_shared_page_t *page_slots[HIOS_VFS_SERVICE_SESSION_MAX_CLIENTS] = {0};
+    hios_vfs_service_join_result_t old_join, new_join;
+    hios_vfs_service_session_record_t record;
+    uint64_t old_mount = 0u, new_mount = 0u;
+    const uint64_t client_badge = UINT64_C(0x7a11);
+    const uint32_t old_incarnation = 41u;
+    const uint32_t new_incarnation = 42u;
+
+    memset(&page, 0, sizeof(page));
+    page.page_cookie = UINT64_C(0x4352415348524553);
+    page_slots[0] = &page;
+
+    hios_vfs_namespace_init(&old_ns);
+    CHECK(hios_vfs_namespace_mount(
+        &old_ns, "/", 1u, &backend, &old_ns, &old_mount) == HIOS_VFS_OK);
+    CHECK(hios_vfs_rpc_server_init_incarnation(
+        &old_rpc, &old_ns, &old_scope_store, old_incarnation) ==
+        HIOS_VFS_RPC_OK);
+    CHECK(hios_vfs_service_sessions_init(
+        &old_table, &old_rpc, page_slots) == HIOS_VFS_SERVICE_SESSION_OK);
+    CHECK(hios_vfs_service_sessions_join(
+        &old_table, HIOS_VFS_SERVICE_ROOT_CONTROL_BADGE, client_badge, 0u,
+        HIOS_VFS_RPC_RIGHT_STAT, old_mount, "/apps/crash",
+        sizeof("/apps/crash") - 1u, &old_join) ==
+        HIOS_VFS_SERVICE_SESSION_OK);
+    CHECK((uint32_t)(old_join.session >> 32) == old_incarnation);
+
+    /* Model an abrupt VFS TCB death: no orderly REVOKE acknowledgement is
+     * available, but the root creates a fresh service incarnation. */
+    page.request.magic = HIOS_VFS_RPC_MAGIC;
+    page.request.session = old_join.session;
+    page.response.size = UINT64_C(0xdeadbeef);
+    page.legacy[6] = UINT64_C(0xfeedface);
+
+    hios_vfs_namespace_init(&new_ns);
+    CHECK(hios_vfs_namespace_mount(
+        &new_ns, "/", 1u, &backend, &new_ns, &new_mount) == HIOS_VFS_OK);
+    CHECK(hios_vfs_rpc_server_init_incarnation(
+        &new_rpc, &new_ns, &new_scope_store, new_incarnation) ==
+        HIOS_VFS_RPC_OK);
+    CHECK(hios_vfs_service_sessions_init(
+        &new_table, &new_rpc, page_slots) == HIOS_VFS_SERVICE_SESSION_OK);
+
+    CHECK(hios_vfs_service_sessions_join(
+        &new_table, HIOS_VFS_SERVICE_ROOT_CONTROL_BADGE, client_badge, 0u,
+        HIOS_VFS_RPC_RIGHT_STAT, new_mount, "/apps/crash",
+        sizeof("/apps/crash") - 1u, &new_join) ==
+        HIOS_VFS_SERVICE_SESSION_OK);
+    CHECK(new_join.session != old_join.session);
+    CHECK((uint32_t)(new_join.session >> 32) == new_incarnation);
+    CHECK(page.session == new_join.session);
+    CHECK(page.request.magic == 0u && page.request.session == 0u);
+    CHECK(page.response.size == 0u && page.legacy[6] == 0u);
+
+    /* An old request replayed after restart cannot cross the incarnation
+     * boundary, even though the client badge and page slot were reused. */
+    init_stat_request(&page, old_join.session, 1u, "/apps/crash/file");
+    CHECK(hios_vfs_service_sessions_dispatch(&new_table, client_badge) ==
+        HIOS_VFS_SERVICE_SESSION_OK);
+    CHECK(page.transport_status == HIOS_VFS_RPC_UNAUTHORIZED);
+    CHECK(page.response.status == HIOS_VFS_PERMISSION_DENIED);
+    CHECK(hios_vfs_service_sessions_query(
+        &new_table, client_badge, &record) == HIOS_VFS_SERVICE_SESSION_OK);
+    CHECK(record.session == new_join.session);
+    CHECK(hios_vfs_service_sessions_revoke(
+        &new_table, HIOS_VFS_SERVICE_ROOT_CONTROL_BADGE, client_badge,
+        new_join.session, 1) == HIOS_VFS_SERVICE_SESSION_OK);
+
+    printf("HIOS_VFS_CRASH_RESTART_SESSION_FENCE_PASS old_incarnation=%u new_incarnation=%u badge_reused=1 page_reused=1 stale_session_rejected=1\n",
+        old_incarnation, new_incarnation);
+    return 0;
+}
+
+
 int main(void)
 {
     CHECK(test_dynamic_join_dispatch_revoke() == 0);
     CHECK(test_eight_client_capacity_and_scope_isolation() == 0);
     CHECK(test_rpc_core_capacity_failure() == 0);
+    CHECK(test_vfs_crash_restart_rejects_old_sessions() == 0);
     if (failures != 0u) return 1;
     printf("HIOS_VFS_SERVICE_SESSIONS_TEST_PASS checks=%u capacity=%u root_only_join_revoke=1 badge_page_binding=1 quiesced_revoke=1\n",
            checks, HIOS_VFS_SERVICE_SESSION_MAX_CLIENTS);
