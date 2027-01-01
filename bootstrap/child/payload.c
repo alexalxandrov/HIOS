@@ -500,18 +500,21 @@ static int hios_file_manager_handle_command(
                     snapshot->current_path, snapshot->path_length,
                     name, name_length, renamed) != 0)
                 goto bad_command;
+            hios_vfs_status_t fs = HIOS_VFS_IO_ERROR;
             hios_vfs_rpc_status_t rpc = hios_vfs_rpc_client_rename(
                 client, selected, selected_length, renamed,
                 snapshot->path_length + (snapshot->path_length > 1u) +
-                    name_length, &mailbox->fs_status);
-            if (rpc != HIOS_VFS_RPC_OK || mailbox->fs_status != HIOS_VFS_OK) {
+                    name_length, &fs);
+            if (rpc != HIOS_VFS_RPC_OK || fs != HIOS_VFS_OK) {
                 mailbox->rpc_status = rpc;
+                mailbox->fs_status = fs;
                 return -1;
             }
             if (hios_file_manager_sync_refresh(
-                    client, &rpc, &mailbox->fs_status, snapshot,
+                    client, &rpc, &fs, snapshot,
                     app_id, instance_id, generation) != 0) {
                 mailbox->rpc_status = rpc;
+                mailbox->fs_status = fs;
                 return -1;
             }
             return 0;
