@@ -397,7 +397,8 @@ jobs:
           test -s "$GRUB_MODULE_DIR/multiboot2.mod"
           test -s "$GRUB_MODULE_DIR/efi_gop.mod"
           test -s "$GRUB_MODULE_DIR/halt.mod"
-          test -s "$GRUB_MODULE_DIR/normal.mod"          grub-script-check "$OUT/grub.cfg"
+          test -s "$GRUB_MODULE_DIR/normal.mod"
+          grub-script-check "$OUT/grub.cfg"
           grub-mkimage \
             --directory="$GRUB_MODULE_DIR" \
             --format=x86_64-efi \
@@ -795,7 +796,8 @@ jobs:
               r"pages=(\d+) max_pages=(\d+) vspace_span_bytes=(\d+) "
               r"full_scanout=(\d+)", log
           )
-          page_tables = re.search(              r"HIOS_FRAMEBUFFER_PAGE_TABLE_READY .*pt_count=(\d+)", log
+          page_tables = re.search(
+              r"HIOS_FRAMEBUFFER_PAGE_TABLE_READY .*pt_count=(\d+)", log
           )
           fb = re.search(
               r"HIOS_FRAMEBUFFER_INFO_READY .*reserved=(\d+) "
