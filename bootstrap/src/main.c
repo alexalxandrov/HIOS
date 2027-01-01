@@ -5361,6 +5361,11 @@ static int cleanup_service_vspace(hios_service_context_t *ctx)
             return -1;
         }
     }
+    puts("HIOS_SERVICE_CLEANUP_STAGE vspace_slots_verified");
+    fflush(stdout);
+    printf("HIOS_SERVICE_CLEANUP_STAGE root_aux_begin count=%" PRIuPTR "\n",
+           (uintptr_t)ctx->root_aux_count);
+    fflush(stdout);
     if (ctx->root_aux_count >
         sizeof(ctx->root_aux_slots) / sizeof(ctx->root_aux_slots[0])) {
         puts("HIOS_SERVICE_ERROR root_aux_slot_count_invalid");
@@ -5372,22 +5377,55 @@ static int cleanup_service_vspace(hios_service_context_t *ctx)
             return -1;
         }
     }
+    puts("HIOS_SERVICE_CLEANUP_STAGE root_aux_verified");
+    fflush(stdout);
+    puts("HIOS_SERVICE_CLEANUP_STAGE tcb_tag_begin");
+    fflush(stdout);
     if (require_cap_tag(ctx->tcb_slot, HIOS_CAP_TAG_NULL,
-                        "service_tcb_after_rollback") != 0 ||
-        require_cap_tag(ctx->cnode_slot, HIOS_CAP_TAG_NULL,
-                        "service_cnode_after_rollback") != 0 ||
-        require_cap_tag(ctx->source_slot, HIOS_CAP_TAG_UNTYPED,
-                        "service_source_after_rollback") != 0 ||
-        ctx->child_slots_minted_mask != 0) {
+                        "service_tcb_after_rollback") != 0) {
+        puts("HIOS_SERVICE_CLEANUP_ERROR tcb_cap_not_null");
+        fflush(stdout);
         return -1;
     }
+    puts("HIOS_SERVICE_CLEANUP_STAGE cnode_tag_begin");
+    fflush(stdout);
+    if (require_cap_tag(ctx->cnode_slot, HIOS_CAP_TAG_NULL,
+                        "service_cnode_after_rollback") != 0) {
+        puts("HIOS_SERVICE_CLEANUP_ERROR cnode_cap_not_null");
+        fflush(stdout);
+        return -1;
+    }
+    puts("HIOS_SERVICE_CLEANUP_STAGE source_tag_begin");
+    fflush(stdout);
+    if (require_cap_tag(ctx->source_slot, HIOS_CAP_TAG_UNTYPED,
+                        "service_source_after_rollback") != 0) {
+        puts("HIOS_SERVICE_CLEANUP_ERROR source_cap_not_untyped");
+        fflush(stdout);
+        return -1;
+    }
+    if (ctx->child_slots_minted_mask != 0) {
+        puts("HIOS_SERVICE_CLEANUP_ERROR child_slots_still_minted");
+        fflush(stdout);
+        return -1;
+    }
+    puts("HIOS_SERVICE_CLEANUP_STAGE resource_release_begin");
+    fflush(stdout);
     if (hios_resource_release_service_after_revoke(ctx->resource_service_id) != 0) {
         printf("HIOS_SERVICE_ERROR resource_release_after_revoke role=%s\n", prefix);
+        fflush(stdout);
         return -1;
     }
+    puts("HIOS_SERVICE_CLEANUP_STAGE resource_release_pass");
+    fflush(stdout);
+    puts("HIOS_SERVICE_CLEANUP_STAGE rollback_clear_begin");
+    fflush(stdout);
     if (hios_rollback_clear(&ctx->journal) != HIOS_ROLLBACK_OK) {
+        puts("HIOS_SERVICE_CLEANUP_ERROR rollback_clear_failed");
+        fflush(stdout);
         return -1;
     }
+    puts("HIOS_SERVICE_CLEANUP_STAGE rollback_clear_pass");
+    fflush(stdout);
     ctx->journal_ready = false;
     ctx->tcb_running = false;
     puts("HIOS_SERVICE_VSPACE_CLEANUP journal=complete tcb_deleted=1 source_revoked=1");
