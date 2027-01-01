@@ -9110,15 +9110,18 @@ static int run_block_service_tcb_experiment(
     puts("HIOS_BLOCK_SERVICE_UNREGISTER_PASS");
     registry_registered = false;
 
-    printf("HIOS_BLOCK_SERVICE_ROOT_SLOT_SCAN_BEGIN count=%" PRIuPTR
-           " first=%" PRIuPTR "\\n",
-           (uintptr_t)BLOCK_ROOT_SLOT_COUNT, (uintptr_t)root_slots);
+    /*
+     * Exhaustively verify every root-side slot without emitting one serial
+     * record per slot. Keep the detailed slot address only on an actual leak;
+     * the OVMF acceptance window must reach the final GOP readback checkpoint.
+     */
+    puts("HIOS_BLOCK_SERVICE_ROOT_SLOT_SCAN_BEGIN");
     for (seL4_Word i = 0; i < BLOCK_ROOT_SLOT_COUNT; ++i) {
-        printf("HIOS_BLOCK_SERVICE_ROOT_SLOT_SCAN_ITEM index=%" PRIuPTR
-               " slot=%" PRIuPTR "\\n",
-               (uintptr_t)i, (uintptr_t)(root_slots + i));
         if (require_cap_tag(root_slots + i, HIOS_CAP_TAG_NULL,
                             "block_service_root_slot_after_cleanup") != 0) {
+            printf("HIOS_BLOCK_SERVICE_ROOT_SLOT_SCAN_ERROR index=%" PRIuPTR
+                   " slot=%" PRIuPTR "\n",
+                   (uintptr_t)i, (uintptr_t)(root_slots + i));
             puts("HIOS_BLOCK_SERVICE_ERROR root_capability_leak");
             return -1;
         }
