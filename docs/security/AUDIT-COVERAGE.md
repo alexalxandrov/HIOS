@@ -32,6 +32,16 @@ The project owner assigned ChatGPT GPT-6 as the available reviewer. This is an A
 - No finding is owner-dispositioned. No file is marked `AUDIT COMPLETE`; FS-10 remains **OPEN**.
 - PR #134's asynchronous VFS transport remains a draft/unmerged change and is not credited as remediation of IPC-001. At its latest inspected head, QEMU, Storage Host Core, Python and hosted-refinement workflows passed; UEFI/OVMF was cancelled, so exact-head boot qualification is incomplete.
 - This work is an owner-directed AI-assisted self-review, not an independent third-party audit, certification or formal verification. No physical Target 001 qualification is claimed.
+
+## 2027-01-01 — post-baseline PM-003 allocation-coupled remediation delta
+
+- PR #179 merged to main as `fbbc912e7b4b63a74cc68ef22a66433445b59589`; exact functional head `5ac59ac469b0112a32212470a1dc8e191c2ab9ac`.
+- Exact-head QEMU #53131332612 passed strict build, exact linked ELF/BootInfo checks, 10/10 cold boots and Supervisor timeout/rollback fault injection. Exact-head UEFI/GRUB2/OVMF #53131332616 passed removable-media build, provenance manifest and OVMF cold boot.
+- The PM-2 VSpaceProbe now reserves each actual kernel retype against exact instance ID + generation, including TCB, CNode capacity, initial IPC frame, RX/data/shared/stack/IPC frames, page tables and execute-protection test frame. CI derives the frame allocation count from the validated child ELF RX page count.
+- This is a targeted code/test delta, not a complete-file baseline review and does not alter the immutable 273-file baseline denominator or the 56-file / 14,887-line complete-read count.
+- PM-003 remains OPEN for instance/generation accounting of PM-3 VFS service/test clients, PM-4 File Manager resources and other app-owned service allocations. PR #179 does not close the repository-wide finding.
+- FS-10 remains OPEN. IPC-001 and SOURCE-001 remain OPEN; 211 baseline candidates have no review coverage; no file has final security sign-off and no risk is owner-dispositioned. This remains AI-led self-review, not independent assurance or certification.
+
  
 ## 2027-01-01 — post-baseline PM-002 remediation delta
 
