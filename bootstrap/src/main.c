@@ -2266,7 +2266,8 @@ static int hios_file_manager_publish_command(
 
 static int run_retype_experiment(const seL4_BootInfo *bootinfo, seL4_CPtr *endpoint_out, seL4_CPtr *endpoint_source_out)
 {
-    if (bootinfo->empty.start >= bootinfo->empty.end) {
+    seL4_CPtr destination = 0;
+    if (!find_empty_root_slot_range(bootinfo, 1u, &destination)) {
         puts("HIOS_RETYPE_ERROR no_empty_destination_slot");
         return -1;
     }
@@ -2280,7 +2281,9 @@ static int run_retype_experiment(const seL4_BootInfo *bootinfo, seL4_CPtr *endpo
     const untyped_candidate_t device =
         select_device_untyped(bootinfo, seL4_EndpointBits);
 
-    const seL4_CPtr destination = bootinfo->empty.start;
+    printf("HIOS_RETYPE_DESTINATION slot=%" PRIuPTR
+           " bootinfo_empty_start=%" PRIuPTR "\n",
+           (uintptr_t)destination, (uintptr_t)bootinfo->empty.start);
     if (require_cap_tag(destination, HIOS_CAP_TAG_NULL, "destination_initial") != 0) {
         puts("HIOS_RETYPE_ERROR initial_destination_not_null");
         return -1;
