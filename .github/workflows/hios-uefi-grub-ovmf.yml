@@ -625,28 +625,39 @@ jobs:
           # The live app must still be serving the exact PM generation after
           # the UI has been opened. Refresh through the real keyboard route,
           # wait for its VFS response, then request orderly app exit.
-          issue("sendkey f5")
-          refresh_deadline = time.monotonic() + 8.0
-          while time.monotonic() < refresh_deadline:
-              serial = Path(serial_path).read_text(errors="replace")
-              if "HIOS_FILE_MANAGER_COMMAND_PASS opcode=1 sequence=1" in serial:
-                  break
-              if "HIOS_FILE_MANAGER_ERROR" in serial:
-                  raise SystemExit("HIOS File Manager reported an error during live UI refresh")
-              time.sleep(0.05)
-          else:
-              raise SystemExit("PS/2 F5 did not reach the live File Manager command channel")
-          issue("sendkey esc")
-          exit_deadline = time.monotonic() + 8.0
-          while time.monotonic() < exit_deadline:
-              serial = Path(serial_path).read_text(errors="replace")
-              if "HIOS_FILE_MANAGER_COMMAND_PASS opcode=5 sequence=2" in serial:
-                  break
-              if "HIOS_FILE_MANAGER_ERROR" in serial:
-                  raise SystemExit("HIOS File Manager reported an error during live UI exit")
-              time.sleep(0.05)
-          else:
-              raise SystemExit("PS/2 Escape did not complete the File Manager session")
+          def wait_for_key_command(usage, opcode, label):
+              # The app may issue its own VFS requests before/around user input.
+              # Correlate this physical key event with the command sequence
+              # actually emitted after it; never assume a fixed sequence number.
+              baseline = Path(serial_path).read_text(errors="replace")
+              baseline_lines = len(baseline.splitlines())
+              issue("sendkey " + label)
+              deadline = time.monotonic() + 8.0
+              request_sequence = None
+              while time.monotonic() < deadline:
+                  lines = Path(serial_path).read_text(errors="replace").splitlines()
+                  delta = lines[baseline_lines:]
+                  if any(f"HIOS_INPUT_KEY_EVENT usage=0x{usage:02x} pressed=1" in line
+                         for line in delta):
+                      for line in delta:
+                          match = re.search(
+                              rf"HIOS_FILE_MANAGER_COMMAND_SENT opcode={opcode} sequence=(\\d+)",
+                              line,
+                          )
+                          if match:
+                              request_sequence = match.group(1)
+                  if request_sequence is not None and any(
+                      f"HIOS_FILE_MANAGER_COMMAND_PASS opcode={opcode} sequence={request_sequence}" in line
+                      for line in delta
+                  ):
+                      return request_sequence
+                  if any("HIOS_FILE_MANAGER_ERROR" in line for line in delta):
+                      raise SystemExit(f"HIOS File Manager reported an error during {label}")
+                  time.sleep(0.05)
+              raise SystemExit(f"PS/2 {label} did not complete File Manager command opcode={opcode}")
+
+          refresh_sequence = wait_for_key_command(0x3e, 1, "f5")
+          exit_sequence = wait_for_key_command(0x29, 5, "esc")
           monitor.close()
           monitor_text = "".join(transcript)
           Path(log_path).write_text(monitor_text)
