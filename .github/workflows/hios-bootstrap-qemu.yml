@@ -944,6 +944,28 @@ jobs:
           fi
           echo "PM-3 post-JOIN activation failure received exact-session VFS revoke acknowledgement before fail-closed cleanup." >> "$GITHUB_STEP_SUMMARY"
 
+          # PM-4: force the first File Manager mailbox deadline to expire.
+          # The root must stop issuing commands, then use the normal exact-PM
+          # quiesce/session-revoke/unmap/reclaim path before reporting failure.
+          configure_fault_build file-manager-timeout \
+            -DHIOS_FILE_MANAGER_TEST_FORCE_TIMEOUT=ON
+          run_fault_case file-manager-timeout \
+            'HIOS_FILE_MANAGER_ERROR command_response_timeout' \
+            'HIOS_FILE_MANAGER_TIMEOUT_RECOVERY_PASS tcb_quiesced=1 sessions_revoked=1 mailbox_unmapped=1 resources_reclaimed=1'
+          timeout_log="$RUNNER_TEMP/file-manager-timeout-combined.log"
+          for required in \
+            'HIOS_FILE_MANAGER_TIMEOUT_RECOVERY_BEGIN action=stop_accepting_commands' \
+            'HIOS_PM_VFS_QUIESCED instances=2 kernel_suspend=1 binding_quiesced=1' \
+            'HIOS_VFS_ROOT_REVOKE_PASS clients=2 tcb_quiesced=1 handles_closed=1 sessions_revoked=1 namespace_unmounted=1' \
+            'HIOS_PM_VFS_RECLAIMED instances=2 ordered_teardown=1'; do
+            if ! grep -Fq "$required" "$timeout_log"; then
+              echo "File Manager timeout did not complete ordered cleanup: missing $required"
+              cat "$timeout_log"
+              exit 1
+            fi
+          done
+          echo "PM-4 File Manager command timeout reached ordered PM/VFS cleanup and resource reclaim." >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload build and QEMU evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4; verified commit
