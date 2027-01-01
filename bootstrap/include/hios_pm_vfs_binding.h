@@ -63,6 +63,7 @@ typedef struct {
     uint64_t vfs_session;
     uint64_t mount_id;
     uint64_t binding_generation;
+    uint64_t vfs_incarnation;
     uint32_t app_id;
     uint32_t vfs_rights;
     uint32_t endpoint_cnode_slot;
@@ -77,6 +78,7 @@ typedef struct {
 typedef struct {
     uint32_t magic;
     uint32_t initialized;
+    uint64_t service_incarnation;
     hios_pm_vfs_binding_record_t records[HIOS_PM_VFS_BINDING_MAX_INSTANCES];
     uint64_t slot_generation[HIOS_PM_VFS_BINDING_MAX_INSTANCES];
     uint8_t slot_retired[HIOS_PM_VFS_BINDING_MAX_INSTANCES];
@@ -94,7 +96,7 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_find_free_page_slot(
     const hios_pm_vfs_binding_table_t *table,
     uint32_t *page_slot_out);
 
-/* Initialize a trusted, fixed-capacity table. */
+/* Initialize a trusted, fixed-capacity table at VFS incarnation 1. */
 hios_pm_vfs_binding_status_t hios_pm_vfs_binding_table_init(
     hios_pm_vfs_binding_table_t *table);
 
@@ -166,6 +168,16 @@ hios_pm_vfs_binding_status_t hios_pm_vfs_binding_confirm_page_unmapped(
 hios_pm_vfs_binding_status_t hios_pm_vfs_binding_release(
     hios_pm_vfs_binding_table_t *table,
     hios_pm_vfs_binding_handle_t handle);
+
+/*
+ * Advance the VFS incarnation only after every binding from the old service
+ * has completed ordered teardown and been released. This is a control-plane
+ * fence; the caller must separately prove kernel TCB/Cspace/Vspace destruction.
+ */
+hios_pm_vfs_binding_status_t hios_pm_vfs_binding_advance_incarnation(
+    hios_pm_vfs_binding_table_t *table,
+    uint64_t expected_incarnation,
+    uint64_t *new_incarnation_out);
 
 /* Copy a trusted record for Bootstrap diagnostics; never expose to an app. */
 hios_pm_vfs_binding_status_t hios_pm_vfs_binding_query(
