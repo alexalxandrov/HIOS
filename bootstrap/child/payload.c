@@ -628,6 +628,14 @@ static int hios_service_file_manager_app_test(
             seL4_Yield();
             continue;
         }
+#if HIOS_FILE_MANAGER_TEST_NO_RESPONSE
+        /*
+         * Disposable QEMU fault test: consume the first live command without
+         * publishing a response. Bootstrap must time out, suspend this exact
+         * child generation, revoke its VFS session and reclaim its resources.
+         */
+        for (;;) seL4_Yield();
+#endif
         if (request_sequence == 0u ||
             request_sequence <= last_completed_sequence) {
             mailbox->rpc_status = (int32_t)HIOS_VFS_RPC_REPLAY;
