@@ -955,6 +955,7 @@ jobs:
             'HIOS_FILE_MANAGER_TIMEOUT_RECOVERY_PASS tcb_quiesced=1 sessions_revoked=1 mailbox_unmapped=1 resources_reclaimed=1'
           timeout_log="$RUNNER_TEMP/file-manager-timeout-combined.log"
           for required in \
+            'HIOS_FILE_MANAGER_FAULT_NO_RESPONSE_ACTIVE' \
             'HIOS_FILE_MANAGER_TIMEOUT_RECOVERY_BEGIN action=stop_accepting_commands' \
             'HIOS_PM_VFS_QUIESCED instances=2 kernel_suspend=1 binding_quiesced=1' \
             'HIOS_VFS_ROOT_REVOKE_PASS clients=2 tcb_quiesced=1 handles_closed=1 sessions_revoked=1 namespace_unmounted=1' \
