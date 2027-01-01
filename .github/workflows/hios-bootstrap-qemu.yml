@@ -948,7 +948,8 @@ jobs:
           # The root must stop issuing commands, then use the normal exact-PM
           # quiesce/session-revoke/unmap/reclaim path before reporting failure.
           configure_fault_build file-manager-timeout \
-            -DHIOS_FILE_MANAGER_TEST_FORCE_TIMEOUT=ON
+            -DHIOS_FILE_MANAGER_TEST_FORCE_TIMEOUT=ON \
+            -DHIOS_FILE_MANAGER_TEST_NO_RESPONSE=ON
           run_fault_case file-manager-timeout \
             'HIOS_FILE_MANAGER_ERROR command_response_timeout' \
             'HIOS_FILE_MANAGER_TIMEOUT_RECOVERY_PASS tcb_quiesced=1 sessions_revoked=1 mailbox_unmapped=1 resources_reclaimed=1'
