@@ -2151,13 +2151,22 @@ static int hios_file_manager_snapshot_validate(
 static int hios_file_manager_publish_command(
     volatile hios_file_manager_command_t *mailbox,
     uint32_t app_id, uint64_t instance_id, uint64_t generation,
-    uint64_t sequence, uint32_t opcode, uint32_t selected_index)
+    uint64_t sequence, uint32_t opcode, uint32_t selected_index,
+    const void *payload, size_t payload_length)
 {
     if (mailbox == NULL || sequence == 0u ||
+        payload_length > HIOS_FILE_MANAGER_COMMAND_PAYLOAD_BYTES ||
+        (payload == NULL && payload_length != 0u) ||
         (opcode != HIOS_FILE_MANAGER_COMMAND_REFRESH &&
          opcode != HIOS_FILE_MANAGER_COMMAND_ENTER &&
          opcode != HIOS_FILE_MANAGER_COMMAND_PARENT &&
-         opcode != HIOS_FILE_MANAGER_COMMAND_EXIT) ||
+         opcode != HIOS_FILE_MANAGER_COMMAND_READ &&
+         opcode != HIOS_FILE_MANAGER_COMMAND_EXIT &&
+         opcode != HIOS_FILE_MANAGER_COMMAND_CREATE &&
+         opcode != HIOS_FILE_MANAGER_COMMAND_WRITE &&
+         opcode != HIOS_FILE_MANAGER_COMMAND_RENAME &&
+         opcode != HIOS_FILE_MANAGER_COMMAND_DELETE &&
+         opcode != HIOS_FILE_MANAGER_COMMAND_MKDIR) ||
         mailbox->magic != HIOS_FILE_MANAGER_COMMAND_MAGIC ||
         mailbox->version != HIOS_FILE_MANAGER_COMMAND_VERSION ||
         mailbox->struct_size != sizeof(*mailbox) ||
@@ -2165,6 +2174,21 @@ static int hios_file_manager_publish_command(
         mailbox->instance_id != instance_id ||
         mailbox->generation != generation)
         return -1;
+    if (((opcode == HIOS_FILE_MANAGER_COMMAND_CREATE ||
+          opcode == HIOS_FILE_MANAGER_COMMAND_MKDIR ||
+          opcode == HIOS_FILE_MANAGER_COMMAND_RENAME) &&
+         payload_length < 2u) ||
+        (opcode == HIOS_FILE_MANAGER_COMMAND_WRITE &&
+         payload_length == 0u) ||
+        ((opcode == HIOS_FILE_MANAGER_COMMAND_REFRESH ||
+          opcode == HIOS_FILE_MANAGER_COMMAND_ENTER ||
+          opcode == HIOS_FILE_MANAGER_COMMAND_PARENT ||
+          opcode == HIOS_FILE_MANAGER_COMMAND_READ ||
+          opcode == HIOS_FILE_MANAGER_COMMAND_EXIT ||
+          opcode == HIOS_FILE_MANAGER_COMMAND_DELETE) &&
+         payload_length != 0u))
+        return -1;
+
     const uint64_t request_sequence = __atomic_load_n(
         &mailbox->request_sequence, __ATOMIC_ACQUIRE);
     const uint64_t response_sequence = __atomic_load_n(
@@ -2174,10 +2198,12 @@ static int hios_file_manager_publish_command(
         return -1;
     mailbox->opcode = opcode;
     mailbox->selected_index = selected_index;
-    mailbox->payload_length = 0u;
+    mailbox->payload_length = (uint32_t)payload_length;
     mailbox->bytes_transferred = 0u;
     memset((void *)mailbox->payload, 0,
            HIOS_FILE_MANAGER_COMMAND_PAYLOAD_BYTES);
+    if (payload_length != 0u)
+        memcpy((void *)mailbox->payload, payload, payload_length);
     __atomic_store_n(&mailbox->request_sequence, sequence, __ATOMIC_RELEASE);
     return 0;
 }
@@ -6629,6 +6655,8 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                                file_manager_pending_opcode,
                                file_manager_pending_sequence,
                                rpc_status, fs_status);
+                        if (file_manager_auto_exit)
+                            HIOS_SERVICE_FAIL_CLEANUP();
                     } else {
                         if (file_manager_pending_opcode !=
                                 HIOS_FILE_MANAGER_COMMAND_EXIT) {
@@ -6648,6 +6676,29 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                                 HIOS_SERVICE_FAIL_CLEANUP();
                             }
                         }
+                        if (file_manager_pending_opcode ==
+                                HIOS_FILE_MANAGER_COMMAND_READ) {
+                            const uint8_t *read_data =
+                                (const uint8_t *)(uintptr_t)
+                                    file_manager_mailbox->payload;
+                            if (hios_desktop_boot_set_file_manager_preview(
+                                    read_data, response_bytes) != 0) {
+                                puts("HIOS_FILE_MANAGER_ERROR read_preview");
+                                HIOS_SERVICE_FAIL_CLEANUP();
+                            }
+                            if (file_manager_auto_exit) {
+                                static const char expected[] =
+                                    "HIOS File Manager CI\n";
+                                if (response_bytes != sizeof(expected) - 1u ||
+                                    memcmp(read_data, expected,
+                                           sizeof(expected) - 1u) != 0) {
+                                    puts("HIOS_FILE_MANAGER_ERROR readback_mismatch");
+                                    HIOS_SERVICE_FAIL_CLEANUP();
+                                }
+                                printf("HIOS_FILE_MANAGER_READBACK_PASS bytes=%" PRIu32 "\n",
+                                       response_bytes);
+                            }
+                        }
                         printf("HIOS_FILE_MANAGER_COMMAND_PASS opcode=%" PRIu32
                                " sequence=%" PRIu64 " bytes=%" PRIu32 "\n",
                                file_manager_pending_opcode,
@@ -6655,14 +6706,33 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                                response_bytes);
                     }
                     file_manager_command_pending = false;
-                    if (file_manager_auto_exit &&
-                        file_manager_pending_opcode ==
-                            HIOS_FILE_MANAGER_COMMAND_REFRESH) {
-                        file_manager_automated_stage = 2u;
-                    } else if (file_manager_auto_exit &&
-                               file_manager_pending_opcode ==
-                                   HIOS_FILE_MANAGER_COMMAND_EXIT) {
-                        file_manager_automated_stage = 4u;
+                    if (file_manager_auto_exit) {
+                        switch (file_manager_pending_opcode) {
+                        case HIOS_FILE_MANAGER_COMMAND_REFRESH:
+                            file_manager_automated_stage = 2u;
+                            break;
+                        case HIOS_FILE_MANAGER_COMMAND_CREATE:
+                            file_manager_automated_stage = 4u;
+                            break;
+                        case HIOS_FILE_MANAGER_COMMAND_WRITE:
+                            file_manager_automated_stage = 6u;
+                            break;
+                        case HIOS_FILE_MANAGER_COMMAND_READ:
+                            file_manager_automated_stage = 8u;
+                            break;
+                        case HIOS_FILE_MANAGER_COMMAND_RENAME:
+                            file_manager_automated_stage = 10u;
+                            break;
+                        case HIOS_FILE_MANAGER_COMMAND_DELETE:
+                            file_manager_automated_stage = 12u;
+                            break;
+                        case HIOS_FILE_MANAGER_COMMAND_EXIT:
+                            file_manager_automated_stage = 14u;
+                            break;
+                        default:
+                            puts("HIOS_FILE_MANAGER_ERROR unexpected_automated_opcode");
+                            HIOS_SERVICE_FAIL_CLEANUP();
+                        }
                     }
                 }
             }
@@ -6670,13 +6740,110 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             if (!file_manager_command_pending) {
                 uint32_t command_opcode = HIOS_FILE_MANAGER_COMMAND_NONE;
                 uint32_t selected_index = 0u;
+                uint8_t command_payload[HIOS_FILE_MANAGER_COMMAND_PAYLOAD_BYTES] = {0u};
+                size_t command_payload_length = 0u;
                 if (file_manager_auto_exit) {
+                    static const char file_name[] = "hios-ci.txt";
+                    static const char renamed_name[] = "hios-ci-renamed.txt";
+                    static const uint8_t initial_data[] = "initial contents\n";
+                    static const uint8_t updated_data[] = "HIOS File Manager CI\n";
                     if (file_manager_automated_stage == 0u) {
                         command_opcode = HIOS_FILE_MANAGER_COMMAND_REFRESH;
                         file_manager_automated_stage = 1u;
                     } else if (file_manager_automated_stage == 2u) {
-                        command_opcode = HIOS_FILE_MANAGER_COMMAND_EXIT;
+                        const size_t name_length = sizeof(file_name) - 1u;
+                        command_payload[0] = (uint8_t)name_length;
+                        memcpy(command_payload + 1u, file_name, name_length);
+                        memcpy(command_payload + 1u + name_length,
+                               initial_data, sizeof(initial_data) - 1u);
+                        command_payload_length =
+                            1u + name_length + sizeof(initial_data) - 1u;
+                        command_opcode = HIOS_FILE_MANAGER_COMMAND_CREATE;
                         file_manager_automated_stage = 3u;
+                    } else if (file_manager_automated_stage == 4u ||
+                               file_manager_automated_stage == 6u) {
+                        const char *wanted_name = file_name;
+                        const size_t wanted_length = sizeof(file_name) - 1u;
+                        bool found = false;
+                        for (uint32_t entry = 0u;
+                             entry < file_manager_snapshot.entry_count; ++entry) {
+                            const hios_file_manager_snapshot_entry_t *candidate =
+                                &file_manager_snapshot.entries[entry];
+                            if (candidate->name_length == wanted_length &&
+                                memcmp(candidate->name, wanted_name,
+                                       wanted_length) == 0 &&
+                                candidate->node_type ==
+                                    HIOS_FILE_MANAGER_NODE_REGULAR) {
+                                selected_index = entry;
+                                found = true;
+                                break;
+                            }
+                        }
+                        if (!found) {
+                            puts("HIOS_FILE_MANAGER_ERROR ci_file_not_found");
+                            HIOS_SERVICE_FAIL_CLEANUP();
+                        }
+                        if (file_manager_automated_stage == 4u) {
+                            memcpy(command_payload, updated_data,
+                                   sizeof(updated_data) - 1u);
+                            command_payload_length =
+                                sizeof(updated_data) - 1u;
+                            command_opcode = HIOS_FILE_MANAGER_COMMAND_WRITE;
+                            file_manager_automated_stage = 5u;
+                        } else {
+                            command_opcode = HIOS_FILE_MANAGER_COMMAND_READ;
+                            file_manager_automated_stage = 7u;
+                        }
+                    } else if (file_manager_automated_stage == 8u) {
+                        const size_t name_length = sizeof(file_name) - 1u;
+                        bool found = false;
+                        for (uint32_t entry = 0u;
+                             entry < file_manager_snapshot.entry_count; ++entry) {
+                            const hios_file_manager_snapshot_entry_t *candidate =
+                                &file_manager_snapshot.entries[entry];
+                            if (candidate->name_length == name_length &&
+                                memcmp(candidate->name, file_name,
+                                       name_length) == 0) {
+                                selected_index = entry;
+                                found = true;
+                                break;
+                            }
+                        }
+                        if (!found) {
+                            puts("HIOS_FILE_MANAGER_ERROR ci_file_not_found_for_rename");
+                            HIOS_SERVICE_FAIL_CLEANUP();
+                        }
+                        const size_t renamed_length = sizeof(renamed_name) - 1u;
+                        command_payload[0] = (uint8_t)renamed_length;
+                        memcpy(command_payload + 1u,
+                               renamed_name, renamed_length);
+                        command_payload_length = 1u + renamed_length;
+                        command_opcode = HIOS_FILE_MANAGER_COMMAND_RENAME;
+                        file_manager_automated_stage = 9u;
+                    } else if (file_manager_automated_stage == 10u) {
+                        const size_t name_length = sizeof(renamed_name) - 1u;
+                        bool found = false;
+                        for (uint32_t entry = 0u;
+                             entry < file_manager_snapshot.entry_count; ++entry) {
+                            const hios_file_manager_snapshot_entry_t *candidate =
+                                &file_manager_snapshot.entries[entry];
+                            if (candidate->name_length == name_length &&
+                                memcmp(candidate->name, renamed_name,
+                                       name_length) == 0) {
+                                selected_index = entry;
+                                found = true;
+                                break;
+                            }
+                        }
+                        if (!found) {
+                            puts("HIOS_FILE_MANAGER_ERROR ci_file_not_found_for_delete");
+                            HIOS_SERVICE_FAIL_CLEANUP();
+                        }
+                        command_opcode = HIOS_FILE_MANAGER_COMMAND_DELETE;
+                        file_manager_automated_stage = 11u;
+                    } else if (file_manager_automated_stage == 12u) {
+                        command_opcode = HIOS_FILE_MANAGER_COMMAND_EXIT;
+                        file_manager_automated_stage = 13u;
                     }
                 } else {
                     hios_desktop_file_manager_action_t action;
@@ -6689,6 +6856,15 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                     if (action_ready > 0) {
                         command_opcode = action.opcode;
                         selected_index = action.selected_index;
+                        command_payload_length = action.payload_length;
+                        if (command_payload_length >
+                            HIOS_FILE_MANAGER_COMMAND_PAYLOAD_BYTES) {
+                            puts("HIOS_FILE_MANAGER_ERROR desktop_action_payload");
+                            HIOS_SERVICE_FAIL_CLEANUP();
+                        }
+                        if (command_payload_length != 0u)
+                            memcpy(command_payload, action.payload,
+                                   command_payload_length);
                     }
                 }
                 if (command_opcode != HIOS_FILE_MANAGER_COMMAND_NONE) {
@@ -6696,7 +6872,8 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                             file_manager_mailbox, vfs_pm_apps[1].app_id,
                             vfs_pm_instance_ids[1], vfs_pm_generations[1],
                             file_manager_next_sequence, command_opcode,
-                            selected_index) != 0) {
+                            selected_index, command_payload,
+                            command_payload_length) != 0) {
                         puts("HIOS_FILE_MANAGER_ERROR command_publish");
                         HIOS_SERVICE_FAIL_CLEANUP();
                     }
@@ -6880,7 +7057,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         (!expect_private_fault && fault_events != 0u) ||
         !file_manager_ready ||
         (file_manager_auto_exit &&
-         file_manager_automated_stage != 4u)) {
+         file_manager_automated_stage != 14u)) {
         puts("HIOS_SUPERVISOR_ERROR event_stream_incomplete");
         HIOS_SERVICE_FAIL_CLEANUP();
     }
