@@ -6733,7 +6733,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                                 file_manager_automated_stage = 12u;
                                 file_manager_auto_exit_deadline_ns =
                                     hios_input_now_ns() + UINT64_C(15000000000);
-                                puts("HIOS_FILE_MANAGER_RW_ROUNDTRIP_PASS create=1 write=1 read=1 rename=1 delete=1 sync=1");
+                                puts("HIOS_FILE_MANAGER_RW_ROUNDTRIP_PASS create=1 write=1 read=1 rename=1 delete=1 sync=4");
                                 break;
                             case HIOS_FILE_MANAGER_COMMAND_EXIT:
                                 file_manager_automated_stage = 14u;
