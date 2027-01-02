@@ -293,7 +293,7 @@ hios_gfx_status_t hios_gfx_dock_layout(
     return HIOS_GFX_OK;
 }
 
-#define HIOS_GFX_DOCK_ICON_PATH_MAX_COMMANDS 12u
+#define HIOS_GFX_DOCK_ICON_PATH_MAX_COMMANDS 16u
 
 #define ICON_MOVE(x, y) { \
     HIOS_GFX_PATH_MOVE_TO, (x) * 65536, (y) * 65536, 0, 0, 0, 0 }
@@ -383,15 +383,11 @@ static hios_gfx_status_t draw_icon(
         ICON_LINE(7, 17), ICON_CLOSE
     };
     static const hios_gfx_path_command_t gear[] = {
-        ICON_MOVE(27, 5), ICON_LINE(37, 5), ICON_LINE(40, 14),
-        ICON_LINE(46, 17), ICON_LINE(55, 13), ICON_LINE(60, 22),
-        ICON_LINE(53, 29), ICON_LINE(53, 36), ICON_LINE(60, 43),
-        ICON_LINE(55, 52), ICON_LINE(45, 49), ICON_LINE(39, 53),
-        ICON_LINE(36, 62), ICON_LINE(26, 62), ICON_LINE(23, 53),
-        ICON_LINE(17, 49), ICON_LINE(8, 52), ICON_LINE(3, 43),
-        ICON_LINE(10, 36), ICON_LINE(10, 29), ICON_LINE(3, 22),
-        ICON_LINE(8, 13), ICON_LINE(18, 17), ICON_LINE(23, 14),
-        ICON_LINE(27, 5), ICON_CLOSE
+        ICON_MOVE(26, 6), ICON_LINE(38, 6), ICON_LINE(42, 22),
+        ICON_LINE(58, 26), ICON_LINE(58, 38), ICON_LINE(42, 42),
+        ICON_LINE(38, 58), ICON_LINE(26, 58), ICON_LINE(22, 42),
+        ICON_LINE(6, 38), ICON_LINE(6, 26), ICON_LINE(22, 22),
+        ICON_LINE(26, 6), ICON_CLOSE
     };
     static const hios_gfx_path_command_t trash_body[] = {
         ICON_MOVE(15, 19), ICON_LINE(49, 19), ICON_LINE(45, 55),
