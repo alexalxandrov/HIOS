@@ -100,7 +100,8 @@ static int contains_query(
 
 static int icon_kind_valid(uint8_t icon)
 {
-    return icon >= 1u && icon <= 6u;
+    return (icon >= HIOS_GFX_ICON_GRID && icon <= HIOS_GFX_ICON_TRASH) ||
+        icon == HIOS_GFX_ICON_ACTIVITY;
 }
 
 static hios_gfx_status_t launcher_validate(
