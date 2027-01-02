@@ -1,3 +1,11 @@
+## 2027-01-02 — Block service public API header full-file review
+
+- Completed the full immutable-baseline manual read of `services/storage/include/hios_block_service.h`: 190 lines, blob `0ef73b4c1207356f64c75902fde7ca07ac5575b4`. Review note: [FS10-BLOCK-SERVICE-API-HEADER-COMPLETE-REVIEW-20270102.md](FS10-BLOCK-SERVICE-API-HEADER-COMPLETE-REVIEW-20270102.md). Inspected the matching implementation's initialization generation bound.
+- No standalone finding was opened from the header at PASS-1 depth. It explicitly documents synchronous serialized provider callbacks, quarantine on timeout/reset, retained staging buffers until quiescence, badge-bound sessions and disjoint memory ranges.
+- **CSV-derived coverage after this entry:** 80 reviewed rows / 25,382 lines; 59 `CARRIED FORWARD - COMPLETE`, 7 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 14 `PASS 1 - manual read; no sign-off`; 189 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row difference from the earlier 273-candidate count remains open.
+- Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
 ## 2027-01-02 — FatFs public API header full-file review
 
 - Completed the full immutable-baseline manual read of `services/storage/include/hios_fatfs.h`: 95 lines, blob `6e83499a7b95f1afc5f3c96096bfeb48227b42dc`. Review note: [FS10-FATFS-API-HEADER-COMPLETE-REVIEW-20270102.md](FS10-FATFS-API-HEADER-COMPLETE-REVIEW-20270102.md).
