@@ -440,6 +440,22 @@ static int test_file_manager_flow(void)
         &manager, readback, sizeof(readback),
         (size_t *)(void *)manager.current_path) == HIOS_VFS_RPC_BAD_ARGUMENT);
     CHECK(manager.client == &client && manager.current_path[0] == '/');
+
+    /* Read outputs must not overwrite the borrowed RPC client object. */
+    {
+        uint8_t client_before[sizeof(client)];
+        memcpy(client_before, &client, sizeof(client));
+        CHECK(hios_vfs_file_manager_read_selected(
+            &manager, &client, sizeof(client), &bytes_read) ==
+              HIOS_VFS_RPC_BAD_ARGUMENT);
+        CHECK(memcmp(client_before, &client, sizeof(client)) == 0);
+        CHECK(hios_vfs_file_manager_read_selected(
+            &manager, readback, sizeof(readback),
+            (size_t *)(void *)&client) == HIOS_VFS_RPC_BAD_ARGUMENT);
+        CHECK(memcmp(client_before, &client, sizeof(client)) == 0);
+        CHECK(manager.client == &client && client.active == 1u);
+    }
+
     union { uint8_t bytes[32]; size_t count; } overlapping_output;
     memset(&overlapping_output, 0xa5, sizeof(overlapping_output));
     const size_t output_sentinel = overlapping_output.count;
