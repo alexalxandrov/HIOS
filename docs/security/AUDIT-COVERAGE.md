@@ -1,3 +1,14 @@
+## 2027-01-02 — Bootstrap main.c full-file manual read completed
+
+- Immutable baseline: `b79d382154677981e5ee42853df8c84082500dd1`; tree `856c7c63f1d97b1a408d3aa3662e6da2a1398b0c`.
+- Completed the two remaining ranges `bootstrap/src/main.c:1-819` and `1161-1380` (1,039 additional lines). The inventory now records the exact baseline blob `4a839d62f2e57f07312b64bb8b1f6eb4aada20ac`, all lines `1-9510`, and status `CARRIED FORWARD - COMPLETE`.
+- Consolidated review note: [FS10-BOOTSTRAP-MAIN-COMPLETE-REVIEW-20270102.md](FS10-BOOTSTRAP-MAIN-COMPLETE-REVIEW-20270102.md). Earlier range-specific notes retain the detailed observations and limitations.
+- No new standalone finding was opened from the last two ranges at PASS-1 manual-triage depth. Existing OPEN `HIOS-AUDIT-IPC-001` remains corroborated by synchronous Block calls without local cancellation. The initial child READY/fault `seL4_Recv` waits remain a test-harness liveness limitation.
+- **Updated immutable-baseline coverage:** 61 unique complete-file manual reads / 24,864 lines; 5 partial files / 3,322 inspected lines; 207 of 273 candidates remain without baseline review. Thus 66/273 candidates have at least some recorded coverage; total inspected lines are 28,186.
+- `CARRIED FORWARD - COMPLETE` means the file was read in full at PASS-1 source-review depth; it does not mean `AUDIT COMPLETE` or final security sign-off. No file has final sign-off, no risks are owner-dispositioned, and no new compiler/static-analysis/sanitizer/fuzz/QEMU/OVMF/physical-hardware validation is claimed.
+- FS-10 remains **OPEN**. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
 ## 2027-01-02 — Bootstrap child-isolation and framebuffer-path review
 
 - Added 1,910 exact baseline lines from `bootstrap/src/main.c:7601-9510`, blob `4a839d62f2e57f07312b64bb8b1f6eb4aada20ac`.
