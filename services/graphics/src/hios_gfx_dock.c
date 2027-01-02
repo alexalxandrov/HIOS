@@ -293,46 +293,230 @@ hios_gfx_status_t hios_gfx_dock_layout(
     return HIOS_GFX_OK;
 }
 
-static const uint8_t *icon_pattern(uint8_t icon_kind)
+typedef struct {
+    int16_t x;
+    int16_t y;
+} hios_gfx_icon_point_t;
+
+static hios_gfx_status_t draw_icon_polygon(
+    hios_gfx_surface_t *surface, int32_t tile_x, int32_t tile_y,
+    int32_t icon_size, const hios_gfx_icon_point_t *local_points,
+    size_t point_count, uint32_t color,
+    void *workspace, size_t workspace_bytes)
 {
-    static const uint8_t patterns[][7] = {
-        { 0x7fu, 0x41u, 0x5du, 0x41u, 0x5du, 0x41u, 0x7fu }, /* grid */
-        { 0x1cu, 0x22u, 0x41u, 0x49u, 0x55u, 0x22u, 0x1cu }, /* browser */
-        { 0x00u, 0x46u, 0x2cu, 0x18u, 0x2cu, 0x46u, 0x00u }, /* terminal */
-        { 0x00u, 0x18u, 0x3eu, 0x7fu, 0x7fu, 0x7fu, 0x7fu }, /* files */
-        { 0x08u, 0x2au, 0x1cu, 0x7fu, 0x1cu, 0x2au, 0x08u }, /* settings */
-        { 0x1cu, 0x2au, 0x7fu, 0x49u, 0x49u, 0x49u, 0x7fu }  /* trash */
+    if (surface == NULL || local_points == NULL || workspace == NULL ||
+        point_count < 3u || point_count > HIOS_GFX_MAX_PATH_POINTS)
+        return HIOS_GFX_BAD_ARGUMENT;
+    const size_t required = hios_gfx_polygon_workspace_bytes(point_count);
+    if (required == 0u || workspace_bytes < required)
+        return HIOS_GFX_BUFFER_TOO_SMALL;
+
+    hios_gfx_point_16_16_t points[HIOS_GFX_MAX_PATH_POINTS];
+    for (size_t i = 0u; i < point_count; ++i) {
+        const int64_t x = ((int64_t)tile_x << 16) +
+            ((int64_t)local_points[i].x * icon_size * 65536) / 56;
+        const int64_t y = ((int64_t)tile_y << 16) +
+            ((int64_t)local_points[i].y * icon_size * 65536) / 56;
+        if (x < INT32_MIN || x > INT32_MAX ||
+            y < INT32_MIN || y > INT32_MAX)
+            return HIOS_GFX_BAD_GEOMETRY;
+        points[i].x_16_16 = (int32_t)x;
+        points[i].y_16_16 = (int32_t)y;
+    }
+    return hios_gfx_fill_polygon_aa(
+        surface, points, point_count, color, workspace, workspace_bytes);
+}
+
+static hios_gfx_status_t draw_icon_round_rect(
+    hios_gfx_surface_t *surface, int32_t tile_x, int32_t tile_y,
+    int32_t icon_size, int16_t x, int16_t y, int16_t width,
+    int16_t height, int16_t radius, uint32_t color,
+    void *workspace, size_t workspace_bytes)
+{
+    if (width <= 0 || height <= 0 || radius < 0 ||
+        radius * 2 > width || radius * 2 > height)
+        return HIOS_GFX_BAD_GEOMETRY;
+    const int16_t points[16][2] = {
+        { (int16_t)(x + radius), y },
+        { (int16_t)(x + width - radius), y },
+        { (int16_t)(x + width - radius / 2), (int16_t)(y + radius / 3) },
+        { (int16_t)(x + width), (int16_t)(y + radius) },
+        { (int16_t)(x + width), (int16_t)(y + height - radius) },
+        { (int16_t)(x + width - radius / 2), (int16_t)(y + height - radius / 3) },
+        { (int16_t)(x + width - radius), (int16_t)(y + height) },
+        { (int16_t)(x + radius), (int16_t)(y + height) },
+        { (int16_t)(x + radius / 2), (int16_t)(y + height - radius / 3) },
+        { x, (int16_t)(y + height - radius) },
+        { x, (int16_t)(y + radius) },
+        { (int16_t)(x + radius / 2), (int16_t)(y + radius / 3) },
+        { (int16_t)(x + radius), y },
+        { (int16_t)(x + width - radius), y },
+        { (int16_t)(x + width), (int16_t)(y + radius) },
+        { x, (int16_t)(y + height - radius) }
     };
-    if (!icon_kind_valid(icon_kind)) return NULL;
-    return patterns[icon_kind - 1u];
+    hios_gfx_icon_point_t polygon[12];
+    for (size_t i = 0u; i < 12u; ++i) {
+        polygon[i].x = points[i][0];
+        polygon[i].y = points[i][1];
+    }
+    return draw_icon_polygon(
+        surface, tile_x, tile_y, icon_size, polygon, 12u,
+        color, workspace, workspace_bytes);
+}
+
+static hios_gfx_status_t draw_icon_ellipse(
+    hios_gfx_surface_t *surface, int32_t tile_x, int32_t tile_y,
+    int32_t icon_size, int16_t center_x, int16_t center_y,
+    int16_t radius_x, int16_t radius_y, uint32_t color,
+    void *workspace, size_t workspace_bytes)
+{
+    static const int16_t unit_circle[16][2] = {
+        { 256, 0 }, { 237, 98 }, { 181, 181 }, { 98, 237 },
+        { 0, 256 }, { -98, 237 }, { -181, 181 }, { -237, 98 },
+        { -256, 0 }, { -237, -98 }, { -181, -181 }, { -98, -237 },
+        { 0, -256 }, { 98, -237 }, { 181, -181 }, { 237, -98 }
+    };
+    hios_gfx_icon_point_t points[16];
+    for (size_t i = 0u; i < 16u; ++i) {
+        points[i].x = (int16_t)(center_x +
+            ((int32_t)unit_circle[i][0] * radius_x) / 256);
+        points[i].y = (int16_t)(center_y +
+            ((int32_t)unit_circle[i][1] * radius_y) / 256);
+    }
+    return draw_icon_polygon(
+        surface, tile_x, tile_y, icon_size, points, 16u,
+        color, workspace, workspace_bytes);
 }
 
 static hios_gfx_status_t draw_icon(
     hios_gfx_surface_t *surface, int32_t tile_x, int32_t tile_y,
-    int32_t icon_size, uint8_t icon_kind, uint32_t color)
+    int32_t icon_size, uint8_t icon_kind, uint32_t color,
+    uint32_t tile_color, void *workspace, size_t workspace_bytes)
 {
-    const uint8_t *pattern = icon_pattern(icon_kind);
-    if (pattern == NULL) return HIOS_GFX_CORRUPT_STATE;
+    hios_gfx_status_t status = HIOS_GFX_OK;
+    switch (icon_kind) {
+    case HIOS_GFX_DOCK_ICON_GRID:
+        for (int16_t row = 0; row < 3; ++row) {
+            for (int16_t column = 0; column < 3; ++column) {
+                status = draw_icon_round_rect(
+                    surface, tile_x, tile_y, icon_size,
+                    (int16_t)(10 + column * 13),
+                    (int16_t)(10 + row * 13), 8, 8, 2,
+                    color, workspace, workspace_bytes);
+                if (status != HIOS_GFX_OK) return status;
+            }
+        }
+        return HIOS_GFX_OK;
 
-    int32_t pixel_size = icon_size / 10;
-    if (pixel_size < 2) pixel_size = 2;
-    const int32_t glyph_size = 7 * pixel_size;
-    const int32_t origin_x = tile_x + (icon_size - glyph_size) / 2;
-    const int32_t origin_y = tile_y + (icon_size - glyph_size) / 2;
+    case HIOS_GFX_DOCK_ICON_FILES: {
+        const hios_gfx_icon_point_t folder[] = {
+            { 7, 15 }, { 7, 12 }, { 10, 9 }, { 23, 9 },
+            { 29, 14 }, { 46, 14 }, { 49, 17 }, { 49, 42 },
+            { 46, 47 }, { 10, 47 }, { 7, 43 }
+        };
+        status = draw_icon_polygon(
+            surface, tile_x, tile_y, icon_size, folder,
+            sizeof(folder) / sizeof(folder[0]), color,
+            workspace, workspace_bytes);
+        if (status != HIOS_GFX_OK) return status;
+        return draw_icon_round_rect(
+            surface, tile_x, tile_y, icon_size,
+            14, 32, 28, 3, 1, tile_color, workspace, workspace_bytes);
+    }
 
-    for (int32_t row = 0; row < 7; ++row) {
-        for (int32_t column = 0; column < 7; ++column) {
-            if ((pattern[row] & (uint8_t)(1u << (6 - column))) == 0u)
-                continue;
-            const hios_gfx_status_t status = hios_gfx_fill_rect(
-                surface,
-                origin_x + column * pixel_size,
-                origin_y + row * pixel_size,
-                pixel_size, pixel_size, color);
+    case HIOS_GFX_DOCK_ICON_BROWSER:
+        status = draw_icon_ellipse(
+            surface, tile_x, tile_y, icon_size,
+            28, 28, 21, 21, color, workspace, workspace_bytes);
+        if (status != HIOS_GFX_OK) return status;
+        status = draw_icon_ellipse(
+            surface, tile_x, tile_y, icon_size,
+            28, 28, 17, 17, tile_color, workspace, workspace_bytes);
+        if (status != HIOS_GFX_OK) return status;
+        status = draw_icon_ellipse(
+            surface, tile_x, tile_y, icon_size,
+            28, 28, 8, 17, color, workspace, workspace_bytes);
+        if (status != HIOS_GFX_OK) return status;
+        status = draw_icon_ellipse(
+            surface, tile_x, tile_y, icon_size,
+            28, 28, 5, 14, tile_color, workspace, workspace_bytes);
+        if (status != HIOS_GFX_OK) return status;
+        return draw_icon_round_rect(
+            surface, tile_x, tile_y, icon_size,
+            9, 26, 38, 4, 2, color, workspace, workspace_bytes);
+
+    case HIOS_GFX_DOCK_ICON_TERMINAL: {
+        const hios_gfx_icon_point_t chevron[] = {
+            { 16, 20 }, { 20, 17 }, { 29, 28 },
+            { 20, 39 }, { 16, 36 }, { 23, 28 }
+        };
+        status = draw_icon_round_rect(
+            surface, tile_x, tile_y, icon_size,
+            6, 8, 44, 40, 6, color, workspace, workspace_bytes);
+        if (status != HIOS_GFX_OK) return status;
+        status = draw_icon_round_rect(
+            surface, tile_x, tile_y, icon_size,
+            10, 12, 36, 32, 3, tile_color, workspace, workspace_bytes);
+        if (status != HIOS_GFX_OK) return status;
+        status = draw_icon_polygon(
+            surface, tile_x, tile_y, icon_size, chevron,
+            sizeof(chevron) / sizeof(chevron[0]), color,
+            workspace, workspace_bytes);
+        if (status != HIOS_GFX_OK) return status;
+        return draw_icon_round_rect(
+            surface, tile_x, tile_y, icon_size,
+            31, 34, 12, 4, 2, color, workspace, workspace_bytes);
+    }
+
+    case HIOS_GFX_DOCK_ICON_SETTINGS: {
+        const hios_gfx_icon_point_t gear[] = {
+            { 28, 4 }, { 33, 11 }, { 40, 8 }, { 43, 16 },
+            { 51, 18 }, { 46, 25 }, { 52, 31 }, { 44, 35 },
+            { 47, 43 }, { 38, 43 }, { 34, 51 }, { 28, 45 },
+            { 21, 51 }, { 18, 43 }, { 9, 44 }, { 12, 35 },
+            { 4, 31 }, { 10, 25 }, { 5, 18 }, { 14, 16 },
+            { 17, 8 }, { 24, 11 }
+        };
+        status = draw_icon_polygon(
+            surface, tile_x, tile_y, icon_size, gear,
+            sizeof(gear) / sizeof(gear[0]), color,
+            workspace, workspace_bytes);
+        if (status != HIOS_GFX_OK) return status;
+        return draw_icon_ellipse(
+            surface, tile_x, tile_y, icon_size,
+            28, 28, 8, 8, tile_color, workspace, workspace_bytes);
+    }
+
+    case HIOS_GFX_DOCK_ICON_TRASH: {
+        const hios_gfx_icon_point_t body[] = {
+            { 14, 19 }, { 42, 19 }, { 38, 48 }, { 18, 48 }
+        };
+        status = draw_icon_round_rect(
+            surface, tile_x, tile_y, icon_size,
+            23, 7, 10, 4, 2, color, workspace, workspace_bytes);
+        if (status != HIOS_GFX_OK) return status;
+        status = draw_icon_round_rect(
+            surface, tile_x, tile_y, icon_size,
+            11, 13, 34, 4, 2, color, workspace, workspace_bytes);
+        if (status != HIOS_GFX_OK) return status;
+        status = draw_icon_polygon(
+            surface, tile_x, tile_y, icon_size, body,
+            sizeof(body) / sizeof(body[0]), color,
+            workspace, workspace_bytes);
+        if (status != HIOS_GFX_OK) return status;
+        for (int16_t slot = 0; slot < 3; ++slot) {
+            status = draw_icon_round_rect(
+                surface, tile_x, tile_y, icon_size,
+                (int16_t)(21 + slot * 7), 23, 3, 18, 1,
+                tile_color, workspace, workspace_bytes);
             if (status != HIOS_GFX_OK) return status;
         }
+        return HIOS_GFX_OK;
     }
-    return HIOS_GFX_OK;
+
+    default:
+        return HIOS_GFX_CORRUPT_STATE;
+    }
 }
 
 hios_gfx_status_t hios_gfx_dock_render(
