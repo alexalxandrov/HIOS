@@ -22,6 +22,7 @@
 #include "hios_gfx_desktop_shell.h"
 #include "hios_gfx_damage.h"
 #include "hios_gfx_launcher.h"
+#include "hios_gfx_font_inter.h"
 #include "hios_gfx_menu_controller.h"
 #include "hios_gfx_menu_popover.h"
 #include "hios_gfx_scene.h"
@@ -41,58 +42,6 @@
 /* Render directly into the one GOP mapping; no full-screen BSS staging copies. */
 static _Alignas(16) uint8_t render_workspace[HIOS_DESKTOP_BOOT_WORKSPACE_BYTES];
 
-#define HIOS_DESKTOP_BOOT_GLYPH_COUNT 43u
-
-static const uint8_t glyph_rows_5x7[HIOS_DESKTOP_BOOT_GLYPH_COUNT][7] = {
-    {0x00,0x00,0x00,0x00,0x00,0x00,0x00}, /* space */
-    {0x0e,0x11,0x11,0x1f,0x11,0x11,0x11}, /* A */
-    {0x1e,0x11,0x11,0x1e,0x11,0x11,0x1e}, /* B */
-    {0x0f,0x10,0x10,0x10,0x10,0x10,0x0f}, /* C */
-    {0x1e,0x11,0x11,0x11,0x11,0x11,0x1e}, /* D */
-    {0x1f,0x10,0x10,0x1e,0x10,0x10,0x1f}, /* E */
-    {0x1f,0x10,0x10,0x1e,0x10,0x10,0x10}, /* F */
-    {0x0f,0x10,0x10,0x17,0x11,0x11,0x0f}, /* G */
-    {0x11,0x11,0x11,0x1f,0x11,0x11,0x11}, /* H */
-    {0x1f,0x04,0x04,0x04,0x04,0x04,0x1f}, /* I */
-    {0x07,0x02,0x02,0x02,0x12,0x12,0x0c}, /* J */
-    {0x11,0x12,0x14,0x18,0x14,0x12,0x11}, /* K */
-    {0x10,0x10,0x10,0x10,0x10,0x10,0x1f}, /* L */
-    {0x11,0x1b,0x15,0x15,0x11,0x11,0x11}, /* M */
-    {0x11,0x19,0x19,0x15,0x13,0x13,0x11}, /* N */
-    {0x0e,0x11,0x11,0x11,0x11,0x11,0x0e}, /* O */
-    {0x1e,0x11,0x11,0x1e,0x10,0x10,0x10}, /* P */
-    {0x0e,0x11,0x11,0x11,0x15,0x12,0x0d}, /* Q */
-    {0x1e,0x11,0x11,0x1e,0x14,0x12,0x11}, /* R */
-    {0x0f,0x10,0x10,0x0e,0x01,0x01,0x1e}, /* S */
-    {0x1f,0x04,0x04,0x04,0x04,0x04,0x04}, /* T */
-    {0x11,0x11,0x11,0x11,0x11,0x11,0x0e}, /* U */
-    {0x11,0x11,0x11,0x11,0x11,0x0a,0x04}, /* V */
-    {0x11,0x11,0x11,0x15,0x15,0x15,0x0a}, /* W */
-    {0x11,0x11,0x0a,0x04,0x0a,0x11,0x11}, /* X */
-    {0x11,0x11,0x0a,0x04,0x04,0x04,0x04}, /* Y */
-    {0x1f,0x01,0x02,0x04,0x08,0x10,0x1f}, /* Z */
-    {0x0e,0x11,0x13,0x15,0x19,0x11,0x0e}, /* 0 */
-    {0x04,0x0c,0x04,0x04,0x04,0x04,0x0e}, /* 1 */
-    {0x0e,0x11,0x01,0x02,0x04,0x08,0x1f}, /* 2 */
-    {0x1e,0x01,0x01,0x0e,0x01,0x01,0x1e}, /* 3 */
-    {0x02,0x06,0x0a,0x12,0x1f,0x02,0x02}, /* 4 */
-    {0x1f,0x10,0x10,0x1e,0x01,0x01,0x1e}, /* 5 */
-    {0x0e,0x10,0x10,0x1e,0x11,0x11,0x0e}, /* 6 */
-    {0x1f,0x01,0x02,0x04,0x08,0x08,0x08}, /* 7 */
-    {0x0e,0x11,0x11,0x0e,0x11,0x11,0x0e}, /* 8 */
-    {0x0e,0x11,0x11,0x0f,0x01,0x01,0x0e}, /* 9 */
-    {0x01,0x02,0x02,0x04,0x08,0x08,0x10}, /* / */
-    {0x00,0x04,0x04,0x00,0x04,0x04,0x00}, /* : */
-    {0x00,0x00,0x00,0x00,0x00,0x0c,0x0c}, /* . */
-    {0x00,0x00,0x00,0x1f,0x00,0x00,0x00}, /* - */
-    {0x00,0x00,0x00,0x00,0x00,0x00,0x1f}, /* _ */
-    {0x0e,0x11,0x01,0x02,0x04,0x00,0x04}  /* ? fallback */
-};
-
-/* The gfx font keeps its original sorted A-Z/space glyph contract.
- * draw_scaled_text uses the separate extended glyph_rows_5x7 table above. */
-static uint8_t glyph_bitmaps[27][7];
-static hios_gfx_glyph_t glyphs[27];
 static hios_gfx_font_t boot_font;
 static bool boot_font_ready;
 
@@ -220,74 +169,85 @@ static size_t text_length(const char *text)
     return length;
 }
 
-static bool ascii_text_valid(const char *text)
+static bool font_codepoint_supported(uint32_t codepoint)
 {
-    if (text == NULL) return false;
-    for (size_t i = 0u; text[i] != '\0'; ++i)
-        if (text[i] != ' ' && (text[i] < 'A' || text[i] > 'Z'))
-            return false;
-    return true;
+    if (codepoint >= 0x20u && codepoint <= 0x7eu) return true;
+    if ((codepoint >= 0x410u && codepoint <= 0x44fu) ||
+        codepoint == 0x401u || codepoint == 0x451u)
+        return true;
+    switch (codepoint) {
+    case 0x2013u: case 0x2014u: case 0x2018u: case 0x2019u:
+    case 0x201cu: case 0x201du: case 0x2026u: case 0x2022u:
+    case 0x20bdu:
+        return true;
+    default:
+        return false;
+    }
 }
 
 static int copy_codepoints(
     uint32_t *destination, size_t capacity,
     const char *text, size_t *length_out)
 {
-    if (destination == NULL || length_out == NULL ||
-        !ascii_text_valid(text))
+    if (destination == NULL || length_out == NULL || text == NULL)
         return -1;
-    const size_t length = text_length(text);
-    if (length == 0u || length > capacity) return -1;
-    for (size_t i = 0u; i < length; ++i)
-        destination[i] = (uint32_t)(uint8_t)text[i];
-    *length_out = length;
-    return 0;
+    size_t count = 0u;
+    size_t offset = 0u;
+    const size_t bytes = text_length(text);
+    if (bytes == 0u || bytes > 112u) return -1;
+    while (offset < bytes) {
+        const uint8_t lead = (uint8_t)text[offset++];
+        uint32_t codepoint;
+        uint32_t continuation_count;
+        if (lead < 0x80u) {
+            codepoint = lead;
+            continuation_count = 0u;
+        } else if ((lead & 0xe0u) == 0xc0u) {
+            codepoint = lead & 0x1fu;
+            continuation_count = 1u;
+        } else if ((lead & 0xf0u) == 0xe0u) {
+            codepoint = lead & 0x0fu;
+            continuation_count = 2u;
+        } else if ((lead & 0xf8u) == 0xf0u) {
+            codepoint = lead & 0x07u;
+            continuation_count = 3u;
+        } else {
+            codepoint = (uint32_t)'?';
+            continuation_count = 0u;
+        }
+        bool valid = true;
+        if (offset + continuation_count > bytes) valid = false;
+        for (uint32_t i = 0u; valid && i < continuation_count; ++i) {
+            const uint8_t next = (uint8_t)text[offset++];
+            if ((next & 0xc0u) != 0x80u) {
+                valid = false;
+                break;
+            }
+            codepoint = (codepoint << 6) | (next & 0x3fu);
+        }
+        if ((continuation_count == 1u && codepoint < 0x80u) ||
+            (continuation_count == 2u && codepoint < 0x800u) ||
+            (continuation_count == 3u && codepoint < 0x10000u) ||
+            codepoint > 0x10ffffu ||
+            (codepoint >= 0xd800u && codepoint <= 0xdfffu))
+            valid = false;
+        if (!valid) codepoint = (uint32_t)'?';
+        if (codepoint < 0x20u || codepoint == 0x7fu ||
+            !font_codepoint_supported(codepoint))
+            codepoint = (uint32_t)'?';
+        if (count >= capacity) return -1;
+        destination[count++] = codepoint;
+    }
+    *length_out = count;
+    return count == 0u ? -1 : 0;
 }
 
 static int initialize_font(void)
 {
     if (boot_font_ready) return 0;
-    for (uint32_t i = 0u; i < 27u; ++i) {
-        for (uint32_t row = 0u; row < 7u; ++row)
-            glyph_bitmaps[i][row] = (uint8_t)(glyph_rows_5x7[i][row] << 3);
-        glyphs[i] = (hios_gfx_glyph_t) {
-            .codepoint = i == 0u ? 32u : 64u + i,
-            .width = 5u,
-            .height = 7u,
-            .stride_bytes = 1u,
-            .advance = 6u,
-            .bearing_x = 0,
-            .bearing_y = 7,
-            .bitmap = glyph_bitmaps[i],
-            .bitmap_bytes = sizeof(glyph_bitmaps[i])
-        };
-    }
-    boot_font = (hios_gfx_font_t) {
-        .glyphs = glyphs,
-        .glyph_count = 27u,
-        .line_height = 9u
-    };
+    boot_font = HIOS_GFX_FONT_INTER_UI;
     boot_font_ready = true;
     return 0;
-}
-
-static int glyph_index(char character)
-{
-    if (character == ' ') return 0;
-    if (character >= 'a' && character <= 'z')
-        character = (char)(character - 'a' + 'A');
-    if (character >= 'A' && character <= 'Z')
-        return (int)(character - 'A') + 1;
-    if (character >= '0' && character <= '9')
-        return (int)(character - '0') + 27;
-    switch (character) {
-    case '/': return 37;
-    case ':': return 38;
-    case '.': return 39;
-    case '-': return 40;
-    case '_': return 41;
-    default: return 42;
-    }
 }
 
 static bool render_text_valid(const char *text)
@@ -308,30 +268,23 @@ static int draw_scaled_text(
     int32_t x, int32_t top, uint32_t scale, uint32_t color)
 {
     if (surface == NULL || text == NULL || scale == 0u ||
-        scale > 4u || !render_text_valid(text))
+        scale > 4u || !render_text_valid(text) || initialize_font() != 0)
         return -1;
-    int64_t pen_x = x;
-    for (size_t i = 0u; text[i] != '\0'; ++i) {
-        const int index = glyph_index(text[i]);
-        for (uint32_t gy = 0u; gy < 7u; ++gy) {
-            const uint8_t bits = glyph_rows_5x7[index][gy];
-            for (uint32_t gx = 0u; gx < 5u; ++gx) {
-                if ((bits & (uint8_t)(1u << (4u - gx))) == 0u) continue;
-                const int64_t px = pen_x + (int64_t)gx * scale;
-                const int64_t py = (int64_t)top + (int64_t)gy * scale;
-                if (px < INT32_MIN || px > INT32_MAX ||
-                    py < INT32_MIN || py > INT32_MAX)
-                    return -1;
-                const hios_gfx_status_t status = hios_gfx_fill_rect(
-                    surface, (int32_t)px, (int32_t)py,
-                    (int32_t)scale, (int32_t)scale, color);
-                if (status != HIOS_GFX_OK) return -1;
-            }
-        }
-        pen_x += (int64_t)6u * scale;
-        if (pen_x > INT32_MAX) return -1;
-    }
-    return 0;
+    uint32_t codepoints[112];
+    size_t count = 0u;
+    if (copy_codepoints(codepoints, 112u, text, &count) != 0) return -1;
+
+    const bool display_face = scale >= 3u;
+    const hios_gfx_font_t *font = display_face
+        ? &HIOS_GFX_FONT_INTER_DISPLAY : &HIOS_GFX_FONT_INTER_UI;
+    const int32_t baseline_offset = display_face
+        ? (int32_t)HIOS_GFX_FONT_INTER_DISPLAY_BASELINE
+        : (int32_t)HIOS_GFX_FONT_INTER_UI_BASELINE;
+    const int64_t baseline = (int64_t)top + baseline_offset;
+    if (baseline < INT32_MIN || baseline > INT32_MAX) return -1;
+    return hios_gfx_draw_text(
+        surface, font, codepoints, count, x, (int32_t)baseline,
+        color, NULL, NULL) == HIOS_GFX_OK ? 0 : -1;
 }
 
 static int initialize_boot_styles(void)
