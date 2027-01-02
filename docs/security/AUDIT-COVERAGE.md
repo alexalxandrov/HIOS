@@ -1,3 +1,11 @@
+## 2027-01-02 — GPT partition-selection TOCTOU finding
+
+- Further review of baseline `hios_gpt_get_partition()` identified `HIOS-AUDIT-GPT-002`: it calls the full GPT validator and then rereads the primary partition array without revalidating the second-read bytes. Mutable media can therefore change the selected partition after validation.
+- Addendum: [FS10-GPT-GET-PARTITION-TOCTOU-20270102.md](FS10-GPT-GET-PARTITION-TOCTOU-20270102.md).
+- PR #186 now preserves the validated primary array in workspace and consumes that snapshot in `hios_gpt_get_partition()`. A callback-driven test mutates on-disk primary entries after backup-array validation and requires the API to return the original validated extent. Exact-head CI is pending for this updated commit.
+- This is a separate OPEN finding from `HIOS-AUDIT-GPT-001` (CRC32 collision between different primary/backup arrays).
+
+---
 ## 2027-01-02 — Block public API header full-file review
 
 - Completed the full immutable-baseline manual read of `services/storage/include/hios_block.h`: 48 lines, blob `4bd8335c944c9f0cb1122542b34dcc40478e823a`. Review note: [FS10-BLOCK-API-HEADER-COMPLETE-REVIEW-20270102.md](FS10-BLOCK-API-HEADER-COMPLETE-REVIEW-20270102.md).
