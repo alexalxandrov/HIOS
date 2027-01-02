@@ -1,5 +1,6 @@
 /* HIOS local application launcher. SPDX-License-Identifier: MIT. */
 #include "hios_gfx_launcher.h"
+#include "hios_gfx_icon.h"
 
 #include <limits.h>
 #include <string.h>
@@ -465,19 +466,6 @@ hios_gfx_status_t hios_gfx_launcher_layout(
     return HIOS_GFX_OK;
 }
 
-static const uint8_t *launcher_icon_pattern(uint8_t icon)
-{
-    static const uint8_t patterns[][7] = {
-        { 0x7fu, 0x41u, 0x5du, 0x41u, 0x5du, 0x41u, 0x7fu },
-        { 0x1cu, 0x22u, 0x41u, 0x49u, 0x55u, 0x22u, 0x1cu },
-        { 0x00u, 0x46u, 0x2cu, 0x18u, 0x2cu, 0x46u, 0x00u },
-        { 0x00u, 0x18u, 0x3eu, 0x7fu, 0x7fu, 0x7fu, 0x7fu },
-        { 0x08u, 0x2au, 0x1cu, 0x7fu, 0x1cu, 0x2au, 0x08u },
-        { 0x1cu, 0x2au, 0x7fu, 0x49u, 0x49u, 0x49u, 0x7fu }
-    };
-    return icon_kind_valid(icon) ? patterns[icon - 1u] : NULL;
-}
-
 static hios_gfx_status_t draw_app_icon(
     hios_gfx_surface_t *surface, const hios_gfx_launcher_app_t *app,
     const hios_gfx_launcher_style_t *style, int32_t x, int32_t y)
@@ -495,22 +483,9 @@ static hios_gfx_status_t draw_app_icon(
         surface, x, y, style->icon_size, style->icon_size,
         &tile, NULL, 0u);
     if (status != HIOS_GFX_OK) return status;
-
-    const uint8_t *pattern = launcher_icon_pattern(app->icon_kind);
-    const int32_t pixel = (int32_t)style->icon_size / 9 > 1
-        ? (int32_t)style->icon_size / 9 : 1;
-    const int32_t glyph_size = pixel * 7;
-    const int32_t left = x + ((int32_t)style->icon_size - glyph_size) / 2;
-    const int32_t top = y + ((int32_t)style->icon_size - glyph_size) / 2;
-    for (int32_t row = 0; row < 7; ++row)
-        for (int32_t column = 0; column < 7; ++column)
-            if ((pattern[row] & (uint8_t)(1u << (6 - column))) != 0u) {
-                status = hios_gfx_fill_rect(
-                    surface, left + column * pixel, top + row * pixel,
-                    pixel, pixel, app->glyph_color);
-                if (status != HIOS_GFX_OK) return status;
-            }
-    return HIOS_GFX_OK;
+    return hios_gfx_icon_render(
+        surface, x, y, style->icon_size,
+        app->icon_kind, app->glyph_color, app->tile_color);
 }
 
 hios_gfx_status_t hios_gfx_launcher_render(
