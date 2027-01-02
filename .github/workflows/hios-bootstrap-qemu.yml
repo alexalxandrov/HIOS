@@ -608,51 +608,51 @@ jobs:
               if [[ "$run_index" -eq 1 && -n "$monitor_socket" ]]; then
                 sleep 1
                 if python3 - "$monitor_socket" "$RUNNER_TEMP/hios-desktop.ppm" <<'PY'
-import os
-import socket
-import sys
-import time
-
-monitor_path, output_path = sys.argv[1], sys.argv[2]
-client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-client.settimeout(1.0)
-deadline = time.monotonic() + 8.0
-while True:
-    try:
-        client.connect(monitor_path)
-        break
-    except OSError:
-        if time.monotonic() >= deadline:
-            raise
-        time.sleep(0.1)
-try:
-    client.recv(4096)
-except socket.timeout:
-    pass
-client.sendall(f"screendump {output_path}\n".encode("ascii"))
-deadline = time.monotonic() + 10.0
-while time.monotonic() < deadline:
-    if os.path.isfile(output_path) and os.path.getsize(output_path) > 1024:
-        break
-    try:
-        client.recv(4096)
-    except socket.timeout:
-        pass
-    time.sleep(0.1)
-client.close()
-if not os.path.isfile(output_path) or os.path.getsize(output_path) <= 1024:
-    raise SystemExit("QEMU screendump did not produce a framebuffer image")
-print(f"HIOS_QEMU_SCREENSHOT_CAPTURED bytes={os.path.getsize(output_path)}")
-PY
+          import os
+          import socket
+          import sys
+          import time
+          
+          monitor_path, output_path = sys.argv[1], sys.argv[2]
+          client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+          client.settimeout(1.0)
+          deadline = time.monotonic() + 8.0
+          while True:
+              try:
+                  client.connect(monitor_path)
+                  break
+              except OSError:
+                  if time.monotonic() >= deadline:
+                      raise
+                  time.sleep(0.1)
+          try:
+              client.recv(4096)
+          except socket.timeout:
+              pass
+          client.sendall(f"screendump {output_path}\n".encode("ascii"))
+          deadline = time.monotonic() + 10.0
+          while time.monotonic() < deadline:
+              if os.path.isfile(output_path) and os.path.getsize(output_path) > 1024:
+                  break
+              try:
+                  client.recv(4096)
+              except socket.timeout:
+                  pass
+              time.sleep(0.1)
+          client.close()
+          if not os.path.isfile(output_path) or os.path.getsize(output_path) <= 1024:
+              raise SystemExit("QEMU screendump did not produce a framebuffer image")
+          print(f"HIOS_QEMU_SCREENSHOT_CAPTURED bytes={os.path.getsize(output_path)}")
+          PY
                 then
                   python3 - "$RUNNER_TEMP/hios-desktop.ppm" "$RUNNER_TEMP/hios-desktop.png" <<'PY'
-from PIL import Image
-import sys
-
-image = Image.open(sys.argv[1]).convert("RGB")
-image.save(sys.argv[2], format="PNG")
-print(f"HIOS_QEMU_SCREENSHOT size={image.width}x{image.height}")
-PY
+          from PIL import Image
+          import sys
+          
+          image = Image.open(sys.argv[1]).convert("RGB")
+          image.save(sys.argv[2], format="PNG")
+          print(f"HIOS_QEMU_SCREENSHOT size={image.width}x{image.height}")
+          PY
                 else
                   echo "::warning::QEMU framebuffer screendump was unavailable on this runner"
                 fi
