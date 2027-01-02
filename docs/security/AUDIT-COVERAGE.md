@@ -1,3 +1,12 @@
+## 2027-01-02 — ext4 write-test harness full-file manual read completed
+
+- Completed the remaining baseline ranges in `tests/c/hios_ext4_write_test.c`; the inventory now records the complete 2,076-line file, blob `c787f87c82999e2883d33efe58060c34c3f2899b`, as `CARRIED FORWARD - COMPLETE`.
+- Review note: [FS10-EXT4-WRITE-TEST-COMPLETE-REVIEW-20270102.md](FS10-EXT4-WRITE-TEST-COMPLETE-REVIEW-20270102.md). It records the deterministic durable-image model, COW/recovery assertions, 7 FLUSH and 19 write-boundary fault matrices, VFS RPC integration, selected alias tests and hardware-model limitations.
+- No new standalone finding was opened from the test harness at PASS-1 depth. Its alias tests are selected cases only and do not replace implementation-level pairwise buffer-range validation.
+- **Updated cumulative immutable-baseline coverage:** 65 unique complete-file manual reads / 32,567 lines; 1 partial file / 466 inspected lines; 207 of 273 candidates remain without baseline review. Thus 66/273 candidates have some recorded coverage; total inspected line coverage is 33,033.
+- `CARRIED FORWARD - COMPLETE` means full-file manual read at PASS-1 depth, not `AUDIT COMPLETE`. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
 ## 2027-01-02 — ext4 writer full-file read and OPEN finding
 
 - Completed the full immutable-baseline manual read of `services/storage/src/hios_ext4_write.c`: 2,492 lines, exact blob `305e0af4cb322f6c6c2a2fed69330f5b4b64f896`. Inventory status is `CARRIED FORWARD - COMPLETE WITH FINDINGS` for lines `1-2492`.
