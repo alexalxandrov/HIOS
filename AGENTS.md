@@ -6,6 +6,20 @@ Read this file and the documents listed in the root README before doing any work
 
 HIOS is an independent, security-first, native bare-metal operating system. The target is a usable desktop OS, not a VM host or a distribution of another OS.
 
+## Mandatory desktop fidelity requirement
+
+The desktop product target is **visual and interaction indistinguishability from the corresponding macOS Tahoe 26 Dark experience**. This is a measured replication requirement, not an aesthetic or inspiration reference. Descriptions such as "macOS-inspired", "Apple-like", "Liquid Glass style", "similar-looking" or "polished" do not satisfy it.
+
+Before graphics/UI implementation or review, read [the controlling fidelity specification](docs/research/HIOS-APPLE-LIKE-DESKTOP-EXPERIENCE-TARGET.md). Apply its reference matrix and comparison method. For every changed surface, state and interaction:
+
+- Use a real macOS Tahoe 26 Dark reference with recorded build/device/settings and matching effective resolution, scale and UI state. Do not invent missing reference details.
+- Compare geometry, typography, icon scale/alignment, colors, opacity, materials, blur, shadows, animation and interaction behavior. Retain reference captures, HIOS captures, aligned overlays/difference images and pixel/perceptual metrics where applicable.
+- Exercise real pointer and keyboard interactions and assert that the intended UI state and visible region actually changed. Do not count screenshot generation or successful workflow completion as proof that the named surface opened.
+- Report unmeasured or uninspected states as **NOT MEASURED** / **UNVERIFIED**. Do not call a surface complete based on aesthetics, a mockup, host-only tests or an uninspected screenshot.
+- Use only original or properly licensed assets. Do not use private Apple APIs or redistribute proprietary Apple assets without verified rights. Fidelity never overrides HIOS identity, seL4 isolation, least authority or other security requirements.
+
+The owner-directed target is dark-only. A graphics change is accepted for fidelity only when its observable result and behavior are measured against the pinned macOS Tahoe 26 Dark reference, not when it merely looks attractive or "close enough".
+
 ## Hard constraints
 
 1. **Do not introduce virtual machines as an architectural layer.** Do not propose or implement Linux VM, QNX VM, Windows VM, or a VM-based composition model as the normal system design. Emulator use for development/testing is allowed; it is not part of the target OS architecture.
