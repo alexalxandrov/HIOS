@@ -678,6 +678,8 @@ jobs:
             while (( SECONDS < input_deadline )); do
               if grep -Fq 'HIOS_INPUT_KEY_EVENT usage=0x04 pressed=1' "$SERIAL" &&
                  grep -Fq 'HIOS_INPUT_KEY_EVENT usage=0x04 pressed=0' "$SERIAL" &&
+                 grep -Fq 'HIOS_INPUT_KEY_EVENT usage=0xe3 pressed=1' "$SERIAL" &&
+                 grep -Fq 'HIOS_INPUT_KEY_EVENT usage=0xe3 pressed=0' "$SERIAL" &&
                  grep -Fq 'HIOS_INPUT_POINTER_MOTION' "$SERIAL" &&
                  grep -Fq 'HIOS_INPUT_POINTER_BUTTON button=1 pressed=1' "$SERIAL" &&
                  grep -Fq 'HIOS_INPUT_POINTER_BUTTON button=1 pressed=0' "$SERIAL"; then
@@ -694,6 +696,9 @@ jobs:
               'capabilities=0x00000001' \
               'HIOS_INPUT_KEY_EVENT usage=0x04 pressed=1' \
               'HIOS_INPUT_KEY_EVENT usage=0x04 pressed=0' \
+              'HIOS_INPUT_KEY_EVENT usage=0xe3 pressed=1' \
+              'HIOS_INPUT_KEY_EVENT usage=0xe3 pressed=0' \
+              'HIOS_INPUT_CONTROL_CENTER_TARGET item_id=50' \
               'HIOS_INPUT_POINTER_MOTION' \
               'HIOS_INPUT_POINTER_BUTTON button=1 pressed=1' \
               'HIOS_INPUT_POINTER_BUTTON button=1 pressed=0' \
