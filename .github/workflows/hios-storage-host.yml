@@ -350,7 +350,7 @@ jobs:
             UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-storage-ext4-readonly-sanitized"
           gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
             -fno-omit-frame-pointer -fsanitize=address,undefined \
-            -DHIOS_EXT4_TEST_IMAGE_DIR=\\"$RUNNER_TEMP/hios-ext4-sanitized-images\\" \
+            -DHIOS_EXT4_TEST_IMAGE_DIR=\"$RUNNER_TEMP/hios-ext4-sanitized-images\" \
             -I services/storage/include tests/c/hios_ext4_format_test.c \
             services/storage/src/hios_block.c \
             services/storage/src/hios_ext4.c services/storage/src/hios_jbd2.c \
@@ -360,7 +360,7 @@ jobs:
             UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-storage-ext4-format-sanitized"
           gcc -std=c11 -Wall -Wextra -Werror -Wpedantic -O1 -g \
             -fno-omit-frame-pointer -fsanitize=address,undefined \
-            -DHIOS_EXT4_TEST_IMAGE_DIR=\\"$RUNNER_TEMP/hios-ext4-sanitized-images\\" \
+            -DHIOS_EXT4_TEST_IMAGE_DIR=\"$RUNNER_TEMP/hios-ext4-sanitized-images\" \
             -I services/storage/include -I services/vfs/include \
             tests/c/hios_ext4_write_test.c \
             services/storage/src/hios_block.c services/storage/src/hios_ext4.c \
