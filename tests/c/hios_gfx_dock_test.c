@@ -116,6 +116,17 @@ int main(void)
     CHECK(pixels[(size_t)(layout.items[0].y + layout.icon_size - 8) * 320u +
                  (size_t)(layout.items[0].x + layout.icon_size - 8)] ==
           items[0].tile_color);
+    size_t file_icon_solid_pixels = 0u;
+    for (int32_t y = layout.items[1].y;
+         y < layout.items[1].y + layout.icon_size; ++y) {
+        for (int32_t x = layout.items[1].x;
+             x < layout.items[1].x + layout.icon_size; ++x) {
+            if (pixels[(size_t)y * 320u + (size_t)x] ==
+                items[1].glyph_color)
+                ++file_icon_solid_pixels;
+        }
+    }
+    CHECK(file_icon_solid_pixels > 100u);
     uint32_t unhovered_pixels[320u * 240u];
     memcpy(unhovered_pixels, pixels, sizeof(unhovered_pixels));
     CHECK(hios_gfx_dock_set_hovered(&dock, 2u) == HIOS_GFX_OK);
