@@ -4,11 +4,11 @@
 #include <string.h>
 
 #define DEVICE_BLOCK_SIZE 512u
-#define DEVICE_BLOCK_COUNT 256u
+#define DEVICE_BLOCK_COUNT 512u
 #define PARTITION_START 8u
-#define PARTITION_BLOCK_COUNT 128u
+#define PARTITION_BLOCK_COUNT 280u
 #define FS_BLOCK_SIZE 1024u
-#define FS_BLOCK_COUNT 64u
+#define FS_BLOCK_COUNT 127u
 
 static uint8_t disk[DEVICE_BLOCK_SIZE * DEVICE_BLOCK_COUNT];
 static uint8_t workspace[HIOS_EXT2_MAX_BLOCK_SIZE * 2u];
@@ -60,7 +60,7 @@ static void build_image(void)
 {
     memset(disk, 0, sizeof(disk));
     uint8_t *super = disk + (size_t)PARTITION_START * DEVICE_BLOCK_SIZE + 1024u;
-    put32(super, 16u);                    /* inodes_count */
+    put32(super, 32u);                    /* inodes_count */
     put32(super + 4u, FS_BLOCK_COUNT);    /* blocks_count */
     put32(super + 20u, 1u);               /* first_data_block */
     put32(super + 24u, 0u);               /* 1 KiB blocks */
@@ -72,7 +72,7 @@ static void build_image(void)
     put32(super + 84u, 11u);              /* first non-reserved inode */
     put16(super + 88u, 128u);             /* inode size */
     put32(super + 96u, 0x2u);             /* directory file type */
-    put32(super + 100u, 0x2u);            /* LARGE_FILE */
+    put32(super + 100u, 0x3u);            /* SPARSE_SUPER | LARGE_FILE */
 
     uint8_t *group = fs_block(2u);
     put32(group, 3u);                     /* group 0 block bitmap */
@@ -85,6 +85,14 @@ static void build_image(void)
     uint8_t *inode_bitmap = fs_block(4u);
     for (uint32_t inode = 1u; inode <= 5u; ++inode)
         bitmap_set(inode_bitmap, inode - 1u);
+
+    /* Group 1 has the SPARSE_SUPER backup at blocks 64-65. */
+    uint8_t *group1 = fs_block(2u) + 32u;
+    put32(group1, 66u);
+    put32(group1 + 4u, 67u);
+    put32(group1 + 8u, 68u);
+    for (uint32_t bit = 2u; bit <= 5u; ++bit)
+        bitmap_set(fs_block(66u), bit);
 
     uint8_t *inode_table = fs_block(5u);
     uint8_t *root = inode_table + 128u;   /* inode 2 */
@@ -126,7 +134,7 @@ int main(void)
                           workspace, sizeof(workspace), &volume) == HIOS_EXT2_OK);
     CHECK(volume.block_size == FS_BLOCK_SIZE);
     CHECK(volume.filesystem_block_count == FS_BLOCK_COUNT);
-    CHECK(volume.group_count == 1u && volume.root_inode == HIOS_EXT2_ROOT_INODE);
+    CHECK(volume.group_count == 2u && volume.root_inode == HIOS_EXT2_ROOT_INODE);
 
     /* Caller output/workspace overlap must fail before scratch/output mutation. */
     {
@@ -228,7 +236,7 @@ int main(void)
 
     /* Ordinary data pointers cannot expose reserved or unallocated blocks. */
     {
-        const uint32_t forbidden[] = {1u, 2u, 3u, 4u, 5u, 6u, 11u};
+        const uint32_t forbidden[] = {1u, 2u, 3u, 4u, 5u, 6u, 11u, 64u, 65u, 71u};
         for (size_t i = 0u; i < sizeof(forbidden) / sizeof(forbidden[0]); ++i) {
             build_image();
             put32(fs_block(5u) + 256u + 40u, forbidden[i]);
@@ -249,7 +257,7 @@ int main(void)
 
     /* Both the indirect node and the final indirect data block are validated. */
     {
-        const uint32_t bad_indirect[] = {3u, 11u};
+        const uint32_t bad_indirect[] = {3u, 11u, 64u, 65u};
         for (size_t i = 0u; i < sizeof(bad_indirect) / sizeof(bad_indirect[0]); ++i) {
             build_image();
             put32(fs_block(5u) + 512u + 40u + 12u * 4u, bad_indirect[i]);
