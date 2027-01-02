@@ -15,6 +15,7 @@
 static uint8_t disk[TEST_BLOCK_COUNT * TEST_BLOCK_SIZE];
 static uint8_t workspace[TEST_ARRAY_BYTES + TEST_BLOCK_SIZE];
 static unsigned checks;
+static int mutate_primary_after_backup_array_read;
 
 #define CHECK(x) do { ++checks; if (!(x)) { \
     fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); return 1; \
@@ -42,7 +43,15 @@ static int memory_read(void *context,uint64_t lba,uint32_t count,void *dst,size_
 {
     uint8_t *source=(uint8_t *)context;
     if (lba>=TEST_BLOCK_COUNT || count>TEST_BLOCK_COUNT-lba || bytes!=(size_t)count*TEST_BLOCK_SIZE) return -1;
-    memcpy(dst,source+(size_t)lba*TEST_BLOCK_SIZE,bytes); return 0;
+    memcpy(dst,source+(size_t)lba*TEST_BLOCK_SIZE,bytes);
+    if(mutate_primary_after_backup_array_read!=0&&count==1u&&
+       lba==TEST_ARRAY_BACKUP_LBA+TEST_ARRAY_SECTORS-1u){
+        uint8_t *primary=disk+(size_t)TEST_ARRAY_LBA*TEST_BLOCK_SIZE;
+        put64(primary+32u,300u);
+        put64(primary+40u,399u);
+        mutate_primary_after_backup_array_read=0;
+    }
+    return 0;
 }
 static hios_block_device_t device(void)
 {
@@ -64,6 +73,7 @@ static void rebuild_headers(void)
 }
 static void build_disk(void)
 {
+    mutate_primary_after_backup_array_read=0;
     memset(disk,0,sizeof(disk));
     uint8_t *mbr=disk; mbr[446+4]=0xee; put32(mbr+446+8,1); put32(mbr+446+12,TEST_BLOCK_COUNT-1); mbr[510]=0x55; mbr[511]=0xaa;
     uint8_t *entry=disk+(size_t)TEST_ARRAY_LBA*TEST_BLOCK_SIZE;
@@ -95,6 +105,29 @@ int main(void)
     d.max_transfer_blocks=8u;
     CHECK(hios_gpt_validate(&d,workspace,sizeof(workspace),&info)==HIOS_GPT_OK);
     d.max_transfer_blocks=128u;
+
+    /* Distinct primary/backup arrays with a deliberate CRC32 collision. */
+    build_disk();
+    uint8_t *primary_entries=disk+(size_t)TEST_ARRAY_LBA*TEST_BLOCK_SIZE;
+    uint8_t *backup_entries=disk+(size_t)TEST_ARRAY_BACKUP_LBA*TEST_BLOCK_SIZE;
+    backup_entries[56u]^=0x01u;
+    backup_entries[124u]=0x22u;
+    backup_entries[125u]=0x98u;
+    backup_entries[126u]=0x3du;
+    backup_entries[127u]=0x65u;
+    CHECK(memcmp(primary_entries,backup_entries,TEST_ARRAY_BYTES)!=0);
+    CHECK(crc32(primary_entries,TEST_ARRAY_BYTES)==
+          crc32(backup_entries,TEST_ARRAY_BYTES));
+    CHECK(hios_gpt_validate(&d,workspace,sizeof(workspace),&info)==
+          HIOS_GPT_BACKUP_MISMATCH);
+
+    /* Partition selection must use the validated snapshot, not reread media. */
+    build_disk();
+    mutate_primary_after_backup_array_read=1;
+    CHECK(hios_gpt_get_partition(&d,workspace,sizeof(workspace),0,&partition)==
+          HIOS_GPT_OK);
+    CHECK(mutate_primary_after_backup_array_read==0);
+    CHECK(partition.first_lba==100u&&partition.last_lba==199u);
 
     build_disk(); disk[512+16]^=0x80;
     CHECK(hios_gpt_validate(&d,workspace,sizeof(workspace),&info)==HIOS_GPT_BAD_HEADER_CRC);

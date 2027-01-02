@@ -202,6 +202,33 @@ static hios_gpt_status_t validate_entries(const uint8_t *array,
     *active_count = active;
     return HIOS_GPT_OK;
 }
+/*
+ * The primary and backup GPT entry arrays are required to be identical.
+ * CRC32 detects accidental damage but is not collision resistant, so retain
+ * the primary array in workspace and compare the backup one block at a time.
+ */
+static hios_gpt_status_t compare_backup_array(
+    const hios_block_device_t *device,uint64_t backup_lba,
+    const uint8_t *primary_array,size_t array_bytes,
+    uint32_t expected_crc,uint8_t *sector)
+{
+    uint32_t crc=0xffffffffu;
+    size_t offset=0u;
+    while(offset<array_bytes){
+        if(hios_block_read(device,backup_lba,1u,sector,
+                           device->block_size)!=HIOS_BLOCK_OK)
+            return HIOS_GPT_BLOCK_ERROR;
+        size_t chunk=array_bytes-offset;
+        if(chunk>device->block_size)chunk=device->block_size;
+        if(memcmp(primary_array+offset,sector,chunk)!=0)
+            return HIOS_GPT_BACKUP_MISMATCH;
+        for(size_t i=0u;i<chunk;i++)
+            crc=crc_update(crc,sector[i]);
+        offset+=chunk;
+        ++backup_lba;
+    }
+    return ~crc==expected_crc?HIOS_GPT_OK:HIOS_GPT_BAD_ARRAY_CRC;
+}
 static int headers_match(const parsed_header_t *a, const parsed_header_t *b)
 {
     return memcmp(a->disk_guid, b->disk_guid, 16u) == 0 &&
@@ -262,14 +289,9 @@ hios_gpt_status_t hios_gpt_validate(const hios_block_device_t *device,
         return HIOS_GPT_BACKUP_MISMATCH;
     const uint64_t backup_workspace = (uint64_t)backup_sectors * device->block_size;
     if (backup_workspace > workspace_bytes) return HIOS_GPT_WORKSPACE_TOO_SMALL;
-    status = read_blocks(device, backup.entries_lba, backup_sectors,
-                         workspace, workspace_bytes);
+    status = compare_backup_array(device,backup.entries_lba,
+        (const uint8_t *)workspace,backup_bytes,backup.entries_crc,sector);
     if (status != HIOS_GPT_OK) return status;
-    if (crc_bytes((const uint8_t *)workspace, backup_bytes) != backup.entries_crc)
-        return HIOS_GPT_BAD_ARRAY_CRC;
-    if (validate_entries((const uint8_t *)workspace, &backup,
-                         backup.first_usable, backup.last_usable, &active_count) != HIOS_GPT_OK)
-        return HIOS_GPT_BACKUP_MISMATCH;
 
     result->block_size = device->block_size;
     result->block_count = device->block_count;
@@ -299,10 +321,10 @@ hios_gpt_status_t hios_gpt_get_partition(const hios_block_device_t *device,
     hios_gpt_status_t status = hios_gpt_validate(device, workspace, workspace_bytes, &info);
     if (status != HIOS_GPT_OK) return status;
     if (active_ordinal >= info.partition_count) return HIOS_GPT_BAD_PARTITION;
-    const uint64_t bytes = (uint64_t)info.entry_count * info.entry_size;
-    const uint32_t sectors = (uint32_t)((bytes + device->block_size - 1u) / device->block_size);
-    status = read_blocks(device, info.primary_entries_lba, sectors, workspace, workspace_bytes);
-    if (status != HIOS_GPT_OK) return status;
+    /*
+     * hios_gpt_validate leaves the byte-for-byte checked primary array in
+     * workspace. Consume that snapshot instead of rereading mutable media.
+     */
     const uint8_t *array = (const uint8_t *)workspace;
     uint32_t ordinal = 0;
     for (uint32_t i = 0; i < info.entry_count; ++i) {
