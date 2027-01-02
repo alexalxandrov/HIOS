@@ -160,7 +160,7 @@ bootstrap/src/main.c,436648,9510,4a839d62f2e57f07312b64bb8b1f6eb4aada20ac,CARRIE
 "services/vfs/include/hios_vfs_rpc_sel4_transport.h",1206,,b6e788bfbcbc496cb0bcbb40d7b5e8e9f3eda576,NOT REVIEWED,"","","",""
 "services/vfs/include/hios_vfs_rpc.h",7586,,f464ca7b51571f842a2d2493aab8c6e674bd2cac,NOT REVIEWED,"","","",""
 "services/vfs/include/hios_vfs.h",2600,,d79c842ffa01b49a25887993a6b9a4f5e7dbc9f8,NOT REVIEWED,"","","",""
-"services/vfs/src/hios_vfs_ext2_backend.c",5876,,d0753e1895861ec2d022ad7c7e1065f4e2a2091b,NOT REVIEWED,"","","",""
+"services/vfs/src/hios_vfs_ext2_backend.c",5876,163,d0753e1895861ec2d022ad7c7e1065f4e2a2091b,CARRIED FORWARD - COMPLETE,"1-163","ChatGPT GPT-6","2027-01-02","b79d382154677981e5ee42853df8c84082500dd1"
 "services/vfs/src/hios_vfs_ext4_backend.c",29581,753,f14c253ad25d50cf219c38042ae090509b0b85ad,CARRIED FORWARD - COMPLETE,"1-753","ChatGPT GPT-6","2026-12-30","39baddd5285347d0528154bbf57c82c2f459ec24"
 "services/vfs/src/hios_vfs_fatfs_backend.c",5200,,c31696315e1619051d9d540e28abff2343fd20d1,NOT REVIEWED,"","","",""
 "services/vfs/src/hios_vfs_file_manager.c",18981,461,f7de5ca600ee1d8f1532ce55ff52f5ffe5996475,CARRIED FORWARD - COMPLETE,"1-461","ChatGPT GPT-6","2026-12-30","39baddd5285347d0528154bbf57c82c2f459ec24"
