@@ -1,5 +1,6 @@
 /* HIOS maximum-resolution glass workspace regression. SPDX-License-Identifier: MIT. */
 #include "hios_gfx_font_inter.h"
+#include "hios_gfx_control_center.h"
 #include "hios_gfx_menubar.h"
 #include "hios_gfx_menu_popover.h"
 #include "hios_gfx_window_chrome.h"
@@ -124,6 +125,46 @@ int main(void)
     CHECK(hios_gfx_menu_popover_render(
           &surface, &popover, &pop_style, &HIOS_GFX_FONT_INTER_UI,
           anchor_x, anchor_y, workspace, sizeof(workspace)) == HIOS_GFX_OK);
+
+    /* Compact Control Center: a full 6 px frosted panel within the same cap. */
+    hios_gfx_control_center_config_t control_config;
+    memset(&control_config, 0, sizeof(control_config));
+    control_config.title_length = copy_ascii(
+        control_config.title, "CONTROL CENTER", HIOS_GFX_CONTROL_CENTER_LABEL_CODEPOINTS);
+    control_config.toggle_count = 2u;
+    control_config.toggles[0].id = 1u;
+    control_config.toggles[0].icon_kind = HIOS_GFX_CONTROL_CENTER_ICON_WIFI;
+    control_config.toggles[0].enabled = 1u;
+    control_config.toggles[0].label_length = copy_ascii(
+        control_config.toggles[0].label, "NETWORK",
+        HIOS_GFX_CONTROL_CENTER_LABEL_CODEPOINTS);
+    control_config.toggles[1].id = 2u;
+    control_config.toggles[1].icon_kind = HIOS_GFX_CONTROL_CENTER_ICON_DISPLAY;
+    control_config.toggles[1].enabled = 1u;
+    control_config.toggles[1].label_length = copy_ascii(
+        control_config.toggles[1].label, "DISPLAY",
+        HIOS_GFX_CONTROL_CENTER_LABEL_CODEPOINTS);
+    hios_gfx_control_center_t control_center;
+    CHECK(hios_gfx_control_center_init(
+          &control_center, &control_config) == HIOS_GFX_OK);
+    CHECK(hios_gfx_control_center_set_open(
+          &control_center, 1) == HIOS_GFX_OK);
+    hios_gfx_glass_style_t control_glass =
+        *HIOS_GFX_CONTROL_CENTER_DARK.background;
+    control_glass.blur_radius = 6u;
+    hios_gfx_control_center_style_t control_style =
+        HIOS_GFX_CONTROL_CENTER_DARK;
+    control_style.background = &control_glass;
+    hios_gfx_control_center_layout_t control_layout;
+    CHECK(hios_gfx_control_center_layout(
+          &control_center, &control_style, &HIOS_GFX_FONT_INTER_UI,
+          1920u, 1080u, &control_layout) == HIOS_GFX_OK);
+    CHECK(hios_gfx_blur_workspace_bytes(
+          &surface, control_layout.x, control_layout.y,
+          control_layout.width, control_layout.height, 6u) <= sizeof(workspace));
+    CHECK(hios_gfx_control_center_render(
+          &surface, &control_center, &control_style,
+          &HIOS_GFX_FONT_INTER_UI, workspace, sizeof(workspace)) == HIOS_GFX_OK);
 
     puts("HIOS_GFX_GLASS_WORKSPACE_TESTS_PASSED");
     return 0;
