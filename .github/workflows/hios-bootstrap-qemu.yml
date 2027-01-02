@@ -960,12 +960,33 @@ jobs:
             'HIOS_FILE_MANAGER_TIMEOUT_RECOVERY_BEGIN action=stop_accepting_commands' \
             'HIOS_PM_VFS_QUIESCED instances=2 kernel_suspend=1 binding_quiesced=1' \
             'HIOS_VFS_ROOT_REVOKE_PASS clients=2 tcb_quiesced=1 handles_closed=1 sessions_revoked=1 namespace_unmounted=1' \
+            'HIOS_FILE_MANAGER_COMMAND_PAGE_UNMAPPED after_quiesce=1 session_revoked=1' \
             'HIOS_PM_VFS_RECLAIMED instances=2 ordered_teardown=1'; do
             if ! grep -Fq "$required" "$timeout_log"; then
               echo "File Manager timeout did not complete ordered cleanup: missing $required"
               cat "$timeout_log"
               exit 1
             fi
+          done
+
+          # Presence alone is insufficient: assert the security-sensitive order
+          # from the exact child generation's quiescence through session revoke,
+          # root mailbox unmap and final resource reclaim.
+          previous_line=0
+          for required in \
+            'HIOS_FILE_MANAGER_FAULT_NO_RESPONSE_ACTIVE' \
+            'HIOS_FILE_MANAGER_TIMEOUT_RECOVERY_BEGIN action=stop_accepting_commands' \
+            'HIOS_PM_VFS_QUIESCED instances=2 kernel_suspend=1 binding_quiesced=1' \
+            'HIOS_VFS_ROOT_REVOKE_PASS clients=2 tcb_quiesced=1 handles_closed=1 sessions_revoked=1 namespace_unmounted=1' \
+            'HIOS_FILE_MANAGER_COMMAND_PAGE_UNMAPPED after_quiesce=1 session_revoked=1' \
+            'HIOS_PM_VFS_RECLAIMED instances=2 ordered_teardown=1'; do
+            line="$(grep -n -F -- "$required" "$timeout_log" | head -n 1 | cut -d: -f1 || true)"
+            if [[ -z "$line" ]] || (( line <= previous_line )); then
+              echo "File Manager timeout cleanup order invalid at: $required"
+              cat "$timeout_log"
+              exit 1
+            fi
+            previous_line="$line"
           done
           echo "PM-4 File Manager command timeout reached ordered PM/VFS cleanup and resource reclaim." >> "$GITHUB_STEP_SUMMARY"
 
