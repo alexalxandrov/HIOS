@@ -102,6 +102,22 @@ int main(void)
         &surface, layout.x, layout.y, layout.width, layout.height,
         HIOS_GFX_DOCK_DARK.panel->blur_radius);
     CHECK(required > 0u && required < sizeof(workspace));
+    const size_t vector_workspace =
+        hios_gfx_path_workspace_bytes(16u);
+    CHECK(vector_workspace > 0u && vector_workspace < sizeof(workspace));
+
+    /* Vector artwork still needs bounded scratch when backdrop blur is off. */
+    hios_gfx_dock_style_t opaque_style = HIOS_GFX_DOCK_DARK;
+    hios_gfx_glass_style_t opaque_panel = *HIOS_GFX_DOCK_DARK.panel;
+    opaque_panel.blur_radius = 0u;
+    opaque_style.panel = &opaque_panel;
+    CHECK(hios_gfx_dock_render(
+          &surface, &dock, &opaque_style, NULL, 0u) ==
+          HIOS_GFX_BUFFER_TOO_SMALL);
+    CHECK(hios_gfx_dock_render(
+          &surface, &dock, &opaque_style,
+          workspace, vector_workspace - 1u) ==
+          HIOS_GFX_BUFFER_TOO_SMALL);
 
     uint32_t before[320u * 240u];
     memcpy(before, pixels, sizeof(pixels));
@@ -116,6 +132,21 @@ int main(void)
     CHECK(pixels[(size_t)(layout.items[0].y + layout.icon_size - 8) * 320u +
                  (size_t)(layout.items[0].x + layout.icon_size - 8)] ==
           items[0].tile_color);
+
+    /* Curved paths must produce both solid and antialiased edge coverage. */
+    uint32_t solid_icon_pixels = 0u;
+    uint32_t blended_icon_pixels = 0u;
+    for (int32_t y = layout.items[0].y + 4;
+         y < layout.items[0].y + layout.icon_size - 4; ++y) {
+        for (int32_t x = layout.items[0].x + 4;
+             x < layout.items[0].x + layout.icon_size - 4; ++x) {
+            const uint32_t pixel = pixels[(size_t)y * 320u + (size_t)x];
+            if (pixel == items[0].glyph_color) ++solid_icon_pixels;
+            else if (pixel != UINT32_C(0xff080b10)) ++blended_icon_pixels;
+        }
+    }
+    CHECK(solid_icon_pixels > 100u);
+    CHECK(blended_icon_pixels > 0u);
     uint32_t unhovered_pixels[320u * 240u];
     memcpy(unhovered_pixels, pixels, sizeof(unhovered_pixels));
     CHECK(hios_gfx_dock_set_hovered(&dock, 2u) == HIOS_GFX_OK);
