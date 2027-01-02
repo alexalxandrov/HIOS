@@ -30,7 +30,7 @@ The goal is the closest practical externally observable match. It does not mean 
 
 The reference matrix must cover the complete desktop experience, not just the wallpaper or one hero screenshot:
 
-1. Desktop composition, wallpaper, desktop icons, menu bar, status items and system clock.
+1. Desktop composition, wallpaper, desktop icons, menu bar, status items and system clock. The menu bar is fully transparent: the desktop image continues unchanged behind its content, with no full-width strip, tint, blur, reflection or bottom divider. Selected menu popovers remain independent floating surfaces. This requirement follows Apple's public macOS Tahoe 26 description of a completely transparent menu bar ([Apple Newsroom](https://www.apple.com/newsroom/2025/06/macos-tahoe-26-makes-the-mac-more-capable-productive-and-intelligent-than-ever/)).
 2. Dock geometry, magnification, separators, app icons, running indicators, hover/pressed states, context menus and show/hide behavior.
 3. Window frames, title bars, traffic-light controls, shadows, borders, corner radii, resize regions, drag behavior, focus/raise order, minimize/zoom/close and animations.
 4. Menus, menu-bar dropdowns, contextual menus, popovers, sheets, dialogs, tooltips and notification surfaces.

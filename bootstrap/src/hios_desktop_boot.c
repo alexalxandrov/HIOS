@@ -103,10 +103,9 @@ static int restore_dock_underlay(void);
 static uint32_t count_chromatic_scanout_samples(void);
 
 
-/* The boot preview uses selective CPU Liquid Glass: 4 px menubar and
- * titlebar blur, 6 px popover, Control Center and Launcher blur, and a stronger
- * 8 px Dock. Streaming blur reuses a bounded row ring, so all surfaces share
- * the 256 KiB workspace without increasing root BSS or reducing stack guards. */
+/* The boot preview keeps Tahoe's menu-bar content transparent over the desktop.
+ * Titlebar blur remains 4 px; popover, Control Center and Launcher blur remain
+ * 6 px, with a stronger 8 px Dock. Streaming blur reuses a bounded row ring. */
 static hios_gfx_glass_style_t boot_panel_glass;
 static hios_gfx_glass_style_t boot_menubar_glass;
 static hios_gfx_glass_style_t boot_dock_glass;
@@ -301,7 +300,7 @@ static int initialize_boot_styles(void)
     boot_panel_glass.blur_radius = 0u;
 
     boot_menubar_glass = *HIOS_GFX_MENUBAR_DARK.background;
-    boot_menubar_glass.blur_radius = 4u;
+    boot_menubar_glass.blur_radius = 0u;
     boot_menubar_style = HIOS_GFX_MENUBAR_DARK;
     boot_menubar_style.background = &boot_menubar_glass;
 

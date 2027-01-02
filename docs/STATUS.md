@@ -1,3 +1,12 @@
+## 2027-01-02 — Graphics: transparent macOS Tahoe 26 menu bar
+
+- The OVMF desktop capture from run [#53321786241](https://github.com/alexalxandrov/HIOS/actions/runs/53321786241) exposed a full-width dark strip behind the Stage 1 menu bar.
+- Tahoe's menu bar is specified as completely transparent. HIOS now removes the menu-bar tint, border, reflection, blur and bottom divider while keeping the text, menu hit targets and status controls.
+- A host regression uses a patterned desktop and verifies that the unobstructed centre of the complete menu-bar band, including its lower edge, remains pixel-identical after rendering.
+- Exact-head QEMU/OVMF visual checks are required before this correction is accepted. This is one surface-specific correction, not a claim of overall desktop fidelity.
+
+---
+
 ## 2026-12-31 — FS-09 PM-3 trusted dynamic VFS attachment — COMPLETE
 
 - PM-3 implementation was completed in [PR #176](https://github.com/alexalxandrov/HIOS/pull/176), exact validated source head `5991bac993077996c4d5d3bec33e774211dd29c1`. PM-3 closes the trusted per-process VFS endpoint/page grant, manifest-scoped JOIN, ordered REVOKE, session invalidation and fail-closed attach rollback contract. This does **not** close FS-09 as a whole.
