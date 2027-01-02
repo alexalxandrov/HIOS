@@ -46,7 +46,7 @@ def rasterize(font, codepoint: int):
     width, height = max(0, x1 - x0), max(0, y1 - y0)
     advance = round(font.getlength(character))
     if width == 0 or height == 0:
-        return width, height, advance, 0, 0, b""
+        return 0, 0, advance, 0, 0, b""
     image = Image.new("L", (width, height), 0)
     ImageDraw.Draw(image).text(
         (-x0, -y0), character, font=font, fill=255, anchor="ls"
