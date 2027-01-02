@@ -13,6 +13,9 @@ static unsigned checks;
     } \
 } while (0)
 
+/* Reused for desktop output sizes; keep the buffer off the stack. */
+static uint32_t resolution_pixels[1920u * 1080u];
+
 static uint32_t opaque(uint32_t color)
 {
     return (color >> 24) == 0xffu;
@@ -105,6 +108,31 @@ int main(void)
     CHECK(hios_gfx_wallpaper_render(&surface, &invalid) == HIOS_GFX_BAD_ARGUMENT);
     CHECK(memcmp(before, pixels, sizeof(pixels)) == 0);
     CHECK(hios_gfx_wallpaper_render(&surface, NULL) == HIOS_GFX_BAD_ARGUMENT);
+
+    /* Exercise the wallpaper at the three principal desktop GOP sizes. */
+    static const uint32_t widths[] = { 1280u, 1600u, 1920u };
+    static const uint32_t heights[] = { 800u, 900u, 1080u };
+    for (size_t mode = 0u; mode < sizeof(widths) / sizeof(widths[0]); ++mode) {
+        hios_gfx_surface_t resolution_surface;
+        CHECK(hios_gfx_surface_init(
+              &resolution_surface, widths[mode], heights[mode], widths[mode],
+              HIOS_GFX_ARGB8888_PREMULTIPLIED, resolution_pixels,
+              sizeof(resolution_pixels)) == HIOS_GFX_OK);
+        CHECK(hios_gfx_wallpaper_render(
+              &resolution_surface, &HIOS_GFX_WALLPAPER_DARK) == HIOS_GFX_OK);
+        int all_pixels_opaque = 1;
+        const size_t pixel_count = (size_t)widths[mode] * heights[mode];
+        for (size_t i = 0u; i < pixel_count; ++i) {
+            if (!opaque(resolution_pixels[i])) {
+                all_pixels_opaque = 0;
+                break;
+            }
+        }
+        CHECK(all_pixels_opaque);
+        CHECK(resolution_pixels[0] !=
+              resolution_pixels[(size_t)(heights[mode] - 1u) * widths[mode]]);
+        CHECK(resolution_pixels[pixel_count / 2u] != resolution_pixels[0]);
+    }
 
     puts("HIOS_GFX_WALLPAPER_TESTS_PASSED");
     printf("HIOS_GFX_WALLPAPER_CHECKS=%u\n", checks);
