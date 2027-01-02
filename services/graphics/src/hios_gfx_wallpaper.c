@@ -78,11 +78,18 @@ static uint32_t radial_coverage(
         ? (int64_t)y - center_y : (int64_t)center_y - y;
     const int64_t nx = dx * 1024 / radius_x;
     const int64_t ny = dy * 1024 / radius_y;
-    const int64_t maximum = nx > ny ? nx : ny;
-    const int64_t minimum = nx > ny ? ny : nx;
-    const int64_t metric = maximum + minimum / 2;
-    if (metric >= 1024) return 0u;
-    return (uint32_t)(1024 - metric);
+    const uint64_t metric =
+        (uint64_t)(nx * nx + ny * ny) / 1024u;
+    if (metric >= 1024u) return 0u;
+
+    /*
+     * Elliptical smoothstep falloff avoids the diamond-shaped edge produced
+     * by a linear max/min metric. Keep the calculation integer-only and
+     * deterministic across the freestanding and host renderers.
+     */
+    const uint64_t t = 1024u - metric;
+    const uint64_t smooth = t * t * (3072u - 2u * t);
+    return (uint32_t)(smooth / (1024u * 1024u));
 }
 
 static int32_t curve_y(
@@ -104,8 +111,17 @@ static uint32_t band_alpha(
     int32_t distance, int32_t thickness, uint32_t strength)
 {
     if (distance >= thickness || thickness <= 0) return 0u;
-    return strength * (uint32_t)(thickness - distance) /
-        (uint32_t)thickness;
+
+    /*
+     * Fade each atmospheric ribbon with a smoothstep profile. The curve
+     * remains fully opaque at its center and reaches zero without a hard edge.
+     */
+    const uint64_t t =
+        (uint64_t)(thickness - distance) * 1024u / (uint32_t)thickness;
+    const uint64_t smooth = t * t * (3072u - 2u * t);
+    const uint32_t coverage =
+        (uint32_t)(smooth / (1024u * 1024u));
+    return strength * coverage / 1024u;
 }
 
 static hios_gfx_status_t style_validate(
