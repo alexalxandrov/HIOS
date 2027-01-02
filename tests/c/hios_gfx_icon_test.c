@@ -13,7 +13,7 @@
 
 int main(void)
 {
-    enum { WIDTH = 256, HEIGHT = 48, ICON_SIZE = 32 };
+    enum { WIDTH = 320, HEIGHT = 48, ICON_SIZE = 32 };
     static uint32_t pixels[WIDTH * HEIGHT];
     const uint32_t background = UINT32_C(0xff24344a);
     const uint32_t foreground = UINT32_C(0xfff4f7fb);
@@ -26,7 +26,7 @@ int main(void)
           pixels, sizeof(pixels)) == HIOS_GFX_OK);
 
     for (uint8_t icon = HIOS_GFX_ICON_GRID;
-         icon <= HIOS_GFX_ICON_SEARCH; ++icon) {
+         icon <= HIOS_GFX_ICON_ACTIVITY; ++icon) {
         const int32_t x = 3 + (int32_t)(icon - 1u) * 36;
         CHECK(hios_gfx_icon_render(
               &surface, x, 8, ICON_SIZE,
@@ -45,19 +45,22 @@ int main(void)
         CHECK(antialiased > 0u);
     }
 
-    hios_gfx_icon_palette_t palette;
-    CHECK(hios_gfx_icon_palette_for_kind(
-          HIOS_GFX_ICON_BROWSER, background, &palette) == HIOS_GFX_OK);
-    CHECK(palette.accent != palette.foreground);
-    CHECK(hios_gfx_icon_render_layered(
-          &surface, 180, 8, ICON_SIZE, HIOS_GFX_ICON_BROWSER,
-          &palette) == HIOS_GFX_OK);
-    size_t accent_pixels = 0u;
-    for (int32_t py = 8; py < 8 + ICON_SIZE; ++py)
-        for (int32_t px = 180; px < 180 + ICON_SIZE; ++px)
-            if (pixels[(size_t)py * WIDTH + (size_t)px] == palette.accent)
-                ++accent_pixels;
-    CHECK(accent_pixels > 0u);
+    for (uint8_t icon = HIOS_GFX_ICON_GRID;
+         icon <= HIOS_GFX_ICON_ACTIVITY; ++icon) {
+        const int32_t x = 3 + (int32_t)(icon - 1u) * 36;
+        hios_gfx_icon_palette_t palette;
+        CHECK(hios_gfx_icon_palette_for_kind(
+              icon, background, &palette) == HIOS_GFX_OK);
+        CHECK(palette.accent != palette.foreground);
+        CHECK(hios_gfx_icon_render_layered(
+              &surface, x, 8, ICON_SIZE, icon, &palette) == HIOS_GFX_OK);
+        size_t accent_pixels = 0u;
+        for (int32_t py = 8; py < 8 + ICON_SIZE; ++py)
+            for (int32_t px = x; px < x + ICON_SIZE; ++px)
+                if (pixels[(size_t)py * WIDTH + (size_t)px] == palette.accent)
+                    ++accent_pixels;
+        CHECK(accent_pixels > 0u);
+    }
     CHECK(hios_gfx_icon_palette_for_kind(
           HIOS_GFX_ICON_BROWSER, background, NULL) == HIOS_GFX_BAD_ARGUMENT);
 
