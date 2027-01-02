@@ -2146,6 +2146,13 @@ static uint64_t hios_input_now_ns(void)
     if (ticks < hios_input_tsc_base) return hios_input_last_timestamp_ns;
     const uint64_t delta = ticks - hios_input_tsc_base;
     const uint64_t frequency = hios_tsc_diag_frequency_mhz;
+    if (frequency == 0u) {
+        /* A clock failure must not divide by zero or disable the independent
+         * command poll budget used by the mailbox timeout path. */
+        if (hios_input_last_timestamp_ns == 0u)
+            hios_input_last_timestamp_ns = 1u;
+        return hios_input_last_timestamp_ns;
+    }
     const uint64_t whole = delta / frequency;
     const uint64_t remainder = delta % frequency;
     if (whole > UINT64_MAX / 1000u)
@@ -6892,6 +6899,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     uint64_t file_manager_pending_sequence = 0u;
     uint32_t file_manager_pending_opcode = HIOS_FILE_MANAGER_COMMAND_NONE;
     uint64_t file_manager_pending_deadline_ns = 0u;
+    uint64_t file_manager_pending_polls = 0u;
     uint32_t file_manager_automated_stage = 0u;
     uint64_t file_manager_auto_exit_deadline_ns = 0u;
 
@@ -6918,8 +6926,13 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
 
             if (file_manager_command_pending) {
                 const uint64_t now_ns = hios_input_now_ns();
+                if (file_manager_pending_polls <
+                    HIOS_SUPERVISOR_IPC_MAX_POLLS)
+                    ++file_manager_pending_polls;
                 if (file_manager_pending_deadline_ns == 0u ||
-                    now_ns >= file_manager_pending_deadline_ns) {
+                    now_ns >= file_manager_pending_deadline_ns ||
+                    file_manager_pending_polls >=
+                        HIOS_SUPERVISOR_IPC_MAX_POLLS) {
                     printf("HIOS_FILE_MANAGER_ERROR command_response_timeout"
                            " opcode=%" PRIu32 " sequence=%" PRIu64 "\n",
                            file_manager_pending_opcode,
@@ -6927,6 +6940,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                     file_manager_command_timed_out = true;
                     file_manager_command_pending = false;
                     file_manager_pending_deadline_ns = 0u;
+                    file_manager_pending_polls = 0u;
                     puts("HIOS_FILE_MANAGER_TIMEOUT_RECOVERY_BEGIN"
                          " action=stop_accepting_commands");
                 }
@@ -7036,6 +7050,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                         }
                         file_manager_command_pending = false;
                         file_manager_pending_deadline_ns = 0u;
+                        file_manager_pending_polls = 0u;
                         if (file_manager_auto_exit) {
                             if (file_manager_automated_stage == 12u &&
                                 file_manager_pending_opcode !=
@@ -7290,12 +7305,16 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                     ++file_manager_next_sequence;
                     file_manager_pending_opcode = command_opcode;
 #if HIOS_FILE_MANAGER_TEST_FORCE_TIMEOUT
-                    file_manager_pending_deadline_ns =
-                        hios_input_now_ns() + UINT64_C(250000000);
+                    const uint64_t command_timeout_ns = UINT64_C(250000000);
 #else
-                    file_manager_pending_deadline_ns =
-                        hios_input_now_ns() + UINT64_C(15000000000);
+                    const uint64_t command_timeout_ns = UINT64_C(15000000000);
 #endif
+                    const uint64_t command_start_ns = hios_input_now_ns();
+                    file_manager_pending_deadline_ns =
+                        command_timeout_ns > UINT64_MAX - command_start_ns
+                            ? UINT64_MAX
+                            : command_start_ns + command_timeout_ns;
+                    file_manager_pending_polls = 0u;
                     file_manager_command_pending = true;
                     printf("HIOS_FILE_MANAGER_COMMAND_SENT opcode=%" PRIu32
                            " sequence=%" PRIu64 "\n",
@@ -7501,14 +7520,6 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         HIOS_SERVICE_FAIL_CLEANUP();
     }
 
-    if (!file_manager_shared_page_mapped ||
-        service_unmap_frame_now(&server, shared_owner,
-            file_manager_shared_page_token,
-            "file_manager_live_command_page") != 0) {
-        puts("HIOS_FILE_MANAGER_ERROR command_page_unmap");
-        HIOS_SERVICE_FAIL_CLEANUP();
-    }
-    file_manager_shared_page_mapped = false;
 
     printf("HIOS_FILE_MANAGER_SNAPSHOT_PASS app_id=%" PRIu32
            " instance=%" PRIu64 " generation=%" PRIu64
@@ -7804,6 +7815,21 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     }
     puts("HIOS_PM_VFS_SESSIONS_REVOKED instances=2 server_acknowledged=1");
     puts("HIOS_VFS_ROOT_REVOKE_PASS clients=2 tcb_quiesced=1 handles_closed=1 sessions_revoked=1 namespace_unmounted=1");
+
+    /* The File Manager child TCBs are already suspended and the VFS server
+     * has acknowledged exact-session revocation. Only now remove the root
+     * mailbox alias, so no live child can retain access to a page being
+     * retired or reused. */
+    if (!file_manager_shared_page_mapped ||
+        service_unmap_frame_now(&server, shared_owner,
+            file_manager_shared_page_token,
+            "file_manager_live_command_page") != 0) {
+        puts("HIOS_FILE_MANAGER_ERROR command_page_unmap");
+        HIOS_SERVICE_FAIL_CLEANUP();
+    }
+    file_manager_shared_page_mapped = false;
+    printf("HIOS_FILE_MANAGER_COMMAND_PAGE_UNMAPPED after_quiesce=1 session_revoked=1 timed_out=%u\n",
+           file_manager_command_timed_out ? 1u : 0u);
 
     puts("HIOS_VFS_RPC_ISOLATED_PASS server_tcb=1 server_cspace=1 server_vspace=1 receive_only_endpoint=1 private_client_page=1 stat=1 open=1 read=1 close=1 read_only_session=1 mutation_denied=1 replay_rejected=1 session_revoked=1 unmounted=1");
     puts("HIOS_VFS_MULTI_CLIENT_PASS clients=2 distinct_badges=1 distinct_pages=1 peer_session_denied=1 replay_rejected=1 session_revoked=1 unmounted=1");
