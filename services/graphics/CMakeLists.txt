@@ -5,6 +5,7 @@ add_library(hios-graphics-core STATIC
   src/hios_glass.c
   src/hios_gfx_damage.c
   src/hios_gfx_scene.c
+  src/hios_gfx_input_router.c
   src/hios_gfx_window_chrome.c
   src/hios_gfx_dock.c
   src/hios_gfx_menubar.c
@@ -16,7 +17,7 @@ add_library(hios-graphics-core STATIC
   src/hios_gfx_launcher.c
   src/hios_display_service.c
   src/hios_gfx_coverage.c)
-target_include_directories(hios-graphics-core PUBLIC include)
+target_include_directories(hios-graphics-core PUBLIC include ../input/include)
 target_compile_features(hios-graphics-core PUBLIC c_std_11)
 target_compile_options(hios-graphics-core PRIVATE -Wall -Wextra -Werror -Wpedantic)
 include(CTest)
@@ -55,6 +56,16 @@ if(BUILD_TESTING)
   target_include_directories(hios-graphics-scene-test PRIVATE include)
   target_compile_options(hios-graphics-scene-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
   add_test(NAME hios-graphics-scene COMMAND hios-graphics-scene-test)
+
+
+  add_executable(hios-graphics-input-router-test
+    ../../tests/c/hios_gfx_input_router_test.c)
+  target_include_directories(hios-graphics-input-router-test PRIVATE
+    include ../input/include)
+  target_compile_options(hios-graphics-input-router-test PRIVATE
+    -Wall -Wextra -Werror -Wpedantic)
+  target_link_libraries(hios-graphics-input-router-test PRIVATE hios-graphics-core)
+  add_test(NAME hios-graphics-input-router COMMAND hios-graphics-input-router-test)
 
   add_executable(hios-graphics-window-chrome-test
     ../../tests/c/hios_gfx_window_chrome_test.c
