@@ -1,3 +1,13 @@
+## 2027-01-02 — Bootstrap child-isolation and framebuffer-path review
+
+- Added 1,910 exact baseline lines from `bootstrap/src/main.c:7601-9510`, blob `4a839d62f2e57f07312b64bb8b1f6eb4aada20ac`.
+- Review note: [FS10-BOOTSTRAP-MAIN-RANGES-7601-9510-REVIEW-20270102.md](FS10-BOOTSTRAP-MAIN-RANGES-7601-9510-REVIEW-20270102.md).
+- The reviewed range covers child CSpace/TCB setup, separate-VSpace tests, capability sealing/W^X probes, framebuffer Untyped carving and UC/NX mapping, debug readback and root-task startup. The early child READY/fault `seL4_Recv` calls remain a documented prototype liveness limitation.
+- No new standalone finding was opened at PASS-1 depth. No new build, static-analysis, sanitizer, fuzz, QEMU, OVMF or hardware validation is claimed.
+- **Updated cumulative partial coverage:** 6 files / 11,793 inspected lines; 60 unique complete files / 15,354 lines; 207 candidates remain without baseline review. 66/273 candidates have some recorded coverage. `bootstrap/src/main.c` remains PARTIAL; lines 1–819 and 1161–1380 are not yet recorded as reviewed.
+- FS-10 remains OPEN; no file is marked `AUDIT COMPLETE`, no risk is owner-dispositioned, and this remains owner-directed AI-assisted self-review rather than independent third-party assurance.
+
+---
 ## 2027-01-02 — Bootstrap Display and Block service-path review
 
 - Added 1,245 exact baseline lines from `bootstrap/src/main.c:6356-7600`, blob `4a839d62f2e57f07312b64bb8b1f6eb4aada20ac`.
@@ -23,7 +33,7 @@
 - Review note: [FS10-BOOTSTRAP-MAIN-RANGE-1763-2418-REVIEW-20270102.md](FS10-BOOTSTRAP-MAIN-RANGE-1763-2418-REVIEW-20270102.md). The existing Bootstrap main.c entry remains PARTIAL; this update does not mark the complete file reviewed.
 - The inspected range covers i8042 port authority, bounded input timestamp conversion, BootInfo Untyped selection and physical-range exclusion helpers, parent CSpace slot selection, child CSpace checks, and service slot layout assertions. Contextual caller reads are not counted as additional line coverage.
 - No new standalone finding was opened at PASS-1 manual-triage depth. No static-analysis, compiler/sanitizer, fuzz, QEMU, OVMF or physical Target 001 run is claimed by this partial review.
-- **Updated immutable-baseline coverage:** 60 unique complete files / 15,354 lines; 6 partial files / 9,883 inspected lines; 207 candidates remain without baseline review. Thus 66/273 candidates have at least some recorded coverage.
+- **Updated immutable-baseline coverage:** 60 unique complete files / 15,354 lines; 6 partial files / 11,793 inspected lines; 207 candidates remain without baseline review. Thus 66/273 candidates have at least some recorded coverage.
 - No file is marked `AUDIT COMPLETE`; no risk is owner-dispositioned. FS-10 remains **OPEN** and this remains owner-directed AI-assisted self-review, not independent third-party assurance.
 
 ---
