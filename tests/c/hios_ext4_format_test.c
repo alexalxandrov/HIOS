@@ -339,7 +339,7 @@ static int test_formatter_rejects_aliased_arguments_before_io(void)
     uint8_t uuid[16];
     uint64_t blocks;
     memset(&io,0,sizeof(io));
-    memset(workspace,0x31,sizeof(workspace));
+    memset(workspace,0x31,sizeof(workspace_storage.bytes));
     memset(uuid,0x42,sizeof(uuid));
 
     /* UUID inside the workspace would be overwritten by blank preflight. */
