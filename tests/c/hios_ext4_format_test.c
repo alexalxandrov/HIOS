@@ -366,7 +366,7 @@ static int test_formatter_rejects_aliased_arguments_before_io(void)
     CHECK(memcmp(uuid_output.bytes,uuid_before,sizeof(uuid_before))==0);
 
     /* Workspace and output ranges must also be disjoint. */
-    memset(workspace,0x64,sizeof(workspace));
+    memset(workspace,0x64,sizeof(workspace_storage.bytes));
     blocks=UINT64_C(0x8877665544332211);
     device_reads=0u;
     CHECK(hios_ext4_format_blank(
