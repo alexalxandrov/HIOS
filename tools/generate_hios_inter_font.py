@@ -16,7 +16,10 @@ CODEPOINTS = sorted(
 
 def configure_font(path: Path, size: int, weight: int):
     font = ImageFont.truetype(str(path), size)
-    axes = font.get_variation_axes()
+    try:
+        axes = font.get_variation_axes()
+    except OSError:
+        axes = []
     if axes:
         values = []
         for axis in axes:
