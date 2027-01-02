@@ -320,7 +320,6 @@ hios_ext4_status_t hios_ext4_journal_commit_blocks(
     const uint32_t bs=volume->block_size;
     const size_t scan_bytes=(size_t)bs*2u;
     const size_t plan_bytes=(size_t)candidate_capacity*sizeof(candidate_entries[0]);
-    const size_t verified_bytes=(size_t)verified_capacity*sizeof(verified_entries[0]);
     if(!hios_ext4_commit_buffers_disjoint(
         volume,reader,ordered_blocks,ordered_count,
         metadata_blocks,metadata_count,workspace,workspace_bytes,
