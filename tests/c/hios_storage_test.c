@@ -96,6 +96,21 @@ int main(void)
     CHECK(hios_gpt_validate(&d,workspace,sizeof(workspace),&info)==HIOS_GPT_OK);
     d.max_transfer_blocks=128u;
 
+    /* Distinct primary/backup arrays with a deliberate CRC32 collision. */
+    build_disk();
+    uint8_t *primary_entries=disk+(size_t)TEST_ARRAY_LBA*TEST_BLOCK_SIZE;
+    uint8_t *backup_entries=disk+(size_t)TEST_ARRAY_BACKUP_LBA*TEST_BLOCK_SIZE;
+    backup_entries[56u]^=0x01u;
+    backup_entries[124u]=0x22u;
+    backup_entries[125u]=0x98u;
+    backup_entries[126u]=0x3du;
+    backup_entries[127u]=0x65u;
+    CHECK(memcmp(primary_entries,backup_entries,TEST_ARRAY_BYTES)!=0);
+    CHECK(crc32(primary_entries,TEST_ARRAY_BYTES)==
+          crc32(backup_entries,TEST_ARRAY_BYTES));
+    CHECK(hios_gpt_validate(&d,workspace,sizeof(workspace),&info)==
+          HIOS_GPT_BACKUP_MISMATCH);
+
     build_disk(); disk[512+16]^=0x80;
     CHECK(hios_gpt_validate(&d,workspace,sizeof(workspace),&info)==HIOS_GPT_BAD_HEADER_CRC);
 
