@@ -12,6 +12,7 @@
 - Completed the full immutable-baseline read of `services/storage/CMakeLists.txt`: 226 lines, blob `546e67423238a98bc49b0bd59c268ebafb72b810`. Review note: [FS10-STORAGE-CMAKE-TEST-IMAGE-SYMLINK-COMPLETE-REVIEW-20270102.md](FS10-STORAGE-CMAKE-TEST-IMAGE-SYMLINK-COMPLETE-REVIEW-20270102.md).
 - Opened `HIOS-AUDIT-TEST-EXT4-001` (P2 provisional): CTest uses predictable image paths in shared `/tmp`; the image exporter uses `fopen(path, "wb")`, follows a pre-existing symlink and truncates its target. The offline utility's later `O_NOFOLLOW` does not mitigate the producer-side write.
 - Required remediation: isolated per-build/test image directory, exclusive no-follow image creation, matching producer/consumer paths and a symlink-target-preservation test.
+- PR #188 implements this fix and adds a regression that checks the symlink target remains unchanged. Exact-head CI is pending.
 - **CSV-derived coverage after this entry:** 73 reviewed rows / 23,602 lines; 51 `CARRIED FORWARD - COMPLETE`, 8 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 14 `PASS 1 - manual read; no sign-off`; 196 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row discrepancy against the earlier 273-candidate count remains open.
 - Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
 
