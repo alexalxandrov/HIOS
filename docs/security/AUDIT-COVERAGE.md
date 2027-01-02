@@ -1,3 +1,12 @@
+## 2027-01-02 — storage regression test suite full-file review
+
+- Completed full immutable-baseline reads of five storage tests: `hios_ext2_test.c` (209 lines), `hios_ext4_format_test.c` (343), `hios_fatfs_test.c` (424), `hios_storage_mount_test.c` (151) and `hios_storage_test.c` (134). Combined review note: [FS10-STORAGE-REGRESSION-TESTS-COMPLETE-REVIEW-20270102.md](FS10-STORAGE-REGRESSION-TESTS-COMPLETE-REVIEW-20270102.md).
+- Baseline test gaps corroborate the ext2 allocation/metadata finding, formatter alias finding, and GPT CRC-collision / partition-selection TOCTOU findings. PRs #184-#186 add separate regression cases; those are post-baseline remediation tests, not baseline review coverage.
+- FatFs test coverage was reviewed without opening a standalone test-code finding.
+- **CSV-derived coverage after this entry:** 78 reviewed rows / 25,097 lines; 57 `CARRIED FORWARD - COMPLETE`, 7 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 14 `PASS 1 - manual read; no sign-off`; 191 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row difference from the earlier 273-candidate count remains open.
+- Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
 ## 2027-01-02 — ext4 public API header full-file review
 
 - Completed the full immutable-baseline manual read of `services/storage/include/hios_ext4.h`: 460 lines, blob `b6da95a66ae134dc84c6faac72e33589fa915887`. Review note: [FS10-EXT4-API-HEADER-COMPLETE-REVIEW-20270102.md](FS10-EXT4-API-HEADER-COMPLETE-REVIEW-20270102.md).
