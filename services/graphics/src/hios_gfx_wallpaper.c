@@ -196,7 +196,7 @@ hios_gfx_status_t hios_gfx_wallpaper_render_region(
     const int32_t upper_thickness = height / 18 > 5 ? height / 18 : 5;
     const int32_t lower_thickness = height / 13 > 7 ? height / 13 : 7;
     const int32_t highlight_thickness =
-        height / 120 > 1 ? height / 120 : 1;
+        height / 120 > 3 ? height / 120 : 3;
 
     for (int32_t y = (int32_t)region_y;
          y < (int32_t)(region_y + region_height); ++y) {
@@ -247,9 +247,9 @@ hios_gfx_status_t hios_gfx_wallpaper_render_region(
             if (lower_alpha != 0u)
                 pixel = blend_opaque(pixel, style->lower_wave_color, lower_alpha);
             if (highlight_distance < highlight_thickness) {
-                const uint32_t alpha = style->highlight_strength *
-                    (uint32_t)(highlight_thickness - highlight_distance) /
-                    (uint32_t)highlight_thickness;
+                const uint32_t alpha = band_alpha(
+                    highlight_distance, highlight_thickness,
+                    style->highlight_strength);
                 pixel = blend_opaque(
                     pixel, style->wave_highlight_color, alpha);
             }
