@@ -100,3 +100,10 @@ The target is visual and interaction fidelity of the desktop experience. Kernel 
 ## 9. Decision record
 
 The owner has clarified on 2027-01-02 that the objective is **not an aesthetic resemblance to macOS; the objective is an experience that is indistinguishable from macOS**. This requirement controls future graphics/UI implementation and review. Any conflicting softer description of the desktop as merely "inspired by", "based on the visual language of", or "similar in aesthetic" is superseded by this requirement.
+
+## 10. OVMF evidence audit — 2027-01-02
+
+A manual inspection of the OVMF evidence artifact produced by the earlier integrated visual-stack run (PR #204, workflow run `53301331387`) found that `ovmf-control-center.png` and `ovmf-launcher.png` both showed the Files Manager surface rather than the named overlays. The existence of image files and a successful workflow conclusion therefore did not prove that Control Center or Launcher had opened. Those captures are not accepted as evidence of those states.
+
+The follow-up OVMF path must start pointer movement from the actual initialized screen position, use the published Control Center hit target, wait for explicit pointer/keyboard state markers, and verify that the expected screen regions changed relative to the desktop baseline. Until that exact-head workflow passes and its resulting images are inspected, Control Center and Launcher OVMF visual validation remain **UNVERIFIED**.
+
