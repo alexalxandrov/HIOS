@@ -85,7 +85,7 @@ def emit_face(out, symbol: str, prefix: str, font, ascent: int, descent: int):
     out.append(f"const hios_gfx_font_t {symbol} = {{")
     out.append(
         f"    .glyphs = {prefix}_glyphs, "
-        f".glyph_count = sizeof({prefix}_glyphs) / sizeof({prefix}_glyphs[0]), "
+        f".glyph_count = (uint32_t)(sizeof({prefix}_glyphs) / sizeof({prefix}_glyphs[0])), "
         f".line_height = {ascent + descent}u"
     )
     out.append("};")
