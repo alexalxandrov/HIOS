@@ -179,7 +179,7 @@ services/vfs/src/hios_vfs_rpc.c,35060,874,e2d54a1183ace9d218727e9cecfe62800840b5
 "tests/c/hios_block_image_file_test.c",12932,,0145fdf0bc44a44900cfb7949ba5375653db7f40,NOT REVIEWED,"","","",""
 "tests/c/hios_block_service_client_test.c",4896,133,af8ebb2f1197eb08dff507352a06e0f349b7a0d2,CARRIED FORWARD - COMPLETE,"1-133","ChatGPT GPT-6","2026-12-30","39baddd5285347d0528154bbf57c82c2f459ec24"
 "tests/c/hios_block_service_rw_client_test.c",3798,53,6d7e1c6e766aae0752e9c6387b785ffd5097bbd8,CARRIED FORWARD - COMPLETE,"1-53","ChatGPT GPT-6","2026-12-30","39baddd5285347d0528154bbf57c82c2f459ec24"
-"tests/c/hios_block_service_test.c",17593,,42cec5ba5c32bb91253443307b06bf9b2c4ea11b,NOT REVIEWED,"","","",""
+"tests/c/hios_block_service_test.c",17593,366,42cec5ba5c32bb91253443307b06bf9b2c4ea11b,CARRIED FORWARD - COMPLETE,"1-366","ChatGPT GPT-6","2027-01-02","b79d382154677981e5ee42853df8c84082500dd1"
 "tests/c/hios_clock_source_test.c",5103,,08b064f10b54937248f8140b46e3c56e3d3911ae,NOT REVIEWED,"","","",""
 "tests/c/hios_deadline_queue_test.c",14964,,0a6aa7a93c2f0f2695e0da965bd975e445968b84,NOT REVIEWED,"","","",""
 "tests/c/hios_desktop_boot_test.c",11830,,e3454a6c8dcd76e26d53c7518138ed289f26a673,NOT REVIEWED,"","","",""
