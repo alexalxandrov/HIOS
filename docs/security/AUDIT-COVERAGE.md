@@ -1,3 +1,11 @@
+## 2027-01-02 — storage mount API header full-file review
+
+- Completed the full immutable-baseline manual read of `services/storage/include/hios_storage.h`: 29 lines, blob `ba7d2711d251ab9f6ff86bec95a979ef4d358a49`. Review note: [FS10-STORAGE-API-HEADER-COMPLETE-REVIEW-20270102.md](FS10-STORAGE-API-HEADER-COMPLETE-REVIEW-20270102.md).
+- No standalone finding was opened from the API header; GPT and ext2 trust-boundary findings remain tracked separately.
+- **CSV-derived coverage after this entry:** 71 reviewed rows / 23,108 lines; 50 `CARRIED FORWARD - COMPLETE`, 7 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 14 `PASS 1 - manual read; no sign-off`; 198 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row difference from the earlier 273-candidate count remains open.
+- Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
 ## 2027-01-02 — GPT partition-selection TOCTOU finding
 
 - Further review of baseline `hios_gpt_get_partition()` identified `HIOS-AUDIT-GPT-002`: it calls the full GPT validator and then rereads the primary partition array without revalidating the second-read bytes. Mutable media can therefore change the selected partition after validation.
