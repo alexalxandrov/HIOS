@@ -475,6 +475,61 @@ static int test_root_directory_create_remove_and_file_rename(void)
     CHECK(alias_inode==UINT32_C(0xfeedbeef));
     CHECK(io.writes==alias_writes_before);
 
+    /*
+     * The low-level journal commit API must reject a result that aliases a
+     * metadata payload before clearing the result or touching the disk image.
+     */
+    union {
+        hios_ext4_write_result_t result;
+        uint8_t block[FS_BLOCK_SIZE];
+    } aliased_metadata;
+    uint8_t aliased_metadata_before[FS_BLOCK_SIZE];
+    memset(aliased_metadata.block,0x93u,sizeof(aliased_metadata.block));
+    memcpy(aliased_metadata_before,aliased_metadata.block,
+           sizeof(aliased_metadata_before));
+    const hios_ext4_write_block_t alias_metadata_blocks[1]={
+        {volume.gdt_start_block,aliased_metadata.block}
+    };
+    const unsigned result_alias_writes_before=io.writes;
+    const unsigned result_alias_flushes_before=io.flushes;
+    CHECK(hios_ext4_journal_commit_blocks(
+        &volume,&reader,NULL,0u,alias_metadata_blocks,1u,
+        memory_write,memory_flush,&io,write_workspace,sizeof(write_workspace),
+        candidate,HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES,
+        verified,HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES,
+        &aliased_metadata.result)==HIOS_EXT4_BAD_ARGUMENT);
+    CHECK(memcmp(aliased_metadata_before,aliased_metadata.block,
+                 sizeof(aliased_metadata_before))==0);
+    CHECK(io.writes==result_alias_writes_before);
+    CHECK(io.flushes==result_alias_flushes_before);
+
+    /*
+     * A block payload may not alias transaction scratch either: descriptor
+     * construction reuses that scratch before consuming the metadata image.
+     */
+    uint8_t workspace_payload_before[FS_BLOCK_SIZE];
+    uint8_t result_before_workspace_alias[sizeof(result)];
+    memset(&result,0x5au,sizeof(result));
+    memcpy(result_before_workspace_alias,&result,sizeof(result));
+    memcpy(workspace_payload_before,write_workspace,
+           sizeof(workspace_payload_before));
+    const hios_ext4_write_block_t workspace_alias_metadata[1]={
+        {volume.gdt_start_block,write_workspace}
+    };
+    const unsigned workspace_alias_writes_before=io.writes;
+    const unsigned workspace_alias_flushes_before=io.flushes;
+    CHECK(hios_ext4_journal_commit_blocks(
+        &volume,&reader,NULL,0u,workspace_alias_metadata,1u,
+        memory_write,memory_flush,&io,write_workspace,sizeof(write_workspace),
+        candidate,HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES,
+        verified,HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES,&result)==
+        HIOS_EXT4_BAD_ARGUMENT);
+    CHECK(memcmp(workspace_payload_before,write_workspace,
+                 sizeof(workspace_payload_before))==0);
+    CHECK(memcmp(&result,result_before_workspace_alias,sizeof(result))==0);
+    CHECK(io.writes==workspace_alias_writes_before);
+    CHECK(io.flushes==workspace_alias_flushes_before);
+
     /* Input data may not alias a journal plan that the writer mutates. */
     hios_ext4_write_result_t result_before_alias;
     memset(&result,0xa5,sizeof(result));
