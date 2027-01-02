@@ -488,6 +488,27 @@ static hios_gfx_status_t draw_app_icon(
         app->icon_kind, app->glyph_color, app->tile_color);
 }
 
+static int font_contains_all(
+    const hios_gfx_font_t *font, const uint32_t *codepoints, size_t count)
+{
+    if (font == NULL || font->glyphs == NULL || codepoints == NULL)
+        return 0;
+    for (size_t codepoint_index = 0u;
+         codepoint_index < count; ++codepoint_index) {
+        int found = 0;
+        for (uint32_t glyph_index = 0u;
+             glyph_index < font->glyph_count; ++glyph_index) {
+            if (font->glyphs[glyph_index].codepoint ==
+                codepoints[codepoint_index]) {
+                found = 1;
+                break;
+            }
+        }
+        if (!found) return 0;
+    }
+    return 1;
+}
+
 hios_gfx_status_t hios_gfx_launcher_render(
     hios_gfx_surface_t *surface,
     const hios_gfx_launcher_t *launcher,
@@ -584,19 +605,26 @@ hios_gfx_status_t hios_gfx_launcher_render(
     static const uint32_t search_placeholder[] = {
         'S', 'e', 'a', 'r', 'c', 'h', ' ', 'a', 'p', 'p', 's'
     };
-    const uint32_t *search_text = launcher->query_length != 0u
-        ? launcher->query : search_placeholder;
-    const size_t search_length = launcher->query_length != 0u
-        ? launcher->query_length
-        : sizeof(search_placeholder) / sizeof(search_placeholder[0]);
-    const uint32_t search_color = launcher->query_length != 0u
-        ? style->label_color : style->detail_color;
-    int32_t final_x = 0, final_y = 0;
-    status = hios_gfx_draw_text(
-        surface, font, search_text, search_length,
-        layout.search_x + 40, layout.search_y + style->label_baseline,
-        search_color, &final_x, &final_y);
-    if (status != HIOS_GFX_OK) return status;
+    const size_t placeholder_length =
+        sizeof(search_placeholder) / sizeof(search_placeholder[0]);
+    const int placeholder_available = font_contains_all(
+        font, search_placeholder, placeholder_length);
+    const int has_search_text =
+        launcher->query_length != 0u || placeholder_available;
+    if (has_search_text) {
+        const uint32_t *search_text = launcher->query_length != 0u
+            ? launcher->query : search_placeholder;
+        const size_t search_length = launcher->query_length != 0u
+            ? launcher->query_length : placeholder_length;
+        const uint32_t search_color = launcher->query_length != 0u
+            ? style->label_color : style->detail_color;
+        int32_t final_x = 0, final_y = 0;
+        status = hios_gfx_draw_text(
+            surface, font, search_text, search_length,
+            layout.search_x + 40, layout.search_y + style->label_baseline,
+            search_color, &final_x, &final_y);
+        if (status != HIOS_GFX_OK) return status;
+    }
 
     for (uint32_t i = 0u; i < layout.visible_count; ++i) {
         const uint32_t result_index = launcher->first_visible_result + i;
