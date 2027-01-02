@@ -1,3 +1,15 @@
+## 2027-01-02 — VFS path/output and backend mount alias review
+
+- Completed full immutable-baseline reads of `services/vfs/src/hios_vfs.c` (152 lines; blob `1742a8796802e66e2dd9da5f1938e0b0aff2bc0b`), `services/vfs/src/hios_vfs_fatfs_backend.c` (141; `c31696315e1619051d9d540e28abff2343fd20d1`), `services/vfs/include/hios_vfs.h` (71; `d79c842ffa01b49a25887993a6b9a4f5e7dbc9f8`), `services/vfs/include/hios_vfs_backends.h` (13; `076da46757ceb7631884fae513cc3c7909e94162`) and `services/vfs/include/hios_vfs_namespace.h` (245; `9823a5d858caf29546b92aff59a9eda6887df4ee`).
+- Re-read the complete immutable-baseline `services/vfs/src/hios_vfs_namespace.c` (865 lines; `065d717492d777bfbfd41f6598aa8fffdafb2c25`), previously carried forward as complete. This pass found a contract/implementation mismatch and updates its inventory status to `CARRIED FORWARD - COMPLETE WITH FINDINGS`.
+- Existing exact-blob PASS-1 records for `services/vfs/src/hios_vfs_ext2_backend.c` (163 lines) and `services/vfs/src/hios_vfs_internal.h` (51 lines) remain unchanged. Relevant alias test ranges in `tests/c/hios_vfs_test.c` were inspected; that test file is not claimed as a complete read in this entry.
+- Opened `HIOS-AUDIT-VFS-PATH-ALIAS-001` (P3 provisional): VFS initialization and lookup outputs can overlap the borrowed Block descriptor, corrupting device state. `hios_vfs_read()` already rejects the destination in its ext2 layer; the VFS boundary is now made explicit and regression-covered.
+- Opened `HIOS-AUDIT-VFS-NS-MOUNT-001` (P3 provisional): `hios_vfs_namespace_mount()` did not reject an operations table stored inside namespace memory, despite the public pairwise-disjointness contract. A later directory open can zero the retained ops table before invoking its callback.
+- PR #189 adds Block-descriptor alias checks and ops-table/namespace overlap rejection, plus negative tests. Exact-head CI pending.
+- **CSV-derived coverage after this entry:** 95 reviewed rows / 28,161 lines; 69 `CARRIED FORWARD - COMPLETE`, 12 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 14 `PASS 1 - manual read; no sign-off`; 174 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row difference from the earlier 273-candidate count remains open.
+- Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
 ## 2027-01-02 — ext2 VFS backend full-file review
 
 - Completed the full immutable-baseline manual read of `services/vfs/src/hios_vfs_ext2_backend.c`: 163 lines, blob `d0753e1895861ec2d022ad7c7e1065f4e2a2091b`. Review note: [FS10-VFS-EXT2-BACKEND-COMPLETE-REVIEW-20270102.md](FS10-VFS-EXT2-BACKEND-COMPLETE-REVIEW-20270102.md).
