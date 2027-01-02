@@ -12,7 +12,7 @@ static int test_capture_alias_rejection_is_non_mutating(void)
  hios_vfs_recovery_store_t store;
  hios_vfs_recovery_binding_t binding;
  hios_ext4_journal_reader_t reader;
- hios_jbd2_plan_entry_t verified[1];
+ hios_jbd2_plan_entry_t candidate[1],verified[1];
  hios_ext4_recovery_snapshot_t summary;
  uint8_t scan_workspace[4096];
  uint8_t before[sizeof(store)];
@@ -56,7 +56,7 @@ static int test_capture_alias_rejection_is_non_mutating(void)
  memset(&summary,0,sizeof(summary));
  CHECK(hios_vfs_recovery_capture_from_reader(
      &store,sizeof(store),&binding,&reader,1u,scan_workspace,
-     sizeof(scan_workspace),verified,1u,verified,1u,&summary)==
+     sizeof(scan_workspace),candidate,1u,verified,1u,&summary)==
      HIOS_VFS_RECOVERY_STORE_BAD_ARGUMENT);
  CHECK(hios_vfs_recovery_store_validate(&store,sizeof(store))==
        HIOS_VFS_RECOVERY_STORE_EMPTY);
