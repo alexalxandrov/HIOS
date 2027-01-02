@@ -107,7 +107,7 @@ static uint32_t get_be32(const uint8_t *p)
 
 static int make_test_image_path(char *output,size_t capacity,const char *name)
 {
-    if(output==NULL||capacity==0u||name==NULL||name[0]=='\\0'||
+    if(output==NULL||capacity==0u||name==NULL||name[0]==0||
        strchr(name,'/')!=NULL||strcmp(name,".")==0||strcmp(name,"..")==0)
         return -1;
     const int written=snprintf(output,capacity,"%s/%s",
