@@ -67,7 +67,7 @@ bootstrap/child/payload.c,45415,1083,25707b627914c82f2a67e0fb5e60da864eee849f,CA
 "bootstrap/src/hios_process_manager.c",15680,400,dece476127829b1de847bda5a0d72e4aa3f61a88,PASS 1 - manual read; no sign-off,"","","",""
 "bootstrap/src/hios_rollback.c",7105,230,7632d26f71e52cb1958697dc0b71338743b1a138,PASS 1 - manual read; no sign-off,"","","",""
 "bootstrap/src/hios_supervisor_ipc.c",9130,265,02be652fbb6cba6c6ab40fb1566299a065248989,CARRIED FORWARD - COMPLETE,"1-265","ChatGPT GPT-6","2026-12-30","39baddd5285347d0528154bbf57c82c2f459ec24"
-bootstrap/src/main.c,436648,9510,4a839d62f2e57f07312b64bb8b1f6eb4aada20ac,CARRIED FORWARD - PARTIAL,820-1160;1381-1762;1763-2418;2419-2795;2796-2814;2815-3670;3671-3797;3798-4162;4163-4598;4599-4600;4601-4923;4924-5046;5047-6355;6356-7600,ChatGPT GPT-6,2027-01-02,39baddd5285347d0528154bbf57c82c2f459ec24
+bootstrap/src/main.c,436648,9510,4a839d62f2e57f07312b64bb8b1f6eb4aada20ac,CARRIED FORWARD - PARTIAL,820-1160;1381-1762;1763-2418;2419-2795;2796-2814;2815-3670;3671-3797;3798-4162;4163-4598;4599-4600;4601-4923;4924-5046;5047-6355;6356-7600;7601-9510,ChatGPT GPT-6,2027-01-02,39baddd5285347d0528154bbf57c82c2f459ec24
 "patches/sel4-17.0.0/0001-x86-64-require-nx-and-enable-nxe.patch",1804,,0f73c16adfcfd53fd122f1f1a055fbbd7f98c9b4,NOT REVIEWED,"","","",""
 "patches/sel4-17.0.0/0002-multiboot2-request-framebuffer.patch",741,,88525bcea87d982b711ea8487e2134b610c4ab37,NOT REVIEWED,"","","",""
 "patches/sel4-17.0.0/0003-multiboot2-preserve-gop-channel-masks.patch",1865,,1167b469d1eebba2ad72ae76550d4083303fde8e,NOT REVIEWED,"","","",""
