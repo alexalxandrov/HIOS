@@ -1,3 +1,11 @@
+## 2027-01-02 — Additional Bootstrap main.c lifecycle and rollback ranges
+
+- Added 148 exact baseline lines from `bootstrap/src/main.c`: `2796-2814` (Supervisor transition-policy check), `3671-3797` (journal-aware service dispatch and grouped Block volume-frame allocation/mapping/rollback), and `4599-4600` (VSpace cleanup declaration). Baseline blob remains `4a839d62f2e57f07312b64bb8b1f6eb4aada20ac`.
+- Review note: [FS10-BOOTSTRAP-MAIN-RANGES-2796-2814-3671-3797-4599-4600-REVIEW-20270102.md](FS10-BOOTSTRAP-MAIN-RANGES-2796-2814-3671-3797-4599-4600-REVIEW-20270102.md).
+- No new standalone finding was opened at PASS-1 depth. No new build, static-analysis, sanitizer, fuzz, emulator or hardware validation is claimed. The file remains PARTIAL.
+- **Updated cumulative partial coverage:** 6 files / 8,638 inspected lines. Across the immutable baseline, 60 files / 15,354 lines have complete-file manual reads, 6 files / 8,638 inspected partial lines, and 207 candidates remain without baseline review. FS-10 remains OPEN; no file is marked `AUDIT COMPLETE`.
+
+---
 ## 2027-01-02 — Bootstrap main.c partial baseline review
 
 - Immutable baseline remains `b79d382154677981e5ee42853df8c84082500dd1`; tree `856c7c63f1d97b1a408d3aa3662e6da2a1398b0c`.
@@ -5,7 +13,7 @@
 - Review note: [FS10-BOOTSTRAP-MAIN-RANGE-1763-2418-REVIEW-20270102.md](FS10-BOOTSTRAP-MAIN-RANGE-1763-2418-REVIEW-20270102.md). The existing Bootstrap main.c entry remains PARTIAL; this update does not mark the complete file reviewed.
 - The inspected range covers i8042 port authority, bounded input timestamp conversion, BootInfo Untyped selection and physical-range exclusion helpers, parent CSpace slot selection, child CSpace checks, and service slot layout assertions. Contextual caller reads are not counted as additional line coverage.
 - No new standalone finding was opened at PASS-1 manual-triage depth. No static-analysis, compiler/sanitizer, fuzz, QEMU, OVMF or physical Target 001 run is claimed by this partial review.
-- **Updated immutable-baseline coverage:** 60 unique complete files / 15,354 lines; 6 partial files / 8,490 inspected lines; 207 candidates remain without baseline review. Thus 66/273 candidates have at least some recorded coverage.
+- **Updated immutable-baseline coverage:** 60 unique complete files / 15,354 lines; 6 partial files / 8,638 inspected lines; 207 candidates remain without baseline review. Thus 66/273 candidates have at least some recorded coverage.
 - No file is marked `AUDIT COMPLETE`; no risk is owner-dispositioned. FS-10 remains **OPEN** and this remains owner-directed AI-assisted self-review, not independent third-party assurance.
 
 ---
