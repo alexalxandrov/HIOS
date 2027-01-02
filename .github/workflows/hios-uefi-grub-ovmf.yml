@@ -30,6 +30,7 @@ on:
       - feature/input-i8042-bringup-20261226
     paths:
       - "bootstrap/**"
+      - "services/graphics/**"
       - "services/input/**"
       - "patches/sel4-17.0.0/*.patch"
       - "tools/verify_hios_child_elf.py"
@@ -60,6 +61,7 @@ on:
       - "services/storage/**"
       - "services/vfs/**"
       - "tests/c/hios_ext4_write_test.c"
+      - "services/graphics/**"
       - "services/input/**"
       - "patches/sel4-17.0.0/*.patch"
       - "tools/verify_hios_child_elf.py"
