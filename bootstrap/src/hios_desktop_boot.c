@@ -103,10 +103,9 @@ static int restore_dock_underlay(void);
 static uint32_t count_chromatic_scanout_samples(void);
 
 
-/* The boot preview uses the documented opaque dark fallback: geometry and
- * palette stay coherent while live blur is disabled. The 256 KiB scratch ceiling
- * is chosen so root BSS leaves the initial-task stack/child-VSpace guard region
- * untouched; the regular desktop retains its independent live-blur profiles. */
+/* The boot preview enables bounded CPU blur on the Dock only. Other large
+ * surfaces retain their opaque fallbacks so the 256 KiB scratch ceiling leaves
+ * the initial-task stack/child-VSpace guard region untouched. */
 static hios_gfx_glass_style_t boot_panel_glass;
 static hios_gfx_glass_style_t boot_menubar_glass;
 static hios_gfx_glass_style_t boot_dock_glass;
@@ -298,7 +297,7 @@ static int initialize_boot_styles(void)
     boot_menubar_style.background = &boot_menubar_glass;
 
     boot_dock_glass = *HIOS_GFX_DOCK_DARK.panel;
-    boot_dock_glass.blur_radius = 0u;
+    boot_dock_glass.blur_radius = 8u;
     boot_dock_style = HIOS_GFX_DOCK_DARK;
     boot_dock_style.panel = &boot_dock_glass;
 
@@ -732,6 +731,17 @@ static int boot_glass_workspace_is_unused(void)
 
 static int capture_dock_underlay(void)
 {
+    /*
+     * With live Dock blur, the shared scratch area belongs to the blur pass.
+     * The Dock is below the window drag safe-area, so its clean underlay can be
+     * reconstructed from the wallpaper for each hover change without keeping a
+     * second framebuffer-sized BSS backup.
+     */
+    if (boot_dock_glass.blur_radius != 0u) {
+        dock_underlay_valid = 0;
+        return 0;
+    }
+
     hios_gfx_dock_layout_t layout;
     if (!boot_glass_workspace_is_unused() ||
         hios_gfx_dock_layout(&dock, &boot_dock_style,
@@ -1105,6 +1115,41 @@ static int redraw_desktop(void)
 static int redraw_dock_hover(void)
 {
     if (!boot_desktop_ready) return -1;
+
+    if (boot_dock_glass.blur_radius != 0u) {
+        if (launcher.open != 0u) return redraw_desktop();
+        hios_gfx_dock_layout_t layout;
+        if (hios_gfx_dock_layout(
+                &dock, &boot_dock_style,
+                screen_surface.width, screen_surface.height,
+                &layout) != HIOS_GFX_OK ||
+            layout.width <= 0 || layout.height <= 0)
+            return redraw_desktop();
+
+        pointer_restore();
+        hios_gfx_status_t wallpaper_status =
+            hios_gfx_wallpaper_render_region(
+                &screen_surface, &HIOS_GFX_WALLPAPER_DARK,
+                (uint32_t)layout.x, (uint32_t)layout.y,
+                (uint32_t)layout.width, (uint32_t)layout.height);
+        if (wallpaper_status != HIOS_GFX_OK)
+            return desktop_boot_fail(
+                "dock_glass_underlay", (int)wallpaper_status);
+        const hios_gfx_status_t dock_status = hios_gfx_dock_render(
+            &screen_surface, &dock, &boot_dock_style,
+            render_workspace, sizeof(render_workspace));
+        if (dock_status != HIOS_GFX_OK)
+            return desktop_boot_fail("dock_glass_partial_render", (int)dock_status);
+        if (pack_surface_region_for_scanout(
+                &screen_surface, boot_display_mode.pixel_format,
+                (uint32_t)layout.x, (uint32_t)layout.y,
+                (uint32_t)layout.width, (uint32_t)layout.height) != 0)
+            return desktop_boot_fail("dock_glass_pixel_format", -1);
+        ++partial_dock_redraw_count;
+        pointer_draw();
+        return 0;
+    }
+
     if (!dock_underlay_valid) return redraw_desktop();
     pointer_restore();
     if (restore_dock_underlay() != 0)
