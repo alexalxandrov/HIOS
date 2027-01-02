@@ -324,7 +324,7 @@ hios_gfx_status_t hios_gfx_icon_render_layered(
      * over the full icon tile.
      */
     static const hios_gfx_icon_point_t grid_glint[] = {
-        { 10, 10 }, { 18, 10 }, { 18, 12 }, { 10, 12 }
+        { 12, 12 }, { 17, 12 }, { 17, 15 }, { 12, 15 }
     };
     static const hios_gfx_icon_point_t browser_glint[] = {
         { 16, 13 }, { 21, 10 }, { 29, 9 }, { 35, 11 },
