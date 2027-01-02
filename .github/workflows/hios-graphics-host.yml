@@ -233,3 +233,11 @@ jobs:
             -DPython3_EXECUTABLE="$RUNNER_TEMP/font-venv/bin/python" -DBUILD_TESTING=ON
           cmake --build "$RUNNER_TEMP/hios-graphics-build" --parallel 2
           ctest --test-dir "$RUNNER_TEMP/hios-graphics-build" --output-on-failure
+      - name: Upload desktop preview frames for visual QA
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4; verified commit
+        with:
+          name: hios-desktop-preview-${{ github.sha }}
+          path: ${{ runner.temp }}/hios-graphics-build/hios-desktop-preview-*.ppm
+          if-no-files-found: warn
+          retention-days: 3
