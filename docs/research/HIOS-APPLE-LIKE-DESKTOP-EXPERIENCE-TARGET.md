@@ -1,59 +1,102 @@
-# HIOS desktop experience target
+# HIOS macOS fidelity requirement
 
-- Status: **OWNER-DECIDED DESIGN DIRECTION**
-- Date: 2026-12-24
+- Status: **OWNER-DIRECTED PRODUCT REQUIREMENT**
+- Date: 2027-01-02
+- Reference: **macOS Tahoe 26**, including its dark appearance and the corresponding system UI/interaction states
 - Target platform: HIOS Target 001 (HP EliteBook x360 1030 G4, Intel x86_64)
-- Related: future desktop/compositor/UI ADRs; ADR-0008 for storage and VFS boundaries
+- Supersedes: the softer wording in this document's earlier revision that described macOS primarily as a visual-language, aesthetic or inspiration reference.
 
-## Direction
+## 1. Product objective — fidelity, not inspiration
 
-HIOS will have an independently implemented desktop whose visual language is based on **macOS Tahoe 26 and Liquid Glass**. The objective is a polished, cohesive desktop with translucent dark materials, layered depth, carefully controlled blur, reflections, thin borders, rounded geometry and smooth transitions. HIOS retains its own name, identity, architecture, code, applications and assets; the macOS reference is not a compatibility claim.
+The objective is for the HIOS desktop experience to be **visually and interactively indistinguishable from the corresponding macOS Tahoe 26 experience**, within the explicitly selected dark-appearance target and the HIOS-specific system/security boundaries below.
 
-**Appearance is dark-only.** HIOS will not implement a light theme, automatic light/dark switching, or a user-facing light-mode switch. System surfaces, applications and first-party UI components must use one coherent dark palette. This is a product decision, not a temporary default.
+This is a replication/fidelity target, not a request to create a merely attractive desktop that happens to use translucent panels, rounded corners, blur, gradients or similar design cues. "macOS-inspired", "Apple-like", "Liquid-Glass aesthetic", "in the spirit of macOS", or a designer's subjective impression are **not acceptance criteria** and must not be used as substitutes for fidelity.
 
-Liquid Glass is a visual-material reference, not a requirement to copy Apple's implementation. Where live blur or transparency is too expensive or would reduce legibility, HIOS may use a restrained opaque dark material while retaining the same hierarchy, geometry, edge treatment and visual identity. Such fallbacks do not create a second theme.
+For every reference surface and interaction, HIOS should match the observable result: geometry, placement, dimensions, spacing, typography metrics, icon scale and alignment, colors, opacity, blur, shadows, highlights, materials, animation timing/curves, hover/focus/pressed/disabled states, transitions, input behavior and state changes. The target is the actual reference system, not a generalized interpretation of it.
 
-## Reference notes
+The goal is the closest practical externally observable match. It does not mean HIOS becomes macOS, runs Apple's private services, shares Apple's kernel/ABI, or makes a compatibility claim.
 
-- Apple's macOS Tahoe 26 announcement describes the new Liquid Glass design language and the system-level visual refresh: https://www.apple.com/newsroom/2025/06/macos-tahoe-26-makes-the-mac-more-capable-productive-and-intelligent-than-ever/
-- The reference covers desktop composition, menu bar, Dock, window surfaces, system panels and the consistency of system applications. HIOS will implement its own equivalents and semantics.
+## 2. Reference baseline and comparison discipline
 
-## Required experience areas
+- Use macOS Tahoe 26 as the pinned reference generation until the owner explicitly changes the target.
+- Capture the reference on a real macOS system. Record exact macOS version/build, device/display, resolution, scaling, appearance, wallpaper, accessibility settings and relevant system settings with every reference set.
+- Capture HIOS at the same effective resolution, scale, appearance and UI state. Do not compare unrelated states or differently scaled screenshots.
+- Maintain an annotated reference matrix for every surface, component, state and interaction. Each item must have a stable identifier and links to its reference captures.
+- Keep reference screenshots, HIOS screenshots, aligned overlays and difference images as CI artifacts for each visual milestone/PR where applicable.
+- Evaluate geometry and pixel appearance using repeatable image comparison, not memory or subjective approval alone. Report image dimensions, alignment method, pixel-difference statistics and a perceptual metric such as SSIM. Metrics supplement inspection; they do not excuse obvious mismatches.
+- Where a reference cannot be captured or measured, mark the item **NOT MEASURED**. Do not silently replace missing evidence with a design guess.
 
-1. **Desktop/compositor:** persistent menu bar; Dock with launch and running indicators; workspaces; coherent dark wallpaper and surface materials; bounded composition and explicit focus state.
-2. **Window management:** HIOS-native close/minimize/zoom controls; title bars; resize and drag; snap/tiling; focus/raise order; keyboard navigation; predictable animations and reduced-motion behavior.
-3. **System navigation:** global search/launcher comparable in role to Spotlight; application menu; status area; quick settings; notifications; coherent system settings.
-4. **File manager:** sidebar navigation, icon/list/column views in phases, breadcrumbs, preview, metadata, search, volumes and safe file operations. It must consume VFS capabilities and never own raw disk/device authority.
-5. **Design system:** dark-only semantic tokens for surfaces, text, focus, selection, disabled/error/warning states, spacing, typography, corner radii, shadows, translucency, blur, reflections and motion. No light palette or theme switch is part of the design.
-6. **System applications:** settings, terminal, file manager, app launcher, process/activity monitor, network and security status; shared components and interaction rules.
-7. **Privacy/security UX:** permission prompts explain the exact capability being granted; provenance and quarantine states remain visible; no deceptive Apple login, Apple ID or Apple-branded identity flows.
-8. **Performance and accessibility:** effects degrade gracefully; keyboard accessibility, readable contrast, reduced motion and low-resource rendering remain mandatory. GPU effects must not be assumed before Target 001 qualification.
+## 3. Scope of fidelity
 
-## Fidelity and legal boundaries
+The reference matrix must cover the complete desktop experience, not just the wallpaper or one hero screenshot:
 
-- Reimplement interaction and styling concepts in HIOS code; do not copy Apple's source code, private APIs, proprietary icons, fonts, wallpapers, sounds or trademarked app assets without a valid license.
-- Prefer original HIOS icons, typography and assets that follow the reference's geometry and visual rhythm.
-- Do not claim that HIOS is macOS, Apple software, or compatible with Apple's proprietary system services.
-- High visual fidelity must not weaken seL4 isolation, least privilege, explicit capability authorization, accessibility or user-visible security state.
+1. Desktop composition, wallpaper, desktop icons, menu bar, status items and system clock.
+2. Dock geometry, magnification, separators, app icons, running indicators, hover/pressed states, context menus and show/hide behavior.
+3. Window frames, title bars, traffic-light controls, shadows, borders, corner radii, resize regions, drag behavior, focus/raise order, minimize/zoom/close and animations.
+4. Menus, menu-bar dropdowns, contextual menus, popovers, sheets, dialogs, tooltips and notification surfaces.
+5. Control Center and every represented control, including open/close, toggles, sliders, selected states and feedback.
+6. Launcher/search experience, search field, keyboard navigation, result layout, selection, launch and dismissal.
+7. File Manager/Files experience, including navigation, sidebar, view modes as implemented, selection, previews, metadata, dialogs and file-operation feedback.
+8. System Settings and other first-party applications as they are implemented.
+9. Pointer, keyboard, focus, shortcuts, scrolling, drag-and-drop, accessibility states and reduced-motion behavior.
+10. Loading, empty, error, disabled, permission, confirmation and other non-happy-path states.
 
-## Milestones
+A surface is not complete because its initial static screenshot looks similar. Its meaningful interaction states and transitions are part of the target.
 
-- **UI-0 — reference inventory:** create an annotated Tahoe 26 reference matrix by surface and interaction; record visual properties separately from behavioral rules.
-- **UI-1 — design tokens and compositor/window model:** define the dark palette, materials, focus, stacking, resizing, workspace and animation policy.
-- **UI-2 — shell prototype:** menu bar, Dock, desktop, launcher/search, status and quick settings in an isolated disposable QEMU environment.
-- **UI-3 — file manager:** bind to VFS prototype APIs after rights and handle semantics are accepted; use a mock backend first.
-- **UI-4 — system apps and polish:** settings, terminal, activity monitor, accessibility, reduced-motion behavior and consistent micro-interactions.
-- **UI-5 — Target 001 display/hardware qualification:** only after compositor and graphics-driver paths are separately qualified; do not infer GPU acceleration from framebuffer boot success.
+## 4. Hard product constraints
 
-## Acceptance criteria
+- **Dark appearance only remains the HIOS product decision.** Fidelity is measured against the corresponding macOS Tahoe 26 dark-appearance state. Do not introduce a light theme or a user-facing light/dark switch unless the owner explicitly changes this decision.
+- Preserve HIOS identity and native architecture. Do not present HIOS as Apple software or impersonate Apple account/login/security flows.
+- Reproduce observable appearance and behavior in HIOS-owned code. Do not use Apple's private APIs or copy proprietary Apple source, fonts, icons, wallpapers, sounds or other assets without verified rights. Use original or properly licensed assets and document provenance.
+- This legal boundary does not lower the fidelity target: create legally usable substitutes with matching visual dimensions, proportions, weight, alignment and behavior. Do not use "we made our own icon" as a reason to accept a visibly different result.
+- Fidelity must never weaken seL4 isolation, least authority, capability checks, privacy, accessibility, legibility or user-visible security state.
+- Performance constraints may require a different implementation technique, but not an unapproved visual redesign. Any measurable deviation must be recorded with evidence, cause, impact and a proposed path to parity. An opaque fallback is not automatically acceptable merely because it is cheaper.
 
-A milestone is accepted only with:
-- reference comparisons for the targeted macOS Tahoe 26 surface and Liquid Glass material behavior;
-- explicit verification that only the dark appearance exists and no light-mode switch is exposed;
-- interaction scenarios and keyboard/accessibility coverage;
-- performance budget and opaque dark fallback behavior documented;
-- all UI-facing filesystem operations mediated by VFS/capability checks;
-- no copied Apple code/assets without verified license/provenance;
-- host/QEMU tests and explicit Target 001 caveats.
+## 5. Implementation and review rules
 
-This document records the owner-selected direction. It does not authorize copying Apple implementation code/assets, architecture changes, physical-device operations, or declare a finished macOS clone.
+- Treat the macOS reference as a specification to measure, not a mood board.
+- Before implementing a surface, inspect and document its reference geometry, visual tokens, state machine, input behavior and animation behavior.
+- Prefer shared design tokens and reusable primitives only when they reproduce the reference consistently; abstraction must not erase surface-specific details.
+- Do not invent new HIOS styling, decorative effects, iconography, layouts or interaction patterns merely to make the interface feel more original. HIOS-specific deviations require an explicit owner decision.
+- Each graphics/UI PR must state the exact reference items addressed, list known deviations, attach before/after HIOS captures and reference comparisons, and provide relevant automated tests.
+- A PR must not claim visual completion based solely on host unit tests, a passing build, or a single screenshot. Validate the actual UEFI/GOP-rendered desktop through the established OVMF path where the changed surface is part of that boot experience.
+- Keep CPU/memory bounds, deterministic rendering, strict compiler checks and sanitizer coverage. Any rendering optimization must preserve measured output unless a documented deviation is owner-approved.
+
+## 6. Acceptance gate
+
+A UI surface or milestone is **FIDELITY-ACCEPTED** only when all applicable conditions are met:
+
+1. Its reference matrix is complete and tied to a recorded macOS Tahoe 26 build and capture configuration.
+2. Reference and HIOS captures are state-matched, resolution-matched and aligned.
+3. Geometry, typography, color, opacity, blur, shadows, icon placement and animation have been measured and compared.
+4. The comparison artifact includes side-by-side images, an overlay, a difference image and quantitative metrics.
+5. No obvious visual mismatch remains in the reviewed states; all remaining differences are itemized, explained and explicitly owner-accepted.
+6. Interaction/state-transition tests cover the relevant pointer and keyboard paths, including negative and dismissal paths.
+7. Accessibility, reduced-motion, contrast and performance constraints remain satisfied.
+8. Exact-head host tests and the relevant QEMU/OVMF visual/input checks pass; hardware claims are limited to hardware actually tested.
+
+Use the following status labels consistently:
+
+- **NOT STARTED** — no implementation or reference inventory.
+- **REFERENCE CAPTURED** — source state and configuration recorded.
+- **IMPLEMENTING** — work in progress; not yet fidelity-accepted.
+- **MEASURED / DEVIATIONS OPEN** — comparison artifacts exist, but differences remain.
+- **FIDELITY-ACCEPTED** — all applicable acceptance conditions passed and residual deviations were explicitly accepted.
+
+Do not use "polished", "beautiful", "modern", "Apple-like" or "Liquid Glass enabled" as a completion status.
+
+## 7. Current work mapping
+
+The current graphics work (including the wallpaper, Dock/vector icons, streaming blur, menu bar, window surfaces, Control Center, Launcher and OVMF visual capture work) is implementation toward this requirement. The existence of those features does **not** by itself establish macOS-level fidelity.
+
+Every active and future graphics PR should be assessed against this requirement. In particular, original artwork, rounded windows, soft shadows and translucent materials are implementation details; their acceptance depends on measured correspondence to the reference, not on whether they look attractive in isolation.
+
+## 8. Legal and assurance boundary
+
+This document is a product requirement for observable desktop fidelity. It does not authorize copying material without rights, changing the accepted kernel architecture, importing code without provenance/license/security review, weakening system security, or operating on physical hardware. Any imported source still follows the universal donor and security policy.
+
+The target is visual and interaction fidelity of the desktop experience. Kernel internals, system calls, process model, filesystem semantics, security architecture and proprietary Apple services remain HIOS-native unless separately specified and approved.
+
+## 9. Decision record
+
+The owner has clarified on 2027-01-02 that the objective is **not an aesthetic resemblance to macOS; the objective is an experience that is indistinguishable from macOS**. This requirement controls future graphics/UI implementation and review. Any conflicting softer description of the desktop as merely "inspired by", "based on the visual language of", or "similar in aesthetic" is superseded by this requirement.
