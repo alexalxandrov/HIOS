@@ -1,3 +1,12 @@
+## 2027-01-02 — GPT validator full-file review and OPEN finding
+
+- Completed the full immutable-baseline manual read of `services/storage/src/hios_gpt.c`: 321 lines, blob `1f88f8e85bcc209a44c876a7fe47e0eb8ab243aa`. Review note: [FS10-GPT-VALIDATOR-COMPLETE-REVIEW-20270102.md](FS10-GPT-VALIDATOR-COMPLETE-REVIEW-20270102.md). Inspected the 134-line `tests/c/hios_storage_test.c` as corroborating context.
+- Opened `HIOS-AUDIT-GPT-001` (P2 provisional): primary and backup GPT entry arrays are validated independently by CRC32 but never compared byte-for-byte. A deliberately constructed CRC32 collision allows different valid partition arrays to pass.
+- PR #186 adds bounded byte-for-byte backup-array comparison and a deterministic same-CRC/different-content regression test. Exact-head CI is pending.
+- **CSV-derived coverage after this entry:** 66 reviewed rows / 22,885 lines; 44 `CARRIED FORWARD - COMPLETE`, 7 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 15 `PASS 1 - manual read; no sign-off`; 203 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row difference from the earlier 273-candidate count remains open.
+- Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
 ## 2027-01-02 — FatFs read-only adapter full-file review
 
 - Completed the full immutable-baseline manual read of `services/storage/src/hios_fatfs.c`: 308 lines, blob `24c4dae5284fd31a643c24027280332ad4f31ac8`. Review note: [FS10-FATFS-READONLY-ADAPTER-COMPLETE-REVIEW-20270102.md](FS10-FATFS-READONLY-ADAPTER-COMPLETE-REVIEW-20270102.md).
