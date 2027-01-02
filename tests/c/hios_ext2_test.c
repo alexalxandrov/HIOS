@@ -283,7 +283,7 @@ int main(void)
 
     /* Online-resize reserved GDT blocks are not in this parser profile. */
     build_image();
-    put32(fs_block(1u) + 1024u + 92u, 0x10u);
+    put32(fs_block(1u) + 92u, 0x10u);
     CHECK(hios_ext2_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
                           workspace, sizeof(workspace), &volume) ==
           HIOS_EXT2_UNSUPPORTED);
