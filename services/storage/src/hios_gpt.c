@@ -321,10 +321,10 @@ hios_gpt_status_t hios_gpt_get_partition(const hios_block_device_t *device,
     hios_gpt_status_t status = hios_gpt_validate(device, workspace, workspace_bytes, &info);
     if (status != HIOS_GPT_OK) return status;
     if (active_ordinal >= info.partition_count) return HIOS_GPT_BAD_PARTITION;
-    const uint64_t bytes = (uint64_t)info.entry_count * info.entry_size;
-    const uint32_t sectors = (uint32_t)((bytes + device->block_size - 1u) / device->block_size);
-    status = read_blocks(device, info.primary_entries_lba, sectors, workspace, workspace_bytes);
-    if (status != HIOS_GPT_OK) return status;
+    /*
+     * hios_gpt_validate leaves the byte-for-byte checked primary array in
+     * workspace. Consume that snapshot instead of rereading mutable media.
+     */
     const uint8_t *array = (const uint8_t *)workspace;
     uint32_t ordinal = 0;
     for (uint32_t i = 0; i < info.entry_count; ++i) {
