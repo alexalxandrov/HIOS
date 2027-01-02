@@ -348,9 +348,11 @@ typedef int (*hios_ext4_flush_fn)(void *context);
  * checksum-v2 journal. The journal length is explicit so small RAM-backed
  * runtime volumes can use a proportionally smaller journal; it must be at
  * least 16 blocks and fit the formatter/JBD2 profile. The complete target
- * range is checked for zeroes before the first write. Callbacks receive
- * filesystem-block-relative addresses and must implement full-block writes
- * and durable FLUSH. The ext4 superblock is written last.
+ * range is checked for zeroes before the first write. The device object,
+ * UUID, workspace and output-count range must be pairwise non-overlapping;
+ * overlapping ranges are rejected before the output is cleared or I/O begins.
+ * Callbacks receive filesystem-block-relative addresses and must implement
+ * full-block writes and durable FLUSH. The ext4 superblock is written last.
  */
 hios_ext4_status_t hios_ext4_format_blank_profile(
     const hios_block_device_t *device,
