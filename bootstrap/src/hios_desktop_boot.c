@@ -272,7 +272,8 @@ static int draw_scaled_text(
         return -1;
     uint32_t codepoints[112];
     size_t count = 0u;
-    if (copy_codepoints(codepoints, 112u, text, &count) != 0) return -1;
+    if (copy_codepoints(codepoints, 112u, text, &count) != 0)
+        return desktop_boot_fail("text_utf8_decode", -1);
 
     const bool display_face = scale >= 3u;
     const hios_gfx_font_t *font = display_face
@@ -281,10 +282,14 @@ static int draw_scaled_text(
         ? (int32_t)HIOS_GFX_FONT_INTER_DISPLAY_BASELINE
         : (int32_t)HIOS_GFX_FONT_INTER_UI_BASELINE;
     const int64_t baseline = (int64_t)top + baseline_offset;
-    if (baseline < INT32_MIN || baseline > INT32_MAX) return -1;
-    return hios_gfx_draw_text(
+    if (baseline < INT32_MIN || baseline > INT32_MAX)
+        return desktop_boot_fail("text_baseline", -1);
+    const hios_gfx_status_t status = hios_gfx_draw_text(
         surface, font, codepoints, count, x, (int32_t)baseline,
-        color, NULL, NULL) == HIOS_GFX_OK ? 0 : -1;
+        color, NULL, NULL);
+    if (status != HIOS_GFX_OK)
+        return desktop_boot_fail("text_renderer", (int)status);
+    return 0;
 }
 
 static int initialize_boot_styles(void)
