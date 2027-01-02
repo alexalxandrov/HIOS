@@ -106,6 +106,14 @@ if(BUILD_TESTING)
   target_compile_options(hios-graphics-dock-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
   add_test(NAME hios-graphics-dock COMMAND hios-graphics-dock-test)
 
+  add_executable(hios-graphics-icon-test
+    ../../tests/c/hios_gfx_icon_test.c
+    src/hios_gfx_icon.c
+    src/hios_graphics.c)
+  target_include_directories(hios-graphics-icon-test PRIVATE include)
+  target_compile_options(hios-graphics-icon-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
+  add_test(NAME hios-graphics-icon COMMAND hios-graphics-icon-test)
+
   add_executable(hios-graphics-menubar-test
     ../../tests/c/hios_gfx_menubar_test.c
     src/hios_gfx_menubar.c
