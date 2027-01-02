@@ -344,7 +344,7 @@ hios_gfx_status_t hios_gfx_icon_render_layered(
         { 15, 14 }, { 41, 14 }, { 40, 16 }, { 16, 16 }
     };
     static const hios_gfx_icon_point_t search_glint[] = {
-        { 15, 16 }, { 19, 12 }, { 24, 12 }, { 19, 14 }
+        { 19, 10 }, { 26, 10 }, { 25, 12 }, { 20, 12 }
     };
     static const hios_gfx_icon_point_t activity_glint[] = {
         { 22, 23 }, { 25, 22 }, { 29, 31 }, { 26, 33 }
