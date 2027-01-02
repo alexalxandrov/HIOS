@@ -1,5 +1,6 @@
 /* HIOS local application launcher. SPDX-License-Identifier: MIT. */
 #include "hios_gfx_launcher.h"
+#include "hios_gfx_icon.h"
 
 #include <limits.h>
 #include <string.h>
@@ -99,7 +100,8 @@ static int contains_query(
 
 static int icon_kind_valid(uint8_t icon)
 {
-    return icon >= 1u && icon <= 6u;
+    return (icon >= HIOS_GFX_ICON_GRID && icon <= HIOS_GFX_ICON_TRASH) ||
+        icon == HIOS_GFX_ICON_ACTIVITY;
 }
 
 static hios_gfx_status_t launcher_validate(
@@ -430,7 +432,7 @@ hios_gfx_status_t hios_gfx_launcher_layout(
     candidate.search_y = candidate.y + style->top_padding;
     candidate.search_width = candidate.width - 2 * style->top_padding;
     candidate.search_height = style->search_height;
-    if (query_width > candidate.search_width - 32)
+    if (query_width > candidate.search_width - 52)
         return HIOS_GFX_BAD_GEOMETRY;
     candidate.visible_count = visible;
 
@@ -465,19 +467,6 @@ hios_gfx_status_t hios_gfx_launcher_layout(
     return HIOS_GFX_OK;
 }
 
-static const uint8_t *launcher_icon_pattern(uint8_t icon)
-{
-    static const uint8_t patterns[][7] = {
-        { 0x7fu, 0x41u, 0x5du, 0x41u, 0x5du, 0x41u, 0x7fu },
-        { 0x1cu, 0x22u, 0x41u, 0x49u, 0x55u, 0x22u, 0x1cu },
-        { 0x00u, 0x46u, 0x2cu, 0x18u, 0x2cu, 0x46u, 0x00u },
-        { 0x00u, 0x18u, 0x3eu, 0x7fu, 0x7fu, 0x7fu, 0x7fu },
-        { 0x08u, 0x2au, 0x1cu, 0x7fu, 0x1cu, 0x2au, 0x08u },
-        { 0x1cu, 0x2au, 0x7fu, 0x49u, 0x49u, 0x49u, 0x7fu }
-    };
-    return icon_kind_valid(icon) ? patterns[icon - 1u] : NULL;
-}
-
 static hios_gfx_status_t draw_app_icon(
     hios_gfx_surface_t *surface, const hios_gfx_launcher_app_t *app,
     const hios_gfx_launcher_style_t *style, int32_t x, int32_t y)
@@ -495,22 +484,30 @@ static hios_gfx_status_t draw_app_icon(
         surface, x, y, style->icon_size, style->icon_size,
         &tile, NULL, 0u);
     if (status != HIOS_GFX_OK) return status;
+    return hios_gfx_icon_render(
+        surface, x, y, style->icon_size,
+        app->icon_kind, app->glyph_color, app->tile_color);
+}
 
-    const uint8_t *pattern = launcher_icon_pattern(app->icon_kind);
-    const int32_t pixel = (int32_t)style->icon_size / 9 > 1
-        ? (int32_t)style->icon_size / 9 : 1;
-    const int32_t glyph_size = pixel * 7;
-    const int32_t left = x + ((int32_t)style->icon_size - glyph_size) / 2;
-    const int32_t top = y + ((int32_t)style->icon_size - glyph_size) / 2;
-    for (int32_t row = 0; row < 7; ++row)
-        for (int32_t column = 0; column < 7; ++column)
-            if ((pattern[row] & (uint8_t)(1u << (6 - column))) != 0u) {
-                status = hios_gfx_fill_rect(
-                    surface, left + column * pixel, top + row * pixel,
-                    pixel, pixel, app->glyph_color);
-                if (status != HIOS_GFX_OK) return status;
+static int font_contains_all(
+    const hios_gfx_font_t *font, const uint32_t *codepoints, size_t count)
+{
+    if (font == NULL || font->glyphs == NULL || codepoints == NULL)
+        return 0;
+    for (size_t codepoint_index = 0u;
+         codepoint_index < count; ++codepoint_index) {
+        int found = 0;
+        for (uint32_t glyph_index = 0u;
+             glyph_index < font->glyph_count; ++glyph_index) {
+            if (font->glyphs[glyph_index].codepoint ==
+                codepoints[codepoint_index]) {
+                found = 1;
+                break;
             }
-    return HIOS_GFX_OK;
+        }
+        if (!found) return 0;
+    }
+    return 1;
 }
 
 hios_gfx_status_t hios_gfx_launcher_render(
@@ -594,12 +591,39 @@ hios_gfx_status_t hios_gfx_launcher_render(
         layout.search_width, layout.search_height, &search, NULL, 0u);
     if (status != HIOS_GFX_OK) return status;
 
+    int32_t search_icon_size = style->search_height / 2;
+    if (search_icon_size < 16) search_icon_size = 16;
+    if (search_icon_size > style->search_height)
+        search_icon_size = style->search_height;
+    const int32_t search_icon_x = layout.search_x + 10;
+    const int32_t search_icon_y = layout.search_y +
+        ((int32_t)style->search_height - search_icon_size) / 2;
+    status = hios_gfx_icon_render(
+        surface, search_icon_x, search_icon_y, search_icon_size,
+        HIOS_GFX_ICON_SEARCH, style->detail_color, style->search_tint);
+    if (status != HIOS_GFX_OK) return status;
+
+    static const uint32_t search_placeholder[] = {
+        'S', 'e', 'a', 'r', 'c', 'h', ' ', 'a', 'p', 'p', 's'
+    };
+    const size_t placeholder_length =
+        sizeof(search_placeholder) / sizeof(search_placeholder[0]);
+    const int placeholder_available = font_contains_all(
+        font, search_placeholder, placeholder_length);
+    const int has_search_text =
+        launcher->query_length != 0u || placeholder_available;
     int32_t final_x = 0, final_y = 0;
-    if (launcher->query_length != 0u) {
+    if (has_search_text) {
+        const uint32_t *search_text = launcher->query_length != 0u
+            ? launcher->query : search_placeholder;
+        const size_t search_length = launcher->query_length != 0u
+            ? launcher->query_length : placeholder_length;
+        const uint32_t search_color = launcher->query_length != 0u
+            ? style->label_color : style->detail_color;
         status = hios_gfx_draw_text(
-            surface, font, launcher->query, launcher->query_length,
-            layout.search_x + 16, layout.search_y + style->label_baseline,
-            style->label_color, &final_x, &final_y);
+            surface, font, search_text, search_length,
+            layout.search_x + 40, layout.search_y + style->label_baseline,
+            search_color, &final_x, &final_y);
         if (status != HIOS_GFX_OK) return status;
     }
 
