@@ -1,3 +1,11 @@
+## 2027-01-02 — FatFs public API header full-file review
+
+- Completed the full immutable-baseline manual read of `services/storage/include/hios_fatfs.h`: 95 lines, blob `6e83499a7b95f1afc5f3c96096bfeb48227b42dc`. Review note: [FS10-FATFS-API-HEADER-COMPLETE-REVIEW-20270102.md](FS10-FATFS-API-HEADER-COMPLETE-REVIEW-20270102.md).
+- No standalone finding was opened from the header. It explicitly documents serialized single-volume use, borrowed Block callback context and buffer-overlap constraints.
+- **CSV-derived coverage after this entry:** 79 reviewed rows / 25,192 lines; 58 `CARRIED FORWARD - COMPLETE`, 7 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 14 `PASS 1 - manual read; no sign-off`; 190 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row difference from the earlier 273-candidate count remains open.
+- Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
 ## 2027-01-02 — storage regression test suite full-file review
 
 - Completed full immutable-baseline reads of five storage tests: `hios_ext2_test.c` (209 lines), `hios_ext4_format_test.c` (343), `hios_fatfs_test.c` (424), `hios_storage_mount_test.c` (151) and `hios_storage_test.c` (134). Combined review note: [FS10-STORAGE-REGRESSION-TESTS-COMPLETE-REVIEW-20270102.md](FS10-STORAGE-REGRESSION-TESTS-COMPLETE-REVIEW-20270102.md).
