@@ -467,7 +467,10 @@ jobs:
             -fno-omit-frame-pointer -fsanitize=address,undefined \
             -I services/storage/include -I services/vfs/include \
             tests/c/hios_vfs_recovery_store_test.c \
+            services/storage/src/hios_block.c \
+            services/storage/src/hios_ext4.c services/storage/src/hios_jbd2.c \
             services/vfs/src/hios_vfs_recovery_store.c \
+            services/vfs/src/hios_vfs_recovery_capture.c \
             -o "$RUNNER_TEMP/hios-vfs-recovery-store-sanitized"
           ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
             UBSAN_OPTIONS=halt_on_error=1 "$RUNNER_TEMP/hios-vfs-recovery-store-sanitized"
