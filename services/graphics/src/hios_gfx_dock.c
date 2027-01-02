@@ -4,8 +4,6 @@
 #include <limits.h>
 #include <string.h>
 
-#define HIOS_GFX_DOCK_ICON_MAX_POINTS 24u
-
 static const hios_gfx_glass_style_t HIOS_GFX_DOCK_GLASS_DARK = {
     .tint = HIOS_GFX_THEME_DOCK_GLASS_TINT,
     .border = HIOS_GFX_THEME_DOCK_GLASS_BORDER,
