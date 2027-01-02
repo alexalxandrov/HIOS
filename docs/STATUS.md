@@ -2,7 +2,7 @@
 
 - The OVMF desktop capture from run [#53321786241](https://github.com/alexalxandrov/HIOS/actions/runs/53321786241) exposed a full-width dark strip behind the Stage 1 menu bar.
 - Tahoe's menu bar is specified as completely transparent. HIOS now removes the menu-bar tint, border, reflection, blur and bottom divider while keeping the text, menu hit targets and status controls.
-- A host regression uses a patterned desktop and verifies that the unobstructed centre of the complete menu-bar band, including its lower edge, remains pixel-identical after rendering.
+- Host regressions use a patterned desktop and verify that the unobstructed centre of the complete menu-bar band, including its lower edge, remains pixel-identical after rendering. The integrated shell workspace test now sizes its insufficient-buffer case from the active Dock material rather than assuming the transparent menu bar needs blur memory.
 - Exact-head QEMU/OVMF visual checks are required before this correction is accepted. This is one surface-specific correction, not a claim of overall desktop fidelity.
 
 ---
