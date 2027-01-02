@@ -33,6 +33,9 @@ on:
       - feature/input-i8042-bringup-20261226
     paths:
       - "bootstrap/**"
+      - "assets/fonts/**"
+      - "tools/generate_hios_inter_font.py"
+      - "tools/requirements-font-generation.txt"
       - "tests/c/hios_freestanding_memmove_test.c"
       - "tests/c/hios_process_manager_test.c"
       - "services/input/**"
@@ -240,6 +243,11 @@ jobs:
           mkdir -p "$RUNNER_TEMP/hios-workspace/tools"
           cp "$GITHUB_WORKSPACE/tools/verify_hios_child_elf.py" \
             "$RUNNER_TEMP/hios-workspace/tools/verify_hios_child_elf.py"
+          cp "$GITHUB_WORKSPACE/tools/generate_hios_inter_font.py" \
+            "$RUNNER_TEMP/hios-workspace/tools/generate_hios_inter_font.py"
+          mkdir -p "$RUNNER_TEMP/hios-workspace/assets/fonts"
+          cp -a "$GITHUB_WORKSPACE/assets/fonts/." \
+            "$RUNNER_TEMP/hios-workspace/assets/fonts/"
           test -f "$RUNNER_TEMP/hios-workspace/HIOS/CMakeLists.txt"
           test -f "$RUNNER_TEMP/hios-workspace/HIOS/src/main.c"
           test -f "$RUNNER_TEMP/hios-workspace/services/vfs/src/hios_vfs_rpc.c"
