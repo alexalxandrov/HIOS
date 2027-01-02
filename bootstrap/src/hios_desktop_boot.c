@@ -105,9 +105,9 @@ static uint32_t count_chromatic_scanout_samples(void);
 
 /* The boot preview uses selective CPU Liquid Glass: a subtle one-pixel
  * menubar blur, two-pixel popover/titlebar blur and a stronger Dock blur.
- * Larger Control Center and Launcher surfaces keep their opaque fallback.
- * The 256 KiB scratch ceiling leaves the initial-task stack/child-VSpace guard
- * region untouched; all blur passes reuse the same sequential workspace. */
+ * The Control Center uses a bounded 6 px panel blur; the larger Launcher keeps
+ * its opaque fallback. The 256 KiB scratch ceiling leaves the initial-task
+ * stack/child-VSpace guard region untouched; blur passes reuse one workspace. */
 static hios_gfx_glass_style_t boot_panel_glass;
 static hios_gfx_glass_style_t boot_menubar_glass;
 static hios_gfx_glass_style_t boot_dock_glass;
@@ -311,7 +311,7 @@ static int initialize_boot_styles(void)
     boot_dock_style.panel = &boot_dock_glass;
 
     boot_control_center_glass = *HIOS_GFX_CONTROL_CENTER_DARK.background;
-    boot_control_center_glass.blur_radius = 0u;
+    boot_control_center_glass.blur_radius = 6u;
     boot_control_center_style = HIOS_GFX_CONTROL_CENTER_DARK;
     boot_control_center_style.background = &boot_control_center_glass;
 
