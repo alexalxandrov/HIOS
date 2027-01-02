@@ -57,17 +57,17 @@ typedef struct {
 #define HIOS_GFX_MAX_GLYPH_DIMENSION 256u
 #define HIOS_GFX_MAX_TEXT_CODEPOINTS 4096u
 
-#define HIOS_GFX_GLYPH_FORMAT_MONO_1BPP 0u
-#define HIOS_GFX_GLYPH_FORMAT_A8 1u
+/* The stride's high bit tags A8 coverage; the low 15 bits are byte stride. */
+#define HIOS_GFX_GLYPH_STRIDE_A8 0x8000u
+#define HIOS_GFX_GLYPH_STRIDE_MASK 0x7fffu
 
 typedef struct {
     uint32_t codepoint;
     uint16_t width, height, stride_bytes;
     uint16_t advance;
     int16_t bearing_x, bearing_y;
-    const uint8_t *bitmap; /* 1 bpp or A8 coverage, depending on format */
+    const uint8_t *bitmap; /* 1 bpp or A8 coverage, selected by stride tag */
     size_t bitmap_bytes;
-    uint8_t format; /* Legacy zero-initialized glyphs remain MONO_1BPP. */
 } hios_gfx_glyph_t;
 
 /* Caller-owned 8-bit grayscale glyph coverage (A8), one byte per pixel. */
