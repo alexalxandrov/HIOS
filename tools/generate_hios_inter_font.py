@@ -23,7 +23,11 @@ def configure_font(path: Path, size: int, weight: int):
     if axes:
         values = []
         for axis in axes:
-            name = axis.get("name", "").lower()
+            raw_name = axis.get("name", "")
+            if isinstance(raw_name, bytes):
+                name = raw_name.decode("ascii", errors="ignore").lower()
+            else:
+                name = str(raw_name).lower()
             default = axis.get("default", 0)
             if "weight" in name:
                 values.append(weight)
