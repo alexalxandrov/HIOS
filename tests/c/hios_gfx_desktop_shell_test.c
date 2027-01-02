@@ -179,13 +179,13 @@ int main(void)
     CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_APP_LAUNCH_REQUESTED);
     CHECK(event.item_id == 1001u && launcher.open == 0u);
 
-    hios_gfx_dock_layout_t dock_layout;
+    hios_gfx_dock_layout_t workspace_dock_layout;
     CHECK(hios_gfx_dock_layout(
           &dock, &HIOS_GFX_DOCK_DARK, 800u, 480u,
-          &dock_layout) == HIOS_GFX_OK);
+          &workspace_dock_layout) == HIOS_GFX_OK);
     const size_t required = hios_gfx_blur_workspace_bytes(
-        &surface, dock_layout.x, dock_layout.y,
-        dock_layout.width, dock_layout.height,
+        &surface, workspace_dock_layout.x, workspace_dock_layout.y,
+        workspace_dock_layout.width, workspace_dock_layout.height,
         HIOS_GFX_DOCK_DARK.panel->blur_radius);
     CHECK(required > 0u && required < sizeof(workspace));
     uint32_t before[800u * 480u];
