@@ -332,8 +332,8 @@ static int initialize_boot_styles(void)
 
     boot_window_frame_glass = HIOS_GFX_GLASS_DARK_PANEL;
     boot_window_frame_glass.tint = UINT32_C(0xc0101724);
-    boot_window_frame_glass.border = UINT32_C(0x806b829c);
-    boot_window_frame_glass.reflection = UINT32_C(0x302d4964);
+    boot_window_frame_glass.border = UINT32_C(0x80607080);
+    boot_window_frame_glass.reflection = UINT32_C(0x50304050);
     boot_window_frame_glass.corner_radius = 16u;
     boot_window_frame_glass.reflection_height = 10u;
     boot_window_frame_glass.blur_radius = 0u;
