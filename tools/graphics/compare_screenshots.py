@@ -25,8 +25,8 @@ def compare(reference_path: Path, actual_path: Path, output_dir: Path, label: st
 
     output_dir.mkdir(parents=True, exist_ok=True)
     width, height = reference.size
-    ref_pixels = list(reference.getdata())
-    act_pixels = list(actual.getdata())
+    ref_pixels = reference.getdata()
+    act_pixels = actual.getdata()
     total_channels = width * height * 3
     abs_sum = 0
     changed_pixels = 0
@@ -46,13 +46,10 @@ def compare(reference_path: Path, actual_path: Path, output_dir: Path, label: st
     ref_l = reference.convert("L")
     act_l = actual.convert("L")
     rs = ImageStat.Stat(ref_l)
-    ats = ImageStat.Stat(act_l)
     mu_x, mu_y = rs.mean[0], ats.mean[0]
     var_x, var_y = rs.stddev[0] ** 2, ats.stddev[0] ** 2
-    covariance = sum(
-        (x - mu_x) * (y - mu_y)
-        for x, y in zip(ref_l.getdata(), act_l.getdata())
-    ) / (width * height)
+    covariance = sum((x - mu_x) * (y - mu_y)
+                     for x, y in zip(ref_l.getdata(), act_l.getdata())) / (width * height)
     c1, c2 = (0.01 * 255) ** 2, (0.03 * 255) ** 2
     denominator = (mu_x * mu_x + mu_y * mu_y + c1) * (var_x + var_y + c2)
     ssim = ((2 * mu_x * mu_y + c1) * (2 * covariance + c2) / denominator
