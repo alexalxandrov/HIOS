@@ -1,3 +1,11 @@
+## 2027-01-02 — ext4 public API header full-file review
+
+- Completed the full immutable-baseline manual read of `services/storage/include/hios_ext4.h`: 460 lines, blob `b6da95a66ae134dc84c6faac72e33589fa915887`. Review note: [FS10-EXT4-API-HEADER-COMPLETE-REVIEW-20270102.md](FS10-EXT4-API-HEADER-COMPLETE-REVIEW-20270102.md).
+- No new standalone finding was opened from the header. The missing formatter argument non-overlap contract is part of `HIOS-AUDIT-EXT4-FORMAT-001`; other ext4/JBD2 implementation findings remain separate.
+- **CSV-derived coverage after this entry:** 73 reviewed rows / 23,836 lines; 52 `CARRIED FORWARD - COMPLETE`, 7 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 14 `PASS 1 - manual read; no sign-off`; 196 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row difference from the earlier 273-candidate count remains open.
+- Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
 ## 2027-01-02 — JBD2 public API header full-file review
 
 - Completed the full immutable-baseline manual read of `services/storage/include/hios_jbd2.h`: 204 lines, blob `b587827726cb3269a57dd2a057dc1f1d29b08410`. Review note: [FS10-JBD2-API-HEADER-COMPLETE-REVIEW-20270102.md](FS10-JBD2-API-HEADER-COMPLETE-REVIEW-20270102.md).
