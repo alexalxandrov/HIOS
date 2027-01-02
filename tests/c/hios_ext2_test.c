@@ -52,6 +52,10 @@ static void set_dir_entry(uint8_t *entry, uint32_t inode, uint16_t record_length
     entry[6] = name_length; entry[7] = type;
     memcpy(entry + 8u, name, name_length);
 }
+static void bitmap_set(uint8_t *bitmap, uint32_t bit)
+{
+    bitmap[bit / 8u] |= (uint8_t)(1u << (bit % 8u));
+}
 static void build_image(void)
 {
     memset(disk, 0, sizeof(disk));
@@ -70,7 +74,17 @@ static void build_image(void)
     put32(super + 96u, 0x2u);             /* directory file type */
     put32(super + 100u, 0x2u);            /* LARGE_FILE */
 
-    put32(fs_block(2u) + 8u, 5u);         /* group 0 inode table */
+    uint8_t *group = fs_block(2u);
+    put32(group, 3u);                     /* group 0 block bitmap */
+    put32(group + 4u, 4u);                /* group 0 inode bitmap */
+    put32(group + 8u, 5u);                /* group 0 inode table */
+
+    uint8_t *block_bitmap = fs_block(3u);
+    for (uint32_t block = 1u; block <= 10u; ++block)
+        bitmap_set(block_bitmap, block - 1u);
+    uint8_t *inode_bitmap = fs_block(4u);
+    for (uint32_t inode = 1u; inode <= 5u; ++inode)
+        bitmap_set(inode_bitmap, inode - 1u);
 
     uint8_t *inode_table = fs_block(5u);
     uint8_t *root = inode_table + 128u;   /* inode 2 */
@@ -201,6 +215,58 @@ int main(void)
     put32(fs_block(5u) + 256u + 40u, 99u);
     CHECK(hios_ext2_read(&volume, 3u, 0u, output, 4u,
                          workspace, sizeof(workspace)) == HIOS_EXT2_CORRUPT_METADATA);
+
+    /* Unallocated inodes must not be exposed through ordinary reads. */
+    build_image();
+    fs_block(4u)[0] &= (uint8_t)~(1u << 2u); /* inode 3 is free */
+    CHECK(hios_ext2_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
+                          workspace, sizeof(workspace), &volume) == HIOS_EXT2_OK);
+    CHECK(hios_ext2_inode_read(&volume, 3u, workspace, sizeof(workspace),
+                               &inode) == HIOS_EXT2_CORRUPT_METADATA);
+    CHECK(hios_ext2_read(&volume, 3u, 0u, output, 4u,
+                         workspace, sizeof(workspace)) == HIOS_EXT2_CORRUPT_METADATA);
+
+    /* Ordinary data pointers cannot expose reserved or unallocated blocks. */
+    {
+        const uint32_t forbidden[] = {1u, 2u, 3u, 4u, 5u, 6u, 11u};
+        for (size_t i = 0u; i < sizeof(forbidden) / sizeof(forbidden[0]); ++i) {
+            build_image();
+            put32(fs_block(5u) + 256u + 40u, forbidden[i]);
+            CHECK(hios_ext2_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
+                                  workspace, sizeof(workspace), &volume) == HIOS_EXT2_OK);
+            CHECK(hios_ext2_read(&volume, 3u, 0u, output, 4u,
+                                 workspace, sizeof(workspace)) ==
+                  HIOS_EXT2_CORRUPT_METADATA);
+        }
+    }
+
+    /* The inode-table extent may not alias either group bitmap. */
+    build_image();
+    put32(fs_block(2u) + 8u, 3u);
+    CHECK(hios_ext2_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
+                          workspace, sizeof(workspace), &volume) ==
+          HIOS_EXT2_CORRUPT_METADATA);
+
+    /* Both the indirect node and the final indirect data block are validated. */
+    {
+        const uint32_t bad_indirect[] = {3u, 11u};
+        for (size_t i = 0u; i < sizeof(bad_indirect) / sizeof(bad_indirect[0]); ++i) {
+            build_image();
+            put32(fs_block(5u) + 512u + 40u + 12u * 4u, bad_indirect[i]);
+            CHECK(hios_ext2_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
+                                  workspace, sizeof(workspace), &volume) == HIOS_EXT2_OK);
+            CHECK(hios_ext2_read(&volume, 5u, 12u * FS_BLOCK_SIZE,
+                                 output, 4u, workspace, sizeof(workspace)) ==
+                  HIOS_EXT2_CORRUPT_METADATA);
+        }
+        build_image();
+        put32(fs_block(9u), 11u); /* valid indirect block points at free block */
+        CHECK(hios_ext2_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
+                              workspace, sizeof(workspace), &volume) == HIOS_EXT2_OK);
+        CHECK(hios_ext2_read(&volume, 5u, 12u * FS_BLOCK_SIZE,
+                             output, 4u, workspace, sizeof(workspace)) ==
+              HIOS_EXT2_CORRUPT_METADATA);
+    }
 
     puts("HIOS_EXT2_TEST_PASS");
     printf("HIOS_EXT2_TEST_CHECKS=%u\n", checks);
