@@ -283,9 +283,11 @@ static int draw_scaled_text(
     const int64_t baseline = (int64_t)top + baseline_offset;
     if (baseline < INT32_MIN || baseline > INT32_MAX)
         return desktop_boot_fail("text_baseline", -1);
+    int32_t final_x = 0;
+    int32_t final_baseline_y = 0;
     const hios_gfx_status_t status = hios_gfx_draw_text(
         surface, font, codepoints, count, x, (int32_t)baseline,
-        color, NULL, NULL);
+        color, &final_x, &final_baseline_y);
     if (status != HIOS_GFX_OK)
         return desktop_boot_fail("text_renderer", (int)status);
     return 0;
