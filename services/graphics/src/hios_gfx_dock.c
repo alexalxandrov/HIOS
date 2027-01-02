@@ -4,6 +4,8 @@
 #include <limits.h>
 #include <string.h>
 
+#define HIOS_GFX_DOCK_ICON_MAX_POINTS 24u
+
 static const hios_gfx_glass_style_t HIOS_GFX_DOCK_GLASS_DARK = {
     .tint = HIOS_GFX_THEME_DOCK_GLASS_TINT,
     .border = HIOS_GFX_THEME_DOCK_GLASS_BORDER,
@@ -305,13 +307,13 @@ static hios_gfx_status_t draw_icon_polygon(
     void *workspace, size_t workspace_bytes)
 {
     if (surface == NULL || local_points == NULL || workspace == NULL ||
-        point_count < 3u || point_count > HIOS_GFX_MAX_PATH_POINTS)
+        point_count < 3u || point_count > HIOS_GFX_DOCK_ICON_MAX_POINTS)
         return HIOS_GFX_BAD_ARGUMENT;
     const size_t required = hios_gfx_polygon_workspace_bytes(point_count);
     if (required == 0u || workspace_bytes < required)
         return HIOS_GFX_BUFFER_TOO_SMALL;
 
-    hios_gfx_point_16_16_t points[HIOS_GFX_MAX_PATH_POINTS];
+    hios_gfx_point_16_16_t points[HIOS_GFX_DOCK_ICON_MAX_POINTS];
     for (size_t i = 0u; i < point_count; ++i) {
         const int64_t x = ((int64_t)tile_x << 16) +
             ((int64_t)local_points[i].x * icon_size * 65536) / 56;
@@ -408,21 +410,18 @@ static hios_gfx_status_t draw_icon(
         }
         return HIOS_GFX_OK;
 
-    case HIOS_GFX_DOCK_ICON_FILES: {
-        const hios_gfx_icon_point_t folder[] = {
-            { 7, 15 }, { 7, 12 }, { 10, 9 }, { 23, 9 },
-            { 29, 14 }, { 46, 14 }, { 49, 17 }, { 49, 42 },
-            { 46, 47 }, { 10, 47 }, { 7, 43 }
-        };
-        status = draw_icon_polygon(
-            surface, tile_x, tile_y, icon_size, folder,
-            sizeof(folder) / sizeof(folder[0]), color,
-            workspace, workspace_bytes);
+    case HIOS_GFX_DOCK_ICON_FILES:
+        status = draw_icon_round_rect(
+            surface, tile_x, tile_y, icon_size,
+            8, 10, 23, 13, 3, color, workspace, workspace_bytes);
+        if (status != HIOS_GFX_OK) return status;
+        status = draw_icon_round_rect(
+            surface, tile_x, tile_y, icon_size,
+            7, 17, 42, 30, 4, color, workspace, workspace_bytes);
         if (status != HIOS_GFX_OK) return status;
         return draw_icon_round_rect(
             surface, tile_x, tile_y, icon_size,
-            14, 32, 28, 3, 1, tile_color, workspace, workspace_bytes);
-    }
+            14, 34, 28, 3, 1, tile_color, workspace, workspace_bytes);
 
     case HIOS_GFX_DOCK_ICON_BROWSER:
         status = draw_icon_ellipse(
@@ -524,7 +523,7 @@ hios_gfx_status_t hios_gfx_dock_render(
     const hios_gfx_dock_style_t *style,
     void *workspace, size_t workspace_bytes)
 {
-    int64_t icon_workspace[HIOS_GFX_MAX_PATH_POINTS];
+    int64_t icon_workspace[HIOS_GFX_DOCK_ICON_MAX_POINTS];
     if (surface == NULL || surface->pixels == NULL ||
         ranges_overlap(surface, sizeof(*surface), dock, sizeof(*dock)) ||
         ranges_overlap(surface, sizeof(*surface), style, sizeof(*style)))
