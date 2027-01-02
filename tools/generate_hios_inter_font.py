@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 #!/usr/bin/env python3
 """Generate bounded HIOS A8 glyph tables from the bundled OFL Inter variable font."""
 from __future__ import annotations
