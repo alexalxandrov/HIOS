@@ -81,7 +81,8 @@ def emit_face(out, symbol: str, prefix: str, font, ascent: int, descent: int):
         f".line_height = {ascent + descent}u"
     )
     out.append("};")
-    out.append(f"const uint16_t {symbol}_ASCENT = {ascent}u;")
+    cap_baseline = -font.getbbox("H", anchor="ls")[1]
+    out.append(f"const uint16_t {symbol}_BASELINE = {cap_baseline}u;")
     out.append("")
 
 
