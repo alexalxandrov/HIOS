@@ -6,6 +6,10 @@ on:
       - feature/software-graphics-core-20261224
     paths:
       - 'services/graphics/**'
+      - 'assets/fonts/**'
+      - 'tools/generate_hios_inter_font.py'
+      - 'tools/requirements-font-generation.txt'
+      - 'tests/c/hios_gfx_font_inter_test.c'
       - 'tests/c/hios_graphics_test.c'
       - 'tests/c/hios_gfx_damage_test.c'
       - 'tests/c/hios_display_service_test.c'
@@ -26,6 +30,10 @@ on:
   pull_request:
     paths:
       - 'services/graphics/**'
+      - 'assets/fonts/**'
+      - 'tools/generate_hios_inter_font.py'
+      - 'tools/requirements-font-generation.txt'
+      - 'tests/c/hios_gfx_font_inter_test.c'
       - 'tests/c/hios_graphics_test.c'
       - 'tests/c/hios_gfx_damage_test.c'
       - 'tests/c/hios_display_service_test.c'
