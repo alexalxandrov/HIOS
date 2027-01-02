@@ -1,3 +1,12 @@
+## 2027-01-02 — inventory reconciliation and ext4 formatter review
+
+- Completed the full immutable-baseline manual read of `services/storage/src/hios_ext4_format.c`: 358 lines, blob `b30d495970bf9d081d068dad53927201745b530a`. Review note: [FS10-EXT4-FORMATTER-COMPLETE-REVIEW-20270102.md](FS10-EXT4-FORMATTER-COMPLETE-REVIEW-20270102.md). Inventory status is `CARRIED FORWARD - COMPLETE WITH FINDINGS` for lines `1-358`.
+- Opened provisional P3 `HIOS-AUDIT-EXT4-FORMAT-001`: formatter argument ranges are not checked for overlap. In particular, UUID/workspace aliasing lets the blank-target preflight overwrite a previously validated UUID before it is written to the filesystem and journal superblocks; output-pointer aliasing can mutate the UUID or device before validation.
+- **Authoritative counts from the checked-in CSV on this audit branch:** 269 inventory rows, of which 64 have full-file PASS-1 coverage (44 `CARRIED FORWARD - COMPLETE`, 6 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 14 `PASS 1 - manual read; no sign-off`) totalling **22,256 lines**; 205 rows remain `NOT REVIEWED`; no partial rows are recorded.
+- **Inventory discrepancy:** several earlier coverage entries state 273 candidates and 67/66 reviewed files. Those totals do not match the current CSV (269 rows, 64 reviewed). The 4-row / 3-file discrepancy is not yet reconciled against the immutable Git tree; use the CSV-derived counts above only as inventory coverage, not as proof the candidate universe is complete. A tree-to-inventory reconciliation remains required.
+- Complete-file PASS-1 coverage is not an audit sign-off. The 6 `COMPLETE WITH FINDINGS` files retain OPEN findings. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
 ## 2027-01-02 — ext2 backend full-file read and OPEN finding
 
 - Completed the full immutable-baseline manual read of `services/storage/src/hios_ext2.c`: 669 lines, exact blob `0ce66eddd0a706192b14ec6bb668dde8d443fe88`. Inventory status is `CARRIED FORWARD - COMPLETE WITH FINDINGS` for lines `1-669`.
