@@ -477,7 +477,12 @@ jobs:
           DESKTOP_PNG="$OUT/ovmf-desktop.png"
           FILES_PPM="$OUT/ovmf-files-window.ppm"
           FILES_PNG="$OUT/ovmf-files-window.png"
-          rm -f "$HMP_SOCKET" "$DESKTOP_PPM" "$DESKTOP_PNG" "$FILES_PPM" "$FILES_PNG"
+          CONTROL_PPM="$OUT/ovmf-control-center.ppm"
+          CONTROL_PNG="$OUT/ovmf-control-center.png"
+          LAUNCHER_PPM="$OUT/ovmf-launcher.ppm"
+          LAUNCHER_PNG="$OUT/ovmf-launcher.png"
+          rm -f "$HMP_SOCKET" "$DESKTOP_PPM" "$DESKTOP_PNG" "$FILES_PPM" "$FILES_PNG" \
+            "$CONTROL_PPM" "$CONTROL_PNG" "$LAUNCHER_PPM" "$LAUNCHER_PNG"
           : > "$SERIAL"
           : > "$DEBUG"
           : > "$QEMU_LOG"
@@ -541,6 +546,10 @@ jobs:
           desktop_png = output_dir / "ovmf-desktop.png"
           files_ppm = output_dir / "ovmf-files-window.ppm"
           files_png = output_dir / "ovmf-files-window.png"
+          control_ppm = output_dir / "ovmf-control-center.ppm"
+          control_png = output_dir / "ovmf-control-center.png"
+          launcher_ppm = output_dir / "ovmf-launcher.ppm"
+          launcher_png = output_dir / "ovmf-launcher.png"
           monitor = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
           monitor.settimeout(2.0)
           deadline = time.monotonic() + 10.0
