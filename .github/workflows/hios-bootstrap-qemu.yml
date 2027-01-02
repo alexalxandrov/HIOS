@@ -1016,7 +1016,13 @@ jobs:
               exit 1
             fi
           done
-          echo "Live VFS TCB fault was routed to Bootstrap and fail-closed teardown reclaimed VFS/FS/Block/client services." >> "$GITHUB_STEP_SUMMARY"
+          crash_event_count="$(grep -a -F -c 'HIOS_VFS_SERVICE_CRASH_EVENT_PASS' "$vfs_crash_log" || true)"
+          if [[ "$crash_event_count" != "1" ]]; then
+            echo "VFS fault injection must affect exactly one service incarnation; observed $crash_event_count events"
+            cat "$vfs_crash_log"
+            exit 1
+          fi
+          echo "Live VFS TCB fault was routed once; replacement generation completed normal STOP/unmount and incarnation advance." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload build and QEMU evidence
         if: always()
