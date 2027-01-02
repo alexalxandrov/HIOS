@@ -611,6 +611,7 @@ hios_gfx_status_t hios_gfx_launcher_render(
         font, search_placeholder, placeholder_length);
     const int has_search_text =
         launcher->query_length != 0u || placeholder_available;
+    int32_t final_x = 0, final_y = 0;
     if (has_search_text) {
         const uint32_t *search_text = launcher->query_length != 0u
             ? launcher->query : search_placeholder;
@@ -618,7 +619,6 @@ hios_gfx_status_t hios_gfx_launcher_render(
             ? launcher->query_length : placeholder_length;
         const uint32_t search_color = launcher->query_length != 0u
             ? style->label_color : style->detail_color;
-        int32_t final_x = 0, final_y = 0;
         status = hios_gfx_draw_text(
             surface, font, search_text, search_length,
             layout.search_x + 40, layout.search_y + style->label_baseline,
