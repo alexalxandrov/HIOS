@@ -5833,15 +5833,16 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     static hios_pm_manager_t vfs_pm_manager;
     static hios_pm_vfs_binding_table_t vfs_pm_bindings;
     static bool vfs_pm_bindings_initialized;
+#if HIOS_FAULT_INJECT_VFS_CRASH_AFTER_QUIESCED
     static bool vfs_restart_previous_valid;
     static uint64_t vfs_restart_previous_incarnation;
     static uint64_t vfs_restart_previous_badges[2];
     static uint64_t vfs_restart_previous_sessions[2];
     static uint32_t vfs_restart_previous_pages[2];
-    static uint64_t vfs_restart_last_incarnation;
     static uint64_t vfs_restart_last_badges[2];
     static uint64_t vfs_restart_last_sessions[2];
     static uint32_t vfs_restart_last_pages[2];
+#endif
     hios_pm_app_manifest_t vfs_pm_apps[2];
     const uint32_t vfs_read_only_rights =
         HIOS_PM_VFS_RIGHT_STAT | HIOS_PM_VFS_RIGHT_OPEN |
@@ -6738,12 +6739,14 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             puts("HIOS_PM_VFS_ERROR binding_incarnation_mismatch");
             HIOS_SERVICE_FAIL_CLEANUP();
         }
+#if HIOS_FAULT_INJECT_VFS_CRASH_AFTER_QUIESCED
         vfs_restart_last_badges[instance] = vfs_client_badges[instance];
         vfs_restart_last_sessions[instance] = vfs_client_sessions[instance];
         vfs_restart_last_pages[instance] = vfs_client_page_indices[instance];
+#endif
     }
     hios_fault_injection_pm_vfs_scope = false;
-    vfs_restart_last_incarnation = vfs_pm_incarnation;
+#if HIOS_FAULT_INJECT_VFS_CRASH_AFTER_QUIESCED
     if (vfs_restart_previous_valid) {
         if (vfs_pm_incarnation != vfs_restart_previous_incarnation + 1u) {
             puts("HIOS_PM_VFS_ERROR restart_incarnation_not_advanced");
@@ -6766,6 +6769,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                vfs_restart_previous_incarnation, vfs_pm_incarnation);
         vfs_restart_previous_valid = false;
     }
+#endif
     if (vfs_client_mounts[0] == 0u ||
         vfs_client_mounts[0] != vfs_client_mounts[1]) {
         puts("HIOS_VFS_SERVICE_ERROR root_dynamic_join_failed");
