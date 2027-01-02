@@ -623,11 +623,6 @@ jobs:
           issue("mouse_button 1")
           issue("mouse_button 0")
 
-          monitor.close()
-          monitor_text = "".join(transcript)
-          Path(log_path).write_text(monitor_text)
-          if "Error:" in monitor_text:
-              raise SystemExit("QEMU HMP rejected a PS/2 mouse/keyboard input command")
           if "HIOS_APP_PREVIEW_OPEN app_id=1001 dock_id=2 backend=live-vfs-file-manager" not in Path(serial_path).read_text(errors="replace"):
               raise SystemExit("QEMU PS/2 click did not open the live VFS File Manager surface")
           issue("screendump " + str(files_ppm))
@@ -642,6 +637,11 @@ jobs:
               files_size = image.size
               image.convert("RGB").save(files_png, format="PNG")
           print("HIOS_OVMF_FILES_SCREENSHOT size=%dx%d" % files_size)
+          monitor.close()
+          monitor_text = "".join(transcript)
+          Path(log_path).write_text(monitor_text)
+          if "Error:" in monitor_text:
+              raise SystemExit("QEMU HMP rejected a PS/2 mouse/keyboard input command")
           print("QEMU HMP selected PS/2 Mouse #%s, injected keyboard A, pointer motion/left-click, and clicked the Files Dock icon." % mouse.group(1))
           PY
 
