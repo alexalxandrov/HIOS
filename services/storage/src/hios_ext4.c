@@ -856,6 +856,13 @@ hios_ext4_status_t hios_ext4_audit(
     return HIOS_EXT4_OK;
 }
 
+static hios_ext4_status_t inode_bitmap_is_set(
+    const hios_ext4_volume_t *volume,
+    uint32_t inode_number,
+    void *workspace,
+    size_t workspace_bytes,
+    int *is_set);
+
 hios_ext4_status_t hios_ext4_inode_read(
     const hios_ext4_volume_t *volume,
     uint32_t inode_number,
@@ -871,6 +878,13 @@ hios_ext4_status_t hios_ext4_inode_read(
         return HIOS_EXT4_BUFFER_TOO_SMALL;
     if (inode_number == 0u || inode_number > volume->inode_count)
         return HIOS_EXT4_OUT_OF_RANGE;
+
+    int inode_allocated = 0;
+    status = inode_bitmap_is_set(volume, inode_number,
+                                 workspace, workspace_bytes,
+                                 &inode_allocated);
+    if (status != HIOS_EXT4_OK) return status;
+    if (!inode_allocated) return HIOS_EXT4_CORRUPT_METADATA;
 
     const uint64_t zero_based = (uint64_t)inode_number - 1u;
     const uint32_t group = (uint32_t)(zero_based / volume->inodes_per_group);
@@ -1193,7 +1207,7 @@ static hios_ext4_status_t extent_map_block(
     return HIOS_EXT4_CORRUPT_METADATA;
 }
 
-static hios_ext4_status_t read_inode_bytes(
+static hios_ext4_status_t read_inode_bytes_with_policy(
     const hios_ext4_volume_t *volume,
     const hios_ext4_inode_t *inode,
     uint64_t offset,
@@ -1201,7 +1215,8 @@ static hios_ext4_status_t read_inode_bytes(
     size_t length,
     size_t *bytes_read,
     void *workspace,
-    size_t workspace_bytes)
+    size_t workspace_bytes,
+    int validate_data_allocation)
 {
     if (bytes_read == NULL) return HIOS_EXT4_BAD_ARGUMENT;
     *bytes_read = 0u;
@@ -1218,26 +1233,56 @@ static hios_ext4_status_t read_inode_bytes(
 
     uint8_t *scratch = (uint8_t *)workspace + volume->block_size;
     uint8_t *output = destination;
+    const uint64_t logical_limit =
+        ceil_div_u64(inode->size, volume->block_size);
     size_t completed = 0u;
     while (completed < length) {
         const uint64_t position = offset + completed;
         const uint64_t logical64 = position / volume->block_size;
-        if (logical64 > UINT32_MAX) return HIOS_EXT4_OUT_OF_RANGE;
+        if (logical64 > UINT32_MAX || logical64 >= logical_limit)
+            return HIOS_EXT4_OUT_OF_RANGE;
         const uint32_t logical = (uint32_t)logical64;
         const size_t within = (size_t)(position % volume->block_size);
         size_t chunk = volume->block_size - within;
         if (chunk > length - completed) chunk = length - completed;
 
+        /*
+         * The second workspace block is used first as the extent validator's
+         * bitmap scratch and then as the data-read buffer. Reset the validator
+         * for each logical block because the data read overwrites that bitmap.
+         */
+        hios_ext4_journal_block_validator_t validator;
+        memset(&validator, 0, sizeof(validator));
         uint32_t physical = 0u;
         int is_hole = 1;
-        status = extent_map_block(volume, inode->extent_root, logical,
-                                  workspace, volume->block_size,
-                                  NULL, 0u, 0u, NULL,
-                                  &physical, &is_hole);
+        if (validate_data_allocation != 0) {
+            status = extent_map_block(
+                volume, inode->extent_root, logical,
+                workspace, volume->block_size,
+                scratch, volume->block_size,
+                logical_limit, &validator, &physical, &is_hole);
+        } else {
+            /*
+             * The journal reader's extent map was fully validated when the
+             * reader opened. During a write transaction the bitmap and group
+             * descriptor are deliberately checkpointed in separate writes;
+             * consulting those live summaries between checkpoint records
+             * would reject the transaction's own intermediate state.
+             */
+            status = extent_map_block(
+                volume, inode->extent_root, logical,
+                workspace, volume->block_size,
+                NULL, 0u, 0u, NULL, &physical, &is_hole);
+        }
         if (status != HIOS_EXT4_OK) return status;
         if (is_hole) {
             memset(output + completed, 0, chunk);
         } else {
+            if (validate_data_allocation != 0) {
+                status = journal_validate_physical_block(
+                    volume, physical, scratch, volume->block_size, &validator);
+                if (status != HIOS_EXT4_OK) return status;
+            }
             status = read_fs_block(volume, physical, scratch, volume->block_size);
             if (status != HIOS_EXT4_OK) return status;
             memcpy(output + completed, scratch + within, chunk);
@@ -1246,6 +1291,21 @@ static hios_ext4_status_t read_inode_bytes(
         *bytes_read = completed;
     }
     return HIOS_EXT4_OK;
+}
+
+static hios_ext4_status_t read_inode_bytes(
+    const hios_ext4_volume_t *volume,
+    const hios_ext4_inode_t *inode,
+    uint64_t offset,
+    void *destination,
+    size_t length,
+    size_t *bytes_read,
+    void *workspace,
+    size_t workspace_bytes)
+{
+    return read_inode_bytes_with_policy(
+        volume, inode, offset, destination, length, bytes_read,
+        workspace, workspace_bytes, 1);
 }
 
 static hios_ext4_status_t inode_bitmap_is_set(
@@ -1606,10 +1666,16 @@ int hios_ext4_journal_reader_read_block(
 
     const uint64_t offset = (uint64_t)journal_block * block_size;
     size_t bytes_read = 0u;
-    const hios_ext4_status_t status = read_inode_bytes(
+    /*
+     * The journal inode's complete extent map was validated at reader-open.
+     * The writer may mutate ordinary filesystem allocation metadata while
+     * checkpointing this journal; do not revalidate that changing bitmap for
+     * every journal payload read.
+     */
+    const hios_ext4_status_t status = read_inode_bytes_with_policy(
         &reader->volume, &reader->inode, offset,
         destination, destination_bytes, &bytes_read,
-        reader->workspace, reader->workspace_bytes);
+        reader->workspace, reader->workspace_bytes, 0);
     return status == HIOS_EXT4_OK && bytes_read == block_size ? 0 : -1;
 }
 

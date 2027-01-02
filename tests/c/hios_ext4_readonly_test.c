@@ -471,6 +471,76 @@ static int test_rejects_bad_extent_metadata(void)
     return 0;
 }
 
+static int test_ordinary_inode_and_extent_allocation_enforced(void)
+{
+    hios_block_device_t device = make_device();
+    hios_ext4_volume_t volume;
+    hios_ext4_inode_t inode;
+    char output[16];
+    size_t bytes_read = 99u;
+    uint8_t *file_inode;
+    uint8_t *super;
+    uint8_t *group_desc;
+    uint8_t *inode_bitmap;
+
+    /* An inode with a clear allocation bit must not be returned as live. */
+    build_image();
+    super = disk + (size_t)PARTITION_START * DEVICE_BLOCK_SIZE + 1024u;
+    group_desc = fs_block(2u);
+    inode_bitmap = fs_block(4u);
+    inode_bitmap[0] &= (uint8_t)~(1u << 2u); /* inode 3 is free */
+    put32(super + 0x10u, 4u);
+    put16(group_desc + 14u, 4u);
+    CHECK(hios_ext4_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
+                          workspace, sizeof(workspace), &volume) == HIOS_EXT4_OK);
+    CHECK(hios_ext4_inode_read(&volume, 3u, workspace, sizeof(workspace),
+                               &inode) == HIOS_EXT4_CORRUPT_METADATA);
+    bytes_read = 99u;
+    CHECK(hios_ext4_read(&volume, 3u, 0u, output, 4u, &bytes_read,
+                         workspace, sizeof(workspace)) ==
+          HIOS_EXT4_CORRUPT_METADATA);
+    CHECK(bytes_read == 0u);
+
+    /*
+     * Ordinary file extents must be allocated data blocks, not the primary
+     * superblock, primary GDT, inode table or an unallocated/free block.
+     */
+    const uint32_t forbidden_targets[] = {1u, 2u, 3u, 4u, 5u, 16u};
+    for (size_t i = 0u;
+         i < sizeof(forbidden_targets) / sizeof(forbidden_targets[0]); ++i) {
+        build_image();
+        file_inode = fs_block(5u) + 256u; /* inode 3 */
+        make_extent_leaf(file_inode + 40u, 0u, 1u, forbidden_targets[i]);
+        CHECK(hios_ext4_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
+                              workspace, sizeof(workspace), &volume) ==
+              HIOS_EXT4_OK);
+        memset(output, 0xa5, sizeof(output));
+        bytes_read = 99u;
+        CHECK(hios_ext4_read(&volume, 3u, 0u, output, 4u, &bytes_read,
+                             workspace, sizeof(workspace)) ==
+              HIOS_EXT4_CORRUPT_METADATA);
+        CHECK(bytes_read == 0u);
+    }
+
+    /*
+     * External extent-index nodes are untrusted physical references too.
+     * Point inode 5 at a syntactically valid index node in a free block.
+     */
+    build_image();
+    file_inode = fs_block(5u) + 512u; /* inode 5 */
+    put32(file_inode + 56u, 16u);
+    memcpy(fs_block(16u), fs_block(12u), FS_BLOCK_SIZE);
+    CHECK(hios_ext4_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
+                          workspace, sizeof(workspace), &volume) == HIOS_EXT4_OK);
+    memset(output, 0xa5, sizeof(output));
+    bytes_read = 99u;
+    CHECK(hios_ext4_read(&volume, 5u, 0u, output, 4u, &bytes_read,
+                         workspace, sizeof(workspace)) ==
+          HIOS_EXT4_CORRUPT_METADATA);
+    CHECK(bytes_read == 0u);
+    return 0;
+}
+
 static int test_linear_directory_iteration_and_lookup(void)
 {
     hios_block_device_t device = make_device();
@@ -1845,6 +1915,7 @@ int main(void)
         test_sparse_extents() != 0 ||
         test_external_extent_tree() != 0 ||
         test_rejects_bad_extent_metadata() != 0 ||
+        test_ordinary_inode_and_extent_allocation_enforced() != 0 ||
         test_linear_directory_iteration_and_lookup() != 0 ||
         test_rejects_malformed_directory_entries() != 0 ||
         test_group_bitmap_audit() != 0 ||
