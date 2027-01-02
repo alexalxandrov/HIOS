@@ -116,7 +116,7 @@ bootstrap/src/main.c,436648,9510,4a839d62f2e57f07312b64bb8b1f6eb4aada20ac,CARRIE
 "services/input/src/hios_input_i2c_dw.c",20835,,3d5af4c474d87a4259ce257d93d1daeded632da6,NOT REVIEWED,"","","",""
 "services/input/src/hios_input_i2c_hid_touch.c",14406,398,aa9d417eec36e6a17ea8c9ccc725b348c12feef4,CARRIED FORWARD - COMPLETE,"1-398","ChatGPT GPT-6","2026-12-30","39baddd5285347d0528154bbf57c82c2f459ec24"
 "services/input/src/hios_input_i2c_hid_transport.c",6931,201,00d399a7ad1d25049f658064241a2477da0d3d7d,CARRIED FORWARD - COMPLETE,"1-201","ChatGPT GPT-6","2026-12-30","39baddd5285347d0528154bbf57c82c2f459ec24"
-"services/input/src/hios_input_i2c_hid.c",22317,570,5f59e14c100a8fba055ddd1b2128afa8080af257,CARRIED FORWARD - PARTIAL,"105-570","ChatGPT GPT-6","2026-12-30","39baddd5285347d0528154bbf57c82c2f459ec24"
+"services/input/src/hios_input_i2c_hid.c",22317,570,5f59e14c100a8fba055ddd1b2128afa8080af257,CARRIED FORWARD - COMPLETE,"1-570","ChatGPT GPT-6","2027-01-02","39baddd5285347d0528154bbf57c82c2f459ec24"
 "services/input/src/hios_input_i8042.c",14036,365,7eb97083471cb2414006c30fbcf12df835f5984e,CARRIED FORWARD - COMPLETE,"1-365","ChatGPT GPT-6","2026-12-30","39baddd5285347d0528154bbf57c82c2f459ec24"
 "services/input/src/hios_input_ps2.c",13247,352,66276ee834b9ea3ad431bbeac198a4b8a8020f8b,CARRIED FORWARD - COMPLETE,"1-352","ChatGPT GPT-6","2026-12-30","39baddd5285347d0528154bbf57c82c2f459ec24"
 "services/input/src/hios_input.c",11803,320,2fb26a777083fc942f27ad7b1e5d1d700e90b4a5,CARRIED FORWARD - COMPLETE,"1-320","ChatGPT GPT-6","2026-12-30","39baddd5285347d0528154bbf57c82c2f459ec24"
