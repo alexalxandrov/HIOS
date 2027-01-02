@@ -1269,6 +1269,10 @@ static int redraw_desktop(void)
             return desktop_boot_fail("input_redraw_lost_color", -1);
         input_redraw_color_verified = 1;
     }
+    printf("HIOS_DESKTOP_FRAME_PRESENTED redraw=%u launcher=%u control_center=%u active_app=%u pointer=%d,%d\\n",
+           full_frame_redraw_count, (unsigned)launcher.open,
+           (unsigned)control_center.open, (unsigned)boot_active_app_id,
+           pointer_x, pointer_y);
     return 0;
 }
 
