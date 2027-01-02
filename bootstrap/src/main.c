@@ -5516,8 +5516,9 @@ static void fail_closed_service_cleanup(
         }
         seL4_Yield();
     }
-    printf("HIOS_SERVICE_FAIL_CLOSED_SERVICES_RECLAIMED vfs=1 client=1 server=1 fs=1 block=%u\n",
-           block != NULL ? 1u : 0u);
+    printf("HIOS_SERVICE_FAIL_CLOSED_SERVICES_RECLAIMED vfs=1 client=1 server=1 fs=%u block=%u\n",
+           fs != NULL && fs->journal_ready ? 1u : 0u,
+           block != NULL && block->journal_ready ? 1u : 0u);
     for (;;) {
         if (seL4_CNode_Revoke(seL4_CapInitThreadCNode,
                               endpoint_source_slot, seL4_WordBits) == seL4_NoError) break;
@@ -5831,6 +5832,16 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     static hios_pm_registry_t vfs_pm_registry;
     static hios_pm_manager_t vfs_pm_manager;
     static hios_pm_vfs_binding_table_t vfs_pm_bindings;
+    static bool vfs_pm_bindings_initialized;
+    static bool vfs_restart_previous_valid;
+    static uint64_t vfs_restart_previous_incarnation;
+    static uint64_t vfs_restart_previous_badges[2];
+    static uint64_t vfs_restart_previous_sessions[2];
+    static uint32_t vfs_restart_previous_pages[2];
+    static uint64_t vfs_restart_last_incarnation;
+    static uint64_t vfs_restart_last_badges[2];
+    static uint64_t vfs_restart_last_sessions[2];
+    static uint32_t vfs_restart_last_pages[2];
     hios_pm_app_manifest_t vfs_pm_apps[2];
     const uint32_t vfs_read_only_rights =
         HIOS_PM_VFS_RIGHT_STAT | HIOS_PM_VFS_RIGHT_OPEN |
@@ -5865,12 +5876,25 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
         vfs_pm_apps[i].resource_quota[HIOS_RESOURCE_NOTIFICATIONS] = 1u;
     }
     if (hios_pm_registry_init(&vfs_pm_registry, vfs_pm_apps, 2u) != HIOS_PM_OK ||
-        hios_pm_manager_init(&vfs_pm_manager, &vfs_pm_registry) != HIOS_PM_OK ||
-        hios_pm_vfs_binding_table_init(&vfs_pm_bindings) !=
-            HIOS_PM_VFS_BINDING_OK) {
+        hios_pm_manager_init(&vfs_pm_manager, &vfs_pm_registry) != HIOS_PM_OK) {
         puts("HIOS_PM_VFS_ERROR trusted_catalog_or_binding_init");
         return -1;
     }
+    if (!vfs_pm_bindings_initialized) {
+        if (hios_pm_vfs_binding_table_init(&vfs_pm_bindings) !=
+                HIOS_PM_VFS_BINDING_OK) {
+            puts("HIOS_PM_VFS_ERROR binding_table_init");
+            return -1;
+        }
+        vfs_pm_bindings_initialized = true;
+    }
+    const uint64_t vfs_pm_incarnation = vfs_pm_bindings.service_incarnation;
+    if (vfs_pm_incarnation == 0u) {
+        puts("HIOS_PM_VFS_ERROR invalid_service_incarnation");
+        return -1;
+    }
+    printf("HIOS_PM_VFS_SERVICE_INCARNATION_START incarnation=%" PRIu64 "\n",
+           vfs_pm_incarnation);
     uint64_t vfs_pm_instance_ids[2] = {0u, 0u};
     uint64_t vfs_pm_generations[2] = {0u, 0u};
     const hios_resource_word_t vfs_pm_resource_amounts[HIOS_RESOURCE_KIND_COUNT] = {
@@ -6706,8 +6730,42 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
                    instance, attach_status);
             HIOS_SERVICE_FAIL_CLEANUP();
         }
+        hios_pm_vfs_binding_record_t binding_record = {0};
+        if (hios_pm_vfs_binding_query(&vfs_pm_bindings,
+                vfs_pm_binding_handles[instance], &binding_record) !=
+                HIOS_PM_VFS_BINDING_OK ||
+            binding_record.vfs_incarnation != vfs_pm_incarnation) {
+            puts("HIOS_PM_VFS_ERROR binding_incarnation_mismatch");
+            HIOS_SERVICE_FAIL_CLEANUP();
+        }
+        vfs_restart_last_badges[instance] = vfs_client_badges[instance];
+        vfs_restart_last_sessions[instance] = vfs_client_sessions[instance];
+        vfs_restart_last_pages[instance] = vfs_client_page_indices[instance];
     }
     hios_fault_injection_pm_vfs_scope = false;
+    vfs_restart_last_incarnation = vfs_pm_incarnation;
+    if (vfs_restart_previous_valid) {
+        if (vfs_pm_incarnation != vfs_restart_previous_incarnation + 1u) {
+            puts("HIOS_PM_VFS_ERROR restart_incarnation_not_advanced");
+            HIOS_SERVICE_FAIL_CLEANUP();
+        }
+        for (size_t instance = 0u; instance < 2u; ++instance) {
+            if (vfs_client_badges[instance] !=
+                    vfs_restart_previous_badges[instance] ||
+                vfs_client_page_indices[instance] !=
+                    vfs_restart_previous_pages[instance] ||
+                vfs_client_sessions[instance] ==
+                    vfs_restart_previous_sessions[instance]) {
+                puts("HIOS_PM_VFS_ERROR restart_identity_or_session_fence");
+                HIOS_SERVICE_FAIL_CLEANUP();
+            }
+        }
+        printf("HIOS_PM_VFS_LIVE_SESSION_RESTART_PASS old_incarnation=%" PRIu64
+               " new_incarnation=%" PRIu64
+               " badges_reused=2 page_slots_reused=2 session_tokens_rotated=2\n",
+               vfs_restart_previous_incarnation, vfs_pm_incarnation);
+        vfs_restart_previous_valid = false;
+    }
     if (vfs_client_mounts[0] == 0u ||
         vfs_client_mounts[0] != vfs_client_mounts[1]) {
         puts("HIOS_VFS_SERVICE_ERROR root_dynamic_join_failed");
@@ -7510,12 +7568,17 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     }
     puts("HIOS_PM_VFS_QUIESCED instances=2 kernel_suspend=1 binding_quiesced=1");
 #if HIOS_FAULT_INJECT_VFS_CRASH_AFTER_QUIESCED
-    if (block_grant == NULL) {
-        puts("HIOS_VFS_SERVICE_CRASH_INJECTION_SKIPPED reason=no_backend_service");
-    } else {
-        puts("HIOS_VFS_SERVICE_CRASH_INJECTION_BEGIN clients_quiesced=1 active_sessions=2");
+    if (expect_private_fault && block_grant == NULL) {
+        puts("HIOS_VFS_SERVICE_CRASH_INJECTION_BEGIN clients_quiesced=1 active_sessions=2 backend_service=0");
+        for (size_t instance = 0u; instance < 2u; ++instance) {
+            vfs_restart_previous_badges[instance] = vfs_restart_last_badges[instance];
+            vfs_restart_previous_sessions[instance] = vfs_restart_last_sessions[instance];
+            vfs_restart_previous_pages[instance] = vfs_restart_last_pages[instance];
+        }
+        vfs_restart_previous_incarnation = vfs_pm_incarnation;
+        vfs_restart_previous_valid = true;
         seL4_Send(vfs_endpoint, seL4_MessageInfo_new(
-            HIOS_VFS_RPC_ENDPOINT_ROOT_CRASH_LABEL, 0u, 0u, 0u));
+            HIOS_VFS_RPC_ENDPOINT_ROOT_STOP_LABEL, 0u, 0u, 0u));
         bool vfs_fault_received = false;
         for (unsigned poll = 0u; poll < 100000u; ++poll) {
             seL4_Word fault_badge = 0u;
@@ -7542,7 +7605,7 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             }
             printf("HIOS_VFS_SERVICE_CRASH_EVENT_PASS fault_badge=0x%" PRIxPTR
                    " fault_ip_rx=1 fault_address=0x%" PRIxPTR
-                   " clients_quiesced=1 active_sessions=2 backend_service=1\n",
+                   " clients_quiesced=1 active_sessions=2 backend_service=0\n",
                    (uintptr_t)fault_badge, (uintptr_t)fault_address);
             vfs_fault_received = true;
             break;
@@ -7551,8 +7614,169 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
             puts("HIOS_VFS_SERVICE_CRASH_ERROR fault_event_timeout");
             HIOS_SERVICE_FAIL_CLEANUP();
         }
-        puts("HIOS_VFS_SERVICE_CRASH_FAIL_CLOSED_BEGIN vfs_tcb=1 fs_backend_tcb=1 block_tcb=1 clients=2");
-        HIOS_SERVICE_FAIL_CLEANUP();
+
+        if (hios_supervisor_transition(&vfs_state, HIOS_SUPERVISOR_FAULTED) != 0 ||
+            hios_supervisor_runtime_transition(supervisor_request_endpoint,
+                supervisor_reply_endpoint, HIOS_SUPERVISOR_SERVICE_VFS_ID,
+                service_generation, HIOS_SUPERVISOR_STATE_FAULTED) != 0 ||
+            hios_supervisor_publish_event(supervisor_request_endpoint,
+                supervisor_reply_endpoint, HIOS_SUPERVISOR_SERVICE_VFS_ID,
+                service_generation, HIOS_SUPERVISOR_EVENT_FAULTED,
+                HIOS_SUPERVISOR_STATE_FAULTED, NULL) != 0 ||
+            hios_supervisor_transition(server_state, HIOS_SUPERVISOR_STOPPING) != 0 ||
+            hios_supervisor_runtime_transition(supervisor_request_endpoint,
+                supervisor_reply_endpoint, HIOS_SUPERVISOR_SERVICE_SERVER_ID,
+                server_state->generation, HIOS_SUPERVISOR_STATE_STOPPING) != 0 ||
+            hios_supervisor_publish_event(supervisor_request_endpoint,
+                supervisor_reply_endpoint, HIOS_SUPERVISOR_SERVICE_SERVER_ID,
+                server_state->generation, HIOS_SUPERVISOR_EVENT_STOPPING,
+                HIOS_SUPERVISOR_STATE_STOPPING, NULL) != 0 ||
+            hios_supervisor_transition(client_state, HIOS_SUPERVISOR_STOPPING) != 0 ||
+            hios_supervisor_runtime_transition(supervisor_request_endpoint,
+                supervisor_reply_endpoint, HIOS_SUPERVISOR_SERVICE_CLIENT_ID,
+                client_state->generation, HIOS_SUPERVISOR_STATE_STOPPING) != 0 ||
+            hios_supervisor_publish_event(supervisor_request_endpoint,
+                supervisor_reply_endpoint, HIOS_SUPERVISOR_SERVICE_CLIENT_ID,
+                client_state->generation, HIOS_SUPERVISOR_EVENT_STOPPING,
+                HIOS_SUPERVISOR_STATE_STOPPING, NULL) != 0 ||
+            hios_supervisor_transition(&vfs_state, HIOS_SUPERVISOR_STOPPING) != 0 ||
+            hios_supervisor_runtime_transition(supervisor_request_endpoint,
+                supervisor_reply_endpoint, HIOS_SUPERVISOR_SERVICE_VFS_ID,
+                service_generation, HIOS_SUPERVISOR_STATE_STOPPING) != 0 ||
+            hios_supervisor_publish_event(supervisor_request_endpoint,
+                supervisor_reply_endpoint, HIOS_SUPERVISOR_SERVICE_VFS_ID,
+                service_generation, HIOS_SUPERVISOR_EVENT_STOPPING,
+                HIOS_SUPERVISOR_STATE_STOPPING, NULL) != 0) {
+            puts("HIOS_VFS_SERVICE_CRASH_ERROR supervisor_fault_retirement");
+            HIOS_SERVICE_FAIL_CLEANUP();
+        }
+
+        puts("HIOS_VFS_SERVICE_CRASH_FAIL_CLOSED_BEGIN vfs_tcb=1 fs_backend_tcb=0 block_tcb=0 clients=2");
+        fail_closed_service_cleanup(&vfs, &client, &server, &fs, block_context,
+                                    endpoint_source_slot, control_source.cap);
+
+        if (hios_supervisor_transition(server_state, HIOS_SUPERVISOR_STOPPED) != 0 ||
+            hios_supervisor_runtime_transition(supervisor_request_endpoint,
+                supervisor_reply_endpoint, HIOS_SUPERVISOR_SERVICE_SERVER_ID,
+                server_state->generation, HIOS_SUPERVISOR_STATE_STOPPED) != 0 ||
+            hios_supervisor_publish_event(supervisor_request_endpoint,
+                supervisor_reply_endpoint, HIOS_SUPERVISOR_SERVICE_SERVER_ID,
+                server_state->generation, HIOS_SUPERVISOR_EVENT_STOPPED,
+                HIOS_SUPERVISOR_STATE_STOPPED, NULL) != 0 ||
+            hios_supervisor_runtime_unregister(supervisor_request_endpoint,
+                supervisor_reply_endpoint, HIOS_SUPERVISOR_SERVICE_SERVER_ID,
+                server_state->generation) != 0 ||
+            hios_supervisor_transition(client_state, HIOS_SUPERVISOR_STOPPED) != 0 ||
+            hios_supervisor_runtime_transition(supervisor_request_endpoint,
+                supervisor_reply_endpoint, HIOS_SUPERVISOR_SERVICE_CLIENT_ID,
+                client_state->generation, HIOS_SUPERVISOR_STATE_STOPPED) != 0 ||
+            hios_supervisor_publish_event(supervisor_request_endpoint,
+                supervisor_reply_endpoint, HIOS_SUPERVISOR_SERVICE_CLIENT_ID,
+                client_state->generation, HIOS_SUPERVISOR_EVENT_STOPPED,
+                HIOS_SUPERVISOR_STATE_STOPPED, NULL) != 0 ||
+            hios_supervisor_runtime_unregister(supervisor_request_endpoint,
+                supervisor_reply_endpoint, HIOS_SUPERVISOR_SERVICE_CLIENT_ID,
+                client_state->generation) != 0 ||
+            hios_supervisor_transition(&vfs_state, HIOS_SUPERVISOR_STOPPED) != 0 ||
+            hios_supervisor_runtime_transition(supervisor_request_endpoint,
+                supervisor_reply_endpoint, HIOS_SUPERVISOR_SERVICE_VFS_ID,
+                service_generation, HIOS_SUPERVISOR_STATE_STOPPED) != 0 ||
+            hios_supervisor_publish_event(supervisor_request_endpoint,
+                supervisor_reply_endpoint, HIOS_SUPERVISOR_SERVICE_VFS_ID,
+                service_generation, HIOS_SUPERVISOR_EVENT_STOPPED,
+                HIOS_SUPERVISOR_STATE_STOPPED, NULL) != 0 ||
+            hios_supervisor_runtime_unregister(supervisor_request_endpoint,
+                supervisor_reply_endpoint, HIOS_SUPERVISOR_SERVICE_VFS_ID,
+                service_generation) != 0) {
+            puts("HIOS_VFS_SERVICE_CRASH_ERROR supervisor_unregister_after_cleanup");
+            return -1;
+        }
+
+        for (size_t instance = 0u; instance < 2u; ++instance) {
+            if (hios_pm_vfs_binding_confirm_service_dead(
+                    &vfs_pm_bindings, vfs_pm_binding_handles[instance]) !=
+                    HIOS_PM_VFS_BINDING_OK ||
+                hios_pm_vfs_binding_confirm_endpoint_revoked(
+                    &vfs_pm_bindings, vfs_pm_binding_handles[instance]) !=
+                    HIOS_PM_VFS_BINDING_OK ||
+                hios_pm_vfs_binding_confirm_page_unmapped(
+                    &vfs_pm_bindings, vfs_pm_binding_handles[instance]) !=
+                    HIOS_PM_VFS_BINDING_OK ||
+                hios_pm_vfs_binding_release(
+                    &vfs_pm_bindings, vfs_pm_binding_handles[instance]) !=
+                    HIOS_PM_VFS_BINDING_OK ||
+                hios_pm_manager_transition(&vfs_pm_manager,
+                    vfs_pm_instance_ids[instance], vfs_pm_generations[instance],
+                    HIOS_PM_PROCESS_REVOKED, 0) != HIOS_PM_OK) {
+                puts("HIOS_PM_VFS_ERROR service_death_binding_retirement");
+                return -1;
+            }
+            hios_pm_process_record_t process = {0};
+            if (hios_pm_manager_query(&vfs_pm_manager,
+                    vfs_pm_instance_ids[instance], vfs_pm_generations[instance],
+                    &process) != HIOS_PM_OK) {
+                puts("HIOS_PM_VFS_ERROR service_death_resource_query");
+                return -1;
+            }
+            for (size_t kind = 0u; kind < HIOS_RESOURCE_KIND_COUNT; ++kind) {
+                if (process.resource_used[kind] == 0u) continue;
+                if (hios_pm_manager_release_resource(&vfs_pm_manager,
+                        vfs_pm_instance_ids[instance],
+                        vfs_pm_generations[instance], kind,
+                        process.resource_used[kind]) != HIOS_PM_OK) {
+                    puts("HIOS_PM_VFS_ERROR service_death_resource_release");
+                    return -1;
+                }
+            }
+            if (hios_pm_manager_transition(&vfs_pm_manager,
+                    vfs_pm_instance_ids[instance], vfs_pm_generations[instance],
+                    HIOS_PM_PROCESS_RECLAIMED, 0) != HIOS_PM_OK) {
+                puts("HIOS_PM_VFS_ERROR service_death_process_reclaim");
+                return -1;
+            }
+        }
+        uint64_t restarted_incarnation = 0u;
+        if (hios_pm_vfs_binding_advance_incarnation(
+                &vfs_pm_bindings, vfs_pm_incarnation,
+                &restarted_incarnation) != HIOS_PM_VFS_BINDING_OK ||
+            restarted_incarnation != vfs_pm_incarnation + 1u) {
+            puts("HIOS_PM_VFS_ERROR service_death_incarnation_advance");
+            return -1;
+        }
+        printf("HIOS_PM_VFS_SERVICE_DEATH_FENCE_RUNTIME_PASS bindings=2 old_incarnation=%" PRIu64
+               " new_incarnation=%" PRIu64
+               " service_dead=1 endpoint_descendants=0 pages_unmapped=1 resources_reclaimed=1\n",
+               vfs_pm_incarnation, restarted_incarnation);
+
+        if (service_generation == (seL4_Word)-1) {
+            puts("HIOS_VFS_SERVICE_CRASH_ERROR generation_exhausted");
+            return -1;
+        }
+        const seL4_Word restarted_generation = service_generation + 1u;
+        printf("HIOS_VFS_LIVE_RESTART_BEGIN old_generation=%" PRIuPTR
+               " new_generation=%" PRIuPTR " old_incarnation=%" PRIu64
+               " new_incarnation=%" PRIu64 "\n",
+               (uintptr_t)service_generation, (uintptr_t)restarted_generation,
+               vfs_pm_incarnation, restarted_incarnation);
+        if (run_two_service_ipc_experiment(
+                bootinfo, endpoint_source_slot, cnode_source_slot,
+                tcb_source_slot, frame_source_slot,
+                supervisor_request_endpoint, supervisor_reply_endpoint,
+                restarted_generation, false, server_state, client_state,
+                NULL, NULL) != 0 ||
+            server_state->state != HIOS_SUPERVISOR_STOPPED ||
+            client_state->state != HIOS_SUPERVISOR_STOPPED ||
+            server_state->generation != restarted_generation ||
+            client_state->generation != restarted_generation) {
+            puts("HIOS_VFS_SERVICE_CRASH_ERROR replacement_service_start");
+            return -1;
+        }
+        printf("HIOS_VFS_LIVE_RESTART_PASS old_incarnation=%" PRIu64
+               " new_incarnation=%" PRIu64 " generation=%" PRIuPTR
+               " clients=2 fresh_sessions=1\n",
+               vfs_pm_incarnation, restarted_incarnation,
+               (uintptr_t)restarted_generation);
+        return 0;
     }
 #endif
 
@@ -8061,6 +8285,17 @@ static int run_two_service_ipc_experiment(const seL4_BootInfo *bootinfo,
     printf("HIOS_SERVICE_GENERATION_READY generation=%" PRIuPTR
            " expected_private_fault=%u stale_cap_revoked=1\n",
            (uintptr_t)service_generation, expect_private_fault ? 1u : 0u);
+    uint64_t next_vfs_incarnation = 0u;
+    if (hios_pm_vfs_binding_advance_incarnation(
+            &vfs_pm_bindings, vfs_pm_incarnation,
+            &next_vfs_incarnation) != HIOS_PM_VFS_BINDING_OK ||
+        next_vfs_incarnation != vfs_pm_incarnation + 1u) {
+        puts("HIOS_PM_VFS_ERROR normal_shutdown_incarnation_advance");
+        HIOS_SERVICE_FAIL_CLEANUP();
+    }
+    printf("HIOS_PM_VFS_INCARNATION_ADVANCED old=%" PRIu64
+           " new=%" PRIu64 " bindings_retired=2 tcb_deleted=1 endpoints_revoked=1 pages_unmapped=1\n",
+           vfs_pm_incarnation, next_vfs_incarnation);
     puts("HIOS_SERVICE_SOURCE_DOMAINS server=1 client=1 vfs=1 control=1 physical_nonoverlap=1");
     puts("HIOS_SERVICE_SOURCE_CLEANUP server=1 client=1 vfs=1 control=1 all_root_slots_null=1");
     printf("HIOS_TWO_SERVICE_IPC_READY services=2 separate_cspaces=1 separate_vspaces=1"
@@ -9404,11 +9639,19 @@ static int run_supervisor_lifecycle_experiment(const seL4_BootInfo *bootinfo,
         hios_debug_screen_log(service_generation == 3 ?
                               "TWO SERVICE IPC CYCLE 1 PASS" :
                               "TWO SERVICE IPC RECOVERY PASS");
+#if HIOS_FAULT_INJECT_VFS_CRASH_AFTER_QUIESCED
+        const seL4_Word expected_server_generation =
+            expect_private_fault ? service_generation + 1u : service_generation;
         const seL4_Word expected_client_generation =
-            expect_private_fault ? service_generation + 1 : service_generation;
+            expect_private_fault ? service_generation + 1u : service_generation;
+#else
+        const seL4_Word expected_server_generation = service_generation;
+        const seL4_Word expected_client_generation =
+            expect_private_fault ? service_generation + 1u : service_generation;
+#endif
         if (server_state.state != HIOS_SUPERVISOR_STOPPED ||
             client_state.state != HIOS_SUPERVISOR_STOPPED ||
-            server_state.generation != service_generation ||
+            server_state.generation != expected_server_generation ||
             client_state.generation != expected_client_generation) {
             puts("HIOS_SUPERVISOR_ERROR cycle_not_fully_stopped");
             return -1;

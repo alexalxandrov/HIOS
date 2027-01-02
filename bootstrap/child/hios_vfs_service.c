@@ -513,14 +513,6 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
         const seL4_Word extra_caps = seL4_MessageInfo_get_extraCaps(request);
 
         if (badge == HIOS_VFS_SERVICE_ROOT_CONTROL_BADGE) {
-            if (label == HIOS_VFS_RPC_ENDPOINT_ROOT_CRASH_LABEL &&
-                length == 0u && extra_caps == 0u) {
-#if HIOS_FAULT_INJECT_VFS_CRASH_AFTER_QUIESCED
-                *(volatile uint64_t *)(uintptr_t)0x00500000u =
-                    UINT64_C(0x5646534352415348);
-#endif
-                continue;
-            }
             if (label == HIOS_VFS_RPC_ENDPOINT_ROOT_JOIN_LABEL) {
                 uint32_t page_slot = HIOS_VFS_SERVICE_CLIENTS;
                 if (hios_vfs_service_handle_join(
@@ -546,6 +538,11 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
             }
             if (label == HIOS_VFS_RPC_ENDPOINT_ROOT_STOP_LABEL &&
                 length == 0u && extra_caps == 0u) {
+#if HIOS_FAULT_INJECT_VFS_CRASH_AFTER_QUIESCED
+                /* Replace the existing STOP body in the test build: no extra
+                 * root command handler or child RX code is linked. */
+                *(volatile uint8_t *)(uintptr_t)0x00500000u = 0u;
+#else
                 if (active_mask != 0u) {
                     hios_vfs_service_reply_control(
                         HIOS_VFS_SERVICE_SESSION_CONFLICT, 0u, 0u, 0u);
@@ -561,6 +558,7 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
                     0u, 0u, 0u);
                 if (unmounted != HIOS_VFS_OK)
                     hios_vfs_service_fail(shared[0], -1017);
+#endif
                 break;
             }
             hios_vfs_service_reply_control(

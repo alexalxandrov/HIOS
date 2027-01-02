@@ -1,3 +1,9 @@
+## 2027-01-02 — PM-5 D4 live VFS crash restart — IMPLEMENTED / CI PENDING
+
+The root Bootstrap now preserves its VFS binding ledger across service constructions and advances the service incarnation after every completed normal teardown. The live QEMU fault path faults VFS through its dedicated endpoint after both PM clients are quiesced, publishes the fault to Supervisor/Guardian, reclaims VFS and client service contexts, retires both bindings through the service-death gate, and advances the incarnation only after kernel cleanup and PM resource release. Bootstrap then constructs a fresh VFS service with a new Supervisor generation and rejoins both clients.
+
+The fault hook replaces the existing STOP handler in the test build to preserve the fixed 27-page child RX limit. QEMU acceptance requires same badge/page reuse with rotated session tokens and successful replacement-service lifecycle. This is limited to the no-Block VFS fixture; Block-backed FS/storage restart remains open. Exact-head CI pending.
+
 ## 2027-01-01 — PM-5 D4 VFS incarnation advance gate — HOST-TESTED / LIVE RESTART OPEN
 
 The PM↔VFS binding ledger now stamps every prepared binding with its owning VFS service incarnation. The service incarnation can advance monotonically only after all bindings have passed ordered teardown and are EMPTY or permanently RETIRED. The host regression rejects advancement while an old binding remains QUIESCED, accepts it only after service-death fencing plus endpoint/page cleanup and PM reclamation, rejects replay of the old incarnation, rejects output aliasing and generation overflow, and verifies that the replacement binding carries incarnation 2. Live records must match the current incarnation exactly.

@@ -970,19 +970,22 @@ jobs:
           echo "PM-4 File Manager command timeout reached ordered PM/VFS cleanup and resource reclaim." >> "$GITHUB_STEP_SUMMARY"
 
           # Scenario 6: fault the live VFS TCB after both PM clients are
-          # suspended. The fault must reach Bootstrap through the VFS-specific
-          # fault endpoint, and teardown must reclaim VFS plus its FS/Block backend.
+          # suspended. Bootstrap must retire the old incarnation, advance the
+          # binding fence, recreate VFS, and rejoin both clients.
           configure_fault_build vfs-crash \
             -DHIOS_FAULT_INJECT_VFS_CRASH_AFTER_QUIESCED=ON
           vfs_crash_cleanup='HIOS_SERVICE_ERROR fail_closed_cleanup_complete'
           run_fault_case vfs-crash \
-            'HIOS_VFS_SERVICE_CRASH_EVENT_PASS fault_badge=0x5f5 fault_ip_rx=1 fault_address=0x500000 clients_quiesced=1 active_sessions=2 backend_service=1' \
+            'HIOS_VFS_SERVICE_CRASH_EVENT_PASS fault_badge=0x5f5 fault_ip_rx=1 fault_address=0x500000 clients_quiesced=1 active_sessions=2 backend_service=0' \
             "$vfs_crash_cleanup"
           vfs_crash_log="$RUNNER_TEMP/vfs-crash-combined.log"
           for required in \
-            'HIOS_VFS_SERVICE_CRASH_INJECTION_BEGIN clients_quiesced=1 active_sessions=2' \
-            'HIOS_VFS_SERVICE_CRASH_FAIL_CLOSED_BEGIN vfs_tcb=1 fs_backend_tcb=1 block_tcb=1 clients=2' \
-            'HIOS_SERVICE_FAIL_CLOSED_SERVICES_RECLAIMED vfs=1 client=1 server=1 fs=1 block=1' \
+            'HIOS_VFS_SERVICE_CRASH_INJECTION_BEGIN clients_quiesced=1 active_sessions=2 backend_service=0' \
+            'HIOS_VFS_SERVICE_CRASH_FAIL_CLOSED_BEGIN vfs_tcb=1 fs_backend_tcb=0 block_tcb=0 clients=2' \
+            'HIOS_SERVICE_FAIL_CLOSED_SERVICES_RECLAIMED vfs=1 client=1 server=1 fs=0 block=0' \
+            'HIOS_PM_VFS_SERVICE_DEATH_FENCE_RUNTIME_PASS bindings=2 old_incarnation=1 new_incarnation=2 service_dead=1 endpoint_descendants=0 pages_unmapped=1 resources_reclaimed=1' \
+            'HIOS_PM_VFS_LIVE_SESSION_RESTART_PASS old_incarnation=1 new_incarnation=2 badges_reused=2 page_slots_reused=2 session_tokens_rotated=2' \
+            'HIOS_VFS_LIVE_RESTART_PASS old_incarnation=1 new_incarnation=2 generation=4 clients=2 fresh_sessions=1' \
             'HIOS_SERVICE_VSPACE_CLEANUP journal=complete tcb_deleted=1 source_revoked=1'; do
             if ! grep -Fq "$required" "$vfs_crash_log"; then
               echo "VFS crash test did not complete ordered teardown: missing $required"
