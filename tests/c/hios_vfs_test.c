@@ -214,6 +214,20 @@ int main(void)
     CHECK(hios_vfs_init(&vfs,&volume,workspace,sizeof(workspace))==HIOS_VFS_OK);
     CHECK(hios_vfs_init(&vfs,&volume,workspace,2u*FS_BLOCK-1u)==HIOS_VFS_BUFFER_TOO_SMALL);
 
+    /* VFS output objects must never overwrite the borrowed Block descriptor. */
+    {
+        hios_block_device_t device_before=device;
+        CHECK(hios_vfs_init((hios_vfs_t *)(void *)&device,&volume,
+              workspace,sizeof(workspace))==HIOS_VFS_BAD_ARGUMENT);
+        CHECK(memcmp(&device,&device_before,sizeof(device))==0);
+        CHECK(hios_vfs_lookup(&vfs,"/hello.txt",10u,
+              (hios_vfs_stat_t *)(void *)&device)==HIOS_VFS_BAD_ARGUMENT);
+        CHECK(memcmp(&device,&device_before,sizeof(device))==0);
+        CHECK(hios_vfs_read(&vfs,"/hello.txt",10u,0u,&device,4u)==
+              HIOS_VFS_BAD_ARGUMENT);
+        CHECK(memcmp(&device,&device_before,sizeof(device))==0);
+    }
+
     CHECK(hios_vfs_lookup(&vfs,"/",1u,&stat)==HIOS_VFS_OK);
     CHECK(stat.inode==2u && (stat.mode&0xf000u)==0x4000u);
 
@@ -631,6 +645,22 @@ int main(void)
               (hios_vfs_mount_id_t *)(void *)mount_alias.bytes) ==
               HIOS_VFS_BAD_ARGUMENT);
         CHECK(hios_vfs_namespace_unmount(&alias_ns, alias_mount) == HIOS_VFS_OK);
+
+        /* Backend operation tables are borrowed and cannot live inside ns. */
+        {
+            hios_vfs_namespace_t ops_alias_ns;
+            hios_vfs_mount_id_t ops_alias_mount = 0u;
+            hios_vfs_namespace_init(&ops_alias_ns);
+            hios_vfs_backend_ops_t *ops_in_namespace =
+                (hios_vfs_backend_ops_t *)(void *)
+                    ops_alias_ns.directories[0].backend_state.bytes;
+            memcpy(ops_in_namespace, &fixture_ops, sizeof(fixture_ops));
+            CHECK(hios_vfs_namespace_mount(&ops_alias_ns, "/", 1u,
+                  ops_in_namespace, &fixture, &ops_alias_mount) ==
+                  HIOS_VFS_BAD_ARGUMENT);
+            CHECK(ops_alias_mount == 0u);
+            CHECK(ops_alias_ns.mounts[0].mounted == 0u);
+        }
     }
 
     puts("HIOS_VFS_TEST_PASS");
