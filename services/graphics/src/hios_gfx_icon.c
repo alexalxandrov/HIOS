@@ -104,7 +104,7 @@ hios_gfx_status_t hios_gfx_icon_render(
     if (surface == NULL || surface->pixels == NULL ||
         size < 16 || size > 256 ||
         icon_kind < HIOS_GFX_ICON_GRID ||
-        icon_kind > HIOS_GFX_ICON_SEARCH ||
+        icon_kind > HIOS_GFX_ICON_ACTIVITY ||
         !color_valid(foreground) || !color_valid(background))
         return HIOS_GFX_BAD_ARGUMENT;
 
@@ -244,6 +244,27 @@ hios_gfx_status_t hios_gfx_icon_render(
         return draw_polygon(
             surface, x, y, size, handle,
             sizeof(handle) / sizeof(handle[0]), foreground,
+            workspace, sizeof(workspace));
+    }
+
+    case HIOS_GFX_ICON_ACTIVITY: {
+        const hios_gfx_icon_point_t pulse[] = {
+            { 8, 28 }, { 17, 28 }, { 22, 15 }, { 27, 40 },
+            { 32, 22 }, { 37, 28 }, { 48, 28 }, { 48, 34 },
+            { 34, 34 }, { 32, 29 }, { 27, 49 }, { 22, 27 },
+            { 19, 34 }, { 8, 34 }
+        };
+        status = draw_round_rect(
+            surface, x, y, size, 6, 8, 44, 40, 6,
+            foreground, workspace, sizeof(workspace));
+        if (status != HIOS_GFX_OK) return status;
+        status = draw_round_rect(
+            surface, x, y, size, 10, 12, 36, 32, 3,
+            background, workspace, sizeof(workspace));
+        if (status != HIOS_GFX_OK) return status;
+        return draw_polygon(
+            surface, x, y, size, pulse,
+            sizeof(pulse) / sizeof(pulse[0]), foreground,
             workspace, sizeof(workspace));
     }
 
