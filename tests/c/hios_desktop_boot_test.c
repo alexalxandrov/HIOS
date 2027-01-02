@@ -76,10 +76,12 @@ static uint16_t copy_ascii_codepoints(
 
 static void calculate_menu_action_targets(
     int32_t *menu_x, int32_t *menu_y,
-    int32_t *item_x, int32_t *item_y)
+    int32_t *item_x, int32_t *item_y,
+    int32_t *control_x, int32_t *control_y)
 {
     assert(menu_x != NULL && menu_y != NULL &&
-           item_x != NULL && item_y != NULL);
+           item_x != NULL && item_y != NULL &&
+           control_x != NULL && control_y != NULL);
     hios_gfx_menubar_config_t bar_config;
     memset(&bar_config, 0, sizeof(bar_config));
     bar_config.active_app_id = 1u;
@@ -99,6 +101,9 @@ static void calculate_menu_action_targets(
     bar_config.status_count = 1u;
     bar_config.status[0].item_id = 50u;
     bar_config.status[0].icon_kind = HIOS_GFX_MENUBAR_ICON_CONTROL_CENTER;
+    bar_config.status[0].label_length = copy_ascii_codepoints(
+        bar_config.status[0].label, HIOS_GFX_MENUBAR_STATUS_CODEPOINTS,
+        "09:41");
 
     hios_gfx_menubar_t bar;
     assert(hios_gfx_menubar_init(&bar, &bar_config) == HIOS_GFX_OK);
@@ -109,6 +114,8 @@ static void calculate_menu_action_targets(
         TEST_WIDTH, TEST_HEIGHT, &bar_layout) == HIOS_GFX_OK);
     *menu_x = bar_layout.menus[0].x + bar_layout.menus[0].width / 2;
     *menu_y = bar_layout.y + bar_layout.height / 2;
+    *control_x = bar_layout.status[0].x + bar_layout.status[0].width / 2;
+    *control_y = bar_layout.status[0].y + bar_layout.status[0].height / 2;
 
     hios_gfx_menu_popover_config_t pop_config;
     memset(&pop_config, 0, sizeof(pop_config));
@@ -264,7 +271,9 @@ int main(void)
     /* Menu items are actionable: click HIOS, then accept ABOUT HIOS. */
     const uint64_t before_menu = framebuffer_checksum();
     int32_t menu_x = 0, menu_y = 0, item_x = 0, item_y = 0;
-    calculate_menu_action_targets(&menu_x, &menu_y, &item_x, &item_y);
+    int32_t control_x = 0, control_y = 0;
+    calculate_menu_action_targets(
+        &menu_x, &menu_y, &item_x, &item_y, &control_x, &control_y);
     dispatch_pointer_move_to(menu_x, menu_y);
     dispatch_pointer_button(1);
     dispatch_pointer_button(0);
@@ -274,6 +283,19 @@ int main(void)
     const uint64_t menu_action = framebuffer_checksum();
     assert(menu_action != before_menu);
     assert_chromatic_frame("menu_action");
+
+    /* The menubar status item opens and closes the frosted Control Center. */
+    const uint64_t before_control_center = framebuffer_checksum();
+    dispatch_pointer_move_to(control_x, control_y);
+    dispatch_pointer_button(1);
+    dispatch_pointer_button(0);
+    const uint64_t control_center_open = framebuffer_checksum();
+    assert(control_center_open != before_control_center);
+    assert_chromatic_frame("control_center_open");
+    dispatch_pointer_button(1);
+    dispatch_pointer_button(0);
+    const uint64_t control_center_closed = framebuffer_checksum();
+    assert(control_center_closed != control_center_open);
 
     /* Titlebar dragging remains live after menu routing is enabled. */
     const int32_t window_width =
