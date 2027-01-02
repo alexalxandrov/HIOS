@@ -22,6 +22,7 @@ add_library(hios-graphics-core STATIC
   src/hios_gfx_damage.c
   src/hios_gfx_scene.c
   src/hios_gfx_window_chrome.c
+  src/hios_gfx_icon.c
   src/hios_gfx_dock.c
   src/hios_gfx_menubar.c
   src/hios_gfx_control_center.c
@@ -97,6 +98,7 @@ if(BUILD_TESTING)
 
   add_executable(hios-graphics-dock-test
     ../../tests/c/hios_gfx_dock_test.c
+    src/hios_gfx_icon.c
     src/hios_gfx_dock.c
     src/hios_glass.c
     src/hios_graphics.c)
@@ -144,6 +146,7 @@ if(BUILD_TESTING)
 
   add_executable(hios-graphics-desktop-shell-test
     ../../tests/c/hios_gfx_desktop_shell_test.c
+    src/hios_gfx_icon.c
     src/hios_gfx_desktop_shell.c
     src/hios_gfx_launcher.c
     src/hios_gfx_menu_controller.c
@@ -171,6 +174,7 @@ if(BUILD_TESTING)
 
   add_executable(hios-graphics-launcher-test
     ../../tests/c/hios_gfx_launcher_test.c
+    src/hios_gfx_icon.c
     src/hios_gfx_launcher.c
     src/hios_glass.c
     src/hios_graphics.c)
