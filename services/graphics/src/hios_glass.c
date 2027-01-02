@@ -174,17 +174,59 @@ size_t hios_gfx_blur_workspace_bytes(const hios_gfx_surface_t *surface,
     if (validate_surface(surface) != HIOS_GFX_OK ||
         radius > HIOS_GFX_GLASS_MAX_BLUR_RADIUS || width < 0 || height < 0)
         return 0u;
-    /* A zero-radius blur is a no-op and requires no scratch workspace. */
     if (radius == 0u) return 0u;
+
     int64_t left, top, right, bottom;
     if (clipped_rect(surface, x, y, width, height,
-                     &left, &top, &right, &bottom) <= 0) return 0u;
-    const uint64_t sample_top = top > radius ? (uint64_t)top - radius : 0u;
-    uint64_t sample_bottom = (uint64_t)(bottom - 1) + radius;
-    if (sample_bottom >= surface->height) sample_bottom = surface->height - 1u;
-    const uint64_t input_height = sample_bottom - sample_top + 1u;
-    return workspace_bytes_for((uint32_t)(right - left),
-                               (uint32_t)input_height);
+                     &left, &top, &right, &bottom) <= 0)
+        return 0u;
+
+    /*
+     * A separable blur only needs the horizontal results for the current
+     * vertical kernel. Keep a circular band of at most 2r+1 rows rather than
+     * copying the entire panel into scratch memory.
+     */
+    const uint32_t kernel_rows = radius * 2u + 1u;
+    const uint32_t ring_rows = surface->height < kernel_rows
+        ? surface->height : kernel_rows;
+    return workspace_bytes_for((uint32_t)(right - left), ring_rows);
+}
+
+static void blur_horizontal_row(
+    const hios_gfx_surface_t *surface, int64_t left,
+    uint32_t output_width, uint32_t source_y,
+    uint32_t radius, uint32_t *destination)
+{
+    const uint32_t *source = surface->pixels +
+        (size_t)source_y * surface->stride_pixels;
+    for (uint32_t column = 0u; column < output_width; ++column) {
+        const int64_t sx = left + column;
+        const uint32_t x0 = sx > radius ? (uint32_t)(sx - radius) : 0u;
+        uint64_t x1_64 = (uint64_t)sx + radius;
+        if (x1_64 >= surface->width) x1_64 = surface->width - 1u;
+        destination[column] = average_pixels(
+            source + x0, 1u, (size_t)(x1_64 - x0 + 1u));
+    }
+}
+
+static uint32_t average_ring_pixel(
+    const uint32_t *ring, uint32_t ring_rows, uint32_t ring_head,
+    uint32_t ring_count, uint32_t output_width, uint32_t column)
+{
+    uint64_t a = 0u, r = 0u, g = 0u, b = 0u;
+    for (uint32_t row = 0u; row < ring_count; ++row) {
+        const uint32_t slot = (ring_head + row) % ring_rows;
+        const uint32_t pixel = ring[(size_t)slot * output_width + column];
+        a += channel(pixel, 24u);
+        r += channel(pixel, 16u);
+        g += channel(pixel, 8u);
+        b += channel(pixel, 0u);
+    }
+    const uint32_t divisor = ring_count;
+    return (((uint32_t)((a + divisor / 2u) / divisor)) << 24) |
+           (((uint32_t)((r + divisor / 2u) / divisor)) << 16) |
+           (((uint32_t)((g + divisor / 2u) / divisor)) << 8) |
+           ((uint32_t)((b + divisor / 2u) / divisor));
 }
 
 static hios_gfx_status_t blur_rect_internal(hios_gfx_surface_t *surface,
@@ -221,43 +263,63 @@ static hios_gfx_status_t blur_rect_internal(hios_gfx_surface_t *surface,
         return HIOS_GFX_BAD_ARGUMENT;
 
     const uint32_t output_width = (uint32_t)(right - left);
-    const uint32_t sample_top = top > radius ? (uint32_t)top - radius : 0u;
-    uint64_t sample_bottom64 = (uint64_t)(bottom - 1) + radius;
-    if (sample_bottom64 >= surface->height)
-        sample_bottom64 = surface->height - 1u;
-    const uint32_t sample_bottom = (uint32_t)sample_bottom64;
-    const uint32_t input_height = sample_bottom - sample_top + 1u;
-    uint32_t *temporary = (uint32_t *)workspace;
+    const uint32_t kernel_rows = radius * 2u + 1u;
+    const uint32_t ring_rows = surface->height < kernel_rows
+        ? surface->height : kernel_rows;
+    uint32_t *ring = (uint32_t *)workspace;
 
-    /* Horizontal pass reads the untouched source surface into caller memory. */
-    for (uint32_t row = 0u; row < input_height; ++row) {
-        const uint32_t sy = sample_top + row;
-        const uint32_t *source = surface->pixels +
-                                 (size_t)sy * surface->stride_pixels;
-        for (uint32_t column = 0u; column < output_width; ++column) {
-            const int64_t sx = left + column;
-            const uint32_t x0 = sx > radius ? (uint32_t)(sx - radius) : 0u;
-            uint64_t x1_64 = (uint64_t)sx + radius;
-            if (x1_64 >= surface->width) x1_64 = surface->width - 1u;
-            const uint32_t x1 = (uint32_t)x1_64;
-            temporary[(size_t)row * output_width + column] =
-                average_pixels(source + x0, 1u, (size_t)(x1 - x0 + 1u));
-        }
+    uint32_t current_y0 = top > radius ? (uint32_t)top - radius : 0u;
+    uint64_t current_y1_64 = (uint64_t)top + radius;
+    if (current_y1_64 >= surface->height)
+        current_y1_64 = surface->height - 1u;
+    uint32_t current_y1 = (uint32_t)current_y1_64;
+    uint32_t ring_head = 0u;
+    uint32_t ring_count = 0u;
+
+    /* Prime the ring with the first output row's vertical sample window. */
+    for (uint32_t source_y = current_y0;
+         source_y <= current_y1; ++source_y) {
+        const uint32_t slot = (ring_head + ring_count) % ring_rows;
+        blur_horizontal_row(
+            surface, left, output_width, source_y, radius,
+            ring + (size_t)slot * output_width);
+        ++ring_count;
     }
 
-    /* Vertical pass writes only after every source row has been captured. */
     for (int64_t dy = top; dy < bottom; ++dy) {
-        const uint32_t y0 = (uint32_t)(dy > radius ? dy - radius : 0);
-        uint64_t y1_64 = (uint64_t)dy + radius;
-        if (y1_64 >= surface->height) y1_64 = surface->height - 1u;
-        const uint32_t row0 = y0 > sample_top ? y0 - sample_top : 0u;
-        const uint32_t row1 = (uint32_t)y1_64 - sample_top;
+        if (dy != top) {
+            const uint32_t next_y0 =
+                dy > (int64_t)radius ? (uint32_t)(dy - radius) : 0u;
+            uint64_t next_y1_64 = (uint64_t)dy + radius;
+            if (next_y1_64 >= surface->height)
+                next_y1_64 = surface->height - 1u;
+            const uint32_t next_y1 = (uint32_t)next_y1_64;
+
+            /* Retire rows that have left the vertical kernel. */
+            while (current_y0 < next_y0) {
+                ring_head = (ring_head + 1u) % ring_rows;
+                --ring_count;
+                ++current_y0;
+            }
+
+            /* Only the newly exposed bottom row needs another source read. */
+            while (current_y1 < next_y1) {
+                ++current_y1;
+                const uint32_t slot =
+                    (ring_head + ring_count) % ring_rows;
+                blur_horizontal_row(
+                    surface, left, output_width, current_y1, radius,
+                    ring + (size_t)slot * output_width);
+                ++ring_count;
+            }
+        }
+
         uint32_t *destination = surface->pixels +
             (size_t)dy * surface->stride_pixels + (size_t)left;
         for (uint32_t column = 0u; column < output_width; ++column) {
-            const uint32_t blurred = average_pixels(
-                temporary + (size_t)row0 * output_width + column,
-                output_width, (size_t)(row1 - row0 + 1u));
+            const uint32_t blurred = average_ring_pixel(
+                ring, ring_rows, ring_head, ring_count,
+                output_width, column);
             if (corner_radius == 0u) {
                 destination[column] = blurred;
             } else {
