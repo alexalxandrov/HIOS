@@ -1,10 +1,21 @@
+## 2027-01-02 — Bootstrap main.c partial baseline review
+
+- Immutable baseline remains `b79d382154677981e5ee42853df8c84082500dd1`; tree `856c7c63f1d97b1a408d3aa3662e6da2a1398b0c`.
+- Added 656 exact baseline lines from `bootstrap/src/main.c:1763-2418`, blob `4a839d62f2e57f07312b64bb8b1f6eb4aada20ac` (the file is 436,648 bytes / 9,510 lines).
+- Review note: [FS10-BOOTSTRAP-MAIN-RANGE-1763-2418-REVIEW-20270102.md](FS10-BOOTSTRAP-MAIN-RANGE-1763-2418-REVIEW-20270102.md). The existing Bootstrap main.c entry remains PARTIAL; this update does not mark the complete file reviewed.
+- The inspected range covers i8042 port authority, bounded input timestamp conversion, BootInfo Untyped selection and physical-range exclusion helpers, parent CSpace slot selection, child CSpace checks, and service slot layout assertions. Contextual caller reads are not counted as additional line coverage.
+- No new standalone finding was opened at PASS-1 manual-triage depth. No static-analysis, compiler/sanitizer, fuzz, QEMU, OVMF or physical Target 001 run is claimed by this partial review.
+- **Updated immutable-baseline coverage:** 60 unique complete files / 15,354 lines; 6 partial files / 8,490 inspected lines; 207 candidates remain without baseline review. Thus 66/273 candidates have at least some recorded coverage.
+- No file is marked `AUDIT COMPLETE`; no risk is owner-dispositioned. FS-10 remains **OPEN** and this remains owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
 ## 2027-01-01 — complete baseline review: clock source and deadline queue
 
 - Immutable baseline remains `b79d382154677981e5ee42853df8c84082500dd1`; inventory denominator remains 273 candidates / 3,802,800 bytes.
 - Added four unique complete-file reads / 467 lines: `bootstrap/child/hios_clock_source.c` (120), `bootstrap/child/hios_deadline_queue.c` (181), `bootstrap/include/hios_deadline_queue.h` (88), and `bootstrap/include/hios_clock_source.h` (78). Exact blob SHAs, byte counts, reviewed ranges, reviewer and date are recorded in the immutable-baseline CSV.
 - Review note: `FS10-CLOCK-DEADLINE-REVIEW-20270101.md`.
 - No new finding was opened. The reviewed code explicitly assumes single-threaded/single-writer ownership; these components do not provide cross-TCB synchronization and do not establish that expiry proves process quiescence.
-- **Updated baseline coverage:** 60 unique complete files / 15,354 lines; 6 partial files / 7,834 inspected lines; 207 files have no baseline review coverage. Therefore 66/273 candidates have at least some recorded review coverage. This remains initial manual triage only.
+- **Updated baseline coverage:** 60 unique complete files / 15,354 lines; 6 partial files / 8,490 inspected lines; 207 files have no baseline review coverage. Therefore 66/273 candidates have at least some recorded review coverage. This remains initial manual triage only.
 - No file is marked `AUDIT COMPLETE`; no owner disposition or independent audit is claimed. FS-10 remains **OPEN**.
 
 # FS-10 owner-directed AI review assignment — 2026-12-31
