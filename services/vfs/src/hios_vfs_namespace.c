@@ -201,8 +201,10 @@ hios_vfs_status_t hios_vfs_namespace_mount(
         ops->read == NULL || context == NULL || mount_id == NULL ||
         memory_ranges_overlap(ns, sizeof(*ns), mount_path, path_length) ||
         memory_ranges_overlap(ns, sizeof(*ns), mount_id, sizeof(*mount_id)) ||
+        memory_ranges_overlap(ns, sizeof(*ns), ops, sizeof(*ops)) ||
         memory_ranges_overlap(mount_path, path_length,
                               mount_id, sizeof(*mount_id)) ||
+        memory_ranges_overlap(mount_path, path_length, ops, sizeof(*ops)) ||
         memory_ranges_overlap(ops, sizeof(*ops),
                               mount_id, sizeof(*mount_id)))
         return HIOS_VFS_BAD_ARGUMENT;
