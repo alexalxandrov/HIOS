@@ -41,7 +41,7 @@ int main(void)
 
     /* Window titlebar: 2 px backdrop blur over a full-width desktop surface. */
     hios_gfx_glass_style_t window_glass = *HIOS_GFX_WINDOW_CHROME_DARK.glass;
-    window_glass.blur_radius = 2u;
+    window_glass.blur_radius = 4u;
     hios_gfx_window_chrome_style_t window_style = HIOS_GFX_WINDOW_CHROME_DARK;
     window_style.glass = &window_glass;
     uint32_t title[32];
@@ -77,7 +77,7 @@ int main(void)
     hios_gfx_menubar_t bar;
     CHECK(hios_gfx_menubar_init(&bar, &bar_config) == HIOS_GFX_OK);
     hios_gfx_glass_style_t bar_glass = *HIOS_GFX_MENUBAR_DARK.background;
-    bar_glass.blur_radius = 1u;
+    bar_glass.blur_radius = 4u;
     hios_gfx_menubar_style_t bar_style = HIOS_GFX_MENUBAR_DARK;
     bar_style.background = &bar_glass;
     hios_gfx_menubar_layout_t bar_layout;
@@ -85,7 +85,7 @@ int main(void)
           &bar, &bar_style, &HIOS_GFX_FONT_INTER_UI,
           1920u, 1080u, &bar_layout) == HIOS_GFX_OK);
     CHECK(hios_gfx_blur_workspace_bytes(
-          &surface, 0, 0, bar_layout.width, bar_layout.height, 1u) <=
+          &surface, 0, 0, bar_layout.width, bar_layout.height, 4u) <=
           sizeof(workspace));
     CHECK(hios_gfx_menubar_render(
           &surface, &bar, &bar_style, &HIOS_GFX_FONT_INTER_UI,
@@ -109,7 +109,7 @@ int main(void)
     CHECK(hios_gfx_menu_popover_init(&popover, &pop_config) == HIOS_GFX_OK);
     CHECK(hios_gfx_menu_popover_set_open(&popover, 1) == HIOS_GFX_OK);
     hios_gfx_glass_style_t pop_glass = *HIOS_GFX_MENU_POPOVER_DARK.background;
-    pop_glass.blur_radius = 2u;
+    pop_glass.blur_radius = 6u;
     hios_gfx_menu_popover_style_t pop_style = HIOS_GFX_MENU_POPOVER_DARK;
     pop_style.background = &pop_glass;
     const int32_t anchor_x =
@@ -121,7 +121,7 @@ int main(void)
           1920u, 1080u, anchor_x, anchor_y, &pop_layout) == HIOS_GFX_OK);
     CHECK(hios_gfx_blur_workspace_bytes(
           &surface, pop_layout.x, pop_layout.y,
-          pop_layout.width, pop_layout.height, 2u) <= sizeof(workspace));
+          pop_layout.width, pop_layout.height, 6u) <= sizeof(workspace));
     CHECK(hios_gfx_menu_popover_render(
           &surface, &popover, &pop_style, &HIOS_GFX_FONT_INTER_UI,
           anchor_x, anchor_y, workspace, sizeof(workspace)) == HIOS_GFX_OK);
