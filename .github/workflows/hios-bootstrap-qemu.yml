@@ -629,7 +629,7 @@ try:
     client.recv(4096)
 except socket.timeout:
     pass
-client.sendall(f"screendump {output_path}\\n".encode("ascii"))
+client.sendall(f"screendump {output_path}\n".encode("ascii"))
 deadline = time.monotonic() + 10.0
 while time.monotonic() < deadline:
     if os.path.isfile(output_path) and os.path.getsize(output_path) > 1024:
