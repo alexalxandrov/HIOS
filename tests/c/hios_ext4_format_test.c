@@ -373,7 +373,7 @@ static int test_formatter_rejects_aliased_arguments_before_io(void)
         memory_write_fs_block,memory_flush,&io,workspace,sizeof(workspace),
         (uint64_t *)(void *)workspace)==HIOS_EXT4_BAD_ARGUMENT);
     CHECK(device_reads==0u&&io.writes==0u&&io.flushes==0u);
-    CHECK(blocks==UINT64_C(0x8877665544332211));
+    CHECK(workspace[0]==0x64u);
 
     /* Device and UUID ranges must be disjoint. */
     union { hios_block_device_t device; uint8_t uuid[16]; } device_uuid;
