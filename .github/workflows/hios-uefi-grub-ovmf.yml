@@ -665,8 +665,7 @@ jobs:
           issue("mouse_button 1")
           issue("mouse_button 0")
           wait_for_serial_marker("source=pointer x=%d y=%d" % (control_x, control_y))
-          wait_for_serial_marker("HIOS_DESKTOP_FRAME_PRESENTED redraw=", timeout=20.0)
-          wait_for_serial_marker("launcher=0 control_center=1")
+          wait_for_serial_marker("HIOS_DESKTOP_FRAME_PRESENTED launcher=0 control_center=1")
           time.sleep(1.0)
           capture_screen("control-center", control_ppm, control_png)
           assert_region_changed(
@@ -679,8 +678,7 @@ jobs:
           wait_for_serial_marker("source=key usage=41 launcher=0 control_center=0")
           issue("sendkey meta_l")
           wait_for_serial_marker("source=key usage=227 launcher=1")
-          wait_for_serial_marker("HIOS_DESKTOP_FRAME_PRESENTED redraw=")
-          wait_for_serial_marker("launcher=1 control_center=0")
+          wait_for_serial_marker("HIOS_DESKTOP_FRAME_PRESENTED launcher=1 control_center=0")
           time.sleep(1.0)
           capture_screen("launcher", launcher_ppm, launcher_png)
           assert_region_changed(
