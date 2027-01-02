@@ -52,3 +52,10 @@ An attacker with local write access to `/tmp` can pre-create a symlink at a pred
 - Producer and consumer path handling inspected in the exact-baseline sources listed above.
 - No remediation, new test, build, sanitizer or CTest run has been performed for this finding yet.
 - FS-10 remains OPEN; no risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+
+## Additional producer and consumer scope
+
+Targeted inspection of the immutable-baseline tests/c/hios_ext4_format_test.c (blob 3ff633189008ba20f6c2ce18a170b8c50ac73302, 343 lines) found the same fopen(path, "wb") pattern in its export_partition_image() helper. It exports predictable /tmp/hios-ext4-one-group-format.img, /tmp/hios-ext4-small-ram-profile.img and /tmp/hios-ext4-multi-group-readonly.img files. The host workflow then invokes e2fsck against these and the writable-test images using fixed /tmp paths. This is in scope for the same finding; this targeted inspection does not claim a full-file PASS-1 of the formatter test.
+
+PR #188 now applies the private build-directory / exclusive no-follow output contract to both hios_ext4_write_test.c and hios_ext4_format_test.c, shares the test-image directory through CMake compile definitions, updates offline CTest and e2fsck paths, and passes a dedicated symlink-target-preservation test in each test executable. The workflow's standalone ASan/UBSan invocations are also directed to a separate runner-temp test-image directory.
