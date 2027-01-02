@@ -980,7 +980,7 @@ jobs:
             'HIOS_VFS_ROOT_REVOKE_PASS clients=2 tcb_quiesced=1 handles_closed=1 sessions_revoked=1 namespace_unmounted=1' \
             'HIOS_FILE_MANAGER_COMMAND_PAGE_UNMAPPED after_quiesce=1 session_revoked=1' \
             'HIOS_PM_VFS_RECLAIMED instances=2 ordered_teardown=1'; do
-            line="$(grep -n -F -- "$required" "$timeout_log" | head -n 1 | cut -d: -f1 || true)"
+            line="$(grep -a -n -m1 -F -- "$required" "$timeout_log" | cut -d: -f1 || true)"
             if [[ -z "$line" ]] || (( line <= previous_line )); then
               echo "File Manager timeout cleanup order invalid at: $required"
               cat "$timeout_log"
@@ -995,7 +995,7 @@ jobs:
           # binding fence, recreate VFS, and rejoin both clients.
           configure_fault_build vfs-crash \
             -DHIOS_FAULT_INJECT_VFS_CRASH_AFTER_QUIESCED=ON
-          vfs_crash_cleanup='HIOS_SERVICE_ERROR fail_closed_cleanup_complete'
+          vfs_crash_cleanup='HIOS_VFS_LIVE_RESTART_PASS old_incarnation=1 new_incarnation=2 generation=4 clients=2 fresh_sessions=1'
           run_fault_case vfs-crash \
             'HIOS_VFS_SERVICE_CRASH_EVENT_PASS fault_badge=0x5f5 fault_ip_rx=1 fault_address=0x500000 clients_quiesced=1 active_sessions=2 backend_service=0' \
             "$vfs_crash_cleanup"
@@ -1004,8 +1004,10 @@ jobs:
             'HIOS_VFS_SERVICE_CRASH_INJECTION_BEGIN clients_quiesced=1 active_sessions=2 backend_service=0' \
             'HIOS_VFS_SERVICE_CRASH_FAIL_CLOSED_BEGIN vfs_tcb=1 fs_backend_tcb=0 block_tcb=0 clients=2' \
             'HIOS_SERVICE_FAIL_CLOSED_SERVICES_RECLAIMED vfs=1 client=1 server=1 fs=0 block=0' \
+            'HIOS_SERVICE_ERROR fail_closed_cleanup_complete' \
             'HIOS_PM_VFS_SERVICE_DEATH_FENCE_RUNTIME_PASS bindings=2 old_incarnation=1 new_incarnation=2 service_dead=1 endpoint_descendants=0 pages_unmapped=1 resources_reclaimed=1' \
             'HIOS_PM_VFS_LIVE_SESSION_RESTART_PASS old_incarnation=1 new_incarnation=2 badges_reused=2 page_slots_reused=2 session_tokens_rotated=2' \
+            'HIOS_PM_VFS_INCARNATION_ADVANCED old=2 new=3 bindings_retired=2 tcb_deleted=1 endpoints_revoked=1 pages_unmapped=1' \
             'HIOS_VFS_LIVE_RESTART_PASS old_incarnation=1 new_incarnation=2 generation=4 clients=2 fresh_sessions=1' \
             'HIOS_SERVICE_VSPACE_CLEANUP journal=complete tcb_deleted=1 source_revoked=1'; do
             if ! grep -Fq "$required" "$vfs_crash_log"; then

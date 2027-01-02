@@ -324,3 +324,8 @@ The disposable QEMU fault scenario now uses the existing root STOP command as a 
 Bootstrap then constructs a replacement VFS service with the next Supervisor generation and recursively runs the normal two-client attach path. The persistent ledger binds both new PM bindings to the new incarnation. The QEMU scenario requires the same two client badges and page slots to be reusable while both VFS session tokens rotate, proving that the replacement server was initialized with a fresh token-generation seed. The test also requires successful completion of the replacement service's normal lifecycle and teardown.
 
 **Scope boundary:** this proves live VFS crash recovery for the no-Block fixture, including complete retirement and replacement JOIN for two clients. It does not yet prove restart of the Block-backed FS proxy/storage service graph after a VFS crash; that remains a separate PM-5 backend-recovery gate. Exact-head QEMU, OVMF and host CI are pending.
+
+
+### PM-5 D4 QEMU harness fixes — 2027-01-02
+
+The first QEMU run after adding the PM-4 timeout-order audit stopped before the VFS crash scenario: GNU grep treated the serial capture as binary because it contains NUL bytes, so `grep -n` did not return line numbers. The ordering audit now uses `grep -a -n -m1`, preserving the existing exact marker order while treating the serial log as text. The VFS crash `run_fault_case` completion condition now waits for the final `HIOS_VFS_LIVE_RESTART_PASS`, not the earlier `fail_closed_cleanup_complete` marker. The latter and the replacement VFS's normal incarnation advance `2→3` are separately required in the following acceptance list. No runtime success is claimed until the corrected exact-head QEMU run passes.

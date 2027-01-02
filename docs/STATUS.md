@@ -1542,3 +1542,8 @@ This closes the bounded same-inode COW recovery test and the exact-source emulat
 PR [#128](https://github.com/alexalxandrov/HIOS/pull/128) merged as `c7b2a8e017188b5aed3e86e32954755ac067712b`. The build-manifest tool now opens evidence inputs with `O_NOFOLLOW|O_NONBLOCK`, verifies opened objects with `fstat`, pins output operations to a directory FD and rejects FIFO/non-regular/symlink-swapped evidence. Exact-head checks on `4bd4778`: Python [#52814888805](https://github.com/alexalxandrov/HIOS/actions/runs/52814888805) PASS (29/29); QEMU [#52814888825](https://github.com/alexalxandrov/HIOS/actions/runs/52814888825) PASS (17/17); UEFI/OVMF [#52814888816](https://github.com/alexalxandrov/HIOS/actions/runs/52814888816) PASS (10/10 cold boots, 588 GOP pixels each). Storage Host Core [#52813515687](https://github.com/alexalxandrov/HIOS/actions/runs/52813515687) PASS (25/25, ASan/UBSan and parser fuzz) on the same C sources.
 
 This closes the identified manifest symlink TOCTOU/FIFO implementation finding. It does not make the manifest a digital signature, provide Secure Boot, or complete the global audit.
+
+
+## 2027-01-02 — PM-5 D4 QEMU acceptance retry
+
+The exact-head QEMU run for `b867f40` passed the ordinary disposable boot but stopped during the PM-4 timeout-order audit: the serial capture contains NUL bytes, and the workflow used text-only `grep -n`, which omitted line numbers. The workflow now forces text mode for line-order checks. It also waits for the final VFS live-restart marker and separately asserts fail-closed cleanup plus the replacement service's normal incarnation advance `2→3`. The VFS restart runtime path remains **unqualified** until this corrected QEMU run and dependent UEFI/OVMF run pass.
