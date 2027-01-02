@@ -100,6 +100,29 @@ static uint64_t framebuffer_checksum(void)
     return checksum;
 }
 
+static int write_preview_ppm(const char *path)
+{
+    FILE *file = fopen(path, "wb");
+    if (file == NULL) return -1;
+    if (fprintf(file, "P6\n%u %u\n255\n", TEST_WIDTH, TEST_HEIGHT) < 0) {
+        (void)fclose(file);
+        return -1;
+    }
+    for (size_t i = 0u; i < TEST_WIDTH * TEST_HEIGHT; ++i) {
+        const uint32_t pixel = fake_gop[i];
+        const uint8_t rgb[3] = {
+            (uint8_t)(pixel >> 16),
+            (uint8_t)(pixel >> 8),
+            (uint8_t)pixel
+        };
+        if (fwrite(rgb, 1u, sizeof(rgb), file) != sizeof(rgb)) {
+            (void)fclose(file);
+            return -1;
+        }
+    }
+    return fclose(file) == 0 ? 0 : -1;
+}
+
 int main(void)
 {
     memset(fake_gop, 0xff, sizeof(fake_gop));
@@ -135,6 +158,7 @@ int main(void)
     }
     assert(chromatic_pixels > 0u);
     assert_chromatic_frame("initial_render");
+    assert(write_preview_ppm("hios-desktop-preview-initial.ppm") == 0);
 
     const uint64_t initial_frame = framebuffer_checksum();
     assert(hios_desktop_boot_set_input_status(1, 1) == 0);
@@ -183,6 +207,7 @@ int main(void)
     const uint64_t launcher_open = framebuffer_checksum();
     assert(launcher_open != before_launcher);
     assert_chromatic_frame("launcher_open");
+    assert(write_preview_ppm("hios-desktop-preview-launcher.ppm") == 0);
     dispatch_key(0x51u); /* Down selects the first enabled app. */
     dispatch_key(0x28u); /* Enter requests app launch. */
     const uint64_t files_preview = framebuffer_checksum();
@@ -201,6 +226,7 @@ int main(void)
     const uint64_t menu_action = framebuffer_checksum();
     assert(menu_action != before_menu);
     assert_chromatic_frame("menu_action");
+    assert(write_preview_ppm("hios-desktop-preview-menu.ppm") == 0);
 
     /* Titlebar dragging remains live after menu routing is enabled. */
     const int32_t window_width =
