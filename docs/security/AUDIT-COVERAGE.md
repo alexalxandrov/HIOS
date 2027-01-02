@@ -1,3 +1,12 @@
+## 2027-01-02 — Block service host test full-file review
+
+- Completed the full immutable-baseline manual read of `tests/c/hios_block_service_test.c`: 366 lines, blob `42cec5ba5c32bb91253443307b06bf9b2c4ea11b`. Review note: [FS10-BLOCK-SERVICE-TEST-COMPLETE-REVIEW-20270102.md](FS10-BLOCK-SERVICE-TEST-COMPLETE-REVIEW-20270102.md).
+- The test covers rights, badge/session binding, replay, range confinement, staging alias, write/flush durability, torn writes, device removal and fail-closed timeout quarantine. It is a host callback simulation, not live provider cancellation/quiescence qualification.
+- No standalone test-code finding was opened. `HIOS-AUDIT-IPC-001` remains OPEN; live seL4 IPC and supervisor-confirmed provider quiescence are separate gates.
+- **CSV-derived coverage after this entry:** 81 reviewed rows / 25,748 lines; 60 `CARRIED FORWARD - COMPLETE`, 7 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 14 `PASS 1 - manual read; no sign-off`; 188 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row difference from the earlier 273-candidate count remains open.
+- Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
 ## 2027-01-02 — Block service public API header full-file review
 
 - Completed the full immutable-baseline manual read of `services/storage/include/hios_block_service.h`: 190 lines, blob `0ef73b4c1207356f64c75902fde7ca07ac5575b4`. Review note: [FS10-BLOCK-SERVICE-API-HEADER-COMPLETE-REVIEW-20270102.md](FS10-BLOCK-SERVICE-API-HEADER-COMPLETE-REVIEW-20270102.md). Inspected the matching implementation's initialization generation bound.
