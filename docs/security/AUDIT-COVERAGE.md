@@ -1,3 +1,13 @@
+## 2027-01-02 — ext4 backend full-file read and OPEN finding
+
+- Completed the full immutable-baseline manual read of `services/storage/src/hios_ext4.c`: 2,213 lines, exact blob `233e937581bd52e32afe4597d76312b16f70df66`. Inventory status is now `CARRIED FORWARD - COMPLETE` for lines `1-2213`.
+- Review note: [FS10-EXT4-COMPLETE-REVIEW-20270102.md](FS10-EXT4-COMPLETE-REVIEW-20270102.md).
+- Opened `HIOS-AUDIT-EXT4-001` (P2): the ordinary ext4 inode/file-read path does not enforce inode bitmap allocation, data-block bitmap allocation or reserved metadata exclusion. Existing journal-specific validation does not protect ordinary VFS reads. Confirmed the bypass is still present on main commit `114737441ed190e5a662ea7a3104e7e83066eb5e` (ext4 blob `8c0ec54530cff8b3c4c23f61de76e689e2983844`).
+- This finding is distinct from journal replay destinations, which must retain their specific metadata-target semantics. No code remediation or regression validation is claimed yet.
+- **Updated cumulative immutable-baseline coverage:** 63 unique complete-file manual reads / 27,999 lines; 3 partial files / 1,113 inspected lines; 207 of 273 candidates remain without baseline review. Thus 66/273 candidates have at least some recorded coverage; total inspected line coverage is 29,112.
+- `CARRIED FORWARD - COMPLETE` means full-file manual read at PASS-1 depth, not `AUDIT COMPLETE`. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
 ## 2027-01-02 — JBD2 journal scanner full-file manual read completed
 
 - Completed the remaining baseline ranges `services/storage/src/hios_jbd2.c:1-66` and `279-316` (98 additional lines). Inventory now records exact blob `36a8ccd77ba1ad0a0159a5766d62a9dfe3e98e6d`, all lines `1-922`, status `CARRIED FORWARD - COMPLETE`.
