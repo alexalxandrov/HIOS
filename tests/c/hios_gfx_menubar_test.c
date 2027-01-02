@@ -68,11 +68,15 @@ int main(void)
     hios_gfx_menubar_layout_t layout;
     hios_gfx_menubar_hit_t hit;
     uint32_t pixels[800u * 80u];
-    static _Alignas(16) uint8_t workspace[512u * 1024u];
     hios_gfx_surface_t surface;
 
-    for (size_t i = 0u; i < 800u * 80u; ++i)
-        pixels[i] = UINT32_C(0xff080b10);
+    for (uint32_t y = 0u; y < 80u; ++y) {
+        for (uint32_t x = 0u; x < 800u; ++x) {
+            const uint32_t checker = ((x / 8u) + (y / 8u)) & 1u;
+            pixels[(size_t)y * 800u + x] = checker != 0u
+                ? UINT32_C(0xff1a2a3a) : UINT32_C(0xff080b10);
+        }
+    }
 
     CHECK(hios_gfx_menubar_init(&menubar, &config) == HIOS_GFX_OK);
     CHECK(menubar.menu_count == 3u && menubar.status_count == 3u);
@@ -81,6 +85,12 @@ int main(void)
           HIOS_GFX_THEME_MENUBAR_GLASS_TINT);
     CHECK(HIOS_GFX_MENUBAR_DARK.text_color ==
           HIOS_GFX_THEME_MENUBAR_TEXT_COLOR);
+    CHECK(HIOS_GFX_MENUBAR_DARK.background->tint == 0u);
+    CHECK(HIOS_GFX_MENUBAR_DARK.background->border == 0u);
+    CHECK(HIOS_GFX_MENUBAR_DARK.background->reflection == 0u);
+    CHECK(HIOS_GFX_MENUBAR_DARK.background->reflection_height == 0u);
+    CHECK(HIOS_GFX_MENUBAR_DARK.background->blur_radius == 0u);
+    CHECK(HIOS_GFX_MENUBAR_DARK.separator_color == 0u);
     CHECK(hios_gfx_menubar_set_open_menu(&menubar, 11u) == HIOS_GFX_OK);
     CHECK(menubar.open_menu_id == 11u);
     CHECK(hios_gfx_menubar_set_open_menu(&menubar, 999u) == HIOS_GFX_NOT_FOUND);
@@ -128,16 +138,24 @@ int main(void)
     const size_t required = hios_gfx_blur_workspace_bytes(
         &surface, 0, 0, 800, HIOS_GFX_MENUBAR_DARK.height,
         HIOS_GFX_MENUBAR_DARK.background->blur_radius);
-    CHECK(required > 0u && required < sizeof(workspace));
+    CHECK(required == 0u);
     uint32_t before[800u * 80u];
     memcpy(before, pixels, sizeof(pixels));
     CHECK(hios_gfx_menubar_render(
           &surface, &menubar, &HIOS_GFX_MENUBAR_DARK, &font,
-          workspace, required - 1u) == HIOS_GFX_BUFFER_TOO_SMALL);
-    CHECK(memcmp(before, pixels, sizeof(pixels)) == 0);
-    CHECK(hios_gfx_menubar_render(
-          &surface, &menubar, &HIOS_GFX_MENUBAR_DARK, &font,
-          workspace, sizeof(workspace)) == HIOS_GFX_OK);
+          NULL, 0u) == HIOS_GFX_OK);
+
+    /* The blank centre of the menu bar must expose the exact desktop pixels.
+     * This also checks the bottom edge: no strip, reflection or separator. */
+    int quiet_band_unchanged = 1;
+    for (uint32_t y = 0u; y < HIOS_GFX_THEME_MENUBAR_HEIGHT; ++y) {
+        for (uint32_t x = 250u; x < 550u; ++x) {
+            const size_t pixel = (size_t)y * 800u + x;
+            if (pixels[pixel] != before[pixel])
+                quiet_band_unchanged = 0;
+        }
+    }
+    CHECK(quiet_band_unchanged);
 
     /*
      * The Control Center status glyph must be the slider control, not the
@@ -161,13 +179,13 @@ int main(void)
                    HIOS_GFX_MENUBAR_DARK.status_color) == expected);
         }
     }
-    CHECK(pixels[10u * 800u + 400u] != UINT32_C(0xff080b10));
-    CHECK(pixels[40u * 800u] == UINT32_C(0xff080b10));
+    CHECK(pixels[10u * 800u + 400u] == before[10u * 800u + 400u]);
+    CHECK(pixels[40u * 800u] == before[40u * 800u]);
 
     CHECK(hios_gfx_menubar_set_open_menu(&menubar, 11u) == HIOS_GFX_OK);
     CHECK(hios_gfx_menubar_render(
           &surface, &menubar, &HIOS_GFX_MENUBAR_DARK, &font,
-          workspace, sizeof(workspace)) == HIOS_GFX_OK);
+          NULL, 0u) == HIOS_GFX_OK);
 
     config.menu_count = HIOS_GFX_MENUBAR_MAX_MENUS + 1u;
     CHECK(hios_gfx_menubar_init(&menubar, &config) == HIOS_GFX_BAD_ARGUMENT);

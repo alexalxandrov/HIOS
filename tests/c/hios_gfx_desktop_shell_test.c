@@ -179,9 +179,14 @@ int main(void)
     CHECK(event.kind == HIOS_GFX_DESKTOP_EVENT_APP_LAUNCH_REQUESTED);
     CHECK(event.item_id == 1001u && launcher.open == 0u);
 
+    hios_gfx_dock_layout_t workspace_dock_layout;
+    CHECK(hios_gfx_dock_layout(
+          &dock, &HIOS_GFX_DOCK_DARK, 800u, 480u,
+          &workspace_dock_layout) == HIOS_GFX_OK);
     const size_t required = hios_gfx_blur_workspace_bytes(
-        &surface, 0, 0, 800, HIOS_GFX_MENUBAR_DARK.height,
-        HIOS_GFX_MENUBAR_DARK.background->blur_radius);
+        &surface, workspace_dock_layout.x, workspace_dock_layout.y,
+        workspace_dock_layout.width, workspace_dock_layout.height,
+        HIOS_GFX_DOCK_DARK.panel->blur_radius);
     CHECK(required > 0u && required < sizeof(workspace));
     uint32_t before[800u * 480u];
     memcpy(before, pixels, sizeof(pixels));
@@ -190,7 +195,8 @@ int main(void)
     CHECK(memcmp(before, pixels, sizeof(pixels)) == 0);
     CHECK(hios_gfx_desktop_shell_render(
           &shell, workspace, sizeof(workspace)) == HIOS_GFX_OK);
-    CHECK(pixels[10u * 800u + 400u] != UINT32_C(0xff080b10));
+    /* The menu bar is transparent; no full-width material is painted. */
+    CHECK(pixels[10u * 800u + 400u] == before[10u * 800u + 400u]);
     CHECK(pixels[100u * 800u + 400u] == UINT32_C(0xff080b10));
 
     CHECK(hios_gfx_desktop_shell_pointer_down(

@@ -103,10 +103,9 @@ static int restore_dock_underlay(void);
 static uint32_t count_chromatic_scanout_samples(void);
 
 
-/* The boot preview uses selective CPU Liquid Glass: 4 px menubar and
- * titlebar blur, 6 px popover, Control Center and Launcher blur, and a stronger
- * 8 px Dock. Streaming blur reuses a bounded row ring, so all surfaces share
- * the 256 KiB workspace without increasing root BSS or reducing stack guards. */
+/* The boot preview keeps Tahoe's menu-bar content transparent over the desktop.
+ * Titlebar blur remains 4 px; popover, Control Center and Launcher blur remain
+ * 6 px, with a stronger 8 px Dock. Streaming blur reuses a bounded row ring. */
 static hios_gfx_glass_style_t boot_panel_glass;
 static hios_gfx_glass_style_t boot_menubar_glass;
 static hios_gfx_glass_style_t boot_dock_glass;
@@ -301,7 +300,7 @@ static int initialize_boot_styles(void)
     boot_panel_glass.blur_radius = 0u;
 
     boot_menubar_glass = *HIOS_GFX_MENUBAR_DARK.background;
-    boot_menubar_glass.blur_radius = 4u;
+    boot_menubar_glass.blur_radius = 0u;
     boot_menubar_style = HIOS_GFX_MENUBAR_DARK;
     boot_menubar_style.background = &boot_menubar_glass;
 
@@ -1067,6 +1066,13 @@ int hios_desktop_boot_render(
     boot_window_restore_y = boot_window_y;
     boot_window_restore_width = boot_window_width;
     boot_window_restore_height = boot_window_height;
+    printf("HIOS_INPUT_WINDOW_RECT x=%u y=%u width=%u height=%u\n",
+           (unsigned)boot_window_x, (unsigned)boot_window_y,
+           (unsigned)boot_window_width, (unsigned)boot_window_height);
+    printf("HIOS_INPUT_WINDOW_CLOSE_TARGET x=%u y=%u screen=%ux%u\n",
+           (unsigned)(boot_window_x + boot_window_style.control_first_center_x),
+           (unsigned)(boot_window_y + boot_window_style.titlebar_height / 2u),
+           (unsigned)mode->width, (unsigned)mode->height);
     int render_status = render_welcome_window(
         window_x, window_y, window_width, window_height);
     if (render_status != 0)
@@ -1578,6 +1584,7 @@ static int handle_boot_window_pointer_down(int32_t x, int32_t y)
         boot_window_visible = 0;
         boot_window_dragging = 0;
         boot_active_app_id = 0u;
+        puts("HIOS_WINDOW_CLOSE_APPLIED visible=0 active_app=0");
         return 1;
     case HIOS_GFX_WINDOW_CHROME_HIT_MINIMIZE:
         boot_window_minimized = 1;

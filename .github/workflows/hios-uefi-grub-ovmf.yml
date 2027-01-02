@@ -481,12 +481,15 @@ jobs:
           DESKTOP_PNG="$OUT/ovmf-desktop.png"
           FILES_PPM="$OUT/ovmf-files-window.ppm"
           FILES_PNG="$OUT/ovmf-files-window.png"
+          CLOSED_PPM="$OUT/ovmf-desktop-closed.ppm"
+          CLOSED_PNG="$OUT/ovmf-desktop-closed.png"
           CONTROL_PPM="$OUT/ovmf-control-center.ppm"
           CONTROL_PNG="$OUT/ovmf-control-center.png"
           LAUNCHER_PPM="$OUT/ovmf-launcher.ppm"
           LAUNCHER_PNG="$OUT/ovmf-launcher.png"
           rm -f "$HMP_SOCKET" "$DESKTOP_PPM" "$DESKTOP_PNG" "$FILES_PPM" "$FILES_PNG" \
-            "$CONTROL_PPM" "$CONTROL_PNG" "$LAUNCHER_PPM" "$LAUNCHER_PNG"
+            "$CLOSED_PPM" "$CLOSED_PNG" "$CONTROL_PPM" "$CONTROL_PNG" \
+            "$LAUNCHER_PPM" "$LAUNCHER_PNG"
           : > "$SERIAL"
           : > "$DEBUG"
           : > "$QEMU_LOG"
@@ -550,6 +553,8 @@ jobs:
           desktop_png = output_dir / "ovmf-desktop.png"
           files_ppm = output_dir / "ovmf-files-window.ppm"
           files_png = output_dir / "ovmf-files-window.png"
+          closed_ppm = output_dir / "ovmf-desktop-closed.ppm"
+          closed_png = output_dir / "ovmf-desktop-closed.png"
           control_ppm = output_dir / "ovmf-control-center.ppm"
           control_png = output_dir / "ovmf-control-center.png"
           launcher_ppm = output_dir / "ovmf-launcher.ppm"
@@ -660,6 +665,39 @@ jobs:
           # The boot shell initializes its pointer at the exact screen centre.
           current_x, current_y = width // 2, height // 2
 
+          # The live VFS snapshot is attached before the initial frame, so Files
+          # is already visible. Close it first; then the later Dock click is a
+          # real closed -> open transition, not a second click on an open window.
+          window_rect = re.search(
+              r"HIOS_INPUT_WINDOW_RECT x=([0-9]+) y=([0-9]+) width=([0-9]+) height=([0-9]+)",
+              serial,
+          )
+          close_target = re.search(
+              r"HIOS_INPUT_WINDOW_CLOSE_TARGET x=(-?[0-9]+) y=(-?[0-9]+) screen=([0-9]+)x([0-9]+)",
+              serial,
+          )
+          if not window_rect or not close_target:
+              raise SystemExit("HIOS did not publish the Files window geometry/close target")
+          wx, wy, ww, wh = map(int, window_rect.groups())
+          close_x, close_y, close_width, close_height = map(int, close_target.groups())
+          if (close_width, close_height) != (width, height):
+              raise SystemExit("HIOS window close target screen does not match the captured framebuffer")
+          current_x, current_y = move_pointer_to(
+              close_x, close_y, current_x, current_y
+          )
+          issue("mouse_button 1")
+          issue("mouse_button 0")
+          wait_for_serial_marker("HIOS_WINDOW_CLOSE_APPLIED visible=0 active_app=0")
+          wait_for_serial_marker(
+              "HIOS_DESKTOP_FRAME_PRESENTED launcher=0 control_center=0 active_app=0"
+          )
+          time.sleep(0.5)
+          capture_screen("desktop-closed", closed_ppm, closed_png)
+          window_box = (wx, wy, wx + ww, wy + wh)
+          assert_region_changed(
+              "window-close", desktop_png, closed_png, window_box, 10000
+          )
+
           # Open/capture the frosted Control Center, then close it again.
           current_x, current_y = move_pointer_to(
               control_x, control_y, current_x, current_y
@@ -710,15 +748,15 @@ jobs:
           time.sleep(1.0)
           capture_screen("files-window", files_ppm, files_png)
           assert_region_changed(
-              "files-window", desktop_png, files_png,
-              (224, 140, 1056, 660), 10000
+              "files-window", closed_png, files_png,
+              window_box, 10000
           )
           monitor.close()
           monitor_text = "".join(transcript)
           Path(log_path).write_text(monitor_text)
           if "Error:" in monitor_text:
               raise SystemExit("QEMU HMP rejected a PS/2 mouse/keyboard input command")
-          print("QEMU HMP selected PS/2 Mouse #%s, captured desktop, Control Center, Launcher and Files." % mouse.group(1))
+          print("QEMU HMP selected PS/2 Mouse #%s, captured desktop, closed Files, Control Center, Launcher and reopened Files." % mouse.group(1))
           PY
 
             input_deadline=$((SECONDS + 5))

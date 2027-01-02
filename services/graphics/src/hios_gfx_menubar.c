@@ -496,6 +496,8 @@ hios_gfx_status_t hios_gfx_menubar_render(
         }
     }
 
+    if ((style->separator_color >> 24) == 0u)
+        return HIOS_GFX_OK;
     return hios_gfx_fill_rect(
         surface, 0, layout.height - style->separator_height,
         layout.width, style->separator_height, style->separator_color);
