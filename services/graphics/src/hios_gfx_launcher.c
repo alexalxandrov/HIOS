@@ -431,7 +431,7 @@ hios_gfx_status_t hios_gfx_launcher_layout(
     candidate.search_y = candidate.y + style->top_padding;
     candidate.search_width = candidate.width - 2 * style->top_padding;
     candidate.search_height = style->search_height;
-    if (query_width > candidate.search_width - 32)
+    if (query_width > candidate.search_width - 52)
         return HIOS_GFX_BAD_GEOMETRY;
     candidate.visible_count = visible;
 
@@ -569,14 +569,31 @@ hios_gfx_status_t hios_gfx_launcher_render(
         layout.search_width, layout.search_height, &search, NULL, 0u);
     if (status != HIOS_GFX_OK) return status;
 
+    const int32_t search_icon_size = style->search_height / 2;
+    const int32_t search_icon_x = layout.search_x + 10;
+    const int32_t search_icon_y = layout.search_y +
+        ((int32_t)style->search_height - search_icon_size) / 2;
+    status = hios_gfx_icon_render(
+        surface, search_icon_x, search_icon_y, search_icon_size,
+        HIOS_GFX_ICON_SEARCH, style->detail_color, style->search_tint);
+    if (status != HIOS_GFX_OK) return status;
+
+    static const uint32_t search_placeholder[] = {
+        'S', 'e', 'a', 'r', 'c', 'h', ' ', 'a', 'p', 'p', 's'
+    };
+    const uint32_t *search_text = launcher->query_length != 0u
+        ? launcher->query : search_placeholder;
+    const size_t search_length = launcher->query_length != 0u
+        ? launcher->query_length
+        : sizeof(search_placeholder) / sizeof(search_placeholder[0]);
+    const uint32_t search_color = launcher->query_length != 0u
+        ? style->label_color : style->detail_color;
     int32_t final_x = 0, final_y = 0;
-    if (launcher->query_length != 0u) {
-        status = hios_gfx_draw_text(
-            surface, font, launcher->query, launcher->query_length,
-            layout.search_x + 16, layout.search_y + style->label_baseline,
-            style->label_color, &final_x, &final_y);
-        if (status != HIOS_GFX_OK) return status;
-    }
+    status = hios_gfx_draw_text(
+        surface, font, search_text, search_length,
+        layout.search_x + 40, layout.search_y + style->label_baseline,
+        search_color, &final_x, &final_y);
+    if (status != HIOS_GFX_OK) return status;
 
     for (uint32_t i = 0u; i < layout.visible_count; ++i) {
         const uint32_t result_index = launcher->first_visible_result + i;
