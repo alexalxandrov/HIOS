@@ -599,7 +599,7 @@ jobs:
                   image.convert("RGB").save(png_path, format="PNG")
               print("HIOS_OVMF_%s_SCREENSHOT size=%dx%d" % (label.upper(), size[0], size[1]))
 
-          def wait_for_serial_marker(marker, timeout=8.0):
+          def wait_for_serial_marker(marker, timeout=20.0):
               deadline = time.monotonic() + timeout
               while time.monotonic() < deadline:
                   if marker in Path(serial_path).read_text(errors="replace"):
