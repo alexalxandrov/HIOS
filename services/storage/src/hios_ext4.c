@@ -856,6 +856,13 @@ hios_ext4_status_t hios_ext4_audit(
     return HIOS_EXT4_OK;
 }
 
+static hios_ext4_status_t inode_bitmap_is_set(
+    const hios_ext4_volume_t *volume,
+    uint32_t inode_number,
+    void *workspace,
+    size_t workspace_bytes,
+    int *is_set);
+
 hios_ext4_status_t hios_ext4_inode_read(
     const hios_ext4_volume_t *volume,
     uint32_t inode_number,
@@ -871,6 +878,13 @@ hios_ext4_status_t hios_ext4_inode_read(
         return HIOS_EXT4_BUFFER_TOO_SMALL;
     if (inode_number == 0u || inode_number > volume->inode_count)
         return HIOS_EXT4_OUT_OF_RANGE;
+
+    int inode_allocated = 0;
+    status = inode_bitmap_is_set(volume, inode_number,
+                                 workspace, workspace_bytes,
+                                 &inode_allocated);
+    if (status != HIOS_EXT4_OK) return status;
+    if (!inode_allocated) return HIOS_EXT4_CORRUPT_METADATA;
 
     const uint64_t zero_based = (uint64_t)inode_number - 1u;
     const uint32_t group = (uint32_t)(zero_based / volume->inodes_per_group);
@@ -1218,26 +1232,40 @@ static hios_ext4_status_t read_inode_bytes(
 
     uint8_t *scratch = (uint8_t *)workspace + volume->block_size;
     uint8_t *output = destination;
+    const uint64_t logical_limit =
+        ceil_div_u64(inode->size, volume->block_size);
     size_t completed = 0u;
     while (completed < length) {
         const uint64_t position = offset + completed;
         const uint64_t logical64 = position / volume->block_size;
-        if (logical64 > UINT32_MAX) return HIOS_EXT4_OUT_OF_RANGE;
+        if (logical64 > UINT32_MAX || logical64 >= logical_limit)
+            return HIOS_EXT4_OUT_OF_RANGE;
         const uint32_t logical = (uint32_t)logical64;
         const size_t within = (size_t)(position % volume->block_size);
         size_t chunk = volume->block_size - within;
         if (chunk > length - completed) chunk = length - completed;
 
+        /*
+         * The second workspace block is used first as the extent validator's
+         * bitmap scratch and then as the data-read buffer. Reset the validator
+         * for each logical block because the data read overwrites that bitmap.
+         */
+        hios_ext4_journal_block_validator_t validator;
+        memset(&validator, 0, sizeof(validator));
         uint32_t physical = 0u;
         int is_hole = 1;
-        status = extent_map_block(volume, inode->extent_root, logical,
-                                  workspace, volume->block_size,
-                                  NULL, 0u, 0u, NULL,
-                                  &physical, &is_hole);
+        status = extent_map_block(
+            volume, inode->extent_root, logical,
+            workspace, volume->block_size,
+            scratch, volume->block_size,
+            logical_limit, &validator, &physical, &is_hole);
         if (status != HIOS_EXT4_OK) return status;
         if (is_hole) {
             memset(output + completed, 0, chunk);
         } else {
+            status = journal_validate_physical_block(
+                volume, physical, scratch, volume->block_size, &validator);
+            if (status != HIOS_EXT4_OK) return status;
             status = read_fs_block(volume, physical, scratch, volume->block_size);
             if (status != HIOS_EXT4_OK) return status;
             memcpy(output + completed, scratch + within, chunk);
