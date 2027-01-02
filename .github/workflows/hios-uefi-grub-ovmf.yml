@@ -610,13 +610,46 @@ jobs:
               raise SystemExit("QEMU HMP did not enumerate the built-in PS/2 mouse")
           issue(f"mouse_set {mouse.group(1)}")
           issue("sendkey a")
+          def move_pointer_to(target_x, target_y, current_x, current_y):
+              dx, dy = target_x - current_x, target_y - current_y
+              while dx or dy:
+                  step_x = max(-60, min(60, dx))
+                  step_y = max(-60, min(60, dy))
+                  issue("mouse_move %d %d" % (step_x, step_y))
+                  dx -= step_x
+                  dy -= step_y
+              return target_x, target_y
+
           issue("mouse_move 45 35")
           issue("mouse_button 1")
           issue("mouse_button 0")
 
-          # Click the Files icon in the rendered HIOS Dock. The boot banner
-          # publishes the exact centre of this hit target for the negotiated GOP.
           serial = Path(serial_path).read_text(errors="replace")
+          control_target = re.search(
+              r"HIOS_INPUT_CONTROL_CENTER_TARGET item_id=50 x=(-?\d+) y=(-?\d+) screen=(\d+)x(\d+)",
+              serial,
+          )
+          if not control_target:
+              raise SystemExit("HIOS did not publish the Control Center hit target")
+          control_x, control_y, width, height = map(int, control_target.groups())
+          current_x, current_y = width // 2 + 45, height // 2 + 35
+
+          # Open/capture the frosted Control Center, then close it again.
+          current_x, current_y = move_pointer_to(
+              control_x, control_y, current_x, current_y
+          )
+          issue("mouse_button 1")
+          issue("mouse_button 0")
+          capture_screen("control-center", control_ppm, control_png)
+          issue("mouse_button 1")
+          issue("mouse_button 0")
+
+          # The left GUI (Meta) key toggles the Launcher.
+          issue("sendkey meta_l")
+          capture_screen("launcher", launcher_ppm, launcher_png)
+          issue("sendkey meta_l")
+
+          # Click the Files icon in the rendered HIOS Dock.
           target = re.search(
               r"HIOS_INPUT_DOCK_TARGET app_id=2 x=(-?\d+) y=(-?\d+) screen=(\d+)x(\d+)",
               serial,
@@ -624,14 +657,9 @@ jobs:
           if not target:
               raise SystemExit("HIOS did not publish the Files Dock hit target")
           target_x, target_y, width, height = map(int, target.groups())
-          current_x, current_y = width // 2 + 45, height // 2 + 35
-          dx, dy = target_x - current_x, target_y - current_y
-          while dx or dy:
-              step_x = max(-60, min(60, dx))
-              step_y = max(-60, min(60, dy))
-              issue(f"mouse_move {step_x} {step_y}")
-              dx -= step_x
-              dy -= step_y
+          current_x, current_y = move_pointer_to(
+              target_x, target_y, current_x, current_y
+          )
           issue("mouse_button 1")
           issue("mouse_button 0")
 
