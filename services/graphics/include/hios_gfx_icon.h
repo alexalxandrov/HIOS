@@ -17,7 +17,8 @@ typedef enum {
     HIOS_GFX_ICON_FILES = 4,
     HIOS_GFX_ICON_SETTINGS = 5,
     HIOS_GFX_ICON_TRASH = 6,
-    HIOS_GFX_ICON_SEARCH = 7
+    HIOS_GFX_ICON_SEARCH = 7,
+    HIOS_GFX_ICON_ACTIVITY = 8
 } hios_gfx_icon_kind_t;
 
 /*
