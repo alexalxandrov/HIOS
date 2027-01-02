@@ -169,8 +169,9 @@ hios_gfx_status_t hios_gfx_dock_init(
 hios_gfx_status_t hios_gfx_dock_set_running(
     hios_gfx_dock_t *dock, uint32_t app_id, int running)
 {
-    if (dock_validate(dock) != HIOS_GFX_OK || app_id == 0u ||
-        (running != 0 && running != 1))
+    const hios_gfx_status_t validation_status = dock_validate(dock);
+    if (validation_status != HIOS_GFX_OK) return validation_status;
+    if (app_id == 0u || (running != 0 && running != 1))
         return HIOS_GFX_BAD_ARGUMENT;
 
     for (uint32_t i = 0u; i < dock->count; ++i) {

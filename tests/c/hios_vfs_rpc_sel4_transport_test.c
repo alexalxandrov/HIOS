@@ -225,6 +225,42 @@ static int test_bad_reply_and_stale_page_fail_closed(void)
     return 0;
 }
 
+static int test_init_ignores_stale_transport_result(void)
+{
+    fixture_t fixture = {"hello", 5u};
+    hios_vfs_namespace_t ns;
+    hios_vfs_mount_id_t mount_id = 0u;
+    hios_vfs_rpc_server_t server;
+    hios_vfs_rpc_scope_store_t scope_store;
+    hios_vfs_rpc_session_t session = 0u;
+    hios_vfs_rpc_shared_page_t page;
+    hios_vfs_rpc_sel4_transport_t transport;
+    hios_vfs_rpc_client_t client;
+    hios_vfs_node_t node = {0};
+    hios_vfs_status_t operation_status = HIOS_VFS_IO_ERROR;
+
+    CHECK(setup(&fixture, &ns, &mount_id, &server, &scope_store,
+                &session, &page) == 0);
+    page.transport_status = (int32_t)HIOS_VFS_RPC_UNAUTHORIZED;
+    CHECK(hios_vfs_rpc_sel4_client_init(
+        &client, &transport, TEST_ENDPOINT, &page) == HIOS_VFS_RPC_OK);
+    CHECK(page.transport_status == (int32_t)HIOS_VFS_RPC_UNAUTHORIZED);
+
+    CHECK(hios_vfs_rpc_client_stat(
+        &client, "/hello.txt", 10u, &node, &operation_status) ==
+        HIOS_VFS_RPC_OK);
+    CHECK(operation_status == HIOS_VFS_OK &&
+          node.type == HIOS_VFS_NODE_REGULAR && node.size == 5u);
+    CHECK(page.transport_status == (int32_t)HIOS_VFS_RPC_OK);
+    CHECK(fake_calls == 1u);
+
+    CHECK(hios_vfs_rpc_client_retire(&client) == HIOS_VFS_RPC_OK);
+    hios_vfs_rpc_sel4_client_retire(&transport);
+    CHECK(hios_vfs_rpc_revoke_client(&server, session) == HIOS_VFS_OK);
+    CHECK(hios_vfs_namespace_unmount(&ns, mount_id) == HIOS_VFS_OK);
+    return 0;
+}
+
 static int test_init_rejects_overlapping_objects(void)
 {
     union {
@@ -269,8 +305,9 @@ int main(void)
     if (test_seL4_rpc_round_trip() != 0) return 1;
     if (test_bad_reply_and_stale_page_fail_closed() != 0) return 1;
     if (test_init_requires_active_server() != 0) return 1;
+    if (test_init_ignores_stale_transport_result() != 0) return 1;
     if (test_init_rejects_overlapping_objects() != 0) return 1;
-    printf("HIOS_VFS_RPC_SEL4_TRANSPORT_TEST_PASS checks=%u paths=stat/open/read/close failures=bad_reply/stale_page/inactive_server badge=kernel_derived\n",
+    printf("HIOS_VFS_RPC_SEL4_TRANSPORT_TEST_PASS checks=%u paths=stat/open/read/close failures=bad_reply/stale_page/inactive_server/stale_transport_status badge=kernel_derived\n",
            checks);
     return 0;
 }

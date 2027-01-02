@@ -73,11 +73,17 @@ hios_vfs_rpc_status_t hios_vfs_rpc_sel4_client_init(
     seL4_CPtr endpoint,
     volatile hios_vfs_rpc_shared_page_t *shared)
 {
+    /*
+     * transport_status describes the previous RPC exchange; it is not part
+     * of the binding identity or proof that the service is active. A completed
+     * negative probe (for example cross-client UNAUTHORIZED) may legitimately
+     * leave an error here. The first new exchange resets it to BAD_ENVELOPE
+     * and requires the active server to overwrite it before accepting a reply.
+     */
     if (client == NULL || transport == NULL || endpoint == 0u ||
         shared == NULL || shared->session == 0u ||
         shared->page_cookie == 0u ||
         shared->reserved != HIOS_VFS_RPC_SERVER_ACTIVE_MARKER ||
-        shared->transport_status != (int32_t)HIOS_VFS_RPC_OK ||
         ranges_overlap(client, sizeof(*client), transport, sizeof(*transport)) ||
         ranges_overlap(client, sizeof(*client), shared, sizeof(*shared)) ||
         ranges_overlap(transport, sizeof(*transport), shared, sizeof(*shared)))

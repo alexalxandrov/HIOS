@@ -267,6 +267,7 @@ jobs:
             -DKernelMaxNumNodes=1 \
             -DKernelMaxNumBootinfoUntypedCaps=230 \
             -DHIOS_CHILD_DEBUG_PROFILE=ON \
+            -DHIOS_FILE_MANAGER_AUTOMATED_TEST=ON \
             -DHIOS_ALLOW_NONINVARIANT_TSC_TEST_ONLY=ON \
             -C ../projects/sel4-tutorials/settings.cmake \
             ../HIOS
@@ -421,7 +422,7 @@ jobs:
             'HIOS_RETYPE_NEGATIVE case=insufficient_memory'
             'HIOS_RETYPE_NEGATIVE case=occupied_destination'
             'HIOS_RETYPE_CREATE type=endpoint'
-            'HIOS_CAP_TAG label=created_endpoint slot='
+            'HIOS_CAP_AUDIT_OK label=created_endpoint slot='
             'HIOS_CHILD_NEGATIVE case=cnode_radix_zero'
             'HIOS_CHILD_NEGATIVE case=cnode_insufficient_memory'
             'HIOS_CHILD_NEGATIVE case=occupied_parent_destination'
@@ -492,6 +493,23 @@ jobs:
             'HIOS_FILE_MANAGER_APP_STARTED isolated_tcb=1 own_vfs_session=1'
             'HIOS_FILE_MANAGER_VFS_LIST_PASS entries='
             'HIOS_FILE_MANAGER_SNAPSHOT_PASS app_id='
+            'HIOS_FILE_MANAGER_COMMAND_CHANNEL_ACTIVE mailbox=shared-page-tail sequence=single-flight identity=app-instance-generation app_vfs_session=live root_gop=exclusive'
+            'HIOS_FILE_MANAGER_COMMAND_SENT opcode=1 sequence=1'
+            'HIOS_FILE_MANAGER_COMMAND_PASS opcode=1 sequence=1'
+            'HIOS_FILE_MANAGER_COMMAND_SENT opcode=6 sequence=2'
+            'HIOS_FILE_MANAGER_COMMAND_PASS opcode=6 sequence=2'
+            'HIOS_FILE_MANAGER_COMMAND_SENT opcode=7 sequence=3'
+            'HIOS_FILE_MANAGER_COMMAND_PASS opcode=7 sequence=3'
+            'HIOS_FILE_MANAGER_COMMAND_SENT opcode=4 sequence=4'
+            'HIOS_FILE_MANAGER_READBACK_PASS bytes=21'
+            'HIOS_FILE_MANAGER_COMMAND_PASS opcode=4 sequence=4'
+            'HIOS_FILE_MANAGER_COMMAND_SENT opcode=8 sequence=5'
+            'HIOS_FILE_MANAGER_COMMAND_PASS opcode=8 sequence=5'
+            'HIOS_FILE_MANAGER_COMMAND_SENT opcode=9 sequence=6'
+            'HIOS_FILE_MANAGER_COMMAND_PASS opcode=9 sequence=6'
+            'HIOS_FILE_MANAGER_RW_ROUNDTRIP_PASS create=1 write=1 read=1 rename=1 delete=1 sync=4'
+            'HIOS_FILE_MANAGER_COMMAND_SENT opcode=5 sequence=7'
+            'HIOS_FILE_MANAGER_COMMAND_PASS opcode=5 sequence=7'
             'HIOS_DESKTOP_FILES_LIVE snapshot_valid=1 root_mediated_display=1'
             'HIOS_RESOURCE_QUOTAS_READY owners=8 services=7 rx_pages='
             'HIOS_DISPLAY_SERVICE_SOURCE_DOMAIN'
@@ -527,6 +545,7 @@ jobs:
             'HIOS_SERVICE_CLIENT_POOL_FINAL_REVOKE generation=5 descendants=0'
             'HIOS_SERVICE_SOURCE_CLEANUP server=1 client=1 vfs=1 control=1 all_root_slots_null=1'
             'HIOS_TWO_SERVICE_IPC_READY services=2 separate_cspaces=1 separate_vspaces=1 requests=4 invalid_operation=1 stale_generation=1 shared_frame=1 notification=1 separate_untyped_sources=1 selective_revoke=1 recovery_ping=1 independent_client_restart=1 peer_private_fault=1 cleanup=1'
+            'HIOS_VFS_FAULT_ENDPOINT_READY badge=0x5f5 child_slot=4 monitor_endpoint=1'
             'HIOS_VFS_SERVICE_TCB_STARTED role=vfs endpoint=receive-only cspace=dedicated vspace=dedicated shared_page=private'
             'HIOS_VFS_RPC_ISOLATED_PASS server_tcb=1 server_cspace=1 server_vspace=1 receive_only_endpoint=1 private_client_page=1 stat=1 open=1 read=1 close=1 read_only_session=1 mutation_denied=1 replay_rejected=1 session_revoked=1 unmounted=1'
             'HIOS_VFS_MULTI_CLIENT_PASS clients=2 distinct_badges=1 distinct_pages=1 peer_session_denied=1 replay_rejected=1 session_revoked=1 unmounted=1'
@@ -734,6 +753,7 @@ jobs:
               -DKernelMaxNumNodes=1 \
               -DKernelMaxNumBootinfoUntypedCaps=230 \
             -DHIOS_CHILD_DEBUG_PROFILE=ON \
+              -DHIOS_FILE_MANAGER_AUTOMATED_TEST=ON \
               -DHIOS_ALLOW_NONINVARIANT_TSC_TEST_ONLY=ON \
               "$@" \
               -C "$WORKSPACE/projects/sel4-tutorials/settings.cmake" \
@@ -924,6 +944,85 @@ jobs:
             exit 1
           fi
           echo "PM-3 post-JOIN activation failure received exact-session VFS revoke acknowledgement before fail-closed cleanup." >> "$GITHUB_STEP_SUMMARY"
+
+          # PM-4: force the first File Manager mailbox deadline to expire.
+          # The root must stop issuing commands, then use the normal exact-PM
+          # quiesce/session-revoke/unmap/reclaim path before reporting failure.
+          configure_fault_build file-manager-timeout \
+            -DHIOS_FILE_MANAGER_TEST_FORCE_TIMEOUT=ON \
+            -DHIOS_FILE_MANAGER_TEST_NO_RESPONSE=ON
+          run_fault_case file-manager-timeout \
+            'HIOS_FILE_MANAGER_ERROR command_response_timeout' \
+            'HIOS_FILE_MANAGER_TIMEOUT_RECOVERY_PASS tcb_quiesced=1 sessions_revoked=1 mailbox_unmapped=1 resources_reclaimed=1'
+          timeout_log="$RUNNER_TEMP/file-manager-timeout-combined.log"
+          for required in \
+            'HIOS_FILE_MANAGER_FAULT_NO_RESPONSE_ACTIVE' \
+            'HIOS_FILE_MANAGER_TIMEOUT_RECOVERY_BEGIN action=stop_accepting_commands' \
+            'HIOS_PM_VFS_QUIESCED instances=2 kernel_suspend=1 binding_quiesced=1' \
+            'HIOS_VFS_ROOT_REVOKE_PASS clients=2 tcb_quiesced=1 handles_closed=1 sessions_revoked=1 namespace_unmounted=1' \
+            'HIOS_FILE_MANAGER_COMMAND_PAGE_UNMAPPED after_quiesce=1 session_revoked=1' \
+            'HIOS_PM_VFS_RECLAIMED instances=2 ordered_teardown=1'; do
+            if ! grep -Fq "$required" "$timeout_log"; then
+              echo "File Manager timeout did not complete ordered cleanup: missing $required"
+              cat "$timeout_log"
+              exit 1
+            fi
+          done
+
+          # Presence alone is insufficient: assert the security-sensitive order
+          # from the exact child generation's quiescence through session revoke,
+          # root mailbox unmap and final resource reclaim.
+          previous_line=0
+          for required in \
+            'HIOS_FILE_MANAGER_FAULT_NO_RESPONSE_ACTIVE' \
+            'HIOS_FILE_MANAGER_TIMEOUT_RECOVERY_BEGIN action=stop_accepting_commands' \
+            'HIOS_PM_VFS_QUIESCED instances=2 kernel_suspend=1 binding_quiesced=1' \
+            'HIOS_VFS_ROOT_REVOKE_PASS clients=2 tcb_quiesced=1 handles_closed=1 sessions_revoked=1 namespace_unmounted=1' \
+            'HIOS_FILE_MANAGER_COMMAND_PAGE_UNMAPPED after_quiesce=1 session_revoked=1' \
+            'HIOS_PM_VFS_RECLAIMED instances=2 ordered_teardown=1'; do
+            line="$(grep -a -n -m1 -F -- "$required" "$timeout_log" | cut -d: -f1 || true)"
+            if [[ -z "$line" ]] || (( line <= previous_line )); then
+              echo "File Manager timeout cleanup order invalid at: $required"
+              cat "$timeout_log"
+              exit 1
+            fi
+            previous_line="$line"
+          done
+          echo "PM-4 File Manager command timeout reached ordered PM/VFS cleanup and resource reclaim." >> "$GITHUB_STEP_SUMMARY"
+
+          # Scenario 6: fault the live VFS TCB after both PM clients are
+          # suspended. Bootstrap must retire the old incarnation, advance the
+          # binding fence, recreate VFS, and rejoin both clients.
+          configure_fault_build vfs-crash \
+            -DHIOS_FAULT_INJECT_VFS_CRASH_AFTER_QUIESCED=ON
+          vfs_crash_cleanup='HIOS_VFS_LIVE_RESTART_PASS old_incarnation=1 new_incarnation=2 generation=4 clients=2 fresh_sessions=1'
+          run_fault_case vfs-crash \
+            'HIOS_VFS_SERVICE_CRASH_EVENT_PASS fault_badge=0x5f5 fault_ip_rx=1 fault_address=0x500000 clients_quiesced=1 active_sessions=2 backend_service=0' \
+            "$vfs_crash_cleanup"
+          vfs_crash_log="$RUNNER_TEMP/vfs-crash-combined.log"
+          for required in \
+            'HIOS_VFS_SERVICE_CRASH_INJECTION_BEGIN clients_quiesced=1 active_sessions=2 backend_service=0' \
+            'HIOS_VFS_SERVICE_CRASH_FAIL_CLOSED_BEGIN vfs_tcb=1 fs_backend_tcb=0 block_tcb=0 clients=2' \
+            'HIOS_SERVICE_FAIL_CLOSED_SERVICES_RECLAIMED vfs=1 client=1 server=1 fs=0 block=0' \
+            'HIOS_SERVICE_ERROR fail_closed_cleanup_complete' \
+            'HIOS_PM_VFS_SERVICE_DEATH_FENCE_RUNTIME_PASS bindings=2 old_incarnation=1 new_incarnation=2 service_dead=1 endpoint_descendants=0 pages_unmapped=1 resources_reclaimed=1' \
+            'HIOS_PM_VFS_LIVE_SESSION_RESTART_PASS old_incarnation=1 new_incarnation=2 badges_reused=2 page_slots_reused=2 session_tokens_rotated=2' \
+            'HIOS_PM_VFS_INCARNATION_ADVANCED old=2 new=3 bindings_retired=2 tcb_deleted=1 endpoints_revoked=1 pages_unmapped=1' \
+            'HIOS_VFS_LIVE_RESTART_PASS old_incarnation=1 new_incarnation=2 generation=4 clients=2 fresh_sessions=1' \
+            'HIOS_SERVICE_VSPACE_CLEANUP journal=complete tcb_deleted=1 source_revoked=1'; do
+            if ! grep -Fq "$required" "$vfs_crash_log"; then
+              echo "VFS crash test did not complete ordered teardown: missing $required"
+              cat "$vfs_crash_log"
+              exit 1
+            fi
+          done
+          crash_event_count="$(grep -a -F -c 'HIOS_VFS_SERVICE_CRASH_EVENT_PASS' "$vfs_crash_log" || true)"
+          if [[ "$crash_event_count" != "1" ]]; then
+            echo "VFS fault injection must affect exactly one service incarnation; observed $crash_event_count events"
+            cat "$vfs_crash_log"
+            exit 1
+          fi
+          echo "Live VFS TCB fault was routed once; replacement generation completed normal STOP/unmount and incarnation advance." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload build and QEMU evidence
         if: always()

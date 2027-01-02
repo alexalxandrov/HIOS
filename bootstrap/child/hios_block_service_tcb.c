@@ -444,6 +444,24 @@ static void hios_block_tcb_reply(uintptr_t status)
         &mr0, seL4_Null, seL4_Null, seL4_Null);
 }
 
+/*
+ * STOP is a synchronous call from Bootstrap.  Never strand its caller when
+ * final validation or session revocation fails: publish the failure first,
+ * then return the status through the outstanding reply capability.
+ */
+static __attribute__((noreturn)) void hios_block_tcb_stop_fail(
+    hios_block_tcb_shared_page_t *shared, uint32_t status)
+{
+    if (shared != NULL) {
+        shared->transport_status = status;
+        __asm__ volatile("mfence" ::: "memory");
+        shared->marker = HIOS_BLOCK_TCB_FAILED_MARKER;
+        __asm__ volatile("mfence" ::: "memory");
+    }
+    hios_block_tcb_reply((uintptr_t)status);
+    for (;;) seL4_Yield();
+}
+
 __attribute__((noreturn, no_stack_protector, noinline))
 void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
 {
@@ -580,7 +598,7 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
                 shared->vfs_write_session != vfs_write_session ||
                 vfs_write_info_seen == 0u ||
                 vfs_write_sequence == 0u)
-                hios_block_tcb_fail(shared, 11u);
+                hios_block_tcb_stop_fail(shared, 11u);
             break;
         }
         if (label == HIOS_BLOCK_TCB_RECOVERY_SEAL_LABEL) {
@@ -745,18 +763,21 @@ void hios_block_service_tcb_loop(uintptr_t generation, uintptr_t flags)
         vfs_write_info_seen != 1u ||
         vfs_write_sequence == 0u ||
         vfs_write_sequence > HIOS_BLOCK_TCB_VFS_WRITE_MAX_REQUESTS)
-        hios_block_tcb_fail(shared, 12u);
+        hios_block_tcb_stop_fail(shared, 12u);
     shared->sequence = vfs_read_sequence;
     __asm__ volatile("mfence" ::: "memory");
     if (hios_block_service_revoke(
-            &service, read_session) != HIOS_BLOCK_SERVICE_OK ||
-        hios_block_service_revoke(
-            &service, vfs_read_session) != HIOS_BLOCK_SERVICE_OK ||
-        hios_block_service_revoke(
-            &service, vfs_write_session) != HIOS_BLOCK_SERVICE_OK ||
-        hios_block_service_revoke(
+            &service, read_session) != HIOS_BLOCK_SERVICE_OK)
+        hios_block_tcb_stop_fail(shared, 71u);
+    if (hios_block_service_revoke(
+            &service, vfs_read_session) != HIOS_BLOCK_SERVICE_OK)
+        hios_block_tcb_stop_fail(shared, 72u);
+    if (hios_block_service_revoke(
+            &service, vfs_write_session) != HIOS_BLOCK_SERVICE_OK)
+        hios_block_tcb_stop_fail(shared, 73u);
+    if (hios_block_service_revoke(
             &service, session) != HIOS_BLOCK_SERVICE_OK)
-        hios_block_tcb_fail(shared, 7u);
+        hios_block_tcb_stop_fail(shared, 74u);
     shared->vfs_write_session = 0u;
 
     shared->transport_status = 0u;

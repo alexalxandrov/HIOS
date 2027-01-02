@@ -209,6 +209,117 @@ static int test_prepare_failure_cleanup(void)
     return 0;
 }
 
+static int test_service_death_fence(void)
+{
+    const uint32_t rights =
+        HIOS_PM_VFS_RIGHTS_BASE | HIOS_PM_VFS_RIGHT_READ;
+    hios_pm_app_manifest_t app =
+        make_app(41u, image_a, rights, "/applications/crash-recovery");
+    hios_pm_registry_t registry;
+    hios_pm_manager_t manager;
+    hios_pm_vfs_binding_table_t table;
+    hios_pm_vfs_binding_handle_t handle;
+    hios_pm_vfs_binding_record_t record;
+    uint64_t instance_id = 0u, generation = 0u;
+
+    CHECK(hios_pm_registry_init(&registry, &app, 1u) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_init(&manager, &registry) == HIOS_PM_OK);
+    CHECK(hios_pm_vfs_binding_table_init(&table) == HIOS_PM_VFS_BINDING_OK);
+    CHECK(hios_pm_vfs_binding_advance_incarnation(
+        &table, 1u, &table.service_incarnation) ==
+        HIOS_PM_VFS_BINDING_BAD_ARGUMENT);
+    CHECK(table.service_incarnation == 1u);
+    CHECK(construct_instance(&manager, app.app_id,
+        &instance_id, &generation) == 0);
+    CHECK(hios_pm_vfs_binding_prepare(
+        &table, &manager, instance_id, generation, 0xD41u,
+        10u, 6u, 0u, 50u, 51u, &handle) == HIOS_PM_VFS_BINDING_OK);
+    CHECK(hios_pm_vfs_binding_activate(
+        &table, handle, 0x4142u, 0xD41u, 7u, rights,
+        "/applications/crash-recovery",
+        sizeof("/applications/crash-recovery") - 1u) ==
+        HIOS_PM_VFS_BINDING_OK);
+
+    /* Neither a crash report nor an unquiesced client permits retirement. */
+    CHECK(hios_pm_vfs_binding_confirm_service_dead(&table, handle) ==
+          HIOS_PM_VFS_BINDING_WRONG_STATE);
+    CHECK(hios_pm_vfs_binding_confirm_endpoint_revoked(&table, handle) ==
+          HIOS_PM_VFS_BINDING_WRONG_STATE);
+    CHECK(hios_pm_vfs_binding_confirm_quiesced(&table, handle) ==
+          HIOS_PM_VFS_BINDING_OK);
+    CHECK(hios_pm_vfs_binding_query(&table, handle, &record) ==
+          HIOS_PM_VFS_BINDING_OK);
+    CHECK(record.state == HIOS_PM_VFS_BINDING_QUIESCED);
+    CHECK(record.vfs_session == 0x4142u);
+    CHECK(record.vfs_incarnation == 1u);
+    uint64_t next_incarnation = 0u;
+    CHECK(hios_pm_vfs_binding_advance_incarnation(
+        &table, 1u, &next_incarnation) == HIOS_PM_VFS_BINDING_WRONG_STATE);
+
+    /* This transition is legal only after the caller proves service teardown. */
+    CHECK(hios_pm_vfs_binding_confirm_service_dead(&table, handle) ==
+          HIOS_PM_VFS_BINDING_OK);
+    CHECK(hios_pm_vfs_binding_confirm_session_revoked(&table, handle) ==
+          HIOS_PM_VFS_BINDING_WRONG_STATE);
+    CHECK(hios_pm_vfs_binding_query(&table, handle, &record) ==
+          HIOS_PM_VFS_BINDING_OK);
+    CHECK(record.state == HIOS_PM_VFS_BINDING_SESSION_REVOKED);
+    CHECK(record.vfs_session == 0u);
+
+    /* Endpoint descendants and page mappings remain separate obligations. */
+    CHECK(hios_pm_vfs_binding_release(&table, handle) ==
+          HIOS_PM_VFS_BINDING_WRONG_STATE);
+    CHECK(hios_pm_vfs_binding_confirm_endpoint_revoked(&table, handle) ==
+          HIOS_PM_VFS_BINDING_OK);
+    CHECK(hios_pm_vfs_binding_confirm_page_unmapped(&table, handle) ==
+          HIOS_PM_VFS_BINDING_OK);
+    CHECK(hios_pm_vfs_binding_release(&table, handle) ==
+          HIOS_PM_VFS_BINDING_OK);
+
+    CHECK(hios_pm_manager_transition(&manager, instance_id, generation,
+        HIOS_PM_PROCESS_STOPPING, 0) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_transition(&manager, instance_id, generation,
+        HIOS_PM_PROCESS_QUIESCED, 0) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_transition(&manager, instance_id, generation,
+        HIOS_PM_PROCESS_REVOKED, 0) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_transition(&manager, instance_id, generation,
+        HIOS_PM_PROCESS_RECLAIMED, 0) == HIOS_PM_OK);
+
+    /* A replacement VFS incarnation is fenced until every old binding is gone. */
+    CHECK(hios_pm_vfs_binding_advance_incarnation(
+        &table, 1u, &next_incarnation) == HIOS_PM_VFS_BINDING_OK);
+    CHECK(next_incarnation == 2u);
+    CHECK(hios_pm_vfs_binding_advance_incarnation(
+        &table, 1u, &next_incarnation) == HIOS_PM_VFS_BINDING_STALE);
+    uint64_t replacement_id = 0u, replacement_generation = 0u;
+    hios_pm_vfs_binding_handle_t replacement;
+    CHECK(construct_instance(&manager, app.app_id,
+        &replacement_id, &replacement_generation) == 0);
+    CHECK(hios_pm_vfs_binding_prepare(
+        &table, &manager, replacement_id, replacement_generation, 0xD42u,
+        11u, 6u, 0u, 52u, 53u, &replacement) == HIOS_PM_VFS_BINDING_OK);
+    CHECK(hios_pm_vfs_binding_query(&table, replacement, &record) ==
+          HIOS_PM_VFS_BINDING_OK);
+    CHECK(record.vfs_incarnation == 2u);
+    CHECK(hios_pm_vfs_binding_confirm_quiesced(&table, replacement) ==
+          HIOS_PM_VFS_BINDING_OK);
+    CHECK(hios_pm_vfs_binding_confirm_session_revoked(&table, replacement) ==
+          HIOS_PM_VFS_BINDING_OK);
+    CHECK(hios_pm_vfs_binding_confirm_endpoint_revoked(&table, replacement) ==
+          HIOS_PM_VFS_BINDING_OK);
+    CHECK(hios_pm_vfs_binding_confirm_page_unmapped(&table, replacement) ==
+          HIOS_PM_VFS_BINDING_OK);
+    CHECK(hios_pm_vfs_binding_release(&table, replacement) ==
+          HIOS_PM_VFS_BINDING_OK);
+    table.service_incarnation = UINT64_MAX;
+    CHECK(hios_pm_vfs_binding_advance_incarnation(
+        &table, UINT64_MAX, &next_incarnation) ==
+        HIOS_PM_VFS_BINDING_GENERATION_EXHAUSTED);
+
+    puts("HIOS_PM_VFS_SERVICE_DEATH_FENCE_PASS quiescence_required=1 server_ack_alternative=1 endpoint_revoke_required=1 page_unmap_required=1 incarnation_advance_gated=1 stale_incarnation_rejected=1");
+    return 0;
+}
+
 static int test_conflicts_and_policy(void)
 {
     const uint32_t rights = HIOS_PM_VFS_RIGHTS_BASE | HIOS_PM_VFS_RIGHT_READ;
@@ -364,14 +475,203 @@ static int test_eight_page_slot_bindings(void)
     return 0;
 }
 
+
+static int test_multi_client_restart_rejoin_cycles(void)
+{
+    const uint32_t rights =
+        HIOS_PM_VFS_RIGHTS_BASE | HIOS_PM_VFS_RIGHT_READ |
+        HIOS_PM_VFS_RIGHT_OPENDIR | HIOS_PM_VFS_RIGHT_READDIR;
+    hios_pm_app_manifest_t app =
+        make_app(90u, image_a, rights, "/applications/restart");
+    app.max_instances = HIOS_PM_MAX_INSTANCES;
+    hios_pm_registry_t registry;
+    hios_pm_manager_t manager;
+    hios_pm_vfs_binding_table_t table;
+    hios_pm_vfs_binding_handle_t handles[HIOS_PM_MAX_INSTANCES];
+    uint64_t ids[HIOS_PM_MAX_INSTANCES] = {0u};
+    uint64_t generations[HIOS_PM_MAX_INSTANCES] = {0u};
+    uint64_t badges[HIOS_PM_MAX_INSTANCES] = {0u};
+    uint64_t old_ids[HIOS_PM_MAX_INSTANCES] = {0u};
+    uint64_t old_generations[HIOS_PM_MAX_INSTANCES] = {0u};
+    hios_pm_process_record_t process;
+    hios_pm_vfs_binding_record_t binding;
+
+    CHECK(hios_pm_registry_init(&registry, &app, 1u) == HIOS_PM_OK);
+    CHECK(hios_pm_manager_init(&manager, &registry) == HIOS_PM_OK);
+    CHECK(hios_pm_vfs_binding_table_init(&table) == HIOS_PM_VFS_BINDING_OK);
+
+    /*
+     * Exercise the full eight-client bank through repeated stop/restart cycles.
+     * A simulated VFS outage is represented by withholding the server's
+     * REVOKE acknowledgement: endpoint/page reclamation must remain blocked
+     * until that exact-session acknowledgement is supplied.
+     */
+    for (uint32_t cycle = 0u; cycle < 3u; ++cycle) {
+        for (uint32_t i = 0u; i < HIOS_PM_MAX_INSTANCES; ++i) {
+            CHECK(hios_pm_manager_begin(&manager, app.app_id,
+                &ids[i], &generations[i]) == HIOS_PM_OK);
+            CHECK(hios_pm_manager_transition(&manager, ids[i], generations[i],
+                HIOS_PM_PROCESS_RESERVED, 0) == HIOS_PM_OK);
+            CHECK(hios_pm_manager_transition(&manager, ids[i], generations[i],
+                HIOS_PM_PROCESS_CONSTRUCTED, 0) == HIOS_PM_OK);
+            CHECK(hios_pm_vfs_binding_derive_badge(
+                ids[i], generations[i], &badges[i]) ==
+                HIOS_PM_VFS_BINDING_OK);
+            CHECK(hios_pm_vfs_binding_prepare(
+                &table, &manager, ids[i], generations[i], badges[i],
+                20u + i, 6u, i, 100u + i, 200u + i,
+                &handles[i]) == HIOS_PM_VFS_BINDING_OK);
+            CHECK(hios_pm_vfs_binding_activate(
+                &table, handles[i], UINT64_C(0x900000) +
+                    ((uint64_t)cycle << 8) + i,
+                badges[i], 9u, rights, "/applications/restart",
+                sizeof("/applications/restart") - 1u) ==
+                HIOS_PM_VFS_BINDING_OK);
+            CHECK(hios_pm_manager_transition(&manager, ids[i], generations[i],
+                HIOS_PM_PROCESS_VFS_GRANTED, 0) == HIOS_PM_OK);
+            CHECK(hios_pm_manager_transition(&manager, ids[i], generations[i],
+                HIOS_PM_PROCESS_STARTED, 0) == HIOS_PM_OK);
+            CHECK(hios_pm_manager_transition(&manager, ids[i], generations[i],
+                HIOS_PM_PROCESS_RUNNING, 0) == HIOS_PM_OK);
+            for (uint32_t prior = 0u; prior < i; ++prior) {
+                CHECK(ids[i] != ids[prior]);
+                CHECK(badges[i] != badges[prior]);
+                CHECK(handles[i].slot != handles[prior].slot);
+            }
+        }
+
+        /* All slots are occupied: the ninth instance must fail closed. */
+        {
+            uint64_t extra_id = 0u, extra_generation = 0u;
+            CHECK(hios_pm_manager_begin(&manager, app.app_id,
+                &extra_id, &extra_generation) == HIOS_PM_INSTANCE_LIMIT);
+            CHECK(extra_id == 0u && extra_generation == 0u);
+        }
+
+        for (uint32_t i = 0u; i < HIOS_PM_MAX_INSTANCES; ++i) {
+            CHECK(hios_pm_manager_transition(&manager, ids[i], generations[i],
+                HIOS_PM_PROCESS_STOPPING, 0) == HIOS_PM_OK);
+            CHECK(hios_pm_manager_transition(&manager, ids[i], generations[i],
+                HIOS_PM_PROCESS_QUIESCED, 0) == HIOS_PM_OK);
+            CHECK(hios_pm_vfs_binding_confirm_quiesced(&table, handles[i]) ==
+                HIOS_PM_VFS_BINDING_OK);
+
+            if (cycle == 0u && i == 0u) {
+                /* A dead/unresponsive VFS cannot be treated as revoked. */
+                CHECK(hios_pm_vfs_binding_confirm_endpoint_revoked(
+                    &table, handles[i]) == HIOS_PM_VFS_BINDING_WRONG_STATE);
+                CHECK(hios_pm_vfs_binding_confirm_page_unmapped(
+                    &table, handles[i]) == HIOS_PM_VFS_BINDING_WRONG_STATE);
+                CHECK(hios_pm_vfs_binding_release(
+                    &table, handles[i]) == HIOS_PM_VFS_BINDING_WRONG_STATE);
+                CHECK(hios_pm_vfs_binding_query(
+                    &table, handles[i], &binding) == HIOS_PM_VFS_BINDING_OK);
+                CHECK(binding.state == HIOS_PM_VFS_BINDING_QUIESCED);
+                CHECK(binding.vfs_session != 0u);
+            }
+
+            if (cycle == 0u && i == 0u) {
+                /*
+                 * Model the alternate crash path only after the owner has
+                 * proved that the VFS TCB and its incarnation-owned backend
+                 * session holders are retired. A timeout alone is not proof.
+                 */
+                CHECK(hios_pm_vfs_binding_confirm_service_dead(
+                    &table, handles[i]) == HIOS_PM_VFS_BINDING_OK);
+            } else {
+                /* Normal path requires the exact server REVOKE acknowledgement. */
+                CHECK(hios_pm_vfs_binding_confirm_session_revoked(
+                    &table, handles[i]) == HIOS_PM_VFS_BINDING_OK);
+            }
+            CHECK(hios_pm_manager_transition(&manager, ids[i], generations[i],
+                HIOS_PM_PROCESS_REVOKED, 0) == HIOS_PM_OK);
+            CHECK(hios_pm_vfs_binding_confirm_endpoint_revoked(
+                &table, handles[i]) == HIOS_PM_VFS_BINDING_OK);
+            CHECK(hios_pm_vfs_binding_confirm_page_unmapped(
+                &table, handles[i]) == HIOS_PM_VFS_BINDING_OK);
+            CHECK(hios_pm_vfs_binding_release(
+                &table, handles[i]) == HIOS_PM_VFS_BINDING_OK);
+            CHECK(hios_pm_manager_transition(&manager, ids[i], generations[i],
+                HIOS_PM_PROCESS_RECLAIMED, 0) == HIOS_PM_OK);
+
+            CHECK(hios_pm_vfs_binding_query(
+                &table, handles[i], &binding) == HIOS_PM_VFS_BINDING_STALE);
+            CHECK(hios_pm_manager_query(
+                &manager, ids[i], generations[i], &process) ==
+                HIOS_PM_STALE_INSTANCE);
+            old_ids[i] = ids[i];
+            old_generations[i] = generations[i];
+        }
+
+        /* Rejoin all eight clients before tearing any of them down. */
+        if (cycle + 1u < 3u) {
+            hios_pm_vfs_binding_handle_t next_handles[HIOS_PM_MAX_INSTANCES];
+            uint64_t next_ids[HIOS_PM_MAX_INSTANCES] = {0u};
+            uint64_t next_generations[HIOS_PM_MAX_INSTANCES] = {0u};
+            uint64_t next_badges[HIOS_PM_MAX_INSTANCES] = {0u};
+
+            for (uint32_t i = 0u; i < HIOS_PM_MAX_INSTANCES; ++i) {
+                CHECK(hios_pm_manager_begin(&manager, app.app_id,
+                    &next_ids[i], &next_generations[i]) == HIOS_PM_OK);
+                CHECK(next_ids[i] != old_ids[i]);
+                CHECK(next_generations[i] > old_generations[i]);
+                CHECK(hios_pm_manager_transition(&manager, next_ids[i],
+                    next_generations[i], HIOS_PM_PROCESS_RESERVED, 0) == HIOS_PM_OK);
+                CHECK(hios_pm_manager_transition(&manager, next_ids[i],
+                    next_generations[i], HIOS_PM_PROCESS_CONSTRUCTED, 0) == HIOS_PM_OK);
+                CHECK(hios_pm_vfs_binding_derive_badge(
+                    next_ids[i], next_generations[i], &next_badges[i]) ==
+                    HIOS_PM_VFS_BINDING_OK);
+                CHECK(next_badges[i] != badges[i]);
+                CHECK(hios_pm_vfs_binding_prepare(
+                    &table, &manager, next_ids[i], next_generations[i],
+                    next_badges[i], 20u + i, 6u, i, 100u + i, 200u + i,
+                    &next_handles[i]) == HIOS_PM_VFS_BINDING_OK);
+                CHECK(next_handles[i].slot == handles[i].slot);
+                CHECK(next_handles[i].generation > handles[i].generation);
+                CHECK(hios_pm_vfs_binding_query(
+                    &table, handles[i], &binding) == HIOS_PM_VFS_BINDING_STALE);
+            }
+
+            /* All replacement instances coexist before their rollback. */
+            for (uint32_t i = 0u; i < HIOS_PM_MAX_INSTANCES; ++i) {
+                CHECK(hios_pm_vfs_binding_confirm_quiesced(
+                    &table, next_handles[i]) == HIOS_PM_VFS_BINDING_OK);
+                CHECK(hios_pm_vfs_binding_confirm_session_revoked(
+                    &table, next_handles[i]) == HIOS_PM_VFS_BINDING_OK);
+                CHECK(hios_pm_vfs_binding_confirm_endpoint_revoked(
+                    &table, next_handles[i]) == HIOS_PM_VFS_BINDING_OK);
+                CHECK(hios_pm_vfs_binding_confirm_page_unmapped(
+                    &table, next_handles[i]) == HIOS_PM_VFS_BINDING_OK);
+                CHECK(hios_pm_vfs_binding_release(
+                    &table, next_handles[i]) == HIOS_PM_VFS_BINDING_OK);
+                CHECK(hios_pm_manager_transition(&manager, next_ids[i],
+                    next_generations[i], HIOS_PM_PROCESS_STOPPING, 0) == HIOS_PM_OK);
+                CHECK(hios_pm_manager_transition(&manager, next_ids[i],
+                    next_generations[i], HIOS_PM_PROCESS_QUIESCED, 0) == HIOS_PM_OK);
+                CHECK(hios_pm_manager_transition(&manager, next_ids[i],
+                    next_generations[i], HIOS_PM_PROCESS_REVOKED, 0) == HIOS_PM_OK);
+                CHECK(hios_pm_manager_transition(&manager, next_ids[i],
+                    next_generations[i], HIOS_PM_PROCESS_RECLAIMED, 0) == HIOS_PM_OK);
+            }
+        }
+    }
+
+    puts("HIOS_PM_MULTI_CLIENT_RESTART_REJOIN_PASS clients=8 cycles=3 stale_generation=1 vfs_ack_gated_cleanup=1 service_death_path=1");
+    return 0;
+}
+
+
 int main(void)
 {
     CHECK(test_badge_derivation() == 0);
     CHECK(test_eight_page_slot_bindings() == 0);
+    CHECK(test_multi_client_restart_rejoin_cycles() == 0);
+    CHECK(test_service_death_fence() == 0);
     CHECK(test_ordered_binding_lifecycle() == 0);
     CHECK(test_prepare_failure_cleanup() == 0);
     CHECK(test_conflicts_and_policy() == 0);
-    printf("HIOS_PM_VFS_BINDING_TEST_PASS checks=%u max_bindings=%u metadata_separated=1 ordered_revoke=1\n",
+    printf("HIOS_PM_VFS_BINDING_TEST_PASS checks=%u max_bindings=%u metadata_separated=1 ordered_revoke=1 service_death_fence=1\n",
            checks, HIOS_PM_VFS_BINDING_MAX_INSTANCES);
     return 0;
 }

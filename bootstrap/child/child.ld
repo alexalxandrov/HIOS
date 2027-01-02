@@ -14,7 +14,10 @@ SECTIONS
 {
     . = 0x00600000;
 
-    /* Keep the externally entered function and the guard probe in page 0. */
+    /* Keep the externally entered function and guard probe at fixed
+     * offsets in page 0. Reserve 0x600900 as the first byte available to
+     * ordinary child routines; the probe must end before that boundary.
+     */
     .text : ALIGN(0x1000)
     {
         KEEP(*(.text.entry))
@@ -25,17 +28,20 @@ SECTIONS
 
     ASSERT(__hios_guard_probe_end <= 0x00600900,
            "guard-page probe exceeds its reserved 0x600880-0x600900 window")
-    ASSERT(SIZEOF(.text) <= 0x1000,
-           "child entry/guard text exceeds its first mapped RX page")
+    ASSERT(SIZEOF(.text) <= 0x900,
+           "child entry/guard text exceeds its reserved first-page window")
 
-    /* One contiguous RX PT_LOAD occupies up to twenty-seven 4 KiB pages. */
-    . = 0x00601000;
+    /* Pack ordinary routines after the guard probe in the unused tail of
+     * page 0, then continue contiguously through the remaining RX pages.
+     * This reclaims 0x700 bytes without changing the 27-page mapping window.
+     */
+    . = 0x00600900;
     .text.more :
     {
         *(.text .text.*)
     } :text
-    ASSERT(SIZEOF(.text.more) <= 0x1a000,
-           "child routine text exceeds the remaining twenty-six RX pages")
+    ASSERT(SIZEOF(.text.more) <= 0x1a700,
+           "child routine text exceeds the fixed twenty-seven RX pages")
 
     /* RO/RW follow the expanded RX window on distinct pages. */
     . = 0x0061b000;

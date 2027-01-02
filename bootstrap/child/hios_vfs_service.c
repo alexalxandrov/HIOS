@@ -9,8 +9,13 @@
 #include "hios_vfs_recovery_store.h"
 #include "hios_vfs_service_sessions.h"
 
+#ifndef HIOS_FAULT_INJECT_VFS_CRASH_AFTER_QUIESCED
+#define HIOS_FAULT_INJECT_VFS_CRASH_AFTER_QUIESCED 0
+#endif
+
 #define HIOS_VFS_SERVICE_CNODE_RADIX 4u
 #define HIOS_VFS_SERVICE_ENDPOINT_SLOT 1u
+#define HIOS_VFS_SERVICE_FAULT_ENDPOINT_SLOT HIOS_VFS_RPC_ENDPOINT_FAULT_SLOT
 #define HIOS_VFS_SERVICE_FS_ENDPOINT_SLOT 7u
 #define HIOS_VFS_SERVICE_FS_SHARED_VADDR ((uintptr_t)0x00723000u)
 #define HIOS_VFS_SERVICE_SHARED_VADDR ((seL4_Word)0x00720000u)
@@ -164,14 +169,15 @@ static const hios_vfs_backend_ops_t hios_vfs_service_backend = {
 
 static int hios_vfs_service_cspace_valid(seL4_Word fs_session)
 {
-    for (seL4_Word slot = 0;
+    /* Tag value 4 is encoded at bit (slot + 2) for each permitted endpoint. */
+    const uint32_t endpoint_tag_bits = UINT32_C(0x48) |
+        ((uint32_t)(fs_session != 0u) << 9u);
+    for (uint32_t slot = 0u;
          slot < (1u << HIOS_VFS_SERVICE_CNODE_RADIX); ++slot) {
         const seL4_Uint32 actual =
             seL4_DebugCapIdentify((seL4_CPtr)slot);
         const seL4_Uint32 expected =
-            (slot == HIOS_VFS_SERVICE_ENDPOINT_SLOT ||
-             (fs_session != 0u && slot == HIOS_VFS_SERVICE_FS_ENDPOINT_SLOT))
-                ? HIOS_VFS_SERVICE_CAP_TAG_ENDPOINT : 0u;
+            (endpoint_tag_bits >> slot) & HIOS_VFS_SERVICE_CAP_TAG_ENDPOINT;
         if (actual != expected) return 0;
     }
     return 1;
@@ -532,6 +538,15 @@ void hios_vfs_service_loop(seL4_Word generation, seL4_Word flags)
             }
             if (label == HIOS_VFS_RPC_ENDPOINT_ROOT_STOP_LABEL &&
                 length == 0u && extra_caps == 0u) {
+#if HIOS_FAULT_INJECT_VFS_CRASH_AFTER_QUIESCED
+                /*
+                 * Fault only the first service instance in this disposable
+                 * restart scenario. The replacement generation must execute
+                 * the ordinary STOP/unmount path below.
+                 */
+                if (generation == 3u)
+                    *(volatile uint8_t *)(uintptr_t)0x00500000u = 0u;
+#endif
                 if (active_mask != 0u) {
                     hios_vfs_service_reply_control(
                         HIOS_VFS_SERVICE_SESSION_CONFLICT, 0u, 0u, 0u);

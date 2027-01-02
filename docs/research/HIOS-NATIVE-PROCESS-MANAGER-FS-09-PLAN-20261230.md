@@ -268,3 +268,67 @@ The HIOS project owner approved this implementation direction on 2026-12-30 in c
 ## 10. Owner-approved phase boundary update — 2026-12-31
 
 The project owner explicitly moved HPM/package format, source-build-on-install, isolated package-build execution, multi-file atomic installation and complete installed-system-image acceptance out of FS-09 into planned FS-11. ADR-0006 remains accepted as the long-term architecture direction. This amendment changes phase ownership only; it does not claim that packaging or installation is implemented. FS-09 exit acceptance is determined by PM-0 through PM-5 and the functional criteria above.
+
+
+### PM-5 D1 — VFS service-incarnation fence after crash/restart — HOST-TESTED (2027-01-01)
+
+Commit `c7ce2ae47e0d8bb8d304f9f2a3aef94659f5a587` adds a deterministic service-session regression for an abrupt VFS service loss where no orderly REVOKE acknowledgement is available:
+
+- A client joins VFS incarnation 41 and receives a session token bound to that incarnation.
+- The test models loss of the VFS service state without a REVOKE acknowledgement, initializes a fresh VFS RPC server/session table at trusted incarnation 42, and rejoins using the same client badge and page slot.
+- The replacement session token must differ; the new service JOIN scrubs the reused shared page before publishing SERVER_READY.
+- Replaying the old request/session through the replacement service must be rejected as unauthorized; the new session remains bound to the client badge.
+- The replacement session is then revoked through the normal quiesced path.
+
+Exact-head Storage Host Core [#53202773401](https://github.com/alexalxandrov/HIOS/actions/runs/53202773401): **PASS**, strict host tests, ASan/UBSan, CMake/CTest and fuzz smoke. The run emitted `HIOS_VFS_CRASH_RESTART_SESSION_FENCE_PASS old_incarnation=41 new_incarnation=42 badge_reused=1 page_reused=1 stale_session_rejected=1`; VFS session suite passed with 125 checks.
+
+**Acceptance boundary:** this is a host-level service-incarnation/session-fencing test. It does not yet kill and recreate the live seL4 VFS TCB in QEMU/OVMF, re-map all client pages, or prove end-to-end recovery of live PM child TCBs. It does not close PM-5. The existing QEMU child-only restart remains separate evidence; VFS crash recovery in the live kernel path remains open.
+
+
+### PM-5 D2 — explicit service-death teardown gate — HOST-TESTED (2027-01-01)
+
+The privileged PM↔VFS binding ledger now has a distinct confirm-service-dead transition for the crash path where a server-side REVOKE acknowledgement cannot exist. It is an alternative to, not a shortcut around, normal session revocation:
+
+- The binding must already be QUIESCED; a fault report, timeout, ACTIVE binding or stale handle cannot retire it.
+- Bootstrap may call the transition only after it has independently deleted the failed VFS TCB and retired every backend/session holder owned by that service incarnation. In particular, a still-live FS/backend session must be retired separately; loss of the VFS TCB alone is not sufficient.
+- The transition clears the old VFS session and enters the same SESSION_REVOKED gate as an acknowledged REVOKE. Endpoint-descendant revocation and private-page unmapping remain mandatory, ordered, separately acknowledged steps before binding-slot reuse.
+- Host tests exercise both the normal server-ACK path and the explicit service-death path, including rejection before quiescence and rejection of release before endpoint/page teardown.
+
+**Acceptance boundary:** this is a host-tested state-machine contract, not proof that Bootstrap has yet established those kernel/backend teardown facts. Live VFS fault routing, service teardown, backend-session retirement, endpoint-descendant revocation and VFS recreation remain open PM-5 work.
+
+
+### PM-5 D3 — live VFS TCB fault routing and fail-closed teardown — IMPLEMENTED / EXACT-HEAD CI PENDING (2027-01-01)
+
+The live VFS TCB now receives a dedicated fault-endpoint capability in its child CSpace slot 4, badge-routed to Bootstrap's existing monitor endpoint. Slot 4 is included in the VFS rollback journal, so the capability is explicitly deleted before the VFS CNode is reclaimed. Bootstrap recognizes the VFS fault badge separately from application faults and enters terminal fail-closed cleanup rather than waiting indefinitely for a VFS REVOKE response.
+
+A disposable QEMU fault-injection scenario sends a one-way root-control test request only after both PM clients are suspended while their VFS sessions remain active. The VFS child then faults on an intentionally unmapped address. The test requires Bootstrap to receive and validate the VM-fault IPC, then reclaim the VFS, FS, Block, client and server TCB/Cspace/Vspace resources and revoke the associated Untyped sources. The Block service context is passed into the fail-closed cleanup path so backend session state is not left live when the FS/VFS consumers are destroyed.
+
+**Acceptance boundary:** this is live fault detection and terminal fail-closed reclamation, not automatic VFS restart. It deliberately does not reuse the PM bindings or rejoin clients. Fresh-incarnation service recreation, backend remount/rebind, client restart and end-to-end stale-capability rejection remain open PM-5 work. Exact-head QEMU/host/UEFI verification is pending for the implementation commit.
+
+
+### PM-5 D4 — trusted VFS incarnation advance gate — HOST-TESTED / LIVE RESTART OPEN (2027-01-01)
+
+The privileged PM↔VFS binding ledger now records the VFS service incarnation on every prepared binding. The table starts at incarnation 1. A new hios_pm_vfs_binding_advance_incarnation() operation permits a monotonic increment only when every binding slot is EMPTY or permanently RETIRED; a stale expected incarnation, active/prepared/quiesced binding, generation overflow, or output alias is rejected. Newly prepared bindings inherit the table's current incarnation.
+
+The regression extends the service-death path: an advance is rejected while an old binding remains QUIESCED, succeeds only after service-death fencing, endpoint-descendant revocation, page unmapping, binding release and PM reclamation, rejects replay of the old incarnation, and proves a replacement binding is stamped with incarnation 2.
+
+**Acceptance boundary:** this is a host-tested control-plane generation barrier. It does not create a replacement seL4 VFS TCB/CNode/VSpace, re-establish backend sessions, remap client pages, or resume live clients. The Bootstrap runtime must still connect this ledger transition to verified kernel-object destruction and a real service recreation transaction. PM-5 remains OPEN.
+
+
+### PM-5 D4 — live VFS crash retirement and restart — IMPLEMENTED / EXACT-HEAD CI PENDING (2027-01-02)
+
+The Bootstrap PM↔VFS ledger now persists for the lifetime of the resident root task rather than being reinitialized on every service construction. A successful normal teardown advances the ledger's VFS incarnation only after the old VFS TCB/VSpace, per-client endpoint descendants and private-page mappings have been retired, all two bindings are released, and PM resource records are reclaimed.
+
+The disposable QEMU fault scenario now uses the existing root STOP command as a compile-time fault hook; it no longer adds a separate command handler or a 64-bit fault payload to the child ELF. It is exercised in the no-Block fixture so the service graph can be completely retired and recreated without reusing a destroyed external Block provider. After both clients are quiesced and still have active VFS sessions, the VFS TCB faults through its dedicated badge-routed endpoint. Bootstrap publishes the fault to the resident Supervisor/Guardian, transitions VFS to FAULTED, and enters fail-closed teardown for VFS and both clients. Only after successful TCB/Cspace/Vspace cleanup, endpoint/source revocation, private-page unmap and PM binding/resource release does Bootstrap call the service-death alternative and advance the incarnation.
+
+Bootstrap then constructs a replacement VFS service with the next Supervisor generation and recursively runs the normal two-client attach path. The persistent ledger binds both new PM bindings to the new incarnation. The QEMU scenario requires the same two client badges and page slots to be reusable while both VFS session tokens rotate, proving that the replacement server was initialized with a fresh token-generation seed. The test also requires successful completion of the replacement service's normal lifecycle and teardown.
+
+**Scope boundary:** this proves live VFS crash recovery for the no-Block fixture, including complete retirement and replacement JOIN for two clients. It does not yet prove restart of the Block-backed FS proxy/storage service graph after a VFS crash; that remains a separate PM-5 backend-recovery gate. Exact-head QEMU, OVMF and host CI are pending.
+
+
+### PM-5 D4 QEMU harness fixes — 2027-01-02
+
+The first QEMU run after adding the PM-4 timeout-order audit stopped before the VFS crash scenario: GNU grep treated the serial capture as binary because it contains NUL bytes, so `grep -n` did not return line numbers. The ordering audit now uses `grep -a -n -m1`, preserving the existing exact marker order while treating the serial log as text. The VFS crash `run_fault_case` completion condition now waits for the final `HIOS_VFS_LIVE_RESTART_PASS`, not the earlier `fail_closed_cleanup_complete` marker. The latter and the replacement VFS's normal incarnation advance `2→3` are separately required in the following acceptance list. No runtime success is claimed until the corrected exact-head QEMU run passes.
+
+
+**One-shot fault-hook correction (2027-01-02):** the first QEMU run reached the replacement VFS generation 4, rejoined both clients with fresh session tokens, then faulted again when the replacement received its normal STOP. The test hook had applied to every VFS instance. It is now restricted to generation 3; replacement generation 4 runs the normal active-session guard, namespace unmount and STOP reply. The QEMU workflow requires exactly one crash-event marker and separately checks the replacement service's normal incarnation advance from 2 to 3. The corrected implementation is pending exact-head requalification.

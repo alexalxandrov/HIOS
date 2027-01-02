@@ -1,3 +1,39 @@
+## 2027-01-02 — PM-5 D4 live VFS crash restart — IMPLEMENTED / CI PENDING
+
+The root Bootstrap now preserves its VFS binding ledger across service constructions and advances the service incarnation after every completed normal teardown. The live QEMU fault path faults VFS through its dedicated endpoint after both PM clients are quiesced, publishes the fault to Supervisor/Guardian, reclaims VFS and client service contexts, retires both bindings through the service-death gate, and advances the incarnation only after kernel cleanup and PM resource release. Bootstrap then constructs a fresh VFS service with a new Supervisor generation and rejoins both clients.
+
+The fault hook replaces the existing STOP handler in the test build to preserve the fixed 27-page child RX limit. QEMU acceptance requires same badge/page reuse with rotated session tokens and successful replacement-service lifecycle. This is limited to the no-Block VFS fixture; Block-backed FS/storage restart remains open. Exact-head CI pending.
+
+## 2027-01-01 — PM-5 D4 VFS incarnation advance gate — HOST-TESTED / LIVE RESTART OPEN
+
+The PM↔VFS binding ledger now stamps every prepared binding with its owning VFS service incarnation. The service incarnation can advance monotonically only after all bindings have passed ordered teardown and are EMPTY or permanently RETIRED. The host regression rejects advancement while an old binding remains QUIESCED, accepts it only after service-death fencing plus endpoint/page cleanup and PM reclamation, rejects replay of the old incarnation, rejects output aliasing and generation overflow, and verifies that the replacement binding carries incarnation 2. Live records must match the current incarnation exactly.
+
+- Implementation commits: a901ace (ledger/API), ed215e6 (incarnation validation and advance gate), bc21337 (service-death restart test), be03071 (exact-incarnation validation), ec2c859 (alias and overflow regressions).
+- Exact-head Process Manager run [#53208791842](https://github.com/alexalxandrov/HIOS/actions/runs/53208791842) **PASS**, strict warnings and ASan/UBSan. The binding suite emitted `incarnation_advance_gated=1 stale_incarnation_rejected=1` and passed 1390 checks.
+- The Storage/Graphics/refinement runs on the immediately preceding code head be03071 were still being qualified; exact-head QEMU/OVMF for ec2c859 has not yet passed.
+
+This is a control-plane generation barrier only. It does not recreate the live seL4 VFS TCB/CNode/VSpace, rebind FS/Block backend sessions, remap child pages or resume clients. D4's host contract is in place; live service recreation remains open under PM-5.
+
+## 2027-01-01 — PM-5 D3 live VFS fault routing — IMPLEMENTED / CI PENDING
+
+The VFS TCB now has a dedicated badge-routed fault endpoint in child CSpace slot 4. Bootstrap recognizes VFS VM-fault events and enters fail-closed teardown. A disposable QEMU scenario injects a live VFS fault after both PM clients are suspended, while sessions remain active, and requires reclamation of VFS, FS, Block, client and server service contexts. The cleanup journal explicitly deletes the new fault endpoint capability and the Block service context is included so backend session state is not left live.
+
+This increment proves fault routing and terminal cleanup only; it does not restart VFS or rejoin clients. Fresh-incarnation restart and live session rebinding remain open PM-5 work. Exact-head CI is pending.
+
+## 2027-01-01 — PM-5 D2 service-death teardown gate — HOST-TESTED
+
+The privileged PM↔VFS binding ledger now supports an explicit service-death path when a crashed VFS cannot acknowledge REVOKE. It is legal only after client quiescence and a trusted Bootstrap proof that the failed VFS TCB and all incarnation-owned backend/session holders have been retired. Endpoint descendants must still be revoked and private pages unmapped before the binding slot can be reused. Host tests cover the alternative transition and its ordering constraints. This does not yet establish the kernel/backend proof or implement live VFS restart; PM-5 remains OPEN.
+
+## 2027-01-01 — PM-5 VFS crash/restart session fence — HOST-TESTED
+
+- Feature branch `rebase/fs09-pm4-live-file-manager-main-20270101`, current work includes commit [`c7ce2ae`](https://github.com/alexalxandrov/HIOS/commit/c7ce2ae47e0d8bb8d304f9f2a3aef94659f5a587): the VFS service-session test now models abrupt service loss, starts a fresh trusted incarnation (41 → 42), reuses the same badge/page slot, verifies page scrubbing, and rejects the old session token.
+- Exact-head Storage Host Core [#53202773401](https://github.com/alexalxandrov/HIOS/actions/runs/53202773401) **PASS**: strict host tests, ASan/UBSan, CMake/CTest and fuzz smoke. Marker: `HIOS_VFS_CRASH_RESTART_SESSION_FENCE_PASS old_incarnation=41 new_incarnation=42 badge_reused=1 page_reused=1 stale_session_rejected=1`; VFS session tests: 125 checks.
+- Process Manager strict host tests [#53202773320](https://github.com/alexalxandrov/HIOS/actions/runs/53202773320) **PASS** on the same code head, including eight-worker concurrent resource accounting and eight-client × three-cycle PM/VFS binding restart/rejoin host tests.
+- **Boundary:** the VFS restart case is host-level. It does not prove a live seL4 VFS TCB crash/recreation, remapping of client pages, or reattachment of live PM child TCBs. PM-5 remains OPEN. QEMU and UEFI/OVMF exact-head qualification for this latest commit were still running at the time of this entry; no completion is claimed here.
+- PR [#180](https://github.com/alexalxandrov/HIOS/pull/180) remains open; `main` is untouched. PM-4 acceptance remains based on its previously recorded evidence; the current branch continues exact-head qualification.
+
+---
+
 ## 2026-12-31 — FS-09 PM-3 trusted dynamic VFS attachment — COMPLETE
 
 - PM-3 implementation was completed in [PR #176](https://github.com/alexalxandrov/HIOS/pull/176), exact validated source head `5991bac993077996c4d5d3bec33e774211dd29c1`. PM-3 closes the trusted per-process VFS endpoint/page grant, manifest-scoped JOIN, ordered REVOKE, session invalidation and fail-closed attach rollback contract. This does **not** close FS-09 as a whole.
@@ -1506,3 +1542,13 @@ This closes the bounded same-inode COW recovery test and the exact-source emulat
 PR [#128](https://github.com/alexalxandrov/HIOS/pull/128) merged as `c7b2a8e017188b5aed3e86e32954755ac067712b`. The build-manifest tool now opens evidence inputs with `O_NOFOLLOW|O_NONBLOCK`, verifies opened objects with `fstat`, pins output operations to a directory FD and rejects FIFO/non-regular/symlink-swapped evidence. Exact-head checks on `4bd4778`: Python [#52814888805](https://github.com/alexalxandrov/HIOS/actions/runs/52814888805) PASS (29/29); QEMU [#52814888825](https://github.com/alexalxandrov/HIOS/actions/runs/52814888825) PASS (17/17); UEFI/OVMF [#52814888816](https://github.com/alexalxandrov/HIOS/actions/runs/52814888816) PASS (10/10 cold boots, 588 GOP pixels each). Storage Host Core [#52813515687](https://github.com/alexalxandrov/HIOS/actions/runs/52813515687) PASS (25/25, ASan/UBSan and parser fuzz) on the same C sources.
 
 This closes the identified manifest symlink TOCTOU/FIFO implementation finding. It does not make the manifest a digital signature, provide Secure Boot, or complete the global audit.
+
+
+## 2027-01-02 — PM-5 D4 QEMU acceptance retry
+
+The exact-head QEMU run for `b867f40` passed the ordinary disposable boot but stopped during the PM-4 timeout-order audit: the serial capture contains NUL bytes, and the workflow used text-only `grep -n`, which omitted line numbers. The workflow now forces text mode for line-order checks. It also waits for the final VFS live-restart marker and separately asserts fail-closed cleanup plus the replacement service's normal incarnation advance `2→3`. The VFS restart runtime path remains **unqualified** until this corrected QEMU run and dependent UEFI/OVMF run pass.
+
+
+## 2027-01-02 — PM-5 D4 one-shot crash hook
+
+QEMU has already demonstrated the first VFS fault, Guardian authorization, full old-service teardown, incarnation advance 1→2, replacement VFS construction, and two client JOINs with reused badges/page slots and rotated session tokens. The next issue was isolated to the test hook: it also faulted the replacement VFS on its ordinary STOP. The hook now targets only VFS generation 3; generation 4 executes normal STOP/unmount. The workflow requires exactly one VFS crash event and waits for the replacement service's normal teardown and incarnation advance 2→3. Runtime crash recovery remains unqualified until corrected exact-head QEMU and OVMF runs pass.

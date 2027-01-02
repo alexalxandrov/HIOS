@@ -138,9 +138,7 @@ jobs:
                   | select(.name == "HIOS bootstrap prototype / QEMU"
                     and .head_branch == $branch
                     and .head_sha == $sha
-                    and (.event == "push" or .event == "pull_request")
-                    and .status == "completed"
-                    and .conclusion == "success")]
+                    and (.event == "push" or .event == "pull_request"))]
                  | sort_by(.created_at) | last | .id // empty' "$runs_json")"
 
               if [[ -n "$run_id" ]]; then
@@ -523,6 +521,29 @@ jobs:
               exit 1
             fi
 
+            # The desktop/input stack is deliberately started before PM-4.
+            # Do not click Files until the isolated child has published its
+            # generation-bound VFS session and Bootstrap has accepted its
+            # initial snapshot; otherwise this click can legitimately open
+            # the disconnected preview surface.
+            file_manager_ready_deadline=$((SECONDS + 15))
+            while (( SECONDS < file_manager_ready_deadline )); do
+              if grep -Fq 'HIOS_FILE_MANAGER_COMMAND_CHANNEL_ACTIVE mailbox=shared-page-tail sequence=single-flight identity=app-instance-generation app_vfs_session=live root_gop=exclusive' "$SERIAL"; then
+                break
+              fi
+              if grep -Eq 'HIOS_FILE_MANAGER_ERROR|HIOS_SERVICE_ERROR|HIOS_BOOTSTRAP_ERROR' "$SERIAL"; then
+                echo "HIOS File Manager failed before its command channel became ready"
+                cat "$SERIAL"
+                exit 1
+              fi
+              sleep 0.1
+            done
+            if ! grep -Fq 'HIOS_FILE_MANAGER_COMMAND_CHANNEL_ACTIVE mailbox=shared-page-tail sequence=single-flight identity=app-instance-generation app_vfs_session=live root_gop=exclusive' "$SERIAL"; then
+              echo "HIOS File Manager did not publish its live VFS command channel before input injection"
+              cat "$SERIAL"
+              exit 1
+            fi
+
             python3 - "$HMP_SOCKET" "$HMP_LOG" "$SERIAL" <<'PY'
           import socket
           import sys
@@ -598,14 +619,77 @@ jobs:
           issue("mouse_button 1")
           issue("mouse_button 0")
 
+          if "HIOS_APP_PREVIEW_OPEN app_id=1001 dock_id=2 backend=live-vfs-file-manager" not in Path(serial_path).read_text(errors="replace"):
+              raise SystemExit("QEMU PS/2 click did not open the live VFS File Manager surface")
+
+          # Do not inject user keys while the automated PM-4 mutation
+          # round-trip still owns the single-slot desktop action mailbox.
+          # Wait until the live interactive window (stage 12) is reached;
+          # otherwise F5 can be mistaken for the automatic refresh and Escape
+          # can be rejected as a second action while the first is still queued.
+          roundtrip_deadline = time.monotonic() + 30.0
+          while time.monotonic() < roundtrip_deadline:
+              serial_text = Path(serial_path).read_text(errors="replace")
+              if "HIOS_FILE_MANAGER_RW_ROUNDTRIP_PASS create=1 write=1 read=1 rename=1 delete=1 sync=4" in serial_text:
+                  if "HIOS_FILE_MANAGER_INTERACTION_WINDOW input_seen=1 delay_ms=15000" not in serial_text:
+                      raise SystemExit("interactive PM-4 boot did not preserve its bounded user-input window")
+                  break
+              if "HIOS_FILE_MANAGER_ERROR" in serial_text:
+                  raise SystemExit("HIOS File Manager failed during its PM-4 round-trip")
+              time.sleep(0.05)
+          else:
+              raise SystemExit("PM-4 File Manager round-trip did not finish before keyboard interaction")
+
+          # The live app must still be serving the exact PM generation after
+          # the UI has been opened. Refresh through the real keyboard route,
+          # wait for its VFS response, then request orderly app exit.
+          def wait_for_key_command(usage, opcode, label):
+              # The app may issue its own VFS requests before/around user input.
+              # Correlate this physical key event with the command sequence
+              # actually emitted after it; never assume a fixed sequence number.
+              baseline = Path(serial_path).read_text(errors="replace")
+              baseline_lines = len(baseline.splitlines())
+              issue("sendkey " + label)
+              deadline = time.monotonic() + 8.0
+              request_sequence = None
+              while time.monotonic() < deadline:
+                  lines = Path(serial_path).read_text(errors="replace").splitlines()
+                  delta = lines[baseline_lines:]
+                  if any(f"HIOS_INPUT_KEY_EVENT usage=0x{usage:02x} pressed=1" in line
+                         for line in delta):
+                      for line in delta:
+                          match = re.search(
+                              rf"HIOS_FILE_MANAGER_COMMAND_SENT opcode={opcode} sequence=(\d+)",
+                              line,
+                          )
+                          if match:
+                              request_sequence = match.group(1)
+                  if request_sequence is not None and any(
+                      f"HIOS_FILE_MANAGER_COMMAND_PASS opcode={opcode} sequence={request_sequence}" in line
+                      for line in delta
+                  ):
+                      return request_sequence
+                  if any("HIOS_FILE_MANAGER_ERROR" in line for line in delta):
+                      raise SystemExit(f"HIOS File Manager reported an error during {label}")
+                  time.sleep(0.05)
+              raise SystemExit(f"PS/2 {label} did not complete File Manager command opcode={opcode}")
+
+          refresh_sequence = wait_for_key_command(0x3e, 1, "f5")
+          exit_sequence = wait_for_key_command(0x29, 5, "esc")
+          input_route_marker = (
+              "HIOS_FILE_MANAGER_INPUT_ROUTE_PASS "
+              f"refresh_sequence={refresh_sequence} exit_sequence={exit_sequence}"
+          )
+          print(input_route_marker)
+          Path(log_path).with_name("ovmf-file-manager-input-route.marker").write_text(
+              input_route_marker + "\\n"
+          )
           monitor.close()
           monitor_text = "".join(transcript)
           Path(log_path).write_text(monitor_text)
           if "Error:" in monitor_text:
               raise SystemExit("QEMU HMP rejected a PS/2 mouse/keyboard input command")
-          if "HIOS_APP_PREVIEW_OPEN app_id=1001 dock_id=2 backend=live-vfs-file-manager" not in Path(serial_path).read_text(errors="replace"):
-              raise SystemExit("QEMU PS/2 click did not open the live VFS File Manager surface")
-          print(f"QEMU HMP selected PS/2 Mouse #{mouse.group(1)}, injected keyboard A, pointer motion/left-click, and clicked the Files Dock icon.")
+          print(f"QEMU HMP selected PS/2 Mouse #{mouse.group(1)}, injected keyboard A, opened the Files Dock icon, refreshed through the live VFS channel, and exited the app.")
           PY
 
             input_deadline=$((SECONDS + 5))
@@ -631,12 +715,18 @@ jobs:
               'HIOS_INPUT_POINTER_MOTION' \
               'HIOS_INPUT_POINTER_BUTTON button=1 pressed=1' \
               'HIOS_INPUT_POINTER_BUTTON button=1 pressed=0' \
+              'HIOS_INPUT_KEY_EVENT usage=0x3e pressed=1' \
+              'HIOS_INPUT_KEY_EVENT usage=0x29 pressed=1' \
               'HIOS_APP_PREVIEW_OPEN app_id=1001 dock_id=2 backend=live-vfs-file-manager'; do
               if ! grep -Fq "$required" "$SERIAL"; then
                 echo "QEMU PS/2 input injection did not reach HIOS: missing $required"
                 exit 1
               fi
             done
+            if ! grep -Fq 'HIOS_FILE_MANAGER_INPUT_ROUTE_PASS' "$OUT/ovmf-file-manager-input-route.marker"; then
+              echo "QEMU PS/2 input injection did not complete the File Manager refresh/exit route"
+              exit 1
+            fi
             echo "HIOS_INPUT_QEMU_PS2_EVENT_PATH_PASS keyboard=make+break mouse=motion+left_click" \
               | tee -a "$GITHUB_STEP_SUMMARY"
           fi
@@ -1119,7 +1209,8 @@ jobs:
               'HIOS_INPUT_I8042_READY ports=0x60,0x64 access=read+bounded-write' \
               'HIOS_DESKTOP_REDRAW_COLOR_CHECK chromatic_samples=' \
               'HIOS_DEBUG_SCREEN_SEALED reason=desktop_scanout_owned' \
-              'HIOS_DIAG_STAGE final_idle_loop'; do
+              'HIOS_DIAG_STAGE final_idle_loop' \
+              'HIOS_FILE_MANAGER_INTERACTION_WINDOW input_seen=0 delay_ms=0'; do
               if ! grep -Fq "$required" "$run_serial"; then
                 echo "UEFI cold run $run_index/10 missing marker: $required"
                 cat "$run_serial"
