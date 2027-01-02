@@ -16,6 +16,7 @@
 
 static uint8_t disk[DEVICE_BLOCK_SIZE*DEVICE_BLOCKS];
 static unsigned checks;
+static unsigned device_reads;
 typedef struct { uint32_t writes,flushes,fail_write_block,fail_flush; } format_io_t;
 
 #define CHECK(x) do { ++checks; if (!(x)) { \
@@ -29,6 +30,7 @@ static int memory_read(void *context,uint64_t lba,uint32_t count,
     if(storage==NULL||destination==NULL||count==0u||
        lba>=DEVICE_BLOCKS||(uint64_t)count>DEVICE_BLOCKS-lba||
        bytes!=(size_t)count*DEVICE_BLOCK_SIZE)return -1;
+    ++device_reads;
     memcpy(destination,storage+(size_t)lba*DEVICE_BLOCK_SIZE,bytes);
     return 0;
 }
@@ -328,6 +330,83 @@ static int test_formatter_accepts_geometry_above_512_mib(void)
     return 0;
 }
 
+static int test_formatter_rejects_aliased_arguments_before_io(void)
+{
+    hios_block_device_t device=make_device();
+    format_io_t io;
+    union { uint64_t alignment; uint8_t bytes[FORMAT_BLOCK_SIZE*6u]; } workspace_storage;
+    uint8_t *workspace=workspace_storage.bytes;
+    uint8_t uuid[16];
+    uint64_t blocks;
+    memset(&io,0,sizeof(io));
+    memset(workspace,0x31,sizeof(workspace_storage.bytes));
+    memset(uuid,0x42,sizeof(uuid));
+
+    /* UUID inside the workspace would be overwritten by blank preflight. */
+    blocks=UINT64_C(0x1122334455667788);
+    device_reads=0u;
+    CHECK(hios_ext4_format_blank(
+        &device,PARTITION_START,PARTITION_DEVICE_BLOCKS,workspace,
+        memory_write_fs_block,memory_flush,&io,workspace,sizeof(workspace),
+        &blocks)==HIOS_EXT4_BAD_ARGUMENT);
+    CHECK(device_reads==0u&&io.writes==0u&&io.flushes==0u);
+    CHECK(blocks==UINT64_C(0x1122334455667788));
+
+    /* Clearing the output must not corrupt an aliased UUID. */
+    union { uint64_t alignment; uint8_t bytes[16]; } uuid_output;
+    memset(uuid_output.bytes,0x53,sizeof(uuid_output.bytes));
+    uint8_t uuid_before[16];
+    memcpy(uuid_before,uuid_output.bytes,sizeof(uuid_before));
+    device_reads=0u;
+    CHECK(hios_ext4_format_blank(
+        &device,PARTITION_START,PARTITION_DEVICE_BLOCKS,uuid_output.bytes,
+        memory_write_fs_block,memory_flush,&io,workspace,sizeof(workspace),
+        (uint64_t *)(void *)uuid_output.bytes)==HIOS_EXT4_BAD_ARGUMENT);
+    CHECK(device_reads==0u&&io.writes==0u&&io.flushes==0u);
+    CHECK(memcmp(uuid_output.bytes,uuid_before,sizeof(uuid_before))==0);
+
+    /* Workspace and output ranges must also be disjoint. */
+    memset(workspace,0x64,sizeof(workspace_storage.bytes));
+    blocks=UINT64_C(0x8877665544332211);
+    device_reads=0u;
+    CHECK(hios_ext4_format_blank(
+        &device,PARTITION_START,PARTITION_DEVICE_BLOCKS,uuid,
+        memory_write_fs_block,memory_flush,&io,workspace,sizeof(workspace),
+        (uint64_t *)(void *)workspace)==HIOS_EXT4_BAD_ARGUMENT);
+    CHECK(device_reads==0u&&io.writes==0u&&io.flushes==0u);
+    CHECK(workspace[0]==0x64u);
+
+    /* Device and UUID ranges must be disjoint. */
+    union { hios_block_device_t device; uint8_t uuid[16]; } device_uuid;
+    device_uuid.device=make_device();
+    device_reads=0u;
+    CHECK(hios_ext4_format_blank(
+        &device_uuid.device,PARTITION_START,PARTITION_DEVICE_BLOCKS,
+        device_uuid.uuid,memory_write_fs_block,memory_flush,&io,
+        workspace,sizeof(workspace),&blocks)==HIOS_EXT4_BAD_ARGUMENT);
+    CHECK(device_reads==0u&&io.writes==0u&&io.flushes==0u);
+
+    /* The output pointer must not overlap the device descriptor. */
+    union { hios_block_device_t device; uint64_t output; } device_output;
+    device_output.device=make_device();
+    device_reads=0u;
+    CHECK(hios_ext4_format_blank(
+        &device_output.device,PARTITION_START,PARTITION_DEVICE_BLOCKS,uuid,
+        memory_write_fs_block,memory_flush,&io,workspace,sizeof(workspace),
+        &device_output.output)==HIOS_EXT4_BAD_ARGUMENT);
+    CHECK(device_reads==0u&&io.writes==0u&&io.flushes==0u);
+
+    /* Workspace cannot be the device descriptor's storage. */
+    device=make_device();
+    device_reads=0u;
+    CHECK(hios_ext4_format_blank(
+        &device,PARTITION_START,PARTITION_DEVICE_BLOCKS,uuid,
+        memory_write_fs_block,memory_flush,&io,&device,sizeof(device),
+        &blocks)==HIOS_EXT4_BAD_ARGUMENT);
+    CHECK(device_reads==0u&&io.writes==0u&&io.flushes==0u);
+    return 0;
+}
+
 int main(void)
 {
     if(test_blank_format_offline_check_and_readonly_mount()!=0||
@@ -335,7 +414,8 @@ int main(void)
        test_formatter_fail_closed_on_injected_write_and_flush()!=0||
        test_blank_check_refuses_nonzero_and_unsupported_geometry()!=0||
        test_multi_group_format_and_sparse_super_audit()!=0||
-       test_formatter_accepts_geometry_above_512_mib()!=0)return 1;
+       test_formatter_accepts_geometry_above_512_mib()!=0||
+       test_formatter_rejects_aliased_arguments_before_io()!=0)return 1;
     printf("HIOS_EXT4_FORMAT_TEST_PASS checks=%u geometry=1k-multi-group-sparse-super-jbd2-v2 journal_blocks=1024 "
            "blank_preflight=1 durable_barriers=2 offline_check=1 physical_access=0\n",checks);
     return 0;

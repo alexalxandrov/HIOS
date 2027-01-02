@@ -39,6 +39,38 @@ static int block_is_zero(const uint8_t *p,size_t n)
     for(size_t i=0u;i<n;i++)value|=p[i];
     return value==0u;
 }
+/*
+ * Treat pointer-range overflow as overlap. This helper is used before any
+ * caller-owned output is cleared or any workspace/device access is made.
+ */
+static int format_ranges_overlap(
+    const void *a,size_t a_bytes,const void *b,size_t b_bytes)
+{
+    if(a==NULL||b==NULL||a_bytes==0u||b_bytes==0u)return 0;
+    const uintptr_t a_start=(uintptr_t)a;
+    const uintptr_t b_start=(uintptr_t)b;
+    if((uintmax_t)a_bytes>(uintmax_t)UINTPTR_MAX-(uintmax_t)a_start||
+       (uintmax_t)b_bytes>(uintmax_t)UINTPTR_MAX-(uintmax_t)b_start)
+        return 1;
+    const uintptr_t a_end=a_start+(uintptr_t)a_bytes;
+    const uintptr_t b_end=b_start+(uintptr_t)b_bytes;
+    return a_start<b_end&&b_start<a_end;
+}
+static int format_arguments_overlap(
+    const hios_block_device_t *device,const uint8_t *uuid,
+    void *workspace,size_t workspace_bytes,uint64_t *block_count_out)
+{
+    return format_ranges_overlap(device,sizeof(*device),uuid,16u)||
+        format_ranges_overlap(device,sizeof(*device),block_count_out,
+                              sizeof(*block_count_out))||
+        format_ranges_overlap(uuid,16u,block_count_out,
+                              sizeof(*block_count_out))||
+        format_ranges_overlap(workspace,workspace_bytes,device,
+                              sizeof(*device))||
+        format_ranges_overlap(workspace,workspace_bytes,uuid,16u)||
+        format_ranges_overlap(workspace,workspace_bytes,block_count_out,
+                              sizeof(*block_count_out));
+}
 static int power_of_u32(uint32_t value,uint32_t base)
 {
     if(value<base)return 0;
@@ -174,6 +206,9 @@ hios_ext4_status_t hios_ext4_format_blank_profile(
     size_t workspace_bytes,
     uint64_t *filesystem_block_count_out)
 {
+    if(format_arguments_overlap(device,filesystem_uuid,workspace,
+                                 workspace_bytes,filesystem_block_count_out))
+        return HIOS_EXT4_BAD_ARGUMENT;
     if(filesystem_block_count_out!=NULL)*filesystem_block_count_out=0u;
     if(device==NULL||filesystem_uuid==NULL||write_fs_block==NULL||
        flush==NULL||write_context==NULL||workspace==NULL||
