@@ -577,7 +577,17 @@ jobs:
             # serial stream and stop only the disposable QEMU guest as soon as
             # its final marker appears; keep the original 30s boot-failure bound.
             set +e
-            "$BUILD/simulate" --serial="-serial file:$serial_log" --extra-qemu-args="-debugcon file:$debugcon_log" > "$qemu_log" 2>&1 &
+            extra_qemu_args="-debugcon file:$debugcon_log"
+            monitor_socket=""
+            if [[ "$run_index" -eq 1 ]]; then
+              # Capture one real GOP framebuffer through QEMU's VNC display and
+              # HMP monitor. The remaining cold boots stay fully headless.
+              monitor_socket="$RUNNER_TEMP/hios-qemu-visual-monitor.sock"
+              rm -f "$monitor_socket"
+              extra_qemu_args="$extra_qemu_args -display vnc=127.0.0.1:1 -monitor unix:$monitor_socket,server,nowait"
+            fi
+            "$BUILD/simulate" --serial="-serial file:$serial_log" \
+              --extra-qemu-args="$extra_qemu_args" > "$qemu_log" 2>&1 &
             qemu_pid=$!
             final_marker='HIOS_DISPLAY_SERVICE_RESIDENT_HEALTH_PASS sequence=4'
             marker_seen=0
@@ -595,6 +605,58 @@ jobs:
               sleep 0.1
             done
             if [[ "$marker_seen" -eq 1 ]]; then
+              if [[ "$run_index" -eq 1 && -n "$monitor_socket" ]]; then
+                sleep 1
+                if python3 - "$monitor_socket" "$RUNNER_TEMP/hios-desktop.ppm" <<'PY'
+import os
+import socket
+import sys
+import time
+
+monitor_path, output_path = sys.argv[1], sys.argv[2]
+client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+client.settimeout(1.0)
+deadline = time.monotonic() + 8.0
+while True:
+    try:
+        client.connect(monitor_path)
+        break
+    except OSError:
+        if time.monotonic() >= deadline:
+            raise
+        time.sleep(0.1)
+try:
+    client.recv(4096)
+except socket.timeout:
+    pass
+client.sendall(f"screendump {output_path}\\n".encode("ascii"))
+deadline = time.monotonic() + 10.0
+while time.monotonic() < deadline:
+    if os.path.isfile(output_path) and os.path.getsize(output_path) > 1024:
+        break
+    try:
+        client.recv(4096)
+    except socket.timeout:
+        pass
+    time.sleep(0.1)
+client.close()
+if not os.path.isfile(output_path) or os.path.getsize(output_path) <= 1024:
+    raise SystemExit("QEMU screendump did not produce a framebuffer image")
+print(f"HIOS_QEMU_SCREENSHOT_CAPTURED bytes={os.path.getsize(output_path)}")
+PY
+                then
+                  python3 - "$RUNNER_TEMP/hios-desktop.ppm" "$RUNNER_TEMP/hios-desktop.png" <<'PY'
+from PIL import Image
+import sys
+
+image = Image.open(sys.argv[1]).convert("RGB")
+image.save(sys.argv[2], format="PNG")
+print(f"HIOS_QEMU_SCREENSHOT size={image.width}x{image.height}")
+PY
+                else
+                  echo "::warning::QEMU framebuffer screendump was unavailable on this runner"
+                fi
+              fi
               # simulate is a wrapper; terminate its QEMU child, then reap it.
               pkill -TERM -f '(^|/)qemu-system-x86_64([[:space:]]|$)' 2>/dev/null
               kill -TERM "$qemu_pid" 2>/dev/null
@@ -950,6 +1012,8 @@ jobs:
             ${{ runner.temp }}/qemu-diagnostics.log
             ${{ runner.temp }}/hios-serial.log
             ${{ runner.temp }}/hios-debugcon.log
+            ${{ runner.temp }}/hios-desktop.ppm
+            ${{ runner.temp }}/hios-desktop.png
             ${{ runner.temp }}/hios-nx-disabled-qemu.log
             ${{ runner.temp }}/hios-nx-disabled-serial.log
             ${{ runner.temp }}/hios-nx-disabled-debugcon.log
