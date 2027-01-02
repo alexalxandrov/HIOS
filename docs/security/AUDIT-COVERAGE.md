@@ -1,3 +1,11 @@
+## 2027-01-02 — ext2 public API header full-file review
+
+- Completed the full immutable-baseline manual read of `services/storage/include/hios_ext2.h`: 102 lines, blob `1d65a15346ee9a4bc036481b051bf2d50b761d21`. Review note: [FS10-EXT2-API-HEADER-COMPLETE-REVIEW-20270102.md](FS10-EXT2-API-HEADER-COMPLETE-REVIEW-20270102.md).
+- No new standalone finding was opened from the API header. `HIOS-AUDIT-EXT2-001` remains an implementation-level finding and is tracked separately.
+- **CSV-derived coverage after this entry:** 69 reviewed rows / 23,031 lines; 48 `CARRIED FORWARD - COMPLETE`, 7 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 14 `PASS 1 - manual read; no sign-off`; 200 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row difference from the earlier 273-candidate count remains open.
+- Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
 ## 2027-01-02 — bounded Block read primitive full-file review
 
 - Completed the full immutable-baseline manual read of `services/storage/src/hios_block.c`: 64 lines, blob `bb00ae4d5e956dfd50d2ef9f5539ed0b0339df43`; inspected the 48-line public header. Review note: [FS10-BLOCK-READ-PRIMITIVE-COMPLETE-REVIEW-20270102.md](FS10-BLOCK-READ-PRIMITIVE-COMPLETE-REVIEW-20270102.md).
