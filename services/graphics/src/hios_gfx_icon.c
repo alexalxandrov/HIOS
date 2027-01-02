@@ -317,11 +317,59 @@ hios_gfx_status_t hios_gfx_icon_render_layered(
         palette->foreground, palette->cutout);
     if (status != HIOS_GFX_OK) return status;
 
-    int64_t workspace[HIOS_GFX_ICON_MAX_POINTS];
-    const hios_gfx_icon_point_t glint[] = {
-        { 13, 10 }, { 29, 10 }, { 25, 13 }, { 13, 13 }
+    /*
+     * Each glyph gets a highlight that follows its own silhouette.  Keep
+     * these small, opaque accents inside the existing vector geometry: this
+     * adds material separation without gradients, heap use or extra passes
+     * over the full icon tile.
+     */
+    static const hios_gfx_icon_point_t grid_glint[] = {
+        { 10, 10 }, { 18, 10 }, { 18, 12 }, { 10, 12 }
     };
-    return draw_polygon(surface, x, y, size, glint,
-        sizeof(glint) / sizeof(glint[0]), palette->accent,
-        workspace, sizeof(workspace));
+    static const hios_gfx_icon_point_t browser_glint[] = {
+        { 16, 13 }, { 21, 10 }, { 29, 9 }, { 35, 11 },
+        { 29, 13 }, { 22, 13 }
+    };
+    static const hios_gfx_icon_point_t terminal_glint[] = {
+        { 16, 20 }, { 19, 18 }, { 25, 25 }, { 22, 27 }
+    };
+    static const hios_gfx_icon_point_t files_glint[] = {
+        { 12, 12 }, { 25, 12 }, { 23, 14 }, { 12, 14 }
+    };
+    static const hios_gfx_icon_point_t settings_glint[] = {
+        { 24, 7 }, { 28, 5 }, { 32, 10 }, { 30, 15 },
+        { 27, 13 }, { 25, 10 }
+    };
+    static const hios_gfx_icon_point_t trash_glint[] = {
+        { 14, 15 }, { 42, 15 }, { 40, 17 }, { 15, 17 }
+    };
+    static const hios_gfx_icon_point_t search_glint[] = {
+        { 15, 16 }, { 19, 12 }, { 24, 12 }, { 19, 14 }
+    };
+    static const hios_gfx_icon_point_t activity_glint[] = {
+        { 12, 15 }, { 20, 15 }, { 22, 19 }, { 18, 19 }
+    };
+
+    const hios_gfx_icon_point_t *accent_points = NULL;
+    size_t accent_count = 0u;
+#define HIOS_GFX_ACCENT(points_) do { \\
+    accent_points = (points_); \\
+    accent_count = sizeof(points_) / sizeof((points_)[0]); \\
+} while (0)
+    switch (icon_kind) {
+    case HIOS_GFX_ICON_GRID: HIOS_GFX_ACCENT(grid_glint); break;
+    case HIOS_GFX_ICON_BROWSER: HIOS_GFX_ACCENT(browser_glint); break;
+    case HIOS_GFX_ICON_TERMINAL: HIOS_GFX_ACCENT(terminal_glint); break;
+    case HIOS_GFX_ICON_FILES: HIOS_GFX_ACCENT(files_glint); break;
+    case HIOS_GFX_ICON_SETTINGS: HIOS_GFX_ACCENT(settings_glint); break;
+    case HIOS_GFX_ICON_TRASH: HIOS_GFX_ACCENT(trash_glint); break;
+    case HIOS_GFX_ICON_SEARCH: HIOS_GFX_ACCENT(search_glint); break;
+    case HIOS_GFX_ICON_ACTIVITY: HIOS_GFX_ACCENT(activity_glint); break;
+    default: return HIOS_GFX_BAD_ARGUMENT;
+    }
+#undef HIOS_GFX_ACCENT
+
+    int64_t workspace[HIOS_GFX_ICON_MAX_POINTS];
+    return draw_polygon(surface, x, y, size, accent_points,
+        accent_count, palette->accent, workspace, sizeof(workspace));
 }
