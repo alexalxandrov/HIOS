@@ -355,6 +355,13 @@ static int initialize_menu_and_shell(void)
     bar_config.status_count = 1u;
     bar_config.status[0].item_id = 50u;
     bar_config.status[0].icon_kind = HIOS_GFX_MENUBAR_ICON_CONTROL_CENTER;
+    size_t status_label_length = 0u;
+    if (copy_codepoints(
+            bar_config.status[0].label,
+            HIOS_GFX_MENUBAR_STATUS_CODEPOINTS,
+            "09:41", &status_label_length) != 0)
+        return -1;
+    bar_config.status[0].label_length = (uint16_t)status_label_length;
 
     if (hios_gfx_menubar_init(&menubar, &bar_config) != HIOS_GFX_OK)
         return -1;
