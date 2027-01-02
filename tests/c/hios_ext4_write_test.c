@@ -1454,6 +1454,13 @@ static int test_writable_vfs_rpc_over_ext4_backend(void)
     request.data_length = 3u;
     CHECK(hios_vfs_rpc_dispatch(&server, UINT64_C(0x777),
         &request, &response) == HIOS_VFS_RPC_OK);
+    if (response.status != HIOS_VFS_OK || response.size != 3u) {
+        fprintf(stderr,
+            "HIOS_EXT4_WRITE_CREATE_DIAG status=%d size=%llu writes=%u flushes=%u recovery=%u volume_free_blocks=%u volume_free_inodes=%u\\n",
+            (int)response.status, (unsigned long long)response.size,
+            io.writes, io.flushes, (unsigned)volume.recovery_required,
+            volume.free_block_count, volume.free_inode_count);
+    }
     CHECK(response.status == HIOS_VFS_OK && response.size == 3u);
 
     vfs_ext4_request_init(&request, session, 2u, HIOS_VFS_RPC_OP_OPEN);
