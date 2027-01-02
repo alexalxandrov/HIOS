@@ -1,3 +1,13 @@
+## 2027-01-02 — ext2 backend full-file read and OPEN finding
+
+- Completed the full immutable-baseline manual read of `services/storage/src/hios_ext2.c`: 669 lines, exact blob `0ce66eddd0a706192b14ec6bb668dde8d443fe88`. Inventory status is `CARRIED FORWARD - COMPLETE WITH FINDINGS` for lines `1-669`.
+- Review note: [FS10-EXT2-COMPLETE-REVIEW-20270102.md](FS10-EXT2-COMPLETE-REVIEW-20270102.md).
+- Opened `HIOS-AUDIT-EXT2-001` (P2 provisional): ext2 inode reads do not enforce inode allocation; direct/indirect block pointers do not enforce block allocation or metadata exclusion; the group descriptor inode-table pointer is only range-checked. The GPT-to-ext2 storage mount and VFS ext2 adapter make this more than an isolated parser helper, although ext2 remains an optional experimental backend.
+- PR #184 adds group-layout, inode/block bitmap and sparse-super backup-region validation, rejects unmodeled `RESIZE_INODE`, and adds read/indirect/GPT-mount regression fixtures. Exact-head strict/ASan/UBSan/CTest/fuzz and integration workflows are pending; do not credit remediation yet.
+- **Updated cumulative immutable-baseline coverage:** 67 complete-file manual reads / 33,806 lines; 0 partial files; 206 of 273 candidates remain without baseline review coverage.
+- `CARRIED FORWARD - COMPLETE WITH FINDINGS` means full-file manual read at PASS-1 depth with an OPEN finding, not `AUDIT COMPLETE`. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
 ## 2027-01-02 — repository inventory reconciliation
 
 - Recomputed aggregate coverage directly from the immutable-baseline CSV after the latest parser/test checkpoints. The inventory now contains **66 full-file baseline reads / 33,137 source lines**, consisting of 46 `CARRIED FORWARD - COMPLETE`, 6 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, and 14 `PASS 1 - manual read; no sign-off` entries.
