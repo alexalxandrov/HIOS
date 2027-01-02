@@ -1,3 +1,11 @@
+## 2027-01-02 — GPT-to-ext2 mount bridge full-file review
+
+- Completed the full immutable-baseline manual read of `services/storage/src/hios_storage.c`: 44 lines, blob `3f992603ed14628461ff23d473671add835defda`. Review note: [FS10-STORAGE-MOUNT-BRIDGE-COMPLETE-REVIEW-20270102.md](FS10-STORAGE-MOUNT-BRIDGE-COMPLETE-REVIEW-20270102.md).
+- No standalone finding was opened at PASS-1 depth. The bridge delegates GPT and ext2 trust-boundary validation to their dedicated components; their OPEN findings remain separate.
+- **CSV-derived coverage after this entry:** 67 reviewed rows / 22,929 lines; 45 `CARRIED FORWARD - COMPLETE`, 7 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 15 `PASS 1 - manual read; no sign-off`; 202 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row difference from the earlier 273-candidate count remains open.
+- Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
 ## 2027-01-02 — GPT validator full-file review and OPEN finding
 
 - Completed the full immutable-baseline manual read of `services/storage/src/hios_gpt.c`: 321 lines, blob `1f88f8e85bcc209a44c876a7fe47e0eb8ab243aa`. Review note: [FS10-GPT-VALIDATOR-COMPLETE-REVIEW-20270102.md](FS10-GPT-VALIDATOR-COMPLETE-REVIEW-20270102.md). Inspected the 134-line `tests/c/hios_storage_test.c` as corroborating context.
