@@ -114,6 +114,7 @@ static hios_gfx_glass_style_t boot_control_center_glass;
 static hios_gfx_glass_style_t boot_popover_glass;
 static hios_gfx_glass_style_t boot_launcher_glass;
 static hios_gfx_glass_style_t boot_window_glass;
+static hios_gfx_glass_style_t boot_window_frame_glass;
 static hios_gfx_menubar_style_t boot_menubar_style;
 static hios_gfx_dock_style_t boot_dock_style;
 static hios_gfx_control_center_style_t boot_control_center_style;
@@ -328,6 +329,14 @@ static int initialize_boot_styles(void)
     boot_window_glass.blur_radius = 4u;
     boot_window_style = HIOS_GFX_WINDOW_CHROME_DARK;
     boot_window_style.glass = &boot_window_glass;
+
+    boot_window_frame_glass = HIOS_GFX_GLASS_DARK_PANEL;
+    boot_window_frame_glass.tint = UINT32_C(0xc0101724);
+    boot_window_frame_glass.border = UINT32_C(0x806b829c);
+    boot_window_frame_glass.reflection = UINT32_C(0x302d4964);
+    boot_window_frame_glass.corner_radius = 16u;
+    boot_window_frame_glass.reflection_height = 10u;
+    boot_window_frame_glass.blur_radius = 0u;
     return 0;
 }
 
@@ -457,6 +466,117 @@ static int initialize_menu_and_shell(void)
     return 0;
 }
 
+static int32_t boot_fixed_16_16(int32_t value)
+{
+    return (int32_t)((int64_t)value * INT64_C(65536));
+}
+
+static hios_gfx_status_t draw_rounded_rect_aa(
+    hios_gfx_surface_t *surface, int32_t x, int32_t y,
+    int32_t width, int32_t height, int32_t radius, uint32_t color)
+{
+    if (surface == NULL || width <= 0 || height <= 0 ||
+        radius <= 0 || radius * 2 >= width || radius * 2 >= height)
+        return HIOS_GFX_BAD_GEOMETRY;
+    const int32_t right = x + width;
+    const int32_t bottom = y + height;
+    const int32_t k = radius * 9 / 16;
+    const hios_gfx_path_command_t path[10] = {
+        { HIOS_GFX_PATH_MOVE_TO,
+          boot_fixed_16_16(x + radius), boot_fixed_16_16(y), 0, 0, 0, 0 },
+        { HIOS_GFX_PATH_LINE_TO,
+          boot_fixed_16_16(right - radius), boot_fixed_16_16(y), 0, 0, 0, 0 },
+        { HIOS_GFX_PATH_CUBIC_TO,
+          boot_fixed_16_16(right - radius + k), boot_fixed_16_16(y),
+          boot_fixed_16_16(right), boot_fixed_16_16(y + radius - k),
+          boot_fixed_16_16(right), boot_fixed_16_16(y + radius) },
+        { HIOS_GFX_PATH_LINE_TO,
+          boot_fixed_16_16(right), boot_fixed_16_16(bottom - radius), 0, 0, 0, 0 },
+        { HIOS_GFX_PATH_CUBIC_TO,
+          boot_fixed_16_16(right), boot_fixed_16_16(bottom - radius + k),
+          boot_fixed_16_16(right - radius + k), boot_fixed_16_16(bottom),
+          boot_fixed_16_16(right - radius), boot_fixed_16_16(bottom) },
+        { HIOS_GFX_PATH_LINE_TO,
+          boot_fixed_16_16(x + radius), boot_fixed_16_16(bottom), 0, 0, 0, 0 },
+        { HIOS_GFX_PATH_CUBIC_TO,
+          boot_fixed_16_16(x + radius - k), boot_fixed_16_16(bottom),
+          boot_fixed_16_16(x), boot_fixed_16_16(bottom - radius + k),
+          boot_fixed_16_16(x), boot_fixed_16_16(bottom - radius) },
+        { HIOS_GFX_PATH_LINE_TO,
+          boot_fixed_16_16(x), boot_fixed_16_16(y + radius), 0, 0, 0, 0 },
+        { HIOS_GFX_PATH_CUBIC_TO,
+          boot_fixed_16_16(x), boot_fixed_16_16(y + radius - k),
+          boot_fixed_16_16(x + radius - k), boot_fixed_16_16(y),
+          boot_fixed_16_16(x + radius), boot_fixed_16_16(y) },
+        { HIOS_GFX_PATH_CLOSE, 0, 0, 0, 0, 0, 0 }
+    };
+    return hios_gfx_fill_path_aa(
+        surface, path, sizeof(path) / sizeof(path[0]), color,
+        render_workspace, hios_gfx_path_workspace_bytes(
+            sizeof(path) / sizeof(path[0])));
+}
+
+static hios_gfx_status_t draw_window_body_aa(
+    hios_gfx_surface_t *surface, int32_t x, int32_t y,
+    int32_t width, int32_t height, int32_t radius, uint32_t color)
+{
+    if (surface == NULL || width <= 0 || height <= 0 ||
+        radius <= 0 || radius * 2 >= width || radius * 2 >= height)
+        return HIOS_GFX_BAD_GEOMETRY;
+    const int32_t right = x + width;
+    const int32_t bottom = y + height;
+    const int32_t k = radius * 9 / 16;
+    const hios_gfx_path_command_t path[8] = {
+        { HIOS_GFX_PATH_MOVE_TO,
+          boot_fixed_16_16(x), boot_fixed_16_16(y), 0, 0, 0, 0 },
+        { HIOS_GFX_PATH_LINE_TO,
+          boot_fixed_16_16(right), boot_fixed_16_16(y), 0, 0, 0, 0 },
+        { HIOS_GFX_PATH_LINE_TO,
+          boot_fixed_16_16(right), boot_fixed_16_16(bottom - radius), 0, 0, 0, 0 },
+        { HIOS_GFX_PATH_CUBIC_TO,
+          boot_fixed_16_16(right), boot_fixed_16_16(bottom - radius + k),
+          boot_fixed_16_16(right - radius + k), boot_fixed_16_16(bottom),
+          boot_fixed_16_16(right - radius), boot_fixed_16_16(bottom) },
+        { HIOS_GFX_PATH_LINE_TO,
+          boot_fixed_16_16(x + radius), boot_fixed_16_16(bottom), 0, 0, 0, 0 },
+        { HIOS_GFX_PATH_CUBIC_TO,
+          boot_fixed_16_16(x + radius - k), boot_fixed_16_16(bottom),
+          boot_fixed_16_16(x), boot_fixed_16_16(bottom - radius + k),
+          boot_fixed_16_16(x), boot_fixed_16_16(bottom - radius) },
+        { HIOS_GFX_PATH_LINE_TO,
+          boot_fixed_16_16(x), boot_fixed_16_16(y), 0, 0, 0, 0 },
+        { HIOS_GFX_PATH_CLOSE, 0, 0, 0, 0, 0, 0 }
+    };
+    return hios_gfx_fill_path_aa(
+        surface, path, sizeof(path) / sizeof(path[0]), color,
+        render_workspace, hios_gfx_path_workspace_bytes(
+            sizeof(path) / sizeof(path[0])));
+}
+
+static hios_gfx_status_t draw_window_shadow(
+    hios_gfx_surface_t *surface, int32_t x, int32_t y,
+    int32_t width, int32_t height)
+{
+    static const struct {
+        int32_t spread;
+        int32_t offset_y;
+        uint32_t color;
+    } layers[] = {
+        { 8, 8, UINT32_C(0x08000000) },
+        { 5, 5, UINT32_C(0x10000000) },
+        { 2, 2, UINT32_C(0x18000000) }
+    };
+    for (size_t i = 0u; i < sizeof(layers) / sizeof(layers[0]); ++i) {
+        const int32_t spread = layers[i].spread;
+        const hios_gfx_status_t status = draw_rounded_rect_aa(
+            surface, x - spread, y + layers[i].offset_y - spread / 2,
+            width + 2 * spread, height + 2 * spread,
+            16 + spread, layers[i].color);
+        if (status != HIOS_GFX_OK) return status;
+    }
+    return HIOS_GFX_OK;
+}
+
 static int render_welcome_window(
     int32_t x, int32_t y, uint32_t width, uint32_t height)
 {
@@ -467,9 +587,20 @@ static int render_welcome_window(
     if (width <= (uint32_t)titlebar_height || height <= (uint32_t)titlebar_height)
         return desktop_boot_fail("welcome_geometry", -1);
 
-    hios_gfx_status_t status = hios_gfx_fill_rect(
-        &screen_surface, x, y + titlebar_height,
-        (int32_t)width, (int32_t)height - titlebar_height, background);
+    hios_gfx_status_t status = draw_window_shadow(
+        &screen_surface, x, y, (int32_t)width, (int32_t)height);
+    if (status != HIOS_GFX_OK)
+        return desktop_boot_fail("welcome_window_shadow", (int)status);
+    status = hios_gfx_draw_glass_panel(
+        &screen_surface, x, y, (int32_t)width, (int32_t)height,
+        &boot_window_frame_glass, NULL, 0u);
+    if (status != HIOS_GFX_OK)
+        return desktop_boot_fail("welcome_window_frame", (int)status);
+    status = draw_window_body_aa(
+        &screen_surface, x + 1, y + titlebar_height,
+        (int32_t)width - 2,
+        (int32_t)height - titlebar_height - 1,
+        14, background);
     if (status != HIOS_GFX_OK)
         return desktop_boot_fail("welcome_body_fill", (int)status);
 
