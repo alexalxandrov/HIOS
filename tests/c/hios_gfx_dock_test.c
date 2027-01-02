@@ -78,6 +78,29 @@ int main(void)
           &dock, &HIOS_GFX_DOCK_DARK, 320u, 240u,
           first_center_x, first_center_y, &item_index) == HIOS_GFX_OK);
     CHECK(item_index == 0u);
+
+    /* Hover enlarges the first icon by 4 px per edge; its visible extension
+     * must remain hittable, while the next icon's normal bounds take priority. */
+    CHECK(hios_gfx_dock_set_hovered(&dock, 1u) == HIOS_GFX_OK);
+    CHECK(hios_gfx_dock_hit_test(
+          &dock, &HIOS_GFX_DOCK_DARK, 320u, 240u,
+          layout.items[0].x - 3, first_center_y, &item_index) == HIOS_GFX_OK);
+    CHECK(item_index == 0u);
+    CHECK(hios_gfx_dock_hit_test(
+          &dock, &HIOS_GFX_DOCK_DARK, 320u, 240u,
+          layout.items[0].x + layout.items[0].width + 3,
+          first_center_y, &item_index) == HIOS_GFX_OK);
+    CHECK(item_index == 0u);
+    const int32_t second_center_x =
+        layout.items[1].x + layout.items[1].width / 2;
+    const int32_t second_center_y =
+        layout.items[1].y + layout.items[1].height / 2;
+    CHECK(hios_gfx_dock_hit_test(
+          &dock, &HIOS_GFX_DOCK_DARK, 320u, 240u,
+          second_center_x, second_center_y, &item_index) == HIOS_GFX_OK);
+    CHECK(item_index == 1u);
+    CHECK(hios_gfx_dock_set_hovered(&dock, 0u) == HIOS_GFX_OK);
+
     const int32_t separator_center_x =
         layout.items[2].x + layout.items[2].width / 2;
     const int32_t separator_center_y =

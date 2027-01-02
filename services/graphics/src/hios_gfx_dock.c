@@ -4,6 +4,8 @@
 #include <limits.h>
 #include <string.h>
 
+#define DOCK_HOVER_GROWTH 8
+
 static const hios_gfx_glass_style_t HIOS_GFX_DOCK_GLASS_DARK = {
     .tint = HIOS_GFX_THEME_DOCK_GLASS_TINT,
     .border = HIOS_GFX_THEME_DOCK_GLASS_BORDER,
@@ -408,9 +410,10 @@ hios_gfx_status_t hios_gfx_dock_render(
                 continue;
 
             /* Draw the focused icon last so magnification floats above neighbors. */
-            const int32_t hover_size = layout.icon_size + 8;
-            const int32_t hover_x = layout.items[i].x - 4;
-            const int32_t hover_y = layout.items[i].y - 4;
+            const int32_t hover_inset = DOCK_HOVER_GROWTH / 2;
+            const int32_t hover_size = layout.icon_size + DOCK_HOVER_GROWTH;
+            const int32_t hover_x = layout.items[i].x - hover_inset;
+            const int32_t hover_y = layout.items[i].y - hover_inset;
             const hios_gfx_glass_style_t hover_tile = {
                 .tint = item->tile_color,
                 .border = style->tile_border_color,
@@ -464,6 +467,8 @@ hios_gfx_status_t hios_gfx_dock_hit_test(
     if (status != HIOS_GFX_OK) return status;
 
     *item_index_out = HIOS_GFX_DOCK_NO_ITEM;
+
+    /* Prefer ordinary item bounds so a neighboring icon wins when entered. */
     for (uint32_t i = 0u; i < layout.count; ++i) {
         const int64_t left = layout.items[i].x;
         const int64_t top = layout.items[i].y;
@@ -473,6 +478,33 @@ hios_gfx_status_t hios_gfx_dock_hit_test(
             (int64_t)screen_y >= top && (int64_t)screen_y < bottom) {
             *item_index_out = i;
             return HIOS_GFX_OK;
+        }
+    }
+
+    /*
+     * The renderer grows the currently hovered icon on all four sides. Keep
+     * that visible 4 px edge inside the hit target too; otherwise pointer
+     * motion into the drawn enlargement clears hover and makes it flicker.
+     * This is fallback-only, so a neighbor's normal hit box retains priority.
+     */
+    if (dock->hovered_app_id != 0u) {
+        const int64_t inset = DOCK_HOVER_GROWTH / 2;
+        for (uint32_t i = 0u; i < layout.count; ++i) {
+            if (layout.items[i].app_id != dock->hovered_app_id ||
+                (layout.items[i].flags & HIOS_GFX_DOCK_ITEM_SEPARATOR) != 0u)
+                continue;
+            const int64_t left = (int64_t)layout.items[i].x - inset;
+            const int64_t top = (int64_t)layout.items[i].y - inset;
+            const int64_t right =
+                (int64_t)layout.items[i].x + layout.items[i].width + inset;
+            const int64_t bottom =
+                (int64_t)layout.items[i].y + layout.items[i].height + inset;
+            if ((int64_t)screen_x >= left && (int64_t)screen_x < right &&
+                (int64_t)screen_y >= top && (int64_t)screen_y < bottom) {
+                *item_index_out = i;
+                return HIOS_GFX_OK;
+            }
+            break;
         }
     }
     return HIOS_GFX_NOT_FOUND;
