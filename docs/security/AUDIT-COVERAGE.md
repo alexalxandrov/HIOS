@@ -1,3 +1,13 @@
+## 2027-01-02 — ext4 writer full-file read and OPEN finding
+
+- Completed the full immutable-baseline manual read of `services/storage/src/hios_ext4_write.c`: 2,492 lines, exact blob `305e0af4cb322f6c6c2a2fed69330f5b4b64f896`. Inventory status is `CARRIED FORWARD - COMPLETE WITH FINDINGS` for lines `1-2492`.
+- Review note: [FS10-EXT4-WRITE-COMPLETE-REVIEW-20270102.md](FS10-EXT4-WRITE-COMPLETE-REVIEW-20270102.md).
+- Opened `HIOS-AUDIT-EXT4-002` (P2, OPEN): `hios_ext4_journal_commit_blocks()` clears `result` before validation and does not enforce pairwise disjointness between result, descriptor/plan/workspace ranges and ordered/metadata payload buffers. A result↔metadata-payload alias can alter bytes that are subsequently journaled. Direct app-controlled pointer injection is not established; the impact is persistent corruption from a faulty trusted internal caller.
+- PR [#183](https://github.com/alexalxandrov/HIOS/pull/183) contains a bounded pairwise range validator and direct result↔payload and payload↔workspace tests. The exact-head Storage Host Core run first exposed an unused local under `-Werror`; that declaration was removed and CI is rerunning. No remediation is accepted until exact-head tests pass.
+- **Updated cumulative immutable-baseline coverage:** 64 unique complete-file manual reads / 30,491 lines; 2 partial files / 687 inspected lines; 207 of 273 candidates remain without baseline review. Thus 66/273 candidates have at least some recorded coverage; total inspected line coverage is 31,178.
+- `CARRIED FORWARD - COMPLETE WITH FINDINGS` means full-file manual read at PASS-1 depth with an OPEN finding, not `AUDIT COMPLETE`. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
 ## 2027-01-02 — ext4 backend full-file read and OPEN finding
 
 - Completed the full immutable-baseline manual read of `services/storage/src/hios_ext4.c`: 2,213 lines, exact blob `233e937581bd52e32afe4597d76312b16f70df66`. Inventory status is now `CARRIED FORWARD - COMPLETE` for lines `1-2213`.
