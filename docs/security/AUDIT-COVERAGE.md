@@ -1,3 +1,15 @@
+## 2027-01-02 — VFS RPC client and File Manager output publication review
+
+- Completed full immutable-baseline reads of `services/vfs/src/hios_vfs_rpc_client.c` (535 lines; blob `884e96a4bbd81360a91e2da8e2dec7f1b9f791a8`), `services/vfs/include/hios_vfs_rpc_client.h` (149; `68dab1ddf771338e87dda18d38eb2034c136c71d`) and `tests/c/hios_vfs_rpc_client_test.c` (477; `9c3a32bd6477aad164f73caf653f538fa055344d`).
+- Re-read the complete immutable-baseline `services/vfs/src/hios_vfs_file_manager.c` (461 lines; `f7de5ca600ee1d8f1532ce55ff52f5ffe5996475`), previously carried forward as complete; this pass identified a borrowed-client output alias issue and updates inventory status to `CARRIED FORWARD - COMPLETE WITH FINDINGS`.
+- Completed full reads of `services/vfs/include/hios_vfs_file_manager.h` (89 lines; `7e8fabc9fe134209d871b562f0f545b681165d03`) and `tests/c/hios_vfs_file_manager_test.c` (569 lines; `3f13ad9026b509bbb41cf860df86ad985d01045e`).
+- Opened `HIOS-AUDIT-RPC-CLIENT-001` (P3 provisional): `invoke()` publishes filesystem status before STAT/OPEN/READ/OPENDIR/READDIR/WRITE/APPEND perform semantic payload validation. A malformed but generically valid response can return `BAD_ENVELOPE` after changing `operation_status_out`. PR #190 stages and publishes status only after semantic validation; exact-head Storage Host Core and Python passed, QEMU/OVMF in progress.
+- Opened `HIOS-AUDIT-FILE-MANAGER-OUTPUT-001` (P3 provisional): `read_selected()` checked outputs against the manager object and each other, but not the borrowed RPC client; destination data or the initial zero count could overwrite the client object. PR #191 adds both checks and two byte-preservation tests; exact-head Storage Host Core (File Manager 143 checks, CTest 29/29, ASan/UBSan, fuzz smoke) and Python passed; QEMU/OVMF in progress.
+- PR #189 VFS path/namespace alias remediation now passed all four workflows, including QEMU and 10/10 OVMF cold boots.
+- **CSV-derived coverage after this entry:** 99 reviewed rows / 29,445 lines; 71 `CARRIED FORWARD - COMPLETE`, 14 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 14 `PASS 1 - manual read; no sign-off`; 170 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row discrepancy against the historical 273-candidate count remains open.
+- Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
 ## 2027-01-02 — VFS path/output and backend mount alias review
 
 - Completed full immutable-baseline reads of `services/vfs/src/hios_vfs.c` (152 lines; blob `1742a8796802e66e2dd9da5f1938e0b0aff2bc0b`), `services/vfs/src/hios_vfs_fatfs_backend.c` (141; `c31696315e1619051d9d540e28abff2343fd20d1`), `services/vfs/include/hios_vfs.h` (71; `d79c842ffa01b49a25887993a6b9a4f5e7dbc9f8`), `services/vfs/include/hios_vfs_backends.h` (13; `076da46757ceb7631884fae513cc3c7909e94162`) and `services/vfs/include/hios_vfs_namespace.h` (245; `9823a5d858caf29546b92aff59a9eda6887df4ee`).
