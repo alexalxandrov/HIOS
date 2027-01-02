@@ -508,9 +508,9 @@ static int test_root_directory_create_remove_and_file_rename(void)
      * construction reuses that scratch before consuming the metadata image.
      */
     uint8_t workspace_payload_before[FS_BLOCK_SIZE];
-    hios_ext4_write_result_t result_before_workspace_alias;
+    uint8_t result_before_workspace_alias[sizeof(result)];
     memset(&result,0x5au,sizeof(result));
-    result_before_workspace_alias=result;
+    memcpy(result_before_workspace_alias,&result,sizeof(result));
     memcpy(workspace_payload_before,write_workspace,
            sizeof(workspace_payload_before));
     const hios_ext4_write_block_t workspace_alias_metadata[1]={
@@ -526,7 +526,7 @@ static int test_root_directory_create_remove_and_file_rename(void)
         HIOS_EXT4_BAD_ARGUMENT);
     CHECK(memcmp(workspace_payload_before,write_workspace,
                  sizeof(workspace_payload_before))==0);
-    CHECK(memcmp(&result,&result_before_workspace_alias,sizeof(result))==0);
+    CHECK(memcmp(&result,result_before_workspace_alias,sizeof(result))==0);
     CHECK(io.writes==workspace_alias_writes_before);
     CHECK(io.flushes==workspace_alias_flushes_before);
 
