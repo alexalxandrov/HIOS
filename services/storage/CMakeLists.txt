@@ -95,6 +95,8 @@ if(BUILD_TESTING)
     ../../tests/c/hios_ext4_format_test.c
     src/hios_block.c src/hios_ext4.c src/hios_jbd2.c src/hios_ext4_format.c)
   target_include_directories(hios-storage-ext4-format-test PRIVATE include)
+  target_compile_definitions(hios-storage-ext4-format-test PRIVATE
+    HIOS_EXT4_TEST_IMAGE_DIR="${CMAKE_CURRENT_BINARY_DIR}/hios-ext4-test-images")
   target_compile_options(hios-storage-ext4-format-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
   add_test(NAME hios-storage-ext4-format COMMAND hios-storage-ext4-format-test)
   add_executable(hios-storage-ext4-write-test
