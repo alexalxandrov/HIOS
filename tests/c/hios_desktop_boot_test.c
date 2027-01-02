@@ -192,7 +192,12 @@ int main(void)
 
     /* Menu items are actionable: click HIOS, then accept ABOUT HIOS. */
     const uint64_t before_menu = framebuffer_checksum();
-    dispatch_pointer_move_to(120, 16);
+    /*
+     * The first menu now follows the real Inter text metrics, not the old
+     * fixed-width 5x7 diagnostic glyphs. Keep the click inside its visual
+     * hit rectangle at the 1280x800 fixture resolution.
+     */
+    dispatch_pointer_move_to(150, 16);
     dispatch_pointer_button(1);
     dispatch_pointer_button(0);
     dispatch_pointer_move_to(150, 55);
