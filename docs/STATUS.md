@@ -1547,3 +1547,8 @@ This closes the identified manifest symlink TOCTOU/FIFO implementation finding. 
 ## 2027-01-02 — PM-5 D4 QEMU acceptance retry
 
 The exact-head QEMU run for `b867f40` passed the ordinary disposable boot but stopped during the PM-4 timeout-order audit: the serial capture contains NUL bytes, and the workflow used text-only `grep -n`, which omitted line numbers. The workflow now forces text mode for line-order checks. It also waits for the final VFS live-restart marker and separately asserts fail-closed cleanup plus the replacement service's normal incarnation advance `2→3`. The VFS restart runtime path remains **unqualified** until this corrected QEMU run and dependent UEFI/OVMF run pass.
+
+
+## 2027-01-02 — PM-5 D4 one-shot crash hook
+
+QEMU has already demonstrated the first VFS fault, Guardian authorization, full old-service teardown, incarnation advance 1→2, replacement VFS construction, and two client JOINs with reused badges/page slots and rotated session tokens. The next issue was isolated to the test hook: it also faulted the replacement VFS on its ordinary STOP. The hook now targets only VFS generation 3; generation 4 executes normal STOP/unmount. The workflow requires exactly one VFS crash event and waits for the replacement service's normal teardown and incarnation advance 2→3. Runtime crash recovery remains unqualified until corrected exact-head QEMU and OVMF runs pass.
