@@ -621,7 +621,9 @@ jobs:
               print("HIOS_OVMF_%s_REGION_CHANGED pixels=%d" %
                     (label.upper().replace("-", "_"), changed))
 
-          # Capture the actual GOP desktop after Stage 1 rendered, before input.
+          # The GOP marker precedes desktop composition; wait for the full shell.
+          wait_for_serial_marker("HIOS_DESKTOP_STAGE1_READY")
+          wait_for_serial_marker("HIOS_INPUT_CONTROL_CENTER_TARGET item_id=50")
           capture_screen("desktop", desktop_ppm, desktop_png)
 
           issue("info mice")
