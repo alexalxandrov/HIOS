@@ -115,11 +115,34 @@ static int make_test_image_path(char *output,size_t capacity,const char *name)
     return written<0||(size_t)written>=capacity?-1:0;
 }
 
+static void cleanup_test_image(const char *name)
+{
+    char path[HIOS_TEST_IMAGE_PATH_BYTES];
+    if(make_test_image_path(path,sizeof(path),name)==0)
+        (void)unlink(path);
+}
+
+static void cleanup_previous_test_images(void)
+{
+    static const char *const names[]={
+        "hios-ext4-symlink-test.img",
+        "hios-ext4-symlink-target.bin",
+        "hios-ext4-directory-created.img",
+        "hios-ext4-directory-removed.img",
+        "hios-ext4-directory-rename.img",
+        "hios-ext4-created-file.img",
+        "hios-ext4-unlinked-file.img",
+        "hios-ext4-recovery-needed.img"
+    };
+    for(size_t i=0u;i<sizeof(names)/sizeof(names[0]);i++)
+        cleanup_test_image(names[i]);
+}
+
 static int export_partition_image(const char *name,uint32_t sector_count)
 {
     char path[HIOS_TEST_IMAGE_PATH_BYTES];
     if(make_test_image_path(path,sizeof(path),name)!=0)return -1;
-    const int fd=open(path,O_WRONLY|O_CREAT|O_TRUNC|O_NOFOLLOW|O_CLOEXEC,0600);
+    const int fd=open(path,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);
     if(fd<0)return -1;
     FILE *image=fdopen(fd,"wb");
     if(image==NULL){(void)close(fd);return -1;}
@@ -2122,6 +2145,7 @@ static int test_cow_overwrite_power_loss_at_every_write_and_flush(void)
 
 int main(void)
 {
+    cleanup_previous_test_images();
     if(test_export_partition_image_rejects_symlink()!=0||
        test_writable_vfs_rpc_over_ext4_backend()!=0||
        test_multiblock_file_create_read_unlink()!=0||
