@@ -49,19 +49,21 @@ typedef struct {
     uint32_t flags;       /* ext2 inode flags */
 } hios_vfs_stat_t;
 
-/* vfs, volume and workspace storage must be disjoint; volume/workspace are borrowed. */
+/* vfs, volume, volume->device and workspace storage must be pairwise
+ * disjoint; volume/workspace are borrowed. */
 hios_vfs_status_t hios_vfs_init(hios_vfs_t *vfs,
                                 const hios_ext2_volume_t *volume,
                                 void *workspace, size_t workspace_bytes);
 
-/* Canonical absolute paths only. result must be disjoint from path, vfs, volume
- * and workspace. result is populated only after successful lookup. */
+/* Canonical absolute paths only. result must be disjoint from path, vfs,
+ * volume, volume->device and workspace. result is populated only after
+ * successful lookup. */
 hios_vfs_status_t hios_vfs_lookup(const hios_vfs_t *vfs,
                                   const char *path, size_t path_length,
                                   hios_vfs_stat_t *result);
 
 /* Read-only regular-file read. Symlinks are not followed. destination must be
- * disjoint from path, vfs, volume and workspace. A failed multi-block read may
+ * disjoint from path, vfs, volume, volume->device and workspace. A failed multi-block read may
  * have partially modified destination; discard it when the call returns error. */
 hios_vfs_status_t hios_vfs_read(const hios_vfs_t *vfs,
                                 const char *path, size_t path_length,
