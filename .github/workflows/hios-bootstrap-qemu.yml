@@ -86,6 +86,9 @@ on:
       - feature/supervisor-event-loop-prototype
     paths:
       - "bootstrap/**"
+      - "assets/fonts/**"
+      - "tools/generate_hios_inter_font.py"
+      - "tools/requirements-font-generation.txt"
       - "services/storage/**"
       - "services/vfs/**"
       - "tests/c/hios_ext4_write_test.c"
