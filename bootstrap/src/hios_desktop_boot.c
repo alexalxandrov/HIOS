@@ -103,9 +103,11 @@ static int restore_dock_underlay(void);
 static uint32_t count_chromatic_scanout_samples(void);
 
 
-/* The boot preview enables bounded CPU blur on the Dock only. Other large
- * surfaces retain their opaque fallbacks so the 256 KiB scratch ceiling leaves
- * the initial-task stack/child-VSpace guard region untouched. */
+/* The boot preview uses selective CPU Liquid Glass: a subtle one-pixel
+ * menubar blur, two-pixel popover/titlebar blur and a stronger Dock blur.
+ * Larger Control Center and Launcher surfaces keep their opaque fallback.
+ * The 256 KiB scratch ceiling leaves the initial-task stack/child-VSpace guard
+ * region untouched; all blur passes reuse the same sequential workspace. */
 static hios_gfx_glass_style_t boot_panel_glass;
 static hios_gfx_glass_style_t boot_menubar_glass;
 static hios_gfx_glass_style_t boot_dock_glass;
@@ -299,7 +301,7 @@ static int initialize_boot_styles(void)
     boot_panel_glass.blur_radius = 0u;
 
     boot_menubar_glass = *HIOS_GFX_MENUBAR_DARK.background;
-    boot_menubar_glass.blur_radius = 0u;
+    boot_menubar_glass.blur_radius = 1u;
     boot_menubar_style = HIOS_GFX_MENUBAR_DARK;
     boot_menubar_style.background = &boot_menubar_glass;
 
@@ -314,7 +316,7 @@ static int initialize_boot_styles(void)
     boot_control_center_style.background = &boot_control_center_glass;
 
     boot_popover_glass = *HIOS_GFX_MENU_POPOVER_DARK.background;
-    boot_popover_glass.blur_radius = 0u;
+    boot_popover_glass.blur_radius = 2u;
     boot_popover_style = HIOS_GFX_MENU_POPOVER_DARK;
     boot_popover_style.background = &boot_popover_glass;
 
@@ -324,7 +326,7 @@ static int initialize_boot_styles(void)
     boot_launcher_style.background = &boot_launcher_glass;
 
     boot_window_glass = *HIOS_GFX_WINDOW_CHROME_DARK.glass;
-    boot_window_glass.blur_radius = 0u;
+    boot_window_glass.blur_radius = 2u;
     boot_window_style = HIOS_GFX_WINDOW_CHROME_DARK;
     boot_window_style.glass = &boot_window_glass;
     return 0;
