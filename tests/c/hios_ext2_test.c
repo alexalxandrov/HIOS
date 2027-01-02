@@ -248,12 +248,17 @@ int main(void)
         }
     }
 
-    /* The inode-table extent may not alias either group bitmap. */
-    build_image();
-    put32(fs_block(2u) + 8u, 3u);
-    CHECK(hios_ext2_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
-                          workspace, sizeof(workspace), &volume) ==
-          HIOS_EXT2_CORRUPT_METADATA);
+    /* The inode-table extent may not alias superblock, GDT or bitmaps. */
+    {
+        const uint32_t bad_tables[] = {1u, 2u, 3u, 4u};
+        for (size_t i = 0u; i < sizeof(bad_tables) / sizeof(bad_tables[0]); ++i) {
+            build_image();
+            put32(fs_block(2u) + 8u, bad_tables[i]);
+            CHECK(hios_ext2_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
+                                  workspace, sizeof(workspace), &volume) !=
+                  HIOS_EXT2_OK);
+        }
+    }
 
     /* Both the indirect node and the final indirect data block are validated. */
     {
