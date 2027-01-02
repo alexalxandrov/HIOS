@@ -1,3 +1,13 @@
+## 2027-01-02 — JBD2 journal scanner full-file manual read completed
+
+- Completed the remaining baseline ranges `services/storage/src/hios_jbd2.c:1-66` and `279-316` (98 additional lines). Inventory now records exact blob `36a8ccd77ba1ad0a0159a5766d62a9dfe3e98e6d`, all lines `1-922`, status `CARRIED FORWARD - COMPLETE`.
+- Review note: [FS10-JBD2-COMPLETE-REVIEW-20270102.md](FS10-JBD2-COMPLETE-REVIEW-20270102.md). The note records the supported journal profile, bounded scanner/plan contract, checksum and ring helpers, and limits. It is a full-file manual read, not a security sign-off.
+- No new standalone finding was opened at PASS-1 manual-triage depth. The scanner rejects unsupported fast-commit in its actual scan profile and is not a replay engine. The broader ext4/JBD2/Block recovery path remains subject to separate review.
+- **Updated immutable-baseline coverage:** 62 unique complete-file manual reads / 25,786 lines; 4 partial files / 2,504 inspected lines; 207 of 273 candidates remain without baseline review. Thus 66/273 candidates have some recorded coverage; total inspected line coverage is 28,290.
+- `CARRIED FORWARD - COMPLETE` means full-file manual read at PASS-1 depth only, not `AUDIT COMPLETE`. FS-10 remains OPEN; no file has final security sign-off or owner risk disposition. No new compiler/static-analysis/sanitizer/fuzz/QEMU/OVMF/physical-storage validation is claimed.
+- This remains owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
 ## 2027-01-02 — Bootstrap main.c full-file manual read completed
 
 - Immutable baseline: `b79d382154677981e5ee42853df8c84082500dd1`; tree `856c7c63f1d97b1a408d3aa3662e6da2a1398b0c`.
