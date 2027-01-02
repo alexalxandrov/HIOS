@@ -347,6 +347,10 @@ hios_vfs_rpc_status_t hios_vfs_file_manager_read_selected(
         bytes_read_out == NULL ||
         ranges_overlap(manager, sizeof(*manager), destination, destination_capacity) ||
         ranges_overlap(manager, sizeof(*manager), bytes_read_out, sizeof(*bytes_read_out)) ||
+        ranges_overlap(manager->client, sizeof(*manager->client),
+                       destination, destination_capacity) ||
+        ranges_overlap(manager->client, sizeof(*manager->client),
+                       bytes_read_out, sizeof(*bytes_read_out)) ||
         ranges_overlap(destination, destination_capacity, bytes_read_out, sizeof(*bytes_read_out)))
         return local_error(manager, HIOS_VFS_BAD_ARGUMENT);
     *bytes_read_out = 0u;
