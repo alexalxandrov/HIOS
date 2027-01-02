@@ -352,22 +352,42 @@ hios_gfx_status_t hios_gfx_icon_render_layered(
 
     const hios_gfx_icon_point_t *accent_points = NULL;
     size_t accent_count = 0u;
-#define HIOS_GFX_ACCENT(points_) do { \\
-    accent_points = (points_); \\
-    accent_count = sizeof(points_) / sizeof((points_)[0]); \\
-} while (0)
     switch (icon_kind) {
-    case HIOS_GFX_ICON_GRID: HIOS_GFX_ACCENT(grid_glint); break;
-    case HIOS_GFX_ICON_BROWSER: HIOS_GFX_ACCENT(browser_glint); break;
-    case HIOS_GFX_ICON_TERMINAL: HIOS_GFX_ACCENT(terminal_glint); break;
-    case HIOS_GFX_ICON_FILES: HIOS_GFX_ACCENT(files_glint); break;
-    case HIOS_GFX_ICON_SETTINGS: HIOS_GFX_ACCENT(settings_glint); break;
-    case HIOS_GFX_ICON_TRASH: HIOS_GFX_ACCENT(trash_glint); break;
-    case HIOS_GFX_ICON_SEARCH: HIOS_GFX_ACCENT(search_glint); break;
-    case HIOS_GFX_ICON_ACTIVITY: HIOS_GFX_ACCENT(activity_glint); break;
-    default: return HIOS_GFX_BAD_ARGUMENT;
+    case HIOS_GFX_ICON_GRID:
+        accent_points = grid_glint;
+        accent_count = sizeof(grid_glint) / sizeof(grid_glint[0]);
+        break;
+    case HIOS_GFX_ICON_BROWSER:
+        accent_points = browser_glint;
+        accent_count = sizeof(browser_glint) / sizeof(browser_glint[0]);
+        break;
+    case HIOS_GFX_ICON_TERMINAL:
+        accent_points = terminal_glint;
+        accent_count = sizeof(terminal_glint) / sizeof(terminal_glint[0]);
+        break;
+    case HIOS_GFX_ICON_FILES:
+        accent_points = files_glint;
+        accent_count = sizeof(files_glint) / sizeof(files_glint[0]);
+        break;
+    case HIOS_GFX_ICON_SETTINGS:
+        accent_points = settings_glint;
+        accent_count = sizeof(settings_glint) / sizeof(settings_glint[0]);
+        break;
+    case HIOS_GFX_ICON_TRASH:
+        accent_points = trash_glint;
+        accent_count = sizeof(trash_glint) / sizeof(trash_glint[0]);
+        break;
+    case HIOS_GFX_ICON_SEARCH:
+        accent_points = search_glint;
+        accent_count = sizeof(search_glint) / sizeof(search_glint[0]);
+        break;
+    case HIOS_GFX_ICON_ACTIVITY:
+        accent_points = activity_glint;
+        accent_count = sizeof(activity_glint) / sizeof(activity_glint[0]);
+        break;
+    default:
+        return HIOS_GFX_BAD_ARGUMENT;
     }
-#undef HIOS_GFX_ACCENT
 
     int64_t workspace[HIOS_GFX_ICON_MAX_POINTS];
     return draw_polygon(surface, x, y, size, accent_points,
