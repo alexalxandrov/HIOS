@@ -1781,6 +1781,10 @@ int hios_desktop_boot_dispatch_input(const hios_input_event_t *event)
             const int action_status =
                 handle_desktop_shell_action(&shell_event);
             if (action_status != 0) return action_status;
+            printf("HIOS_DESKTOP_OVERLAY_STATE source=pointer x=%d y=%d event=%u launcher=%u control_center=%u menu=%u\n",
+                   pointer_x, pointer_y, (unsigned)shell_event.kind,
+                   (unsigned)launcher.open, (unsigned)control_center.open,
+                   (unsigned)menu_controller.active_menu_id);
         } else if (event->data.pointer_button.pressed != 0u &&
                    status == HIOS_GFX_NOT_FOUND) {
             /*
@@ -1839,6 +1843,10 @@ int hios_desktop_boot_dispatch_input(const hios_input_event_t *event)
             return desktop_boot_fail("input_key_route", (int)status);
         const int action_status = handle_desktop_shell_action(&shell_event);
         if (action_status != 0) return action_status;
+        printf("HIOS_DESKTOP_OVERLAY_STATE source=key usage=%u launcher=%u control_center=%u menu=%u\n",
+               (unsigned)usage, (unsigned)launcher.open,
+               (unsigned)control_center.open,
+               (unsigned)menu_controller.active_menu_id);
         return shell_event.kind == HIOS_GFX_DESKTOP_EVENT_NONE
             ? 0 : redraw_desktop();
     }
