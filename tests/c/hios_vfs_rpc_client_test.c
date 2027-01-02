@@ -30,6 +30,7 @@ typedef struct {
     uint32_t calls;
     uint8_t drop_reply;
     uint8_t corrupt_reply;
+    uint8_t invalid_stat_node_type;
 } direct_transport_t;
 
 static unsigned checks;
@@ -283,6 +284,10 @@ static hios_vfs_rpc_status_t direct_exchange(
         transport->server, transport->badge, request, response);
     if (transport->drop_reply != 0u) return HIOS_VFS_RPC_BAD_ARGUMENT;
     if (transport->corrupt_reply != 0u) response->magic ^= 1u;
+    if (transport->invalid_stat_node_type != 0u &&
+        request->opcode == HIOS_VFS_RPC_OP_STAT &&
+        response->status == HIOS_VFS_OK)
+        response->node_type = 0u;
     return status;
 }
 
@@ -448,6 +453,30 @@ static int test_client_fail_closed(void)
     CHECK(hios_vfs_rpc_client_stat(&client, "/notes.txt", 10u, &node,
           &operation_status) == HIOS_VFS_RPC_BAD_ENVELOPE);
     CHECK(client.active == 0u);
+    CHECK(hios_vfs_rpc_client_retire(&client) == HIOS_VFS_RPC_OK);
+    CHECK(hios_vfs_rpc_revoke_client(&server, session) == HIOS_VFS_OK);
+
+    /* Semantic payload rejection must not publish operation_status_out. */
+    CHECK(hios_vfs_rpc_grant_client(&server, TEST_BADGE + 3u,
+          HIOS_VFS_RPC_RIGHT_ALL, &session) == HIOS_VFS_OK);
+    transport.badge = TEST_BADGE + 3u;
+    transport.corrupt_reply = 0u;
+    transport.invalid_stat_node_type = 1u;
+    CHECK(hios_vfs_rpc_client_init(&client, direct_exchange, &transport,
+                                   session) == HIOS_VFS_RPC_OK);
+    operation_status = HIOS_VFS_IO_ERROR;
+    node = (hios_vfs_node_t) {
+        .type = HIOS_VFS_NODE_DIRECTORY,
+        .size = UINT64_C(0x1122334455667788),
+        .flags = UINT32_C(0xaabbccdd)
+    };
+    CHECK(hios_vfs_rpc_client_stat(&client, "/notes.txt", 10u, &node,
+          &operation_status) == HIOS_VFS_RPC_BAD_ENVELOPE);
+    CHECK(client.active == 0u);
+    CHECK(operation_status == HIOS_VFS_IO_ERROR);
+    CHECK(node.type == HIOS_VFS_NODE_DIRECTORY &&
+          node.size == UINT64_C(0x1122334455667788) &&
+          node.flags == UINT32_C(0xaabbccdd));
     CHECK(hios_vfs_rpc_client_retire(&client) == HIOS_VFS_RPC_OK);
     CHECK(hios_vfs_rpc_revoke_client(&server, session) == HIOS_VFS_OK);
 
