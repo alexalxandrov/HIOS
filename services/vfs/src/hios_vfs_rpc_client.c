@@ -147,16 +147,18 @@ hios_vfs_rpc_status_t hios_vfs_rpc_client_stat(
     hios_vfs_rpc_response_t response;
     request.opcode = HIOS_VFS_RPC_OP_STAT;
     set_path(&request, path, path_length);
+    hios_vfs_status_t operation_status;
     const hios_vfs_rpc_status_t transport =
-        invoke(client, &request, &response, operation_status_out);
+        invoke(client, &request, &response, &operation_status);
     if (transport != HIOS_VFS_RPC_OK) return transport;
-    if (*operation_status_out == HIOS_VFS_OK) {
+    if (operation_status == HIOS_VFS_OK) {
         if (!node_type_valid(response.node_type)) {
             client->active = 0u;
             return HIOS_VFS_RPC_BAD_ENVELOPE;
         }
         set_node(&response, node_out);
     }
+    *operation_status_out = operation_status;
     return HIOS_VFS_RPC_OK;
 }
 
@@ -185,10 +187,11 @@ hios_vfs_rpc_status_t hios_vfs_rpc_client_open(
     request.opcode = HIOS_VFS_RPC_OP_OPEN;
     request.open_mode = open_mode;
     set_path(&request, path, path_length);
+    hios_vfs_status_t operation_status;
     const hios_vfs_rpc_status_t transport =
-        invoke(client, &request, &response, operation_status_out);
+        invoke(client, &request, &response, &operation_status);
     if (transport != HIOS_VFS_RPC_OK) return transport;
-    if (*operation_status_out == HIOS_VFS_OK) {
+    if (operation_status == HIOS_VFS_OK) {
         if (response.file == 0u ||
             response.node_type != HIOS_VFS_NODE_REGULAR) {
             client->active = 0u;
@@ -197,6 +200,7 @@ hios_vfs_rpc_status_t hios_vfs_rpc_client_open(
         *file_out = response.file;
         set_node(&response, node_out);
     }
+    *operation_status_out = operation_status;
     return HIOS_VFS_RPC_OK;
 }
 
@@ -230,10 +234,11 @@ hios_vfs_rpc_status_t hios_vfs_rpc_client_read(
     request.file = file;
     request.offset = offset;
     request.data_length = (uint32_t)capacity;
+    hios_vfs_status_t operation_status;
     const hios_vfs_rpc_status_t transport =
-        invoke(client, &request, &response, operation_status_out);
+        invoke(client, &request, &response, &operation_status);
     if (transport != HIOS_VFS_RPC_OK) return transport;
-    if (*operation_status_out == HIOS_VFS_OK) {
+    if (operation_status == HIOS_VFS_OK) {
         if (response.data_length > capacity) {
             client->active = 0u;
             return HIOS_VFS_RPC_BAD_ENVELOPE;
@@ -242,6 +247,7 @@ hios_vfs_rpc_status_t hios_vfs_rpc_client_read(
             memcpy(destination, response.data, response.data_length);
         *bytes_read_out = response.data_length;
     }
+    *operation_status_out = operation_status;
     return HIOS_VFS_RPC_OK;
 }
 
@@ -284,10 +290,11 @@ hios_vfs_rpc_status_t hios_vfs_rpc_client_opendir(
     hios_vfs_rpc_response_t response;
     request.opcode = HIOS_VFS_RPC_OP_OPENDIR;
     set_path(&request, path, path_length);
+    hios_vfs_status_t operation_status;
     const hios_vfs_rpc_status_t transport =
-        invoke(client, &request, &response, operation_status_out);
+        invoke(client, &request, &response, &operation_status);
     if (transport != HIOS_VFS_RPC_OK) return transport;
-    if (*operation_status_out == HIOS_VFS_OK) {
+    if (operation_status == HIOS_VFS_OK) {
         if (response.file == 0u ||
             response.node_type != HIOS_VFS_NODE_DIRECTORY) {
             client->active = 0u;
@@ -296,6 +303,7 @@ hios_vfs_rpc_status_t hios_vfs_rpc_client_opendir(
         *directory_out = response.file;
         set_node(&response, node_out);
     }
+    *operation_status_out = operation_status;
     return HIOS_VFS_RPC_OK;
 }
 
@@ -316,10 +324,11 @@ hios_vfs_rpc_status_t hios_vfs_rpc_client_readdir(
     hios_vfs_rpc_response_t response;
     request.opcode = HIOS_VFS_RPC_OP_READDIR;
     request.file = directory;
+    hios_vfs_status_t operation_status;
     const hios_vfs_rpc_status_t transport =
-        invoke(client, &request, &response, operation_status_out);
+        invoke(client, &request, &response, &operation_status);
     if (transport != HIOS_VFS_RPC_OK) return transport;
-    if (*operation_status_out == HIOS_VFS_OK) {
+    if (operation_status == HIOS_VFS_OK) {
         if (response.file != directory || !node_type_valid(response.node_type) ||
             response.data_length == 0u ||
             response.data_length > HIOS_VFS_MAX_NAME_BYTES ||
@@ -336,11 +345,12 @@ hios_vfs_rpc_status_t hios_vfs_rpc_client_readdir(
         memcpy(entry.name, response.data, response.data_length);
         entry.name[response.data_length] = '\0';
         *entry_out = entry;
-    } else if (*operation_status_out == HIOS_VFS_END_OF_DIRECTORY &&
+    } else if (operation_status == HIOS_VFS_END_OF_DIRECTORY &&
                response.data_length != 0u) {
         client->active = 0u;
         return HIOS_VFS_RPC_BAD_ENVELOPE;
     }
+    *operation_status_out = operation_status;
     return HIOS_VFS_RPC_OK;
 }
 
@@ -433,16 +443,18 @@ static hios_vfs_rpc_status_t file_data_operation(
     request.file = file;
     request.data_length = (uint32_t)data_length;
     memcpy(request.data, data, data_length);
+    hios_vfs_status_t operation_status;
     const hios_vfs_rpc_status_t transport =
-        invoke(client, &request, &response, operation_status_out);
+        invoke(client, &request, &response, &operation_status);
     if (transport != HIOS_VFS_RPC_OK) return transport;
-    if (*operation_status_out == HIOS_VFS_OK) {
+    if (operation_status == HIOS_VFS_OK) {
         if (response.file != file) {
             client->active = 0u;
             return HIOS_VFS_RPC_BAD_ENVELOPE;
         }
         if (new_size_out != NULL) *new_size_out = response.size;
     }
+    *operation_status_out = operation_status;
     return HIOS_VFS_RPC_OK;
 }
 
