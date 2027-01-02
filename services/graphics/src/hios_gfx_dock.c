@@ -368,6 +368,12 @@ static hios_gfx_status_t draw_icon(
         ICON_CUBIC(19, 56, 8, 45, 8, 32),
         ICON_CUBIC(8, 19, 19, 8, 32, 8), ICON_CLOSE
     };
+    static const hios_gfx_path_command_t small_circle[] = {
+        ICON_MOVE(32, 23), ICON_CUBIC(37, 23, 41, 27, 41, 32),
+        ICON_CUBIC(41, 37, 37, 41, 32, 41),
+        ICON_CUBIC(27, 41, 23, 37, 23, 32),
+        ICON_CUBIC(23, 27, 27, 23, 32, 23), ICON_CLOSE
+    };
     static const hios_gfx_path_command_t folder[] = {
         ICON_MOVE(7, 17), ICON_CUBIC(7, 13, 10, 10, 14, 10),
         ICON_LINE(27, 10), ICON_LINE(33, 17), ICON_LINE(50, 17),
@@ -489,25 +495,26 @@ static hios_gfx_status_t draw_icon(
                 ICON_LINE(10, 29), ICON_CLOSE
             };
             DRAW_SHAPE(folder_front, tile_color);
-            static const hios_gfx_path_command_t folder_edge[] = {
-                ICON_MOVE(12, 31), ICON_LINE(52, 31)
-            };
             /* A short, quiet highlight keeps the folder readable at 32 px. */
-            status = hios_gfx_fill_path_aa(
-                surface, folder_edge, sizeof(folder_edge) / sizeof(folder_edge[0]),
-                color, workspace, workspace_bytes);
+            status = hios_gfx_fill_rect(
+                surface,
+                tile_x + icon_size * 12 / 64,
+                tile_y + icon_size * 30 / 64,
+                icon_size * 40 / 64,
+                icon_size > 40 ? 2 : 1,
+                color);
             if (status != HIOS_GFX_OK) return status;
         }
         return HIOS_GFX_OK;
     case HIOS_GFX_DOCK_ICON_SETTINGS:
         DRAW_SHAPE(gear, color);
-        DRAW_SHAPE(circle, tile_color);
+        DRAW_SHAPE(small_circle, tile_color);
         {
             static const hios_gfx_path_command_t hub[] = {
-                ICON_MOVE(32, 23), ICON_CUBIC(37, 23, 41, 27, 41, 32),
-                ICON_CUBIC(41, 37, 37, 41, 32, 41),
-                ICON_CUBIC(27, 41, 23, 37, 23, 32),
-                ICON_CUBIC(23, 27, 27, 23, 32, 23), ICON_CLOSE
+                ICON_MOVE(32, 27), ICON_CUBIC(35, 27, 37, 29, 37, 32),
+                ICON_CUBIC(37, 35, 35, 37, 32, 37),
+                ICON_CUBIC(29, 37, 27, 35, 27, 32),
+                ICON_CUBIC(27, 29, 29, 27, 32, 27), ICON_CLOSE
             };
             DRAW_SHAPE(hub, color);
         }
