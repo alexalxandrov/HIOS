@@ -217,7 +217,9 @@ if(BUILD_TESTING)
 
   add_executable(hios-vfs-recovery-store-test
     ../../tests/c/hios_vfs_recovery_store_test.c
-    ../../services/vfs/src/hios_vfs_recovery_store.c)
+    src/hios_block.c src/hios_ext4.c src/hios_jbd2.c
+    ../../services/vfs/src/hios_vfs_recovery_store.c
+    ../../services/vfs/src/hios_vfs_recovery_capture.c)
   target_include_directories(hios-vfs-recovery-store-test PRIVATE
     include ../../services/storage/include ../../services/vfs/include)
   target_compile_options(hios-vfs-recovery-store-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
