@@ -5,7 +5,7 @@
 **Immutable baseline:** `b79d382154677981e5ee42853df8c84082500dd1`  
 **Path:** `services/storage/include/hios_ext4.h`  
 **Git blob SHA:** `b6da95a66ae134dc84c6faac72e33589fa915887`  
-**File size:** 15,887 bytes / 460 lines  
+**File size:** 15,574 bytes / 460 lines  
 **Coverage:** lines `1-460` (complete file-level manual read).
 
 This is PASS-1 review of the ext4 public API contract, not a complete audit of every caller or of the full ext4 implementation. It is not a security sign-off, independent audit, certification or formal verification.
