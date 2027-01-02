@@ -254,8 +254,8 @@ static bool render_text_valid(const char *text)
 {
     if (text == NULL) return false;
     /*
-     * Text is bounded before drawing. Unsupported bytes are rendered through
-     * the fallback glyph in glyph_index(), so UTF-8 names cannot abort Stage 1.
+     * Text is bounded before decoding. Unsupported or malformed UTF-8 sequences
+     * are mapped to the font's question-mark glyph by copy_codepoints().
      */
     for (size_t i = 0u; text[i] != '\0'; ++i) {
         if (i >= 112u) return false;
