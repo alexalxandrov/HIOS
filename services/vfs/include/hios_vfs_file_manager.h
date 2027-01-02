@@ -72,6 +72,10 @@ hios_vfs_rpc_status_t hios_vfs_file_manager_replace_selected(
     hios_vfs_file_manager_t *manager,
     const void *data, size_t data_length);
 
+/*
+ * destination and bytes_read_out must be disjoint from both manager and its
+ * borrowed RPC client object, and disjoint from each other.
+ */
 hios_vfs_rpc_status_t hios_vfs_file_manager_read_selected(
     hios_vfs_file_manager_t *manager,
     void *destination, size_t destination_capacity,
