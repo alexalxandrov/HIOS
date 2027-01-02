@@ -1066,10 +1066,10 @@ int hios_desktop_boot_render(
     boot_window_restore_y = boot_window_y;
     boot_window_restore_width = boot_window_width;
     boot_window_restore_height = boot_window_height;
-    printf("HIOS_INPUT_WINDOW_RECT x=%u y=%u width=%u height=%u\\n",
+    printf("HIOS_INPUT_WINDOW_RECT x=%u y=%u width=%u height=%u\n",
            (unsigned)boot_window_x, (unsigned)boot_window_y,
            (unsigned)boot_window_width, (unsigned)boot_window_height);
-    printf("HIOS_INPUT_WINDOW_CLOSE_TARGET x=%u y=%u screen=%ux%u\\n",
+    printf("HIOS_INPUT_WINDOW_CLOSE_TARGET x=%u y=%u screen=%ux%u\n",
            (unsigned)(boot_window_x + boot_window_style.control_first_center_x),
            (unsigned)(boot_window_y + boot_window_style.titlebar_height / 2u),
            (unsigned)mode->width, (unsigned)mode->height);

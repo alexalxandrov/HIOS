@@ -669,11 +669,11 @@ jobs:
           # is already visible. Close it first; then the later Dock click is a
           # real closed -> open transition, not a second click on an open window.
           window_rect = re.search(
-              r"HIOS_INPUT_WINDOW_RECT x=(\\d+) y=(\\d+) width=(\\d+) height=(\\d+)",
+              r"HIOS_INPUT_WINDOW_RECT x=([0-9]+) y=([0-9]+) width=([0-9]+) height=([0-9]+)",
               serial,
           )
           close_target = re.search(
-              r"HIOS_INPUT_WINDOW_CLOSE_TARGET x=(-?\\d+) y=(-?\\d+) screen=(\\d+)x(\\d+)",
+              r"HIOS_INPUT_WINDOW_CLOSE_TARGET x=(-?[0-9]+) y=(-?[0-9]+) screen=([0-9]+)x([0-9]+)",
               serial,
           )
           if not window_rect or not close_target:
