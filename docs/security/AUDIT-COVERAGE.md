@@ -2,7 +2,7 @@
 
 - Completed the full immutable-baseline manual read of `services/storage/src/hios_storage.c`: 44 lines, blob `3f992603ed14628461ff23d473671add835defda`. Review note: [FS10-STORAGE-MOUNT-BRIDGE-COMPLETE-REVIEW-20270102.md](FS10-STORAGE-MOUNT-BRIDGE-COMPLETE-REVIEW-20270102.md).
 - No standalone finding was opened at PASS-1 depth. The bridge delegates GPT and ext2 trust-boundary validation to their dedicated components; their OPEN findings remain separate.
-- **CSV-derived coverage after this entry:** 67 reviewed rows / 22,929 lines; 45 `CARRIED FORWARD - COMPLETE`, 7 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 15 `PASS 1 - manual read; no sign-off`; 202 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row difference from the earlier 273-candidate count remains open.
+- **CSV-derived coverage after this entry:** 67 reviewed rows / 22,929 lines; 46 `CARRIED FORWARD - COMPLETE`, 7 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 14 `PASS 1 - manual read; no sign-off`; 202 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row difference from the earlier 273-candidate count remains open.
 - Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
 
 ---
