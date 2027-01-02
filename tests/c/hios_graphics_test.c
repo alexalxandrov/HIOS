@@ -71,8 +71,8 @@ int main(void)
       a8_pixels[i] = UINT32_C(0xff000000);
   const uint8_t a8_coverage[3] = { 0u, 128u, 255u };
   hios_gfx_glyph_t a8_glyph = {
-      65u, 3u, 1u, 3u, 4u, 0, 1,
-      a8_coverage, sizeof(a8_coverage), HIOS_GFX_GLYPH_FORMAT_A8
+      65u, 3u, 1u, (uint16_t)(3u | HIOS_GFX_GLYPH_STRIDE_A8),
+      4u, 0, 1, a8_coverage, sizeof(a8_coverage)
   };
   hios_gfx_font_t a8_font = { &a8_glyph, 1u, 3u };
   hios_gfx_surface_t a8_surface;
