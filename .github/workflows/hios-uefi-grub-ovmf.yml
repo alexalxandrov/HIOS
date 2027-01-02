@@ -40,6 +40,7 @@ on:
       - "tools/hios_build_manifest.py"
       - "docs/research/HIOS-PHYSICAL-DIAGNOSTICS.md"
       - "docs/STATUS.md"
+      - "docs/research/HIOS-APPLE-LIKE-DESKTOP-EXPERIENCE-TARGET.md"
       - "docs/research/HIOS-RESOURCE-ACCOUNTING-PROTOTYPE.md"
       - ".github/workflows/hios-bootstrap-qemu.yml"
       - ".github/workflows/hios-uefi-grub-ovmf.yml"
@@ -69,6 +70,7 @@ on:
       - "tools/hios_build_manifest.py"
       - "docs/research/HIOS-PHYSICAL-DIAGNOSTICS.md"
       - "docs/STATUS.md"
+      - "docs/research/HIOS-APPLE-LIKE-DESKTOP-EXPERIENCE-TARGET.md"
       - ".github/workflows/hios-bootstrap-qemu.yml"
       - ".github/workflows/hios-uefi-grub-ovmf.yml"
 
@@ -537,7 +539,7 @@ jobs:
           import sys
           import time
           from pathlib import Path
-          from PIL import Image
+          from PIL import Image, ImageChops
 
           socket_path, log_path, serial_path, output_dir = (
               sys.argv[1], sys.argv[2], sys.argv[3], Path(sys.argv[4])
@@ -599,7 +601,32 @@ jobs:
                   image.convert("RGB").save(png_path, format="PNG")
               print("HIOS_OVMF_%s_SCREENSHOT size=%dx%d" % (label.upper(), size[0], size[1]))
 
-          # Capture the actual GOP desktop after Stage 1 rendered, before input.
+          def wait_for_serial_marker(marker, timeout=20.0):
+              deadline = time.monotonic() + timeout
+              while time.monotonic() < deadline:
+                  if marker in Path(serial_path).read_text(errors="replace"):
+                      return
+                  time.sleep(0.1)
+              raise SystemExit("HIOS did not reach expected UI state: " + marker)
+
+          def assert_region_changed(label, baseline_path, frame_path, box, minimum):
+              with Image.open(baseline_path) as baseline, Image.open(frame_path) as frame:
+                  before = baseline.convert("RGB").crop(box)
+                  after = frame.convert("RGB").crop(box)
+                  difference = ImageChops.difference(before, after).convert("L")
+                  changed = sum(difference.histogram()[9:])
+              if changed < minimum:
+                  raise SystemExit(
+                      "%s screenshot did not render the expected region: %d < %d"
+                      % (label, changed, minimum)
+                  )
+              print("HIOS_OVMF_%s_REGION_CHANGED pixels=%d" %
+                    (label.upper().replace("-", "_"), changed))
+
+          # The GOP marker precedes desktop composition; wait for the full shell.
+          wait_for_serial_marker("HIOS_DESKTOP_STAGE1_READY")
+          wait_for_serial_marker("HIOS_DESKTOP_FRAME_PRESENTED")
+          wait_for_serial_marker("HIOS_INPUT_CONTROL_CENTER_TARGET item_id=50")
           capture_screen("desktop", desktop_ppm, desktop_png)
 
           issue("info mice")
@@ -620,10 +647,6 @@ jobs:
                   dy -= step_y
               return target_x, target_y
 
-          issue("mouse_move 45 35")
-          issue("mouse_button 1")
-          issue("mouse_button 0")
-
           serial = Path(serial_path).read_text(errors="replace")
           control_target = re.search(
               r"HIOS_INPUT_CONTROL_CENTER_TARGET item_id=50 x=(-?\d+) y=(-?\d+) screen=(\d+)x(\d+)",
@@ -632,7 +655,8 @@ jobs:
           if not control_target:
               raise SystemExit("HIOS did not publish the Control Center hit target")
           control_x, control_y, width, height = map(int, control_target.groups())
-          current_x, current_y = width // 2 + 45, height // 2 + 35
+          # The boot shell initializes its pointer at the exact screen centre.
+          current_x, current_y = width // 2, height // 2
 
           # Open/capture the frosted Control Center, then close it again.
           current_x, current_y = move_pointer_to(
@@ -640,14 +664,29 @@ jobs:
           )
           issue("mouse_button 1")
           issue("mouse_button 0")
+          wait_for_serial_marker("source=pointer x=%d y=%d" % (control_x, control_y))
+          wait_for_serial_marker("HIOS_DESKTOP_FRAME_PRESENTED launcher=0 control_center=1")
+          time.sleep(1.0)
           capture_screen("control-center", control_ppm, control_png)
-          issue("mouse_button 1")
-          issue("mouse_button 0")
+          assert_region_changed(
+              "control-center", desktop_png, control_png,
+              (920, 40, 1264, 650), 10000
+          )
 
-          # The left GUI (Meta) key toggles the Launcher.
+          # Escape closes Control Center; then open and capture the Launcher.
+          issue("sendkey esc")
+          wait_for_serial_marker("source=key usage=41 launcher=0 control_center=0")
           issue("sendkey meta_l")
+          wait_for_serial_marker("source=key usage=227 launcher=1")
+          wait_for_serial_marker("HIOS_DESKTOP_FRAME_PRESENTED launcher=1 control_center=0")
+          time.sleep(1.0)
           capture_screen("launcher", launcher_ppm, launcher_png)
+          assert_region_changed(
+              "launcher search", desktop_png, launcher_png,
+              (376, 253, 904, 301), 10000
+          )
           issue("sendkey meta_l")
+          wait_for_serial_marker("source=key usage=227 launcher=0")
 
           # Click the Files icon in the rendered HIOS Dock.
           target = re.search(
@@ -663,9 +702,15 @@ jobs:
           issue("mouse_button 1")
           issue("mouse_button 0")
 
-          if "HIOS_APP_PREVIEW_OPEN app_id=1001 dock_id=2 backend=live-vfs-file-manager" not in Path(serial_path).read_text(errors="replace"):
-              raise SystemExit("QEMU PS/2 click did not open the live VFS File Manager surface")
+          wait_for_serial_marker(
+              "HIOS_APP_PREVIEW_OPEN app_id=1001 dock_id=2 backend=live-vfs-file-manager"
+          )
+          time.sleep(1.0)
           capture_screen("files-window", files_ppm, files_png)
+          assert_region_changed(
+              "files-window", desktop_png, files_png,
+              (224, 140, 1056, 660), 10000
+          )
           monitor.close()
           monitor_text = "".join(transcript)
           Path(log_path).write_text(monitor_text)
