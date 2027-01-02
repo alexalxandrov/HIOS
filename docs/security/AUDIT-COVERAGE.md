@@ -2,7 +2,7 @@
 
 - Completed the full immutable-baseline manual read of `services/storage/include/hios_jbd2.h`: 204 lines, blob `b587827726cb3269a57dd2a057dc1f1d29b08410`. Review note: [FS10-JBD2-API-HEADER-COMPLETE-REVIEW-20270102.md](FS10-JBD2-API-HEADER-COMPLETE-REVIEW-20270102.md).
 - No standalone finding was opened from the header at PASS-1 depth. It explicitly distinguishes structural parsing, checksum scope, candidate plans and replay authorization; the ext4/JBD2 alias finding remains separate.
-- **CSV-derived coverage after this entry:** 72 reviewed rows / 23,235 lines; 52 `CARRIED FORWARD - COMPLETE`, 7 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 13 `PASS 1 - manual read; no sign-off`; 197 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row difference from the earlier 273-candidate count remains open.
+- **CSV-derived coverage after this entry:** 72 reviewed rows / 23,376 lines; 51 `CARRIED FORWARD - COMPLETE`, 7 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 14 `PASS 1 - manual read; no sign-off`; 197 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row difference from the earlier 273-candidate count remains open.
 - Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
 
 ---
