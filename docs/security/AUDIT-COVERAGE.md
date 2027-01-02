@@ -1,3 +1,13 @@
+## 2027-01-02 — recovery replay and offline ext4 tool full-file review
+
+- Completed full immutable-baseline reads of `services/vfs/src/hios_vfs_recovery_replay.c` (242 lines), `services/vfs/include/hios_vfs_recovery_replay.h` (51), `tests/c/hios_vfs_recovery_store_test.c` (174) and `tools/hios_ext4_offline.c` (649). Combined note: [FS10-RECOVERY-REPLAY-AND-OFFLINE-TOOL-COMPLETE-REVIEW-20270102.md](FS10-RECOVERY-REPLAY-AND-OFFLINE-TOOL-COMPLETE-REVIEW-20270102.md).
+- Replay implementation uses ordered durable barriers and revalidates the fresh journal snapshot before writes. The current recovery-store test does not directly exercise the full replay path or its crash/failure boundaries; this remains a release-qualification gap.
+- Offline recovery uses `fdatasync` barriers and an `O_NOFOLLOW` regular-file check, but assumes no concurrent external mutation of the image; no file lock/private snapshot is taken. This is recorded as an operational assumption, not a confirmed exploit.
+- No standalone security finding was opened from these four files at PASS-1 depth.
+- **CSV-derived coverage after this entry:** 85 reviewed rows / 26,864 lines; 64 `CARRIED FORWARD - COMPLETE`, 7 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 14 `PASS 1 - manual read; no sign-off`; 184 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row difference from the earlier 273-candidate count remains open.
+- Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
 ## 2027-01-02 — Block service host test full-file review
 
 - Completed the full immutable-baseline manual read of `tests/c/hios_block_service_test.c`: 366 lines, blob `42cec5ba5c32bb91253443307b06bf9b2c4ea11b`. Review note: [FS10-BLOCK-SERVICE-TEST-COMPLETE-REVIEW-20270102.md](FS10-BLOCK-SERVICE-TEST-COMPLETE-REVIEW-20270102.md).
