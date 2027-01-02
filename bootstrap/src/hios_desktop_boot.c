@@ -103,9 +103,10 @@ static int restore_dock_underlay(void);
 static uint32_t count_chromatic_scanout_samples(void);
 
 
-/* The boot preview enables bounded CPU blur on the Dock only. Other large
- * surfaces retain their opaque fallbacks so the 256 KiB scratch ceiling leaves
- * the initial-task stack/child-VSpace guard region untouched. */
+/* The boot preview uses selective CPU Liquid Glass: 4 px menubar and
+ * titlebar blur, 6 px popover, Control Center and Launcher blur, and a stronger
+ * 8 px Dock. Streaming blur reuses a bounded row ring, so all surfaces share
+ * the 256 KiB workspace without increasing root BSS or reducing stack guards. */
 static hios_gfx_glass_style_t boot_panel_glass;
 static hios_gfx_glass_style_t boot_menubar_glass;
 static hios_gfx_glass_style_t boot_dock_glass;
@@ -299,7 +300,7 @@ static int initialize_boot_styles(void)
     boot_panel_glass.blur_radius = 0u;
 
     boot_menubar_glass = *HIOS_GFX_MENUBAR_DARK.background;
-    boot_menubar_glass.blur_radius = 0u;
+    boot_menubar_glass.blur_radius = 4u;
     boot_menubar_style = HIOS_GFX_MENUBAR_DARK;
     boot_menubar_style.background = &boot_menubar_glass;
 
@@ -309,22 +310,22 @@ static int initialize_boot_styles(void)
     boot_dock_style.panel = &boot_dock_glass;
 
     boot_control_center_glass = *HIOS_GFX_CONTROL_CENTER_DARK.background;
-    boot_control_center_glass.blur_radius = 0u;
+    boot_control_center_glass.blur_radius = 6u;
     boot_control_center_style = HIOS_GFX_CONTROL_CENTER_DARK;
     boot_control_center_style.background = &boot_control_center_glass;
 
     boot_popover_glass = *HIOS_GFX_MENU_POPOVER_DARK.background;
-    boot_popover_glass.blur_radius = 0u;
+    boot_popover_glass.blur_radius = 6u;
     boot_popover_style = HIOS_GFX_MENU_POPOVER_DARK;
     boot_popover_style.background = &boot_popover_glass;
 
     boot_launcher_glass = *HIOS_GFX_LAUNCHER_DARK.background;
-    boot_launcher_glass.blur_radius = 0u;
+    boot_launcher_glass.blur_radius = 6u;
     boot_launcher_style = HIOS_GFX_LAUNCHER_DARK;
     boot_launcher_style.background = &boot_launcher_glass;
 
     boot_window_glass = *HIOS_GFX_WINDOW_CHROME_DARK.glass;
-    boot_window_glass.blur_radius = 0u;
+    boot_window_glass.blur_radius = 4u;
     boot_window_style = HIOS_GFX_WINDOW_CHROME_DARK;
     boot_window_style.glass = &boot_window_glass;
     return 0;

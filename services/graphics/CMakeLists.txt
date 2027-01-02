@@ -44,6 +44,13 @@ if(BUILD_TESTING)
   target_link_libraries(hios-graphics-font-inter-test PRIVATE hios-graphics-core)
   add_test(NAME hios-graphics-font-inter COMMAND hios-graphics-font-inter-test)
 
+  add_executable(hios-graphics-glass-workspace-test
+    ../../tests/c/hios_gfx_glass_workspace_test.c)
+  target_include_directories(hios-graphics-glass-workspace-test PRIVATE include)
+  target_compile_options(hios-graphics-glass-workspace-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
+  target_link_libraries(hios-graphics-glass-workspace-test PRIVATE hios-graphics-core)
+  add_test(NAME hios-graphics-glass-workspace COMMAND hios-graphics-glass-workspace-test)
+
   add_executable(hios-display-service-test
     ../../tests/c/hios_display_service_test.c
     src/hios_display_service.c
