@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import sys
 from pathlib import Path
 from PIL import Image, ImageChops, ImageEnhance, ImageStat
@@ -46,8 +45,9 @@ def compare(reference_path: Path, actual_path: Path, output_dir: Path, label: st
     ref_l = reference.convert("L")
     act_l = actual.convert("L")
     rs = ImageStat.Stat(ref_l)
-    mu_x, mu_y = rs.mean[0], ats.mean[0]
-    var_x, var_y = rs.stddev[0] ** 2, ats.stddev[0] ** 2
+    as_ = ImageStat.Stat(act_l)
+    mu_x, mu_y = rs.mean[0], as_.mean[0]
+    var_x, var_y = rs.stddev[0] ** 2, as_.stddev[0] ** 2
     covariance = sum((x - mu_x) * (y - mu_y)
                      for x, y in zip(ref_l.getdata(), act_l.getdata())) / (width * height)
     c1, c2 = (0.01 * 255) ** 2, (0.03 * 255) ** 2
