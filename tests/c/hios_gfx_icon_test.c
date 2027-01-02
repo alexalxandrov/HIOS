@@ -45,6 +45,7 @@ int main(void)
         CHECK(antialiased > 0u);
     }
 
+    size_t missing_accents = 0u;
     for (uint8_t icon = HIOS_GFX_ICON_GRID;
          icon <= HIOS_GFX_ICON_ACTIVITY; ++icon) {
         const int32_t x = 3 + (int32_t)(icon - 1u) * 36;
@@ -60,10 +61,11 @@ int main(void)
                 if (pixels[(size_t)py * WIDTH + (size_t)px] == palette.accent)
                     ++accent_pixels;
         if (accent_pixels == 0u) {
-            fprintf(stderr, "ICON_ACCENT_MISSING kind=%u\n", (unsigned)icon);
-            CHECK(accent_pixels > 0u);
+            fprintf(stderr, "ICON_ACCENT_MISSING kind=%u\\n", (unsigned)icon);
+            ++missing_accents;
         }
     }
+    CHECK(missing_accents == 0u);
     CHECK(hios_gfx_icon_palette_for_kind(
           HIOS_GFX_ICON_BROWSER, background, NULL) == HIOS_GFX_BAD_ARGUMENT);
 
