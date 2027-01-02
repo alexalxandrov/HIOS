@@ -60,7 +60,7 @@ int main(void)
                 if (pixels[(size_t)py * WIDTH + (size_t)px] == palette.accent)
                     ++accent_pixels;
         if (accent_pixels == 0u) {
-            fprintf(stderr, "ICON_ACCENT_MISSING kind=%u\\n", (unsigned)icon);
+            fprintf(stderr, "ICON_ACCENT_MISSING kind=%u\n", (unsigned)icon);
             CHECK(accent_pixels > 0u);
         }
     }
