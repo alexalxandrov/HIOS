@@ -355,6 +355,13 @@ static int initialize_menu_and_shell(void)
     bar_config.status_count = 1u;
     bar_config.status[0].item_id = 50u;
     bar_config.status[0].icon_kind = HIOS_GFX_MENUBAR_ICON_CONTROL_CENTER;
+    size_t status_label_length = 0u;
+    if (copy_codepoints(
+            bar_config.status[0].label,
+            HIOS_GFX_MENUBAR_STATUS_CODEPOINTS,
+            "09:41", &status_label_length) != 0)
+        return -1;
+    bar_config.status[0].label_length = (uint16_t)status_label_length;
 
     if (hios_gfx_menubar_init(&menubar, &bar_config) != HIOS_GFX_OK)
         return -1;
@@ -945,6 +952,21 @@ int hios_desktop_boot_render(
         &boot_dock_layout);
     if (gfx_status != HIOS_GFX_OK || boot_dock_layout.count < 2u)
         return desktop_boot_fail("dock_input_layout", (int)gfx_status);
+
+    hios_gfx_menubar_layout_t boot_menubar_layout;
+    gfx_status = hios_gfx_menubar_layout(
+        &menubar, &boot_menubar_style, &boot_font,
+        mode->width, mode->height, &boot_menubar_layout);
+    if (gfx_status != HIOS_GFX_OK || boot_menubar_layout.status_count == 0u)
+        return desktop_boot_fail("menubar_input_layout", (int)gfx_status);
+    printf("HIOS_INPUT_CONTROL_CENTER_TARGET item_id=%u x=%d y=%d screen=%ux%u\n",
+           boot_menubar_layout.status[0].id,
+           boot_menubar_layout.status[0].x +
+               boot_menubar_layout.status[0].width / 2,
+           boot_menubar_layout.status[0].y +
+               boot_menubar_layout.status[0].height / 2,
+           (unsigned)mode->width, (unsigned)mode->height);
+
     if (capture_dock_underlay() != 0)
         return desktop_boot_fail("dock_underlay_capture", -1);
     gfx_status = hios_gfx_desktop_shell_render(
@@ -1628,6 +1650,10 @@ int hios_desktop_boot_dispatch_input(const hios_input_event_t *event)
             const int action_status =
                 handle_desktop_shell_action(&shell_event);
             if (action_status != 0) return action_status;
+            printf("HIOS_DESKTOP_OVERLAY_STATE source=pointer x=%d y=%d event=%u launcher=%u control_center=%u menu=%u\n",
+                   pointer_x, pointer_y, (unsigned)shell_event.kind,
+                   (unsigned)launcher.open, (unsigned)control_center.open,
+                   (unsigned)menu_controller.active_menu_id);
         } else if (event->data.pointer_button.pressed != 0u &&
                    status == HIOS_GFX_NOT_FOUND) {
             /*
@@ -1686,6 +1712,10 @@ int hios_desktop_boot_dispatch_input(const hios_input_event_t *event)
             return desktop_boot_fail("input_key_route", (int)status);
         const int action_status = handle_desktop_shell_action(&shell_event);
         if (action_status != 0) return action_status;
+        printf("HIOS_DESKTOP_OVERLAY_STATE source=key usage=%u launcher=%u control_center=%u menu=%u\n",
+               (unsigned)usage, (unsigned)launcher.open,
+               (unsigned)control_center.open,
+               (unsigned)menu_controller.active_menu_id);
         return shell_event.kind == HIOS_GFX_DESKTOP_EVENT_NONE
             ? 0 : redraw_desktop();
     }
