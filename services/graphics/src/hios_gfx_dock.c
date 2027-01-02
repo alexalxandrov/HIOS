@@ -362,6 +362,13 @@ static hios_gfx_status_t draw_icon(
         ICON_LINE(56, 18), ICON_CUBIC(56, 12, 52, 8, 46, 8),
         ICON_LINE(18, 8), ICON_CLOSE
     };
+    static const hios_gfx_path_command_t grid_tile[] = {
+        ICON_MOVE(14, 8), ICON_CUBIC(10, 8, 8, 10, 8, 14),
+        ICON_LINE(8, 22), ICON_CUBIC(8, 26, 10, 28, 14, 28),
+        ICON_LINE(22, 28), ICON_CUBIC(26, 28, 28, 26, 28, 22),
+        ICON_LINE(28, 14), ICON_CUBIC(28, 10, 26, 8, 22, 8),
+        ICON_LINE(14, 8), ICON_CLOSE
+    };
     static const hios_gfx_path_command_t circle[] = {
         ICON_MOVE(32, 8), ICON_CUBIC(45, 8, 56, 19, 56, 32),
         ICON_CUBIC(56, 45, 45, 56, 32, 56),
@@ -420,9 +427,9 @@ static hios_gfx_status_t draw_icon(
         for (uint32_t row = 0u; row < 2u; ++row) {
             for (uint32_t column = 0u; column < 2u; ++column) {
                 hios_gfx_path_command_t tile[10];
-                memcpy(tile, rounded_square, sizeof(rounded_square));
-                const int32_t offset_x = column == 0u ? -5 : 5;
-                const int32_t offset_y = row == 0u ? -5 : 5;
+                memcpy(tile, grid_tile, sizeof(grid_tile));
+                const int32_t offset_x = column == 0u ? 0 : 28;
+                const int32_t offset_y = row == 0u ? 0 : 28;
                 for (size_t i = 0u; i < sizeof(tile) / sizeof(tile[0]); ++i) {
                     if (tile[i].type == HIOS_GFX_PATH_MOVE_TO ||
                         tile[i].type == HIOS_GFX_PATH_LINE_TO) {
@@ -520,10 +527,6 @@ static hios_gfx_status_t draw_icon(
         DRAW_SHAPE(trash_lid, color);
         DRAW_SHAPE(trash_handle, color);
         {
-            static const hios_gfx_path_command_t slot[] = {
-                ICON_MOVE(25, 27), ICON_LINE(27, 49),
-                ICON_MOVE(37, 27), ICON_LINE(39, 49)
-            };
             /* Two narrow strokes are rendered as separate closed paths. */
             static const hios_gfx_path_command_t slot_left[] = {
                 ICON_MOVE(24, 27), ICON_LINE(27, 27),
@@ -533,7 +536,6 @@ static hios_gfx_status_t draw_icon(
                 ICON_MOVE(37, 27), ICON_LINE(40, 27),
                 ICON_LINE(39, 49), ICON_LINE(36, 49), ICON_CLOSE
             };
-            (void)slot;
             DRAW_SHAPE(slot_left, tile_color);
             DRAW_SHAPE(slot_right, tile_color);
         }
