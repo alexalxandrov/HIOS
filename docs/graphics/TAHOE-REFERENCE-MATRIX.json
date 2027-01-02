@@ -1,0 +1,134 @@
+{
+  "schema_version": 1,
+  "target": "macOS Tahoe 26 Dark",
+  "status_policy": [
+    "NOT STARTED",
+    "REFERENCE CAPTURED",
+    "IMPLEMENTING",
+    "MEASURED / DEVIATIONS OPEN",
+    "FIDELITY-ACCEPTED"
+  ],
+  "capture_metadata_required": [
+    "macos_version",
+    "macos_build",
+    "mac_model",
+    "display_model",
+    "native_resolution",
+    "effective_resolution",
+    "scale_factor",
+    "refresh_rate",
+    "appearance",
+    "wallpaper_id_or_sha256",
+    "accessibility_settings",
+    "dock_settings",
+    "menu_bar_settings",
+    "ui_state",
+    "pointer_position",
+    "capture_method",
+    "capture_timestamp"
+  ],
+  "hios_metadata_required": [
+    "hios_commit",
+    "gop_mode",
+    "effective_resolution",
+    "ui_state",
+    "input_sequence",
+    "capture_method",
+    "capture_timestamp"
+  ],
+  "states": [
+    {
+      "id": "desktop.idle",
+      "surface": "Desktop composition and wallpaper",
+      "states": [
+        "idle",
+        "icons-selected"
+      ],
+      "status": "NOT MEASURED"
+    },
+    {
+      "id": "menubar.idle",
+      "surface": "Transparent menu bar and status items",
+      "states": [
+        "idle",
+        "menu-open",
+        "status-popover-open"
+      ],
+      "status": "NOT MEASURED"
+    },
+    {
+      "id": "dock.idle",
+      "surface": "Dock geometry and icons",
+      "states": [
+        "idle",
+        "single-hover",
+        "neighbor-wave",
+        "pressed",
+        "context-menu",
+        "auto-hide"
+      ],
+      "status": "NOT MEASURED"
+    },
+    {
+      "id": "window.files",
+      "surface": "Files window chrome",
+      "states": [
+        "focused",
+        "unfocused",
+        "drag",
+        "resize",
+        "minimize",
+        "zoom",
+        "close"
+      ],
+      "status": "NOT MEASURED"
+    },
+    {
+      "id": "control-center",
+      "surface": "Control Center",
+      "states": [
+        "closed",
+        "open",
+        "toggle",
+        "slider",
+        "dismiss"
+      ],
+      "status": "UNVERIFIED"
+    },
+    {
+      "id": "launcher",
+      "surface": "Launcher / search",
+      "states": [
+        "closed",
+        "open",
+        "query",
+        "keyboard-navigation",
+        "launch",
+        "dismiss"
+      ],
+      "status": "UNVERIFIED"
+    },
+    {
+      "id": "menus.popovers",
+      "surface": "Menus, popovers and contextual menus",
+      "states": [
+        "open",
+        "hover",
+        "selection",
+        "dismiss"
+      ],
+      "status": "NOT MEASURED"
+    },
+    {
+      "id": "input.accessibility",
+      "surface": "Pointer, keyboard and accessibility",
+      "states": [
+        "focus",
+        "shortcuts",
+        "reduced-motion",
+        "high-contrast"
+      ],
+      "status": "NOT MEASURED"
+    }
+  ]
+}

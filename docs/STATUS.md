@@ -1,3 +1,13 @@
+## 2027-01-02 — Tahoe 26 Dark visual comparison tooling (initial implementation)
+
+- Added a repeatable screenshot comparison CLI at `tools/graphics/compare_screenshots.py`. It requires exact matching dimensions and deliberately refuses implicit resize/crop/alignment so mismatched captures cannot produce misleading scores.
+- Produces a 50/50 overlay, amplified pixel-difference image, JSON metrics (RGB MAE, changed-pixel fraction, coarse global luminance SSIM) and Markdown report. Global SSIM is explicitly not a fidelity acceptance metric.
+- Added unit tests for identical images and dimension-mismatch rejection, a pinned Pillow requirement, a capture protocol and a machine-readable reference-state matrix.
+- The reference matrix currently records surfaces as **NOT MEASURED** or **UNVERIFIED**. No real macOS Tahoe 26 capture set or matched HIOS capture was available during this implementation. The tool does not create or infer reference screenshots.
+- **Acceptance boundary:** initial tooling only. Region-level metrics, automated state capture, macOS-side metadata collection, actual Tahoe reference captures and complete interaction coverage remain open. No surface is marked FIDELITY-ACCEPTED.
+
+---
+
 ## 2027-01-02 — Dock: keep hover hit testing aligned with the rendered magnification
 
 - The renderer already enlarges the hovered icon by 8 logical pixels (4 px on each edge), but hit testing only recognized the unscaled item rectangle. Moving the pointer onto the visible enlarged edge therefore cleared the hover state and made the icon snap back.
