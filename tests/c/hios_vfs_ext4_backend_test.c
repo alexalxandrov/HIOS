@@ -162,6 +162,27 @@ static int test_vfs_namespace_ext4_backend(void)
     size_t bytes_read = 0u;
 
     build_image();
+
+    /* The backend output cannot overwrite the Block descriptor it borrows. */
+    {
+        union {
+            hios_block_device_t device;
+            hios_vfs_ext4_backend_t backend;
+        } alias_storage;
+        alias_storage.device = make_device();
+        hios_ext4_volume_t alias_volume;
+        CHECK(hios_ext4_mount(&alias_storage.device, PARTITION_START,
+              PARTITION_BLOCK_COUNT, fs_workspace, sizeof(fs_workspace),
+              &alias_volume) == HIOS_EXT4_OK);
+        const hios_block_device_t device_before = alias_storage.device;
+        CHECK(hios_vfs_ext4_backend_init(&alias_storage.backend,
+              &alias_volume, fs_workspace, sizeof(fs_workspace)) ==
+              HIOS_VFS_BAD_ARGUMENT);
+        CHECK(memcmp(&alias_storage.device, &device_before,
+              sizeof(device_before)) == 0);
+        puts("HIOS_VFS_EXT4_BACKEND_DEVICE_ALIAS_PASS rejected=1 descriptor_unchanged=1");
+    }
+
     provider_reads = 0u;
     CHECK(hios_block_cache_init(&block_cache, &backing, 1u,
           cache_entries, 8u, cache_storage, sizeof(cache_storage)) == 0);
