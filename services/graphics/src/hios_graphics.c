@@ -725,6 +725,8 @@ static hios_gfx_status_t font_validate(const hios_gfx_font_t *font)
             return HIOS_GFX_INVALID_FONT;
         previous = glyph->codepoint;
 
+        if (glyph->format > HIOS_GFX_GLYPH_FORMAT_A8)
+            return HIOS_GFX_INVALID_FONT;
         if (glyph->width == 0u || glyph->height == 0u) {
             if (glyph->width != 0u || glyph->height != 0u ||
                 glyph->stride_bytes != 0u || glyph->bitmap != 0 ||
@@ -732,9 +734,14 @@ static hios_gfx_status_t font_validate(const hios_gfx_font_t *font)
                 return HIOS_GFX_INVALID_FONT;
             continue;
         }
-        const uint32_t minimum_stride = ((uint32_t)glyph->width + 7u) / 8u;
+        const uint32_t minimum_stride =
+            glyph->format == HIOS_GFX_GLYPH_FORMAT_A8
+                ? (uint32_t)glyph->width
+                : ((uint32_t)glyph->width + 7u) / 8u;
+        const uint32_t maximum_stride =
+            glyph->format == HIOS_GFX_GLYPH_FORMAT_A8 ? 256u : 32u;
         if (glyph->bitmap == 0 || glyph->stride_bytes < minimum_stride ||
-            glyph->stride_bytes > 32u)
+            glyph->stride_bytes > maximum_stride)
             return HIOS_GFX_INVALID_FONT;
         const size_t required = (size_t)glyph->stride_bytes * glyph->height;
         if (required > glyph->bitmap_bytes || required > 8192u)
@@ -789,9 +796,26 @@ hios_gfx_status_t hios_gfx_draw_glyph(hios_gfx_surface_t *surface,
         for (int64_t gx = 0; gx < glyph->width; ++gx) {
             const int64_t dx = left + gx;
             if (dx < 0 || dx >= surface->width) continue;
-            const uint8_t mask = (uint8_t)(0x80u >> ((uint32_t)gx & 7u));
-            if ((row[(uint32_t)gx / 8u] & mask) != 0u)
-                blend_pixel(&destination[dx], color);
+            if (glyph->format == HIOS_GFX_GLYPH_FORMAT_A8) {
+                const uint32_t coverage = row[gx];
+                if (coverage == 0u) continue;
+                const uint32_t alpha =
+                    (((color >> 24) & 0xffu) * coverage + 127u) / 255u;
+                const uint32_t red =
+                    (((color >> 16) & 0xffu) * coverage + 127u) / 255u;
+                const uint32_t green =
+                    (((color >> 8) & 0xffu) * coverage + 127u) / 255u;
+                const uint32_t blue =
+                    ((color & 0xffu) * coverage + 127u) / 255u;
+                const uint32_t covered =
+                    (alpha << 24) | (red << 16) | (green << 8) | blue;
+                blend_pixel(&destination[dx], covered);
+            } else {
+                const uint8_t mask =
+                    (uint8_t)(0x80u >> ((uint32_t)gx & 7u));
+                if ((row[(uint32_t)gx / 8u] & mask) != 0u)
+                    blend_pixel(&destination[dx], color);
+            }
         }
     }
     return HIOS_GFX_OK;
