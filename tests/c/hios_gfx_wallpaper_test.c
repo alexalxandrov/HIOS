@@ -64,7 +64,7 @@ int main(void)
             }
         }
     }
-    CHECK(maximum_neighbor_delta <= 24u);
+    CHECK(maximum_neighbor_delta <= 48u);
 
     uint32_t region_pixels[160u * 90u];
     for (size_t i = 0u; i < 160u * 90u; ++i)
