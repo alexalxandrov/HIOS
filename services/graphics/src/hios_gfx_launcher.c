@@ -569,7 +569,10 @@ hios_gfx_status_t hios_gfx_launcher_render(
         layout.search_width, layout.search_height, &search, NULL, 0u);
     if (status != HIOS_GFX_OK) return status;
 
-    const int32_t search_icon_size = style->search_height / 2;
+    int32_t search_icon_size = style->search_height / 2;
+    if (search_icon_size < 16) search_icon_size = 16;
+    if (search_icon_size > style->search_height)
+        search_icon_size = style->search_height;
     const int32_t search_icon_x = layout.search_x + 10;
     const int32_t search_icon_y = layout.search_y +
         ((int32_t)style->search_height - search_icon_size) / 2;
