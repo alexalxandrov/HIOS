@@ -581,7 +581,7 @@ static int render_welcome_window(
     int32_t x, int32_t y, uint32_t width, uint32_t height)
 {
     if (!boot_window_visible || boot_window_minimized) return 0;
-    const uint32_t background = UINT32_C(0xff111a27);
+    const uint32_t background = UINT32_C(0xf0111a27);
     const int32_t titlebar_height =
         (int32_t)HIOS_GFX_WINDOW_CHROME_DARK.titlebar_height;
     if (width <= (uint32_t)titlebar_height || height <= (uint32_t)titlebar_height)
