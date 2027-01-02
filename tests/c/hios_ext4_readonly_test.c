@@ -505,7 +505,7 @@ static int test_ordinary_inode_and_extent_allocation_enforced(void)
      * Ordinary file extents must be allocated data blocks, not the primary
      * superblock, primary GDT, inode table or an unallocated/free block.
      */
-    const uint32_t forbidden_targets[] = {1u, 2u, 5u, 15u};
+    const uint32_t forbidden_targets[] = {1u, 2u, 5u, 16u};
     for (size_t i = 0u;
          i < sizeof(forbidden_targets) / sizeof(forbidden_targets[0]); ++i) {
         build_image();
@@ -528,8 +528,8 @@ static int test_ordinary_inode_and_extent_allocation_enforced(void)
      */
     build_image();
     file_inode = fs_block(5u) + 512u; /* inode 5 */
-    put32(file_inode + 56u, 15u);
-    memcpy(fs_block(15u), fs_block(12u), FS_BLOCK_SIZE);
+    put32(file_inode + 56u, 16u);
+    memcpy(fs_block(16u), fs_block(12u), FS_BLOCK_SIZE);
     CHECK(hios_ext4_mount(&device, PARTITION_START, PARTITION_BLOCK_COUNT,
                           workspace, sizeof(workspace), &volume) == HIOS_EXT4_OK);
     memset(output, 0xa5, sizeof(output));
