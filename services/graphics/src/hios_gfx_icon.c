@@ -272,3 +272,56 @@ hios_gfx_status_t hios_gfx_icon_render(
         return HIOS_GFX_BAD_ARGUMENT;
     }
 }
+
+
+hios_gfx_status_t hios_gfx_icon_palette_for_kind(
+    uint8_t icon_kind, uint32_t cutout,
+    hios_gfx_icon_palette_t *palette_out)
+{
+    if (palette_out == NULL || !color_valid(cutout) ||
+        icon_kind < HIOS_GFX_ICON_GRID ||
+        icon_kind > HIOS_GFX_ICON_ACTIVITY)
+        return HIOS_GFX_BAD_ARGUMENT;
+
+    static const uint32_t foregrounds[] = {
+        0u, UINT32_C(0xfff4f7ff), UINT32_C(0xfff7fbff),
+        UINT32_C(0xffe8f1ff), UINT32_C(0xffffd66b),
+        UINT32_C(0xffe8efff), UINT32_C(0xffe7edf5),
+        UINT32_C(0xfff5f8ff), UINT32_C(0xffe8fff6)
+    };
+    static const uint32_t accents[] = {
+        0u, UINT32_C(0xff70b7ff), UINT32_C(0xff63d5ff),
+        UINT32_C(0xff71e0b2), UINT32_C(0xffffa94d),
+        UINT32_C(0xff8db7ff), UINT32_C(0xffaab7c9),
+        UINT32_C(0xff8ac8ff), UINT32_C(0xff61dfc0)
+    };
+    hios_gfx_icon_palette_t candidate = {
+        .foreground = foregrounds[icon_kind],
+        .cutout = cutout,
+        .accent = accents[icon_kind]
+    };
+    *palette_out = candidate;
+    return HIOS_GFX_OK;
+}
+
+hios_gfx_status_t hios_gfx_icon_render_layered(
+    hios_gfx_surface_t *surface, int32_t x, int32_t y, int32_t size,
+    uint8_t icon_kind, const hios_gfx_icon_palette_t *palette)
+{
+    if (palette == NULL || !color_valid(palette->foreground) ||
+        !color_valid(palette->cutout) || !color_valid(palette->accent))
+        return HIOS_GFX_BAD_ARGUMENT;
+
+    hios_gfx_status_t status = hios_gfx_icon_render(
+        surface, x, y, size, icon_kind,
+        palette->foreground, palette->cutout);
+    if (status != HIOS_GFX_OK) return status;
+
+    int64_t workspace[HIOS_GFX_ICON_MAX_POINTS];
+    const hios_gfx_icon_point_t glint[] = {
+        { 13, 10 }, { 29, 10 }, { 25, 13 }, { 13, 13 }
+    };
+    return draw_polygon(surface, x, y, size, glint,
+        sizeof(glint) / sizeof(glint[0]), palette->accent,
+        workspace, sizeof(workspace));
+}

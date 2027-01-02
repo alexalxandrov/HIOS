@@ -45,6 +45,22 @@ int main(void)
         CHECK(antialiased > 0u);
     }
 
+    hios_gfx_icon_palette_t palette;
+    CHECK(hios_gfx_icon_palette_for_kind(
+          HIOS_GFX_ICON_BROWSER, background, &palette) == HIOS_GFX_OK);
+    CHECK(palette.accent != palette.foreground);
+    CHECK(hios_gfx_icon_render_layered(
+          &surface, 180, 8, ICON_SIZE, HIOS_GFX_ICON_BROWSER,
+          &palette) == HIOS_GFX_OK);
+    size_t accent_pixels = 0u;
+    for (int32_t py = 8; py < 8 + ICON_SIZE; ++py)
+        for (int32_t px = 180; px < 180 + ICON_SIZE; ++px)
+            if (pixels[(size_t)py * WIDTH + (size_t)px] == palette.accent)
+                ++accent_pixels;
+    CHECK(accent_pixels > 0u);
+    CHECK(hios_gfx_icon_palette_for_kind(
+          HIOS_GFX_ICON_BROWSER, background, NULL) == HIOS_GFX_BAD_ARGUMENT);
+
     CHECK(hios_gfx_icon_render(
           &surface, 0, 0, 32, 0u, foreground, background) ==
           HIOS_GFX_BAD_ARGUMENT);

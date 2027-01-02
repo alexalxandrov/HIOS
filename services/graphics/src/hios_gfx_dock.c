@@ -377,9 +377,14 @@ hios_gfx_status_t hios_gfx_dock_render(
             &tile, NULL, 0u);
         if (status != HIOS_GFX_OK) return status;
 
-        status = hios_gfx_icon_render(
+        hios_gfx_icon_palette_t icon_palette;
+        status = hios_gfx_icon_palette_for_kind(
+            item->icon_kind, item->tile_color, &icon_palette);
+        if (status != HIOS_GFX_OK) return status;
+        icon_palette.foreground = item->glyph_color;
+        status = hios_gfx_icon_render_layered(
             surface, x, y, layout.icon_size,
-            item->icon_kind, item->glyph_color, item->tile_color);
+            item->icon_kind, &icon_palette);
         if (status != HIOS_GFX_OK) return status;
 
         if ((item->flags & HIOS_GFX_DOCK_ITEM_RUNNING) != 0u) {

@@ -484,9 +484,13 @@ static hios_gfx_status_t draw_app_icon(
         surface, x, y, style->icon_size, style->icon_size,
         &tile, NULL, 0u);
     if (status != HIOS_GFX_OK) return status;
-    return hios_gfx_icon_render(
-        surface, x, y, style->icon_size,
-        app->icon_kind, app->glyph_color, app->tile_color);
+    hios_gfx_icon_palette_t icon_palette;
+    status = hios_gfx_icon_palette_for_kind(
+        app->icon_kind, app->tile_color, &icon_palette);
+    if (status != HIOS_GFX_OK) return status;
+    icon_palette.foreground = app->glyph_color;
+    return hios_gfx_icon_render_layered(
+        surface, x, y, style->icon_size, app->icon_kind, &icon_palette);
 }
 
 static int font_contains_all(
