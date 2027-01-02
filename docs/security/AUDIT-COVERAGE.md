@@ -1,3 +1,313 @@
+## 2027-01-02 — VFS RPC client and File Manager output publication review
+
+- Completed full immutable-baseline reads of `services/vfs/src/hios_vfs_rpc_client.c` (535 lines; blob `884e96a4bbd81360a91e2da8e2dec7f1b9f791a8`), `services/vfs/include/hios_vfs_rpc_client.h` (149; `68dab1ddf771338e87dda18d38eb2034c136c71d`) and `tests/c/hios_vfs_rpc_client_test.c` (477; `9c3a32bd6477aad164f73caf653f538fa055344d`).
+- Re-read the complete immutable-baseline `services/vfs/src/hios_vfs_file_manager.c` (461 lines; `f7de5ca600ee1d8f1532ce55ff52f5ffe5996475`), previously carried forward as complete; this pass identified a borrowed-client output alias issue and updates inventory status to `CARRIED FORWARD - COMPLETE WITH FINDINGS`.
+- Completed full reads of `services/vfs/include/hios_vfs_file_manager.h` (89 lines; `7e8fabc9fe134209d871b562f0f545b681165d03`) and `tests/c/hios_vfs_file_manager_test.c` (569 lines; `3f13ad9026b509bbb41cf860df86ad985d01045e`).
+- Opened `HIOS-AUDIT-RPC-CLIENT-001` (P3 provisional): `invoke()` publishes filesystem status before STAT/OPEN/READ/OPENDIR/READDIR/WRITE/APPEND perform semantic payload validation. A malformed but generically valid response can return `BAD_ENVELOPE` after changing `operation_status_out`. PR #190 stages and publishes status only after semantic validation; exact-head Storage Host Core and Python passed, QEMU/OVMF in progress.
+- Opened `HIOS-AUDIT-FILE-MANAGER-OUTPUT-001` (P3 provisional): `read_selected()` checked outputs against the manager object and each other, but not the borrowed RPC client; destination data or the initial zero count could overwrite the client object. PR #191 adds both checks and two byte-preservation tests; exact-head Storage Host Core (File Manager 143 checks, CTest 29/29, ASan/UBSan, fuzz smoke) and Python passed; QEMU/OVMF in progress.
+- PR #189 VFS path/namespace alias remediation now passed all four workflows, including QEMU and 10/10 OVMF cold boots.
+- **CSV-derived coverage after this entry:** 99 reviewed rows / 29,445 lines; 71 `CARRIED FORWARD - COMPLETE`, 14 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 14 `PASS 1 - manual read; no sign-off`; 170 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row discrepancy against the historical 273-candidate count remains open.
+- Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
+## 2027-01-02 — VFS path/output and backend mount alias review
+
+- Completed full immutable-baseline reads of `services/vfs/src/hios_vfs.c` (152 lines; blob `1742a8796802e66e2dd9da5f1938e0b0aff2bc0b`), `services/vfs/src/hios_vfs_fatfs_backend.c` (141; `c31696315e1619051d9d540e28abff2343fd20d1`), `services/vfs/include/hios_vfs.h` (71; `d79c842ffa01b49a25887993a6b9a4f5e7dbc9f8`), `services/vfs/include/hios_vfs_backends.h` (13; `076da46757ceb7631884fae513cc3c7909e94162`) and `services/vfs/include/hios_vfs_namespace.h` (245; `9823a5d858caf29546b92aff59a9eda6887df4ee`).
+- Re-read the complete immutable-baseline `services/vfs/src/hios_vfs_namespace.c` (865 lines; `065d717492d777bfbfd41f6598aa8fffdafb2c25`), previously carried forward as complete. This pass found a contract/implementation mismatch and updates its inventory status to `CARRIED FORWARD - COMPLETE WITH FINDINGS`.
+- Existing exact-blob PASS-1 records for `services/vfs/src/hios_vfs_ext2_backend.c` (163 lines) and `services/vfs/src/hios_vfs_internal.h` (51 lines) remain unchanged. Relevant alias test ranges in `tests/c/hios_vfs_test.c` were inspected; that test file is not claimed as a complete read in this entry.
+- Opened `HIOS-AUDIT-VFS-PATH-ALIAS-001` (P3 provisional): VFS initialization and lookup outputs can overlap the borrowed Block descriptor, corrupting device state. `hios_vfs_read()` already rejects the destination in its ext2 layer; the VFS boundary is now made explicit and regression-covered.
+- Opened `HIOS-AUDIT-VFS-NS-MOUNT-001` (P3 provisional): `hios_vfs_namespace_mount()` did not reject an operations table stored inside namespace memory, despite the public pairwise-disjointness contract. A later directory open can zero the retained ops table before invoking its callback.
+- PR #189 adds Block-descriptor alias checks and ops-table/namespace overlap rejection, plus negative tests. Exact-head CI pending.
+- **CSV-derived coverage after this entry:** 95 reviewed rows / 28,161 lines; 69 `CARRIED FORWARD - COMPLETE`, 12 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 14 `PASS 1 - manual read; no sign-off`; 174 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row difference from the earlier 273-candidate count remains open.
+- Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
+## 2027-01-02 — ext2 VFS backend full-file review
+
+- Completed the full immutable-baseline manual read of `services/vfs/src/hios_vfs_ext2_backend.c`: 163 lines, blob `d0753e1895861ec2d022ad7c7e1065f4e2a2091b`. Review note: [FS10-VFS-EXT2-BACKEND-COMPLETE-REVIEW-20270102.md](FS10-VFS-EXT2-BACKEND-COMPLETE-REVIEW-20270102.md).
+- No standalone finding was opened at PASS-1 depth. The adapter is read-only, stages dirent output, validates child inode type and advances directory cursor only after successful validation.
+- No dedicated ext2-backend-specific test source is inventoried; VFS namespace and GPT-to-ext2 mount integration tests provide indirect coverage.
+- **CSV-derived coverage after this entry:** 90 reviewed rows / 27,539 lines; 67 `CARRIED FORWARD - COMPLETE`, 9 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 14 `PASS 1 - manual read; no sign-off`; 179 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row difference from the earlier 273-candidate count remains open.
+- Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
+## 2027-01-02 — recovery capture API alias finding
+
+- Completed full immutable-baseline reads of `services/vfs/src/hios_vfs_recovery_capture.c` (178 lines), `hios_vfs_recovery_capture.h` (26), `hios_vfs_recovery_store.h` (82) and `tests/c/hios_vfs_recovery_store_test.c` (174; already covered in the recovery test-suite entry). Review note: [FS10-RECOVERY-CAPTURE-ALIAS-COMPLETE-REVIEW-20270102.md](FS10-RECOVERY-CAPTURE-ALIAS-COMPLETE-REVIEW-20270102.md).
+- Opened provisional P3 `HIOS-AUDIT-RECOVERY-CAPTURE-001`: invalid-argument and overlap rejection paths scrub output buffers before proving they are disjoint, and the overlap matrix omits nested reader workspace / Block descriptor pairs. This can mutate protected recovery state while returning `BAD_ARGUMENT`.
+- PR #187 avoids scrubbing on invalid/overlapping argument ranges, validates the complete pairwise matrix and adds regression tests. Exact HEAD `12b500c95a81333a35193c72bfc79fb05558a5bb` passed Storage Host Core (4,008 recovery-store/capture checks, CTest 29/29, ASan/UBSan, 5,000-run fuzz smoke) and Python; QEMU/OVMF remain in progress.
+- **CSV-derived coverage after this entry:** 89 reviewed rows / 27,376 lines; 66 `CARRIED FORWARD - COMPLETE`, 9 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 14 `PASS 1 - manual read; no sign-off`; 180 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row difference from the earlier 273-candidate count remains open.
+- Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
+## 2027-01-02 — storage CMake/test image symlink finding
+
+- Completed the full immutable-baseline read of `services/storage/CMakeLists.txt`: 226 lines, blob `546e67423238a98bc49b0bd59c268ebafb72b810`. Review note: [FS10-STORAGE-CMAKE-TEST-IMAGE-SYMLINK-COMPLETE-REVIEW-20270102.md](FS10-STORAGE-CMAKE-TEST-IMAGE-SYMLINK-COMPLETE-REVIEW-20270102.md).
+- Opened `HIOS-AUDIT-TEST-EXT4-001` (P2 provisional): CTest uses predictable image paths in shared `/tmp`; the image exporter uses `fopen(path, "wb")`, follows a pre-existing symlink and truncates its target. The offline utility's later `O_NOFOLLOW` does not mitigate the producer-side write.
+- Required remediation: isolated per-build/test image directory, exclusive no-follow image creation, matching producer/consumer paths and a symlink-target-preservation test.
+- PR #188 implements this fix and adds a regression that checks the symlink target remains unchanged. Exact-head CI is pending.
+- **CSV-derived coverage after this entry:** 73 reviewed rows / 23,602 lines; 51 `CARRIED FORWARD - COMPLETE`, 8 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 14 `PASS 1 - manual read; no sign-off`; 196 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row discrepancy against the earlier 273-candidate count remains open.
+- Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
+## 2027-01-02 — recovery replay and offline ext4 tool full-file review
+
+- Completed full immutable-baseline reads of `services/vfs/src/hios_vfs_recovery_replay.c` (242 lines), `services/vfs/include/hios_vfs_recovery_replay.h` (51), `tests/c/hios_vfs_recovery_store_test.c` (174) and `tools/hios_ext4_offline.c` (649). Combined note: [FS10-RECOVERY-REPLAY-AND-OFFLINE-TOOL-COMPLETE-REVIEW-20270102.md](FS10-RECOVERY-REPLAY-AND-OFFLINE-TOOL-COMPLETE-REVIEW-20270102.md).
+- Replay implementation uses ordered durable barriers and revalidates the fresh journal snapshot before writes. The current recovery-store test does not directly exercise the full replay path or its crash/failure boundaries; this remains a release-qualification gap.
+- Offline recovery uses `fdatasync` barriers and an `O_NOFOLLOW` regular-file check, but assumes no concurrent external mutation of the image; no file lock/private snapshot is taken. This is recorded as an operational assumption, not a confirmed exploit.
+- No standalone security finding was opened from these four files at PASS-1 depth.
+- **CSV-derived coverage after this entry:** 85 reviewed rows / 26,864 lines; 64 `CARRIED FORWARD - COMPLETE`, 7 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 14 `PASS 1 - manual read; no sign-off`; 184 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row difference from the earlier 273-candidate count remains open.
+- Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
+## 2027-01-02 — Block service host test full-file review
+
+- Completed the full immutable-baseline manual read of `tests/c/hios_block_service_test.c`: 366 lines, blob `42cec5ba5c32bb91253443307b06bf9b2c4ea11b`. Review note: [FS10-BLOCK-SERVICE-TEST-COMPLETE-REVIEW-20270102.md](FS10-BLOCK-SERVICE-TEST-COMPLETE-REVIEW-20270102.md).
+- The test covers rights, badge/session binding, replay, range confinement, staging alias, write/flush durability, torn writes, device removal and fail-closed timeout quarantine. It is a host callback simulation, not live provider cancellation/quiescence qualification.
+- No standalone test-code finding was opened. `HIOS-AUDIT-IPC-001` remains OPEN; live seL4 IPC and supervisor-confirmed provider quiescence are separate gates.
+- **CSV-derived coverage after this entry:** 81 reviewed rows / 25,748 lines; 60 `CARRIED FORWARD - COMPLETE`, 7 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 14 `PASS 1 - manual read; no sign-off`; 188 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row difference from the earlier 273-candidate count remains open.
+- Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
+## 2027-01-02 — Block service public API header full-file review
+
+- Completed the full immutable-baseline manual read of `services/storage/include/hios_block_service.h`: 190 lines, blob `0ef73b4c1207356f64c75902fde7ca07ac5575b4`. Review note: [FS10-BLOCK-SERVICE-API-HEADER-COMPLETE-REVIEW-20270102.md](FS10-BLOCK-SERVICE-API-HEADER-COMPLETE-REVIEW-20270102.md). Inspected the matching implementation's initialization generation bound.
+- No standalone finding was opened from the header at PASS-1 depth. It explicitly documents synchronous serialized provider callbacks, quarantine on timeout/reset, retained staging buffers until quiescence, badge-bound sessions and disjoint memory ranges.
+- **CSV-derived coverage after this entry:** 80 reviewed rows / 25,382 lines; 59 `CARRIED FORWARD - COMPLETE`, 7 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 14 `PASS 1 - manual read; no sign-off`; 189 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row difference from the earlier 273-candidate count remains open.
+- Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
+## 2027-01-02 — FatFs public API header full-file review
+
+- Completed the full immutable-baseline manual read of `services/storage/include/hios_fatfs.h`: 95 lines, blob `6e83499a7b95f1afc5f3c96096bfeb48227b42dc`. Review note: [FS10-FATFS-API-HEADER-COMPLETE-REVIEW-20270102.md](FS10-FATFS-API-HEADER-COMPLETE-REVIEW-20270102.md).
+- No standalone finding was opened from the header. It explicitly documents serialized single-volume use, borrowed Block callback context and buffer-overlap constraints.
+- **CSV-derived coverage after this entry:** 79 reviewed rows / 25,192 lines; 58 `CARRIED FORWARD - COMPLETE`, 7 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 14 `PASS 1 - manual read; no sign-off`; 190 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row difference from the earlier 273-candidate count remains open.
+- Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
+## 2027-01-02 — storage regression test suite full-file review
+
+- Completed full immutable-baseline reads of five storage tests: `hios_ext2_test.c` (209 lines), `hios_ext4_format_test.c` (343), `hios_fatfs_test.c` (424), `hios_storage_mount_test.c` (151) and `hios_storage_test.c` (134). Combined review note: [FS10-STORAGE-REGRESSION-TESTS-COMPLETE-REVIEW-20270102.md](FS10-STORAGE-REGRESSION-TESTS-COMPLETE-REVIEW-20270102.md).
+- Baseline test gaps corroborate the ext2 allocation/metadata finding, formatter alias finding, and GPT CRC-collision / partition-selection TOCTOU findings. PRs #184-#186 add separate regression cases; those are post-baseline remediation tests, not baseline review coverage.
+- FatFs test coverage was reviewed without opening a standalone test-code finding.
+- **CSV-derived coverage after this entry:** 78 reviewed rows / 25,097 lines; 57 `CARRIED FORWARD - COMPLETE`, 7 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 14 `PASS 1 - manual read; no sign-off`; 191 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row difference from the earlier 273-candidate count remains open.
+- Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
+## 2027-01-02 — ext4 public API header full-file review
+
+- Completed the full immutable-baseline manual read of `services/storage/include/hios_ext4.h`: 460 lines, blob `b6da95a66ae134dc84c6faac72e33589fa915887`. Review note: [FS10-EXT4-API-HEADER-COMPLETE-REVIEW-20270102.md](FS10-EXT4-API-HEADER-COMPLETE-REVIEW-20270102.md).
+- No new standalone finding was opened from the header. The missing formatter argument non-overlap contract is part of `HIOS-AUDIT-EXT4-FORMAT-001`; other ext4/JBD2 implementation findings remain separate.
+- **CSV-derived coverage after this entry:** 73 reviewed rows / 23,836 lines; 52 `CARRIED FORWARD - COMPLETE`, 7 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 14 `PASS 1 - manual read; no sign-off`; 196 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row difference from the earlier 273-candidate count remains open.
+- Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
+## 2027-01-02 — JBD2 public API header full-file review
+
+- Completed the full immutable-baseline manual read of `services/storage/include/hios_jbd2.h`: 204 lines, blob `b587827726cb3269a57dd2a057dc1f1d29b08410`. Review note: [FS10-JBD2-API-HEADER-COMPLETE-REVIEW-20270102.md](FS10-JBD2-API-HEADER-COMPLETE-REVIEW-20270102.md).
+- No standalone finding was opened from the header at PASS-1 depth. It explicitly distinguishes structural parsing, checksum scope, candidate plans and replay authorization; the ext4/JBD2 alias finding remains separate.
+- **CSV-derived coverage after this entry:** 72 reviewed rows / 23,376 lines; 51 `CARRIED FORWARD - COMPLETE`, 7 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 14 `PASS 1 - manual read; no sign-off`; 197 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row difference from the earlier 273-candidate count remains open.
+- Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
+## 2027-01-02 — storage mount API header full-file review
+
+- Completed the full immutable-baseline manual read of `services/storage/include/hios_storage.h`: 29 lines, blob `ba7d2711d251ab9f6ff86bec95a979ef4d358a49`. Review note: [FS10-STORAGE-API-HEADER-COMPLETE-REVIEW-20270102.md](FS10-STORAGE-API-HEADER-COMPLETE-REVIEW-20270102.md).
+- No standalone finding was opened from the API header; GPT and ext2 trust-boundary findings remain tracked separately.
+- **CSV-derived coverage after this entry:** 71 reviewed rows / 23,108 lines; 50 `CARRIED FORWARD - COMPLETE`, 7 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 14 `PASS 1 - manual read; no sign-off`; 198 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row difference from the earlier 273-candidate count remains open.
+- Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
+## 2027-01-02 — GPT partition-selection TOCTOU finding
+
+- Further review of baseline `hios_gpt_get_partition()` identified `HIOS-AUDIT-GPT-002`: it calls the full GPT validator and then rereads the primary partition array without revalidating the second-read bytes. Mutable media can therefore change the selected partition after validation.
+- Addendum: [FS10-GPT-GET-PARTITION-TOCTOU-20270102.md](FS10-GPT-GET-PARTITION-TOCTOU-20270102.md).
+- PR #186 now preserves the validated primary array in workspace and consumes that snapshot in `hios_gpt_get_partition()`. A callback-driven test mutates on-disk primary entries after backup-array validation and requires the API to return the original validated extent. Exact-head CI is pending for this updated commit.
+- This is a separate OPEN finding from `HIOS-AUDIT-GPT-001` (CRC32 collision between different primary/backup arrays).
+
+---
+## 2027-01-02 — Block public API header full-file review
+
+- Completed the full immutable-baseline manual read of `services/storage/include/hios_block.h`: 48 lines, blob `4bd8335c944c9f0cb1122542b34dcc40478e823a`. Review note: [FS10-BLOCK-API-HEADER-COMPLETE-REVIEW-20270102.md](FS10-BLOCK-API-HEADER-COMPLETE-REVIEW-20270102.md).
+- No standalone finding was opened at PASS-1 depth. The public contract is read-only and explicitly forbids destination overlap with the device descriptor.
+- **CSV-derived coverage after this entry:** 70 reviewed rows / 23,079 lines; 49 `CARRIED FORWARD - COMPLETE`, 7 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 14 `PASS 1 - manual read; no sign-off`; 199 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row difference from the earlier 273-candidate count remains open.
+- Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
+## 2027-01-02 — ext2 public API header full-file review
+
+- Completed the full immutable-baseline manual read of `services/storage/include/hios_ext2.h`: 102 lines, blob `1d65a15346ee9a4bc036481b051bf2d50b761d21`. Review note: [FS10-EXT2-API-HEADER-COMPLETE-REVIEW-20270102.md](FS10-EXT2-API-HEADER-COMPLETE-REVIEW-20270102.md).
+- No new standalone finding was opened from the API header. `HIOS-AUDIT-EXT2-001` remains an implementation-level finding and is tracked separately.
+- **CSV-derived coverage after this entry:** 69 reviewed rows / 23,031 lines; 48 `CARRIED FORWARD - COMPLETE`, 7 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 14 `PASS 1 - manual read; no sign-off`; 200 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row difference from the earlier 273-candidate count remains open.
+- Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
+## 2027-01-02 — bounded Block read primitive full-file review
+
+- Completed the full immutable-baseline manual read of `services/storage/src/hios_block.c`: 64 lines, blob `bb00ae4d5e956dfd50d2ef9f5539ed0b0339df43`; inspected the 48-line public header. Review note: [FS10-BLOCK-READ-PRIMITIVE-COMPLETE-REVIEW-20270102.md](FS10-BLOCK-READ-PRIMITIVE-COMPLETE-REVIEW-20270102.md).
+- No standalone finding was opened at PASS-1 depth. The API bounds transfer geometry, LBA range and destination capacity and rejects destination overlap with the device descriptor. Driver context ownership/aliasing remains caller-specific.
+- **CSV-derived coverage after this entry:** 68 reviewed rows / 22,993 lines; 47 `CARRIED FORWARD - COMPLETE`, 7 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 14 `PASS 1 - manual read; no sign-off`; 201 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row difference from the earlier 273-candidate count remains open.
+- Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
+## 2027-01-02 — GPT-to-ext2 mount bridge full-file review
+
+- Completed the full immutable-baseline manual read of `services/storage/src/hios_storage.c`: 44 lines, blob `3f992603ed14628461ff23d473671add835defda`. Review note: [FS10-STORAGE-MOUNT-BRIDGE-COMPLETE-REVIEW-20270102.md](FS10-STORAGE-MOUNT-BRIDGE-COMPLETE-REVIEW-20270102.md).
+- No standalone finding was opened at PASS-1 depth. The bridge delegates GPT and ext2 trust-boundary validation to their dedicated components; their OPEN findings remain separate.
+- **CSV-derived coverage after this entry:** 67 reviewed rows / 22,929 lines; 46 `CARRIED FORWARD - COMPLETE`, 7 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 14 `PASS 1 - manual read; no sign-off`; 202 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row difference from the earlier 273-candidate count remains open.
+- Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
+## 2027-01-02 — GPT validator full-file review and OPEN finding
+
+- Completed the full immutable-baseline manual read of `services/storage/src/hios_gpt.c`: 321 lines, blob `1f88f8e85bcc209a44c876a7fe47e0eb8ab243aa`. Review note: [FS10-GPT-VALIDATOR-COMPLETE-REVIEW-20270102.md](FS10-GPT-VALIDATOR-COMPLETE-REVIEW-20270102.md). Inspected the 134-line `tests/c/hios_storage_test.c` as corroborating context.
+- Opened `HIOS-AUDIT-GPT-001` (P2 provisional): primary and backup GPT entry arrays are validated independently by CRC32 but never compared byte-for-byte. A deliberately constructed CRC32 collision allows different valid partition arrays to pass.
+- PR #186 adds bounded byte-for-byte backup-array comparison, preserves the validated primary-array snapshot for partition selection, and adds deterministic CRC-collision and media-mutation regression tests. Exact HEAD `952336aa7e824939b56108616455ac5157008f30` passed Storage Host Core (26 GPT/storage checks, CTest 29/29, ASan/UBSan, 5,000-run fuzz smoke), Python, 10/10 cold QEMU boots and 10/10 UEFI/OVMF cold boots. Both findings remain OPEN pending owner review/disposition.
+- **CSV-derived coverage after this entry:** 66 reviewed rows / 22,885 lines; 44 `CARRIED FORWARD - COMPLETE`, 7 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 15 `PASS 1 - manual read; no sign-off`; 203 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row difference from the earlier 273-candidate count remains open.
+- Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
+## 2027-01-02 — FatFs read-only adapter full-file review
+
+- Completed the full immutable-baseline manual read of `services/storage/src/hios_fatfs.c`: 308 lines, blob `24c4dae5284fd31a643c24027280332ad4f31ac8`. Review note: [FS10-FATFS-READONLY-ADAPTER-COMPLETE-REVIEW-20270102.md](FS10-FATFS-READONLY-ADAPTER-COMPLETE-REVIEW-20270102.md).
+- Inspected the 424-line `tests/c/hios_fatfs_test.c` as corroborating integration context. No standalone finding was opened at PASS-1 depth; this does not audit upstream FatFs internals or the diskio implementation.
+- **CSV-derived coverage after this entry:** 65 reviewed rows / 22,564 lines; 44 `CARRIED FORWARD - COMPLETE`, 6 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 15 `PASS 1 - manual read; no sign-off`; 204 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved 4-row difference from the earlier 273-candidate count remains open.
+- Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
+## 2027-01-02 — inventory reconciliation and ext4 formatter review
+
+- Completed the full immutable-baseline manual read of `services/storage/src/hios_ext4_format.c`: 358 lines, blob `b30d495970bf9d081d068dad53927201745b530a`. Review note: [FS10-EXT4-FORMATTER-COMPLETE-REVIEW-20270102.md](FS10-EXT4-FORMATTER-COMPLETE-REVIEW-20270102.md). Inventory status is `CARRIED FORWARD - COMPLETE WITH FINDINGS` for lines `1-358`.
+- Opened provisional P3 `HIOS-AUDIT-EXT4-FORMAT-001`: formatter argument ranges are not checked for overlap. In particular, UUID/workspace aliasing lets the blank-target preflight overwrite a previously validated UUID before it is written to the filesystem and journal superblocks; output-pointer aliasing can mutate the UUID or device before validation.
+- **Authoritative counts from the checked-in CSV on this audit branch:** 269 inventory rows, of which 64 have full-file PASS-1 coverage (44 `CARRIED FORWARD - COMPLETE`, 6 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 14 `PASS 1 - manual read; no sign-off`) totalling **22,256 lines**; 205 rows remain `NOT REVIEWED`; no partial rows are recorded.
+- **Inventory discrepancy:** several earlier coverage entries state 273 candidates and 67/66 reviewed files. Those totals do not match the current CSV (269 rows, 64 reviewed). The 4-row / 3-file discrepancy is not yet reconciled against the immutable Git tree; use the CSV-derived counts above only as inventory coverage, not as proof the candidate universe is complete. A tree-to-inventory reconciliation remains required.
+- Complete-file PASS-1 coverage is not an audit sign-off. The 6 `COMPLETE WITH FINDINGS` files retain OPEN findings. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
+## 2027-01-02 — ext2 backend full-file read and OPEN finding
+
+- Completed the full immutable-baseline manual read of `services/storage/src/hios_ext2.c`: 669 lines, exact blob `0ce66eddd0a706192b14ec6bb668dde8d443fe88`. Inventory status is `CARRIED FORWARD - COMPLETE WITH FINDINGS` for lines `1-669`.
+- Review note: [FS10-EXT2-COMPLETE-REVIEW-20270102.md](FS10-EXT2-COMPLETE-REVIEW-20270102.md).
+- Opened `HIOS-AUDIT-EXT2-001` (P2 provisional): ext2 inode reads do not enforce inode allocation; direct/indirect block pointers do not enforce block allocation or metadata exclusion; the group descriptor inode-table pointer is only range-checked. The GPT-to-ext2 storage mount and VFS ext2 adapter make this more than an isolated parser helper, although ext2 remains an optional experimental backend.
+- PR #184 adds group-layout, inode/block bitmap and sparse-super backup-region validation, rejects unmodeled `RESIZE_INODE`, and adds read/indirect/GPT/VFS regression fixtures. Exact HEAD `fd8f55238c1ffbd1eb0905c0d536755ee76de3be` passed Storage Host Core, host Python, native QEMU and UEFI/OVMF workflows; the latter completed 10/10 independent cold boots. The finding remains OPEN pending owner review/disposition; CI success alone does not close it.
+- **Updated cumulative immutable-baseline coverage:** 67 complete-file manual reads / 33,806 lines; 0 partial files; 206 of 273 candidates remain without baseline review coverage.
+- `CARRIED FORWARD - COMPLETE WITH FINDINGS` means full-file manual read at PASS-1 depth with an OPEN finding, not `AUDIT COMPLETE`. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
+## 2027-01-02 — repository inventory reconciliation
+
+- Recomputed aggregate coverage directly from the immutable-baseline CSV after the latest parser/test checkpoints. The inventory now contains **66 full-file baseline reads / 33,137 source lines**, consisting of 46 `CARRIED FORWARD - COMPLETE`, 6 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, and 14 `PASS 1 - manual read; no sign-off` entries.
+- **207 of 273 candidates remain `NOT REVIEWED`**. There are no remaining partially covered files in the current inventory.
+- `PASS 1 - manual read; no sign-off` and `CARRIED FORWARD - COMPLETE` are evidence of reading coverage only. They do not indicate a security sign-off. `COMPLETE WITH FINDINGS` explicitly retains open findings. FS-10 remains OPEN; no residual risk is owner-dispositioned.
+- This is owner-directed AI-assisted self-review, not independent third-party assurance, certification or formal verification.
+
+---
+## 2027-01-02 — FS-10 inventory reconciliation and HID-over-I2C parser
+
+- Completed the full 570-line baseline manual read of `services/input/src/hios_input_i2c_hid.c`, blob `5f59e14c100a8fba055ddd1b2128afa8080af257`; inventory now records lines `1-570` as `CARRIED FORWARD - COMPLETE`. Review note: [FS10-I2C-HID-PARSER-COMPLETE-REVIEW-20270102.md](FS10-I2C-HID-PARSER-COMPLETE-REVIEW-20270102.md).
+- No standalone security finding was opened at PASS-1 depth. `hios_i2c_hid_parse_input_packet()` clears `view_out` before packet validation; explicit non-aliasing documentation or overlap rejection is a follow-up because direct untrusted pointer reachability was not established.
+- Reconciled the immutable-baseline CSV after completing the ext4 writer and HID parser: **66 complete manual reads / 33,137 lines; 0 partial files; 207/273 candidates still without baseline coverage**. All 66 previously touched candidates are now represented as complete file reads at PASS-1 depth. Six of those complete files have OPEN findings; complete read does not mean security sign-off.
+- FS-10 remains OPEN. This remains owner-directed AI-assisted self-review, not independent third-party assurance. No residual risk is owner-dispositioned and no file is marked `AUDIT COMPLETE`.
+
+---
+## 2027-01-02 — ext4 write-test harness full-file manual read completed
+
+- Completed the remaining baseline ranges in `tests/c/hios_ext4_write_test.c`; the inventory now records the complete 2,076-line file, blob `c787f87c82999e2883d33efe58060c34c3f2899b`, as `CARRIED FORWARD - COMPLETE`.
+- Review note: [FS10-EXT4-WRITE-TEST-COMPLETE-REVIEW-20270102.md](FS10-EXT4-WRITE-TEST-COMPLETE-REVIEW-20270102.md). It records the deterministic durable-image model, COW/recovery assertions, 7 FLUSH and 19 write-boundary fault matrices, VFS RPC integration, selected alias tests and hardware-model limitations.
+- No new standalone finding was opened from the test harness at PASS-1 depth. Its alias tests are selected cases only and do not replace implementation-level pairwise buffer-range validation.
+- **Updated cumulative immutable-baseline coverage:** 65 unique complete-file manual reads / 32,567 lines; 1 partial file / 466 inspected lines; 207 of 273 candidates remain without baseline review. Thus 66/273 candidates have some recorded coverage; total inspected line coverage is 33,033.
+- `CARRIED FORWARD - COMPLETE` means full-file manual read at PASS-1 depth, not `AUDIT COMPLETE`. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
+## 2027-01-02 — ext4 writer full-file read and OPEN finding
+
+- Completed the full immutable-baseline manual read of `services/storage/src/hios_ext4_write.c`: 2,492 lines, exact blob `305e0af4cb322f6c6c2a2fed69330f5b4b64f896`. Inventory status is `CARRIED FORWARD - COMPLETE WITH FINDINGS` for lines `1-2492`.
+- Review note: [FS10-EXT4-WRITE-COMPLETE-REVIEW-20270102.md](FS10-EXT4-WRITE-COMPLETE-REVIEW-20270102.md).
+- Opened `HIOS-AUDIT-EXT4-002` (P2, OPEN): `hios_ext4_journal_commit_blocks()` clears `result` before validation and does not enforce pairwise disjointness between result, descriptor/plan/workspace ranges and ordered/metadata payload buffers. A result↔metadata-payload alias can alter bytes that are subsequently journaled. Direct app-controlled pointer injection is not established; the impact is persistent corruption from a faulty trusted internal caller.
+- PR [#183](https://github.com/alexalxandrov/HIOS/pull/183) contains a bounded pairwise range validator and direct result↔payload and payload↔workspace tests. The exact-head Storage Host Core run first exposed an unused local under `-Werror`; that declaration was removed and CI is rerunning. No remediation is accepted until exact-head tests pass.
+- **Updated cumulative immutable-baseline coverage:** 64 unique complete-file manual reads / 30,491 lines; 2 partial files / 687 inspected lines; 207 of 273 candidates remain without baseline review. Thus 66/273 candidates have at least some recorded coverage; total inspected line coverage is 31,178.
+- `CARRIED FORWARD - COMPLETE WITH FINDINGS` means full-file manual read at PASS-1 depth with an OPEN finding, not `AUDIT COMPLETE`. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
+## 2027-01-02 — ext4 backend full-file read and OPEN finding
+
+- Completed the full immutable-baseline manual read of `services/storage/src/hios_ext4.c`: 2,213 lines, exact blob `233e937581bd52e32afe4597d76312b16f70df66`. Inventory status is now `CARRIED FORWARD - COMPLETE` for lines `1-2213`.
+- Review note: [FS10-EXT4-COMPLETE-REVIEW-20270102.md](FS10-EXT4-COMPLETE-REVIEW-20270102.md).
+- Opened `HIOS-AUDIT-EXT4-001` (P2): the ordinary ext4 inode/file-read path does not enforce inode bitmap allocation, data-block bitmap allocation or reserved metadata exclusion. Existing journal-specific validation does not protect ordinary VFS reads. Confirmed the bypass is still present on main commit `114737441ed190e5a662ea7a3104e7e83066eb5e` (ext4 blob `8c0ec54530cff8b3c4c23f61de76e689e2983844`).
+- This finding is distinct from journal replay destinations, which must retain their specific metadata-target semantics. No code remediation or regression validation is claimed yet.
+- **Updated cumulative immutable-baseline coverage:** 63 unique complete-file manual reads / 27,999 lines; 3 partial files / 1,113 inspected lines; 207 of 273 candidates remain without baseline review. Thus 66/273 candidates have at least some recorded coverage; total inspected line coverage is 29,112.
+- `CARRIED FORWARD - COMPLETE` means full-file manual read at PASS-1 depth, not `AUDIT COMPLETE`. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
+## 2027-01-02 — JBD2 journal scanner full-file manual read completed
+
+- Completed the remaining baseline ranges `services/storage/src/hios_jbd2.c:1-66` and `279-316` (98 additional lines). Inventory now records exact blob `36a8ccd77ba1ad0a0159a5766d62a9dfe3e98e6d`, all lines `1-922`, status `CARRIED FORWARD - COMPLETE`.
+- Review note: [FS10-JBD2-COMPLETE-REVIEW-20270102.md](FS10-JBD2-COMPLETE-REVIEW-20270102.md). The note records the supported journal profile, bounded scanner/plan contract, checksum and ring helpers, and limits. It is a full-file manual read, not a security sign-off.
+- No new standalone finding was opened at PASS-1 manual-triage depth. The scanner rejects unsupported fast-commit in its actual scan profile and is not a replay engine. The broader ext4/JBD2/Block recovery path remains subject to separate review.
+- **Updated immutable-baseline coverage:** 62 unique complete-file manual reads / 25,786 lines; 4 partial files / 2,504 inspected lines; 207 of 273 candidates remain without baseline review. Thus 66/273 candidates have some recorded coverage; total inspected line coverage is 28,290.
+- `CARRIED FORWARD - COMPLETE` means full-file manual read at PASS-1 depth only, not `AUDIT COMPLETE`. FS-10 remains OPEN; no file has final security sign-off or owner risk disposition. No new compiler/static-analysis/sanitizer/fuzz/QEMU/OVMF/physical-storage validation is claimed.
+- This remains owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
+## 2027-01-02 — Bootstrap main.c full-file manual read completed
+
+- Immutable baseline: `b79d382154677981e5ee42853df8c84082500dd1`; tree `856c7c63f1d97b1a408d3aa3662e6da2a1398b0c`.
+- Completed the two remaining ranges `bootstrap/src/main.c:1-819` and `1161-1380` (1,039 additional lines). The inventory now records the exact baseline blob `4a839d62f2e57f07312b64bb8b1f6eb4aada20ac`, all lines `1-9510`, and status `CARRIED FORWARD - COMPLETE`.
+- Consolidated review note: [FS10-BOOTSTRAP-MAIN-COMPLETE-REVIEW-20270102.md](FS10-BOOTSTRAP-MAIN-COMPLETE-REVIEW-20270102.md). Earlier range-specific notes retain the detailed observations and limitations.
+- No new standalone finding was opened from the last two ranges at PASS-1 manual-triage depth. Existing OPEN `HIOS-AUDIT-IPC-001` remains corroborated by synchronous Block calls without local cancellation. The initial child READY/fault `seL4_Recv` waits remain a test-harness liveness limitation.
+- **Updated immutable-baseline coverage:** 61 unique complete-file manual reads / 24,864 lines; 5 partial files / 3,322 inspected lines; 207 of 273 candidates remain without baseline review. Thus 66/273 candidates have at least some recorded coverage; total inspected lines are 28,186.
+- `CARRIED FORWARD - COMPLETE` means the file was read in full at PASS-1 source-review depth; it does not mean `AUDIT COMPLETE` or final security sign-off. No file has final sign-off, no risks are owner-dispositioned, and no new compiler/static-analysis/sanitizer/fuzz/QEMU/OVMF/physical-hardware validation is claimed.
+- FS-10 remains **OPEN**. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
+## 2027-01-02 — Bootstrap child-isolation and framebuffer-path review
+
+- Added 1,910 exact baseline lines from `bootstrap/src/main.c:7601-9510`, blob `4a839d62f2e57f07312b64bb8b1f6eb4aada20ac`.
+- Review note: [FS10-BOOTSTRAP-MAIN-RANGES-7601-9510-REVIEW-20270102.md](FS10-BOOTSTRAP-MAIN-RANGES-7601-9510-REVIEW-20270102.md).
+- The reviewed range covers child CSpace/TCB setup, separate-VSpace tests, capability sealing/W^X probes, framebuffer Untyped carving and UC/NX mapping, debug readback and root-task startup. The early child READY/fault `seL4_Recv` calls remain a documented prototype liveness limitation.
+- No new standalone finding was opened at PASS-1 depth. No new build, static-analysis, sanitizer, fuzz, QEMU, OVMF or hardware validation is claimed.
+- **Updated cumulative partial coverage:** 6 files / 11,793 inspected lines; 60 unique complete files / 15,354 lines; 207 candidates remain without baseline review. 66/273 candidates have some recorded coverage. `bootstrap/src/main.c` remains PARTIAL; lines 1–819 and 1161–1380 are not yet recorded as reviewed.
+- FS-10 remains OPEN; no file is marked `AUDIT COMPLETE`, no risk is owner-dispositioned, and this remains owner-directed AI-assisted self-review rather than independent third-party assurance.
+
+---
+## 2027-01-02 — Bootstrap Display and Block service-path review
+
+- Added 1,245 exact baseline lines from `bootstrap/src/main.c:6356-7600`, blob `4a839d62f2e57f07312b64bb8b1f6eb4aada20ac`.
+- Review note: [FS10-BOOTSTRAP-MAIN-RANGES-6356-7600-REVIEW-20270102.md](FS10-BOOTSTRAP-MAIN-RANGES-6356-7600-REVIEW-20270102.md).
+- The reviewed path includes the bounded Display notification protocol, Block service construction/capability grants, Block request transport, VFS read-only integration and rollback. The synchronous Block `seL4_CallWithMRs` path is corroborating evidence for the existing OPEN `HIOS-AUDIT-IPC-001`, not a separately counted finding.
+- No new standalone finding was opened at PASS-1 depth. No additional build, static-analysis, sanitizer, fuzz, QEMU, OVMF or hardware validation is claimed.
+- **Updated cumulative partial coverage:** 6 files / 9,883 inspected lines; 60 unique complete files / 15,354 lines; 207 candidates remain without baseline review. 66/273 candidates have at least some recorded coverage. `bootstrap/src/main.c` is still PARTIAL.
+- FS-10 remains OPEN; no file is marked `AUDIT COMPLETE`, no risk is owner-dispositioned, and this remains owner-directed AI-assisted self-review rather than independent third-party assurance.
+
+---
+## 2027-01-02 — Additional Bootstrap main.c lifecycle and rollback ranges
+
+- Added 148 exact baseline lines from `bootstrap/src/main.c`: `2796-2814` (Supervisor transition-policy check), `3671-3797` (journal-aware service dispatch and grouped Block volume-frame allocation/mapping/rollback), and `4599-4600` (VSpace cleanup declaration). Baseline blob remains `4a839d62f2e57f07312b64bb8b1f6eb4aada20ac`.
+- Review note: [FS10-BOOTSTRAP-MAIN-RANGES-2796-2814-3671-3797-4599-4600-REVIEW-20270102.md](FS10-BOOTSTRAP-MAIN-RANGES-2796-2814-3671-3797-4599-4600-REVIEW-20270102.md).
+- No new standalone finding was opened at PASS-1 depth. No new build, static-analysis, sanitizer, fuzz, emulator or hardware validation is claimed. The file remains PARTIAL.
+- **Updated cumulative partial coverage:** 6 files / 8,638 inspected lines. Across the immutable baseline, 60 files / 15,354 lines have complete-file manual reads, 6 files / 8,638 inspected partial lines, and 207 candidates remain without baseline review. FS-10 remains OPEN; no file is marked `AUDIT COMPLETE`.
+
+---
+## 2027-01-02 — Bootstrap main.c partial baseline review
+
+- Immutable baseline remains `b79d382154677981e5ee42853df8c84082500dd1`; tree `856c7c63f1d97b1a408d3aa3662e6da2a1398b0c`.
+- Added 656 exact baseline lines from `bootstrap/src/main.c:1763-2418`, blob `4a839d62f2e57f07312b64bb8b1f6eb4aada20ac` (the file is 436,648 bytes / 9,510 lines).
+- Review note: [FS10-BOOTSTRAP-MAIN-RANGE-1763-2418-REVIEW-20270102.md](FS10-BOOTSTRAP-MAIN-RANGE-1763-2418-REVIEW-20270102.md). The existing Bootstrap main.c entry remains PARTIAL; this update does not mark the complete file reviewed.
+- The inspected range covers i8042 port authority, bounded input timestamp conversion, BootInfo Untyped selection and physical-range exclusion helpers, parent CSpace slot selection, child CSpace checks, and service slot layout assertions. Contextual caller reads are not counted as additional line coverage.
+- No new standalone finding was opened at PASS-1 manual-triage depth. No static-analysis, compiler/sanitizer, fuzz, QEMU, OVMF or physical Target 001 run is claimed by this partial review.
+- **Updated immutable-baseline coverage:** 60 unique complete files / 15,354 lines; 6 partial files / 11,793 inspected lines; 207 candidates remain without baseline review. Thus 66/273 candidates have at least some recorded coverage.
+- No file is marked `AUDIT COMPLETE`; no risk is owner-dispositioned. FS-10 remains **OPEN** and this remains owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
+## 2027-01-01 — complete baseline review: clock source and deadline queue
+
+- Immutable baseline remains `b79d382154677981e5ee42853df8c84082500dd1`; inventory denominator remains 273 candidates / 3,802,800 bytes.
+- Added four unique complete-file reads / 467 lines: `bootstrap/child/hios_clock_source.c` (120), `bootstrap/child/hios_deadline_queue.c` (181), `bootstrap/include/hios_deadline_queue.h` (88), and `bootstrap/include/hios_clock_source.h` (78). Exact blob SHAs, byte counts, reviewed ranges, reviewer and date are recorded in the immutable-baseline CSV.
+- Review note: `FS10-CLOCK-DEADLINE-REVIEW-20270101.md`.
+- No new finding was opened. The reviewed code explicitly assumes single-threaded/single-writer ownership; these components do not provide cross-TCB synchronization and do not establish that expiry proves process quiescence.
+- **Updated baseline coverage:** 60 unique complete files / 15,354 lines; 6 partial files / 8,490 inspected lines; 207 files have no baseline review coverage. Therefore 66/273 candidates have at least some recorded review coverage. This remains initial manual triage only.
+- No file is marked `AUDIT COMPLETE`; no owner disposition or independent audit is claimed. FS-10 remains **OPEN**.
+
 # FS-10 owner-directed AI review assignment — 2026-12-31
 
 The project owner assigned ChatGPT GPT-6 as the available reviewer. This is an AI-assisted technical self-review, not an independent third-party audit. Review scope is not reduced. The governing protocol is [FS10-AI-LED-REVIEW-PROTOCOL-20261231.md](FS10-AI-LED-REVIEW-PROTOCOL-20261231.md).
