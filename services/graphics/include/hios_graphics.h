@@ -57,13 +57,17 @@ typedef struct {
 #define HIOS_GFX_MAX_GLYPH_DIMENSION 256u
 #define HIOS_GFX_MAX_TEXT_CODEPOINTS 4096u
 
+#define HIOS_GFX_GLYPH_FORMAT_MONO_1BPP 0u
+#define HIOS_GFX_GLYPH_FORMAT_A8 1u
+
 typedef struct {
     uint32_t codepoint;
     uint16_t width, height, stride_bytes;
     uint16_t advance;
     int16_t bearing_x, bearing_y;
-    const uint8_t *bitmap; /* 1 bpp, most-significant bit first */
+    const uint8_t *bitmap; /* 1 bpp or A8 coverage, depending on format */
     size_t bitmap_bytes;
+    uint8_t format; /* Legacy zero-initialized glyphs remain MONO_1BPP. */
 } hios_gfx_glyph_t;
 
 /* Caller-owned 8-bit grayscale glyph coverage (A8), one byte per pixel. */
