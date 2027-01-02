@@ -1,3 +1,12 @@
+## 2027-01-02 — ext2 VFS backend full-file review
+
+- Completed the full immutable-baseline manual read of `services/vfs/src/hios_vfs_ext2_backend.c`: 163 lines, blob `d0753e1895861ec2d022ad7c7e1065f4e2a2091b`. Review note: [FS10-VFS-EXT2-BACKEND-COMPLETE-REVIEW-20270102.md](FS10-VFS-EXT2-BACKEND-COMPLETE-REVIEW-20270102.md).
+- No standalone finding was opened at PASS-1 depth. The adapter is read-only, stages dirent output, validates child inode type and advances directory cursor only after successful validation.
+- No dedicated ext2-backend-specific test source is inventoried; VFS namespace and GPT-to-ext2 mount integration tests provide indirect coverage.
+- **CSV-derived coverage after this entry:** 90 reviewed rows / 27,539 lines; 67 `CARRIED FORWARD - COMPLETE`, 9 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 14 `PASS 1 - manual read; no sign-off`; 179 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row difference from the earlier 273-candidate count remains open.
+- Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
 ## 2027-01-02 — recovery capture API alias finding
 
 - Completed full immutable-baseline reads of `services/vfs/src/hios_vfs_recovery_capture.c` (178 lines), `hios_vfs_recovery_capture.h` (26), `hios_vfs_recovery_store.h` (82) and `tests/c/hios_vfs_recovery_store_test.c` (174; already covered in the recovery test-suite entry). Review note: [FS10-RECOVERY-CAPTURE-ALIAS-COMPLETE-REVIEW-20270102.md](FS10-RECOVERY-CAPTURE-ALIAS-COMPLETE-REVIEW-20270102.md).
