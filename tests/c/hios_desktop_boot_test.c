@@ -1,6 +1,9 @@
 /* HIOS Stage 1 desktop boot-render host regression. SPDX-License-Identifier: MIT. */
 #include "hios_desktop_boot.h"
 #include "hios_gfx_window_chrome.h"
+#include "hios_gfx_font_inter.h"
+#include "hios_gfx_menubar.h"
+#include "hios_gfx_menu_popover.h"
 
 #include <assert.h>
 #include <stdint.h>
@@ -58,6 +61,74 @@ static void dispatch_key(uint16_t usage)
                 (unsigned)usage, status);
         assert(status == 0);
     }
+}
+
+static uint16_t copy_ascii_codepoints(
+    uint32_t *destination, size_t capacity, const char *text)
+{
+    size_t length = 0u;
+    while (text[length] != '\0' && length < capacity) {
+        destination[length] = (uint8_t)text[length];
+        ++length;
+    }
+    return text[length] == '\0' ? (uint16_t)length : 0u;
+}
+
+static void calculate_menu_action_targets(
+    int32_t *menu_x, int32_t *menu_y,
+    int32_t *item_x, int32_t *item_y)
+{
+    assert(menu_x != NULL && menu_y != NULL &&
+           item_x != NULL && item_y != NULL);
+    hios_gfx_menubar_config_t bar_config;
+    memset(&bar_config, 0, sizeof(bar_config));
+    bar_config.active_app_id = 1u;
+    bar_config.active_app_label_length = copy_ascii_codepoints(
+        bar_config.active_app_label, HIOS_GFX_MENUBAR_LABEL_CODEPOINTS,
+        "DESKTOP");
+    bar_config.menu_count = 4u;
+    static const char *const menu_names[4] = {
+        "HIOS", "FILE", "VIEW", "HELP"
+    };
+    for (uint32_t i = 0u; i < 4u; ++i) {
+        bar_config.menus[i].menu_id = i + 1u;
+        bar_config.menus[i].label_length = copy_ascii_codepoints(
+            bar_config.menus[i].label, HIOS_GFX_MENUBAR_LABEL_CODEPOINTS,
+            menu_names[i]);
+    }
+    bar_config.status_count = 1u;
+    bar_config.status[0].item_id = 50u;
+    bar_config.status[0].icon_kind = HIOS_GFX_MENUBAR_ICON_CONTROL_CENTER;
+
+    hios_gfx_menubar_t bar;
+    assert(hios_gfx_menubar_init(&bar, &bar_config) == HIOS_GFX_OK);
+    hios_gfx_menubar_style_t bar_style = HIOS_GFX_MENUBAR_DARK;
+    hios_gfx_menubar_layout_t bar_layout;
+    assert(hios_gfx_menubar_layout(
+        &bar, &bar_style, &HIOS_GFX_FONT_INTER_UI,
+        TEST_WIDTH, TEST_HEIGHT, &bar_layout) == HIOS_GFX_OK);
+    *menu_x = bar_layout.menus[0].x + bar_layout.menus[0].width / 2;
+    *menu_y = bar_layout.y + bar_layout.height / 2;
+
+    hios_gfx_menu_popover_config_t pop_config;
+    memset(&pop_config, 0, sizeof(pop_config));
+    pop_config.menu_id = 1u;
+    pop_config.item_count = 1u;
+    pop_config.items[0].item_id = 100u;
+    pop_config.items[0].label_length = copy_ascii_codepoints(
+        pop_config.items[0].label, HIOS_GFX_MENU_POPOVER_LABEL_CODEPOINTS,
+        "ABOUT HIOS");
+    hios_gfx_menu_popover_t popover;
+    assert(hios_gfx_menu_popover_init(&popover, &pop_config) == HIOS_GFX_OK);
+    assert(hios_gfx_menu_popover_set_open(&popover, 1) == HIOS_GFX_OK);
+    hios_gfx_menu_popover_style_t pop_style = HIOS_GFX_MENU_POPOVER_DARK;
+    hios_gfx_menu_popover_layout_t pop_layout;
+    assert(hios_gfx_menu_popover_layout(
+        &popover, &pop_style, &HIOS_GFX_FONT_INTER_UI,
+        TEST_WIDTH, TEST_HEIGHT, *menu_x,
+        bar_layout.y + bar_layout.height, &pop_layout) == HIOS_GFX_OK);
+    *item_x = pop_layout.items[0].x + pop_layout.items[0].width / 2;
+    *item_y = pop_layout.items[0].y + pop_layout.items[0].height / 2;
 }
 
 static size_t chromatic_pixel_count(void)
@@ -192,10 +263,12 @@ int main(void)
 
     /* Menu items are actionable: click HIOS, then accept ABOUT HIOS. */
     const uint64_t before_menu = framebuffer_checksum();
-    dispatch_pointer_move_to(120, 16);
+    int32_t menu_x = 0, menu_y = 0, item_x = 0, item_y = 0;
+    calculate_menu_action_targets(&menu_x, &menu_y, &item_x, &item_y);
+    dispatch_pointer_move_to(menu_x, menu_y);
     dispatch_pointer_button(1);
     dispatch_pointer_button(0);
-    dispatch_pointer_move_to(150, 55);
+    dispatch_pointer_move_to(item_x, item_y);
     dispatch_pointer_button(1); /* Select ABOUT HIOS from the open popover. */
     dispatch_pointer_button(0);
     const uint64_t menu_action = framebuffer_checksum();
