@@ -30,7 +30,8 @@ typedef struct {
 /*
  * Initialize a read-only ext4 namespace backend. The volume and workspace are
  * borrowed and must outlive the mount. Caller serializes operations sharing
- * this workspace. Backend context, volume and workspace must be disjoint.
+ * this workspace. Backend context, volume, the volume's Block-device
+ * descriptor and workspace must be pairwise disjoint.
  */
 hios_vfs_status_t hios_vfs_ext4_backend_init(
     hios_vfs_ext4_backend_t *backend,
@@ -44,8 +45,9 @@ hios_vfs_status_t hios_vfs_ext4_backend_init(
  * the bounded backend operations; it does not expose them to clients.
  * The VFS RPC grant/session policy must independently grant CREATE/WRITE/etc.
  * Read workspace >= 2 blocks; write workspace >= 16 blocks; the replacement
- * buffer must hold a four-block file. Reader workspace and every writer
- * scratch buffer must be private, disjoint and stable for the mount lifetime.
+ * buffer must hold a four-block file. The backend object and all read/write
+ * scratch buffers must be disjoint from the volume and its Block-device
+ * descriptor, and must remain private and stable for the mount lifetime.
  */
 hios_vfs_status_t hios_vfs_ext4_backend_init_rw(
     hios_vfs_ext4_backend_t *backend,
