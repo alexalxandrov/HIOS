@@ -68,6 +68,7 @@ add_executable(hios-bootstrap
     ../services/graphics/src/hios_gfx_damage.c
     ../services/graphics/src/hios_gfx_scene.c
     ../services/graphics/src/hios_gfx_window_chrome.c
+    ../services/graphics/src/hios_gfx_icon.c
     ../services/graphics/src/hios_gfx_dock.c
     ../services/graphics/src/hios_gfx_menubar.c
     ../services/graphics/src/hios_gfx_control_center.c
