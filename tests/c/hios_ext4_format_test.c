@@ -364,6 +364,27 @@ static int test_formatter_rejects_aliased_arguments_before_io(void)
     CHECK(device_reads==0u&&io.writes==0u&&io.flushes==0u);
     CHECK(memcmp(uuid_output.bytes,uuid_before,sizeof(uuid_before))==0);
 
+    /* Workspace and output ranges must also be disjoint. */
+    memset(workspace,0x64,sizeof(workspace));
+    blocks=UINT64_C(0x8877665544332211);
+    device_reads=0u;
+    CHECK(hios_ext4_format_blank(
+        &device,PARTITION_START,PARTITION_DEVICE_BLOCKS,uuid,
+        memory_write_fs_block,memory_flush,&io,workspace,sizeof(workspace),
+        (uint64_t *)(void *)workspace)==HIOS_EXT4_BAD_ARGUMENT);
+    CHECK(device_reads==0u&&io.writes==0u&&io.flushes==0u);
+    CHECK(blocks==UINT64_C(0x8877665544332211));
+
+    /* Device and UUID ranges must be disjoint. */
+    union { hios_block_device_t device; uint8_t uuid[16]; } device_uuid;
+    device_uuid.device=make_device();
+    device_reads=0u;
+    CHECK(hios_ext4_format_blank(
+        &device_uuid.device,PARTITION_START,PARTITION_DEVICE_BLOCKS,
+        device_uuid.uuid,memory_write_fs_block,memory_flush,&io,
+        workspace,sizeof(workspace),&blocks)==HIOS_EXT4_BAD_ARGUMENT);
+    CHECK(device_reads==0u&&io.writes==0u&&io.flushes==0u);
+
     /* The output pointer must not overlap the device descriptor. */
     union { hios_block_device_t device; uint64_t output; } device_output;
     device_output.device=make_device();
