@@ -29,6 +29,26 @@ sel4_import_libsel4()
 util_libs_import_libraries()
 sel4_libs_import_libraries()
 
+# Generate the licensed Inter A8 glyph tables at build time. Pillow is a
+# host-only build dependency; the freestanding image contains static coverage
+# arrays and has no runtime font or allocation dependency.
+find_program(HIOS_PYTHON3_EXECUTABLE python3)
+if(NOT HIOS_PYTHON3_EXECUTABLE)
+    message(FATAL_ERROR "python3 is required to generate the HIOS UI font tables")
+endif()
+set(HIOS_INTER_FONT_GENERATED
+    ${CMAKE_CURRENT_BINARY_DIR}/hios_gfx_font_inter_generated.c)
+add_custom_command(
+    OUTPUT ${HIOS_INTER_FONT_GENERATED}
+    COMMAND ${HIOS_PYTHON3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/../tools/generate_hios_inter_font.py
+        --font ${CMAKE_CURRENT_SOURCE_DIR}/../assets/fonts/InterVariable.ttf
+        --output ${HIOS_INTER_FONT_GENERATED}
+    DEPENDS
+        ${CMAKE_CURRENT_SOURCE_DIR}/../tools/generate_hios_inter_font.py
+        ${CMAKE_CURRENT_SOURCE_DIR}/../assets/fonts/InterVariable.ttf
+    VERBATIM)
+
 add_executable(hios-bootstrap
     src/main.c
     src/hios_elf.c
@@ -71,6 +91,7 @@ add_executable(hios-bootstrap
     child/hios_guardian_policy.c
     child/hios_supervisor_wire.c
 )
+target_sources(hios-bootstrap PRIVATE ${HIOS_INTER_FONT_GENERATED})
 target_include_directories(hios-bootstrap PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/include
     ${CMAKE_CURRENT_SOURCE_DIR}/../services/vfs/include

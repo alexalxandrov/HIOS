@@ -1,6 +1,22 @@
 cmake_minimum_required(VERSION 3.16)
 project(hios_graphics_core C)
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
+
+set(HIOS_INTER_FONT_GENERATED
+  ${CMAKE_CURRENT_BINARY_DIR}/hios_gfx_font_inter_generated.c)
+add_custom_command(
+  OUTPUT ${HIOS_INTER_FONT_GENERATED}
+  COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../tools/generate_hios_inter_font.py
+    --font ${CMAKE_CURRENT_SOURCE_DIR}/../../assets/fonts/InterVariable.ttf
+    --output ${HIOS_INTER_FONT_GENERATED}
+  DEPENDS
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../tools/generate_hios_inter_font.py
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../assets/fonts/InterVariable.ttf
+  VERBATIM)
+
 add_library(hios-graphics-core STATIC
+  ${HIOS_INTER_FONT_GENERATED}
   src/hios_graphics.c
   src/hios_glass.c
   src/hios_gfx_damage.c
@@ -21,6 +37,13 @@ target_compile_features(hios-graphics-core PUBLIC c_std_11)
 target_compile_options(hios-graphics-core PRIVATE -Wall -Wextra -Werror -Wpedantic)
 include(CTest)
 if(BUILD_TESTING)
+  add_executable(hios-graphics-font-inter-test
+    ../../tests/c/hios_gfx_font_inter_test.c)
+  target_include_directories(hios-graphics-font-inter-test PRIVATE include)
+  target_compile_options(hios-graphics-font-inter-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
+  target_link_libraries(hios-graphics-font-inter-test PRIVATE hios-graphics-core)
+  add_test(NAME hios-graphics-font-inter COMMAND hios-graphics-font-inter-test)
+
   add_executable(hios-display-service-test
     ../../tests/c/hios_display_service_test.c
     src/hios_display_service.c
