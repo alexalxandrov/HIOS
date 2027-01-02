@@ -229,10 +229,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
             grub-efi-amd64-bin grub-common ovmf \
-            qemu-system-x86 mtools dosfstools gdisk
+            qemu-system-x86 mtools dosfstools gdisk python3-pil
           dpkg-query -W -f='${Package}=${Version}\n' \
             grub-efi-amd64-bin grub-common ovmf \
-            qemu-system-x86 mtools dosfstools gdisk \
+            qemu-system-x86 mtools dosfstools gdisk python3-pil \
             | sort | tee "$RUNNER_TEMP/uefi-tool-versions.txt"
           cat "$RUNNER_TEMP/uefi-tool-versions.txt" >> "$GITHUB_STEP_SUMMARY"
           grub-mkimage --version
@@ -473,7 +473,16 @@ jobs:
           QEMU_LOG="$OUT/ovmf-qemu.log"
           HMP_SOCKET="$RUNNER_TEMP/hios-input-hmp.sock"
           HMP_LOG="$OUT/ovmf-input-monitor.log"
-          rm -f "$HMP_SOCKET"
+          DESKTOP_PPM="$OUT/ovmf-desktop.ppm"
+          DESKTOP_PNG="$OUT/ovmf-desktop.png"
+          FILES_PPM="$OUT/ovmf-files-window.ppm"
+          FILES_PNG="$OUT/ovmf-files-window.png"
+          CONTROL_PPM="$OUT/ovmf-control-center.ppm"
+          CONTROL_PNG="$OUT/ovmf-control-center.png"
+          LAUNCHER_PPM="$OUT/ovmf-launcher.ppm"
+          LAUNCHER_PNG="$OUT/ovmf-launcher.png"
+          rm -f "$HMP_SOCKET" "$DESKTOP_PPM" "$DESKTOP_PNG" "$FILES_PPM" "$FILES_PNG" \
+            "$CONTROL_PPM" "$CONTROL_PNG" "$LAUNCHER_PPM" "$LAUNCHER_PNG"
           : > "$SERIAL"
           : > "$DEBUG"
           : > "$QEMU_LOG"
@@ -482,7 +491,7 @@ jobs:
           qemu-system-x86_64 \
             -machine q35,accel=tcg \
             -cpu max -m 2048 -smp 1 \
-            -display none -monitor "unix:$HMP_SOCKET,server=on,wait=off" -no-reboot \
+            -display vnc=127.0.0.1:1 -monitor "unix:$HMP_SOCKET,server=on,wait=off" -no-reboot \
             -serial "file:$SERIAL" \
             -debugcon "file:$DEBUG" \
             -global isa-debugcon.iobase=0x402 \
@@ -523,13 +532,24 @@ jobs:
               exit 1
             fi
 
-            python3 - "$HMP_SOCKET" "$HMP_LOG" "$SERIAL" <<'PY'
+            python3 - "$HMP_SOCKET" "$HMP_LOG" "$SERIAL" "$OUT" <<'PY'
           import socket
           import sys
           import time
           from pathlib import Path
+          from PIL import Image
 
-          socket_path, log_path, serial_path = sys.argv[1], sys.argv[2], sys.argv[3]
+          socket_path, log_path, serial_path, output_dir = (
+              sys.argv[1], sys.argv[2], sys.argv[3], Path(sys.argv[4])
+          )
+          desktop_ppm = output_dir / "ovmf-desktop.ppm"
+          desktop_png = output_dir / "ovmf-desktop.png"
+          files_ppm = output_dir / "ovmf-files-window.ppm"
+          files_png = output_dir / "ovmf-files-window.png"
+          control_ppm = output_dir / "ovmf-control-center.ppm"
+          control_png = output_dir / "ovmf-control-center.png"
+          launcher_ppm = output_dir / "ovmf-launcher.ppm"
+          launcher_png = output_dir / "ovmf-launcher.png"
           monitor = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
           monitor.settimeout(2.0)
           deadline = time.monotonic() + 10.0
@@ -565,6 +585,23 @@ jobs:
               transcript.append(drain())
               time.sleep(0.15)
 
+          def capture_screen(label, ppm_path, png_path):
+              issue("screendump " + str(ppm_path))
+              deadline = time.monotonic() + 8.0
+              while time.monotonic() < deadline:
+                  if ppm_path.is_file() and ppm_path.stat().st_size > 1024:
+                      break
+                  time.sleep(0.1)
+              if not ppm_path.is_file() or ppm_path.stat().st_size <= 1024:
+                  raise SystemExit("QEMU HMP did not capture HIOS " + label)
+              with Image.open(ppm_path) as image:
+                  size = image.size
+                  image.convert("RGB").save(png_path, format="PNG")
+              print("HIOS_OVMF_%s_SCREENSHOT size=%dx%d" % (label.upper(), size[0], size[1]))
+
+          # Capture the actual GOP desktop after Stage 1 rendered, before input.
+          capture_screen("desktop", desktop_ppm, desktop_png)
+
           issue("info mice")
           monitor_text = "".join(transcript)
           import re
@@ -573,13 +610,46 @@ jobs:
               raise SystemExit("QEMU HMP did not enumerate the built-in PS/2 mouse")
           issue(f"mouse_set {mouse.group(1)}")
           issue("sendkey a")
+          def move_pointer_to(target_x, target_y, current_x, current_y):
+              dx, dy = target_x - current_x, target_y - current_y
+              while dx or dy:
+                  step_x = max(-60, min(60, dx))
+                  step_y = max(-60, min(60, dy))
+                  issue("mouse_move %d %d" % (step_x, step_y))
+                  dx -= step_x
+                  dy -= step_y
+              return target_x, target_y
+
           issue("mouse_move 45 35")
           issue("mouse_button 1")
           issue("mouse_button 0")
 
-          # Click the Files icon in the rendered HIOS Dock. The boot banner
-          # publishes the exact centre of this hit target for the negotiated GOP.
           serial = Path(serial_path).read_text(errors="replace")
+          control_target = re.search(
+              r"HIOS_INPUT_CONTROL_CENTER_TARGET item_id=50 x=(-?\d+) y=(-?\d+) screen=(\d+)x(\d+)",
+              serial,
+          )
+          if not control_target:
+              raise SystemExit("HIOS did not publish the Control Center hit target")
+          control_x, control_y, width, height = map(int, control_target.groups())
+          current_x, current_y = width // 2 + 45, height // 2 + 35
+
+          # Open/capture the frosted Control Center, then close it again.
+          current_x, current_y = move_pointer_to(
+              control_x, control_y, current_x, current_y
+          )
+          issue("mouse_button 1")
+          issue("mouse_button 0")
+          capture_screen("control-center", control_ppm, control_png)
+          issue("mouse_button 1")
+          issue("mouse_button 0")
+
+          # The left GUI (Meta) key toggles the Launcher.
+          issue("sendkey meta_l")
+          capture_screen("launcher", launcher_ppm, launcher_png)
+          issue("sendkey meta_l")
+
+          # Click the Files icon in the rendered HIOS Dock.
           target = re.search(
               r"HIOS_INPUT_DOCK_TARGET app_id=2 x=(-?\d+) y=(-?\d+) screen=(\d+)x(\d+)",
               serial,
@@ -587,31 +657,29 @@ jobs:
           if not target:
               raise SystemExit("HIOS did not publish the Files Dock hit target")
           target_x, target_y, width, height = map(int, target.groups())
-          current_x, current_y = width // 2 + 45, height // 2 + 35
-          dx, dy = target_x - current_x, target_y - current_y
-          while dx or dy:
-              step_x = max(-60, min(60, dx))
-              step_y = max(-60, min(60, dy))
-              issue(f"mouse_move {step_x} {step_y}")
-              dx -= step_x
-              dy -= step_y
+          current_x, current_y = move_pointer_to(
+              target_x, target_y, current_x, current_y
+          )
           issue("mouse_button 1")
           issue("mouse_button 0")
 
+          if "HIOS_APP_PREVIEW_OPEN app_id=1001 dock_id=2 backend=live-vfs-file-manager" not in Path(serial_path).read_text(errors="replace"):
+              raise SystemExit("QEMU PS/2 click did not open the live VFS File Manager surface")
+          capture_screen("files-window", files_ppm, files_png)
           monitor.close()
           monitor_text = "".join(transcript)
           Path(log_path).write_text(monitor_text)
           if "Error:" in monitor_text:
               raise SystemExit("QEMU HMP rejected a PS/2 mouse/keyboard input command")
-          if "HIOS_APP_PREVIEW_OPEN app_id=1001 dock_id=2 backend=live-vfs-file-manager" not in Path(serial_path).read_text(errors="replace"):
-              raise SystemExit("QEMU PS/2 click did not open the live VFS File Manager surface")
-          print(f"QEMU HMP selected PS/2 Mouse #{mouse.group(1)}, injected keyboard A, pointer motion/left-click, and clicked the Files Dock icon.")
+          print("QEMU HMP selected PS/2 Mouse #%s, captured desktop, Control Center, Launcher and Files." % mouse.group(1))
           PY
 
             input_deadline=$((SECONDS + 5))
             while (( SECONDS < input_deadline )); do
               if grep -Fq 'HIOS_INPUT_KEY_EVENT usage=0x04 pressed=1' "$SERIAL" &&
                  grep -Fq 'HIOS_INPUT_KEY_EVENT usage=0x04 pressed=0' "$SERIAL" &&
+                 grep -Fq 'HIOS_INPUT_KEY_EVENT usage=0xe3 pressed=1' "$SERIAL" &&
+                 grep -Fq 'HIOS_INPUT_KEY_EVENT usage=0xe3 pressed=0' "$SERIAL" &&
                  grep -Fq 'HIOS_INPUT_POINTER_MOTION' "$SERIAL" &&
                  grep -Fq 'HIOS_INPUT_POINTER_BUTTON button=1 pressed=1' "$SERIAL" &&
                  grep -Fq 'HIOS_INPUT_POINTER_BUTTON button=1 pressed=0' "$SERIAL"; then
@@ -628,6 +696,9 @@ jobs:
               'capabilities=0x00000001' \
               'HIOS_INPUT_KEY_EVENT usage=0x04 pressed=1' \
               'HIOS_INPUT_KEY_EVENT usage=0x04 pressed=0' \
+              'HIOS_INPUT_KEY_EVENT usage=0xe3 pressed=1' \
+              'HIOS_INPUT_KEY_EVENT usage=0xe3 pressed=0' \
+              'HIOS_INPUT_CONTROL_CENTER_TARGET item_id=50' \
               'HIOS_INPUT_POINTER_MOTION' \
               'HIOS_INPUT_POINTER_BUTTON button=1 pressed=1' \
               'HIOS_INPUT_POINTER_BUTTON button=1 pressed=0' \

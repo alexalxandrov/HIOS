@@ -64,6 +64,32 @@ int main(void)
   hios_gfx_glyph_t invalid_glyphs[2]={glyphs[1],glyphs[0]};
   hios_gfx_font_t invalid_font={invalid_glyphs,2u,5u};
   CHECK(hios_gfx_draw_glyph(&glyph_surface,&invalid_font,65u,0,3,0xffffffffu)==HIOS_GFX_INVALID_FONT);
+
+  /* The shared font path also accepts grayscale A8 coverage glyphs. */
+  uint32_t a8_pixels[8u * 8u];
+  for (size_t i = 0u; i < 8u * 8u; ++i)
+      a8_pixels[i] = UINT32_C(0xff000000);
+  const uint8_t a8_coverage[3] = { 0u, 128u, 255u };
+  hios_gfx_glyph_t a8_glyph = {
+      65u, 3u, 1u, (uint16_t)(3u | HIOS_GFX_GLYPH_STRIDE_A8),
+      4u, 0, 1, a8_coverage, sizeof(a8_coverage)
+  };
+  hios_gfx_font_t a8_font = { &a8_glyph, 1u, 3u };
+  hios_gfx_surface_t a8_surface;
+  CHECK(hios_gfx_surface_init(
+        &a8_surface, 8u, 8u, 8u, 1u, a8_pixels,
+        sizeof(a8_pixels)) == HIOS_GFX_OK);
+  CHECK(hios_gfx_draw_glyph(
+        &a8_surface, &a8_font, 65u, 1, 1, UINT32_C(0xffffffff)) ==
+        HIOS_GFX_OK);
+  CHECK(a8_pixels[1] == UINT32_C(0xff000000));
+  CHECK(a8_pixels[2] == UINT32_C(0xff808080));
+  CHECK(a8_pixels[3] == UINT32_C(0xffffffff));
+  uint32_t a8_text[] = { 65u };
+  CHECK(hios_gfx_draw_text(
+        &a8_surface, &a8_font, a8_text, 1u, 1, 1,
+        UINT32_C(0xffffffff), &final_x, &final_y) == HIOS_GFX_OK);
+  CHECK(final_x == 5 && final_y == 1);
  }
 
  {

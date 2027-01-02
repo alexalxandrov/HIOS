@@ -22,6 +22,7 @@
 #include "hios_gfx_desktop_shell.h"
 #include "hios_gfx_damage.h"
 #include "hios_gfx_launcher.h"
+#include "hios_gfx_font_inter.h"
 #include "hios_gfx_menu_controller.h"
 #include "hios_gfx_menu_popover.h"
 #include "hios_gfx_scene.h"
@@ -41,58 +42,6 @@
 /* Render directly into the one GOP mapping; no full-screen BSS staging copies. */
 static _Alignas(16) uint8_t render_workspace[HIOS_DESKTOP_BOOT_WORKSPACE_BYTES];
 
-#define HIOS_DESKTOP_BOOT_GLYPH_COUNT 43u
-
-static const uint8_t glyph_rows_5x7[HIOS_DESKTOP_BOOT_GLYPH_COUNT][7] = {
-    {0x00,0x00,0x00,0x00,0x00,0x00,0x00}, /* space */
-    {0x0e,0x11,0x11,0x1f,0x11,0x11,0x11}, /* A */
-    {0x1e,0x11,0x11,0x1e,0x11,0x11,0x1e}, /* B */
-    {0x0f,0x10,0x10,0x10,0x10,0x10,0x0f}, /* C */
-    {0x1e,0x11,0x11,0x11,0x11,0x11,0x1e}, /* D */
-    {0x1f,0x10,0x10,0x1e,0x10,0x10,0x1f}, /* E */
-    {0x1f,0x10,0x10,0x1e,0x10,0x10,0x10}, /* F */
-    {0x0f,0x10,0x10,0x17,0x11,0x11,0x0f}, /* G */
-    {0x11,0x11,0x11,0x1f,0x11,0x11,0x11}, /* H */
-    {0x1f,0x04,0x04,0x04,0x04,0x04,0x1f}, /* I */
-    {0x07,0x02,0x02,0x02,0x12,0x12,0x0c}, /* J */
-    {0x11,0x12,0x14,0x18,0x14,0x12,0x11}, /* K */
-    {0x10,0x10,0x10,0x10,0x10,0x10,0x1f}, /* L */
-    {0x11,0x1b,0x15,0x15,0x11,0x11,0x11}, /* M */
-    {0x11,0x19,0x19,0x15,0x13,0x13,0x11}, /* N */
-    {0x0e,0x11,0x11,0x11,0x11,0x11,0x0e}, /* O */
-    {0x1e,0x11,0x11,0x1e,0x10,0x10,0x10}, /* P */
-    {0x0e,0x11,0x11,0x11,0x15,0x12,0x0d}, /* Q */
-    {0x1e,0x11,0x11,0x1e,0x14,0x12,0x11}, /* R */
-    {0x0f,0x10,0x10,0x0e,0x01,0x01,0x1e}, /* S */
-    {0x1f,0x04,0x04,0x04,0x04,0x04,0x04}, /* T */
-    {0x11,0x11,0x11,0x11,0x11,0x11,0x0e}, /* U */
-    {0x11,0x11,0x11,0x11,0x11,0x0a,0x04}, /* V */
-    {0x11,0x11,0x11,0x15,0x15,0x15,0x0a}, /* W */
-    {0x11,0x11,0x0a,0x04,0x0a,0x11,0x11}, /* X */
-    {0x11,0x11,0x0a,0x04,0x04,0x04,0x04}, /* Y */
-    {0x1f,0x01,0x02,0x04,0x08,0x10,0x1f}, /* Z */
-    {0x0e,0x11,0x13,0x15,0x19,0x11,0x0e}, /* 0 */
-    {0x04,0x0c,0x04,0x04,0x04,0x04,0x0e}, /* 1 */
-    {0x0e,0x11,0x01,0x02,0x04,0x08,0x1f}, /* 2 */
-    {0x1e,0x01,0x01,0x0e,0x01,0x01,0x1e}, /* 3 */
-    {0x02,0x06,0x0a,0x12,0x1f,0x02,0x02}, /* 4 */
-    {0x1f,0x10,0x10,0x1e,0x01,0x01,0x1e}, /* 5 */
-    {0x0e,0x10,0x10,0x1e,0x11,0x11,0x0e}, /* 6 */
-    {0x1f,0x01,0x02,0x04,0x08,0x08,0x08}, /* 7 */
-    {0x0e,0x11,0x11,0x0e,0x11,0x11,0x0e}, /* 8 */
-    {0x0e,0x11,0x11,0x0f,0x01,0x01,0x0e}, /* 9 */
-    {0x01,0x02,0x02,0x04,0x08,0x08,0x10}, /* / */
-    {0x00,0x04,0x04,0x00,0x04,0x04,0x00}, /* : */
-    {0x00,0x00,0x00,0x00,0x00,0x0c,0x0c}, /* . */
-    {0x00,0x00,0x00,0x1f,0x00,0x00,0x00}, /* - */
-    {0x00,0x00,0x00,0x00,0x00,0x00,0x1f}, /* _ */
-    {0x0e,0x11,0x01,0x02,0x04,0x00,0x04}  /* ? fallback */
-};
-
-/* The gfx font keeps its original sorted A-Z/space glyph contract.
- * draw_scaled_text uses the separate extended glyph_rows_5x7 table above. */
-static uint8_t glyph_bitmaps[27][7];
-static hios_gfx_glyph_t glyphs[27];
 static hios_gfx_font_t boot_font;
 static bool boot_font_ready;
 
@@ -154,10 +103,10 @@ static int restore_dock_underlay(void);
 static uint32_t count_chromatic_scanout_samples(void);
 
 
-/* The boot preview uses the documented opaque dark fallback: geometry and
- * palette stay coherent while live blur is disabled. The 256 KiB scratch ceiling
- * is chosen so root BSS leaves the initial-task stack/child-VSpace guard region
- * untouched; the regular desktop retains its independent live-blur profiles. */
+/* The boot preview uses selective CPU Liquid Glass: 4 px menubar and
+ * titlebar blur, 6 px popover, Control Center and Launcher blur, and a stronger
+ * 8 px Dock. Streaming blur reuses a bounded row ring, so all surfaces share
+ * the 256 KiB workspace without increasing root BSS or reducing stack guards. */
 static hios_gfx_glass_style_t boot_panel_glass;
 static hios_gfx_glass_style_t boot_menubar_glass;
 static hios_gfx_glass_style_t boot_dock_glass;
@@ -220,82 +169,93 @@ static size_t text_length(const char *text)
     return length;
 }
 
-static bool ascii_text_valid(const char *text)
+static bool font_codepoint_supported(uint32_t codepoint)
 {
-    if (text == NULL) return false;
-    for (size_t i = 0u; text[i] != '\0'; ++i)
-        if (text[i] != ' ' && (text[i] < 'A' || text[i] > 'Z'))
-            return false;
-    return true;
+    if (codepoint >= 0x20u && codepoint <= 0x7eu) return true;
+    if ((codepoint >= 0x410u && codepoint <= 0x44fu) ||
+        codepoint == 0x401u || codepoint == 0x451u)
+        return true;
+    switch (codepoint) {
+    case 0x2013u: case 0x2014u: case 0x2018u: case 0x2019u:
+    case 0x201cu: case 0x201du: case 0x2026u: case 0x2022u:
+    case 0x20bdu:
+        return true;
+    default:
+        return false;
+    }
 }
 
 static int copy_codepoints(
     uint32_t *destination, size_t capacity,
     const char *text, size_t *length_out)
 {
-    if (destination == NULL || length_out == NULL ||
-        !ascii_text_valid(text))
+    if (destination == NULL || length_out == NULL || text == NULL)
         return -1;
-    const size_t length = text_length(text);
-    if (length == 0u || length > capacity) return -1;
-    for (size_t i = 0u; i < length; ++i)
-        destination[i] = (uint32_t)(uint8_t)text[i];
-    *length_out = length;
-    return 0;
+    size_t count = 0u;
+    size_t offset = 0u;
+    const size_t bytes = text_length(text);
+    if (bytes == 0u || bytes > 112u) return -1;
+    while (offset < bytes) {
+        const uint8_t lead = (uint8_t)text[offset++];
+        uint32_t codepoint;
+        uint32_t continuation_count;
+        if (lead < 0x80u) {
+            codepoint = lead;
+            continuation_count = 0u;
+        } else if ((lead & 0xe0u) == 0xc0u) {
+            codepoint = lead & 0x1fu;
+            continuation_count = 1u;
+        } else if ((lead & 0xf0u) == 0xe0u) {
+            codepoint = lead & 0x0fu;
+            continuation_count = 2u;
+        } else if ((lead & 0xf8u) == 0xf0u) {
+            codepoint = lead & 0x07u;
+            continuation_count = 3u;
+        } else {
+            codepoint = (uint32_t)'?';
+            continuation_count = 0u;
+        }
+        bool valid = true;
+        if (offset + continuation_count > bytes) valid = false;
+        for (uint32_t i = 0u; valid && i < continuation_count; ++i) {
+            const uint8_t next = (uint8_t)text[offset++];
+            if ((next & 0xc0u) != 0x80u) {
+                valid = false;
+                break;
+            }
+            codepoint = (codepoint << 6) | (next & 0x3fu);
+        }
+        if ((continuation_count == 1u && codepoint < 0x80u) ||
+            (continuation_count == 2u && codepoint < 0x800u) ||
+            (continuation_count == 3u && codepoint < 0x10000u) ||
+            codepoint > 0x10ffffu ||
+            (codepoint >= 0xd800u && codepoint <= 0xdfffu))
+            valid = false;
+        if (!valid) codepoint = (uint32_t)'?';
+        if (codepoint < 0x20u || codepoint == 0x7fu ||
+            !font_codepoint_supported(codepoint))
+            codepoint = (uint32_t)'?';
+        if (count >= capacity) return -1;
+        destination[count++] = codepoint;
+    }
+    *length_out = count;
+    return count == 0u ? -1 : 0;
 }
 
 static int initialize_font(void)
 {
     if (boot_font_ready) return 0;
-    for (uint32_t i = 0u; i < 27u; ++i) {
-        for (uint32_t row = 0u; row < 7u; ++row)
-            glyph_bitmaps[i][row] = (uint8_t)(glyph_rows_5x7[i][row] << 3);
-        glyphs[i] = (hios_gfx_glyph_t) {
-            .codepoint = i == 0u ? 32u : 64u + i,
-            .width = 5u,
-            .height = 7u,
-            .stride_bytes = 1u,
-            .advance = 6u,
-            .bearing_x = 0,
-            .bearing_y = 7,
-            .bitmap = glyph_bitmaps[i],
-            .bitmap_bytes = sizeof(glyph_bitmaps[i])
-        };
-    }
-    boot_font = (hios_gfx_font_t) {
-        .glyphs = glyphs,
-        .glyph_count = 27u,
-        .line_height = 9u
-    };
+    boot_font = HIOS_GFX_FONT_INTER_UI;
     boot_font_ready = true;
     return 0;
-}
-
-static int glyph_index(char character)
-{
-    if (character == ' ') return 0;
-    if (character >= 'a' && character <= 'z')
-        character = (char)(character - 'a' + 'A');
-    if (character >= 'A' && character <= 'Z')
-        return (int)(character - 'A') + 1;
-    if (character >= '0' && character <= '9')
-        return (int)(character - '0') + 27;
-    switch (character) {
-    case '/': return 37;
-    case ':': return 38;
-    case '.': return 39;
-    case '-': return 40;
-    case '_': return 41;
-    default: return 42;
-    }
 }
 
 static bool render_text_valid(const char *text)
 {
     if (text == NULL) return false;
     /*
-     * Text is bounded before drawing. Unsupported bytes are rendered through
-     * the fallback glyph in glyph_index(), so UTF-8 names cannot abort Stage 1.
+     * Text is bounded before decoding. Unsupported or malformed UTF-8 sequences
+     * are mapped to the font's question-mark glyph by copy_codepoints().
      */
     for (size_t i = 0u; text[i] != '\0'; ++i) {
         if (i >= 112u) return false;
@@ -308,29 +268,29 @@ static int draw_scaled_text(
     int32_t x, int32_t top, uint32_t scale, uint32_t color)
 {
     if (surface == NULL || text == NULL || scale == 0u ||
-        scale > 4u || !render_text_valid(text))
+        scale > 4u || !render_text_valid(text) || initialize_font() != 0)
         return -1;
-    int64_t pen_x = x;
-    for (size_t i = 0u; text[i] != '\0'; ++i) {
-        const int index = glyph_index(text[i]);
-        for (uint32_t gy = 0u; gy < 7u; ++gy) {
-            const uint8_t bits = glyph_rows_5x7[index][gy];
-            for (uint32_t gx = 0u; gx < 5u; ++gx) {
-                if ((bits & (uint8_t)(1u << (4u - gx))) == 0u) continue;
-                const int64_t px = pen_x + (int64_t)gx * scale;
-                const int64_t py = (int64_t)top + (int64_t)gy * scale;
-                if (px < INT32_MIN || px > INT32_MAX ||
-                    py < INT32_MIN || py > INT32_MAX)
-                    return -1;
-                const hios_gfx_status_t status = hios_gfx_fill_rect(
-                    surface, (int32_t)px, (int32_t)py,
-                    (int32_t)scale, (int32_t)scale, color);
-                if (status != HIOS_GFX_OK) return -1;
-            }
-        }
-        pen_x += (int64_t)6u * scale;
-        if (pen_x > INT32_MAX) return -1;
-    }
+    uint32_t codepoints[112];
+    size_t count = 0u;
+    if (copy_codepoints(codepoints, 112u, text, &count) != 0)
+        return desktop_boot_fail("text_utf8_decode", -1);
+
+    const bool display_face = scale >= 3u;
+    const hios_gfx_font_t *font = display_face
+        ? &HIOS_GFX_FONT_INTER_DISPLAY : &HIOS_GFX_FONT_INTER_UI;
+    const int32_t baseline_offset = display_face
+        ? (int32_t)HIOS_GFX_FONT_INTER_DISPLAY_BASELINE
+        : (int32_t)HIOS_GFX_FONT_INTER_UI_BASELINE;
+    const int64_t baseline = (int64_t)top + baseline_offset;
+    if (baseline < INT32_MIN || baseline > INT32_MAX)
+        return desktop_boot_fail("text_baseline", -1);
+    int32_t final_x = 0;
+    int32_t final_baseline_y = 0;
+    const hios_gfx_status_t status = hios_gfx_draw_text(
+        surface, font, codepoints, count, x, (int32_t)baseline,
+        color, &final_x, &final_baseline_y);
+    if (status != HIOS_GFX_OK)
+        return desktop_boot_fail("text_renderer", (int)status);
     return 0;
 }
 
@@ -340,32 +300,32 @@ static int initialize_boot_styles(void)
     boot_panel_glass.blur_radius = 0u;
 
     boot_menubar_glass = *HIOS_GFX_MENUBAR_DARK.background;
-    boot_menubar_glass.blur_radius = 0u;
+    boot_menubar_glass.blur_radius = 4u;
     boot_menubar_style = HIOS_GFX_MENUBAR_DARK;
     boot_menubar_style.background = &boot_menubar_glass;
 
     boot_dock_glass = *HIOS_GFX_DOCK_DARK.panel;
-    boot_dock_glass.blur_radius = 0u;
+    boot_dock_glass.blur_radius = 8u;
     boot_dock_style = HIOS_GFX_DOCK_DARK;
     boot_dock_style.panel = &boot_dock_glass;
 
     boot_control_center_glass = *HIOS_GFX_CONTROL_CENTER_DARK.background;
-    boot_control_center_glass.blur_radius = 0u;
+    boot_control_center_glass.blur_radius = 6u;
     boot_control_center_style = HIOS_GFX_CONTROL_CENTER_DARK;
     boot_control_center_style.background = &boot_control_center_glass;
 
     boot_popover_glass = *HIOS_GFX_MENU_POPOVER_DARK.background;
-    boot_popover_glass.blur_radius = 0u;
+    boot_popover_glass.blur_radius = 6u;
     boot_popover_style = HIOS_GFX_MENU_POPOVER_DARK;
     boot_popover_style.background = &boot_popover_glass;
 
     boot_launcher_glass = *HIOS_GFX_LAUNCHER_DARK.background;
-    boot_launcher_glass.blur_radius = 0u;
+    boot_launcher_glass.blur_radius = 6u;
     boot_launcher_style = HIOS_GFX_LAUNCHER_DARK;
     boot_launcher_style.background = &boot_launcher_glass;
 
     boot_window_glass = *HIOS_GFX_WINDOW_CHROME_DARK.glass;
-    boot_window_glass.blur_radius = 0u;
+    boot_window_glass.blur_radius = 4u;
     boot_window_style = HIOS_GFX_WINDOW_CHROME_DARK;
     boot_window_style.glass = &boot_window_glass;
     return 0;
@@ -395,6 +355,13 @@ static int initialize_menu_and_shell(void)
     bar_config.status_count = 1u;
     bar_config.status[0].item_id = 50u;
     bar_config.status[0].icon_kind = HIOS_GFX_MENUBAR_ICON_CONTROL_CENTER;
+    size_t status_label_length = 0u;
+    if (copy_codepoints(
+            bar_config.status[0].label,
+            HIOS_GFX_MENUBAR_STATUS_CODEPOINTS,
+            "09:41", &status_label_length) != 0)
+        return -1;
+    bar_config.status[0].label_length = (uint16_t)status_label_length;
 
     if (hios_gfx_menubar_init(&menubar, &bar_config) != HIOS_GFX_OK)
         return -1;
@@ -779,6 +746,17 @@ static int boot_glass_workspace_is_unused(void)
 
 static int capture_dock_underlay(void)
 {
+    /*
+     * With live Dock blur, the shared scratch area belongs to the blur pass.
+     * The Dock is below the window drag safe-area, so its clean underlay can be
+     * reconstructed from the wallpaper for each hover change without keeping a
+     * second framebuffer-sized BSS backup.
+     */
+    if (boot_dock_glass.blur_radius != 0u) {
+        dock_underlay_valid = 0;
+        return 0;
+    }
+
     hios_gfx_dock_layout_t layout;
     if (!boot_glass_workspace_is_unused() ||
         hios_gfx_dock_layout(&dock, &boot_dock_style,
@@ -974,6 +952,21 @@ int hios_desktop_boot_render(
         &boot_dock_layout);
     if (gfx_status != HIOS_GFX_OK || boot_dock_layout.count < 2u)
         return desktop_boot_fail("dock_input_layout", (int)gfx_status);
+
+    hios_gfx_menubar_layout_t boot_menubar_layout;
+    gfx_status = hios_gfx_menubar_layout(
+        &menubar, &boot_menubar_style, &boot_font,
+        mode->width, mode->height, &boot_menubar_layout);
+    if (gfx_status != HIOS_GFX_OK || boot_menubar_layout.status_count == 0u)
+        return desktop_boot_fail("menubar_input_layout", (int)gfx_status);
+    printf("HIOS_INPUT_CONTROL_CENTER_TARGET item_id=%u x=%d y=%d screen=%ux%u\n",
+           boot_menubar_layout.status[0].id,
+           boot_menubar_layout.status[0].x +
+               boot_menubar_layout.status[0].width / 2,
+           boot_menubar_layout.status[0].y +
+               boot_menubar_layout.status[0].height / 2,
+           (unsigned)mode->width, (unsigned)mode->height);
+
     if (capture_dock_underlay() != 0)
         return desktop_boot_fail("dock_underlay_capture", -1);
     gfx_status = hios_gfx_desktop_shell_render(
@@ -1152,6 +1145,41 @@ static int redraw_desktop(void)
 static int redraw_dock_hover(void)
 {
     if (!boot_desktop_ready) return -1;
+
+    if (boot_dock_glass.blur_radius != 0u) {
+        if (launcher.open != 0u) return redraw_desktop();
+        hios_gfx_dock_layout_t layout;
+        if (hios_gfx_dock_layout(
+                &dock, &boot_dock_style,
+                screen_surface.width, screen_surface.height,
+                &layout) != HIOS_GFX_OK ||
+            layout.width <= 0 || layout.height <= 0)
+            return redraw_desktop();
+
+        pointer_restore();
+        hios_gfx_status_t wallpaper_status =
+            hios_gfx_wallpaper_render_region(
+                &screen_surface, &HIOS_GFX_WALLPAPER_DARK,
+                (uint32_t)layout.x, (uint32_t)layout.y,
+                (uint32_t)layout.width, (uint32_t)layout.height);
+        if (wallpaper_status != HIOS_GFX_OK)
+            return desktop_boot_fail(
+                "dock_glass_underlay", (int)wallpaper_status);
+        const hios_gfx_status_t dock_status = hios_gfx_dock_render(
+            &screen_surface, &dock, &boot_dock_style,
+            render_workspace, sizeof(render_workspace));
+        if (dock_status != HIOS_GFX_OK)
+            return desktop_boot_fail("dock_glass_partial_render", (int)dock_status);
+        if (pack_surface_region_for_scanout(
+                &screen_surface, boot_display_mode.pixel_format,
+                (uint32_t)layout.x, (uint32_t)layout.y,
+                (uint32_t)layout.width, (uint32_t)layout.height) != 0)
+            return desktop_boot_fail("dock_glass_pixel_format", -1);
+        ++partial_dock_redraw_count;
+        pointer_draw();
+        return 0;
+    }
+
     if (!dock_underlay_valid) return redraw_desktop();
     pointer_restore();
     if (restore_dock_underlay() != 0)
