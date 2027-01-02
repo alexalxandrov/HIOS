@@ -725,8 +725,10 @@ static hios_gfx_status_t font_validate(const hios_gfx_font_t *font)
             return HIOS_GFX_INVALID_FONT;
         previous = glyph->codepoint;
 
-        if (glyph->format > HIOS_GFX_GLYPH_FORMAT_A8)
-            return HIOS_GFX_INVALID_FONT;
+        const int is_a8 =
+            (glyph->stride_bytes & HIOS_GFX_GLYPH_STRIDE_A8) != 0u;
+        const uint32_t stride =
+            glyph->stride_bytes & HIOS_GFX_GLYPH_STRIDE_MASK;
         if (glyph->width == 0u || glyph->height == 0u) {
             if (glyph->width != 0u || glyph->height != 0u ||
                 glyph->stride_bytes != 0u || glyph->bitmap != 0 ||
@@ -734,16 +736,14 @@ static hios_gfx_status_t font_validate(const hios_gfx_font_t *font)
                 return HIOS_GFX_INVALID_FONT;
             continue;
         }
-        const uint32_t minimum_stride =
-            glyph->format == HIOS_GFX_GLYPH_FORMAT_A8
-                ? (uint32_t)glyph->width
-                : ((uint32_t)glyph->width + 7u) / 8u;
-        const uint32_t maximum_stride =
-            glyph->format == HIOS_GFX_GLYPH_FORMAT_A8 ? 256u : 32u;
-        if (glyph->bitmap == 0 || glyph->stride_bytes < minimum_stride ||
-            glyph->stride_bytes > maximum_stride)
+        const uint32_t minimum_stride = is_a8
+            ? (uint32_t)glyph->width
+            : ((uint32_t)glyph->width + 7u) / 8u;
+        const uint32_t maximum_stride = is_a8 ? 256u : 32u;
+        if (glyph->bitmap == 0 || stride < minimum_stride ||
+            stride > maximum_stride)
             return HIOS_GFX_INVALID_FONT;
-        const size_t required = (size_t)glyph->stride_bytes * glyph->height;
+        const size_t required = (size_t)stride * glyph->height;
         if (required > glyph->bitmap_bytes || required > 8192u)
             return HIOS_GFX_INVALID_FONT;
     }
@@ -786,17 +786,21 @@ hios_gfx_status_t hios_gfx_draw_glyph(hios_gfx_surface_t *surface,
                               glyph->bitmap, glyph->bitmap_bytes))
         return HIOS_GFX_BAD_ARGUMENT;
 
+    const int is_a8 =
+        (glyph->stride_bytes & HIOS_GFX_GLYPH_STRIDE_A8) != 0u;
+    const uint32_t stride =
+        glyph->stride_bytes & HIOS_GFX_GLYPH_STRIDE_MASK;
     const int64_t left = (int64_t)pen_x + glyph->bearing_x;
     const int64_t top = (int64_t)baseline_y - glyph->bearing_y;
     for (int64_t gy = 0; gy < glyph->height; ++gy) {
         const int64_t dy = top + gy;
         if (dy < 0 || dy >= surface->height) continue;
-        const uint8_t *row = glyph->bitmap + (size_t)gy * glyph->stride_bytes;
+        const uint8_t *row = glyph->bitmap + (size_t)gy * stride;
         uint32_t *destination = surface->pixels + (size_t)dy * surface->stride_pixels;
         for (int64_t gx = 0; gx < glyph->width; ++gx) {
             const int64_t dx = left + gx;
             if (dx < 0 || dx >= surface->width) continue;
-            if (glyph->format == HIOS_GFX_GLYPH_FORMAT_A8) {
+            if (is_a8) {
                 const uint32_t coverage = row[gx];
                 if (coverage == 0u) continue;
                 const uint32_t alpha =
