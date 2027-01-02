@@ -585,19 +585,22 @@ jobs:
               transcript.append(drain())
               time.sleep(0.15)
 
+          def capture_screen(label, ppm_path, png_path):
+              issue("screendump " + str(ppm_path))
+              deadline = time.monotonic() + 8.0
+              while time.monotonic() < deadline:
+                  if ppm_path.is_file() and ppm_path.stat().st_size > 1024:
+                      break
+                  time.sleep(0.1)
+              if not ppm_path.is_file() or ppm_path.stat().st_size <= 1024:
+                  raise SystemExit("QEMU HMP did not capture HIOS " + label)
+              with Image.open(ppm_path) as image:
+                  size = image.size
+                  image.convert("RGB").save(png_path, format="PNG")
+              print("HIOS_OVMF_%s_SCREENSHOT size=%dx%d" % (label.upper(), size[0], size[1]))
+
           # Capture the actual GOP desktop after Stage 1 rendered, before input.
-          issue("screendump " + str(desktop_ppm))
-          deadline = time.monotonic() + 8.0
-          while time.monotonic() < deadline:
-              if desktop_ppm.is_file() and desktop_ppm.stat().st_size > 1024:
-                  break
-              time.sleep(0.1)
-          if not desktop_ppm.is_file() or desktop_ppm.stat().st_size <= 1024:
-              raise SystemExit("QEMU HMP did not capture the HIOS GOP desktop")
-          with Image.open(desktop_ppm) as image:
-              desktop_size = image.size
-              image.convert("RGB").save(desktop_png, format="PNG")
-          print("HIOS_OVMF_DESKTOP_SCREENSHOT size=%dx%d" % desktop_size)
+          capture_screen("desktop", desktop_ppm, desktop_png)
 
           issue("info mice")
           monitor_text = "".join(transcript)
