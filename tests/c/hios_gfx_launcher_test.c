@@ -159,6 +159,17 @@ int main(void)
     CHECK(pixels[(layout.y + 2) * 640u + layout.x + layout.width / 2] !=
           UINT32_C(0xff080b10));
     CHECK(pixels[0] == UINT32_C(0xff080b10));
+    size_t search_detail_pixels = 0u;
+    for (int32_t y = layout.search_y;
+         y < layout.search_y + layout.search_height; ++y) {
+        for (int32_t x = layout.search_x;
+             x < layout.search_x + layout.search_width; ++x) {
+            if (pixels[(size_t)y * 640u + (size_t)x] ==
+                HIOS_GFX_LAUNCHER_DARK.detail_color)
+                ++search_detail_pixels;
+        }
+    }
+    CHECK(search_detail_pixels > 0u);
 
     const uint32_t no_match[] = { 0x007au };
     CHECK(hios_gfx_launcher_set_query(&launcher, no_match, 1u) == HIOS_GFX_OK);

@@ -102,22 +102,16 @@ int main(void)
         &surface, layout.x, layout.y, layout.width, layout.height,
         HIOS_GFX_DOCK_DARK.panel->blur_radius);
     CHECK(required > 0u && required < sizeof(workspace));
-    const size_t vector_workspace =
-        hios_gfx_path_workspace_bytes(16u);
-    CHECK(vector_workspace > 0u && vector_workspace < sizeof(workspace));
-
-    /* Vector artwork still needs bounded scratch when backdrop blur is off. */
+    /*
+     * Shared vector glyphs use bounded stack-local scratch. With backdrop
+     * blur disabled, the Dock must render without a caller workspace.
+     */
     hios_gfx_dock_style_t opaque_style = HIOS_GFX_DOCK_DARK;
     hios_gfx_glass_style_t opaque_panel = *HIOS_GFX_DOCK_DARK.panel;
     opaque_panel.blur_radius = 0u;
     opaque_style.panel = &opaque_panel;
     CHECK(hios_gfx_dock_render(
-          &surface, &dock, &opaque_style, NULL, 0u) ==
-          HIOS_GFX_BUFFER_TOO_SMALL);
-    CHECK(hios_gfx_dock_render(
-          &surface, &dock, &opaque_style,
-          workspace, vector_workspace - 1u) ==
-          HIOS_GFX_BUFFER_TOO_SMALL);
+          &surface, &dock, &opaque_style, NULL, 0u) == HIOS_GFX_OK);
 
     uint32_t before[320u * 240u];
     memcpy(before, pixels, sizeof(pixels));
