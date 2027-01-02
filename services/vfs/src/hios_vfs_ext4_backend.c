@@ -62,7 +62,14 @@ hios_vfs_status_t hios_vfs_ext4_backend_init(
     if (backend == NULL || volume == NULL || workspace == NULL ||
         ranges_overlap(backend, sizeof(*backend), volume, sizeof(*volume)) ||
         ranges_overlap(backend, sizeof(*backend), workspace, workspace_bytes) ||
-        ranges_overlap(volume, sizeof(*volume), workspace, workspace_bytes))
+        ranges_overlap(volume, sizeof(*volume), workspace, workspace_bytes) ||
+        (volume->device != NULL &&
+         (ranges_overlap(backend, sizeof(*backend), volume->device,
+                         sizeof(*volume->device)) ||
+          ranges_overlap(volume, sizeof(*volume), volume->device,
+                         sizeof(*volume->device)) ||
+          ranges_overlap(workspace, workspace_bytes, volume->device,
+                         sizeof(*volume->device)))))
         return HIOS_VFS_BAD_ARGUMENT;
 
     if (volume->magic != UINT32_C(0x48344556) ||
@@ -674,6 +681,11 @@ hios_vfs_status_t hios_vfs_ext4_backend_init_rw(
         candidate_entries == NULL || verified_entries == NULL ||
         replacement_buffer == NULL ||
         ranges_overlap(backend, sizeof(*backend), volume, sizeof(*volume)) ||
+        (volume->device != NULL &&
+         (ranges_overlap(backend, sizeof(*backend), volume->device,
+                         sizeof(*volume->device)) ||
+          ranges_overlap(volume, sizeof(*volume), volume->device,
+                         sizeof(*volume->device)))) ||
         ranges_overlap(backend, sizeof(*backend), journal_reader,
                        sizeof(*journal_reader)) ||
         ranges_overlap(backend, sizeof(*backend), read_workspace,
@@ -690,6 +702,7 @@ hios_vfs_status_t hios_vfs_ext4_backend_init_rw(
      * Every writable workspace and manifest is private and pairwise disjoint. */
     const struct { const void *pointer; size_t bytes; } private_ranges[] = {
         { volume, sizeof(*volume) },
+        { volume->device, volume->device != NULL ? sizeof(*volume->device) : 0u },
         { journal_reader, sizeof(*journal_reader) },
         { write_workspace, write_workspace_bytes },
         { candidate_entries, plan_bytes },
