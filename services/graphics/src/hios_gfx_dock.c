@@ -524,6 +524,7 @@ hios_gfx_status_t hios_gfx_dock_render(
     const hios_gfx_dock_style_t *style,
     void *workspace, size_t workspace_bytes)
 {
+    int64_t icon_workspace[HIOS_GFX_MAX_PATH_POINTS];
     if (surface == NULL || surface->pixels == NULL ||
         ranges_overlap(surface, sizeof(*surface), dock, sizeof(*dock)) ||
         ranges_overlap(surface, sizeof(*surface), style, sizeof(*style)))
@@ -605,7 +606,8 @@ hios_gfx_status_t hios_gfx_dock_render(
 
         status = draw_icon(
             surface, x, y, layout.icon_size,
-            item->icon_kind, item->glyph_color);
+            item->icon_kind, item->glyph_color, item->tile_color,
+            icon_workspace, sizeof(icon_workspace));
         if (status != HIOS_GFX_OK) return status;
 
         if ((item->flags & HIOS_GFX_DOCK_ITEM_RUNNING) != 0u) {
@@ -647,7 +649,8 @@ hios_gfx_status_t hios_gfx_dock_render(
             if (status != HIOS_GFX_OK) return status;
             status = draw_icon(
                 surface, hover_x, hover_y, hover_size,
-                item->icon_kind, item->glyph_color);
+                item->icon_kind, item->glyph_color, item->tile_color,
+                icon_workspace, sizeof(icon_workspace));
             if (status != HIOS_GFX_OK) return status;
             if ((item->flags & HIOS_GFX_DOCK_ITEM_RUNNING) != 0u) {
                 const int32_t indicator_x = hover_x +
