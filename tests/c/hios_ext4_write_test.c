@@ -39,7 +39,11 @@ static int memory_read(void *context,uint64_t lba,uint32_t count,
     uint8_t *storage=context;
     if(storage==NULL||destination==NULL||count==0u||
        lba>=DEVICE_BLOCKS||(uint64_t)count>DEVICE_BLOCKS-lba||
-       bytes!=(size_t)count*DEVICE_BLOCK_SIZE)return -1;
+       bytes!=(size_t)count*DEVICE_BLOCK_SIZE) {
+        fprintf(stderr, "HIOS_EXT4_TEST_MEMORY_READ_REJECT lba=%llu count=%u bytes=%zu\\n",
+                (unsigned long long)lba, count, bytes);
+        return -1;
+    }
     memcpy(destination,storage+(size_t)lba*DEVICE_BLOCK_SIZE,bytes);
     return 0;
 }
@@ -47,8 +51,11 @@ static int memory_write(void *context,uint32_t block,
                         const void *source,size_t bytes)
 {
     test_io_t *io=context;
-    if(io==NULL||source==NULL||block>=FS_BLOCKS||bytes!=FS_BLOCK_SIZE)
+    if(io==NULL||source==NULL||block>=FS_BLOCKS||bytes!=FS_BLOCK_SIZE) {
+        fprintf(stderr, "HIOS_EXT4_TEST_MEMORY_WRITE_REJECT block=%u bytes=%zu\\n",
+                block, bytes);
         return -1;
+    }
     ++io->writes;
     if(io->fail_write_call==io->writes)return -1;
     const size_t offset=(size_t)PARTITION_START*DEVICE_BLOCK_SIZE+
@@ -66,7 +73,11 @@ static int memory_flush(void *context)
     if(io==NULL)return -1;
     ++io->flushes;
     if(io->fail_flush_call==io->flushes)return -1;
-    if(active_image_bytes==0u||active_image_bytes>sizeof(disk))return -1;
+    if(active_image_bytes==0u||active_image_bytes>sizeof(disk)) {
+        fprintf(stderr, "HIOS_EXT4_TEST_MEMORY_FLUSH_REJECT active_bytes=%zu\\n",
+                active_image_bytes);
+        return -1;
+    }
     memcpy(durable_disk,disk,active_image_bytes);
     return 0;
 }
