@@ -341,7 +341,7 @@ hios_gfx_status_t hios_gfx_icon_render_layered(
         { 27, 13 }, { 25, 10 }
     };
     static const hios_gfx_icon_point_t trash_glint[] = {
-        { 14, 15 }, { 42, 15 }, { 40, 17 }, { 15, 17 }
+        { 15, 14 }, { 41, 14 }, { 40, 16 }, { 16, 16 }
     };
     static const hios_gfx_icon_point_t search_glint[] = {
         { 15, 16 }, { 19, 12 }, { 24, 12 }, { 19, 14 }
