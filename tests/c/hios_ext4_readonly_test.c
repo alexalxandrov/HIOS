@@ -505,7 +505,7 @@ static int test_ordinary_inode_and_extent_allocation_enforced(void)
      * Ordinary file extents must be allocated data blocks, not the primary
      * superblock, primary GDT, inode table or an unallocated/free block.
      */
-    const uint32_t forbidden_targets[] = {1u, 2u, 5u, 16u};
+    const uint32_t forbidden_targets[] = {1u, 2u, 3u, 4u, 5u, 16u};
     for (size_t i = 0u;
          i < sizeof(forbidden_targets) / sizeof(forbidden_targets[0]); ++i) {
         build_image();
