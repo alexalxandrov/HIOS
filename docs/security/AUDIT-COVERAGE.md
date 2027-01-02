@@ -1,3 +1,11 @@
+## 2027-01-02 — repository inventory reconciliation
+
+- Recomputed aggregate coverage directly from the immutable-baseline CSV after the latest parser/test checkpoints. The inventory now contains **66 full-file baseline reads / 33,137 source lines**, consisting of 46 `CARRIED FORWARD - COMPLETE`, 6 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, and 14 `PASS 1 - manual read; no sign-off` entries.
+- **207 of 273 candidates remain `NOT REVIEWED`**. There are no remaining partially covered files in the current inventory.
+- `PASS 1 - manual read; no sign-off` and `CARRIED FORWARD - COMPLETE` are evidence of reading coverage only. They do not indicate a security sign-off. `COMPLETE WITH FINDINGS` explicitly retains open findings. FS-10 remains OPEN; no residual risk is owner-dispositioned.
+- This is owner-directed AI-assisted self-review, not independent third-party assurance, certification or formal verification.
+
+---
 ## 2027-01-02 — FS-10 inventory reconciliation and HID-over-I2C parser
 
 - Completed the full 570-line baseline manual read of `services/input/src/hios_input_i2c_hid.c`, blob `5f59e14c100a8fba055ddd1b2128afa8080af257`; inventory now records lines `1-570` as `CARRIED FORWARD - COMPLETE`. Review note: [FS10-I2C-HID-PARSER-COMPLETE-REVIEW-20270102.md](FS10-I2C-HID-PARSER-COMPLETE-REVIEW-20270102.md).
