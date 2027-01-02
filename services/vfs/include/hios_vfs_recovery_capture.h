@@ -10,9 +10,10 @@
  * reader, independently rebuild/validate the committed manifest, then seal
  * the result into an initialized EMPTY VFS-private recovery store.
  *
- * All buffers must be caller-owned and disjoint. The reader/provider/image
- * must remain stable for the entire call. This API is READ-only: it never
- * replays a transaction or writes a filesystem block.
+ * All buffers must be caller-owned and disjoint. Invalid or overlapping
+ * argument ranges are rejected before any output is scrubbed; outputs remain
+ * untouched on BAD_ARGUMENT. The reader/provider/image must remain stable for
+ * the entire call. This API is READ-only: it never replays or writes blocks.
  */
 hios_vfs_recovery_store_status_t hios_vfs_recovery_capture_from_reader(
     hios_vfs_recovery_store_t *store, size_t store_bytes,
