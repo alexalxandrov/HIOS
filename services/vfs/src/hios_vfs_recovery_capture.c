@@ -41,42 +41,62 @@ hios_vfs_recovery_store_status_t hios_vfs_recovery_capture_from_reader(
         binding->volume_id == 0u || binding->volume_generation == 0u ||
         binding->mount_generation == 0u || binding->reserved != 0u ||
         reader->magic != UINT32_C(0x484a5231) ||
-        reader->volume.device == NULL ||
+        reader->workspace == NULL || reader->volume.device == NULL ||
+        reader->volume.magic != UINT32_C(0x48344556) ||
+        reader->volume.filesystem_block_count == 0u ||
+        reader->volume.filesystem_block_count > UINT32_MAX ||
         binding->partition_start_lba != reader->volume.partition_start_lba ||
         binding->partition_block_count != reader->volume.partition_block_count ||
         reader->volume.block_size < HIOS_JBD2_SUPERBLOCK_BYTES ||
         reader->volume.block_size > HIOS_EXT4_MAX_BLOCK_SIZE ||
+        reader->workspace_bytes < (size_t)reader->volume.block_size * 2u ||
         scan_workspace_bytes < (size_t)reader->volume.block_size * 2u) {
-        scrub_outputs(candidate_entries, candidate_capacity,
-                      verified_entries, verified_capacity, summary_out);
+        /* Invalid pointers/ranges are not safe to scrub before disjointness is known. */
         return HIOS_VFS_RECOVERY_STORE_BAD_ARGUMENT;
     }
 
     const size_t candidate_bytes = (size_t)candidate_capacity * sizeof(candidate_entries[0]);
     const size_t verified_bytes = (size_t)verified_capacity * sizeof(verified_entries[0]);
+    const hios_block_device_t *device = reader->volume.device;
+    void *reader_workspace = reader->workspace;
+    const size_t reader_workspace_bytes = reader->workspace_bytes;
     if (ranges_overlap(candidate_entries, candidate_bytes, verified_entries, verified_bytes) ||
         ranges_overlap(store, store_bytes, binding, sizeof(*binding)) ||
         ranges_overlap(store, store_bytes, reader, sizeof(*reader)) ||
+        ranges_overlap(store, store_bytes, reader_workspace, reader_workspace_bytes) ||
+        ranges_overlap(store, store_bytes, device, sizeof(*device)) ||
         ranges_overlap(store, store_bytes, scan_workspace, scan_workspace_bytes) ||
         ranges_overlap(store, store_bytes, candidate_entries, candidate_bytes) ||
         ranges_overlap(store, store_bytes, verified_entries, verified_bytes) ||
         ranges_overlap(store, store_bytes, summary_out, sizeof(*summary_out)) ||
         ranges_overlap(binding, sizeof(*binding), reader, sizeof(*reader)) ||
+        ranges_overlap(binding, sizeof(*binding), reader_workspace, reader_workspace_bytes) ||
+        ranges_overlap(binding, sizeof(*binding), device, sizeof(*device)) ||
         ranges_overlap(binding, sizeof(*binding), scan_workspace, scan_workspace_bytes) ||
         ranges_overlap(binding, sizeof(*binding), candidate_entries, candidate_bytes) ||
         ranges_overlap(binding, sizeof(*binding), verified_entries, verified_bytes) ||
         ranges_overlap(binding, sizeof(*binding), summary_out, sizeof(*summary_out)) ||
+        ranges_overlap(reader, sizeof(*reader), reader_workspace, reader_workspace_bytes) ||
+        ranges_overlap(reader, sizeof(*reader), device, sizeof(*device)) ||
         ranges_overlap(reader, sizeof(*reader), scan_workspace, scan_workspace_bytes) ||
         ranges_overlap(reader, sizeof(*reader), candidate_entries, candidate_bytes) ||
         ranges_overlap(reader, sizeof(*reader), verified_entries, verified_bytes) ||
         ranges_overlap(reader, sizeof(*reader), summary_out, sizeof(*summary_out)) ||
+        ranges_overlap(reader_workspace, reader_workspace_bytes, device, sizeof(*device)) ||
+        ranges_overlap(reader_workspace, reader_workspace_bytes, scan_workspace, scan_workspace_bytes) ||
+        ranges_overlap(reader_workspace, reader_workspace_bytes, candidate_entries, candidate_bytes) ||
+        ranges_overlap(reader_workspace, reader_workspace_bytes, verified_entries, verified_bytes) ||
+        ranges_overlap(reader_workspace, reader_workspace_bytes, summary_out, sizeof(*summary_out)) ||
+        ranges_overlap(device, sizeof(*device), scan_workspace, scan_workspace_bytes) ||
+        ranges_overlap(device, sizeof(*device), candidate_entries, candidate_bytes) ||
+        ranges_overlap(device, sizeof(*device), verified_entries, verified_bytes) ||
+        ranges_overlap(device, sizeof(*device), summary_out, sizeof(*summary_out)) ||
         ranges_overlap(scan_workspace, scan_workspace_bytes, candidate_entries, candidate_bytes) ||
         ranges_overlap(scan_workspace, scan_workspace_bytes, verified_entries, verified_bytes) ||
         ranges_overlap(scan_workspace, scan_workspace_bytes, summary_out, sizeof(*summary_out)) ||
         ranges_overlap(candidate_entries, candidate_bytes, summary_out, sizeof(*summary_out)) ||
         ranges_overlap(verified_entries, verified_bytes, summary_out, sizeof(*summary_out))) {
-        scrub_outputs(candidate_entries, candidate_capacity,
-                      verified_entries, verified_capacity, summary_out);
+        /* Do not scrub any output: an overlap may alias protected input state. */
         return HIOS_VFS_RECOVERY_STORE_BAD_ARGUMENT;
     }
 

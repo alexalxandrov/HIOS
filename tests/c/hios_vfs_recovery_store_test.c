@@ -1,11 +1,68 @@
 /* HIOS private VFS recovery snapshot store tests. SPDX-License-Identifier: MIT. */
 #include "hios_vfs_recovery_store.h"
+#include "hios_vfs_recovery_capture.h"
 #include <stdio.h>
 #include <string.h>
 static unsigned checks;
 #define CHECK(e) do { ++checks; if (!(e)) { \
  fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#e); return 1; \
 } } while (0)
+static int test_capture_alias_rejection_is_non_mutating(void)
+{
+ hios_vfs_recovery_store_t store;
+ hios_vfs_recovery_binding_t binding;
+ hios_ext4_journal_reader_t reader;
+ hios_jbd2_plan_entry_t candidate[1],verified[1];
+ hios_ext4_recovery_snapshot_t summary;
+ uint8_t scan_workspace[4096];
+ uint8_t before[sizeof(store)];
+ memset(&store,0xa5,sizeof(store));
+ memcpy(before,&store,sizeof(store));
+ memset(&binding,0,sizeof(binding)); /* invalid binding fails early */
+ memset(&reader,0,sizeof(reader));
+ memset(verified,0x5a,sizeof(verified));
+ memset(&summary,0x6b,sizeof(summary));
+ CHECK(hios_vfs_recovery_capture_from_reader(
+     &store,sizeof(store),&binding,&reader,1u,scan_workspace,
+     sizeof(scan_workspace),(hios_jbd2_plan_entry_t *)(void *)&store,1u,
+     verified,1u,&summary)==HIOS_VFS_RECOVERY_STORE_BAD_ARGUMENT);
+ CHECK(memcmp(&store,before,sizeof(store))==0);
+ CHECK(((const uint8_t *)verified)[0]==0x5au);
+ CHECK(((const uint8_t *)&summary)[0]==0x6bu);
+
+ /* The store must not double as the reader's private scratch workspace. */
+ memset(&store,0,sizeof(store));
+ CHECK(hios_vfs_recovery_store_init(&store,sizeof(store))==
+       HIOS_VFS_RECOVERY_STORE_OK);
+ memset(&binding,0,sizeof(binding));
+ binding.volume_id=1u;
+ binding.partition_block_count=64u;
+ binding.mount_generation=1u;
+ binding.volume_generation=1u;
+ memset(&reader,0,sizeof(reader));
+ hios_block_device_t device;
+ memset(&device,0,sizeof(device));
+ reader.magic=UINT32_C(0x484a5231);
+ reader.workspace=&store;
+ reader.workspace_bytes=sizeof(store);
+ reader.volume.magic=UINT32_C(0x48344556);
+ reader.volume.device=&device;
+ reader.volume.block_size=1024u;
+ reader.volume.filesystem_block_count=64u;
+ reader.volume.partition_block_count=64u;
+ reader.volume.partition_start_lba=0u;
+ binding.partition_start_lba=0u;
+ memset(verified,0,sizeof(verified));
+ memset(&summary,0,sizeof(summary));
+ CHECK(hios_vfs_recovery_capture_from_reader(
+     &store,sizeof(store),&binding,&reader,1u,scan_workspace,
+     sizeof(scan_workspace),candidate,1u,verified,1u,&summary)==
+     HIOS_VFS_RECOVERY_STORE_BAD_ARGUMENT);
+ CHECK(hios_vfs_recovery_store_validate(&store,sizeof(store))==
+       HIOS_VFS_RECOVERY_STORE_EMPTY);
+ return 0;
+}
+
 int main(void)
 {
  hios_vfs_recovery_store_t s,saved,fresh;
@@ -166,6 +223,7 @@ int main(void)
  CHECK(hios_vfs_recovery_store_commit(&fresh,sizeof(fresh),&binding,&sum,e,
        HIOS_VFS_RECOVERY_STORE_MAX_ENTRIES+1u)==HIOS_VFS_RECOVERY_STORE_CAPACITY);
  CHECK(fresh.state==HIOS_VFS_RECOVERY_STORE_STATE_EMPTY);
+ CHECK(test_capture_alias_rejection_is_non_mutating()==0);
  printf("HIOS_VFS_RECOVERY_STORE_TEST_PASS checks=%u bytes=%lu capacity=%u\n",
         checks,(unsigned long)sizeof(s),
         (unsigned)HIOS_VFS_RECOVERY_STORE_MAX_ENTRIES);
