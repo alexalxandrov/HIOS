@@ -232,7 +232,7 @@ jobs:
             qemu-system-x86 mtools dosfstools gdisk python3-pil
           dpkg-query -W -f='${Package}=${Version}\n' \
             grub-efi-amd64-bin grub-common ovmf \
-            qemu-system-x86 mtools dosfstools gdisk \
+            qemu-system-x86 mtools dosfstools gdisk python3-pil \
             | sort | tee "$RUNNER_TEMP/uefi-tool-versions.txt"
           cat "$RUNNER_TEMP/uefi-tool-versions.txt" >> "$GITHUB_STEP_SUMMARY"
           grub-mkimage --version
