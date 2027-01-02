@@ -49,10 +49,12 @@ typedef struct {
 } hios_gpt_info_t;
 
 /*
- * Validate protective MBR, primary and backup GPT headers, both partition
- * arrays, CRCs, GUID uniqueness, usable ranges and non-overlapping extents.
- * workspace must hold the sector-rounded partition-entry array. No writes
- * are possible through the block contract.
+ * Validate protective MBR, primary and backup GPT headers, byte-identical
+ * primary/backup partition arrays, CRCs, GUID uniqueness, usable ranges and
+ * non-overlapping extents. On success, workspace retains the validated
+ * primary array snapshot for hios_gpt_get_partition(); that call does not
+ * reread mutable media. workspace must hold the sector-rounded entry array.
+ * No writes are possible through the block contract.
  */
 hios_gpt_status_t hios_gpt_validate(const hios_block_device_t *device,
                                     void *workspace,
