@@ -10,7 +10,9 @@
 #define EXT2_FEATURE_INCOMPAT_FILETYPE 0x0002u
 #define EXT2_FEATURE_RO_COMPAT_SPARSE_SUPER 0x0001u
 #define EXT2_FEATURE_RO_COMPAT_LARGE_FILE 0x0002u
-#define EXT2_ALLOWED_COMPAT (EXT2_FEATURE_COMPAT_EXT_ATTR | EXT2_FEATURE_COMPAT_RESIZE_INODE)
+/* Online resize reserves additional GDT blocks that this read-only profile
+ * does not model. Reject it rather than risk exposing reserved GDT metadata. */
+#define EXT2_ALLOWED_COMPAT EXT2_FEATURE_COMPAT_EXT_ATTR
 #define EXT2_ALLOWED_INCOMPAT EXT2_FEATURE_INCOMPAT_FILETYPE
 #define EXT2_ALLOWED_RO_COMPAT (EXT2_FEATURE_RO_COMPAT_SPARSE_SUPER | EXT2_FEATURE_RO_COMPAT_LARGE_FILE)
 #define EXT2_MODE_TYPE 0xf000u
@@ -136,6 +138,191 @@ static hios_ext2_status_t volume_validate(const hios_ext2_volume_t *volume)
     return HIOS_EXT2_OK;
 }
 
+typedef struct {
+    uint64_t first_block;
+    uint64_t end_block;
+    uint32_t block_bitmap;
+    uint32_t inode_bitmap;
+    uint32_t inode_table;
+    uint64_t inode_table_blocks;
+    uint64_t backup_start;
+    uint64_t backup_end;
+} ext2_group_layout_t;
+
+static int bitmap_bit_is_set(const uint8_t *bitmap, uint64_t bit)
+{
+    return bitmap != NULL && bit < (uint64_t)HIOS_EXT2_MAX_BLOCK_SIZE * 8u &&
+        (bitmap[bit / 8u] & (uint8_t)(1u << (bit % 8u))) != 0u;
+}
+
+static int group_is_power_of(uint32_t group, uint32_t base)
+{
+    if (group == 0u) return 0;
+    while (group > 1u && (group % base) == 0u)
+        group /= base;
+    return group == 1u;
+}
+
+static int group_has_backup_super(const hios_ext2_volume_t *volume,
+                                  uint32_t group)
+{
+    if (group == 0u ||
+        (volume->feature_ro_compat & EXT2_FEATURE_RO_COMPAT_SPARSE_SUPER) == 0u ||
+        group == 1u)
+        return 1;
+    return group_is_power_of(group, 3u) ||
+           group_is_power_of(group, 5u) ||
+           group_is_power_of(group, 7u);
+}
+
+static int ranges_overlap_u64(uint64_t a_start, uint64_t a_end,
+                              uint64_t b_start, uint64_t b_end)
+{
+    return a_start < b_end && b_start < a_end;
+}
+
+/*
+ * Validate the group descriptor before trusting any metadata pointer.
+ * scratch is left containing the block bitmap for this group.
+ */
+static hios_ext2_status_t read_group_layout(
+    const hios_ext2_volume_t *volume, uint32_t group,
+    uint8_t *scratch, ext2_group_layout_t *layout)
+{
+    if (volume == NULL || scratch == NULL || layout == NULL ||
+        group >= volume->group_count)
+        return HIOS_EXT2_BAD_ARGUMENT;
+
+    const uint64_t descriptor_offset = (uint64_t)group * EXT2_GD_SIZE;
+    const uint64_t descriptor_block = (uint64_t)volume->gdt_start_block +
+        descriptor_offset / volume->block_size;
+    const uint32_t descriptor_in_block =
+        (uint32_t)(descriptor_offset % volume->block_size);
+    if (descriptor_block >= volume->filesystem_block_count ||
+        descriptor_in_block + EXT2_GD_SIZE > volume->block_size)
+        return HIOS_EXT2_CORRUPT_METADATA;
+
+    hios_ext2_status_t status = read_fs_block(
+        volume, (uint32_t)descriptor_block, scratch, volume->block_size);
+    if (status != HIOS_EXT2_OK) return status;
+
+    const uint8_t *descriptor = scratch + descriptor_in_block;
+    const uint32_t block_bitmap = le32(descriptor);
+    const uint32_t inode_bitmap = le32(descriptor + 4u);
+    const uint32_t inode_table = le32(descriptor + 8u);
+    const uint64_t first_block = (uint64_t)volume->first_data_block +
+        (uint64_t)group * volume->blocks_per_group;
+    uint64_t end_block = first_block + volume->blocks_per_group;
+    if (end_block > volume->filesystem_block_count)
+        end_block = volume->filesystem_block_count;
+
+    const uint64_t table_bytes =
+        (uint64_t)volume->inodes_per_group * volume->inode_size;
+    const uint64_t table_blocks =
+        ceil_div_u64(table_bytes, volume->block_size);
+    const uint64_t gdt_blocks =
+        ceil_div_u64((uint64_t)volume->group_count * EXT2_GD_SIZE,
+                     volume->block_size);
+    uint64_t backup_start = 0u;
+    uint64_t backup_end = 0u;
+
+    if (first_block >= end_block || table_blocks == 0u ||
+        table_blocks > end_block - first_block ||
+        block_bitmap < first_block || block_bitmap >= end_block ||
+        inode_bitmap < first_block || inode_bitmap >= end_block ||
+        inode_table < first_block || inode_table >= end_block ||
+        table_blocks > end_block - inode_table ||
+        block_bitmap == inode_bitmap ||
+        ranges_overlap_u64(inode_table, (uint64_t)inode_table + table_blocks,
+                          block_bitmap, (uint64_t)block_bitmap + 1u) ||
+        ranges_overlap_u64(inode_table, (uint64_t)inode_table + table_blocks,
+                          inode_bitmap, (uint64_t)inode_bitmap + 1u))
+        return HIOS_EXT2_CORRUPT_METADATA;
+
+    if (group_has_backup_super(volume, group)) {
+        backup_start = first_block;
+        backup_end = first_block + 1u + gdt_blocks;
+        if (backup_end > end_block ||
+            (block_bitmap >= backup_start && block_bitmap < backup_end) ||
+            (inode_bitmap >= backup_start && inode_bitmap < backup_end) ||
+            ranges_overlap_u64(inode_table,
+                               (uint64_t)inode_table + table_blocks,
+                               backup_start, backup_end))
+            return HIOS_EXT2_CORRUPT_METADATA;
+    }
+
+    status = read_fs_block(volume, block_bitmap, scratch, volume->block_size);
+    if (status != HIOS_EXT2_OK) return status;
+    if (!bitmap_bit_is_set(scratch, (uint64_t)block_bitmap - first_block) ||
+        !bitmap_bit_is_set(scratch, (uint64_t)inode_bitmap - first_block))
+        return HIOS_EXT2_CORRUPT_METADATA;
+    for (uint64_t i = 0u; i < table_blocks; ++i) {
+        if (!bitmap_bit_is_set(scratch,
+                               (uint64_t)inode_table - first_block + i))
+            return HIOS_EXT2_CORRUPT_METADATA;
+    }
+
+    layout->first_block = first_block;
+    layout->end_block = end_block;
+    layout->block_bitmap = block_bitmap;
+    layout->inode_bitmap = inode_bitmap;
+    layout->inode_table = inode_table;
+    layout->inode_table_blocks = table_blocks;
+    layout->backup_start = backup_start;
+    layout->backup_end = backup_end;
+    return HIOS_EXT2_OK;
+}
+
+static hios_ext2_status_t validate_allocated_block(
+    const hios_ext2_volume_t *volume, uint32_t block,
+    uint8_t *scratch)
+{
+    if (block < volume->first_data_block ||
+        block >= volume->filesystem_block_count)
+        return HIOS_EXT2_CORRUPT_METADATA;
+
+    const uint64_t group64 =
+        ((uint64_t)block - volume->first_data_block) / volume->blocks_per_group;
+    if (group64 >= volume->group_count)
+        return HIOS_EXT2_CORRUPT_METADATA;
+
+    ext2_group_layout_t layout;
+    hios_ext2_status_t status = read_group_layout(
+        volume, (uint32_t)group64, scratch, &layout);
+    if (status != HIOS_EXT2_OK) return status;
+
+    if ((layout.backup_end > layout.backup_start &&
+         block >= layout.backup_start && block < layout.backup_end) ||
+        block == layout.block_bitmap || block == layout.inode_bitmap ||
+        ((uint64_t)block >= layout.inode_table &&
+         (uint64_t)block < (uint64_t)layout.inode_table +
+                            layout.inode_table_blocks))
+        return HIOS_EXT2_CORRUPT_METADATA;
+
+    const uint64_t bit = (uint64_t)block - layout.first_block;
+    if (bit >= volume->blocks_per_group ||
+        !bitmap_bit_is_set(scratch, bit))
+        return HIOS_EXT2_CORRUPT_METADATA;
+    return HIOS_EXT2_OK;
+}
+
+static hios_ext2_status_t validate_inode_allocated(
+    const hios_ext2_volume_t *volume, uint32_t inode_number,
+    uint8_t *scratch, ext2_group_layout_t *layout)
+{
+    const uint32_t group = (inode_number - 1u) / volume->inodes_per_group;
+    const uint32_t index = (inode_number - 1u) % volume->inodes_per_group;
+    hios_ext2_status_t status = read_group_layout(
+        volume, group, scratch, layout);
+    if (status != HIOS_EXT2_OK) return status;
+    status = read_fs_block(volume, layout->inode_bitmap, scratch,
+                           volume->block_size);
+    if (status != HIOS_EXT2_OK) return status;
+    if (!bitmap_bit_is_set(scratch, index))
+        return HIOS_EXT2_CORRUPT_METADATA;
+    return HIOS_EXT2_OK;
+}
+
 static hios_ext2_status_t read_inode_internal(const hios_ext2_volume_t *volume,
                                                uint32_t inode_number,
                                                uint8_t *scratch_a,
@@ -145,48 +332,25 @@ static hios_ext2_status_t read_inode_internal(const hios_ext2_volume_t *volume,
     if (inode_number == 0u || inode_number > volume->inode_count)
         return HIOS_EXT2_OUT_OF_RANGE;
 
-    const uint32_t group = (inode_number - 1u) / volume->inodes_per_group;
-    const uint32_t index = (inode_number - 1u) % volume->inodes_per_group;
-    if (group >= volume->group_count) return HIOS_EXT2_CORRUPT_METADATA;
-
-    const uint64_t descriptor_offset = (uint64_t)group * EXT2_GD_SIZE;
-    const uint64_t descriptor_block = volume->gdt_start_block +
-        descriptor_offset / volume->block_size;
-    const uint32_t descriptor_in_block =
-        (uint32_t)(descriptor_offset % volume->block_size);
-    if (descriptor_block >= volume->filesystem_block_count ||
-        descriptor_in_block + EXT2_GD_SIZE > volume->block_size)
-        return HIOS_EXT2_CORRUPT_METADATA;
-
-    hios_ext2_status_t status = read_fs_block(volume, (uint32_t)descriptor_block,
-                                               scratch_a, volume->block_size);
+    ext2_group_layout_t layout;
+    hios_ext2_status_t status = validate_inode_allocated(
+        volume, inode_number, scratch_a, &layout);
     if (status != HIOS_EXT2_OK) return status;
-    const uint32_t inode_table = le32(scratch_a + descriptor_in_block + 8u);
 
-    const uint64_t table_bytes =
-        (uint64_t)volume->inodes_per_group * volume->inode_size;
-    const uint64_t table_blocks = ceil_div_u64(table_bytes, volume->block_size);
-    const uint64_t group_first = (uint64_t)volume->first_data_block +
-        (uint64_t)group * volume->blocks_per_group;
-    uint64_t group_end = group_first + volume->blocks_per_group;
-    if (group_end > volume->filesystem_block_count)
-        group_end = volume->filesystem_block_count;
-
-    if (inode_table == 0u || inode_table < group_first ||
-        inode_table >= group_end || table_blocks > group_end - inode_table)
-        return HIOS_EXT2_CORRUPT_METADATA;
-
-    const uint64_t inode_byte_offset = (uint64_t)index * volume->inode_size;
-    const uint64_t table_block = inode_table +
+    const uint32_t index = (inode_number - 1u) % volume->inodes_per_group;
+    const uint64_t inode_byte_offset =
+        (uint64_t)index * volume->inode_size;
+    const uint64_t table_block = (uint64_t)layout.inode_table +
         inode_byte_offset / volume->block_size;
     const uint32_t inode_in_block =
         (uint32_t)(inode_byte_offset % volume->block_size);
-    if (table_block >= volume->filesystem_block_count ||
+    if (table_block >= (uint64_t)layout.inode_table +
+                       layout.inode_table_blocks ||
         inode_in_block + volume->inode_size > volume->block_size)
         return HIOS_EXT2_CORRUPT_METADATA;
 
-    status = read_fs_block(volume, (uint32_t)table_block, scratch_b,
-                           volume->block_size);
+    status = read_fs_block(volume, (uint32_t)table_block,
+                           scratch_b, volume->block_size);
     if (status != HIOS_EXT2_OK) return status;
 
     const uint8_t *raw = scratch_b + inode_in_block;
@@ -215,8 +379,11 @@ static hios_ext2_status_t indirect_pointer(const hios_ext2_volume_t *volume,
     if (index >= pointers_per_block || indirect_block == 0u ||
         indirect_block >= volume->filesystem_block_count)
         return HIOS_EXT2_CORRUPT_METADATA;
-    hios_ext2_status_t status = read_fs_block(volume, indirect_block,
-                                               scratch, volume->block_size);
+    hios_ext2_status_t status = validate_allocated_block(
+        volume, indirect_block, scratch);
+    if (status != HIOS_EXT2_OK) return status;
+    status = read_fs_block(volume, indirect_block,
+                           scratch, volume->block_size);
     if (status != HIOS_EXT2_OK) return status;
     *result = le32(scratch + (size_t)index * 4u);
     if (*result != 0u && *result >= volume->filesystem_block_count)
@@ -232,10 +399,8 @@ static hios_ext2_status_t map_file_block(const hios_ext2_volume_t *volume,
 {
     if (logical_block < EXT2_DIRECT_BLOCKS) {
         *physical_block = inode->block[(uint32_t)logical_block];
-        if (*physical_block != 0u &&
-            *physical_block >= volume->filesystem_block_count)
-            return HIOS_EXT2_CORRUPT_METADATA;
-        return HIOS_EXT2_OK;
+        if (*physical_block == 0u) return HIOS_EXT2_OK;
+        return validate_allocated_block(volume, *physical_block, scratch);
     }
 
     const uint64_t fanout = volume->block_size / 4u;
@@ -273,7 +438,8 @@ static hios_ext2_status_t map_file_block(const hios_ext2_volume_t *volume,
         }
     }
     *physical_block = pointer;
-    return HIOS_EXT2_OK;
+    return pointer == 0u ? HIOS_EXT2_OK
+        : validate_allocated_block(volume, pointer, scratch);
 }
 
 hios_ext2_status_t hios_ext2_inode_read(const hios_ext2_volume_t *volume,

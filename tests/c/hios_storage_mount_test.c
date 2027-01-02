@@ -67,6 +67,10 @@ static void set_dir(uint8_t *p,uint32_t inode,uint16_t rec,uint8_t namelen,uint8
 {
     put32(p,inode);put16(p+4,rec);p[6]=namelen;p[7]=type;memcpy(p+8,name,namelen);
 }
+static void bitmap_set(uint8_t *bitmap,uint32_t bit)
+{
+    bitmap[bit/8u]|=(uint8_t)(1u<<(bit%8u));
+}
 static void build_ext2(void)
 {
     uint8_t *sb=disk+(size_t)PART_START*DEV_BLOCK+1024u;
@@ -74,7 +78,13 @@ static void build_ext2(void)
     put32(sb+32,63u);put32(sb+40,16u);put16(sb+56,0xef53u);put16(sb+58,1u);
     put32(sb+76,1u);put32(sb+84,11u);put16(sb+88,128u);
     put32(sb+96,0x2u);put32(sb+100,0x2u);
+    put32(fs_block(2u),3u);
+    put32(fs_block(2u)+4u,4u);
     put32(fs_block(2u)+8u,5u);
+    for(uint32_t block=1u;block<=8u;block++)
+        bitmap_set(fs_block(3u),block-1u);
+    for(uint32_t inode=1u;inode<=3u;inode++)
+        bitmap_set(fs_block(4u),inode-1u);
     uint8_t *itable=fs_block(5u);
     uint8_t *root=itable+128u;put16(root,0x41edu);put32(root+4,FS_BLOCK);put32(root+40,7u);
     uint8_t *file=itable+256u;put16(file,0x81a4u);put32(file+4,12u);put32(file+40,8u);
