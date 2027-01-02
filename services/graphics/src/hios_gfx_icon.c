@@ -347,7 +347,7 @@ hios_gfx_status_t hios_gfx_icon_render_layered(
         { 15, 16 }, { 19, 12 }, { 24, 12 }, { 19, 14 }
     };
     static const hios_gfx_icon_point_t activity_glint[] = {
-        { 12, 15 }, { 20, 15 }, { 22, 19 }, { 18, 19 }
+        { 22, 23 }, { 25, 22 }, { 29, 31 }, { 26, 33 }
     };
 
     const hios_gfx_icon_point_t *accent_points = NULL;
