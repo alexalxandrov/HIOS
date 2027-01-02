@@ -166,6 +166,26 @@ int main(void)
           &surface, &control_center, &control_style,
           &HIOS_GFX_FONT_INTER_UI, workspace, sizeof(workspace)) == HIOS_GFX_OK);
 
+    /* Large Launcher-sized panel now fits without height-proportional scratch. */
+    hios_gfx_glass_style_t launcher_glass = HIOS_GFX_GLASS_DARK_PANEL;
+    launcher_glass.blur_radius = 6u;
+    launcher_glass.corner_radius = 28u;
+    const size_t launcher_need = hios_gfx_blur_workspace_bytes(
+        &surface, 650, 300, 620, 420, launcher_glass.blur_radius);
+    CHECK(launcher_need <= sizeof(workspace));
+    CHECK(hios_gfx_draw_glass_panel(
+          &surface, 650, 300, 620, 420, &launcher_glass,
+          workspace, sizeof(workspace)) == HIOS_GFX_OK);
+
+    /* Worst-case full-width bar at maximum blur still fits 256 KiB. */
+    const size_t maximum_blur_need = hios_gfx_blur_workspace_bytes(
+        &surface, 0, 0, 1920, 32, HIOS_GFX_GLASS_MAX_BLUR_RADIUS);
+    CHECK(maximum_blur_need == 253440u);
+    CHECK(maximum_blur_need <= sizeof(workspace));
+    CHECK(hios_gfx_blur_rect(
+          &surface, 0, 0, 1920, 32, HIOS_GFX_GLASS_MAX_BLUR_RADIUS,
+          workspace, sizeof(workspace)) == HIOS_GFX_OK);
+
     puts("HIOS_GFX_GLASS_WORKSPACE_TESTS_PASSED");
     return 0;
 }
