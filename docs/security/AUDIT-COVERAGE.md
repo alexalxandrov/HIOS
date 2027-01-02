@@ -1,3 +1,11 @@
+## 2027-01-02 — FatFs read-only adapter full-file review
+
+- Completed the full immutable-baseline manual read of `services/storage/src/hios_fatfs.c`: 308 lines, blob `24c4dae5284fd31a643c24027280332ad4f31ac8`. Review note: [FS10-FATFS-READONLY-ADAPTER-COMPLETE-REVIEW-20270102.md](FS10-FATFS-READONLY-ADAPTER-COMPLETE-REVIEW-20270102.md).
+- Inspected the 424-line `tests/c/hios_fatfs_test.c` as corroborating integration context. No standalone finding was opened at PASS-1 depth; this does not audit upstream FatFs internals or the diskio implementation.
+- **CSV-derived coverage after this entry:** 65 reviewed rows / 22,564 lines; 44 `CARRIED FORWARD - COMPLETE`, 6 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 15 `PASS 1 - manual read; no sign-off`; 204 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved 4-row difference from the earlier 273-candidate count remains open.
+- Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
+
+---
 ## 2027-01-02 — inventory reconciliation and ext4 formatter review
 
 - Completed the full immutable-baseline manual read of `services/storage/src/hios_ext4_format.c`: 358 lines, blob `b30d495970bf9d081d068dad53927201745b530a`. Review note: [FS10-EXT4-FORMATTER-COMPLETE-REVIEW-20270102.md](FS10-EXT4-FORMATTER-COMPLETE-REVIEW-20270102.md). Inventory status is `CARRIED FORWARD - COMPLETE WITH FINDINGS` for lines `1-358`.
