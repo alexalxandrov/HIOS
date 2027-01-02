@@ -1,3 +1,11 @@
+## 2027-01-02 — FS-10 inventory reconciliation and HID-over-I2C parser
+
+- Completed the full 570-line baseline manual read of `services/input/src/hios_input_i2c_hid.c`, blob `5f59e14c100a8fba055ddd1b2128afa8080af257`; inventory now records lines `1-570` as `CARRIED FORWARD - COMPLETE`. Review note: [FS10-I2C-HID-PARSER-COMPLETE-REVIEW-20270102.md](FS10-I2C-HID-PARSER-COMPLETE-REVIEW-20270102.md).
+- No standalone security finding was opened at PASS-1 depth. `hios_i2c_hid_parse_input_packet()` clears `view_out` before packet validation; explicit non-aliasing documentation or overlap rejection is a follow-up because direct untrusted pointer reachability was not established.
+- Reconciled the immutable-baseline CSV after completing the ext4 writer and HID parser: **66 complete manual reads / 33,137 lines; 0 partial files; 207/273 candidates still without baseline coverage**. All 66 previously touched candidates are now represented as complete file reads at PASS-1 depth. Six of those complete files have OPEN findings; complete read does not mean security sign-off.
+- FS-10 remains OPEN. This remains owner-directed AI-assisted self-review, not independent third-party assurance. No residual risk is owner-dispositioned and no file is marked `AUDIT COMPLETE`.
+
+---
 ## 2027-01-02 — ext4 write-test harness full-file manual read completed
 
 - Completed the remaining baseline ranges in `tests/c/hios_ext4_write_test.c`; the inventory now records the complete 2,076-line file, blob `c787f87c82999e2883d33efe58060c34c3f2899b`, as `CARRIED FORWARD - COMPLETE`.
