@@ -1,10 +1,18 @@
+## 2027-01-02 — Dock: keep hover hit testing aligned with the rendered magnification
+
+- The renderer already enlarges the hovered icon by 8 logical pixels (4 px on each edge), but hit testing only recognized the unscaled item rectangle. Moving the pointer onto the visible enlarged edge therefore cleared the hover state and made the icon snap back.
+- `hios_gfx_dock_hit_test` now falls back to the active item's expanded rectangle after checking all normal item rectangles. A neighboring icon's normal hit box keeps priority, so moving from one item to the next changes hover predictably.
+- Added host regressions for both expanded edges and adjacent-item priority. The change does not invent Tahoe measurements: the 8 px growth is the existing provisional HIOS value; Tahoe's exact scale, neighbor-wave magnification, timing and geometry remain **NOT MEASURED** pending a matched real-system reference capture.
+
+---
+
 ## 2027-01-02 — Graphics: transparent macOS Tahoe 26 menu bar
 
 - The OVMF desktop capture from run [#53321786241](https://github.com/alexalxandrov/HIOS/actions/runs/53321786241) exposed a full-width dark strip behind the Stage 1 menu bar.
 - Tahoe's menu bar is specified as completely transparent. HIOS now removes the menu-bar tint, border, reflection, blur and bottom divider while keeping the text, menu hit targets and status controls.
 - Host regressions use a patterned desktop and verify that the unobstructed centre of the complete menu-bar band, including its lower edge, remains pixel-identical after rendering. The integrated shell workspace test now sizes its insufficient-buffer case from the active Dock material rather than assuming the transparent menu bar needs blur memory.
 - Exact-head QEMU passed. OVMF exposed a stale Files interaction assertion: the live VFS snapshot made the Files window visible before the initial desktop capture, so clicking its Dock icon again changed only 109 pixels. The OVMF script now closes the window through its real titlebar hit target, verifies the closed frame, then opens it through the Dock and compares against the closed baseline.
-- The updated OVMF interaction sequence must pass before this correction is accepted. This is one surface-specific correction, not a claim of overall desktop fidelity.
+- Exact-head PR and push OVMF runs passed. The interactive capture confirms the transparent menu bar, Files close/reopen via Dock, Control Center and Launcher transitions; ten independent UEFI/OVMF cold boots also passed GOP banner write/readback. Evidence: [PR run artifact 18478056458](https://github.com/alexalxandrov/HIOS/actions/runs/53327472619/artifacts/18478056458) and [push run artifact 18478561345](https://github.com/alexalxandrov/HIOS/actions/runs/53327467922/artifacts/18478561345). PR [#219](https://github.com/alexalxandrov/HIOS/pull/219) was squash-merged as `b616fbe4f095b95ab05b8a786f550af7aebc1c49`. No physical hardware qualification is claimed; this remains one surface-specific correction, not a claim of overall desktop fidelity.
 
 ---
 
