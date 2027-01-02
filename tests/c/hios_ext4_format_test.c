@@ -334,7 +334,8 @@ static int test_formatter_rejects_aliased_arguments_before_io(void)
 {
     hios_block_device_t device=make_device();
     format_io_t io;
-    uint8_t workspace[FORMAT_BLOCK_SIZE*6u];
+    union { uint64_t alignment; uint8_t bytes[FORMAT_BLOCK_SIZE*6u]; } workspace_storage;
+    uint8_t *workspace=workspace_storage.bytes;
     uint8_t uuid[16];
     uint64_t blocks;
     memset(&io,0,sizeof(io));
