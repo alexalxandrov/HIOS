@@ -231,7 +231,7 @@ hios_gfx_status_t hios_gfx_icon_render(
     case HIOS_GFX_ICON_SEARCH: {
         const hios_gfx_icon_point_t handle[] = {
             { 31, 31 }, { 35, 31 }, { 47, 43 },
-            { 43, 47 }, { 31, 35 }, { 31, 31 }
+            { 43, 47 }, { 31, 35 }
         };
         status = draw_ellipse(
             surface, x, y, size, 23, 23, 15, 15,
