@@ -22,6 +22,7 @@ add_library(hios-graphics-core STATIC
   src/hios_gfx_damage.c
   src/hios_gfx_scene.c
   src/hios_gfx_window_chrome.c
+  src/hios_gfx_icon.c
   src/hios_gfx_dock.c
   src/hios_gfx_menubar.c
   src/hios_gfx_control_center.c
@@ -97,12 +98,21 @@ if(BUILD_TESTING)
 
   add_executable(hios-graphics-dock-test
     ../../tests/c/hios_gfx_dock_test.c
+    src/hios_gfx_icon.c
     src/hios_gfx_dock.c
     src/hios_glass.c
     src/hios_graphics.c)
   target_include_directories(hios-graphics-dock-test PRIVATE include)
   target_compile_options(hios-graphics-dock-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
   add_test(NAME hios-graphics-dock COMMAND hios-graphics-dock-test)
+
+  add_executable(hios-graphics-icon-test
+    ../../tests/c/hios_gfx_icon_test.c
+    src/hios_gfx_icon.c
+    src/hios_graphics.c)
+  target_include_directories(hios-graphics-icon-test PRIVATE include)
+  target_compile_options(hios-graphics-icon-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
+  add_test(NAME hios-graphics-icon COMMAND hios-graphics-icon-test)
 
   add_executable(hios-graphics-menubar-test
     ../../tests/c/hios_gfx_menubar_test.c
@@ -144,6 +154,7 @@ if(BUILD_TESTING)
 
   add_executable(hios-graphics-desktop-shell-test
     ../../tests/c/hios_gfx_desktop_shell_test.c
+    src/hios_gfx_icon.c
     src/hios_gfx_desktop_shell.c
     src/hios_gfx_launcher.c
     src/hios_gfx_menu_controller.c
@@ -171,6 +182,7 @@ if(BUILD_TESTING)
 
   add_executable(hios-graphics-launcher-test
     ../../tests/c/hios_gfx_launcher_test.c
+    src/hios_gfx_icon.c
     src/hios_gfx_launcher.c
     src/hios_glass.c
     src/hios_graphics.c)
