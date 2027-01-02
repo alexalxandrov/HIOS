@@ -2,7 +2,7 @@
 
 - Completed full immutable-baseline reads of `services/vfs/src/hios_vfs_recovery_capture.c` (178 lines), `hios_vfs_recovery_capture.h` (26), `hios_vfs_recovery_store.h` (82) and `tests/c/hios_vfs_recovery_store_test.c` (174; already covered in the recovery test-suite entry). Review note: [FS10-RECOVERY-CAPTURE-ALIAS-COMPLETE-REVIEW-20270102.md](FS10-RECOVERY-CAPTURE-ALIAS-COMPLETE-REVIEW-20270102.md).
 - Opened provisional P3 `HIOS-AUDIT-RECOVERY-CAPTURE-001`: invalid-argument and overlap rejection paths scrub output buffers before proving they are disjoint, and the overlap matrix omits nested reader workspace / Block descriptor pairs. This can mutate protected recovery state while returning `BAD_ARGUMENT`.
-- PR #187 avoids scrubbing on invalid/overlapping argument ranges, validates the complete pairwise matrix and adds regression tests. Exact-head CI pending.
+- PR #187 avoids scrubbing on invalid/overlapping argument ranges, validates the complete pairwise matrix and adds regression tests. Exact HEAD `12b500c95a81333a35193c72bfc79fb05558a5bb` passed Storage Host Core (4,008 recovery-store/capture checks, CTest 29/29, ASan/UBSan, 5,000-run fuzz smoke) and Python; QEMU/OVMF remain in progress.
 - **CSV-derived coverage after this entry:** 89 reviewed rows / 27,376 lines; 66 `CARRIED FORWARD - COMPLETE`, 9 `CARRIED FORWARD - COMPLETE WITH FINDINGS`, 14 `PASS 1 - manual read; no sign-off`; 180 rows remain `NOT REVIEWED` out of 269 CSV rows. The unresolved four-row difference from the earlier 273-candidate count remains open.
 - Full-file PASS-1 reading is not security sign-off. FS-10 remains OPEN; no residual risk is owner-dispositioned. This is owner-directed AI-assisted self-review, not independent third-party assurance.
 
