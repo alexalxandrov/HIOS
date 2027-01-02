@@ -125,7 +125,7 @@ bootstrap/src/main.c,436648,9510,4a839d62f2e57f07312b64bb8b1f6eb4aada20ac,CARRIE
 "services/storage/include/hios_block_service_client.h",2358,72,4320bf701b8b7ad41d6838aa7ab9f106d228f4b0,CARRIED FORWARD - COMPLETE,"1-72","ChatGPT GPT-6","2026-12-30","39baddd5285347d0528154bbf57c82c2f459ec24"
 "services/storage/include/hios_block_service_rw_client.h",1683,48,6f009dc337788f92ad0323cf7655aef12337bf53,CARRIED FORWARD - COMPLETE,"1-48","ChatGPT GPT-6","2026-12-30","39baddd5285347d0528154bbf57c82c2f459ec24"
 "services/storage/include/hios_block_service.h",6708,,0ef73b4c1207356f64c75902fde7ca07ac5575b4,NOT REVIEWED,"","","",""
-"services/storage/include/hios_block.h",1531,,4bd8335c944c9f0cb1122542b34dcc40478e823a,NOT REVIEWED,"","","",""
+"services/storage/include/hios_block.h",1531,48,4bd8335c944c9f0cb1122542b34dcc40478e823a,CARRIED FORWARD - COMPLETE,"1-48","ChatGPT GPT-6","2027-01-02","b79d382154677981e5ee42853df8c84082500dd1"
 "services/storage/include/hios_ext2.h",3904,102,1d65a15346ee9a4bc036481b051bf2d50b761d21,CARRIED FORWARD - COMPLETE,"1-102","ChatGPT GPT-6","2027-01-02","b79d382154677981e5ee42853df8c84082500dd1"
 "services/storage/include/hios_ext4_write.h",13624,350,2989d6805c1a9f548199636190c267da65f1764c,CARRIED FORWARD - COMPLETE,"1-350","ChatGPT GPT-6","2026-12-30","39baddd5285347d0528154bbf57c82c2f459ec24"
 "services/storage/include/hios_ext4.h",15574,,b6da95a66ae134dc84c6faac72e33589fa915887,NOT REVIEWED,"","","",""
