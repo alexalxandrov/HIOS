@@ -1,4 +1,5 @@
 /* HIOS ext4/JBD2 writable transaction tests. SPDX-License-Identifier: MIT. */
+#define _POSIX_C_SOURCE 200809L
 #include "hios_ext4_write.h"
 #include "hios_vfs_recovery_replay.h"
 #include "hios_vfs_ext4_backend.h"
@@ -7,6 +8,9 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #define DEVICE_BLOCK_SIZE 512u
 #define DEVICE_BLOCKS 65536u
@@ -96,15 +100,98 @@ static uint32_t get_le32(const uint8_t *p)
 {return (uint32_t)p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);}
 static uint32_t get_be32(const uint8_t *p)
 {return ((uint32_t)p[0]<<24)|((uint32_t)p[1]<<16)|((uint32_t)p[2]<<8)|p[3];}
-static int export_partition_image(const char *path,uint32_t sector_count)
+#ifndef HIOS_EXT4_TEST_IMAGE_DIR
+#define HIOS_EXT4_TEST_IMAGE_DIR "."
+#endif
+#define HIOS_TEST_IMAGE_PATH_BYTES 4096u
+
+static int make_test_image_path(char *output,size_t capacity,const char *name)
 {
-    FILE *image=fopen(path,"wb");
-    if(image==NULL)return -1;
+    if(output==NULL||capacity==0u||name==NULL||name[0]==0||
+       strchr(name,'/')!=NULL||strcmp(name,".")==0||strcmp(name,"..")==0)
+        return -1;
+    const int written=snprintf(output,capacity,"%s/%s",
+        HIOS_EXT4_TEST_IMAGE_DIR,name);
+    return written<0||(size_t)written>=capacity?-1:0;
+}
+
+static void cleanup_test_image(const char *name)
+{
+    char path[HIOS_TEST_IMAGE_PATH_BYTES];
+    if(make_test_image_path(path,sizeof(path),name)==0)
+        (void)unlink(path);
+}
+
+static void cleanup_previous_test_images(void)
+{
+    static const char *const names[]={
+        "hios-ext4-symlink-test.img",
+        "hios-ext4-symlink-target.bin",
+        "hios-ext4-directory-created.img",
+        "hios-ext4-directory-removed.img",
+        "hios-ext4-directory-rename.img",
+        "hios-ext4-created-file.img",
+        "hios-ext4-unlinked-file.img",
+        "hios-ext4-recovery-needed.img"
+    };
+    for(size_t i=0u;i<sizeof(names)/sizeof(names[0]);i++)
+        cleanup_test_image(names[i]);
+}
+
+static int export_partition_image(const char *name,uint32_t sector_count)
+{
+    char path[HIOS_TEST_IMAGE_PATH_BYTES];
+    if(make_test_image_path(path,sizeof(path),name)!=0)return -1;
+    const int fd=open(path,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);
+    if(fd<0)return -1;
+    FILE *image=fdopen(fd,"wb");
+    if(image==NULL){(void)close(fd);return -1;}
     const size_t bytes=(size_t)sector_count*DEVICE_BLOCK_SIZE;
     const size_t written=fwrite(
         disk+(size_t)PARTITION_START*DEVICE_BLOCK_SIZE,1u,bytes,image);
     const int close_status=fclose(image);
     return written==bytes&&close_status==0?0:-1;
+}
+
+static int test_export_partition_image_rejects_symlink(void)
+{
+    char candidate[HIOS_TEST_IMAGE_PATH_BYTES];
+    char target[HIOS_TEST_IMAGE_PATH_BYTES];
+    if(make_test_image_path(candidate,sizeof(candidate),
+            "hios-ext4-symlink-test.img")!=0||
+       make_test_image_path(target,sizeof(target),
+            "hios-ext4-symlink-target.bin")!=0)
+        return -1;
+    (void)unlink(candidate);
+    (void)unlink(target);
+    const int target_fd=open(target,
+        O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);
+    if(target_fd<0)return -1;
+    static const char sentinel[]="HIOS_TEST_SYMLINK_SENTINEL";
+    const ssize_t target_written=write(target_fd,sentinel,sizeof(sentinel));
+    const int target_close=close(target_fd);
+    if(target_written!=(ssize_t)sizeof(sentinel)||target_close!=0){
+        (void)unlink(target);
+        return -1;
+    }
+    if(symlink(target,candidate)!=0){
+        (void)unlink(target);
+        return -1;
+    }
+    const int export_status=export_partition_image(
+        "hios-ext4-symlink-test.img",1u);
+    char observed[sizeof(sentinel)];
+    memset(observed,0,sizeof(observed));
+    const int read_fd=open(target,O_RDONLY|O_NOFOLLOW|O_CLOEXEC);
+    const ssize_t observed_bytes=read_fd<0?-1:read(read_fd,observed,sizeof(observed));
+    const int read_close=read_fd<0?-1:close(read_fd);
+    (void)unlink(candidate);
+    (void)unlink(target);
+    if(export_status==0||observed_bytes!=(ssize_t)sizeof(sentinel)||
+       read_close!=0||memcmp(observed,sentinel,sizeof(sentinel))!=0)
+        return -1;
+    puts("HIOS_EXT4_TEST_IMAGE_SYMLINK_PASS nofollow=1 target_unchanged=1");
+    return 0;
 }
 
 static int format_image(hios_block_device_t *device,test_io_t *io)
@@ -628,7 +715,7 @@ static int test_root_directory_create_remove_and_file_rename(void)
         sizeof(clean_workspace),&group)==HIOS_EXT4_OK);
     CHECK(group.used_dirs_count==2u);
     CHECK(export_partition_image(
-        "/tmp/hios-ext4-directory-created.img",PARTITION_DEVICE_BLOCKS)==0);
+        "hios-ext4-directory-created.img",PARTITION_DEVICE_BLOCKS)==0);
 
     CHECK(hios_ext4_remove_directory(
         &volume,&reader,"documents",9u,memory_write,memory_flush,&io,
@@ -642,7 +729,7 @@ static int test_root_directory_create_remove_and_file_rename(void)
         sizeof(clean_workspace),&group)==HIOS_EXT4_OK);
     CHECK(group.used_dirs_count==1u);
     CHECK(export_partition_image(
-        "/tmp/hios-ext4-directory-removed.img",PARTITION_DEVICE_BLOCKS)==0);
+        "hios-ext4-directory-removed.img",PARTITION_DEVICE_BLOCKS)==0);
 
     CHECK(hios_ext4_create_file(
         &volume,&reader,"rename.txt",10u,payload,sizeof(payload)-1u,
@@ -711,7 +798,7 @@ static int test_root_directory_create_remove_and_file_rename(void)
     }
     CHECK(rename_sync==HIOS_EXT4_OK);
     CHECK(export_partition_image(
-        "/tmp/hios-ext4-directory-rename.img",PARTITION_DEVICE_BLOCKS)==0);
+        "hios-ext4-directory-rename.img",PARTITION_DEVICE_BLOCKS)==0);
     printf("HIOS_EXT4_DIRECTORY_RENAME_PASS mkdir=1 rmdir_empty=1 nested_depth=2 dotdot_parent=1 "
            "rename_preserves_inode=1 rename_collision_rejected=1\\n");
     return 0;
@@ -831,7 +918,7 @@ static int test_create_file_checkpoint_and_readback(void)
     CHECK(bytes_read==sizeof(payload)-1u);
     CHECK(memcmp(readback,payload,bytes_read)==0);
     CHECK(export_partition_image(
-        "/tmp/hios-ext4-created-file.img",PARTITION_DEVICE_BLOCKS)==0);
+        "hios-ext4-created-file.img",PARTITION_DEVICE_BLOCKS)==0);
 
     const uint32_t writes_before=io.writes;
     const uint32_t flushes_before=io.flushes;
@@ -859,7 +946,7 @@ static int test_create_file_checkpoint_and_readback(void)
     CHECK(remounted_audit.free_blocks_count==15318u);
     CHECK(remounted_audit.free_inodes_count==246u);
     CHECK(export_partition_image(
-        "/tmp/hios-ext4-unlinked-file.img",PARTITION_DEVICE_BLOCKS)==0);
+        "hios-ext4-unlinked-file.img",PARTITION_DEVICE_BLOCKS)==0);
 
     const uint32_t flushes_before_unmount=io.flushes;
     CHECK(hios_ext4_unmount(
@@ -943,7 +1030,7 @@ static int test_committed_transaction_recovers_after_home_write_failure(void)
     /* Discard the torn, unflushed home-block prefix exactly as a power loss would. */
     simulate_power_loss();
     CHECK(export_partition_image(
-        "/tmp/hios-ext4-recovery-needed.img",PARTITION_DEVICE_BLOCKS)==0);
+        "hios-ext4-recovery-needed.img",PARTITION_DEVICE_BLOCKS)==0);
     io.partial_write_call=0u;
     io.fail_write_call=0u;
 
@@ -2058,7 +2145,9 @@ static int test_cow_overwrite_power_loss_at_every_write_and_flush(void)
 
 int main(void)
 {
-    if(test_writable_vfs_rpc_over_ext4_backend()!=0||
+    cleanup_previous_test_images();
+    if(test_export_partition_image_rejects_symlink()!=0||
+       test_writable_vfs_rpc_over_ext4_backend()!=0||
        test_multiblock_file_create_read_unlink()!=0||
        test_multigroup_create_and_unlink()!=0||
        test_root_directory_create_remove_and_file_rename()!=0||

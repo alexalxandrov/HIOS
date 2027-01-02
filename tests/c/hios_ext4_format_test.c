@@ -1,8 +1,11 @@
 /* HIOS bounded ext4 formatter and offline-check tests. SPDX-License-Identifier: MIT. */
+#define _POSIX_C_SOURCE 200809L
 #include "hios_ext4.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <fcntl.h>
+#include <unistd.h>
 
 #define DEVICE_BLOCK_SIZE 512u
 #define DEVICE_BLOCKS 50000u
@@ -62,15 +65,95 @@ static hios_block_device_t make_device(void)
 }
 static uint8_t *partition_bytes(void)
 {return disk+(size_t)PARTITION_START*DEVICE_BLOCK_SIZE;}
-static int export_partition_image(const char *path,uint32_t sector_count)
+#ifndef HIOS_EXT4_TEST_IMAGE_DIR
+#define HIOS_EXT4_TEST_IMAGE_DIR "."
+#endif
+#define HIOS_TEST_IMAGE_PATH_BYTES 4096u
+
+static int make_test_image_path(char *output,size_t capacity,const char *name)
 {
-    FILE *image=fopen(path,"wb");
-    if(image==NULL)return -1;
+    if(output==NULL||capacity==0u||name==NULL||name[0]==0||
+       strchr(name,'/')!=NULL||strcmp(name,".")==0||strcmp(name,"..")==0)
+        return -1;
+    const int written=snprintf(output,capacity,"%s/%s",
+        HIOS_EXT4_TEST_IMAGE_DIR,name);
+    return written<0||(size_t)written>=capacity?-1:0;
+}
+
+static void cleanup_test_image(const char *name)
+{
+    char path[HIOS_TEST_IMAGE_PATH_BYTES];
+    if(make_test_image_path(path,sizeof(path),name)==0)
+        (void)unlink(path);
+}
+
+static void cleanup_previous_test_images(void)
+{
+    static const char *const names[]={
+        "hios-ext4-format-symlink-test.img",
+        "hios-ext4-format-symlink-target.bin",
+        "hios-ext4-one-group-format.img",
+        "hios-ext4-small-ram-profile.img",
+        "hios-ext4-multi-group-readonly.img"
+    };
+    for(size_t i=0u;i<sizeof(names)/sizeof(names[0]);i++)
+        cleanup_test_image(names[i]);
+}
+
+static int export_partition_image(const char *name,uint32_t sector_count)
+{
+    char path[HIOS_TEST_IMAGE_PATH_BYTES];
+    if(make_test_image_path(path,sizeof(path),name)!=0)return -1;
+    const int fd=open(path,O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);
+    if(fd<0)return -1;
+    FILE *image=fdopen(fd,"wb");
+    if(image==NULL){(void)close(fd);return -1;}
     const size_t bytes=(size_t)sector_count*DEVICE_BLOCK_SIZE;
     const size_t written=fwrite(
         disk+(size_t)PARTITION_START*DEVICE_BLOCK_SIZE,1u,bytes,image);
     const int close_status=fclose(image);
     return written==bytes&&close_status==0?0:-1;
+}
+
+static int test_export_partition_image_rejects_symlink(void)
+{
+    char candidate[HIOS_TEST_IMAGE_PATH_BYTES];
+    char target[HIOS_TEST_IMAGE_PATH_BYTES];
+    if(make_test_image_path(candidate,sizeof(candidate),
+            "hios-ext4-format-symlink-test.img")!=0||
+       make_test_image_path(target,sizeof(target),
+            "hios-ext4-format-symlink-target.bin")!=0)
+        return -1;
+    (void)unlink(candidate);
+    (void)unlink(target);
+    const int target_fd=open(target,
+        O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC,0600);
+    if(target_fd<0)return -1;
+    static const char sentinel[]="HIOS_FORMAT_TEST_SYMLINK_SENTINEL";
+    const ssize_t target_written=write(target_fd,sentinel,sizeof(sentinel));
+    const int target_close=close(target_fd);
+    if(target_written!=(ssize_t)sizeof(sentinel)||target_close!=0){
+        (void)unlink(target);
+        return -1;
+    }
+    if(symlink(target,candidate)!=0){
+        (void)unlink(target);
+        return -1;
+    }
+    const int export_status=export_partition_image(
+        "hios-ext4-format-symlink-test.img",1u);
+    char observed[sizeof(sentinel)];
+    memset(observed,0,sizeof(observed));
+    const int read_fd=open(target,O_RDONLY|O_NOFOLLOW|O_CLOEXEC);
+    const ssize_t observed_bytes=read_fd<0?-1:read(read_fd,observed,sizeof(observed));
+    const int read_close=read_fd<0?-1:close(read_fd);
+    (void)unlink(candidate);
+    (void)unlink(target);
+    if(export_status==0||observed_bytes!=(ssize_t)sizeof(sentinel)||
+       read_close!=0||memcmp(observed,sentinel,sizeof(sentinel))!=0)
+        return -1;
+    puts("HIOS_EXT4_FORMAT_TEST_IMAGE_SYMLINK_PASS nofollow=1 target_unchanged=1");
+    return 0;
 }
 
 static int test_blank_format_offline_check_and_readonly_mount(void)
@@ -108,7 +191,7 @@ static int test_blank_format_offline_check_and_readonly_mount(void)
     CHECK(audit.free_blocks_count==1002u);
     CHECK(audit.free_inodes_count==118u);
     CHECK(export_partition_image(
-        "/tmp/hios-ext4-one-group-format.img",PARTITION_DEVICE_BLOCKS)==0);
+        "hios-ext4-one-group-format.img",PARTITION_DEVICE_BLOCKS)==0);
     uint32_t inode=0u;
     CHECK(hios_ext4_lookup(&volume,2u,".",1u,&inode,
         check_workspace,sizeof(check_workspace))==HIOS_EXT4_OK&&inode==2u);
@@ -158,7 +241,7 @@ static int test_small_ram_volume_journal_profile(void)
     CHECK(volume.recovery_required==0u);
     CHECK(audit.groups_audited==1u);
     CHECK(export_partition_image(
-        "/tmp/hios-ext4-small-ram-profile.img",192u)==0);
+        "hios-ext4-small-ram-profile.img",192u)==0);
     return 0;
 }
 
@@ -255,7 +338,7 @@ static int test_multi_group_format_and_sparse_super_audit(void)
         (size_t)8194u*FORMAT_BLOCK_SIZE;
     CHECK(memcmp(primary_gdt,backup_gdt,FORMAT_BLOCK_SIZE)==0);
     CHECK(export_partition_image(
-        "/tmp/hios-ext4-multi-group-readonly.img",
+        "hios-ext4-multi-group-readonly.img",
         MULTI_GROUP_DEVICE_BLOCKS)==0);
 
     const unsigned writes_before=io.writes;
@@ -330,7 +413,9 @@ static int test_formatter_accepts_geometry_above_512_mib(void)
 
 int main(void)
 {
-    if(test_blank_format_offline_check_and_readonly_mount()!=0||
+    cleanup_previous_test_images();
+    if(test_export_partition_image_rejects_symlink()!=0||
+       test_blank_format_offline_check_and_readonly_mount()!=0||
        test_small_ram_volume_journal_profile()!=0||
        test_formatter_fail_closed_on_injected_write_and_flush()!=0||
        test_blank_check_refuses_nonzero_and_unsupported_geometry()!=0||

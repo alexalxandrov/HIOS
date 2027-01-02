@@ -95,6 +95,8 @@ if(BUILD_TESTING)
     ../../tests/c/hios_ext4_format_test.c
     src/hios_block.c src/hios_ext4.c src/hios_jbd2.c src/hios_ext4_format.c)
   target_include_directories(hios-storage-ext4-format-test PRIVATE include)
+  target_compile_definitions(hios-storage-ext4-format-test PRIVATE
+    HIOS_EXT4_TEST_IMAGE_DIR="${CMAKE_CURRENT_BINARY_DIR}/hios-ext4-test-images")
   target_compile_options(hios-storage-ext4-format-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
   add_test(NAME hios-storage-ext4-format COMMAND hios-storage-ext4-format-test)
   add_executable(hios-storage-ext4-write-test
@@ -107,26 +109,30 @@ if(BUILD_TESTING)
     ../../services/vfs/src/hios_vfs_namespace.c
     ../../services/vfs/src/hios_vfs_rpc.c
     ../../services/vfs/src/hios_vfs_ext4_backend.c)
+  file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/hios-ext4-test-images")
   target_include_directories(hios-storage-ext4-write-test PRIVATE
     include ../../services/vfs/include)
+  target_compile_definitions(hios-storage-ext4-write-test PRIVATE
+    HIOS_EXT4_TEST_IMAGE_DIR="${CMAKE_CURRENT_BINARY_DIR}/hios-ext4-test-images")
   target_compile_options(hios-storage-ext4-write-test PRIVATE -Wall -Wextra -Werror -Wpedantic)
   add_test(NAME hios-storage-ext4-write COMMAND hios-storage-ext4-write-test)
 
   add_test(NAME hios-ext4-offline-recover
-    COMMAND hios-ext4-offline recover /tmp/hios-ext4-recovery-needed.img)
+    COMMAND hios-ext4-offline recover
+      "${CMAKE_CURRENT_BINARY_DIR}/hios-ext4-test-images/hios-ext4-recovery-needed.img")
   set_tests_properties(hios-ext4-offline-recover PROPERTIES
     DEPENDS hios-storage-ext4-write)
   add_test(NAME hios-ext4-offline-check
-    COMMAND hios-ext4-offline check /tmp/hios-ext4-recovery-needed.img)
+    COMMAND hios-ext4-offline check "${CMAKE_CURRENT_BINARY_DIR}/hios-ext4-test-images/hios-ext4-recovery-needed.img")
   set_tests_properties(hios-ext4-offline-check PROPERTIES
     DEPENDS hios-ext4-offline-recover)
 
   add_test(NAME hios-ext4-offline-directory-created-check
-    COMMAND hios-ext4-offline check /tmp/hios-ext4-directory-created.img)
+    COMMAND hios-ext4-offline check "${CMAKE_CURRENT_BINARY_DIR}/hios-ext4-test-images/hios-ext4-directory-created.img")
   add_test(NAME hios-ext4-offline-directory-removed-check
-    COMMAND hios-ext4-offline check /tmp/hios-ext4-directory-removed.img)
+    COMMAND hios-ext4-offline check "${CMAKE_CURRENT_BINARY_DIR}/hios-ext4-test-images/hios-ext4-directory-removed.img")
   add_test(NAME hios-ext4-offline-directory-rename-check
-    COMMAND hios-ext4-offline check /tmp/hios-ext4-directory-rename.img)
+    COMMAND hios-ext4-offline check "${CMAKE_CURRENT_BINARY_DIR}/hios-ext4-test-images/hios-ext4-directory-rename.img")
   set_tests_properties(
     hios-ext4-offline-directory-created-check
     hios-ext4-offline-directory-removed-check
