@@ -213,6 +213,82 @@ static hios_ext4_status_t make_superblock_recover(
     return HIOS_EXT4_OK;
 }
 
+static int hios_ext4_commit_buffers_disjoint(
+    const hios_ext4_volume_t *volume,
+    const hios_ext4_journal_reader_t *reader,
+    const hios_ext4_write_block_t *ordered_blocks,
+    uint32_t ordered_count,
+    const hios_ext4_write_block_t *metadata_blocks,
+    uint32_t metadata_count,
+    const void *workspace,
+    size_t workspace_bytes,
+    const hios_jbd2_plan_entry_t *candidate_entries,
+    uint32_t candidate_capacity,
+    const hios_jbd2_plan_entry_t *verified_entries,
+    uint32_t verified_capacity,
+    const hios_ext4_write_result_t *result,
+    uint32_t block_size)
+{
+    if (volume == NULL || reader == NULL || workspace == NULL ||
+        candidate_entries == NULL || verified_entries == NULL ||
+        result == NULL ||
+        (ordered_count != 0u && ordered_blocks == NULL) ||
+        (metadata_count != 0u && metadata_blocks == NULL) ||
+        ordered_count > HIOS_EXT4_WRITE_MAX_ORDERED_BLOCKS ||
+        metadata_count == 0u ||
+        metadata_count > HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES)
+        return 0;
+
+    const size_t candidate_bytes =
+        (size_t)candidate_capacity * sizeof(candidate_entries[0]);
+    const size_t verified_bytes =
+        (size_t)verified_capacity * sizeof(verified_entries[0]);
+    hios_ext4_memory_range_t ranges[
+        9u + HIOS_EXT4_WRITE_MAX_ORDERED_BLOCKS +
+        HIOS_EXT4_WRITE_MAX_BLOCK_UPDATES];
+    size_t count = 0u;
+    ranges[count++] = (hios_ext4_memory_range_t){volume, sizeof(*volume)};
+    ranges[count++] = (hios_ext4_memory_range_t){reader, sizeof(*reader)};
+    ranges[count++] = (hios_ext4_memory_range_t){
+        reader->workspace, reader->workspace_bytes};
+    ranges[count++] = (hios_ext4_memory_range_t){workspace, workspace_bytes};
+    ranges[count++] = (hios_ext4_memory_range_t){
+        ordered_blocks,
+        (size_t)ordered_count * sizeof(ordered_blocks[0])};
+    ranges[count++] = (hios_ext4_memory_range_t){
+        metadata_blocks,
+        (size_t)metadata_count * sizeof(metadata_blocks[0])};
+    ranges[count++] = (hios_ext4_memory_range_t){
+        candidate_entries, candidate_bytes};
+    ranges[count++] = (hios_ext4_memory_range_t){
+        verified_entries, verified_bytes};
+    ranges[count++] = (hios_ext4_memory_range_t){result, sizeof(*result)};
+
+    for (uint32_t i = 0u; i < metadata_count; ++i) {
+        if (metadata_blocks[i].block_bytes == NULL)
+            return 0;
+        ranges[count++] = (hios_ext4_memory_range_t){
+            metadata_blocks[i].block_bytes, block_size};
+    }
+    for (uint32_t i = 0u; i < ordered_count; ++i) {
+        if (ordered_blocks[i].block_bytes == NULL)
+            return 0;
+        ranges[count++] = (hios_ext4_memory_range_t){
+            ordered_blocks[i].block_bytes, block_size};
+    }
+
+    for (size_t i = 0u; i < count; ++i) {
+        if (ranges[i].bytes != 0u && ranges[i].address == NULL)
+            return 0;
+        for (size_t j = i + 1u; j < count; ++j) {
+            if (ranges_overlap(ranges[i].address, ranges[i].bytes,
+                               ranges[j].address, ranges[j].bytes))
+                return 0;
+        }
+    }
+    return 1;
+}
+
 hios_ext4_status_t hios_ext4_journal_commit_blocks(
     hios_ext4_volume_t *volume,hios_ext4_journal_reader_t *reader,
     const hios_ext4_write_block_t *ordered_blocks,uint32_t ordered_count,
@@ -245,28 +321,12 @@ hios_ext4_status_t hios_ext4_journal_commit_blocks(
     const size_t scan_bytes=(size_t)bs*2u;
     const size_t plan_bytes=(size_t)candidate_capacity*sizeof(candidate_entries[0]);
     const size_t verified_bytes=(size_t)verified_capacity*sizeof(verified_entries[0]);
-    if(ranges_overlap(result,sizeof(*result),volume,sizeof(*volume))||
-       ranges_overlap(result,sizeof(*result),reader,sizeof(*reader))||
-       ranges_overlap(result,sizeof(*result),reader->workspace,
-                      reader->workspace_bytes)||
-       ranges_overlap(result,sizeof(*result),workspace,workspace_bytes)||
-       ranges_overlap(result,sizeof(*result),ordered_blocks,
-                      (size_t)ordered_count*sizeof(ordered_blocks[0]))||
-       ranges_overlap(result,sizeof(*result),metadata_blocks,
-                      (size_t)metadata_count*sizeof(metadata_blocks[0]))||
-       ranges_overlap(result,sizeof(*result),candidate_entries,plan_bytes)||
-       ranges_overlap(result,sizeof(*result),verified_entries,verified_bytes))
+    if(!hios_ext4_commit_buffers_disjoint(
+        volume,reader,ordered_blocks,ordered_count,
+        metadata_blocks,metadata_count,workspace,workspace_bytes,
+        candidate_entries,candidate_capacity,
+        verified_entries,verified_capacity,result,bs))
         return HIOS_EXT4_BAD_ARGUMENT;
-    for(uint32_t i=0u;i<metadata_count;i++){
-        if(metadata_blocks[i].block_bytes==NULL||
-           ranges_overlap(result,sizeof(*result),metadata_blocks[i].block_bytes,bs))
-            return HIOS_EXT4_BAD_ARGUMENT;
-    }
-    for(uint32_t i=0u;i<ordered_count;i++){
-        if(ordered_blocks[i].block_bytes==NULL||
-           ranges_overlap(result,sizeof(*result),ordered_blocks[i].block_bytes,bs))
-            return HIOS_EXT4_BAD_ARGUMENT;
-    }
     memset(result,0,sizeof(*result));
 
     if(!same_volume(volume,&reader->volume)||reader->magic!=UINT32_C(0x484a5231)||
@@ -278,20 +338,6 @@ hios_ext4_status_t hios_ext4_journal_commit_blocks(
 
     if(workspace_bytes<(size_t)bs*4u||reader->workspace_bytes<(size_t)bs*2u)
         return HIOS_EXT4_BUFFER_TOO_SMALL;
-    if(ranges_overlap(workspace,workspace_bytes,reader,sizeof(*reader))||
-       ranges_overlap(workspace,workspace_bytes,reader->workspace,reader->workspace_bytes)||
-       ranges_overlap(workspace,workspace_bytes,volume,sizeof(*volume))||
-       ranges_overlap(workspace,workspace_bytes,ordered_blocks,
-           (size_t)ordered_count*sizeof(ordered_blocks[0]))||
-       ranges_overlap(workspace,workspace_bytes,metadata_blocks,
-           (size_t)metadata_count*sizeof(metadata_blocks[0]))||
-       ranges_overlap(workspace,workspace_bytes,candidate_entries,plan_bytes)||
-       ranges_overlap(workspace,workspace_bytes,verified_entries,verified_bytes)||
-       ranges_overlap(candidate_entries,plan_bytes,verified_entries,verified_bytes)||
-       ranges_overlap(candidate_entries,plan_bytes,reader,sizeof(*reader))||
-       ranges_overlap(verified_entries,verified_bytes,reader,sizeof(*reader)))
-        return HIOS_EXT4_BAD_ARGUMENT;
-
     for(uint32_t i=0u;i<metadata_count;i++){
         if(metadata_blocks[i].block_bytes==NULL||
            metadata_blocks[i].target_block<volume->first_data_block||
