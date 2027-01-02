@@ -945,6 +945,21 @@ int hios_desktop_boot_render(
         &boot_dock_layout);
     if (gfx_status != HIOS_GFX_OK || boot_dock_layout.count < 2u)
         return desktop_boot_fail("dock_input_layout", (int)gfx_status);
+
+    hios_gfx_menubar_layout_t boot_menubar_layout;
+    gfx_status = hios_gfx_menubar_layout(
+        &menubar, &boot_menubar_style, &boot_font,
+        mode->width, mode->height, &boot_menubar_layout);
+    if (gfx_status != HIOS_GFX_OK || boot_menubar_layout.status_count == 0u)
+        return desktop_boot_fail("menubar_input_layout", (int)gfx_status);
+    printf("HIOS_INPUT_CONTROL_CENTER_TARGET item_id=%u x=%d y=%d screen=%ux%u\n",
+           boot_menubar_layout.status[0].id,
+           boot_menubar_layout.status[0].x +
+               boot_menubar_layout.status[0].width / 2,
+           boot_menubar_layout.status[0].y +
+               boot_menubar_layout.status[0].height / 2,
+           (unsigned)mode->width, (unsigned)mode->height);
+
     if (capture_dock_underlay() != 0)
         return desktop_boot_fail("dock_underlay_capture", -1);
     gfx_status = hios_gfx_desktop_shell_render(
