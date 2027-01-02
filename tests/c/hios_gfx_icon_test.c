@@ -59,7 +59,10 @@ int main(void)
             for (int32_t px = x; px < x + ICON_SIZE; ++px)
                 if (pixels[(size_t)py * WIDTH + (size_t)px] == palette.accent)
                     ++accent_pixels;
-        CHECK(accent_pixels > 0u);
+        if (accent_pixels == 0u) {
+            fprintf(stderr, "ICON_ACCENT_MISSING kind=%u\\n", (unsigned)icon);
+            CHECK(accent_pixels > 0u);
+        }
     }
     CHECK(hios_gfx_icon_palette_for_kind(
           HIOS_GFX_ICON_BROWSER, background, NULL) == HIOS_GFX_BAD_ARGUMENT);
